@@ -23,7 +23,7 @@
 // Training mode: the train_* actions work on made-up pieces in tables of their own (stk_train_*), so
 // nothing done there can reach a real piece, and no real action returns a training piece.
 //
-// v2 — 29 Nov 2026. `arrive` marks a piece in transit as arrived (ops_arrive), with the serial when the
+// v11 — 29 Nov 2026. `arrive` marks a piece in transit as arrived (ops_arrive), with the serial when the
 // piece does not have one yet. The upload carries pieces in transit and new designs inside `import`'s rows.
 //
 // The source of this function lives in the repository at stock/src/api/index.ts

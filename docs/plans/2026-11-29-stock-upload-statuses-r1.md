@@ -43,7 +43,7 @@
 - Produces: `stk_import` preview rows with `status: 'create'` now carry `state` (`in_stock` | `in_transit`) and `serial_pending` (bool); summary gains `in_transit` (count of rows that will create a piece in transit).
 - Consumes: `stk_cell`, `stk_row_design`, `stk_row_price`, `stk_import_row`, `ops_brand_key` (existing, `db/migrations/20261129_reg_5_import_create.sql`).
 
-- [ ] **Step 1: Write the failing tests** in `db/tests/upl_t1_status.sql`, following the fixture style of `db/tests/reg_t5_import_create.sql` (one known design `ZZ-UPL-A` with one colour, actor with `manage_stock`):
+- [x] **Step 1: Write the failing tests** in `db/tests/upl_t1_status.sql`, following the fixture style of `db/tests/reg_t5_import_create.sql` (one known design `ZZ-UPL-A` with one colour, actor with `manage_stock`):
 
 ```sql
 -- status parsing
@@ -72,12 +72,12 @@ assert (select count(*) = 2 from ops_pieces where shipment = 'ZZ-SHIP-2');
 -- a row with status in stock and a serial we do not hold: state in_stock, event reason 'arrived' (unchanged)
 ```
 
-- [ ] **Step 2: Run to see it fail**
+- [x] **Step 2: Run to see it fail**
 
 Run: `db/dev/run_sql_tests.sh upl_`
 Expected: FAIL, `function stk_row_status(jsonb) does not exist`
 
-- [ ] **Step 3: Write the migration**
+- [x] **Step 3: Write the migration**
   - `alter table ops_pieces add column serial_pending …, shipment text, arrived_on date; create sequence ops_temp_serial_seq;`
   - Add `'shipped'` to `ops_piece_events_reason_check`.
   - `stk_row_status`: reads `stk_cell(r->'extra'->>'status')`, lower-cased and single-spaced. `null`, `в наличии`, `in stock` → `in_stock`; `в пути`, `in transit` → `in_transit`; `под заказ`, `to order` → raise `status_later`; else raise `bad_status`.
@@ -87,12 +87,12 @@ Expected: FAIL, `function stk_row_status(jsonb) does not exist`
     - `create` rows insert with `state = stk_row_status(r)`; serial-less ones get `serial = 'T-' || lpad(nextval('ops_temp_serial_seq')::text, 6, '0')`, `serial_pending = true`; event reason `'shipped'` for in transit, `'arrived'` for in stock; `shipment`, `shipped_on` from the row.
     - a design the Catalogue does not have still goes to `pending` in this task (Task 2 changes that).
 
-- [ ] **Step 4: Run the tests**
+- [x] **Step 4: Run the tests**
 
 Run: `db/dev/run_sql_tests.sh upl_ && db/dev/run_sql_tests.sh stk_ && db/dev/run_sql_tests.sh reg_`
 Expected: all PASS (old import tests untouched).
 
-- [ ] **Step 5: Commit** `git add db/migrations/20261204_upl_1_status.sql db/tests/upl_t1_status.sql && git commit -m "Stock upload: a status per row; pieces in transit, with or without a serial"`
+- [x] **Step 5: Commit** `git add db/migrations/20261204_upl_1_status.sql db/tests/upl_t1_status.sql && git commit -m "Stock upload: a status per row; pieces in transit, with or without a serial"`
 
 ### Task 2: The upload creates a design the Catalogue does not have
 
@@ -107,7 +107,7 @@ Expected: all PASS (old import tests untouched).
 - Produces: preview `create` rows gain `new_design: true` and `new_brand: true|false`; summary gains `new_designs`, `new_brands` (distinct counts).
 - Consumes: `stk_row_design` reason `no_design`; the rebuild calls at the end of `cat_load` (`cat_rebuild_search`, `cat_rebuild_facets`, `cat_rebuild_facets_v2_safe`); `cat_refresh_stock(text[])`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```sql
 -- unknown reference of a known brand, category given: preview says create + new_design, not new_brand
@@ -129,12 +129,12 @@ assert exists (select 1 from cat_variants where variant_id = 'ZZ-NEW-1-WG' and m
 -- the new design is found by the catalogue search text (search_text contains 'aurora')
 ```
 
-- [ ] **Step 2: Run to see it fail**
+- [x] **Step 2: Run to see it fail**
 
 Run: `db/dev/run_sql_tests.sh upl_`
 Expected: FAIL on `new_design`
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
   - Category words → `retail_category` (English and Russian, case-blind): ring/кольцо, necklace/колье/подвеска/pendant, earrings/серьги, bracelet/браслет, cufflinks/запонки, watch/часы, strap/ремешок, clasp/застёжка/застежка. `category` = `watch` for watch, `accessory` for strap and clasp, else `jewellery`.
   - `model_id` = the reference as typed (trimmed); if taken by another brand, `reference || '~' || ops_brand_key(brand)`. `variant_id` = `model_id || '-' || upper(Код цвета)` when the row has a colour code, else `model_id`. Variant `colour_code`, `colour_name_ru` from the Colibri colour cells; `sources = '{upload}'`, `confidence = 'low'`.
   - `model_name` from `extra.model_name`, `collection` from `extra.collection` (both optional); `brand_raw = array[brand]`.
@@ -142,9 +142,9 @@ Expected: FAIL on `new_design`
   - After pass 2, when any design was created: run the three rebuilds and `cat_refresh_stock` for the new models.
   - `cat_clear_new`: sets `is_new = false`; raises `'Your account cannot change the catalogue.'` without the right.
 
-- [ ] **Step 4: Run** `db/dev/run_sql_tests.sh upl_ && db/dev/run_sql_tests.sh cat_ && db/dev/run_sql_tests.sh stk_` — Expected: all PASS.
+- [x] **Step 4: Run** `db/dev/run_sql_tests.sh upl_ && db/dev/run_sql_tests.sh cat_ && db/dev/run_sql_tests.sh stk_` — Expected: all PASS.
 
-- [ ] **Step 5: Commit** `git commit -m "Stock upload: a row creates a design the Catalogue does not have, marked new"`
+- [x] **Step 5: Commit** `git commit -m "Stock upload: a row creates a design the Catalogue does not have, marked new"`
 
 ### Task 3: "Arrived"
 
@@ -157,7 +157,7 @@ Expected: FAIL on `new_design`
 - Changes: `stk_piece_arrived(uuid)` returns `coalesce(receipt arrival date, receipt invoice date, ops_pieces.arrived_on)`.
 - Changes: `stk_import`, a row with status in stock whose serial is on a piece in transit → that piece arrives (preview status `update` with `arrives: true`; summary `arrived`).
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
 
 ```sql
 -- piece in transit with a serial: arrives, state in_stock, arrived_on = current_date, event in_transit -> in_stock 'arrived' 'manual'
@@ -170,10 +170,10 @@ Expected: FAIL on `new_design`
 -- upload row (in stock, with serial) for shipment+reference+colour+size of a serial_pending piece and extra.shipment given: that piece takes the serial and arrives (no second piece)
 ```
 
-- [ ] **Step 2: Run** `db/dev/run_sql_tests.sh upl_` — Expected: FAIL, `ops_arrive` does not exist.
-- [ ] **Step 3: Implement.** `ops_arrive` locks the piece, checks the right and the state, sets the serial when pending (uniqueness against `ops_pieces_live_serial` checked first, with the plain message above), then updates state, `state_since`, `arrived_on`, and writes the event. It does not go through `ops_move_state` (that function's allowed moves stay as they are).
-- [ ] **Step 4: Run** `db/dev/run_sql_tests.sh upl_ && db/dev/run_sql_tests.sh stk_ && db/dev/run_sql_tests.sh reg_` — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Stock: a piece in transit can be marked arrived, by hand or by the upload"`
+- [x] **Step 2: Run** `db/dev/run_sql_tests.sh upl_` — Expected: FAIL, `ops_arrive` does not exist.
+- [x] **Step 3: Implement.** `ops_arrive` locks the piece, checks the right and the state, sets the serial when pending (uniqueness against `ops_pieces_live_serial` checked first, with the plain message above), then updates state, `state_since`, `arrived_on`, and writes the event. It does not go through `ops_move_state` (that function's allowed moves stay as they are).
+- [x] **Step 4: Run** `db/dev/run_sql_tests.sh upl_ && db/dev/run_sql_tests.sh stk_ && db/dev/run_sql_tests.sh reg_` — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Stock: a piece in transit can be marked arrived, by hand or by the upload"`
 
 ### Task 4: The till search shows only what is in the boutique
 
@@ -184,11 +184,11 @@ Expected: FAIL on `new_design`
 **Interfaces:**
 - Changes: `pos_search_pieces(p_q text, p_mode text)` — pieces whose state is `in_transit` or `not_received` are left out of the result, for every kind of match (barcode, exact serial, words). Other states keep today's behaviour.
 
-- [ ] **Step 1: Failing test:** a piece in transit is not returned by its exact serial, its barcode, or its reference; a reserved piece with the same reference is returned with `sellable = false`; `pos_post_sale` with the in-transit piece's id still raises `is not in stock`.
-- [ ] **Step 2: Run** `db/dev/run_sql_tests.sh upl_` — Expected: FAIL (the piece is returned).
-- [ ] **Step 3: Implement** by patching the function text (`pg_get_functiondef` + `replace`, with a guard that the patch landed, as `20261129_reg_5_import_create.sql` does for `stk_apply_pending`): add `and o.state not in ('in_transit', 'not_received')` to the final select over `v_ids`.
-- [ ] **Step 4: Run** `db/dev/run_sql_tests.sh upl_ && db/dev/run_sql_tests.sh pos_` — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Till: pieces that are not in the boutique no longer appear in the search"`
+- [x] **Step 1: Failing test:** a piece in transit is not returned by its exact serial, its barcode, or its reference; a reserved piece with the same reference is returned with `sellable = false`; `pos_post_sale` with the in-transit piece's id still raises `is not in stock`.
+- [x] **Step 2: Run** `db/dev/run_sql_tests.sh upl_` — Expected: FAIL (the piece is returned).
+- [x] **Step 3: Implement** by patching the function text (`pg_get_functiondef` + `replace`, with a guard that the patch landed, as `20261129_reg_5_import_create.sql` does for `stk_apply_pending`): add `and o.state not in ('in_transit', 'not_received')` to the final select over `v_ids`.
+- [x] **Step 4: Run** `db/dev/run_sql_tests.sh upl_ && db/dev/run_sql_tests.sh pos_` — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Till: pieces that are not in the boutique no longer appear in the search"`
 
 ### Task 5: APIs
 
@@ -202,9 +202,9 @@ Expected: FAIL on `new_design`
 - Produces: catalogue-api: `is_new` in `LIST_COLUMNS` and in the model payload; action `clear_new` `{model_id}` → `rpc("cat_clear_new", …)`, manage-catalogue right.
 - `import` needs no change: rows already travel as `{row, colibri, extra}`.
 
-- [ ] **Step 1:** add the two actions and the column; bump the header version notes in both files.
-- [ ] **Step 2:** `cd stock/src && python3 build.py && NODE_PATH=/opt/npm-tools/node_modules node qa/test.js`; same in `catalogue/src` — Expected: existing checks PASS.
-- [ ] **Step 3: Commit** `git commit -m "APIs: arrive, clear the new mark, is_new on designs"`
+- [x] **Step 1:** add the two actions and the column; bump the header version notes in both files.
+- [x] **Step 2:** `cd stock/src && python3 build.py && NODE_PATH=/opt/npm-tools/node_modules node qa/test.js`; same in `catalogue/src` — Expected: existing checks PASS.
+- [x] **Step 3: Commit** `git commit -m "APIs: arrive, clear the new mark, is_new on designs"`
 
 ### Task 6: Pages
 
@@ -216,19 +216,19 @@ Expected: FAIL on `new_design`
 **Interfaces:**
 - Consumes: Task 1–3 preview fields (`state`, `serial_pending`, `new_design`, `new_brand`, `arrives`; summary `in_transit`, `new_designs`, `new_brands`, `arrived`), stock-api `arrive`, catalogue-api `is_new`, `clear_new`.
 
-- [ ] **Step 1: Failing page checks** (mock API as the existing tests do):
+- [x] **Step 1: Failing page checks** (mock API as the existing tests do):
   - Import: the template download has the headings `Статус`, `Поставка`, `Дата отгрузки`, `Название модели`, `Коллекция` after the existing ones; a file with only `Бренд`, `Артикул` filled and `Статус = В пути` is sent (no "headings missing" for `Серийный номер` cells being empty — the heading must still exist); a preview row with `new_design` shows "New design"; `new_brand` shows the warning "New brand: {b}. Check the spelling."; the summary line names pieces in transit and new designs; error codes `bad_status`, `status_later`, `no_shipment`, `design_needs_category`, `bad_category` have texts in both languages.
   - Piece page: a piece in transit shows an **Arrived** button for the manage right only; with `serial_pending` the form asks for the serial and refuses an empty one; success redraws the panel as in stock.
   - Stock list: a `serial_pending` piece shows "No serial yet" instead of `T-000123` (the T-number stays searchable).
   - Catalogue: a card and the design page of an `is_new` design show the mark "New — details incomplete"; the manage-catalogue right sees "Details complete", which calls `clear_new` and removes the mark.
-- [ ] **Step 2: Run** the two `qa/test.js` — Expected: the new checks FAIL.
-- [ ] **Step 3: Implement.** `UPLOAD_OURS` gains `["Статус","status"], ["Поставка","shipment"], ["Дата отгрузки","shipped_on"], ["Название модели","model_name"], ["Коллекция","collection"]` (`shipped_on` goes through `uploadDate`). Help text on the Import screen: one sentence each on the status values, on serial-less rows needing a shipment, and that a design the Catalogue does not know is created and needs a category. Marks use the kit's existing tag styles (`info`).
-- [ ] **Step 4: Run** both page suites, `node qa/kit.cjs`, `python3 qa/check-builds.py` — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Stock and Catalogue pages: status in the upload, Arrived, the new-design mark"`
+- [x] **Step 2: Run** the two `qa/test.js` — Expected: the new checks FAIL.
+- [x] **Step 3: Implement.** `UPLOAD_OURS` gains `["Статус","status"], ["Поставка","shipment"], ["Дата отгрузки","shipped_on"], ["Название модели","model_name"], ["Коллекция","collection"]` (`shipped_on` goes through `uploadDate`). Help text on the Import screen: one sentence each on the status values, on serial-less rows needing a shipment, and that a design the Catalogue does not know is created and needs a category. Marks use the kit's existing tag styles (`info`).
+- [x] **Step 4: Run** both page suites, `node qa/kit.cjs`, `python3 qa/check-builds.py` — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Stock and Catalogue pages: status in the upload, Arrived, the new-design mark"`
 
 ### Task 7: Wrap-up
 
-- [ ] Update `README.md` (Stock import section) and `stock/src/README.md`: the status column, serial-less transit, new designs, Arrived.
+- [x] Update `README.md` (Stock import section) and `stock/src/README.md`: the status column, serial-less transit, new designs, Arrived.
 - [ ] Run everything: `/tmp/alltests.sh` (all DB suites), both page suites, `node qa/kit.cjs`, `node qa/hub.cjs`, `node qa/home-tools.cjs`, `python3 qa/check-builds.py`. Expected: no FAIL (`qa/ui-foundations.cjs` fails on main already and is out of scope).
 - [ ] Refresh `db/schema.sql` the way earlier migrations in this repo did.
 - [ ] Open the PR against `main` with `gh api repos/AlexDelardi/delardi-board/pulls …`; read the review comments before any merge. Production waits for Alex's go, in the order database → API → merge.
