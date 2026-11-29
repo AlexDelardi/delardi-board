@@ -2200,13 +2200,15 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("waiting: a row with a serial and no category says how to create the design", rs[4].tags[0] === "Waiting for the piece"
       && rs[4].msgs.join() === "The Catalogue does not have this design yet. Fill in the category to create it; without one the row is kept and applied when the piece arrives from Colibri.", rs[4].msgs.join("|"));
     // every new code has its words, in both languages
-    const CODES = ["bad_status", "status_later", "no_shipment", "design_needs_category", "bad_category", "design_exists", "design_id_taken", "no_design", "design_unclear", "colour_unclear"];
+    const CODES = ["bad_status", "status_later", "no_shipment", "design_needs_category", "bad_category", "design_exists", "design_id_taken", "no_design", "design_unclear", "colour_unclear", "temp_serial"];
     const words = await page.evaluate((codes) => { const out = {}; for (const l of ["en", "ru"]) { setLang(l); out[l] = codes.map((c) => IMPORT_ERR[c] ? IMPORT_ERR[c]({}) : null); } setLang("en");
       out.wait = ["no_design", "design_unclear", "colour_unclear", "bad_category", "design_exists", "design_id_taken"].map((c) => IMPORT_PENDING[c] || null); return out; }, CODES);
     check("codes: every new error code has an English text", words.en.every((t, i) => t && t !== CODES[i] && /[a-z]/i.test(t)), JSON.stringify(words.en));
     check("codes: and a Russian one", words.ru.every((t, i) => t && /[а-яё]/i.test(t) && t !== words.en[i]), JSON.stringify(words.ru));
     check("codes: the agreed English for the reference and status codes", words.en[1] === "\"To order\" is not available yet."
       && words.en[5] === "This reference already exists under another spelling of the brand or reference. Check the row." && words.en[6] === "This reference is already used by another design. Check the row.", JSON.stringify(words.en));
+    check("codes: a temporary number in the serial column says so", words.en[10] === "This is a temporary number, not a serial number. Leave the serial empty or enter the real one."
+      && words.ru[10] === "Это временный номер, а не серийный. Оставьте серийный номер пустым или впишите настоящий.", JSON.stringify([words.en[10], words.ru[10]]));
     check("codes: every waiting reason has its words", words.wait.every(Boolean), JSON.stringify(words.wait));
     const ruWait = await page.evaluate(() => Object.values(IMPORT_PENDING).every((t) => Object.prototype.hasOwnProperty.call(RU, t)));
     check("codes: every waiting reason has a Russian pair", ruWait);

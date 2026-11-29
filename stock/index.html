@@ -3589,6 +3589,8 @@ Object.assign(RU, {
   "\"To order\" is not available yet.": "Статус «Под заказ» пока недоступен.",
   "Status: write «В наличии», «В пути» or leave it empty.": "Статус: напишите «В наличии», «В пути» или оставьте пустым.",
   "A piece in transit without a serial number needs its shipment (Поставка).": "Изделию в пути без серийного номера нужна поставка (Поставка).",
+  "This is a temporary number, not a serial number. Leave the serial empty or enter the real one.":
+    "Это временный номер, а не серийный. Оставьте серийный номер пустым или впишите настоящий.",
   "The Catalogue does not have this design yet. Fill in the category (Категория) to create it.": "Этой модели ещё нет в Каталоге. Заполните категорию (Категория), чтобы создать её.",
   "The category is not one the Catalogue knows (ring, necklace, earrings, bracelet, cufflinks, watch, strap, clasp).":
     "Каталог не знает такой категории (кольцо, колье, серьги, браслет, запонки, часы, ремешок, застёжка).",
@@ -3899,6 +3901,7 @@ const IMPORT_ERR = {
   bad_status: () => tr("Status: write «В наличии», «В пути» or leave it empty."),
   status_later: () => tr("\"To order\" is not available yet."),
   no_shipment: () => tr("A piece in transit without a serial number needs its shipment (Поставка)."),
+  temp_serial: () => tr("This is a temporary number, not a serial number. Leave the serial empty or enter the real one."),
   design_needs_category: () => tr("The Catalogue does not have this design yet. Fill in the category (Категория) to create it."),
   bad_category: () => tr("The category is not one the Catalogue knows (ring, necklace, earrings, bracelet, cufflinks, watch, strap, clasp)."),
   design_exists: () => tr("This reference already exists under another spelling of the brand or reference. Check the row."),
