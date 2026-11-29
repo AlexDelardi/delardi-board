@@ -12,7 +12,8 @@
 //      held piece's client by reference only (no name).
 //   3. Reads are the stk_* database functions. The only writes to real stock are
 //      ops_set_state, ops_arrive, ops_edit_state, ops_edit_piece, ops_resolve_review, stk_import and stk_diff_decide, which check manage_stock
-//      (ops_edit_state and ops_edit_piece the edit right as well) themselves; their refusals (raise exception, SQLSTATE P0001) come back
+//      (ops_edit_state and ops_edit_piece the edit right as well) themselves, and the photo writes of a piece's design colour
+//      (cat_photo_add, cat_photo_main, cat_photo_remove, which check the edit right; the files go to the catalogue-photos bucket); their refusals (raise exception, SQLSTATE P0001) come back
 //      as 409 with the sentence verbatim, because they are written for the screen.
 //
 // Cost, purchase price, landed cost and margin leave through one action only,
@@ -30,6 +31,10 @@
 // status by hand (`edit_state`, ops_edit_state), corrects its fields (`edit_piece`, ops_edit_piece) and asks for the
 // colours and designs it may be moved to (`edit_options`, stk_edit_options). `rights` gains `edit`. `edit_options` also takes `model_id` and answers `design_colours`.
 //
+// v13 — 30 Nov 2026. Editor mode, photos: `photos` lists the photos of a piece's design colour; `photo_add` stores a full and a
+// thumbnail picture (WebP or JPEG) in the catalogue-photos bucket and records them (cat_photo_add); `photo_main` makes one the
+// first (cat_photo_main); `photo_remove` deletes the row (cat_photo_remove) and then its two files. The request size cap is 6 MB.
+//
 // The source of this function lives in the repository at stock/src/api/index.ts
 // and the contract the page relies on in stock/src/api/README.md. Deploying is
 // the only way it reaches Supabase, so the two are kept identical.
@@ -38,6 +43,12 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+// Photos of a design colour live in the Catalogue's bucket (catalogue-api writes the website's photos there).
+const BUCKET = "catalogue-photos";
+const PHOTO_BASE = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/`;
+const MAX_PHOTO_BYTES = 2_000_000;
+const MAX_BODY_BYTES = 6_000_000;
 
 const SESSION_HOURS = 8;
 const MAX_FAILS_PER_HOUR = 10;
@@ -171,6 +182,60 @@ function pick(row: Record<string, unknown>, keys: string[]): Record<string, unkn
   const out: Record<string, unknown> = {};
   for (const k of keys) if (k in row) out[k] = row[k];
   return out;
+}
+
+// ------------------------------------------------------------------- photos
+// A base64 picture as bytes, or null when it is not text, too long, or not base64.
+function b64(v: unknown): Uint8Array | null {
+  if (typeof v !== "string" || v.length > MAX_PHOTO_BYTES * 1.4) return null;
+  try {
+    const bin = atob(v);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch { return null; }
+}
+// "webp" (RIFF....WEBP), "jpg" (FF D8 FF) or null.
+function imageKind(b: Uint8Array): "webp" | "jpg" | null {
+  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "webp";
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpg";
+  return null;
+}
+// Storage keys keep letters, digits, dot, dash and underscore; anything else becomes "_".
+const safePath = (s: string) => s.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80);
+async function putObject(path: string, bytes: Uint8Array, contentType: string) {
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, {
+    method: "POST",
+    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, "Content-Type": contentType,
+      "x-upsert": "true", "Cache-Control": "max-age=604800" },
+    body: bytes,
+  });
+  if (!res.ok) throw new HttpErr(500, `storage rejected the photo (${res.status}): ${await res.text()}`);
+}
+// Deletes a stored object. Never throws: a failure is logged and the caller carries on.
+async function deleteObject(path: string) {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, {
+      method: "DELETE",
+      headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
+    });
+    if (!res.ok) console.error(`stock-api: could not delete ${path} (${res.status}): ${await res.text()}`);
+  } catch (err) {
+    console.error(`stock-api: could not delete ${path}:`, err instanceof Error ? err.message : err);
+  }
+}
+// A picture size in pixels: a whole number 1 to 10000, else null.
+function pixels(v: unknown): number | null {
+  return typeof v === "number" && Number.isSafeInteger(v) && v >= 1 && v <= 10000 ? v : null;
+}
+function randomHex(bytes: number): string {
+  const raw = new Uint8Array(bytes);
+  crypto.getRandomValues(raw);
+  return [...raw].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+// The photos of a piece's design colour, as every photo action answers.
+function withBase(doc: { photos?: unknown } | null) {
+  return { photos: doc?.photos ?? [], photo_base: PHOTO_BASE };
 }
 
 // --------------------------------------------------------------- session mgmt
@@ -540,6 +605,72 @@ async function handle(req: Request, body: Record<string, unknown>) {
     return await rpc("stk_edit_options", { p_piece: id, p_q: str(raw, 80), p_model: str(model, 80) });
   }
 
+  // ------------------------------------------------------------------ photos
+  // The photos of the piece's design colour (then the design's photos without a colour), by order.
+  if (action === "photos") {
+    await requireStock(body.token, "view");
+    return withBase(await rpc("stk_piece_photos", { p_piece: uuid(body.piece_id, "piece") }));
+  }
+
+  // A new photo: the 1200 px picture and its 400 px thumbnail, both WebP or both JPEG. The files are stored first and then
+  // recorded; if anything fails once the first file is stored, both are deleted again and the error goes on.
+  if (action === "photo_add") {
+    const sess = await requireStock(body.token, "edit");
+    const id = uuid(body.piece_id, "piece");
+    const full = b64(body.full_b64), thumb = b64(body.thumb_b64);
+    if (!full || !thumb || full.length < 100 || thumb.length < 100 || full.length > MAX_PHOTO_BYTES || thumb.length > MAX_PHOTO_BYTES) {
+      throw new HttpErr(400, "A photo is missing or too large.");
+    }
+    const kind = imageKind(full);
+    if (!kind || imageKind(thumb) !== kind) throw new HttpErr(400, "Photos must be WebP or JPEG, both the same.");
+    const width = pixels(body.width), height = pixels(body.height);
+    const rows = await select(`ops_pieces?piece_id=eq.${id}&select=model_id,variant_id`);
+    if (!Array.isArray(rows) || rows.length === 0) throw new HttpErr(404, "No piece with that reference.");
+    const model = rows[0].model_id, variant = rows[0].variant_id;
+    if (!model || !variant) throw new HttpErr(409, "This piece has no design in the Catalogue.");
+    const base = `${safePath(String(model))}/${safePath(String(variant))}/m-${randomHex(8)}`;
+    const pathFull = `${base}-1200.${kind}`, pathThumb = `${base}-400.${kind}`;
+    const contentType = kind === "webp" ? "image/webp" : "image/jpeg";
+    try {
+      await putObject(pathFull, full, contentType);
+      await putObject(pathThumb, thumb, contentType);
+      const doc = await rpc("cat_photo_add", {
+        p_piece: id,
+        p: {
+          path_full: pathFull, path_thumb: pathThumb, width, height, bytes_full: full.length, bytes_thumb: thumb.length,
+          source_file: pathFull.slice(pathFull.lastIndexOf("/") + 1),
+        },
+        p_actor: sess.name,
+      });
+      return withBase(doc);
+    } catch (err) {
+      await deleteObject(pathFull);
+      await deleteObject(pathThumb);
+      throw err;
+    }
+  }
+
+  // The photo becomes the first of its colour.
+  if (action === "photo_main") {
+    const sess = await requireStock(body.token, "edit");
+    const id = uuid(body.piece_id, "piece");
+    const photo = posInt(body.photo_id, "photo");
+    return withBase(await rpc("cat_photo_main", { p_piece: id, p_photo: photo, p_actor: sess.name }));
+  }
+
+  // The row goes first; then its two files. A file that cannot be deleted is logged and does not change the answer.
+  if (action === "photo_remove") {
+    const sess = await requireStock(body.token, "edit");
+    const id = uuid(body.piece_id, "piece");
+    const photo = posInt(body.photo_id, "photo");
+    const doc = await rpc("cat_photo_remove", { p_piece: id, p_photo: photo, p_actor: sess.name });
+    const gone = doc?.removed as { path_full?: unknown; path_thumb?: unknown } | undefined;
+    for (const path of [gone?.path_full, gone?.path_thumb]) {
+      if (typeof path === "string" && path) await deleteObject(path);
+    }
+    return withBase(doc);
+  }
+
   // --------------------------------------------------------------- training
   // The same screens on made-up pieces in two made-up stores (stk_train_*). No action here reads or
   // writes a real piece. Reads need the view right, changes the manage right.
@@ -690,6 +821,8 @@ async function handle(req: Request, body: Record<string, unknown>) {
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+  // A photo upload is the largest request (two base64 pictures); anything over the cap is refused unread.
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return json({ error: "Too large." }, 413);
 
   let body: Record<string, unknown>;
   try {
