@@ -2293,6 +2293,150 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await t.ctx.close();
   });
 
+  // ------------------------------------------- Editor mode: status by hand and field corrections
+  await run("piece panel: Editor mode", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const editCalls = (a) => mock.calls.filter((c) => c.action === a);
+    const tp = pieceOf("in_stock", (p) => p.colour === "WG" && p.barcode);
+    const other = pieceOf("in_stock", (p) => p !== tp && p.brand === tp.brand && p.colour === "RG" && p.price_uzs && p.barcode);
+    await openId(page, tp.piece_id);
+    check("editor: the switch shows with the edit right, off at the start", (await page.textContent("#pc-editor-switch")).trim() === "Editor mode" && !(await page.$("#pc-editor-band")) && !(await page.$("#pc-edit-state")) && !(await page.$("#pc-edit-fields")));
+    check("editor: S.editor starts false", await page.evaluate(() => S.editor === false));
+    await page.click("#pc-editor-switch");
+    check("editor: on shows the band and both blocks", /Editor mode — changes are recorded under your name/.test(await page.textContent("#pc-editor-band")) && !!(await page.$("#pc-edit-state")) && !!(await page.$("#pc-edit-fields")));
+    check("editor: the normal buttons stay", (await actionLabels(page)).join() === "Reserve,Book out,Damaged");
+    check("editor: the statuses offered exclude the current one", (await page.$$eval("#pe-state option", (ns) => ns.map((n) => n.value))).join() === "in_transit,reserved,booked_out,damaged,not_received");
+    check("editor: the status words are the page's own", (await page.$$eval("#pe-state option", (ns) => ns.map((n) => n.textContent.trim()))).join() === "In transit,Reserved,Booked out,Damaged,Not received");
+    // a status change needs a note
+    let n0 = editCalls("edit_state").length;
+    await page.selectOption("#pe-state", "damaged");
+    await page.click("#pe-state-submit");
+    check("editor status: no note shows the error and sends nothing", (await page.textContent("#pe-state-err")).trim() === "Write why the status is changed." && editCalls("edit_state").length === n0 && await page.$eval("#pe-note", (n) => n.getAttribute("aria-invalid") === "true"));
+    await page.selectOption("#pe-state", "reserved");
+    check("editor status: Reserved asks for the client and the date", !!(await page.$("#pe-client")) && !!(await page.$("#pe-until")));
+    await page.selectOption("#pe-state", "damaged");
+    check("editor status: Damaged asks for neither", !(await page.$("#pe-client")) && !(await page.$("#pe-until")));
+    await page.fill("#pe-note", "Counted by hand");
+    await page.click("#pe-state-submit");
+    await page.waitForFunction(() => /Damaged/.test(document.querySelector("#piece-panel .pc-state .tag").textContent));
+    const c1 = editCalls("edit_state").pop();
+    check("editor status: edit_state sent with the state and the note, the panel redrawn from the answer", c1.piece_id === tp.piece_id && c1.state === "damaged" && c1.note === "Counted by hand" && !("client_id" in c1) && tp.state === "damaged"
+      && /Counted by hand/.test(await page.textContent("#pc-history li:first-child")) && !!(await page.$("#pc-editor-band")), JSON.stringify(c1));
+    check("editor status: the new status is not offered again, the old one is", (await page.$$eval("#pe-state option", (ns) => ns.map((n) => n.value))).includes("in_stock") && !(await page.$$eval("#pe-state option", (ns) => ns.map((n) => n.value))).includes("damaged"));
+    await page.selectOption("#pe-state", "reserved");
+    await page.fill("#pe-client", "dld-9001");
+    await page.fill("#pe-until", "2026-12-24");
+    await page.fill("#pe-note", "Held for the client");
+    await page.click("#pe-state-submit");
+    await page.waitForFunction(() => /Reserved/.test(document.querySelector("#piece-panel .pc-state .tag").textContent));
+    const c2 = editCalls("edit_state").pop();
+    check("editor status: client and until are sent for Reserved", c2.client_id === "dld-9001" && c2.until === "2026-12-24", JSON.stringify(c2));
+    // a refusal shows in its block
+    await page.selectOption("#pe-state", "booked_out");
+    await page.fill("#pe-client", "DLD-0000");
+    await page.fill("#pe-note", "x");
+    await page.click("#pe-state-submit");
+    await page.waitForFunction(() => /No client with that reference/.test((document.querySelector("#pe-state-err") || {}).textContent || ""));
+    check("editor status: a 409 is shown in the Status block", !!(await page.$("#pc-edit-state #pe-state-err:not([hidden])")));
+    // field corrections
+    await openId(page, other.piece_id);
+    check("editor: the switch survives opening another piece", !!(await page.$("#pc-editor-band")) && !!(await page.$("#pc-edit-fields")));
+    check("editor fields: the inputs start with the piece's values", await page.$eval("#pe-serial", (n) => n.value) === other.serial && await page.$eval("#pe-barcode", (n) => n.value) === other.barcode
+      && await page.$eval("#pe-price", (n) => n.value) === String(other.price_uzs));
+    await page.waitForFunction(() => document.querySelectorAll("#pe-colour option").length >= 3);
+    check("editor fields: the colour select comes from edit_options, with the piece's colour chosen", editCalls("edit_options").length >= 1 && (await page.$$eval("#pe-colour option", (ns) => ns.map((n) => n.textContent.trim()))).join() === "White gold,Yellow gold,Rose gold"
+      && await page.$eval("#pe-colour", (n) => n.value) === "ZV-" + other.colour);
+    n0 = editCalls("edit_piece").length;
+    await page.click("#pe-fields-submit");
+    check("editor fields: nothing changed sends nothing and says so", editCalls("edit_piece").length === n0 && (await page.textContent("#pe-fields-err")).trim() === "Nothing to change.");
+    await page.fill("#pe-barcode", "ZZ-NEW-BARCODE");
+    await page.click("#pe-fields-submit");
+    await page.waitForFunction(() => /ZZ-NEW-BARCODE/.test(document.querySelector("#pc-facts").textContent));
+    const c3 = editCalls("edit_piece").pop();
+    check("editor fields: only the edited field is sent", JSON.stringify(c3.fields) === JSON.stringify({ barcode: "ZZ-NEW-BARCODE" }) && c3.piece_id === other.piece_id, JSON.stringify(c3));
+    const line = norm(await page.textContent("#pc-history li:first-child"));
+    check("history: the correction shows as a line with the person and date", /^.*Barcode: \d+ → ZZ-NEW-BARCODE/.test(line) && /Stock Manager/.test(line), line);
+    check("history: the change line sits in the History list, merged by time", (await page.$$eval("#pc-history li", (ns) => ns.length)) === 2 && (await page.$$eval("#pc-history li.pc-change", (ns) => ns.length)) === 1 && /Barcode:/.test(await page.textContent("#pc-history li:first-child")) && !!(await page.$("#pc-changes")));
+    check("history: a change that is not manual is not shown", await page.evaluate(() => { const d = JSON.parse(JSON.stringify(S.pc.d)); d.changes.push({ at: "2026-01-01T00:00:00Z", field: "price", old_value: "1", new_value: "2", source: "colibri", actor: null }); return historyNodes(d).length === 2; }));
+    // empty clears; serial cannot be emptied; a number for the price; colour and a date
+    await page.fill("#pe-barcode", "");
+    await page.fill("#pe-serial", "");
+    await page.fill("#pe-price", "7000.5");
+    await page.click("#pe-fields-submit");
+    check("editor fields: a price that is not a whole number is refused on the page", (await page.textContent("#pe-fields-err")).trim() === "The price must be a whole number of soums." && editCalls("edit_piece").pop() === c3);
+    await page.fill("#pe-price", "7 000 000");
+    await page.selectOption("#pe-colour", "ZV-YG");
+    await page.fill("#pe-arrived", "2026-11-20");
+    await page.click("#pe-fields-submit");
+    await page.waitForFunction(() => /Yellow|YG/.test(document.querySelector("#pc-facts").textContent));
+    const c4 = editCalls("edit_piece").pop();
+    check("editor fields: an emptied input sends null, an emptied serial is not sent, the price is a number", JSON.stringify(c4.fields) === JSON.stringify({ barcode: null, price_uzs: 7000000, arrived_on: "2026-11-20", variant_id: "ZV-YG" }), JSON.stringify(c4.fields));
+    check("history: price lines use the money format", /Price: .* → 7 000 000/.test(norm(await page.textContent("#pc-history"))) || /Price: .*7[\s ]000[\s ]000/.test(await page.textContent("#pc-history")));
+    check("history: an empty new value shows as a dash", /Barcode: ZZ-NEW-BARCODE → —/.test(norm(await page.textContent("#pc-history"))));
+    // a refusal of the serial uses the arrive wording
+    const clash = pieceOf("in_stock", (p) => p !== other && p.brand === other.brand);
+    await page.fill("#pe-serial", clash.serial);
+    await page.click("#pe-fields-submit");
+    await page.waitForFunction(() => /already on another piece/.test((document.querySelector("#pe-fields-err") || {}).textContent || ""));
+    check("editor fields: a 409 is shown in the Correct details block, in the page's words", (await page.textContent("#pe-fields-err")).trim() === "This serial number is already on another piece." && !!(await page.$("#pc-edit-fields #pe-fields-err:not([hidden])")));
+    // design: search, pick, save
+    await page.fill("#pe-serial", other.serial);
+    await page.fill("#pe-design-q", "zz-");
+    await page.click("#pe-design-go");
+    await page.waitForSelector("#pe-design option[value^='ZM-']", { state: "attached" });
+    check("editor design: the search asks edit_options with the text", editCalls("edit_options").pop().q === "zz-" && (await page.$$eval("#pe-design option[value^='ZM-']", (ns) => ns.length)) >= 1);
+    const dsg = await page.$eval("#pe-design option[value^='ZM-']", (n) => n.value);
+    await page.selectOption("#pe-design", dsg);
+    await page.click("#pe-fields-submit");
+    await page.waitForFunction(() => /Choose the colour/.test((document.querySelector("#pe-fields-err") || {}).textContent || ""));
+    check("editor design: model_id is sent, and the server's words are shown", editCalls("edit_piece").pop().fields.model_id === dsg && !("variant_id" in editCalls("edit_piece").pop().fields));
+    // a piece that is sold: three inputs, no Status block
+    const sold = pieceOf("sold");
+    await openId(page, sold.piece_id);
+    check("editor sold: no Status block, and only barcode, size and colour", !(await page.$("#pc-edit-state")) && (await page.$$eval("#pc-edit-fields input, #pc-edit-fields select", (ns) => ns.map((n) => n.id))).join() === "pe-barcode,pe-size,pe-colour", (await page.$$eval("#pc-edit-fields input, #pc-edit-fields select", (ns) => ns.map((n) => n.id))).join());
+    await page.fill("#pe-size", "ZZ-58");
+    await page.click("#pe-fields-submit");
+    await page.waitForFunction(() => /ZZ-58/.test(document.querySelector("#pc-facts").textContent));
+    check("editor sold: only the size is sent", JSON.stringify(editCalls("edit_piece").pop().fields) === JSON.stringify({ size: "ZZ-58" }));
+    check("editor: no script errors", errors.length === 0, errors.join(" | "));
+    // switch off
+    await page.click("#pc-editor-switch");
+    check("editor: off removes the band and the blocks", !(await page.$("#pc-editor-band")) && !(await page.$("#pc-edit-state")) && !(await page.$("#pc-edit-fields")));
+    await page.click("#pc-editor-switch");
+    // Russian
+    await page.evaluate(() => setLang("ru"));
+    const ru = await page.evaluate(() => [document.querySelector("#pc-editor-switch").textContent, document.querySelector("#pc-editor-band").textContent, document.querySelector("#pc-edit-fields h3").textContent].join("|"));
+    check("editor RU: the switch, the band and the block heading are in Russian", !/[A-Za-z]{4}/.test(ru), ru);
+    await page.evaluate(() => setLang("en"));
+    const src = fs.readFileSync(path.join(__dirname, "..", "editor.js"), "utf8");
+    const words = [...new Set([...src.matchAll(/\btr\("([^"]+)"/g)].map((m) => m[1]))];
+    const missing = await page.evaluate((ws) => ws.filter((w) => !(w in RU)), words);
+    const labels = await page.evaluate(() => Object.values(ED_FIELD).concat(Object.values(ED_CHANGE), ["Colour", "Design"]));
+    const missing2 = await page.evaluate((ws) => ws.filter((w) => !(w in RU)), labels);
+    check("editor RU: every new English string has its Russian pair", words.length > 10 && missing.length === 0 && missing2.length === 0, missing.concat(missing2).join(" | "));
+    await ctx.close();
+    // a reload: off again, and nothing in storage
+    const r = await setup(browser, { width: 1024, height: 768 });
+    await settled(r.page);
+    await openId(r.page, tp.piece_id);
+    check("editor: after a reload it is off, and never stored", await r.page.evaluate(() => S.editor === false && !/editor/i.test(JSON.stringify(Object.entries(localStorage)) + JSON.stringify(Object.entries(sessionStorage)))) && !(await r.page.$("#pc-editor-band")));
+    await r.ctx.close();
+    // no edit right: no switch; training: no switch
+    const t = await setup(browser, { width: 1024, height: 768 }, { pass: "nocrm" });
+    await settled(t.page);
+    await openId(t.page, tp.piece_id);
+    check("editor rights: no switch without the edit right", !(await t.page.$("#pc-editor-switch")) && !(await t.page.$("#pc-edit-state")));
+    check("editor rights: the API refuses the actions without the edit right", ["edit_state", "edit_piece", "edit_options"].every((a) => mock.handle({ action: a, token: mock.handle({ action: "unlock", passcode: "nocrm" })[1].token, piece_id: tp.piece_id, state: "damaged", note: "x", fields: { size: "1" } })[0] === 403));
+    await t.ctx.close();
+    const tr2 = await setup(browser, { width: 1024, height: 768 });
+    await settled(tr2.page);
+    await trainOn(tr2.page);
+    await openId(tr2.page, mock.trainPieces[0].piece_id);
+    check("editor rights: no switch in training", !(await tr2.page.$("#pc-editor-switch")));
+    await tr2.ctx.close();
+  });
+
   // ------------------------------------------- table tools: sort and column checklists
   await run("table tools: sort by a column", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });

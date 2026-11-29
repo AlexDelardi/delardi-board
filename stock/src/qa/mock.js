@@ -8,10 +8,10 @@
 // refused (message verbatim, as ops_set_state / ops_resolve_review raise it).
 
 const PASSCODES = {
-  demo: { name: "Stock Manager", rights: { view: true, manage: true, crm: true, cost: true } },
-  look: { name: "Stock Viewer", rights: { view: true, manage: false, crm: false, cost: false } },
-  nocrm: { name: "Floor Manager", rights: { view: true, manage: true, crm: false, cost: false } },
-  none: { name: "Nobody", rights: { view: false, manage: false, crm: false, cost: false } },
+  demo: { name: "Stock Manager", rights: { view: true, manage: true, edit: true, crm: true, cost: true } },
+  look: { name: "Stock Viewer", rights: { view: true, manage: false, edit: false, crm: false, cost: false } },
+  nocrm: { name: "Floor Manager", rights: { view: true, manage: true, edit: false, crm: false, cost: false } },
+  none: { name: "Nobody", rights: { view: false, manage: false, edit: false, crm: false, cost: false } },
 };
 const DEFAULT_RIGHTS = JSON.stringify(Object.fromEntries(Object.entries(PASSCODES).map(([k, v]) => [k, v.rights])));
 const STATES = ["in_transit", "in_stock", "reserved", "booked_out", "damaged", "sold", "not_received"];
@@ -46,6 +46,19 @@ const ANSWERS = { missing_from_export: ["sold", "damaged", "booked_out", "still_
   ticket_conflict: ["sold", "damaged", "booked_out", "still_in_stock"], overdue_in_transit: ["still_in_transit", "not_delivered"],
   dropped_from_incoming: ["still_in_transit", "not_delivered"] };
 const NO_ACCESS = "This account does not have access to Stock.";
+const EDIT_STATES = ["in_transit", "in_stock", "reserved", "booked_out", "damaged", "not_received"];
+const EDIT_FIELDS = ["serial", "barcode", "size", "price_uzs", "shipment", "shipped_on", "arrived_on", "variant_id", "model_id"];
+const EDIT_COLOURS = [{ variant_id: "ZV-WG", colour_code: "WG", colour_name_en: "White gold" }, { variant_id: "ZV-YG", colour_code: "YG", colour_name_en: "Yellow gold" },
+  { variant_id: "ZV-RG", colour_code: "RG", colour_name_en: "Rose gold" }];
+// the designs of the piece's brand: every article and model name on file
+const EDIT_DESIGNS = (p) => [...new Map(pieces.filter((q) => q.brand === p.brand).map((q) => [q.article, { model_id: "ZM-" + q.article, article: q.article, model_name: q.model_name, collection: q.collection }])).values()];
+function editPiece(raw) {
+  const id = str(raw, 40) || "";
+  if (!UUID_RE.test(id)) fail(400, "That is not a valid piece reference.");
+  const p = pieces.find((x) => x.piece_id === id.toLowerCase());
+  if (!p) fail(404, "No piece with that reference.");
+  return p;
+}
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CLIENTS = { "DLD-9001": "Соколова Мария Андреевна", "DLD-9002": "Invented Client Two" };
 
@@ -55,6 +68,7 @@ const CATS = ["ring", "watch", "necklace", "earrings", "bracelet", "strap", "cla
 const SPREAD = [["in_stock", 30], ["reserved", 5], ["booked_out", 4], ["in_transit", 6], ["damaged", 3], ["not_received", 4], ["sold", 8]];
 const LONG_NAME = "Grand Heritage Perpetual Calendar Skeleton Tourbillon Pieces";   // 60 characters
 
+let changes;   // piece_id -> [ { at, field, old_value, new_value, source, actor } ], newest first
 let pieces, events, reviews, sessions, calls, nextReview, diffs;
 let tPieces, tEvents;   // training (stk_train_*)
 const TRAIN_STORES = [{ code: "TRN-A", name: "Training store A" }, { code: "TRN-B", name: "Training store B" }];
@@ -115,6 +129,7 @@ function reset() {
   for (const [k, r] of Object.entries(JSON.parse(DEFAULT_RIGHTS))) PASSCODES[k].rights = r;
   pieces = freshPieces();
   events = {};
+  changes = {};
   for (const p of pieces) {
     const list = [{ at: p.first_seen_at, from_state: null, to_state: "in_stock", reason: "initial_load", ref_kind: null, ref_id: null,
       actor: "Stock Manager", note: null, ticket_id: null, ticket_no: null }];
@@ -171,6 +186,7 @@ function session(token, need) {
   const u = Object.values(PASSCODES).find((p) => p.name === s.name);
   if (!u || !u.rights.view) fail(403, NO_ACCESS);
   if (need === "manage" && !u.rights.manage) fail(403, "Your account cannot change stock.");
+  if (need === "edit" && !(u.rights.edit && u.rights.manage)) fail(403, "Your account cannot edit stock records.");
   if (need === "cost" && !u.rights.cost) fail(403, "Your account cannot see cost.");
   return { name: u.name, rights: Object.assign({}, u.rights) };
 }
@@ -271,6 +287,7 @@ function detail(sess, id) {
       shipped_on: p.shipped_on, first_seen_at: p.first_seen_at }),
     model: p.model ? Object.assign({}, p.model) : null,
     events: (events[id] || []).map((e) => Object.assign({}, e)),
+    changes: (changes[id] || []).map((c) => Object.assign({}, c)),   // ops_piece_changes, newest first
     reviews: reviews.filter((r) => r.piece_id === id).sort((a, b) => cmp(b.raised_at, a.raised_at))
       .map(({ piece_id, ...r }) => r),
     sales: refundSales[id] ? refundSales[id].map((x) => Object.assign({}, x)) : p.state === "sold" ? [
@@ -663,6 +680,70 @@ function handle(body) {
       const all = sortRows(base(f).filter((p) => !f.states || f.states.includes(p.state)), f.sort);
       if (all.length > 5000) fail(409, `too many rows to export (${all.length}); narrow the filters`);
       return [200, { rows: all.map(row) }];
+    }
+    // ops_edit_state / ops_edit_piece / stk_edit_options: editor mode (the edit right)
+    if (action === "edit_state") {
+      const s = session(body.token, "edit");
+      const p = editPiece(body.piece_id);
+      const state = str(body.state, 40);
+      if (!state || !EDIT_STATES.includes(state)) fail(400, `state must be one of ${EDIT_STATES.join(", ")}.`);
+      const note = str(body.note, 500);
+      if (!note) fail(400, "Write why the status is changed.");
+      const holds = state === "reserved" || state === "booked_out";
+      const client = holds && str(body.client_id, 20) ? str(body.client_id, 20).toUpperCase() : null;
+      if (client && !CLIENTS[client]) fail(409, "No client with that reference.");
+      const until = holds ? str(body.until, 10) : null;
+      if (p.state === "sold") fail(409, "A sold piece changes only through its ticket.");
+      if (p.state === state) fail(409, "The piece already has this status.");
+      if (p.serial_pending && state === "in_stock") fail(409, "serial needed");
+      const at = new Date().toISOString();
+      events[p.piece_id].unshift({ at, from_state: p.state, to_state: state, reason: "manual_correction", ref_kind: "manual", ref_id: null, actor: s.name, note, ticket_id: null, ticket_no: null });
+      Object.assign(p, { state, state_since: at, hold_client_id: client, hold_until: until, state_note: state === "in_stock" ? null : note });
+      return [200, detail(s, p.piece_id)];
+    }
+    if (action === "edit_piece") {
+      const s = session(body.token, "edit");
+      const p = editPiece(body.piece_id);
+      const f = body.fields;
+      if (!f || typeof f !== "object" || Array.isArray(f) || !Object.keys(f).length) fail(400, "fields must be an object with at least one key.");
+      for (const k of Object.keys(f)) if (!EDIT_FIELDS.includes(k)) fail(400, `Unknown field: ${k}.`);
+      if (p.state === "sold" && Object.keys(f).some((k) => !["barcode", "size", "variant_id"].includes(k))) fail(409, "A sold piece: only barcode, size and colour can be corrected.");
+      const text = (k) => (f[k] === null || String(f[k]).trim() === "" ? null : String(f[k]).trim());
+      const at = new Date().toISOString();
+      const log = (field, o, n) => { if (String(o ?? "") !== String(n ?? "")) (changes[p.piece_id] = changes[p.piece_id] || []).unshift({ at, field, old_value: o === null || o === undefined ? null : String(o), new_value: n === null ? null : String(n), source: "manual", actor: s.name }); };
+      if ("serial" in f) {
+        const v = text("serial");
+        if (!v || /^T-\d{6}$/i.test(v)) fail(409, "serial needed");
+        if (pieces.some((q) => q !== p && q.brand === p.brand && q.serial.toUpperCase() === v.toUpperCase() && !["sold", "not_received"].includes(q.state))) fail(409, "serial already on file");
+        log("serial", p.serial, v); Object.assign(p, { serial: v, serial_pending: false });
+      }
+      for (const k of ["barcode", "size"]) if (k in f) { const v = text(k); log(k, p[k], v); p[k] = v; }
+      if ("shipment" in f) { const v = text("shipment"); log("shipment", p.shipment, v); p.shipment = v; }
+      if ("price_uzs" in f) {
+        const n = f.price_uzs === null || f.price_uzs === "" ? null : Number(f.price_uzs);
+        if (n !== null && (!Number.isInteger(n) || n < 0)) fail(409, "The price must be a whole number of soums.");
+        log("price", p.price_uzs, n); p.price_uzs = n;
+      }
+      for (const [k, col] of [["shipped_on", "shipped_on"], ["arrived_on", "arrived"]]) if (k in f) { const v = text(k); log(k, p[col], v); p[col] = v; }
+      if ("model_id" in f) {
+        const m = EDIT_DESIGNS(p).find((d) => d.model_id === f.model_id);
+        if (!m) fail(409, "That design was not found.");
+        if (!("variant_id" in f) && EDIT_COLOURS.length !== 1) fail(409, "Choose the colour.");
+        log("design", p.article, m.article); p.article = m.article; p.model_name = m.model_name;
+      }
+      if ("variant_id" in f) {
+        const c = EDIT_COLOURS.find((x) => x.variant_id === f.variant_id);
+        if (!c) fail(409, "That colour is not a colour of this design.");
+        log("colour", p.colour, c.colour_code); p.colour = c.colour_code;
+      }
+      if (!(changes[p.piece_id] || []).some((c) => c.at === at)) fail(409, "Nothing to change.");
+      return [200, detail(s, p.piece_id)];
+    }
+    if (action === "edit_options") {
+      session(body.token, "edit");
+      const p = editPiece(body.piece_id);
+      const q = String(str(body.q, 80) || "").toLowerCase();
+      return [200, { colours: EDIT_COLOURS.map((c) => Object.assign({}, c)), designs: q.length < 2 ? [] : EDIT_DESIGNS(p).filter((d) => (d.article + " " + d.model_name).toLowerCase().includes(q)) }];
     }
     // ops_arrive: a piece in transit arrives; a piece with a temporary serial needs its serial (409 verbatim otherwise)
     if (action === "arrive") {

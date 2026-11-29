@@ -268,6 +268,13 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 .pc-form > .lbl { margin: 0; color: var(--navy); }
 .pc-form .pf-field { display: block; }
 .pc-form-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Editor mode (editor.js) */
+.pc-head #pc-editor-switch { margin-left: auto; min-height: var(--tap); }
+.pc-head #pc-editor-switch[aria-pressed="true"] { background: var(--navy); color: var(--white); }
+.ed-band { margin: 0; padding: 10px 12px; background: var(--navy); color: var(--white); font-size: 13px; font-weight: 700; }
+.pc-design { display: flex; flex-direction: column; gap: 8px; }
+.pc-design-find { display: flex; gap: 8px; }
+.pc-design-find input { flex: 1 1 auto; min-width: 0; }
 .form-err { margin: 0; color: var(--alert); font-size: 13px; font-weight: 700; }
 .form-err[hidden] { display: none; }
 .pc-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--mist); }
