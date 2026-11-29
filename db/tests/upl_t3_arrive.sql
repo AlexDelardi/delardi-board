@@ -24,14 +24,14 @@ begin
   begin perform ops_arrive(v_p, 'Zz Looker'); assert false, 'a viewer marked a piece arrived';
   exception when raise_exception then assert sqlerrm = 'Your account cannot change stock.', sqlerrm; end;
 
-  -- piece in transit with a serial: arrives, state in_stock, arrived_on = current_date, event in_transit -> in_stock 'arrived' 'manual'
+  -- piece in transit with a serial: arrives, state in_stock, arrived_on = (now() at time zone 'Asia/Tashkent')::date, event in_transit -> in_stock 'arrived' 'manual'
   res := ops_arrive(v_p, 'Alex');
   assert res = jsonb_build_object('piece_id', v_p, 'serial', 'ZZ.ARR.0001'), format('answer: %s', res);
-  assert (select state = 'in_stock' and arrived_on = current_date and state_since >= now() - interval '1 minute' from ops_pieces where piece_id = v_p), 'arrived';
+  assert (select state = 'in_stock' and arrived_on = (now() at time zone 'Asia/Tashkent')::date and state_since >= now() - interval '1 minute' from ops_pieces where piece_id = v_p), 'arrived';
   assert (select count(*) from ops_piece_events where piece_id = v_p and from_state = 'in_transit' and to_state = 'in_stock'
             and reason = 'arrived' and ref_kind = 'manual' and actor = 'Alex') = 1, 'its arrival is in its history';
-  -- stk_piece_arrived(piece) = current_date afterwards
-  assert stk_piece_arrived(v_p) = current_date, format('stk_piece_arrived: %s', stk_piece_arrived(v_p));
+  -- stk_piece_arrived(piece) = the Tashkent date afterwards
+  assert stk_piece_arrived(v_p) = (now() at time zone 'Asia/Tashkent')::date, format('stk_piece_arrived: %s', stk_piece_arrived(v_p));
   -- the Catalogue follows: one in transit fewer, one in stock more
   assert (select qty_transit = 1 and qty_stock = 1 and in_stock from cat_models where model_id = 'ZZ-ARR-A'),
          format('catalogue: %s', (select jsonb_build_object('t', qty_transit, 's', qty_stock) from cat_models where model_id = 'ZZ-ARR-A'));
@@ -54,7 +54,7 @@ begin
   -- with 'ZZ.ARR.0009' sets it, serial_pending false
   res := ops_arrive(v_q, 'Alex', ' ZZ.ARR.0009 ');
   assert res = jsonb_build_object('piece_id', v_q, 'serial', 'ZZ.ARR.0009'), format('answer: %s', res);
-  assert (select serial = 'ZZ.ARR.0009' and not serial_pending and state = 'in_stock' and arrived_on = current_date
+  assert (select serial = 'ZZ.ARR.0009' and not serial_pending and state = 'in_stock' and arrived_on = (now() at time zone 'Asia/Tashkent')::date
             from ops_pieces where piece_id = v_q), format('pending piece: %s', (select to_jsonb(o) from ops_pieces o where piece_id = v_q));
   assert exists (select 1 from ops_piece_changes where piece_id = v_q and field = 'serial' and old_value like 'T-%' and new_value = 'ZZ.ARR.0009'
                    and source = 'manual' and actor = 'Alex'), 'the serial change is recorded';
@@ -72,7 +72,7 @@ begin
   assert (res->'summary'->>'arrived')::int = 1 and (res->'summary'->>'update')::int = 1, format('preview summary: %s', res->'summary');
   assert (select state = 'in_transit' from ops_pieces where piece_id = v_p), 'a preview changes nothing';
   res := stk_import(f, 'Alex', true);
-  assert (select state = 'in_stock' and arrived_on = current_date from ops_pieces where piece_id = v_p), 'applied: in stock';
+  assert (select state = 'in_stock' and arrived_on = (now() at time zone 'Asia/Tashkent')::date from ops_pieces where piece_id = v_p), 'applied: in stock';
   assert (select count(*) from ops_piece_events where piece_id = v_p and from_state = 'in_transit' and to_state = 'in_stock'
             and reason = 'arrived' and ref_kind = 'manual' and ref_id = 'upl t3 c.xlsx') = 1, 'upload arrival in history';
   -- the same file again: same, nothing arrives twice, no "arrived" in the summary
@@ -116,7 +116,7 @@ begin
          format('summary: %s', res->'summary');
   assert (select count(*) from ops_pieces) = np, 'a preview creates nothing';
   res := stk_import(f, 'Alex', true);
-  assert (select serial = 'ZZ.ARR.0031' and not serial_pending and state = 'in_stock' and arrived_on = current_date from ops_pieces where piece_id = v_old),
+  assert (select serial = 'ZZ.ARR.0031' and not serial_pending and state = 'in_stock' and arrived_on = (now() at time zone 'Asia/Tashkent')::date from ops_pieces where piece_id = v_old),
          format('oldest pending: %s', (select to_jsonb(o) from ops_pieces o where piece_id = v_old));
   assert (select count(*) from ops_pieces where shipment = 'ZZ-SHIP-A3' and not serial_pending and state = 'in_stock'
             and serial in ('ZZ.ARR.0031', 'ZZ.ARR.0032')) = 2, 'both pending pieces arrived with their serials';
