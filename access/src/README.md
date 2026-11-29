@@ -7,7 +7,7 @@ Three screens:
 | Screen | What |
 |---|---|
 | People | add a person, role, sales rep name, switch off or on, show or issue a passcode |
-| Rights | the matrix: people across, the 24 rights down, a tap switches one at once; the change history under it. On a narrow screen: one person at a time, as a list |
+| Rights | the matrix: people across, the 25 rights down, a tap switches one at once; the change history under it. On a narrow screen: one person at a time, as a list |
 | Logins | who signed in to what (needs `can_view_logins`) |
 
 Rules worth knowing:
