@@ -80,11 +80,18 @@ begin
   if (select count(*) from cat_photos where model_id = g.o_model and variant_id = g.o_variant) >= 12 then
     raise exception 'This colour already has 12 photos.';
   end if;
-  insert into cat_photos(model_id, variant_id, ord, path_full, path_thumb, width, height, bytes_full, bytes_thumb, source, source_file, added_by)
-    values (g.o_model, g.o_variant,
-            coalesce((select max(ord) from cat_photos where model_id = g.o_model and variant_id = g.o_variant), 0) + 1,
-            v_full, v_thumb, (p->>'width')::int, (p->>'height')::int, (p->>'bytes_full')::int, (p->>'bytes_thumb')::int,
-            'manual', v_file, p_actor);
+  if exists (select 1 from cat_photos where (model_id = g.o_model and source_file = v_file) or path_full = v_full) then
+    raise exception 'This photo is already on this design.';
+  end if;
+  begin
+    insert into cat_photos(model_id, variant_id, ord, path_full, path_thumb, width, height, bytes_full, bytes_thumb, source, source_file, added_by)
+      values (g.o_model, g.o_variant,
+              coalesce((select max(ord) from cat_photos where model_id = g.o_model and variant_id = g.o_variant), 0) + 1,
+              v_full, v_thumb, (p->>'width')::int, (p->>'height')::int, (p->>'bytes_full')::int, (p->>'bytes_thumb')::int,
+              'manual', v_file, p_actor);
+  exception when unique_violation then
+    raise exception 'This photo is already on this design.';
+  end;
   perform edt_photo_image_key(g.o_model);
   return jsonb_build_object('photos', edt_photo_list(g.o_model, g.o_variant));
 end $$;
@@ -113,6 +120,11 @@ begin
   if not found then raise exception 'That photo is not of this design.'; end if;
   delete from cat_photos where id = p_photo;
   perform edt_photo_renumber(g.o_model, r.variant_id);
+  -- the relink trigger runs after insert/update only: when nothing was renumbered the CRM would keep the removed thumbnail
+  update crm_transactions t set cat_variant_id = d.variant_id, cat_name_ru = d.name_ru, cat_name_en = d.name_en, cat_thumb_url = d.thumb_url
+    from (select id, item, cat_model_id, (cat_match_article(article)).variant_id v0 from crm_transactions where cat_model_id = g.o_model) x
+    cross join lateral cat_txn_display(x.cat_model_id, x.v0, x.item) d
+   where t.id = x.id and t.cat_thumb_url is distinct from d.thumb_url;
   perform edt_photo_image_key(g.o_model);
   return jsonb_build_object('photos', edt_photo_list(g.o_model, g.o_variant),
                             'removed', jsonb_build_object('path_full', r.path_full, 'path_thumb', r.path_thumb));

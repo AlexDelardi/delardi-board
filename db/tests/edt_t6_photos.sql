@@ -103,7 +103,7 @@ begin
   -- add to a colour with a no-colour start: YG gets ord 2
   perform cat_photo_add(v_y, '{"path_full":"zz/a/yg/m1-1200.webp","path_thumb":"zz/a/yg/m1-400.webp","source_file":"zz-m2.webp"}', 'ZZ Editor');
   assert (select ord from cat_photos where source_file = 'zz-m2.webp') = 2 and (select variant_id from cat_photos where source_file = 'zz-m2.webp') = 'ZZ-EDT-A-YG', 'yg ord 2';
-  -- a colour without photos starts at 1
+  -- design B already had one photo, so its colour continues at 2
   perform cat_photo_add(v_b, '{"path_full":"zz/b/m-1200.webp","path_thumb":"zz/b/m-400.webp","source_file":"zz-m3.webp"}', 'ZZ Editor');
   assert (select ord from cat_photos where source_file = 'zz-m3.webp') = 2, 'design B had one photo already';
 
@@ -119,10 +119,10 @@ begin
   -- main on a photo of another colour of the design (from a WG piece) acts on that colour's group
   perform cat_photo_main(v_a, (select id from cat_photos where source_file = 'zz-m2.webp'), 'ZZ Editor');
   assert (select ord from cat_photos where source_file = 'zz-m2.webp') = 1 and (select ord from cat_photos where id = yg1) = 2, 'other colour main';
-  -- main on the no-colour group
+  -- a fourth photo of the colour
   perform cat_photo_add(v_a, '{"path_full":"zz/a/wg/m4-1200.webp","path_thumb":"zz/a/wg/m4-400.webp","source_file":"zz-m4.webp"}', 'ZZ Editor');
   assert (select ord from cat_photos where source_file = 'zz-m4.webp') = 4, 'fourth wg';
-  -- main on the no-colour group (two photos of the website, ids in order)
+  -- main on a photo of the no-colour group: it takes ord 1 and the list card follows; then main back
   insert into cat_photos(model_id, variant_id, ord, path_full, path_thumb, source, source_file)
     values ('ZZ-EDT-A', null, 2, 'zz/a/all/2-1200.webp', 'zz/a/all/2-400.webp', 'website', 'a-all-2.jpg') returning id into w1;
   perform cat_photo_main(v_a, w1, 'ZZ Editor');
@@ -159,13 +159,23 @@ begin
   assert res->'photos' = '[]'::jsonb and (select image_key from cat_models where model_id = 'ZZ-EDT-A') is null, 'no photo left: image_key null';
   assert not exists (select 1 from cat_photos where model_id = 'ZZ-EDT-A'), 'design A has no photo';
 
-  -- the limit: 12 photos of the colour
+  -- the limit: 12 photos of the colour (a no-colour photo of the design does not count)
+  insert into cat_photos(model_id, variant_id, ord, path_full, path_thumb, source, source_file)
+    values ('ZZ-EDT-A', null, 1, 'zz/a/lim/all-1200.webp', 'zz/a/lim/all-400.webp', 'website', 'a-lim-all.jpg');
   for i in 1..12 loop
     perform cat_photo_add(v_a, jsonb_build_object('path_full', 'zz/a/lim/' || i || '-1200.webp', 'path_thumb', 'zz/a/lim/' || i || '-400.webp', 'source_file', 'zz-lim-' || i), 'ZZ Editor');
   end loop;
   assert (select count(*) from cat_photos where variant_id = 'ZZ-EDT-A-WG') = 12, '12 photos';
   begin perform cat_photo_add(v_a, '{"path_full":"zz/a/lim/13-1200.webp","path_thumb":"zz/a/lim/13-400.webp","source_file":"zz-lim-13"}', 'ZZ Editor'); assert false, '13th';
   exception when raise_exception then assert sqlerrm = 'This colour already has 12 photos.', sqlerrm; end;
+  -- a duplicate source_file or path_full is refused with a sentence and writes nothing
+  begin perform cat_photo_add(v_y, '{"path_full":"zz/a/yg/new-1200.webp","path_thumb":"zz/a/yg/new-400.webp","source_file":"zz-lim-3"}', 'ZZ Editor'); assert false, 'dup source_file';
+  exception when raise_exception then assert sqlerrm = 'This photo is already on this design.', sqlerrm; end;
+  begin perform cat_photo_add(v_y, '{"path_full":"zz/a/lim/3-1200.webp","path_thumb":"zz/a/yg/new-400.webp","source_file":"zz-new"}', 'ZZ Editor'); assert false, 'dup path_full';
+  exception when raise_exception then assert sqlerrm = 'This photo is already on this design.', sqlerrm; end;
+  -- the same file name on another design is fine
+  perform cat_photo_add(v_b, '{"path_full":"zz/b/same-1200.webp","path_thumb":"zz/b/same-400.webp","source_file":"zz-lim-3"}', 'ZZ Editor');
+  assert (select count(*) from cat_photos where source_file = 'zz-lim-3') = 2 and not exists (select 1 from cat_photos where source_file = 'zz-new' or path_thumb = 'zz/a/yg/new-400.webp'), 'refusals wrote nothing';
   -- the limit is per colour: YG still takes photos, and a no-colour photo does not count
   perform cat_photo_add(v_y, '{"path_full":"zz/a/yg/z-1200.webp","path_thumb":"zz/a/yg/z-400.webp","source_file":"zz-yg"}', 'ZZ Editor');
   -- a missing path is refused
@@ -173,6 +183,22 @@ begin
   exception when raise_exception then assert sqlerrm = 'The photo is missing its file.', sqlerrm; end;
   begin perform cat_photo_add(v_y, '{"path_full":"zz/a/yg/z2-1200.webp","path_thumb":"zz/a/yg/z2-400.webp"}', 'ZZ Editor'); assert false, 'no source file';
   exception when raise_exception then assert sqlerrm = 'The photo is missing its file.', sqlerrm; end;
+
+  -- removing a design's last photo relinks the CRM thumbnail (design ZZ-OTH-A, one photo, one sale line)
+  insert into ops_pieces(store_id, brand, serial, article, model_id, variant_id, state)
+    values (1, 'Zz Oth', 'ZZ.EDT.0006', 'ZZ-OTH-A', 'ZZ-OTH-A', 'ZZ-OTH-A-WG', 'in_stock') returning piece_id into v_nv;
+  insert into cat_photos(model_id, variant_id, ord, path_full, path_thumb, source, source_file)
+    values ('ZZ-OTH-A', 'ZZ-OTH-A-WG', 1, 'zz/o/1-1200.webp', 'zz/o/1-400.webp', 'website', 'o-1.jpg') returning id into w2;
+  insert into crm_clients(client_id, record_type, name_confirmed, related_party) values ('ZZE-001', 'client', 'Zed Buyer', false);
+  insert into crm_transactions(client_id, sold_at, qty, net_uzs, cat_model_id, cat_variant_id)
+    values ('ZZE-001', '2026-05-02', 1, 100, 'ZZ-OTH-A', 'ZZ-OTH-A-WG');
+  -- the insert trigger links by article; link the line to the design by hand
+  update crm_transactions set cat_model_id = 'ZZ-OTH-A', cat_variant_id = 'ZZ-OTH-A-WG', cat_thumb_url = (select thumb_url from cat_txn_display('ZZ-OTH-A', 'ZZ-OTH-A-WG', null)) where client_id = 'ZZE-001';
+  assert (select cat_thumb_url like '%zz/o/1-400.webp' from crm_transactions where client_id = 'ZZE-001'), 'sale linked to the photo';
+  perform cat_photo_remove(v_nv, w2, 'ZZ Editor');
+  assert (select cat_thumb_url is not distinct from (select thumb_url from cat_txn_display('ZZ-OTH-A', 'ZZ-OTH-A-WG', null))
+            from crm_transactions where client_id = 'ZZE-001'), 'sale thumbnail follows cat_txn_display';
+  assert (select coalesce(cat_thumb_url, '') not like '%zz/o/1-400.webp' from crm_transactions where client_id = 'ZZE-001'), 'no link to the removed file';
 
   -- a Catalogue load and the relink trigger keep manual photos on their design and colour
   select id into man2 from cat_photos where source_file = 'zz-lim-3';
@@ -190,7 +216,7 @@ begin
   perform cat_load(pl, 'edt t6');
   assert (select model_id = 'ZZ-EDT-A' and variant_id = 'ZZ-EDT-A-WG' and source = 'manual' and added_by = 'ZZ Editor' from cat_photos where id = man2), 'manual photo kept by cat_load';
   assert (select count(*) from cat_photos where model_id = 'ZZ-EDT-A' and variant_id = 'ZZ-EDT-A-WG' and source = 'manual') = 12, 'all twelve kept';
-  assert (select image_key from cat_models where model_id = 'ZZ-EDT-A') = 'zz/a/lim/1-400.webp', 'image_key kept by cat_load';
+  assert (select image_key from cat_models where model_id = 'ZZ-EDT-A') = 'zz/a/lim/all-400.webp', 'image_key kept by cat_load';
   assert exists (select 1 from cat_photos where model_id = 'ZZ-EDT-B' and source = 'manual'), 'a design not in the load but holding a piece keeps its manual photo';
   assert exists (select 1 from cat_variants where variant_id = 'ZZ-EDT-A-YG') and exists (select 1 from cat_photos where variant_id = 'ZZ-EDT-A-YG' and source = 'manual'), 'colour kept with its photo';
 end $$;
