@@ -101,6 +101,9 @@ from one IP in an hour → `429`. Wrong passcode → `401`; a login without `vie
   model: { metal_keys: [], stone_keys: [], gender, subcategory },
   client_name,          // only with the crm right; absent otherwise
   events: [ { at, from_state, to_state, reason, ref_kind, ref_id, actor, note, ticket_id, ticket_no } ],   // newest first
+  changes: [ { at, field, old_value, new_value, source, actor, old_label, new_label } ],   // field changes (source: manual, …), newest first, at most 100;
+           // old_label / new_label: for "colour" the colour code of that variant (its English name when the code is empty),
+           // for "design" the article of that model (the stored value when the variant or design is gone), null for other fields
   reviews: [ { review_id, kind, status, raised_at, resolution, resolved_by, resolved_at, note } ],
   sales: [ { ticket_id, ticket_no, source, sold_at, kind, net, status } ] }   // training tickets included, marked by source
 ```

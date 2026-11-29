@@ -5,9 +5,10 @@
    facts: Status (stock-api `edit_state`) and Correct details (`edit_piece`, with the colours and designs from
    `edit_options`). Each answer is the fresh piece detail and the sheet is redrawn from it. The same pieces' manual
    corrections (d.changes, source "manual") join History. Never in training.
-   S.pc.ed = { st: { state, v: {client, until, note}, err, busy },
-               fx: { v: {…inputs}, colour, colour0, design, err, busy }, opts, optsBusy, optsErr, q, designs, designsBusy,
-               dcols: { model, list } | null   (the colours of the design chosen)}
+   S.pc.ed = { busy,   // one request at a time: while edit_state or edit_piece is in flight both buttons are off
+               st: { state, v: {client, until, note}, err },
+               fx: { v: {…inputs}, base: {…values the inputs started with}, bad: {date key: partly typed}, colour, colour0, design, err },
+               opts, optsBusy, optsErr, q, designs, designsBusy, dcols: { model, list } | null (the colours of the design chosen) }
    ========================================================================= */
 Object.assign(RU, {
   "Editor mode": "Режим редактора",
@@ -29,6 +30,8 @@ Object.assign(RU, {
   "No design found.": "Модель не найдена.",
   "Keep as is": "Оставить как есть",
   "Choose the colour": "Выберите цвет",
+  "Current colour": "Текущий цвет",
+  "That is not a real date.": "Это не настоящая дата.",
   "Choose the colour.": "Выберите цвет.",
   "Could not load the colours and designs.": "Не удалось загрузить цвета и модели.",
   "Shipment": "Поставка",
@@ -47,6 +50,8 @@ const EDITOR_ID = { serial: "serial", barcode: "barcode", size: "size", price_uz
 const ED_STATES = ["in_transit", "in_stock", "reserved", "booked_out", "damaged", "not_received"];
 const ED_SOLD_FIELDS = ["barcode", "size"];          // a sold piece: these and the colour only
 
+// A date input answers "" while it is half typed (validity.badInput): that must never read as "clear the date".
+const keepDate = (fx, k) => (ev) => { fx.v[k] = ev.target.value; fx.bad[k] = !!(ev.target.validity && ev.target.validity.badInput) || (ev.target.value !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(ev.target.value)); };
 const canEdit = () => !!S.rights.edit && !S.training;
 const editing = () => !!S.editor && canEdit();
 
@@ -65,12 +70,12 @@ const dateOf = (x) => (blank(x) ? "" : String(x).slice(0, 10));
 const edCurrent = (p) => ({ serial: p.serial_pending || blank(p.serial) ? "" : p.serial, barcode: p.barcode || "", size: p.size || "",
   price_uzs: p.price_uzs === null || p.price_uzs === undefined ? "" : String(p.price_uzs), shipment: p.shipment || "",
   shipped_on: dateOf(p.shipped_on), arrived_on: dateOf(p.arrived_on) });
+const newStatus = (p) => ({ state: ED_STATES.find((s) => s !== p.state), v: { client: "", until: "", note: "" }, err: null });
+const newFields = (p) => ({ v: edCurrent(p), base: edCurrent(p), bad: {}, colour: p.variant_id || "", colour0: p.variant_id || "", design: "", err: null });
 function edState(pc) {
   if (!pc.ed) {
     const p = pc.d.piece;
-    pc.ed = { st: { state: ED_STATES.find((s) => s !== p.state), v: { client: "", until: "", note: "" }, err: null, busy: false },
-      fx: { v: edCurrent(p), colour: p.variant_id || "", colour0: p.variant_id || "", design: "", err: null, busy: false },
-      opts: null, optsBusy: false, optsErr: null, q: "", designs: null, designsBusy: false, dcols: null };
+    pc.ed = { busy: false, st: newStatus(p), fx: newFields(p), opts: null, optsBusy: false, optsErr: null, q: "", designs: null, designsBusy: false, dcols: null };
   }
   return pc.ed;
 }
@@ -148,11 +153,11 @@ function statusBlock(pc, ed, p) {
     pfField("pe-note", "Why the status is changed", note),
     errLine("pe-state-err", f.err),
     el("div", { class: "pc-form-foot" },
-      el("button", { type: "submit", class: "btn primary", id: "pe-state-submit", disabled: f.busy ? true : null, text: tr("Change status") })));
+      el("button", { type: "submit", class: "btn primary", id: "pe-state-submit", disabled: ed.busy ? true : null, text: tr("Change status") })));
 }
 async function submitEditState() {
   const pc = S.pc;
-  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.st.busy) return;
+  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy) return;
   const ed = pc.ed, f = ed.st, p = pc.d.piece;
   const note = f.v.note.trim();
   if (!note) {
@@ -162,7 +167,7 @@ async function submitEditState() {
     if (n) n.focus();
     return;
   }
-  f.err = null; f.busy = true;
+  f.err = null; ed.busy = true;
   renderPiece();
   const hold = f.state === "reserved" || f.state === "booked_out";
   const req = { piece_id: p.piece_id, state: f.state, note };
@@ -173,11 +178,19 @@ async function submitEditState() {
     if (S.locked) return;
     refreshList();
     toast(tr("Status changed."));
-    if (stillHere(pc)) { pc.d = d; pc.ed = null; pc.form = null; pc.notice = null; pc.err = null; renderPiece(); }
+    if (stillHere(pc)) {
+      // the status block starts again; the details block keeps what was typed (and its error), but an input
+      // nobody touched follows the piece (a move to In stock may have set the arrival date)
+      pc.d = d; pc.form = null; pc.notice = null; pc.err = null;
+      ed.busy = false; ed.st = newStatus(d.piece);
+      const now = edCurrent(d.piece);
+      for (const k of Object.keys(now)) if (ed.fx.v[k] === ed.fx.base[k]) ed.fx.v[k] = ed.fx.base[k] = now[k];
+      renderPiece();
+    }
   } catch (e) {
     if (S.locked) return;
-    if (!stillHere(pc) || pc.ed !== ed) { toast(arriveError(e.message), true); return; }
-    f.busy = false; f.err = arriveError(e.message);
+    if (!stillHere(pc)) { toast(arriveError(e.message), true); return; }
+    ed.busy = false; f.err = arriveError(e.message);
     renderPiece();
   }
 }
@@ -190,14 +203,19 @@ function fieldsBlock(pc, ed, p) {
     el("input", Object.assign({ type: "text", id: "pe-" + EDITOR_ID[k], maxlength: "200", autocomplete: "off", spellcheck: "false", value: fx.v[k],
       oninput: (ev) => { fx.v[k] = ev.target.value; } }, extra)));
   const date = (k) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
-    el("input", { type: "date", id: "pe-" + EDITOR_ID[k], value: fx.v[k], oninput: (ev) => { fx.v[k] = ev.target.value; }, onchange: (ev) => { fx.v[k] = ev.target.value; } }));
+    el("input", { type: "date", id: "pe-" + EDITOR_ID[k], value: fx.v[k], "aria-invalid": fx.bad[k] ? "true" : null, oninput: keepDate(fx, k), onchange: keepDate(fx, k) }));
   // the colours of the chosen design once they are here, else those of the piece's own design
-  const wait = !o || (fx.design && !(ed.dcols && ed.dcols.model === fx.design));
+  const wait = (!o && !ed.optsErr) || (fx.design && !(ed.dcols && ed.dcols.model === fx.design));
   const colours = fx.design ? (ed.dcols ? ed.dcols.list : []) : (o && o.colours) || [];
-  const lead = fx.design ? (colours.length === 1 ? null : tr("Choose the colour")) : fx.colour0 ? null : tr("Keep as is");
+  // the first option stands for what is shown when it is not one of the colours: the piece's own colour (sent as
+  // nothing), nothing at all, or "choose" for a new design with several colours
+  const lead = fx.design ? (colours.length === 1 ? null : el("option", { value: "", text: tr("Choose the colour") }))
+    : !fx.colour0 ? el("option", { value: "", text: tr("Keep as is") })
+    : colours.some((c) => c.variant_id === fx.colour0) ? null
+    : el("option", { value: fx.colour0, selected: fx.colour === fx.colour0 ? true : null, text: blank(p.colour) ? tr("Current colour") : p.colour });
   const colour = el("select", { id: "pe-colour", disabled: wait ? true : null, onchange: (ev) => { fx.colour = ev.target.value; } },
     wait ? [el("option", { value: "", text: tr("Loading…") })]
-      : [lead ? el("option", { value: "", text: lead }) : null].concat(colours.map((c) =>
+      : [lead].concat(colours.map((c) =>
         el("option", { value: c.variant_id, selected: c.variant_id === fx.colour ? true : null, text: tr(c.colour_name_en || c.colour_code || c.variant_id) }))));
   const designs = ed.designs || [];
   return el("form", { class: "pc-form", id: "pc-edit-fields", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitEditFields(); } },
@@ -206,7 +224,8 @@ function fieldsBlock(pc, ed, p) {
     text("barcode"), text("size"),
     sold ? null : [text("price_uzs", { inputmode: "numeric" }), text("shipment"), date("shipped_on"), date("arrived_on")],
     pfField("pe-colour", "Colour", colour),
-    ed.optsErr ? el("p", { class: "form-err", role: "alert", text: ed.optsErr }) : null,
+    ed.optsErr ? el("div", { class: "pc-opts-err" }, el("p", { class: "form-err", role: "alert", text: ed.optsErr }),
+      el("button", { type: "button", class: "btn", id: "pe-opts-retry", onclick: () => { ed.optsErr = null; ed.opts = null; renderPiece(); }, text: tr("Try again") })) : null,
     sold ? null : el("div", { class: "pc-design" },
       el("span", { class: "lbl", text: tr("Move to another design") }),
       el("div", { class: "pc-design-find" },
@@ -221,16 +240,17 @@ function fieldsBlock(pc, ed, p) {
         : el("p", { class: "small", id: "pe-design-none", text: tr("No design found.") })) : null),
     errLine("pe-fields-err", fx.err),
     el("div", { class: "pc-form-foot" },
-      el("button", { type: "submit", class: "btn primary", id: "pe-fields-submit", disabled: fx.busy ? true : null, text: tr("Save corrections") })));
+      el("button", { type: "submit", class: "btn primary", id: "pe-fields-submit", disabled: ed.busy ? true : null, text: tr("Save corrections") })));
 }
 // Only the fields whose value differs from the piece's go to the server (it refuses a forbidden field on a sold
 // piece even when unchanged). An emptied input clears the field; a serial cannot be emptied.
 function changedFields(pc, ed, p) {
-  const fx = ed.fx, cur = edCurrent(p), out = {};
+  const fx = ed.fx, out = {};
   for (const k of p.state === "sold" ? ED_SOLD_FIELDS : Object.keys(ED_FIELD)) {
     let v = String(fx.v[k]).trim();
     if (k === "price_uzs") v = v.replace(/[\s  ]/g, "");
-    if (v === cur[k] || (k === "serial" && !v)) continue;
+    if ((k === "shipped_on" || k === "arrived_on") && fx.bad[k]) return { err: tr("That is not a real date.") };
+    if (v === fx.base[k] || (k === "serial" && !v)) continue;
     if (k === "price_uzs" && v && !/^\d+$/.test(v)) return { err: tr("The price must be a whole number of soums.") };
     out[k] = v === "" ? null : k === "price_uzs" ? Number(v) : v;
   }
@@ -242,7 +262,7 @@ function changedFields(pc, ed, p) {
 }
 async function submitEditFields() {
   const pc = S.pc;
-  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.fx.busy) return;
+  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy) return;
   const ed = pc.ed, fx = ed.fx, p = pc.d.piece;
   const r = changedFields(pc, ed, p);
   if (r.err || !Object.keys(r.fields).length) {
@@ -250,26 +270,33 @@ async function submitEditFields() {
     renderPiece();
     return;
   }
-  fx.err = null; fx.busy = true;
+  fx.err = null; ed.busy = true;
   renderPiece();
   try {
     const d = await api("edit_piece", { piece_id: p.piece_id, fields: r.fields });
     if (S.locked) return;
     refreshList();
     toast(tr("Corrections saved."));
-    if (stillHere(pc)) { pc.d = d; pc.ed = null; pc.form = null; pc.notice = null; pc.err = null; renderPiece(); }
+    if (stillHere(pc)) {
+      // the details block starts again from the answer (its colours and designs are asked again); the status block is kept
+      const st = ed.st;
+      pc.d = d; pc.ed = null; pc.form = null; pc.notice = null; pc.err = null;
+      edState(pc).st = st;
+      renderPiece();
+    }
   } catch (e) {
     if (S.locked) return;
-    if (!stillHere(pc) || pc.ed !== ed) { toast(arriveError(e.message), true); return; }
-    fx.busy = false; fx.err = arriveError(e.message);
+    if (!stillHere(pc)) { toast(arriveError(e.message), true); return; }
+    ed.busy = false; fx.err = arriveError(e.message);
     renderPiece();
   }
 }
 
 /* ------------------------------------------------------------- History */
 const hasManualChanges = (d) => (d.changes || []).some((c) => c.source === "manual");
-function changeValue(field, v) {
+function changeValue(field, v, label) {
   if (blank(v)) return "—";
+  if (!blank(label)) return label;                     // the colour code or the article, from the server
   if (field === "price") return fmtMoney(Number(v));
   if (field === "shipped_on" || field === "arrived_on") return fmtDate(v);
   return String(v);
@@ -277,7 +304,7 @@ function changeValue(field, v) {
 function changeItem(c) {
   return el("li", { class: "pc-ev pc-change" },
     el("span", { class: "ev-when num", text: fmtDate(c.at) + ", " + fmtTime(c.at) }),
-    el("span", { class: "ev-move", text: tr(ED_CHANGE[c.field] || humanKey(c.field)) + ": " + changeValue(c.field, c.old_value) + " → " + changeValue(c.field, c.new_value) }),
+    el("span", { class: "ev-move", text: tr(ED_CHANGE[c.field] || humanKey(c.field)) + ": " + changeValue(c.field, c.old_value, c.old_label) + " → " + changeValue(c.field, c.new_value, c.new_label) }),
     blank(c.actor) ? null : el("span", { class: "ev-actor small", text: c.actor }));
 }
 // state events and manual corrections, newest first (an event before a correction at the same moment)

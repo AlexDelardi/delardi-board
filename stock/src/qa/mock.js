@@ -283,6 +283,9 @@ function buyersFor(p) {
     ...[6, 5, 4, 3].map((k) => ({ id: k, sold_at: `2025-0${k}-01`, client_id: "CL-OLD-" + k, client_name: "Older Client " + k, related_party: false, seller: "Seller B.", size: null, serial: null, qty: 1, net_uzs: 14000000, ticket_id: null, ticket_no: null, refund: false })),
   ];
 }
+// colour: the code of the variant; design: the article of the model; null for every other field
+const changeLabels = (c) => { const lab = (v) => (v === null || v === undefined ? null : c.field === "colour" ? String(v).replace(/^ZV-/, "") : c.field === "design" ? String(v).replace(/^ZM-/, "") : null);
+  return { old_label: lab(c.old_value), new_label: lab(c.new_value) }; };
 function detail(sess, id) {
   const p = pieces.find((x) => x.piece_id === id);
   if (!p) fail(404, "No piece with that reference.");
@@ -293,7 +296,7 @@ function detail(sess, id) {
       variant_id: p.variant_id, model_id: p.model_id, shipment: p.shipment, arrived_on: p.arrived }),
     model: p.model ? Object.assign({}, p.model) : null,
     events: (events[id] || []).map((e) => Object.assign({}, e)),
-    changes: (changes[id] || []).map((c) => Object.assign({}, c)),   // ops_piece_changes, newest first
+    changes: (changes[id] || []).map((c) => Object.assign({}, c, changeLabels(c))),   // ops_piece_changes, newest first, with the labels stk_piece_detail adds
     reviews: reviews.filter((r) => r.piece_id === id).sort((a, b) => cmp(b.raised_at, a.raised_at))
       .map(({ piece_id, ...r }) => r),
     sales: refundSales[id] ? refundSales[id].map((x) => Object.assign({}, x)) : p.state === "sold" ? [
@@ -736,12 +739,12 @@ function handle(body) {
         if (!m) fail(409, "That design was not found.");
         if (!("variant_id" in f) && designColours(m).length !== 1) fail(409, "Choose the colour.");
         if (!("variant_id" in f)) f.variant_id = designColours(m)[0].variant_id;
-        log("design", p.article, m.article); Object.assign(p, { article: m.article, model_name: m.model_name, model_id: m.model_id });
+        log("design", p.model_id, m.model_id); Object.assign(p, { article: m.article, model_name: m.model_name, model_id: m.model_id });
       }
       if ("variant_id" in f) {
         const c = ("model_id" in f ? designColours(EDIT_DESIGNS(p).find((d) => d.model_id === f.model_id)) : EDIT_COLOURS).find((x) => x.variant_id === f.variant_id);
         if (!c) fail(409, "That colour is not a colour of this design.");
-        log("colour", p.colour, c.colour_code); Object.assign(p, { colour: c.colour_code, variant_id: c.variant_id });
+        log("colour", p.variant_id, c.variant_id); Object.assign(p, { colour: c.colour_code, variant_id: c.variant_id });
       }
       if (!(changes[p.piece_id] || []).some((c) => c.at === at)) fail(409, "Nothing to change.");
       return [200, detail(s, p.piece_id)];
