@@ -416,3 +416,21 @@ begin
     'waiting', (select count(*) from ops_upload_pending));
 end $function$;
 revoke execute on function public.stk_import(jsonb, text, boolean) from public, anon, authenticated;
+
+-- cat_load keeps what the upload created. It already keeps a model and a variant we hold a live piece of (reg_4);
+-- it now also keeps a design marked new, with all its variants, though Colibri does not send it. The load's upsert
+-- touches only the models of its payload, so a kept design comes out with its own fields.
+do $do$
+declare d text; n text;
+begin
+  d := pg_get_functiondef('public.cat_load(jsonb,text)'::regprocedure);
+  n := replace(d, '       and model_id not in (select model_id from cat_incoming)
+',                '       and not is_new   -- created by a stock upload, not in Colibri yet
+       and model_id not in (select model_id from cat_incoming)
+');
+  n := replace(n, '     and not exists (select 1 from ops_pieces x where x.variant_id = v.variant_id and x.state not in (''sold'', ''not_received''));   -- we hold a piece in it',
+                  '     and not exists (select 1 from ops_pieces x where x.variant_id = v.variant_id and x.state not in (''sold'', ''not_received''))   -- we hold a piece in it
+     and not exists (select 1 from cat_models x where x.model_id = v.model_id and x.is_new);   -- a colour of a design the upload created');
+  if n !~ 'and not is_new' or n !~ 'x\.is_new\)' then raise exception 'upl_2: cat_load not patched as expected'; end if;
+  execute n;
+end $do$;
