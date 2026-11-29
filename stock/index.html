@@ -813,19 +813,20 @@ function sstore(key, val) {
 const touchDevice = () => window.matchMedia("(pointer: coarse)").matches;
 
 /* --------------------------------------------------------------------- api */
-// 20 s; window.__API_TIMEOUT_MS is a test-only override that can only shorten it.
-function apiLimit() {
+// 20 s, or a call's own `base` (photo_add: 60 s); window.__API_TIMEOUT_MS is a test-only override that can only shorten it.
+function apiLimit(base = 20000) {
   const ms = Number(window.__API_TIMEOUT_MS);
-  return ms > 0 && ms < 20000 ? ms : 20000;
+  return ms > 0 && ms < base ? ms : base;
 }
 
-async function api(action, body) {
+// opts.limit: a longer (or shorter) time limit in ms for this call.
+async function api(action, body, opts) {
   const payload = Object.assign({ action }, body || {});
   if (S.token && action !== "unlock") payload.token = S.token;
-  // A request that hangs is cut after 20 s (window.__API_TIMEOUT_MS: test-only override),
+  // A request that hangs is cut after 20 s, or opts.limit (window.__API_TIMEOUT_MS: test-only override),
   // so a busy panel can always be released.
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), apiLimit());
+  const timer = setTimeout(() => ctl.abort(), apiLimit(opts && opts.limit > 0 ? opts.limit : undefined));
   let res, data = {};
   try {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: ctl.signal });
@@ -2907,8 +2908,10 @@ function historyNodes(d) {
    Under the editor blocks a Photos block shows the photos of the piece's design colour (stock-api `photos`) and, with the
    edit right, adds one (`photo_add`), makes one main (`photo_main`) or removes one (`photo_remove`); each answer is the
    whole list and the block is redrawn from it. Photos belong to the colour, so every piece of it shows them.
-   S.pc.ed.ph = { list (null until loaded), base (photo_base), loading, loadErr, err (a refusal), up (a photo is on its way),
-                  confirm (the photo id being asked about) }. The actions share the editor's one in-flight flag, ed.busy.
+   S.pc.ed.ph = { list (null until loaded), base (photo_base), main (main_thumb: the design's one main photo, the thumb the list
+                  cards show; it may be a photo of another colour, not listed), loading, loadErr, err (a refusal),
+                  up (a photo is on its way), confirm (the photo id being asked about) }.
+   The actions share the editor's one in-flight flag, ed.busy.
    The page shrinks a photo itself (shrinkPhoto) so the iPad sends two small files, not the camera's original.
    ========================================================================= */
 Object.assign(RU, {
@@ -2922,6 +2925,8 @@ Object.assign(RU, {
   "Make main": "Сделать главным",
   "Remove": "Удалить",
   "Remove this photo? This cannot be undone.": "Удалить это фото? Это нельзя отменить.",
+  "Shown for every colour of this design.": "Оно показывается для всех цветов этой модели.",
+  "The main photo is the one the lists show for this design.": "Главное фото — то, которое списки показывают для этой модели.",
   "Remove photo": "Удалить фото",
   "Keep photo": "Оставить фото",
   "Add photo": "Добавить фото",
@@ -2941,9 +2946,13 @@ const PH_BYTES = 25 * 1024 * 1024;       // a file bigger than this is not tried
 const PH_FULL = 1200, PH_THUMB = 400;    // the long side of the two pictures sent
 
 /* ------------------------------------------------------------- shrinking */
-// The picture as the browser decodes it: createImageBitmap, else an Image from an object URL.
+// Whether this browser writes WebP: null until the first photo is shrunk, then remembered for the page load, so a browser
+// that cannot (older Safari) does not encode every photo twice.
+let phWebp = null;
+// The picture as the browser decodes it, turned as its EXIF says (a camera photo is often stored sideways):
+// createImageBitmap, else an Image from an object URL.
 async function decodePhoto(file) {
-  if (window.createImageBitmap) { try { return await createImageBitmap(file); } catch (e) { /* the Image route below */ } }
+  if (window.createImageBitmap) { try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { /* the Image route below */ } }
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
@@ -2952,15 +2961,26 @@ async function decodePhoto(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 // The picture drawn with its long side at most `long` (a smaller one is not enlarged) and exported at quality 0.85.
+// → { blob (null when the browser gives none), w, h }. The canvas is emptied straight after, so the iPad frees its memory.
 async function photoBlob(pic, sw, sh, long, type) {
   const k = Math.min(1, long / Math.max(sw, sh));
   const c = document.createElement("canvas");
-  c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+  const w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
+  c.width = w; c.height = h;
   const g = c.getContext("2d");
-  if (type === "image/jpeg") { g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); }      // JPEG has no transparency
-  g.drawImage(pic, 0, 0, c.width, c.height);
-  const blob = await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("The picture cannot be exported."))), type, 0.85));
-  return { blob, w: c.width, h: c.height };
+  if (type === "image/jpeg") { g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); }      // JPEG has no transparency
+  g.drawImage(pic, 0, 0, w, h);
+  try {
+    return { blob: await new Promise((ok) => c.toBlob(ok, type, 0.85)), w, h };
+  } finally { c.width = 0; c.height = 0; }
+}
+// Both pictures in `type`, or null when the browser does not write that type (no blob, or a blob of another type).
+async function photoPair(pic, sw, sh, type) {
+  const good = (x) => !!(x.blob && x.blob.type === type);
+  const full = await photoBlob(pic, sw, sh, PH_FULL, type);
+  if (!good(full)) return null;
+  const thumb = await photoBlob(pic, sw, sh, PH_THUMB, type);
+  return good(thumb) ? [full, thumb] : null;
 }
 const blobBase64 = (blob) => new Promise((ok, no) => {
   const r = new FileReader();
@@ -2969,30 +2989,41 @@ const blobBase64 = (blob) => new Promise((ok, no) => {
   r.readAsDataURL(blob);
 });
 // → { full_b64, thumb_b64, width, height } (width and height of the large picture; base64 without the data: prefix).
-// WebP; where the browser cannot write WebP (older Safari) both pictures are JPEG, so they are always the same format.
+// WebP; where the browser does not write WebP (older Safari: no blob, or a PNG) both pictures are JPEG, so they are always the
+// same format. Once WebP has failed the page goes straight to JPEG (phWebp).
 async function shrinkPhoto(file) {
   const pic = await decodePhoto(file);
   try {
     const sw = pic.naturalWidth || pic.width, sh = pic.naturalHeight || pic.height;
     if (!sw || !sh) throw new Error("The picture is empty.");
-    const both = async (type) => [await photoBlob(pic, sw, sh, PH_FULL, type), await photoBlob(pic, sw, sh, PH_THUMB, type)];
-    let [full, thumb] = await both("image/webp");
-    if (full.blob.type !== "image/webp" || thumb.blob.type !== "image/webp") [full, thumb] = await both("image/jpeg");
+    let pair = null;
+    if (phWebp !== false) {
+      pair = await photoPair(pic, sw, sh, "image/webp");
+      phWebp = !!pair;
+    }
+    if (!pair) pair = await photoPair(pic, sw, sh, "image/jpeg");
+    if (!pair) throw new Error("The picture cannot be exported.");
+    const [full, thumb] = pair;
     return { full_b64: await blobBase64(full.blob), thumb_b64: await blobBase64(thumb.blob), width: full.w, height: full.h };
   } finally { if (pic.close) pic.close(); }
 }
 
 /* ------------------------------------------------------------- the state */
-const phState = (ed) => ed.ph || (ed.ph = { list: null, base: "", loading: false, loadErr: null, err: null, up: false, confirm: null });
+const phState = (ed) => ed.ph || (ed.ph = { list: null, base: "", main: null, loading: false, loadErr: null, err: null, up: false, confirm: null });
+// every photo answer is { photos, main_thumb, photo_base }
+const phTake = (ph, o) => { ph.list = o.photos || []; ph.main = o.main_thumb || null; ph.base = o.photo_base || ""; };
+const PH_ADD_MS = 60000;                 // photo_add's time limit: two pictures on a slow line (other calls: 20 s)
 
-// The photos of the piece's design colour; `quiet` (after a refusal) keeps what is on screen and says nothing when it fails.
-async function loadPhotos(pc, ed, quiet) {
+// The photos of the piece's design colour; `quiet` (after a refusal or a lost answer) keeps what is on screen and says nothing
+// when it fails. `then(ph)` runs on the new list before it is drawn.
+async function loadPhotos(pc, ed, quiet, then) {
   const ph = phState(ed);
   if (!quiet) ph.loading = true;
   try {
     const o = await api("photos", { piece_id: pc.d.piece.piece_id });
     if (!stillHere(pc) || pc.ed !== ed) return;
-    ph.list = o.photos || []; ph.base = o.photo_base || ""; ph.loading = false; ph.loadErr = null;
+    phTake(ph, o); ph.loading = false; ph.loadErr = null;
+    if (then) then(ph);
   } catch (e) {
     if (!stillHere(pc) || pc.ed !== ed) return;
     ph.loading = false;
@@ -3010,7 +3041,7 @@ async function photoRun(pc, upload, work) {
   try {
     const o = await work();
     if (S.locked || !stillHere(pc) || pc.ed !== ed) return;
-    ph.list = o.photos || []; ph.base = o.photo_base || ""; ph.up = false; ed.busy = false;
+    phTake(ph, o); ph.up = false; ed.busy = false;
     renderPiece();
   } catch (e) {
     if (S.locked) return;
@@ -3019,6 +3050,12 @@ async function photoRun(pc, upload, work) {
     ph.up = false; ed.busy = false; ph.err = msg;
     renderPiece();
     if (e.status === 409) loadPhotos(pc, ed, true);          // the list on screen may be stale
+    else if (upload && e.status === 0 && !e.local) {
+      // no answer (timeout or network): the server may have stored the photo all the same. The list is asked again, and a
+      // photo that is new in it means the upload went through, so the error goes.
+      const before = new Set(ph.list.map((x) => x.id));
+      loadPhotos(pc, ed, true, (p) => { if (p.list.some((x) => !before.has(x.id))) p.err = null; });
+    }
   }
 }
 const photoReady = (pc) => !!(pc && pc.d && editing() && pc.ed && pc.ed.ph && pc.ed.ph.list && !pc.ed.busy);
@@ -3045,19 +3082,21 @@ function photoPicked(pc, input) {
   photoRun(pc, true, async () => {
     let pics;
     try { pics = await shrinkPhoto(file); } catch (e) { throw Object.assign(new Error(tr("Choose a photo.")), { local: true }); }
-    return api("photo_add", Object.assign({ piece_id: pc.d.piece.piece_id }, pics));
+    return api("photo_add", Object.assign({ piece_id: pc.d.piece.piece_id }, pics), { limit: PH_ADD_MS });
   });
 }
 
 /* ------------------------------------------------------------- the block */
 function photoItem(pc, ph, ed, x, main) {
-  const asked = ph.confirm === x.id;
+  const asked = ph.confirm === x.id, every = x.variant_id === null;
   const off = ed.busy ? true : null;
   return el("li", { "data-photo": String(x.id) },
     el("img", { src: ph.base + x.path_thumb, loading: "lazy", alt: "" }),
-    main || x.variant_id === null ? el("span", { class: "ph-tag", text: tr(main ? "Main" : "All colours") }) : null,
+    main ? el("span", { class: "ph-tag", text: tr("Main") }) : null,
+    every ? el("span", { class: "ph-tag", text: tr("All colours") }) : null,
     asked ? el("div", { class: "ph-ask", role: "group" },
       el("p", { class: "small", text: tr("Remove this photo? This cannot be undone.") }),
+      every ? el("p", { class: "small", text: tr("Shown for every colour of this design.") }) : null,
       el("div", { class: "ph-acts" },
         el("button", { type: "button", class: "btn danger", id: "pc-photo-remove-yes", disabled: off, onclick: () => photoRemove(pc, x.id), text: tr("Remove photo") }),
         el("button", { type: "button", class: "btn", id: "pc-photo-remove-no", disabled: off, onclick: () => { ph.confirm = null; renderPiece(); }, text: tr("Keep photo") })))
@@ -3068,7 +3107,8 @@ function photoItem(pc, ph, ed, x, main) {
 function photosBlock(pc, d, p) {
   const ed = edState(pc), ph = phState(ed);
   const head = [el("h3", { class: "lbl", text: tr("Photos") }),
-    el("p", { class: "small", text: tr("Photos belong to the design's colour: they show for every piece of this colour, in Stock, the Catalogue and Sales.") })];
+    el("p", { class: "small", text: tr("Photos belong to the design's colour: they show for every piece of this colour, in Stock, the Catalogue and Sales.") }),
+    el("p", { class: "small", text: tr("The main photo is the one the lists show for this design.") })];
   if (!p.model_id || !p.variant_id) return el("section", { class: "pc-sec", id: "pc-photos" }, head, el("p", { class: "small", text: tr("This piece has no design in the Catalogue.") }));
   if (!ph.list && !ph.loading && !ph.loadErr) loadPhotos(pc, ed);
   if (!ph.list) {
@@ -3077,11 +3117,11 @@ function photosBlock(pc, d, p) {
         el("button", { type: "button", class: "btn", id: "pc-photos-retry", onclick: () => { ph.loadErr = null; renderPiece(); }, text: tr("Try again") }))
       : el("p", { class: "small", text: tr("Loading…") }));
   }
-  const mainId = (ph.list.find((x) => x.variant_id !== null) || {}).id;
+  // the design's one main photo; when it is a photo of another colour, no photo here carries the tag
   const full = ph.list.filter((x) => x.variant_id !== null).length >= PH_MAX;       // photos of no colour do not count
   const noAdd = ed.busy || full ? true : null;
   return el("section", { class: "pc-sec", id: "pc-photos" }, head,
-    ph.list.length ? el("ul", { class: "ph-grid" }, ph.list.map((x) => photoItem(pc, ph, ed, x, x.id === mainId)))
+    ph.list.length ? el("ul", { class: "ph-grid" }, ph.list.map((x) => photoItem(pc, ph, ed, x, !!ph.main && x.path_thumb === ph.main)))
       : el("p", { class: "small", text: tr("No photos yet.") }),
     el("label", { class: "btn act ph-add", "aria-disabled": noAdd ? "true" : null },
       el("input", { type: "file", id: "pc-photo-add", class: "sr-only", accept: "image/*", disabled: noAdd, onchange: (ev) => photoPicked(pc, ev.target) }),

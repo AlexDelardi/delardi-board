@@ -2536,6 +2536,64 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     });
     check("photos: shrinkPhoto makes 1200 and 400 pictures, same format, no data: prefix", JSON.stringify(real.big) === JSON.stringify([1200, 600, [1200, 600], [400, 200], "WEBP", "WEBP", false]), JSON.stringify(real.big));
     check("photos: shrinkPhoto never enlarges a smaller picture", JSON.stringify(real.small) === JSON.stringify([300, 200, [300, 200], [300, 200]]), JSON.stringify(real.small));
+    // a browser whose WebP toBlob gives null: both pictures come back as JPEG, and the next photo does not try WebP again
+    const nowebp = await page.evaluate(async () => {
+      const make = async (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").fillRect(0, 0, w, h);
+        return new File([await new Promise((r) => c.toBlob(r, "image/png"))], "x.png", { type: "image/png" }); };
+      const f = await make(900, 600);
+      const orig = HTMLCanvasElement.prototype.toBlob, asked = [], sizes = [];
+      HTMLCanvasElement.prototype.toBlob = function (cb, type, q) {
+        asked.push(type);
+        const c = this;
+        if (type === "image/webp") return setTimeout(() => { sizes.push(c.width + "x" + c.height); cb(null); }, 0);
+        return orig.call(this, (b) => { sizes.push(c.width + "x" + c.height); cb(b); }, type, q);
+      };
+      const freed = [];
+      try {
+        phWebp = null;
+        const a = await shrinkPhoto(f), n1 = asked.length;
+        const b = await shrinkPhoto(f);
+        const head = (b64) => [...atob(b64.slice(0, 8))].slice(0, 3).map((ch) => ch.charCodeAt(0).toString(16)).join(" ");
+        return { first: [head(a.full_b64), head(a.thumb_b64), a.width, a.height], asked1: asked.slice(0, n1), asked2: asked.slice(n1), webp: phWebp,
+          second: [head(b.full_b64), head(b.thumb_b64)], sizes };
+      } finally { HTMLCanvasElement.prototype.toBlob = orig; phWebp = null; }
+    });
+    check("photos: WebP toBlob gives null → both pictures are JPEG", JSON.stringify(nowebp.first) === JSON.stringify(["ff d8 ff", "ff d8 ff", 900, 600]), JSON.stringify(nowebp));
+    check("photos: whether WebP is written is decided once: the next photo goes straight to JPEG", nowebp.asked1.filter((t) => t === "image/webp").length === 1
+      && nowebp.asked2.length === 2 && nowebp.asked2.every((t) => t === "image/jpeg") && nowebp.webp === false, JSON.stringify(nowebp));
+    // each canvas is emptied once its picture is out (iPad memory): the size seen by toBlob is the picture's, then 0 x 0
+    const freedCanvas = await page.evaluate(async () => {
+      const make = async (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").fillRect(0, 0, w, h);
+        return new File([await new Promise((r) => c.toBlob(r, "image/png"))], "x.png", { type: "image/png" }); };
+      const f = await make(500, 300);
+      const orig = HTMLCanvasElement.prototype.toBlob, seen = [];
+      HTMLCanvasElement.prototype.toBlob = function (cb, type, q) { const c = this; return orig.call(this, (b) => { cb(b); setTimeout(() => seen.push(c.width + "x" + c.height), 0); }, type, q); };
+      try { await shrinkPhoto(f); await new Promise((r) => setTimeout(r, 20)); return seen; } finally { HTMLCanvasElement.prototype.toBlob = orig; }
+    });
+    check("photos: each canvas is set to 0 x 0 after its picture is exported", freedCanvas.length === 2 && freedCanvas.every((x) => x === "0x0"), JSON.stringify(freedCanvas));
+    // a camera JPEG stored sideways with EXIF orientation 6 (made here, a few hundred bytes) comes out upright: taller than wide
+    const exif = await page.evaluate(async () => {
+      const c = document.createElement("canvas"); c.width = 40; c.height = 20;
+      const g = c.getContext("2d"); g.fillStyle = "#c00"; g.fillRect(0, 0, 40, 20);
+      const jpg = new Uint8Array(await (await new Promise((r) => c.toBlob(r, "image/jpeg", 0.5))).arrayBuffer());
+      // APP1 "Exif": big-endian TIFF, one IFD entry, tag 0x0112 (Orientation), SHORT, 1 value: 6 (turn 90° clockwise)
+      const app1 = [0xff, 0xe1, 0x00, 0x22, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, 0x4d, 0x4d, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x08,
+        0x00, 0x01, 0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+      const bytes = new Uint8Array(jpg.length + app1.length);
+      bytes.set(jpg.subarray(0, 2)); bytes.set(app1, 2); bytes.set(jpg.subarray(2), 2 + app1.length);
+      const file = new File([bytes], "zz-turned.jpg", { type: "image/jpeg" });
+      // what this browser does with EXIF on its own: an <img> of the file
+      const url = URL.createObjectURL(file), img = new Image();
+      await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; });
+      URL.revokeObjectURL(url);
+      const out = await shrinkPhoto(file);
+      return { size: bytes.length, img: [img.naturalWidth, img.naturalHeight], out: [out.width, out.height] };
+    });
+    if (exif.img[0] < exif.img[1]) {
+      check("photos: a JPEG with EXIF orientation 6 comes out upright (width < height)", exif.out[0] < exif.out[1] && exif.size < 1000, JSON.stringify(exif));
+    } else {
+      check("photos: this test browser does not honour EXIF orientation, so the upright test cannot be expressed here", true, JSON.stringify(exif));
+    }
     await stub();
     await openId(page, sp.piece_id);
     check("photos: no block outside editor mode, nothing asked", !(await page.$("#pc-photos")) && calls("photos").length === 0);
@@ -2548,6 +2606,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("photos: thumbnails are the thumb path under photo_base, lazy, empty alt", (await imgs())[0] === mock.PHOTO_BASE + own[0].path_thumb
       && await page.$$eval("#pc-photos li img", (ns) => ns.every((n) => n.getAttribute("loading") === "lazy" && n.getAttribute("alt") === "")));
     check("photos: the explaining line", /Photos belong to the design's colour: they show for every piece of this colour, in Stock, the Catalogue and Sales\./.test(await page.textContent("#pc-photos")));
+    check("photos: the line that says what Main is", /The main photo is the one the lists show for this design\./.test(await page.textContent("#pc-photos")));
     check("photos: the first is Main (no Make main), the others offer Make main and Remove", norm(await page.textContent("#pc-photos li:nth-child(1) .ph-tag")) === "Main" && !(await page.$("#pc-photos li:nth-child(1) [data-photo-main]"))
       && !!(await page.$("#pc-photos li:nth-child(1) [data-photo-remove]")) && (await page.$$("#pc-photos [data-photo-main]")).length === 3 && (await page.$$("#pc-photos [data-photo-remove]")).length === 4);
     check("photos: a photo without a colour is labelled All colours, can be made main and removed", norm(await page.textContent("#pc-photos li:nth-child(4) .ph-tag")) === "All colours"
@@ -2562,16 +2621,33 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.waitForFunction((i) => document.querySelector("#pc-photos li").getAttribute("data-photo") === String(i), third);
     check("photos: Make main sends photo_main and redraws from the answer", calls("photo_main").pop().photo_id === third && calls("photo_main").pop().piece_id === sp.piece_id
       && norm(await page.textContent("#pc-photos li:nth-child(1) .ph-tag")) === "Main" && (await ids()).join() === [third, own[0].id, own[1].id, all[0].id].join(), (await ids()).join());
+    const mainIds = () => page.$$eval("#pc-photos li", (ns) => ns.filter((n) => [...n.querySelectorAll(".ph-tag")].some((t) => t.textContent.trim() === "Main")).map((n) => Number(n.getAttribute("data-photo"))));
+    const offers = () => page.$$eval("#pc-photos [data-photo-main]", (ns) => ns.map((n) => Number(n.getAttribute("data-photo-main"))));
+    check("photos: the Main tag is on the photo whose thumb is main_thumb, and only there", (await mainIds()).join() === String(third) && mock.mainOf(sp.model_id) === own[2].path_thumb);
+    // Make main on the lone All colours photo, which is not main: photo_main, and the tag moves to it; All colours stays
+    await page.click(`#pc-photos [data-photo-main="${all[0].id}"]`);
+    await page.waitForFunction((i) => [...document.querySelectorAll(`#pc-photos li[data-photo="${i}"] .ph-tag`)].some((t) => t.textContent.trim() === "Main"), all[0].id);
+    check("photos: Make main on the All colours photo sends photo_main and the Main tag moves to it", calls("photo_main").pop().photo_id === all[0].id
+      && (await mainIds()).join() === String(all[0].id) && mock.mainOf(sp.model_id) === all[0].path_thumb, (await mainIds()).join());
+    check("photos: the main All colours photo keeps its All colours tag and has no Make main; the others offer it",
+      (await page.$$eval(`#pc-photos li[data-photo="${all[0].id}"] .ph-tag`, (ns) => ns.map((n) => n.textContent.trim()).join())) === "Main,All colours"
+      && (await offers()).join() === [third, own[0].id, own[1].id].join(), (await offers()).join());
     // remove: asks first
     await page.click(`#pc-photos [data-photo-remove="${own[0].id}"]`);
     check("photos: Remove asks first, in the sheet, and sends nothing", /Remove this photo\? This cannot be undone\./.test(await page.textContent("#pc-photos")) && calls("photo_remove").length === 0 && !!(await page.$("#pc-photo-remove-yes")));
     check("photos: the question has Remove photo and Keep photo", norm(await page.textContent("#pc-photo-remove-yes")) === "Remove photo" && norm(await page.textContent("#pc-photo-remove-no")) === "Keep photo");
+    check("photos: the question for a colour photo has no All colours line", !/Shown for every colour of this design\./.test(await page.textContent("#pc-photos")));
     await page.click("#pc-photo-remove-no");
     check("photos: Keep photo closes the question and sends nothing", !(await page.$("#pc-photo-remove-yes")) && calls("photo_remove").length === 0 && (await ids()).length === 4);
+    await page.click(`#pc-photos [data-photo-remove="${all[0].id}"]`);
+    check("photos: removing an All colours photo says it is shown for every colour", /Remove this photo\? This cannot be undone\./.test(await page.textContent(`#pc-photos li[data-photo="${all[0].id}"]`))
+      && /Shown for every colour of this design\./.test(await page.textContent(`#pc-photos li[data-photo="${all[0].id}"] .ph-ask`)));
+    await page.click("#pc-photo-remove-no");
     await page.click(`#pc-photos [data-photo-remove="${own[0].id}"]`);
     await page.click("#pc-photo-remove-yes");
     await page.waitForFunction(() => document.querySelectorAll("#pc-photos li").length === 3);
     check("photos: Remove photo sends photo_remove and redraws from the answer", calls("photo_remove").pop().photo_id === own[0].id && !(await ids()).includes(own[0].id) && !(await page.$("#pc-photo-remove-yes")));
+    check("photos: removing a photo that is not main keeps the main", (await mainIds()).join() === String(all[0].id));
     // add
     mock.delay.photo_add = 500;
     await page.setInputFiles("#pc-photo-add", png("ZZ-shot.png", 5000));
@@ -2587,14 +2663,39 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.setInputFiles("#pc-photo-add", png("ZZ-shot.png", 5000));
     await page.waitForFunction(() => document.querySelectorAll("#pc-photos li").length === 5);
     check("photos: the same file again adds again", calls("photo_add").length === 2);
+    check("photos: adding keeps the main", (await mainIds()).join() === String(all[0].id));
+    // photo_add has a longer limit than the 20 s of other calls
+    const lim = await page.evaluate(async (w) => {
+      const orig = window.api; let got = null;
+      window.api = (a, b, o) => { if (a === "photo_add") got = o; return Promise.resolve({ photos: S.pc.ed.ph.list, main_thumb: S.pc.ed.ph.main, photo_base: S.pc.ed.ph.base }); };
+      try {
+        photoPicked(S.pc, { files: [new File([new Uint8Array(200)], "zz-lim.png", { type: "image/png" })], value: "x" });
+        await new Promise((r) => setTimeout(r, 100));
+      } finally { window.api = orig; }
+      return [got && got.limit, apiLimit(60000), apiLimit()];
+    }, WEBP);
+    check("photos: photo_add is given 60 s (other calls keep 20 s)", JSON.stringify(lim) === JSON.stringify([60000, 60000, 20000]), JSON.stringify(lim));
+    await page.waitForFunction(() => !S.pc.ed.busy);
+    // the answer is lost (the page stops waiting), but the server stored the photo: the list is asked again quietly and shows it
+    const nLost = (await ids()).length, pLost = calls("photos").length, aLost = calls("photo_add").length;
+    await page.evaluate(() => { window.__API_TIMEOUT_MS = 300; });
+    mock.delay.photo_add = 900;
+    await page.setInputFiles("#pc-photo-add", png("ZZ-shot.png", 5000));
+    await page.waitForFunction((n) => document.querySelectorAll("#pc-photos li").length === n + 1, nLost);
+    delete mock.delay.photo_add;
+    await page.evaluate(() => { window.__API_TIMEOUT_MS = undefined; });
+    check("photos: a lost photo_add answer reloads the list quietly and the stored photo appears once", calls("photo_add").length === aLost + 1 && calls("photos").length === pLost + 1
+      && (await ids()).includes(mock.photos[mock.photos.length - 1].id), (await ids()).join());
+    check("photos: the stored photo does not look failed: no error line", !(await page.$("#pc-photos #pc-photos-err:not([hidden])")) || (await err()) === "");
+    await page.waitForTimeout(700);
     // not a photo
-    const n0 = calls("photo_add").length;
+    const n0 = calls("photo_add").length, s0 = await page.evaluate(() => window.__shrunk);
     await page.setInputFiles("#pc-photo-add", { name: "ZZ-note.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
     await page.waitForFunction(() => /Choose a photo\./.test((document.querySelector("#pc-photos-err") || {}).textContent || ""));
-    check("photos: a file that is not a picture says Choose a photo. and sends nothing", calls("photo_add").length === n0 && await page.evaluate(() => window.__shrunk) === 2 && await page.$eval("#pc-photo-add", (n) => n.value === ""));
+    check("photos: a file that is not a picture says Choose a photo. and sends nothing", calls("photo_add").length === n0 && await page.evaluate(() => window.__shrunk) === s0 && await page.$eval("#pc-photo-add", (n) => n.value === ""));
     await page.setInputFiles("#pc-photo-add", png("ZZ-huge.png", 25 * 1024 * 1024 + 1));
     await page.waitForTimeout(300);
-    check("photos: a file over 25 MB says Choose a photo. and sends nothing", calls("photo_add").length === n0 && await err() === "Choose a photo." && await page.evaluate(() => window.__shrunk) === 2);
+    check("photos: a file over 25 MB says Choose a photo. and sends nothing", calls("photo_add").length === n0 && await err() === "Choose a photo." && await page.evaluate(() => window.__shrunk) === s0);
     await stub("throw");
     await page.setInputFiles("#pc-photo-add", png("ZZ-broken.png", 5000));
     await page.waitForFunction(() => window.__shrunk === 1);
@@ -2606,7 +2707,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click(`#pc-photos [data-photo-main="${gone}"]`);
     await page.waitForFunction(() => /That photo is not of this design\./.test((document.querySelector("#pc-photos-err") || {}).textContent || ""));
     await page.waitForFunction((g) => ![...document.querySelectorAll("#pc-photos li")].some((n) => n.getAttribute("data-photo") === String(g)), gone);
-    check("photos: a 409 shows in the Photos block, and the list is asked again", !!(await page.$("#pc-photos #pc-photos-err:not([hidden])")) && calls("photos").length === 2);
+    check("photos: a 409 shows in the Photos block, and the list is asked again", !!(await page.$("#pc-photos #pc-photos-err:not([hidden])")) && calls("photos").length === 3);
     check("photos: no script errors so far", errors.length === 0, errors.join(" | "));
     // the limit of 12 to a colour
     await page.keyboard.press("Escape");
@@ -2615,6 +2716,15 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.waitForSelector("#pc-photos li img");
     check("photos: with 12 photos in the colour, Add photo is off and says why", await page.$eval("#pc-photo-add", (n) => n.disabled) && /This colour already has 12 photos\./.test(await page.textContent("#pc-photos")));
     mock.photos.splice(0, mock.photos.length, ...mock.photos.filter((x) => x.variant_id === null || x.ord <= 3));
+    await page.keyboard.press("Escape");
+    // the main is a photo of another colour of the design: no listed photo is Main, every one offers Make main
+    const keep = mock.mainOf(sp.model_id);
+    mock.setMain(sp.model_id, "ZZ/" + sp.model_id + "/OTHER/m-99-400.webp");
+    await openId(page, sp.piece_id);
+    await page.waitForSelector("#pc-photos li img");
+    check("photos: a main of another colour is not on the sheet: no Main tag, Make main on every photo", (await mainIds()).length === 0
+      && (await offers()).length === (await ids()).length && (await ids()).length > 0, (await offers()).join());
+    mock.setMain(sp.model_id, keep);
     await page.keyboard.press("Escape");
     // a failed load
     mock.failNext = "photos";
@@ -2632,18 +2742,32 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await openId(page, nd.piece_id);
     check("photos: a piece without a design says so and offers no controls", /This piece has no design in the Catalogue\./.test(await page.textContent("#pc-photos")) && !(await page.$("#pc-photo-add")) && calls("photos").length === n1);
     nd.model_id = model0;
-    // a late answer for a piece no longer open is dropped; a design without photos says so
+    // a late answer for a sheet no longer open is dropped: the same piece is opened again and shows the newer list
     await page.keyboard.press("Escape");
     const a = sp, b = mock.pieces.find((p) => p.state === "in_stock" && p.model_id && p.variant_id && p.model_id !== sp.model_id);
-    mock.delay.photos = 700;
+    mock.delay.photos = 1500;
     await openId(page, a.piece_id);
     await page.waitForFunction(() => /Loading…/.test((document.querySelector("#pc-photos") || {}).textContent || ""));
     delete mock.delay.photos;
+    const nOld = mock.photos.filter((x) => x.model_id === a.model_id && (x.variant_id === a.variant_id || x.variant_id === null)).length;
+    mock.fillPhotos(a.model_id, a.variant_id, mock.photos.filter((x) => x.model_id === a.model_id && x.variant_id === a.variant_id).length + 1);
+    await page.keyboard.press("Escape");
+    await openId(page, a.piece_id);
+    await page.waitForFunction((n) => document.querySelectorAll("#pc-photos li").length === n + 1, nOld);
+    // someone is typing in the reopened sheet when the late answer comes: nothing is redrawn under them
+    await page.focus("#pe-size");
+    await page.keyboard.type("Z");
+    const late0 = calls("photos").length;
+    await page.waitForTimeout(1600);
+    check("photos: a late answer for a sheet no longer open does not change what the reopened sheet shows", (await ids()).length === nOld + 1
+      && calls("photos").length === late0, (await ids()).join());
+    check("photos: … and does not redraw the reopened sheet (the field being typed in keeps the focus)",
+      await page.evaluate(() => document.activeElement && document.activeElement.id === "pe-size"), await page.evaluate(() => document.activeElement && (document.activeElement.id || document.activeElement.tagName)));
+    // a design without photos says so
     await page.keyboard.press("Escape");
     await openId(page, b.piece_id);
     await page.waitForFunction(() => /No photos yet\./.test((document.querySelector("#pc-photos") || {}).textContent || ""));
-    await page.waitForTimeout(900);
-    check("photos: a late answer for another piece is dropped; a design without photos says No photos yet.", (await page.$$("#pc-photos li")).length === 0 && /No photos yet\./.test(await page.textContent("#pc-photos")));
+    check("photos: a design without photos says No photos yet.", (await page.$$("#pc-photos li")).length === 0 && /No photos yet\./.test(await page.textContent("#pc-photos")));
     // Russian
     await page.evaluate(() => setLang("ru"));
     const ruText = await page.evaluate(() => document.querySelector("#pc-photos").textContent);

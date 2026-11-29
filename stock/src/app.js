@@ -256,19 +256,20 @@ function sstore(key, val) {
 const touchDevice = () => window.matchMedia("(pointer: coarse)").matches;
 
 /* --------------------------------------------------------------------- api */
-// 20 s; window.__API_TIMEOUT_MS is a test-only override that can only shorten it.
-function apiLimit() {
+// 20 s, or a call's own `base` (photo_add: 60 s); window.__API_TIMEOUT_MS is a test-only override that can only shorten it.
+function apiLimit(base = 20000) {
   const ms = Number(window.__API_TIMEOUT_MS);
-  return ms > 0 && ms < 20000 ? ms : 20000;
+  return ms > 0 && ms < base ? ms : base;
 }
 
-async function api(action, body) {
+// opts.limit: a longer (or shorter) time limit in ms for this call.
+async function api(action, body, opts) {
   const payload = Object.assign({ action }, body || {});
   if (S.token && action !== "unlock") payload.token = S.token;
-  // A request that hangs is cut after 20 s (window.__API_TIMEOUT_MS: test-only override),
+  // A request that hangs is cut after 20 s, or opts.limit (window.__API_TIMEOUT_MS: test-only override),
   // so a busy panel can always be released.
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), apiLimit());
+  const timer = setTimeout(() => ctl.abort(), apiLimit(opts && opts.limit > 0 ? opts.limit : undefined));
   let res, data = {};
   try {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: ctl.signal });
