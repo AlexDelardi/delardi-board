@@ -23,7 +23,7 @@ deploy (`verify_jwt false`, like sales-api), and the two are kept identical.
 | `403` | The session is not a Stock session (a CRM, board, catalogue or Sales token), the login is no longer active, or it lacks the right the action needs. Text: "This account does not have access to Stock." (no `view`), "Your account cannot change stock." (no `manage`), "Your account cannot edit stock records." (no `edit`). |
 | `404` | `piece` with an id that matches no piece: "No piece with that reference." |
 | `405` | Not `POST`. |
-| `409` | The database refused the request: every `raise exception` (SQLSTATE P0001) from `ops_set_state`, `ops_resolve_review` or `stk_export` comes back here with its message **verbatim** (the messages are written for the screen, e.g. `too many rows to export (5120); narrow the filters`). Includes a `resolution` the database does not allow. |
+| `409` | The database refused the request: every `raise exception` (SQLSTATE P0001) from `ops_set_state`, `ops_resolve_review`, `stk_export`, `ops_edit_state` or `ops_edit_piece` comes back here with its message **verbatim** (the messages are written for the screen, e.g. `too many rows to export (5120); narrow the filters`). Includes a `resolution` the database does not allow. |
 | `429` | Ten failed unlocks from one address within an hour. |
 | `500` | Anything else. The body is `{ error: "Something went wrong on the server." }`; the detail goes to the function log only. |
 
@@ -131,14 +131,19 @@ Editor mode: a status set by hand. `state`: `in_transit`, `in_stock`, `reserved`
 (`sold` is never set by hand). `note`: **required**, at most 500 characters ("Write why the status is changed.", `400`).
 `client_id` and `until` are read as in `set_state` (client looked up in `crm_clients`, no such client → `409`
 "No client with that reference." before the database is called) and passed only for `reserved` and `booked_out`, else null.
-Calls `ops_edit_state(piece, state, <login name>, note, client_id, until)`; its refusals → `409` verbatim.
+Calls `ops_edit_state(piece, state, <login name>, note, client_id, until)`; its refusals → `409` verbatim, among them
+"Another piece already carries this serial." (a `not_received` piece moved back to a live status while another live piece
+of the brand carries its serial). A move from `in_transit` or `not_received` to `in_stock` sets the arrival date when it is empty.
 → the fresh detail, exactly as `piece` returns it.
 
 ### `edit_piece {token, piece_id, fields}` — edit
 Corrects a piece's fields. `fields`: an object with at least one key, else `400`; the keys are `serial`, `barcode`, `size`,
 `price_uzs`, `shipment`, `shipped_on`, `arrived_on`, `variant_id`, `model_id`; any other key → `400` "Unknown field: <key>.".
 A value is text (trimmed, at most 200 characters, else `400`), `null`, or for `price_uzs` alone a number. `null` or empty clears the
-field. Calls `ops_edit_piece(piece, fields, <login name>)`; its refusals → `409` verbatim.
+field, except `serial`, `variant_id` and `model_id`, which cannot be cleared (an empty serial → `409` `serial needed`; an empty
+colour or design → `409` "Choose the colour." / "Choose the design."). A serial corrected on a piece Colibri has listed keeps
+the serial Colibri knows it by (`ops_pieces.colibri_serial`), so the next Colibri load still finds the same piece.
+Calls `ops_edit_piece(piece, fields, <login name>)`; its refusals → `409` verbatim.
 → the fresh detail, exactly as `piece` returns it.
 
 ### `edit_options {token, piece_id, q?, model_id?}` — edit
