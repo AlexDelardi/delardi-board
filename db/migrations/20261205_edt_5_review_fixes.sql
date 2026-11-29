@@ -43,23 +43,25 @@ begin
 '   order by l.brand, l.k, l.pri;
 
   -- a serial corrected by hand (ops_pieces.colibri_serial): the row Colibri lists under the old serial is the piece
-  -- under its serial. Read so before any step, so the piece is seen, nothing is created and no review is raised. A
-  -- live piece that carries the old serial as its own keeps the row; when the load lists the piece''s serial too, the
-  -- aliased row is dropped
+  -- under its serial (and its brand as we spell it). Read so before any step, so the piece is seen, nothing is created
+  -- and no review is raised; for a piece since sold or not received, the sync''s rules for such a serial then apply
+  -- to the corrected serial. A live piece comes before a sold one; a live piece that carries the old serial as its
+  -- own keeps the row; when the load lists the piece''s serial too, the aliased row is dropped
   create temp table ops_sync_alias on commit drop as
   select distinct on (ops_brand_key(o.brand), upper(btrim(o.colibri_serial)))
-         ops_brand_key(o.brand) bk, upper(btrim(o.colibri_serial)) ck, btrim(o.serial) serial, upper(btrim(o.serial)) k
+         ops_brand_key(o.brand) bk, upper(btrim(o.colibri_serial)) ck, btrim(o.serial) serial, upper(btrim(o.serial)) k, o.brand
     from ops_pieces o
-   where o.colibri_serial is not null and o.state not in (''sold'', ''not_received'')
+   where o.colibri_serial is not null
      and not exists (select 1 from ops_pieces x
                       where x.state not in (''sold'', ''not_received'') and ops_brand_key(x.brand) = ops_brand_key(o.brand)
                         and upper(btrim(x.serial)) = upper(btrim(o.colibri_serial)))
-   order by ops_brand_key(o.brand), upper(btrim(o.colibri_serial)), o.created_at, o.piece_id;
+   order by ops_brand_key(o.brand), upper(btrim(o.colibri_serial)), (o.state in (''sold'', ''not_received'')),
+            o.state_since desc nulls last, o.piece_id;
   delete from ops_sync_load l
    using ops_sync_alias a
    where a.bk = ops_brand_key(l.brand) and a.ck = l.k
-     and exists (select 1 from ops_sync_load x where x.brand = l.brand and x.k = a.k);
-  update ops_sync_load l set serial = a.serial, k = a.k
+     and exists (select 1 from ops_sync_load x where ops_brand_key(x.brand) = a.bk and x.k = a.k);
+  update ops_sync_load l set serial = a.serial, k = a.k, brand = a.brand
     from ops_sync_alias a
    where a.bk = ops_brand_key(l.brand) and a.ck = l.k;
   drop table ops_sync_alias;

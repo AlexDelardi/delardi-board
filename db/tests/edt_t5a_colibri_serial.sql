@@ -86,13 +86,16 @@ begin
   perform ops_edit_piece(v_n, '{"serial":"ZZ.N2"}', 'ZZ Rvw Editor');
   assert (select colibri_serial is null from ops_pieces where piece_id = v_n), 'a piece never seen by Colibri gets no alias';
 
-  -- a sold piece whose Colibri serial matches does not take the row: the load creates the piece as before
+  -- a sold piece corrected by hand: the row Colibri still lists under the old serial is read under the corrected one,
+  -- so the sync's own rules for a sold piece's serial apply (here: a new piece under the corrected serial, counted as
+  -- a reused serial), never a silent piece under the old serial
   insert into ops_pieces(store_id, brand, serial, article, model_id, variant_id, size, state, colibri_serial, last_seen_run)
     values (1, 'Zz Rvw', 'ZZ.X2', 'ZZ-RVW-A', 'ZZ-RVW-A', 'ZZ-RVW-A-WG', '17', 'sold', 'ZZ.X1', v_run) returning piece_id into v_s;
   insert into cat_pieces(serial, variant_id, size, price_uzs, import_run) values ('ZZ.X1', 'ZZ-RVW-A-WG', '17', 1000, v_run);
   res := ops_sync_pieces(v_run);
   assert (select serial = 'ZZ.X2' and state = 'sold' from ops_pieces where piece_id = v_s), 'the sold piece is not touched';
-  assert (select count(*) from ops_pieces where brand = 'Zz Rvw' and serial = 'ZZ.X1' and state = 'in_stock') = 1, 'the row is read as Colibri says';
+  assert (select count(*) from ops_pieces where brand = 'Zz Rvw' and serial = 'ZZ.X1') = 0, 'nothing is created under the old serial';
+  assert (select count(*) from ops_pieces where brand = 'Zz Rvw' and serial = 'ZZ.X2' and state = 'in_stock') = 1, 'the reused serial is the corrected one';
 
   -- both the old and the corrected serial in the load: the aliased row is dropped, never a second piece
   insert into cat_pieces(serial, variant_id, size, price_uzs, import_run) values ('ZZ.D1', 'ZZ-RVW-A-WG', '19', 1000, v_run);
