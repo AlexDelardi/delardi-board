@@ -660,6 +660,47 @@ const settle = (page) => page.waitForTimeout(150);
     await ctx.close();
   }
 
+  // ------------------------------------------- a design the stock upload created: marked new until its details are complete
+  {
+    const fresh = MODELS.find((m) => m.in_stock && m.brand === "Aurelle");
+    fresh.is_new = true;
+    // the floor: the mark on the card and the page, no button
+    let { ctx, page, log, errors } = await open(browser);
+    await page.fill("#gate-pass", "5678"); await page.click("#gate button[type=submit]"); await page.waitForSelector("#gate", { state: "detached" });
+    await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
+    const cardOf = (id) => `.card[href='#/model/${id}']`;
+    ok(await count(page, cardOf(fresh.model_id) + " .newmark") === 1 && (await page.textContent(cardOf(fresh.model_id) + " .newmark")).trim() === "New — details incomplete"
+      && await count(page, ".card .newmark") === 1, "a new design's card is marked New — details incomplete, and only that one");
+    ok(await page.$eval(cardOf(fresh.model_id) + " .newmark", (n) => n.classList.contains("tag") && n.classList.contains("info")), "the mark is the kit's info tag");
+    await page.goto(PAGE + "#/model/" + fresh.model_id); await page.waitForSelector(".mp-top");
+    ok((await page.textContent(".mp-info .newmark")).trim() === "New — details incomplete", "the design page shows the mark");
+    ok(await count(page, "#clear-new") === 0, "a floor login does not see Details complete");
+    await page.evaluate(() => setLang("ru")); await page.waitForSelector(".mp-top");
+    ok((await page.textContent(".mp-info .newmark")).trim() === "Новая — данные не заполнены", "the mark in Russian");
+    await page.evaluate(() => setLang("en"));
+    ok(errors.length === 0, "new mark, floor: no script errors", errors);
+    await ctx.close();
+    // the catalogue owner: Details complete clears it
+    ({ ctx, page, log, errors } = await open(browser));
+    await unlock(page);
+    await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
+    ok(await count(page, ".card .newmark") === 1, "the owner sees the mark on the card too");
+    await page.goto(PAGE + "#/model/" + fresh.model_id); await page.waitForSelector(".mp-top");
+    ok((await page.textContent("#clear-new")).trim() === "Details complete", "the catalogue owner sees Details complete");
+    await page.evaluate(() => setLang("ru")); await page.waitForSelector("#clear-new");
+    ok((await page.textContent("#clear-new")).trim() === "Данные заполнены", "Details complete in Russian");
+    await page.evaluate(() => setLang("en")); await page.waitForSelector("#clear-new");
+    await page.click("#clear-new");
+    await page.waitForFunction(() => !document.querySelector(".mp-info .newmark") && !document.querySelector("#clear-new"));
+    const sent = log.filter((b) => b.action === "clear_new");
+    ok(sent.length === 1 && sent[0].model_id === fresh.model_id, "Details complete calls clear_new with the model", sent);
+    ok(!fresh.is_new, "the mark is cleared on the server");
+    await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
+    ok(await count(page, ".card .newmark") === 0, "the card has lost the mark");
+    ok(errors.length === 0, "new mark, owner: no script errors", errors);
+    await ctx.close();
+    fresh.is_new = false;
+  }
   // ------------------------------------------- owner-only tools, and tiles with nothing in stock
   {
     const { ctx, page } = await open(browser);

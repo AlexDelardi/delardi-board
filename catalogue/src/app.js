@@ -29,6 +29,10 @@ const RECENT_MAX = 12;
    English is written in the code; Russian comes from this table, keyed by the
    English. Anything missing simply shows in English. */
 const RU = {
+  // a design the stock upload created (cat_models.is_new), until the catalogue owner marks its details complete
+  "New — details incomplete": "Новая — данные не заполнены",
+  "Details complete": "Данные заполнены",
+  "Marked complete: {m}.": "Отмечено как заполненное: {m}.",
   "Who bought it": "Кто купил",
   "Sold once": "Продано 1 раз",
   "Sold {n} times": "Продано {n} раз",
@@ -754,6 +758,7 @@ function card(m) {
     photoBox(m),
     tbc && !S.client ? el("span", { class: "flagmark", title: tr("Key details TBC"), text: tr("TBC") }) : null,
     el("div", { class: "b" }, [
+      newMark(m),
       el("div", { class: "brandname", text: m.brand }),
       el("div", { class: "nm", text: modelTitle(m) }),
       el("div", { class: "mat", text: [modelSub(m), cardMaterial(m)].filter(Boolean).join(" · ") }),
@@ -767,6 +772,34 @@ function card(m) {
   ]);
   // the pick button is a neighbour of the link, not inside it: a button within a link is neither valid nor reachable by keyboard
   return el("div", { class: "card-wrap" }, [link, cartCardButton(m)]);
+}
+// A design the stock upload created is marked until its details are complete. Not in client view.
+function newMark(m) {
+  return m && m.is_new && !S.client ? el("span", { class: "tag info newmark", text: tr("New — details incomplete") }) : null;
+}
+// The design page: the mark, and for the catalogue owner the button that takes it off (catalogue-api clear_new).
+function newBlock(m) {
+  const mk = newMark(m);
+  if (!mk) return null;
+  return el("div", { class: "mp-new" }, [mk,
+    canManage() ? el("button", { type: "button", class: "btn", id: "clear-new", onclick: (e) => clearNew(m, e.currentTarget), text: tr("Details complete") }) : null]);
+}
+async function clearNew(m, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    await call("clear_new", { model_id: m.model_id });
+  } catch (e) {
+    if (btn) btn.disabled = false;
+    toast(e.message);
+    return;
+  }
+  // every copy of the model the page holds loses the mark
+  const off = (x) => { if (x && x.model_id === m.model_id) x.is_new = false; };
+  off(m);
+  if (S.model && S.model.data) off(S.model.data.model);
+  for (const box of [S.list, S.recent, S.arrivals]) if (box && Array.isArray(box.rows)) box.rows.forEach(off);
+  toast(tr("Marked complete: {m}.", { m: m.article || m.model_id }));
+  render();
 }
 // One short material for a card: the metals found for the model, else what Colibri says.
 function cardMaterial(m) {

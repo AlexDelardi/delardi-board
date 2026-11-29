@@ -39,7 +39,7 @@ deploy (`verify_jwt false`, like sales-api), and the two are kept identical.
 | Right in the response | `board_users` column | Opens |
 |---|---|---|
 | `view` | `can_view_stock` | `facets`, `list`, `piece`, `reviews`, `export`. A login without it gets `403` at `unlock` and on every call. |
-| `manage` | `can_manage_stock` | `set_state`, `resolve` (the database checks `manage_stock` again) |
+| `manage` | `can_manage_stock` | `set_state`, `arrive`, `resolve` (the database checks `manage_stock` again) |
 | `crm` | `can_view_crm` | A held piece's client **name** (`client_name` in `piece` / `set_state`). Without it the page has `hold_client_id` only. |
 
 - `rights` is always `{ view, manage, crm, cost }`, all booleans. `cost` is the separate view-cost right.
@@ -113,6 +113,12 @@ Unknown piece → `404`. `client_name` may be `null` for a crm login when no cli
 Calls `ops_set_state(piece, state, <login name>, note, client_id, until)`. Its
 refusals (a piece that cannot move to that state, …) → `409`
 verbatim.
+→ the fresh detail, exactly as `piece` returns it (same `client_name` rule).
+
+### `arrive {token, piece_id, serial?}` — manage
+A piece in transit has arrived. `serial`: at most 80 characters, needed only when the piece has none yet.
+Calls `ops_arrive(piece, <login name>, serial)`. Its refusals (`serial needed`, `serial already on file`, a
+piece that is not in transit, …) → `409` verbatim. A real action only: it never touches a training piece.
 → the fresh detail, exactly as `piece` returns it (same `client_name` rule).
 
 ### `origin {token, piece_id}` — view

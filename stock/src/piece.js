@@ -105,11 +105,21 @@ Object.assign(RU, {
   "{s} is on its way to {t}.": "{s}: отправлено в «{t}».",
   "{s} is in stock in {t}.": "{s}: в наличии в «{t}».",
   "The transfer of {s} is cancelled.": "{s}: перемещение отменено.",
+  // Arrived: a piece in transit is in the boutique (ops_arrive)
+  "No serial yet": "Серийного номера пока нет",
+  "Serial number": "Серийный номер",
+  "The piece came without its serial number. Enter the one on the piece.": "Изделие пришло без серийного номера. Введите номер, который на изделии.",
+  "The piece is in the boutique: it moves to In stock.": "Изделие в бутике: оно переходит в «В наличии».",
+  "Mark {s} as arrived?": "Отметить {s} как поступившее?",
+  "Serial number: {s}": "Серийный номер: {s}",
+  "{s} has arrived and is in stock.": "{s}: поступило, в наличии.",
+  "Enter the serial number.": "Введите серийный номер.",
+  "This serial number is already on another piece.": "Этот серийный номер уже есть у другого изделия.",
 });
 
 // ops_piece_events.reason → words
 const REASON_WORDS = {
-  initial_load: ["First load", "Первичная загрузка"], arrived: ["Arrived", "Поступило"], sold: ["Sold", "Продано"],
+  initial_load: ["First load", "Первичная загрузка"], arrived: ["Arrived", "Поступило"], shipped: ["Shipped", "Отгружено"], sold: ["Sold", "Продано"],
   refunded: ["Refunded", "Возврат"], reserved: ["Reserved", "Резерв"], released: ["Released", "Снят резерв"],
   booked_out: ["Booked out", "Выдано"], returned_from_loan: ["Returned", "Возвращено"], damaged: ["Damaged", "Повреждено"],
   repaired: ["Repaired", "Отремонтировано"], review_resolved: ["Review resolved", "Проверка закрыта"],
@@ -171,7 +181,7 @@ async function loadPiece(id) {
     const d = await api(act("piece"), { piece_id: id });
     if (!stillHere(pc) || seq !== pcSeq) return;
     pc.d = d; pc.err = null;
-    if (pc.form && !actionsFor(d.piece.state).includes(pc.form.state)) pc.form = null;   // it moved meanwhile: the notice says why
+    if (pc.form && !formsFor(d.piece.state).includes(pc.form.state)) pc.form = null;   // it moved meanwhile: the notice says why
     else pc.notice = null;
   } catch (e) {
     if (!stillHere(pc) || seq !== pcSeq) return;
@@ -188,6 +198,14 @@ const ACTIONS = { in_stock: ["reserved", "booked_out", "damaged"], reserved: ["i
 // Training adds the transfer: send a piece in stock to the other store, then receive it there or call it back.
 const TRAIN_ACTIONS = Object.assign({}, ACTIONS, { in_stock: ACTIONS.in_stock.concat("transfer"), in_transfer: ["receive", "cancel_transfer"] });
 const actionsFor = (state) => (S.training ? TRAIN_ACTIONS : ACTIONS)[state] || [];
+// Arrived (stock-api `arrive`) is offered apart from the state changes: real pieces only, never in training.
+const canArrive = (p) => !S.training && !!S.rights.manage && p.state === "in_transit";
+const formsFor = (state) => actionsFor(state).concat(!S.training && state === "in_transit" ? ["arrive"] : []);
+// The database's two refusals of a serial, in words; anything else is shown as it comes.
+const ARRIVE_ERR = { "serial needed": "Enter the serial number.", "serial already on file": "This serial number is already on another piece." };
+const arriveError = (msg) => (ARRIVE_ERR[msg] ? tr(ARRIVE_ERR[msg]) : msg);
+// A piece uploaded in transit without its serial carries a temporary number (T-000123) until it arrives.
+const serialShown = (p) => (p.serial_pending ? tr("No serial yet") + (blank(p.serial) ? "" : " · " + p.serial) : p.serial);
 const ACTION_LABEL = { reserved: "Reserve", booked_out: "Book out", damaged: "Damaged", in_stock: "Back in stock",
   transfer: "Transfer", receive: "Receive", cancel_transfer: "Cancel transfer" };
 const TRANSFER_ACTS = ["transfer", "receive", "cancel_transfer"];
@@ -312,7 +330,7 @@ function renderPiece() {
     if (!S.training && pc.tab && pc.tab !== "overview") body.push(...moreBody(pc));
     else {
     body.push(el("dl", { class: "pc-facts", id: "pc-facts" },
-      fact("Serial", p.serial), fact("Barcode", p.barcode), fact("Reference", p.article), fact("Collection", p.collection),
+      fact("Serial", serialShown(p)), fact("Barcode", p.barcode), fact("Reference", p.article), fact("Collection", p.collection),
       fact("Colour", p.colour), fact("Size", p.size), fact("Category", categoryWord(p.category)),
       fact("Metal", keyWords(d.model && d.model.metal_keys)), fact("Stones", keyWords(d.model && d.model.stone_keys)),
       fact("Price", fmtMoney(p.price_uzs)), S.training ? fact("Store", p.store) : fact("First seen", fmtDate(p.first_seen_at))));
@@ -322,6 +340,11 @@ function renderPiece() {
       else body.push(el("div", { class: "pc-actions", id: "pc-actions", role: "group" },
         actionsFor(p.state).map((a) => el("button", { type: "button", class: "btn" + (a === "in_stock" || a === "cancel_transfer" ? "" : " act"), "data-act": a,
           onclick: () => openForm(a), text: tr(ACTION_LABEL[a]) }))));
+    }
+    if (canArrive(p)) {
+      if (pc.form && pc.form.state === "arrive") body.push(arriveBlock(pc, p));
+      else body.push(el("div", { class: "pc-actions", id: "pc-arrive", role: "group" },
+        el("button", { type: "button", class: "btn act", "data-act": "arrive", onclick: () => openForm("arrive"), text: tr("Arrived") })));
     }
     body.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("History") }),
       el("ul", { class: "pc-list", id: "pc-history" }, (d.events || []).map(historyItem))));
@@ -355,9 +378,9 @@ function openForm(state) {
   const pc = S.pc;
   if (!pc || !pc.d) return;
   const stores = state === "transfer" ? otherStores(pc.d.piece) : [];
-  pc.form = { state, v: { client: "", until: "", note: "", store: stores.length ? stores[0].code : "" }, err: null, busy: false };
+  pc.form = { state, v: { client: "", until: "", note: "", store: stores.length ? stores[0].code : "", serial: "" }, err: null, busy: false };
   renderPiece();
-  const f = $("#pf-client") || $("#pf-store") || $("#pf-note");
+  const f = $("#pf-client") || $("#pf-store") || $("#pf-serial") || $("#pf-note") || $("#pf-submit");
   if (f && !touchDevice()) f.focus();
 }
 function formBlock(pc, p) {
@@ -386,6 +409,63 @@ function formBlock(pc, p) {
       el("button", { type: "button", class: "btn", id: "pf-cancel", disabled: f.busy ? true : null, onclick: () => { pc.form = null; renderPiece(); }, text: tr("Cancel") })));
   if (f.err && noteReq && blank(f.v.note)) form.querySelector("#pf-note").setAttribute("aria-invalid", "true");
   return form;
+}
+
+// Arrived: the serial is asked only when the piece has none yet (a temporary number).
+function arriveBlock(pc, p) {
+  const f = pc.form;
+  const form = el("form", { class: "pc-form", id: "pc-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitForm(); } },
+    el("h3", { class: "lbl", text: tr("Arrived") }),
+    p.serial_pending
+      ? el("label", { class: "pf-field", for: "pf-serial" }, el("span", { class: "lbl", text: tr("Serial number") }),
+          el("input", { type: "text", id: "pf-serial", maxlength: "80", autocomplete: "off", spellcheck: "false", value: f.v.serial, "aria-required": "true",
+            "aria-describedby": "pf-serial-help", oninput: (ev) => { f.v.serial = ev.target.value; markInvalid(ev.target, false); } }))
+      : null,
+    el("p", { class: "small", id: "pf-serial-help", text: tr(p.serial_pending ? "The piece came without its serial number. Enter the one on the piece." : "The piece is in the boutique: it moves to In stock.") }),
+    el("p", { class: "form-err", id: "pf-err", role: "alert", hidden: f.err ? null : true, text: f.err || "" }),
+    el("div", { class: "pc-form-foot" },
+      el("button", { type: "submit", class: "btn primary", id: "pf-submit", disabled: f.busy ? true : null, text: tr("Save") }),
+      el("button", { type: "button", class: "btn", id: "pf-cancel", disabled: f.busy ? true : null, onclick: () => { pc.form = null; renderPiece(); }, text: tr("Cancel") })));
+  if (f.err && p.serial_pending && f.serialBad) form.querySelector("#pf-serial").setAttribute("aria-invalid", "true");
+  return form;
+}
+async function submitArrive() {
+  const pc = S.pc, f = pc.form, p = pc.d.piece;
+  if (S.training) return;                                 // never on a training piece
+  const serial = p.serial_pending ? f.v.serial.trim() : "";
+  if (p.serial_pending && !serial) {
+    f.err = tr("Enter the serial number."); f.serialBad = true;
+    renderPiece();
+    const n = $("#pf-serial");
+    if (n) n.focus();
+    return;
+  }
+  f.err = null; f.serialBad = false;
+  const shown = serial || p.serial;
+  f.confirming = true;
+  const ok = await confirmBox({ title: tr("Mark {s} as arrived?", { s: shown }), body: serial ? [tr("Serial number: {s}", { s: serial })] : [], ok: tr("Arrived"), cancel: tr("Cancel") });
+  f.confirming = false;
+  if (!ok || !stillHere(pc) || pc.form !== f || S.training) return;
+  f.busy = true;
+  renderPiece();
+  const req = { piece_id: p.piece_id };
+  if (serial) req.serial = serial;
+  try {
+    const d = await api("arrive", req);
+    if (S.locked || S.training) return;
+    refreshList();
+    toast(tr("{s} has arrived and is in stock.", { s: shown }));
+    if (stillHere(pc)) { pc.d = d; pc.form = null; pc.notice = null; pc.err = null; renderPiece(); }
+  } catch (e) {
+    if (S.locked || S.training) return;
+    if (!stillHere(pc)) { toast(arriveError(e.message), true); refreshList(); return; }
+    f.busy = false; f.err = arriveError(e.message);
+    if (ARRIVE_ERR[e.message]) f.serialBad = true;             // the serial: the form stays for another one
+    else if (e.status === 409) { pc.notice = e.message; loadPiece(pc.id); refreshList(); }   // it may have arrived meanwhile
+    renderPiece();
+    const n = $("#pf-serial");
+    if (n && f.serialBad) n.focus();
+  }
 }
 
 const CONFIRM_TITLE = { reserved: "Reserve {s}?", booked_out: "Book out {s}?", damaged: "Mark {s} as damaged?", in_stock: "Return {s} to stock?" };
@@ -432,6 +512,7 @@ async function submitForm() {
   const pc = S.pc;
   if (!pc || !pc.form || pc.form.busy || pc.form.confirming || S.locked) return;
   if (TRANSFER_ACTS.includes(pc.form.state)) return submitTransfer();
+  if (pc.form.state === "arrive") return submitArrive();
   const f = pc.form, st = f.state, p = pc.d.piece;
   const training = S.training;
   const note = f.v.note.trim();

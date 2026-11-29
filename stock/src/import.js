@@ -42,7 +42,8 @@ Object.assign(RU, {
   "No retail price in the file.": "В файле нет розничной цены.",
   "Retail price {a} → {b}.": "Розничная цена {a} → {b}.",
   "Selling price in dollars: not a number.": "Цена продажи в долларах: не число.",
-  "The Catalogue does not have this design yet. The row is kept and applied when the piece arrives from Colibri.": "Этой модели ещё нет в Каталоге. Строка сохранится и применится, когда изделие придёт из Colibri.",
+  "The Catalogue does not have this design yet. Fill in the category to create it; without one the row is kept and applied when the piece arrives from Colibri.":
+    "Этой модели ещё нет в Каталоге. Заполните категорию, чтобы создать её; без категории строка сохранится и применится, когда изделие придёт из Colibri.",
   "The reference fits more than one design. The row is kept and applied when the piece arrives from Colibri.": "Артикул подходит к нескольким моделям. Строка сохранится и применится, когда изделие придёт из Colibri.",
   "The design has several colours and the row does not say which (colour code or colour name). The row is kept and applied when the piece arrives from Colibri.": "У модели несколько цветов, а в строке не указано какой (код или название цвета). Строка сохранится и применится, когда изделие придёт из Colibri.",
   "Not in stock yet. The row is kept and applied when the piece appears.": "Изделия ещё нет на складе. Строка сохранится и применится, когда изделие появится.",
@@ -80,6 +81,35 @@ Object.assign(RU, {
   "Item details": "Данные изделия",
   "Subcategory": "Подкатегория", "Metal": "Металл", "Metal purity": "Проба", "Metal weight, g": "Вес металла, г",
   "Stones": "Камни", "Certificate": "Сертификат", "Name (Uzbek)": "Наименование (узб)", "Store": "Магазин",
+  // the status of a row, pieces in transit and new designs (stock upload statuses, release 1)
+  "Will be added to Stock, in transit.": "Будет добавлено на Склад, в пути.",
+  "No serial number yet: it gets a temporary number until it arrives.": "Серийного номера пока нет: до поступления у изделия будет временный номер.",
+  "New design": "Новая модель",
+  "The design will be created in the Catalogue, marked new.": "Модель будет создана в Каталоге с отметкой «новая».",
+  "New brand: {b}. Check the spelling.": "Новый бренд: {b}. Проверьте написание.",
+  "Arrived: the piece moves to In stock.": "Поступило: изделие переходит в «В наличии».",
+  "In transit: {n}": "В пути: {n}",
+  "New designs: {n}": "Новые модели: {n}",
+  "New brands: {n}": "Новые бренды: {n}",
+  "Arriving: {n}": "Поступают: {n}",
+  "Shipping date": "Дата отгрузки",
+  "\"To order\" is not available yet.": "Статус «Под заказ» пока недоступен.",
+  "Status: write «В наличии», «В пути» or leave it empty.": "Статус: напишите «В наличии», «В пути» или оставьте пустым.",
+  "A piece in transit without a serial number needs its shipment (Поставка).": "Изделию в пути без серийного номера нужна поставка (Поставка).",
+  "This is a temporary number, not a serial number. Leave the serial empty or enter the real one.":
+    "Это временный номер, а не серийный. Оставьте серийный номер пустым или впишите настоящий.",
+  "The Catalogue does not have this design yet. Fill in the category (Категория) to create it.": "Этой модели ещё нет в Каталоге. Заполните категорию (Категория), чтобы создать её.",
+  "The category is not one the Catalogue knows (ring, necklace, earrings, bracelet, cufflinks, watch, strap, clasp).":
+    "Каталог не знает такой категории (кольцо, колье, серьги, браслет, запонки, часы, ремешок, застёжка).",
+  "This reference already exists under another spelling of the brand or reference. Check the row.":
+    "Этот артикул уже есть в Каталоге с другим написанием бренда или артикула. Проверьте строку.",
+  "This reference is already used by another design. Check the row.": "Этот артикул уже занят другой моделью. Проверьте строку.",
+  "The Catalogue does not have this design. A row without a serial number cannot wait for Colibri: fill in the category (Категория) to create it.":
+    "Этой модели нет в Каталоге. Строка без серийного номера не может ждать Colibri: заполните категорию (Категория), чтобы создать модель.",
+  "The reference fits more than one design. A row without a serial number cannot wait for Colibri: check the brand and reference.":
+    "Артикул подходит к нескольким моделям. Строка без серийного номера не может ждать Colibri: проверьте бренд и артикул.",
+  "The design has several colours and the row does not say which (colour code or colour name). A row without a serial number cannot wait for Colibri.":
+    "У модели несколько цветов, а в строке не указано какой (код или название цвета). Строка без серийного номера не может ждать Colibri.",
 });
 
 // Colibri's upload template, A–AK, exactly as Colibri names and orders them.
@@ -88,12 +118,15 @@ const UPLOAD_COLIBRI = ["Бренд", "Линия продукции", "Арти
   "Инв. цена, долл", "Коэф-т 1", "Рек. цена, долл", "Коэф-т 2", "Цена продажи, долл", "Штрих Код", "Кол-во (док)", "Пол", "НДС", "СФ номер",
   "СФ дата", "Бух-код", "ЧП", "Цена в СФ", "Отправлять в ККМ", "Полное наименование", "Наименование для чека", "Диаметр", "Механизм", "Камни",
   "Вес, каратность и качество камней", "Описание", "Путь для сайта"];
-// Our columns, from AL: heading in the file → key the API takes. The file is a Russian document, so its headings are Russian.
+// Our columns, from AL: heading in the file → key the API takes. New columns go at the end, so a file made before keeps its letters. The file is a Russian document, so its headings are Russian.
 const UPLOAD_OURS = [["Код ТН ВЭД", "hs_code"], ["ИКПУ", "ikpu"], ["Поставщик", "supplier"], ["Договор", "contract"],
   ["Инвойс поставщика №", "invoice_no"], ["Дата инвойса", "invoice_date"], ["Валюта инвойса", "currency"], ["Дата прихода", "arrival_date"],
   ["ГТД №", "customs_decl"], ["Штрихкод бренда", "brand_barcode"], ["Категория", "category"], ["Подкатегория", "subcategory"],
   ["Металл", "metal"], ["Проба", "metal_purity"], ["Вес металла, г", "metal_weight_g"], ["Камни (ключи)", "stones"],
-  ["Сертификат №", "certificate_no"], ["Наименование (узб)", "name_uz"], ["Магазин", "store"]];
+  ["Сертификат №", "certificate_no"], ["Наименование (узб)", "name_uz"], ["Магазин", "store"],
+  // the status of the row (empty: in stock), and what a piece in transit and a new design need
+  ["Статус", "status"], ["Поставка", "shipment"], ["Дата отгрузки", "shipped_on"], ["Название модели", "model_name"], ["Коллекция", "collection"]];
+// Required HEADINGS: the serial number's heading stays required (old files have it), though a row in transit may leave its cell empty.
 const UPLOAD_REQUIRED = ["Бренд", "Артикул", "Серийный номер"];
 const DETAIL_LABEL = { category: "Category", subcategory: "Subcategory", metal: "Metal", metal_purity: "Metal purity", metal_weight_g: "Metal weight, g",
   stones: "Stones", certificate_no: "Certificate", name_uz: "Name (Uzbek)", store: "Store" };
@@ -132,7 +165,7 @@ function uploadRows(sheet) {
     for (const [h, key] of UPLOAD_OURS) {
       let v = cell(r, at(h));
       if (v === null || v === "") continue;
-      if (key === "invoice_date" || key === "arrival_date") v = uploadDate(v);
+      if (key === "invoice_date" || key === "arrival_date" || key === "shipped_on") v = uploadDate(v);
       extra[key] = String(v);
     }
     rows.push({ row: i + 1, colibri, extra });
@@ -144,9 +177,9 @@ function uploadRows(sheet) {
 Object.assign(RU, {
   "How to fill the file": "Как заполнить файл",
   "Download the template and fill one row for each piece. Do not rename, move or delete the headings in row 1.": "Скачайте шаблон и заполните по одной строке на каждое изделие. Не переименовывайте, не переставляйте и не удаляйте заголовки в строке 1.",
-  "Every row needs three cells: {h}. The serial number must be the one on the piece, and must not repeat within a brand.": "В каждой строке обязательны три ячейки: {h}. Серийный номер — тот, что на изделии; внутри одного бренда он не должен повторяться.",
+  "Every row needs three cells: {h}. The serial number must be the one on the piece, and must not repeat within a brand. Only a piece in transit may leave it empty.": "В каждой строке обязательны три ячейки: {h}. Серийный номер — тот, что на изделии; внутри одного бренда он не должен повторяться. Пустым его может оставить только изделие в пути.",
   "Columns A–AK are Colibri's own: fill them exactly as you do for Colibri today. Columns {a}–{b} are ours: the table below says what goes in each.": "Столбцы A–AK — это шаблон Colibri: заполняйте их так же, как сейчас для Colibri. Столбцы {a}–{b} — наши: что в них писать, сказано в таблице ниже.",
-  "Load the pieces into Colibri as usual. Here, a row for a new piece adds it to Stock when its design is already in the Catalogue; a piece of a new design appears once it is in Colibri, and its row waits for it until then. If Colibri refuses the file because of our columns, load a copy without columns {a}–{b} into Colibri.": "Загрузите изделия в Colibri как обычно. Здесь строка нового изделия добавит его на Склад, если его модель уже есть в Каталоге; изделие новой модели появится после загрузки в Colibri, а его строка до тех пор ждёт. Если Colibri не примет файл из-за наших столбцов, загрузите в Colibri копию без столбцов {a}–{b}.",
+  "Load the pieces into Colibri as usual. Here, a row for a new piece adds it to Stock when its design is already in the Catalogue, or when the row has a category to create the design; without a category, a piece of a new design appears once it is in Colibri, and its row waits for it until then. If Colibri refuses the file because of our columns, load a copy without columns {a}–{b} into Colibri.": "Загрузите изделия в Colibri как обычно. Здесь строка нового изделия добавит его на Склад, если его модель уже есть в Каталоге или в строке есть категория для создания модели; без категории изделие новой модели появится после загрузки в Colibri, а его строка до тех пор ждёт. Если Colibri не примет файл из-за наших столбцов, загрузите в Colibri копию без столбцов {a}–{b}.",
   "Choose the file here. You first see every row and what it will change; nothing is saved until you press Load.": "Выберите файл здесь. Сначала вы увидите каждую строку и что она изменит; ничего не сохраняется, пока вы не нажмёте «Загрузить».",
   "Unknown value: leave the cell empty or write TBD. An empty cell changes nothing.": "Значение неизвестно: оставьте ячейку пустой или напишите TBD. Пустая ячейка ничего не меняет.",
   "If any row has an error, nothing is loaded from the file. Correct the rows marked as errors and choose the file again.": "Если хотя бы в одной строке ошибка, из файла не загружается ничего. Исправьте строки, отмеченные как ошибки, и выберите файл снова.",
@@ -164,7 +197,15 @@ Object.assign(RU, {
   "The date the pieces arrived at the boutique: a date cell, or text as DD.MM.YYYY.": "Дата прихода изделий в бутик: ячейка с датой или текст в виде ДД.ММ.ГГГГ.",
   "Customs declaration (ГТД) number.": "Номер таможенной декларации (ГТД).",
   "The barcode printed by the brand on its own tag, if there is one. Not the Colibri barcode: that one is column T.": "Штрихкод с бирки самого бренда, если он есть. Не штрихкод Colibri: тот в столбце T.",
-  "Type of piece, in one or two words.": "Вид изделия, одним-двумя словами.",
+  "Type of piece: ring, necklace, earrings, bracelet, cufflinks, watch, strap or clasp, in English or Russian. A new design cannot be created without it.": "Вид изделия: кольцо, колье, серьги, браслет, запонки, часы, ремешок или застёжка, по-русски или по-английски. Без него новую модель не создать.",
+  "Empty or «В наличии»: the piece is in the boutique. «В пути»: it is on its way. «Под заказ» is not available yet.": "Пусто или «В наличии»: изделие в бутике. «В пути»: изделие в дороге. «Под заказ» пока недоступно.",
+  "The shipment the piece travels in, as the brand names it. Needed for a piece in transit without a serial number.": "Поставка, в которой едет изделие, как её называет бренд. Нужна изделию в пути без серийного номера.",
+  "The date the brand shipped the piece: a date cell, or text as DD.MM.YYYY.": "Дата отгрузки брендом: ячейка с датой или текст в виде ДД.ММ.ГГГГ.",
+  "Name of the design, for a design the Catalogue does not have yet.": "Название модели — для модели, которой ещё нет в Каталоге.",
+  "Collection of the design, for a design the Catalogue does not have yet.": "Коллекция модели — для модели, которой ещё нет в Каталоге.",
+  "Status ({s}): leave it empty or write «В наличии» for a piece in the boutique, «В пути» for a piece on its way. «Под заказ» is not available yet.": "Статус ({s}): оставьте пустым или напишите «В наличии» для изделия в бутике, «В пути» — для изделия в дороге. «Под заказ» пока недоступно.",
+  "A piece in transit may have no serial number yet: then the row needs its shipment ({sh}), and the piece gets a temporary number until it arrives and its serial is entered.": "У изделия в пути может ещё не быть серийного номера: тогда в строке нужна поставка ({sh}), а изделие получает временный номер, пока не поступит и не будет введён его серийный номер.",
+  "A design the Catalogue does not have is created from the row and marked new. It needs the category ({c}); the model name ({m}) and collection ({k}) are taken when given.": "Модель, которой нет в Каталоге, создаётся из строки с отметкой «новая». Для этого нужна категория ({c}); название модели ({m}) и коллекция ({k}) берутся, если указаны.",
   "Narrower type, if it helps.": "Более узкий вид, если это полезно.",
   "Metal and its colour.": "Металл и его цвет.",
   "Fineness of the metal.": "Проба металла.",
@@ -188,7 +229,7 @@ const GUIDE_COLS = {
   arrival_date: ["The date the pieces arrived at the boutique: a date cell, or text as DD.MM.YYYY.", "02.11.2026"],
   customs_decl: ["Customs declaration (ГТД) number.", "26001/02.11.2026/0001234"],
   brand_barcode: ["The barcode printed by the brand on its own tag, if there is one. Not the Colibri barcode: that one is column T.", "8050000123456"],
-  category: ["Type of piece, in one or two words.", "Ring"],
+  category: ["Type of piece: ring, necklace, earrings, bracelet, cufflinks, watch, strap or clasp, in English or Russian. A new design cannot be created without it.", "Ring"],
   subcategory: ["Narrower type, if it helps.", "Engagement ring"],
   metal: ["Metal and its colour.", "White gold"],
   metal_purity: ["Fineness of the metal.", "750"],
@@ -197,6 +238,11 @@ const GUIDE_COLS = {
   certificate_no: ["Certificate number, if the piece has one.", "GIA 1234567890"],
   name_uz: ["Name of the piece in Uzbek.", "Oq oltin uzuk"],
   store: ["The store that receives the piece.", "Tashkent"],
+  status: ["Empty or «В наличии»: the piece is in the boutique. «В пути»: it is on its way. «Под заказ» is not available yet.", "В пути"],
+  shipment: ["The shipment the piece travels in, as the brand names it. Needed for a piece in transit without a serial number.", "ZZ-SHIP-0001"],
+  shipped_on: ["The date the brand shipped the piece: a date cell, or text as DD.MM.YYYY.", "20.11.2026"],
+  model_name: ["Name of the design, for a design the Catalogue does not have yet.", "Orbit ring"],
+  collection: ["Collection of the design, for a design the Catalogue does not have yet.", "Orbit"],
 };
 // 0 → A, 25 → Z, 26 → AA: the letter of a column of the file
 function colLetter(i) { let s = ""; for (i += 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; }
@@ -210,12 +256,15 @@ function importGuide(im) {
     el("summary", { text: tr("How to fill the file") }),
     el("ol", { id: "imp-guide-steps" },
       li(tr("Download the template and fill one row for each piece. Do not rename, move or delete the headings in row 1.")),
-      li(tr("Every row needs three cells: {h}. The serial number must be the one on the piece, and must not repeat within a brand.", { h: UPLOAD_REQUIRED.join(", ") })),
+      li(tr("Every row needs three cells: {h}. The serial number must be the one on the piece, and must not repeat within a brand. Only a piece in transit may leave it empty.", { h: UPLOAD_REQUIRED.join(", ") })),
       li(tr("Columns A–AK are Colibri's own: fill them exactly as you do for Colibri today. Columns {a}–{b} are ours: the table below says what goes in each.", { a: first, b: last })),
-      li(tr("Load the pieces into Colibri as usual. Here, a row for a new piece adds it to Stock when its design is already in the Catalogue; a piece of a new design appears once it is in Colibri, and its row waits for it until then. If Colibri refuses the file because of our columns, load a copy without columns {a}–{b} into Colibri.", { a: first, b: last })),
+      li(tr("Load the pieces into Colibri as usual. Here, a row for a new piece adds it to Stock when its design is already in the Catalogue, or when the row has a category to create the design; without a category, a piece of a new design appears once it is in Colibri, and its row waits for it until then. If Colibri refuses the file because of our columns, load a copy without columns {a}–{b} into Colibri.", { a: first, b: last })),
       li(tr("Choose the file here. You first see every row and what it will change; nothing is saved until you press Load."))),
     el("ul", { id: "imp-guide-rules" },
       li(tr("Unknown value: leave the cell empty or write TBD. An empty cell changes nothing.")),
+      li(tr("Status ({s}): leave it empty or write «В наличии» for a piece in the boutique, «В пути» for a piece on its way. «Под заказ» is not available yet.", { s: "Статус" })),
+      li(tr("A piece in transit may have no serial number yet: then the row needs its shipment ({sh}), and the piece gets a temporary number until it arrives and its serial is entered.", { sh: "Поставка" })),
+      li(tr("A design the Catalogue does not have is created from the row and marked new. It needs the category ({c}); the model name ({m}) and collection ({k}) are taken when given.", { c: "Категория", m: "Название модели", k: "Коллекция" })),
       li(tr("If any row has an error, nothing is loaded from the file. Correct the rows marked as errors and choose the file again.")),
       li(tr("Supplier, contract, invoice, dates, customs declaration, HS code and ИКПУ never overwrite a value already on file: they fill empty fields only, and a different value is shown as a warning.")),
       li(tr("Pieces with the same supplier and invoice number go on one arrival document. HS code and ИКПУ are saved for the reference, so they apply to all its pieces.")),
@@ -295,9 +344,10 @@ async function importApply() {
   try {
     const res = await api("import", { file_name: im.file, rows: im.rows, apply: true });
     if (S.imp !== im || im.seq !== seq) return;
+    const more = importSummaryLine(res.summary);
     Object.assign(im, { busy: null, res: null, rows: null, waiting: res.waiting,
-      done: res.summary.create ? tr("Loaded: {c} added, {u} updated, {p} waiting for their pieces.", { c: res.summary.create, u: res.summary.update, p: res.summary.pending })
-        : tr("Loaded: {u} updated, {p} waiting for their pieces.", { u: res.summary.update, p: res.summary.pending }) });
+      done: (res.summary.create ? tr("Loaded: {c} added, {u} updated, {p} waiting for their pieces.", { c: res.summary.create, u: res.summary.update, p: res.summary.pending })
+        : tr("Loaded: {u} updated, {p} waiting for their pieces.", { u: res.summary.update, p: res.summary.pending })) + (more ? " " + more + "." : "") });
     if (res.summary.create || res.summary.repriced) { if (typeof loadList === "function") loadList(); if (typeof loadFacets === "function") loadFacets(); }
     if (res.waiting > 0) importRefreshWaiting();   // which rows wait, for the list under the message
   } catch (e) {
@@ -350,11 +400,38 @@ const IMPORT_ERR = {
   no_brand: () => tr("No brand."), no_serial: () => tr("No serial number."), no_article: () => tr("No reference."),
   bad_hs: () => tr("HS code must be 10 digits."), bad_ikpu: () => tr("ИКПУ must be 17 digits."),
   bad_price: () => tr("Selling price in dollars: not a number."),
-  bad_date: (e) => tr("{f}: not a date. Write it as 14.10.2026.", { f: tr(e.field === "invoice_date" ? "Invoice date" : "Arrival date") }),
+  bad_date: (e) => tr("{f}: not a date. Write it as 14.10.2026.", { f: tr(e.field === "invoice_date" ? "Invoice date" : e.field === "shipped_on" ? "Shipping date" : "Arrival date") }),
   serial_repeated: () => tr("This serial number is in the file more than once."),
   serial_ambiguous: () => tr("This serial number is on more than one piece in stock."),
   serial_other_reference: (e) => tr("This serial number is already on a piece with another reference ({r}).", { r: e.on_file }),
+  // the status of the row, and a row without a serial (in transit), which cannot wait for Colibri
+  bad_status: () => tr("Status: write «В наличии», «В пути» or leave it empty."),
+  status_later: () => tr("\"To order\" is not available yet."),
+  no_shipment: () => tr("A piece in transit without a serial number needs its shipment (Поставка)."),
+  temp_serial: () => tr("This is a temporary number, not a serial number. Leave the serial empty or enter the real one."),
+  design_needs_category: () => tr("The Catalogue does not have this design yet. Fill in the category (Категория) to create it."),
+  bad_category: () => tr("The category is not one the Catalogue knows (ring, necklace, earrings, bracelet, cufflinks, watch, strap, clasp)."),
+  design_exists: () => tr("This reference already exists under another spelling of the brand or reference. Check the row."),
+  design_id_taken: () => tr("This reference is already used by another design. Check the row."),
+  no_design: () => tr("The Catalogue does not have this design. A row without a serial number cannot wait for Colibri: fill in the category (Категория) to create it."),
+  design_unclear: () => tr("The reference fits more than one design. A row without a serial number cannot wait for Colibri: check the brand and reference."),
+  colour_unclear: () => tr("The design has several colours and the row does not say which (colour code or colour name). A row without a serial number cannot wait for Colibri."),
 };
+// Why a row with a serial waits (its piece is applied when it arrives from Colibri), in English; tr() at the draw.
+const IMPORT_PENDING = {
+  no_design: "The Catalogue does not have this design yet. Fill in the category to create it; without one the row is kept and applied when the piece arrives from Colibri.",
+  design_unclear: "The reference fits more than one design. The row is kept and applied when the piece arrives from Colibri.",
+  colour_unclear: "The design has several colours and the row does not say which (colour code or colour name). The row is kept and applied when the piece arrives from Colibri.",
+  bad_category: "The category is not one the Catalogue knows (ring, necklace, earrings, bracelet, cufflinks, watch, strap, clasp).",
+  design_exists: "This reference already exists under another spelling of the brand or reference. Check the row.",
+  design_id_taken: "This reference is already used by another design. Check the row.",
+};
+// The file's pieces in transit, new designs and brands, and arrivals: one line. Keys the server leaves out are 0.
+function importSummaryLine(s) {
+  const n = (k) => Number(s && s[k]) || 0;
+  return [n("in_transit") ? tr("In transit: {n}", { n: n("in_transit") }) : null, n("new_designs") ? tr("New designs: {n}", { n: n("new_designs") }) : null,
+    n("new_brands") ? tr("New brands: {n}", { n: n("new_brands") }) : null, n("arrived") ? tr("Arriving: {n}", { n: n("arrived") }) : null].filter(Boolean).join(" · ");
+}
 const RECEIPT_FIELD = { supplier: "Supplier", contract: "Contract", invoice_no: "Supplier invoice", invoice_date: "Invoice date", currency: "Currency",
   arrival_date: "Arrival date", customs_decl: "Customs declaration" };
 const IMPORT_WARN = {
@@ -380,25 +457,25 @@ function importPreview(im) {
   const card = (id, label, n, cls) => el("div", { class: "imp-card" + (cls ? " " + cls : ""), id: "imp-n-" + id },
     el("span", { class: "lbl", text: tr(label) }), el("span", { class: "tc-n num", text: String(n) }));
   const nCreate = s.create || 0, toLoad = s.update + s.pending + nCreate;
-  const PENDING_WHY = {
-    no_design: "The Catalogue does not have this design yet. The row is kept and applied when the piece arrives from Colibri.",
-    design_unclear: "The reference fits more than one design. The row is kept and applied when the piece arrives from Colibri.",
-    colour_unclear: "The design has several colours and the row does not say which (colour code or colour name). The row is kept and applied when the piece arrives from Colibri.",
-  };
   const rowText = (r) => {
     if (r.status === "error") return (r.errors || []).map((e) => (IMPORT_ERR[e.code] ? IMPORT_ERR[e.code](e) : e.code));
     const warn = (r.warnings || []).map((w) => (IMPORT_WARN[w.code] ? IMPORT_WARN[w.code](w) : w.code));
-    if (r.status === "pending") return [tr(PENDING_WHY[r.reason] || "Not in stock yet. The row is kept and applied when the piece appears.")];
-    if (r.status === "create") return [tr("Will be added to Stock."), blank(r.price_uzs) ? tr("No retail price in the file.") : tr("Retail price {p}.", { p: fmtUZS(r.price_uzs) })];
+    if (r.status === "pending") return [tr(IMPORT_PENDING[r.reason] || "Not in stock yet. The row is kept and applied when the piece appears.")];
+    if (r.status === "create") return [tr(r.state === "in_transit" ? "Will be added to Stock, in transit." : "Will be added to Stock."),
+      r.serial_pending ? tr("No serial number yet: it gets a temporary number until it arrives.") : null,
+      r.new_design ? tr("The design will be created in the Catalogue, marked new.") : null,
+      r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null,
+      blank(r.price_uzs) ? tr("No retail price in the file.") : tr("Retail price {p}.", { p: fmtUZS(r.price_uzs) })];
     const priced = r.price ? [tr("Retail price {a} → {b}.", { a: blank(r.price.old) ? "—" : fmtUZS(r.price.old), b: fmtUZS(r.price.new) })] : [];
     if (r.status === "same") return [tr("Already on file.")].concat(warn);
-    return priced.concat([importChangeWords(r.changes)], warn);
+    return (r.arrives ? [tr("Arrived: the piece moves to In stock.")] : []).concat(priced, [importChangeWords(r.changes)], warn);
   };
   const STATUS = { create: ["New piece", "info"], update: ["Will update", "info"], same: ["No change", "done"], pending: ["Waiting for the piece", "line"], error: ["Error", "alert"] };
   return [
     el("p", { class: "small", id: "imp-file-name", text: tr("File: {f}", { f: im.file }) }),
     el("div", { class: "totals", id: "imp-summary" }, nCreate ? card("create", "New pieces", nCreate) : null, card("update", "Will update", s.update), card("same", "No change", s.same),
       card("pending", "Waiting for the piece", s.pending), card("error", "Errors", s.error, s.error ? "bad" : "")),
+    importSummaryLine(s) ? el("p", { class: "small", id: "imp-summary-line", text: importSummaryLine(s) }) : null,
     s.error ? el("p", { class: "notice", role: "alert", id: "imp-blocked", text: tr("Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error.") })
       : toLoad === 0 ? el("p", { class: "notice", id: "imp-nothing", text: tr("Nothing to load: every row is already on file.") })
       : el("div", { class: "imp-actions" }, el("button", { type: "button", class: "btn primary", id: "imp-apply", disabled: im.busy ? true : null, onclick: importApply,
@@ -410,5 +487,6 @@ function importPreview(im) {
         el("td", { class: "serial" }, r.piece_id ? el("button", { type: "button", class: "linklike", onclick: () => openPiece(r.piece_id), text: r.serial || "—" }) : el("span", { text: r.serial || "—" })),
         el("td", { text: r.brand || "—" }), el("td", { text: r.article || "—" }),
         el("td", { class: "imp-res" }, el("span", { class: "tag " + STATUS[r.status][1], text: tr(STATUS[r.status][0]) }),
+          r.status === "create" && r.new_design ? el("span", { class: "tag info imp-new-design", text: tr("New design") }) : null,
           rowText(r).filter(Boolean).map((t) => el("span", { class: "imp-msg", text: t }))))))))];
 }

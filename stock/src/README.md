@@ -49,12 +49,13 @@ not there yet is skipped):
 | `piece.js` | the piece panel and state changes (Task 4): defines `showPiece(id)`, called by `openPiece`, and `closePiece()`, called on lock |
 | `review.js` | the review queue (Task 5): defines `renderReview(main)`; until then `#/review` shows a placeholder |
 | `../../ui/xlsx.js` | the kit's workbook writer, `kitXlsx` (see `ui/README.md`) |
-| `export.js` | the "Download .xlsx" button: asks `stock-api` for every piece matching the filters and saves `Delardi_stock_<date>.xlsx` |
+| `export.js` | the "Download .xlsx" button: asks `stock-api` for every piece matching the filters and saves `Delardi_stock_<date>.xlsx` (the Serial cell is empty for a piece without its serial yet) |
 
 ## Routes
 
 - `#/pieces` (the default; any unknown hash shows it): the list.
 - `#/review`: the open review items (answering one needs the manage right).
+- `#/import`: the upload file for new arrivals (manage right); see "The Import file".
 - A piece opens in a right-hand panel over either screen (`openPiece(id)`); it has no route of its own.
 
 ## Rights
@@ -83,10 +84,31 @@ did not answer. Try again."; the busy panel is released.
   the state filter; clicking it again clears it.
 - Columns: Serial · Brand · Reference / Model · Size · State · Since · Price.
   A row click or Enter calls `openPiece(piece_id)`.
+- A piece uploaded in transit without a serial shows "No serial yet" in the Serial column (its temporary `T-…` number is the tooltip, and a search for it still finds it).
 - 50 rows a page; "Page N of M" with Previous / Next.
 
 Every string has its Russian in `RU`; dates are `16 Nov 2026` / `16 ноя 2026`
 in Tashkent time; money is `31 500 000 so'm` / `сум`.
+
+## The Import file
+
+The Colibri template (columns A–AK) with our columns from AL. A row's **Статус** (Status):
+
+| Status cell | What the row does |
+|---|---|
+| empty, "В наличии", "In stock" | a piece in stock, as before; if its serial is on a piece in transit, that piece arrives |
+| "В пути", "In transit" | a piece in transit, with its shipment ("Поставка") and shipping date ("Дата отгрузки") |
+| "Под заказ", "To order" | an error for now ("not available yet") |
+| anything else | an error |
+
+- **No serial.** Only a row in transit may lack one, and then it needs "Поставка". The piece gets a temporary `T-…` number. Loading the same file twice creates nothing new, also after some of its pieces arrived (the shipment is compared without regard to case or extra spaces). A temporary number is never a serial: a row that carries one in the serial column is an error. A Colibri load completes a serial-less piece when Colibri brings its serial: the piece in transit of that brand, colour and size takes the serial and arrives, instead of a second piece being created.
+- **A design the Catalogue does not have** is created from the row when "Категория" is filled, with the model name ("Название модели") and collection ("Коллекция") when given. Accepted words, English or Russian, any case: ring/кольцо, necklace/колье/подвеска/pendant, earrings/серьги, bracelet/браслет, cufflinks/запонки, watch/часы, strap/ремешок, clasp/застёжка. The design shows "New — details incomplete" in the Catalogue until someone with the catalogue right presses "Details complete". A new brand name is accepted, with a warning in the preview. A row with a serial and no category waits for Colibri as before; a row without a serial and without a category is an error. A Catalogue load keeps such a design, also after "Details complete". A row whose colour code differs from the one colour (with a code) of a design creates that colour.
+- **Arrival by a second upload.** A row in stock whose serial is on a piece in transit makes it arrive; a row with a new serial and the same "Поставка", brand, colour and size as a piece still without its serial gives that piece the serial and makes it arrive.
+- The preview and the summary count rows in transit, new designs, new colours, new brands and arrivals.
+
+## Arrived
+
+A piece in transit shows **Arrived** on its piece page (manage right, not in Training). It asks for the serial only when the piece has none yet (its temporary number is refused), then moves the piece to in stock with today's date (Tashkent) as its arrival date; the history reads "Arrived". A serial another live piece of the brand already has is refused.
 
 ## Going live
 

@@ -62,6 +62,7 @@ const storeName = (code) => (TRAIN_STORES.find((x) => x.code === code) || {}).na
 let failNext = null;
 let imported, waitingRows;   // import: pieces already loaded from a file, rows waiting for their piece   // an action name: its next call answers 500 once
 let refundSales = {};
+let tempSerial = 0;   // ops_temp_serial_seq
 const delay = {};   // test hook: delay.<action> = ms the answer is held back
 
 function iso(day, hour) {   // a fixed day in 2026, UTC
@@ -98,6 +99,7 @@ function freshPieces() {
         state_note: state === "damaged" ? "Clasp bent" : state === "booked_out" ? "On approval at the client's home" : null,
         shipped_on: state === "in_transit" ? "2026-11-02" : null,
         first_seen_at: iso(0, 3),
+        serial_pending: false,
         model: { metal_keys: ["white_gold"], stone_keys: i % 2 ? ["diamond"] : [], gender: "female", subcategory: null },
       });
     }
@@ -145,7 +147,7 @@ function reset() {
   sessions = {};
   calls = [];
   failNext = null;
-  imported = new Set(); waitingRows = new Map();
+  imported = new Set(); waitingRows = new Map(); tempSerial = 0;
   trainSeed();
 }
 reset();
@@ -219,7 +221,7 @@ function filtersIn(v, training) {
   return out;
 }
 
-const ROW_KEYS = ["piece_id", "serial", "barcode", "brand", "article", "collection", "model_name", "colour", "size", "category", "state", "state_since", "price_uzs", "arrived", "arrived_year"];
+const ROW_KEYS = ["piece_id", "serial", "barcode", "brand", "article", "collection", "model_name", "colour", "size", "category", "state", "state_since", "price_uzs", "arrived", "arrived_year", "serial_pending"];
 const row = (p) => Object.fromEntries(ROW_KEYS.map((k) => [k, p[k]]));
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 // stk_base: every word matches somewhere (case-insensitive), brand and category exact, price bounds drop unpriced pieces.
@@ -531,15 +533,26 @@ function handle(body) {
       const sum = { rows: body.rows.length, update: 0, same: 0, pending: 0, error: 0, create: 0, repriced: 0 };
       const RATE = 12500;                                    // pos_settings.usd_shelf_rate
       const priceOf = (r) => { const c = cell(r.colibri["Цена продажи, долл"]); if (c === null) return null; const v = Number(String(c).replace(/\s/g, "").replace(",", ".")); return v > 0 ? Math.round(v * RATE) : NaN; };
+      // the Status column (upl_1): empty or "В наличии" in stock, "В пути" in transit, "Под заказ" later, anything else bad
+      const statusOf = (v) => { const c = (cell(v) || "").toLowerCase(); return !c || c === "в наличии" || c === "in stock" ? "in_stock" : c === "в пути" || c === "in transit" ? "in_transit" : c === "под заказ" || c === "to order" ? "later" : "bad"; };
+      // the category words a new design takes (upl_2)
+      const CAT_WORDS = { ring: "ring", "кольцо": "ring", necklace: "necklace", "колье": "necklace", pendant: "necklace", "подвеска": "necklace", earrings: "earrings", "серьги": "earrings",
+        bracelet: "bracelet", "браслет": "bracelet", cufflinks: "cufflinks", "запонки": "cufflinks", watch: "watch", "часы": "watch", strap: "strap", "ремешок": "strap", clasp: "clasp", "застёжка": "clasp", "застежка": "clasp" };
+      const newDesigns = new Set(), newBrands = new Set();
+      let nTransit = 0;
       const out = body.rows.map((r) => {
         const x = r.extra || {}, brand = cell(r.colibri["Бренд"]), serial = cell(r.colibri["Серийный номер"]), article = cell(r.colibri["Артикул"]);
+        const status = statusOf(x.status), transit = status === "in_transit";
         const errors = [];
+        if (status === "later") errors.push({ code: "status_later" });
+        if (status === "bad") errors.push({ code: "bad_status" });
         if (!brand) errors.push({ code: "no_brand" });
-        if (!serial) errors.push({ code: "no_serial" });
+        if (!serial && !transit) errors.push({ code: "no_serial" });
+        if (!serial && transit && !cell(x.shipment)) errors.push({ code: "no_shipment" });
         if (!article) errors.push({ code: "no_article" });
         if (cell(x.hs_code) && !/^\d{10}$/.test(cell(x.hs_code))) errors.push({ code: "bad_hs" });
         if (cell(x.ikpu) && !/^\d{17}$/.test(cell(x.ikpu))) errors.push({ code: "bad_ikpu" });
-        for (const k of ["invoice_date", "arrival_date"]) if (cell(x[k]) && !/^\d{4}-\d{2}-\d{2}$/.test(cell(x[k]))) errors.push({ code: "bad_date", field: k });
+        for (const k of ["invoice_date", "arrival_date", "shipped_on"]) if (cell(x[k]) && !/^\d{4}-\d{2}-\d{2}$/.test(cell(x[k]))) errors.push({ code: "bad_date", field: k });
         const price = priceOf(r);
         if (Number.isNaN(price)) errors.push({ code: "bad_price" });
         const p = brand && serial ? pieces.find((q) => q.serial.toUpperCase() === serial.toUpperCase()) : null;
@@ -548,16 +561,28 @@ function handle(body) {
         const base = { row: r.row, brand, serial, article };
         if (errors.length) { sum.error++; return Object.assign(base, { status: "error", errors }); }
         if (!p) {
-          // a design the mock knows (the reference of a piece it holds) creates the piece; any other waits
+          // a design the mock knows (the reference of a piece it holds) creates the piece; with a category, any other creates
+          // the design (marked new); without one it waits, or, without a serial, it is an error (nothing to wait by)
           const twin = pieces.find((q) => q.article === article);
-          if (twin && !cell(r.colibri["Код цвета"])) { sum.pending++; return Object.assign(base, { status: "pending", reason: "colour_unclear" }); }   // the mock's designs have several colours
-          if (twin) { sum.create++; return Object.assign(base, { status: "create", model_id: twin.article, variant_id: twin.article + "-V1", price_uzs: price, _twin: twin }); }
-          sum.pending++; return Object.assign(base, { status: "pending", reason: "no_design" });
+          const made = { state: transit ? "in_transit" : "in_stock", serial_pending: !serial };
+          const why = (reason) => { if (!serial) { sum.error++; return Object.assign(base, { status: "error", errors: [{ code: reason }] }); } sum.pending++; return Object.assign(base, { status: "pending", reason }); };
+          if (twin && !cell(r.colibri["Код цвета"])) return why("colour_unclear");   // the mock's designs have several colours
+          if (twin) { sum.create++; if (transit) nTransit++; return Object.assign(base, { status: "create", model_id: twin.article, variant_id: twin.article + "-V1", price_uzs: price, new_design: false, _twin: twin }, made); }
+          const cat = cell(x.category);
+          if (!cat) return serial ? why("no_design") : why("design_needs_category");
+          if (!CAT_WORDS[cat.toLowerCase()]) return why("bad_category");
+          const nb = !BRANDS.some((b) => b.toLowerCase().replace(/[^a-z0-9]/g, "") === brand.toLowerCase().replace(/[^a-z0-9]/g, ""));
+          newDesigns.add(article); if (nb) newBrands.add(brand.toLowerCase());
+          sum.create++; if (transit) nTransit++;
+          return Object.assign(base, { status: "create", model_id: article, variant_id: article, price_uzs: price, new_design: true, new_brand: nb,
+            _twin: { brand, article, collection: cell(x.collection), model_name: cell(x.model_name), category: CAT_WORDS[cat.toLowerCase()], colour: null, size: null } }, made);
         }
         const pc = price !== null && p.state !== "sold" && price !== p.price_uzs ? { old: p.price_uzs, new: price } : null;
         if (pc) sum.repriced++;
         if (imported.has(p.piece_id) && !pc) { sum.same++; return Object.assign(base, { status: "same", piece_id: p.piece_id, warnings: [] }); }
         sum.update++;
+        if (p.state === "in_transit" && !transit) { sum.arrived = (sum.arrived || 0) + 1; return Object.assign(base, { status: "update", piece_id: p.piece_id, warnings: [], arrives: true,
+          changes: { colibri_new: 0, colibri_changed: 0, details: 0, receipt: null, brand_code: false, hs_code: false, ikpu: false } }); }
         if (imported.has(p.piece_id)) return Object.assign(base, { status: "update", piece_id: p.piece_id, warnings: [], price: pc,
           changes: { colibri_new: 0, colibri_changed: 0, details: 0, receipt: null, brand_code: false, hs_code: false, ikpu: false } });
         const details = ["category", "subcategory", "metal", "metal_purity", "metal_weight_g", "stones", "certificate_no", "name_uz", "store"].filter((k) => cell(x[k])).length;
@@ -569,10 +594,16 @@ function handle(body) {
       if (apply && sum.error) fail(409, "The file has " + sum.error + " row(s) with errors. Nothing was loaded: fix them and upload again.");
       if (apply) for (const r of out) {
         if (r.status === "update" && r.price) pieces.find((q) => q.piece_id === r.piece_id).price_uzs = r.price.new;
-        if (r.status === "create") { const t = r._twin; pieces.push(Object.assign({}, t, { piece_id: "00000000-0000-4000-8000-0000000097" + String(pieces.length % 100).padStart(2, "0"), serial: r.serial, state: "in_stock", price_uzs: r.price_uzs, hold_client_id: null })); }
+        if (r.status === "create") { const t = r._twin; pieces.push(Object.assign({}, t, { piece_id: "00000000-0000-4000-8000-0000000097" + String(pieces.length % 100).padStart(2, "0"),
+          serial: r.serial_pending ? "T-" + String(++tempSerial).padStart(6, "0") : r.serial, serial_pending: !!r.serial_pending, state: r.state || "in_stock", price_uzs: r.price_uzs, hold_client_id: null })); }
+        if (r.status === "update" && r.arrives) Object.assign(pieces.find((q) => q.piece_id === r.piece_id), { state: "in_stock" });
       }
       for (const r of out) delete r._twin;
       if (apply) for (const r of out) { if (r.status === "update") imported.add(r.piece_id); if (r.status === "pending") waitingRows.set(r.serial.toUpperCase(), Object.assign({}, r, { file_name: str(body.file_name, 200) || "upload.xlsx", actor: s.name, created_at: new Date().toISOString() })); }
+      // keys present only when above 0, as stk_import sends them
+      if (nTransit) sum.in_transit = nTransit;
+      if (newDesigns.size) sum.new_designs = newDesigns.size;
+      if (newBrands.size) sum.new_brands = newBrands.size;
       return [200, { applied: apply, file_name: str(body.file_name, 200) || "upload.xlsx", rows: out, summary: sum, waiting: waitingRows.size }];
     }
     if (action === "import_pending") {
@@ -633,6 +664,25 @@ function handle(body) {
       if (all.length > 5000) fail(409, `too many rows to export (${all.length}); narrow the filters`);
       return [200, { rows: all.map(row) }];
     }
+    // ops_arrive: a piece in transit arrives; a piece with a temporary serial needs its serial (409 verbatim otherwise)
+    if (action === "arrive") {
+      const s = session(body.token, "manage");
+      const id = str(body.piece_id, 40) || "";
+      if (!UUID_RE.test(id)) fail(400, "That is not a valid piece reference.");
+      const p = pieces.find((x) => x.piece_id === id.toLowerCase());
+      if (!p) fail(409, "The piece was not found.");
+      if (p.state !== "in_transit") fail(409, "The piece is not in transit.");
+      const serial = str(body.serial, 80);
+      if (p.serial_pending) {
+        if (!serial) fail(409, "serial needed");
+        if (pieces.some((q) => q !== p && q.brand === p.brand && q.serial.toUpperCase() === serial.toUpperCase())) fail(409, "serial already on file");
+        Object.assign(p, { serial, serial_pending: false });
+      } else if (serial && serial.toUpperCase() !== p.serial.toUpperCase()) fail(409, `The piece already has serial ${p.serial}.`);
+      const at = new Date().toISOString();
+      (events[p.piece_id] = events[p.piece_id] || []).unshift({ at, from_state: "in_transit", to_state: "in_stock", reason: "arrived", ref_kind: "manual", ref_id: null, actor: s.name, note: null, ticket_id: null, ticket_no: null });
+      Object.assign(p, { state: "in_stock", state_since: at, arrived: at.slice(0, 10) });
+      return [200, detail(s, p.piece_id)];
+    }
     if (action === "set_state") {
       const s = session(body.token, "manage");
       const id = str(body.piece_id, 40) || "";
@@ -679,7 +729,7 @@ function handle(body) {
       const p = pieces.find((x) => x.piece_id === r.piece_id);
       if (resolution === "not_delivered" && p.state === "in_transit") {
         const at = new Date().toISOString();
-        events[p.piece_id].unshift({ at, from_state: "in_transit", to_state: "not_received", reason: "review_resolved", ref_kind: "review", ref_id: String(n),
+        (events[p.piece_id] = events[p.piece_id] || []).unshift({ at, from_state: "in_transit", to_state: "not_received", reason: "review_resolved", ref_kind: "review", ref_id: String(n),
           actor: s.name, note, ticket_id: null, ticket_no: null });
         Object.assign(p, { state: "not_received", state_since: at, state_note: note });
       }

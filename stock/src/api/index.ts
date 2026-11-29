@@ -11,7 +11,7 @@
 //      board_users on every call. Without the CRM view right a login sees a
 //      held piece's client by reference only (no name).
 //   3. Reads are the stk_* database functions. The only writes to real stock are
-//      ops_set_state, ops_resolve_review, stk_import and stk_diff_decide, which check manage_stock
+//      ops_set_state, ops_arrive, ops_resolve_review, stk_import and stk_diff_decide, which check manage_stock
 //      themselves; their refusals (raise exception, SQLSTATE P0001) come back
 //      as 409 with the sentence verbatim, because they are written for the screen.
 //
@@ -22,6 +22,9 @@
 //
 // Training mode: the train_* actions work on made-up pieces in tables of their own (stk_train_*), so
 // nothing done there can reach a real piece, and no real action returns a training piece.
+//
+// v11 — 29 Nov 2026. `arrive` marks a piece in transit as arrived (ops_arrive), with the serial when the
+// piece does not have one yet. The upload carries pieces in transit and new designs inside `import`'s rows.
 //
 // The source of this function lives in the repository at stock/src/api/index.ts
 // and the contract the page relies on in stock/src/api/README.md. Deploying is
@@ -463,6 +466,16 @@ async function handle(req: Request, body: Record<string, unknown>) {
     await rpc("ops_set_state", {
       p_piece: id, p_state: c.state, p_actor: sess.name, p_note: c.note, p_client: c.client, p_until: c.until,
     });
+    return await pieceDetail(sess, id);
+  }
+
+  // A piece in transit has arrived. The serial is needed only when the piece has none yet; the database
+  // refuses a piece that is not in transit, a missing serial and a serial already on file (409, verbatim).
+  if (action === "arrive") {
+    const sess = await requireStock(body.token, "manage");
+    const id = uuid(body.piece_id, "piece");
+    const serial = str(body.serial, 80);
+    await rpc("ops_arrive", { p_piece: id, p_actor: sess.name, p_serial: serial });
     return await pieceDetail(sess, id);
   }
 

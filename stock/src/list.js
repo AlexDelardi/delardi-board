@@ -195,7 +195,9 @@ function pieceRow(p) {
     "aria-label": [p.serial, p.brand, p.article, p.model_name].filter((x) => !blank(x)).join(" · "),
     onclick: open,
     onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } },
-    el("td", { class: "serial", text: blank(p.serial) ? "—" : p.serial }),
+    // a piece uploaded in transit without its serial: its temporary number (T-000123) stays in the tooltip and the search
+    p.serial_pending ? el("td", { class: "serial", title: p.serial }, el("span", { class: "small", text: tr("No serial yet") }))
+      : el("td", { class: "serial", text: blank(p.serial) ? "—" : p.serial }),
     el("td", { class: "brand", text: blank(p.brand) ? "—" : p.brand }),
     el("td", { class: "ref" },
       el("span", { class: "ref-a", text: blank(p.article) ? "—" : p.article }),

@@ -255,6 +255,11 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 .dot.YG { background: linear-gradient(135deg,#f3dc8e,#c99a3a); }
 .dot.PG, .dot.RG { background: linear-gradient(135deg,#f1c2b0,#c17d66); }
 .dot.other { background: var(--surface-2); }
+/* the kit's info tag (ui/kit.css .tag.info), for the "new design" mark */
+.tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border: 1px solid var(--surface-2); color: var(--navy); background: var(--surface-2); font: 700 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; align-self: flex-start; }
+:root[data-theme="dark"] .tag, html[data-theme="auto"].sysdark .tag { color: var(--ink); border-color: var(--line); }
+.card .newmark { margin-bottom: 4px; }
+.mp-new { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 10px; }
 .flagmark { position: absolute; top: 10px; right: 10px; padding: 1px 8px; border-radius: 10px; background: var(--surface);
   border: 1px solid var(--line); color: var(--warning); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
 .phone-only { display: none; }
@@ -693,6 +698,10 @@ const RECENT_MAX = 12;
    English is written in the code; Russian comes from this table, keyed by the
    English. Anything missing simply shows in English. */
 const RU = {
+  // a design the stock upload created (cat_models.is_new), until the catalogue owner marks its details complete
+  "New — details incomplete": "Новая — данные не заполнены",
+  "Details complete": "Данные заполнены",
+  "Marked complete: {m}.": "Отмечено как заполненное: {m}.",
   "Who bought it": "Кто купил",
   "Sold once": "Продано 1 раз",
   "Sold {n} times": "Продано {n} раз",
@@ -1418,6 +1427,7 @@ function card(m) {
     photoBox(m),
     tbc && !S.client ? el("span", { class: "flagmark", title: tr("Key details TBC"), text: tr("TBC") }) : null,
     el("div", { class: "b" }, [
+      newMark(m),
       el("div", { class: "brandname", text: m.brand }),
       el("div", { class: "nm", text: modelTitle(m) }),
       el("div", { class: "mat", text: [modelSub(m), cardMaterial(m)].filter(Boolean).join(" · ") }),
@@ -1431,6 +1441,34 @@ function card(m) {
   ]);
   // the pick button is a neighbour of the link, not inside it: a button within a link is neither valid nor reachable by keyboard
   return el("div", { class: "card-wrap" }, [link, cartCardButton(m)]);
+}
+// A design the stock upload created is marked until its details are complete. Not in client view.
+function newMark(m) {
+  return m && m.is_new && !S.client ? el("span", { class: "tag info newmark", text: tr("New — details incomplete") }) : null;
+}
+// The design page: the mark, and for the catalogue owner the button that takes it off (catalogue-api clear_new).
+function newBlock(m) {
+  const mk = newMark(m);
+  if (!mk) return null;
+  return el("div", { class: "mp-new" }, [mk,
+    canManage() ? el("button", { type: "button", class: "btn", id: "clear-new", onclick: (e) => clearNew(m, e.currentTarget), text: tr("Details complete") }) : null]);
+}
+async function clearNew(m, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    await call("clear_new", { model_id: m.model_id });
+  } catch (e) {
+    if (btn) btn.disabled = false;
+    toast(e.message);
+    return;
+  }
+  // every copy of the model the page holds loses the mark
+  const off = (x) => { if (x && x.model_id === m.model_id) x.is_new = false; };
+  off(m);
+  if (S.model && S.model.data) off(S.model.data.model);
+  for (const box of [S.list, S.recent, S.arrivals]) if (box && Array.isArray(box.rows)) box.rows.forEach(off);
+  toast(tr("Marked complete: {m}.", { m: m.article || m.model_id }));
+  render();
 }
 // One short material for a card: the metals found for the model, else what Colibri says.
 function cardMaterial(m) {
@@ -2632,6 +2670,7 @@ function renderModel() {
   const top = el("section", { class: "mp-top" }, [
     gallery(M.data.photos || [], v, title),
     el("div", { class: "mp-info" }, [
+      newBlock(m),
       el("div", { class: "brandname", text: m.brand }),
       el("h1", { class: "mp-title", text: title }),
       el("div", { class: "mp-sub" }, [sub, el("span", { class: "ref", text: " · " + tr("Ref.") + " " + v.variant_id })]),
