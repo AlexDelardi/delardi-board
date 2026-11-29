@@ -72,7 +72,7 @@ begin
   exception when raise_exception then assert sqlerrm = 'This piece has no design in the Catalogue.', sqlerrm; end;
   begin perform cat_photo_remove(v_n, w2, 'ZZ Editor'); assert false, 'no design remove';
   exception when raise_exception then assert sqlerrm = 'This piece has no design in the Catalogue.', sqlerrm; end;
-  assert stk_piece_photos(v_n) = '{"photos":[]}'::jsonb, 'no design list is empty';
+  assert stk_piece_photos(v_n) = '{"photos":[],"main_thumb":null}'::jsonb, 'no design list is empty';
   begin perform cat_photo_main(v_a, foreign_id, 'ZZ Editor'); assert false, 'other design main';
   exception when raise_exception then assert sqlerrm = 'That photo is not of this design.', sqlerrm; end;
   begin perform cat_photo_remove(v_a, foreign_id, 'ZZ Editor'); assert false, 'other design remove';

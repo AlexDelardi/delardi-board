@@ -23,8 +23,8 @@ deploy (`verify_jwt false`, like sales-api), and the two are kept identical.
 | `403` | The session is not a Stock session (a CRM, board, catalogue or Sales token), the login is no longer active, or it lacks the right the action needs. Text: "This account does not have access to Stock." (no `view`), "Your account cannot change stock." (no `manage`), "Your account cannot edit stock records." (no `edit`). |
 | `404` | `piece` with an id that matches no piece: "No piece with that reference." |
 | `405` | Not `POST`. |
-| `413` | The request is over 6 000 000 bytes (`content-length`): "Too large." (also `import` with more than 2 000 rows). |
 | `409` | The database refused the request: every `raise exception` (SQLSTATE P0001) from `ops_set_state`, `ops_resolve_review`, `stk_export`, `ops_edit_state`, `ops_edit_piece`, `stk_piece_photos`, `cat_photo_add`, `cat_photo_main` or `cat_photo_remove` comes back here with its message **verbatim** (the messages are written for the screen, e.g. `too many rows to export (5120); narrow the filters`). Includes a `resolution` the database does not allow. |
+| `413` | The request is over 6 000 000 bytes (`content-length`): "Too large." (also `import` with more than 2 000 rows). |
 | `429` | Ten failed unlocks from one address within an hour. |
 | `500` | Anything else. The body is `{ error: "Something went wrong on the server." }`; the detail goes to the function log only. |
 
@@ -39,7 +39,7 @@ deploy (`verify_jwt false`, like sales-api), and the two are kept identical.
 
 | Right in the response | `board_users` column | Opens |
 |---|---|---|
-| `view` | `can_view_stock` | `facets`, `list`, `piece`, `reviews`, `export`. A login without it gets `403` at `unlock` and on every call. |
+| `view` | `can_view_stock` | `facets`, `list`, `piece`, `reviews`, `export`, `photos`. A login without it gets `403` at `unlock` and on every call. |
 | `manage` | `can_manage_stock` | `set_state`, `arrive`, `resolve` (the database checks `manage_stock` again) |
 | `edit` | `can_edit_stock` **and** `can_manage_stock` | `edit_state`, `edit_piece`, `edit_options`, `photo_add`, `photo_main`, `photo_remove` (editor mode; the database checks both rights again, except `stk_edit_options`, which checks none, so the API requires `edit` first) |
 | `crm` | `can_view_crm` | A held piece's client **name** (`client_name` in `piece` / `set_state`). Without it the page has `hold_client_id` only. |
@@ -159,8 +159,13 @@ left out, unknown, or a design of another brand.
 ### `photos {token, piece_id}` — view
 The photos of the piece's design colour by order, then the design's photos that have no colour.
 Calls `stk_piece_photos(piece)` (an unknown piece → `409` "The piece was not found."; a piece without a design or colour → no photos).
-→ `{ photos: [{id, variant_id, ord, path_full, path_thumb, source, added_by, added_at}], photo_base }`. A picture's address is
-`photo_base` + `path_full` (1200 px) or `path_thumb` (400 px). `photo_main`, `photo_add` and `photo_remove` answer in the same shape, so the page can redraw from any of them.
+→ `{ photos: [{id, variant_id, ord, path_full, path_thumb, source, added_by, added_at}], main_thumb, photo_base }`. A picture's address is
+`photo_base` + `path_full` (1200 px) or `path_thumb` (400 px). `main_thumb` is the design's one **main photo**: its
+`cat_models.image_key`, the thumbnail the list cards show (null when the design has none, or the piece has no design). It may
+be a photo of another colour of the design, not in `photos`. `photo_main`, `photo_add` and `photo_remove` answer in the same
+shape, so the page can redraw from any of them. Adding a photo never changes the main; removing the main moves it to the
+design's first remaining photo (by order, photos of no colour first). After each of the three, the design's CRM purchase
+lines' thumbnails are refreshed.
 
 ### `photo_add {token, piece_id, full_b64, thumb_b64, width, height}` — edit
 Adds a manual photo to the piece's design colour (last in order). `full_b64` is the 1200 px picture and `thumb_b64` the 400 px
@@ -172,22 +177,25 @@ The piece is read from `ops_pieces`: no piece → `404` "No piece with that refe
 The files go to the `catalogue-photos` bucket at `<model>/<colour>/m-<16 random hex>-1200.<webp|jpg>` and `…-400.<webp|jpg>`
 (names reduced to letters, digits, `.`, `_`, `-`), with content type `image/webp` or `image/jpeg`. Then
 `cat_photo_add(piece, {path_full, path_thumb, width, height, bytes_full, bytes_thumb, source_file}, <login name>)` records
-them (`source_file` is the full file's name). **Cleanup:** if storing the second file or the database call fails, both files
-are deleted again (a failed delete is only logged) and the original error is returned.
+them (`source_file` is the full file's name). **Cleanup:** if storing a file fails, or the database refuses (`409`), both files
+are deleted again (a failed delete is only logged) and the original error is returned. Any other database failure may have
+come after the row was committed (the answer lost on the way): then the files are deleted only when no `cat_photos` row has
+that `path_full` (when that check fails too, they are kept and the failure logged), and the original error is returned.
 Database refusals → `409` verbatim: "Your account cannot edit stock records.", "The piece was not found.",
 "This piece has no design in the Catalogue.", "The photo is missing its file.", "This colour already has 12 photos.".
-→ `{ photos, photo_base }`.
+→ `{ photos, main_thumb, photo_base }`.
 
 ### `photo_main {token, piece_id, photo_id}` — edit
 Makes the photo the first of its own group (its colour, or the design's no-colour group); the others follow as 2, 3, ….
+It also becomes the design's main photo: `cat_models.image_key` = its `path_thumb`, so `main_thumb` in the answer is it.
 `photo_id`: a whole number of 1 or more, else `400`. Calls `cat_photo_main`; refusals → `409` verbatim: "Your account cannot edit
 stock records.", "The piece was not found.", "This piece has no design in the Catalogue.", "That photo is not of this design.".
-→ `{ photos, photo_base }`.
+→ `{ photos, main_thumb, photo_base }`.
 
 ### `photo_remove {token, piece_id, photo_id}` — edit
 Calls `cat_photo_remove`, which deletes the row and renumbers its group 1..n; then the API deletes the two files it names from
 the bucket. A file that cannot be deleted is logged (function log) and does not change the answer. Refusals as for `photo_main`.
-→ `{ photos, photo_base }`.
+→ `{ photos, main_thumb, photo_base }`.
 
 ### `origin {token, piece_id}` — view
 Where the piece came from and how it is identified. Unknown piece → `404`. Without the `cost` right the

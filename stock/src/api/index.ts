@@ -34,6 +34,9 @@
 // v13 — 30 Nov 2026. Editor mode, photos: `photos` lists the photos of a piece's design colour; `photo_add` stores a full and a
 // thumbnail picture (WebP or JPEG) in the catalogue-photos bucket and records them (cat_photo_add); `photo_main` makes one the
 // first (cat_photo_main); `photo_remove` deletes the row (cat_photo_remove) and then its two files. The request size cap is 6 MB.
+// The four answer { photos, main_thumb, photo_base }: main_thumb is the design's one main photo (cat_models.image_key, the
+// list cards' photo), which `photo_main` sets. `photo_add` keeps its files after a database failure other than a refusal when
+// the row turns out to be recorded (the answer was lost after the commit).
 //
 // The source of this function lives in the repository at stock/src/api/index.ts
 // and the contract the page relies on in stock/src/api/README.md. Deploying is
@@ -233,9 +236,21 @@ function randomHex(bytes: number): string {
   crypto.getRandomValues(raw);
   return [...raw].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-// The photos of a piece's design colour, as every photo action answers.
-function withBase(doc: { photos?: unknown } | null) {
-  return { photos: doc?.photos ?? [], photo_base: PHOTO_BASE };
+// The photos of a piece's design colour and the design's main photo (the thumb the list cards show), as every photo action answers.
+function withBase(doc: { photos?: unknown; main_thumb?: unknown } | null) {
+  const main = doc?.main_thumb;
+  return { photos: doc?.photos ?? [], main_thumb: typeof main === "string" ? main : null, photo_base: PHOTO_BASE };
+}
+// Whether a cat_photos row holds this full picture. When the check itself fails the answer is true: a file that may be
+// recorded is kept rather than deleted under a photo the Catalogue shows.
+async function photoRecorded(pathFull: string): Promise<boolean> {
+  try {
+    const rows = await select(`cat_photos?path_full=eq.${encodeURIComponent(pathFull)}&select=id&limit=1`);
+    return Array.isArray(rows) && rows.length > 0;
+  } catch (err) {
+    console.error(`stock-api: could not check whether ${pathFull} is recorded:`, err instanceof Error ? err.message : err);
+    return true;
+  }
 }
 
 // --------------------------------------------------------------- session mgmt
@@ -613,7 +628,9 @@ async function handle(req: Request, body: Record<string, unknown>) {
   }
 
   // A new photo: the 1200 px picture and its 400 px thumbnail, both WebP or both JPEG. The files are stored first and then
-  // recorded; if anything fails once the first file is stored, both are deleted again and the error goes on.
+  // recorded. If storing fails, or the database refuses (409), both files are deleted again and the error goes on. Any other
+  // database failure may have come after the row was committed (a lost answer): the files are deleted only when no
+  // cat_photos row has that path_full.
   if (action === "photo_add") {
     const sess = await requireStock(body.token, "edit");
     const id = uuid(body.piece_id, "piece");
@@ -634,7 +651,14 @@ async function handle(req: Request, body: Record<string, unknown>) {
     try {
       await putObject(pathFull, full, contentType);
       await putObject(pathThumb, thumb, contentType);
-      const doc = await rpc("cat_photo_add", {
+    } catch (err) {
+      await deleteObject(pathFull);
+      await deleteObject(pathThumb);
+      throw err;
+    }
+    let doc: { photos?: unknown; main_thumb?: unknown } | null;
+    try {
+      doc = await rpc("cat_photo_add", {
         p_piece: id,
         p: {
           path_full: pathFull, path_thumb: pathThumb, width, height, bytes_full: full.length, bytes_thumb: thumb.length,
@@ -642,15 +666,18 @@ async function handle(req: Request, body: Record<string, unknown>) {
         },
         p_actor: sess.name,
       });
-      return withBase(doc);
     } catch (err) {
-      await deleteObject(pathFull);
-      await deleteObject(pathThumb);
+      const refused = err instanceof HttpErr && err.status === 409;
+      if (refused || !(await photoRecorded(pathFull))) {
+        await deleteObject(pathFull);
+        await deleteObject(pathThumb);
+      }
       throw err;
     }
+    return withBase(doc);
   }
 
-  // The photo becomes the first of its colour.
+  // The photo becomes the first of its colour and the design's main photo (the one the list cards show).
   if (action === "photo_main") {
     const sess = await requireStock(body.token, "edit");
     const id = uuid(body.piece_id, "piece");

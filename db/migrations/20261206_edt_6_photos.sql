@@ -3,12 +3,17 @@
 --   cat_photo_add(piece, {path_full, path_thumb, width, height, bytes_full, bytes_thumb, source_file}, actor):
 --     a photo of the piece's design and colour, source 'manual', ord = last + 1; at most 12 photos per colour.
 --   cat_photo_main(piece, photo, actor): the photo becomes ord 1 of its own group (same design and colour, or the
---     design's no-colour group); the others keep their order as 2, 3, ...
+--     design's no-colour group); the others keep their order as 2, 3, ...; and it becomes the design's main photo:
+--     cat_models.image_key = its thumb (one main photo per design, the one the list cards show).
 --   cat_photo_remove(piece, photo, actor): the row is deleted and its group renumbered 1..n; the paths come back so
 --     the API can delete the files.
 --   stk_piece_photos(piece): the piece's colour photos by ord, then the design's photos without a colour by ord.
---   After each write cat_models.image_key is the thumb of the design's first photo (ord, colour nulls first, as the
---   Catalogue API's photo_upload does), or null when none is left.
+--   After an add or a remove, cat_models.image_key stays when a photo of the design still has that thumb; otherwise it
+--   becomes the thumb of the design's first photo (ord, colour nulls first, id), or null when none is left. So adding
+--   never changes the main, and removing the main moves it to the first remaining photo.
+--   Every write then refreshes the design's CRM purchase lines (cat_txn_display falls back to image_key for a colour
+--   without photos of its own), after image_key is set: the cat_photos_relink trigger runs before that.
+--   stk_piece_photos and the three writes answer { photos, main_thumb } (main_thumb: the design's image_key).
 --   cat_load and the cat_photos_relink trigger do not touch the photo rows of a design that stays (checked in the test).
 --   cat_photos.source has no check constraint, so 'manual' needs no change there.
 
@@ -36,15 +41,37 @@ language sql security definer set search_path = public, pg_temp as $$
 $$;
 revoke execute on function edt_photo_renumber(text, text) from public, anon, authenticated;
 
--- the list card shows the design's first photo
+-- the list card's photo (the main): kept while a photo of the design has that thumb, else the design's first photo
 create or replace function edt_photo_image_key(p_model text) returns void
 language sql security definer set search_path = public, pg_temp as $$
   update cat_models m
-     set image_key = (select c.path_thumb from cat_photos c where c.model_id = p_model order by c.ord, c.variant_id nulls first, c.id limit 1)
-   where m.model_id = p_model
-     and m.image_key is distinct from (select c.path_thumb from cat_photos c where c.model_id = p_model order by c.ord, c.variant_id nulls first, c.id limit 1);
+     set image_key = k.thumb
+    from (select case when exists (select 1 from cat_photos c join cat_models x on x.model_id = c.model_id
+                                    where c.model_id = p_model and c.path_thumb = x.image_key)
+                      then (select image_key from cat_models where model_id = p_model)
+                      else (select c.path_thumb from cat_photos c where c.model_id = p_model order by c.ord, c.variant_id nulls first, c.id limit 1)
+                 end thumb) k
+   where m.model_id = p_model and m.image_key is distinct from k.thumb;
 $$;
 revoke execute on function edt_photo_image_key(text) from public, anon, authenticated;
+
+-- the design's CRM purchase lines show what cat_txn_display says now (run after image_key is set)
+create or replace function edt_photo_crm_refresh(p_model text) returns void
+language sql security definer set search_path = public, pg_temp as $$
+  update crm_transactions t set cat_variant_id = d.variant_id, cat_name_ru = d.name_ru, cat_name_en = d.name_en, cat_thumb_url = d.thumb_url
+    from (select id, item, cat_model_id, (cat_match_article(article)).variant_id v0 from crm_transactions where cat_model_id = p_model) x
+    cross join lateral cat_txn_display(x.cat_model_id, x.v0, x.item) d
+   where t.id = x.id and t.cat_thumb_url is distinct from d.thumb_url;
+$$;
+revoke execute on function edt_photo_crm_refresh(text) from public, anon, authenticated;
+
+-- what every photo action answers: the piece's photos and the design's main (its image_key)
+create or replace function edt_photo_answer(p_model text, p_variant text) returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select jsonb_build_object('photos', edt_photo_list(p_model, p_variant),
+                            'main_thumb', (select image_key from cat_models where model_id = p_model));
+$$;
+revoke execute on function edt_photo_answer(text, text) from public, anon, authenticated;
 
 -- the shared refusals: right, piece, design; locks the design row; returns the piece
 create or replace function edt_photo_guard(p_piece uuid, p_actor text, out o_model text, out o_variant text)
@@ -65,8 +92,8 @@ declare v_model text; v_variant text;
 begin
   select x.model_id, x.variant_id into v_model, v_variant from ops_pieces x where x.piece_id = p_piece;
   if not found then raise exception 'The piece was not found.'; end if;
-  if v_model is null or v_variant is null then return jsonb_build_object('photos', '[]'::jsonb); end if;
-  return jsonb_build_object('photos', edt_photo_list(v_model, v_variant));
+  if v_model is null or v_variant is null then return jsonb_build_object('photos', '[]'::jsonb, 'main_thumb', null); end if;
+  return edt_photo_answer(v_model, v_variant);
 end $$;
 revoke execute on function stk_piece_photos(uuid) from public, anon, authenticated;
 
@@ -93,21 +120,24 @@ begin
     raise exception 'This photo is already on this design.';
   end;
   perform edt_photo_image_key(g.o_model);
-  return jsonb_build_object('photos', edt_photo_list(g.o_model, g.o_variant));
+  perform edt_photo_crm_refresh(g.o_model);
+  return edt_photo_answer(g.o_model, g.o_variant);
 end $$;
 revoke execute on function cat_photo_add(uuid, jsonb, text) from public, anon, authenticated;
 
 create or replace function cat_photo_main(p_piece uuid, p_photo bigint, p_actor text) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare g record; v_var text;
+declare g record; v_var text; v_thumb text;
 begin
   select * into g from edt_photo_guard(p_piece, p_actor);
-  select c.variant_id into v_var from cat_photos c where c.id = p_photo and c.model_id = g.o_model;
+  select c.variant_id, c.path_thumb into v_var, v_thumb from cat_photos c where c.id = p_photo and c.model_id = g.o_model;
   if not found then raise exception 'That photo is not of this design.'; end if;
   update cat_photos set ord = 0 where id = p_photo;
   perform edt_photo_renumber(g.o_model, v_var);
-  perform edt_photo_image_key(g.o_model);
-  return jsonb_build_object('photos', edt_photo_list(g.o_model, g.o_variant));
+  -- the design's one main photo: the list cards show it
+  update cat_models set image_key = v_thumb where model_id = g.o_model and image_key is distinct from v_thumb;
+  perform edt_photo_crm_refresh(g.o_model);
+  return edt_photo_answer(g.o_model, g.o_variant);
 end $$;
 revoke execute on function cat_photo_main(uuid, bigint, text) from public, anon, authenticated;
 
@@ -120,13 +150,10 @@ begin
   if not found then raise exception 'That photo is not of this design.'; end if;
   delete from cat_photos where id = p_photo;
   perform edt_photo_renumber(g.o_model, r.variant_id);
-  -- the relink trigger runs after insert/update only: when nothing was renumbered the CRM would keep the removed thumbnail
-  update crm_transactions t set cat_variant_id = d.variant_id, cat_name_ru = d.name_ru, cat_name_en = d.name_en, cat_thumb_url = d.thumb_url
-    from (select id, item, cat_model_id, (cat_match_article(article)).variant_id v0 from crm_transactions where cat_model_id = g.o_model) x
-    cross join lateral cat_txn_display(x.cat_model_id, x.v0, x.item) d
-   where t.id = x.id and t.cat_thumb_url is distinct from d.thumb_url;
   perform edt_photo_image_key(g.o_model);
-  return jsonb_build_object('photos', edt_photo_list(g.o_model, g.o_variant),
-                            'removed', jsonb_build_object('path_full', r.path_full, 'path_thumb', r.path_thumb));
+  -- after image_key: the relink trigger runs on insert/update only, and before image_key moves
+  perform edt_photo_crm_refresh(g.o_model);
+  return edt_photo_answer(g.o_model, g.o_variant)
+         || jsonb_build_object('removed', jsonb_build_object('path_full', r.path_full, 'path_thumb', r.path_thumb));
 end $$;
 revoke execute on function cat_photo_remove(uuid, bigint, text) from public, anon, authenticated;
