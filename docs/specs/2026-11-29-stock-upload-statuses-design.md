@@ -63,6 +63,13 @@ On the Catalogue design page, for people with the catalogue right: **Add photo**
 computer), choose the colour it belongs to, **Make main**, **Remove**. The browser shrinks the picture before
 sending. The Stock piece page links to its design page. Removing a photo is logged with who and when.
 
+### 5. Release 2 as an editor mode (Alex, 30 Nov 2026)
+Release 2 is built as one **editor mode** on the Stock piece sheet only (not in the Catalogue), switched on by Alex
+alone: with it on, the sheet allows a manual status change, corrections of the piece's and its design's fields by
+hand, and photo upload for the piece's design and colour (add, make main, remove). It replaces the "photos on the
+Catalogue design page" wording of section 4; the rest of section 4 stands. Its own design and plan come before it
+is built.
+
 ## Rights
 - Upload, "Arrived": the existing manage-stock right.
 - Photos, clearing the "new" mark: the existing manage-catalogue right.

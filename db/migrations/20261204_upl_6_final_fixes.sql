@@ -442,19 +442,19 @@ begin
   --     first), with its first price and barcode from the load, instead of step 4 creating a second piece
   create temp table ops_sync_complete on commit drop as
   with l as (
-    select l.serial, l.price_uzs, l.barcode, ops_brand_key(l.brand) bk, l.variant_id, l.size,
-           row_number() over (partition by ops_brand_key(l.brand), l.variant_id, l.size order by l.k) rn
+    select l.serial, l.price_uzs, l.barcode, ops_brand_key(l.brand) bk, l.variant_id, nullif(btrim(l.size), '''') sz,
+           row_number() over (partition by ops_brand_key(l.brand), l.variant_id, nullif(btrim(l.size), '''') order by l.k) rn
       from ops_sync_load l
      where l.src = ''in_stock''
        and not exists (select 1 from ops_pieces x where upper(btrim(x.serial)) = l.k and ops_brand_key(x.brand) = ops_brand_key(l.brand))
   ), w as (
-    select o.piece_id, o.serial old_serial, o.price_uzs old_price, ops_brand_key(o.brand) bk, o.variant_id, o.size,
-           row_number() over (partition by ops_brand_key(o.brand), o.variant_id, o.size order by o.created_at, o.piece_id) rn
+    select o.piece_id, o.serial old_serial, o.price_uzs old_price, ops_brand_key(o.brand) bk, o.variant_id, nullif(btrim(o.size), '''') sz,
+           row_number() over (partition by ops_brand_key(o.brand), o.variant_id, nullif(btrim(o.size), '''') order by o.created_at, o.piece_id) rn
       from ops_pieces o
      where o.serial_pending and o.state = ''in_transit''
   )
   select w.piece_id, w.old_serial, w.old_price, l.serial, l.price_uzs, l.barcode
-    from w join l on l.bk = w.bk and l.variant_id = w.variant_id and l.size is not distinct from w.size and l.rn = w.rn;
+    from w join l on l.bk = w.bk and l.variant_id = w.variant_id and l.sz is not distinct from w.sz and l.rn = w.rn;
   update ops_pieces o set serial = c.serial, serial_pending = false, state = ''in_stock'', state_since = now(),
          arrived_on = coalesce(o.arrived_on, (now() at time zone ''Asia/Tashkent'')::date),
          price_uzs = coalesce(o.price_uzs, c.price_uzs), barcode = coalesce(o.barcode, c.barcode), updated_at = now()

@@ -97,6 +97,13 @@ begin
   returning piece_id into v_new;
   res := ops_sync_pieces(v_run);
   assert exists (select 1 from ops_review where piece_id = v_new and kind = 'dropped_from_incoming' and status = 'open'), 'a register piece is still reviewed';
+
+  -- Colibri writes the size with a stray space: it is still the same size, and the waiting piece takes the serial
+  insert into cat_pieces(serial, variant_id, size, price_uzs, import_run) values ('ZZ.FX.0018', 'ZZ-FX-B-WG', '18 ', 900, v_run);
+  res := ops_sync_pieces(v_run);
+  assert (select serial = 'ZZ.FX.0018' and state = 'in_stock' and not serial_pending from ops_pieces where shipment = 'ZZ-SHIP-F2' and size = '18'),
+         'a size written with a stray space still completes the waiting piece';
+  assert (select count(*) from ops_pieces where serial = 'ZZ.FX.0018') = 1, 'and no second piece is created';
 end $$;
 select 'upl_t6a ok' as result;
 rollback;
