@@ -764,6 +764,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("guide: open before any file is chosen", await page.$eval("#imp-guide", (d) => d.open === true));
     const steps = await page.$$eval("#imp-guide-steps > li", (ns) => ns.map((n) => n.textContent.replace(/\s+/g, " ").trim()));
     const guideRules = norm(await page.textContent("#imp-guide-rules"));
+    const rules0 = guideRules;
     check("guide: says what is read from Colibri's own columns, with their letters",
       /Цена продажи, долл \(S\) sets the shelf price/.test(guideRules) && /× 12 500/.test(guideRules) && /Код цвета \(J\) or Наименование цвета \(I\) picks the colour/.test(guideRules)
       && /Размер \(K\) and Штрих Код \(T\) are taken when a piece is created/.test(guideRules), guideRules.slice(-420));
@@ -772,8 +773,10 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("guide: says which rows add a piece to Stock and which wait for Colibri", /Colibri/.test(steps[3]) && /adds it to Stock when its design is already in the Catalogue/.test(steps[3]) && /waits/.test(steps[3]), steps[3]);
     const cols = await page.$$eval("#imp-guide-cols tbody tr", (rs) => rs.map((r) => [...r.cells].map((c) => c.textContent.replace(/\s+/g, " ").trim())));
     const ours = await page.evaluate(() => UPLOAD_OURS.map((c) => c[0]));
-    check("guide: one row for each of our 19 columns, in file order, with its letter", cols.length === 19 && cols.map((c) => c[1]).join("|") === ours.join("|")
-      && cols[0][0] === "AL" && cols[18][0] === "BD", cols.map((c) => c[0] + " " + c[1]).join("|"));
+    check("guide: one row for each of our 24 columns, in file order, with its letter", cols.length === 24 && cols.map((c) => c[1]).join("|") === ours.join("|")
+      && cols[0][0] === "AL" && cols[18][0] === "BD" && cols[19][1] === "Статус" && cols[23][0] === "BI", cols.map((c) => c[0] + " " + c[1]).join("|"));
+    check("guide: says what a status means, that a row without a serial needs its shipment, and that a new design needs a category",
+      /В пути/.test(rules0) && /Поставка/.test(rules0) && /serial/i.test(rules0) && /Категория/.test(rules0) && /created/.test(rules0), rules0);
     check("guide: every column says what to write and gives an example", cols.every((c) => c.length === 4 && c[2].length > 8 && c[3].length > 0), JSON.stringify(cols.find((c) => !(c.length === 4 && c[2].length > 8 && c[3].length > 0))));
     check("guide: the formats the server checks are stated", /10 digits/.test(cols[0][2]) && /17 digits/.test(cols[1][2]) && /date/i.test(cols[5][2]) && /date/i.test(cols[7][2]));
     const rules = norm(await page.textContent("#imp-guide-rules"));
@@ -788,7 +791,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click('.kit-lang button[lang="ru"]');
     await page.waitForFunction(() => /Как заполнить/.test(document.querySelector("#imp-guide > summary").textContent));
     const ru = await page.$$eval("#imp-guide-cols tbody tr", (rs) => rs.map((r) => r.cells[2].textContent.trim()));
-    check("guide RU: the steps and every column note are in Russian", ru.length === 19 && ru.every((t) => /[а-яё]/i.test(t)) && /Скачайте/.test(await page.textContent("#imp-guide-steps")), ru.find((t) => !/[а-яё]/i.test(t)));
+    check("guide RU: the steps and every column note are in Russian", ru.length === 24 && ru.every((t) => /[а-яё]/i.test(t)) && /Скачайте/.test(await page.textContent("#imp-guide-steps")), ru.find((t) => !/[а-яё]/i.test(t)));
     check("guide: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -808,8 +811,9 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await dl.saveAs(tpl);
     check("template: file name", dl.suggestedFilename() === "Delardi_upload_template_v1.xlsx", dl.suggestedFilename());
     const head = await page.evaluate(async (b64) => { const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return (await kitXlsxRead(u.buffer))[0]; }, fs.readFileSync(tpl).toString("base64"));
-    check("template: 37 Colibri headings then 19 of ours", head.length === 56 && head[0] === "Бренд" && head[3] === "Серийный номер" && head[19] === "Штрих Код" && head[36] === "Путь для сайта"
+    check("template: 37 Colibri headings then 24 of ours", head.length === 61 && head[0] === "Бренд" && head[3] === "Серийный номер" && head[19] === "Штрих Код" && head[36] === "Путь для сайта"
       && head[37] === "Код ТН ВЭД" && head[38] === "ИКПУ" && head[44] === "Дата прихода" && head[55] === "Магазин", head.length + " " + head.slice(35, 40).join("|"));
+    check("template: Статус, Поставка, Дата отгрузки, Название модели, Коллекция after the existing ones", head.slice(56).join("|") === "Статус|Поставка|Дата отгрузки|Название модели|Коллекция", head.slice(56).join("|"));
     const z = require("child_process").spawnSync("python3", ["-m", "zipfile", "-t", tpl], { encoding: "utf8" });
     check("template: a valid workbook archive", z.status === 0, (z.stderr || z.stdout || "").trim());
     // a good file
@@ -2115,6 +2119,176 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       check("training stale: no script errors", errors.length === 0, errors.join(" | "));
       await ctx.close();
     }
+  });
+
+
+  // ------------------------------------------- the upload: status, pieces in transit, new designs (stock upload statuses r1)
+  // A workbook made in the page from the template's headings: { heading: value } per row; the rest stays empty.
+  const makeUpload = async (page, name, rows) => {
+    const b64 = await page.evaluate((rows) => new Promise((res) => {
+      const heads = UPLOAD_COLIBRI.concat(UPLOAD_OURS.map((c) => c[0]));
+      const cols = heads.map((title, i) => ({ title, key: "c" + i }));
+      const data = rows.map((r) => Object.fromEntries(heads.map((h, i) => ["c" + i, h in r ? r[h] : ""])));
+      const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(kitXlsx("Лист1", cols, data));
+    }), rows);
+    return { name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(b64, "base64") };
+  };
+  const impRows = (page) => page.$$eval("#imp-rows tbody tr", (ns) => ns.map((n) => ({ cls: n.className, tags: [...n.querySelectorAll(".tag")].map((t) => t.textContent.trim()),
+    msgs: [...n.querySelectorAll(".imp-msg")].map((m) => m.textContent.trim()) })));
+
+  await run("import: status, in transit, new designs", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/import" });
+    await page.waitForSelector("#imp-file", { state: "attached" });
+    // only Бренд, Артикул and Статус = В пути: sent, though its serial cell is empty (the heading is there)
+    await page.setInputFiles("#imp-file", await makeUpload(page, "transit_bare.xlsx", [{ "Бренд": "Zz Atelier", "Артикул": "ZZ-AT-0101", "Статус": "В пути" }]));
+    await page.waitForSelector("#imp-rows");
+    let sent = mock.calls.filter((c) => c.action === "import").pop();
+    check("transit: a row with only brand, reference and В пути is sent, without a serial", !(await page.$("#imp-err")) && sent && sent.rows.length === 1
+      && sent.rows[0].extra.status === "В пути" && !("Серийный номер" in sent.rows[0].colibri) && sent.rows[0].colibri["Артикул"] === "ZZ-AT-0101", JSON.stringify(sent && sent.rows));
+    let rs = await impRows(page);
+    check("transit: without a shipment the row says what is missing", rs[0].tags[0] === "Error" && rs[0].msgs.join() === "A piece in transit without a serial number needs its shipment (Поставка).", rs[0].msgs.join("|"));
+
+    // a full file: a new design of a new brand in transit without a serial, and a piece in transit that arrives
+    const tp = mock.pieces.find((q) => q.state === "in_transit");
+    const file = await makeUpload(page, "transit_full.xlsx", [
+      { "Бренд": "Zz Newhouse", "Артикул": "ZZ-NH-0001", "Статус": "В пути", "Поставка": "ZZ-SHIP-0001", "Дата отгрузки": "20.11.2026", "Категория": "кольцо",
+        "Название модели": "Zz Orbit ring", "Коллекция": "Zz Orbit", "Цена продажи, долл": 1000 },
+      { "Бренд": tp.brand, "Артикул": tp.article, "Серийный номер": tp.serial }]);
+    await page.setInputFiles("#imp-file", file);
+    await page.waitForFunction(() => /transit_full/.test((document.querySelector("#imp-file-name") || {}).textContent || ""));
+    sent = mock.calls.filter((c) => c.action === "import").pop();
+    const x0 = sent.rows[0].extra;
+    check("read: status, shipment, shipping date (as a date), model name and collection go to the server", x0.status === "В пути" && x0.shipment === "ZZ-SHIP-0001" && x0.shipped_on === "2026-11-20"
+      && x0.model_name === "Zz Orbit ring" && x0.collection === "Zz Orbit" && x0.category === "кольцо", JSON.stringify(x0));
+    rs = await impRows(page);
+    check("preview: a new design shows New design, after the row's status", rs[0].tags[0] === "New piece" && rs[0].tags.includes("New design") && rs[0].cls === "imp-create", JSON.stringify(rs[0]));
+    check("preview: a new brand is a warning to check its spelling", rs[0].msgs.includes("New brand: Zz Newhouse. Check the spelling."), rs[0].msgs.join("|"));
+    check("preview: the piece comes in transit, with a temporary number", rs[0].msgs.includes("Will be added to Stock, in transit.") && rs[0].msgs.includes("No serial number yet: it gets a temporary number until it arrives."), rs[0].msgs.join("|"));
+    check("preview: a piece in transit in the file without a status arrives", rs[1].tags[0] === "Will update" && rs[1].msgs.includes("Arrived: the piece moves to In stock."), rs[1].msgs.join("|"));
+    const line = norm(await page.textContent("#imp-summary-line"));
+    check("summary: names the pieces in transit, the new designs and brands, and the arrivals", line === "In transit: 1 · New designs: 1 · New brands: 1 · Arriving: 1", line);
+    // Russian
+    await page.evaluate(() => setLang("ru"));
+    await page.waitForSelector("#imp-rows");
+    rs = await impRows(page);
+    const lineRu = norm(await page.textContent("#imp-summary-line"));
+    check("RU: the new design, the brand warning, the transit lines and the summary", rs[0].tags.includes("Новая модель") && rs[0].msgs.includes("Новый бренд: Zz Newhouse. Проверьте написание.")
+      && rs[0].msgs.includes("Будет добавлено на Склад, в пути.") && rs[1].msgs.includes("Поступило: изделие переходит в «В наличии».")
+      && lineRu === "В пути: 1 · Новые модели: 1 · Новые бренды: 1 · Поступают: 1", rs[0].msgs.join("|") + " / " + lineRu);
+    await page.evaluate(() => setLang("en"));
+    // load
+    await page.click("#imp-apply");
+    await page.waitForSelector("#imp-done");
+    const made = mock.pieces.find((q) => q.article === "ZZ-NH-0001");
+    check("load: the piece is in transit with a temporary serial, and the piece in transit arrived", made && made.state === "in_transit" && made.serial_pending && /^T-\d{6}$/.test(made.serial) && tp.state === "in_stock",
+      JSON.stringify(made && { s: made.state, n: made.serial }));
+    check("load: the message says what happened, with the summary", /^Loaded: 1 added, 1 updated, 0 waiting for their pieces\./.test(norm(await page.textContent("#imp-done"))) && /In transit: 1/.test(await page.textContent("#imp-done")), await page.textContent("#imp-done"));
+
+    // statuses the file cannot use
+    await page.setInputFiles("#imp-file", await makeUpload(page, "statuses.xlsx", [
+      { "Бренд": "Zz Atelier", "Артикул": "ZZ-AT-0100", "Серийный номер": "ZZ.ST.0001", "Статус": "Под заказ" },
+      { "Бренд": "Zz Atelier", "Артикул": "ZZ-AT-0100", "Серийный номер": "ZZ.ST.0002", "Статус": "Lost" },
+      { "Бренд": "Zz Atelier", "Артикул": "ZZ-ZZ-9999", "Статус": "В пути", "Поставка": "ZZ-SHIP-0002" },
+      { "Бренд": "Zz Atelier", "Артикул": "ZZ-ZZ-9998", "Статус": "В пути", "Поставка": "ZZ-SHIP-0002", "Категория": "brooch" },
+      { "Бренд": "Zz Atelier", "Артикул": "ZZ-ZZ-9997", "Серийный номер": "ZZ.ST.0003" }]));
+    await page.waitForSelector("#imp-blocked");
+    rs = await impRows(page);
+    check("errors: To order is not available yet", rs[0].msgs.join() === "\"To order\" is not available yet.", rs[0].msgs.join("|"));
+    check("errors: a status the page does not know", rs[1].msgs.join() === "Status: write «В наличии», «В пути» or leave it empty.", rs[1].msgs.join("|"));
+    check("errors: a new design without a category", rs[2].msgs.join() === "The Catalogue does not have this design yet. Fill in the category (Категория) to create it.", rs[2].msgs.join("|"));
+    check("errors: a category the Catalogue does not know", rs[3].msgs.join() === "The category is not one the Catalogue knows (ring, necklace, earrings, bracelet, cufflinks, watch, strap, clasp).", rs[3].msgs.join("|"));
+    check("waiting: a row with a serial and no category says how to create the design", rs[4].tags[0] === "Waiting for the piece"
+      && rs[4].msgs.join() === "The Catalogue does not have this design yet. Fill in the category to create it; without one the row is kept and applied when the piece arrives from Colibri.", rs[4].msgs.join("|"));
+    // every new code has its words, in both languages
+    const CODES = ["bad_status", "status_later", "no_shipment", "design_needs_category", "bad_category", "design_exists", "design_id_taken", "no_design", "design_unclear", "colour_unclear"];
+    const words = await page.evaluate((codes) => { const out = {}; for (const l of ["en", "ru"]) { setLang(l); out[l] = codes.map((c) => IMPORT_ERR[c] ? IMPORT_ERR[c]({}) : null); } setLang("en");
+      out.wait = ["no_design", "design_unclear", "colour_unclear", "bad_category", "design_exists", "design_id_taken"].map((c) => IMPORT_PENDING[c] || null); return out; }, CODES);
+    check("codes: every new error code has an English text", words.en.every((t, i) => t && t !== CODES[i] && /[a-z]/i.test(t)), JSON.stringify(words.en));
+    check("codes: and a Russian one", words.ru.every((t, i) => t && /[а-яё]/i.test(t) && t !== words.en[i]), JSON.stringify(words.ru));
+    check("codes: the agreed English for the reference and status codes", words.en[1] === "\"To order\" is not available yet."
+      && words.en[5] === "This reference already exists under another spelling of the brand or reference. Check the row." && words.en[6] === "This reference is already used by another design. Check the row.", JSON.stringify(words.en));
+    check("codes: every waiting reason has its words", words.wait.every(Boolean), JSON.stringify(words.wait));
+    const ruWait = await page.evaluate(() => Object.values(IMPORT_PENDING).every((t) => Object.prototype.hasOwnProperty.call(RU, t)));
+    check("codes: every waiting reason has a Russian pair", ruWait);
+    check("import statuses: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------- Arrived: a piece in transit is in the boutique
+  await run("piece panel: Arrived", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const transit = mock.pieces.filter((q) => q.state === "in_transit");
+    const tq = transit[0], tp = transit[1];
+    Object.assign(tp, { serial: "T-000123", serial_pending: true });
+    const arriveCalls = () => mock.calls.filter((c) => c.action === "arrive");
+    // the list: "No serial yet", and the temporary number still finds it
+    await page.fill("#f-q", "T-000123");
+    await page.waitForFunction(() => S.list && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 1 && /T-000123/.test(JSON.stringify(S.list.rows)));
+    const cell = await page.$eval("#rows tr.prow td.serial", (n) => ({ t: n.textContent.trim(), title: n.title }));
+    check("list: a piece without its serial shows No serial yet", cell.t === "No serial yet" && cell.title === "T-000123", JSON.stringify(cell));
+    await page.fill("#f-q", "");
+    await settled(page);
+    // a piece in transit with its serial: Arrived, apart from the other changes
+    await openId(page, tq.piece_id);
+    check("arrived: a piece in transit offers Arrived to the manage right", (await page.$$eval("#pc-arrive button", (ns) => ns.map((n) => n.textContent.trim()))).join() === "Arrived" && (await actionLabels(page)).length === 0);
+    await page.click('#pc-arrive button[data-act="arrive"]');
+    await page.waitForSelector("#pc-form");
+    check("arrived: with a serial on file the form asks for none", !(await page.$("#pf-serial")));
+    await page.click("#pf-submit");
+    await page.waitForSelector("#confirm-dialog");
+    check("arrived: a confirm names the piece", norm(await page.textContent("#confirm-dialog h3")) === "Mark " + tq.serial + " as arrived?", norm(await page.textContent("#confirm-dialog h3")));
+    await page.click("#confirm-ok");
+    await page.waitForFunction(() => !document.querySelector("#pc-form") && /In stock/.test(document.querySelector("#piece-panel .pc-state .tag").textContent));
+    const a1 = arriveCalls().pop();
+    check("arrived: sent with the piece and no serial; the panel is redrawn as in stock", a1 && a1.piece_id === tq.piece_id && !("serial" in a1) && !(await page.$("#pc-arrive"))
+      && (await actionLabels(page)).join() === "Reserve,Book out,Damaged", JSON.stringify(a1));
+    check("arrived: its history starts with the arrival", /Arrived/.test(await page.textContent("#pc-history li:first-child")));
+    // a piece without its serial: the form asks for it, refuses an empty one, says when it is taken
+    await openId(page, tp.piece_id);
+    check("panel: the temporary number is shown as no serial yet", /No serial yet/.test(await page.textContent("#pc-facts")));
+    await page.click('#pc-arrive button[data-act="arrive"]');
+    await page.waitForSelector("#pf-serial");
+    const n0 = arriveCalls().length;
+    await page.click("#pf-submit");
+    check("arrived: an empty serial is refused on the page", (await page.textContent("#pf-err")).trim() === "Enter the serial number." && arriveCalls().length === n0 && !(await page.$("#confirm-dialog"))
+      && await page.$eval("#pf-serial", (n) => n.getAttribute("aria-invalid") === "true"));
+    await page.fill("#pf-serial", mock.pieces.find((q) => q.brand === tp.brand && q.state === "in_stock").serial);
+    await page.click("#pf-submit");
+    await page.waitForSelector("#confirm-ok");
+    await page.click("#confirm-ok");
+    await page.waitForFunction(() => /already on another piece/.test((document.querySelector("#pf-err") || {}).textContent || ""));
+    check("arrived: a serial already on file is refused in words, the form stays", (await page.textContent("#pf-err")).trim() === "This serial number is already on another piece." && !!(await page.$("#pf-serial")) && tp.state === "in_transit");
+    await page.evaluate(() => setLang("ru"));
+    await page.fill("#pf-serial", "");
+    await page.click("#pf-submit");
+    check("arrived RU: the button and the refusal", (await page.textContent("#pf-err")).trim() === "Введите серийный номер." && /Поступило/.test(await page.textContent("#pc-form h3")));
+    await page.evaluate(() => setLang("en"));
+    await page.fill("#pf-serial", "ZZ.ARR.55555");
+    await page.click("#pf-submit");
+    await page.waitForSelector("#confirm-ok");
+    check("arrived: the confirm names the serial entered", /ZZ\.ARR\.55555/.test(await page.textContent("#confirm-dialog")));
+    await page.click("#confirm-ok");
+    await page.waitForFunction(() => !document.querySelector("#pc-form") && /In stock/.test(document.querySelector("#piece-panel .pc-state .tag").textContent));
+    check("arrived: the serial is sent and shown", arriveCalls().pop().serial === "ZZ.ARR.55555" && /ZZ\.ARR\.55555/.test(await page.textContent("#pc-facts")) && !/No serial yet/.test(await page.textContent("#pc-facts")));
+    // the server's message for a refusal it did not name is shown as it is
+    check("arrived: the database's words map", await page.evaluate(() => arriveError("serial needed") === "Enter the serial number." && arriveError("The piece is not in transit.") === "The piece is not in transit."));
+    // training: no Arrived, even on a piece the training store says is in transit
+    await page.keyboard.press("Escape");
+    await trainOn(page);
+    mock.trainPieces[0].state = "in_transit";
+    await openId(page, mock.trainPieces[0].piece_id);
+    check("training: no Arrived", !(await page.$("#pc-arrive")));
+    check("arrived: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+    // without the manage right: no Arrived
+    const t = await setup(browser, { width: 1024, height: 768 }, { pass: "look" });
+    await settled(t.page);
+    await openId(t.page, mock.pieces.find((q) => q.state === "in_transit").piece_id);
+    check("rights: no Arrived without the manage right", !(await t.page.$("#pc-arrive")));
+    const tk = mock.handle({ action: "unlock", passcode: "look" })[1].token;
+    check("rights: the API refuses arrive without the manage right", mock.handle({ action: "arrive", token: tk, piece_id: mock.pieces.find((q) => q.state === "in_transit").piece_id })[0] === 403);
+    await t.ctx.close();
   });
 
   // ------------------------------------------- table tools: sort and column checklists

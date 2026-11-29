@@ -323,6 +323,7 @@ function renderModel() {
   const top = el("section", { class: "mp-top" }, [
     gallery(M.data.photos || [], v, title),
     el("div", { class: "mp-info" }, [
+      newBlock(m),
       el("div", { class: "brandname", text: m.brand }),
       el("h1", { class: "mp-title", text: title }),
       el("div", { class: "mp-sub" }, [sub, el("span", { class: "ref", text: " · " + tr("Ref.") + " " + v.variant_id })]),

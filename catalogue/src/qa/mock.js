@@ -34,6 +34,7 @@ function build() {
         movement: category === "watch" ? ["automatic", "quartz", "manual"][Math.floor(n / 6) % 3] : null,
         case_mm: category === "watch" ? 36 + (n % 10) : null,
         size_keys: rc === "ring" && inStock ? [ringSize] : [],
+        is_new: false,
       });
     }
   }
@@ -293,6 +294,14 @@ function handle(b, log) {
   if (b.action === "reference") return [200, reference()];
   if (b.action === "list") return [200, list(b)];
   if (b.action === "model") return model(b);
+  // cat_clear_new: the catalogue owner takes the "new design" mark off
+  if (b.action === "clear_new") {
+    if (floorLogin) return [403, { error: "Only the catalogue owner can clear the new mark." }];
+    const m = MODELS.find((x) => x.model_id === b.model_id);
+    if (!m) return [404, { error: "That model is not in the catalogue." }];
+    m.is_new = false;
+    return [200, { ok: true, model_id: m.model_id, is_new: false }];
+  }
   if (b.action === "report_create") {
     if (!String(b.message || "").trim()) return [400, { error: "Say what is wrong." }];
     const r = { id: REPORTS.length + 1, model_id: b.model_id, variant_id: b.variant_id || null, field_key: b.field_key || null, message: b.message,
