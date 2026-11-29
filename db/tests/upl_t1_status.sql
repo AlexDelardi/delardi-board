@@ -101,6 +101,47 @@ begin
   exception when raise_exception then null; end;
   assert (select count(*) from ops_pieces) = n, 'nothing loaded';
 
+  -- a design with two colours
+  insert into cat_models(model_id, article, brand, category, retail_category, in_stock, model_name)
+    values ('ZZ-UPL-B', 'ZZ-UPL-B', 'Zz Upl', 'jewellery', 'ring', false, 'Zz Upl ring two');
+  insert into cat_variants(variant_id, model_id, colour_code, colour_name_en, in_stock, sort_order) values
+    ('ZZ-UPL-B-WG', 'ZZ-UPL-B', 'WG', 'White gold', false, 1), ('ZZ-UPL-B-YG', 'ZZ-UPL-B', 'YG', 'Yellow gold', false, 2);
+
+  -- in transit without a serial, design or colour that cannot be told: an error (there is no serial to wait with)
+  f := jsonb_build_object('file_name', 'upl t1 f.xlsx', 'rows', jsonb_build_array(
+    jsonb_build_object('row', 2, 'colibri', '{"Бренд":"Zz Upl","Артикул":"ZZ-UPL-NOPE","Размер":"17"}'::jsonb, 'extra', '{"status":"В пути","shipment":"ZZ-SHIP-4"}'::jsonb),
+    jsonb_build_object('row', 3, 'colibri', '{"Бренд":"Zz Upl","Артикул":"ZZ-UPL-B","Размер":"17"}'::jsonb, 'extra', '{"status":"В пути","shipment":"ZZ-SHIP-4"}'::jsonb)));
+  res := stk_import(f, 'Alex', false);
+  assert (res->'summary'->>'error')::int = 2 and (res->'summary'->>'pending')::int = 0, format('unclear serial-less: %s', res->'summary');
+  assert res->'rows'->0->'errors' = '[{"code":"no_design"}]'::jsonb, format('unknown reference: %s', res->'rows'->0);
+  assert res->'rows'->1->'errors' = '[{"code":"colour_unclear"}]'::jsonb, format('two colours, none given: %s', res->'rows'->1);
+  n := (select count(*) from ops_upload_pending);
+  begin perform stk_import(f, 'Alex', true); assert false, 'unclear serial-less rows loaded';
+  exception when raise_exception then null; end;
+  assert not exists (select 1 from ops_pieces where shipment = 'ZZ-SHIP-4') and (select count(*) from ops_upload_pending) = n, 'nothing created or stored';
+  -- with a serial, the same unknown reference still waits for Colibri (unchanged)
+  res := stk_import(jsonb_build_object('file_name', 'upl t1 g.xlsx', 'rows', jsonb_build_array(
+    jsonb_build_object('row', 2, 'colibri', '{"Бренд":"Zz Upl","Артикул":"ZZ-UPL-NOPE","Серийный номер":"ZZ.UPL.0009"}'::jsonb, 'extra', '{"status":"В пути"}'::jsonb))), 'Alex', false);
+  assert res->'rows'->0->>'status' = 'pending' and res->'rows'->0->>'reason' = 'no_design', format('serial waits: %s', res->'rows'->0);
+
+  -- the same colour reached by its code on one row and by its name on another: one group
+  f := jsonb_build_object('file_name', 'upl t1 h.xlsx', 'rows', jsonb_build_array(
+    jsonb_build_object('row', 2, 'colibri', '{"Бренд":"Zz Upl","Артикул":"ZZ-UPL-B","Размер":"18","Код цвета":"WG"}'::jsonb, 'extra', '{"status":"В пути","shipment":"ZZ-SHIP-5"}'::jsonb),
+    jsonb_build_object('row', 3, 'colibri', '{"Бренд":"Zz Upl","Артикул":"ZZ-UPL-B","Размер":"18","Наименование цвета":"White gold"}'::jsonb, 'extra', '{"status":"В пути","shipment":"ZZ-SHIP-5"}'::jsonb)));
+  res := stk_import(f, 'Alex', false);
+  assert res->'summary'->>'create' = '2' and res->'rows'->1->>'variant_id' = 'ZZ-UPL-B-WG', format('code and name: %s', res);
+  -- the shipment's first piece came in an earlier file (by its code); this file adds exactly one more
+  res := stk_import(jsonb_set(f, '{rows}', jsonb_build_array(f->'rows'->0)), 'Alex', true);
+  assert (select count(*) from ops_pieces where shipment = 'ZZ-SHIP-5') = 1, 'first piece';
+  res := stk_import(f, 'Alex', false);
+  assert res->'summary'->>'create' = '1' and res->'summary'->>'same' = '1', format('one held, two in the file: %s', res->'summary');
+  res := stk_import(f, 'Alex', true);
+  res := stk_import(f, 'Alex', false);
+  assert res->'summary'->>'create' = '0' and res->'summary'->>'same' = '2', format('code and name, second preview: %s', res->'summary');
+  res := stk_import(f, 'Alex', true);
+  assert (select count(*) from ops_pieces where shipment = 'ZZ-SHIP-5' and variant_id = 'ZZ-UPL-B-WG' and serial_pending) = 2
+     and (select count(*) from ops_pieces where shipment = 'ZZ-SHIP-5') = 2, 'loaded twice: exactly two pieces';
+
   -- status in stock and a serial we do not hold: in stock, event 'arrived' (unchanged)
   res := stk_import(jsonb_build_object('file_name', 'upl t1 e.xlsx', 'rows', jsonb_build_array(
     jsonb_build_object('row', 2, 'colibri', rw || '{"Серийный номер":"ZZ.UPL.0008"}'::jsonb, 'extra', '{"status":"In stock"}'::jsonb))), 'Alex', false);

@@ -4,11 +4,12 @@
 --     with its shipment (extra.shipment) and shipping date (extra.shipped_on). "Под заказ" / "To order" is not in this
 --     release: the row is an error (status_later). Anything else: bad_status.
 --   * A piece in transit may have no serial yet. It needs a shipment, and it gets a temporary serial T-000001…
---     (ops_temp_serial_seq) marked serial_pending. Such rows are matched by brand, shipment, reference, colour code
---     and size: with n rows in the file and m such pieces already held (same design, colour and size), the first m
---     rows are "same" and the rest create pieces, so loading the same file twice creates nothing new.
---   * A serial-less row whose design or colour cannot be told is shown as pending with its reason, but cannot wait
---     for Colibri (there is no serial to match it by): nothing is stored for it. Task 2 creates unknown designs.
+--     (ops_temp_serial_seq) marked serial_pending. Such rows are matched by brand, shipment, colour (the variant the
+--     row resolves to) and size: with n rows in the file and m such pieces already held (same design, colour and
+--     size), the first m rows are "same" and the rest create pieces, so loading the same file twice creates nothing new.
+--   * A serial-less row whose design or colour cannot be told cannot wait for Colibri (there is no serial to match it
+--     by): it is an error with the reason as its code (no_design, design_unclear, colour_unclear). Rows with a serial
+--     still wait (pending), as before.
 --   * A new piece's history starts with "shipped" (in transit) or "arrived" (in stock).
 --   * ops_pieces.arrived_on is added here for the "Arrived" step of a later task; nothing sets it yet.
 --   stk_import from 20261129_reg_5_import_create.sql: preview "create" rows gain "state" and "serial_pending";
@@ -81,6 +82,12 @@ begin
       end if;
     end if;
     if v_article is null then v_err := v_err || '[{"code":"no_article"}]'::jsonb; end if;
+    -- without a serial the row cannot wait for Colibri: a design or colour that cannot be told is an error
+    v_des := null;
+    if v_serial is null and v_status = 'in_transit' and v_shipment is not null and v_brand is not null and v_article is not null then
+      v_des := stk_row_design(v_brand, v_article, r);
+      if not v_des ? 'variant_id' then v_err := v_err || jsonb_build_array(jsonb_build_object('code', v_des->>'reason')); end if;
+    end if;
     if stk_cell(x->>'hs_code') is not null and stk_cell(x->>'hs_code') !~ '^\d{10}$' then v_err := v_err || '[{"code":"bad_hs"}]'::jsonb; end if;
     if stk_cell(x->>'ikpu') is not null and stk_cell(x->>'ikpu') !~ '^\d{17}$' then v_err := v_err || '[{"code":"bad_ikpu"}]'::jsonb; end if;
     foreach k in array array['invoice_date', 'arrival_date', 'shipped_on'] loop
@@ -117,35 +124,27 @@ begin
       v_plan := v_plan || 'error'::text;
       v_rows := v_rows || jsonb_build_array(jsonb_build_object('row', r->'row', 'brand', v_brand, 'serial', v_serial, 'article', v_article, 'status', 'error', 'errors', v_err));
     elsif v_serial is null then
-      -- in transit without a serial. Rows of one brand, shipment, reference, colour and size: as many as we already
-      -- hold of that shipment (still without their serial) are the same pieces; the rest create pieces.
-      v_des := stk_row_design(v_brand, v_article, r);
-      if v_des ? 'variant_id' then
-        v_key := concat_ws('|', ops_brand_key(v_brand), v_shipment, regexp_replace(upper(v_article), '[^0-9A-ZА-Я]', '', 'g'),
-                           upper(stk_cell(r->'colibri'->>'Код цвета')), v_size);
-        v_idx := coalesce((v_groups->>v_key)::int, 0) + 1;
-        v_groups := v_groups || jsonb_build_object(v_key, v_idx);
-        select count(*) into v_n from ops_pieces o
-         where o.serial_pending and o.shipment = v_shipment and ops_brand_key(o.brand) = ops_brand_key(v_brand)
-           and o.model_id = v_des->>'model_id' and o.variant_id = v_des->>'variant_id' and o.size is not distinct from v_size
-           and o.state not in ('sold', 'not_received');
-        if v_idx <= v_n then
-          n_same := n_same + 1;
-          v_plan := v_plan || 'same'::text;
-          v_rows := v_rows || jsonb_build_array(jsonb_build_object('row', r->'row', 'brand', v_brand, 'serial', v_serial, 'article', v_article, 'status', 'same',
-                                                  'shipment', v_shipment));
-        else
-          n_create := n_create + 1; n_transit := n_transit + 1;
-          v_plan := v_plan || 'create'::text;
-          v_rows := v_rows || jsonb_build_array(jsonb_build_object('row', r->'row', 'brand', v_brand, 'serial', v_serial, 'article', v_article, 'status', 'create',
-                                                  'model_id', v_des->>'model_id', 'variant_id', v_des->>'variant_id', 'price_uzs', v_price,
-                                                  'state', v_status, 'serial_pending', true, 'shipment', v_shipment));
-        end if;
+      -- in transit without a serial (its design and colour are clear, or pass 1 made it an error). Rows of one brand,
+      -- shipment, colour (the resolved variant) and size: as many as we already hold of that shipment (still without
+      -- their serial) are the same pieces; the rest create pieces.
+      v_key := concat_ws('|', ops_brand_key(v_brand), v_shipment, v_des->>'variant_id', v_size);
+      v_idx := coalesce((v_groups->>v_key)::int, 0) + 1;
+      v_groups := v_groups || jsonb_build_object(v_key, v_idx);
+      select count(*) into v_n from ops_pieces o
+       where o.serial_pending and o.shipment = v_shipment and ops_brand_key(o.brand) = ops_brand_key(v_brand)
+         and o.model_id = v_des->>'model_id' and o.variant_id = v_des->>'variant_id' and o.size is not distinct from v_size
+         and o.state not in ('sold', 'not_received');
+      if v_idx <= v_n then
+        n_same := n_same + 1;
+        v_plan := v_plan || 'same'::text;
+        v_rows := v_rows || jsonb_build_array(jsonb_build_object('row', r->'row', 'brand', v_brand, 'serial', v_serial, 'article', v_article, 'status', 'same',
+                                                'shipment', v_shipment));
       else
-        -- no serial to wait for Colibri with: shown with its reason, nothing is stored
-        n_pending := n_pending + 1;
-        v_plan := v_plan || 'pending'::text;
-        v_rows := v_rows || jsonb_build_array(jsonb_build_object('row', r->'row', 'brand', v_brand, 'serial', v_serial, 'article', v_article, 'status', 'pending', 'reason', v_des->>'reason'));
+        n_create := n_create + 1; n_transit := n_transit + 1;
+        v_plan := v_plan || 'create'::text;
+        v_rows := v_rows || jsonb_build_array(jsonb_build_object('row', r->'row', 'brand', v_brand, 'serial', v_serial, 'article', v_article, 'status', 'create',
+                                                'model_id', v_des->>'model_id', 'variant_id', v_des->>'variant_id', 'price_uzs', v_price,
+                                                'state', v_status, 'serial_pending', true, 'shipment', v_shipment));
       end if;
     elsif v_piece is null then
       -- a serial we do not hold. A design we know, with its colour clear: the row creates the piece.
@@ -200,7 +199,7 @@ begin
         perform stk_import_row(v_piece, r, v_file, true);
         perform stk_apply_row_price(v_piece, r, p_actor);
       elsif v_serial is null and v_plan[v_i] <> 'create' then
-        -- a piece without its serial that we already hold, or one whose design cannot be told: nothing to do
+        -- a piece without its serial that we already hold: nothing to do
         null;
       elsif v_des ? 'variant_id' then
         insert into ops_pieces(store_id, brand, serial, serial_pending, article, model_id, variant_id, size, state, barcode, price_uzs, shipment, shipped_on)
