@@ -80,7 +80,7 @@ begin
   if p_model is null or v_code is null or not exists (select 1 from cat_models where model_id = p_model) then
     return '{"errors":[{"code":"colour_unclear"}]}'::jsonb;
   end if;
-  v_variant := p_model || '-' || v_code;
+  v_variant := p_model || '-' || stk_id_safe(v_code);
   select * into v from cat_variants where variant_id = v_variant;
   if found then
     -- this file's earlier row created it; any other variant with that id is not ours to attach to
@@ -439,24 +439,26 @@ begin
   -- 1a. a serial Colibri brings in stock completes a piece the upload left without its serial
   c := n; n := replace(n, '  -- 2. every live piece in this load is marked as seen.', '  -- 1a. a serial Colibri has in stock that no piece of ours has ever carried, of the brand, colour and size of a piece
   --     the stock upload left in transit without its serial: that piece takes the serial and arrives (the oldest
-  --     first), with its first price and barcode from the load, instead of step 4 creating a second piece
+  --     first), with its first price and barcode from the load, instead of step 4 creating a second piece. A serial
+  --     that comes through the in-transit list completes the piece the same way but leaves it in transit
   create temp table ops_sync_complete on commit drop as
   with l as (
-    select l.serial, l.price_uzs, l.barcode, ops_brand_key(l.brand) bk, l.variant_id, nullif(btrim(l.size), '''') sz,
-           row_number() over (partition by ops_brand_key(l.brand), l.variant_id, nullif(btrim(l.size), '''') order by l.k) rn
+    select l.serial, l.price_uzs, l.barcode, l.src, ops_brand_key(l.brand) bk, l.variant_id, nullif(btrim(l.size), '''') sz,
+           row_number() over (partition by ops_brand_key(l.brand), l.variant_id, nullif(btrim(l.size), '''') order by (l.src <> ''in_stock''), l.k) rn
       from ops_sync_load l
-     where l.src = ''in_stock''
-       and not exists (select 1 from ops_pieces x where upper(btrim(x.serial)) = l.k and ops_brand_key(x.brand) = ops_brand_key(l.brand))
+     where not exists (select 1 from ops_pieces x where upper(btrim(x.serial)) = l.k and ops_brand_key(x.brand) = ops_brand_key(l.brand))
   ), w as (
     select o.piece_id, o.serial old_serial, o.price_uzs old_price, ops_brand_key(o.brand) bk, o.variant_id, nullif(btrim(o.size), '''') sz,
            row_number() over (partition by ops_brand_key(o.brand), o.variant_id, nullif(btrim(o.size), '''') order by o.created_at, o.piece_id) rn
       from ops_pieces o
      where o.serial_pending and o.state = ''in_transit''
   )
-  select w.piece_id, w.old_serial, w.old_price, l.serial, l.price_uzs, l.barcode
+  select w.piece_id, w.old_serial, w.old_price, l.serial, l.price_uzs, l.barcode, l.src
     from w join l on l.bk = w.bk and l.variant_id = w.variant_id and l.sz is not distinct from w.sz and l.rn = w.rn;
-  update ops_pieces o set serial = c.serial, serial_pending = false, state = ''in_stock'', state_since = now(),
-         arrived_on = coalesce(o.arrived_on, (now() at time zone ''Asia/Tashkent'')::date),
+  update ops_pieces o set serial = c.serial, serial_pending = false,
+         state = case when c.src = ''in_stock'' then ''in_stock'' else o.state end,
+         state_since = case when c.src = ''in_stock'' then now() else o.state_since end,
+         arrived_on = case when c.src = ''in_stock'' then coalesce(o.arrived_on, (now() at time zone ''Asia/Tashkent'')::date) else o.arrived_on end,
          price_uzs = coalesce(o.price_uzs, c.price_uzs), barcode = coalesce(o.barcode, c.barcode), updated_at = now()
     from ops_sync_complete c
    where o.piece_id = c.piece_id;
@@ -467,8 +469,8 @@ begin
   select piece_id, ''price'', null, price_uzs::text, ''colibri_first_load'', ''catalogue load'' from ops_sync_complete
    where old_price is null and price_uzs is not null;
   insert into ops_piece_events(piece_id, from_state, to_state, reason, ref_kind, ref_id, actor)
-  select piece_id, ''in_transit'', ''in_stock'', ''arrived'', ''cat_run'', p_run::text, ''catalogue load'' from ops_sync_complete;
-  v_arrived := v_arrived + v_completed;
+  select piece_id, ''in_transit'', ''in_stock'', ''arrived'', ''cat_run'', p_run::text, ''catalogue load'' from ops_sync_complete where src = ''in_stock'';
+  v_arrived := v_arrived + (select count(*) from ops_sync_complete where src = ''in_stock'');
   drop table ops_sync_complete;
 
   -- 2. every live piece in this load is marked as seen.');
@@ -524,5 +526,28 @@ begin
                   'from (select (select case when coalesce((s.j->>''serial_pending'')::boolean, false) then s.j || ''{"serial":null}''::jsonb else s.j end
                                   from (select stk_row_json(b) j) s) j, row_number() over (order by');
   if n = d or position('''{"serial":null}''' in n) = 0 then raise exception 'upl_6: stk_export not patched as expected'; end if;
+  execute n;
+end $do$;
+
+-- 7: ids the Catalogue can open. The Catalogue's API refuses a design id with a space, a quote or a backslash, so a
+--    reference typed as "ZZ SP 1" would give a design that lists but cannot be opened. The id (not the reference,
+--    which is kept as typed) gets a hyphen for each run of spaces and loses quotes and backslashes; the colour part
+--    of a colour's id likewise.
+create or replace function public.stk_id_safe(p text) returns text
+language sql immutable set search_path = public, pg_temp as $$
+  select nullif(regexp_replace(regexp_replace(btrim(coalesce(p, '')), '\s+', '-', 'g'), '["''\\]', '', 'g'), '')
+$$;
+revoke all on function public.stk_id_safe(text) from public, anon, authenticated;
+
+do $do$
+declare d text; n text;
+begin
+  d := pg_get_functiondef('public.stk_new_design(text,text,jsonb,text,boolean)'::regprocedure);
+  n := replace(d, 'v_model := v_ref;', 'v_model := coalesce(stk_id_safe(v_ref), v_ref);');
+  n := replace(n, 'v_model := v_ref || ''~'' || v_bkey;', 'v_model := coalesce(stk_id_safe(v_ref), v_ref) || ''~'' || v_bkey;');
+  n := replace(n, 'then d.model_id || ''-'' || v_code else d.model_id end', 'then d.model_id || ''-'' || stk_id_safe(v_code) else d.model_id end');
+  if (length(n) - length(replace(n, 'stk_id_safe(', ''))) / length('stk_id_safe(') <> 3 then
+    raise exception 'upl_6: stk_new_design ids not patched as expected';
+  end if;
   execute n;
 end $do$;

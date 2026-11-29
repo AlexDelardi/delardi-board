@@ -7,7 +7,7 @@
 -- Invented fixtures (brand "Zz Fx", references ZZ-FX-*, serials ZZ.FX.*, shipments ZZ-SHIP-F*). Rolled back.
 begin;
 do $$
-declare res jsonb; f jsonb; v_run bigint; v_a uuid; v_b uuid; v_c uuid; v_old uuid; v_new uuid; v_tmp text; v_today date := (now() at time zone 'Asia/Tashkent')::date;
+declare res jsonb; n int; f jsonb; v_run bigint; v_a uuid; v_b uuid; v_c uuid; v_old uuid; v_new uuid; v_tmp text; v_today date := (now() at time zone 'Asia/Tashkent')::date;
   rw constant jsonb := '{"Бренд":"Zz Fx","Артикул":"ZZ-FX-A","Размер":"17","Код цвета":"WG"}'::jsonb;
   tr jsonb := jsonb_build_object('status', 'В пути', 'shipment', 'ZZ-SHIP-F1', 'shipped_on', to_char(current_date - 90, 'YYYY-MM-DD'));
 begin
@@ -104,6 +104,24 @@ begin
   assert (select serial = 'ZZ.FX.0018' and state = 'in_stock' and not serial_pending from ops_pieces where shipment = 'ZZ-SHIP-F2' and size = '18'),
          'a size written with a stray space still completes the waiting piece';
   assert (select count(*) from ops_pieces where serial = 'ZZ.FX.0018') = 1, 'and no second piece is created';
+
+  -- a serial that comes through the in-transit list completes a waiting piece too: it takes the serial and stays in
+  -- transit; when Colibri then has it in stock it arrives, and there is never a second piece
+  res := stk_import(jsonb_build_object('file_name', 'upl t6a inc.xlsx', 'rows', jsonb_build_array(
+    jsonb_build_object('row', 2, 'colibri', '{"Бренд":"Zz Fx","Артикул":"ZZ-FX-A","Размер":"21"}'::jsonb,
+                       'extra', '{"status":"В пути","shipment":"ZZ-SHIP-F9"}'::jsonb))), 'Alex', true);
+  select piece_id into v_new from ops_pieces where shipment = 'ZZ-SHIP-F9';
+  n := (select count(*) from ops_pieces where brand = 'Zz Fx');
+  insert into cat_incoming(serial, variant_id, model_id, size, source) values ('ZZ.FX.0021', 'ZZ-FX-A-WG', 'ZZ-FX-A', '21', 'test');
+  res := ops_sync_pieces(v_run);
+  assert (select serial = 'ZZ.FX.0021' and not serial_pending and state = 'in_transit' and arrived_on is null from ops_pieces where piece_id = v_new),
+         format('the in-transit list completes the serial: %s', (select to_jsonb(o) from ops_pieces o where piece_id = v_new));
+  assert (select count(*) from ops_pieces where brand = 'Zz Fx') = n, 'no second piece in transit';
+  delete from cat_incoming where serial = 'ZZ.FX.0021';
+  insert into cat_pieces(serial, variant_id, size, price_uzs, import_run) values ('ZZ.FX.0021', 'ZZ-FX-A-WG', '21', 900, v_run);
+  res := ops_sync_pieces(v_run);
+  assert (select state = 'in_stock' and arrived_on is not null from ops_pieces where piece_id = v_new), 'and it arrives when Colibri has it in stock';
+  assert (select count(*) from ops_pieces where brand = 'Zz Fx') = n, 'still no second piece';
 end $$;
 select 'upl_t6a ok' as result;
 rollback;
