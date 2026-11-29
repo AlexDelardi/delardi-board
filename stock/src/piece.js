@@ -395,8 +395,10 @@ function holdFields(f, pre, st, withClient) {
   return [
     withClient ? pfField(pre + "-client", "Client reference",
       el("input", { type: "text", id: pre + "-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.v.client, oninput: keep("client") }), true) : null,
+    // the editor's Status block (f.bad) refuses a half-typed date instead of sending none (keepDate, editor.js)
     pfField(pre + "-until", st === "booked_out" ? "Return date" : "Hold until",
-      el("input", { type: "date", id: pre + "-until", value: f.v.until, oninput: keep("until"), onchange: keep("until") }), true)];
+      el("input", { type: "date", id: pre + "-until", value: f.v.until, "aria-invalid": f.bad && f.bad.until ? "true" : null,
+        oninput: f.bad ? keepDate(f, "until") : keep("until"), onchange: f.bad ? keepDate(f, "until") : keep("until") }), true)];
 }
 function formBlock(pc, p) {
   const f = pc.form, st = f.state;

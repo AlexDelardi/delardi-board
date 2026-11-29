@@ -705,6 +705,8 @@ function handle(body) {
       if (p.state === "sold") fail(409, "A sold piece changes only through its ticket.");
       if (p.state === state) fail(409, "The piece already has this status.");
       if (p.serial_pending && state === "in_stock") fail(409, "serial needed");
+      const live = (x) => !["sold", "not_received"].includes(x);
+      if (live(state) && pieces.some((q) => q !== p && q.brand === p.brand && live(q.state) && q.serial.trim().toUpperCase() === p.serial.trim().toUpperCase())) fail(409, "Another piece already carries this serial.");
       const at = new Date().toISOString();
       events[p.piece_id].unshift({ at, from_state: p.state, to_state: state, reason: "manual_correction", ref_kind: "manual", ref_id: null, actor: s.name, note, ticket_id: null, ticket_no: null });
       Object.assign(p, { state, state_since: at, hold_client_id: client, hold_until: until, state_note: state === "in_stock" ? null : note });

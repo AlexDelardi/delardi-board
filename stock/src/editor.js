@@ -6,7 +6,7 @@
    `edit_options`). Each answer is the fresh piece detail and the sheet is redrawn from it. The same pieces' manual
    corrections (d.changes, source "manual") join History. Never in training.
    S.pc.ed = { busy,   // one request at a time: while edit_state or edit_piece is in flight both buttons are off
-               st: { state, v: {client, until, note}, err },
+               st: { state ("" until one is chosen), v: {client, until, note}, bad: {until: partly typed}, err },
                fx: { v: {…inputs}, base: {…values the inputs started with}, bad: {date key: partly typed}, colour, colour0, design, err },
                opts, optsBusy, optsErr, q, designs, designsBusy, dcols: { model, list } | null (the colours of the design chosen) }
    ========================================================================= */
@@ -37,6 +37,20 @@ Object.assign(RU, {
   "Shipment": "Поставка",
   "Shipped on": "Дата отгрузки",
   "Arrival date": "Дата поступления",
+  "Choose…": "Выберите…",
+  "Choose the status.": "Выберите статус.",
+  // the database's refusals of the editor (ops_edit_state, ops_edit_piece), shown as they come
+  "Your account cannot edit stock records.": "Вашей учётной записи нельзя исправлять записи склада.",
+  "A sale is made at the till.": "Продажа оформляется на кассе.",
+  "A sold piece changes only through its ticket.": "Проданное изделие меняется только через его чек.",
+  "The piece already has this status.": "У изделия уже этот статус.",
+  "Unknown status.": "Неизвестный статус.",
+  "That colour is not a colour of this design.": "Этого цвета нет у этой модели.",
+  "Choose the design.": "Выберите модель.",
+  "That design was not found.": "Модель не найдена.",
+  "That design belongs to another brand.": "Эта модель другого бренда.",
+  "A sold piece: only barcode, size and colour can be corrected.": "Проданное изделие: можно исправить только штрихкод, размер и цвет.",
+  "Another piece already carries this serial.": "Этот серийный номер уже у другого изделия.",
 });
 
 // the editable fields, in the order of the form
@@ -70,12 +84,12 @@ const dateOf = (x) => (blank(x) ? "" : String(x).slice(0, 10));
 const edCurrent = (p) => ({ serial: p.serial_pending || blank(p.serial) ? "" : p.serial, barcode: p.barcode || "", size: p.size || "",
   price_uzs: p.price_uzs === null || p.price_uzs === undefined ? "" : String(p.price_uzs), shipment: p.shipment || "",
   shipped_on: dateOf(p.shipped_on), arrived_on: dateOf(p.arrived_on) });
-const newStatus = (p) => ({ state: ED_STATES.find((s) => s !== p.state), v: { client: "", until: "", note: "" }, err: null });
+const newStatus = () => ({ state: "", v: { client: "", until: "", note: "" }, bad: {}, err: null });
 const newFields = (p) => ({ v: edCurrent(p), base: edCurrent(p), bad: {}, colour: p.variant_id || "", colour0: p.variant_id || "", design: "", err: null });
 function edState(pc) {
   if (!pc.ed) {
     const p = pc.d.piece;
-    pc.ed = { busy: false, st: newStatus(p), fx: newFields(p), opts: null, optsBusy: false, optsErr: null, q: "", designs: null, designsBusy: false, dcols: null };
+    pc.ed = { busy: false, st: newStatus(), fx: newFields(p), opts: null, optsBusy: false, optsErr: null, q: "", designs: null, designsBusy: false, dcols: null };
   }
   return pc.ed;
 }
@@ -136,11 +150,28 @@ function editorBlocks(pc, d, p) {
   if (!ed.opts && !ed.optsBusy && !ed.optsErr) loadEditOptions(pc);
   return [p.state === "sold" ? null : statusBlock(pc, ed, p), fieldsBlock(pc, ed, p)];
 }
+// A refusal of the server, in the page's words when it has them (the database's sentence goes through tr()).
+const edRefusal = (e) => tr(arriveError(e.raw || e.message));
+// After a 409 the piece is asked again, so a stale sheet is replaced; the refusal stays in its block. Inputs nobody
+// touched follow the fresh piece, what was typed is kept and now compared with the fresh values.
+function edReload(pc, ed) {
+  refreshList();
+  loadPiece(pc.id).then(() => {
+    if (!stillHere(pc) || pc.ed !== ed || !pc.d) return;
+    const p = pc.d.piece, fx = ed.fx, now = edCurrent(p);
+    for (const k of Object.keys(now)) { if (fx.v[k] === fx.base[k]) fx.v[k] = now[k]; fx.base[k] = now[k]; }
+    if (!fx.design && fx.colour === fx.colour0) fx.colour = p.variant_id || "";
+    fx.colour0 = p.variant_id || "";
+    if (p.state === "sold" && ed.st.err) pc.notice = ed.st.err;     // the Status block is gone: the refusal stays in view
+    renderPiece();
+  });
+}
 const errLine = (id, msg) => el("p", { class: "form-err", id, role: "alert", hidden: msg ? null : true, text: msg || "" });
 
 /* ------------------------------------------------------------- Status */
 function statusBlock(pc, ed, p) {
   const f = ed.st;
+  if (f.state === p.state) f.state = "";                // the piece moved meanwhile (a reload after a refusal)
   const hold = f.state === "reserved" || f.state === "booked_out";
   const note = el("textarea", { id: "pe-note", maxlength: "500", value: f.v.note, "aria-required": "true",
     oninput: (ev) => { f.v.note = ev.target.value; markInvalid(ev.target, false); } });
@@ -148,7 +179,8 @@ function statusBlock(pc, ed, p) {
   return el("form", { class: "pc-form", id: "pc-edit-state", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitEditState(); } },
     el("h3", { class: "lbl", text: tr("Status") }),
     pfField("pe-state", "New status", el("select", { id: "pe-state", onchange: (ev) => { f.state = ev.target.value; f.err = null; renderPiece(); const n = $("#pe-state"); if (n && !touchDevice()) n.focus(); } },
-      ED_STATES.filter((s) => s !== p.state).map((s) => el("option", { value: s, selected: s === f.state ? true : null, text: stateWord(s) })))),
+      [el("option", { value: "", selected: f.state ? null : true, text: tr("Choose…") })]
+        .concat(ED_STATES.filter((s) => s !== p.state).map((s) => el("option", { value: s, selected: s === f.state ? true : null, text: stateWord(s) }))))),
     hold ? holdFields(f, "pe", f.state, true) : null,
     pfField("pe-note", "Why the status is changed", note),
     errLine("pe-state-err", f.err),
@@ -160,6 +192,14 @@ async function submitEditState() {
   if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy) return;
   const ed = pc.ed, f = ed.st, p = pc.d.piece;
   const note = f.v.note.trim();
+  const hold = f.state === "reserved" || f.state === "booked_out";
+  if (!f.state || (hold && f.bad.until)) {
+    f.err = tr(!f.state ? "Choose the status." : "That is not a real date.");
+    renderPiece();
+    const n = $(!f.state ? "#pe-state" : "#pe-until");
+    if (n) n.focus();
+    return;
+  }
   if (!note) {
     f.err = tr("Write why the status is changed.");
     renderPiece();
@@ -169,7 +209,6 @@ async function submitEditState() {
   }
   f.err = null; ed.busy = true;
   renderPiece();
-  const hold = f.state === "reserved" || f.state === "booked_out";
   const req = { piece_id: p.piece_id, state: f.state, note };
   if (hold && f.v.client.trim()) req.client_id = f.v.client.trim();
   if (hold && f.v.until) req.until = f.v.until;
@@ -182,16 +221,17 @@ async function submitEditState() {
       // the status block starts again; the details block keeps what was typed (and its error), but an input
       // nobody touched follows the piece (a move to In stock may have set the arrival date)
       pc.d = d; pc.form = null; pc.notice = null; pc.err = null;
-      ed.busy = false; ed.st = newStatus(d.piece);
+      ed.busy = false; ed.st = newStatus();
       const now = edCurrent(d.piece);
       for (const k of Object.keys(now)) if (ed.fx.v[k] === ed.fx.base[k]) ed.fx.v[k] = ed.fx.base[k] = now[k];
       renderPiece();
     }
   } catch (e) {
     if (S.locked) return;
-    if (!stillHere(pc)) { toast(arriveError(e.message), true); return; }
-    ed.busy = false; f.err = arriveError(e.message);
+    if (!stillHere(pc)) { toast(edRefusal(e), true); return; }
+    ed.busy = false; f.err = edRefusal(e);
     renderPiece();
+    if (e.status === 409) edReload(pc, ed);
   }
 }
 
@@ -286,9 +326,10 @@ async function submitEditFields() {
     }
   } catch (e) {
     if (S.locked) return;
-    if (!stillHere(pc)) { toast(arriveError(e.message), true); return; }
-    ed.busy = false; fx.err = arriveError(e.message);
+    if (!stillHere(pc)) { toast(edRefusal(e), true); return; }
+    ed.busy = false; fx.err = edRefusal(e);
     renderPiece();
+    if (e.status === 409) edReload(pc, ed);
   }
 }
 
