@@ -272,6 +272,15 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 .pc-head #pc-editor-switch { margin-left: auto; min-height: var(--tap); }
 .pc-head #pc-editor-switch[aria-pressed="true"] { background: var(--navy); color: var(--white); }
 .ed-band { margin: 0; padding: 10px 12px; background: var(--navy); color: var(--white); font-size: 13px; font-weight: 700; }
+/* Photos (photos.js) */
+.ph-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.ph-grid li { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px; background: var(--card); border: 1px solid var(--mist); }
+.ph-grid img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--mist); }
+.ph-tag { color: var(--navy); font-size: 12px; font-weight: 700; }
+.ph-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.ph-acts .btn { flex: 1 1 auto; padding: 0 8px; font-size: 13px; }
+.ph-add { align-self: flex-start; position: relative; }
+.ph-add:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
 .pc-design { display: flex; flex-direction: column; gap: 8px; }
 .pc-design-find { display: flex; gap: 8px; }
 .pc-design-find input { flex: 1 1 auto; min-width: 0; }

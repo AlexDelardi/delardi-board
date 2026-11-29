@@ -61,6 +61,37 @@ function editPiece(raw) {
   if (!p) fail(404, "No piece with that reference.");
   return p;
 }
+// Photos of a design colour (cat_design_photos): rows { id, model_id, variant_id (null = every colour of the design), ord, path_*, … }.
+// The same rules as the database: 12 to a colour, a photo made main goes first of its own group, a removal renumbers the group.
+const PHOTO_BASE = "https://zz-photos.invalid/";
+const PHOTO_MAX = 12;
+let photos = [], nextPhoto = 1;
+const photoGroup = (model, variant) => photos.filter((x) => x.model_id === model && x.variant_id === variant).sort((a, b) => a.ord - b.ord);
+const photoRenumber = (model, variant) => photoGroup(model, variant).forEach((x, i) => { x.ord = i + 1; });
+function photoAddRow(model, variant, by) {
+  const n = nextPhoto++;
+  const row = { id: n, model_id: model, variant_id: variant, ord: photoGroup(model, variant).length + 1, path_full: `ZZ/${model}/${variant || "all"}/m-${n}-1200.webp`,
+    path_thumb: `ZZ/${model}/${variant || "all"}/m-${n}-400.webp`, source: "manual", added_by: by, added_at: "2026-11-20T09:00:00Z" };
+  photos.push(row);
+  return row;
+}
+const photoSeed = () => {
+  photos = []; nextPhoto = 1;
+  const p = pieces.find((x) => x.model_id && x.variant_id);
+  for (let i = 0; i < 3; i++) photoAddRow(p.model_id, p.variant_id, "Seed");
+  photoAddRow(p.model_id, null, "Seed");
+};
+function photoAnswer(p) {
+  const rows = p.model_id && p.variant_id ? photoGroup(p.model_id, p.variant_id).concat(photoGroup(p.model_id, null)) : [];
+  return { photos: rows.map((x) => ({ id: x.id, variant_id: x.variant_id, ord: x.ord, path_full: x.path_full, path_thumb: x.path_thumb, source: x.source, added_by: x.added_by, added_at: x.added_at })), photo_base: PHOTO_BASE };
+}
+// the file's first bytes, as stk-api reads them: "webp" | "jpeg" | null
+const photoKind = (b64) => {
+  const b = Buffer.from(String(b64).slice(0, 24), "base64");
+  if (b.length >= 12 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP") return "webp";
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpeg";
+  return null;
+};
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CLIENTS = { "DLD-9001": "Соколова Мария Андреевна", "DLD-9002": "Invented Client Two" };
 
@@ -168,6 +199,7 @@ function reset() {
   calls = [];
   failNext = null;
   imported = new Set(); waitingRows = new Map(); tempSerial = 0;
+  photoSeed();
   trainSeed();
 }
 reset();
@@ -758,6 +790,33 @@ function handle(body) {
       const m = EDIT_DESIGNS(p).find((d) => d.model_id === str(body.model_id, 80));
       return [200, { colours: EDIT_COLOURS.map((c) => Object.assign({}, c)), designs: q.length < 2 ? [] : EDIT_DESIGNS(p).filter((d) => (d.article + " " + d.model_name).toLowerCase().includes(q)), design_colours: m ? designColours(m) : [] }];
     }
+    // stk_piece_photos / cat_photo_add / cat_photo_main / cat_photo_remove
+    if (action === "photos") {
+      session(body.token, "view");
+      return [200, photoAnswer(editPiece(body.piece_id))];
+    }
+    if (action === "photo_add") {
+      const s = session(body.token, "edit");
+      const p = editPiece(body.piece_id);
+      for (const k of ["full_b64", "thumb_b64"]) if (typeof body[k] !== "string" || body[k].length < 100 || body[k].length > 2000000) fail(400, "A photo is missing or too large.");
+      const kf = photoKind(body.full_b64), kt = photoKind(body.thumb_b64);
+      if (!kf || kf !== kt) fail(400, "Photos must be WebP or JPEG, both the same.");
+      if (!p.model_id || !p.variant_id) fail(409, "This piece has no design in the Catalogue.");
+      if (photoGroup(p.model_id, p.variant_id).length >= PHOTO_MAX) fail(409, "This colour already has 12 photos.");
+      photoAddRow(p.model_id, p.variant_id, s.name);
+      return [200, photoAnswer(p)];
+    }
+    if (action === "photo_main" || action === "photo_remove") {
+      session(body.token, "edit");
+      const p = editPiece(body.piece_id);
+      if (!Number.isInteger(body.photo_id) || body.photo_id < 1) fail(400, "photo_id must be a whole number of 1 or more.");
+      if (!p.model_id || !p.variant_id) fail(409, "This piece has no design in the Catalogue.");
+      const x = photos.find((r) => r.id === body.photo_id && r.model_id === p.model_id);
+      if (!x) fail(409, "That photo is not of this design.");
+      if (action === "photo_main") { x.ord = 0; photoRenumber(x.model_id, x.variant_id); }
+      else { photos = photos.filter((r) => r !== x); photoRenumber(x.model_id, x.variant_id); }
+      return [200, photoAnswer(p)];
+    }
     // ops_arrive: a piece in transit arrives; a piece with a temporary serial needs its serial (409 verbatim otherwise)
     if (action === "arrive") {
       const s = session(body.token, "manage");
@@ -850,6 +909,9 @@ module.exports = {
   get reviews() { return reviews; },
   get diffs() { return diffs; },
   get calls() { return calls; },
+  get photos() { return photos; }, PHOTO_BASE,
+  // test helper: the colour of a design gets photos until it has n
+  fillPhotos(model, variant, n) { while (photoGroup(model, variant).length < n) photoAddRow(model, variant, "Seed"); },
   get failNext() { return failNext; }, set failNext(v) { failNext = v; },
   // test helper: the piece is sold behind the page's back (a till sale)
   sellNow(id) {

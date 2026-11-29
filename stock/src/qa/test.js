@@ -2511,6 +2511,153 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await ctx.close();
   });
 
+  // ------------------------------------------- Editor mode: photos of the design colour
+  await run("piece panel: Editor mode, photos", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const calls = (a) => mock.calls.filter((c) => c.action === a);
+    const seed = mock.photos[0];
+    const sp = mock.pieces.find((p) => p.model_id === seed.model_id && p.variant_id === seed.variant_id && p.state === "in_stock");
+    const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBP"), Buffer.alloc(200)]).toString("base64");
+    const imgs = () => page.$$eval("#pc-photos li img", (ns) => ns.map((n) => n.getAttribute("src")));
+    const ids = () => page.$$eval("#pc-photos li", (ns) => ns.map((n) => Number(n.getAttribute("data-photo"))));
+    const err = async () => norm(await page.textContent("#pc-photos-err"));
+    const stub = (extra) => page.evaluate(([w, extra]) => { window.__shrunk = 0; window.shrinkPhoto = async () => { window.__shrunk++; if (extra === "throw") throw new Error("bad"); return { full_b64: w, thumb_b64: w, width: 1200, height: 800 }; }; }, [WEBP, extra]);
+    const png = (name, size) => ({ name, mimeType: "image/png", buffer: Buffer.alloc(size, 1) });
+    // the real shrinkPhoto, in the browser: a 2000 x 1000 picture comes out 1200 x 600 and 400 x 200, both the same format; a small one is not enlarged
+    const real = await page.evaluate(async () => {
+      const make = async (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").fillRect(0, 0, w, h);
+        return new File([await new Promise((r) => c.toBlob(r, "image/png"))], "x.png", { type: "image/png" }); };
+      const dim = async (b64) => { const b = await createImageBitmap(await (await fetch("data:application/octet-stream;base64," + b64)).blob()); return [b.width, b.height]; };
+      const big = await shrinkPhoto(await make(2000, 1000)), small = await shrinkPhoto(await make(300, 200));
+      const head = (b64) => atob(b64.slice(0, 24));
+      return { big: [big.width, big.height, await dim(big.full_b64), await dim(big.thumb_b64), head(big.full_b64).slice(8, 12), head(big.thumb_b64).slice(8, 12), /^data:/.test(big.full_b64)],
+        small: [small.width, small.height, await dim(small.full_b64), await dim(small.thumb_b64)] };
+    });
+    check("photos: shrinkPhoto makes 1200 and 400 pictures, same format, no data: prefix", JSON.stringify(real.big) === JSON.stringify([1200, 600, [1200, 600], [400, 200], "WEBP", "WEBP", false]), JSON.stringify(real.big));
+    check("photos: shrinkPhoto never enlarges a smaller picture", JSON.stringify(real.small) === JSON.stringify([300, 200, [300, 200], [300, 200]]), JSON.stringify(real.small));
+    await stub();
+    await openId(page, sp.piece_id);
+    check("photos: no block outside editor mode, nothing asked", !(await page.$("#pc-photos")) && calls("photos").length === 0);
+    await page.click("#pc-editor-switch");
+    await page.waitForSelector("#pc-photos li img");
+    const own = mock.photos.filter((x) => x.model_id === sp.model_id && x.variant_id === sp.variant_id).sort((a, b) => a.ord - b.ord);
+    const all = mock.photos.filter((x) => x.model_id === sp.model_id && x.variant_id === null);
+    check("photos: the block asks photos for the piece and lists the colour's photos, then the design's", calls("photos").length === 1 && calls("photos")[0].piece_id === sp.piece_id
+      && (await ids()).join() === own.concat(all).map((x) => x.id).join(), (await ids()).join());
+    check("photos: thumbnails are the thumb path under photo_base, lazy, empty alt", (await imgs())[0] === mock.PHOTO_BASE + own[0].path_thumb
+      && await page.$$eval("#pc-photos li img", (ns) => ns.every((n) => n.getAttribute("loading") === "lazy" && n.getAttribute("alt") === "")));
+    check("photos: the explaining line", /Photos belong to the design's colour: they show for every piece of this colour, in Stock, the Catalogue and Sales\./.test(await page.textContent("#pc-photos")));
+    check("photos: the first is Main (no Make main), the others offer Make main and Remove", norm(await page.textContent("#pc-photos li:nth-child(1) .ph-tag")) === "Main" && !(await page.$("#pc-photos li:nth-child(1) [data-photo-main]"))
+      && !!(await page.$("#pc-photos li:nth-child(1) [data-photo-remove]")) && (await page.$$("#pc-photos [data-photo-main]")).length === 3 && (await page.$$("#pc-photos [data-photo-remove]")).length === 4);
+    check("photos: a photo without a colour is labelled All colours, can be made main and removed", norm(await page.textContent("#pc-photos li:nth-child(4) .ph-tag")) === "All colours"
+      && !!(await page.$("#pc-photos li:nth-child(4) [data-photo-main]")) && !!(await page.$("#pc-photos li:nth-child(4) [data-photo-remove]")));
+    check("photos: Add photo is a file input that offers the camera and the library", await page.$eval("#pc-photo-add", (n) => n.type === "file" && n.getAttribute("accept") === "image/*" && !n.disabled) && /Add photo/.test(await page.textContent("#pc-photos")));
+    await page.selectOption("#pe-state", "damaged");
+    await page.click("#pc-editor-switch"); await page.click("#pc-editor-switch");
+    check("photos: a redraw and the mode switched off and on do not ask again", calls("photos").length === 1 && (await ids()).length === 4);
+    // make main
+    const third = own[2].id;
+    await page.click(`#pc-photos [data-photo-main="${third}"]`);
+    await page.waitForFunction((i) => document.querySelector("#pc-photos li").getAttribute("data-photo") === String(i), third);
+    check("photos: Make main sends photo_main and redraws from the answer", calls("photo_main").pop().photo_id === third && calls("photo_main").pop().piece_id === sp.piece_id
+      && norm(await page.textContent("#pc-photos li:nth-child(1) .ph-tag")) === "Main" && (await ids()).join() === [third, own[0].id, own[1].id, all[0].id].join(), (await ids()).join());
+    // remove: asks first
+    await page.click(`#pc-photos [data-photo-remove="${own[0].id}"]`);
+    check("photos: Remove asks first, in the sheet, and sends nothing", /Remove this photo\? This cannot be undone\./.test(await page.textContent("#pc-photos")) && calls("photo_remove").length === 0 && !!(await page.$("#pc-photo-remove-yes")));
+    check("photos: the question has Remove photo and Keep photo", norm(await page.textContent("#pc-photo-remove-yes")) === "Remove photo" && norm(await page.textContent("#pc-photo-remove-no")) === "Keep photo");
+    await page.click("#pc-photo-remove-no");
+    check("photos: Keep photo closes the question and sends nothing", !(await page.$("#pc-photo-remove-yes")) && calls("photo_remove").length === 0 && (await ids()).length === 4);
+    await page.click(`#pc-photos [data-photo-remove="${own[0].id}"]`);
+    await page.click("#pc-photo-remove-yes");
+    await page.waitForFunction(() => document.querySelectorAll("#pc-photos li").length === 3);
+    check("photos: Remove photo sends photo_remove and redraws from the answer", calls("photo_remove").pop().photo_id === own[0].id && !(await ids()).includes(own[0].id) && !(await page.$("#pc-photo-remove-yes")));
+    // add
+    mock.delay.photo_add = 500;
+    await page.setInputFiles("#pc-photo-add", png("ZZ-shot.png", 5000));
+    await page.waitForFunction(() => /Uploading…/.test(document.querySelector("#pc-photos").textContent));
+    check("photos: while a photo uploads the button says Uploading… and every editor button is off", await page.$eval("#pc-photo-add", (n) => n.disabled)
+      && await page.$eval("#pe-state-submit", (n) => n.disabled) && await page.$eval("#pe-fields-submit", (n) => n.disabled) && await page.$$eval("#pc-photos button", (ns) => ns.every((n) => n.disabled)));
+    await page.waitForFunction(() => !/Uploading…/.test(document.querySelector("#pc-photos").textContent));
+    delete mock.delay.photo_add;
+    const add = calls("photo_add").pop();
+    check("photos: adding a file shrinks it and sends photo_add with both pictures", await page.evaluate(() => window.__shrunk) === 1 && add.piece_id === sp.piece_id && add.full_b64 === WEBP && add.thumb_b64 === WEBP && add.width === 1200 && add.height === 800
+      && (await ids()).length === 4, JSON.stringify(Object.keys(add)));
+    check("photos: the file input is reset so the same file can be chosen again", await page.$eval("#pc-photo-add", (n) => n.value === "" && !n.disabled));
+    await page.setInputFiles("#pc-photo-add", png("ZZ-shot.png", 5000));
+    await page.waitForFunction(() => document.querySelectorAll("#pc-photos li").length === 5);
+    check("photos: the same file again adds again", calls("photo_add").length === 2);
+    // not a photo
+    const n0 = calls("photo_add").length;
+    await page.setInputFiles("#pc-photo-add", { name: "ZZ-note.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+    await page.waitForFunction(() => /Choose a photo\./.test((document.querySelector("#pc-photos-err") || {}).textContent || ""));
+    check("photos: a file that is not a picture says Choose a photo. and sends nothing", calls("photo_add").length === n0 && await page.evaluate(() => window.__shrunk) === 2 && await page.$eval("#pc-photo-add", (n) => n.value === ""));
+    await page.setInputFiles("#pc-photo-add", png("ZZ-huge.png", 25 * 1024 * 1024 + 1));
+    await page.waitForTimeout(300);
+    check("photos: a file over 25 MB says Choose a photo. and sends nothing", calls("photo_add").length === n0 && await err() === "Choose a photo." && await page.evaluate(() => window.__shrunk) === 2);
+    await stub("throw");
+    await page.setInputFiles("#pc-photo-add", png("ZZ-broken.png", 5000));
+    await page.waitForFunction(() => window.__shrunk === 1);
+    check("photos: a picture the browser cannot read says Choose a photo. and sends nothing", calls("photo_add").length === n0 && await err() === "Choose a photo.");
+    await stub();
+    // a refusal in the block: the photo is gone behind the page's back
+    const gone = (await ids())[1];
+    mock.photos.splice(mock.photos.findIndex((x) => x.id === gone), 1);
+    await page.click(`#pc-photos [data-photo-main="${gone}"]`);
+    await page.waitForFunction(() => /That photo is not of this design\./.test((document.querySelector("#pc-photos-err") || {}).textContent || ""));
+    await page.waitForFunction((g) => ![...document.querySelectorAll("#pc-photos li")].some((n) => n.getAttribute("data-photo") === String(g)), gone);
+    check("photos: a 409 shows in the Photos block, and the list is asked again", !!(await page.$("#pc-photos #pc-photos-err:not([hidden])")) && calls("photos").length === 2);
+    check("photos: no script errors so far", errors.length === 0, errors.join(" | "));
+    // the limit of 12 to a colour
+    await page.keyboard.press("Escape");
+    mock.fillPhotos(sp.model_id, sp.variant_id, 12);
+    await openId(page, sp.piece_id);
+    await page.waitForSelector("#pc-photos li img");
+    check("photos: with 12 photos in the colour, Add photo is off and says why", await page.$eval("#pc-photo-add", (n) => n.disabled) && /This colour already has 12 photos\./.test(await page.textContent("#pc-photos")));
+    mock.photos.splice(0, mock.photos.length, ...mock.photos.filter((x) => x.variant_id === null || x.ord <= 3));
+    await page.keyboard.press("Escape");
+    // a failed load
+    mock.failNext = "photos";
+    await openId(page, sp.piece_id);
+    await page.waitForSelector("#pc-photos-retry");
+    check("photos: a failed load shows an error line and Try again, not Loading… for good", !/Loading…/.test(await page.textContent("#pc-photos")) && !!(await page.$("#pc-photos-loaderr")) && norm(await page.textContent("#pc-photos-retry")) === "Try again");
+    await page.click("#pc-photos-retry");
+    await page.waitForSelector("#pc-photos li img");
+    check("photos: Try again loads them", !(await page.$("#pc-photos-retry")) && (await ids()).length > 0);
+    // a piece without a design
+    const nd = mock.pieces.find((p) => p.state === "in_stock" && p !== sp && p.model_id !== sp.model_id);
+    const model0 = nd.model_id; nd.model_id = null;
+    const n1 = calls("photos").length;
+    await page.keyboard.press("Escape");
+    await openId(page, nd.piece_id);
+    check("photos: a piece without a design says so and offers no controls", /This piece has no design in the Catalogue\./.test(await page.textContent("#pc-photos")) && !(await page.$("#pc-photo-add")) && calls("photos").length === n1);
+    nd.model_id = model0;
+    // a late answer for a piece no longer open is dropped; a design without photos says so
+    await page.keyboard.press("Escape");
+    const a = sp, b = mock.pieces.find((p) => p.state === "in_stock" && p.model_id && p.variant_id && p.model_id !== sp.model_id);
+    mock.delay.photos = 700;
+    await openId(page, a.piece_id);
+    await page.waitForFunction(() => /Loading…/.test((document.querySelector("#pc-photos") || {}).textContent || ""));
+    delete mock.delay.photos;
+    await page.keyboard.press("Escape");
+    await openId(page, b.piece_id);
+    await page.waitForFunction(() => /No photos yet\./.test((document.querySelector("#pc-photos") || {}).textContent || ""));
+    await page.waitForTimeout(900);
+    check("photos: a late answer for another piece is dropped; a design without photos says No photos yet.", (await page.$$("#pc-photos li")).length === 0 && /No photos yet\./.test(await page.textContent("#pc-photos")));
+    // Russian
+    await page.evaluate(() => setLang("ru"));
+    const ruText = await page.evaluate(() => document.querySelector("#pc-photos").textContent);
+    check("photos RU: the block is in Russian", !/[A-Za-z]{4}/.test(ruText), ruText);
+    await page.evaluate(() => setLang("en"));
+    const src = fs.readFileSync(path.join(__dirname, "..", "photos.js"), "utf8");
+    const words = [...new Set([...src.matchAll(/\btr\("([^"]+)"/g)].map((m) => m[1]))];
+    const extra = ["This colour already has 12 photos.", "That photo is not of this design.", "This piece has no design in the Catalogue.", "The photo is missing its file.", "A photo is missing or too large.", "Photos must be WebP or JPEG, both the same."];
+    const missing = await page.evaluate((ws) => ws.filter((w) => !(w in RU)), words.concat(extra));
+    check("photos RU: every new English string and refusal has its Russian pair", words.length > 8 && missing.length === 0, missing.join(" | "));
+    check("photos: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await run("piece panel: Editor mode, options and dates", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
