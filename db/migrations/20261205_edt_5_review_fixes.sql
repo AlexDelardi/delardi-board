@@ -94,7 +94,9 @@ begin
   if o.state = 'sold' then raise exception 'A sold piece changes only through its ticket.'; end if;
   if o.state = p_state then raise exception 'The piece already has this status.'; end if;
   if v_note is null then raise exception 'Write why the status is changed.'; end if;
-  if o.serial_pending and p_state = 'in_stock' then raise exception 'serial needed'; end if;
+  -- a piece without its serial stays in transit or becomes not received: reserved, booked out and damaged all lead
+  -- back to "in stock" through the ordinary buttons, which do not ask for a serial
+  if o.serial_pending and p_state not in ('in_transit', 'not_received') then raise exception 'serial needed'; end if;
 
   v_hold := p_state in ('reserved', 'booked_out');
   begin
