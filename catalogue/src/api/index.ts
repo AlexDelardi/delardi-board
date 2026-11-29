@@ -56,6 +56,8 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 // that belong to the category being browsed.
 // v7 — 27 Nov 2026. "Newest arrivals" sorts by the latest arrival date of the
 // pieces in stock (from their receipts), not by the year alone.
+// v18 — 29 Nov 2026. A design the upload created is marked new (cat_models.is_new): `is_new` comes with
+// every list card and the model page, and `clear_new {model_id}` (catalogue owner) takes the mark off.
 //
 // The source lives in the repository at catalogue/src/api/index.ts and is kept
 // identical to the deployed function.
@@ -94,7 +96,7 @@ const LIST_COLUMNS = [
   "model_id", "article", "brand", "category", "retail_category", "subcategory", "collection", "model_name",
   "gender", "material", "name_en", "name_ru", "in_stock", "qty_stock", "qty_transit", "price_min_uzs", "price_max_uzs",
   "latest_arrival_year", "variant_count", "completeness", "missing_crucial", "has_unconfirmed", "image_key",
-  "metal_keys", "stone_keys", "movement", "case_mm",
+  "metal_keys", "stone_keys", "movement", "case_mm", "is_new",
 ].join(",");
 const VARIANT_COLUMNS = [
   "variant_id", "colour_code", "colour_name_en", "colour_name_ru", "material", "in_stock", "qty_stock", "qty_transit",
@@ -474,6 +476,17 @@ if (body.filter_version === 2 || action === "facets") {
       message, reported_by: s.name,
     });
     return { ok: true, id: rows?.[0]?.id };
+  }
+
+  // The catalogue owner takes the "new design" mark off once the model is filled in.
+  if (action === "clear_new") {
+    const s = await requireSession(body.token);
+    if (!s.canManage) throw new HttpErr(403, "Only the catalogue owner can clear the new mark.");
+    const id = modelId(body.model_id);
+    const model = await select(`cat_models?model_id=eq.${encodeURIComponent(id)}&select=model_id`);
+    if (!model?.length) throw new HttpErr(404, "That model is not in the catalogue.");
+    await rpc("cat_clear_new", { p_model: id, p_actor: s.name });
+    return { ok: true, model_id: id, is_new: false };
   }
 
   if (action === "reports_list") {
