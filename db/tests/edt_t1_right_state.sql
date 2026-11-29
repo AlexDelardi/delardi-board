@@ -65,6 +65,15 @@ begin
   begin perform ops_edit_state(v_p, 'in_stock', 'ZZ Editor', 'a note'); assert false, 'serial pending to stock';
   exception when raise_exception then assert sqlerrm = 'serial needed', sqlerrm; end;
   assert (select state = 'in_stock' from ops_pieces where piece_id = v_a) and (select state = 'in_transit' and serial_pending from ops_pieces where piece_id = v_p), 'refusals changed nothing';
+  -- a piece without its serial cannot reach stock by the back door either: reserved, booked out and damaged all lead
+  -- back to "in stock" through the ordinary buttons, so they are refused too; not received is allowed
+  begin perform ops_edit_state(v_p, 'reserved', 'ZZ Editor', 'held'); assert false, 'pending → reserved';
+  exception when raise_exception then assert sqlerrm = 'serial needed', sqlerrm; end;
+  begin perform ops_edit_state(v_p, 'booked_out', 'ZZ Editor', 'lent'); assert false, 'pending → booked_out';
+  exception when raise_exception then assert sqlerrm = 'serial needed', sqlerrm; end;
+  begin perform ops_edit_state(v_p, 'damaged', 'ZZ Editor', 'broken'); assert false, 'pending → damaged';
+  exception when raise_exception then assert sqlerrm = 'serial needed', sqlerrm; end;
+  assert (select state = 'in_transit' and serial_pending from ops_pieces where piece_id = v_p), 'still in transit';
   assert (select count(*) from ops_piece_events where reason = 'manual_correction') = 0, 'refusals wrote no event';
 
   -- in_stock -> in_transit
