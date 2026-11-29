@@ -30,8 +30,8 @@ begin
 
   assert not has_function_privilege('anon', 'public.ops_edit_piece(uuid, jsonb, text)', 'execute')
      and not has_function_privilege('authenticated', 'public.ops_edit_piece(uuid, jsonb, text)', 'execute')
-     and not has_function_privilege('anon', 'public.stk_edit_options(uuid, text)', 'execute')
-     and not has_function_privilege('authenticated', 'public.stk_edit_options(uuid, text)', 'execute'), 'closed';
+     and not has_function_privilege('anon', 'public.stk_edit_options(uuid, text, text)', 'execute')
+     and not has_function_privilege('authenticated', 'public.stk_edit_options(uuid, text, text)', 'execute'), 'closed';
 
   -- refusals: right, piece, unknown key
   begin perform ops_edit_piece(v_a, '{"size":"17"}', 'ZZ Manager'); assert false, 'manager edited';

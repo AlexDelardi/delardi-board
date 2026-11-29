@@ -2542,7 +2542,8 @@ document.addEventListener("keydown", (e) => {
    `edit_options`). Each answer is the fresh piece detail and the sheet is redrawn from it. The same pieces' manual
    corrections (d.changes, source "manual") join History. Never in training.
    S.pc.ed = { st: { state, v: {client, until, note}, err, busy },
-               fx: { v: {…inputs}, colour, colour0, design, err, busy }, opts, optsBusy, optsErr, q, designs, designsBusy }
+               fx: { v: {…inputs}, colour, colour0, design, err, busy }, opts, optsBusy, optsErr, q, designs, designsBusy,
+               dcols: { model, list } | null   (the colours of the design chosen)}
    ========================================================================= */
 Object.assign(RU, {
   "Editor mode": "Режим редактора",
@@ -2563,6 +2564,8 @@ Object.assign(RU, {
   "Keep this design": "Оставить эту модель",
   "No design found.": "Модель не найдена.",
   "Keep as is": "Оставить как есть",
+  "Choose the colour": "Выберите цвет",
+  "Choose the colour.": "Выберите цвет.",
   "Could not load the colours and designs.": "Не удалось загрузить цвета и модели.",
   "Shipment": "Поставка",
   "Shipped on": "Дата отгрузки",
@@ -2597,18 +2600,16 @@ const dateOf = (x) => (blank(x) ? "" : String(x).slice(0, 10));
 // what the inputs show for a piece, and what a save compares against
 const edCurrent = (p) => ({ serial: p.serial_pending || blank(p.serial) ? "" : p.serial, barcode: p.barcode || "", size: p.size || "",
   price_uzs: p.price_uzs === null || p.price_uzs === undefined ? "" : String(p.price_uzs), shipment: p.shipment || "",
-  shipped_on: dateOf(p.shipped_on), arrived_on: dateOf(p.arrived) });
+  shipped_on: dateOf(p.shipped_on), arrived_on: dateOf(p.arrived_on) });
 function edState(pc) {
   if (!pc.ed) {
     const p = pc.d.piece;
     pc.ed = { st: { state: ED_STATES.find((s) => s !== p.state), v: { client: "", until: "", note: "" }, err: null, busy: false },
-      fx: { v: edCurrent(p), colour: "", colour0: "", design: "", err: null, busy: false },
-      opts: null, optsBusy: false, optsErr: null, q: "", designs: null, designsBusy: false };
+      fx: { v: edCurrent(p), colour: p.variant_id || "", colour0: p.variant_id || "", design: "", err: null, busy: false },
+      opts: null, optsBusy: false, optsErr: null, q: "", designs: null, designsBusy: false, dcols: null };
   }
   return pc.ed;
 }
-// the colour the piece has now, among the colours of its design
-const edColourNow = (p, colours) => (colours.find((c) => (!blank(p.variant_id) && c.variant_id === p.variant_id) || (!blank(p.colour) && c.colour_code === p.colour)) || {}).variant_id || "";
 
 async function loadEditOptions(pc) {
   const ed = pc.ed;
@@ -2617,8 +2618,6 @@ async function loadEditOptions(pc) {
     const o = await api("edit_options", { piece_id: pc.d.piece.piece_id });
     if (!stillHere(pc) || pc.ed !== ed) return;
     ed.opts = o; ed.optsBusy = false;
-    ed.fx.colour0 = edColourNow(pc.d.piece, o.colours || []);
-    ed.fx.colour = ed.fx.colour0;
   } catch (e) {
     if (!stillHere(pc) || pc.ed !== ed) return;
     ed.optsBusy = false; ed.optsErr = tr("Could not load the colours and designs.") + " " + e.message;
@@ -2633,12 +2632,32 @@ async function searchDesigns(pc) {
     const o = await api("edit_options", { piece_id: pc.d.piece.piece_id, q: ed.q.trim() });
     if (!stillHere(pc) || pc.ed !== ed) return;
     ed.designs = o.designs || [];
-    ed.fx.design = "";
+    ed.fx.design = ""; ed.fx.colour = ed.fx.colour0; ed.dcols = null;
   } catch (e) {
     if (!stillHere(pc) || pc.ed !== ed) return;
     ed.fx.err = e.message;
   }
   ed.designsBusy = false;
+  renderPiece();
+}
+
+// A design was chosen: its colours replace the colour select; a single colour is chosen at once.
+async function chooseDesign(pc, model) {
+  const ed = pc.ed, fx = ed.fx;
+  fx.design = model; fx.err = null; ed.dcols = null;
+  fx.colour = model ? "" : fx.colour0;
+  renderPiece();
+  if (!model) return;
+  try {
+    const o = await api("edit_options", { piece_id: pc.d.piece.piece_id, model_id: model });
+    if (!stillHere(pc) || pc.ed !== ed || fx.design !== model) return;
+    const list = o.design_colours || [];
+    ed.dcols = { model, list };
+    if (list.length === 1) fx.colour = list[0].variant_id;
+  } catch (e) {
+    if (!stillHere(pc) || pc.ed !== ed || fx.design !== model) return;
+    fx.err = e.message;
+  }
   renderPiece();
 }
 
@@ -2708,10 +2727,13 @@ function fieldsBlock(pc, ed, p) {
       oninput: (ev) => { fx.v[k] = ev.target.value; } }, extra)));
   const date = (k) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
     el("input", { type: "date", id: "pe-" + EDITOR_ID[k], value: fx.v[k], oninput: (ev) => { fx.v[k] = ev.target.value; }, onchange: (ev) => { fx.v[k] = ev.target.value; } }));
-  const colours = (o && o.colours) || [];
-  const colour = el("select", { id: "pe-colour", disabled: !o || fx.design ? true : null, onchange: (ev) => { fx.colour = ev.target.value; } },
-    !o ? [el("option", { value: "", text: tr("Loading…") })]
-      : [fx.colour0 ? null : el("option", { value: "", text: tr("Keep as is") })].concat(colours.map((c) =>
+  // the colours of the chosen design once they are here, else those of the piece's own design
+  const wait = !o || (fx.design && !(ed.dcols && ed.dcols.model === fx.design));
+  const colours = fx.design ? (ed.dcols ? ed.dcols.list : []) : (o && o.colours) || [];
+  const lead = fx.design ? (colours.length === 1 ? null : tr("Choose the colour")) : fx.colour0 ? null : tr("Keep as is");
+  const colour = el("select", { id: "pe-colour", disabled: wait ? true : null, onchange: (ev) => { fx.colour = ev.target.value; } },
+    wait ? [el("option", { value: "", text: tr("Loading…") })]
+      : [lead ? el("option", { value: "", text: lead }) : null].concat(colours.map((c) =>
         el("option", { value: c.variant_id, selected: c.variant_id === fx.colour ? true : null, text: tr(c.colour_name_en || c.colour_code || c.variant_id) }))));
   const designs = ed.designs || [];
   return el("form", { class: "pc-form", id: "pc-edit-fields", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitEditFields(); } },
@@ -2729,7 +2751,7 @@ function fieldsBlock(pc, ed, p) {
           onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); searchDesigns(pc); } } }),
         el("button", { type: "button", class: "btn", id: "pe-design-go", disabled: ed.designsBusy ? true : null, onclick: () => searchDesigns(pc), text: tr("Search") })),
       ed.designs ? (designs.length
-        ? el("select", { id: "pe-design", "aria-label": tr("Move to another design"), onchange: (ev) => { fx.design = ev.target.value; renderPiece(); } },
+        ? el("select", { id: "pe-design", "aria-label": tr("Move to another design"), onchange: (ev) => chooseDesign(pc, ev.target.value) },
           [el("option", { value: "", text: tr("Keep this design") })].concat(designs.map((x) => el("option", { value: x.model_id, selected: x.model_id === fx.design ? true : null,
             text: [x.article, x.model_name].filter((t) => !blank(t)).join(" · ") }))))
         : el("p", { class: "small", id: "pe-design-none", text: tr("No design found.") })) : null),
@@ -2748,8 +2770,10 @@ function changedFields(pc, ed, p) {
     if (k === "price_uzs" && v && !/^\d+$/.test(v)) return { err: tr("The price must be a whole number of soums.") };
     out[k] = v === "" ? null : k === "price_uzs" ? Number(v) : v;
   }
-  if (p.state !== "sold" && fx.design) out.model_id = fx.design;
-  else if (fx.colour && fx.colour !== fx.colour0) out.variant_id = fx.colour;
+  if (p.state !== "sold" && fx.design) {
+    if (!fx.colour) return { err: tr("Choose the colour.") };
+    out.model_id = fx.design; out.variant_id = fx.colour;       // the two together
+  } else if (fx.colour && fx.colour !== fx.colour0) out.variant_id = fx.colour;
   return { fields: out };
 }
 async function submitEditFields() {

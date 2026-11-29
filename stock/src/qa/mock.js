@@ -52,6 +52,8 @@ const EDIT_COLOURS = [{ variant_id: "ZV-WG", colour_code: "WG", colour_name_en: 
   { variant_id: "ZV-RG", colour_code: "RG", colour_name_en: "Rose gold" }];
 // the designs of the piece's brand: every article and model name on file
 const EDIT_DESIGNS = (p) => [...new Map(pieces.filter((q) => q.brand === p.brand).map((q) => [q.article, { model_id: "ZM-" + q.article, article: q.article, model_name: q.model_name, collection: q.collection }])).values()];
+// the colours of a design: a design whose article ends in an odd number has one colour, the others all three
+const designColours = (m) => (m && /[13579]$/.test(m.article) ? EDIT_COLOURS.slice(0, 1) : EDIT_COLOURS).map((c) => Object.assign({}, c));
 function editPiece(raw) {
   const id = str(raw, 40) || "";
   if (!UUID_RE.test(id)) fail(400, "That is not a valid piece reference.");
@@ -114,6 +116,9 @@ function freshPieces() {
         shipped_on: state === "in_transit" ? "2026-11-02" : null,
         first_seen_at: iso(0, 3),
         serial_pending: false,
+        shipment: i % 5 === 0 ? "ZZ-SHIP-" + (i % 9) : null,
+        model_id: "ZM-" + "ZZ-" + brand.slice(3, 5).toUpperCase() + "-" + String(100 + (i % 17)).padStart(4, "0"),
+        variant_id: ["ZV-WG", "ZV-YG", "ZV-RG", null][i % 4],
         model: { metal_keys: ["white_gold"], stone_keys: i % 2 ? ["diamond"] : [], gender: "female", subcategory: null },
       });
     }
@@ -284,7 +289,8 @@ function detail(sess, id) {
   const bought = buyersFor(p);
   const out = {
     piece: Object.assign(row(p), { hold_client_id: p.hold_client_id, hold_until: p.hold_until, state_note: p.state_note,
-      shipped_on: p.shipped_on, first_seen_at: p.first_seen_at }),
+      shipped_on: p.shipped_on, first_seen_at: p.first_seen_at,
+      variant_id: p.variant_id, model_id: p.model_id, shipment: p.shipment, arrived_on: p.arrived }),
     model: p.model ? Object.assign({}, p.model) : null,
     events: (events[id] || []).map((e) => Object.assign({}, e)),
     changes: (changes[id] || []).map((c) => Object.assign({}, c)),   // ops_piece_changes, newest first
@@ -728,13 +734,14 @@ function handle(body) {
       if ("model_id" in f) {
         const m = EDIT_DESIGNS(p).find((d) => d.model_id === f.model_id);
         if (!m) fail(409, "That design was not found.");
-        if (!("variant_id" in f) && EDIT_COLOURS.length !== 1) fail(409, "Choose the colour.");
-        log("design", p.article, m.article); p.article = m.article; p.model_name = m.model_name;
+        if (!("variant_id" in f) && designColours(m).length !== 1) fail(409, "Choose the colour.");
+        if (!("variant_id" in f)) f.variant_id = designColours(m)[0].variant_id;
+        log("design", p.article, m.article); Object.assign(p, { article: m.article, model_name: m.model_name, model_id: m.model_id });
       }
       if ("variant_id" in f) {
-        const c = EDIT_COLOURS.find((x) => x.variant_id === f.variant_id);
+        const c = ("model_id" in f ? designColours(EDIT_DESIGNS(p).find((d) => d.model_id === f.model_id)) : EDIT_COLOURS).find((x) => x.variant_id === f.variant_id);
         if (!c) fail(409, "That colour is not a colour of this design.");
-        log("colour", p.colour, c.colour_code); p.colour = c.colour_code;
+        log("colour", p.colour, c.colour_code); Object.assign(p, { colour: c.colour_code, variant_id: c.variant_id });
       }
       if (!(changes[p.piece_id] || []).some((c) => c.at === at)) fail(409, "Nothing to change.");
       return [200, detail(s, p.piece_id)];
@@ -743,7 +750,8 @@ function handle(body) {
       session(body.token, "edit");
       const p = editPiece(body.piece_id);
       const q = String(str(body.q, 80) || "").toLowerCase();
-      return [200, { colours: EDIT_COLOURS.map((c) => Object.assign({}, c)), designs: q.length < 2 ? [] : EDIT_DESIGNS(p).filter((d) => (d.article + " " + d.model_name).toLowerCase().includes(q)) }];
+      const m = EDIT_DESIGNS(p).find((d) => d.model_id === str(body.model_id, 80));
+      return [200, { colours: EDIT_COLOURS.map((c) => Object.assign({}, c)), designs: q.length < 2 ? [] : EDIT_DESIGNS(p).filter((d) => (d.article + " " + d.model_name).toLowerCase().includes(q)), design_colours: m ? designColours(m) : [] }];
     }
     // ops_arrive: a piece in transit arrives; a piece with a temporary serial needs its serial (409 verbatim otherwise)
     if (action === "arrive") {

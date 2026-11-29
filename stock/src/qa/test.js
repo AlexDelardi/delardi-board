@@ -2385,12 +2385,24 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.fill("#pe-design-q", "zz-");
     await page.click("#pe-design-go");
     await page.waitForSelector("#pe-design option[value^='ZM-']", { state: "attached" });
-    check("editor design: the search asks edit_options with the text", editCalls("edit_options").pop().q === "zz-" && (await page.$$eval("#pe-design option[value^='ZM-']", (ns) => ns.length)) >= 1);
-    const dsg = await page.$eval("#pe-design option[value^='ZM-']", (n) => n.value);
-    await page.selectOption("#pe-design", dsg);
+    check("editor design: the search asks edit_options with the text", editCalls("edit_options").pop().q === "zz-" && (await page.$$eval("#pe-design option[value^='ZM-']", (ns) => ns.length)) >= 2);
+    const dsgs = (await page.$$eval("#pe-design option[value^='ZM-']", (ns) => ns.map((n) => n.value))).filter((v) => v !== other.model_id);
+    const multi = dsgs.find((v) => !/[13579]$/.test(v)), single = dsgs.find((v) => /[13579]$/.test(v));
+    await page.selectOption("#pe-design", multi);
+    await page.waitForFunction(() => document.querySelectorAll("#pe-colour option").length === 4 && !document.querySelector("#pe-colour").disabled);
+    check("editor design: a chosen design asks for its colours (edit_options with model_id) and fills the colour select", editCalls("edit_options").pop().model_id === multi
+      && (await page.$$eval("#pe-colour option", (ns) => ns.map((n) => n.textContent.trim()))).join() === "Choose the colour,White gold,Yellow gold,Rose gold" && await page.$eval("#pe-colour", (n) => n.value) === "");
+    n0 = editCalls("edit_piece").length;
     await page.click("#pe-fields-submit");
-    await page.waitForFunction(() => /Choose the colour/.test((document.querySelector("#pe-fields-err") || {}).textContent || ""));
-    check("editor design: model_id is sent, and the server's words are shown", editCalls("edit_piece").pop().fields.model_id === dsg && !("variant_id" in editCalls("edit_piece").pop().fields));
+    check("editor design: several colours and none chosen sends nothing and says so, in the block", editCalls("edit_piece").length === n0 && (await page.textContent("#pe-fields-err")).trim() === "Choose the colour." && !!(await page.$("#pc-edit-fields #pe-fields-err:not([hidden])")));
+    await page.selectOption("#pe-design", single);
+    await page.waitForFunction(() => document.querySelectorAll("#pe-colour option").length === 1 && !document.querySelector("#pe-colour").disabled);
+    check("editor design: a design with one colour has it chosen", await page.$eval("#pe-colour", (n) => n.value) === "ZV-WG");
+    await page.click("#pe-fields-submit");
+    await page.waitForFunction(() => /ZZ-EDT-NONE|ZZ-[A-Z]{2}-/.test(document.querySelector("#pc-facts").textContent) && !document.querySelector("#pe-design"));
+    const c5 = editCalls("edit_piece").pop();
+    check("editor design: model_id and variant_id are sent together, and the sheet is redrawn", c5.fields.model_id === single && c5.fields.variant_id === "ZV-WG" && Object.keys(c5.fields).length === 2 && other.model_id === single && other.variant_id === "ZV-WG", JSON.stringify(c5));
+    check("history: the design and colour changes are lines", /Design: .* → /.test(await page.textContent("#pc-history")) && /Colour: .* → WG/.test(await page.textContent("#pc-history")));
     // a piece that is sold: three inputs, no Status block
     const sold = pieceOf("sold");
     await openId(page, sold.piece_id);
@@ -2435,6 +2447,29 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await openId(tr2.page, mock.trainPieces[0].piece_id);
     check("editor rights: no switch in training", !(await tr2.page.$("#pc-editor-switch")));
     await tr2.ctx.close();
+  });
+
+  await run("piece panel: Editor mode, current values", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const editCalls = (a) => mock.calls.filter((c) => c.action === a);
+    const sp = pieceOf("in_stock", (p) => p.shipment && p.arrived && p.barcode);
+    await openId(page, sp.piece_id);
+    await page.click("#pc-editor-switch");
+    check("editor values: the shipment and the arrival date come from the piece", await page.$eval("#pe-shipment", (n) => n.value) === sp.shipment && await page.$eval("#pe-arrived", (n) => n.value) === sp.arrived);
+    await page.waitForFunction(() => !document.querySelector("#pe-colour").disabled);
+    check("editor values: the colour is the piece's variant", await page.$eval("#pe-colour", (n) => n.value) === sp.variant_id);
+    await page.fill("#pe-barcode", "ZZ-BC-1");
+    await page.click("#pe-fields-submit");
+    await page.waitForFunction(() => /ZZ-BC-1/.test(document.querySelector("#pc-facts").textContent));
+    check("editor values: an unchanged shipment, date and colour are not sent", JSON.stringify(editCalls("edit_piece").pop().fields) === JSON.stringify({ barcode: "ZZ-BC-1" }));
+    await page.fill("#pe-shipment", "");
+    await page.fill("#pe-arrived", "");
+    await page.click("#pe-fields-submit");
+    await page.waitForFunction(() => document.querySelector("#pe-shipment").value === "" && /Shipment: ZZ-SHIP/.test(document.querySelector("#pc-history").textContent));
+    check("editor values: an emptied shipment and date are sent as null", JSON.stringify(editCalls("edit_piece").pop().fields) === JSON.stringify({ shipment: null, arrived_on: null }) && sp.shipment === null);
+    check("editor values: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
   });
 
   // ------------------------------------------- table tools: sort and column checklists

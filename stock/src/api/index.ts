@@ -28,7 +28,7 @@
 //
 // v12 — 30 Nov 2026. Editor mode: a login with the edit right (can_edit_stock and can_manage_stock) changes a piece's
 // status by hand (`edit_state`, ops_edit_state), corrects its fields (`edit_piece`, ops_edit_piece) and asks for the
-// colours and designs it may be moved to (`edit_options`, stk_edit_options). `rights` gains `edit`.
+// colours and designs it may be moved to (`edit_options`, stk_edit_options). `rights` gains `edit`. `edit_options` also takes `model_id` and answers `design_colours`.
 //
 // The source of this function lives in the repository at stock/src/api/index.ts
 // and the contract the page relies on in stock/src/api/README.md. Deploying is
@@ -535,7 +535,9 @@ async function handle(req: Request, body: Record<string, unknown>) {
     const id = uuid(body.piece_id, "piece");
     const raw = body.q === null || body.q === undefined ? "" : String(body.q);
     if (raw.trim().length > 80) throw new HttpErr(400, "q can be at most 80 characters.");
-    return await rpc("stk_edit_options", { p_piece: id, p_q: str(raw, 80) });
+    const model = body.model_id === null || body.model_id === undefined ? "" : String(body.model_id);
+    if (model.trim().length > 80) throw new HttpErr(400, "model_id can be at most 80 characters.");
+    return await rpc("stk_edit_options", { p_piece: id, p_q: str(raw, 80), p_model: str(model, 80) });
   }
 
   // --------------------------------------------------------------- training

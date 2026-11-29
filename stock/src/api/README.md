@@ -96,7 +96,8 @@ from one IP in an hour → `429`. Wrong passcode → `401`; a login without `vie
 ### `piece {token, piece_id}` — view
 →
 ```
-{ piece: { …the list row…, hold_client_id, hold_until, state_note, shipped_on, first_seen_at },
+{ piece: { …the list row…, hold_client_id, hold_until, state_note, shipped_on, first_seen_at,
+           variant_id, model_id, shipment, arrived_on },   // the last four: the values the editor corrects (null when empty)
   model: { metal_keys: [], stone_keys: [], gender, subcategory },
   client_name,          // only with the crm right; absent otherwise
   events: [ { at, from_state, to_state, reason, ref_kind, ref_id, actor, note, ticket_id, ticket_no } ],   // newest first
@@ -137,9 +138,14 @@ A value is text (trimmed, at most 200 characters, else `400`), `null`, or for `p
 field. Calls `ops_edit_piece(piece, fields, <login name>)`; its refusals → `409` verbatim.
 → the fresh detail, exactly as `piece` returns it.
 
-### `edit_options {token, piece_id, q?}` — edit
-The colours and designs the piece can be corrected to. `q`: optional text, at most 80 characters (`400`).
-Calls `stk_edit_options(piece, q)`. → `{ colours: [...], designs: [...] }`.
+### `edit_options {token, piece_id, q?, model_id?}` — edit
+The colours and designs the piece can be corrected to. `q`: optional text, at most 80 characters (`400`). `model_id`:
+optional design id, at most 80 characters (`400`).
+Calls `stk_edit_options(piece, q, model_id)`.
+→ `{ colours: [{variant_id, colour_code, colour_name_en}], designs: [{model_id, article, model_name, collection}], design_colours: [...] }`.
+`colours` are the colours of the piece's own design; `designs` are the brand's designs matching `q` (two characters or more).
+`design_colours` are the colours of the design `model_id` in the same shape and sort order; it is `[]` when `model_id` is
+left out, unknown, or a design of another brand.
 
 ### `origin {token, piece_id}` — view
 Where the piece came from and how it is identified. Unknown piece → `404`. Without the `cost` right the
