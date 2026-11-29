@@ -1,6 +1,6 @@
 # One upload file for stock: in stock, in transit, to order — and photos by the team
 
-Draft for Alex, 29 Nov 2026. Not approved yet.
+Approved by Alex, 29 Nov 2026.
 
 ## Why
 Today new stock gets into the tools in three ways that depend on Alex or Claude: pieces in transit are loaded by
