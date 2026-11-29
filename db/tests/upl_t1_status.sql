@@ -113,7 +113,8 @@ begin
     jsonb_build_object('row', 3, 'colibri', '{"Бренд":"Zz Upl","Артикул":"ZZ-UPL-B","Размер":"17"}'::jsonb, 'extra', '{"status":"В пути","shipment":"ZZ-SHIP-4"}'::jsonb)));
   res := stk_import(f, 'Alex', false);
   assert (res->'summary'->>'error')::int = 2 and (res->'summary'->>'pending')::int = 0, format('unclear serial-less: %s', res->'summary');
-  assert res->'rows'->0->'errors' = '[{"code":"no_design"}]'::jsonb, format('unknown reference: %s', res->'rows'->0);
+  -- (an unknown reference creates its design from the row since upl_2; without a category it cannot)
+  assert res->'rows'->0->'errors' = '[{"code":"design_needs_category"}]'::jsonb, format('unknown reference: %s', res->'rows'->0);
   assert res->'rows'->1->'errors' = '[{"code":"colour_unclear"}]'::jsonb, format('two colours, none given: %s', res->'rows'->1);
   n := (select count(*) from ops_upload_pending);
   begin perform stk_import(f, 'Alex', true); assert false, 'unclear serial-less rows loaded';
