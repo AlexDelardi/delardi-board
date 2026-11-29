@@ -1,7 +1,7 @@
 // A stand-in for access-api, for the page's tests. Everything in it is invented.
 // It keeps people, their rights, the change history and a login log in memory, and answers as the real function does.
 const RIGHTS = ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_export_crm", "can_import_crm", "can_view_catalogue", "can_manage_catalogue",
-  "can_view_sales", "can_post_sales", "can_void_sales", "can_refund_sales", "can_manage_till", "can_view_stock", "can_manage_stock", "can_view_cost", "can_view_performance",
+  "can_view_sales", "can_post_sales", "can_void_sales", "can_refund_sales", "can_manage_till", "can_view_stock", "can_manage_stock", "can_edit_stock", "can_view_cost", "can_view_performance",
   "can_use_floor_tasks", "can_use_backoffice_tasks", "can_manage_tasks", "can_view_sensitive", "can_view_email_suggestions", "can_manage_access", "can_view_logins", "can_view_board"];
 const PASSCODES = { demo: "Tessa Boss", nolog: "Peter Peek", rep: "Rita Rep" };
 const NO_ACCESS = "This account does not have access to the Access tool.";

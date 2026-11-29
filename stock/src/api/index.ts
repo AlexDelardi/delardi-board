@@ -11,8 +11,8 @@
 //      board_users on every call. Without the CRM view right a login sees a
 //      held piece's client by reference only (no name).
 //   3. Reads are the stk_* database functions. The only writes to real stock are
-//      ops_set_state, ops_arrive, ops_resolve_review, stk_import and stk_diff_decide, which check manage_stock
-//      themselves; their refusals (raise exception, SQLSTATE P0001) come back
+//      ops_set_state, ops_arrive, ops_edit_state, ops_edit_piece, ops_resolve_review, stk_import and stk_diff_decide, which check manage_stock
+//      (ops_edit_state and ops_edit_piece the edit right as well) themselves; their refusals (raise exception, SQLSTATE P0001) come back
 //      as 409 with the sentence verbatim, because they are written for the screen.
 //
 // Cost, purchase price, landed cost and margin leave through one action only,
@@ -25,6 +25,10 @@
 //
 // v11 — 29 Nov 2026. `arrive` marks a piece in transit as arrived (ops_arrive), with the serial when the
 // piece does not have one yet. The upload carries pieces in transit and new designs inside `import`'s rows.
+//
+// v12 — 30 Nov 2026. Editor mode: a login with the edit right (can_edit_stock and can_manage_stock) changes a piece's
+// status by hand (`edit_state`, ops_edit_state), corrects its fields (`edit_piece`, ops_edit_piece) and asks for the
+// colours and designs it may be moved to (`edit_options`, stk_edit_options). `rights` gains `edit`.
 //
 // The source of this function lives in the repository at stock/src/api/index.ts
 // and the contract the page relies on in stock/src/api/README.md. Deploying is
@@ -39,6 +43,9 @@ const SESSION_HOURS = 8;
 const MAX_FAILS_PER_HOUR = 10;
 const STATES = ["in_transit", "in_stock", "reserved", "booked_out", "damaged", "sold", "not_received"];
 const SETTABLE = ["in_stock", "reserved", "booked_out", "damaged"];
+// Editor mode: the states a login with the edit right can put a piece in by hand, and the fields it can correct.
+const EDIT_STATES = ["in_transit", "in_stock", "reserved", "booked_out", "damaged", "not_received"];
+const EDIT_FIELDS = ["serial", "barcode", "size", "price_uzs", "shipment", "shipped_on", "arrived_on", "variant_id", "model_id"];
 // Training mode (stk_train_*): made-up pieces in two made-up stores, with the transfer state.
 const TRAIN_STATES = ["in_stock", "reserved", "booked_out", "damaged", "in_transfer"];
 // The columns the table can be sorted by, and those with a checklist of values (training adds the store).
@@ -171,24 +178,25 @@ function clientIp(req: Request) {
   return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
 }
 
-interface Rights { view: boolean; manage: boolean; crm: boolean; cost: boolean }
-type Need = "view" | "manage" | "cost";
+interface Rights { view: boolean; manage: boolean; edit: boolean; crm: boolean; cost: boolean }
+type Need = "view" | "manage" | "edit" | "cost";
 
 interface Session {
   name: string;
   rights: Rights;
 }
 
-const RIGHT_COLUMNS = "can_view_stock,can_manage_stock,can_view_crm,can_view_cost";
+const RIGHT_COLUMNS = "can_view_stock,can_manage_stock,can_edit_stock,can_view_crm,can_view_cost";
 const NO_ACCESS = "This account does not have access to Stock.";
 const NEED_MESSAGES: Record<Need, string> = {
   view: "Your account cannot look up stock.",
   manage: "Your account cannot change stock.",
+  edit: "Your account cannot edit stock records.",
   cost: "Your account cannot see cost.",
 };
 
 function rightsOf(u: Record<string, unknown>): Rights {
-  return { view: !!u.can_view_stock, manage: !!u.can_manage_stock, crm: !!u.can_view_crm, cost: !!u.can_view_cost };
+  return { view: !!u.can_view_stock, manage: !!u.can_manage_stock, edit: !!u.can_edit_stock && !!u.can_manage_stock, crm: !!u.can_view_crm, cost: !!u.can_view_cost };
 }
 
 async function requireStock(token: unknown, need?: Need): Promise<Session> {
@@ -314,10 +322,12 @@ function noteIn(v: unknown): string | null {
 }
 
 // A state change as the page sends it (set_state and train_set_state): {state, note?, client_id?, until?}.
-async function stateChangeIn(body: Record<string, unknown>) {
+// Editor mode (edit_state) allows more states (`allowed`) and always wants a note (`noteRequired`).
+async function stateChangeIn(body: Record<string, unknown>, allowed: string[] = SETTABLE, noteRequired = false) {
   const state = str(body.state, 40);
-  if (!state || !SETTABLE.includes(state)) throw new HttpErr(400, `state must be one of ${SETTABLE.join(", ")}.`);
+  if (!state || !allowed.includes(state)) throw new HttpErr(400, `state must be one of ${allowed.join(", ")}.`);
   const note = noteIn(body.note);
+  if (noteRequired && !note) throw new HttpErr(400, "Write why the status is changed.");
   if (state === "booked_out" && !note) throw new HttpErr(400, "Write who has it and why.");
   if (state === "damaged" && !note) throw new HttpErr(400, "Write what is wrong.");
   const rawClient = body.client_id === null || body.client_id === undefined ? "" : String(body.client_id);
@@ -477,6 +487,55 @@ async function handle(req: Request, body: Record<string, unknown>) {
     const serial = str(body.serial, 80);
     await rpc("ops_arrive", { p_piece: id, p_actor: sess.name, p_serial: serial });
     return await pieceDetail(sess, id);
+  }
+
+  // ------------------------------------------------------------- edit right
+  // Editor mode (can_edit_stock and can_manage_stock). The database functions check the right again; refusals
+  // come back as 409, verbatim. Each returns the piece detail, as `piece` does.
+  if (action === "edit_state") {
+    const sess = await requireStock(body.token, "edit");
+    const id = uuid(body.piece_id, "piece");
+    const c = await stateChangeIn(body, EDIT_STATES, true);
+    await rpc("ops_edit_state", {
+      p_piece: id, p_state: c.state, p_actor: sess.name, p_note: c.note, p_client: c.client, p_until: c.until,
+    });
+    return await pieceDetail(sess, id);
+  }
+
+  // Corrections to a piece's fields. Only the keys ops_edit_piece reads; null (or empty) clears a field.
+  if (action === "edit_piece") {
+    const sess = await requireStock(body.token, "edit");
+    const id = uuid(body.piece_id, "piece");
+    const raw = body.fields;
+    if (raw === null || raw === undefined || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new HttpErr(400, "fields must be an object.");
+    }
+    const given = raw as Record<string, unknown>;
+    const keys = Object.keys(given);
+    if (keys.length === 0) throw new HttpErr(400, "Say which fields to change.");
+    const p: Record<string, unknown> = {};
+    for (const k of keys) {
+      if (!EDIT_FIELDS.includes(k)) throw new HttpErr(400, `Unknown field: ${k}.`);
+      const v = given[k];
+      if (v === null) p[k] = null;
+      else if (typeof v === "string") {
+        if (v.trim().length > 200) throw new HttpErr(400, `${k} can be at most 200 characters.`);
+        p[k] = v.replace(NUL_RE, "").trim();
+      } else if (typeof v === "number" && k === "price_uzs" && Number.isFinite(v)) p[k] = v;
+      else throw new HttpErr(400, `${k} must be text${k === "price_uzs" ? " or a number" : ""}.`);
+    }
+    await rpc("ops_edit_piece", { p_piece: id, p, p_actor: sess.name });
+    return await pieceDetail(sess, id);
+  }
+
+  // The colours and designs the piece's fields can be corrected to, narrowed by the text `q`.
+  // stk_edit_options checks no right: the edit right is required here.
+  if (action === "edit_options") {
+    await requireStock(body.token, "edit");
+    const id = uuid(body.piece_id, "piece");
+    const raw = body.q === null || body.q === undefined ? "" : String(body.q);
+    if (raw.trim().length > 80) throw new HttpErr(400, "q can be at most 80 characters.");
+    return await rpc("stk_edit_options", { p_piece: id, p_q: str(raw, 80) });
   }
 
   // --------------------------------------------------------------- training
