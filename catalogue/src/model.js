@@ -216,6 +216,7 @@ function valueNode(key, a) {
 }
 
 /* ---------------------------------------------------------------- the page */
+const CHIP_STOCK = { transit: "In transit", order: "To order", out: "Sold out" };
 function renderModel() {
   const M = S.model;
   if (!M || (!M.data && !M.error)) return [el("div", { class: "mp-skel" }, [el("div", { class: "skel" }), el("div", { class: "skel" })])];
@@ -224,7 +225,7 @@ function renderModel() {
   if (!variants.length) return [el("div", { class: "empty", text: tr("TBC") })];
   // The colour on screen: the one asked for in the address, else the first in stock, else the first.
   const want = parseHash().params.get("v");
-  const v = variants.find((x) => x.variant_id === want) || variants.find((x) => x.in_stock) || variants.find((x) => x.qty_transit > 0) || variants[0];
+  const v = variants.find((x) => x.variant_id === want) || variants.find((x) => x.in_stock) || variants.find((x) => x.qty_transit > 0) || variants.find((x) => x.to_order) || variants[0];
   const A = attrsFor(variants, v, m);
   const val = (k) => (A[k] && A[k].value) || null;
 
@@ -244,10 +245,10 @@ function renderModel() {
   const switcher = variants.length > 1 ? el("div", { class: "mp-colours", role: "group", "aria-label": tr("Colours") }, variants.map((x) => {
     const code = (x.colour_code || "").toUpperCase();
     return el("a", {
-      class: "chip mp-colour" + (x.in_stock || x.qty_transit > 0 ? "" : " out"), href: "#/model/" + encodeURIComponent(m.model_id) + "?v=" + encodeURIComponent(x.variant_id),
+      class: "chip mp-colour" + (availOf(x) === "out" ? " out" : ""), href: "#/model/" + encodeURIComponent(m.model_id) + "?v=" + encodeURIComponent(x.variant_id),
       "aria-pressed": x === v ? "true" : "false", "aria-current": x === v ? "true" : null,
       onclick: (e) => { e.preventDefault(); try { history.replaceState(null, "", e.currentTarget.getAttribute("href")); } catch (err) { /* ignore */ } render(); },
-    }, [el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") }), colourName(x), x.in_stock ? null : el("span", { class: "cnt", text: (x.qty_transit > 0 ? tr("In transit") : tr("Sold out")).toLowerCase() })]);
+    }, [el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") }), colourName(x), x.in_stock ? null : el("span", { class: "cnt", text: tr(CHIP_STOCK[availOf(x)]).toLowerCase() })]);
   })) : null;
 
   // ---- the crucial facts
@@ -311,12 +312,20 @@ function renderModel() {
   const transitLine = transit.length && !S.client
     ? el("span", { class: "mp-transit", text: [tr("{n} in transit", { n: transit.length }), tSizes.length && !v.in_stock ? tr("Sizes") + ": " + tSizes.join(", ") : null,
         shipped.length ? tr("Shipped {date}", { date: shipped.join(", ") }) : null].filter(Boolean).join(" · ") }) : null;
+  // v19 (30 Nov 2026): a colour marked "to order" with no piece says To order; one with pieces keeps today's view and adds a line.
+  const avail = availOf(v);
+  const toOrder = avail === "order";
+  const orderSizes = v.to_order && v.order_sizes ? String(v.order_sizes) : null;
+  const orderLine = v.to_order && avail === "in" ? el("span", { class: "mp-order", text: tr("Can also be ordered") + (orderSizes ? ": " + tr("sizes {s}", { s: orderSizes }) : "") }) : null;
   const stock = v.in_stock
     ? el("div", { class: "mp-stock" }, [el("span", { class: "stock in", text: tr("In stock") }),
         S.client ? null : el("span", { text: tr(pieces.length === 1 ? "{n} piece" : "{n} pieces", { n: pieces.length || v.qty_stock }) }),
-        sizes.length ? el("span", { text: tr("Sizes") + ": " + sizes.join(", ") }) : null, transitLine])
+        sizes.length ? el("span", { text: tr("Sizes") + ": " + sizes.join(", ") }) : null, transitLine, orderLine])
     : transit.length
     ? el("div", { class: "mp-stock" }, [el("span", { class: "stock transit", text: tr("In transit") }), transitLine])
+    : toOrder
+    ? el("div", { class: "mp-stock" }, [el("span", { class: "stock order", text: tr("To order") }),
+        orderSizes ? el("span", { class: "mp-order", text: tr("Sizes to order: {s}", { s: orderSizes }) }) : null])
     : el("div", { class: "mp-stock" }, [el("span", { class: "stock out", text: tr("Sold out") }),
         v.arrival_years && v.arrival_years.length && !S.client ? el("span", { text: tr("Arrived") + ": " + v.arrival_years.join(", ") }) : null]);
 
@@ -328,7 +337,7 @@ function renderModel() {
       el("h1", { class: "mp-title", text: title }),
       el("div", { class: "mp-sub" }, [sub, el("span", { class: "ref", text: " · " + tr("Ref.") + " " + v.variant_id })]),
       switcher,
-      el("div", { class: "mp-price" + (v.in_stock ? "" : " out"), text: price || (transit.length && !v.in_stock ? tr("Price when it arrives") : "") }),
+      el("div", { class: "mp-price" + (v.in_stock ? "" : " out"), text: toOrder ? orderPriceLine(v.order_price_uzs, v.order_price_uzs) : price || (transit.length && !v.in_stock ? tr("Price when it arrives") : "") }),
       stock,
       facts,
       el("div", { class: "mp-actions" }, [cartPageButton(m, v), reportButton()]),

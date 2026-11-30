@@ -34,10 +34,28 @@ function build() {
         movement: category === "watch" ? ["automatic", "quartz", "manual"][Math.floor(n / 6) % 3] : null,
         case_mm: category === "watch" ? 36 + (n % 10) : null,
         size_keys: rc === "ring" && inStock ? [ringSize] : [],
-        is_new: false,
+        is_new: false, to_order: false, order_price_min_uzs: null, order_price_max_uzs: null, order_sizes: null,
       });
     }
   }
+  // Invented designs that can be ordered (the database's to_order mark). ZZ0001: no pieces, with an order price;
+  // ZZ0002: no pieces, no order price; ZZ0003: a piece in stock and also orderable; ZZ0004: two colours, only the first orderable.
+  const zz = (id, over) => {
+    const m = { ...models[0], model_id: id, article: id, brand: "Aurelle", category: "jewellery", retail_category: "ring", subcategory: null, collection: "Rivière",
+      model_name: "Zed " + id, gender: "women", material: MATS[0], in_stock: false, qty_stock: 0, qty_transit: 0, price_min_uzs: null, price_max_uzs: null,
+      latest_arrival_year: null, variant_count: 1, completeness: 90, missing_crucial: [], has_unconfirmed: false, image_key: null, colours: null,
+      arrival_years: [], brand_raw: ["Aurelle"], metal_keys: ["white_gold"], stone_keys: ["diamond"], movement: null, case_mm: null, size_keys: [],
+      to_order: true, order_price_min_uzs: null, order_price_max_uzs: null, order_sizes: null, ...over };
+    models.push(m);
+  };
+  zz("ZZ0001", { order_price_min_uzs: 8_000_000, order_price_max_uzs: 8_000_000, order_sizes: "50-60" });
+  zz("ZZ0002", {});
+  zz("ZZ0003", { in_stock: true, qty_stock: 1, price_min_uzs: 20_000_000, price_max_uzs: 20_000_000, size_keys: ["54"], latest_arrival_year: 2026, arrival_years: [2026],
+    order_price_min_uzs: 9_000_000, order_price_max_uzs: 9_000_000, order_sizes: "52-56" });
+  zz("ZZ0004", { variant_count: 2, order_price_min_uzs: 12_000_000, order_price_max_uzs: 12_000_000,
+    colours: [{ variant_id: "ZZ0004-WG", colour_code: "WG", in_stock: false, qty_transit: 0, to_order: true, order_price_uzs: 12_000_000, order_sizes: "14-18" },
+      { variant_id: "ZZ0004-YG", colour_code: "YG", in_stock: false, qty_transit: 0, to_order: false, order_price_uzs: null, order_sizes: null }] });
+  for (const m of models) m.avail_rank = m.in_stock ? 0 : m.qty_transit > 0 ? 1 : m.to_order ? 2 : 3;
   for (const m of models) m._search = [m.model_id, m.article, m.brand, m.collection, m.model_name, m.material, m.retail_category, m.category, `SN${m.model_id}`].join(" ").toLowerCase();
   return models;
 }
@@ -76,14 +94,15 @@ function reference() {
    A model-level stand-in for the server's variant-consistent matcher — enough to
    drive the UI (facet counts, chips, hydration, pills), not a copy of its logic. */
 const szKey = (s) => "sz_" + crypto.createHash("md5").update("ring|" + s).digest("hex");
-const availOf = (m) => (m.in_stock ? "boutique" : m.qty_transit > 0 ? "transit" : "out");
+// "order" matches any marked design (with or without pieces); "out" is sold out and not marked.
+const availMatch = (m, a) => (a === "boutique" ? m.in_stock : a === "transit" ? !m.in_stock && m.qty_transit > 0 : a === "order" ? m.to_order : !m.in_stock && !m.qty_transit && !m.to_order);
 const presenceOf = (m) => ((m.stone_keys || []).length ? "with_stones" : m.category === "jewellery" ? "without_stones" : "unspecified");
 const sizesOf = (m) => (m.retail_category === "ring" ? (m.size_keys || []).map(szKey) : []);
 const caseOf = (m) => (m.category === "watch" ? (m.case_mm != null ? m.case_mm : "unspecified") : null);
 function normF(b) {
   const f = b.filters || {};
   const o = {
-    availability: ["all", "boutique", "transit", "out"].includes(f.availability) ? f.availability : "all",
+    availability: ["all", "boutique", "transit", "order", "out"].includes(f.availability) ? f.availability : "all",
     category: ["watch", "jewellery", "accessory"].includes(f.category) ? f.category : null,
     types: arr(f.types), brands: arr(f.brands), collections: arr(f.collections).filter((c) => c && typeof c === "object"),
     materials: arr(f.materials), stone_types: arr(f.stone_types), movements: arr(f.movements),
@@ -103,7 +122,7 @@ function normF(b) {
 }
 function matchV2(m, F, skip) {
   const on = (k) => skip !== k;
-  if (on("availability") && F.availability !== "all" && availOf(m) !== F.availability) return false;
+  if (on("availability") && F.availability !== "all" && !availMatch(m, F.availability)) return false;
   if (on("category") && F.category && m.category !== F.category) return false;
   if (on("types") && F.types.length && !F.types.includes(m.retail_category)) return false;
   if (on("brands") && F.brands.length && !F.brands.includes(m.brand)) return false;
@@ -127,9 +146,10 @@ function matchV2(m, F, skip) {
   return true;
 }
 const V2CMP = {
-  newest: (x, y) => (y.in_stock - x.in_stock) || (y.qty_transit - x.qty_transit) || (y.latest_arrival_year - x.latest_arrival_year) || x.brand.localeCompare(y.brand) || x.model_id.localeCompare(y.model_id),
+  newest: (x, y) => (x.avail_rank - y.avail_rank) || (y.qty_transit - x.qty_transit) || (y.latest_arrival_year - x.latest_arrival_year) || x.brand.localeCompare(y.brand) || x.model_id.localeCompare(y.model_id),
   brand: (x, y) => x.brand.localeCompare(y.brand) || x.model_id.localeCompare(y.model_id),
-  price_asc: (x, y) => x.price_min_uzs - y.price_min_uzs, price_desc: (x, y) => y.price_max_uzs - x.price_max_uzs,
+  price_asc: (x, y) => (x.price_min_uzs ?? Infinity) === (y.price_min_uzs ?? Infinity) ? 0 : (x.price_min_uzs ?? Infinity) < (y.price_min_uzs ?? Infinity) ? -1 : 1,
+  price_desc: (x, y) => (y.price_max_uzs ?? -1) - (x.price_max_uzs ?? -1),
   reference: (x, y) => x.model_id.localeCompare(y.model_id), completeness: (x, y) => x.completeness - y.completeness,
 };
 function v2list(b) {
@@ -140,7 +160,7 @@ function v2list(b) {
     filter_version: 2, total: r.length, limit, offset, adjustments: [], revision: "0".repeat(32), normalised_filters: F,
     rows: r.slice(offset, offset + limit).map((m) => ({
       model_id: m.model_id, matched_variant_ids: m.colours ? m.colours.map((c) => c.variant_id) : [m.model_id],
-      preferred_variant_id: m.colours ? m.colours[0].variant_id : m.model_id, eligible_attributes: {}, eligible_availability: [availOf(m)],
+      preferred_variant_id: m.colours ? m.colours[0].variant_id : m.model_id, eligible_attributes: {}, eligible_availability: { boutique: !!m.in_stock, transit: m.qty_transit > 0, order: !!m.to_order },
     })),
   };
 }
@@ -167,7 +187,7 @@ function v2facets(b) {
   const sizeVals = []; const sseen = new Set();
   for (const m of MODELS) for (const s of sizesOf(m)) if (!sseen.has(s)) { sseen.add(s); sizeVals.push({ sz: s, label: (m.size_keys || [])[sizesOf(m).indexOf(s)] }); }
   const facets = [
-    group("availability", "single", true, ["all", "boutique", "transit", "out"].map((v) => ({ value: v, selected: F.availability === v, match: (m) => v === "all" || availOf(m) === v }))),
+    group("availability", "single", true, ["all", "boutique", "transit", "order", "out"].map((v) => ({ value: v, selected: F.availability === v, match: (m) => v === "all" || availMatch(m, v) }))),
     group("category", "single", true, ["jewellery", "watch", "accessory"].map((v) => ({ value: v, selected: F.category === v, match: (m) => m.category === v }))),
     group("types", "multi", true, types.filter((t) => !F.category || TYPES.some(([cat, rc]) => rc === t && cat === F.category)).map((v) => ({ value: v, selected: F.types.includes(v), match: (m) => m.retail_category === v }))),
     group("sizes", "multi", jewelCtx, sizeVals.map((s) => ({ value: s.sz, selected: F.sizes.includes(s.sz), match: (m) => sizesOf(m).includes(s.sz), metadata: { kind: "ring_size", value: s.label, product_type: "ring", system: "unspecified", unit: null, provenance: ["boutique"] } }))),
@@ -192,7 +212,8 @@ function list(b) {
   const cs = arr(b.collections); if (cs.length) r = r.filter((m) => cs.includes(m.collection));
   const gs = arr(b.genders); if (gs.length) r = r.filter((m) => gs.includes(m.gender));
   if (b.stock === "in") r = r.filter((m) => m.in_stock || m.qty_transit > 0);
-  if (b.stock === "out") r = r.filter((m) => !m.in_stock && !m.qty_transit);
+  if (b.stock === "out") r = r.filter((m) => !m.in_stock && !m.qty_transit && !m.to_order);
+  if (b.stock === "order") r = r.filter((m) => m.to_order);
   if (b.stock === "transit") r = r.filter((m) => m.qty_transit > 0);
   if (b.incomplete) r = r.filter((m) => m.missing_crucial.length);
   if (b.price_min) r = r.filter((m) => m.price_max_uzs >= b.price_min);
@@ -208,9 +229,10 @@ function list(b) {
   for (const w of String(b.q || "").toLowerCase().split(/\s+/).filter(Boolean)) r = r.filter((m) => m._search.includes(w));
   const s = b.sort || "newest";
   const cmp = {
-    newest: (x, y) => (y.in_stock - x.in_stock) || (y.qty_transit - x.qty_transit) || (y.latest_arrival_year - x.latest_arrival_year) || x.brand.localeCompare(y.brand) || x.model_id.localeCompare(y.model_id),
+    newest: (x, y) => (x.avail_rank - y.avail_rank) || (y.qty_transit - x.qty_transit) || (y.latest_arrival_year - x.latest_arrival_year) || x.brand.localeCompare(y.brand) || x.model_id.localeCompare(y.model_id),
     brand: (x, y) => x.brand.localeCompare(y.brand) || x.model_id.localeCompare(y.model_id),
-    price_asc: (x, y) => x.price_min_uzs - y.price_min_uzs, price_desc: (x, y) => y.price_max_uzs - x.price_max_uzs,
+    price_asc: (x, y) => (x.price_min_uzs ?? Infinity) === (y.price_min_uzs ?? Infinity) ? 0 : (x.price_min_uzs ?? Infinity) < (y.price_min_uzs ?? Infinity) ? -1 : 1,
+  price_desc: (x, y) => (y.price_max_uzs ?? -1) - (x.price_max_uzs ?? -1),
     reference: (x, y) => x.model_id.localeCompare(y.model_id), completeness: (x, y) => x.completeness - y.completeness,
   }[s];
   r.sort(cmp);
@@ -248,9 +270,10 @@ function attrsOf(m, first) {
 function model(b) {
   const m = MODELS.find((x) => x.model_id === b.model_id);
   if (!m) return [404, { error: "That model is not in the catalogue." }];
-  const vs = (m.colours || [{ variant_id: m.model_id, colour_code: null, in_stock: m.in_stock }]).map((c, i) => ({
+  const vs = (m.colours || [{ variant_id: m.model_id, colour_code: null, in_stock: m.in_stock, to_order: m.to_order, order_price_uzs: m.order_price_min_uzs, order_sizes: m.order_sizes }]).map((c, i) => ({
+    to_order: !!c.to_order, order_price_uzs: c.order_price_uzs == null ? null : c.order_price_uzs, order_sizes: c.order_sizes || null,
     variant_id: c.variant_id, colour_code: c.colour_code, colour_name_en: c.colour_code ? { WG: "White gold", YG: "Yellow gold", PG: "Rose gold" }[c.colour_code] : null,
-    colour_name_ru: null, material: m.material, in_stock: c.in_stock, qty_stock: c.in_stock ? 1 : 0, price_uzs: m.price_min_uzs + i * 1_000_000, arrival_years: m.arrival_years,
+    colour_name_ru: null, material: m.material, in_stock: c.in_stock, qty_stock: c.in_stock ? 1 : 0, price_uzs: m.price_min_uzs == null ? null : m.price_min_uzs + i * 1_000_000, arrival_years: m.arrival_years,
     description_ru: "Описание из Colibri.", description_en: null, found_online: i === 0, confidence: i === 0 ? "high" : null, sources: i === 0 ? ["https://www.example.com/piece"] : [],
     conflicts: null, notes: null, sort_order: i + 1,
     pieces: c.in_stock ? [{ serial: "SN" + m.model_id + i, size: m.retail_category === "ring" ? (m.size_keys[0] || "54") : null, price_uzs: m.price_min_uzs + i * 1_000_000 }] : [],

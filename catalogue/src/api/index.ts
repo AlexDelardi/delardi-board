@@ -59,6 +59,12 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 // v18 — 29 Nov 2026. A design the upload created is marked new (cat_models.is_new): `is_new` comes with
 // every list card and the model page, and `clear_new {model_id}` (catalogue owner) takes the mark off.
 //
+// v19 — 30 Nov 2026. To order. A design can be marked orderable (cat_models.to_order, cat_variants.to_order): the
+// list rows carry to_order and the order price range (order_price_min_uzs / order_price_max_uzs, null = price on
+// request), the colours carry to_order, order_price_uzs and order_sizes, and the colour dots carry to_order.
+// stock = "order" lists the marked designs; stock = "out" leaves them out; "newest" sorts by avail_rank (in stock,
+// in transit, to order, the rest) before the arrival date.
+//
 // The source lives in the repository at catalogue/src/api/index.ts and is kept
 // identical to the deployed function.
 
@@ -78,14 +84,14 @@ const MAX_PHOTO_BYTES = 2_000_000;
 const CATEGORIES = ["watch", "jewellery", "accessory"];
 const RETAIL = ["ring", "necklace", "earrings", "bracelet", "cufflinks", "watch", "strap", "clasp", "bracelet_element"];
 const GENDERS = ["women", "men", "unisex"];
-const STOCK = ["in", "out", "all", "transit"];
+const STOCK = ["in", "out", "all", "transit", "order"];
 const REPORT_STATUSES = ["open", "fixed", "rejected"];
 const METALS = ["white_gold", "yellow_gold", "rose_gold", "gold", "platinum", "silver", "steel", "titanium", "ceramic", "carbon", "aluminium", "rubber", "leather"];
 const STONES = ["diamond", "lab_diamond", "sapphire", "emerald", "ruby", "rubellite", "tsavorite", "tanzanite", "topaz", "amethyst", "pearl", "mother_of_pearl", "opal", "turquoise", "malachite", "lapis", "onyx", "agate", "crystal"];
 const MOVEMENTS = ["automatic", "quartz", "manual"];
 const SORTS: Record<string, string> = {
   // v7 (27 Nov 2026): by the real arrival date of the pieces in stock (cat_refresh_arrival_dates), then the year.
-  newest: "in_stock.desc,latest_arrival_date.desc.nullslast,latest_arrival_year.desc.nullslast,brand.asc,model_id.asc",
+  newest: "avail_rank.asc,latest_arrival_date.desc.nullslast,latest_arrival_year.desc.nullslast,brand.asc,model_id.asc",
   brand: "brand.asc,collection.asc.nullslast,model_name.asc.nullslast,model_id.asc",
   price_asc: "price_min_uzs.asc.nullslast,model_id.asc",
   price_desc: "price_max_uzs.desc.nullslast,model_id.asc",
@@ -96,12 +102,12 @@ const LIST_COLUMNS = [
   "model_id", "article", "brand", "category", "retail_category", "subcategory", "collection", "model_name",
   "gender", "material", "name_en", "name_ru", "in_stock", "qty_stock", "qty_transit", "price_min_uzs", "price_max_uzs",
   "latest_arrival_year", "variant_count", "completeness", "missing_crucial", "has_unconfirmed", "image_key",
-  "metal_keys", "stone_keys", "movement", "case_mm", "is_new",
+  "metal_keys", "stone_keys", "movement", "case_mm", "is_new", "to_order", "order_price_min_uzs", "order_price_max_uzs",
 ].join(",");
 const VARIANT_COLUMNS = [
   "variant_id", "colour_code", "colour_name_en", "colour_name_ru", "material", "in_stock", "qty_stock", "qty_transit",
   "price_uzs", "arrival_years", "description_ru", "description_en", "found_online", "confidence", "sources",
-  "conflicts", "notes", "sort_order",
+  "conflicts", "notes", "sort_order", "to_order", "order_price_uzs", "order_sizes",
 ].join(",");
 
 const CORS: Record<string, string> = {
@@ -268,7 +274,9 @@ function listFilters(body: Record<string, unknown>): string[] {
   const stock = enumOrNull(body.stock, STOCK, "stock") ?? "all";
   // v4 (26 Oct 2026): pieces shipped by the brand but not in Colibri yet count as available ("in transit").
   if (stock === "in") f.push("or=(in_stock.is.true,qty_transit.gt.0)");
-  if (stock === "out") f.push("in_stock=is.false", "qty_transit=eq.0");
+  // v19: a design marked to order is not sold out.
+  if (stock === "out") f.push("in_stock=is.false", "qty_transit=eq.0", "to_order=is.false");
+  if (stock === "order") f.push("to_order=is.true");
   if (stock === "transit") f.push("qty_transit=gt.0");
   if (body.incomplete === true) f.push("missing_crucial=neq.{}");
   const pmin = Number(body.price_min), pmax = Number(body.price_max);
@@ -390,9 +398,9 @@ if (body.filter_version === 2 || action === "facets") {
     const colours: Record<string, unknown[]> = {};
     if (ids.length) {
       const vs = await select(
-        `cat_variants?model_id=in.${inList(ids)}&select=model_id,variant_id,colour_code,in_stock,qty_transit&order=sort_order`,
+        `cat_variants?model_id=in.${inList(ids)}&select=model_id,variant_id,colour_code,in_stock,qty_transit,to_order&order=sort_order`,
       );
-      for (const v of vs) (colours[v.model_id] ??= []).push({ variant_id: v.variant_id, colour_code: v.colour_code, in_stock: v.in_stock, qty_transit: v.qty_transit });
+      for (const v of vs) (colours[v.model_id] ??= []).push({ variant_id: v.variant_id, colour_code: v.colour_code, in_stock: v.in_stock, qty_transit: v.qty_transit, to_order: v.to_order });
     }
     return { total, offset, limit, rows: (rows as Record<string, unknown>[]).map((r) => ({ ...r, colours: colours[r.model_id as string] ?? null })) };
   }

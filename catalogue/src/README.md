@@ -95,3 +95,13 @@ page and its API can be read side by side. It is deployed from Supabase, not
 from this repository.
 
 **No key and no catalogue data, ever, in this repository.**
+
+### v19 — To order (30 Nov 2026)
+
+A design can be marked orderable in the database (`cat_models.to_order`, `cat_variants.to_order`), with no piece in stock needed.
+
+- **`list` rows** gain `to_order`, `order_price_min_uzs` and `order_price_max_uzs` (null when no order price: the page says "Price on request"). Colour dots also carry `to_order`.
+- **`model` colours** gain `to_order`, `order_price_uzs` and `order_sizes` (free text such as "50-60").
+- **`list` filter `stock`** takes a fifth value, `order`: the marked designs, with or without pieces. `stock = "out"` leaves marked designs out. In filter version 2 the same is `filters.availability = "order"` (answered by the database function; the page needs no extra call).
+- **Sort `newest`** starts with `avail_rank` (0 in stock, 1 in transit, 2 to order, 3 the rest) instead of `in_stock`.
+- **Page:** the Stock filter and its chips read All, In stock, In transit, To order, Sold out (URL `stock=order` on filter version 1, `avail=order` on version 2). A card is "To order" when the design is marked and has nothing in stock or in transit; it shows the order price, or "Price on request", behind the same eye button as other prices. A marked colour with pieces keeps its usual view and adds the line "Can also be ordered" (with its sizes to order when set).

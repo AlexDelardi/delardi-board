@@ -109,6 +109,12 @@ const RU = {
   "In stock": "В наличии",
   "Sold out": "Нет в наличии",
   "In transit": "В пути",
+  "To order": "Под заказ",
+  "to order": "под заказ",
+  "Price on request": "Цена по запросу",
+  "Sizes to order: {s}": "Размеры под заказ: {s}",
+  "Can also be ordered": "Также можно заказать",
+  "sizes {s}": "размеры {s}",
   "{n} in transit": "{n} в пути",
   "Shipped {date}": "Отправлено {date}",
   "Price when it arrives": "Цена после поступления",
@@ -277,6 +283,16 @@ function fmtUZS(n) {
 }
 // Like fmtUZS but always shows the number (for filter pills), ignoring the hide-amounts toggle.
 const fmtAmt = (n) => Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " UZS");
+// What a design is on a card and in the page header: in stock, in transit, to order (marked, with nothing in stock or on its way) or sold out.
+// The same fields come on a colour (variant), so the design page asks it of a colour too.
+const availOf = (m) => (m.in_stock ? "in" : m.qty_transit > 0 ? "transit" : m.to_order ? "order" : "out");
+// A design to order shows its order price, or "Price on request" when it has none; the eye hides both like any price.
+function orderPriceLine(min, max) {
+  if (S.hide) return "•••";
+  if (!min && !max) return tr("Price on request");
+  if (min === max || !max) return fmtUZS(min || max);
+  return tr("from {p}", { p: fmtUZS(min) });
+}
 function priceLine(m) {
   if (!m.price_min_uzs && !m.price_max_uzs) return "";
   if (S.hide) return "•••";
@@ -375,7 +391,7 @@ function filtersFrom(params) {
     types: params.getAll("type").filter((t) => TYPES[t]),
     collections: params.getAll("collection"),
     genders: params.getAll("gender").filter((g) => GENDERS[g]),
-    stock: ["in", "out", "transit"].includes(params.get("stock")) ? params.get("stock") : "all",
+    stock: ["in", "out", "transit", "order"].includes(params.get("stock")) ? params.get("stock") : "all",
     q: params.get("q") || "",
     pmin: pr[0],
     pmax: pr[1],
@@ -744,14 +760,15 @@ function renderCollections(brandSel) {
 }
 
 /* -------------------------------------------------------------------- list */
+const CARD_STOCK = { in: "In stock", transit: "In transit", order: "To order", out: "Sold out" };
 function card(m) {
   // v8 (26 Oct 2026): a model shipped by the brand but not in Colibri yet is "in transit", not sold out.
-  const transit = !m.in_stock && m.qty_transit > 0;
-  const out = !m.in_stock && !transit;
+  const avail = availOf(m);
+  const out = avail === "out";
   const dots = (m.colours && m.colours.length > 1) ? el("div", { class: "dots", "aria-label": tr("Colours") }, m.colours.map((c) => {
     const code = (c.colour_code || "").toUpperCase();
     const name = COLOUR_NAMES[code] ? COLOUR_NAMES[code][LANG === "ru" ? 1 : 0] : (c.colour_code || "");
-    return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (c.in_stock || c.qty_transit > 0 ? "" : " out"), title: name });
+    return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (c.in_stock || c.qty_transit > 0 || c.to_order ? "" : " out"), title: name });
   })) : null;
   const tbc = m.missing_crucial && m.missing_crucial.length;
   const link = el("a", { class: "card" + (out ? " out" : ""), href: "#/model/" + encodeURIComponent(m.model_id) }, [
@@ -765,8 +782,10 @@ function card(m) {
       el("div", { class: "ref", text: tr("Ref.") + " " + m.article }),
       dots,
       el("div", { class: "row" }, [
-        el("span", { class: "price", text: priceLine(m) }),
-        el("span", { class: "stock " + (out ? "out" : transit ? "transit" : "in"), text: out ? tr("Sold out") : transit ? tr("In transit") : tr("In stock") }),
+        avail === "order"
+          ? el("span", { class: "price", "data-order-price": "1", text: orderPriceLine(m.order_price_min_uzs, m.order_price_max_uzs) })
+          : el("span", { class: "price", text: priceLine(m) }),
+        el("span", { class: "stock " + avail, text: tr(CARD_STOCK[avail]) }),
       ]),
     ]),
   ]);
@@ -830,6 +849,7 @@ function listTitle(f) {
   if (f.q) return tr("Search: “{q}”", { q: f.q });
   if (f.stock === "in") return tr("Everything in stock");
   if (f.stock === "transit") return tr("In transit");
+  if (f.stock === "order") return tr("To order");
   return tr("Catalogue");
 }
 function renderList() {
@@ -967,7 +987,7 @@ function renderSheet() {
     el("header", {}, [el("h2", { text: tr("Filters") }), el("button", { class: "btn", type: "button", onclick: () => closeSheet(), text: tr("Close") })]),
     el("div", { class: "scroll" }, [
       el("div", { class: "phone-only" }, [grp(tr("Sort"), el("div", { class: "chiprow" }, SORTS.map(([k, l]) => chip(tr(l), f.sort === k, () => { f.sort = k; rerender(); }))))]),
-      grp(tr("Stock"), el("div", { class: "chiprow" }, [["all", "All"], ["in", "In stock"], ["transit", "In transit"], ["out", "Sold out"]].map(([k, l]) => chip(tr(l), f.stock === k, () => { f.stock = k; rerender(); })))),
+      grp(tr("Stock"), el("div", { class: "chiprow" }, [["all", "All"], ["in", "In stock"], ["transit", "In transit"], ["order", "To order"], ["out", "Sold out"]].map(([k, l]) => chip(tr(l), f.stock === k, () => { f.stock = k; rerender(); })))),
       grp(tr("Category"), el("div", { class: "chiprow" }, CAT_ORDER.filter((c) => by[c]).map((c) => chip(catName(c), f.category === c, () => {
         f.category = f.category === c ? null : c;
         f.types = f.types.filter((t) => !f.category || TYPES[t].cat === f.category); rerender();
@@ -1069,13 +1089,13 @@ function applyTheme() {
      * matching is variant-consistent, done on the server;
      * the filter sheet shows live counts from the `facets` action, ruled-out
        options greyed, groups that do not apply hidden;
-     * availability (all/boutique/transit/out), stone presence (with/without/
+     * availability (all/boutique/transit/order/out), stone presence (with/without/
        unspecified), discrete case diameters and typed sizes replace the v1 stock
        toggle, no-stones box, case range and plain sizes.
    The v2 `list` returns matches as model ids only, so the display rows are hydrated
    through the v1 `list` (ids=…), reusing every card unchanged. */
 function v2on() { return !!(S.ref && S.ref.capabilities && S.ref.capabilities.filter_version === 2); }
-const AVAIL_NAMES = { all: ["All", "Все"], boutique: ["In stock", "В наличии"], transit: ["In transit", "В пути"], out: ["Sold out", "Нет в наличии"] };
+const AVAIL_NAMES = { all: ["All", "Все"], boutique: ["In stock", "В наличии"], transit: ["In transit", "В пути"], order: ["To order", "Под заказ"], out: ["Sold out", "Нет в наличии"] };
 const PRESENCE_NAMES = { with_stones: ["With stones", "С камнями"], without_stones: ["No stones", "Без камней"], unspecified: ["Unspecified", "Не указано"] };
 const nmL = (map, k) => (map[k] ? map[k][LANG === "ru" ? 1 : 0] : k);
 const V2_GROUP_ORDER = ["availability", "category", "types", "sizes", "brands", "collections", "materials", "stone_presence", "stone_types", "movements", "case_diameters_mm", "genders"];
@@ -1108,10 +1128,11 @@ function toV2(f) {
   o.incomplete = !!f.incomplete;
   o.price_min_uzs = f.price_min_uzs != null ? f.price_min_uzs : (f.pmin ? Math.round(f.pmin) : null);
   o.price_max_uzs = f.price_max_uzs != null ? f.price_max_uzs : (f.pmax ? Math.round(f.pmax) : null);
-  if (["all", "boutique", "transit", "out"].includes(f.availability)) o.availability = f.availability;
+  if (["all", "boutique", "transit", "order", "out"].includes(f.availability)) o.availability = f.availability;
   else if (f.stock === "in") o.availability = "boutique";
   else if (f.stock === "out") o.availability = "out";
   else if (f.stock === "transit") o.availability = "transit";
+  else if (f.stock === "order") o.availability = "order";
   if (["with_stones", "without_stones", "unspecified"].includes(f.stone_presence)) o.stone_presence = f.stone_presence;
   else if (f.noStones) o.stone_presence = "without_stones";
   o.collections = (f.collections || []).map((c) => (c && typeof c === "object" ? { brand: c.brand, collection: c.collection }
@@ -1155,7 +1176,7 @@ function filtersFromV2(params) {
   o.sizes = params.getAll("size").filter((s) => SZ_RE.test(s));
   o.case_diameters_mm = params.getAll("case").map(Number).filter((n) => n >= 10 && n <= 70);
   o.case_unspecified = params.get("casex") === "1";
-  o.availability = ["boutique", "transit", "out"].includes(params.get("avail")) ? params.get("avail") : "all";
+  o.availability = ["boutique", "transit", "order", "out"].includes(params.get("avail")) ? params.get("avail") : "all";
   o.stone_presence = ["with_stones", "without_stones", "unspecified"].includes(params.get("stonep")) ? params.get("stonep") : null;
   o.q = params.get("q") || "";
   const num = (v) => { const n = Number(String(v || "").replace(/[^\d]/g, "")); return Number.isFinite(n) && n > 0 ? Math.round(n) : null; };
@@ -1214,6 +1235,7 @@ function listTitleV2(o) {
   if (o.q) return tr("Search: “{q}”", { q: o.q });
   if (o.availability === "boutique") return tr("Everything in stock");
   if (o.availability === "transit") return tr("In transit");
+  if (o.availability === "order") return tr("To order");
   return tr("Catalogue");
 }
 function pillsForV2(o, set) {
