@@ -2186,26 +2186,24 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
 
     // statuses the file cannot use
     await page.setInputFiles("#imp-file", await makeUpload(page, "statuses.xlsx", [
-      { "Бренд": "Zz Atelier", "Артикул": "ZZ-AT-0100", "Серийный номер": "ZZ.ST.0001", "Статус": "Под заказ" },
       { "Бренд": "Zz Atelier", "Артикул": "ZZ-AT-0100", "Серийный номер": "ZZ.ST.0002", "Статус": "Lost" },
       { "Бренд": "Zz Atelier", "Артикул": "ZZ-ZZ-9999", "Статус": "В пути", "Поставка": "ZZ-SHIP-0002" },
       { "Бренд": "Zz Atelier", "Артикул": "ZZ-ZZ-9998", "Статус": "В пути", "Поставка": "ZZ-SHIP-0002", "Категория": "brooch" },
       { "Бренд": "Zz Atelier", "Артикул": "ZZ-ZZ-9997", "Серийный номер": "ZZ.ST.0003" }]));
     await page.waitForSelector("#imp-blocked");
     rs = await impRows(page);
-    check("errors: To order is not available yet", rs[0].msgs.join() === "\"To order\" is not available yet.", rs[0].msgs.join("|"));
-    check("errors: a status the page does not know", rs[1].msgs.join() === "Status: write «В наличии», «В пути» or leave it empty.", rs[1].msgs.join("|"));
-    check("errors: a new design without a category", rs[2].msgs.join() === "The Catalogue does not have this design yet. Fill in the category (Категория) to create it.", rs[2].msgs.join("|"));
-    check("errors: a category the Catalogue does not know", rs[3].msgs.join() === "The category is not one the Catalogue knows (ring, necklace, earrings, bracelet, cufflinks, watch, strap, clasp).", rs[3].msgs.join("|"));
-    check("waiting: a row with a serial and no category says how to create the design", rs[4].tags[0] === "Waiting for the piece"
-      && rs[4].msgs.join() === "The Catalogue does not have this design yet. Fill in the category to create it; without one the row is kept and applied when the piece arrives from Colibri.", rs[4].msgs.join("|"));
+    check("errors: a status the page does not know", rs[0].msgs.join() === "Status: write «В наличии», «В пути», «Под заказ», «Снят с заказа» or leave it empty.", rs[0].msgs.join("|"));
+    check("errors: a new design without a category", rs[1].msgs.join() === "The Catalogue does not have this design yet. Fill in the category (Категория) to create it.", rs[1].msgs.join("|"));
+    check("errors: a category the Catalogue does not know", rs[2].msgs.join() === "The category is not one the Catalogue knows (ring, necklace, earrings, bracelet, cufflinks, watch, strap, clasp).", rs[2].msgs.join("|"));
+    check("waiting: a row with a serial and no category says how to create the design", rs[3].tags[0] === "Waiting for the piece"
+      && rs[3].msgs.join() === "The Catalogue does not have this design yet. Fill in the category to create it; without one the row is kept and applied when the piece arrives from Colibri.", rs[3].msgs.join("|"));
     // every new code has its words, in both languages
-    const CODES = ["bad_status", "status_later", "no_shipment", "design_needs_category", "bad_category", "design_exists", "design_id_taken", "no_design", "design_unclear", "colour_unclear", "temp_serial"];
+    const CODES = ["bad_status", "order_has_serial", "no_shipment", "design_needs_category", "bad_category", "design_exists", "design_id_taken", "no_design", "design_unclear", "colour_unclear", "temp_serial"];
     const words = await page.evaluate((codes) => { const out = {}; for (const l of ["en", "ru"]) { setLang(l); out[l] = codes.map((c) => IMPORT_ERR[c] ? IMPORT_ERR[c]({}) : null); } setLang("en");
       out.wait = ["no_design", "design_unclear", "colour_unclear", "bad_category", "design_exists", "design_id_taken"].map((c) => IMPORT_PENDING[c] || null); return out; }, CODES);
     check("codes: every new error code has an English text", words.en.every((t, i) => t && t !== CODES[i] && /[a-z]/i.test(t)), JSON.stringify(words.en));
     check("codes: and a Russian one", words.ru.every((t, i) => t && /[а-яё]/i.test(t) && t !== words.en[i]), JSON.stringify(words.ru));
-    check("codes: the agreed English for the reference and status codes", words.en[1] === "\"To order\" is not available yet."
+    check("codes: the agreed English for the reference and status codes", words.en[1] === "A to-order row is a design, not a piece: leave the serial number empty."
       && words.en[5] === "This reference already exists under another spelling of the brand or reference. Check the row." && words.en[6] === "This reference is already used by another design. Check the row.", JSON.stringify(words.en));
     check("codes: a temporary number in the serial column says so", words.en[10] === "This is a temporary number, not a serial number. Leave the serial empty or enter the real one."
       && words.ru[10] === "Это временный номер, а не серийный. Оставьте серийный номер пустым или впишите настоящий.", JSON.stringify([words.en[10], words.ru[10]]));
@@ -2213,6 +2211,70 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const ruWait = await page.evaluate(() => Object.values(IMPORT_PENDING).every((t) => Object.prototype.hasOwnProperty.call(RU, t)));
     check("codes: every waiting reason has a Russian pair", ruWait);
     check("import statuses: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------- the upload: To order / Off order rows (catalogue to order, task 5)
+  await run("import: to order, off order", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/import" });
+    await page.waitForSelector("#imp-file", { state: "attached" });
+    const known = mock.pieces[0];
+    const file = await makeUpload(page, "to_order.xlsx", [
+      { "Бренд": known.brand, "Артикул": known.article, "Статус": "Под заказ", "Код цвета": "ZZ1", "Цена продажи, долл": 1000, "Размер": "52, 54" },
+      { "Бренд": "Zz Orderhouse", "Артикул": "ZZ-OR-0001", "Статус": "Под заказ", "Категория": "кольцо" },
+      { "Бренд": known.brand, "Артикул": known.article, "Статус": "Снят с заказа", "Код цвета": "ZZ2" }]);
+    await page.setInputFiles("#imp-file", file);
+    await page.waitForSelector("#imp-rows");
+    const sent = mock.calls.filter((c) => c.action === "import").pop();
+    check("order: the status words are sent as typed, without a serial", sent.rows[0].extra.status === "Под заказ" && sent.rows[2].extra.status === "Снят с заказа" && !("Серийный номер" in sent.rows[0].colibri), JSON.stringify(sent.rows[0]));
+    let rs = await impRows(page);
+    check("order: a to-order row is tagged To order, with its price and sizes", rs[0].tags.join() === "To order" && rs[0].cls === "imp-order"
+      && rs[0].msgs.includes("Order price 12 500 000 so'm.") && rs[0].msgs.includes("Sizes to order: 52, 54"), JSON.stringify(rs[0]));
+    check("order: a new design is tagged New design, and a price left empty is Price on request", rs[1].tags.join() === "To order,New design" && rs[1].msgs.includes("Price on request")
+      && rs[1].msgs.includes("New brand: Zz Orderhouse. Check the spelling.") && !rs[1].msgs.some((m) => /^Sizes to order/.test(m)), JSON.stringify(rs[1]));
+    check("order: an off-order row is tagged Off order", rs[2].tags.join() === "Off order" && rs[2].cls === "imp-order_off", JSON.stringify(rs[2]));
+    let line = norm(await page.textContent("#imp-summary-line"));
+    check("order: the summary line shows To order and Off order", /(^| · )To order: 2 · Off order: 1( · |$)/.test(line), line);
+    check("order: the file can be loaded", !!(await page.$("#imp-apply")) && !(await page.$("#imp-blocked")));
+    await page.evaluate(() => setLang("ru"));
+    await page.waitForSelector("#imp-rows");
+    rs = await impRows(page);
+    line = norm(await page.textContent("#imp-summary-line"));
+    check("order RU: tags, price lines and summary", rs[0].tags.join() === "Под заказ" && rs[0].msgs.includes("Размеры под заказ: 52, 54") && rs[1].msgs.includes("Цена по запросу")
+      && rs[2].tags.join() === "Снят с заказа" && /Под заказ: 2 · Снято с заказа: 1/.test(line), JSON.stringify(rs) + line);
+    await page.evaluate(() => setLang("en"));
+
+    // the errors
+    await page.setInputFiles("#imp-file", await makeUpload(page, "to_order_bad.xlsx", [
+      { "Бренд": known.brand, "Артикул": known.article, "Серийный номер": "ZZ.OR.0001", "Статус": "Под заказ" },
+      { "Бренд": known.brand, "Артикул": known.article, "Статус": "Под заказ", "Поставка": "ZZ-SHIP-0003", "Код цвета": "ZZ3" },
+      { "Бренд": "Zz Orderhouse", "Артикул": "ZZ-OR-9999", "Статус": "Снят с заказа" },
+      { "Бренд": known.brand, "Артикул": known.article, "Статус": "Под заказ", "Код цвета": "ZZ4" },
+      { "Бренд": known.brand, "Артикул": known.article, "Статус": "Под заказ", "Код цвета": "ZZ4" }]));
+    await page.waitForSelector("#imp-blocked");
+    rs = await impRows(page);
+    check("order errors: a serial on a to-order row", rs[0].msgs.join() === "A to-order row is a design, not a piece: leave the serial number empty.", rs[0].msgs.join("|"));
+    check("order errors: a shipment on a to-order row", rs[1].msgs.join() === "A to-order row has no shipment.", rs[1].msgs.join("|"));
+    check("order errors: off order for a design the Catalogue does not have", rs[2].msgs.join() === "This design is not in the Catalogue, so there is nothing to take off order.", rs[2].msgs.join("|"));
+    check("order errors: one colour named twice", rs[3].msgs.join() === "This colour is named by more than one to-order row in the file." && rs[4].msgs.join() === rs[3].msgs.join(), rs[3].msgs.join("|"));
+    const words = await page.evaluate(() => { const out = {}; for (const l of ["en", "ru"]) { setLang(l); out[l] = ["order_has_serial", "order_has_shipment", "order_not_found", "order_repeated"].map((c) => IMPORT_ERR[c] ? IMPORT_ERR[c]({}) : null); } setLang("en"); return out; });
+    check("order errors: Russian pairs", words.ru.every((t, i) => t && /[а-яё]/i.test(t) && t !== words.en[i]) && words.ru[1] === "В строке «Под заказ» не бывает поставки.", JSON.stringify(words.ru));
+    check("order errors: status_later is gone", await page.evaluate(() => !("status_later" in IMPORT_ERR)));
+
+    // the guide
+    const guide = await page.evaluate(() => ({ steps: document.querySelector("#imp-guide-steps").textContent, rules: document.querySelector("#imp-guide-rules").textContent, cols: document.querySelector("#imp-guide-cols").textContent }));
+    check("guide: the status rule names the four values", ["«В наличии»", "«В пути»", "«Под заказ»", "«Снят с заказа»"].every((w) => guide.rules.includes(w)), guide.rules);
+    check("guide: a to-order row is a design, not a piece", /to-order row \(«Под заказ»\) is a design, not a piece/.test(guide.rules) && /Price on request/.test(guide.rules) && /sizes that can be ordered/.test(guide.rules), guide.rules);
+    check("guide: the serial may be empty for a piece in transit and for a to-order row", /Only a piece in transit and a to-order row may leave it empty\./.test(guide.steps), guide.steps);
+    check("guide: nothing says To order is unavailable", !/not available yet/.test(guide.steps + guide.rules + guide.cols), guide.rules);
+    check("guide: the status column describes all four", ["«Под заказ»", "«Снят с заказа»"].every((w) => guide.cols.includes(w)), guide.cols);
+    await page.evaluate(() => setLang("ru"));
+    const ru = await page.evaluate(() => document.querySelector("#imp-guide-rules").textContent + document.querySelector("#imp-guide-steps").textContent);
+    check("guide RU: no English left in the order wording", /Снят с заказа/.test(ru) && /Цена по запросу/.test(ru) && !/to-order|not a piece/.test(ru), ru);
+    await page.evaluate(() => setLang("en"));
+    const miss = await page.evaluate(() => ["To order", "Off order", "Price on request", "Sizes to order: {s}", "To order: {n}", "Off order: {n}"].filter((k) => !Object.prototype.hasOwnProperty.call(RU, k)));
+    check("order: every new word has its Russian pair", miss.length === 0, miss.join("|"));
+    check("order: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 
