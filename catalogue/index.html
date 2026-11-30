@@ -962,7 +962,7 @@ const availOf = (m) => (m.in_stock ? "in" : m.qty_transit > 0 ? "transit" : m.to
 function orderPriceLine(min, max) {
   if (S.hide) return "•••";
   if (!min && !max) return tr("Price on request");
-  if (min === max || !max) return fmtUZS(min || max);
+  if (!min || !max || min === max) return fmtUZS(min || max);
   return tr("from {p}", { p: fmtUZS(min) });
 }
 function priceLine(m) {
@@ -2688,13 +2688,13 @@ function renderModel() {
   const avail = availOf(v);
   const toOrder = avail === "order";
   const orderSizes = v.to_order && v.order_sizes ? String(v.order_sizes) : null;
-  const orderLine = v.to_order && avail === "in" ? el("span", { class: "mp-order", text: tr("Can also be ordered") + (orderSizes ? ": " + tr("sizes {s}", { s: orderSizes }) : "") }) : null;
+  const orderLine = v.to_order && (avail === "in" || avail === "transit") ? el("span", { class: "mp-order", text: tr("Can also be ordered") + (orderSizes ? ": " + tr("sizes {s}", { s: orderSizes }) : "") }) : null;
   const stock = v.in_stock
     ? el("div", { class: "mp-stock" }, [el("span", { class: "stock in", text: tr("In stock") }),
         S.client ? null : el("span", { text: tr(pieces.length === 1 ? "{n} piece" : "{n} pieces", { n: pieces.length || v.qty_stock }) }),
         sizes.length ? el("span", { text: tr("Sizes") + ": " + sizes.join(", ") }) : null, transitLine, orderLine])
     : transit.length
-    ? el("div", { class: "mp-stock" }, [el("span", { class: "stock transit", text: tr("In transit") }), transitLine])
+    ? el("div", { class: "mp-stock" }, [el("span", { class: "stock transit", text: tr("In transit") }), transitLine, orderLine])
     : toOrder
     ? el("div", { class: "mp-stock" }, [el("span", { class: "stock order", text: tr("To order") }),
         orderSizes ? el("span", { class: "mp-order", text: tr("Sizes to order: {s}", { s: orderSizes }) }) : null])
@@ -2709,7 +2709,7 @@ function renderModel() {
       el("h1", { class: "mp-title", text: title }),
       el("div", { class: "mp-sub" }, [sub, el("span", { class: "ref", text: " · " + tr("Ref.") + " " + v.variant_id })]),
       switcher,
-      el("div", { class: "mp-price" + (v.in_stock ? "" : " out"), text: toOrder ? orderPriceLine(v.order_price_uzs, v.order_price_uzs) : price || (transit.length && !v.in_stock ? tr("Price when it arrives") : "") }),
+      el("div", { class: "mp-price" + (v.in_stock || toOrder ? "" : " out"), text: toOrder ? orderPriceLine(v.order_price_uzs, v.order_price_uzs) : price || (transit.length && !v.in_stock ? tr("Price when it arrives") : "") }),
       stock,
       facts,
       el("div", { class: "mp-actions" }, [cartPageButton(m, v), reportButton()]),
@@ -3311,12 +3311,15 @@ function selLine(it) {
   if (!D || D.loading) return { it, loading: true };
   if (D.error || !D.data || !D.data.variants || !D.data.variants.length) return { it, error: (D && D.error) || tr("This piece is no longer in the catalogue."), again: !!D.again };
   const { model: m, variants, photos } = D.data;
-  const v = variants.find((x) => x.variant_id === it.v) || variants.find((x) => x.in_stock) || variants.find((x) => x.qty_transit > 0) || variants[0];
+  const v = variants.find((x) => x.variant_id === it.v) || variants.find((x) => x.in_stock) || variants.find((x) => x.qty_transit > 0) || variants.find((x) => x.to_order) || variants[0];
   const A = attrsFor(variants, v, m);
   const code = (v.colour_code || "").toUpperCase();
   const pieces = v.pieces || [];
-  const amounts = (it.v ? pieces : variants.flatMap((x) => (x.in_stock ? x.pieces || [] : []))).map((p) => p.price_uzs).filter(Boolean);
-  if (!amounts.length && v.price_uzs) amounts.push(v.price_uzs);
+  const state = availOf(v);
+  // a design to order is priced by its order price, or not at all
+  const amounts = state === "order" ? [v.order_price_uzs].filter(Boolean)
+    : (it.v ? pieces : variants.flatMap((x) => (x.in_stock ? x.pieces || [] : []))).map((p) => p.price_uzs).filter(Boolean);
+  if (!amounts.length && state !== "order" && v.price_uzs) amounts.push(v.price_uzs);
   const lo = amounts.length ? Math.min(...amounts) : null, hi = amounts.length ? Math.max(...amounts) : null;
   const gold = COLOUR_OF_CODE[code];
   const stones = m.category === "jewellery" ? ((m.stone_keys || []).length ? m.stone_keys.map((k) => nm(STONE_NAMES, k)).join(", ") : tr("No stones")) : null;
@@ -3335,7 +3338,7 @@ function selLine(it) {
     size: m.category === "watch" ? (A.case_diameter_mm ? tr("{n} mm", { n: A.case_diameter_mm.value }) : null) : (sizes.length ? sizes.join(", ") : null),
     sizeLabel: m.category === "watch" ? tr("Case diameter") : tr(sizes.length > 1 ? "Sizes" : "Size"),
     lo, hi,
-    state: v.in_stock ? "in" : v.qty_transit > 0 ? "transit" : "out",
+    state,
     photo: photo ? photoUrl(photo.path_thumb || photo.path_full) : null,
     photoBig: photo ? photoUrl(photo.path_full || photo.path_thumb) : null,
     href: "#/model/" + encodeURIComponent(m.model_id) + (it.v ? "?v=" + encodeURIComponent(it.v) : ""),
@@ -3363,7 +3366,7 @@ function selTotal(lines) {
   const sum = priced.reduce((a, L) => a + L.lo, 0), net = priced.reduce((a, L) => a + netOf(L), 0);
   return { sum, net, off: sum - net, from: priced.some((L) => L.lo !== L.hi) || priced.length < lines.filter((L) => !L.error && !L.loading).length, n: priced.length };
 }
-const STATE_WORD = { in: "In stock", transit: "In transit", out: "Sold out" };
+const STATE_WORD = { in: "In stock", transit: "In transit", order: "To order", out: "Sold out" };
 const today = () => new Date().toLocaleDateString(LOC(), { day: "numeric", month: "long", year: "numeric" });
 
 /* ---------------------------------------------------------------- the page */

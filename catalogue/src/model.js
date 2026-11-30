@@ -316,13 +316,13 @@ function renderModel() {
   const avail = availOf(v);
   const toOrder = avail === "order";
   const orderSizes = v.to_order && v.order_sizes ? String(v.order_sizes) : null;
-  const orderLine = v.to_order && avail === "in" ? el("span", { class: "mp-order", text: tr("Can also be ordered") + (orderSizes ? ": " + tr("sizes {s}", { s: orderSizes }) : "") }) : null;
+  const orderLine = v.to_order && (avail === "in" || avail === "transit") ? el("span", { class: "mp-order", text: tr("Can also be ordered") + (orderSizes ? ": " + tr("sizes {s}", { s: orderSizes }) : "") }) : null;
   const stock = v.in_stock
     ? el("div", { class: "mp-stock" }, [el("span", { class: "stock in", text: tr("In stock") }),
         S.client ? null : el("span", { text: tr(pieces.length === 1 ? "{n} piece" : "{n} pieces", { n: pieces.length || v.qty_stock }) }),
         sizes.length ? el("span", { text: tr("Sizes") + ": " + sizes.join(", ") }) : null, transitLine, orderLine])
     : transit.length
-    ? el("div", { class: "mp-stock" }, [el("span", { class: "stock transit", text: tr("In transit") }), transitLine])
+    ? el("div", { class: "mp-stock" }, [el("span", { class: "stock transit", text: tr("In transit") }), transitLine, orderLine])
     : toOrder
     ? el("div", { class: "mp-stock" }, [el("span", { class: "stock order", text: tr("To order") }),
         orderSizes ? el("span", { class: "mp-order", text: tr("Sizes to order: {s}", { s: orderSizes }) }) : null])
@@ -337,7 +337,7 @@ function renderModel() {
       el("h1", { class: "mp-title", text: title }),
       el("div", { class: "mp-sub" }, [sub, el("span", { class: "ref", text: " · " + tr("Ref.") + " " + v.variant_id })]),
       switcher,
-      el("div", { class: "mp-price" + (v.in_stock ? "" : " out"), text: toOrder ? orderPriceLine(v.order_price_uzs, v.order_price_uzs) : price || (transit.length && !v.in_stock ? tr("Price when it arrives") : "") }),
+      el("div", { class: "mp-price" + (v.in_stock || toOrder ? "" : " out"), text: toOrder ? orderPriceLine(v.order_price_uzs, v.order_price_uzs) : price || (transit.length && !v.in_stock ? tr("Price when it arrives") : "") }),
       stock,
       facts,
       el("div", { class: "mp-actions" }, [cartPageButton(m, v), reportButton()]),

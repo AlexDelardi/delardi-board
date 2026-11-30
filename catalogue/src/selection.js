@@ -164,12 +164,15 @@ function selLine(it) {
   if (!D || D.loading) return { it, loading: true };
   if (D.error || !D.data || !D.data.variants || !D.data.variants.length) return { it, error: (D && D.error) || tr("This piece is no longer in the catalogue."), again: !!D.again };
   const { model: m, variants, photos } = D.data;
-  const v = variants.find((x) => x.variant_id === it.v) || variants.find((x) => x.in_stock) || variants.find((x) => x.qty_transit > 0) || variants[0];
+  const v = variants.find((x) => x.variant_id === it.v) || variants.find((x) => x.in_stock) || variants.find((x) => x.qty_transit > 0) || variants.find((x) => x.to_order) || variants[0];
   const A = attrsFor(variants, v, m);
   const code = (v.colour_code || "").toUpperCase();
   const pieces = v.pieces || [];
-  const amounts = (it.v ? pieces : variants.flatMap((x) => (x.in_stock ? x.pieces || [] : []))).map((p) => p.price_uzs).filter(Boolean);
-  if (!amounts.length && v.price_uzs) amounts.push(v.price_uzs);
+  const state = availOf(v);
+  // a design to order is priced by its order price, or not at all
+  const amounts = state === "order" ? [v.order_price_uzs].filter(Boolean)
+    : (it.v ? pieces : variants.flatMap((x) => (x.in_stock ? x.pieces || [] : []))).map((p) => p.price_uzs).filter(Boolean);
+  if (!amounts.length && state !== "order" && v.price_uzs) amounts.push(v.price_uzs);
   const lo = amounts.length ? Math.min(...amounts) : null, hi = amounts.length ? Math.max(...amounts) : null;
   const gold = COLOUR_OF_CODE[code];
   const stones = m.category === "jewellery" ? ((m.stone_keys || []).length ? m.stone_keys.map((k) => nm(STONE_NAMES, k)).join(", ") : tr("No stones")) : null;
@@ -188,7 +191,7 @@ function selLine(it) {
     size: m.category === "watch" ? (A.case_diameter_mm ? tr("{n} mm", { n: A.case_diameter_mm.value }) : null) : (sizes.length ? sizes.join(", ") : null),
     sizeLabel: m.category === "watch" ? tr("Case diameter") : tr(sizes.length > 1 ? "Sizes" : "Size"),
     lo, hi,
-    state: v.in_stock ? "in" : v.qty_transit > 0 ? "transit" : "out",
+    state,
     photo: photo ? photoUrl(photo.path_thumb || photo.path_full) : null,
     photoBig: photo ? photoUrl(photo.path_full || photo.path_thumb) : null,
     href: "#/model/" + encodeURIComponent(m.model_id) + (it.v ? "?v=" + encodeURIComponent(it.v) : ""),
@@ -216,7 +219,7 @@ function selTotal(lines) {
   const sum = priced.reduce((a, L) => a + L.lo, 0), net = priced.reduce((a, L) => a + netOf(L), 0);
   return { sum, net, off: sum - net, from: priced.some((L) => L.lo !== L.hi) || priced.length < lines.filter((L) => !L.error && !L.loading).length, n: priced.length };
 }
-const STATE_WORD = { in: "In stock", transit: "In transit", out: "Sold out" };
+const STATE_WORD = { in: "In stock", transit: "In transit", order: "To order", out: "Sold out" };
 const today = () => new Date().toLocaleDateString(LOC(), { day: "numeric", month: "long", year: "numeric" });
 
 /* ---------------------------------------------------------------- the page */

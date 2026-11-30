@@ -55,6 +55,8 @@ function build() {
   zz("ZZ0004", { variant_count: 2, order_price_min_uzs: 12_000_000, order_price_max_uzs: 12_000_000,
     colours: [{ variant_id: "ZZ0004-WG", colour_code: "WG", in_stock: false, qty_transit: 0, to_order: true, order_price_uzs: 12_000_000, order_sizes: "14-18" },
       { variant_id: "ZZ0004-YG", colour_code: "YG", in_stock: false, qty_transit: 0, to_order: false, order_price_uzs: null, order_sizes: null }] });
+  // ZZ0005: shipped (in transit) and also orderable
+  zz("ZZ0005", { qty_transit: 2, order_price_min_uzs: 8_000_000, order_price_max_uzs: 8_000_000, order_sizes: "50-60" });
   for (const m of models) m.avail_rank = m.in_stock ? 0 : m.qty_transit > 0 ? 1 : m.to_order ? 2 : 3;
   for (const m of models) m._search = [m.model_id, m.article, m.brand, m.collection, m.model_name, m.material, m.retail_category, m.category, `SN${m.model_id}`].join(" ").toLowerCase();
   return models;

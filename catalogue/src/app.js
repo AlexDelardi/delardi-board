@@ -290,7 +290,7 @@ const availOf = (m) => (m.in_stock ? "in" : m.qty_transit > 0 ? "transit" : m.to
 function orderPriceLine(min, max) {
   if (S.hide) return "•••";
   if (!min && !max) return tr("Price on request");
-  if (min === max || !max) return fmtUZS(min || max);
+  if (!min || !max || min === max) return fmtUZS(min || max);
   return tr("from {p}", { p: fmtUZS(min) });
 }
 function priceLine(m) {
