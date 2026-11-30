@@ -42,7 +42,7 @@ export function normaliseFilterRequest(input: unknown) {
     }))].sort();
   }
   f.category = raw.category == null ? null : choice(raw.category, categories, 'category');
-  f.availability = choice(raw.availability === undefined ? 'all' : raw.availability, ['all','boutique','transit','out'], 'availability');
+  f.availability = choice(raw.availability === undefined ? 'all' : raw.availability, ['all','boutique','transit','order','out'], 'availability');
   f.stone_presence = raw.stone_presence == null ? null : choice(raw.stone_presence,['with_stones','without_stones','unspecified'],'stone_presence');
   if (f.stone_types.length && f.stone_presence && f.stone_presence !== 'with_stones') fail('stone_presence');
   const col = raw.collections === undefined ? [] : raw.collections;
