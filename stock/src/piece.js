@@ -347,7 +347,7 @@ function renderPiece() {
       else body.push(el("div", { class: "pc-actions", id: "pc-arrive", role: "group" },
         el("button", { type: "button", class: "btn act", "data-act": "arrive", onclick: () => openForm("arrive"), text: tr("Arrived") })));
     }
-    if (editing()) body.push(...editorBlocks(pc, d, p));       // editor.js: Status by hand, Correct details
+    if (editing()) body.push(...editorBlocks(pc, d, p), photosBlock(pc, d, p));       // editor.js: Status by hand, Correct details; photos.js: Photos
     body.push(el("section", { class: "pc-sec", id: hasManualChanges(d) ? "pc-changes" : null }, el("h3", { class: "lbl", text: tr("History") }),
       el("ul", { class: "pc-list", id: "pc-history" }, historyNodes(d))));
     const open = (d.reviews || []).filter((r) => r.status === "open");

@@ -431,6 +431,15 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 .pc-head #pc-editor-switch { margin-left: auto; min-height: var(--tap); }
 .pc-head #pc-editor-switch[aria-pressed="true"] { background: var(--navy); color: var(--white); }
 .ed-band { margin: 0; padding: 10px 12px; background: var(--navy); color: var(--white); font-size: 13px; font-weight: 700; }
+/* Photos (photos.js) */
+.ph-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.ph-grid li { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px; background: var(--card); border: 1px solid var(--mist); }
+.ph-grid img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--mist); }
+.ph-tag { color: var(--navy); font-size: 12px; font-weight: 700; }
+.ph-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.ph-acts .btn { flex: 1 1 auto; padding: 0 8px; font-size: 13px; }
+.ph-add { align-self: flex-start; position: relative; }
+.ph-add:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
 .pc-design { display: flex; flex-direction: column; gap: 8px; }
 .pc-design-find { display: flex; gap: 8px; }
 .pc-design-find input { flex: 1 1 auto; min-width: 0; }
@@ -804,19 +813,20 @@ function sstore(key, val) {
 const touchDevice = () => window.matchMedia("(pointer: coarse)").matches;
 
 /* --------------------------------------------------------------------- api */
-// 20 s; window.__API_TIMEOUT_MS is a test-only override that can only shorten it.
-function apiLimit() {
+// 20 s, or a call's own `base` (photo_add: 60 s); window.__API_TIMEOUT_MS is a test-only override that can only shorten it.
+function apiLimit(base = 20000) {
   const ms = Number(window.__API_TIMEOUT_MS);
-  return ms > 0 && ms < 20000 ? ms : 20000;
+  return ms > 0 && ms < base ? ms : base;
 }
 
-async function api(action, body) {
+// opts.limit: a longer (or shorter) time limit in ms for this call.
+async function api(action, body, opts) {
   const payload = Object.assign({ action }, body || {});
   if (S.token && action !== "unlock") payload.token = S.token;
-  // A request that hangs is cut after 20 s (window.__API_TIMEOUT_MS: test-only override),
+  // A request that hangs is cut after 20 s, or opts.limit (window.__API_TIMEOUT_MS: test-only override),
   // so a busy panel can always be released.
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), apiLimit());
+  const timer = setTimeout(() => ctl.abort(), apiLimit(opts && opts.limit > 0 ? opts.limit : undefined));
   let res, data = {};
   try {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: ctl.signal });
@@ -2306,7 +2316,7 @@ function renderPiece() {
       else body.push(el("div", { class: "pc-actions", id: "pc-arrive", role: "group" },
         el("button", { type: "button", class: "btn act", "data-act": "arrive", onclick: () => openForm("arrive"), text: tr("Arrived") })));
     }
-    if (editing()) body.push(...editorBlocks(pc, d, p));       // editor.js: Status by hand, Correct details
+    if (editing()) body.push(...editorBlocks(pc, d, p), photosBlock(pc, d, p));       // editor.js: Status by hand, Correct details; photos.js: Photos
     body.push(el("section", { class: "pc-sec", id: hasManualChanges(d) ? "pc-changes" : null }, el("h3", { class: "lbl", text: tr("History") }),
       el("ul", { class: "pc-list", id: "pc-history" }, historyNodes(d))));
     const open = (d.reviews || []).filter((r) => r.status === "open");
@@ -2891,6 +2901,233 @@ function historyNodes(d) {
   const all = (d.events || []).map((e) => ({ at: e.at, node: historyItem(e) }))
     .concat((d.changes || []).filter((c) => c.source === "manual").map((c) => ({ at: c.at, node: changeItem(c) })));
   return all.map((x, i) => ({ t: Date.parse(x.at) || 0, i, node: x.node })).sort((a, b) => b.t - a.t || a.i - b.i).map((x) => x.node);
+}
+
+/* ===========================================================================
+   Stock — Photos on the piece sheet (Editor mode, spec 2026-11-30, Stock editor mode).
+   Under the editor blocks a Photos block shows the photos of the piece's design colour (stock-api `photos`) and, with the
+   edit right, adds one (`photo_add`), makes one main (`photo_main`) or removes one (`photo_remove`); each answer is the
+   whole list and the block is redrawn from it. Photos belong to the colour, so every piece of it shows them.
+   S.pc.ed.ph = { list (null until loaded), base (photo_base), main (main_thumb: the design's one main photo, the thumb the list
+                  cards show; it may be a photo of another colour, not listed), loading, loadErr, err (a refusal),
+                  up (a photo is on its way), confirm (the photo id being asked about) }.
+   The actions share the editor's one in-flight flag, ed.busy.
+   The page shrinks a photo itself (shrinkPhoto) so the iPad sends two small files, not the camera's original.
+   ========================================================================= */
+Object.assign(RU, {
+  "Photos": "Фотографии",
+  "Photos belong to the design's colour: they show for every piece of this colour, in Stock, the Catalogue and Sales.":
+    "Фотографии относятся к цвету модели: они видны у каждого изделия этого цвета в Складе, Каталоге и Продажах.",
+  "Could not load the photos.": "Не удалось загрузить фотографии.",
+  "No photos yet.": "Фотографий пока нет.",
+  "Main": "Главное",
+  "All colours": "Все цвета",
+  "Make main": "Сделать главным",
+  "Remove": "Удалить",
+  "Remove this photo? This cannot be undone.": "Удалить это фото? Это нельзя отменить.",
+  "Shown for every colour of this design.": "Оно показывается для всех цветов этой модели.",
+  "The main photo is the one the lists show for this design.": "Главное фото — то, которое списки показывают для этой модели.",
+  "Remove photo": "Удалить фото",
+  "Keep photo": "Оставить фото",
+  "Add photo": "Добавить фото",
+  "Uploading…": "Загрузка…",
+  "Choose a photo.": "Выберите фотографию.",
+  // refusals of the API and of the database (cat_photo_add, cat_photo_main, cat_photo_remove), shown as they come
+  "This colour already has 12 photos.": "У этого цвета уже 12 фотографий.",
+  "That photo is not of this design.": "Этого фото нет у этой модели.",
+  "This piece has no design in the Catalogue.": "У этого изделия нет модели в Каталоге.",
+  "The photo is missing its file.": "У фото нет файла.",
+  "A photo is missing or too large.": "Фото не передано или слишком большое.",
+  "Photos must be WebP or JPEG, both the same.": "Фото должны быть WebP или JPEG, оба в одном формате.",
+});
+
+const PH_MAX = 12;                       // photos to a colour
+const PH_BYTES = 25 * 1024 * 1024;       // a file bigger than this is not tried
+const PH_FULL = 1200, PH_THUMB = 400;    // the long side of the two pictures sent
+
+/* ------------------------------------------------------------- shrinking */
+// Whether this browser writes WebP: null until the first photo is shrunk, then remembered for the page load, so a browser
+// that cannot (older Safari) does not encode every photo twice.
+let phWebp = null;
+// The picture as the browser decodes it, turned as its EXIF says (a camera photo is often stored sideways):
+// createImageBitmap, else an Image from an object URL.
+async function decodePhoto(file) {
+  if (window.createImageBitmap) { try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { /* the Image route below */ } }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error("The picture cannot be read.")); img.src = url; });
+    return img;
+  } finally { URL.revokeObjectURL(url); }
+}
+// The picture drawn with its long side at most `long` (a smaller one is not enlarged) and exported at quality 0.85.
+// → { blob (null when the browser gives none), w, h }. The canvas is emptied straight after, so the iPad frees its memory.
+async function photoBlob(pic, sw, sh, long, type) {
+  const k = Math.min(1, long / Math.max(sw, sh));
+  const c = document.createElement("canvas");
+  const w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
+  c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  if (type === "image/jpeg") { g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); }      // JPEG has no transparency
+  g.drawImage(pic, 0, 0, w, h);
+  try {
+    return { blob: await new Promise((ok) => c.toBlob(ok, type, 0.85)), w, h };
+  } finally { c.width = 0; c.height = 0; }
+}
+// Both pictures in `type`, or null when the browser does not write that type (no blob, or a blob of another type).
+async function photoPair(pic, sw, sh, type) {
+  const good = (x) => !!(x.blob && x.blob.type === type);
+  const full = await photoBlob(pic, sw, sh, PH_FULL, type);
+  if (!good(full)) return null;
+  const thumb = await photoBlob(pic, sw, sh, PH_THUMB, type);
+  return good(thumb) ? [full, thumb] : null;
+}
+const blobBase64 = (blob) => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).split(",")[1]);
+  r.onerror = () => no(new Error("The picture cannot be read."));
+  r.readAsDataURL(blob);
+});
+// → { full_b64, thumb_b64, width, height } (width and height of the large picture; base64 without the data: prefix).
+// WebP; where the browser does not write WebP (older Safari: no blob, or a PNG) both pictures are JPEG, so they are always the
+// same format. Once WebP has failed the page goes straight to JPEG (phWebp).
+async function shrinkPhoto(file) {
+  const pic = await decodePhoto(file);
+  try {
+    const sw = pic.naturalWidth || pic.width, sh = pic.naturalHeight || pic.height;
+    if (!sw || !sh) throw new Error("The picture is empty.");
+    let pair = null;
+    if (phWebp !== false) {
+      pair = await photoPair(pic, sw, sh, "image/webp");
+      phWebp = !!pair;
+    }
+    if (!pair) pair = await photoPair(pic, sw, sh, "image/jpeg");
+    if (!pair) throw new Error("The picture cannot be exported.");
+    const [full, thumb] = pair;
+    return { full_b64: await blobBase64(full.blob), thumb_b64: await blobBase64(thumb.blob), width: full.w, height: full.h };
+  } finally { if (pic.close) pic.close(); }
+}
+
+/* ------------------------------------------------------------- the state */
+const phState = (ed) => ed.ph || (ed.ph = { list: null, base: "", main: null, loading: false, loadErr: null, err: null, up: false, confirm: null });
+// every photo answer is { photos, main_thumb, photo_base }
+const phTake = (ph, o) => { ph.list = o.photos || []; ph.main = o.main_thumb || null; ph.base = o.photo_base || ""; };
+const PH_ADD_MS = 60000;                 // photo_add's time limit: two pictures on a slow line (other calls: 20 s)
+
+// The photos of the piece's design colour; `quiet` (after a refusal or a lost answer) keeps what is on screen and says nothing
+// when it fails. `then(ph)` runs on the new list before it is drawn.
+async function loadPhotos(pc, ed, quiet, then) {
+  const ph = phState(ed);
+  if (!quiet) ph.loading = true;
+  try {
+    const o = await api("photos", { piece_id: pc.d.piece.piece_id });
+    if (!stillHere(pc) || pc.ed !== ed) return;
+    phTake(ph, o); ph.loading = false; ph.loadErr = null;
+    if (then) then(ph);
+  } catch (e) {
+    if (!stillHere(pc) || pc.ed !== ed) return;
+    ph.loading = false;
+    if (quiet) return;
+    ph.loadErr = tr("Could not load the photos.") + " " + e.message;
+  }
+  renderPiece();
+}
+
+// One photo action at a time, on the editor's flag. `work` answers { photos, photo_base }.
+async function photoRun(pc, upload, work) {
+  const ed = pc.ed, ph = ed.ph;
+  ph.err = null; ph.confirm = null; ph.up = upload; ed.busy = true;
+  renderPiece();
+  try {
+    const o = await work();
+    if (S.locked || !stillHere(pc) || pc.ed !== ed) return;
+    phTake(ph, o); ph.up = false; ed.busy = false;
+    renderPiece();
+  } catch (e) {
+    if (S.locked) return;
+    const msg = e.local ? e.message : edRefusal(e);
+    if (!stillHere(pc) || pc.ed !== ed) { toast(msg, true); return; }
+    ph.up = false; ed.busy = false; ph.err = msg;
+    renderPiece();
+    if (e.status === 409) loadPhotos(pc, ed, true);          // the list on screen may be stale
+    else if (upload && e.status === 0 && !e.local) {
+      // no answer (timeout or network): the server may have stored the photo all the same. The list is asked again, and a
+      // photo that is new in it means the upload went through, so the error goes.
+      const before = new Set(ph.list.map((x) => x.id));
+      loadPhotos(pc, ed, true, (p) => { if (p.list.some((x) => !before.has(x.id))) p.err = null; });
+    }
+  }
+}
+const photoReady = (pc) => !!(pc && pc.d && editing() && pc.ed && pc.ed.ph && pc.ed.ph.list && !pc.ed.busy);
+
+function photoMain(pc, id) {
+  if (!photoReady(pc)) return;
+  photoRun(pc, false, () => api("photo_main", { piece_id: pc.d.piece.piece_id, photo_id: id }));
+}
+function photoAsk(pc, id) {
+  if (!photoReady(pc)) return;
+  pc.ed.ph.confirm = id; pc.ed.ph.err = null;
+  renderPiece();
+}
+function photoRemove(pc, id) {
+  if (!photoReady(pc) || pc.ed.ph.confirm !== id) return;
+  photoRun(pc, false, () => api("photo_remove", { piece_id: pc.d.piece.piece_id, photo_id: id }));
+}
+// A file was chosen: a picture of a sensible size is shrunk and sent; anything else is "Choose a photo." and nothing is sent.
+function photoPicked(pc, input) {
+  const file = input.files && input.files[0];
+  input.value = "";                                          // so the same file can be chosen again
+  if (!file || !photoReady(pc)) return;
+  if (!/^image\//.test(file.type) || file.size > PH_BYTES) { pc.ed.ph.err = tr("Choose a photo."); renderPiece(); return; }
+  photoRun(pc, true, async () => {
+    let pics;
+    try { pics = await shrinkPhoto(file); } catch (e) { throw Object.assign(new Error(tr("Choose a photo.")), { local: true }); }
+    return api("photo_add", Object.assign({ piece_id: pc.d.piece.piece_id }, pics), { limit: PH_ADD_MS });
+  });
+}
+
+/* ------------------------------------------------------------- the block */
+function photoItem(pc, ph, ed, x, main) {
+  const asked = ph.confirm === x.id, every = x.variant_id === null;
+  const off = ed.busy ? true : null;
+  return el("li", { "data-photo": String(x.id) },
+    el("img", { src: ph.base + x.path_thumb, loading: "lazy", alt: "" }),
+    main ? el("span", { class: "ph-tag", text: tr("Main") }) : null,
+    every ? el("span", { class: "ph-tag", text: tr("All colours") }) : null,
+    asked ? el("div", { class: "ph-ask", role: "group" },
+      el("p", { class: "small", text: tr("Remove this photo? This cannot be undone.") }),
+      every ? el("p", { class: "small", text: tr("Shown for every colour of this design.") }) : null,
+      el("div", { class: "ph-acts" },
+        el("button", { type: "button", class: "btn danger", id: "pc-photo-remove-yes", disabled: off, onclick: () => photoRemove(pc, x.id), text: tr("Remove photo") }),
+        el("button", { type: "button", class: "btn", id: "pc-photo-remove-no", disabled: off, onclick: () => { ph.confirm = null; renderPiece(); }, text: tr("Keep photo") })))
+      : el("div", { class: "ph-acts" },
+        main ? null : el("button", { type: "button", class: "btn", "data-photo-main": String(x.id), disabled: off, onclick: () => photoMain(pc, x.id), text: tr("Make main") }),
+        el("button", { type: "button", class: "btn", "data-photo-remove": String(x.id), disabled: off, onclick: () => photoAsk(pc, x.id), text: tr("Remove") })));
+}
+function photosBlock(pc, d, p) {
+  const ed = edState(pc), ph = phState(ed);
+  const head = [el("h3", { class: "lbl", text: tr("Photos") }),
+    el("p", { class: "small", text: tr("Photos belong to the design's colour: they show for every piece of this colour, in Stock, the Catalogue and Sales.") }),
+    el("p", { class: "small", text: tr("The main photo is the one the lists show for this design.") })];
+  if (!p.model_id || !p.variant_id) return el("section", { class: "pc-sec", id: "pc-photos" }, head, el("p", { class: "small", text: tr("This piece has no design in the Catalogue.") }));
+  if (!ph.list && !ph.loading && !ph.loadErr) loadPhotos(pc, ed);
+  if (!ph.list) {
+    return el("section", { class: "pc-sec", id: "pc-photos" }, head, ph.loadErr
+      ? el("div", { class: "pc-opts-err" }, el("p", { class: "form-err", id: "pc-photos-loaderr", role: "alert", text: ph.loadErr }),
+        el("button", { type: "button", class: "btn", id: "pc-photos-retry", onclick: () => { ph.loadErr = null; renderPiece(); }, text: tr("Try again") }))
+      : el("p", { class: "small", text: tr("Loading…") }));
+  }
+  // the design's one main photo; when it is a photo of another colour, no photo here carries the tag
+  const full = ph.list.filter((x) => x.variant_id !== null).length >= PH_MAX;       // photos of no colour do not count
+  const noAdd = ed.busy || full ? true : null;
+  return el("section", { class: "pc-sec", id: "pc-photos" }, head,
+    ph.list.length ? el("ul", { class: "ph-grid" }, ph.list.map((x) => photoItem(pc, ph, ed, x, !!ph.main && x.path_thumb === ph.main)))
+      : el("p", { class: "small", text: tr("No photos yet.") }),
+    el("label", { class: "btn act ph-add", "aria-disabled": noAdd ? "true" : null },
+      el("input", { type: "file", id: "pc-photo-add", class: "sr-only", accept: "image/*", disabled: noAdd, onchange: (ev) => photoPicked(pc, ev.target) }),
+      el("span", { text: tr(ph.up ? "Uploading…" : "Add photo") })),
+    full ? el("p", { class: "small", text: tr("This colour already has 12 photos.") }) : null,
+    errLine("pc-photos-err", ph.err));
 }
 
 /* ===========================================================================

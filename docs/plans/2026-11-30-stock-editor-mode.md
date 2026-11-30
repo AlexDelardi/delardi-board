@@ -47,7 +47,7 @@
 - Produces: `ops_edit_state(p_piece uuid, p_state text, p_actor text, p_note text, p_client text default null, p_until date default null) returns void`.
 - Consumes: `ops_pieces`, `ops_piece_events` (reason and ref_kind are checked columns: extend the checks to allow reason `'manual_correction'` if they do not), `ops_arrive_piece` rules for the serial.
 
-- [ ] **Step 1: Write the failing test** `db/tests/edt_t1_right_state.sql` (fixture style of `db/tests/upl_t3_arrive.sql`: design `ZZ-EDT-A` with colours `ZZ-EDT-A-WG`, `ZZ-EDT-A-YG`; users `ZZ Editor` (manage + edit), `ZZ Manager` (manage only), `ZZ OnlyEdit` (edit only); pieces in each state):
+- [x] **Step 1: Write the failing test** `db/tests/edt_t1_right_state.sql` (fixture style of `db/tests/upl_t3_arrive.sql`: design `ZZ-EDT-A` with colours `ZZ-EDT-A-WG`, `ZZ-EDT-A-YG`; users `ZZ Editor` (manage + edit), `ZZ Manager` (manage only), `ZZ OnlyEdit` (edit only); pieces in each state):
 
 ```sql
 assert ops_has_right('ZZ Editor', 'edit_stock');
@@ -67,10 +67,10 @@ assert 'can_edit_stock' = any(acc_right_keys());
 -- unknown state raises 'Unknown status.'
 ```
 
-- [ ] **Step 2: Run** `db/dev/run_sql_tests.sh edt_` — Expected: FAIL (`'edit_stock'` right false / function missing).
-- [ ] **Step 3: Write the migration.** `ops_edit_state` locks the piece row, applies the rules above, sets `state`, `state_since = now()`, `state_note` (null when the new state is `in_stock`), the hold fields only for `reserved`/`booked_out`, `updated_at`, and inserts one `ops_piece_events` row.
-- [ ] **Step 4: Run** `db/dev/local_db.sh stop; db/dev/local_db.sh start; db/dev/run_sql_tests.sh edt_` — Expected: PASS. Then `db/dev/run_sql_tests.sh acc_` and `hub_` — Expected: PASS.
-- [ ] **Step 5: Commit** `Stock editor: the right and status by hand`.
+- [x] **Step 2: Run** `db/dev/run_sql_tests.sh edt_` — Expected: FAIL (`'edit_stock'` right false / function missing).
+- [x] **Step 3: Write the migration.** `ops_edit_state` locks the piece row, applies the rules above, sets `state`, `state_since = now()`, `state_note` (null when the new state is `in_stock`), the hold fields only for `reserved`/`booked_out`, `updated_at`, and inserts one `ops_piece_events` row.
+- [x] **Step 4: Run** `db/dev/local_db.sh stop; db/dev/local_db.sh start; db/dev/run_sql_tests.sh edt_` — Expected: PASS. Then `db/dev/run_sql_tests.sh acc_` and `hub_` — Expected: PASS.
+- [x] **Step 5: Commit** `Stock editor: the right and status by hand`.
 
 ### Task 2: Field corrections
 
@@ -84,7 +84,7 @@ assert 'can_edit_stock' = any(acc_right_keys());
 - Produces: `stk_edit_options(p_piece uuid, p_q text default null) returns jsonb` → `{"colours": [{variant_id, colour_code, colour_name_en}], "designs": [{model_id, article, model_name, collection}]}`; `colours` are those of the piece's design; `designs` are designs of the piece's brand whose article or name contains `p_q` (at least 2 characters, at most 20 rows; empty without `p_q`).
 - Consumes: `ops_has_right(…, 'edit_stock')` (Task 1), `ops_piece_changes(piece_id, field, old_value, new_value, source, actor)` with source `'manual'` (extend the `field` check if there is one), `ops_brand_key`, `stk_apply_pending()`.
 
-- [ ] **Step 1: Write the failing test** `db/tests/edt_t2_fields.sql` (same fixtures plus a second design `ZZ-EDT-B` of the same brand with colour `ZZ-EDT-B-WG`, a design `ZZ-OTH-A` of another brand, a sold piece):
+- [x] **Step 1: Write the failing test** `db/tests/edt_t2_fields.sql` (same fixtures plus a second design `ZZ-EDT-B` of the same brand with colour `ZZ-EDT-B-WG`, a design `ZZ-OTH-A` of another brand, a sold piece):
 
 ```sql
 -- without the right: 'Your account cannot edit stock records.'
@@ -111,10 +111,10 @@ assert 'can_edit_stock' = any(acc_right_keys());
 -- stk_edit_options(piece, 'EDT-B')->'designs' has ZZ-EDT-B and not ZZ-OTH-A; ->'colours' has both colours of ZZ-EDT-A
 ```
 
-- [ ] **Step 2: Run** `db/dev/run_sql_tests.sh edt_` — Expected: FAIL (function missing).
-- [ ] **Step 3: Write the migration.** One `update ops_pieces` for all changed fields, so the statement triggers refresh the Catalogue once. Patch `stk_piece_detail` with the guarded `pg_get_functiondef` + `replace` pattern used in `db/migrations/20261204_upl_5_serial_pending_read.sql`.
-- [ ] **Step 4: Run** rebuild + `db/dev/run_sql_tests.sh edt_`, then `stk_`, `reg_`, `upl_`, `cat_` — Expected: PASS.
-- [ ] **Step 5: Commit** `Stock editor: field corrections`.
+- [x] **Step 2: Run** `db/dev/run_sql_tests.sh edt_` — Expected: FAIL (function missing).
+- [x] **Step 3: Write the migration.** One `update ops_pieces` for all changed fields, so the statement triggers refresh the Catalogue once. Patch `stk_piece_detail` with the guarded `pg_get_functiondef` + `replace` pattern used in `db/migrations/20261204_upl_5_serial_pending_read.sql`.
+- [x] **Step 4: Run** rebuild + `db/dev/run_sql_tests.sh edt_`, then `stk_`, `reg_`, `upl_`, `cat_` — Expected: PASS.
+- [x] **Step 5: Commit** `Stock editor: field corrections`.
 
 ### Task 3: stock-api and the Access tool
 
@@ -131,10 +131,10 @@ assert 'can_edit_stock' = any(acc_right_keys());
   - `edit_options {token, piece_id, q?}` → the `stk_edit_options` document.
 - Produces: Access matrix row `["can_edit_stock", "Edit stock records", "Editor mode on the piece sheet: status by hand, field corrections, photos."]` after `can_manage_stock`.
 
-- [ ] **Step 1: Access test first** — in `access/src/qa/test.js` assert the Stock group shows the row "Edit stock records" and that toggling it sends `can_edit_stock`. Run the access suite — Expected: FAIL.
-- [ ] **Step 2: Implement** the Access row and mock key; `python3 build.py`; run the access suite — Expected: PASS.
-- [ ] **Step 3: Implement the three actions** in stock-api and document them in `stock/src/api/README.md`. (No Deno here: the file is checked by the reviewer by reading.)
-- [ ] **Step 4: Commit** `Stock editor: API actions and the Access right`.
+- [x] **Step 1: Access test first** — in `access/src/qa/test.js` assert the Stock group shows the row "Edit stock records" and that toggling it sends `can_edit_stock`. Run the access suite — Expected: FAIL.
+- [x] **Step 2: Implement** the Access row and mock key; `python3 build.py`; run the access suite — Expected: PASS.
+- [x] **Step 3: Implement the three actions** in stock-api and document them in `stock/src/api/README.md`. (No Deno here: the file is checked by the reviewer by reading.)
+- [x] **Step 4: Commit** `Stock editor: API actions and the Access right`.
 
 ### Task 4: The piece sheet
 
@@ -152,11 +152,11 @@ Behaviour:
 - History gains the change lines ("Serial: old → new · person · date"), merged with events by time.
 - The normal buttons (Reserve, Arrived…) stay as they are when the mode is on.
 
-- [ ] **Step 1: Write the failing page tests** in `stock/src/qa/test.js`: no switch without `rights.edit`; no switch in training; switch on shows band and both blocks; switch survives opening another piece and is off after reload; "Change status" without a note shows the note error and sends nothing; a status change sends `edit_state` with state and note and redraws from the answer; "Save corrections" with one edited field sends only that field; a 409 message is shown in its block; sold piece shows three inputs and no Status block; a change in `d.changes` shows in History; Russian strings exist for every new English string.
-- [ ] **Step 2: Run** `cd stock/src && python3 build.py && NODE_PATH=/opt/npm-tools/node_modules node qa/test.js` — Expected: the new tests FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the stock suite, `node qa/kit.cjs`, `python3 qa/check-builds.py` — Expected: PASS.
-- [ ] **Step 5: Commit** `Stock editor: the piece sheet`. Open pull request 2a.
+- [x] **Step 1: Write the failing page tests** in `stock/src/qa/test.js`: no switch without `rights.edit`; no switch in training; switch on shows band and both blocks; switch survives opening another piece and is off after reload; "Change status" without a note shows the note error and sends nothing; a status change sends `edit_state` with state and note and redraws from the answer; "Save corrections" with one edited field sends only that field; a 409 message is shown in its block; sold piece shows three inputs and no Status block; a change in `d.changes` shows in History; Russian strings exist for every new English string.
+- [x] **Step 2: Run** `cd stock/src && python3 build.py && NODE_PATH=/opt/npm-tools/node_modules node qa/test.js` — Expected: the new tests FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** the stock suite, `node qa/kit.cjs`, `python3 qa/check-builds.py` — Expected: PASS.
+- [x] **Step 5: Commit** `Stock editor: the piece sheet`. Open pull request 2a.
 
 ---
 
@@ -177,11 +177,11 @@ Behaviour:
 - All four refuse a photo that is not of the piece's design (`That photo is not of this design.`); the three writes need `edit_stock`. After each write `cat_models.image_key` is the `path_thumb` of the design's first photo (order `ord, variant_id nulls first`, as catalogue-api `photo_upload` does), or null when none is left.
 - `cat_load` and `cat_photos_relink` must keep `source = 'manual'` photos attached to their design and colour (assert; patch only if the test shows they do not).
 
-- [ ] **Step 1: Write the failing test** covering each line above, plus: without the right each write raises `Your account cannot edit stock records.`; removing the main photo makes the next one main and updates `image_key`; a photo added from one piece is returned by `stk_piece_photos` of another piece of the same colour.
-- [ ] **Step 2: Run** `db/dev/run_sql_tests.sh edt_` — Expected: FAIL.
-- [ ] **Step 3: Write the migration.**
-- [ ] **Step 4: Run** rebuild + `edt_`, `cat_`, `reg_`, `upl_` — Expected: PASS.
-- [ ] **Step 5: Commit** `Stock editor: photo functions`.
+- [x] **Step 1: Write the failing test** covering each line above, plus: without the right each write raises `Your account cannot edit stock records.`; removing the main photo makes the next one main and updates `image_key`; a photo added from one piece is returned by `stk_piece_photos` of another piece of the same colour.
+- [x] **Step 2: Run** `db/dev/run_sql_tests.sh edt_` — Expected: FAIL.
+- [x] **Step 3: Write the migration.**
+- [x] **Step 4: Run** rebuild + `edt_`, `cat_`, `reg_`, `upl_` — Expected: PASS.
+- [x] **Step 5: Commit** `Stock editor: photo functions`.
 
 ### Task 6: stock-api photo actions
 
@@ -197,8 +197,8 @@ Behaviour:
   - `photo_remove {token, piece_id, photo_id}` (edit) — `cat_photo_remove`, then deletes the two files it names (a failed file delete is logged, not returned as an error).
 - The request size cap for stock-api becomes 6 MB (reject larger with 413).
 
-- [ ] **Step 1: Implement** and document in the README (checked by reading; no Deno here).
-- [ ] **Step 2: Commit** `Stock editor: photo actions`.
+- [x] **Step 1: Implement** and document in the README (checked by reading; no Deno here).
+- [x] **Step 2: Commit** `Stock editor: photo actions`.
 
 ### Task 7: Photos on the piece sheet
 
@@ -211,15 +211,15 @@ Behaviour:
 
 Behaviour: in editor mode a **Photos** block shows the thumbnails with "Main" on the first, "Make main" and "Remove" on the others, and "Add photo" (`<input type="file" accept="image/*">`, so the iPad offers camera and library). A line under the title: "Photos belong to the design's colour: they show for every piece of this colour, in Stock, the Catalogue and Sales." Remove asks once in the sheet (no browser dialog): "Remove this photo? This cannot be undone." While a photo uploads the button shows "Uploading…" and is disabled. A file that is not a picture, or over 25 MB before shrinking: "Choose a photo."
 
-- [ ] **Step 1: Write the failing page tests**: no Photos block outside editor mode; block lists mock photos with the first marked Main; "Make main" sends `photo_main` and redraws from the answer; "Remove" shows the question first and sends `photo_remove` only after "Remove photo"; adding a file calls `shrinkPhoto` (stubbed in the test) and sends `photo_add` with both pictures; a 409 shows in the block; Russian pairs exist.
-- [ ] **Step 2: Run** the stock suite — Expected: new tests FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the stock suite, `node qa/kit.cjs`, `python3 qa/check-builds.py` — Expected: PASS.
-- [ ] **Step 5: Commit** `Stock editor: photos on the piece sheet`. Open pull request 2b.
+- [x] **Step 1: Write the failing page tests**: no Photos block outside editor mode; block lists mock photos with the first marked Main; "Make main" sends `photo_main` and redraws from the answer; "Remove" shows the question first and sends `photo_remove` only after "Remove photo"; adding a file calls `shrinkPhoto` (stubbed in the test) and sends `photo_add` with both pictures; a 409 shows in the block; Russian pairs exist.
+- [x] **Step 2: Run** the stock suite — Expected: new tests FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** the stock suite, `node qa/kit.cjs`, `python3 qa/check-builds.py` — Expected: PASS.
+- [x] **Step 5: Commit** `Stock editor: photos on the piece sheet`. Open pull request 2b.
 
 ### Task 8: Documents
 
 **Files:**
 - Modify: `stock/src/api/README.md` (done in Tasks 3 and 6; check), `access/src/README.md` (the new right), `docs/specs/2026-11-30-stock-editor-mode-design.md` (mark what is built), this plan (tick the boxes).
 
-- [ ] **Step 1:** Update with each pull request; commit `Stock editor: documents`.
+- [x] **Step 1:** Update with each pull request; commit `Stock editor: documents`.

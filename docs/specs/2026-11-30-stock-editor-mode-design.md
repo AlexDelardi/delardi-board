@@ -110,3 +110,20 @@ Two steps, each live on the Retail Director's go, in the usual order (database, 
 - A design change on a piece whose old design then has no pieces left (counts, "in stock" flags).
 - A sold piece: the server, not only the page, refuses the fields it must not change.
 - A photo upload that fails halfway leaves no half-registered photo.
+
+## As built (30 Nov 2026)
+
+Both steps are built on the branches `stock-editor-mode` (2a) and `stock-editor-photos` (2b). Decisions taken during
+the build that add to the text above:
+
+- **A corrected serial and Colibri.** A piece Colibri has seen keeps the serial Colibri knows it by
+  (`ops_pieces.colibri_serial`); the Colibri load reads that row as the corrected piece, so no second piece appears.
+- **Shipped date.** A Colibri load fills a shipped date only when ours is empty.
+- **History** shows the colour code and the reference for colour and design changes.
+- **Status select** starts on "Choose…".
+- **One main photo per design.** "Make main" makes the photo the one the lists show for the design
+  (`cat_models.image_key`); adding a photo never changes the main; removing the main moves it to the first remaining
+  photo. Client purchase lines in the CRM follow it.
+- **Not built, by decision:** a History line for photo actions; closing open reviews from a hand status change; a
+  rule for the arrival date of a piece that has an arrival document; the Catalogue's website photo batch still
+  resets the order and the main photo of the designs it touches.
