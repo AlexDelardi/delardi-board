@@ -2,7 +2,9 @@
 -- orderable (sets or changes the mark, or creates the design or colour) or a piece row creates a design or a colour,
 -- the row's detail cells (name, collection, gender, metal, weight, stones…) fill the card's empty fields: one
 -- cat_overlay row per key the design's category expects (cat_expected_keys) that neither cat_attributes nor cat_overlay
--- holds for that colour yet, source 'upload', flag 'unconfirmed'. cat_apply_overlay() then copies them into
+-- holds for that colour yet, source 'upload', flag 'unconfirmed'. A key cat_apply_overlay() mirrors onto the design
+-- (name_en, name_ru, model_name, collection, subcategory) is not written when the design's column already holds a
+-- value: nothing already there is ever overwritten (a design the upload just created keeps the names the row gave it). cat_apply_overlay() then copies them into
 -- cat_attributes (and the names onto the design) once per apply, before the search and facet rebuilds.
 -- The preview is unchanged; a file that creates nothing and marks nothing behaves exactly as before.
 -- stk_import is replaced whole: the text of 20261207_ord_1_mark_upload.sql plus the calls.
@@ -12,9 +14,17 @@ create or replace function public.stk_fill_card(p_variant text, r jsonb) returns
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   c jsonb := coalesce(r->'colibri', '{}'::jsonb); x jsonb := coalesce(r->'extra', '{}'::jsonb);
-  v_cat text; v_g text; n int;
+  v_cat text; v_g text; n int; v_have text[];
 begin
-  select m.category into v_cat from cat_variants v join cat_models m on m.model_id = v.model_id where v.variant_id = p_variant;
+  -- the design's category, and the mirrored keys its own columns already hold
+  select m.category,
+         array_remove(array[case when btrim(coalesce(m.name_en, '')) <> '' then 'name_en' end,
+                            case when btrim(coalesce(m.name_ru, '')) <> '' then 'name_ru' end,
+                            case when btrim(coalesce(m.model_name, '')) <> '' then 'model_name' end,
+                            case when btrim(coalesce(m.collection, '')) <> '' then 'collection' end,
+                            case when btrim(coalesce(m.subcategory, '')) <> '' then 'subcategory' end], null)
+    into v_cat, v_have
+    from cat_variants v join cat_models m on m.model_id = v.model_id where v.variant_id = p_variant;
   if v_cat is null then return 0; end if;
   -- gender by its first letter, case folded (Cyrillic too); anything else is skipped
   v_g := stk_fold_word(c->>'Пол');
@@ -45,6 +55,7 @@ begin
       (15, 'subcategory', stk_cell(x->>'subcategory'))) s(ord, key, value)
     join cat_expected_keys e on e.category = v_cat and e.key = s.key
    where s.value is not null
+     and not (s.key = any(v_have))
      and not exists (select 1 from cat_attributes a where a.variant_id = p_variant and a.key = s.key)
      and not exists (select 1 from cat_overlay o where o.variant_id = p_variant and o.key = s.key)
    order by s.ord

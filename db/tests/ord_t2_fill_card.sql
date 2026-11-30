@@ -20,8 +20,8 @@ begin
     select 'jewellery', k, 'zz', false, i from unnest(jkeys) with ordinality u(k, i)
     union all select 'watch', k, 'zz', false, i from unnest(wkeys) with ordinality u(k, i);
   insert into cat_models(model_id, article, brand, category, retail_category, in_stock, model_name)
-    values ('ZZ-FILL-J', 'ZZ-FILL-J', 'Zz Fillbrand', 'jewellery', 'ring', false, 'Zz Fill ring'),
-           ('ZZ-FILL-W', 'ZZ-FILL-W', 'Zz Fillbrand', 'watch', 'watch', false, 'Zz Fill watch'),
+    values ('ZZ-FILL-J', 'ZZ-FILL-J', 'Zz Fillbrand', 'jewellery', 'ring', false, null),   -- an empty card: no name on the design
+           ('ZZ-FILL-W', 'ZZ-FILL-W', 'Zz Fillbrand', 'watch', 'watch', false, ' '),
            ('ZZ-FILL-K', 'ZZ-FILL-K', 'Zz Fillbrand', 'jewellery', 'ring', false, 'Zz Fill known ring');
   insert into cat_variants(variant_id, model_id, colour_code, in_stock, sort_order)
     values ('ZZ-FILL-J-WG', 'ZZ-FILL-J', 'WG', false, 1), ('ZZ-FILL-J-YG', 'ZZ-FILL-J', 'YG', false, 2), ('ZZ-FILL-J-RG', 'ZZ-FILL-J', 'RG', false, 3),
@@ -115,7 +115,11 @@ begin
   res := stk_import(f, 'ZZ Filler', true);
   assert (res->>'applied')::bool and (res->'summary'->>'update')::int = 1 and (res->'summary'->>'to_order')::int = 1 and (res->'summary'->>'create')::int = 1,
          format('apply: %s', res->'summary');
-  assert (select count(*) from cat_overlay where variant_id = 'ZZ-FILL-NEW1-WG' and source = 'upload' and flag = 'unconfirmed') = 12, 'to-order new design: overlay';
+  assert (select count(*) from cat_overlay where variant_id = 'ZZ-FILL-NEW1-WG' and source = 'upload' and flag = 'unconfirmed') = 10, 'to-order new design: overlay';
+  -- a new design keeps the model_name and collection the row gave it, with no second value anywhere
+  assert not exists (select 1 from cat_overlay where variant_id like 'ZZ-FILL-NEW%' and key in ('model_name', 'collection'))
+     and not exists (select 1 from cat_attributes where variant_id like 'ZZ-FILL-NEW%' and key in ('model_name', 'collection')),
+         'model_name, collection: not written again';
   a := (select jsonb_object_agg(key, value) from cat_attributes where variant_id = 'ZZ-FILL-NEW1-WG' and flag = 'unconfirmed');
   assert a = (select jsonb_object_agg(key, value) from cat_overlay where variant_id = 'ZZ-FILL-NEW1-WG') and a->>'metal' = 'Zz white gold', format('attributes: %s', a);
   assert (select value_num = 3.45 from cat_attributes where variant_id = 'ZZ-FILL-NEW1-WG' and key = 'metal_weight_g'), 'value_num applied';
@@ -123,7 +127,7 @@ begin
                  and subcategory = 'Zz band' and has_unconfirmed and to_order
             from cat_models where model_id = 'ZZ-FILL-NEW1'), format('design mirrors: %s', (select to_jsonb(m) - 'search_text' from cat_models m where model_id = 'ZZ-FILL-NEW1'));
   assert (select search_text like '%аврора%' or search_text like '%aurora%' from cat_models where model_id = 'ZZ-FILL-NEW1'), 'search rebuilt';
-  assert (select count(*) from cat_attributes where variant_id = 'ZZ-FILL-NEW2-YG') = 12
+  assert (select count(*) from cat_attributes where variant_id = 'ZZ-FILL-NEW2-YG') = 10
      and (select value from cat_attributes where variant_id = 'ZZ-FILL-NEW2-YG' and key = 'name_ru') = 'Zz браслет', 'in-transit new design filled';
   assert (select name_ru = 'Zz браслет' and model_name = 'Zz Fill bracelet' and is_new from cat_models where model_id = 'ZZ-FILL-NEW2'), 'bracelet design';
   assert not exists (select 1 from cat_overlay where variant_id = 'ZZ-FILL-K-WG') and not exists (select 1 from cat_attributes where variant_id = 'ZZ-FILL-K-WG'),
@@ -144,7 +148,9 @@ begin
     'ZZ Filler', true);
   assert (res->'summary'->>'create')::int = 2 and (res->'summary'->>'new_colours')::int = 1, format('b: %s', res->'summary');
   assert not exists (select 1 from cat_overlay where variant_id = 'ZZ-FILL-K-WG'), 'create on a known design fills nothing';
-  assert (select count(*) from cat_attributes where variant_id = 'ZZ-FILL-C-RG') = 12, 'new colour filled';
+  assert (select count(*) from cat_attributes where variant_id = 'ZZ-FILL-C-RG') = 11
+     and not exists (select 1 from cat_attributes where variant_id = 'ZZ-FILL-C-RG' and key = 'model_name'), 'new colour filled, design name kept';
+  assert (select model_name from cat_models where model_id = 'ZZ-FILL-C') = 'Zz Fill colour ring', 'new colour: design name unchanged';
   assert not exists (select 1 from cat_attributes where variant_id = 'ZZ-FILL-C-WG'), 'the other colour untouched';
 
   -- a to-order row for an existing design with a confirmed 'metal': metal unchanged, missing keys filled
@@ -155,9 +161,28 @@ begin
   assert res->'rows'->0->>'status' = 'order', format('c: %s', res);
   assert (select value = 'Zz rose gold' and flag = 'confirmed' from cat_attributes where variant_id = 'ZZ-FILL-K-WG' and key = 'metal'), 'metal unchanged';
   assert not exists (select 1 from cat_overlay where variant_id = 'ZZ-FILL-K-WG' and key = 'metal'), 'no overlay for metal';
-  assert (select count(*) from cat_attributes where variant_id = 'ZZ-FILL-K-WG') = 12
-     and (select count(*) from cat_attributes where variant_id = 'ZZ-FILL-K-WG' and flag = 'unconfirmed') = 11, 'missing keys filled';
-  assert (select model_name = 'Zz Aurora' and has_unconfirmed from cat_models where model_id = 'ZZ-FILL-K'), 'known design mirrors';
+  assert (select count(*) from cat_attributes where variant_id = 'ZZ-FILL-K-WG') = 11
+     and (select count(*) from cat_attributes where variant_id = 'ZZ-FILL-K-WG' and flag = 'unconfirmed') = 10, 'missing keys filled';
+  -- a design with an empty name_ru column gets name_ru from the row; its own model_name stays
+  assert (select model_name = 'Zz Fill known ring' and name_ru = 'Zz кольцо Аврора' and has_unconfirmed from cat_models where model_id = 'ZZ-FILL-K'),
+         format('known design: %s', (select to_jsonb(m) - 'search_text' from cat_models m where model_id = 'ZZ-FILL-K'));
+  assert not exists (select 1 from cat_overlay where variant_id = 'ZZ-FILL-K-WG' and key = 'model_name'), 'no overlay for model_name';
+
+  -- a to-order row for an existing design whose own names are set and whose colour has none of those attributes:
+  --   the four design columns unchanged, no overlay rows for those keys; the other mapped keys filled
+  insert into cat_models(model_id, article, brand, category, retail_category, in_stock, model_name, collection, name_ru, name_en)
+    values ('ZZ-FILL-O', 'ZZ-FILL-O', 'Zz Fillbrand', 'jewellery', 'ring', false, 'ZZ Old Name', 'ZZ Old Coll', 'ZZ Старое имя', 'ZZ Old name en');
+  insert into cat_variants(variant_id, model_id, colour_code, in_stock, sort_order) values ('ZZ-FILL-O-WG', 'ZZ-FILL-O', 'WG', false, 1);
+  res := stk_import(jsonb_build_object('file_name', 'ord t2 o.xlsx', 'rows', jsonb_build_array(
+    jsonb_build_object('row', 2, 'colibri', col || '{"Артикул":"ZZ-FILL-O","Код цвета":"WG"}'::jsonb, 'extra', ext || '{"status":"Под заказ"}'::jsonb))),
+    'ZZ Filler', true);
+  assert res->'rows'->0->>'status' = 'order', format('o: %s', res);
+  assert (select model_name = 'ZZ Old Name' and collection = 'ZZ Old Coll' and name_ru = 'ZZ Старое имя' and name_en = 'ZZ Old name en'
+            from cat_models where model_id = 'ZZ-FILL-O'), format('old names: %s', (select to_jsonb(m) - 'search_text' from cat_models m where model_id = 'ZZ-FILL-O'));
+  assert not exists (select 1 from cat_overlay where variant_id = 'ZZ-FILL-O-WG' and key in ('model_name', 'collection', 'name_ru', 'name_en')), 'no overlay for names';
+  assert (select jsonb_object_agg(key, value) from cat_attributes where variant_id = 'ZZ-FILL-O-WG' and key in ('metal', 'stones', 'subcategory'))
+       = '{"metal":"Zz white gold","stones":"Zz diamonds","subcategory":"Zz band"}'::jsonb
+     and (select count(*) from cat_attributes where variant_id = 'ZZ-FILL-O-WG') = 8, 'other keys filled';
 
   -- an off-order row and a same row fill nothing
   delete from cat_attributes where variant_id = 'ZZ-FILL-K-WG' and key = 'name_en';
