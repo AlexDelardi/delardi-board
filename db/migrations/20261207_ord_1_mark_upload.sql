@@ -12,14 +12,16 @@
 --   2. stk_row_status: 'to_order' and 'off_order' (no more status_later).
 --   3. cat_load keeps a design marked to order and a colour marked to order that the load lacks (as it keeps a design
 --      the upload created); a design in the load keeps its mark, order prices and rank (its upsert never writes them).
---      cat_apply_incoming's copy of a design or colour for a size-coded reference does not copy the mark.
+--      cat_apply_incoming's copy of a design or colour for a size-coded reference does not copy the mark; a size fold
+--      (cat_merge_sizes) carries it to the surviving colour (3b).
 --   4. stk_import: a to-order row needs brand and reference, no serial (order_has_serial), no shipment
 --      (order_has_shipment). Its design and colour are found, or created, as a serial-less row in transit finds or
 --      creates them; a design only to-order rows of the file create is not marked new (new_since stays set). The
 --      preview row is 'order' (mark set or changed: model_id, variant_id, order_price_uzs, order_sizes, new_design,
 --      new_brand, new_colour as for a created piece) or 'same'; an off-order row is 'order_off' or 'same' (colour not
---      marked), and order_not_found when the Catalogue has not the design or colour. The summary gains to_order and
---      off_order, only when not 0. After an apply: cat_refresh_to_order for the designs touched, then the search and
+--      marked), and order_not_found when the Catalogue has not the design or colour. Two rows of one file naming the
+--      same colour (to order or off order) are each an error order_repeated. An off-order row also clears
+--      to_order_since and to_order_by. The summary gains to_order and off_order, only when not 0. After an apply: cat_refresh_to_order for the designs touched, then the search and
 --      facet rebuilds (also when only a mark changed).
 
 -- 0. The columns.
@@ -154,6 +156,54 @@ $s$);
   execute n;
 end $do$;
 
+-- The colour a to-order or off-order row names, as a key two rows of one file can be compared by: the colour's id when
+-- the Catalogue has it; else the new colour (design and code) or the new design (brand, reference, code) the row would
+-- create, written as stk_new_colour / stk_new_design would; null when the row cannot tell (its own error says why).
+create function public.stk_order_key(p_brand text, p_article text, r jsonb) returns text
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare d jsonb := stk_row_design(p_brand, p_article, r); v_code text := upper(stk_cell(r->'colibri'->>'Код цвета'));
+begin
+  if d ? 'variant_id' then return 'V|' || (d->>'variant_id'); end if;
+  if d->>'reason' = 'new_colour' then return 'C|' || (d->>'model_id') || '|' || coalesce(v_code, ''); end if;
+  if d->>'reason' = 'no_design' and p_brand is not null and p_article is not null then
+    return 'N|' || ops_brand_key(p_brand) || '|' || regexp_replace(upper(btrim(p_article)), '[^0-9A-ZА-Я]', '', 'g') || '|' || coalesce(v_code, '');
+  end if;
+  return null;
+end $$;
+revoke execute on function public.stk_order_key(text, text, jsonb) from public, anon, authenticated;
+
+-- 3b. A size fold (cat_merge_sizes, inside cat_load) keeps the marks: a marked colour merged into a colour of the
+--     surviving design hands it its mark, order price, sizes, since and by (the merged-in side's when it is marked);
+--     a marked colour moved to the surviving design keeps its own. cat_load then sets every design's to-order columns
+--     (cat_refresh_to_order(null)) before its stock refresh, so a design that received a marked colour is to order.
+do $do$
+declare d text; n text;
+begin
+  d := pg_get_functiondef('public.cat_merge_sizes()'::regprocedure);
+  n := replace(d, $s$              price_uzs = coalesce(s.price_uzs, t.price_uzs),
+$s$, $s$              price_uzs = coalesce(s.price_uzs, t.price_uzs),
+              to_order = t.to_order or s.to_order,
+              order_price_uzs = case when s.to_order then s.order_price_uzs else t.order_price_uzs end,
+              order_sizes = case when s.to_order then s.order_sizes else t.order_sizes end,
+              to_order_since = case when s.to_order then s.to_order_since else t.to_order_since end,
+              to_order_by = case when s.to_order then s.to_order_by else t.to_order_by end,
+$s$);
+  if n = d or position('to_order = t.to_order or s.to_order' in n) = 0 then
+    raise exception 'ord_1: cat_merge_sizes not patched as expected';
+  end if;
+  execute n;
+
+  d := pg_get_functiondef('public.cat_load(jsonb,text)'::regprocedure);
+  n := replace(d, $s$  perform cat_refresh_stock();       -- counts, prices and sizes are the register's, never the load's own
+$s$, $s$  perform cat_refresh_to_order(null);   -- the designs' to-order columns from their colours (a size fold moves marks)
+  perform cat_refresh_stock();       -- counts, prices and sizes are the register's, never the load's own
+$s$);
+  if n = d or position('perform cat_refresh_to_order(null);' in n) = 0 then
+    raise exception 'ord_1: cat_load not patched for cat_refresh_to_order';
+  end if;
+  execute n;
+end $do$;
+
 -- 4. The upload (stk_import from 20261204_upl_6_final_fixes.sql as the database has it, in full, with the to-order rows).
 create or replace function public.stk_import(p jsonb, p_actor text, p_apply boolean) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $function$
@@ -166,7 +216,7 @@ declare
   n_transit int := 0; v_nd jsonb; v_new_models text[] := '{}'; v_new_brands text[] := '{}'; v_newrow jsonb;
   n_arrived int := 0; v_arrive boolean; v_claims jsonb := '{}'::jsonb;
   v_nc jsonb; v_new_colours text[] := '{}'; v_colour_models text[] := '{}'; v_pdes jsonb[] := '{}'; v_rowdes jsonb; v_kind text; v_tmp text;
-  v_ord boolean; n_order int := 0; n_off int := 0; v_order_models text[] := '{}'; v_order_new text[] := '{}'; v_piece_new text[] := '{}';
+  v_ocount jsonb := '{}'::jsonb; v_ord boolean; n_order int := 0; n_off int := 0; v_order_models text[] := '{}'; v_order_new text[] := '{}'; v_piece_new text[] := '{}';
 begin
   if not ops_has_right(p_actor, 'manage_stock') then raise exception 'Your account cannot change stock.'; end if;
   if jsonb_typeof(p->'rows') is distinct from 'array' or jsonb_array_length(p->'rows') = 0 then raise exception 'The file has no rows.'; end if;
@@ -178,6 +228,18 @@ begin
     delete from _stk_new_variants where true;
     delete from _stk_new_designs where true;
   end if;
+
+  -- the colours the file's to-order and off-order rows name: two rows naming one colour are both errors (order_repeated)
+  for r in select * from jsonb_array_elements(p->'rows') loop
+    begin v_status := stk_row_status(r);
+    exception when raise_exception then v_status := null;
+    end;
+    if v_status in ('to_order', 'off_order') then
+      v_key := stk_order_key(stk_cell(r->'colibri'->>'Бренд'), stk_cell(r->'colibri'->>'Артикул'), r);
+      if v_key is not null then v_ocount := v_ocount || jsonb_build_object(v_key, coalesce((v_ocount->>v_key)::int, 0) + 1); end if;
+    end if;
+  end loop;
+  v_status := null; v_key := null;
 
   -- pass 1: check every row (pass 2 applies only when none is in error); v_plan keeps each row's outcome for pass 2,
   -- v_pdes the design a row that creates a piece was found to have
@@ -238,6 +300,9 @@ begin
                                            and upper(btrim(cv.colour_code)) = upper(stk_cell(r->'colibri'->>'Код цвета')))))) then
         v_err := v_err || '[{"code":"order_not_found"}]'::jsonb;
       elsif not v_des ? 'variant_id' then v_err := v_err || jsonb_build_array(jsonb_build_object('code', v_des->>'reason'));
+      end if;
+      if coalesce((v_ocount->>stk_order_key(v_brand, v_article, r))::int, 0) > 1 then
+        v_err := v_err || '[{"code":"order_repeated"}]'::jsonb;   -- another row of the file names this colour too
       end if;
     end if;
     if stk_cell(x->>'hs_code') is not null and stk_cell(x->>'hs_code') !~ '^\d{10}$' then v_err := v_err || '[{"code":"bad_hs"}]'::jsonb; end if;
@@ -454,7 +519,8 @@ begin
         v_order_models := v_order_models || (v_des->>'model_id');
         continue;
       elsif v_plan[v_i] = 'order_off' then
-        update cat_variants cv set to_order = false, order_price_uzs = null, order_sizes = null, updated_at = now()
+        update cat_variants cv set to_order = false, order_price_uzs = null, order_sizes = null, to_order_since = null, to_order_by = null,
+               updated_at = now()
          where cv.variant_id = v_pdes[v_i]->>'variant_id';
         v_order_models := v_order_models || (v_pdes[v_i]->>'model_id');
         continue;

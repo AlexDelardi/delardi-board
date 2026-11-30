@@ -3,7 +3,7 @@
 -- Invented fixtures (brand "Zz Ordbrand", references ZZ-ORD-*, serials ZZ.ORD.*, user "ZZ Stocker"). Rolled back.
 begin;
 do $$
-declare res jsonb; x jsonb; f jsonb; pl jsonb; v_rate numeric; v_p bigint; np int; nl int; v_since timestamptz;
+declare res jsonb; x jsonb; f jsonb; pl jsonb; v_rate numeric; v_p bigint; np int; nl int; v_since timestamptz; v_t text;
   base constant text[] := array['rows', 'update', 'same', 'pending', 'error', 'create', 'repriced'];
   rw constant jsonb := '{"Бренд":"Zz Ordbrand","Артикул":"ZZ-ORD-A","Код цвета":"YG","Цена продажи, долл":"800","Размер":" 50-60 "}'::jsonb;
   ord constant jsonb := '{"status":"Под заказ"}'::jsonb;
@@ -176,7 +176,8 @@ begin
   assert (select to_order from cat_variants where variant_id = 'ZZ-ORD-A-YG'), 'off preview saves nothing';
   res := stk_import(f, 'ZZ Stocker', true);
   assert ((res->'summary') - base) = '{"off_order":1}'::jsonb, format('off apply: %s', res->'summary');
-  assert (select not to_order and order_price_uzs is null and order_sizes is null from cat_variants where variant_id = 'ZZ-ORD-A-YG'), 'mark cleared';
+  assert (select not to_order and order_price_uzs is null and order_sizes is null and to_order_since is null and to_order_by is null
+            from cat_variants where variant_id = 'ZZ-ORD-A-YG'), 'mark, price, sizes, since and by cleared';
   assert (select not to_order and order_price_min_uzs is null and order_price_max_uzs is null and avail_rank = 0 from cat_models where model_id = 'ZZ-ORD-A'),
          'design mark cleared';
   res := stk_import(f, 'ZZ Stocker', false);
@@ -187,6 +188,26 @@ begin
     'ZZ Stocker', false);
   assert res->'rows'->0->'errors' = '[{"code":"order_not_found"}]'::jsonb, format('off unknown design: %s', res->'rows'->0);
   assert res->'rows'->1->'errors' = '[{"code":"order_not_found"}]'::jsonb, format('off unknown colour: %s', res->'rows'->1);
+
+  -- two rows of one file that mark or unmark the same colour: each is an error order_repeated; nothing saved
+  f := jsonb_build_object('file_name', 'ord t1 r.xlsx', 'rows', jsonb_build_array(
+    jsonb_build_object('row', 2, 'colibri', rw, 'extra', ord),
+    jsonb_build_object('row', 3, 'colibri', '{"Бренд":"Zz Ordbrand","Артикул":"ZZ-ORD-A","Код цвета":"yg"}'::jsonb, 'extra', '{"status":"Снят с заказа"}'::jsonb),
+    jsonb_build_object('row', 4, 'colibri', rw || '{"Код цвета":"WG"}'::jsonb, 'extra', ord),
+    jsonb_build_object('row', 5, 'colibri', '{"Бренд":"Zz Ordbrand","Артикул":"ZZ-ORD-REP","Код цвета":"WG"}'::jsonb, 'extra', ord || '{"category":"Кольцо"}'::jsonb),
+    jsonb_build_object('row', 6, 'colibri', '{"Бренд":"zz ordbrand","Артикул":"ZZ ORD REP","Код цвета":"wg"}'::jsonb, 'extra', ord || '{"category":"Кольцо"}'::jsonb),
+    jsonb_build_object('row', 7, 'colibri', '{"Бренд":"Zz Ordbrand","Артикул":"ZZ-ORD-REP","Код цвета":"YG"}'::jsonb, 'extra', ord || '{"category":"Кольцо"}'::jsonb)));
+  res := stk_import(f, 'ZZ Stocker', false);
+  assert res->'rows'->0->'errors' = '[{"code":"order_repeated"}]'::jsonb and res->'rows'->1->'errors' = '[{"code":"order_repeated"}]'::jsonb,
+         format('repeated, existing colour: %s', res->'rows');
+  assert res->'rows'->2->>'status' = 'order' and res->'rows'->5->>'status' = 'order', format('not repeated: %s', res->'rows');
+  assert res->'rows'->3->'errors' = '[{"code":"order_repeated"}]'::jsonb and res->'rows'->4->'errors' = '[{"code":"order_repeated"}]'::jsonb,
+         format('repeated, new design: %s', res->'rows');
+  assert (res->'summary'->>'error')::int = 4, format('repeated summary: %s', res->'summary');
+  begin perform stk_import(f, 'ZZ Stocker', true); assert false, 'a file with repeated rows loaded';
+  exception when raise_exception then assert sqlerrm like 'The file has 4 row(s) with errors.%', sqlerrm; end;
+  assert (select not to_order from cat_variants where variant_id = 'ZZ-ORD-A-WG') and not exists (select 1 from cat_models where model_id = 'ZZ-ORD-REP'),
+         'repeated: nothing saved';
 
   -- the till's search finds no to-order design; the Stock list is unchanged by to-order loads
   assert pos_search_pieces('ZZ-ORD-NEW', 'training') = '[]'::jsonb, 'till search';
@@ -203,6 +224,13 @@ begin
   perform stk_import(jsonb_build_object('file_name', 'ord t1 k.xlsx', 'rows', jsonb_build_array(jsonb_build_object('row', 2, 'colibri', rw, 'extra', ord))),
                      'ZZ Stocker', true);
   assert (select to_order from cat_variants where variant_id = 'ZZ-ORD-A-YG'), 'marked again';
+  -- a marked design Colibri used to list (new_since null), absent from the load
+  insert into cat_models(model_id, article, brand, category, retail_category, in_stock, model_name)
+    values ('ZZ-ORD-COL', 'ZZ-ORD-COL', 'Zz Ordbrand', 'jewellery', 'ring', false, 'Zz Ord colibri ring');
+  insert into cat_variants(variant_id, model_id, colour_code, in_stock, sort_order, to_order, order_price_uzs, order_sizes, to_order_since, to_order_by)
+    values ('ZZ-ORD-COL-WG', 'ZZ-ORD-COL', 'WG', false, 1, true, 1234000, '16', now(), 'ZZ Stocker');
+  perform cat_refresh_to_order(array['ZZ-ORD-COL']);
+  assert (select to_order and new_since is null and avail_rank = 2 from cat_models where model_id = 'ZZ-ORD-COL'), 'fixture: COL marked';
   pl := jsonb_build_object('built', 'ord t1',
     'models', jsonb_build_array(
       jsonb_build_object('model_id', 'ZZ-ORD-A', 'article', 'ZZ-ORD-A', 'brand', 'Zz Ordbrand',
@@ -231,6 +259,48 @@ begin
   assert (select not to_order and avail_rank = 3 and order_price_min_uzs is null from cat_models where model_id = 'ZZ-ORD-LOAD')
      and (select not to_order and order_price_uzs is null from cat_variants where variant_id = 'ZZ-ORD-LOAD-V1'), 'a loaded design: defaults';
   assert not exists (select 1 from cat_models where model_id = 'ZZ-ORD-E'), 'an ordinary design not in the load is removed, as today';
+  assert (select to_order and order_price_min_uzs = 1234000 and order_price_max_uzs = 1234000 and avail_rank = 2 from cat_models where model_id = 'ZZ-ORD-COL'),
+         format('a marked Colibri design absent from the load is kept: %s', (select to_jsonb(m) - 'search_text' from cat_models m where model_id = 'ZZ-ORD-COL'));
+  assert (select to_order and order_price_uzs = 1234000 and order_sizes = '16' and to_order_by = 'ZZ Stocker' from cat_variants where variant_id = 'ZZ-ORD-COL-WG'),
+         'its marked colour kept, with price and sizes';
+
+  -- a size fold in a Catalogue load keeps the marks: ZZRING052 (WG marked at 7, RG marked at 9) folds into ZZRING054 (in stock, WG unmarked)
+  insert into cat_size_coded_brands(brand) values ('Zz Sizer') on conflict do nothing;
+  insert into cat_models(model_id, article, brand, category, retail_category, in_stock, model_name)
+    values ('ZZRING052', 'ZZRING052', 'Zz Sizer', 'jewellery', 'ring', false, 'Zz Sizer ring'),
+           ('ZZRING054', 'ZZRING054', 'Zz Sizer', 'jewellery', 'ring', true, 'Zz Sizer ring');
+  insert into cat_variants(variant_id, model_id, colour_code, in_stock, sort_order, to_order, order_price_uzs, order_sizes, to_order_since, to_order_by)
+    values ('ZZRING052-WG', 'ZZRING052', 'WG', false, 1, true, 7, '52', now(), 'ZZ Stocker'),
+           ('ZZRING052-RG', 'ZZRING052', 'RG', false, 2, true, 9, '52-54', now(), 'ZZ Stocker'),
+           ('ZZRING054-WG', 'ZZRING054', 'WG', true, 1, false, null, null, null, null);
+  insert into ops_pieces(store_id, brand, serial, article, model_id, variant_id, state, price_uzs, size)
+    values (1, 'Zz Sizer', 'ZZ.SIZ.0001', 'ZZRING054', 'ZZRING054', 'ZZRING054-WG', 'in_stock', 100, '54');
+  perform cat_refresh_to_order(array['ZZRING052', 'ZZRING054']);
+  pl := jsonb_build_object('built', 'ord t1 fold',
+    'models', (select jsonb_agg(jsonb_build_object('model_id', id, 'article', id, 'brand', 'Zz Sizer',
+        'brand_raw', jsonb_build_array('Zz Sizer'), 'category', 'jewellery', 'retail_category', 'ring', 'model_name', 'Zz Sizer ring',
+        'in_stock', id = 'ZZRING054', 'qty_stock', (id = 'ZZRING054')::int, 'arrival_years', '[]'::jsonb, 'variant_count', 1, 'completeness', 0,
+        'missing_crucial', '[]'::jsonb, 'has_unconfirmed', false, 'metal_keys', '[]'::jsonb, 'stone_keys', '[]'::jsonb, 'size_keys', '[]'::jsonb, 'qty_transit', 0))
+        from unnest(array['ZZRING052', 'ZZRING054']) id),
+    'variants', (select jsonb_agg(jsonb_build_object('variant_id', v, 'model_id', left(v, 9), 'colour_code', right(v, 2), 'in_stock', v = 'ZZRING054-WG',
+        'qty_stock', (v = 'ZZRING054-WG')::int, 'qty_in', 0, 'qty_sold', 0, 'arrival_years', '[2025]'::jsonb, 'found_online', false, 'sources', '[]'::jsonb,
+        'sort_order', 1, 'qty_transit', 0))
+        from unnest(array['ZZRING052-WG', 'ZZRING052-RG', 'ZZRING054-WG']) v),
+    'pieces', '[{"serial":"ZZ.SIZ.0001","variant_id":"ZZRING054-WG","size":"54","price_uzs":100}]'::jsonb,
+    'attributes', '[]'::jsonb, 'links', '[]'::jsonb, 'expected', '[]'::jsonb);
+  -- a second load in this one transaction: the first load's scratch tables (dropped at commit in real use) go first
+  for v_t in select c.relname from pg_class c where c.relnamespace = pg_my_temp_schema() and c.relkind = 'r' loop
+    execute format('drop table %I', v_t);
+  end loop;
+  perform set_config('client_min_messages', 'warning', true);   -- the rebuilds' "does not exist, skipping" notices
+  perform cat_load(pl, 'ord t1 fold');
+  assert not exists (select 1 from cat_models where model_id = 'ZZRING052'), 'ZZRING052 folded';
+  assert (select to_order and order_price_uzs = 7 and order_sizes = '52' and to_order_by = 'ZZ Stocker' and to_order_since is not null
+            from cat_variants where variant_id = 'ZZRING054-WG'),
+         format('the surviving WG carries the mark: %s', (select to_jsonb(v) from cat_variants v where variant_id = 'ZZRING054-WG'));
+  assert (select model_id = 'ZZRING054' and to_order and order_price_uzs = 9 from cat_variants where variant_id = 'ZZRING052-RG'), 'RG moved, marked';
+  assert (select to_order and order_price_min_uzs = 7 and order_price_max_uzs = 9 and avail_rank = 0 from cat_models where model_id = 'ZZRING054'),
+         format('the folded design is to order: %s', (select to_jsonb(m) - 'search_text' from cat_models m where model_id = 'ZZRING054'));
 
   -- closed to the API roles
   assert not has_function_privilege('anon', 'public.cat_refresh_to_order(text[])', 'execute')
