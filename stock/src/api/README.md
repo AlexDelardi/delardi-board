@@ -20,10 +20,10 @@ deploy (`verify_jwt false`, like sales-api), and the two are kept identical.
 |---|---|
 | `400` | The request is malformed: unknown action, a missing or wrongly typed field, a `states` entry that is not one of the seven states, a price that is not a whole number of zero or more, a bad `page`, a bad date, a text over its length limit. For `set_state`: a `state` outside `in_stock, reserved, booked_out, damaged`, and a missing note for `booked_out` ("Write who has it and why.") or `damaged` ("Write what is wrong."). |
 | `401` | No token, an unknown token, an expired session, or a wrong passcode at `unlock`. |
-| `403` | The session is not a Stock session (a CRM, board, catalogue or Sales token), the login is no longer active, or it lacks the right the action needs. Text: "This account does not have access to Stock." (no `view`), "Your account cannot change stock." (no `manage`). |
+| `403` | The session is not a Stock session (a CRM, board, catalogue or Sales token), the login is no longer active, or it lacks the right the action needs. Text: "This account does not have access to Stock." (no `view`), "Your account cannot change stock." (no `manage`), "Your account cannot edit stock records." (no `edit`). |
 | `404` | `piece` with an id that matches no piece: "No piece with that reference." |
 | `405` | Not `POST`. |
-| `409` | The database refused the request: every `raise exception` (SQLSTATE P0001) from `ops_set_state`, `ops_resolve_review` or `stk_export` comes back here with its message **verbatim** (the messages are written for the screen, e.g. `too many rows to export (5120); narrow the filters`). Includes a `resolution` the database does not allow. |
+| `409` | The database refused the request: every `raise exception` (SQLSTATE P0001) from `ops_set_state`, `ops_resolve_review`, `stk_export`, `ops_edit_state` or `ops_edit_piece` comes back here with its message **verbatim** (the messages are written for the screen, e.g. `too many rows to export (5120); narrow the filters`). Includes a `resolution` the database does not allow. |
 | `429` | Ten failed unlocks from one address within an hour. |
 | `500` | Anything else. The body is `{ error: "Something went wrong on the server." }`; the detail goes to the function log only. |
 
@@ -40,9 +40,10 @@ deploy (`verify_jwt false`, like sales-api), and the two are kept identical.
 |---|---|---|
 | `view` | `can_view_stock` | `facets`, `list`, `piece`, `reviews`, `export`. A login without it gets `403` at `unlock` and on every call. |
 | `manage` | `can_manage_stock` | `set_state`, `arrive`, `resolve` (the database checks `manage_stock` again) |
+| `edit` | `can_edit_stock` **and** `can_manage_stock` | `edit_state`, `edit_piece`, `edit_options` (editor mode; the database checks both rights again, except `stk_edit_options`, which checks none, so the API requires `edit` first) |
 | `crm` | `can_view_crm` | A held piece's client **name** (`client_name` in `piece` / `set_state`). Without it the page has `hold_client_id` only. |
 
-- `rights` is always `{ view, manage, crm, cost }`, all booleans. `cost` is the separate view-cost right.
+- `rights` is always `{ view, manage, edit, crm, cost }`, all booleans. `cost` is the separate view-cost right.
 - `ping` needs a valid Stock session whose login still has `view`.
 - The actor recorded on state changes and review resolutions is the login's name
   (`board_users.name`). The page never sends it.
@@ -73,7 +74,7 @@ Cost, purchase price, landed price and margin are never selected or returned.
 ### `unlock {passcode}` — no token
 Rate limited as sales-api: every attempt writes `auth_attempts`; 10 failures
 from one IP in an hour → `429`. Wrong passcode → `401`; a login without `view` → `403`.
-→ `{ token, name, expires_at, rights: {view, manage, crm, cost} }`
+→ `{ token, name, expires_at, rights: {view, manage, edit, crm, cost} }`
 
 ### `ping {token}` — any Stock session (login must still have `view`)
 → `{ ok: true, name, rights }`
@@ -95,10 +96,14 @@ from one IP in an hour → `429`. Wrong passcode → `401`; a login without `vie
 ### `piece {token, piece_id}` — view
 →
 ```
-{ piece: { …the list row…, hold_client_id, hold_until, state_note, shipped_on, first_seen_at },
+{ piece: { …the list row…, hold_client_id, hold_until, state_note, shipped_on, first_seen_at,
+           variant_id, model_id, shipment, arrived_on },   // the last four: the values the editor corrects (null when empty)
   model: { metal_keys: [], stone_keys: [], gender, subcategory },
   client_name,          // only with the crm right; absent otherwise
   events: [ { at, from_state, to_state, reason, ref_kind, ref_id, actor, note, ticket_id, ticket_no } ],   // newest first
+  changes: [ { at, field, old_value, new_value, source, actor, old_label, new_label } ],   // field changes (source: manual, …), newest first, at most 100;
+           // old_label / new_label: for "colour" the colour code of that variant (its English name when the code is empty),
+           // for "design" the article of that model (the stored value when the variant or design is gone), null for other fields
   reviews: [ { review_id, kind, status, raised_at, resolution, resolved_by, resolved_at, note } ],
   sales: [ { ticket_id, ticket_no, source, sold_at, kind, net, status } ] }   // training tickets included, marked by source
 ```
@@ -120,6 +125,35 @@ A piece in transit has arrived. `serial`: at most 80 characters, needed only whe
 Calls `ops_arrive(piece, <login name>, serial)`. Its refusals (`serial needed`, `serial already on file`, a
 piece that is not in transit, …) → `409` verbatim. A real action only: it never touches a training piece.
 → the fresh detail, exactly as `piece` returns it (same `client_name` rule).
+
+### `edit_state {token, piece_id, state, note, client_id?, until?}` — edit
+Editor mode: a status set by hand. `state`: `in_transit`, `in_stock`, `reserved`, `booked_out`, `damaged` or `not_received`, else `400`
+(`sold` is never set by hand). `note`: **required**, at most 500 characters ("Write why the status is changed.", `400`).
+`client_id` and `until` are read as in `set_state` (client looked up in `crm_clients`, no such client → `409`
+"No client with that reference." before the database is called) and passed only for `reserved` and `booked_out`, else null.
+Calls `ops_edit_state(piece, state, <login name>, note, client_id, until)`; its refusals → `409` verbatim, among them
+"Another piece already carries this serial." (a `not_received` piece moved back to a live status while another live piece
+of the brand carries its serial). A move from `in_transit` or `not_received` to `in_stock` sets the arrival date when it is empty.
+→ the fresh detail, exactly as `piece` returns it.
+
+### `edit_piece {token, piece_id, fields}` — edit
+Corrects a piece's fields. `fields`: an object with at least one key, else `400`; the keys are `serial`, `barcode`, `size`,
+`price_uzs`, `shipment`, `shipped_on`, `arrived_on`, `variant_id`, `model_id`; any other key → `400` "Unknown field: <key>.".
+A value is text (trimmed, at most 200 characters, else `400`), `null`, or for `price_uzs` alone a number. `null` or empty clears the
+field, except `serial`, `variant_id` and `model_id`, which cannot be cleared (an empty serial → `409` `serial needed`; an empty
+colour or design → `409` "Choose the colour." / "Choose the design."). A serial corrected on a piece Colibri has listed keeps
+the serial Colibri knows it by (`ops_pieces.colibri_serial`), so the next Colibri load still finds the same piece.
+Calls `ops_edit_piece(piece, fields, <login name>)`; its refusals → `409` verbatim.
+→ the fresh detail, exactly as `piece` returns it.
+
+### `edit_options {token, piece_id, q?, model_id?}` — edit
+The colours and designs the piece can be corrected to. `q`: optional text, at most 80 characters (`400`). `model_id`:
+optional design id, at most 80 characters (`400`).
+Calls `stk_edit_options(piece, q, model_id)`.
+→ `{ colours: [{variant_id, colour_code, colour_name_en}], designs: [{model_id, article, model_name, collection}], design_colours: [...] }`.
+`colours` are the colours of the piece's own design; `designs` are the brand's designs matching `q` (two characters or more).
+`design_colours` are the colours of the design `model_id` in the same shape and sort order; it is `[]` when `model_id` is
+left out, unknown, or a design of another brand.
 
 ### `origin {token, piece_id}` — view
 Where the piece came from and how it is identified. Unknown piece → `404`. Without the `cost` right the

@@ -142,8 +142,9 @@ function stateTag(state) {
 /* -------------------------------------------------------------------- state
    Filters live here and nowhere else (not in the URL, not in storage). */
 const S = {
-  token: null, name: null, expires_at: null, rights: { view: false, manage: false, crm: false, cost: false },
+  token: null, name: null, expires_at: null, rights: { view: false, manage: false, edit: false, crm: false, cost: false },
   locked: true, gateMessage: null, menuOpen: false,
+  editor: false,                     // Editor mode on the piece sheet (editor.js): off at every load, never stored
   training: false,                   // Training mode: made-up pieces through the train_* actions, nothing real
   facets: null,                      // { brands, categories } (+ stores in training)
   filters: { q: "", state: "", brand: "", category: "", store: "", price_min: null, price_max: null },
@@ -523,6 +524,7 @@ function lockDown(message) {
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true;
+  S.editor = false;                                // the next login starts with Editor mode off
   S.gateMessage = message || null;
   clearTimeout(S.qTimer);
   for (const k of Object.keys(S.priceTimers)) clearTimeout(S.priceTimers[k]);

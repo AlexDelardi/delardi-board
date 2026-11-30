@@ -34,6 +34,7 @@ const GROUPS = [
   ["Stock", [
     ["can_view_stock", "See stock", "Pieces list, piece card, review queue."],
     ["can_manage_stock", "Manage stock", "Reserve, book out, corrections, reviews, import."],
+    ["can_edit_stock", "Edit stock records", "Editor mode on the piece sheet: status by hand, field corrections, photos."],
     ["can_view_cost", "See cost and margin", "Invoice price, landed cost, margin. Never for the floor."]]],
   ["Performance", [
     ["can_view_performance", "See Performance", "Monthly figures, plan, incentive estimate."]]],
@@ -113,7 +114,7 @@ const RU = {
   "Clients": "Клиенты", "Catalogue": "Каталог", "Sales": "Продажи", "Stock": "Склад", "Performance": "Показатели", "Tasks": "Задачи", "Old Weekly Board": "Старая доска", "Other": "Другое",
   "See clients": "Видеть клиентов", "Edit clients": "Изменять клиентов", "See every rep's cockpit": "Видеть кабинеты всех продавцов", "Export to Excel": "Выгрузка в Excel", "Colibri import": "Импорт из Colibri",
   "See the Catalogue": "Видеть каталог", "Manage the Catalogue": "Управлять каталогом", "See tickets": "Видеть чеки", "Sell": "Продавать", "Void a sale": "Отменять продажу",
-  "Refund a sale": "Оформлять возврат", "Manage the till": "Управлять кассой", "See stock": "Видеть склад", "Manage stock": "Управлять складом", "See cost and margin": "Видеть себестоимость и маржу",
+  "Refund a sale": "Оформлять возврат", "Manage the till": "Управлять кассой", "See stock": "Видеть склад", "Manage stock": "Управлять складом", "Edit stock records": "Редактировать записи склада", "See cost and margin": "Видеть себестоимость и маржу",
   "See Performance": "Видеть показатели", "Shop floor tasks": "Задачи бутика", "Backoffice tasks": "Задачи бэк-офиса", "Assign and archive": "Назначать и архивировать",
   "See sensitive topics": "Видеть закрытые темы", "Suggestions inbox": "Входящие предложения", "Manage access": "Управлять доступом", "See the login log": "Видеть журнал входов",
   "Open the CRM: client list, client cards, phone numbers.": "CRM: список клиентов, карточки, телефоны.",
@@ -130,6 +131,7 @@ const RU = {
   "Switch Training and Live, clear test sales.": "Переключать обучение и боевой режим, очищать тестовые продажи.",
   "Pieces list, piece card, review queue.": "Список изделий, карточка изделия, очередь проверок.",
   "Reserve, book out, corrections, reviews, import.": "Резерв, выдача, исправления, проверки, импорт.",
+  "Editor mode on the piece sheet: status by hand, field corrections, photos.": "Режим редактора на карточке изделия: статус вручную, исправление полей, фото.",
   "Invoice price, landed cost, margin. Never for the floor.": "Цена по инвойсу, себестоимость, маржа. Не для торгового зала.",
   "Monthly figures, plan, incentive estimate.": "Месячные цифры, план, оценка мотивации.",
   "See and work the Shop floor ribbon.": "Видеть и вести задачи бутика.",

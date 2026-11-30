@@ -427,6 +427,13 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 .pc-form > .lbl { margin: 0; color: var(--navy); }
 .pc-form .pf-field { display: block; }
 .pc-form-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Editor mode (editor.js) */
+.pc-head #pc-editor-switch { margin-left: auto; min-height: var(--tap); }
+.pc-head #pc-editor-switch[aria-pressed="true"] { background: var(--navy); color: var(--white); }
+.ed-band { margin: 0; padding: 10px 12px; background: var(--navy); color: var(--white); font-size: 13px; font-weight: 700; }
+.pc-design { display: flex; flex-direction: column; gap: 8px; }
+.pc-design-find { display: flex; gap: 8px; }
+.pc-design-find input { flex: 1 1 auto; min-width: 0; }
 .form-err { margin: 0; color: var(--alert); font-size: 13px; font-weight: 700; }
 .form-err[hidden] { display: none; }
 .pc-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--mist); }
@@ -683,8 +690,9 @@ function stateTag(state) {
 /* -------------------------------------------------------------------- state
    Filters live here and nowhere else (not in the URL, not in storage). */
 const S = {
-  token: null, name: null, expires_at: null, rights: { view: false, manage: false, crm: false, cost: false },
+  token: null, name: null, expires_at: null, rights: { view: false, manage: false, edit: false, crm: false, cost: false },
   locked: true, gateMessage: null, menuOpen: false,
+  editor: false,                     // Editor mode on the piece sheet (editor.js): off at every load, never stored
   training: false,                   // Training mode: made-up pieces through the train_* actions, nothing real
   facets: null,                      // { brands, categories } (+ stores in training)
   filters: { q: "", state: "", brand: "", category: "", store: "", price_min: null, price_max: null },
@@ -1064,6 +1072,7 @@ function lockDown(message) {
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true;
+  S.editor = false;                                // the next login starts with Editor mode off
   S.gateMessage = message || null;
   clearTimeout(S.qTimer);
   for (const k of Object.keys(S.priceTimers)) clearTimeout(S.priceTimers[k]);
@@ -2099,7 +2108,7 @@ const ticketHref = (id) => "../sales/#/ticket/" + encodeURIComponent(id);
 let pcSeq = 0;
 function showPiece(id) {
   if (S.locked) return;
-  S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null };
+  S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null, ed: null };
   S.pieceId = id;
   renderPiece();
   loadPiece(id);
@@ -2276,6 +2285,7 @@ function renderPiece() {
       el("h2", { class: "h2", id: "pc-title", text: title }),
       el("div", { class: "pc-state" }, stateTag(p.state), el("span", { class: "since small", text: tr("since {d}", { d: fmtDate(p.state_since) }) })));
     if (pc.notice) body.push(el("p", { class: "notice", role: "alert", id: "pc-notice", text: pc.notice }));
+    if (editing()) body.push(editorBand());                    // editor.js
     if (!S.training) body.push(pieceTabs(pc));        // a training piece has no Colibri record, origin or cost
     if (!S.training && pc.tab && pc.tab !== "overview") body.push(...moreBody(pc));
     else {
@@ -2296,8 +2306,9 @@ function renderPiece() {
       else body.push(el("div", { class: "pc-actions", id: "pc-arrive", role: "group" },
         el("button", { type: "button", class: "btn act", "data-act": "arrive", onclick: () => openForm("arrive"), text: tr("Arrived") })));
     }
-    body.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("History") }),
-      el("ul", { class: "pc-list", id: "pc-history" }, (d.events || []).map(historyItem))));
+    if (editing()) body.push(...editorBlocks(pc, d, p));       // editor.js: Status by hand, Correct details
+    body.push(el("section", { class: "pc-sec", id: hasManualChanges(d) ? "pc-changes" : null }, el("h3", { class: "lbl", text: tr("History") }),
+      el("ul", { class: "pc-list", id: "pc-history" }, historyNodes(d))));
     const open = (d.reviews || []).filter((r) => r.status === "open");
     if (open.length) {
       body.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Open reviews") }),
@@ -2317,6 +2328,7 @@ function renderPiece() {
     el("section", { class: "panel pcbox", role: "dialog", "aria-modal": "true", "aria-labelledby": d ? "pc-title" : "pc-label" },
       el("div", { class: "pc-head" },
         el("span", { id: "pc-label", class: "lbl", text: tr("Piece") + (p && p.serial ? " " + p.serial : "") }),
+        canEdit() ? editorSwitch() : null,                     // editor.js
         el("button", { type: "button", class: "btn subtle close", id: "piece-close", "aria-label": tr("Close"), onclick: userClose, text: "×" })),
       el("div", { class: "pc-body" }, body)));
   const nb = host.querySelector(".panel");
@@ -2333,23 +2345,33 @@ function openForm(state) {
   const f = $("#pf-client") || $("#pf-store") || $("#pf-serial") || $("#pf-note") || $("#pf-submit");
   if (f && !touchDevice()) f.focus();
 }
+// A labelled form control, and the client and until-date fields of a hold (f.v.client, f.v.until). The Reserve and
+// Book out form and the editor's Status block both use them; `pre` is the id prefix (pf-…, pe-…).
+const pfField = (id, label, control, optional) => el("label", { class: "pf-field", for: id },
+  el("span", { class: "lbl", text: tr(label) + (optional ? " · " + tr("Optional") : "") }), control);
+function holdFields(f, pre, st, withClient) {
+  const keep = (key) => (ev) => { f.v[key] = ev.target.value; };
+  return [
+    withClient ? pfField(pre + "-client", "Client reference",
+      el("input", { type: "text", id: pre + "-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.v.client, oninput: keep("client") }), true) : null,
+    // the editor's Status block (f.bad) refuses a half-typed date instead of sending none (keepDate, editor.js)
+    pfField(pre + "-until", st === "booked_out" ? "Return date" : "Hold until",
+      el("input", { type: "date", id: pre + "-until", value: f.v.until, "aria-invalid": f.bad && f.bad.until ? "true" : null,
+        oninput: f.bad ? keepDate(f, "until") : keep("until"), onchange: f.bad ? keepDate(f, "until") : keep("until") }), true)];
+}
 function formBlock(pc, p) {
   const f = pc.form, st = f.state;
   const hold = st === "reserved" || st === "booked_out";
   const noteReq = st === "booked_out" || st === "damaged";
   const keep = (key) => (ev) => { f.v[key] = ev.target.value; if (key === "note") markInvalid(ev.target, false); };
-  const field = (id, label, control, optional) => el("label", { class: "pf-field", for: id },
-    el("span", { class: "lbl", text: tr(label) + (optional ? " · " + tr("Optional") : "") }), control);
+  const field = pfField;
   const noteLabel = st === "booked_out" ? "Who has it and why" : st === "damaged" ? "What is wrong" : "Note";
   const form = el("form", { class: "pc-form", id: "pc-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitForm(); } },
     el("h3", { class: "lbl", text: tr(ACTION_LABEL[st]) }),
     st === "transfer" ? field("pf-store", "Send to",
       el("select", { id: "pf-store", onchange: keep("store") }, otherStores(p).map((x) =>
         el("option", { value: x.code, selected: x.code === f.v.store ? true : null, text: x.name })))) : null,
-    st === "reserved" ? field("pf-client", "Client reference",
-      el("input", { type: "text", id: "pf-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.v.client, oninput: keep("client") }), true) : null,
-    hold ? field("pf-until", st === "booked_out" ? "Return date" : "Hold until",
-      el("input", { type: "date", id: "pf-until", value: f.v.until, oninput: keep("until"), onchange: keep("until") }), true) : null,
+    hold ? holdFields(f, "pf", st, st === "reserved") : null,
     field("pf-note", noteLabel,
       el("textarea", { id: "pf-note", maxlength: "500", value: f.v.note, oninput: keep("note"), "aria-required": noteReq ? "true" : null }), !noteReq),
     el("p", { class: "form-err", id: "pf-err", role: "alert", hidden: f.err ? null : true, text: f.err || "" }),
@@ -2513,6 +2535,363 @@ async function submitForm() {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && S.pc && !$("#confirm-dialog")) { e.preventDefault(); userClose(); }
 });
+
+/* ===========================================================================
+   Stock — Editor mode on the piece sheet (spec 2026-11-30, Stock editor mode).
+   A login with the edit right (S.rights.edit) switches the mode on from the sheet header; S.editor is off at
+   every page load and is never stored, and stays on while other pieces are opened. Two blocks appear under the
+   facts: Status (stock-api `edit_state`) and Correct details (`edit_piece`, with the colours and designs from
+   `edit_options`). Each answer is the fresh piece detail and the sheet is redrawn from it. The same pieces' manual
+   corrections (d.changes, source "manual") join History. Never in training.
+   S.pc.ed = { busy,   // one request at a time: while edit_state or edit_piece is in flight both buttons are off
+               st: { state ("" until one is chosen), v: {client, until, note}, bad: {until: partly typed}, err },
+               fx: { v: {…inputs}, base: {…values the inputs started with}, bad: {date key: partly typed}, colour, colour0, design, err },
+               opts, optsBusy, optsErr, q, designs, designsBusy, dcols: { model, list } | null (the colours of the design chosen) }
+   ========================================================================= */
+Object.assign(RU, {
+  "Editor mode": "Режим редактора",
+  "Editor mode — changes are recorded under your name": "Режим редактора — изменения записываются на ваше имя",
+  "Status": "Статус",
+  "New status": "Новый статус",
+  "Change status": "Изменить статус",
+  "Why the status is changed": "Почему меняется статус",
+  "Write why the status is changed.": "Напишите, почему меняется статус.",
+  "Status changed.": "Статус изменён.",
+  "Correct details": "Исправить данные",
+  "Save corrections": "Сохранить исправления",
+  "Corrections saved.": "Исправления сохранены.",
+  "Nothing to change.": "Нечего менять.",
+  "The price must be a whole number of soums.": "Цена должна быть целым числом сумов.",
+  "Move to another design": "Перенести на другую модель",
+  "Find a design": "Найти модель",
+  "Keep this design": "Оставить эту модель",
+  "No design found.": "Модель не найдена.",
+  "Keep as is": "Оставить как есть",
+  "Choose the colour": "Выберите цвет",
+  "Current colour": "Текущий цвет",
+  "That is not a real date.": "Это не настоящая дата.",
+  "Choose the colour.": "Выберите цвет.",
+  "Could not load the colours and designs.": "Не удалось загрузить цвета и модели.",
+  "Shipment": "Поставка",
+  "Shipped on": "Дата отгрузки",
+  "Arrival date": "Дата поступления",
+  "Choose…": "Выберите…",
+  "Choose the status.": "Выберите статус.",
+  // the database's refusals of the editor (ops_edit_state, ops_edit_piece), shown as they come
+  "Your account cannot edit stock records.": "Вашей учётной записи нельзя исправлять записи склада.",
+  "A sale is made at the till.": "Продажа оформляется на кассе.",
+  "A sold piece changes only through its ticket.": "Проданное изделие меняется только через его чек.",
+  "The piece already has this status.": "У изделия уже этот статус.",
+  "Unknown status.": "Неизвестный статус.",
+  "That colour is not a colour of this design.": "Этого цвета нет у этой модели.",
+  "Choose the design.": "Выберите модель.",
+  "That design was not found.": "Модель не найдена.",
+  "That design belongs to another brand.": "Эта модель другого бренда.",
+  "A sold piece: only barcode, size and colour can be corrected.": "Проданное изделие: можно исправить только штрихкод, размер и цвет.",
+  "Another piece already carries this serial.": "Этот серийный номер уже у другого изделия.",
+});
+
+// the editable fields, in the order of the form
+const ED_FIELD = { serial: "Serial number", barcode: "Barcode", size: "Size", price_uzs: "Price", shipment: "Shipment",
+  shipped_on: "Shipped on", arrived_on: "Arrival date" };
+// ops_piece_changes.field → words
+const ED_CHANGE = { serial: "Serial", barcode: "Barcode", size: "Size", price: "Price", shipment: "Shipment",
+  shipped_on: "Shipped on", arrived_on: "Arrival date", colour: "Colour", design: "Design" };
+// the input id of each field key
+const EDITOR_ID = { serial: "serial", barcode: "barcode", size: "size", price_uzs: "price", shipment: "shipment", shipped_on: "shipped", arrived_on: "arrived" };
+const ED_STATES = ["in_transit", "in_stock", "reserved", "booked_out", "damaged", "not_received"];
+const ED_SOLD_FIELDS = ["barcode", "size"];          // a sold piece: these and the colour only
+
+// A date input answers "" while it is half typed (validity.badInput): that must never read as "clear the date".
+const keepDate = (fx, k) => (ev) => { fx.v[k] = ev.target.value; fx.bad[k] = !!(ev.target.validity && ev.target.validity.badInput) || (ev.target.value !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(ev.target.value)); };
+const canEdit = () => !!S.rights.edit && !S.training;
+const editing = () => !!S.editor && canEdit();
+
+/* ------------------------------------------------------------- the switch */
+function editorSwitch() {
+  return el("button", { type: "button", class: "btn subtle", id: "pc-editor-switch", "aria-pressed": S.editor ? "true" : "false",
+    onclick: () => { S.editor = !S.editor; renderPiece(); }, text: tr("Editor mode") });
+}
+function editorBand() {
+  return el("p", { class: "ed-band", id: "pc-editor-band", role: "status", text: tr("Editor mode — changes are recorded under your name") });
+}
+
+/* ------------------------------------------------------------- the state */
+const dateOf = (x) => (blank(x) ? "" : String(x).slice(0, 10));
+// what the inputs show for a piece, and what a save compares against
+const edCurrent = (p) => ({ serial: p.serial_pending || blank(p.serial) ? "" : p.serial, barcode: p.barcode || "", size: p.size || "",
+  price_uzs: p.price_uzs === null || p.price_uzs === undefined ? "" : String(p.price_uzs), shipment: p.shipment || "",
+  shipped_on: dateOf(p.shipped_on), arrived_on: dateOf(p.arrived_on) });
+const newStatus = () => ({ state: "", v: { client: "", until: "", note: "" }, bad: {}, err: null });
+const newFields = (p) => ({ v: edCurrent(p), base: edCurrent(p), bad: {}, colour: p.variant_id || "", colour0: p.variant_id || "", design: "", err: null });
+function edState(pc) {
+  if (!pc.ed) {
+    const p = pc.d.piece;
+    pc.ed = { busy: false, st: newStatus(), fx: newFields(p), opts: null, optsBusy: false, optsErr: null, q: "", designs: null, designsBusy: false, dcols: null };
+  }
+  return pc.ed;
+}
+
+async function loadEditOptions(pc) {
+  const ed = pc.ed;
+  ed.optsBusy = true;
+  try {
+    const o = await api("edit_options", { piece_id: pc.d.piece.piece_id });
+    if (!stillHere(pc) || pc.ed !== ed) return;
+    ed.opts = o; ed.optsBusy = false;
+  } catch (e) {
+    if (!stillHere(pc) || pc.ed !== ed) return;
+    ed.optsBusy = false; ed.optsErr = tr("Could not load the colours and designs.") + " " + e.message;
+  }
+  renderPiece();
+}
+async function searchDesigns(pc) {
+  const ed = pc.ed;
+  if (ed.designsBusy) return;
+  ed.designsBusy = true;
+  try {
+    const o = await api("edit_options", { piece_id: pc.d.piece.piece_id, q: ed.q.trim() });
+    if (!stillHere(pc) || pc.ed !== ed) return;
+    ed.designs = o.designs || [];
+    ed.fx.design = ""; ed.fx.colour = ed.fx.colour0; ed.dcols = null;
+  } catch (e) {
+    if (!stillHere(pc) || pc.ed !== ed) return;
+    ed.fx.err = e.message;
+  }
+  ed.designsBusy = false;
+  renderPiece();
+}
+
+// A design was chosen: its colours replace the colour select; a single colour is chosen at once.
+async function chooseDesign(pc, model) {
+  const ed = pc.ed, fx = ed.fx;
+  fx.design = model; fx.err = null; ed.dcols = null;
+  fx.colour = model ? "" : fx.colour0;
+  renderPiece();
+  if (!model) return;
+  try {
+    const o = await api("edit_options", { piece_id: pc.d.piece.piece_id, model_id: model });
+    if (!stillHere(pc) || pc.ed !== ed || fx.design !== model) return;
+    const list = o.design_colours || [];
+    ed.dcols = { model, list };
+    if (list.length === 1) fx.colour = list[0].variant_id;
+  } catch (e) {
+    if (!stillHere(pc) || pc.ed !== ed || fx.design !== model) return;
+    fx.err = e.message;
+  }
+  renderPiece();
+}
+
+// both blocks, or nothing when the sheet is not ready
+function editorBlocks(pc, d, p) {
+  const ed = edState(pc);
+  if (!ed.opts && !ed.optsBusy && !ed.optsErr) loadEditOptions(pc);
+  return [p.state === "sold" ? null : statusBlock(pc, ed, p), fieldsBlock(pc, ed, p)];
+}
+// A refusal of the server, in the page's words when it has them (the database's sentence goes through tr()).
+const edRefusal = (e) => tr(arriveError(e.raw || e.message));
+// After a 409 the piece is asked again, so a stale sheet is replaced; the refusal stays in its block. Inputs nobody
+// touched follow the fresh piece, what was typed is kept and now compared with the fresh values.
+function edReload(pc, ed) {
+  refreshList();
+  loadPiece(pc.id).then(() => {
+    if (!stillHere(pc) || pc.ed !== ed || !pc.d) return;
+    const p = pc.d.piece, fx = ed.fx, now = edCurrent(p);
+    for (const k of Object.keys(now)) { if (fx.v[k] === fx.base[k]) fx.v[k] = now[k]; fx.base[k] = now[k]; }
+    if (!fx.design && fx.colour === fx.colour0) fx.colour = p.variant_id || "";
+    fx.colour0 = p.variant_id || "";
+    if (p.state === "sold" && ed.st.err) pc.notice = ed.st.err;     // the Status block is gone: the refusal stays in view
+    renderPiece();
+  });
+}
+const errLine = (id, msg) => el("p", { class: "form-err", id, role: "alert", hidden: msg ? null : true, text: msg || "" });
+
+/* ------------------------------------------------------------- Status */
+function statusBlock(pc, ed, p) {
+  const f = ed.st;
+  if (f.state === p.state) f.state = "";                // the piece moved meanwhile (a reload after a refusal)
+  const hold = f.state === "reserved" || f.state === "booked_out";
+  const note = el("textarea", { id: "pe-note", maxlength: "500", value: f.v.note, "aria-required": "true",
+    oninput: (ev) => { f.v.note = ev.target.value; markInvalid(ev.target, false); } });
+  if (f.err && blank(f.v.note)) note.setAttribute("aria-invalid", "true");
+  return el("form", { class: "pc-form", id: "pc-edit-state", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitEditState(); } },
+    el("h3", { class: "lbl", text: tr("Status") }),
+    pfField("pe-state", "New status", el("select", { id: "pe-state", onchange: (ev) => { f.state = ev.target.value; f.err = null; renderPiece(); const n = $("#pe-state"); if (n && !touchDevice()) n.focus(); } },
+      [el("option", { value: "", selected: f.state ? null : true, text: tr("Choose…") })]
+        .concat(ED_STATES.filter((s) => s !== p.state).map((s) => el("option", { value: s, selected: s === f.state ? true : null, text: stateWord(s) }))))),
+    hold ? holdFields(f, "pe", f.state, true) : null,
+    pfField("pe-note", "Why the status is changed", note),
+    errLine("pe-state-err", f.err),
+    el("div", { class: "pc-form-foot" },
+      el("button", { type: "submit", class: "btn primary", id: "pe-state-submit", disabled: ed.busy ? true : null, text: tr("Change status") })));
+}
+async function submitEditState() {
+  const pc = S.pc;
+  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy) return;
+  const ed = pc.ed, f = ed.st, p = pc.d.piece;
+  const note = f.v.note.trim();
+  const hold = f.state === "reserved" || f.state === "booked_out";
+  if (!f.state || (hold && f.bad.until)) {
+    f.err = tr(!f.state ? "Choose the status." : "That is not a real date.");
+    renderPiece();
+    const n = $(!f.state ? "#pe-state" : "#pe-until");
+    if (n) n.focus();
+    return;
+  }
+  if (!note) {
+    f.err = tr("Write why the status is changed.");
+    renderPiece();
+    const n = $("#pe-note");
+    if (n) n.focus();
+    return;
+  }
+  f.err = null; ed.busy = true;
+  renderPiece();
+  const req = { piece_id: p.piece_id, state: f.state, note };
+  if (hold && f.v.client.trim()) req.client_id = f.v.client.trim();
+  if (hold && f.v.until) req.until = f.v.until;
+  try {
+    const d = await api("edit_state", req);
+    if (S.locked) return;
+    refreshList();
+    toast(tr("Status changed."));
+    if (stillHere(pc)) {
+      // the status block starts again; the details block keeps what was typed (and its error), but an input
+      // nobody touched follows the piece (a move to In stock may have set the arrival date)
+      pc.d = d; pc.form = null; pc.notice = null; pc.err = null;
+      ed.busy = false; ed.st = newStatus();
+      const now = edCurrent(d.piece);
+      for (const k of Object.keys(now)) if (ed.fx.v[k] === ed.fx.base[k]) ed.fx.v[k] = ed.fx.base[k] = now[k];
+      renderPiece();
+    }
+  } catch (e) {
+    if (S.locked) return;
+    if (!stillHere(pc)) { toast(edRefusal(e), true); return; }
+    ed.busy = false; f.err = edRefusal(e);
+    renderPiece();
+    if (e.status === 409) edReload(pc, ed);
+  }
+}
+
+/* ------------------------------------------------------------- Correct details */
+function fieldsBlock(pc, ed, p) {
+  const fx = ed.fx, o = ed.opts;
+  const sold = p.state === "sold";
+  const text = (k, extra) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
+    el("input", Object.assign({ type: "text", id: "pe-" + EDITOR_ID[k], maxlength: "200", autocomplete: "off", spellcheck: "false", value: fx.v[k],
+      oninput: (ev) => { fx.v[k] = ev.target.value; } }, extra)));
+  const date = (k) => pfField("pe-" + EDITOR_ID[k], ED_FIELD[k],
+    el("input", { type: "date", id: "pe-" + EDITOR_ID[k], value: fx.v[k], "aria-invalid": fx.bad[k] ? "true" : null, oninput: keepDate(fx, k), onchange: keepDate(fx, k) }));
+  // the colours of the chosen design once they are here, else those of the piece's own design
+  const wait = (!o && !ed.optsErr) || (fx.design && !(ed.dcols && ed.dcols.model === fx.design));
+  const colours = fx.design ? (ed.dcols ? ed.dcols.list : []) : (o && o.colours) || [];
+  // the first option stands for what is shown when it is not one of the colours: the piece's own colour (sent as
+  // nothing), nothing at all, or "choose" for a new design with several colours
+  const lead = fx.design ? (colours.length === 1 ? null : el("option", { value: "", text: tr("Choose the colour") }))
+    : !fx.colour0 ? el("option", { value: "", text: tr("Keep as is") })
+    : colours.some((c) => c.variant_id === fx.colour0) ? null
+    : el("option", { value: fx.colour0, selected: fx.colour === fx.colour0 ? true : null, text: blank(p.colour) ? tr("Current colour") : p.colour });
+  const colour = el("select", { id: "pe-colour", disabled: wait ? true : null, onchange: (ev) => { fx.colour = ev.target.value; } },
+    wait ? [el("option", { value: "", text: tr("Loading…") })]
+      : [lead].concat(colours.map((c) =>
+        el("option", { value: c.variant_id, selected: c.variant_id === fx.colour ? true : null, text: tr(c.colour_name_en || c.colour_code || c.variant_id) }))));
+  const designs = ed.designs || [];
+  return el("form", { class: "pc-form", id: "pc-edit-fields", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitEditFields(); } },
+    el("h3", { class: "lbl", text: tr("Correct details") }),
+    sold ? null : text("serial", { placeholder: p.serial_pending && !blank(p.serial) ? p.serial : null }),
+    text("barcode"), text("size"),
+    sold ? null : [text("price_uzs", { inputmode: "numeric" }), text("shipment"), date("shipped_on"), date("arrived_on")],
+    pfField("pe-colour", "Colour", colour),
+    ed.optsErr ? el("div", { class: "pc-opts-err" }, el("p", { class: "form-err", role: "alert", text: ed.optsErr }),
+      el("button", { type: "button", class: "btn", id: "pe-opts-retry", onclick: () => { ed.optsErr = null; ed.opts = null; renderPiece(); }, text: tr("Try again") })) : null,
+    sold ? null : el("div", { class: "pc-design" },
+      el("span", { class: "lbl", text: tr("Move to another design") }),
+      el("div", { class: "pc-design-find" },
+        el("input", { type: "search", id: "pe-design-q", maxlength: "80", autocomplete: "off", spellcheck: "false", value: ed.q, "aria-label": tr("Find a design"), placeholder: tr("Find a design"),
+          oninput: (ev) => { ed.q = ev.target.value; },
+          onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); searchDesigns(pc); } } }),
+        el("button", { type: "button", class: "btn", id: "pe-design-go", disabled: ed.designsBusy ? true : null, onclick: () => searchDesigns(pc), text: tr("Search") })),
+      ed.designs ? (designs.length
+        ? el("select", { id: "pe-design", "aria-label": tr("Move to another design"), onchange: (ev) => chooseDesign(pc, ev.target.value) },
+          [el("option", { value: "", text: tr("Keep this design") })].concat(designs.map((x) => el("option", { value: x.model_id, selected: x.model_id === fx.design ? true : null,
+            text: [x.article, x.model_name].filter((t) => !blank(t)).join(" · ") }))))
+        : el("p", { class: "small", id: "pe-design-none", text: tr("No design found.") })) : null),
+    errLine("pe-fields-err", fx.err),
+    el("div", { class: "pc-form-foot" },
+      el("button", { type: "submit", class: "btn primary", id: "pe-fields-submit", disabled: ed.busy ? true : null, text: tr("Save corrections") })));
+}
+// Only the fields whose value differs from the piece's go to the server (it refuses a forbidden field on a sold
+// piece even when unchanged). An emptied input clears the field; a serial cannot be emptied.
+function changedFields(pc, ed, p) {
+  const fx = ed.fx, out = {};
+  for (const k of p.state === "sold" ? ED_SOLD_FIELDS : Object.keys(ED_FIELD)) {
+    let v = String(fx.v[k]).trim();
+    if (k === "price_uzs") v = v.replace(/[\s  ]/g, "");
+    if ((k === "shipped_on" || k === "arrived_on") && fx.bad[k]) return { err: tr("That is not a real date.") };
+    if (v === fx.base[k] || (k === "serial" && !v)) continue;
+    if (k === "price_uzs" && v && !/^\d+$/.test(v)) return { err: tr("The price must be a whole number of soums.") };
+    out[k] = v === "" ? null : k === "price_uzs" ? Number(v) : v;
+  }
+  if (p.state !== "sold" && fx.design) {
+    if (!fx.colour) return { err: tr("Choose the colour.") };
+    out.model_id = fx.design; out.variant_id = fx.colour;       // the two together
+  } else if (fx.colour && fx.colour !== fx.colour0) out.variant_id = fx.colour;
+  return { fields: out };
+}
+async function submitEditFields() {
+  const pc = S.pc;
+  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy) return;
+  const ed = pc.ed, fx = ed.fx, p = pc.d.piece;
+  const r = changedFields(pc, ed, p);
+  if (r.err || !Object.keys(r.fields).length) {
+    fx.err = r.err || tr("Nothing to change.");
+    renderPiece();
+    return;
+  }
+  fx.err = null; ed.busy = true;
+  renderPiece();
+  try {
+    const d = await api("edit_piece", { piece_id: p.piece_id, fields: r.fields });
+    if (S.locked) return;
+    refreshList();
+    toast(tr("Corrections saved."));
+    if (stillHere(pc)) {
+      // the details block starts again from the answer (its colours and designs are asked again); the status block is kept
+      const st = ed.st;
+      pc.d = d; pc.ed = null; pc.form = null; pc.notice = null; pc.err = null;
+      edState(pc).st = st;
+      renderPiece();
+    }
+  } catch (e) {
+    if (S.locked) return;
+    if (!stillHere(pc)) { toast(edRefusal(e), true); return; }
+    ed.busy = false; fx.err = edRefusal(e);
+    renderPiece();
+    if (e.status === 409) edReload(pc, ed);
+  }
+}
+
+/* ------------------------------------------------------------- History */
+const hasManualChanges = (d) => (d.changes || []).some((c) => c.source === "manual");
+function changeValue(field, v, label) {
+  if (blank(v)) return "—";
+  if (!blank(label)) return label;                     // the colour code or the article, from the server
+  if (field === "price") return fmtMoney(Number(v));
+  if (field === "shipped_on" || field === "arrived_on") return fmtDate(v);
+  return String(v);
+}
+function changeItem(c) {
+  return el("li", { class: "pc-ev pc-change" },
+    el("span", { class: "ev-when num", text: fmtDate(c.at) + ", " + fmtTime(c.at) }),
+    el("span", { class: "ev-move", text: tr(ED_CHANGE[c.field] || humanKey(c.field)) + ": " + changeValue(c.field, c.old_value, c.old_label) + " → " + changeValue(c.field, c.new_value, c.new_label) }),
+    blank(c.actor) ? null : el("span", { class: "ev-actor small", text: c.actor }));
+}
+// state events and manual corrections, newest first (an event before a correction at the same moment)
+function historyNodes(d) {
+  const all = (d.events || []).map((e) => ({ at: e.at, node: historyItem(e) }))
+    .concat((d.changes || []).filter((c) => c.source === "manual").map((c) => ({ at: c.at, node: changeItem(c) })));
+  return all.map((x, i) => ({ t: Date.parse(x.at) || 0, i, node: x.node })).sort((a, b) => b.t - a.t || a.i - b.i).map((x) => x.node);
+}
 
 /* ===========================================================================
    Stock — the piece panel's other tabs (design 2026-11-17 stock enrichment).

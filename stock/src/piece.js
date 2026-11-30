@@ -149,7 +149,7 @@ const ticketHref = (id) => "../sales/#/ticket/" + encodeURIComponent(id);
 let pcSeq = 0;
 function showPiece(id) {
   if (S.locked) return;
-  S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null };
+  S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null, ed: null };
   S.pieceId = id;
   renderPiece();
   loadPiece(id);
@@ -326,6 +326,7 @@ function renderPiece() {
       el("h2", { class: "h2", id: "pc-title", text: title }),
       el("div", { class: "pc-state" }, stateTag(p.state), el("span", { class: "since small", text: tr("since {d}", { d: fmtDate(p.state_since) }) })));
     if (pc.notice) body.push(el("p", { class: "notice", role: "alert", id: "pc-notice", text: pc.notice }));
+    if (editing()) body.push(editorBand());                    // editor.js
     if (!S.training) body.push(pieceTabs(pc));        // a training piece has no Colibri record, origin or cost
     if (!S.training && pc.tab && pc.tab !== "overview") body.push(...moreBody(pc));
     else {
@@ -346,8 +347,9 @@ function renderPiece() {
       else body.push(el("div", { class: "pc-actions", id: "pc-arrive", role: "group" },
         el("button", { type: "button", class: "btn act", "data-act": "arrive", onclick: () => openForm("arrive"), text: tr("Arrived") })));
     }
-    body.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("History") }),
-      el("ul", { class: "pc-list", id: "pc-history" }, (d.events || []).map(historyItem))));
+    if (editing()) body.push(...editorBlocks(pc, d, p));       // editor.js: Status by hand, Correct details
+    body.push(el("section", { class: "pc-sec", id: hasManualChanges(d) ? "pc-changes" : null }, el("h3", { class: "lbl", text: tr("History") }),
+      el("ul", { class: "pc-list", id: "pc-history" }, historyNodes(d))));
     const open = (d.reviews || []).filter((r) => r.status === "open");
     if (open.length) {
       body.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Open reviews") }),
@@ -367,6 +369,7 @@ function renderPiece() {
     el("section", { class: "panel pcbox", role: "dialog", "aria-modal": "true", "aria-labelledby": d ? "pc-title" : "pc-label" },
       el("div", { class: "pc-head" },
         el("span", { id: "pc-label", class: "lbl", text: tr("Piece") + (p && p.serial ? " " + p.serial : "") }),
+        canEdit() ? editorSwitch() : null,                     // editor.js
         el("button", { type: "button", class: "btn subtle close", id: "piece-close", "aria-label": tr("Close"), onclick: userClose, text: "×" })),
       el("div", { class: "pc-body" }, body)));
   const nb = host.querySelector(".panel");
@@ -383,23 +386,33 @@ function openForm(state) {
   const f = $("#pf-client") || $("#pf-store") || $("#pf-serial") || $("#pf-note") || $("#pf-submit");
   if (f && !touchDevice()) f.focus();
 }
+// A labelled form control, and the client and until-date fields of a hold (f.v.client, f.v.until). The Reserve and
+// Book out form and the editor's Status block both use them; `pre` is the id prefix (pf-…, pe-…).
+const pfField = (id, label, control, optional) => el("label", { class: "pf-field", for: id },
+  el("span", { class: "lbl", text: tr(label) + (optional ? " · " + tr("Optional") : "") }), control);
+function holdFields(f, pre, st, withClient) {
+  const keep = (key) => (ev) => { f.v[key] = ev.target.value; };
+  return [
+    withClient ? pfField(pre + "-client", "Client reference",
+      el("input", { type: "text", id: pre + "-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.v.client, oninput: keep("client") }), true) : null,
+    // the editor's Status block (f.bad) refuses a half-typed date instead of sending none (keepDate, editor.js)
+    pfField(pre + "-until", st === "booked_out" ? "Return date" : "Hold until",
+      el("input", { type: "date", id: pre + "-until", value: f.v.until, "aria-invalid": f.bad && f.bad.until ? "true" : null,
+        oninput: f.bad ? keepDate(f, "until") : keep("until"), onchange: f.bad ? keepDate(f, "until") : keep("until") }), true)];
+}
 function formBlock(pc, p) {
   const f = pc.form, st = f.state;
   const hold = st === "reserved" || st === "booked_out";
   const noteReq = st === "booked_out" || st === "damaged";
   const keep = (key) => (ev) => { f.v[key] = ev.target.value; if (key === "note") markInvalid(ev.target, false); };
-  const field = (id, label, control, optional) => el("label", { class: "pf-field", for: id },
-    el("span", { class: "lbl", text: tr(label) + (optional ? " · " + tr("Optional") : "") }), control);
+  const field = pfField;
   const noteLabel = st === "booked_out" ? "Who has it and why" : st === "damaged" ? "What is wrong" : "Note";
   const form = el("form", { class: "pc-form", id: "pc-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitForm(); } },
     el("h3", { class: "lbl", text: tr(ACTION_LABEL[st]) }),
     st === "transfer" ? field("pf-store", "Send to",
       el("select", { id: "pf-store", onchange: keep("store") }, otherStores(p).map((x) =>
         el("option", { value: x.code, selected: x.code === f.v.store ? true : null, text: x.name })))) : null,
-    st === "reserved" ? field("pf-client", "Client reference",
-      el("input", { type: "text", id: "pf-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.v.client, oninput: keep("client") }), true) : null,
-    hold ? field("pf-until", st === "booked_out" ? "Return date" : "Hold until",
-      el("input", { type: "date", id: "pf-until", value: f.v.until, oninput: keep("until"), onchange: keep("until") }), true) : null,
+    hold ? holdFields(f, "pf", st, st === "reserved") : null,
     field("pf-note", noteLabel,
       el("textarea", { id: "pf-note", maxlength: "500", value: f.v.note, oninput: keep("note"), "aria-required": noteReq ? "true" : null }), !noteReq),
     el("p", { class: "form-err", id: "pf-err", role: "alert", hidden: f.err ? null : true, text: f.err || "" }),

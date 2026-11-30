@@ -70,7 +70,9 @@ begin
 
   -- overdue in transit (Alex, 11 Nov): shipped > 60 days ago → review once
   select piece_id, serial into t_piece, t_serial from ops_pieces where state = 'in_transit' order by serial limit 1;
+  -- the load fills an empty shipped date only (edt_5, F3): a date we hold is kept, so this piece's is emptied first
   update cat_incoming set shipped_on = current_date - 61 where upper(btrim(serial)) = upper(btrim(t_serial));
+  update ops_pieces set shipped_on = null where piece_id = t_piece;
   r := ops_sync_pieces(run);
   assert (r->>'review_raised')::int = 1, format('overdue raised %s', r);
   assert (select shipped_on from ops_pieces where piece_id = t_piece) = current_date - 61, 'shipped_on copied';
