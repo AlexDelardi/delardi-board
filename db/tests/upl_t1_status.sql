@@ -20,10 +20,9 @@ begin
   assert stk_row_status('{"extra":{"status":"В ПУТИ"}}') = 'in_transit', 'В ПУТИ';
   assert stk_row_status('{"extra":{"status":"tbd"}}') = 'in_stock', 'TBD is an empty cell';
   assert stk_row_status('{"extra":{"status":"In stock"}}') = 'in_stock', 'In stock';
-  begin perform stk_row_status('{"extra":{"status":"To order"}}'); assert false, 'To order accepted';
-  exception when raise_exception then assert sqlerrm = 'status_later', 'To order: ' || sqlerrm; end;
-  begin perform stk_row_status('{"extra":{"status":"Под заказ"}}'); assert false, 'Под заказ accepted';
-  exception when raise_exception then assert sqlerrm = 'status_later', 'Под заказ: ' || sqlerrm; end;
+  -- to order is read since the to-order release (db/tests/ord_t1_mark_upload.sql)
+  assert stk_row_status('{"extra":{"status":"To order"}}') = 'to_order', 'To order';
+  assert stk_row_status('{"extra":{"status":"Под заказ"}}') = 'to_order', 'Под заказ';
   begin perform stk_row_status('{"extra":{"status":"xyz"}}'); assert false, 'xyz accepted';
   exception when raise_exception then assert sqlerrm = 'bad_status', 'xyz: ' || sqlerrm; end;
 
@@ -84,7 +83,7 @@ begin
     jsonb_build_object('row', 4, 'colibri', rw, 'extra', '{"status":"В пути"}'::jsonb),
     -- 5: a status nobody knows
     jsonb_build_object('row', 5, 'colibri', rw || '{"Серийный номер":"ZZ.UPL.0005"}'::jsonb, 'extra', '{"status":"xyz"}'::jsonb),
-    -- 6: to order is not in this release
+    -- 6: to order with a serial (a to-order row is a design, not a piece)
     jsonb_build_object('row', 6, 'colibri', rw || '{"Серийный номер":"ZZ.UPL.0006"}'::jsonb, 'extra', '{"status":"To order"}'::jsonb),
     -- 7: a shipping date that is not a date
     jsonb_build_object('row', 7, 'colibri', rw || '{"Серийный номер":"ZZ.UPL.0007"}'::jsonb, 'extra', '{"status":"В пути","shipped_on":"20.11.2026"}'::jsonb)));
@@ -94,7 +93,7 @@ begin
   assert res->'rows'->1->'errors' = '[{"code":"no_serial"}]'::jsonb, format('row 3: %s', res->'rows'->1);
   assert res->'rows'->2->'errors' = '[{"code":"no_shipment"}]'::jsonb, format('row 4: %s', res->'rows'->2);
   assert res->'rows'->3->'errors' = '[{"code":"bad_status"}]'::jsonb, format('row 5: %s', res->'rows'->3);
-  assert res->'rows'->4->'errors' = '[{"code":"status_later"}]'::jsonb, format('row 6: %s', res->'rows'->4);
+  assert res->'rows'->4->'errors' = '[{"code":"order_has_serial"}]'::jsonb, format('row 6: %s', res->'rows'->4);
   assert res->'rows'->5->'errors' = '[{"code":"bad_date","field":"shipped_on"}]'::jsonb, format('row 7: %s', res->'rows'->5);
   n := (select count(*) from ops_pieces);
   begin perform stk_import(f, 'Alex', true); assert false, 'a file with errors loaded';
