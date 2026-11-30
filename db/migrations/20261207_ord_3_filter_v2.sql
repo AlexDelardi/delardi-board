@@ -8,7 +8,8 @@
 --      order price (cat_variants.order_price_uzs), not the last known price; no order price ("price on request"): no
 --      price, so no price range matches it (as any row without a price). Rows of pieces are priced as before.
 --   2. cat_filter_v2: the list rows also carry to_order, order_price_min_uzs, order_price_max_uzs (cat_models);
---      eligible_availability gains "order" (the design is marked); "newest" ranks by
+--      preferred_variant_id: in the boutique, in transit, then a colour to order, then sort order; each entry of
+--      the row's colours carries its to_order. eligible_availability gains "order" (the design is marked); "newest" ranks by
 --      cat_models.avail_rank (0 in stock, 1 in transit, 2 to order, 3 otherwise) where it ranked by "has a piece in the
 --      boutique", then by the arrival date as before: in "All", stock, transit, to order, sold out.
 --   The cache is rebuilt when a mark changes: stk_import's apply runs cat_rebuild_facets_v2_safe() after
@@ -52,13 +53,21 @@ $s$);
                   $s$case when p_request->>'sort'='newest' then x.avail_rank end asc nulls last,$s$);
   n := replace(n, $s$'image_key','metal_keys','stone_keys','movement','case_mm'])) ||$s$,
                   $s$'image_key','metal_keys','stone_keys','movement','case_mm','to_order','order_price_min_uzs','order_price_max_uzs'])) ||$s$);
+  -- the preferred colour: in the boutique, in transit, then a colour to order, then sort order as before
+  n := replace(n, $s$order by (t.origin='boutique') desc,(t.origin='transit') desc,t.sort_order nulls last,t.variant_id))[1] preferred_variant_id$s$,
+                  $s$order by (t.origin='boutique') desc,(t.origin='transit') desc,coalesce((t.c->'availability') ? 'order',false) desc,t.sort_order nulls last,t.variant_id))[1] preferred_variant_id$s$);
+  -- each colour of the row says whether it can be ordered
+  n := replace(n, $s$'in_stock',v.in_stock,'qty_transit',v.qty_transit) order by v.sort_order,v.variant_id)$s$,
+                  $s$'in_stock',v.in_stock,'qty_transit',v.qty_transit,'to_order',v.to_order) order by v.sort_order,v.variant_id)$s$);
   n := replace(n, $s$'eligible_availability',jsonb_build_object('boutique',x.has_boutique,'transit',x.has_transit),$s$,
                   $s$'eligible_availability',jsonb_build_object('boutique',x.has_boutique,'transit',x.has_transit,'order',x.to_order),$s$);
   if position('m.completeness,m.to_order,m.avail_rank,' in n) = 0 or position('m.completeness,m.to_order,m.avail_rank
 ' in n) = 0
      or position($s$then x.avail_rank end asc nulls last$s$ in n) = 0 or position($s$then x.has_boutique end$s$ in n) > 0
      or position($s$'order',x.to_order)$s$ in n) = 0
-     or position($s$'case_mm','to_order','order_price_min_uzs','order_price_max_uzs']$s$ in n) = 0 then
+     or position($s$'case_mm','to_order','order_price_min_uzs','order_price_max_uzs']$s$ in n) = 0
+     or position($s$(t.origin='transit') desc,coalesce((t.c->'availability') ? 'order',false) desc,t.sort_order$s$ in n) = 0
+     or position($s$'qty_transit',v.qty_transit,'to_order',v.to_order)$s$ in n) = 0 then
     raise exception 'ord_3: cat_filter_v2 not patched as expected';
   end if;
   execute n;
