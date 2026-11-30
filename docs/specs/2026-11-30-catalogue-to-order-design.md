@@ -98,10 +98,11 @@ A to-order design has no piece, so the Photos block of the Stock piece sheet can
 photos of to-order designs are loaded in bulk from the brand's files, as was done for Fabio and Palmiero. Whether
 the team should add them by hand is an open question below.
 
-## Open (owner)
+## Decided by the owner (30 Nov 2026)
 
-- Photos for to-order designs by hand: allow the Photos block on the Catalogue design page for a login with the edit
-  right, for to-order designs only? (Release 2 kept editing to the Stock piece sheet.)
+- Photos of to-order designs are loaded by Claude in bulk this time; no hand upload for them in this release.
+- The Stock tool also shows the design's photo: a thumbnail on the list and the photos on the piece sheet, for every
+  viewer (not only in Editor mode).
 
 ## Left to the builder
 
