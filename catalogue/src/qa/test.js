@@ -334,6 +334,22 @@ const settle = (page) => page.waitForTimeout(150);
     ok(!(await page.getAttribute(".mp-price", "class")).includes("out"), "the stock price is not greyed");
     await page.goto(PAGE + "#/model/ZZ0005"); await page.waitForSelector(".mp-top");
     ok(await page.isVisible(".mp-stock .stock.transit") && (await page.textContent(".mp-order")) === "Can also be ordered: sizes 50-60", "a marked colour only in transit also reads Can also be ordered", await page.textContent(".mp-stock"));
+    // F6: the line shows on the design page whenever a colour of the design is marked and the colour shown has stock,
+    // naming the colours to order (here: White gold in stock, not marked; Yellow gold marked, no piece)
+    {
+      const z3 = MODELS.find((m) => m.model_id === "ZZ0003");
+      const keep = { colours: z3.colours, variant_count: z3.variant_count };
+      Object.assign(z3, { variant_count: 2, colours: [{ variant_id: "ZZ0003-WG", colour_code: "WG", in_stock: true, qty_transit: 0, to_order: false, order_price_uzs: null, order_sizes: null },
+        { variant_id: "ZZ0003-YG", colour_code: "YG", in_stock: false, qty_transit: 0, to_order: true, order_price_uzs: 9_000_000, order_sizes: "52-56" }] });
+      await page.goto(PAGE + "#/model/ZZ0003?v=ZZ0003-WG"); await page.reload(); await page.waitForSelector(".mp-top");
+      ok(await page.isVisible(".mp-stock .stock.in") && (await page.textContent(".mp-order")) === "Can also be ordered: Yellow gold, sizes 52-56", "F6: a colour in stock names another colour that can be ordered", await page.textContent(".mp-stock"));
+      await page.click(".top .lang button:has-text('RU')"); await settle(page);
+      ok((await page.textContent(".mp-order")) === "Также можно заказать: Жёлтое золото, размеры 52-56", "F6: in Russian", await page.textContent(".mp-order"));
+      await page.click(".top .lang button:has-text('EN')"); await settle(page);
+      await page.click(".mp-colour >> nth=1"); await settle(page);
+      ok(await page.isVisible(".mp-stock .stock.order") && (await page.textContent(".mp-order")) === "Sizes to order: 52-56", "F6: the marked colour itself still reads To order with its sizes", await page.textContent(".mp-stock"));
+      Object.assign(z3, keep);
+    }
     await page.goto(PAGE + "#/model/ZZ0001"); await page.waitForSelector(".mp-top");
     ok(!(await page.getAttribute(".mp-price", "class")).includes("out"), "the order price is not greyed like a sold-out price", await page.getAttribute(".mp-price", "class"));
     await page.goto(PAGE + "#/model/ZZ0004"); await page.waitForSelector(".mp-top");

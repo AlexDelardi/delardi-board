@@ -2720,7 +2720,14 @@ function renderModel() {
   const avail = availOf(v);
   const toOrder = avail === "order";
   const orderSizes = v.to_order && v.order_sizes ? String(v.order_sizes) : null;
-  const orderLine = v.to_order && (avail === "in" || avail === "transit") ? el("span", { class: "mp-order", text: tr("Can also be ordered") + (orderSizes ? ": " + tr("sizes {s}", { s: orderSizes }) : "") }) : null;
+  // F6 (2 Dec 2026): whenever a colour of the design is marked and the colour shown has pieces; naming the marked
+  // colours when another than the one shown can be ordered
+  const marked = variants.filter((x) => x.to_order);
+  const orderLine = marked.length && (avail === "in" || avail === "transit")
+    ? el("span", { class: "mp-order", text: tr("Can also be ordered") + (marked.length === 1 && marked[0] === v
+        ? (orderSizes ? ": " + tr("sizes {s}", { s: orderSizes }) : "")
+        : ": " + marked.map((x) => colourName(x) + (x.order_sizes ? ", " + tr("sizes {s}", { s: String(x.order_sizes) }) : "")).join("; ")) })
+    : null;
   const stock = v.in_stock
     ? el("div", { class: "mp-stock" }, [el("span", { class: "stock in", text: tr("In stock") }),
         S.client ? null : el("span", { text: tr(pieces.length === 1 ? "{n} piece" : "{n} pieces", { n: pieces.length || v.qty_stock }) }),
