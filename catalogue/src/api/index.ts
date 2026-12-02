@@ -59,10 +59,6 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 // v18 — 29 Nov 2026. A design the upload created is marked new (cat_models.is_new): `is_new` comes with
 // every list card and the model page, and `clear_new {model_id}` (catalogue owner) takes the mark off.
 //
-// v20 — 3 Dec 2026. The website photo batch only adds (`photo_upload` calls cat_photo_batch): a photo already on the
-// design or one a person removed answers { ok, skipped } and stores no file; a new one goes to the end of its colour's
-// order and the design's main photo changes only when it has none.
-//
 // v19 — 30 Nov 2026. To order. A design can be marked orderable (cat_models.to_order, cat_variants.to_order): the
 // list rows carry to_order and the order price range (order_price_min_uzs / order_price_max_uzs, null = price on
 // request), the colours carry to_order, order_price_uzs and order_sizes, and the colour dots carry to_order.
@@ -75,6 +71,10 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 // not in the Catalogue: every list (so search, Sold out and the v2 hydration by ids) adds hidden=is.false, the model
 // page answers 404 as for a design that is gone, and related designs leave it out. cat_reference and the v2 cache
 // leave it out in the database.
+//
+// v20 — 3 Dec 2026. The website photo batch only adds (`photo_upload` calls cat_photo_batch): a photo already on the
+// design or one a person removed answers { ok, skipped } and stores no file; a new one goes to the end of its colour's
+// order and the design's main photo changes only when it has none.
 //
 // The source lives in the repository at catalogue/src/api/index.ts and is kept
 // identical to the deployed function.
@@ -571,10 +571,14 @@ if (body.filter_version === 2 || action === "facets") {
       bytes_full: full.length, bytes_thumb: thumb.length, source_slug: str(body.source_slug, 200),
     };
     // The batch only adds: a photo already on the design, or one a person removed, is left alone and nothing is stored.
+    // (A concurrent upload of the same file between this check and the commit below ends as "exists" with the files
+    // already written under the same path: harmless, the paths are the same.)
     const seen = await rpc("cat_photo_batch", { p: item, p_commit: false }) as { status?: string };
     if (seen?.status === "exists" || seen?.status === "removed") return { ok: true, skipped: seen.status };
     await putObject(pathFull, full);
     await putObject(pathThumb, thumb);
+    // The commit checks again: a concurrent upload of the same file ends as "exists" (the files are already written
+    // under the same path), answered as skipped.
     const done = await rpc("cat_photo_batch", { p: item, p_commit: true }) as { status?: string };
     if (done?.status !== "added") return { ok: true, skipped: done?.status ?? "unknown" };
     return { ok: true, path_full: pathFull, path_thumb: pathThumb, bytes: full.length + thumb.length };

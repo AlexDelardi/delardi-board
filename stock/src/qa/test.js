@@ -2755,6 +2755,9 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.waitForFunction((i) => document.querySelector("#pc-photos li").getAttribute("data-photo") === String(i), third);
     check("photos: Make main sends photo_main and redraws from the answer", calls("photo_main").pop().photo_id === third && calls("photo_main").pop().piece_id === sp.piece_id
       && norm(await page.textContent("#pc-photos li:nth-child(1) .ph-tag")) === "Main" && (await ids()).join() === [third, own[0].id, own[1].id, all[0].id].join(), (await ids()).join());
+    // the new line is in the sheet's History without reopening it
+    await page.waitForFunction(() => /Main photo changed/.test((document.querySelector("#pc-history") || {}).textContent || ""));
+    check("photos: Make main puts 'Main photo changed' into History without reopening the sheet", (await page.$$eval("#pc-history li.pc-change", (ns) => ns.filter((n) => /Main photo changed/.test(n.textContent)).length)) === 1);
     const mainIds = () => page.$$eval("#pc-photos li", (ns) => ns.filter((n) => [...n.querySelectorAll(".ph-tag")].some((t) => t.textContent.trim() === "Main")).map((n) => Number(n.getAttribute("data-photo"))));
     const offers = () => page.$$eval("#pc-photos [data-photo-main]", (ns) => ns.map((n) => Number(n.getAttribute("data-photo-main"))));
     check("photos: the Main tag is on the photo whose thumb is main_thumb, and only there", (await mainIds()).join() === String(third) && mock.mainOf(sp.model_id) === own[2].path_thumb);
@@ -2781,6 +2784,8 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click("#pc-photo-remove-yes");
     await page.waitForFunction(() => document.querySelectorAll("#pc-photos li").length === 3);
     check("photos: Remove photo sends photo_remove and redraws from the answer", calls("photo_remove").pop().photo_id === own[0].id && !(await ids()).includes(own[0].id) && !(await page.$("#pc-photo-remove-yes")));
+    await page.waitForFunction(() => /Photo removed/.test((document.querySelector("#pc-history") || {}).textContent || ""));
+    check("photos: Remove photo puts 'Photo removed' into History without reopening the sheet", (await page.$$eval("#pc-history li.pc-change", (ns) => ns.filter((n) => /Photo removed/.test(n.textContent)).length)) === 1);
     check("photos: removing a photo that is not main keeps the main", (await mainIds()).join() === String(all[0].id));
     // the viewer's copy follows a photo change: after saving a field (the Editor block starts afresh from that copy)
     // the photos are the ones the last answer gave, not an older list, and nothing is asked again
@@ -2806,6 +2811,8 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const add = calls("photo_add").pop();
     check("photos: adding a file shrinks it and sends photo_add with both pictures", await page.evaluate(() => window.__shrunk) === 1 && add.piece_id === sp.piece_id && add.full_b64 === WEBP && add.thumb_b64 === WEBP && add.width === 1200 && add.height === 800
       && (await ids()).length === 4, JSON.stringify(Object.keys(add)));
+    await page.waitForFunction(() => /Photo added/.test((document.querySelector("#pc-history") || {}).textContent || ""));
+    check("photos: adding a photo puts 'Photo added' into History without reopening the sheet", (await page.$$eval("#pc-history li.pc-change", (ns) => ns.filter((n) => /Photo added/.test(n.textContent)).length)) === 1);
     check("photos: the file input is reset so the same file can be chosen again", await page.$eval("#pc-photo-add", (n) => n.value === "" && !n.disabled));
     await page.setInputFiles("#pc-photo-add", png("ZZ-shot.png", 5000));
     await page.waitForFunction(() => document.querySelectorAll("#pc-photos li").length === 5);

@@ -138,7 +138,7 @@ Editor mode: a status set by hand. `state`: `in_transit`, `in_stock`, `reserved`
 "No client with that reference." before the database is called) and passed only for `reserved` and `booked_out`, else null.
 Calls `ops_edit_state(piece, state, <login name>, note, client_id, until)`; its refusals → `409` verbatim, among them
 "Another piece already carries this serial." (a `not_received` piece moved back to a live status while another live piece
-of the brand carries its serial). A move from `in_transit` or `not_received` to `in_stock` sets the arrival date when it is empty.
+of the brand carries its serial). A move from `in_transit` or `not_received` to `in_stock` sets the arrival date when it is empty and the piece has no arrival document (a receipt with an arrival or invoice date); `edit_piece` refuses an `arrived_on` for such a piece ("The arrival date comes from the arrival document.").
 → the fresh detail, exactly as `piece` returns it.
 
 ### `edit_piece {token, piece_id, fields}` — edit
