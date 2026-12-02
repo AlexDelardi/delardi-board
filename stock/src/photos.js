@@ -34,6 +34,9 @@ Object.assign(RU, {
   "The photo is missing its file.": "У фото нет файла.",
   "A photo is missing or too large.": "Фото не передано или слишком большое.",
   "Photos must be WebP or JPEG, both the same.": "Фото должны быть WebP или JPEG, оба в одном формате.",
+  // the read-only photos on the piece sheet, for every viewer
+  "Open the full photo": "Открыть фото целиком",
+  "No photo": "Нет фото",
 });
 
 const PH_MAX = 12;                       // photos to a colour
@@ -106,7 +109,13 @@ async function shrinkPhoto(file) {
 /* ------------------------------------------------------------- the state */
 const phState = (ed) => ed.ph || (ed.ph = { list: null, base: "", main: null, loading: false, loadErr: null, err: null, up: false, confirm: null });
 // every photo answer is { photos, main_thumb, photo_base }
-const phTake = (ph, o) => { ph.list = o.photos || []; ph.main = o.main_thumb || null; ph.base = o.photo_base || ""; };
+const phTake = (ph, o) => {
+  ph.list = o.photos || []; ph.main = o.main_thumb || null; ph.base = o.photo_base || "";
+  // the viewer's copy of the same photos follows every answer (an add, a new main, a removal), so a redraw that
+  // starts a fresh Editor block from it (after saving a field) never brings an older list back
+  const pc = S.pc, vw = pc && pc.vw;
+  if (vw && vw.list && pc.ed && pc.ed.ph === ph) { vw.list = ph.list; vw.main = ph.main; vw.base = ph.base; }
+};
 const PH_ADD_MS = 60000;                 // photo_add's time limit: two pictures on a slow line (other calls: 20 s)
 
 // The photos of the piece's design colour; `quiet` (after a refusal or a lost answer) keeps what is on screen and says nothing
@@ -205,6 +214,9 @@ function photosBlock(pc, d, p) {
     el("p", { class: "small", text: tr("Photos belong to the design's colour: they show for every piece of this colour, in Stock, the Catalogue and Sales.") }),
     el("p", { class: "small", text: tr("The main photo is the one the lists show for this design.") })];
   if (!p.model_id || !p.variant_id) return el("section", { class: "pc-sec", id: "pc-photos" }, head, el("p", { class: "small", text: tr("This piece has no design in the Catalogue.") }));
+  // what the read-only strip already read for this colour is used, not asked again
+  const vw = pc.vw;
+  if (!ph.list && !ph.loading && vw && vw.list && vw.key === p.model_id + "/" + p.variant_id) { ph.list = vw.list; ph.base = vw.base; ph.main = vw.main; }
   if (!ph.list && !ph.loading && !ph.loadErr) loadPhotos(pc, ed);
   if (!ph.list) {
     return el("section", { class: "pc-sec", id: "pc-photos" }, head, ph.loadErr
@@ -223,4 +235,57 @@ function photosBlock(pc, d, p) {
       el("span", { text: tr(ph.up ? "Uploading…" : "Add photo") })),
     full ? el("p", { class: "small", text: tr("This colour already has 12 photos.") }) : null,
     errLine("pc-photos-err", ph.err));
+}
+
+/* ------------------------------------------------ the photos for every viewer
+   On the overview of a real piece, outside Editor mode, the photos of the piece's colour (then the design's without a colour),
+   read with the same `photos` action (view right). The design's main photo (main_thumb) goes first and larger; a tap opens the
+   full picture in a new tab. A colour with no photo shows the design's main photo when it has one, else the placeholder.
+   In Editor mode the Photos block above replaces it (one photo display at a time); the two share what was read: the strip
+   starts from the editor's list when there is one (it is the newest), and the editor starts from the strip's.
+   Never in training: a made-up piece has no design.
+   S.pc.vw = { key (model/colour it was read for), list, base, main, loading, err }. */
+function viewPhotos(pc) {
+  const p = pc.d.piece, key = p.model_id + "/" + p.variant_id;
+  if (!pc.vw || pc.vw.key !== key) pc.vw = { key, list: null, base: "", main: null, loading: false, err: null };
+  const ph = pc.ed && pc.ed.ph;
+  if (ph && ph.list) { pc.vw.list = ph.list; pc.vw.base = ph.base; pc.vw.main = ph.main; }
+  return pc.vw;
+}
+async function loadViewPhotos(pc, vw) {
+  vw.loading = true; vw.err = null;
+  try {
+    const o = await api("photos", { piece_id: pc.d.piece.piece_id });
+    if (!stillHere(pc) || pc.vw !== vw) return;
+    phTake(vw, o);
+  } catch (e) {
+    if (!stillHere(pc) || pc.vw !== vw) return;
+    vw.err = tr("Could not load the photos.") + " " + e.message;
+  }
+  vw.loading = false;
+  renderPiece();
+}
+function photoStrip(pc, d, p) {
+  if (S.training || editing()) return null;
+  const box = (...kids) => el("section", { class: "pc-sec", id: "pc-view-photos", "aria-label": tr("Photos") }, el("div", { class: "phv" }, kids));
+  const none = () => box(el("span", { class: "thumb none", text: tr("No photo") }));
+  if (!p.model_id || !p.variant_id) return none();
+  const vw = viewPhotos(pc);
+  // a file missing from the bucket: a grey tile in its place, not a broken-image icon
+  const gone = (e) => e.target.replaceWith(el("span", { class: "thumb none", "aria-hidden": "true" }));
+  if (!vw.list && !vw.loading && !vw.err) loadViewPhotos(pc, vw);
+  if (vw.err) {
+    return el("section", { class: "pc-sec", id: "pc-view-photos" },
+      el("p", { class: "form-err", role: "alert", text: vw.err }),
+      el("button", { type: "button", class: "btn", id: "pc-view-photos-retry", onclick: () => { vw.err = null; renderPiece(); }, text: tr("Try again") }));
+  }
+  if (!vw.list) return box(el("span", { class: "thumb none", text: tr("Loading…") }));
+  if (!vw.list.length) {
+    return vw.main ? box(el("span", { class: "phv-one" }, el("img", { src: vw.base + vw.main, loading: "lazy", alt: "", onerror: gone }))) : none();
+  }
+  const at = vw.list.findIndex((x) => !!vw.main && x.path_thumb === vw.main);
+  const order = at > 0 ? [vw.list[at]].concat(vw.list.slice(0, at), vw.list.slice(at + 1)) : vw.list;
+  return box(order.map((x, i) => el("a", { class: i === 0 ? "phv-main" : null, href: vw.base + x.path_full, target: "_blank", rel: "noopener",
+    "aria-label": tr("Open the full photo"), "data-photo": String(x.id) },
+    el("img", { src: vw.base + x.path_thumb, loading: "lazy", alt: "", onerror: gone }))));
 }

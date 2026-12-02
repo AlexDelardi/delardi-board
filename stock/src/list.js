@@ -189,6 +189,16 @@ function arrivedCell(p) {
   if (p.arrived_year) return el("td", { class: "since est", title: tr("Estimated: the year this design last arrived. This piece has no arrival document.") }, "≈ " + p.arrived_year);
   return el("td", { class: "since", text: "—" });
 }
+// The design's photo at the start of the row (stock-api `list`: thumb under photo_base), or a neutral placeholder.
+// Not in training: made-up pieces have no design.
+function rowThumb(p) {
+  if (S.training) return null;
+  const base = S.list && S.list.photo_base;
+  const none = () => el("span", { class: "thumb none", "aria-hidden": "true" });
+  if (blank(p.thumb) || !base) return none();
+  // a file missing from the bucket: the placeholder, not a broken-image icon
+  return el("img", { class: "thumb", src: base + p.thumb, loading: "lazy", alt: "", onerror: (e) => e.target.replaceWith(none()) });
+}
 function pieceRow(p) {
   const open = () => openPiece(p.piece_id);
   return el("tr", { class: "prow", tabindex: "0", "data-id": p.piece_id,
@@ -196,8 +206,8 @@ function pieceRow(p) {
     onclick: open,
     onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } },
     // a piece uploaded in transit without its serial: its temporary number (T-000123) stays in the tooltip and the search
-    p.serial_pending ? el("td", { class: "serial", title: p.serial }, el("span", { class: "small", text: tr("No serial yet") }))
-      : el("td", { class: "serial", text: blank(p.serial) ? "—" : p.serial }),
+    p.serial_pending ? el("td", { class: "serial", title: p.serial }, rowThumb(p), el("span", { class: "small", text: tr("No serial yet") }))
+      : el("td", { class: "serial" }, rowThumb(p), blank(p.serial) ? "—" : p.serial),
     el("td", { class: "brand", text: blank(p.brand) ? "—" : p.brand }),
     el("td", { class: "ref" },
       el("span", { class: "ref-a", text: blank(p.article) ? "—" : p.article }),

@@ -330,6 +330,7 @@ function renderPiece() {
     if (!S.training) body.push(pieceTabs(pc));        // a training piece has no Colibri record, origin or cost
     if (!S.training && pc.tab && pc.tab !== "overview") body.push(...moreBody(pc));
     else {
+    body.push(photoStrip(pc, d, p));                           // photos.js: the photos for every viewer (not in Editor mode, not in training)
     body.push(el("dl", { class: "pc-facts", id: "pc-facts" },
       fact("Serial", serialShown(p)), fact("Barcode", p.barcode), fact("Reference", p.article), fact("Collection", p.collection),
       fact("Colour", p.colour), fact("Size", p.size), fact("Category", categoryWord(p.category)),

@@ -118,3 +118,20 @@ the team should add them by hand is an open question below.
 - A design to order whose first piece later arrives (label and price switch to the piece; the mark stays).
 - A Colibri load right after a to-order upload (the designs stay; nothing is counted).
 - Detail filling never overwrites a confirmed value and never runs for a design that already has the field.
+
+## As built (2 Dec 2026)
+
+Step 3a (live 2 Dec, pull request 73) and step 3b (photo in Stock, upload speed).
+
+- Decided by the owner on 2 Dec: a design taken off order that the boutique never held is hidden from the Catalogue
+  (`cat_models.hidden`); the first piece of a design the to-order rows created marks it new; the Catalogue opens on
+  what is in the boutique (the choice holds for the session; a search with text looks in everything).
+- The price filter and price sorts of the older list engine use `list_price_min_uzs` / `list_price_max_uzs`.
+- A file may carry at most 500 to-order rows. On production the load has an 8-second limit: step 3b makes the apply
+  faster (`20261207_ord_5_upload_speed.sql`); the cap is set from a measurement on production after it is applied.
+- An upload applies only the Catalogue corrections its own rows wrote (`cat_apply_overlay(models)`); anything else that
+  writes `cat_overlay` must apply it itself, or it waits for the next Catalogue load.
+- Stock shows the photo: a thumbnail at the start of each list row (the first photo of the piece's colour, else the
+  design's main photo, else a grey tile) and the photos at the top of the piece sheet's Overview for every viewer.
+  Adding, making main and removing stay with Editor mode.
+- Known: the two list engines mean different things by "In stock" (the older one includes pieces in transit).

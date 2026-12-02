@@ -54,7 +54,7 @@ Behaviour to implement:
 - After applying: `cat_refresh_to_order` for the designs touched, then the search and facet rebuilds the upload already runs for new designs (run them when any mark changed).
 - `cat_load`: a design with `to_order`, and a colour with `to_order`, is never deleted for being absent from the load (add to the existing `new_since` keep rules).
 
-- [ ] **Step 1: Write the failing test** `db/tests/ord_t1_mark_upload.sql` (frame and fixtures as `db/tests/upl_t2_new_design.sql`: user `ZZ Stocker` with manage_stock; existing design `ZZ-ORD-A` with colours WG and YG and one in-stock piece of WG priced 5 000 000; nothing for `ZZ-ORD-NEW`):
+- [x] **Step 1: Write the failing test** `db/tests/ord_t1_mark_upload.sql` (frame and fixtures as `db/tests/upl_t2_new_design.sql`: user `ZZ Stocker` with manage_stock; existing design `ZZ-ORD-A` with colours WG and YG and one in-stock piece of WG priced 5 000 000; nothing for `ZZ-ORD-NEW`):
 
 ```sql
 -- stk_row_status: 'Под заказ', ' to ORDER ' -> 'to_order'; 'Снят с заказа', 'off order' -> 'off_order'; '' -> 'in_stock'
@@ -73,10 +73,10 @@ Behaviour to implement:
 -- cat_load with a payload that lacks ZZ-ORD-NEW and lacks ZZ-ORD-A's YG colour: both still there and still marked
 ```
 
-- [ ] **Step 2: Run** `db/dev/run_sql_tests.sh ord_` — Expected: FAIL (`status_later` raised / column missing).
-- [ ] **Step 3: Write the migration.** `stk_import` is replaced whole (`create or replace` with the full body, as `db/migrations/20261204_upl_6_final_fixes.sql` does); `cat_load`, `cat_refresh_stock`, `stk_row_status` by guarded patch or full replace.
-- [ ] **Step 4: Run** rebuild + `db/dev/run_sql_tests.sh ord_`, then `upl_`, `reg_`, `stk_`, `cat_`, `pos_`, `edt_` — Expected: PASS.
-- [ ] **Step 5: Commit** `To order: the mark and the upload rows`.
+- [x] **Step 2: Run** `db/dev/run_sql_tests.sh ord_` — Expected: FAIL (`status_later` raised / column missing).
+- [x] **Step 3: Write the migration.** `stk_import` is replaced whole (`create or replace` with the full body, as `db/migrations/20261204_upl_6_final_fixes.sql` does); `cat_load`, `cat_refresh_stock`, `stk_row_status` by guarded patch or full replace.
+- [x] **Step 4: Run** rebuild + `db/dev/run_sql_tests.sh ord_`, then `upl_`, `reg_`, `stk_`, `cat_`, `pos_`, `edt_` — Expected: PASS.
+- [x] **Step 5: Commit** `To order: the mark and the upload rows`.
 
 ### Task 2: Details from the file fill the Catalogue card
 
@@ -109,7 +109,7 @@ Mapping (file cell → key; a key is used only when `cat_expected_keys` has it f
 | `case_material` | colibri «Материал» |
 | `subcategory` | extra `subcategory` |
 
-- [ ] **Step 1: Write the failing test** `db/tests/ord_t2_fill_card.sql` (the local database has no `cat_expected_keys` rows: the test inserts the jewellery and watch keys it needs):
+- [x] **Step 1: Write the failing test** `db/tests/ord_t2_fill_card.sql` (the local database has no `cat_expected_keys` rows: the test inserts the jewellery and watch keys it needs):
 
 ```sql
 -- stk_fill_card on an empty colour of a jewellery design with all cells filled: one overlay row per mapped jewellery key,
@@ -124,10 +124,10 @@ Mapping (file cell → key; a key is used only when `cat_expected_keys` has it f
 -- a to-order row for an existing design with a confirmed 'metal': metal unchanged, missing keys filled
 ```
 
-- [ ] **Step 2: Run** `db/dev/run_sql_tests.sh ord_` — Expected: FAIL (function missing).
-- [ ] **Step 3: Write the migration** (`stk_import` again replaced whole, from Task 1's text plus the calls).
-- [ ] **Step 4: Run** rebuild + `ord_`, `upl_`, `cat_`, `reg_` — Expected: PASS.
-- [ ] **Step 5: Commit** `To order: details from the file fill the Catalogue card`.
+- [x] **Step 2: Run** `db/dev/run_sql_tests.sh ord_` — Expected: FAIL (function missing).
+- [x] **Step 3: Write the migration** (`stk_import` again replaced whole, from Task 1's text plus the calls).
+- [x] **Step 4: Run** rebuild + `ord_`, `upl_`, `cat_`, `reg_` — Expected: PASS.
+- [x] **Step 5: Commit** `To order: details from the file fill the Catalogue card`.
 
 ### Task 3: The server-side filter engine learns "order"
 
@@ -141,11 +141,11 @@ Mapping (file cell → key; a key is used only when `cat_expected_keys` has it f
 - Produces: `filter-v2.ts` accepts `availability: "order"`.
 - Consumes: Task 1 columns.
 
-- [ ] **Step 1: Read** `cat_rebuild_facets_v2`, `cat_filter_v2`, `cat_filter_match_v2` and the tests `db/tests/cat_*` that exercise them; write the failing test: a marked design without pieces is returned for availability `order` and not for `out`; a marked design with a piece is returned for `boutique` and for `order`; an unmarked sold-out design only for `out`; the facet counts for availability include `order`; the `newest` order with `all`.
-- [ ] **Step 2: Run** `db/dev/run_sql_tests.sh ord_` — Expected: FAIL.
-- [ ] **Step 3: Implement** (guarded patches; if the engine cannot be patched without a rewrite of more than about 60 lines, stop and report BLOCKED with what you found).
-- [ ] **Step 4: Run** rebuild + `ord_`, `cat_` — Expected: PASS.
-- [ ] **Step 5: Commit** `To order: the server-side filter knows "order"`.
+- [x] **Step 1: Read** `cat_rebuild_facets_v2`, `cat_filter_v2`, `cat_filter_match_v2` and the tests `db/tests/cat_*` that exercise them; write the failing test: a marked design without pieces is returned for availability `order` and not for `out`; a marked design with a piece is returned for `boutique` and for `order`; an unmarked sold-out design only for `out`; the facet counts for availability include `order`; the `newest` order with `all`.
+- [x] **Step 2: Run** `db/dev/run_sql_tests.sh ord_` — Expected: FAIL.
+- [x] **Step 3: Implement** (guarded patches; if the engine cannot be patched without a rewrite of more than about 60 lines, stop and report BLOCKED with what you found).
+- [x] **Step 4: Run** rebuild + `ord_`, `cat_` — Expected: PASS.
+- [x] **Step 5: Commit** `To order: the server-side filter knows "order"`.
 
 ### Task 4: catalogue-api and the Catalogue page
 
@@ -164,11 +164,11 @@ Behaviour:
 - Design page, per colour: when marked and without pieces — label "To order", "Sizes to order: …" when `order_sizes` is set, the order price or "Price on request"; when marked and with pieces — today's view plus the line "Can also be ordered" (with the sizes to order when set).
 - The colour dots row: a marked colour without pieces shows "to order" where it shows "sold out" today.
 
-- [ ] **Step 1: Write the failing page tests**: the filter chip exists in both engines and sends `stock: "order"` / `availability: "order"`; a marked sold-out design's card shows "To order" and its order price; without a price "Price on request"; a marked design with stock shows "In stock" and its piece price; the design page lines above; Russian pairs for every new string.
-- [ ] **Step 2: Run** `cd catalogue/src && python3 build.py && NODE_PATH=/opt/npm-tools/node_modules node qa/test.js` — Expected: the new tests FAIL.
-- [ ] **Step 3: Implement** page and API (no Deno here: the TypeScript is checked by reading; keep `README.md` in step).
-- [ ] **Step 4: Run** the catalogue suite, `node qa/kit.cjs`, `python3 qa/check-builds.py` — Expected: PASS.
-- [ ] **Step 5: Commit** `To order: the Catalogue filter, label and price`.
+- [x] **Step 1: Write the failing page tests**: the filter chip exists in both engines and sends `stock: "order"` / `availability: "order"`; a marked sold-out design's card shows "To order" and its order price; without a price "Price on request"; a marked design with stock shows "In stock" and its piece price; the design page lines above; Russian pairs for every new string.
+- [x] **Step 2: Run** `cd catalogue/src && python3 build.py && NODE_PATH=/opt/npm-tools/node_modules node qa/test.js` — Expected: the new tests FAIL.
+- [x] **Step 3: Implement** page and API (no Deno here: the TypeScript is checked by reading; keep `README.md` in step).
+- [x] **Step 4: Run** the catalogue suite, `node qa/kit.cjs`, `python3 qa/check-builds.py` — Expected: PASS.
+- [x] **Step 5: Commit** `To order: the Catalogue filter, label and price`.
 
 ### Task 5: The Import screen in Stock
 
@@ -180,11 +180,11 @@ Behaviour:
 
 Behaviour: the guide's status rule names the four values («В наличии», «В пути», «Под заказ», «Снят с заказа») and says a to-order row is a design, not a piece: no serial, no shipment; price optional ("Price on request" when empty); Размер = the sizes that can be ordered. The preview shows a to-order row with the tag "To order" (and "New design" when it creates one), an off-order row with "Off order"; the summary line shows "To order: N" and "Off order: N" when present. The three error codes get sentences: "A to-order row is a design, not a piece: leave the serial number empty.", "A to-order row has no shipment.", "This design is not in the Catalogue, so there is nothing to take off order." The required-cells rule in the guide says the serial may be empty for a piece in transit and for a to-order row.
 
-- [ ] **Step 1: Write the failing page tests** for each sentence above, the tags, the summary and the Russian pairs.
-- [ ] **Step 2: Run** the stock suite — Expected: the new tests FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the stock suite, `node qa/kit.cjs`, `python3 qa/check-builds.py` — Expected: PASS.
-- [ ] **Step 5: Commit** `To order: the Import screen`. (The controller opens pull request 3a.)
+- [x] **Step 1: Write the failing page tests** for each sentence above, the tags, the summary and the Russian pairs.
+- [x] **Step 2: Run** the stock suite — Expected: the new tests FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** the stock suite, `node qa/kit.cjs`, `python3 qa/check-builds.py` — Expected: PASS.
+- [x] **Step 5: Commit** `To order: the Import screen`. (The controller opens pull request 3a.)
 
 ---
 
@@ -202,16 +202,16 @@ Behaviour: the guide's status rule names the four values («В наличии»,
 - Produces (API): `list` answers `photo_base` next to its rows.
 - Produces (page): the list shows a small thumbnail at the start of each row (a neutral placeholder when there is none; `loading="lazy"`, empty `alt`); the piece sheet shows the photos of the piece's colour (then the design's photos without a colour) for every viewer, read with the existing `photos` action, the main one first and larger, a tap opening the full picture in a new tab. In Editor mode the existing Photos block stays as it is, under the facts; the read-only strip is not duplicated there (one photo display at a time). Not in training.
 
-- [ ] **Step 1: Write the failing SQL test**: a piece whose colour has two photos gets the first by `ord`; a piece whose colour has none but whose design has `image_key` gets that; none → null; `stk_export` rows have no `thumb`.
-- [ ] **Step 2: Write the failing page tests**: list rows show the thumbnail or the placeholder; the sheet shows the photos without Editor mode; with Editor mode on only the Photos block shows; no photo request in training; Russian pairs.
-- [ ] **Step 3: Run** both — Expected: FAIL.
-- [ ] **Step 4: Implement.**
-- [ ] **Step 5: Run** rebuild + `ord_`, `stk_`, the stock suite, `node qa/kit.cjs`, `python3 qa/check-builds.py` — Expected: PASS.
-- [ ] **Step 6: Commit** `Stock: the photo on the list and the piece sheet`. (The controller opens pull request 3b.)
+- [x] **Step 1: Write the failing SQL test**: a piece whose colour has two photos gets the first by `ord`; a piece whose colour has none but whose design has `image_key` gets that; none → null; `stk_export` rows have no `thumb`.
+- [x] **Step 2: Write the failing page tests**: list rows show the thumbnail or the placeholder; the sheet shows the photos without Editor mode; with Editor mode on only the Photos block shows; no photo request in training; Russian pairs.
+- [x] **Step 3: Run** both — Expected: FAIL.
+- [x] **Step 4: Implement.**
+- [x] **Step 5: Run** rebuild + `ord_`, `stk_`, the stock suite, `node qa/kit.cjs`, `python3 qa/check-builds.py` — Expected: PASS.
+- [x] **Step 6: Commit** `Stock: the photo on the list and the piece sheet`. (The controller opens pull request 3b.)
 
 ### Task 7: Documents
 
 **Files:**
 - Modify: `stock/src/api/README.md`, `catalogue/src/api/README.md` (done in their tasks; check), `docs/specs/2026-11-30-catalogue-to-order-design.md` ("As built"), this plan (tick the boxes).
 
-- [ ] **Step 1:** Update with each pull request; commit `To order: documents`.
+- [x] **Step 1:** Update with each pull request; commit `To order: documents`.

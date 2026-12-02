@@ -32,7 +32,7 @@ async function setup(browser, viewport, opts = {}) {
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
   const html = fs.readFileSync(HTML_FILE, "utf8").replace("<head>", "<head><script>window.__HUB_OFF = true;</script>");   // the single sign-in (ui/hub.js) is off here: these tests use the tool's own passcode card
   // Nothing but the page and the API: anything else the page asks for fails the run.
-  const foreign = [];
+  const foreign = [], pics = [];
   await page.route("**/*", async (r) => {
     const u = r.request().url();
     if (u.startsWith("data:")) return r.continue();
@@ -44,14 +44,17 @@ async function setup(browser, viewport, opts = {}) {
       if (hold) await new Promise((res) => setTimeout(res, hold));
       return r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
     }
+    // a design's photo comes from the photo bucket (photo_base): a 1 x 1 picture, counted apart
+    if (u.startsWith(mock.PHOTO_BASE)) { pics.push(u); return r.fulfill({ status: 200, contentType: "image/png", body: PIXEL }); }
     foreign.push(u);
     return r.fulfill({ status: 404, body: "" });
   });
   if (opts.clock) await page.clock.install();
   await page.goto(PAGE_URL + (opts.hash || ""));
   if (opts.login !== false) await login(page, opts.pass || "demo");
-  return { ctx, page, errors, foreign };
+  return { ctx, page, errors, foreign, pics };
 }
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 async function login(page, pass = "demo") {
   await page.waitForSelector("#gate-pass");
   await page.fill("#gate-pass", pass);
@@ -1968,10 +1971,11 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     await trainOn(page);
+    await settled(page); await page.waitForTimeout(300);   // the training list has been asked for and drawn
     const b0 = mock.calls.length;
     await openId(page, trainId(1));
     check("training piece: asked through train_piece, no tabs, no origin or cost", callsOf("train_piece").length === 1 && !(await page.$("#pc-tabs"))
-      && mock.calls.slice(b0).every((c) => c.action === "train_piece"));
+      && mock.calls.slice(b0).every((c) => c.action === "train_piece"), mock.calls.slice(b0).map((c) => c.action).join());
     check("training piece: the Store fact", /Store\s*Training store A/.test(norm(await page.textContent("#pc-facts"))), norm(await page.textContent("#pc-facts")));
     check("training piece: actions are Reserve, Book out, Damaged, Transfer", (await actionLabels(page)).join("|") === "Reserve|Book out|Damaged|Transfer", (await actionLabels(page)).join("|"));
     await page.click('#pc-actions button[data-act="transfer"]');
@@ -2690,7 +2694,8 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     }
     await stub();
     await openId(page, sp.piece_id);
-    check("photos: no block outside editor mode, nothing asked", !(await page.$("#pc-photos")) && calls("photos").length === 0);
+    await page.waitForSelector("#pc-view-photos a.phv-main");
+    check("photos: no Photos block outside editor mode (the read-only strip asked once)", !(await page.$("#pc-photos")) && calls("photos").length === 1);
     await page.click("#pc-editor-switch");
     await page.waitForSelector("#pc-photos li img");
     const own = mock.photos.filter((x) => x.model_id === sp.model_id && x.variant_id === sp.variant_id).sort((a, b) => a.ord - b.ord);
@@ -2742,6 +2747,19 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.waitForFunction(() => document.querySelectorAll("#pc-photos li").length === 3);
     check("photos: Remove photo sends photo_remove and redraws from the answer", calls("photo_remove").pop().photo_id === own[0].id && !(await ids()).includes(own[0].id) && !(await page.$("#pc-photo-remove-yes")));
     check("photos: removing a photo that is not main keeps the main", (await mainIds()).join() === String(all[0].id));
+    // the viewer's copy follows a photo change: after saving a field (the Editor block starts afresh from that copy)
+    // the photos are the ones the last answer gave, not an older list, and nothing is asked again
+    {
+      const before = (await ids()).length, asked = calls("photos").length;
+      await page.evaluate(() => {
+        const pc = S.pc, p = pc.d.piece, ph = pc.ed.ph;
+        pc.vw = { key: p.model_id + "/" + p.variant_id, list: ph.list.slice(), base: ph.base, main: ph.main, loading: false, err: null };
+        phTake(ph, { photos: ph.list.slice(1), main_thumb: ph.main, photo_base: ph.base });   // an answer with one photo fewer
+        pc.ed = null; renderPiece();                                                           // what saving a field does
+      });
+      await page.waitForSelector("#pc-photos li"); await page.waitForTimeout(300);
+      check("photos: after saving a field the photos are the latest, not an older list", (await ids()).length === before - 1 && calls("photos").length === asked, (await ids()).length + " / " + before);
+    }
     // add
     mock.delay.photo_add = 500;
     await page.setInputFiles("#pc-photo-add", png("ZZ-shot.png", 5000));
@@ -2873,6 +2891,144 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const missing = await page.evaluate((ws) => ws.filter((w) => !(w in RU)), words.concat(extra));
     check("photos RU: every new English string and refusal has its Russian pair", words.length > 8 && missing.length === 0, missing.join(" | "));
     check("photos: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------- the design's photo for every viewer: list thumbnail, sheet strip
+  await run("photos for every viewer: list and piece sheet", async () => {
+    const { ctx, page, errors, foreign, pics } = await setup(browser, { width: 1024, height: 768 }, { pass: "look" });
+    await settled(page);
+    const calls = (a) => mock.calls.filter((c) => c.action === a);
+    // three pieces of page 1 with a colour: one whose colour has photos, one whose design has only a main photo, one with nothing
+    const page1 = mock.expectList({}).rows.map((r) => mock.pieces.find((p) => p.piece_id === r.piece_id));
+    const withColour = page1.filter((p) => p.model_id && p.variant_id);
+    const pA = withColour[0];
+    const pB = withColour.find((p) => p.model_id !== pA.model_id);
+    const pC = withColour.find((p) => p.model_id !== pA.model_id && p.model_id !== pB.model_id);
+    mock.fillPhotos(pA.model_id, pA.variant_id, 2);
+    mock.setMain(pB.model_id, "ZZ/" + pB.model_id + "/main-400.webp");
+    for (const x of [pB, pC]) for (const y of mock.photos.filter((f) => f.model_id === x.model_id)) mock.photos.splice(mock.photos.indexOf(y), 1);
+    mock.setMain(pC.model_id, null);
+    await page.evaluate(() => loadList());
+    await page.waitForFunction((id) => !S.listBusy && !!document.querySelector(`#rows tr[data-id="${id}"] img.thumb`), pA.piece_id);
+    const cell = (id) => page.$eval(`#rows tr[data-id="${id}"] td:first-child`, (td) => {
+      const i = td.querySelector(".thumb");
+      return i ? { tag: i.tagName, src: i.getAttribute("src"), lazy: i.getAttribute("loading"), alt: i.getAttribute("alt"), first: td.firstElementChild === i, hidden: i.getAttribute("aria-hidden") } : null;
+    });
+    const ownA = mock.photos.filter((x) => x.model_id === pA.model_id && x.variant_id === pA.variant_id).sort((a, b) => a.ord - b.ord);
+    const a = await cell(pA.piece_id), b = await cell(pB.piece_id), c = await cell(pC.piece_id);
+    check("list: the list answer carries photo_base and each row its thumb", (await page.evaluate(() => S.list.photo_base)) === mock.PHOTO_BASE
+      && (await page.evaluate(() => S.list.rows.every((r) => "thumb" in r))));
+    check("list: a piece whose colour has photos shows the first one's thumb under photo_base, at the start of the row", a && a.tag === "IMG" && a.first && a.src === mock.PHOTO_BASE + ownA[0].path_thumb, JSON.stringify(a));
+    check("list: the thumbnail is lazy, with an empty alt", a && a.lazy === "lazy" && a.alt === "", JSON.stringify(a));
+    check("list: a piece whose colour has none shows the design's main photo", b && b.tag === "IMG" && b.src === mock.PHOTO_BASE + "ZZ/" + pB.model_id + "/main-400.webp", JSON.stringify(b));
+    // a file missing from the bucket: the row falls back to the placeholder (checked last on this row: it replaces the image)
+    await page.$eval(`#rows tr[data-id="${pB.piece_id}"] img.thumb`, (im) => im.dispatchEvent(new Event("error")));
+    check("list: a photo that does not load gives way to the placeholder", await page.$eval(`#rows tr[data-id="${pB.piece_id}"] td:first-child`, (td) => !td.querySelector("img") && !!td.querySelector("span.thumb.none")));
+    check("list: a piece with no photo shows the neutral placeholder, hidden from screen readers", c && c.tag === "SPAN" && c.first && c.hidden === "true" && !c.src, JSON.stringify(c));
+    check("list: every row has exactly one thumbnail or placeholder", await page.$$eval("#rows tr.prow", (rs) => rs.every((r) => r.querySelectorAll("td:first-child .thumb").length === 1)));
+    check("list: the serial cell still reads only the serial", (await colText(page, 0)).every((t, i) => t === (page1[i].serial_pending ? "No serial yet" : page1[i].serial)), (await colText(page, 0)).slice(0, 3).join());
+    check("list: no photo request is made for the list", calls("photos").length === 0);
+
+    // the piece sheet, for a login that only sees Stock
+    await openId(page, pA.piece_id);
+    await page.waitForSelector("#pc-view-photos a.phv-main img");
+    const strip = () => page.$$eval("#pc-view-photos a", (ns) => ns.map((n) => ({ href: n.getAttribute("href"), target: n.getAttribute("target"), rel: n.getAttribute("rel"),
+      main: n.classList.contains("phv-main"), src: n.querySelector("img").getAttribute("src"), lazy: n.querySelector("img").getAttribute("loading"), alt: n.querySelector("img").getAttribute("alt"),
+      w: Math.round(n.querySelector("img").getBoundingClientRect().width), label: n.getAttribute("aria-label") })));
+    const allA = mock.photos.filter((x) => x.model_id === pA.model_id && x.variant_id === null);
+    let st = await strip();
+    check("sheet: a viewer without Editor mode sees the photos, asked once with the existing photos action", calls("photos").length === 1 && calls("photos")[0].piece_id === pA.piece_id && !(await page.$("#pc-editor-switch")));
+    check("sheet: the colour's photos, then the design's without a colour, the main one first",
+      st.map((x) => x.src).join() === ownA.concat(allA).map((x) => mock.PHOTO_BASE + x.path_thumb).join() && st[0].main && st.slice(1).every((x) => !x.main), JSON.stringify(st.map((x) => x.src)));
+    check("sheet: a tap opens the full picture in a new tab", st.every((x, i) => x.href === mock.PHOTO_BASE + ownA.concat(allA)[i].path_full && x.target === "_blank" && /noopener/.test(x.rel || "")), JSON.stringify(st));
+    // a file missing from the bucket: a grey tile in its place (checked on the last photo, after the strip was read)
+    await page.$eval("#pc-view-photos a:last-of-type img", (im) => im.dispatchEvent(new Event("error")));
+    check("sheet: a photo that does not load gives way to a grey tile", await page.$eval("#pc-view-photos a:last-of-type", (a) => !a.querySelector("img") && !!a.querySelector("span.thumb.none")));
+    check("sheet: the main photo is larger than the others", st.length > 1 && st.slice(1).every((x) => st[0].w > x.w * 1.5), st.map((x) => x.w).join());
+    check("sheet: pictures are lazy with an empty alt, and each link says what it opens", st.every((x) => x.lazy === "lazy" && x.alt === "" && x.label === "Open the full photo"));
+    check("sheet: the strip is on the overview, above the facts", await page.evaluate(() => { const v = document.querySelector("#pc-view-photos"), f = document.querySelector("#pc-facts");
+      return !!(v && f && (v.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING)); }));
+    await page.evaluate(() => renderPiece());
+    check("sheet: a redraw does not ask again", calls("photos").length === 1 && (await strip()).length === ownA.length + allA.length);
+    check("sheet: the pictures come from photo_base, nothing else leaves", pics.length > 0 && foreign.length === 0, foreign.join(" "));
+    // the main photo may be any of them: the design's main thumb goes first
+    await page.click("#piece-close");
+    mock.setMain(pA.model_id, ownA[1].path_thumb);
+    await openId(page, pA.piece_id);
+    await page.waitForFunction((n) => document.querySelectorAll("#pc-view-photos a").length === n, ownA.length + allA.length);
+    st = await strip();
+    check("sheet: the photo whose thumb is main_thumb is shown first, the others keep their order",
+      st[0].main && st[0].src === mock.PHOTO_BASE + ownA[1].path_thumb && st.slice(1).map((x) => x.src).join() === [ownA[0]].concat(ownA.slice(2), allA).map((x) => mock.PHOTO_BASE + x.path_thumb).join(), JSON.stringify(st.map((x) => x.src)));
+    await page.click("#piece-close");
+    // no photo of the colour but a main photo of the design: that one, without a link to a full picture
+    const n0 = calls("photos").length;
+    await openId(page, pB.piece_id);
+    await page.waitForSelector("#pc-view-photos img");
+    check("sheet: a colour with no photo shows the design's main photo", calls("photos").length === n0 + 1
+      && (await page.$eval("#pc-view-photos img", (n) => n.getAttribute("src"))) === mock.PHOTO_BASE + "ZZ/" + pB.model_id + "/main-400.webp");
+    await page.click("#piece-close");
+    // nothing at all: the placeholder
+    await openId(page, pC.piece_id);
+    await page.waitForSelector("#pc-view-photos .thumb.none");
+    check("sheet: a piece with no photo shows the placeholder, no picture", !(await page.$("#pc-view-photos img")) && /No photo/.test(await page.textContent("#pc-view-photos")));
+    await page.click("#piece-close");
+    // a piece with no design colour: the placeholder, nothing asked
+    const noDesign = page1.find((p) => !p.variant_id);
+    const n1 = calls("photos").length;
+    await openId(page, noDesign.piece_id);
+    await page.waitForSelector("#pc-view-photos .thumb.none");
+    check("sheet: a piece with no design colour shows the placeholder and asks nothing", calls("photos").length === n1);
+    await page.click("#piece-close");
+    // Russian
+    await page.evaluate(() => setLang("ru"));
+    await openId(page, pA.piece_id);
+    await page.waitForSelector("#pc-view-photos a.phv-main");
+    check("sheet RU: the link says Открыть фото целиком", (await page.$eval("#pc-view-photos a", (n) => n.getAttribute("aria-label"))) === "Открыть фото целиком");
+    await page.click("#piece-close");
+    await openId(page, pC.piece_id);
+    await page.waitForSelector("#pc-view-photos .thumb.none");
+    check("sheet RU: the placeholder says Нет фото", /Нет фото/.test(await page.textContent("#pc-view-photos")));
+    await page.click("#piece-close");
+    await page.evaluate(() => setLang("en"));
+    check("photos for every viewer: the new strings have their Russian pairs", await page.evaluate(() => ["Open the full photo", "No photo"].every((w) => w in RU)));
+    check("photos for every viewer: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("photos for every viewer: Editor mode and training", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const calls = (a) => mock.calls.filter((c) => c.action === a);
+    const seed = mock.photos[0];
+    const sp = mock.pieces.find((p) => p.model_id === seed.model_id && p.variant_id === seed.variant_id && p.state === "in_stock");
+    await openId(page, sp.piece_id);
+    await page.waitForSelector("#pc-view-photos a.phv-main");
+    const shown = () => page.evaluate(() => [!!document.querySelector("#pc-view-photos"), !!document.querySelector("#pc-photos")]);
+    check("editor login, mode off: the read-only strip, no Photos block", JSON.stringify(await shown()) === "[true,false]");
+    await page.click("#pc-editor-switch");
+    await page.waitForSelector("#pc-photos li img");
+    check("editor mode on: only the Photos block, the strip is not duplicated", JSON.stringify(await shown()) === "[false,true]");
+    check("editor mode on: the Photos block stays under the facts", await page.evaluate(() => !!(document.querySelector("#pc-facts").compareDocumentPosition(document.querySelector("#pc-photos")) & Node.DOCUMENT_POSITION_FOLLOWING)));
+    check("editor mode on: the photos already read are used, not asked again", calls("photos").length === 1);
+    // a change in Editor mode shows in the strip once the mode is off
+    const second = mock.photos.filter((x) => x.model_id === sp.model_id && x.variant_id === sp.variant_id).sort((a, b) => a.ord - b.ord)[1];
+    await page.click(`#pc-photos [data-photo-main="${second.id}"]`);
+    await page.waitForFunction((i) => document.querySelector("#pc-photos li").getAttribute("data-photo") === String(i), second.id);
+    await page.click("#pc-editor-switch");
+    await page.waitForSelector("#pc-view-photos a.phv-main");
+    check("editor mode off again: the strip is back, with the new main photo first, nothing asked",
+      JSON.stringify(await shown()) === "[true,false]" && (await page.$eval("#pc-view-photos a.phv-main img", (n) => n.getAttribute("src"))) === mock.PHOTO_BASE + second.path_thumb && calls("photos").length === 1);
+    await page.click("#piece-close");
+    // training: no thumbnail, no strip, no photo request
+    await page.click("#train-toggle"); await page.waitForSelector("#train-band"); await settled(page);
+    check("training: the list rows have no thumbnail or placeholder", (await page.$$("#rows .thumb")).length === 0 && (await rowCount(page)) > 0);
+    const n0 = calls("photos").length;
+    const tid = await page.$eval("#rows tr.prow", (n) => n.getAttribute("data-id"));
+    await openId(page, tid);
+    await page.waitForTimeout(300);
+    check("training: the sheet shows no photos and asks for none", !(await page.$("#pc-view-photos")) && !(await page.$("#pc-photos")) && calls("photos").length === n0);
+    check("photos in Editor mode and training: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 

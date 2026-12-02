@@ -38,6 +38,10 @@
 // list cards' photo), which `photo_main` sets. `photo_add` keeps its files after a database failure other than a refusal when
 // the row turns out to be recorded (the answer was lost after the commit).
 //
+// v14 — 2 Dec 2026. The design's photo for every viewer: `list` answers `photo_base` next to its rows, and each row carries `thumb`
+// (stk_piece_list: the first photo of the piece's colour, else the design's main photo, else null). `photos` stays a view-right
+// read, so the piece sheet shows the photos without Editor mode; `photo_add`, `photo_main` and `photo_remove` still need edit.
+//
 // The source of this function lives in the repository at stock/src/api/index.ts
 // and the contract the page relies on in stock/src/api/README.md. Deploying is
 // the only way it reaches Supabase, so the two are kept identical.
@@ -496,9 +500,11 @@ async function handle(req: Request, body: Record<string, unknown>) {
     return await rpc("stk_facets", {});
   }
 
+  // Each row's thumb sits under photo_base (the catalogue-photos bucket), as the photo actions' pictures do.
   if (action === "list") {
     await requireStock(body.token, "view");
-    return await rpc("stk_piece_list", { p: filtersIn(body.filters) });
+    const doc = await rpc("stk_piece_list", { p: filtersIn(body.filters) });
+    return { ...(doc ?? {}), photo_base: PHOTO_BASE };
   }
 
   // The values of one column among the pieces the other filters leave, with a count each (the column checklists).
