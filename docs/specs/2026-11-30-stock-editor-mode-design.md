@@ -124,6 +124,6 @@ the build that add to the text above:
 - **One main photo per design.** "Make main" makes the photo the one the lists show for the design
   (`cat_models.image_key`); adding a photo never changes the main; removing the main moves it to the first remaining
   photo. Client purchase lines in the CRM follow it.
-- **Not built, by decision:** a History line for photo actions; closing open reviews from a hand status change; a
-  rule for the arrival date of a piece that has an arrival document; the Catalogue's website photo batch still
-  resets the order and the main photo of the designs it touches.
+- **Left open, built in release 2f:** a History line for photo actions, closing open reviews from a hand status change,
+  the arrival date of a piece that has an arrival document, and the Catalogue's website photo batch (it now only adds).
+  See `2026-12-03-editor-follow-ups-design.md`, "As built".

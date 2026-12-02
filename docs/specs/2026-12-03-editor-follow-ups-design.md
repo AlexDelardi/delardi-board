@@ -83,3 +83,28 @@ Adding a photo, making one main and removing one each write a line to the Histor
 - A batch photo upload repeated for the same file: no second row, files untouched, order and main unchanged.
 - A removed photo uploaded again by hand through Editor mode is allowed (the person decides); only the batch is held.
 - Access: a person with "Edit stock records" on and "Manage stock" off today (none expected) is cleaned by the migration.
+
+## As built (3 Dec 2026)
+
+Migrations `20261208_fol_1` to `fol_4`, tests `fol_t1` to `fol_t4`. What was decided or found during the build and the
+fix wave, beyond the text above:
+
+- **Step 1a of the Colibri load** (a serial-less piece in transit that takes the serial of a load row of its brand,
+  colour and size): when the piece's In transit status was set by hand, it takes the serial, first price and barcode
+  from the load as before, but a load row in stock does not move it. No state change, no arrival date, no "arrived"
+  event, not counted in `arrived`; it is counted in `kept_by_hand`. A row that comes through the in-transit list leaves
+  it in transit as before.
+- **Review screen.** It lists open reviews only, so the resolution `status_by_hand` has no label and none was added.
+- **`acc_save_person`** copies "Edit stock records" from another person only when that person also has "Manage stock",
+  whatever the source's own rights are (the rights a person can hold are guarded in `acc_set_right` too).
+- **Switching "Manage stock" back on** does not restore "Edit stock records"; it is given again by hand.
+- **`ops_edit_piece`** refuses whenever `arrived_on` is sent for a piece with an arrival document, even with the same
+  value it already has.
+- **Batch answer for a skipped photo** is `{ ok: true, skipped: "exists" | "removed" }`; no file is stored.
+  A concurrent upload of the same file between the check and the commit ends as `exists`, with the files already
+  written under the same path.
+- **Photos added by hand** get a generated file name, so adding a removed photo again by hand does not clear the
+  remembered removal of the website file (harmless: the batch stays held for that file).
+- **Removals made before this release are not remembered**: the next batch run can bring those photos back once.
+- **Piece sheet.** After a photo action the sheet reads the piece again and redraws History, so the new line shows
+  without reopening the sheet.
