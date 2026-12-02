@@ -2928,6 +2928,9 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("sheet: the colour's photos, then the design's without a colour, the main one first",
       st.map((x) => x.src).join() === ownA.concat(allA).map((x) => mock.PHOTO_BASE + x.path_thumb).join() && st[0].main && st.slice(1).every((x) => !x.main), JSON.stringify(st.map((x) => x.src)));
     check("sheet: a tap opens the full picture in a new tab", st.every((x, i) => x.href === mock.PHOTO_BASE + ownA.concat(allA)[i].path_full && x.target === "_blank" && /noopener/.test(x.rel || "")), JSON.stringify(st));
+    // a file missing from the bucket: a grey tile in its place (checked on the last photo, after the strip was read)
+    await page.$eval("#pc-view-photos a:last-of-type img", (im) => im.dispatchEvent(new Event("error")));
+    check("sheet: a photo that does not load gives way to a grey tile", await page.$eval("#pc-view-photos a:last-of-type", (a) => !a.querySelector("img") && !!a.querySelector("span.thumb.none")));
     check("sheet: the main photo is larger than the others", st.length > 1 && st.slice(1).every((x) => st[0].w > x.w * 1.5), st.map((x) => x.w).join());
     check("sheet: pictures are lazy with an empty alt, and each link says what it opens", st.every((x) => x.lazy === "lazy" && x.alt === "" && x.label === "Open the full photo"));
     check("sheet: the strip is on the overview, above the facts", await page.evaluate(() => { const v = document.querySelector("#pc-view-photos"), f = document.querySelector("#pc-facts");

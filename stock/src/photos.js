@@ -265,6 +265,8 @@ function photoStrip(pc, d, p) {
   const none = () => box(el("span", { class: "thumb none", text: tr("No photo") }));
   if (!p.model_id || !p.variant_id) return none();
   const vw = viewPhotos(pc);
+  // a file missing from the bucket: a grey tile in its place, not a broken-image icon
+  const gone = (e) => e.target.replaceWith(el("span", { class: "thumb none", "aria-hidden": "true" }));
   if (!vw.list && !vw.loading && !vw.err) loadViewPhotos(pc, vw);
   if (vw.err) {
     return el("section", { class: "pc-sec", id: "pc-view-photos" },
@@ -273,11 +275,11 @@ function photoStrip(pc, d, p) {
   }
   if (!vw.list) return box(el("span", { class: "thumb none", text: tr("Loading…") }));
   if (!vw.list.length) {
-    return vw.main ? box(el("span", { class: "phv-one" }, el("img", { src: vw.base + vw.main, loading: "lazy", alt: "" }))) : none();
+    return vw.main ? box(el("span", { class: "phv-one" }, el("img", { src: vw.base + vw.main, loading: "lazy", alt: "", onerror: gone }))) : none();
   }
   const at = vw.list.findIndex((x) => !!vw.main && x.path_thumb === vw.main);
   const order = at > 0 ? [vw.list[at]].concat(vw.list.slice(0, at), vw.list.slice(at + 1)) : vw.list;
   return box(order.map((x, i) => el("a", { class: i === 0 ? "phv-main" : null, href: vw.base + x.path_full, target: "_blank", rel: "noopener",
     "aria-label": tr("Open the full photo"), "data-photo": String(x.id) },
-    el("img", { src: vw.base + x.path_thumb, loading: "lazy", alt: "" }))));
+    el("img", { src: vw.base + x.path_thumb, loading: "lazy", alt: "", onerror: gone }))));
 }
