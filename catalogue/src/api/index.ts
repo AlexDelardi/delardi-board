@@ -72,6 +72,10 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 // page answers 404 as for a design that is gone, and related designs leave it out. cat_reference and the v2 cache
 // leave it out in the database.
 //
+// v20 — 3 Dec 2026. The website photo batch only adds (`photo_upload` calls cat_photo_batch): a photo already on the
+// design or one a person removed answers { ok, skipped } and stores no file; a new one goes to the end of its colour's
+// order and the design's main photo changes only when it has none.
+//
 // The source lives in the repository at catalogue/src/api/index.ts and is kept
 // identical to the deployed function.
 
@@ -557,25 +561,26 @@ if (body.filter_version === 2 || action === "facets") {
         throw new HttpErr(400, "Photos must be WebP.");
       }
     }
+    const width = intIn(body.width, 1, 10000, 0) || null, height = intIn(body.height, 1, 10000, 0) || null;
     const tag = (await sha256hex(id + "|" + file)).slice(0, 10);
+    // The request's ord only names the file; the order of the photos is the database's.
     const base = `${safePath(id)}/${safePath(variant ?? "all")}/${ord}-${tag}`;
     const pathFull = `${base}-1200.webp`, pathThumb = `${base}-400.webp`;
+    const item = {
+      model_id: id, variant_id: variant, source_file: file, path_full: pathFull, path_thumb: pathThumb, width, height,
+      bytes_full: full.length, bytes_thumb: thumb.length, source_slug: str(body.source_slug, 200),
+    };
+    // The batch only adds: a photo already on the design, or one a person removed, is left alone and nothing is stored.
+    // (A concurrent upload of the same file between this check and the commit below ends as "exists" with the files
+    // already written under the same path: harmless, the paths are the same.)
+    const seen = await rpc("cat_photo_batch", { p: item, p_commit: false }) as { status?: string };
+    if (seen?.status === "exists" || seen?.status === "removed") return { ok: true, skipped: seen.status };
     await putObject(pathFull, full);
     await putObject(pathThumb, thumb);
-    await db(`cat_photos?on_conflict=model_id,source_file`, {
-      method: "POST",
-      body: JSON.stringify({
-        model_id: id, variant_id: variant, ord, path_full: pathFull, path_thumb: pathThumb,
-        width: intIn(body.width, 1, 10000, 0) || null, height: intIn(body.height, 1, 10000, 0) || null,
-        bytes_full: full.length, bytes_thumb: thumb.length, source: "website", source_file: file,
-        source_slug: str(body.source_slug, 200),
-      }),
-    }, { Prefer: "resolution=merge-duplicates,return=minimal" });
-    // The list card shows the first photo of the model.
-    const first = await select(`cat_photos?model_id=eq.${encodeURIComponent(id)}&select=path_thumb&order=ord,variant_id.asc.nullsfirst&limit=1`);
-    if (first?.[0] && first[0].path_thumb !== m[0].image_key) {
-      await patch(`cat_models?model_id=eq.${encodeURIComponent(id)}`, { image_key: first[0].path_thumb });
-    }
+    // The commit checks again: a concurrent upload of the same file ends as "exists" (the files are already written
+    // under the same path), answered as skipped.
+    const done = await rpc("cat_photo_batch", { p: item, p_commit: true }) as { status?: string };
+    if (done?.status !== "added") return { ok: true, skipped: done?.status ?? "unknown" };
     return { ok: true, path_full: pathFull, path_thumb: pathThumb, bytes: full.length + thumb.length };
   }
 

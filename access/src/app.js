@@ -114,7 +114,8 @@ const RU = {
   "Clients": "Клиенты", "Catalogue": "Каталог", "Sales": "Продажи", "Stock": "Склад", "Performance": "Показатели", "Tasks": "Задачи", "Old Weekly Board": "Старая доска", "Other": "Другое",
   "See clients": "Видеть клиентов", "Edit clients": "Изменять клиентов", "See every rep's cockpit": "Видеть кабинеты всех продавцов", "Export to Excel": "Выгрузка в Excel", "Colibri import": "Импорт из Colibri",
   "See the Catalogue": "Видеть каталог", "Manage the Catalogue": "Управлять каталогом", "See tickets": "Видеть чеки", "Sell": "Продавать", "Void a sale": "Отменять продажу",
-  "Refund a sale": "Оформлять возврат", "Manage the till": "Управлять кассой", "See stock": "Видеть склад", "Manage stock": "Управлять складом", "Edit stock records": "Редактировать записи склада", "See cost and margin": "Видеть себестоимость и маржу",
+  "Refund a sale": "Оформлять возврат", "Manage the till": "Управлять кассой", "See stock": "Видеть склад", "Manage stock": "Управлять складом", "Edit stock records": "Редактировать записи склада", 'Needs "Manage stock".': "Нужно право «Управлять складом».",
+  '"Edit stock records" needs "Manage stock".': "Для права «Редактировать записи склада» нужно право «Управлять складом».", "See cost and margin": "Видеть себестоимость и маржу",
   "See Performance": "Видеть показатели", "Shop floor tasks": "Задачи бутика", "Backoffice tasks": "Задачи бэк-офиса", "Assign and archive": "Назначать и архивировать",
   "See sensitive topics": "Видеть закрытые темы", "Suggestions inbox": "Входящие предложения", "Manage access": "Управлять доступом", "See the login log": "Видеть журнал входов",
   "Open the CRM: client list, client cards, phone numbers.": "CRM: список клиентов, карточки, телефоны.",
@@ -637,12 +638,14 @@ async function setRight(p, key, on) {
 }
 function rightCell(p, key, wide) {
   const on = !!p.rights[key], lockedOn = key === "can_manage_access" && isMe(p) && on;
+  // "Edit stock records" needs "Manage stock": the box is off-limits while that one is off
+  const needsManage = key === "can_edit_stock" && !p.rights.can_manage_stock;
   const label = p.name + ": " + tr(RIGHT_LABEL[key]);
   const b = el("button", { type: "button", class: "cell" + (wide ? "" : " row"), "aria-pressed": on ? "true" : "false", "aria-label": label, "data-person": p.person_id, "data-right": key,
-    title: lockedOn ? tr("You cannot remove your own access to this tool.") : label,
-    disabled: lockedOn || S.busy[p.person_id + "|" + key] ? true : null, onclick: () => setRight(p, key, !on) },
+    title: lockedOn ? tr("You cannot remove your own access to this tool.") : needsManage ? tr('Needs "Manage stock".') : label,
+    disabled: lockedOn || needsManage || S.busy[p.person_id + "|" + key] ? true : null, onclick: () => setRight(p, key, !on) },
     wide ? el("span", { class: "tick", "aria-hidden": "true", text: on ? "✓" : "" })
-      : [el("span", { class: "row-l" }, el("span", { class: "row-name", text: tr(RIGHT_LABEL[key]) }), el("span", { class: "small row-what", text: tr(GROUPS.flatMap(([, rs]) => rs).find((r) => r[0] === key)[2]) })),
+      : [el("span", { class: "row-l" }, el("span", { class: "row-name", text: tr(RIGHT_LABEL[key]) }), el("span", { class: "small row-what", text: needsManage ? tr('Needs "Manage stock".') : tr(GROUPS.flatMap(([, rs]) => rs).find((r) => r[0] === key)[2]) })),
          el("span", { class: "tag " + (on ? "act" : "line"), text: tr(on ? "On" : "Off") })]);
   return b;
 }

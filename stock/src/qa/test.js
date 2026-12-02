@@ -2457,6 +2457,15 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("history: the correction shows as a line with the person and date", /^.*Barcode: \d+ → ZZ-NEW-BARCODE/.test(line) && /Stock Manager/.test(line), line);
     check("history: the change line sits in the History list, merged by time", (await page.$$eval("#pc-history li", (ns) => ns.length)) === 2 && (await page.$$eval("#pc-history li.pc-change", (ns) => ns.length)) === 1 && /Barcode:/.test(await page.textContent("#pc-history li:first-child")) && !!(await page.$("#pc-changes")));
     check("history: a change that is not manual is not shown", await page.evaluate(() => { const d = JSON.parse(JSON.stringify(S.pc.d)); d.changes.push({ at: "2026-01-01T00:00:00Z", field: "price", old_value: "1", new_value: "2", source: "colibri", actor: null }); return historyNodes(d).length === 2; }));
+    check("history: photo actions read as words, in both languages, with no arrow", await page.evaluate(() => {
+      const d = JSON.parse(JSON.stringify(S.pc.d)); const at = "2026-01-02T00:00:00Z"; d.events = [];
+      d.changes = [{ at, field: "photo", old_value: null, new_value: "added", source: "manual", actor: "ZZ Editor" },
+        { at, field: "photo", old_value: null, new_value: "main", source: "manual", actor: "ZZ Editor" },
+        { at, field: "photo", old_value: "removed", new_value: null, source: "manual", actor: "ZZ Editor" }];
+      const t = () => historyNodes(d).map((n) => n.querySelector(".ev-move").textContent.trim());
+      const en = t(); const was = LANG; LANG = "ru"; const ru = t(); LANG = was;
+      return en.join("|") === "Photo added|Main photo changed|Photo removed" && ru.join("|") === "Фото добавлено|Главное фото изменено|Фото удалено";
+    }));
     // empty clears; serial cannot be emptied; a number for the price; colour and a date
     await page.fill("#pe-barcode", "");
     await page.fill("#pe-serial", "");
@@ -2545,6 +2554,32 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await openId(tr2.page, mock.trainPieces[0].piece_id);
     check("editor rights: no switch in training", !(await tr2.page.$("#pc-editor-switch")));
     await tr2.ctx.close();
+  });
+
+  await run("piece panel: Editor mode, arrival document", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const editCalls = (a) => mock.calls.filter((c) => c.action === a);
+    const dp = pieceOf("in_stock", (p) => p.shipment && p.arrived && p.barcode);
+    const np = pieceOf("in_stock", (p) => p !== dp && p.shipment && p.arrived && p.barcode);
+    dp.arrival_doc = true;
+    await openId(page, dp.piece_id);
+    await page.click("#pc-editor-switch");
+    await page.waitForSelector("#pe-shipment");
+    check("editor arrival: a piece with an arrival document shows no Arrival date field", !(await page.$("#pe-arrived")) && !!(await page.$("#pe-shipped")));
+    await page.fill("#pe-shipment", "ZZ-SHIP-DOC");
+    await page.click("#pe-fields-submit");
+    await page.waitForFunction(() => /ZZ-SHIP-DOC/.test(document.body.textContent));
+    const c = editCalls("edit_piece").pop();
+    check("editor arrival: a save sends the other fields and never arrived_on", !!c && c.piece_id === dp.piece_id && JSON.stringify(c.fields) === JSON.stringify({ shipment: "ZZ-SHIP-DOC" }));
+    const refused = mock.handle({ action: "edit_piece", token: mock.handle({ action: "unlock", passcode: "demo" })[1].token, piece_id: dp.piece_id, fields: { arrived_on: "2026-01-05", size: "99" } });
+    check("editor arrival: the server refuses it too, applying nothing", refused[0] === 409 && /arrival document/.test(JSON.stringify(refused[1])) && dp.size !== "99", JSON.stringify(refused));
+    dp.arrival_doc = false;
+    await openId(page, np.piece_id);
+    await page.waitForSelector("#pe-shipment");
+    check("editor arrival: a piece without one keeps the field", !!(await page.$("#pe-arrived")));
+    check("editor arrival: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
   });
 
   await run("piece panel: Editor mode, current values", async () => {
@@ -2720,6 +2755,9 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.waitForFunction((i) => document.querySelector("#pc-photos li").getAttribute("data-photo") === String(i), third);
     check("photos: Make main sends photo_main and redraws from the answer", calls("photo_main").pop().photo_id === third && calls("photo_main").pop().piece_id === sp.piece_id
       && norm(await page.textContent("#pc-photos li:nth-child(1) .ph-tag")) === "Main" && (await ids()).join() === [third, own[0].id, own[1].id, all[0].id].join(), (await ids()).join());
+    // the new line is in the sheet's History without reopening it
+    await page.waitForFunction(() => /Main photo changed/.test((document.querySelector("#pc-history") || {}).textContent || ""));
+    check("photos: Make main puts 'Main photo changed' into History without reopening the sheet", (await page.$$eval("#pc-history li.pc-change", (ns) => ns.filter((n) => /Main photo changed/.test(n.textContent)).length)) === 1);
     const mainIds = () => page.$$eval("#pc-photos li", (ns) => ns.filter((n) => [...n.querySelectorAll(".ph-tag")].some((t) => t.textContent.trim() === "Main")).map((n) => Number(n.getAttribute("data-photo"))));
     const offers = () => page.$$eval("#pc-photos [data-photo-main]", (ns) => ns.map((n) => Number(n.getAttribute("data-photo-main"))));
     check("photos: the Main tag is on the photo whose thumb is main_thumb, and only there", (await mainIds()).join() === String(third) && mock.mainOf(sp.model_id) === own[2].path_thumb);
@@ -2746,6 +2784,8 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click("#pc-photo-remove-yes");
     await page.waitForFunction(() => document.querySelectorAll("#pc-photos li").length === 3);
     check("photos: Remove photo sends photo_remove and redraws from the answer", calls("photo_remove").pop().photo_id === own[0].id && !(await ids()).includes(own[0].id) && !(await page.$("#pc-photo-remove-yes")));
+    await page.waitForFunction(() => /Photo removed/.test((document.querySelector("#pc-history") || {}).textContent || ""));
+    check("photos: Remove photo puts 'Photo removed' into History without reopening the sheet", (await page.$$eval("#pc-history li.pc-change", (ns) => ns.filter((n) => /Photo removed/.test(n.textContent)).length)) === 1);
     check("photos: removing a photo that is not main keeps the main", (await mainIds()).join() === String(all[0].id));
     // the viewer's copy follows a photo change: after saving a field (the Editor block starts afresh from that copy)
     // the photos are the ones the last answer gave, not an older list, and nothing is asked again
@@ -2771,6 +2811,8 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const add = calls("photo_add").pop();
     check("photos: adding a file shrinks it and sends photo_add with both pictures", await page.evaluate(() => window.__shrunk) === 1 && add.piece_id === sp.piece_id && add.full_b64 === WEBP && add.thumb_b64 === WEBP && add.width === 1200 && add.height === 800
       && (await ids()).length === 4, JSON.stringify(Object.keys(add)));
+    await page.waitForFunction(() => /Photo added/.test((document.querySelector("#pc-history") || {}).textContent || ""));
+    check("photos: adding a photo puts 'Photo added' into History without reopening the sheet", (await page.$$eval("#pc-history li.pc-change", (ns) => ns.filter((n) => /Photo added/.test(n.textContent)).length)) === 1);
     check("photos: the file input is reset so the same file can be chosen again", await page.$eval("#pc-photo-add", (n) => n.value === "" && !n.disabled));
     await page.setInputFiles("#pc-photo-add", png("ZZ-shot.png", 5000));
     await page.waitForFunction(() => document.querySelectorAll("#pc-photos li").length === 5);

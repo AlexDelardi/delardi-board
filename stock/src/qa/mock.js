@@ -68,6 +68,8 @@ function editPiece(raw) {
 const PHOTO_BASE = "https://zz-photos.invalid/";
 const PHOTO_MAX = 12;
 let photos = [], nextPhoto = 1, mainKey = {};
+// a photo action writes one History line for the piece the editor was on (ops_piece_changes, field "photo")
+const photoLine = (p, actor, o, n) => (changes[p.piece_id] = changes[p.piece_id] || []).unshift({ at: new Date().toISOString(), field: "photo", old_value: o, new_value: n, source: "manual", actor });
 const photoGroup = (model, variant) => photos.filter((x) => x.model_id === model && x.variant_id === variant).sort((a, b) => a.ord - b.ord);
 const photoRenumber = (model, variant) => photoGroup(model, variant).forEach((x, i) => { x.ord = i + 1; });
 function photoAddRow(model, variant, by) {
@@ -344,7 +346,7 @@ function detail(sess, id) {
   const out = {
     piece: Object.assign(row(p), { hold_client_id: p.hold_client_id, hold_until: p.hold_until, state_note: p.state_note,
       shipped_on: p.shipped_on, first_seen_at: p.first_seen_at,
-      variant_id: p.variant_id, model_id: p.model_id, shipment: p.shipment, arrived_on: p.arrived }),
+      variant_id: p.variant_id, model_id: p.model_id, shipment: p.shipment, arrived_on: p.arrived, arrival_doc: !!p.arrival_doc }),
     model: p.model ? Object.assign({}, p.model) : null,
     events: (events[id] || []).map((e) => Object.assign({}, e)),
     changes: (changes[id] || []).map((c) => Object.assign({}, c, changeLabels(c))),   // ops_piece_changes, newest first, with the labels stk_piece_detail adds
@@ -798,6 +800,7 @@ function handle(body) {
       const f = body.fields;
       if (!f || typeof f !== "object" || Array.isArray(f) || !Object.keys(f).length) fail(400, "fields must be an object with at least one key.");
       for (const k of Object.keys(f)) if (!EDIT_FIELDS.includes(k)) fail(400, `Unknown field: ${k}.`);
+      if ("arrived_on" in f && p.arrival_doc) fail(409, "The arrival date comes from the arrival document.");
       if (p.state === "sold" && Object.keys(f).some((k) => !["barcode", "size", "variant_id"].includes(k))) fail(409, "A sold piece: only barcode, size and colour can be corrected.");
       const text = (k) => (f[k] === null || String(f[k]).trim() === "" ? null : String(f[k]).trim());
       const at = new Date().toISOString();
@@ -853,17 +856,18 @@ function handle(body) {
       if (photoGroup(p.model_id, p.variant_id).length >= PHOTO_MAX) fail(409, "This colour already has 12 photos.");
       photoAddRow(p.model_id, p.variant_id, s.name);
       photoMainKey(p.model_id);
+      photoLine(p, s.name, null, "added");
       return [200, photoAnswer(p)];
     }
     if (action === "photo_main" || action === "photo_remove") {
-      session(body.token, "edit");
+      const s = session(body.token, "edit");
       const p = editPiece(body.piece_id);
       if (!Number.isInteger(body.photo_id) || body.photo_id < 1) fail(400, "photo_id must be a whole number of 1 or more.");
       if (!p.model_id || !p.variant_id) fail(409, "This piece has no design in the Catalogue.");
       const x = photos.find((r) => r.id === body.photo_id && r.model_id === p.model_id);
       if (!x) fail(409, "That photo is not of this design.");
-      if (action === "photo_main") { x.ord = 0; photoRenumber(x.model_id, x.variant_id); mainKey[x.model_id] = x.path_thumb; }
-      else { photos = photos.filter((r) => r !== x); photoRenumber(x.model_id, x.variant_id); photoMainKey(x.model_id); }
+      if (action === "photo_main") { x.ord = 0; photoRenumber(x.model_id, x.variant_id); mainKey[x.model_id] = x.path_thumb; photoLine(p, s.name, null, "main"); }
+      else { photos = photos.filter((r) => r !== x); photoRenumber(x.model_id, x.variant_id); photoMainKey(x.model_id); photoLine(p, s.name, "removed", null); }
       return [200, photoAnswer(p)];
     }
     // ops_arrive: a piece in transit arrives; a piece with a temporary serial needs its serial (409 verbatim otherwise)

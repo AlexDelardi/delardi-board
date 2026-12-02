@@ -137,6 +137,16 @@ async function loadPhotos(pc, ed, quiet, then) {
   renderPiece();
 }
 
+// The action wrote a line to the piece's History: the piece is read again (as the sheet does after a field save) and only its
+// History is replaced, so what is typed in the editor blocks stays. A failed read changes nothing and says nothing.
+async function photoHistory(pc, ed) {
+  try {
+    const d = await api(act("piece"), { piece_id: pc.d.piece.piece_id });
+    if (!stillHere(pc) || pc.ed !== ed || !pc.d || !d || !Array.isArray(d.changes)) return;
+    pc.d.changes = d.changes; pc.d.events = d.events;
+    renderPiece();
+  } catch (e) { /* the History shows the new line the next time the sheet is opened */ }
+}
 // One photo action at a time, on the editor's flag. `work` answers { photos, photo_base }.
 async function photoRun(pc, upload, work) {
   const ed = pc.ed, ph = ed.ph;
@@ -147,6 +157,7 @@ async function photoRun(pc, upload, work) {
     if (S.locked || !stillHere(pc) || pc.ed !== ed) return;
     phTake(ph, o); ph.up = false; ed.busy = false;
     renderPiece();
+    photoHistory(pc, ed);
   } catch (e) {
     if (S.locked) return;
     const msg = e.local ? e.message : edRefusal(e);
