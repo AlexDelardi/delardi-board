@@ -109,7 +109,13 @@ async function shrinkPhoto(file) {
 /* ------------------------------------------------------------- the state */
 const phState = (ed) => ed.ph || (ed.ph = { list: null, base: "", main: null, loading: false, loadErr: null, err: null, up: false, confirm: null });
 // every photo answer is { photos, main_thumb, photo_base }
-const phTake = (ph, o) => { ph.list = o.photos || []; ph.main = o.main_thumb || null; ph.base = o.photo_base || ""; };
+const phTake = (ph, o) => {
+  ph.list = o.photos || []; ph.main = o.main_thumb || null; ph.base = o.photo_base || "";
+  // the viewer's copy of the same photos follows every answer (an add, a new main, a removal), so a redraw that
+  // starts a fresh Editor block from it (after saving a field) never brings an older list back
+  const pc = S.pc, vw = pc && pc.vw;
+  if (vw && vw.list && pc.ed && pc.ed.ph === ph) { vw.list = ph.list; vw.main = ph.main; vw.base = ph.base; }
+};
 const PH_ADD_MS = 60000;                 // photo_add's time limit: two pictures on a slow line (other calls: 20 s)
 
 // The photos of the piece's design colour; `quiet` (after a refusal or a lost answer) keeps what is on screen and says nothing

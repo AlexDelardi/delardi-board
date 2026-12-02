@@ -1971,6 +1971,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     await trainOn(page);
+    await settled(page); await page.waitForTimeout(300);   // the training list has been asked for and drawn
     const b0 = mock.calls.length;
     await openId(page, trainId(1));
     check("training piece: asked through train_piece, no tabs, no origin or cost", callsOf("train_piece").length === 1 && !(await page.$("#pc-tabs"))
@@ -2746,6 +2747,19 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.waitForFunction(() => document.querySelectorAll("#pc-photos li").length === 3);
     check("photos: Remove photo sends photo_remove and redraws from the answer", calls("photo_remove").pop().photo_id === own[0].id && !(await ids()).includes(own[0].id) && !(await page.$("#pc-photo-remove-yes")));
     check("photos: removing a photo that is not main keeps the main", (await mainIds()).join() === String(all[0].id));
+    // the viewer's copy follows a photo change: after saving a field (the Editor block starts afresh from that copy)
+    // the photos are the ones the last answer gave, not an older list, and nothing is asked again
+    {
+      const before = (await ids()).length, asked = calls("photos").length;
+      await page.evaluate(() => {
+        const pc = S.pc, p = pc.d.piece, ph = pc.ed.ph;
+        pc.vw = { key: p.model_id + "/" + p.variant_id, list: ph.list.slice(), base: ph.base, main: ph.main, loading: false, err: null };
+        phTake(ph, { photos: ph.list.slice(1), main_thumb: ph.main, photo_base: ph.base });   // an answer with one photo fewer
+        pc.ed = null; renderPiece();                                                           // what saving a field does
+      });
+      await page.waitForSelector("#pc-photos li"); await page.waitForTimeout(300);
+      check("photos: after saving a field the photos are the latest, not an older list", (await ids()).length === before - 1 && calls("photos").length === asked, (await ids()).length + " / " + before);
+    }
     // add
     mock.delay.photo_add = 500;
     await page.setInputFiles("#pc-photo-add", png("ZZ-shot.png", 5000));
