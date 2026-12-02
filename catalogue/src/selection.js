@@ -69,6 +69,7 @@ Object.assign(RU, {
   "Size": "Размер",
   "Sizes": "Размеры",
   "Price on request": "Цена по запросу",
+  "{p} (recommended price)": "{p} (рекомендованная цена)",
   "Sizes to order": "Размеры под заказ",
   "Items marked To order are made to order and are not in the boutique.": "Изделия с пометкой «Под заказ» изготавливаются под заказ, их нет в бутике.",
   "This piece is no longer in the catalogue.": "Этого изделия больше нет в каталоге.",
@@ -216,8 +217,10 @@ const parseDisc = (v) => { const n = Number(String(v == null ? "" : v).replace("
 const discOf = (L) => (L && L.it && L.lo != null ? S.cartDisc[discKey(L.it)] || 0 : 0);
 const netOf = (L) => (L.lo == null ? null : L.lo - Math.round(L.lo * discOf(L) / 100));
 const pctText = (d) => String(d).replace(".", LANG === "ru" ? "," : ".") + "%";
-const selNetPrice = (L) => (L.lo == null ? tr("Price on request") : L.lo === L.hi ? fmtAmt(netOf(L)) : tr("from {p}", { p: fmtAmt(netOf(L)) }));
-const selPrice = (L, show) => (!show ? null : L.lo == null ? tr("Price on request") : L.lo === L.hi ? fmtAmt(L.lo) : tr("from {p}", { p: fmtAmt(L.lo) }));
+// the price of an item to order is a recommended price (owner, 3 Dec 2026): on screen, on the sheet and in the message
+const recOf = (L, t) => (L.state === "order" ? tr("{p} (recommended price)", { p: t }) : t);
+const selNetPrice = (L) => (L.lo == null ? tr("Price on request") : recOf(L, L.lo === L.hi ? fmtAmt(netOf(L)) : tr("from {p}", { p: fmtAmt(netOf(L)) })));
+const selPrice = (L, show) => (!show ? null : L.lo == null ? tr("Price on request") : recOf(L, L.lo === L.hi ? fmtAmt(L.lo) : tr("from {p}", { p: fmtAmt(L.lo) })));
 function selTotal(lines) {
   const priced = lines.filter((L) => L.lo != null);
   const sum = priced.reduce((a, L) => a + L.lo, 0), net = priced.reduce((a, L) => a + netOf(L), 0);

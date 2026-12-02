@@ -112,6 +112,7 @@ const RU = {
   "To order": "Под заказ",
   "to order": "под заказ",
   "Price on request": "Цена по запросу",
+  "Recommended price {p}": "Рекомендованная цена {p}",
   "Sizes to order: {s}": "Размеры под заказ: {s}",
   "Can also be ordered": "Также можно заказать",
   "sizes {s}": "размеры {s}",
@@ -290,8 +291,8 @@ const availOf = (m) => (m.in_stock ? "in" : m.qty_transit > 0 ? "transit" : m.to
 function orderPriceLine(min, max) {
   if (S.hide) return "•••";
   if (!min && !max) return tr("Price on request");
-  if (!min || !max || min === max) return fmtUZS(min || max);
-  return tr("from {p}", { p: fmtUZS(min) });
+  // an order price is a recommended price, not a shelf price (owner, 3 Dec 2026): it always says so
+  return tr("Recommended price {p}", { p: !min || !max || min === max ? fmtUZS(min || max) : tr("from {p}", { p: fmtUZS(min) }) });
 }
 function priceLine(m) {
   if (!m.price_min_uzs && !m.price_max_uzs) return "";
