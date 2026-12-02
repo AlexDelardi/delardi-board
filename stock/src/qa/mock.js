@@ -93,6 +93,11 @@ function photoMainKey(model) {
     || String(a.variant_id).localeCompare(String(b.variant_id)) || a.id - b.id)[0];
   mainKey[model] = first ? first.path_thumb : null;
 }
+// stk_piece_list's thumb: the first photo of the piece's colour (by ord), else the design's main photo (image_key), else null
+function thumbOf(p) {
+  const own = p.model_id && p.variant_id ? photoGroup(p.model_id, p.variant_id) : [];
+  return own.length ? own[0].path_thumb : p.model_id ? (mainKey[p.model_id] ?? null) : null;
+}
 function photoAnswer(p) {
   const rows = p.model_id && p.variant_id ? photoGroup(p.model_id, p.variant_id).concat(photoGroup(p.model_id, null)) : [];
   return { photos: rows.map((x) => ({ id: x.id, variant_id: x.variant_id, ord: x.ord, path_full: x.path_full, path_thumb: x.path_thumb, source: x.source, added_by: x.added_by, added_at: x.added_at })),
@@ -315,8 +320,8 @@ function list(f) {
     t.pieces++;
     if (p.price_uzs === null) t.unpriced++; else t.value += p.price_uzs;
   }
-  return { count: hit.length, page, page_size: 50, rows: hit.slice((page - 1) * 50, page * 50).map(row),
-    totals: Object.values(totals).sort((a, b) => cmp(a.state, b.state)) };
+  return { count: hit.length, page, page_size: 50, rows: hit.slice((page - 1) * 50, page * 50).map((p) => Object.assign(row(p), { thumb: thumbOf(p) })),
+    totals: Object.values(totals).sort((a, b) => cmp(a.state, b.state)), photo_base: PHOTO_BASE };
 }
 // Who bought it (invented): purchases of the first sold piece's design, newest first, as cat_model_buyers returns them.
 function buyersFor(p) {

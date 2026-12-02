@@ -156,6 +156,8 @@ th.sorted .th-sort .arr { opacity: 1; }
 .tbl.pieces th, .tbl.pieces td { padding: 10px 10px; }
 .tbl.pieces .serial, .tbl.pieces .since, .tbl.pieces td.r { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tbl.pieces td.since.est { color: var(--slate); }
+/* the design's photo at the start of a row (list.js), or a neutral placeholder of the same size */
+.tbl.pieces .thumb { display: inline-block; width: 32px; height: 32px; margin: -6px 8px -6px 0; vertical-align: middle; object-fit: cover; background: var(--mist); }
 .tbl.pieces td.ref { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 .tbl.pieces .ref-a { color: var(--navy-deep); }
 .tbl.pieces .ref-m { display: block; color: var(--slate); margin-top: 2px; }
@@ -281,6 +283,13 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 .ph-acts .btn { flex: 1 1 auto; padding: 0 8px; font-size: 13px; }
 .ph-add { align-self: flex-start; position: relative; }
 .ph-add:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
+/* the read-only photos on the piece sheet (photos.js): the main one larger, then the others; a tap opens the full picture */
+.phv { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 4px 0 0; }
+.phv a { display: block; background: var(--mist); }
+.phv a:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.phv img, .phv .thumb { display: block; width: 88px; height: 88px; object-fit: cover; background: var(--mist); }
+.phv .phv-main img, .phv .phv-one img { width: 200px; height: 200px; }
+.phv .thumb.none { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--slate); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
 .pc-design { display: flex; flex-direction: column; gap: 8px; }
 .pc-design-find { display: flex; gap: 8px; }
 .pc-design-find input { flex: 1 1 auto; min-width: 0; }

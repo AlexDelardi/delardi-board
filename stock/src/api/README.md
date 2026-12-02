@@ -90,9 +90,13 @@ from one IP in an hour → `429`. Wrong passcode → `401`; a login without `vie
 { count,                       // pieces matching the filters (states included)
   page, page_size: 50,
   rows: [ { piece_id, serial, barcode, brand, article, collection, model_name, colour,
-            size, category, state, state_since, price_uzs } ],   // price_uzs: integer or null (unpriced)
-  totals: [ { state, pieces, value, unpriced } ] }   // by state over the filtered set, ignoring `states` and `page`; sorted by state
+            size, category, state, state_since, price_uzs, thumb } ],   // price_uzs: integer or null (unpriced)
+  totals: [ { state, pieces, value, unpriced } ],   // by state over the filtered set, ignoring `states` and `page`; sorted by state
+  photo_base }                 // the address the thumbs sit under (as in `photos`)
 ```
+`thumb` (v14) is the design's photo for the row: the `path_thumb` of the first photo of the piece's colour (by order), else the
+design's main photo (`cat_models.image_key`), else null. Its address is `photo_base` + `thumb`. It is joined once to the page of
+rows (`stk_piece_list`, migration `20261207_ord_4_stock_thumb.sql`); `export`, `piece` and the `train_*` rows have no `thumb`.
 
 ### `piece {token, piece_id}` — view
 →
@@ -157,7 +161,8 @@ Calls `stk_edit_options(piece, q, model_id)`.
 left out, unknown, or a design of another brand.
 
 ### `photos {token, piece_id}` — view
-The photos of the piece's design colour by order, then the design's photos that have no colour.
+The photos of the piece's design colour by order, then the design's photos that have no colour. Reading them needs only the
+view right (v14: the piece sheet shows them to every viewer, not only in editor mode); the three photo writes need `edit`.
 Calls `stk_piece_photos(piece)` (an unknown piece → `409` "The piece was not found."; a piece without a design or colour → no photos).
 → `{ photos: [{id, variant_id, ord, path_full, path_thumb, source, added_by, added_at}], main_thumb, photo_base }`. A picture's address is
 `photo_base` + `path_full` (1200 px) or `path_thumb` (400 px). `main_thumb` is the design's one **main photo**: its
