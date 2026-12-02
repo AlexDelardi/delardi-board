@@ -2908,6 +2908,9 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("list: a piece whose colour has photos shows the first one's thumb under photo_base, at the start of the row", a && a.tag === "IMG" && a.first && a.src === mock.PHOTO_BASE + ownA[0].path_thumb, JSON.stringify(a));
     check("list: the thumbnail is lazy, with an empty alt", a && a.lazy === "lazy" && a.alt === "", JSON.stringify(a));
     check("list: a piece whose colour has none shows the design's main photo", b && b.tag === "IMG" && b.src === mock.PHOTO_BASE + "ZZ/" + pB.model_id + "/main-400.webp", JSON.stringify(b));
+    // a file missing from the bucket: the row falls back to the placeholder (checked last on this row: it replaces the image)
+    await page.$eval(`#rows tr[data-id="${pB.piece_id}"] img.thumb`, (im) => im.dispatchEvent(new Event("error")));
+    check("list: a photo that does not load gives way to the placeholder", await page.$eval(`#rows tr[data-id="${pB.piece_id}"] td:first-child`, (td) => !td.querySelector("img") && !!td.querySelector("span.thumb.none")));
     check("list: a piece with no photo shows the neutral placeholder, hidden from screen readers", c && c.tag === "SPAN" && c.first && c.hidden === "true" && !c.src, JSON.stringify(c));
     check("list: every row has exactly one thumbnail or placeholder", await page.$$eval("#rows tr.prow", (rs) => rs.every((r) => r.querySelectorAll("td:first-child .thumb").length === 1)));
     check("list: the serial cell still reads only the serial", (await colText(page, 0)).every((t, i) => t === (page1[i].serial_pending ? "No serial yet" : page1[i].serial)), (await colText(page, 0)).slice(0, 3).join());

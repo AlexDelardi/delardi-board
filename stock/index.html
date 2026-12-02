@@ -1684,8 +1684,10 @@ function arrivedCell(p) {
 function rowThumb(p) {
   if (S.training) return null;
   const base = S.list && S.list.photo_base;
-  return !blank(p.thumb) && base ? el("img", { class: "thumb", src: base + p.thumb, loading: "lazy", alt: "" })
-    : el("span", { class: "thumb none", "aria-hidden": "true" });
+  const none = () => el("span", { class: "thumb none", "aria-hidden": "true" });
+  if (blank(p.thumb) || !base) return none();
+  // a file missing from the bucket: the placeholder, not a broken-image icon
+  return el("img", { class: "thumb", src: base + p.thumb, loading: "lazy", alt: "", onerror: (e) => e.target.replaceWith(none()) });
 }
 function pieceRow(p) {
   const open = () => openPiece(p.piece_id);
