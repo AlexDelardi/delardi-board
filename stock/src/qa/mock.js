@@ -344,7 +344,7 @@ function detail(sess, id) {
   const out = {
     piece: Object.assign(row(p), { hold_client_id: p.hold_client_id, hold_until: p.hold_until, state_note: p.state_note,
       shipped_on: p.shipped_on, first_seen_at: p.first_seen_at,
-      variant_id: p.variant_id, model_id: p.model_id, shipment: p.shipment, arrived_on: p.arrived }),
+      variant_id: p.variant_id, model_id: p.model_id, shipment: p.shipment, arrived_on: p.arrived, arrival_doc: !!p.arrival_doc }),
     model: p.model ? Object.assign({}, p.model) : null,
     events: (events[id] || []).map((e) => Object.assign({}, e)),
     changes: (changes[id] || []).map((c) => Object.assign({}, c, changeLabels(c))),   // ops_piece_changes, newest first, with the labels stk_piece_detail adds
@@ -798,6 +798,7 @@ function handle(body) {
       const f = body.fields;
       if (!f || typeof f !== "object" || Array.isArray(f) || !Object.keys(f).length) fail(400, "fields must be an object with at least one key.");
       for (const k of Object.keys(f)) if (!EDIT_FIELDS.includes(k)) fail(400, `Unknown field: ${k}.`);
+      if ("arrived_on" in f && p.arrival_doc) fail(409, "The arrival date comes from the arrival document.");
       if (p.state === "sold" && Object.keys(f).some((k) => !["barcode", "size", "variant_id"].includes(k))) fail(409, "A sold piece: only barcode, size and colour can be corrected.");
       const text = (k) => (f[k] === null || String(f[k]).trim() === "" ? null : String(f[k]).trim());
       const at = new Date().toISOString();

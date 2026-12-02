@@ -262,7 +262,7 @@ function fieldsBlock(pc, ed, p) {
     el("h3", { class: "lbl", text: tr("Correct details") }),
     sold ? null : text("serial", { placeholder: p.serial_pending && !blank(p.serial) ? p.serial : null }),
     text("barcode"), text("size"),
-    sold ? null : [text("price_uzs", { inputmode: "numeric" }), text("shipment"), date("shipped_on"), date("arrived_on")],
+    sold ? null : [text("price_uzs", { inputmode: "numeric" }), text("shipment"), date("shipped_on"), p.arrival_doc ? null : date("arrived_on")],
     pfField("pe-colour", "Colour", colour),
     ed.optsErr ? el("div", { class: "pc-opts-err" }, el("p", { class: "form-err", role: "alert", text: ed.optsErr }),
       el("button", { type: "button", class: "btn", id: "pe-opts-retry", onclick: () => { ed.optsErr = null; ed.opts = null; renderPiece(); }, text: tr("Try again") })) : null,
@@ -287,6 +287,7 @@ function fieldsBlock(pc, ed, p) {
 function changedFields(pc, ed, p) {
   const fx = ed.fx, out = {};
   for (const k of p.state === "sold" ? ED_SOLD_FIELDS : Object.keys(ED_FIELD)) {
+    if (k === "arrived_on" && p.arrival_doc) continue;       // the arrival date comes from the arrival document: not shown, not sent
     let v = String(fx.v[k]).trim();
     if (k === "price_uzs") v = v.replace(/[\s  ]/g, "");
     if ((k === "shipped_on" || k === "arrived_on") && fx.bad[k]) return { err: tr("That is not a real date.") };

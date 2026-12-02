@@ -2547,6 +2547,32 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await tr2.ctx.close();
   });
 
+  await run("piece panel: Editor mode, arrival document", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const editCalls = (a) => mock.calls.filter((c) => c.action === a);
+    const dp = pieceOf("in_stock", (p) => p.shipment && p.arrived && p.barcode);
+    const np = pieceOf("in_stock", (p) => p !== dp && p.shipment && p.arrived && p.barcode);
+    dp.arrival_doc = true;
+    await openId(page, dp.piece_id);
+    await page.click("#pc-editor-switch");
+    await page.waitForSelector("#pe-shipment");
+    check("editor arrival: a piece with an arrival document shows no Arrival date field", !(await page.$("#pe-arrived")) && !!(await page.$("#pe-shipped")));
+    await page.fill("#pe-shipment", "ZZ-SHIP-DOC");
+    await page.click("#pe-fields-submit");
+    await page.waitForFunction(() => /ZZ-SHIP-DOC/.test(document.body.textContent));
+    const c = editCalls("edit_piece").pop();
+    check("editor arrival: a save sends the other fields and never arrived_on", !!c && c.piece_id === dp.piece_id && JSON.stringify(c.fields) === JSON.stringify({ shipment: "ZZ-SHIP-DOC" }));
+    const refused = mock.handle({ action: "edit_piece", token: mock.handle({ action: "unlock", passcode: "demo" })[1].token, piece_id: dp.piece_id, fields: { arrived_on: "2026-01-05", size: "99" } });
+    check("editor arrival: the server refuses it too, applying nothing", refused[0] === 409 && /arrival document/.test(JSON.stringify(refused[1])) && dp.size !== "99", JSON.stringify(refused));
+    dp.arrival_doc = false;
+    await openId(page, np.piece_id);
+    await page.waitForSelector("#pe-shipment");
+    check("editor arrival: a piece without one keeps the field", !!(await page.$("#pe-arrived")));
+    check("editor arrival: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await run("piece panel: Editor mode, current values", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);

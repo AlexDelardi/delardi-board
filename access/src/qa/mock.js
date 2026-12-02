@@ -70,7 +70,9 @@ function handle(body) {
       const p = find(body.person_id), on = body.on === true;
       if (!RIGHTS.includes(body.right)) fail(409, "That is not a right this tool manages.");
       if (body.right === "can_manage_access" && !on && p === u) fail(409, "You cannot remove your own access to this tool. Ask for it to be done for you.");
+      if (body.right === "can_edit_stock" && on && !p.rights.can_manage_stock) fail(409, '"Edit stock records" needs "Manage stock".');
       if (p.rights[body.right] !== on) { log(u.name, p, "right", body.right, String(p.rights[body.right]), String(on)); p.rights[body.right] = on; }
+      if (body.right === "can_manage_stock" && !on && p.rights.can_edit_stock) { log(u.name, p, "right", "can_edit_stock", "true", "false"); p.rights.can_edit_stock = false; }
       return [200, clone(p)];
     }
     if (action === "save_person") {
