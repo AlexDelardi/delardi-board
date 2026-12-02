@@ -2054,7 +2054,7 @@ function renderSheetV2() {
     el("header", {}, [el("h2", { text: tr("Filters") }), el("button", { class: "btn", type: "button", onclick: () => closeSheet(), text: tr("Close") })]),
     el("div", { class: "scroll" }, groups),
     el("footer", {}, [
-      el("button", { class: "btn", type: "button", onclick: () => { S.sheet = { ...emptyV2(), q: o.q, sort: o.sort }; queueFacets(); }, text: tr("Clear all") }),
+      el("button", { class: "btn", type: "button", onclick: () => { S.sheet = { ...emptyV2(), availability: defaultAvail(o.q), q: o.q, sort: o.sort }; queueFacets(); }, text: tr("Clear all") }),
       el("button", { class: "btn primary", type: "button", onclick: () => { if (S.sheet.availChosen) chooseAvail(S.sheet.availability); const h = listHashV2(S.sheet); closeSheet(true, h); }, text: doneLabel }),
     ]),
   ]);

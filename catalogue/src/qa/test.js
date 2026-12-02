@@ -763,17 +763,17 @@ const settle = (page) => page.waitForTimeout(150);
   {
     const { ctx, page, log, errors } = await open(browser);
     await unlock(page);
-    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
     ok(log.at(-1).stock === "in" && (await page.textContent("h1.page")) === "Everything in stock", "F10 v1: opened with no filter, the list shows what is in the boutique", log.at(-1));
     ok(await page.getAttribute(".seg button:has-text('In stock')", "aria-pressed") === "true" && await count(page, ".pills .chip:has-text('In stock')") === 1, "F10 v1: In stock shows as the active choice and as a pill");
     ok(!(await page.evaluate(() => location.hash)).includes("stock="), "F10 v1: the default is not written in the address", await page.evaluate(() => location.hash));
-    await page.click(".pills .chip:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("stock=all")); await page.waitForSelector(".cards .card");
+    await page.click(".pills .chip:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("stock=all")); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
     ok(log.at(-1).stock === "all" && await count(page, ".pills .chip") === 0, "F10 v1: taking the pill off shows everything", log.at(-1));
-    await page.goto(PAGE + "#/brands"); await settle(page); await page.click(".tile:has-text('Aurelle')"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/brands"); await settle(page); await page.click(".tile:has-text('Aurelle')"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
     ok(log.at(-1).stock === "all" && log.at(-1).brands[0] === "Aurelle", "F10 v1: the choice holds for the session: a brand opened later shows everything", log.at(-1));
     await page.click(".listbar .btn:has-text('Filters')"); await page.click(".sheet .grp:has-text('Stock') .chip:has-text('To order')"); await page.click(".sheet footer .btn.primary");
     await page.waitForFunction(() => location.hash.includes("stock=order")); await page.waitForSelector(".cards .card");
-    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
     ok(log.at(-1).stock === "order" && await count(page, ".cards .card") === orderN, "F10 v1: a choice in the filters holds too", log.at(-1));
     await ctx.close();
   }
@@ -782,9 +782,9 @@ const settle = (page) => page.waitForTimeout(150);
     await unlock(page);
     // a search by reference looks in everything: a design that is not in stock is found
     await page.goto(PAGE + "#/"); await settle(page);
-    await page.fill("#q-start", "ZZ0002"); await page.press("#q-start", "Enter"); await page.waitForSelector(".cards .card");
+    await page.fill("#q-start", "ZZ0002"); await page.press("#q-start", "Enter"); await page.waitForSelector(".card[href='#/model/ZZ0002']");
     ok(log.at(-1).q === "ZZ0002" && log.at(-1).stock === "all" && await count(page, ".card[href='#/model/ZZ0002']") === 1, "F10 v1: a search with text looks in everything", log.at(-1));
-    await page.fill("#q-list", ""); await page.waitForTimeout(700); await page.waitForSelector(".cards .card");
+    await page.fill("#q-list", ""); await page.waitForTimeout(700); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
     ok(log.at(-1).stock === "in", "F10 v1: the search cleared, the list is back to what is in the boutique", log.at(-1));
     // a deep link to a design that is not in stock still opens it
     await page.goto(PAGE + "#/model/ZZ0002"); await page.waitForSelector(".mp-top");
@@ -805,19 +805,27 @@ const settle = (page) => page.waitForTimeout(150);
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
     ok(v2l().filters.availability === "boutique" && await count(page, ".pills .chip:has-text('In stock')") === 1
        && await page.getAttribute(".listbar .seg button:has-text('In stock')", "aria-pressed") === "true", "F10 v2: opened with no filter, availability is boutique, shown as a pill", v2l());
-    await page.click(".pills .chip:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("avail=all")); await page.waitForSelector(".cards .card");
+    await page.click(".pills .chip:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("avail=all")); await page.waitForFunction(() => !document.querySelector(".pills .chip")); await page.waitForSelector(".cards .card"); await page.waitForTimeout(300);
     ok(!v2l().filters.availability && await count(page, ".pills .chip") === 0, "F10 v2: taking the pill off shows everything", v2l());
-    await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
     ok(!v2l().filters.availability, "F10 v2: the choice holds for the session", v2l());
     await page.evaluate(() => sessionStorage.removeItem("cat_avail"));
-    await page.goto(PAGE + "#/list?q=ZZ0002"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list?q=ZZ0002"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
     ok(!v2l().filters.availability && await count(page, ".card[href='#/model/ZZ0002']") === 1, "F10 v2: a search with text looks in everything", v2l());
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
     await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet .grp:has-text('Brands') .chip");
     await page.click(".sheet .grp:has-text('Stock') .chip:has-text('Sold out')"); await page.waitForTimeout(450);
     await page.click(".sheet footer .btn.primary"); await page.waitForFunction(() => location.hash.includes("avail=out"));
-    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
     ok(v2l().filters.availability === "out", "F10 v2: a choice in the filters holds for the session", v2l());
+    await page.evaluate(() => sessionStorage.removeItem("cat_avail"));
+    await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
+    await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet .grp:has-text('Brands') .chip");
+    await page.click(".sheet footer .btn:has-text('Clear all')"); await page.waitForTimeout(450);
+    ok(await page.getAttribute(".sheet .grp:has-text('Stock') .chip:has-text('In stock')", "aria-pressed") === "true"
+       && log.filter((r) => r.action === "facets").at(-1).filters.availability === "boutique", "F10 v2: Clear all counts what the list will open on (in the boutique)", log.filter((r) => r.action === "facets").at(-1));
+    await page.click(".sheet footer .btn.primary"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(300);
+    ok(v2l().filters.availability === "boutique" && !(v2l().filters.brands || []).length, "F10 v2: after Clear all the list is the default one", v2l());
     ok(errors.length === 0, "F10 v2: no script errors", errors);
     await ctx.close();
     setV2(false);
