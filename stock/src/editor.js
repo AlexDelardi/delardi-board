@@ -37,6 +37,9 @@ Object.assign(RU, {
   "Shipment": "Поставка",
   "Shipped on": "Дата отгрузки",
   "Arrival date": "Дата поступления",
+  "Photo added": "Фото добавлено",
+  "Main photo changed": "Главное фото изменено",
+  "Photo removed": "Фото удалено",
   "Choose…": "Выберите…",
   "Choose the status.": "Выберите статус.",
   // the database's refusals of the editor (ops_edit_state, ops_edit_piece), shown as they come
@@ -343,10 +346,13 @@ function changeValue(field, v, label) {
   if (field === "shipped_on" || field === "arrived_on") return fmtDate(v);
   return String(v);
 }
+// a photo action reads as words, with no "old → new"
+const photoChange = (c) => c.new_value === "main" ? "Main photo changed" : c.old_value === "removed" ? "Photo removed" : "Photo added";
 function changeItem(c) {
   return el("li", { class: "pc-ev pc-change" },
     el("span", { class: "ev-when num", text: fmtDate(c.at) + ", " + fmtTime(c.at) }),
-    el("span", { class: "ev-move", text: tr(ED_CHANGE[c.field] || humanKey(c.field)) + ": " + changeValue(c.field, c.old_value, c.old_label) + " → " + changeValue(c.field, c.new_value, c.new_label) }),
+    el("span", { class: "ev-move", text: c.field === "photo" ? tr(photoChange(c))
+      : tr(ED_CHANGE[c.field] || humanKey(c.field)) + ": " + changeValue(c.field, c.old_value, c.old_label) + " → " + changeValue(c.field, c.new_value, c.new_label) }),
     blank(c.actor) ? null : el("span", { class: "ev-actor small", text: c.actor }));
 }
 // state events and manual corrections, newest first (an event before a correction at the same moment)

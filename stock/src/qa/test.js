@@ -2457,6 +2457,15 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("history: the correction shows as a line with the person and date", /^.*Barcode: \d+ → ZZ-NEW-BARCODE/.test(line) && /Stock Manager/.test(line), line);
     check("history: the change line sits in the History list, merged by time", (await page.$$eval("#pc-history li", (ns) => ns.length)) === 2 && (await page.$$eval("#pc-history li.pc-change", (ns) => ns.length)) === 1 && /Barcode:/.test(await page.textContent("#pc-history li:first-child")) && !!(await page.$("#pc-changes")));
     check("history: a change that is not manual is not shown", await page.evaluate(() => { const d = JSON.parse(JSON.stringify(S.pc.d)); d.changes.push({ at: "2026-01-01T00:00:00Z", field: "price", old_value: "1", new_value: "2", source: "colibri", actor: null }); return historyNodes(d).length === 2; }));
+    check("history: photo actions read as words, in both languages, with no arrow", await page.evaluate(() => {
+      const d = JSON.parse(JSON.stringify(S.pc.d)); const at = "2026-01-02T00:00:00Z"; d.events = [];
+      d.changes = [{ at, field: "photo", old_value: null, new_value: "added", source: "manual", actor: "ZZ Editor" },
+        { at, field: "photo", old_value: null, new_value: "main", source: "manual", actor: "ZZ Editor" },
+        { at, field: "photo", old_value: "removed", new_value: null, source: "manual", actor: "ZZ Editor" }];
+      const t = () => historyNodes(d).map((n) => n.querySelector(".ev-move").textContent.trim());
+      const en = t(); const was = LANG; LANG = "ru"; const ru = t(); LANG = was;
+      return en.join("|") === "Photo added|Main photo changed|Photo removed" && ru.join("|") === "Фото добавлено|Главное фото изменено|Фото удалено";
+    }));
     // empty clears; serial cannot be emptied; a number for the price; colour and a date
     await page.fill("#pe-barcode", "");
     await page.fill("#pe-serial", "");
