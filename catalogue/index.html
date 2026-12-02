@@ -791,6 +791,7 @@ const RU = {
   "Can also be ordered": "Также можно заказать",
   "sizes {s}": "размеры {s}",
   "{n} in transit": "{n} в пути",
+  "{n} to order": "{n} под заказ",
   "Shipped {date}": "Отправлено {date}",
   "Price when it arrives": "Цена после поступления",
   "All": "Все",
@@ -1308,7 +1309,7 @@ function renderStart() {
   const inStock = brands.reduce((a, b) => a + b.in_stock, 0);
   const collections = ref.collections || [];
   const entry = el("div", { class: "entry" }, [
-    el("a", { href: "#/brands" }, [el("div", { class: "k", text: tr("Brands") }), el("div", { class: "n", text: tr("{n} brands", { n: brands.filter((b) => b.in_stock > 0).length }) }), el("div", { class: "c", text: brands.filter((b) => b.in_stock > 0).slice(0, 4).map((b) => b.brand).join(" · ") + (brands.filter((b) => b.in_stock > 0).length > 4 ? " …" : "") })]),
+    el("a", { href: "#/brands" }, [el("div", { class: "k", text: tr("Brands") }), el("div", { class: "n", text: tr("{n} brands", { n: brands.filter(brandShown).length }) }), el("div", { class: "c", text: brands.filter(brandShown).slice(0, 4).map((b) => b.brand).join(" · ") + (brands.filter(brandShown).length > 4 ? " …" : "") })]),
     el("a", { href: "#/categories" }, [el("div", { class: "k", text: tr("Category") }), el("div", { class: "n", text: tr("{n} categories", { n: Object.values(catCounts()).filter((c) => c.in_stock > 0).length }) }), el("div", { class: "c", text: CAT_ORDER.filter((c) => (catCounts()[c] || {}).in_stock > 0).map(catName).join(" · ") })]),
     el("a", { href: "#/collections" }, [el("div", { class: "k", text: tr("Collections") }), el("div", { class: "n", text: tr("{n} collections", { n: collections.filter((c) => c.in_stock > 0).length }) }), el("div", { class: "c", text: collections.filter((c) => c.in_stock).slice(0, 3).map((c) => c.collection).join(" · ") + " …" })]),
     selectionEntry(),
@@ -1339,8 +1340,9 @@ function renderStart() {
 
 /* ------------------------------------------------------------------- tiles */
 // v9 (26 Oct 2026): brand logos, one-colour navy PNGs in catalogue/brands/ (light in the dark theme).
-const BRAND_LOGOS = ["Bulgari", "Chimento", "Chronoswiss", "Cyrus", "Dinh Van", "Fabio Collection", "Genius", "Gerald Charles", "Girard-Perregaux",
-  "Hublot", "Leo Pizzo", "Messika", "Palmiero", "Stephen Webster"];
+// 3 Dec 2026: Akillis, Franck Muller and Vhernier, made the same way from the brands' own vector logos.
+const BRAND_LOGOS = ["Akillis", "Bulgari", "Chimento", "Chronoswiss", "Cyrus", "Dinh Van", "Fabio Collection", "Franck Muller", "Genius", "Gerald Charles",
+  "Girard-Perregaux", "Hublot", "Leo Pizzo", "Messika", "Palmiero", "Stephen Webster", "Vhernier"];
 const logoSlug = (b) => b.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const brandLogo = (b) => (BRAND_LOGOS.includes(b) ? "brands/" + logoSlug(b) + ".png" : null);
 // v14 (9 Nov 2026): generic category-tile illustrations (navy+gold on cream,
@@ -1374,10 +1376,27 @@ function pageHead(title, sub, trail) {
 function tilesOrNone(tiles) {
   return tiles.length ? el("div", { class: "tiles" }, tiles) : el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing in stock here.") }), el("p", {}, [el("a", { class: "btn", href: listHash({ stock: "all" }), text: tr("See every model") })])]);
 }
+// A brand is a way in as soon as the floor can talk about it (owner, 3 Dec 2026): it has pieces in the boutique, pieces
+// on their way, or designs that can be ordered. A new brand whose first order is still travelling gets its tile, so the
+// team can learn it before the goods arrive. in_transit and to_order count designs, as in_stock does (cat_reference).
+const brandShown = (b) => b.in_stock > 0 || b.in_transit > 0 || b.to_order > 0;
+function brandMeta(b) {
+  const parts = [tr("{s} in stock", { s: b.in_stock })];
+  if (b.in_transit > 0) parts.push(tr("{n} in transit", { n: b.in_transit }));
+  if (b.to_order > 0) parts.push(tr("{n} to order", { n: b.to_order }));
+  parts.push(tr("{n} models", { n: b.models }));
+  return parts.join(" · ");
+}
+// The tile opens the brand's list where there is something to see: the boutique's default, or, for a brand with nothing
+// in the boutique yet, its pieces in transit (else its designs to order) instead of an empty "In stock" list.
+function brandHref(b) {
+  if (b.in_stock > 0) return listHash({ brands: [b.brand] });
+  return listHash({ brands: [b.brand], stock: b.in_transit > 0 ? "transit" : "order", stockSet: true });
+}
 function renderBrands() {
   const brands = (S.ref && S.ref.brands) || [];
   return [...pageHead(tr("Brands"), null),
-    tilesOrNone(brands.filter((b) => b.in_stock > 0).map((b) => tile(listHash({ brands: [b.brand] }), b.brand, stockMeta(b.in_stock, b.models), { word: b.brand, logo: brandLogo(b.brand) })))];
+    tilesOrNone(brands.filter(brandShown).map((b) => tile(brandHref(b), b.brand, brandMeta(b), { word: b.brand, logo: brandLogo(b.brand) })))];
 }
 function catCounts() {
   const by = {};

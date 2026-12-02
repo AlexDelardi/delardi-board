@@ -44,6 +44,8 @@ Refresh (24 Nov 2026) — retire, keep, add:
 
 New designs from the stock upload (API v18 — 29 Nov 2026): a design the Stock upload creates is marked new (`cat_models.is_new`). The API sends `is_new` with every list card and the model page; the page shows a "New — details incomplete" mark on them (not in client view), and on the model page the catalogue owner (`can_manage`) gets a "Details complete" button that calls the API action `clear_new {model_id}`, which takes the mark off and answers `{ ok, model_id, is_new: false }`.
 
+Brand tiles for brands on their way (3 Dec 2026): a brand gets a tile when it has designs in the boutique, in transit or to order (owner's decision, so the team can learn a new brand before its first order arrives). `cat_reference()` brands carry `in_transit` and `to_order` beside `in_stock`, all three counting designs (migration `20261208_cat_ref_brand_transit_order.sql`). The tile reads "0 in stock · 29 in transit · 29 models" and, for a brand with nothing in the boutique, opens its list on In transit (else To order) rather than on an empty In stock. Logos added for Akillis, Franck Muller and Vhernier.
+
 `../app/` holds the home-screen manifest and icons (the brandbook monogram, white on navy). There is no service worker: nothing is kept for offline use.
 
 ## Checking it
