@@ -68,7 +68,16 @@ const settle = (page) => page.waitForTimeout(150);
 
     // -------------------------------------------------------------- brands
     await page.click(".entry a[href='#/brands']"); await settle(page);
-    ok(await count(page, ".tile") === new Set(MODELS.filter((m) => m.in_stock).map((m) => m.brand)).size, "one tile per brand with something in stock");
+    ok(await count(page, ".tile") === new Set(MODELS.filter((m) => m.in_stock || m.qty_transit > 0 || m.to_order).map((m) => m.brand)).size,
+      "one tile per brand with something in stock, in transit or to order");
+    // 3 Dec 2026: a new brand whose first order is on its way has a tile, counted and opening on its pieces in transit
+    const nv = await page.$eval(".tile:has-text('Nordvik')", (n) => [n.getAttribute("href"), n.querySelector(".meta").textContent]);
+    ok(/stock=transit/.test(nv[0]) && nv[1] === "0 in stock · 2 in transit · 2 models", "a brand with only pieces in transit gets a tile that opens on them", nv);
+    await page.click(".tile:has-text('Nordvik')"); await page.waitForSelector(".cards .card");
+    ok(log.at(-1).stock === "transit" && await count(page, ".cards .card") === 2, "the new brand's tile lists its two designs in transit", log.at(-1));
+    await page.goto(PAGE + "#/brands"); await settle(page);
+    const au = await page.$eval(".tile:has-text('Aurelle')", (n) => n.querySelector(".meta").textContent);
+    ok(/ · \d+ in transit · \d+ to order · \d+ models$/.test(au), "a brand's tile counts its designs in transit and to order beside those in stock", au);
     ok(await count(page, ".tile.dim") === 0, "no dimmed tiles: a brand with nothing in stock has no tile");
     await page.click(".tile:has-text('Aurelle')"); await page.waitForSelector(".cards .card");
     ok((await page.textContent("h1.page")) === "Aurelle", "a brand tile opens that brand's list");
@@ -256,7 +265,7 @@ const settle = (page) => page.waitForTimeout(150);
     // v9: brand logos
     const logos = await page.evaluate(() => BRAND_LOGOS.map((b) => brandLogo(b)));
     const fs = require("fs");
-    ok(logos.length === 14 && logos.every((l) => l && fs.existsSync(path.resolve(__dirname, "..", "..", l))), "every brand logo named in the page is in catalogue/brands", logos.filter((l) => !fs.existsSync(path.resolve(__dirname, "..", "..", l))));
+    ok(logos.length === 17 && logos.every((l) => l && fs.existsSync(path.resolve(__dirname, "..", "..", l))), "every brand logo named in the page is in catalogue/brands", logos.filter((l) => !fs.existsSync(path.resolve(__dirname, "..", "..", l))));
     ok(await page.evaluate(() => brandLogo("Aurelle") === null && brandLogo("Fabio Collection") === "brands/fabio-collection.png"), "a brand without a logo keeps its name");
     // v8: in transit
     await page.goto(PAGE + "#/model/" + shipped.model_id); await page.waitForSelector(".mp-top");
@@ -927,20 +936,20 @@ const settle = (page) => page.waitForTimeout(150);
     ok(await count(page, ".sheet label.check") === 1, "the catalogue owner keeps the 'details still TBC' filter");
     // a reference where one brand, one kind and one collection have nothing in stock
     await page.evaluate(() => {
-      S.ref.brands[0].in_stock = 0;
+      S.ref.brands[0].in_stock = 0; S.ref.brands[0].in_transit = 0; S.ref.brands[0].to_order = 0;
       const ring = S.ref.categories.find((c) => c.retail_category === "ring"); ring.in_stock = 0;
       S.ref.collections[0].in_stock = 0;
       closeAllLayers();
     });
     const nb = await page.evaluate(() => S.ref.brands.length), gone = await page.evaluate(() => S.ref.brands[0].brand);
     await page.evaluate(() => { location.hash = "#/brands"; }); await settle(page);
-    ok(await count(page, ".tile") === nb - 1 && await count(page, `.tile:has-text('${gone}')`) === 0, "a brand with nothing in stock has no tile");
+    ok(await count(page, ".tile") === nb - 1 && await count(page, `.tile:has-text('${gone}')`) === 0, "a brand with nothing in stock, in transit or to order has no tile");
     await page.evaluate(() => { location.hash = "#/cat/jewellery"; }); await settle(page);
     ok(await count(page, ".tile .name:text-is('Rings')") === 0 && await count(page, ".tile") > 0, "a kind of piece with nothing in stock has no tile");
-    const nc = await page.evaluate(() => S.ref.collections.length);
+    const nc = await page.evaluate(() => S.ref.collections.length), ncIn = await page.evaluate(() => S.ref.collections.filter((c) => c.in_stock > 0).length);
     await page.evaluate(() => { location.hash = "#/collections"; }); await settle(page);
-    ok(await count(page, ".tile") === nc - 1, "a collection with nothing in stock has no tile");
-    await page.evaluate(() => { for (const b of S.ref.brands) b.in_stock = 0; location.hash = "#/"; }); await settle(page);
+    ok(await count(page, ".tile") === ncIn && ncIn < nc, "a collection with nothing in stock has no tile");
+    await page.evaluate(() => { for (const b of S.ref.brands) { b.in_stock = 0; b.in_transit = 0; b.to_order = 0; } location.hash = "#/"; }); await settle(page);
     await page.evaluate(() => { location.hash = "#/brands"; }); await settle(page);
     ok(await count(page, ".tile") === 0 && (await page.textContent(".empty")).includes("Nothing in stock"), "with nothing in stock the screen says so, and offers every model");
     await ctx.close();

@@ -57,6 +57,9 @@ function build() {
       { variant_id: "ZZ0004-YG", colour_code: "YG", in_stock: false, qty_transit: 0, to_order: false, order_price_uzs: null, order_sizes: null }] });
   // ZZ0005: shipped (in transit) and also orderable
   zz("ZZ0005", { qty_transit: 2, order_price_min_uzs: 8_000_000, order_price_max_uzs: 8_000_000, order_sizes: "50-60" });
+  // A new brand whose first order is still on its way (3 Dec 2026): nothing in the boutique, two designs in transit.
+  zz("NV0001", { brand: "Nordvik", brand_raw: ["Nordvik"], collection: "Fjord", to_order: false, qty_transit: 1, is_new: true });
+  zz("NV0002", { brand: "Nordvik", brand_raw: ["Nordvik"], collection: "Fjord", to_order: false, qty_transit: 2, is_new: true });
   for (const m of models) m.avail_rank = m.in_stock ? 0 : m.qty_transit > 0 ? 1 : m.to_order ? 2 : 3;
   // the price a design is listed and sorted by (cat_models.list_price_*): its order price when it can only be ordered
   for (const m of models) { const o = m.avail_rank === 2; m.list_price_min_uzs = o ? m.order_price_min_uzs : m.price_min_uzs; m.list_price_max_uzs = o ? m.order_price_max_uzs : m.price_max_uzs; }
@@ -75,7 +78,10 @@ function reference() {
     return map;
   };
   return {
-    brands: [...g((m) => m.brand)].map(([brand, v]) => ({ brand, ...v })).sort((a, b) => a.brand.localeCompare(b.brand)),
+    // in_transit and to_order count designs, as in_stock does (cat_reference, 3 Dec 2026)
+    brands: [...g((m) => m.brand)].map(([brand, v]) => ({ brand, ...v,
+      in_transit: MODELS.filter((m) => m.brand === brand && m.qty_transit > 0).length,
+      to_order: MODELS.filter((m) => m.brand === brand && m.to_order).length })).sort((a, b) => a.brand.localeCompare(b.brand)),
     categories: [...g((m) => m.category + "|" + m.retail_category)].map(([k, v]) => ({ category: k.split("|")[0], retail_category: k.split("|")[1], ...v })),
     collections: [...g((m) => (m.collection ? m.brand + "|" + m.collection : null))].map(([k, v]) => ({ brand: k.split("|")[0], collection: k.split("|")[1], ...v })),
     metals: ["white_gold", "rose_gold", "yellow_gold", "steel", "titanium"].map((k) => ({ key: k, models: MODELS.filter((m) => m.metal_keys.includes(k)).length, in_stock: MODELS.filter((m) => m.in_stock && m.metal_keys.includes(k)).length })),
