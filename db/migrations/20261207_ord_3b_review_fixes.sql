@@ -13,6 +13,7 @@
 --       errors) are unchanged.
 --   F3. cat_models.list_price_min_uzs / list_price_max_uzs (order prices for a design to order, piece prices
 --       otherwise), kept by a row trigger and backfilled: catalogue-api's v1 price filter and sorts read them.
+--   F4. stk_fill_card: a row's gender fills the design's empty gender column (never overwrites it).
 
 -- F2. The design lookup's indexes: exactly the expressions stk_row_design compares.
 create index if not exists cat_models_design_key
@@ -141,6 +142,68 @@ create trigger cat_models_list_price before insert or update of price_min_uzs, p
   avail_rank, list_price_min_uzs, list_price_max_uzs on public.cat_models
   for each row execute function public.cat_models_list_price();
 update public.cat_models set list_price_min_uzs = null where true;   -- the trigger fills both
+
+-- F4 (and F5 below). stk_fill_card (20261207_ord_2_fill_card.sql's text, in full): the row's gender also fills the
+--     design's own gender column (cat_models.gender, what both gender filters read) when it is empty; never overwritten.
+create or replace function public.stk_fill_card(p_variant text, r jsonb) returns int
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  c jsonb := coalesce(r->'colibri', '{}'::jsonb); x jsonb := coalesce(r->'extra', '{}'::jsonb);
+  v_cat text; v_g text; n int; v_have text[];
+begin
+  -- the design's category, and the mirrored keys its own columns already hold
+  select m.category,
+         array_remove(array[case when btrim(coalesce(m.name_en, '')) <> '' then 'name_en' end,
+                            case when btrim(coalesce(m.name_ru, '')) <> '' then 'name_ru' end,
+                            case when btrim(coalesce(m.model_name, '')) <> '' then 'model_name' end,
+                            case when btrim(coalesce(m.collection, '')) <> '' then 'collection' end,
+                            case when btrim(coalesce(m.subcategory, '')) <> '' then 'subcategory' end], null)
+    into v_cat, v_have
+    from cat_variants v join cat_models m on m.model_id = v.model_id where v.variant_id = p_variant;
+  if v_cat is null then return 0; end if;
+  -- gender by its first letter, case folded (Cyrillic too); anything else is skipped
+  v_g := stk_fold_word(c->>'Пол');
+  v_g := case when v_g like 'ж%' or v_g like 'w%' or v_g like 'f%' then 'women'
+              when v_g like 'м%' or v_g like 'm%' then 'men'
+              when v_g like 'у%' or v_g like 'u%' then 'unisex' end;
+  -- F4: the design's own gender (what the gender filters read; the values a Catalogue load writes), only when it has none
+  if v_g is not null then
+    update cat_models m set gender = v_g, updated_at = now()
+      from cat_variants v where v.variant_id = p_variant and m.model_id = v.model_id and m.gender is null;
+  end if;
+  insert into cat_overlay(variant_id, key, value, value_num, source, previous, flag)
+  select p_variant, s.key, s.value,
+         -- a number (dot or comma decimal), optionally followed by a plain unit: its value; else none
+         case when s.key in ('metal_weight_g', 'case_diameter_mm') and s.value ~* '^[0-9]+([.,][0-9]+)?\s*(г|гр|g|gr|мм|mm)?\.?$'
+              then replace(substring(s.value from '^[0-9]+(?:[.,][0-9]+)?'), ',', '.')::numeric end,
+         'upload', null, 'unconfirmed'
+    from (values
+      (1, 'name_ru', stk_cell(c->>'Наименование товара (рус)')),
+      (2, 'name_en', stk_cell(c->>'Наименование товара (англ)')),
+      (3, 'model_name', stk_cell(x->>'model_name')),
+      (4, 'collection', coalesce(stk_cell(x->>'collection'), stk_cell(c->>'Наименование коллекции'))),
+      (5, 'gender', v_g),
+      (6, 'metal', stk_cell(x->>'metal')),
+      (7, 'fineness', stk_cell(x->>'metal_purity')),
+      (8, 'metal_weight_g', stk_cell(x->>'metal_weight_g')),
+      (9, 'stones', coalesce(stk_cell(x->>'stones'), stk_cell(c->>'Камни'))),
+      (10, 'total_stone_carat', stk_cell(c->>'Вес, каратность и качество камней')),
+      (11, 'certificate', stk_cell(x->>'certificate_no')),
+      (12, 'case_diameter_mm', stk_cell(c->>'Диаметр')),
+      (13, 'movement_type', stk_cell(c->>'Механизм')),
+      (14, 'case_material', stk_cell(c->>'Материал')),
+      (15, 'subcategory', stk_cell(x->>'subcategory'))) s(ord, key, value)
+    join cat_expected_keys e on e.category = v_cat and e.key = s.key
+   where s.value is not null
+     and not (s.key = any(v_have))
+     and not exists (select 1 from cat_attributes a where a.variant_id = p_variant and a.key = s.key)
+     and not exists (select 1 from cat_overlay o where o.variant_id = p_variant and o.key = s.key)
+   order by s.ord
+  on conflict (variant_id, key) do nothing;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke execute on function public.stk_fill_card(text, jsonb) from public, anon, authenticated;
 
 -- stk_import (20261207_ord_2_fill_card.sql's text, in full) with the fixes of this wave (F2: design found once, the
 -- 500-row cap, the scoped search and facet rebuilds).

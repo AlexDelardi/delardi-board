@@ -111,6 +111,27 @@ begin
   insert into cat_models(model_id, article, brand, category, retail_category, in_stock, price_min_uzs, price_max_uzs, list_price_min_uzs)
     values ('ZZ-FIX-P5', 'ZZ-FIX-P5', 'Zz Fixprice', 'jewellery', 'ring', false, 4000000, 4000000, 1);
   assert (select list_price_min_uzs = 4000000 from cat_models where model_id = 'ZZ-FIX-P5'), 'F3: list price follows the row, whatever is written';
+
+  -- F4. Gender from the file reaches the design's own column (the gender filter's), only when it has none
+  insert into cat_models(model_id, article, brand, category, retail_category, in_stock, model_name, gender)
+    values ('ZZ-FIX-G1', 'ZZ-FIX-G1', 'Zz Fixgender', 'jewellery', 'ring', false, 'Zz G1', null),
+           ('ZZ-FIX-G2', 'ZZ-FIX-G2', 'Zz Fixgender', 'jewellery', 'ring', false, 'Zz G2', 'women'),
+           ('ZZ-FIX-G3', 'ZZ-FIX-G3', 'Zz Fixgender', 'jewellery', 'ring', false, 'Zz G3', null);
+  insert into cat_variants(variant_id, model_id, colour_code, in_stock, sort_order)
+    values ('ZZ-FIX-G1-WG', 'ZZ-FIX-G1', 'WG', false, 1), ('ZZ-FIX-G2-WG', 'ZZ-FIX-G2', 'WG', false, 1), ('ZZ-FIX-G3-WG', 'ZZ-FIX-G3', 'WG', false, 1);
+  res := stk_import(jsonb_build_object('file_name', 'zz gender.xlsx', 'rows', jsonb_build_array(
+    jsonb_build_object('row', 2, 'colibri', '{"Бренд":"Zz Fixgender","Артикул":"ZZ-FIX-G1","Код цвета":"WG","Пол":"Мужской"}'::jsonb, 'extra', '{"status":"Под заказ"}'::jsonb),
+    jsonb_build_object('row', 3, 'colibri', '{"Бренд":"Zz Fixgender","Артикул":"ZZ-FIX-G2","Код цвета":"WG","Пол":"Мужской"}'::jsonb, 'extra', '{"status":"Под заказ"}'::jsonb),
+    jsonb_build_object('row', 4, 'colibri', '{"Бренд":"Zz Fixgender","Артикул":"ZZ-FIX-G3","Код цвета":"WG","Пол":"xyz"}'::jsonb, 'extra', '{"status":"Под заказ"}'::jsonb),
+    jsonb_build_object('row', 5, 'colibri', '{"Бренд":"Zz Fixgender","Артикул":"ZZ-FIX-G4","Код цвета":"WG","Пол":"Унисекс"}'::jsonb, 'extra', '{"status":"Под заказ","category":"Кольцо"}'::jsonb))),
+    'ZZ Fixer', true);
+  assert (res->>'applied')::bool and (res->'summary'->>'to_order')::int = 4, format('F4: apply %s', res);
+  assert (select jsonb_object_agg(model_id, gender) from cat_models where brand = 'Zz Fixgender')
+         = '{"ZZ-FIX-G1":"men","ZZ-FIX-G2":"women","ZZ-FIX-G3":null,"ZZ-FIX-G4":"unisex"}'::jsonb,
+         format('F4: genders: %s', (select jsonb_object_agg(model_id, gender) from cat_models where brand = 'Zz Fixgender'));
+  res := cat_filter_v2(jsonb_build_object('action', 'list', 'filters', v2base || '{"brands":["Zz Fixgender"],"genders":["men"]}', 'sort', 'brand', 'limit', 60, 'offset', 0));
+  ids2 := array(select e->>'model_id' from jsonb_array_elements(res->'rows') e);
+  assert ids2 = array['ZZ-FIX-G1'], format('F4: the gender filter finds it: %s', ids2);
 end $$;
 select 'ord_t3b_review_fixes ok' as result;
 rollback;
