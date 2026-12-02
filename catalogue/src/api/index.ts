@@ -67,6 +67,10 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 // (2 Dec 2026, still v19) The price filter and the price sorts read cat_models.list_price_min_uzs / list_price_max_uzs:
 // the order prices of a design to order with nothing in the boutique or in transit, the piece prices otherwise (kept
 // by a trigger, migration 20261207_ord_3b_review_fixes.sql), so a design to order is found and sorted by its order price.
+// (2 Dec 2026, still v19) A design the to-order rows created, taken off order and never held (cat_models.hidden) is
+// not in the Catalogue: every list (so search, Sold out and the v2 hydration by ids) adds hidden=is.false, the model
+// page answers 404 as for a design that is gone, and related designs leave it out. cat_reference and the v2 cache
+// leave it out in the database.
 //
 // The source lives in the repository at catalogue/src/api/index.ts and is kept
 // identical to the deployed function.
@@ -263,7 +267,8 @@ async function requireManager(token: unknown): Promise<Session> {
 
 // ------------------------------------------------------------------ the list
 function listFilters(body: Record<string, unknown>): string[] {
-  const f: string[] = [];
+  // A design the to-order rows created, taken off order and never held, is not in the Catalogue (cat_models.hidden).
+  const f: string[] = ["hidden=is.false"];
   const brands = listOf(body.brands ?? body.brand, null, "brand");
   if (brands.length) f.push(`brand=in.${inList(brands)}`);
   const cat = enumOrNull(body.category, CATEGORIES, "category");
@@ -414,9 +419,9 @@ if (body.filter_version === 2 || action === "facets") {
   if (action === "model") {
     const s = await requireSession(body.token);
     const id = modelId(body.model_id);
-    const models = await select(`cat_models?model_id=eq.${encodeURIComponent(id)}&select=${LIST_COLUMNS},arrival_years,brand_raw,updated_at`);
+    const models = await select(`cat_models?model_id=eq.${encodeURIComponent(id)}&hidden=is.false&select=${LIST_COLUMNS},arrival_years,brand_raw,updated_at`);
     const model = models?.[0];
-    if (!model) throw new HttpErr(404, "That model is not in the catalogue.");
+    if (!model) throw new HttpErr(404, "That model is not in the catalogue.");   // also a hidden design
     const variants = await select(`cat_variants?model_id=eq.${encodeURIComponent(id)}&select=${VARIANT_COLUMNS}&order=sort_order`);
     const vids = variants.map((v: { variant_id: string }) => v.variant_id);
     const [pieces, attrs, expected, links, photos, incoming, bought] = await Promise.all([
@@ -437,9 +442,10 @@ if (body.filter_version === 2 || action === "facets") {
     const inStockSerials = new Set(pieces.map((p: { serial: string }) => p.serial));
     let linked: unknown[] = [];
     if (links.length) {
-      const lm = await select(`cat_models?model_id=in.${inList(links.map((l: { linked_model_id: string }) => l.linked_model_id))}&select=${LIST_COLUMNS}`);
+      const lm = await select(`cat_models?model_id=in.${inList(links.map((l: { linked_model_id: string }) => l.linked_model_id))}&hidden=is.false&select=${LIST_COLUMNS}`);
       const byId = new Map(lm.map((m: { model_id: string }) => [m.model_id, m]));
-      linked = links.map((l: { linked_model_id: string; kind: string }) => ({ kind: l.kind, ...(byId.get(l.linked_model_id) as object) }));
+      linked = links.filter((l: { linked_model_id: string }) => byId.has(l.linked_model_id))
+        .map((l: { linked_model_id: string; kind: string }) => ({ kind: l.kind, ...(byId.get(l.linked_model_id) as object) }));
     }
     // deno-lint-ignore no-explicit-any
     const out: Record<string, any>[] = variants.map((v: { variant_id: string }) => ({

@@ -14,6 +14,7 @@
 --   F3. cat_models.list_price_min_uzs / list_price_max_uzs (order prices for a design to order, piece prices
 --       otherwise), kept by a row trigger and backfilled: catalogue-api's v1 price filter and sorts read them.
 --   F4. stk_fill_card: a row's gender fills the design's empty gender column (never overwrites it).
+--   F8. cat_models.hidden (made by to-order rows, off order, never a piece, not from Colibri): out of the Catalogue.
 
 -- F2. The design lookup's indexes: exactly the expressions stk_row_design compares.
 create index if not exists cat_models_design_key
@@ -204,6 +205,85 @@ begin
   return n;
 end $$;
 revoke execute on function public.stk_fill_card(text, jsonb) from public, anon, authenticated;
+
+-- F8. A design taken off order that the boutique never held is hidden from the Catalogue (owner, 2 Dec 2026).
+--     cat_models.hidden: no colour marked to order, never a piece in ops_pieces (any state, sold included), created by
+--     the stock upload (new_since set) and never loaded from Colibri (import_run null). The upload's designs that never
+--     had a piece are exactly those its to-order rows created (a piece row creates its piece in the same load), so no
+--     new origin column is needed. Kept by cat_refresh_hidden(models), which cat_refresh_to_order and cat_refresh_stock
+--     run at their end (so: marks, pieces, and a Catalogue load, which ends with both for every design). A hidden design
+--     stays in the database (a Catalogue load keeps it: new_since is set) and comes back by itself when a colour is
+--     marked again or a piece arrives. Filtered out of: the v2 cache (cat_rebuild_facets_v2's candidates: lists, counts,
+--     facets, search), the start screen's tiles (cat_reference), and catalogue-api's v1 list, model page and links.
+alter table public.cat_models add column hidden boolean not null default false;
+comment on column public.cat_models.hidden is 'Not shown in the Catalogue: made by to-order rows, off order, never a piece, not from Colibri (cat_refresh_hidden).';
+
+create function public.cat_refresh_hidden(p_models text[]) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  update cat_models m set hidden = x.h
+    from (select m2.model_id,
+                 (not m2.to_order and m2.new_since is not null and m2.import_run is null
+                  and not exists (select 1 from ops_pieces o where o.model_id = m2.model_id)) h
+            from cat_models m2 where p_models is null or m2.model_id = any(p_models)) x
+   where m.model_id = x.model_id and m.hidden is distinct from x.h;
+  if found then update cat_facet_revision set dirty = true where singleton and not dirty; end if;
+end $$;
+revoke execute on function public.cat_refresh_hidden(text[]) from public, anon, authenticated;
+
+-- a row inserted without the column (a Catalogue load's payload, a copy) is not hidden; cat_models_is_new_default from
+-- 20261207_ord_1_mark_upload.sql, in full, plus that line
+create or replace function public.cat_models_is_new_default() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  new.is_new := coalesce(new.is_new, false);
+  new.to_order := coalesce(new.to_order, false);
+  new.avail_rank := coalesce(new.avail_rank, public.cat_avail_rank(new.in_stock, new.qty_transit, new.to_order));
+  new.hidden := coalesce(new.hidden, false);
+  return new;
+end $$;
+revoke execute on function public.cat_models_is_new_default() from public, anon, authenticated;
+
+do $do$
+declare d text; n text;
+begin
+  d := pg_get_functiondef('public.cat_refresh_to_order(text[])'::regprocedure);
+  n := replace(d, $s$  if found then update cat_facet_revision set dirty = true where singleton and not dirty; end if;
+end $s$, $s$  if found then update cat_facet_revision set dirty = true where singleton and not dirty; end if;
+  perform cat_refresh_hidden(p_models);   -- F8: off order and never held: hidden
+end $s$);
+  if n = d or position('perform cat_refresh_hidden(p_models);' in n) = 0 then raise exception 'ord_3b: cat_refresh_to_order not patched as expected'; end if;
+  execute n;
+
+  d := pg_get_functiondef('public.cat_refresh_stock(text[])'::regprocedure);
+  n := replace(d, $s$  update cat_facet_revision set dirty = true where singleton and not dirty;
+  return n;$s$, $s$  update cat_facet_revision set dirty = true where singleton and not dirty;
+  perform cat_refresh_hidden(p_models);   -- F8: a piece arrives: shown again
+  return n;$s$);
+  if n = d or position('perform cat_refresh_hidden(p_models);' in n) = 0 then raise exception 'ord_3b: cat_refresh_stock not patched as expected'; end if;
+  execute n;
+
+  -- the v2 cache: a hidden design is no candidate (so not in any list, count, facet or search)
+  d := pg_get_functiondef('public.cat_rebuild_facets_v2()'::regprocedure);
+  n := replace(d, $s$  from normalised n join public.cat_models m using(model_id)
+)
+  insert into public.cat_filter_candidates_v2$s$, $s$  from normalised n join public.cat_models m using(model_id)
+  where not m.hidden
+)
+  insert into public.cat_filter_candidates_v2$s$);
+  if n = d or position('where not m.hidden' in n) = 0 then raise exception 'ord_3b: cat_rebuild_facets_v2 not patched as expected'; end if;
+  execute n;
+
+  -- the start screen's tiles and counts
+  d := pg_get_functiondef('public.cat_reference()'::regprocedure);
+  n := replace(d, 'from cat_models', 'from (select * from cat_models where not hidden) cat_models');
+  if regexp_count(d, 'from cat_models') < 8 or regexp_count(n, 'from \(select \* from cat_models where not hidden\) cat_models') <> regexp_count(d, 'from cat_models') then
+    raise exception 'ord_3b: cat_reference not patched as expected';
+  end if;
+  execute n;
+end $do$;
+
+do $do$ begin perform public.cat_refresh_hidden(null); perform public.cat_rebuild_facets_v2_safe(); end $do$;
 
 -- stk_import (20261207_ord_2_fill_card.sql's text, in full) with the fixes of this wave (F2: design found once, the
 -- 500-row cap, the scoped search and facet rebuilds).

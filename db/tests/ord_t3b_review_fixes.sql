@@ -2,7 +2,8 @@
 -- Invented fixtures (brands "Zz Fixbrand…", references ZZ-FIX-*, serials ZZ.FIX.*, user "ZZ Fixer"). Rolled back.
 begin;
 do $$
-declare res jsonb; f jsonb; v_rows jsonb; v_plan text; v_err text; ids text[]; ids2 text[];
+declare res jsonb; f jsonb; v_rows jsonb; v_plan text; v_err text; ids text[]; ids2 text[]; v_run bigint;
+  hb constant jsonb := '{"brands":["Zz Fixhide"]}'::jsonb;
   v2base constant jsonb := '{"category":null,"types":[],"brands":["Zz Fixprice"],"collections":[],"availability":"all","materials":[],"stone_types":[],"stone_presence":null,"movements":[],"case_diameters_mm":[],"case_unspecified":false,"sizes":[],"genders":[],"price_min_uzs":null,"price_max_uzs":null,"q":"","incomplete":false}'::jsonb;
 begin
   insert into board_users(name, signin_hash, can_view_stock, can_manage_stock) values ('ZZ Fixer', 'not-a-real-hash-ord-t3b', true, true);
@@ -132,6 +133,66 @@ begin
   res := cat_filter_v2(jsonb_build_object('action', 'list', 'filters', v2base || '{"brands":["Zz Fixgender"],"genders":["men"]}', 'sort', 'brand', 'limit', 60, 'offset', 0));
   ids2 := array(select e->>'model_id' from jsonb_array_elements(res->'rows') e);
   assert ids2 = array['ZZ-FIX-G1'], format('F4: the gender filter finds it: %s', ids2);
+
+  -- F8. A design the to-order rows created, taken off order, that never had a piece, is hidden from the Catalogue
+  --     (cat_models.hidden): not in either engine's lists, facets, counts or search, nor in the brand tiles. Kept in
+  --     the database; back when marked again or when a piece arrives. Never a design from Colibri or one that had a piece.
+  insert into cat_import_runs(source_file) values ('zz fix run') returning id into v_run;
+  insert into cat_models(model_id, article, brand, category, retail_category, in_stock, model_name, import_run)
+    values ('ZZ-FIX-HC', 'ZZ-FIX-HC', 'Zz Fixhide', 'jewellery', 'ring', false, 'Zz HC from Colibri', v_run);
+  insert into cat_variants(variant_id, model_id, colour_code, in_stock, sort_order) values ('ZZ-FIX-HC-WG', 'ZZ-FIX-HC', 'WG', false, 1);
+  -- H1 and H2 created by to-order rows; H2 later gets a piece that is sold
+  res := stk_import(jsonb_build_object('file_name', 'zz hide 1.xlsx', 'rows', jsonb_build_array(
+    jsonb_build_object('row', 2, 'colibri', '{"Бренд":"Zz Fixhide","Артикул":"ZZ-FIX-H1","Код цвета":"WG"}'::jsonb, 'extra', '{"status":"Под заказ","category":"Кольцо"}'::jsonb),
+    jsonb_build_object('row', 3, 'colibri', '{"Бренд":"Zz Fixhide","Артикул":"ZZ-FIX-H2","Код цвета":"WG"}'::jsonb, 'extra', '{"status":"Под заказ","category":"Кольцо"}'::jsonb))),
+    'ZZ Fixer', true);
+  assert (res->>'applied')::bool, format('F8: marks %s', res);
+  insert into ops_pieces(store_id, brand, serial, article, model_id, variant_id, state, price_uzs)
+    values (1, 'Zz Fixhide', 'ZZ.FIX.H2', 'ZZ-FIX-H2', 'ZZ-FIX-H2', 'ZZ-FIX-H2-WG', 'sold', 4000000);
+  assert not exists (select 1 from cat_models where brand = 'Zz Fixhide' and hidden), 'F8: nothing hidden while marked';
+  res := stk_import(jsonb_build_object('file_name', 'zz hide 2.xlsx', 'rows', jsonb_build_array(
+    jsonb_build_object('row', 2, 'colibri', '{"Бренд":"Zz Fixhide","Артикул":"ZZ-FIX-H1","Код цвета":"WG"}'::jsonb, 'extra', '{"status":"Снят с заказа"}'::jsonb),
+    jsonb_build_object('row', 3, 'colibri', '{"Бренд":"Zz Fixhide","Артикул":"ZZ-FIX-H2","Код цвета":"WG"}'::jsonb, 'extra', '{"status":"Снят с заказа"}'::jsonb))),
+    'ZZ Fixer', true);
+  assert (res->'summary'->>'off_order')::int = 2, format('F8: off order %s', res);
+  perform cat_refresh_to_order(array['ZZ-FIX-HC']);
+  assert (select jsonb_object_agg(model_id, hidden) from cat_models where brand = 'Zz Fixhide')
+         = '{"ZZ-FIX-H1":true,"ZZ-FIX-H2":false,"ZZ-FIX-HC":false}'::jsonb,
+         format('F8: hidden: only H1 (H2 had a piece, HC is from Colibri): %s', (select jsonb_object_agg(model_id, hidden) from cat_models where brand = 'Zz Fixhide'));
+  assert exists (select 1 from cat_models where model_id = 'ZZ-FIX-H1') and exists (select 1 from cat_variants where variant_id = 'ZZ-FIX-H1-WG'), 'F8: kept in the database';
+  -- v2: not in the list (all, sold out, a search by its reference), not in the facets' counts
+  perform cat_rebuild_facets_v2();
+  res := cat_filter_v2(jsonb_build_object('action', 'list', 'filters', v2base || hb, 'sort', 'brand', 'limit', 60, 'offset', 0));
+  ids2 := array(select e->>'model_id' from jsonb_array_elements(res->'rows') e order by 1);
+  assert ids2 = array['ZZ-FIX-H2', 'ZZ-FIX-HC'] and (res->>'total')::int = 2, format('F8: v2 all: %s %s', res->'total', ids2);
+  res := cat_filter_v2(jsonb_build_object('action', 'list', 'filters', v2base || hb || '{"availability":"out"}', 'sort', 'brand', 'limit', 60, 'offset', 0));
+  assert not (res->'rows' @> '[{"model_id":"ZZ-FIX-H1"}]'), format('F8: v2 sold out: %s', res->'rows');
+  res := cat_filter_v2(jsonb_build_object('action', 'list', 'filters', v2base || '{"brands":[],"q":"zz-fix-h1"}', 'sort', 'brand', 'limit', 60, 'offset', 0));
+  assert (res->>'total')::int = 0, format('F8: v2 search: %s', res);
+  res := cat_filter_v2(jsonb_build_object('action', 'facets', 'filters', v2base || hb, 'sort', 'brand', 'limit', 60, 'offset', 0));
+  assert (res->>'total')::int = 2, format('F8: v2 facets count: %s', res->>'total');
+  -- v1 (catalogue-api adds hidden=is.false to every list) and the brand tiles (cat_reference)
+  assert (select count(*) from cat_models where brand = 'Zz Fixhide' and not hidden) = 2, 'F8: v1 rows';
+  assert (select (b->>'models')::int from jsonb_array_elements(cat_reference()->'brands') b where b->>'brand' = 'Zz Fixhide') = 2,
+         format('F8: brand tile count: %s', (select b from jsonb_array_elements(cat_reference()->'brands') b where b->>'brand' = 'Zz Fixhide'));
+  -- marked to order again: back
+  res := stk_import(jsonb_build_object('file_name', 'zz hide 3.xlsx', 'rows', jsonb_build_array(
+    jsonb_build_object('row', 2, 'colibri', '{"Бренд":"Zz Fixhide","Артикул":"ZZ-FIX-H1","Код цвета":"WG"}'::jsonb, 'extra', '{"status":"Под заказ"}'::jsonb))), 'ZZ Fixer', true);
+  assert (select not hidden from cat_models where model_id = 'ZZ-FIX-H1'), 'F8: marked again: visible';
+  res := cat_filter_v2(jsonb_build_object('action', 'list', 'filters', v2base || hb, 'sort', 'brand', 'limit', 60, 'offset', 0));
+  assert (res->>'total')::int = 3, format('F8: v2 after marking again: %s', res->>'total');
+  assert (select (b->>'models')::int from jsonb_array_elements(cat_reference()->'brands') b where b->>'brand' = 'Zz Fixhide') = 3, 'F8: tile count after marking again';
+  -- off again: hidden; a piece arrives in transit: visible
+  update cat_variants set to_order = false where variant_id = 'ZZ-FIX-H1-WG';
+  perform cat_refresh_to_order(array['ZZ-FIX-H1']);
+  assert (select hidden from cat_models where model_id = 'ZZ-FIX-H1'), 'F8: off again: hidden';
+  insert into ops_pieces(store_id, brand, serial, article, model_id, variant_id, state, price_uzs)
+    values (1, 'Zz Fixhide', 'ZZ.FIX.H1', 'ZZ-FIX-H1', 'ZZ-FIX-H1', 'ZZ-FIX-H1-WG', 'in_transit', 4000000);
+  assert (select not hidden from cat_models where model_id = 'ZZ-FIX-H1'), 'F8: a piece arrives: visible';
+  -- a Catalogue load's whole-row insert (no hidden key) is not hidden
+  insert into cat_models select (jsonb_populate_record(null::cat_models, (to_jsonb(m) - 'hidden') || '{"model_id":"ZZ-FIX-HL","article":"ZZ-FIX-HL"}')).*
+    from cat_models m where m.model_id = 'ZZ-FIX-HC';
+  assert (select not hidden from cat_models where model_id = 'ZZ-FIX-HL'), 'F8: a load row is not hidden';
 end $$;
 select 'ord_t3b_review_fixes ok' as result;
 rollback;
