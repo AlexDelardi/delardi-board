@@ -933,6 +933,7 @@ const settle = (page) => page.waitForTimeout(150);
     await page.check("#sheet-prices"); await page.click("#sheet-go"); await page.waitForFunction(() => window.__printed === 3);
     ok((await sheetNow()).includes("Prices are indicative only") && await count(page, "#print .ps-disc") === 0 && await count(page, "#sheet-discount") === 0,
       "a sheet with prices says they are indicative only; the panel has no discount box of its own");
+    ok(!(await sheetNow()).includes("To order") && !(await sheetNow()).includes("made to order"), "a sheet without designs to order says nothing about ordering", await sheetNow());
     await page.click(".sel-sheet header .btn");
     // client view, remove, lock
     await page.click(".sel-actions .btn:has-text('Show to a client')"); await settle(page);
@@ -963,12 +964,28 @@ const settle = (page) => page.waitForTimeout(150);
     await page.click(".top .lang button:has-text('EN')"); await settle(page);
     await page.click(".sel-actions .btn:has-text('Copy as a message')"); await settle(page);
     const msg = await page.evaluate(() => navigator.clipboard.readText()).catch(() => null);
-    if (msg !== null) ok(msg.includes("Ref. ZZ0001 · 8 000 000 UZS") && msg.includes("Ref. ZZ0002 · Price on request"), "selection: the message carries the order price and Price on request", msg);
+    if (msg !== null) ok(msg.includes("Ref. ZZ0001 · To order · 8 000 000 UZS") && msg.includes("Ref. ZZ0002 · To order · Price on request"), "selection: the message says To order on the reference line, with the order price or Price on request", msg);
+    if (msg !== null) ok(msg.includes("Sizes to order 50-60") && msg.includes("Items marked To order are made to order and are not in the boutique."), "selection: the message gives the sizes to order and says what To order means", msg);
+    if (msg !== null) ok(!msg.includes("Ref. " + gone.article + " · To order"), "selection: a sold-out design is not called To order in the message", msg);
+    ok((await page.textContent(row("ZZ0001") + " .sel-specs")).includes("Sizes to order") && (await page.textContent(row("ZZ0001") + " .sel-specs")).includes("50-60"), "selection: the row shows the sizes to order where the size would be", await page.textContent(row("ZZ0001") + " .sel-specs"));
     await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; window.__sheet = document.querySelector("#print").textContent; }; });
     await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
     await page.click("#sheet-go"); await page.waitForFunction(() => window.__printed === 1);
     const sheet = await page.evaluate(() => window.__sheet);
     ok(sheet.includes("8 000 000 UZS") && sheet.includes("Price on request"), "selection: the printed sheet carries the order price and Price on request", sheet);
+    ok(await page.evaluate(() => [...document.querySelectorAll("#print .ps-item")].filter((n) => n.querySelector(".ps-order")).length) === 2
+       && (await page.evaluate(() => document.querySelector("#print .ps-item .ps-order").textContent)) === "To order", "selection: the sheet marks each design to order To order next to its reference");
+    ok(sheet.includes("Sizes to order 50-60"), "selection: the sheet gives the sizes to order", sheet);
+    ok(sheet.includes("Items marked To order are made to order and are not in the boutique.") && sheet.includes("Pieces are single items"), "selection: the sheet footer says what To order means, besides the single-items line", sheet);
+    await page.click(".sel-sheet header .btn");
+    await page.click(".top .lang button:has-text('RU')"); await settle(page);
+    await page.click(".sel-actions .btn:has-text('PDF')"); await page.waitForSelector(".sel-sheet");
+    await page.click("#sheet-go"); await page.waitForFunction(() => window.__printed === 2);
+    const sheetRu = await page.evaluate(() => window.__sheet);
+    ok(sheetRu.includes("Под заказ") && sheetRu.includes("Размеры под заказ 50-60") && sheetRu.includes("Изделия с пометкой «Под заказ» изготавливаются под заказ, их нет в бутике."), "selection: the sheet's To order lines in Russian", sheetRu);
+    await page.click(".sel-sheet header .btn");
+    await page.click(".top .lang button:has-text('EN')"); await settle(page);
+    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
     // a design with no colour chosen opens on its marked colour
     await page.click(".sel-sheet header .btn");
     await page.evaluate(() => localStorage.setItem("cat_cart", JSON.stringify([{ m: "ZZ0004", v: null }])));

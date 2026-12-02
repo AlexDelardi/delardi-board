@@ -641,6 +641,8 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
   .ps-kind, .ps-specs { font-size: 9.5pt; color: #5B6478; }
   .ps-specs { color: #001A4A; }
   .ps-ref { font-size: 8.5pt; color: #8892A6; font-variant-numeric: tabular-nums; }
+  .ps-order { margin-left: 8pt; padding: 0 5pt; border: .6pt solid #001A4A; border-radius: 2pt; color: #001A4A; font-weight: 600; font-size: 7.5pt; letter-spacing: .04em; text-transform: uppercase; }
+  .ps-order-note { color: #001A4A; font-weight: 600; }
   .ps-side { text-align: right; align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; }
   .ps-no { font-size: 8.5pt; color: #8892A6; }
   .ps-price { font-size: 11.5pt; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -3216,6 +3218,8 @@ Object.assign(RU, {
   "Size": "Размер",
   "Sizes": "Размеры",
   "Price on request": "Цена по запросу",
+  "Sizes to order": "Размеры под заказ",
+  "Items marked To order are made to order and are not in the boutique.": "Изделия с пометкой «Под заказ» изготавливаются под заказ, их нет в бутике.",
   "This piece is no longer in the catalogue.": "Этого изделия больше нет в каталоге.",
   "Watches & jewellery, Tashkent": "Часы и украшения, Ташкент",
   "{n} mm": "{n} мм",
@@ -3325,6 +3329,8 @@ function selLine(it) {
   const stones = m.category === "jewellery" ? ((m.stone_keys || []).length ? m.stone_keys.map((k) => nm(STONE_NAMES, k)).join(", ") : tr("No stones")) : null;
   const carat = A.total_stone_carat && (m.stone_keys || []).length ? withUnit("total_stone_carat", A.total_stone_carat.value) : null;
   const sizes = [...new Set(pieces.map((p) => p.size).filter(Boolean))];
+  // a design to order: its sizes to order (the upload's free text) stand where the sizes of pieces would be
+  const orderSizes = state === "order" && m.category !== "watch" && v.order_sizes ? String(v.order_sizes) : null;
   const shown = (photos || []).filter((p) => p.variant_id === v.variant_id || !p.variant_id);
   const photo = shown[0] || (photos || [])[0] || null;
   return {
@@ -3335,8 +3341,8 @@ function selLine(it) {
     ref: it.v ? v.variant_id : m.article,
     material: gold && it.v ? nm(METAL_NAMES, gold + "_gold") : cardMaterial(m),
     stones: [stones, carat].filter(Boolean).join(", ") || null,
-    size: m.category === "watch" ? (A.case_diameter_mm ? tr("{n} mm", { n: A.case_diameter_mm.value }) : null) : (sizes.length ? sizes.join(", ") : null),
-    sizeLabel: m.category === "watch" ? tr("Case diameter") : tr(sizes.length > 1 ? "Sizes" : "Size"),
+    size: m.category === "watch" ? (A.case_diameter_mm ? tr("{n} mm", { n: A.case_diameter_mm.value }) : null) : orderSizes || (sizes.length ? sizes.join(", ") : null),
+    sizeLabel: m.category === "watch" ? tr("Case diameter") : orderSizes ? tr("Sizes to order") : tr(sizes.length > 1 ? "Sizes" : "Size"),
     lo, hi,
     state,
     photo: photo ? photoUrl(photo.path_thumb || photo.path_full) : null,
@@ -3481,12 +3487,13 @@ function selMessage(lines, showPrices) {
   good.forEach((L, i) => {
     out.push((i + 1) + ". " + L.brand + " · " + L.title);
     out.push("   " + [L.kind, L.material, L.stones, L.size ? L.sizeLabel + " " + L.size : null].filter(Boolean).join(" · "));
-    out.push("   " + tr("Ref.") + " " + L.ref + (showPrices ? " · " + selPrice(L, true) + (discOf(L) ? " − " + pctText(discOf(L)) + " = " + selNetPrice(L) : "") : ""));
+    out.push("   " + tr("Ref.") + " " + L.ref + (L.state === "order" ? " · " + tr("To order") : "") + (showPrices ? " · " + selPrice(L, true) + (discOf(L) ? " − " + pctText(discOf(L)) + " = " + selNetPrice(L) : "") : ""));
   });
   const tot = selTotal(good);
   if (showPrices && tot.n && (tot.n > 1 || tot.off)) out.push("", tr(tot.from ? "Total, from" : "Total") + ": " + fmtAmt(tot.sum));
   if (showPrices && tot.off) out.push(tr("Discount") + ": − " + fmtAmt(tot.off), tr(tot.from ? "With the discount, from" : "With the discount") + ": " + fmtAmt(tot.net));
   if (showPrices && tot.n) out.push("", tr(tot.off ? "Prices and the discount are indicative only and are confirmed at the boutique." : "Prices are indicative only and are confirmed at the boutique."));
+  if (good.some((L) => L.state === "order")) { if (!(showPrices && tot.n)) out.push(""); out.push(tr("Items marked To order are made to order and are not in the boutique.")); }
   out.push("", BOUTIQUE.name + " · " + BOUTIQUE.address[LANG === "ru" ? 1 : 0], BOUTIQUE.web + " · Telegram " + BOUTIQUE.telegram);
   if (S.session && S.session.name) out.push(S.session.name);
   return out.join("\n");
@@ -3569,7 +3576,8 @@ function buildPrintSheet(lines, opts) {
   const tot = selTotal(good);
   const disc = opts.prices && tot.off > 0;
   const off = tot.off;
-  host.append(
+  // a part the sheet leaves out (no prices, no discount) is null: append() would print it as the word "null"
+  host.append(...[
     el("header", { class: "ps-head" }, [
       el("img", { class: "ps-mark", src: WORDMARK_NAVY, alt: "Delardi", loading: "eager", decoding: "sync" }),
       el("div", { class: "ps-where" }, [el("div", { text: BOUTIQUE.name }), el("div", { text: BOUTIQUE.address[LANG === "ru" ? 1 : 0] }), el("div", { text: BOUTIQUE.web + " · Telegram " + BOUTIQUE.telegram })]),
@@ -3586,7 +3594,7 @@ function buildPrintSheet(lines, opts) {
         el("div", { class: "ps-name", text: L.title }),
         el("div", { class: "ps-kind", text: L.kind }),
         el("div", { class: "ps-specs", text: [L.material, L.stones, L.size ? L.sizeLabel + " " + L.size : null].filter(Boolean).join(" · ") }),
-        el("div", { class: "ps-ref", text: tr("Ref.") + " " + L.ref }),
+        el("div", { class: "ps-ref" }, [tr("Ref.") + " " + L.ref, L.state === "order" ? el("span", { class: "ps-order", text: tr("To order") }) : null]),
       ]),
       el("div", { class: "ps-side" }, [el("div", { class: "ps-no", text: String(i + 1) }), opts.prices ? el("div", { class: "ps-prices" }, [
         discOf(L) ? el("div", { class: "ps-was" }, [el("s", { text: selPrice(L, true) }), el("span", { text: " −" + pctText(discOf(L)) })]) : null,
@@ -3602,9 +3610,10 @@ function buildPrintSheet(lines, opts) {
         S.session && S.session.name ? el("span", { class: "ps-by", text: tr("Prepared by {who}", { who: S.session.name }) }) : null,
         opts.prices ? el("span", { class: "ps-indicative", text: tr(disc ? "Prices and the discount are indicative only and are confirmed at the boutique." : "Prices are indicative only and are confirmed at the boutique.") }) : null,
         opts.prices ? el("span", { text: tr("Prices in UZS, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.", { date: today() }) }) : null,
+        good.some((L) => L.state === "order") ? el("span", { class: "ps-order-note", text: tr("Items marked To order are made to order and are not in the boutique.") }) : null,
       ]),
     ]),
-  );
+  ].filter(Boolean));
 }
 S.cart = cartLoad();
 
