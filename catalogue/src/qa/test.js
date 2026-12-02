@@ -72,8 +72,9 @@ const settle = (page) => page.waitForTimeout(150);
     ok(await count(page, ".tile.dim") === 0, "no dimmed tiles: a brand with nothing in stock has no tile");
     await page.click(".tile:has-text('Aurelle')"); await page.waitForSelector(".cards .card");
     ok((await page.textContent("h1.page")) === "Aurelle", "a brand tile opens that brand's list");
-    ok((await page.textContent(".count-line")).includes(String(MODELS.filter((m) => m.brand === "Aurelle").length)), "the count matches the brand");
-    ok(await count(page, ".pills .chip") === 1, "the brand shows as a pill");
+    // F10: a list opened with no availability shows what is in the boutique (v1 "in": in stock or in transit)
+    ok(log.at(-1).stock === "in" && (await page.textContent(".count-line")).includes(String(MODELS.filter((m) => m.brand === "Aurelle" && (m.in_stock || m.qty_transit > 0)).length)), "the count matches the brand's pieces in the boutique", log.at(-1));
+    ok(await count(page, ".pills .chip") === 2 && (await page.textContent(".pills")).includes("In stock"), "the brand shows as a pill, beside In stock");
 
     // ---------------------------------------------------- categories, types
     await page.goto(PAGE + "#/categories"); await settle(page);
@@ -105,7 +106,7 @@ const settle = (page) => page.waitForTimeout(150);
     ok(await page.isVisible(".empty"), "an empty result says so");
 
     // ----------------------------------------------------- the full list
-    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list?stock=all"); await page.waitForSelector(".cards .card");
     ok(await count(page, ".cards .card") === 60, "the first 60 models");
     await page.click(".more .btn"); await page.waitForFunction((n) => document.querySelectorAll(".cards .card").length === n, total);
     ok(await count(page, ".cards .card") === total, "show more loads the rest");
@@ -140,9 +141,9 @@ const settle = (page) => page.waitForTimeout(150);
     const fr = log.at(-1);
     ok(fr.category === "watch" && fr.genders[0] === "men" && fr.price_min === 50_000_000, "the filters reach the API (price in full UZS, grouped entry accepted)", fr);
     ok((await page.textContent(".listbar .badge")) === "3", "the filter button counts what is on");
-    ok(await count(page, ".pills .chip") === 3, "each filter shows as a pill");
-    await page.click(".pills .chip:has-text('Men'):not(:has-text('Women'))"); await page.waitForFunction(() => !location.hash.includes("gender") && document.querySelectorAll(".pills .chip").length === 2);
-    ok(await count(page, ".pills .chip") === 2, "a pill takes its filter off");
+    ok(await count(page, ".pills .chip") === 4, "each filter shows as a pill (and In stock, chosen above)");
+    await page.click(".pills .chip:has-text('Men'):not(:has-text('Women'))"); await page.waitForFunction(() => !location.hash.includes("gender") && document.querySelectorAll(".pills .chip").length === 3);
+    ok(await count(page, ".pills .chip") === 3, "a pill takes its filter off");
     await page.click(".listbar .btn:has-text('Filters')");
     await page.keyboard.press("Escape");
     ok(!(await page.isVisible(".sheet")), "Escape closes the filters");
@@ -286,7 +287,7 @@ const settle = (page) => page.waitForTimeout(150);
     // F3: the v1 price filter and price sorts read the order price of a design to order (no piece)
     {
       const ids = () => page.$$eval(".cards .card", (ns) => ns.map((n) => n.getAttribute("href").split("/").pop()));
-      await page.goto(PAGE + "#/list?pmin=7500000&pmax=8500000"); await page.waitForSelector(".cards .card");
+      await page.goto(PAGE + "#/list?stock=all&pmin=7500000&pmax=8500000"); await page.waitForSelector(".cards .card");
       ok(log.at(-1).price_min === 7500000 && (await ids()).includes("ZZ0001") && !(await ids()).includes("ZZ0002"), "v1: a price range around its order price finds a design to order", [log.at(-1), await ids()]);
       await page.goto(PAGE + "#/list?stock=order&sort=price_asc"); await page.waitForSelector(".cards .card");
       ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0001", "ZZ0004", "ZZ0003", "ZZ0002", "ZZ0005"]), "v1: price ascending places a design to order by its order price", await ids());
@@ -348,6 +349,8 @@ const settle = (page) => page.waitForTimeout(150);
     ok((await page.textContent(".empty")).includes("not in the catalogue"), "an unknown model says so");
 
     // ------------------------------------------------------- facet filters
+    // (the Stock choices made above hold for the session: back to the default, in the boutique)
+    await page.evaluate(() => sessionStorage.removeItem("cat_avail"));
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
     await page.click(".listbar .btn:has-text('Filters')");
     await page.click(".sheet .chip:has-text('Rose gold')");
@@ -357,7 +360,7 @@ const settle = (page) => page.waitForTimeout(150);
     await page.waitForFunction(() => location.hash.includes("movement=automatic")); await page.waitForSelector(".cards .card, .empty");
     const ff = log.filter((x) => x.action === "list").at(-1);
     ok(ff.metals[0] === "rose_gold" && ff.stones[0] === "sapphire" && ff.movements[0] === "automatic", "metal, stone and movement reach the API", ff);
-    ok(await count(page, ".pills .chip") === 3, "each shows as a pill");
+    ok(await count(page, ".pills .chip") === 4, "each shows as a pill (and In stock, the default)");
     await page.goto(PAGE + "#/list?type=ring"); await page.waitForSelector(".cards .card");
     await page.click(".listbar .btn:has-text('Filters')");
     ok(!(await page.isVisible(".sheet .grp:has-text('Movement')")), "watch filters stay out of a ring list");
@@ -425,7 +428,7 @@ const settle = (page) => page.waitForTimeout(150);
     ok(await page.evaluate(() => window.scrollY) === 600, "Back restores the scroll position", await page.evaluate(() => window.scrollY));
 
     // --------------------------------------- price range (full UZS)
-    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list?stock=all"); await page.waitForSelector(".cards .card");
     await page.click(".listbar .btn:has-text('Filters')");
     // reversed from/to, grouped digits — should still narrow correctly
     await page.fill(".sheet .grp:has-text('Price') .range input >> nth=0", "120 000 000");
@@ -661,7 +664,7 @@ const settle = (page) => page.waitForTimeout(150);
     const whiteGold = MODELS.filter((m) => m.metal_keys.includes("white_gold")).length;
     const { ctx, page, log, errors } = await open(browser);
     await unlock(page);
-    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
     const firstList = log.filter((r) => r.action === "list").slice(-2);
     ok(log.some((r) => r.filter_version === 2 && r.action === "list"), "v2: the list asks the server with filter_version 2");
     ok(log.some((r) => r.action === "list" && r.ids && r.filter_version !== 2), "v2: display rows are hydrated through the v1 ids list");
@@ -718,14 +721,15 @@ const settle = (page) => page.waitForTimeout(150);
     // F3: the same price order in both engines
     {
       const ids = () => page.$$eval(".cards .card", (ns) => ns.map((n) => n.getAttribute("href").split("/").pop()));
-      await page.goto(PAGE + "#/list?pmin=7500000&pmax=8500000"); await page.waitForSelector(".cards .card");
+      await page.goto(PAGE + "#/list?avail=all&pmin=7500000&pmax=8500000"); await page.waitForSelector(".cards .card");
       ok((await ids()).includes("ZZ0001") && !(await ids()).includes("ZZ0002"), "v2: a price range around its order price finds a design to order", await ids());
       await page.goto(PAGE + "#/list?avail=order&sort=price_asc"); await page.waitForSelector(".cards .card");
       ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0001", "ZZ0004", "ZZ0003", "ZZ0002", "ZZ0005"]), "v2: price ascending, as the old engine", await ids());
     }
     await page.click(".top .lang button:has-text('EN')"); await settle(page);
 
-    // case size shows for watches, not for rings
+    // case size shows for watches, not for rings (the To order choice above held for the session: back to the default)
+    await page.evaluate(() => sessionStorage.removeItem("cat_avail"));
     await page.goto(PAGE + "#/list?category=watch"); await page.waitForSelector(".cards .card");
     await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet .grp:has-text('Brands') .chip");
     ok(await count(page, ".sheet .grp:has-text('Case size')") === 1, "v2: watches get a case-size facet");
@@ -735,6 +739,70 @@ const settle = (page) => page.waitForTimeout(150);
     ok(await count(page, ".sheet .grp:has-text('Size') .chip") > 0 && await count(page, ".sheet .grp:has-text('Case size')") === 0, "v2: rings get a size facet and no case size");
 
     ok(errors.length === 0, "v2: no script errors through the flow", errors);
+    await ctx.close();
+    setV2(false);
+  }
+
+  // F10: the Catalogue opens on what is in the boutique (old engine)
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    ok(log.at(-1).stock === "in" && (await page.textContent("h1.page")) === "Everything in stock", "F10 v1: opened with no filter, the list shows what is in the boutique", log.at(-1));
+    ok(await page.getAttribute(".seg button:has-text('In stock')", "aria-pressed") === "true" && await count(page, ".pills .chip:has-text('In stock')") === 1, "F10 v1: In stock shows as the active choice and as a pill");
+    ok(!(await page.evaluate(() => location.hash)).includes("stock="), "F10 v1: the default is not written in the address", await page.evaluate(() => location.hash));
+    await page.click(".pills .chip:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("stock=all")); await page.waitForSelector(".cards .card");
+    ok(log.at(-1).stock === "all" && await count(page, ".pills .chip") === 0, "F10 v1: taking the pill off shows everything", log.at(-1));
+    await page.goto(PAGE + "#/brands"); await settle(page); await page.click(".tile:has-text('Aurelle')"); await page.waitForSelector(".cards .card");
+    ok(log.at(-1).stock === "all" && log.at(-1).brands[0] === "Aurelle", "F10 v1: the choice holds for the session: a brand opened later shows everything", log.at(-1));
+    await page.click(".listbar .btn:has-text('Filters')"); await page.click(".sheet .grp:has-text('Stock') .chip:has-text('To order')"); await page.click(".sheet footer .btn.primary");
+    await page.waitForFunction(() => location.hash.includes("stock=order")); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    ok(log.at(-1).stock === "order" && await count(page, ".cards .card") === orderN, "F10 v1: a choice in the filters holds too", log.at(-1));
+    await ctx.close();
+  }
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    // a search by reference looks in everything: a design that is not in stock is found
+    await page.goto(PAGE + "#/"); await settle(page);
+    await page.fill("#q-start", "ZZ0002"); await page.press("#q-start", "Enter"); await page.waitForSelector(".cards .card");
+    ok(log.at(-1).q === "ZZ0002" && log.at(-1).stock === "all" && await count(page, ".card[href='#/model/ZZ0002']") === 1, "F10 v1: a search with text looks in everything", log.at(-1));
+    await page.fill("#q-list", ""); await page.waitForTimeout(700); await page.waitForSelector(".cards .card");
+    ok(log.at(-1).stock === "in", "F10 v1: the search cleared, the list is back to what is in the boutique", log.at(-1));
+    // a deep link to a design that is not in stock still opens it
+    await page.goto(PAGE + "#/model/ZZ0002"); await page.waitForSelector(".mp-top");
+    ok((await page.textContent(".mp-stock .stock.order")) === "To order", "F10 v1: a link to a design not in stock opens it");
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    await page.click(".top .lang button:has-text('RU')"); await settle(page);
+    ok(await count(page, ".pills .chip:has-text('В наличии')") === 1, "F10 v1: the pill in Russian");
+    await page.click(".top .lang button:has-text('EN')"); await settle(page);
+    ok(errors.length === 0, "F10 v1: no script errors", errors);
+    await ctx.close();
+  }
+  // F10, the v2 engine
+  {
+    setV2(true);
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    const v2l = () => log.filter((r) => r.filter_version === 2 && r.action === "list").at(-1);
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    ok(v2l().filters.availability === "boutique" && await count(page, ".pills .chip:has-text('In stock')") === 1
+       && await page.getAttribute(".listbar .seg button:has-text('In stock')", "aria-pressed") === "true", "F10 v2: opened with no filter, availability is boutique, shown as a pill", v2l());
+    await page.click(".pills .chip:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("avail=all")); await page.waitForSelector(".cards .card");
+    ok(!v2l().filters.availability && await count(page, ".pills .chip") === 0, "F10 v2: taking the pill off shows everything", v2l());
+    await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
+    ok(!v2l().filters.availability, "F10 v2: the choice holds for the session", v2l());
+    await page.evaluate(() => sessionStorage.removeItem("cat_avail"));
+    await page.goto(PAGE + "#/list?q=ZZ0002"); await page.waitForSelector(".cards .card");
+    ok(!v2l().filters.availability && await count(page, ".card[href='#/model/ZZ0002']") === 1, "F10 v2: a search with text looks in everything", v2l());
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet .grp:has-text('Brands') .chip");
+    await page.click(".sheet .grp:has-text('Stock') .chip:has-text('Sold out')"); await page.waitForTimeout(450);
+    await page.click(".sheet footer .btn.primary"); await page.waitForFunction(() => location.hash.includes("avail=out"));
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    ok(v2l().filters.availability === "out", "F10 v2: a choice in the filters holds for the session", v2l());
+    ok(errors.length === 0, "F10 v2: no script errors", errors);
     await ctx.close();
     setV2(false);
   }
