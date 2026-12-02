@@ -123,6 +123,7 @@ let failNext = null;
 let imported, waitingRows;   // import: pieces already loaded from a file, rows waiting for their piece   // an action name: its next call answers 500 once
 let refundSales = {};
 let tempSerial = 0;   // ops_temp_serial_seq
+let orderMarks = new Map();   // import: brand|reference|colour code -> the mark a load set ([price, sizes] as JSON), or "off"
 const delay = {};   // test hook: delay.<action> = ms the answer is held back
 
 function iso(day, hour) {   // a fixed day in 2026, UTC
@@ -211,7 +212,7 @@ function reset() {
   sessions = {};
   calls = [];
   failNext = null;
-  imported = new Set(); waitingRows = new Map(); tempSerial = 0;
+  imported = new Set(); waitingRows = new Map(); tempSerial = 0; orderMarks = new Map();
   photoSeed();
   trainSeed();
 }
@@ -604,23 +605,35 @@ function handle(body) {
       const sum = { rows: body.rows.length, update: 0, same: 0, pending: 0, error: 0, create: 0, repriced: 0 };
       const RATE = 12500;                                    // pos_settings.usd_shelf_rate
       const priceOf = (r) => { const c = cell(r.colibri["Цена продажи, долл"]); if (c === null) return null; const v = Number(String(c).replace(/\s/g, "").replace(",", ".")); return v > 0 ? Math.round(v * RATE) : NaN; };
-      // the Status column (upl_1): empty or "В наличии" in stock, "В пути" in transit, "Под заказ" later, anything else bad
-      const statusOf = (v) => { const c = (cell(v) || "").toLowerCase(); return !c || c === "в наличии" || c === "in stock" ? "in_stock" : c === "в пути" || c === "in transit" ? "in_transit" : c === "под заказ" || c === "to order" ? "later" : "bad"; };
+      // the Status column (upl_1): empty or "В наличии" in stock, "В пути" in transit, "Под заказ" and "Снят с заказа" (catalogue to order), anything else bad
+      const statusOf = (v) => { const c = (cell(v) || "").toLowerCase(); return !c || c === "в наличии" || c === "in stock" ? "in_stock" : c === "в пути" || c === "in transit" ? "in_transit" : c === "под заказ" || c === "to order" ? "order" : c === "снят с заказа" || c === "off order" ? "order_off" : "bad"; };
       // the category words a new design takes (upl_2)
       const CAT_WORDS = { ring: "ring", "кольцо": "ring", necklace: "necklace", "колье": "necklace", pendant: "necklace", "подвеска": "necklace", earrings: "earrings", "серьги": "earrings",
         bracelet: "bracelet", "браслет": "bracelet", cufflinks: "cufflinks", "запонки": "cufflinks", watch: "watch", "часы": "watch", strap: "strap", "ремешок": "strap", clasp: "clasp", "застёжка": "clasp", "застежка": "clasp" };
       const newDesigns = new Set(), newBrands = new Set();
-      let nTransit = 0;
+      let nTransit = 0, nOrder = 0, nOff = 0;
+      // at most 500 to-order rows (to order or off order) a file, as stk_import
+      if (body.rows.filter((r) => ["order", "order_off"].includes(statusOf((r.extra || {}).status))).length > 500) fail(400, "The file has more than 500 to-order rows. Split it.");
+      const orderSeen = {};
+      for (const r of body.rows) if (statusOf((r.extra || {}).status) === "order" && cell(r.colibri["Бренд"]) && cell(r.colibri["Артикул"])) {
+        const k = key(r).split("|")[0] + "|" + cell(r.colibri["Артикул"]).toUpperCase() + "|" + (cell(r.colibri["Код цвета"]) || cell(r.colibri["Наименование цвета"]) || "").toUpperCase();
+        orderSeen[k] = (orderSeen[k] || 0) + 1;
+      }
       const out = body.rows.map((r) => {
         const x = r.extra || {}, brand = cell(r.colibri["Бренд"]), serial = cell(r.colibri["Серийный номер"]), article = cell(r.colibri["Артикул"]);
         const status = statusOf(x.status), transit = status === "in_transit";
         const errors = [];
-        if (status === "later") errors.push({ code: "status_later" });
+        const ordering = status === "order";
         if (status === "bad") errors.push({ code: "bad_status" });
         if (!brand) errors.push({ code: "no_brand" });
-        if (!serial && !transit) errors.push({ code: "no_serial" });
+        if (!serial && !transit && !ordering && status !== "order_off") errors.push({ code: "no_serial" });
         if (!serial && transit && !cell(x.shipment)) errors.push({ code: "no_shipment" });
         if (!article) errors.push({ code: "no_article" });
+        if (ordering && serial) errors.push({ code: "order_has_serial" });
+        if (ordering && cell(x.shipment)) errors.push({ code: "order_has_shipment" });
+        const orderKey = (status === "order" || status === "order_off") && brand && article ? key(r).split("|")[0] + "|" + article.toUpperCase() + "|" + (cell(r.colibri["Код цвета"]) || cell(r.colibri["Наименование цвета"]) || "").toUpperCase() : null;
+        if (status === "order" && orderKey && orderSeen[orderKey] > 1) errors.push({ code: "order_repeated" });
+        if (status === "order_off" && !pieces.some((q) => q.article === article)) errors.push({ code: "order_not_found" });
         if (cell(x.hs_code) && !/^\d{10}$/.test(cell(x.hs_code))) errors.push({ code: "bad_hs" });
         if (cell(x.ikpu) && !/^\d{17}$/.test(cell(x.ikpu))) errors.push({ code: "bad_ikpu" });
         for (const k of ["invoice_date", "arrival_date", "shipped_on"]) if (cell(x[k]) && !/^\d{4}-\d{2}-\d{2}$/.test(cell(x[k]))) errors.push({ code: "bad_date", field: k });
@@ -631,6 +644,20 @@ function handle(body) {
         else if (p && article && p.article !== article) errors.push({ code: "serial_other_reference", on_file: p.article });
         const base = { row: r.row, brand, serial, article };
         if (errors.length) { sum.error++; return Object.assign(base, { status: "error", errors }); }
+        const colourKey = (brand || "").toLowerCase().replace(/[^a-z0-9]/g, "") + "|" + (article || "").toUpperCase() + "|" + (cell(r.colibri["Код цвета"]) || "").toUpperCase();
+        // the colours marked by an earlier load (as cat_variants.to_order): the same row again, or off order for a colour not marked, is "same"
+        if (status === "order_off" && orderMarks.get(colourKey) === "off") { sum.same++; return Object.assign(base, { status: "same", model_id: article, variant_id: article + "-V1" }); }
+        if (status === "order_off") { nOff++; return Object.assign(base, { status: "order_off", model_id: article, variant_id: article + "-V1", _key: colourKey }); }
+        if (ordering && orderMarks.get(colourKey) === JSON.stringify([price, cell(r.colibri["Размер"])])) { sum.same++; return Object.assign(base, { status: "same", model_id: article, variant_id: article + "-V1" }); }
+        if (ordering) {
+          const known = pieces.some((q) => q.article === article) || [...orderMarks.keys()].some((k) => k.split("|")[1] === article.toUpperCase());
+          // a design the Catalogue does not have is created from the row: it needs the category, as on the server
+          if (!known && !cell(x.category)) { sum.error++; return Object.assign(base, { status: "error", errors: [{ code: "design_needs_category" }] }); }
+          const nb = !known && !BRANDS.some((b) => b.toLowerCase().replace(/[^a-z0-9]/g, "") === brand.toLowerCase().replace(/[^a-z0-9]/g, ""));
+          nOrder++; if (!known) { newDesigns.add(article); if (nb) newBrands.add(brand.toLowerCase()); }
+          return Object.assign(base, { status: "order", model_id: article, variant_id: article + "-V1", order_price_uzs: price, order_sizes: cell(r.colibri["Размер"]),
+            new_design: !known }, !known ? { new_brand: nb } : {}, { new_colour: false, _key: colourKey, _mark: JSON.stringify([price, cell(r.colibri["Размер"])]) });
+        }
         if (!p) {
           // a design the mock knows (the reference of a piece it holds) creates the piece; with a category, any other creates
           // the design (marked new); without one it waits, or, without a serial, it is an error (nothing to wait by)
@@ -669,10 +696,13 @@ function handle(body) {
           serial: r.serial_pending ? "T-" + String(++tempSerial).padStart(6, "0") : r.serial, serial_pending: !!r.serial_pending, state: r.state || "in_stock", price_uzs: r.price_uzs, hold_client_id: null })); }
         if (r.status === "update" && r.arrives) Object.assign(pieces.find((q) => q.piece_id === r.piece_id), { state: "in_stock" });
       }
-      for (const r of out) delete r._twin;
+      if (apply) for (const r of out) { if (r.status === "order") orderMarks.set(r._key, r._mark); if (r.status === "order_off") orderMarks.set(r._key, "off"); }
+      for (const r of out) { delete r._twin; delete r._key; delete r._mark; }
       if (apply) for (const r of out) { if (r.status === "update") imported.add(r.piece_id); if (r.status === "pending") waitingRows.set(r.serial.toUpperCase(), Object.assign({}, r, { file_name: str(body.file_name, 200) || "upload.xlsx", actor: s.name, created_at: new Date().toISOString() })); }
       // keys present only when above 0, as stk_import sends them
       if (nTransit) sum.in_transit = nTransit;
+      if (nOrder) sum.to_order = nOrder;
+      if (nOff) sum.off_order = nOff;
       if (newDesigns.size) sum.new_designs = newDesigns.size;
       if (newBrands.size) sum.new_brands = newBrands.size;
       return [200, { applied: apply, file_name: str(body.file_name, 200) || "upload.xlsx", rows: out, summary: sum, waiting: waitingRows.size }];

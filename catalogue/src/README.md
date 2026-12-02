@@ -95,3 +95,16 @@ page and its API can be read side by side. It is deployed from Supabase, not
 from this repository.
 
 **No key and no catalogue data, ever, in this repository.**
+
+### v19 — To order (30 Nov 2026)
+
+A design can be marked orderable in the database (`cat_models.to_order`, `cat_variants.to_order`), with no piece in stock needed.
+
+- **`list` rows** gain `to_order`, `order_price_min_uzs` and `order_price_max_uzs` (null when no order price: the page says "Price on request"). Colour dots also carry `to_order`.
+- **`model` colours** gain `to_order`, `order_price_uzs` and `order_sizes` (free text such as "50-60").
+- **`list` filter `stock`** takes a fifth value, `order`: the marked designs, with or without pieces. `stock = "out"` leaves marked designs out. In filter version 2 the same is `filters.availability = "order"` (answered by the database function; the page needs no extra call).
+- **Sort `newest`** starts with `avail_rank` (0 in stock, 1 in transit, 2 to order, 3 the rest) instead of `in_stock`.
+- **Opens on what is in the boutique** (2 Dec 2026): a list whose address names no availability shows what is in the boutique (filter version 1 `stock=in`, version 2 `availability=boutique`), shown as the In stock pill and the pressed In stock switch. Taking the pill off, the All / In stock switch and the Stock chips are the person's choice: written in the address (`stock=all`, `avail=all` too) and kept for the browser session (`sessionStorage` `cat_avail`), so later lists opened without one use it. A search with text and no availability in its address looks in everything, so a reference not in stock is found; links to a design, and the selection, are not affected.
+- **Hidden designs** (2 Dec 2026, still v19): a design the to-order rows created, then taken off order, that never had a piece (`cat_models.hidden`) is not in the Catalogue: not in any list or count of either filter version, not in search or Sold out, not in the start screen's tiles; its model page answers 404 ("That model is not in the catalogue."). It stays in the database and comes back when marked to order again or when a piece arrives.
+- **Price filter and price sorts** (filter version 1, 2 Dec 2026, still v19) read `cat_models.list_price_min_uzs` / `list_price_max_uzs`: the order prices of a design that can only be ordered, the piece prices otherwise. A design to order is found and sorted by its order price, as in filter version 2.
+- **Page:** the Stock filter and its chips read All, In stock, In transit, To order, Sold out (URL `stock=order` on filter version 1, `avail=order` on version 2). A card is "To order" when the design is marked and has nothing in stock or in transit; it shows the order price, or "Price on request", behind the same eye button as other prices. A marked colour with pieces keeps its usual view and adds the line "Can also be ordered" (with its sizes to order when set). Since 2 Dec 2026 the line shows on any colour with pieces (in stock or in transit) when some colour of the design is marked, and names the marked colours (with their sizes) when another colour than the one shown can be ordered.

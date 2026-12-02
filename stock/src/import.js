@@ -93,8 +93,15 @@ Object.assign(RU, {
   "New brands: {n}": "Новые бренды: {n}",
   "Arriving: {n}": "Поступают: {n}",
   "Shipping date": "Дата отгрузки",
-  "\"To order\" is not available yet.": "Статус «Под заказ» пока недоступен.",
-  "Status: write «В наличии», «В пути» or leave it empty.": "Статус: напишите «В наличии», «В пути» или оставьте пустым.",
+  "Status: write «В наличии», «В пути», «Под заказ», «Снят с заказа» or leave it empty.": "Статус: напишите «В наличии», «В пути», «Под заказ», «Снят с заказа» или оставьте пустым.",
+  "To order": "Под заказ", "Off order": "Снят с заказа", "Price on request": "Цена по запросу",
+  "Order price {p}.": "Цена под заказ: {p}.",
+  "Sizes to order: {s}": "Размеры под заказ: {s}",
+  "To order: {n}": "Под заказ: {n}", "Off order: {n}": "Снято с заказа: {n}",
+  "A to-order row is a design, not a piece: leave the serial number empty.": "Строка «Под заказ» — это модель, а не изделие: оставьте серийный номер пустым.",
+  "A to-order row has no shipment.": "В строке «Под заказ» не бывает поставки.",
+  "This design is not in the Catalogue, so there is nothing to take off order.": "Этой модели нет в Каталоге, поэтому снимать с заказа нечего.",
+  "This colour is named by more than one to-order row in the file.": "Этот цвет указан в нескольких строках «Под заказ» файла.",
   "A piece in transit without a serial number needs its shipment (Поставка).": "Изделию в пути без серийного номера нужна поставка (Поставка).",
   "This is a temporary number, not a serial number. Leave the serial empty or enter the real one.":
     "Это временный номер, а не серийный. Оставьте серийный номер пустым или впишите настоящий.",
@@ -177,7 +184,7 @@ function uploadRows(sheet) {
 Object.assign(RU, {
   "How to fill the file": "Как заполнить файл",
   "Download the template and fill one row for each piece. Do not rename, move or delete the headings in row 1.": "Скачайте шаблон и заполните по одной строке на каждое изделие. Не переименовывайте, не переставляйте и не удаляйте заголовки в строке 1.",
-  "Every row needs three cells: {h}. The serial number must be the one on the piece, and must not repeat within a brand. Only a piece in transit may leave it empty.": "В каждой строке обязательны три ячейки: {h}. Серийный номер — тот, что на изделии; внутри одного бренда он не должен повторяться. Пустым его может оставить только изделие в пути.",
+  "Every row needs three cells: {h}. The serial number must be the one on the piece, and must not repeat within a brand. Only a piece in transit and a to-order row may leave it empty.": "В каждой строке обязательны три ячейки: {h}. Серийный номер — тот, что на изделии; внутри одного бренда он не должен повторяться. Пустым его могут оставить только изделие в пути и строка «Под заказ».",
   "Columns A–AK are Colibri's own: fill them exactly as you do for Colibri today. Columns {a}–{b} are ours: the table below says what goes in each.": "Столбцы A–AK — это шаблон Colibri: заполняйте их так же, как сейчас для Colibri. Столбцы {a}–{b} — наши: что в них писать, сказано в таблице ниже.",
   "Load the pieces into Colibri as usual. Here, a row for a new piece adds it to Stock when its design is already in the Catalogue, or when the row has a category to create the design; without a category, a piece of a new design appears once it is in Colibri, and its row waits for it until then. If Colibri refuses the file because of our columns, load a copy without columns {a}–{b} into Colibri.": "Загрузите изделия в Colibri как обычно. Здесь строка нового изделия добавит его на Склад, если его модель уже есть в Каталоге или в строке есть категория для создания модели; без категории изделие новой модели появится после загрузки в Colibri, а его строка до тех пор ждёт. Если Colibri не примет файл из-за наших столбцов, загрузите в Colibri копию без столбцов {a}–{b}.",
   "Choose the file here. You first see every row and what it will change; nothing is saved until you press Load.": "Выберите файл здесь. Сначала вы увидите каждую строку и что она изменит; ничего не сохраняется, пока вы не нажмёте «Загрузить».",
@@ -198,14 +205,18 @@ Object.assign(RU, {
   "Customs declaration (ГТД) number.": "Номер таможенной декларации (ГТД).",
   "The barcode printed by the brand on its own tag, if there is one. Not the Colibri barcode: that one is column T.": "Штрихкод с бирки самого бренда, если он есть. Не штрихкод Colibri: тот в столбце T.",
   "Type of piece: ring, necklace, earrings, bracelet, cufflinks, watch, strap or clasp, in English or Russian. A new design cannot be created without it.": "Вид изделия: кольцо, колье, серьги, браслет, запонки, часы, ремешок или застёжка, по-русски или по-английски. Без него новую модель не создать.",
-  "Empty or «В наличии»: the piece is in the boutique. «В пути»: it is on its way. «Под заказ» is not available yet.": "Пусто или «В наличии»: изделие в бутике. «В пути»: изделие в дороге. «Под заказ» пока недоступно.",
+  "Empty or «В наличии»: the piece is in the boutique. «В пути»: it is on its way. «Под заказ»: the design can be ordered (a design, not a piece). «Снят с заказа»: the design is taken off order.": "Пусто или «В наличии»: изделие в бутике. «В пути»: изделие в дороге. «Под заказ»: модель можно заказать (модель, а не изделие). «Снят с заказа»: модель снята с заказа.",
   "The shipment the piece travels in, as the brand names it. Needed for a piece in transit without a serial number.": "Поставка, в которой едет изделие, как её называет бренд. Нужна изделию в пути без серийного номера.",
   "The date the brand shipped the piece: a date cell, or text as DD.MM.YYYY.": "Дата отгрузки брендом: ячейка с датой или текст в виде ДД.ММ.ГГГГ.",
   "Name of the design, for a design the Catalogue does not have yet.": "Название модели — для модели, которой ещё нет в Каталоге.",
   "Collection of the design, for a design the Catalogue does not have yet.": "Коллекция модели — для модели, которой ещё нет в Каталоге.",
-  "Status ({s}): leave it empty or write «В наличии» for a piece in the boutique, «В пути» for a piece on its way. «Под заказ» is not available yet.": "Статус ({s}): оставьте пустым или напишите «В наличии» для изделия в бутике, «В пути» — для изделия в дороге. «Под заказ» пока недоступно.",
+  "Status ({s}): leave it empty or write «В наличии» for a piece in the boutique, «В пути» for a piece on its way, «Под заказ» to make a design orderable in the Catalogue, «Снят с заказа» to take it off order.": "Статус ({s}): оставьте пустым или напишите «В наличии» для изделия в бутике, «В пути» — для изделия в дороге, «Под заказ» — чтобы модель можно было заказать в Каталоге, «Снят с заказа» — чтобы снять её с заказа.",
+  "A file may carry at most 500 to-order rows («Под заказ» and «Снят с заказа»): split a longer list into several files.": "В одном файле — не больше 500 строк «Под заказ» и «Снят с заказа»: длинный список разделите на несколько файлов.",
+  "A to-order row («Под заказ») is a design, not a piece: no serial number, no shipment. The price ({price}) is optional; without it the design shows {pr}. The size ({size}) lists the sizes that can be ordered.": "Строка «Под заказ» — это модель, а не изделие: без серийного номера и без поставки. Цена ({price}) необязательна; без неё у модели будет «{pr}». В размере ({size}) перечислите размеры, которые можно заказать.",
   "A piece in transit may have no serial number yet: then the row needs its shipment ({sh}), and the piece gets a temporary number until it arrives and its serial is entered.": "У изделия в пути может ещё не быть серийного номера: тогда в строке нужна поставка ({sh}), а изделие получает временный номер, пока не поступит и не будет введён его серийный номер.",
-  "A design the Catalogue does not have is created from the row and marked new. It needs the category ({c}); the model name ({m}) and collection ({k}) are taken when given.": "Модель, которой нет в Каталоге, создаётся из строки с отметкой «новая». Для этого нужна категория ({c}); название модели ({m}) и коллекция ({k}) берутся, если указаны.",
+  "A design the Catalogue does not have is created from the row and marked new. It needs the category ({c}); the model name ({m}) and collection ({k}) are taken when given. Designs created by to-order rows are not marked new.": "Модель, которой нет в Каталоге, создаётся из строки с отметкой «новая». Для этого нужна категория ({c}); название модели ({m}) и коллекция ({k}) берутся, если указаны. Модели, созданные строками «Под заказ», не отмечаются как новые.",
+  "The design will be created in the Catalogue, not marked new.": "Модель будет создана в Каталоге, без отметки «новая».",
+  "Loaded.": "Загружено.",
   "Narrower type, if it helps.": "Более узкий вид, если это полезно.",
   "Metal and its colour.": "Металл и его цвет.",
   "Fineness of the metal.": "Проба металла.",
@@ -238,7 +249,7 @@ const GUIDE_COLS = {
   certificate_no: ["Certificate number, if the piece has one.", "GIA 1234567890"],
   name_uz: ["Name of the piece in Uzbek.", "Oq oltin uzuk"],
   store: ["The store that receives the piece.", "Tashkent"],
-  status: ["Empty or «В наличии»: the piece is in the boutique. «В пути»: it is on its way. «Под заказ» is not available yet.", "В пути"],
+  status: ["Empty or «В наличии»: the piece is in the boutique. «В пути»: it is on its way. «Под заказ»: the design can be ordered (a design, not a piece). «Снят с заказа»: the design is taken off order.", "Под заказ"],
   shipment: ["The shipment the piece travels in, as the brand names it. Needed for a piece in transit without a serial number.", "ZZ-SHIP-0001"],
   shipped_on: ["The date the brand shipped the piece: a date cell, or text as DD.MM.YYYY.", "20.11.2026"],
   model_name: ["Name of the design, for a design the Catalogue does not have yet.", "Orbit ring"],
@@ -256,15 +267,17 @@ function importGuide(im) {
     el("summary", { text: tr("How to fill the file") }),
     el("ol", { id: "imp-guide-steps" },
       li(tr("Download the template and fill one row for each piece. Do not rename, move or delete the headings in row 1.")),
-      li(tr("Every row needs three cells: {h}. The serial number must be the one on the piece, and must not repeat within a brand. Only a piece in transit may leave it empty.", { h: UPLOAD_REQUIRED.join(", ") })),
+      li(tr("Every row needs three cells: {h}. The serial number must be the one on the piece, and must not repeat within a brand. Only a piece in transit and a to-order row may leave it empty.", { h: UPLOAD_REQUIRED.join(", ") })),
       li(tr("Columns A–AK are Colibri's own: fill them exactly as you do for Colibri today. Columns {a}–{b} are ours: the table below says what goes in each.", { a: first, b: last })),
       li(tr("Load the pieces into Colibri as usual. Here, a row for a new piece adds it to Stock when its design is already in the Catalogue, or when the row has a category to create the design; without a category, a piece of a new design appears once it is in Colibri, and its row waits for it until then. If Colibri refuses the file because of our columns, load a copy without columns {a}–{b} into Colibri.", { a: first, b: last })),
       li(tr("Choose the file here. You first see every row and what it will change; nothing is saved until you press Load."))),
     el("ul", { id: "imp-guide-rules" },
       li(tr("Unknown value: leave the cell empty or write TBD. An empty cell changes nothing.")),
-      li(tr("Status ({s}): leave it empty or write «В наличии» for a piece in the boutique, «В пути» for a piece on its way. «Под заказ» is not available yet.", { s: "Статус" })),
+      li(tr("Status ({s}): leave it empty or write «В наличии» for a piece in the boutique, «В пути» for a piece on its way, «Под заказ» to make a design orderable in the Catalogue, «Снят с заказа» to take it off order.", { s: "Статус" })),
+      li(tr("A to-order row («Под заказ») is a design, not a piece: no serial number, no shipment. The price ({price}) is optional; without it the design shows {pr}. The size ({size}) lists the sizes that can be ordered.", { price: "Цена продажи, долл", size: "Размер", pr: tr("Price on request") })),
+      li(tr("A file may carry at most 500 to-order rows («Под заказ» and «Снят с заказа»): split a longer list into several files.")),
       li(tr("A piece in transit may have no serial number yet: then the row needs its shipment ({sh}), and the piece gets a temporary number until it arrives and its serial is entered.", { sh: "Поставка" })),
-      li(tr("A design the Catalogue does not have is created from the row and marked new. It needs the category ({c}); the model name ({m}) and collection ({k}) are taken when given.", { c: "Категория", m: "Название модели", k: "Коллекция" })),
+      li(tr("A design the Catalogue does not have is created from the row and marked new. It needs the category ({c}); the model name ({m}) and collection ({k}) are taken when given. Designs created by to-order rows are not marked new.", { c: "Категория", m: "Название модели", k: "Коллекция" })),
       li(tr("If any row has an error, nothing is loaded from the file. Correct the rows marked as errors and choose the file again.")),
       li(tr("Supplier, contract, invoice, dates, customs declaration, HS code and ИКПУ never overwrite a value already on file: they fill empty fields only, and a different value is shown as a warning.")),
       li(tr("Pieces with the same supplier and invoice number go on one arrival document. HS code and ИКПУ are saved for the reference, so they apply to all its pieces.")),
@@ -346,8 +359,10 @@ async function importApply() {
     if (S.imp !== im || im.seq !== seq) return;
     const more = importSummaryLine(res.summary);
     Object.assign(im, { busy: null, res: null, rows: null, waiting: res.waiting,
+      // a file of to-order rows only: no "0 updated, 0 waiting", just what it did
       done: (res.summary.create ? tr("Loaded: {c} added, {u} updated, {p} waiting for their pieces.", { c: res.summary.create, u: res.summary.update, p: res.summary.pending })
-        : tr("Loaded: {u} updated, {p} waiting for their pieces.", { u: res.summary.update, p: res.summary.pending })) + (more ? " " + more + "." : "") });
+        : res.summary.update || res.summary.pending ? tr("Loaded: {u} updated, {p} waiting for their pieces.", { u: res.summary.update, p: res.summary.pending })
+        : tr("Loaded.")) + (more ? " " + more + "." : "") });
     if (res.summary.create || res.summary.repriced) { if (typeof loadList === "function") loadList(); if (typeof loadFacets === "function") loadFacets(); }
     if (res.waiting > 0) importRefreshWaiting();   // which rows wait, for the list under the message
   } catch (e) {
@@ -405,8 +420,11 @@ const IMPORT_ERR = {
   serial_ambiguous: () => tr("This serial number is on more than one piece in stock."),
   serial_other_reference: (e) => tr("This serial number is already on a piece with another reference ({r}).", { r: e.on_file }),
   // the status of the row, and a row without a serial (in transit), which cannot wait for Colibri
-  bad_status: () => tr("Status: write «В наличии», «В пути» or leave it empty."),
-  status_later: () => tr("\"To order\" is not available yet."),
+  bad_status: () => tr("Status: write «В наличии», «В пути», «Под заказ», «Снят с заказа» or leave it empty."),
+  order_has_serial: () => tr("A to-order row is a design, not a piece: leave the serial number empty."),
+  order_has_shipment: () => tr("A to-order row has no shipment."),
+  order_not_found: () => tr("This design is not in the Catalogue, so there is nothing to take off order."),
+  order_repeated: () => tr("This colour is named by more than one to-order row in the file."),
   no_shipment: () => tr("A piece in transit without a serial number needs its shipment (Поставка)."),
   temp_serial: () => tr("This is a temporary number, not a serial number. Leave the serial empty or enter the real one."),
   design_needs_category: () => tr("The Catalogue does not have this design yet. Fill in the category (Категория) to create it."),
@@ -430,7 +448,8 @@ const IMPORT_PENDING = {
 function importSummaryLine(s) {
   const n = (k) => Number(s && s[k]) || 0;
   return [n("in_transit") ? tr("In transit: {n}", { n: n("in_transit") }) : null, n("new_designs") ? tr("New designs: {n}", { n: n("new_designs") }) : null,
-    n("new_brands") ? tr("New brands: {n}", { n: n("new_brands") }) : null, n("arrived") ? tr("Arriving: {n}", { n: n("arrived") }) : null].filter(Boolean).join(" · ");
+    n("new_brands") ? tr("New brands: {n}", { n: n("new_brands") }) : null, n("arrived") ? tr("Arriving: {n}", { n: n("arrived") }) : null,
+    n("to_order") ? tr("To order: {n}", { n: n("to_order") }) : null, n("off_order") ? tr("Off order: {n}", { n: n("off_order") }) : null].filter(Boolean).join(" · ");
 }
 const RECEIPT_FIELD = { supplier: "Supplier", contract: "Contract", invoice_no: "Supplier invoice", invoice_date: "Invoice date", currency: "Currency",
   arrival_date: "Arrival date", customs_decl: "Customs declaration" };
@@ -456,10 +475,15 @@ function importPreview(im) {
   const s = im.res.summary;
   const card = (id, label, n, cls) => el("div", { class: "imp-card" + (cls ? " " + cls : ""), id: "imp-n-" + id },
     el("span", { class: "lbl", text: tr(label) }), el("span", { class: "tc-n num", text: String(n) }));
-  const nCreate = s.create || 0, toLoad = s.update + s.pending + nCreate;
+  const nCreate = s.create || 0, toLoad = s.update + s.pending + nCreate + (s.to_order || 0) + (s.off_order || 0);
   const rowText = (r) => {
     if (r.status === "error") return (r.errors || []).map((e) => (IMPORT_ERR[e.code] ? IMPORT_ERR[e.code](e) : e.code));
     const warn = (r.warnings || []).map((w) => (IMPORT_WARN[w.code] ? IMPORT_WARN[w.code](w) : w.code));
+    if (r.status === "order") return [blank(r.order_price_uzs) ? tr("Price on request") : tr("Order price {p}.", { p: fmtMoney(r.order_price_uzs) }),
+      blank(r.order_sizes) ? null : tr("Sizes to order: {s}", { s: r.order_sizes }),
+      r.new_design ? tr("The design will be created in the Catalogue, not marked new.") : null,
+      r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null];
+    if (r.status === "order_off") return [];
     if (r.status === "pending") return [tr(IMPORT_PENDING[r.reason] || "Not in stock yet. The row is kept and applied when the piece appears.")];
     if (r.status === "create") return [tr(r.state === "in_transit" ? "Will be added to Stock, in transit." : "Will be added to Stock."),
       r.serial_pending ? tr("No serial number yet: it gets a temporary number until it arrives.") : null,
@@ -470,7 +494,7 @@ function importPreview(im) {
     if (r.status === "same") return [tr("Already on file.")].concat(warn);
     return (r.arrives ? [tr("Arrived: the piece moves to In stock.")] : []).concat(priced, [importChangeWords(r.changes)], warn);
   };
-  const STATUS = { create: ["New piece", "info"], update: ["Will update", "info"], same: ["No change", "done"], pending: ["Waiting for the piece", "line"], error: ["Error", "alert"] };
+  const STATUS = { create: ["New piece", "info"], update: ["Will update", "info"], same: ["No change", "done"], pending: ["Waiting for the piece", "line"], order: ["To order", "info"], order_off: ["Off order", "line"], error: ["Error", "alert"] };
   return [
     el("p", { class: "small", id: "imp-file-name", text: tr("File: {f}", { f: im.file }) }),
     el("div", { class: "totals", id: "imp-summary" }, nCreate ? card("create", "New pieces", nCreate) : null, card("update", "Will update", s.update), card("same", "No change", s.same),
@@ -487,6 +511,6 @@ function importPreview(im) {
         el("td", { class: "serial" }, r.piece_id ? el("button", { type: "button", class: "linklike", onclick: () => openPiece(r.piece_id), text: r.serial || "—" }) : el("span", { text: r.serial || "—" })),
         el("td", { text: r.brand || "—" }), el("td", { text: r.article || "—" }),
         el("td", { class: "imp-res" }, el("span", { class: "tag " + STATUS[r.status][1], text: tr(STATUS[r.status][0]) }),
-          r.status === "create" && r.new_design ? el("span", { class: "tag info imp-new-design", text: tr("New design") }) : null,
+          (r.status === "create" || r.status === "order") && r.new_design ? el("span", { class: "tag info imp-new-design", text: tr("New design") }) : null,
           rowText(r).filter(Boolean).map((t) => el("span", { class: "imp-msg", text: t }))))))))];
 }

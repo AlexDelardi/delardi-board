@@ -227,7 +227,8 @@ The upload file for new arrivals. `rows`: `[{ row, colibri: { "<Colibri heading>
 supplier, contract, invoice_no, invoice_date, currency, arrival_date, customs_decl, brand_barcode, category, subcategory,
 metal, metal_purity, metal_weight_g, stones, certificate_no, name_uz, store } }]`, at most 2 000. Empty and `TBD` mean
 "not known"; dates are `YYYY-MM-DD`. Without `apply: true` nothing is written (preview). With it, the rows are loaded —
-unless any row is in error: then `409` and nothing is loaded.
+unless any row is in error: then `409` and nothing is loaded. At most 500 of the rows may be to-order rows (status
+«Под заказ» or «Снят с заказа»): more is `409` "The file has more than 500 to-order rows. Split it." (preview and load).
 →
 ```
 { applied, file_name, waiting,                       // waiting: rows on file whose piece is not in stock yet

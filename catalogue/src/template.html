@@ -245,7 +245,10 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 .stock.out { color: var(--muted); border: 1px solid var(--line); }
 .stock.transit { color: var(--warning); background: color-mix(in srgb, var(--warning) 12%, transparent); }
 .stock.transit::before { content: ""; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid currentColor; box-sizing: border-box; }
+.stock.order { color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, transparent); }
+.stock.order::before { content: ""; width: 6px; height: 6px; border-radius: 50%; border: 1.5px dashed currentColor; box-sizing: border-box; }
 .mp-transit { color: var(--warning); }
+.mp-order { color: var(--gold); }
 .card.out .ph, .card.out .nm, .card.out .mat, .card.out .price { opacity: .5; }
 .card.out { box-shadow: none; }
 .dots { display: flex; gap: 4px; margin-top: 4px; }
@@ -638,6 +641,8 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
   .ps-kind, .ps-specs { font-size: 9.5pt; color: #5B6478; }
   .ps-specs { color: #001A4A; }
   .ps-ref { font-size: 8.5pt; color: #8892A6; font-variant-numeric: tabular-nums; }
+  .ps-order { margin-left: 8pt; padding: 0 5pt; border: .6pt solid #001A4A; border-radius: 2pt; color: #001A4A; font-weight: 600; font-size: 7.5pt; letter-spacing: .04em; text-transform: uppercase; }
+  .ps-order-note { color: #001A4A; font-weight: 600; }
   .ps-side { text-align: right; align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; }
   .ps-no { font-size: 8.5pt; color: #8892A6; }
   .ps-price { font-size: 11.5pt; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }

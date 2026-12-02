@@ -109,6 +109,12 @@ const RU = {
   "In stock": "В наличии",
   "Sold out": "Нет в наличии",
   "In transit": "В пути",
+  "To order": "Под заказ",
+  "to order": "под заказ",
+  "Price on request": "Цена по запросу",
+  "Sizes to order: {s}": "Размеры под заказ: {s}",
+  "Can also be ordered": "Также можно заказать",
+  "sizes {s}": "размеры {s}",
   "{n} in transit": "{n} в пути",
   "Shipped {date}": "Отправлено {date}",
   "Price when it arrives": "Цена после поступления",
@@ -277,6 +283,16 @@ function fmtUZS(n) {
 }
 // Like fmtUZS but always shows the number (for filter pills), ignoring the hide-amounts toggle.
 const fmtAmt = (n) => Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " UZS");
+// What a design is on a card and in the page header: in stock, in transit, to order (marked, with nothing in stock or on its way) or sold out.
+// The same fields come on a colour (variant), so the design page asks it of a colour too.
+const availOf = (m) => (m.in_stock ? "in" : m.qty_transit > 0 ? "transit" : m.to_order ? "order" : "out");
+// A design to order shows its order price, or "Price on request" when it has none; the eye hides both like any price.
+function orderPriceLine(min, max) {
+  if (S.hide) return "•••";
+  if (!min && !max) return tr("Price on request");
+  if (!min || !max || min === max) return fmtUZS(min || max);
+  return tr("from {p}", { p: fmtUZS(min) });
+}
 function priceLine(m) {
   if (!m.price_min_uzs && !m.price_max_uzs) return "";
   if (S.hide) return "•••";
@@ -340,6 +356,17 @@ function parseHash() {
   const params = new URLSearchParams(qs || "");
   return { view: parts[0] || "start", arg: parts[1] || null, params };
 }
+// The availability a list shows when its address names none (owner, 2 Dec 2026): what is in the boutique, so the
+// Catalogue opens on the floor. A choice the person makes (the All / In stock switch, the Stock chips, taking the
+// pill off) holds for the session; a search with text looks in everything, so a reference not in stock is found.
+// Kept as the v2 word ("boutique"); v1 says "in" (in the boutique or in transit, as its In stock always has).
+const AVAIL_KEY = "cat_avail";
+const AVAIL_V1 = { all: "all", boutique: "in", transit: "transit", order: "order", out: "out" };
+const AVAIL_V2 = { all: "all", in: "boutique", transit: "transit", order: "order", out: "out" };
+function availPref() { try { const v = sessionStorage.getItem(AVAIL_KEY); return AVAIL_V1[v] ? v : null; } catch (e) { return null; } }
+function chooseAvail(v) { if (!AVAIL_V1[v]) return; try { sessionStorage.setItem(AVAIL_KEY, v); } catch (e) { /* private mode: the default stays */ } }
+const defaultAvail = (q) => (q ? "all" : availPref() || "boutique");
+const STOCK_WORD = { in: "In stock", transit: "In transit", order: "To order", out: "Sold out" };
 function listHash(f) {
   if (v2on()) return listHashV2(f);
   const p = new URLSearchParams();
@@ -348,7 +375,8 @@ function listHash(f) {
   for (const t of f.types || []) p.append("type", t);
   for (const c of f.collections || []) p.append("collection", c);
   for (const g of f.genders || []) p.append("gender", g);
-  if (f.stock && f.stock !== "all") p.set("stock", f.stock);
+  // an availability chosen (or named by the caller) goes in the address, "all" too; one left to the default does not
+  if (f.stock && f.stockSet !== false) p.set("stock", f.stock);
   if (f.q) p.set("q", f.q);
   if (f.pmin) p.set("pmin", f.pmin);
   if (f.pmax) p.set("pmax", f.pmax);
@@ -375,7 +403,8 @@ function filtersFrom(params) {
     types: params.getAll("type").filter((t) => TYPES[t]),
     collections: params.getAll("collection"),
     genders: params.getAll("gender").filter((g) => GENDERS[g]),
-    stock: ["in", "out", "transit"].includes(params.get("stock")) ? params.get("stock") : "all",
+    stock: ["in", "out", "transit", "order", "all"].includes(params.get("stock")) ? params.get("stock") : AVAIL_V1[defaultAvail(params.get("q"))],
+    stockSet: ["in", "out", "transit", "order", "all"].includes(params.get("stock")),
     q: params.get("q") || "",
     pmin: pr[0],
     pmax: pr[1],
@@ -668,7 +697,7 @@ function pageHead(title, sub, trail) {
 // A tile is a way in to what is on the floor: a brand, kind or collection with nothing in stock has none.
 // Its sold-out models are still found by search, and in a list set to "All".
 function tilesOrNone(tiles) {
-  return tiles.length ? el("div", { class: "tiles" }, tiles) : el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing in stock here.") }), el("p", {}, [el("a", { class: "btn", href: listHash({}), text: tr("See every model") })])]);
+  return tiles.length ? el("div", { class: "tiles" }, tiles) : el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing in stock here.") }), el("p", {}, [el("a", { class: "btn", href: listHash({ stock: "all" }), text: tr("See every model") })])]);
 }
 function renderBrands() {
   const brands = (S.ref && S.ref.brands) || [];
@@ -744,14 +773,15 @@ function renderCollections(brandSel) {
 }
 
 /* -------------------------------------------------------------------- list */
+const CARD_STOCK = { in: "In stock", transit: "In transit", order: "To order", out: "Sold out" };
 function card(m) {
   // v8 (26 Oct 2026): a model shipped by the brand but not in Colibri yet is "in transit", not sold out.
-  const transit = !m.in_stock && m.qty_transit > 0;
-  const out = !m.in_stock && !transit;
+  const avail = availOf(m);
+  const out = avail === "out";
   const dots = (m.colours && m.colours.length > 1) ? el("div", { class: "dots", "aria-label": tr("Colours") }, m.colours.map((c) => {
     const code = (c.colour_code || "").toUpperCase();
     const name = COLOUR_NAMES[code] ? COLOUR_NAMES[code][LANG === "ru" ? 1 : 0] : (c.colour_code || "");
-    return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (c.in_stock || c.qty_transit > 0 ? "" : " out"), title: name });
+    return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (c.in_stock || c.qty_transit > 0 || c.to_order ? "" : " out"), title: name });
   })) : null;
   const tbc = m.missing_crucial && m.missing_crucial.length;
   const link = el("a", { class: "card" + (out ? " out" : ""), href: "#/model/" + encodeURIComponent(m.model_id) }, [
@@ -765,8 +795,10 @@ function card(m) {
       el("div", { class: "ref", text: tr("Ref.") + " " + m.article }),
       dots,
       el("div", { class: "row" }, [
-        el("span", { class: "price", text: priceLine(m) }),
-        el("span", { class: "stock " + (out ? "out" : transit ? "transit" : "in"), text: out ? tr("Sold out") : transit ? tr("In transit") : tr("In stock") }),
+        avail === "order"
+          ? el("span", { class: "price", "data-order-price": "1", text: orderPriceLine(m.order_price_min_uzs, m.order_price_max_uzs) })
+          : el("span", { class: "price", text: priceLine(m) }),
+        el("span", { class: "stock " + avail, text: tr(CARD_STOCK[avail]) }),
       ]),
     ]),
   ]);
@@ -830,6 +862,7 @@ function listTitle(f) {
   if (f.q) return tr("Search: “{q}”", { q: f.q });
   if (f.stock === "in") return tr("Everything in stock");
   if (f.stock === "transit") return tr("In transit");
+  if (f.stock === "order") return tr("To order");
   return tr("Catalogue");
 }
 function renderList() {
@@ -837,7 +870,14 @@ function renderList() {
   const L = S.list || { f: v2 ? emptyV2() : filtersFrom(new URLSearchParams()), rows: null, total: 0 };
   const f = L.f;
   const title = v2 ? listTitleV2(f) : listTitle(f);
-  const set = (patch) => { S.list.keepScroll = true; go(listHash({ ...f, ...patch })); };
+  const set = (patch) => {
+    // a stock choice is the person's: it goes in the address and holds for the session
+    if ("stock" in patch || "availability" in patch) {
+      patch = { ...patch, stockSet: true, availSet: true };
+      chooseAvail("availability" in patch ? patch.availability : AVAIL_V2[patch.stock]);
+    }
+    S.list.keepScroll = true; go(listHash({ ...f, ...patch }));
+  };
   // Search in place: the address follows without filling the history.
   const q = el("input", { type: "search", value: f.q, placeholder: tr("Search in this list"), "aria-label": tr("Search in this list"), autocomplete: "off", enterkeyhint: "search",
     oninput: (e) => {
@@ -876,7 +916,7 @@ function renderList() {
   if (!L.rows) { out.push(el("div", { class: "cards" }, Array.from({ length: 8 }, () => el("div", { class: "skel" })))); return out; }
   if (!L.rows.length) {
     out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing matches.") }), el("div", { text: tr("Try fewer words, or take a filter off.") }),
-      n || f.q ? el("p", {}, [el("a", { class: "btn", href: listHash(v2 ? { availability: f.availability } : { stock: f.stock }), text: tr("Clear all") })]) : null]));
+      n || f.q ? el("p", {}, [el("a", { class: "btn", href: listHash(v2 ? { availability: f.availability, availSet: f.availSet } : { stock: f.stock, stockSet: f.stockSet }), text: tr("Clear all") })]) : null]));
     return out;
   }
   out.push(el("div", { class: "cards" }, L.rows.map(card)));
@@ -901,6 +941,7 @@ function renderList() {
 function pillsFor(f, set) {
   const p = [];
   const pill = (label, patch) => p.push(el("button", { class: "chip", type: "button", "aria-pressed": "true", onclick: () => set(patch) }, [label, el("span", { class: "x", "aria-hidden": "true", text: "×" })]));
+  if (f.stock && f.stock !== "all") pill(tr(STOCK_WORD[f.stock]), { stock: "all" });
   f.brands.forEach((b) => pill(b, { brands: f.brands.filter((x) => x !== b), collections: [] }));
   if (f.category) pill(catName(f.category), { category: null });
   f.types.forEach((t) => pill(typeName(t, true), { types: f.types.filter((x) => x !== t) }));
@@ -967,7 +1008,7 @@ function renderSheet() {
     el("header", {}, [el("h2", { text: tr("Filters") }), el("button", { class: "btn", type: "button", onclick: () => closeSheet(), text: tr("Close") })]),
     el("div", { class: "scroll" }, [
       el("div", { class: "phone-only" }, [grp(tr("Sort"), el("div", { class: "chiprow" }, SORTS.map(([k, l]) => chip(tr(l), f.sort === k, () => { f.sort = k; rerender(); }))))]),
-      grp(tr("Stock"), el("div", { class: "chiprow" }, [["all", "All"], ["in", "In stock"], ["transit", "In transit"], ["out", "Sold out"]].map(([k, l]) => chip(tr(l), f.stock === k, () => { f.stock = k; rerender(); })))),
+      grp(tr("Stock"), el("div", { class: "chiprow" }, [["all", "All"], ["in", "In stock"], ["transit", "In transit"], ["order", "To order"], ["out", "Sold out"]].map(([k, l]) => chip(tr(l), f.stock === k, () => { f.stock = k; f.stockSet = true; f.availChosen = true; rerender(); })))),
       grp(tr("Category"), el("div", { class: "chiprow" }, CAT_ORDER.filter((c) => by[c]).map((c) => chip(catName(c), f.category === c, () => {
         f.category = f.category === c ? null : c;
         f.types = f.types.filter((t) => !f.category || TYPES[t].cat === f.category); rerender();
@@ -995,7 +1036,7 @@ function renderSheet() {
     ]),
     el("footer", {}, [
       el("button", { class: "btn", type: "button", onclick: () => { S.sheet = { ...filtersFrom(new URLSearchParams()), q: f.q, sort: f.sort }; rerender(); }, text: tr("Clear all") }),
-      el("button", { class: "btn primary", type: "button", onclick: () => { const h = listHash(S.sheet); closeSheet(true, h); }, text: tr("Done") }),
+      el("button", { class: "btn primary", type: "button", onclick: () => { if (S.sheet.availChosen) chooseAvail(AVAIL_V2[S.sheet.stock]); const h = listHash(S.sheet); closeSheet(true, h); }, text: tr("Done") }),
     ]),
   ]);
   layer.append(el("div", { class: "sheet-scrim", onclick: () => closeSheet() }), sheet);
@@ -1069,13 +1110,13 @@ function applyTheme() {
      * matching is variant-consistent, done on the server;
      * the filter sheet shows live counts from the `facets` action, ruled-out
        options greyed, groups that do not apply hidden;
-     * availability (all/boutique/transit/out), stone presence (with/without/
+     * availability (all/boutique/transit/order/out), stone presence (with/without/
        unspecified), discrete case diameters and typed sizes replace the v1 stock
        toggle, no-stones box, case range and plain sizes.
    The v2 `list` returns matches as model ids only, so the display rows are hydrated
    through the v1 `list` (ids=…), reusing every card unchanged. */
 function v2on() { return !!(S.ref && S.ref.capabilities && S.ref.capabilities.filter_version === 2); }
-const AVAIL_NAMES = { all: ["All", "Все"], boutique: ["In stock", "В наличии"], transit: ["In transit", "В пути"], out: ["Sold out", "Нет в наличии"] };
+const AVAIL_NAMES = { all: ["All", "Все"], boutique: ["In stock", "В наличии"], transit: ["In transit", "В пути"], order: ["To order", "Под заказ"], out: ["Sold out", "Нет в наличии"] };
 const PRESENCE_NAMES = { with_stones: ["With stones", "С камнями"], without_stones: ["No stones", "Без камней"], unspecified: ["Unspecified", "Не указано"] };
 const nmL = (map, k) => (map[k] ? map[k][LANG === "ru" ? 1 : 0] : k);
 const V2_GROUP_ORDER = ["availability", "category", "types", "sizes", "brands", "collections", "materials", "stone_presence", "stone_types", "movements", "case_diameters_mm", "genders"];
@@ -1085,7 +1126,7 @@ S.sizeLabels = S.sizeLabels || {};
 function sizeLabel(sz) { return S.sizeLabels[sz] || tr("Size"); }
 
 function emptyV2() {
-  return { availability: "all", category: null, types: [], brands: [], collections: [], materials: [],
+  return { availability: "all", availSet: false, category: null, types: [], brands: [], collections: [], materials: [],
     stone_presence: null, stone_types: [], movements: [], case_diameters_mm: [], case_unspecified: false,
     sizes: [], genders: [], price_min_uzs: null, price_max_uzs: null, incomplete: false, q: "", sort: "newest" };
 }
@@ -1108,10 +1149,14 @@ function toV2(f) {
   o.incomplete = !!f.incomplete;
   o.price_min_uzs = f.price_min_uzs != null ? f.price_min_uzs : (f.pmin ? Math.round(f.pmin) : null);
   o.price_max_uzs = f.price_max_uzs != null ? f.price_max_uzs : (f.pmax ? Math.round(f.pmax) : null);
-  if (["all", "boutique", "transit", "out"].includes(f.availability)) o.availability = f.availability;
+  if (["all", "boutique", "transit", "order", "out"].includes(f.availability)) o.availability = f.availability;
   else if (f.stock === "in") o.availability = "boutique";
   else if (f.stock === "out") o.availability = "out";
   else if (f.stock === "transit") o.availability = "transit";
+  else if (f.stock === "order") o.availability = "order";
+  else if (f.stock === "all") o.availability = "all";
+  // named by the caller, or chosen: written in the address; else left to the default
+  o.availSet = f.availSet !== undefined ? !!f.availSet : f.stockSet !== undefined ? !!f.stockSet : (f.availability !== undefined || f.stock !== undefined);
   if (["with_stones", "without_stones", "unspecified"].includes(f.stone_presence)) o.stone_presence = f.stone_presence;
   else if (f.noStones) o.stone_presence = "without_stones";
   o.collections = (f.collections || []).map((c) => (c && typeof c === "object" ? { brand: c.brand, collection: c.collection }
@@ -1132,7 +1177,7 @@ function listHashV2(f) {
   for (const x of o.sizes) p.append("size", x);
   for (const n of o.case_diameters_mm) p.append("case", n);
   if (o.case_unspecified) p.set("casex", "1");
-  if (o.availability !== "all") p.set("avail", o.availability);
+  if (o.availSet) p.set("avail", o.availability);
   if (o.stone_presence) p.set("stonep", o.stone_presence);
   if (o.q) p.set("q", o.q);
   if (o.price_min_uzs) p.set("pmin", o.price_min_uzs);
@@ -1155,7 +1200,8 @@ function filtersFromV2(params) {
   o.sizes = params.getAll("size").filter((s) => SZ_RE.test(s));
   o.case_diameters_mm = params.getAll("case").map(Number).filter((n) => n >= 10 && n <= 70);
   o.case_unspecified = params.get("casex") === "1";
-  o.availability = ["boutique", "transit", "out"].includes(params.get("avail")) ? params.get("avail") : "all";
+  o.availSet = ["all", "boutique", "transit", "order", "out"].includes(params.get("avail"));
+  o.availability = o.availSet ? params.get("avail") : defaultAvail(params.get("q"));
   o.stone_presence = ["with_stones", "without_stones", "unspecified"].includes(params.get("stonep")) ? params.get("stonep") : null;
   o.q = params.get("q") || "";
   const num = (v) => { const n = Number(String(v || "").replace(/[^\d]/g, "")); return Number.isFinite(n) && n > 0 ? Math.round(n) : null; };
@@ -1214,6 +1260,7 @@ function listTitleV2(o) {
   if (o.q) return tr("Search: “{q}”", { q: o.q });
   if (o.availability === "boutique") return tr("Everything in stock");
   if (o.availability === "transit") return tr("In transit");
+  if (o.availability === "order") return tr("To order");
   return tr("Catalogue");
 }
 function pillsForV2(o, set) {
@@ -1261,7 +1308,7 @@ function v2IsSelected(o, key, value) {
   return (o[key] || []).includes(value);
 }
 function v2Toggle(o, key, value) {
-  if (key === "availability") { o.availability = value; return; }
+  if (key === "availability") { o.availability = value; o.availSet = true; o.availChosen = true; return; }
   if (key === "stone_presence") { o.stone_presence = o.stone_presence === value ? null : value; return; }
   if (key === "category") { o.category = o.category === value ? null : value; return; }
   if (key === "collections") {
@@ -1288,7 +1335,12 @@ async function fetchFacets() {
     if (token !== S.sheetSeq || !S.sheet) return;
     S.sheetF = d; S.sheetTotal = d.total || 0;
     for (const fct of d.facets || []) if (fct.key === "sizes") for (const op of fct.options) if (op.metadata && op.metadata.value) S.sizeLabels[op.value] = op.metadata.value;
-    if (d.normalised_filters) { const sort = S.sheet.sort; const o = emptyV2(); const n = d.normalised_filters; for (const k of Object.keys(o)) if (k in n && n[k] != null) o[k] = n[k]; o.sort = sort; S.sheet = o; }
+    if (d.normalised_filters) {
+      // the server's normal form of the filters; whether the availability was chosen is the page's own to keep
+      const { sort, availSet, availChosen } = S.sheet; const o = emptyV2(); const n = d.normalised_filters;
+      for (const k of Object.keys(o)) if (k in n && n[k] != null) o[k] = n[k];
+      Object.assign(o, { sort, availSet: !!availSet, availChosen: !!availChosen }); S.sheet = o;
+    }
     renderSheetV2();
   } catch (e) { /* keep the last good facets */ }
 }
@@ -1328,8 +1380,8 @@ function renderSheetV2() {
     el("header", {}, [el("h2", { text: tr("Filters") }), el("button", { class: "btn", type: "button", onclick: () => closeSheet(), text: tr("Close") })]),
     el("div", { class: "scroll" }, groups),
     el("footer", {}, [
-      el("button", { class: "btn", type: "button", onclick: () => { S.sheet = { ...emptyV2(), q: o.q, sort: o.sort }; queueFacets(); }, text: tr("Clear all") }),
-      el("button", { class: "btn primary", type: "button", onclick: () => { const h = listHashV2(S.sheet); closeSheet(true, h); }, text: doneLabel }),
+      el("button", { class: "btn", type: "button", onclick: () => { S.sheet = { ...emptyV2(), availability: defaultAvail(o.q), q: o.q, sort: o.sort }; queueFacets(); }, text: tr("Clear all") }),
+      el("button", { class: "btn primary", type: "button", onclick: () => { if (S.sheet.availChosen) chooseAvail(S.sheet.availability); const h = listHashV2(S.sheet); closeSheet(true, h); }, text: doneLabel }),
     ]),
   ]);
   layer.append(el("div", { class: "sheet-scrim", onclick: () => closeSheet() }), sheet);

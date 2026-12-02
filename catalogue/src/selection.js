@@ -69,6 +69,8 @@ Object.assign(RU, {
   "Size": "Размер",
   "Sizes": "Размеры",
   "Price on request": "Цена по запросу",
+  "Sizes to order": "Размеры под заказ",
+  "Items marked To order are made to order and are not in the boutique.": "Изделия с пометкой «Под заказ» изготавливаются под заказ, их нет в бутике.",
   "This piece is no longer in the catalogue.": "Этого изделия больше нет в каталоге.",
   "Watches & jewellery, Tashkent": "Часы и украшения, Ташкент",
   "{n} mm": "{n} мм",
@@ -164,17 +166,22 @@ function selLine(it) {
   if (!D || D.loading) return { it, loading: true };
   if (D.error || !D.data || !D.data.variants || !D.data.variants.length) return { it, error: (D && D.error) || tr("This piece is no longer in the catalogue."), again: !!D.again };
   const { model: m, variants, photos } = D.data;
-  const v = variants.find((x) => x.variant_id === it.v) || variants.find((x) => x.in_stock) || variants.find((x) => x.qty_transit > 0) || variants[0];
+  const v = variants.find((x) => x.variant_id === it.v) || variants.find((x) => x.in_stock) || variants.find((x) => x.qty_transit > 0) || variants.find((x) => x.to_order) || variants[0];
   const A = attrsFor(variants, v, m);
   const code = (v.colour_code || "").toUpperCase();
   const pieces = v.pieces || [];
-  const amounts = (it.v ? pieces : variants.flatMap((x) => (x.in_stock ? x.pieces || [] : []))).map((p) => p.price_uzs).filter(Boolean);
-  if (!amounts.length && v.price_uzs) amounts.push(v.price_uzs);
+  const state = availOf(v);
+  // a design to order is priced by its order price, or not at all
+  const amounts = state === "order" ? [v.order_price_uzs].filter(Boolean)
+    : (it.v ? pieces : variants.flatMap((x) => (x.in_stock ? x.pieces || [] : []))).map((p) => p.price_uzs).filter(Boolean);
+  if (!amounts.length && state !== "order" && v.price_uzs) amounts.push(v.price_uzs);
   const lo = amounts.length ? Math.min(...amounts) : null, hi = amounts.length ? Math.max(...amounts) : null;
   const gold = COLOUR_OF_CODE[code];
   const stones = m.category === "jewellery" ? ((m.stone_keys || []).length ? m.stone_keys.map((k) => nm(STONE_NAMES, k)).join(", ") : tr("No stones")) : null;
   const carat = A.total_stone_carat && (m.stone_keys || []).length ? withUnit("total_stone_carat", A.total_stone_carat.value) : null;
   const sizes = [...new Set(pieces.map((p) => p.size).filter(Boolean))];
+  // a design to order: its sizes to order (the upload's free text) stand where the sizes of pieces would be
+  const orderSizes = state === "order" && m.category !== "watch" && v.order_sizes ? String(v.order_sizes) : null;
   const shown = (photos || []).filter((p) => p.variant_id === v.variant_id || !p.variant_id);
   const photo = shown[0] || (photos || [])[0] || null;
   return {
@@ -185,10 +192,10 @@ function selLine(it) {
     ref: it.v ? v.variant_id : m.article,
     material: gold && it.v ? nm(METAL_NAMES, gold + "_gold") : cardMaterial(m),
     stones: [stones, carat].filter(Boolean).join(", ") || null,
-    size: m.category === "watch" ? (A.case_diameter_mm ? tr("{n} mm", { n: A.case_diameter_mm.value }) : null) : (sizes.length ? sizes.join(", ") : null),
-    sizeLabel: m.category === "watch" ? tr("Case diameter") : tr(sizes.length > 1 ? "Sizes" : "Size"),
+    size: m.category === "watch" ? (A.case_diameter_mm ? tr("{n} mm", { n: A.case_diameter_mm.value }) : null) : orderSizes || (sizes.length ? sizes.join(", ") : null),
+    sizeLabel: m.category === "watch" ? tr("Case diameter") : orderSizes ? tr("Sizes to order") : tr(sizes.length > 1 ? "Sizes" : "Size"),
     lo, hi,
-    state: v.in_stock ? "in" : v.qty_transit > 0 ? "transit" : "out",
+    state,
     photo: photo ? photoUrl(photo.path_thumb || photo.path_full) : null,
     photoBig: photo ? photoUrl(photo.path_full || photo.path_thumb) : null,
     href: "#/model/" + encodeURIComponent(m.model_id) + (it.v ? "?v=" + encodeURIComponent(it.v) : ""),
@@ -216,7 +223,7 @@ function selTotal(lines) {
   const sum = priced.reduce((a, L) => a + L.lo, 0), net = priced.reduce((a, L) => a + netOf(L), 0);
   return { sum, net, off: sum - net, from: priced.some((L) => L.lo !== L.hi) || priced.length < lines.filter((L) => !L.error && !L.loading).length, n: priced.length };
 }
-const STATE_WORD = { in: "In stock", transit: "In transit", out: "Sold out" };
+const STATE_WORD = { in: "In stock", transit: "In transit", order: "To order", out: "Sold out" };
 const today = () => new Date().toLocaleDateString(LOC(), { day: "numeric", month: "long", year: "numeric" });
 
 /* ---------------------------------------------------------------- the page */
@@ -331,12 +338,13 @@ function selMessage(lines, showPrices) {
   good.forEach((L, i) => {
     out.push((i + 1) + ". " + L.brand + " · " + L.title);
     out.push("   " + [L.kind, L.material, L.stones, L.size ? L.sizeLabel + " " + L.size : null].filter(Boolean).join(" · "));
-    out.push("   " + tr("Ref.") + " " + L.ref + (showPrices ? " · " + selPrice(L, true) + (discOf(L) ? " − " + pctText(discOf(L)) + " = " + selNetPrice(L) : "") : ""));
+    out.push("   " + tr("Ref.") + " " + L.ref + (L.state === "order" ? " · " + tr("To order") : "") + (showPrices ? " · " + selPrice(L, true) + (discOf(L) ? " − " + pctText(discOf(L)) + " = " + selNetPrice(L) : "") : ""));
   });
   const tot = selTotal(good);
   if (showPrices && tot.n && (tot.n > 1 || tot.off)) out.push("", tr(tot.from ? "Total, from" : "Total") + ": " + fmtAmt(tot.sum));
   if (showPrices && tot.off) out.push(tr("Discount") + ": − " + fmtAmt(tot.off), tr(tot.from ? "With the discount, from" : "With the discount") + ": " + fmtAmt(tot.net));
   if (showPrices && tot.n) out.push("", tr(tot.off ? "Prices and the discount are indicative only and are confirmed at the boutique." : "Prices are indicative only and are confirmed at the boutique."));
+  if (good.some((L) => L.state === "order")) { if (!(showPrices && tot.n)) out.push(""); out.push(tr("Items marked To order are made to order and are not in the boutique.")); }
   out.push("", BOUTIQUE.name + " · " + BOUTIQUE.address[LANG === "ru" ? 1 : 0], BOUTIQUE.web + " · Telegram " + BOUTIQUE.telegram);
   if (S.session && S.session.name) out.push(S.session.name);
   return out.join("\n");
@@ -419,7 +427,8 @@ function buildPrintSheet(lines, opts) {
   const tot = selTotal(good);
   const disc = opts.prices && tot.off > 0;
   const off = tot.off;
-  host.append(
+  // a part the sheet leaves out (no prices, no discount) is null: append() would print it as the word "null"
+  host.append(...[
     el("header", { class: "ps-head" }, [
       el("img", { class: "ps-mark", src: WORDMARK_NAVY, alt: "Delardi", loading: "eager", decoding: "sync" }),
       el("div", { class: "ps-where" }, [el("div", { text: BOUTIQUE.name }), el("div", { text: BOUTIQUE.address[LANG === "ru" ? 1 : 0] }), el("div", { text: BOUTIQUE.web + " · Telegram " + BOUTIQUE.telegram })]),
@@ -436,7 +445,7 @@ function buildPrintSheet(lines, opts) {
         el("div", { class: "ps-name", text: L.title }),
         el("div", { class: "ps-kind", text: L.kind }),
         el("div", { class: "ps-specs", text: [L.material, L.stones, L.size ? L.sizeLabel + " " + L.size : null].filter(Boolean).join(" · ") }),
-        el("div", { class: "ps-ref", text: tr("Ref.") + " " + L.ref }),
+        el("div", { class: "ps-ref" }, [tr("Ref.") + " " + L.ref, L.state === "order" ? el("span", { class: "ps-order", text: tr("To order") }) : null]),
       ]),
       el("div", { class: "ps-side" }, [el("div", { class: "ps-no", text: String(i + 1) }), opts.prices ? el("div", { class: "ps-prices" }, [
         discOf(L) ? el("div", { class: "ps-was" }, [el("s", { text: selPrice(L, true) }), el("span", { text: " −" + pctText(discOf(L)) })]) : null,
@@ -452,8 +461,9 @@ function buildPrintSheet(lines, opts) {
         S.session && S.session.name ? el("span", { class: "ps-by", text: tr("Prepared by {who}", { who: S.session.name }) }) : null,
         opts.prices ? el("span", { class: "ps-indicative", text: tr(disc ? "Prices and the discount are indicative only and are confirmed at the boutique." : "Prices are indicative only and are confirmed at the boutique.") }) : null,
         opts.prices ? el("span", { text: tr("Prices in UZS, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.", { date: today() }) }) : null,
+        good.some((L) => L.state === "order") ? el("span", { class: "ps-order-note", text: tr("Items marked To order are made to order and are not in the boutique.") }) : null,
       ]),
     ]),
-  );
+  ].filter(Boolean));
 }
 S.cart = cartLoad();
