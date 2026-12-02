@@ -58,6 +58,8 @@ function build() {
   // ZZ0005: shipped (in transit) and also orderable
   zz("ZZ0005", { qty_transit: 2, order_price_min_uzs: 8_000_000, order_price_max_uzs: 8_000_000, order_sizes: "50-60" });
   for (const m of models) m.avail_rank = m.in_stock ? 0 : m.qty_transit > 0 ? 1 : m.to_order ? 2 : 3;
+  // the price a design is listed and sorted by (cat_models.list_price_*): its order price when it can only be ordered
+  for (const m of models) { const o = m.avail_rank === 2; m.list_price_min_uzs = o ? m.order_price_min_uzs : m.price_min_uzs; m.list_price_max_uzs = o ? m.order_price_max_uzs : m.price_max_uzs; }
   for (const m of models) m._search = [m.model_id, m.article, m.brand, m.collection, m.model_name, m.material, m.retail_category, m.category, `SN${m.model_id}`].join(" ").toLowerCase();
   return models;
 }
@@ -141,8 +143,8 @@ function matchV2(m, F, skip) {
     if (!(okNum || okUns)) return false;
   }
   if (on("sizes") && F.sizes.length && !sizesOf(m).some((s) => F.sizes.includes(s))) return false;
-  if (F.price_min_uzs != null && m.price_max_uzs < F.price_min_uzs) return false;
-  if (F.price_max_uzs != null && m.price_min_uzs > F.price_max_uzs) return false;
+  if (F.price_min_uzs != null && !(m.list_price_max_uzs >= F.price_min_uzs)) return false;
+  if (F.price_max_uzs != null && !(m.list_price_min_uzs <= F.price_max_uzs)) return false;
   if (F.incomplete && !(m.missing_crucial || []).length) return false;
   if (F.q) { const ws = F.q.toLowerCase().split(/\s+/).filter(Boolean); if (!ws.every((w) => m._search.includes(w))) return false; }
   return true;
@@ -150,8 +152,8 @@ function matchV2(m, F, skip) {
 const V2CMP = {
   newest: (x, y) => (x.avail_rank - y.avail_rank) || (y.qty_transit - x.qty_transit) || (y.latest_arrival_year - x.latest_arrival_year) || x.brand.localeCompare(y.brand) || x.model_id.localeCompare(y.model_id),
   brand: (x, y) => x.brand.localeCompare(y.brand) || x.model_id.localeCompare(y.model_id),
-  price_asc: (x, y) => (x.price_min_uzs ?? Infinity) === (y.price_min_uzs ?? Infinity) ? 0 : (x.price_min_uzs ?? Infinity) < (y.price_min_uzs ?? Infinity) ? -1 : 1,
-  price_desc: (x, y) => (y.price_max_uzs ?? -1) - (x.price_max_uzs ?? -1),
+  price_asc: (x, y) => (x.list_price_min_uzs ?? Infinity) === (y.list_price_min_uzs ?? Infinity) ? 0 : (x.list_price_min_uzs ?? Infinity) < (y.list_price_min_uzs ?? Infinity) ? -1 : 1,
+  price_desc: (x, y) => (y.list_price_max_uzs ?? -1) - (x.list_price_max_uzs ?? -1),
   reference: (x, y) => x.model_id.localeCompare(y.model_id), completeness: (x, y) => x.completeness - y.completeness,
 };
 function v2list(b) {
@@ -205,7 +207,7 @@ function v2facets(b) {
   return { filter_version: 2, total: base(null).length, facets, adjustments: [], revision: "0".repeat(32), normalised_filters: F };
 }
 const arr = (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
-const strip = ({ _search, arrival_years, brand_raw, ...m }) => m;
+const strip = ({ _search, arrival_years, brand_raw, list_price_min_uzs, list_price_max_uzs, ...m }) => m;
 function list(b) {
   let r = MODELS.slice();
   const brands = arr(b.brands); if (brands.length) r = r.filter((m) => brands.includes(m.brand));
@@ -218,8 +220,8 @@ function list(b) {
   if (b.stock === "order") r = r.filter((m) => m.to_order);
   if (b.stock === "transit") r = r.filter((m) => m.qty_transit > 0);
   if (b.incomplete) r = r.filter((m) => m.missing_crucial.length);
-  if (b.price_min) r = r.filter((m) => m.price_max_uzs >= b.price_min);
-  if (b.price_max) r = r.filter((m) => m.price_min_uzs <= b.price_max);
+  if (b.price_min) r = r.filter((m) => m.list_price_max_uzs >= b.price_min);
+  if (b.price_max) r = r.filter((m) => m.list_price_min_uzs <= b.price_max);
   const ms = arr(b.metals); if (ms.length) r = r.filter((m) => m.metal_keys.some((k) => ms.includes(k)));
   const ss = arr(b.stones); if (ss.length) r = r.filter((m) => m.stone_keys.some((k) => ss.includes(k)));
   if (b.no_stones) r = r.filter((m) => !m.stone_keys.length);
@@ -233,8 +235,8 @@ function list(b) {
   const cmp = {
     newest: (x, y) => (x.avail_rank - y.avail_rank) || (y.qty_transit - x.qty_transit) || (y.latest_arrival_year - x.latest_arrival_year) || x.brand.localeCompare(y.brand) || x.model_id.localeCompare(y.model_id),
     brand: (x, y) => x.brand.localeCompare(y.brand) || x.model_id.localeCompare(y.model_id),
-    price_asc: (x, y) => (x.price_min_uzs ?? Infinity) === (y.price_min_uzs ?? Infinity) ? 0 : (x.price_min_uzs ?? Infinity) < (y.price_min_uzs ?? Infinity) ? -1 : 1,
-  price_desc: (x, y) => (y.price_max_uzs ?? -1) - (x.price_max_uzs ?? -1),
+    price_asc: (x, y) => (x.list_price_min_uzs ?? Infinity) === (y.list_price_min_uzs ?? Infinity) ? 0 : (x.list_price_min_uzs ?? Infinity) < (y.list_price_min_uzs ?? Infinity) ? -1 : 1,
+  price_desc: (x, y) => (y.list_price_max_uzs ?? -1) - (x.list_price_max_uzs ?? -1),
     reference: (x, y) => x.model_id.localeCompare(y.model_id), completeness: (x, y) => x.completeness - y.completeness,
   }[s];
   r.sort(cmp);

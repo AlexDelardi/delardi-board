@@ -11,6 +11,8 @@
 --       for the whole-catalogue v2 facet rebuild cross the JIT thresholds, and compiling took 2-3 s of a 3-5 s load
 --       on the measured catalogue, for queries that run in well under a second. Results (plan, preview rows, summary,
 --       errors) are unchanged.
+--   F3. cat_models.list_price_min_uzs / list_price_max_uzs (order prices for a design to order, piece prices
+--       otherwise), kept by a row trigger and backfilled: catalogue-api's v1 price filter and sorts read them.
 
 -- F2. The design lookup's indexes: exactly the expressions stk_row_design compares.
 create index if not exists cat_models_design_key
@@ -116,6 +118,29 @@ create or replace function public.cat_rebuild_facets() returns void
 language sql security definer set search_path = public as $$ select public.cat_rebuild_facets(null::text[]); $$;
 create or replace function public.cat_rebuild_search() returns void
 language sql security definer set search_path = public as $$ select public.cat_rebuild_search(null::text[]); $$;
+
+-- F3. The price a design is listed and sorted by in the old (v1) engine: cat_models.list_price_min_uzs /
+--     list_price_max_uzs are the order prices of a design to order with nothing in the boutique or in transit
+--     (avail_rank 2), and the piece prices (price_min_uzs / price_max_uzs) otherwise. Plain columns kept by a row
+--     trigger, so every writer keeps them (cat_refresh_to_order and cat_refresh_stock set the rank and prices; a
+--     Catalogue load and its copies write whole rows); backfilled here. catalogue-api's v1 price filter and price sorts
+--     read them.
+alter table public.cat_models add column list_price_min_uzs bigint, add column list_price_max_uzs bigint;
+comment on column public.cat_models.list_price_min_uzs is 'Price the design is listed by: order_price_min_uzs when avail_rank = 2, else price_min_uzs (trigger cat_models_list_price).';
+comment on column public.cat_models.list_price_max_uzs is 'Price the design is listed by: order_price_max_uzs when avail_rank = 2, else price_max_uzs (trigger cat_models_list_price).';
+create function public.cat_models_list_price() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  new.list_price_min_uzs := case when new.avail_rank = 2 then new.order_price_min_uzs else new.price_min_uzs end;
+  new.list_price_max_uzs := case when new.avail_rank = 2 then new.order_price_max_uzs else new.price_max_uzs end;
+  return new;
+end $$;
+revoke execute on function public.cat_models_list_price() from public, anon, authenticated;
+-- after cat_models_is_new_default (triggers fire in name order), which sets avail_rank on an insert without it
+create trigger cat_models_list_price before insert or update of price_min_uzs, price_max_uzs, order_price_min_uzs, order_price_max_uzs,
+  avail_rank, list_price_min_uzs, list_price_max_uzs on public.cat_models
+  for each row execute function public.cat_models_list_price();
+update public.cat_models set list_price_min_uzs = null where true;   -- the trigger fills both
 
 -- stk_import (20261207_ord_2_fill_card.sql's text, in full) with the fixes of this wave (F2: design found once, the
 -- 500-row cap, the scoped search and facet rebuilds).

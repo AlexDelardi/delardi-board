@@ -2,7 +2,8 @@
 -- Invented fixtures (brands "Zz Fixbrand…", references ZZ-FIX-*, serials ZZ.FIX.*, user "ZZ Fixer"). Rolled back.
 begin;
 do $$
-declare res jsonb; f jsonb; v_rows jsonb; v_plan text; v_err text;
+declare res jsonb; f jsonb; v_rows jsonb; v_plan text; v_err text; ids text[]; ids2 text[];
+  v2base constant jsonb := '{"category":null,"types":[],"brands":["Zz Fixprice"],"collections":[],"availability":"all","materials":[],"stone_types":[],"stone_presence":null,"movements":[],"case_diameters_mm":[],"case_unspecified":false,"sizes":[],"genders":[],"price_min_uzs":null,"price_max_uzs":null,"q":"","incomplete":false}'::jsonb;
 begin
   insert into board_users(name, signin_hash, can_view_stock, can_manage_stock) values ('ZZ Fixer', 'not-a-real-hash-ord-t3b', true, true);
 
@@ -63,6 +64,53 @@ begin
   perform cat_rebuild_search(); perform cat_rebuild_facets();
   assert (select search_text like '%zz-fix-a%' and metal_keys = '{white_gold}' from cat_models where model_id = 'ZZ-FIX-A'),
          format('F2: the no-argument rebuilds still reach every design: %s', (select to_jsonb(m) - 'search_text' from cat_models m where model_id = 'ZZ-FIX-A'));
+
+  -- F3. cat_models.list_price_min_uzs / list_price_max_uzs: the order prices for a design to order (avail_rank 2), the
+  --     piece prices otherwise; the v1 price filter and price sorts read them, and agree with the v2 engine.
+  --     P1 a piece in stock 5 000 000; P2 to order, 8 000 000; P3 to order, price on request; P4 sold out, last price 3 000 000
+  insert into cat_models(model_id, article, brand, category, retail_category, in_stock, model_name, price_min_uzs, price_max_uzs)
+    values ('ZZ-FIX-P1', 'ZZ-FIX-P1', 'Zz Fixprice', 'jewellery', 'ring', false, 'Zz P1', null, null),
+           ('ZZ-FIX-P2', 'ZZ-FIX-P2', 'Zz Fixprice', 'jewellery', 'ring', false, 'Zz P2', null, null),
+           ('ZZ-FIX-P3', 'ZZ-FIX-P3', 'Zz Fixprice', 'jewellery', 'ring', false, 'Zz P3', null, null),
+           ('ZZ-FIX-P4', 'ZZ-FIX-P4', 'Zz Fixprice', 'jewellery', 'ring', false, 'Zz P4', 3000000, 3000000);
+  insert into cat_variants(variant_id, model_id, colour_code, in_stock, sort_order, price_uzs)
+    values ('ZZ-FIX-P1-WG', 'ZZ-FIX-P1', 'WG', false, 1, null), ('ZZ-FIX-P2-WG', 'ZZ-FIX-P2', 'WG', false, 1, null),
+           ('ZZ-FIX-P3-WG', 'ZZ-FIX-P3', 'WG', false, 1, null), ('ZZ-FIX-P4-WG', 'ZZ-FIX-P4', 'WG', false, 1, 3000000);
+  insert into ops_pieces(store_id, brand, serial, article, model_id, variant_id, state, price_uzs)
+    values (1, 'Zz Fixprice', 'ZZ.FIX.P1', 'ZZ-FIX-P1', 'ZZ-FIX-P1', 'ZZ-FIX-P1-WG', 'in_stock', 5000000);
+  update cat_variants set to_order = true, order_price_uzs = case variant_id when 'ZZ-FIX-P2-WG' then 8000000 end
+   where variant_id in ('ZZ-FIX-P2-WG', 'ZZ-FIX-P3-WG');
+  perform cat_refresh_to_order(array['ZZ-FIX-P2', 'ZZ-FIX-P3']);
+  perform cat_rebuild_facets_v2();
+  assert (select jsonb_object_agg(model_id, jsonb_build_array(list_price_min_uzs, list_price_max_uzs)) from cat_models where brand = 'Zz Fixprice')
+         = '{"ZZ-FIX-P1":[5000000,5000000],"ZZ-FIX-P2":[8000000,8000000],"ZZ-FIX-P3":[null,null],"ZZ-FIX-P4":[3000000,3000000]}'::jsonb,
+         format('F3: list prices: %s', (select jsonb_object_agg(model_id, jsonb_build_array(list_price_min_uzs, list_price_max_uzs)) from cat_models where brand = 'Zz Fixprice'));
+  -- the v1 filter (catalogue-api: list_price_max_uzs >= from, list_price_min_uzs <= to) around the order price
+  ids := array(select model_id from cat_models where brand = 'Zz Fixprice' and list_price_max_uzs >= 7500000 and list_price_min_uzs <= 8500000);
+  assert ids = array['ZZ-FIX-P2'], format('F3: v1 price range finds the design to order: %s', ids);
+  res := cat_filter_v2(jsonb_build_object('action', 'list', 'filters', v2base || '{"price_min_uzs":7500000,"price_max_uzs":8500000}', 'sort', 'brand', 'limit', 60, 'offset', 0));
+  ids2 := array(select e->>'model_id' from jsonb_array_elements(res->'rows') e);
+  assert ids2 = array['ZZ-FIX-P2'], format('F3: v2 price range finds it too: %s', ids2);
+  -- the same order in both engines (v1: catalogue-api's SORTS)
+  ids := array(select model_id from cat_models where brand = 'Zz Fixprice' order by list_price_min_uzs asc nulls last, model_id asc);
+  res := cat_filter_v2(jsonb_build_object('action', 'list', 'filters', v2base, 'sort', 'price_asc', 'limit', 60, 'offset', 0));
+  ids2 := array(select e->>'model_id' from jsonb_array_elements(res->'rows') e);
+  assert ids = array['ZZ-FIX-P4', 'ZZ-FIX-P1', 'ZZ-FIX-P2', 'ZZ-FIX-P3'] and ids2 = ids, format('F3: price ascending, v1 %s, v2 %s', ids, ids2);
+  ids := array(select model_id from cat_models where brand = 'Zz Fixprice' order by list_price_max_uzs desc nulls last, model_id asc);
+  res := cat_filter_v2(jsonb_build_object('action', 'list', 'filters', v2base, 'sort', 'price_desc', 'limit', 60, 'offset', 0));
+  ids2 := array(select e->>'model_id' from jsonb_array_elements(res->'rows') e);
+  assert ids = array['ZZ-FIX-P2', 'ZZ-FIX-P1', 'ZZ-FIX-P4', 'ZZ-FIX-P3'] and ids2 = ids, format('F3: price descending, v1 %s, v2 %s', ids, ids2);
+  -- the first piece of P2 arrives: its list price is the piece's (cat_refresh_stock); the mark comes off P3: no price
+  insert into ops_pieces(store_id, brand, serial, article, model_id, variant_id, state, price_uzs)
+    values (1, 'Zz Fixprice', 'ZZ.FIX.P2', 'ZZ-FIX-P2', 'ZZ-FIX-P2', 'ZZ-FIX-P2-WG', 'in_stock', 9000000);
+  assert (select list_price_min_uzs = 9000000 and list_price_max_uzs = 9000000 from cat_models where model_id = 'ZZ-FIX-P2'), 'F3: a piece arrives: the piece price';
+  update cat_variants set to_order = false where variant_id = 'ZZ-FIX-P3-WG';
+  perform cat_refresh_to_order(array['ZZ-FIX-P3']);
+  assert (select list_price_min_uzs is null from cat_models where model_id = 'ZZ-FIX-P3'), 'F3: off order: no list price';
+  -- a design written whole (a Catalogue load's copy) gets its list price from its own columns
+  insert into cat_models(model_id, article, brand, category, retail_category, in_stock, price_min_uzs, price_max_uzs, list_price_min_uzs)
+    values ('ZZ-FIX-P5', 'ZZ-FIX-P5', 'Zz Fixprice', 'jewellery', 'ring', false, 4000000, 4000000, 1);
+  assert (select list_price_min_uzs = 4000000 from cat_models where model_id = 'ZZ-FIX-P5'), 'F3: list price follows the row, whatever is written';
 end $$;
 select 'ord_t3b_review_fixes ok' as result;
 rollback;

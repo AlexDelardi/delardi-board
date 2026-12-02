@@ -283,6 +283,16 @@ const settle = (page) => page.waitForTimeout(150);
     await page.click(".sheet .grp:has-text('Stock') .chip:has-text('To order')"); await page.click(".sheet footer .btn.primary");
     await page.waitForFunction(() => location.hash.includes("stock=order")); await page.waitForSelector(".cards .card");
     ok(log.at(-1).stock === "order", "the To order chip sends stock order", log.at(-1));
+    // F3: the v1 price filter and price sorts read the order price of a design to order (no piece)
+    {
+      const ids = () => page.$$eval(".cards .card", (ns) => ns.map((n) => n.getAttribute("href").split("/").pop()));
+      await page.goto(PAGE + "#/list?pmin=7500000&pmax=8500000"); await page.waitForSelector(".cards .card");
+      ok(log.at(-1).price_min === 7500000 && (await ids()).includes("ZZ0001") && !(await ids()).includes("ZZ0002"), "v1: a price range around its order price finds a design to order", [log.at(-1), await ids()]);
+      await page.goto(PAGE + "#/list?stock=order&sort=price_asc"); await page.waitForSelector(".cards .card");
+      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0001", "ZZ0004", "ZZ0003", "ZZ0002", "ZZ0005"]), "v1: price ascending places a design to order by its order price", await ids());
+      await page.goto(PAGE + "#/list?stock=order&sort=price_desc"); await page.waitForSelector(".cards .card");
+      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0003", "ZZ0004", "ZZ0001", "ZZ0002", "ZZ0005"]), "v1: price descending likewise", await ids());
+    }
     // the cards
     const zc = (id) => ".card[href='#/model/" + id + "']";
     ok((await page.textContent(zc("ZZ0001") + " .stock.order")) === "To order" && !(await page.getAttribute(zc("ZZ0001"), "class")).includes("out"), "a marked design with nothing in stock reads To order, not greyed");
@@ -705,6 +715,14 @@ const settle = (page) => page.waitForTimeout(150);
     await page.goto(PAGE + "#/list?avail=order"); await page.waitForSelector(".cards .card");
     await page.click(".top .lang button:has-text('RU')"); await settle(page);
     ok(await count(page, ".pills .chip:has-text('Под заказ')") === 1, "v2: the pill in Russian");
+    // F3: the same price order in both engines
+    {
+      const ids = () => page.$$eval(".cards .card", (ns) => ns.map((n) => n.getAttribute("href").split("/").pop()));
+      await page.goto(PAGE + "#/list?pmin=7500000&pmax=8500000"); await page.waitForSelector(".cards .card");
+      ok((await ids()).includes("ZZ0001") && !(await ids()).includes("ZZ0002"), "v2: a price range around its order price finds a design to order", await ids());
+      await page.goto(PAGE + "#/list?avail=order&sort=price_asc"); await page.waitForSelector(".cards .card");
+      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0001", "ZZ0004", "ZZ0003", "ZZ0002", "ZZ0005"]), "v2: price ascending, as the old engine", await ids());
+    }
     await page.click(".top .lang button:has-text('EN')"); await settle(page);
 
     // case size shows for watches, not for rings

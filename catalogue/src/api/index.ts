@@ -64,6 +64,9 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 // request), the colours carry to_order, order_price_uzs and order_sizes, and the colour dots carry to_order.
 // stock = "order" lists the marked designs; stock = "out" leaves them out; "newest" sorts by avail_rank (in stock,
 // in transit, to order, the rest) before the arrival date.
+// (2 Dec 2026, still v19) The price filter and the price sorts read cat_models.list_price_min_uzs / list_price_max_uzs:
+// the order prices of a design to order with nothing in the boutique or in transit, the piece prices otherwise (kept
+// by a trigger, migration 20261207_ord_3b_review_fixes.sql), so a design to order is found and sorted by its order price.
 //
 // The source lives in the repository at catalogue/src/api/index.ts and is kept
 // identical to the deployed function.
@@ -93,8 +96,8 @@ const SORTS: Record<string, string> = {
   // v7 (27 Nov 2026): by the real arrival date of the pieces in stock (cat_refresh_arrival_dates), then the year.
   newest: "avail_rank.asc,latest_arrival_date.desc.nullslast,latest_arrival_year.desc.nullslast,brand.asc,model_id.asc",
   brand: "brand.asc,collection.asc.nullslast,model_name.asc.nullslast,model_id.asc",
-  price_asc: "price_min_uzs.asc.nullslast,model_id.asc",
-  price_desc: "price_max_uzs.desc.nullslast,model_id.asc",
+  price_asc: "list_price_min_uzs.asc.nullslast,model_id.asc",
+  price_desc: "list_price_max_uzs.desc.nullslast,model_id.asc",
   reference: "model_id.asc",
   completeness: "completeness.asc,model_id.asc",
 };
@@ -280,8 +283,9 @@ function listFilters(body: Record<string, unknown>): string[] {
   if (stock === "transit") f.push("qty_transit=gt.0");
   if (body.incomplete === true) f.push("missing_crucial=neq.{}");
   const pmin = Number(body.price_min), pmax = Number(body.price_max);
-  if (Number.isFinite(pmin) && pmin > 0) f.push(`price_max_uzs=gte.${Math.trunc(pmin)}`);
-  if (Number.isFinite(pmax) && pmax > 0) f.push(`price_min_uzs=lte.${Math.trunc(pmax)}`);
+  // the price a design is listed by: its order price when it can only be ordered (list_price_*, v19)
+  if (Number.isFinite(pmin) && pmin > 0) f.push(`list_price_max_uzs=gte.${Math.trunc(pmin)}`);
+  if (Number.isFinite(pmax) && pmax > 0) f.push(`list_price_min_uzs=lte.${Math.trunc(pmax)}`);
   // v2: facets read from the attributes at load time.
   const metals = listOf(body.metals, METALS, "metal");
   if (metals.length) f.push(`metal_keys=ov.${encodeURIComponent("{" + metals.join(",") + "}")}`);
