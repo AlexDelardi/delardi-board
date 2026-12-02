@@ -123,6 +123,7 @@ let failNext = null;
 let imported, waitingRows;   // import: pieces already loaded from a file, rows waiting for their piece   // an action name: its next call answers 500 once
 let refundSales = {};
 let tempSerial = 0;   // ops_temp_serial_seq
+let orderMarks = new Map();   // import: brand|reference|colour code -> the mark a load set ([price, sizes] as JSON), or "off"
 const delay = {};   // test hook: delay.<action> = ms the answer is held back
 
 function iso(day, hour) {   // a fixed day in 2026, UTC
@@ -211,7 +212,7 @@ function reset() {
   sessions = {};
   calls = [];
   failNext = null;
-  imported = new Set(); waitingRows = new Map(); tempSerial = 0;
+  imported = new Set(); waitingRows = new Map(); tempSerial = 0; orderMarks = new Map();
   photoSeed();
   trainSeed();
 }
@@ -643,13 +644,19 @@ function handle(body) {
         else if (p && article && p.article !== article) errors.push({ code: "serial_other_reference", on_file: p.article });
         const base = { row: r.row, brand, serial, article };
         if (errors.length) { sum.error++; return Object.assign(base, { status: "error", errors }); }
-        if (status === "order_off") { nOff++; return Object.assign(base, { status: "order_off", model_id: article, variant_id: article + "-V1" }); }
+        const colourKey = (brand || "").toLowerCase().replace(/[^a-z0-9]/g, "") + "|" + (article || "").toUpperCase() + "|" + (cell(r.colibri["Код цвета"]) || "").toUpperCase();
+        // the colours marked by an earlier load (as cat_variants.to_order): the same row again, or off order for a colour not marked, is "same"
+        if (status === "order_off" && orderMarks.get(colourKey) === "off") { sum.same++; return Object.assign(base, { status: "same", model_id: article, variant_id: article + "-V1" }); }
+        if (status === "order_off") { nOff++; return Object.assign(base, { status: "order_off", model_id: article, variant_id: article + "-V1", _key: colourKey }); }
+        if (ordering && orderMarks.get(colourKey) === JSON.stringify([price, cell(r.colibri["Размер"])])) { sum.same++; return Object.assign(base, { status: "same", model_id: article, variant_id: article + "-V1" }); }
         if (ordering) {
-          const known = pieces.some((q) => q.article === article);
+          const known = pieces.some((q) => q.article === article) || [...orderMarks.keys()].some((k) => k.split("|")[1] === article.toUpperCase());
+          // a design the Catalogue does not have is created from the row: it needs the category, as on the server
+          if (!known && !cell(x.category)) { sum.error++; return Object.assign(base, { status: "error", errors: [{ code: "design_needs_category" }] }); }
           const nb = !known && !BRANDS.some((b) => b.toLowerCase().replace(/[^a-z0-9]/g, "") === brand.toLowerCase().replace(/[^a-z0-9]/g, ""));
           nOrder++; if (!known) { newDesigns.add(article); if (nb) newBrands.add(brand.toLowerCase()); }
           return Object.assign(base, { status: "order", model_id: article, variant_id: article + "-V1", order_price_uzs: price, order_sizes: cell(r.colibri["Размер"]),
-            new_design: !known }, !known ? { new_brand: nb } : {}, { new_colour: false });
+            new_design: !known }, !known ? { new_brand: nb } : {}, { new_colour: false, _key: colourKey, _mark: JSON.stringify([price, cell(r.colibri["Размер"])]) });
         }
         if (!p) {
           // a design the mock knows (the reference of a piece it holds) creates the piece; with a category, any other creates
@@ -689,7 +696,8 @@ function handle(body) {
           serial: r.serial_pending ? "T-" + String(++tempSerial).padStart(6, "0") : r.serial, serial_pending: !!r.serial_pending, state: r.state || "in_stock", price_uzs: r.price_uzs, hold_client_id: null })); }
         if (r.status === "update" && r.arrives) Object.assign(pieces.find((q) => q.piece_id === r.piece_id), { state: "in_stock" });
       }
-      for (const r of out) delete r._twin;
+      if (apply) for (const r of out) { if (r.status === "order") orderMarks.set(r._key, r._mark); if (r.status === "order_off") orderMarks.set(r._key, "off"); }
+      for (const r of out) { delete r._twin; delete r._key; delete r._mark; }
       if (apply) for (const r of out) { if (r.status === "update") imported.add(r.piece_id); if (r.status === "pending") waitingRows.set(r.serial.toUpperCase(), Object.assign({}, r, { file_name: str(body.file_name, 200) || "upload.xlsx", actor: s.name, created_at: new Date().toISOString() })); }
       // keys present only when above 0, as stk_import sends them
       if (nTransit) sum.in_transit = nTransit;

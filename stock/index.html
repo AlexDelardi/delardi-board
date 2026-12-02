@@ -4323,7 +4323,9 @@ Object.assign(RU, {
   "A file may carry at most 500 to-order rows («Под заказ» and «Снят с заказа»): split a longer list into several files.": "В одном файле — не больше 500 строк «Под заказ» и «Снят с заказа»: длинный список разделите на несколько файлов.",
   "A to-order row («Под заказ») is a design, not a piece: no serial number, no shipment. The price ({price}) is optional; without it the design shows {pr}. The size ({size}) lists the sizes that can be ordered.": "Строка «Под заказ» — это модель, а не изделие: без серийного номера и без поставки. Цена ({price}) необязательна; без неё у модели будет «{pr}». В размере ({size}) перечислите размеры, которые можно заказать.",
   "A piece in transit may have no serial number yet: then the row needs its shipment ({sh}), and the piece gets a temporary number until it arrives and its serial is entered.": "У изделия в пути может ещё не быть серийного номера: тогда в строке нужна поставка ({sh}), а изделие получает временный номер, пока не поступит и не будет введён его серийный номер.",
-  "A design the Catalogue does not have is created from the row and marked new. It needs the category ({c}); the model name ({m}) and collection ({k}) are taken when given.": "Модель, которой нет в Каталоге, создаётся из строки с отметкой «новая». Для этого нужна категория ({c}); название модели ({m}) и коллекция ({k}) берутся, если указаны.",
+  "A design the Catalogue does not have is created from the row and marked new. It needs the category ({c}); the model name ({m}) and collection ({k}) are taken when given. Designs created by to-order rows are not marked new.": "Модель, которой нет в Каталоге, создаётся из строки с отметкой «новая». Для этого нужна категория ({c}); название модели ({m}) и коллекция ({k}) берутся, если указаны. Модели, созданные строками «Под заказ», не отмечаются как новые.",
+  "The design will be created in the Catalogue, not marked new.": "Модель будет создана в Каталоге, без отметки «новая».",
+  "Loaded.": "Загружено.",
   "Narrower type, if it helps.": "Более узкий вид, если это полезно.",
   "Metal and its colour.": "Металл и его цвет.",
   "Fineness of the metal.": "Проба металла.",
@@ -4384,7 +4386,7 @@ function importGuide(im) {
       li(tr("A to-order row («Под заказ») is a design, not a piece: no serial number, no shipment. The price ({price}) is optional; without it the design shows {pr}. The size ({size}) lists the sizes that can be ordered.", { price: "Цена продажи, долл", size: "Размер", pr: tr("Price on request") })),
       li(tr("A file may carry at most 500 to-order rows («Под заказ» and «Снят с заказа»): split a longer list into several files.")),
       li(tr("A piece in transit may have no serial number yet: then the row needs its shipment ({sh}), and the piece gets a temporary number until it arrives and its serial is entered.", { sh: "Поставка" })),
-      li(tr("A design the Catalogue does not have is created from the row and marked new. It needs the category ({c}); the model name ({m}) and collection ({k}) are taken when given.", { c: "Категория", m: "Название модели", k: "Коллекция" })),
+      li(tr("A design the Catalogue does not have is created from the row and marked new. It needs the category ({c}); the model name ({m}) and collection ({k}) are taken when given. Designs created by to-order rows are not marked new.", { c: "Категория", m: "Название модели", k: "Коллекция" })),
       li(tr("If any row has an error, nothing is loaded from the file. Correct the rows marked as errors and choose the file again.")),
       li(tr("Supplier, contract, invoice, dates, customs declaration, HS code and ИКПУ never overwrite a value already on file: they fill empty fields only, and a different value is shown as a warning.")),
       li(tr("Pieces with the same supplier and invoice number go on one arrival document. HS code and ИКПУ are saved for the reference, so they apply to all its pieces.")),
@@ -4466,8 +4468,10 @@ async function importApply() {
     if (S.imp !== im || im.seq !== seq) return;
     const more = importSummaryLine(res.summary);
     Object.assign(im, { busy: null, res: null, rows: null, waiting: res.waiting,
+      // a file of to-order rows only: no "0 updated, 0 waiting", just what it did
       done: (res.summary.create ? tr("Loaded: {c} added, {u} updated, {p} waiting for their pieces.", { c: res.summary.create, u: res.summary.update, p: res.summary.pending })
-        : tr("Loaded: {u} updated, {p} waiting for their pieces.", { u: res.summary.update, p: res.summary.pending })) + (more ? " " + more + "." : "") });
+        : res.summary.update || res.summary.pending ? tr("Loaded: {u} updated, {p} waiting for their pieces.", { u: res.summary.update, p: res.summary.pending })
+        : tr("Loaded.")) + (more ? " " + more + "." : "") });
     if (res.summary.create || res.summary.repriced) { if (typeof loadList === "function") loadList(); if (typeof loadFacets === "function") loadFacets(); }
     if (res.waiting > 0) importRefreshWaiting();   // which rows wait, for the list under the message
   } catch (e) {
@@ -4586,6 +4590,7 @@ function importPreview(im) {
     const warn = (r.warnings || []).map((w) => (IMPORT_WARN[w.code] ? IMPORT_WARN[w.code](w) : w.code));
     if (r.status === "order") return [blank(r.order_price_uzs) ? tr("Price on request") : tr("Order price {p}.", { p: fmtMoney(r.order_price_uzs) }),
       blank(r.order_sizes) ? null : tr("Sizes to order: {s}", { s: r.order_sizes }),
+      r.new_design ? tr("The design will be created in the Catalogue, not marked new.") : null,
       r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null];
     if (r.status === "order_off") return [];
     if (r.status === "pending") return [tr(IMPORT_PENDING[r.reason] || "Not in stock yet. The row is kept and applied when the piece appears.")];

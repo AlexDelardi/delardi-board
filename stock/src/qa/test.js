@@ -2243,6 +2243,29 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("order RU: tags, price lines and summary", rs[0].tags.join() === "Под заказ" && rs[0].msgs.includes("Размеры под заказ: 52, 54") && rs[1].msgs.includes("Цена по запросу")
       && rs[2].tags.join() === "Снят с заказа" && /Под заказ: 2 · Снято с заказа: 1/.test(line), JSON.stringify(rs) + line);
     await page.evaluate(() => setLang("en"));
+    // F7: a new design made by a to-order row is not marked new, and the preview says so
+    await page.waitForSelector("#imp-rows"); rs = await impRows(page);
+    check("F7: a new design to order says it is not marked new", rs[1].msgs.includes("The design will be created in the Catalogue, not marked new.") && !rs[1].msgs.some((m) => /marked new\.$/.test(m) && !/not marked/.test(m)), JSON.stringify(rs[1]));
+    check("F7: the guide says designs created by to-order rows are not marked new", /Designs created by to-order rows are not marked new\./.test(await page.textContent("#imp-guide-rules")), await page.textContent("#imp-guide-rules"));
+    // F7: a load of to-order rows only says what it did, not "0 updated, 0 waiting"
+    await page.click("#imp-apply"); await page.waitForSelector("#imp-done");
+    check("F7: an order-only load says Loaded and the to-order part only", norm(await page.textContent("#imp-done")) === "Loaded. New designs: 1 · New brands: 1 · To order: 2 · Off order: 1.", await page.textContent("#imp-done"));
+    // F7: the same file again: the colours already marked are No change (as on the server)
+    await page.setInputFiles("#imp-file", file); await page.waitForSelector("#imp-rows");
+    rs = await impRows(page);
+    check("F7: a to-order row already marked the same is No change", rs[0].tags.join() === "No change" && rs[1].tags.join() === "No change", JSON.stringify(rs.slice(0, 2)));
+    // F7: a new design to order without a category is refused, as on the server
+    await page.setInputFiles("#imp-file", await makeUpload(page, "to_order_nocat.xlsx", [{ "Бренд": "Zz Orderhouse", "Артикул": "ZZ-OR-0002", "Статус": "Под заказ" }]));
+    await page.waitForSelector("#imp-blocked");
+    rs = await impRows(page);
+    check("F7: a new design to order without a category is an error", rs[0].msgs.join() === "The Catalogue does not have this design yet. Fill in the category (Категория) to create it.", JSON.stringify(rs[0]));
+    const f7 = await page.evaluate(() => { const ks = ["The design will be created in the Catalogue, not marked new.", "Loaded.",
+      "A design the Catalogue does not have is created from the row and marked new. It needs the category ({c}); the model name ({m}) and collection ({k}) are taken when given. Designs created by to-order rows are not marked new."];
+      return ks.filter((k) => !Object.prototype.hasOwnProperty.call(RU, k) || !/[а-яё]/i.test(RU[k])); });
+    check("F7: the new words have their Russian pairs", f7.length === 0, f7.join("|"));
+    await page.evaluate(() => setLang("ru"));
+    check("F7 RU: the guide line in Russian", /Модели, созданные строками «Под заказ», не отмечаются как новые/.test(await page.textContent("#imp-guide-rules")), await page.textContent("#imp-guide-rules"));
+    await page.evaluate(() => setLang("en"));
 
     // the errors
     await page.setInputFiles("#imp-file", await makeUpload(page, "to_order_bad.xlsx", [
