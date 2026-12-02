@@ -217,6 +217,40 @@ begin
          = '{"ZZ-FIX-C1":"ZZ Bacio","ZZ-FIX-C2":"Зз Бачо","ZZ-FIX-C3":"ZZ Bacio","ZZ-FIX-C4":"ZZ Bacio","ZZ-FIX-C5":"Зз Бачо","ZZ-FIX-C6":"Zz Nuovo","ZZ-FIX-C7":"Zz Nuovo"}'::jsonb,
          format('F5: collections: %s', (select jsonb_object_agg(model_id, collection) from cat_models where brand = 'Zz Fixcoll'));
   assert (select value from cat_attributes where variant_id = 'ZZ-FIX-C3-WG' and key = 'collection') = 'ZZ Bacio', 'F5: the filled attribute too';
+
+  -- F9. The first piece ever of a design the to-order rows created, arriving through an upload (in stock or in
+  --     transit), marks it new; never a design from Colibri or one that already had a piece
+  res := stk_import(jsonb_build_object('file_name', 'zz new 1.xlsx', 'rows', jsonb_build_array(
+    jsonb_build_object('row', 2, 'colibri', '{"Бренд":"Zz Fixnew","Артикул":"ZZ-FIX-N1","Код цвета":"WG"}'::jsonb, 'extra', '{"status":"Под заказ","category":"Кольцо"}'::jsonb),
+    jsonb_build_object('row', 3, 'colibri', '{"Бренд":"Zz Fixnew","Артикул":"ZZ-FIX-N2","Код цвета":"WG"}'::jsonb, 'extra', '{"status":"Под заказ","category":"Кольцо"}'::jsonb),
+    jsonb_build_object('row', 4, 'colibri', '{"Бренд":"Zz Fixnew","Артикул":"ZZ-FIX-N3","Код цвета":"WG"}'::jsonb, 'extra', '{"status":"Под заказ","category":"Кольцо"}'::jsonb))),
+    'ZZ Fixer', true);
+  assert (res->>'applied')::bool and not exists (select 1 from cat_models where brand = 'Zz Fixnew' and is_new), format('F9: to-order designs are not new: %s', res);
+  insert into ops_pieces(store_id, brand, serial, article, model_id, variant_id, state, price_uzs)
+    values (1, 'Zz Fixnew', 'ZZ.FIX.N3', 'ZZ-FIX-N3', 'ZZ-FIX-N3', 'ZZ-FIX-N3-WG', 'sold', 1000000);   -- N3 had a piece
+  insert into cat_models(model_id, article, brand, category, retail_category, in_stock, model_name, import_run)
+    values ('ZZ-FIX-NC', 'ZZ-FIX-NC', 'Zz Fixnew', 'jewellery', 'ring', false, 'Zz NC from Colibri', v_run);
+  insert into cat_variants(variant_id, model_id, colour_code, in_stock, sort_order) values ('ZZ-FIX-NC-WG', 'ZZ-FIX-NC', 'WG', false, 1);
+  update cat_models set new_since = now() - interval '3 days' where brand = 'Zz Fixnew' and new_since is not null;
+  res := stk_import(jsonb_build_object('file_name', 'zz new 2.xlsx', 'rows', jsonb_build_array(
+    jsonb_build_object('row', 2, 'colibri', '{"Бренд":"Zz Fixnew","Артикул":"ZZ-FIX-N1","Код цвета":"WG","Серийный номер":"ZZ.FIX.N1A"}'::jsonb, 'extra', '{}'::jsonb),
+    jsonb_build_object('row', 3, 'colibri', '{"Бренд":"Zz Fixnew","Артикул":"ZZ-FIX-N1","Код цвета":"WG","Серийный номер":"ZZ.FIX.N1B"}'::jsonb, 'extra', '{}'::jsonb),
+    jsonb_build_object('row', 4, 'colibri', '{"Бренд":"Zz Fixnew","Артикул":"ZZ-FIX-N2","Код цвета":"WG"}'::jsonb, 'extra', '{"status":"В пути","shipment":"ZZ-SHIP-N"}'::jsonb),
+    jsonb_build_object('row', 5, 'colibri', '{"Бренд":"Zz Fixnew","Артикул":"ZZ-FIX-N3","Код цвета":"WG","Серийный номер":"ZZ.FIX.N3B"}'::jsonb, 'extra', '{}'::jsonb),
+    jsonb_build_object('row', 6, 'colibri', '{"Бренд":"Zz Fixnew","Артикул":"ZZ-FIX-NC","Код цвета":"WG","Серийный номер":"ZZ.FIX.NCA"}'::jsonb, 'extra', '{}'::jsonb))),
+    'ZZ Fixer', true);
+  assert (res->>'applied')::bool and (res->'summary'->>'create')::int = 5, format('F9: pieces %s', res);
+  assert (select jsonb_object_agg(model_id, is_new) from cat_models where brand = 'Zz Fixnew')
+         = '{"ZZ-FIX-N1":true,"ZZ-FIX-N2":true,"ZZ-FIX-N3":false,"ZZ-FIX-NC":false}'::jsonb,
+         format('F9: new: %s', (select jsonb_object_agg(model_id, is_new) from cat_models where brand = 'Zz Fixnew'));
+  assert (select new_since > now() - interval '1 minute' and new_by = 'ZZ Fixer' from cat_models where model_id = 'ZZ-FIX-N1'), 'F9: new since the arrival';
+  assert (select new_since < now() - interval '1 day' from cat_models where model_id = 'ZZ-FIX-N3'), 'F9: N3 untouched';
+  -- the mark is cleared; a later piece does not set it again (not the first piece)
+  update cat_models set is_new = false where model_id = 'ZZ-FIX-N1';
+  res := stk_import(jsonb_build_object('file_name', 'zz new 3.xlsx', 'rows', jsonb_build_array(
+    jsonb_build_object('row', 2, 'colibri', '{"Бренд":"Zz Fixnew","Артикул":"ZZ-FIX-N1","Код цвета":"WG","Серийный номер":"ZZ.FIX.N1C"}'::jsonb, 'extra', '{}'::jsonb))),
+    'ZZ Fixer', true);
+  assert (select not is_new from cat_models where model_id = 'ZZ-FIX-N1'), 'F9: only the first piece ever';
 end $$;
 select 'ord_t3b_review_fixes ok' as result;
 rollback;

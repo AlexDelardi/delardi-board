@@ -17,6 +17,8 @@
 --   F5. stk_brand_collection: a collection the brand has, written otherwise, takes the existing spelling
 --       (stk_new_design, stk_fill_card).
 --   F8. cat_models.hidden (made by to-order rows, off order, never a piece, not from Colibri): out of the Catalogue.
+--   F9. stk_import: the first piece ever of a design the to-order rows created, loaded by the upload (in stock or in
+--       transit), marks it new (is_new, new_since now, new_by), so its card gets checked.
 
 -- F2. The design lookup's indexes: exactly the expressions stk_row_design compares.
 create index if not exists cat_models_design_key
@@ -325,7 +327,8 @@ end $do$;
 do $do$ begin perform public.cat_refresh_hidden(null); perform public.cat_rebuild_facets_v2_safe(); end $do$;
 
 -- stk_import (20261207_ord_2_fill_card.sql's text, in full) with the fixes of this wave (F2: design found once, the
--- 500-row cap, the scoped search and facet rebuilds).
+-- 500-row cap, the scoped search and facet rebuilds; F9: the first piece ever of a design the to-order rows created
+-- marks it new).
 CREATE OR REPLACE FUNCTION public.stk_import(p jsonb, p_actor text, p_apply boolean)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -693,6 +696,13 @@ begin
         -- a piece without its serial that we already hold: nothing to do
         null;
       elsif v_plan[v_i] in ('create', 'new', 'colour') then
+        if v_plan[v_i] in ('create', 'colour') then
+          -- F9: the first piece ever of a design the to-order rows created (made by the upload, never loaded from
+          -- Colibri, not new, no piece yet) marks it new from now, so its card gets checked
+          update cat_models m set is_new = true, new_since = now(), new_by = p_actor, updated_at = now()
+           where m.model_id = v_des->>'model_id' and not m.is_new and m.new_since is not null and m.import_run is null
+             and not exists (select 1 from ops_pieces o where o.model_id = m.model_id);
+        end if;
         v_tmp := case when v_serial is null then 'T-' || lpad(nextval('ops_temp_serial_seq')::text, 6, '0') end;
         insert into ops_pieces(store_id, brand, serial, serial_pending, temp_serial, from_upload, article, model_id, variant_id, size, state, barcode,
                                price_uzs, shipment, shipped_on)
