@@ -2272,6 +2272,15 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const ru = await page.evaluate(() => document.querySelector("#imp-guide-rules").textContent + document.querySelector("#imp-guide-steps").textContent);
     check("guide RU: no English left in the order wording", /Снят с заказа/.test(ru) && /Цена по запросу/.test(ru) && !/to-order|not a piece/.test(ru), ru);
     await page.evaluate(() => setLang("en"));
+    // at most 500 to-order rows a file (F2): the guide says so, and the server's refusal is shown
+    check("guide: a file carries at most 500 to-order rows", /at most 500 to-order rows/.test(guide.rules), guide.rules);
+    await page.evaluate(() => setLang("ru"));
+    check("guide RU: the 500-row limit in Russian", /не больше 500 строк/.test(await page.textContent("#imp-guide-rules")), await page.textContent("#imp-guide-rules"));
+    await page.evaluate(() => setLang("en"));
+    await page.setInputFiles("#imp-file", await makeUpload(page, "to_order_many.xlsx", Array.from({ length: 501 }, (_, i) => (
+      { "Бренд": "Zz Orderhouse", "Артикул": "ZZ-OR-" + String(i + 1).padStart(4, "0"), "Статус": "Под заказ", "Категория": "кольцо" }))));
+    await page.waitForSelector("#imp-err");
+    check("order: more than 500 to-order rows is refused with the server's words", (await page.textContent("#imp-err")) === "The file has more than 500 to-order rows. Split it.", await page.textContent("#imp-err"));
     const miss = await page.evaluate(() => ["To order", "Off order", "Price on request", "Sizes to order: {s}", "To order: {n}", "Off order: {n}"].filter((k) => !Object.prototype.hasOwnProperty.call(RU, k)));
     check("order: every new word has its Russian pair", miss.length === 0, miss.join("|"));
     check("order: no script errors", errors.length === 0, errors.join(" | "));

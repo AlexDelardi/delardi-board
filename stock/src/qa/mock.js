@@ -611,6 +611,8 @@ function handle(body) {
         bracelet: "bracelet", "браслет": "bracelet", cufflinks: "cufflinks", "запонки": "cufflinks", watch: "watch", "часы": "watch", strap: "strap", "ремешок": "strap", clasp: "clasp", "застёжка": "clasp", "застежка": "clasp" };
       const newDesigns = new Set(), newBrands = new Set();
       let nTransit = 0, nOrder = 0, nOff = 0;
+      // at most 500 to-order rows (to order or off order) a file, as stk_import
+      if (body.rows.filter((r) => ["order", "order_off"].includes(statusOf((r.extra || {}).status))).length > 500) fail(400, "The file has more than 500 to-order rows. Split it.");
       const orderSeen = {};
       for (const r of body.rows) if (statusOf((r.extra || {}).status) === "order" && cell(r.colibri["Бренд"]) && cell(r.colibri["Артикул"])) {
         const k = key(r).split("|")[0] + "|" + cell(r.colibri["Артикул"]).toUpperCase() + "|" + (cell(r.colibri["Код цвета"]) || cell(r.colibri["Наименование цвета"]) || "").toUpperCase();
