@@ -193,6 +193,30 @@ begin
   insert into cat_models select (jsonb_populate_record(null::cat_models, (to_jsonb(m) - 'hidden') || '{"model_id":"ZZ-FIX-HL","article":"ZZ-FIX-HL"}')).*
     from cat_models m where m.model_id = 'ZZ-FIX-HC';
   assert (select not hidden from cat_models where model_id = 'ZZ-FIX-HL'), 'F8: a load row is not hidden';
+
+  -- F5. A collection the brand already has, spelt otherwise (case, Cyrillic too), takes the existing spelling:
+  --     a design the upload creates (stk_new_design) and a card the row fills (stk_fill_card)
+  insert into cat_expected_keys(category, key, section, crucial, sort_order) values ('jewellery', 'collection', 'zz', false, 2) on conflict do nothing;
+  insert into cat_models(model_id, article, brand, category, retail_category, in_stock, model_name, collection)
+    values ('ZZ-FIX-C1', 'ZZ-FIX-C1', 'Zz Fixcoll', 'jewellery', 'ring', false, 'Zz C1', 'ZZ Bacio'),
+           ('ZZ-FIX-C2', 'ZZ-FIX-C2', 'Zz Fixcoll', 'jewellery', 'ring', false, 'Zz C2', 'Зз Бачо'),
+           ('ZZ-FIX-C3', 'ZZ-FIX-C3', 'Zz Fixcoll', 'jewellery', 'ring', false, 'Zz C3', null),
+           ('ZZ-FIX-CX', 'ZZ-FIX-CX', 'Zz Othercoll', 'jewellery', 'ring', false, 'Zz CX', 'ZZ Bacio');
+  insert into cat_variants(variant_id, model_id, colour_code, in_stock, sort_order)
+    values ('ZZ-FIX-C1-WG', 'ZZ-FIX-C1', 'WG', false, 1), ('ZZ-FIX-C2-WG', 'ZZ-FIX-C2', 'WG', false, 1), ('ZZ-FIX-C3-WG', 'ZZ-FIX-C3', 'WG', false, 1),
+           ('ZZ-FIX-CX-WG', 'ZZ-FIX-CX', 'WG', false, 1);
+  res := stk_import(jsonb_build_object('file_name', 'zz coll.xlsx', 'rows', jsonb_build_array(
+    jsonb_build_object('row', 2, 'colibri', '{"Бренд":"Zz Fixcoll","Артикул":"ZZ-FIX-C4","Код цвета":"WG"}'::jsonb, 'extra', '{"status":"Под заказ","category":"Кольцо","collection":"zz BACIO"}'::jsonb),
+    jsonb_build_object('row', 3, 'colibri', '{"Бренд":"Zz Fixcoll","Артикул":"ZZ-FIX-C5","Код цвета":"WG"}'::jsonb, 'extra', '{"status":"Под заказ","category":"Кольцо","collection":"ЗЗ БАЧО"}'::jsonb),
+    jsonb_build_object('row', 4, 'colibri', '{"Бренд":"Zz Fixcoll","Артикул":"ZZ-FIX-C6","Код цвета":"WG"}'::jsonb, 'extra', '{"status":"Под заказ","category":"Кольцо","collection":"Zz Nuovo"}'::jsonb),
+    jsonb_build_object('row', 5, 'colibri', '{"Бренд":"Zz Fixcoll","Артикул":"ZZ-FIX-C7","Код цвета":"WG"}'::jsonb, 'extra', '{"status":"Под заказ","category":"Кольцо","collection":"ZZ NUOVO"}'::jsonb),
+    jsonb_build_object('row', 6, 'colibri', '{"Бренд":"Zz Fixcoll","Артикул":"ZZ-FIX-C3","Код цвета":"WG","Наименование коллекции":"ZZ BACIO"}'::jsonb, 'extra', '{"status":"Под заказ"}'::jsonb))),
+    'ZZ Fixer', true);
+  assert (res->>'applied')::bool and (res->'summary'->>'to_order')::int = 5, format('F5: apply %s', res);
+  assert (select jsonb_object_agg(model_id, collection) from cat_models where brand = 'Zz Fixcoll')
+         = '{"ZZ-FIX-C1":"ZZ Bacio","ZZ-FIX-C2":"Зз Бачо","ZZ-FIX-C3":"ZZ Bacio","ZZ-FIX-C4":"ZZ Bacio","ZZ-FIX-C5":"Зз Бачо","ZZ-FIX-C6":"Zz Nuovo","ZZ-FIX-C7":"Zz Nuovo"}'::jsonb,
+         format('F5: collections: %s', (select jsonb_object_agg(model_id, collection) from cat_models where brand = 'Zz Fixcoll'));
+  assert (select value from cat_attributes where variant_id = 'ZZ-FIX-C3-WG' and key = 'collection') = 'ZZ Bacio', 'F5: the filled attribute too';
 end $$;
 select 'ord_t3b_review_fixes ok' as result;
 rollback;

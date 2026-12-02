@@ -14,6 +14,8 @@
 --   F3. cat_models.list_price_min_uzs / list_price_max_uzs (order prices for a design to order, piece prices
 --       otherwise), kept by a row trigger and backfilled: catalogue-api's v1 price filter and sorts read them.
 --   F4. stk_fill_card: a row's gender fills the design's empty gender column (never overwrites it).
+--   F5. stk_brand_collection: a collection the brand has, written otherwise, takes the existing spelling
+--       (stk_new_design, stk_fill_card).
 --   F8. cat_models.hidden (made by to-order rows, off order, never a piece, not from Colibri): out of the Catalogue.
 
 -- F2. The design lookup's indexes: exactly the expressions stk_row_design compares.
@@ -144,24 +146,61 @@ create trigger cat_models_list_price before insert or update of price_min_uzs, p
   for each row execute function public.cat_models_list_price();
 update public.cat_models set list_price_min_uzs = null where true;   -- the trigger fills both
 
--- F4 (and F5 below). stk_fill_card (20261207_ord_2_fill_card.sql's text, in full): the row's gender also fills the
---     design's own gender column (cat_models.gender, what both gender filters read) when it is empty; never overwritten.
+-- F5. A collection the brand already has, written otherwise (case, spaces; Cyrillic too, by stk_fold_word, as the
+--     local database cannot fold it with lower()), takes the spelling the Catalogue has (its most used), else the one
+--     a design created earlier by this upload gave it; else the value as written. stk_new_design and stk_fill_card
+--     use it for the collection.
+create function public.stk_brand_collection(p_bkey text, p_coll text) returns text
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_c text := stk_cell(p_coll); v_fold text; v text;
+begin
+  if v_c is null or p_bkey is null then return v_c; end if;
+  -- written as the Catalogue has it already (the usual case): nothing to fold
+  if exists (select 1 from cat_models m where ops_brand_key(m.brand) = p_bkey and m.collection = v_c) then return v_c; end if;
+  v_fold := stk_fold_word(v_c);
+  -- the brand's collections once each (folding is slow: a loop over the Cyrillic letters)
+  select g.c into v
+    from (select m.collection c, count(*) n from cat_models m where ops_brand_key(m.brand) = p_bkey and m.collection is not null group by m.collection) g
+   where stk_fold_word(g.c) = v_fold order by g.n desc, g.c limit 1;
+  if v is null and to_regclass('pg_temp._stk_new_designs') is not null then
+    select n.collection into v from _stk_new_designs n where n.brand_key = p_bkey and stk_fold_word(n.collection) = v_fold order by n.model_id limit 1;
+  end if;
+  return coalesce(v, v_c);
+end $$;
+revoke execute on function public.stk_brand_collection(text, text) from public, anon, authenticated;
+
+do $do$
+declare d text; n text;
+begin
+  d := pg_get_functiondef('public.stk_new_design(text,text,jsonb,text,boolean)'::regprocedure);
+  n := replace(d, $s$v_retail, stk_cell(r->'extra'->>'model_name'), stk_cell(r->'extra'->>'collection'))$s$,
+                  $s$v_retail, stk_cell(r->'extra'->>'model_name'), stk_brand_collection(v_bkey, r->'extra'->>'collection'))$s$);
+  if n = d or position('stk_brand_collection(v_bkey' in n) = 0 then raise exception 'ord_3b: stk_new_design not patched as expected'; end if;
+  execute n;
+end $do$;
+
+-- F4, F5. stk_fill_card (20261207_ord_2_fill_card.sql's text, in full): the row's gender also fills the design's own
+--     gender column (cat_models.gender, what both gender filters read) when it is empty, never overwritten (F4); the
+--     collection takes the brand's existing spelling (F5, stk_brand_collection).
 create or replace function public.stk_fill_card(p_variant text, r jsonb) returns int
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   c jsonb := coalesce(r->'colibri', '{}'::jsonb); x jsonb := coalesce(r->'extra', '{}'::jsonb);
-  v_cat text; v_g text; n int; v_have text[];
+  v_cat text; v_g text; n int; v_have text[]; v_bkey text; v_coll text;
 begin
-  -- the design's category, and the mirrored keys its own columns already hold
-  select m.category,
+  -- the design's category and brand, and the mirrored keys its own columns already hold
+  select m.category, ops_brand_key(m.brand),
          array_remove(array[case when btrim(coalesce(m.name_en, '')) <> '' then 'name_en' end,
                             case when btrim(coalesce(m.name_ru, '')) <> '' then 'name_ru' end,
                             case when btrim(coalesce(m.model_name, '')) <> '' then 'model_name' end,
                             case when btrim(coalesce(m.collection, '')) <> '' then 'collection' end,
                             case when btrim(coalesce(m.subcategory, '')) <> '' then 'subcategory' end], null)
-    into v_cat, v_have
+    into v_cat, v_bkey, v_have
     from cat_variants v join cat_models m on m.model_id = v.model_id where v.variant_id = p_variant;
   if v_cat is null then return 0; end if;
+  -- F5: the collection, in the brand's existing spelling (looked up only when the card can take it)
+  v_coll := coalesce(stk_cell(x->>'collection'), stk_cell(c->>'Наименование коллекции'));
+  if v_coll is not null and not ('collection' = any(v_have)) then v_coll := stk_brand_collection(v_bkey, v_coll); end if;
   -- gender by its first letter, case folded (Cyrillic too); anything else is skipped
   v_g := stk_fold_word(c->>'Пол');
   v_g := case when v_g like 'ж%' or v_g like 'w%' or v_g like 'f%' then 'women'
@@ -182,7 +221,7 @@ begin
       (1, 'name_ru', stk_cell(c->>'Наименование товара (рус)')),
       (2, 'name_en', stk_cell(c->>'Наименование товара (англ)')),
       (3, 'model_name', stk_cell(x->>'model_name')),
-      (4, 'collection', coalesce(stk_cell(x->>'collection'), stk_cell(c->>'Наименование коллекции'))),
+      (4, 'collection', v_coll),
       (5, 'gender', v_g),
       (6, 'metal', stk_cell(x->>'metal')),
       (7, 'fineness', stk_cell(x->>'metal_purity')),
