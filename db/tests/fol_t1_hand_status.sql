@@ -38,6 +38,18 @@ begin
   assert (select state from ops_pieces where piece_id = v_b) = 'in_stock', format('H2 the upload piece arrives: %s', res);
   assert (res->>'arrived')::int = 1 and not (res ? 'kept_by_hand'), format('H2 arrived 1, nothing kept: %s', res);
 
+  -- H2b the hand-set piece back in transit by a non-manual route: no state-move function leads from in stock to
+  -- in transit (ops_move_state does not allow it), so the fixture writes the state and a 'shipped' event directly.
+  -- The latest event is no longer manual, so a load listing it in stock makes it arrive like any piece.
+  update ops_pieces set state = 'in_transit', state_since = now() where piece_id = v_a;
+  insert into ops_piece_events(piece_id, from_state, to_state, reason, ref_kind, actor, note)
+    values (v_a, 'in_stock', 'in_transit', 'shipped', 'manual', 'ZZ Editor', 'zz fixture: back in transit, not by hand');
+  assert not ops_state_by_hand(v_a), 'H2b in transit, not by hand';
+  insert into cat_import_runs(source_file, notes) values ('fol t1 2b', 'test') returning id into v_run;
+  res := ops_sync_pieces(v_run);
+  assert (select state from ops_pieces where piece_id = v_a) = 'in_stock', format('H2b the earlier hand piece arrives: %s', res);
+  assert (res->>'arrived')::int >= 1 and not (res ? 'kept_by_hand'), format('H2b counted in arrived, not in kept_by_hand: %s', res);
+
   -- H3 Not received by hand, the load lists its serial
   insert into ops_pieces(store_id, brand, serial, article, model_id, variant_id, size, state)
     values (1, 'Zz Fol', 'ZZ.H3', 'ZZ-FOL-A', 'ZZ-FOL-A', 'ZZ-FOL-A-WG', '19', 'in_transit') returning piece_id into v_c;
