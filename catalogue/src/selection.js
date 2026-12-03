@@ -416,11 +416,24 @@ function sheetPictures(limit = 6000) {
   const one = async (img) => {
     await loaded(img);
     if (!img.naturalWidth && !img.classList.contains("mono")) { img.className = "mono"; img.src = MONO_NAVY; await loaded(img); }
+    // a brand logo is sized by its shape, so a long one-line name does not tower over a stacked mark
+    if (img.naturalWidth && img.parentNode && img.parentNode.classList.contains("ps-logos")) {
+      const box = logoBox(img.naturalWidth / img.naturalHeight);
+      img.style.height = box.h + "pt"; img.style.width = box.w + "pt";
+    }
   };
   const all = Promise.all([...document.querySelectorAll("#print img")].map(one));
   return Promise.race([all, new Promise((done) => setTimeout(done, limit))]);
 }
 // The sheet itself sits in #print: hidden on screen, the only thing on paper.
+// The printed size of a brand logo, in points, from its width-to-height ratio: every logo covers about the same area
+// (768 pt², a 48 × 16 pt mark), its height kept between 9 and 20 pt. At one fixed height a long one-line name
+// came out three to nine times wider than a stacked mark.
+function logoBox(ratio) {
+  const r = Number.isFinite(ratio) && ratio > 0 ? ratio : 3;
+  const h = Math.min(20, Math.max(9, Math.sqrt(768 / r)));
+  return { h: Math.round(h * 10) / 10, w: Math.round(h * r * 10) / 10 };
+}
 function buildPrintSheet(lines, opts) {
   const host = $("#print");
   host.innerHTML = "";

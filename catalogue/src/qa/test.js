@@ -1298,6 +1298,23 @@ const settle = (page) => page.waitForTimeout(150);
     await page.waitForFunction(() => window.__at);
     const at = await page.evaluate(() => window.__at);
     ok(at.length >= 4 && at.every((i) => i.done && i.w > 0), "at the moment of printing every picture on the sheet is loaded: the mark, the photos, the logos", at);
+    // brand logos on the sheet are sized by shape, not all to one height
+    const boxes = await page.evaluate(() => ({ wide: logoBox(700 / 68), mid: logoBox(700 / 235), square: logoBox(271 / 240), bad: logoBox(NaN) }));
+    ok(boxes.wide.h === 9 && boxes.wide.w < 96 && Math.abs(boxes.mid.h - 16) < 0.2 && Math.abs(boxes.mid.w - 47.8) < 0.3 && boxes.square.h === 20 && boxes.square.w < 24 && boxes.bad.h === 16,
+      "a long one-line logo is printed lower and a stacked one taller, about the same area each", boxes);
+    const sized = await page.evaluate(async () => {
+      const host = document.querySelector("#print"), row = document.createElement("div");
+      row.className = "ps-logos";
+      for (const b of ["Bulgari", "Dinh Van", "Cyrus"]) { const i = document.createElement("img"); i.src = brandLogo(b); row.append(i); }
+      host.append(row);
+      await sheetPictures();
+      const out = [...row.querySelectorAll("img")].map((i) => ({ h: parseFloat(i.style.height), w: parseFloat(i.style.width), r: i.naturalWidth / i.naturalHeight }));
+      row.remove();
+      return out;
+    });
+    ok(sized.length === 3 && sized.every((i) => i.r > 0 && Math.abs(i.w / i.h - i.r) < 0.15 && i.w <= 96 && i.h >= 9 && i.h <= 20) && sized[0].h < sized[1].h && sized[1].h < sized[2].h,
+      "each brand logo on the sheet gets its own size once it has loaded: Bulgari lowest, Cyrus tallest", sized);
+    ok(!/null|undefined/.test(await page.evaluate(() => document.querySelector("#print").textContent)), "the sheet has no stray null or undefined in its text");
     ok(at.filter((i) => i.cls === "mono").length === 2, "a piece with no photo, and one whose photo will not load, show the monogram", at);
     ok(n > 0 && errors.length === 0, "the slow photo was waited for, without script errors", { n, errors });
     ok(await page.$$eval(".sel-sheet input", (xs) => xs.every((x) => !x.disabled)), "once it has gone to print the options open again");
