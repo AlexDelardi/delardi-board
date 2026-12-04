@@ -334,7 +334,7 @@ footer img { height: 22px; width: auto; opacity: .55; }
 /* ---- ui/hub.js (built by ui/inline_hub.py) ---- */
 /* Delardi tools — the single sign-in, shared by the home page and every tool (ui/hub.js).
    One passcode on the home page gives one session (hub-api) that every tool's API accepts. It is kept in localStorage,
-   so every tab on the device shares it; Lock, 8 hours, or 15 idle minutes on a touch device end it everywhere.
+   so every tab on the device shares it; Lock, 8 hours, 30 idle minutes (15 on a touch device) end it everywhere.
    A tool calls two things:
      kitHubAdopt(tool, key, opts)  at start: take the shared session as the tool's own, or go to the home page to sign in;
      kitHubGate(tool, why)         where the tool is locked (why: an optional fixed flag, see KIT_HUB_WHY): go to the home page instead (the tools have no passcode card).
@@ -346,6 +346,7 @@ const KIT_HUB_API = 'https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-a
 const KIT_HUB_KEY = 'delardi_session';        // localStorage: { token, name, expires_at, tools }
 const KIT_HUB_ACTIVE = 'delardi_last_active'; // localStorage: last touch on any page, for the idle lock
 const KIT_HUB_IDLE_MIN = 15;                  // touch devices only, as in every tool
+const KIT_HUB_IDLE_ALL_MIN = 30;              // every device: the server ends the session after this many idle minutes
 const KIT_HUB_TOUCH = 'delardi_last_touch';   // localStorage: last time the server heard from any tab ("still here")
 const KIT_HUB_TOUCH_MIN = 5;                  // at most one "still here" per this many minutes per browser
 let kitHubLeaving = false;
@@ -431,9 +432,38 @@ function kitHubActive() {
     let cur = null;
     try { cur = JSON.parse(kitHubGet(KIT_HUB_KEY) || 'null'); } catch (e) { cur = null; }
     if (cur && cur.token !== s.token) return;      // signed in afresh meanwhile: that session is another one
-    if (kitHubLeaveCb) { try { kitHubLeaveCb(); } catch (err) { /* leave anyway */ } }
-    kitHubCover(); kitHubClear(); kitHubHome(kitHubNext(tool));
+    kitHubEnd(tool);
   });
+}
+// The session is over (the server said so, or the page has been idle too long): the tool is told it is leaving (the till
+// sets its sale aside), the page is covered, the shared session is dropped, and the page goes to the home page with the
+// place it was at. token: when given, hub-api is also told to end that session (best effort; it may be over already).
+function kitHubEnd(tool, token) {
+  if (kitHubLeaving) return;
+  if (kitHubLeaveCb) { try { kitHubLeaveCb(); } catch (err) { /* leave anyway */ } }
+  kitHubCover();
+  if (token) kitHubCall('lock', { token: token });
+  kitHubClear(); kitHubHome(kitHubNext(tool));
+}
+// Every device: when the browser's shared last-activity time (written on input in any tab) is 30 minutes old, the page
+// covers itself and hands over like the server's 401 does. A touch device keeps its stricter 15 minutes. Run every
+// 30 seconds and when a tab comes back to the front (timers sleep in background tabs).
+let kitHubIdleTimer = 0;
+function kitHubIdleCheck() {
+  if (kitHubLeaving || !kitHubTool) return;
+  const last = Number(kitHubGet(KIT_HUB_ACTIVE) || 0);
+  const limit = kitHubTouch() ? KIT_HUB_IDLE_MIN : KIT_HUB_IDLE_ALL_MIN;
+  if (!(last > 0) || Date.now() - last < limit * 60000) return;
+  let s = null;
+  try { s = JSON.parse(kitHubGet(KIT_HUB_KEY) || 'null'); } catch (e) { s = null; }
+  if (!s || !s.token) return;                       // no shared session: the storage listener or the next start deals with it
+  kitHubEnd(kitHubTool, s.token);
+}
+function kitHubIdleStart() {
+  if (kitHubIdleTimer) return;
+  kitHubIdleTimer = setInterval(kitHubIdleCheck, 30000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') kitHubIdleCheck(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted) kitHubIdleCheck(); });
 }
 // A tool sits one folder under the home page.
 function kitHubHome(query) {
@@ -482,6 +512,7 @@ function kitHubAdopt(tool, key, opts) {
   } catch (e) { /* storage refused: the tool will ask the home page again */ }
   kitHubTouched();                                               // "open" below is the server's last word on this session
   kitHubActive();
+  kitHubIdleStart();
   kitHubCall('open', { token: h.token, tool: tool });            // the login log's line
   // Locked or signed in as someone else in another tab: this tab follows.
   window.addEventListener('storage', function (e) {

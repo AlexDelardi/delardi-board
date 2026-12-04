@@ -456,6 +456,83 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     await ctx.close();
   });
 
+  await run("idle all devices", async () => {
+    // Every device: 30 minutes without input in any tab of this browser covers the page and hands over to the home page
+    // with the place (a touch device keeps its stricter 15). A fake clock moves Date.now(); the check is run by the
+    // visibilitychange the browser sends when a tab comes back to the front (timers sleep in background tabs).
+    const clock = (pg) => pg.evaluate(() => { if (!window.__real) { window.__real = Date.now.bind(Date); window.__skew = 0; Date.now = () => window.__real() + window.__skew * 60000; } });
+    const adopt = (pg, tool) => pg.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('" + tool + "', '" + tool + "_session', { leaving: () => { sessionStorage.setItem('__left', 'kept'); } });" });
+    const back = (pg, m) => pg.evaluate((n) => { window.__skew = n; document.dispatchEvent(new Event("visibilitychange")); }, m);
+    const watch = (pg) => { const navs = []; pg.on("framenavigated", (f) => { if (f === pg.mainFrame() && /[?&]next=/.test(f.url())) navs.push(f.url()); }); return navs; };
+    const covered = (pg) => pg.evaluate(() => !!document.getElementById("hub-cover"));
+    const tabOf = async (ctx, w, tool) => { const pg = await ctx.newPage(); await pg.goto(BASE + tool + "/blank.html?season=off"); await clock(pg); await adopt(pg, tool); return pg; };
+
+    // desktop: input at minute 0; minute 29 nothing; minute 31 covered and on its way, with the tool and the place
+    {
+      const w = world(), sd = seed(w, "rep");
+      const tok = JSON.parse(sd.delardi_session).token;
+      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const navs = watch(page);
+      await clock(page); await adopt(page, "stock");
+      await page.evaluate(() => { location.hash = "#/piece/zz1"; });
+      await page.keyboard.press("a");
+      await back(page, 29); await page.waitForTimeout(250);
+      check("30 minutes idle (desktop): minute 29 changes nothing", !(await covered(page)) && navs.length === 0 && !!(await stored(page)));
+      await back(page, 31);
+      await page.waitForURL((u) => u.pathname === "/delardi-board/", { timeout: 5000 }).catch(() => {});
+      check("30 minutes idle (desktop): minute 31 hands over to the home page with the tool and the place", navs[0] === BASE + "?next=stock#at=%23%2Fpiece%2Fzz1", navs);
+      check("30 minutes idle (desktop): the shared session is ended here and the tool is told it is leaving", (await stored(page)) === null && (await page.evaluate(() => sessionStorage.getItem("__left"))) === "kept" && w.calls.some((c) => c.action === "lock" && c.token === tok), w.calls.map((c) => c.action));
+      await ctx.close();
+    }
+    // the cover is on screen in the same moment (before the home page has loaded)
+    {
+      const w = world(), sd = seed(w, "rep");
+      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      await clock(page); await adopt(page, "stock");
+      const at = await page.evaluate(() => { window.__skew = 31; document.dispatchEvent(new Event("visibilitychange")); return !!document.getElementById("hub-cover"); });
+      check("30 minutes idle: the page is covered at once", at === true);
+      await ctx.close();
+    }
+    // another tab of the same browser is used at minute 20: this tab stays open until minute 50
+    {
+      const w = world(), sd = seed(w, "rep");
+      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const navs = watch(page);
+      await clock(page); await adopt(page, "stock");
+      const page2 = await tabOf(ctx, w, "stock");
+      await page2.evaluate(() => { window.__skew = 20; });
+      await page2.keyboard.press("a"); await page2.waitForTimeout(150);
+      await back(page, 49); await page.waitForTimeout(250);
+      check("30 minutes idle: input in another tab at minute 20 keeps this tab open at minute 49", !(await covered(page)) && navs.length === 0 && !!(await stored(page)));
+      await back(page, 51);
+      await page.waitForURL((u) => u.pathname === "/delardi-board/", { timeout: 5000 }).catch(() => {});
+      check("30 minutes idle: and it hands over at minute 51", navs.length === 1 && navs[0].startsWith(BASE + "?next=stock"), navs);
+      await ctx.close();
+    }
+    // a touch device keeps its 15 minutes
+    {
+      const w = world(), sd = seed(w, "rep");
+      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd, touch: true, viewport: { width: 390, height: 780 } });
+      const navs = watch(page);
+      await clock(page); await adopt(page, "stock");
+      await back(page, 14); await page.waitForTimeout(250);
+      check("touch device: minute 14 changes nothing", !(await covered(page)) && navs.length === 0);
+      await back(page, 16);
+      await page.waitForURL((u) => u.pathname === "/delardi-board/", { timeout: 5000 }).catch(() => {});
+      check("touch device: minute 16 hands over (the 15 minutes stay)", navs.length === 1 && navs[0].startsWith(BASE + "?next=stock"), navs);
+      await ctx.close();
+    }
+    // the check also runs on its own timer, every 30 seconds
+    {
+      const w = world(), sd = seed(w, "rep");
+      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      await clock(page);
+      await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ints = []; { const si = window.setInterval; window.setInterval = function (f, ms) { window.__ints.push(ms); return si.apply(window, arguments); }; }\nwindow.__ok = kitHubAdopt('stock', 'stock_session', {});" });
+      check("30 minutes idle: kitHubAdopt starts a timer that looks every 30 seconds", (await page.evaluate(() => window.__ints)).includes(30000), await page.evaluate(() => window.__ints));
+      await ctx.close();
+    }
+  });
+
   await run("still here future stamp", async () => {
     // a last-touch time in the future (the clock was ahead, then corrected) counts as no value
     const w = world(); const sd = seed(w, "rep");

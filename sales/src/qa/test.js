@@ -380,6 +380,23 @@ async function shot(page, name) {
     check("refused session: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
+  await run("sale kept across the 30-minute cover", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false, clock: true, hash: "#/sale" });
+    await page.waitForSelector("#lines");
+    await addLine(page, "2000000000031");
+    const first = await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent);
+    hubCalls.length = 0;
+    await page.clock.fastForward("31:00");            // 31 minutes without input in any tab: the page covers itself
+    await page.waitForURL((u) => u.href.startsWith(ROOT + "?next=sales"), { timeout: 8000 }).catch(() => {});
+    check("30 minutes idle: the till goes to the home page, with the place", page.url() === ROOT + "?next=sales#at=%23%2Fsale", page.url());
+    check("30 minutes idle: the sale on screen is set aside for the trip", JSON.parse((await page.evaluate(() => sessionStorage.getItem("sales_kept_sale"))) || "{}").sale?.lines.length === 1);
+    await page.evaluate((s) => localStorage.setItem("delardi_session", s), hubSession());   // signed in again on the home page
+    await page.goto(PAGE_URL + "#/sale");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 1);
+    check("30 minutes idle: the kept sale is offered again with the same line", (await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent)) === first);
+    check("30 minutes idle: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
   await run("sale kept across the still-here signal", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false, clock: true, hash: "#/sale", touchStatus: 401 });
     await page.waitForSelector("#lines");
