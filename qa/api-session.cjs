@@ -73,7 +73,7 @@ function world(js) {
     if (p.startsWith("board_users")) return res(200, [Object.assign({ name: "Zz Person", can_view_crm: true, can_view_performance: true, crm_rep_label: "Zz", can_view_all_cockpits: false,
       can_view_sales: true, can_post_sales: true, can_void_sales: true, can_manage_till: true, can_view_stock: true, can_manage_stock: true, can_edit_stock: true, can_view_cost: true,
       can_view_catalogue: true, can_manage_catalogue: true, can_edit_crm: true, can_import_crm: true, can_export_crm: true }, w.user)]);
-    if (p === "crm_import_tokens" || p.startsWith("cat_import_runs")) return res(200, []);
+    if (p === "crm_import_tokens" || p.startsWith("cat_import_runs") || p.startsWith("crm_clients")) return res(200, []);
     if (p === "crm_sales_reps") return res(200, []);
     if (p.startsWith("pos_settings")) return res(200, [{ mode: "training", go_live_date: null, vat_pct: 12, cash_notice_uzs: 0, shop_address: "", main_ticket_no: "till" }]);
     return res(404, { message: "unexpected path " + p });
