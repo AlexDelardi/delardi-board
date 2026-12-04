@@ -40,11 +40,19 @@ function reset() {
 }
 class Fail { constructor(status, message) { this.status = status; this.message = message; } }
 const fail = (s, m) => { throw new Fail(s, m); };
+// A session for a passcode's person, as the home page's sign-in would have made it: the tests start the page from one.
+function signIn(pass, at) {
+  const u = PASSCODES[pass];
+  const token = "tok-" + Math.random().toString(16).slice(2).padEnd(28, "0");
+  sessions.set(token, { name: u.name, perf: u.perf });
+  return { token, name: u.name, expires_at: new Date((at ? new Date(at).getTime() : Date.now()) + 8 * 3600000).toISOString() };
+}
 function session(token) {
   if (typeof token !== "string" || token.length < 20) fail(401, "Enter your passcode to open Performance.");
   const s = sessions.get(token);
   if (!s) fail(401, "That session is not valid. Enter your passcode again.");
   if (expired) fail(401, "Your session has expired. Enter your passcode again.");
+  if (!s.perf) fail(403, "This account does not have access to Performance.");
   return s;
 }
 function monthIn(v) {
@@ -165,14 +173,6 @@ function handle(body) {
     const action = body.action;
     if (failNext && failNext === action) { failNext = null; return [500, { error: "Something went wrong on the server." }]; }
     if (action === "health") return [200, { ok: true }];
-    if (action === "unlock") {
-      const u = PASSCODES[body.passcode];
-      if (!u) fail(401, "That passcode is not right.");
-      if (!u.perf) fail(403, "This account does not have access to Performance.");
-      const token = "tok-" + Math.random().toString(16).slice(2).padEnd(28, "0");
-      sessions.set(token, { name: u.name });
-      return [200, { token, name: u.name, expires_at: new Date(Date.now() + 8 * 3600000).toISOString() }];
-    }
     const s = session(body.token);
     if (action === "ping") return [200, { ok: true, name: s.name }];
     if (action === "span") return [200, { first: "2030-10-01", last: "2031-10-01" }];
@@ -212,5 +212,5 @@ function handle(body) {
   }
 }
 reset();
-module.exports = { handle, reset, delay, get calls() { return calls; }, get failNext() { return failNext; }, set failNext(v) { failNext = v; },
+module.exports = { handle, signIn, reset, delay, get calls() { return calls; }, get failNext() { return failNext; }, set failNext(v) { failNext = v; },
   get inputs() { return inputs; }, get marks() { return marks; }, expire() { expired = true; } };

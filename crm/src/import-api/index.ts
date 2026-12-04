@@ -14,6 +14,9 @@
 //   tickets -> ops_load_tickets(p, p_actor)             — sales tickets; p is the whole payload
 //              { source_files, tickets: [...], summary } made by tools/colibri_sales_parse.py
 // All three loaders are idempotent, so retrying a half-finished request is safe.
+//
+// Dec 2026: a browser page that is not ours is refused before anything is read. This service has no sessions, so only
+// the page-origin rule of the shared sign-in block is here (see below); the key rule above is unchanged.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
@@ -35,16 +38,39 @@ const MAX_IMPORT_BYTES = 20_000_000;
 const MAX_ROWS = 20_000;
 const MAX_TICKETS = 5_000;
 
-const CORS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+// Only these three pieces of the shared sign-in block (home/api/index.ts, between its BEGIN and END lines) are copied
+// here, byte for byte: this file has no sessions, and the block as a whole needs str(), rpc() and the session
+// sentences, which it does not have. qa/api-session.cjs checks that the three pieces are the block's text.
+// Pages we answer: only our own tools pages. A browser from anywhere else gets a refusal before anything is read.
+const ALLOWED_ORIGINS = ["https://alexdelardi.github.io"];
 
-function json(body: unknown, status = 200): Response {
+// "ours": the request names one of our pages. "none": no Origin header (a script, not a browser page).
+// "foreign": any other page.
+function originOf(req: Request): "ours" | "none" | "foreign" {
+  const o = req.headers.get("origin");
+  if (!o) return "none";
+  return ALLOWED_ORIGINS.includes(o) ? "ours" : "foreign";
+}
+
+// The answer headers for this request. Only our own pages are named in Access-Control-Allow-Origin; Vary tells caches
+// that the answer depends on the page that asked.
+function corsFor(req: Request): Record<string, string> {
+  const h: Record<string, string> = {
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
+  };
+  if (originOf(req) === "ours") h["Access-Control-Allow-Origin"] = req.headers.get("origin")!;
+  return h;
+}
+
+const OPEN_FROM_PAGE = "Open the tools from the Delardi tools page.";
+
+function json(body: unknown, status = 200, cors: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS, "Content-Type": "application/json" },
+    headers: { ...cors, "Content-Type": "application/json" },
   });
 }
 
@@ -107,29 +133,32 @@ function stockPayload(v: unknown): Record<string, unknown> | null {
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+  const cors = corsFor(req);
+  // A page that is not ours gets nothing, not even an answer to the preflight.
+  if (originOf(req) === "foreign") return json({ error: OPEN_FROM_PAGE }, 403, cors);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "Use POST." }, 405, cors);
   if (Number(req.headers.get("content-length") ?? 0) > MAX_IMPORT_BYTES) {
-    return json({ error: "Too large." }, 413);
+    return json({ error: "Too large." }, 413, cors);
   }
 
   let body: Record<string, unknown>;
   try {
     const parsed = await req.json();
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return json({ error: "Body must be a JSON object." }, 400);
+      return json({ error: "Body must be a JSON object." }, 400, cors);
     }
     body = parsed as Record<string, unknown>;
   } catch {
-    return json({ error: "Body must be JSON." }, 400);
+    return json({ error: "Body must be JSON." }, 400, cors);
   }
 
   try {
     if (body.action === "health") {
       // no key is needed here, so nothing the database says may reach the caller
       try { await db("crm_import_tokens?select=purpose&limit=1", {}); }
-      catch (err) { console.error("crm-import health:", err instanceof Error ? err.message : err); return json({ ok: false, key: KEY_KIND }, 500); }
-      return json({ ok: true, key: KEY_KIND });
+      catch (err) { console.error("crm-import health:", err instanceof Error ? err.message : err); return json({ ok: false, key: KEY_KIND }, 500, cors); }
+      return json({ ok: true, key: KEY_KIND }, 200, cors);
     }
 
     const key = typeof body.import_key === "string" ? body.import_key.trim() : "";
@@ -161,9 +190,9 @@ Deno.serve(async (req: Request) => {
     if (tickets && ticketCount)
       out.tickets = await rpc("ops_load_tickets", { p: tickets, p_actor: "import:" + source });
     if (stock && stockCount) out.stock = await rpc("stk_load_enrichment", { p: stock, p_source: source });
-    return json(out);
+    return json(out, 200, cors);
   } catch (e) {
-    if (e instanceof HttpErr) return json({ error: e.message }, e.status);
-    return json({ error: `Load failed: ${e instanceof Error ? e.message : String(e)}` }, 500);
+    if (e instanceof HttpErr) return json({ error: e.message }, e.status, cors);
+    return json({ error: `Load failed: ${e instanceof Error ? e.message : String(e)}` }, 500, cors);
   }
 });

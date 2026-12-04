@@ -34,6 +34,13 @@ function reset() {
 const find = (id) => people.find((p) => p.person_id === id) || fail(409, "That person was not found.");
 const clone = (p) => JSON.parse(JSON.stringify(p));
 const nextCode = () => ["jade", "coral", "pearl", "amber"][codeSeq % 4] + String(1000 + 137 * ++codeSeq).slice(-4);
+// A session for a passcode's person, as the home page's sign-in would have made it: the tests start the page from one.
+function signIn(pass, at) {
+  const name = PASSCODES[pass];
+  const token = "tok-" + name.replace(/\W/g, "") + "-" + "x".repeat(24) + sessions.size;
+  sessions.set(token, name);
+  return { token, name, expires_at: new Date((at ? new Date(at).getTime() : Date.now()) + 8 * 3600e3).toISOString() };
+}
 function me(token) {
   const name = sessions.get(token);
   if (!name) fail(401, "That session is not valid. Enter your passcode again.");
@@ -55,15 +62,6 @@ function handle(body) {
   calls.push(JSON.parse(JSON.stringify(body)));
   try {
     if (failNext && failNext === action) { failNext = null; return [500, { error: "Something went wrong on the server." }]; }
-    if (action === "unlock") {
-      const name = PASSCODES[body.passcode];
-      if (!name) fail(401, "That passcode is not right.");
-      const u = people.find((p) => p.name === name);
-      if (!u.rights.can_manage_access) fail(403, NO_ACCESS);
-      const token = "tok-" + name.replace(/\W/g, "") + "-" + "x".repeat(24) + sessions.size;
-      sessions.set(token, name);
-      return [200, { token, name, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString() }];
-    }
     const u = me(body.token);
     if (action === "snapshot") return [200, { me: { name: u.name, person_id: u.person_id, logins: u.rights.can_view_logins }, rights: RIGHTS, people: people.map(clone), history: history.slice(0, 200), passcode_key: keyReady }];
     if (action === "set_right") {
@@ -129,5 +127,5 @@ function handle(body) {
   }
 }
 reset();
-module.exports = { handle, reset, delay, RIGHTS, PASSCODES, get calls() { return calls; }, get people() { return people; }, get history() { return history; }, get codes() { return codes; },
+module.exports = { handle, signIn, reset, delay, RIGHTS, PASSCODES, get calls() { return calls; }, get people() { return people; }, get history() { return history; }, get codes() { return codes; },
   get failNext() { return failNext; }, set failNext(v) { failNext = v; }, set keyReady(v) { keyReady = v; }, expire() { sessions.clear(); } };

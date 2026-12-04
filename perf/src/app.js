@@ -1,8 +1,8 @@
 /* ===========================================================================
-   Delardi Performance — the page shell: language, passcode gate, header, month
+   Delardi Performance — the page shell: language, hand-over to the sign-in, header, month
    picker and routes. The screens are month.js, incentive.js and inputs.js,
    inlined by build.py ahead of the init marker. The page talks to perf-api only.
-   Nothing is kept behind the passcode card: the month's document is dropped on lock.
+   Nothing is kept once the page is locked (the home page's sign-in takes over): the month's document is dropped.
    ========================================================================= */
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/perf-api";
 const LOGO_WORDMARK = "__WORDMARK__";
@@ -31,18 +31,7 @@ const RU = {
   "Language": "Язык", "Currency": "Валюта",
   "Lock": "Заблокировать", "Menu": "Меню",
   "Locked.": "Заблокировано.",
-  "Boutique tools": "Инструменты бутика",
-  "Unlock": "Открыть",
-  "Checking…": "Проверяю…",
-  "Passcode": "Код доступа",
-  "Opens Performance": "Открывает показатели",
-  "Welcome, {name}": "Здравствуйте, {name}",
-  "Enter your passcode.": "Введите код доступа.",
-  "Locked after {n} minutes without use.": "Заблокировано после {n} минут без действий.",
-  "That passcode is not right.": "Неверный код доступа.",
-  "Too many failed attempts. Try again in an hour.": "Слишком много неудачных попыток. Попробуйте через час.",
   "This account does not have access to Performance.": "У этой учётной записи нет доступа к показателям.",
-  "Enter your passcode to open Performance.": "Введите код доступа, чтобы открыть показатели.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",
   "Something went wrong on the server.": "Ошибка на сервере.",
@@ -102,7 +91,7 @@ function setLang(l) {
 /* -------------------------------------------------------------------- state */
 const S = {
   token: null, name: null, expires_at: null,
-  locked: true, gateMessage: null, menuOpen: false,
+  locked: true, menuOpen: false,
   span: null,                        // { first, last }: months that have tickets
   month: null,                       // "YYYY-MM" on screen
   doc: null, busy: false, err: null, // the month's document (perf_month)
@@ -232,7 +221,7 @@ function apiLimit() {
 
 async function api(action, body) {
   const payload = Object.assign({ action }, body || {});
-  if (S.token && action !== "unlock") payload.token = S.token;
+  if (S.token) payload.token = S.token;
   // A request that hangs is cut after 20 s (window.__API_TIMEOUT_MS: test-only override),
   // so a busy panel can always be released.
   const ctl = new AbortController();
@@ -250,8 +239,8 @@ async function api(action, body) {
     clearTimeout(timer);
   }
   if (!res.ok) {
-    // A lost session locks the page; the filters on screen are kept.
-    if (res.status === 401 && action !== "unlock") lockDown(data.error);
+    // A lost session locks the page and hands over to the home page's sign-in (the filters on screen go with the page).
+    if (res.status === 401) lockDown();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error || "";            // the server's sentence as sent, before any translation
@@ -311,7 +300,7 @@ function apiLimit() {
 
 async function api(action, body) {
   const payload = Object.assign({ action }, body || {});
-  if (S.token && action !== "unlock") payload.token = S.token;
+  if (S.token) payload.token = S.token;
   // A request that hangs is cut after 20 s (window.__API_TIMEOUT_MS: test-only override),
   // so a busy panel can always be released.
   const ctl = new AbortController();
@@ -329,8 +318,8 @@ async function api(action, body) {
     clearTimeout(timer);
   }
   if (!res.ok) {
-    // A lost session locks the page; the filters on screen are kept.
-    if (res.status === 401 && action !== "unlock") lockDown(data.error);
+    // A lost session locks the page and hands over to the home page's sign-in (the filters on screen go with the page).
+    if (res.status === 401) lockDown();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error || "";            // the server's sentence as sent, before any translation
@@ -557,58 +546,15 @@ async function afterUnlock() {
   if (S.month) loadMonth(); else renderAll();
 }
 function renderGate() {
-  const old = $("#gate");
-  if (old) old.remove();
   if (!S.locked) return;
-  if (kitHubGate("perf")) return;                // signing in is the home page's job (ui/hub.js)
-  const pass = el("input", { type: "password", id: "gate-pass", autocomplete: "current-password" });
-  const msg = S.gateMessage;
-  const err = el("p", { class: "err", role: "alert", hidden: msg ? null : true, text: msg ? tr(msg) : "" });
-  const btn = el("button", { class: "btn primary", type: "submit", text: tr("Unlock") });
-  const submit = async (ev) => {
-    ev.preventDefault();
-    err.hidden = true;
-    if (!pass.value.trim()) { err.textContent = tr("Enter your passcode."); err.hidden = false; return; }
-    btn.disabled = true; btn.textContent = tr("Checking…");
-    try {
-      const r = await api("unlock", { passcode: pass.value });
-      S.token = r.token; S.name = r.name; S.expires_at = r.expires_at;
-      sstore(SESSION_KEY, JSON.stringify({ token: r.token, name: r.name, expires_at: r.expires_at }));
-      S.locked = false; S.gateMessage = null;
-      activeNow();
-      await afterUnlock();
-      renderAll();
-      renderGate();
-      toast(tr("Welcome, {name}", { name: r.name }));
-    } catch (e) {
-      if (S.token && e.status !== 401) { S.locked = false; S.err = e.message; renderAll(); renderGate(); return; }
-      err.textContent = e.message; err.hidden = false;
-      btn.disabled = false; btn.textContent = tr("Unlock");
-      pass.value = ""; pass.focus();
-    }
-  };
-  const card = el("form", { class: "gate-card", onsubmit: submit },
-    el("div", { class: "gate-mast" },
-      el("div", { class: "gate-brand" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi" }), el("span", { text: tr("Boutique tools") })),
-      langSwitch()),
-    err,
-    el("label", { for: "gate-pass" }, el("span", { class: "lbl", text: tr("Passcode") }), pass),
-    btn,
-    el("p", { class: "gate-foot small", text: tr("Opens Performance") }));
-  document.body.appendChild(el("div", { class: "gate", id: "gate", role: "dialog", "aria-modal": "true", "aria-label": tr("Unlock") }, card));
-  const app = $("#app");
-  app.classList.add("gated");
-  app.setAttribute("aria-hidden", "true");
-  app.inert = true;
-  setTimeout(() => pass.focus(), 60);
+  kitHubGate("perf");                              // signing in is the home page's job (ui/hub.js); the tool has no passcode of its own
 }
-// Drop the token and ask for the passcode again. Nothing of the month stays in memory or on screen behind the card.
-function lockDown(message) {
+// Drop the token and hand over to the home page's sign-in. Nothing of the month stays in memory or on screen.
+function lockDown() {
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true;
-  S.gateMessage = message || null;
   monthSeq++;
   S.doc = null; S.span = null; S.form = null; S.busy = false; S.err = null;
   S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
@@ -617,11 +563,12 @@ function lockDown(message) {
   $("#app").innerHTML = "";
   renderGate();
 }
-function lockNow() { lockDown(); toast(tr("Locked.")); }
+// The person pressed Lock: the hand-over to the home page carries no place (the idle lock and a 401 keep it).
+function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }
 
 /* --------------------------------------------------------------- idle lock
-   Touch devices only: an iPad left on the counter for 15 minutes asks for the
-   passcode again. The filters on screen are kept. */
+   Touch devices only: an iPad left on the counter for 15 minutes is sent to
+   the home page's sign-in; the page is left, so the filters on screen are not kept. */
 let lastActive = Date.now(), lastSaved = 0;
 function markActive() {
   lastActive = Date.now();
@@ -632,7 +579,7 @@ function activeNow() { lastActive = lastSaved = Date.now(); sstore(ACTIVE_KEY, l
   window.addEventListener(ev, markActive, { passive: true, capture: true }));
 function idleCheck() {
   if (S.locked || !S.token || !touchDevice()) return;
-  if (Date.now() - lastActive >= IDLE_MIN * 60000) lockDown(tr("Locked after {n} minutes without use.", { n: IDLE_MIN }));
+  if (Date.now() - lastActive >= IDLE_MIN * 60000) lockDown();
 }
 setInterval(idleCheck, 30000);
 document.addEventListener("visibilitychange", () => {
@@ -651,7 +598,7 @@ function renderAll() {
   kitCloseMenus();
   document.querySelectorAll(".chart-tip").forEach((n) => n.remove());
   app.innerHTML = "";
-  app.classList.remove("gated"); app.setAttribute("aria-hidden", "false"); app.inert = false;
+  app.setAttribute("aria-hidden", "false"); app.inert = false;
   const main = el("main", { id: "main" });
   app.append(...renderHeader(), main);
   ROUTES[r.name](main);
@@ -679,7 +626,7 @@ function restoreSession() {
       await afterUnlock();
     } catch (e) {
       S.locked = true;
-      if (e.status !== 401) { S.token = null; sstore(SESSION_KEY, null); S.gateMessage = e.raw || null; }
+      if (e.status !== 401) { S.token = null; sstore(SESSION_KEY, null); }
     }
   }
   if (S.locked) $("#app").innerHTML = "";

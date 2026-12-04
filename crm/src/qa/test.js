@@ -73,7 +73,12 @@ async function grabDownload(page, action) {
   return { file: to, name: dl.suggestedFilename() };
 }
 
-const HTML = fs.readFileSync(path.join(__dirname, "..", "dist", "index.html"), "utf8").replace("<head>", "<head><script>window.__HUB_OFF = true;</script>");   // the single sign-in (ui/hub.js) is off here: these tests use the tool's own passcode card
+const BUILT = fs.readFileSync(path.join(__dirname, "..", "..", "index.html"), "utf8");   // crm/index.html, written by build.py
+// The single sign-in (ui/hub.js) is off here: the page starts from a session kept on the device (setup seeds it), and
+// every call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
+const HTML = recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
+const gates = (page) => page.evaluate(() => [...new Set(window.__gates || [])]);   // each tool name once: a locked page may ask twice
+const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).length > 0);
 const ROOT = "https://alexdelardi.github.io/delardi-board/";
 const PAGE_URL = ROOT + "crm/";
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api";
@@ -83,6 +88,12 @@ const results = [];
 function check(name, ok, detail) {
   (ok ? pass++ : fail++);
   results.push((ok ? "PASS " : "FAIL ") + name + (detail !== undefined && !ok ? "  → " + detail : ""));
+}
+// The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
+function recordGates(html) {
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool); (window.__targets = window.__targets || []).push(kitHubNext(tool, why));");
+  if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
+  return out;
 }
 async function setup(browser, viewport, opts = {}) {
   const ctx = await browser.newContext({ viewport, locale: opts.locale || "en-GB", colorScheme: opts.dark ? "dark" : "light",
@@ -113,10 +124,10 @@ async function setup(browser, viewport, opts = {}) {
   // same all year, and the season's own test asks for it (opts.season) or sets the browser's date (opts.now).
   if (opts.now) await page.clock.setFixedTime(new Date(opts.now));
   const qs = [opts.view ? "view=" + opts.view : null, opts.season === undefined ? "season=off" : opts.season ? "season=" + opts.season : null].filter(Boolean).join("&");
+  // a session for this passcode's person, as the home page would have handed it over: kept once, so a reload after a lock does not bring it back
+  if (opts.login !== false) await page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); localStorage.setItem(k, v); } } catch (e) { /* ignore */ } }, ["crm_session", JSON.stringify(mock.signIn(opts.pass || "demo"))]);
   await page.goto(PAGE_URL + (qs ? "?" + qs : ""));
-  await page.fill("#gate-pass", opts.pass || "demo");
-  await page.click(".gate-card button[type=submit]");
-  await page.waitForSelector("#gate", { state: "detached" });
+  if (opts.login !== false) await page.waitForFunction(() => typeof S !== "undefined" && !S.locked);
   return { ctx, page, calls, errors };
 }
 const settled = (page) => page.waitForSelector("#list-host[aria-busy='false']");
@@ -174,6 +185,90 @@ const measure = (page, scope) => page.evaluate((scope) => {
     await page.evaluate(() => renderAll()); await page.waitForTimeout(700);
     check("single sign-in: still open after the list is redrawn", page.url().startsWith(PAGE_URL) && !(await page.$("#hub-cover")) && hub.join(",") === "open", hub.join(","));
     await ctx.close();
+  }
+
+  // ---------- the API refuses the session while a client card is open: the home page gets the place as `at`
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-GB" });
+    const page = await ctx.newPage();
+    let refuse = false;
+    const sent = [];
+    page.on("request", (rq) => { if (/[?&]next=/.test(rq.url())) sent.push(rq.url()); });
+    await ctx.addInitScript((t) => { localStorage.setItem("delardi_session", JSON.stringify({ token: t, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } })); }, "m".repeat(64));
+    await page.route(PAGE_URL + "**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: BUILT }));
+    await page.route(ROOT + "?*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>landing</p>" }));
+    await page.route("https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/**", async (route) => {
+      const req = route.request();
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: "ok" });
+      const body = JSON.parse(req.postData() || "{}"), fn = req.url().split("/").pop();
+      const json = (status, data) => route.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
+      if (fn === "hub-api") return json(200, { ok: true, allowed: true, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } });
+      if (refuse) return json(401, { error: "That session is not valid. Enter your passcode again." });
+      const [status, data] = mock.handle(body);
+      return json(status, data);
+    });
+    await page.goto(PAGE_URL + "?season=off");
+    await settled(page);
+    await page.evaluate(() => { location.hash = "#DLD-0001"; });
+    await page.waitForSelector("#drawer .card-tabs");
+    refuse = true;
+    await page.evaluate(() => loadList());
+    await page.waitForURL((u) => u.href.startsWith(ROOT + "?next=crm"), { timeout: 8000 }).catch(() => {});
+    check("gate: a 401 from the CRM's own API hands over to the home page with the open card as `at`", sent.length >= 1 && sent[0] === ROOT + "?next=crm" && page.url() === ROOT + "?next=crm#at=%23DLD-0001", sent.join(" | ") + " / " + page.url());
+    await ctx.close();
+  }
+
+  // ---------- the Lock button with a client card open: the home page gets no place
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-GB" });
+    const page = await ctx.newPage();
+    let refuse = false;
+    const sent = [];
+    page.on("request", (rq) => { if (/[?&]next=/.test(rq.url())) sent.push(rq.url()); });
+    await ctx.addInitScript((t) => { localStorage.setItem("delardi_session", JSON.stringify({ token: t, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } })); }, "m".repeat(64));
+    await page.route(PAGE_URL + "**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: BUILT }));
+    await page.route(ROOT + "?*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>landing</p>" }));
+    await page.route("https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/**", async (route) => {
+      const req = route.request();
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: "ok" });
+      const body = JSON.parse(req.postData() || "{}"), fn = req.url().split("/").pop();
+      const json = (status, data) => route.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
+      if (fn === "hub-api") return json(200, { ok: true, allowed: true, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } });
+      if (refuse) return json(401, { error: "That session is not valid. Enter your passcode again." });
+      const [status, data] = mock.handle(body);
+      return json(status, data);
+    });
+    await page.goto(PAGE_URL + "?season=off");
+    await settled(page);
+    await page.evaluate(() => { location.hash = "#DLD-0001"; });
+    await page.waitForSelector("#drawer .card-tabs");
+    await page.$eval(".lock-state .kit-hbtn", (b) => b.click());   // the open card's drawer covers the header
+    await page.waitForURL((u) => u.href.startsWith(ROOT + "?next=crm"), { timeout: 8000 }).catch(() => {});
+    check("gate: pressing Lock with a client card open hands over to the home page without the card as `at`", sent.length >= 1 && sent.every((u) => u === ROOT + "?next=crm") && page.url() === ROOT + "?next=crm", sent.join(" | ") + " / " + page.url());
+    await ctx.close();
+  }
+
+  // ------------------------------------------------ no passcode card of its own
+  {
+    const out = await setup(browser, { width: 1280, height: 800 }, { login: false });
+    await handedOver(out.page);
+    check("gate: no session: the page hands over to the home page's sign-in, asking the API nothing", (await gates(out.page)).join() === "crm" && out.calls.length === 0);
+    check("gate: the page has no passcode card of its own, and never calls unlock", !(await out.page.$("#gate")) && !(await out.page.$("#gate-pass")) && !/gate-pass|type: "password"|class: "gate-card"|["']unlock["']/.test(BUILT) && !out.calls.some((c) => c.action === "unlock"));
+    await out.ctx.close();
+    const on = await setup(browser, { width: 1280, height: 800 });
+    await settled(on.page);
+    check("gate: with a session the page is open and has not handed over", !(await gates(on.page)).length && !(await on.page.$("#gate")));
+    await on.page.evaluate(() => lockNow());
+    await handedOver(on.page);
+    check("gate: Lock drops the session and hands over, nothing of the clients stays", (await gates(on.page)).join() === "crm" && await on.page.evaluate(() => S.session === null && S.ref === null && !localStorage.getItem("crm_session")));
+    await on.ctx.close();
+    // the API refuses the session: signed out, handed over
+    const gone = await setup(browser, { width: 1280, height: 800 });
+    await settled(gone.page);
+    await gone.page.evaluate(() => { S.session.token = "x".repeat(64); return loadList(); }).catch(() => {});
+    await handedOver(gone.page);
+    check("gate: a session the API refuses (401) ends at the home page's sign-in", (await gates(gone.page)).join() === "crm" && await gone.page.evaluate(() => S.session === null && S.locked));
+    await gone.ctx.close();
   }
 
   // ------------------------------------------------ the page still works

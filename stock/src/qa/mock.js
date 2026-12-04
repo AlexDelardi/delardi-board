@@ -234,6 +234,15 @@ const str = (v, max) => {
   return s ? s.slice(0, max) : null;
 };
 
+// A session for a passcode's person, as the home page's sign-in would have made it: the tests start the page from one.
+// A person without the view right gets one too; the API then answers 403, as the real one does.
+function signIn(pass) {
+  const u = PASSCODES[str(pass, 200) || ""];
+  const token = require("crypto").randomBytes(32).toString("hex");
+  const expires_at = new Date(Date.now() + 8 * 3600e3).toISOString();
+  sessions[token] = { name: u.name, expires_at, stock: true };
+  return { token, name: u.name, expires_at, rights: Object.assign({}, u.rights) };
+}
 function session(token, need) {
   const t = str(token, 100);
   if (!t || t.length < 20) fail(401, "Enter your passcode to open Stock.");
@@ -539,15 +548,6 @@ function handle(body) {
     if (failNext && failNext === action) { failNext = null; return [500, { error: "Something went wrong on the server." }]; }
     if (action === "health") return [200, { ok: true }];
     if (/^train_/.test(action || "")) return [200, trainHandle(action, body)];
-    if (action === "unlock") {
-      const u = PASSCODES[str(body.passcode, 200) || ""];
-      if (!u) fail(401, "That passcode is not right.");
-      if (!u.rights.view) fail(403, NO_ACCESS);
-      const token = require("crypto").randomBytes(32).toString("hex");
-      const expires_at = new Date(Date.now() + 8 * 3600e3).toISOString();
-      sessions[token] = { name: u.name, expires_at, stock: true };
-      return [200, { token, name: u.name, expires_at, rights: Object.assign({}, u.rights) }];
-    }
     if (action === "ping") { const s = session(body.token); return [200, { ok: true, name: s.name, rights: s.rights }]; }
     if (action === "facets") {
       session(body.token, "view");
@@ -954,7 +954,7 @@ function handle(body) {
 }
 
 module.exports = {
-  handle, reset, PASSCODES, LONG_NAME, delay,
+  handle, signIn, reset, PASSCODES, LONG_NAME, delay,
   get pieces() { return pieces; },
   get trainPieces() { return tPieces; },
   // test helper: a training piece is received in the other store behind the page's back

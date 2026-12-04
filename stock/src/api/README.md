@@ -2,8 +2,8 @@
 
 The Stock page (`/stock/`) talks to the database only through this edge
 function. It has the same shape as sales-api (`sales/src/api/index.ts`): the page
-holds no database key, every action but `health` and `unlock` needs a session
-token, and the function calls the `stk_*` read functions and two `ops_*` write
+holds no database key, every action but `health` needs a session
+token from the single sign-in on the Delardi tools page (the function asks the database to check it: `ses_check`, tool `stock`), and the function calls the `stk_*` read functions and two `ops_*` write
 functions over PostgREST with the service key.
 
 The repository copy is `stock/src/api/index.ts`. It reaches Supabase only by a
@@ -12,40 +12,37 @@ deploy (`verify_jwt false`, like sales-api), and the two are kept identical.
 ## Request and response
 
 - `POST` with a JSON object body: `{ action, token?, … }`. `OPTIONS` answers the
-  CORS preflight; any other method is `405`.
+  CORS preflight; any other method is `405`. Browsers are answered only from our own pages: a request from any other page is `403` before anything is read. There is no passcode entrance here: `unlock` is an unknown action (`400`).
 - Success is `200` with the JSON shown for each action below.
 - Failure is `{ error: "<sentence>" }` with one of these statuses:
 
 | Status | When |
 |---|---|
 | `400` | The request is malformed: unknown action, a missing or wrongly typed field, a `states` entry that is not one of the seven states, a price that is not a whole number of zero or more, a bad `page`, a bad date, a text over its length limit. For `set_state`: a `state` outside `in_stock, reserved, booked_out, damaged`, and a missing note for `booked_out` ("Write who has it and why.") or `damaged` ("Write what is wrong."). |
-| `401` | No token, an unknown token, an expired session, or a wrong passcode at `unlock`. |
-| `403` | The session is not a Stock session (a CRM, board, catalogue or Sales token), the login is no longer active, or it lacks the right the action needs. Text: "This account does not have access to Stock." (no `view`), "Your account cannot change stock." (no `manage`), "Your account cannot edit stock records." (no `edit`). |
+| `401` | No token, an unknown token, an expired session. |
+| `403` | There is one shared session for all tools, so the session itself never decides this: the person's own `board_users` row does. The login is no longer active (or has no row), or it lacks the right the action needs. Text: "This account does not have access to Stock." (no `view`), "Your account cannot change stock." (no `manage`), "Your account cannot edit stock records." (no `edit`), "Your account cannot see cost." (no `cost`). |
 | `404` | `piece` with an id that matches no piece: "No piece with that reference." |
 | `405` | Not `POST`. |
 | `409` | The database refused the request: every `raise exception` (SQLSTATE P0001) from `ops_set_state`, `ops_resolve_review`, `stk_export`, `ops_edit_state`, `ops_edit_piece`, `stk_piece_photos`, `cat_photo_add`, `cat_photo_main` or `cat_photo_remove` comes back here with its message **verbatim** (the messages are written for the screen, e.g. `too many rows to export (5120); narrow the filters`). Includes a `resolution` the database does not allow. |
 | `413` | The request is over 6 000 000 bytes (`content-length`): "Too large." (also `import` with more than 2 000 rows). |
-| `429` | Ten failed unlocks from one address within an hour. |
 | `500` | Anything else. The body is `{ error: "Something went wrong on the server." }`; the detail goes to the function log only. |
 
 ## Sessions and rights
 
-- `unlock` exchanges a passcode for a token valid **8 hours**. The token is an
-  `editor_sessions` row with `can_use_stock = true` and every other area's flag
-  false, so it opens nothing but Stock (and a CRM, board, catalogue or Sales
-  token does not open Stock).
+- The session comes from the single sign-in on the tools page and proves who the person is; it carries no rights. The database checks it
+  (`ses_check`, tool `stock`): unknown, expired or idle sessions are `401`.
 - Every call re-reads the login's rights from `board_users` (active logins
   only), so a right taken away applies at once:
 
 | Right in the response | `board_users` column | Opens |
 |---|---|---|
-| `view` | `can_view_stock` | `facets`, `list`, `piece`, `reviews`, `export`, `photos`. A login without it gets `403` at `unlock` and on every call. |
+| `view` | `can_view_stock` | `facets`, `list`, `piece`, `reviews`, `export`, `photos`. A login without it gets `403` on every call. |
 | `manage` | `can_manage_stock` | `set_state`, `arrive`, `resolve` (the database checks `manage_stock` again) |
 | `edit` | `can_edit_stock` **and** `can_manage_stock` | `edit_state`, `edit_piece`, `edit_options`, `photo_add`, `photo_main`, `photo_remove` (editor mode; the database checks both rights again, except `stk_edit_options`, which checks none, so the API requires `edit` first) |
 | `crm` | `can_view_crm` | A held piece's client **name** (`client_name` in `piece` / `set_state`). Without it the page has `hold_client_id` only. |
 
 - `rights` is always `{ view, manage, edit, crm, cost }`, all booleans. `cost` is the separate view-cost right.
-- `ping` needs a valid Stock session whose login still has `view`.
+- `ping` needs a valid session whose person still has `view`.
 - The actor recorded on state changes and review resolutions is the login's name
   (`board_users.name`). The page never sends it.
 
@@ -72,12 +69,7 @@ Cost, purchase price, landed price and margin are never selected or returned.
 ### `health` — no token
 → `{ ok: true }`
 
-### `unlock {passcode}` — no token
-Rate limited as sales-api: every attempt writes `auth_attempts`; 10 failures
-from one IP in an hour → `429`. Wrong passcode → `401`; a login without `view` → `403`.
-→ `{ token, name, expires_at, rights: {view, manage, edit, crm, cost} }`
-
-### `ping {token}` — any Stock session (login must still have `view`)
+### `ping {token}` — any signed-in person who still has `view`
 → `{ ok: true, name, rights }`
 
 ### `facets {token}` — view

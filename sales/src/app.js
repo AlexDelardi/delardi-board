@@ -1,9 +1,9 @@
 /* ===========================================================================
    Delardi Sales — the till (POS, spec 2026-11-15)
    There is deliberately NO database key in this file. Every read and every
-   write goes through the sales-api edge function, which needs a session token
-   issued only in exchange for a personal passcode, and only to someone who has
-   been given Sales rights. Until a passcode is accepted the page holds nothing.
+   write goes through the sales-api edge function, which needs the shared session
+   from the home page's sign-in, and only for someone who has been given Sales
+   rights. Until there is a session the page holds nothing.
 
    Globals other modules build on: S, api(), tr() with RU, el(), toast(),
    go(), ROUTES, modal(), confirmBox(), fmtUZS(), lineNet(), saleTotal().
@@ -24,7 +24,7 @@ const MAX_PAYMENTS = 10;
    English is written in the code; Russian comes from this table, keyed by the
    English. Anything missing from the table simply shows in English. */
 const RU = {
-  // shell, gate
+  // shell
   "Sales": "Продажи",
   "All tools": "Все инструменты",
   "Leave the till?": "Уйти из кассы?",
@@ -37,25 +37,14 @@ const RU = {
   "New sale": "Новая продажа",
   "Tickets": "Чеки",
   "Admin": "Управление",
-  "Unlock": "Открыть",
-  "Boutique tools": "Инструменты бутика",
-  "Passcode": "Код доступа",
-  "Opens the till": "Открывает кассу",
-  "Checking…": "Проверяем…",
-  "Enter your passcode.": "Введите код доступа.",
   "The sale in progress is kept: {n}.": "Текущая продажа сохранена: {n}.",
-  "Locked after {n} minutes without use.": "Заблокировано после {n} минут без действий.",
-  "Welcome, {name}": "Здравствуйте, {name}!",
   "TRAINING": "ОБУЧЕНИЕ",
   "practice mode: nothing posted here is a real sale": "тренировочный режим: продажи здесь не настоящие",
   "Loading the till…": "Загружаем кассу…",
   // server messages
-  "That passcode is not right.": "Неверный код доступа.",
   "This account does not have access to Sales.": "У этой учётной записи нет доступа к продажам.",
-  "Enter your passcode to open the till.": "Введите код доступа, чтобы открыть кассу.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",
-  "Too many failed attempts. Try again in an hour.": "Слишком много неудачных попыток. Попробуйте через час.",
   "Your account cannot look up sales.": "Ваша учётная запись не может просматривать продажи.",
   "Your account cannot make sales.": "Ваша учётная запись не может проводить продажи.",
   "Your account cannot void sales.": "Ваша учётная запись не может аннулировать продажи.",
@@ -119,7 +108,7 @@ function newSale() {
 const S = {
   token: null, name: null, expires_at: null, rights: { view: false, post: false, void: false, manage: false, crm: false },
   mode: null, ref: null,             // ref: the `reference` answer (sellers, cash notice, address)
-  locked: true, gateMessage: null, menuOpen: false,
+  locked: true, menuOpen: false,
   sale: newSale(),
   lastPct: null,                     // the discount % last typed on any line
   lastPosted: null,                  // the `post` answer, for the receipt if the ticket cannot be read
@@ -258,7 +247,7 @@ function paidTotal(sale) {
 /* --------------------------------------------------------------------- api */
 async function api(action, body) {
   const payload = Object.assign({ action }, body || {});
-  if (S.token && action !== "unlock") payload.token = S.token;
+  if (S.token) payload.token = S.token;
   let res;
   try {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -271,7 +260,7 @@ async function api(action, body) {
   try { data = await res.json(); } catch (e) { /* empty body */ }
   if (!res.ok) {
     // A lost session locks the page; the sale on screen is kept.
-    if (res.status === 401 && action !== "unlock") lockDown(data.error);
+    if (res.status === 401) lockDown();
     // The till was switched on another device: show the mode it is in now, and read the settings again.
     const sw = res.status === 409 && /^the till was switched to (training|live) — reload$/.exec(data.error || "");
     if (sw) {
@@ -417,8 +406,7 @@ function renderHeader() {
 
 /* ------------------------------------------------------ the sale across a sign-in
    With the single sign-in the page leaves for the home page when it locks (Lock, 15 idle minutes, the 8 hours) and
-   comes back after the passcode. The sale on screen is set aside in this tab for that trip, as it used to stay behind
-   the passcode card, and is put back once the till is open again in the same mode. */
+   comes back after signing in. The sale on screen is set aside in this tab for that trip and is put back once the till is open again in the same mode. */
 const KEPT_KEY = "sales_kept_sale";       // sessionStorage: this tab only, gone when it closes
 function keepSale() {
   if (!S.sale.lines.length && !S.sale.payments.length) return;
@@ -436,84 +424,41 @@ function takeKeptSale() {
 
 /* -------------------------------------------------------------------- gate */
 function renderGate() {
-  const old = $("#gate");
-  if (old) old.remove();
   if (!S.locked) return;
-  if (kitHubOn()) keepSale();                     // the page is about to leave for the home page's sign-in
-  if (kitHubGate("sales")) return;                // signing in is the home page's job (ui/hub.js)
-  const pass = el("input", { type: "password", id: "gate-pass", autocomplete: "current-password" });
-  const msg = S.gateMessage;
-  const err = el("p", { class: "err", role: "alert", hidden: msg ? null : true, text: msg ? tr(msg) : "" });
-  const btn = el("button", { class: "btn primary", type: "submit", text: tr("Unlock") });
-  const n = S.sale.lines.length;
-  const submit = async (ev) => {
-    ev.preventDefault();
-    err.hidden = true;
-    if (!pass.value.trim()) { err.textContent = tr("Enter your passcode."); err.hidden = false; return; }
-    btn.disabled = true; btn.textContent = tr("Checking…");
-    try {
-      const r = await api("unlock", { passcode: pass.value });
-      S.token = r.token; S.name = r.name; S.expires_at = r.expires_at; S.rights = r.rights;
-      sstore(SESSION_KEY, JSON.stringify({ token: r.token, name: r.name, expires_at: r.expires_at, rights: r.rights }));
-      // The client panel reads the CRM with a CRM session of its own: the same
-      // passcode, sent to crm-api. Without CRM rights the till is Walk-in only.
-      await crmUnlock(pass.value);
-      await loadReference();
-      loadDrafts();
-      S.locked = false; S.gateMessage = null;
-      activeNow();
-      renderAll();
-      renderGate();
-      toast(tr("Welcome, {name}", { name: r.name }));
-    } catch (e) {
-      err.textContent = e.message; err.hidden = false;
-      btn.disabled = false; btn.textContent = tr("Unlock");
-      pass.value = ""; pass.focus();
-    }
-  };
-  const card = el("form", { class: "gate-card", onsubmit: submit },
-    el("div", { class: "gate-mast" },
-      el("div", { class: "gate-brand" },
-        el("img", { src: LOGO_WORDMARK, alt: "Delardi" }),
-        el("span", { text: tr("Boutique tools") })),
-      langSwitch()),
-    n ? el("p", { class: "kept", text: tr("The sale in progress is kept: {n}.", { n: pl(n, "piece") }) }) : null,
-    err,
-    el("label", { for: "gate-pass" }, el("span", { class: "lbl", text: tr("Passcode") }), pass),
-    btn,
-    el("p", { class: "gate-foot small", text: tr("Opens the till") }));
-  document.body.appendChild(el("div", { class: "gate", id: "gate", role: "dialog", "aria-modal": "true", "aria-label": tr("Unlock") }, card));
+  keepSale();                                     // the page is about to leave for the home page's sign-in
+  if (kitHubGate("sales")) return;                // signing in is the home page's job (ui/hub.js); the tool has no passcode of its own
+  // Without the home page's hand-over (tests only) the page is still not usable while locked.
   const app = $("#app");
-  app.classList.add("gated");
   app.setAttribute("aria-hidden", "true");
-  app.inert = true;                                // Tab cannot reach the header behind the card
-  setTimeout(() => pass.focus(), 60);
+  app.inert = true;                                // Tab cannot reach the header
+  if (document.activeElement && app.contains(document.activeElement)) document.activeElement.blur();
 }
-// Drop the token and ask for the passcode again. The sale on screen stays.
-function lockDown(message) {
+// Drop the token and hand over to the home page's sign-in. The sale on screen is set aside (keepSale).
+function lockDown() {
   S.menuOpen = false;
   S.token = null;
   crmDrop();
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true;
-  S.gateMessage = message || null;
   S.search.open = false;
   payMenuOpen = false;                             // pay.js: the Card menu is shut after the unlock
   // The Tools menu (ui/tools.js) is closed and its listeners dropped before anything is redrawn.
   kitCloseMenus();
   // Client data lives in overlays on <body>, outside the gated #app: close them, so nothing the
-  // seller typed or looked up stays on screen above the passcode card.
+  // seller typed or looked up stays on screen.
   if (typeof closeAddClient === "function") closeAddClient(true);
   if (typeof closeClientPanel === "function") closeClientPanel();      // clears the search timer and S.cp
   document.querySelectorAll("#addwrap, .modal-wrap, .panel-wrap").forEach((n) => n.remove());
   renderGate();
 }
-function lockNow() { lockDown(); toast(tr("Locked.")); }
+// The person pressed Lock: the hand-over to the home page carries no place (the idle lock and a 401 keep it).
+function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }
 
 /* --------------------------------------------------------------- idle lock
-   Touch devices only: an iPad left on the counter for 15 minutes asks for the
-   passcode again. The sale on screen is kept. */
+   Touch devices only: an iPad left on the counter for 15 minutes is sent to the
+   home page's sign-in (lockDown). The sale on screen is kept. Every device, this one
+   included, is also covered after 30 idle minutes by ui/hub.js, which sets the sale aside too. */
 let lastActive = Date.now(), lastSaved = 0;
 function markActive() {
   lastActive = Date.now();
@@ -524,7 +469,7 @@ function activeNow() { lastActive = lastSaved = Date.now(); sstore(ACTIVE_KEY, l
   window.addEventListener(ev, markActive, { passive: true, capture: true }));
 function idleCheck() {
   if (S.locked || !S.token || !touchDevice()) return;
-  if (Date.now() - lastActive >= IDLE_MIN * 60000) lockDown(tr("Locked after {n} minutes without use.", { n: IDLE_MIN }));
+  if (Date.now() - lastActive >= IDLE_MIN * 60000) lockDown();
 }
 setInterval(idleCheck, 30000);
 document.addEventListener("visibilitychange", () => {
@@ -548,13 +493,17 @@ function renderAll() {
   const r = route();
   kitCloseMenus();                                 // the header is redrawn: no open menu is left listening
   app.innerHTML = "";
-  if (!S.locked) { app.classList.remove("gated"); app.setAttribute("aria-hidden", "false"); app.inert = false; }
+  if (!S.locked) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   const main = el("main", { id: "main" });
   app.append(renderHeader(), main);
   ROUTES[r.name](main, r.arg);
 }
 function restoreSession() {
-  kitHubAdopt("sales", SESSION_KEY, { crmKey: CRM_KEY, idleKey: ACTIVE_KEY, active: activeNow, leaving: keepSale });          // the home page's sign-in, taken as this tool's own (ui/hub.js)
+  // the home page's sign-in, taken as this tool's own (ui/hub.js). With the hub on and no shared session the page is
+  // already leaving for the home page: the tab's own token is not used, and the kept sale is not taken (it must be
+  // there when the person comes back).
+  const adopted = kitHubAdopt("sales", SESSION_KEY, { crmKey: CRM_KEY, idleKey: ACTIVE_KEY, active: activeNow, leaving: keepSale });
+  if (kitHubOn() && !adopted) return false;
   try {
     const s = JSON.parse(sstore(SESSION_KEY) || "null");
     if (!s || !s.token || new Date(s.expires_at).getTime() <= Date.now()) return false;

@@ -5,8 +5,8 @@
      prices (unless the eye hides them), specifications and the story stay.
    * Report an error: from any model page, a field and a sentence. It lands in
      cat_reports; the catalogue owner reviews them at #/reports.
-   * The idle lock: on an iPad or a phone the page asks for the passcode again
-     after 15 minutes without use, even if it was closed in between.
+   * The idle lock: on an iPad or a phone the page hands over to the home page's sign-in
+     after 15 minutes without use, even if it was closed in between (every device after 30: ui/hub.js).
    * No connection: the page says so, keeps the session, and catches up when
      the connection is back.
    * The back button closes whatever panel is open before it leaves the page.

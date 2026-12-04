@@ -12,6 +12,14 @@
   adding `--schema-only -f schema.sql`, and commit it with the change.
 - Full backups (`*.dump`) hold client data and never go into this repository.
 
+## Sign-in hardening (December 2026)
+
+Three migrations, applied to production in this order, by pasting them and then comparing each new function's definition with the one in the local database (`pg_get_functiondef`). They only add things, so they can stay if the code is rolled back.
+
+1. `20261209_ses_1_session_check.sql` — `ses_check` (a session lives 8 hours and ends after 30 idle minutes), the `sec_notices` inbox and `sec_notice`.
+2. `20261209_ses_2_tries.sql` — `ses_gate` reserves each sign-in try, `ses_record` settles it; the wrong-try limits; the `ses_known_addresses` table, seeded from the sign-in history.
+3. `20261209_ses_3_last_admin.sql` — a trigger on `board_users` that refuses any change leaving no active administrator.
+
 The eleven edge functions all have their source here, and are deployed with `deploy/deploy.py` (see `deploy/README.md`):
 
 | Function | Source |

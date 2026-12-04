@@ -40,7 +40,7 @@ ok(home.includes('<a class="tool" href="access/" data-tool="access" hidden>') &&
 // the single sign-in (ui/hub.js) is carried by the home page and by every tool, the same text everywhere
 const hub = fs.readFileSync(path.join(root, 'ui/hub.js'), 'utf8').trim();
 for (const id of ['', ...ids, 'access']) ok(fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes(hub), (id || 'home page') + ' carries ui/hub.js as it is in the repository');
-for (const id of [...ids, 'access']) ok(fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes('kitHubGate("' + id + '")') && fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes('kitHubAdopt("' + id + '"'), id + ' hands its sign-in to the home page');
+for (const id of [...ids, 'access']) ok(fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes('kitHubGate("' + id + '"') && fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes('kitHubAdopt("' + id + '"'), id + ' hands its sign-in to the home page');
 // every tool carries the shared switcher, so any tool is one tap from any other
 for (const id of ids) {
   const page = fs.readFileSync(path.join(root, id, 'index.html'), 'utf8');
@@ -60,4 +60,8 @@ for (const id of ids.concat([''])) {
   ok(page.includes('function seasonDress()') && page.includes('function seasonFor(d)') && !page.includes('__XMAS_'), (id || 'the hub') + ' carries the season with its images');
 }
 ok(home.includes('<body class="hub">'), 'the hub is marked for the tree');
+// the two 15-minute messages the sign-in service can answer with, in both languages (hub-api); the old hour-long text is gone
+for (const [en, ru] of [['Too many wrong passcodes. Try again in 15 minutes.', 'Слишком много неверных кодов. Попробуйте через 15 минут.'], ['Sign-in is paused for 15 minutes. Try again later.', 'Вход приостановлен на 15 минут. Попробуйте позже.']])
+  ok(home.includes('"' + en + '"') && home.includes('"' + ru + '"'), 'the home page says in both languages: ' + en);
+ok(!home.includes('Try again in an hour'), 'the home page no longer promises an hour');
 console.log(n + ' home page checks passed.');

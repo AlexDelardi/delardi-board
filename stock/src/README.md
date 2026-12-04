@@ -43,7 +43,7 @@ not there yet is skipped):
 
 | File | What is in it |
 |---|---|
-| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`, `pl`), `el()`, `toast()`, `modal()`, `confirmBox()`, `fmtDate` / `fmtUZS` / `fmtMoney`, `STATE_WORDS` and `stateTag(state)`, routes and `go()`, the header and tabs, the passcode card, the lock and the idle lock (touch devices, 15 minutes), `openPiece(id)`, and the init block |
+| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`, `pl`), `el()`, `toast()`, `modal()`, `confirmBox()`, `fmtDate` / `fmtUZS` / `fmtMoney`, `STATE_WORDS` and `stateTag(state)`, routes and `go()`, the header and tabs, the hand-over to the home page's sign-in, the lock and the idle lock (touch devices, 15 minutes), `openPiece(id)`, and the init block |
 | `../../ui/tools.js` | the kit's Tools switcher |
 | `list.js` | `#/pieces`: filters, totals by state, the table, the pager (`renderList(main)`) |
 | `piece.js` | the piece panel and state changes (Task 4): defines `showPiece(id)`, called by `openPiece`, and `closePiece()`, called on lock |

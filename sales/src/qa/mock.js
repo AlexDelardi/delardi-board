@@ -129,11 +129,20 @@ function netOf(price, pct) {
   return Number(r * 2n >= 1000000n ? q + 1n : q);
 }
 
+// A session for a passcode's person, as the home page's sign-in would have made it: the tests start the page from one.
+// A person without Sales rights gets one too; the API then answers 403, as the real one does.
+function signIn(pass) {
+  const u = PASSCODES[pass];
+  const token = (Math.random().toString(16).slice(2) + "a".repeat(64)).slice(0, 64);
+  st.sessions.set(token, u);
+  return { token, name: u.name, expires_at: new Date(Date.now() + 8 * 3600000).toISOString(), rights: u.rights };
+}
 function session(body, need) {
   const t = body.token;
   if (!t || typeof t !== "string" || t.length < 20) return err(401, "Enter your passcode to open the till.");
   const s = st.sessions.get(t);
   if (!s) return err(401, "That session is not valid. Enter your passcode again.");
+  if (!s.rights.view && !s.rights.post) return err(403, "This account does not have access to Sales.");
   if (need === "post" && !s.rights.post) return err(403, "Your account cannot make sales.");
   if (need === "view" && !s.rights.view) return err(403, "Your account cannot look up sales.");
   if (need === "manage" && !s.rights.manage) return err(403, "Your account cannot manage the till.");
@@ -345,14 +354,6 @@ function handle(body) {
   if (!body || typeof body !== "object") return err(400, "Body must be a JSON object.");
   const a = body.action;
   if (a === "health") return [200, { ok: true }];
-  if (a === "unlock") {
-    const u = PASSCODES[body.passcode];
-    if (!u) return err(401, "That passcode is not right.");
-    if (!u.rights.view && !u.rights.post) return err(403, "This account does not have access to Sales.");
-    const token = (Math.random().toString(16).slice(2) + "a".repeat(64)).slice(0, 64);
-    st.sessions.set(token, u);
-    return [200, { token, name: u.name, expires_at: new Date(Date.now() + 8 * 3600000).toISOString(), rights: u.rights }];
-  }
   const need = { search: "post", post: "post", suspend: "post", drafts: "post", cancel_draft: "post",
     tickets: "view", ticket: "view", ticket_by_line: "view", void: "void", set_mode: "manage", set_main_no: "manage", clear_training: "manage",
     ping: null, reference: null }[a];
@@ -435,7 +436,7 @@ function handle(body) {
 
 /* ===========================================================================
    A stand-in for crm-api (crm/src/api/index.ts is the contract), for the client
-   panel: unlock, ping, reference, clients {q}, client {id}, client_add. Shapes as
+   panel: ping, reference, clients {q}, client {id}, client_add. Shapes as
    crm-api returns them; every person is invented (DLD-9xxx / PRS-9xxx), the
    rep labels are crm/src/qa/mock.js's.
    ========================================================================= */
@@ -508,18 +509,17 @@ function crmCard(id) {
     rollup: { lines: lines.length, net: lines.reduce((a, l) => a + l.net_uzs, 0), by_brand, by_category },
   };
 }
+// The CRM session the home page's sign-in hands over with the till's, or null for a login without CRM rights.
+function crmSignIn(pass) {
+  const u = CRM_USERS[pass];
+  if (!u) return null;
+  const token = (Math.random().toString(16).slice(2) + "c".repeat(64)).slice(0, 64);
+  crm.sessions.set(token, u);
+  return { token, name: u.name, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), can_edit: u.can_edit };
+}
 function crmHandle(body) {
   crm.calls.push(body);
   const a = body.action;
-  if (a === "unlock") {
-    const s = PASSCODES[body.passcode];
-    if (!s) return err(401, "That passcode is not right.");
-    const u = CRM_USERS[body.passcode];
-    if (!u) return err(403, "This account does not have access to the CRM.");
-    const token = (Math.random().toString(16).slice(2) + "c".repeat(64)).slice(0, 64);
-    crm.sessions.set(token, u);
-    return [200, { token, name: u.name, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), can_edit: u.can_edit }];
-  }
   const u = crm.sessions.get(body.token);
   if (!u) return err(401, "That session is not valid. Enter your passcode again.");
   if (a === "ping") return [200, { ok: true, name: u.name, can_edit: u.can_edit, can_import: false, can_export: false, my_rep: u.rep }];
@@ -557,7 +557,7 @@ function crmHandle(body) {
 reset();
 
 module.exports = {
-  handle, reset, netOf, crmHandle, tkDate,
+  handle, signIn, crmSignIn, reset, netOf, crmHandle, tkDate,
   get crm() { return crm; },
   get state() { return st; },
   // another till sells the piece behind the page's back

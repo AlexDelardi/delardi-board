@@ -3,16 +3,32 @@
 //   cd catalogue/src && python3 build.py && node qa/test.js
 const path = require("path");
 const { chromium } = require("playwright");
-const { handle, MODELS, setV2 } = require("./mock");
+const { handle, signIn, MODELS, setV2 } = require("./mock");
 
-const PAGE = "file://" + path.resolve(__dirname, "..", "..", "index.html");
+const BUILT = require("fs").readFileSync(path.resolve(__dirname, "..", "..", "index.html"), "utf8");
+const PAGE = "https://alexdelardi.github.io/delardi-board/catalogue/";   // the built page is served under this made-up address
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/catalogue-api";
 let pass = 0, fail = 0;
 const ok = (cond, name, extra) => { if (cond) { pass++; } else { fail++; console.log("FAIL", name, extra === undefined ? "" : JSON.stringify(extra)); } };
 
+// The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
+function recordGates(html) {
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool); (window.__targets = window.__targets || []).push(kitHubNext(tool, why));");
+  if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
+  return out;
+}
 async function open(browser, opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 900 }, hasTouch: !!opts.touch, isMobile: !!opts.mobile, locale: opts.locale || "en-GB" });
-  await ctx.addInitScript(() => { window.__HUB_OFF = true; });   // the single sign-in (ui/hub.js) is off here: these tests use the tool's own passcode card
+  // The single sign-in (ui/hub.js) is off here: the page starts from a session kept on the device (unlock below), and
+  // every call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
+  const html = recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
+  await ctx.route(PAGE + "**", (route) => {
+    const rel = decodeURIComponent(new URL(route.request().url()).pathname.slice(new URL(PAGE).pathname.length));
+    if (rel === "" || rel === "index.html") return route.fulfill({ status: 200, contentType: "text/html", body: html });
+    const f = path.resolve(__dirname, "..", "..", rel);                       // the page's own files (the brand logos)
+    if (!f.startsWith(path.resolve(__dirname, "..", "..") + path.sep) || !require("fs").existsSync(f)) return route.fulfill({ status: 404, body: "" });
+    return route.fulfill({ status: 200, body: require("fs").readFileSync(f), contentType: /\.png$/.test(f) ? "image/png" : "application/octet-stream" });
+  });
   const page = await ctx.newPage();
   const log = [], errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -26,11 +42,16 @@ async function open(browser, opts = {}) {
   await page.goto(PAGE + (opts.hash || ""));
   return { ctx, page, log, errors };
 }
-async function unlock(page) {
-  await page.fill("#gate-pass", "1234");
-  await page.click("#gate button[type=submit]");
-  await page.waitForSelector("#gate", { state: "detached" });
+// Signs in as the home page would have, then loads the page again: the session is kept on the device.
+async function unlock(page, pass = "1234") {
+  const s = signIn(pass);
+  await page.evaluate((v) => localStorage.setItem("cat_session", v), JSON.stringify(s));
+  await page.reload();
+  await page.waitForFunction(() => typeof S !== "undefined" && (!S.locked || S.offlineBoot || (window.__gates || []).length > 0));
 }
+const gates = (page) => page.evaluate(() => [...new Set(window.__gates || [])]);   // each tool name once: a locked page may ask twice
+const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).length > 0);
+const gated = async (page) => (await gates(page)).length > 0;
 const count = (page, sel) => page.locator(sel).count();
 const settle = (page) => page.waitForTimeout(150);
 
@@ -46,16 +67,13 @@ const settle = (page) => page.waitForTimeout(150);
   // ---------------------------------------------------------------- the gate
   {
     const { ctx, page, log, errors } = await open(browser);
-    ok(await page.isVisible("#gate"), "gate shows before a passcode");
-    ok(log.length === 0, "nothing is asked of the API before a passcode", log);
-    await page.click("#gate button[type=submit]");
-    ok((await page.textContent("#gate .err")).includes("Enter your passcode"), "empty passcode is refused on the page");
-    await page.fill("#gate-pass", "9999"); await page.click("#gate button[type=submit]"); await settle(page);
-    ok((await page.textContent("#gate .err")).includes("not right"), "wrong passcode is refused");
-    await page.fill("#gate-pass", "0000"); await page.click("#gate button[type=submit]"); await settle(page);
-    ok((await page.textContent("#gate .err")).includes("does not have access"), "a login without catalogue access is refused");
+    ok((await gates(page)).join() === "catalogue", "no session: the page hands over to the home page's sign-in");
+    ok(log.length === 0, "nothing is asked of the API before there is a session", log);
+    ok(!(await page.$("#gate")) && !(await page.$("#gate-pass")) && !/gate-pass|type: "password"|class: "gate-card"|["']unlock["']/.test(BUILT) && !log.some((b) => b.action === "unlock"), "the page has no passcode card of its own, and never calls unlock");
+    await unlock(page, "0000");
+    ok((await gates(page)).join() === "catalogue" && await page.evaluate(() => S.locked && S.session === null && !localStorage.getItem("cat_session")), "a login without catalogue access is handed to the home page, which tells it, and the session is dropped");
     await unlock(page);
-    ok(!(await page.isVisible("#gate")), "the right passcode opens the catalogue");
+    ok(!(await gated(page)) && await page.evaluate(() => !S.locked), "a session opens the catalogue");
     ok(await page.evaluate(() => !!localStorage.getItem("cat_session")), "the session is kept on the device");
 
     // --------------------------------------------------------------- start
@@ -484,8 +502,14 @@ const settle = (page) => page.waitForTimeout(150);
     await page.click(".top .lang button:has-text('EN')");
 
     // -------------------------------------------------------------- lock
+    await page.evaluate(() => history.replaceState(null, "", "#/piece/zz1"));
     await page.click("header .hbtn[aria-label='Lock']");
-    ok(await page.isVisible("#gate"), "the lock button asks for the passcode");
+    ok(await gated(page), "the lock button hands over to the home page's sign-in");
+    ok((await page.evaluate(() => window.__targets.at(-1))) === "next=catalogue", "the lock button hands over without the place", await page.evaluate(() => window.__targets));
+    await unlock(page);
+    await page.evaluate(() => { history.replaceState(null, "", "#/piece/zz1"); lockDown(); });
+    await handedOver(page);
+    ok((await page.evaluate(() => window.__targets.at(-1))) === "next=catalogue#at=%23%2Fpiece%2Fzz1", "the idle lock and a refused session keep the place", await page.evaluate(() => window.__targets));
     ok(await page.evaluate(() => !localStorage.getItem("cat_session")), "locking forgets the session");
     ok(errors.length === 0, "no script errors", errors);
     await ctx.close();
@@ -580,7 +604,7 @@ const settle = (page) => page.waitForTimeout(150);
     // locking ends client view
     await page.click("header .hbtn[aria-label='Show to a client']");
     await page.click("header .hbtn[aria-label='Lock']");
-    await page.fill("#gate-pass", "1234"); await page.click("#gate button[type=submit]"); await page.waitForSelector("#gate", { state: "detached" });
+    await unlock(page);
     ok(!(await page.isVisible(".client-band")), "the next person does not inherit client view");
     ok(errors.length === 0, "part 4: no script errors", errors);
     await ctx.close();
@@ -592,16 +616,16 @@ const settle = (page) => page.waitForTimeout(150);
     await unlock(page);
     await page.waitForSelector(".cards .card");
     await page.evaluate(() => { localStorage.setItem("cat_idle", String(Date.now() - 16 * 60000)); S.lastActive = 0; document.dispatchEvent(new Event("visibilitychange")); });
-    await page.waitForSelector("#gate");
-    ok((await page.textContent("#gate .err")).includes("15 minutes"), "an idle iPad locks after 15 minutes");
+    await handedOver(page);
+    ok(await gated(page), "an idle iPad is locked after 15 minutes and handed to the home page");
     await unlock(page);
     await page.evaluate(() => localStorage.setItem("cat_idle", String(Date.now() - 16 * 60000)));
-    await page.reload(); await page.waitForSelector("#gate");
-    ok((await page.textContent("#gate .err")).includes("15 minutes"), "the idle lock holds across a closed page");
+    await page.reload(); await handedOver(page);
+    ok(await gated(page), "the idle lock holds across a closed page");
     await unlock(page);
     await page.evaluate(() => localStorage.setItem("cat_idle", String(Date.now() - 5 * 60000)));
     await page.reload(); await page.waitForTimeout(400);
-    ok(!(await page.isVisible("#gate")), "five minutes is not idle");
+    ok(!(await gated(page)), "five minutes is not idle");
     await ctx.close();
   }
   {
@@ -610,7 +634,7 @@ const settle = (page) => page.waitForTimeout(150);
     await unlock(page);
     await page.evaluate(() => localStorage.setItem("cat_idle", String(Date.now() - 60 * 60000)));
     await page.reload(); await page.waitForTimeout(400);
-    ok(!(await page.isVisible("#gate")), "a desk computer keeps its session");
+    ok(!(await gated(page)), "a desk computer keeps its session");
     await ctx.close();
   }
 
@@ -621,7 +645,7 @@ const settle = (page) => page.waitForTimeout(150);
     await page.unroute(API);
     await page.route(API, (route) => route.abort("internetdisconnected"));
     await page.reload(); await page.waitForSelector(".offline");
-    ok(!(await page.isVisible("#gate")), "no connection does not ask for the passcode");
+    ok(!(await gated(page)), "no connection does not ask for the passcode");
     ok(await page.isVisible(".netbar"), "no connection says so at the top");
     await page.unroute(API);
     await page.route(API, async (route) => { const [st, j] = handle(JSON.parse(route.request().postData() || "{}"), []); await route.fulfill({ status: st, contentType: "application/json", body: JSON.stringify(j) }); });
@@ -635,8 +659,8 @@ const settle = (page) => page.waitForTimeout(150);
   {
     const { ctx, page } = await open(browser, { expire: true });
     await unlock(page);
-    await page.goto(PAGE + "#/list"); await page.waitForSelector("#gate");
-    ok((await page.textContent("#gate .err")).includes("expired"), "an expired session goes back to the passcode");
+    await page.goto(PAGE + "#/list"); await handedOver(page);
+    ok(await gated(page), "an expired session goes back to the home page's sign-in");
     await ctx.close();
   }
 
@@ -877,7 +901,7 @@ const settle = (page) => page.waitForTimeout(150);
     fresh.is_new = true;
     // the floor: the mark on the card and the page, no button
     let { ctx, page, log, errors } = await open(browser);
-    await page.fill("#gate-pass", "5678"); await page.click("#gate button[type=submit]"); await page.waitForSelector("#gate", { state: "detached" });
+    await unlock(page, "5678");
     await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
     const cardOf = (id) => `.card[href='#/model/${id}']`;
     ok(await count(page, cardOf(fresh.model_id) + " .newmark") === 1 && (await page.textContent(cardOf(fresh.model_id) + " .newmark")).trim() === "New — details incomplete"
@@ -915,7 +939,7 @@ const settle = (page) => page.waitForTimeout(150);
   // ------------------------------------------- owner-only tools, and tiles with nothing in stock
   {
     const { ctx, page } = await open(browser);
-    await page.fill("#gate-pass", "5678"); await page.click("#gate button[type=submit]"); await page.waitForSelector("#gate", { state: "detached" });
+    await unlock(page, "5678");
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
     ok(!(await page.$$eval("select.btn option", (os) => os.map((o) => o.value))).includes("completeness"), "a floor login has no 'least complete first' sort");
     await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet");
@@ -1147,7 +1171,7 @@ const settle = (page) => page.waitForTimeout(150);
     await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.fill("#sheet-who", "A client"); await page.click("#sheet-go");
     ok((await page.evaluate(() => document.querySelector("#print").textContent)).includes("A client"), "the sheet is built while its panel is open");
     await page.evaluate(() => lockDown());
-    ok(await page.isVisible("#gate") && await page.evaluate(() => document.querySelector("#print").innerHTML) === "", "locking empties the sheet");
+    ok(await gated(page) && await page.evaluate(() => document.querySelector("#print").innerHTML) === "", "locking empties the sheet");
     await ctx.close();
   }
   {

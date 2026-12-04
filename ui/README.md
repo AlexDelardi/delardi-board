@@ -54,8 +54,9 @@ The Evolventa font is not embedded; the stack falls back to Segoe UI on Windows 
 
 One passcode on the home page gives one session that every tool's API accepts (`home/api/index.ts`, deployed as `hub-api`; database side `db/migrations/20261125_hub_1_single_login.sql`). `ui/hub.js` is inlined into every tool, before `tools.js`, and into the home page (`python3 ui/inline_hub.py`).
 
-- A tool calls `kitHubAdopt(tool, SESSION_KEY, opts)` where it restores its session, and `kitHubGate(tool)` where it would draw its own passcode card. With no shared session the page goes to the home page (`../?next=<tool>`) and comes back after the sign-in.
+- A tool calls `kitHubAdopt(tool, SESSION_KEY, opts)` where it restores its session, and `kitHubGate(tool)` where the tool is locked. With no shared session the page goes to the home page (`../?next=<tool>#at=<address hash>`: the place travels in the fragment, never in the query, because the web host logs query strings and the hash can hold a client id) and comes back to that place after the sign-in (the home page follows `at` only when it starts with `#` and is under 200 characters). A tool calls `kitHubNoPlace()` where its Lock button is pressed: a deliberate Lock carries no place.
+- While the person works, `kitHubActive()` sends hub-api `touch` ("still here") at most once every 5 minutes per browser (the last time is in memory and in `localStorage`, `delardi_last_touch`). Only a 401 ends the session; no connection, 400 (an older service), 403, 429 and 5xx change nothing.
 - The session is in `localStorage` (`delardi_session`), so every tab on the device shares it. Lock, 8 hours, or 15 idle minutes on a touch device end it everywhere.
 - The session only says who the person is. What they may do is decided by each API from `board_users` on every request, as before.
-- The tools' own passcode cards and `unlock` actions are still in the code and unused; `window.__HUB_OFF = true` (tests only) brings them back. They go in the tidy-up.
+- The tools have no passcode card and no `unlock` call any more. `window.__HUB_OFF = true` (tests only) switches `hub.js` off; a tool's tests then start it from a session seeded in the tab, and a locked tool draws nothing.
 - Tests: `node qa/hub.cjs` (home page, every tool's handover, the Tools menu), `node home/qa/api.test.cjs`, `db/dev/run_sql_tests.sh hub_`.

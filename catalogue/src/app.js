@@ -2,8 +2,8 @@
 /* ===========================================================================
    Delardi Catalogue — the page
    There is deliberately NO database key in this file. Every read goes through
-   the catalogue-api edge function, which needs a session token issued only in
-   exchange for a personal passcode, and only to someone who has been given
+   the catalogue-api edge function, which needs the shared session from the home
+   page's sign-in, and only for someone who has been given
    catalogue access (board_users.can_view_catalogue). The catalogue is
    read-only; the one write, reporting an error, arrives in part 4.
 
@@ -62,20 +62,9 @@ const RU = {
   "Nothing in stock here.": "Здесь сейчас ничего нет в наличии.",
   "See every model": "Показать все модели",
   "Locked.": "Заблокировано.",
-  "Unlock": "Вход",
-  "The catalogue is for the Delardi team. Enter your personal passcode to open it.": "Каталог — для команды Delardi. Введите свой личный код доступа.",
-  "Your passcode": "Ваш код доступа",
-  "Open the catalogue": "Открыть каталог",
-  "Checking…": "Проверяем…",
-  "Enter your passcode.": "Введите код доступа.",
-  "Nothing loads until your passcode is accepted. A Board or CRM passcode opens the catalogue only if you have been given catalogue access.":
-    "Данные загружаются только после проверки кода. Код от доски или CRM подходит, только если вам дан доступ к каталогу.",
-  "That passcode is not right.": "Неверный код доступа.",
   "This account does not have access to the catalogue.": "У этой учётной записи нет доступа к каталогу.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код ещё раз.",
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код ещё раз.",
-  "Enter your passcode to open the catalogue.": "Введите код доступа.",
-  "Too many failed attempts. Try again in an hour.": "Слишком много неудачных попыток. Попробуйте через час.",
   "That model is not in the catalogue.": "Такой модели нет в каталоге.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "No connection — the catalogue will catch up when it is back.": "Нет связи — каталог обновится, когда она появится.",
@@ -316,7 +305,7 @@ function modelSub(m) {
 /* --------------------------------------------------------------------- api */
 async function call(action, payload = {}) {
   const body = { action, ...payload };
-  if (S.session && action !== "unlock") body.token = S.session.token;
+  if (S.session) body.token = S.session.token;
   let res;
   try {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -328,7 +317,7 @@ async function call(action, payload = {}) {
   let data = {};
   try { data = await res.json(); } catch (e) { /* empty */ }
   if (!res.ok) {
-    if ((res.status === 401 || res.status === 403) && action !== "unlock") lockDown(data.error);
+    if (res.status === 401 || res.status === 403) lockDown();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     throw err;
@@ -543,9 +532,8 @@ function render() {
   document.documentElement.classList.toggle("client", !!S.client && !S.locked);
   const main = el("main", { id: "main" });
   app.appendChild(main);
-  if (S.offlineBoot) { removeGate(); app.className = ""; main.append(...renderOffline()); return; }
-  if (S.locked) { main.appendChild(renderStartShell()); renderGate(S.gateMsg); return; }
-  removeGate();
+  if (S.offlineBoot) { app.className = ""; main.append(...renderOffline()); return; }
+  if (S.locked) { main.appendChild(renderStartShell()); renderGate(); return; }
   const r = parseHash();
   const add = main.append.bind(main);
   main.append = (...kids) => add(...kids.filter(Boolean));
@@ -578,7 +566,7 @@ function renderHeader() {
     title: tr(S.hide ? "Show amounts" : "Hide amounts"), "aria-label": tr(S.hide ? "Show amounts" : "Hide amounts"),
     onclick: () => { S.hide = !S.hide; store(HIDE_KEY, S.hide ? "1" : null); toast(tr(S.hide ? "Amounts hidden." : "Amounts shown.")); render(); },
   }, [svg(S.hide ? ICON.eyeOff : ICON.eye), phone ? el("span", { text: tr(S.hide ? "Show amounts" : "Hide amounts") }) : null]);
-  const lock = S.locked ? null : el("button", { class: "hbtn", type: "button", title: tr("Lock"), "aria-label": tr("Lock"), onclick: () => { lockDown(); toast(tr("Locked.")); } }, [svg(ICON.lock), phone ? el("span", { text: tr("Lock") }) : null]);
+  const lock = S.locked ? null : el("button", { class: "hbtn", type: "button", title: tr("Lock"), "aria-label": tr("Lock"), onclick: lockNow }, [svg(ICON.lock), phone ? el("span", { text: tr("Lock") }) : null]);
   // the same switcher as in every tool; not while the screen is turned to a client
   const tools = S.client || S.locked ? null : kitToolsMenu("catalogue", LANG);
   const controls = [S.locked ? null : clientButton(), S.locked ? null : hideBtn, langSwitch(), lock, tools];
@@ -1064,55 +1052,20 @@ function renderSheet() {
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sheet) closeSheet(); });
 
 /* -------------------------------------------------------------------- gate */
-function removeGate() { const g = $("#gate"); if (g) g.remove(); }
-function renderGate(message) {
-  if (kitHubGate("catalogue")) return;               // signing in is the home page's job (ui/hub.js)
-  removeGate();
-  const err = el("div", { class: "err", role: "alert", style: message ? "" : "display:none", text: message ? tr(message) : "" });
-  const pass = el("input", { id: "gate-pass", type: "password", autocomplete: "current-password", inputmode: "text" });
-  const btn = el("button", { class: "btn primary go", type: "submit", text: tr("Open the catalogue") });
-  const submit = async (e) => {
-    e.preventDefault();
-    const code = pass.value;
-    if (!code) { err.textContent = tr("Enter your passcode."); err.style.display = "block"; return; }
-    btn.disabled = true; btn.textContent = tr("Checking…");
-    try {
-      const s = await call("unlock", { passcode: code });
-      S.session = s; store(SESSION_KEY, JSON.stringify(s)); S.gateMsg = null; S.lastActive = 0; store(IDLE_KEY, null);
-      await loadRef();
-      S.locked = false;
-      activeNow();
-      route();
-    } catch (ex) {
-      err.textContent = ex.message; err.style.display = "block";
-      btn.disabled = false; btn.textContent = tr("Open the catalogue");
-      pass.value = ""; pass.focus();
-    }
-  };
-  const card = el("form", { class: "gate-card", onsubmit: submit }, [
-    el("div", { class: "gate-mast" }, [el("img", { src: LOGO_WORDMARK, alt: "Delardi" }),
-      el("div", { class: "gate-tools" }, [langSwitch(), el("a", { class: "gate-home", href: "../", text: tr("All tools") })])]),
-    el("h2", { text: tr("Catalogue") }),
-    el("p", { class: "lead", text: tr("The catalogue is for the Delardi team. Enter your personal passcode to open it.") }),
-    err,
-    el("label", { for: "gate-pass" }, [el("span", { text: tr("Your passcode") }), pass]),
-    btn,
-    el("p", { class: "gate-foot", text: tr("Nothing loads until your passcode is accepted. A Board or CRM passcode opens the catalogue only if you have been given catalogue access.") }),
-  ]);
-  document.body.appendChild(el("div", { class: "gate", id: "gate", role: "dialog", "aria-modal": "true", "aria-label": tr("Unlock") }, [card]));
-  setTimeout(() => pass.focus(), 60);
-}
-function lockDown(message) {
+// A locked page hands over to the home page's sign-in (ui/hub.js). The tool has no passcode of its own.
+function renderGate() { kitHubGate("catalogue"); }
+function lockDown() {
   S.session = null; store(SESSION_KEY, null);
   S.locked = true; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
   { const pr = $("#print"); if (pr) pr.innerHTML = ""; }   // a sheet made and not yet closed must not print from the lock screen
   S.selSheet = null; S.cartData = {}; S.cartDisc = {}; S.menuOpen = false;   // the selection itself stays: it is references only, like "opened recently"
   if (S.layerPushed) { S.layerPushed = false; try { history.back(); } catch (e) { /* ignore */ } }
-  S.gateMsg = message || null;
   $("#layer").innerHTML = "";
   render();
 }
+// The person pressed Lock: the hand-over to the home page carries no place (the idle lock and a 401 keep it).
+function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }
 async function loadRef() { S.ref = await call("reference"); }
 
 /* ------------------------------------------------------------------- theme */
@@ -1422,12 +1375,11 @@ function renderSheetV2() {
   // An iPad or phone left unused past the idle lock asks again, even if the page was closed in between.
   if (S.session && idleExpired()) {
     S.session = null; store(SESSION_KEY, null); store(IDLE_KEY, null); store(CLIENT_KEY, null); S.client = false;
-    S.gateMsg = tr("Locked after {n} minutes without use.", { n: IDLE_MIN });
   }
   if (S.session) {
     try { await loadRef(); S.locked = false; }
     catch (e) {
-      // Refused: the passcode again. No answer at all: keep the session and wait for the connection.
+      // Refused: the home page's sign-in again. No answer at all: keep the session and wait for the connection.
       if (e.status) { S.session = null; store(SESSION_KEY, null); } else S.offlineBoot = true;
     }
   }

@@ -13,7 +13,8 @@ const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/sales-api";
 const CRM_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api";
 const PHOTOS = "https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/";
 const LANDING = path.join(__dirname, "..", "..", "..", "index.html");   // the root landing page
-const SHOTS = process.env.SHOTS || "";   // a folder to save screenshots in, if set
+const SHOTS = process.env.SHOTS || "";
+const BUILT = fs.readFileSync(HTML_FILE, "utf8");   // a folder to save screenshots in, if set
 
 let pass = 0, fail = 0;
 const results = [];
@@ -23,6 +24,12 @@ function check(name, ok, detail) {
 }
 const norm = (s) => String(s || "").replace(/[\s  ]+/g, " ").trim();
 
+// The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
+function recordGates(html) {
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool); (window.__targets = window.__targets || []).push(kitHubNext(tool, why));");
+  if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
+  return out;
+}
 async function setup(browser, viewport, opts = {}) {
   mock.reset();
   if (opts.mode === "live") mock.switchModeBehind("live");
@@ -32,7 +39,9 @@ async function setup(browser, viewport, opts = {}) {
   const errors = [];
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
-  const html = opts.hub ? fs.readFileSync(HTML_FILE, "utf8") : fs.readFileSync(HTML_FILE, "utf8").replace("<head>", "<head><script>window.__HUB_OFF = true;</script>");   // the single sign-in (ui/hub.js) is off here: these tests use the tool's own passcode card
+  // The single sign-in (ui/hub.js) is off here unless opts.hub: the page starts from a session seeded in the tab (login
+  // below), and every call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
+  const html = opts.hub ? BUILT : recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
   // Nothing but the page and the API: anything else the page asks for fails the run.
   const foreign = [];
   await page.route("**/*", (r) => {
@@ -51,6 +60,7 @@ async function setup(browser, viewport, opts = {}) {
     }
     if (opts.hub && u === HUB_API) {                 // the home page's sign-in API: this person may open the till
       const b = JSON.parse(r.request().postData() || "{}"); hubCalls.push(b);
+      if (b.action === "touch" && opts.touchStatus) return r.fulfill({ status: opts.touchStatus, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ error: "That session is not valid." }) });
       return r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ ok: true, name: "x", expires_at: new Date(Date.now() + 3600e3).toISOString(), tools: { sales: true } }) });
     }
     if (opts.hub && u.startsWith(ROOT) && !u.startsWith(PAGE_URL)) return r.fulfill({ status: 200, contentType: "text/html", body: "<!DOCTYPE html><title>home</title>" });
@@ -62,24 +72,36 @@ async function setup(browser, viewport, opts = {}) {
     return r.fulfill({ status: 404, body: "" });
   });
   if (opts.hub) await ctx.addInitScript((s) => { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); localStorage.setItem("delardi_session", s); } }, hubSession());
+  if (!opts.hub && opts.login !== false) await ctx.addInitScript((seed) => { try { if (!sessionStorage.getItem("__tool_seeded")) { sessionStorage.setItem("__tool_seeded", "1"); for (const k in seed) sessionStorage.setItem(k, seed[k]); } } catch (e) { /* ignore */ } }, toolSession(opts.pass || "demo"));
   if (opts.clock) await page.clock.install();
   await page.goto(PAGE_URL + (opts.hash || ""));
-  if (opts.login !== false) await login(page);
+  if (opts.login !== false) await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.ref);
   return { ctx, page, errors, foreign };
 }
 // The single sign-in (ui/hub.js): a shared session as the home page stores it, good for the stand-in till API.
 const HUB_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api";
 const hubCalls = [];
 function hubSession() {
-  const [, d] = mock.handle({ action: "unlock", passcode: "demo" });
+  const d = mock.signIn("demo");
   return JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, tools: { sales: true } });
 }
-async function login(page, pass = "demo") {
-  await page.waitForSelector("#gate-pass");
-  await page.fill("#gate-pass", pass);
-  await page.click(".gate-card button[type=submit]");
-  if (!["wrong", "none"].includes(pass)) await page.waitForSelector("#gate", { state: "detached" });
+// The till's session for this passcode's person, and the CRM session the home page's sign-in hands over with it
+// (none for a login without CRM rights), as sessionStorage entries.
+function toolSession(pass) {
+  const d = mock.signIn(pass), c = mock.crmSignIn(pass);
+  const seed = { sales_session: JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, rights: d.rights }) };
+  if (c) seed.sales_crm_session = JSON.stringify(c);
+  return seed;
 }
+// Signs in again after the page was locked: the home page's job in production, here fresh sessions and a reload. The
+// sale that was set aside at the lock comes back, as it does after the trip to the home page.
+async function login(page, pass = "demo") {
+  await page.evaluate((seed) => { for (const k in seed) sessionStorage.setItem(k, seed[k]); }, toolSession(pass));
+  await page.reload();
+  await page.waitForFunction(() => typeof S !== "undefined" && (!S.locked || (window.__gates || []).length > 0));
+}
+const gates = (page) => page.evaluate(() => [...new Set(window.__gates || [])]);   // each tool name once: a locked page may ask twice
+const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).length > 0, null, { timeout: 5000 });
 async function scan(page, code) {
   await page.fill("#q", code);
   await page.press("#q", "Enter");
@@ -132,10 +154,8 @@ async function shot(page, name) {
   // ----------------------------------------------------------------- login
   await run("login", async () => {
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 }, { login: false });
-    await login(page, "wrong");
-    await page.waitForSelector(".gate-card .err:not([hidden])");
-    const e = norm(await page.textContent(".gate-card .err"));
-    check("login: a wrong passcode shows an error", /passcode is not right/.test(e), e);
+    check("login: no session: the till hands over to the home page's sign-in", (await gates(page)).join() === "sales" && (await page.$eval("#app", (a) => a.children.length)) === 0);
+    check("login: the page has no passcode card of its own, and never calls unlock", !(await page.$("#gate")) && !(await page.$("#gate-pass")) && !/gate-pass|type: "password"|class: "gate-card"|["']unlock["']/.test(BUILT) && !mock.crm.calls.some((c) => c.action === "unlock"));
     await login(page, "demo");
     await page.waitForSelector("#screen-sale");
     const band = norm(await page.textContent(".training-band").catch(() => ""));
@@ -335,6 +355,85 @@ async function shot(page, name) {
     await ctx.close();
   });
 
+  // The session ends while the till is open (the API answers 401 to the next call, or the "still here" signal does):
+  // the page goes to the home page and the sale on screen is offered again, with the same line, on the way back.
+  await run("lock carries no place", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false, hash: "#/sale" });
+    await page.waitForSelector("#lines");
+    await Promise.all([page.waitForURL((u) => u.href.startsWith(ROOT + "?next=sales")), page.click(".kit-head button.kit-hbtn:has-text('Lock')")]);
+    check("Lock: the hand-over to the home page carries no place (the deep address is not sent)", page.url() === ROOT + "?next=sales", page.url());
+    await ctx.close();
+  });
+  await run("sale kept across a refused session", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false, hash: "#/sale" });
+    await page.waitForSelector("#lines");
+    await addLine(page, "2000000000031");
+    const first = await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent);
+    mock.state.sessions.clear();                      // the session is gone on the server: the next call is answered 401
+    await Promise.all([page.waitForURL((u) => u.href.startsWith(ROOT + "?next=sales")), page.evaluate(() => api("reference").catch(() => {}))]);
+    check("refused session: the page goes to the home page's sign-in, with the place it was at", page.url().startsWith(ROOT + "?next=sales#at=%23%2Fsale"), page.url());
+    check("refused session: the sale on screen is set aside in the tab for the trip", JSON.parse(await page.evaluate(() => sessionStorage.getItem("sales_kept_sale"))).sale.lines.length === 1);
+    await page.evaluate((s) => localStorage.setItem("delardi_session", s), hubSession());   // signed in again on the home page
+    await page.goto(PAGE_URL + "#/sale");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 1);
+    check("refused session: the kept sale is offered again with the same line", (await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent)) === first && /sale in progress is kept: 1 piece/.test(await page.textContent("#toast")), await page.textContent("#toast"));
+    check("refused session: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("sale kept across the 30-minute cover", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false, clock: true, hash: "#/sale" });
+    await page.waitForSelector("#lines");
+    await addLine(page, "2000000000031");
+    const first = await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent);
+    hubCalls.length = 0;
+    await page.clock.fastForward("31:00");            // 31 minutes without input in any tab: the page covers itself
+    await page.waitForURL((u) => u.href.startsWith(ROOT + "?next=sales"), { timeout: 8000 }).catch(() => {});
+    check("30 minutes idle: the till goes to the home page, with the place", page.url() === ROOT + "?next=sales#at=%23%2Fsale", page.url());
+    check("30 minutes idle: the sale on screen is set aside for the trip", JSON.parse((await page.evaluate(() => sessionStorage.getItem("sales_kept_sale"))) || "{}").sale?.lines.length === 1);
+    await page.evaluate((s) => localStorage.setItem("delardi_session", s), hubSession());   // signed in again on the home page
+    await page.goto(PAGE_URL + "#/sale");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 1);
+    check("30 minutes idle: the kept sale is offered again with the same line", (await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent)) === first);
+    check("30 minutes idle: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("sale kept across the still-here signal", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false, clock: true, hash: "#/sale", touchStatus: 401 });
+    await page.waitForSelector("#lines");
+    await addLine(page, "2000000000031");
+    const first = await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent);
+    hubCalls.length = 0;
+    await page.clock.fastForward("06:00");            // six minutes without the server hearing from this session
+    await Promise.all([page.waitForURL((u) => u.href.startsWith(ROOT + "?next=sales")), page.keyboard.press("a")]);
+    check("still here: the server's 401 sends the till to the home page, with the place", hubCalls.some((c) => c.action === "touch") && page.url().startsWith(ROOT + "?next=sales#at=%23%2Fsale"), page.url());
+    check("still here: the sale on screen is set aside for the trip", JSON.parse(await page.evaluate(() => sessionStorage.getItem("sales_kept_sale"))).sale.lines.length === 1);
+    await page.evaluate((s) => localStorage.setItem("delardi_session", s), hubSession());
+    await page.goto(PAGE_URL + "#/sale");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 1);
+    check("still here: the kept sale is offered again with the same line", (await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent)) === first);
+    check("still here: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // The shared session is gone but the tab's own token is still accepted: the page leaves for the home page and must
+  // not take (and so lose) the kept sale on the way.
+  await run("sale kept when the shared session is gone", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false });
+    await page.waitForSelector("#lines");
+    await addLine(page, "2000000000031");
+    await page.evaluate(() => keepSale());
+    await page.evaluate(() => localStorage.removeItem("delardi_session"));
+    // the home page is slow to arrive, so the page that is leaving keeps running for a while: it must not take the sale
+    await page.route(ROOT + "?*", async (r) => { await new Promise((res) => setTimeout(res, 1500)); await r.fulfill({ status: 200, contentType: "text/html", body: "<!DOCTYPE html><title>home</title>" }).catch(() => {}); });
+    await page.reload({ waitUntil: "commit" }).catch(() => {});
+    await page.waitForTimeout(900);
+    check("kept sale: the page that is leaving did not take the kept sale", (await page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_kept_sale") || "null")).catch(() => "gone")) !== null);
+    await page.waitForURL((u) => u.href.startsWith(ROOT + "?next=sales"), { timeout: 5000 }).catch(() => {});
+    check("kept sale: with the shared session gone the page leaves for the home page", page.url().startsWith(ROOT + "?next=sales"), page.url());
+    check("kept sale: and the sale is still in the tab for the way back", (await page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_kept_sale") || "null"))) !== null);
+    await ctx.close();
+  });
+
   await run("sale long name", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await addLine(page, "2000000000086");
@@ -391,13 +490,13 @@ async function shot(page, name) {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { touch: true, clock: true });
     await addLine(page, "2000000000031");
     await page.clock.fastForward("14:00");
-    check("idle lock: not before 15 minutes", !(await page.$("#gate")));
+    check("idle lock: not before 15 minutes", (await gates(page)).length === 0);
     await page.clock.fastForward("01:30");
-    await page.waitForSelector("#gate-pass", { timeout: 5000 });
-    check("idle lock: the passcode card shows after 15 minutes", !!(await page.$("#gate-pass")));
+    await handedOver(page);
+    check("idle lock: the till is handed to the home page's sign-in after 15 minutes", (await gates(page)).join() === "sales");
     check("idle lock: the token is dropped", await page.evaluate(() => !sessionStorage.getItem("sales_session")));
     await login(page);
-    check("idle lock: after unlock the lines are still there", (await page.$$("#lines .line")).length === 1);
+    check("idle lock: after signing in again the lines are still there", (await page.$$("#lines .line")).length === 1);
     check("idle lock: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -407,7 +506,7 @@ async function shot(page, name) {
     await addLine(page, "2000000000031");
     await page.clock.fastForward("20:00");
     await page.waitForTimeout(200);
-    check("idle lock: a desktop with a mouse does not lock", !(await page.$("#gate")));
+    check("idle lock: a desktop with a mouse does not lock", (await gates(page)).length === 0);
     await ctx.close();
   });
 
@@ -482,17 +581,6 @@ async function shot(page, name) {
       await ctx.close();
     });
   }
-  // the gate on an iPad
-  await run("ipad gate", async () => {
-    const { ctx, page } = await setup(browser, { width: 768, height: 1024 }, { touch: true, login: false });
-    await page.waitForSelector("#gate-pass");
-    check("ipad gate: no sideways scroll", await noHScroll(page));
-    const small = await smallButtons(page);
-    check("ipad gate: buttons ≥ 44 px", small.length === 0, small.join(", "));
-    await shot(page, "ipad-gate-768x1024");
-    await ctx.close();
-  });
-
   /* ================================================== UI kit (shell) checks */
   await run("kit shell", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
@@ -536,13 +624,9 @@ async function shot(page, name) {
     check("dates: fmtTime is pinned to Tashkent (20:30Z → 17 Nov 01:30)", await page.evaluate(() =>
       fmtDate("2026-11-16T20:30:00Z") === "17 Nov 2026" && fmtTime("2026-11-16T20:30:00Z") === "01:30"));
     await page.evaluate(() => lockDown());
-    await page.waitForSelector("#gate-pass");
+    await handedOver(page);
     check("kit: lock closes the Tools menu", await page.evaluate(() => kitOpenMenus.length === 0 &&
       ![...document.querySelectorAll(".kit-menu")].some((m) => !m.hidden)));
-    check("kit: lock card has the mast and Unlock", await page.evaluate(() => !!document.querySelector("#gate .gate-mast img") &&
-      document.querySelector("#gate .gate-card button[type=submit]").textContent === "Unlock" &&
-      /Boutique tools/.test(document.querySelector("#gate .gate-mast").textContent) &&
-      /Opens the till/.test(document.querySelector("#gate").textContent)));
     check("kit shell: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -577,7 +661,7 @@ async function shot(page, name) {
   // --------------------------------------------------- client search and use
   await run("client search and use", async () => {
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 });
-    check("client: the login also opened a CRM session", mock.crm.calls.some((c) => c.action === "unlock" && c.passcode === "demo"));
+    check("client: the CRM session comes with the sign-in: the till asks crm-api for the reference with it and never to unlock", mock.crm.calls.some((c) => c.action === "reference" && !!c.token) && !mock.crm.calls.some((c) => c.action === "unlock"), mock.crm.calls.map((c) => c.action).join());
     await addLine(page, "2000000000031");
     await openClientPanel(page, "Соколова");
     const rows = await page.$$eval("#client-results .cl-row", (ns) => ns.map((n) => n.textContent));
@@ -659,7 +743,7 @@ async function shot(page, name) {
     await page.waitForSelector("#addwrap #add-name");
     await page.fill("#add-name", "Zz Locktest");
     await page.clock.fastForward("15:30");
-    await page.waitForSelector("#gate-pass", { timeout: 5000 });
+    await handedOver(page);
     check("lock: the add-client form is gone", !(await page.$("#addwrap")));
     check("lock: the client panel is gone", !(await page.$("#client-panel .panel")) && !(await page.$("#client-panel")));
     check("lock: no typed client name left on the page", !/Zz Locktest/.test(await page.content()));
@@ -669,7 +753,7 @@ async function shot(page, name) {
 
   // ------------------------------------------- lock vs. pending client lookups (fix round 1)
   await run("lock vs pending lookups", async () => {
-    const gateOver = (page) => page.evaluate(() => { const g = document.querySelector("#gate"); return !!g && getComputedStyle(g).display !== "none"; });
+    const gateOver = async (page) => (await gates(page)).join() === "sales";
     // (a) lock inside the 300 ms debounce window
     let t = await setup(browser, { width: 1024, height: 768 });
     await addLine(t.page, "2000000000031");
@@ -689,15 +773,6 @@ async function shot(page, name) {
     await t.page.evaluate(() => lockDown());
     await t.page.waitForTimeout(1200);
     check("lock: an answer arriving after the lock draws no client panel", !(await t.page.$("#client-panel")) && await gateOver(t.page));
-    // (c) the passcode card is above every overlay
-    const z = await t.page.evaluate(() => {
-      const probe = (cls) => { const n = document.createElement("div"); n.className = cls; n.style.display = "none"; document.body.appendChild(n); const v = parseInt(getComputedStyle(n).zIndex, 10); n.remove(); return v; };
-      return { gate: parseInt(getComputedStyle(document.querySelector("#gate")).zIndex, 10), panel: probe("panel-wrap"), add: probe("addwrap"),
-        modal: probe("modal-wrap"), confirm: probe("modal-wrap confirm") };
-    });
-    check("lock: the passcode card is above the panel and the add-client form", z.gate > z.panel && z.gate > z.add, JSON.stringify(z));
-    check("lock: the passcode card is above .modal-wrap, which keeps the kit order (panel 100 < modal 110 < gate 115)",
-      z.gate > z.modal && z.gate > z.confirm && z.modal === 110 && z.confirm === 110 && z.panel === 100 && z.gate === 115, JSON.stringify(z));
     await t.ctx.close();
   });
 
@@ -1052,7 +1127,7 @@ async function shot(page, name) {
       check(`screens ${tag}: tickets — no sideways scroll`, await noHScroll(page));
       if (vp.land) { await calm(); await shot(page, "06-tickets"); }
       await page.evaluate(() => lockDown());
-      await page.waitForSelector("#gate-pass");
+      await handedOver(page);
       check(`screens ${tag}: lock — no sideways scroll`, await noHScroll(page));
       if (vp.land) { await calm(); await shot(page, "07-lock"); }
       check(`screens ${tag}: no script errors`, errors.length === 0, errors.join(" | "));
@@ -1320,9 +1395,6 @@ async function shot(page, name) {
     check("page: browsers are told not to machine-translate it (translate=no + google notranslate)", h.tr === "no" && h.meta, JSON.stringify(h));
     check("logo: the header wordmark is the vector master (SVG), 18px high", h.src.startsWith("data:image/svg+xml") && Math.round(h.hh) === 18, JSON.stringify(h));
     await page.evaluate(() => lockDown());
-    await page.waitForSelector("#gate .gate-mast img");
-    const g = await page.evaluate(() => document.querySelector("#gate .gate-mast img").getAttribute("src").slice(0, 26));
-    check("logo: the lock card uses the vector wordmark too", g.startsWith("data:image/svg+xml"), g);
     check("logo: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -1476,14 +1548,14 @@ async function shot(page, name) {
     await page.click("#add-card");
     await page.waitForSelector(".card-menu");
     await page.evaluate(() => lockDown());
-    await page.waitForSelector("#gate-pass");
+    await handedOver(page);
     check("lock: the card menu is closed by the lock", await page.evaluate(() => payMenuOpen === false));
     const foc = await page.evaluate(() => { const b = document.querySelector(".kit-head [data-kit-menu] > button"); b.focus();
       return { inert: document.querySelector("#app").inert === true, focused: document.activeElement === b }; });
     check("lock: #app is inert, Tab cannot reach the Tools button", foc.inert && !foc.focused, JSON.stringify(foc));
     await login(page);
     await page.waitForSelector("#screen-pay");
-    check("lock: after unlock #app is not inert and the card menu is shut", await page.evaluate(() => document.querySelector("#app").inert === false) &&
+    check("lock: after signing in again #app is not inert and the card menu is shut", await page.evaluate(() => document.querySelector("#app").inert === false) &&
       !(await page.$(".card-menu")));
     await ctx.close();
   });

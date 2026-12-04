@@ -9,12 +9,19 @@ const HTML_FILE = path.join(__dirname, "..", "..", "index.html");
 const PAGE_URL = "https://alexdelardi.github.io/delardi-board/access/";
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/access-api";
 const SHOTS = process.env.SHOTS || "";
+const BUILT = fs.readFileSync(HTML_FILE, "utf8");
 
 let pass = 0, fail = 0;
 const results = [];
 function check(name, ok, detail) {
   (ok ? pass++ : fail++);
   results.push((ok ? "PASS " : "FAIL ") + name + (detail !== undefined && !ok ? "  → " + (typeof detail === "string" ? detail : JSON.stringify(detail)) : ""));
+}
+// The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
+function recordGates(html) {
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool); (window.__targets = window.__targets || []).push(kitHubNext(tool, why)); (window.__whys = window.__whys || []).push(why);");
+  if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
+  return out;
 }
 async function setup(browser, viewport, opts = {}) {
   if (opts.keep !== true) mock.reset();
@@ -24,7 +31,9 @@ async function setup(browser, viewport, opts = {}) {
   const errors = [], foreign = [];
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
-  const html = fs.readFileSync(HTML_FILE, "utf8").replace("<head>", "<head><script>window.__HUB_OFF = true;</script>");   // the single sign-in (ui/hub.js) is off here: these tests use the tool's own passcode card
+  // The single sign-in (ui/hub.js) is off here: the page starts from a session seeded in the tab (login below), and every
+  // call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
+  const html = recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
   await page.route("**/*", async (r) => {
     const u = r.request().url();
     if (u.startsWith("data:")) return r.continue();
@@ -38,18 +47,27 @@ async function setup(browser, viewport, opts = {}) {
     foreign.push(u);
     return r.fulfill({ status: 404, body: "" });
   });
+  if (opts.login !== false) await page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); sessionStorage.setItem(k, v); } } catch (e) { /* ignore */ } }, [SESSION_KEY, sessionFor(opts.pass || "demo", opts.now)]);
   if (opts.lang) await page.addInitScript((l) => { try { localStorage.setItem("delardi_lang", l); } catch (e) { /* ignore */ } }, opts.lang);
   if (opts.now) await page.clock.setFixedTime(new Date(opts.now));
   await page.goto(PAGE_URL + (opts.query === undefined ? "?season=off" : opts.query) + (opts.hash || ""));
-  if (opts.login !== false) { await login(page, opts.pass || "demo"); await loaded(page); }
+  if (opts.login !== false) await loaded(page);
   return { ctx, page, errors, foreign };
 }
-async function login(page, pass = "demo", ok = true) {
-  await page.waitForSelector("#gate-pass");
-  await page.fill("#gate-pass", pass);
-  await page.click(".gate-card button[type=submit]");
-  if (ok) await page.waitForSelector("#gate", { state: "detached" });
+// A session for this passcode's person, as the home page would have handed it over: put in the tab once, so a reload
+// after a lock does not bring it back.
+const SESSION_KEY = "access_session";
+function sessionFor(pass, at) {
+  const d = mock.signIn(pass, at);
+  return JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at });
 }
+// Signs in again after the page was locked: the home page's job in production, here a fresh session and a reload.
+async function login(page, pass = "demo") {
+  await page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [SESSION_KEY, sessionFor(pass)]);
+  await page.reload();
+}
+const gates = (page) => page.evaluate(() => [...new Set(window.__gates || [])]);   // each tool name once: a locked page may ask twice
+const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).length > 0);
 const loaded = (page) => page.waitForFunction(() => typeof S !== "undefined" && S.doc && document.querySelector("main .screen"));
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const names = (page, sel) => page.$$eval(sel + " .person-name", (ns) => ns.map((n) => n.textContent));
@@ -72,15 +90,13 @@ async function shot(page, name, full) {
   const openCard = async (page, n) => { await page.click(`.person:has(.person-name:text-is("${n}")) .person-open`); await page.waitForSelector("#person-panel"); };
 
   await run("gate", async () => {
-    const { ctx, page, errors, foreign } = await setup(browser, { width: 1280, height: 800 }, { login: false });
-    check("gate: nothing behind the passcode card", (await page.$eval("#app", (a) => a.children.length)) === 0);
-    await login(page, "wrong", false);
-    await page.waitForSelector(".gate-card .err:not([hidden])");
-    check("gate: a wrong passcode is refused in words", (await page.textContent(".gate-card .err")) === "That passcode is not right.");
-    await login(page, "rep", false);
-    await page.waitForFunction(() => document.querySelector(".gate-card .err").textContent.includes("does not have access"));
-    check("gate: a login without the access right is told so and sees nothing", (await page.$eval("#app", (a) => a.children.length)) === 0);
-    await login(page, "demo"); await loaded(page);
+    const out = await setup(browser, { width: 1280, height: 800 }, { login: false });
+    check("gate: nothing behind a missing session, and the page hands over to the home page's sign-in", (await out.page.$eval("#app", (a) => a.children.length)) === 0 && (await gates(out.page)).join() === "access");
+    check("gate: the page has no passcode card of its own, and never calls unlock", !(await out.page.$("#gate")) && !(await out.page.$("#gate-pass")) && !/gate-pass|type: "password"|class: "gate-card"|["']unlock["']/.test(BUILT) && !mock.calls.some((c) => c.action === "unlock"));
+    await login(out.page, "rep"); await handedOver(out.page);
+    check("gate: a login without the access right is handed to the home page, which tells it, and sees nothing", (await out.page.$eval("#app", (a) => a.children.length)) === 0 && (await gates(out.page)).join() === "access");
+    await out.ctx.close();
+    const { ctx, page, errors, foreign } = await setup(browser, { width: 1280, height: 800 });
     check("gate: the access manager comes in on People", (await page.textContent(".screen .title")) === "People" && (await page.getAttribute("#tab-people", "aria-current")) === "page");
     check("gate: three tabs for someone with the login log", JSON.stringify(await page.$$eval(".kit-tab", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["People", "Rights", "Logins"]));
     check("gate: the page talks to its own API only", foreign.length === 0, foreign);
@@ -219,11 +235,12 @@ async function shot(page, name, full) {
     const snaps = callsOf("snapshot").length;
     await page.waitForTimeout(400);
     const own = await page.textContent("#code-out");
-    check("own passcode: it stays on screen, and the page asks the server for nothing", /^[a-z]+\d{4}$/.test(own) && !!(await page.$("#code-dialog")) && !(await page.$("#gate")) && callsOf("snapshot").length === snaps, own);
+    check("own passcode: it stays on screen, and the page asks the server for nothing", /^[a-z]+\d{4}$/.test(own) && !!(await page.$("#code-dialog")) && !(await gates(page)).length && callsOf("snapshot").length === snaps, own);
     check("own passcode: it says they are signed out and must note it", /your own passcode/.test(await page.textContent("#code-note")));
     await page.click("#code-ok");
-    await page.waitForSelector("#gate");
-    check("own passcode: closing returns to the gate, saying what to do", /Sign in with your new passcode\./.test(await page.textContent("#gate")) && !(await page.content()).includes(own) && (await page.$eval("#app", (a) => a.children.length)) === 0);
+    await handedOver(page);
+    check("own passcode: the hand-over says why with the fixed flag, so the home page can say it", (await page.evaluate(() => window.__whys)).join() === "passcode");
+    check("own passcode: closing hands over to the home page's sign-in", (await gates(page)).join() === "access" && !(await page.content()).includes(own) && (await page.$eval("#app", (a) => a.children.length)) === 0);
     check("own passcode: no errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
     // closed by the scrim instead of the button
@@ -232,8 +249,8 @@ async function shot(page, name, full) {
     await page.click("#pass-new"); await page.click("#confirm-ok");
     await page.waitForSelector("#code-dialog");
     await page.click("#code-dialog-close");
-    await page.waitForSelector("#gate");
-    check("own passcode: the × returns to the gate too", /Sign in with your new passcode\./.test(await page.textContent("#gate")));
+    await handedOver(page);
+    check("own passcode: the × hands over to the home page too", (await gates(page)).join() === "access");
     await ctx.close();
     // an answer that arrives after the page was locked
     ({ ctx, page } = await setup(browser, { width: 1280, height: 800 }));
@@ -245,7 +262,7 @@ async function shot(page, name, full) {
     await page.waitForTimeout(800);
     delete mock.delay.new_passcode;
     const late = mock.codes[person("Lena Lead").person_id];
-    check("late answer: a new passcode that arrives after Lock is not shown", !!late && !(await page.$("#code-dialog")) && !!(await page.$("#gate")) && !(await page.content()).includes(late));
+    check("late answer: a new passcode that arrives after Lock is not shown", !!late && !(await page.$("#code-dialog")) && (await gates(page)).join() === "access" && !(await page.content()).includes(late));
     await ctx.close();
     ({ ctx, page } = await setup(browser, { width: 1280, height: 800 }));
     await page.click("#add-person"); await page.waitForSelector("#person-panel");
@@ -417,29 +434,46 @@ async function shot(page, name, full) {
     });
   }
 
+  await run("lock carries no place", async () => {
+    // a deliberate Lock hands over to the home page without the place; the idle lock and a 401 (lockDown) keep it
+    let { ctx, page } = await setup(browser, { width: 1280, height: 800 });
+    await loaded(page);
+    await page.evaluate(() => history.replaceState(null, "", "#/piece/zz1"));
+    await page.click(".kit-head > button.kit-hbtn");
+    await handedOver(page);
+    check("access: pressing Lock hands over without the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=access", await page.evaluate(() => window.__targets));
+    await ctx.close();
+    ({ ctx, page } = await setup(browser, { width: 1280, height: 800 }));
+    await loaded(page);
+    await page.evaluate(() => { history.replaceState(null, "", "#/piece/zz1"); lockDown(); });
+    await handedOver(page);
+    check("access: the idle lock and a refused session keep the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=access#at=%23%2Fpiece%2Fzz1", await page.evaluate(() => window.__targets));
+    await ctx.close();
+  });
+
   await run("session", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
     await openCard(page, "Rita Rep"); await page.click("#pass-show"); await page.waitForSelector("#pass-out");
-    await page.evaluate(() => lockDown("Locked after 15 minutes without use."));   // the idle lock strikes with a card open and a passcode on show
-    await page.waitForSelector("#gate");
-    check("lock: nothing is left behind the card — no people, no panel, no passcode", (await page.$eval("#app", (a) => a.children.length)) === 0 && !(await page.$("#person-panel")) && !(await page.content()).includes("opal4821") && await page.evaluate(() => S.doc === null && S.panel === null && S.token === null));
+    await page.evaluate(() => lockDown());   // the idle lock strikes with a card open and a passcode on show
+    await handedOver(page);
+    check("lock: the page hands over to the home page, and nothing is left — no people, no panel, no passcode", (await page.$eval("#app", (a) => a.children.length)) === 0 && !(await page.$("#person-panel")) && !(await page.content()).includes("opal4821") && await page.evaluate(() => S.doc === null && S.panel === null && S.token === null));
     await login(page, "demo"); await loaded(page);
-    await page.click(".kit-head .kit-hbtn:has-text('Lock')"); await page.waitForSelector("#gate");
+    await page.click(".kit-head .kit-hbtn:has-text('Lock')"); await handedOver(page);
     check("lock: the Lock button locks", (await page.$eval("#app", (a) => a.children.length)) === 0 && (await toastText(page)) === "Locked.");
     await login(page, "demo"); await loaded(page);
     await page.reload(); await loaded(page);
-    check("session: a reload in the same tab stays signed in", !(await page.$("#gate")) && (await names(page, "#people-on")).length === 5);
+    check("session: a reload in the same tab stays signed in", !(await gates(page)).length && (await names(page, "#people-on")).length === 5);
     mock.expire();
     await go(page, "#/rights"); await page.reload();
-    await page.waitForSelector("#gate");
-    check("session: one that is no longer good goes back to the passcode card, saying why", /session is not valid/.test(await page.textContent(".gate-card .err")) && (await page.$eval("#app", (a) => a.children.length)) === 0);
+    await handedOver(page);
+    check("session: one that is no longer good ends at the home page's sign-in, nothing left behind", (await gates(page)).join() === "access" && (await page.$eval("#app", (a) => a.children.length)) === 0);
     await login(page, "demo"); await loaded(page);
     // the right is taken away while the page is open
     mock.people.find((p) => p.name === "Tessa Boss").rights.can_manage_access = false;
     await go(page, "#/rights"); await page.waitForSelector("#matrix");
     await page.click(`.cell[data-right="can_view_stock"]:not([aria-pressed="true"])`);
-    await page.waitForSelector("#gate");
-    check("session: access taken away mid-session locks the page", /does not have access/.test(await page.textContent(".gate-card .err")) && (await page.$eval("#app", (a) => a.children.length)) === 0);
+    await handedOver(page);
+    check("session: access taken away mid-session locks the page and hands over", (await gates(page)).join() === "access" && (await page.$eval("#app", (a) => a.children.length)) === 0);
     check("session: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
@@ -448,8 +482,8 @@ async function shot(page, name, full) {
     const { ctx, page } = await setup(browser, { width: 820, height: 1180 }, { touch: true, now: "2031-03-03T06:00:00Z" });
     await page.clock.setFixedTime(new Date("2031-03-03T06:16:00Z"));
     await page.evaluate(() => idleCheck());
-    await page.waitForSelector("#gate");
-    check("idle: an iPad left for 15 minutes asks for the passcode again", /Locked after 15 minutes/.test(await page.textContent(".gate-card .err")));
+    await handedOver(page);
+    check("idle: an iPad left for 15 minutes is locked and handed to the home page's sign-in", (await gates(page)).join() === "access" && (await page.$eval("#app", (a) => a.children.length)) === 0);
     await ctx.close();
   });
 

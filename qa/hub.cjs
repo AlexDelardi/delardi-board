@@ -15,23 +15,26 @@ const TYPES = { ".html": "text/html", ".webp": "image/webp", ".svg": "image/svg+
 
 function world() {
   return { codes: { boss: "Tessa Boss", rep: "Rita Rep" }, tools: { "Tessa Boss": Object.assign({}, ALL), "Rita Rep": Object.assign({}, REP) }, sessions: {}, calls: [], toolCalls: [],
-    hubDown: false, toolStatus: 401, toolDelay: 0, n: 0 };
+    hubDown: false, toolStatus: 401, toolDelay: 0, n: 0, touchStatus: 0 };
 }
 function hub(w, body) {
   w.calls.push(body);
   const s = body.token ? w.sessions[body.token] : null;
   if (body.action === "unlock") {
     const name = w.codes[body.passcode];
-    if (body.passcode === "flood") return [429, { error: "Too many failed attempts. Try again in an hour." }];
+    if (body.passcode === "flood") return [429, { error: "Too many wrong passcodes. Try again in 15 minutes." }];
+    if (body.passcode === "pause") return [429, { error: "Sign-in is paused for 15 minutes. Try again later." }];
     if (!name) return [401, { error: "That passcode is not right." }];
     const token = "tok" + (++w.n) + "-" + "x".repeat(40);
     w.sessions[token] = name;
     return [200, { token, name, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: w.tools[name] }];
   }
   if (body.action === "lock") { delete w.sessions[body.token]; return [200, { ok: true }]; }
+  if (body.action === "touch" && w.touchStatus) return [w.touchStatus, { error: "stand-in answer" }];   // the answer to force: 400, 403, 429, 500
   if (!s || !w.tools[s]) return [401, { error: "Sign in to continue." }];
   if (body.action === "me") return [200, { name: s, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: w.tools[s] }];
   if (body.action === "open") return [200, { ok: true, allowed: !!w.tools[s][body.tool] }];
+  if (body.action === "touch") return [200, { ok: true }];
   return [400, { error: "Unknown action" }];
 }
 async function open(browser, w, url, opts = {}) {
@@ -69,7 +72,8 @@ async function open(browser, w, url, opts = {}) {
   if (opts.lang) await ctx.addInitScript((l) => { try { localStorage.setItem("delardi_lang", l); } catch (e) { /* ignore */ } }, opts.lang);
   if (opts.tab) await ctx.addInitScript((seed) => { try { if (!sessionStorage.getItem("__tabbed")) { sessionStorage.setItem("__tabbed", "1"); for (const k in seed) sessionStorage.setItem(k, seed[k]); } } catch (e) { /* ignore */ } }, opts.tab);
   if (opts.seed) await ctx.addInitScript((seed) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); for (const k in seed) localStorage.setItem(k, seed[k]); } } catch (e) { /* ignore */ } }, opts.seed);
-  await page.goto(BASE + (url || "") + (url && url.includes("?") ? "&" : "?") + "season=off");
+  const [u0, frag] = (url || "").split("#");
+  await page.goto(BASE + u0 + (u0.includes("?") ? "&" : "?") + "season=off" + (frag !== undefined ? "#" + frag : ""));
   return { ctx, page, errors };
 }
 // A session as the home page stores it, already known to the stand-in server.
@@ -106,7 +110,10 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     check("wrong passcode: said, field emptied, nothing kept", (await page.inputValue("#pass")) === "" && (await stored(page)) === null && !(await vis(page, "#tools")));
     await signIn(page, "flood");
     await page.waitForFunction(() => /Too many/.test(document.getElementById("signin-err").textContent));
-    check("too many tries: said", true);
+    check("too many wrong passcodes: the server's 15-minute message, said", (await page.textContent("#signin-err")) === "Too many wrong passcodes. Try again in 15 minutes.", await page.textContent("#signin-err"));
+    await signIn(page, "pause");
+    await page.waitForFunction(() => /paused/.test(document.getElementById("signin-err").textContent));
+    check("sign-in paused: the server's other 15-minute message, said", (await page.textContent("#signin-err")) === "Sign-in is paused for 15 minutes. Try again later.", await page.textContent("#signin-err"));
     w.hubDown = true;
     await signIn(page, "rep");
     await page.waitForFunction(() => /No connection/.test(document.getElementById("signin-err").textContent));
@@ -192,6 +199,81 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     await ctx.close();
   });
 
+  await run("home next at", async () => {
+    // after signing in the person is put back at the place they were at (the address hash), and only there
+    const goes = async (query, expectPath, seedIt) => {
+      const w = world(); w.toolDelay = 1500;
+      const { ctx, page } = await open(browser, w, query, seedIt ? { seed: seed(w, "boss") } : {});
+      if (!seedIt) { await page.waitForSelector("#signin:not([hidden])"); await signIn(page, "boss"); }
+      await page.waitForURL((u) => u.pathname.startsWith("/delardi-board/") && u.pathname !== "/delardi-board/", { timeout: 4000 }).catch(() => {});
+      await page.waitForTimeout(200);
+      const u = new URL(page.url());
+      await ctx.close();
+      return u.pathname.replace("/delardi-board/", "") + u.hash;
+    };
+    let r = await goes("?next=stock#at=%23%2Fpiece%2Fzz1");
+    check("next and at: signing in lands on the tool at that place", r === "stock/#/piece/zz1", r);
+    r = await goes("?next=stock#at=%23%2Fpiece%2Fzz1", null, true);
+    check("next and at, already signed in: the same", r === "stock/#/piece/zz1", r);
+    r = await goes("?next=stock#at=https%3A%2F%2Fexample.org");
+    check("at that is an address: ignored, the tool's front page", r === "stock/", r);
+    r = await goes("?next=stock#at=%2Fpiece%2Fzz1");
+    check("at that does not start with #: ignored", r === "stock/", r);
+    r = await goes("?next=stock#at=%23" + "a".repeat(198));
+    check("at of 199 characters: followed", r === "stock/#" + "a".repeat(198), r.length);
+    r = await goes("?next=stock#at=%23" + "a".repeat(199));
+    check("at of 200 characters: ignored", r === "stock/", r.length);
+    r = await goes("?next=stock#at=%23%2F%zz");
+    check("at that does not decode: ignored, nothing breaks", r === "stock/", r);
+    r = await goes("?#at=%23%2Fpiece%2Fzz1");
+    check("at without next: nowhere to go, stays on the home page", r === "", r);
+    r = await goes("?next=https%3A%2F%2Fevil.test%2F#at=%23x");
+    check("an address as next is still never followed", r === "", r);
+    r = await goes("?next=stock&at=%23%2Fpiece%2Fzz1");
+    check("at in the query string (the old way) is no longer followed: the place travels in the fragment only", r === "stock/", r);
+    r = await goes("?next=stock#other");
+    check("a fragment that is not at=: ignored", r === "stock/", r);
+    {
+      const w = world(); w.toolDelay = 1500;
+      const { ctx, page } = await open(browser, w, "?next=stock&why=passcode#at=%23%2Fpiece%2Fzz1");
+      await page.waitForSelector("#signin:not([hidden])");
+      check("next, why and at: the address is tidied of the query and of the fragment", page.url() === BASE, page.url());
+      await ctx.close();
+    }
+  });
+
+  await run("home why", async () => {
+    // a tool says why the session ended with a fixed flag; the home page turns known flags into a sentence
+    const w = world();
+    let { ctx, page } = await open(browser, w, "?next=access&why=passcode");
+    await page.waitForSelector("#signin:not([hidden])");
+    check("why=passcode: the home page asks to sign in with the new passcode, above the field", (await page.textContent("#notice")) === "Sign in with your new passcode." && !(await page.$eval("#notice", (n) => n.hidden)), await page.textContent("#notice"));
+    check("why=passcode: the address is tidied", !page.url().includes("why="), page.url());
+    await ctx.close();
+    ({ ctx, page } = await open(browser, w, "?why=passcode", { lang: "ru" }));
+    await page.waitForSelector("#signin:not([hidden])");
+    check("RU why=passcode: «Войдите с новым кодом доступа.»", (await page.textContent("#notice")) === "Войдите с новым кодом доступа.", await page.textContent("#notice"));
+    await ctx.close();
+    for (const bad of ["why=evil", "why=constructor", "why=%3Cb%3E", "why=passcodes", "why=__proto__"]) {
+      ({ ctx, page } = await open(browser, w, "?" + bad));
+      await page.waitForSelector("#signin:not([hidden])");
+      check("unknown flag (" + bad + "): nothing is shown", await page.$eval("#notice", (n) => n.hidden && n.textContent === ""), await page.textContent("#notice"));
+      await ctx.close();
+    }
+    // the shared code puts only a flag from its fixed list into the address
+    ({ ctx, page } = await open(browser, w, "access/blank.html"));
+    await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__q = (why) => kitHubNext('access', why);" });
+    const q = await page.evaluate(() => [window.__q("passcode"), window.__q("evil"), window.__q("<b>"), window.__q()]);
+    check("hub.js: the hand-over adds why only for a flag in its list", q.join("|") === "next=access&why=passcode|next=access|next=access|next=access", q.join("|"));
+    await page.evaluate(() => { location.hash = "#/piece/zz1"; });
+    const q2 = await page.evaluate(() => [window.__q("passcode"), window.__q()]);
+    check("hub.js: the place goes in the fragment after the query, never in the query", q2.join("|") === "next=access&why=passcode#at=%23%2Fpiece%2Fzz1|next=access#at=%23%2Fpiece%2Fzz1", q2.join("|"));
+    await page.evaluate(() => kitHubNoPlace());
+    const q3 = await page.evaluate(() => [window.__q("passcode"), window.__q()]);
+    check("hub.js: after a deliberate Lock (kitHubNoPlace) the hand-over carries no place", q3.join("|") === "next=access&why=passcode|next=access", q3.join("|"));
+    await ctx.close();
+  });
+
   await run("home idle and tabs", async () => {
     const w = world();
     const old = String(Date.now() - 16 * 60000);
@@ -227,6 +309,12 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     check("RU: the sign-in card", (await page.textContent("#signin-btn")) === "Войти" && /Войдите/.test(await page.textContent("#lede")) && (await page.textContent('label[for="pass"]')) === "Код доступа");
     await signIn(page, "nope");
     await page.waitForFunction(() => document.getElementById("signin-err").textContent === "Код доступа неверный.");
+    await signIn(page, "flood");
+    await page.waitForFunction(() => /Слишком много/.test(document.getElementById("signin-err").textContent));
+    check("RU: too many wrong passcodes", (await page.textContent("#signin-err")) === "Слишком много неверных кодов. Попробуйте через 15 минут.", await page.textContent("#signin-err"));
+    await signIn(page, "pause");
+    await page.waitForFunction(() => /приостановлен/.test(document.getElementById("signin-err").textContent));
+    check("RU: sign-in paused", (await page.textContent("#signin-err")) === "Вход приостановлен на 15 минут. Попробуйте позже.", await page.textContent("#signin-err"));
     await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])");
     await page.click('.tool[data-tool="perf"]', { force: true });
     check("RU: cards and the no-access message", (await page.textContent('.tool[data-tool="perf"] .status-text')) === "Нет доступа" && /нет доступа к этому инструменту/.test(await page.textContent("#notice")) && (await page.textContent("#lock")).trim() === "Заблокировать" && (await page.getAttribute("#lock", "aria-label")) === "Заблокировать");
@@ -303,6 +391,285 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     await Promise.all([page.waitForURL((u) => u.pathname === "/delardi-board/"), page.evaluate(() => { localStorage.removeItem("delardi_session"); window.dispatchEvent(new StorageEvent("storage", { key: "delardi_session" })); })]);
     check("locked in another tab: the tool is told before the page leaves (the till sets its sale aside), then goes to the sign-in", (await page.evaluate(() => sessionStorage.getItem("__left"))) === "kept");
     await ctx.close();
+  });
+
+  await run("still here", async () => {
+    // A fake clock: Date.now() moves by window.__skew minutes, so minutes can pass without waiting.
+    const w = world();
+    const sd = seed(w, "rep");
+    const tok = JSON.parse(sd.delardi_session).token;
+    const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+    const clock = (pg) => pg.evaluate(() => { if (!window.__real) { window.__real = Date.now.bind(Date); window.__skew = 0; Date.now = () => window.__real() + window.__skew * 60000; } });
+    const key = (pg) => pg.keyboard.press("a");
+    let asked = 0;                                   // touches the page sent, counted on the wire (also when nobody answers)
+    const touches = () => asked;
+    const sent = [];
+    ctx.on("request", (rq) => { if (rq.url() === HUB && /"action":"touch"/.test(rq.postData() || "")) asked++; });
+    page.on("request", (rq) => { if (/[?&]next=/.test(rq.url())) sent.push(rq.url()); });
+    const navs = [];                                 // addresses the page was taken to, with their fragment (a request URL has none)
+    page.on("framenavigated", (f) => { if (f === page.mainFrame() && /[?&]next=/.test(f.url())) navs.push(f.url()); });
+    await clock(page);
+    await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('stock', 'stock_session', { leaving: () => { sessionStorage.setItem('__left', 'kept'); } });" });
+    check("still here: adopting the session is the server's last word, no touch is sent for it", touches() === 0, w.calls.map((c) => c.action));
+    // a second tab of the same browser adopts the session at minute 0, before the first tab's touch
+    const page2 = await ctx.newPage();
+    await page2.goto(BASE + "stock/blank.html?season=off");
+    await clock(page2);
+    await page2.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('stock', 'stock_session', {});" });
+    await page.evaluate(() => { window.__skew = 4; });
+    await key(page); await page.waitForTimeout(150);
+    check("still here: input 4 minutes after the last word sends nothing", touches() === 0);
+    await page.evaluate(() => { window.__skew = 6; });
+    await key(page); await page.waitForFunction(() => true); await page.waitForTimeout(250);
+    check("still here: input 6 minutes after sends exactly one touch, with the token", touches() === 1 && w.calls.find((c) => c.action === "touch").token === tok, [asked, w.calls.map((c) => c.action)]);
+    await page.evaluate(() => { window.__skew = 6.5; });
+    await key(page); await page.waitForTimeout(150);
+    check("still here: more input right after sends no second one", touches() === 1);
+    // the second tab knows only minute 0 itself: the touch at minute 6 is known to it only through the shared time
+    await page2.evaluate(() => { window.__skew = 9; });
+    await key(page2); await page2.waitForTimeout(250);
+    check("still here: a second tab (adopted at minute 0) does not send its own at minute 9: the touch time is shared", touches() === 1, touches());
+    await page2.close();
+    // answers that change nothing
+    const calm = async (label, setup, skew) => {
+      setup();
+      await page.evaluate((m) => { window.__skew = m; }, skew);
+      const before = touches();
+      await key(page); await page.waitForTimeout(250);
+      check("still here: " + label + " changes nothing", touches() === before + 1 && new URL(page.url()).pathname === "/delardi-board/stock/blank.html" && !!(await stored(page)) && sent.length === 0, { t: touches() - before, url: page.url() });
+    };
+    await calm("no connection", () => { w.hubDown = true; }, 12);
+    w.hubDown = false;
+    await calm("400 from an older service that does not know touch", () => { w.touchStatus = 400; }, 18);
+    await calm("403", () => { w.touchStatus = 403; }, 24);
+    await calm("429", () => { w.touchStatus = 429; }, 30);
+    await calm("500", () => { w.touchStatus = 500; }, 36);
+    w.touchStatus = 0;
+    // the server says the session is over: signed out here, to the home page with the place
+    await page.evaluate(() => { location.hash = "#/piece/zz1"; });
+    delete w.sessions[tok];
+    await page.evaluate(() => { window.__skew = 42; });
+    await key(page);
+    await page.waitForURL((u) => u.pathname === "/delardi-board/", { timeout: 5000 }).catch(() => {});
+    check("still here: a 401 ends the session and goes to the home page with the tool and the place", sent.length === 1 && sent[0] === BASE + "?next=stock" && navs[0] === BASE + "?next=stock#at=%23%2Fpiece%2Fzz1", [sent, navs]);
+    check("still here: a 401 clears the shared session and the tool's own is told it is leaving", (await stored(page)) === null && (await page.evaluate(() => sessionStorage.getItem("__left"))) === "kept");
+    await ctx.close();
+  });
+
+  await run("idle all devices", async () => {
+    // Every device: 30 minutes without input in any tab of this browser covers the page and hands over to the home page
+    // with the place (a touch device keeps its stricter 15). A fake clock moves Date.now(); the check is run by the
+    // visibilitychange the browser sends when a tab comes back to the front (timers sleep in background tabs).
+    const clock = (pg) => pg.evaluate(() => { if (!window.__real) { window.__real = Date.now.bind(Date); window.__skew = 0; Date.now = () => window.__real() + window.__skew * 60000; } });
+    const adopt = (pg, tool) => pg.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('" + tool + "', '" + tool + "_session', { leaving: () => { sessionStorage.setItem('__left', 'kept'); } });" });
+    const back = (pg, m) => pg.evaluate((n) => { window.__skew = n; document.dispatchEvent(new Event("visibilitychange")); }, m);
+    const watch = (pg) => { const navs = []; pg.on("framenavigated", (f) => { if (f === pg.mainFrame() && /[?&]next=/.test(f.url())) navs.push(f.url()); }); return navs; };
+    const covered = (pg) => pg.evaluate(() => !!document.getElementById("hub-cover"));
+    const tabOf = async (ctx, w, tool) => { const pg = await ctx.newPage(); await pg.goto(BASE + tool + "/blank.html?season=off"); await clock(pg); await adopt(pg, tool); return pg; };
+
+    // desktop: input at minute 0; minute 29 nothing; minute 31 covered and on its way, with the tool and the place
+    {
+      const w = world(), sd = seed(w, "rep");
+      const tok = JSON.parse(sd.delardi_session).token;
+      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const navs = watch(page);
+      await clock(page); await adopt(page, "stock");
+      await page.evaluate(() => { location.hash = "#/piece/zz1"; });
+      await page.keyboard.press("a");
+      await back(page, 29); await page.waitForTimeout(250);
+      check("30 minutes idle (desktop): minute 29 changes nothing", !(await covered(page)) && navs.length === 0 && !!(await stored(page)));
+      await back(page, 31);
+      await page.waitForURL((u) => u.pathname === "/delardi-board/", { timeout: 5000 }).catch(() => {});
+      check("30 minutes idle (desktop): minute 31 hands over to the home page with the tool and the place", navs[0] === BASE + "?next=stock#at=%23%2Fpiece%2Fzz1", navs);
+      check("30 minutes idle (desktop): the shared session is ended here and the tool is told it is leaving", (await stored(page)) === null && (await page.evaluate(() => sessionStorage.getItem("__left"))) === "kept" && w.calls.some((c) => c.action === "lock" && c.token === tok), w.calls.map((c) => c.action));
+      await ctx.close();
+    }
+    // the cover is on screen in the same moment (before the home page has loaded)
+    {
+      const w = world(), sd = seed(w, "rep");
+      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      await clock(page); await adopt(page, "stock");
+      const at = await page.evaluate(() => { window.__skew = 31; document.dispatchEvent(new Event("visibilitychange")); return !!document.getElementById("hub-cover"); });
+      check("30 minutes idle: the page is covered at once", at === true);
+      await ctx.close();
+    }
+    // another tab of the same browser is used at minute 20: this tab stays open until minute 50
+    {
+      const w = world(), sd = seed(w, "rep");
+      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const navs = watch(page);
+      await clock(page); await adopt(page, "stock");
+      const page2 = await tabOf(ctx, w, "stock");
+      await page2.evaluate(() => { window.__skew = 20; });
+      await page2.keyboard.press("a"); await page2.waitForTimeout(150);
+      await back(page, 49); await page.waitForTimeout(250);
+      check("30 minutes idle: input in another tab at minute 20 keeps this tab open at minute 49", !(await covered(page)) && navs.length === 0 && !!(await stored(page)));
+      await back(page, 51);
+      await page.waitForURL((u) => u.pathname === "/delardi-board/", { timeout: 5000 }).catch(() => {});
+      check("30 minutes idle: and it hands over at minute 51", navs.length === 1 && navs[0].startsWith(BASE + "?next=stock"), navs);
+      await ctx.close();
+    }
+    // a touch device keeps its 15 minutes
+    {
+      const w = world(), sd = seed(w, "rep");
+      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd, touch: true, viewport: { width: 390, height: 780 } });
+      const navs = watch(page);
+      await clock(page); await adopt(page, "stock");
+      await back(page, 14); await page.waitForTimeout(250);
+      check("touch device: minute 14 changes nothing", !(await covered(page)) && navs.length === 0);
+      await back(page, 16);
+      await page.waitForURL((u) => u.pathname === "/delardi-board/", { timeout: 5000 }).catch(() => {});
+      check("touch device: minute 16 hands over (the 15 minutes stay)", navs.length === 1 && navs[0].startsWith(BASE + "?next=stock"), navs);
+      await ctx.close();
+    }
+    // the check also runs on its own timer, every 30 seconds
+    {
+      const w = world(), sd = seed(w, "rep");
+      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      await clock(page);
+      await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ints = []; { const si = window.setInterval; window.setInterval = function (f, ms) { window.__ints.push(ms); return si.apply(window, arguments); }; }\nwindow.__ok = kitHubAdopt('stock', 'stock_session', {});" });
+      check("30 minutes idle: kitHubAdopt starts a timer that looks every 30 seconds", (await page.evaluate(() => window.__ints)).includes(30000), await page.evaluate(() => window.__ints));
+      await ctx.close();
+    }
+  });
+
+  await run("still here future stamp", async () => {
+    // a last-touch time in the future (the clock was ahead, then corrected) counts as no value
+    const w = world(); const sd = seed(w, "rep");
+    const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+    let asked = 0;
+    ctx.on("request", (rq) => { if (rq.url() === HUB && /"action":"touch"/.test(rq.postData() || "")) asked++; });
+    await page.evaluate(() => { window.__real = Date.now.bind(Date); window.__skew = 0; Date.now = () => window.__real() + window.__skew * 60000; });
+    await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('stock', 'stock_session', {});" });
+    await page.evaluate(() => { localStorage.setItem("delardi_last_touch", String(Date.now() + 3600e3)); kitHubTouchAt = Date.now() + 3600e3; window.__skew = 6; });
+    await page.keyboard.press("a"); await page.waitForTimeout(250);
+    check("still here: a stored touch time in the future counts as stale, so the signal is still sent", asked === 1, asked);
+    await ctx.close();
+  });
+
+  // The home page is covered by the same two mechanisms as the tools: it counts as activity and it signs out after the
+  // idle limit. It does so in its OWN signed-out view (no hand-over: there is nowhere to go).
+  await run("home still here and idle", async () => {
+    const clock = (pg) => pg.evaluate(() => { if (!window.__real) { window.__real = Date.now.bind(Date); window.__skew = 0; Date.now = () => window.__real() + window.__skew * 60000; } });
+    const skew = (pg, m) => pg.evaluate((n) => { window.__skew = n; }, m);
+    const back = (pg, m) => pg.evaluate((n) => { window.__skew = n; document.dispatchEvent(new Event("visibilitychange")); }, m);
+    const wire = (ctx, page) => {
+      const c = { touch: 0, nav: [] };
+      ctx.on("request", (rq) => { if (rq.url() === HUB && /"action":"touch"/.test(rq.postData() || "")) c.touch++; });
+      page.on("framenavigated", (f) => { if (f === page.mainFrame()) c.nav.push(f.url()); });
+      return c;
+    };
+    const out = async (page) => (await vis(page, "#signin")) && !(await vis(page, "#tools"));
+
+    // A: input on the signed-in home page is activity, with one "still here" per 5 minutes
+    {
+      const w = world(), sd = seed(w, "rep");
+      const tok = JSON.parse(sd.delardi_session).token;
+      const { ctx, page } = await open(browser, w, "", { seed: sd });
+      await page.waitForSelector("#tools:not([hidden])");
+      const c = wire(ctx, page);
+      await clock(page);
+      await skew(page, 4); await page.keyboard.press("a"); await page.waitForTimeout(150);
+      check("home still here: input 4 minutes after the page was opened sends nothing", c.touch === 0, c.touch);
+      await skew(page, 6); await page.mouse.click(5, 5); await page.waitForTimeout(250);
+      check("home still here: a click 6 minutes after sends exactly one touch, with the token", c.touch === 1 && w.calls.find((x) => x.action === "touch").token === tok, [c.touch, w.calls.map((x) => x.action)]);
+      const t1 = await page.evaluate(() => localStorage.getItem("delardi_last_touch"));
+      await skew(page, 7); await page.keyboard.press("a"); await page.waitForTimeout(150);
+      check("home still here: more input right after sends no second one, and the shared touch time is written", c.touch === 1 && Number(t1) > 0, [c.touch, t1]);
+      check("home still here: the shared last-activity time is updated by input", Math.abs(Number(await page.evaluate(() => localStorage.getItem("delardi_last_active"))) - (Date.now() + 7 * 60000)) < 60000);
+      // a tool tab of the same browser has just sent the touch: the home page sends none of its own
+      await page.evaluate(() => { localStorage.setItem("delardi_last_touch", String(Date.now())); });
+      await skew(page, 11); await page.keyboard.press("a"); await page.waitForTimeout(150);
+      check("home still here: a touch sent by another tab 4 minutes ago is shared, so none is sent", c.touch === 1, c.touch);
+      await ctx.close();
+    }
+    // A: answers that change nothing; a 401 shows the home page's own signed-out view
+    {
+      const w = world(), sd = seed(w, "rep");
+      const tok = JSON.parse(sd.delardi_session).token;
+      const { ctx, page } = await open(browser, w, "", { seed: sd });
+      await page.waitForSelector("#tools:not([hidden])");
+      const c = wire(ctx, page);
+      await clock(page);
+      let m = 6;
+      for (const [label, setup] of [["no connection", () => { w.hubDown = true; }], ["400", () => { w.touchStatus = 400; }], ["403", () => { w.touchStatus = 403; }], ["429", () => { w.touchStatus = 429; }], ["500", () => { w.touchStatus = 500; }]]) {
+        setup(); await skew(page, m); const before = c.touch;
+        await page.keyboard.press("a"); await page.waitForTimeout(250);
+        check("home still here: " + label + " changes nothing", c.touch === before + 1 && (await vis(page, "#tools")) && !!(await stored(page)), { t: c.touch - before });
+        w.hubDown = false; w.touchStatus = 0; m += 6;
+      }
+      delete w.sessions[tok];
+      await skew(page, m); const navs0 = c.nav.length; const before = c.touch;
+      await page.keyboard.press("a"); await page.waitForSelector("#signin:not([hidden])");
+      check("home still here: a 401 shows the home page's own signed-out view with the session-ended notice", (await out(page)) && /session has ended/.test(await page.textContent("#notice")) && (await stored(page)) === null, await page.textContent("#notice"));
+      check("home still here: a 401 does not redirect or reload the home page", c.nav.length === navs0 && new URL(page.url()).pathname === "/delardi-board/", c.nav);
+      // C: nobody signed in: no touch, no idle sign-out
+      const calls = w.calls.length;
+      await skew(page, m + 60); await page.keyboard.press("a"); await page.keyboard.press("b"); await page.mouse.click(5, 5);
+      await back(page, m + 90); await page.waitForTimeout(300);
+      check("home signed out: input sends no touch, and the timers do nothing", c.touch === before + 1 && w.calls.length === calls && (await out(page)), { t: c.touch - before, n: w.calls.length - calls });
+      await ctx.close();
+    }
+    // B: 30 minutes idle on a desk computer
+    {
+      const w = world(), sd = seed(w, "rep");
+      const tok = JSON.parse(sd.delardi_session).token;
+      const { ctx, page } = await open(browser, w, "", { seed: sd });
+      await page.waitForSelector("#tools:not([hidden])");
+      const c = wire(ctx, page);
+      await clock(page);
+      await skew(page, 20); await page.keyboard.press("a");
+      await back(page, 49); await page.waitForTimeout(250);
+      check("home idle (desktop): input at minute 20 keeps the page signed in at minute 49", (await vis(page, "#tools")) && !!(await stored(page)));
+      await back(page, 51); await page.waitForSelector("#signin:not([hidden])");
+      check("home idle (desktop): at minute 51 it is signed out in the page, with the 30 minute notice and no redirect", (await out(page)) && /30 minutes without use/.test(await page.textContent("#notice")) && c.nav.length === 0, [await page.textContent("#notice"), c.nav]);
+      check("home idle (desktop): the session is ended on the server and in the browser", (await stored(page)) === null && w.calls.some((x) => x.action === "lock" && x.token === tok) && !w.sessions[tok], w.calls.map((x) => x.action));
+      check("home idle (desktop): the sign-in field is ready", await page.evaluate(() => document.activeElement && document.activeElement.id === "pass"));
+      await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])");
+      check("home idle (desktop): signing in again works and the notice is gone", (await page.textContent("#notice")) === "" && (await vis(page, "#tools")));
+      await ctx.close();
+    }
+    // B: the 30 second timer itself runs the check, with no visibility change
+    {
+      const w = world(), sd = seed(w, "rep");
+      const { ctx, page } = await open(browser, w, "", { seed: sd });
+      await page.waitForSelector("#tools:not([hidden])");
+      await page.evaluate(() => { window.__ints = []; });
+      await page.evaluate(() => { localStorage.setItem("delardi_last_active", String(Date.now() - 31 * 60000)); });
+      await page.waitForSelector("#signin:not([hidden])", { timeout: 36000 });
+      check("home idle: the timer alone (every 30 seconds) signs out a page whose last activity is 31 minutes old", await out(page));
+      await ctx.close();
+    }
+    // B: touch device keeps its 15 minutes
+    {
+      const w = world(), sd = seed(w, "rep");
+      const { ctx, page } = await open(browser, w, "", { seed: sd, touch: true, viewport: { width: 390, height: 780 } });
+      await page.waitForSelector("#tools:not([hidden])");
+      await clock(page);
+      await back(page, 14); await page.waitForTimeout(200);
+      const still = await vis(page, "#tools");
+      await back(page, 16); await page.waitForSelector("#signin:not([hidden])");
+      check("home idle (touch): minute 14 nothing, minute 16 signed out with the 15 minute notice", still && /15 minutes without use/.test(await page.textContent("#notice")) && (await stored(page)) === null);
+      await ctx.close();
+    }
+    // D: a last-activity stamp from days ago does not sign out a fresh sign-in, here or in a tool
+    {
+      const w = world();
+      const { ctx, page } = await open(browser, w, "", { seed: { delardi_last_active: String(Date.now() - 3 * 86400e3) } });
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "boss"); await page.waitForSelector("#tools:not([hidden])");
+      const stamp = Number(await page.evaluate(() => localStorage.getItem("delardi_last_active")));
+      check("home sign-in: stamps the last-activity time (a stamp from days ago is replaced)", Date.now() - stamp < 60000, Date.now() - stamp);
+      await back(page, 1); await page.waitForTimeout(200);
+      check("home sign-in: the home page is still signed in right after", await vis(page, "#tools"));
+      const navs = []; page.on("framenavigated", (f) => { if (f === page.mainFrame()) navs.push(f.url()); });
+      await page.goto(BASE + "stock/blank.html?season=off");
+      await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('stock', 'stock_session', {});" });
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await page.waitForTimeout(400);
+      check("home sign-in then a tool: not covered, no hand-over", (await page.evaluate(() => window.__ok === true && !document.getElementById("hub-cover"))) && new URL(page.url()).pathname === "/delardi-board/stock/blank.html" && !!(await stored(page)) && !w.calls.some((x) => x.action === "lock"), [page.url(), w.calls.map((x) => x.action)]);
+      await ctx.close();
+    }
   });
 
   await run("menu", async () => {

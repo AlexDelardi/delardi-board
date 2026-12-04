@@ -308,17 +308,18 @@ function model(b) {
 // The floor login ("5678") has no client access: it gets "Sold N times" only.
 let floorLogin = false;
 
-// passcode "1234" is the only one that opens; "0000" is a login without catalogue access.
+// A session for a passcode's person, as the home page's sign-in would have made it: the tests start the page from one.
+// "1234" is the catalogue owner; "5678" is a floor login (catalogue access, but not the owner); "0000" is a login
+// without catalogue access, whose session the API refuses with 403.
+function signIn(pass) {
+  floorLogin = pass === "5678";
+  const expires_at = new Date(Date.now() + 8 * 3600e3).toISOString();
+  if (pass === "0000") return { token: "n".repeat(64), name: "Nobody", expires_at, can_manage: false };
+  return { token: "t".repeat(64), name: pass === "5678" ? "Floor" : "Tester", expires_at, can_manage: pass !== "5678" };
+}
 function handle(b, log) {
   log.push(b);
-  if (b.action === "unlock") {
-    floorLogin = b.passcode === "5678";
-    if (b.passcode === "1234") return [200, { token: "t".repeat(64), name: "Tester", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), can_manage: true }];
-    // "5678" is a floor login: catalogue access, but not the catalogue owner
-    if (b.passcode === "5678") return [200, { token: "t".repeat(64), name: "Floor", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), can_manage: false }];
-    if (b.passcode === "0000") return [403, { error: "This account does not have access to the catalogue." }];
-    return [401, { error: "That passcode is not right." }];
-  }
+  if (b.token === "n".repeat(64)) return [403, { error: "This account does not have access to the catalogue." }];
   if (b.token !== "t".repeat(64)) return [401, { error: "That session is not valid. Enter your passcode again." }];
   if (b.filter_version === 2 || b.action === "facets") {
     if (!V2) return [503, { error: "Something went wrong on the server." }];
@@ -351,4 +352,4 @@ function handle(b, log) {
   }
   return [400, { error: "Unknown action: " + b.action }];
 }
-module.exports = { handle, MODELS, setV2 };
+module.exports = { handle, signIn, MODELS, setV2 };

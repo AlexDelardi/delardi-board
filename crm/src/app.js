@@ -3,9 +3,9 @@
    Configuration
    There is deliberately NO database key in this file. Every read and every
    write goes through the crm-api edge function, which needs a session token
-   issued only in exchange for a personal passcode — and only to someone who
+   from the home page's sign-in — and only for someone who
    has been given CRM access, which is a separate right from the Weekly Board.
-   Changing a record is a further right again. Until a passcode is accepted
+   Changing a record is a further right again. Until there is a session
    the page holds nothing but invented placeholder content.
 
    Phone numbers reach the page since v11 (22 Sept 2026) and are hidden with
@@ -24,7 +24,7 @@ const PAGE = 50;
    English is written in the code; Russian comes from this table, keyed by the
    English. Anything missing from the table simply shows in English. */
 const RU = {
-  // header, gate, landing
+  // header, landing
   "Client Instrument": "Клиентская база",
   "CRM spring clean": "Генеральная уборка базы", "CRM": "CRM", "Client records": "Клиентская база",
   "Weekly board": "Еженедельная доска",
@@ -36,22 +36,10 @@ const RU = {
   "Locked.": "Заблокировано.",
   "can edit": "может редактировать",
   "view only": "только просмотр",
-  "Client records are private. Enter your personal passcode to open them.": "Данные клиентов конфиденциальны. Введите свой личный код доступа.",
-  "Your passcode": "Ваш код доступа",
-  "Open the instrument": "Открыть",
-  "Checking…": "Проверяем…",
-  "Enter your passcode.": "Введите код доступа.",
-  "Nothing behind this card is real. The instrument loads no data until your passcode is accepted, and a Weekly Board passcode opens it only if you have been given client access.":
-    "За этой карточкой нет настоящих данных. Они загружаются только после проверки кода, а код от еженедельной доски подходит, только если вам дан доступ к клиентской базе.",
-  "Welcome, {name} — open until {time}": "Здравствуйте, {name}! Доступ открыт до {time}",
-  "Unlock": "Вход",
   // server messages
-  "That passcode is not right.": "Неверный код доступа.",
   "This account does not have access to the CRM.": "У этой учётной записи нет доступа к клиентской базе.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",
-  "Enter your passcode to open the instrument.": "Введите код доступа.",
-  "Too many failed attempts. Try again in an hour.": "Слишком много неудачных попыток. Попробуйте через час.",
   "Your account can view client records but not change them.": "Ваша учётная запись может просматривать данные клиентов, но не изменять их.",
   "No record with that reference.": "Записи с таким номером нет.",
   "That is not a valid client reference.": "Это не номер клиента.",
@@ -576,7 +564,7 @@ function store(key, val) {
 const API_COCKPIT = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-cockpit";
 async function call(action, payload = {}) {
   const body = { action, ...payload };
-  if (S.session && action !== "unlock") body.token = S.session.token;
+  if (S.session) body.token = S.session.token;
   let res;
   try {
     res = await fetch(action === "cockpit" ? API_COCKPIT : API, {
@@ -594,7 +582,7 @@ async function call(action, payload = {}) {
     // A failed session locks the page. A refused write does not: the person
     // is still signed in and can keep reading.
     const sessionGone = res.status === 401 || (res.status === 403 && READ_ACTIONS.includes(action));
-    if (sessionGone && action !== "unlock") lockDown(data.error);
+    if (sessionGone) lockDown();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     throw err;
@@ -669,7 +657,7 @@ function setFilter(patch) {
 }
 
 /* ------------------------------------------------------------ placeholder */
-// The blurred layer behind the passcode card. Invented, not redacted: there is
+// The blurred layer shown while the page is locked. Invented, not redacted: there is
 // no real row in the DOM to un-blur, read from the network tab, or lift.
 function skeleton() {
   const rows = [];
@@ -1739,52 +1727,10 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* -------------------------------------------------------------------- gate */
-function renderGate(message) {
-  const existing = $("#gate");
-  if (!S.locked) { if (existing) existing.remove(); return; }
-  // Only when locked: this function runs on every redraw, and the home page must not be handed an open page.
-  if (kitHubGate("crm")) return;                     // signing in is the home page's job (ui/hub.js)
-  if (existing) existing.remove();
-  const pass = el("input", { type: "password", id: "gate-pass", autocomplete: "current-password" });
-  const err = el("p", { class: "err", role: "alert", style: message ? null : "display:none", text: message ? tr(message) : "" });
-  const btn = el("button", { class: "btn primary", type: "submit", text: tr("Open the instrument") });
-  const go = async (ev) => {
-    ev.preventDefault();
-    err.style.display = "none";
-    if (!pass.value.trim()) { err.textContent = tr("Enter your passcode."); err.style.display = "block"; return; }
-    btn.disabled = true; btn.textContent = tr("Checking…");
-    try {
-      const r = await call("unlock", { passcode: pass.value });
-      S.session = { token: r.token, name: r.name, expires_at: r.expires_at, can_edit: !!r.can_edit };
-      store(SESSION_KEY, JSON.stringify(S.session));
-      await loadAll();
-      S.locked = false;
-      activeNow();
-      renderAll();
-      toast(tr("Welcome, {name} — open until {time}", { name: r.name, time: fmtTime(r.expires_at) }));
-      openFromHash();
-    } catch (e) {
-      err.textContent = e.message; err.style.display = "block";
-      btn.disabled = false; btn.textContent = tr("Open the instrument");
-      pass.value = ""; pass.focus();
-    }
-  };
-  const card = el("form", { class: "gate-card", onsubmit: go }, [
-    el("div", { class: "gate-mast" }, [
-      el("img", { src: LOGO_WORDMARK, alt: "Delardi" }),
-      el("div", { class: "gate-tools" }, [langSwitch(), el("a", { class: "gate-home", href: "../", text: tr("All tools") })]),
-    ]),
-    el("h2", { text: tr("CRM") }),
-    el("p", { class: "lead", text: tr("Client records are private. Enter your personal passcode to open them.") }),
-    err,
-    el("label", { for: "gate-pass" }, [el("span", { text: tr("Your passcode") }), pass]),
-    btn,
-    el("p", { class: "gate-foot", text: tr("Nothing behind this card is real. The instrument loads no data until your passcode is accepted, and a Weekly Board passcode opens it only if you have been given client access.") }),
-  ]);
-  document.body.appendChild(el("div", { class: "gate", id: "gate", role: "dialog", "aria-modal": "true", "aria-label": tr("Unlock") }, [card]));
-  setTimeout(() => pass.focus(), 80);
-}
-function lockDown(message) {
+// Only when locked: this function runs on every redraw, and the home page must not be handed an open page. The tool has
+// no passcode of its own: signing in is the home page's job (ui/hub.js).
+function renderGate() { if (S.locked) kitHubGate("crm"); }
+function lockDown() {
   ++listSeq; S.loading = false; // invalidate reads issued before this lock
   if (S.add) closeAddClient(true);
   if (S.exp) closeExport(true);
@@ -1798,10 +1744,18 @@ function lockDown(message) {
   if (S.navOpen) closeNav(true);
   if (S.cardId) closeCard(true);
   S.ov = [];
-  if (location.hash) { try { history.replaceState(null, "", baseUrl()); } catch (e) { /* ignore */ } }
-  renderAll(message);
+  // The address is cleared where the page stays on screen. When the page is handed to the home page's sign-in it is
+  // kept, so the home page can bring the person back to the open card (ui/hub.js passes it as `at`).
+  if (location.hash && !kitHubOn()) { try { history.replaceState(null, "", baseUrl()); } catch (e) { /* ignore */ } }
+  renderAll();
 }
-function lockNow() { lockDown(); toast(tr("Locked.")); }
+// The person pressed Lock: the open card's address is cleared here, and the hand-over to the home page carries no place
+// (the idle lock and a 401 keep it, so the home page can bring the person back to the card).
+function lockNow() {
+  kitHubNoPlace();
+  if (location.hash) { try { history.replaceState(null, "", baseUrl()); } catch (e) { /* ignore */ } }
+  lockDown(); toast(tr("Locked."));
+}
 
 /* ------------------------------------------------------------------- theme */
 function applyTheme() {
@@ -1820,7 +1774,7 @@ function toggleTheme() {
 }
 
 /* -------------------------------------------------------------------- init */
-function renderAll(gateMessage) {
+function renderAll() {
   if (S.add) renderAddClient();                    // the add form follows the language
   if (S.exp) renderExport();                       // and so does the download dialog
   const app = $("#app");
@@ -1881,7 +1835,7 @@ function renderAll(gateMessage) {
   }
   if (S.navOpen) renderNav();
   syncSplit();
-  renderGate(gateMessage);
+  renderGate();
 }
 function restoreSession() {
   kitHubAdopt("crm", SESSION_KEY, { local: true, idleKey: IDLE_KEY, active: activeNow });   // the home page's sign-in, taken as this tool's own (ui/hub.js)
@@ -1900,10 +1854,9 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", app
   document.documentElement.lang = LANG;
   S.view = viewFromUrl();
   restoreSession();
-  // A phone or iPad left unused past the idle lock asks for the passcode again,
+  // A phone or iPad left unused past the idle lock goes back to the home page's sign-in,
   // even if the page was closed in between.
-  let gateMsg;
-  if (S.session && idleExpiredOnOpen()) { S.session = null; store(SESSION_KEY, ""); pref(IDLE_KEY, null); gateMsg = tr("Locked after {n} minutes without use.", { n: IDLE_MIN }); }
+  if (S.session && idleExpiredOnOpen()) { S.session = null; store(SESSION_KEY, ""); pref(IDLE_KEY, null); }
   if (S.session) {
     S.booting = true;
     try { await loadAll(); S.locked = false; }
@@ -1914,7 +1867,7 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", app
     S.booting = false;
   }
   if (S.locked) S.rows = skeleton();
-  renderAll(gateMsg);
+  renderAll();
   renderNet();
   if (!S.locked) activeNow();
   openFromHash();
