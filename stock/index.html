@@ -1089,6 +1089,9 @@ async function loadFacets() {
      kitHubAdopt(tool, key, opts)  at start: take the shared session as the tool's own, or go to the home page to sign in;
      kitHubGate(tool, why)         where the tool is locked (why: an optional fixed flag, see KIT_HUB_WHY): go to the home page instead (the tools have no passcode card).
    While the person works, the page also tells hub-api "still here" (touch), at most once every 5 minutes per browser.
+   The home page does the same: it calls kitHubHomePage({ ended: fn }) once, and when the session is over (the server's
+   401, or 30 idle minutes, 15 on a touch device) the shared code drops the session and calls fn('ended' | 'idle'); the
+   home page then shows its own sign-in. It never leaves the page. Nothing is sent or checked while nobody is signed in.
    When the server says the session is over, the page goes to the home page with the place it was at (the address
    hash, sent in the fragment of the home page address, not in its query), and the home page brings the person back to that place after signing in.
    window.__HUB_OFF = true (tests only) switches all this off. */
@@ -1102,6 +1105,7 @@ const KIT_HUB_TOUCH_MIN = 5;                  // at most one "still here" per th
 let kitHubLeaving = false;
 let kitHubTool = null;                        // the tool this page is, remembered by kitHubAdopt / kitHubGate
 let kitHubLeaveCb = null;                     // the tool's own "I am about to leave" call (the till sets its sale aside)
+let kitHubHomeCb = null;                      // the home page's registration (kitHubHomePage): its own "session is over" call
 let kitHubTouchAt = 0;                        // this tab's last server touch; the shared one is in KIT_HUB_TOUCH
 
 function kitHubOn() { return window.__HUB_OFF !== true; }
@@ -1170,7 +1174,7 @@ function kitHubActive() {
   try { s = JSON.parse(kitHubGet(KIT_HUB_KEY) || 'null'); } catch (e) { s = null; }
   if (!s) return;
   kitHubSet(KIT_HUB_ACTIVE, String(now));
-  if (!kitHubTool || !s.token || !(new Date(s.expires_at).getTime() > now)) return;
+  if ((!kitHubTool && !kitHubHomeCb) || !s.token || !(new Date(s.expires_at).getTime() > now)) return;
   // A time in the future (the device clock was ahead and was then corrected) is no value: it must not stall the signal.
   const seen = function (t) { return t > 0 && t <= now ? t : 0; };
   const last = Math.max(seen(kitHubTouchAt), seen(Number(kitHubGet(KIT_HUB_TOUCH) || 0)));
@@ -1182,14 +1186,19 @@ function kitHubActive() {
     let cur = null;
     try { cur = JSON.parse(kitHubGet(KIT_HUB_KEY) || 'null'); } catch (e) { cur = null; }
     if (cur && cur.token !== s.token) return;      // signed in afresh meanwhile: that session is another one
-    kitHubEnd(tool);
+    kitHubEnd(tool, '', 'ended');
   });
 }
 // The session is over (the server said so, or the page has been idle too long): the tool is told it is leaving (the till
 // sets its sale aside), the page is covered, the shared session is dropped, and the page goes to the home page with the
 // place it was at. token: when given, hub-api is also told to end that session (best effort; it may be over already).
-function kitHubEnd(tool, token) {
+function kitHubEnd(tool, token, why) {
   if (kitHubLeaving) return;
+  if (kitHubHomeCb) {                               // the home page: nowhere to go, it shows its own sign-in
+    if (token) kitHubCall('lock', { token: token });
+    kitHubClear(); kitHubHomeCb(why);
+    return;
+  }
   if (kitHubLeaveCb) { try { kitHubLeaveCb(); } catch (err) { /* leave anyway */ } }
   kitHubCover();
   if (token) kitHubCall('lock', { token: token });
@@ -1200,20 +1209,27 @@ function kitHubEnd(tool, token) {
 // 30 seconds and when a tab comes back to the front (timers sleep in background tabs).
 let kitHubIdleTimer = 0;
 function kitHubIdleCheck() {
-  if (kitHubLeaving || !kitHubTool) return;
+  if (kitHubLeaving || (!kitHubTool && !kitHubHomeCb)) return;
   const last = Number(kitHubGet(KIT_HUB_ACTIVE) || 0);
   const limit = kitHubTouch() ? KIT_HUB_IDLE_MIN : KIT_HUB_IDLE_ALL_MIN;
   if (!(last > 0) || Date.now() - last < limit * 60000) return;
   let s = null;
   try { s = JSON.parse(kitHubGet(KIT_HUB_KEY) || 'null'); } catch (e) { s = null; }
   if (!s || !s.token) return;                       // no shared session: the storage listener or the next start deals with it
-  kitHubEnd(kitHubTool, s.token);
+  kitHubEnd(kitHubTool, s.token, 'idle');
 }
 function kitHubIdleStart() {
   if (kitHubIdleTimer) return;
   kitHubIdleTimer = setInterval(kitHubIdleCheck, 30000);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') kitHubIdleCheck(); });
   window.addEventListener('pageshow', function (e) { if (e.persisted) kitHubIdleCheck(); });
+}
+// The home page registers once, after its own sign-in code is in place. opts.ended(why): the session is over, why is
+// 'ended' (the server said so) or 'idle' (the last-activity time is too old); the shared session is already dropped.
+function kitHubHomePage(opts) {
+  if (!kitHubOn() || !opts || typeof opts.ended !== 'function') return;
+  kitHubHomeCb = opts.ended;
+  kitHubIdleStart();
 }
 // A tool sits one folder under the home page.
 function kitHubHome(query) {

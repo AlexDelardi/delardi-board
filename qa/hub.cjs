@@ -547,6 +547,131 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     await ctx.close();
   });
 
+  // The home page is covered by the same two mechanisms as the tools: it counts as activity and it signs out after the
+  // idle limit. It does so in its OWN signed-out view (no hand-over: there is nowhere to go).
+  await run("home still here and idle", async () => {
+    const clock = (pg) => pg.evaluate(() => { if (!window.__real) { window.__real = Date.now.bind(Date); window.__skew = 0; Date.now = () => window.__real() + window.__skew * 60000; } });
+    const skew = (pg, m) => pg.evaluate((n) => { window.__skew = n; }, m);
+    const back = (pg, m) => pg.evaluate((n) => { window.__skew = n; document.dispatchEvent(new Event("visibilitychange")); }, m);
+    const wire = (ctx, page) => {
+      const c = { touch: 0, nav: [] };
+      ctx.on("request", (rq) => { if (rq.url() === HUB && /"action":"touch"/.test(rq.postData() || "")) c.touch++; });
+      page.on("framenavigated", (f) => { if (f === page.mainFrame()) c.nav.push(f.url()); });
+      return c;
+    };
+    const out = async (page) => (await vis(page, "#signin")) && !(await vis(page, "#tools"));
+
+    // A: input on the signed-in home page is activity, with one "still here" per 5 minutes
+    {
+      const w = world(), sd = seed(w, "rep");
+      const tok = JSON.parse(sd.delardi_session).token;
+      const { ctx, page } = await open(browser, w, "", { seed: sd });
+      await page.waitForSelector("#tools:not([hidden])");
+      const c = wire(ctx, page);
+      await clock(page);
+      await skew(page, 4); await page.keyboard.press("a"); await page.waitForTimeout(150);
+      check("home still here: input 4 minutes after the page was opened sends nothing", c.touch === 0, c.touch);
+      await skew(page, 6); await page.mouse.click(5, 5); await page.waitForTimeout(250);
+      check("home still here: a click 6 minutes after sends exactly one touch, with the token", c.touch === 1 && w.calls.find((x) => x.action === "touch").token === tok, [c.touch, w.calls.map((x) => x.action)]);
+      const t1 = await page.evaluate(() => localStorage.getItem("delardi_last_touch"));
+      await skew(page, 7); await page.keyboard.press("a"); await page.waitForTimeout(150);
+      check("home still here: more input right after sends no second one, and the shared touch time is written", c.touch === 1 && Number(t1) > 0, [c.touch, t1]);
+      check("home still here: the shared last-activity time is updated by input", Math.abs(Number(await page.evaluate(() => localStorage.getItem("delardi_last_active"))) - (Date.now() + 7 * 60000)) < 60000);
+      // a tool tab of the same browser has just sent the touch: the home page sends none of its own
+      await page.evaluate(() => { localStorage.setItem("delardi_last_touch", String(Date.now())); });
+      await skew(page, 11); await page.keyboard.press("a"); await page.waitForTimeout(150);
+      check("home still here: a touch sent by another tab 4 minutes ago is shared, so none is sent", c.touch === 1, c.touch);
+      await ctx.close();
+    }
+    // A: answers that change nothing; a 401 shows the home page's own signed-out view
+    {
+      const w = world(), sd = seed(w, "rep");
+      const tok = JSON.parse(sd.delardi_session).token;
+      const { ctx, page } = await open(browser, w, "", { seed: sd });
+      await page.waitForSelector("#tools:not([hidden])");
+      const c = wire(ctx, page);
+      await clock(page);
+      let m = 6;
+      for (const [label, setup] of [["no connection", () => { w.hubDown = true; }], ["400", () => { w.touchStatus = 400; }], ["403", () => { w.touchStatus = 403; }], ["429", () => { w.touchStatus = 429; }], ["500", () => { w.touchStatus = 500; }]]) {
+        setup(); await skew(page, m); const before = c.touch;
+        await page.keyboard.press("a"); await page.waitForTimeout(250);
+        check("home still here: " + label + " changes nothing", c.touch === before + 1 && (await vis(page, "#tools")) && !!(await stored(page)), { t: c.touch - before });
+        w.hubDown = false; w.touchStatus = 0; m += 6;
+      }
+      delete w.sessions[tok];
+      await skew(page, m); const navs0 = c.nav.length; const before = c.touch;
+      await page.keyboard.press("a"); await page.waitForSelector("#signin:not([hidden])");
+      check("home still here: a 401 shows the home page's own signed-out view with the session-ended notice", (await out(page)) && /session has ended/.test(await page.textContent("#notice")) && (await stored(page)) === null, await page.textContent("#notice"));
+      check("home still here: a 401 does not redirect or reload the home page", c.nav.length === navs0 && new URL(page.url()).pathname === "/delardi-board/", c.nav);
+      // C: nobody signed in: no touch, no idle sign-out
+      const calls = w.calls.length;
+      await skew(page, m + 60); await page.keyboard.press("a"); await page.keyboard.press("b"); await page.mouse.click(5, 5);
+      await back(page, m + 90); await page.waitForTimeout(300);
+      check("home signed out: input sends no touch, and the timers do nothing", c.touch === before + 1 && w.calls.length === calls && (await out(page)), { t: c.touch - before, n: w.calls.length - calls });
+      await ctx.close();
+    }
+    // B: 30 minutes idle on a desk computer
+    {
+      const w = world(), sd = seed(w, "rep");
+      const tok = JSON.parse(sd.delardi_session).token;
+      const { ctx, page } = await open(browser, w, "", { seed: sd });
+      await page.waitForSelector("#tools:not([hidden])");
+      const c = wire(ctx, page);
+      await clock(page);
+      await skew(page, 20); await page.keyboard.press("a");
+      await back(page, 49); await page.waitForTimeout(250);
+      check("home idle (desktop): input at minute 20 keeps the page signed in at minute 49", (await vis(page, "#tools")) && !!(await stored(page)));
+      await back(page, 51); await page.waitForSelector("#signin:not([hidden])");
+      check("home idle (desktop): at minute 51 it is signed out in the page, with the 30 minute notice and no redirect", (await out(page)) && /30 minutes without use/.test(await page.textContent("#notice")) && c.nav.length === 0, [await page.textContent("#notice"), c.nav]);
+      check("home idle (desktop): the session is ended on the server and in the browser", (await stored(page)) === null && w.calls.some((x) => x.action === "lock" && x.token === tok) && !w.sessions[tok], w.calls.map((x) => x.action));
+      check("home idle (desktop): the sign-in field is ready", await page.evaluate(() => document.activeElement && document.activeElement.id === "pass"));
+      await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])");
+      check("home idle (desktop): signing in again works and the notice is gone", (await page.textContent("#notice")) === "" && (await vis(page, "#tools")));
+      await ctx.close();
+    }
+    // B: the 30 second timer itself runs the check, with no visibility change
+    {
+      const w = world(), sd = seed(w, "rep");
+      const { ctx, page } = await open(browser, w, "", { seed: sd });
+      await page.waitForSelector("#tools:not([hidden])");
+      await page.evaluate(() => { window.__ints = []; });
+      await page.evaluate(() => { localStorage.setItem("delardi_last_active", String(Date.now() - 31 * 60000)); });
+      await page.waitForSelector("#signin:not([hidden])", { timeout: 36000 });
+      check("home idle: the timer alone (every 30 seconds) signs out a page whose last activity is 31 minutes old", await out(page));
+      await ctx.close();
+    }
+    // B: touch device keeps its 15 minutes
+    {
+      const w = world(), sd = seed(w, "rep");
+      const { ctx, page } = await open(browser, w, "", { seed: sd, touch: true, viewport: { width: 390, height: 780 } });
+      await page.waitForSelector("#tools:not([hidden])");
+      await clock(page);
+      await back(page, 14); await page.waitForTimeout(200);
+      const still = await vis(page, "#tools");
+      await back(page, 16); await page.waitForSelector("#signin:not([hidden])");
+      check("home idle (touch): minute 14 nothing, minute 16 signed out with the 15 minute notice", still && /15 minutes without use/.test(await page.textContent("#notice")) && (await stored(page)) === null);
+      await ctx.close();
+    }
+    // D: a last-activity stamp from days ago does not sign out a fresh sign-in, here or in a tool
+    {
+      const w = world();
+      const { ctx, page } = await open(browser, w, "", { seed: { delardi_last_active: String(Date.now() - 3 * 86400e3) } });
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "boss"); await page.waitForSelector("#tools:not([hidden])");
+      const stamp = Number(await page.evaluate(() => localStorage.getItem("delardi_last_active")));
+      check("home sign-in: stamps the last-activity time (a stamp from days ago is replaced)", Date.now() - stamp < 60000, Date.now() - stamp);
+      await back(page, 1); await page.waitForTimeout(200);
+      check("home sign-in: the home page is still signed in right after", await vis(page, "#tools"));
+      const navs = []; page.on("framenavigated", (f) => { if (f === page.mainFrame()) navs.push(f.url()); });
+      await page.goto(BASE + "stock/blank.html?season=off");
+      await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('stock', 'stock_session', {});" });
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await page.waitForTimeout(400);
+      check("home sign-in then a tool: not covered, no hand-over", (await page.evaluate(() => window.__ok === true && !document.getElementById("hub-cover"))) && new URL(page.url()).pathname === "/delardi-board/stock/blank.html" && !!(await stored(page)) && !w.calls.some((x) => x.action === "lock"), [page.url(), w.calls.map((x) => x.action)]);
+      await ctx.close();
+    }
+  });
+
   await run("menu", async () => {
     const w = world();
     const { ctx, page } = await open(browser, w, "blank.html", { seed: seed(w, "rep") });
