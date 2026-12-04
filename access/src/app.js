@@ -3,7 +3,7 @@
    signs in to what. For the holder of the "manage access" right only.
    The page talks to access-api only; who may do what is decided there and in
    the database, and what it refuses is shown as it is said.
-   Nothing is kept behind the passcode card: everything is dropped on lock, and
+   Nothing is kept once the page is locked (the home page's sign-in takes over): everything is dropped, and
    a passcode that was shown is never kept in the page's state.
    ========================================================================= */
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/access-api";
@@ -57,11 +57,8 @@ const TOOL_NAME = { sales: "Sales", stock: "Stock", crm: "Clients", catalogue: "
    English. Anything missing from the table simply shows in English. */
 const RU = {
   "Access": "Доступ", "People": "Люди", "Rights": "Права", "Logins": "Входы",
-  "All tools": "Все инструменты", "Language": "Язык", "Lock": "Заблокировать", "Menu": "Меню", "Boutique tools": "Инструменты бутика",
-  "Passcode": "Код доступа", "Unlock": "Открыть", "Checking…": "Проверяю…", "Enter your passcode.": "Введите код доступа.",
-  "Opens the Access tool": "Открывает управление доступом", "Welcome, {name}": "Здравствуйте, {name}", "Locked.": "Заблокировано.",
-  "Locked after {n} minutes without use.": "Заблокировано: {n} минут без действий.",
-  "That passcode is not right.": "Код доступа неверный.", "Too many failed attempts. Try again in an hour.": "Слишком много неудачных попыток. Попробуйте через час.",
+  "All tools": "Все инструменты", "Language": "Язык", "Lock": "Заблокировать", "Menu": "Меню",
+  "Passcode": "Код доступа", "Locked.": "Заблокировано.",
   "This account does not have access to the Access tool.": "У этой учётной записи нет доступа к управлению доступом.",
   "This account does not have access to the login log.": "У этой учётной записи нет доступа к журналу входов.",
   "That session is not valid. Enter your passcode again.": "Сессия недействительна. Введите код доступа ещё раз.",
@@ -95,7 +92,6 @@ const RU = {
   "Issue it": "Выдать", "Passcode for {name}": "Код доступа: {name}", "New passcode for {name}": "Новый код доступа: {name}",
   "Give it to them now. You can look it up again on their card.": "Передайте его сейчас. Позже код можно посмотреть в карточке человека.",
   "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again.": "Это ваш собственный код доступа, и вы уже вышли из системы. Запишите его до закрытия окна: он понадобится для входа.",
-  "Sign in with your new passcode.": "Войдите с новым кодом доступа.",
   "{name} is added.": "{name}: добавлен.",
   "Passcodes cannot be issued or shown yet: the passcode key is not set up.": "Коды пока нельзя выдавать и показывать: ключ для кодов не настроен.",
   "This passcode was set earlier and cannot be shown. Issue a new one.": "Этот код задан ранее, показать его нельзя. Выдайте новый.",
@@ -187,7 +183,7 @@ function setLang(l) {
 /* -------------------------------------------------------------------- state */
 const S = {
   token: null, name: null, expires_at: null,
-  locked: true, gateMessage: null, menuOpen: false,
+  locked: true, menuOpen: false,
   doc: null, err: null,              // the snapshot: me, rights, people, history, passcode_key
   panel: null,                       // { person (null: adding), form, busy, err, dirty }
   who: null,                         // the Rights screen on a narrow screen: whose rights are listed
@@ -278,7 +274,7 @@ function apiLimit() {
 
 async function api(action, body) {
   const payload = Object.assign({ action }, body || {});
-  if (S.token && action !== "unlock") payload.token = S.token;
+  if (S.token) payload.token = S.token;
   // A request that hangs is cut after 20 s (window.__API_TIMEOUT_MS: test-only override),
   // so a busy panel can always be released.
   const ctl = new AbortController();
@@ -298,7 +294,7 @@ async function api(action, body) {
   if (!res.ok) {
     // A lost session locks the page, and so does lost access (403): a right taken away mid-session must not leave the
     // people already loaded, or an open panel, readable behind an error message.
-    if ((res.status === 401 || res.status === 403) && action !== "unlock") lockDown(data.error);
+    if (res.status === 401 || res.status === 403) lockDown();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error || "";            // the server's sentence as sent, before any translation
@@ -565,7 +561,7 @@ async function switchPerson() {
 }
 // A passcode on screen: in a dialog of its own, built from the value and dropped with the dialog.
 // own: the passcode is the reader's own, and issuing it ended their session. The page stays as it is while they read
-// it, asks the server for nothing, and returns to the gate when the dialog is closed, whichever way it is closed.
+// it, asks the server for nothing, and hands over to the home page's sign-in when the dialog is closed, whichever way it is closed.
 function showCode(title, code, own) {
   const note = own ? "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again."
     : "Give it to them now. You can look it up again on their card.";
@@ -576,7 +572,7 @@ function showCode(title, code, own) {
   const seen = new MutationObserver(() => {
     if (host.isConnected) return;
     seen.disconnect();
-    if (!S.locked) lockDown(tr("Sign in with your new passcode."));
+    if (!S.locked) lockDown();
   });
   seen.observe(document.body, { childList: true });
 }
@@ -788,56 +784,15 @@ function renderHeader() {
 
 /* -------------------------------------------------------------------- gate */
 function renderGate() {
-  const old = $("#gate");
-  if (old) old.remove();
   if (!S.locked) return;
   if (kitHubGate("access")) return;                // signing in is the home page's job (ui/hub.js)
-  const pass = el("input", { type: "password", id: "gate-pass", autocomplete: "current-password" });
-  const msg = S.gateMessage;
-  const err = el("p", { class: "err", role: "alert", hidden: msg ? null : true, text: msg ? tr(msg) : "" });
-  const btn = el("button", { class: "btn primary", type: "submit", text: tr("Unlock") });
-  const submit = async (ev) => {
-    ev.preventDefault();
-    err.hidden = true;
-    if (!pass.value.trim()) { err.textContent = tr("Enter your passcode."); err.hidden = false; return; }
-    btn.disabled = true; btn.textContent = tr("Checking…");
-    try {
-      const r = await api("unlock", { passcode: pass.value });
-      S.token = r.token; S.name = r.name; S.expires_at = r.expires_at;
-      sstore(SESSION_KEY, JSON.stringify({ token: r.token, name: r.name, expires_at: r.expires_at }));
-      S.locked = false; S.gateMessage = null;
-      activeNow();
-      renderGate();
-      toast(tr("Welcome, {name}", { name: r.name }));
-      await loadDoc();
-    } catch (e) {
-      err.textContent = e.message; err.hidden = false;
-      btn.disabled = false; btn.textContent = tr("Unlock");
-      pass.value = ""; pass.focus();
-    }
-  };
-  const card = el("form", { class: "gate-card", onsubmit: submit },
-    el("div", { class: "gate-mast" },
-      el("div", { class: "gate-brand" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi" }), el("span", { text: tr("Boutique tools") })),
-      langSwitch()),
-    err,
-    el("label", { for: "gate-pass" }, el("span", { class: "lbl", text: tr("Passcode") }), pass),
-    btn,
-    el("p", { class: "gate-foot small", text: tr("Opens the Access tool") }));
-  document.body.appendChild(el("div", { class: "gate", id: "gate", role: "dialog", "aria-modal": "true", "aria-label": tr("Unlock") }, card));
-  const app = $("#app");
-  app.classList.add("gated");
-  app.setAttribute("aria-hidden", "true");
-  app.inert = true;
-  setTimeout(() => pass.focus(), 60);
 }
-// Drop the token and ask for the passcode again. Nobody's details, and no passcode, stay in memory or on screen.
-function lockDown(message) {
+// Drop the token and hand over to the home page's sign-in. Nobody's details, and no passcode, stay in memory or on screen.
+function lockDown() {
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true;
-  S.gateMessage = message || null;
   loadSeq++;
   S.doc = null; S.err = null; S.panel = null; S.logins = null; S.menuOpen = false; S.who = null; S.busy = {};
   kitCloseMenus();
@@ -860,7 +815,7 @@ function activeNow() { lastActive = lastSaved = Date.now(); sstore(ACTIVE_KEY, l
   window.addEventListener(ev, markActive, { passive: true, capture: true }));
 function idleCheck() {
   if (S.locked || !S.token || !touchDevice()) return;
-  if (Date.now() - lastActive >= IDLE_MIN * 60000) lockDown(tr("Locked after {n} minutes without use.", { n: IDLE_MIN }));
+  if (Date.now() - lastActive >= IDLE_MIN * 60000) lockDown();
 }
 setInterval(idleCheck, 30000);
 document.addEventListener("visibilitychange", () => {
@@ -879,7 +834,7 @@ function renderAll() {
   kitCloseMenus();
   const y = window.scrollY, mx = $("#matrix-wrap") ? $("#matrix-wrap").scrollLeft : 0;
   app.innerHTML = "";
-  app.classList.remove("gated"); app.setAttribute("aria-hidden", "false"); app.inert = false;
+  app.setAttribute("aria-hidden", "false"); app.inert = false;
   const main = el("main", { id: "main" });
   app.append(renderHeader(), main);
   ROUTES[r.name](main);

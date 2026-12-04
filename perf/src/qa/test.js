@@ -16,6 +16,7 @@ function check(name, ok, detail) {
   (ok ? pass++ : fail++);
   results.push((ok ? "PASS " : "FAIL ") + name + (detail !== undefined && !ok ? "  → " + detail : ""));
 }
+const BUILT = fs.readFileSync(HTML_FILE, "utf8");
 const norm = (s) => String(s || "").replace(/[\s  ]+/g, " ").trim();
 
 async function setup(browser, viewport, opts = {}) {
@@ -26,7 +27,9 @@ async function setup(browser, viewport, opts = {}) {
   const errors = [], foreign = [];
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
-  const html = fs.readFileSync(HTML_FILE, "utf8").replace("<head>", "<head><script>window.__HUB_OFF = true;</script>");   // the single sign-in (ui/hub.js) is off here: these tests use the tool's own passcode card
+  // The single sign-in (ui/hub.js) is off here: the page starts from a session seeded in the tab (login below), and every
+  // call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
+  const html = BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>").replace("function kitHubGate(tool) {", "function kitHubGate(tool) { (window.__gates = window.__gates || []).push(tool);");
   await page.route("**/*", async (r) => {
     const u = r.request().url();
     if (u.startsWith("data:")) return r.continue();
@@ -42,17 +45,26 @@ async function setup(browser, viewport, opts = {}) {
   });
   // The seasonal decoration follows the calendar. Every test runs with it switched off by the address, so the suite
   // reads the same all year; the season's own tests set the browser's date (opts.now) and leave the address alone.
+  if (opts.login !== false) await page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); sessionStorage.setItem(k, v); } } catch (e) { /* ignore */ } }, [SESSION_KEY, sessionFor(opts.pass || "demo", opts.now)]);
   if (opts.now) await page.clock.setFixedTime(new Date(opts.now));
   await page.goto(PAGE_URL + (opts.query === undefined ? "?season=off" : opts.query) + (opts.hash || ""));
-  if (opts.login !== false) { await login(page, opts.pass || "demo"); await loaded(page); }
+  if (opts.login !== false) await loaded(page);
   return { ctx, page, errors, foreign };
 }
-async function login(page, pass = "demo") {
-  await page.waitForSelector("#gate-pass");
-  await page.fill("#gate-pass", pass);
-  await page.click(".gate-card button[type=submit]");
-  if (pass === "demo") await page.waitForSelector("#gate", { state: "detached" });
+// A session for this passcode's person, as the home page would have handed it over: put in the tab once, so a reload
+// after a lock does not bring it back.
+const SESSION_KEY = "perf_session";
+function sessionFor(pass, at) {
+  const d = mock.signIn(pass, at);
+  return JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at });
 }
+// Signs in again after the page was locked: the home page's job in production, here a fresh session and a reload.
+async function login(page, pass = "demo") {
+  await page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [SESSION_KEY, sessionFor(pass)]);
+  await page.reload();
+}
+const gates = (page) => page.evaluate(() => [...new Set(window.__gates || [])]);   // each tool name once: a locked page may ask twice
+const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).length > 0);
 const loaded = (page) => page.waitForFunction(() => typeof S !== "undefined" && S.doc && !S.busy && document.querySelector("main .screen"));
 // nothing scrolls sideways: neither the page nor a table inside its own box
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && [...document.querySelectorAll(".table-wrap")].every((w) => w.scrollWidth <= w.clientWidth + 1));
@@ -74,18 +86,15 @@ async function shot(page, name, full) {
   await run("gate", async () => {
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 }, { login: false });
     check("page: translate=no and the notranslate meta", await page.evaluate(() => document.documentElement.getAttribute("translate") === "no" && !!document.querySelector('meta[name="google"][content="notranslate"]')));
-    check("gate: nothing behind the card and no data asked for", await page.evaluate(() => document.querySelector("#app").children.length === 0) && mock.calls.length === 0);
-    check("gate: says what it opens", norm(await page.textContent(".gate-card")).includes("Opens Performance"));
-    await login(page, "wrong");
-    await page.waitForFunction(() => !document.querySelector(".gate-card .err").hidden);
-    check("gate: a wrong passcode is refused", (await page.textContent(".gate-card .err")).trim() === "That passcode is not right.");
+    check("gate: nothing behind a missing session and no data asked for, and the page hands over to the home page's sign-in", await page.evaluate(() => document.querySelector("#app").children.length === 0) && mock.calls.length === 0 && (await gates(page)).join() === "perf");
+    check("gate: the page has no passcode card of its own, and never calls unlock", !(await page.$("#gate")) && !(await page.$("#gate-pass")) && !/gate-pass|type: "password"|class: "gate-card"|["']unlock["']/.test(BUILT) && !mock.calls.some((c) => c.action === "unlock"));
     await login(page, "floor");
-    await page.waitForFunction(() => /does not have access/.test(document.querySelector(".gate-card .err").textContent));
-    check("gate: someone without the right is refused, and nothing is drawn", await page.evaluate(() => document.querySelector("#app").children.length === 0));
+    await handedOver(page);
+    check("gate: someone without the right is handed to the home page, which tells it, and nothing is drawn", await page.evaluate(() => document.querySelector("#app").children.length === 0) && (await gates(page)).join() === "perf");
     await login(page, "demo");
     await loaded(page);
     check("gate: opens on the last month with tickets", (await page.textContent("#screen-month .title")).trim() === "October 2031" && callsOf("month").pop().month === "2031-10");
-    check("gate: asks span then the month, nothing else", mock.calls.filter((c) => !["unlock"].includes(c.action)).map((c) => c.action).join() === "span,month");
+    check("gate: asks span then the month, nothing else", mock.calls.slice(-3).map((c) => c.action).join() === "ping,span,month", mock.calls.map((c) => c.action).join());
     check("header: tool name, tabs, picker, who is in", norm(await page.textContent(".kit-head")).includes("Performance") && (await page.$$eval(".kit-tab", (ns) => ns.map((n) => n.textContent.trim()))).join("|") === "Month|Year|Brands|Incentive|Inputs"
       && norm(await page.textContent(".kit-staff")) === "Demo Director" && !!(await page.$("#month-select")));
     check("gate: no foreign request, no script errors", foreign.length === 0 && errors.length === 0, foreign.concat(errors).join(" | "));
@@ -341,15 +350,15 @@ async function shot(page, name, full) {
     await page.waitForSelector("#tickets");
     await page.hover('#trend-chart g.bar[data-month="2031-10"]');
     await page.$eval(".kit-head > button.kit-hbtn", (b) => b.click());
-    await page.waitForSelector("#gate-pass");
-    check("lock: nothing behind the card, no tooltip, nothing in memory", await page.evaluate(() => document.querySelector("#app").children.length === 0 && !document.querySelector(".chart-tip") && S.doc === null && S.span === null && S.form === null));
+    await handedOver(page);
+    check("lock: the page hands over to the home page, nothing left, no tooltip, nothing in memory", await page.evaluate(() => document.querySelector("#app").children.length === 0 && !document.querySelector(".chart-tip") && S.doc === null && S.span === null && S.form === null));
     await login(page, "demo");
     await loaded(page);
     check("lock: unlocking comes back to the same month", await page.evaluate(() => S.month === "2031-10" && !!document.querySelector("#hl-net")));
     mock.expire();
     await page.click("#month-prev");
-    await page.waitForSelector("#gate-pass");
-    check("lost session: the page locks and says why", /Сеанс истёк/.test(await page.textContent(".gate-card .err")) && await page.evaluate(() => document.querySelector("#app").children.length === 0));
+    await handedOver(page);
+    check("lost session: the page locks and hands over to the home page", (await gates(page)).join() === "perf" && await page.evaluate(() => document.querySelector("#app").children.length === 0));
     check("RU and lock: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -506,7 +515,7 @@ async function shot(page, name, full) {
     await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
     check("RU 768 inputs, a month ahead: no sideways scroll", /Вводные за Ноябрь 2031/.test(await page.textContent("#screen-inputs .title")) && (await noHScroll(page)));
     await page.$eval(".kit-head > button.kit-hbtn", (b) => b.click());
-    await page.waitForSelector("#gate-pass");
+    await handedOver(page);
     check("lock: the year, the brands and the inputs are gone from memory", await page.evaluate(() => S.yearDoc === null && S.brandDoc === null && S.inDoc === null && document.querySelector("#app").children.length === 0));
     check("new screens portrait: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();

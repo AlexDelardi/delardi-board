@@ -1,8 +1,8 @@
 /* ===========================================================================
    The CRM, as the till sees it (Task 8)
-   The till reads clients through crm-api, the CRM's own edge function, with a
-   CRM session of its own: at login the page sends the same passcode to
-   crm-api `unlock`. A login without CRM rights gets 403 there, and the till
+   The till reads clients through crm-api, the CRM's own edge function, with the
+   CRM session the home page's sign-in hands over (kitHubAdopt in ui/hub.js puts
+   it under CRM_KEY). A login without CRM rights is handed none, and the till
    then offers Walk-in only. There is no database key here either.
 
    crm/src/addclient.js is built into this page UNCHANGED. It was written for
@@ -19,8 +19,8 @@ S.crm = null;                                 // { token, can_edit, name, expire
 
 Object.assign(RU, {
   "No CRM access — Walk-in only": "Нет доступа к клиентской базе — только «Без карты клиента»",
-  "The CRM session has ended. Lock and unlock the till to search clients again.":
-    "Сеанс клиентской базы закончился. Заблокируйте и снова откройте кассу, чтобы искать клиентов.",
+  "The CRM session has ended. Lock the till and sign in again to search clients.":
+    "Сеанс клиентской базы закончился. Заблокируйте кассу и войдите снова, чтобы искать клиентов.",
   // what addclient.js says, as the CRM page translates it
   "Name": "Имя",
   "Female": "Женский",
@@ -52,25 +52,6 @@ function crmStore(v) {
     else sessionStorage.setItem(CRM_KEY, JSON.stringify({ token: v.token, can_edit: v.can_edit, name: v.name, expires_at: v.expires_at }));
   } catch (e) { /* storage blocked: the CRM session lives in memory only */ }
   return null;
-}
-// At login: the same passcode, to crm-api. 401 or 403 (or no answer) → no CRM.
-async function crmUnlock(passcode) {
-  S.crm = null;
-  crmStore(null);
-  try {
-    const res = await fetch(CRM_API, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "unlock", passcode }) });
-    if (!res.ok) return false;
-    const r = await res.json();
-    if (!r || !r.token) return false;
-    S.crm = { token: r.token, can_edit: !!r.can_edit, name: r.name, expires_at: r.expires_at, ref: null };
-    crmStore(S.crm);
-    await crmLoadRef();
-    return true;
-  } catch (e) {
-    S.crm = null;
-    return false;
-  }
 }
 // The owner choice of the add-client form reads S.ref.my_rep and S.ref.sales_reps.
 async function crmLoadRef() {
@@ -106,7 +87,7 @@ async function call(action, payload = {}) {
   if (!res.ok) {
     if (res.status === 401) {
       crmDrop();
-      toast(tr("The CRM session has ended. Lock and unlock the till to search clients again."));
+      toast(tr("The CRM session has ended. Lock the till and sign in again to search clients."));
       if (typeof closeClientPanel === "function") closeClientPanel();
       renderAll();
     }

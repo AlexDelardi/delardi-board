@@ -73,7 +73,12 @@ async function grabDownload(page, action) {
   return { file: to, name: dl.suggestedFilename() };
 }
 
-const HTML = fs.readFileSync(path.join(__dirname, "..", "dist", "index.html"), "utf8").replace("<head>", "<head><script>window.__HUB_OFF = true;</script>");   // the single sign-in (ui/hub.js) is off here: these tests use the tool's own passcode card
+const BUILT = fs.readFileSync(path.join(__dirname, "..", "..", "index.html"), "utf8");   // crm/index.html, written by build.py
+// The single sign-in (ui/hub.js) is off here: the page starts from a session kept on the device (setup seeds it), and
+// every call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
+const HTML = BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>").replace("function kitHubGate(tool) {", "function kitHubGate(tool) { (window.__gates = window.__gates || []).push(tool);");
+const gates = (page) => page.evaluate(() => [...new Set(window.__gates || [])]);   // each tool name once: a locked page may ask twice
+const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).length > 0);
 const ROOT = "https://alexdelardi.github.io/delardi-board/";
 const PAGE_URL = ROOT + "crm/";
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api";
@@ -113,10 +118,10 @@ async function setup(browser, viewport, opts = {}) {
   // same all year, and the season's own test asks for it (opts.season) or sets the browser's date (opts.now).
   if (opts.now) await page.clock.setFixedTime(new Date(opts.now));
   const qs = [opts.view ? "view=" + opts.view : null, opts.season === undefined ? "season=off" : opts.season ? "season=" + opts.season : null].filter(Boolean).join("&");
+  // a session for this passcode's person, as the home page would have handed it over: kept once, so a reload after a lock does not bring it back
+  if (opts.login !== false) await page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); localStorage.setItem(k, v); } } catch (e) { /* ignore */ } }, ["crm_session", JSON.stringify(mock.signIn(opts.pass || "demo"))]);
   await page.goto(PAGE_URL + (qs ? "?" + qs : ""));
-  await page.fill("#gate-pass", opts.pass || "demo");
-  await page.click(".gate-card button[type=submit]");
-  await page.waitForSelector("#gate", { state: "detached" });
+  if (opts.login !== false) await page.waitForFunction(() => typeof S !== "undefined" && !S.locked);
   return { ctx, page, calls, errors };
 }
 const settled = (page) => page.waitForSelector("#list-host[aria-busy='false']");
@@ -174,6 +179,29 @@ const measure = (page, scope) => page.evaluate((scope) => {
     await page.evaluate(() => renderAll()); await page.waitForTimeout(700);
     check("single sign-in: still open after the list is redrawn", page.url().startsWith(PAGE_URL) && !(await page.$("#hub-cover")) && hub.join(",") === "open", hub.join(","));
     await ctx.close();
+  }
+
+  // ------------------------------------------------ no passcode card of its own
+  {
+    const out = await setup(browser, { width: 1280, height: 800 }, { login: false });
+    await handedOver(out.page);
+    check("gate: no session: the page hands over to the home page's sign-in, asking the API nothing", (await gates(out.page)).join() === "crm" && out.calls.length === 0);
+    check("gate: the page has no passcode card of its own, and never calls unlock", !(await out.page.$("#gate")) && !(await out.page.$("#gate-pass")) && !/gate-pass|type: "password"|class: "gate-card"|["']unlock["']/.test(BUILT) && !out.calls.some((c) => c.action === "unlock"));
+    await out.ctx.close();
+    const on = await setup(browser, { width: 1280, height: 800 });
+    await settled(on.page);
+    check("gate: with a session the page is open and has not handed over", !(await gates(on.page)).length && !(await on.page.$("#gate")));
+    await on.page.evaluate(() => lockNow());
+    await handedOver(on.page);
+    check("gate: Lock drops the session and hands over, nothing of the clients stays", (await gates(on.page)).join() === "crm" && await on.page.evaluate(() => S.session === null && S.ref === null && !localStorage.getItem("crm_session")));
+    await on.ctx.close();
+    // the API refuses the session: signed out, handed over
+    const gone = await setup(browser, { width: 1280, height: 800 });
+    await settled(gone.page);
+    await gone.page.evaluate(() => { S.session.token = "x".repeat(64); return loadList(); }).catch(() => {});
+    await handedOver(gone.page);
+    check("gate: a session the API refuses (401) ends at the home page's sign-in", (await gates(gone.page)).join() === "crm" && await gone.page.evaluate(() => S.session === null && S.locked));
+    await gone.ctx.close();
   }
 
   // ------------------------------------------------ the page still works

@@ -10,7 +10,8 @@ const HTML_FILE = path.join(__dirname, "..", "..", "index.html");   // stock/ind
 const ROOT = "https://alexdelardi.github.io/delardi-board/";
 const PAGE_URL = ROOT + "stock/";
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/stock-api";
-const SHOTS = process.env.SHOTS || "";   // a folder to save screenshots in, if set
+const SHOTS = process.env.SHOTS || "";
+const BUILT = fs.readFileSync(HTML_FILE, "utf8");   // a folder to save screenshots in, if set
 
 let pass = 0, fail = 0;
 const results = [];
@@ -30,7 +31,9 @@ async function setup(browser, viewport, opts = {}) {
   const errors = [];
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
-  const html = fs.readFileSync(HTML_FILE, "utf8").replace("<head>", "<head><script>window.__HUB_OFF = true;</script>");   // the single sign-in (ui/hub.js) is off here: these tests use the tool's own passcode card
+  // The single sign-in (ui/hub.js) is off here: the page starts from a session seeded in the tab (login below), and every
+  // call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
+  const html = BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>").replace("function kitHubGate(tool) {", "function kitHubGate(tool) { (window.__gates = window.__gates || []).push(tool);");
   // Nothing but the page and the API: anything else the page asks for fails the run.
   const foreign = [], pics = [];
   await page.route("**/*", async (r) => {
@@ -49,20 +52,26 @@ async function setup(browser, viewport, opts = {}) {
     foreign.push(u);
     return r.fulfill({ status: 404, body: "" });
   });
+  if (opts.login !== false) await page.addInitScript(([k, v]) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); sessionStorage.setItem(k, v); } } catch (e) { /* ignore */ } }, [SESSION_KEY, sessionFor(opts.pass || "demo")]);
   if (opts.clock) await page.clock.install();
   await page.goto(PAGE_URL + (opts.hash || ""));
-  if (opts.login !== false) await login(page, opts.pass || "demo");
   return { ctx, page, errors, foreign, pics };
 }
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-async function login(page, pass = "demo") {
-  await page.waitForSelector("#gate-pass");
-  await page.fill("#gate-pass", pass);
-  await page.click(".gate-card button[type=submit]");
-  if (!["wrong", "none"].includes(pass)) {
-    await page.waitForSelector("#gate", { state: "detached" });
-  }
+// A session for this passcode's person, as the home page would have handed it over: put in the tab once, so a reload
+// after a lock does not bring it back.
+const SESSION_KEY = "stock_session";
+function sessionFor(pass) {
+  const d = mock.signIn(pass);
+  return JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, rights: d.rights });
 }
+// Signs in again after the page was locked: the home page's job in production, here a fresh session and a reload.
+async function login(page, pass = "demo") {
+  await page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [SESSION_KEY, sessionFor(pass)]);
+  await page.reload();
+}
+const gates = (page) => page.evaluate(() => [...new Set(window.__gates || [])]);   // each tool name once: a locked page may ask twice
+const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).length > 0);
 // Wait until the list has drawn the answer to the latest request.
 async function settled(page) {
   await page.waitForFunction(() => typeof S !== "undefined" && S.list && !S.listBusy && document.querySelector("#rows"));
@@ -105,25 +114,20 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       !!document.querySelector('meta[name="viewport"]') && /^data:image\/png/.test(document.querySelector('link[rel="icon"]').href)));
     check("gate: nothing behind the card before a passcode", await page.evaluate(() =>
       document.querySelector("#app").textContent.trim() === "" && !document.querySelector("#rows")));
-    check("gate: the card says it opens Stock", /Opens Stock/.test(await page.textContent("#gate")));
-    await login(page, "wrong");
-    await page.waitForSelector(".gate-card .err:not([hidden])");
-    check("gate: a wrong passcode shows an error", /passcode is not right/.test(norm(await page.textContent(".gate-card .err"))));
+    check("gate: no session: the page hands over to the home page's sign-in", (await gates(page)).join() === "stock");
+    check("gate: the page has no passcode card of its own, and never calls unlock", !(await page.$("#gate")) && !(await page.$("#gate-pass")) && !/gate-pass|type: "password"|class: "gate-card"|["']unlock["']/.test(BUILT) && !mock.calls.some((c) => c.action === "unlock"));
     await login(page, "none");
-    await page.waitForFunction(() => /does not have access to Stock/.test(document.querySelector(".gate-card .err").textContent));
-    check("gate: a login without view gets the 403 sentence", /This account does not have access to Stock\./.test(norm(await page.textContent(".gate-card .err"))));
-    await page.fill("#gate-pass", "");
-    await page.click(".gate-card button[type=submit]");
-    check("gate: an empty passcode asks for one", /Enter your passcode/.test(await page.textContent(".gate-card .err")));
+    await handedOver(page);
+    check("gate: a login without view is handed to the home page too, which tells it, and nothing is drawn", (await gates(page)).join() === "stock" && await page.evaluate(() => S.token === null && document.querySelector("#app").textContent.trim() === "" && !document.querySelector("#rows")));
     await login(page, "demo");
     await settled(page);
-    check("gate: the right passcode opens the pieces list", (await rowCount(page)) === 50);
+    check("gate: a session opens the pieces list", (await rowCount(page)) === 50);
     check("gate: the token is kept in sessionStorage", await page.evaluate(() => !!sessionStorage.getItem("stock_session")));
     check("gate: #app is not inert once unlocked", await page.evaluate(() => document.querySelector("#app").inert === false));
     // a reload keeps the session (ping)
     await page.reload();
     await settled(page);
-    check("gate: a reload keeps the session", !(await page.$("#gate")) && (await rowCount(page)) === 50);
+    check("gate: a reload keeps the session", !(await gates(page)).length && (await rowCount(page)) === 50);
     check("gate: no request leaves for anything but stock-api", foreign.length === 0, foreign.join(" "));
     check("gate: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -510,7 +514,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       "damaged:tag alert:Damaged", "not_received:tag alert:Not received", "sold:tag done:Sold"].join(), tags.join());
     check("hooks: openPiece, renderList, S are globals", await page.evaluate(() => typeof openPiece === "function" &&
       typeof renderList === "function" && typeof S === "object" && typeof api === "function" && typeof confirmBox === "function" && typeof modal === "function"));
-    check("hooks: S.rights from the unlock", await page.evaluate(() => S.rights.view && S.rights.manage && S.rights.crm));
+    check("hooks: S.rights from the session", await page.evaluate(() => S.rights.view && S.rights.manage && S.rights.crm));
     check("hooks: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -527,8 +531,8 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       modal("test-dialog", "A dialog", "Body");
     });
     await page.$eval(".kit-head > button.kit-hbtn", (b) => b.click());   // the dialog's scrim covers the header
-    await page.waitForSelector("#gate-pass");
-    check("lock: Lock shows the card", /Locked/.test(await page.textContent("#toast")));
+    await handedOver(page);
+    check("lock: Lock says so and hands over to the home page", /Locked/.test(await page.textContent("#toast")) && (await gates(page)).join() === "stock");
     check("lock: the Tools menu is closed and its listeners dropped", await page.evaluate(() => kitOpenMenus.length === 0 &&
       ![...document.querySelectorAll(".kit-menu")].some((m) => !m.hidden)));
     check("lock: panels and dialogs are removed", !(await page.$(".panel-wrap")) && !(await page.$(".modal-wrap")));
@@ -536,18 +540,14 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       return { inert: document.querySelector("#app").inert === true, focused: !!b && document.activeElement === b }; });
     check("lock: #app is inert, Tab cannot reach the header", foc.inert && !foc.focused, JSON.stringify(foc));
     check("lock: the session is dropped", await page.evaluate(() => !sessionStorage.getItem("stock_session") && S.token === null));
-    check("lock: the card has the mast, the wordmark and Unlock", await page.evaluate(() => !!document.querySelector("#gate .gate-mast img") &&
-      document.querySelector("#gate .gate-card button[type=submit]").textContent === "Unlock" &&
-      /Boutique tools/.test(document.querySelector("#gate .gate-mast").textContent)));
     await login(page);
     await settled(page);
-    check("lock: unlocking again keeps the filters", (await page.$eval("#f-brand", (s) => s.value)) === "Zz Jeweller" &&
-      await page.evaluate(() => document.querySelector("#app").inert === false));
+    check("lock: signing in again opens the list, and #app is usable", await page.evaluate(() => document.querySelector("#app").inert === false && S.locked === false));
     // a lost session (401) locks the page
     mock.expireAll();
-    await page.selectOption("#f-brand", "");
-    await page.waitForSelector("#gate-pass");
-    check("lock: a 401 from the API locks the page with its sentence", /session has expired/.test(await page.textContent(".gate-card .err")));
+    await page.selectOption("#f-brand", "Zz Jeweller");
+    await page.waitForFunction(() => S.locked);
+    check("lock: a 401 from the API locks the page and hands over to the home page", (await gates(page)).join() === "stock" && await page.evaluate(() => S.token === null));
     check("lock: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -556,8 +556,8 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const { ctx, page } = await setup(browser, { width: 768, height: 1024 }, { touch: true, clock: true });
     await settled(page);
     await page.clock.fastForward(16 * 60 * 1000);
-    await page.waitForSelector("#gate-pass", { timeout: 5000 });
-    check("idle: a touch device locks after 15 minutes without use", /15 minutes/.test(await page.textContent(".gate-card .err")));
+    await page.waitForFunction(() => S.locked, null, { timeout: 5000 });
+    check("idle: a touch device locks after 15 minutes without use, and hands over to the home page", (await gates(page)).join() === "stock");
     await ctx.close();
   });
 
@@ -736,12 +736,12 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       check("colibri: purchase-price columns are not shown without the cost right (" + pass + ")", !ck.some((k) => /инвойса|Инв\. цена|Коэф|Цена в СФ/.test(k)) && ck.includes("Рек. цена, долл") && ck.includes("Штрих Код")
         && !/983\.15|875|2\.31/.test(await t.page.textContent("#pc-colibri")), ck.join());
       check("cost: never requested without the cost right (" + pass + ")", calls("cost") === 0 && calls("origin") === 1);
-      const og = mock.handle({ action: "origin", token: mock.handle({ action: "unlock", passcode: pass })[1].token, piece_id: full.piece_id })[1];
+      const og = mock.handle({ action: "origin", token: mock.signIn(pass).token, piece_id: full.piece_id })[1];
       check("colibri: nor sent by the API (" + pass + ")", !("Инв. цена, долл" in og.colibri.data) && !("Коэф-т 1" in og.colibri.data) && "Цена продажи, долл" in og.colibri.data);
       await t.ctx.close();
     }
     // the mock refuses cost to a login without the right, as the API does
-    const tk = mock.handle({ action: "unlock", passcode: "look" })[1].token;
+    const tk = mock.signIn("look").token;
     const refused = mock.handle({ action: "cost", token: tk, piece_id: full.piece_id });
     check("cost: the API refuses cost without the right", refused[0] === 403 && /cannot see cost/.test(refused[1].error), JSON.stringify(refused));
     // a failed load shows a notice with a way to try again
@@ -930,11 +930,9 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     delete mock.delay.import;
     // Codex on #18: a lock clears the file and its preview
     await page.click("header.top .kit-hbtn:has-text('Lock')");
-    await page.waitForSelector("#gate-pass");
+    await handedOver(page);
     check("lock: nothing of the file is left behind the card", !(await page.$("#imp-rows")) && !(await page.$("#imp-apply")));
-    await page.fill("#gate-pass", "demo");
-    await page.keyboard.press("Enter");
-    await page.waitForSelector("#gate-pass", { state: "detached" });
+    await login(page, "demo");
     await page.waitForSelector("#imp-template");
     check("lock: the next person finds no file, no preview and no Load", !(await page.$("#imp-rows")) && !(await page.$("#imp-apply")) && !(await page.$("#imp-file-name")));
     // the piece panel shows what the file said about the item
@@ -952,7 +950,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await t.page.evaluate(() => { location.hash = "#/import"; });
     await t.page.waitForTimeout(300);
     check("rights: the address alone opens the list, not the import", !(await t.page.$("#screen-import")) && !!(await t.page.$("#rows")));
-    const tk = mock.handle({ action: "unlock", passcode: "look" })[1].token;
+    const tk = mock.signIn("look").token;
     const refused = mock.handle({ action: "import", token: tk, rows: [{ row: 2, colibri: {}, extra: {} }], apply: true });
     check("rights: the API refuses an import without the manage right", refused[0] === 403, JSON.stringify(refused));
     await t.ctx.close();
@@ -1226,7 +1224,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click('#pc-actions button[data-act="reserved"]');
     await page.waitForSelector("#pc-form");
     await page.$eval(".kit-head > button.kit-hbtn", (b) => b.click()).catch(() => page.evaluate(() => lockNow()));
-    await page.waitForSelector("#gate-pass");
+    await handedOver(page);
     check("lock: the panel and its form are gone", !(await page.$("#piece-panel")) && !(await page.$("#pc-form")) && !(await page.$(".panel-wrap")));
     check("lock: #app is inert", await page.evaluate(() => document.querySelector("#app").inert === true && !S.pieceId));
     // a late answer after lock draws nothing
@@ -1267,7 +1265,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       }
       lockNow();
     });
-    await page.waitForSelector("#gate-pass");
+    await handedOver(page);
     check("lock: S.list, S.listError and S.facets are cleared", await page.evaluate(() => S.list === null && S.listError === null && S.facets === null));
     await page.waitForTimeout(600);
     check("lock: a pending price or search debounce asks nothing", listCalls().length === n, listCalls().length + " vs " + n);
@@ -1432,7 +1430,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
 
   await run("review queue mock mirrors the database", async () => {
     mock.reset();
-    const tok = mock.handle({ action: "unlock", passcode: "demo" })[1].token;
+    const tok = mock.signIn("demo").token;
     const call = (b) => mock.handle(Object.assign({ action: "resolve", token: tok }, b));
     mock.reviews[0].status = "resolved";
     const closed = call({ review_id: 1, resolution: "nonsense" });
@@ -1559,7 +1557,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await ctx.close();
     check("new: no script errors", errors.length === 0, errors.join(" | "));
 
-    const bad = mock.handle({ action: "import", token: mock.handle({ action: "unlock", passcode: "demo" })[1].token, file_name: "x.xlsx",
+    const bad = mock.handle({ action: "import", token: mock.signIn("demo").token, file_name: "x.xlsx",
       rows: [{ row: 2, colibri: { "Бренд": "Zz Atelier", "Артикул": "ZZ-AT-0100", "Серийный номер": "ZZ.NEW.99002", "Цена продажи, долл": "abc" }, extra: {} }] })[1];
     check("new: a price that is not a number is an error line", bad.rows[0].status === "error" && bad.rows[0].errors.some((e) => e.code === "bad_price"));
   });
@@ -1639,7 +1637,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const v = await setup(browser, { width: 1280, height: 900 }, { pass: "look" });
     await settled(v.page); await v.page.evaluate(() => { location.hash = "#/colibri"; }); await v.page.waitForTimeout(300);
     check("colibri: no tab and no screen without the manage right", !(await v.page.$("#tab-colibri")) && !(await v.page.$("#screen-colibri")) && !!(await v.page.$("#rows")));
-    const vt = mock.handle({ action: "unlock", passcode: "look" })[1].token;
+    const vt = mock.signIn("look").token;
     check("colibri: the API refuses a viewer", mock.handle({ action: "diffs", token: vt })[0] === 403 && mock.handle({ action: "diff_decide", token: vt, take: false, ids: [1] })[0] === 403);
     await v.ctx.close();
 
@@ -1697,7 +1695,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click("#confirm-ok");
     await page.waitForTimeout(150);
     await page.click(".kit-head .kit-hbtn >> text=Заблокировать");
-    await page.waitForSelector("#gate");
+    await handedOver(page);
     await page.waitForTimeout(900);
     check("review lock: a late answer draws nothing and keeps nothing", await page.evaluate(() => S.locked && S.rv === null && S.reviewCount === null && !document.querySelector("#rv-rows") && !document.querySelector("#confirm-dialog")));
     check("review 768: no script errors", errors.length === 0, errors.join(" | "));
@@ -1898,7 +1896,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       await page.waitForTimeout(300);
       await snap(page, "s04-review", "review 1024");
       await page.$eval(".kit-head > button.kit-hbtn", (b) => b.click());
-      await page.waitForSelector("#gate-pass");
+      await handedOver(page);
       await snap(page, "s05-lock", "lock 1024");
       check("screens: no foreign request, no script errors", foreign.length === 0 && errors.length === 0, foreign.concat(errors).join(" | "));
       await ctx.close();
@@ -2066,14 +2064,14 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       check("training: a reload stays in training", (await rowCount(page)) === 12);
       // the lock leaves nothing behind, and unlocking comes back to training
       await page.$eval(".kit-head > button.kit-hbtn", (b) => b.click());
-      await page.waitForSelector("#gate-pass");
+      await handedOver(page);
       check("training lock: nothing kept behind the card", await page.evaluate(() => S.list === null && S.facets === null));
       await login(page, "look");
       await page.waitForFunction(() => S.training && S.list && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 12);
       check("training: after unlocking it is still training", !!(await page.$("#train-band")) && !!(await page.$("#f-store")));
       // locked, then reloaded before unlocking: the mode is still Training after the passcode
       await page.$eval(".kit-head > button.kit-hbtn", (b) => b.click());
-      await page.waitForSelector("#gate-pass");
+      await handedOver(page);
       await page.reload();
       await login(page, "look");
       await page.waitForFunction(() => typeof S !== "undefined" && S.list && !S.listBusy && document.querySelectorAll("#rows tr.prow").length > 0);
@@ -2386,7 +2384,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await settled(t.page);
     await openId(t.page, mock.pieces.find((q) => q.state === "in_transit").piece_id);
     check("rights: no Arrived without the manage right", !(await t.page.$("#pc-arrive")));
-    const tk = mock.handle({ action: "unlock", passcode: "look" })[1].token;
+    const tk = mock.signIn("look").token;
     check("rights: the API refuses arrive without the manage right", mock.handle({ action: "arrive", token: tk, piece_id: mock.pieces.find((q) => q.state === "in_transit").piece_id })[0] === 403);
     await t.ctx.close();
   });
@@ -2546,7 +2544,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await settled(t.page);
     await openId(t.page, tp.piece_id);
     check("editor rights: no switch without the edit right", !(await t.page.$("#pc-editor-switch")) && !(await t.page.$("#pc-edit-state")));
-    check("editor rights: the API refuses the actions without the edit right", ["edit_state", "edit_piece", "edit_options"].every((a) => mock.handle({ action: a, token: mock.handle({ action: "unlock", passcode: "nocrm" })[1].token, piece_id: tp.piece_id, state: "damaged", note: "x", fields: { size: "1" } })[0] === 403));
+    check("editor rights: the API refuses the actions without the edit right", ["edit_state", "edit_piece", "edit_options"].every((a) => mock.handle({ action: a, token: mock.signIn("nocrm").token, piece_id: tp.piece_id, state: "damaged", note: "x", fields: { size: "1" } })[0] === 403));
     await t.ctx.close();
     const tr2 = await setup(browser, { width: 1024, height: 768 });
     await settled(tr2.page);
@@ -2572,7 +2570,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.waitForFunction(() => /ZZ-SHIP-DOC/.test(document.body.textContent));
     const c = editCalls("edit_piece").pop();
     check("editor arrival: a save sends the other fields and never arrived_on", !!c && c.piece_id === dp.piece_id && JSON.stringify(c.fields) === JSON.stringify({ shipment: "ZZ-SHIP-DOC" }));
-    const refused = mock.handle({ action: "edit_piece", token: mock.handle({ action: "unlock", passcode: "demo" })[1].token, piece_id: dp.piece_id, fields: { arrived_on: "2026-01-05", size: "99" } });
+    const refused = mock.handle({ action: "edit_piece", token: mock.signIn("demo").token, piece_id: dp.piece_id, fields: { arrived_on: "2026-01-05", size: "99" } });
     check("editor arrival: the server refuses it too, applying nothing", refused[0] === 409 && /arrival document/.test(JSON.stringify(refused[1])) && dp.size !== "99", JSON.stringify(refused));
     dp.arrival_doc = false;
     await openId(page, np.piece_id);
@@ -3313,7 +3311,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     mock.delay.facet = 400;
     await page.click('.th-filter[data-facet="brand"]');
     await page.$eval(".kit-head > button.kit-hbtn", (b) => b.click());
-    await page.waitForSelector("#gate-pass");
+    await handedOver(page);
     await page.waitForTimeout(600);
     check("checklist: the lock takes it away, and a late answer does not bring it back", !(await page.$("#facet-pop")) && await page.evaluate(() => S.facet === null));
     delete mock.delay.facet;

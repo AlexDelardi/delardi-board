@@ -138,7 +138,7 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 }
 
 /* ----------------------------------------------------------------- dialogs */
-.modal-wrap { padding: 24px; }                  /* stacking is the kit's: panel 100, modal 110, gate 115, toast 120 */
+.modal-wrap { padding: 24px; }                  /* stacking is the kit's: panel 100, modal 110, toast 120 */
 .modal-scrim { position: fixed; }
 .modal { padding: 0; width: 640px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
 .modal.confirm, .confirm .modal { width: 480px; }
@@ -150,19 +150,6 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 .modal-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--mist); }
 
 /* ---------------------------------------------------------- lock card */
-#app.gated { pointer-events: none; user-select: none; }
-#gate.gate { min-height: 0; }
-.gate-mast { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 16px 16px 24px; margin-bottom: 24px; }
-.gate-card > .gate-mast + * { margin-top: 0; }
-.gate-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
-.gate-mast img { height: 22px; width: auto; display: block; }
-.gate-mast .kit-hbtn { letter-spacing: .06em; }
-.gate-card label { display: block; margin-bottom: 16px; }
-.gate-card label .lbl { margin-bottom: 4px; }
-.gate-card input { width: 100%; }
-.gate-card .err { margin-bottom: 12px; color: var(--alert); font-size: 13px; font-weight: 700; }
-.gate-card > .btn { display: flex; width: calc(100% - 48px); }
-.gate-card .gate-foot { margin-top: 12px; text-align: center; }
 
 /* ------------------------------------------------------------------- toast */
 .toast { opacity: 0; pointer-events: none; transition: opacity .18s; }

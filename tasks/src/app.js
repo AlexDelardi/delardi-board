@@ -3,7 +3,7 @@
    with its scopes; My tasks, Team, Done, and for whoever has it the Inbox.
    The page talks to tasks-api only; who may do what is decided there and in
    the database, and what it refuses is shown as it is said.
-   Nothing is kept behind the passcode card: tasks are dropped on lock.
+   Nothing is kept once the page is locked: tasks are dropped, and the home page's sign-in takes over.
    ========================================================================= */
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/tasks-api";
 const LOGO_WORDMARK = "__WORDMARK__";
@@ -19,15 +19,7 @@ const IDLE_MIN = 15;                      // touch devices only
 const RU = {
   "Tasks": "Задачи", "Task tracker": "Задачи",
   "All tools": "Все инструменты", "Language": "Язык", "Lock": "Заблокировать", "Menu": "Меню", "Locked.": "Заблокировано.",
-  "Boutique tools": "Инструменты бутика", "Unlock": "Открыть", "Checking…": "Проверяю…", "Passcode": "Код доступа",
-  "Opens the task tracker": "Открывает задачи",
-  "Welcome, {name}": "Здравствуйте, {name}",
-  "Enter your passcode.": "Введите код доступа.",
-  "Locked after {n} minutes without use.": "Заблокировано после {n} минут без действий.",
-  "That passcode is not right.": "Неверный код доступа.",
-  "Too many failed attempts. Try again in an hour.": "Слишком много неудачных попыток. Попробуйте через час.",
   "This account does not have access to the task tracker.": "У этой учётной записи нет доступа к задачам.",
-  "Enter your passcode to open the task tracker.": "Введите код доступа, чтобы открыть задачи.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",
   "Something went wrong on the server.": "Ошибка на сервере.",
@@ -141,7 +133,7 @@ function setLang(l) {
 /* -------------------------------------------------------------------- state */
 const S = {
   token: null, name: null, expires_at: null,
-  locked: true, gateMessage: null, menuOpen: false,
+  locked: true, menuOpen: false,
   doc: null, err: null,              // the snapshot: me, scopes, people, tasks, inbox
   ribbon: null,                      // "floor" or "backoffice"
   filters: { owner: "", status: "open", high: false, q: "" },   // the Team screen's
@@ -232,7 +224,7 @@ function apiLimit() {
 
 async function api(action, body) {
   const payload = Object.assign({ action }, body || {});
-  if (S.token && action !== "unlock") payload.token = S.token;
+  if (S.token) payload.token = S.token;
   // A request that hangs is cut after 20 s (window.__API_TIMEOUT_MS: test-only override),
   // so a busy panel can always be released.
   const ctl = new AbortController();
@@ -252,7 +244,7 @@ async function api(action, body) {
   if (!res.ok) {
     // A lost session locks the page, and so does lost access (403): a right taken away mid-session must not leave the
     // tasks already loaded, or an open panel, readable behind an error message.
-    if ((res.status === 401 || res.status === 403) && action !== "unlock") lockDown(data.error);
+    if (res.status === 401 || res.status === 403) lockDown();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error || "";            // the server's sentence as sent, before any translation
@@ -805,58 +797,18 @@ function renderHeader() {
   return [top, bar].filter(Boolean);
 }
 
-/* -------------------------------------------------------------------- gate */
+/* -------------------------------------------------------------------- gate
+   The tool has no passcode of its own: a locked page hands over to the home page's sign-in (kitHubGate). */
 function renderGate() {
-  const old = $("#gate");
-  if (old) old.remove();
   if (!S.locked) return;
   if (kitHubGate("tasks")) return;                // signing in is the home page's job (ui/hub.js)
-  const pass = el("input", { type: "password", id: "gate-pass", autocomplete: "current-password" });
-  const msg = S.gateMessage;
-  const err = el("p", { class: "err", role: "alert", hidden: msg ? null : true, text: msg ? tr(msg) : "" });
-  const btn = el("button", { class: "btn primary", type: "submit", text: tr("Unlock") });
-  const submit = async (ev) => {
-    ev.preventDefault();
-    err.hidden = true;
-    if (!pass.value.trim()) { err.textContent = tr("Enter your passcode."); err.hidden = false; return; }
-    btn.disabled = true; btn.textContent = tr("Checking…");
-    try {
-      const r = await api("unlock", { passcode: pass.value });
-      S.token = r.token; S.name = r.name; S.expires_at = r.expires_at;
-      sstore(SESSION_KEY, JSON.stringify({ token: r.token, name: r.name, expires_at: r.expires_at }));
-      S.locked = false; S.gateMessage = null;
-      activeNow();
-      renderGate();
-      toast(tr("Welcome, {name}", { name: r.name }));
-      await loadTasks();
-    } catch (e) {
-      err.textContent = e.message; err.hidden = false;
-      btn.disabled = false; btn.textContent = tr("Unlock");
-      pass.value = ""; pass.focus();
-    }
-  };
-  const card = el("form", { class: "gate-card", onsubmit: submit },
-    el("div", { class: "gate-mast" },
-      el("div", { class: "gate-brand" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi" }), el("span", { text: tr("Boutique tools") })),
-      langSwitch()),
-    err,
-    el("label", { for: "gate-pass" }, el("span", { class: "lbl", text: tr("Passcode") }), pass),
-    btn,
-    el("p", { class: "gate-foot small", text: tr("Opens the task tracker") }));
-  document.body.appendChild(el("div", { class: "gate", id: "gate", role: "dialog", "aria-modal": "true", "aria-label": tr("Unlock") }, card));
-  const app = $("#app");
-  app.classList.add("gated");
-  app.setAttribute("aria-hidden", "true");
-  app.inert = true;
-  setTimeout(() => pass.focus(), 60);
 }
-// Drop the token and ask for the passcode again. No task stays in memory or on screen behind the card.
-function lockDown(message) {
+// Drop the token and hand over to the home page's sign-in. No task stays in memory or on screen.
+function lockDown() {
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true;
-  S.gateMessage = message || null;
   loadSeq++;
   S.doc = null; S.err = null; S.panel = null; S.inbox = null; S.menuOpen = false;
   S.filters = { owner: "", status: "open", high: false, q: "" };
@@ -880,7 +832,7 @@ function activeNow() { lastActive = lastSaved = Date.now(); sstore(ACTIVE_KEY, l
   window.addEventListener(ev, markActive, { passive: true, capture: true }));
 function idleCheck() {
   if (S.locked || !S.token || !touchDevice()) return;
-  if (Date.now() - lastActive >= IDLE_MIN * 60000) lockDown(tr("Locked after {n} minutes without use.", { n: IDLE_MIN }));
+  if (Date.now() - lastActive >= IDLE_MIN * 60000) lockDown();
 }
 setInterval(idleCheck, 30000);
 document.addEventListener("visibilitychange", () => {
@@ -899,7 +851,7 @@ function renderAll() {
   kitCloseMenus();
   const y = window.scrollY;
   app.innerHTML = "";
-  app.classList.remove("gated"); app.setAttribute("aria-hidden", "false"); app.inert = false;
+  app.setAttribute("aria-hidden", "false"); app.inert = false;
   const main = el("main", { id: "main" });
   app.append(...renderHeader(), main);
   ROUTES[r.name](main);

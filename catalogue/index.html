@@ -413,22 +413,7 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 @media (max-width: 720px) {
   .client-band { font-size: 12px; gap: 8px; }
 }
-/* ------------------------------------------------------------------ gate */
-.gate { position: fixed; inset: 0; z-index: 85; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0,26,74,.34); }
-.gate-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; width: min(400px, 100%); box-shadow: var(--shadow-hi); overflow: hidden; }
-.gate-mast { background: var(--navy); padding: 17px 22px; display: flex; align-items: center; justify-content: space-between; gap: 12px; box-shadow: inset 0 -1px 0 var(--gold-soft); }
-.gate-mast img { height: 32px; width: auto; display: block; }
-.gate-tools { display: flex; align-items: center; gap: 12px; }
-.gate-home { color: #B9C6DE; font-size: 12.5px; text-decoration: none; white-space: nowrap; }
-.gate-home:hover { color: #FFFFFF; text-decoration: underline; }
-.gate-card h2 { font-family: var(--serif); font-size: 22px; font-weight: 500; margin: 20px 22px 5px; }
-.gate-card p.lead { margin: 0 22px 18px; font-size: 13.5px; color: var(--ink-2); }
-.gate-card label { display: block; margin: 0 22px 13px; }
-.gate-card label span { display: block; font-size: 12px; color: var(--ink-2); margin-bottom: 4px; font-weight: 600; }
-.gate-card input { width: 100%; height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); padding: 0 12px; color: var(--ink); }
-.gate-card .err { margin: 0 22px 12px; color: #9B3B3B; font-size: 13px; }
-.gate-card .go { margin: 4px 22px 0; width: calc(100% - 44px); justify-content: center; height: 46px; border-radius: 8px; }
-.gate-card .gate-foot { margin: 15px 22px 18px; font-size: 11.5px; color: var(--muted); }
+/* A locked page is blurred and cannot be used while the home page takes over (ui/hub.js). */
 #app.gated { filter: blur(3px); pointer-events: none; user-select: none; }
 
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); background: var(--navy); color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 13.5px; opacity: 0; transition: .2s; z-index: 90; pointer-events: none; }
@@ -676,8 +661,8 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 /* ===========================================================================
    Delardi Catalogue — the page
    There is deliberately NO database key in this file. Every read goes through
-   the catalogue-api edge function, which needs a session token issued only in
-   exchange for a personal passcode, and only to someone who has been given
+   the catalogue-api edge function, which needs the shared session from the home
+   page's sign-in, and only for someone who has been given
    catalogue access (board_users.can_view_catalogue). The catalogue is
    read-only; the one write, reporting an error, arrives in part 4.
 
@@ -736,20 +721,9 @@ const RU = {
   "Nothing in stock here.": "Здесь сейчас ничего нет в наличии.",
   "See every model": "Показать все модели",
   "Locked.": "Заблокировано.",
-  "Unlock": "Вход",
-  "The catalogue is for the Delardi team. Enter your personal passcode to open it.": "Каталог — для команды Delardi. Введите свой личный код доступа.",
-  "Your passcode": "Ваш код доступа",
-  "Open the catalogue": "Открыть каталог",
-  "Checking…": "Проверяем…",
-  "Enter your passcode.": "Введите код доступа.",
-  "Nothing loads until your passcode is accepted. A Board or CRM passcode opens the catalogue only if you have been given catalogue access.":
-    "Данные загружаются только после проверки кода. Код от доски или CRM подходит, только если вам дан доступ к каталогу.",
-  "That passcode is not right.": "Неверный код доступа.",
   "This account does not have access to the catalogue.": "У этой учётной записи нет доступа к каталогу.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код ещё раз.",
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код ещё раз.",
-  "Enter your passcode to open the catalogue.": "Введите код доступа.",
-  "Too many failed attempts. Try again in an hour.": "Слишком много неудачных попыток. Попробуйте через час.",
   "That model is not in the catalogue.": "Такой модели нет в каталоге.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "No connection — the catalogue will catch up when it is back.": "Нет связи — каталог обновится, когда она появится.",
@@ -990,7 +964,7 @@ function modelSub(m) {
 /* --------------------------------------------------------------------- api */
 async function call(action, payload = {}) {
   const body = { action, ...payload };
-  if (S.session && action !== "unlock") body.token = S.session.token;
+  if (S.session) body.token = S.session.token;
   let res;
   try {
     res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -1002,7 +976,7 @@ async function call(action, payload = {}) {
   let data = {};
   try { data = await res.json(); } catch (e) { /* empty */ }
   if (!res.ok) {
-    if ((res.status === 401 || res.status === 403) && action !== "unlock") lockDown(data.error);
+    if (res.status === 401 || res.status === 403) lockDown();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     throw err;
@@ -1217,9 +1191,8 @@ function render() {
   document.documentElement.classList.toggle("client", !!S.client && !S.locked);
   const main = el("main", { id: "main" });
   app.appendChild(main);
-  if (S.offlineBoot) { removeGate(); app.className = ""; main.append(...renderOffline()); return; }
-  if (S.locked) { main.appendChild(renderStartShell()); renderGate(S.gateMsg); return; }
-  removeGate();
+  if (S.offlineBoot) { app.className = ""; main.append(...renderOffline()); return; }
+  if (S.locked) { main.appendChild(renderStartShell()); renderGate(); return; }
   const r = parseHash();
   const add = main.append.bind(main);
   main.append = (...kids) => add(...kids.filter(Boolean));
@@ -1738,52 +1711,15 @@ function renderSheet() {
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sheet) closeSheet(); });
 
 /* -------------------------------------------------------------------- gate */
-function removeGate() { const g = $("#gate"); if (g) g.remove(); }
-function renderGate(message) {
-  if (kitHubGate("catalogue")) return;               // signing in is the home page's job (ui/hub.js)
-  removeGate();
-  const err = el("div", { class: "err", role: "alert", style: message ? "" : "display:none", text: message ? tr(message) : "" });
-  const pass = el("input", { id: "gate-pass", type: "password", autocomplete: "current-password", inputmode: "text" });
-  const btn = el("button", { class: "btn primary go", type: "submit", text: tr("Open the catalogue") });
-  const submit = async (e) => {
-    e.preventDefault();
-    const code = pass.value;
-    if (!code) { err.textContent = tr("Enter your passcode."); err.style.display = "block"; return; }
-    btn.disabled = true; btn.textContent = tr("Checking…");
-    try {
-      const s = await call("unlock", { passcode: code });
-      S.session = s; store(SESSION_KEY, JSON.stringify(s)); S.gateMsg = null; S.lastActive = 0; store(IDLE_KEY, null);
-      await loadRef();
-      S.locked = false;
-      activeNow();
-      route();
-    } catch (ex) {
-      err.textContent = ex.message; err.style.display = "block";
-      btn.disabled = false; btn.textContent = tr("Open the catalogue");
-      pass.value = ""; pass.focus();
-    }
-  };
-  const card = el("form", { class: "gate-card", onsubmit: submit }, [
-    el("div", { class: "gate-mast" }, [el("img", { src: LOGO_WORDMARK, alt: "Delardi" }),
-      el("div", { class: "gate-tools" }, [langSwitch(), el("a", { class: "gate-home", href: "../", text: tr("All tools") })])]),
-    el("h2", { text: tr("Catalogue") }),
-    el("p", { class: "lead", text: tr("The catalogue is for the Delardi team. Enter your personal passcode to open it.") }),
-    err,
-    el("label", { for: "gate-pass" }, [el("span", { text: tr("Your passcode") }), pass]),
-    btn,
-    el("p", { class: "gate-foot", text: tr("Nothing loads until your passcode is accepted. A Board or CRM passcode opens the catalogue only if you have been given catalogue access.") }),
-  ]);
-  document.body.appendChild(el("div", { class: "gate", id: "gate", role: "dialog", "aria-modal": "true", "aria-label": tr("Unlock") }, [card]));
-  setTimeout(() => pass.focus(), 60);
-}
-function lockDown(message) {
+// A locked page hands over to the home page's sign-in (ui/hub.js). The tool has no passcode of its own.
+function renderGate() { kitHubGate("catalogue"); }
+function lockDown() {
   S.session = null; store(SESSION_KEY, null);
   S.locked = true; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
   { const pr = $("#print"); if (pr) pr.innerHTML = ""; }   // a sheet made and not yet closed must not print from the lock screen
   S.selSheet = null; S.cartData = {}; S.cartDisc = {}; S.menuOpen = false;   // the selection itself stays: it is references only, like "opened recently"
   if (S.layerPushed) { S.layerPushed = false; try { history.back(); } catch (e) { /* ignore */ } }
-  S.gateMsg = message || null;
   $("#layer").innerHTML = "";
   render();
 }
@@ -2086,19 +2022,27 @@ function renderSheetV2() {
    so every tab on the device shares it; Lock, 8 hours, or 15 idle minutes on a touch device end it everywhere.
    A tool calls two things:
      kitHubAdopt(tool, key, opts)  at start: take the shared session as the tool's own, or go to the home page to sign in;
-     kitHubGate(tool)              where it would draw its own passcode card: go to the home page instead.
-   window.__HUB_OFF = true (tests only) switches both off, and the tool falls back to its own passcode card. */
+     kitHubGate(tool)              where the tool is locked: go to the home page instead (the tools have no passcode card).
+   While the person works, the page also tells hub-api "still here" (touch), at most once every 5 minutes per browser.
+   When the server says the session is over, the page goes to the home page with the place it was at (the address
+   hash), and the home page brings the person back to that place after signing in.
+   window.__HUB_OFF = true (tests only) switches all this off. */
 const KIT_HUB_API = 'https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api';
 const KIT_HUB_KEY = 'delardi_session';        // localStorage: { token, name, expires_at, tools }
 const KIT_HUB_ACTIVE = 'delardi_last_active'; // localStorage: last touch on any page, for the idle lock
 const KIT_HUB_IDLE_MIN = 15;                  // touch devices only, as in every tool
+const KIT_HUB_TOUCH = 'delardi_last_touch';   // localStorage: last time the server heard from any tab ("still here")
+const KIT_HUB_TOUCH_MIN = 5;                  // at most one "still here" per this many minutes per browser
 let kitHubLeaving = false;
+let kitHubTool = null;                        // the tool this page is, remembered by kitHubAdopt / kitHubGate
+let kitHubLeaveCb = null;                     // the tool's own "I am about to leave" call (the till sets its sale aside)
+let kitHubTouchAt = 0;                        // this tab's last server touch; the shared one is in KIT_HUB_TOUCH
 
 function kitHubOn() { return window.__HUB_OFF !== true; }
 function kitHubTouch() { return window.matchMedia('(pointer: coarse)').matches; }
 function kitHubGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function kitHubSet(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
-function kitHubClear() { kitHubSet(KIT_HUB_KEY, null); kitHubSet(KIT_HUB_ACTIVE, null); }
+function kitHubClear() { kitHubSet(KIT_HUB_KEY, null); kitHubSet(KIT_HUB_ACTIVE, null); kitHubSet(KIT_HUB_TOUCH, null); kitHubTouchAt = 0; }
 function kitHubWrite(s) {
   kitHubSet(KIT_HUB_KEY, JSON.stringify({ token: s.token, name: s.name, expires_at: s.expires_at, tools: s.tools || {} }));
 }
@@ -2132,11 +2076,39 @@ async function kitHubCall(action, body) {
   } catch (e) { return { status: 0, data: {} }; }
 }
 let kitHubTick = 0;
+// The server has just heard from this session (any call that carries the token counts), so no "still here" is due.
+function kitHubTouched() {
+  kitHubTouchAt = Date.now();
+  kitHubSet(KIT_HUB_TOUCH, String(kitHubTouchAt));
+}
+// The page address to come back to: the part after '#', kept as it is. Empty when there is none.
+function kitHubAt() { return location.hash && location.hash.length > 1 ? '&at=' + encodeURIComponent(location.hash) : ''; }
+// "next=<tool>" for the home page, with the place to come back to.
+function kitHubNext(tool) { return 'next=' + tool + kitHubAt(); }
+// The person is working: remember it for the idle lock, and tell the server the session is still in use when it has
+// not heard for 5 minutes (this tab or any other: the time is shared). Only the server's 401 ends the session; no
+// connection, an older service that does not know "touch" (400), 403, 429 or 5xx change nothing.
 function kitHubActive() {
   const now = Date.now();
   if (now - kitHubTick < 10000) return;
   kitHubTick = now;
-  if (kitHubGet(KIT_HUB_KEY)) kitHubSet(KIT_HUB_ACTIVE, String(now));
+  let s = null;
+  try { s = JSON.parse(kitHubGet(KIT_HUB_KEY) || 'null'); } catch (e) { s = null; }
+  if (!s) return;
+  kitHubSet(KIT_HUB_ACTIVE, String(now));
+  if (!kitHubTool || !s.token || !(new Date(s.expires_at).getTime() > now)) return;
+  const last = Math.max(kitHubTouchAt, Number(kitHubGet(KIT_HUB_TOUCH) || 0));
+  if (now - last < KIT_HUB_TOUCH_MIN * 60000) return;
+  kitHubTouched();                                  // claimed before the answer, so other tabs do not send theirs
+  const tool = kitHubTool;
+  kitHubCall('touch', { token: s.token }).then(function (r) {
+    if (r.status !== 401) return;
+    let cur = null;
+    try { cur = JSON.parse(kitHubGet(KIT_HUB_KEY) || 'null'); } catch (e) { cur = null; }
+    if (cur && cur.token !== s.token) return;      // signed in afresh meanwhile: that session is another one
+    if (kitHubLeaveCb) { try { kitHubLeaveCb(); } catch (err) { /* leave anyway */ } }
+    kitHubCover(); kitHubClear(); kitHubHome(kitHubNext(tool));
+  });
 }
 // A tool sits one folder under the home page.
 function kitHubHome(query) {
@@ -2166,7 +2138,9 @@ function kitHubCover() {
 function kitHubAdopt(tool, key, opts) {
   if (!kitHubOn()) return false;
   const h = kitHubRead();
-  if (!h) { kitHubCover(); kitHubHome('next=' + tool); return false; }
+  kitHubTool = tool;
+  kitHubLeaveCb = opts && opts.leaving ? opts.leaving : null;
+  if (!h) { kitHubCover(); kitHubHome(kitHubNext(tool)); return false; }
   const tools = h.tools || {};
   try {
     const st = opts && opts.local ? localStorage : sessionStorage;
@@ -2181,6 +2155,7 @@ function kitHubAdopt(tool, key, opts) {
       else sessionStorage.removeItem(opts.crmKey);
     }
   } catch (e) { /* storage refused: the tool will ask the home page again */ }
+  kitHubTouched();                                               // "open" below is the server's last word on this session
   kitHubActive();
   kitHubCall('open', { token: h.token, tool: tool });            // the login log's line
   // Locked or signed in as someone else in another tab: this tab follows.
@@ -2190,20 +2165,21 @@ function kitHubAdopt(tool, key, opts) {
     const now = kitHubRead();
     if (!now || now.token !== h.token) {
       if (opts && opts.leaving) { try { opts.leaving(); } catch (err) { /* leave anyway */ } }
-      kitHubCover(); kitHubHome(now ? '' : 'next=' + tool);
+      kitHubCover(); kitHubHome(now ? '' : kitHubNext(tool));
     }
   });
   return true;
 }
-// The tool has locked itself and would draw its passcode card. → true: the home page takes over (the tool draws
+// The tool is locked (no session, or its API refused it). → true: the home page takes over (the tool draws
 // nothing). The home page's API says which case it is: the person has no access to this tool (they stay signed in and
 // are told so), or the session is over or was locked (signed out everywhere, sign in again and come back).
 function kitHubGate(tool) {
   if (!kitHubOn()) return false;
+  if (!kitHubTool) kitHubTool = tool;
   kitHubCover();
   if (kitHubLeaving) return true;
   const h = kitHubRead();
-  if (!h) { kitHubClear(); kitHubHome('next=' + tool); return true; }
+  if (!h) { kitHubClear(); kitHubHome(kitHubNext(tool)); return true; }
   kitHubCall('me', { token: h.token }).then(function (r) {
     if (r.status === 0) { kitHubHome(''); return; }              // no connection: the home page says so
     if (r.status === 200 && r.data.tools && !r.data.tools[tool]) {
@@ -2211,7 +2187,7 @@ function kitHubGate(tool) {
       kitHubHome('denied=' + tool);
       return;
     }
-    const done = function () { kitHubClear(); kitHubHome('next=' + tool); };
+    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool)); };
     if (r.status === 200) kitHubCall('lock', { token: h.token }).then(done); else done();
   });
   return true;
@@ -3705,12 +3681,11 @@ S.cart = cartLoad();
   // An iPad or phone left unused past the idle lock asks again, even if the page was closed in between.
   if (S.session && idleExpired()) {
     S.session = null; store(SESSION_KEY, null); store(IDLE_KEY, null); store(CLIENT_KEY, null); S.client = false;
-    S.gateMsg = tr("Locked after {n} minutes without use.", { n: IDLE_MIN });
   }
   if (S.session) {
     try { await loadRef(); S.locked = false; }
     catch (e) {
-      // Refused: the passcode again. No answer at all: keep the session and wait for the connection.
+      // Refused: the home page's sign-in again. No answer at all: keep the session and wait for the connection.
       if (e.status) { S.session = null; store(SESSION_KEY, null); } else S.offlineBoot = true;
     }
   }

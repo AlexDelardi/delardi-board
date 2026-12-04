@@ -337,19 +337,27 @@ footer img { height: 22px; width: auto; opacity: .55; }
    so every tab on the device shares it; Lock, 8 hours, or 15 idle minutes on a touch device end it everywhere.
    A tool calls two things:
      kitHubAdopt(tool, key, opts)  at start: take the shared session as the tool's own, or go to the home page to sign in;
-     kitHubGate(tool)              where it would draw its own passcode card: go to the home page instead.
-   window.__HUB_OFF = true (tests only) switches both off, and the tool falls back to its own passcode card. */
+     kitHubGate(tool)              where the tool is locked: go to the home page instead (the tools have no passcode card).
+   While the person works, the page also tells hub-api "still here" (touch), at most once every 5 minutes per browser.
+   When the server says the session is over, the page goes to the home page with the place it was at (the address
+   hash), and the home page brings the person back to that place after signing in.
+   window.__HUB_OFF = true (tests only) switches all this off. */
 const KIT_HUB_API = 'https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api';
 const KIT_HUB_KEY = 'delardi_session';        // localStorage: { token, name, expires_at, tools }
 const KIT_HUB_ACTIVE = 'delardi_last_active'; // localStorage: last touch on any page, for the idle lock
 const KIT_HUB_IDLE_MIN = 15;                  // touch devices only, as in every tool
+const KIT_HUB_TOUCH = 'delardi_last_touch';   // localStorage: last time the server heard from any tab ("still here")
+const KIT_HUB_TOUCH_MIN = 5;                  // at most one "still here" per this many minutes per browser
 let kitHubLeaving = false;
+let kitHubTool = null;                        // the tool this page is, remembered by kitHubAdopt / kitHubGate
+let kitHubLeaveCb = null;                     // the tool's own "I am about to leave" call (the till sets its sale aside)
+let kitHubTouchAt = 0;                        // this tab's last server touch; the shared one is in KIT_HUB_TOUCH
 
 function kitHubOn() { return window.__HUB_OFF !== true; }
 function kitHubTouch() { return window.matchMedia('(pointer: coarse)').matches; }
 function kitHubGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function kitHubSet(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
-function kitHubClear() { kitHubSet(KIT_HUB_KEY, null); kitHubSet(KIT_HUB_ACTIVE, null); }
+function kitHubClear() { kitHubSet(KIT_HUB_KEY, null); kitHubSet(KIT_HUB_ACTIVE, null); kitHubSet(KIT_HUB_TOUCH, null); kitHubTouchAt = 0; }
 function kitHubWrite(s) {
   kitHubSet(KIT_HUB_KEY, JSON.stringify({ token: s.token, name: s.name, expires_at: s.expires_at, tools: s.tools || {} }));
 }
@@ -383,11 +391,39 @@ async function kitHubCall(action, body) {
   } catch (e) { return { status: 0, data: {} }; }
 }
 let kitHubTick = 0;
+// The server has just heard from this session (any call that carries the token counts), so no "still here" is due.
+function kitHubTouched() {
+  kitHubTouchAt = Date.now();
+  kitHubSet(KIT_HUB_TOUCH, String(kitHubTouchAt));
+}
+// The page address to come back to: the part after '#', kept as it is. Empty when there is none.
+function kitHubAt() { return location.hash && location.hash.length > 1 ? '&at=' + encodeURIComponent(location.hash) : ''; }
+// "next=<tool>" for the home page, with the place to come back to.
+function kitHubNext(tool) { return 'next=' + tool + kitHubAt(); }
+// The person is working: remember it for the idle lock, and tell the server the session is still in use when it has
+// not heard for 5 minutes (this tab or any other: the time is shared). Only the server's 401 ends the session; no
+// connection, an older service that does not know "touch" (400), 403, 429 or 5xx change nothing.
 function kitHubActive() {
   const now = Date.now();
   if (now - kitHubTick < 10000) return;
   kitHubTick = now;
-  if (kitHubGet(KIT_HUB_KEY)) kitHubSet(KIT_HUB_ACTIVE, String(now));
+  let s = null;
+  try { s = JSON.parse(kitHubGet(KIT_HUB_KEY) || 'null'); } catch (e) { s = null; }
+  if (!s) return;
+  kitHubSet(KIT_HUB_ACTIVE, String(now));
+  if (!kitHubTool || !s.token || !(new Date(s.expires_at).getTime() > now)) return;
+  const last = Math.max(kitHubTouchAt, Number(kitHubGet(KIT_HUB_TOUCH) || 0));
+  if (now - last < KIT_HUB_TOUCH_MIN * 60000) return;
+  kitHubTouched();                                  // claimed before the answer, so other tabs do not send theirs
+  const tool = kitHubTool;
+  kitHubCall('touch', { token: s.token }).then(function (r) {
+    if (r.status !== 401) return;
+    let cur = null;
+    try { cur = JSON.parse(kitHubGet(KIT_HUB_KEY) || 'null'); } catch (e) { cur = null; }
+    if (cur && cur.token !== s.token) return;      // signed in afresh meanwhile: that session is another one
+    if (kitHubLeaveCb) { try { kitHubLeaveCb(); } catch (err) { /* leave anyway */ } }
+    kitHubCover(); kitHubClear(); kitHubHome(kitHubNext(tool));
+  });
 }
 // A tool sits one folder under the home page.
 function kitHubHome(query) {
@@ -417,7 +453,9 @@ function kitHubCover() {
 function kitHubAdopt(tool, key, opts) {
   if (!kitHubOn()) return false;
   const h = kitHubRead();
-  if (!h) { kitHubCover(); kitHubHome('next=' + tool); return false; }
+  kitHubTool = tool;
+  kitHubLeaveCb = opts && opts.leaving ? opts.leaving : null;
+  if (!h) { kitHubCover(); kitHubHome(kitHubNext(tool)); return false; }
   const tools = h.tools || {};
   try {
     const st = opts && opts.local ? localStorage : sessionStorage;
@@ -432,6 +470,7 @@ function kitHubAdopt(tool, key, opts) {
       else sessionStorage.removeItem(opts.crmKey);
     }
   } catch (e) { /* storage refused: the tool will ask the home page again */ }
+  kitHubTouched();                                               // "open" below is the server's last word on this session
   kitHubActive();
   kitHubCall('open', { token: h.token, tool: tool });            // the login log's line
   // Locked or signed in as someone else in another tab: this tab follows.
@@ -441,20 +480,21 @@ function kitHubAdopt(tool, key, opts) {
     const now = kitHubRead();
     if (!now || now.token !== h.token) {
       if (opts && opts.leaving) { try { opts.leaving(); } catch (err) { /* leave anyway */ } }
-      kitHubCover(); kitHubHome(now ? '' : 'next=' + tool);
+      kitHubCover(); kitHubHome(now ? '' : kitHubNext(tool));
     }
   });
   return true;
 }
-// The tool has locked itself and would draw its passcode card. → true: the home page takes over (the tool draws
+// The tool is locked (no session, or its API refused it). → true: the home page takes over (the tool draws
 // nothing). The home page's API says which case it is: the person has no access to this tool (they stay signed in and
 // are told so), or the session is over or was locked (signed out everywhere, sign in again and come back).
 function kitHubGate(tool) {
   if (!kitHubOn()) return false;
+  if (!kitHubTool) kitHubTool = tool;
   kitHubCover();
   if (kitHubLeaving) return true;
   const h = kitHubRead();
-  if (!h) { kitHubClear(); kitHubHome('next=' + tool); return true; }
+  if (!h) { kitHubClear(); kitHubHome(kitHubNext(tool)); return true; }
   kitHubCall('me', { token: h.token }).then(function (r) {
     if (r.status === 0) { kitHubHome(''); return; }              // no connection: the home page says so
     if (r.status === 200 && r.data.tools && !r.data.tools[tool]) {
@@ -462,7 +502,7 @@ function kitHubGate(tool) {
       kitHubHome('denied=' + tool);
       return;
     }
-    const done = function () { kitHubClear(); kitHubHome('next=' + tool); };
+    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool)); };
     if (r.status === 200) kitHubCall('lock', { token: h.token }).then(done); else done();
   });
   return true;
@@ -546,7 +586,8 @@ function seasonMarkEl(kind) {
       one_code: "One passcode opens every tool you have access to.",
       enter: "Enter your passcode.",
       wrong: "That passcode is not right.",
-      too_many: "Too many failed attempts. Try again in an hour.",
+      too_many: "Too many wrong passcodes. Try again in 15 minutes.",
+      paused: "Sign-in is paused for 15 minutes. Try again later.",
       offline: "No connection. Check the Wi-Fi and try again.",
       failed: "Something went wrong. Try again.",
       no_access: "You do not have access to this tool. Ask Alex.",
@@ -582,7 +623,8 @@ function seasonMarkEl(kind) {
       one_code: "Один код открывает все инструменты, к которым у вас есть доступ.",
       enter: "Введите код доступа.",
       wrong: "Код доступа неверный.",
-      too_many: "Слишком много неудачных попыток. Попробуйте через час.",
+      too_many: "Слишком много неверных кодов. Попробуйте через 15 минут.",
+      paused: "Вход приостановлен на 15 минут. Попробуйте позже.",
       offline: "Нет соединения. Проверьте Wi-Fi и попробуйте ещё раз.",
       failed: "Что-то пошло не так. Попробуйте ещё раз.",
       no_access: "У вас нет доступа к этому инструменту. Обратитесь к Алексу.",
@@ -650,6 +692,13 @@ function seasonMarkEl(kind) {
   }
   // ?next=<tool>: a tool sent the person here to sign in and wants them back. ?denied=<tool>: no access there.
   var next = param("next");
+  // &at=<hash>: the place in that tool the person was at (its address hash). Followed only when it is a hash and short.
+  var at = "";
+  (function () {
+    var m = /[?&]at=([^&]*)/.exec(location.search), v = "";
+    try { v = m ? decodeURIComponent(m[1]) : ""; } catch (e) { v = ""; }
+    if (v.charAt(0) === "#" && v.length < 200) at = v;
+  })();
   if (param("denied")) notice = "no_access";
   if (location.search) { try { history.replaceState(null, "", location.pathname); } catch (e) { /* ignore */ } }
   function $(id) { return document.getElementById(id); }
@@ -700,7 +749,7 @@ function seasonMarkEl(kind) {
     kitHubWrite(me);
     var to = next; next = null;
     if (to) {
-      if (me.tools[to]) { location.replace(to + "/"); return; }
+      if (me.tools[to]) { location.replace(to + "/" + at); return; }
       notice = "no_access";
     }
     render();
@@ -737,7 +786,7 @@ function seasonMarkEl(kind) {
         signedIn(r.data);
         return;
       }
-      signErr = r.status === 0 ? "offline" : r.status === 401 ? "wrong" : r.status === 429 ? "too_many" : "failed";
+      signErr = r.status === 0 ? "offline" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
       render();
       p.value = ""; p.focus();
     });

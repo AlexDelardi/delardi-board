@@ -134,20 +134,19 @@ function save(u, p) {
   log(t, p.task_id ? "changed" : "created", u.name, { changed });
   return out(u, t);
 }
+// A session for a passcode's person, as the home page's sign-in would have made it: the tests start the page from one.
+function signIn(pass, at) {
+  const u = PASSCODES[pass];
+  const token = "tok-" + Math.random().toString(16).slice(2).padEnd(28, "0");
+  sessions.set(token, { name: u.name });
+  return { token, name: u.name, expires_at: new Date((at ? new Date(at).getTime() : Date.now()) + 8 * 3600000).toISOString() };
+}
 function handle(body) {
   calls.push(JSON.parse(JSON.stringify(body)));
   try {
     const action = body.action;
     if (failNext && failNext === action) { failNext = null; return [500, { error: "Something went wrong on the server." }]; }
     if (action === "health") return [200, { ok: true }];
-    if (action === "unlock") {
-      const u = PASSCODES[body.passcode];
-      if (!u) fail(401, "That passcode is not right.");
-      if (!u.floor && !u.backoffice) fail(403, NO_ACCESS);
-      const token = "tok-" + Math.random().toString(16).slice(2).padEnd(28, "0");
-      sessions.set(token, { name: u.name });
-      return [200, { token, name: u.name, expires_at: new Date(Date.now() + 8 * 3600000).toISOString() }];
-    }
     const u = session(body.token);
     if (action === "snapshot") {
       return [200, { me: { name: u.name, floor: u.floor, backoffice: u.backoffice, manage: !!u.manage, sensitive: !!u.sensitive, crm: !!u.crm, inbox: !!u.inbox },
@@ -201,5 +200,5 @@ function handle(body) {
   }
 }
 reset();
-module.exports = { handle, reset, delay, day, PASSCODES, get calls() { return calls; }, get tasks() { return tasks; }, get failNext() { return failNext; }, set failNext(v) { failNext = v; },
+module.exports = { handle, signIn, reset, delay, day, PASSCODES, get calls() { return calls; }, get tasks() { return tasks; }, get failNext() { return failNext; }, set failNext(v) { failNext = v; },
   expire() { expired = true; }, revoke(pass) { PASSCODES[pass].floor = false; PASSCODES[pass].backoffice = false; }, restore(pass, floor, backoffice) { PASSCODES[pass].floor = floor; PASSCODES[pass].backoffice = backoffice; } };

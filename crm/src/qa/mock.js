@@ -294,14 +294,16 @@ function exportRow(c, withPhones, ord) {
   };
 }
 
+// A session for a passcode's person, as the home page's sign-in would have made it: the tests start the page from one.
+function signIn(pass) {
+  const expires_at = new Date(Date.now() + 8 * 3600e3).toISOString();
+  if (pass === "viewer") return { token: TOKEN_VIEW, name: "Viewer", expires_at, can_edit: false };
+  if (pass === "manager") return { token: TOKEN_MANAGER, name: "Dilnoza A.", expires_at, can_edit: true };
+  if (pass === "rep") return { token: TOKEN_REP, name: "Dilnoza A.", expires_at, can_edit: true };
+  return { token: TOKEN, name: "Tester", expires_at, can_edit: true };
+}
 function handle(body) {
   const a = body.action;
-  if (a === "unlock") {
-    if (body.passcode === "viewer") return [200, { token: TOKEN_VIEW, name: "Viewer", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), can_edit: false }];
-    if (body.passcode === "manager") return [200, { token: TOKEN_MANAGER, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), can_edit: true }];
-    if (body.passcode === "rep") return [200, { token: TOKEN_REP, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), can_edit: true }];
-    return [200, { token: TOKEN, name: "Tester", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), can_edit: true }];
-  }
   if (![TOKEN, TOKEN_VIEW, TOKEN_REP, TOKEN_MANAGER].includes(body.token)) return [401, { error: "That session is not valid. Enter your passcode again." }];
   const editor = body.token !== TOKEN_VIEW;
   const actor = body.token === TOKEN_REP || body.token === TOKEN_MANAGER ? "Dilnoza A." : body.token === TOKEN_VIEW ? "Viewer" : "Tester";
@@ -444,4 +446,4 @@ function handle(body) {
   if (a === "peek") return [200, { record: queueRow(find(body.id)) }];
   return [400, { error: "Unknown action: " + a }];
 }
-module.exports = { handle };
+module.exports = { handle, signIn };

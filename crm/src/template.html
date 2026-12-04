@@ -399,23 +399,8 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 .drawer .close { font-size: 22px; line-height: 1; padding: 4px 10px; }
 .drawer-loading { padding: 40px 18px; color: var(--muted); }
 
-/* -------------------------------------------------------------------- gate */
+/* A locked page is blurred and cannot be used while the home page takes over (ui/hub.js). */
 #app.gated { filter: blur(9px) saturate(.9); pointer-events: none; user-select: none; }
-.gate { position: fixed; inset: 0; z-index: 85; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0,26,74,.34); }
-.gate-card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; width: min(400px, 100%); box-shadow: var(--shadow); overflow: hidden; }
-.gate-mast { background: var(--navy); padding: 17px 22px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.gate-home { color: #B9C6DE; font-size: 12.5px; text-decoration: none; white-space: nowrap; padding: 4px 2px; }
-.gate-home:hover { color: #FFFFFF; text-decoration: underline; }
-.gate-home:focus-visible { outline-color: #FFFFFF; }
-.gate-mast img { height: 34px; width: auto; display: block; }
-.gate-card h2 { font-family: var(--serif); font-size: 21px; font-weight: 600; margin: 20px 22px 5px; }
-.gate-card p.lead { margin: 0 22px 18px; font-size: 13.5px; color: var(--ink-2); line-height: 1.5; }
-.gate-card label { display: block; margin: 0 22px 13px; }
-.gate-card label span { display: block; font-size: 12px; color: var(--ink-2); margin-bottom: 4px; font-weight: 600; }
-.gate-card input { width: 100%; }
-.gate-card .err { margin: 0 22px 12px; color: var(--critical); font-size: 13px; }
-.gate-card .btn { margin: 5px 22px 0; width: calc(100% - 44px); justify-content: center; }
-.gate-card .gate-foot { margin: 15px 22px 18px; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
 
 /* ------------------------------------------------------ language switch */
 .lang { display: inline-flex; border: 1px solid var(--header-line); border-radius: 8px; overflow: hidden; flex: none; }
@@ -426,10 +411,6 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 .lang button + button { border-left: 1px solid var(--header-line); }
 .lang button[aria-pressed="true"] { background: rgba(255,255,255,0.14); color: var(--header-ink); }
 .lang button:hover { color: var(--header-ink); }
-.gate-tools { display: flex; align-items: center; gap: 12px; }
-.gate-tools .lang { border-color: rgba(255,255,255,0.22); }
-.gate-tools .lang button { color: #B9C6DE; }
-.gate-tools .lang button[aria-pressed="true"] { color: #FFFFFF; }
 
 /* ---------------------------------------------------------------- progress */
 .progress { padding: 14px 22px 0; }
@@ -1252,7 +1233,7 @@ body.offline .drawer, body.offline .nav-drawer, body.offline .sheet.full { top: 
   /* nothing under 12 px */
   .stat .label, .stat .sub, .toolbar .field > span, table.clients th, table.clients .src, table.clients .ref .id, .left-mark,
   .chip, .drawer-head .eyebrow, .drawer-section > h3, .drawer-section .review-head h3, table.compare th, dl.kv dt, dl.kv dd .mapped,
-  table.mini th, .lines .amt .d, .events .when, .gate-card .gate-foot, .progress-title, table.compare .by,
+  table.mini th, .lines .amt .d, .events .when, .progress-title, table.compare .by,
   .icard .ih4, .heat-scale, .cols .xaxis span, .sbar .seg, .axis-ends, .dopt .o-ref, .cols .col .cap, .legend,
   .note, .editor legend, .editor .lbl, .lock-state .role, .viztip, .ins-meta, .isub, .at-help, .at-spend,
   table.heatgrid th, table.heatgrid tbody th, table.heatgrid tfoot th, .heat span, .tot span, ul.batches .b-main .muted,
@@ -1405,7 +1386,7 @@ body.split table.clients td.col-contact { display: none; }
 /* Shared usability foundation: touch controls and reduced motion. */
 @media (pointer: coarse), (max-width: 720px) {
   .btn, a.btn, .btn.sm, .icon-btn, .hbtn, .lang button,
-  .seg button, .chip, .sheet .check, .gate-home {
+  .seg button, .chip, .sheet .check {
     min-height: 44px;
   }
   .icon-btn, .hbtn, .lang button { min-width: 44px; }

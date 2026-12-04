@@ -17,7 +17,7 @@ python3 build.py        # writes ../index.html
 
 | File | What is in it |
 |---|---|
-| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`), `el()`, `toast()`, `modal()` and `confirmBox()`, routes and `go()`, the passcode card, the idle lock, the header and the TRAINING band, and the init block at the end |
+| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`), `el()`, `toast()`, `modal()` and `confirmBox()`, routes and `go()`, the hand-over to the home page's sign-in, the idle lock, the header and the TRAINING band, and the init block at the end |
 | `sale.js` | the sale screen: search and scan, the lines, discounts, sellers, the total; suspended sales (Suspend, the "Suspended (n)" list, Resume, Cancel, the "another sale is suspended" pop-up) |
 | `pay.js` | the payment screen, posting, and the receipt |
 | `crmshim.js` | the CRM session (crm-api `unlock` with the same passcode) and the free names `crm/src/addclient.js` needs |
@@ -40,10 +40,10 @@ The brand marks (`brand/`) are substituted as data URIs.
 
 ## How it behaves
 
-- **Passcode** → `unlock`; the token is kept in `sessionStorage`, so it is gone
-  when the tab closes. A 401 on any call shows the passcode card again.
-- **Idle lock:** on a touch device, 15 minutes without a touch shows the
-  passcode card over the page. The sale on screen is kept; the token is dropped.
+- **Sign-in** is the home page's (`ui/hub.js`); the token is kept in `sessionStorage`, so it is gone
+  when the tab closes. A 401 on any call sends the page to the home page's sign-in.
+- **Idle lock:** on a touch device, 15 minutes without a touch sends the
+  page to the home page's sign-in. The sale on screen is kept in the tab; the token is dropped.
 - **TRAINING** shows on every screen while the till is in training.
 - **Leaving the till:** the Tools switcher and the wordmark ask "Leave the till?"
   («Уйти из кассы?») when the sale on screen has lines — Leave / Stay. With no

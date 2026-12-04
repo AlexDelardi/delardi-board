@@ -60,4 +60,8 @@ for (const id of ids.concat([''])) {
   ok(page.includes('function seasonDress()') && page.includes('function seasonFor(d)') && !page.includes('__XMAS_'), (id || 'the hub') + ' carries the season with its images');
 }
 ok(home.includes('<body class="hub">'), 'the hub is marked for the tree');
+// the two 15-minute messages the sign-in service can answer with, in both languages (hub-api); the old hour-long text is gone
+for (const [en, ru] of [['Too many wrong passcodes. Try again in 15 minutes.', 'Слишком много неверных кодов. Попробуйте через 15 минут.'], ['Sign-in is paused for 15 minutes. Try again later.', 'Вход приостановлен на 15 минут. Попробуйте позже.']])
+  ok(home.includes('"' + en + '"') && home.includes('"' + ru + '"'), 'the home page says in both languages: ' + en);
+ok(!home.includes('Try again in an hour'), 'the home page no longer promises an hour');
 console.log(n + ' home page checks passed.');
