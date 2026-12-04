@@ -12,13 +12,18 @@
   adding `--schema-only -f schema.sql`, and commit it with the change.
 - Full backups (`*.dump`) hold client data and never go into this repository.
 
-The six edge functions all have their source here:
+The eleven edge functions all have their source here, and are deployed with `deploy/deploy.py` (see `deploy/README.md`):
 
 | Function | Source |
 |---|---|
-| `board-api` | `board/src/api/index.ts` |
-| `crm-api` | `crm/src/api/index.ts` |
-| `crm-import` | `crm/src/import-api/index.ts` |
-| `catalogue-api` | `catalogue/src/api/index.ts` + `filter-v2.ts` |
+| `hub-api` | `home/api/index.ts` |
+| `access-api` | `access/src/api/index.ts` |
+| `tasks-api` | `tasks/src/api/index.ts` |
+| `perf-api` | `perf/src/api/index.ts` |
 | `sales-api` | `sales/src/api/index.ts` |
 | `stock-api` | `stock/src/api/index.ts` |
+| `catalogue-api` | `catalogue/src/api/index.ts` + `filter-v2.ts` |
+| `crm-api` | `crm/src/api/index.ts` |
+| `crm-cockpit` | `crm/src/api-cockpit/index.ts` |
+| `crm-import` | `crm/src/import-api/index.ts` |
+| `board-api` | `board/src/api/index.ts` (to be retired) |

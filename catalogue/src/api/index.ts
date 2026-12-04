@@ -76,13 +76,27 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 // design or one a person removed answers { ok, skipped } and stores no file; a new one goes to the end of its colour's
 // order and the design's main photo changes only when it has none.
 //
+// v21 — 4 Dec 2026. Reads the new secret key when present, falls back to the legacy key; `health` says which (`key`) and whether Storage answers.
+//
 // The source lives in the repository at catalogue/src/api/index.ts and is kept
 // identical to the deployed function.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+// The database key: the new secret key when the function has one, else the legacy service key. A secret key goes on the
+// `apikey` header only (sent as a Bearer token it is refused); the legacy key is sent on both headers.
+const SECRET_KEY = (() => {
+  try {
+    const v = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "")?.default;
+    return typeof v === "string" && v ? v : "";
+  } catch { return ""; }
+})();
+const KEY_KIND: "secret" | "legacy" = SECRET_KEY ? "secret" : "legacy";
+const KEY = SECRET_KEY || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const DB_HEADERS: Record<string, string> = KEY_KIND === "secret"
+  ? { apikey: KEY }
+  : { apikey: KEY, Authorization: "Bearer " + KEY };
 
 const SESSION_HOURS = 8;
 const MAX_FAILS_PER_HOUR = 10;
@@ -150,8 +164,7 @@ async function db(path: string, init: RequestInit = {}, extra: Record<string, st
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...init,
     headers: {
-      apikey: SERVICE_KEY,
-      Authorization: `Bearer ${SERVICE_KEY}`,
+      ...DB_HEADERS,
       "Content-Type": "application/json",
       ...extra,
     },
@@ -227,7 +240,7 @@ const safePath = (s: string) => s.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 80);
 async function putObject(path: string, bytes: Uint8Array) {
   const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, {
     method: "POST",
-    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, "Content-Type": "image/webp",
+    headers: { ...DB_HEADERS, "Content-Type": "image/webp",
       "x-upsert": "true", "Cache-Control": "max-age=604800" },
     body: bytes,
   });
@@ -347,7 +360,13 @@ if (body.filter_version === 2 || action === "facets") {
 
   if (action === "health") {
     await select("cat_import_runs?select=id&limit=1");
-    return { ok: true };
+    let storage = false;
+    try {
+      const r = await fetch(`${SUPABASE_URL}/storage/v1/bucket/catalogue-photos`, { headers: { ...DB_HEADERS } });
+      storage = r.ok;
+      await r.body?.cancel();
+    } catch { /* storage unreachable: health still answers */ }
+    return { ok: true, key: KEY_KIND, storage };
   }
 
   if (action === "unlock") {
