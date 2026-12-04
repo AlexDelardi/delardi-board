@@ -2,8 +2,8 @@
 
 The Sales page (`/sales/`) talks to the database only through this edge
 function. It has the same shape as crm-api (`crm/src/api/index.ts`): the page
-holds no database key, every action but `health` and `unlock` needs a session
-token, and the function calls the `pos_*` database functions over PostgREST with
+holds no database key, every action but `health` needs a session
+token from the single sign-in on the Delardi tools page (the function asks the database to check it: `ses_check`, tool `sales`), and the function calls the `pos_*` database functions over PostgREST with
 the service key.
 
 The repository copy is `sales/src/api/index.ts`. It reaches Supabase only by a
@@ -12,26 +12,24 @@ deploy (`verify_jwt false`, like crm-api), and the two are kept identical.
 ## Request and response
 
 - `POST` with a JSON object body: `{ action, token?, … }`. `OPTIONS` answers the
-  CORS preflight; any other method is `405`.
+  CORS preflight; any other method is `405`. Browsers are answered only from our own pages: a request from any other page is `403` before anything is read. There is no passcode entrance here: `unlock` is an unknown action (`400`).
 - Success is `200` with the JSON shown for each action below.
 - Failure is `{ error: "<sentence>" }` with one of these statuses:
 
 | Status | When |
 |---|---|
 | `400` | The request is malformed: unknown action, a missing or wrongly typed field (including a `post` / `suspend` without `expect_mode`: "Reload the page: it did not say which mode it shows."), a bad date, a seller label that is no rep's label in a ticket filter. |
-| `401` | No token, an unknown token, an expired session, or a wrong passcode at `unlock`. |
+| `401` | No token, an unknown token, an expired session. |
 | `403` | The session is not a Sales session, the login is no longer active, or it lacks the right the action needs. Also `post` / `suspend` naming a client from a login without the CRM view right: "Your account cannot attach clients — use Walk-in." |
 | `404` | `ticket` / `ticket_by_line` with an id that matches nothing. |
 | `405` | Not `POST`. |
 | `409` | The database refused the request: every `raise exception` from a `pos_*` function comes back here with its message **verbatim** (the messages are written for the screen, e.g. `piece ZZ.00.30001 is not in stock`, `payments 29925000 do not match total 29925001`, `another sale is suspended`, `already void`). Among them: `the till was switched to live — reload` (or `training`) when `expect_mode` is not the till's mode, `suspended sale 5 no longer exists`, `suspended sale 5 belongs to the other mode`. Also: cancelling a suspended sale that is not in the current mode, and asking for test tickets while the till is Live. |
-| `429` | Ten failed unlocks from one address within an hour. |
 | `500` | Anything else. The body is `{ error: "Something went wrong on the server." }`; the detail goes to the function log only. |
 
 ## Sessions and rights
 
-- `unlock` exchanges a passcode for a token valid **8 hours**. The token is an
-  `editor_sessions` row with `can_use_sales = true` and every other area's flag
-  false, so it opens nothing but Sales (and a CRM or board token does not open Sales).
+- The session comes from the single sign-in on the tools page and proves who the person is; it carries no rights. The database checks it
+  (`ses_check`, tool `sales`): unknown, expired or idle sessions are `401`.
 - Every call re-reads the login's rights from `board_users` (active logins
   only), so a right taken away applies at once:
 
@@ -70,12 +68,6 @@ never carries `seller_raw`, `card_no`, `source_file` or a line's raw `extra`.
 
 ### `health` — no token
 → `{ ok: true }`
-
-### `unlock {passcode}` — no token
-Rate limited as crm-api: every attempt writes `auth_attempts`; 10 failures
-from one IP in an hour → `429`. Wrong passcode → `401`; a login with neither
-`view` nor `post` → `403`.
-→ `{ token, name, expires_at, rights: {view, post, void, manage, crm} }`
 
 ### `ping {token}` — any Sales session
 → `{ ok: true, name, rights, mode }` — `mode` is `"training"` or `"live"`.

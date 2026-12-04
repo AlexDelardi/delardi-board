@@ -21,6 +21,8 @@ const ROOT = path.join(__dirname, "..");
 // notValid   the sentence for "session not valid" (also: no token at all)
 // expired    the sentence for "session expired"
 // originOnly true: the service has no sessions (crm-import); only the page-origin rule is checked
+// right      a person whose board_users row lacks a right is refused an action needing it, even with a valid session:
+//            { body, user (columns overridden), error (regexp for the 403 sentence) }
 // pending    true: not changed yet (second half of the task)
 const NOT_VALID = "That session is not valid. Enter your passcode again.";
 const EXPIRED = "Your session has expired. Enter your passcode again.";
@@ -30,10 +32,10 @@ const SERVICES = [
   { name: "perf", file: "perf/src/api/index.ts", tool: "perf", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED },
   { name: "crm-cockpit", file: "crm/src/api-cockpit/index.ts", tool: "crm", probe: { action: "cockpit" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED },
   { name: "crm-import", file: "crm/src/import-api/index.ts", originOnly: true },
-  { name: "sales", file: "sales/src/api/index.ts", tool: "sales", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, pending: true },
-  { name: "stock", file: "stock/src/api/index.ts", tool: "stock", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, pending: true },
-  { name: "catalogue", file: "catalogue/src/api/index.ts", tool: "catalogue", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, pending: true },
-  { name: "crm", file: "crm/src/api/index.ts", tool: "crm", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, pending: true },
+  { name: "sales", file: "sales/src/api/index.ts", tool: "sales", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, right: { body: { action: "void", ticket_id: "00000000-0000-4000-8000-000000000000", reason: "Zz" }, user: { can_void_sales: false }, error: /cannot void sales/ } },
+  { name: "stock", file: "stock/src/api/index.ts", tool: "stock", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, right: { body: { action: "edit_state", piece_id: "00000000-0000-4000-8000-000000000000" }, user: { can_edit_stock: false }, error: /cannot edit stock/ } },
+  { name: "catalogue", file: "catalogue/src/api/index.ts", tool: "catalogue", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, right: { body: { action: "reports_list" }, user: { can_manage_catalogue: false }, error: /Only the catalogue owner/ } },
+  { name: "crm", file: "crm/src/api/index.ts", tool: "crm", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, right: { body: { action: "add_note", id: "DLD-0001", note: "Zz" }, user: { can_edit_crm: false }, error: /can view client records but not change them/ } },
 ];
 const HOME = { name: "home", file: "home/api/index.ts" };
 
@@ -47,7 +49,12 @@ const BEGIN = "// ===== BEGIN shared sign-in block";
 const END = "// ===== END shared sign-in block =====";
 
 const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
-const compile = (f) => esbuild.transformSync(read(f).replace(/^import .*$/m, ""), { loader: "ts", format: "cjs" }).code;
+// Imports are dropped; a sibling module the file imports by relative path (catalogue's filter-v2.ts) is put in front of it.
+const compile = (f) => {
+  let src = read(f), pre = "";
+  for (const m of src.matchAll(/^import [^\n]*from "(\.\/[^"]+)";$/gm)) pre += fs.readFileSync(path.join(ROOT, path.dirname(f), m[1]), "utf8").replace(/^export /gm, "") + "\n";
+  return esbuild.transformSync(pre + src.replace(/^import .*$/gm, ""), { loader: "ts", format: "cjs" }).code;
+};
 function blockOf(f) {
   const t = read(f), a = t.indexOf(BEGIN), b = t.indexOf(END);
   return a < 0 || b < a ? null : t.slice(a, b + END.length);
@@ -55,7 +62,7 @@ function blockOf(f) {
 
 // A stand-in database. Every request is logged; ses_check answers from w.check (default: a valid session).
 function world(js) {
-  const w = { reqs: [], check: null, handler: null };
+  const w = { reqs: [], check: null, user: null, handler: null };
   const res = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => (body === undefined ? "" : JSON.stringify(body)) });
   w.fetch = async (url, init = {}) => {
     const u = new URL(url), p = u.pathname.replace("/rest/v1/", "");
@@ -63,9 +70,12 @@ function world(js) {
     if (init.headers.apikey !== "service-key") return res(401, { message: "no key" });
     if (p === "rpc/ses_check") return res(200, w.check || { ok: true, name: "Zz Person", expires_at: new Date(Date.now() + 3600e3).toISOString() });
     if (p.startsWith("rpc/")) return res(200, {});
-    if (p === "board_users") return res(200, [{ name: "Zz Person", can_view_crm: true, can_view_performance: true, crm_rep_label: "Zz", can_view_all_cockpits: false }]);
-    if (p === "crm_import_tokens") return res(200, []);
+    if (p.startsWith("board_users")) return res(200, [Object.assign({ name: "Zz Person", can_view_crm: true, can_view_performance: true, crm_rep_label: "Zz", can_view_all_cockpits: false,
+      can_view_sales: true, can_post_sales: true, can_void_sales: true, can_manage_till: true, can_view_stock: true, can_manage_stock: true, can_edit_stock: true, can_view_cost: true,
+      can_view_catalogue: true, can_manage_catalogue: true, can_edit_crm: true, can_import_crm: true, can_export_crm: true }, w.user)]);
+    if (p === "crm_import_tokens" || p.startsWith("cat_import_runs")) return res(200, []);
     if (p === "crm_sales_reps") return res(200, []);
+    if (p.startsWith("pos_settings")) return res(200, [{ mode: "training", go_live_date: null, vat_pct: 12, cash_notice_uzs: 0, shop_address: "", main_ticket_no: "till" }]);
     return res(404, { message: "unexpected path " + p });
   };
   const env = { SUPABASE_URL: "https://db.test", SUPABASE_SERVICE_ROLE_KEY: "service-key", ACCESS_PASSCODE_KEY: "a-long-enough-test-secret-0123456789" };
@@ -120,6 +130,16 @@ function sessionChecks(s, js) {
       st === 200 && sc === 0 && w.reqs[sc].body.p_tool === s.tool && w.reqs[sc].body.p_token === TOKEN && reach > sc, [st, d, w.reqs.map((q) => q.p)]);
     check(n + "the answer to our page names that page and says Vary: Origin", w.last.headers.get("access-control-allow-origin") === OURS && w.last.headers.get("vary") === "Origin");
     check(n + "no session table is read or written", w.reqs.every((q) => q.p !== "editor_sessions" && q.p !== "auth_attempts"), w.reqs.map((q) => q.p));
+
+    if (s.right) {
+      // The shared session has every flag true, so a right must come from the person's board_users row.
+      w = world(js); w.user = s.right.user;
+      [st, d] = await w.post(Object.assign({ token: TOKEN }, s.right.body));
+      check(n + "a valid session does not give a right the person's board_users row lacks (" + Object.keys(s.right.user)[0] + ")", st === 403 && s.right.error.test(d.error) && w.reqs.some((q) => q.p.startsWith("board_users")), [st, d]);
+      w = world(js);
+      [st] = await w.post(Object.assign({ token: TOKEN }, s.right.body));
+      check(n + "the same action is not refused for rights when the row has them", st !== 403, st);
+    }
 
     w = world(js);
     [st, d] = await w.post({ action: "unlock", passcode: "anything", token: TOKEN });
