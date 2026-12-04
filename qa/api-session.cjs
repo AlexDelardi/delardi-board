@@ -21,21 +21,23 @@ const ROOT = path.join(__dirname, "..");
 // notValid   the sentence for "session not valid" (also: no token at all)
 // expired    the sentence for "session expired"
 // originOnly true: the service has no sessions (crm-import); only the page-origin rule is checked
-// right      a person whose board_users row lacks a right is refused an action needing it, even with a valid session:
-//            { body, user (columns overridden), error (regexp for the 403 sentence) }
+// rights     a person whose board_users row lacks a right is refused an action needing it, even with a valid session:
+//            [{ body, user (columns overridden), error (regexp for the 403 sentence), ok (the database path only a success reaches) }]
+// decides    "db": no board_users read; the database function decides from the actor name it is given (actorKey is that argument,
+//            noAccess the sentence its refusal carries)
 // pending    true: not changed yet (second half of the task)
 const NOT_VALID = "That session is not valid. Enter your passcode again.";
 const EXPIRED = "Your session has expired. Enter your passcode again.";
 const SERVICES = [
-  { name: "access", file: "access/src/api/index.ts", tool: "access", probe: { action: "snapshot" }, reaches: "rpc/acc_snapshot", notValid: NOT_VALID, expired: EXPIRED },
-  { name: "tasks", file: "tasks/src/api/index.ts", tool: "tasks", probe: { action: "snapshot" }, reaches: "rpc/tsk_snapshot", notValid: NOT_VALID, expired: EXPIRED },
+  { name: "access", file: "access/src/api/index.ts", tool: "access", probe: { action: "snapshot" }, reaches: "rpc/acc_snapshot", notValid: NOT_VALID, expired: EXPIRED, decides: "db", actorKey: "p_actor", noAccess: "This account does not have access to the Access tool." },
+  { name: "tasks", file: "tasks/src/api/index.ts", tool: "tasks", probe: { action: "snapshot" }, reaches: "rpc/tsk_snapshot", notValid: NOT_VALID, expired: EXPIRED, decides: "db", actorKey: "p_user", noAccess: "This account does not have access to the task tracker." },
   { name: "perf", file: "perf/src/api/index.ts", tool: "perf", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED },
   { name: "crm-cockpit", file: "crm/src/api-cockpit/index.ts", tool: "crm", probe: { action: "cockpit" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED },
   { name: "crm-import", file: "crm/src/import-api/index.ts", originOnly: true },
-  { name: "sales", file: "sales/src/api/index.ts", tool: "sales", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, right: { body: { action: "void", ticket_id: "00000000-0000-4000-8000-000000000000", reason: "Zz" }, user: { can_void_sales: false }, error: /cannot void sales/ } },
-  { name: "stock", file: "stock/src/api/index.ts", tool: "stock", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, right: { body: { action: "edit_state", piece_id: "00000000-0000-4000-8000-000000000000" }, user: { can_edit_stock: false }, error: /cannot edit stock/ } },
-  { name: "catalogue", file: "catalogue/src/api/index.ts", tool: "catalogue", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, right: { body: { action: "reports_list" }, user: { can_manage_catalogue: false }, error: /Only the catalogue owner/ } },
-  { name: "crm", file: "crm/src/api/index.ts", tool: "crm", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, right: { body: { action: "add_note", id: "DLD-0001", note: "Zz" }, user: { can_edit_crm: false }, error: /can view client records but not change them/ } },
+  { name: "sales", file: "sales/src/api/index.ts", tool: "sales", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, rights: [{ body: { action: "void", ticket_id: "00000000-0000-4000-8000-000000000000", reason: "Zz" }, user: { can_void_sales: false }, error: /cannot void sales/, ok: "rpc/pos_void_ticket" }, { body: { action: "set_mode", mode: "training" }, user: { can_manage_till: false }, error: /cannot manage the till/, ok: "rpc/pos_set_mode" }] },
+  { name: "stock", file: "stock/src/api/index.ts", tool: "stock", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, rights: [{ body: { action: "edit_state", piece_id: "00000000-0000-4000-8000-000000000000", state: "in_stock", note: "Zz" }, user: { can_edit_stock: false }, error: /cannot edit stock records/, ok: "rpc/ops_edit_state" }, { body: { action: "cost", piece_id: "00000000-0000-4000-8000-000000000000" }, user: { can_view_cost: false }, error: /cannot see cost/, ok: "rpc/stk_piece_cost" }] },
+  { name: "catalogue", file: "catalogue/src/api/index.ts", tool: "catalogue", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, rights: [{ body: { action: "reports_list" }, user: { can_manage_catalogue: false }, error: /Only the catalogue owner/, ok: "cat_reports" }] },
+  { name: "crm", file: "crm/src/api/index.ts", tool: "crm", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, rights: [{ body: { action: "add_note", id: "DLD-0001", note: "Zz" }, user: { can_edit_crm: false }, error: /can view client records but not change them/, ok: "rpc/crm_add_note" }, { body: { action: "export" }, user: { can_export_crm: false }, error: /cannot download client lists/, ok: "rpc/crm_export_record" }] },
 ];
 const HOME = { name: "home", file: "home/api/index.ts" };
 
@@ -61,19 +63,39 @@ function blockOf(f) {
 }
 
 // A stand-in database. Every request is logged; ses_check answers from w.check (default: a valid session).
+// board_users honours the query like PostgREST: name=eq.<x> filters by name, active=is.true drops switched-off people, and a
+// request without active=is.true gets them too. Database functions that are handed an actor/user name refuse (P0001) a name
+// that is not an active person, as the real ones do.
+const RIGHTS_ALL = { can_view_crm: true, can_view_performance: true, crm_rep_label: "Zz", can_view_all_cockpits: false,
+  can_view_sales: true, can_post_sales: true, can_void_sales: true, can_manage_till: true, can_view_stock: true, can_manage_stock: true, can_edit_stock: true, can_view_cost: true,
+  can_view_catalogue: true, can_manage_catalogue: true, can_edit_crm: true, can_import_crm: true, can_export_crm: true };
+const RIGHTS_NONE = Object.fromEntries(Object.keys(RIGHTS_ALL).map((k) => [k, k === "crm_rep_label" ? "Zz" : false]));
+const personRow = (name, over, base) => Object.assign({ name, active: true }, base || RIGHTS_ALL, over);
 function world(js) {
-  const w = { reqs: [], check: null, user: null, handler: null };
+  const w = { reqs: [], check: null, user: null, handler: null, noAccess: "Zz: no access", people: null,
+    answers: { "rpc/crm_export_rows": [] } };
+  w.people = [personRow("Zz Person", null)];
   const res = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => (body === undefined ? "" : JSON.stringify(body)) });
   w.fetch = async (url, init = {}) => {
     const u = new URL(url), p = u.pathname.replace("/rest/v1/", "");
-    w.reqs.push({ p, method: init.method || "GET", body: init.body ? JSON.parse(init.body) : null });
+    const body = init.body ? JSON.parse(init.body) : null;
+    w.reqs.push({ p, method: init.method || "GET", body, name: u.searchParams.get("name"), active: u.searchParams.get("active") });
     if (init.headers.apikey !== "service-key") return res(401, { message: "no key" });
     if (p === "rpc/ses_check") return res(200, w.check || { ok: true, name: "Zz Person", expires_at: new Date(Date.now() + 3600e3).toISOString() });
-    if (p.startsWith("rpc/")) return res(200, {});
-    if (p.startsWith("board_users")) return res(200, [Object.assign({ name: "Zz Person", can_view_crm: true, can_view_performance: true, crm_rep_label: "Zz", can_view_all_cockpits: false,
-      can_view_sales: true, can_post_sales: true, can_void_sales: true, can_manage_till: true, can_view_stock: true, can_manage_stock: true, can_edit_stock: true, can_view_cost: true,
-      can_view_catalogue: true, can_manage_catalogue: true, can_edit_crm: true, can_import_crm: true, can_export_crm: true }, w.user)]);
-    if (p === "crm_import_tokens" || p.startsWith("cat_import_runs") || p.startsWith("crm_clients")) return res(200, []);
+    if (p.startsWith("rpc/")) {
+      const who = body && (body.p_actor !== undefined ? body.p_actor : body.p_user);
+      if (who !== undefined && !w.people.some((r) => r.name === who && r.active)) return res(400, { code: "P0001", message: w.noAccess });
+      return res(200, p in w.answers ? w.answers[p] : {});
+    }
+    if (p.startsWith("board_users")) {
+      let rows = w.people.map((r, i) => (i === 0 && w.user ? Object.assign({}, r, w.user) : r));
+      const nm = u.searchParams.get("name");
+      if (nm && nm.startsWith("eq.")) rows = rows.filter((r) => r.name === nm.slice(3));
+      if (u.searchParams.get("active") === "is.true") rows = rows.filter((r) => r.active === true);
+      return res(200, rows);
+    }
+    if (p === "crm_import_tokens" || p.startsWith("cat_import_runs") || p.startsWith("crm_clients") || p.startsWith("cat_reports")) return res(200, []);
+    if (p.startsWith("crm_queue")) return res(200, [{ client_id: "DLD-0001" }]);
     if (p === "crm_sales_reps") return res(200, []);
     if (p.startsWith("pos_settings")) return res(200, [{ mode: "training", go_live_date: null, vat_pct: 12, cash_notice_uzs: 0, shop_address: "", main_ticket_no: "till" }]);
     return res(404, { message: "unexpected path " + p });
@@ -131,14 +153,42 @@ function sessionChecks(s, js) {
     check(n + "the answer to our page names that page and says Vary: Origin", w.last.headers.get("access-control-allow-origin") === OURS && w.last.headers.get("vary") === "Origin");
     check(n + "no session table is read or written", w.reqs.every((q) => q.p !== "editor_sessions" && q.p !== "auth_attempts"), w.reqs.map((q) => q.p));
 
-    if (s.right) {
+    // The person behind the session: switched off, no row at all, and the name ses_check returned.
+    const OTHER = "Zz Other", live = () => ({ ok: true, name: OTHER, expires_at: new Date(Date.now() + 3600e3).toISOString() });
+    if (s.decides === "db") {
+      // No board_users read here: the database function decides from the actor name it is handed, and its refusal must reach the caller.
+      w = world(js); w.noAccess = s.noAccess; w.people[0].active = false;
+      [st, d] = await w.post(probe());
+      check(n + "a valid session whose person is switched off: the database's refusal reaches the caller as 403", st === 403 && d.error === s.noAccess, [st, d]);
+      w = world(js); w.noAccess = s.noAccess; w.people = [personRow(OTHER)];
+      [st, d] = await w.post(probe());
+      check(n + "a valid session whose name has no people row: refused with 403", st === 403 && d.error === s.noAccess, [st, d]);
+      w = world(js); w.check = live(); w.people = [personRow("Zz Person", { active: false }), personRow(OTHER)];
+      [st, d] = await w.post(probe());
+      const call = w.reqs.find((q) => q.p === s.reaches);
+      check(n + "the database function is handed the name ses_check returned (" + s.actorKey + ")", st === 200 && !!call && call.body[s.actorKey] === OTHER, [st, d, call && call.body]);
+    } else {
+      const allowed = (q) => q.p === "rpc/ses_check" || q.p.startsWith("board_users");
+      w = world(js); w.people[0].active = false;
+      [st, d] = await w.post(probe());
+      check(n + "a valid session whose person is switched off: 403, nothing else is done", st === 403 && w.reqs.every(allowed) && w.reqs.some((q) => q.p.startsWith("board_users")), [st, d, w.reqs.map((q) => q.p)]);
+      w = world(js); w.people = [personRow(OTHER)];
+      [st, d] = await w.post(probe());
+      check(n + "a valid session whose name has no people row: 403, nothing else is done", st === 403 && w.reqs.every(allowed), [st, d, w.reqs.map((q) => q.p)]);
+      w = world(js); w.check = live(); w.people = [personRow("Zz Person", null, RIGHTS_NONE), personRow(OTHER)];
+      [st, d] = await w.post(probe());
+      check(n + "the rights are read for the name ses_check returned, active people only", st === 200 && w.reqs.some((q) => q.p.startsWith("board_users") && q.name === "eq." + OTHER && q.active === "is.true"), [st, d, w.reqs.map((q) => [q.p, q.name, q.active])]);
+    }
+
+    for (const r of s.rights || []) {
       // The shared session has every flag true, so a right must come from the person's board_users row.
-      w = world(js); w.user = s.right.user;
-      [st, d] = await w.post(Object.assign({ token: TOKEN }, s.right.body));
-      check(n + "a valid session does not give a right the person's board_users row lacks (" + Object.keys(s.right.user)[0] + ")", st === 403 && s.right.error.test(d.error) && w.reqs.some((q) => q.p.startsWith("board_users")), [st, d]);
+      const col = Object.keys(r.user)[0];
+      w = world(js); w.user = r.user;
+      [st, d] = await w.post(Object.assign({ token: TOKEN }, r.body));
+      check(n + "a valid session does not give a right the board_users row lacks (" + col + ") for " + r.body.action, st === 403 && r.error.test(d.error) && !w.reqs.some((q) => q.p === r.ok), [st, d, w.reqs.map((q) => q.p)]);
       w = world(js);
-      [st] = await w.post(Object.assign({ token: TOKEN }, s.right.body));
-      check(n + "the same action is not refused for rights when the row has them", st !== 403, st);
+      [st, d] = await w.post(Object.assign({ token: TOKEN }, r.body));
+      check(n + "the same " + r.body.action + " is carried out when the row has the right (reaches " + r.ok + ")", st !== 403 && w.reqs.some((q) => q.p === r.ok), [st, d, w.reqs.map((q) => q.p)]);
     }
 
     w = world(js);

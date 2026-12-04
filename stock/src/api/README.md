@@ -20,7 +20,7 @@ deploy (`verify_jwt false`, like sales-api), and the two are kept identical.
 |---|---|
 | `400` | The request is malformed: unknown action, a missing or wrongly typed field, a `states` entry that is not one of the seven states, a price that is not a whole number of zero or more, a bad `page`, a bad date, a text over its length limit. For `set_state`: a `state` outside `in_stock, reserved, booked_out, damaged`, and a missing note for `booked_out` ("Write who has it and why.") or `damaged` ("Write what is wrong."). |
 | `401` | No token, an unknown token, an expired session. |
-| `403` | The session is not a Stock session (a CRM, board, catalogue or Sales token), the login is no longer active, or it lacks the right the action needs. Text: "This account does not have access to Stock." (no `view`), "Your account cannot change stock." (no `manage`), "Your account cannot edit stock records." (no `edit`). |
+| `403` | There is one shared session for all tools, so the session itself never decides this: the person's own `board_users` row does. The login is no longer active (or has no row), or it lacks the right the action needs. Text: "This account does not have access to Stock." (no `view`), "Your account cannot change stock." (no `manage`), "Your account cannot edit stock records." (no `edit`), "Your account cannot see cost." (no `cost`). |
 | `404` | `piece` with an id that matches no piece: "No piece with that reference." |
 | `405` | Not `POST`. |
 | `409` | The database refused the request: every `raise exception` (SQLSTATE P0001) from `ops_set_state`, `ops_resolve_review`, `stk_export`, `ops_edit_state`, `ops_edit_piece`, `stk_piece_photos`, `cat_photo_add`, `cat_photo_main` or `cat_photo_remove` comes back here with its message **verbatim** (the messages are written for the screen, e.g. `too many rows to export (5120); narrow the filters`). Includes a `resolution` the database does not allow. |
@@ -42,7 +42,7 @@ deploy (`verify_jwt false`, like sales-api), and the two are kept identical.
 | `crm` | `can_view_crm` | A held piece's client **name** (`client_name` in `piece` / `set_state`). Without it the page has `hold_client_id` only. |
 
 - `rights` is always `{ view, manage, edit, crm, cost }`, all booleans. `cost` is the separate view-cost right.
-- `ping` needs a valid Stock session whose login still has `view`.
+- `ping` needs a valid session whose person still has `view`.
 - The actor recorded on state changes and review resolutions is the login's name
   (`board_users.name`). The page never sends it.
 
@@ -69,7 +69,7 @@ Cost, purchase price, landed price and margin are never selected or returned.
 ### `health` — no token
 → `{ ok: true }`
 
-### `ping {token}` — any Stock session (login must still have `view`)
+### `ping {token}` — any signed-in person who still has `view`
 → `{ ok: true, name, rights }`
 
 ### `facets {token}` — view
