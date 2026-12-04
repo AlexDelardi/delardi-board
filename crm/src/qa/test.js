@@ -76,7 +76,7 @@ async function grabDownload(page, action) {
 const BUILT = fs.readFileSync(path.join(__dirname, "..", "..", "index.html"), "utf8");   // crm/index.html, written by build.py
 // The single sign-in (ui/hub.js) is off here: the page starts from a session kept on the device (setup seeds it), and
 // every call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
-const HTML = BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>").replace("function kitHubGate(tool) {", "function kitHubGate(tool) { (window.__gates = window.__gates || []).push(tool);");
+const HTML = recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
 const gates = (page) => page.evaluate(() => [...new Set(window.__gates || [])]);   // each tool name once: a locked page may ask twice
 const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).length > 0);
 const ROOT = "https://alexdelardi.github.io/delardi-board/";
@@ -88,6 +88,12 @@ const results = [];
 function check(name, ok, detail) {
   (ok ? pass++ : fail++);
   results.push((ok ? "PASS " : "FAIL ") + name + (detail !== undefined && !ok ? "  → " + detail : ""));
+}
+// The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
+function recordGates(html) {
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool);");
+  if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
+  return out;
 }
 async function setup(browser, viewport, opts = {}) {
   const ctx = await browser.newContext({ viewport, locale: opts.locale || "en-GB", colorScheme: opts.dark ? "dark" : "light",
@@ -178,6 +184,37 @@ const measure = (page, scope) => page.evaluate((scope) => {
     check("single sign-in: it asks the home page only to log the visit, never who it is or to lock", hub.join(",") === "open", hub.join(","));
     await page.evaluate(() => renderAll()); await page.waitForTimeout(700);
     check("single sign-in: still open after the list is redrawn", page.url().startsWith(PAGE_URL) && !(await page.$("#hub-cover")) && hub.join(",") === "open", hub.join(","));
+    await ctx.close();
+  }
+
+  // ---------- the API refuses the session while a client card is open: the home page gets the place as `at`
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-GB" });
+    const page = await ctx.newPage();
+    let refuse = false;
+    const sent = [];
+    page.on("request", (rq) => { if (/[?&]next=/.test(rq.url())) sent.push(rq.url()); });
+    await ctx.addInitScript((t) => { localStorage.setItem("delardi_session", JSON.stringify({ token: t, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } })); }, "m".repeat(64));
+    await page.route(PAGE_URL + "**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: BUILT }));
+    await page.route(ROOT + "?*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>landing</p>" }));
+    await page.route("https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/**", async (route) => {
+      const req = route.request();
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: "ok" });
+      const body = JSON.parse(req.postData() || "{}"), fn = req.url().split("/").pop();
+      const json = (status, data) => route.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
+      if (fn === "hub-api") return json(200, { ok: true, allowed: true, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } });
+      if (refuse) return json(401, { error: "That session is not valid. Enter your passcode again." });
+      const [status, data] = mock.handle(body);
+      return json(status, data);
+    });
+    await page.goto(PAGE_URL + "?season=off");
+    await settled(page);
+    await page.evaluate(() => { location.hash = "#DLD-0001"; });
+    await page.waitForSelector("#drawer .card-tabs");
+    refuse = true;
+    await page.evaluate(() => loadList());
+    await page.waitForURL((u) => u.href.startsWith(ROOT + "?next=crm"), { timeout: 8000 }).catch(() => {});
+    check("gate: a 401 from the CRM's own API hands over to the home page with the open card as `at`", sent.length >= 1 && sent[0].includes("?next=crm&at=%23DLD-0001"), sent.join(" | ") + " / " + page.url());
     await ctx.close();
   }
 

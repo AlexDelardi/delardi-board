@@ -22,6 +22,12 @@ function check(name, ok, detail) {
 const norm = (s) => String(s || "").replace(/[\s  ]+/g, " ").trim();
 const money = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 
+// The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
+function recordGates(html) {
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool);");
+  if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
+  return out;
+}
 async function setup(browser, viewport, opts = {}) {
   mock.reset();
   const ctx = await browser.newContext({ viewport, locale: "en-GB",
@@ -33,7 +39,7 @@ async function setup(browser, viewport, opts = {}) {
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
   // The single sign-in (ui/hub.js) is off here: the page starts from a session seeded in the tab (login below), and every
   // call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
-  const html = BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>").replace("function kitHubGate(tool) {", "function kitHubGate(tool) { (window.__gates = window.__gates || []).push(tool);");
+  const html = recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
   // Nothing but the page and the API: anything else the page asks for fails the run.
   const foreign = [], pics = [];
   await page.route("**/*", async (r) => {
@@ -1515,6 +1521,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await ctx.close();
     // empty
     const t = await setup(browser, { width: 1280, height: 800 });
+    await settled(t.page);                           // the start-up must be over before the page is loaded again (a reload in the middle of it was the flaky wait)
     mock.reviews.forEach((r) => { r.status = "resolved"; });
     await t.page.reload();
     await t.page.waitForSelector("#rows");

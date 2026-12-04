@@ -1744,7 +1744,9 @@ function lockDown() {
   if (S.navOpen) closeNav(true);
   if (S.cardId) closeCard(true);
   S.ov = [];
-  if (location.hash) { try { history.replaceState(null, "", baseUrl()); } catch (e) { /* ignore */ } }
+  // The address is cleared where the page stays on screen. When the page is handed to the home page's sign-in it is
+  // kept, so the home page can bring the person back to the open card (ui/hub.js passes it as `at`).
+  if (location.hash && !kitHubOn()) { try { history.replaceState(null, "", baseUrl()); } catch (e) { /* ignore */ } }
   renderAll();
 }
 function lockNow() { lockDown(); toast(tr("Locked.")); }

@@ -24,6 +24,12 @@ function check(name, ok, detail) {
 }
 const norm = (s) => String(s || "").replace(/[\s  ]+/g, " ").trim();
 
+// The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
+function recordGates(html) {
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool);");
+  if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
+  return out;
+}
 async function setup(browser, viewport, opts = {}) {
   mock.reset();
   if (opts.mode === "live") mock.switchModeBehind("live");
@@ -35,7 +41,7 @@ async function setup(browser, viewport, opts = {}) {
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
   // The single sign-in (ui/hub.js) is off here unless opts.hub: the page starts from a session seeded in the tab (login
   // below), and every call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
-  const html = opts.hub ? BUILT : BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>").replace("function kitHubGate(tool) {", "function kitHubGate(tool) { (window.__gates = window.__gates || []).push(tool);");
+  const html = opts.hub ? BUILT : recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
   // Nothing but the page and the API: anything else the page asks for fails the run.
   const foreign = [];
   await page.route("**/*", (r) => {
@@ -382,6 +388,25 @@ async function shot(page, name) {
     await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 1);
     check("still here: the kept sale is offered again with the same line", (await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent)) === first);
     check("still here: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // The shared session is gone but the tab's own token is still accepted: the page leaves for the home page and must
+  // not take (and so lose) the kept sale on the way.
+  await run("sale kept when the shared session is gone", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false });
+    await page.waitForSelector("#lines");
+    await addLine(page, "2000000000031");
+    await page.evaluate(() => keepSale());
+    await page.evaluate(() => localStorage.removeItem("delardi_session"));
+    // the home page is slow to arrive, so the page that is leaving keeps running for a while: it must not take the sale
+    await page.route(ROOT + "?*", async (r) => { await new Promise((res) => setTimeout(res, 1500)); await r.fulfill({ status: 200, contentType: "text/html", body: "<!DOCTYPE html><title>home</title>" }).catch(() => {}); });
+    await page.reload({ waitUntil: "commit" }).catch(() => {});
+    await page.waitForTimeout(900);
+    check("kept sale: the page that is leaving did not take the kept sale", (await page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_kept_sale") || "null")).catch(() => "gone")) !== null);
+    await page.waitForURL((u) => u.href.startsWith(ROOT + "?next=sales"), { timeout: 5000 }).catch(() => {});
+    check("kept sale: with the shared session gone the page leaves for the home page", page.url().startsWith(ROOT + "?next=sales"), page.url());
+    check("kept sale: and the sale is still in the tab for the way back", (await page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_kept_sale") || "null"))) !== null);
     await ctx.close();
   });
 

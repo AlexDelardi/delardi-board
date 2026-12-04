@@ -572,7 +572,7 @@ function showCode(title, code, own) {
   const seen = new MutationObserver(() => {
     if (host.isConnected) return;
     seen.disconnect();
-    if (!S.locked) lockDown();
+    if (!S.locked) lockDown("passcode");
   });
   seen.observe(document.body, { childList: true });
 }
@@ -783,12 +783,12 @@ function renderHeader() {
 }
 
 /* -------------------------------------------------------------------- gate */
-function renderGate() {
+function renderGate(why) {
   if (!S.locked) return;
-  if (kitHubGate("access")) return;                // signing in is the home page's job (ui/hub.js)
+  if (kitHubGate("access", why)) return;                // signing in is the home page's job (ui/hub.js)
 }
 // Drop the token and hand over to the home page's sign-in. Nobody's details, and no passcode, stay in memory or on screen.
-function lockDown() {
+function lockDown(why) {
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
@@ -798,7 +798,7 @@ function lockDown() {
   kitCloseMenus();
   document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
   $("#app").innerHTML = "";
-  renderGate();
+  renderGate(why);
 }
 function lockNow() { lockDown(); toast(tr("Locked.")); }
 

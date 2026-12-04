@@ -497,7 +497,11 @@ function renderAll() {
   ROUTES[r.name](main, r.arg);
 }
 function restoreSession() {
-  kitHubAdopt("sales", SESSION_KEY, { crmKey: CRM_KEY, idleKey: ACTIVE_KEY, active: activeNow, leaving: keepSale });          // the home page's sign-in, taken as this tool's own (ui/hub.js)
+  // the home page's sign-in, taken as this tool's own (ui/hub.js). With the hub on and no shared session the page is
+  // already leaving for the home page: the tab's own token is not used, and the kept sale is not taken (it must be
+  // there when the person comes back).
+  const adopted = kitHubAdopt("sales", SESSION_KEY, { crmKey: CRM_KEY, idleKey: ACTIVE_KEY, active: activeNow, leaving: keepSale });
+  if (kitHubOn() && !adopted) return false;
   try {
     const s = JSON.parse(sstore(SESSION_KEY) || "null");
     if (!s || !s.token || new Date(s.expires_at).getTime() <= Date.now()) return false;

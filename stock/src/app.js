@@ -272,7 +272,7 @@ async function api(action, body, opts) {
     clearTimeout(timer);
   }
   if (!res.ok) {
-    // A lost session locks the page; the filters on screen are kept.
+    // A lost session locks the page; the page hands over to the home page's sign-in and the filters on screen are gone with it.
     if (res.status === 401) lockDown();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
@@ -477,7 +477,7 @@ function lockDown() {
   clearTimeout(S.qTimer);
   for (const k of Object.keys(S.priceTimers)) clearTimeout(S.priceTimers[k]);
   S.priceTimers = {};
-  // Nothing from the session stays in memory; the filters do.
+  // Nothing from the session stays in memory (the page is on its way to the home page, so the filters go too).
   S.imp = null;                                    // import.js: no file, preview or pending Load crosses a lock
   { const h = $("#screen-import"); if (h) h.innerHTML = ""; }                    // nor stays on screen
   S.rv = null; S.reviewCount = null;
@@ -497,8 +497,8 @@ function lockDown() {
 function lockNow() { lockDown(); toast(tr("Locked.")); }
 
 /* --------------------------------------------------------------- idle lock
-   Touch devices only: an iPad left on the counter for 15 minutes asks for the
-   passcode again. The filters on screen are kept. */
+   Touch devices only: an iPad left on the counter for 15 minutes is sent to
+   the home page's sign-in; the page is left, so the filters on screen are not kept. */
 let lastActive = Date.now(), lastSaved = 0;
 function markActive() {
   lastActive = Date.now();

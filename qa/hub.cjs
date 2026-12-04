@@ -230,6 +230,32 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     check("an address as next is still never followed", r === "", r);
   });
 
+  await run("home why", async () => {
+    // a tool says why the session ended with a fixed flag; the home page turns known flags into a sentence
+    const w = world();
+    let { ctx, page } = await open(browser, w, "?next=access&why=passcode");
+    await page.waitForSelector("#signin:not([hidden])");
+    check("why=passcode: the home page asks to sign in with the new passcode, above the field", (await page.textContent("#notice")) === "Sign in with your new passcode." && !(await page.$eval("#notice", (n) => n.hidden)), await page.textContent("#notice"));
+    check("why=passcode: the address is tidied", !page.url().includes("why="), page.url());
+    await ctx.close();
+    ({ ctx, page } = await open(browser, w, "?why=passcode", { lang: "ru" }));
+    await page.waitForSelector("#signin:not([hidden])");
+    check("RU why=passcode: «Войдите с новым кодом доступа.»", (await page.textContent("#notice")) === "Войдите с новым кодом доступа.", await page.textContent("#notice"));
+    await ctx.close();
+    for (const bad of ["why=evil", "why=constructor", "why=%3Cb%3E", "why=passcodes", "why=__proto__"]) {
+      ({ ctx, page } = await open(browser, w, "?" + bad));
+      await page.waitForSelector("#signin:not([hidden])");
+      check("unknown flag (" + bad + "): nothing is shown", await page.$eval("#notice", (n) => n.hidden && n.textContent === ""), await page.textContent("#notice"));
+      await ctx.close();
+    }
+    // the shared code puts only a flag from its fixed list into the address
+    ({ ctx, page } = await open(browser, w, "access/blank.html"));
+    await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__q = (why) => kitHubNext('access', why);" });
+    const q = await page.evaluate(() => [window.__q("passcode"), window.__q("evil"), window.__q("<b>"), window.__q()]);
+    check("hub.js: the hand-over adds why only for a flag in its list", q.join("|") === "next=access&why=passcode|next=access|next=access|next=access", q.join("|"));
+    await ctx.close();
+  });
+
   await run("home idle and tabs", async () => {
     const w = world();
     const old = String(Date.now() - 16 * 60000);
@@ -365,6 +391,11 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     await clock(page);
     await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('stock', 'stock_session', { leaving: () => { sessionStorage.setItem('__left', 'kept'); } });" });
     check("still here: adopting the session is the server's last word, no touch is sent for it", touches() === 0, w.calls.map((c) => c.action));
+    // a second tab of the same browser adopts the session at minute 0, before the first tab's touch
+    const page2 = await ctx.newPage();
+    await page2.goto(BASE + "stock/blank.html?season=off");
+    await clock(page2);
+    await page2.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('stock', 'stock_session', {});" });
     await page.evaluate(() => { window.__skew = 4; });
     await key(page); await page.waitForTimeout(150);
     check("still here: input 4 minutes after the last word sends nothing", touches() === 0);
@@ -374,14 +405,10 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     await page.evaluate(() => { window.__skew = 6.5; });
     await key(page); await page.waitForTimeout(150);
     check("still here: more input right after sends no second one", touches() === 1);
-    // a second tab, same browser: the touch time is shared
-    const page2 = await ctx.newPage();
-    await page2.goto(BASE + "stock/blank.html?season=off");
-    await clock(page2); await page2.evaluate(() => { window.__skew = 6.5; });
-    await page2.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('stock', 'stock_session', {});" });
+    // the second tab knows only minute 0 itself: the touch at minute 6 is known to it only through the shared time
     await page2.evaluate(() => { window.__skew = 9; });
-    await key(page2); await page2.waitForTimeout(150);
-    check("still here: a second tab of the same browser does not send its own", touches() === 1, touches());
+    await key(page2); await page2.waitForTimeout(250);
+    check("still here: a second tab (adopted at minute 0) does not send its own at minute 9: the touch time is shared", touches() === 1, touches());
     await page2.close();
     // answers that change nothing
     const calm = async (label, setup, skew) => {
@@ -406,6 +433,20 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     await page.waitForURL((u) => u.pathname === "/delardi-board/", { timeout: 5000 }).catch(() => {});
     check("still here: a 401 ends the session and goes to the home page with the tool and the place", sent.length === 1 && sent[0].includes("?next=stock&at=%23%2Fpiece%2Fzz1"), sent);
     check("still here: a 401 clears the shared session and the tool's own is told it is leaving", (await stored(page)) === null && (await page.evaluate(() => sessionStorage.getItem("__left"))) === "kept");
+    await ctx.close();
+  });
+
+  await run("still here future stamp", async () => {
+    // a last-touch time in the future (the clock was ahead, then corrected) counts as no value
+    const w = world(); const sd = seed(w, "rep");
+    const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+    let asked = 0;
+    ctx.on("request", (rq) => { if (rq.url() === HUB && /"action":"touch"/.test(rq.postData() || "")) asked++; });
+    await page.evaluate(() => { window.__real = Date.now.bind(Date); window.__skew = 0; Date.now = () => window.__real() + window.__skew * 60000; });
+    await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('stock', 'stock_session', {});" });
+    await page.evaluate(() => { localStorage.setItem("delardi_last_touch", String(Date.now() + 3600e3)); kitHubTouchAt = Date.now() + 3600e3; window.__skew = 6; });
+    await page.keyboard.press("a"); await page.waitForTimeout(250);
+    check("still here: a stored touch time in the future counts as stale, so the signal is still sent", asked === 1, asked);
     await ctx.close();
   });
 

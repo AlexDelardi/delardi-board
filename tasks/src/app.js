@@ -820,8 +820,8 @@ function lockDown() {
 function lockNow() { lockDown(); toast(tr("Locked.")); }
 
 /* --------------------------------------------------------------- idle lock
-   Touch devices only: an iPad left on the counter for 15 minutes asks for the
-   passcode again. The filters on screen are kept. */
+   Touch devices only: an iPad left on the counter for 15 minutes is sent to
+   the home page's sign-in; the page is left, so the filters on screen are not kept. */
 let lastActive = Date.now(), lastSaved = 0;
 function markActive() {
   lastActive = Date.now();

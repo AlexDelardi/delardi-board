@@ -239,7 +239,7 @@ async function api(action, body) {
     clearTimeout(timer);
   }
   if (!res.ok) {
-    // A lost session locks the page; the filters on screen are kept.
+    // A lost session locks the page and hands over to the home page's sign-in (the filters on screen go with the page).
     if (res.status === 401) lockDown();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
@@ -318,7 +318,7 @@ async function api(action, body) {
     clearTimeout(timer);
   }
   if (!res.ok) {
-    // A lost session locks the page; the filters on screen are kept.
+    // A lost session locks the page and hands over to the home page's sign-in (the filters on screen go with the page).
     if (res.status === 401) lockDown();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
@@ -566,8 +566,8 @@ function lockDown() {
 function lockNow() { lockDown(); toast(tr("Locked.")); }
 
 /* --------------------------------------------------------------- idle lock
-   Touch devices only: an iPad left on the counter for 15 minutes asks for the
-   passcode again. The filters on screen are kept. */
+   Touch devices only: an iPad left on the counter for 15 minutes is sent to
+   the home page's sign-in; the page is left, so the filters on screen are not kept. */
 let lastActive = Date.now(), lastSaved = 0;
 function markActive() {
   lastActive = Date.now();

@@ -17,6 +17,12 @@ function check(name, ok, detail) {
   (ok ? pass++ : fail++);
   results.push((ok ? "PASS " : "FAIL ") + name + (detail !== undefined && !ok ? "  → " + (typeof detail === "string" ? detail : JSON.stringify(detail)) : ""));
 }
+// The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
+function recordGates(html) {
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool); (window.__whys = window.__whys || []).push(why);");
+  if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
+  return out;
+}
 async function setup(browser, viewport, opts = {}) {
   if (opts.keep !== true) mock.reset();
   const ctx = await browser.newContext({ viewport, locale: "en-GB", hasTouch: !!opts.touch, isMobile: !!opts.touch });
@@ -27,7 +33,7 @@ async function setup(browser, viewport, opts = {}) {
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
   // The single sign-in (ui/hub.js) is off here: the page starts from a session seeded in the tab (login below), and every
   // call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
-  const html = BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>").replace("function kitHubGate(tool) {", "function kitHubGate(tool) { (window.__gates = window.__gates || []).push(tool);");
+  const html = recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
   await page.route("**/*", async (r) => {
     const u = r.request().url();
     if (u.startsWith("data:")) return r.continue();
@@ -233,6 +239,7 @@ async function shot(page, name, full) {
     check("own passcode: it says they are signed out and must note it", /your own passcode/.test(await page.textContent("#code-note")));
     await page.click("#code-ok");
     await handedOver(page);
+    check("own passcode: the hand-over says why with the fixed flag, so the home page can say it", (await page.evaluate(() => window.__whys)).join() === "passcode");
     check("own passcode: closing hands over to the home page's sign-in", (await gates(page)).join() === "access" && !(await page.content()).includes(own) && (await page.$eval("#app", (a) => a.children.length)) === 0);
     check("own passcode: no errors", errors.length === 0, errors.join(" | "));
     await ctx.close();

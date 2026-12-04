@@ -11,11 +11,17 @@ const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/catalogue-api
 let pass = 0, fail = 0;
 const ok = (cond, name, extra) => { if (cond) { pass++; } else { fail++; console.log("FAIL", name, extra === undefined ? "" : JSON.stringify(extra)); } };
 
+// The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
+function recordGates(html) {
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool);");
+  if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
+  return out;
+}
 async function open(browser, opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 900 }, hasTouch: !!opts.touch, isMobile: !!opts.mobile, locale: opts.locale || "en-GB" });
   // The single sign-in (ui/hub.js) is off here: the page starts from a session kept on the device (unlock below), and
   // every call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
-  const html = BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>").replace("function kitHubGate(tool) {", "function kitHubGate(tool) { (window.__gates = window.__gates || []).push(tool);");
+  const html = recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
   await ctx.route(PAGE + "**", (route) => {
     const rel = decodeURIComponent(new URL(route.request().url()).pathname.slice(new URL(PAGE).pathname.length));
     if (rel === "" || rel === "index.html") return route.fulfill({ status: 200, contentType: "text/html", body: html });

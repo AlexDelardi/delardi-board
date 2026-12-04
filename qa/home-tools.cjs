@@ -40,7 +40,7 @@ ok(home.includes('<a class="tool" href="access/" data-tool="access" hidden>') &&
 // the single sign-in (ui/hub.js) is carried by the home page and by every tool, the same text everywhere
 const hub = fs.readFileSync(path.join(root, 'ui/hub.js'), 'utf8').trim();
 for (const id of ['', ...ids, 'access']) ok(fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes(hub), (id || 'home page') + ' carries ui/hub.js as it is in the repository');
-for (const id of [...ids, 'access']) ok(fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes('kitHubGate("' + id + '")') && fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes('kitHubAdopt("' + id + '"'), id + ' hands its sign-in to the home page');
+for (const id of [...ids, 'access']) ok(fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes('kitHubGate("' + id + '"') && fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes('kitHubAdopt("' + id + '"'), id + ' hands its sign-in to the home page');
 // every tool carries the shared switcher, so any tool is one tap from any other
 for (const id of ids) {
   const page = fs.readFileSync(path.join(root, id, 'index.html'), 'utf8');

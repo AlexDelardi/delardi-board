@@ -1212,8 +1212,8 @@ function lockDown() {
 function lockNow() { lockDown(); toast(tr("Locked.")); }
 
 /* --------------------------------------------------------------- idle lock
-   Touch devices only: an iPad left on the counter for 15 minutes asks for the
-   passcode again. The filters on screen are kept. */
+   Touch devices only: an iPad left on the counter for 15 minutes is sent to
+   the home page's sign-in; the page is left, so the filters on screen are not kept. */
 let lastActive = Date.now(), lastSaved = 0;
 function markActive() {
   lastActive = Date.now();
@@ -1238,7 +1238,7 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
    so every tab on the device shares it; Lock, 8 hours, or 15 idle minutes on a touch device end it everywhere.
    A tool calls two things:
      kitHubAdopt(tool, key, opts)  at start: take the shared session as the tool's own, or go to the home page to sign in;
-     kitHubGate(tool)              where the tool is locked: go to the home page instead (the tools have no passcode card).
+     kitHubGate(tool, why)         where the tool is locked (why: an optional fixed flag, see KIT_HUB_WHY): go to the home page instead (the tools have no passcode card).
    While the person works, the page also tells hub-api "still here" (touch), at most once every 5 minutes per browser.
    When the server says the session is over, the page goes to the home page with the place it was at (the address
    hash), and the home page brings the person back to that place after signing in.
@@ -1300,7 +1300,9 @@ function kitHubTouched() {
 // The page address to come back to: the part after '#', kept as it is. Empty when there is none.
 function kitHubAt() { return location.hash && location.hash.length > 1 ? '&at=' + encodeURIComponent(location.hash) : ''; }
 // "next=<tool>" for the home page, with the place to come back to.
-function kitHubNext(tool) { return 'next=' + tool + kitHubAt(); }
+// why: a fixed flag the home page turns into a sentence (never free text); anything not in the list is dropped.
+const KIT_HUB_WHY = ['passcode'];
+function kitHubNext(tool, why) { return 'next=' + tool + kitHubAt() + (KIT_HUB_WHY.indexOf(why) >= 0 ? '&why=' + why : ''); }
 // The person is working: remember it for the idle lock, and tell the server the session is still in use when it has
 // not heard for 5 minutes (this tab or any other: the time is shared). Only the server's 401 ends the session; no
 // connection, an older service that does not know "touch" (400), 403, 429 or 5xx change nothing.
@@ -1313,7 +1315,9 @@ function kitHubActive() {
   if (!s) return;
   kitHubSet(KIT_HUB_ACTIVE, String(now));
   if (!kitHubTool || !s.token || !(new Date(s.expires_at).getTime() > now)) return;
-  const last = Math.max(kitHubTouchAt, Number(kitHubGet(KIT_HUB_TOUCH) || 0));
+  // A time in the future (the device clock was ahead and was then corrected) is no value: it must not stall the signal.
+  const seen = function (t) { return t > 0 && t <= now ? t : 0; };
+  const last = Math.max(seen(kitHubTouchAt), seen(Number(kitHubGet(KIT_HUB_TOUCH) || 0)));
   if (now - last < KIT_HUB_TOUCH_MIN * 60000) return;
   kitHubTouched();                                  // claimed before the answer, so other tabs do not send theirs
   const tool = kitHubTool;
@@ -1389,13 +1393,13 @@ function kitHubAdopt(tool, key, opts) {
 // The tool is locked (no session, or its API refused it). → true: the home page takes over (the tool draws
 // nothing). The home page's API says which case it is: the person has no access to this tool (they stay signed in and
 // are told so), or the session is over or was locked (signed out everywhere, sign in again and come back).
-function kitHubGate(tool) {
+function kitHubGate(tool, why) {
   if (!kitHubOn()) return false;
   if (!kitHubTool) kitHubTool = tool;
   kitHubCover();
   if (kitHubLeaving) return true;
   const h = kitHubRead();
-  if (!h) { kitHubClear(); kitHubHome(kitHubNext(tool)); return true; }
+  if (!h) { kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
   kitHubCall('me', { token: h.token }).then(function (r) {
     if (r.status === 0) { kitHubHome(''); return; }              // no connection: the home page says so
     if (r.status === 200 && r.data.tools && !r.data.tools[tool]) {
@@ -1403,7 +1407,7 @@ function kitHubGate(tool) {
       kitHubHome('denied=' + tool);
       return;
     }
-    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool)); };
+    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, why)); };
     if (r.status === 200) kitHubCall('lock', { token: h.token }).then(done); else done();
   });
   return true;

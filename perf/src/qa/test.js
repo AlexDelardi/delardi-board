@@ -19,6 +19,12 @@ function check(name, ok, detail) {
 const BUILT = fs.readFileSync(HTML_FILE, "utf8");
 const norm = (s) => String(s || "").replace(/[\s  ]+/g, " ").trim();
 
+// The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
+function recordGates(html) {
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool);");
+  if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
+  return out;
+}
 async function setup(browser, viewport, opts = {}) {
   mock.reset();
   const ctx = await browser.newContext({ viewport, locale: "en-GB", acceptDownloads: false });
@@ -29,7 +35,7 @@ async function setup(browser, viewport, opts = {}) {
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
   // The single sign-in (ui/hub.js) is off here: the page starts from a session seeded in the tab (login below), and every
   // call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
-  const html = BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>").replace("function kitHubGate(tool) {", "function kitHubGate(tool) { (window.__gates = window.__gates || []).push(tool);");
+  const html = recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
   await page.route("**/*", async (r) => {
     const u = r.request().url();
     if (u.startsWith("data:")) return r.continue();
@@ -91,10 +97,11 @@ async function shot(page, name, full) {
     await login(page, "floor");
     await handedOver(page);
     check("gate: someone without the right is handed to the home page, which tells it, and nothing is drawn", await page.evaluate(() => document.querySelector("#app").children.length === 0) && (await gates(page)).join() === "perf");
+    mock.calls.length = 0;                           // from here on, only what the page asks as it starts with a good session
     await login(page, "demo");
     await loaded(page);
     check("gate: opens on the last month with tickets", (await page.textContent("#screen-month .title")).trim() === "October 2031" && callsOf("month").pop().month === "2031-10");
-    check("gate: asks span then the month, nothing else", mock.calls.slice(-3).map((c) => c.action).join() === "ping,span,month", mock.calls.map((c) => c.action).join());
+    check("gate: asks span then the month, nothing else", mock.calls.map((c) => c.action).join() === "ping,span,month", mock.calls.map((c) => c.action).join());
     check("header: tool name, tabs, picker, who is in", norm(await page.textContent(".kit-head")).includes("Performance") && (await page.$$eval(".kit-tab", (ns) => ns.map((n) => n.textContent.trim()))).join("|") === "Month|Year|Brands|Incentive|Inputs"
       && norm(await page.textContent(".kit-staff")) === "Demo Director" && !!(await page.$("#month-select")));
     check("gate: no foreign request, no script errors", foreign.length === 0 && errors.length === 0, foreign.concat(errors).join(" | "));
