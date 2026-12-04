@@ -243,7 +243,7 @@ commit, push. GitHub Pages redeploys within a minute or two.
 there, rebuild, run the checks (`node qa/test.js`), then commit both. See
 `crm/src/README.md` and `catalogue/src/README.md`.
 
-## If the board will not load
+## If the tools will not load
 
 Free Supabase projects pause after about a week of low activity. The daily
 keep-alive workflow in `.github/workflows/keepalive.yml` normally prevents it.
