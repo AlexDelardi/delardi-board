@@ -109,7 +109,12 @@ function str(v: unknown, max: number): string | null {
   return s ? s.slice(0, max) : null;
 }
 
+const MSG_NOT_VALID = "Sign in to continue.";
+const MSG_EXPIRED = "Your session has expired. Sign in again.";
+
 // ===== BEGIN shared sign-in block (the same text in every tool service; change all copies together) =====
+// Needs from the file around it: str(), rpc(), HttpErr, MSG_NOT_VALID, MSG_EXPIRED. It builds its own CORS header set
+// (corsFor), so no CORS constant is needed.
 // Pages we answer: only our own tools pages. A browser from anywhere else gets a refusal before anything is read.
 const ALLOWED_ORIGINS = ["https://alexdelardi.github.io"];
 
@@ -128,36 +133,43 @@ function corsFor(req: Request): Record<string, string> {
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
   };
-  if (originOf(req) === "ours") {
-    h["Access-Control-Allow-Origin"] = req.headers.get("origin")!;
-    h["Vary"] = "Origin";
-  }
+  if (originOf(req) === "ours") h["Access-Control-Allow-Origin"] = req.headers.get("origin")!;
   return h;
+}
+
+// The caller's network address as the platform's edge saw it: cf-connecting-ip when present, else the first entry of
+// x-forwarded-for. Anything that is not a plain IPv4 or IPv6 address (a label, junk, something very long) becomes
+// "unknown", so a caller cannot pick the name its tries are counted under.
+function clientIp(req: Request): string {
+  const raw = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "";
+  const ip = raw.trim();
+  if (ip.length > 45) return "unknown";
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  if (v4) return v4.slice(1).every((n) => Number(n) <= 255) ? ip : "unknown";
+  if (/^[0-9a-fA-F:]+$/.test(ip) && (ip.match(/:/g) ?? []).length >= 2) return ip;
+  return "unknown";
 }
 
 // The session check, done by the database (ses_check): unknown token, or a session past its end or idle too long, is
 // refused with 401. Also counts as the person being active.
 async function sessionOf(token: unknown, tool: string): Promise<{ name: string; expires_at: string }> {
   const t = str(token, 100);
-  if (!t || t.length < 20) throw new HttpErr(401, "Sign in to continue.");
+  if (!t || t.length < 20) throw new HttpErr(401, MSG_NOT_VALID);
   const r = await rpc("ses_check", { p_token: t, p_tool: tool });
   if (r?.ok === true && typeof r.name === "string") return { name: r.name, expires_at: r.expires_at as string };
-  if (r?.reason === "expired" || r?.reason === "idle") throw new HttpErr(401, "Your session has expired. Sign in again.");
-  throw new HttpErr(401, "Sign in to continue.");
+  if (r?.reason === "expired" || r?.reason === "idle") throw new HttpErr(401, MSG_EXPIRED);
+  throw new HttpErr(401, MSG_NOT_VALID);
 }
 // ===== END shared sign-in block =====
 
 
 // --------------------------------------------------------------- session mgmt
-function clientIp(req: Request) {
-  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-}
-
 
 const del = (path: string) => db(path, { method: "DELETE", headers: { Prefer: "return=minimal" } });
 
-const SIGN_IN = "Sign in to continue.";
+const SIGN_IN = MSG_NOT_VALID;
 const OPEN_FROM_PAGE = "Open the tools from the Delardi tools page.";
 const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
 
@@ -187,7 +199,8 @@ async function handle(req: Request, body: Record<string, unknown>) {
 
   if (action === "unlock") {
     // Sign-in is only for our own pages. Then the wrong-try gate is asked before the passcode is looked at; if the
-    // database cannot answer, sign-in fails (the rpc error) and does not go on without the gate.
+    // database cannot answer, sign-in fails (the rpc error) and does not go on without the gate. The gate reserves the
+    // try as a wrong one; if the lookup below fails, it stays counted as wrong.
     if (originOf(req) !== "ours") throw new HttpErr(403, OPEN_FROM_PAGE);
     const ip = clientIp(req);
     const gate = await rpc("ses_gate", { p_ip: ip });
@@ -200,7 +213,7 @@ async function handle(req: Request, body: Record<string, unknown>) {
     // The person is found by board_users.signin_hash, a name only this function knows.
     const matches = await select(`board_users?signin_hash=eq.${hash}&active=is.true&select=name`);
     const user = matches?.[0];
-    await rpc("ses_record", { p_ip: ip, p_ok: !!user });
+    await rpc("ses_record", { p_try: gate.try, p_ok: !!user });
     if (!user) throw new HttpErr(401, "That passcode is not right.");
     const tools = await toolsOf(user.name);
     const raw = new Uint8Array(32);

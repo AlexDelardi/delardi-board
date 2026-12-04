@@ -11,7 +11,7 @@ const OURS = "https://alexdelardi.github.io";
 const ALL = { sales: true, stock: true, crm: true, catalogue: true, tasks: true, perf: true, access: true, crm_edit: true, catalogue_manage: true };
 function world() {
   const w = { users: [{ name: "Zz Boss", hash: sha("boss-code"), active: true }, { name: "Zz Rep", hash: sha("rep-code"), active: true }, { name: "Zz Gone", hash: sha("gone-code"), active: false }],
-    tools: { "Zz Boss": ALL, "Zz Rep": Object.assign({}, ALL, { stock: false, perf: false, access: false }) }, sessions: [], attempts: [], rpc: [], handler: null, col: "signin_hash", asked: [], reqs: [], gate: null, check: null, records: [], calls: 0 };
+    tools: { "Zz Boss": ALL, "Zz Rep": Object.assign({}, ALL, { stock: false, perf: false, access: false }) }, sessions: [], rpc: [], handler: null, asked: [], reqs: [], gate: null, check: null, records: [], tries: [], calls: 0 };
   const res = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => (body === undefined ? "" : JSON.stringify(body)) });
   w.fetch = async (url, init = {}) => {
     const u = new URL(url), p = u.pathname.replace("/rest/v1/", ""), q = u.searchParams, body = init.body ? JSON.parse(init.body) : null;
@@ -32,18 +32,22 @@ function world() {
       w.rpc.push({ fn: "ses_gate", args: body });
       if (w.gate === "error") return res(500, { message: "boom" });
       if (w.gate) return res(200, w.gate);
-      return res(200, w.records.filter((r) => r.p_ip === body.p_ip && !r.p_ok).length >= 10 ? { allowed: false, scope: "address" } : { allowed: true });
+      // a try is reserved as wrong the moment it is let in; ten reserved-and-unsettled-or-wrong tries pause the address
+      if (w.tries.filter((t) => t.ip === body.p_ip && !t.ok).length >= 10) return res(200, { allowed: false, scope: "address" });
+      const t = { id: 1000 + w.tries.length, ip: body.p_ip, ok: false }; w.tries.push(t);
+      return res(200, { allowed: true, try: t.id });
     }
-    if (p === "rpc/ses_record") { w.rpc.push({ fn: "ses_record", args: body }); w.records.push(body); return res(204); }
-    // the people table has one column for the passcode check (w.col); asking by any other name is an error, as in PostgREST
-    if (p === "board_users" && (q.get("signin_hash") || q.get("passcode_hash"))) {
-      w.asked.push(q.get("signin_hash") ? "signin_hash" : "passcode_hash");
-      if (!q.get(w.col)) return res(400, { code: "42703", message: "column does not exist" });
-      return res(200, w.users.filter((x) => "eq." + x.hash === q.get(w.col) && x.active));
+    if (p === "rpc/ses_record") {
+      w.rpc.push({ fn: "ses_record", args: body }); w.records.push(body);
+      const t = w.tries.find((x) => x.id === body.p_try); if (t && body.p_ok) t.ok = true;
+      return res(204);
+    }
+    // the passcode lookup: only by signin_hash
+    if (p === "board_users" && q.get("signin_hash")) {
+      w.asked.push("signin_hash");
+      return res(200, w.users.filter((x) => "eq." + x.hash === q.get("signin_hash") && x.active));
     }
     if (p === "board_users") return res(200, [{ name: "x" }]);
-    if (p === "auth_attempts" && init.method === "POST") { w.attempts.push(body); return res(201); }
-    if (p === "auth_attempts") return res(200, w.attempts.filter((a) => !a.ok && "eq." + a.ip === q.get("ip")).map((_, i) => ({ id: i })));
     if (p === "editor_sessions" && init.method === "POST") { w.sessions.push(body); return res(201); }
     if (p === "editor_sessions" && init.method === "DELETE") { w.sessions = w.sessions.filter((s) => !("eq." + s.token === q.get("token") && q.get("shared") === "is.true" && s.shared)); return res(204); }
     if (p === "editor_sessions") return res(200, w.sessions.filter((s) => "eq." + s.token === q.get("token")));
@@ -59,6 +63,8 @@ function world() {
     const r = await w.handler(new Request("https://x/functions/v1/hub-api", { method: "POST", headers, body: JSON.stringify(body) }));
     w.last = r; return [r.status, await r.json()];
   };
+  // a request with exactly the headers and body the test gives
+  w.raw = async (method, headers, text) => { const r = await w.handler(new Request("https://x/functions/v1/hub-api", { method, headers, body: text })); w.last = r; return r; };
   return w;
 }
 (async () => {
@@ -66,7 +72,7 @@ function world() {
   let [st, d] = await w.post({ action: "health" });
   check("health answers", st === 200 && d.ok === true, d);
   [st, d] = await w.post({ action: "unlock", passcode: "nope" });
-  check("unlock: a wrong passcode is refused and counted", st === 401 && w.records.length === 1 && w.records[0].p_ok === false && w.sessions.length === 0, d);
+  check("unlock: a wrong passcode is refused and counted", st === 401 && w.records.length === 1 && w.records[0].p_ok === false && w.records[0].p_try === w.tries[0].id && w.sessions.length === 0, d);
   [st, d] = await w.post({ action: "unlock", passcode: "gone-code" });
   check("unlock: a switched-off login is refused like a wrong passcode", st === 401 && /not right/.test(d.error) && w.sessions.length === 0, d);
   [st, d] = await w.post({ action: "unlock", passcode: "rep-code" }, "10.0.0.9");
@@ -119,10 +125,9 @@ function world() {
   check("unlock: another address is not affected", st === 200, d);
   [st, d] = await w.post({ action: "nonsense", token: d.token });
   check("an unknown action is refused", st === 400, d);
-  // the passcode is looked up under the new column name only
   w = world();
   [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
-  check("unlock: looks the person up by signin_hash only, no fallback", st === 200 && w.asked.join() === "signin_hash", w.asked.join());
+  check("unlock: looks the person up by signin_hash", st === 200 && w.asked.join() === "signin_hash", w.asked.join());
   // ---- session check, wrong-try gate and page origin (database rules ses_check / ses_gate / ses_record)
   w = world();
   [st, d] = await w.post({ action: "health" }, null, null);
@@ -131,14 +136,18 @@ function world() {
   [st, d] = await w.post({ action: "health" }, null, "https://evil.example");
   check("origin: a foreign origin is refused and the database is not touched", st === 403 && d.error === "Open the tools from the Delardi tools page." && w.calls === 0, [d, w.calls]);
   check("origin: the refusal names no allowed origin", !w.last.headers.get("access-control-allow-origin"));
+  check("origin: the refusal still says Vary: Origin", w.last.headers.get("vary") === "Origin");
+  [st, d] = await w.post({ action: "health" }, null, null);
+  check("origin: an answer to a request with no origin says Vary: Origin and names no origin", w.last.headers.get("vary") === "Origin" && !w.last.headers.get("access-control-allow-origin"));
   let r2 = await w.handler(new Request("https://x/", { method: "OPTIONS", headers: { origin: "https://evil.example" } }));
   check("origin: OPTIONS from a foreign origin is refused", r2.status === 403 && !r2.headers.get("access-control-allow-origin"));
   r2 = await w.handler(new Request("https://x/", { method: "OPTIONS", headers: { origin: OURS } }));
-  check("origin: OPTIONS from our page is answered with that origin", r2.status === 200 && r2.headers.get("access-control-allow-origin") === OURS && r2.headers.get("vary") === "Origin");
+  check("origin: OPTIONS from our page is answered with that origin", r2.status === 200 && r2.headers.get("access-control-allow-origin") === OURS && r2.headers.get("vary") === "Origin"
+    && r2.headers.get("access-control-allow-methods") === "POST, OPTIONS" && r2.headers.get("access-control-allow-headers") === "authorization, x-client-info, apikey, content-type");
   w = world();
   [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
-  check("unlock: right passcode from our page is recorded as ok and answers with our origin", st === 200 && w.records.length === 1 && w.records[0].p_ok === true && w.last.headers.get("access-control-allow-origin") === OURS && w.last.headers.get("vary") === "Origin", [d, w.records]);
-  check("unlock: the gate is asked first with the address, the session carries last_tool home", w.rpc[0].fn === "ses_gate" && w.rpc[0].args.p_ip === "10.0.0.1" && w.sessions[0].last_tool === "home", w.rpc[0]);
+  check("unlock: right passcode from our page is recorded as ok and answers with our origin", st === 200 && w.records.length === 1 && w.records[0].p_ok === true && w.records[0].p_try === w.tries[0].id && w.last.headers.get("access-control-allow-origin") === OURS && w.last.headers.get("vary") === "Origin", [d, w.records]);
+  check("unlock: the gate is asked first with the address, the session carries last_tool home", w.rpc[0].fn === "ses_gate" && w.rpc[0].args.p_ip === "10.0.0.1" && w.rpc[w.rpc.length - 1].fn !== "ses_gate" && w.sessions[0].last_tool === "home", w.rpc[0]);
   w = world();
   [st, d] = await w.post({ action: "unlock", passcode: "boss-code" }, null, null);
   check("unlock: no origin is refused", st === 403 && w.sessions.length === 0 && w.calls === 0, d);
@@ -171,6 +180,36 @@ function world() {
   await w.post({ action: "me", token: tk }); await w.post({ action: "open", token: tk, tool: "sales" }); await w.post({ action: "lock", token: tk });
   check("no action reads auth_attempts or looks a session up by token; only the insert and lock touch sessions",
     w.reqs.every((q) => q.p !== "auth_attempts" && !(q.p === "editor_sessions" && q.method === "GET")), w.reqs.map((q) => q.method + " " + q.p));
+  // ---- origin table: look-alike and odd origins are refused for every method, before the database is touched
+  for (const o of ["https://alexdelardi.github.io.evil.example", "http://alexdelardi.github.io", "https://ALEXDELARDI.github.io", "https://alexdelardi.github.io/", "null"]) {
+    w = world();
+    const rs = [await w.raw("GET", { origin: o }), await w.raw("OPTIONS", { origin: o }), await w.raw("POST", { origin: o, "content-type": "text/plain" }, "not json")];
+    check("origin " + o + ": GET, OPTIONS and a non-JSON POST are all 403 with no database call and no allow-origin",
+      rs.every((r) => r.status === 403 && !r.headers.get("access-control-allow-origin")) && w.calls === 0, [rs.map((r) => r.status), w.calls]);
+  }
+  // ---- no Origin header: the follow-up actions still work (scripts and the tools' own servers)
+  w = world();
+  [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
+  for (const b of [{ action: "me" }, { action: "touch" }, { action: "open", tool: "sales" }]) {
+    [st, d] = await w.post(Object.assign({ token: w.sessions[0].token }, b), null, null);
+    check(b.action + ": works with no Origin header", st === 200, d);
+  }
+  [st, d] = await w.post({ action: "lock", token: w.sessions[0].token }, null, null);
+  check("lock: works with no Origin header", st === 200 && w.sessions.length === 0, d);
+  // ---- the client address: only a real address is passed on; the caller cannot choose a label
+  const ipSeen = async (headers) => { w = world(); await w.raw("POST", Object.assign({ origin: OURS, "content-type": "application/json" }, headers), JSON.stringify({ action: "unlock", passcode: "nope" })); return w.rpc.find((x) => x.fn === "ses_gate").args.p_ip; };
+  const IPS = [
+    ["cf-connecting-ip wins over x-forwarded-for", { "cf-connecting-ip": "203.0.113.5", "x-forwarded-for": "198.51.100.7" }, "203.0.113.5"],
+    ["x-forwarded-for: first entry", { "x-forwarded-for": "203.0.113.9, 198.51.100.1" }, "203.0.113.9"],
+    ["x-forwarded-for: IPv6", { "x-forwarded-for": "2001:db8::1" }, "2001:db8::1"],
+    ["x-forwarded-for: the word unknown", { "x-forwarded-for": "unknown" }, "unknown"],
+    ["x-forwarded-for: empty", { "x-forwarded-for": "" }, "unknown"],
+    ["x-forwarded-for: junk after an address", { "x-forwarded-for": "1.2.3.4.evil" }, "unknown"],
+    ["x-forwarded-for: number out of range", { "x-forwarded-for": "1.2.3.256" }, "unknown"],
+    ["x-forwarded-for: 200 characters", { "x-forwarded-for": "a".repeat(200) }, "unknown"],
+    ["no address headers", {}, "unknown"],
+  ];
+  for (const [name, h, want] of IPS) { const got = await ipSeen(h); check("address: " + name, got === want, got); }
   const r = await w.handler(new Request("https://x/", { method: "GET" }));
   check("only POST", r.status === 405);
   console.log(`\n${pass} passed, ${fail} failed`);
