@@ -120,6 +120,18 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(len(r.calls), 1)
 
+    def test_clean_tree_check_covers_the_map_and_the_helper(self):
+        asked = []
+
+        def git(cmd, cwd):
+            if cmd[:2] == ["git", "status"]:
+                asked.extend(cmd)
+            return make_git()(cmd, cwd)
+        self.run_main(["one-api"], git=git)
+        self.assertIn("deploy/functions.json", asked)
+        self.assertIn("deploy/deploy.py", asked)
+        self.assertIn("a/api/index.ts", asked)
+
     def test_main_behind_github_refused(self):
         code, r = self.run_main(["one-api"], git=make_git(head="b" * 40))
         self.assertNotEqual(code, 0)

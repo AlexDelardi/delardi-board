@@ -104,9 +104,11 @@ def check_git(git, root, files, force):
     branch = git(["git", "rev-parse", "--abbrev-ref", "HEAD"], root).strip()
     if branch != "main":
         raise DeployError("HEAD is on '%s', not main (use --force to override)" % branch)
-    dirty = git(["git", "status", "--porcelain", "--"] + list(files), root).strip()
+    # the map and this helper decide WHAT is uploaded under a name, so they must be the merged ones too
+    watched = list(files) + ["deploy/functions.json", "deploy/deploy.py"]
+    dirty = git(["git", "status", "--porcelain", "--"] + watched, root).strip()
     if dirty:
-        raise DeployError("uncommitted changes in the function's source files (use --force to override):\n" + dirty)
+        raise DeployError("uncommitted changes in the function's source files or in deploy/ (use --force to override):\n" + dirty)
     # what is deployed must be what is merged: this clone's main has to be the main on GitHub, not an older one
     git(["git", "fetch", "--quiet", "origin", "main"], root)
     here = git(["git", "rev-parse", "HEAD"], root).strip()
