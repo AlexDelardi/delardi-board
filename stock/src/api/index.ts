@@ -2,11 +2,11 @@
 //
 // Same shape as sales-api: this function is the only route between the Stock
 // page and the data, the page holds no database key, and every action but
-// health and unlock needs a session token issued in exchange for a passcode.
+// health needs the session token from the single sign-in on the Delardi tools page.
 //
-//   1. Unlock checks board_users.can_view_stock, and the session it issues
-//      carries can_use_stock and nothing else, so a Stock token opens no other
-//      area and no other area's token opens Stock.
+//   1. The session check is the database's (ses_check, through the shared sign-in block below). This service no longer
+//      takes a passcode of its own: the old unlock action and its wrong-try bookkeeping are gone. The session proves
+//      who the person is; it carries no rights.
 //   2. Rights (view, manage, cost, and the CRM view right) are re-read from
 //      board_users on every call. Without the CRM view right a login sees a
 //      held piece's client by reference only (no name).
@@ -44,6 +44,9 @@
 //
 // v15 — 4 Dec 2026. Reads the new secret key when present, falls back to the legacy key; `health` says which (`key`) and whether Storage answers.
 //
+// v16 — 4 Dec 2026. The session is checked by the database through the shared sign-in block; `unlock` and its wrong-try
+// bookkeeping are removed; the service answers browsers only from our own pages (see the shared block).
+//
 // The source of this function lives in the repository at stock/src/api/index.ts
 // and the contract the page relies on in stock/src/api/README.md. Deploying is
 // the only way it reaches Supabase, so the two are kept identical.
@@ -71,8 +74,6 @@ const PHOTO_BASE = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/`;
 const MAX_PHOTO_BYTES = 2_000_000;
 const MAX_BODY_BYTES = 6_000_000;
 
-const SESSION_HOURS = 8;
-const MAX_FAILS_PER_HOUR = 10;
 const STATES = ["in_transit", "in_stock", "reserved", "booked_out", "damaged", "sold", "not_received"];
 const SETTABLE = ["in_stock", "reserved", "booked_out", "damaged"];
 // Editor mode: the states a login with the edit right can put a piece in by hand, and the fields it can correct.
@@ -86,13 +87,6 @@ const FACET_COLS = ["brand", "state"];
 // What a Colibri load can differ on for a piece we hold (ops_colibri_diffs.field).
 const DIFF_FIELDS = ["price", "size", "barcode", "design"];
 
-const CORS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Max-Age": "86400",
-};
-
 class HttpErr extends Error {
   status: number;
   constructor(status: number, msg: string) {
@@ -101,16 +95,11 @@ class HttpErr extends Error {
   }
 }
 
-function json(body: unknown, status = 200) {
+function json(body: unknown, status = 200, cors: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
-}
-
-async function sha256hex(input: string) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 // ---------------------------------------------------------------- db helpers
@@ -129,9 +118,6 @@ async function db(path: string, init: RequestInit = {}) {
 }
 
 const select = (path: string) => db(path);
-
-const insert = (table: string, row: unknown, prefer = "return=representation") =>
-  db(table, { method: "POST", body: JSON.stringify(row), headers: { Prefer: prefer } });
 
 // The stk_* and ops_* functions refuse bad requests with a plain `raise exception`
 // (SQLSTATE P0001) and a sentence meant for the person at the till; PostgREST
@@ -163,6 +149,63 @@ function str(v: unknown, max: number): string | null {
   const s = String(v).replace(NUL_RE, "").trim();
   return s ? s.slice(0, max) : null;
 }
+
+// What this service says today for a session that is not valid and for one that has expired.
+const MSG_NOT_VALID = "That session is not valid. Enter your passcode again.";
+const MSG_EXPIRED = "Your session has expired. Enter your passcode again.";
+const OPEN_FROM_PAGE = "Open the tools from the Delardi tools page.";
+
+// ===== BEGIN shared sign-in block (the same text in every tool service; change all copies together) =====
+// Needs from the file around it: str(), rpc(), HttpErr, MSG_NOT_VALID, MSG_EXPIRED. It builds its own CORS header set
+// (corsFor), so no CORS constant is needed.
+// Pages we answer: only our own tools pages. A browser from anywhere else gets a refusal before anything is read.
+const ALLOWED_ORIGINS = ["https://alexdelardi.github.io"];
+
+// "ours": the request names one of our pages. "none": no Origin header (a script, not a browser page).
+// "foreign": any other page.
+function originOf(req: Request): "ours" | "none" | "foreign" {
+  const o = req.headers.get("origin");
+  if (!o) return "none";
+  return ALLOWED_ORIGINS.includes(o) ? "ours" : "foreign";
+}
+
+// The answer headers for this request. Only our own pages are named in Access-Control-Allow-Origin; Vary tells caches
+// that the answer depends on the page that asked.
+function corsFor(req: Request): Record<string, string> {
+  const h: Record<string, string> = {
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
+  };
+  if (originOf(req) === "ours") h["Access-Control-Allow-Origin"] = req.headers.get("origin")!;
+  return h;
+}
+
+// The caller's network address as the platform's edge saw it: cf-connecting-ip when present, else the first entry of
+// x-forwarded-for. Anything that is not a plain IPv4 or IPv6 address (a label, junk, something very long) becomes
+// "unknown", so a caller cannot pick the name its tries are counted under.
+function clientIp(req: Request): string {
+  const raw = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "";
+  const ip = raw.trim();
+  if (ip.length > 45) return "unknown";
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  if (v4) return v4.slice(1).every((n) => Number(n) <= 255) ? ip : "unknown";
+  if (/^[0-9a-fA-F:]+$/.test(ip) && (ip.match(/:/g) ?? []).length >= 2) return ip;
+  return "unknown";
+}
+
+// The session check, done by the database (ses_check): unknown token, or a session past its end or idle too long, is
+// refused with 401. Also counts as the person being active.
+async function sessionOf(token: unknown, tool: string): Promise<{ name: string; expires_at: string }> {
+  const t = str(token, 100);
+  if (!t || t.length < 20) throw new HttpErr(401, MSG_NOT_VALID);
+  const r = await rpc("ses_check", { p_token: t, p_tool: tool });
+  if (r?.ok === true && typeof r.name === "string") return { name: r.name, expires_at: r.expires_at as string };
+  if (r?.reason === "expired" || r?.reason === "idle") throw new HttpErr(401, MSG_EXPIRED);
+  throw new HttpErr(401, MSG_NOT_VALID);
+}
+// ===== END shared sign-in block =====
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function uuid(v: unknown, what: string): string {
@@ -270,10 +313,6 @@ async function photoRecorded(pathFull: string): Promise<boolean> {
 }
 
 // --------------------------------------------------------------- session mgmt
-function clientIp(req: Request) {
-  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-}
-
 interface Rights { view: boolean; manage: boolean; edit: boolean; crm: boolean; cost: boolean }
 type Need = "view" | "manage" | "edit" | "cost";
 
@@ -296,20 +335,9 @@ function rightsOf(u: Record<string, unknown>): Rights {
 }
 
 async function requireStock(token: unknown, need?: Need): Promise<Session> {
-  const t = str(token, 100);
-  if (!t || t.length < 20) throw new HttpErr(401, "Enter your passcode to open Stock.");
-  const rows = await select(
-    `editor_sessions?token=eq.${encodeURIComponent(t)}&select=display_name,expires_at,can_use_stock`,
-  );
-  if (!rows?.length) throw new HttpErr(401, "That session is not valid. Enter your passcode again.");
-  const expiresAt = Date.parse(rows[0].expires_at);
-  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
-    throw new HttpErr(401, "Your session has expired. Enter your passcode again.");
-  }
-  // A CRM, board, catalogue or Sales session is not a Stock session.
-  if (!rows[0].can_use_stock) throw new HttpErr(403, NO_ACCESS);
-  // Rights as they stand now, not as they stood at unlock.
-  const name = rows[0].display_name as string;
+  const s = await sessionOf(token, "stock");
+  // Rights as they stand now, not as they stood at sign-in.
+  const name = s.name;
   const users = await select(
     `board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=${RIGHT_COLUMNS}`,
   );
@@ -456,7 +484,7 @@ async function waitingRows() {
 }
 
 // ------------------------------------------------------------------ actions
-async function handle(req: Request, body: Record<string, unknown>) {
+async function handle(body: Record<string, unknown>) {
   const action = str(body.action, 40);
 
   if (action === "health") {
@@ -468,43 +496,6 @@ async function handle(req: Request, body: Record<string, unknown>) {
       await r.body?.cancel();
     } catch { /* storage unreachable or slow (3 s): health still answers */ }
     return { ok: true, key: KEY_KIND, storage };
-  }
-
-  if (action === "unlock") {
-    const ip = clientIp(req);
-    const since = new Date(Date.now() - 3600_000).toISOString();
-    const fails = await select(
-      `auth_attempts?ip=eq.${encodeURIComponent(ip)}&ok=is.false&created_at=gte.${since}&select=id`,
-    );
-    if ((fails?.length ?? 0) >= MAX_FAILS_PER_HOUR) {
-      throw new HttpErr(429, "Too many failed attempts. Try again in an hour.");
-    }
-
-    const supplied = str(body.passcode, 200) ?? "";
-    const hash = await sha256hex(supplied);
-    const matches = await select(
-      `board_users?passcode_hash=eq.${hash}&active=is.true&select=name,${RIGHT_COLUMNS}`,
-    );
-    const user = matches?.[0];
-    await insert("auth_attempts", { ip, ok: !!user }, "return=minimal");
-    if (!user) throw new HttpErr(401, "That passcode is not right.");
-    const rights = rightsOf(user);
-    if (!rights.view) throw new HttpErr(403, NO_ACCESS);
-
-    const raw = new Uint8Array(32);
-    crypto.getRandomValues(raw);
-    const token = [...raw].map((b) => b.toString(16).padStart(2, "0")).join("");
-    const expires = new Date(Date.now() + SESSION_HOURS * 3600_000).toISOString();
-    // A Stock session opens Stock only: every other area's flag is false.
-    await insert("editor_sessions", {
-      token,
-      display_name: user.name,
-      expires_at: expires,
-      can_use_stock: true,
-      can_use_sales: false,
-      can_view_crm: false, can_edit_crm: false, can_view_board: false, can_view_catalogue: false,
-    }, "return=minimal");
-    return { token, name: user.name, expires_at: expires, rights };
   }
 
   if (action === "ping") {
@@ -870,27 +861,30 @@ async function handle(req: Request, body: Record<string, unknown>) {
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+  const cors = corsFor(req);
+  // A page that is not ours gets nothing, not even an answer to the preflight.
+  if (originOf(req) === "foreign") return json({ error: OPEN_FROM_PAGE }, 403, cors);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "Use POST." }, 405, cors);
   // A photo upload is the largest request (two base64 pictures); anything over the cap is refused unread.
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return json({ error: "Too large." }, 413);
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return json({ error: "Too large." }, 413, cors);
 
   let body: Record<string, unknown>;
   try {
     body = await req.json();
     if (body === null || typeof body !== "object" || Array.isArray(body)) {
-      return json({ error: "Body must be a JSON object." }, 400);
+      return json({ error: "Body must be a JSON object." }, 400, cors);
     }
   } catch {
-    return json({ error: "Body must be JSON." }, 400);
+    return json({ error: "Body must be JSON." }, 400, cors);
   }
 
   try {
-    return json(await handle(req, body));
+    return json(await handle(body), 200, cors);
   } catch (err) {
     const status = err instanceof HttpErr ? err.status : 500;
     const message = err instanceof Error ? err.message : "Unexpected error.";
     if (status >= 500) console.error("stock-api failure:", message);
-    return json({ error: status >= 500 ? "Something went wrong on the server." : message }, status);
+    return json({ error: status >= 500 ? "Something went wrong on the server." : message }, status, cors);
   }
 });
