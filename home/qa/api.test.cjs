@@ -147,7 +147,7 @@ function world() {
   w = world();
   [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
   check("unlock: right passcode from our page is recorded as ok and answers with our origin", st === 200 && w.records.length === 1 && w.records[0].p_ok === true && w.records[0].p_try === w.tries[0].id && w.last.headers.get("access-control-allow-origin") === OURS && w.last.headers.get("vary") === "Origin", [d, w.records]);
-  check("unlock: the gate is asked first with the address, the session carries last_tool home", w.rpc[0].fn === "ses_gate" && w.rpc[0].args.p_ip === "10.0.0.1" && w.rpc[w.rpc.length - 1].fn !== "ses_gate" && w.sessions[0].last_tool === "home", w.rpc[0]);
+  check("unlock: the gate is asked first with the address, the session carries last_tool home and last_seen_at now", w.rpc[0].fn === "ses_gate" && w.rpc[0].args.p_ip === "10.0.0.1" && w.rpc[w.rpc.length - 1].fn !== "ses_gate" && w.sessions[0].last_tool === "home" && typeof w.sessions[0].last_seen_at === "string" && Math.abs(Date.now() - Date.parse(w.sessions[0].last_seen_at)) < 5000, w.rpc[0]);
   w = world();
   [st, d] = await w.post({ action: "unlock", passcode: "boss-code" }, null, null);
   check("unlock: no origin is refused", st === 403 && w.sessions.length === 0 && w.calls === 0, d);

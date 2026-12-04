@@ -223,7 +223,7 @@ async function handle(req: Request, body: Record<string, unknown>) {
     // Every tool's flag, so every tool's API hears the session out; each then reads the person's rights and decides.
     // The retired Weekly Board is not among them.
     await insert("editor_sessions", {
-      token, display_name: user.name, expires_at: expires, shared: true, ip, last_tool: "home",
+      token, display_name: user.name, expires_at: expires, shared: true, ip, last_tool: "home", last_seen_at: new Date().toISOString(),
       can_use_sales: true, can_use_stock: true, can_use_perf: true, can_use_tasks: true, can_use_access: true,
       can_view_crm: true, can_edit_crm: true, can_view_catalogue: true, can_view_board: false,
     }, "return=minimal");
