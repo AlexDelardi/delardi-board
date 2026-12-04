@@ -10,6 +10,11 @@
 //      the home page can grey out the rest.
 //   3. "open" records that a tool was opened with the shared session (hub_open): the login log's line.
 //   4. "lock" ends the session everywhere.
+//   5. "touch" keeps the session alive (the page sends it while the person is working).
+//
+// Dec 2026: the session check, the wrong-try limit and the page-origin rule now come from the database rules
+// ses_check / ses_gate / ses_record (db/migrations/20261209_ses_1_session_check.sql, 20261209_ses_2_tries.sql), and the
+// service answers browsers only from our own pages.
 //
 // The database side is db/migrations/20261125_hub_1_single_login.sql. The source lives in the repository at
 // home/api/index.ts.
@@ -32,14 +37,6 @@ const DB_HEADERS: Record<string, string> = KEY_KIND === "secret"
   : { apikey: KEY, Authorization: "Bearer " + KEY };
 
 const SESSION_HOURS = 8;
-const MAX_FAILS_PER_HOUR = 10;
-
-const CORS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Max-Age": "86400",
-};
 
 class HttpErr extends Error {
   status: number;
@@ -49,10 +46,10 @@ class HttpErr extends Error {
   }
 }
 
-function json(body: unknown, status = 200) {
+function json(body: unknown, status = 200, cors: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 }
 
@@ -112,6 +109,45 @@ function str(v: unknown, max: number): string | null {
   return s ? s.slice(0, max) : null;
 }
 
+// ===== BEGIN shared sign-in block (the same text in every tool service; change all copies together) =====
+// Pages we answer: only our own tools pages. A browser from anywhere else gets a refusal before anything is read.
+const ALLOWED_ORIGINS = ["https://alexdelardi.github.io"];
+
+// "ours": the request names one of our pages. "none": no Origin header (a script, not a browser page).
+// "foreign": any other page.
+function originOf(req: Request): "ours" | "none" | "foreign" {
+  const o = req.headers.get("origin");
+  if (!o) return "none";
+  return ALLOWED_ORIGINS.includes(o) ? "ours" : "foreign";
+}
+
+// The answer headers for this request. Only our own pages are named in Access-Control-Allow-Origin; Vary tells caches
+// that the answer depends on the page that asked.
+function corsFor(req: Request): Record<string, string> {
+  const h: Record<string, string> = {
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "86400",
+  };
+  if (originOf(req) === "ours") {
+    h["Access-Control-Allow-Origin"] = req.headers.get("origin")!;
+    h["Vary"] = "Origin";
+  }
+  return h;
+}
+
+// The session check, done by the database (ses_check): unknown token, or a session past its end or idle too long, is
+// refused with 401. Also counts as the person being active.
+async function sessionOf(token: unknown, tool: string): Promise<{ name: string; expires_at: string }> {
+  const t = str(token, 100);
+  if (!t || t.length < 20) throw new HttpErr(401, "Sign in to continue.");
+  const r = await rpc("ses_check", { p_token: t, p_tool: tool });
+  if (r?.ok === true && typeof r.name === "string") return { name: r.name, expires_at: r.expires_at as string };
+  if (r?.reason === "expired" || r?.reason === "idle") throw new HttpErr(401, "Your session has expired. Sign in again.");
+  throw new HttpErr(401, "Sign in to continue.");
+}
+// ===== END shared sign-in block =====
+
 
 // --------------------------------------------------------------- session mgmt
 function clientIp(req: Request) {
@@ -122,19 +158,15 @@ function clientIp(req: Request) {
 const del = (path: string) => db(path, { method: "DELETE", headers: { Prefer: "return=minimal" } });
 
 const SIGN_IN = "Sign in to continue.";
+const OPEN_FROM_PAGE = "Open the tools from the Delardi tools page.";
 const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
 
 interface Shared { token: string; name: string; expires_at: string }
 
 async function requireShared(token: unknown): Promise<Shared> {
-  const t = str(token, 100);
-  if (!t || t.length < 20) throw new HttpErr(401, SIGN_IN);
-  const rows = await select(`editor_sessions?token=eq.${encodeURIComponent(t)}&select=display_name,expires_at,shared`);
-  // A tool's own session is not a home-page session.
-  if (!rows?.length || !rows[0].shared) throw new HttpErr(401, SIGN_IN);
-  const expiresAt = Date.parse(rows[0].expires_at);
-  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) throw new HttpErr(401, "Your session has expired. Sign in again.");
-  return { token: t, name: rows[0].display_name as string, expires_at: rows[0].expires_at as string };
+  const t = str(token, 100) ?? "";
+  const s = await sessionOf(t, "home");
+  return { token: t, name: s.name, expires_at: s.expires_at };
 }
 
 // Which tools the person may open now. Switched off since sign-in: the session is over.
@@ -154,22 +186,21 @@ async function handle(req: Request, body: Record<string, unknown>) {
   }
 
   if (action === "unlock") {
+    // Sign-in is only for our own pages. Then the wrong-try gate is asked before the passcode is looked at; if the
+    // database cannot answer, sign-in fails (the rpc error) and does not go on without the gate.
+    if (originOf(req) !== "ours") throw new HttpErr(403, OPEN_FROM_PAGE);
     const ip = clientIp(req);
-    const since = new Date(Date.now() - 3600_000).toISOString();
-    const fails = await select(`auth_attempts?ip=eq.${encodeURIComponent(ip)}&ok=is.false&created_at=gte.${since}&select=id`);
-    if ((fails?.length ?? 0) >= MAX_FAILS_PER_HOUR) throw new HttpErr(429, "Too many failed attempts. Try again in an hour.");
-    const hash = await sha256hex(str(body.passcode, 200) ?? "");
-    // The person is found by board_users.signin_hash, a name only this function knows: the tools' own passcode
-    // entrances still ask for the old name (passcode_hash) and find no one. The old name is tried here only until
-    // the column is renamed (db/migrations/20261203_signin_hash.sql); after that the second try fails and is not reached.
-    let matches;
-    try {
-      matches = await select(`board_users?signin_hash=eq.${hash}&active=is.true&select=name`);
-    } catch (_e) {
-      matches = await select(`board_users?passcode_hash=eq.${hash}&active=is.true&select=name`);
+    const gate = await rpc("ses_gate", { p_ip: ip });
+    if (gate?.allowed !== true) {
+      throw new HttpErr(429, gate?.scope === "address"
+        ? "Too many wrong passcodes. Try again in 15 minutes."
+        : "Sign-in is paused for 15 minutes. Try again later.");
     }
+    const hash = await sha256hex(str(body.passcode, 200) ?? "");
+    // The person is found by board_users.signin_hash, a name only this function knows.
+    const matches = await select(`board_users?signin_hash=eq.${hash}&active=is.true&select=name`);
     const user = matches?.[0];
-    await insert("auth_attempts", { ip, ok: !!user }, "return=minimal");
+    await rpc("ses_record", { p_ip: ip, p_ok: !!user });
     if (!user) throw new HttpErr(401, "That passcode is not right.");
     const tools = await toolsOf(user.name);
     const raw = new Uint8Array(32);
@@ -179,7 +210,7 @@ async function handle(req: Request, body: Record<string, unknown>) {
     // Every tool's flag, so every tool's API hears the session out; each then reads the person's rights and decides.
     // The retired Weekly Board is not among them.
     await insert("editor_sessions", {
-      token, display_name: user.name, expires_at: expires, shared: true, ip,
+      token, display_name: user.name, expires_at: expires, shared: true, ip, last_tool: "home",
       can_use_sales: true, can_use_stock: true, can_use_perf: true, can_use_tasks: true, can_use_access: true,
       can_view_crm: true, can_edit_crm: true, can_view_catalogue: true, can_view_board: false,
     }, "return=minimal");
@@ -195,6 +226,9 @@ async function handle(req: Request, body: Record<string, unknown>) {
 
   const s = await requireShared(body.token);
 
+  // The page sends this while the person works; the session check above is what counts as the touch.
+  if (action === "touch") return { ok: true };
+
   // Who I am and what I may open, as it stands now.
   if (action === "me") return { name: s.name, expires_at: s.expires_at, tools: await toolsOf(s.name) };
 
@@ -209,25 +243,28 @@ async function handle(req: Request, body: Record<string, unknown>) {
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+  const cors = corsFor(req);
+  // A page that is not ours gets nothing, not even an answer to the preflight.
+  if (originOf(req) === "foreign") return json({ error: OPEN_FROM_PAGE }, 403, cors);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "Use POST." }, 405, cors);
 
   let body: Record<string, unknown>;
   try {
     body = await req.json();
     if (body === null || typeof body !== "object" || Array.isArray(body)) {
-      return json({ error: "Body must be a JSON object." }, 400);
+      return json({ error: "Body must be a JSON object." }, 400, cors);
     }
   } catch {
-    return json({ error: "Body must be JSON." }, 400);
+    return json({ error: "Body must be JSON." }, 400, cors);
   }
 
   try {
-    return json(await handle(req, body));
+    return json(await handle(req, body), 200, cors);
   } catch (err) {
     const status = err instanceof HttpErr ? err.status : 500;
     const message = err instanceof Error ? err.message : "Unexpected error.";
     if (status >= 500) console.error("hub-api failure:", message);
-    return json({ error: status >= 500 ? "Something went wrong on the server." : message }, status);
+    return json({ error: status >= 500 ? "Something went wrong on the server." : message }, status, cors);
   }
 });
