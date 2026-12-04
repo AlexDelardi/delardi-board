@@ -6,13 +6,13 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 // Delardi Catalogue — catalogue-api
 //
 // Same shape as board-api and crm-api: this function is the only route to the
-// catalogue, the page holds no database key, and every action needs a session
-// token issued in exchange for a passcode.
+// catalogue, the page holds no database key, and every action needs the session
+// token from the single sign-in on the Delardi tools page.
 //
-//   * Unlock checks board_users.can_view_catalogue. A board or CRM passcode does
-//     not open the catalogue unless that person has been given catalogue access
-//     (alpha, Oct 2026: Alex only). A catalogue session carries can_view_crm and
-//     can_view_board false, so it opens nothing else.
+//   * The session check is the database's (ses_check, through the shared sign-in block below). This service no longer
+//     takes a passcode of its own: the old unlock action and its wrong-try bookkeeping are gone. The session proves
+//     who the person is; it carries no rights. What the person may do (view the catalogue, manage the reports, see
+//     clients) is re-read from board_users on every call.
 //   * The catalogue is read-only. The one write a viewer can make is reporting an
 //     error on a model page (cat_reports). Seeing and closing the reports is a
 //     right of its own, can_manage_catalogue.
@@ -78,6 +78,10 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 //
 // v21 — 4 Dec 2026. Reads the new secret key when present, falls back to the legacy key; `health` says which (`key`) and whether Storage answers.
 //
+// v22 — 4 Dec 2026. The session is checked by the database through the shared sign-in block; `unlock` and its wrong-try
+// bookkeeping are removed; the service answers browsers only from our own pages (see the shared block). `import_load` and
+// `photo_upload` keep their one-time keys (scripts send no Origin header, so the origin rule lets them through).
+//
 // The source lives in the repository at catalogue/src/api/index.ts and is kept
 // identical to the deployed function.
 
@@ -98,8 +102,6 @@ const DB_HEADERS: Record<string, string> = KEY_KIND === "secret"
   ? { apikey: KEY }
   : { apikey: KEY, Authorization: "Bearer " + KEY };
 
-const SESSION_HOURS = 8;
-const MAX_FAILS_PER_HOUR = 10;
 const PAGE_DEFAULT = 60;
 const PAGE_MAX = 200;
 const MAX_IMPORT_BYTES = 20_000_000;
@@ -135,13 +137,6 @@ const VARIANT_COLUMNS = [
   "conflicts", "notes", "sort_order", "to_order", "order_price_uzs", "order_sizes",
 ].join(",");
 
-const CORS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Max-Age": "86400",
-};
-
 class HttpErr extends Error {
   status: number;
   constructor(status: number, msg: string) {
@@ -150,8 +145,8 @@ class HttpErr extends Error {
   }
 }
 
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+function json(body: unknown, status = 200, cors: Record<string, string> = {}) {
+  return new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 }
 
 async function sha256hex(input: string) {
@@ -187,6 +182,63 @@ function str(v: unknown, max: number): string | null {
   const t = v.trim();
   return t ? t.slice(0, max) : null;
 }
+// What this service says today for a session that is not valid and for one that has expired.
+const MSG_NOT_VALID = "That session is not valid. Enter your passcode again.";
+const MSG_EXPIRED = "Your session has expired. Enter your passcode again.";
+const OPEN_FROM_PAGE = "Open the tools from the Delardi tools page.";
+
+// ===== BEGIN shared sign-in block (the same text in every tool service; change all copies together) =====
+// Needs from the file around it: str(), rpc(), HttpErr, MSG_NOT_VALID, MSG_EXPIRED. It builds its own CORS header set
+// (corsFor), so no CORS constant is needed.
+// Pages we answer: only our own tools pages. A browser from anywhere else gets a refusal before anything is read.
+const ALLOWED_ORIGINS = ["https://alexdelardi.github.io"];
+
+// "ours": the request names one of our pages. "none": no Origin header (a script, not a browser page).
+// "foreign": any other page.
+function originOf(req: Request): "ours" | "none" | "foreign" {
+  const o = req.headers.get("origin");
+  if (!o) return "none";
+  return ALLOWED_ORIGINS.includes(o) ? "ours" : "foreign";
+}
+
+// The answer headers for this request. Only our own pages are named in Access-Control-Allow-Origin; Vary tells caches
+// that the answer depends on the page that asked.
+function corsFor(req: Request): Record<string, string> {
+  const h: Record<string, string> = {
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
+  };
+  if (originOf(req) === "ours") h["Access-Control-Allow-Origin"] = req.headers.get("origin")!;
+  return h;
+}
+
+// The caller's network address as the platform's edge saw it: cf-connecting-ip when present, else the first entry of
+// x-forwarded-for. Anything that is not a plain IPv4 or IPv6 address (a label, junk, something very long) becomes
+// "unknown", so a caller cannot pick the name its tries are counted under.
+function clientIp(req: Request): string {
+  const raw = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "";
+  const ip = raw.trim();
+  if (ip.length > 45) return "unknown";
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  if (v4) return v4.slice(1).every((n) => Number(n) <= 255) ? ip : "unknown";
+  if (/^[0-9a-fA-F:]+$/.test(ip) && (ip.match(/:/g) ?? []).length >= 2) return ip;
+  return "unknown";
+}
+
+// The session check, done by the database (ses_check): unknown token, or a session past its end or idle too long, is
+// refused with 401. Also counts as the person being active.
+async function sessionOf(token: unknown, tool: string): Promise<{ name: string; expires_at: string }> {
+  const t = str(token, 100);
+  if (!t || t.length < 20) throw new HttpErr(401, MSG_NOT_VALID);
+  const r = await rpc("ses_check", { p_token: t, p_tool: tool });
+  if (r?.ok === true && typeof r.name === "string") return { name: r.name, expires_at: r.expires_at as string };
+  if (r?.reason === "expired" || r?.reason === "idle") throw new HttpErr(401, MSG_EXPIRED);
+  throw new HttpErr(401, MSG_NOT_VALID);
+}
+// ===== END shared sign-in block =====
+
 function enumOrNull(v: unknown, allowed: string[], field: string): string | null {
   if (v === undefined || v === null || v === "") return null;
   if (typeof v !== "string" || !allowed.includes(v)) throw new HttpErr(400, `Unknown ${field}.`);
@@ -248,26 +300,11 @@ async function putObject(path: string, bytes: Uint8Array) {
 }
 
 // --------------------------------------------------------------- session mgmt
-function clientIp(req: Request) {
-  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-}
-
 interface Session { name: string; canManage: boolean; canSeeClients: boolean }
 
 async function requireSession(token: unknown): Promise<Session> {
-  const t = str(token, 100);
-  if (!t || t.length < 20) throw new HttpErr(401, "Enter your passcode to open the catalogue.");
-  const rows = await select(
-    `editor_sessions?token=eq.${encodeURIComponent(t)}&select=display_name,expires_at,can_view_catalogue`,
-  );
-  if (!rows?.length) throw new HttpErr(401, "That session is not valid. Enter your passcode again.");
-  const expiresAt = Date.parse(rows[0].expires_at);
-  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
-    throw new HttpErr(401, "Your session has expired. Enter your passcode again.");
-  }
-  // A board or CRM session is not a catalogue session.
-  if (!rows[0].can_view_catalogue) throw new HttpErr(403, "This account does not have access to the catalogue.");
-  const name = rows[0].display_name as string;
+  const s = await sessionOf(token, "catalogue");
+  const name = s.name;
   const users = await select(
     `board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=can_view_catalogue,can_manage_catalogue,can_view_crm`,
   );
@@ -339,7 +376,7 @@ async function freshen() {
   await Promise.race([done, new Promise((r) => setTimeout(r, 1500))]);
 }
 
-async function handle(req: Request, body: Record<string, unknown>) {
+async function handle(body: Record<string, unknown>) {
   const action = str(body.action, 40);
 // Insert inside handle(), immediately after the existing `const action = ...`.
 // This must run before the legacy list branch; leave that branch intact.
@@ -367,32 +404,6 @@ if (body.filter_version === 2 || action === "facets") {
       await r.body?.cancel();
     } catch { /* storage unreachable or slow (3 s): health still answers */ }
     return { ok: true, key: KEY_KIND, storage };
-  }
-
-  if (action === "unlock") {
-    const ip = clientIp(req);
-    const since = new Date(Date.now() - 3600_000).toISOString();
-    const fails = await select(
-      `auth_attempts?ip=eq.${encodeURIComponent(ip)}&ok=is.false&created_at=gte.${since}&select=id`,
-    );
-    if ((fails?.length ?? 0) >= MAX_FAILS_PER_HOUR) throw new HttpErr(429, "Too many failed attempts. Try again in an hour.");
-    const hash = await sha256hex(str(body.passcode, 200) ?? "");
-    const matches = await select(
-      `board_users?passcode_hash=eq.${hash}&active=is.true&select=name,can_view_catalogue,can_manage_catalogue`,
-    );
-    const user = matches?.[0];
-    await insert("auth_attempts", { ip, ok: !!user }, "return=minimal");
-    if (!user) throw new HttpErr(401, "That passcode is not right.");
-    if (!user.can_view_catalogue) throw new HttpErr(403, "This account does not have access to the catalogue.");
-    const raw = new Uint8Array(32);
-    crypto.getRandomValues(raw);
-    const token = [...raw].map((b) => b.toString(16).padStart(2, "0")).join("");
-    const expires = new Date(Date.now() + SESSION_HOURS * 3600_000).toISOString();
-    await insert("editor_sessions", {
-      token, display_name: user.name, expires_at: expires,
-      can_view_catalogue: true, can_view_crm: false, can_edit_crm: false, can_view_board: false,
-    }, "return=minimal");
-    return { token, name: user.name, expires_at: expires, can_manage: !!user.can_manage_catalogue };
   }
 
   if (action === "ping") {
@@ -624,25 +635,28 @@ if (body.filter_version === 2 || action === "facets") {
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+  const cors = corsFor(req);
+  // A page that is not ours gets nothing, not even an answer to the preflight.
+  if (originOf(req) === "foreign") return json({ error: OPEN_FROM_PAGE }, 403, cors);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "Use POST." }, 405, cors);
   const len = Number(req.headers.get("content-length") ?? 0);
-  if (len > MAX_IMPORT_BYTES) return json({ error: "Too large." }, 413);
+  if (len > MAX_IMPORT_BYTES) return json({ error: "Too large." }, 413, cors);
   let body: Record<string, unknown>;
   try {
     body = await req.json();
     if (body === null || typeof body !== "object" || Array.isArray(body)) {
-      return json({ error: "Body must be a JSON object." }, 400);
+      return json({ error: "Body must be a JSON object." }, 400, cors);
     }
   } catch {
-    return json({ error: "Body must be JSON." }, 400);
+    return json({ error: "Body must be JSON." }, 400, cors);
   }
   try {
-    return json(await handle(req, body));
+    return json(await handle(body), 200, cors);
   } catch (err) {
     const status = err instanceof HttpErr || err instanceof FilterInputError ? err.status : 500;
     const message = err instanceof Error ? err.message : "Unexpected error.";
     if (status >= 500) console.error("catalogue-api failure:", message);
-    return json({ error: status >= 500 ? "Something went wrong on the server." : message }, status);
+    return json({ error: status >= 500 ? "Something went wrong on the server." : message }, status, cors);
   }
 });
