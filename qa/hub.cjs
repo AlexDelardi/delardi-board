@@ -72,7 +72,8 @@ async function open(browser, w, url, opts = {}) {
   if (opts.lang) await ctx.addInitScript((l) => { try { localStorage.setItem("delardi_lang", l); } catch (e) { /* ignore */ } }, opts.lang);
   if (opts.tab) await ctx.addInitScript((seed) => { try { if (!sessionStorage.getItem("__tabbed")) { sessionStorage.setItem("__tabbed", "1"); for (const k in seed) sessionStorage.setItem(k, seed[k]); } } catch (e) { /* ignore */ } }, opts.tab);
   if (opts.seed) await ctx.addInitScript((seed) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); for (const k in seed) localStorage.setItem(k, seed[k]); } } catch (e) { /* ignore */ } }, opts.seed);
-  await page.goto(BASE + (url || "") + (url && url.includes("?") ? "&" : "?") + "season=off");
+  const [u0, frag] = (url || "").split("#");
+  await page.goto(BASE + u0 + (u0.includes("?") ? "&" : "?") + "season=off" + (frag !== undefined ? "#" + frag : ""));
   return { ctx, page, errors };
 }
 // A session as the home page stores it, already known to the stand-in server.
@@ -210,24 +211,35 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
       await ctx.close();
       return u.pathname.replace("/delardi-board/", "") + u.hash;
     };
-    let r = await goes("?next=stock&at=%23%2Fpiece%2Fzz1");
+    let r = await goes("?next=stock#at=%23%2Fpiece%2Fzz1");
     check("next and at: signing in lands on the tool at that place", r === "stock/#/piece/zz1", r);
-    r = await goes("?next=stock&at=%23%2Fpiece%2Fzz1", null, true);
+    r = await goes("?next=stock#at=%23%2Fpiece%2Fzz1", null, true);
     check("next and at, already signed in: the same", r === "stock/#/piece/zz1", r);
-    r = await goes("?next=stock&at=https%3A%2F%2Fexample.org");
+    r = await goes("?next=stock#at=https%3A%2F%2Fexample.org");
     check("at that is an address: ignored, the tool's front page", r === "stock/", r);
-    r = await goes("?next=stock&at=%2Fpiece%2Fzz1");
+    r = await goes("?next=stock#at=%2Fpiece%2Fzz1");
     check("at that does not start with #: ignored", r === "stock/", r);
-    r = await goes("?next=stock&at=%23" + "a".repeat(198));
+    r = await goes("?next=stock#at=%23" + "a".repeat(198));
     check("at of 199 characters: followed", r === "stock/#" + "a".repeat(198), r.length);
-    r = await goes("?next=stock&at=%23" + "a".repeat(199));
+    r = await goes("?next=stock#at=%23" + "a".repeat(199));
     check("at of 200 characters: ignored", r === "stock/", r.length);
-    r = await goes("?next=stock&at=%23%2F%zz");
+    r = await goes("?next=stock#at=%23%2F%zz");
     check("at that does not decode: ignored, nothing breaks", r === "stock/", r);
-    r = await goes("?at=%23%2Fpiece%2Fzz1");
+    r = await goes("?#at=%23%2Fpiece%2Fzz1");
     check("at without next: nowhere to go, stays on the home page", r === "", r);
-    r = await goes("?next=https%3A%2F%2Fevil.test%2F&at=%23x");
+    r = await goes("?next=https%3A%2F%2Fevil.test%2F#at=%23x");
     check("an address as next is still never followed", r === "", r);
+    r = await goes("?next=stock&at=%23%2Fpiece%2Fzz1");
+    check("at in the query string (the old way) is no longer followed: the place travels in the fragment only", r === "stock/", r);
+    r = await goes("?next=stock#other");
+    check("a fragment that is not at=: ignored", r === "stock/", r);
+    {
+      const w = world(); w.toolDelay = 1500;
+      const { ctx, page } = await open(browser, w, "?next=stock&why=passcode#at=%23%2Fpiece%2Fzz1");
+      await page.waitForSelector("#signin:not([hidden])");
+      check("next, why and at: the address is tidied of the query and of the fragment", page.url() === BASE, page.url());
+      await ctx.close();
+    }
   });
 
   await run("home why", async () => {
@@ -253,6 +265,12 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__q = (why) => kitHubNext('access', why);" });
     const q = await page.evaluate(() => [window.__q("passcode"), window.__q("evil"), window.__q("<b>"), window.__q()]);
     check("hub.js: the hand-over adds why only for a flag in its list", q.join("|") === "next=access&why=passcode|next=access|next=access|next=access", q.join("|"));
+    await page.evaluate(() => { location.hash = "#/piece/zz1"; });
+    const q2 = await page.evaluate(() => [window.__q("passcode"), window.__q()]);
+    check("hub.js: the place goes in the fragment after the query, never in the query", q2.join("|") === "next=access&why=passcode#at=%23%2Fpiece%2Fzz1|next=access#at=%23%2Fpiece%2Fzz1", q2.join("|"));
+    await page.evaluate(() => kitHubNoPlace());
+    const q3 = await page.evaluate(() => [window.__q("passcode"), window.__q()]);
+    check("hub.js: after a deliberate Lock (kitHubNoPlace) the hand-over carries no place", q3.join("|") === "next=access&why=passcode|next=access", q3.join("|"));
     await ctx.close();
   });
 
@@ -388,6 +406,8 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     const sent = [];
     ctx.on("request", (rq) => { if (rq.url() === HUB && /"action":"touch"/.test(rq.postData() || "")) asked++; });
     page.on("request", (rq) => { if (/[?&]next=/.test(rq.url())) sent.push(rq.url()); });
+    const navs = [];                                 // addresses the page was taken to, with their fragment (a request URL has none)
+    page.on("framenavigated", (f) => { if (f === page.mainFrame() && /[?&]next=/.test(f.url())) navs.push(f.url()); });
     await clock(page);
     await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('stock', 'stock_session', { leaving: () => { sessionStorage.setItem('__left', 'kept'); } });" });
     check("still here: adopting the session is the server's last word, no touch is sent for it", touches() === 0, w.calls.map((c) => c.action));
@@ -431,7 +451,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     await page.evaluate(() => { window.__skew = 42; });
     await key(page);
     await page.waitForURL((u) => u.pathname === "/delardi-board/", { timeout: 5000 }).catch(() => {});
-    check("still here: a 401 ends the session and goes to the home page with the tool and the place", sent.length === 1 && sent[0].includes("?next=stock&at=%23%2Fpiece%2Fzz1"), sent);
+    check("still here: a 401 ends the session and goes to the home page with the tool and the place", sent.length === 1 && sent[0] === BASE + "?next=stock" && navs[0] === BASE + "?next=stock#at=%23%2Fpiece%2Fzz1", [sent, navs]);
     check("still here: a 401 clears the shared session and the tool's own is told it is leaving", (await stored(page)) === null && (await page.evaluate(() => sessionStorage.getItem("__left"))) === "kept");
     await ctx.close();
   });

@@ -566,7 +566,7 @@ function renderHeader() {
     title: tr(S.hide ? "Show amounts" : "Hide amounts"), "aria-label": tr(S.hide ? "Show amounts" : "Hide amounts"),
     onclick: () => { S.hide = !S.hide; store(HIDE_KEY, S.hide ? "1" : null); toast(tr(S.hide ? "Amounts hidden." : "Amounts shown.")); render(); },
   }, [svg(S.hide ? ICON.eyeOff : ICON.eye), phone ? el("span", { text: tr(S.hide ? "Show amounts" : "Hide amounts") }) : null]);
-  const lock = S.locked ? null : el("button", { class: "hbtn", type: "button", title: tr("Lock"), "aria-label": tr("Lock"), onclick: () => { lockDown(); toast(tr("Locked.")); } }, [svg(ICON.lock), phone ? el("span", { text: tr("Lock") }) : null]);
+  const lock = S.locked ? null : el("button", { class: "hbtn", type: "button", title: tr("Lock"), "aria-label": tr("Lock"), onclick: lockNow }, [svg(ICON.lock), phone ? el("span", { text: tr("Lock") }) : null]);
   // the same switcher as in every tool; not while the screen is turned to a client
   const tools = S.client || S.locked ? null : kitToolsMenu("catalogue", LANG);
   const controls = [S.locked ? null : clientButton(), S.locked ? null : hideBtn, langSwitch(), lock, tools];
@@ -1064,6 +1064,8 @@ function lockDown() {
   $("#layer").innerHTML = "";
   render();
 }
+// The person pressed Lock: the hand-over to the home page carries no place (the idle lock and a 401 keep it).
+function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }
 async function loadRef() { S.ref = await call("reference"); }
 
 /* ------------------------------------------------------------------- theme */

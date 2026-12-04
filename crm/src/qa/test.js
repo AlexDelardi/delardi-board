@@ -91,7 +91,7 @@ function check(name, ok, detail) {
 }
 // The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
 function recordGates(html) {
-  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool);");
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool); (window.__targets = window.__targets || []).push(kitHubNext(tool, why));");
   if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
   return out;
 }
@@ -214,7 +214,37 @@ const measure = (page, scope) => page.evaluate((scope) => {
     refuse = true;
     await page.evaluate(() => loadList());
     await page.waitForURL((u) => u.href.startsWith(ROOT + "?next=crm"), { timeout: 8000 }).catch(() => {});
-    check("gate: a 401 from the CRM's own API hands over to the home page with the open card as `at`", sent.length >= 1 && sent[0].includes("?next=crm&at=%23DLD-0001"), sent.join(" | ") + " / " + page.url());
+    check("gate: a 401 from the CRM's own API hands over to the home page with the open card as `at`", sent.length >= 1 && sent[0] === ROOT + "?next=crm" && page.url() === ROOT + "?next=crm#at=%23DLD-0001", sent.join(" | ") + " / " + page.url());
+    await ctx.close();
+  }
+
+  // ---------- the Lock button with a client card open: the home page gets no place
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-GB" });
+    const page = await ctx.newPage();
+    let refuse = false;
+    const sent = [];
+    page.on("request", (rq) => { if (/[?&]next=/.test(rq.url())) sent.push(rq.url()); });
+    await ctx.addInitScript((t) => { localStorage.setItem("delardi_session", JSON.stringify({ token: t, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } })); }, "m".repeat(64));
+    await page.route(PAGE_URL + "**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: BUILT }));
+    await page.route(ROOT + "?*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>landing</p>" }));
+    await page.route("https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/**", async (route) => {
+      const req = route.request();
+      if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: "ok" });
+      const body = JSON.parse(req.postData() || "{}"), fn = req.url().split("/").pop();
+      const json = (status, data) => route.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
+      if (fn === "hub-api") return json(200, { ok: true, allowed: true, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } });
+      if (refuse) return json(401, { error: "That session is not valid. Enter your passcode again." });
+      const [status, data] = mock.handle(body);
+      return json(status, data);
+    });
+    await page.goto(PAGE_URL + "?season=off");
+    await settled(page);
+    await page.evaluate(() => { location.hash = "#DLD-0001"; });
+    await page.waitForSelector("#drawer .card-tabs");
+    await page.$eval(".lock-state .kit-hbtn", (b) => b.click());   // the open card's drawer covers the header
+    await page.waitForURL((u) => u.href.startsWith(ROOT + "?next=crm"), { timeout: 8000 }).catch(() => {});
+    check("gate: pressing Lock with a client card open hands over to the home page without the card as `at`", sent.length >= 1 && sent.every((u) => u === ROOT + "?next=crm") && page.url() === ROOT + "?next=crm", sent.join(" | ") + " / " + page.url());
     await ctx.close();
   }
 

@@ -21,7 +21,7 @@ const norm = (s) => String(s || "").replace(/[\s  ]+/g, " ").trim();
 
 // The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
 function recordGates(html) {
-  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool);");
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool); (window.__targets = window.__targets || []).push(kitHubNext(tool, why));");
   if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
   return out;
 }
@@ -88,6 +88,23 @@ async function shot(page, name, full) {
     if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
     try { await fn(); } catch (e) { check(name + " (ran to the end)", false, e.message.split("\n")[0]); }
   };
+
+  await run("lock carries no place", async () => {
+    // a deliberate Lock hands over to the home page without the place; the idle lock and a 401 (lockDown) keep it
+    let { ctx, page } = await setup(browser, { width: 1280, height: 800 });
+    await loaded(page);
+    await page.evaluate(() => history.replaceState(null, "", "#/piece/zz1"));
+    await page.click(".kit-head > button.kit-hbtn");
+    await handedOver(page);
+    check("perf: pressing Lock hands over without the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=perf", await page.evaluate(() => window.__targets));
+    await ctx.close();
+    ({ ctx, page } = await setup(browser, { width: 1280, height: 800 }));
+    await loaded(page);
+    await page.evaluate(() => { history.replaceState(null, "", "#/piece/zz1"); lockDown(); });
+    await handedOver(page);
+    check("perf: the idle lock and a refused session keep the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=perf#at=%23%2Fpiece%2Fzz1", await page.evaluate(() => window.__targets));
+    await ctx.close();
+  });
 
   await run("gate", async () => {
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 }, { login: false });

@@ -800,7 +800,8 @@ function lockDown(why) {
   $("#app").innerHTML = "";
   renderGate(why);
 }
-function lockNow() { lockDown(); toast(tr("Locked.")); }
+// The person pressed Lock: the hand-over to the home page carries no place (the idle lock and a 401 keep it).
+function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }
 
 /* --------------------------------------------------------------- idle lock
    Touch devices only: an iPad left on the counter for 15 minutes asks for the

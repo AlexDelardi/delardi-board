@@ -19,7 +19,7 @@ function check(name, ok, detail) {
 }
 // The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
 function recordGates(html) {
-  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool);");
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool); (window.__targets = window.__targets || []).push(kitHubNext(tool, why));");
   if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
   return out;
 }
@@ -67,6 +67,7 @@ async function login(page, pass = "demo") {
   await page.reload();
 }
 const gates = (page) => page.evaluate(() => [...new Set(window.__gates || [])]);   // each tool name once: a locked page may ask twice
+const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).length > 0);
 const loaded = (page) => page.waitForFunction(() => typeof S !== "undefined" && S.doc && document.querySelector("main .screen"));
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const titles = (page, sel) => page.$$eval(sel + " .task-title", (ns) => ns.map((n) => n.textContent));
@@ -454,6 +455,23 @@ async function shot(page, name, full) {
       await ctx.close();
     });
   }
+
+  await run("lock carries no place", async () => {
+    // a deliberate Lock hands over to the home page without the place; the idle lock and a 401 (lockDown) keep it
+    let { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { pass: "rep" });
+    await loaded(page);
+    await page.evaluate(() => history.replaceState(null, "", "#/piece/zz1"));
+    await page.click(".kit-head > button.kit-hbtn");
+    await handedOver(page);
+    check("tasks: pressing Lock hands over without the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=tasks", await page.evaluate(() => window.__targets));
+    await ctx.close();
+    ({ ctx, page } = await setup(browser, { width: 1280, height: 800 }, { pass: "rep" }));
+    await loaded(page);
+    await page.evaluate(() => { history.replaceState(null, "", "#/piece/zz1"); lockDown(); });
+    await handedOver(page);
+    check("tasks: the idle lock and a refused session keep the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=tasks#at=%23%2Fpiece%2Fzz1", await page.evaluate(() => window.__targets));
+    await ctx.close();
+  });
 
   await run("session", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "rep" });

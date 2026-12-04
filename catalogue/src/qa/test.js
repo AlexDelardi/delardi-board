@@ -13,7 +13,7 @@ const ok = (cond, name, extra) => { if (cond) { pass++; } else { fail++; console
 
 // The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
 function recordGates(html) {
-  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool);");
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool); (window.__targets = window.__targets || []).push(kitHubNext(tool, why));");
   if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
   return out;
 }
@@ -502,8 +502,14 @@ const settle = (page) => page.waitForTimeout(150);
     await page.click(".top .lang button:has-text('EN')");
 
     // -------------------------------------------------------------- lock
+    await page.evaluate(() => history.replaceState(null, "", "#/piece/zz1"));
     await page.click("header .hbtn[aria-label='Lock']");
     ok(await gated(page), "the lock button hands over to the home page's sign-in");
+    ok((await page.evaluate(() => window.__targets.at(-1))) === "next=catalogue", "the lock button hands over without the place", await page.evaluate(() => window.__targets));
+    await unlock(page);
+    await page.evaluate(() => { history.replaceState(null, "", "#/piece/zz1"); lockDown(); });
+    await handedOver(page);
+    ok((await page.evaluate(() => window.__targets.at(-1))) === "next=catalogue#at=%23%2Fpiece%2Fzz1", "the idle lock and a refused session keep the place", await page.evaluate(() => window.__targets));
     ok(await page.evaluate(() => !localStorage.getItem("cat_session")), "locking forgets the session");
     ok(errors.length === 0, "no script errors", errors);
     await ctx.close();

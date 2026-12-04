@@ -1749,7 +1749,13 @@ function lockDown() {
   if (location.hash && !kitHubOn()) { try { history.replaceState(null, "", baseUrl()); } catch (e) { /* ignore */ } }
   renderAll();
 }
-function lockNow() { lockDown(); toast(tr("Locked.")); }
+// The person pressed Lock: the open card's address is cleared here, and the hand-over to the home page carries no place
+// (the idle lock and a 401 keep it, so the home page can bring the person back to the card).
+function lockNow() {
+  kitHubNoPlace();
+  if (location.hash) { try { history.replaceState(null, "", baseUrl()); } catch (e) { /* ignore */ } }
+  lockDown(); toast(tr("Locked."));
+}
 
 /* ------------------------------------------------------------------- theme */
 function applyTheme() {

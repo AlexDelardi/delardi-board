@@ -981,7 +981,8 @@ function lockDown() {
   $("#app").innerHTML = "";
   renderGate();
 }
-function lockNow() { lockDown(); toast(tr("Locked.")); }
+// The person pressed Lock: the hand-over to the home page carries no place (the idle lock and a 401 keep it).
+function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }
 
 /* --------------------------------------------------------------- idle lock
    Touch devices only: an iPad left on the counter for 15 minutes is sent to
@@ -1013,7 +1014,7 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
      kitHubGate(tool, why)         where the tool is locked (why: an optional fixed flag, see KIT_HUB_WHY): go to the home page instead (the tools have no passcode card).
    While the person works, the page also tells hub-api "still here" (touch), at most once every 5 minutes per browser.
    When the server says the session is over, the page goes to the home page with the place it was at (the address
-   hash), and the home page brings the person back to that place after signing in.
+   hash, sent in the fragment of the home page address, not in its query), and the home page brings the person back to that place after signing in.
    window.__HUB_OFF = true (tests only) switches all this off. */
 const KIT_HUB_API = 'https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api';
 const KIT_HUB_KEY = 'delardi_session';        // localStorage: { token, name, expires_at, tools }
@@ -1069,12 +1070,18 @@ function kitHubTouched() {
   kitHubTouchAt = Date.now();
   kitHubSet(KIT_HUB_TOUCH, String(kitHubTouchAt));
 }
-// The page address to come back to: the part after '#', kept as it is. Empty when there is none.
-function kitHubAt() { return location.hash && location.hash.length > 1 ? '&at=' + encodeURIComponent(location.hash) : ''; }
-// "next=<tool>" for the home page, with the place to come back to.
+// The page address to come back to: the part after '#', kept as it is. It goes to the home page in the FRAGMENT of the
+// address ("#at=<encoded hash>"), never in the query: the web host logs every query string, and the hash can hold a
+// client id. Empty when there is none, or when the person pressed Lock (kitHubNoPlace).
+let kitHubNoPlaceOn = false;
+// A deliberate Lock: the hand-over that follows carries no place. The tool calls this where its Lock button is pressed.
+// (The idle lock, the server's 401 and a session ended in another tab keep the place.)
+function kitHubNoPlace() { kitHubNoPlaceOn = true; }
+function kitHubAt() { return !kitHubNoPlaceOn && location.hash && location.hash.length > 1 ? '#at=' + encodeURIComponent(location.hash) : ''; }
+// "next=<tool>" for the home page, with the place to come back to as the fragment (after the query).
 // why: a fixed flag the home page turns into a sentence (never free text); anything not in the list is dropped.
 const KIT_HUB_WHY = ['passcode'];
-function kitHubNext(tool, why) { return 'next=' + tool + kitHubAt() + (KIT_HUB_WHY.indexOf(why) >= 0 ? '&why=' + why : ''); }
+function kitHubNext(tool, why) { return 'next=' + tool + (KIT_HUB_WHY.indexOf(why) >= 0 ? '&why=' + why : '') + kitHubAt(); }
 // The person is working: remember it for the idle lock, and tell the server the session is still in use when it has
 // not heard for 5 minutes (this tab or any other: the time is shared). Only the server's 401 ends the session; no
 // connection, an older service that does not know "touch" (400), 403, 429 or 5xx change nothing.

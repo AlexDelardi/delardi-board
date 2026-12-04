@@ -26,7 +26,7 @@ const norm = (s) => String(s || "").replace(/[\s  ]+/g, " ").trim();
 
 // The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
 function recordGates(html) {
-  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool);");
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool); (window.__targets = window.__targets || []).push(kitHubNext(tool, why));");
   if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
   return out;
 }
@@ -357,6 +357,13 @@ async function shot(page, name) {
 
   // The session ends while the till is open (the API answers 401 to the next call, or the "still here" signal does):
   // the page goes to the home page and the sale on screen is offered again, with the same line, on the way back.
+  await run("lock carries no place", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false, hash: "#/sale" });
+    await page.waitForSelector("#lines");
+    await Promise.all([page.waitForURL((u) => u.href.startsWith(ROOT + "?next=sales")), page.click(".kit-head button.kit-hbtn:has-text('Lock')")]);
+    check("Lock: the hand-over to the home page carries no place (the deep address is not sent)", page.url() === ROOT + "?next=sales", page.url());
+    await ctx.close();
+  });
   await run("sale kept across a refused session", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false, hash: "#/sale" });
     await page.waitForSelector("#lines");
@@ -364,7 +371,7 @@ async function shot(page, name) {
     const first = await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent);
     mock.state.sessions.clear();                      // the session is gone on the server: the next call is answered 401
     await Promise.all([page.waitForURL((u) => u.href.startsWith(ROOT + "?next=sales")), page.evaluate(() => api("reference").catch(() => {}))]);
-    check("refused session: the page goes to the home page's sign-in, with the place it was at", page.url().startsWith(ROOT + "?next=sales&at=%23%2Fsale"), page.url());
+    check("refused session: the page goes to the home page's sign-in, with the place it was at", page.url().startsWith(ROOT + "?next=sales#at=%23%2Fsale"), page.url());
     check("refused session: the sale on screen is set aside in the tab for the trip", JSON.parse(await page.evaluate(() => sessionStorage.getItem("sales_kept_sale"))).sale.lines.length === 1);
     await page.evaluate((s) => localStorage.setItem("delardi_session", s), hubSession());   // signed in again on the home page
     await page.goto(PAGE_URL + "#/sale");
@@ -381,7 +388,7 @@ async function shot(page, name) {
     hubCalls.length = 0;
     await page.clock.fastForward("06:00");            // six minutes without the server hearing from this session
     await Promise.all([page.waitForURL((u) => u.href.startsWith(ROOT + "?next=sales")), page.keyboard.press("a")]);
-    check("still here: the server's 401 sends the till to the home page, with the place", hubCalls.some((c) => c.action === "touch") && page.url().startsWith(ROOT + "?next=sales&at=%23%2Fsale"), page.url());
+    check("still here: the server's 401 sends the till to the home page, with the place", hubCalls.some((c) => c.action === "touch") && page.url().startsWith(ROOT + "?next=sales#at=%23%2Fsale"), page.url());
     check("still here: the sale on screen is set aside for the trip", JSON.parse(await page.evaluate(() => sessionStorage.getItem("sales_kept_sale"))).sale.lines.length === 1);
     await page.evaluate((s) => localStorage.setItem("delardi_session", s), hubSession());
     await page.goto(PAGE_URL + "#/sale");
