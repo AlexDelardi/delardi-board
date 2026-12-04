@@ -456,8 +456,9 @@ function lockDown() {
 function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }
 
 /* --------------------------------------------------------------- idle lock
-   Touch devices only: an iPad left on the counter for 15 minutes asks for the
-   passcode again. The sale on screen is kept. */
+   Touch devices only: an iPad left on the counter for 15 minutes is sent to the
+   home page's sign-in (lockDown). The sale on screen is kept. Every device, this one
+   included, is also covered after 30 idle minutes by ui/hub.js, which sets the sale aside too. */
 let lastActive = Date.now(), lastSaved = 0;
 function markActive() {
   lastActive = Date.now();

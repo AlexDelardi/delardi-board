@@ -11,8 +11,8 @@
 //      SQLSTATE P0001) come back as 409 with the sentence verbatim.
 //   4. Dec 2026: the service answers browsers only from our own pages (see the shared block).
 //
-// Passcodes. Sign-in everywhere checks a SHA-256 of the passcode (board_users.passcode_hash), as before. When this
-// function issues a passcode it also stores a copy encrypted with AES-256-GCM (board_users.passcode_enc), so the access
+// Passcodes. Sign-in (the home service only; the tools check the session it gives) checks a SHA-256 of the passcode
+// (board_users.signin_hash). When this function issues a passcode it also stores a copy encrypted with AES-256-GCM (board_users.passcode_enc), so the access
 // manager can look it up later. The key is derived from the secret ACCESS_PASSCODE_KEY, which lives with the function
 // and never in the database: a copy of the database alone does not give the passcodes. Passcodes are generated here,
 // never chosen by the page, and are returned only to the access manager who asked.

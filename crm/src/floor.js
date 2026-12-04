@@ -573,8 +573,8 @@ function sectionGlance(data) {
 /* --------------------------------------------------------------- purchases */
 // v15 (25 Oct 2026): a purchase line whose article is in the Delardi Catalogue
 // opens that model, in the colour sold, in a new tab. The match is made in the
-// database (crm_transactions.cat_model_id / cat_variant_id); the catalogue asks
-// for its own passcode and right, so the link opens nothing it should not.
+// database (crm_transactions.cat_model_id / cat_variant_id); the catalogue opens only for a person who is signed
+// in on the home page and has the catalogue right, so the link opens nothing it should not.
 Object.assign(RU, { "Open in the catalogue": "Открыть в каталоге", "Catalogue": "Каталог" });
 function catalogueLink(l) {
   if (!l.cat_model_id) return null;

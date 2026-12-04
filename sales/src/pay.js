@@ -156,7 +156,7 @@ async function postSale() {
     if (b) b.textContent = tr("Post sale");
     // one suspended sale blocks every post until it is resumed or cancelled
     if (/another sale is suspended/.test(e.raw || "")) openSuspendConflict();
-    else if (e.status !== 401) toast(e.message);     // a 401 already shows the passcode card
+    else if (e.status !== 401) toast(e.message);     // a 401 is handled in api(): the page locks and goes to the home page, so no message here
     refreshPay();
   }
 }
