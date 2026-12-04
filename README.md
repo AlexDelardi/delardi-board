@@ -19,7 +19,7 @@ passcode.
 
 ## Sign-in
 
-People sign in once, on the home page; no tool asks for a passcode of its own. Sign-in lives in the home service (`hub-api`) only. The session rule (8 hours, ending after 30 idle minutes) lives in the database function `ses_check`, and the wrong-try rule in `ses_gate` and `ses_record`. Every service carries one identical "shared sign-in block" (marked BEGIN and END in its source) that asks `ses_check`; `qa/api-session.cjs` checks that the copies match. How it goes live: `db/README.md`.
+People sign in once, on the home page; no tool asks for a passcode of its own. Sign-in lives in the home service (`hub-api`) only. The session rule (8 hours, ending after 30 idle minutes) lives in the database function `ses_check`, and the wrong-try rule in `ses_gate` and `ses_record`. Every service that has sessions carries one identical "shared sign-in block" (marked BEGIN and END in its source) that asks `ses_check`; `qa/api-session.cjs` checks that the copies match. How it goes live: `db/README.md`.
 
 ## How it is put together
 
