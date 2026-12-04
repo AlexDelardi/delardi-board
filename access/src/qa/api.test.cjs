@@ -2,6 +2,8 @@
 // and run in Node against a stand-in for PostgREST. What is checked here is the function's own work — sessions,
 // passcode generation, the encrypted copy, input shapes, how refusals travel. The rules themselves are in the
 // database and are tested there (db/tests/acc_t1_access.sql).
+// Sessions are checked by the database (ses_check); the stand-in answers it from its own sessions list, and the shared
+// sign-in block is checked for every service in qa/api-session.cjs.
 // Run from access/src:  node qa/api.test.cjs
 const esbuild = require("esbuild");
 const fs = require("fs"), path = require("path"), crypto = require("crypto"), vm = require("vm");
@@ -11,14 +13,22 @@ const check = (name, ok, detail) => { (ok ? pass++ : fail++); console.log((ok ? 
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
 const js = esbuild.transformSync(fs.readFileSync(path.join(__dirname, "..", "api", "index.ts"), "utf8").replace(/^import .*$/m, ""), { loader: "ts", format: "cjs" }).code;
 
-// A stand-in database: users by passcode hash, sessions by token, and a scripted answer for each acc_* function.
+// A stand-in database: sessions by token (each with the tools it opens), ses_check over them, and a scripted answer for
+// each acc_* function.
 function world(env) {
-  const w = { env, users: [{ name: "Zz Boss", passcode_hash: sha("boss-code"), active: true, can_manage_access: true }, { name: "Zz Rep", passcode_hash: sha("rep-code"), active: true, can_manage_access: false }],
-    sessions: [], attempts: [], rpc: [], script: {}, handler: null };
+  const w = { env, sessions: [], reqs: [], checks: [], rpc: [], script: {}, handler: null };
   const res = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => (body === undefined ? "" : JSON.stringify(body)) });
   w.fetch = async (url, init = {}) => {
     const u = new URL(url), p = u.pathname.replace("/rest/v1/", ""), q = u.searchParams, body = init.body ? JSON.parse(init.body) : null;
+    w.reqs.push({ p, method: init.method || "GET" });
     if (init.headers.apikey !== "service-key") return res(401, { message: "no key" });
+    if (p === "rpc/ses_check") {
+      w.checks.push(body);
+      const s = w.sessions.find((x) => x.token === body.p_token && (x.tools || []).includes(body.p_tool));
+      if (!s) return res(200, { ok: false, reason: "unknown" });
+      if (Date.parse(s.expires_at) <= Date.now()) return res(200, { ok: false, reason: "expired" });
+      return res(200, { ok: true, name: s.display_name, expires_at: s.expires_at });
+    }
     if (p.startsWith("rpc/")) {
       const fn = p.slice(4); w.rpc.push({ fn, args: body });
       const s = w.script[fn];
@@ -26,19 +36,15 @@ function world(env) {
       if (out && out.__refuse) return res(400, { code: out.code || "P0001", message: out.__refuse });
       return res(200, out === undefined ? null : out);
     }
-    if (p === "board_users" && q.get("passcode_hash")) return res(200, w.users.filter((x) => "eq." + x.passcode_hash === q.get("passcode_hash") && x.active));
     if (p === "board_users") return res(200, [{ name: "x" }]);
-    if (p === "auth_attempts" && init.method === "POST") { w.attempts.push(body); return res(201); }
-    if (p === "auth_attempts") return res(200, w.attempts.filter((a) => !a.ok && "eq." + a.ip === q.get("ip")).map((_, i) => ({ id: i })));
-    if (p === "editor_sessions" && init.method === "POST") { w.sessions.push(body); return res(201); }
-    if (p === "editor_sessions") return res(200, w.sessions.filter((s) => "eq." + s.token === q.get("token")));
     return res(404, { message: "unknown path " + p });
   };
   const sandbox = { Deno: { env: { get: (k) => env[k] }, serve: (h) => { w.handler = h; } }, fetch: w.fetch, crypto: globalThis.crypto, TextEncoder, TextDecoder, URL, Response, Request, btoa, atob, console: { error() {} },
     Uint8Array, Uint32Array, module: { exports: {} }, exports: {} };
   vm.runInNewContext(js, sandbox);
   w.post = async (body, ip) => { const r = await w.handler(new Request("https://x/functions/v1/access-api", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip || "10.0.0.7" }, body: JSON.stringify(body) })); return [r.status, await r.json()]; };
-  w.login = async (code) => (await w.post({ action: "unlock", passcode: code || "boss-code" }))[1].token;
+  // a live session for the Access tool, as the single sign-in would have made it
+  w.login = async () => { const token = crypto.randomBytes(32).toString("hex"); w.sessions.push({ token, display_name: "Zz Boss", expires_at: new Date(Date.now() + 3600e3).toISOString(), tools: ["access"] }); return token; };
   return w;
 }
 const ENV = { SUPABASE_URL: "https://db.test", SUPABASE_SERVICE_ROLE_KEY: "service-key", ACCESS_PASSCODE_KEY: "a-long-enough-test-secret-0123456789" };
@@ -49,26 +55,19 @@ const UID = "11111111-2222-4333-8444-555555555555";
   let w = world(ENV);
   let [st, d] = await w.post({ action: "health" });
   check("health: answers, and says the passcode key is set", st === 200 && d.ok === true && d.passcode_key === true, d);
-  [st, d] = await w.post({ action: "unlock", passcode: "nope" });
-  check("unlock: a wrong passcode is refused and counted", st === 401 && w.attempts.length === 1 && w.attempts[0].ok === false, d);
-  [st, d] = await w.post({ action: "unlock", passcode: "rep-code" });
-  check("unlock: a login without the access right is told so, and gets no session", st === 403 && /does not have access/.test(d.error) && w.sessions.length === 0, d);
-  [st, d] = await w.post({ action: "unlock", passcode: "boss-code" }, "10.0.0.9");
-  const s0 = w.sessions[0] || {};
-  check("unlock: the access manager gets a session for this tool only, with the address on it", st === 200 && d.name === "Zz Boss" && /^[0-9a-f]{64}$/.test(d.token) && s0.can_use_access === true && s0.ip === "10.0.0.9"
-    && ["can_use_tasks", "can_use_perf", "can_use_stock", "can_use_sales", "can_view_crm", "can_edit_crm", "can_view_board", "can_view_catalogue"].every((k) => s0[k] === false), s0);
-  const token = d.token;
+  const token = await w.login();
+  [st, d] = await w.post({ action: "unlock", passcode: "boss-code", token });
+  check("unlock: no longer an action, the ordinary 400", st === 400 && /^Unknown action/.test(d.error), d);
+  [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
+  check("unlock without a session: refused, and no session or attempt is written", st === 401 && w.reqs.every((r) => r.p !== "editor_sessions" && r.p !== "auth_attempts"), d);
   [st, d] = await w.post({ action: "snapshot" });
   check("no token: 401", st === 401, d);
-  w.sessions.push({ token: "t".repeat(64), display_name: "Zz Rep", expires_at: new Date(Date.now() + 3600e3).toISOString(), can_use_access: false, can_use_tasks: true });
+  w.sessions.push({ token: "t".repeat(64), display_name: "Zz Rep", expires_at: new Date(Date.now() + 3600e3).toISOString(), tools: ["tasks"] });
   [st, d] = await w.post({ action: "snapshot", token: "t".repeat(64) });
-  check("another tool's token does not open this one: 403", st === 403 && w.rpc.length === 0, d);
-  w.sessions.push({ token: "e".repeat(64), display_name: "Zz Boss", expires_at: new Date(Date.now() - 1000).toISOString(), can_use_access: true });
+  check("another tool's token does not open this one: 401, asked for the access tool, nothing else read", st === 401 && w.rpc.length === 0 && w.checks.at(-1).p_tool === "access", d);
+  w.sessions.push({ token: "e".repeat(64), display_name: "Zz Boss", expires_at: new Date(Date.now() - 1000).toISOString(), tools: ["access"] });
   [st, d] = await w.post({ action: "snapshot", token: "e".repeat(64) });
   check("an expired session: 401", st === 401 && /expired/.test(d.error), d);
-  for (let i = 0; i < 10; i++) await w.post({ action: "unlock", passcode: "nope" + i }, "10.0.0.66");
-  [st, d] = await w.post({ action: "unlock", passcode: "boss-code" }, "10.0.0.66");
-  check("ten wrong passcodes from one address: the eleventh try is refused for an hour, even a right one", st === 429, d);
 
   // ---- reading, and refusals from the database
   w.script.acc_snapshot = { me: { name: "Zz Boss" }, people: [] };
