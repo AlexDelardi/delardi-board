@@ -1,13 +1,12 @@
 # perf-api
 
-POST JSON `{action, token?, …}` to the `perf-api` edge function (`verify_jwt` off; it checks its own session token).
-Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no right), 409 (a refusal written for the screen), 429, 500.
+POST JSON `{action, token?, …}` to the `perf-api` edge function (`verify_jwt` off). The session token comes from the single sign-in on the tools page; the function asks the database to check it (`ses_check`, tool `perf`). There is no passcode entrance here any more: `unlock` is an unknown action (400). Browsers are answered only from our own pages (403 otherwise).
+Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no right), 409 (a refusal written for the screen), 500.
 
 | Action | Body | Answer |
 |---|---|---|
 | `health` | | `{ok}` |
-| `unlock` | `passcode` | `{token, name, expires_at}`; needs the right **view performance** |
-| `ping` | | `{ok, name}` |
+| `ping` | `token` | `{ok, name}` |
 | `span` | | `{first, last}`: the first and last month with tickets |
 | `month` | `month` (`YYYY-MM`) | the month document, below |
 | `save_month` | `month`, `inputs` | the month document, recomputed |

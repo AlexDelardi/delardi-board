@@ -1,13 +1,14 @@
 // Delardi Performance tool — perf-api
 //
 // The only route between the Performance page and the data: the page holds no database key, and every
-// action but health and unlock needs a session token issued in exchange for a passcode.
+// action but health needs the session token from the single sign-in on the Delardi tools page.
 //
-//   1. Unlock checks board_users.can_view_performance, and the session it issues carries can_use_perf
-//      and nothing else: a Performance token opens no other tool, and no other tool's token opens this one.
-//   2. The right is re-read from board_users on every call.
+//   1. The session check is the database's (ses_check, through the shared sign-in block below). This service no longer
+//      takes a passcode of its own: the old unlock action and its wrong-try bookkeeping are gone.
+//   2. The right (board_users.can_view_performance) is re-read from board_users on every call.
 //   3. Everything is computed by the perf_* database functions (db/migrations/20261120_perf_1_performance.sql).
 //      Their refusals (raise exception, SQLSTATE P0001) come back as 409 with the sentence verbatim.
+//   4. Dec 2026: the service answers browsers only from our own pages (see the shared block).
 //
 // No cost or margin leaves through this function: the perf_* functions do not read them.
 //
@@ -30,16 +31,6 @@ const DB_HEADERS: Record<string, string> = KEY_KIND === "secret"
   ? { apikey: KEY }
   : { apikey: KEY, Authorization: "Bearer " + KEY };
 
-const SESSION_HOURS = 8;
-const MAX_FAILS_PER_HOUR = 10;
-
-const CORS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Max-Age": "86400",
-};
-
 class HttpErr extends Error {
   status: number;
   constructor(status: number, msg: string) {
@@ -48,16 +39,11 @@ class HttpErr extends Error {
   }
 }
 
-function json(body: unknown, status = 200) {
+function json(body: unknown, status = 200, cors: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
-}
-
-async function sha256hex(input: string) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 // ---------------------------------------------------------------- db helpers
@@ -76,9 +62,6 @@ async function db(path: string, init: RequestInit = {}) {
 }
 
 const select = (path: string) => db(path);
-
-const insert = (table: string, row: unknown, prefer = "return=representation") =>
-  db(table, { method: "POST", body: JSON.stringify(row), headers: { Prefer: prefer } });
 
 // The perf_* functions refuse bad requests with a plain `raise exception`
 // (SQLSTATE P0001) and a sentence meant for the person reading; PostgREST
@@ -111,6 +94,63 @@ function str(v: unknown, max: number): string | null {
   return s ? s.slice(0, max) : null;
 }
 
+// What this service says today for a session that is not valid and for one that has expired.
+const MSG_NOT_VALID = "That session is not valid. Enter your passcode again.";
+const MSG_EXPIRED = "Your session has expired. Enter your passcode again.";
+const OPEN_FROM_PAGE = "Open the tools from the Delardi tools page.";
+
+// ===== BEGIN shared sign-in block (the same text in every tool service; change all copies together) =====
+// Needs from the file around it: str(), rpc(), HttpErr, MSG_NOT_VALID, MSG_EXPIRED. It builds its own CORS header set
+// (corsFor), so no CORS constant is needed.
+// Pages we answer: only our own tools pages. A browser from anywhere else gets a refusal before anything is read.
+const ALLOWED_ORIGINS = ["https://alexdelardi.github.io"];
+
+// "ours": the request names one of our pages. "none": no Origin header (a script, not a browser page).
+// "foreign": any other page.
+function originOf(req: Request): "ours" | "none" | "foreign" {
+  const o = req.headers.get("origin");
+  if (!o) return "none";
+  return ALLOWED_ORIGINS.includes(o) ? "ours" : "foreign";
+}
+
+// The answer headers for this request. Only our own pages are named in Access-Control-Allow-Origin; Vary tells caches
+// that the answer depends on the page that asked.
+function corsFor(req: Request): Record<string, string> {
+  const h: Record<string, string> = {
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
+  };
+  if (originOf(req) === "ours") h["Access-Control-Allow-Origin"] = req.headers.get("origin")!;
+  return h;
+}
+
+// The caller's network address as the platform's edge saw it: cf-connecting-ip when present, else the first entry of
+// x-forwarded-for. Anything that is not a plain IPv4 or IPv6 address (a label, junk, something very long) becomes
+// "unknown", so a caller cannot pick the name its tries are counted under.
+function clientIp(req: Request): string {
+  const raw = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "";
+  const ip = raw.trim();
+  if (ip.length > 45) return "unknown";
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  if (v4) return v4.slice(1).every((n) => Number(n) <= 255) ? ip : "unknown";
+  if (/^[0-9a-fA-F:]+$/.test(ip) && (ip.match(/:/g) ?? []).length >= 2) return ip;
+  return "unknown";
+}
+
+// The session check, done by the database (ses_check): unknown token, or a session past its end or idle too long, is
+// refused with 401. Also counts as the person being active.
+async function sessionOf(token: unknown, tool: string): Promise<{ name: string; expires_at: string }> {
+  const t = str(token, 100);
+  if (!t || t.length < 20) throw new HttpErr(401, MSG_NOT_VALID);
+  const r = await rpc("ses_check", { p_token: t, p_tool: tool });
+  if (r?.ok === true && typeof r.name === "string") return { name: r.name, expires_at: r.expires_at as string };
+  if (r?.reason === "expired" || r?.reason === "idle") throw new HttpErr(401, MSG_EXPIRED);
+  throw new HttpErr(401, MSG_NOT_VALID);
+}
+// ===== END shared sign-in block =====
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function uuid(v: unknown, what: string): string {
   const s = str(v, 40) ?? "";
@@ -125,24 +165,12 @@ function obj(v: unknown, field: string): Record<string, unknown> {
 }
 
 // --------------------------------------------------------------- session mgmt
-function clientIp(req: Request) {
-  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-}
-
 const NO_ACCESS = "This account does not have access to Performance.";
 
 async function requirePerf(token: unknown): Promise<string> {
-  const t = str(token, 100);
-  if (!t || t.length < 20) throw new HttpErr(401, "Enter your passcode to open Performance.");
-  const rows = await select(`editor_sessions?token=eq.${encodeURIComponent(t)}&select=display_name,expires_at,can_use_perf`);
-  if (!rows?.length) throw new HttpErr(401, "That session is not valid. Enter your passcode again.");
-  const expiresAt = Date.parse(rows[0].expires_at);
-  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
-    throw new HttpErr(401, "Your session has expired. Enter your passcode again.");
-  }
-  if (!rows[0].can_use_perf) throw new HttpErr(403, NO_ACCESS);
-  // The right as it stands now, not as it stood at unlock.
-  const name = rows[0].display_name as string;
+  const s = await sessionOf(token, "perf");
+  // The right as it stands now, not as it stood at sign-in.
+  const name = s.name;
   const users = await select(`board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=can_view_performance`);
   if (!users?.[0]?.can_view_performance) throw new HttpErr(403, NO_ACCESS);
   return name;
@@ -169,36 +197,12 @@ function countIn(v: unknown, field: string, max: number): number | null {
 }
 
 // ------------------------------------------------------------------ actions
-async function handle(req: Request, body: Record<string, unknown>) {
+async function handle(body: Record<string, unknown>) {
   const action = str(body.action, 40);
 
   if (action === "health") {
     await select("board_users?select=name&limit=1");
     return { ok: true, key: KEY_KIND };
-  }
-
-  if (action === "unlock") {
-    const ip = clientIp(req);
-    const since = new Date(Date.now() - 3600_000).toISOString();
-    const fails = await select(`auth_attempts?ip=eq.${encodeURIComponent(ip)}&ok=is.false&created_at=gte.${since}&select=id`);
-    if ((fails?.length ?? 0) >= MAX_FAILS_PER_HOUR) throw new HttpErr(429, "Too many failed attempts. Try again in an hour.");
-    const hash = await sha256hex(str(body.passcode, 200) ?? "");
-    const matches = await select(`board_users?passcode_hash=eq.${hash}&active=is.true&select=name,can_view_performance`);
-    const user = matches?.[0];
-    await insert("auth_attempts", { ip, ok: !!user }, "return=minimal");
-    if (!user) throw new HttpErr(401, "That passcode is not right.");
-    if (!user.can_view_performance) throw new HttpErr(403, NO_ACCESS);
-    const raw = new Uint8Array(32);
-    crypto.getRandomValues(raw);
-    const token = [...raw].map((b) => b.toString(16).padStart(2, "0")).join("");
-    const expires = new Date(Date.now() + SESSION_HOURS * 3600_000).toISOString();
-    // A Performance session opens Performance only: every other area's flag is false.
-    await insert("editor_sessions", {
-      token, display_name: user.name, expires_at: expires, can_use_perf: true,
-      can_use_stock: false, can_use_sales: false,
-      can_view_crm: false, can_edit_crm: false, can_view_board: false, can_view_catalogue: false,
-    }, "return=minimal");
-    return { token, name: user.name, expires_at: expires };
   }
 
   if (action === "ping") {
@@ -289,25 +293,28 @@ async function handle(req: Request, body: Record<string, unknown>) {
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+  const cors = corsFor(req);
+  // A page that is not ours gets nothing, not even an answer to the preflight.
+  if (originOf(req) === "foreign") return json({ error: OPEN_FROM_PAGE }, 403, cors);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "Use POST." }, 405, cors);
 
   let body: Record<string, unknown>;
   try {
     body = await req.json();
     if (body === null || typeof body !== "object" || Array.isArray(body)) {
-      return json({ error: "Body must be a JSON object." }, 400);
+      return json({ error: "Body must be a JSON object." }, 400, cors);
     }
   } catch {
-    return json({ error: "Body must be JSON." }, 400);
+    return json({ error: "Body must be JSON." }, 400, cors);
   }
 
   try {
-    return json(await handle(req, body));
+    return json(await handle(body), 200, cors);
   } catch (err) {
     const status = err instanceof HttpErr ? err.status : 500;
     const message = err instanceof Error ? err.message : "Unexpected error.";
     if (status >= 500) console.error("perf-api failure:", message);
-    return json({ error: status >= 500 ? "Something went wrong on the server." : message }, status);
+    return json({ error: status >= 500 ? "Something went wrong on the server." : message }, status, cors);
   }
 });
