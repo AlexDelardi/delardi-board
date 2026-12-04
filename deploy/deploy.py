@@ -19,6 +19,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "functions.json")
 
 
+KNOWN_FLAGS = {"--dry-run", "--force", "--list", "--download"}
+
+
 class DeployError(Exception):
     pass
 
@@ -49,15 +52,24 @@ def layout(name, files):
     return out
 
 
+def config_toml(name):
+    """A minimal project file, so the CLI treats the temporary folder as the project root."""
+    return 'project_id = "%s"\n\n[functions.%s]\nverify_jwt = false\n' % (PROJECT_REF, name)
+
+
 def build_tree(root, name, files, tmp):
+    os.makedirs(os.path.join(tmp, "supabase"), exist_ok=True)
+    with open(os.path.join(tmp, "supabase", "config.toml"), "w", encoding="utf-8") as fh:
+        fh.write(config_toml(name))
     for src, dest in layout(name, files):
         target = os.path.join(tmp, *dest.split("/"))
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(os.path.join(root, src), target)
 
 
-def deploy_command(name):
-    return ["supabase", "functions", "deploy", name, "--project-ref", PROJECT_REF, "--no-verify-jwt", "--use-api"]
+def deploy_command(name, workdir="."):
+    return ["supabase", "functions", "deploy", name, "--project-ref", PROJECT_REF, "--no-verify-jwt", "--use-api",
+            "--workdir", workdir]
 
 
 def download_command(name):
@@ -69,11 +81,17 @@ def real_runner(cmd, cwd):
     exe = shutil.which(cmd[0])
     if exe is None:
         raise DeployError("'%s' not found on PATH; install the Supabase CLI and log in" % cmd[0])
-    return subprocess.call([exe] + cmd[1:], cwd=cwd)
+    try:
+        return subprocess.call([exe] + cmd[1:], cwd=cwd)
+    except OSError as err:
+        raise DeployError("could not run '%s': %s" % (cmd[0], err))
 
 
 def real_git(cmd, cwd):
-    res = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    try:
+        res = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    except OSError as err:
+        raise DeployError("could not run git: %s" % err)
     if res.returncode != 0:
         raise DeployError("git failed: %s" % (res.stderr.strip() or " ".join(cmd)))
     return res.stdout
@@ -89,6 +107,14 @@ def check_git(git, root, files, force):
     dirty = git(["git", "status", "--porcelain", "--"] + list(files), root).strip()
     if dirty:
         raise DeployError("uncommitted changes in the function's source files (use --force to override):\n" + dirty)
+    # what is deployed must be what is merged: this clone's main has to be the main on GitHub, not an older one
+    git(["git", "fetch", "--quiet", "origin", "main"], root)
+    here = git(["git", "rev-parse", "HEAD"], root).strip()
+    there = git(["git", "rev-parse", "origin/main"], root).strip()
+    if here != there:
+        raise DeployError("this clone's main (%s) is not the main on GitHub (%s): run 'git pull' first "
+                          "(use --force to override)" % (here[:7], there[:7]))
+    print("deploying commit %s" % here[:7])
 
 
 def main(argv, runner=real_runner, git=real_git, root=ROOT, map_path=None, tmp_parent=None):
@@ -96,6 +122,9 @@ def main(argv, runner=real_runner, git=real_git, root=ROOT, map_path=None, tmp_p
     flags = {a for a in args if a.startswith("--")}
     rest = [a for a in args if not a.startswith("--")]
     try:
+        unknown = sorted(flags - KNOWN_FLAGS)
+        if unknown:   # a mistyped --dry-run must never turn into a real deploy
+            raise DeployError("unknown option %s (known: %s)" % (", ".join(unknown), ", ".join(sorted(KNOWN_FLAGS))))
         fmap = load_map(map_path or MAP_FILE)
         if "--list" in flags:
             for name, files in fmap.items():
@@ -116,7 +145,7 @@ def main(argv, runner=real_runner, git=real_git, root=ROOT, map_path=None, tmp_p
         files = sources_for(fmap, name)
         check_sources(root, files)
         dry = "--dry-run" in flags
-        cmd = deploy_command(name)
+        cmd = deploy_command(name, "<tmp>")
         if dry:
             try:
                 check_git(git, root, files, "--force" in flags)
@@ -131,6 +160,7 @@ def main(argv, runner=real_runner, git=real_git, root=ROOT, map_path=None, tmp_p
         tmp = tempfile.mkdtemp(prefix="delardi-deploy-", dir=tmp_parent)
         try:
             build_tree(root, name, files, tmp)
+            cmd = deploy_command(name, tmp)
             print("run in %s: %s" % (tmp, " ".join(cmd)))
             code = runner(cmd, tmp)
             print("result: exit code %s" % code)

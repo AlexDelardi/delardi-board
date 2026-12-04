@@ -126,7 +126,9 @@ Deno.serve(async (req: Request) => {
 
   try {
     if (body.action === "health") {
-      await db("crm_import_tokens?select=purpose&limit=1", {});
+      // no key is needed here, so nothing the database says may reach the caller
+      try { await db("crm_import_tokens?select=purpose&limit=1", {}); }
+      catch (err) { console.error("crm-import health:", err instanceof Error ? err.message : err); return json({ ok: false, key: KEY_KIND }, 500); }
       return json({ ok: true, key: KEY_KIND });
     }
 

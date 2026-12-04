@@ -35,8 +35,19 @@ class Recorder:
         return 0
 
 
-def git_ok(cmd, cwd):
-    return "main\n" if "rev-parse" in cmd else ""
+def make_git(branch="main", dirty="", head="a" * 40, origin="a" * 40):
+    def git(cmd, cwd):
+        if "--abbrev-ref" in cmd:
+            return branch + "\n"
+        if cmd[:2] == ["git", "rev-parse"]:
+            return (origin if cmd[-1] == "origin/main" else head) + "\n"
+        if cmd[:2] == ["git", "status"]:
+            return dirty
+        return ""
+    return git
+
+
+git_ok = make_git()
 
 
 class DeployTest(unittest.TestCase):
@@ -60,7 +71,7 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(r.tree, ["index.ts"])
         cmd, cwd = r.calls[0]
         self.assertEqual(cmd, ["supabase", "functions", "deploy", "one-api", "--project-ref", "hugduzqwyqwryicfzipu",
-                               "--no-verify-jwt", "--use-api"])
+                               "--no-verify-jwt", "--use-api", "--workdir", cwd])
         self.assertTrue(os.path.basename(cwd).startswith("delardi-deploy-"))
         self.assertFalse(os.path.exists(cwd), "temporary folder is removed")
 
@@ -96,21 +107,47 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(r.calls, [])
 
     def test_dirty_tree_refused(self):
-        def git(cmd, cwd):
-            return "main\n" if "rev-parse" in cmd else " M a/api/index.ts\n"
-        code, r = self.run_main(["one-api"], git=git)
+        code, r = self.run_main(["one-api"], git=make_git(dirty=" M a/api/index.ts\n"))
         self.assertNotEqual(code, 0)
         self.assertEqual(r.calls, [])
 
     def test_not_on_main_refused_and_force_overrides(self):
-        def git(cmd, cwd):
-            return "feature\n" if "rev-parse" in cmd else ""
+        git = make_git(branch="feature")
         code, r = self.run_main(["one-api"], git=git)
         self.assertNotEqual(code, 0)
         self.assertEqual(r.calls, [])
         code, r = self.run_main(["one-api", "--force"], git=git)
         self.assertEqual(code, 0)
         self.assertEqual(len(r.calls), 1)
+
+    def test_main_behind_github_refused(self):
+        code, r = self.run_main(["one-api"], git=make_git(head="b" * 40))
+        self.assertNotEqual(code, 0)
+        self.assertEqual(r.calls, [])
+
+    def test_mistyped_option_never_deploys(self):
+        for bad in ("--dryrun", "--dry_run", "--Dry-run", "--forse"):
+            code, r = self.run_main(["one-api", bad])
+            self.assertNotEqual(code, 0, bad)
+            self.assertEqual(r.calls, [], bad)
+
+    def test_project_file_and_workdir(self):
+        seen = {}
+
+        def runner(cmd, cwd):
+            seen["cmd"], seen["cwd"] = cmd, cwd
+            with open(os.path.join(cwd, "supabase", "config.toml")) as fh:
+                seen["toml"] = fh.read()
+            return 0
+        code, _ = self.run_main(["one-api"], runner=runner)
+        self.assertEqual(code, 0)
+        self.assertEqual(seen["cmd"][-2:], ["--workdir", seen["cwd"]])
+        self.assertIn('[functions.one-api]', seen["toml"])
+        self.assertIn('verify_jwt = false', seen["toml"])
+
+    def test_failed_cli_exit_code_is_returned(self):
+        code, _ = self.run_main(["one-api"], runner=lambda cmd, cwd: 7)
+        self.assertEqual(code, 7)
 
     def test_dry_run_runs_nothing(self):
         code, r = self.run_main(["two-api", "--dry-run"])

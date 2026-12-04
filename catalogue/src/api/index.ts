@@ -362,10 +362,10 @@ if (body.filter_version === 2 || action === "facets") {
     await select("cat_import_runs?select=id&limit=1");
     let storage = false;
     try {
-      const r = await fetch(`${SUPABASE_URL}/storage/v1/bucket/catalogue-photos`, { headers: { ...DB_HEADERS } });
+      const r = await fetch(`${SUPABASE_URL}/storage/v1/bucket/catalogue-photos`, { headers: { ...DB_HEADERS }, signal: AbortSignal.timeout(3000) });
       storage = r.ok;
       await r.body?.cancel();
-    } catch { /* storage unreachable: health still answers */ }
+    } catch { /* storage unreachable or slow (3 s): health still answers */ }
     return { ok: true, key: KEY_KIND, storage };
   }
 
