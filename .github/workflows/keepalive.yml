@@ -1,11 +1,11 @@
 # Free Supabase projects pause after roughly 7 days of low database activity.
-# A weekly-only meeting rhythm sits right on that boundary, so this pings the
-# board once a day to keep it awake.
+# This pings the Tools home service once a day so a quiet week (holidays, a
+# closed boutique) cannot pause the database.
 #
-# It calls the API's health action rather than reading a table directly:
-# anonymous read access to the database was removed, so there is no longer any
-# key that could read board content, and none is needed here.
-name: Keep the board database awake
+# It calls the service's health action, which reads one row from the database.
+# No key is needed and none is stored here. It also fails if the service is
+# not running on the new secret key, so a slip back to the old key is noticed.
+name: Keep the tools database awake
 
 permissions:
   contents: read
@@ -22,12 +22,18 @@ jobs:
     steps:
       - name: Touch the database through the API
         run: |
-          code=$(curl --connect-timeout 10 --max-time 30 -sS -o /dev/null -w '%{http_code}' \
-            -X POST "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/board-api" \
+          body=$(curl --connect-timeout 10 --max-time 30 -sS -w '\n%{http_code}' \
+            -X POST "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api" \
             -H "Content-Type: application/json" \
             -d '{"action":"health"}')
-          echo "board-api responded $code"
+          code=$(printf '%s' "$body" | tail -n 1)
+          answer=$(printf '%s' "$body" | sed '$d')
+          echo "hub-api responded $code: $answer"
           if [ "$code" != "200" ]; then
-            echo "::warning::The board did not answer with 200. The database may have paused — resume it in the Supabase dashboard."
+            echo "::warning::The tools did not answer with 200. The database may have paused: resume it in the Supabase dashboard."
             exit 1
           fi
+          case "$answer" in
+            *'"key":"secret"'*) ;;
+            *) echo "::warning::The Tools home service is not on the secret key."; exit 1 ;;
+          esac
