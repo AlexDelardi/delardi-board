@@ -18,7 +18,19 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+// The database key: the new secret key when the function has one, else the legacy service key. A secret key goes on the
+// `apikey` header only (sent as a Bearer token it is refused); the legacy key is sent on both headers.
+const SECRET_KEY = (() => {
+  try {
+    const v = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "")?.default;
+    return typeof v === "string" && v ? v : "";
+  } catch { return ""; }
+})();
+const KEY_KIND: "secret" | "legacy" = SECRET_KEY ? "secret" : "legacy";
+const KEY = SECRET_KEY || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const DB_HEADERS: Record<string, string> = KEY_KIND === "secret"
+  ? { apikey: KEY }
+  : { apikey: KEY, Authorization: "Bearer " + KEY };
 const MAX_IMPORT_BYTES = 20_000_000;
 const MAX_ROWS = 20_000;
 const MAX_TICKETS = 5_000;
@@ -51,8 +63,7 @@ async function db(path: string, init: RequestInit, extra: Record<string, string>
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...init,
     headers: {
-      apikey: SERVICE_KEY,
-      Authorization: `Bearer ${SERVICE_KEY}`,
+      ...DB_HEADERS,
       "Content-Type": "application/json",
       ...extra,
     },
@@ -114,6 +125,13 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    if (body.action === "health") {
+      // no key is needed here, so nothing the database says may reach the caller
+      try { await db("crm_import_tokens?select=purpose&limit=1", {}); }
+      catch (err) { console.error("crm-import health:", err instanceof Error ? err.message : err); return json({ ok: false, key: KEY_KIND }, 500); }
+      return json({ ok: true, key: KEY_KIND });
+    }
+
     const key = typeof body.import_key === "string" ? body.import_key.trim() : "";
     if (key.length < 32 || key.length > 200) throw new HttpErr(401, "A load needs its one-time key.");
 

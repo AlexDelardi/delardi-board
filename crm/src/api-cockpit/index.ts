@@ -11,7 +11,19 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+// The database key: the new secret key when the function has one, else the legacy service key. A secret key goes on the
+// `apikey` header only (sent as a Bearer token it is refused); the legacy key is sent on both headers.
+const SECRET_KEY = (() => {
+  try {
+    const v = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "")?.default;
+    return typeof v === "string" && v ? v : "";
+  } catch { return ""; }
+})();
+const KEY_KIND: "secret" | "legacy" = SECRET_KEY ? "secret" : "legacy";
+const KEY = SECRET_KEY || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const DB_HEADERS: Record<string, string> = KEY_KIND === "secret"
+  ? { apikey: KEY }
+  : { apikey: KEY, Authorization: "Bearer " + KEY };
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -39,8 +51,7 @@ async function db(path: string, init: RequestInit = {}) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...init,
     headers: {
-      apikey: SERVICE_KEY,
-      Authorization: `Bearer ${SERVICE_KEY}`,
+      ...DB_HEADERS,
       "Content-Type": "application/json",
       ...(init.headers ?? {}),
     },
@@ -83,7 +94,7 @@ async function requireSession(token: unknown): Promise<{ name: string; repLabel:
 
 async function handle(body: Record<string, unknown>) {
   const action = str(body.action, 40);
-  if (action === "health") return { ok: true };
+  if (action === "health") return { ok: true, key: KEY_KIND };
   if (action !== "cockpit") throw new HttpErr(400, "Unknown action.");
 
   // A sales rep opens her own cockpit. A login with the right to choose (the director, the store manager, marketing)

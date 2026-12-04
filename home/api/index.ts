@@ -17,7 +17,19 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+// The database key: the new secret key when the function has one, else the legacy service key. A secret key goes on the
+// `apikey` header only (sent as a Bearer token it is refused); the legacy key is sent on both headers.
+const SECRET_KEY = (() => {
+  try {
+    const v = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "")?.default;
+    return typeof v === "string" && v ? v : "";
+  } catch { return ""; }
+})();
+const KEY_KIND: "secret" | "legacy" = SECRET_KEY ? "secret" : "legacy";
+const KEY = SECRET_KEY || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const DB_HEADERS: Record<string, string> = KEY_KIND === "secret"
+  ? { apikey: KEY }
+  : { apikey: KEY, Authorization: "Bearer " + KEY };
 
 const SESSION_HOURS = 8;
 const MAX_FAILS_PER_HOUR = 10;
@@ -54,8 +66,7 @@ async function db(path: string, init: RequestInit = {}) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...init,
     headers: {
-      apikey: SERVICE_KEY,
-      Authorization: `Bearer ${SERVICE_KEY}`,
+      ...DB_HEADERS,
       "Content-Type": "application/json",
       ...(init.headers ?? {}),
     },
@@ -78,8 +89,7 @@ async function rpc(fn: string, args: Record<string, unknown>) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: "POST",
     headers: {
-      apikey: SERVICE_KEY,
-      Authorization: `Bearer ${SERVICE_KEY}`,
+      ...DB_HEADERS,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(args),
@@ -140,7 +150,7 @@ async function handle(req: Request, body: Record<string, unknown>) {
 
   if (action === "health") {
     await select("board_users?select=name&limit=1");
-    return { ok: true };
+    return { ok: true, key: KEY_KIND };
   }
 
   if (action === "unlock") {
