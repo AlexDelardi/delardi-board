@@ -7,6 +7,8 @@ longer than 200 characters, gets 401 "A load needs its one-time key."; a wrong, 
 is not valid, has been used, or has expired." The function returns only each loader's
 own result summary.
 
+Browsers are answered only from our own pages: any other page gets 403 before anything is read (a caller with no `Origin` header, such as the loading script, is not affected).
+
 `POST` JSON, at most 20 MB. Always `import_key` and (optionally) `source`; at
 least one load must be non-empty, else 400.
 
