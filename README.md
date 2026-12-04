@@ -17,6 +17,10 @@ the landing page, one click from the board.
 The address is deliberately not published here. Ask Alex for the link and a
 passcode.
 
+## Sign-in
+
+People sign in once, on the home page; no tool asks for a passcode of its own. Sign-in lives in the home service (`hub-api`) only. The session rule (8 hours, ending after 30 idle minutes) lives in the database function `ses_check`, and the wrong-try rule in `ses_gate` and `ses_record`. Every service carries one identical "shared sign-in block" (marked BEGIN and END in its source) that asks `ses_check`; `qa/api-session.cjs` checks that the copies match. How it goes live: `db/README.md`.
+
 ## How it is put together
 
 | Layer | What it is |
@@ -126,7 +130,7 @@ It follows the same model as the board, with its own API and its own right:
 - **Home screen:** `crm/app/` holds the web-app manifest and the icons (the
   brandbook monogram, white on navy), so the page can be added to a phone's
   home screen and opens full screen. On phones and iPads it locks after 15
-  minutes without use (the passcode is asked again; sessions still last 8
+  minutes without use (the home page's sign-in is asked again; sessions still last 8
   hours). There is no service worker: nothing is stored for offline use, and
   without a connection the page says so.
 - **Telegram:** the boutique's Telegram chats (a summary as of 14 Aug 2026) are
@@ -191,8 +195,7 @@ It follows the same model as the board, with its own API and its own right:
   that opens that model, in the colour sold, in a new tab. The match is made in
   the database (`crm_transactions.cat_model_id` / `cat_variant_id`), kept by a
   trigger for new lines and refreshed after every catalogue load; 852 of 853
-  lines matched on the first run. The catalogue still asks for its own passcode
-  and right.
+  lines matched on the first run. The catalogue checks the right after the home page's sign-in.
 
 - **Purchase lines read like the catalogue** (25 Oct 2026): a line in the catalogue shows
   the catalogue's name for the piece (RU or EN with the page) and its thumbnail, with
@@ -219,7 +222,7 @@ floor team.
 
   The data is loaded from the Colibri Data Hub on OneDrive and enriched from the brands' own sites. **No cost data is held anywhere.** RLS is on with no policies, and nothing is granted to the public roles.
 - **API.** The `catalogue-api` edge function is the only route to the data. Its source is in `catalogue/src/api/index.ts`, kept identical to the deployed function.
-- **Access.** `board_users.can_view_catalogue` opens the catalogue with the person's usual passcode. A Board or CRM session does not open the catalogue, and a catalogue session opens nothing else. `can_manage_catalogue` (Alex) also sees what the data rests on and reviews the error reports at `catalogue/#/reports`. As of 24 October 2026 the floor team has access: Alex, Ellona, Eva, Karina and Olga.
+- **Access.** `board_users.can_view_catalogue` opens the catalogue after signing in on the home page. A Board or CRM session does not open the catalogue, and a catalogue session opens nothing else. `can_manage_catalogue` (Alex) also sees what the data rests on and reviews the error reports at `catalogue/#/reports`. As of 24 October 2026 the floor team has access: Alex, Ellona, Eva, Karina and Olga.
 - **On the floor:**
   - Search across every field, including serial numbers.
   - Brand, category, type and collection tiles.
