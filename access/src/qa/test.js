@@ -282,7 +282,7 @@ async function shot(page, name, full) {
     const { ctx, page, errors } = await setup(browser, { width: 1440, height: 900 });
     await go(page, "#/rights"); await page.waitForSelector("#matrix");
     check("rights: a column per active person, a row per right, grouped by tool", JSON.stringify(await page.$$eval("#matrix thead th.r-person", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Tessa Boss", "Lena Lead", "Rita Rep", "Nina New", "Peter Peek"])
-      && (await page.$$("#matrix tbody tr[data-right]")).length === 24 && JSON.stringify(await page.$$eval("#matrix tr.r-group", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Clients", "Catalogue", "Sales", "Stock", "Performance", "Tasks", "Access"]));
+      && (await page.$$("#matrix tbody tr[data-right]")).length === 24 && JSON.stringify(await page.$$eval("#matrix tr.r-group", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["CRM", "Catalogue", "Cash Registry", "Inventory Management", "Performance Dashboard", "Task Manager", "Access Management"]));
     check("rights: each row says what the right allows", /Open the CRM: client list, client cards, phone numbers\./.test(await page.textContent('#matrix tr[data-right="can_view_crm"] th')));
     const cell = (n, k) => `.cell[data-person="${person(n).person_id}"][data-right="${k}"]`;
     check("rights: the cells show what each person has", (await page.getAttribute(cell("Lena Lead", "can_manage_stock"), "aria-pressed")) === "true" && (await page.getAttribute(cell("Rita Rep", "can_view_stock"), "aria-pressed")) === "false"
@@ -356,12 +356,12 @@ async function shot(page, name, full) {
     check("logins: nothing is asked for before the tab is opened", callsOf("logins").length === 0);
     await go(page, "#/logins"); await page.waitForSelector("#usage");
     check("logins: thirty days first", callsOf("logins").slice(-1)[0].days === 30 && (await page.inputValue("#l-days")) === "30");
-    check("logins: a row per person, a column per tool", JSON.stringify(await page.$$eval("#usage thead th", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Person", "Last sign-in", "Sales", "Stock", "Clients", "Catalogue", "Tasks", "Performance", "Total"])
+    check("logins: a row per person, a column per tool", JSON.stringify(await page.$$eval("#usage thead th", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Person", "Last sign-in", "Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Total"])
       && JSON.stringify(await page.$$eval("#usage tbody th", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Tessa Boss", "Lena Lead", "Rita Rep", "Nina New"]));
     const row = (n) => page.$$eval(`#usage tr[data-who="${n}"] td`, (ts) => ts.map((t) => t.textContent));
-    check("logins: counts per tool, the last sign-in with its tool, the total", JSON.stringify(await row("Lena Lead")) === JSON.stringify(["2 Mar 2031 · Stock", "—", "3", "2", "—", "—", "—", "5"]), await row("Lena Lead"));
+    check("logins: counts per tool, the last sign-in with its tool, the total", JSON.stringify(await row("Lena Lead")) === JSON.stringify(["2 Mar 2031 · Inventory", "—", "3", "2", "—", "—", "—", "5"]), await row("Lena Lead"));
     check("logins: someone who never signed in is said so", (await row("Nina New"))[0] === "never" && (await row("Nina New")).slice(-1)[0] === "0");
-    check("logins: a tool the person has no right to is greyed", await page.$eval('#usage tr[data-who="Lena Lead"] td[data-tool="perf"]', (t) => t.classList.contains("no-right")) && !(await page.$eval('#usage tr[data-who="Lena Lead"] td[data-tool="stock"]', (t) => t.classList.contains("no-right"))));
+    check("logins: a tool the person has no right to is greyed", await page.$eval('#usage tr[data-who="Lena Lead"] td[data-tool="performance"]', (t) => t.classList.contains("no-right")) && !(await page.$eval('#usage tr[data-who="Lena Lead"] td[data-tool="inventory"]', (t) => t.classList.contains("no-right"))));
     check("logins: the latest sign-ins, newest first, with this tool's own", JSON.stringify(await page.$$eval("#recent tbody tr", (rs) => rs.slice(0, 2).map((r) => [...r.children].slice(1).map((c) => c.textContent).join("/")))) === JSON.stringify(["Tessa Boss/Performance", "Tessa Boss/Access"]) && /3 Mar 2031, 10:10/.test(await page.textContent("#recent tbody tr")));
     check("logins: old rows filed under the retired Board, or any tool the page does not know, are listed by name and break nothing", JSON.stringify(await page.$$eval("#recent tbody tr", (rs) => rs.slice(-2).map((r) => r.lastElementChild.textContent))) === JSON.stringify(["Old Weekly Board", "zz-gone"]) && errors.length === 0, errors);
     check("logins: it says since when and that test logins are left out", /The log starts on 20 Feb 2031\. Test logins are left out\./.test(await page.textContent("#screen-logins")));
@@ -877,15 +877,28 @@ async function shot(page, name, full) {
     await g.ctx.close();
   });
 
+  await run("name", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    check("name: the bar, the tab title and the nav say Access Management", (await page.textContent(".kit-tool")) === "Access Management" && await page.title() === "Access Management" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Access Management");
+    await page.click(".kit-head [data-kit-menu] > button");
+    check("name: the Tools menu lists the registry's tools, Access marked", JSON.stringify(await page.$$eval(".kit-head .kit-menu li", (ls) => ls.map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Access"])
+      && (await page.textContent('.kit-head .kit-menu [aria-current="page"]')).trim() === "Access");
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(150);
+    check("name: the short name on a phone (390 px)", (await page.textContent(".kit-tool")) === "Access");
+    check("name: a retired or unknown tool label is shown as it is, the old Board by its old name", await page.evaluate(() => loginToolName("board") === "Old Weekly Board" && loginToolName("zz-gone") === "zz-gone" && loginToolName("sales") === "Registry" && loginToolName("perf") === "Performance"));
+    check("name: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
   await run("russian", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { lang: "ru" });
-    check("russian: the tabs and the title", JSON.stringify(await page.$$eval(".kit-tab", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Люди", "Права", "Устройства", "Уведомления", "Входы"]) && (await page.textContent(".kit-tool")) === "Доступ");
+    check("russian: the tabs and the title", JSON.stringify(await page.$$eval(".kit-tab", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Люди", "Права", "Устройства", "Уведомления", "Входы"]) && (await page.textContent(".kit-tool")) === "Управление доступом" && (await page.title()) === "Управление доступом");
     check("russian: a card", /Продавец: Lena L\./.test(await page.textContent('.person:has(.person-name:text-is("Lena Lead"))')) && /Последний вход 2 мар 2031/.test(await page.textContent('.person:has(.person-name:text-is("Lena Lead"))')));
     check("russian: the service's last-administrator message has its Russian pair", (await page.evaluate(() => tr("This is the last administrator. Give the right to someone else first."))) === "Это последний администратор. Сначала передайте право другому.", await page.evaluate(() => tr("This is the last administrator. Give the right to someone else first.")));
     await go(page, "#/rights"); await page.waitForSelector("#matrix");
     const left = await page.$$eval("#matrix tbody th", (ts) => ts.flatMap((t) => [...t.querySelectorAll(".r-name, .r-what")].map((n) => n.textContent)).filter((x) => /^[A-Za-z]/.test(x) && !/^(Colibri|CRM|Excel)/.test(x)));
     check("russian: every right and what it allows is in Russian", left.length === 0, left);
-    check("russian: the groups too", JSON.stringify(await page.$$eval("#matrix tr.r-group", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Клиенты", "Каталог", "Продажи", "Склад", "Показатели", "Задачи", "Доступ"]));
+    check("russian: the groups too", JSON.stringify(await page.$$eval("#matrix tr.r-group", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Клиенты", "Каталог", "Касса", "Склад", "Панель показателей", "Менеджер задач", "Управление доступом"]));
     await page.click(`.cell[data-person="${person("Rita Rep").person_id}"][data-right="can_view_stock"]`);
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Rita Rep: «Видеть склад» включено.");
     await page.waitForFunction(() => { const h = document.querySelector("#history .h-line"); return !!h && /Видеть склад: вкл/.test(h.textContent); });

@@ -66,13 +66,13 @@ function me(token) {
   return u;
 }
 function usage(days) {
-  const tools = ["sales", "stock", "crm", "catalogue", "tasks", "perf"];
+  const tools = ["registry", "inventory", "crm", "catalogue", "tasks", "performance"];
   const row = (name, active, last_at, last_tool, per) => ({ name, active, last_at, last_tool, logins_7: Object.values(per).reduce((a, b) => a + b, 0), days_7: Object.keys(per).length, logins_n: Object.values(per).reduce((a, b) => a + b, 0), days_n: Object.keys(per).length,
     tools: Object.fromEntries(tools.map((t) => [t, { allowed: t in per || name === "Tessa Boss", logins: per[t] || 0, days: per[t] ? 1 : 0, last_at: per[t] ? last_at : null }])) });
   return { as_of: "2031-03-03T06:00:00Z", today: "2031-03-03", days, since: "2031-02-20T05:00:00Z", tools,
-    people: [row("Tessa Boss", true, "2031-03-03T05:10:00Z", "perf", { perf: 4, sales: 1, tasks: 2 }), row("Lena Lead", true, "2031-03-02T11:00:00Z", "stock", { stock: 3, crm: 2 }), row("Rita Rep", true, "2031-03-01T07:30:00Z", "catalogue", { catalogue: 5 }), row("Nina New", true, null, null, {})],
+    people: [row("Tessa Boss", true, "2031-03-03T05:10:00Z", "performance", { performance: 4, registry: 1, tasks: 2 }), row("Lena Lead", true, "2031-03-02T11:00:00Z", "stock", { inventory: 3, crm: 2 }), row("Rita Rep", true, "2031-03-01T07:30:00Z", "catalogue", { catalogue: 5 }), row("Nina New", true, null, null, {})],
     daily: [{ day: "2031-03-02", logins: 5, people: 2 }, { day: "2031-03-03", logins: 7, people: 1 }],
-    recent: [{ at: "2031-03-03T05:10:00Z", who: "Tessa Boss", tool: "perf" }, { at: "2031-03-03T05:02:00Z", who: "Tessa Boss", tool: "access" }, { at: "2031-03-02T11:00:00Z", who: "Lena Lead", tool: "stock" }, { at: "2031-03-01T07:30:00Z", who: "Rita Rep", tool: "catalogue" }, { at: "2031-02-28T07:30:00Z", who: "Rita Rep", tool: "board" }, { at: "2031-02-27T07:30:00Z", who: "Rita Rep", tool: "zz-gone" }] };
+    recent: [{ at: "2031-03-03T05:10:00Z", who: "Tessa Boss", tool: "performance" }, { at: "2031-03-03T05:02:00Z", who: "Tessa Boss", tool: "access" }, { at: "2031-03-02T11:00:00Z", who: "Lena Lead", tool: "stock" }, { at: "2031-03-01T07:30:00Z", who: "Rita Rep", tool: "catalogue" }, { at: "2031-02-28T07:30:00Z", who: "Rita Rep", tool: "board" }, { at: "2031-02-27T07:30:00Z", who: "Rita Rep", tool: "zz-gone" }] };
 }
 function handle(body) {
   const action = body.action;
