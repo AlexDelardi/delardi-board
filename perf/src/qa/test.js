@@ -284,6 +284,60 @@ async function shot(page, name, full) {
     await ctx.close();
   });
 
+  await run("edit right", async () => {
+    // A person who can view Performance but not edit it: nothing that changes targets or tickets is on the page.
+    let { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "viewer" });
+    check("viewer: ping told the page it cannot edit", await page.evaluate(() => S.canEdit === false));
+    check("viewer: the month and its tickets are still shown", (await page.$$("#tickets tbody tr")).length === 7 && !!(await page.$("#hl-plan")));
+    check("viewer: no Correct control and no Correct column on the tickets", (await page.$$(".tk-correct")).length === 0 && (await page.$$("#tickets thead th")).length === 7
+      && (await page.$$("#tickets button")).length === 0);
+    mock.marks["10000000-0000-4000-8000-000000000006"] = { basis: "trade", seller: null, client_id: null, note: "zz" };
+    await page.reload(); await loaded(page);
+    check("viewer: a corrected ticket still shows its mark, without a control to change it", (await page.$$('#tickets tr[data-id$="06"] .mark-note')).length === 1 && (await page.$$("#tickets button")).length === 0);
+    await page.click("#tab-inputs"); await page.waitForSelector("#screen-inputs");
+    await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#screen-inputs #inputs-cur");
+    check("viewer: Inputs shows the values as plain text, with no field, no Save, no Add or Remove",
+      (await page.$$("#screen-inputs input, #screen-inputs button, #screen-inputs form, #screen-inputs select, #screen-inputs textarea")).length === 0 && !(await page.$("#in-save")));
+    const txt = norm(await page.textContent("#screen-inputs"));
+    check("viewer: the typed figures are still readable", /200000000|200 000 000/.test(txt) && /first plan/.test(txt) && /Zz Ann/.test(txt) && /Zz Bee/.test(txt) && /16/.test(txt), txt.slice(0, 300));
+    check("viewer: no script errors", errors.length === 0, errors.join(" | "));
+    check("viewer: nothing was sent that changes anything", callsOf("save_month").length === 0 && callsOf("mark_ticket").length === 0);
+    await ctx.close();
+
+    // The editor sees everything as before.
+    ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }));
+    check("editor: ping told the page it can edit", await page.evaluate(() => S.canEdit === true));
+    check("editor: a Correct control on every ticket", (await page.$$(".tk-correct")).length === 7 && (await page.$$("#tickets thead th")).length === 8);
+    await page.click("#tab-inputs"); await page.waitForSelector("#in-save");
+    check("editor: Inputs has its fields and Save", !!(await page.$("#in-plan")) && !!(await page.$("#in-save")) && !!(await page.$("#in-add")));
+    await ctx.close();
+
+    // The right is taken away while the page is open: the sentence appears in the form's own error place, in both languages,
+    // and the page asks again, so the controls go.
+    ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }));
+    await page.click("#tab-inputs"); await page.waitForSelector("#in-save");
+    mock.revokeEdit();
+    const pings = callsOf("ping").length;
+    await page.click("#in-save");
+    await page.waitForFunction(() => S.canEdit === false && !document.querySelector("#in-save"));
+    const e1 = norm(await page.textContent("#in-err"));
+    check("revoked: the refusal is shown where Inputs shows errors, and the page asked ping again", e1 === "This account cannot edit Performance." && callsOf("ping").length === pings + 1, e1);
+    check("revoked: the fields and Save are gone", (await page.$$("#screen-inputs input, #screen-inputs button")).length === 0);
+    await page.evaluate(() => setLang("ru"));
+    await page.waitForFunction(() => /Вводные за/.test(document.querySelector("#screen-inputs .title").textContent));
+    check("revoked RU: the sentence in Russian", /У этой учётной записи нет права изменять показатели\./.test(await page.textContent("#screen-inputs")), norm(await page.textContent("#screen-inputs")).slice(0, 200));
+    await ctx.close();
+
+    ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }));
+    await page.click('#tickets tr[data-id$="06"] .tk-correct'); await page.waitForSelector("#tk-form");
+    mock.revokeEdit();
+    await page.click("#tk-save");
+    await page.waitForFunction(() => !document.querySelector("#tk-err").hidden && S.canEdit === false && !document.querySelector(".tk-correct"));
+    check("revoked: the ticket form shows the sentence in its error place, and Correct is gone from the tickets", norm(await page.textContent("#tk-err")) === "This account cannot edit Performance." && !(await page.$("#tk-save")));
+    check("revoked: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await run("inputs", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs" });
     const val = (sel) => page.$eval(sel, (n) => n.value);

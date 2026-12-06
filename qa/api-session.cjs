@@ -31,7 +31,7 @@ const EXPIRED = "Your session has expired. Enter your passcode again.";
 const SERVICES = [
   { name: "access", file: "access/src/api/index.ts", tool: "access", probe: { action: "snapshot" }, reaches: "rpc/acc_snapshot", notValid: NOT_VALID, expired: EXPIRED, decides: "db", actorKey: "p_actor", noAccess: "This account does not have access to the Access tool." },
   { name: "tasks", file: "tasks/src/api/index.ts", tool: "tasks", probe: { action: "snapshot" }, reaches: "rpc/tsk_snapshot", notValid: NOT_VALID, expired: EXPIRED, decides: "db", actorKey: "p_user", noAccess: "This account does not have access to the task tracker." },
-  { name: "perf", file: "perf/src/api/index.ts", tool: "perf", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED },
+  { name: "perf", file: "perf/src/api/index.ts", tool: "perf", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, rights: [{ body: { action: "save_month", month: "2026-10", inputs: {} }, user: { can_edit_performance: false }, error: /cannot edit Performance/, ok: "rpc/perf_save_month" }, { body: { action: "mark_ticket", month: "2026-10", ticket_id: "00000000-0000-4000-8000-000000000000", mark: {} }, user: { can_edit_performance: false }, error: /cannot edit Performance/, ok: "rpc/perf_mark_ticket" }] },
   { name: "crm-cockpit", file: "crm/src/api-cockpit/index.ts", tool: "crm", probe: { action: "cockpit" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED },
   { name: "crm-import", file: "crm/src/import-api/index.ts", originOnly: true },
   { name: "sales", file: "sales/src/api/index.ts", tool: "sales", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, rights: [{ body: { action: "void", ticket_id: "00000000-0000-4000-8000-000000000000", reason: "Zz" }, user: { can_void_sales: false }, error: /cannot void sales/, ok: "rpc/pos_void_ticket" }, { body: { action: "set_mode", mode: "training" }, user: { can_manage_till: false }, error: /cannot manage the till/, ok: "rpc/pos_set_mode" }] },
@@ -66,7 +66,7 @@ function blockOf(f) {
 // board_users honours the query like PostgREST: name=eq.<x> filters by name, active=is.true drops switched-off people, and a
 // request without active=is.true gets them too. Database functions that are handed an actor/user name refuse (P0001) a name
 // that is not an active person, as the real ones do.
-const RIGHTS_ALL = { can_view_crm: true, can_view_performance: true, crm_rep_label: "Zz", can_view_all_cockpits: false,
+const RIGHTS_ALL = { can_view_crm: true, can_view_performance: true, can_edit_performance: true, crm_rep_label: "Zz", can_view_all_cockpits: false,
   can_view_sales: true, can_post_sales: true, can_void_sales: true, can_manage_till: true, can_view_stock: true, can_manage_stock: true, can_edit_stock: true, can_view_cost: true,
   can_view_catalogue: true, can_manage_catalogue: true, can_edit_crm: true, can_import_crm: true, can_export_crm: true };
 const RIGHTS_NONE = Object.fromEntries(Object.keys(RIGHTS_ALL).map((k) => [k, k === "crm_rep_label" ? "Zz" : false]));
@@ -79,7 +79,7 @@ function world(js) {
   w.fetch = async (url, init = {}) => {
     const u = new URL(url), p = u.pathname.replace("/rest/v1/", "");
     const body = init.body ? JSON.parse(init.body) : null;
-    w.reqs.push({ p, method: init.method || "GET", body, name: u.searchParams.get("name"), active: u.searchParams.get("active") });
+    w.reqs.push({ p, method: init.method || "GET", body, query: decodeURIComponent(u.search), name: u.searchParams.get("name"), active: u.searchParams.get("active") });
     if (init.headers.apikey !== "service-key") return res(401, { message: "no key" });
     if (p === "rpc/ses_check") return res(200, w.check || { ok: true, name: "Zz Person", expires_at: new Date(Date.now() + 3600e3).toISOString() });
     if (p.startsWith("rpc/")) {
@@ -189,6 +189,30 @@ function sessionChecks(s, js) {
       w = world(js);
       [st, d] = await w.post(Object.assign({ token: TOKEN }, r.body));
       check(n + "the same " + r.body.action + " is carried out when the row has the right (reaches " + r.ok + ")", st !== 403 && w.reqs.some((q) => q.p === r.ok), [st, d, w.reqs.map((q) => q.p)]);
+    }
+
+    if (s.name === "perf") {
+      // The edit right: refused before any database call of the action (no write, no read of targets); view alone does not give it.
+      for (const body of [{ action: "save_month", month: "2026-10", inputs: {} }, { action: "mark_ticket", month: "2026-10", ticket_id: "00000000-0000-4000-8000-000000000000", mark: {} }]) {
+        w = world(js); w.user = { can_edit_performance: false };
+        [st, d] = await w.post(Object.assign({ token: TOKEN }, body));
+        check(n + body.action + " without the edit right: 403 with the sentence, and no call after the rights read", st === 403 && d.error === "This account cannot edit Performance." && w.reqs.every((q) => q.p === "rpc/ses_check" || q.p.startsWith("board_users")), [st, d, w.reqs.map((q) => q.p)]);
+        w = world(js); w.user = { can_view_performance: false, can_edit_performance: true };
+        [st, d] = await w.post(Object.assign({ token: TOKEN }, body));
+        check(n + body.action + " with the edit right but no view: the no-access sentence", st === 403 && /does not have access to Performance/.test(d.error), [st, d]);
+      }
+      w = world(js);
+      await w.post({ action: "ping", token: TOKEN });
+      const reads = w.reqs.filter((q) => q.p.startsWith("board_users"));
+      check(n + "the two rights come in ONE read of board_users", reads.length === 1 && /select=can_view_performance,can_edit_performance/.test(reads[0].query), reads.map((q) => q.query));
+      for (const [user, want] of [[{ can_edit_performance: false }, false], [{ can_edit_performance: true }, true]]) {
+        w = world(js); w.user = user;
+        [st, d] = await w.post({ action: "ping", token: TOKEN });
+        check(n + "ping tells can_edit " + want, st === 200 && d.ok === true && d.can_edit === want && d.name === "Zz Person", [st, d]);
+      }
+      w = world(js); w.user = { can_edit_performance: false };
+      [st, d] = await w.post({ action: "month", token: TOKEN, month: "2026-10" });
+      check(n + "a view-only person still reads the month", st === 200, [st, d]);
     }
 
     w = world(js);

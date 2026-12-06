@@ -138,7 +138,7 @@ function renderMonth(main) {
   sec.append(el("h2", { class: "sec-title", text: tr("Tickets of the month") }),
     d.tickets.length ? el("div", { class: "table-wrap" }, el("table", { class: "tbl tickets", id: "tickets" },
       el("thead", {}, el("tr", {}, ["Date", "Ticket", "Client", "Seller", "Counted as", "Lifecycle"].map((h) => el("th", { scope: "col", text: tr(h) })),
-        el("th", { scope: "col", class: "r", text: tr("Net") }), el("th", { scope: "col" }, el("span", { class: "sr-only", text: tr("Correct") })))),
+        el("th", { scope: "col", class: "r", text: tr("Net") }), S.canEdit ? el("th", { scope: "col" }, el("span", { class: "sr-only", text: tr("Correct") })) : null)),
       el("tbody", {}, d.tickets.map((t) => el("tr", { "data-id": t.ticket_id, class: t.basis === "retail" ? null : "off" },
         el("td", { class: "num", text: fmtDate(t.sold_at) }),
         el("td", {}, t.ticket_no, t.large ? el("span", { class: "tag info", text: tr("large") }) : null, num(t.net) < 0 ? el("span", { class: "tag line", text: tr("refund") }) : null),
@@ -148,7 +148,7 @@ function renderMonth(main) {
           t.marked ? el("span", { class: "small mark-note", title: tr("Corrected by hand"), text: " ✎" }) : null),
         el("td", { title: num(t.days_since) !== null ? tr("{d} days since the last purchase", { d: t.days_since }) : null, text: t.lifecycle ? tr(LIFE_WORD[t.lifecycle]) : "—" }),
         el("td", { class: "r", text: fmtAmt(t.net) }),
-        el("td", { class: "r" }, el("button", { type: "button", class: "btn tk-correct", onclick: () => correctTicket(t), text: tr("Correct") })))))))
+        S.canEdit ? el("td", { class: "r" }, el("button", { type: "button", class: "btn tk-correct", onclick: () => correctTicket(t), text: tr("Correct") })) : null)))))
       : el("p", { class: "small", id: "tickets-none", text: tr("No tickets this month.") }));
 }
 
@@ -242,7 +242,11 @@ function correctTicket(t) {
       m.close();
       renderAll();
       toast(tr("Ticket {n} is corrected.", { n: t.ticket_no }));
-    } catch (e) { if (S.locked) return; err.textContent = e.message; err.hidden = false; save.disabled = false; }
+    } catch (e) {
+      if (S.locked) return;
+      err.textContent = e.message; err.hidden = false;
+      if (e.raw === NO_EDIT) save.remove(); else save.disabled = false;   // no right any more: nothing left to press
+    }
   } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller (leave empty for the ticket's own)", seller),
     field("tk-client", "Client reference (leave empty for the ticket's own)", client), field("tk-note", "Why", note), err);
   const m = modal("tk-dialog", tr("Correct ticket {n}", { n: t.ticket_no }), form, [save,

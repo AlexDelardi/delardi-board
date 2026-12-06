@@ -18,7 +18,7 @@ Object.assign(RU, {
   "Check the figures marked.": "Проверьте отмеченные значения.",
   "Last saved by {who}, {when}.": "Последнее сохранение: {who}, {when}.",
   "Nothing typed in for this month yet.": "За этот месяц пока ничего не введено.",
-  "Saving…": "Сохраняю…",
+  "Saving…": "Сохраняю…", "No": "Нет",
   "A figure cannot be below zero.": "Значение не может быть меньше нуля.",
   "The rate must be above zero.": "Курс должен быть больше нуля.",
   "Planned large tickets cannot be more than planned tickets.": "Крупных чеков в плане не может быть больше, чем чеков всего.",
@@ -54,6 +54,8 @@ function renderInputs(main) {
   const st = need("inDoc", "month", { month: S.inMonth }, S.inMonth);
   if (pending(sec, st, "Loading the month…")) return;
   sec.append(el("p", { class: "small", id: "inputs-cur", text: tr("Inputs are always typed in so'm.") }));
+  // Without the edit right the figures are plain text: no field, no Save, nothing to add or remove.
+  if (!S.canEdit) { sec.append(...readOnlyInputs(st.doc)); return; }
   if (!S.form || S.form.month !== S.inMonth) S.form = inputsForm();
   const f = S.form, d = st.doc;
   const progs = d.incentive ? d.incentive.scheme.rules.programmes || [] : [];
@@ -96,9 +98,34 @@ function renderInputs(main) {
   sec.append(form);
 }
 
+// The month's inputs as values only, for a person who can look but not change. A refusal that arrived while the form was
+// open (the right taken away) stays in the same error place.
+function readOnlyInputs(d) {
+  const f = inputsForm(), i = d.inputs, progs = d.incentive ? d.incentive.scheme.rules.programmes || [] : [], ru = LANG === "ru";
+  const shown = (v) => (blank(v) ? "—" : fmtUZS(num(v) === null ? 0 : num(v)));
+  const plain = (label, value) => el("div", { class: "field" }, el("span", { class: "lbl", text: tr(label) }), el("span", { class: "in-value", text: value }));
+  const count = (v) => (blank(v) ? "—" : String(v));
+  const err = S.form && S.form.month === S.inMonth ? S.form.err : null;
+  return [
+    el("p", { class: "small", id: "inputs-saved", text: i.updated_by ? tr("Last saved by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Nothing typed in for this month yet.") }),
+    el("div", { class: "in-grid", id: "inputs-values" },
+      plain("Plan, so'm", shown(f.v.plan_uzs)), plain("Planned tickets", count(f.v.plan_tickets)), plain("of which large tickets", count(f.v.plan_large_tickets)),
+      plain("Planned value of large tickets, so'm", shown(f.v.plan_large_uzs)), plain("Visits to the boutique", count(f.v.visits)), plain("of which by appointment", count(f.v.visits_appointment)),
+      plain("USD rate for the month", f.v.fx === "" ? "—" : f.v.fx), plain("Note", f.v.note || "—")),
+    el("h2", { class: "sec-title", text: tr("Sellers") }),
+    el("div", { class: "table-wrap" }, el("table", { class: "tbl in-sellers", id: "in-sellers" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Seller") }), el("th", { scope: "col", class: "r", text: tr("Plan, so'm") }), el("th", { scope: "col", text: tr("Commission applies") }),
+        progs.map((p) => el("th", { scope: "col", class: "r", text: (ru && p.label_ru) || p.label || p.key })), el("th", { scope: "col", class: "r", text: tr("Paid, so'm") }))),
+      el("tbody", {}, f.sellers.map((s) => el("tr", {},
+        el("td", { class: "c-seller", text: s.seller }), el("td", { class: "r c-money", text: shown(s.plan_uzs) }), el("td", { class: "c-comm", text: s.commission ? tr("Yes") : tr("No") }),
+        progs.map((p) => el("td", { class: "r", text: count(s.counts[p.key]) })), el("td", { class: "r c-money", text: shown(s.paid_uzs) })))))),
+    el("p", { class: "form-err", id: "in-err", role: "alert", hidden: err ? null : true, text: err ? tr(err) : "" }),
+  ];
+}
+
 async function saveInputs() {
   const f = S.form;
-  if (!f || f.busy || S.locked) return;
+  if (!f || f.busy || S.locked || !S.canEdit) return;
   // every figure is read the same way as in the other tools: spaces, dots and commas group; letters or a minus are refused
   let bad = false;
   const amount = (sel, raw) => { const r = readAmount(raw); markInvalid(typeof sel === "string" ? $(sel) : sel, r.invalid); if (r.invalid) bad = true; return r.value; };
