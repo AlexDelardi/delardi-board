@@ -28,8 +28,8 @@ class PublicCheck(unittest.TestCase):
         else:
             p.write_text(text, encoding='utf-8')
 
-    def kinds(self, words=None):
-        return sorted((f.path, f.line, f.kind) for f in pc.check(self.root, words))
+    def kinds(self, words=None, applied=()):
+        return sorted((f.path, f.line, f.kind) for f in pc.check(self.root, words, applied=applied))
 
     def test_clean_tree_passes(self):
         self.put('a.txt', 'nothing here\n127.0.0.1 0.0.0.0 203.0.113.7 198.51.100.9 192.0.2.4\nnoreply@anthropic.com a@example.com b@example.org\n')
@@ -55,7 +55,7 @@ class PublicCheck(unittest.TestCase):
         words = self.root.parent / (self.root.name + '-words.txt')
         words.write_text('zorbak\nquillon\n', encoding='utf-8')
         try:
-            self.put('a.txt', 'Zorbak said hi\nzorbaks is another word\nxQuillon no\nQUILLON.\n')
+            self.put('a.txt', 'Zorbak said hi\nzorbaks is another word\nxquillon no\nQUILLON.\n')
             self.assertEqual(self.kinds(words), [('a.txt', 1, 'word 1'), ('a.txt', 4, 'word 2')])
         finally:
             words.unlink()
@@ -66,7 +66,7 @@ class PublicCheck(unittest.TestCase):
         try:
             self.put('db/migrations/20261212_old.sql', 'zorbak 8.8.4.4\n')
             self.put('db/migrations/20261213_new.sql', 'zorbak\n')
-            self.assertEqual(self.kinds(words), [('db/migrations/20261212_old.sql', 1, 'address'),
+            self.assertEqual(self.kinds(words, applied={'20261212_old.sql'}), [('db/migrations/20261212_old.sql', 1, 'address'),
                                                  ('db/migrations/20261213_new.sql', 1, 'word 1')])
         finally:
             words.unlink()
@@ -83,6 +83,64 @@ class PublicCheck(unittest.TestCase):
         self.assertEqual(out.returncode, 1)
         self.assertIn('a.txt:1', out.stdout)
         self.assertNotIn('8.8.4.4', out.stdout + out.stderr)
+
+    def words_file(self, text):
+        w = self.root.parent / (self.root.name + '-w.txt')
+        w.write_text(text, encoding='utf-8')
+        self.addCleanup(w.unlink)
+        return w
+
+    # ---- fix round 1
+    def test_old_date_alone_does_not_exempt_a_migration(self):
+        w = self.words_file('zorbak\n')
+        self.put('db/migrations/20261001_listed.sql', 'zorbak\n')
+        self.put('db/migrations/20261001_new_one.sql', 'zorbak\n')
+        self.put('db/migrations/20261213_later.sql', 'zorbak\n')
+        got = self.kinds(w, applied={'20261001_listed.sql'})
+        self.assertEqual(got, [('db/migrations/20261001_new_one.sql', 1, 'word 1'), ('db/migrations/20261213_later.sql', 1, 'word 1')])
+
+    def test_applied_list_in_the_repository_matches_the_old_dates(self):
+        listed = set((HERE / 'applied-migrations.txt').read_text(encoding='utf-8').split())
+        on_disk = {p.name for p in (HERE.parent / 'db' / 'migrations').iterdir() if p.name[:8] < '20261213'}
+        self.assertEqual(listed, on_disk)
+
+    def test_cyrillic_spelling_and_case_endings(self):
+        w = self.words_file('zorbak\nquillon\n')
+        self.put('a.txt', 'ok\nпривет Зорбак тут\nу Зорбаку есть\nКвиллон и Квилон\nзорбакианский нет\n')
+        self.assertEqual(self.kinds(w), [('a.txt', 2, 'word 1'), ('a.txt', 3, 'word 1'), ('a.txt', 4, 'word 2')])
+
+    def test_identifier_shapes(self):
+        w = self.words_file('zorbak\n')
+        self.put('a.js', 'getZorbakName()\nzorbak_name\nZORBAK_NAME\nuser.zorbakId\nxzorbak\nzorbakian\nunzorbak2\n')
+        self.assertEqual([n for _, n, _ in self.kinds(w)], [1, 2, 3, 4])
+
+    def test_long_data_tokens_are_not_read_as_words(self):
+        w = self.words_file('zorbak\n')
+        self.put('a.html', 'src="data:image/png;base64,' + 'Qx9fK2' * 3 + 'ZorbakQ' + 'm4Tz8w' * 8 + '" ok\nZorbak here\n')
+        self.assertEqual(self.kinds(w), [('a.html', 2, 'word 1')])
+
+    def test_words_in_file_names(self):
+        w = self.words_file('zorbak\n')
+        self.put('notes/zorbak-list.txt', 'fine\n')
+        self.put('Zorbak/readme.txt', 'fine\n')
+        self.assertEqual(self.kinds(w), [('Zorbak/readme.txt', 0, 'word 1 (file name)'), ('notes/zorbak-list.txt', 0, 'word 1 (file name)')])
+
+    def test_more_token_shapes(self):
+        self.put('a.txt', 'a sbp_abcdef\nb ghp_abcdef\nc github_pat_abcdef\nd sk-ant-abcdef\ne nothing\n')
+        self.assertEqual([n for _, n, _ in self.kinds()], [1, 2, 3, 4])
+
+    def test_ipv6(self):
+        self.put('a.txt', 'ok ::1 2001:db8::5 2001:DB8:0:0:0:0:0:1 and 12:30:45 and x::text and ::\nbad 2606:4700::1111\nbad fe80::1%eth0\nbad 2a00:1450:4001:81b:0:0:0:200e\n')
+        self.assertEqual([(n, k) for _, n, k in self.kinds()], [(2, 'address'), (3, 'address'), (4, 'address')])
+
+    def test_undecodable_file_is_reported_not_failed(self):
+        self.put('bin.dat', b'\xff\xfe abc \xff', binary=True)
+        findings = pc.check(self.root, None)
+        self.assertEqual(findings, [])
+        self.assertEqual([(w.path, w.kind) for w in pc.WARNINGS], [('bin.dat', 'not UTF-8, not checked')])
+        out = subprocess.run([sys.executable, str(HERE / 'public-check.py'), str(self.root)], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0)
+        self.assertIn('warning: bin.dat', out.stdout)
 
 
 if __name__ == '__main__':

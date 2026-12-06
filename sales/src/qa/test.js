@@ -113,7 +113,7 @@ async function addLine(page, code) {
 }
 const lineText = (page, i, sel) => page.$eval(`#lines .line:nth-child(${i}) ${sel}`, (n) => n.textContent);
 const valOf = (page, sel) => page.$eval(sel, (n) => n.value);
-async function toPay(page, { seller = "Dilnoza A.", walkIn = true } = {}) {
+async function toPay(page, { seller = "Zz Rep A.", walkIn = true } = {}) {
   if (seller) await page.selectOption("#seller", seller);
   if (walkIn) await page.click("#walk-in");
   await page.click("#to-pay");
@@ -270,21 +270,21 @@ async function shot(page, name) {
       await valOf(page, "#lines .line:nth-child(2) input.l-disc"));
     // per-line seller
     await page.click("#lines .line:nth-child(2) .l-seller");
-    await page.selectOption("#lines .line:nth-child(2) select.l-seller-pick", "Malika B.");
-    check("lines: a line can carry its own seller", /Malika B\./.test(await lineText(page, 2, ".l-seller-box")));
+    await page.selectOption("#lines .line:nth-child(2) select.l-seller-pick", "Zz Rep B.");
+    check("lines: a line can carry its own seller", /Zz Rep B\./.test(await lineText(page, 2, ".l-seller-box")));
     // remove
     await page.click("#lines .line:nth-child(2) .l-x");
     await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 1);
     check("lines: ✕ removes a line", /29 925 000/.test(norm(await page.textContent("#total"))));
     check("seller: the select starts empty and offers the reps",
-      (await valOf(page, "#seller")) === "" && (await page.$$eval("#seller option", (os) => os.map((o) => o.value))).includes("Malika B."));
+      (await valOf(page, "#seller")) === "" && (await page.$$eval("#seller option", (os) => os.map((o) => o.value))).includes("Zz Rep B."));
     await shot(page, "sale-1024x768");
 
     // post guard
     await page.click("#to-pay");
     await page.waitForSelector("#screen-pay");
     check("post guard: no seller → Post disabled", !(await postEnabled(page)));
-    await page.selectOption("#seller", "Dilnoza A.");
+    await page.selectOption("#seller", "Zz Rep A.");
     check("post guard: a seller but no client or walk-in → disabled", !(await postEnabled(page)));
     await page.click("#walk-in");
     await addPay(page, "cash", "29 924 999");
@@ -322,7 +322,7 @@ async function shot(page, name) {
       await page.$$eval("#screen-receipt .rc-detail", (ds) => ds.some((d) => /^Ref\. /.test(d.textContent))
         && ds.some((d) => /^S\/N /.test(d.textContent))));
     check("post: what was sent — walk-in, seller label, lines, payments, Era number",
-      !!sent && sent.sale.walk_in === true && !sent.sale.client_id && sent.sale.seller === "Dilnoza A." &&
+      !!sent && sent.sale.walk_in === true && !sent.sale.client_id && sent.sale.seller === "Zz Rep A." &&
       sent.sale.lines.length === 1 && sent.sale.lines[0].price_uzs === 31500000 && sent.sale.lines[0].discount_pct === 5 &&
       sent.sale.payments.length === 2 && sent.sale.payments[1].method === "card" && sent.sale.payments[1].card_type === "uzcard" &&
       sent.sale.fiscal_ref === "ERA-0042", JSON.stringify(sent && sent.sale));
@@ -672,7 +672,7 @@ async function shot(page, name) {
     await page.waitForSelector("#client-card .cc-name");
     const card = norm(await page.textContent("#client-card"));
     check("client panel: the display name", /Соколова Мария Андреевна/.test(card), card);
-    check("client panel: the owner label", /Dilnoza A\./.test(norm(await page.textContent("#client-card .cc-owner"))), card);
+    check("client panel: the owner label", /Zz Rep A\./.test(norm(await page.textContent("#client-card .cc-owner"))), card);
     const href = await page.getAttribute("#client-card a.cc-crm", "href");
     check("client panel: 'View in CRM ↗' links to the CRM card (../crm/#DLD-9001, the CRM's deep link)", /^\.\.\/crm\/#DLD-9001$/.test(href || "") &&
       /View in CRM ↗/.test(await page.textContent("#client-card a.cc-crm")), href);
@@ -785,7 +785,7 @@ async function shot(page, name) {
     await page.waitForSelector("#addwrap #add-name");
     check("add client: the CRM add-client form opens", /Add a client/.test(await page.textContent("#addwrap")));
     const owners = await page.$$eval("#add-owner option", (os) => os.map((o) => o.value));
-    check("add client: the owner choice lists the CRM reps", owners.includes("Dilnoza A.") && owners.includes("Shared (store)") && !owners.includes("Nodira T."), owners.join(","));
+    check("add client: the owner choice lists the CRM reps", owners.includes("Zz Rep A.") && owners.includes("Shared (store)") && !owners.includes("Nodira T."), owners.join(","));
     await page.fill("#add-name", "Новикова Елена Петровна");
     await page.click("#addwrap form button[type=submit]");
     await page.waitForSelector("#addwrap", { state: "detached" });
@@ -820,19 +820,19 @@ async function shot(page, name) {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     check("suspend: 'Suspended (0)' at first", /Suspended \(0\)/.test(await page.textContent("#suspended")));
     await addLine(page, "2000000000031");
-    await page.selectOption("#seller", "Dilnoza A.");
+    await page.selectOption("#seller", "Zz Rep A.");
     await page.click("#suspend");
     await page.waitForFunction(() => /Suspended \(1\)/.test(document.querySelector("#suspended")?.textContent));
     check("suspend: 'Suspended (1)'", true);
     check("suspend: the screen is cleared", (await page.$$("#lines .line")).length === 0 && (await valOf(page, "#seller")) === "");
     const sus = mock.state.calls.find((c) => c.action === "suspend");
-    check("suspend: sent the lines and the seller", sus && sus.sale.lines.length === 1 && sus.sale.seller === "Dilnoza A." && !sus.sale.payments,
+    check("suspend: sent the lines and the seller", sus && sus.sale.lines.length === 1 && sus.sale.seller === "Zz Rep A." && !sus.sale.payments,
       JSON.stringify(sus && sus.sale));
     // the list
     await page.click("#suspended");
     await page.waitForSelector("#drafts .draft");
     const d = norm(await page.textContent("#drafts"));
-    check("suspended list: the draft with its piece and seller", /ZZ\.00\.30001/.test(d) && /Dilnoza A\./.test(d) && /#8/.test(d), d);
+    check("suspended list: the draft with its piece and seller", /ZZ\.00\.30001/.test(d) && /Zz Rep A\./.test(d) && /#8/.test(d), d);
     await shot(page, "suspended-1024x768");
     await page.click("#drafts-panel-close");
     // a second suspend is refused → the pop-up
@@ -854,7 +854,7 @@ async function shot(page, name) {
     await page.waitForSelector("#screen-sale");
     await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 1);
     check("resume: the suspended lines are back", /ZZ\.00\.30001/.test(await lineText(page, 1, ".l-serial")));
-    check("resume: the seller is back", (await valOf(page, "#seller")) === "Dilnoza A.");
+    check("resume: the seller is back", (await valOf(page, "#seller")) === "Zz Rep A.");
     check("resume: draft_id is kept", await page.evaluate(() => S.sale.draft_id === 8));
     // post the resumed sale: the draft goes
     await toPay(page);
@@ -1008,7 +1008,7 @@ async function shot(page, name) {
     // a test sale and a suspended test sale, to clear
     const tok = await page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_session")).token);
     const p = mock.state.pieces.find((x) => x.serial === "ZZ.00.30001");
-    mock.handle({ action: "post", token: tok, expect_mode: "training", sale: { walk_in: true, seller: "Dilnoza A.", lines: [{ piece_id: p.piece_id, price_uzs: 31500000 }],
+    mock.handle({ action: "post", token: tok, expect_mode: "training", sale: { walk_in: true, seller: "Zz Rep A.", lines: [{ piece_id: p.piece_id, price_uzs: 31500000 }],
       payments: [{ method: "cash", amount: 31500000 }] } });
     const w = mock.state.pieces.find((x) => x.serial === "ZZ.00.40001");
     mock.handle({ action: "suspend", token: tok, expect_mode: "training", sale: { lines: [{ piece_id: w.piece_id, price_uzs: 245000000 }] } });
@@ -1184,7 +1184,7 @@ async function shot(page, name) {
     check("mode from replies: a ping answer updates it too", !(await page.$(".training-band")) && await page.evaluate(() => S.mode === "live"));
     mock.switchModeBehind("training");
     await addLine(page, "2000000000031");
-    await page.selectOption("#seller", "Dilnoza A.");
+    await page.selectOption("#seller", "Zz Rep A.");
     mock.switchModeBehind("live");
     mock.state.calls.length = 0;
     await page.click("#suspend");
@@ -1229,7 +1229,7 @@ async function shot(page, name) {
     const [, d1] = mock.handle({ action: "ticket", token: tok, ticket_id: "30000000-0000-4000-8000-000000000003" });
     check("sales only: a Walk-in receipt keeps 'Client: Walk-in'", /Client: Walk-in/.test(d1.ticket.receipt_text));
     const p = mock.state.pieces.find((x) => x.serial === "ZZ.00.30001");
-    const [st403, b403] = mock.handle({ action: "post", token: tok, expect_mode: "training", sale: { client_id: "DLD-9001", seller: "Dilnoza A.",
+    const [st403, b403] = mock.handle({ action: "post", token: tok, expect_mode: "training", sale: { client_id: "DLD-9001", seller: "Zz Rep A.",
       lines: [{ piece_id: p.piece_id, price_uzs: 31500000 }], payments: [{ method: "cash", amount: 31500000 }] } });
     check("sales only: (contract) a post naming a client is 403", st403 === 403 && b403.error === "Your account cannot attach clients — use Walk-in.", b403.error);
     // the page posts Walk-in, which goes through
@@ -1325,7 +1325,7 @@ async function shot(page, name) {
     await addLine(page, "2000000000031");
     await page.click(".kit-lang button[lang=ru]");
     await page.waitForSelector("#screen-sale");
-    await toPay(page, { seller: "Dilnoza A." });
+    await toPay(page, { seller: "Zz Rep A." });
     const t = norm(await page.textContent(".pay-side"));
     check("pay (RU): Left to pay, Back to the sale and To pay are translated", /Осталось оплатить/.test(t) && /Вернуться к продаже/.test(t) && !/Left to pay|Back to the sale/.test(t), t);
     await ctx.close();
@@ -1756,7 +1756,7 @@ async function shot(page, name) {
     await page.waitForSelector("#set-total-in", { state: "detached" });
     check("set total: an awkward total is met exactly too", /46 999 999/.test(norm(await page.textContent("#total"))), norm(await page.textContent("#total")));
     // suspend and resume keeps the exact total and the photo
-    await page.selectOption("#seller", "Dilnoza A.");
+    await page.selectOption("#seller", "Zz Rep A.");
     await page.click("#suspend");
     await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 0);
     await page.click("#suspended"); await page.waitForSelector("#drafts .draft");

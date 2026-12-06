@@ -164,7 +164,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-GB" });
     const page = await ctx.newPage();
     const hub = [], api = [];
-    await ctx.addInitScript((t) => { localStorage.setItem("delardi_session", JSON.stringify({ token: t, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } })); }, "m".repeat(64));
+    await ctx.addInitScript((t) => { localStorage.setItem("delardi_session", JSON.stringify({ token: t, name: "Zz Rep A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } })); }, "m".repeat(64));
     await page.route(PAGE_URL + "**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: raw }));
     await page.route(ROOT, (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>landing</p>" }));
     await page.route("https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/**", async (route) => {
@@ -172,7 +172,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
       if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: "ok" });
       const body = JSON.parse(req.postData() || "{}"), fn = req.url().split("/").pop();
       const json = (status, data) => route.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
-      if (fn === "hub-api") { hub.push(body.action); return json(200, { ok: true, allowed: true, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } }); }
+      if (fn === "hub-api") { hub.push(body.action); return json(200, { ok: true, allowed: true, name: "Zz Rep A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } }); }
       api.push(body.action);
       const [status, data] = mock.handle(body);
       return json(status, data);
@@ -194,7 +194,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
     let refuse = false;
     const sent = [];
     page.on("request", (rq) => { if (/[?&]next=/.test(rq.url())) sent.push(rq.url()); });
-    await ctx.addInitScript((t) => { localStorage.setItem("delardi_session", JSON.stringify({ token: t, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } })); }, "m".repeat(64));
+    await ctx.addInitScript((t) => { localStorage.setItem("delardi_session", JSON.stringify({ token: t, name: "Zz Rep A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } })); }, "m".repeat(64));
     await page.route(PAGE_URL + "**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: BUILT }));
     await page.route(ROOT + "?*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>landing</p>" }));
     await page.route("https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/**", async (route) => {
@@ -202,7 +202,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
       if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: "ok" });
       const body = JSON.parse(req.postData() || "{}"), fn = req.url().split("/").pop();
       const json = (status, data) => route.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
-      if (fn === "hub-api") return json(200, { ok: true, allowed: true, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } });
+      if (fn === "hub-api") return json(200, { ok: true, allowed: true, name: "Zz Rep A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } });
       if (refuse) return json(401, { error: "That session is not valid. Enter your passcode again." });
       const [status, data] = mock.handle(body);
       return json(status, data);
@@ -225,7 +225,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
     let refuse = false;
     const sent = [];
     page.on("request", (rq) => { if (/[?&]next=/.test(rq.url())) sent.push(rq.url()); });
-    await ctx.addInitScript((t) => { localStorage.setItem("delardi_session", JSON.stringify({ token: t, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } })); }, "m".repeat(64));
+    await ctx.addInitScript((t) => { localStorage.setItem("delardi_session", JSON.stringify({ token: t, name: "Zz Rep A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } })); }, "m".repeat(64));
     await page.route(PAGE_URL + "**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: BUILT }));
     await page.route(ROOT + "?*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>landing</p>" }));
     await page.route("https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/**", async (route) => {
@@ -233,7 +233,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
       if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: "ok" });
       const body = JSON.parse(req.postData() || "{}"), fn = req.url().split("/").pop();
       const json = (status, data) => route.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
-      if (fn === "hub-api") return json(200, { ok: true, allowed: true, name: "Dilnoza A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } });
+      if (fn === "hub-api") return json(200, { ok: true, allowed: true, name: "Zz Rep A.", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { crm: true, crm_edit: true } });
       if (refuse) return json(401, { error: "That session is not valid. Enter your passcode again." });
       const [status, data] = mock.handle(body);
       return json(status, data);
@@ -280,16 +280,16 @@ const measure = (page, scope) => page.evaluate((scope) => {
     await openPanel(page);
     const names = await page.$$eval("#filters select[data-key=owner] option", (os) => os.map((o) => o.textContent));
     await page.keyboard.press("Escape");
-    check("names: the owner filter offers people, not labels", names.includes("Dilnoza A.") && names.includes("Malika B.") && !names.some((n) => /Sales rep/.test(n)), names.join("|"));
+    check("names: the owner filter offers people, not labels", names.includes("Zz Rep A.") && names.includes("Zz Rep B.") && !names.some((n) => /Sales rep/.test(n)), names.join("|"));
     check("names: a former seller is marked as left", names.some((n) => /Shahnoza X\. \(left\)/.test(n)), names.join("|"));
     const row = await page.textContent("table.clients tbody tr:first-child");
-    check("names: the list shows the owner by name", /Dilnoza|Malika|Shared/.test(row), row);
+    check("names: the list shows the owner by name", /Zz Rep|Shared/.test(row), row);
     // the card
     await page.evaluate(() => { location.hash = "#DLD-0001"; });
     await page.waitForSelector("#drawer .card-tabs");
     await cardTab(page, "overview");
     const card = await page.textContent("#drawer .drawer-body");
-    check("card: phone, owner and the contact log", card.includes("+998 90 123 00 00") && card.includes("Dilnoza A.") && card.includes("Contact log"), card.slice(0, 200));
+    check("card: phone, owner and the contact log", card.includes("+998 90 123 00 00") && card.includes("Zz Rep A.") && card.includes("Contact log"), card.slice(0, 200));
     check("card: personal data", card.includes("Ring size") && card.includes("Wedding anniversary"));
     await cardTab(page, "purchases");
     const links = await page.$$eval("#drawer .lines .cat-link", (ns) => ns.map((n) => [n.getAttribute("href"), n.getAttribute("target")]));
@@ -459,7 +459,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
       && (await page.textContent("#addwrap")).includes("How we met"));
     check("add: it says what a new record becomes, with no word of the retired clean-up", (await page.textContent("#addwrap .hint")).trim() === "A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card." && !/clean-up|Colibri/.test(await page.textContent("#addwrap")));
     const owners = await page.$$eval("#add-owner option", (os) => os.map((o) => o.textContent));
-    check("add: the owner list is current people and the shared list", owners.includes("Dilnoza A.") && owners.includes("Malika B.") && owners.includes("Shared (store)")
+    check("add: the owner list is current people and the shared list", owners.includes("Zz Rep A.") && owners.includes("Zz Rep B.") && owners.includes("Shared (store)")
       && !owners.some((o) => /left/.test(o)), owners.join("|"));
     // the name is required
     await page.click("#addwrap button[type=submit]");
@@ -481,20 +481,20 @@ const measure = (page, scope) => page.evaluate((scope) => {
     await page.fill("#add-dob", "14.03.1988");
     await page.check('#addwrap input[name="add-g"][value="F"]');
     await page.check('#addwrap input[name="add-how"][value="Walk-in"]');
-    await page.selectOption("#add-owner", "Malika B.");
+    await page.selectOption("#add-owner", "Zz Rep B.");
     await page.fill("#add-note", "Came in with a friend");
     calls.length = 0;
     await page.click("#addwrap button[type=submit]");
     await page.waitForSelector("#addwrap", { state: "detached" });
     const sent = calls.find((c) => c.action === "client_add");
     check("add: sent as typed", sent && sent.name === "Новый Клиент Тестовый" && sent.gender === "F" && sent.dob === "1988-03-14"
-      && sent.owner === "Malika B." && sent.how_met === "Walk-in" && sent.note === "Came in with a friend", JSON.stringify(sent));
+      && sent.owner === "Zz Rep B." && sent.how_met === "Walk-in" && sent.note === "Came in with a friend", JSON.stringify(sent));
     await drawerIdle(page);
     const newId = await page.evaluate(() => location.hash.slice(1));
     check("add: the new card opens", /^PRS-\d+$/.test(newId), newId);
     const c2 = (await page.textContent("#drawer .drawer-head")) + " " + (await page.textContent("#drawer .drawer-body"));
     check("add: the card opens where the rest is filled in", (await page.getAttribute("#drawer", "data-tab")) === "overview");
-    check("add: the card shows what was typed", c2.includes("Новый Клиент Тестовый") && c2.includes("+998 93 555 11 22") && c2.includes("Malika B."), c2.slice(0, 200));
+    check("add: the card shows what was typed", c2.includes("Новый Клиент Тестовый") && c2.includes("+998 93 555 11 22") && c2.includes("Zz Rep B."), c2.slice(0, 200));
     check("add: the card says the team put it on file", c2.includes("Added by the team") && c2.includes("Walk-in"), c2.slice(0, 200));
     await cardTab(page, "cleanup");
     check("add: a record added by hand has no clean-up step after it", !/confirm|checked|Set aside/i.test(await page.textContent("#drawer .review"))
@@ -553,7 +553,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
     const first = rows1[1];
     check("export: a record reads as it does on screen",
       /^DLD-\d{4}$/.test(first[0]) && first[1].length > 3 && /^\+998 \d\d/.test(first[2])
-      && /^(Dilnoza A\.|Malika B\.|Shared \(store\))$/.test(first[6]), first.slice(0, 7).join("|"));
+      && /^(Zz Rep A\.|Zz Rep B\.|Shared \(store\))$/.test(first[6]), first.slice(0, 7).join("|"));
     check("export: spend is a number, not text", /^\d+$/.test(first[12]), first[12]);
     const xml1 = partOf(got.file, "xl/worksheets/sheet1.xml");
     check("export: the header is frozen and the table filters", xml1.includes('state="frozen"') && xml1.includes("<autoFilter"));
@@ -732,7 +732,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
     await page.click('.view-tab[data-view="cockpit"]');
     await page.waitForSelector("#ck-dates");
     const txt = async (sel) => (await page.textContent(sel)).replace(/\s+/g, " ").trim();
-    check("cockpit: opens on the rep's own cabinet, with no rep picker", (await txt("#ck-title")) === "Dilnoza A. · my clients" && !(await page.$("#ck-rep"))
+    check("cockpit: opens on the rep's own cabinet, with no rep picker", (await txt("#ck-title")) === "Zz Rep A. · my clients" && !(await page.$("#ck-rep"))
       && calls.some((c) => c.action === "cockpit" && !c.rep), await txt("#ck-title"));
     check("cockpit: the headline figures", /My clients\s*\d+/.test(await txt("#ck-kpi-clients")) && /To contact\s*4/.test(await txt("#ck-kpi-contact"))
       && /3 never approached · 1 not for 230 days/.test(await txt("#ck-kpi-contact")) && /Dates, next 30 days\s*2/.test(await txt("#ck-kpi-dates")) && /Contacted, last 30 days\s*2/.test(await txt("#ck-kpi-touched")),
@@ -749,7 +749,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
       && /Next idea/.test(frows[1]), frows.join(" || "));
     check("cockpit requests: what the client asked for", /Asked for the bracelet in size 17\./.test(await txt("#ck-missed")) && /Zz Brand/.test(await txt("#ck-missed")));
     check("cockpit: the rep's clients, highest spend first, with a way to the full list", (await page.$$("#ck-clients tbody tr")).length > 0
-      && calls.some((c) => c.action === "clients" && c.client_owner === "Dilnoza A." && c.record_type === "client" && !c.type && c.limit === 25) && /Open all \d+ in the list/.test(await txt("#ck-clients-all")));
+      && calls.some((c) => c.action === "clients" && c.client_owner === "Zz Rep A." && c.record_type === "client" && !c.type && c.limit === 25) && /Open all \d+ in the list/.test(await txt("#ck-clients-all")));
     // a row opens the client card
     await page.click("#ck-contact tbody tr:first-child");
     await page.waitForSelector("#drawer[aria-busy='false']");
@@ -759,7 +759,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
     await page.click("#ck-clients-all");
     await settled(page);
     check("cockpit: the full list opens filtered to the rep", (await page.getAttribute('.view-tab[data-view="clients"]', "aria-current")) === "page"
-      && calls.filter((c) => c.action === "clients").pop().client_owner === "Dilnoza A.");
+      && calls.filter((c) => c.action === "clients").pop().client_owner === "Zz Rep A.");
     check("cockpit: no sideways scroll and no errors", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1) && errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
@@ -769,10 +769,10 @@ const measure = (page, scope) => page.evaluate((scope) => {
     await page.waitForSelector("#ck-rep");
     const tabs = await page.$$eval(".view-tab", (ts) => ts.map((t) => t.textContent.trim()));
     check("cockpit: without a book of their own the tab is called Cockpit and asks whose", tabs[1] === "Cockpit" && !(await page.$("#ck-dates"))
-      && (await page.$$eval("#ck-rep option", (os) => os.map((o) => o.textContent.trim()).join("|"))) === "Choose a sales rep|Dilnoza A.|Malika B.");
-    await page.selectOption("#ck-rep", "Malika B.");
+      && (await page.$$eval("#ck-rep option", (os) => os.map((o) => o.textContent.trim()).join("|"))) === "Choose a sales rep|Zz Rep A.|Zz Rep B.");
+    await page.selectOption("#ck-rep", "Zz Rep B.");
     await page.waitForSelector("#ck-dates");
-    check("cockpit: the chosen rep's cabinet loads", (await page.textContent("#ck-title")).trim() === "Malika B. · clients" && calls.some((c) => c.action === "cockpit" && c.rep === "Malika B."));
+    check("cockpit: the chosen rep's cabinet loads", (await page.textContent("#ck-title")).trim() === "Zz Rep B. · clients" && calls.some((c) => c.action === "cockpit" && c.rep === "Zz Rep B."));
     await page.click('.kit-lang button[lang="ru"], .lang button[lang="ru"], button[data-lang="ru"]').catch(() => {});
     check("cockpit: no errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -858,15 +858,15 @@ const measure = (page, scope) => page.evaluate((scope) => {
     // a login with neither has none
     let { ctx, page, calls, errors } = await setup(browser, { width: 1180, height: 820 }, { pass: "manager", view: "cockpit" });
     await page.waitForSelector("#ck-dates");
-    check("cockpit manager: opens on her own clients, with the rep picker set to her", (await page.textContent("#ck-title")).trim() === "Dilnoza A. · my clients"
-      && (await page.$eval("#ck-rep", (s) => s.value)) === "Dilnoza A." && (await page.$$eval(".view-tab", (ts) => ts[1].textContent.trim())) === "My clients");
-    await page.selectOption("#ck-rep", "Malika B.");
-    await page.waitForFunction(() => { const t = document.querySelector("#ck-title"); return !!t && /Malika B\. · clients/.test(t.textContent); });
-    check("cockpit manager: can look at a colleague's", calls.some((c) => c.action === "cockpit" && c.rep === "Malika B.") && !!(await page.$("#ck-rep")) && errors.length === 0, errors.join(" | "));
+    check("cockpit manager: opens on her own clients, with the rep picker set to her", (await page.textContent("#ck-title")).trim() === "Zz Rep A. · my clients"
+      && (await page.$eval("#ck-rep", (s) => s.value)) === "Zz Rep A." && (await page.$$eval(".view-tab", (ts) => ts[1].textContent.trim())) === "My clients");
+    await page.selectOption("#ck-rep", "Zz Rep B.");
+    await page.waitForFunction(() => { const t = document.querySelector("#ck-title"); return !!t && /Zz Rep B\. · clients/.test(t.textContent); });
+    check("cockpit manager: can look at a colleague's", calls.some((c) => c.action === "cockpit" && c.rep === "Zz Rep B.") && !!(await page.$("#ck-rep")) && errors.length === 0, errors.join(" | "));
     await ctx.close();
     ({ ctx, page, calls, errors } = await setup(browser, { width: 1180, height: 820 }, { pass: "rep", view: "cockpit" }));
     await page.waitForSelector("#ck-dates");
-    check("cockpit rep: her own only, no picker", !(await page.$("#ck-rep")) && (await page.textContent("#ck-title")).trim() === "Dilnoza A. · my clients");
+    check("cockpit rep: her own only, no picker", !(await page.$("#ck-rep")) && (await page.textContent("#ck-title")).trim() === "Zz Rep A. · my clients");
     await ctx.close();
     ({ ctx, page, calls, errors } = await setup(browser, { width: 1180, height: 820 }, { pass: "viewer", view: "cockpit" }));
     await page.waitForSelector("#ck-none");

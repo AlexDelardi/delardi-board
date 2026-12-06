@@ -8,10 +8,10 @@ const reps = [
   { label: "Nodira T.", active: false }, { label: "Sevara U.", active: false },
   { label: "Feruza V.", active: false }, { label: "Shahnoza X.", active: false },
   { label: "Bekzod Y.", active: false }, { label: "Oydin Z.", active: false },
-  { label: "Dilnoza A.", active: true }, { label: "Malika B.", active: true },
+  { label: "Zz Rep A.", active: true }, { label: "Zz Rep B.", active: true },
   { label: "Shared (store)", active: true },
 ];
-const REP_A = "Dilnoza A.", REP_B = "Malika B.";
+const REP_A = "Zz Rep A.", REP_B = "Zz Rep B.";
 const NAMES = [
   ["Соколова Мария Андреевна", "Соколова Мария", "F", "1986-04-12"],
   ["Иванова Екатерина Сергеевна", "Иванова Екатерина", "F", "1979-10-02"],
@@ -62,7 +62,7 @@ function build(i) {
     purchase_occasions: 1 + (i % 6), items_bought: 1 + (i % 9), lifetime_spend_uzs: SPEND[i],
     abc_class: i < 5 ? "A" : i < 11 ? "B" : "C", rfm_segment: SEG[i % SEG.length], lifecycle_status: LIFE[i % LIFE.length],
     related_party: i === 7, advisors_seen: 1 + (i % 3), do_not_contact: i === 5, contact_note: i === 5 ? "Asked us not to call." : null, referred_by: null,
-    reviewed_by: kind === 3 ? "Dilnoza A." : null, reviewed_at: kind === 3 ? "2026-09-28T11:20:00Z" : null,
+    reviewed_by: kind === 3 ? "Zz Rep A." : null, reviewed_at: kind === 3 ? "2026-09-28T11:20:00Z" : null,
     created_at: "2026-09-18T13:00:00Z", updated_at: "2026-09-3" + (i % 2) + "T09:0" + (i % 9) + ":00Z",
     client_owner: owner, historic_owner: owner, assigned_owner: owner, assigned_by: "Alex", assigned_at: "2026-09-21T08:19:41Z",
     assignment_reason: owner === "Shared (store)" ? "rule: lapsed or dormant — shared win-back list" : "rule: balanced by spend",
@@ -110,8 +110,8 @@ const EVENTS = Object.assign(Object.create(null), {
     { id: 9, client_id: "DLD-0001", at: "2026-09-29T15:10:00Z", actor: REP_A, action: "contact_logged", field: null, old_value: null, new_value: "call", note: "2026-09-29" },
     { id: 8, client_id: "DLD-0001", at: "2026-09-20T09:05:00Z", actor: REP_A, action: "personal_set", field: "about", old_value: null, new_value: null, note: "about" },
     { id: 7, client_id: "DLD-0001", at: "2026-09-20T09:00:00Z", actor: REP_A, action: "personal_set", field: "sizes", old_value: null, new_value: null, note: "ring_sizes,wrist_cm" },
-    { id: 6, client_id: "DLD-0001", at: "2026-09-19T14:02:00Z", actor: "Dilnoza A.", action: "note", field: null, old_value: null, new_value: null, note: "Looking for a gift for her sister in December." },
-    { id: 5, client_id: "DLD-0001", at: "2026-09-18T10:40:00Z", actor: "Dilnoza A.", action: "field_resolved", field: "name", old_value: null, new_value: "Соколова Мария Андреевна", note: "client:colibri" },
+    { id: 6, client_id: "DLD-0001", at: "2026-09-19T14:02:00Z", actor: "Zz Rep A.", action: "note", field: null, old_value: null, new_value: null, note: "Looking for a gift for her sister in December." },
+    { id: 5, client_id: "DLD-0001", at: "2026-09-18T10:40:00Z", actor: "Zz Rep A.", action: "field_resolved", field: "name", old_value: null, new_value: "Соколова Мария Андреевна", note: "client:colibri" },
   ],
 });
 const transactions = (id) => {
@@ -298,15 +298,15 @@ function exportRow(c, withPhones, ord) {
 function signIn(pass) {
   const expires_at = new Date(Date.now() + 8 * 3600e3).toISOString();
   if (pass === "viewer") return { token: TOKEN_VIEW, name: "Viewer", expires_at, can_edit: false };
-  if (pass === "manager") return { token: TOKEN_MANAGER, name: "Dilnoza A.", expires_at, can_edit: true };
-  if (pass === "rep") return { token: TOKEN_REP, name: "Dilnoza A.", expires_at, can_edit: true };
+  if (pass === "manager") return { token: TOKEN_MANAGER, name: "Zz Rep A.", expires_at, can_edit: true };
+  if (pass === "rep") return { token: TOKEN_REP, name: "Zz Rep A.", expires_at, can_edit: true };
   return { token: TOKEN, name: "Tester", expires_at, can_edit: true };
 }
 function handle(body) {
   const a = body.action;
   if (![TOKEN, TOKEN_VIEW, TOKEN_REP, TOKEN_MANAGER].includes(body.token)) return [401, { error: "That session is not valid. Enter your passcode again." }];
   const editor = body.token !== TOKEN_VIEW;
-  const actor = body.token === TOKEN_REP || body.token === TOKEN_MANAGER ? "Dilnoza A." : body.token === TOKEN_VIEW ? "Viewer" : "Tester";
+  const actor = body.token === TOKEN_REP || body.token === TOKEN_MANAGER ? "Zz Rep A." : body.token === TOKEN_VIEW ? "Viewer" : "Tester";
   if (a === "client_add") {
     if (!editor) return [403, { error: "Your account can view client records but not change them." }];
     return clientAdd(body, actor);

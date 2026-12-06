@@ -270,14 +270,14 @@ async function shot(page, name, full) {
     check("incentive: the store line", norm(await page.textContent("#inc-store")) === "Store210 000 000 so'mPlan200 000 000 so'mAttainment105%Guardrail factor×1.00", norm(await page.textContent("#inc-store")));
     const rows = await cells(page, "#inc-sellers tbody tr");
     check("incentive: first seller: sales, plan, attainment, rate, commission, programmes, total, paid, difference",
-      rows[0].join("|") === "Zz Ann|160 000 000|150 000 000|107%|0.80%|1 280 000|200 000|1 480 000|1 400 000|−80 000", rows[0].join("|"));
-    check("incentive: a seller without commission says so", rows[1].join("|") === "Zz Bee|50 000 000|50 000 000|100%|no commission|0|1 000 000|1 000 000|—|—", rows[1].join("|"));
-    check("incentive: the total line", (await cells(page, "#inc-total"))[0].join("|") === "All sellers|210 000 000||||1 280 000|1 200 000|2 480 000|1 400 000|−1 080 000", (await cells(page, "#inc-total"))[0].join("|"));
-    check("incentive: cost and the cap are stated", /Cost of the scheme: 1\.18% of retail sales\./.test(norm(await page.textContent("#screen-incentive"))) && /capped at 1 000 000 so'm per person/.test(norm(await page.textContent("#screen-incentive"))));
+      rows[0].join("|") === "Zz Ann|160 000 000|150 000 000|107%|0.70%|1 120 000|220 000|1 340 000|1 400 000|+60 000", rows[0].join("|"));
+    check("incentive: a seller without commission says so", rows[1].join("|") === "Zz Bee|50 000 000|50 000 000|100%|no commission|0|1 100 000|1 100 000|—|—", rows[1].join("|"));
+    check("incentive: the total line", (await cells(page, "#inc-total"))[0].join("|") === "All sellers|210 000 000||||1 120 000|1 320 000|2 440 000|1 400 000|−1 040 000", (await cells(page, "#inc-total"))[0].join("|"));
+    check("incentive: cost and the cap are stated", /Cost of the scheme: 1\.16% of retail sales\./.test(norm(await page.textContent("#screen-incentive"))) && /capped at 1 100 000 so'm per person/.test(norm(await page.textContent("#screen-incentive"))));
     const prog = await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr');
     check("incentive: programme lines with the count from tickets, the cap and the amount", prog.map((r) => r.join("|")).join(" / ")
-      === "Two-piece ticket|1|1|1|250 000|250 000 / Watch focus|1|1|2|600 000|600 000 / Client recaptured|1|1|1|400 000|400 000 / New client|0|0|1|200 000|0", prog.map((r) => r.join("|")).join(" / "));
-    check("incentive: the capped total shows the uncapped sum beside it", norm(await page.textContent('.inc-prog[data-seller="Zz Bee"] tfoot')) === "Total1 000 000 (1 250 000)");
+      === "Two-piece ticket|1|1|2|270 000|270 000 / Watch focus|1|1|3|640 000|640 000 / Client recaptured|1|1|2|430 000|430 000 / New client|0|0|2|220 000|0", prog.map((r) => r.join("|")).join(" / "));
+    check("incentive: the capped total shows the uncapped sum beside it", norm(await page.textContent('.inc-prog[data-seller="Zz Bee"] tfoot')) === "Total1 100 000 (1 340 000)");
     check("incentive 1024: no sideways scroll", await noHScroll(page));
     await shot(page, "p02-incentive", true);
     check("incentive: no script errors", errors.length === 0, errors.join(" | "));
@@ -473,8 +473,8 @@ async function shot(page, name, full) {
     check("currency: the tooltip is in dollars", /Net sales: \$17 500/.test(await page.textContent(".chart-tip")), await page.textContent(".chart-tip"));
     await page.mouse.move(5, 5);
     await page.click("#tab-incentive"); await page.waitForSelector("#inc-sellers");
-    check("currency: incentive in dollars", (await cells(page, "#inc-sellers tbody tr"))[0].join("|") === "Zz Ann|13 333|12 500|107%|0.80%|107|17|123|117|−7", (await cells(page, "#inc-sellers tbody tr"))[0].join("|"));
-    check("currency: programme counts stay counts, pay is converted", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|") === "Watch focus|1|1|2|50|50", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|"));
+    check("currency: incentive in dollars", (await cells(page, "#inc-sellers tbody tr"))[0].join("|") === "Zz Ann|13 333|12 500|107%|0.70%|93|18|112|117|+5", (await cells(page, "#inc-sellers tbody tr"))[0].join("|"));
+    check("currency: programme counts stay counts, pay is converted", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|") === "Watch focus|1|1|3|53|53", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|"));
     await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
     check("currency: inputs stay in so'm, say so, and carry no currency switch", /Inputs are always typed in so'm/.test(await page.textContent("#screen-inputs")) && !(await page.$("#cur-switch")));
     await page.click("#tab-year"); await page.waitForSelector("#yr-net");
