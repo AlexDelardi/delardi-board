@@ -422,6 +422,7 @@ async function shot(page, name, full) {
     await page.press(row(11) + " input.dev-input", "Enter");
     await page.waitForFunction(() => /Not named/.test(document.querySelector('#devices tr[data-id="11"] .dev-name').textContent));
     check("devices rename: an empty name is sent and clears it", callsOf("device_rename").slice(-1)[0].name === "" && mock.devices.find((d) => d.id === 11).name === null);
+    await page.waitForTimeout(300);   // the list read that follows a rename
     // a refusal
     mock.devices.splice(mock.devices.findIndex((d) => d.id === 13), 1);
     await page.click(row(13) + " .dev-name");
