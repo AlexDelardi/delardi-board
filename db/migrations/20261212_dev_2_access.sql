@@ -4,10 +4,33 @@
 -- Nothing here ever returns a device fingerprint (marker_hash).
 
 -- ---------------------------------------------------------------- the right to edit Performance
-alter table public.board_users add column if not exists can_edit_performance boolean not null default false;
-comment on column public.board_users.can_edit_performance is 'Performance: may edit. Needs can_view_performance (the Access tool keeps the two in step).';
--- Everyone who manages access today keeps what they could do before: an active holder of can_manage_access gets it.
-update public.board_users set can_edit_performance = true where active and can_manage_access;
+-- The first-time grant: an active person who manages access and already sees Performance may also edit it. View is
+-- never granted here, so the pair "edit without view" is never stored. Called once, when the column is first added.
+create or replace function public.acc_backfill_edit_performance() returns int
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare n int;
+begin
+  update board_users set can_edit_performance = true where active and can_manage_access and can_view_performance;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke execute on function public.acc_backfill_edit_performance() from public, anon, authenticated;
+
+-- Only when the column is first added: running this file again must not give back a right that was switched off later.
+do $do$
+begin
+  if not exists (select 1 from information_schema.columns
+                  where table_schema = 'public' and table_name = 'board_users' and column_name = 'can_edit_performance') then
+    alter table public.board_users add column can_edit_performance boolean not null default false;
+    perform public.acc_backfill_edit_performance();
+  end if;
+  -- No path (a direct update, rights copied from another person) may store edit without view.
+  if not exists (select 1 from pg_constraint where conname = 'board_users_edit_perf_needs_view' and conrelid = 'public.board_users'::regclass) then
+    alter table public.board_users add constraint board_users_edit_perf_needs_view
+      check (not can_edit_performance or can_view_performance);
+  end if;
+end $do$;
+comment on column public.board_users.can_edit_performance is 'Performance: may edit. Needs can_view_performance (a table check and the Access tool keep the two in step).';
 
 -- The switches the tool manages, in the order the matrix shows them. "Refund a sale" is gone from the list (the refund
 -- is not built; the column and its values stay); "Edit Performance" follows "View Performance".
@@ -51,6 +74,12 @@ begin
   if p_right = 'can_edit_performance' and v_on and not u.can_view_performance then
     raise exception 'Give the right to see Performance first.';
   end if;
+  -- "Edit Performance" needs "View Performance": switching the latter off switches the former off first (the table check
+  -- forbids the pair for even a moment), logged too
+  if p_right = 'can_view_performance' and not v_on and u.can_edit_performance then
+    update board_users set can_edit_performance = false where id = p_person;
+    insert into acc_log(actor, person_id, person, action, field, old_value, new_value) values (p_actor, u.id, u.name, 'right', 'can_edit_performance', 'true', 'false');
+  end if;
   if was is distinct from v_on then
     execute format('update board_users set %I = $1 where id = $2', p_right) using v_on, p_person;   -- p_right is one of acc_right_keys()
     insert into acc_log(actor, person_id, person, action, field, old_value, new_value) values (p_actor, u.id, u.name, 'right', p_right, was::text, v_on::text);
@@ -59,11 +88,6 @@ begin
   if p_right = 'can_manage_stock' and not v_on and u.can_edit_stock then
     update board_users set can_edit_stock = false where id = p_person;
     insert into acc_log(actor, person_id, person, action, field, old_value, new_value) values (p_actor, u.id, u.name, 'right', 'can_edit_stock', 'true', 'false');
-  end if;
-  -- "Edit Performance" needs "View Performance": switching the latter off switches the former off, logged too
-  if p_right = 'can_view_performance' and not v_on and u.can_edit_performance then
-    update board_users set can_edit_performance = false where id = p_person;
-    insert into acc_log(actor, person_id, person, action, field, old_value, new_value) values (p_actor, u.id, u.name, 'right', 'can_edit_performance', 'true', 'false');
   end if;
   return acc_person_json(p_person);
 end $$;
@@ -83,28 +107,32 @@ end $$;
 revoke execute on function public.acc_snapshot(text) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------- devices
--- Devices not forgotten and used in the last 90 days (the same rule ses_device_of uses), newest use first.
--- people: the names that signed in on it, latest first. No fingerprint.
+-- The devices that are actually remembered, by the same rule as ses_device_of: not forgotten, used in the last 90 days,
+-- created by nobody in particular or by a person who is still active. Newest use first.
+-- people: the names that signed in on it, latest first; created_by: the person who first signed in on it. No fingerprint.
 create or replace function public.dev_list(p_actor text) returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare me jsonb := acc_me(p_actor);
 begin
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name, 'label', d.label,
+    select jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name, 'label', d.label, 'created_by', d.created_by,
              'people', coalesce((select jsonb_agg(p.person order by p.last_at desc, p.person) from ses_device_people p where p.device_id = d.id), '[]'::jsonb),
              'first_seen_at', d.first_seen_at, 'last_used_at', d.last_used_at) order by d.last_used_at desc, d.id desc)
       from ses_devices d
-     where d.forgotten_at is null and d.last_used_at > now() - interval '90 days'), '[]'::jsonb);
+     where d.forgotten_at is null and d.last_used_at > now() - interval '90 days'
+       and (d.created_by is null or exists (select 1 from board_users u where u.name = d.created_by and u.active))), '[]'::jsonb);
 end $$;
 revoke execute on function public.dev_list(text) from public, anon, authenticated;
 
--- A name for a device: trimmed, at most 40 characters; empty or null clears it.
+-- A name for a device: any run of white space (tabs and line breaks too) becomes one space, trimmed, at most 40
+-- characters, trimmed again after the cut; empty or null clears it. A name never carries a line break into a notice.
 create or replace function public.dev_rename(p_actor text, p_id bigint, p_name text) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare me jsonb := acc_me(p_actor);
 begin
-  update ses_devices set name = nullif(left(btrim(coalesce(p_name, '')), 40), '')
-   where id = p_id and forgotten_at is null and last_used_at > now() - interval '90 days';
+  update ses_devices set name = nullif(btrim(left(btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')), 40)), '')
+   where id = p_id and forgotten_at is null and last_used_at > now() - interval '90 days'
+     and (created_by is null or exists (select 1 from board_users u where u.name = created_by and u.active));
   if not found then raise exception 'That device is not on the list.'; end if;
 end $$;
 revoke execute on function public.dev_rename(text, bigint, text) from public, anon, authenticated;
@@ -116,6 +144,7 @@ declare me jsonb := acc_me(p_actor); v_what text;
 begin
   update ses_devices set forgotten_at = now()
    where id = p_id and forgotten_at is null and last_used_at > now() - interval '90 days'
+     and (created_by is null or exists (select 1 from board_users u where u.name = created_by and u.active))
    returning coalesce(name, label, 'unnamed') into v_what;
   if not found then raise exception 'That device is not on the list.'; end if;
   perform sec_notice('device_forgotten', 'Device forgotten: ' || v_what || '.', null, me->>'name');

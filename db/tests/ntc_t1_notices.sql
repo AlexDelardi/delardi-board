@@ -67,11 +67,43 @@ begin
   -- the Edit Performance right
   assert exists (select 1 from information_schema.columns where table_name = 'board_users' and column_name = 'can_edit_performance' and is_nullable = 'NO'), 'the column';
   assert not (select can_edit_performance from board_users where name = 'Zz Rep'), 'default off';
-  -- the migration's backfill, as written there: every active holder of manage-access
-  update board_users set can_edit_performance = true where active and can_manage_access;
-  assert (select can_edit_performance from board_users where name = 'Zz Boss') and not (select can_edit_performance from board_users where name = 'Zz Rep')
-     and not (select can_edit_performance from board_users where name = 'Zz Gone'), 'backfill: active managers only';
-  update board_users set can_edit_performance = false where name = 'Zz Boss';
+  -- the migration's backfill function: active managers who already see Performance, nobody else; view is never granted
+  insert into board_users(name, signin_hash, active, can_manage_access, can_view_performance) values
+    ('Zz Mgr View',   'zz-hash-n1-4', true,  true,  true),
+    ('Zz Mgr NoView', 'zz-hash-n1-5', true,  true,  false),
+    ('Zz Mgr Off',    'zz-hash-n1-6', false, true,  true),
+    ('Zz Plain View', 'zz-hash-n1-7', true,  false, true);
+  assert not has_function_privilege('anon', 'public.acc_backfill_edit_performance()', 'execute')
+     and not has_function_privilege('authenticated', 'public.acc_backfill_edit_performance()', 'execute'), 'backfill closed to the page';
+  update board_users set can_edit_performance = false;
+  perform acc_backfill_edit_performance();
+  assert (select can_edit_performance from board_users where name = 'Zz Mgr View'), 'backfill: a manager with view gets edit';
+  assert not (select can_edit_performance from board_users where name = 'Zz Mgr NoView'), 'a manager without view does not';
+  assert not (select can_edit_performance from board_users where name = 'Zz Mgr Off'), 'an inactive manager does not';
+  assert not (select can_edit_performance from board_users where name = 'Zz Plain View'), 'a non-manager with view does not';
+  assert not (select can_view_performance from board_users where name = 'Zz Mgr NoView'), 'view is never granted';
+  update board_users set can_edit_performance = false;
+
+  -- the table check: edit without view cannot be stored by any path
+  begin update board_users set can_edit_performance = true where name = 'Zz Rep'; e := null; exception when check_violation then e := 'check'; end;
+  assert e = 'check', 'a direct update to edit without view is refused';
+  begin insert into board_users(name, signin_hash, can_edit_performance) values ('Zz Bad', 'zz-hash-n1-8', true); e := null; exception when check_violation then e := 'check'; end;
+  assert e = 'check', 'and so is an insert';
+  -- adding a person who copies rights from someone with edit and view works (view comes before edit)
+  perform acc_set_right('Zz Boss', v_rep, 'can_view_performance', true);
+  perform acc_set_right('Zz Boss', v_rep, 'can_edit_performance', true);
+  p := acc_save_person('Zz Boss', jsonb_build_object('name', 'Zz Copy', 'copy_from', v_rep), 'zz-hash-copy', 'zz-enc-copy');
+  assert (p->'rights'->>'can_view_performance')::boolean and (p->'rights'->>'can_edit_performance')::boolean, 'copy_from carries both: ' || p::text;
+  p := acc_save_person('Zz Boss', jsonb_build_object('name', 'Zz Copy2'), 'zz-hash-copy2', 'zz-enc-copy2');
+  assert not (p->'rights'->>'can_edit_performance')::boolean, 'a plain new person has neither';
+  perform acc_set_right('Zz Boss', v_rep, 'can_edit_performance', false);
+  perform acc_set_right('Zz Boss', v_rep, 'can_view_performance', false);
+  delete from acc_log where person = 'Zz Rep';
+
+  -- privileges of the re-created functions
+  assert not has_function_privilege('anon', 'public.acc_set_right(text,uuid,text,boolean)', 'execute') and not has_function_privilege('authenticated', 'public.acc_set_right(text,uuid,text,boolean)', 'execute')
+     and not has_function_privilege('anon', 'public.acc_snapshot(text)', 'execute') and not has_function_privilege('authenticated', 'public.acc_snapshot(text)', 'execute')
+     and not has_function_privilege('anon', 'public.acc_right_keys()', 'execute') and not has_function_privilege('authenticated', 'public.acc_right_keys()', 'execute'), 'closed to the page';
 
   begin perform acc_set_right('Zz Boss', v_rep, 'can_edit_performance', true); e := null; exception when others then e := sqlerrm; st := sqlstate; end;
   assert e = 'Give the right to see Performance first.' and st = 'P0001', 'edit needs view: ' || coalesce(e, 'no error');

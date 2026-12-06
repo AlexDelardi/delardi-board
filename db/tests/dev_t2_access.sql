@@ -7,7 +7,7 @@ declare
   d jsonb; x jsonb; ok boolean; e text; st text; v1 bigint; v2 bigint; v3 bigint; v4 bigint; v5 bigint; g jsonb; n int;
 begin
   insert into board_users(name, signin_hash, active, can_manage_access) values
-    ('Zz Boss', 'zz-hash-d2-1', true, true), ('Zz Rep', 'zz-hash-d2-2', true, false);
+    ('Zz Boss', 'zz-hash-d2-1', true, true), ('Zz Rep', 'zz-hash-d2-2', true, false), ('Zz Off', 'zz-hash-d2-3', false, true), ('Zz Left', 'zz-hash-d2-4', true, false);
   delete from sec_notices; delete from auth_attempts; delete from ses_devices;
 
   insert into ses_devices (marker_hash, label, name, first_seen_at, last_used_at) values
@@ -24,7 +24,7 @@ begin
   assert not has_function_privilege('anon', 'public.dev_list(text)', 'execute')
      and not has_function_privilege('authenticated', 'public.dev_rename(text,bigint,text)', 'execute')
      and not has_function_privilege('authenticated', 'public.dev_forget(text,bigint)', 'execute'), 'closed to the page';
-  for x in select * from jsonb_array_elements('["Zz Rep", "Nobody"]'::jsonb) loop
+  for x in select * from jsonb_array_elements('["Zz Rep", "Nobody", "Zz Off"]'::jsonb) loop
     begin perform dev_list(x #>> '{}'); ok := false; exception when others then ok := sqlerrm like '%does not have access%'; end;
     assert ok, 'dev_list refuses ' || (x #>> '{}');
     begin perform dev_rename(x #>> '{}', v1, 'x'); ok := false; exception when others then ok := sqlerrm like '%does not have access%'; end;
@@ -43,7 +43,7 @@ begin
   assert d->0->>'label' = 'Chrome on Windows' and d->0->>'name' is null and d->1->>'name' = 'Front desk', 'label and name';
   assert d->0->'people' = '["Zz Boss", "Zz Rep"]'::jsonb, 'people, latest first: ' || (d->0->'people')::text;
   assert d->1->'people' = '["Zz Rep"]'::jsonb, 'people of the second';
-  assert (select array_agg(k order by k) from jsonb_object_keys(d->0) k) = array['first_seen_at', 'id', 'label', 'last_used_at', 'name', 'people'], 'exact keys';
+  assert (select array_agg(k order by k) from jsonb_object_keys(d->0) k) = array['created_by', 'first_seen_at', 'id', 'label', 'last_used_at', 'name', 'people'], 'exact keys';
   assert d::text !~* 'hash|marker' and d::text not like '%bbbbbbbb%', 'no fingerprint anywhere';
   insert into ses_devices (marker_hash, label, last_used_at) values (pg_temp.fp(5), 'No people', now()) returning id into v5;
   assert (dev_list('Zz Boss')->0->>'id')::bigint = v5 and dev_list('Zz Boss')->0->'people' = '[]'::jsonb, 'a device with nobody has an empty list';
@@ -53,11 +53,42 @@ begin
   assert jsonb_array_length(dev_list('Zz Boss')) = 3, '89 days unused is still listed';
   update ses_devices set last_used_at = now() - interval '91 days' where id = v3;
 
+  -- creator rule, as the gate has it: a device made by a person who is switched off is not remembered, so not listed
+  update ses_devices set created_by = 'Zz Boss' where id = v1;
+  assert dev_list('Zz Boss')->0->>'created_by' = 'Zz Boss', 'created_by shown';
+  insert into ses_devices (marker_hash, label, created_by, last_used_at) values (pg_temp.fp(6), 'Left', 'Zz Left', now() + interval '1 second') returning id into v5;
+  assert (dev_list('Zz Boss')->0->>'id')::bigint = v5, 'active creator: listed';
+  update board_users set active = false where name = 'Zz Left';
+  assert jsonb_array_length(dev_list('Zz Boss')) = 2 and not dev_list('Zz Boss')::text like '%Left%', 'creator switched off: not listed';
+  assert ses_device_of(pg_temp.fp(6)) is null, 'and the gate agrees';
+  begin perform dev_rename('Zz Boss', v5, 'x'); e := null; exception when others then e := sqlerrm; end;
+  assert e = 'That device is not on the list.', 'rename: not on the list either';
+  begin perform dev_forget('Zz Boss', v5); e := null; exception when others then e := sqlerrm; end;
+  assert e = 'That device is not on the list.', 'forget: not on the list either';
+  delete from ses_devices where id = v5;
+  update ses_devices set created_by = null where id = v1;
+
+  -- a device last used 91 days ago is not on the list: rename and forget behave like an unknown id
+  for n in 1..2 loop
+    begin
+      if n = 1 then perform dev_rename('Zz Boss', v3, 'x'); else perform dev_forget('Zz Boss', v3); end if;
+      e := null;
+    exception when others then e := sqlerrm; st := sqlstate; end;
+    assert e = 'That device is not on the list.' and st = 'P0001', '91 days unused (' || n || '): ' || coalesce(e, 'no error');
+  end loop;
+  assert (select forgotten_at is null and name is null from ses_devices where id = v3), 'and nothing changed';
+
   -- rename: trimmed, cut at 40, empty clears
   perform dev_rename('Zz Boss', v1, '   Shop laptop  ');
   assert (select name from ses_devices where id = v1) = 'Shop laptop', 'trimmed';
   perform dev_rename('Zz Boss', v1, repeat('x', 60));
   assert (select name from ses_devices where id = v1) = repeat('x', 40), 'cut at 40';
+  perform dev_rename('Zz Boss', v1, repeat('y', 39) || ' more text');
+  assert (select name from ses_devices where id = v1) = repeat('y', 39), 'cut at 40 and trimmed again: no trailing space';
+  perform dev_rename('Zz Boss', v1, E'  Front\tdesk\n  two  ');
+  assert (select name from ses_devices where id = v1) = 'Front desk two', 'tabs, newlines and runs become one space: ' || (select name from ses_devices where id = v1);
+  perform dev_rename('Zz Boss', v1, E' \t\n ');
+  assert (select name from ses_devices where id = v1) is null, 'all white space clears';
   perform dev_rename('Zz Boss', v1, '   ');
   assert (select name from ses_devices where id = v1) is null, 'empty clears';
   perform dev_rename('Zz Boss', v1, 'Shop laptop');
