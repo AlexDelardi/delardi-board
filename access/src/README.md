@@ -7,9 +7,9 @@ Five screens:
 | Screen | What |
 |---|---|
 | People | add a person, role, sales rep name, switch off or on, show or issue a passcode |
-| Rights | the matrix: people across, the 25 rights down, a tap switches one at once (the five sensitive ones, `can_manage_access`, `can_view_cost`, `can_export_crm`, `can_void_sales`, `can_edit_performance`, ask first); the change history under it. On a narrow screen: one person at a time, as a list |
-| Devices | the browsers remembered from earlier sign-ins: name (edited in the row), what the browser says, who first signed in on it, who used it, first seen, last used; Forget (asks first) |
-| Notices | security notices, newest first, unread marked, a filter by kind, "Mark these as read"; opening a notice marks it read |
+| Rights | the matrix: people across, the 25 rights down, a tap switches one at once (the five sensitive ones, `can_manage_access`, `can_view_cost`, `can_export_crm`, `can_void_sales`, `can_edit_performance`, ask first; so does switching See Performance off for a person who has Edit Performance, which goes with it); the change history under it. On a narrow screen: one person at a time, as a list |
+| Devices | the browsers remembered from earlier sign-ins: its number (#12, the one the pause notices name) and name (edited in the row), what the browser says, who first signed in on it, who used it, first seen, last used; Forget (asks first) |
+| Notices | security notices, newest first, unread marked, a filter by kind (a pause of one device and a pause of one person's new devices are separate kinds), "Mark these as read"; opening a notice marks it read |
 | Logins | who signed in to what (needs `can_view_logins`) |
 
 Rules worth knowing:

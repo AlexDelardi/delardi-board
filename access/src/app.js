@@ -147,9 +147,11 @@ const RU = {
   'Give {name} the right "{right}"?': "Дать: {name} — право «{right}»?", 'Take the right "{right}" from {name}?': "Забрать право «{right}»: {name}?",
   "Give the right": "Дать право", "Take the right away": "Забрать право",
   "Give the right to see Performance first.": "Сначала дайте право видеть показатели.",
+  'Take "{right}" from {name}? "{also}" goes too.': "Забрать право «{right}»: {name}? Право «{also}» уйдёт тоже.",
+  '"{also}" needs "{right}".': "Право «{also}» требует права «{right}».", "Take both away": "Забрать оба",
   // devices
   "Devices": "Устройства", "What the browser says": "Что сообщает браузер", "First signed in by": "Первый вход сделал", "First seen": "Впервые замечено", "Last used": "Последнее использование",
-  "Forget": "Забыть", "Edit": "Изменить", "Not named": "Без названия", "Name this device": "Название устройства", "Forget {name}?": "Забыть: {name}?",
+  "Forget": "Забыть", "Edit": "Изменить", "Not named": "Без названия", "Name this device": "Название устройства", "Forget {name}?": "Забыть: {name}?", "The number the notices use": "Номер, который указывают уведомления",
   "Its next sign-in will count as a new device.": "Следующий вход с него будет считаться новым устройством.",
   "No remembered devices yet. A device appears here after its next sign-in.": "Запомненных устройств пока нет. Устройство появится здесь после следующего входа.",
   "The browsers that signed in here are remembered for 90 days. Give one a name you will recognise.": "Браузеры, с которых входили, запоминаются на 90 дней. Дайте устройству название, по которому его легко узнать.",
@@ -158,6 +160,7 @@ const RU = {
   "Notices": "Уведомления", "All kinds": "Все виды", "Kind": "Вид", "Unread: {n}": "Непрочитанных: {n}", "Unread": "Не прочитано", "Mark these as read": "Отметить эти как прочитанные", "Show older": "Показать более старые",
   "Showing the latest {n}.": "Показаны последние: {n}.", "Showing the latest {n}. Older notices are not shown.": "Показаны последние: {n}. Более старые уведомления не показаны.", "No notices.": "Уведомлений нет.",
   "Sign-in paused (one address)": "Вход приостановлен (один адрес)", "Sign-in paused (unknown senders)": "Вход приостановлен (неизвестные отправители)", "Sign-in paused (one device)": "Вход приостановлен (одно устройство)",
+  "Sign-in paused (one person's new devices)": "Вход приостановлен (новые устройства одного человека)",
   "New device": "Новое устройство", "Device forgotten": "Устройство забыто", "Administrator recovery": "Восстановление администратора", "Pause cleared": "Пауза снята",
   "Address {ip}": "Адрес {ip}",
   // logins
@@ -644,7 +647,13 @@ NARROW_MQ.addEventListener("change", () => { if (!S.locked && route().name === "
 async function setRight(p, key, on) {
   const id = p.person_id + "|" + key;
   if (S.busy[id]) return;
-  if (GUARDED.has(key)) {
+  if (key === "can_view_performance" && !on && p.rights.can_edit_performance) {
+    // "Edit Performance" needs "See Performance" and goes off with it (a guarded right): say so and ask first.
+    const vars = { name: p.name, right: tr(RIGHT_LABEL.can_view_performance), also: tr(RIGHT_LABEL.can_edit_performance) };
+    const yes = await confirmBox({ title: tr('Take "{right}" from {name}? "{also}" goes too.', vars), body: tr('"{also}" needs "{right}".', vars),
+      ok: tr("Take both away"), danger: true });
+    if (!yes || S.locked || S.busy[id]) return;
+  } else if (GUARDED.has(key)) {
     // A sensitive right is asked about first. Cancel changes nothing: the switch shows what the data says, as before.
     const vars = { name: p.name, right: tr(RIGHT_LABEL[key]) };
     const yes = await confirmBox({ title: on ? tr('Give {name} the right "{right}"?', vars) : tr('Take the right "{right}" from {name}?', vars),
@@ -799,7 +808,8 @@ async function renameDevice(d, name) {
 }
 async function forgetDevice(d) {
   const t = deviceTitle(d);
-  const yes = await confirmBox({ title: tr("Forget {name}?", { name: t }), body: tr("Its next sign-in will count as a new device."), ok: tr("Forget"), danger: true });
+  // the number is the one the pause notices use ("… remembered device (#12) …")
+  const yes = await confirmBox({ title: tr("Forget {name}?", { name: t + " (#" + d.id + ")" }), body: tr("Its next sign-in will count as a new device."), ok: tr("Forget"), danger: true });
   if (!yes || S.locked) return;
   const st = S.devices;
   try {
@@ -846,7 +856,7 @@ function renderDevices(main) {
   sec.append(el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "devices" },
     el("thead", {}, el("tr", {}, ["Name", "What the browser says", "First signed in by", "People", "First seen", "Last used"].map((h) => el("th", { scope: "col", text: tr(h) })), el("th", { scope: "col", "aria-label": tr("Forget") }))),
     el("tbody", {}, st.rows.map((d) => el("tr", { "data-id": String(d.id) },
-      el("td", {}, nameCell(d)),
+      el("td", {}, el("span", { class: "dev-num", title: tr("The number the notices use"), text: "#" + d.id }), nameCell(d)),
       el("td", { text: dash(d.label) }),
       el("td", { text: dash(d.created_by) }),
       el("td", { text: (d.people || []).length ? d.people.join(", ") : "—" }),
@@ -859,10 +869,10 @@ function renderDevices(main) {
    Security notices written by the database, newest first. The text is plain text and goes onto the page as text.
    A notice is marked read when it is opened; "Mark these as read" does the rest. */
 // admin_recovery and signin_pause_cleared are written by hand during a recovery procedure, not by a function in this repository: keep them listed.
-const NOTICE_KINDS = ["signin_pause_address", "signin_pause_outside", "signin_pause_device", "new_device", "device_forgotten", "admin_recovery", "signin_pause_cleared"];
+const NOTICE_KINDS = ["signin_pause_address", "signin_pause_outside", "signin_pause_device", "signin_pause_person", "new_device", "device_forgotten", "admin_recovery", "signin_pause_cleared"];
 const NOTICE_LABEL = {
   signin_pause_address: "Sign-in paused (one address)", signin_pause_outside: "Sign-in paused (unknown senders)", signin_pause_device: "Sign-in paused (one device)",
-  new_device: "New device", device_forgotten: "Device forgotten", admin_recovery: "Administrator recovery", signin_pause_cleared: "Pause cleared",
+  signin_pause_person: "Sign-in paused (one person's new devices)", new_device: "New device", device_forgotten: "Device forgotten", admin_recovery: "Administrator recovery", signin_pause_cleared: "Pause cleared",
 };
 const NOTICE_PAGE = 100, NOTICE_MAX = 200;       // rows asked for, and the most the database gives
 async function loadNotices(kind, quiet, limit) {

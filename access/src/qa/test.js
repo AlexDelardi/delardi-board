@@ -442,12 +442,12 @@ async function shot(page, name, full) {
     const f0 = callsOf("device_forget").length;
     await page.click(row(11) + " .dev-forget");
     await page.waitForSelector("#confirm-dialog");
-    check("devices forget: a question names the device by its label when it has no name, and says what happens", /^Forget Safari on iPad\?/.test(await page.textContent("#confirm-dialog-title")) && /Its next sign-in will count as a new device\./.test(await page.textContent("#confirm-dialog")), await page.textContent("#confirm-dialog"));
+    check("devices forget: a question names the device by its label when it has no name, and says what happens", /^Forget Safari on iPad \(#11\)\?/.test(await page.textContent("#confirm-dialog-title")) && /Its next sign-in will count as a new device\./.test(await page.textContent("#confirm-dialog")), await page.textContent("#confirm-dialog"));
     await page.click("#confirm-cancel");
     check("devices forget: Cancel sends nothing and the row stays", callsOf("device_forget").length === f0 && !!(await page.$(row(11))));
     await page.click(row(12) + " .dev-forget");
     await page.waitForSelector("#confirm-dialog");
-    check("devices forget: a device with a name is named by it, as text", (await page.textContent("#confirm-dialog-title")) === "Forget <img src=x onerror=window.__xss=1>?" && (await page.$$("#confirm-dialog img")).length === 0);
+    check("devices forget: a device with a name is named by it, as text", (await page.textContent("#confirm-dialog-title")) === "Forget <img src=x onerror=window.__xss=1> (#12)?" && (await page.$$("#confirm-dialog img")).length === 0);
     await page.click("#confirm-ok");
     await page.waitForFunction(() => !document.querySelector('#devices tr[data-id="12"]'));
     check("devices forget: Yes sends the id and the list is read again", callsOf("device_forget").slice(-1)[0].id === 12 && !mock.devices.some((d) => d.id === 12));
@@ -455,6 +455,41 @@ async function shot(page, name, full) {
     check("devices: an empty list says so", (await page.textContent("#devices-empty")) === "No remembered devices yet. A device appears here after its next sign-in." && !(await page.$("#devices")));
     check("devices: no script errors and nothing foreign", errors.length === 0 && foreign.length === 0, [errors, foreign]);
     await ctx.close();
+  });
+
+  await run("device numbers and pause kinds", async () => {
+    // a pause notice names the device by its number; the Devices row and the Forget question show the same number
+    mock.reset();
+    mock.notices.unshift({ id: 901, created_at: "2031-03-03T06:00:00Z", kind: "signin_pause_device", body: "5 wrong passcodes on one remembered device (#12); that device is paused for 15 minutes.", ip: null, person: null, read: false });
+    mock.notices.unshift({ id: 902, created_at: "2031-03-03T06:01:00Z", kind: "signin_pause_person", body: "40 wrong passcodes across the devices one person first signed in on in the last 24 hours; those devices are paused for 15 minutes.", ip: "198.51.100.7", person: "Lena Lead", read: false });
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { keep: true, hash: "#/notices" });
+    await page.waitForSelector("#notices");
+    const body = await page.textContent('#notices > li[data-id="901"]');
+    const num = (body.match(/\(#(\d+)\)/) || [])[1];
+    check("numbers: the pause notice carries a device number", num === "12", body);
+    check("kinds: the across-devices pause has its own words", /Sign-in paused \(one person's new devices\)/.test(await page.textContent('#notices > li[data-id="902"] .tag.line')) && /Sign-in paused \(one device\)/.test(await page.textContent('#notices > li[data-id="901"] .tag.line')));
+    await page.selectOption("#n-kind", "signin_pause_person");
+    await page.waitForFunction(() => document.querySelectorAll("#notices > li").length === 1);
+    check("kinds: the filter asks for the across-devices kind on its own", callsOf("notices").slice(-1)[0].kind === "signin_pause_person" && !!(await page.$('#notices > li[data-id="902"]')));
+    await go(page, "#/devices"); await page.waitForSelector("#devices");
+    check("numbers: the matching Devices row shows #" + num, (await page.textContent('#devices tr[data-id="' + num + '"] .dev-num')) === "#" + num
+      && JSON.stringify(await page.$$eval("#devices tbody .dev-num", (xs) => xs.map((x) => x.textContent))) === JSON.stringify(["#11", "#12", "#13"]));
+    await page.click('#devices tr[data-id="12"] .dev-forget');
+    await page.waitForSelector("#confirm-dialog");
+    check("numbers: the Forget question names the number too", (await page.textContent("#confirm-dialog-title")) === "Forget Chrome on Windows (#12)?", await page.textContent("#confirm-dialog-title"));
+    await page.click("#confirm-cancel");
+    check("numbers: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    const ru = await setup(browser, { width: 1280, height: 800 }, { keep: true, lang: "ru", hash: "#/devices" });
+    await ru.page.waitForSelector("#devices");
+    check("numbers (Russian): the row shows the number", (await ru.page.textContent('#devices tr[data-id="12"] .dev-num')) === "#12");
+    await ru.page.click('#devices tr[data-id="12"] .dev-forget');
+    await ru.page.waitForSelector("#confirm-dialog");
+    check("numbers (Russian): the Forget question names the number", (await ru.page.textContent("#confirm-dialog-title")) === "Забыть: Chrome on Windows (#12)?", await ru.page.textContent("#confirm-dialog-title"));
+    await ru.page.click("#confirm-cancel");
+    await go(ru.page, "#/notices"); await ru.page.waitForSelector("#notices");
+    check("kinds (Russian): the across-devices pause in Russian", /Вход приостановлен \(новые устройства одного человека\)/.test(await ru.page.textContent('#notices > li[data-id="902"] .tag.line')));
+    await ru.ctx.close();
   });
 
   await run("devices failing", async () => {
@@ -501,7 +536,7 @@ async function shot(page, name, full) {
     await page.selectOption("#n-kind", "device_forgotten");
     await page.waitForFunction(() => document.querySelectorAll("#notices > li").length === 1);
     check("notices: the kind filter asks the service for that kind", callsOf("notices").slice(-1)[0].kind === "device_forgotten" && /Device forgotten/.test(await page.textContent("#notices")));
-    check("notices: the filter offers every kind in words", JSON.stringify(await page.$$eval("#n-kind option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["All kinds", "Sign-in paused (one address)", "Sign-in paused (unknown senders)", "Sign-in paused (one device)", "New device", "Device forgotten", "Administrator recovery", "Pause cleared"]));
+    check("notices: the filter offers every kind in words", JSON.stringify(await page.$$eval("#n-kind option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["All kinds", "Sign-in paused (one address)", "Sign-in paused (unknown senders)", "Sign-in paused (one device)", "Sign-in paused (one person's new devices)", "New device", "Device forgotten", "Administrator recovery", "Pause cleared"]));
     await page.selectOption("#n-kind", "new_device");
     await page.waitForFunction(() => /A new device signed in/.test(document.querySelector("#notices").textContent));
     await page.selectOption("#n-kind", "signin_pause_device");
@@ -589,6 +624,27 @@ async function shot(page, name, full) {
     check("guarded: a refusal from the database is shown as it is said, and the switch is back as it was", (await toastText(page)) === "Give the right to see Performance first." && (await page.getAttribute(cell("Lena Lead", "can_edit_performance"), "aria-pressed")) === "false" && !person("Lena Lead").rights.can_edit_performance && await page.isEnabled(cell("Lena Lead", "can_edit_performance")));
     // my own access: still not tappable
     check("guarded: my own access to this tool is still not tappable", await page.isDisabled(cell("Tessa Boss", "can_manage_access")));
+    // switching See Performance off for someone who has Edit Performance asks first, naming both; Cancel changes nothing
+    await page.click(cell("Peter Peek", "can_edit_performance")); await page.click("#confirm-ok");
+    await page.waitForFunction(() => /Peter Peek: Edit Performance is on/.test(document.querySelector("#toast").textContent));
+    let c0 = callsOf("set_right").length;
+    await page.click(cell("Peter Peek", "can_view_performance"));
+    await page.waitForSelector("#confirm-dialog");
+    check("cascade: See Performance off for a person with Edit asks first, naming both rights",
+      (await page.textContent("#confirm-dialog-title")) === 'Take "See Performance" from Peter Peek? "Edit Performance" goes too.' && /"Edit Performance" needs "See Performance"\./.test(await page.textContent("#confirm-dialog")) && callsOf("set_right").length === c0, await page.textContent("#confirm-dialog"));
+    await page.click("#confirm-cancel");
+    check("cascade: Cancel sends nothing; both stay on", callsOf("set_right").length === c0 && person("Peter Peek").rights.can_view_performance && person("Peter Peek").rights.can_edit_performance && (await page.getAttribute(cell("Peter Peek", "can_view_performance"), "aria-pressed")) === "true");
+    await page.click(cell("Peter Peek", "can_view_performance")); await page.click("#confirm-ok");
+    await page.waitForFunction(() => /Peter Peek: See Performance is off/.test(document.querySelector("#toast").textContent));
+    check("cascade: Yes switches See off, and Edit goes with it", callsOf("set_right").length === c0 + 1 && !person("Peter Peek").rights.can_view_performance && !person("Peter Peek").rights.can_edit_performance
+      && (await page.getAttribute(cell("Peter Peek", "can_edit_performance"), "aria-pressed")) === "false");
+    // without Edit, See Performance is an ordinary switch: no question
+    c0 = callsOf("set_right").length;
+    await page.click(cell("Peter Peek", "can_view_performance"));
+    await page.waitForFunction(() => /Peter Peek: See Performance is on/.test(document.querySelector("#toast").textContent));
+    await page.click(cell("Peter Peek", "can_view_performance"));
+    await page.waitForFunction(() => /Peter Peek: See Performance is off/.test(document.querySelector("#toast").textContent));
+    check("cascade: without Edit, See Performance switches at once both ways", !(await page.$("#confirm-dialog")) && callsOf("set_right").length === c0 + 2);
     // narrow: the list asks too
     check("guarded: no script errors", errors.length === 0, errors);
     await ctx.close();
@@ -610,7 +666,7 @@ async function shot(page, name, full) {
     check("russian devices: a date", /10 фев 2031/.test(await page.textContent('#devices tr[data-id="11"]')));
     await page.click('#devices tr[data-id="11"] .dev-forget');
     await page.waitForSelector("#confirm-dialog");
-    check("russian devices: the forget question", /^Забыть: Counter iPad\?/.test(await page.textContent("#confirm-dialog-title")) && /Следующий вход с него будет считаться новым устройством\./.test(await page.textContent("#confirm-dialog")));
+    check("russian devices: the forget question", /^Забыть: Counter iPad \(#11\)\?/.test(await page.textContent("#confirm-dialog-title")) && /Следующий вход с него будет считаться новым устройством\./.test(await page.textContent("#confirm-dialog")));
     await page.click("#confirm-cancel");
     await go(page, "#/notices"); await page.waitForSelector("#notices");
     const t = await page.textContent(".screen");
@@ -620,6 +676,10 @@ async function shot(page, name, full) {
     await page.click(`.cell[data-person="${person("Lena Lead").person_id}"][data-right="can_void_sales"]`);
     await page.waitForSelector("#confirm-dialog");
     check("russian guarded: the question is Russian", (await page.textContent("#confirm-dialog-title")) === "Дать: Lena Lead — право «Отменять продажу»?" && /Дать/.test(await page.textContent("#confirm-ok")), await page.textContent("#confirm-dialog-title"));
+    await page.click("#confirm-cancel");
+    await page.click(`.cell[data-person="${person("Tessa Boss").person_id}"][data-right="can_view_performance"]`);
+    await page.waitForSelector("#confirm-dialog");
+    check("russian cascade: the question names both rights in Russian", (await page.textContent("#confirm-dialog-title")) === "Забрать право «Видеть показатели»: Tessa Boss? Право «Редактировать показатели» уйдёт тоже." && /Право «Редактировать показатели» требует права «Видеть показатели»\./.test(await page.textContent("#confirm-dialog")), await page.textContent("#confirm-dialog"));
     await page.click("#confirm-cancel");
     check("russian: the new right is in Russian", /Редактировать показатели/.test(await page.textContent('#matrix tr[data-right="can_edit_performance"] th')) && /Менять цели и отмечать чеки\./.test(await page.textContent('#matrix tr[data-right="can_edit_performance"] th')));
     check("russian: no script errors", errors.length === 0, errors);
