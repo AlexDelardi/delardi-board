@@ -96,24 +96,24 @@ async function shot(page, name, full) {
     await page.evaluate(() => history.replaceState(null, "", "#/piece/zz1"));
     await page.click(".kit-head > button.kit-hbtn");
     await handedOver(page);
-    check("perf: pressing Lock hands over without the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=perf", await page.evaluate(() => window.__targets));
+    check("performance: pressing Lock hands over without the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=performance", await page.evaluate(() => window.__targets));
     await ctx.close();
     ({ ctx, page } = await setup(browser, { width: 1280, height: 800 }));
     await loaded(page);
     await page.evaluate(() => { history.replaceState(null, "", "#/piece/zz1"); lockDown(); });
     await handedOver(page);
-    check("perf: the idle lock and a refused session keep the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=perf#at=%23%2Fpiece%2Fzz1", await page.evaluate(() => window.__targets));
+    check("performance: the idle lock and a refused session keep the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=performance#at=%23%2Fpiece%2Fzz1", await page.evaluate(() => window.__targets));
     await ctx.close();
   });
 
   await run("gate", async () => {
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 }, { login: false });
     check("page: translate=no and the notranslate meta", await page.evaluate(() => document.documentElement.getAttribute("translate") === "no" && !!document.querySelector('meta[name="google"][content="notranslate"]')));
-    check("gate: nothing behind a missing session and no data asked for, and the page hands over to the home page's sign-in", await page.evaluate(() => document.querySelector("#app").children.length === 0) && mock.calls.length === 0 && (await gates(page)).join() === "perf");
+    check("gate: nothing behind a missing session and no data asked for, and the page hands over to the home page's sign-in", await page.evaluate(() => document.querySelector("#app").children.length === 0) && mock.calls.length === 0 && (await gates(page)).join() === "performance");
     check("gate: the page has no passcode card of its own, and never calls unlock", !(await page.$("#gate")) && !(await page.$("#gate-pass")) && !/gate-pass|type: "password"|class: "gate-card"|["']unlock["']/.test(BUILT) && !mock.calls.some((c) => c.action === "unlock"));
     await login(page, "floor");
     await handedOver(page);
-    check("gate: someone without the right is handed to the home page, which tells it, and nothing is drawn", await page.evaluate(() => document.querySelector("#app").children.length === 0) && (await gates(page)).join() === "perf");
+    check("gate: someone without the right is handed to the home page, which tells it, and nothing is drawn", await page.evaluate(() => document.querySelector("#app").children.length === 0) && (await gates(page)).join() === "performance");
     mock.calls.length = 0;                           // from here on, only what the page asks as it starts with a good session
     await login(page, "demo");
     await loaded(page);
@@ -121,6 +121,17 @@ async function shot(page, name, full) {
     check("gate: asks span then the month, nothing else", mock.calls.map((c) => c.action).join() === "ping,span,month", mock.calls.map((c) => c.action).join());
     check("header: tool name, tabs, picker, who is in", norm(await page.textContent(".kit-head")).includes("Performance") && (await page.$$eval(".kit-tab", (ns) => ns.map((n) => n.textContent.trim()))).join("|") === "Month|Year|Brands|Incentive|Inputs"
       && norm(await page.textContent(".kit-staff")) === "Demo Director" && !!(await page.$("#month-select")));
+    check("name: the top bar and the tab say Performance Dashboard, the nav is named by it", (await page.textContent(".kit-tool")) === "Performance Dashboard" && await page.title() === "Performance Dashboard" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Performance Dashboard");
+    await page.click(".kit-head [data-kit-menu] > button");
+    check("name: the Tools menu lists the registry's tools, this one marked", JSON.stringify(await page.$$eval(".kit-head .kit-menu li", (ls) => ls.map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Access"])
+      && (await page.textContent('.kit-head .kit-menu [aria-current="page"]')).trim() === "Performance");
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(150);
+    check("name: the short name on a phone (390 px)", (await page.textContent(".kit-tool")) === "Performance");
+    await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(150);
+    await page.evaluate(() => setLang("ru"));
+    check("name: Russian, Панель показателей in the bar and the tab", (await page.textContent(".kit-tool")) === "Панель показателей" && await page.title() === "Панель показателей", await page.title());
+    await page.evaluate(() => setLang("en"));
     check("gate: no foreign request, no script errors", foreign.length === 0 && errors.length === 0, foreign.concat(errors).join(" | "));
     await ctx.close();
   });
@@ -535,7 +546,7 @@ async function shot(page, name, full) {
     mock.expire();
     await page.click("#month-prev");
     await handedOver(page);
-    check("lost session: the page locks and hands over to the home page", (await gates(page)).join() === "perf" && await page.evaluate(() => document.querySelector("#app").children.length === 0));
+    check("lost session: the page locks and hands over to the home page", (await gates(page)).join() === "performance" && await page.evaluate(() => document.querySelector("#app").children.length === 0));
     check("RU and lock: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });

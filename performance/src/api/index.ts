@@ -175,7 +175,7 @@ const NO_EDIT = "This account cannot edit Performance.";
 // One read of the person's two rights, as they stand now. Without the view right: the no-access sentence. With need "edit",
 // a person who can only view is refused too; the action calls this first, so nothing is read or written for them.
 async function requirePerf(token: unknown, need?: "edit"): Promise<{ name: string; canEdit: boolean }> {
-  const s = await sessionOf(token, "perf");
+  const s = await sessionOf(token, "performance");
   const name = s.name;
   const users = await select(`board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=can_view_performance,can_edit_performance`);
   if (!users?.[0]?.can_view_performance) throw new HttpErr(403, NO_ACCESS);
