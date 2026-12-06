@@ -31,6 +31,46 @@ create table if not exists public.app_tools (
 alter table public.app_tools enable row level security;
 revoke all on table public.app_tools from public, anon, authenticated;
 
+-- A row is checked before it is stored, so a bad row can never reach sign-in: every right must be a true/false column of
+-- board_users; an id or alias must not be home, crm_edit or catalogue_manage (not tools); an alias looks like an id and
+-- is not the id of any row, nor an alias of another row.
+create or replace function public.app_tools_check() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v text; v_old text := case when tg_op = 'UPDATE' then old.id else new.id end;
+begin
+  foreach v in array new.open_rights loop
+    if not exists (select 1 from information_schema.columns c
+                    where c.table_schema = 'public' and c.table_name = 'board_users' and c.column_name = v and c.data_type = 'boolean') then
+      raise exception 'Tool %: "%" is not a true/false right of a person.', new.id, v;
+    end if;
+  end loop;
+  if new.id in ('home', 'crm_edit', 'catalogue_manage') then
+    raise exception 'Tool %: that name is taken and cannot be a tool.', new.id;
+  end if;
+  if exists (select 1 from public.app_tools t where t.id <> v_old and new.id = any (t.aliases)) then
+    raise exception 'Tool %: that id is already an alias of another tool.', new.id;
+  end if;
+  if (select count(distinct a) from unnest(new.aliases) a) <> coalesce(cardinality(new.aliases), 0) then
+    raise exception 'Tool %: an alias is listed twice.', new.id;
+  end if;
+  foreach v in array new.aliases loop
+    if v is null or v !~ '^[a-z]{2,20}$' then
+      raise exception 'Tool %: alias "%" must be 2 to 20 lower-case letters.', new.id, coalesce(v, '');
+    end if;
+    if v in ('home', 'crm_edit', 'catalogue_manage') then
+      raise exception 'Tool %: alias "%" is taken and cannot be used.', new.id, v;
+    end if;
+    if v = new.id or exists (select 1 from public.app_tools t where t.id <> v_old and (t.id = v or v = any (t.aliases))) then
+      raise exception 'Tool %: alias "%" is already the id or alias of a tool.', new.id, v;
+    end if;
+  end loop;
+  return new;
+end $$;
+revoke execute on function public.app_tools_check() from public, anon, authenticated;
+drop trigger if exists app_tools_check on public.app_tools;
+create trigger app_tools_check before insert or update on public.app_tools for each row execute function public.app_tools_check();
+
+-- (on conflict do nothing: a name or text corrected later needs its own update statement.)
 insert into public.app_tools (id, aliases, position, name_en, short_en, name_ru, short_ru, desc_en, desc_ru, art, open_rights, no_right) values
   ('registry', '{sales}', 1, 'Cash Registry', 'Registry', 'Касса', 'Касса',
    'Sell a piece, take payment, print the receipt, find any ticket.',
@@ -65,7 +105,7 @@ on conflict (id) do nothing;
 -- The id of the active tool whose id or alias is the label; null for anything else (home, null, nonsense).
 create or replace function public.tool_id(p_label text) returns text
 language sql stable security definer set search_path = public, pg_temp as $$
-  select t.id from public.app_tools t where t.active and (t.id = p_label or p_label = any (t.aliases)) order by t.position limit 1
+  select t.id from public.app_tools t where t.active and (t.id = p_label or p_label = any (t.aliases)) order by (t.id = p_label) desc, t.position limit 1
 $$;
 revoke execute on function public.tool_id(text) from public, anon, authenticated;
 

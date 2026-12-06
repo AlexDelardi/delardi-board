@@ -1,7 +1,7 @@
 -- The registry of tools: one table is the master; the sign-in functions read it. Invented fixtures only. Rolled back.
 begin;
 do $$
-declare r jsonb; t jsonb; e jsonb; ids text[]; ok boolean;
+declare r jsonb; t jsonb; e jsonb; ids text[]; ok boolean; c jsonb; v_msg text; k int := 0;
 begin
   assert not has_table_privilege('anon', 'public.app_tools', 'select') and not has_table_privilege('authenticated', 'public.app_tools', 'select'), 'table closed to the page';
   assert not has_function_privilege('anon', 'public.hub_registry()', 'execute') and not has_function_privilege('authenticated', 'public.hub_registry()', 'execute'), 'hub_registry closed to the page';
@@ -65,6 +65,53 @@ begin
   begin insert into app_tools(id, position, name_en, short_en, name_ru, short_ru, desc_en, desc_ru, art, open_rights, no_right)
     values ('zzother', 9, 'a', 'a', 'a', 'a', 'a', 'a', 'a', '{}', 'show'); ok := false; exception when check_violation then ok := true; end;
   assert ok, 'no_right is grey or hide';
+
+  -- bad rows are refused, with a plain message, before they can reach sign-in
+  for c in select jsonb_array_elements($j$[
+      {"id":"zzbad","rights":"{no_such_right}","aliases":"{}"},
+      {"id":"zzbad","rights":"{name}","aliases":"{}"},
+      {"id":"zzbad","rights":"{signin_hash}","aliases":"{}"},
+      {"id":"zzbad","rights":"{can_view_crm}","aliases":"{registry}"},
+      {"id":"zzbad","rights":"{can_view_crm}","aliases":"{sales}"},
+      {"id":"zzbad","rights":"{can_view_crm}","aliases":"{zzextra}"},
+      {"id":"zzbad","rights":"{can_view_crm}","aliases":"{zzbad}"},
+      {"id":"zzbad","rights":"{can_view_crm}","aliases":"{zzdup,zzdup}"},
+      {"id":"zzbad","rights":"{can_view_crm}","aliases":"{home}"},
+      {"id":"zzbad","rights":"{can_view_crm}","aliases":"{crm_edit}"},
+      {"id":"zzbad","rights":"{can_view_crm}","aliases":"{catalogue_manage}"},
+      {"id":"zzbad","rights":"{can_view_crm}","aliases":"{Bad_Alias}"},
+      {"id":"zzbad","rights":"{can_view_crm}","aliases":"{abcdefghijklmnopqrstu}"},
+      {"id":"home","rights":"{can_view_crm}","aliases":"{}"},
+      {"id":"stock","rights":"{can_view_crm}","aliases":"{}"},
+      {"id":"sales","rights":"{can_view_crm}","aliases":"{}"}]$j$::jsonb) loop
+    k := k + 1;
+    begin
+      insert into app_tools(id, position, name_en, short_en, name_ru, short_ru, desc_en, desc_ru, art, open_rights, aliases, no_right)
+        values (c->>'id', 20 + k, 'a', 'a', 'a', 'a', 'a', 'a', 'a', (c->>'rights')::text[], (c->>'aliases')::text[], 'grey');
+      v_msg := null;
+    exception when others then v_msg := sqlerrm;
+    end;
+    assert v_msg like 'Tool %', 'refused with a plain message: ' || c::text || ' / ' || coalesce(v_msg, 'accepted');
+  end loop;
+  assert not exists (select 1 from app_tools where id in ('zzbad', 'home', 'stock', 'sales')), 'none stored';
+  begin update app_tools set aliases = '{sales}' where id = 'crm'; v_msg := null; exception when others then v_msg := sqlerrm; end;
+  assert v_msg like 'Tool crm%', 'an update is checked too: ' || coalesce(v_msg, 'accepted');
+  begin update app_tools set open_rights = '{name}' where id = 'crm'; v_msg := null; exception when others then v_msg := sqlerrm; end;
+  assert v_msg like 'Tool crm%', 'an update of the rights is checked too';
+  update app_tools set aliases = '{sales}', position = position where id = 'registry';
+  assert (select aliases from app_tools where id = 'registry') = '{sales}', 'a row keeps its own alias on update';
+  -- the exact id wins over an alias
+  update app_tools set aliases = '{}' where id = 'registry';
+  update app_tools set aliases = '{zzlate}' where id = 'inventory';
+  assert tool_id('inventory') = 'inventory' and tool_id('zzlate') = 'inventory', 'exact id and alias';
+  update app_tools set aliases = '{stock}' where id = 'inventory';
+  update app_tools set aliases = '{sales}' where id = 'registry';
+  assert tool_id('registry') = 'registry' and tool_id('crm') = 'crm', 'exact id match';
+  alter table app_tools disable trigger app_tools_check;
+  update app_tools set aliases = '{crm}' where id = 'registry';
+  assert tool_id('crm') = 'crm', 'even if an alias clashed, the exact id wins';
+  update app_tools set aliases = '{sales}' where id = 'registry';
+  alter table app_tools enable trigger app_tools_check;
 
   assert not exists (select 1 from lock_open_objects()), 'nothing open to the outside roles: ' || coalesce((select string_agg(name, ', ') from lock_open_objects()), '');
 end $$;

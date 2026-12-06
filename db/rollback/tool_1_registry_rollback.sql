@@ -158,5 +158,6 @@ update public.editor_sessions set last_tool = case last_tool when 'registry' the
 drop function if exists public.hub_registry();
 drop function if exists public.tool_id(text);
 drop table if exists public.app_tools;
+drop function if exists public.app_tools_check();
 
 commit;
