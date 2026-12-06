@@ -885,6 +885,24 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     await c2.ctx.close();
   });
 
+  await run("gate ended reason", async () => {
+    // the gate's `me` call is refused (401): the server ended the session, so the home page is told why=ended
+    const go = async (setup, why) => {
+      const w = world(), sd = seed(w, "boss");
+      setup(w, JSON.parse(sd.delardi_session).token);
+      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const navs = []; page.on("framenavigated", (f) => { if (f === page.mainFrame() && /[?&]next=/.test(f.url())) navs.push(f.url()); });
+      await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__r = kitHubGate('stock'" + (why ? ", '" + why + "'" : "") + ");" });
+      await page.waitForURL((u) => u.pathname === "/delardi-board/", { timeout: 5000 }).catch(() => {});
+      await ctx.close();
+      return navs[0];
+    };
+    check("gate: a 401 from `me` hands over with why=ended", (await go((w, t) => { delete w.sessions[t]; })) === BASE + "?next=stock&why=ended");
+    check("gate: a 401 from `me` is ended even when the tool passes another flag", (await go((w, t) => { delete w.sessions[t]; }, "passcode")) === BASE + "?next=stock&why=ended");
+    check("gate: a session still valid on the server keeps the tool's own flag", (await go(() => {}, "passcode")) === BASE + "?next=stock&why=passcode");
+    check("gate: a valid session and no flag adds none", (await go(() => {})) === BASE + "?next=stock");
+  });
+
   await run("menu", async () => {
     const w = world();
     const { ctx, page } = await open(browser, w, "blank.html", { seed: seed(w, "rep") });

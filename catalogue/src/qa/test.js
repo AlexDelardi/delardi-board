@@ -540,6 +540,7 @@ const settle = (page) => page.waitForTimeout(150);
     await page.click("header .hbtn[aria-label='Show to a client']");
     ok(await page.isVisible(".client-band"), "client view says it is on");
     ok(!(await page.$(".top .kit-tool-wrap")), "client view: no way to the other tools");
+    ok(!(await page.$$eval(".top .brand a", (ns) => ns.some((n) => n.getAttribute("href") === "../"))) && (await page.getAttribute(".top .brand a:has(img.mark)", "href")) === "#/", "client view: the wordmark stays inside the catalogue (#/), not the tools home");
     ok(!(await page.isVisible(".hero p:has-text('in stock')")), "client view hides the stock counts on the start screen");
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
     ok(await count(page, ".card .flagmark") === 0, "client view hides the TBC tags");

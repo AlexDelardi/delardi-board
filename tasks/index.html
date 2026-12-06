@@ -1454,7 +1454,8 @@ function kitHubGate(tool, why) {
       kitHubHome('denied=' + tool);
       return;
     }
-    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, why)); };
+    // a 401 means the server ended the session: the home page says so
+    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, r.status === 401 ? 'ended' : why)); };
     if (r.status === 200) kitHubCall('lock', { token: h.token }).then(done); else done();
   });
   return true;

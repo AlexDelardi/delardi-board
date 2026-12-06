@@ -581,7 +581,8 @@ function renderHeader() {
     el("div", { class: "top-row" }, [
       // The wordmark goes to the tools home, as in every other tool; the name beside it stays the way to the catalogue's own start.
       el("div", { class: "brand" }, [
-        el("a", { class: "brand-logo", href: "../" }, el("img", { class: "mark", src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })),
+        // in client mode the tools home is out of reach (as the tool switcher is), so the wordmark stays in the catalogue
+        el("a", { class: "brand-logo", href: S.client ? "#/" : "../" }, el("img", { class: "mark", src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })),
         el("span", { class: "rule" }),
         el("a", { class: "words", href: "#/", "aria-label": tr("Home") }, [el("div", { class: "title", text: tr("Catalogue") }), el("div", { class: "sub", text: tr("Watches & jewellery") })]),
       ]),
