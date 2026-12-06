@@ -276,6 +276,11 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 .cell.row .row-name { color: var(--navy-deep); font-weight: 700; }
 .cell.row .row-what { color: var(--slate); }
 .cell.row .tag { flex: 0 0 auto; min-width: 44px; justify-content: center; text-align: center; }
+/* devices: the name is edited in its own cell */
+.dev-namebox { display: flex; align-items: center; gap: 4px; }
+.dev-name { font-weight: 700; color: var(--navy-deep); text-align: left; overflow-wrap: anywhere; white-space: normal; }
+.dev-input { width: 100%; min-width: 160px; }
+#devices td { overflow-wrap: anywhere; }
 /* history */
 .history { list-style: none; margin: 8px 0 0; padding: 0; background: var(--white); border: 1px solid var(--mist); }
 .h-line { display: grid; grid-template-columns: 150px 140px 160px minmax(0, 1fr); gap: 4px 16px; padding: 8px 12px; border-bottom: 1px solid var(--mist); font-size: 14px; }
@@ -391,7 +396,6 @@ const GROUPS = [
     ["can_view_sales", "See tickets", "Open the till and look up past tickets."],
     ["can_post_sales", "Sell", "Post a sale, suspend and resume."],
     ["can_void_sales", "Void a sale", "Cancel a posted ticket."],
-    ["can_refund_sales", "Refund a sale", "Return against an earlier ticket. Not built yet."],
     ["can_manage_till", "Manage the till", "Switch Training and Live, clear test sales."]]],
   ["Stock", [
     ["can_view_stock", "See stock", "Pieces list, piece card, review queue."],
@@ -399,7 +403,8 @@ const GROUPS = [
     ["can_edit_stock", "Edit stock records", "Editor mode on the piece sheet: status by hand, field corrections, photos."],
     ["can_view_cost", "See cost and margin", "Invoice price, landed cost, margin. Never for the floor."]]],
   ["Performance", [
-    ["can_view_performance", "See Performance", "Monthly figures, plan, incentive estimate."]]],
+    ["can_view_performance", "See Performance", "Monthly figures, plan, incentive estimate."],
+    ["can_edit_performance", "Edit Performance", "Change targets and mark tickets."]]],
   ["Tasks", [
     ["can_use_floor_tasks", "Shop floor tasks", "See and work the Shop floor ribbon."],
     ["can_use_backoffice_tasks", "Backoffice tasks", "See and work the Backoffice ribbon."],
@@ -411,7 +416,10 @@ const GROUPS = [
     ["can_view_logins", "See the login log", "Who signed in to what, in this tool."],
     ["can_view_board", "Old Weekly Board", "The retired Board, kept for reference."]]],
 ];
+// Rights that open sensitive things: switching one asks first, naming the person and the right.
+const GUARDED = new Set(["can_manage_access", "can_view_cost", "can_export_crm", "can_void_sales", "can_edit_performance"]);
 const RIGHT_LABEL = Object.fromEntries(GROUPS.flatMap(([, rs]) => rs.map(([k, l]) => [k, l])));
+const RIGHT_HINT = Object.fromEntries(GROUPS.flatMap(([, rs]) => rs.map(([k, , h]) => [k, h])));
 const TOOL_NAME = { sales: "Sales", stock: "Stock", crm: "Clients", catalogue: "Catalogue", tasks: "Tasks", perf: "Performance", access: "Access", board: "Old Weekly Board", other: "Other" };
 
 /* ---------------------------------------------------------------- language
@@ -472,7 +480,7 @@ const RU = {
   "Clients": "Клиенты", "Catalogue": "Каталог", "Sales": "Продажи", "Stock": "Склад", "Performance": "Показатели", "Tasks": "Задачи", "Old Weekly Board": "Старая доска", "Other": "Другое",
   "See clients": "Видеть клиентов", "Edit clients": "Изменять клиентов", "See every rep's cockpit": "Видеть кабинеты всех продавцов", "Export to Excel": "Выгрузка в Excel", "Colibri import": "Импорт из Colibri",
   "See the Catalogue": "Видеть каталог", "Manage the Catalogue": "Управлять каталогом", "See tickets": "Видеть чеки", "Sell": "Продавать", "Void a sale": "Отменять продажу",
-  "Refund a sale": "Оформлять возврат", "Manage the till": "Управлять кассой", "See stock": "Видеть склад", "Manage stock": "Управлять складом", "Edit stock records": "Редактировать записи склада", 'Needs "Manage stock".': "Нужно право «Управлять складом».",
+  "Edit Performance": "Редактировать показатели", "Manage the till": "Управлять кассой", "See stock": "Видеть склад", "Manage stock": "Управлять складом", "Edit stock records": "Редактировать записи склада", 'Needs "Manage stock".': "Нужно право «Управлять складом».",
   '"Edit stock records" needs "Manage stock".': "Для права «Редактировать записи склада» нужно право «Управлять складом».", "See cost and margin": "Видеть себестоимость и маржу",
   "See Performance": "Видеть показатели", "Shop floor tasks": "Задачи бутика", "Backoffice tasks": "Задачи бэк-офиса", "Assign and archive": "Назначать и архивировать",
   "See sensitive topics": "Видеть закрытые темы", "Suggestions inbox": "Входящие предложения", "Manage access": "Управлять доступом", "See the login log": "Видеть журнал входов",
@@ -486,7 +494,7 @@ const RU = {
   "Open the till and look up past tickets.": "Открывать кассу и искать прошлые чеки.",
   "Post a sale, suspend and resume.": "Проводить продажу, откладывать и возобновлять.",
   "Cancel a posted ticket.": "Отменять проведённый чек.",
-  "Return against an earlier ticket. Not built yet.": "Возврат по прошлому чеку. Пока не сделано.",
+  "Change targets and mark tickets.": "Менять цели и отмечать чеки.",
   "Switch Training and Live, clear test sales.": "Переключать обучение и боевой режим, очищать тестовые продажи.",
   "Pieces list, piece card, review queue.": "Список изделий, карточка изделия, очередь проверок.",
   "Reserve, book out, corrections, reviews, import.": "Резерв, выдача, исправления, проверки, импорт.",
@@ -501,6 +509,22 @@ const RU = {
   "This tool: people, rights and passcodes.": "Этот инструмент: люди, права и коды.",
   "Who signed in to what, in this tool.": "Кто и куда входил — в этом инструменте.",
   "The retired Board, kept for reference.": "Доска, выведенная из работы; оставлена для справки.",
+  // guarded rights
+  'Give {name} the right "{right}"?': "Дать: {name} — право «{right}»?", 'Take the right "{right}" from {name}?': "Забрать право «{right}»: {name}?",
+  "Give the right": "Дать право", "Take the right away": "Забрать право",
+  "Give the right to see Performance first.": "Сначала дайте право видеть показатели.",
+  // devices
+  "Devices": "Устройства", "What the browser says": "Что сообщает браузер", "First signed in by": "Первый вход сделал", "First seen": "Впервые замечено", "Last used": "Последнее использование",
+  "Forget": "Забыть", "Edit": "Изменить", "Not named": "Без названия", "Name this device": "Название устройства", "Forget {name}?": "Забыть: {name}?",
+  "Its next sign-in will count as a new device.": "Следующий вход с него будет считаться новым устройством.",
+  "No remembered devices yet. A device appears here after its next sign-in.": "Запомненных устройств пока нет. Устройство появится здесь после следующего входа.",
+  "The browsers that signed in here are remembered for 90 days. Give one a name you will recognise.": "Браузеры, с которых входили, запоминаются на 90 дней. Дайте устройству название, по которому его легко узнать.",
+  "That device is not on the list.": "Этого устройства нет в списке.", "{name} is forgotten.": "{name}: забыто.", "Device renamed.": "Название сохранено.", "this device": "это устройство",
+  // notices
+  "Notices": "Уведомления", "All kinds": "Все виды", "Kind": "Вид", "Unread: {n}": "Непрочитанных: {n}", "Unread": "Не прочитано", "Mark all as read": "Прочитать все", "No notices.": "Уведомлений нет.",
+  "Sign-in paused (one address)": "Вход приостановлен (один адрес)", "Sign-in paused (unknown senders)": "Вход приостановлен (неизвестные отправители)", "Sign-in paused (one device)": "Вход приостановлен (одно устройство)",
+  "New device": "Новое устройство", "Device forgotten": "Устройство забыто", "Administrator recovery": "Восстановление администратора", "Pause cleared": "Пауза снята",
+  "Address {ip}": "Адрес {ip}", "Showing the latest {n}.": "Показаны последние: {n}.",
   // logins
   "Last {n} days": "Последние {n} дней", "Period": "Период", "Sign-ins by person and tool": "Входы по людям и инструментам", "Last sign-in": "Последний вход", "Total": "Всего",
   "Latest sign-ins": "Последние входы", "When": "Когда", "No sign-ins in this period.": "За этот период входов нет.",
@@ -551,6 +575,8 @@ const S = {
   who: null,                         // the Rights screen on a narrow screen: whose rights are listed
   busy: {},                          // "person|right" → true while that switch is being saved
   logins: null,                      // { days, data, err } once asked for
+  devices: null,                     // { rows, err, busy, editing } once asked for
+  notices: null,                     // { kind, data, err, busy } once asked for
 };
 
 /* ----------------------------------------------------------------- helpers */
@@ -983,6 +1009,13 @@ NARROW_MQ.addEventListener("change", () => { if (!S.locked && route().name === "
 async function setRight(p, key, on) {
   const id = p.person_id + "|" + key;
   if (S.busy[id]) return;
+  if (GUARDED.has(key)) {
+    // A sensitive right is asked about first. Cancel changes nothing: the switch shows what the data says, as before.
+    const vars = { name: p.name, right: tr(RIGHT_LABEL[key]) };
+    const yes = await confirmBox({ title: on ? tr('Give {name} the right "{right}"?', vars) : tr('Take the right "{right}" from {name}?', vars),
+      body: tr(RIGHT_HINT[key]), ok: tr(on ? "Give the right" : "Take the right away"), danger: !on });
+    if (!yes || S.locked || S.busy[id]) return;
+  }
   S.busy[id] = true;
   drawRights();
   try {
@@ -1104,9 +1137,140 @@ function renderLogins(main) {
       : el("p", { class: "small", id: "recent-empty", text: tr("No sign-ins in this period.") }));
 }
 
+/* ----------------------------------------------------------------- devices
+   The browsers remembered from earlier sign-ins. A name is typed in the row itself (click, Enter or leaving the field
+   saves, Escape cancels, an empty name goes back to what the browser says). Names and labels are written by people and
+   browsers, so they only ever go onto the page as text. */
+const deviceTitle = (d) => (blank(d.name) ? d.label : d.name) || tr("this device");
+async function loadDevices() {
+  const st = S.devices = { rows: S.devices && S.devices.rows ? S.devices.rows : null, err: null, editing: null };
+  if (route().name === "devices") renderAll();
+  try { const r = await api("devices"); if (S.devices !== st) return; st.rows = Array.isArray(r) ? r : []; }
+  catch (e) { if (S.devices !== st) return; st.err = e.message; }
+  if (!S.locked && route().name === "devices") renderAll();
+}
+async function renameDevice(d, name) {
+  try {
+    await api("device_rename", { id: d.id, name });
+    toast(tr("Device renamed."));
+  } catch (e) { toast(e.message, true); }
+  if (!S.locked) loadDevices();
+}
+async function forgetDevice(d) {
+  const t = deviceTitle(d);
+  const yes = await confirmBox({ title: tr("Forget {name}?", { name: t }), body: tr("Its next sign-in will count as a new device."), ok: tr("Forget"), danger: true });
+  if (!yes || S.locked) return;
+  try {
+    await api("device_forget", { id: d.id });
+    toast(tr("{name} is forgotten.", { name: t }));
+  } catch (e) { toast(e.message, true); }
+  if (!S.locked) loadDevices();
+}
+function nameCell(d) {
+  const st = S.devices;
+  if (st.editing === d.id) {
+    let done = false;
+    const finish = (save) => {
+      if (done) return; done = true;
+      const v = input.value;
+      st.editing = null;
+      if (save && v.trim() !== (d.name || "")) { renderAll(); renameDevice(d, v); } else renderAll();
+    };
+    const input = el("input", { type: "text", class: "dev-input", maxlength: "40", value: d.name || "", autocomplete: "off", "aria-label": tr("Name this device"),
+      onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } },
+      onblur: () => finish(true) });
+    setTimeout(() => { if (input.isConnected) { input.focus(); input.select(); } }, 0);
+    return input;
+  }
+  const start = () => { st.editing = d.id; renderAll(); };
+  return el("span", { class: "dev-namebox" },
+    el("button", { type: "button", class: "btn subtle dev-name", onclick: start, text: blank(d.name) ? tr("Not named") : d.name }),
+    el("button", { type: "button", class: "btn subtle dev-edit", onclick: start, "aria-label": tr("Edit") + ": " + deviceTitle(d), text: tr("Edit") }));
+}
+const when = (iso) => (blank(iso) ? "—" : fmtDate(iso) + ", " + fmtTime(iso));
+function renderDevices(main) {
+  const sec = el("section", { class: "screen wide", id: "screen-devices" }, screenHead(tr("Devices")));
+  main.append(sec);
+  if (pending(sec)) return;
+  if (!S.devices) { loadDevices(); return; }
+  const st = S.devices;
+  if (st.err) { sec.append(el("p", { class: "notice", role: "alert", id: "devices-err" }, st.err + " ", el("button", { type: "button", class: "btn", onclick: () => loadDevices(), text: tr("Try again") }))); return; }
+  if (!st.rows) { sec.append(el("p", { class: "small", role: "status", text: tr("Loading…") })); return; }
+  sec.append(el("p", { class: "small", text: tr("The browsers that signed in here are remembered for 90 days. Give one a name you will recognise.") }));
+  if (!st.rows.length) { sec.append(el("p", { class: "notice", id: "devices-empty", text: tr("No remembered devices yet. A device appears here after its next sign-in.") })); return; }
+  const dash = (v) => (blank(v) ? "—" : v);
+  sec.append(el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "devices" },
+    el("thead", {}, el("tr", {}, ["Name", "What the browser says", "First signed in by", "People", "First seen", "Last used"].map((h) => el("th", { scope: "col", text: tr(h) })), el("th", { scope: "col", "aria-label": tr("Forget") }))),
+    el("tbody", {}, st.rows.map((d) => el("tr", { "data-id": String(d.id) },
+      el("td", {}, nameCell(d)),
+      el("td", { text: dash(d.label) }),
+      el("td", { text: dash(d.created_by) }),
+      el("td", { text: (d.people || []).length ? d.people.join(", ") : "—" }),
+      el("td", { class: "num", text: when(d.first_seen_at) }),
+      el("td", { class: "num", text: when(d.last_used_at) }),
+      el("td", {}, el("button", { type: "button", class: "btn dev-forget", "aria-label": tr("Forget") + ": " + deviceTitle(d), onclick: () => forgetDevice(d), text: tr("Forget") }))))))));
+}
+
+/* ----------------------------------------------------------------- notices
+   Security notices written by the database, newest first. The text is plain text and goes onto the page as text.
+   A notice is marked read when it is opened; "Mark all as read" does the rest. */
+const NOTICE_KINDS = ["signin_pause_address", "signin_pause_outside", "signin_pause_device", "new_device", "device_forgotten", "admin_recovery", "signin_pause_cleared"];
+const NOTICE_LABEL = {
+  signin_pause_address: "Sign-in paused (one address)", signin_pause_outside: "Sign-in paused (unknown senders)", signin_pause_device: "Sign-in paused (one device)",
+  new_device: "New device", device_forgotten: "Device forgotten", admin_recovery: "Administrator recovery", signin_pause_cleared: "Pause cleared",
+};
+const kindLabel = (k) => (Object.prototype.hasOwnProperty.call(NOTICE_LABEL, k) ? tr(NOTICE_LABEL[k]) : String(k));
+async function loadNotices(kind, quiet) {
+  const st = S.notices = { kind: kind === undefined ? (S.notices ? S.notices.kind : "") : kind, data: S.notices && S.notices.data ? S.notices.data : null, err: null };
+  if (!quiet && route().name === "notices") renderAll();
+  try { const r = await api("notices", { kind: st.kind || null, limit: 100 }); if (S.notices !== st) return; st.data = r; }
+  catch (e) { if (S.notices !== st) return; st.err = e.message; }
+  if (!S.locked && route().name === "notices") renderAll();
+}
+async function readNotices(ids) {
+  try { await api("notices_read", ids ? { ids } : {}); }
+  catch (e) { toast(e.message, true); }
+  if (!S.locked) loadNotices(undefined, true);
+}
+function openNotice(n) {
+  if (n.read) return;
+  n.read = true;                                  // shown read at once; the list is read again afterwards
+  if (S.notices && S.notices.data) S.notices.data.unread = Math.max(0, (S.notices.data.unread || 0) - 1);
+  renderAll();
+  readNotices([n.id]);
+}
+function noticeRow(n) {
+  const meta = [n.person ? el("span", { class: "meta-bit", text: n.person }) : null, !blank(n.ip) ? el("span", { class: "meta-bit num", text: tr("Address {ip}", { ip: n.ip }) }) : null];
+  return el("li", { class: "person" + (n.read ? " is-off" : " is-unread"), "data-id": String(n.id) },
+    el("button", { type: "button", class: "person-open", onclick: () => openNotice(n) },
+      el("span", { class: "person-meta" },
+        n.read ? null : el("span", { class: "tag act", text: tr("Unread") }),
+        el("span", { class: "tag line", text: kindLabel(n.kind) }),
+        el("span", { class: "meta-bit num", text: when(n.created_at) })),
+      el("span", { class: "item person-name", text: n.body }),
+      meta.some(Boolean) ? el("span", { class: "person-meta" }, meta) : null));
+}
+function renderNotices(main) {
+  const sec = el("section", { class: "screen", id: "screen-notices" }, screenHead(tr("Notices")));
+  main.append(sec);
+  if (pending(sec)) return;
+  if (!S.notices) { loadNotices(""); return; }
+  const st = S.notices, d = st.data;
+  const all = el("button", { type: "button", class: "btn", id: "notices-all", disabled: d && d.unread > 0 ? null : true, onclick: () => { if (S.notices && S.notices.data) { S.notices.data.rows.forEach((r) => { r.read = true; }); S.notices.data.unread = 0; renderAll(); } readNotices(null); }, text: tr("Mark all as read") });
+  sec.querySelector(".screen-head").append(el("div", { class: "aside" }, d ? el("span", { class: "meta-bit", id: "notices-unread", text: tr("Unread: {n}", { n: d.unread }) }) : null, all));
+  sec.append(el("div", { class: "filters" }, el("label", { class: "filter" }, el("span", { class: "lbl", text: tr("Kind") }),
+    el("select", { id: "n-kind", onchange: (e) => loadNotices(e.target.value) },
+      [el("option", { value: "", text: tr("All kinds") })].concat(NOTICE_KINDS.map((k) => el("option", { value: k, selected: st.kind === k ? true : null, text: kindLabel(k) })),
+        st.kind && !NOTICE_KINDS.includes(st.kind) ? [el("option", { value: st.kind, selected: true, text: String(st.kind) })] : [])))));
+  if (st.err) { sec.append(el("p", { class: "notice", role: "alert", id: "notices-err" }, st.err + " ", el("button", { type: "button", class: "btn", onclick: () => loadNotices(), text: tr("Try again") }))); return; }
+  if (!d) { sec.append(el("p", { class: "small", role: "status", text: tr("Loading…") })); return; }
+  if (!d.rows.length) { sec.append(el("p", { class: "notice", id: "notices-empty", text: tr("No notices.") })); return; }
+  sec.append(el("ul", { class: "people", id: "notices" }, d.rows.map(noticeRow)));
+}
+
 /* ------------------------------------------------------------------ routes
-   #/people (default)  #/rights  #/logins */
-const ROUTES = { people: renderPeople, rights: renderRights, logins: renderLogins };
+   #/people (default)  #/rights  #/devices  #/notices  #/logins */
+const ROUTES = { people: renderPeople, rights: renderRights, devices: renderDevices, notices: renderNotices, logins: renderLogins };
 function route() {
   const m = /^#\/([a-z]+)/.exec(location.hash || "");
   return { name: m && ROUTES[m[1]] ? m[1] : "people" };
@@ -1133,7 +1297,7 @@ function renderHeader() {
     onclick: () => { S.menuOpen = !S.menuOpen; renderAll(); const b = $("#menu-btn"); if (b && !S.menuOpen) b.focus(); } }, el("span", { class: "menu-bars", "aria-hidden": "true" })) : null;
   const menu = open ? kitPhoneMenu([staff, kitToolsMenu("access", LANG), langSwitch(), lock], LANG, () => { S.menuOpen = false; renderAll(); const b = $("#menu-btn"); if (b) b.focus(); }) : null;
   if (menu) menu.addEventListener("click", (ev) => { if (ev.target.closest("button, a") && !ev.target.closest(".kit-tool-wrap > button")) S.menuOpen = false; }, true);
-  const nav = el("nav", { class: "kit-tabs", "aria-label": tr("Access") }, tab("people", "People"), tab("rights", "Rights"), me().logins ? tab("logins", "Logins") : null);
+  const nav = el("nav", { class: "kit-tabs", "aria-label": tr("Access") }, tab("people", "People"), tab("rights", "Rights"), tab("devices", "Devices"), tab("notices", "Notices"), me().logins ? tab("logins", "Logins") : null);
   return el("header", { class: "top" + (phone ? " phone" : "") },
     el("div", { class: "kit-head" },
       el("a", { class: "kit-brand", href: "../" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })),
@@ -1156,7 +1320,7 @@ function lockDown(why) {
   sstore(ACTIVE_KEY, null);
   S.locked = true;
   loadSeq++;
-  S.doc = null; S.err = null; S.panel = null; S.logins = null; S.menuOpen = false; S.who = null; S.busy = {};
+  S.doc = null; S.err = null; S.panel = null; S.logins = null; S.devices = null; S.notices = null; S.menuOpen = false; S.who = null; S.busy = {};
   kitCloseMenus();
   document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
   $("#app").innerHTML = "";

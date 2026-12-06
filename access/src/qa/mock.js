@@ -1,12 +1,12 @@
 // A stand-in for access-api, for the page's tests. Everything in it is invented.
 // It keeps people, their rights, the change history and a login log in memory, and answers as the real function does.
 const RIGHTS = ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_export_crm", "can_import_crm", "can_view_catalogue", "can_manage_catalogue",
-  "can_view_sales", "can_post_sales", "can_void_sales", "can_refund_sales", "can_manage_till", "can_view_stock", "can_manage_stock", "can_edit_stock", "can_view_cost", "can_view_performance",
+  "can_view_sales", "can_post_sales", "can_void_sales", "can_manage_till", "can_view_stock", "can_manage_stock", "can_edit_stock", "can_view_cost", "can_view_performance", "can_edit_performance",
   "can_use_floor_tasks", "can_use_backoffice_tasks", "can_manage_tasks", "can_view_sensitive", "can_view_email_suggestions", "can_manage_access", "can_view_logins", "can_view_board"];
 const PASSCODES = { demo: "Tessa Boss", nolog: "Peter Peek", rep: "Rita Rep" };
 const NO_ACCESS = "This account does not have access to the Access tool.";
 const delay = {};
-let people, history, sessions, calls, failNext, seq, hseq, keyReady, codes, codeSeq;
+let people, history, sessions, calls, failNext, seq, hseq, keyReady, codes, codeSeq, devices, notices, nseq;
 const uid = () => "00000000-0000-4000-8000-" + String(++seq).padStart(12, "0");
 const fail = (status, error) => { const e = new Error(error); e.status = status; throw e; };
 function mk(name, o = {}) {
@@ -19,8 +19,23 @@ function mk(name, o = {}) {
 const log = (actor, p, action, field, o, n) => history.unshift({ log_id: ++hseq, at: new Date(Date.UTC(2031, 2, 3, 8, 0, hseq)).toISOString(), actor, person_id: p.person_id, person: p.name, action, field: field || null, old_value: o === undefined ? null : o, new_value: n === undefined ? null : n });
 function reset() {
   people = []; history = []; sessions = new Map(); calls = []; failNext = null; seq = 0; hseq = 0; keyReady = true; codes = {}; codeSeq = 0;
+  // remembered devices and security notices, as the database would list them (newest first)
+  devices = [
+    { id: 11, name: "Counter iPad", label: "Safari on iPad", people: ["Tessa Boss", "Rita Rep"], created_by: "Tessa Boss", first_seen_at: "2031-02-10T08:00:00Z", last_used_at: "2031-03-03T05:10:00Z" },
+    { id: 12, name: null, label: "Chrome on Windows", people: ["Lena Lead"], created_by: "Lena Lead", first_seen_at: "2031-02-20T09:30:00Z", last_used_at: "2031-03-02T11:00:00Z" },
+    { id: 13, name: "Back office", label: "Safari on Mac", people: [], created_by: null, first_seen_at: "2031-01-05T09:30:00Z", last_used_at: "2031-03-01T07:30:00Z" },
+  ];
+  nseq = 0;
+  notices = [];
+  const note = (kind, body, o = {}) => notices.unshift({ id: ++nseq, created_at: new Date(Date.UTC(2031, 2, 1, 6, nseq)).toISOString(), kind, body, ip: o.ip === undefined ? null : o.ip, person: o.person || null, read: !!o.read });
+  note("signin_pause_address", "Sign-ins from one address are paused for 15 minutes.", { ip: "203.0.113.9", read: true });
+  note("new_device", "A new device signed in: Safari on iPad.", { person: "Rita Rep", ip: "198.51.100.4" });
+  note("admin_recovery", "Administrator recovery was used.", { person: "Tessa Boss", read: true });
+  note("device_forgotten", "Device forgotten: Old phone.", { person: "Tessa Boss" });
+  note("signin_pause_cleared", "<b>Pause</b> cleared <img src=x onerror=\"window.__xss=1\">", { ip: "203.0.113.9" });
+  note("future_kind_x", "Something the page does not know yet.");
   for (const k of Object.keys(delay)) delete delay[k];
-  mk("Tessa Boss", { role: "Retail Director", rights: RIGHTS.filter((k) => k !== "can_refund_sales"), last: "2031-03-03T05:10:00Z" });
+  mk("Tessa Boss", { role: "Retail Director", rights: RIGHTS, last: "2031-03-03T05:10:00Z" });
   mk("Lena Lead", { role: "Head of Sales", rep: "Lena L.", rights: ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_view_catalogue", "can_view_sales", "can_view_stock", "can_manage_stock", "can_use_floor_tasks", "can_manage_tasks"], last: "2031-03-02T11:00:00Z" });
   mk("Rita Rep", { role: "Sales Rep", rep: "Rita R.", viewable: "opal4821", rights: ["can_view_crm", "can_edit_crm", "can_view_catalogue", "can_use_floor_tasks"], last: "2031-03-01T07:30:00Z" });
   mk("Nina New", { role: "Sales Rep", rights: ["can_view_catalogue", "can_use_floor_tasks"] });
@@ -69,7 +84,9 @@ function handle(body) {
       if (!RIGHTS.includes(body.right)) fail(409, "That is not a right this tool manages.");
       if (body.right === "can_manage_access" && !on && p === u) fail(409, "You cannot remove your own access to this tool. Ask for it to be done for you.");
       if (body.right === "can_edit_stock" && on && !p.rights.can_manage_stock) fail(409, '"Edit stock records" needs "Manage stock".');
+      if (body.right === "can_edit_performance" && on && !p.rights.can_view_performance) fail(409, "Give the right to see Performance first.");
       if (p.rights[body.right] !== on) { log(u.name, p, "right", body.right, String(p.rights[body.right]), String(on)); p.rights[body.right] = on; }
+      if (body.right === "can_view_performance" && !on && p.rights.can_edit_performance) { log(u.name, p, "right", "can_edit_performance", "true", "false"); p.rights.can_edit_performance = false; }
       if (body.right === "can_manage_stock" && !on && p.rights.can_edit_stock) { log(u.name, p, "right", "can_edit_stock", "true", "false"); p.rights.can_edit_stock = false; }
       return [200, clone(p)];
     }
@@ -120,6 +137,27 @@ function handle(body) {
       if (!u.rights.can_view_logins) fail(409, "This account does not have access to the login log.");
       return [200, usage(typeof body.days === "number" ? body.days : 30)];
     }
+    if (action === "devices") return [200, devices.map(clone)];
+    if (action === "device_rename") {
+      const d = devices.find((x) => x.id === body.id) || fail(409, "That device is not on the list.");
+      d.name = String(body.name || "").replace(/\s+/g, " ").trim().slice(0, 40).trim() || null;
+      return [200, { ok: true }];
+    }
+    if (action === "device_forget") {
+      const d = devices.find((x) => x.id === body.id) || fail(409, "That device is not on the list.");
+      devices = devices.filter((x) => x !== d);
+      notices.unshift({ id: ++nseq, created_at: new Date().toISOString(), kind: "device_forgotten", body: "Device forgotten: " + (d.name || d.label) + ".", ip: null, person: u.name, read: false });
+      return [200, { ok: true }];
+    }
+    if (action === "notices") {
+      const rows = notices.filter((n) => !body.kind || n.kind === body.kind).slice(0, Math.min(Math.max(body.limit || 50, 1), 200));
+      return [200, { unread: notices.filter((n) => !n.read).length, rows: rows.map(clone) }];
+    }
+    if (action === "notices_read") {
+      let n = 0;
+      for (const x of notices) if (!x.read && (!Array.isArray(body.ids) || body.ids.includes(x.id))) { x.read = true; n++; }
+      return [200, { changed: n }];
+    }
     fail(400, "Unknown action: " + action);
   } catch (e) {
     if (e.status) return [e.status, { error: e.message }];
@@ -127,5 +165,5 @@ function handle(body) {
   }
 }
 reset();
-module.exports = { handle, signIn, reset, delay, RIGHTS, PASSCODES, get calls() { return calls; }, get people() { return people; }, get history() { return history; }, get codes() { return codes; },
+module.exports = { handle, signIn, reset, delay, RIGHTS, PASSCODES, get calls() { return calls; }, get people() { return people; }, get history() { return history; }, get devices() { return devices; }, get notices() { return notices; }, get codes() { return codes; },
   get failNext() { return failNext; }, set failNext(v) { failNext = v; }, set keyReady(v) { keyReady = v; }, expire() { sessions.clear(); } };

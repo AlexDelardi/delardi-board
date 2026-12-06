@@ -168,6 +168,12 @@ function uuid(v: unknown, what: string): string {
   return s.toLowerCase();
 }
 
+// A whole number above zero that fits in the database's bigint without losing digits.
+function posInt(v: unknown, what: string): number {
+  if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 1) throw new HttpErr(400, `That is not a valid ${what} number.`);
+  return v;
+}
+
 function obj(v: unknown, field: string): Record<string, unknown> {
   if (v === null || v === undefined) return {};
   if (typeof v !== "object" || Array.isArray(v)) throw new HttpErr(400, `${field} must be an object.`);
@@ -311,6 +317,45 @@ async function handle(body: Record<string, unknown>) {
   if (action === "logins") {
     const days = typeof body.days === "number" && Number.isInteger(body.days) ? body.days : 30;
     return await call("acc_logins", { p_actor: name, p_days: days });
+  }
+
+  // Remembered devices (dev_*) and security notices (ntc_*). Each is asked in the session's name; the database decides
+  // who may and what is allowed. Here only the shape of the request is checked.
+  if (action === "devices") return await call("dev_list", { p_actor: name });
+
+  // A name for a device; empty or null clears it (the page then shows the browser's label). The database trims it.
+  if (action === "device_rename") {
+    const id = posInt(body.id, "device");
+    if (body.name !== null && body.name !== undefined && typeof body.name !== "string") throw new HttpErr(400, "A device name must be text.");
+    const nm = typeof body.name === "string" ? body.name : "";
+    if (nm.length > 200) throw new HttpErr(400, "A device name can have at most 200 characters.");
+    await call("dev_rename", { p_actor: name, p_id: id, p_name: nm });
+    return { ok: true };
+  }
+
+  // The device is treated as new from its next sign-in on.
+  if (action === "device_forget") {
+    await call("dev_forget", { p_actor: name, p_id: posInt(body.id, "device") });
+    return { ok: true };
+  }
+
+  // Notices, newest first: { unread, rows }. kind (optional) is one notice kind; limit (optional) is cut by the database.
+  if (action === "notices") {
+    if (body.kind !== null && body.kind !== undefined && typeof body.kind !== "string") throw new HttpErr(400, "That is not a valid notice kind.");
+    const kind = typeof body.kind === "string" && body.kind.trim() ? body.kind.trim() : null;
+    if (kind !== null && kind.length > 60) throw new HttpErr(400, "That is not a valid notice kind.");
+    const limit = typeof body.limit === "number" && Number.isFinite(body.limit) ? Math.trunc(body.limit) : null;
+    return await call("ntc_list", { p_actor: name, p_kind: kind, p_limit: limit });
+  }
+
+  // Mark notices read: the ids given, or every unread one when no ids are sent. → { changed }.
+  if (action === "notices_read") {
+    let ids: number[] | null = null;
+    if (body.ids !== null && body.ids !== undefined) {
+      if (!Array.isArray(body.ids) || body.ids.length > 500) throw new HttpErr(400, "ids must be a short list of notice numbers.");
+      ids = body.ids.map((x) => posInt(x, "notice"));
+    }
+    return { changed: await call("ntc_read", { p_actor: name, p_ids: ids }) };
   }
 
   throw new HttpErr(400, `Unknown action: ${action}`);

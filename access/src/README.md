@@ -2,12 +2,14 @@
 
 The tool where the holder of `can_manage_access` manages people, their rights and their passcodes, and reads the login log. It is not on the home page or in the Tools menu yet: it is opened by its address, `access/`, until the single sign-in knows who is looking.
 
-Three screens:
+Five screens:
 
 | Screen | What |
 |---|---|
 | People | add a person, role, sales rep name, switch off or on, show or issue a passcode |
-| Rights | the matrix: people across, the 25 rights down, a tap switches one at once; the change history under it. On a narrow screen: one person at a time, as a list |
+| Rights | the matrix: people across, the 25 rights down, a tap switches one at once (the five sensitive ones, `can_manage_access`, `can_view_cost`, `can_export_crm`, `can_void_sales`, `can_edit_performance`, ask first); the change history under it. On a narrow screen: one person at a time, as a list |
+| Devices | the browsers remembered from earlier sign-ins: name (edited in the row), what the browser says, who first signed in on it, who used it, first seen, last used; Forget (asks first) |
+| Notices | security notices, newest first, unread marked, a filter by kind, "Mark all as read"; opening a notice marks it read |
 | Logins | who signed in to what (needs `can_view_logins`) |
 
 Rules worth knowing:
@@ -16,6 +18,20 @@ Rules worth knowing:
 - Switching off, and a new passcode, end that person's sessions at once.
 - Nobody removes their own access to the tool or switches themselves off. Access to the tool is never copied to a new person.
 - Every change is written to `acc_log`, and so is every look at a passcode.
+
+## Service actions (`api/index.ts`)
+
+Every action but `health` needs the session token and is asked in the session's name (`p_actor`); the database decides, and its refusals come back as 409 with its sentence (403 when access itself is gone).
+
+| Action | Body | Database function | Answer |
+|---|---|---|---|
+| `devices` | none | `dev_list` | the list of devices |
+| `device_rename` | `id` (whole number above 0), `name` (text up to 200 characters; empty or null clears it) | `dev_rename` | `{ ok: true }` |
+| `device_forget` | `id` | `dev_forget` | `{ ok: true }` |
+| `notices` | `kind` (optional, up to 60 characters), `limit` (optional number) | `ntc_list` | `{ unread, rows }` |
+| `notices_read` | `ids` (optional list of up to 500 whole numbers; none means every unread notice) | `ntc_read` | `{ changed }` |
+
+`can_refund_sales` is no longer a right this tool manages; `can_edit_performance` is (it needs `can_view_performance`; the database says so).
 
 ## Passcodes
 
