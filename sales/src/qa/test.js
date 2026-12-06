@@ -388,7 +388,7 @@ async function shot(page, name) {
     hubCalls.length = 0;
     await page.clock.fastForward("31:00");            // 31 minutes without input in any tab: the page covers itself
     await page.waitForURL((u) => u.href.startsWith(ROOT + "?next=sales"), { timeout: 8000 }).catch(() => {});
-    check("30 minutes idle: the till goes to the home page, with the place", page.url() === ROOT + "?next=sales#at=%23%2Fsale", page.url());
+    check("30 minutes idle: the till goes to the home page, with the place", page.url() === ROOT + "?next=sales&why=idle#at=%23%2Fsale", page.url());
     check("30 minutes idle: the sale on screen is set aside for the trip", JSON.parse((await page.evaluate(() => sessionStorage.getItem("sales_kept_sale"))) || "{}").sale?.lines.length === 1);
     await page.evaluate((s) => localStorage.setItem("delardi_session", s), hubSession());   // signed in again on the home page
     await page.goto(PAGE_URL + "#/sale");
@@ -405,7 +405,7 @@ async function shot(page, name) {
     hubCalls.length = 0;
     await page.clock.fastForward("06:00");            // six minutes without the server hearing from this session
     await Promise.all([page.waitForURL((u) => u.href.startsWith(ROOT + "?next=sales")), page.keyboard.press("a")]);
-    check("still here: the server's 401 sends the till to the home page, with the place", hubCalls.some((c) => c.action === "touch") && page.url().startsWith(ROOT + "?next=sales#at=%23%2Fsale"), page.url());
+    check("still here: the server's 401 sends the till to the home page, with the place", hubCalls.some((c) => c.action === "touch") && page.url().startsWith(ROOT + "?next=sales&why=ended#at=%23%2Fsale"), page.url());
     check("still here: the sale on screen is set aside for the trip", JSON.parse(await page.evaluate(() => sessionStorage.getItem("sales_kept_sale"))).sale.lines.length === 1);
     await page.evaluate((s) => localStorage.setItem("delardi_session", s), hubSession());
     await page.goto(PAGE_URL + "#/sale");

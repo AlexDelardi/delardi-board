@@ -491,6 +491,11 @@ const settle = (page) => page.waitForTimeout(150);
     ok(recent.includes(firstId) && recent.every((x) => typeof x === "string") && !recent.includes("NOPE"), "only references of models opened are kept", recent);
     ok(await page.isVisible(".section-h h2:has-text('Opened recently')"), "the start screen shows what was opened");
 
+    // ------------------------------------------------------------ the wordmark goes to the tools home, as in the other tools
+    ok((await page.getAttribute(".top .brand a:has(img.mark)", "href")) === "../", "the wordmark in the header links to the tools home (../)", await page.$$eval(".top .brand a", (ns) => ns.map((n) => n.getAttribute("href"))));
+    ok((await page.getAttribute(".top .brand img.mark", "alt")) === "Delardi — All tools", "the wordmark says where it goes", await page.getAttribute(".top .brand img.mark", "alt"));
+    ok((await page.getAttribute(".top .brand .words", "href")) === "#/", "the name beside it still opens the catalogue's start screen");
+
     // ------------------------------------------------------------ russian
     await page.click(".top .lang button:has-text('RU')"); await settle(page);
     ok((await page.textContent(".brand .title")) === "Каталог", "the page follows the language switch");

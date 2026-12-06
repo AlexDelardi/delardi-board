@@ -100,6 +100,7 @@ const RU = {
   "This passcode was set earlier and cannot be shown. Issue a new one.": "Этот код задан ранее, показать его нельзя. Выдайте новый.",
   "This passcode can no longer be shown. Issue a new one.": "Этот код больше нельзя показать. Выдайте новый.",
   "That passcode is already in use. Generate another.": "Такой код уже используется. Создайте другой.",
+  "This is the last administrator. Give the right to someone else first.": "Это последний администратор. Сначала передайте право другому.",
   // rights
   "Person": "Человек", "Right": "Право", "Tool": "Инструмент", "On": "Вкл", "Off": "Выкл",
   "Tap a cell to switch a right on or off. It takes effect at once.": "Нажмите на ячейку, чтобы включить или выключить право. Изменение действует сразу.",

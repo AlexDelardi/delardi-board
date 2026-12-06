@@ -355,7 +355,6 @@ const KIT_HUB_ACTIVE = 'delardi_last_active'; // localStorage: last touch on any
 const KIT_HUB_IDLE_MIN = 15;                  // touch devices only, as in every tool
 const KIT_HUB_IDLE_ALL_MIN = 30;              // every device: the server ends the session after this many idle minutes
 const KIT_HUB_TOUCH = 'delardi_last_touch';   // localStorage: last time the server heard from any tab ("still here")
-const KIT_HUB_DEVICE = 'delardi_device';      // localStorage: this browser's marker (64 hex characters) from the service; it names the browser, not the person
 const KIT_HUB_TOUCH_MIN = 5;                  // at most one "still here" per this many minutes per browser
 let kitHubLeaving = false;
 let kitHubTool = null;                        // the tool this page is, remembered by kitHubAdopt / kitHubGate
@@ -399,25 +398,6 @@ async function kitHubCall(action, body) {
     try { data = await res.json(); } catch (e) { /* empty body */ }
     return { status: res.status, data: data };
   } catch (e) { return { status: 0, data: {} }; }
-}
-// The browser's marker. Sent only with the passcode and stored only when it is exactly 64 hex characters; it never goes
-// into an address, the session object, sessionStorage or a log, and Lock / sign-out leave it in place. Storage that
-// refuses (private mode) simply means no marker.
-const KIT_HUB_DEVICE_RE = /^[0-9a-f]{64}$/i;
-function kitHubDevice() { const d = kitHubGet(KIT_HUB_DEVICE); return typeof d === 'string' && KIT_HUB_DEVICE_RE.test(d) ? d : ''; }
-// Sign in with a passcode: the same as kitHubCall('unlock', ...) plus the marker, and keeps the one the service returns.
-async function kitHubUnlock(passcode) {
-  const body = { passcode: passcode };
-  const d = kitHubDevice();
-  if (d) body.device = d;
-  const r = await kitHubCall('unlock', body);
-  if (r.status === 200 && r.data && typeof r.data.device === 'string' && KIT_HUB_DEVICE_RE.test(r.data.device)) kitHubSet(KIT_HUB_DEVICE, r.data.device);
-  return r;
-}
-// The unread-notices count from an unlock or me answer: a whole number from 1 up, else 0 (no badge).
-function kitHubUnread(data) {
-  const n = data ? data.notices_unread : 0;
-  return typeof n === 'number' && isFinite(n) && n >= 1 && Math.floor(n) === n ? n : 0;
 }
 let kitHubTick = 0;
 // The server has just heard from this session (any call that carries the token counts), so no "still here" is due.
@@ -806,6 +786,23 @@ function seasonMarkEl(kind) {
   })();
   if (location.search || location.hash) { try { history.replaceState(null, "", location.pathname); } catch (e) { /* ignore */ } }
   function $(id) { return document.getElementById(id); }
+  // The browser's marker (key delardi_device): sent only with the passcode, kept only when it is exactly 64 hex characters.
+  // It names the browser, not the person: Lock and sign-out leave it in place, and it never goes into an address, the
+  // session object, sessionStorage or a log. Storage that refuses (private mode) simply means no marker.
+  var DEVICE_KEY = "delardi_device", DEVICE_RE = /^[0-9a-f]{64}$/i;
+  function unlockWith(passcode) {
+    var body = { passcode: passcode }, d = get(DEVICE_KEY);
+    if (typeof d === "string" && DEVICE_RE.test(d)) body.device = d;
+    return kitHubCall("unlock", body).then(function (r) {
+      if (r.status === 200 && r.data && typeof r.data.device === "string" && DEVICE_RE.test(r.data.device)) set(DEVICE_KEY, r.data.device);
+      return r;
+    });
+  }
+  // The unread-notices count of an unlock or me answer: a whole number from 1 up, else 0 (no badge).
+  function unreadOf(data) {
+    var n = data ? data.notices_unread : 0;
+    return typeof n === "number" && isFinite(n) && n >= 1 && Math.floor(n) === n ? n : 0;
+  }
 
   function render() {
     var lang = currentLang(), t = T[lang];
@@ -856,7 +853,7 @@ function seasonMarkEl(kind) {
   // Signed in, with the tools as the server gives them now. Back to the tool that asked, if the person may open it.
   function signedIn(s) {
     me = { token: s.token, name: s.name, expires_at: s.expires_at, tools: s.tools || {} };
-    unread = kitHubUnread(s);
+    unread = unreadOf(s);
     kitHubWrite(me);
     kitHubTouched();                                             // the server has just answered for this session
     if (!get(KIT_HUB_ACTIVE)) set(KIT_HUB_ACTIVE, String(Date.now()));   // an open page with no stamp is still counted
@@ -891,7 +888,7 @@ function seasonMarkEl(kind) {
     var p = $("pass");
     if (!p.value.trim()) { signErr = "enter"; render(); p.focus(); return; }
     busy = true; signErr = null; render();
-    kitHubUnlock(p.value).then(function (r) {
+    unlockWith(p.value).then(function (r) {
       busy = false;
       if (r.status === 200 && r.data.token) {
         p.value = ""; notice = null;

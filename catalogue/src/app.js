@@ -579,10 +579,11 @@ function renderHeader() {
   if (menu) menu.addEventListener("click", (ev) => { if (ev.target.closest("button, a") && !ev.target.closest(".kit-tool-wrap > button")) S.menuOpen = false; }, true);
   return el("header", { class: "top" }, [
     el("div", { class: "top-row" }, [
-      el("a", { class: "brand", href: "#/", "aria-label": tr("Home") }, [
-        el("img", { class: "mark", src: LOGO_WORDMARK, alt: "Delardi" }),
+      // The wordmark goes to the tools home, as in every other tool; the name beside it stays the way to the catalogue's own start.
+      el("div", { class: "brand" }, [
+        el("a", { class: "brand-logo", href: "../" }, el("img", { class: "mark", src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })),
         el("span", { class: "rule" }),
-        el("div", { class: "words" }, [el("div", { class: "title", text: tr("Catalogue") }), el("div", { class: "sub", text: tr("Watches & jewellery") })]),
+        el("a", { class: "words", href: "#/", "aria-label": tr("Home") }, [el("div", { class: "title", text: tr("Catalogue") }), el("div", { class: "sub", text: tr("Watches & jewellery") })]),
       ]),
       el("span", { class: "spacer" }),
       S.locked ? null : selectionHeaderButton(),

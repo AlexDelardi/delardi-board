@@ -83,7 +83,8 @@ function initialLang() {
 let LANG = initialLang();
 function tr(s, vars) {
   let out = (LANG === "ru" && Object.prototype.hasOwnProperty.call(RU, s)) ? RU[s] : s;
-  if (vars) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  // A value that is missing prints as the dash the page uses for empty cells, never as the word "null".
+  if (vars) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? (vars[k] === null || vars[k] === undefined ? "—" : String(vars[k])) : m));
   return out;
 }
 function pl(n, key) {
@@ -561,6 +562,10 @@ function restoreSession() {
 
 (async function boot() {
   document.documentElement.lang = LANG;
+  // Start on the screen the address names (a return from the home page's sign-in brings the person back to it). Only an
+  // address that names no screen at all falls back to the pieces list; a screen the person lacks the right for is
+  // handled by route() / ROUTES as always, so this does not look at rights.
+  { const m = /^#\/([a-z]+)/.exec(location.hash); if (location.hash && !(m && Object.prototype.hasOwnProperty.call(ROUTES, m[1]))) history.replaceState(null, "", "#/pieces"); }
   if (restoreSession()) {
     try {
       const p = await api("ping");

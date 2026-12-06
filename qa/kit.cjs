@@ -57,7 +57,7 @@ for (const [, rule] of kc.matchAll(/(?:^|[}\s,])body\s*{([^}]*)}/g)) {
 const classes = ['kit-head', 'kit-brand', 'kit-rule', 'kit-tool', 'kit-spacer', 'kit-hbtn', 'kit-lang', 'kit-menu', 'kit-tabs', 'kit-tab',
   'btn', 'primary', 'quiet', 'danger', 'big', 'lbl', 'title', 'h2', 'item', 'keynum', 'small', 'tbl', 'r',
   'tag', 'act', 'info', 'done', 'line', 'alert', 'band', 'panel-wrap', 'panel-scrim', 'panel',
-  'modal-wrap', 'modal-scrim', 'modal', 'confirm', 'toast', 'err', 'gate', 'gate-card', 'gate-mast', 'notice', 'sr-only'];
+  'modal-wrap', 'modal-scrim', 'modal', 'confirm', 'toast', 'err', 'notice', 'sr-only'];
 for (const cl of classes) ok(new RegExp('\\.' + cl.replace('-', '\\-') + '(?![\\w-])').test(kc), 'class .' + cl);
 const rule = sel => { const m = kc.match(new RegExp('(?:^|})\\s*' + sel.replace(/[.\\[\\]]/g, '\\$&') + '\\s*{([^}]*)}')); return m ? m[1] : ''; };
 ok(/font:\s*normal 17px\/1\.35 var\(--serif\)/.test(rule('.item')), '.item is serif 17/1.35 normal weight');
@@ -68,8 +68,7 @@ ok(/font:\s*13px\/1\.45/.test(rule('.band')), '.band text is 13px');
 ok(/height:\s*48px/.test(rule('.tbl tbody tr')), 'table rows are 48px high (.tbl tbody tr)');
 ok(/text-overflow:\s*ellipsis/.test(rule('.kit-staff')) && /max-width/.test(rule('.kit-staff')), '.kit-staff truncates with an ellipsis');
 const z = sel => Number((rule(sel).match(/z-index:\s*(\d+)/) || [])[1]);
-ok(/position:\s*fixed/.test(rule('.gate')), '.gate is position: fixed, so its z-index applies');
-ok(z('.gate') > z('.panel-wrap') && z('.gate') > z('.modal-wrap') && z('.gate') < z('.toast'), '.gate stacks above panels and modals, below the toast');
+ok(z('.toast') > z('.modal-wrap') && z('.modal-wrap') > z('.panel-wrap'), '.toast stacks above modals, and modals above panels');
 ok(/\[aria-current=["']?page["']?\]/.test(kc), 'aria-current page style');
 ok(/\[aria-invalid=["']?true["']?\]/.test(kc), 'aria-invalid style');
 ok(exists('ui/tools.js'), 'ui/tools.js exists');
