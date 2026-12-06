@@ -12,7 +12,11 @@ One repository, one page per tool:
 
 The Weekly Board was retired in December 2026: its service, page and right
 (`can_view_board`) are gone from this repository. Its tables and the column stay
-in the database, and its work lives on in Tasks (Backoffice tab).
+in the database, and its work lives on in Tasks (Backoffice tab). The database is
+locked to the outside: nothing in schema `public` is open to the public roles, and
+whatever a migration creates starts closed, because every tool reaches the data only
+through its own service (`db/README.md`, "The lock"). Every check in the repository
+runs with one command, `qa/run-all.sh` (see "Running the checks" below).
 
 The address is deliberately not published here. Ask Alex for the link and a
 passcode.
