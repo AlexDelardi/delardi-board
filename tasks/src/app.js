@@ -759,6 +759,8 @@ function langSwitch() {
 // lock sit behind that button; the tabs stay on one row that swipes; the ribbon switch moves under them.
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
+const TOOL_ID = "tasks";
+const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 PHONE_MQ.addEventListener("change", () => { S.menuOpen = false; if (!S.locked) renderAll(); });
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && S.menuOpen) { S.menuOpen = false; renderAll(); const b = $("#menu-btn"); if (b) b.focus(); } });
 function ribbonSwitch() {
@@ -775,11 +777,11 @@ function renderHeader() {
   const open = phone && S.menuOpen;
   const menuBtn = phone ? el("button", { class: "kit-hbtn menu-btn", id: "menu-btn", type: "button", "aria-label": tr("Menu"), "aria-expanded": open ? "true" : "false", "aria-controls": "head-menu",
     onclick: () => { S.menuOpen = !S.menuOpen; renderAll(); const b = $("#menu-btn"); if (b && !S.menuOpen) b.focus(); } }, el("span", { class: "menu-bars", "aria-hidden": "true" })) : null;
-  const menu = open ? kitPhoneMenu([staff, kitToolsMenu("tasks", LANG), langSwitch(), lock], LANG, () => { S.menuOpen = false; renderAll(); const b = $("#menu-btn"); if (b) b.focus(); }) : null;
+  const menu = open ? kitPhoneMenu([staff, kitToolsMenu(TOOL_ID, LANG), langSwitch(), lock], LANG, () => { S.menuOpen = false; renderAll(); const b = $("#menu-btn"); if (b) b.focus(); }) : null;
   if (menu) menu.addEventListener("click", (ev) => { if (ev.target.closest("button, a") && !ev.target.closest(".kit-tool-wrap > button")) S.menuOpen = false; }, true);
   const mineOpen = S.doc ? tasksHere().filter((t) => t.status !== "done" && (t.owner === S.name || t.helper === S.name)).length : 0;
   const sw = ribbonSwitch();
-  const nav = el("nav", { class: "kit-tabs", "aria-label": tr("Tasks") },
+  const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
     tab("my", "My tasks", mineOpen), tab("team", "Team"), tab("done", "Done"),
     me().inbox && S.ribbon === "backoffice" ? tab("inbox", "Inbox", S.doc ? S.doc.inbox : 0) : null,
     phone ? null : [el("span", { class: "kit-spacer" }), sw]);
@@ -787,9 +789,9 @@ function renderHeader() {
     el("div", { class: "kit-head" },
       el("a", { class: "kit-brand", href: "../" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })),
       el("span", { class: "kit-rule", "aria-hidden": "true" }),
-      el("span", { class: "kit-tool", text: tr("Tasks") }),
+      el("span", { class: "kit-tool", text: toolName(!phone) }),
       el("span", { class: "kit-spacer" }),
-      phone ? menuBtn : [kitToolsMenu("tasks", LANG), langSwitch(), staff, lock]),
+      phone ? menuBtn : [kitToolsMenu(TOOL_ID, LANG), langSwitch(), staff, lock]),
     menu, nav);
   const bar = phone && sw ? el("div", { class: "period-bar", id: "ribbon-bar" }, sw) : null;
   if (phone) requestAnimationFrame(() => { const a = nav.querySelector('[aria-current="page"]'); if (a) nav.scrollLeft = Math.max(0, a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2); });
@@ -800,7 +802,7 @@ function renderHeader() {
    The tool has no passcode of its own: a locked page hands over to the home page's sign-in (kitHubGate). */
 function renderGate() {
   if (!S.locked) return;
-  if (kitHubGate("tasks")) return;                // signing in is the home page's job (ui/hub.js)
+  if (kitHubGate(TOOL_ID)) return;                // signing in is the home page's job (ui/hub.js)
 }
 // Drop the token and hand over to the home page's sign-in. No task stays in memory or on screen.
 function lockDown() {
@@ -845,7 +847,7 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 function renderAll() {
   const app = $("#app");
   document.documentElement.lang = LANG;
-  document.title = "Delardi " + tr("Tasks");
+  document.title = toolName(true);
   if (S.locked) return;                            // nothing behind the gate
   const r = route();
   kitCloseMenus();
@@ -860,7 +862,7 @@ function renderAll() {
   window.scrollTo(0, y);
 }
 function restoreSession() {
-  kitHubAdopt("tasks", SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow });          // the home page's sign-in, taken as this tool's own (ui/hub.js)
+  kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow });          // the home page's sign-in, taken as this tool's own (ui/hub.js)
   try {
     const s = JSON.parse(sstore(SESSION_KEY) || "null");
     if (!s || !s.token || new Date(s.expires_at).getTime() <= Date.now()) return false;
