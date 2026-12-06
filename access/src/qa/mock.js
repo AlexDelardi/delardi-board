@@ -2,7 +2,7 @@
 // It keeps people, their rights, the change history and a login log in memory, and answers as the real function does.
 const RIGHTS = ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_export_crm", "can_import_crm", "can_view_catalogue", "can_manage_catalogue",
   "can_view_sales", "can_post_sales", "can_void_sales", "can_manage_till", "can_view_stock", "can_manage_stock", "can_edit_stock", "can_view_cost", "can_view_performance", "can_edit_performance",
-  "can_use_floor_tasks", "can_use_backoffice_tasks", "can_manage_tasks", "can_view_sensitive", "can_view_email_suggestions", "can_manage_access", "can_view_logins", "can_view_board"];
+  "can_use_floor_tasks", "can_use_backoffice_tasks", "can_manage_tasks", "can_view_sensitive", "can_view_email_suggestions", "can_manage_access", "can_view_logins"];
 const PASSCODES = { demo: "Tessa Boss", nolog: "Peter Peek", rep: "Rita Rep" };
 const NO_ACCESS = "This account does not have access to the Access tool.";
 const delay = {};
@@ -12,6 +12,8 @@ const fail = (status, error) => { const e = new Error(error); e.status = status;
 function mk(name, o = {}) {
   const p = { person_id: uid(), name, active: o.active !== false, role: o.role || null, rep: o.rep || null, test: /^Claude|^QA /.test(name), passcode: o.viewable ? "viewable" : "earlier",
     passcode_set_at: o.viewable ? "2031-03-02T09:00:00Z" : null, last_login: o.last || null, rights: Object.fromEntries(RIGHTS.map((k) => [k, (o.rights || []).includes(k)])) };
+  // a person who still holds the retired Board right in the database: the page is sent the value, and must carry on
+  if (o.board) p.rights.can_view_board = true;
   if (o.viewable) codes[p.person_id] = o.viewable;
   people.push(p);
   return p;
@@ -37,7 +39,7 @@ function reset() {
   for (const k of Object.keys(delay)) delete delay[k];
   mk("Tessa Boss", { role: "Retail Director", rights: RIGHTS, last: "2031-03-03T05:10:00Z" });
   mk("Lena Lead", { role: "Head of Sales", rep: "Lena L.", rights: ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_view_catalogue", "can_view_sales", "can_view_stock", "can_manage_stock", "can_use_floor_tasks", "can_manage_tasks"], last: "2031-03-02T11:00:00Z" });
-  mk("Rita Rep", { role: "Sales Rep", rep: "Rita R.", viewable: "opal4821", rights: ["can_view_crm", "can_edit_crm", "can_view_catalogue", "can_use_floor_tasks"], last: "2031-03-01T07:30:00Z" });
+  mk("Rita Rep", { role: "Sales Rep", rep: "Rita R.", viewable: "opal4821", board: true, rights: ["can_view_crm", "can_edit_crm", "can_view_catalogue", "can_use_floor_tasks"], last: "2031-03-01T07:30:00Z" });
   mk("Nina New", { role: "Sales Rep", rights: ["can_view_catalogue", "can_use_floor_tasks"] });
   mk("Peter Peek", { role: "Managing Partner", rights: ["can_manage_access", "can_view_crm", "can_view_performance"] });
   mk("Gone Gary", { active: false, role: "Junior Consultant" });
@@ -70,7 +72,7 @@ function usage(days) {
   return { as_of: "2031-03-03T06:00:00Z", today: "2031-03-03", days, since: "2031-02-20T05:00:00Z", tools,
     people: [row("Tessa Boss", true, "2031-03-03T05:10:00Z", "perf", { perf: 4, sales: 1, tasks: 2 }), row("Lena Lead", true, "2031-03-02T11:00:00Z", "stock", { stock: 3, crm: 2 }), row("Rita Rep", true, "2031-03-01T07:30:00Z", "catalogue", { catalogue: 5 }), row("Nina New", true, null, null, {})],
     daily: [{ day: "2031-03-02", logins: 5, people: 2 }, { day: "2031-03-03", logins: 7, people: 1 }],
-    recent: [{ at: "2031-03-03T05:10:00Z", who: "Tessa Boss", tool: "perf" }, { at: "2031-03-03T05:02:00Z", who: "Tessa Boss", tool: "access" }, { at: "2031-03-02T11:00:00Z", who: "Lena Lead", tool: "stock" }, { at: "2031-03-01T07:30:00Z", who: "Rita Rep", tool: "catalogue" }] };
+    recent: [{ at: "2031-03-03T05:10:00Z", who: "Tessa Boss", tool: "perf" }, { at: "2031-03-03T05:02:00Z", who: "Tessa Boss", tool: "access" }, { at: "2031-03-02T11:00:00Z", who: "Lena Lead", tool: "stock" }, { at: "2031-03-01T07:30:00Z", who: "Rita Rep", tool: "catalogue" }, { at: "2031-02-28T07:30:00Z", who: "Rita Rep", tool: "board" }, { at: "2031-02-27T07:30:00Z", who: "Rita Rep", tool: "zz-gone" }] };
 }
 function handle(body) {
   const action = body.action;

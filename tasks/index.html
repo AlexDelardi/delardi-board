@@ -450,8 +450,7 @@ const RU = {
   "Leave without saving?": "Закрыть без сохранения?", "Your changes to this task are not saved.": "Изменения в задаче не сохранены.",
   "Leave": "Закрыть", "Keep editing": "Продолжить",
   "Give the task a title.": "Укажите название задачи.",
-  "From the Weekly Board. Its earlier history is there.": "Перенесено с еженедельной доски. Прежняя история осталась там.",
-  "Open the Weekly Board": "Открыть доску",
+  "From the Weekly Board.": "Перенесено с еженедельной доски.",
   "Added by {who}, {when}": "Добавил(а) {who}, {when}",
   "Only a manager can give a task to someone else.": "Передать задачу другому может только руководитель.",
   "Only a manager can archive a task.": "Убрать задачу в архив может только руководитель.",
@@ -1070,7 +1069,7 @@ function renderPanel() {
   body.append(form);
 
   if (t) {
-    if (t.from_board) body.append(el("p", { class: "small from-board" }, tr("From the Weekly Board. Its earlier history is there.") + " ", el("a", { class: "link", href: "../board/", text: tr("Open the Weekly Board") })));
+    if (t.from_board) body.append(el("p", { class: "small from-board", text: tr("From the Weekly Board.") }));
     const cIn = el("textarea", { id: "t-comment", rows: "2", maxlength: "4000", placeholder: tr("Write a comment…"), "aria-label": tr("Add a comment") });
     const send = el("button", { type: "button", class: "btn", id: "t-comment-send", text: tr("Send"),
       onclick: async () => {

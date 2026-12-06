@@ -114,9 +114,9 @@ begin
 
   -- the snapshot
   d := acc_snapshot('Zz Boss');
-  assert jsonb_array_length(d->'rights') = 25 and d->'rights' ? 'can_edit_performance' and not d->'rights' ? 'can_refund_sales', 'rights list: ' || (d->'rights')::text;
+  assert jsonb_array_length(d->'rights') = 24 and d->'rights' ? 'can_edit_performance' and not d->'rights' ? 'can_refund_sales', 'rights list: ' || (d->'rights')::text;
   select z into p from jsonb_array_elements(d->'people') z where z->>'name' = 'Zz Rep';
-  assert p->'rights' ? 'can_edit_performance' and not p->'rights' ? 'can_refund_sales' and (select count(*) from jsonb_object_keys(p->'rights')) = 25, 'person keys: ' || (p->'rights')::text;
+  assert p->'rights' ? 'can_edit_performance' and not p->'rights' ? 'can_refund_sales' and (select count(*) from jsonb_object_keys(p->'rights')) = 24, 'person keys: ' || (p->'rights')::text;
   assert (select jsonb_agg(r) from jsonb_array_elements_text(d->'rights') r where r like 'can_%performance') = '["can_view_performance", "can_edit_performance"]'::jsonb, 'edit follows view';
 
   raise notice 'ntc_t1 ok';

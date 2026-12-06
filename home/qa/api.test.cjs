@@ -87,7 +87,7 @@ function world() {
   [st, d] = await w.post({ action: "unlock", passcode: "rep-code" }, "10.0.0.9");
   const s0 = w.sessions[0] || {};
   check("unlock: any active login gets a session, with their tools", st === 200 && d.name === "Zz Rep" && /^[0-9a-f]{64}$/.test(d.token) && d.tools.sales === true && d.tools.stock === false, d);
-  check("unlock: the session is shared, carries every tool's flag but the Board's, and the address", s0.shared === true && s0.ip === "10.0.0.9" && s0.can_view_board === false
+  check("unlock: the session is shared, carries every tool's flag and nothing about the retired Board, and the address", s0.shared === true && s0.ip === "10.0.0.9" && !("can_view_board" in s0)
     && ["can_use_sales", "can_use_stock", "can_use_perf", "can_use_tasks", "can_use_access", "can_view_crm", "can_edit_crm", "can_view_catalogue"].every((k) => s0[k] === true), s0);
   check("unlock: 8 hours", Math.abs(Date.parse(d.expires_at) - Date.now() - 8 * 3600e3) < 5000);
   const token = d.token;

@@ -42,7 +42,6 @@ The eleven edge functions all have their source here, and are deployed with `dep
 | `crm-api` | `crm/src/api/index.ts` |
 | `crm-cockpit` | `crm/src/api-cockpit/index.ts` |
 | `crm-import` | `crm/src/import-api/index.ts` |
-| `board-api` | `board/src/api/index.ts` (to be retired) |
 
 ## The lock (December 2026)
 

@@ -47,11 +47,9 @@ for (const id of ids) {
   ok(page.includes('function kitToolsMenu(') && new RegExp('kitToolsMenu\\(["\']' + id + '["\']').test(page), id + ' has the tool switcher in its header');
   for (const other of ids) ok(page.includes("{ id: '" + other + "', href: '../" + other + "/'"), id + ' lists ' + other);
 }
-// the Weekly Board is retired: its address sends people to the home page's sign-in and on to Tasks; it has no passcode
-// card and talks to no server of its own
-const board = fs.readFileSync(path.join(root, 'board/index.html'), 'utf8');
-ok(/location\.replace\("\.\.\/\?next=tasks"\)/.test(board) && /http-equiv="refresh" content="0; url=\.\.\/\?next=tasks"/.test(board), 'the Board address goes to the home page and on to Tasks');
-ok(!/board-api|passcode|type="password"/i.test(board), 'the Board page has no passcode card and calls no server');
+// the Weekly Board is retired: its page and service are gone from the repository, and nothing offers or links it
+ok(!fs.existsSync(path.join(root, 'board')), 'the Board folder is gone from the repository');
+ok(!/board-api/.test(fs.readFileSync(path.join(root, 'deploy/functions.json'), 'utf8')), 'the deploy map does not list the Board service');
 ok(!ids.includes('board'), 'the tool menu does not offer the Board');
 ok(!/data-tool="board"|href="board\/"|board_name|board_desc|board_session/.test(home), 'the home page has no Weekly Board tile');
 // the Christmas season: every tool and the hub carry ui/season.js with its images in place

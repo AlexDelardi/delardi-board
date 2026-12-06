@@ -1,18 +1,18 @@
 # Delardi internal tools
 
-One repository, six pages:
+One repository, one page per tool:
 
 | Path | Page |
 |---|---|
 | `/` — `index.html` | **Landing page.** Links to the tools below. It holds no key, makes no network request and shows no data; it only reads, from the visitor's own browser, whether each tool is already unlocked there. English / Russian. |
-| `/board/` — `board/index.html` | **Weekly Board (retired).** The address now sends people to the home page's sign-in and on to Tasks, where the board's data lives on the Backoffice tab. The page has no passcode card of its own. `board-api` stays deployed for now; its own passcode entrance no longer finds anyone (see `db/migrations/20261203_signin_hash.sql`). The sections below describe the board as it was. |
 | `/crm/` — `crm/index.html` | **Client Instrument.** The CRM spring clean — see below. |
 | `/catalogue/` — `catalogue/index.html` | **Catalogue.** Every watch and piece of jewellery for the floor — see below. |
 | `/sales/` — `sales/index.html` | **Sales (the till).** Scan a piece, choose the client (read from the CRM through crm-api, or Walk-in), take payment, print the receipt; suspended sales, the ticket list with void, and Training / Live for the manager. Talks only to `sales-api` and `crm-api`. Source and build: `sales/src/` (see `sales/src/README.md`). |
 | `/stock/` — `stock/index.html` | **Stock.** Every piece the boutique holds or expects, with its state, time in that state and retail price; filters, totals by state, a piece panel, Reserve / Book out / Damaged / Back in stock for the manager, the review queue, an Import screen and a "Download .xlsx". A piece in transit can be marked **Arrived** on its piece page. The Import file has a **Status** column: empty is in stock; "В пути" / "In transit" makes a piece in transit, which may have no serial but then needs its shipment ("Поставка") and carries a temporary number until it arrives; "Под заказ" / "To order" is refused for now. A row for a design the Catalogue does not have creates it when "Категория" is filled (ring/кольцо, necklace/колье/подвеска/pendant, earrings/серьги, bracelet/браслет, cufflinks/запонки, watch/часы, strap/ремешок, clasp/застёжка), and the design shows "New — details incomplete" until someone with the catalogue right presses "Details complete"; a row with a serial and no category waits for Colibri as before. A row whose colour code differs from the one colour of a design creates that colour. Uploading a piece in transit again as in stock (or pressing Arrived) moves it to in stock, a serial-less piece taking its serial then (never its temporary number); the arrival date is the Tashkent date. A Colibri load completes a serial-less piece when Colibri brings its serial, and raises no review for an uploaded piece Colibri has never listed. Loading a shipment file again creates nothing, also after some of its pieces arrived. The "Download .xlsx" leaves the Serial empty for a piece without its serial. The till search no longer shows pieces in transit or not received. Talks only to `stock-api`. Not live until the going-live steps in `stock/src/README.md` are done. Source and build: `stock/src/`. |
 
-The board lived at the root until 21 September 2026. The old address now opens
-the landing page, one click from the board.
+The Weekly Board was retired in December 2026: its service, page and right
+(`can_view_board`) are gone from this repository. Its tables and the column stay
+in the database, and its work lives on in Tasks (Backoffice tab).
 
 The address is deliberately not published here. Ask Alex for the link and a
 passcode.
@@ -28,8 +28,8 @@ A browser that has signed in before is remembered as a device: it keeps a random
 | Layer | What it is |
 |---|---|
 | Data | Supabase Postgres (project `hugduzqwyqwryicfzipu`, EU-West) |
-| API | `board-api` edge function — the only route to the data, in either direction |
-| Page | `board/index.html` — one self-contained file, no build step, no dependencies |
+| API | One edge function per tool (listed in `deploy/README.md`) — the only route to the data, in either direction |
+| Page | One self-contained `index.html` per tool, built from its `src/` where it has one |
 | Hosting | GitHub Pages from `main` |
 
 ## The security model
@@ -38,32 +38,15 @@ A browser that has signed in before is remembered as a device: it keeps a random
 of the page carried a read-only database key; they no longer do. Everything the
 page needs comes from the API, and the API answers nothing without a session.
 
-- Opening the board requires the team passcode. The page sends it to the edge
-  function, which compares a SHA-256 digest against a server-side value and
-  returns an opaque 8-hour session token. **The passcode is never stored in this
-  repository, in the page, or in the database in plaintext.**
-- Until that token exists the page fetches nothing at all. The blurred board
-  behind the passcode card is invented placeholder content — there is no real row
-  in the DOM to un-blur, read out of the network tab, or lift from the API.
-- Anonymous read access is revoked in Postgres. `SELECT` on every board table is
-  refused for the public roles, so a key would not help even if one leaked.
-- Failed passcode attempts are rate-limited to 10 per IP per hour and recorded.
-- Every write is attributed and appended to `write_log`. Weekly updates are
-  append-only: an author can remove their own entry within 15 minutes, after
-  which the record stands and corrections are added rather than edited.
-
-## Changing the passcode
-
-Supabase dashboard → Edge Functions → Secrets → set `BOARD_PASSCODE_SHA256` to
-the SHA-256 hex digest of the new passcode. No redeploy needed.
-
-```bash
-printf '%s' 'your-new-passcode' | sha256sum
-```
-
-Pick something not derived from the company name — the passcode is the only
-control on the whole board, and company-plus-year is the first thing a targeted
-guesser tries.
+- Opening a tool requires signing in on the home page. The home service compares
+  a SHA-256 digest of the passcode with the one stored for the person and returns
+  an opaque 8-hour session token. **No passcode is stored in this repository, in
+  a page, or in the database in plaintext.**
+- Until that token exists a page fetches nothing at all.
+- Anonymous read access is revoked in Postgres: the public roles can read and
+  write nothing, so a key would not help even if one leaked.
+- Failed passcode attempts are limited and recorded (see Sign-in above).
+- Every write is attributed and logged by the tool that makes it.
 
 ## The Client Instrument (`crm/`)
 
@@ -73,13 +56,12 @@ questionnaire. People with edit rights settle each field (and say how they know)
 mark records checked, set them aside or delete them, merge duplicates, change the
 owner, record do-not-contact and referrals, and add notes. English or Russian.
 
-It follows the same model as the board, with its own API and its own right:
+It follows the same model as the other tools, with its own API and its own right:
 
 - Its data comes only from the `crm-api` edge function. This page, like the
-  board, holds no key of any kind.
-- The board and the instrument are separate rights (`can_view_board`,
-  `can_view_crm`); a passcode opens only what its owner has been given, and a
-  session issued by one is refused by the other. Editing client records is a
+  other pages, holds no key of any kind.
+- Each tool has its own right (for the instrument, `can_view_crm`); a person opens
+  only what they have been given. Editing client records is a
   further right (`can_edit_crm`). Rights are re-checked on every request, so
   switching someone off takes effect at once.
 - Every change is made by a database function that writes the change and its
@@ -240,7 +222,7 @@ floor team.
 
 ## Updating a page
 
-Edit the page's `index.html` — `board/` or the landing page at the root —
+Edit the page's `index.html` — the landing page at the root —
 commit, push. GitHub Pages redeploys within a minute or two.
 
 `crm/index.html` and `catalogue/index.html` are the exceptions: each is

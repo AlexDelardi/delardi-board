@@ -6,7 +6,7 @@ the file stays readable. Taken from the header as it stood at v11.
 ```
 // Delardi CRM instrument — crm-api
 //
-// Same shape as board-api: this function is the only route to the data, the
+// Same shape as the other tools' services: this function is the only route to the data, the
 // page holds no database key, and every action needs a session token issued in
 // exchange for a passcode. Two differences worth knowing:
 //
