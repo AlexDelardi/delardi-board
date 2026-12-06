@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# One command that runs every check in the repository, from anywhere:  qa/run-all.sh
+# Prints one line per suite and a summary; exits non-zero if any suite failed (including one that crashed without
+# printing a count) or if the working tree is not clean at the end (a build left a changed page behind).
+# Needs: node 22.13+ with playwright (NODE_PATH, default /opt/npm-tools/node_modules), python3, and the local test database.
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2
+# The packages the suites need (playwright, esbuild) live in /opt/npm-tools/node_modules; it is added to NODE_PATH
+# unless already there, so a NODE_PATH set for something else does not hide them.
+case ":${NODE_PATH:-}:" in *":/opt/npm-tools/node_modules:"*) ;; *) export NODE_PATH="${NODE_PATH:+$NODE_PATH:}/opt/npm-tools/node_modules" ;; esac
+LOG="$(mktemp -d)"
+trap 'rm -rf "$LOG"' EXIT
+suites=0; failed_suites=0; known_total=0
+
+# run NAME COMMAND...  runs one suite, reports one line, keeps the output in $LOG/NAME.log
+run() {
+  local name="$1"; shift
+  local log="$LOG/${name//[^A-Za-z0-9._-]/_}.log" rc line p f k
+  "$@" >"$log" 2>&1; rc=$?
+  suites=$((suites + 1))
+  # The counts, from whichever form the suite prints: "N passed, M failed[, K known]", "N ... checks passed",
+  # unittest's "Ran N tests" and OK/FAILED, or the SQL runner's PASS/FAIL lines.
+  line="$(grep -E '[0-9]+ passed, [0-9]+ failed' "$log" | tail -1)"
+  if [ -n "$line" ]; then
+    p="$(sed -E 's/^(.*[^0-9])?([0-9]+) passed, ([0-9]+) failed.*$/\2/;t;s/.*/0/' <<<"$line")"
+    f="$(sed -E 's/^(.*[^0-9])?([0-9]+) passed, ([0-9]+) failed.*$/\3/;t;s/.*/0/' <<<"$line")"
+    k="$(sed -nE 's/^.*, ([0-9]+) known.*$/\1/p' <<<"$line")"
+  elif grep -qE '^(PASS|FAIL) ' "$log"; then
+    p="$(grep -c '^PASS ' "$log")"; f="$(grep -c '^FAIL ' "$log")"; k=""
+  elif grep -qE '^=*.* in [0-9.]+s' "$log" && grep -qE '[0-9]+ passed' "$log"; then
+    # pytest's closing line: "N passed in 1.2s" or "M failed, N passed in 1.2s"
+    p="$(grep -E ' in [0-9.]+s' "$log" | tail -1 | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+')"
+    f="$(grep -E ' in [0-9.]+s' "$log" | tail -1 | grep -oE '[0-9]+ failed' | grep -oE '[0-9]+')"; f="${f:-0}"; k=""
+  elif grep -qE '^Ran [0-9]+ tests?' "$log"; then
+    p="$(sed -nE 's/^Ran ([0-9]+) tests?.*/\1/p' "$log" | tail -1)"; f=0; k=""
+    grep -qE '^FAILED' "$log" && f="$(sed -nE 's/^FAILED \((.*)\)$/\1/p' "$log" | tr -cs '0-9' '\n' | paste -sd+ | bc)"
+    p=$((p - f))
+  elif grep -qE '[0-9]+ [A-Za-z -]*checks passed' "$log"; then
+    p="$(grep -E '[0-9]+ [A-Za-z -]*checks passed' "$log" | tail -1 | sed -E 's/^[^0-9]*([0-9]+) .*/\1/')"; f=0; k=""
+  else
+    p=""; f=""; k=""
+  fi
+  if [ -n "$k" ] && [ "$k" -gt 0 ]; then known_total=$((known_total + k)); fi
+  if [ "$rc" -ne 0 ] || { [ -n "$f" ] && [ "$f" -gt 0 ]; }; then
+    failed_suites=$((failed_suites + 1))
+    if [ -n "$p" ]; then echo "FAIL  $name: $p passed, ${f:-0} failed (exit $rc)"; else echo "FAIL  $name: exit $rc, no count printed"; fi
+    tail -12 "$log" | cut -c1-300 | sed 's/^/        /'
+  elif [ -n "$p" ]; then
+    echo "ok    $name: $p passed, ${f:-0} failed${k:+, $k known}"
+  else
+    echo "ok    $name: PASS"
+  fi
+}
+
+# The local database, restarted the way the SQL suite needs it (stop and start in one command).
+sql_all() {
+  (db/dev/local_db.sh stop; db/dev/local_db.sh start) >"$LOG/db.log" 2>&1 || { tail -15 "$LOG/db.log"; return 1; }
+  # Every prefix is found from the file names, so a new prefix is never forgotten: db/tests/<prefix>_t1_x.sql -> <prefix>_
+  local rc=0 p
+  for p in $(ls db/tests/*.sql | sed -E 's#^db/tests/([A-Za-z0-9]+_).*#\1#' | sort -u); do
+    db/dev/run_sql_tests.sh "$p" || rc=1
+  done
+  return $rc
+}
+run "sql ($(ls db/tests/*.sql | wc -l | tr -d ' ') files)" sql_all
+
+for t in sales stock catalogue crm tasks perf access; do
+  tool_suite() { (cd "$t/src" && python3 build.py >/dev/null && node qa/test.js); }
+  run "$t page" tool_suite
+done
+for s in qa/*.cjs home/qa/api.test.cjs access/src/qa/api.test.cjs; do run "$s" node "$s"; done
+run "qa/check-builds.py" python3 qa/check-builds.py
+# public-check.py reads PRIVATE_WORDS itself (a file of words to refuse); the name says whether it was in force.
+run "qa/public-check.py${PRIVATE_WORDS:+ (with PRIVATE_WORDS)}" python3 qa/public-check.py
+for t in deploy/test_deploy.py qa/test_*.py ui/test_*.py; do
+  [ -f "$t" ] && run "$t" python3 -m unittest "$t"
+done
+# tools/tests are written for pytest
+run "tools/tests (pytest)" python3 -m pytest -q -p no:cacheprovider tools/tests
+
+# Builds must leave nothing behind: a changed built page means it was not rebuilt and committed.
+dirty="$(git status --short)"
+if [ -n "$dirty" ]; then failed_suites=$((failed_suites + 1)); suites=$((suites + 1)); echo "FAIL  git status: working tree not clean"; echo "$dirty" | sed 's/^/        /'
+else suites=$((suites + 1)); echo "ok    git status: clean"; fi
+
+echo
+echo "run-all: $suites suites, $((suites - failed_suites)) passed, $failed_suites failed, $known_total known"
+[ "$failed_suites" -eq 0 ]

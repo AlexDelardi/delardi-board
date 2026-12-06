@@ -230,6 +230,16 @@ commit, push. GitHub Pages redeploys within a minute or two.
 there, rebuild, run the checks (`node qa/test.js`), then commit both. See
 `crm/src/README.md` and `catalogue/src/README.md`.
 
+## Running the checks
+
+One command runs everything: `qa/run-all.sh`, from any folder. It restarts the local test database, runs every SQL test
+file (the prefixes are found from the file names), each tool's build and page suite, every script in `qa/`, the home and
+Access API tests, the build-match and public-repository checks (set `PRIVATE_WORDS` to a file of words to refuse as well),
+and the Python unit tests. It prints one line per suite and a summary, and exits non-zero if any suite fails, crashes, or
+leaves the working tree changed. "Known" counts findings written down in a script and waiting for a decision (see
+`qa/ui-foundations.cjs`); they do not fail the run, and any other failure does. It needs Node 22.13+ with Playwright
+(`NODE_PATH`, default `/opt/npm-tools/node_modules`) and takes about ten minutes.
+
 ## If the tools will not load
 
 Free Supabase projects pause after about a week of low activity. The daily
