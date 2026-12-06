@@ -57,14 +57,15 @@ The check (read-only; one row of counts, nothing sensitive):
 ```sql
 select
   (select count(*) from public.app_tools where active) as registry_rows,
-  (select count(*) from public.usage_logins where tool in ('sales', 'stock', 'perf')) as old_labels_left,
+  (select count(*) from public.usage_logins where tool in ('sales', 'stock', 'perf'))
+    + (select count(*) from public.editor_sessions where last_tool in ('sales', 'stock', 'perf')) as old_labels_left,
   (select count(*) from public.app_news) as news_rows,
   (select count(*) from public.lock_open_objects() o where o.kind = 'function') as functions_open,
   (select count(*) from public.lock_open_objects() o where o.kind = 'relation') as relations_open,
   (select count(*) from public.lock_open_objects() o where o.kind = 'sequence') as sequences_open;
 ```
 
-Expected row: `7 | 0 | 0 | 0 | 0 | 0` (`news_rows` is 0 until the first announcement is added).
+Expected row: `7 | 0 | 0 | 0 | 0 | 0` (`news_rows` is 0 until the first announcement is added). `old_labels_left` counts both places the migration converts, the sign-in log and the sessions' last tool. A session opened between the migration's two conversion statements could in principle keep an old label for up to 8 hours; in practice the count is 0.
 
 To compare the registry with `ui/registry.json` by hand, run this on its own (it holds tool names and descriptions only):
 

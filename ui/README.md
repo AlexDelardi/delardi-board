@@ -72,11 +72,15 @@ The database's tool table is the master of which tools exist, their names and de
 
 ## Adding a tool, or renaming one
 
-The registry is the one list of tools, so a new tool is four things and no edit to any menu:
+The registry is the one list of tools, so a new tool needs no edit to any menu:
 
-1. A row in `app_tools`, added through a migration (id, names and short names in English and Russian, description, picture, order, `no_right`, aliases). A trigger on the table refuses a malformed row. See `db/README.md`.
-2. The same entry in `ui/registry.json`. `qa/registry-parity.sh` compares the file with `hub_registry()` on the local database; after the migration, copy the new answer in and rebuild every page.
-3. A picture in `ui/cards/`, named as the entry's `art`.
+1. A row in `app_tools`, added through a migration. Columns: `id` (2 to 20 lower-case letters; not `home`, `crm_edit` or `catalogue_manage`), `aliases` (older labels, same shape, each unused by any other row), `position` (unique; the order the home page shows), `name_en`, `short_en`, `name_ru`, `short_ru`, `desc_en`, `desc_ru`, `art`, `no_right` (`grey` or `hide`), `active`, and `open_rights`. `open_rights` is a `text[]` that is not null and has no default: the rights that open the tool, each of which must be a true/false column of `board_users` (the trigger `app_tools_check` refuses the row otherwise). It is the only column of the row that `ui/registry.json` leaves out; `position` and `active` shape the order and the list that `hub_registry()` returns but are not in it either.
+2. The same entry in `ui/registry.json` (everything `hub_registry()` returns, without `open_rights`). `qa/registry-parity.sh` compares the file with `hub_registry()` on the local database; after the migration, copy the new answer in and rebuild every page.
+3. A picture under `ui/cards/`, a `.webp` (or `.svg`) file named by the entry's `art`.
 4. The tool's own folder with its `src/build.py`, which calls `registry_js()` from `ui/inline_registry.py` like the others.
 
-For a rename, the old label goes into the entry's `aliases` (in the row and in `registry.json`), and `python3 ui/inline_registry.py` writes a forwarding page in the old folder, so old bookmarks keep working. `qa/check-builds.py` fails if a forwarding page is out of date.
+A tool that has its own right also needs that right to exist and to be switchable: a `boolean` column on `board_users` (in a migration), its key in `acc_right_keys()` (re-created in a migration, as `20261213_board_1_right.sql` does), and a group for it in the `GROUPS` list in `access/src/app.js`, so the Access tool can show and change it. A tool that only reuses an existing right needs none of this.
+
+For a rename, move the tool's folder with `git mv` and put the old label into the entry's `aliases` (in the row and in `registry.json`); `python3 ui/inline_registry.py` then writes a forwarding page into the old folder, so old bookmarks keep working.
+
+Then check: `python3 ui/inline_registry.py`, `qa/registry-parity.sh` and `python3 qa/check-builds.py` (it fails if a forwarding page is out of date).
