@@ -7,6 +7,11 @@
 --   * address rule : wrong tries from the address that carry NO device id. A remembered device is judged only by its
 --                    own count, so it cannot use up the allowance of a newcomer on the same network, and vice versa.
 --   * outside rule : wrong tries from addresses that are not known, again only tries with no device id.
+--   * shared rule : all devices first signed in by the same person share one allowance of 40 wrong tries in 15 minutes
+--                    (forgotten ones, and ones unused for 90 days, still count while their rows or tries exist), so a
+--                    person who knows one passcode cannot get fresh tries by signing in again to make a new device.
+--                    A device with no known creator has only its own rule. When the shared allowance is used up, every
+--                    device of that person is paused until the oldest of those tries is 15 minutes old.
 -- A remembered device is not stopped by the address or the outside rule.
 -- An unknown, malformed, forgotten or 90-day-unused fingerprint is treated as no device, silently.
 --
@@ -16,6 +21,11 @@
 
 alter table public.auth_attempts add column if not exists device_id bigint;   -- no foreign key: a device may be deleted, old tries stay
 create index if not exists auth_attempts_device_idx on public.auth_attempts (device_id, created_at) where device_id is not null;
+
+-- Indexes for the gate under attack: wrong tries without a device (outside count), and the notice look-ups.
+-- (auth_attempts_device_idx above already serves the per-device and per-creator counts.)
+create index if not exists auth_attempts_outside_idx on public.auth_attempts (created_at) where not ok and device_id is null;
+create index if not exists sec_notices_kind_idx on public.sec_notices (kind, created_at);
 
 create table if not exists public.ses_devices (
   id bigint generated always as identity primary key,
@@ -94,6 +104,11 @@ begin
          where device_id = d and not ok and created_at > now() - interval '15 minutes') >= 5 then
       return jsonb_build_object('allowed', false, 'scope', 'device');
     end if;
+    if (select count(*) from public.auth_attempts w join public.ses_devices x on x.id = w.device_id
+         where x.created_by = (select created_by from public.ses_devices where id = d)
+           and not w.ok and w.created_at > now() - interval '15 minutes') >= 40 then
+      return jsonb_build_object('allowed', false, 'scope', 'device');
+    end if;
   else
     if a <> 'unknown'
        and (select count(*) from public.auth_attempts
@@ -136,6 +151,7 @@ declare t public.auth_attempts%rowtype;
         lbl text;
         new_id bigint;
         msg text;
+        creator text;
 begin
   perform pg_advisory_xact_lock(hashtext('ses_record'));
   select * into t from public.auth_attempts where id = p_try;
@@ -210,6 +226,19 @@ begin
        and not exists (select 1 from public.sec_notices
                         where kind = 'signin_pause_device' and body = msg and created_at > now() - interval '15 minutes') then
       perform public.sec_notice('signin_pause_device', msg, t.ip, null);
+    end if;
+    -- The person's shared allowance: 40 or more wrong tries on all devices they created, once per 15 minutes.
+    creator := (select created_by from public.ses_devices where id = t.device_id);
+    if creator is not null
+       and (select count(*) from public.auth_attempts w join public.ses_devices x on x.id = w.device_id
+             where x.created_by = creator and not w.ok and w.id <= t.id
+               and w.created_at > now() - interval '15 minutes') >= 40
+       and not exists (select 1 from public.sec_notices
+                        where kind = 'signin_pause_device' and person = creator
+                          and body like '40 wrong passcodes across%' and created_at > now() - interval '15 minutes') then
+      perform public.sec_notice('signin_pause_device',
+        '40 wrong passcodes across the devices first signed in by one person; those devices are paused for 15 minutes.',
+        t.ip, creator);
     end if;
     return jsonb_build_object('new_device', false);
   end if;

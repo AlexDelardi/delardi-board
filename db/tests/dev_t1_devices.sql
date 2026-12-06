@@ -261,16 +261,26 @@ begin
   perform pg_temp.right('203.0.113.141', pg_temp.fp(32), null, 'Zz Laptop');
   assert (select created_by from ses_devices where marker_hash = pg_temp.fp(32)) is null and ses_device_of(pg_temp.fp(32)) is not null, '(m) null creator: remembered';
 
-  -- (n) a device whose creator is switched off or removed is treated as no device, silently.
+  -- (n) a device whose creator is switched off or removed is treated as no device, silently. The real flow: the
+  -- gate says device false; the service then offers a FRESH fingerprint, which becomes a new device of the new person.
+  delete from sec_notices;
   perform pg_temp.right('203.0.113.142', pg_temp.fp(41), 'Zz Cleo', 'Zz Laptop');
   assert ses_device_of(pg_temp.fp(41)) is not null, '(n) creator active: remembered';
   update board_users set active = false where name = 'Zz Cleo';
   assert ses_device_of(pg_temp.fp(41)) is null, '(n) creator switched off: not remembered';
+  delete from sec_notices;
   g := ses_gate('203.0.113.143', pg_temp.fp(41));
-  assert (g->>'allowed')::boolean and not (g->>'device')::boolean, '(n) gate: no device, no error';
-  g := ses_gate('203.0.113.143');
-  r := ses_settle((g->>'try')::bigint, true, 'Zz Anna', 'Zz Phone', pg_temp.fp(41));
-  assert not (r->>'new_device')::boolean and (select count(*) from ses_devices where marker_hash = pg_temp.fp(41)) = 1, '(n) the listed fingerprint creates nothing new';
+  assert (g->>'allowed')::boolean and not (g->>'device')::boolean, '(n) gate: device false, no error';
+  r := ses_settle((g->>'try')::bigint, true, 'Zz Boris', 'Zz Phone', pg_temp.fp(42));
+  assert (r->>'new_device')::boolean, '(n) a fresh fingerprint creates a new device';
+  assert (select created_by from ses_devices where marker_hash = pg_temp.fp(42)) = 'Zz Boris', '(n) the new device belongs to the person who signed in';
+  assert (select count(*) from sec_notices where kind = 'new_device') = 1, '(n) one new_device notice';
+  assert (select created_by = 'Zz Cleo' and forgotten_at is null from ses_devices where marker_hash = pg_temp.fp(41)), '(n) the old row is untouched';
+  assert ses_device_of(pg_temp.fp(41)) is null and ses_device_of(pg_temp.fp(42)) is not null, '(n) old not remembered, new remembered';
+  -- Safety property: an already-listed fingerprint offered as new creates nothing.
+  g := ses_gate('203.0.113.144');
+  r := ses_settle((g->>'try')::bigint, true, 'Zz Boris', 'Zz Phone', pg_temp.fp(41));
+  assert not (r->>'new_device')::boolean and (select count(*) from ses_devices where marker_hash = pg_temp.fp(41)) = 1, '(n) listed fingerprint offered as new: nothing';
   update board_users set active = true where name = 'Zz Cleo';
   assert ses_device_of(pg_temp.fp(41)) is not null, '(n) creator switched on again: remembered again';
   delete from board_users where name = 'Zz Cleo';
@@ -335,6 +345,38 @@ begin
   assert (select count(*) from sec_notices where kind = 'signin_pause_device') = 2, '(s) two devices, two notices';
   assert (select count(distinct body) from sec_notices where kind = 'signin_pause_device') = 2, '(s) the notices differ by device number';
   assert (select count(*) from sec_notices where body like '%' || pg_temp.fp(71) || '%' or body like '%' || pg_temp.fp(72) || '%') = 0, '(s) no fingerprint in notices';
+
+  -- (t) one allowance per creator: 40 wrong tries across all devices a person created, forgotten ones included.
+  delete from auth_attempts; delete from sec_notices; delete from ses_known_addresses; delete from ses_devices;
+  for i in 81..88 loop perform pg_temp.right('203.0.113.' || (i + 100), pg_temp.fp(i), 'Zz Anna', 'Zz Phone ' || i); end loop;
+  perform pg_temp.right('203.0.113.230', pg_temp.fp(91), 'Zz Boris', 'Zz Tablet');
+  perform pg_temp.right('203.0.113.231', pg_temp.fp(92), null, 'Zz Laptop');
+  delete from sec_notices;
+  for i in 81..88 loop
+    for j in 1..5 loop perform pg_temp.wrong('203.0.113.232', pg_temp.fp(i)); end loop;
+  end loop;
+  assert (select count(*) from sec_notices where kind = 'signin_pause_device' and person = 'Zz Anna') = 1, '(t) one shared-allowance notice at the 40th wrong try';
+  assert (select body from sec_notices where person = 'Zz Anna' and kind = 'signin_pause_device')
+    = '40 wrong passcodes across the devices first signed in by one person; those devices are paused for 15 minutes.', '(t) shared notice text';
+  assert (select count(*) from sec_notices where kind = 'signin_pause_device') = 9, '(t) 8 per-device notices and one shared';
+  assert (select count(*) from sec_notices where body like '%' || pg_temp.fp(81) || '%') = 0, '(t) no fingerprint in notices';
+  -- a 9th device made by the same person (forgets the least recently used of the first 8)
+  r := pg_temp.right('203.0.113.233', pg_temp.fp(89), 'Zz Anna', 'Zz Phone 89');
+  assert (r->>'new_device')::boolean and (select count(*) from ses_devices where created_by = 'Zz Anna' and forgotten_at is not null) = 1, '(t) the 9th device forgets one';
+  g := ses_gate('203.0.113.234', pg_temp.fp(89));
+  assert not (g->>'allowed')::boolean and g->>'scope' = 'device', '(t) the 9th device is refused with 0 wrong tries of its own (forgetting did not reset the count)';
+  assert (select count(*) from auth_attempts where device_id = (select id from ses_devices where marker_hash = pg_temp.fp(89)) and not ok) = 0, '(t) the refusal wrote nothing';
+  assert (ses_gate('203.0.113.234', pg_temp.fp(91))->>'allowed')::boolean, '(t) another person''s device is unaffected';
+  assert (ses_gate('203.0.113.234', pg_temp.fp(92))->>'allowed')::boolean, '(t) a null-creator device is unaffected';
+  assert (ses_gate('203.0.113.235')->>'allowed')::boolean, '(t) a sender with no device is unaffected';
+  update auth_attempts set created_at = now() - interval '16 minutes' where device_id is not null and not ok;
+  assert (ses_gate('203.0.113.234', pg_temp.fp(89))->>'allowed')::boolean, '(t) after 15 minutes it is allowed again';
+  -- 39 is not enough
+  delete from auth_attempts; delete from sec_notices;
+  for i in 82..88 loop for j in 1..5 loop perform pg_temp.wrong('203.0.113.236', pg_temp.fp(i)); end loop; end loop;
+  for j in 1..4 loop perform pg_temp.wrong('203.0.113.236', pg_temp.fp(89)); end loop;
+  assert (ses_gate('203.0.113.237', pg_temp.fp(89))->>'allowed')::boolean, '(t) 39 shared wrong tries: still allowed';
+  assert (select count(*) from sec_notices where person = 'Zz Anna') = 0, '(t) no shared notice below 40';
 
   -- (l) nothing here is open to the public roles.
   for i in 1..7 loop
