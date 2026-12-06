@@ -1,6 +1,6 @@
 /* ===========================================================================
    Taking the list away as a sheet (API v13)
-   Alex, 15 Oct 2026. Three people hold the right: he, Olga and Eva.
+   15 Oct 2026. Three people hold the right: the owner and two others.
 
    The rule the whole thing hangs on: the file is what the screen says. The
    server runs the list's own filter builder for the download, so a sheet can

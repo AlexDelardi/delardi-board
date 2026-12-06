@@ -143,12 +143,12 @@ begin
   assert (p->'tools'->'tasks'->>'logins')::int = 1 and p->>'last_tool' = 'tasks', 'per person and tool: ' || p::text;
 
   -- the address on a login line is the session's own; it is guessed from the passcode attempts only when there is no doubt
-  insert into editor_sessions(token, display_name, expires_at, can_use_tasks, ip) values ('zz-token-ip-1', 'Zz Rep', now() + interval '1 hour', true, '10.9.9.1');
-  assert (select ip from usage_logins where who = 'Zz Rep' order by id desc limit 1) = '10.9.9.1', 'an address given with the session is the one logged';
-  insert into auth_attempts(ip, ok, created_at) values ('10.9.9.2', true, now());
+  insert into editor_sessions(token, display_name, expires_at, can_use_tasks, ip) values ('zz-token-ip-1', 'Zz Rep', now() + interval '1 hour', true, '198.51.100.1');
+  assert (select ip from usage_logins where who = 'Zz Rep' order by id desc limit 1) = '198.51.100.1', 'an address given with the session is the one logged';
+  insert into auth_attempts(ip, ok, created_at) values ('198.51.100.2', true, now());
   insert into editor_sessions(token, display_name, expires_at, can_use_tasks) values ('zz-token-ip-2', 'Zz Rep', now() + interval '1 hour', true);
-  assert (select ip from usage_logins where who = 'Zz Rep' order by id desc limit 1) = '10.9.9.2', 'one fresh successful attempt: that address';
-  insert into auth_attempts(ip, ok, created_at) values ('10.9.9.3', true, now());
+  assert (select ip from usage_logins where who = 'Zz Rep' order by id desc limit 1) = '198.51.100.2', 'one fresh successful attempt: that address';
+  insert into auth_attempts(ip, ok, created_at) values ('198.51.100.3', true, now());
   insert into editor_sessions(token, display_name, expires_at, can_use_tasks) values ('zz-token-ip-3', 'Zz Rep', now() + interval '1 hour', true);
   assert (select ip from usage_logins where who = 'Zz Rep' order by id desc limit 1) is null, 'two sign-ins at once: no address is better than someone else''s';
 

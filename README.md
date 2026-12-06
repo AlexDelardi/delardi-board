@@ -148,8 +148,8 @@ It follows the same model as the other tools, with its own API and its own right
   a purchase, and a second person confirms what was typed. The list has an
   "Added by the team" shortcut.
 - **Downloading a list** (15 Oct 2026): a **Download .xlsx** button beside the
-  filters, for a login holding the export right (`can_export_crm` — Alex, Olga
-  and Eva; it is not implied by being able to edit). It saves exactly what the
+  filters, for a login holding the export right (`can_export_crm` — three
+  people hold it; it is not implied by being able to edit). It saves exactly what the
   filters and the sort say, the whole set rather than the page on screen, as a
   real workbook: 23 columns including the phone numbers and the birthday that
   the list itself does not carry, numbers as numbers and dates as dates, a
@@ -206,7 +206,7 @@ floor team.
 
   The data is loaded from the Colibri Data Hub on OneDrive and enriched from the brands' own sites. **No cost data is held anywhere.** RLS is on with no policies, and nothing is granted to the public roles.
 - **API.** The `catalogue-api` edge function is the only route to the data. Its source is in `catalogue/src/api/index.ts`, kept identical to the deployed function.
-- **Access.** `board_users.can_view_catalogue` opens the catalogue after signing in on the home page. A Board or CRM session does not open the catalogue, and a catalogue session opens nothing else. `can_manage_catalogue` (Alex) also sees what the data rests on and reviews the error reports at `catalogue/#/reports`. As of 24 October 2026 the floor team has access: Alex, Ellona, Eva, Karina and Olga.
+- **Access.** `board_users.can_view_catalogue` opens the catalogue after signing in on the home page. A Board or CRM session does not open the catalogue, and a catalogue session opens nothing else. `can_manage_catalogue` (Alex) also sees what the data rests on and reviews the error reports at `catalogue/#/reports`. As of 24 October 2026 the floor team has access: the owner and four members of the team.
 - **On the floor:**
   - Search across every field, including serial numbers.
   - Brand, category, type and collection tiles.

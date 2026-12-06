@@ -2,7 +2,7 @@
 """Parse Colibri sales-report exports (.xlsx) into one tickets/lines/payments JSON payload.
 
 Usage: python3 tools/colibri_sales_parse.py <file.xlsx>... -o payload.json
-Spec: docs/specs/2026-11-12-s3-sales-register-design.md section 4.1.
+Design notes are kept outside the repository.
 """
 import argparse
 import datetime

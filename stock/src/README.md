@@ -3,7 +3,7 @@
 Stock shows every piece the boutique holds or expects (in stock, reserved, booked
 out, in transit, damaged, not received, sold) with its state, how long it has
 been in that state and its retail price, and lets a manager change a piece's
-state and answer the review queue. Spec: `docs/specs/2026-11-16-stock-tool-v1-design.md`.
+state and answer the review queue. Design notes are kept outside the repository.
 
 `stock/index.html` is one self-contained file: the page, its styles, its script
 and the brand marks, with no network request except to `stock-api`. That file

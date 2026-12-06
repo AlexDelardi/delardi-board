@@ -42,7 +42,7 @@ function world(env) {
   const sandbox = { Deno: { env: { get: (k) => env[k] }, serve: (h) => { w.handler = h; } }, fetch: w.fetch, crypto: globalThis.crypto, TextEncoder, TextDecoder, URL, Response, Request, btoa, atob, console: { error() {} },
     Uint8Array, Uint32Array, module: { exports: {} }, exports: {} };
   vm.runInNewContext(js, sandbox);
-  w.post = async (body, ip) => { const r = await w.handler(new Request("https://x/functions/v1/access-api", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip || "10.0.0.7" }, body: JSON.stringify(body) })); return [r.status, await r.json()]; };
+  w.post = async (body, ip) => { const r = await w.handler(new Request("https://x/functions/v1/access-api", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip || "203.0.113.7" }, body: JSON.stringify(body) })); return [r.status, await r.json()]; };
   // a live session for the Access tool, as the single sign-in would have made it
   w.login = async () => { const token = crypto.randomBytes(32).toString("hex"); w.sessions.push({ token, display_name: "Zz Boss", expires_at: new Date(Date.now() + 3600e3).toISOString(), tools: ["access"] }); return token; };
   return w;

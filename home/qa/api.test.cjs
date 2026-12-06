@@ -67,7 +67,7 @@ function world() {
     Uint8Array, module: { exports: {} }, exports: {} });
   // every request carries an Origin the test chooses: ours by default, null for none
   w.post = async (body, ip, origin) => {
-    const headers = { "content-type": "application/json", "x-forwarded-for": ip || "10.0.0.1" };
+    const headers = { "content-type": "application/json", "x-forwarded-for": ip || "203.0.113.1" };
     if (origin !== null) headers.origin = origin || OURS;
     const r = await w.handler(new Request("https://x/functions/v1/hub-api", { method: "POST", headers, body: JSON.stringify(body) }));
     w.last = r; return [r.status, await r.json()];
@@ -84,10 +84,10 @@ function world() {
   check("unlock: a wrong passcode is refused and counted", st === 401 && w.records.length === 1 && w.records[0].p_ok === false && w.records[0].p_try === w.tries[0].id && w.sessions.length === 0, d);
   [st, d] = await w.post({ action: "unlock", passcode: "gone-code" });
   check("unlock: a switched-off login is refused like a wrong passcode", st === 401 && /not right/.test(d.error) && w.sessions.length === 0, d);
-  [st, d] = await w.post({ action: "unlock", passcode: "rep-code" }, "10.0.0.9");
+  [st, d] = await w.post({ action: "unlock", passcode: "rep-code" }, "203.0.113.9");
   const s0 = w.sessions[0] || {};
   check("unlock: any active login gets a session, with their tools", st === 200 && d.name === "Zz Rep" && /^[0-9a-f]{64}$/.test(d.token) && d.tools.sales === true && d.tools.stock === false, d);
-  check("unlock: the session is shared, carries every tool's flag and nothing about the retired Board, and the address", s0.shared === true && s0.ip === "10.0.0.9" && !("can_view_board" in s0)
+  check("unlock: the session is shared, carries every tool's flag and nothing about the retired Board, and the address", s0.shared === true && s0.ip === "203.0.113.9" && !("can_view_board" in s0)
     && ["can_use_sales", "can_use_stock", "can_use_perf", "can_use_tasks", "can_use_access", "can_view_crm", "can_edit_crm", "can_view_catalogue"].every((k) => s0[k] === true), s0);
   check("unlock: 8 hours", Math.abs(Date.parse(d.expires_at) - Date.now() - 8 * 3600e3) < 5000);
   const token = d.token;
@@ -96,9 +96,9 @@ function world() {
   w.tools["Zz Rep"].crm = false;
   [st, d] = await w.post({ action: "me", token });
   check("me: a right taken away shows at once", d.tools.crm === false, d);
-  [st, d] = await w.post({ action: "open", token, tool: "sales" }, "10.0.0.7");
+  [st, d] = await w.post({ action: "open", token, tool: "sales" }, "203.0.113.7");
   const o = w.rpc.filter((r) => r.fn === "hub_open").pop();
-  check("open: logged for the session's person with the address", st === 200 && d.allowed === true && o.args.p_name === "Zz Rep" && o.args.p_tool === "sales" && o.args.p_ip === "10.0.0.7", d);
+  check("open: logged for the session's person with the address", st === 200 && d.allowed === true && o.args.p_name === "Zz Rep" && o.args.p_tool === "sales" && o.args.p_ip === "203.0.113.7", d);
   [st, d] = await w.post({ action: "open", token, tool: "stock" });
   check("open: a tool they may not open comes back not allowed", st === 200 && d.allowed === false, d);
   [st, d] = await w.post({ action: "open", token, tool: "board" });
@@ -127,10 +127,10 @@ function world() {
   [st, d] = await w.post({ action: "lock" });
   check("lock: nothing to end is not an error", st === 200, d);
   w = world();
-  for (let i = 0; i < 10; i++) await w.post({ action: "unlock", passcode: "bad" + i }, "10.9.9.9");
-  [st, d] = await w.post({ action: "unlock", passcode: "boss-code" }, "10.9.9.9");
+  for (let i = 0; i < 10; i++) await w.post({ action: "unlock", passcode: "bad" + i }, "198.51.100.9");
+  [st, d] = await w.post({ action: "unlock", passcode: "boss-code" }, "198.51.100.9");
   check("unlock: ten wrong tries from one address shut it, even for the right passcode", st === 429 && d.error === "Too many wrong passcodes. Try again in 15 minutes." && w.sessions.length === 0, d);
-  [st, d] = await w.post({ action: "unlock", passcode: "boss-code" }, "10.9.9.8");
+  [st, d] = await w.post({ action: "unlock", passcode: "boss-code" }, "198.51.100.8");
   check("unlock: another address is not affected", st === 200, d);
   [st, d] = await w.post({ action: "nonsense", token: d.token });
   check("an unknown action is refused", st === 400, d);
@@ -156,7 +156,7 @@ function world() {
   w = world();
   [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
   check("unlock: right passcode from our page is recorded as ok and answers with our origin", st === 200 && w.records.length === 1 && w.records[0].p_ok === true && w.records[0].p_try === w.tries[0].id && w.last.headers.get("access-control-allow-origin") === OURS && w.last.headers.get("vary") === "Origin", [d, w.records]);
-  check("unlock: the gate is asked first with the address, the session carries last_tool home and last_seen_at now", w.rpc[0].fn === "ses_gate" && w.rpc[0].args.p_ip === "10.0.0.1" && w.rpc[w.rpc.length - 1].fn !== "ses_gate" && w.sessions[0].last_tool === "home" && typeof w.sessions[0].last_seen_at === "string" && Math.abs(Date.now() - Date.parse(w.sessions[0].last_seen_at)) < 5000, w.rpc[0]);
+  check("unlock: the gate is asked first with the address, the session carries last_tool home and last_seen_at now", w.rpc[0].fn === "ses_gate" && w.rpc[0].args.p_ip === "203.0.113.1" && w.rpc[w.rpc.length - 1].fn !== "ses_gate" && w.sessions[0].last_tool === "home" && typeof w.sessions[0].last_seen_at === "string" && Math.abs(Date.now() - Date.parse(w.sessions[0].last_seen_at)) < 5000, w.rpc[0]);
   w = world();
   [st, d] = await w.post({ action: "unlock", passcode: "boss-code" }, null, null);
   check("unlock: no origin is refused", st === 403 && w.sessions.length === 0 && w.calls === 0, d);
@@ -213,7 +213,7 @@ function world() {
     ["x-forwarded-for: IPv6", { "x-forwarded-for": "2001:db8::1" }, "2001:db8::1"],
     ["x-forwarded-for: the word unknown", { "x-forwarded-for": "unknown" }, "unknown"],
     ["x-forwarded-for: empty", { "x-forwarded-for": "" }, "unknown"],
-    ["x-forwarded-for: junk after an address", { "x-forwarded-for": "1.2.3.4.evil" }, "unknown"],
+    ["x-forwarded-for: junk after an address", { "x-forwarded-for": "203.0.113.4.evil" }, "unknown"],
     ["x-forwarded-for: number out of range", { "x-forwarded-for": "1.2.3.256" }, "unknown"],
     ["x-forwarded-for: 200 characters", { "x-forwarded-for": "a".repeat(200) }, "unknown"],
     ["no address headers", {}, "unknown"],

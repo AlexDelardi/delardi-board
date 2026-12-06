@@ -214,7 +214,8 @@ begin
   assert b->'brands'->0->>'brand' = 'Zz Other' and (select (x2->>'ly_net')::numeric from jsonb_array_elements(b->'brands') x2 where x2->>'brand' = 'Zz Brand') = 190000000, 'largest brand first, last year beside it: ' || (b->'brands'->0)::text;
   assert (select round(sum((x2->>'share')::numeric), 2) from jsonb_array_elements(b->'brands') x2 where (x2->>'net')::numeric <> 0) = 1.00, 'shares add up';
   -- arrivals: loaded whole, summed by brand and year, shown for the year of the period
-  begin perform perf_load_arrivals('{"rows":[{"month":"2031-10","brand":"Zz Brand","units":1}]}', 'Karina'); assert false, 'not reached';
+  insert into board_users(name, signin_hash) values ('Zz Outsider', 'not-a-real-hash-zz');
+  begin perform perf_load_arrivals('{"rows":[{"month":"2031-10","brand":"Zz Brand","units":1}]}', 'Zz Outsider'); assert false, 'not reached';
   exception when raise_exception then assert sqlerrm = 'Your account cannot open Performance.', sqlerrm; end;
   assert perf_load_arrivals('{"source":"zz.xlsx","rows":[{"month":"2031-10","brand":"Zz Brand","units":3,"rrp_usd":9000,"sold_units":1,"left_units":2},{"month":"2031-10","brand":"zz brand ","units":2,"rrp_usd":1000,"sold_units":2,"left_units":0},{"month":"2031-03","brand":"Zz Focus","units":7,"rrp_usd":700,"sold_units":0,"left_units":7},{"month":"2030-05","brand":"Zz Other","units":4,"rrp_usd":500,"sold_units":0,"left_units":4}]}', 'Alex') = 3, 'rows are summed by month and brand';
   b := perf_brands('2031-10-01', '2031-11-01');

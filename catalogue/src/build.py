@@ -28,6 +28,9 @@ import sys as _sys
 _sys.path.insert(0, str(HERE.parent.parent / 'ui'))
 from season_art import season_inline
 out = season_inline(out)
+# no working notes in the shipped page: comments are taken out (ui/strip_comments.py)
+from strip_comments import strip_page
+out = strip_page(out)
 
 dest = HERE.parent / 'index.html'
 dest.write_text(out, encoding='utf-8', newline='\n')

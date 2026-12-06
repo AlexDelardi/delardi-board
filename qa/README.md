@@ -36,3 +36,8 @@ Supabase source edits are **not deployed**. Deployment requires separate review 
 ## Third-batch results
 
 `qa/correctness.cjs` adds 19 checks covering out-of-order Catalogue model/list responses, stale success and failure, lock/session changes, cross-route scroll preservation, CRM pending-list responses and median calculation boundaries. It evaluates real source functions against controlled promise responses; it does not claim browser rendering or database validation.
+
+## Keeping the repository public-safe
+
+- `python3 qa/public-check.py` fails (exit 1, file:line and kind only) on a public IPv4 address, a secret-looking string, or an e-mail address that is not an example one. Set `PRIVATE_WORDS` to a file of words (kept outside the repository) to also fail on those words; migrations already applied to production are exempt from the word check.
+- `python3 -m unittest qa/test_public_check.py qa/test_strip_comments.py` tests the check and the comment stripper that every build runs on its page (`ui/strip_comments.py`).

@@ -17,7 +17,7 @@ const NAMES = [
   ["Иванова Екатерина Сергеевна", "Иванова Екатерина", "F", "1979-10-02"],
   ["Рахимов Тимур Бахтиёрович", "Рахимов Тимур", "M", "1974-06-25"],
   ["Юсупова Нигора Акбаровна", "Юсупова Нигора", "F", "1990-11-08"],
-  ["Ким Ольга Викторовна", "Ким Ольга", "F", "1983-02-19"],
+  ["Ким Дина Викторовна", "Ким Дина", "F", "1983-02-19"],
   ["Каримов Азиз Рустамович", "Каримов Азиз", "M", "1981-09-30"],
   ["Петрова Анна Игоревна", "Петрова Анна", "F", "1992-03-14"],
   ["Назарова Дильноза Шухратовна", "Назарова Дильноза", "F", "1988-07-21"],
@@ -327,7 +327,7 @@ function handle(body) {
     return [200, card(body.id)];
   }
   // v13: the export right is its own. The tester holds it; the rep who can edit
-  // does not, which is how Karina and Ellona stand on the real system.
+  // does not, which is how two of the floor reps stand on the real system.
   const canExport = body.token === TOKEN;
   if (a === "reference") return [200, { name: actor, can_edit: editor, can_import: false, can_export: canExport,
     my_rep: body.token === TOKEN_REP || body.token === TOKEN_MANAGER ? REP_A : null, sales_reps: reps,
