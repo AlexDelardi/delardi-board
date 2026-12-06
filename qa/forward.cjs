@@ -36,6 +36,7 @@ const where = (page) => { const u = new URL(page.url()); return u.pathname.repla
   const pairs = REG.flatMap((t) => t.aliases.map((a) => ({ alias: a, id: t.id, t })));
   check("there are old addresses to forward", pairs.length >= 3, pairs.map((p) => p.alias).join());
   for (const { alias, id, t } of pairs) {
+    check(alias + ": the new address " + id + "/ exists in the repository", fs.existsSync(path.join(ROOT, id, "index.html")));
     const file = path.join(ROOT, alias, "index.html");
     check(alias + ": the forwarding page exists", fs.existsSync(file));
     if (!fs.existsSync(file)) continue;

@@ -1,9 +1,12 @@
 # The tool list for the kit (ui/registry.js with ui/registry.json as its built-in copy). Every tool's build.py calls
 # registry_js() and inlines the result after ui/hub.js and before ui/tools.js; ui/inline_hub.py puts it into the home page.
+import html
 import json
 import pathlib
+import re
 
 UI = pathlib.Path(__file__).resolve().parent
+NAME = re.compile(r'^[a-z]{2,20}$')
 MARK = '/*__KIT_REGISTRY__*/[]'
 
 
@@ -44,11 +47,25 @@ def forward_pages(root=None):
     """{relative path: text} of every forwarding page the registry asks for."""
     root = pathlib.Path(root) if root else UI.parent
     data = json.loads((root / 'ui' / 'registry.json').read_text(encoding='utf-8'))
+    if not isinstance(data, list):
+        raise ValueError('ui/registry.json must be a list of tools')
+    ids = [t.get('id') for t in data]
+    for i in ids:
+        if not isinstance(i, str) or not NAME.match(i):
+            raise ValueError('a tool id must match ^[a-z]{2,20}$: %r' % (i,))
+    seen = set()
     pages = {}
     for tool in data:
         for alias in tool.get('aliases', []):
-            assert alias != tool['id'], 'an alias must differ from the tool id: ' + alias
-            pages[alias + '/index.html'] = FORWARD.format(id=tool['id'], en=tool['short']['en'], ru=tool['short']['ru'])
+            if not isinstance(alias, str) or not NAME.match(alias):
+                raise ValueError('an alias must match ^[a-z]{2,20}$: %r' % (alias,))
+            if alias in ids:
+                raise ValueError('an alias must not be a tool id: %r' % (alias,))
+            if alias in seen:
+                raise ValueError('an alias is used twice: %r' % (alias,))
+            seen.add(alias)
+            en, ru = tool['short']['en'], tool['short']['ru']
+            pages[alias + '/index.html'] = FORWARD.format(id=tool['id'], en=html.escape(en), ru=html.escape(ru))
     return pages
 
 

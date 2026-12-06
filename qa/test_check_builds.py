@@ -102,6 +102,17 @@ class CheckBuilds(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn('FAIL zzolder: forwarding page is missing', r.stdout)
 
+    def test_a_refused_registry_is_a_failure_not_a_crash(self):
+        self.tool('zzdelta', 'p', 'p')
+        reg = self.root / 'ui' / 'registry.json'
+        data = json.loads(reg.read_text(encoding='utf-8'))
+        data[1]['aliases'] = ['../x']
+        reg.write_text(json.dumps(data), encoding='utf-8')
+        r = self.run_check()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('FAIL forwarding pages: ui/registry.json is refused', r.stdout)
+        self.assertNotIn('Traceback', r.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

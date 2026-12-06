@@ -26,7 +26,13 @@ for tool in sorted(b.parent.parent.name for b in root.glob('*/src/build.py')):
 spec = importlib.util.spec_from_file_location('inline_registry', root / 'ui' / 'inline_registry.py')
 registry = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(registry)
-for rel, text in sorted(registry.forward_pages(root).items()):
+try:
+    forward = registry.forward_pages(root)
+except (ValueError, KeyError, TypeError, OSError) as e:
+    failed = True
+    forward = {}
+    print(f'FAIL forwarding pages: ui/registry.json is refused: {e}')
+for rel, text in sorted(forward.items()):
     alias = rel.split('/')[0]
     page = root / rel
     if not page.is_file():
