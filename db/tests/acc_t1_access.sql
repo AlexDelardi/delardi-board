@@ -34,7 +34,7 @@ begin
   d := acc_snapshot('Zz Boss');
   assert d->'me'->>'name' = 'Zz Boss' and (d->'me'->>'logins')::boolean, 'me: ' || (d->'me')::text;
   assert not (acc_snapshot('Zz Peek')->'me'->>'logins')::boolean, 'the login log is its own right';
-  assert jsonb_array_length(d->'rights') = 25 and d->'rights' ? 'can_refund_sales' and d->'rights' ? 'can_manage_access' and d->'rights' ? 'can_view_logins', 'the rights it manages: ' || (d->'rights')::text;
+  assert jsonb_array_length(d->'rights') = 25 and not d->'rights' ? 'can_refund_sales' and d->'rights' ? 'can_edit_performance' and d->'rights' ? 'can_manage_access' and d->'rights' ? 'can_view_logins', 'the rights it manages: ' || (d->'rights')::text;
   select z into p from jsonb_array_elements(d->'people') z where z->>'name' = 'Zz Rep';
   assert p->>'person_id' = v_rep::text and (p->>'active')::boolean and p->>'rep' = 'Zz Rep' and p->>'role' is null
      and (p->'rights'->>'can_view_crm')::boolean and not (p->'rights'->>'can_view_stock')::boolean and (select count(*) from jsonb_object_keys(p->'rights')) = 25, 'a person: ' || p::text;
