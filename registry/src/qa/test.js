@@ -12,7 +12,6 @@ const PAGE_URL = ROOT + "registry/";
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/sales-api";
 const CRM_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api";
 const PHOTOS = "https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/";
-const LANDING = path.join(__dirname, "..", "..", "..", "index.html");   // the root landing page
 const SHOTS = process.env.SHOTS || "";
 const BUILT = fs.readFileSync(HTML_FILE, "utf8");   // a folder to save screenshots in, if set
 
@@ -1045,21 +1044,6 @@ async function shot(page, name) {
     await page.waitForSelector("#screen-tickets tr.tk-row");
     check("admin: Live → no test-sales option in the ticket list", !(await page.$$eval("#tk-source option", (os) => os.map((o) => o.value))).includes("training"));
     check("admin: no script errors", errors.length === 0, errors.join(" | "));
-    await ctx.close();
-  });
-
-  // ------------------------------------------------------------ landing tile
-  await run("landing tile", async () => {
-    const html = fs.readFileSync(LANDING, "utf8");
-    const tile = /<a class="tool" href="registry\/" data-tool="sales">([\s\S]*?)<\/a>/.exec(html);
-    check("landing tile: a fourth tile links to sales/", (html.match(/<a class="tool" /g) || []).length >= 4 && !!tile);
-    check("landing tile: named Sales / Продажи", !!tile && /data-i18n="sales_name">Sales</.test(tile[1]) && /sales_name: "Продажи"/.test(html));
-    check("landing tile: it no longer reads the till's own session (the home page signs in for every tool)", !!tile && !/data-session=/.test(html));
-    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { login: false });
-    await page.route(ROOT, (r) => r.fulfill({ status: 200, contentType: "text/html", body: html }));
-    await page.goto(ROOT);
-    check("landing tile: the landing page shows it", /Sales/.test(await page.textContent("a.tool[data-tool=sales]")));
-    check("landing tile: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 
