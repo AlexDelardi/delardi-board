@@ -1,0 +1,210 @@
+-- Remembered devices for sign-in: a browser that signed in before is known by the SHA-256 of a random marker it keeps
+-- (the fingerprint, 64 hex characters; the marker itself is never stored). A remembered device has its own allowance:
+-- 5 wrong tries in 15 minutes pauses that device, whatever its address.
+--
+-- What counts where (so the three rules never use each other's allowance):
+--   * device rule  : wrong tries that carry this device id.
+--   * address rule : wrong tries from the address that carry NO device id. A remembered device is judged only by its
+--                    own count, so it cannot use up the allowance of a newcomer on the same network, and vice versa.
+--   * outside rule : wrong tries from addresses that are not known, again only tries with no device id.
+-- A remembered device is not stopped by the address or the outside rule.
+-- An unknown, malformed, forgotten or 90-day-unused fingerprint is treated as no device, silently.
+--
+-- The live service calls ses_gate(p_ip) and ses_record(p_try, p_ok) by argument names. Both stay as they are, with the
+-- same answers; the device behaviour is added as ses_gate(p_ip, p_device) (no default, so a one-argument call stays
+-- unambiguous) and ses_settle. Gate and settle take the same advisory lock as before.
+
+alter table public.auth_attempts add column if not exists device_id bigint;   -- no foreign key: a device may be deleted, old tries stay
+create index if not exists auth_attempts_device_idx on public.auth_attempts (device_id, created_at) where device_id is not null;
+
+create table if not exists public.ses_devices (
+  id bigint generated always as identity primary key,
+  marker_hash text not null unique,                       -- 64 lower-case hex characters
+  label text,                                             -- what the browser looked like when first remembered, at most 60 characters
+  name text,                                              -- a name a person may give it later
+  first_seen_at timestamptz not null default now(),
+  last_used_at timestamptz not null default now(),        -- moves on each right sign-in; 90 unused days = gone
+  forgotten_at timestamptz                                -- set when a person asks to forget the device
+);
+alter table public.ses_devices enable row level security;
+revoke all on public.ses_devices from anon, authenticated;
+
+create table if not exists public.ses_device_people (
+  device_id bigint not null references public.ses_devices(id) on delete cascade,
+  person text not null,
+  last_at timestamptz not null,
+  primary key (device_id, person)
+);
+alter table public.ses_device_people enable row level security;
+revoke all on public.ses_device_people from anon, authenticated;
+
+-- One row of settings. outside_limit: wrong tries in 15 minutes from unknown addresses before they are all paused.
+create table if not exists public.ses_settings (
+  one boolean primary key default true check (one),
+  outside_limit int not null default 20 check (outside_limit > 0)
+);
+alter table public.ses_settings enable row level security;
+revoke all on public.ses_settings from anon, authenticated;
+insert into public.ses_settings (one) values (true) on conflict do nothing;
+
+-- The id of the remembered device with this fingerprint: not forgotten, used in the last 90 days. Otherwise null
+-- (also for a null, empty or malformed fingerprint). Upper-case hex is accepted and read as lower case.
+create or replace function public.ses_device_of(p_marker_hash text) returns bigint
+language sql stable security definer set search_path = public as $$
+  select d.id from public.ses_devices d
+   where p_marker_hash ~ '^[0-9a-fA-F]{64}$'
+     and d.marker_hash = lower(p_marker_hash)
+     and d.forgotten_at is null
+     and d.last_used_at > now() - interval '90 days';
+$$;
+revoke execute on function public.ses_device_of(text) from public, anon, authenticated;
+
+-- Wrong tries in the last 15 minutes from addresses that are not known, not counting tries with a device.
+-- With p_upto, only tries up to and including that try id.
+create or replace function public.ses_outside_count(p_upto bigint) returns bigint
+language sql stable security definer set search_path = public as $$
+  select count(*) from public.auth_attempts w
+   where not w.ok and w.device_id is null and w.created_at > now() - interval '15 minutes'
+     and (p_upto is null or w.id <= p_upto)
+     and not public.ses_is_known(w.ip);
+$$;
+revoke execute on function public.ses_outside_count(bigint) from public, anon, authenticated;
+
+-- → {"allowed": false, "scope": "device" | "address" | "outside"} (nothing written), or
+--   {"allowed": true, "try": id, "device": true | false} with the try already stored as a wrong try (with the device id
+--   when the fingerprint is a remembered device). A null or empty address is stored as 'unknown'.
+create or replace function public.ses_gate(p_ip text, p_device text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare a text := coalesce(nullif(p_ip, ''), 'unknown');
+        d bigint;
+        lim int;
+        tid bigint;
+begin
+  perform pg_advisory_xact_lock(hashtext('ses_record'));
+  d := public.ses_device_of(p_device);
+  if d is not null then
+    if (select count(*) from public.auth_attempts
+         where device_id = d and not ok and created_at > now() - interval '15 minutes') >= 5 then
+      return jsonb_build_object('allowed', false, 'scope', 'device');
+    end if;
+  else
+    if a <> 'unknown'
+       and (select count(*) from public.auth_attempts
+             where ip = a and device_id is null and not ok and created_at > now() - interval '15 minutes') >= 5 then
+      return jsonb_build_object('allowed', false, 'scope', 'address');
+    end if;
+    select outside_limit into lim from public.ses_settings;
+    if not public.ses_is_known(a) and public.ses_outside_count(null) >= coalesce(lim, 20) then
+      return jsonb_build_object('allowed', false, 'scope', 'outside');
+    end if;
+  end if;
+  insert into public.auth_attempts (ip, ok, device_id) values (a, false, d) returning id into tid;
+  return jsonb_build_object('allowed', true, 'try', tid, 'device', d is not null);
+end $$;
+revoke execute on function public.ses_gate(text, text) from public, anon, authenticated;
+
+-- The one-argument call the live service makes: same rules for a sender with no device, same answer (no 'device' key).
+create or replace function public.ses_gate(p_ip text) returns jsonb
+language sql security definer set search_path = public as $$
+  select public.ses_gate(p_ip, null) - 'device';
+$$;
+revoke execute on function public.ses_gate(text) from public, anon, authenticated;
+
+-- Settles a try that ses_gate let in (as ses_record did), and remembers devices.
+-- Wrong: the try stays as stored. The notice is written when it is the 5th wrong try of its device (device try) or the
+--   5th from its address / the limit-th from unknown addresses (try with no device), in the window, once.
+-- Right: the try becomes right and its address becomes known. Devices unused for 90 days are deleted first (never the
+--   device of this try). If the try has a device: last_used_at moves and (device, person) is noted. If it has none and
+--   p_new_marker_hash is a 64-hex fingerprint not on the list, a device is created with p_label (cut to 60 characters),
+--   the person is attached, the try carries it, and a new_device notice is written (it names the label, never the
+--   fingerprint). A fingerprint already on the list (even a forgotten one) is not added again.
+-- → {"new_device": true | false}. An unknown id does nothing; a try already settled as right is never changed.
+create or replace function public.ses_settle(p_try bigint, p_ok boolean, p_person text, p_label text, p_new_marker_hash text)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare t public.auth_attempts%rowtype;
+        lim int;
+        lbl text;
+        new_id bigint;
+begin
+  perform pg_advisory_xact_lock(hashtext('ses_record'));
+  select * into t from public.auth_attempts where id = p_try;
+  if not found or t.ok then return jsonb_build_object('new_device', false); end if;
+
+  if p_ok then
+    update public.auth_attempts set ok = true where id = p_try;
+    if t.ip is not null and t.ip <> '' and t.ip <> 'unknown' then
+      insert into public.ses_known_addresses (ip, last_ok_at) values (t.ip, now())
+      on conflict (ip) do update set last_ok_at = excluded.last_ok_at;
+    end if;
+
+    delete from public.ses_devices
+     where last_used_at < now() - interval '90 days' and id is distinct from t.device_id;
+
+    if t.device_id is not null then
+      update public.ses_devices set last_used_at = now() where id = t.device_id;
+      if nullif(p_person, '') is not null then
+        insert into public.ses_device_people (device_id, person, last_at) values (t.device_id, p_person, now())
+        on conflict (device_id, person) do update set last_at = excluded.last_at;
+      end if;
+      return jsonb_build_object('new_device', false);
+    end if;
+
+    if p_new_marker_hash ~ '^[0-9a-fA-F]{64}$' then
+      lbl := left(btrim(coalesce(p_label, '')), 60);
+      insert into public.ses_devices (marker_hash, label) values (lower(p_new_marker_hash), nullif(lbl, ''))
+      on conflict (marker_hash) do nothing returning id into new_id;
+      if new_id is not null then
+        if nullif(p_person, '') is not null then
+          insert into public.ses_device_people (device_id, person, last_at) values (new_id, p_person, now());
+        end if;
+        update public.auth_attempts set device_id = new_id where id = p_try;
+        perform public.sec_notice('new_device',
+          'Signed in on a new device: ' || coalesce(nullif(lbl, ''), 'unnamed') || '.', t.ip, nullif(p_person, ''));
+        return jsonb_build_object('new_device', true);
+      end if;
+    end if;
+    return jsonb_build_object('new_device', false);
+  end if;
+
+  if t.device_id is not null then
+    -- A try with a device is judged by its device only: no address or outside notice.
+    -- Same try settled twice: a device notice written for this address after the try was let in is not repeated.
+    if (select count(*) from public.auth_attempts
+         where device_id = t.device_id and not ok and id <= t.id
+           and created_at > now() - interval '15 minutes') = 5
+       and not exists (select 1 from public.sec_notices
+                        where kind = 'signin_pause_device' and ip is not distinct from t.ip and created_at >= t.created_at) then
+      perform public.sec_notice('signin_pause_device',
+        '5 wrong passcodes on one remembered device; that device is paused for 15 minutes.', t.ip, null);
+    end if;
+    return jsonb_build_object('new_device', false);
+  end if;
+
+  if t.ip <> 'unknown' and (select count(*) from public.auth_attempts
+                             where ip = t.ip and device_id is null and not ok and id <= t.id
+                               and created_at > now() - interval '15 minutes') = 5
+     and not exists (select 1 from public.sec_notices
+                      where kind = 'signin_pause_address' and ip = t.ip and created_at > now() - interval '15 minutes') then
+    perform public.sec_notice('signin_pause_address',
+      '5 wrong passcodes from one address; that address is paused for 15 minutes.', t.ip, null);
+  end if;
+  select outside_limit into lim from public.ses_settings;
+  lim := coalesce(lim, 20);
+  if not public.ses_is_known(t.ip) and public.ses_outside_count(t.id) = lim
+     and not exists (select 1 from public.sec_notices
+                      where kind = 'signin_pause_outside' and created_at > now() - interval '15 minutes') then
+    perform public.sec_notice('signin_pause_outside',
+      lim || ' wrong passcodes from unknown addresses; sign-in from unknown addresses is paused for 15 minutes.', t.ip, null);
+  end if;
+  return jsonb_build_object('new_device', false);
+end $$;
+revoke execute on function public.ses_settle(bigint, boolean, text, text, text) from public, anon, authenticated;
+
+-- The two-argument call the live service makes: same signature and answer (nothing), no person, label or marker.
+create or replace function public.ses_record(p_try bigint, p_ok boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.ses_settle(p_try, p_ok, null, null, null);
+end $$;
+revoke execute on function public.ses_record(bigint, boolean) from public, anon, authenticated;
