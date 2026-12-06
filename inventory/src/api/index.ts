@@ -335,7 +335,7 @@ function rightsOf(u: Record<string, unknown>): Rights {
 }
 
 async function requireStock(token: unknown, need?: Need): Promise<Session> {
-  const s = await sessionOf(token, "stock");
+  const s = await sessionOf(token, "inventory");
   // Rights as they stand now, not as they stood at sign-in.
   const name = s.name;
   const users = await select(

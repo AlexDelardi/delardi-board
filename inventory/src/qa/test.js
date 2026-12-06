@@ -120,11 +120,11 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       !!document.querySelector('meta[name="viewport"]') && /^data:image\/png/.test(document.querySelector('link[rel="icon"]').href)));
     check("gate: nothing behind the card before a passcode", await page.evaluate(() =>
       document.querySelector("#app").textContent.trim() === "" && !document.querySelector("#rows")));
-    check("gate: no session: the page hands over to the home page's sign-in", (await gates(page)).join() === "stock");
+    check("gate: no session: the page hands over to the home page's sign-in", (await gates(page)).join() === "inventory");
     check("gate: the page has no passcode card of its own, and never calls unlock", !(await page.$("#gate")) && !(await page.$("#gate-pass")) && !/gate-pass|type: "password"|class: "gate-card"|["']unlock["']/.test(BUILT) && !mock.calls.some((c) => c.action === "unlock"));
     await login(page, "none");
     await handedOver(page);
-    check("gate: a login without view is handed to the home page too, which tells it, and nothing is drawn", (await gates(page)).join() === "stock" && await page.evaluate(() => S.token === null && document.querySelector("#app").textContent.trim() === "" && !document.querySelector("#rows")));
+    check("gate: a login without view is handed to the home page too, which tells it, and nothing is drawn", (await gates(page)).join() === "inventory" && await page.evaluate(() => S.token === null && document.querySelector("#app").textContent.trim() === "" && !document.querySelector("#rows")));
     await login(page, "demo");
     await settled(page);
     check("gate: a session opens the pieces list", (await rowCount(page)) === 50);
@@ -147,19 +147,23 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       const a = document.querySelector(".kit-head a.kit-brand");
       return !!a && a.getAttribute("href") === "../" && /^data:image\/svg\+xml/.test(a.querySelector("img").src);
     }));
-    check("header: order — wordmark, rule, Stock, spacer, Tools, EN/RU, staff, Lock", await page.evaluate(() => {
+    check("header: order — wordmark, rule, Inventory, spacer, Tools, EN/RU, staff, Lock", await page.evaluate(() => {
       const h = document.querySelector(".kit-head");
       const kids = [...h.children].map((n) => n.matches("a.kit-brand") ? "brand" : n.matches(".kit-rule") ? "rule" : n.matches(".kit-tool") ? "tool"
         : n.matches(".kit-spacer") ? "spacer" : n.matches("[data-kit-menu]") ? "tools" : n.matches(".kit-lang") ? "lang"
         : n.matches(".kit-staff") ? "staff" : n.matches("button.kit-hbtn") ? "lock:" + n.textContent.trim() : "?");
       return kids.join() === "brand,rule,tool,spacer,tools,lang,staff,lock:Lock" &&
-        h.querySelector(".kit-tool").textContent === "Stock" && h.querySelector(".kit-staff").textContent === "Stock Manager";
+        h.querySelector(".kit-tool").textContent === "Inventory Management" && h.querySelector(".kit-staff").textContent === "Stock Manager";
     }));
     await page.click(".kit-head [data-kit-menu] > button");
     const items = await page.$$eval(".kit-head .kit-menu li", (ls) => ls.map((l) => l.textContent.trim()));
     const current = await page.$$eval(".kit-head .kit-menu [aria-current=page]", (ns) => ns.map((n) => n.textContent.trim()));
-    check("header: Tools lists 6 tools, Stock current (not a link)", items.join() === "Sales,Stock,Clients,Catalogue,Tasks,Performance" &&
-      current.join() === "Stock" && !(await page.$(".kit-menu a[href='../inventory/']")), items.join() + " / " + current.join());
+    check("header: Tools lists the registry's tools, Inventory current (not a link)", items.join() === "Registry,Inventory,CRM,Catalogue,Tasks,Performance,Access" &&
+      current.join() === "Inventory" && !(await page.$(".kit-menu a[href='../inventory/']")), items.join() + " / " + current.join());
+    check("name: the tab title is the full name, the nav is named by it", await page.title() === "Inventory Management" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Inventory Management");
+    await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(100);
+    check("name: the short name on a phone (390 px)", (await page.textContent(".kit-tool")) === "Inventory");
+    await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(100);
     check("header: EN/RU pair, EN pressed", await page.evaluate(() =>
       [...document.querySelectorAll(".kit-head .kit-lang .kit-hbtn")].map((b) => b.textContent + ":" + b.getAttribute("aria-pressed")).join() === "EN:true,RU:false"));
     // tabs
@@ -475,7 +479,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click(".kit-lang .kit-hbtn[lang=ru]");
     await settled(page);
     check("RU: the html lang is ru", await page.evaluate(() => document.documentElement.lang === "ru"));
-    check("RU: header Склад, Инструменты, Заблокировать", norm(await page.textContent(".kit-tool")) === "Склад" &&
+    check("RU: header Склад, Инструменты, Заблокировать", norm(await page.textContent(".kit-tool")) === "Склад" && (await page.title()) === "Склад" &&
       norm(await page.textContent(".kit-head [data-kit-menu] > button")) === "Инструменты" &&
       norm(await page.textContent(".kit-head > button.kit-hbtn")) === "Заблокировать");
     const tabs = await page.$$eval(".kit-tabs .kit-tab", (ns) => ns.map((n) => n.textContent.trim()));
@@ -497,7 +501,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       norm(await page.textContent("#pg-prev")) === "Назад" && norm(await page.textContent("#pg-next")) === "Далее");
     check("RU: the filter labels", await page.evaluate(() => [...document.querySelectorAll(".filters .lbl")].map((n) => n.textContent.trim()).join()) ===
       "Поиск,Статус,Бренд,Категория,Цена от,Цена до");
-    check("RU: the title", await page.evaluate(() => document.title === "Delardi Склад"));
+    check("RU: the title", await page.evaluate(() => document.title === "Склад"));
     check("RU: fmtDate and money", await page.evaluate(() => fmtDate("2026-11-16T09:05:00Z") === "16 ноя 2026" &&
       fmtDate("2026-11-16T20:30:00Z") === "17 ноя 2026" && fmtMoney(31500000) === "31 500 000 сум"));
     await page.click(".kit-lang .kit-hbtn[lang=en]");
@@ -533,13 +537,13 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.evaluate(() => history.replaceState(null, "", "#/piece/zz1"));
     await page.click(".kit-head > button.kit-hbtn");
     await handedOver(page);
-    check("stock: pressing Lock hands over without the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=stock", await page.evaluate(() => window.__targets));
+    check("inventory: pressing Lock hands over without the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=inventory", await page.evaluate(() => window.__targets));
     await ctx.close();
     ({ ctx, page } = await setup(browser, { width: 1280, height: 800 }));
     await settled(page);
     await page.evaluate(() => { history.replaceState(null, "", "#/piece/zz1"); lockDown(); });
     await handedOver(page);
-    check("stock: the idle lock and a refused session keep the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=stock#at=%23%2Fpiece%2Fzz1", await page.evaluate(() => window.__targets));
+    check("inventory: the idle lock and a refused session keep the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=inventory#at=%23%2Fpiece%2Fzz1", await page.evaluate(() => window.__targets));
     await ctx.close();
   });
 
@@ -555,7 +559,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     });
     await page.$eval(".kit-head > button.kit-hbtn", (b) => b.click());   // the dialog's scrim covers the header
     await handedOver(page);
-    check("lock: Lock says so and hands over to the home page", /Locked/.test(await page.textContent("#toast")) && (await gates(page)).join() === "stock");
+    check("lock: Lock says so and hands over to the home page", /Locked/.test(await page.textContent("#toast")) && (await gates(page)).join() === "inventory");
     check("lock: the Tools menu is closed and its listeners dropped", await page.evaluate(() => kitOpenMenus.length === 0 &&
       ![...document.querySelectorAll(".kit-menu")].some((m) => !m.hidden)));
     check("lock: panels and dialogs are removed", !(await page.$(".panel-wrap")) && !(await page.$(".modal-wrap")));
@@ -570,7 +574,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     mock.expireAll();
     await page.selectOption("#f-brand", "Zz Jeweller");
     await page.waitForFunction(() => S.locked);
-    check("lock: a 401 from the API locks the page and hands over to the home page", (await gates(page)).join() === "stock" && await page.evaluate(() => S.token === null));
+    check("lock: a 401 from the API locks the page and hands over to the home page", (await gates(page)).join() === "inventory" && await page.evaluate(() => S.token === null));
     check("lock: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -580,7 +584,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await settled(page);
     await page.clock.fastForward(16 * 60 * 1000);
     await page.waitForFunction(() => S.locked, null, { timeout: 5000 });
-    check("idle: a touch device locks after 15 minutes without use, and hands over to the home page", (await gates(page)).join() === "stock");
+    check("idle: a touch device locks after 15 minutes without use, and hands over to the home page", (await gates(page)).join() === "inventory");
     await ctx.close();
   });
 
@@ -644,7 +648,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       client: n.querySelector("a.b-client") && n.querySelector("a.b-client").getAttribute("href"), ticket: n.querySelector("a.ev-ticket") && n.querySelector("a.ev-ticket").getAttribute("href") })));
     check("buyers: a section with the count across the design", /Sold 7 times/.test(norm(await page.textContent("#pc-buyers"))) && /this design, all colours/.test(norm(await page.textContent("#pc-buyers"))), norm(await page.textContent("#pc-buyers")));
     check("buyers: five shown first, newest first, the return on its own line", bl.length === 5 && /Return/.test(bl[0].t) && /Test Client One/.test(bl[1].t) && /Test Owner Family/.test(bl[2].t), JSON.stringify(bl.map((x) => x.t)));
-    check("buyers: the client opens in CRM, the ticket in Sales", bl[1].client === "../crm/#CL-T-1" && bl[1].ticket === "../registry/#/ticket/40000000-0000-4000-8000-000000000001", JSON.stringify(bl[1]));
+    check("buyers: the client opens in CRM, the ticket in the Registry", bl[1].client === "../crm/#CL-T-1" && bl[1].ticket === "../registry/#/ticket/40000000-0000-4000-8000-000000000001", JSON.stringify(bl[1]));
     check("buyers: the line for this very piece is marked, with size, serial and seller", /mine/.test(bl[1].cls) && /This piece/.test(bl[1].t) && /size 54/.test(bl[1].t) && bl[1].t.includes(sp.serial) && /Seller A\./.test(bl[1].t), bl[1].t);
     check("buyers: a related party and a quantity are marked", /Related party/.test(bl[2].t) && /2 pcs/.test(bl[2].t), bl[2].t);
     await page.click("#pc-buyers-more");
