@@ -16,6 +16,7 @@ import re
 
 _WORD = re.compile(r'[A-Za-z0-9_$]|[^\x00-\x7f]')
 _HEADERS = {'if', 'while', 'for', 'with'}
+_EXPR_WORDS = {'return', 'typeof', 'yield', 'await', 'void', 'throw', 'delete', 'in', 'of', 'instanceof', 'new'}
 _BLOCK_WORDS = {'else', 'do', 'try', 'finally'}
 _KEYWORDS = {'return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'throw', 'new', 'else', 'do', 'yield', 'await', 'instanceof'}
 
@@ -237,12 +238,14 @@ def _scan(src: str, js: bool) -> str:
                 continue
             if js and c == '{':
                 depth += 1
-                if prev == ')' or last_tok == '=>':
-                    kind = 'amb'
-                elif prev in ('', ';', '{', '}') or (prev == 'a' and prev_word in _BLOCK_WORDS):
+                if prev in ('', ';') or (prev == 'a' and prev_word in _BLOCK_WORDS):
                     kind = 'stmt'
-                else:
+                elif prev in '(,=[?!&|+-*%<>~^' and last_tok != '=>' and prev != '':
+                    kind = 'obj'                    # only where an expression must start
+                elif prev == 'a' and prev_word in _EXPR_WORDS:
                     kind = 'obj'
+                else:
+                    kind = 'amb'                    # after ")", ":", "=>", a name or a "}": a block is possible
                 braces.append(kind)
                 emit(c)
                 i += 1

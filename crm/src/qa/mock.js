@@ -5,9 +5,9 @@
 const TOKEN = "d".repeat(64), TOKEN_VIEW = "v".repeat(64), TOKEN_REP = "r".repeat(64), TOKEN_MANAGER = "m".repeat(64);
 // v12: sales people are shown by name, former ones kept and marked as left.
 const reps = [
-  { label: "Nodira T.", active: false }, { label: "Sevara U.", active: false },
-  { label: "Feruza V.", active: false }, { label: "Shahnoza X.", active: false },
-  { label: "Bekzod Y.", active: false }, { label: "Oydin Z.", active: false },
+  { label: "Zz Former 1", active: false }, { label: "Zz Former 2", active: false },
+  { label: "Zz Former 3", active: false }, { label: "Zz Former 4", active: false },
+  { label: "Zz Former 5", active: false }, { label: "Zz Former 6", active: false },
   { label: "Zz Rep A.", active: true }, { label: "Zz Rep B.", active: true },
   { label: "Shared (store)", active: true },
 ];

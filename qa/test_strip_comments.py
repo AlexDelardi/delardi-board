@@ -107,5 +107,24 @@ class Round1(unittest.TestCase):
         self.assertEqual(strip_css(src), "a{background:url(x/*y*/z)}\nb{background:url('p/*q*/r') }\n")
 
 
+class Round2(unittest.TestCase):
+    def keeps(self, src):
+        self.assertEqual(strip_js(src), src)
+
+    def test_regex_after_block_in_case_label_and_asi(self):
+        self.keeps("switch(k){ case 1: {} /[//]/.test(s); y = 2; }\n")
+        self.keeps("lbl: {} /[//]/.test(s); y = 2;\n")
+        self.keeps("x = 1\n{}\n/[//]/.test(s); y = 2;\n")
+
+    def test_regex_directly_after_if_block(self):
+        self.keeps("if (a) { b(); } /x\\//.test(s); k = 1;\n")
+        self.keeps("if (a) {} /[//]/.test(s); k = 1;\n")
+
+    def test_object_in_expression_position_still_works(self):
+        out = strip_js("a = b ? {} / 2 : 1 // c\n")
+        self.assertTrue(out.startswith("a = b ? {} / 2 : 1"))
+        self.assertEqual(strip_js("y = ({a: 1}) / 2; z = 'p//q'; // c\n"), "y = ({a: 1}) / 2; z = 'p//q';\n")
+
+
 if __name__ == '__main__':
     unittest.main()

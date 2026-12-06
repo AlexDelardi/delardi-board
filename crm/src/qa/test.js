@@ -281,7 +281,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
     const names = await page.$$eval("#filters select[data-key=owner] option", (os) => os.map((o) => o.textContent));
     await page.keyboard.press("Escape");
     check("names: the owner filter offers people, not labels", names.includes("Zz Rep A.") && names.includes("Zz Rep B.") && !names.some((n) => /Sales rep/.test(n)), names.join("|"));
-    check("names: a former seller is marked as left", names.some((n) => /Shahnoza X\. \(left\)/.test(n)), names.join("|"));
+    check("names: a former seller is marked as left", names.some((n) => /Zz Former 4 \(left\)/.test(n)), names.join("|"));
     const row = await page.textContent("table.clients tbody tr:first-child");
     check("names: the list shows the owner by name", /Zz Rep|Shared/.test(row), row);
     // the card

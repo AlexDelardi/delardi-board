@@ -75,11 +75,13 @@ _DIGRAPHS = {'sh': ['ш'], 'ch': ['ч'], 'kh': ['х'], 'zh': ['ж'], 'ts': ['ц'
 _SINGLE = {'a': ['а'], 'b': ['б'], 'c': ['к', 'с', 'ц'], 'd': ['д'], 'e': ['е', 'э'], 'f': ['ф'], 'g': ['г'], 'h': ['х', ''],
            'i': ['и', 'ы'], 'j': ['дж', 'ж', 'й'], 'k': ['к'], 'l': ['л'], 'm': ['м'], 'n': ['н'], 'o': ['о'], 'p': ['п'],
            'q': ['к'], 'r': ['р'], 's': ['с'], 't': ['т'], 'u': ['у'], 'v': ['в'], 'w': ['в'], 'x': ['кс'], 'y': ['й', 'и', 'ы'], 'z': ['з']}
-_MAX_FORMS = 200
+_MAX_FORMS = 5000       # spellings kept per word; if a word ever needs more, check() prints a warning
 
 
-def _cyrillic_forms(word: str) -> set:
+def _cyrillic_forms(word: str):
+    """The Russian spellings of `word` and whether the list had to be cut at _MAX_FORMS."""
     forms = {''}
+    cut = False
     i = 0
     while i < len(word):
         ch = word[i]
@@ -90,21 +92,23 @@ def _cyrillic_forms(word: str) -> set:
             options = _DIGRAPHS[word[i:i + 2]]
             i += 2
         else:
-            options = _SINGLE.get(ch, [ch])
+            options = list(_SINGLE.get(ch, [ch]))
+            if ch == 'l' and word[i + 1:i + 2] not in tuple('aeiouy'):      # a soft sign before a consonant or at the end
+                options.append('ль')
             i += 1
         forms = {f + o for f in forms for o in options}
         if len(forms) > _MAX_FORMS:
             forms = set(sorted(forms)[:_MAX_FORMS])
-    if word.endswith('l'):
-        forms |= {f + 'ь' for f in forms}
-    return {f for f in forms if len(f) >= 3}
+            cut = True
+    return {f for f in forms if len(f) >= 3}, cut
 
 
 class _Word:
     def __init__(self, num: int, word: str):
         self.num = num
         self.word = word
-        forms = sorted(_cyrillic_forms(word), key=len, reverse=True)
+        forms, self.cut = _cyrillic_forms(word)
+        forms = sorted(forms, key=len, reverse=True)
         self.cyr = re.compile(r'(?<![^\W\d_])(?:' + '|'.join(re.escape(f) for f in forms) + r')[а-яё]{0,3}(?![^\W\d_])', re.I) if forms else None
         self.latin = re.compile(re.escape(word), re.I)
 
@@ -148,7 +152,7 @@ def _bad_v6(m) -> bool:
     return not (addr == ipaddress.IPv6Address('::1') or addr == ipaddress.IPv6Address('::') or addr in DOC_V6)
 
 
-_LONG_TOKEN = re.compile(r'[A-Za-z0-9+/=]{40,}')
+_DATA_URI = re.compile(r'base64,[A-Za-z0-9+/=]{20,}')
 WARNINGS: list = []
 
 
@@ -160,6 +164,9 @@ def check(root, words_file: Optional[str] = None, applied=None) -> list:
     applied = _load_applied() if applied is None else set(applied)
     findings = []
     WARNINGS.clear()
+    for w in words:
+        if w.cut:
+            WARNINGS.append(Finding('word list', 0, f'spellings of word {w.num} cut at {_MAX_FORMS}, some Cyrillic forms are not checked'))
     for dirpath, dirnames, filenames in os.walk(root):
         rel_dir = pathlib.Path(dirpath).relative_to(root).as_posix()
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and (rel_dir == '.' and d or rel_dir + '/' + d) not in SKIP_PATHS)
@@ -193,7 +200,7 @@ def check(root, words_file: Optional[str] = None, applied=None) -> list:
                 if shapes and any(_bad_email(m) for m in EMAIL.finditer(line)):
                     findings.append(Finding(rel, n, 'email'))
                 if not exempt and words:
-                    bare = _LONG_TOKEN.sub(' ', line)       # base64 data and hashes hold letter runs by chance
+                    bare = _DATA_URI.sub('base64,', line)    # the payload of a data URI holds letter runs by chance; nothing else is blanked
                     for w in words:
                         if w.hits(bare):
                             findings.append(Finding(rel, n, f'word {w.num}'))

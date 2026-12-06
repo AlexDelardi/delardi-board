@@ -785,7 +785,7 @@ async function shot(page, name) {
     await page.waitForSelector("#addwrap #add-name");
     check("add client: the CRM add-client form opens", /Add a client/.test(await page.textContent("#addwrap")));
     const owners = await page.$$eval("#add-owner option", (os) => os.map((o) => o.value));
-    check("add client: the owner choice lists the CRM reps", owners.includes("Zz Rep A.") && owners.includes("Shared (store)") && !owners.includes("Nodira T."), owners.join(","));
+    check("add client: the owner choice lists the CRM reps", owners.includes("Zz Rep A.") && owners.includes("Shared (store)") && !owners.includes("Zz Former 1"), owners.join(","));
     await page.fill("#add-name", "Новикова Елена Петровна");
     await page.click("#addwrap form button[type=submit]");
     await page.waitForSelector("#addwrap", { state: "detached" });

@@ -114,10 +114,26 @@ class PublicCheck(unittest.TestCase):
         self.put('a.js', 'getZorbakName()\nzorbak_name\nZORBAK_NAME\nuser.zorbakId\nxzorbak\nzorbakian\nunzorbak2\n')
         self.assertEqual([n for _, n, _ in self.kinds(w)], [1, 2, 3, 4])
 
-    def test_long_data_tokens_are_not_read_as_words(self):
+    def test_data_uri_payload_is_not_read_as_words_but_long_urls_are(self):
         w = self.words_file('zorbak\n')
-        self.put('a.html', 'src="data:image/png;base64,' + 'Qx9fK2' * 3 + 'ZorbakQ' + 'm4Tz8w' * 8 + '" ok\nZorbak here\n')
-        self.assertEqual(self.kinds(w), [('a.html', 2, 'word 1')])
+        self.put('a.html', 'src="data:image/png;base64,' + 'Qx9fK2' * 3 + 'ZorbakQ' + 'm4Tz8w' * 8 + '" ok\nZorbak here\n'
+                 + 'https://x.test/' + 'a' * 30 + '/zorbak/' + 'b' * 30 + '\n' + 'thisIsAVeryLongIdentifierNameWithZorbakInsideItAndMore\n')
+        self.assertEqual(self.kinds(w), [('a.html', 2, 'word 1'), ('a.html', 3, 'word 1'), ('a.html', 4, 'word 1')])
+
+    def test_soft_sign_inside_a_word(self):
+        w = self.words_file('zolbak\n')
+        self.put('a.txt', 'Зольбак и Золбак и Зольбаку\nпросто текст\n')
+        self.assertEqual(self.kinds(w), [('a.txt', 1, 'word 1')])
+
+    def test_cut_spelling_list_is_reported(self):
+        w = self.words_file('cicicicicici\n')
+        old = pc._MAX_FORMS
+        pc._MAX_FORMS = 10
+        try:
+            pc.check(self.root, w)
+            self.assertEqual([x.kind for x in pc.WARNINGS if x.path == 'word list'], ['spellings of word 1 cut at 10, some Cyrillic forms are not checked'])
+        finally:
+            pc._MAX_FORMS = old
 
     def test_words_in_file_names(self):
         w = self.words_file('zorbak\n')

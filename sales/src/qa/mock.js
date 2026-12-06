@@ -441,7 +441,7 @@ function handle(body) {
    rep labels are crm/src/qa/mock.js's.
    ========================================================================= */
 const CRM_REPS = [
-  { label: "Nodira T.", active: false }, { label: "Zz Rep A.", active: true }, { label: "Zz Rep B.", active: true },
+  { label: "Zz Former 1", active: false }, { label: "Zz Rep A.", active: true }, { label: "Zz Rep B.", active: true },
   { label: "Shared (store)", active: true },
 ];
 const CRM_USERS = { demo: { name: "Till Manager", can_edit: true, rep: null }, rep: { name: "Zz Rep A.", can_edit: true, rep: "Zz Rep A." } };
