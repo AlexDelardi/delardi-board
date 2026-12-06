@@ -13,6 +13,8 @@ begin
   -- rights: Alex only
   assert (select can_view_performance from board_users where name = 'Alex') and (select count(*) from board_users where can_view_performance) = 1, 'only Alex opens Performance';
   assert ops_has_right('Alex', 'view_performance'), 'the right is readable';
+  -- since dev_2 the database also needs Edit Performance to save or mark (tested in dev_t5_perf_edit)
+  update board_users set can_edit_performance = true where name = 'Alex';
   assert (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'editor_sessions' and column_name = 'can_use_perf') = 1, 'session flag';
 
   insert into crm_clients(client_id, record_type, name_colibri) values

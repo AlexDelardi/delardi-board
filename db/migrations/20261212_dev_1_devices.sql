@@ -1,3 +1,6 @@
+-- Wait at most 5 seconds for a lock (applied as one transaction): if it fails on a lock, nothing is changed; run it again.
+set local lock_timeout = '5s';
+
 -- Remembered devices for sign-in: a browser that signed in before is known by the SHA-256 of a random marker it keeps
 -- (the fingerprint, 64 hex characters; the marker itself is never stored). A remembered device has its own allowance:
 -- 5 wrong tries in 15 minutes pauses that device, whatever its address.
@@ -7,11 +10,14 @@
 --   * address rule : wrong tries from the address that carry NO device id. A remembered device is judged only by its
 --                    own count, so it cannot use up the allowance of a newcomer on the same network, and vice versa.
 --   * outside rule : wrong tries from addresses that are not known, again only tries with no device id.
---   * shared rule : all devices first signed in by the same person share one allowance of 40 wrong tries in 15 minutes
---                    (forgotten ones, and ones unused for 90 days, still count while their rows or tries exist), so a
---                    person who knows one passcode cannot get fresh tries by signing in again to make a new device.
---                    A device with no known creator has only its own rule. When the shared allowance is used up, every
---                    device of that person is paused until the oldest of those tries is 15 minutes old.
+--   * shared rule : the devices a person first signed in on in the last 24 hours (first_seen_at) share one allowance
+--                    of 40 wrong tries in 15 minutes (forgotten ones, and ones unused for 90 days, still count while
+--                    their rows or tries exist), so a person who knows one passcode cannot get fresh tries by signing
+--                    in again to make new devices. When it is used up, those young devices are paused until the oldest
+--                    of those tries is 15 minutes old. A device older than 24 hours is outside this rule (its tries do
+--                    not count, and it is not paused by it): it has only its own 5-in-15-minutes rule, so one person's
+--                    passcode cannot pause a shared browser such as the till that others use. A device with no known
+--                    creator has only its own rule.
 -- A remembered device is not stopped by the address or the outside rule.
 -- An unknown, malformed, forgotten or 90-day-unused fingerprint is treated as no device, silently.
 --
@@ -87,6 +93,20 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.ses_outside_count(bigint) from public, anon, authenticated;
 
+-- The shared rule's count for device p_dev: wrong tries in the last 15 minutes on all devices its creator first signed
+-- in on in the last 24 hours (forgotten ones included). Null when the rule does not apply to p_dev: no known creator,
+-- or p_dev itself first seen more than 24 hours ago. With p_upto, only tries up to and including that try id.
+create or replace function public.ses_young_wrong_count(p_dev bigint, p_upto bigint) returns bigint
+language sql stable security definer set search_path = public as $$
+  select (select count(*) from public.auth_attempts w join public.ses_devices x on x.id = w.device_id
+           where x.created_by = d.created_by and x.first_seen_at > now() - interval '24 hours'
+             and not w.ok and w.created_at > now() - interval '15 minutes'
+             and (p_upto is null or w.id <= p_upto))
+    from public.ses_devices d
+   where d.id = p_dev and d.created_by is not null and d.first_seen_at > now() - interval '24 hours';
+$$;
+revoke execute on function public.ses_young_wrong_count(bigint, bigint) from public, anon, authenticated;
+
 -- → {"allowed": false, "scope": "device" | "address" | "outside"} (nothing written), or
 --   {"allowed": true, "try": id, "device": true | false} with the try already stored as a wrong try (with the device id
 --   when the fingerprint is a remembered device). A null or empty address is stored as 'unknown'.
@@ -104,9 +124,8 @@ begin
          where device_id = d and not ok and created_at > now() - interval '15 minutes') >= 5 then
       return jsonb_build_object('allowed', false, 'scope', 'device');
     end if;
-    if (select count(*) from public.auth_attempts w join public.ses_devices x on x.id = w.device_id
-         where x.created_by = (select created_by from public.ses_devices where id = d)
-           and not w.ok and w.created_at > now() - interval '15 minutes') >= 40 then
+    -- The shared rule, only for a device first seen in the last 24 hours (see the top of this file).
+    if public.ses_young_wrong_count(d, null) >= 40 then
       return jsonb_build_object('allowed', false, 'scope', 'device');
     end if;
   else
@@ -139,9 +158,12 @@ revoke execute on function public.ses_gate(text) from public, anon, authenticate
 -- Right: the try becomes right and its address becomes known. Devices unused for 90 days are deleted first (never the
 --   device of this try). If the try has a device: last_used_at moves and (device, person) is noted. If it has none and
 --   p_new_marker_hash is a 64-hex fingerprint not on the list, a device is created with p_label (cut to 60 characters),
---   the person is attached, the try carries it, the person's other live devices beyond 8 are forgotten (least recently
---   used first), and a new_device notice is written (it names the label, never the
+--   the person is attached, the try carries it, and a new_device notice is written (it names the label, never the
 --   fingerprint). A fingerprint already on the list (even a forgotten one) is not added again.
+--   At most 8 live devices per creator: when the person already has 8, the least recently used of them on which nobody
+--   but that person has signed in (ses_device_people) is forgotten first; if every one of the 8 is shared with someone
+--   else, no device is created at all (the sign-in is still right, the answer is new_device false), so one person can
+--   never un-remember a browser that others use.
 -- → {"new_device": true | false}. An unknown id does nothing; a try already settled as right is never changed.
 create or replace function public.ses_settle(p_try bigint, p_ok boolean, p_person text, p_label text, p_new_marker_hash text)
 returns jsonb
@@ -186,23 +208,28 @@ begin
       return jsonb_build_object('new_device', false);
     end if;
 
-    if p_new_marker_hash ~ '^[0-9a-fA-F]{64}$' then
+    if p_new_marker_hash ~ '^[0-9a-fA-F]{64}$'
+       and not exists (select 1 from public.ses_devices where marker_hash = lower(p_new_marker_hash)) then
+      -- At most 8 live devices per creator (see above): make room first, or remember nothing.
+      if nullif(p_person, '') is not null
+         and (select count(*) from public.ses_devices
+               where created_by = p_person and forgotten_at is null
+                 and last_used_at > now() - interval '90 days') >= 8 then
+        update public.ses_devices set forgotten_at = now()
+         where id = (select x.id from public.ses_devices x
+                      where x.created_by = p_person and x.forgotten_at is null
+                        and x.last_used_at > now() - interval '90 days'
+                        and not exists (select 1 from public.ses_device_people p
+                                         where p.device_id = x.id and p.person <> p_person)
+                      order by x.last_used_at, x.id
+                      limit 1);
+        if not found then return jsonb_build_object('new_device', false); end if;
+      end if;
       lbl := left(btrim(coalesce(p_label, '')), 60);
       insert into public.ses_devices (marker_hash, label, created_by)
       values (lower(p_new_marker_hash), nullif(lbl, ''), nullif(p_person, ''))
       on conflict (marker_hash) do nothing returning id into new_id;
       if new_id is not null then
-        -- At most 8 live devices per creator: the least recently used of the others is forgotten.
-        if nullif(p_person, '') is not null then
-          update public.ses_devices set forgotten_at = now()
-           where id in (select id from public.ses_devices
-                         where created_by = p_person and forgotten_at is null and id <> new_id
-                           and last_used_at > now() - interval '90 days'
-                         order by last_used_at, id
-                         limit greatest((select count(*) from public.ses_devices
-                                          where created_by = p_person and forgotten_at is null
-                                            and last_used_at > now() - interval '90 days') - 8, 0));
-        end if;
         if nullif(p_person, '') is not null then
           insert into public.ses_device_people (device_id, person, last_at) values (new_id, p_person, now());
         end if;
@@ -227,17 +254,15 @@ begin
                         where kind = 'signin_pause_device' and body = msg and created_at > now() - interval '15 minutes') then
       perform public.sec_notice('signin_pause_device', msg, t.ip, null);
     end if;
-    -- The person's shared allowance: 40 or more wrong tries on all devices they created, once per 15 minutes.
+    -- The person's shared allowance (devices first seen in the last 24 hours only; null for an older device):
+    -- 40 or more wrong tries, its own kind of notice, once per 15 minutes per person.
     creator := (select created_by from public.ses_devices where id = t.device_id);
-    if creator is not null
-       and (select count(*) from public.auth_attempts w join public.ses_devices x on x.id = w.device_id
-             where x.created_by = creator and not w.ok and w.id <= t.id
-               and w.created_at > now() - interval '15 minutes') >= 40
+    if public.ses_young_wrong_count(t.device_id, t.id) >= 40
        and not exists (select 1 from public.sec_notices
-                        where kind = 'signin_pause_device' and person = creator
-                          and body like '40 wrong passcodes across%' and created_at > now() - interval '15 minutes') then
-      perform public.sec_notice('signin_pause_device',
-        '40 wrong passcodes across the devices first signed in by one person; those devices are paused for 15 minutes.',
+                        where kind = 'signin_pause_person' and person = creator
+                          and created_at > now() - interval '15 minutes') then
+      perform public.sec_notice('signin_pause_person',
+        '40 wrong passcodes across the devices one person first signed in on in the last 24 hours; those devices are paused for 15 minutes.',
         t.ip, creator);
     end if;
     return jsonb_build_object('new_device', false);

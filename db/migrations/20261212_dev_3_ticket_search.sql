@@ -1,3 +1,6 @@
+-- Wait at most 5 seconds for a lock (applied as one transaction): if it fails on a lock, nothing is changed; run it again.
+set local lock_timeout = '5s';
+
 -- Till: ticket search that does not match the client's name for a person without the CRM view right.
 -- pos_ticket_find is pos_ticket_list plus p_match_client. With false, the search text is not compared with the client's
 -- CRM name or Colibri's raw client text (so a client's name finds exactly what a random string finds), and client_name

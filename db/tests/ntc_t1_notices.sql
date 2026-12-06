@@ -67,22 +67,7 @@ begin
   -- the Edit Performance right
   assert exists (select 1 from information_schema.columns where table_name = 'board_users' and column_name = 'can_edit_performance' and is_nullable = 'NO'), 'the column';
   assert not (select can_edit_performance from board_users where name = 'Zz Rep'), 'default off';
-  -- the migration's backfill function: active managers who already see Performance, nobody else; view is never granted
-  insert into board_users(name, signin_hash, active, can_manage_access, can_view_performance) values
-    ('Zz Mgr View',   'zz-hash-n1-4', true,  true,  true),
-    ('Zz Mgr NoView', 'zz-hash-n1-5', true,  true,  false),
-    ('Zz Mgr Off',    'zz-hash-n1-6', false, true,  true),
-    ('Zz Plain View', 'zz-hash-n1-7', true,  false, true);
-  assert not has_function_privilege('anon', 'public.acc_backfill_edit_performance()', 'execute')
-     and not has_function_privilege('authenticated', 'public.acc_backfill_edit_performance()', 'execute'), 'backfill closed to the page';
-  update board_users set can_edit_performance = false;
-  perform acc_backfill_edit_performance();
-  assert (select can_edit_performance from board_users where name = 'Zz Mgr View'), 'backfill: a manager with view gets edit';
-  assert not (select can_edit_performance from board_users where name = 'Zz Mgr NoView'), 'a manager without view does not';
-  assert not (select can_edit_performance from board_users where name = 'Zz Mgr Off'), 'an inactive manager does not';
-  assert not (select can_edit_performance from board_users where name = 'Zz Plain View'), 'a non-manager with view does not';
-  assert not (select can_view_performance from board_users where name = 'Zz Mgr NoView'), 'view is never granted';
-  update board_users set can_edit_performance = false;
+  -- the backfill itself is tested by running the migration file: dev_t6_backfill.sql
 
   -- the table check: edit without view cannot be stored by any path
   begin update board_users set can_edit_performance = true where name = 'Zz Rep'; e := null; exception when check_violation then e := 'check'; end;

@@ -346,7 +346,8 @@ begin
   assert (select count(distinct body) from sec_notices where kind = 'signin_pause_device') = 2, '(s) the notices differ by device number';
   assert (select count(*) from sec_notices where body like '%' || pg_temp.fp(71) || '%' or body like '%' || pg_temp.fp(72) || '%') = 0, '(s) no fingerprint in notices';
 
-  -- (t) one allowance per creator: 40 wrong tries across all devices a person created, forgotten ones included.
+  -- (t) one allowance per creator: 40 wrong tries across all devices a person created in the last 24 hours, forgotten
+  -- ones included (dev_t4 covers older and shared devices).
   delete from auth_attempts; delete from sec_notices; delete from ses_known_addresses; delete from ses_devices;
   for i in 81..88 loop perform pg_temp.right('203.0.113.' || (i + 100), pg_temp.fp(i), 'Zz Anna', 'Zz Phone ' || i); end loop;
   perform pg_temp.right('203.0.113.230', pg_temp.fp(91), 'Zz Boris', 'Zz Tablet');
@@ -355,10 +356,10 @@ begin
   for i in 81..88 loop
     for j in 1..5 loop perform pg_temp.wrong('203.0.113.232', pg_temp.fp(i)); end loop;
   end loop;
-  assert (select count(*) from sec_notices where kind = 'signin_pause_device' and person = 'Zz Anna') = 1, '(t) one shared-allowance notice at the 40th wrong try';
-  assert (select body from sec_notices where person = 'Zz Anna' and kind = 'signin_pause_device')
-    = '40 wrong passcodes across the devices first signed in by one person; those devices are paused for 15 minutes.', '(t) shared notice text';
-  assert (select count(*) from sec_notices where kind = 'signin_pause_device') = 9, '(t) 8 per-device notices and one shared';
+  assert (select count(*) from sec_notices where kind = 'signin_pause_person' and person = 'Zz Anna') = 1, '(t) one shared-allowance notice at the 40th wrong try';
+  assert (select body from sec_notices where person = 'Zz Anna' and kind = 'signin_pause_person')
+    = '40 wrong passcodes across the devices one person first signed in on in the last 24 hours; those devices are paused for 15 minutes.', '(t) shared notice text';
+  assert (select count(*) from sec_notices where kind = 'signin_pause_device') = 8, '(t) 8 per-device notices';
   assert (select count(*) from sec_notices where body like '%' || pg_temp.fp(81) || '%') = 0, '(t) no fingerprint in notices';
   -- a 9th device made by the same person (forgets the least recently used of the first 8)
   r := pg_temp.right('203.0.113.233', pg_temp.fp(89), 'Zz Anna', 'Zz Phone 89');
@@ -379,10 +380,10 @@ begin
   assert (select count(*) from sec_notices where person = 'Zz Anna') = 0, '(t) no shared notice below 40';
 
   -- (l) nothing here is open to the public roles.
-  for i in 1..7 loop
+  for i in 1..8 loop
     declare f text := (array['ses_gate(text)', 'ses_gate(text,text)', 'ses_record(bigint,boolean)',
                               'ses_settle(bigint,boolean,text,text,text)', 'ses_outside_count(bigint)',
-                              'ses_device_of(text)', 'ses_is_known(text)'])[i];
+                              'ses_device_of(text)', 'ses_is_known(text)', 'ses_young_wrong_count(bigint,bigint)'])[i];
     begin
       assert not has_function_privilege('anon', f, 'execute'), '(l) ' || f || ' closed to anon';
       assert not has_function_privilege('authenticated', f, 'execute'), '(l) ' || f || ' closed to signed-in';

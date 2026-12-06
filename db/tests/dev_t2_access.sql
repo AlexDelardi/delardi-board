@@ -67,6 +67,14 @@ begin
   assert e = 'That device is not on the list.', 'forget: not on the list either';
   delete from ses_devices where id = v5;
   update ses_devices set created_by = null where id = v1;
+  -- a device whose creator is an active person (not a manager): renamed and forgotten like any other
+  insert into ses_devices (marker_hash, label, created_by, last_used_at) values (pg_temp.fp(7), 'Rep phone', 'Zz Rep', now() - interval '1 minute') returning id into v5;
+  perform dev_rename('Zz Boss', v5, 'Zz Rep phone');
+  assert (select name from ses_devices where id = v5) = 'Zz Rep phone', 'active creator: renamed';
+  perform dev_forget('Zz Boss', v5);
+  assert (select forgotten_at is not null from ses_devices where id = v5), 'active creator: forgotten';
+  assert (select count(*) from sec_notices where kind = 'device_forgotten' and body = 'Device forgotten: Zz Rep phone.') = 1, 'active creator: one notice';
+  delete from ses_devices where id = v5; delete from sec_notices;
 
   -- a device last used 91 days ago is not on the list: rename and forget behave like an unknown id
   for n in 1..2 loop

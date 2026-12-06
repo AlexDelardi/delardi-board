@@ -1,3 +1,6 @@
+-- Wait at most 5 seconds for a lock (applied as one transaction): if it fails on a lock, nothing is changed; run it again.
+set local lock_timeout = '5s';
+
 -- Access tool: the list of remembered devices, the security notices, and the "Edit Performance" right.
 -- Every function the tool calls starts with acc_me(p_actor), so only an active person who may manage access gets in;
 -- the one exception is ntc_unread, which the home service asks for everyone and which answers 0 for all but managers.
@@ -5,7 +8,8 @@
 
 -- ---------------------------------------------------------------- the right to edit Performance
 -- The first-time grant: an active person who manages access and already sees Performance may also edit it. View is
--- never granted here, so the pair "edit without view" is never stored. Called once, when the column is first added.
+-- never granted here, so the pair "edit without view" is never stored. Called once, when the column is first added,
+-- and dropped at the end of this file, so nobody can run it later and give back a right that was switched off.
 create or replace function public.acc_backfill_edit_performance() returns int
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare n int;
@@ -106,6 +110,96 @@ begin
 end $$;
 revoke execute on function public.acc_snapshot(text) from public, anon, authenticated;
 
+-- ---------------------------------------------------------------- Performance: the database checks the edit right too
+-- Whole bodies, copied from 20261120_perf_1_performance.sql (no later migration re-creates them); the only change is the
+-- second check: a person who may see Performance but not edit it is refused with the same sentence perf-api uses
+-- ("This account cannot edit Performance."), so the service is no longer the only gate. Security settings and revokes as
+-- before.
+create or replace function public.perf_save_month(p jsonb, p_actor text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_store smallint := coalesce((p->>'store_id')::smallint, 1);
+  v_month date := date_trunc('month', (p->>'month')::date)::date;
+  v_old jsonb; v_new jsonb; x jsonb; num text;
+begin
+  if not ops_has_right(p_actor, 'view_performance') then raise exception 'Your account cannot open Performance.'; end if;
+  if not exists (select 1 from board_users u where u.name = p_actor and u.active and u.can_edit_performance) then
+    raise exception 'This account cannot edit Performance.';
+  end if;
+  if v_month is null then raise exception 'Say which month.'; end if;
+  foreach num in array array['plan_uzs', 'plan_tickets', 'plan_large_tickets', 'plan_large_uzs', 'visits', 'visits_appointment'] loop
+    if (p->>num) is not null and (p->>num)::numeric < 0 then raise exception 'A figure cannot be below zero.'; end if;
+  end loop;
+  if (p->>'fx') is not null and (p->>'fx')::numeric <= 0 then raise exception 'The rate must be above zero.'; end if;
+  if coalesce((p->>'plan_large_tickets')::int, 0) > coalesce((p->>'plan_tickets')::int, 0) then
+    raise exception 'Planned large tickets cannot be more than planned tickets.';
+  end if;
+  if coalesce((p->>'plan_large_uzs')::numeric, 0) > coalesce((p->>'plan_uzs')::numeric, 0) then
+    raise exception 'The planned value of large tickets cannot be more than the plan.';
+  end if;
+  if coalesce((p->>'visits_appointment')::int, 0) > coalesce((p->>'visits')::int, 0) then
+    raise exception 'Appointments cannot be more than visits.';
+  end if;
+  select jsonb_build_object('month', to_jsonb(m) - 'updated_by' - 'updated_at',
+           'sellers', (select coalesce(jsonb_agg(to_jsonb(s) order by s.seller), '[]'::jsonb) from perf_seller_months s where s.store_id = v_store and s.month = v_month))
+    into v_old from perf_months m where m.store_id = v_store and m.month = v_month;
+  insert into perf_months(store_id, month, plan_uzs, plan_tickets, plan_large_tickets, plan_large_uzs, visits, visits_appointment, fx, note, updated_by)
+  values (v_store, v_month, (p->>'plan_uzs')::numeric, (p->>'plan_tickets')::int, (p->>'plan_large_tickets')::int, (p->>'plan_large_uzs')::numeric,
+          (p->>'visits')::int, (p->>'visits_appointment')::int, (p->>'fx')::numeric, nullif(btrim(coalesce(p->>'note', '')), ''), p_actor)
+  on conflict (store_id, month) do update set plan_uzs = excluded.plan_uzs, plan_tickets = excluded.plan_tickets,
+    plan_large_tickets = excluded.plan_large_tickets, plan_large_uzs = excluded.plan_large_uzs, visits = excluded.visits,
+    visits_appointment = excluded.visits_appointment, fx = excluded.fx, note = excluded.note, updated_by = excluded.updated_by, updated_at = now();
+  delete from perf_seller_months where store_id = v_store and month = v_month;
+  for x in select * from jsonb_array_elements(coalesce(p->'sellers', '[]'::jsonb)) loop
+    continue when btrim(coalesce(x->>'seller', '')) = '';
+    if (x->>'plan_uzs')::numeric < 0 or (x->>'paid_uzs')::numeric < 0 then raise exception 'A figure cannot be below zero.'; end if;
+    insert into perf_seller_months(store_id, month, seller, plan_uzs, commission, programme_counts, paid_uzs)
+    values (v_store, v_month, btrim(x->>'seller'), (x->>'plan_uzs')::numeric, coalesce((x->>'commission')::boolean, true),
+            coalesce((select jsonb_object_agg(e.key, (e.value #>> '{}')::int) from jsonb_each(coalesce(x->'programme_counts', '{}'::jsonb)) e
+                       where e.value <> 'null'::jsonb and (e.value #>> '{}') ~ '^\d{1,4}$'), '{}'::jsonb),
+            (x->>'paid_uzs')::numeric)
+    on conflict (store_id, month, seller) do update set plan_uzs = excluded.plan_uzs, commission = excluded.commission,
+      programme_counts = excluded.programme_counts, paid_uzs = excluded.paid_uzs;
+  end loop;
+  select jsonb_build_object('month', to_jsonb(m) - 'updated_by' - 'updated_at',
+           'sellers', (select coalesce(jsonb_agg(to_jsonb(s) order by s.seller), '[]'::jsonb) from perf_seller_months s where s.store_id = v_store and s.month = v_month))
+    into v_new from perf_months m where m.store_id = v_store and m.month = v_month;
+  if v_old is distinct from v_new then
+    insert into perf_input_log(actor, what, ref, old, new) values (p_actor, 'month', v_month::text, v_old, v_new);
+  end if;
+  return perf_month(v_month, v_store);
+end $$;
+revoke execute on function public.perf_save_month(jsonb, text) from public, anon, authenticated;
+
+create or replace function public.perf_mark_ticket(p_ticket uuid, p jsonb, p_actor text) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_basis text := nullif(btrim(coalesce(p->>'basis', '')), '');
+  v_seller text := nullif(btrim(coalesce(p->>'seller', '')), '');
+  v_client text := nullif(upper(btrim(coalesce(p->>'client_id', ''))), '');
+  v_old jsonb;
+begin
+  if not ops_has_right(p_actor, 'view_performance') then raise exception 'Your account cannot open Performance.'; end if;
+  if not exists (select 1 from board_users u where u.name = p_actor and u.active and u.can_edit_performance) then
+    raise exception 'This account cannot edit Performance.';
+  end if;
+  if not exists (select 1 from ops_tickets where ticket_id = p_ticket and source <> 'training') then raise exception 'No ticket with that reference.'; end if;
+  if v_basis is not null and v_basis not in ('retail', 'founder', 'trade', 'staff', 'cost_transfer', 'other') then raise exception 'That is not a basis.'; end if;
+  if v_client is not null and not exists (select 1 from crm_clients where client_id = v_client) then raise exception 'No client with that reference.'; end if;
+  select to_jsonb(k) - 'updated_at' into v_old from perf_ticket_marks k where k.ticket_id = p_ticket;
+  if v_basis is null and v_seller is null and v_client is null then
+    delete from perf_ticket_marks where ticket_id = p_ticket;
+  else
+    insert into perf_ticket_marks(ticket_id, basis, seller, client_id, note, updated_by)
+    values (p_ticket, v_basis, v_seller, v_client, nullif(btrim(coalesce(p->>'note', '')), ''), p_actor)
+    on conflict (ticket_id) do update set basis = excluded.basis, seller = excluded.seller, client_id = excluded.client_id,
+      note = excluded.note, updated_by = excluded.updated_by, updated_at = now();
+  end if;
+  insert into perf_input_log(actor, what, ref, old, new)
+  values (p_actor, 'ticket', p_ticket::text, v_old, (select to_jsonb(k) - 'updated_at' from perf_ticket_marks k where k.ticket_id = p_ticket));
+end $$;
+revoke execute on function public.perf_mark_ticket(uuid, jsonb, text) from public, anon, authenticated;
+
 -- ---------------------------------------------------------------- devices
 -- The devices that are actually remembered, by the same rule as ses_device_of: not forgotten, used in the last 90 days,
 -- created by nobody in particular or by a person who is still active. Newest use first.
@@ -132,7 +226,8 @@ declare me jsonb := acc_me(p_actor);
 begin
   update ses_devices set name = nullif(btrim(left(btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')), 40)), '')
    where id = p_id and forgotten_at is null and last_used_at > now() - interval '90 days'
-     and (created_by is null or exists (select 1 from board_users u where u.name = created_by and u.active));
+     and (ses_devices.created_by is null
+          or exists (select 1 from board_users u where u.name = ses_devices.created_by and u.active));
   if not found then raise exception 'That device is not on the list.'; end if;
 end $$;
 revoke execute on function public.dev_rename(text, bigint, text) from public, anon, authenticated;
@@ -144,7 +239,8 @@ declare me jsonb := acc_me(p_actor); v_what text;
 begin
   update ses_devices set forgotten_at = now()
    where id = p_id and forgotten_at is null and last_used_at > now() - interval '90 days'
-     and (created_by is null or exists (select 1 from board_users u where u.name = created_by and u.active))
+     and (ses_devices.created_by is null
+          or exists (select 1 from board_users u where u.name = ses_devices.created_by and u.active))
    returning coalesce(name, label, 'unnamed') into v_what;
   if not found then raise exception 'That device is not on the list.'; end if;
   perform sec_notice('device_forgotten', 'Device forgotten: ' || v_what || '.', null, me->>'name');
@@ -189,3 +285,6 @@ language sql stable security definer set search_path = public, pg_temp as $$
               then (select count(*)::int from sec_notices where read_at is null) else 0 end;
 $$;
 revoke execute on function public.ntc_unread(text) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------- the backfill has run: it goes
+drop function if exists public.acc_backfill_edit_performance();
