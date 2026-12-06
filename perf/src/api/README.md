@@ -1,7 +1,7 @@
 # perf-api
 
 POST JSON `{action, token?, …}` to the `perf-api` edge function (`verify_jwt` off). The session token comes from the single sign-in on the tools page; the function asks the database to check it (`ses_check`, tool `perf`). There is no passcode entrance here any more: `unlock` is an unknown action (400). Browsers are answered only from our own pages (403 otherwise).
-Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no right: `This account does not have access to Performance.`, or for `save_month` and `mark_ticket` without the edit right `This account cannot edit Performance.`), 409 (a refusal written for the screen), 500.
+Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no right: `This account does not have access to Performance.`, or for `save_month` and `mark_ticket` without the edit right `This account cannot edit Performance.`, whether this service or the database refuses), 409 (a refusal written for the screen), 500.
 
 | Action | Body | Answer |
 |---|---|---|

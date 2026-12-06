@@ -266,6 +266,16 @@ async function handle(req: Request, body: Record<string, unknown>) {
     // The person is found by board_users.signin_hash, a name only this function knows.
     const matches = await select(`board_users?signin_hash=eq.${hash}&active=is.true&select=name`);
     const user = matches?.[0];
+    // The person's rights are read before the try is settled: a settle may create a device and its notice, which must
+    // not be left behind when the sign-in then fails. If the read fails, the try is settled as right (the passcode
+    // was right) with no new marker, so it is neither left counted as wrong nor turned into a device; then the error.
+    let tools: Record<string, boolean> | null = null;
+    if (user) {
+      try { tools = await toolsOf(user.name); } catch (e) {
+        await rpc("ses_settle", { p_try: gate.try, p_ok: true, p_person: user.name, p_label: null, p_new_marker_hash: null });
+        throw e;
+      }
+    }
     // A new marker is made only for a right passcode on a browser the database does not know. The settle call carries
     // the person and the browser's label only on success, and the marker's hash only when there is a new marker.
     const fresh = user && gate.device !== true ? newMarker() : null;
@@ -274,8 +284,7 @@ async function handle(req: Request, body: Record<string, unknown>) {
       p_label: user ? deviceLabel(req.headers.get("user-agent")) : null,
       p_new_marker_hash: fresh ? await sha256hex(fresh) : null,
     });
-    if (!user) throw new HttpErr(401, "That passcode is not right.");
-    const tools = await toolsOf(user.name);
+    if (!user || !tools) throw new HttpErr(401, "That passcode is not right.");
     const raw = new Uint8Array(32);
     crypto.getRandomValues(raw);
     const token = [...raw].map((b) => b.toString(16).padStart(2, "0")).join("");

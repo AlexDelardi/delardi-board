@@ -17,7 +17,7 @@ function world() {
     const u = new URL(url), p = u.pathname.replace("/rest/v1/", ""), q = u.searchParams, body = init.body ? JSON.parse(init.body) : null;
     w.calls++; w.reqs.push({ p, method: init.method || "GET", token: q.get("token") });
     if (init.headers.apikey !== "service-key") return res(401, { message: "no key" });
-    if (p === "rpc/hub_tools") { w.rpc.push({ fn: "hub_tools", args: body }); return res(200, w.tools[body.p_name] || null); }
+    if (p === "rpc/hub_tools") { w.rpc.push({ fn: "hub_tools", args: body }); if (w.toolsFail) return res(500, { message: "boom" }); return res(200, w.tools[body.p_name] || null); }
     if (p === "rpc/hub_open") { w.rpc.push({ fn: "hub_open", args: body }); return res(200, !!(w.tools[body.p_name] || {})[body.p_tool]); }
     // the three database rules of the sign-in plan; w.gate / w.check force an answer, otherwise they work from the world
     if (p === "rpc/ses_check") {
@@ -277,6 +277,22 @@ function world() {
   w = world(); w.newDevice = false;
   [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
   check("settle: new_device false although a marker was sent -> no device returned, sign-in still works", st === 200 && !("device" in d) && HEX64.test(d.token) && settleOf(w).p_new_marker_hash !== null, d);
+  // the rights are read BEFORE the try is settled, so a failed read never leaves a new device (and its notice) behind
+  w = world();
+  [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
+  { const iT = w.rpc.findIndex((r) => r.fn === "hub_tools"), iS = w.rpc.findIndex((r) => r.fn === "ses_settle");
+    check("order: a right passcode reads the rights before settling the try", st === 200 && iT >= 0 && iS > iT, w.rpc.map((r) => r.fn)); }
+  w = world(); w.toolsFail = true;
+  [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
+  { const ss = w.rpc.filter((r) => r.fn === "ses_settle");
+    check("rights read fails after a right passcode: no settle offers a new marker, no device is remembered",
+      st >= 500 && ss.every((r) => r.args.p_new_marker_hash === null) && w.devices.size === 0 && !("device" in d), [st, d, ss]);
+    check("rights read fails after a right passcode: the try is settled once, as right (not left reserved as wrong), no session",
+      ss.length === 1 && ss[0].args.p_ok === true && ss[0].args.p_person === "Zz Boss" && ss[0].args.p_try === w.tries[0].id && w.tries[0].ok === true && w.sessions.length === 0, [ss, w.tries]); }
+  // a wrong passcode never reads the rights
+  w = world();
+  [st, d] = await w.post({ action: "unlock", passcode: "nope" });
+  check("order: a wrong passcode does not read the rights", st === 401 && !w.rpc.some((r) => r.fn === "hub_tools"), w.rpc.map((r) => r.fn));
   // the label comes from the user-agent
   w = world();
   await w.raw("POST", { origin: OURS, "content-type": "application/json", "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" }, JSON.stringify({ action: "unlock", passcode: "boss-code" }));

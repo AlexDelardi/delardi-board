@@ -85,6 +85,7 @@ function world(js) {
     if (p.startsWith("rpc/")) {
       const who = body && (body.p_actor !== undefined ? body.p_actor : body.p_user);
       if (who !== undefined && !w.people.some((r) => r.name === who && r.active)) return res(400, { code: "P0001", message: w.noAccess });
+      if (w.errors && p in w.errors) return res(400, w.errors[p]);
       return res(200, p in w.answers ? w.answers[p] : {});
     }
     if (p.startsWith("board_users")) {
@@ -219,6 +220,15 @@ function sessionChecks(s, js) {
         [st, d] = await w.post(Object.assign({ token: TOKEN }, body));
         check(n + body.action + " with the edit right but no view: the no-access sentence", st === 403 && /does not have access to Performance/.test(d.error), [st, d]);
       }
+      // The database refuses too (the right taken away between the service's read and the write): the same sentence and 403.
+      for (const [body, fn] of [[{ action: "save_month", month: "2026-10", inputs: {} }, "rpc/perf_save_month"], [{ action: "mark_ticket", month: "2026-10", ticket_id: "00000000-0000-4000-8000-000000000000", mark: {} }, "rpc/perf_mark_ticket"]]) {
+        w = world(js); w.errors = { [fn]: { code: "P0001", message: "This account cannot edit Performance." } };
+        [st, d] = await w.post(Object.assign({ token: TOKEN }, body));
+        check(n + body.action + " refused by the database for the edit right: 403 with the same sentence", st === 403 && d.error === "This account cannot edit Performance.", [st, d]);
+      }
+      w = world(js); w.errors = { "rpc/perf_save_month": { code: "P0001", message: "A figure cannot be below zero." } };
+      [st, d] = await w.post({ token: TOKEN, action: "save_month", month: "2026-10", inputs: {} });
+      check(n + "other database refusals stay 409 with their sentence", st === 409 && d.error === "A figure cannot be below zero.", [st, d]);
       w = world(js);
       await w.post({ action: "ping", token: TOKEN });
       const reads = w.reqs.filter((q) => q.p.startsWith("board_users"));

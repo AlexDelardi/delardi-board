@@ -8,7 +8,8 @@
 //   2. The rights (board_users.can_view_performance, and can_edit_performance for save_month and mark_ticket) are re-read
 //      from board_users, in one read, on every call. Viewing alone does not let anyone change targets or mark tickets.
 //   3. Everything is computed by the perf_* database functions (db/migrations/20261120_perf_1_performance.sql).
-//      Their refusals (raise exception, SQLSTATE P0001) come back as 409 with the sentence verbatim.
+//      Their refusals (raise exception, SQLSTATE P0001) come back as 409 with the sentence verbatim, except the edit-right
+//      refusal, which the database makes too (dev_2) and which comes back as 403, like this service's own check.
 //   4. Dec 2026: the service answers browsers only from our own pages (see the shared block).
 //
 // No cost or margin leaves through this function: the perf_* functions do not read them.
@@ -67,7 +68,8 @@ const select = (path: string) => db(path);
 // The perf_* functions refuse bad requests with a plain `raise exception`
 // (SQLSTATE P0001) and a sentence meant for the person reading; PostgREST
 // returns it as {code, message, …}, and it goes to the page as 409 with that
-// message verbatim. Anything else is a fault and stays a 500.
+// message verbatim. Anything else is a fault and stays a 500. The one exception: the database's own edit-right refusal
+// (perf_save_month, perf_mark_ticket) is the same sentence as this service's check and goes out the same way, as 403.
 async function rpc(fn: string, args: Record<string, unknown>) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: "POST",
@@ -81,7 +83,7 @@ async function rpc(fn: string, args: Record<string, unknown>) {
   if (!res.ok) {
     let err: { code?: string; message?: string } = {};
     try { err = JSON.parse(text); } catch { /* not JSON */ }
-    if (err.code === "P0001" && err.message) throw new HttpErr(409, err.message);
+    if (err.code === "P0001" && err.message) throw new HttpErr(err.message === NO_EDIT ? 403 : 409, err.message);
     throw new HttpErr(500, `database rejected the request (${res.status}): ${text}`);
   }
   return text ? JSON.parse(text) : null;
