@@ -4,7 +4,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 // stripTypeScriptTypes is marked experimental in Node 22; its one-line warning is not a finding of ours.
+// Only the ExperimentalWarning is dropped; any other warning is still printed.
 process.removeAllListeners('warning');
+process.on('warning', w => { if (w.name !== 'ExperimentalWarning') console.error(w.stack || String(w)); });
 const {stripTypeScriptTypes} = require('node:module');
 module.exports = async function run() {
   let checks = 0;

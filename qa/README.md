@@ -3,6 +3,7 @@
 Run from the repository root. No live credentials or private data are needed.
 
 Everything at once: `qa/run-all.sh` (one line per suite, a summary, non-zero on any failure; see the README's "Running the checks").
+The scripts need `/opt/npm-tools/node_modules` on `NODE_PATH` (run-all.sh adds it to what is already there; it does not replace it).
 The individual scripts:
 
 ```powershell

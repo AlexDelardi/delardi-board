@@ -32,6 +32,11 @@ check('a changed gold fails', () => {
   const r = evaluate(withPage(h => h.replace(/--gold:(\s*)#A8894F/g, '--gold:$1#C9A96A')));
   assert.ok(r.failures.some(f => /catalogue-brand-gold-text: the known finding changed/.test(f)), JSON.stringify(r.failures));
 });
+check('the dark theme\'s gold is not part of the finding: changing it changes nothing', () => {
+  const r = evaluate(withPage(h => h.replace(/--gold:(\s*)#C9AE78/g, '--gold:$1#112233')));
+  assert.deepEqual(r.failures, []);
+  assert.equal(idsKnown(r), 'catalogue-brand-gold-text,catalogue-muted-contrast');
+});
 check('gold no longer used for brand names fails with the remove-the-entry message', () => {
   const r = evaluate(withPage(h => h.replace(/(\.brandname[^{}]*\{[^}]*color:\s*)var\(--gold\)/g, '$1var(--ink)')));
   assert.ok(r.failures.some(f => /catalogue-brand-gold-text: this finding is fixed .*remove its entry/.test(f)), JSON.stringify(r.failures));

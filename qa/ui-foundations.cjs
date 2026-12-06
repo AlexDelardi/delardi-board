@@ -15,8 +15,11 @@ function ratio(a, b) { const x = luminance(a), y = luminance(b); return (Math.ma
 // script fails with a line saying so, so a known finding cannot get worse unnoticed. Update or remove the entry then.
 const KNOWN = {
   'catalogue-muted-contrast': '#8892A6 on #FFFFFF; #8892A6 on #F3F1EC; #8892A6 on #F7F5F0',
-  'catalogue-brand-gold-text': '--gold #A8894F is the text colour of .card .brandname, .mp-info .brandname, .rep-model .brandname, .sel-main .brandname',
+  'catalogue-brand-gold-text': '--gold (light theme) #A8894F is the text colour of .card .brandname, .mp-info .brandname, .rep-model .brandname, .sel-main .brandname',
 };
+
+// The gold finding is about the light theme: only the first --gold in the page (the light one) is read and pinned. The dark
+// theme's own --gold is not part of the finding, so changing it is neither excused nor reported (it has no effect here).
 
 // Runs every check against the files `read(name)` returns. Returns what was found, so a test can feed it other files.
 function evaluate(read) {
@@ -49,7 +52,7 @@ function evaluate(read) {
   const goldRules = [...catalogue.matchAll(/([^{}]*\.brandname[^{}]*)\{[^}]*color:\s*var\(--gold\)/g)]
     .map(m => m[1].trim()).sort();
   ok(!goldRules.some(s => /\.card \.brandname/.test(s)), 'Brand names do not use gold for text', 'catalogue-brand-gold-text',
-    '--gold #' + gold.toUpperCase() + ' is the text colour of ' + goldRules.join(', '),
+    '--gold (light theme) #' + gold.toUpperCase() + ' is the text colour of ' + goldRules.join(', '),
     'catalogue: brand names are set in --gold #' + gold.toUpperCase() + ' (rules: ' + goldRules.join(', ') + ')');
 
   for (const [id, s] of Object.entries(seen)) {

@@ -47,6 +47,8 @@ run() {
     fi
   fi
   if [ -n "$k" ] && [ "$k" -gt 0 ]; then known_total=$((known_total + k)); fi
+  # A suite that ran nothing ("0 passed, 0 failed") is not a pass.
+  if [ "$rc" -eq 0 ] && [ -n "$p" ] && [ "$p" -eq 0 ] && [ "${f:-0}" -eq 0 ]; then rc=98; echo "      $name: it ran nothing (0 passed, 0 failed)"; fi
   if [ "$rc" -ne 0 ] || { [ -n "$f" ] && [ "$f" -gt 0 ]; }; then
     failed_suites=$((failed_suites + 1))
     if [ -n "$p" ]; then echo "FAIL  $name: $p passed, ${f:-0} failed (exit $rc)"; else echo "FAIL  $name: exit $rc, no count printed (or no expected success line)"; fi
