@@ -2,7 +2,23 @@
 -- migration role creates from now on starts closed to them; the service role keeps every right it has; and the
 -- migration stops with an error if something its role owns is still open, but only warns about others' objects.
 -- Invented fixtures only (Zz names). Rolled back.
+
+-- (0) a default of the migration role for another schema (Supabase's storage area has such rows, open to the outside
+-- roles) is outside the rule: the migration must finish, leave it, and name it in a warning. Warnings cannot be read
+-- from SQL, so this runs the migration in a second session, in its own transaction that is rolled back, and keeps
+-- what it printed. It runs before this test's transaction starts, so the two sessions never wait on each other.
+\set other_schema_run `(echo "begin;"; echo "create schema zz_lock_scratch;"; echo "alter default privileges in schema zz_lock_scratch grant select on tables to anon, authenticated;"; cat db/migrations/20261213_lock_1_defaults.sql; echo "select 'zz-lock-finished';"; echo "select count(*) || ' scratch rows' from pg_default_acl where defaclnamespace = 'zz_lock_scratch'::regnamespace;"; echo "rollback;") | psql -X -q -h :HOST -p :PORT -U :USER -d :DBNAME -v ON_ERROR_STOP=1 -At 2>&1 | tr '\n' ' '`
 begin;
+select set_config('zz.other_schema_run', :'other_schema_run', true);
+do $$
+declare v text := current_setting('zz.other_schema_run');
+begin
+  assert v not like '%ERROR%', format('(0) the migration stopped on a default for another schema: %s', v);
+  assert v like '%zz-lock-finished%', format('(0) the migration did not finish: %s', v);
+  assert v like '%WARNING:  lock_1: still open to anon/authenticated/PUBLIC, owned by postgres (left as it is): default postgres on tables in schema zz_lock_scratch%',
+    format('(0) the other-schema default is not named in the warning: %s', v);
+  assert v like '%1 scratch rows%', format('(0) the other-schema default was changed: %s', v);
+end $$;
 
 -- Supabase keeps its buckets in storage.buckets; a plain local Postgres has no such table. Stand in for it here
 -- (production has exactly one public bucket, catalogue-photos), so the same check runs in both places.
@@ -54,6 +70,9 @@ begin
       assert has_table_privilege('service_role', s, p), format('(b) %s: service role lacks %s', s, p);
     end loop;
   end loop;
+  for s in select c.oid::regclass from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'v' loop
+    assert has_table_privilege('service_role', s, 'select'), format('(b) view %s: service role lacks select', s);
+  end loop;
   for f in select pr.oid::regprocedure from pg_proc pr where pr.pronamespace = 'public'::regnamespace loop
     assert has_function_privilege('service_role', f, 'execute'), format('(b) %s: service role cannot run it', f);
   end loop;
@@ -76,6 +95,10 @@ begin
     foreach p in array array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger'] loop
       assert not has_table_privilege(v_role, 'public.zz_lock_table', p), format('(d) new table: %s open to %s', p, v_role);
     end loop;
+    -- MAINTAIN exists from Postgres 17 (production); the local database is 16.
+    if current_setting('server_version_num')::int >= 170000 then
+      assert not has_table_privilege(v_role, 'public.zz_lock_table', 'maintain'), format('(d) new table: maintain open to %s', v_role);
+    end if;
     foreach p in array array['usage', 'select', 'update'] loop
       assert not has_sequence_privilege(v_role, 'public.zz_lock_seq', p), format('(d) new sequence: %s open to %s', p, v_role);
       assert not has_sequence_privilege(v_role, v_idseq, p), format('(d) identity sequence: %s open to %s', p, v_role);
@@ -124,10 +147,10 @@ grant select on public.zz_lock_member to zz_lock_reader;
 rollback to savepoint before_raise;
 select set_config('zz.err1', :'LAST_ERROR_MESSAGE', true);
 
--- (f2) the raise path for defaults: a default of the migration role in another schema still grants to anon.
+-- (f2) the raise path for defaults: a global default of the migration role still grants tables to PUBLIC (the
+-- migration removes what Supabase sets, not this), so the file must stop on it.
 savepoint before_raise2;
-create schema zz_lock_other;
-alter default privileges in schema zz_lock_other grant select on tables to anon;
+alter default privileges grant select on tables to public;
 \set ON_ERROR_STOP 0
 \set LAST_ERROR_MESSAGE ''
 \ir ../migrations/20261213_lock_1_defaults.sql
@@ -135,12 +158,24 @@ alter default privileges in schema zz_lock_other grant select on tables to anon;
 rollback to savepoint before_raise2;
 select set_config('zz.err2', :'LAST_ERROR_MESSAGE', true);
 
+-- (f3) the same for a default of the migration role for schema public (sequences to PUBLIC).
+savepoint before_raise3;
+alter default privileges in schema public grant usage on sequences to public;
+\set ON_ERROR_STOP 0
+\set LAST_ERROR_MESSAGE ''
+\ir ../migrations/20261213_lock_1_defaults.sql
+\set ON_ERROR_STOP 1
+rollback to savepoint before_raise3;
+select set_config('zz.err3', :'LAST_ERROR_MESSAGE', true);
+
 do $$
 begin
-  assert current_setting('zz.err1') like 'lock_1: still open to anon/authenticated/PUBLIC, owned by postgres: relation zz_lock_member%',
+  assert current_setting('zz.err1') like 'lock_1: still open to anon/authenticated/PUBLIC, owned by postgres: relation public.zz_lock_member%',
     format('(f) migration did not stop on an owned open table: %L', current_setting('zz.err1'));
-  assert current_setting('zz.err2') like '%default postgres on tables in schema zz_lock_other%',
-    format('(f2) migration did not stop on an owned open default: %L', current_setting('zz.err2'));
+  assert current_setting('zz.err2') like 'lock_1: still open to anon/authenticated/PUBLIC, owned by postgres: default postgres on tables (%',
+    format('(f2) migration did not stop on an owned global default: %L', current_setting('zz.err2'));
+  assert current_setting('zz.err3') like 'lock_1: still open to anon/authenticated/PUBLIC, owned by postgres: default postgres on sequences in schema public (%',
+    format('(f3) migration did not stop on an owned default for public: %L', current_setting('zz.err3'));
   assert to_regclass('public.zz_lock_member') is null, '(f) the failed run left its fixture behind';
 end $$;
 
@@ -161,7 +196,7 @@ reset role;
 do $$
 begin
   assert has_table_privilege('anon', 'public.zz_lock_foreign', 'select'), '(g) another owner''s table was expected to stay open';
-  assert exists (select 1 from public.lock_open_objects() o where o.name = 'zz_lock_foreign' and o.owner = 'zz_lock_other_owner'),
+  assert exists (select 1 from public.lock_open_objects() o where o.name = 'public.zz_lock_foreign' and o.owner = 'zz_lock_other_owner'),
     '(g) the open table is not listed under its owner';
   assert exists (select 1 from pg_default_acl d
                   where d.defaclrole = 'zz_lock_mig'::regrole and d.defaclnamespace = 0 and d.defaclobjtype = 'f'),

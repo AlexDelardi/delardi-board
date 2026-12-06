@@ -63,6 +63,8 @@ select
 
 Expected row: `0 | 0 | 0 | 0 | 0 | 1` (the one public bucket is `catalogue-photos`, for the photos on the website).
 
+Supabase's storage area (schema `storage`) keeps its own default privileges, set by Supabase, and is outside this rule: the migration leaves them as they are and only names them in a warning.
+
 What stays open by default: an object created by a role other than `postgres` (for example `supabase_admin`) follows that role's defaults, which this migration cannot change (on Supabase, `postgres` may not alter `supabase_admin`'s defaults). The check query catches it: it counts every object in `public` whoever made it, so such a table, sequence or function shows up as `relations_open`, `sequences_open` or `functions_open` above 0 (part (h) of the test makes some and sees the counts move). If that happens, revoke from `anon, authenticated` (and `public` for a function) and run the check again.
 
 One more effect: the default that stops new functions running for `PUBLIC` is global (Postgres cannot take that built-in default away for one schema only), so a function made as `postgres` in another schema from now on runs only for its owner and whoever it is granted to.
