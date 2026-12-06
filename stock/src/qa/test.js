@@ -1549,6 +1549,87 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("review (empty): no script errors", errors.length === 0 && t.errors.length === 0, errors.concat(t.errors).join(" | "));
   });
 
+  // ---------------------------------------------------------------- the place on the page survives a start (a return from the home page)
+  await run("start on the address hash", async () => {
+    // a valid route is kept, an unknown or empty one is the pieces list; a route the person lacks the right for stays guarded
+    for (const [hash, shown, label] of [["#/import", "#screen-import", "Import"], ["#/review", "#screen-review", "Review"], ["#/colibri", "#screen-colibri", "Colibri"]]) {
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { hash });
+      await page.waitForSelector(".kit-tabs");
+      await page.waitForTimeout(300);
+      const kept = await page.evaluate(() => location.hash);
+      check("start: " + hash + " is kept and its screen is shown (" + label + ")", kept === hash && (await page.$(shown)) !== null && !(await page.$("#rows")), kept);
+      check("start: " + hash + " no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // after a hand-over the person signs in again and the page starts again on the same address
+    {
+      const { ctx, page } = await setup(browser, { width: 1280, height: 900 });
+      await settled(page);
+      await page.evaluate(() => { location.hash = "#/import"; });
+      await page.waitForSelector("#screen-import");
+      await login(page);
+      await page.waitForSelector("#screen-import");
+      check("hand-over: coming back from signing in returns to #/import, not #/pieces", (await page.evaluate(() => location.hash)) === "#/import");
+      await ctx.close();
+    }
+    for (const hash of ["#/nowhere", "#/", "#/Import", "#/pieces/zz", "#garbage", ""]) {
+      const { ctx, page } = await setup(browser, { width: 1280, height: 900 }, { hash });
+      await settled(page);
+      const h = await page.evaluate(() => location.hash);
+      check("start: '" + hash + "' (unknown or empty) is the pieces list", (await rowCount(page)) === 50 && /^(#\/pieces(\/zz)?|)$/.test(h) && (await page.evaluate(() => route().name)) === "pieces", h);
+      await ctx.close();
+    }
+    {
+      const { ctx, page } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/nowhere" });
+      await settled(page);
+      check("start: an unknown address is replaced by #/pieces", (await page.evaluate(() => location.hash)) === "#/pieces");
+      await ctx.close();
+    }
+    // guarded as before: a login without the manage right opening #/import or #/colibri gets the list and no such tab
+    for (const hash of ["#/import", "#/colibri"]) {
+      const { ctx, page } = await setup(browser, { width: 1280, height: 900 }, { hash, login: false });
+      await page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [SESSION_KEY, sessionFor("look")]);
+      await page.reload(); await settled(page);
+      const tabs = await page.$$eval(".kit-tabs .kit-tab", (ns) => ns.map((n) => n.textContent.trim()).join());
+      check("start: " + hash + " without the manage right is still the list, no Import or Colibri tab", (await rowCount(page)) === 50 && !(await page.$("#screen-import")) && !/Import|Colibri/.test(tabs), tabs);
+      await ctx.close();
+    }
+    // Training has the pieces screen only, whatever the address says
+    {
+      const { ctx, page } = await setup(browser, { width: 1280, height: 900 });
+      await settled(page);
+      await page.evaluate(() => { sessionStorage.setItem("stock_training", "1"); location.hash = "#/import"; });
+      await page.reload(); await page.waitForSelector("#rows");
+      check("start: in Training an address of another screen shows the pieces list", !(await page.$("#screen-import")) && (await page.evaluate(() => route().name)) === "pieces");
+      await ctx.close();
+    }
+  });
+
+  // a value the server leaves empty is the page's own dash in the import result, never the word "null"
+  await run("import: no null in the result", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/import" });
+    await page.waitForSelector("#imp-file", { state: "attached" });
+    await page.evaluate(() => {
+      S.imp.file = "zz.xlsx";
+      S.imp.res = { summary: { update: 1, same: 0, pending: 0, error: 0, create: 2, to_order: 1 }, rows: [
+        { row: 2, status: "update", piece_id: "p1", serial: "ZZ1", brand: "Zz Brand", article: "ZZ-1", price: { old: null, new: 5000 }, arrives: false,
+          changes: { colibri_new: 0, colibri_changed: 0, details: 0, receipt: null, brand_code: false, hs_code: false, ikpu: false },
+          warnings: [{ code: "hs_differs", on_file: null }, { code: "ikpu_differs", on_file: undefined }, { code: "receipt_differs", field: "supplier", on_file: null }] },
+        { row: 3, status: "create", serial: null, brand: null, article: null, new_brand: true, new_design: true, price_uzs: null, state: "in_transit", serial_pending: true },
+        { row: 4, status: "order", serial: "", brand: null, article: "ZZ-4", new_brand: true, order_price_uzs: null, order_sizes: null },
+        { row: 5, status: "error", serial: "ZZ5", brand: "Zz Brand", article: "ZZ-5", errors: [{ code: "serial_other_reference", on_file: null }] },
+      ] };
+      S.imp.rows = [];
+      importRedraw();
+    });
+    await page.waitForSelector("#imp-rows");
+    const txt = await page.$eval("#screen-import", (n) => n.textContent);
+    check("import result: a missing value never prints as \"null\" or \"undefined\"", !/null|undefined/.test(txt), (txt.match(/.{20}(null|undefined).{20}/) || [""])[0]);
+    const warn = await page.$$eval("#imp-rows .imp-msg", (ns) => ns.map((n) => n.textContent));
+    check("import result: the empty value is the dash the page uses for empty cells", warn.some((m) => /differs from the one on file \(—\)/.test(m)), warn.join(" | "));
+    await ctx.close();
+  });
+
   // ---------------------------------------------------------------- upload creates pieces and sets prices (one register)
   await run("import: new pieces and prices", async () => {
     mock.reset();

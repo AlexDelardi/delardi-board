@@ -125,14 +125,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 120; max-width: calc(100% - 32px); padding: 12px 16px; background: var(--navy-deep); color: var(--white); font: 15px/1.5 var(--sans); }
 .toast.err { background: var(--white); color: var(--alert); border: 1px solid var(--alert); }
 
-/* Lock card */
-.gate { position: fixed; inset: 0; overflow-y: auto; z-index: 115; min-height: 100vh; display: flex; padding: 24px; background: var(--card); }
-.gate-card { margin: auto; width: 100%; max-width: 400px; background: var(--white); border: 1px solid var(--mist); }
-.gate-mast { padding: 24px; background: var(--navy-deep); color: var(--white); font: 13px/1.4 var(--sans); letter-spacing: .18em; text-transform: uppercase; }
-.gate-card > :not(.gate-mast) { margin-left: 24px; margin-right: 24px; }
-.gate-card > :last-child { margin-bottom: 24px; }
-.gate-card > .gate-mast + * { margin-top: 24px; }
-
 /* ---- phone header (up to 599 px; guideline v2 section 4) ----
    A tool adds .phone to its header.top and draws a .menu-btn in place of the bar's controls; kitPhoneMenu() (ui/tools.js)
    builds .head-menu, the navy panel that slides in from the right over a scrim. The navy row scrolls away and the tabs stay pinned on one row that swipes sideways. */
@@ -450,6 +442,7 @@ const RU = {
   "Lock": "Заблокировать", "Menu": "Меню",
   "Locked.": "Заблокировано.",
   "This account does not have access to Performance.": "У этой учётной записи нет доступа к показателям.",
+  "This account cannot edit Performance.": "У этой учётной записи нет права изменять показатели.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",
   "Something went wrong on the server.": "Ошибка на сервере.",
@@ -509,6 +502,7 @@ function setLang(l) {
 /* -------------------------------------------------------------------- state */
 const S = {
   token: null, name: null, expires_at: null,
+  canEdit: false,                    // the right to save a month's targets and mark tickets (ping.can_edit); without it those controls are not drawn
   locked: true, menuOpen: false,
   span: null,                        // { first, last }: months that have tickets
   month: null,                       // "YYYY-MM" on screen
@@ -637,6 +631,17 @@ function apiLimit() {
   return ms > 0 && ms < 20000 ? ms : 20000;
 }
 
+const NO_EDIT = "This account cannot edit Performance.";
+// Reads the person's rights again (ping) and redraws; a failed ping changes nothing.
+async function refreshRights() {
+  try {
+    const p = await api("ping");
+    if (S.locked) return;
+    S.canEdit = p.can_edit === true;
+    renderAll();
+  } catch (e) { /* the page keeps what it knew */ }
+}
+
 async function api(action, body) {
   const payload = Object.assign({ action }, body || {});
   if (S.token) payload.token = S.token;
@@ -659,6 +664,8 @@ async function api(action, body) {
   if (!res.ok) {
     // A lost session locks the page and hands over to the home page's sign-in (the filters on screen go with the page).
     if (res.status === 401) lockDown();
+    // The edit right was taken away while the page was open: ask again who we are, so the controls go.
+    if (res.status === 403 && data.error === NO_EDIT) refreshRights();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error || "";            // the server's sentence as sent, before any translation
@@ -738,6 +745,8 @@ async function api(action, body) {
   if (!res.ok) {
     // A lost session locks the page and hands over to the home page's sign-in (the filters on screen go with the page).
     if (res.status === 401) lockDown();
+    // The edit right was taken away while the page was open: ask again who we are, so the controls go.
+    if (res.status === 403 && data.error === NO_EDIT) refreshRights();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error || "";            // the server's sentence as sent, before any translation
@@ -972,7 +981,7 @@ function lockDown() {
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
-  S.locked = true;
+  S.locked = true; S.canEdit = false;
   monthSeq++;
   S.doc = null; S.span = null; S.form = null; S.busy = false; S.err = null;
   S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
@@ -1085,7 +1094,8 @@ function kitHubNoPlace() { kitHubNoPlaceOn = true; }
 function kitHubAt() { return !kitHubNoPlaceOn && location.hash && location.hash.length > 1 ? '#at=' + encodeURIComponent(location.hash) : ''; }
 // "next=<tool>" for the home page, with the place to come back to as the fragment (after the query).
 // why: a fixed flag the home page turns into a sentence (never free text); anything not in the list is dropped.
-const KIT_HUB_WHY = ['passcode'];
+// passcode: the person's passcode was changed; idle: the page ended the session for idleness; ended: the server said it was over (401).
+const KIT_HUB_WHY = ['passcode', 'idle', 'ended'];
 function kitHubNext(tool, why) { return 'next=' + tool + (KIT_HUB_WHY.indexOf(why) >= 0 ? '&why=' + why : '') + kitHubAt(); }
 // The person is working: remember it for the idle lock, and tell the server the session is still in use when it has
 // not heard for 5 minutes (this tab or any other: the time is shared). Only the server's 401 ends the session; no
@@ -1126,7 +1136,7 @@ function kitHubEnd(tool, token, why) {
   if (kitHubLeaveCb) { try { kitHubLeaveCb(); } catch (err) { /* leave anyway */ } }
   kitHubCover();
   if (token) kitHubCall('lock', { token: token });
-  kitHubClear(); kitHubHome(kitHubNext(tool));
+  kitHubClear(); kitHubHome(kitHubNext(tool, why));
 }
 // Every device: when the browser's shared last-activity time (written on input in any tab) is 30 minutes old, the page
 // covers itself and hands over like the server's 401 does. A touch device keeps its stricter 15 minutes. Run every
@@ -1233,7 +1243,8 @@ function kitHubGate(tool, why) {
       kitHubHome('denied=' + tool);
       return;
     }
-    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, why)); };
+    // a 401 means the server ended the session: the home page says so
+    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, r.status === 401 ? 'ended' : why)); };
     if (r.status === 200) kitHubCall('lock', { token: h.token }).then(done); else done();
   });
   return true;
@@ -1241,6 +1252,10 @@ function kitHubGate(tool, why) {
 if (kitHubOn()) {
   document.addEventListener('pointerdown', kitHubActive, true);
   document.addEventListener('keydown', kitHubActive, true);
+  // Scrolling counts too: capture, so a scroll inside an inner box (which does not bubble) is seen as well.
+  document.addEventListener('wheel', kitHubActive, { capture: true, passive: true });
+  document.addEventListener('touchmove', kitHubActive, { capture: true, passive: true });
+  document.addEventListener('scroll', kitHubActive, { capture: true, passive: true });
 }
 
 // Delardi UI kit: tool switcher. No dependencies. Inlined ahead of each tool's own modules.
@@ -1664,7 +1679,7 @@ function renderMonth(main) {
   sec.append(el("h2", { class: "sec-title", text: tr("Tickets of the month") }),
     d.tickets.length ? el("div", { class: "table-wrap" }, el("table", { class: "tbl tickets", id: "tickets" },
       el("thead", {}, el("tr", {}, ["Date", "Ticket", "Client", "Seller", "Counted as", "Lifecycle"].map((h) => el("th", { scope: "col", text: tr(h) })),
-        el("th", { scope: "col", class: "r", text: tr("Net") }), el("th", { scope: "col" }, el("span", { class: "sr-only", text: tr("Correct") })))),
+        el("th", { scope: "col", class: "r", text: tr("Net") }), S.canEdit ? el("th", { scope: "col" }, el("span", { class: "sr-only", text: tr("Correct") })) : null)),
       el("tbody", {}, d.tickets.map((t) => el("tr", { "data-id": t.ticket_id, class: t.basis === "retail" ? null : "off" },
         el("td", { class: "num", text: fmtDate(t.sold_at) }),
         el("td", {}, t.ticket_no, t.large ? el("span", { class: "tag info", text: tr("large") }) : null, num(t.net) < 0 ? el("span", { class: "tag line", text: tr("refund") }) : null),
@@ -1674,7 +1689,7 @@ function renderMonth(main) {
           t.marked ? el("span", { class: "small mark-note", title: tr("Corrected by hand"), text: " ✎" }) : null),
         el("td", { title: num(t.days_since) !== null ? tr("{d} days since the last purchase", { d: t.days_since }) : null, text: t.lifecycle ? tr(LIFE_WORD[t.lifecycle]) : "—" }),
         el("td", { class: "r", text: fmtAmt(t.net) }),
-        el("td", { class: "r" }, el("button", { type: "button", class: "btn tk-correct", onclick: () => correctTicket(t), text: tr("Correct") })))))))
+        S.canEdit ? el("td", { class: "r" }, el("button", { type: "button", class: "btn tk-correct", onclick: () => correctTicket(t), text: tr("Correct") })) : null)))))
       : el("p", { class: "small", id: "tickets-none", text: tr("No tickets this month.") }));
 }
 
@@ -1768,7 +1783,11 @@ function correctTicket(t) {
       m.close();
       renderAll();
       toast(tr("Ticket {n} is corrected.", { n: t.ticket_no }));
-    } catch (e) { if (S.locked) return; err.textContent = e.message; err.hidden = false; save.disabled = false; }
+    } catch (e) {
+      if (S.locked) return;
+      err.textContent = e.message; err.hidden = false;
+      if (e.raw === NO_EDIT) save.remove(); else save.disabled = false;   // no right any more: nothing left to press
+    }
   } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller (leave empty for the ticket's own)", seller),
     field("tk-client", "Client reference (leave empty for the ticket's own)", client), field("tk-note", "Why", note), err);
   const m = modal("tk-dialog", tr("Correct ticket {n}", { n: t.ticket_no }), form, [save,
@@ -2049,7 +2068,7 @@ Object.assign(RU, {
   "Check the figures marked.": "Проверьте отмеченные значения.",
   "Last saved by {who}, {when}.": "Последнее сохранение: {who}, {when}.",
   "Nothing typed in for this month yet.": "За этот месяц пока ничего не введено.",
-  "Saving…": "Сохраняю…",
+  "Saving…": "Сохраняю…", "No": "Нет",
   "A figure cannot be below zero.": "Значение не может быть меньше нуля.",
   "The rate must be above zero.": "Курс должен быть больше нуля.",
   "Planned large tickets cannot be more than planned tickets.": "Крупных чеков в плане не может быть больше, чем чеков всего.",
@@ -2085,6 +2104,8 @@ function renderInputs(main) {
   const st = need("inDoc", "month", { month: S.inMonth }, S.inMonth);
   if (pending(sec, st, "Loading the month…")) return;
   sec.append(el("p", { class: "small", id: "inputs-cur", text: tr("Inputs are always typed in so'm.") }));
+  // Without the edit right the figures are plain text: no field, no Save, nothing to add or remove.
+  if (!S.canEdit) { sec.append(...readOnlyInputs(st.doc)); return; }
   if (!S.form || S.form.month !== S.inMonth) S.form = inputsForm();
   const f = S.form, d = st.doc;
   const progs = d.incentive ? d.incentive.scheme.rules.programmes || [] : [];
@@ -2127,9 +2148,36 @@ function renderInputs(main) {
   sec.append(form);
 }
 
+// The month's inputs as values only, for a person who can look but not change. A refusal that arrived while the form was
+// open (the right taken away) stays in the same error place.
+function readOnlyInputs(d) {
+  const f = inputsForm(), i = d.inputs, progs = d.incentive ? d.incentive.scheme.rules.programmes || [] : [], ru = LANG === "ru";
+  const shown = (v) => (blank(v) ? "—" : fmtUZS(num(v) === null ? 0 : num(v)));
+  const plain = (label, value) => el("div", { class: "field" }, el("span", { class: "lbl", text: tr(label) }), el("span", { class: "in-value", text: value }));
+  const count = (v) => (blank(v) ? "—" : String(v));
+  const err = S.form && S.form.month === S.inMonth ? S.form.err : null;
+  return [
+    el("p", { class: "small", id: "inputs-saved", text: i.updated_by ? tr("Last saved by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Nothing typed in for this month yet.") }),
+    el("div", { class: "in-grid", id: "inputs-values" },
+      plain("Plan, so'm", shown(f.v.plan_uzs)), plain("Planned tickets", count(f.v.plan_tickets)), plain("of which large tickets", count(f.v.plan_large_tickets)),
+      plain("Planned value of large tickets, so'm", shown(f.v.plan_large_uzs)), plain("Visits to the boutique", count(f.v.visits)), plain("of which by appointment", count(f.v.visits_appointment)),
+      plain("USD rate for the month", f.v.fx === "" ? "—" : f.v.fx), plain("Note", f.v.note || "—")),
+    el("h2", { class: "sec-title", text: tr("Sellers") }),
+    el("div", { class: "table-wrap" }, el("table", { class: "tbl in-sellers", id: "in-sellers" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Seller") }), el("th", { scope: "col", class: "r", text: tr("Plan, so'm") }), el("th", { scope: "col", text: tr("Commission applies") }),
+        progs.map((p) => el("th", { scope: "col", class: "r", text: (ru && p.label_ru) || p.label || p.key })), el("th", { scope: "col", class: "r", text: tr("Paid, so'm") }))),
+      el("tbody", {}, f.sellers.map((s) => el("tr", {},
+        el("td", { class: "c-seller", "data-label": tr("Seller"), text: s.seller }), el("td", { class: "r c-money", "data-label": tr("Plan, so'm"), text: shown(s.plan_uzs) }),
+        el("td", { class: "c-comm", "data-label": tr("Commission applies"), text: s.commission ? tr("Yes") : tr("No") }),
+        progs.map((p) => el("td", { class: "r", "data-label": (ru && p.label_ru) || p.label || p.key, text: count(s.counts[p.key]) })),
+        el("td", { class: "r c-money", "data-label": tr("Paid, so'm"), text: shown(s.paid_uzs) })))))),
+    el("p", { class: "form-err", id: "in-err", role: "alert", hidden: err ? null : true, text: err ? tr(err) : "" }),
+  ];
+}
+
 async function saveInputs() {
   const f = S.form;
-  if (!f || f.busy || S.locked) return;
+  if (!f || f.busy || S.locked || !S.canEdit) return;
   // every figure is read the same way as in the other tools: spaces, dots and commas group; letters or a minus are refused
   let bad = false;
   const amount = (sel, raw) => { const r = readAmount(raw); markInvalid(typeof sel === "string" ? $(sel) : sel, r.invalid); if (r.invalid) bad = true; return r.value; };
@@ -2208,7 +2256,7 @@ function restoreSession() {
   if (restoreSession()) {
     try {
       const p = await api("ping");
-      S.name = p.name; S.locked = false; activeNow();
+      S.name = p.name; S.canEdit = p.can_edit === true; S.locked = false; activeNow();
       await afterUnlock();
     } catch (e) {
       S.locked = true;

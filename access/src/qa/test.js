@@ -98,7 +98,7 @@ async function shot(page, name, full) {
     await out.ctx.close();
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1280, height: 800 });
     check("gate: the access manager comes in on People", (await page.textContent(".screen .title")) === "People" && (await page.getAttribute("#tab-people", "aria-current")) === "page");
-    check("gate: three tabs for someone with the login log", JSON.stringify(await page.$$eval(".kit-tab", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["People", "Rights", "Logins"]));
+    check("gate: five tabs for someone with the login log, Devices and Notices beside the others", JSON.stringify(await page.$$eval(".kit-tab", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["People", "Rights", "Devices", "Notices", "Logins"]));
     check("gate: the page talks to its own API only", foreign.length === 0, foreign);
     check("gate: no script errors", errors.length === 0, errors);
     await ctx.close();
@@ -376,14 +376,430 @@ async function shot(page, name, full) {
     // without the right
     const b = await setup(browser, { width: 1280, height: 800 }, { pass: "nolog", hash: "#/logins" });
     await b.page.waitForFunction(() => location.hash === "#/people");
-    check("logins: without its right there is no tab, and the address leads back to People", JSON.stringify(await b.page.$$eval(".kit-tab", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["People", "Rights"]) && callsOf("logins").length === 0);
+    check("logins: without its right there is no tab, and the address leads back to People", JSON.stringify(await b.page.$$eval(".kit-tab", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["People", "Rights", "Devices", "Notices"]) && callsOf("logins").length === 0);
     await b.ctx.close();
+  });
+
+  await run("devices", async () => {
+    const { ctx, page, errors, foreign } = await setup(browser, { width: 1280, height: 800 });
+    await page.click("#tab-devices");
+    await page.waitForSelector("#devices");
+    check("devices: reached from the tabs, with its own address", (await page.getAttribute("#tab-devices", "aria-current")) === "page" && (await page.evaluate(() => location.hash)) === "#/devices" && (await page.textContent(".screen .title")) === "Devices");
+    check("devices: the columns", JSON.stringify(await page.$$eval("#devices thead th", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Name", "What the browser says", "First signed in by", "People", "First seen", "Last used", ""]));
+    const row = (id) => `#devices tr[data-id="${id}"]`;
+    const r11 = await page.textContent(row(11));
+    check("devices: a row says name, label, first signed in by, people, first seen and last used in the page's date format", /Counter iPad/.test(r11) && /Safari on iPad/.test(r11) && /Tessa Boss/.test(r11) && /Tessa Boss, Rita Rep/.test(r11) && /10 Feb 2031/.test(r11) && /3 Mar 2031/.test(r11), r11);
+    check("devices: no name shows a quiet mark; no creator and no people show dashes", /Not named/.test(await page.textContent(row(12) + " .dev-name")) && (await page.textContent(row(13) + " td:nth-child(3)")) === "—" && (await page.textContent(row(13) + " td:nth-child(4)")) === "—");
+    check("devices: in the order the database gave", JSON.stringify(await page.$$eval("#devices tbody tr", (rs) => rs.map((r) => r.dataset.id))) === JSON.stringify(["11", "12", "13"]));
+    // rename: click, type, Enter
+    await page.click(row(12) + " .dev-name");
+    check("devices rename: a click opens a field with the current name", await page.isVisible(row(12) + " input.dev-input") && (await page.inputValue(row(12) + " input.dev-input")) === "");
+    await page.fill(row(12) + " input.dev-input", "Reception PC");
+    await page.press(row(12) + " input.dev-input", "Enter");
+    await page.waitForFunction(() => /Reception PC/.test(document.querySelector('#devices tr[data-id="12"]').textContent));
+    await page.waitForFunction(() => true); await page.waitForTimeout(200);
+    const rn = callsOf("device_rename").slice(-1)[0];
+    check("devices rename: Enter saves, sending id and name, and the list is read again", rn.id === 12 && rn.name === "Reception PC" && callsOf("devices").length >= 2 && mock.devices.find((d) => d.id === 12).name === "Reception PC");
+    // Escape cancels
+    const before = callsOf("device_rename").length;
+    await page.click(row(12) + " .dev-edit");
+    await page.fill(row(12) + " input.dev-input", "Nope");
+    await page.press(row(12) + " input.dev-input", "Escape");
+    check("devices rename: Escape cancels and sends nothing", callsOf("device_rename").length === before && !(await page.$(row(12) + " input.dev-input")) && /Reception PC/.test(await page.textContent(row(12))));
+    // blur saves
+    await page.click(row(13) + " .dev-name");
+    await page.fill(row(13) + " input.dev-input", "Stockroom Mac");
+    await page.click("h1.title");
+    await page.waitForFunction(() => /Stockroom Mac/.test(document.querySelector('#devices tr[data-id="13"]').textContent));
+    check("devices rename: leaving the field saves", mock.devices.find((d) => d.id === 13).name === "Stockroom Mac");
+    // unchanged blur sends nothing
+    const b2 = callsOf("device_rename").length;
+    await page.click(row(13) + " .dev-name"); await page.click("h1.title"); await page.waitForTimeout(120);
+    check("devices rename: leaving it unchanged sends nothing", callsOf("device_rename").length === b2);
+    // empty clears to the label
+    await page.click(row(11) + " .dev-name");
+    await page.fill(row(11) + " input.dev-input", "");
+    await page.press(row(11) + " input.dev-input", "Enter");
+    await page.waitForFunction(() => /Not named/.test(document.querySelector('#devices tr[data-id="11"] .dev-name').textContent));
+    check("devices rename: an empty name is sent and clears it", callsOf("device_rename").slice(-1)[0].name === "" && mock.devices.find((d) => d.id === 11).name === null);
+    await page.waitForTimeout(300);   // the list read that follows a rename
+    // a refusal
+    mock.devices.splice(mock.devices.findIndex((d) => d.id === 13), 1);
+    await page.click(row(13) + " .dev-name");
+    await page.fill(row(13) + " input.dev-input", "Late");
+    await page.press(row(13) + " input.dev-input", "Enter");
+    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    await page.waitForFunction(() => !document.querySelector('#devices tr[data-id="13"]'));
+    check("devices rename: a refusal is shown as the page's ordinary error and the list is read again", /not on the list/.test(await toastText(page)) && !(await page.$(row(13))));
+    // markup in a name is text
+    await page.click(row(12) + " .dev-name");
+    await page.fill(row(12) + " input.dev-input", "<img src=x onerror=window.__xss=1>");
+    await page.press(row(12) + " input.dev-input", "Enter");
+    await page.waitForFunction(() => /img src/.test(document.querySelector('#devices tr[data-id="12"] .dev-name').textContent));
+    await page.waitForTimeout(150);
+    check("devices: a name that looks like markup is shown as text and runs nothing", (await page.textContent(row(12) + " .dev-name")) === "<img src=x onerror=window.__xss=1>" && (await page.$$(row(12) + " img")).length === 0 && !(await page.evaluate(() => window.__xss)));
+    // forget: cancel, then confirm
+    const f0 = callsOf("device_forget").length;
+    await page.click(row(11) + " .dev-forget");
+    await page.waitForSelector("#confirm-dialog");
+    check("devices forget: a question names the device by its label when it has no name, and says what happens", /^Forget Safari on iPad \(#11\)\?/.test(await page.textContent("#confirm-dialog-title")) && /Its next sign-in will count as a new device\./.test(await page.textContent("#confirm-dialog")), await page.textContent("#confirm-dialog"));
+    await page.click("#confirm-cancel");
+    check("devices forget: Cancel sends nothing and the row stays", callsOf("device_forget").length === f0 && !!(await page.$(row(11))));
+    await page.click(row(12) + " .dev-forget");
+    await page.waitForSelector("#confirm-dialog");
+    check("devices forget: a device with a name is named by it, as text", (await page.textContent("#confirm-dialog-title")) === "Forget <img src=x onerror=window.__xss=1> (#12)?" && (await page.$$("#confirm-dialog img")).length === 0);
+    await page.click("#confirm-ok");
+    await page.waitForFunction(() => !document.querySelector('#devices tr[data-id="12"]'));
+    check("devices forget: Yes sends the id and the list is read again", callsOf("device_forget").slice(-1)[0].id === 12 && !mock.devices.some((d) => d.id === 12));
+    for (const id of [11]) { await page.click(row(id) + " .dev-forget"); await page.click("#confirm-ok"); await page.waitForFunction((i) => !document.querySelector('#devices tr[data-id="' + i + '"]'), id); }
+    check("devices: an empty list says so", (await page.textContent("#devices-empty")) === "No remembered devices yet. A device appears here after its next sign-in." && !(await page.$("#devices")));
+    check("devices: no script errors and nothing foreign", errors.length === 0 && foreign.length === 0, [errors, foreign]);
+    await ctx.close();
+  });
+
+  await run("device numbers and pause kinds", async () => {
+    // a pause notice names the device by its number; the Devices row and the Forget question show the same number
+    mock.reset();
+    mock.notices.unshift({ id: 901, created_at: "2031-03-03T06:00:00Z", kind: "signin_pause_device", body: "5 wrong passcodes on one remembered device (#12); that device is paused for 15 minutes.", ip: null, person: null, read: false });
+    mock.notices.unshift({ id: 902, created_at: "2031-03-03T06:01:00Z", kind: "signin_pause_person", body: "40 wrong passcodes across the devices one person first signed in on in the last 24 hours; those devices are paused for 15 minutes.", ip: "198.51.100.7", person: "Lena Lead", read: false });
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { keep: true, hash: "#/notices" });
+    await page.waitForSelector("#notices");
+    const body = await page.textContent('#notices > li[data-id="901"]');
+    const num = (body.match(/\(#(\d+)\)/) || [])[1];
+    check("numbers: the pause notice carries a device number", num === "12", body);
+    check("kinds: the across-devices pause has its own words", /Sign-in paused \(one person's new devices\)/.test(await page.textContent('#notices > li[data-id="902"] .tag.line')) && /Sign-in paused \(one device\)/.test(await page.textContent('#notices > li[data-id="901"] .tag.line')));
+    await page.selectOption("#n-kind", "signin_pause_person");
+    await page.waitForFunction(() => document.querySelectorAll("#notices > li").length === 1);
+    check("kinds: the filter asks for the across-devices kind on its own", callsOf("notices").slice(-1)[0].kind === "signin_pause_person" && !!(await page.$('#notices > li[data-id="902"]')));
+    await go(page, "#/devices"); await page.waitForSelector("#devices");
+    check("numbers: the matching Devices row shows #" + num, (await page.textContent('#devices tr[data-id="' + num + '"] .dev-num')) === "#" + num
+      && JSON.stringify(await page.$$eval("#devices tbody .dev-num", (xs) => xs.map((x) => x.textContent))) === JSON.stringify(["#11", "#12", "#13"]));
+    await page.click('#devices tr[data-id="12"] .dev-forget');
+    await page.waitForSelector("#confirm-dialog");
+    check("numbers: the Forget question names the number too", (await page.textContent("#confirm-dialog-title")) === "Forget Chrome on Windows (#12)?", await page.textContent("#confirm-dialog-title"));
+    await page.click("#confirm-cancel");
+    check("numbers: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    const ru = await setup(browser, { width: 1280, height: 800 }, { keep: true, lang: "ru", hash: "#/devices" });
+    await ru.page.waitForSelector("#devices");
+    check("numbers (Russian): the row shows the number", (await ru.page.textContent('#devices tr[data-id="12"] .dev-num')) === "#12");
+    await ru.page.click('#devices tr[data-id="12"] .dev-forget');
+    await ru.page.waitForSelector("#confirm-dialog");
+    check("numbers (Russian): the Forget question names the number", (await ru.page.textContent("#confirm-dialog-title")) === "Забыть: Chrome on Windows (#12)?", await ru.page.textContent("#confirm-dialog-title"));
+    await ru.page.click("#confirm-cancel");
+    await go(ru.page, "#/notices"); await ru.page.waitForSelector("#notices");
+    check("kinds (Russian): the across-devices pause in Russian", /Вход приостановлен \(новые устройства одного человека\)/.test(await ru.page.textContent('#notices > li[data-id="902"] .tag.line')));
+    await ru.ctx.close();
+  });
+
+  await run("devices failing", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/devices" });
+    await page.waitForSelector("#devices");
+    mock.failNext = "device_forget";
+    await page.click('#devices tr[data-id="11"] .dev-forget'); await page.click("#confirm-ok");
+    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    check("devices forget: a failure says so and the row stays", /Something went wrong/.test(await toastText(page)) && !!(await page.$('#devices tr[data-id="11"]')));
+    await ctx.close();
+    mock.reset(); mock.failNext = "devices";
+    const p2 = await setup(browser, { width: 1280, height: 800 }, { keep: true, hash: "#/devices" });
+    await p2.page.waitForSelector("#devices-err");
+    check("devices: a list that cannot be read says so, with Try again", /Something went wrong/.test(await p2.page.textContent("#devices-err")));
+    await p2.page.click("#devices-err button");
+    await p2.page.waitForSelector("#devices");
+    check("devices: Try again reads it", (await p2.page.$$("#devices tbody tr")).length === 3);
+    await p2.ctx.close();
+  });
+
+  await run("notices", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    await page.click("#tab-notices");
+    await page.waitForSelector("#notices");
+    check("notices: reached from the tabs, with its own address", (await page.getAttribute("#tab-notices", "aria-current")) === "page" && (await page.evaluate(() => location.hash)) === "#/notices" && (await page.textContent(".screen .title")) === "Notices");
+    const ids = await page.$$eval("#notices > li", (ls) => ls.map((l) => Number(l.dataset.id)));
+    check("notices: newest first", JSON.stringify(ids) === JSON.stringify(mock.notices.map((n) => n.id)) && ids.length === 6, ids);
+    const li = (id) => `#notices > li[data-id="${id}"]`;
+    const nid = (kind) => mock.notices.find((n) => n.kind === kind).id;
+    check("notices: a row has its time, kind in words, text, person and address", /1 Mar 2031/.test(await page.textContent(li(nid("new_device")))) && /New device/.test(await page.textContent(li(nid("new_device")))) && /A new device signed in: Safari on iPad\./.test(await page.textContent(li(nid("new_device")))) && /Rita Rep/.test(await page.textContent(li(nid("new_device")))) && /198\.51\.100\.4/.test(await page.textContent(li(nid("new_device")))));
+    check("notices: kinds read in words, an unknown one shows its raw key", /Administrator recovery/.test(await page.textContent(li(nid("admin_recovery")) + " .tag.line")) && /Sign-in paused \(one address\)/.test(await page.textContent(li(nid("signin_pause_address")) + " .tag.line")) && (await page.textContent(li(nid("future_kind_x")) + " .tag.line")) === "future_kind_x");
+    const unread = mock.notices.filter((n) => !n.read).length;
+    check("notices: unread rows are marked, read ones are not, and the count is shown", (await page.$$("#notices > li.is-unread")).length === unread && !(await page.$(li(nid("admin_recovery")) + ".is-unread")) && /4/.test(await page.textContent("#notices-unread")) , unread);
+    check("notices: the markup in a notice is text", (await page.$$("#notices img, #notices b")).length === 0 && /<b>Pause<\/b> cleared <img src=x/.test(await page.textContent(li(nid("signin_pause_cleared")))) && !(await page.evaluate(() => window.__xss)));
+    // opening one marks it read
+    const r0 = callsOf("notices_read").length;
+    await page.click(li(nid("new_device")) + " .person-open");
+    await page.waitForFunction((i) => !document.querySelector('#notices > li[data-id="' + i + '"]').classList.contains("is-unread"), nid("new_device"));
+    const rc = callsOf("notices_read").slice(-1)[0];
+    check("notices: opening a row marks that one read, by its id", callsOf("notices_read").length === r0 + 1 && JSON.stringify(rc.ids) === JSON.stringify([nid("new_device")]) && mock.notices.find((n) => n.kind === "new_device").read && mock.notices.filter((n) => !n.read).length === unread - 1);
+    await page.click(li(nid("new_device")) + " .person-open"); await page.waitForTimeout(120);
+    check("notices: opening a read row sends nothing", callsOf("notices_read").length === r0 + 1);
+    // filter
+    await page.selectOption("#n-kind", "device_forgotten");
+    await page.waitForFunction(() => document.querySelectorAll("#notices > li").length === 1);
+    check("notices: the kind filter asks the service for that kind", callsOf("notices").slice(-1)[0].kind === "device_forgotten" && /Device forgotten/.test(await page.textContent("#notices")));
+    check("notices: the filter offers every kind in words", JSON.stringify(await page.$$eval("#n-kind option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["All kinds", "Sign-in paused (one address)", "Sign-in paused (unknown senders)", "Sign-in paused (one device)", "Sign-in paused (one person's new devices)", "New device", "Device forgotten", "Administrator recovery", "Pause cleared"]));
+    await page.selectOption("#n-kind", "new_device");
+    await page.waitForFunction(() => /A new device signed in/.test(document.querySelector("#notices").textContent));
+    await page.selectOption("#n-kind", "signin_pause_device");
+    await page.waitForSelector("#notices-empty");
+    check("notices: a kind with nothing says so", (await page.textContent("#notices-empty")) === "No notices.");
+    await page.selectOption("#n-kind", "");
+    await page.waitForSelector("#notices");
+    // mark all
+    const unreadNow = mock.notices.filter((n) => !n.read).length;
+    check("notices: Mark all as read is there while some are unread", unreadNow > 0 && await page.isEnabled("#notices-all"));
+    const listedUnread = mock.notices.filter((n) => !n.read).map((n) => n.id);
+    const nr0 = callsOf("notices_read").length;
+    await page.dblclick("#notices-all");
+    await page.waitForFunction(() => document.querySelectorAll("#notices > li.is-unread").length === 0);
+    await page.waitForTimeout(150);
+    check("notices: a double click on Mark these as read sends one request", callsOf("notices_read").length === nr0 + 1);
+    const all = callsOf("notices_read").slice(-1)[0];
+    check("notices: Mark these as read sends exactly the unread ids that were listed, never a null list, and everything listed is read", Array.isArray(all.ids) && JSON.stringify([...all.ids].sort()) === JSON.stringify(listedUnread.sort()) && mock.notices.every((n) => n.read) && await page.isDisabled("#notices-all") && /Mark these as read/.test(await page.textContent("#notices-all")));
+    check("notices: no script errors", errors.length === 0, errors);
+    await shot(page, "a05-notices");
+    await ctx.close();
+  });
+
+  await run("notices failing", async () => {
+    mock.reset(); mock.failNext = "notices";
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { keep: true, hash: "#/notices" });
+    await page.waitForSelector("#notices-err");
+    await page.click("#notices-err button");
+    await page.waitForSelector("#notices");
+    check("notices: a list that cannot be read says so, and Try again reads it", (await page.$$("#notices > li")).length === 6);
+    mock.failNext = "notices_read";
+    await page.click('#notices > li.is-unread .person-open');
+    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    await page.waitForFunction(() => document.querySelectorAll("#notices > li.is-unread").length === 4);
+    check("notices: a failed mark says so, and the list read again shows the row unread", mock.notices.filter((n) => !n.read).length === 4);
+    await ctx.close();
+  });
+
+  await run("guarded rights", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1440, height: 900 }, { hash: "#/rights" });
+    await page.waitForSelector("#matrix");
+    const cell = (n, k) => `.cell[data-person="${person(n).person_id}"][data-right="${k}"]`;
+    check("rights: Refund a sale is gone", !(await page.$('#matrix tr[data-right="can_refund_sales"]')) && !/Refund a sale/.test(await page.textContent("#matrix")));
+    check("rights: Edit Performance is directly under See Performance, with its hint", JSON.stringify(await page.$$eval('#matrix tbody tr[data-right]', (rs) => rs.map((r) => r.dataset.right).filter((k) => /performance/.test(k)))) === JSON.stringify(["can_view_performance", "can_edit_performance"]) && /Edit Performance/.test(await page.textContent('#matrix tr[data-right="can_edit_performance"] th')) && /Change targets and mark tickets\./.test(await page.textContent('#matrix tr[data-right="can_edit_performance"] th'))
+      && (await page.$eval('#matrix tr[data-right="can_view_performance"]', (r) => r.nextElementSibling.dataset.right)) === "can_edit_performance");
+    // the five ask first
+    const guarded = [["can_view_cost", "See cost and margin"], ["can_export_crm", "Export to Excel"], ["can_void_sales", "Void a sale"], ["can_manage_access", "Manage access"], ["can_edit_performance", "Edit Performance"]];
+    // give: Peter has can_view_performance already, Lena does not -> use Peter for edit performance
+    let n = callsOf("set_right").length;
+    await page.click(cell("Lena Lead", "can_view_cost"));
+    await page.waitForSelector("#confirm-dialog");
+    check("guarded: giving a sensitive right asks first, naming the person and the right", (await page.textContent("#confirm-dialog-title")) === 'Give Lena Lead the right "See cost and margin"?' && callsOf("set_right").length === n);
+    await page.click("#confirm-cancel");
+    check("guarded: Cancel sends nothing and the switch stays off", callsOf("set_right").length === n && (await page.getAttribute(cell("Lena Lead", "can_view_cost"), "aria-pressed")) === "false" && !person("Lena Lead").rights.can_view_cost && !(await page.$("#confirm-dialog")));
+    await page.click(cell("Lena Lead", "can_view_cost")); await page.click("#confirm-ok");
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Lena Lead: See cost and margin is on.");
+    check("guarded: Yes gives it", person("Lena Lead").rights.can_view_cost === true && callsOf("set_right").length === n + 1 && (await page.getAttribute(cell("Lena Lead", "can_view_cost"), "aria-pressed")) === "true");
+    await page.click(cell("Lena Lead", "can_view_cost"));
+    await page.waitForSelector("#confirm-dialog");
+    check("guarded: taking one away asks first, in its own words", (await page.textContent("#confirm-dialog-title")) === 'Take the right "See cost and margin" from Lena Lead?');
+    await page.click("#confirm-cancel");
+    check("guarded: Cancel keeps it on", person("Lena Lead").rights.can_view_cost === true && (await page.getAttribute(cell("Lena Lead", "can_view_cost"), "aria-pressed")) === "true");
+    await page.click(cell("Lena Lead", "can_view_cost")); await page.click("#confirm-ok");
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Lena Lead: See cost and margin is off.");
+    check("guarded: Yes takes it away", person("Lena Lead").rights.can_view_cost === false);
+    // the others: nothing asked
+    n = callsOf("set_right").length;
+    await page.click(cell("Nina New", "can_view_crm"));
+    await page.waitForFunction(() => /Nina New: See clients is on/.test(document.querySelector("#toast").textContent));
+    check("guarded: an ordinary right is switched at once, no question", !(await page.$("#confirm-dialog")) && callsOf("set_right").length === n + 1 && person("Nina New").rights.can_view_crm);
+    // each of the five asks
+    const asked = [];
+    for (const [k, l] of guarded) {
+      const who = k === "can_manage_access" ? "Nina New" : k === "can_edit_performance" ? "Peter Peek" : "Rita Rep";
+      if (person(who).rights[k]) continue;
+      await page.click(cell(who, k));
+      await page.waitForSelector("#confirm-dialog");
+      asked.push((await page.textContent("#confirm-dialog-title")) === `Give ${who} the right "${l}"?`);
+      await page.click("#confirm-cancel");
+    }
+    check("guarded: all five sensitive rights ask first", asked.length === 5 && asked.every(Boolean), asked);
+    // a database refusal: edit performance without view
+    await page.click(cell("Lena Lead", "can_edit_performance")); await page.click("#confirm-ok");
+    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    check("guarded: a refusal from the database is shown as it is said, and the switch is back as it was", (await toastText(page)) === "Give the right to see Performance first." && (await page.getAttribute(cell("Lena Lead", "can_edit_performance"), "aria-pressed")) === "false" && !person("Lena Lead").rights.can_edit_performance && await page.isEnabled(cell("Lena Lead", "can_edit_performance")));
+    // my own access: still not tappable
+    check("guarded: my own access to this tool is still not tappable", await page.isDisabled(cell("Tessa Boss", "can_manage_access")));
+    // switching See Performance off for someone who has Edit Performance asks first, naming both; Cancel changes nothing
+    await page.click(cell("Peter Peek", "can_edit_performance")); await page.click("#confirm-ok");
+    await page.waitForFunction(() => /Peter Peek: Edit Performance is on/.test(document.querySelector("#toast").textContent));
+    let c0 = callsOf("set_right").length;
+    await page.click(cell("Peter Peek", "can_view_performance"));
+    await page.waitForSelector("#confirm-dialog");
+    check("cascade: See Performance off for a person with Edit asks first, naming both rights",
+      (await page.textContent("#confirm-dialog-title")) === 'Take "See Performance" from Peter Peek? "Edit Performance" goes too.' && /"Edit Performance" needs "See Performance"\./.test(await page.textContent("#confirm-dialog")) && callsOf("set_right").length === c0, await page.textContent("#confirm-dialog"));
+    await page.click("#confirm-cancel");
+    check("cascade: Cancel sends nothing; both stay on", callsOf("set_right").length === c0 && person("Peter Peek").rights.can_view_performance && person("Peter Peek").rights.can_edit_performance && (await page.getAttribute(cell("Peter Peek", "can_view_performance"), "aria-pressed")) === "true");
+    await page.click(cell("Peter Peek", "can_view_performance")); await page.click("#confirm-ok");
+    await page.waitForFunction(() => /Peter Peek: See Performance is off/.test(document.querySelector("#toast").textContent));
+    check("cascade: Yes switches See off, and Edit goes with it", callsOf("set_right").length === c0 + 1 && !person("Peter Peek").rights.can_view_performance && !person("Peter Peek").rights.can_edit_performance
+      && (await page.getAttribute(cell("Peter Peek", "can_edit_performance"), "aria-pressed")) === "false");
+    // without Edit, See Performance is an ordinary switch: no question
+    c0 = callsOf("set_right").length;
+    await page.click(cell("Peter Peek", "can_view_performance"));
+    await page.waitForFunction(() => /Peter Peek: See Performance is on/.test(document.querySelector("#toast").textContent));
+    await page.click(cell("Peter Peek", "can_view_performance"));
+    await page.waitForFunction(() => /Peter Peek: See Performance is off/.test(document.querySelector("#toast").textContent));
+    check("cascade: without Edit, See Performance switches at once both ways", !(await page.$("#confirm-dialog")) && callsOf("set_right").length === c0 + 2);
+    // narrow: the list asks too
+    check("guarded: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    const ph = await setup(browser, { width: 390, height: 844 }, { hash: "#/rights", touch: true });
+    await ph.page.waitForSelector("#who");
+    await ph.page.selectOption("#who", person("Rita Rep").person_id);
+    const m0 = callsOf("set_right").length;
+    await ph.page.click('.cell.row[data-right="can_void_sales"]');
+    await ph.page.waitForSelector("#confirm-dialog");
+    check("guarded (phone): the list asks too, and Cancel sends nothing", /^Give Rita Rep the right "Void a sale"\?$/.test(await ph.page.textContent("#confirm-dialog-title")) && (await ph.page.click("#confirm-cancel"), callsOf("set_right").length === m0) && /Off$/.test((await ph.page.textContent('.cell.row[data-right="can_void_sales"]')).trim()));
+    await ph.ctx.close();
+  });
+
+  await run("new screens in Russian and on small screens", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { lang: "ru", hash: "#/devices" });
+    await page.waitForSelector("#devices");
+    const eng = (t) => /[A-Za-z]{3,}/.test(t.replace(/Safari|iPad|Chrome|Windows|Mac|Tessa Boss|Rita Rep|Lena Lead|Counter|Back office/g, ""));
+    check("russian devices: title, columns, buttons are Russian", (await page.textContent(".screen .title")) === "Устройства" && !eng((await page.$$eval("#devices thead th", (ts) => ts.map((t) => t.textContent))).join(" ") + await page.textContent("#devices .dev-forget")), await page.$$eval("#devices thead th", (ts) => ts.map((t) => t.textContent)));
+    check("russian devices: a date", /10 фев 2031/.test(await page.textContent('#devices tr[data-id="11"]')));
+    await page.click('#devices tr[data-id="11"] .dev-forget');
+    await page.waitForSelector("#confirm-dialog");
+    check("russian devices: the forget question", /^Забыть: Counter iPad \(#11\)\?/.test(await page.textContent("#confirm-dialog-title")) && /Следующий вход с него будет считаться новым устройством\./.test(await page.textContent("#confirm-dialog")));
+    await page.click("#confirm-cancel");
+    await go(page, "#/notices"); await page.waitForSelector("#notices");
+    const t = await page.textContent(".screen");
+    check("russian notices: kinds and controls are Russian", (await page.textContent(".screen .title")) === "Уведомления" && /Новое устройство/.test(t) && /Устройство забыто/.test(t) && /Отметить эти как прочитанные/.test(t) && !/New device/.test(t.replace(/A new device signed in/, "")));
+    await page.click('#notices > li.is-unread .person-open'); await page.waitForTimeout(100);
+    await go(page, "#/rights"); await page.waitForSelector("#matrix");
+    await page.click(`.cell[data-person="${person("Lena Lead").person_id}"][data-right="can_void_sales"]`);
+    await page.waitForSelector("#confirm-dialog");
+    check("russian guarded: the question is Russian", (await page.textContent("#confirm-dialog-title")) === "Дать: Lena Lead — право «Отменять продажу»?" && /Дать/.test(await page.textContent("#confirm-ok")), await page.textContent("#confirm-dialog-title"));
+    await page.click("#confirm-cancel");
+    await page.click(`.cell[data-person="${person("Tessa Boss").person_id}"][data-right="can_view_performance"]`);
+    await page.waitForSelector("#confirm-dialog");
+    check("russian cascade: the question names both rights in Russian", (await page.textContent("#confirm-dialog-title")) === "Забрать право «Видеть показатели»: Tessa Boss? Право «Редактировать показатели» уйдёт тоже." && /Право «Редактировать показатели» требует права «Видеть показатели»\./.test(await page.textContent("#confirm-dialog")), await page.textContent("#confirm-dialog"));
+    await page.click("#confirm-cancel");
+    check("russian: the new right is in Russian", /Редактировать показатели/.test(await page.textContent('#matrix tr[data-right="can_edit_performance"] th')) && /Менять цели и отмечать чеки\./.test(await page.textContent('#matrix tr[data-right="can_edit_performance"] th')));
+    check("russian: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    for (const [w, h, label] of [[390, 844, "phone"], [820, 1180, "iPad"]]) {
+      const o = await setup(browser, { width: w, height: h }, { lang: "ru", hash: "#/devices" });
+      await o.page.waitForSelector("#devices");
+      const a = await noHScroll(o.page);
+      await go(o.page, "#/notices"); await o.page.waitForSelector("#notices");
+      check("layout " + label + ": Devices and Notices do not scroll the page sideways", a && await noHScroll(o.page));
+      await o.ctx.close();
+    }
+  });
+
+  await run("fix round 1: notices", async () => {
+    mock.reset();
+    for (let i = 0; i < 120; i++) mock.notices.push({ id: 1000 + i, created_at: "2031-02-01T06:00:00Z", kind: "new_device", body: "Old notice " + i, ip: null, person: null, read: i % 2 === 0 });
+    mock.notices.push({ id: 5000, created_at: "2031-02-02T06:00:00Z", kind: null, body: null, ip: null, person: null, read: true });
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { keep: true, hash: "#/notices" });
+    await page.waitForSelector("#notices");
+    check("notices: 100 rows asked and 100 given → the line and the control appear", (await page.$$("#notices > li")).length === 100 && /^Showing the latest 100\.$/.test(await page.textContent("#notices-more-note")) && !!(await page.$("#notices-older")));
+    const unreadAll = mock.notices.filter((n) => !n.read).length;
+    const listedIds = await page.$$eval("#notices > li.is-unread", (ls) => ls.map((l) => Number(l.dataset.id)));
+    await page.click("#notices-all");
+    await page.waitForFunction(() => document.querySelectorAll("#notices > li.is-unread").length === 0);
+    const sent = callsOf("notices_read").slice(-1)[0];
+    check("notices: Mark these as read sends only the listed unread ids; the unread left stays above zero and is shown", JSON.stringify([...sent.ids].sort()) === JSON.stringify(listedIds.sort()) && sent.ids.length < unreadAll && mock.notices.filter((n) => !n.read).length === unreadAll - listedIds.length && mock.notices.filter((n) => !n.read).length > 0, [sent.ids.length, unreadAll]);
+    await page.waitForFunction((n) => new RegExp("Unread: " + n).test(document.querySelector("#notices-unread").textContent), unreadAll - listedIds.length);
+    await page.click("#notices-older");
+    await page.waitForFunction(() => document.querySelectorAll("#notices > li").length === 127);
+    check("notices: Show older asks for 200; with 127 rows there is no line and no control", callsOf("notices").slice(-1)[0].limit === 200 && !(await page.$("#notices-more-note")) && !(await page.$("#notices-older")));
+    check("notices: a null body and a null kind show no 'null'", !/null/.test(await page.textContent("#notices")));
+    check("notices: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    mock.reset();
+    for (let i = 0; i < 200; i++) mock.notices.push({ id: 1000 + i, created_at: "2031-02-01T06:00:00Z", kind: "new_device", body: "Old " + i, ip: null, person: null, read: true });
+    const o = await setup(browser, { width: 1280, height: 800 }, { keep: true, hash: "#/notices" });
+    await o.page.waitForSelector("#notices");
+    await o.page.click("#notices-older");
+    await o.page.waitForFunction(() => document.querySelectorAll("#notices > li").length === 200);
+    check("notices: at 200 the line says older ones are not shown and there is no control", /^Showing the latest 200\. Older notices are not shown\.$/.test(await o.page.textContent("#notices-more-note")) && !(await o.page.$("#notices-older")));
+    await o.ctx.close();
+    mock.reset();
+    const s6 = await setup(browser, { width: 1280, height: 800 }, { keep: true, hash: "#/notices" });
+    await s6.page.waitForSelector("#notices");
+    check("notices: 6 rows → no line and no control", !(await s6.page.$("#notices-more-note")) && !(await s6.page.$("#notices-older")));
+    await s6.ctx.close();
+  });
+
+  await run("fix round 1: re-read on entering", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 });
+    await go(page, "#/devices"); await page.waitForSelector("#devices");
+    await go(page, "#/people");
+    mock.devices.push({ id: 14, name: "Added later", label: "x", people: [], created_by: null, first_seen_at: "2031-03-01T00:00:00Z", last_used_at: "2031-03-01T00:00:00Z" });
+    mock.notices.unshift({ id: 99, created_at: "2031-03-04T00:00:00Z", kind: "new_device", body: "Fresh", ip: null, person: null, read: false });
+    await go(page, "#/devices");
+    await page.waitForSelector('#devices tr[data-id="14"]');
+    await go(page, "#/notices");
+    await page.waitForSelector('#notices > li[data-id="99"]');
+    check("entering a tab again reads it again", callsOf("devices").length === 2 && callsOf("notices").length === 1);
+    const n0 = callsOf("devices").length;
+    await page.evaluate(() => { location.hash = "#/people"; location.hash = "#/devices"; location.hash = "#/people"; location.hash = "#/devices"; });
+    await page.waitForSelector("#devices"); await page.waitForTimeout(200);
+    check("entering twice quickly: the screen ends up right, no script errors", (await page.$$("#devices tbody tr")).length === 4 && callsOf("devices").length >= n0 + 1);
+    mock.delay.devices = 300;
+    await go(page, "#/people"); await go(page, "#/devices");
+    check("entering shows the loading state while it reads", !!(await page.$("#screen-devices [role=status]")));
+    delete mock.delay.devices;
+    await ctx.close();
+  });
+
+  await run("fix round 1: rename and double clicks", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/devices" });
+    await page.waitForSelector("#devices");
+    const row = (id) => `#devices tr[data-id="${id}"]`;
+    mock.delay.device_rename = 500;
+    await page.click(row(12) + " .dev-name");
+    await page.fill(row(12) + " input.dev-input", "Quick name");
+    await page.press(row(12) + " input.dev-input", "Enter");
+    check("rename: the row shows the new name at once, before the service answers", /Quick name/.test(await page.textContent(row(12) + " .dev-name")));
+    await page.click(row(11) + " .dev-name");
+    await page.fill(row(11) + " input.dev-input", "Typing");
+    await page.waitForFunction(() => /Quick name/.test(document.querySelector('#devices tr[data-id="12"]').textContent));
+    await page.waitForTimeout(700);
+    check("rename: saving one row does not close an edit begun on another, nor lose what was typed", (await page.inputValue(row(11) + " input.dev-input")) === "Typing");
+    await page.press(row(11) + " input.dev-input", "Escape");
+    delete mock.delay.device_rename;
+    // refusal falls back
+    mock.devices.splice(mock.devices.findIndex((d) => d.id === 13), 1);
+    await page.click(row(13) + " .dev-name");
+    await page.fill(row(13) + " input.dev-input", "Ghost");
+    await page.press(row(13) + " input.dev-input", "Enter");
+    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    check("rename: a refusal shows the message", /not on the list/.test(await toastText(page)));
+    // double click on Forget's confirm
+    const f0 = callsOf("device_forget").length;
+    await page.click(row(11) + " .dev-forget");
+    await page.waitForSelector("#confirm-ok");
+    await page.dblclick("#confirm-ok");
+    await page.waitForFunction(() => !document.querySelector('#devices tr[data-id="11"]'));
+    await page.waitForTimeout(150);
+    check("forget: a double click on Confirm sends one request", callsOf("device_forget").length === f0 + 1);
+    await ctx.close();
+    const g = await setup(browser, { width: 1440, height: 900 }, { hash: "#/rights" });
+    await g.page.waitForSelector("#matrix");
+    const c0 = callsOf("set_right").length;
+    await g.page.click(`.cell[data-person="${person("Lena Lead").person_id}"][data-right="can_view_cost"]`);
+    await g.page.waitForSelector("#confirm-ok");
+    await g.page.dblclick("#confirm-ok");
+    await g.page.waitForFunction(() => /is on\./.test(document.querySelector("#toast").textContent));
+    await g.page.waitForTimeout(150);
+    check("guarded: a double click on Confirm sends one request", callsOf("set_right").length === c0 + 1);
+    await g.ctx.close();
   });
 
   await run("russian", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { lang: "ru" });
-    check("russian: the tabs and the title", JSON.stringify(await page.$$eval(".kit-tab", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Люди", "Права", "Входы"]) && (await page.textContent(".kit-tool")) === "Доступ");
+    check("russian: the tabs and the title", JSON.stringify(await page.$$eval(".kit-tab", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Люди", "Права", "Устройства", "Уведомления", "Входы"]) && (await page.textContent(".kit-tool")) === "Доступ");
     check("russian: a card", /Продавец: Lena L\./.test(await page.textContent('.person:has(.person-name:text-is("Lena Lead"))')) && /Последний вход 2 мар 2031/.test(await page.textContent('.person:has(.person-name:text-is("Lena Lead"))')));
+    check("russian: the service's last-administrator message has its Russian pair", (await page.evaluate(() => tr("This is the last administrator. Give the right to someone else first."))) === "Это последний администратор. Сначала передайте право другому.", await page.evaluate(() => tr("This is the last administrator. Give the right to someone else first.")));
     await go(page, "#/rights"); await page.waitForSelector("#matrix");
     const left = await page.$$eval("#matrix tbody th", (ts) => ts.flatMap((t) => [...t.querySelectorAll(".r-name, .r-what")].map((n) => n.textContent)).filter((x) => /^[A-Za-z]/.test(x) && !/^(Colibri|CRM|Excel)/.test(x)));
     check("russian: every right and what it allows is in Russian", left.length === 0, left);

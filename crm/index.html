@@ -3335,7 +3335,8 @@ function kitHubNoPlace() { kitHubNoPlaceOn = true; }
 function kitHubAt() { return !kitHubNoPlaceOn && location.hash && location.hash.length > 1 ? '#at=' + encodeURIComponent(location.hash) : ''; }
 // "next=<tool>" for the home page, with the place to come back to as the fragment (after the query).
 // why: a fixed flag the home page turns into a sentence (never free text); anything not in the list is dropped.
-const KIT_HUB_WHY = ['passcode'];
+// passcode: the person's passcode was changed; idle: the page ended the session for idleness; ended: the server said it was over (401).
+const KIT_HUB_WHY = ['passcode', 'idle', 'ended'];
 function kitHubNext(tool, why) { return 'next=' + tool + (KIT_HUB_WHY.indexOf(why) >= 0 ? '&why=' + why : '') + kitHubAt(); }
 // The person is working: remember it for the idle lock, and tell the server the session is still in use when it has
 // not heard for 5 minutes (this tab or any other: the time is shared). Only the server's 401 ends the session; no
@@ -3376,7 +3377,7 @@ function kitHubEnd(tool, token, why) {
   if (kitHubLeaveCb) { try { kitHubLeaveCb(); } catch (err) { /* leave anyway */ } }
   kitHubCover();
   if (token) kitHubCall('lock', { token: token });
-  kitHubClear(); kitHubHome(kitHubNext(tool));
+  kitHubClear(); kitHubHome(kitHubNext(tool, why));
 }
 // Every device: when the browser's shared last-activity time (written on input in any tab) is 30 minutes old, the page
 // covers itself and hands over like the server's 401 does. A touch device keeps its stricter 15 minutes. Run every
@@ -3483,7 +3484,8 @@ function kitHubGate(tool, why) {
       kitHubHome('denied=' + tool);
       return;
     }
-    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, why)); };
+    // a 401 means the server ended the session: the home page says so
+    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, r.status === 401 ? 'ended' : why)); };
     if (r.status === 200) kitHubCall('lock', { token: h.token }).then(done); else done();
   });
   return true;
@@ -3491,6 +3493,10 @@ function kitHubGate(tool, why) {
 if (kitHubOn()) {
   document.addEventListener('pointerdown', kitHubActive, true);
   document.addEventListener('keydown', kitHubActive, true);
+  // Scrolling counts too: capture, so a scroll inside an inner box (which does not bubble) is seen as well.
+  document.addEventListener('wheel', kitHubActive, { capture: true, passive: true });
+  document.addEventListener('touchmove', kitHubActive, { capture: true, passive: true });
+  document.addEventListener('scroll', kitHubActive, { capture: true, passive: true });
 }
 
 // Delardi UI kit: tool switcher. No dependencies. Inlined ahead of each tool's own modules.

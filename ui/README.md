@@ -15,14 +15,13 @@ One shared stylesheet (`kit.css`) and tool switcher (`tools.js`) that every in-s
 - `.panel-wrap` / `.panel-scrim` / `.panel` right detail panel (560 px, full width under 600 px).
 - `.modal-wrap` / `.modal-scrim` / `.modal` centred dialog (`.confirm` is 480 px).
 - `.toast` (`.err` for errors).
-- `.gate` / `.gate-card` / `.gate-mast` lock card.
 - `.sr-only` visually hidden text.
 
 Legacy variables `--muted`, `--page`, `--surface-2` (and the other aliases) are kept with literal hex values; `qa/ui-foundations.cjs` reads them.
 
 ## Stacking order
 
-Lowest to highest: header `.kit-head` (50), its menu (60), `.panel-wrap` (100), `.modal-wrap` (110), `.gate` lock card (115, fixed full-screen), `.toast` (120). The kit sets these, so a new tool needs no z-index overrides: the lock card covers any open panel or dialog, and a toast shows above the lock card. A tool that adds its own layers keeps to this order.
+Lowest to highest: header `.kit-head` (50), its menu (60), `.panel-wrap` (100), `.modal-wrap` (110), `.toast` (120). The kit sets these, so a new tool needs no z-index overrides: a toast shows above any open panel or dialog. A tool that adds its own layers keeps to this order.
 
 ## JS
 
@@ -32,7 +31,7 @@ Leaving the page can ask first. `opts.beforeLeave(href)` (optional) returns a Pr
 
 ## Adopting the kit in a second tool
 
-- **Lock:** on lock the tool calls `kitCloseMenus()` and removes its own `.panel-wrap` and `.modal-wrap` elements (the kit does not know which are open), then shows the `.gate`. Make the page behind the card `inert` while locked so Tab cannot reach the header, and clear it on unlock.
+- **Lock:** on lock the tool calls `kitCloseMenus()` and removes its own `.panel-wrap` and `.modal-wrap` elements (the kit does not know which are open), then hands over to the home page's sign-in (`kitHubGate`; the tools have no lock card of their own). Make the page behind the card `inert` while locked so Tab cannot reach the header, and clear it on unlock.
 - **Wordmark:** `.kit-brand` holds the vector wordmark `brand/wordmark_white.svg` (DELARDI alone, cut from the agency master `Delardi_logo_white.pdf`, not recoloured), inlined as a data URI by the tool's `build.py`, 18 px high, linking to the landing page (`../`). The PNG with "WATCHES & JEWELRY" is unreadable at header size — do not use it there.
 - **No machine translation:** put `translate="no"` on `<html>` and `<meta name="google" content="notranslate">` in the head. The tools have their own EN/RU; a browser translating the page turns "EN" into "IN" and regroups money as "25,290,750".
 - **Global rules:** the kit styles elements, not only classes: `* { border-radius: 0 }`, `input, select, textarea { width: 100%; min-height: 44px }` and the `body` font. An existing form will change: inline fields and narrow selects need a `width` of their own, checkboxes and radios are reset to 20 px.

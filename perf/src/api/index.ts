@@ -5,9 +5,11 @@
 //
 //   1. The session check is the database's (ses_check, through the shared sign-in block below). This service no longer
 //      takes a passcode of its own: the old unlock action and its wrong-try bookkeeping are gone.
-//   2. The right (board_users.can_view_performance) is re-read from board_users on every call.
+//   2. The rights (board_users.can_view_performance, and can_edit_performance for save_month and mark_ticket) are re-read
+//      from board_users, in one read, on every call. Viewing alone does not let anyone change targets or mark tickets.
 //   3. Everything is computed by the perf_* database functions (db/migrations/20261120_perf_1_performance.sql).
-//      Their refusals (raise exception, SQLSTATE P0001) come back as 409 with the sentence verbatim.
+//      Their refusals (raise exception, SQLSTATE P0001) come back as 409 with the sentence verbatim, except the edit-right
+//      refusal, which the database makes too (dev_2) and which comes back as 403, like this service's own check.
 //   4. Dec 2026: the service answers browsers only from our own pages (see the shared block).
 //
 // No cost or margin leaves through this function: the perf_* functions do not read them.
@@ -66,7 +68,8 @@ const select = (path: string) => db(path);
 // The perf_* functions refuse bad requests with a plain `raise exception`
 // (SQLSTATE P0001) and a sentence meant for the person reading; PostgREST
 // returns it as {code, message, …}, and it goes to the page as 409 with that
-// message verbatim. Anything else is a fault and stays a 500.
+// message verbatim. Anything else is a fault and stays a 500. The one exception: the database's own edit-right refusal
+// (perf_save_month, perf_mark_ticket) is the same sentence as this service's check and goes out the same way, as 403.
 async function rpc(fn: string, args: Record<string, unknown>) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: "POST",
@@ -80,7 +83,7 @@ async function rpc(fn: string, args: Record<string, unknown>) {
   if (!res.ok) {
     let err: { code?: string; message?: string } = {};
     try { err = JSON.parse(text); } catch { /* not JSON */ }
-    if (err.code === "P0001" && err.message) throw new HttpErr(409, err.message);
+    if (err.code === "P0001" && err.message) throw new HttpErr(err.message === NO_EDIT ? 403 : 409, err.message);
     throw new HttpErr(500, `database rejected the request (${res.status}): ${text}`);
   }
   return text ? JSON.parse(text) : null;
@@ -167,13 +170,18 @@ function obj(v: unknown, field: string): Record<string, unknown> {
 // --------------------------------------------------------------- session mgmt
 const NO_ACCESS = "This account does not have access to Performance.";
 
-async function requirePerf(token: unknown): Promise<string> {
+const NO_EDIT = "This account cannot edit Performance.";
+
+// One read of the person's two rights, as they stand now. Without the view right: the no-access sentence. With need "edit",
+// a person who can only view is refused too; the action calls this first, so nothing is read or written for them.
+async function requirePerf(token: unknown, need?: "edit"): Promise<{ name: string; canEdit: boolean }> {
   const s = await sessionOf(token, "perf");
-  // The right as it stands now, not as it stood at sign-in.
   const name = s.name;
-  const users = await select(`board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=can_view_performance`);
+  const users = await select(`board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=can_view_performance,can_edit_performance`);
   if (!users?.[0]?.can_view_performance) throw new HttpErr(403, NO_ACCESS);
-  return name;
+  const canEdit = users[0].can_edit_performance === true;
+  if (need === "edit" && !canEdit) throw new HttpErr(403, NO_EDIT);
+  return { name, canEdit };
 }
 
 // "2026-10" or "2026-10-01" → the first day of that month.
@@ -206,8 +214,8 @@ async function handle(body: Record<string, unknown>) {
   }
 
   if (action === "ping") {
-    const name = await requirePerf(body.token);
-    return { ok: true, name };
+    const { name, canEdit } = await requirePerf(body.token);
+    return { ok: true, name, can_edit: canEdit };
   }
 
   // The months that have tickets, for the month picker.
@@ -243,7 +251,7 @@ async function handle(body: Record<string, unknown>) {
 
   // The month's inputs: what is sent replaces what was there. → the month, recomputed.
   if (action === "save_month") {
-    const name = await requirePerf(body.token);
+    const { name } = await requirePerf(body.token, "edit");
     const inp = obj(body.inputs, "inputs");
     const fx = inp.fx === null || inp.fx === undefined || inp.fx === "" ? null : inp.fx;
     if (fx !== null && (typeof fx !== "number" || !Number.isFinite(fx) || fx <= 0 || fx > 1_000_000)) throw new HttpErr(400, "fx must be a number above zero.");
@@ -278,7 +286,7 @@ async function handle(body: Record<string, unknown>) {
 
   // Correct how one ticket is counted (basis, seller, client); all empty takes the correction back. → the month, recomputed.
   if (action === "mark_ticket") {
-    const name = await requirePerf(body.token);
+    const { name } = await requirePerf(body.token, "edit");
     const id = uuid(body.ticket_id, "ticket");
     const m = obj(body.mark, "mark");
     const rawNote = m.note === null || m.note === undefined ? "" : String(m.note);

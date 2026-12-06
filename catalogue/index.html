@@ -92,6 +92,7 @@ a { color: inherit; }
 .top-row { display: flex; align-items: center; gap: 14px; padding: 13px 22px; max-width: 1320px; margin: 0 auto; }
 .brand { display: flex; align-items: center; gap: 15px; min-width: 0; min-height: 40px; text-decoration: none; color: inherit; }
 .brand .mark { height: 32px; width: auto; display: block; }
+.brand .brand-logo, .brand .words { display: flex; flex-direction: column; justify-content: center; min-height: 40px; color: inherit; text-decoration: none; }
 .brand .rule { width: 1px; height: 30px; background: var(--header-line); flex: none; }
 .brand .title { font-family: var(--serif); font-size: 18px; letter-spacing: .02em; white-space: nowrap; }
 .brand .sub { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--header-ink-2); margin-top: 1px; white-space: nowrap; }
@@ -1238,10 +1239,12 @@ function renderHeader() {
   if (menu) menu.addEventListener("click", (ev) => { if (ev.target.closest("button, a") && !ev.target.closest(".kit-tool-wrap > button")) S.menuOpen = false; }, true);
   return el("header", { class: "top" }, [
     el("div", { class: "top-row" }, [
-      el("a", { class: "brand", href: "#/", "aria-label": tr("Home") }, [
-        el("img", { class: "mark", src: LOGO_WORDMARK, alt: "Delardi" }),
+      // The wordmark goes to the tools home, as in every other tool; the name beside it stays the way to the catalogue's own start.
+      el("div", { class: "brand" }, [
+        // in client mode the tools home is out of reach (as the tool switcher is), so the wordmark stays in the catalogue
+        el("a", { class: "brand-logo", href: S.client ? "#/" : "../" }, el("img", { class: "mark", src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })),
         el("span", { class: "rule" }),
-        el("div", { class: "words" }, [el("div", { class: "title", text: tr("Catalogue") }), el("div", { class: "sub", text: tr("Watches & jewellery") })]),
+        el("a", { class: "words", href: "#/", "aria-label": tr("Home") }, [el("div", { class: "title", text: tr("Catalogue") }), el("div", { class: "sub", text: tr("Watches & jewellery") })]),
       ]),
       el("span", { class: "spacer" }),
       S.locked ? null : selectionHeaderButton(),
@@ -2098,7 +2101,8 @@ function kitHubNoPlace() { kitHubNoPlaceOn = true; }
 function kitHubAt() { return !kitHubNoPlaceOn && location.hash && location.hash.length > 1 ? '#at=' + encodeURIComponent(location.hash) : ''; }
 // "next=<tool>" for the home page, with the place to come back to as the fragment (after the query).
 // why: a fixed flag the home page turns into a sentence (never free text); anything not in the list is dropped.
-const KIT_HUB_WHY = ['passcode'];
+// passcode: the person's passcode was changed; idle: the page ended the session for idleness; ended: the server said it was over (401).
+const KIT_HUB_WHY = ['passcode', 'idle', 'ended'];
 function kitHubNext(tool, why) { return 'next=' + tool + (KIT_HUB_WHY.indexOf(why) >= 0 ? '&why=' + why : '') + kitHubAt(); }
 // The person is working: remember it for the idle lock, and tell the server the session is still in use when it has
 // not heard for 5 minutes (this tab or any other: the time is shared). Only the server's 401 ends the session; no
@@ -2139,7 +2143,7 @@ function kitHubEnd(tool, token, why) {
   if (kitHubLeaveCb) { try { kitHubLeaveCb(); } catch (err) { /* leave anyway */ } }
   kitHubCover();
   if (token) kitHubCall('lock', { token: token });
-  kitHubClear(); kitHubHome(kitHubNext(tool));
+  kitHubClear(); kitHubHome(kitHubNext(tool, why));
 }
 // Every device: when the browser's shared last-activity time (written on input in any tab) is 30 minutes old, the page
 // covers itself and hands over like the server's 401 does. A touch device keeps its stricter 15 minutes. Run every
@@ -2246,7 +2250,8 @@ function kitHubGate(tool, why) {
       kitHubHome('denied=' + tool);
       return;
     }
-    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, why)); };
+    // a 401 means the server ended the session: the home page says so
+    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, r.status === 401 ? 'ended' : why)); };
     if (r.status === 200) kitHubCall('lock', { token: h.token }).then(done); else done();
   });
   return true;
@@ -2254,6 +2259,10 @@ function kitHubGate(tool, why) {
 if (kitHubOn()) {
   document.addEventListener('pointerdown', kitHubActive, true);
   document.addEventListener('keydown', kitHubActive, true);
+  // Scrolling counts too: capture, so a scroll inside an inner box (which does not bubble) is seen as well.
+  document.addEventListener('wheel', kitHubActive, { capture: true, passive: true });
+  document.addEventListener('touchmove', kitHubActive, { capture: true, passive: true });
+  document.addEventListener('scroll', kitHubActive, { capture: true, passive: true });
 }
 
 // Delardi UI kit: tool switcher. No dependencies. Inlined ahead of each tool's own modules.

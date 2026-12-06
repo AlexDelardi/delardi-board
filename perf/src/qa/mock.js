@@ -2,7 +2,7 @@
 // sentences of perf/src/api/README.md. Invented figures only (the scenario of db/tests/perf_t1_performance.sql).
 // The arithmetic here is the least the page needs to redraw after a save or a correction; the real figures are the
 // database's (perf_month) and are tested there.
-const PASSCODES = { demo: { name: "Demo Director", perf: true }, floor: { name: "Floor Seller", perf: false } };
+const PASSCODES = { demo: { name: "Demo Director", perf: true, edit: true }, viewer: { name: "Viewer Zz", perf: true, edit: false }, floor: { name: "Floor Seller", perf: false, edit: false } };
 const delay = {};
 let sessions, calls, failNext, inputs, marks, expired;
 
@@ -44,7 +44,7 @@ const fail = (s, m) => { throw new Fail(s, m); };
 function signIn(pass, at) {
   const u = PASSCODES[pass];
   const token = "tok-" + Math.random().toString(16).slice(2).padEnd(28, "0");
-  sessions.set(token, { name: u.name, perf: u.perf });
+  sessions.set(token, { name: u.name, perf: u.perf, edit: u.edit });
   return { token, name: u.name, expires_at: new Date((at ? new Date(at).getTime() : Date.now()) + 8 * 3600000).toISOString() };
 }
 function session(token) {
@@ -55,6 +55,8 @@ function session(token) {
   if (!s.perf) fail(403, "This account does not have access to Performance.");
   return s;
 }
+// The two actions that change something need the edit right, read afresh from the session's person, before anything else.
+function needEdit(s) { if (!s.edit) fail(403, "This account cannot edit Performance."); }
 function monthIn(v) {
   const m = /^(\d{4})-(\d{2})(?:-\d{2})?$/.exec(String(v || ""));
   if (!m) fail(400, "month must be YYYY-MM.");
@@ -174,7 +176,7 @@ function handle(body) {
     if (failNext && failNext === action) { failNext = null; return [500, { error: "Something went wrong on the server." }]; }
     if (action === "health") return [200, { ok: true }];
     const s = session(body.token);
-    if (action === "ping") return [200, { ok: true, name: s.name }];
+    if (action === "ping") return [200, { ok: true, name: s.name, can_edit: !!s.edit }];
     if (action === "span") return [200, { first: "2030-10-01", last: "2031-10-01" }];
     if (action === "month") return [200, monthDoc(monthIn(body.month))];
     if (action === "year") {
@@ -183,6 +185,7 @@ function handle(body) {
     }
     if (action === "brands") return [200, brandsDoc(body)];
     if (action === "save_month") {
+      needEdit(s);
       const ym = monthIn(body.month), i = body.inputs;
       if (!i || typeof i !== "object" || Array.isArray(i)) fail(400, "inputs must be an object.");
       const n = { plan_uzs: count(i.plan_uzs, "plan_uzs", 1e15), plan_tickets: count(i.plan_tickets, "plan_tickets", 1e5), plan_large_tickets: count(i.plan_large_tickets, "plan_large_tickets", 1e5),
@@ -197,6 +200,7 @@ function handle(body) {
       return [200, monthDoc(ym)];
     }
     if (action === "mark_ticket") {
+      needEdit(s);
       const ym = monthIn(body.month), t = TICKETS.find((x) => x.ticket_id === body.ticket_id), m = body.mark || {};
       if (!t) fail(409, "No ticket with that reference.");
       if (m.basis && !["retail", "founder", "trade", "staff", "cost_transfer", "other"].includes(m.basis)) fail(409, "That is not a basis.");
@@ -213,4 +217,6 @@ function handle(body) {
 }
 reset();
 module.exports = { handle, signIn, reset, delay, get calls() { return calls; }, get failNext() { return failNext; }, set failNext(v) { failNext = v; },
-  get inputs() { return inputs; }, get marks() { return marks; }, expire() { expired = true; } };
+  get inputs() { return inputs; }, get marks() { return marks; }, expire() { expired = true; },
+  // the edit right taken away from everyone signed in, while a page is open
+  revokeEdit() { for (const v of sessions.values()) v.edit = false; } };

@@ -16,6 +16,10 @@
 // ses_check / ses_gate / ses_record (db/migrations/20261209_ses_1_session_check.sql, 20261209_ses_2_tries.sql), and the
 // service answers browsers only from our own pages.
 //
+// Dec 2026 (devices): at a first right sign-in on a browser the service hands it a random device marker (the page keeps
+// it); only the marker's SHA-256 goes to the database (ses_gate(p_ip, p_device) / ses_settle, db/migrations/
+// 20261212_dev_1_devices.sql). "me" and the sign-in answer also carry the person's unread notices (ntc_unread).
+//
 // The database side is db/migrations/20261125_hub_1_single_login.sql. The source lives in the repository at
 // home/api/index.ts.
 
@@ -188,6 +192,54 @@ async function toolsOf(name: string): Promise<Record<string, boolean>> {
   return t as Record<string, boolean>;
 }
 
+// ------------------------------------------------------------ device marker
+async function markerHash(v: unknown): Promise<string | null> {
+  const m = presentedMarker(v);
+  return m ? await sha256hex(m) : null;
+}
+
+// A device marker is 32 random bytes as 64 lower-case hex characters. A presented one is used only when it has exactly
+// that shape (upper-case hex is read as lower case); anything else is treated as "no marker", silently, so a bad value
+// never causes an error and never differs in answer from a missing one. Nothing about a marker is logged.
+function presentedMarker(v: unknown): string | null {
+  return typeof v === "string" && /^[0-9a-fA-F]{64}$/.test(v) ? v.toLowerCase() : null;
+}
+
+function newMarker(): string {
+  const raw = new Uint8Array(32);
+  crypto.getRandomValues(raw);
+  return [...raw].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// A short description of the browser for the list of remembered devices: "<system>, <browser>", at most 60 characters.
+// iPhone and iPad are tested before macOS, and Android before Linux, because their user-agents also contain the later
+// names. iPadOS Safari may present itself as a Macintosh, which the user-agent alone cannot tell apart, so such an iPad
+// is labelled "macOS". Edge is tested before Chrome, and Chrome before Safari, for the same reason.
+function deviceLabel(ua: string | null): string {
+  const u = ua ?? "";
+  const system = /iPad/.test(u) ? "iPad"
+    : /iPhone/.test(u) ? "iPhone"
+    : /Android/.test(u) ? "Android"
+    : /Windows/.test(u) ? "Windows"
+    : /Macintosh|Mac OS X/.test(u) ? "macOS"
+    : /Linux|X11/.test(u) ? "Linux"
+    : "Unknown";
+  const browser = /Edg(e|A|iOS)?\//.test(u) ? "Edge"
+    : /Firefox\/|FxiOS\//.test(u) ? "Firefox"
+    : /Chrome\/|CriOS\//.test(u) ? "Chrome"
+    : /Safari\//.test(u) ? "Safari"
+    : "Unknown";
+  return `${system}, ${browser}`.slice(0, 60);
+}
+
+// The person's unread notices. If the database cannot answer, 0: this count must never stop a sign-in or "me".
+async function unreadOf(name: string): Promise<number> {
+  try {
+    const n = await rpc("ntc_unread", { p_name: name });
+    return typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  } catch { return 0; }
+}
+
 // ------------------------------------------------------------------ actions
 async function handle(req: Request, body: Record<string, unknown>) {
   const action = str(body.action, 40);
@@ -203,9 +255,10 @@ async function handle(req: Request, body: Record<string, unknown>) {
     // try as a wrong one; if the lookup below fails, it stays counted as wrong.
     if (originOf(req) !== "ours") throw new HttpErr(403, OPEN_FROM_PAGE);
     const ip = clientIp(req);
-    const gate = await rpc("ses_gate", { p_ip: ip });
+    const gate = await rpc("ses_gate", { p_ip: ip, p_device: await markerHash(body.device) });
     if (gate?.allowed !== true) {
-      throw new HttpErr(429, gate?.scope === "address"
+      // A paused device is told the same sentence as a paused address.
+      throw new HttpErr(429, gate?.scope === "address" || gate?.scope === "device"
         ? "Too many wrong passcodes. Try again in 15 minutes."
         : "Sign-in is paused for 15 minutes. Try again later.");
     }
@@ -213,9 +266,25 @@ async function handle(req: Request, body: Record<string, unknown>) {
     // The person is found by board_users.signin_hash, a name only this function knows.
     const matches = await select(`board_users?signin_hash=eq.${hash}&active=is.true&select=name`);
     const user = matches?.[0];
-    await rpc("ses_record", { p_try: gate.try, p_ok: !!user });
-    if (!user) throw new HttpErr(401, "That passcode is not right.");
-    const tools = await toolsOf(user.name);
+    // The person's rights are read before the try is settled: a settle may create a device and its notice, which must
+    // not be left behind when the sign-in then fails. If the read fails, the try is settled as right (the passcode
+    // was right) with no new marker, so it is neither left counted as wrong nor turned into a device; then the error.
+    let tools: Record<string, boolean> | null = null;
+    if (user) {
+      try { tools = await toolsOf(user.name); } catch (e) {
+        await rpc("ses_settle", { p_try: gate.try, p_ok: true, p_person: user.name, p_label: null, p_new_marker_hash: null });
+        throw e;
+      }
+    }
+    // A new marker is made only for a right passcode on a browser the database does not know. The settle call carries
+    // the person and the browser's label only on success, and the marker's hash only when there is a new marker.
+    const fresh = user && gate.device !== true ? newMarker() : null;
+    const settled = await rpc("ses_settle", {
+      p_try: gate.try, p_ok: !!user, p_person: user ? user.name : null,
+      p_label: user ? deviceLabel(req.headers.get("user-agent")) : null,
+      p_new_marker_hash: fresh ? await sha256hex(fresh) : null,
+    });
+    if (!user || !tools) throw new HttpErr(401, "That passcode is not right.");
     const raw = new Uint8Array(32);
     crypto.getRandomValues(raw);
     const token = [...raw].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -227,7 +296,10 @@ async function handle(req: Request, body: Record<string, unknown>) {
       can_use_sales: true, can_use_stock: true, can_use_perf: true, can_use_tasks: true, can_use_access: true,
       can_view_crm: true, can_edit_crm: true, can_view_catalogue: true, can_view_board: false,
     }, "return=minimal");
-    return { token, name: user.name, expires_at: expires, tools };
+    const answer: Record<string, unknown> = { token, name: user.name, expires_at: expires, tools, notices_unread: await unreadOf(user.name) };
+    // The marker goes to the page only when the database accepted it (a race may have refused it).
+    if (fresh && settled?.new_device === true) answer.device = fresh;
+    return answer;
   }
 
   // End the session everywhere. Only a home-page session can be ended here, and only by the one who holds it.
@@ -243,7 +315,7 @@ async function handle(req: Request, body: Record<string, unknown>) {
   if (action === "touch") return { ok: true };
 
   // Who I am and what I may open, as it stands now.
-  if (action === "me") return { name: s.name, expires_at: s.expires_at, tools: await toolsOf(s.name) };
+  if (action === "me") return { name: s.name, expires_at: s.expires_at, tools: await toolsOf(s.name), notices_unread: await unreadOf(s.name) };
 
   // A tool was opened with this session: the login log's line. → whether the person may open it.
   if (action === "open") {

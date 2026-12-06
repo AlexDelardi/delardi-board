@@ -417,6 +417,7 @@ function requireWalkInUnlessCrm(sess: Session, sale: Record<string, unknown>) {
 // Client data a login without the CRM view right may not see: the client's
 // name and Colibri's raw client text go; the reference stays. The receipt's
 // "Client: <name>" line (Russian receipts: "Клиент: <name>") becomes the client_id (Walk-in stays).
+// The ticket search does not match the client's name or raw text for such a login (pos_ticket_find, p_match_client false).
 function receiptWithoutName(text: unknown, clientId: unknown): unknown {
   if (typeof text !== "string" || clientId === null || clientId === undefined || clientId === "") return text;
   return text.replace(/^(Client|Клиент): .*$/m, (_m, k) => `${k}: ${clientId}`);
@@ -513,11 +514,12 @@ async function handle(body: Record<string, unknown>) {
       training,
       page: f.page === null || f.page === undefined || f.page === "" ? 1 : Math.min(posInt(f.page, "page"), 100000),
     };
-    const res = (await rpc("pos_ticket_list", { p })) ?? {};
+    // Whether the search text may match the client's name comes from the person's rights read just now, never from the request.
+    const res = (await rpc("pos_ticket_find", { p, p_match_client: sess.rights.crm })) ?? {};
     const rows = ((res.rows ?? []) as Array<Record<string, unknown>>).map((r) => {
       const out = pick(r, LIST_ROW_KEYS);
       out.seller = asLabel(reps, out.seller);
-      if (!sess.rights.crm) delete out.client_name;
+      if (!sess.rights.crm) { delete out.client_name; delete out.client_raw; }
       return out;
     });
     return {

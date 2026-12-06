@@ -32,6 +32,7 @@ const RU = {
   "Lock": "Заблокировать", "Menu": "Меню",
   "Locked.": "Заблокировано.",
   "This account does not have access to Performance.": "У этой учётной записи нет доступа к показателям.",
+  "This account cannot edit Performance.": "У этой учётной записи нет права изменять показатели.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",
   "Something went wrong on the server.": "Ошибка на сервере.",
@@ -91,6 +92,7 @@ function setLang(l) {
 /* -------------------------------------------------------------------- state */
 const S = {
   token: null, name: null, expires_at: null,
+  canEdit: false,                    // the right to save a month's targets and mark tickets (ping.can_edit); without it those controls are not drawn
   locked: true, menuOpen: false,
   span: null,                        // { first, last }: months that have tickets
   month: null,                       // "YYYY-MM" on screen
@@ -219,6 +221,17 @@ function apiLimit() {
   return ms > 0 && ms < 20000 ? ms : 20000;
 }
 
+const NO_EDIT = "This account cannot edit Performance.";
+// Reads the person's rights again (ping) and redraws; a failed ping changes nothing.
+async function refreshRights() {
+  try {
+    const p = await api("ping");
+    if (S.locked) return;
+    S.canEdit = p.can_edit === true;
+    renderAll();
+  } catch (e) { /* the page keeps what it knew */ }
+}
+
 async function api(action, body) {
   const payload = Object.assign({ action }, body || {});
   if (S.token) payload.token = S.token;
@@ -241,6 +254,8 @@ async function api(action, body) {
   if (!res.ok) {
     // A lost session locks the page and hands over to the home page's sign-in (the filters on screen go with the page).
     if (res.status === 401) lockDown();
+    // The edit right was taken away while the page was open: ask again who we are, so the controls go.
+    if (res.status === 403 && data.error === NO_EDIT) refreshRights();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error || "";            // the server's sentence as sent, before any translation
@@ -320,6 +335,8 @@ async function api(action, body) {
   if (!res.ok) {
     // A lost session locks the page and hands over to the home page's sign-in (the filters on screen go with the page).
     if (res.status === 401) lockDown();
+    // The edit right was taken away while the page was open: ask again who we are, so the controls go.
+    if (res.status === 403 && data.error === NO_EDIT) refreshRights();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error || "";            // the server's sentence as sent, before any translation
@@ -554,7 +571,7 @@ function lockDown() {
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
-  S.locked = true;
+  S.locked = true; S.canEdit = false;
   monthSeq++;
   S.doc = null; S.span = null; S.form = null; S.busy = false; S.err = null;
   S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
@@ -622,7 +639,7 @@ function restoreSession() {
   if (restoreSession()) {
     try {
       const p = await api("ping");
-      S.name = p.name; S.locked = false; activeNow();
+      S.name = p.name; S.canEdit = p.can_edit === true; S.locked = false; activeNow();
       await afterUnlock();
     } catch (e) {
       S.locked = true;

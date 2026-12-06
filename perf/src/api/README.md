@@ -1,16 +1,18 @@
 # perf-api
 
 POST JSON `{action, token?, …}` to the `perf-api` edge function (`verify_jwt` off). The session token comes from the single sign-in on the tools page; the function asks the database to check it (`ses_check`, tool `perf`). There is no passcode entrance here any more: `unlock` is an unknown action (400). Browsers are answered only from our own pages (403 otherwise).
-Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no right), 409 (a refusal written for the screen), 500.
+Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no right: `This account does not have access to Performance.`, or for `save_month` and `mark_ticket` without the edit right `This account cannot edit Performance.`, whether this service or the database refuses), 409 (a refusal written for the screen), 500.
 
 | Action | Body | Answer |
 |---|---|---|
 | `health` | | `{ok}` |
-| `ping` | `token` | `{ok, name}` |
+| `ping` | `token` | `{ok, name, can_edit}`: `can_edit` is the person's right to change targets and mark tickets |
 | `span` | | `{first, last}`: the first and last month with tickets |
 | `month` | `month` (`YYYY-MM`) | the month document, below |
 | `save_month` | `month`, `inputs` | the month document, recomputed |
 | `mark_ticket` | `month`, `ticket_id`, `mark: {basis?, seller?, client_id?, note?}` | the month document, recomputed |
+
+Rights (`board_users`, read afresh on every call, in one read): `can_view_performance` for every action but `health`; `can_edit_performance` as well for `save_month` and `mark_ticket`, checked before anything else of the action is read or written.
 
 `inputs`: `{plan_uzs, plan_tickets, plan_large_tickets, plan_large_uzs, visits, visits_appointment, fx, note,
 sellers: [{seller, plan_uzs, commission, programme_counts: {key: n}, paid_uzs}]}`. What is sent replaces what was

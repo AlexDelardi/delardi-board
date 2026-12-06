@@ -21,6 +21,8 @@ passcode.
 
 People sign in once, on the home page; no tool asks for a passcode of its own. Sign-in lives in the home service (`hub-api`) only. The session rule (8 hours, ending after 30 idle minutes) lives in the database function `ses_check`, and the wrong-try rule in `ses_gate` and `ses_record`. Every service that has sessions carries one identical "shared sign-in block" (marked BEGIN and END in its source) that asks `ses_check`; `qa/api-session.cjs` checks that the copies match. How it goes live: `db/README.md`.
 
+A browser that has signed in before is remembered as a device: it keeps a random marker, and only the marker's SHA-256 is stored. A remembered device has its own allowance of wrong passcodes, so a newcomer on the same network cannot use it up. A first sign-in on a new browser writes a security notice; the Access tool lists the devices (a device can be named or forgotten) and the notices, and the tools home page shows the unread count on the Access tile. Changing Performance targets and marking tickets needs its own right, Edit Performance, which needs See Performance. Database side: `db/README.md`.
+
 ## How it is put together
 
 | Layer | What it is |

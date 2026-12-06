@@ -125,14 +125,6 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 120; max-width: calc(100% - 32px); padding: 12px 16px; background: var(--navy-deep); color: var(--white); font: 15px/1.5 var(--sans); }
 .toast.err { background: var(--white); color: var(--alert); border: 1px solid var(--alert); }
 
-/* Lock card */
-.gate { position: fixed; inset: 0; overflow-y: auto; z-index: 115; min-height: 100vh; display: flex; padding: 24px; background: var(--card); }
-.gate-card { margin: auto; width: 100%; max-width: 400px; background: var(--white); border: 1px solid var(--mist); }
-.gate-mast { padding: 24px; background: var(--navy-deep); color: var(--white); font: 13px/1.4 var(--sans); letter-spacing: .18em; text-transform: uppercase; }
-.gate-card > :not(.gate-mast) { margin-left: 24px; margin-right: 24px; }
-.gate-card > :last-child { margin-bottom: 24px; }
-.gate-card > .gate-mast + * { margin-top: 24px; }
-
 /* ---- phone header (up to 599 px; guideline v2 section 4) ----
    A tool adds .phone to its header.top and draws a .menu-btn in place of the bar's controls; kitPhoneMenu() (ui/tools.js)
    builds .head-menu, the navy panel that slides in from the right over a scrim. The navy row scrolls away and the tabs stay pinned on one row that swipes sideways. */
@@ -636,7 +628,8 @@ function initialLang() {
 let LANG = initialLang();
 function tr(s, vars) {
   let out = (LANG === "ru" && Object.prototype.hasOwnProperty.call(RU, s)) ? RU[s] : s;
-  if (vars) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  // A value that is missing prints as the dash the page uses for empty cells, never as the word "null".
+  if (vars) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? (vars[k] === null || vars[k] === undefined ? "—" : String(vars[k])) : m));
   return out;
 }
 function pl(n, key) {
@@ -1161,7 +1154,8 @@ function kitHubNoPlace() { kitHubNoPlaceOn = true; }
 function kitHubAt() { return !kitHubNoPlaceOn && location.hash && location.hash.length > 1 ? '#at=' + encodeURIComponent(location.hash) : ''; }
 // "next=<tool>" for the home page, with the place to come back to as the fragment (after the query).
 // why: a fixed flag the home page turns into a sentence (never free text); anything not in the list is dropped.
-const KIT_HUB_WHY = ['passcode'];
+// passcode: the person's passcode was changed; idle: the page ended the session for idleness; ended: the server said it was over (401).
+const KIT_HUB_WHY = ['passcode', 'idle', 'ended'];
 function kitHubNext(tool, why) { return 'next=' + tool + (KIT_HUB_WHY.indexOf(why) >= 0 ? '&why=' + why : '') + kitHubAt(); }
 // The person is working: remember it for the idle lock, and tell the server the session is still in use when it has
 // not heard for 5 minutes (this tab or any other: the time is shared). Only the server's 401 ends the session; no
@@ -1202,7 +1196,7 @@ function kitHubEnd(tool, token, why) {
   if (kitHubLeaveCb) { try { kitHubLeaveCb(); } catch (err) { /* leave anyway */ } }
   kitHubCover();
   if (token) kitHubCall('lock', { token: token });
-  kitHubClear(); kitHubHome(kitHubNext(tool));
+  kitHubClear(); kitHubHome(kitHubNext(tool, why));
 }
 // Every device: when the browser's shared last-activity time (written on input in any tab) is 30 minutes old, the page
 // covers itself and hands over like the server's 401 does. A touch device keeps its stricter 15 minutes. Run every
@@ -1309,7 +1303,8 @@ function kitHubGate(tool, why) {
       kitHubHome('denied=' + tool);
       return;
     }
-    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, why)); };
+    // a 401 means the server ended the session: the home page says so
+    const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, r.status === 401 ? 'ended' : why)); };
     if (r.status === 200) kitHubCall('lock', { token: h.token }).then(done); else done();
   });
   return true;
@@ -1317,6 +1312,10 @@ function kitHubGate(tool, why) {
 if (kitHubOn()) {
   document.addEventListener('pointerdown', kitHubActive, true);
   document.addEventListener('keydown', kitHubActive, true);
+  // Scrolling counts too: capture, so a scroll inside an inner box (which does not bubble) is seen as well.
+  document.addEventListener('wheel', kitHubActive, { capture: true, passive: true });
+  document.addEventListener('touchmove', kitHubActive, { capture: true, passive: true });
+  document.addEventListener('scroll', kitHubActive, { capture: true, passive: true });
 }
 
 // Delardi UI kit: tool switcher. No dependencies. Inlined ahead of each tool's own modules.
@@ -4792,6 +4791,10 @@ function restoreSession() {
 
 (async function boot() {
   document.documentElement.lang = LANG;
+  // Start on the screen the address names (a return from the home page's sign-in brings the person back to it). Only an
+  // address that names no screen at all falls back to the pieces list; a screen the person lacks the right for is
+  // handled by route() / ROUTES as always, so this does not look at rights.
+  { const m = /^#\/([a-z]+)/.exec(location.hash); if (location.hash && !(m && Object.prototype.hasOwnProperty.call(ROUTES, m[1]))) history.replaceState(null, "", "#/pieces"); }
   if (restoreSession()) {
     try {
       const p = await api("ping");

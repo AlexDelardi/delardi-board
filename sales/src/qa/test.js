@@ -388,7 +388,7 @@ async function shot(page, name) {
     hubCalls.length = 0;
     await page.clock.fastForward("31:00");            // 31 minutes without input in any tab: the page covers itself
     await page.waitForURL((u) => u.href.startsWith(ROOT + "?next=sales"), { timeout: 8000 }).catch(() => {});
-    check("30 minutes idle: the till goes to the home page, with the place", page.url() === ROOT + "?next=sales#at=%23%2Fsale", page.url());
+    check("30 minutes idle: the till goes to the home page, with the place", page.url() === ROOT + "?next=sales&why=idle#at=%23%2Fsale", page.url());
     check("30 minutes idle: the sale on screen is set aside for the trip", JSON.parse((await page.evaluate(() => sessionStorage.getItem("sales_kept_sale"))) || "{}").sale?.lines.length === 1);
     await page.evaluate((s) => localStorage.setItem("delardi_session", s), hubSession());   // signed in again on the home page
     await page.goto(PAGE_URL + "#/sale");
@@ -405,7 +405,7 @@ async function shot(page, name) {
     hubCalls.length = 0;
     await page.clock.fastForward("06:00");            // six minutes without the server hearing from this session
     await Promise.all([page.waitForURL((u) => u.href.startsWith(ROOT + "?next=sales")), page.keyboard.press("a")]);
-    check("still here: the server's 401 sends the till to the home page, with the place", hubCalls.some((c) => c.action === "touch") && page.url().startsWith(ROOT + "?next=sales#at=%23%2Fsale"), page.url());
+    check("still here: the server's 401 sends the till to the home page, with the place", hubCalls.some((c) => c.action === "touch") && page.url().startsWith(ROOT + "?next=sales&why=ended#at=%23%2Fsale"), page.url());
     check("still here: the sale on screen is set aside for the trip", JSON.parse(await page.evaluate(() => sessionStorage.getItem("sales_kept_sale"))).sale.lines.length === 1);
     await page.evaluate((s) => localStorage.setItem("delardi_session", s), hubSession());
     await page.goto(PAGE_URL + "#/sale");
@@ -922,6 +922,7 @@ async function shot(page, name) {
     check("tickets: source 'ours' shows only D-/T-", list.length === 2 && list.every((x) => /^[DT]-/.test(x)), list.join(","));
     await page.selectOption("#tk-source", "");
     await page.waitForFunction(() => document.querySelectorAll("#screen-tickets tr.tk-row").length === 4);
+    check("tickets: with the CRM right the search hint names the client", /client/i.test(await page.getAttribute("#tk-q", "placeholder")));
     await page.fill("#tk-q", "ZZ.00.11001");
     await page.press("#tk-q", "Enter");
     await page.waitForFunction(() => document.querySelectorAll("#screen-tickets tr.tk-row").length === 1);
@@ -1205,6 +1206,8 @@ async function shot(page, name) {
     await page.waitForSelector("#screen-tickets tr.tk-row");
     const list = norm(await page.textContent("#screen-tickets"));
     const row = norm(await page.textContent("#screen-tickets tr.tk-row:has(.tk-no:text-is('D-000002')) .tk-client"));
+    const phNo = await page.getAttribute("#tk-q", "placeholder");
+    check("sales only: the search hint does not promise a client name", !/client|клиент/i.test(phNo) && /ticket|чек/i.test(phNo), phNo);
     check("sales only: the list shows the client reference, not the name", row === "DLD-9001" && !/Соколова/.test(list), row);
     const listCall = mock.state.calls.filter((c) => c.action === "tickets").pop();
     const [, listRes] = mock.handle(Object.assign({}, listCall));

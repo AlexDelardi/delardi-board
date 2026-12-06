@@ -491,6 +491,11 @@ const settle = (page) => page.waitForTimeout(150);
     ok(recent.includes(firstId) && recent.every((x) => typeof x === "string") && !recent.includes("NOPE"), "only references of models opened are kept", recent);
     ok(await page.isVisible(".section-h h2:has-text('Opened recently')"), "the start screen shows what was opened");
 
+    // ------------------------------------------------------------ the wordmark goes to the tools home, as in the other tools
+    ok((await page.getAttribute(".top .brand a:has(img.mark)", "href")) === "../", "the wordmark in the header links to the tools home (../)", await page.$$eval(".top .brand a", (ns) => ns.map((n) => n.getAttribute("href"))));
+    ok((await page.getAttribute(".top .brand img.mark", "alt")) === "Delardi — All tools", "the wordmark says where it goes", await page.getAttribute(".top .brand img.mark", "alt"));
+    ok((await page.getAttribute(".top .brand .words", "href")) === "#/", "the name beside it still opens the catalogue's start screen");
+
     // ------------------------------------------------------------ russian
     await page.click(".top .lang button:has-text('RU')"); await settle(page);
     ok((await page.textContent(".brand .title")) === "Каталог", "the page follows the language switch");
@@ -535,6 +540,7 @@ const settle = (page) => page.waitForTimeout(150);
     await page.click("header .hbtn[aria-label='Show to a client']");
     ok(await page.isVisible(".client-band"), "client view says it is on");
     ok(!(await page.$(".top .kit-tool-wrap")), "client view: no way to the other tools");
+    ok(!(await page.$$eval(".top .brand a", (ns) => ns.some((n) => n.getAttribute("href") === "../"))) && (await page.getAttribute(".top .brand a:has(img.mark)", "href")) === "#/", "client view: the wordmark stays inside the catalogue (#/), not the tools home");
     ok(!(await page.isVisible(".hero p:has-text('in stock')")), "client view hides the stock counts on the start screen");
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
     ok(await count(page, ".card .flagmark") === 0, "client view hides the TBC tags");
