@@ -37,7 +37,11 @@ function hub(w, body) {
   if (body.action === "touch" && w.touchStatus) return [w.touchStatus, { error: "stand-in answer" }];   // the answer to force: 400, 403, 429, 500
   if (!s || !w.tools[s]) return [401, { error: "Sign in to continue." }];
   if (body.action === "me") return [200, Object.assign({ name: s, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: w.tools[s], notices_unread: w.unread }, w.registry ? { registry: w.registry } : {})];
-  if (body.action === "seen") { w.seen.push(body.ids); return w.seenStatus === 200 ? [200, { ok: true }] : [w.seenStatus, { error: "stand-in failure" }]; }
+  if (body.action === "seen") {
+    // the service's rule: ids is an array of at most 20 positive whole numbers
+    const ids = body.ids;
+    if (!Array.isArray(ids) || ids.length > 20 || !ids.every((n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0)) return [400, { error: "ids must be a list of at most 20 positive whole numbers." }];
+    w.seen.push(ids); return w.seenStatus === 200 ? [200, { ok: true }] : [w.seenStatus, { error: "stand-in failure" }]; }
   if (body.action === "open") return [200, { ok: true, allowed: !!w.tools[s][body.tool] }];
   if (body.action === "touch") return [200, { ok: true }];
   return [400, { error: "Unknown action" }];
@@ -309,7 +313,7 @@ const dir = (id) => DIR[id] || id;
     };
     // one announcement: shown before any forwarding; the button sends seen, then follows next
     {
-      const w = world(); w.news = [mk("n1", "Zz new till", "First line\nSecond line")]; w.toolDelay = 1500;
+      const w = world(); w.news = [mk(1, "Zz new till", "First line\nSecond line")]; w.toolDelay = 1500;
       const { ctx, page, errors } = await start(w, "?next=sales#at=%23%2Fticket%2Fabc");
       await page.waitForSelector('[role="dialog"]');
       await page.waitForTimeout(300);
@@ -322,22 +326,22 @@ const dir = (id) => DIR[id] || id;
       await page.keyboard.press("Tab"); await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab");
       check("news: focus stays inside while open", await page.evaluate(() => !!document.activeElement.closest('[role="dialog"]')));
       await Promise.all([page.waitForURL(BASE + "registry/#/ticket/abc"), page.click('[role="dialog"] button')]);
-      check("news: Got it sends seen with the id, then follows next", w.seen.length === 1 && w.seen[0].length === 1 && w.seen[0][0] === "n1" && w.calls.some((c) => c.action === "seen" && c.token && c.ids[0] === "n1"), w.seen);
+      check("news: Got it sends seen with the id, then follows next", w.seen.length === 1 && w.seen[0].length === 1 && w.seen[0][0] === 1 && w.calls.some((c) => c.action === "seen" && c.token && c.ids[0] === 1), w.seen);
       check("news: no script errors", errors.length === 0, errors.join(" | "));
       await ctx.close();
     }
     // Escape does the same
     {
-      const w = world(); w.news = [mk("n1", "Zz one", "text")]; w.toolDelay = 1500;
+      const w = world(); w.news = [mk(1, "Zz one", "text")]; w.toolDelay = 1500;
       const { ctx, page } = await start(w, "?next=crm");
       await page.waitForSelector('[role="dialog"]');
       await Promise.all([page.waitForURL(BASE + "crm/"), page.keyboard.press("Escape")]);
-      check("news: Escape closes, counts as seen, and follows next", w.seen.length === 1 && w.seen[0][0] === "n1", w.seen);
+      check("news: Escape closes, counts as seen, and follows next", w.seen.length === 1 && w.seen[0][0] === 1, w.seen);
       await ctx.close();
     }
     // without next: the dialog closes and the page is usable again
     {
-      const w = world(); w.news = [mk("n1", "Zz one", "text")];
+      const w = world(); w.news = [mk(1, "Zz one", "text")];
       const { ctx, page } = await start(w, "");
       await page.waitForSelector('[role="dialog"]');
       await page.click('[role="dialog"] button');
@@ -348,24 +352,24 @@ const dir = (id) => DIR[id] || id;
     }
     // two announcements in one dialog, oldest first, one seen with both ids
     {
-      const w = world(); w.news = [mk("a1", "Zz oldest", "body one"), mk("a2", "Zz newest", "body two")]; w.toolDelay = 1500;
+      const w = world(); w.news = [mk(1, "Zz oldest", "body one"), mk(2, "Zz newest", "body two")]; w.toolDelay = 1500;
       const { ctx, page } = await start(w, "?next=tasks");
       await page.waitForSelector('[role="dialog"]');
       const order = await page.$$eval('[role="dialog"] .news-item', (as) => as.map((a) => a.querySelector(".news-head").textContent + "/" + a.querySelector(".news-body").textContent));
       check("news: two in one dialog, oldest first, each with its own title and body", order.join() === "Zz oldest/body one,Zz newest/body two" && (await page.$$('[role="dialog"]')).length === 1, order);
       await Promise.all([page.waitForURL(BASE + "tasks/"), page.click('[role="dialog"] button')]);
-      check("news: one seen carries both ids", w.seen.length === 1 && w.seen[0].join() === "a1,a2", w.seen);
+      check("news: one seen carries both ids", w.seen.length === 1 && w.seen[0].join() === "1,2", w.seen);
       await ctx.close();
     }
     // a failing seen does not stop the person; a slow one is not waited for beyond 3 seconds
     {
-      const w = world(); w.news = [mk("n1", "Zz one", "text")]; w.seenStatus = 500; w.toolDelay = 1500;
+      const w = world(); w.news = [mk(1, "Zz one", "text")]; w.seenStatus = 500; w.toolDelay = 1500;
       const { ctx, page } = await start(w, "?next=crm");
       await page.waitForSelector('[role="dialog"]');
       await Promise.all([page.waitForURL(BASE + "crm/", { timeout: 2500 }), page.click('[role="dialog"] button')]);
       check("news: a seen that fails does not hold the person", true);
       await ctx.close();
-      const w2 = world(); w2.news = [mk("n1", "Zz one", "text")]; w2.seenDelay = 8000; w2.toolDelay = 1500;
+      const w2 = world(); w2.news = [mk(1, "Zz one", "text")]; w2.seenDelay = 8000; w2.toolDelay = 1500;
       const o = await start(w2, "?next=crm");
       await o.page.waitForSelector('[role="dialog"]');
       const t0 = Date.now();
@@ -376,7 +380,7 @@ const dir = (id) => DIR[id] || id;
     }
     // text is shown literally
     {
-      const w = world(); w.news = [mk("n1", '<b>x</b> "q"', '<b>x</b> "q" <img src=x onerror=alert(1)>')];
+      const w = world(); w.news = [mk(1, '<b>x</b> "q"', '<b>x</b> "q" <img src=x onerror=alert(1)>')];
       const { ctx, page } = await start(w, "");
       await page.waitForSelector('[role="dialog"]');
       const r = await page.$eval('[role="dialog"] .news-item', (a) => ({ head: a.querySelector(".news-head").textContent, body: a.querySelector(".news-body").textContent, tags: a.querySelectorAll("b, img").length }));
@@ -385,7 +389,7 @@ const dir = (id) => DIR[id] || id;
     }
     // a long text scrolls inside the dialog at 390 px, the button stays reachable
     {
-      const w = world(); w.news = [mk("n1", "Zz long", ("Zz word " .repeat(300)).slice(0, 2000))];
+      const w = world(); w.news = [mk(1, "Zz long", ("Zz word " .repeat(300)).slice(0, 2000))];
       const { ctx, page } = await open(browser, w, "", { viewport: { width: 390, height: 700 }, touch: true });
       await page.waitForSelector("#signin:not([hidden])");
       await signIn(page, "boss");
@@ -399,7 +403,7 @@ const dir = (id) => DIR[id] || id;
     }
     // an empty Russian text shows the English
     {
-      const w = world(); w.news = [mk("n1", "Zz english title", "Zz english body", { title: "Зз заголовок", body: "" })];
+      const w = world(); w.news = [mk(1, "Zz english title", "Zz english body", { title: "Зз заголовок", body: "" })];
       const o = await open(browser, w, "", { lang: "ru" });
       await o.page.waitForSelector("#signin:not([hidden])");
       await signIn(o.page, "boss");
@@ -410,7 +414,7 @@ const dir = (id) => DIR[id] || id;
     }
     // the dialog belongs to the session that opened it
     {
-      const w = world(); w.news = [mk("n1", "Zz one", "text")]; w.toolDelay = 1500;
+      const w = world(); w.news = [mk(1, "Zz one", "text")]; w.toolDelay = 1500;
       const { ctx, page } = await start(w, "?next=crm");
       await page.waitForSelector('[role="dialog"]');
       const other = await ctx.newPage();
@@ -424,8 +428,27 @@ const dir = (id) => DIR[id] || id;
         w.seen.length === 0 && new URL(page.url()).pathname === "/delardi-board/" && (await shown(page)).startsWith("registry inventory:off") && !(await page.evaluate(() => document.querySelector("main").inert)), { seen: w.seen, url: page.url() });
       await ctx.close();
     }
+    // the 30-second check finds another person's session in storage without any storage event: the dialog goes too
     {
-      const w = world(); w.news = [mk("n1", "Zz one", "text")]; w.seenDelay = 8000; w.toolDelay = 1500;
+      const w = world(); w.news = [mk(1, "Zz one", "text")]; w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "?next=crm");
+      await page.waitForSelector('[role="dialog"]');
+      const [, d] = hub(w, { action: "unlock", passcode: "rep" });
+      w.calls.length = 0;
+      const urls = []; page.on("framenavigated", (f) => { if (f === page.mainFrame()) urls.push(f.url()); });
+      await page.evaluate((v) => { localStorage.setItem("delardi_session", v); document.dispatchEvent(new Event("visibilitychange")); }, JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, tools: d.tools }));
+      await page.waitForFunction(() => !document.querySelector('[role="dialog"]'), null, { timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(400);
+      const gone = !(await page.$('[role="dialog"]'));
+      const mainState = await page.evaluate(() => { const m = document.querySelector("main"); return { inert: m.inert, hidden: m.hasAttribute("aria-hidden") }; });
+      check("news: the 30-second check finds a replaced session: the dialog is gone, no seen, main usable, nothing followed",
+        gone && w.seen.length === 0 && !w.calls.some((c) => c.action === "seen") && !mainState.inert && !mainState.hidden && urls.length === 0 && new URL(page.url()).pathname === "/delardi-board/" && (await shown(page)).startsWith("registry inventory:off"), { gone, seen: w.seen, mainState, urls, url: page.url() });
+      await page.waitForTimeout(3300);
+      check("news: after the replaced session nothing is followed later either", w.seen.length === 0 && new URL(page.url()).pathname === "/delardi-board/", page.url());
+      await ctx.close();
+    }
+    {
+      const w = world(); w.news = [mk(1, "Zz one", "text")]; w.seenDelay = 8000; w.toolDelay = 1500;
       const { ctx, page } = await start(w, "?next=crm");
       await page.waitForSelector('[role="dialog"]');
       await page.click('[role="dialog"] button');
@@ -435,7 +458,7 @@ const dir = (id) => DIR[id] || id;
       await ctx.close();
     }
     {
-      const w = world(); w.news = [mk("n1", "Zz one", "text")];
+      const w = world(); w.news = [mk(1, "Zz one", "text")];
       const { ctx, page } = await start(w, "");
       await page.waitForSelector('[role="dialog"]');
       await page.evaluate(() => { const b = document.querySelector('[role="dialog"] button'); b.click(); b.click(); });
@@ -445,7 +468,7 @@ const dir = (id) => DIR[id] || id;
       await ctx.close();
     }
     {
-      const w = world(); w.news = [mk("n1", "Zz one", "text")];
+      const w = world(); w.news = [mk(1, "Zz one", "text")];
       const { ctx, page } = await start(w, "");
       await page.waitForSelector('[role="dialog"]');
       check("news: the page behind is aria-hidden while open", await page.evaluate(() => ["main", "header", "footer"].every((t) => document.querySelector(t).getAttribute("aria-hidden") === "true")));
