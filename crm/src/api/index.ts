@@ -1,6 +1,6 @@
 // Delardi CRM instrument — crm-api
 //
-// Same shape as board-api: this function is the only route to the data, the
+// Same shape as the other tools' services: this function is the only route to the data, the
 // page holds no database key, and every action but health needs the session
 // token from the single sign-in on the Delardi tools page. Two differences worth knowing:
 //
@@ -973,7 +973,7 @@ async function handle(body: Record<string, unknown>) {
   // One card. The client row, every line they have bought, and the log.
   //
   // Names and dates of birth are returned here, to a session that has already
-  // proved CRM rights — the same posture the board takes with topic text. Since
+  // proved CRM rights, as every tool does for what its own right opens. Since
   // v11 phone numbers are too (see WITHHELD). Since v13 a list of them can also
   // leave as a sheet, but only for a login holding can_export_crm, and every
   // download writes a line in crm_export_log (see `export`).

@@ -37,9 +37,9 @@ begin
   assert (select count(*) from usage_logins where who = 'Zz All' and tool = 'perf') = 1, 'a tool session is still logged';
 
   -- opening a tool
-  assert hub_open('Zz All', 'sales', '10.0.0.1'), 'allowed';
-  assert (select count(*) from usage_logins where who = 'Zz All' and tool = 'sales' and ip = '10.0.0.1' and not is_test) = 1, 'one line, with the address';
-  assert hub_open('Zz All', 'sales', '10.0.0.1'), 'allowed again';
+  assert hub_open('Zz All', 'sales', '203.0.113.1'), 'allowed';
+  assert (select count(*) from usage_logins where who = 'Zz All' and tool = 'sales' and ip = '203.0.113.1' and not is_test) = 1, 'one line, with the address';
+  assert hub_open('Zz All', 'sales', '203.0.113.1'), 'allowed again';
   assert (select count(*) from usage_logins where who = 'Zz All' and tool = 'sales') = 1, 'again within the hour: no second line';
   update usage_logins set at = now() - interval '61 minutes' where who = 'Zz All' and tool = 'sales';
   assert hub_open('Zz All', 'sales', 'unknown'), 'still allowed';

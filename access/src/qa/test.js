@@ -108,7 +108,7 @@ async function shot(page, name, full) {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
     check("people: the active people, in order, each a card", JSON.stringify(await names(page, "#people-on")) === JSON.stringify(["Tessa Boss", "Lena Lead", "Rita Rep", "Nina New", "Peter Peek"]));
     const lena = await page.textContent('.person:has(.person-name:text-is("Lena Lead"))');
-    check("people: a card says the role, the rep name, the last sign-in and how many rights", /Head of Sales/.test(lena) && /Sales rep: Lena L\./.test(lena) && /Last sign-in 2 Mar 2031/.test(lena) && /9 of 25 rights/.test(lena), lena);
+    check("people: a card says the role, the rep name, the last sign-in and how many rights", /Head of Sales/.test(lena) && /Sales rep: Lena L\./.test(lena) && /Last sign-in 2 Mar 2031/.test(lena) && /9 of 24 rights/.test(lena), lena);
     check("people: it says whether the passcode can be looked up", /Passcode set earlier/.test(lena) && /Passcode can be looked up/.test(await page.textContent('.person:has(.person-name:text-is("Rita Rep"))')));
     check("people: my own card is marked", /This is you\./.test(await page.textContent('.person:has(.person-name:text-is("Tessa Boss"))')) && !/This is you/.test(lena));
     check("people: no sign-in is said, not left blank", /No sign-in on record/.test(await page.textContent('.person:has(.person-name:text-is("Nina New"))')));
@@ -126,7 +126,7 @@ async function shot(page, name, full) {
     const sent = callsOf("save_person").slice(-1)[0].person;
     check("panel: only the role and the rep name are sent", JSON.stringify(Object.keys(sent).sort()) === JSON.stringify(["person_id", "rep", "role"]) && sent.role === "Senior Sales Rep");
     check("panel: saved, and the card behind follows", person("Nina New").rep === "Nina N." && /Senior Sales Rep/.test(await page.textContent('.person:has(.person-name:text-is("Nina New"))')) && await page.isDisabled("#panel-save"));
-    check("panel: a link goes to this person's rights", /2 of 25 rights/.test(await page.textContent("#panel-rights")));
+    check("panel: a link goes to this person's rights", /2 of 24 rights/.test(await page.textContent("#panel-rights")));
     // a refusal is shown in the panel
     mock.failNext = "save_person";
     await page.fill("#p-role", "Other"); await page.click("#panel-save");
@@ -172,7 +172,7 @@ async function shot(page, name, full) {
     await page.waitForSelector("#code-dialog");
     const code = await page.textContent("#code-out");
     check("add: the passcode is shown once, to hand over", /^[a-z]+\d{4}$/.test(code) && mock.codes[person("Omar Fresh").person_id] === code && /Passcode for Omar Fresh/.test(await page.textContent("#code-dialog")), code);
-    check("add: the person is in the list with the copied rights", (await names(page, "#people-on")).includes("Omar Fresh") && /4 of 25 rights/.test(await page.textContent('.person:has(.person-name:text-is("Omar Fresh"))')) && person("Omar Fresh").rights.can_edit_crm && !person("Omar Fresh").rights.can_manage_access);
+    check("add: the person is in the list with the copied rights", (await names(page, "#people-on")).includes("Omar Fresh") && /4 of 24 rights/.test(await page.textContent('.person:has(.person-name:text-is("Omar Fresh"))')) && person("Omar Fresh").rights.can_edit_crm && !person("Omar Fresh").rights.can_manage_access);
     check("add: the panel is closed behind the passcode", !(await page.$("#person-panel")));
     await page.click("#code-ok");
     check("add: closed, the passcode is nowhere on the page", !(await page.$("#code-dialog")) && !(await page.content()).includes(code) && !(await page.evaluate((c) => JSON.stringify(S).includes(c), code)));
@@ -282,12 +282,13 @@ async function shot(page, name, full) {
     const { ctx, page, errors } = await setup(browser, { width: 1440, height: 900 });
     await go(page, "#/rights"); await page.waitForSelector("#matrix");
     check("rights: a column per active person, a row per right, grouped by tool", JSON.stringify(await page.$$eval("#matrix thead th.r-person", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Tessa Boss", "Lena Lead", "Rita Rep", "Nina New", "Peter Peek"])
-      && (await page.$$("#matrix tbody tr[data-right]")).length === 25 && JSON.stringify(await page.$$eval("#matrix tr.r-group", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Clients", "Catalogue", "Sales", "Stock", "Performance", "Tasks", "Access"]));
+      && (await page.$$("#matrix tbody tr[data-right]")).length === 24 && JSON.stringify(await page.$$eval("#matrix tr.r-group", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Clients", "Catalogue", "Sales", "Stock", "Performance", "Tasks", "Access"]));
     check("rights: each row says what the right allows", /Open the CRM: client list, client cards, phone numbers\./.test(await page.textContent('#matrix tr[data-right="can_view_crm"] th')));
     const cell = (n, k) => `.cell[data-person="${person(n).person_id}"][data-right="${k}"]`;
     check("rights: the cells show what each person has", (await page.getAttribute(cell("Lena Lead", "can_manage_stock"), "aria-pressed")) === "true" && (await page.getAttribute(cell("Rita Rep", "can_view_stock"), "aria-pressed")) === "false"
       && (await page.getAttribute(cell("Rita Rep", "can_view_stock"), "aria-label")) === "Rita Rep: See stock");
-    check("rights: every cell is a 44 px target", await page.$$eval("#matrix .cell", (cs) => cs.length === 125 && cs.every((c) => { const r = c.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })));
+    check("rights: the retired Board has no row, and someone who still holds it in the database shows normally", !/can_view_board|retired Board/.test(BUILT) && !(await page.$('#matrix tr[data-right="can_view_board"]')) && !/Old Weekly Board|retired Board/.test(await page.textContent("#matrix")) && (await page.$$eval("#matrix thead th.r-person", (ts) => ts.length)) === 5 && (await page.getAttribute(cell("Rita Rep", "can_view_crm"), "aria-pressed")) === "true" && errors.length === 0, errors);
+    check("rights: every cell is a 44 px target", await page.$$eval("#matrix .cell", (cs) => cs.length === 120 && cs.every((c) => { const r = c.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })));
     check("rights: the Stock group has the Edit stock records row, after Manage stock", /Editor mode on the piece sheet/.test(await page.textContent('#matrix tr[data-right="can_edit_stock"] th')) && JSON.stringify(await page.$$eval('#matrix tbody tr[data-right]', (rs) => rs.map((r) => r.dataset.right).filter((k) => /_stock$/.test(k)))) === JSON.stringify(["can_view_stock", "can_manage_stock", "can_edit_stock"]) && /Edit stock records/.test(await page.getAttribute(cell("Rita Rep", "can_edit_stock"), "aria-label")));
     check("rights: Edit stock records is disabled while Manage stock is off, with the hint", await page.isDisabled(cell("Rita Rep", "can_edit_stock")) && (await page.getAttribute(cell("Rita Rep", "can_edit_stock"), "title")) === 'Needs "Manage stock".' && await page.isEnabled(cell("Lena Lead", "can_edit_stock")));
     const editCalls = callsOf("set_right").length;
@@ -339,7 +340,7 @@ async function shot(page, name, full) {
     await go(page, "#/rights"); await page.waitForSelector("#who");
     check("rights (phone): one person at a time, chosen from a list", !(await page.$("#matrix")) && JSON.stringify(await page.$$eval("#who option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["Tessa Boss · Retail Director", "Lena Lead · Head of Sales", "Rita Rep · Sales Rep", "Nina New · Sales Rep", "Peter Peek · Managing Partner"]));
     await page.selectOption("#who", { label: "Rita Rep · Sales Rep" });
-    check("rights (phone): every right is a row with its words and On or Off", (await page.$$("#rights-host .cell.row")).length === 25 && /See clients/.test(await page.textContent('.cell.row[data-right="can_view_crm"]')) && /On$/.test((await page.textContent('.cell.row[data-right="can_view_crm"]')).trim()) && /Off$/.test((await page.textContent('.cell.row[data-right="can_view_stock"]')).trim()));
+    check("rights (phone): every right is a row with its words and On or Off", (await page.$$("#rights-host .cell.row")).length === 24 && /See clients/.test(await page.textContent('.cell.row[data-right="can_view_crm"]')) && /On$/.test((await page.textContent('.cell.row[data-right="can_view_crm"]')).trim()) && /Off$/.test((await page.textContent('.cell.row[data-right="can_view_stock"]')).trim()));
     await page.click('.cell.row[data-right="can_view_stock"]');
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Rita Rep: See stock is on.");
     check("rights (phone): a tap switches it, and the person stays chosen", person("Rita Rep").rights.can_view_stock && (await page.$eval("#who", (s) => s.options[s.selectedIndex].textContent)) === "Rita Rep · Sales Rep" && /On$/.test((await page.textContent('.cell.row[data-right="can_view_stock"]')).trim()));
@@ -362,6 +363,7 @@ async function shot(page, name, full) {
     check("logins: someone who never signed in is said so", (await row("Nina New"))[0] === "never" && (await row("Nina New")).slice(-1)[0] === "0");
     check("logins: a tool the person has no right to is greyed", await page.$eval('#usage tr[data-who="Lena Lead"] td[data-tool="perf"]', (t) => t.classList.contains("no-right")) && !(await page.$eval('#usage tr[data-who="Lena Lead"] td[data-tool="stock"]', (t) => t.classList.contains("no-right"))));
     check("logins: the latest sign-ins, newest first, with this tool's own", JSON.stringify(await page.$$eval("#recent tbody tr", (rs) => rs.slice(0, 2).map((r) => [...r.children].slice(1).map((c) => c.textContent).join("/")))) === JSON.stringify(["Tessa Boss/Performance", "Tessa Boss/Access"]) && /3 Mar 2031, 10:10/.test(await page.textContent("#recent tbody tr")));
+    check("logins: old rows filed under the retired Board, or any tool the page does not know, are listed by name and break nothing", JSON.stringify(await page.$$eval("#recent tbody tr", (rs) => rs.slice(-2).map((r) => r.lastElementChild.textContent))) === JSON.stringify(["Old Weekly Board", "zz-gone"]) && errors.length === 0, errors);
     check("logins: it says since when and that test logins are left out", /The log starts on 20 Feb 2031\. Test logins are left out\./.test(await page.textContent("#screen-logins")));
     await page.selectOption("#l-days", "90"); await page.waitForFunction(() => S.logins && !S.logins.busy && S.logins.days === 90);
     check("logins: another period is asked for", callsOf("logins").slice(-1)[0].days === 90);
@@ -508,6 +510,86 @@ async function shot(page, name, full) {
     await p2.page.waitForSelector("#devices");
     check("devices: Try again reads it", (await p2.page.$$("#devices tbody tr")).length === 3);
     await p2.ctx.close();
+  });
+
+  // Devices at a phone width and at a desktop width: the name is never split inside a word when it can sit on one line,
+  // number, name and Edit share a line, the page itself never scrolls sideways, and a long value stays in its own cell.
+  await run("devices layout", async () => {
+    const SHORT = "Neo 16", SPACED = "Zz counter tablet by the fitting room1", SOLID = "ZzAAAAAAAAAABBBBBBBBBBCCCCCCCCCCDDDDDDDD";
+    const PEOPLE = ["Zz Person One", "Zz Person Two", "Zz Person Three", "Zz Person Four", "Zz Person Five", "Zz Person Six"];
+    for (const [w, h] of [[390, 844], [1280, 800]]) {
+      const tag = "devices layout " + w + ": ";
+      const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { hash: "#/devices", touch: w < 600 });
+      await page.waitForSelector("#devices");
+      mock.devices[0].name = SHORT; mock.devices[1].name = SPACED; mock.devices[2].name = SOLID; mock.devices[2].people = PEOPLE;
+      await page.evaluate(() => { location.hash = "#/people"; }); await page.waitForTimeout(60);
+      await page.evaluate(() => { location.hash = "#/devices"; });
+      await page.click("#tab-devices"); await page.waitForTimeout(50);
+      await page.waitForFunction(() => /Neo 16/.test(document.querySelector("#devices").textContent));
+      const geo = (id) => page.evaluate((i) => {
+        const r = document.querySelector('#devices tr[data-id="' + i + '"]');
+        const box = (e) => { const b = e.getBoundingClientRect(); return { t: b.top, b: b.bottom, l: b.left, r: b.right, h: b.height }; };
+        const nm = r.querySelector(".dev-name"), cs = getComputedStyle(nm), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.5;
+        const range = document.createRange(); range.selectNodeContents(nm);
+        return { num: box(r.querySelector(".dev-num")), name: box(nm), edit: box(r.querySelector(".dev-edit")), lh, lines: Math.round(range.getBoundingClientRect().height / lh),
+          cell: box(r.querySelector("td")), label: box(r.querySelector("td:nth-child(2)")), wrap: box(document.querySelector(".table-wrap")),
+          spill: nm.scrollWidth - nm.clientWidth, page: document.documentElement.scrollWidth - window.innerWidth };
+      }, id);
+      const a = await geo(11), b = await geo(12), c = await geo(13);
+      check(tag + "a short name is one line (not split inside a word)", a.name.h <= 1.6 * a.lh && a.lines === 1, a);
+      check(tag + "number, name and Edit sit on one line", Math.abs(a.num.t - a.name.t) < a.lh && a.edit.t < a.name.b && a.edit.b > a.name.t && a.num.r <= a.name.l + 1, a);
+      check(tag + "a 40-character name with spaces takes at most 3 lines and stays in its cell", b.lines <= 3 && b.name.r <= b.cell.r + 1 && b.edit.r <= b.cell.r + 1, b);
+      check(tag + "a 40-character name without spaces stays in its cell", c.name.r <= c.cell.r + 1 && c.edit.r <= c.cell.r + 1 && c.lines <= 6 && c.spill <= 1, c);
+      check(tag + "the page body does not scroll sideways", a.page <= 0 && b.page <= 0 && c.page <= 0, [a.page, b.page, c.page]);
+      if (w >= 1000) check(tag + "the name sits level with the other cells of its row", Math.abs((a.name.t + a.name.b) / 2 - (a.label.t + a.label.b) / 2) <= 6, a);
+      else check(tag + "the table scrolls inside its own box, the first column stays in view", (await page.evaluate(() => { const w = document.querySelector(".table-wrap"); return w.scrollWidth > w.clientWidth; })), a);
+      // the tap area: 44 px high around the one-line look, and a tap 20 px above or below the middle lands on the control
+      const tap = await page.evaluate(() => {
+        const out = {};
+        for (const cls of ["dev-edit", "dev-name"]) {
+          const e = document.querySelector('#devices tr[data-id="11"] .' + cls), r = e.getBoundingClientRect(), cy = (r.top + r.bottom) / 2, cx = (r.left + r.right) / 2;
+          const hit = (y) => { const x = document.elementFromPoint(cx, y); return !!x && x.closest("." + cls) === e; };
+          out[cls] = { hitsAbove: hit(cy - 20), hitsBelow: hit(cy + 20), middle: hit(cy) };
+        }
+        return out;
+      });
+      check(tag + "Edit and the name keep a 44 px tap area (a tap 20 px above and below lands on them)", Object.values(tap).every((x) => x.hitsAbove && x.hitsBelow && x.middle), tap);
+      // the edit state: the field fits the cell
+      await page.click('#devices tr[data-id="13"] .dev-name');
+      const inp = await page.evaluate(() => { const i = document.querySelector('#devices tr[data-id="13"] input.dev-input'), td = i.closest("td"), x = i.getBoundingClientRect(), t = td.getBoundingClientRect(); return { w: x.width, l: x.left, r: x.right, tl: t.left, tr: t.right, sw: document.documentElement.scrollWidth - innerWidth }; });
+      check(tag + "the edit field fits its cell and is wide enough to read", inp.w >= 120 && inp.r <= inp.tr + 1 && inp.l >= inp.tl - 1 && inp.sw <= 0, inp);
+      if (process.env.SHOT5) {
+        const dir = process.env.SHOT5, nm = w < 600 ? "390" : "1280";
+        await page.screenshot({ path: dir + "/slice3-task5-devices-" + nm + (w < 600 ? "-edit" : "") + ".png" });
+        await page.keyboard.press("Escape"); await page.waitForTimeout(60);
+        if (w < 600) await page.screenshot({ path: dir + "/slice3-task5-devices-390.png" });
+      }
+      check(tag + "no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+  });
+
+  // Russian at a phone width: whole words stay whole, nothing sideways, Edit can be tapped
+  await run("devices layout ru", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { lang: "ru", hash: "#/devices", touch: true });
+    await page.waitForSelector("#devices");
+    mock.devices[0].name = "Zz Neo 16"; mock.devices[1].name = null;
+    await page.evaluate(() => { location.hash = "#/people"; }); await page.waitForTimeout(60);
+    await page.click("#tab-devices"); await page.waitForSelector("#devices");
+    for (const [id, words] of [[11, 3], [12, 2]]) {
+      const g = await page.evaluate((i) => {
+        const r = document.querySelector('#devices tr[data-id="' + i + '"]'), nm = r.querySelector(".dev-name"), ed = r.querySelector(".dev-edit");
+        const lines = (e) => { const g = document.createRange(); g.selectNodeContents(e); return Math.round(g.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)); };
+        const b = ed.getBoundingClientRect(), cy = (b.top + b.bottom) / 2, cx = (b.left + b.right) / 2, h = (y) => { const x = document.elementFromPoint(cx, y); return !!x && x.closest(".dev-edit") === ed; };
+        return { name: nm.textContent, nameLines: lines(nm), edit: ed.textContent, editLines: lines(ed), spill: nm.scrollWidth - nm.clientWidth, tapUp: h(cy - 20), tapDown: h(cy + 20), page: document.documentElement.scrollWidth - innerWidth };
+      }, id);
+      check("devices layout ru 390: device " + id + " keeps whole words (" + g.name + ")", g.nameLines <= words && g.editLines === 1 && g.spill <= 1 && g.edit === "Изменить", g);
+      check("devices layout ru 390: device " + id + ": Edit is tappable and the page does not scroll sideways", g.tapUp && g.tapDown && g.page <= 0, g);
+    }
+    check("devices layout ru 390: the unnamed device shows the placeholder", (await page.textContent('#devices tr[data-id="12"] .dev-name')) === "Без названия");
+    if (process.env.SHOT5) await page.screenshot({ path: process.env.SHOT5 + "/slice3-task5-devices-390-ru.png" });
+    check("devices layout ru 390: no script errors", errors.length === 0, errors);
+    await ctx.close();
   });
 
   await run("notices", async () => {

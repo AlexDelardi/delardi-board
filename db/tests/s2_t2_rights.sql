@@ -22,7 +22,8 @@ begin
   select client_id into c from crm_clients where record_state <> 'deleted' order by client_id limit 1;
 
   -- rights: someone without the right, an unknown name, an inactive holder
-  begin perform ops_set_state(p, 'reserved', 'Karina'); raise exception 'no-right user allowed';
+  insert into board_users(name, signin_hash) values ('Zz Outsider', 'not-a-real-hash-zz');
+  begin perform ops_set_state(p, 'reserved', 'Zz Outsider'); raise exception 'no-right user allowed';
   exception when others then if sqlerrm not like '%lacks manage stock%' then raise; end if; end;
   begin perform ops_set_state(p, 'reserved', 'Nobody'); raise exception 'unknown user allowed';
   exception when others then if sqlerrm not like '%lacks manage stock%' then raise; end if; end;
@@ -57,7 +58,7 @@ begin
 
   -- review resolution
   insert into ops_review(piece_id, kind) values (p, 'missing_from_export') returning review_id into rv;
-  begin perform ops_resolve_review(rv, 'damaged', 'Karina'); raise exception 'no-right resolve allowed';
+  begin perform ops_resolve_review(rv, 'damaged', 'Zz Outsider'); raise exception 'no-right resolve allowed';
   exception when others then if sqlerrm not like '%lacks manage stock%' then raise; end if; end;
   begin perform ops_resolve_review(rv, 'sold', 'Alex'); raise exception 'resolve as sold on unsold piece allowed';
   exception when others then if sqlerrm not like '%is not allowed%' then raise; end if; end;

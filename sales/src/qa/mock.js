@@ -9,14 +9,14 @@
 
 const PASSCODES = {
   demo: { name: "Till Manager", rights: { view: true, post: true, void: true, manage: true, crm: true } },
-  rep: { name: "Dilnoza A.", rights: { view: true, post: true, void: false, manage: false, crm: true } },
+  rep: { name: "Zz Rep A.", rights: { view: true, post: true, void: false, manage: false, crm: true } },
   look: { name: "Viewer", rights: { view: true, post: false, void: false, manage: false, crm: false } },
   none: { name: "Nobody", rights: { view: false, post: false, void: false, manage: false, crm: false } },
   // Sales rights but no CRM view right: crm-api answers 403, the till offers Walk-in only,
   // and sales-api shows clients by reference only (no name, no raw client text)
   nocrm: { name: "Counter Seller", rights: { view: true, post: true, void: false, manage: false, crm: false } },
 };
-const SELLERS = ["Dilnoza A.", "Malika B.", "Shared (store)"];
+const SELLERS = ["Zz Rep A.", "Zz Rep B.", "Shared (store)"];
 const CASH_NOTICE = 170000000;
 
 function freshPieces() {
@@ -76,31 +76,31 @@ function seedTickets(pieces) {
   const pz = pieces.find((x) => x.serial === "ZZ.00.12001");
   return [
     t({ ticket_id: "30000000-0000-4000-8000-000000000001", source: "colibri", ticket_no: "C-104233", sold_at: tkDate(3),
-      seller: "Malika B.", client_id: "DLD-9001" },
+      seller: "Zz Rep B.", client_id: "DLD-9001" },
       [{ line_id: "20000000-0000-4000-8000-000000000101", article: "ZZ-MS-1101", item_name: "Move Classique Ring", brand_raw: "Messika",
         serial_raw: "ZZ.00.11001", price_list: 41200000, price_current: 41200000, net: 41200000 }],
       [{ payment_id: 1, method: "card", amount: 41200000, raw: null, card_type: "visa" }]),
     t({ ticket_id: "30000000-0000-4000-8000-000000000002", source: "colibri", ticket_no: "C-104230", sold_at: tkDate(5),
-      seller: "Dilnoza A.", client_raw: "Invented Buyer" },
+      seller: "Zz Rep A.", client_raw: "Invented Buyer" },
       [{ line_id: "20000000-0000-4000-8000-000000000102", kind: "refund", article: "ZZ-CH-1102", item_name: "Stretch Bracelet",
         brand_raw: "Chimento", serial_raw: "ZZ.00.11002", price_list: 9800000, price_current: 9800000, net: 9800000 }],
       [{ payment_id: 2, method: "cash", amount: -9800000, raw: null, card_type: null }]),
     t({ ticket_id: "30000000-0000-4000-8000-000000000003", source: "delardi", ticket_no: "D-000001", sold_at: tkDate(1),
-      seller: "Dilnoza A.", walk_in: true, entered_by: "Dilnoza A.", fiscal_ref: "ERA-0007",
-      receipt_text: "DELARDI\nTashkent, 1 Example Street\nTicket D-000001\nSeller: Dilnoza A.\nClient: Walk-in\nPomellato Nudo Ring · ZZ.00.12001\n24 600 000 −0% = 24 600 000\nTotal 24 600 000\nCash 24 600 000" },
+      seller: "Zz Rep A.", walk_in: true, entered_by: "Zz Rep A.", fiscal_ref: "ERA-0007",
+      receipt_text: "DELARDI\nTashkent, 1 Example Street\nTicket D-000001\nSeller: Zz Rep A.\nClient: Walk-in\nPomellato Nudo Ring · ZZ.00.12001\n24 600 000 −0% = 24 600 000\nTotal 24 600 000\nCash 24 600 000" },
       [{ line_id: "20000000-0000-4000-8000-000000000201", article: "ZZ-PO-1201", item_name: "Nudo Ring", brand_raw: "Pomellato",
         serial_raw: "ZZ.00.12001", piece_id: pz.piece_id, price_list: 24600000, price_current: 24600000, net: 24600000 }],
       [{ payment_id: 3, method: "cash", amount: 24600000, raw: null, card_type: null }]),
     t({ ticket_id: "30000000-0000-4000-8000-000000000004", source: "delardi", ticket_no: "D-000002", sold_at: tkDate(2), colibri_no: "C-104240",
       colibri_check: "differs", colibri_note: "total: till 13 500 000, Colibri 13 600 000",
-      seller: "Malika B.", client_id: "DLD-9001", entered_by: "Malika B.",
-      receipt_text: "DELARDI\nTashkent, 1 Example Street\nTicket D-000002\nSeller: Malika B.\nClient: Соколова Мария Андреевна\nChimento Armillas Ring · ZZ.00.12002\n15 000 000 −10% = 13 500 000\nTotal 13 500 000\nHumo 13 500 000" },
+      seller: "Zz Rep B.", client_id: "DLD-9001", entered_by: "Zz Rep B.",
+      receipt_text: "DELARDI\nTashkent, 1 Example Street\nTicket D-000002\nSeller: Zz Rep B.\nClient: Соколова Мария Андреевна\nChimento Armillas Ring · ZZ.00.12002\n15 000 000 −10% = 13 500 000\nTotal 13 500 000\nHumo 13 500 000" },
       [{ line_id: LINE_D2, article: "ZZ-CH-1202", item_name: "Armillas Ring", brand_raw: "Chimento",
         serial_raw: "ZZ.00.12002", price_list: 15000000, price_current: 15000000, discount_pct: 10, discount_amt: 1500000, net: 13500000 }],
       [{ payment_id: 4, method: "card", amount: 13500000, raw: null, card_type: "humo" }]),
     // outside the 30-day window
     t({ ticket_id: "30000000-0000-4000-8000-000000000005", source: "colibri", ticket_no: "C-103900", sold_at: tkDate(45),
-      seller: "Malika B.", client_raw: "Invented Buyer" },
+      seller: "Zz Rep B.", client_raw: "Invented Buyer" },
       [{ line_id: "20000000-0000-4000-8000-000000000103", article: "ZZ-MS-1103", item_name: "Joy Pendant", brand_raw: "Messika",
         serial_raw: "ZZ.00.11003", price_list: 18000000, price_current: 18000000, net: 18000000 }]),
   ];
@@ -441,10 +441,10 @@ function handle(body) {
    rep labels are crm/src/qa/mock.js's.
    ========================================================================= */
 const CRM_REPS = [
-  { label: "Nodira T.", active: false }, { label: "Dilnoza A.", active: true }, { label: "Malika B.", active: true },
+  { label: "Zz Former 1", active: false }, { label: "Zz Rep A.", active: true }, { label: "Zz Rep B.", active: true },
   { label: "Shared (store)", active: true },
 ];
-const CRM_USERS = { demo: { name: "Till Manager", can_edit: true, rep: null }, rep: { name: "Dilnoza A.", can_edit: true, rep: "Dilnoza A." } };
+const CRM_USERS = { demo: { name: "Till Manager", can_edit: true, rep: null }, rep: { name: "Zz Rep A.", can_edit: true, rep: "Zz Rep A." } };
 let crm;
 function crmClient(o) {
   return Object.assign({
@@ -459,8 +459,8 @@ function crmReset() {
     sessions: new Map(), calls: [], nextPrs: 9001,
     clients: [
       crmClient({ client_id: "DLD-9001", name_colibri: "Соколова Мария Андреевна", abc_class: "A", rfm_segment: "Champion",
-        client_owner: "Dilnoza A.", lifetime_spend_uzs: 54700000, last_purchase_at: tkDate(2), phone_marketing: "+998901110001" }),
-      crmClient({ client_id: "DLD-9002", name_colibri: "Соколов Игорь Петрович", client_owner: "Malika B.",
+        client_owner: "Zz Rep A.", lifetime_spend_uzs: 54700000, last_purchase_at: tkDate(2), phone_marketing: "+998901110001" }),
+      crmClient({ client_id: "DLD-9002", name_colibri: "Соколов Игорь Петрович", client_owner: "Zz Rep B.",
         lifetime_spend_uzs: 18000000, last_purchase_at: "2026-05-11" }),
       crmClient({ client_id: "DLD-9003", name_colibri: "Каримова Лола Азизовна", rfm_segment: "At risk", lifecycle_status: "Lapsed",
         lifetime_spend_uzs: 9900000, last_purchase_at: "2025-02-03" }),
@@ -468,22 +468,22 @@ function crmReset() {
     tx: {
       "DLD-9001": [
         { id: 2, client_id: "DLD-9001", sold_at: tkDate(2), brand: "Chimento", category: "Ring", item: "Кольцо ARMILLAS", qty: 1,
-          gross_uzs: 15000000, discount_pct: 0.1, net_uzs: 13500000, advisor: "Malika B.", article: "ZZ-CH-1202", ticket_line_id: LINE_D2 },
+          gross_uzs: 15000000, discount_pct: 0.1, net_uzs: 13500000, advisor: "Zz Rep B.", article: "ZZ-CH-1202", ticket_line_id: LINE_D2 },
         { id: 1, client_id: "DLD-9001", sold_at: "2025-12-03", brand: "Messika", category: "Ring", item: "Кольцо MOVE CLASSIQUE", qty: 1,
-          gross_uzs: 41200000, discount_pct: 0, net_uzs: 41200000, advisor: "Dilnoza A.", article: "ZZ-MS-1101", ticket_line_id: null },
+          gross_uzs: 41200000, discount_pct: 0, net_uzs: 41200000, advisor: "Zz Rep A.", article: "ZZ-MS-1101", ticket_line_id: null },
       ],
     },
     events: {
       "DLD-9001": [
-        { id: 3, client_id: "DLD-9001", at: "2026-10-02T11:00:00Z", actor: "Dilnoza A.", action: "note", field: null, old_value: null,
+        { id: 3, client_id: "DLD-9001", at: "2026-10-02T11:00:00Z", actor: "Zz Rep A.", action: "note", field: null, old_value: null,
           new_value: null, note: "Looking for a gift for her sister in December." },
-        { id: 1, client_id: "DLD-9001", at: "2026-09-18T10:40:00Z", actor: "Dilnoza A.", action: "field_resolved", field: "name",
+        { id: 1, client_id: "DLD-9001", at: "2026-09-18T10:40:00Z", actor: "Zz Rep A.", action: "field_resolved", field: "name",
           old_value: null, new_value: null, note: "client:colibri" },
       ],
     },
-    personal: { "DLD-9001": { ring_sizes: [16.5], about: "Prefers an appointment after 18:00.", about_by: "Dilnoza A.", about_at: "2026-09-20T09:05:00Z" } },
-    dates: { "DLD-9001": [{ id: 1, kind: "anniversary", label: null, month: 10, day: 11, year: 2014, added_by: "Dilnoza A." },
-      { id: 2, kind: "child_birthday", label: "daughter", month: 12, day: 3, year: 2016, added_by: "Dilnoza A." }] },
+    personal: { "DLD-9001": { ring_sizes: [16.5], about: "Prefers an appointment after 18:00.", about_by: "Zz Rep A.", about_at: "2026-09-20T09:05:00Z" } },
+    dates: { "DLD-9001": [{ id: 1, kind: "anniversary", label: null, month: 10, day: 11, year: 2014, added_by: "Zz Rep A." },
+      { id: 2, kind: "child_birthday", label: "daughter", month: 12, day: 3, year: 2016, added_by: "Zz Rep A." }] },
   };
 }
 const crmDisplay = (c) => c.name_confirmed || c.name_colibri || c.name_marketing;

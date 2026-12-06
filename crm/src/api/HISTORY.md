@@ -6,7 +6,7 @@ the file stays readable. Taken from the header as it stood at v11.
 ```
 // Delardi CRM instrument — crm-api
 //
-// Same shape as board-api: this function is the only route to the data, the
+// Same shape as the other tools' services: this function is the only route to the data, the
 // page holds no database key, and every action needs a session token issued in
 // exchange for a passcode. Two differences worth knowing:
 //
@@ -25,7 +25,7 @@ the file stays readable. Taken from the header as it stood at v11.
 // someone everywhere, and the Colibri source names still never leave the server.
 //
 // v3: stats are retail-only by default. Related parties (founders and their
-// accounts) carry 22.8% of recorded revenue at founder discounts; left in, they
+// accounts) carry a large share of recorded revenue at founder discounts; left in, they
 // inflate every concentration figure. Pass include_related: true to see all.
 // Stats also report the orphaned book — clients whose owner is no longer an
 // active sales rep.

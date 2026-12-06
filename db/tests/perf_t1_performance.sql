@@ -118,35 +118,35 @@ begin
 
   -- incentive: the scheme in force from the month on
   insert into perf_schemes(valid_from, name, rules) values ('2031-11-01', 'Zz later scheme', '{"bands":[],"programmes":[]}'),
-    ('2031-10-01', 'Zz scheme', '{"bands":[{"from":0.8,"rate":0.005},{"from":1.0,"rate":0.008},{"from":1.2,"rate":0.01}],
-      "guardrail":[{"from":1.0,"factor":1},{"from":0.9,"factor":0.95},{"from":0.8,"factor":0.9},{"from":0,"factor":0.85}],
-      "person_cap":1000000,
-      "programmes":[{"key":"two_piece","label":"Two-piece ticket","pays":250000,"max":1,"rule":{"kind":"multi_item"}},
-        {"key":"focus","label":"Watch focus","pays":600000,"max":2,"rule":{"kind":"category","category":"watch","exclude_brands":["Zz Skip"]}},
-        {"key":"brandx","label":"Brand","pays":300000,"max":1,"rule":{"kind":"brand","brands":["zz brand"]}},
-        {"key":"recaptured","label":"Client recaptured","pays":400000,"max":1,"rule":{"kind":"lifecycle","value":"recaptured"}},
-        {"key":"newc","label":"New client","pays":200000,"max":1,"rule":{"kind":"lifecycle","value":"new"}}]}');
+    ('2031-10-01', 'Zz scheme', '{"bands":[{"from":0.85,"rate":0.004},{"from":1.05,"rate":0.007},{"from":1.25,"rate":0.012}],
+      "guardrail":[{"from":1.02,"factor":1},{"from":0.92,"factor":0.96},{"from":0.82,"factor":0.91},{"from":0,"factor":0.83}],
+      "person_cap":1100000,
+      "programmes":[{"key":"two_piece","label":"Two-piece ticket","pays":270000,"max":2,"rule":{"kind":"multi_item"}},
+        {"key":"focus","label":"Watch focus","pays":640000,"max":3,"rule":{"kind":"category","category":"watch","exclude_brands":["Zz Skip"]}},
+        {"key":"brandx","label":"Brand","pays":330000,"max":2,"rule":{"kind":"brand","brands":["zz brand"]}},
+        {"key":"recaptured","label":"Client recaptured","pays":430000,"max":2,"rule":{"kind":"lifecycle","value":"recaptured"}},
+        {"key":"newc","label":"New client","pays":220000,"max":2,"rule":{"kind":"lifecycle","value":"new"}}]}');
   i := perf_incentive('2031-10-01');
   assert i->'scheme'->>'name' = 'Zz scheme' and i->'store' = '{"net":210000000,"plan":200000000,"attainment":1.0500,"guardrail":1}'::jsonb, 'scheme and store: ' || (i->'store')::text;
   s := i->'sellers'->0;
-  assert s->>'seller' = 'Zz Ann' and (s->>'net')::numeric = 160000000 and (s->>'tickets')::int = 3 and (s->>'attainment')::numeric = 1.0667 and (s->>'rate')::numeric = 0.008
-     and (s->>'commission')::numeric = 1280000 and (s->>'programmes_total')::numeric = 200000 and (s->>'total')::numeric = 1480000 and (s->>'paid')::numeric = 1400000, 'first seller: ' || s::text;
+  assert s->>'seller' = 'Zz Ann' and (s->>'net')::numeric = 160000000 and (s->>'tickets')::int = 3 and (s->>'attainment')::numeric = 1.0667 and (s->>'rate')::numeric = 0.007
+     and (s->>'commission')::numeric = 1120000 and (s->>'programmes_total')::numeric = 220000 and (s->>'total')::numeric = 1340000 and (s->>'paid')::numeric = 1400000, 'first seller: ' || s::text;
   s := i->'sellers'->1;
   assert s->>'seller' = 'Zz Bee' and (s->>'net')::numeric = 50000000 and not (s->>'commission_applies')::boolean and (s->>'commission')::numeric = 0
-     and (s->>'programmes_before_cap')::numeric = 1550000 and (s->>'programmes_total')::numeric = 1000000 and (s->>'total')::numeric = 1000000, 'second seller: ' || s::text;
+     and (s->>'programmes_before_cap')::numeric = 1670000 and (s->>'programmes_total')::numeric = 1100000 and (s->>'total')::numeric = 1100000, 'second seller: ' || s::text;
   assert (select jsonb_agg((p->>'key') || ':' || (p->>'auto') || ':' || (p->>'amount')) from jsonb_array_elements(s->'programmes') p)
-       = '["two_piece:1:250000","focus:1:600000","brandx:1:300000","recaptured:1:400000","newc:0:0"]'::jsonb, 'programme counts: ' || (s->'programmes')::text;
-  assert i->'total' = '{"commission":1280000,"programmes":1200000,"total":2480000,"pct_of_sales":0.0118,"paid":1400000}'::jsonb, 'incentive total: ' || (i->'total')::text;
+       = '["two_piece:1:270000","focus:1:640000","brandx:1:330000","recaptured:1:430000","newc:0:0"]'::jsonb, 'programme counts: ' || (s->'programmes')::text;
+  assert i->'total' = '{"commission":1120000,"programmes":1320000,"total":2440000,"pct_of_sales":0.0116,"paid":1400000}'::jsonb, 'incentive total: ' || (i->'total')::text;
   -- a count typed by hand replaces the automatic one; the cap on pieces still holds
   d := perf_save_month('{"month":"2031-10-01","plan_uzs":200000000,"plan_tickets":5,"plan_large_tickets":1,"plan_large_uzs":100000000,"visits":16,"visits_appointment":4,
     "sellers":[{"seller":"Zz Ann","plan_uzs":150000000},{"seller":"Zz Bee","plan_uzs":50000000,"commission":false,"programme_counts":{"focus":0,"brandx":5,"newc":null,"bad":"x"}}]}', 'Alex');
   s := d->'incentive'->'sellers'->1;
-  assert (s->>'programmes_before_cap')::numeric = 950000 and (s->'programmes'->1->>'count')::int = 0 and (s->'programmes'->1->>'overridden')::boolean
-     and (s->'programmes'->2->>'paid_count')::int = 1 and not (s->'programmes'->4->>'overridden')::boolean, 'override: ' || s::text;
-  -- the store below plan cuts commission, never programmes; a seller below 80% of plan earns none
+  assert (s->>'programmes_before_cap')::numeric = 1360000 and (s->'programmes'->1->>'count')::int = 0 and (s->'programmes'->1->>'overridden')::boolean
+     and (s->'programmes'->2->>'paid_count')::int = 2 and not (s->'programmes'->4->>'overridden')::boolean, 'override: ' || s::text;
+  -- the store below plan cuts commission, never programmes; a seller below 85% of plan earns none
   d := perf_save_month('{"month":"2031-10-01","plan_uzs":250000000,"sellers":[{"seller":"Zz Ann","plan_uzs":150000000},{"seller":"Zz Bee","plan_uzs":70000000}]}', 'Alex');
   i := d->'incentive';
-  assert (i->'store'->>'guardrail')::numeric = 0.9 and (i->'sellers'->0->>'commission')::numeric = 1152000 and (i->'sellers'->0->>'programmes_total')::numeric = 200000
+  assert (i->'store'->>'guardrail')::numeric = 0.91 and (i->'sellers'->0->>'commission')::numeric = 1019200 and (i->'sellers'->0->>'programmes_total')::numeric = 220000
      and (i->'sellers'->1->>'rate')::numeric = 0 and (i->'sellers'->1->>'commission')::numeric = 0, 'guardrail and bands: ' || i::text;
   assert d->'bridge'->'plan' = 'null'::jsonb and (d->'plan'->>'attainment')::numeric = 0.84, 'a plan without tickets has attainment but no bridge';
   assert perf_incentive('2031-09-01') is null, 'no scheme before its first month';
@@ -214,7 +214,8 @@ begin
   assert b->'brands'->0->>'brand' = 'Zz Other' and (select (x2->>'ly_net')::numeric from jsonb_array_elements(b->'brands') x2 where x2->>'brand' = 'Zz Brand') = 190000000, 'largest brand first, last year beside it: ' || (b->'brands'->0)::text;
   assert (select round(sum((x2->>'share')::numeric), 2) from jsonb_array_elements(b->'brands') x2 where (x2->>'net')::numeric <> 0) = 1.00, 'shares add up';
   -- arrivals: loaded whole, summed by brand and year, shown for the year of the period
-  begin perform perf_load_arrivals('{"rows":[{"month":"2031-10","brand":"Zz Brand","units":1}]}', 'Karina'); assert false, 'not reached';
+  insert into board_users(name, signin_hash) values ('Zz Outsider', 'not-a-real-hash-zz');
+  begin perform perf_load_arrivals('{"rows":[{"month":"2031-10","brand":"Zz Brand","units":1}]}', 'Zz Outsider'); assert false, 'not reached';
   exception when raise_exception then assert sqlerrm = 'Your account cannot open Performance.', sqlerrm; end;
   assert perf_load_arrivals('{"source":"zz.xlsx","rows":[{"month":"2031-10","brand":"Zz Brand","units":3,"rrp_usd":9000,"sold_units":1,"left_units":2},{"month":"2031-10","brand":"zz brand ","units":2,"rrp_usd":1000,"sold_units":2,"left_units":0},{"month":"2031-03","brand":"Zz Focus","units":7,"rrp_usd":700,"sold_units":0,"left_units":7},{"month":"2030-05","brand":"Zz Other","units":4,"rrp_usd":500,"sold_units":0,"left_units":4}]}', 'Alex') = 3, 'rows are summed by month and brand';
   b := perf_brands('2031-10-01', '2031-11-01');

@@ -270,14 +270,14 @@ async function shot(page, name, full) {
     check("incentive: the store line", norm(await page.textContent("#inc-store")) === "Store210 000 000 so'mPlan200 000 000 so'mAttainment105%Guardrail factor×1.00", norm(await page.textContent("#inc-store")));
     const rows = await cells(page, "#inc-sellers tbody tr");
     check("incentive: first seller: sales, plan, attainment, rate, commission, programmes, total, paid, difference",
-      rows[0].join("|") === "Zz Ann|160 000 000|150 000 000|107%|0.80%|1 280 000|200 000|1 480 000|1 400 000|−80 000", rows[0].join("|"));
-    check("incentive: a seller without commission says so", rows[1].join("|") === "Zz Bee|50 000 000|50 000 000|100%|no commission|0|1 000 000|1 000 000|—|—", rows[1].join("|"));
-    check("incentive: the total line", (await cells(page, "#inc-total"))[0].join("|") === "All sellers|210 000 000||||1 280 000|1 200 000|2 480 000|1 400 000|−1 080 000", (await cells(page, "#inc-total"))[0].join("|"));
-    check("incentive: cost and the cap are stated", /Cost of the scheme: 1\.18% of retail sales\./.test(norm(await page.textContent("#screen-incentive"))) && /capped at 1 000 000 so'm per person/.test(norm(await page.textContent("#screen-incentive"))));
+      rows[0].join("|") === "Zz Ann|160 000 000|150 000 000|107%|0.70%|1 120 000|220 000|1 340 000|1 400 000|+60 000", rows[0].join("|"));
+    check("incentive: a seller without commission says so", rows[1].join("|") === "Zz Bee|50 000 000|50 000 000|100%|no commission|0|1 100 000|1 100 000|—|—", rows[1].join("|"));
+    check("incentive: the total line", (await cells(page, "#inc-total"))[0].join("|") === "All sellers|210 000 000||||1 120 000|1 320 000|2 440 000|1 400 000|−1 040 000", (await cells(page, "#inc-total"))[0].join("|"));
+    check("incentive: cost and the cap are stated", /Cost of the scheme: 1\.16% of retail sales\./.test(norm(await page.textContent("#screen-incentive"))) && /capped at 1 100 000 so'm per person/.test(norm(await page.textContent("#screen-incentive"))));
     const prog = await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr');
     check("incentive: programme lines with the count from tickets, the cap and the amount", prog.map((r) => r.join("|")).join(" / ")
-      === "Two-piece ticket|1|1|1|250 000|250 000 / Watch focus|1|1|2|600 000|600 000 / Client recaptured|1|1|1|400 000|400 000 / New client|0|0|1|200 000|0", prog.map((r) => r.join("|")).join(" / "));
-    check("incentive: the capped total shows the uncapped sum beside it", norm(await page.textContent('.inc-prog[data-seller="Zz Bee"] tfoot')) === "Total1 000 000 (1 250 000)");
+      === "Two-piece ticket|1|1|2|270 000|270 000 / Watch focus|1|1|3|640 000|640 000 / Client recaptured|1|1|2|430 000|430 000 / New client|0|0|2|220 000|0", prog.map((r) => r.join("|")).join(" / "));
+    check("incentive: the capped total shows the uncapped sum beside it", norm(await page.textContent('.inc-prog[data-seller="Zz Bee"] tfoot')) === "Total1 100 000 (1 340 000)");
     check("incentive 1024: no sideways scroll", await noHScroll(page));
     await shot(page, "p02-incentive", true);
     check("incentive: no script errors", errors.length === 0, errors.join(" | "));
@@ -345,6 +345,95 @@ async function shot(page, name, full) {
     await page.waitForFunction(() => !document.querySelector("#tk-err").hidden && S.canEdit === false && !document.querySelector(".tk-correct"));
     check("revoked: the ticket form shows the sentence in its error place, and Correct is gone from the tickets", norm(await page.textContent("#tk-err")) === "This account cannot edit Performance." && !(await page.$("#tk-save")));
     check("revoked: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // Save says it saved: a short line by the button, which survives the re-render after the save, goes on the next edit or
+  // after 4 seconds, and is never shown for a failed save, a viewer, or a session that ended mid-save.
+  await run("inputs saved", async () => {
+    let { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { hash: "#/inputs", touch: true });
+    await page.waitForSelector("#in-plan");
+    await page.waitForSelector("#in-plan");
+    const dflt = await page.evaluate(() => ({ inM: S.inMonth, m: S.month }));
+    check("inputs saved: the default month on Inputs is not the month open on the other screens (the case that was missed)", dflt.inM !== dflt.m, dflt);
+    const note = async () => page.evaluate(() => { const n = document.querySelector("#in-saved-note"); return n ? { text: n.textContent.trim(), role: n.getAttribute("role"), inForm: !!n.closest("form"), nextToSave: !!n.parentElement.querySelector("#in-save") } : null; });
+    const n0 = await note();
+    check("inputs saved: before any save the status place is there and empty", !!n0 && n0.text === "" && n0.role === "status" && n0.nextToSave, n0);
+    await page.click("#in-save");     // nothing changed
+    await page.waitForFunction(() => document.querySelector("#in-saved-note") && document.querySelector("#in-saved-note").textContent.trim() === "✓ Saved.");
+    const n1 = await note();
+    check("inputs saved: a save with nothing changed still says Saved., by the Save button", n1.text === "✓ Saved." && n1.role === "status" && n1.nextToSave && n1.inForm, n1);
+    check("inputs saved: it is still there after the form was rebuilt from the answer", (await note()).text === "✓ Saved." && (await page.inputValue("#in-plan")) !== "abc");
+    check("inputs saved: one confirmation only: one Saved. element and no toast", (await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.children.length === 0 && /Saved\./.test(e.textContent)).length + ([...document.querySelectorAll('[role="status"]')].filter((e) => /Saved\./.test(e.textContent)).length))) === 2 && !(await page.evaluate(() => document.querySelector("#toast").classList.contains("show"))));
+    check("inputs saved: the note is readable: normal weight, the main ink colour", await page.evaluate(() => { const c = getComputedStyle(document.querySelector("#in-saved-note")); return c.fontWeight === "400" && c.color === "rgb(0, 26, 74)"; }));
+    if (process.env.SHOT5) { await page.evaluate(() => document.querySelector("#in-save").scrollIntoView({ block: "center" })); await page.screenshot({ path: process.env.SHOT5 + "/slice3-task5-perf-saved.png" }); }
+    // a language switch redraws: the line follows the language
+    await page.evaluate(() => setLang("ru"));
+    await page.waitForFunction(() => /Вводные за/.test(document.querySelector("#screen-inputs .title").textContent));
+    check("inputs saved: a redraw keeps it, in the page's language", (await note()).text === "✓ Сохранено.", await note());
+    await page.evaluate(() => setLang("en"));
+    await page.waitForFunction(() => /Inputs for/.test(document.querySelector("#screen-inputs .title").textContent));
+    // a changed figure saved in the default month says it too
+    await page.fill("#in-plan", "230 000 000"); await page.click("#in-save");
+    await page.waitForFunction(() => document.querySelector("#in-saved-note") && document.querySelector("#in-saved-note").textContent.trim() === "✓ Saved." && S.doc.inputs !== undefined);
+    await page.waitForTimeout(300);
+    check("inputs saved: a changed figure in the default month says Saved., also after the month was read again", (await note()).text === "✓ Saved." && (await page.inputValue("#in-plan")) === "230000000", await note());
+    // the same month as the other screens
+    await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#in-sellers tbody tr");
+    await page.click("#in-save");
+    await page.waitForFunction(() => document.querySelector("#in-saved-note") && document.querySelector("#in-saved-note").textContent.trim() === "✓ Saved.");
+    check("inputs saved: the month open on the other screens says it too", (await note()).text === "✓ Saved.");
+    // the next edit takes it away
+    await page.fill("#in-plan", "210 000 000");
+    check("inputs saved: the next edit clears it", (await note()).text === "", await note());
+    // after 4 seconds
+    await page.click("#in-save");
+    await page.waitForFunction(() => document.querySelector("#in-saved-note").textContent.trim() === "✓ Saved.");
+    await page.waitForTimeout(3300);
+    check("inputs saved: still there before 4 seconds", (await note()).text === "✓ Saved.");
+    await page.waitForTimeout(1200);
+    check("inputs saved: gone after 4 seconds", (await note()).text === "", await note());
+    // a refusal never says Saved.
+    await page.fill("#in-plan-large", "9");
+    await page.click("#in-save");
+    await page.waitForFunction(() => !document.querySelector("#in-err").hidden && !document.querySelector("#in-save").disabled);
+    check("inputs saved: a refused save shows its error and never Saved.", (await note()).text === "" && /cannot be more/.test(await page.textContent("#in-err")), await note());
+    // a bad figure (nothing sent) never says Saved. either
+    await page.fill("#in-plan", "abc"); await page.click("#in-save");
+    check("inputs saved: a figure that cannot be read never says Saved.", (await note()).text === "");
+    check("inputs saved: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    if (process.env.SHOT5) {   // the same, at a desktop width, in the default month
+      const d = await setup(browser, { width: 1280, height: 800 }, { hash: "#/inputs" });
+      await d.page.waitForSelector("#in-plan"); await d.page.click("#in-save");
+      await d.page.waitForFunction(() => /Saved\./.test(document.querySelector("#in-saved-note").textContent));
+      await d.page.evaluate(() => document.querySelector("#in-save").scrollIntoView({ block: "center" }));
+      await d.page.screenshot({ path: process.env.SHOT5 + "/slice3-task5-perf-saved-desktop.png" }); await d.ctx.close();
+    }
+    // a failure on the server: the error, no Saved.
+    ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs" }));
+    await page.waitForSelector("#in-plan");
+    mock.failNext = "save_month";
+    await page.click("#in-save");
+    await page.waitForFunction(() => !document.querySelector("#in-err").hidden && !document.querySelector("#in-save").disabled);
+    check("inputs saved: a server failure shows the error and never Saved.", (await note()).text === "" && /Something went wrong/.test(await page.textContent("#in-err")));
+    await ctx.close();
+
+    // the session ends while the save is on its way
+    ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs" }));
+    await page.waitForSelector("#in-plan");
+    mock.delay.save_month = 400;
+    await page.click("#in-save");
+    await page.evaluate(() => lockNow());
+    await page.waitForTimeout(800);
+    check("inputs saved: a session that ended mid-save shows no Saved.", !(await page.evaluate(() => /Saved\.|Сохранено\./.test((document.querySelector("#screen-inputs") || { textContent: "" }).textContent))) && (await page.$$("#in-saved-note")).length === 0);
+    await ctx.close();
+
+    // a person without the edit right has no Save and no status line
+    ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "viewer", hash: "#/inputs" }));
+    await page.waitForSelector("#inputs-saved");
+    check("inputs saved: a viewer has no Save and no Saved. line", !(await page.$("#in-save")) && !(await page.$("#in-saved-note")) && !/Saved\.|Сохранено\./.test(await page.textContent("#screen-inputs")));
     await ctx.close();
   });
 
@@ -473,8 +562,8 @@ async function shot(page, name, full) {
     check("currency: the tooltip is in dollars", /Net sales: \$17 500/.test(await page.textContent(".chart-tip")), await page.textContent(".chart-tip"));
     await page.mouse.move(5, 5);
     await page.click("#tab-incentive"); await page.waitForSelector("#inc-sellers");
-    check("currency: incentive in dollars", (await cells(page, "#inc-sellers tbody tr"))[0].join("|") === "Zz Ann|13 333|12 500|107%|0.80%|107|17|123|117|−7", (await cells(page, "#inc-sellers tbody tr"))[0].join("|"));
-    check("currency: programme counts stay counts, pay is converted", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|") === "Watch focus|1|1|2|50|50", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|"));
+    check("currency: incentive in dollars", (await cells(page, "#inc-sellers tbody tr"))[0].join("|") === "Zz Ann|13 333|12 500|107%|0.70%|93|18|112|117|+5", (await cells(page, "#inc-sellers tbody tr"))[0].join("|"));
+    check("currency: programme counts stay counts, pay is converted", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|") === "Watch focus|1|1|3|53|53", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|"));
     await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
     check("currency: inputs stay in so'm, say so, and carry no currency switch", /Inputs are always typed in so'm/.test(await page.textContent("#screen-inputs")) && !(await page.$("#cur-switch")));
     await page.click("#tab-year"); await page.waitForSelector("#yr-net");

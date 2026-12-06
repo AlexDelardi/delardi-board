@@ -3,7 +3,7 @@
 Stock shows every piece the boutique holds or expects (in stock, reserved, booked
 out, in transit, damaged, not received, sold) with its state, how long it has
 been in that state and its retail price, and lets a manager change a piece's
-state and answer the review queue. Spec: `docs/specs/2026-11-16-stock-tool-v1-design.md`.
+state and answer the review queue. Design notes are kept outside the repository.
 
 `stock/index.html` is one self-contained file: the page, its styles, its script
 and the brand marks, with no network request except to `stock-api`. That file
@@ -112,7 +112,7 @@ A piece in transit shows **Arrived** on its piece page (manage right, not in Tra
 
 ## Going live
 
-Not done yet; each step waits for Alex's yes. Nothing here touches production
+Not done yet; each step waits for the owner's yes. Nothing here touches production
 until then.
 
 1. Apply migration `stk_1` (the read functions, `can_view_stock`,
@@ -120,7 +120,7 @@ until then.
 2. Deploy `stock-api` with `verify_jwt` off, like `sales-api`; the repository
    copy `stock/src/api/index.ts` and the deployed one must be identical.
 3. Merge the pull request (the page, `stock/index.html`).
-4. Alex opens Stock, checks the counts against the ones he sees in Colibri,
+4. The owner opens Stock, checks the counts against the ones he sees in Colibri,
    and does one Reserve, then Back in stock, on a piece.
 
 ## Screenshots

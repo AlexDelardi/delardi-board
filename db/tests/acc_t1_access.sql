@@ -34,10 +34,10 @@ begin
   d := acc_snapshot('Zz Boss');
   assert d->'me'->>'name' = 'Zz Boss' and (d->'me'->>'logins')::boolean, 'me: ' || (d->'me')::text;
   assert not (acc_snapshot('Zz Peek')->'me'->>'logins')::boolean, 'the login log is its own right';
-  assert jsonb_array_length(d->'rights') = 25 and not d->'rights' ? 'can_refund_sales' and d->'rights' ? 'can_edit_performance' and d->'rights' ? 'can_manage_access' and d->'rights' ? 'can_view_logins', 'the rights it manages: ' || (d->'rights')::text;
+  assert jsonb_array_length(d->'rights') = 24 and not d->'rights' ? 'can_refund_sales' and d->'rights' ? 'can_edit_performance' and d->'rights' ? 'can_manage_access' and d->'rights' ? 'can_view_logins', 'the rights it manages: ' || (d->'rights')::text;
   select z into p from jsonb_array_elements(d->'people') z where z->>'name' = 'Zz Rep';
   assert p->>'person_id' = v_rep::text and (p->>'active')::boolean and p->>'rep' = 'Zz Rep' and p->>'role' is null
-     and (p->'rights'->>'can_view_crm')::boolean and not (p->'rights'->>'can_view_stock')::boolean and (select count(*) from jsonb_object_keys(p->'rights')) = 25, 'a person: ' || p::text;
+     and (p->'rights'->>'can_view_crm')::boolean and not (p->'rights'->>'can_view_stock')::boolean and (select count(*) from jsonb_object_keys(p->'rights')) = 24, 'a person: ' || p::text;
   assert p->>'passcode' = 'earlier' and not (p ? 'signin_hash') and not (p ? 'passcode_enc') and d::text not like '%zz-hash-%', 'no passcode, scrambled or not, ever leaves in the snapshot';
   assert (select count(*) from jsonb_array_elements(d->'people') z where z->>'name' = 'Zz Gone' and not (z->>'active')::boolean) = 1, 'switched-off people are listed, marked';
 
@@ -143,12 +143,12 @@ begin
   assert (p->'tools'->'tasks'->>'logins')::int = 1 and p->>'last_tool' = 'tasks', 'per person and tool: ' || p::text;
 
   -- the address on a login line is the session's own; it is guessed from the passcode attempts only when there is no doubt
-  insert into editor_sessions(token, display_name, expires_at, can_use_tasks, ip) values ('zz-token-ip-1', 'Zz Rep', now() + interval '1 hour', true, '10.9.9.1');
-  assert (select ip from usage_logins where who = 'Zz Rep' order by id desc limit 1) = '10.9.9.1', 'an address given with the session is the one logged';
-  insert into auth_attempts(ip, ok, created_at) values ('10.9.9.2', true, now());
+  insert into editor_sessions(token, display_name, expires_at, can_use_tasks, ip) values ('zz-token-ip-1', 'Zz Rep', now() + interval '1 hour', true, '198.51.100.1');
+  assert (select ip from usage_logins where who = 'Zz Rep' order by id desc limit 1) = '198.51.100.1', 'an address given with the session is the one logged';
+  insert into auth_attempts(ip, ok, created_at) values ('198.51.100.2', true, now());
   insert into editor_sessions(token, display_name, expires_at, can_use_tasks) values ('zz-token-ip-2', 'Zz Rep', now() + interval '1 hour', true);
-  assert (select ip from usage_logins where who = 'Zz Rep' order by id desc limit 1) = '10.9.9.2', 'one fresh successful attempt: that address';
-  insert into auth_attempts(ip, ok, created_at) values ('10.9.9.3', true, now());
+  assert (select ip from usage_logins where who = 'Zz Rep' order by id desc limit 1) = '198.51.100.2', 'one fresh successful attempt: that address';
+  insert into auth_attempts(ip, ok, created_at) values ('198.51.100.3', true, now());
   insert into editor_sessions(token, display_name, expires_at, can_use_tasks) values ('zz-token-ip-3', 'Zz Rep', now() + interval '1 hour', true);
   assert (select ip from usage_logins where who = 'Zz Rep' order by id desc limit 1) is null, 'two sign-ins at once: no address is better than someone else''s';
 

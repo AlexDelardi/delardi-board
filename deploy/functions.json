@@ -8,6 +8,5 @@
   "catalogue-api": ["catalogue/src/api/index.ts", "catalogue/src/api/filter-v2.ts"],
   "crm-api": ["crm/src/api/index.ts"],
   "crm-cockpit": ["crm/src/api-cockpit/index.ts"],
-  "crm-import": ["crm/src/import-api/index.ts"],
-  "board-api": ["board/src/api/index.ts"]
+  "crm-import": ["crm/src/import-api/index.ts"]
 }

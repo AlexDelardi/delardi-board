@@ -353,7 +353,8 @@ async function shot(page, name, full) {
     await page.waitForSelector("#task-panel", { state: "detached" });
     check("ribbons: sensitive goes with the save", callsOf("save")[0].task.sensitive === true && callsOf("save")[0].task.scope_id === 11);
     await page.click(".task:has-text('Review the incentive') .task-open"); await page.waitForSelector("#task-form");
-    check("ribbons: a task carried from the Board says so and links back", /Weekly Board/.test(await page.textContent(".from-board")) && (await page.getAttribute(".from-board a", "href")) === "../board/");
+    check("ribbons: a task carried from the Board says so in both languages and has no link to a page that is gone", (await page.textContent(".from-board")).trim() === "From the Weekly Board." && !(await page.$(".from-board a")) && !(await page.$('a[href*="board"]')) && !/Open the Weekly Board|earlier history is there|\.\.\/board\//.test(BUILT)
+      && (await page.evaluate(() => { return RU["From the Weekly Board."] === "Перенесено с еженедельной доски."; })), await page.textContent(".from-board"));
     await page.click("#panel-close");
     await page.reload(); await loaded(page);
     check("ribbons: the ribbon is remembered for the session", (await page.getAttribute("#ribbon-switch [data-ribbon=backoffice]", "aria-pressed")) === "true");

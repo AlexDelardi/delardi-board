@@ -4,7 +4,7 @@ Ten static, decorative PNGs for Delardi's in-store tools: the tools hub, Perform
 
 **The idea:** from 20 November the tools look like the season. Every page of every tool carries a band of snowflakes across the top, every lock screen and the tools hub carry the tree, and a screen may add one mark beside its title. Decorations sit in places of their own: never on a control, a figure or the logo.
 
-Revised 24 November 2026 (second time): Alex asked for it to be turned up and switched on today. The band and the tree on every tool are new; the earlier rule of one decoration per screen is replaced by the three layers below.
+Revised 24 November 2026 (second time): the owner asked for it to be turned up and switched on today. The band and the tree on every tool are new; the earlier rule of one decoration per screen is replaced by the three layers below.
 
 ## Season
 

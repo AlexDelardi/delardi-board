@@ -5,7 +5,7 @@ const FILTER_V2_ENABLED = Deno.env.get("CATALOGUE_FILTER_V2_ENABLED") === "true"
 
 // Delardi Catalogue — catalogue-api
 //
-// Same shape as board-api and crm-api: this function is the only route to the
+// Same shape as crm-api and the other tools' services: this function is the only route to the
 // catalogue, the page holds no database key, and every action needs the session
 // token from the single sign-in on the Delardi tools page.
 //

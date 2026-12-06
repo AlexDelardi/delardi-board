@@ -46,14 +46,13 @@ const GROUPS = [
     ["can_view_email_suggestions", "Suggestions inbox", "Task suggestions drafted from emails and calls."]]],
   ["Access", [
     ["can_manage_access", "Manage access", "This tool: people, rights and passcodes."],
-    ["can_view_logins", "See the login log", "Who signed in to what, in this tool."],
-    ["can_view_board", "Old Weekly Board", "The retired Board, kept for reference."]]],
+    ["can_view_logins", "See the login log", "Who signed in to what, in this tool."]]],
 ];
 // Rights that open sensitive things: switching one asks first, naming the person and the right.
 const GUARDED = new Set(["can_manage_access", "can_view_cost", "can_export_crm", "can_void_sales", "can_edit_performance"]);
 const RIGHT_LABEL = Object.fromEntries(GROUPS.flatMap(([, rs]) => rs.map(([k, l]) => [k, l])));
 const RIGHT_HINT = Object.fromEntries(GROUPS.flatMap(([, rs]) => rs.map(([k, , h]) => [k, h])));
-const TOOL_NAME = { sales: "Sales", stock: "Stock", crm: "Clients", catalogue: "Catalogue", tasks: "Tasks", perf: "Performance", access: "Access", board: "Old Weekly Board", other: "Other" };
+const TOOL_NAME = { sales: "Sales", stock: "Stock", crm: "Clients", catalogue: "Catalogue", tasks: "Tasks", perf: "Performance", access: "Access", board: "Old Weekly Board", /* old login rows only: the tool is gone, its history stays */ other: "Other" };
 
 /* ---------------------------------------------------------------- language
    English is written in the code; Russian comes from this table, keyed by the
@@ -142,7 +141,6 @@ const RU = {
   "Task suggestions drafted from emails and calls.": "Предложения задач из писем и звонков.",
   "This tool: people, rights and passcodes.": "Этот инструмент: люди, права и коды.",
   "Who signed in to what, in this tool.": "Кто и куда входил — в этом инструменте.",
-  "The retired Board, kept for reference.": "Доска, выведенная из работы; оставлена для справки.",
   // guarded rights
   'Give {name} the right "{right}"?': "Дать: {name} — право «{right}»?", 'Take the right "{right}" from {name}?': "Забрать право «{right}»: {name}?",
   "Give the right": "Дать право", "Take the right away": "Забрать право",
@@ -856,7 +854,7 @@ function renderDevices(main) {
   sec.append(el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "devices" },
     el("thead", {}, el("tr", {}, ["Name", "What the browser says", "First signed in by", "People", "First seen", "Last used"].map((h) => el("th", { scope: "col", text: tr(h) })), el("th", { scope: "col", "aria-label": tr("Forget") }))),
     el("tbody", {}, st.rows.map((d) => el("tr", { "data-id": String(d.id) },
-      el("td", {}, el("span", { class: "dev-num", title: tr("The number the notices use"), text: "#" + d.id }), nameCell(d)),
+      el("td", {}, el("span", { class: "dev-first" }, el("span", { class: "dev-num", title: tr("The number the notices use"), text: "#" + d.id }), nameCell(d))),
       el("td", { text: dash(d.label) }),
       el("td", { text: dash(d.created_by) }),
       el("td", { text: (d.people || []).length ? d.people.join(", ") : "—" }),

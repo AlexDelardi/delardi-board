@@ -290,11 +290,10 @@ async function handle(req: Request, body: Record<string, unknown>) {
     const token = [...raw].map((b) => b.toString(16).padStart(2, "0")).join("");
     const expires = new Date(Date.now() + SESSION_HOURS * 3600_000).toISOString();
     // Every tool's flag, so every tool's API hears the session out; each then reads the person's rights and decides.
-    // The retired Weekly Board is not among them.
     await insert("editor_sessions", {
       token, display_name: user.name, expires_at: expires, shared: true, ip, last_tool: "home", last_seen_at: new Date().toISOString(),
       can_use_sales: true, can_use_stock: true, can_use_perf: true, can_use_tasks: true, can_use_access: true,
-      can_view_crm: true, can_edit_crm: true, can_view_catalogue: true, can_view_board: false,
+      can_view_crm: true, can_edit_crm: true, can_view_catalogue: true,
     }, "return=minimal");
     const answer: Record<string, unknown> = { token, name: user.name, expires_at: expires, tools, notices_unread: await unreadOf(user.name) };
     // The marker goes to the page only when the database accepted it (a race may have refused it).

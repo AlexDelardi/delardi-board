@@ -23,10 +23,10 @@ const TICKETS = [
   { ticket_id: "10000000-0000-4000-8000-000000000006", ticket_no: "PF-A6", sold_at: "2031-10-20", source: "colibri", seller: "Zz Ann", own_seller: "Zz Ann", client_id: null, client: null, note: null, basis: "retail", net: 16000000, units: 1, large: false, lifecycle: "no_record", days_since: null },
   { ticket_id: "10000000-0000-4000-8000-000000000007", ticket_no: "PF-A7", sold_at: "2031-10-25", source: "colibri", seller: "Zz Ann", own_seller: "Zz Ann", client_id: "DLD-9102", client: "Zztest Two", note: null, basis: "retail", net: -10000000, units: -1, large: false, lifecycle: null, days_since: null },
 ];
-const RULES = { bands: [{ from: 0.8, rate: 0.005 }, { from: 1.0, rate: 0.008 }, { from: 1.2, rate: 0.01 }],
-  guardrail: [{ from: 1.0, factor: 1 }, { from: 0.9, factor: 0.95 }, { from: 0.8, factor: 0.9 }, { from: 0, factor: 0.85 }], person_cap: 1000000,
-  programmes: [{ key: "two_piece", label: "Two-piece ticket", label_ru: "Чек из двух изделий", pays: 250000, max: 1 }, { key: "focus", label: "Watch focus", label_ru: "Фокус на часы", pays: 600000, max: 2 },
-    { key: "recaptured", label: "Client recaptured", label_ru: "Возвращённый клиент", pays: 400000, max: 1 }, { key: "newc", label: "New client", label_ru: "Новый клиент", pays: 200000, max: 1 }] };
+const RULES = { bands: [{ from: 0.85, rate: 0.004 }, { from: 1.05, rate: 0.007 }, { from: 1.25, rate: 0.012 }],
+  guardrail: [{ from: 1.02, factor: 1 }, { from: 0.92, factor: 0.96 }, { from: 0.82, factor: 0.91 }, { from: 0, factor: 0.83 }], person_cap: 1100000,
+  programmes: [{ key: "two_piece", label: "Two-piece ticket", label_ru: "Чек из двух изделий", pays: 270000, max: 2 }, { key: "focus", label: "Watch focus", label_ru: "Фокус на часы", pays: 640000, max: 3 },
+    { key: "recaptured", label: "Client recaptured", label_ru: "Возвращённый клиент", pays: 430000, max: 2 }, { key: "newc", label: "New client", label_ru: "Новый клиент", pays: 220000, max: 2 }] };
 const AUTO = { "Zz Ann": { two_piece: 0, focus: 0, recaptured: 0, newc: 1 }, "Zz Bee": { two_piece: 1, focus: 1, recaptured: 1, newc: 0 } };
 const blankInputs = () => ({ plan_uzs: null, plan_tickets: null, plan_large_tickets: null, plan_large_uzs: null, visits: null, visits_appointment: null, fx: null, note: null,
   updated_by: null, updated_at: null, sellers: [] });

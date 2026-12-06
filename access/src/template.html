@@ -118,10 +118,17 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 .cell.row .row-what { color: var(--slate); }
 .cell.row .tag { flex: 0 0 auto; min-width: 44px; justify-content: center; text-align: center; }
 /* devices: the name is edited in its own cell */
-.dev-namebox { display: flex; align-items: center; gap: 4px; }
-.dev-num { color: var(--ink-2); font-variant-numeric: tabular-nums; margin-right: .5em; white-space: nowrap; }
-.dev-name { font-weight: 700; color: var(--navy-deep); text-align: left; overflow-wrap: anywhere; white-space: normal; }
-.dev-input { width: 100%; min-width: 160px; }
+/* number, name and Edit share one line and one baseline; a name too long for the line wraps at its spaces first */
+.dev-first { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.dev-namebox { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 0 1 auto; }
+.dev-num { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dev-name, .dev-edit { min-height: 0; padding: 2px 6px; font-size: 15px; line-height: 1.2; }
+.dev-name { font-weight: 700; color: var(--navy-deep); text-align: left; overflow-wrap: anywhere; white-space: normal; min-width: 0; }
+.dev-edit { flex: none; }
+/* the look is one line; the tap area is the kit's 44 px: an invisible layer around the text (the gaps keep two layers from overlapping) */
+.dev-name, .dev-edit { position: relative; }
+.dev-name::after, .dev-edit::after { content: ""; position: absolute; inset: -12px 0; }
+.dev-input { flex: 1 1 100%; width: 100%; min-width: 0; }
 #devices td { overflow-wrap: anywhere; }
 /* history */
 .history { list-style: none; margin: 8px 0 0; padding: 0; background: var(--white); border: 1px solid var(--mist); }
@@ -191,6 +198,8 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
   .table-wrap { max-width: 100%; }
   .table-wrap .tbl th:first-child, .table-wrap .tbl td:first-child { position: sticky; left: 0; z-index: 1; background: var(--white); min-width: 104px; max-width: 132px; white-space: normal; overflow-wrap: break-word; }
   .table-wrap .tbl thead th:first-child { background: var(--card); }
+  /* devices: room for number, name and Edit side by side */
+  .table-wrap #devices th:first-child, .table-wrap #devices td:first-child { min-width: 200px; max-width: 220px; }
 }
 @media (max-width: 599px) {
   .screen-head { align-items: stretch; flex-direction: column; gap: 8px; }

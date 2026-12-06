@@ -3,28 +3,36 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
+// stripTypeScriptTypes is marked experimental in Node 22; its one-line warning is not a finding of ours.
+// Only the ExperimentalWarning is dropped; any other warning is still printed.
+process.removeAllListeners('warning');
+process.on('warning', w => { if (w.name !== 'ExperimentalWarning') console.error(w.stack || String(w)); });
 const {stripTypeScriptTypes} = require('node:module');
 module.exports = async function run() {
   let checks = 0;
   const ok = (v,label) => {assert.ok(v,label); checks++;};
   for (const tool of ['crm','catalogue']) {
     const source = fs.readFileSync(path.join(__dirname,'..',tool,'src/api/index.ts'),'utf8');
-    const js = stripTypeScriptTypes(source.replace(/^import .*;\s*$/m,''));
+    const js = stripTypeScriptTypes(source.replace(/^import .*;\s*$/gm,''));
     let handler;
-    const state={ mode:'success', dbCalls:0, expiry:'2099-01-01T00:00:00Z', allowed:true, active:true };
-    const fixedNow = Date.parse('2026-11-08T12:00:00Z');
-    class Clock extends Date { static now() { return fixedNow; } }
+    // The session check is now the database's (ses_check); the test plays the database's answer.
+    const state={ mode:'success', dbCalls:0, session:{ok:true,name:'Synthetic',expires_at:'2099-01-01T00:00:00Z'}, allowed:true, active:true };
     const context = vm.createContext({
-      Request,Response,TextEncoder,URL,Date:Clock,Number,Array,JSON,Error,
+      Request,Response,TextEncoder,URL,Date,Number,
+      // the catalogue imports its filter helpers from a neighbouring file; neither is reached by these checks
+      FilterInputError:class FilterInputError extends Error {},normaliseFilterRequest:()=>{throw new Error('not used here');},AbortSignal,Array,JSON,Error,
       console:{error:()=>{}},
       Deno:{env:{get:()=> 'https://synthetic.invalid'},serve:fn=>{handler=fn;}},
-      fetch:async url=>{
+      fetch:async (url,init)=>{
         state.dbCalls++;
         let data;
-        if(String(url).includes('editor_sessions?')) {
-          data=[{display_name:'Synthetic',expires_at:state.expiry,can_view_crm:state.allowed,can_edit_crm:true,can_view_catalogue:state.allowed}];
+        if(String(url).includes('/rpc/ses_check')) {
+          // the service must name its own tool to the database
+          const sent=JSON.parse(init.body);
+          if(sent.p_tool!==tool) throw new Error('ses_check was asked for '+sent.p_tool+', not '+tool);
+          data=state.session;
         } else if(String(url).includes('board_users?')) {
-          data=state.active ? [{can_view_crm:true,can_edit_crm:true,can_view_catalogue:true,can_manage_catalogue:false}] : [];
+          data=state.active ? [{can_view_crm:state.allowed,can_edit_crm:true,can_view_catalogue:state.allowed,can_manage_catalogue:false}] : [];
         } else {throw new Error('Unexpected database request');}
         return new Response(JSON.stringify(data),{status:200});
       }
@@ -54,12 +62,27 @@ module.exports = async function run() {
     ok(res.status===409 && (await res.json()).error==='Expected conflict.',tool+' preserves expected conflict');
     res=await handler(new Request('https://synthetic.invalid',{method:'GET'}));
     ok(res.status===405,tool+' rejects wrong method');
-    for(const expiry of ['invalid-date',null,undefined,'2000-01-01T00:00:00Z','2026-11-08T12:00:00Z']) {
-      state.expiry=expiry; state.dbCalls=0;
-      await assert.rejects(()=>context.checkSession('synthetic-session-token-long'),e=>e.status===401);
-      ok(state.dbCalls===1,tool+' refuses invalid/expired session before user lookup');
+    res=await handler(new Request('https://synthetic.invalid',{method:'POST',body:'{}',headers:{origin:'https://foreign.invalid'}}));
+    ok(res.status===403 && (await res.json()).error==='Open the tools from the Delardi tools page.',tool+' answers a foreign page with a refusal');
+    const NOT_VALID='That session is not valid. Enter your passcode again.', EXPIRED='Your session has expired. Enter your passcode again.';
+    const refused=async(msg,label)=>{
+      let err; try { await context.checkSession('synthetic-session-token-long'); } catch(e) { err=e; }
+      ok(err && err.status===401 && err.message===msg,tool+' '+label);
+    };
+    for(const [answer,msg,label] of [
+      [{ok:false,reason:'expired'},EXPIRED,'refuses an expired session'],
+      [{ok:false,reason:'idle'},EXPIRED,'refuses an idle session'],
+      [{ok:false,reason:'unknown'},NOT_VALID,'refuses an unknown session'],
+      [null,NOT_VALID,'refuses an empty answer'],
+      [{ok:true},NOT_VALID,'refuses an answer with no name'],
+    ]) {
+      state.session=answer; state.dbCalls=0;
+      await refused(msg,label);
+      ok(state.dbCalls===1,tool+' asks the database once and stops before the user lookup ('+label+')');
     }
-    state.expiry='2099-01-01T00:00:00Z';
+    state.dbCalls=0;
+    try { await context.checkSession('short'); ok(false,tool+' refuses a short token'); } catch(e) { ok(e.status===401 && state.dbCalls===0,tool+' refuses a short token without asking the database'); }
+    state.session={ok:true,name:'Synthetic',expires_at:'2099-01-01T00:00:00Z'};
     ok((await context.checkSession('synthetic-session-token-long')).name==='Synthetic',tool+' accepts valid session');
     state.allowed=false;
     await assert.rejects(()=>context.checkSession('synthetic-session-token-long'),e=>e.status===403); checks++;

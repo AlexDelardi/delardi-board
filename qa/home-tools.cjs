@@ -37,9 +37,11 @@ ok(home.includes("default-src 'none'; connect-src https://hugduzqwyqwryicfzipu.s
 ok(!home.includes('data-session='), 'the cards no longer read each tool\'s own session');
 ok(/<nav class="tools" id="tools"[^>]* hidden>/.test(home) && /<form class="signin" id="signin"[^>]* hidden>/.test(home), 'nothing but the header shows before the script decides: the cards and the sign-in card start hidden');
 ok(home.includes('<a class="tool" href="access/" data-tool="access" hidden>') && fs.existsSync(path.join(root, 'ui/cards/access.svg')), 'the Access card is there, hidden unless the person manages access');
-// the single sign-in (ui/hub.js) is carried by the home page and by every tool, the same text everywhere
+// the single sign-in (ui/hub.js) is carried by the home page and by every tool, the same text everywhere; the built tool pages carry it without its comments (ui/strip_comments.py), the hand-kept home page as it is
 const hub = fs.readFileSync(path.join(root, 'ui/hub.js'), 'utf8').trim();
-for (const id of ['', ...ids, 'access']) ok(fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes(hub), (id || 'home page') + ' carries ui/hub.js as it is in the repository');
+const hubBare = require('child_process').execFileSync('python3', ['-I', '-c', "import sys; sys.path.insert(0, 'ui'); from strip_comments import strip_js; sys.stdout.write(strip_js(open('ui/hub.js', encoding='utf-8').read()))"], { cwd: root, encoding: 'utf8' }).trim();
+ok(hubBare.length > 0 && hubBare.length < hub.length, 'ui/hub.js has comments that the built pages leave out');
+for (const id of ['', ...ids, 'access']) ok(fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes(id ? hubBare : hub), (id || 'home page') + ' carries ui/hub.js as it is in the repository' + (id ? ' (without comments)' : ''));
 for (const id of [...ids, 'access']) ok(fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes('kitHubGate("' + id + '"') && fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes('kitHubAdopt("' + id + '"'), id + ' hands its sign-in to the home page');
 // every tool carries the shared switcher, so any tool is one tap from any other
 for (const id of ids) {
@@ -47,11 +49,9 @@ for (const id of ids) {
   ok(page.includes('function kitToolsMenu(') && new RegExp('kitToolsMenu\\(["\']' + id + '["\']').test(page), id + ' has the tool switcher in its header');
   for (const other of ids) ok(page.includes("{ id: '" + other + "', href: '../" + other + "/'"), id + ' lists ' + other);
 }
-// the Weekly Board is retired: its address sends people to the home page's sign-in and on to Tasks; it has no passcode
-// card and talks to no server of its own
-const board = fs.readFileSync(path.join(root, 'board/index.html'), 'utf8');
-ok(/location\.replace\("\.\.\/\?next=tasks"\)/.test(board) && /http-equiv="refresh" content="0; url=\.\.\/\?next=tasks"/.test(board), 'the Board address goes to the home page and on to Tasks');
-ok(!/board-api|passcode|type="password"/i.test(board), 'the Board page has no passcode card and calls no server');
+// the Weekly Board is retired: its page and service are gone from the repository, and nothing offers or links it
+ok(!fs.existsSync(path.join(root, 'board')), 'the Board folder is gone from the repository');
+ok(!/board-api/.test(fs.readFileSync(path.join(root, 'deploy/functions.json'), 'utf8')), 'the deploy map does not list the Board service');
 ok(!ids.includes('board'), 'the tool menu does not offer the Board');
 ok(!/data-tool="board"|href="board\/"|board_name|board_desc|board_session/.test(home), 'the home page has no Weekly Board tile');
 // the Christmas season: every tool and the hub carry ui/season.js with its images in place

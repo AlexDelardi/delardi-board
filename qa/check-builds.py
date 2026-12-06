@@ -5,7 +5,9 @@ import sys
 
 root = Path(__file__).resolve().parent.parent
 failed = False
-for tool in ('crm', 'catalogue', 'sales', 'stock', 'perf', 'tasks', 'access'):
+# The tools are found from their build scripts (<tool>/src/build.py), as qa/run-all.sh finds them, so a new tool
+# is never forgotten.
+for tool in sorted(b.parent.parent.name for b in root.glob('*/src/build.py')):
     page = root / tool / 'index.html'
     before = page.read_bytes()
     try:

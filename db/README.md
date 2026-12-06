@@ -28,7 +28,7 @@ Three more migrations, applied to production in this order. They only add things
 2. `20261212_dev_2_access.sql` — the Access tool's device list and security notices (`dev_*`, `ntc_*`), and the Edit Performance right (`board_users.can_edit_performance`, which needs See Performance, and is checked by `perf_save_month` and `perf_mark_ticket` too).
 3. `20261212_dev_3_ticket_search.sql` — `pos_ticket_find`, the till's ticket search that does not match client names for a person without the CRM right; `pos_ticket_list` stays as it is.
 
-The eleven edge functions all have their source here, and are deployed with `deploy/deploy.py` (see `deploy/README.md`):
+The ten edge functions all have their source here, and are deployed with `deploy/deploy.py` (see `deploy/README.md`). The retired Board's function, `board-api`, has no source here any more: it is deleted by hand in the Supabase dashboard at go-live (`deploy/deploy.py` deploys, it never deletes).
 
 | Function | Source |
 |---|---|
@@ -42,4 +42,38 @@ The eleven edge functions all have their source here, and are deployed with `dep
 | `crm-api` | `crm/src/api/index.ts` |
 | `crm-cockpit` | `crm/src/api-cockpit/index.ts` |
 | `crm-import` | `crm/src/import-api/index.ts` |
-| `board-api` | `board/src/api/index.ts` (to be retired) |
+
+## Housekeeping (December 2026)
+
+Two migrations, applied to production in this order, each pasted as one transaction (`begin; … commit;`). Each starts with `set local lock_timeout = '5s'`: if it stops on a lock, nothing is changed; run it again.
+
+1. `20261213_lock_1_defaults.sql` — the lock (below): closes to the outside roles whatever in `public` is still open, makes "closed" the default for what `postgres` creates, and stops with an error, changing nothing, if anything of its own is still open at the end, or if `service_role` would lose any right on something `postgres` owns in `public`.
+2. `20261213_board_1_right.sql` — the retired Board's right leaves the Access tool (`acc_right_keys` has 24 keys; `acc_set_right` refuses it with "That right is not in use."), and `board_users.can_view_board` defaults to false for new people; existing values and the Board's tables stay.
+
+The two do not depend on each other (the second revokes on its own functions explicitly), so either order ends in the same state; the local test database applies them in file-name order, the second one first. In production the lock goes first, so that its end check judges the database as it is before anything else changes.
+
+## The lock (December 2026)
+
+The outside roles (`anon`, `authenticated`, and `PUBLIC`, which every role belongs to) can run, read and use nothing in schema `public`, because every tool reaches the database through `service_role` from its own edge function. Since `20261213_lock_1_defaults.sql` this is also the default for whatever the migration role (`postgres`) creates, so a new table, sequence or function starts closed to them while `service_role` keeps its access. The migration ends with a check of its own: if anything `postgres` owns is still open, or `service_role` lacks a right it needs on something `postgres` owns in `public` (all four on a table, select on a view, usage/select/update on a sequence, execute on a function; a right that reached it only through `PUBLIC` would otherwise be lost by the revokes), it stops with an error and changes nothing; an object owned by another role is named in a warning, and the check below shows it.
+
+The check (read-only; the same text is in `tests/lock_t1_outsiders.sql`; `lock_open_objects()` lists each open object with its owner, and is what the migration's own end check uses):
+
+```sql
+select
+  (select count(*) from public.lock_open_objects() o where o.kind = 'function') as functions_open,
+  (select count(*) from public.lock_open_objects() o where o.kind = 'relation') as relations_open,
+  (select count(*) from public.lock_open_objects() o where o.kind = 'sequence') as sequences_open,
+  (select count(*) from pg_class c
+    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relrowsecurity) as tables_without_rls,
+  (select count(*) from pg_policy p join pg_class c on c.oid = p.polrelid
+    where c.relnamespace = 'public'::regnamespace) as policies,
+  (select count(*) from storage.buckets b where b.public) as public_buckets;
+```
+
+Expected row: `0 | 0 | 0 | 0 | 0 | 1` (the one public bucket is `catalogue-photos`, for the photos on the website).
+
+Supabase's storage area (schema `storage`) keeps its own default privileges, set by Supabase, and is outside this rule: the migration leaves them as they are and only names them in a warning.
+
+What stays open by default: an object created by a role other than `postgres` (for example `supabase_admin`) follows that role's defaults, which this migration cannot change (on Supabase, `postgres` may not alter `supabase_admin`'s defaults). The check query catches it: it counts every object in `public` whoever made it, so such a table, sequence or function shows up as `relations_open`, `sequences_open` or `functions_open` above 0 (part (h) of the test makes some and sees the counts move). If that happens, revoke from `anon, authenticated` (and `public` for a function) and run the check again.
+
+One more effect: the default that stops new functions running for `PUBLIC` is global (Postgres cannot take that built-in default away for one schema only), so a function made as `postgres` in another schema from now on runs only for its owner and whoever it is granted to.
