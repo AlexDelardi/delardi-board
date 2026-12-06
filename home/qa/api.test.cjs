@@ -394,8 +394,8 @@ function world() {
   w = world(); w.registryFail = true;
   [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
   { const ss = w.rpc.filter((r) => r.fn === "ses_settle");
-    check("registry read fails after a right passcode: same as a failed rights read (500, settled once as right, no marker, no session)",
-      st >= 500 && ss.length === 1 && ss[0].args.p_ok === true && ss[0].args.p_new_marker_hash === null && w.devices.size === 0 && w.sessions.length === 0 && !("device" in d), [st, d, ss]); }
+    check("registry read fails after a right passcode: unlock still succeeds: token, tools and news are returned, registry is absent, the try is settled once as right, a device is made as usual",
+      st === 200 && /^[0-9a-f]{64}$/.test(d.token) && d.tools && d.tools.sales === true && Array.isArray(d.news) && !("registry" in d) && ss.length === 1 && ss[0].args.p_ok === true && w.devices.size === 1 && typeof d.device === "string" && w.sessions.length === 1, [st, d, ss]); }
   w = world(); w.newsFail = true;
   [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
   check("news: a failing announcement read does not stop sign-in; news is empty", st === 200 && Array.isArray(d.news) && d.news.length === 0 && d.registry.length === 7, d);

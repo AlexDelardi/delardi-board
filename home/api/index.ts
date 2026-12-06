@@ -298,13 +298,16 @@ async function handle(req: Request, body: Record<string, unknown>) {
     // The person's rights are read before the try is settled: a settle may create a device and its notice, which must
     // not be left behind when the sign-in then fails. If the read fails, the try is settled as right (the passcode
     // was right) with no new marker, so it is neither left counted as wrong nor turned into a device; then the error.
+    // The tool table is not needed to sign in: if its read fails the answer simply has no `registry` (the pages use
+    // their built-in list), as `me` does.
     let tools: Record<string, boolean> | null = null;
-    let registry: RegistryEntry[] = [];
+    let registry: RegistryEntry[] | null = null;
     if (user) {
-      try { tools = await toolsOf(user.name); registry = await registryOf(); } catch (e) {
+      try { tools = await toolsOf(user.name); } catch (e) {
         await rpc("ses_settle", { p_try: gate.try, p_ok: true, p_person: user.name, p_label: null, p_new_marker_hash: null });
         throw e;
       }
+      try { registry = await registryOf(); } catch { console.error("hub-api: hub_registry failed at sign-in; answering without the tool table"); }
     }
     // A new marker is made only for a right passcode on a browser the database does not know. The settle call carries
     // the person and the browser's label only on success, and the marker's hash only when there is a new marker.
@@ -325,7 +328,8 @@ async function handle(req: Request, body: Record<string, unknown>) {
       can_use_sales: true, can_use_stock: true, can_use_perf: true, can_use_tasks: true, can_use_access: true,
       can_view_crm: true, can_edit_crm: true, can_view_catalogue: true,
     }, "return=minimal");
-    const answer: Record<string, unknown> = { token, name: user.name, expires_at: expires, tools, registry, news: await newsOf(user.name), notices_unread: await unreadOf(user.name) };
+    const answer: Record<string, unknown> = { token, name: user.name, expires_at: expires, tools, news: await newsOf(user.name), notices_unread: await unreadOf(user.name) };
+    if (registry) answer.registry = registry;
     // The marker goes to the page only when the database accepted it (a race may have refused it).
     if (fresh && settled?.new_device === true) answer.device = fresh;
     return answer;
