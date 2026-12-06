@@ -2167,8 +2167,10 @@ function readOnlyInputs(d) {
       el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Seller") }), el("th", { scope: "col", class: "r", text: tr("Plan, so'm") }), el("th", { scope: "col", text: tr("Commission applies") }),
         progs.map((p) => el("th", { scope: "col", class: "r", text: (ru && p.label_ru) || p.label || p.key })), el("th", { scope: "col", class: "r", text: tr("Paid, so'm") }))),
       el("tbody", {}, f.sellers.map((s) => el("tr", {},
-        el("td", { class: "c-seller", text: s.seller }), el("td", { class: "r c-money", text: shown(s.plan_uzs) }), el("td", { class: "c-comm", text: s.commission ? tr("Yes") : tr("No") }),
-        progs.map((p) => el("td", { class: "r", text: count(s.counts[p.key]) })), el("td", { class: "r c-money", text: shown(s.paid_uzs) })))))),
+        el("td", { class: "c-seller", "data-label": tr("Seller"), text: s.seller }), el("td", { class: "r c-money", "data-label": tr("Plan, so'm"), text: shown(s.plan_uzs) }),
+        el("td", { class: "c-comm", "data-label": tr("Commission applies"), text: s.commission ? tr("Yes") : tr("No") }),
+        progs.map((p) => el("td", { class: "r", "data-label": (ru && p.label_ru) || p.label || p.key, text: count(s.counts[p.key]) })),
+        el("td", { class: "r c-money", "data-label": tr("Paid, so'm"), text: shown(s.paid_uzs) })))))),
     el("p", { class: "form-err", id: "in-err", role: "alert", hidden: err ? null : true, text: err ? tr(err) : "" }),
   ];
 }

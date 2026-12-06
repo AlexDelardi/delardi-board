@@ -300,6 +300,13 @@ async function shot(page, name, full) {
       (await page.$$("#screen-inputs input, #screen-inputs button, #screen-inputs form, #screen-inputs select, #screen-inputs textarea")).length === 0 && !(await page.$("#in-save")));
     const txt = norm(await page.textContent("#screen-inputs"));
     check("viewer: the typed figures are still readable", /200000000|200 000 000/.test(txt) && /first plan/.test(txt) && /Zz Ann/.test(txt) && /Zz Bee/.test(txt) && /16/.test(txt), txt.slice(0, 300));
+    const labelsOf = () => page.$$eval("#in-sellers tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.getAttribute("data-label") || "")));
+    const viewerLabels = await labelsOf();
+    check("viewer: every seller cell carries its column label (narrow screens hide the header)", viewerLabels.length === 2 && viewerLabels.every((r) => r.length >= 8 && r.every((l) => l !== "")), JSON.stringify(viewerLabels));
+    await page.evaluate(() => setLang("ru")); await page.waitForFunction(() => /Вводные за/.test(document.querySelector("#screen-inputs .title").textContent));
+    const viewerRu = await labelsOf();
+    check("viewer RU: the labels are in Russian", viewerRu.every((r) => r.every((l) => l !== "")) && viewerRu[0][0] === "Продавец" && viewerRu[0][1] === "План, сум", JSON.stringify(viewerRu[0]));
+    await page.evaluate(() => setLang("en"));
     check("viewer: no script errors", errors.length === 0, errors.join(" | "));
     check("viewer: nothing was sent that changes anything", callsOf("save_month").length === 0 && callsOf("mark_ticket").length === 0);
     await ctx.close();
@@ -309,6 +316,9 @@ async function shot(page, name, full) {
     check("editor: ping told the page it can edit", await page.evaluate(() => S.canEdit === true));
     check("editor: a Correct control on every ticket", (await page.$$(".tk-correct")).length === 7 && (await page.$$("#tickets thead th")).length === 8);
     await page.click("#tab-inputs"); await page.waitForSelector("#in-save");
+    await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#in-sellers tbody tr");
+    const edLabels = await page.$$eval("#in-sellers tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.getAttribute("data-label") || "")));
+    check("viewer: the labels equal the editable table's, column by column", JSON.stringify(viewerLabels[0]) === JSON.stringify(edLabels[0].slice(0, viewerLabels[0].length)), JSON.stringify([viewerLabels[0], edLabels[0]]));
     check("editor: Inputs has its fields and Save", !!(await page.$("#in-plan")) && !!(await page.$("#in-save")) && !!(await page.$("#in-add")));
     await ctx.close();
 
