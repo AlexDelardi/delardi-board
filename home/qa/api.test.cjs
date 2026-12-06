@@ -11,7 +11,7 @@ const OURS = "https://alexdelardi.github.io";
 const ALL = { sales: true, stock: true, crm: true, catalogue: true, tasks: true, perf: true, access: true, crm_edit: true, catalogue_manage: true };
 function world() {
   const w = { users: [{ name: "Zz Boss", hash: sha("boss-code"), active: true }, { name: "Zz Rep", hash: sha("rep-code"), active: true }, { name: "Zz Gone", hash: sha("gone-code"), active: false }],
-    tools: { "Zz Boss": ALL, "Zz Rep": Object.assign({}, ALL, { stock: false, perf: false, access: false }) }, sessions: [], rpc: [], handler: null, asked: [], reqs: [], gate: null, check: null, records: [], tries: [], calls: 0 };
+    tools: { "Zz Boss": ALL, "Zz Rep": Object.assign({}, ALL, { stock: false, perf: false, access: false }) }, sessions: [], rpc: [], handler: null, asked: [], reqs: [], gate: null, check: null, records: [], tries: [], calls: 0, devices: new Set(), unread: {}, unreadFail: false, newDevice: null };
   const res = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => (body === undefined ? "" : JSON.stringify(body)) });
   w.fetch = async (url, init = {}) => {
     const u = new URL(url), p = u.pathname.replace("/rest/v1/", ""), q = u.searchParams, body = init.body ? JSON.parse(init.body) : null;
@@ -35,12 +35,21 @@ function world() {
       // a try is reserved as wrong the moment it is let in; ten reserved-and-unsettled-or-wrong tries pause the address
       if (w.tries.filter((t) => t.ip === body.p_ip && !t.ok).length >= 10) return res(200, { allowed: false, scope: "address" });
       const t = { id: 1000 + w.tries.length, ip: body.p_ip, ok: false }; w.tries.push(t);
-      return res(200, { allowed: true, try: t.id });
+      return res(200, { allowed: true, try: t.id, device: !!body.p_device && w.devices.has(body.p_device) });
     }
-    if (p === "rpc/ses_record") {
-      w.rpc.push({ fn: "ses_record", args: body }); w.records.push(body);
+    if (p === "rpc/ses_settle") {
+      w.rpc.push({ fn: "ses_settle", args: body }); w.records.push(body);
       const t = w.tries.find((x) => x.id === body.p_try); if (t && body.p_ok) t.ok = true;
-      return res(204);
+      // the database remembers a new marker only on a right passcode; w.newDevice forces the answer (a race)
+      let nd = !!(body.p_ok && body.p_new_marker_hash);
+      if (w.newDevice !== null) nd = w.newDevice;
+      if (nd && body.p_new_marker_hash) w.devices.add(body.p_new_marker_hash);
+      return res(200, { new_device: nd });
+    }
+    if (p === "rpc/ntc_unread") {
+      w.rpc.push({ fn: "ntc_unread", args: body });
+      if (w.unreadFail) return res(500, { message: "boom" });
+      return res(200, w.unread[body.p_name] || 0);
     }
     // the passcode lookup: only by signin_hash
     if (p === "board_users" && q.get("signin_hash")) {
@@ -210,6 +219,86 @@ function world() {
     ["no address headers", {}, "unknown"],
   ];
   for (const [name, h, want] of IPS) { const got = await ipSeen(h); check("address: " + name, got === want, got); }
+  // ---- device marker and unread notices count (database rules ses_gate(p_ip, p_device) / ses_settle / ntc_unread)
+  const HEX64 = /^[0-9a-f]{64}$/;
+  const gateOf = (x) => x.rpc.filter((r) => r.fn === "ses_gate").pop().args, settleOf = (x) => x.rpc.filter((r) => r.fn === "ses_settle").pop().args;
+  w = world(); w.unread["Zz Boss"] = 3;
+  [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
+  let ga = gateOf(w), se = settleOf(w);
+  check("marker: no device sent -> gate asked with p_device null", ga.p_device === null && "p_device" in ga, ga);
+  check("marker: a new marker (64 hex) comes back as device", st === 200 && HEX64.test(d.device) && d.device !== d.token, d);
+  check("marker: settle has person, label and the SHA-256 of the returned marker", se.p_ok === true && se.p_person === "Zz Boss" && typeof se.p_label === "string" && se.p_label.length > 0 && se.p_new_marker_hash === sha(d.device), se);
+  check("unread: sign-in answer carries notices_unread from ntc_unread", d.notices_unread === 3 && w.rpc.some((r) => r.fn === "ntc_unread" && r.args.p_name === "Zz Boss"), d);
+  const mk = d.device, tkn = d.token;
+  [st, d] = await w.post({ action: "me", token: tkn });
+  check("unread: me carries notices_unread", st === 200 && d.notices_unread === 3, d);
+  w.unreadFail = true;
+  [st, d] = await w.post({ action: "me", token: tkn });
+  check("unread: me answers 0 when ntc_unread fails", st === 200 && d.notices_unread === 0 && d.name === "Zz Boss", d);
+  [st, d] = await w.post({ action: "unlock", passcode: "boss-code", device: mk });
+  check("unread: sign-in answers 0 and still signs in when ntc_unread fails", st === 200 && d.notices_unread === 0 && HEX64.test(d.token), d);
+  w.unreadFail = false;
+  // a remembered marker: gate says device true -> no new marker
+  w.rpc.length = 0;
+  [st, d] = await w.post({ action: "unlock", passcode: "boss-code", device: mk.toUpperCase() });
+  ga = gateOf(w); se = settleOf(w);
+  check("marker: a presented marker is lower-cased and hashed for the gate", ga.p_device === sha(mk), ga);
+  check("marker: remembered device -> no device in the answer, settle with null marker", st === 200 && !("device" in d) && se.p_new_marker_hash === null && se.p_ok === true && se.p_person === "Zz Boss", [d, se]);
+  // a marker the database does not know: same status and same keys as no marker
+  const other = "ab".repeat(32);
+  const w2 = world();
+  const [stA, dA] = await w2.post({ action: "unlock", passcode: "boss-code", device: other });
+  const w3 = world();
+  const [stB, dB] = await w3.post({ action: "unlock", passcode: "boss-code" });
+  check("marker: unknown marker and no marker give the same status and keys", stA === stB && Object.keys(dA).sort().join() === Object.keys(dB).sort().join() && gateOf(w2).p_device === sha(other), [dA, dB]);
+  const [stC, dC] = await w2.post({ action: "unlock", passcode: "nope", device: other });
+  const [stD, dD] = await w3.post({ action: "unlock", passcode: "nope" });
+  check("marker: wrong passcode with unknown marker and with none are identical", stC === 401 && stD === 401 && JSON.stringify(dC) === JSON.stringify(dD), [dC, dD]);
+  // malformed device values
+  for (const [label, bad] of [["abc", "abc"], ["63 characters", "a".repeat(63)], ["65 characters", "a".repeat(65)], ["non-hex", "g".repeat(64)], ["a number", 12345], ["an object", { x: 1 }], ["an array", ["a"]], ["null", null], ["64 hex with a space", "a".repeat(63) + " "]]) {
+    const wb = world();
+    const [sb, db_] = await wb.post({ action: "unlock", passcode: "boss-code", device: bad });
+    check("marker: malformed device (" + label + ") -> p_device null, no error, new marker given", sb === 200 && gateOf(wb).p_device === null && HEX64.test(db_.device), [sb, db_]);
+  }
+  // the device scope
+  w = world(); w.gate = { allowed: false, scope: "device" };
+  [st, d] = await w.post({ action: "unlock", passcode: "boss-code", device: other });
+  check("gate: scope device -> 429 with the address message, no lookup, no marker", st === 429 && d.error === "Too many wrong passcodes. Try again in 15 minutes." && w.asked.length === 0 && !("device" in d) && w.records.length === 0, d);
+  // wrong passcode
+  w = world();
+  [st, d] = await w.post({ action: "unlock", passcode: "nope" });
+  se = settleOf(w);
+  check("settle: wrong passcode -> p_ok false, null person, label and marker; no device in the 401", st === 401 && se.p_ok === false && se.p_person === null && se.p_label === null && se.p_new_marker_hash === null && !("device" in d), [d, se]);
+  w = world();
+  [st, d] = await w.post({ action: "unlock", passcode: "gone-code" });
+  se = settleOf(w);
+  check("settle: a switched-off login is a wrong passcode for settle too", st === 401 && se.p_person === null && se.p_new_marker_hash === null, se);
+  // a race: the database did not accept the new marker
+  w = world(); w.newDevice = false;
+  [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
+  check("settle: new_device false although a marker was sent -> no device returned, sign-in still works", st === 200 && !("device" in d) && HEX64.test(d.token) && settleOf(w).p_new_marker_hash !== null, d);
+  // the label comes from the user-agent
+  w = world();
+  await w.raw("POST", { origin: OURS, "content-type": "application/json", "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" }, JSON.stringify({ action: "unlock", passcode: "boss-code" }));
+  check("settle: p_label is the device label from the user-agent", settleOf(w).p_label === "Windows, Chrome", settleOf(w));
+  // nothing about the marker is logged
+  { const logged = []; const wl = world(); /* console.error is a no-op stand-in; make sure the source never logs the marker */
+    check("marker: the source never writes the device or its hash to a log", !/console\.(log|error|warn|info)\([^)]*(device|marker)/i.test(fs.readFileSync(path.join(__dirname, "..", "api", "index.ts"), "utf8"))); }
+  // deviceLabel table (the function is reached through a tiny export added by the test harness)
+  const label = vm.runInNewContext(js + "\n;deviceLabel", { Deno: { env: { get: (k) => ({ SUPABASE_URL: "https://db.test", SUPABASE_SERVICE_ROLE_KEY: "k" })[k] }, serve() {} }, crypto: globalThis.crypto, TextEncoder, URL, Response, Request, console, Uint8Array, module: { exports: {} }, exports: {} });
+  const UA = {
+    win: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    mac: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Safari/605.1.15",
+    ipad: "Mozilla/5.0 (iPad; CPU OS 17_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Mobile/15E148 Safari/604.1",
+    iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Mobile/15E148 Safari/604.1",
+    android: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+    edge: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0",
+    firefox: "Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0",
+  };
+  const LBL = [["Windows Chrome", UA.win, "Windows, Chrome"], ["macOS Safari", UA.mac, "macOS, Safari"], ["iPad Safari", UA.ipad, "iPad, Safari"], ["iPhone Safari", UA.iphone, "iPhone, Safari"],
+    ["Android Chrome", UA.android, "Android, Chrome"], ["Edge", UA.edge, "Windows, Edge"], ["Firefox", UA.firefox, "Linux, Firefox"], ["empty", "", "Unknown, Unknown"], ["null", null, "Unknown, Unknown"]];
+  for (const [n, ua, want] of LBL) check("deviceLabel: " + n, label(ua) === want, label(ua));
+  check("deviceLabel: a 500-character string is at most 60 characters", label("x".repeat(500)).length <= 60 && label("Windows Chrome/1 " + "y".repeat(500)).length <= 60, label("x".repeat(500)));
   const r = await w.handler(new Request("https://x/", { method: "GET" }));
   check("only POST", r.status === 405);
   console.log(`\n${pass} passed, ${fail} failed`);
