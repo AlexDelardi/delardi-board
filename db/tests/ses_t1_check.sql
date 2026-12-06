@@ -38,7 +38,7 @@ begin
   perform ses_check('zz-ses-fresh-00000000000005', 'stock');
   select last_seen_at into t1 from editor_sessions where token = 'zz-ses-fresh-00000000000005';
   assert t0 = t1, 'seen less than a minute ago: last_seen_at unchanged';
-  assert (select last_tool from editor_sessions where token = 'zz-ses-fresh-00000000000005') = 'stock', 'last_tool is recorded';
+  assert (select last_tool from editor_sessions where token = 'zz-ses-fresh-00000000000005') = 'inventory', 'last_tool is recorded (stock is stored as inventory)';
 
   perform ses_check('zz-ses-stale-00000000000006', 'sales');
   select last_seen_at into t1 from editor_sessions where token = 'zz-ses-stale-00000000000006';
@@ -74,7 +74,7 @@ begin
 
   -- no write when nothing changed (same tool, seen under a minute ago): the row version (xmin) stays
   insert into editor_sessions(token, display_name, expires_at, shared, last_seen_at, last_tool) values
-    ('zz-ses-nowrite-000000000012', 'Zz Rep', now() + interval '5 hours', true, now() - interval '10 seconds', 'stock');
+    ('zz-ses-nowrite-000000000012', 'Zz Rep', now() + interval '5 hours', true, now() - interval '10 seconds', 'inventory');
   select xmin into x0 from editor_sessions where token = 'zz-ses-nowrite-000000000012';
   perform ses_check('zz-ses-nowrite-000000000012', 'stock');
   select xmin into x1 from editor_sessions where token = 'zz-ses-nowrite-000000000012';
@@ -83,7 +83,7 @@ begin
   perform ses_check('zz-ses-nowrite-000000000012', null);
   perform ses_check('zz-ses-nowrite-000000000012', '');
   select xmin into x1 from editor_sessions where token = 'zz-ses-nowrite-000000000012';
-  assert x0 = x1 and (select last_tool from editor_sessions where token = 'zz-ses-nowrite-000000000012') = 'stock', 'null or empty tool keeps last_tool';
+  assert x0 = x1 and (select last_tool from editor_sessions where token = 'zz-ses-nowrite-000000000012') = 'inventory', 'null or empty tool keeps last_tool';
   -- a different tool is written
   perform ses_check('zz-ses-nowrite-000000000012', 'crm');
   assert (select last_tool from editor_sessions where token = 'zz-ses-nowrite-000000000012') = 'crm', 'a new tool is recorded';
