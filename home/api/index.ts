@@ -255,7 +255,10 @@ async function newsOf(name: string): Promise<unknown[]> {
   try {
     const n = await rpc("news_unseen", { p_name: name });
     return Array.isArray(n) ? n : [];
-  } catch { return []; }
+  } catch {
+    console.error("hub-api: news_unseen failed; signing in without announcements");
+    return [];
+  }
 }
 
 // The person's unread notices. If the database cannot answer, 0: this count must never stop a sign-in or "me".
@@ -341,13 +344,28 @@ async function handle(req: Request, body: Record<string, unknown>) {
   if (action === "touch") return { ok: true };
 
   // Who I am and what I may open, as it stands now.
-  if (action === "me") return { name: s.name, expires_at: s.expires_at, tools: await toolsOf(s.name), registry: await registryOf(), notices_unread: await unreadOf(s.name) };
+  // The tool table is left out of the answer if it cannot be read; "me" must not fail for that.
+  if (action === "me") {
+    const answer: Record<string, unknown> = { name: s.name, expires_at: s.expires_at, tools: await toolsOf(s.name), notices_unread: await unreadOf(s.name) };
+    try { answer.registry = await registryOf(); } catch { console.error("hub-api: hub_registry failed; answering without the tool table"); }
+    return answer;
+  }
 
   // A tool was opened with this session: the login log's line. → whether the person may open it.
   if (action === "open") {
     const tool = str(body.tool, 20) ?? "";
-    if (!(await registryOf()).some((t) => t.id === tool || (Array.isArray(t.aliases) && t.aliases.includes(tool)))) throw new HttpErr(400, "That is not a tool.");
-    return { ok: true, allowed: (await rpc("hub_open", { p_name: s.name, p_tool: tool, p_ip: clientIp(req) })) === true };
+    // If the tool table cannot be read the label check is skipped: hub_open checks the label itself.
+    let known = true;
+    try {
+      known = (await registryOf()).some((t) => !!t && typeof t === "object" && (t.id === tool || (Array.isArray(t.aliases) && t.aliases.includes(tool))));
+    } catch { console.error("hub-api: hub_registry failed; leaving the label check to hub_open"); }
+    if (!known) throw new HttpErr(400, "That is not a tool.");
+    let allowed: unknown;
+    try { allowed = await rpc("hub_open", { p_name: s.name, p_tool: tool, p_ip: clientIp(req) }); } catch (e) {
+      if (e instanceof HttpErr && e.status === 409 && e.message === "That is not a tool.") throw new HttpErr(400, e.message);
+      throw e;
+    }
+    return { ok: true, allowed: allowed === true };
   }
 
   // The person has read these announcements: at most 20 ids, each a positive whole number.

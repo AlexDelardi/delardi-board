@@ -20,7 +20,7 @@ function world() {
     w.calls++; w.reqs.push({ p, method: init.method || "GET", token: q.get("token") });
     if (init.headers.apikey !== "service-key") return res(401, { message: "no key" });
     if (p === "rpc/hub_tools") { w.rpc.push({ fn: "hub_tools", args: body }); if (w.toolsFail) return res(500, { message: "boom" }); return res(200, w.tools[body.p_name] || null); }
-    if (p === "rpc/hub_open") { w.rpc.push({ fn: "hub_open", args: body }); const rt = REGISTRY.find((t) => t.id === body.p_tool || t.aliases.includes(body.p_tool)); const key = rt ? (rt.aliases[0] || rt.id) : body.p_tool; return res(200, !!(w.tools[body.p_name] || {})[key]); }
+    if (p === "rpc/hub_open") { w.rpc.push({ fn: "hub_open", args: body }); const rt = REGISTRY.find((t) => t.id === body.p_tool || t.aliases.includes(body.p_tool)); if (!rt) return res(400, { code: "P0001", message: "That is not a tool." }); const key = rt ? (rt.aliases[0] || rt.id) : body.p_tool; return res(200, !!(w.tools[body.p_name] || {})[key]); }
     // the tool table and the announcements (database functions hub_registry, news_unseen, news_seen)
     if (p === "rpc/hub_registry") { w.rpc.push({ fn: "hub_registry", args: body }); if (w.registryFail) return res(500, { message: "boom" }); return res(200, REGISTRY); }
     if (p === "rpc/news_unseen") { w.rpc.push({ fn: "news_unseen", args: body }); if (w.newsFail) return res(500, { message: "boom" }); return res(200, w.news); }
@@ -346,7 +346,7 @@ function world() {
   check("registry: home is not a tool to open", st === 400, d);
   w.rpc.length = 0;
   await w.post({ action: "me", token: rtk }); await w.post({ action: "open", token: rtk, tool: "perf" });
-  check("registry: the table is read once and kept for 60 seconds", w.rpc.filter((r) => r.fn === "hub_registry").length === 0, w.rpc.map((r) => r.fn));
+  check("registry: me and open after sign-in do not read the table again", w.rpc.filter((r) => r.fn === "hub_registry").length === 0, w.rpc.map((r) => r.fn));
   { const wc = world();
     await wc.post({ action: "unlock", passcode: "boss-code" }); const tkc = wc.sessions[0].token;
     await wc.post({ action: "me", token: tkc }); wc.clockSkew = 59000; await wc.post({ action: "me", token: tkc });
@@ -354,6 +354,24 @@ function world() {
     wc.clockSkew = 61000; await wc.post({ action: "me", token: tkc });
     const n2 = wc.rpc.filter((r) => r.fn === "hub_registry").length;
     check("registry: read again after 60 seconds, not before", n1 === 1 && n2 === 2, [n1, n2]); }
+  // a failed registry read: me and open carry on; a failure is not kept
+  { const wf = world(); wf.registryFail = true; wf.sessions.push({ token: "f".repeat(64), display_name: "Zz Boss", expires_at: new Date(Date.now() + 3600e3).toISOString(), shared: true });
+    [st, d] = await wf.post({ action: "me", token: "f".repeat(64) });
+    check("registry fails at me: 200 with name, tools, notices_unread and no registry field", st === 200 && d.name === "Zz Boss" && d.tools.sales === true && typeof d.notices_unread === "number" && !("registry" in d), d);
+    [st, d] = await wf.post({ action: "open", token: "f".repeat(64), tool: "sales" });
+    check("registry fails at open: a known label is allowed as hub_open says", st === 200 && d.allowed === true && wf.rpc.some((r) => r.fn === "hub_open" && r.args.p_tool === "sales"), d);
+    [st, d] = await wf.post({ action: "open", token: "f".repeat(64), tool: "board" });
+    check("registry fails at open: an unknown label gets 400 That is not a tool. from hub_open's own refusal", st === 400 && d.error === "That is not a tool.", d);
+    wf.registryFail = false;
+    [st, d] = await wf.post({ action: "me", token: "f".repeat(64) });
+    check("registry: a failed read is not kept, the next call reads again and returns the table", st === 200 && Array.isArray(d.registry) && d.registry.length === 7 && wf.rpc.filter((r) => r.fn === "hub_registry").length === 4, d); }
+  { const wm = world(); wm.registryFail = false; const orig = REGISTRY.slice();
+    REGISTRY.push(null, "junk", { id: 5 });
+    try {
+      await wm.post({ action: "unlock", passcode: "boss-code" });
+      [st, d] = await wm.post({ action: "open", token: wm.sessions[0].token, tool: "sales" });
+      check("registry: a null or malformed entry does not break open", st === 200 && d.allowed === true, d);
+    } finally { REGISTRY.length = 0; orig.forEach((x) => REGISTRY.push(x)); } }
   // seen
   w.rpc.length = 0;
   [st, d] = await w.post({ action: "seen", token: rtk, ids: [1, 2] });
