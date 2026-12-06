@@ -1,6 +1,6 @@
 # Delardi UI kit
 
-One shared stylesheet (`kit.css`) and tool switcher (`tools.js`) that every in-store tool inlines. Palette only (navy, navy-deep, slate, sky, mist, card, white, alert), radius 0, no shadows, no dark mode. Sales (`sales/`) and Stock (`stock/`) are on the kit; the others follow. Check: `node qa/kit.cjs` (`KIT_ONLY=1` skips the tool pages).
+One shared stylesheet (`kit.css`) and tool switcher (`tools.js`) that every in-store tool inlines. Palette only (navy, navy-deep, slate, sky, mist, card, white, alert), radius 0, no shadows, no dark mode. Registry (`registry/`) and Inventory (`inventory/`) are on the kit; the others follow. Check: `node qa/kit.cjs` (`KIT_ONLY=1` skips the tool pages).
 
 ## Classes
 
@@ -27,7 +27,7 @@ Lowest to highest: header `.kit-head` (50), its menu (60), `.panel-wrap` (100), 
 
 The tools come from the registry (see below), not from a list in `tools.js`. `kitToolsMenu(currentLabel, lang, opts)` (the tool's id or an older label) lists `kitTools()` by short name and returns an element (`data-kit-menu`) holding a "Tools" / "Инструменты" button and a `.kit-menu` list; the current tool is shown as `aria-current="page"` and is not a link; a tool the person may not open is greyed (`aria-disabled`, not a link), or left out when its `no_right` is `hide`. Escape and an outside click close it. A tool calls `kitCloseMenus()` on lock (closes every open kit menu and removes its document listeners) and then removes the element. The menu is a plain disclosure (`aria-expanded`, a list of links) and also closes when focus leaves it.
 
-Leaving the page can ask first. `opts.beforeLeave(href)` (optional) returns a Promise: `true` follows the link, `false` stays. The menu calls it before any tool link is followed; `kitGuardLink(a, beforeLeave)` does the same for any other link (the `.kit-brand` wordmark). A modified click (Ctrl/Cmd, a new tab) is left alone. The kit does not know what a tool keeps on screen: the tool decides. Sales asks with its confirm dialog when the sale on screen has lines ("Leave the till?" / «Уйти из кассы?»).
+Leaving the page can ask first. `opts.beforeLeave(href)` (optional) returns a Promise: `true` follows the link, `false` stays. The menu calls it before any tool link is followed; `kitGuardLink(a, beforeLeave)` does the same for any other link (the `.kit-brand` wordmark). A modified click (Ctrl/Cmd, a new tab) is left alone. The kit does not know what a tool keeps on screen: the tool decides. Registry asks with its confirm dialog when the sale on screen has lines ("Leave the till?" / «Уйти из кассы?»).
 
 ## Adopting the kit in a second tool
 
@@ -39,7 +39,7 @@ Leaving the page can ask first. `opts.beforeLeave(href)` (optional) returns a Pr
 
 ## `xlsx.js`: `kitXlsx(sheetName, columns, rows) → Blob`
 
-A real .xlsx (a stored ZIP of six small XML parts, no library), for a tool that hands a list to Excel. `columns = [{ title, key, type }]` with `type` `"text"` (default), `"number"` or `"date"`; `rows` are plain objects read by `key`. A number column writes numeric cells (null, empty or a non-numeric value leaves the cell empty; a plain decimal string such as `"31500000"` is read as a number); control characters are dropped from text while newline and tab are kept; a date column takes `"YYYY-MM-DD"` and writes a real date shown `dd.mm.yyyy`; the first row is the bold, frozen heading row with a filter. The sheet name is cut to 31 characters and loses `\ / ? * [ ] :`. It knows nothing of any tool: no words, no translation, no logging, and it only builds the Blob. Saving is the caller's job: `URL.createObjectURL(blob)`, a temporary `<a download>`, revoke afterwards (a `blob:` URL is local, so a page that allows no foreign requests is unaffected). It adds one global, `kitXlsx`. Stock is the second tool on the kit and uses it (`inventory/src/export.js`); `crm/src/xlsx.js` still has its own writer and moves to this one later.
+A real .xlsx (a stored ZIP of six small XML parts, no library), for a tool that hands a list to Excel. `columns = [{ title, key, type }]` with `type` `"text"` (default), `"number"` or `"date"`; `rows` are plain objects read by `key`. A number column writes numeric cells (null, empty or a non-numeric value leaves the cell empty; a plain decimal string such as `"31500000"` is read as a number); control characters are dropped from text while newline and tab are kept; a date column takes `"YYYY-MM-DD"` and writes a real date shown `dd.mm.yyyy`; the first row is the bold, frozen heading row with a filter. The sheet name is cut to 31 characters and loses `\ / ? * [ ] :`. It knows nothing of any tool: no words, no translation, no logging, and it only builds the Blob. Saving is the caller's job: `URL.createObjectURL(blob)`, a temporary `<a download>`, revoke afterwards (a `blob:` URL is local, so a page that allows no foreign requests is unaffected). It adds one global, `kitXlsx`. Inventory is the second tool on the kit and uses it (`inventory/src/export.js`); `crm/src/xlsx.js` still has its own writer and moves to this one later.
 
 ## Inlining from a `build.py`
 
@@ -69,3 +69,14 @@ The database's tool table is the master of which tools exist, their names and de
 - `kitTools()`: the list stored with the session when it is a non-empty array, else the built-in copy. A tool added in the database shows in every menu without a rebuild, once the person signs in again.
 - `kitTool(label)`: the entry whose id or alias is `label`, or `null`. `kitToolName(label, lang, full)`: short name (full name when `full`) in `'en'` / `'ru'`; the label itself when unknown. `kitToolHref(label, rest, base)`: `base + id + '/' + (rest || '')`, `base` default `'../'`; `null` when unknown.
 - Older labels (`sales`, `stock`, `perf`) are aliases: `kitHubAdopt`, `kitHubGate`, `kitHubNext` and `kitHubAllowed` resolve the label to the id first. `kitHubAllowed` reads the session's `tools` map under the id, then under the aliases (a session stored before go-live has only the old keys), and counts the tool as allowed when there is no entry at all.
+
+## Adding a tool, or renaming one
+
+The registry is the one list of tools, so a new tool is four things and no edit to any menu:
+
+1. A row in `app_tools`, added through a migration (id, names and short names in English and Russian, description, picture, order, `no_right`, aliases). A trigger on the table refuses a malformed row. See `db/README.md`.
+2. The same entry in `ui/registry.json`. `qa/registry-parity.sh` compares the file with `hub_registry()` on the local database; after the migration, copy the new answer in and rebuild every page.
+3. A picture in `ui/cards/`, named as the entry's `art`.
+4. The tool's own folder with its `src/build.py`, which calls `registry_js()` from `ui/inline_registry.py` like the others.
+
+For a rename, the old label goes into the entry's `aliases` (in the row and in `registry.json`), and `python3 ui/inline_registry.py` writes a forwarding page in the old folder, so old bookmarks keep working. `qa/check-builds.py` fails if a forwarding page is out of date.

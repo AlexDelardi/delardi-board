@@ -43,6 +43,35 @@ The ten edge functions all have their source here, and are deployed with `deploy
 | `crm-cockpit` | `crm/src/api-cockpit/index.ts` |
 | `crm-import` | `crm/src/import-api/index.ts` |
 
+## Registry of tools (December 2026)
+
+Two migrations, applied to production in this order, each pasted as one transaction (`begin; … commit;`) like the earlier ones. Each starts with `set local lock_timeout = '5s'`, is safe to run twice, and creates everything closed to `anon`, `authenticated` and `PUBLIC`. Each has a rollback file in `rollback/`.
+
+1. `20261214_tool_1_registry.sql` — the table `app_tools` (one row per tool, in the order the home page shows them) with its trigger `app_tools_check`, which refuses a malformed row; `tool_id(label)` (an id or an older label to the id); `hub_registry()` (the rows without rights, for the pages); `hub_tools`, `hub_open`, `ses_check`, `usage_tool_of` and `usage_report` re-created to read the table; and a one-time conversion of the old labels `sales`, `stock` and `perf` to `registry`, `inventory` and `performance` in `usage_logins` and in `editor_sessions.last_tool`. The old labels are still accepted wherever a tool is named. Rollback: `rollback/tool_1_registry_rollback.sql`.
+2. `20261214_tool_2_news.sql` — announcements: `app_news` (with a check trigger), `app_news_seen` (which person has been shown which announcement), `news_unseen(name)` and `news_seen(name, ids)`. It adds no announcement; the first one is written and approved separately. Rollback: `rollback/tool_2_news_rollback.sql`.
+
+The second does not depend on the first. After both, reload the REST schema (`notify pgrst, 'reload schema';`), then run the check below.
+
+The check (read-only; one row of counts, nothing sensitive):
+
+```sql
+select
+  (select count(*) from public.app_tools where active) as registry_rows,
+  (select count(*) from public.usage_logins where tool in ('sales', 'stock', 'perf')) as old_labels_left,
+  (select count(*) from public.app_news) as news_rows,
+  (select count(*) from public.lock_open_objects() o where o.kind = 'function') as functions_open,
+  (select count(*) from public.lock_open_objects() o where o.kind = 'relation') as relations_open,
+  (select count(*) from public.lock_open_objects() o where o.kind = 'sequence') as sequences_open;
+```
+
+Expected row: `7 | 0 | 0 | 0 | 0 | 0` (`news_rows` is 0 until the first announcement is added).
+
+To compare the registry with `ui/registry.json` by hand, run this on its own (it holds tool names and descriptions only):
+
+```sql
+select public.hub_registry();
+```
+
 ## Housekeeping (December 2026)
 
 Two migrations, applied to production in this order, each pasted as one transaction (`begin; … commit;`). Each starts with `set local lock_timeout = '5s'`: if it stops on a lock, nothing is changed; run it again.

@@ -4,11 +4,33 @@ One repository, one page per tool:
 
 | Path | Page |
 |---|---|
-| `/` — `index.html` | **Landing page.** Links to the tools below. It holds no key, makes no network request and shows no data; it only reads, from the visitor's own browser, whether each tool is already unlocked there. English / Russian. |
-| `/crm/` — `crm/index.html` | **Client Instrument.** The CRM spring clean — see below. |
+| `/` — `index.html` | **Landing page.** One tile per tool, drawn from the registry of tools (below); it also shows a once-only "What's new" dialog for announcements. It holds no key and shows no data; it only reads, from the visitor's own browser, whether each tool is already unlocked there. English / Russian. |
+| `/registry/` — `registry/index.html` | **Cash Registry.** Scan a piece, choose the client (read from the CRM through crm-api, or Walk-in), take payment, print the receipt; suspended sales, the ticket list with void, and Training / Live for the manager. Talks only to `sales-api` and `crm-api`. Source and build: `registry/src/` (see `registry/src/README.md`). |
+| `/inventory/` — `inventory/index.html` | **Inventory Management.** Every piece the boutique holds or expects, with its state, time in that state and retail price; filters, totals by state, a piece panel, Reserve / Book out / Damaged / Back in stock for the manager, the review queue, an Import screen and a "Download .xlsx". A piece in transit can be marked **Arrived** on its piece page. The Import file has a **Status** column: empty is in stock; "В пути" / "In transit" makes a piece in transit, which may have no serial but then needs its shipment ("Поставка") and carries a temporary number until it arrives; "Под заказ" / "To order" is refused for now. A row for a design the Catalogue does not have creates it when "Категория" is filled (ring/кольцо, necklace/колье/подвеска/pendant, earrings/серьги, bracelet/браслет, cufflinks/запонки, watch/часы, strap/ремешок, clasp/застёжка), and the design shows "New — details incomplete" until someone with the catalogue right presses "Details complete"; a row with a serial and no category waits for Colibri as before. A row whose colour code differs from the one colour of a design creates that colour. Uploading a piece in transit again as in stock (or pressing Arrived) moves it to in stock, a serial-less piece taking its serial then (never its temporary number); the arrival date is the Tashkent date. A Colibri load completes a serial-less piece when Colibri brings its serial, and raises no review for an uploaded piece Colibri has never listed. Loading a shipment file again creates nothing, also after some of its pieces arrived. The "Download .xlsx" leaves the Serial empty for a piece without its serial. The till search no longer shows pieces in transit or not received. Talks only to `stock-api`. Not live until the going-live steps in `inventory/src/README.md` are done. Source and build: `inventory/src/`. |
+| `/crm/` — `crm/index.html` | **CRM.** The client list, each client's card and the clean-up — see below. |
 | `/catalogue/` — `catalogue/index.html` | **Catalogue.** Every watch and piece of jewellery for the floor — see below. |
-| `/registry/` — `registry/index.html` | **Sales (the till).** Scan a piece, choose the client (read from the CRM through crm-api, or Walk-in), take payment, print the receipt; suspended sales, the ticket list with void, and Training / Live for the manager. Talks only to `sales-api` and `crm-api`. Source and build: `registry/src/` (see `registry/src/README.md`). |
-| `/inventory/` — `inventory/index.html` | **Stock.** Every piece the boutique holds or expects, with its state, time in that state and retail price; filters, totals by state, a piece panel, Reserve / Book out / Damaged / Back in stock for the manager, the review queue, an Import screen and a "Download .xlsx". A piece in transit can be marked **Arrived** on its piece page. The Import file has a **Status** column: empty is in stock; "В пути" / "In transit" makes a piece in transit, which may have no serial but then needs its shipment ("Поставка") and carries a temporary number until it arrives; "Под заказ" / "To order" is refused for now. A row for a design the Catalogue does not have creates it when "Категория" is filled (ring/кольцо, necklace/колье/подвеска/pendant, earrings/серьги, bracelet/браслет, cufflinks/запонки, watch/часы, strap/ремешок, clasp/застёжка), and the design shows "New — details incomplete" until someone with the catalogue right presses "Details complete"; a row with a serial and no category waits for Colibri as before. A row whose colour code differs from the one colour of a design creates that colour. Uploading a piece in transit again as in stock (or pressing Arrived) moves it to in stock, a serial-less piece taking its serial then (never its temporary number); the arrival date is the Tashkent date. A Colibri load completes a serial-less piece when Colibri brings its serial, and raises no review for an uploaded piece Colibri has never listed. Loading a shipment file again creates nothing, also after some of its pieces arrived. The "Download .xlsx" leaves the Serial empty for a piece without its serial. The till search no longer shows pieces in transit or not received. Talks only to `stock-api`. Not live until the going-live steps in `inventory/src/README.md` are done. Source and build: `inventory/src/`. |
+| `/tasks/` — `tasks/index.html` | **Task Manager.** Tasks and the Backoffice tab. Source and build: `tasks/src/`. |
+| `/performance/` — `performance/index.html` | **Performance Dashboard.** Targets and results; changing them needs the Edit Performance right. Source and build: `performance/src/`. |
+| `/access/` — `access/index.html` | **Access Management.** Who may open what, remembered devices and security notices. Source and build: `access/src/`. |
+| `/sales/`, `/stock/`, `/perf/` | **Forwarding pages** for the three tools that changed address (Registry, Inventory, Performance). Each takes an old bookmark, with its place in the address, to the new page. They are generated by `python3 ui/inline_registry.py` and carry no logic of their own. |
+
+### The registry of tools
+
+The list of tools — their ids, names (full and short, English and Russian), descriptions, order and older labels — lives in one table in the database, `app_tools`. The home page, every tool's Tools menu and the sign-in service read it; none of them keeps a list of its own. `ui/registry.json` is the built-in copy that the pages carry, and `qa/registry-parity.sh` checks that it equals what the database returns. How to add a tool: `ui/README.md`. The database side: `db/README.md`.
+
+Names, as people see them (full name / short name):
+
+| Id | Full name | Short name |
+|---|---|---|
+| `registry` | Cash Registry | Registry |
+| `inventory` | Inventory Management | Inventory |
+| `crm` | CRM | CRM |
+| `catalogue` | Catalogue | Catalogue |
+| `tasks` | Task Manager | Tasks |
+| `performance` | Performance Dashboard | Performance |
+| `access` | Access Management | Access |
+
+Service names, database tables, rights columns and the browser storage keys keep their earlier names (`sales-api`, `stock-api`, `perf-api`, `sales_session` and so on).
 
 The Weekly Board was retired in December 2026: its service, page and right
 (`can_view_board`) are gone from this repository. Its tables and the column stay
@@ -51,9 +73,9 @@ page needs comes from the API, and the API answers nothing without a session.
 - Failed passcode attempts are limited and recorded (see Sign-in above).
 - Every write is attributed and logged by the tool that makes it.
 
-## The Client Instrument (`crm/`)
+## The CRM (`crm/`)
 
-A second page in the same repository, for the CRM spring clean: the client list,
+A page in the same repository, for the CRM spring clean: the client list,
 each client's card, and what needs checking between Colibri and the marketing
 questionnaire. People with edit rights settle each field (and say how they know),
 mark records checked, set them aside or delete them, merge duplicates, change the
@@ -63,7 +85,7 @@ It follows the same model as the other tools, with its own API and its own right
 
 - Its data comes only from the `crm-api` edge function. This page, like the
   other pages, holds no key of any kind.
-- Each tool has its own right (for the instrument, `can_view_crm`); a person opens
+- Each tool has its own right (for the CRM, `can_view_crm`); a person opens
   only what they have been given. Editing client records is a
   further right (`can_edit_crm`). Rights are re-checked on every request, so
   switching someone off takes effect at once.
@@ -228,10 +250,10 @@ floor team.
 Edit the page's `index.html` — the landing page at the root —
 commit, push. GitHub Pages redeploys within a minute or two.
 
-`crm/index.html` and `catalogue/index.html` are the exceptions: each is
+The tool pages (`registry/`, `inventory/`, `crm/`, `catalogue/`, `tasks/`, `performance/`, `access/`) are the exceptions: each is
 **built** from its `src/` folder (`python3 build.py`), so change the module
 there, rebuild, run the checks (`node qa/test.js`), then commit both. See
-`crm/src/README.md` and `catalogue/src/README.md`.
+each tool's `src/README.md`. The forwarding pages in `sales/`, `stock/` and `perf/` are generated by `python3 ui/inline_registry.py` and guarded by `qa/check-builds.py`.
 
 ## Running the checks
 
