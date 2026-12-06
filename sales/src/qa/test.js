@@ -922,6 +922,7 @@ async function shot(page, name) {
     check("tickets: source 'ours' shows only D-/T-", list.length === 2 && list.every((x) => /^[DT]-/.test(x)), list.join(","));
     await page.selectOption("#tk-source", "");
     await page.waitForFunction(() => document.querySelectorAll("#screen-tickets tr.tk-row").length === 4);
+    check("tickets: with the CRM right the search hint names the client", /client/i.test(await page.getAttribute("#tk-q", "placeholder")));
     await page.fill("#tk-q", "ZZ.00.11001");
     await page.press("#tk-q", "Enter");
     await page.waitForFunction(() => document.querySelectorAll("#screen-tickets tr.tk-row").length === 1);
@@ -1205,6 +1206,8 @@ async function shot(page, name) {
     await page.waitForSelector("#screen-tickets tr.tk-row");
     const list = norm(await page.textContent("#screen-tickets"));
     const row = norm(await page.textContent("#screen-tickets tr.tk-row:has(.tk-no:text-is('D-000002')) .tk-client"));
+    const phNo = await page.getAttribute("#tk-q", "placeholder");
+    check("sales only: the search hint does not promise a client name", !/client|клиент/i.test(phNo) && /ticket|чек/i.test(phNo), phNo);
     check("sales only: the list shows the client reference, not the name", row === "DLD-9001" && !/Соколова/.test(list), row);
     const listCall = mock.state.calls.filter((c) => c.action === "tickets").pop();
     const [, listRes] = mock.handle(Object.assign({}, listCall));

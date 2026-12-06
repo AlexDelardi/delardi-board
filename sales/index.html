@@ -3066,6 +3066,7 @@ document.addEventListener("keydown", (e) => {
    ========================================================================= */
 Object.assign(RU, {
   "Search: ticket no., client, serial, article, brand": "Поиск: № чека, клиент, серийный номер, артикул, бренд",
+  "Search: ticket no., serial, article, brand": "Поиск: № чека, серийный номер, артикул, бренд",
   "Search tickets": "Поиск чеков",
   "From": "С",
   "To": "По",
@@ -3178,7 +3179,7 @@ function renderTickets(main) {
     return s;
   };
   const q = el("input", { type: "search", id: "tk-q", value: f.q, autocomplete: "off", spellcheck: "false",
-    placeholder: tr("Search: ticket no., client, serial, article, brand"), "aria-label": tr("Search tickets"),
+    placeholder: tr(S.rights.crm ? "Search: ticket no., client, serial, article, brand" : "Search: ticket no., serial, article, brand"), "aria-label": tr("Search tickets"),
     oninput: (ev) => { f.q = ev.target.value; clearTimeout(tkTimer); tkTimer = setTimeout(() => tkSet({}), 400); },
     onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); clearTimeout(tkTimer); tkSet({ q: ev.target.value }); } } });
   const date = (id, label, key) => el("label", { class: "tk-date-f" }, el("span", { text: tr(label) }),

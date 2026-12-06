@@ -191,6 +191,24 @@ function sessionChecks(s, js) {
       check(n + "the same " + r.body.action + " is carried out when the row has the right (reaches " + r.ok + ")", st !== 403 && w.reqs.some((q) => q.p === r.ok), [st, d, w.reqs.map((q) => q.p)]);
     }
 
+    if (s.name === "sales") {
+      // Ticket search by client name: the database is told from the person's CURRENT can_view_crm whether the client's name
+      // may be matched; the request body cannot say so, and without the right no name or raw client text comes back.
+      const row = { ticket_id: "00000000-0000-4000-8000-000000000001", ticket_no: "ZZ-1", client_id: "DLD-0001", client_name: "Zz Name", client_raw: "Zz raw", walk_in: false };
+      const call = (q) => q.p === "rpc/pos_ticket_find";
+      for (const crm of [false, true]) {
+        w = world(js); w.user = { can_view_crm: crm }; w.answers["rpc/pos_ticket_find"] = { count: 1, rows: [row] };
+        [st, d] = await w.post({ token: TOKEN, action: "tickets", filters: { q: "Zz Name", p_match_client: !crm, match_client: !crm } });
+        const c = w.reqs.filter(call), txt = JSON.stringify(d);
+        check(n + "tickets " + (crm ? "with" : "without") + " the CRM right: the database call carries p_match_client " + crm + ", whatever the body says", st === 200 && c.length === 1 && c[0].body.p_match_client === crm && !w.reqs.some((q) => q.p === "rpc/pos_ticket_list"), [st, d, c.map((q) => q.body)]);
+        check(n + "tickets " + (crm ? "with" : "without") + " the CRM right: " + (crm ? "the client name is there" : "no client_name and no client_raw in the answer"),
+          crm ? d.rows[0].client_name === "Zz Name" : st === 200 && !("client_name" in d.rows[0]) && !("client_raw" in d.rows[0]) && !/Zz Name|Zz raw/.test(txt), [st, d]);
+      }
+      w = world(js); w.user = { can_view_sales: false };
+      [st, d] = await w.post({ token: TOKEN, action: "tickets", filters: { q: "Zz" } });
+      check(n + "tickets without the view right: refused as before, no ticket search", st === 403 && /cannot look up sales/.test(d.error) && !w.reqs.some(call), [st, d]);
+    }
+
     if (s.name === "perf") {
       // The edit right: refused before any database call of the action (no write, no read of targets); view alone does not give it.
       for (const body of [{ action: "save_month", month: "2026-10", inputs: {} }, { action: "mark_ticket", month: "2026-10", ticket_id: "00000000-0000-4000-8000-000000000000", mark: {} }]) {

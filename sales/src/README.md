@@ -66,7 +66,7 @@ The brand marks (`brand/`) are substituted as data URIs.
   Cancel (Cancel asks first). Resume puts it back, keeping its `draft_id`.
   When Suspend or Post is refused with "another sale is suspended", a pop-up
   offers to resume or cancel that sale.
-- **Tickets:** search, a date range (last 30 days, Tashkent, by default),
+- **Tickets:** search (a login without the CRM view right cannot search by client name: the service asks `pos_ticket_find` with `p_match_client` false, and the search hint omits "client"), a date range (last 30 days, Tashkent, by default),
   seller, source and status, with the count and net total. Colibri tickets are
   read-only; refund lines show negative. Sales from this till show their
   receipt, and a login with the void right can void a posted one, with a
