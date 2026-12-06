@@ -491,6 +491,28 @@ const settle = (page) => page.waitForTimeout(150);
     ok(recent.includes(firstId) && recent.every((x) => typeof x === "string") && !recent.includes("NOPE"), "only references of models opened are kept", recent);
     ok(await page.isVisible(".section-h h2:has-text('Opened recently')"), "the start screen shows what was opened");
 
+    // ------------------------------------------------------------ a late answer does not replace the view the person moved on to
+    {
+      const idA = MODELS[0].model_id, idB = MODELS[1].model_id;
+      await page.evaluate(() => localStorage.removeItem("cat_recent"));
+      let release; const held = new Promise((r) => { release = r; });
+      const holdA = async (route) => {
+        const body = JSON.parse(route.request().postData() || "{}");
+        if (body.action === "model" && body.model_id === idA) await held;   // A answers only when told to
+        await route.fallback();
+      };
+      await page.route(API, holdA);
+      await page.evaluate((id) => { location.hash = "#/model/" + id; }, idA);
+      await page.evaluate((id) => { location.hash = "#/model/" + id; }, idB);
+      await page.waitForSelector(".mp-top");
+      const shownB = await page.evaluate(() => S.model && S.model.id + ":" + (S.model.data && S.model.data.model.model_id));
+      release(); await settle(page);
+      const after = await page.evaluate(() => ({ model: S.model.id + ":" + (S.model.data && S.model.data.model.model_id), recent: JSON.parse(localStorage.getItem("cat_recent") || "[]") }));
+      ok(shownB === idB + ":" + idB && after.model === idB + ":" + idB, "model A then B, B answers first, then A: B stays on screen", [shownB, after.model]);
+      ok(after.recent.includes(idB) && !after.recent.includes(idA), "...and A is not remembered as opened", after.recent);
+      await page.unroute(API, holdA); await page.goto(PAGE + "#/"); await page.waitForSelector(".section-h h2");
+    }
+
     // ------------------------------------------------------------ the wordmark goes to the tools home, as in the other tools
     ok((await page.getAttribute(".top .brand a:has(img.mark)", "href")) === "../", "the wordmark in the header links to the tools home (../)", await page.$$eval(".top .brand a", (ns) => ns.map((n) => n.getAttribute("href"))));
     ok((await page.getAttribute(".top .brand img.mark", "alt")) === "Delardi — All tools", "the wordmark says where it goes", await page.getAttribute(".top .brand img.mark", "alt"));

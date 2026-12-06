@@ -15,7 +15,7 @@ module.exports=async function run(){
     const pending=[], remembered=[], scrolls=[];
     const S={locked:false,session:{token:'synthetic'},list:null,model:null};
     const location={hash:'#/model/A'};
-    const context=vm.createContext({S,location,JSON,PAGE:60,
+    const context=vm.createContext({S,location,JSON,PAGE:60,v2on:()=>false,
       parseHash:()=>({view:location.hash.split('?')[0].split('/')[1],arg:location.hash.split('?')[0].split('/')[2],params:new URLSearchParams(location.hash.split('?')[1]||'')}),
       filtersFrom:p=>({q:p.get('q')||''}),apiFilters:f=>f,
       render:()=>{},rememberModel:id=>remembered.push(id),

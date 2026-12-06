@@ -1016,40 +1016,50 @@ function goBack(fallbackHash) {
 async function route() {
   if (S.locked) return render();
   const r = parseHash();
+  const sess = S.session;
+  const live = () => !S.locked && S.session === sess;
+  const stillHere = () => { const c = parseHash(); return c.view === r.view && c.arg === r.arg; };
   if (r.view === "list") {
     if (v2on()) {
       const o = filtersFromV2(r.params);
       const key = "v2:" + JSON.stringify(v2Req(o));
       if (!S.list || S.list.key !== key) {
-        S.list = { key, f: o, v2: true, rows: null, ids: [], total: 0, loading: true };
+        const mine = S.list = { key, f: o, v2: true, rows: null, ids: [], total: 0, loading: true };
         render();
         try {
           const d = await v2List(o, 0, PAGE);
-          if (S.list.key !== key) return;
-          S.list.rows = d.rows; S.list.ids = d.ids; S.list.total = d.total; S.list.pref = d.pref;
-        } catch (e) { if (S.list.key === key) S.list.error = e.message; }
-        if (S.list.key === key) S.list.loading = false;
+          if (!live() || S.list !== mine) return;
+          mine.rows = d.rows; mine.ids = d.ids; mine.total = d.total; mine.pref = d.pref;
+        } catch (e) { if (live() && S.list === mine) mine.error = e.message; }
+        if (!live() || S.list !== mine) return;
+        mine.loading = false;
+        if (!stillHere()) return;
       }
     } else {
       const f = filtersFrom(r.params);
       const key = JSON.stringify(apiFilters(f));
       if (!S.list || S.list.key !== key) {
-        S.list = { key, f, rows: null, total: 0, loading: true };
+        const mine = S.list = { key, f, rows: null, total: 0, loading: true };
         render();
         try {
           const d = await call("list", { ...apiFilters(f), limit: PAGE, offset: 0 });
-          if (S.list.key !== key) return;
-          S.list.rows = d.rows; S.list.total = d.total;
-        } catch (e) { if (S.list.key === key) S.list.error = e.message; }
-        if (S.list.key === key) S.list.loading = false;
+          if (!live() || S.list !== mine) return;
+          mine.rows = d.rows; mine.total = d.total;
+        } catch (e) { if (live() && S.list === mine) mine.error = e.message; }
+        if (!live() || S.list !== mine) return;
+        mine.loading = false;
+        if (!stillHere()) return;
       }
     }
   } else if (r.view === "model" && r.arg) {
     if (!S.model || S.model.id !== r.arg) {
-      S.model = { id: r.arg, data: null };
+      const mine = S.model = { id: r.arg, data: null };
       render();
-      try { S.model.data = await call("model", { model_id: r.arg }); rememberModel(r.arg); }
-      catch (e) { S.model.error = e.message; }
+      let d = null, err = null;
+      try { d = await call("model", { model_id: r.arg }); } catch (e) { err = e; }
+      if (!live() || S.model !== mine) return;
+      if (err) mine.error = err.message; else { mine.data = d; rememberModel(r.arg); }
+      if (!stillHere()) return;
     }
   } else if (r.view === "start") {
     loadStart();
