@@ -55,5 +55,57 @@ class StripPage(unittest.TestCase):
         self.assertIn('{"a": "// keep"}', out)
 
 
+class Round1(unittest.TestCase):
+    def test_html_line_comment_followed_by_text_does_not_eat_the_middle(self):
+        src = "<!-- a --> keep\n<p>x</p>\n<!-- b -->\n<p>end</p>\n"
+        self.assertEqual(strip_page(src), " keep\n<p>x</p>\n<p>end</p>\n")
+
+    def test_division_after_postfix_operator(self):
+        src = "pct = done++ / total; p = 'a/b//c'; q = 1;\n"
+        self.assertEqual(strip_js(src), src)
+        self.assertEqual(strip_js("x = a++ / 2; // see http://x.test/a\n"), "x = a++ / 2;\n")
+        self.assertEqual(strip_js("x = a-- / 2 / 3; y = 'u//v'; // c\n"), "x = a-- / 2 / 3; y = 'u//v';\n")
+
+    def test_regex_after_if_header_paren(self):
+        src = "if (ok) /a\\//.test(s); z = 1;\n"
+        self.assertEqual(strip_js(src), src)
+        self.assertEqual(strip_js("while (x) /\\//.test(s); // c\n"), "while (x) /\\//.test(s);\n")
+
+    def test_division_after_call_paren_still_division(self):
+        self.assertEqual(strip_js("y = f(a) / 2; // c\n"), "y = f(a) / 2;\n")
+
+    def test_division_after_object_literal(self):
+        self.assertEqual(strip_js("y = {a: 1}.a / 2; z = 'p//q'; // c\n"), "y = {a: 1}.a / 2; z = 'p//q';\n")
+        self.assertEqual(strip_js("y = ({a: 1}) / 2; z = 'p//q';\n"), "y = ({a: 1}) / 2; z = 'p//q';\n")
+
+    def test_regex_after_block_end(self):
+        src = "if (a) { b(); }\n/x\\//.test(s); k = 1;\n"
+        self.assertEqual(strip_js(src), src)
+
+    def test_ambiguous_slash_keeps_the_line_untouched(self):
+        src = "var f = function () {} / 2; var s = 'a//b'; // keep\nvar t = 1; // gone\n"
+        self.assertEqual(strip_js(src), "var f = function () {} / 2; var s = 'a//b'; // keep\nvar t = 1;\n")
+
+    def test_block_then_division_statement_keeps_code(self):
+        out = strip_js("{a:1} / 2 // c\n")
+        self.assertTrue(out.startswith("{a:1} / 2"))
+
+    def test_html_comment_in_textarea_pre_and_attribute_stays(self):
+        src = ('<textarea><!-- keep --></textarea><pre>\n<!-- keep2 -->\n</pre>'
+               '<a title="<!-- keep3 -->" href=\'<!-- keep4 -->\'>x</a><!-- gone -->\n')
+        out = strip_page(src)
+        for k in ('keep ', 'keep2', 'keep3', 'keep4'):
+            self.assertIn(k, out)
+        self.assertNotIn('gone', out)
+
+    def test_licence_comment_stays(self):
+        self.assertEqual(strip_js("/*! Lib v1 (c) */\nvar a = 1; /* gone */\n"), "/*! Lib v1 (c) */\nvar a = 1;\n")
+        self.assertEqual(strip_css("/*! Lib */\na{b:c}\n"), "/*! Lib */\na{b:c}\n")
+
+    def test_css_url_contents_untouched(self):
+        src = "a{background:url(x/*y*/z)}\nb{background:url('p/*q*/r') /* gone */}\n"
+        self.assertEqual(strip_css(src), "a{background:url(x/*y*/z)}\nb{background:url('p/*q*/r') }\n")
+
+
 if __name__ == '__main__':
     unittest.main()
