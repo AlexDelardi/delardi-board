@@ -23,10 +23,22 @@ begin
   return ses_settle((r->>'try')::bigint, true, p_person, p_label, p_fp);
 end $$;
 
+-- Makes a device look unused for p_days: its last_used_at and every try it carried move back.
+create function pg_temp.age(p_fp text, p_days int) returns void language sql as $$
+  update auth_attempts set created_at = now() - make_interval(days => p_days)
+   where device_id = (select id from ses_devices where marker_hash = p_fp);
+  update ses_devices set last_used_at = now() - make_interval(days => p_days) where marker_hash = p_fp;
+$$;
+
 do $$
 declare r jsonb; g jsonb; i int; tid bigint; d1 bigint; d2 bigint; t1 timestamptz;
 begin
   delete from auth_attempts; delete from sec_notices; delete from ses_known_addresses; delete from ses_devices;
+  -- People: devices are remembered only for creators who are active in board_users. One manager is kept untouched so
+  -- the last-administrator guard is never in play.
+  insert into board_users(name, signin_hash, active, can_manage_access) values
+    ('Zz Boss', 'zz-hash-dev-0', true, true), ('Zz Anna', 'zz-hash-dev-1', true, false),
+    ('Zz Boris', 'zz-hash-dev-2', true, false), ('Zz Cleo', 'zz-hash-dev-3', true, false);
 
   -- (a) the two calls the live service makes still resolve by argument names and answer with today's keys only.
   r := ses_gate(p_ip => '203.0.113.5');
@@ -85,7 +97,7 @@ begin
   assert (select array_agg(k order by k) from jsonb_object_keys(r) k) = array['allowed', 'scope'], '(d) refusal keys';
   assert (select count(*) from sec_notices where kind = 'signin_pause_device') = 1, '(d) one device notice';
   assert (select body from sec_notices where kind = 'signin_pause_device')
-    = '5 wrong passcodes on one remembered device; that device is paused for 15 minutes.', '(d) device notice text';
+    = '5 wrong passcodes on one remembered device (#' || (select id from ses_devices where marker_hash = pg_temp.fp(1)) || '); that device is paused for 15 minutes.', '(d) device notice text (with the device number)';
   perform ses_settle((g->>'try')::bigint, false, null, null, null);
   assert (select count(*) from sec_notices where kind = 'signin_pause_device') = 1, '(d) settling again adds no notice';
   assert (select count(*) from sec_notices where kind = 'signin_pause_address') = 0, '(d) no address notice for device tries';
@@ -129,7 +141,7 @@ begin
   perform pg_temp.right('203.0.113.61', pg_temp.fp(2), 'Zz Boris', 'Zz Tablet');
   perform pg_temp.right('203.0.113.62', pg_temp.fp(3), 'Zz Cleo', 'Zz Laptop');
   update ses_devices set forgotten_at = now() where marker_hash = pg_temp.fp(2);
-  update ses_devices set last_used_at = now() - interval '91 days' where marker_hash = pg_temp.fp(3);
+  perform pg_temp.age(pg_temp.fp(3), 91);
   assert ses_device_of(pg_temp.fp(1)) is not null and ses_device_of(upper(pg_temp.fp(1))) is not null, '(g) listed device found, either case';
   assert ses_device_of(null) is null and ses_device_of('') is null and ses_device_of('abc') is null
      and ses_device_of(repeat('a', 63)) is null and ses_device_of(repeat('a', 65)) is null
@@ -195,7 +207,7 @@ begin
   -- (k) a device unused for 91 days is deleted by the next right settle; the device in use never is.
   perform pg_temp.right('203.0.113.140', pg_temp.fp(1), 'Zz Anna', 'Zz Phone');
   perform pg_temp.right('203.0.113.141', pg_temp.fp(2), 'Zz Boris', 'Zz Tablet');
-  update ses_devices set last_used_at = now() - interval '91 days' where marker_hash = pg_temp.fp(2);
+  perform pg_temp.age(pg_temp.fp(2), 91);
   g := ses_gate('203.0.113.142', pg_temp.fp(1));
   perform ses_settle((g->>'try')::bigint, false, null, null, null);
   assert (select count(*) from ses_devices) = 2, '(k) a wrong settle deletes nothing';
@@ -209,7 +221,7 @@ begin
   perform ses_settle((g->>'try')::bigint, true, 'Zz Anna', 'Zz Phone', null);
   assert (select count(*) from ses_devices) = 1 and (select last_used_at > now() - interval '5 seconds' from ses_devices), '(k) the device in use is kept and refreshed';
   -- an expired fingerprint can be registered again as a new device.
-  update ses_devices set last_used_at = now() - interval '95 days';
+  perform pg_temp.age(pg_temp.fp(1), 95);
   r := pg_temp.right('203.0.113.144', pg_temp.fp(1), 'Zz Anna', 'Zz Phone 2');
   assert (r->>'new_device')::boolean and (select label from ses_devices) = 'Zz Phone 2', '(k) expired fingerprint is registered anew';
 
@@ -228,15 +240,112 @@ begin
   perform ses_record((g->>'try')::bigint, true);
   assert (select ok from auth_attempts where id = (g->>'try')::bigint) and (select count(*) from ses_devices) = 0, 'record: settles right, creates nothing';
 
+  -- (m) at most 8 live devices per creator: the 9th forgets the least recently used one of that person's.
+  delete from auth_attempts; delete from sec_notices; delete from ses_known_addresses; delete from ses_devices;
+  for i in 21..28 loop perform pg_temp.right('203.0.113.' || (100 + i), pg_temp.fp(i), 'Zz Anna', 'Zz Phone ' || i); end loop;
+  perform pg_temp.right('203.0.113.131', pg_temp.fp(31), 'Zz Boris', 'Zz Tablet');
+  for i in 21..28 loop
+    assert ses_device_of(pg_temp.fp(i)) is not null, '(m) device ' || i || ' remembered (8 live)';
+  end loop;
+  perform pg_temp.age(pg_temp.fp(21), 5); perform pg_temp.age(pg_temp.fp(22), 6); perform pg_temp.age(pg_temp.fp(23), 20);
+  assert (select created_by from ses_devices where marker_hash = pg_temp.fp(21)) = 'Zz Anna', '(m) created_by is the person of the sign-in';
+  r := pg_temp.right('203.0.113.140', pg_temp.fp(29), 'Zz Anna', 'Zz Phone 29');
+  assert (r->>'new_device')::boolean, '(m) the 9th device is created';
+  assert ses_device_of(pg_temp.fp(23)) is null and (select forgotten_at is not null from ses_devices where marker_hash = pg_temp.fp(23)), '(m) the least recently used one is forgotten';
+  for i in 21..22 loop assert ses_device_of(pg_temp.fp(i)) is not null, '(m) device ' || i || ' still remembered'; end loop;
+  for i in 24..29 loop assert ses_device_of(pg_temp.fp(i)) is not null, '(m) device ' || i || ' still remembered'; end loop;
+  assert ses_device_of(pg_temp.fp(31)) is not null, '(m) another person''s device untouched';
+  assert (select count(*) from sec_notices where kind = 'new_device' and body like '%Zz Phone 29%') = 1
+     and (select count(*) from sec_notices where body like '%forgot%') = 0, '(m) only the new_device notice, none for the forgetting';
+  -- a null creator is remembered as before.
+  perform pg_temp.right('203.0.113.141', pg_temp.fp(32), null, 'Zz Laptop');
+  assert (select created_by from ses_devices where marker_hash = pg_temp.fp(32)) is null and ses_device_of(pg_temp.fp(32)) is not null, '(m) null creator: remembered';
+
+  -- (n) a device whose creator is switched off or removed is treated as no device, silently.
+  perform pg_temp.right('203.0.113.142', pg_temp.fp(41), 'Zz Cleo', 'Zz Laptop');
+  assert ses_device_of(pg_temp.fp(41)) is not null, '(n) creator active: remembered';
+  update board_users set active = false where name = 'Zz Cleo';
+  assert ses_device_of(pg_temp.fp(41)) is null, '(n) creator switched off: not remembered';
+  g := ses_gate('203.0.113.143', pg_temp.fp(41));
+  assert (g->>'allowed')::boolean and not (g->>'device')::boolean, '(n) gate: no device, no error';
+  g := ses_gate('203.0.113.143');
+  r := ses_settle((g->>'try')::bigint, true, 'Zz Anna', 'Zz Phone', pg_temp.fp(41));
+  assert not (r->>'new_device')::boolean and (select count(*) from ses_devices where marker_hash = pg_temp.fp(41)) = 1, '(n) the listed fingerprint creates nothing new';
+  update board_users set active = true where name = 'Zz Cleo';
+  assert ses_device_of(pg_temp.fp(41)) is not null, '(n) creator switched on again: remembered again';
+  delete from board_users where name = 'Zz Cleo';
+  assert ses_device_of(pg_temp.fp(41)) is null, '(n) creator removed: not remembered';
+
+  -- (o) a device deleted between the gate and the settle: the right sign-in still works, as a sign-in with no device.
+  delete from auth_attempts; delete from sec_notices; delete from ses_devices;
+  perform pg_temp.right('203.0.113.150', pg_temp.fp(51), 'Zz Anna', 'Zz Phone');
+  g := ses_gate('203.0.113.151', pg_temp.fp(51));
+  assert (g->>'device')::boolean, '(o) device remembered at the gate';
+  delete from ses_devices where marker_hash = pg_temp.fp(51);
+  r := ses_settle((g->>'try')::bigint, true, 'Zz Anna', 'Zz Phone', null);
+  assert not (r->>'new_device')::boolean and (select ok and device_id is null from auth_attempts where id = (g->>'try')::bigint), '(o) vanished device, no marker: right, no device, no error';
+  g := ses_gate('203.0.113.151', pg_temp.fp(51));
+  assert not (g->>'device')::boolean, '(o) the device is gone';
+  perform pg_temp.right('203.0.113.152', pg_temp.fp(52), 'Zz Anna', 'Zz Phone');
+  g := ses_gate('203.0.113.153', pg_temp.fp(52));
+  delete from ses_devices where marker_hash = pg_temp.fp(52);
+  r := ses_settle((g->>'try')::bigint, true, 'Zz Anna', 'Zz Phone', pg_temp.fp(53));
+  assert (r->>'new_device')::boolean and (select device_id = (select id from ses_devices where marker_hash = pg_temp.fp(53)) from auth_attempts where id = (g->>'try')::bigint), '(o) vanished device with a fresh marker: new-device sign-in';
+  -- the 90-day delete spares a device that has a try in the last 15 minutes.
+  perform pg_temp.right('203.0.113.154', pg_temp.fp(54), 'Zz Boris', 'Zz Tablet');
+  g := ses_gate('203.0.113.155', pg_temp.fp(54));
+  update ses_devices set last_used_at = now() - interval '91 days' where marker_hash = pg_temp.fp(54);
+  perform pg_temp.right('203.0.113.156', pg_temp.fp(55), 'Zz Anna', 'Zz Phone');
+  assert exists (select 1 from ses_devices where marker_hash = pg_temp.fp(54)), '(o) a device with a recent try is not deleted by another sender''s right settle';
+  r := ses_settle((g->>'try')::bigint, true, 'Zz Boris', 'Zz Tablet', null);
+  assert (select count(*) from ses_device_people where person = 'Zz Boris') = 1, '(o) its own settle then works';
+
+  -- (p) the outside limit lowered while the count is already above it: the settled try still writes the notice, once.
+  delete from auth_attempts; delete from sec_notices; delete from ses_known_addresses;
+  for i in 1..8 loop perform pg_temp.wrong('203.0.113.' || (160 + i)); end loop;
+  g := ses_gate('203.0.113.170');
+  update ses_settings set outside_limit = 5;
+  perform ses_settle((g->>'try')::bigint, false, null, null, null);
+  assert (select count(*) from sec_notices where kind = 'signin_pause_outside') = 1, '(p) lowered limit: one outside notice';
+  perform ses_settle((g->>'try')::bigint, false, null, null, null);
+  assert (select count(*) from sec_notices where kind = 'signin_pause_outside') = 1, '(p) settling again adds none';
+  update ses_settings set outside_limit = 20;
+
+  -- (q) a wrong try with a device leaves the device's last_used_at alone and does not make the address known.
+  delete from auth_attempts; delete from sec_notices; delete from ses_known_addresses; delete from ses_devices;
+  perform pg_temp.right('203.0.113.180', pg_temp.fp(61), 'Zz Anna', 'Zz Phone');
+  update ses_devices set last_used_at = now() - interval '10 days';
+  perform pg_temp.wrong('203.0.113.181', pg_temp.fp(61));
+  assert (select last_used_at < now() - interval '9 days' from ses_devices), '(q) wrong try: last_used_at unchanged';
+  assert not exists (select 1 from ses_known_addresses where ip = '203.0.113.181'), '(q) wrong try: address not known';
+
+  -- (r) wrong DEVICE tries sent from a known address must not use up that address's own allowance.
+  insert into ses_known_addresses(ip, last_ok_at) values ('203.0.113.182', now());
+  for i in 1..5 loop perform pg_temp.wrong('203.0.113.182', pg_temp.fp(61)); end loop;
+  assert not (ses_gate('203.0.113.182', pg_temp.fp(61))->>'allowed')::boolean, '(r) the device is paused';
+  assert (ses_gate('203.0.113.182')->>'allowed')::boolean, '(r) a plain known address is allowed though its device tries were wrong';
+  assert (select count(*) from sec_notices where kind = 'signin_pause_address') = 0, '(r) no address notice';
+
+  -- (s) two devices on one address, each reaching 5 wrong tries: two notices, each naming its own device number.
+  delete from auth_attempts; delete from sec_notices; delete from ses_known_addresses; delete from ses_devices;
+  perform pg_temp.right('203.0.113.190', pg_temp.fp(71), 'Zz Anna', 'Zz Phone');
+  perform pg_temp.right('203.0.113.190', pg_temp.fp(72), 'Zz Boris', 'Zz Tablet');
+  delete from sec_notices;
+  for i in 1..5 loop perform pg_temp.wrong('203.0.113.191', pg_temp.fp(71)); perform pg_temp.wrong('203.0.113.191', pg_temp.fp(72)); end loop;
+  assert (select count(*) from sec_notices where kind = 'signin_pause_device') = 2, '(s) two devices, two notices';
+  assert (select count(distinct body) from sec_notices where kind = 'signin_pause_device') = 2, '(s) the notices differ by device number';
+  assert (select count(*) from sec_notices where body like '%' || pg_temp.fp(71) || '%' or body like '%' || pg_temp.fp(72) || '%') = 0, '(s) no fingerprint in notices';
+
   -- (l) nothing here is open to the public roles.
-  assert not has_function_privilege('anon', 'ses_gate(text,text)', 'execute'), '(l) gate (2) closed to anon';
-  assert not has_function_privilege('authenticated', 'ses_gate(text,text)', 'execute'), '(l) gate (2) closed to signed-in';
-  assert not has_function_privilege('anon', 'ses_settle(bigint,boolean,text,text,text)', 'execute'), '(l) settle closed to anon';
-  assert not has_function_privilege('authenticated', 'ses_settle(bigint,boolean,text,text,text)', 'execute'), '(l) settle closed to signed-in';
-  assert not has_function_privilege('anon', 'ses_device_of(text)', 'execute'), '(l) device_of closed to anon';
-  assert not has_function_privilege('authenticated', 'ses_device_of(text)', 'execute'), '(l) device_of closed to signed-in';
-  assert not has_function_privilege('anon', 'ses_gate(text)', 'execute'), '(l) gate (1) closed to anon';
-  assert not has_function_privilege('anon', 'ses_outside_count(bigint)', 'execute'), '(l) outside_count closed to anon';
+  for i in 1..7 loop
+    declare f text := (array['ses_gate(text)', 'ses_gate(text,text)', 'ses_record(bigint,boolean)',
+                              'ses_settle(bigint,boolean,text,text,text)', 'ses_outside_count(bigint)',
+                              'ses_device_of(text)', 'ses_is_known(text)'])[i];
+    begin
+      assert not has_function_privilege('anon', f, 'execute'), '(l) ' || f || ' closed to anon';
+      assert not has_function_privilege('authenticated', f, 'execute'), '(l) ' || f || ' closed to signed-in';
+    end;
+  end loop;
   assert not has_table_privilege('anon', 'ses_devices', 'select'), '(l) devices closed to anon';
   assert not has_table_privilege('authenticated', 'ses_devices', 'select'), '(l) devices closed to signed-in';
   assert not has_table_privilege('anon', 'ses_device_people', 'select'), '(l) device people closed to anon';

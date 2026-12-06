@@ -21,11 +21,14 @@ create table if not exists public.ses_devices (
   id bigint generated always as identity primary key,
   marker_hash text not null unique,                       -- 64 lower-case hex characters
   label text,                                             -- what the browser looked like when first remembered, at most 60 characters
+  created_by text,                                        -- the person whose right sign-in created it (null: not known)
   name text,                                              -- a name a person may give it later
   first_seen_at timestamptz not null default now(),
   last_used_at timestamptz not null default now(),        -- moves on each right sign-in; 90 unused days = gone
   forgotten_at timestamptz                                -- set when a person asks to forget the device
 );
+-- For a database that already has the table from an earlier run of this file.
+alter table public.ses_devices add column if not exists created_by text;
 alter table public.ses_devices enable row level security;
 revoke all on public.ses_devices from anon, authenticated;
 
@@ -47,7 +50,9 @@ alter table public.ses_settings enable row level security;
 revoke all on public.ses_settings from anon, authenticated;
 insert into public.ses_settings (one) values (true) on conflict do nothing;
 
--- The id of the remembered device with this fingerprint: not forgotten, used in the last 90 days. Otherwise null
+-- The id of the remembered device with this fingerprint: not forgotten, used in the last 90 days, and created by
+-- nobody in particular or by a person who is still active in board_users (a person who left, or was switched off,
+-- takes the devices they created with them). Otherwise null
 -- (also for a null, empty or malformed fingerprint). Upper-case hex is accepted and read as lower case.
 create or replace function public.ses_device_of(p_marker_hash text) returns bigint
 language sql stable security definer set search_path = public as $$
@@ -55,7 +60,9 @@ language sql stable security definer set search_path = public as $$
    where p_marker_hash ~ '^[0-9a-fA-F]{64}$'
      and d.marker_hash = lower(p_marker_hash)
      and d.forgotten_at is null
-     and d.last_used_at > now() - interval '90 days';
+     and d.last_used_at > now() - interval '90 days'
+     and (d.created_by is null
+          or exists (select 1 from public.board_users u where u.name = d.created_by and u.active));
 $$;
 revoke execute on function public.ses_device_of(text) from public, anon, authenticated;
 
@@ -111,12 +118,14 @@ $$;
 revoke execute on function public.ses_gate(text) from public, anon, authenticated;
 
 -- Settles a try that ses_gate let in (as ses_record did), and remembers devices.
--- Wrong: the try stays as stored. The notice is written when it is the 5th wrong try of its device (device try) or the
---   5th from its address / the limit-th from unknown addresses (try with no device), in the window, once.
+-- Wrong: the try stays as stored. The notice is written when the window holds 5 or more wrong tries of its device
+--   (device try) or from its address / the limit or more from unknown addresses (try with no device), and no notice
+--   of that kind (for that device or address) was written in the last 15 minutes.
 -- Right: the try becomes right and its address becomes known. Devices unused for 90 days are deleted first (never the
 --   device of this try). If the try has a device: last_used_at moves and (device, person) is noted. If it has none and
 --   p_new_marker_hash is a 64-hex fingerprint not on the list, a device is created with p_label (cut to 60 characters),
---   the person is attached, the try carries it, and a new_device notice is written (it names the label, never the
+--   the person is attached, the try carries it, the person's other live devices beyond 8 are forgotten (least recently
+--   used first), and a new_device notice is written (it names the label, never the
 --   fingerprint). A fingerprint already on the list (even a forgotten one) is not added again.
 -- → {"new_device": true | false}. An unknown id does nothing; a try already settled as right is never changed.
 create or replace function public.ses_settle(p_try bigint, p_ok boolean, p_person text, p_label text, p_new_marker_hash text)
@@ -126,6 +135,7 @@ declare t public.auth_attempts%rowtype;
         lim int;
         lbl text;
         new_id bigint;
+        msg text;
 begin
   perform pg_advisory_xact_lock(hashtext('ses_record'));
   select * into t from public.auth_attempts where id = p_try;
@@ -138,8 +148,18 @@ begin
       on conflict (ip) do update set last_ok_at = excluded.last_ok_at;
     end if;
 
-    delete from public.ses_devices
-     where last_used_at < now() - interval '90 days' and id is distinct from t.device_id;
+    -- Devices unused for 90 days go, except the device of this try and any device with a try in the last 15 minutes
+    -- (its own sender is between gate and settle right now).
+    delete from public.ses_devices d
+     where d.last_used_at < now() - interval '90 days' and d.id is distinct from t.device_id
+       and not exists (select 1 from public.auth_attempts a
+                        where a.device_id = d.id and a.created_at > now() - interval '15 minutes');
+
+    -- The device of this try may be gone since the gate: then this is a sign-in with no device.
+    if t.device_id is not null and not exists (select 1 from public.ses_devices where id = t.device_id) then
+      update public.auth_attempts set device_id = null where id = p_try;
+      t.device_id := null;
+    end if;
 
     if t.device_id is not null then
       update public.ses_devices set last_used_at = now() where id = t.device_id;
@@ -152,9 +172,21 @@ begin
 
     if p_new_marker_hash ~ '^[0-9a-fA-F]{64}$' then
       lbl := left(btrim(coalesce(p_label, '')), 60);
-      insert into public.ses_devices (marker_hash, label) values (lower(p_new_marker_hash), nullif(lbl, ''))
+      insert into public.ses_devices (marker_hash, label, created_by)
+      values (lower(p_new_marker_hash), nullif(lbl, ''), nullif(p_person, ''))
       on conflict (marker_hash) do nothing returning id into new_id;
       if new_id is not null then
+        -- At most 8 live devices per creator: the least recently used of the others is forgotten.
+        if nullif(p_person, '') is not null then
+          update public.ses_devices set forgotten_at = now()
+           where id in (select id from public.ses_devices
+                         where created_by = p_person and forgotten_at is null and id <> new_id
+                           and last_used_at > now() - interval '90 days'
+                         order by last_used_at, id
+                         limit greatest((select count(*) from public.ses_devices
+                                          where created_by = p_person and forgotten_at is null
+                                            and last_used_at > now() - interval '90 days') - 8, 0));
+        end if;
         if nullif(p_person, '') is not null then
           insert into public.ses_device_people (device_id, person, last_at) values (new_id, p_person, now());
         end if;
@@ -169,21 +201,22 @@ begin
 
   if t.device_id is not null then
     -- A try with a device is judged by its device only: no address or outside notice.
-    -- Same try settled twice: a device notice written for this address after the try was let in is not repeated.
+    -- The body carries the device's number (never its fingerprint), so two devices on one address each get a notice
+    -- and the same device is told about once in 15 minutes.
+    msg := '5 wrong passcodes on one remembered device (#' || t.device_id || '); that device is paused for 15 minutes.';
     if (select count(*) from public.auth_attempts
          where device_id = t.device_id and not ok and id <= t.id
-           and created_at > now() - interval '15 minutes') = 5
+           and created_at > now() - interval '15 minutes') >= 5
        and not exists (select 1 from public.sec_notices
-                        where kind = 'signin_pause_device' and ip is not distinct from t.ip and created_at >= t.created_at) then
-      perform public.sec_notice('signin_pause_device',
-        '5 wrong passcodes on one remembered device; that device is paused for 15 minutes.', t.ip, null);
+                        where kind = 'signin_pause_device' and body = msg and created_at > now() - interval '15 minutes') then
+      perform public.sec_notice('signin_pause_device', msg, t.ip, null);
     end if;
     return jsonb_build_object('new_device', false);
   end if;
 
   if t.ip <> 'unknown' and (select count(*) from public.auth_attempts
                              where ip = t.ip and device_id is null and not ok and id <= t.id
-                               and created_at > now() - interval '15 minutes') = 5
+                               and created_at > now() - interval '15 minutes') >= 5
      and not exists (select 1 from public.sec_notices
                       where kind = 'signin_pause_address' and ip = t.ip and created_at > now() - interval '15 minutes') then
     perform public.sec_notice('signin_pause_address',
@@ -191,7 +224,7 @@ begin
   end if;
   select outside_limit into lim from public.ses_settings;
   lim := coalesce(lim, 20);
-  if not public.ses_is_known(t.ip) and public.ses_outside_count(t.id) = lim
+  if not public.ses_is_known(t.ip) and public.ses_outside_count(t.id) >= lim
      and not exists (select 1 from public.sec_notices
                       where kind = 'signin_pause_outside' and created_at > now() - interval '15 minutes') then
     perform public.sec_notice('signin_pause_outside',
