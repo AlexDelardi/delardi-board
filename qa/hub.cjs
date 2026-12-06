@@ -904,14 +904,19 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
   });
 
   await run("menu", async () => {
+    // the list is the registry (ui/registry.json); this stand-in session has only the old keys (sales, stock, perf): the alias entries answer
+    const REG = JSON.parse(fs.readFileSync(path.join(ROOT, "ui/registry.json"), "utf8"));
+    const regJs = fs.readFileSync(path.join(ROOT, "ui/registry.js"), "utf8").replace("/*__KIT_REGISTRY__*/[]", JSON.stringify(REG));
     const w = world();
     const { ctx, page } = await open(browser, w, "blank.html", { seed: seed(w, "rep") });
-    await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\n" + fs.readFileSync(path.join(ROOT, "ui/tools.js"), "utf8") + "\nwindow.__menu = (id, lang) => { const m = kitToolsMenu(id, lang); return [...m.querySelectorAll('li > *')].map((n) => n.tagName + ':' + n.textContent + (n.getAttribute('aria-disabled') ? ':off' : '') + (n.getAttribute('aria-current') ? ':here' : '')).join('|'); };" });
+    await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\n" + regJs + "\n" + fs.readFileSync(path.join(ROOT, "ui/tools.js"), "utf8") + "\nwindow.__menu = (id, lang) => { const m = kitToolsMenu(id, lang); return [...m.querySelectorAll('li > *')].map((n) => n.tagName + ':' + n.textContent + (n.getAttribute('aria-disabled') ? ':off' : '') + (n.getAttribute('aria-current') ? ':here' : '')).join('|'); };" });
+    const off = { inventory: 1, performance: 1 };   // the rep's rights: stock and perf are false, access is false
+    const want = (here) => REG.filter((t) => t.id !== "access").map((t) => (t.id === here ? "SPAN:" : off[t.id] ? "SPAN:" : "A:") + t.short.en + (t.id === here ? ":here" : off[t.id] ? ":off" : "")).join("|");
     const m = await page.evaluate(() => window.__menu("sales", "en"));
-    check("Tools menu: tools without access are listed, greyed, and are not links", m === "SPAN:Sales:here|SPAN:Stock:off|A:Clients|A:Catalogue|A:Tasks|SPAN:Performance:off", m);
+    check("Tools menu: tools without access are listed, greyed, and are not links; Access (hidden without the right) is not listed", m === want("registry"), m);
     await page.evaluate(() => localStorage.removeItem("delardi_session"));
     const m2 = await page.evaluate(() => window.__menu("sales", "en"));
-    check("Tools menu: with no shared session every tool is a link, as before", m2 === "SPAN:Sales:here|A:Stock|A:Clients|A:Catalogue|A:Tasks|A:Performance", m2);
+    check("Tools menu: with no shared session every tool is a link, as before", m2 === REG.map((t) => (t.id === "registry" ? "SPAN:" : "A:") + t.short.en + (t.id === "registry" ? ":here" : "")).join("|"), m2);
     await ctx.close();
   });
 

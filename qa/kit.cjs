@@ -72,13 +72,109 @@ ok(z('.toast') > z('.modal-wrap') && z('.modal-wrap') > z('.panel-wrap'), '.toas
 ok(/\[aria-current=["']?page["']?\]/.test(kc), 'aria-current page style');
 ok(/\[aria-invalid=["']?true["']?\]/.test(kc), 'aria-invalid style');
 ok(exists('ui/tools.js'), 'ui/tools.js exists');
-// tools.js in a minimal sandbox
-const sandbox = { document: { createElement: () => ({}), addEventListener() {}, removeEventListener() {} } };
-vm.createContext(sandbox);
-vm.runInContext(read('ui/tools.js') + '\n;this.__T = typeof KIT_TOOLS !== "undefined" ? KIT_TOOLS : null; this.__F = typeof kitToolsMenu; this.__C = typeof kitCloseMenus; this.__G = typeof kitGuardLink;', sandbox);
-ok(Array.isArray(sandbox.__T) && sandbox.__T.length === 6, 'KIT_TOOLS has 6 entries');
-ok(sandbox.__T.map(t => t.id).join() === 'sales,stock,crm,catalogue,tasks,perf', 'KIT_TOOLS ids: the retired Board is not offered');
-ok(sandbox.__T.every(t => t.href && t.en && t.ru), 'KIT_TOOLS fields');
+// The tool list: ui/registry.json is what hub_registry() returns (qa/registry-parity.sh compares them); the kit reads it.
+const REG = JSON.parse(read('ui/registry.json'));
+ok(Array.isArray(REG) && REG.length === 7, 'ui/registry.json has 7 entries');
+ok(REG.map(t => t.id).join() === 'registry,inventory,crm,catalogue,tasks,performance,access', 'registry ids, in order');
+ok(REG.every(t => t.name && t.name.en && t.name.ru && t.short && t.short.en && t.short.ru && t.desc && t.art && /^(grey|hide)$/.test(t.no_right) && Array.isArray(t.aliases)), 'registry entry fields');
+ok(exists('ui/registry.js') && exists('ui/inline_registry.py'), 'ui/registry.js and ui/inline_registry.py exist');
+const regSrc = read('ui/registry.js');
+ok(regSrc.split('/*__KIT_REGISTRY__*/[]').length === 2, 'the registry marker appears exactly once in ui/registry.js');
+const builtIn = regSrc.replace('/*__KIT_REGISTRY__*/[]', JSON.stringify(REG));
+// A tiny page: enough for kitToolsMenu to build its element and for the tests to read it.
+class El {
+  constructor(tag) { this.tagName = tag.toUpperCase(); this.attrs = {}; this.kids = []; this.textContent = ''; this.hidden = false; this.className = ''; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  appendChild(c) { this.kids.push(c); return c; }
+  addEventListener() {}
+  contains() { return false; }
+}
+function world(stored) {
+  const store = {};
+  if (stored !== undefined) store.delardi_session = JSON.stringify(stored);
+  const box = {
+    document: { createElement: t => new El(t), addEventListener() {}, removeEventListener() {} },
+    localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
+    window: { matchMedia: () => ({ matches: false }), addEventListener() {}, location: {} },
+    location: { hash: '' }, fetch: () => Promise.reject(new Error('no network')), console,
+  };
+  box.store = store;
+  vm.createContext(box);
+  vm.runInContext(read('ui/hub.js') + '\n' + builtIn + '\n' + read('ui/tools.js'), box);
+  box.run = code => vm.runInContext(code, box);
+  box.menu = (cur, lang) => {
+    const w = box.run('kitToolsMenu(' + JSON.stringify(cur) + ', ' + JSON.stringify(lang || 'en') + ')');
+    return w.kids[1].kids.map(li => li.kids[0]);
+  };
+  return box;
+}
+const session = extra => Object.assign({ token: 't', name: 'ZzTest', expires_at: new Date(Date.now() + 3600000).toISOString(), tools: {} }, extra || {});
+const ids = w => w.run('kitTools().map(t => t.id).join()');
+let w = world();
+ok(w.run('typeof KIT_TOOLS') === 'undefined' && !/KIT_TOOLS/.test(read('ui/tools.js')), 'KIT_TOOLS (the hand-written list) is gone');
+ok(ids(w) === REG.map(t => t.id).join(), 'no session: kitTools() has the 7 built-in entries');
+w = world(session({ tools: { sales: true, stock: true } }));
+ok(ids(w) === REG.map(t => t.id).join(), 'a session stored before go-live (no registry): the 7 built-in entries');
+w = world(session({ registry: [] }));
+ok(ids(w) === REG.map(t => t.id).join(), 'an empty stored registry: the built-in entries');
+const eighth = { id: 'zzextra', aliases: [], name: { en: 'Zz Extra Tool', ru: 'Зз Доп' }, short: { en: 'ZzExtra', ru: 'ЗзДоп' }, desc: { en: 'd', ru: 'д' }, art: 'x.webp', no_right: 'grey' };
+w = world(session({ registry: REG.concat([eighth]) }));
+ok(ids(w).split(',').length === 8, 'a stored registry of 8 entries: 8 tools');
+let m = w.menu('registry', 'en');
+ok(m.length === 8 && m[7].textContent === 'ZzExtra' && m[7].getAttribute('href') === '../zzextra/', 'the eighth tool is in the menu by its short name, with no rebuild');
+ok(w.menu('registry', 'ru')[7].textContent === 'ЗзДоп', 'the eighth tool in Russian');
+w = world(session({ registry: REG.filter(t => t.id !== 'crm') }));
+ok(!ids(w).split(',').includes('crm') && !w.menu('registry').some(n => n.textContent === 'CRM'), 'an entry missing from the stored list is not in the menu');
+ok(w.run('kitTool("crm")') === null, 'kitTool of an entry missing from the stored list is null');
+w = world();
+ok(w.run('kitTool("sales").id') === 'registry' && w.run('kitTool("registry").id') === 'registry', "kitTool('sales').id is 'registry'");
+ok(w.run('kitTool("perf").id') === 'performance' && w.run('kitTool("nope")') === null && w.run('kitTool("")') === null && w.run('kitTool(undefined)') === null, 'kitTool: alias, unknown, empty, missing');
+ok(w.run("kitToolName('perf', 'ru', true)") === 'Панель показателей', "kitToolName('perf', 'ru', true)");
+ok(w.run("kitToolName('perf', 'ru')") === 'Показатели' && w.run("kitToolName('tasks', 'en')") === 'Tasks' && w.run("kitToolName('tasks', 'en', true)") === 'Task Manager', 'kitToolName short and full');
+ok(w.run("kitToolName('nope', 'en')") === 'nope' && w.run("kitToolName('nope', 'ru', true)") === 'nope', 'kitToolName of an unknown label is the label');
+ok(w.run("kitToolHref('stock', '#/x')") === '../inventory/#/x', "kitToolHref('stock', '#/x')");
+ok(w.run("kitToolHref('crm')") === '../crm/' && w.run("kitToolHref('crm', '', './')") === './crm/' && w.run("kitToolHref('nope')") === null, 'kitToolHref: default base, base given, unknown');
+for (const t of REG) {
+  ok(w.run('kitToolName(' + JSON.stringify(t.id) + ", 'en', true)") === t.name.en && w.run('kitToolName(' + JSON.stringify(t.id) + ", 'ru')") === t.short.ru, 'names of ' + t.id + ' are those of the registry');
+  for (const a of t.aliases) ok(w.run('kitTool(' + JSON.stringify(a) + ').id') === t.id, 'alias ' + a + ' of ' + t.id);
+}
+// The menu
+w = world();
+m = w.menu('sales', 'en');
+ok(m.map(n => n.textContent).join('|') === REG.map(t => t.short.en).join('|'), 'the menu lists every tool by its short name (no session)');
+ok(m[0].getAttribute('aria-current') === 'page' && m[0].tagName === 'SPAN' && m.slice(1).every(n => n.tagName === 'A'), 'the current tool (by its old label) is not a link; the others are');
+ok(m[1].getAttribute('href') === '../inventory/', 'menu links use the id');
+ok(w.menu('performance', 'ru').map(n => n.textContent).join('|') === REG.map(t => t.short.ru).join('|'), 'the menu in Russian');
+const lookAt = tools => { const ww = world(session({ tools })); return ww.menu('registry', 'en'); };
+m = lookAt({ registry: true, inventory: true, crm: true, catalogue: true, tasks: true, performance: true, access: true });
+ok(m.some(n => n.textContent === 'Access' && n.tagName === 'A'), 'the menu lists Access for a person with the right');
+m = lookAt({ registry: true, inventory: true, crm: true, catalogue: true, tasks: true, performance: true, access: false });
+ok(!m.some(n => n.textContent === 'Access') && m.length === 6, 'the menu does not list Access at all without the right (no_right: hide)');
+m = lookAt({ registry: true, inventory: false, crm: true, catalogue: true, tasks: true, performance: false, access: false });
+const grey = m.filter(n => n.getAttribute('aria-disabled'));
+ok(grey.map(n => n.textContent).join() === 'Inventory,Performance' && grey.every(n => n.tagName === 'SPAN' && n.getAttribute('href') === null), 'a greyed entry is listed, is not a link');
+m = lookAt({ sales: true, stock: false, perf: false, crm: true });
+ok(m.find(n => n.textContent === 'Inventory').getAttribute('aria-disabled') && m.find(n => n.textContent === 'Performance').getAttribute('aria-disabled'), 'a session stored before go-live (old keys only) greys by the alias entries');
+// kitHubAllowed through aliases
+w = world(session({ tools: { stock: false, sales: true } }));
+ok(w.run("kitHubAllowed('inventory')") === false && w.run("kitHubAllowed('stock')") === false && w.run("kitHubAllowed('registry')") === true && w.run("kitHubAllowed('sales')") === true, 'kitHubAllowed falls back to the alias entries');
+w = world(session({ tools: { inventory: true, stock: false } }));
+ok(w.run("kitHubAllowed('stock')") === true, 'kitHubAllowed: the id entry wins over the alias entry');
+ok(w.run("kitHubAllowed('crm')") === true && w.run("kitHubAllowed('zzunknown')") === true, 'kitHubAllowed: no entry at all counts as yes');
+// hub.js: labels resolved to the id
+w = world();
+ok(w.run("kitHubNext('sales')").startsWith('next=registry') && w.run("kitHubNext('perf', 'idle')") === 'next=performance&why=idle' && w.run("kitHubNext('access')") === 'next=access', "kitHubNext('sales') starts with next=registry");
+w = world(session({ registry: REG, tools: { crm: true } }));
+w.run("kitHubWrite({ token: 't2', name: 'ZzTest', expires_at: '2099-01-01T00:00:00Z', tools: { crm: true } })");
+ok(JSON.parse(w.store.delardi_session).registry.length === 7 && JSON.parse(w.store.delardi_session).token === 't2', 'kitHubWrite keeps the stored registry when the new session has none');
+w.run("kitHubWrite({ token: 't3', name: 'ZzTest', expires_at: '2099-01-01T00:00:00Z', tools: {}, registry: [" + JSON.stringify(eighth) + "] })");
+ok(JSON.parse(w.store.delardi_session).registry.length === 1, 'kitHubWrite stores a new registry when it is given');
+w = world();
+w.run("kitHubWrite({ token: 't4', name: 'ZzTest', expires_at: '2099-01-01T00:00:00Z', tools: {} })");
+ok(!('registry' in JSON.parse(w.store.delardi_session)) || JSON.parse(w.store.delardi_session).registry === undefined, 'no registry given and none stored: none is invented');
+const sandbox = world();
+sandbox.__F = sandbox.run('typeof kitToolsMenu'); sandbox.__C = sandbox.run('typeof kitCloseMenus'); sandbox.__G = sandbox.run('typeof kitGuardLink');
 ok(sandbox.__F === 'function', 'kitToolsMenu is a function');
 ok(/\nfunction kitPhoneMenu\(items, lang, onClose\) \{/.test(read('ui/tools.js')), 'kitPhoneMenu(items, lang, onClose) is in the kit');
 ok(/\.head-panel \{[^}]*right: 0;[^}]*\}/.test(read('ui/kit.css')) && !/\.top\.phone\.open/.test(read('ui/kit.css')), 'the phone menu is a panel on the right edge; the header does not move when it opens');

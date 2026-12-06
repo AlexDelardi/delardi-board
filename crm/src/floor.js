@@ -304,7 +304,7 @@ function renderNav() {
       el("div", { class: "nav-row static" }, [el("span", { text: tr("Language") }), langSwitch()]),
       navRow(tr(S.discreet ? "Show amounts" : "Hide amounts"), false, toggleDiscreet, eyeIcon(S.discreet)),
       // the other tools, as the tool switcher lists them on a wider screen
-      ...KIT_TOOLS.filter((t) => t.id !== "crm").map((t) => el("a", { class: "nav-row", href: t.href }, [el("span", { text: LANG === "ru" ? t.ru : t.en })])),
+      ...kitTools().filter((t) => t.id !== "crm" && (t.no_right !== "hide" || kitHubAllowed(t.id))).map((t) => el("a", { class: "nav-row", href: kitToolHref(t.id) }, [el("span", { text: kitToolName(t.id, LANG === "ru" ? "ru" : "en") })])),
       el("a", { class: "nav-row", href: "../" }, [el("span", { text: tr("All tools") })]),
     ]),
   ]));

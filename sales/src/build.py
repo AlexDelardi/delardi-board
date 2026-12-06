@@ -19,9 +19,15 @@ assert t.count('/*__KIT_CSS__*/') == 1, 'the kit marker must appear exactly once
 t = t.replace('/*__KIT_CSS__*/', (KIT / 'kit.css').read_text(encoding='utf-8'))
 # In this order, before the init marker. The later ones arrive with Task 8;
 # whatever is not there yet is skipped, and the build says so.
-MODULES = ['../../ui/hub.js', '../../ui/tools.js', '../../ui/season.js', 'sale.js', 'pay.js', 'crmshim.js', '../../crm/src/addclient.js', 'client.js', 'tickets.js', 'admin.js']
+# the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js and before tools.js
+sys.path.insert(0, str(KIT))
+from inline_registry import registry_js
+MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/tools.js', '../../ui/season.js', 'sale.js', 'pay.js', 'crmshim.js', '../../crm/src/addclient.js', 'client.js', 'tickets.js', 'admin.js']
 parts = []
 for m in MODULES:
+    if m == '../../ui/registry.js':
+        parts.append(registry_js())
+        continue
     f = (HERE / m).resolve()
     if not f.exists():
         assert 'ui/' not in m, m + ' is required'

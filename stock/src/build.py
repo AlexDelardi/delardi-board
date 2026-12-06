@@ -20,9 +20,15 @@ t = t.replace('/*__KIT_CSS__*/', (KIT / 'kit.css').read_text(encoding='utf-8'))
 # In this order, before the init marker. piece.js (Task 4), review.js (Task 5)
 # and export.js (Task 6) arrive later; whatever is not there yet is skipped.
 # ui/xlsx.js (the kit's workbook writer) goes in just before export.js.
-MODULES = ['../../ui/hub.js', '../../ui/tools.js', '../../ui/season.js', 'list.js', 'listx.js', 'piece.js', 'editor.js', 'photos.js', 'more.js', 'review.js', 'diffs.js', '../../ui/xlsx.js', 'export.js', '../../ui/xlsxread.js', 'import.js']
+# the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js and before tools.js
+sys.path.insert(0, str(KIT))
+from inline_registry import registry_js
+MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/tools.js', '../../ui/season.js', 'list.js', 'listx.js', 'piece.js', 'editor.js', 'photos.js', 'more.js', 'review.js', 'diffs.js', '../../ui/xlsx.js', 'export.js', '../../ui/xlsxread.js', 'import.js']
 parts = []
 for m in MODULES:
+    if m == '../../ui/registry.js':
+        parts.append(registry_js())
+        continue
     f = (HERE / m).resolve()
     if not f.exists():
         assert 'ui/' not in m and m not in ('list.js', 'export.js'), m + ' is required'

@@ -71,6 +71,8 @@ sql_all() {
   return $rc
 }
 run "sql ($(ls db/tests/*.sql | wc -l | tr -d ' ') files)" sql_all
+# the kit's built-in tool list must equal what the (just rebuilt) local database returns
+run "qa/registry-parity.sh" qa/registry-parity.sh
 
 # The tools are found from their build scripts (<tool>/src/build.py), so a new tool is never forgotten.
 for b in */src/build.py; do

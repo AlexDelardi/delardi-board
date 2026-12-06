@@ -25,7 +25,7 @@ Lowest to highest: header `.kit-head` (50), its menu (60), `.panel-wrap` (100), 
 
 ## JS
 
-`KIT_TOOLS` lists the tools (Sales, Stock, Clients, Catalogue, Tasks, Performance). `kitToolsMenu(currentId, lang, opts)` returns an element (`data-kit-menu`) holding a "Tools" / "Инструменты" button and a `.kit-menu` list; the current tool is shown as `aria-current="page"` and is not a link. Escape and an outside click close it. A tool calls `kitCloseMenus()` on lock (closes every open kit menu and removes its document listeners) and then removes the element. The menu is a plain disclosure (`aria-expanded`, a list of links) and also closes when focus leaves it.
+The tools come from the registry (see below), not from a list in `tools.js`. `kitToolsMenu(currentLabel, lang, opts)` (the tool's id or an older label) lists `kitTools()` by short name and returns an element (`data-kit-menu`) holding a "Tools" / "Инструменты" button and a `.kit-menu` list; the current tool is shown as `aria-current="page"` and is not a link; a tool the person may not open is greyed (`aria-disabled`, not a link), or left out when its `no_right` is `hide`. Escape and an outside click close it. A tool calls `kitCloseMenus()` on lock (closes every open kit menu and removes its document listeners) and then removes the element. The menu is a plain disclosure (`aria-expanded`, a list of links) and also closes when focus leaves it.
 
 Leaving the page can ask first. `opts.beforeLeave(href)` (optional) returns a Promise: `true` follows the link, `false` stays. The menu calls it before any tool link is followed; `kitGuardLink(a, beforeLeave)` does the same for any other link (the `.kit-brand` wordmark). A modified click (Ctrl/Cmd, a new tab) is left alone. The kit does not know what a tool keeps on screen: the tool decides. Sales asks with its confirm dialog when the sale on screen has lines ("Leave the till?" / «Уйти из кассы?»).
 
@@ -43,7 +43,7 @@ A real .xlsx (a stored ZIP of six small XML parts, no library), for a tool that 
 
 ## Inlining from a `build.py`
 
-Replace the `/*__KIT_CSS__*/` marker in the template's `<style>` with the contents of `ui/kit.css`, and prepend `ui/tools.js` to the tool's JS modules; a tool that exports to Excel also inlines `ui/xlsx.js` (required: fail the build if it is missing).
+Replace the `/*__KIT_CSS__*/` marker in the template's `<style>` with the contents of `ui/kit.css`, and prepend `ui/hub.js`, then `registry_js()` from `ui/inline_registry.py` (the tool list), then `ui/tools.js` to the tool's JS modules; a tool that exports to Excel also inlines `ui/xlsx.js` (required: fail the build if it is missing).
 
 ## Not yet
 
@@ -59,3 +59,13 @@ One passcode on the home page gives one session that every tool's API accepts (`
 - The session only says who the person is. What they may do is decided by each API from `board_users` on every request, as before.
 - The tools have no passcode card and no `unlock` call any more. `window.__HUB_OFF = true` (tests only) switches `hub.js` off; a tool's tests then start it from a session seeded in the tab, and a locked tool draws nothing.
 - Tests: `node qa/hub.cjs` (home page, every tool's handover, the Tools menu), `node home/qa/api.test.cjs`, `db/dev/run_sql_tests.sh hub_`.
+
+## The tool list (`registry.js`)
+
+The database's tool table is the master of which tools exist, their names and descriptions. `hub_registry()` returns it (an ordered array: `{ id, aliases, name{en,ru}, short{en,ru}, desc{en,ru}, art, no_right }`), and the sign-in service sends it as `registry` in its `unlock` and `me` answers. `hub.js` keeps it in the stored session (`{ token, name, expires_at, tools, registry }`; `kitHubWrite` keeps the stored one when the new session carries none).
+
+`ui/registry.js` is inlined after `hub.js` and before `tools.js` (every `build.py` calls `registry_js()` from `ui/inline_registry.py`; `python3 ui/inline_hub.py` does the same for the home page). It holds a built-in copy of the list, put in where the marker `/*__KIT_REGISTRY__*/[]` stands from `ui/registry.json`, which must equal `hub_registry()` exactly (`qa/registry-parity.sh` checks it against the local database; after changing the table, copy the new answer into `ui/registry.json` and rebuild every page).
+
+- `kitTools()`: the list stored with the session when it is a non-empty array, else the built-in copy. A tool added in the database shows in every menu without a rebuild, once the person signs in again.
+- `kitTool(label)`: the entry whose id or alias is `label`, or `null`. `kitToolName(label, lang, full)`: short name (full name when `full`) in `'en'` / `'ru'`; the label itself when unknown. `kitToolHref(label, rest, base)`: `base + id + '/' + (rest || '')`, `base` default `'../'`; `null` when unknown.
+- Older labels (`sales`, `stock`, `perf`) are aliases: `kitHubAdopt`, `kitHubGate`, `kitHubNext` and `kitHubAllowed` resolve the label to the id first. `kitHubAllowed` reads the session's `tools` map under the id, then under the aliases (a session stored before go-live has only the old keys), and counts the tool as allowed when there is no entry at all.
