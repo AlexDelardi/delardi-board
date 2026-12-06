@@ -560,9 +560,9 @@ const settle = (page) => page.waitForTimeout(150);
     const mb = await page.$eval(".top .kit-menu", (m) => { const r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.height > 200; });
     ok(mb, "the tools list opens inside the screen");
     await page.keyboard.press("Escape");
-    ok(await page.title() === "Catalogue" && (await page.textContent(".top .brand .words .title")) === "Catalogue", "the tab title and the top bar name the tool from the registry");
+    ok(await page.title() === "Delardi Catalogue" && (await page.textContent(".top .brand .words .title")) === "Catalogue", "the tab title and the top bar name the tool from the registry");
     await page.evaluate(() => setLang("ru"));
-    ok(await page.title() === "Каталог" && (await page.textContent(".top .brand .words .title")) === "Каталог", "Russian: the tab title and the top bar follow the language");
+    ok(await page.title() === "Delardi Каталог" && (await page.textContent(".top .brand .words .title")) === "Каталог", "Russian: the tab title and the top bar follow the language");
     await page.evaluate(() => setLang("en"));
     ok(!(await page.$(".top .kit-menu")) || !(await page.isVisible(".top .kit-menu")), "Escape closes the tools list");
 

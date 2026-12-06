@@ -1042,7 +1042,7 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 function renderAll() {
   const app = $("#app");
   document.documentElement.lang = LANG;
-  document.title = toolName(true);
+  document.title = "Delardi " + toolName(true);
   if (S.locked) return;                            // nothing behind the gate
   const r = route();
   kitCloseMenus();

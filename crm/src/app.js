@@ -1781,7 +1781,7 @@ function renderAll() {
   if (S.exp) renderExport();                       // and so does the download dialog
   const app = $("#app");
   document.documentElement.lang = LANG;
-  document.title = toolName(true);
+  document.title = "Delardi " + toolName(true);
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
   app.setAttribute("aria-hidden", S.locked ? "true" : "false");

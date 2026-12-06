@@ -536,7 +536,7 @@ async function loadFacets() {
 function renderAll() {
   const app = $("#app");
   document.documentElement.lang = LANG;
-  document.title = toolName(true);
+  document.title = "Delardi " + toolName(true);
   if (S.locked && !S.facets) return;               // nothing behind the gate before a passcode
   const r = route();
   kitCloseMenus();                                 // the header is redrawn: no open menu is left listening

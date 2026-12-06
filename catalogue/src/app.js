@@ -539,7 +539,7 @@ const TOOL_ID = "catalogue";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function render() {
   document.documentElement.lang = LANG;
-  document.title = toolName(true);
+  document.title = "Delardi " + toolName(true);
   const app = $("#app");
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";

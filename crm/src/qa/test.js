@@ -799,7 +799,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
       radius: [...document.querySelectorAll(".btn, .stat, input, .toolbar")].every((n) => getComputedStyle(n).borderTopLeftRadius === "0px"),
       shadow: [...document.querySelectorAll(".btn, .stat, .list-wrap")].every((n) => getComputedStyle(n).boxShadow === "none"),
       tab: cs('.view-tab[aria-current="page"]').borderBottomColor }; });
-    check("design: the shared navy header with the tool name and the tool switcher", h.head === "rgb(0, 26, 74)" && h.tool === "CRM" && h.title === "CRM" && h.tools && !h.board, JSON.stringify(h));
+    check("design: the shared navy header with the tool name and the tool switcher", h.head === "rgb(0, 26, 74)" && h.tool === "CRM" && h.title === "Delardi CRM" && h.tools && !h.board, JSON.stringify(h));
     check("design: one look, even on a device set to dark", h.theme === "light" && h.body === "rgb(255, 255, 255)" && !h.themeBtn, JSON.stringify(h));
     check("design: square corners, no shadows, navy underline on the tab in use", h.radius && h.shadow && h.tab === "rgb(8, 41, 102)", JSON.stringify(h));
     await page.click(".kit-head .kit-tool-wrap > button");
@@ -807,7 +807,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
     check("design: the switcher lists the tools, this one marked", items === "Registry|Inventory|CRM|Catalogue|Tasks|Performance|Access" && (await page.$('.kit-menu [aria-current="page"]')) !== null, items);
     await page.keyboard.press("Escape");
     await page.evaluate(() => setLang("ru"));
-    check("design: Russian, Клиенты in the bar and the tab", (await page.textContent(".kit-head .kit-tool")) === "Клиенты" && await page.title() === "Клиенты", await page.title());
+    check("design: Russian, Клиенты in the bar and the tab", (await page.textContent(".kit-head .kit-tool")) === "Клиенты" && await page.title() === "Delardi Клиенты", await page.title());
     await page.evaluate(() => setLang("en"));
     check("design: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();

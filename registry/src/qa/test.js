@@ -605,15 +605,15 @@ async function shot(page, name) {
         h.querySelector("a.kit-brand").getAttribute("href") === "../" && h.querySelector(".kit-tool").textContent === "Cash Registry" &&
         h.querySelector(".kit-staff").textContent === S.name && S.name === "Till Manager";
     }));
-    check("name: the tab title is the full name, the top bar the full name at 1024 px", await page.title() === "Cash Registry" && (await page.textContent(".kit-tool")) === "Cash Registry");
+    check("name: the tab title is the full name, the top bar the full name at 1024 px", await page.title() === "Delardi Cash Registry" && (await page.textContent(".kit-tool")) === "Cash Registry");
     check("name: the nav is named by the registry", (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Cash Registry");
     await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(100);
     check("name: the short name on a phone (390 px)", (await page.textContent(".kit-tool")) === "Registry");
     await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(100);
     await page.evaluate(() => setLang("ru"));
-    check("name: Russian, the full name in the bar and the tab", (await page.textContent(".kit-tool")) === "Касса" && await page.title() === "Касса", await page.title());
+    check("name: Russian, the full name in the bar and the tab", (await page.textContent(".kit-tool")) === "Касса" && await page.title() === "Delardi Касса", await page.title());
     await page.evaluate(() => setLang("en"));
-    check("name: back to English, the tab follows", await page.title() === "Cash Registry");
+    check("name: back to English, the tab follows", await page.title() === "Delardi Cash Registry");
     check("kit: tabs are kit tabs, New sale current", norm(await page.textContent(".kit-tabs .kit-tab[aria-current=page]")) === "New sale");
     check("kit: the training band is a kit band", await page.evaluate(() => {
       const b = document.querySelector(".band.training-band");

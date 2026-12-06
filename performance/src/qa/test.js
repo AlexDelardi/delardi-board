@@ -121,7 +121,7 @@ async function shot(page, name, full) {
     check("gate: asks span then the month, nothing else", mock.calls.map((c) => c.action).join() === "ping,span,month", mock.calls.map((c) => c.action).join());
     check("header: tool name, tabs, picker, who is in", norm(await page.textContent(".kit-head")).includes("Performance") && (await page.$$eval(".kit-tab", (ns) => ns.map((n) => n.textContent.trim()))).join("|") === "Month|Year|Brands|Incentive|Inputs"
       && norm(await page.textContent(".kit-staff")) === "Demo Director" && !!(await page.$("#month-select")));
-    check("name: the top bar and the tab say Performance Dashboard, the nav is named by it", (await page.textContent(".kit-tool")) === "Performance Dashboard" && await page.title() === "Performance Dashboard" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Performance Dashboard");
+    check("name: the top bar and the tab say Performance Dashboard, the nav is named by it", (await page.textContent(".kit-tool")) === "Performance Dashboard" && await page.title() === "Delardi Performance Dashboard" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Performance Dashboard");
     await page.click(".kit-head [data-kit-menu] > button");
     check("name: the Tools menu lists the registry's tools, this one marked", JSON.stringify(await page.$$eval(".kit-head .kit-menu li", (ls) => ls.map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Access"])
       && (await page.textContent('.kit-head .kit-menu [aria-current="page"]')).trim() === "Performance");
@@ -130,7 +130,7 @@ async function shot(page, name, full) {
     check("name: the short name on a phone (390 px)", (await page.textContent(".kit-tool")) === "Performance");
     await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(150);
     await page.evaluate(() => setLang("ru"));
-    check("name: Russian, Панель показателей in the bar and the tab", (await page.textContent(".kit-tool")) === "Панель показателей" && await page.title() === "Панель показателей", await page.title());
+    check("name: Russian, Панель показателей in the bar and the tab", (await page.textContent(".kit-tool")) === "Панель показателей" && await page.title() === "Delardi Панель показателей", await page.title());
     await page.evaluate(() => setLang("en"));
     check("gate: no foreign request, no script errors", foreign.length === 0 && errors.length === 0, foreign.concat(errors).join(" | "));
     await ctx.close();

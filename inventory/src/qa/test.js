@@ -160,7 +160,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const current = await page.$$eval(".kit-head .kit-menu [aria-current=page]", (ns) => ns.map((n) => n.textContent.trim()));
     check("header: Tools lists the registry's tools, Inventory current (not a link)", items.join() === "Registry,Inventory,CRM,Catalogue,Tasks,Performance,Access" &&
       current.join() === "Inventory" && !(await page.$(".kit-menu a[href='../inventory/']")), items.join() + " / " + current.join());
-    check("name: the tab title is the full name, the nav is named by it", await page.title() === "Inventory Management" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Inventory Management");
+    check("name: the tab title is the full name, the nav is named by it", await page.title() === "Delardi Inventory Management" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Inventory Management");
     await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(100);
     check("name: the short name on a phone (390 px)", (await page.textContent(".kit-tool")) === "Inventory");
     await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(100);
@@ -479,7 +479,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click(".kit-lang .kit-hbtn[lang=ru]");
     await settled(page);
     check("RU: the html lang is ru", await page.evaluate(() => document.documentElement.lang === "ru"));
-    check("RU: header Склад, Инструменты, Заблокировать", norm(await page.textContent(".kit-tool")) === "Склад" && (await page.title()) === "Склад" &&
+    check("RU: header Склад, Инструменты, Заблокировать", norm(await page.textContent(".kit-tool")) === "Склад" && (await page.title()) === "Delardi Склад" &&
       norm(await page.textContent(".kit-head [data-kit-menu] > button")) === "Инструменты" &&
       norm(await page.textContent(".kit-head > button.kit-hbtn")) === "Заблокировать");
     const tabs = await page.$$eval(".kit-tabs .kit-tab", (ns) => ns.map((n) => n.textContent.trim()));
@@ -501,7 +501,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       norm(await page.textContent("#pg-prev")) === "Назад" && norm(await page.textContent("#pg-next")) === "Далее");
     check("RU: the filter labels", await page.evaluate(() => [...document.querySelectorAll(".filters .lbl")].map((n) => n.textContent.trim()).join()) ===
       "Поиск,Статус,Бренд,Категория,Цена от,Цена до");
-    check("RU: the title", await page.evaluate(() => document.title === "Склад"));
+    check("RU: the title", await page.evaluate(() => document.title === "Delardi Склад"));
     check("RU: fmtDate and money", await page.evaluate(() => fmtDate("2026-11-16T09:05:00Z") === "16 ноя 2026" &&
       fmtDate("2026-11-16T20:30:00Z") === "17 ноя 2026" && fmtMoney(31500000) === "31 500 000 сум"));
     await page.click(".kit-lang .kit-hbtn[lang=en]");

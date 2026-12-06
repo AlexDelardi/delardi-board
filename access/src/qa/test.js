@@ -879,7 +879,7 @@ async function shot(page, name, full) {
 
   await run("name", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
-    check("name: the bar, the tab title and the nav say Access Management", (await page.textContent(".kit-tool")) === "Access Management" && await page.title() === "Access Management" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Access Management");
+    check("name: the bar, the tab title and the nav say Access Management", (await page.textContent(".kit-tool")) === "Access Management" && await page.title() === "Delardi Access Management" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Access Management");
     await page.click(".kit-head [data-kit-menu] > button");
     check("name: the Tools menu lists the registry's tools, Access marked", JSON.stringify(await page.$$eval(".kit-head .kit-menu li", (ls) => ls.map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Access"])
       && (await page.textContent('.kit-head .kit-menu [aria-current="page"]')).trim() === "Access");
@@ -892,7 +892,7 @@ async function shot(page, name, full) {
   });
   await run("russian", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { lang: "ru" });
-    check("russian: the tabs and the title", JSON.stringify(await page.$$eval(".kit-tab", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Люди", "Права", "Устройства", "Уведомления", "Входы"]) && (await page.textContent(".kit-tool")) === "Управление доступом" && (await page.title()) === "Управление доступом");
+    check("russian: the tabs and the title", JSON.stringify(await page.$$eval(".kit-tab", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Люди", "Права", "Устройства", "Уведомления", "Входы"]) && (await page.textContent(".kit-tool")) === "Управление доступом" && (await page.title()) === "Delardi Управление доступом");
     check("russian: a card", /Продавец: Lena L\./.test(await page.textContent('.person:has(.person-name:text-is("Lena Lead"))')) && /Последний вход 2 мар 2031/.test(await page.textContent('.person:has(.person-name:text-is("Lena Lead"))')));
     check("russian: the service's last-administrator message has its Russian pair", (await page.evaluate(() => tr("This is the last administrator. Give the right to someone else first."))) === "Это последний администратор. Сначала передайте право другому.", await page.evaluate(() => tr("This is the last administrator. Give the right to someone else first.")));
     await go(page, "#/rights"); await page.waitForSelector("#matrix");
