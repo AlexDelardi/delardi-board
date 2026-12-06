@@ -50,28 +50,25 @@ Two migrations, applied to production in this order, each pasted as one transact
 1. `20261214_tool_1_registry.sql` — the table `app_tools` (one row per tool, in the order the home page shows them) with its trigger `app_tools_check`, which refuses a malformed row; `tool_id(label)` (an id or an older label to the id); `hub_registry()` (the rows without rights, for the pages); `hub_tools`, `hub_open`, `ses_check`, `usage_tool_of` and `usage_report` re-created to read the table; and a one-time conversion of the old labels `sales`, `stock` and `perf` to `registry`, `inventory` and `performance` in `usage_logins` and in `editor_sessions.last_tool`. The old labels are still accepted wherever a tool is named. Rollback: `rollback/tool_1_registry_rollback.sql`.
 2. `20261214_tool_2_news.sql` — announcements: `app_news` (with a check trigger), `app_news_seen` (which person has been shown which announcement), `news_unseen(name)` and `news_seen(name, ids)`. It adds no announcement; the first one is written and approved separately. Rollback: `rollback/tool_2_news_rollback.sql`.
 
-The second does not depend on the first. After both, reload the REST schema (`notify pgrst, 'reload schema';`), then run the check below.
+The second depends on the first (`app_news_check` calls `tool_id()` and `news_unseen` uses `hub_tools`): apply the registry migration first, then the news migration; roll back in the reverse order (`rollback/tool_2_news_rollback.sql`, then `rollback/tool_1_registry_rollback.sql`). After both, reload the REST schema (`notify pgrst, 'reload schema';`), then run the check below.
 
-The check (read-only; one row of counts, nothing sensitive):
+The check (read-only; one row, nothing sensitive). Print the statement with the registry file embedded, from the repository root:
 
-```sql
-select
-  (select count(*) from public.app_tools where active) as registry_rows,
-  (select count(*) from public.usage_logins where tool in ('sales', 'stock', 'perf'))
-    + (select count(*) from public.editor_sessions where last_tool in ('sales', 'stock', 'perf')) as old_labels_left,
-  (select count(*) from public.app_news) as news_rows,
-  (select count(*) from public.lock_open_objects() o where o.kind = 'function') as functions_open,
-  (select count(*) from public.lock_open_objects() o where o.kind = 'relation') as relations_open,
-  (select count(*) from public.lock_open_objects() o where o.kind = 'sequence') as sequences_open;
+```
+python3 ui/inline_registry.py --production-check
 ```
 
-Expected row: `7 | 0 | 0 | 0 | 0 | 0` (`news_rows` is 0 until the first announcement is added). `old_labels_left` counts both places the migration converts, the sign-in log and the sessions' last tool. A session opened between the migration's two conversion statements could in principle keep an old label for up to 8 hours; in practice the count is 0.
+Paste the output into the SQL editor and run it. Expected row: `7 | 0 | 0 | 0 | 0 | 0 | true`. The columns:
 
-To compare the registry with `ui/registry.json` by hand, run this on its own (it holds tool names and descriptions only):
+- `registry_rows` — the active rows of `app_tools`.
+- `old_labels_left` — rows still carrying one of the old labels `sales`, `stock`, `perf`, in both places the migration converts: the sign-in log and the sessions' last tool. A session opened between the migration's two conversion statements could in principle keep an old label for up to 8 hours; in practice the count is 0.
+- `news_rows` — announcements; 0 until the first one is added.
+- `functions_open`, `relations_open`, `sequences_open` — what `lock_open_objects()` lists as open to the outside roles; all 0.
+- `registry_matches` — `true` when `public.hub_registry()` equals `ui/registry.json`, compared as JSON. `false` means the table in production and the file in the repository differ: do not go on, find which of the two is out of date.
 
-```sql
-select public.hub_registry();
-```
+Running `python3 ui/inline_registry.py` with no option does what it always did (writes the forwarding pages).
+
+Going back (this change): in this order, (1) revert the merge (pages); (2) deploy the previous `hub-api`; (3) run `rollback/tool_2_news_rollback.sql`; (4) run `rollback/tool_1_registry_rollback.sql`. The order matters: the new `hub-api` reads `hub_registry()` and the new pages send the new labels, so the database rollback comes last; rolled back earlier, the live code would call functions that are gone or send labels the old functions refuse.
 
 ## Housekeeping (December 2026)
 

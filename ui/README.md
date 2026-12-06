@@ -81,6 +81,8 @@ The registry is the one list of tools, so a new tool needs no edit to any menu:
 
 A tool that has its own right also needs that right to exist and to be switchable: a `boolean` column on `board_users` (in a migration), its key in `acc_right_keys()` (re-created in a migration, as `20261213_board_1_right.sql` does), and a group for it in the `GROUPS` list in `access/src/app.js`, so the Access tool can show and change it. A tool that only reuses an existing right needs none of this.
 
+Dropping or retyping a rights column of `board_users` that a row of `app_tools` names in `open_rights` is not caught by the database; the tool then reads as closed for everyone, so change the row in the same migration.
+
 For a rename, move the tool's folder with `git mv` and put the old label into the entry's `aliases` (in the row and in `registry.json`); `python3 ui/inline_registry.py` then writes a forwarding page into the old folder, so old bookmarks keep working.
 
 Then check: `python3 ui/inline_registry.py`, `qa/registry-parity.sh` and `python3 qa/check-builds.py` (it fails if a forwarding page is out of date).

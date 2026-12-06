@@ -159,7 +159,7 @@ revoke execute on function public.hub_open(text, text, text) from public, anon, 
 
 -- The session check as before; the last tool is stored as the tool's id (home and other non-tools as given).
 create or replace function public.ses_check(p_token text, p_tool text) returns jsonb
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare s public.editor_sessions%rowtype; v_tool text := coalesce(tool_id(nullif(p_tool, '')), nullif(p_tool, ''));
 begin
   if p_token is null or length(p_token) < 20 then
