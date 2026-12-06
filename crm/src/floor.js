@@ -225,7 +225,7 @@ function renderHeaderPhone() {
       "aria-expanded": S.navOpen ? "true" : "false", "aria-controls": "nav", onclick: () => openNav() }, [menuIcon()]) : null,
     el("a", { class: "home", href: "../", title: tr("All Delardi tools") }, [
       el("img", { class: "mark", src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })]),
-    el("div", { class: "title-m", text: unlocked ? tr(S.view === "cockpit" && S.ref && S.ref.my_rep ? "My clients" : VIEW_TITLES[S.view] || "Clients") : tr("CRM") }),
+    el("div", { class: "title-m", text: unlocked ? tr(S.view === "cockpit" && S.ref && S.ref.my_rep ? "My clients" : VIEW_TITLES[S.view] || "Clients") : toolName(false) }),
     el("div", { class: "spacer" }),
     unlocked ? discreetBtn() : langSwitch(),
     unlocked ? el("button", { class: "btn subtle icon-btn lock-m", type: "button", onclick: lockNow, "aria-label": tr("Lock"), title: tr("Lock") }, [
@@ -304,7 +304,7 @@ function renderNav() {
       el("div", { class: "nav-row static" }, [el("span", { text: tr("Language") }), langSwitch()]),
       navRow(tr(S.discreet ? "Show amounts" : "Hide amounts"), false, toggleDiscreet, eyeIcon(S.discreet)),
       // the other tools, as the tool switcher lists them on a wider screen
-      ...kitTools().filter((t) => t.id !== "crm" && (t.no_right !== "hide" || kitHubAllowed(t.id))).map((t) => el("a", { class: "nav-row", href: kitToolHref(t.id) }, [el("span", { text: kitToolName(t.id, LANG === "ru" ? "ru" : "en") })])),
+      ...kitTools().filter((t) => t.id !== TOOL_ID && (t.no_right !== "hide" || kitHubAllowed(t.id))).map((t) => el("a", { class: "nav-row", href: kitToolHref(t.id) }, [el("span", { text: kitToolName(t.id, LANG === "ru" ? "ru" : "en") })])),
       el("a", { class: "nav-row", href: "../" }, [el("span", { text: tr("All tools") })]),
     ]),
   ]));
