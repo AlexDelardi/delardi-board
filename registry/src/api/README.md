@@ -6,7 +6,7 @@ holds no database key, every action but `health` needs a session
 token from the single sign-in on the Delardi tools page (the function asks the database to check it: `ses_check`, tool `sales`), and the function calls the `pos_*` database functions over PostgREST with
 the service key.
 
-The repository copy is `sales/src/api/index.ts`. It reaches Supabase only by a
+The repository copy is `registry/src/api/index.ts`. It reaches Supabase only by a
 deploy (`verify_jwt false`, like crm-api), and the two are kept identical.
 
 ## Request and response

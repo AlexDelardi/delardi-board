@@ -14,7 +14,7 @@
 //
 // No cost or margin leaves through this function: the perf_* functions do not read them.
 //
-// The source lives in the repository at perf/src/api/index.ts, the contract in perf/src/api/README.md.
+// The source lives in the repository at performance/src/api/index.ts, the contract in performance/src/api/README.md.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 

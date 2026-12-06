@@ -1,20 +1,20 @@
-# Delardi Stock — source (`stock/src/`)
+# Delardi Stock — source (`inventory/src/`)
 
 Stock shows every piece the boutique holds or expects (in stock, reserved, booked
 out, in transit, damaged, not received, sold) with its state, how long it has
 been in that state and its retail price, and lets a manager change a piece's
 state and answer the review queue. Design notes are kept outside the repository.
 
-`stock/index.html` is one self-contained file: the page, its styles, its script
+`inventory/index.html` is one self-contained file: the page, its styles, its script
 and the brand marks, with no network request except to `stock-api`. That file
 is **built**, not edited by hand. The page holds no database key: everything
-goes through `stock-api`, whose contract is **`stock/src/api/README.md`**
+goes through `stock-api`, whose contract is **`inventory/src/api/README.md`**
 (actions, filters, statuses and the exact error sentences).
 
 ## Building and testing
 
 ```
-cd stock/src
+cd inventory/src
 python3 build.py        # writes ../index.html
 node qa/test.js         # Playwright (Chromium) against qa/mock.js
 SHOTS=/tmp/shots node qa/test.js    # the same, saving screenshots
@@ -118,8 +118,8 @@ until then.
 1. Apply migration `stk_1` (the read functions, `can_view_stock`,
    `editor_sessions.can_use_stock`, `ops_has_right` learning `'view_stock'`).
 2. Deploy `stock-api` with `verify_jwt` off, like `sales-api`; the repository
-   copy `stock/src/api/index.ts` and the deployed one must be identical.
-3. Merge the pull request (the page, `stock/index.html`).
+   copy `inventory/src/api/index.ts` and the deployed one must be identical.
+3. Merge the pull request (the page, `inventory/index.html`).
 4. The owner opens Stock, checks the counts against the ones he sees in Colibri,
    and does one Reserve, then Back in stock, on a piece.
 

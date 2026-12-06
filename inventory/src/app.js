@@ -1,14 +1,14 @@
 /* ===========================================================================
    Delardi Stock — every piece, its state and its history (spec 2026-11-16)
    There is deliberately NO database key in this file. Every read and every
-   write goes through the stock-api edge function (stock/src/api/README.md),
+   write goes through the stock-api edge function (inventory/src/api/README.md),
    which needs the shared session from the home page's sign-in, and only for
    someone who has been given the view-stock right. Until there is a session
    the page holds nothing.
 
    Globals other modules build on: S, api(), tr() with RU, el(), toast(),
    go(), ROUTES, modal(), confirmBox(), fmtDate(), fmtUZS(), fmtMoney(),
-   STATE_WORDS, stateTag(), openPiece(). Patterns copied from sales/src/app.js
+   STATE_WORDS, stateTag(), openPiece(). Patterns copied from registry/src/app.js
    (no tool imports another's code).
    ========================================================================= */
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/stock-api";
@@ -32,7 +32,7 @@ const RU = {
   "Pieces": "Изделия",
   "Review": "Проверка",
   "Loading…": "Загружаем…",
-  // server messages (stock/src/api/README.md)
+  // server messages (inventory/src/api/README.md)
   "This account does not have access to Stock.": "У этой учётной записи нет доступа к складу.",
   "Your account cannot look up stock.": "Ваша учётная запись не может просматривать склад.",
   "Your account cannot change stock.": "Ваша учётная запись не может менять склад.",

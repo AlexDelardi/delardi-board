@@ -1,12 +1,12 @@
 # stock-api — the contract
 
 The Stock page (`/stock/`) talks to the database only through this edge
-function. It has the same shape as sales-api (`sales/src/api/index.ts`): the page
+function. It has the same shape as sales-api (`registry/src/api/index.ts`): the page
 holds no database key, every action but `health` needs a session
 token from the single sign-in on the Delardi tools page (the function asks the database to check it: `ses_check`, tool `stock`), and the function calls the `stk_*` read functions and two `ops_*` write
 functions over PostgREST with the service key.
 
-The repository copy is `stock/src/api/index.ts`. It reaches Supabase only by a
+The repository copy is `inventory/src/api/index.ts`. It reaches Supabase only by a
 deploy (`verify_jwt false`, like sales-api), and the two are kept identical.
 
 ## Request and response

@@ -1,12 +1,12 @@
 // Checks for the Performance page against qa/mock.js, a stand-in for perf-api.
-// Run from perf/src after a build:  python3 build.py && node qa/test.js
+// Run from performance/src after a build:  python3 build.py && node qa/test.js
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
 const mock = require("./mock");
 
 const HTML_FILE = path.join(__dirname, "..", "..", "index.html");
-const PAGE_URL = "https://alexdelardi.github.io/delardi-board/perf/";
+const PAGE_URL = "https://alexdelardi.github.io/delardi-board/performance/";
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/perf-api";
 const SHOTS = process.env.SHOTS || "";
 

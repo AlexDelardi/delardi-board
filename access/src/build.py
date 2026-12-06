@@ -1,6 +1,6 @@
 # Builds access/index.html: one self-contained file — the page, its script and the
 # brand marks as data URIs. Run it from this folder: python3 build.py
-# Same mechanism as sales/src/build.py.
+# Same mechanism as registry/src/build.py.
 import base64, pathlib, sys
 
 HERE = pathlib.Path(__file__).resolve().parent

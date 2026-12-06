@@ -1,13 +1,13 @@
-# Delardi Sales (the till) — source (`sales/src/`)
+# Delardi Sales (the till) — source (`registry/src/`)
 
-`sales/index.html` is one self-contained file: the page, its styles, its script
+`registry/index.html` is one self-contained file: the page, its styles, its script
 and the brand marks, with no network request except to `sales-api` and
 `crm-api`. That file is **built**, not edited by hand.
 
 ## Building the page
 
 ```
-cd sales/src
+cd registry/src
 python3 build.py        # writes ../index.html
 ```
 
@@ -94,7 +94,7 @@ The brand marks (`brand/`) are substituted as data URIs.
 ## Checking it
 
 ```
-cd sales/src
+cd registry/src
 python3 build.py && node qa/test.js
 SHOTS=/some/folder node qa/test.js     # also saves screenshots there
 ```

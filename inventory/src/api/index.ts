@@ -47,8 +47,8 @@
 // v16 — 4 Dec 2026. The session is checked by the database through the shared sign-in block; `unlock` and its wrong-try
 // bookkeeping are removed; the service answers browsers only from our own pages (see the shared block).
 //
-// The source of this function lives in the repository at stock/src/api/index.ts
-// and the contract the page relies on in stock/src/api/README.md. Deploying is
+// The source of this function lives in the repository at inventory/src/api/index.ts
+// and the contract the page relies on in inventory/src/api/README.md. Deploying is
 // the only way it reaches Supabase, so the two are kept identical.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";

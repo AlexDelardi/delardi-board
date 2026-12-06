@@ -1,14 +1,14 @@
 // Checks for the Sales page (the till) against qa/mock.js, a stand-in for
-// sales-api. Run from sales/src after a build:  python3 build.py && node qa/test.js
+// sales-api. Run from registry/src after a build:  python3 build.py && node qa/test.js
 // Chromium through Playwright, as crm/src/qa/test.js does.
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
 const mock = require("./mock");
 
-const HTML_FILE = path.join(__dirname, "..", "..", "index.html");   // sales/index.html, written by build.py
+const HTML_FILE = path.join(__dirname, "..", "..", "index.html");   // registry/index.html, written by build.py
 const ROOT = "https://alexdelardi.github.io/delardi-board/";
-const PAGE_URL = ROOT + "sales/";
+const PAGE_URL = ROOT + "registry/";
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/sales-api";
 const CRM_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api";
 const PHOTOS = "https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/";
@@ -1042,7 +1042,7 @@ async function shot(page, name) {
   // ------------------------------------------------------------ landing tile
   await run("landing tile", async () => {
     const html = fs.readFileSync(LANDING, "utf8");
-    const tile = /<a class="tool" href="sales\/" data-tool="sales">([\s\S]*?)<\/a>/.exec(html);
+    const tile = /<a class="tool" href="registry\/" data-tool="sales">([\s\S]*?)<\/a>/.exec(html);
     check("landing tile: a fourth tile links to sales/", (html.match(/<a class="tool" /g) || []).length >= 4 && !!tile);
     check("landing tile: named Sales / Продажи", !!tile && /data-i18n="sales_name">Sales</.test(tile[1]) && /sales_name: "Продажи"/.test(html));
     check("landing tile: it no longer reads the till's own session (the home page signs in for every tool)", !!tile && !/data-session=/.test(html));

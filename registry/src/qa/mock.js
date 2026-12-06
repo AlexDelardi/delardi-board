@@ -1,4 +1,4 @@
-// A stand-in for sales-api (sales/src/api/README.md is the contract), held in
+// A stand-in for sales-api (registry/src/api/README.md is the contract), held in
 // memory. Everything in it is invented: serials ZZ.00.xxxxx, barcodes 200…,
 // rep labels as in crm/src/qa/mock.js, client references DLD-9xxx. Nothing is
 // a real piece, a real sale or a real person.

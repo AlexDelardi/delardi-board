@@ -1,14 +1,14 @@
 // Checks for the Stock page against qa/mock.js, a stand-in for stock-api.
-// Run from stock/src after a build:  python3 build.py && node qa/test.js
-// Chromium through Playwright, as sales/src/qa/test.js does.
+// Run from inventory/src after a build:  python3 build.py && node qa/test.js
+// Chromium through Playwright, as registry/src/qa/test.js does.
 const { chromium } = require("playwright");
 const fs = require("fs");
 const path = require("path");
 const mock = require("./mock");
 
-const HTML_FILE = path.join(__dirname, "..", "..", "index.html");   // stock/index.html, written by build.py
+const HTML_FILE = path.join(__dirname, "..", "..", "index.html");   // inventory/index.html, written by build.py
 const ROOT = "https://alexdelardi.github.io/delardi-board/";
-const PAGE_URL = ROOT + "stock/";
+const PAGE_URL = ROOT + "inventory/";
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/stock-api";
 const SHOTS = process.env.SHOTS || "";
 const BUILT = fs.readFileSync(HTML_FILE, "utf8");   // a folder to save screenshots in, if set
@@ -159,7 +159,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const items = await page.$$eval(".kit-head .kit-menu li", (ls) => ls.map((l) => l.textContent.trim()));
     const current = await page.$$eval(".kit-head .kit-menu [aria-current=page]", (ns) => ns.map((n) => n.textContent.trim()));
     check("header: Tools lists 6 tools, Stock current (not a link)", items.join() === "Sales,Stock,Clients,Catalogue,Tasks,Performance" &&
-      current.join() === "Stock" && !(await page.$(".kit-menu a[href='../stock/']")), items.join() + " / " + current.join());
+      current.join() === "Stock" && !(await page.$(".kit-menu a[href='../inventory/']")), items.join() + " / " + current.join());
     check("header: EN/RU pair, EN pressed", await page.evaluate(() =>
       [...document.querySelectorAll(".kit-head .kit-lang .kit-hbtn")].map((b) => b.textContent + ":" + b.getAttribute("aria-pressed")).join() === "EN:true,RU:false"));
     // tabs
@@ -369,7 +369,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.selectOption("#f-brand", "Zz Jeweller");
     await page.waitForFunction(() => S.filters.brand === "Zz Jeweller" && !S.listBusy);
     check("filters: a change goes back to page 1", await page.evaluate(() => S.page === 1) && (listCalls().pop().filters || {}).page === 1);
-    check("filters: kept in S only (not in the URL or storage)", /#\/pieces$|\/stock\/$/.test(page.url()) &&
+    check("filters: kept in S only (not in the URL or storage)", /#\/pieces$|\/inventory\/$/.test(page.url()) &&
       await page.evaluate(() => !/Jeweller/.test(JSON.stringify(Object.assign({}, sessionStorage, localStorage)))));
     check("filters: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -634,9 +634,9 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("history: from → to, actor, date and time", /In stock → Sold/.test(hist[0]) && /Stock Manager/.test(hist[1]) && /\d{1,2} [A-Z][a-z]{2} 2026,? \d{2}:\d{2}/.test(hist[0]), hist[0]);
     const link = await page.$eval("#pc-history li a", (a) => ({ href: a.getAttribute("href"), text: a.textContent.trim() }));
     const tid = "30000000-0000-4000-8000-0000000000" + sp.serial.slice(-2);
-    check("history: a sold piece links to ../sales/#/ticket/<id>", link.href === "../sales/#/ticket/" + tid && link.text === "Ticket D-0000" + sp.serial.slice(-2), JSON.stringify(link));
+    check("history: a sold piece links to ../registry/#/ticket/<id>", link.href === "../registry/#/ticket/" + tid && link.text === "Ticket D-0000" + sp.serial.slice(-2), JSON.stringify(link));
     const sales = await page.$$eval("#pc-sales li", (ns) => ns.map((n) => ({ t: n.textContent.replace(/[\s\u00a0\u202f]+/g, " ").trim(), href: n.querySelector("a") && n.querySelector("a").getAttribute("href"), tags: [...n.querySelectorAll(".tag")].map((x) => x.textContent.trim()) })));
-    check("sales: ticket link, date, net so'm, source", sales.length === 2 && sales[0].href === "../sales/#/ticket/" + tid && /Till/.test(sales[0].t) &&
+    check("sales: ticket link, date, net so'm, source", sales.length === 2 && sales[0].href === "../registry/#/ticket/" + tid && /Till/.test(sales[0].t) &&
       sales[0].t.includes(money(sp.price_uzs) + " so'm") && /\d{1,2} [A-Z][a-z]{2} 2026/.test(sales[0].t), JSON.stringify(sales[0]));
     check("sales: a void ticket carries a Void tag, training source", sales[1].tags.includes("Void") && /Training/.test(sales[1].t) && !sales[0].tags.includes("Void"), JSON.stringify(sales[1]));
     // Who bought it: every client purchase of this design, newest first, as in the Catalogue
@@ -644,7 +644,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       client: n.querySelector("a.b-client") && n.querySelector("a.b-client").getAttribute("href"), ticket: n.querySelector("a.ev-ticket") && n.querySelector("a.ev-ticket").getAttribute("href") })));
     check("buyers: a section with the count across the design", /Sold 7 times/.test(norm(await page.textContent("#pc-buyers"))) && /this design, all colours/.test(norm(await page.textContent("#pc-buyers"))), norm(await page.textContent("#pc-buyers")));
     check("buyers: five shown first, newest first, the return on its own line", bl.length === 5 && /Return/.test(bl[0].t) && /Test Client One/.test(bl[1].t) && /Test Owner Family/.test(bl[2].t), JSON.stringify(bl.map((x) => x.t)));
-    check("buyers: the client opens in CRM, the ticket in Sales", bl[1].client === "../crm/#CL-T-1" && bl[1].ticket === "../sales/#/ticket/40000000-0000-4000-8000-000000000001", JSON.stringify(bl[1]));
+    check("buyers: the client opens in CRM, the ticket in Sales", bl[1].client === "../crm/#CL-T-1" && bl[1].ticket === "../registry/#/ticket/40000000-0000-4000-8000-000000000001", JSON.stringify(bl[1]));
     check("buyers: the line for this very piece is marked, with size, serial and seller", /mine/.test(bl[1].cls) && /This piece/.test(bl[1].t) && /size 54/.test(bl[1].t) && bl[1].t.includes(sp.serial) && /Seller A\./.test(bl[1].t), bl[1].t);
     check("buyers: a related party and a quantity are marked", /Related party/.test(bl[2].t) && /2 pcs/.test(bl[2].t), bl[2].t);
     await page.click("#pc-buyers-more");

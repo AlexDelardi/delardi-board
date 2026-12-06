@@ -90,6 +90,9 @@ const stored = (page) => page.evaluate(() => localStorage.getItem("delardi_sessi
 const shown = (page) => page.$$eval(".tool", (as) => as.filter((a) => !a.hidden).map((a) => a.getAttribute("data-tool") + (a.classList.contains("off") ? ":off" : "")).join(" "));
 const atHome = (page) => page.waitForFunction((b) => location.href.split("?")[0] === b && !!document.getElementById("signin"), BASE);
 const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
+// the label a tool is known by (its rights column, storage keys, ?next=) and the folder it lives in; they differ for the renamed tools
+const DIR = { sales: "registry", stock: "inventory", perf: "performance" };
+const dir = (id) => DIR[id] || id;
 
 (async () => {
   const browser = await chromium.launch();
@@ -139,7 +142,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     await signIn(page, "boss");
     await page.waitForSelector("#tools:not([hidden])");
     check("access manager: seven cards, none greyed", (await shown(page)) === "sales stock crm catalogue tasks perf access", await shown(page));
-    await Promise.all([page.waitForURL(BASE + "sales/"), page.click('.tool[data-tool="sales"]')]);
+    await Promise.all([page.waitForURL(BASE + "registry/"), page.click('.tool[data-tool="sales"]')]);
     check("an open card goes to its tool", true);
     check("no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -180,7 +183,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     let { ctx, page } = await open(browser, w, "?next=sales");
     await page.waitForSelector("#signin:not([hidden])");
     check("asked to sign in by a tool: the address is tidied", !page.url().includes("next="), page.url());
-    await Promise.all([page.waitForURL(BASE + "sales/"), signIn(page, "rep")]);
+    await Promise.all([page.waitForURL(BASE + "registry/"), signIn(page, "rep")]);
     check("after signing in the person is back in the tool that asked", true);
     await ctx.close();
     ({ ctx, page } = await open(browser, w, "?next=stock"));
@@ -214,27 +217,27 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
       return u.pathname.replace("/delardi-board/", "") + u.hash;
     };
     let r = await goes("?next=stock#at=%23%2Freview");
-    check("next and at: signing in lands on the tool at that place", r === "stock/#/review", r);
+    check("next and at: signing in lands on the tool at that place", r === "inventory/#/review", r);
     r = await goes("?next=stock#at=%23%2Freview", null, true);
-    check("next and at, already signed in: the same", r === "stock/#/review", r);
+    check("next and at, already signed in: the same", r === "inventory/#/review", r);
     r = await goes("?next=stock#at=https%3A%2F%2Fexample.org");
-    check("at that is an address: ignored, the tool's front page", r === "stock/", r);
+    check("at that is an address: ignored, the tool's front page", r === "inventory/", r);
     r = await goes("?next=stock#at=%2Fpiece%2Fzz1");
-    check("at that does not start with #: ignored", r === "stock/", r);
+    check("at that does not start with #: ignored", r === "inventory/", r);
     r = await goes("?next=stock#at=%23%2Freview%2F" + "a".repeat(190));
-    check("at of 199 characters: followed", r === "stock/#/review/" + "a".repeat(190), r.length);
+    check("at of 199 characters: followed", r === "inventory/#/review/" + "a".repeat(190), r.length);
     r = await goes("?next=stock#at=%23%2Freview%2F" + "a".repeat(191));
-    check("at of 200 characters: ignored", r === "stock/", r.length);
+    check("at of 200 characters: ignored", r === "inventory/", r.length);
     r = await goes("?next=stock#at=%23%2F%zz");
-    check("at that does not decode: ignored, nothing breaks", r === "stock/", r);
+    check("at that does not decode: ignored, nothing breaks", r === "inventory/", r);
     r = await goes("?#at=%23%2Fpiece%2Fzz1");
     check("at without next: nowhere to go, stays on the home page", r === "", r);
     r = await goes("?next=https%3A%2F%2Fevil.test%2F#at=%23x");
     check("an address as next is still never followed", r === "", r);
     r = await goes("?next=stock&at=%23%2Fpiece%2Fzz1");
-    check("at in the query string (the old way) is no longer followed: the place travels in the fragment only", r === "stock/", r);
+    check("at in the query string (the old way) is no longer followed: the place travels in the fragment only", r === "inventory/", r);
     r = await goes("?next=stock#other");
-    check("a fragment that is not at=: ignored", r === "stock/", r);
+    check("a fragment that is not at=: ignored", r === "inventory/", r);
     {
       const w = world(); w.toolDelay = 1500;
       const { ctx, page } = await open(browser, w, "?next=stock&why=passcode#at=%23%2Fpiece%2Fzz1");
@@ -327,12 +330,12 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     await run("tool " + id, async () => {
       // signed out: to the home page, and back after signing in
       let w = world();
-      let { ctx, page, errors } = await open(browser, w, id + "/");
+      let { ctx, page, errors } = await open(browser, w, dir(id) + "/");
       await atHome(page);
       await page.waitForSelector("#signin:not([hidden])");
       check(id + ": opened signed out, the person lands on the sign-in, and the tool asked its API nothing", w.toolCalls.length === 0 && !(await page.$("#gate-pass")), w.toolCalls.length);
       w.toolDelay = 1500;
-      await Promise.all([page.waitForURL((u) => u.pathname === "/delardi-board/" + id + "/"), signIn(page, "boss")]);
+      await Promise.all([page.waitForURL((u) => u.pathname === "/delardi-board/" + dir(id) + "/"), signIn(page, "boss")]);
       check(id + ": after signing in they are back in the tool", true);
       await page.waitForFunction(() => document.readyState === "complete");
       const tok = JSON.parse(await stored(page)).token;
@@ -350,7 +353,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
       // no access to this tool: back to the home page, told, still signed in
       w = world(); w.toolStatus = 403;
       const sd = seed(w, "boss"); w.tools["Tessa Boss"][id] = false;
-      ({ ctx, page } = await open(browser, w, id + "/", { seed: sd }));
+      ({ ctx, page } = await open(browser, w, dir(id) + "/", { seed: sd }));
       await atHome(page);
       await page.waitForSelector("#tools:not([hidden])");
       check(id + ": without access the person is sent back, told, and stays signed in", /do not have access/.test(await page.textContent("#notice")) && (await stored(page)) !== null && !w.calls.some((c) => c.action === "lock")
@@ -367,16 +370,16 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
       ["crm", "crm_last_active", true], ["catalogue", "cat_idle", true]]) {
       const w = world(); w.toolDelay = 2500;
       const sd = seed(w, "boss", Object.assign({ delardi_last_active: String(Date.now()) }, local ? { [key]: old } : {}));
-      const { ctx, page } = await open(browser, w, id + "/", { seed: sd, tab: local ? null : { [key]: old }, touch: true, viewport: { width: 820, height: 1180 } });
+      const { ctx, page } = await open(browser, w, dir(id) + "/", { seed: sd, tab: local ? null : { [key]: old }, touch: true, viewport: { width: 820, height: 1180 } });
       await page.waitForTimeout(900);
       const now = await page.evaluate(([k, l]) => Number((l ? localStorage : sessionStorage).getItem(k) || 0), [key, !!local]);
-      check(id + ": an old idle time in the tab does not lock a fresh sign-in", new URL(page.url()).pathname === "/delardi-board/" + id + "/" && !w.calls.some((c) => c.action === "lock" || c.action === "me")
+      check(id + ": an old idle time in the tab does not lock a fresh sign-in", new URL(page.url()).pathname === "/delardi-board/" + dir(id) + "/" && !w.calls.some((c) => c.action === "lock" || c.action === "me")
         && (await stored(page)) !== null && Date.now() - now < 60000 && w.toolCalls.length > 0, { url: page.url(), calls: w.calls.map((c) => c.action), now });
       await ctx.close();
     }
     // and the shared session left idle still locks
     const w = world();
-    const { ctx, page } = await open(browser, w, "sales/", { seed: seed(w, "boss", { delardi_last_active: old }), touch: true, viewport: { width: 820, height: 1180 } });
+    const { ctx, page } = await open(browser, w, "registry/", { seed: seed(w, "boss", { delardi_last_active: old }), touch: true, viewport: { width: 820, height: 1180 } });
     await atHome(page);
     await page.waitForSelector("#signin:not([hidden])");
     check("a shared session left idle on a touch device still ends at the sign-in", (await stored(page)) === null && w.toolCalls.length === 0);
@@ -385,7 +388,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
 
   await run("other tabs", async () => {
     const w = world();
-    const { ctx, page } = await open(browser, w, "sales/blank.html", { seed: seed(w, "rep") });
+    const { ctx, page } = await open(browser, w, "registry/blank.html", { seed: seed(w, "rep") });
     await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__n = 0; window.__ok = kitHubAdopt('sales', 'sales_session', { active: () => { window.__n++; }, leaving: () => { sessionStorage.setItem('__left', 'kept'); } });" });
     check("adopt: the tool starts on the shared session", await page.evaluate(() => window.__ok === true && JSON.parse(sessionStorage.getItem("sales_session")).name === "Rita Rep"));
     await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "delardi_last_active", newValue: String(Date.now()) })));
@@ -400,7 +403,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     const w = world();
     const sd = seed(w, "rep");
     const tok = JSON.parse(sd.delardi_session).token;
-    const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+    const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
     const clock = (pg) => pg.evaluate(() => { if (!window.__real) { window.__real = Date.now.bind(Date); window.__skew = 0; Date.now = () => window.__real() + window.__skew * 60000; } });
     const key = (pg) => pg.keyboard.press("a");
     let asked = 0;                                   // touches the page sent, counted on the wire (also when nobody answers)
@@ -415,7 +418,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     check("still here: adopting the session is the server's last word, no touch is sent for it", touches() === 0, w.calls.map((c) => c.action));
     // a second tab of the same browser adopts the session at minute 0, before the first tab's touch
     const page2 = await ctx.newPage();
-    await page2.goto(BASE + "stock/blank.html?season=off");
+    await page2.goto(BASE + "inventory/blank.html?season=off");
     await clock(page2);
     await page2.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('stock', 'stock_session', {});" });
     await page.evaluate(() => { window.__skew = 4; });
@@ -438,7 +441,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
       await page.evaluate((m) => { window.__skew = m; }, skew);
       const before = touches();
       await key(page); await page.waitForTimeout(250);
-      check("still here: " + label + " changes nothing", touches() === before + 1 && new URL(page.url()).pathname === "/delardi-board/stock/blank.html" && !!(await stored(page)) && sent.length === 0, { t: touches() - before, url: page.url() });
+      check("still here: " + label + " changes nothing", touches() === before + 1 && new URL(page.url()).pathname === "/delardi-board/inventory/blank.html" && !!(await stored(page)) && sent.length === 0, { t: touches() - before, url: page.url() });
     };
     await calm("no connection", () => { w.hubDown = true; }, 12);
     w.hubDown = false;
@@ -467,13 +470,13 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     const back = (pg, m) => pg.evaluate((n) => { window.__skew = n; document.dispatchEvent(new Event("visibilitychange")); }, m);
     const watch = (pg) => { const navs = []; pg.on("framenavigated", (f) => { if (f === pg.mainFrame() && /[?&]next=/.test(f.url())) navs.push(f.url()); }); return navs; };
     const covered = (pg) => pg.evaluate(() => !!document.getElementById("hub-cover"));
-    const tabOf = async (ctx, w, tool) => { const pg = await ctx.newPage(); await pg.goto(BASE + tool + "/blank.html?season=off"); await clock(pg); await adopt(pg, tool); return pg; };
+    const tabOf = async (ctx, w, tool) => { const pg = await ctx.newPage(); await pg.goto(BASE + dir(tool) + "/blank.html?season=off"); await clock(pg); await adopt(pg, tool); return pg; };
 
     // desktop: input at minute 0; minute 29 nothing; minute 31 covered and on its way, with the tool and the place
     {
       const w = world(), sd = seed(w, "rep");
       const tok = JSON.parse(sd.delardi_session).token;
-      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
       const navs = watch(page);
       await clock(page); await adopt(page, "stock");
       await page.evaluate(() => { location.hash = "#/piece/zz1"; });
@@ -489,7 +492,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     // the cover is on screen in the same moment (before the home page has loaded)
     {
       const w = world(), sd = seed(w, "rep");
-      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
       await clock(page); await adopt(page, "stock");
       const at = await page.evaluate(() => { window.__skew = 31; document.dispatchEvent(new Event("visibilitychange")); return !!document.getElementById("hub-cover"); });
       check("30 minutes idle: the page is covered at once", at === true);
@@ -498,7 +501,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     // another tab of the same browser is used at minute 20: this tab stays open until minute 50
     {
       const w = world(), sd = seed(w, "rep");
-      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
       const navs = watch(page);
       await clock(page); await adopt(page, "stock");
       const page2 = await tabOf(ctx, w, "stock");
@@ -514,7 +517,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     // a touch device keeps its 15 minutes
     {
       const w = world(), sd = seed(w, "rep");
-      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd, touch: true, viewport: { width: 390, height: 780 } });
+      const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd, touch: true, viewport: { width: 390, height: 780 } });
       const navs = watch(page);
       await clock(page); await adopt(page, "stock");
       await back(page, 14); await page.waitForTimeout(250);
@@ -527,7 +530,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     // the check also runs on its own timer, every 30 seconds
     {
       const w = world(), sd = seed(w, "rep");
-      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
       await clock(page);
       await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ints = []; { const si = window.setInterval; window.setInterval = function (f, ms) { window.__ints.push(ms); return si.apply(window, arguments); }; }\nwindow.__ok = kitHubAdopt('stock', 'stock_session', {});" });
       check("30 minutes idle: kitHubAdopt starts a timer that looks every 30 seconds", (await page.evaluate(() => window.__ints)).includes(30000), await page.evaluate(() => window.__ints));
@@ -538,7 +541,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
   await run("still here future stamp", async () => {
     // a last-touch time in the future (the clock was ahead, then corrected) counts as no value
     const w = world(); const sd = seed(w, "rep");
-    const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+    const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
     let asked = 0;
     ctx.on("request", (rq) => { if (rq.url() === HUB && /"action":"touch"/.test(rq.postData() || "")) asked++; });
     await page.evaluate(() => { window.__real = Date.now.bind(Date); window.__skew = 0; Date.now = () => window.__real() + window.__skew * 60000; });
@@ -665,11 +668,11 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
       await back(page, 1); await page.waitForTimeout(200);
       check("home sign-in: the home page is still signed in right after", await vis(page, "#tools"));
       const navs = []; page.on("framenavigated", (f) => { if (f === page.mainFrame()) navs.push(f.url()); });
-      await page.goto(BASE + "stock/blank.html?season=off");
+      await page.goto(BASE + "inventory/blank.html?season=off");
       await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('stock', 'stock_session', {});" });
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       await page.waitForTimeout(400);
-      check("home sign-in then a tool: not covered, no hand-over", (await page.evaluate(() => window.__ok === true && !document.getElementById("hub-cover"))) && new URL(page.url()).pathname === "/delardi-board/stock/blank.html" && !!(await stored(page)) && !w.calls.some((x) => x.action === "lock"), [page.url(), w.calls.map((x) => x.action)]);
+      check("home sign-in then a tool: not covered, no hand-over", (await page.evaluate(() => window.__ok === true && !document.getElementById("hub-cover"))) && new URL(page.url()).pathname === "/delardi-board/inventory/blank.html" && !!(await stored(page)) && !w.calls.some((x) => x.action === "lock"), [page.url(), w.calls.map((x) => x.action)]);
       await ctx.close();
     }
   });
@@ -824,7 +827,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     };
     for (const k of Object.keys(kinds)) {
       const w = world(), sd = seed(w, "rep");
-      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
       const navs = []; page.on("framenavigated", (f) => { if (f === page.mainFrame() && /[?&]next=/.test(f.url())) navs.push(f.url()); });
       await clock(page); await adopt(page);
       await page.evaluate(() => { window.__skew = 29; });
@@ -890,7 +893,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     const go = async (setup, why) => {
       const w = world(), sd = seed(w, "boss");
       setup(w, JSON.parse(sd.delardi_session).token);
-      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
       const navs = []; page.on("framenavigated", (f) => { if (f === page.mainFrame() && /[?&]next=/.test(f.url())) navs.push(f.url()); });
       await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__r = kitHubGate('stock'" + (why ? ", '" + why + "'" : "") + ");" });
       await page.waitForURL((u) => u.pathname === "/delardi-board/", { timeout: 5000 }).catch(() => {});

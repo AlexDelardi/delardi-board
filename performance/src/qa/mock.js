@@ -1,5 +1,5 @@
 // A stand-in for perf-api, for the page checks in qa/test.js. handle(body) -> [status, json] with the statuses and
-// sentences of perf/src/api/README.md. Invented figures only (the scenario of db/tests/perf_t1_performance.sql).
+// sentences of performance/src/api/README.md. Invented figures only (the scenario of db/tests/perf_t1_performance.sql).
 // The arithmetic here is the least the page needs to redraw after a save or a correction; the real figures are the
 // database's (perf_month) and are tested there.
 const PASSCODES = { demo: { name: "Demo Director", perf: true, edit: true }, viewer: { name: "Viewer Zz", perf: true, edit: false }, floor: { name: "Floor Seller", perf: false, edit: false } };

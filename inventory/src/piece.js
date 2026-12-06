@@ -143,7 +143,7 @@ function reasonWord(r) {
   return w ? w[LANG === "ru" ? 1 : 0] : (blank(r) ? "" : humanKey(r));
 }
 const keyWords = (keys) => (keys || []).map((k) => tr(humanKey(k))).join(", ");
-const ticketHref = (id) => "../sales/#/ticket/" + encodeURIComponent(id);
+const ticketHref = (id) => "../registry/#/ticket/" + encodeURIComponent(id);
 
 /* ------------------------------------------------------------ open, close */
 let pcSeq = 0;

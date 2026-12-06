@@ -24,8 +24,8 @@
 //
 // No cost, invoice, landed-price or margin column is ever selected here.
 //
-// The source of this function lives in the repository at sales/src/api/index.ts
-// and the contract the page relies on in sales/src/api/README.md. Deploying is
+// The source of this function lives in the repository at registry/src/api/index.ts
+// and the contract the page relies on in registry/src/api/README.md. Deploying is
 // the only way it reaches Supabase, so the two are kept identical.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";

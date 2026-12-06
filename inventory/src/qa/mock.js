@@ -1,4 +1,4 @@
-// A stand-in for stock-api (stock/src/api/README.md is the contract), held in
+// A stand-in for stock-api (inventory/src/api/README.md is the contract), held in
 // memory. Everything in it is invented: serials ZZ.00.xxxxx, barcodes 200…,
 // brands "Zz …", client references DLD-9xxx. Nothing is a real piece or person.
 //

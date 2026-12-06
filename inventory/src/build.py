@@ -1,6 +1,6 @@
-# Builds stock/index.html: one self-contained file — the page, its script and the
+# Builds inventory/index.html: one self-contained file — the page, its script and the
 # brand marks as data URIs. Run it from this folder: python3 build.py
-# Same mechanism as sales/src/build.py.
+# Same mechanism as registry/src/build.py.
 import base64, pathlib, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -51,7 +51,7 @@ out = t.replace('__SCRIPT__', js)
 for tok in list(TOKENS) + ['__SCRIPT__']:
     assert tok not in out, tok
 
-# In the repository the page sits one level up (stock/index.html); in a loose
+# In the repository the page sits one level up (inventory/index.html); in a loose
 # workspace it goes to dist/, so nothing is written over by accident.
 dest = HERE.parent / 'index.html' if (HERE.parent / 'index.html').exists() or HERE.name == 'src' else None
 if dest is None:

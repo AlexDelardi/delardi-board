@@ -225,7 +225,7 @@ const settle = (page) => page.waitForTimeout(150);
     ok((await page.textContent(".buyer >> nth=0")).includes("Return") && await page.isVisible(".buyer.refund >> nth=0"), "a return is its own line, labelled");
     ok((await page.textContent(".buyer >> nth=1")).includes("Test Client One") && (await page.textContent(".buyer >> nth=2")).includes("Test Owner Family"), "newest first");
     ok(await page.getAttribute(".buyer >> nth=1 >> a.b-client", "href") === "../crm/#CL-TEST-1", "the client opens in CRM");
-    ok(await page.getAttribute(".buyer >> nth=1 >> a.b-ticket", "href") === "../sales/#/ticket/00000000-0000-4000-8000-000000000001", "the ticket opens in Sales");
+    ok(await page.getAttribute(".buyer >> nth=1 >> a.b-ticket", "href") === "../registry/#/ticket/00000000-0000-4000-8000-000000000001", "the ticket opens in Sales");
     ok((await page.textContent(".buyer >> nth=1")).includes("SER-T-1") && (await page.textContent(".buyer >> nth=1")).includes("size 54") && (await page.textContent(".buyer >> nth=1")).includes("Seller A."), "serial, size and seller from the ticket");
     ok((await page.textContent(".buyer >> nth=1 >> .b-price")).replace(/\D/g, "") === "31000000", "the price paid");
     ok(await page.isVisible(".buyer.here >> nth=0") && (await page.textContent(".buyer.here")).includes("This colour"), "a purchase of the colour on screen is marked");

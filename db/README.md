@@ -35,9 +35,9 @@ The ten edge functions all have their source here, and are deployed with `deploy
 | `hub-api` | `home/api/index.ts` |
 | `access-api` | `access/src/api/index.ts` |
 | `tasks-api` | `tasks/src/api/index.ts` |
-| `perf-api` | `perf/src/api/index.ts` |
-| `sales-api` | `sales/src/api/index.ts` |
-| `stock-api` | `stock/src/api/index.ts` |
+| `perf-api` | `performance/src/api/index.ts` |
+| `sales-api` | `registry/src/api/index.ts` |
+| `stock-api` | `inventory/src/api/index.ts` |
 | `catalogue-api` | `catalogue/src/api/index.ts` + `filter-v2.ts` |
 | `crm-api` | `crm/src/api/index.ts` |
 | `crm-cockpit` | `crm/src/api-cockpit/index.ts` |

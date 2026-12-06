@@ -49,7 +49,7 @@ function categoryWord(key) {
 const LIST_DEBOUNCE = 300;
 let listSeq = 0;
 
-// The filters as stock-api reads them (stock/src/api/README.md, "Filters").
+// The filters as stock-api reads them (inventory/src/api/README.md, "Filters").
 function listFilters() {
   const f = S.filters, out = { page: S.page };
   if (!blank(f.q)) out.q = f.q.trim().slice(0, 80);
