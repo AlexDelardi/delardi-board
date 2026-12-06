@@ -2,7 +2,7 @@
 # One command that runs every check in the repository, from anywhere:  qa/run-all.sh
 # Prints one line per suite and a summary; exits non-zero if any suite failed (including one that crashed without
 # printing a count) or if the working tree is not clean at the end (a build left a changed page behind).
-# Needs: node 22.13+ with playwright (NODE_PATH, default /opt/npm-tools/node_modules), python3, and the local test database.
+# Needs: node 22.13+ with playwright (NODE_PATH is extended with /opt/npm-tools/node_modules), python3, pytest, and the local test database (run as root).
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2
 # The packages the suites need (playwright, esbuild) live in /opt/npm-tools/node_modules; it is added to NODE_PATH
 # unless already there, so a NODE_PATH set for something else does not hide them.
@@ -39,10 +39,17 @@ run() {
   else
     p=""; f=""; k=""
   fi
+  # No count found: only a check on the short list of count-less ones (OKLINE: the success line it must print) may pass;
+  # for any other suite, "exit 0 and nothing countable" is a failure, since it may have run nothing.
+  if [ -z "$p" ] && [ "$rc" -eq 0 ]; then
+    if [ -n "${OKLINE:-}" ] && grep -qE "$OKLINE" "$log"; then :; else
+      rc=99; echo "      $name: exit 0 but no count and no expected success line was printed"
+    fi
+  fi
   if [ -n "$k" ] && [ "$k" -gt 0 ]; then known_total=$((known_total + k)); fi
   if [ "$rc" -ne 0 ] || { [ -n "$f" ] && [ "$f" -gt 0 ]; }; then
     failed_suites=$((failed_suites + 1))
-    if [ -n "$p" ]; then echo "FAIL  $name: $p passed, ${f:-0} failed (exit $rc)"; else echo "FAIL  $name: exit $rc, no count printed"; fi
+    if [ -n "$p" ]; then echo "FAIL  $name: $p passed, ${f:-0} failed (exit $rc)"; else echo "FAIL  $name: exit $rc, no count printed (or no expected success line)"; fi
     tail -12 "$log" | cut -c1-300 | sed 's/^/        /'
   elif [ -n "$p" ]; then
     echo "ok    $name: $p passed, ${f:-0} failed${k:+, $k known}"
@@ -63,16 +70,18 @@ sql_all() {
 }
 run "sql ($(ls db/tests/*.sql | wc -l | tr -d ' ') files)" sql_all
 
-for t in sales stock catalogue crm tasks perf access; do
+# The tools are found from their build scripts (<tool>/src/build.py), so a new tool is never forgotten.
+for b in */src/build.py; do
+  t="${b%%/*}"
   tool_suite() { (cd "$t/src" && python3 build.py >/dev/null && node qa/test.js); }
   run "$t page" tool_suite
 done
 for s in qa/*.cjs home/qa/api.test.cjs access/src/qa/api.test.cjs; do run "$s" node "$s"; done
 run "qa/check-builds.py" python3 qa/check-builds.py
 # public-check.py reads PRIVATE_WORDS itself (a file of words to refuse); the name says whether it was in force.
-run "qa/public-check.py${PRIVATE_WORDS:+ (with PRIVATE_WORDS)}" python3 qa/public-check.py
+OKLINE='^public-check: clean' run "qa/public-check.py${PRIVATE_WORDS:+ (with PRIVATE_WORDS)}" python3 qa/public-check.py
 for t in deploy/test_deploy.py qa/test_*.py ui/test_*.py; do
-  [ -f "$t" ] && run "$t" python3 -m unittest "$t"
+  if [ -f "$t" ]; then run "$t" python3 -m unittest "$t"; else echo "none  $t: no such file, nothing to run"; fi
 done
 # tools/tests are written for pytest
 run "tools/tests (pytest)" python3 -m pytest -q -p no:cacheprovider tools/tests

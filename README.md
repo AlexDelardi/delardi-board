@@ -237,8 +237,11 @@ file (the prefixes are found from the file names), each tool's build and page su
 Access API tests, the build-match and public-repository checks (set `PRIVATE_WORDS` to a file of words to refuse as well),
 and the Python unit tests. It prints one line per suite and a summary, and exits non-zero if any suite fails, crashes, or
 leaves the working tree changed. "Known" counts findings written down in a script and waiting for a decision (see
-`qa/ui-foundations.cjs`); they do not fail the run, and any other failure does. It needs Node 22.13+ with Playwright
-(`NODE_PATH`, default `/opt/npm-tools/node_modules`) and takes about ten minutes.
+`qa/ui-foundations.cjs`), each pinned to the values accepted; they do not fail the run, and any other failure, or a
+known finding that changes or is fixed, does. It needs Node 22.13+ with Playwright and esbuild: `/opt/npm-tools/node_modules`
+is added to `NODE_PATH` (whatever it already holds is kept), and pytest for `tools/tests`. The local database script must
+run as root (`db/dev/local_db.sh` refuses otherwise); the SQL line then shows "FAIL" with `run as root (the cluster runs as
+user ...)` and the other suites still run. A run takes about ten minutes.
 
 ## If the tools will not load
 

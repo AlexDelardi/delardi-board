@@ -12,18 +12,18 @@ module.exports=async function run(){
   const cat=read('catalogue/src/app.js');
   const route=cat.slice(cat.indexOf('async function route()'),cat.indexOf('/* --------------------------------------------------------- recently opened */'));
   function fixture(){
-    const pending=[], remembered=[], scrolls=[];
+    const pending=[], remembered=[], scrolls=[], renders=[];
     const S={locked:false,session:{token:'synthetic'},list:null,model:null};
     const location={hash:'#/model/A'};
     const context=vm.createContext({S,location,JSON,PAGE:60,v2on:()=>false,
       parseHash:()=>({view:location.hash.split('?')[0].split('/')[1],arg:location.hash.split('?')[0].split('/')[2],params:new URLSearchParams(location.hash.split('?')[1]||'')}),
       filtersFrom:p=>({q:p.get('q')||''}),apiFilters:f=>f,
-      render:()=>{},rememberModel:id=>remembered.push(id),
+      render:()=>{renders.push(location.hash);},rememberModel:id=>remembered.push(id),
       window:{scrollY:0,scrollTo:(...args)=>scrolls.push(args)},
       call:()=>{const d=deferred();pending.push(d);return d.promise;}
     });
     vm.runInContext(route,context);
-    return {S,location,pending,remembered,scrolls,route:()=>vm.runInContext('route()',context)};
+    return {S,location,pending,remembered,scrolls,renders,route:()=>vm.runInContext('route()',context)};
   }
   for(const rejectOld of [false,true]){
     const f=fixture(); const a=f.route(); f.location.hash='#/model/B';const b=f.route();
@@ -48,6 +48,45 @@ module.exports=async function run(){
     f.pending[0].resolve({rows:['old A'],total:1});await a;
     f.pending[1].resolve({rows:['B'],total:1});await b;
     ok(f.S.list.rows[0]==='new A','A-B-A list requests use request identity, not just equal keys');
+  }
+  {
+    // list A, list B; B answers first, then A: A must not replace B and must not move the scroll
+    const f=fixture();f.location.hash='#/list?q=A';const a=f.route();
+    f.location.hash='#/list?q=B';const b=f.route();
+    f.pending[1].resolve({rows:['B'],total:1});await b;
+    const scrolled=f.scrolls.length, drawn=f.renders.length;
+    f.pending[0].resolve({rows:['A'],total:1});await a;
+    ok(f.S.list.rows[0]==='B' && f.S.list.key.includes('B'),'list A then B, B first: the late A answer does not replace B');
+    ok(f.scrolls.length===scrolled && f.renders.length===drawn,'list A then B, B first: the late A answer neither redraws nor moves the scroll');
+  }
+  {
+    // A-B-A where the first A answer arrives after the second A request but before its answer
+    const f=fixture();f.location.hash='#/list?q=A';const a=f.route();
+    f.location.hash='#/list?q=B';const b=f.route();
+    f.location.hash='#/list?q=A';const a2=f.route();
+    f.pending[0].resolve({rows:['old A'],total:1});await a;
+    ok(f.S.list.rows===null && f.S.list.loading,'A-B-A: the first A answer is not taken for the second A request');
+    f.pending[2].resolve({rows:['new A'],total:1});await a2;
+    f.pending[1].resolve({rows:['B'],total:1});await b;
+    ok(f.S.list.rows[0]==='new A','A-B-A: the second A request fills the list');
+  }
+  {
+    // a list answer after the person left the page for another view: nothing is drawn or scrolled
+    const f=fixture();f.location.hash='#/list?q=A';const a=f.route();
+    f.location.hash='#/start';const drawn=f.renders.length,scrolled=f.scrolls.length;
+    f.pending[0].resolve({rows:['A'],total:1});await a;
+    ok(f.renders.length===drawn && f.scrolls.length===scrolled,'a list answer after leaving the list does not redraw or scroll');
+  }
+  {
+    // a list answer after a lock that left the list object in place, and after a session switch
+    for(const how of ['lock','session']){
+      const f=fixture();f.location.hash='#/list?q=A';const a=f.route();
+      const list=f.S.list;
+      if(how==='lock')f.S.locked=true;else f.S.session={token:'replacement'};
+      const drawn=f.renders.length;
+      f.pending[0].resolve({rows:['A private'],total:1});await a;
+      ok(list.rows===null && f.renders.length===drawn,'a list answer after a '+how+' is not stored or drawn');
+    }
   }
   {
     const f=fixture();const a=f.route(); f.location.hash='#/list?q=X';const list=f.route();

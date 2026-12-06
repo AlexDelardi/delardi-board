@@ -3,6 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
+// stripTypeScriptTypes is marked experimental in Node 22; its one-line warning is not a finding of ours.
+process.removeAllListeners('warning');
 const {stripTypeScriptTypes} = require('node:module');
 module.exports = async function run() {
   let checks = 0;
@@ -19,10 +21,13 @@ module.exports = async function run() {
       FilterInputError:class FilterInputError extends Error {},normaliseFilterRequest:()=>{throw new Error('not used here');},AbortSignal,Array,JSON,Error,
       console:{error:()=>{}},
       Deno:{env:{get:()=> 'https://synthetic.invalid'},serve:fn=>{handler=fn;}},
-      fetch:async url=>{
+      fetch:async (url,init)=>{
         state.dbCalls++;
         let data;
         if(String(url).includes('/rpc/ses_check')) {
+          // the service must name its own tool to the database
+          const sent=JSON.parse(init.body);
+          if(sent.p_tool!==tool) throw new Error('ses_check was asked for '+sent.p_tool+', not '+tool);
           data=state.session;
         } else if(String(url).includes('board_users?')) {
           data=state.active ? [{can_view_crm:state.allowed,can_edit_crm:true,can_view_catalogue:state.allowed,can_manage_catalogue:false}] : [];

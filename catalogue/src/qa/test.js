@@ -495,20 +495,24 @@ const settle = (page) => page.waitForTimeout(150);
     {
       const idA = MODELS[0].model_id, idB = MODELS[1].model_id;
       await page.evaluate(() => localStorage.removeItem("cat_recent"));
-      let release; const held = new Promise((r) => { release = r; });
+      let release, aHeld = 0; const held = new Promise((r) => { release = r; });
       const holdA = async (route) => {
         const body = JSON.parse(route.request().postData() || "{}");
-        if (body.action === "model" && body.model_id === idA) await held;   // A answers only when told to
+        if (body.action === "model" && body.model_id === idA) { aHeld++; await held; }   // A answers only when told to
         await route.fallback();
       };
       await page.route(API, holdA);
+      const aAnswer = page.waitForResponse((r) => r.url() === API && (r.request().postData() || "").includes('"model_id":"' + idA + '"'));
       await page.evaluate((id) => { location.hash = "#/model/" + id; }, idA);
+      await page.waitForFunction(() => S.model && S.model.id && !S.model.data);   // A is asked for and still waiting
+      while (aHeld === 0) await page.waitForTimeout(20);
       await page.evaluate((id) => { location.hash = "#/model/" + id; }, idB);
       await page.waitForSelector(".mp-top");
       const shownB = await page.evaluate(() => S.model && S.model.id + ":" + (S.model.data && S.model.data.model.model_id));
-      release(); await settle(page);
+      ok(aHeld === 1, "model A's request was made and is held while B is shown", aHeld);
+      release(); await aAnswer; await settle(page);   // A's answer has now arrived, late
       const after = await page.evaluate(() => ({ model: S.model.id + ":" + (S.model.data && S.model.data.model.model_id), recent: JSON.parse(localStorage.getItem("cat_recent") || "[]") }));
-      ok(shownB === idB + ":" + idB && after.model === idB + ":" + idB, "model A then B, B answers first, then A: B stays on screen", [shownB, after.model]);
+      ok(shownB === idB + ":" + idB && after.model === idB + ":" + idB, "model A then B, B answers first, then A: B stays on screen (regression guard: the old code kept it too)", [shownB, after.model]);
       ok(after.recent.includes(idB) && !after.recent.includes(idA), "...and A is not remembered as opened", after.recent);
       await page.unroute(API, holdA); await page.goto(PAGE + "#/"); await page.waitForSelector(".section-h h2");
     }
