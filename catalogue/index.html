@@ -1922,7 +1922,7 @@ function kitHubAllowed(label) {
   if (!s || !s.tools) return true;
   const t = typeof kitTool === 'function' ? kitTool(label) : null;
   const keys = t ? [t.id].concat(Array.isArray(t.aliases) ? t.aliases : []) : [label];
-  for (const k of keys) { if (typeof s.tools[k] === 'boolean') return s.tools[k]; }
+  for (const k of keys) { if (s.tools[k] !== undefined) return s.tools[k] === true; }
   return true;
 }
 async function kitHubCall(action, body) {
@@ -2053,7 +2053,7 @@ function kitHubAdopt(tool, key, opts) {
 function kitHubIn(tools, id) {
   const t = typeof kitTool === 'function' ? kitTool(id) : null;
   const keys = [id].concat(t && Array.isArray(t.aliases) ? t.aliases : []);
-  return keys.some(function (k) { return !!tools[k]; });
+  return keys.some(function (k) { return tools[k] === true; });
 }
 function kitHubGate(tool, why) {
   if (!kitHubOn()) return false;
@@ -2085,12 +2085,18 @@ if (kitHubOn()) {
 
 const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, out or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку — в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"hide"}];
 
+const KIT_TOOL_ID = /^[a-z]{2,20}$/;
 function kitRegistryStored() {
   try {
     const s = JSON.parse(localStorage.getItem('delardi_session') || 'null');
     const list = s && s.registry;
-    if (Array.isArray(list) && list.length) {
-      const ok = list.filter(t => t && typeof t === 'object' && typeof t.id === 'string' && t.id);
+    if (Array.isArray(list)) {
+      const ok = [];
+      for (const t of list) {
+        if (!t || typeof t !== 'object' || typeof t.id !== 'string' || !KIT_TOOL_ID.test(t.id)) continue;
+        const aliases = Array.isArray(t.aliases) ? t.aliases.filter(a => typeof a === 'string' && KIT_TOOL_ID.test(a)) : [];
+        ok.push(Object.assign({}, t, { aliases: aliases }));
+      }
       if (ok.length) return ok;
     }
   } catch (e) { }
@@ -2110,13 +2116,18 @@ function kitTool(label) {
 function kitToolName(label, lang, full) {
   const t = kitTool(label);
   if (!t) return label;
-  const n = (full ? t.name : t.short) || {};
-  return n[lang === 'ru' ? 'ru' : 'en'] || n.en || label;
+  const l = lang === 'ru' ? 'ru' : 'en', o = l === 'ru' ? 'en' : 'ru';
+  const first = (full ? t.name : t.short), second = (full ? t.short : t.name);
+  for (const n of [first, second]) {
+    if (!n || typeof n !== 'object') continue;
+    for (const k of [l, o]) if (typeof n[k] === 'string' && n[k]) return n[k];
+  }
+  return label;
 }
 
 function kitToolHref(label, rest, base) {
   const t = kitTool(label);
-  if (!t) return null;
+  if (!t || !KIT_TOOL_ID.test(t.id)) return null;
   return (base === undefined || base === null ? '../' : base) + t.id + '/' + (rest || '');
 }
 

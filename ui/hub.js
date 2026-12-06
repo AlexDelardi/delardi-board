@@ -67,7 +67,7 @@ function kitHubAllowed(label) {
   if (!s || !s.tools) return true;
   const t = typeof kitTool === 'function' ? kitTool(label) : null;
   const keys = t ? [t.id].concat(Array.isArray(t.aliases) ? t.aliases : []) : [label];
-  for (const k of keys) { if (typeof s.tools[k] === 'boolean') return s.tools[k]; }
+  for (const k of keys) { if (s.tools[k] !== undefined) return s.tools[k] === true; }
   return true;
 }
 // → { status, data }; status 0 when there was no answer. Never throws.
@@ -229,11 +229,11 @@ function kitHubAdopt(tool, key, opts) {
   });
   return true;
 }
-// Is the tool (by id) true in a tools map, under its id or an older name.
+// Is the tool (by id) allowed in a tools map: true under its id or an older name (the same rule as kitHubAllowed: only true allows).
 function kitHubIn(tools, id) {
   const t = typeof kitTool === 'function' ? kitTool(id) : null;
   const keys = [id].concat(t && Array.isArray(t.aliases) ? t.aliases : []);
-  return keys.some(function (k) { return !!tools[k]; });
+  return keys.some(function (k) { return tools[k] === true; });
 }
 // The tool is locked (no session, or its API refused it). → true: the home page takes over (the tool draws
 // nothing). The home page's API says which case it is: the person has no access to this tool (they stay signed in and

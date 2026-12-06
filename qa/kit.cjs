@@ -127,6 +127,34 @@ ok(w.menu('registry', 'ru')[7].textContent === 'ЗзДоп', 'the eighth tool in
 w = world(session({ registry: REG.filter(t => t.id !== 'crm') }));
 ok(!ids(w).split(',').includes('crm') && !w.menu('registry').some(n => n.textContent === 'CRM'), 'an entry missing from the stored list is not in the menu');
 ok(w.run('kitTool("crm")') === null, 'kitTool of an entry missing from the stored list is null');
+// A stored list is not trusted: ids and aliases are used in addresses.
+const good = REG[2];
+const bads = ['../../x', 'a/b', 'https://evil.example', 'Registry', 'abcdefghijklmnopqrstu', '', 'a', 'x y'];
+for (const bad of bads) {
+  w = world(session({ registry: [Object.assign({}, eighth, { id: bad }), good] }));
+  ok(ids(w) === 'crm', 'a stored entry with the id ' + JSON.stringify(bad) + ' is ignored');
+  ok(w.run('kitTool(' + JSON.stringify(bad) + ')') === null && w.run('kitToolHref(' + JSON.stringify(bad) + ", '', '')") === null, 'kitTool and kitToolHref of ' + JSON.stringify(bad) + ' are null, even with base empty');
+  ok(!w.menu('crm').some(n => n.getAttribute('href') && !/^\.\.\/[a-z]{2,20}\/$/.test(n.getAttribute('href'))), 'no menu address from ' + JSON.stringify(bad));
+}
+w = world(session({ registry: [Object.assign({}, eighth, { id: '../../x' })] }));
+ok(ids(w) === REG.map(t => t.id).join(), 'a stored list with no well-formed entry: the built-in copy');
+w = world(session({ registry: [Object.assign({}, eighth, { aliases: ['zzold', '../x', 'A', 5, null, 'https://e.example'] })] }));
+ok(w.run('kitTool("zzextra").aliases.join()') === 'zzold' && w.run('kitTool("zzold").id') === 'zzextra' && w.run('kitTool("../x")') === null && w.run('kitToolHref("https://e.example", "", "")') === null, 'a bad alias is dropped, the entry stays');
+for (const [what, reg] of [['an object', { id: 'crm' }], ['a string', 'crm'], ['a number', 5], ['null', null], ['true', true]]) {
+  w = world(session({ registry: reg }));
+  ok(ids(w) === REG.map(t => t.id).join() && w.menu('registry').length === 7, 'a stored registry that is ' + what + ': the built-in copy');
+}
+w = world(session({ registry: [null, 5, 'crm', [], undefined, eighth] }));
+ok(ids(w) === 'zzextra', 'null, numbers, strings and arrays inside the stored list are skipped');
+w = world(session({ registry: [{ id: 'zzbare' }, { id: 'zzhalf', name: { en: 'Zz Half' }, short: 'x' }, { id: 'zzobj', name: { en: {}, ru: 7 }, short: { en: null } }] }));
+ok(w.run('kitToolName("zzbare", "en")') === 'zzbare' && w.run('kitToolName("zzbare", "ru", true)') === 'zzbare', 'an entry with no name and no short still gives a usable name (the label)');
+ok(w.run('kitToolName("zzhalf", "ru")') === 'Zz Half' && w.run('kitToolName("zzhalf", "en", true)') === 'Zz Half', 'a missing name falls back to the other language and the other kind of name');
+ok(w.run('kitToolName("zzobj", "en")') === 'zzobj' && w.run('kitToolName("zzobj", "ru", true)') === 'zzobj' && !/object/.test(w.run('kitToolName("zzobj", "en")')), 'a name that is an object or a number is never shown');
+ok(w.menu('zzbare').every(n => !/object/i.test(n.textContent) && n.textContent), 'the menu has a text for every entry');
+w = world(); w.store.delardi_session = '{not json';
+ok(ids(w) === REG.map(t => t.id).join() && w.run('kitHubAllowed("crm")') === true && w.menu('registry').length === 7, 'invalid JSON in the session: the built-in copy');
+w = world(session({ tools: { registry: 'yes', inventory: 1, crm: null, catalogue: true } }));
+ok(w.run('kitHubAllowed("registry")') === false && w.run('kitHubAllowed("inventory")') === false && w.run('kitHubAllowed("crm")') === false && w.run('kitHubAllowed("catalogue")') === true && w.run('kitHubAllowed("tasks")') === true, 'kitHubAllowed: only true allows; no entry is unknown');
 w = world();
 ok(w.run('kitTool("sales").id') === 'registry' && w.run('kitTool("registry").id') === 'registry', "kitTool('sales').id is 'registry'");
 ok(w.run('kitTool("perf").id') === 'performance' && w.run('kitTool("nope")') === null && w.run('kitTool("")') === null && w.run('kitTool(undefined)') === null, 'kitTool: alias, unknown, empty, missing');

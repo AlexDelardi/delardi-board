@@ -3,10 +3,17 @@
 # Reads the local test database (db/dev/env.sh); start it first (db/dev/local_db.sh start). Run: qa/registry-parity.sh
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2
 . db/dev/env.sh
-db="$("${PSQL_CMD[@]}" -At -c 'select public.hub_registry()' 2>&1)" || { echo "registry-parity: cannot read hub_registry() from the local database:"; echo "$db"; echo "0 passed, 1 failed"; exit 1; }
+err="$(mktemp)"; trap 'rm -f "$err"' EXIT
+db="$("${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -At -c 'select public.hub_registry()' 2>"$err")" || { echo "registry-parity: cannot read hub_registry() from the local database: $(head -c 400 "$err")"; echo "0 passed, 1 failed"; exit 1; }
+if [ -z "$db" ]; then echo "registry-parity: hub_registry() returned nothing"; echo "0 passed, 1 failed"; exit 1; fi
 DB_JSON="$db" python3 - <<'PY'
 import json, os, sys
-want = json.loads(os.environ['DB_JSON'])
+try:
+    want = json.loads(os.environ['DB_JSON'])
+except ValueError as e:
+    print('registry-parity: hub_registry() did not return JSON: %s' % e)
+    print('0 passed, 1 failed')
+    sys.exit(1)
 have = json.load(open('ui/registry.json', encoding='utf-8'))
 if want == have:
     print('1 passed, 0 failed')
