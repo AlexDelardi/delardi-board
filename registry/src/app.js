@@ -366,6 +366,8 @@ function beforeLeave() {
 // the person and the lock sit behind that button. Only the header is redrawn, so a sale in progress is untouched.
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
+const TOOL_ID = "registry";
+const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function redrawHeader(refocus) {
   const h = document.querySelector("#app > header.top");
   if (!h || S.locked) return;
@@ -382,7 +384,7 @@ function renderHeader() {
   const lock = S.token ? el("button", { class: "kit-hbtn", type: "button", onclick: lockNow, text: tr("Lock") }) : null;
   const menuBtn = phone ? el("button", { class: "kit-hbtn menu-btn", id: "menu-btn", type: "button", "aria-label": tr("Menu"), "aria-expanded": open ? "true" : "false", "aria-controls": "head-menu",
     onclick: () => { S.menuOpen = !S.menuOpen; redrawHeader(!S.menuOpen); } }, el("span", { class: "menu-bars", "aria-hidden": "true" })) : null;
-  const menu = open ? kitPhoneMenu([staff, kitToolsMenu("sales", LANG, { beforeLeave }), langSwitch(), lock], LANG, () => { S.menuOpen = false; redrawHeader(true); }) : null;
+  const menu = open ? kitPhoneMenu([staff, kitToolsMenu(TOOL_ID, LANG, { beforeLeave }), langSwitch(), lock], LANG, () => { S.menuOpen = false; redrawHeader(true); }) : null;
   // a choice in the menu closes it (the Tools button only opens its own list)
   if (menu) menu.addEventListener("click", (ev) => { if (ev.target.closest("button, a") && !ev.target.closest(".kit-tool-wrap > button")) S.menuOpen = false; }, true);
   const tab = (name, href, label, show) => show ? el("a", { class: "kit-tab", href,
@@ -392,11 +394,11 @@ function renderHeader() {
     el("div", { class: "kit-head" },
       kitGuardLink(el("a", { class: "kit-brand", href: "../" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })), beforeLeave),
       el("span", { class: "kit-rule", "aria-hidden": "true" }),
-      el("span", { class: "kit-tool", text: tr("Sales") }),
+      el("span", { class: "kit-tool", text: toolName(!phone) }),
       el("span", { class: "kit-spacer" }),
-      phone ? menuBtn : [kitToolsMenu("sales", LANG, { beforeLeave }), langSwitch(), staff, lock]),
+      phone ? menuBtn : [kitToolsMenu(TOOL_ID, LANG, { beforeLeave }), langSwitch(), staff, lock]),
     menu,
-    el("nav", { class: "kit-tabs", "aria-label": tr("Sales") },
+    el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
       tab("sale", "#/sale", "New sale", S.rights.post),
       tab("tickets", "#/tickets", "Tickets", S.rights.view),
       tab("admin", "#/admin", "Admin", S.rights.manage)),
@@ -426,7 +428,7 @@ function takeKeptSale() {
 function renderGate() {
   if (!S.locked) return;
   keepSale();                                     // the page is about to leave for the home page's sign-in
-  if (kitHubGate("sales")) return;                // signing in is the home page's job (ui/hub.js); the tool has no passcode of its own
+  if (kitHubGate(TOOL_ID)) return;                // signing in is the home page's job (ui/hub.js); the tool has no passcode of its own
   // Without the home page's hand-over (tests only) the page is still not usable while locked.
   const app = $("#app");
   app.setAttribute("aria-hidden", "true");
@@ -488,7 +490,7 @@ async function loadReference() {
 function renderAll() {
   const app = $("#app");
   document.documentElement.lang = LANG;
-  document.title = "Delardi " + tr("Sales");
+  document.title = toolName(true);
   if (S.locked && !S.ref) return;                  // nothing behind the gate before a passcode
   const r = route();
   kitCloseMenus();                                 // the header is redrawn: no open menu is left listening
@@ -502,7 +504,7 @@ function restoreSession() {
   // the home page's sign-in, taken as this tool's own (ui/hub.js). With the hub on and no shared session the page is
   // already leaving for the home page: the tab's own token is not used, and the kept sale is not taken (it must be
   // there when the person comes back).
-  const adopted = kitHubAdopt("sales", SESSION_KEY, { crmKey: CRM_KEY, idleKey: ACTIVE_KEY, active: activeNow, leaving: keepSale });
+  const adopted = kitHubAdopt(TOOL_ID, SESSION_KEY, { crmKey: CRM_KEY, idleKey: ACTIVE_KEY, active: activeNow, leaving: keepSale });
   if (kitHubOn() && !adopted) return false;
   try {
     const s = JSON.parse(sstore(SESSION_KEY) || "null");
