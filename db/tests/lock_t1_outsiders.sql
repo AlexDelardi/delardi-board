@@ -168,6 +168,48 @@ alter default privileges in schema public grant usage on sequences to public;
 rollback to savepoint before_raise3;
 select set_config('zz.err3', :'LAST_ERROR_MESSAGE', true);
 
+-- (f4) the raise path for the service role: a sequence and a function of the migration role that the service role
+-- reaches ONLY through PUBLIC (its own grant removed, PUBLIC granted). Revoking from PUBLIC would take the service
+-- role's access away silently, so the file must stop and name each lost right. This case sets up its own grants and
+-- does not rely on the explicit service-role grants of db/dev/snapshot_fixup.sql.
+savepoint before_raise4;
+create sequence public.zz_lock_pubseq;
+revoke all on sequence public.zz_lock_pubseq from service_role;
+grant usage, select, update on sequence public.zz_lock_pubseq to public;
+create function public.zz_lock_pubfn() returns int language sql as 'select 4';
+revoke execute on function public.zz_lock_pubfn() from service_role;
+grant execute on function public.zz_lock_pubfn() to public;
+do $$
+begin
+  -- the fixture really reaches the service role only through PUBLIC
+  assert has_sequence_privilege('service_role', 'public.zz_lock_pubseq', 'usage'), '(f4) fixture: service role lacks usage before the run';
+  assert has_function_privilege('service_role', 'public.zz_lock_pubfn()', 'execute'), '(f4) fixture: service role cannot run it before the run';
+  assert not exists (select 1 from pg_class c, aclexplode(c.relacl) a
+                      where c.oid = 'public.zz_lock_pubseq'::regclass and a.grantee = 'service_role'::regrole),
+    '(f4) fixture: the sequence still has an explicit service-role grant';
+  assert not exists (select 1 from pg_proc p, aclexplode(p.proacl) a
+                      where p.oid = 'public.zz_lock_pubfn()'::regprocedure and a.grantee = 'service_role'::regrole),
+    '(f4) fixture: the function still has an explicit service-role grant';
+end $$;
+\set ON_ERROR_STOP 0
+\set LAST_ERROR_MESSAGE ''
+\ir ../migrations/20261213_lock_1_defaults.sql
+\set ON_ERROR_STOP 1
+rollback to savepoint before_raise4;
+select set_config('zz.err4', :'LAST_ERROR_MESSAGE', true);
+
+do $$
+declare v text;
+begin
+  assert current_setting('zz.err4') like 'lock_1: the service role would lose rights on objects owned by postgres: %',
+    format('(f4) migration did not stop when the service role would lose rights: %L', current_setting('zz.err4'));
+  foreach v in array array['function public.zz_lock_pubfn() execute', 'sequence public.zz_lock_pubseq usage',
+                           'sequence public.zz_lock_pubseq select', 'sequence public.zz_lock_pubseq update'] loop
+    assert position(v in current_setting('zz.err4')) > 0, format('(f4) %s not named: %L', v, current_setting('zz.err4'));
+  end loop;
+  assert to_regclass('public.zz_lock_pubseq') is null, '(f4) the failed run left its fixture behind';
+end $$;
+
 do $$
 begin
   assert current_setting('zz.err1') like 'lock_1: still open to anon/authenticated/PUBLIC, owned by postgres: relation public.zz_lock_member%',

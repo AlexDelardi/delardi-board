@@ -28,7 +28,9 @@ set local lock_timeout = '5s';
 --   4. The end check: an object in public owned by this role that is still open, or a default of this role for
 --      schema public or global that still grants to the outside roles, is an error and the whole file rolls back.
 --      Everything else still open (objects of other roles, defaults of other roles, this role's defaults for other
---      schemas) is named in a warning, one per owner.
+--      schemas) is named in a warning, one per owner. It also stops, and rolls back, if the service role lacks any
+--      right it needs on an object this role owns in public (a right that came only through PUBLIC would otherwise be
+--      lost without a word by the revokes in 3).
 -- Nothing is revoked from service_role or postgres. Safe to run twice: revoking what is not there changes nothing.
 
 -- 1. What is open to anon, authenticated or PUBLIC. kind: function | relation | sequence | default.
@@ -121,6 +123,33 @@ begin
   end if;
   if v_left is not null then
     raise exception 'lock_1: still open to anon/authenticated/PUBLIC, owned by %: % (up to 20 shown; nothing was changed)', current_user, v_left;
+  end if;
+  -- The service role must keep every right it needs on what this role owns in public. If a right reached it only
+  -- through PUBLIC, the revokes above took it away without a word: stop, nothing changed. Each right is checked on
+  -- its own: tables all four, views select, sequences usage/select/update, functions execute. Names are written
+  -- schema-qualified, as lock_open_objects() writes them.
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    select string_agg(x.what, ', ' order by x.what) into v_left
+      from (select n.what from (
+              select format('relation public.%s %s', quote_ident(c.relname), p) as what
+                from pg_class c, unnest(case when c.relkind in ('r', 'p') then array['select', 'insert', 'update', 'delete']
+                                             else array['select'] end) p
+               where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm')
+                 and c.relowner = current_user::regrole and not has_table_privilege('service_role', c.oid, p)
+              union all
+              select format('sequence public.%s %s', quote_ident(c.relname), p)
+                from pg_class c, unnest(array['usage', 'select', 'update']) p
+               where c.relnamespace = 'public'::regnamespace and c.relkind = 'S'
+                 and c.relowner = current_user::regrole and not has_sequence_privilege('service_role', c.oid, p)
+              union all
+              select format('function public.%s(%s) execute', quote_ident(pr.proname), pg_get_function_identity_arguments(pr.oid))
+                from pg_proc pr
+               where pr.pronamespace = 'public'::regnamespace
+                 and pr.proowner = current_user::regrole and not has_function_privilege('service_role', pr.oid, 'execute')
+            ) n order by n.what limit 20) x;
+    if v_left is not null then
+      raise exception 'lock_1: the service role would lose rights on objects owned by %: % (up to 20 shown; nothing was changed)', current_user, v_left;
+    end if;
   end if;
   -- Everything else still open: name it, one warning per owner.
   for v_owner, v_left in
