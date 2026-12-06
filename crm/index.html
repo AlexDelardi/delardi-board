@@ -3275,6 +3275,7 @@ const KIT_HUB_ACTIVE = 'delardi_last_active'; // localStorage: last touch on any
 const KIT_HUB_IDLE_MIN = 15;                  // touch devices only, as in every tool
 const KIT_HUB_IDLE_ALL_MIN = 30;              // every device: the server ends the session after this many idle minutes
 const KIT_HUB_TOUCH = 'delardi_last_touch';   // localStorage: last time the server heard from any tab ("still here")
+const KIT_HUB_DEVICE = 'delardi_device';      // localStorage: this browser's marker (64 hex characters) from the service; it names the browser, not the person
 const KIT_HUB_TOUCH_MIN = 5;                  // at most one "still here" per this many minutes per browser
 let kitHubLeaving = false;
 let kitHubTool = null;                        // the tool this page is, remembered by kitHubAdopt / kitHubGate
@@ -3319,6 +3320,25 @@ async function kitHubCall(action, body) {
     return { status: res.status, data: data };
   } catch (e) { return { status: 0, data: {} }; }
 }
+// The browser's marker. Sent only with the passcode and stored only when it is exactly 64 hex characters; it never goes
+// into an address, the session object, sessionStorage or a log, and Lock / sign-out leave it in place. Storage that
+// refuses (private mode) simply means no marker.
+const KIT_HUB_DEVICE_RE = /^[0-9a-f]{64}$/i;
+function kitHubDevice() { const d = kitHubGet(KIT_HUB_DEVICE); return typeof d === 'string' && KIT_HUB_DEVICE_RE.test(d) ? d : ''; }
+// Sign in with a passcode: the same as kitHubCall('unlock', ...) plus the marker, and keeps the one the service returns.
+async function kitHubUnlock(passcode) {
+  const body = { passcode: passcode };
+  const d = kitHubDevice();
+  if (d) body.device = d;
+  const r = await kitHubCall('unlock', body);
+  if (r.status === 200 && r.data && typeof r.data.device === 'string' && KIT_HUB_DEVICE_RE.test(r.data.device)) kitHubSet(KIT_HUB_DEVICE, r.data.device);
+  return r;
+}
+// The unread-notices count from an unlock or me answer: a whole number from 1 up, else 0 (no badge).
+function kitHubUnread(data) {
+  const n = data ? data.notices_unread : 0;
+  return typeof n === 'number' && isFinite(n) && n >= 1 && Math.floor(n) === n ? n : 0;
+}
 let kitHubTick = 0;
 // The server has just heard from this session (any call that carries the token counts), so no "still here" is due.
 function kitHubTouched() {
@@ -3335,7 +3355,8 @@ function kitHubNoPlace() { kitHubNoPlaceOn = true; }
 function kitHubAt() { return !kitHubNoPlaceOn && location.hash && location.hash.length > 1 ? '#at=' + encodeURIComponent(location.hash) : ''; }
 // "next=<tool>" for the home page, with the place to come back to as the fragment (after the query).
 // why: a fixed flag the home page turns into a sentence (never free text); anything not in the list is dropped.
-const KIT_HUB_WHY = ['passcode'];
+// passcode: the person's passcode was changed; idle: the page ended the session for idleness; ended: the server said it was over (401).
+const KIT_HUB_WHY = ['passcode', 'idle', 'ended'];
 function kitHubNext(tool, why) { return 'next=' + tool + (KIT_HUB_WHY.indexOf(why) >= 0 ? '&why=' + why : '') + kitHubAt(); }
 // The person is working: remember it for the idle lock, and tell the server the session is still in use when it has
 // not heard for 5 minutes (this tab or any other: the time is shared). Only the server's 401 ends the session; no
@@ -3376,7 +3397,7 @@ function kitHubEnd(tool, token, why) {
   if (kitHubLeaveCb) { try { kitHubLeaveCb(); } catch (err) { /* leave anyway */ } }
   kitHubCover();
   if (token) kitHubCall('lock', { token: token });
-  kitHubClear(); kitHubHome(kitHubNext(tool));
+  kitHubClear(); kitHubHome(kitHubNext(tool, why));
 }
 // Every device: when the browser's shared last-activity time (written on input in any tab) is 30 minutes old, the page
 // covers itself and hands over like the server's 401 does. A touch device keeps its stricter 15 minutes. Run every
@@ -3491,6 +3512,10 @@ function kitHubGate(tool, why) {
 if (kitHubOn()) {
   document.addEventListener('pointerdown', kitHubActive, true);
   document.addEventListener('keydown', kitHubActive, true);
+  // Scrolling counts too: capture, so a scroll inside an inner box (which does not bubble) is seen as well.
+  document.addEventListener('wheel', kitHubActive, { capture: true, passive: true });
+  document.addEventListener('touchmove', kitHubActive, { capture: true, passive: true });
+  document.addEventListener('scroll', kitHubActive, { capture: true, passive: true });
 }
 
 // Delardi UI kit: tool switcher. No dependencies. Inlined ahead of each tool's own modules.
