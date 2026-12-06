@@ -4,6 +4,7 @@ import html
 import json
 import pathlib
 import re
+import sys
 
 UI = pathlib.Path(__file__).resolve().parent
 NAME = re.compile(r'^[a-z]{2,20}$')
@@ -81,6 +82,33 @@ def write_forward_pages(root=None):
     return written
 
 
+PRODUCTION_CHECK = """select
+  (select count(*) from public.app_tools where active) as registry_rows,
+  (select count(*) from public.usage_logins where tool in ('sales', 'stock', 'perf'))
+    + (select count(*) from public.editor_sessions where last_tool in ('sales', 'stock', 'perf')) as old_labels_left,
+  (select count(*) from public.app_news) as news_rows,
+  (select count(*) from public.lock_open_objects() o where o.kind = 'function') as functions_open,
+  (select count(*) from public.lock_open_objects() o where o.kind = 'relation') as relations_open,
+  (select count(*) from public.lock_open_objects() o where o.kind = 'sequence') as sequences_open,
+  (select public.hub_registry() = '{registry}'::jsonb) as registry_matches;
+"""
+
+
+def production_check_sql(registry_path=None):
+    """The one read-only statement for the production check: counts, and whether hub_registry() equals the registry file."""
+    path = pathlib.Path(registry_path) if registry_path else UI / 'registry.json'
+    data = json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(data, list) or not data:
+        raise ValueError('the registry file must be a non-empty list')
+    text = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace("'", "''")
+    return PRODUCTION_CHECK.replace('{registry}', text)
+
+
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--production-check']:
+        sys.stdout.write(production_check_sql())
+        sys.exit(0)
+    if sys.argv[1:]:
+        sys.exit('usage: inline_registry.py [--production-check]')
     for rel in write_forward_pages():
         print('wrote', rel)
