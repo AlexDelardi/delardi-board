@@ -236,12 +236,14 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 .cell.row .row-name { color: var(--navy-deep); font-weight: 700; }
 .cell.row .row-what { color: var(--slate); }
 .cell.row .tag { flex: 0 0 auto; min-width: 44px; justify-content: center; text-align: center; }
-.dev-first { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; }
-.dev-namebox { display: flex; align-items: baseline; gap: 4px; min-width: 0; flex: 0 1 auto; }
+.dev-first { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.dev-namebox { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 0 1 auto; }
 .dev-num { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dev-name, .dev-edit { min-height: 0; padding: 2px 6px; font-size: 15px; line-height: 1.2; }
 .dev-name { font-weight: 700; color: var(--navy-deep); text-align: left; overflow-wrap: anywhere; white-space: normal; min-width: 0; }
 .dev-edit { flex: none; }
+.dev-name, .dev-edit { position: relative; }
+.dev-name::after, .dev-edit::after { content: ""; position: absolute; inset: -12px 0; }
 .dev-input { flex: 1 1 100%; width: 100%; min-width: 0; }
 #devices td { overflow-wrap: anywhere; }
 .history { list-style: none; margin: 8px 0 0; padding: 0; background: var(--white); border: 1px solid var(--mist); }

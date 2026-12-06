@@ -353,30 +353,44 @@ async function shot(page, name, full) {
   await run("inputs saved", async () => {
     let { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { hash: "#/inputs", touch: true });
     await page.waitForSelector("#in-plan");
-    await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#in-sellers tbody tr");
+    await page.waitForSelector("#in-plan");
+    const dflt = await page.evaluate(() => ({ inM: S.inMonth, m: S.month }));
+    check("inputs saved: the default month on Inputs is not the month open on the other screens (the case that was missed)", dflt.inM !== dflt.m, dflt);
     const note = async () => page.evaluate(() => { const n = document.querySelector("#in-saved-note"); return n ? { text: n.textContent.trim(), role: n.getAttribute("role"), inForm: !!n.closest("form"), nextToSave: !!n.parentElement.querySelector("#in-save") } : null; });
     const n0 = await note();
     check("inputs saved: before any save the status place is there and empty", !!n0 && n0.text === "" && n0.role === "status" && n0.nextToSave, n0);
     await page.click("#in-save");     // nothing changed
-    await page.waitForFunction(() => document.querySelector("#in-saved-note") && document.querySelector("#in-saved-note").textContent.trim() === "Saved.");
+    await page.waitForFunction(() => document.querySelector("#in-saved-note") && document.querySelector("#in-saved-note").textContent.trim() === "✓ Saved.");
     const n1 = await note();
-    check("inputs saved: a save with nothing changed still says Saved., by the Save button", n1.text === "Saved." && n1.role === "status" && n1.nextToSave && n1.inForm, n1);
-    check("inputs saved: it is still there after the form was rebuilt from the answer", (await note()).text === "Saved." && (await page.inputValue("#in-plan")) !== "abc");
+    check("inputs saved: a save with nothing changed still says Saved., by the Save button", n1.text === "✓ Saved." && n1.role === "status" && n1.nextToSave && n1.inForm, n1);
+    check("inputs saved: it is still there after the form was rebuilt from the answer", (await note()).text === "✓ Saved." && (await page.inputValue("#in-plan")) !== "abc");
+    check("inputs saved: one confirmation only: one Saved. element and no toast", (await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.children.length === 0 && /Saved\./.test(e.textContent)).length + ([...document.querySelectorAll('[role="status"]')].filter((e) => /Saved\./.test(e.textContent)).length))) === 2 && !(await page.evaluate(() => document.querySelector("#toast").classList.contains("show"))));
+    check("inputs saved: the note is readable: normal weight, the main ink colour", await page.evaluate(() => { const c = getComputedStyle(document.querySelector("#in-saved-note")); return c.fontWeight === "400" && c.color === "rgb(0, 26, 74)"; }));
     if (process.env.SHOT5) { await page.evaluate(() => document.querySelector("#in-save").scrollIntoView({ block: "center" })); await page.screenshot({ path: process.env.SHOT5 + "/slice3-task5-perf-saved.png" }); }
     // a language switch redraws: the line follows the language
     await page.evaluate(() => setLang("ru"));
     await page.waitForFunction(() => /Вводные за/.test(document.querySelector("#screen-inputs .title").textContent));
-    check("inputs saved: a redraw keeps it, in the page's language", (await note()).text === "Сохранено.", await note());
+    check("inputs saved: a redraw keeps it, in the page's language", (await note()).text === "✓ Сохранено.", await note());
     await page.evaluate(() => setLang("en"));
     await page.waitForFunction(() => /Inputs for/.test(document.querySelector("#screen-inputs .title").textContent));
+    // a changed figure saved in the default month says it too
+    await page.fill("#in-plan", "230 000 000"); await page.click("#in-save");
+    await page.waitForFunction(() => document.querySelector("#in-saved-note") && document.querySelector("#in-saved-note").textContent.trim() === "✓ Saved." && S.doc.inputs !== undefined);
+    await page.waitForTimeout(300);
+    check("inputs saved: a changed figure in the default month says Saved., also after the month was read again", (await note()).text === "✓ Saved." && (await page.inputValue("#in-plan")) === "230000000", await note());
+    // the same month as the other screens
+    await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#in-sellers tbody tr");
+    await page.click("#in-save");
+    await page.waitForFunction(() => document.querySelector("#in-saved-note") && document.querySelector("#in-saved-note").textContent.trim() === "✓ Saved.");
+    check("inputs saved: the month open on the other screens says it too", (await note()).text === "✓ Saved.");
     // the next edit takes it away
     await page.fill("#in-plan", "210 000 000");
     check("inputs saved: the next edit clears it", (await note()).text === "", await note());
     // after 4 seconds
     await page.click("#in-save");
-    await page.waitForFunction(() => document.querySelector("#in-saved-note").textContent.trim() === "Saved.");
+    await page.waitForFunction(() => document.querySelector("#in-saved-note").textContent.trim() === "✓ Saved.");
     await page.waitForTimeout(3300);
-    check("inputs saved: still there before 4 seconds", (await note()).text === "Saved.");
+    check("inputs saved: still there before 4 seconds", (await note()).text === "✓ Saved.");
     await page.waitForTimeout(1200);
     check("inputs saved: gone after 4 seconds", (await note()).text === "", await note());
     // a refusal never says Saved.
@@ -390,6 +404,13 @@ async function shot(page, name, full) {
     check("inputs saved: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
 
+    if (process.env.SHOT5) {   // the same, at a desktop width, in the default month
+      const d = await setup(browser, { width: 1280, height: 800 }, { hash: "#/inputs" });
+      await d.page.waitForSelector("#in-plan"); await d.page.click("#in-save");
+      await d.page.waitForFunction(() => /Saved\./.test(document.querySelector("#in-saved-note").textContent));
+      await d.page.evaluate(() => document.querySelector("#in-save").scrollIntoView({ block: "center" }));
+      await d.page.screenshot({ path: process.env.SHOT5 + "/slice3-task5-perf-saved-desktop.png" }); await d.ctx.close();
+    }
     // a failure on the server: the error, no Saved.
     ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs" }));
     await page.waitForSelector("#in-plan");

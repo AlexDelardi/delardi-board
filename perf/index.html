@@ -262,7 +262,8 @@ main { padding: 24px 24px 96px; }
 input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(--alert); }
 .form-err { color: var(--alert); margin: 8px 0; }
 .in-save-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.in-saved-note { color: var(--ink-2); }
+.in-saved-note { color: var(--ink); font-weight: 400; }
+.in-tick { color: var(--navy); font-weight: 700; }
 #tk-form { display: flex; flex-direction: column; gap: 12px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 900px) {
@@ -1875,7 +1876,7 @@ function renderInputs(main) {
     }, text: tr("Add a seller") })),
     el("p", { class: "form-err", id: "in-err", role: "alert", hidden: f.err ? null : true, text: f.err || "" }),
     el("p", { class: "in-save-row" }, el("button", { type: "submit", class: "btn primary", id: "in-save", disabled: f.busy ? true : null, text: f.busy ? tr("Saving…") : tr("Save") }),
-      el("span", { class: "small in-saved-note", id: "in-saved-note", role: "status", text: savedMonth === f.month ? tr("Saved.") : "" })));
+      el("span", { class: "in-saved-note", id: "in-saved-note", role: "status" }, savedMonth === f.month ? savedFill() : null)));
   form.addEventListener("input", () => showSaved(null));
   sec.append(form);
 }
@@ -1906,11 +1907,12 @@ function readOnlyInputs(d) {
 }
 
 let savedMonth = null, savedTimer = null;
+const savedFill = () => [el("span", { class: "in-tick", "aria-hidden": "true", text: "✓" }), document.createTextNode(" " + tr("Saved."))];
 function showSaved(month) {
   clearTimeout(savedTimer);
   savedMonth = month;
   const n = $("#in-saved-note");
-  if (n) n.textContent = month ? tr("Saved.") : "";
+  if (n) { n.textContent = ""; if (month) n.append(...savedFill()); }
   if (month) savedTimer = setTimeout(() => showSaved(null), 4000);
 }
 
@@ -1950,10 +1952,9 @@ async function saveInputs() {
     S.inDoc = { key: month, doc: d, err: null };
     S.yearDoc = null; S.brandDoc = null;
     S.form = null;
-    if (S.month === month) takeDoc(d); else { loadMonth(); return; }
-    renderAll();
     showSaved(month);
-    toast(tr("Saved."));
+    if (S.month === month) takeDoc(d); else { loadMonth(); renderAll(); return; }
+    renderAll();
   } catch (e) {
     if (S.locked || S.form !== f) return;
     f.busy = false; f.err = e.message;

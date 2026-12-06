@@ -543,6 +543,17 @@ async function shot(page, name, full) {
       check(tag + "the page body does not scroll sideways", a.page <= 0 && b.page <= 0 && c.page <= 0, [a.page, b.page, c.page]);
       if (w >= 1000) check(tag + "the name sits level with the other cells of its row", Math.abs((a.name.t + a.name.b) / 2 - (a.label.t + a.label.b) / 2) <= 6, a);
       else check(tag + "the table scrolls inside its own box, the first column stays in view", (await page.evaluate(() => { const w = document.querySelector(".table-wrap"); return w.scrollWidth > w.clientWidth; })), a);
+      // the tap area: 44 px high around the one-line look, and a tap 20 px above or below the middle lands on the control
+      const tap = await page.evaluate(() => {
+        const out = {};
+        for (const cls of ["dev-edit", "dev-name"]) {
+          const e = document.querySelector('#devices tr[data-id="11"] .' + cls), r = e.getBoundingClientRect(), cy = (r.top + r.bottom) / 2, cx = (r.left + r.right) / 2;
+          const hit = (y) => { const x = document.elementFromPoint(cx, y); return !!x && x.closest("." + cls) === e; };
+          out[cls] = { hitsAbove: hit(cy - 20), hitsBelow: hit(cy + 20), middle: hit(cy) };
+        }
+        return out;
+      });
+      check(tag + "Edit and the name keep a 44 px tap area (a tap 20 px above and below lands on them)", Object.values(tap).every((x) => x.hitsAbove && x.hitsBelow && x.middle), tap);
       // the edit state: the field fits the cell
       await page.click('#devices tr[data-id="13"] .dev-name');
       const inp = await page.evaluate(() => { const i = document.querySelector('#devices tr[data-id="13"] input.dev-input'), td = i.closest("td"), x = i.getBoundingClientRect(), t = td.getBoundingClientRect(); return { w: x.width, l: x.left, r: x.right, tl: t.left, tr: t.right, sw: document.documentElement.scrollWidth - innerWidth }; });
@@ -556,6 +567,29 @@ async function shot(page, name, full) {
       check(tag + "no script errors", errors.length === 0, errors);
       await ctx.close();
     }
+  });
+
+  // Russian at a phone width: whole words stay whole, nothing sideways, Edit can be tapped
+  await run("devices layout ru", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { lang: "ru", hash: "#/devices", touch: true });
+    await page.waitForSelector("#devices");
+    mock.devices[0].name = "Zz Neo 16"; mock.devices[1].name = null;
+    await page.evaluate(() => { location.hash = "#/people"; }); await page.waitForTimeout(60);
+    await page.click("#tab-devices"); await page.waitForSelector("#devices");
+    for (const [id, words] of [[11, 3], [12, 2]]) {
+      const g = await page.evaluate((i) => {
+        const r = document.querySelector('#devices tr[data-id="' + i + '"]'), nm = r.querySelector(".dev-name"), ed = r.querySelector(".dev-edit");
+        const lines = (e) => { const g = document.createRange(); g.selectNodeContents(e); return Math.round(g.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)); };
+        const b = ed.getBoundingClientRect(), cy = (b.top + b.bottom) / 2, cx = (b.left + b.right) / 2, h = (y) => { const x = document.elementFromPoint(cx, y); return !!x && x.closest(".dev-edit") === ed; };
+        return { name: nm.textContent, nameLines: lines(nm), edit: ed.textContent, editLines: lines(ed), spill: nm.scrollWidth - nm.clientWidth, tapUp: h(cy - 20), tapDown: h(cy + 20), page: document.documentElement.scrollWidth - innerWidth };
+      }, id);
+      check("devices layout ru 390: device " + id + " keeps whole words (" + g.name + ")", g.nameLines <= words && g.editLines === 1 && g.spill <= 1 && g.edit === "Изменить", g);
+      check("devices layout ru 390: device " + id + ": Edit is tappable and the page does not scroll sideways", g.tapUp && g.tapDown && g.page <= 0, g);
+    }
+    check("devices layout ru 390: the unnamed device shows the placeholder", (await page.textContent('#devices tr[data-id="12"] .dev-name')) === "Без названия");
+    if (process.env.SHOT5) await page.screenshot({ path: process.env.SHOT5 + "/slice3-task5-devices-390-ru.png" });
+    check("devices layout ru 390: no script errors", errors.length === 0, errors);
+    await ctx.close();
   });
 
   await run("notices", async () => {

@@ -95,7 +95,7 @@ function renderInputs(main) {
     }, text: tr("Add a seller") })),
     el("p", { class: "form-err", id: "in-err", role: "alert", hidden: f.err ? null : true, text: f.err || "" }),
     el("p", { class: "in-save-row" }, el("button", { type: "submit", class: "btn primary", id: "in-save", disabled: f.busy ? true : null, text: f.busy ? tr("Saving…") : tr("Save") }),
-      el("span", { class: "small in-saved-note", id: "in-saved-note", role: "status", text: savedMonth === f.month ? tr("Saved.") : "" })));
+      el("span", { class: "in-saved-note", id: "in-saved-note", role: "status" }, savedMonth === f.month ? savedFill() : null)));
   // the next edit takes the confirmation away
   form.addEventListener("input", () => showSaved(null));
   sec.append(form);
@@ -131,11 +131,12 @@ function readOnlyInputs(d) {
 // "Saved." by the Save button: kept here, not in the form, because the form is rebuilt after a save. It goes on the next
 // edit, after 4 seconds, and with the month it was for.
 let savedMonth = null, savedTimer = null;
+const savedFill = () => [el("span", { class: "in-tick", "aria-hidden": "true", text: "✓" }), document.createTextNode(" " + tr("Saved."))];
 function showSaved(month) {
   clearTimeout(savedTimer);
   savedMonth = month;
   const n = $("#in-saved-note");
-  if (n) n.textContent = month ? tr("Saved.") : "";
+  if (n) { n.textContent = ""; if (month) n.append(...savedFill()); }
   if (month) savedTimer = setTimeout(() => showSaved(null), 4000);
 }
 
@@ -177,10 +178,9 @@ async function saveInputs() {
     // the plan feeds the month, the year and the incentive: what is on those screens is asked for again
     S.yearDoc = null; S.brandDoc = null;
     S.form = null;
-    if (S.month === month) takeDoc(d); else { loadMonth(); return; }   // the month on the other screens carries plans in its trend                                 // rebuilt from what the server now holds
+    showSaved(month);          // in both branches below: the note is kept outside the form, which is rebuilt
+    if (S.month === month) takeDoc(d); else { loadMonth(); renderAll(); return; }   // the month on the other screens carries plans in its trend
     renderAll();
-    showSaved(month);
-    toast(tr("Saved."));
   } catch (e) {
     if (S.locked || S.form !== f) return;
     f.busy = false; f.err = e.message;
