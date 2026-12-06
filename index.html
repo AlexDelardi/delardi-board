@@ -777,7 +777,7 @@ function seasonMarkEl(kind) {
   var busy = false;
   var unread = 0;       // unread notices for the Access tile, from the last unlock / me answer (0: no badge)
   function param(name) {
-    var m = new RegExp("[?&]" + name + "=([a-z]+)").exec(location.search);
+    var m = new RegExp("[?&]" + name + "=([a-z]+)(?:&|$)").exec(location.search);
     return m ? m[1] : null;
   }
   // ?next=<tool>: a tool sent the person here to sign in and wants them back (its id or an older label; the registry says
@@ -947,12 +947,12 @@ function seasonMarkEl(kind) {
     if (!dlg) return;
     var d = dlg; dlg = null;
     document.removeEventListener("keydown", d.key, true);
-    d.restore.forEach(function (n) { n.inert = false; });
+    d.restore.forEach(function (n) { n.inert = false; n.removeAttribute("aria-hidden"); });
     if (d.back.parentNode) d.back.parentNode.removeChild(d.back);
     if (!seen) return;
     var finished = false, go = function () { if (finished) return; finished = true; d.onDone(); };
     setTimeout(go, 3000);
-    if (me && me.token) kitHubCall("seen", { token: me.token, ids: d.ids }).then(go, go); else go();
+    kitHubCall("seen", { token: d.token, ids: d.ids }).then(go, go);
   }
   function showNews(items, onDone) {
     var lang = currentLang(), t = T[lang];
@@ -970,7 +970,7 @@ function seasonMarkEl(kind) {
     foot.appendChild(ok);
     box.appendChild(h); box.appendChild(list); box.appendChild(foot); back.appendChild(box);
     var restore = [];
-    Array.prototype.forEach.call(document.body.children, function (n) { if (n.tagName === "HEADER" || n.tagName === "MAIN" || n.tagName === "FOOTER") { n.inert = true; restore.push(n); } });
+    Array.prototype.forEach.call(document.body.children, function (n) { if (n.tagName === "HEADER" || n.tagName === "MAIN" || n.tagName === "FOOTER") { n.inert = true; n.setAttribute("aria-hidden", "true"); restore.push(n); } });
     document.body.appendChild(back);
     var key = function (ev) {
       if (ev.key === "Escape") { ev.preventDefault(); closeNews(true); return; }
@@ -981,7 +981,7 @@ function seasonMarkEl(kind) {
       if (j < 0 || j >= f.length) { ev.preventDefault(); f[(j + f.length) % f.length].focus(); }
     };
     document.addEventListener("keydown", key, true);
-    dlg = { back: back, ids: items.map(function (it) { return it.id; }), onDone: onDone, key: key, restore: restore };
+    dlg = { token: me.token, back: back, ids: items.map(function (it) { return it.id; }), onDone: onDone, key: key, restore: restore };
     ok.addEventListener("click", function () { closeNews(true); });
     ok.focus();
   }
@@ -1003,7 +1003,12 @@ function seasonMarkEl(kind) {
     var items = newsOf(s);
     if (!items.length && target) { location.replace(target); return; }
     render();
-    if (items.length) showNews(items, function () { if (target) location.replace(target); });
+    if (items.length) showNews(items, function () {
+      if (!me || me.token !== s.token) return;                   // locked, ended or replaced meanwhile: nothing is followed
+      if (target) { location.replace(target); return; }
+      var first = document.querySelector("#tools .tool") || $("tools");
+      if (first) { if (first === $("tools")) first.tabIndex = -1; try { first.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+    });
   }
   function signedOut(why) {
     closeNews(false);
@@ -1075,6 +1080,7 @@ function seasonMarkEl(kind) {
       // Another tab signed in or out: whoever is here now, this tab no longer has a place to take them back to.
       next = null; at = "";
       var s = kitHubRead();
+      if (dlg && (!s || !me || me.token !== s.token)) closeNews(false);   // the announcements belong to the person who was signed in
       if (s) { if (!me || me.token !== s.token) unread = 0; me = s; notice = null; render(); } else if (me) signedOut(null);
     }
     else render();

@@ -274,6 +274,10 @@ const dir = (id) => DIR[id] || id;
     check("an unknown next goes nowhere and shows the tools", r.at === "" && r.shownNow.startsWith("registry"), r);
     r = await goes("?next=stock", "rep");
     check("a tool without the right (through its old label): stays, told", r.at === "" && r.shownNow.includes("inventory:off"), r);
+    r = await goes("?next=//evil.example");
+    check("next=//evil.example goes nowhere and shows the tools", r.at === "" && r.shownNow.startsWith("registry"), r);
+    r = await goes("?next=registry/../../x");
+    check("next=registry/../../x goes nowhere and shows the tools", r.at === "" && r.shownNow.startsWith("registry"), r);
     {
       // the registry that unlock brings is stored for every tool, and draws the tiles
       const w = world();
@@ -396,14 +400,56 @@ const dir = (id) => DIR[id] || id;
     // an empty Russian text shows the English
     {
       const w = world(); w.news = [mk("n1", "Zz english title", "Zz english body", { title: "Зз заголовок", body: "" })];
-      const { ctx, page } = await start(w, "");
       const o = await open(browser, w, "", { lang: "ru" });
       await o.page.waitForSelector("#signin:not([hidden])");
       await signIn(o.page, "boss");
       await o.page.waitForSelector('[role="dialog"]');
       const r = await o.page.$eval('[role="dialog"]', (d) => ({ title: d.querySelector(".news-title").textContent, head: d.querySelector(".news-head").textContent, body: d.querySelector(".news-body").textContent, ok: d.querySelector("button").textContent }));
       check("news (RU): the Russian title and the dialog's own words, and English where the Russian text is empty", r.title === "Что нового" && r.head === "Зз заголовок" && r.body === "Zz english body" && r.ok === "Понятно", r);
-      await o.ctx.close(); await ctx.close();
+      await o.ctx.close();
+    }
+    // the dialog belongs to the session that opened it
+    {
+      const w = world(); w.news = [mk("n1", "Zz one", "text")]; w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "?next=crm");
+      await page.waitForSelector('[role="dialog"]');
+      const other = await ctx.newPage();
+      await other.goto(BASE + "blank.html");
+      const [, d] = hub(w, { action: "unlock", passcode: "rep" });
+      w.calls.length = 0;
+      await other.evaluate((v) => localStorage.setItem("delardi_session", v), JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, tools: d.tools }));
+      await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
+      await page.waitForTimeout(400);
+      check("news: another tab signs in as someone else: the dialog is gone, no seen, nothing followed, their tools shown",
+        w.seen.length === 0 && new URL(page.url()).pathname === "/delardi-board/" && (await shown(page)).startsWith("registry inventory:off") && !(await page.evaluate(() => document.querySelector("main").inert)), { seen: w.seen, url: page.url() });
+      await ctx.close();
+    }
+    {
+      const w = world(); w.news = [mk("n1", "Zz one", "text")]; w.seenDelay = 8000; w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "?next=crm");
+      await page.waitForSelector('[role="dialog"]');
+      await page.click('[role="dialog"] button');
+      await page.click("#lock");
+      await page.waitForTimeout(3600);
+      check("news: Lock within the wait after Got it: nothing is followed", new URL(page.url()).pathname === "/delardi-board/" && (await vis(page, "#signin")), page.url());
+      await ctx.close();
+    }
+    {
+      const w = world(); w.news = [mk("n1", "Zz one", "text")];
+      const { ctx, page } = await start(w, "");
+      await page.waitForSelector('[role="dialog"]');
+      await page.evaluate(() => { const b = document.querySelector('[role="dialog"] button'); b.click(); b.click(); });
+      await page.waitForTimeout(400);
+      check("news: two quick presses on Got it send exactly one seen", w.seen.length === 1, w.seen);
+      check("news: closing without next puts focus on the first tile; aria-hidden is gone", (await page.evaluate(() => document.activeElement === document.querySelector("#tools .tool") && !document.querySelector("main").hasAttribute("aria-hidden"))));
+      await ctx.close();
+    }
+    {
+      const w = world(); w.news = [mk("n1", "Zz one", "text")];
+      const { ctx, page } = await start(w, "");
+      await page.waitForSelector('[role="dialog"]');
+      check("news: the page behind is aria-hidden while open", await page.evaluate(() => ["main", "header", "footer"].every((t) => document.querySelector(t).getAttribute("aria-hidden") === "true")));
+      await ctx.close();
     }
     // no news, or an old service without the field: no dialog
     for (const news of [[], undefined]) {
