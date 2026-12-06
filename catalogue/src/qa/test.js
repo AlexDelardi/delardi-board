@@ -225,7 +225,7 @@ const settle = (page) => page.waitForTimeout(150);
     ok((await page.textContent(".buyer >> nth=0")).includes("Return") && await page.isVisible(".buyer.refund >> nth=0"), "a return is its own line, labelled");
     ok((await page.textContent(".buyer >> nth=1")).includes("Test Client One") && (await page.textContent(".buyer >> nth=2")).includes("Test Owner Family"), "newest first");
     ok(await page.getAttribute(".buyer >> nth=1 >> a.b-client", "href") === "../crm/#CL-TEST-1", "the client opens in CRM");
-    ok(await page.getAttribute(".buyer >> nth=1 >> a.b-ticket", "href") === "../registry/#/ticket/00000000-0000-4000-8000-000000000001", "the ticket opens in Sales");
+    ok(await page.getAttribute(".buyer >> nth=1 >> a.b-ticket", "href") === "../registry/#/ticket/00000000-0000-4000-8000-000000000001", "the ticket opens in the Registry");
     ok((await page.textContent(".buyer >> nth=1")).includes("SER-T-1") && (await page.textContent(".buyer >> nth=1")).includes("size 54") && (await page.textContent(".buyer >> nth=1")).includes("Seller A."), "serial, size and seller from the ticket");
     ok((await page.textContent(".buyer >> nth=1 >> .b-price")).replace(/\D/g, "") === "31000000", "the price paid");
     ok(await page.isVisible(".buyer.here >> nth=0") && (await page.textContent(".buyer.here")).includes("This colour"), "a purchase of the colour on screen is marked");
@@ -555,11 +555,15 @@ const settle = (page) => page.waitForTimeout(150);
     // the tool switcher, as in every tool
     await page.click(".top .kit-tool-wrap > button");
     const toolItems = await page.$$eval(".top .kit-menu li", (ls) => ls.map((l) => l.textContent.trim()).join("|"));
-    ok(toolItems === "Sales|Stock|Clients|Catalogue|Tasks|Performance" && (await page.textContent('.top .kit-menu [aria-current="page"]')).trim() === "Catalogue"
+    ok(toolItems === "Registry|Inventory|CRM|Catalogue|Tasks|Performance|Access" && (await page.textContent('.top .kit-menu [aria-current="page"]')).trim() === "Catalogue"
       && (await page.getAttribute('.top .kit-menu a[href="../crm/"]', "href")) === "../crm/", "the header lists every tool, this one marked: " + toolItems);
     const mb = await page.$eval(".top .kit-menu", (m) => { const r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.height > 200; });
     ok(mb, "the tools list opens inside the screen");
     await page.keyboard.press("Escape");
+    ok(await page.title() === "Catalogue" && (await page.textContent(".top .brand .words .title")) === "Catalogue", "the tab title and the top bar name the tool from the registry");
+    await page.evaluate(() => setLang("ru"));
+    ok(await page.title() === "Каталог" && (await page.textContent(".top .brand .words .title")) === "Каталог", "Russian: the tab title and the top bar follow the language");
+    await page.evaluate(() => setLang("en"));
     ok(!(await page.$(".top .kit-menu")) || !(await page.isVisible(".top .kit-menu")), "Escape closes the tools list");
 
     // client view
@@ -913,7 +917,7 @@ const settle = (page) => page.waitForTimeout(150);
     await page.waitForFunction(() => Math.round(document.querySelector("#head-menu .head-panel").getBoundingClientRect().right) === innerWidth);
     ok(await page.$eval("#head-menu .head-panel", (m) => { const r = m.getBoundingClientRect(); return r.left >= innerWidth * 0.1 && Math.round(r.right) === innerWidth && r.top === 0 && Math.round(r.bottom) === innerHeight; })
       && await page.$eval(".top-row", (n) => Math.round(n.getBoundingClientRect().height)) <= 60, "phone " + w + ": the menu is a side panel, the header row keeps its height");
-    ok(await page.$$eval("#head-menu .kit-menu li", (ls) => ls.length === 6 && ls.every((l) => { const r = l.getBoundingClientRect(); return r.height >= 44 && r.left >= 0 && r.right <= innerWidth + 1; }))
+    ok(await page.$$eval("#head-menu .kit-menu li", (ls) => ls.length === 7 && ls.every((l) => { const r = l.getBoundingClientRect(); return r.height >= 44 && r.left >= 0 && r.right <= innerWidth + 1; }))
       && !(await page.isVisible("#head-menu .kit-tool-wrap > button")), "phone " + w + ": the tools are listed inside the screen, no second tap");
     await page.click("#head-close");
     ok(await count(page, "#head-menu") === 0 && await page.evaluate(() => document.activeElement.id === "menu-btn"), "phone " + w + ": the close button closes the menu");

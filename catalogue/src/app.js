@@ -535,9 +535,11 @@ async function loadStart() {
 }
 
 /* ------------------------------------------------------------------ render */
+const TOOL_ID = "catalogue";
+const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function render() {
   document.documentElement.lang = LANG;
-  document.title = "Delardi " + tr("Catalogue");
+  document.title = toolName(true);
   const app = $("#app");
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
@@ -585,7 +587,7 @@ function renderHeader() {
   }, [svg(S.hide ? ICON.eyeOff : ICON.eye), phone ? el("span", { text: tr(S.hide ? "Show amounts" : "Hide amounts") }) : null]);
   const lock = S.locked ? null : el("button", { class: "hbtn", type: "button", title: tr("Lock"), "aria-label": tr("Lock"), onclick: lockNow }, [svg(ICON.lock), phone ? el("span", { text: tr("Lock") }) : null]);
   // the same switcher as in every tool; not while the screen is turned to a client
-  const tools = S.client || S.locked ? null : kitToolsMenu("catalogue", LANG);
+  const tools = S.client || S.locked ? null : kitToolsMenu(TOOL_ID, LANG);
   const controls = [S.locked ? null : clientButton(), S.locked ? null : hideBtn, langSwitch(), lock, tools];
   const open = phone && S.menuOpen && !S.locked;
   const menuBtn = phone && !S.locked ? el("button", { class: "hbtn menu-btn", id: "menu-btn", type: "button", "aria-label": tr("Menu"), "aria-expanded": open ? "true" : "false", "aria-controls": "head-menu",
@@ -601,7 +603,7 @@ function renderHeader() {
         // in client mode the tools home is out of reach (as the tool switcher is), so the wordmark stays in the catalogue
         el("a", { class: "brand-logo", href: S.client ? "#/" : "../" }, el("img", { class: "mark", src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })),
         el("span", { class: "rule" }),
-        el("a", { class: "words", href: "#/", "aria-label": tr("Home") }, [el("div", { class: "title", text: tr("Catalogue") }), el("div", { class: "sub", text: tr("Watches & jewellery") })]),
+        el("a", { class: "words", href: "#/", "aria-label": tr("Home") }, [el("div", { class: "title", text: toolName(!phone) }), el("div", { class: "sub", text: tr("Watches & jewellery") })]),
       ]),
       el("span", { class: "spacer" }),
       S.locked ? null : selectionHeaderButton(),
@@ -1072,7 +1074,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sheet)
 
 /* -------------------------------------------------------------------- gate */
 // A locked page hands over to the home page's sign-in (ui/hub.js). The tool has no passcode of its own.
-function renderGate() { kitHubGate("catalogue"); }
+function renderGate() { kitHubGate(TOOL_ID); }
 function lockDown() {
   S.session = null; store(SESSION_KEY, null);
   S.locked = true; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
@@ -1385,7 +1387,7 @@ function renderSheetV2() {
   document.documentElement.lang = LANG;
   S.hide = store(HIDE_KEY) === "1";
   S.client = store(CLIENT_KEY) === "1";
-  kitHubAdopt("catalogue", SESSION_KEY, { local: true, idleKey: IDLE_KEY, active: activeNow });   // the home page's sign-in, taken as this tool's own (ui/hub.js)
+  kitHubAdopt(TOOL_ID, SESSION_KEY, { local: true, idleKey: IDLE_KEY, active: activeNow });   // the home page's sign-in, taken as this tool's own (ui/hub.js)
   try {
     const raw = store(SESSION_KEY);
     const s = raw ? JSON.parse(raw) : null;

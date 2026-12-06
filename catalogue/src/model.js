@@ -504,7 +504,7 @@ function buyersBlock(d, variants, v) {
       bits.length ? el("div", { class: "b-meta muted", text: bits.join(" · ") }) : null,
       el("div", { class: "b-side" }, [
         price ? el("span", { class: "b-price", text: qty + price }) : (qty ? el("span", { text: qty }) : null),
-        b.ticket_id ? el("a", { class: "b-ticket", href: "../registry/#/ticket/" + encodeURIComponent(b.ticket_id), text: tr("Ticket {n}", { n: b.ticket_no || "" }).trim() }) : null,
+        b.ticket_id ? el("a", { class: "b-ticket", href: kitToolHref("registry", "#/ticket/" + encodeURIComponent(b.ticket_id)), text: tr("Ticket {n}", { n: b.ticket_no || "" }).trim() }) : null,
       ]),
     ]);
   };
