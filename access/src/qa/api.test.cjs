@@ -188,11 +188,17 @@ const UID = "11111111-2222-4333-8444-555555555555";
 
   w.script.ntc_list = (a) => ({ unread: 2, rows: [], got: a });
   [st, d] = await w.post({ action: "notices", token });
-  check("notices: no kind, no limit → nulls, in the session's name", st === 200 && d.unread === 2 && last().fn === "ntc_list" && last().args.p_kind === null && last().args.p_limit === null && last().args.p_actor === "Zz Boss", [st, d, last()]);
+  check("notices: no kind → null, no limit → 100, in the session's name", st === 200 && d.unread === 2 && last().fn === "ntc_list" && last().args.p_kind === null && last().args.p_limit === 100 && last().args.p_actor === "Zz Boss", [st, d, last()]);
   [st, d] = await w.post({ action: "notices", token, kind: "new_device", limit: 100 });
   check("notices: kind and limit go through", st === 200 && last().args.p_kind === "new_device" && last().args.p_limit === 100, last());
   [st, d] = await w.post({ action: "notices", token, kind: "", limit: "many" });
-  check("notices: an empty kind is no filter; a limit that is not a number is the default", st === 200 && last().args.p_kind === null && last().args.p_limit === null, last());
+  check("notices: an empty kind is no filter; a limit that is not a number is the default 100", st === 200 && last().args.p_kind === null && last().args.p_limit === 100, last());
+  const lims = [];
+  for (const limit of [0, -5, 201, 1e12, Infinity, 3.9, 200, 1]) { await w.post({ action: "notices", token, limit }); lims.push(last().args.p_limit); }
+  check("notices: a limit is clamped to 1..200; out of range is 100, never a huge number", JSON.stringify(lims) === JSON.stringify([100, 100, 100, 100, 100, 3, 200, 1]), lims);
+  [st, d] = await w.post({ action: "device_rename", token, id: 7, name: "A\u0000B" });
+  await w.post({ action: "notices", token, kind: "new\u0000_device" });
+  check("device_rename and notices: NUL characters are stripped", w.rpc.filter((r) => r.fn === "dev_rename").at(-1).args.p_name === "AB" && last().args.p_kind === "new_device", last());
   const n2 = w.rpc.length;
   const bad2 = [(await w.post({ action: "notices", token, kind: "k".repeat(61) }))[0], (await w.post({ action: "notices", token, kind: { a: 1 } }))[0]];
   check("notices: a kind that is not a short string is 400, nothing reaches the database", bad2.every((x) => x === 400) && w.rpc.length === n2, bad2);
@@ -210,6 +216,13 @@ const UID = "11111111-2222-4333-8444-555555555555";
   check("notices_read: ids that are not a short list of positive integers are 400, nothing reaches the database", bad3.every((x) => x === 400) && w.rpc.length === n3, bad3);
   [st, d] = await w.post({ action: "notices_read", token, ids: [] });
   check("notices_read: an empty list marks nothing (it is not 'all')", st === 200 && JSON.stringify(last().args.p_ids) === "[]", last());
+  // a valid Access session whose person is not an administrator: the database refuses every function
+  const w5 = world(ENV); const t5 = await w5.login();
+  const NOPE = { __refuse: "This account does not have access to the Access tool." };
+  for (const f of ["dev_list", "dev_rename", "dev_forget", "ntc_list", "ntc_read"]) w5.script[f] = NOPE;
+  const outs = [];
+  for (const [a, extra] of [["devices", {}], ["device_rename", { id: 1, name: "x" }], ["device_forget", { id: 1 }], ["notices", {}], ["notices_read", {}]]) outs.push(await w5.post({ action: a, token: t5, ...extra }));
+  check("a person who is not an administrator: each of the five actions is refused (403), and the answer holds only the sentence", outs.every(([x, b]) => x === 403 && JSON.stringify(Object.keys(b)) === '["error"]') && w5.rpc.length === 5, outs);
   const w4 = world(ENV); const t4 = await w4.login();
   w4.script.dev_list = []; w4.script.ntc_list = { unread: 0, rows: [] }; w4.script.ntc_read = 0;
   const ans = [];

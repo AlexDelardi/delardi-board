@@ -327,7 +327,8 @@ async function handle(body: Record<string, unknown>) {
   if (action === "device_rename") {
     const id = posInt(body.id, "device");
     if (body.name !== null && body.name !== undefined && typeof body.name !== "string") throw new HttpErr(400, "A device name must be text.");
-    const nm = typeof body.name === "string" ? body.name : "";
+    // str() drops NUL characters and trims; one more than the limit is kept so a name that is too long is refused, not cut
+    const nm = str(body.name, 201) ?? "";
     if (nm.length > 200) throw new HttpErr(400, "A device name can have at most 200 characters.");
     await call("dev_rename", { p_actor: name, p_id: id, p_name: nm });
     return { ok: true };
@@ -339,12 +340,14 @@ async function handle(body: Record<string, unknown>) {
     return { ok: true };
   }
 
-  // Notices, newest first: { unread, rows }. kind (optional) is one notice kind; limit (optional) is cut by the database.
+  // Notices, newest first: { unread, rows }. kind (optional) is one notice kind; limit (optional) is 1..200, else 100.
   if (action === "notices") {
     if (body.kind !== null && body.kind !== undefined && typeof body.kind !== "string") throw new HttpErr(400, "That is not a valid notice kind.");
-    const kind = typeof body.kind === "string" && body.kind.trim() ? body.kind.trim() : null;
+    const kind = str(body.kind, 61);
     if (kind !== null && kind.length > 60) throw new HttpErr(400, "That is not a valid notice kind.");
-    const limit = typeof body.limit === "number" && Number.isFinite(body.limit) ? Math.trunc(body.limit) : null;
+    // 1..200 (the database's own cap); anything else, or nothing, is the default 100
+    const lim = typeof body.limit === "number" && Number.isFinite(body.limit) ? Math.trunc(body.limit) : 100;
+    const limit = lim >= 1 && lim <= 200 ? lim : 100;
     return await call("ntc_list", { p_actor: name, p_kind: kind, p_limit: limit });
   }
 

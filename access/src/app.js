@@ -154,10 +154,11 @@ const RU = {
   "The browsers that signed in here are remembered for 90 days. Give one a name you will recognise.": "Браузеры, с которых входили, запоминаются на 90 дней. Дайте устройству название, по которому его легко узнать.",
   "That device is not on the list.": "Этого устройства нет в списке.", "{name} is forgotten.": "{name}: забыто.", "Device renamed.": "Название сохранено.", "this device": "это устройство",
   // notices
-  "Notices": "Уведомления", "All kinds": "Все виды", "Kind": "Вид", "Unread: {n}": "Непрочитанных: {n}", "Unread": "Не прочитано", "Mark all as read": "Прочитать все", "No notices.": "Уведомлений нет.",
+  "Notices": "Уведомления", "All kinds": "Все виды", "Kind": "Вид", "Unread: {n}": "Непрочитанных: {n}", "Unread": "Не прочитано", "Mark these as read": "Отметить эти как прочитанные", "Show older": "Показать более старые",
+  "Showing the latest {n}.": "Показаны последние: {n}.", "Showing the latest {n}. Older notices are not shown.": "Показаны последние: {n}. Более старые уведомления не показаны.", "No notices.": "Уведомлений нет.",
   "Sign-in paused (one address)": "Вход приостановлен (один адрес)", "Sign-in paused (unknown senders)": "Вход приостановлен (неизвестные отправители)", "Sign-in paused (one device)": "Вход приостановлен (одно устройство)",
   "New device": "Новое устройство", "Device forgotten": "Устройство забыто", "Administrator recovery": "Восстановление администратора", "Pause cleared": "Пауза снята",
-  "Address {ip}": "Адрес {ip}", "Showing the latest {n}.": "Показаны последние: {n}.",
+  "Address {ip}": "Адрес {ip}",
   // logins
   "Last {n} days": "Последние {n} дней", "Period": "Период", "Sign-ins by person and tool": "Входы по людям и инструментам", "Last sign-in": "Последний вход", "Total": "Всего",
   "Latest sign-ins": "Последние входы", "When": "Когда", "No sign-ins in this period.": "За этот период входов нет.",
@@ -775,29 +776,38 @@ function renderLogins(main) {
    saves, Escape cancels, an empty name goes back to what the browser says). Names and labels are written by people and
    browsers, so they only ever go onto the page as text. */
 const deviceTitle = (d) => (blank(d.name) ? d.label : d.name) || tr("this device");
-async function loadDevices() {
-  const st = S.devices = { rows: S.devices && S.devices.rows ? S.devices.rows : null, err: null, editing: null };
-  if (route().name === "devices") renderAll();
+async function loadDevices(quiet) {
+  const old = S.devices;
+  const st = S.devices = { rows: old && old.rows ? old.rows : null, err: null, editing: quiet && old ? old.editing : null };
+  if (!quiet && route().name === "devices") renderAll();
   try { const r = await api("devices"); if (S.devices !== st) return; st.rows = Array.isArray(r) ? r : []; }
   catch (e) { if (S.devices !== st) return; st.err = e.message; }
-  if (!S.locked && route().name === "devices") renderAll();
+  // while a name is being typed in another row the screen is left alone, so nothing typed is lost
+  if (!S.locked && route().name === "devices" && st.editing === null) renderAll();
 }
+// A rename shows at once; if the service refuses, the old name comes back with the message.
 async function renameDevice(d, name) {
+  const st = S.devices, old = d.name;
+  d.name = name.replace(/\s+/g, " ").trim().slice(0, 40).trim() || null;
   try {
     await api("device_rename", { id: d.id, name });
     toast(tr("Device renamed."));
-  } catch (e) { toast(e.message, true); }
-  if (!S.locked) loadDevices();
+  } catch (e) { d.name = old; toast(e.message, true); }
+  if (S.locked || S.devices !== st) return;
+  if (st.editing === null) { renderAll(); loadDevices(true); }
 }
 async function forgetDevice(d) {
   const t = deviceTitle(d);
   const yes = await confirmBox({ title: tr("Forget {name}?", { name: t }), body: tr("Its next sign-in will count as a new device."), ok: tr("Forget"), danger: true });
   if (!yes || S.locked) return;
+  const st = S.devices;
   try {
     await api("device_forget", { id: d.id });
     toast(tr("{name} is forgotten.", { name: t }));
+    if (S.devices === st && st.rows) st.rows = st.rows.filter((x) => x !== d);
   } catch (e) { toast(e.message, true); }
-  if (!S.locked) loadDevices();
+  if (S.locked || S.devices !== st) return;
+  if (st.editing === null) { renderAll(); loadDevices(true); }
 }
 function nameCell(d) {
   const st = S.devices;
@@ -807,7 +817,7 @@ function nameCell(d) {
       if (done) return; done = true;
       const v = input.value;
       st.editing = null;
-      if (save && v.trim() !== (d.name || "")) { renderAll(); renameDevice(d, v); } else renderAll();
+      if (save && v.trim() !== (d.name || "")) { renameDevice(d, v); renderAll(); } else renderAll();
     };
     const input = el("input", { type: "text", class: "dev-input", maxlength: "40", value: d.name || "", autocomplete: "off", "aria-label": tr("Name this device"),
       onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } },
@@ -846,22 +856,24 @@ function renderDevices(main) {
 
 /* ----------------------------------------------------------------- notices
    Security notices written by the database, newest first. The text is plain text and goes onto the page as text.
-   A notice is marked read when it is opened; "Mark all as read" does the rest. */
+   A notice is marked read when it is opened; "Mark these as read" does the rest. */
+// admin_recovery and signin_pause_cleared are written by hand during a recovery procedure, not by a function in this repository: keep them listed.
 const NOTICE_KINDS = ["signin_pause_address", "signin_pause_outside", "signin_pause_device", "new_device", "device_forgotten", "admin_recovery", "signin_pause_cleared"];
 const NOTICE_LABEL = {
   signin_pause_address: "Sign-in paused (one address)", signin_pause_outside: "Sign-in paused (unknown senders)", signin_pause_device: "Sign-in paused (one device)",
   new_device: "New device", device_forgotten: "Device forgotten", admin_recovery: "Administrator recovery", signin_pause_cleared: "Pause cleared",
 };
-const kindLabel = (k) => (Object.prototype.hasOwnProperty.call(NOTICE_LABEL, k) ? tr(NOTICE_LABEL[k]) : String(k));
-async function loadNotices(kind, quiet) {
-  const st = S.notices = { kind: kind === undefined ? (S.notices ? S.notices.kind : "") : kind, data: S.notices && S.notices.data ? S.notices.data : null, err: null };
+const NOTICE_PAGE = 100, NOTICE_MAX = 200;       // rows asked for, and the most the database gives
+async function loadNotices(kind, quiet, limit) {
+  const old = S.notices;
+  const st = S.notices = { kind: kind === undefined ? (old ? old.kind : "") : kind, limit: limit || (old && kind === undefined ? old.limit : NOTICE_PAGE), data: old && old.data ? old.data : null, err: null, marking: false };
   if (!quiet && route().name === "notices") renderAll();
-  try { const r = await api("notices", { kind: st.kind || null, limit: 100 }); if (S.notices !== st) return; st.data = r; }
+  try { const r = await api("notices", { kind: st.kind || null, limit: st.limit }); if (S.notices !== st) return; st.data = r; }
   catch (e) { if (S.notices !== st) return; st.err = e.message; }
   if (!S.locked && route().name === "notices") renderAll();
 }
 async function readNotices(ids) {
-  try { await api("notices_read", ids ? { ids } : {}); }
+  try { await api("notices_read", { ids }); }
   catch (e) { toast(e.message, true); }
   if (!S.locked) loadNotices(undefined, true);
 }
@@ -872,6 +884,19 @@ function openNotice(n) {
   renderAll();
   readNotices([n.id]);
 }
+// Marks the unread notices that are on the screen (the kind filter respected), never ones the person has not seen.
+function markListed() {
+  const st = S.notices;
+  if (!st || !st.data || st.marking) return;
+  const rows = st.data.rows.filter((r) => !r.read);
+  if (!rows.length) return;
+  st.marking = true;
+  rows.forEach((r) => { r.read = true; });
+  st.data.unread = Math.max(0, (st.data.unread || 0) - rows.length);
+  renderAll();
+  readNotices(rows.map((r) => r.id));
+}
+const kindLabel = (k) => (blank(k) ? "—" : Object.prototype.hasOwnProperty.call(NOTICE_LABEL, k) ? tr(NOTICE_LABEL[k]) : String(k));
 function noticeRow(n) {
   const meta = [n.person ? el("span", { class: "meta-bit", text: n.person }) : null, !blank(n.ip) ? el("span", { class: "meta-bit num", text: tr("Address {ip}", { ip: n.ip }) }) : null];
   return el("li", { class: "person" + (n.read ? " is-off" : " is-unread"), "data-id": String(n.id) },
@@ -887,18 +912,24 @@ function renderNotices(main) {
   const sec = el("section", { class: "screen", id: "screen-notices" }, screenHead(tr("Notices")));
   main.append(sec);
   if (pending(sec)) return;
-  if (!S.notices) { loadNotices(""); return; }
+  if (!S.notices) { loadNotices("", false, NOTICE_PAGE); return; }
   const st = S.notices, d = st.data;
-  const all = el("button", { type: "button", class: "btn", id: "notices-all", disabled: d && d.unread > 0 ? null : true, onclick: () => { if (S.notices && S.notices.data) { S.notices.data.rows.forEach((r) => { r.read = true; }); S.notices.data.unread = 0; renderAll(); } readNotices(null); }, text: tr("Mark all as read") });
+  const all = el("button", { type: "button", class: "btn", id: "notices-all", disabled: d && d.rows.some((r) => !r.read) && !st.marking ? null : true, onclick: markListed, text: tr("Mark these as read") });
   sec.querySelector(".screen-head").append(el("div", { class: "aside" }, d ? el("span", { class: "meta-bit", id: "notices-unread", text: tr("Unread: {n}", { n: d.unread }) }) : null, all));
   sec.append(el("div", { class: "filters" }, el("label", { class: "filter" }, el("span", { class: "lbl", text: tr("Kind") }),
-    el("select", { id: "n-kind", onchange: (e) => loadNotices(e.target.value) },
+    el("select", { id: "n-kind", onchange: (e) => loadNotices(e.target.value, false, NOTICE_PAGE) },
       [el("option", { value: "", text: tr("All kinds") })].concat(NOTICE_KINDS.map((k) => el("option", { value: k, selected: st.kind === k ? true : null, text: kindLabel(k) })),
         st.kind && !NOTICE_KINDS.includes(st.kind) ? [el("option", { value: st.kind, selected: true, text: String(st.kind) })] : [])))));
   if (st.err) { sec.append(el("p", { class: "notice", role: "alert", id: "notices-err" }, st.err + " ", el("button", { type: "button", class: "btn", onclick: () => loadNotices(), text: tr("Try again") }))); return; }
   if (!d) { sec.append(el("p", { class: "small", role: "status", text: tr("Loading…") })); return; }
   if (!d.rows.length) { sec.append(el("p", { class: "notice", id: "notices-empty", text: tr("No notices.") })); return; }
   sec.append(el("ul", { class: "people", id: "notices" }, d.rows.map(noticeRow)));
+  // as many rows as were asked for: there may be older ones
+  if (d.rows.length >= st.limit) {
+    const atMax = st.limit >= NOTICE_MAX;
+    sec.append(el("p", { class: "small", id: "notices-more-note", text: atMax ? tr("Showing the latest {n}. Older notices are not shown.", { n: st.limit }) : tr("Showing the latest {n}.", { n: st.limit }) }),
+      atMax ? null : el("button", { type: "button", class: "btn", id: "notices-older", onclick: () => loadNotices(undefined, true, NOTICE_MAX), text: tr("Show older") }));
+  }
 }
 
 /* ------------------------------------------------------------------ routes
@@ -908,7 +939,14 @@ function route() {
   const m = /^#\/([a-z]+)/.exec(location.hash || "");
   return { name: m && ROUTES[m[1]] ? m[1] : "people" };
 }
-window.addEventListener("hashchange", () => { if (!S.locked) renderAll(); });
+// Devices and Notices are read again every time their tab is entered; an answer to an earlier visit is ignored.
+window.addEventListener("hashchange", () => {
+  if (S.locked) return;
+  const n = route().name;
+  if (n === "devices") S.devices = null;
+  if (n === "notices") S.notices = null;
+  renderAll();
+});
 
 /* ------------------------------------------------------------------ header */
 function langSwitch() {
