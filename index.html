@@ -191,6 +191,25 @@ footer img { height: 22px; width: auto; opacity: .55; }
 :root[data-theme="dark"] .mono-light, html[data-theme="auto"].sysdark .mono-light { display: none; }
 :root[data-theme="dark"] .mono-dark, html[data-theme="auto"].sysdark .mono-dark { display: inline; }
 
+/* ------------------------------------------------------------ what's new */
+.news-back { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,13,34,.55); }
+.news {
+  display: flex; flex-direction: column; width: 100%; max-width: 520px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 6px; box-shadow: var(--shadow-hi);
+}
+.news-title { flex: none; margin: 0; padding: 22px 24px 12px; font-family: var(--serif); font-weight: normal; font-size: 26px; line-height: 1.2; }
+.news-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 24px; }
+.news-list:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.news-item { padding: 12px 0; border-top: 1px solid var(--border); }
+.news-head { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.news-body { margin: 6px 0 0; font-size: 14.5px; color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere; }
+.news-foot { flex: none; display: flex; justify-content: flex-end; padding: 14px 24px 20px; }
+@media (max-width: 720px) {
+  .news-title { padding: 18px 18px 10px; font-size: 22px; }
+  .news-list { padding: 0 18px; }
+  .news-foot { padding: 12px 18px 16px; }
+}
+
 @media (max-width: 720px) {
   /* the header keeps the wordmark, Lock as its padlock, the language and the theme; the name moves into the page */
   .who { display: none; }
@@ -260,72 +279,7 @@ footer img { height: 22px; width: auto; opacity: .55; }
     <p class="signin-foot" data-i18n="one_code">One passcode opens every tool you have access to.</p>
   </form>
 
-  <nav class="tools" id="tools" aria-label="Tools" data-i18n-label="tools" hidden>
-    <a class="tool" href="registry/" data-tool="sales">
-      <img class="tool-art" src="ui/cards/registry.webp" alt="" width="900" height="360" loading="lazy" decoding="async">
-      <span class="tool-name" data-i18n="sales_name">Sales</span>
-      <span class="tool-desc" data-i18n="sales_desc">Sell a piece, take payment, print the receipt, find any ticket.</span>
-      <span class="tool-foot">
-        <span class="status"><span class="dot" aria-hidden="true"></span><span class="status-text"></span></span>
-        <span class="go"><span data-i18n="open">Open</span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      </span>
-    </a>
-    <a class="tool" href="inventory/" data-tool="stock">
-      <img class="tool-art" src="ui/cards/inventory.webp" alt="" width="900" height="360" loading="lazy" decoding="async">
-      <span class="tool-name" data-i18n="stock_name">Stock</span>
-      <span class="tool-desc" data-i18n="stock_desc">Every piece and where it is: in stock, reserved, out or in transit.</span>
-      <span class="tool-foot">
-        <span class="status"><span class="dot" aria-hidden="true"></span><span class="status-text"></span></span>
-        <span class="go"><span data-i18n="open">Open</span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      </span>
-    </a>
-    <a class="tool" href="crm/" data-tool="crm">
-      <img class="tool-art" src="ui/cards/crm.webp" alt="" width="900" height="360" loading="lazy" decoding="async">
-      <span class="tool-name" data-i18n="crm_name">Clients</span>
-      <span class="tool-desc" data-i18n="crm_desc">Every client, who looks after them, and who to contact next.</span>
-      <span class="tool-foot">
-        <span class="status"><span class="dot" aria-hidden="true"></span><span class="status-text"></span></span>
-        <span class="go"><span data-i18n="open">Open</span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      </span>
-    </a>
-    <a class="tool" href="catalogue/" data-tool="catalogue">
-      <img class="tool-art" src="ui/cards/catalogue.webp" alt="" width="900" height="360" loading="lazy" decoding="async">
-      <span class="tool-name" data-i18n="cat_name">Catalogue</span>
-      <span class="tool-desc" data-i18n="cat_desc">Find any piece, show it to the client, send a selection.</span>
-      <span class="tool-foot">
-        <span class="status"><span class="dot" aria-hidden="true"></span><span class="status-text"></span></span>
-        <span class="go"><span data-i18n="open">Open</span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      </span>
-    </a>
-    <a class="tool" href="tasks/" data-tool="tasks">
-      <img class="tool-art" src="ui/cards/tasks.webp" alt="" width="900" height="360" loading="lazy" decoding="async">
-      <span class="tool-name" data-i18n="tasks_name">Tasks</span>
-      <span class="tool-desc" data-i18n="tasks_desc">Who does what by when, for the boutique and the back office.</span>
-      <span class="tool-foot">
-        <span class="status"><span class="dot" aria-hidden="true"></span><span class="status-text"></span></span>
-        <span class="go"><span data-i18n="open">Open</span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      </span>
-    </a>
-    <a class="tool" href="performance/" data-tool="perf">
-      <img class="tool-art" src="ui/cards/performance.webp" alt="" width="900" height="360" loading="lazy" decoding="async">
-      <span class="tool-name" data-i18n="perf_name">Performance</span>
-      <span class="tool-desc" data-i18n="perf_desc">The month against plan and last year, and what explains the gap.</span>
-      <span class="tool-foot">
-        <span class="status"><span class="dot" aria-hidden="true"></span><span class="status-text"></span></span>
-        <span class="go"><span data-i18n="open">Open</span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      </span>
-    </a>
-    <a class="tool" href="access/" data-tool="access" hidden>
-      <span class="badge" id="unread" role="img" hidden></span>
-      <img class="tool-art" src="ui/cards/access.svg" alt="" width="900" height="360" loading="lazy" decoding="async">
-      <span class="tool-name" data-i18n="access_name">Access</span>
-      <span class="tool-desc" data-i18n="access_desc">People, their rights and passcodes, and who signed in.</span>
-      <span class="tool-foot">
-        <span class="status"><span class="dot" aria-hidden="true"></span><span class="status-text"></span></span>
-        <span class="go"><span data-i18n="open">Open</span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-      </span>
-    </a>
-  </nav>
+  <nav class="tools" id="tools" aria-label="Tools" data-i18n-label="tools" hidden></nav>
 </main>
 
 <footer>
@@ -751,24 +705,11 @@ function seasonMarkEl(kind) {
       idle30: "Locked after 30 minutes without use.",
       ended: "Your session has ended. Sign in again.",
       can_open: "You have access", cannot_open: "No access",
-      access_name: "Access",
-      access_desc: "People, their rights and passcodes, and who signed in.",
       unread_one: "1 unread notice", unread_n: "{n} unread notices", unread_more: "More than 99 unread notices",
       tools: "Tools",
       theme: "Switch between light and dark",
-      crm_name: "Clients",
-      crm_desc: "Every client, who looks after them, and who to contact next.",
-      cat_name: "Catalogue",
-      cat_desc: "Find any piece, show it to the client, send a selection.",
-      sales_name: "Sales",
-      sales_desc: "Sell a piece, take payment, print the receipt, find any ticket.",
-      stock_name: "Stock",
-      stock_desc: "Every piece and where it is: in stock, reserved, out or in transit.",
-      tasks_name: "Tasks",
-      tasks_desc: "Who does what by when, for the boutique and the back office.",
-      perf_name: "Performance",
-      perf_desc: "The month against plan and last year, and what explains the gap.",
       open: "Open",
+      news_title: "What's new", news_ok: "Got it",
       footer: "Watches & Jewellery"
     },
     ru: {
@@ -791,24 +732,11 @@ function seasonMarkEl(kind) {
       idle30: "Заблокировано: 30 минут без действий.",
       ended: "Сеанс завершён. Войдите снова.",
       can_open: "Доступ есть", cannot_open: "Нет доступа",
-      access_name: "Доступ",
-      access_desc: "Люди, их права и коды доступа, журнал входов.",
       unread_one: "Непрочитанных уведомлений: 1", unread_n: "Непрочитанных уведомлений: {n}", unread_more: "Непрочитанных уведомлений: больше 99",
       tools: "Инструменты",
       theme: "Переключить светлую и тёмную тему",
-      crm_name: "Клиенты",
-      crm_desc: "Каждый клиент, кто его ведёт и с кем связаться следующим.",
-      cat_name: "Каталог",
-      cat_desc: "Найти любое изделие, показать клиенту, отправить подборку.",
-      sales_name: "Продажи",
-      sales_desc: "Продать изделие, принять оплату, напечатать чек, найти любой чек.",
-      stock_name: "Склад",
-      stock_desc: "Каждое изделие и где оно: в наличии, в резерве, выдано или в пути.",
-      tasks_name: "Задачи",
-      tasks_desc: "Кто что делает и к какому сроку — в бутике и в бэк-офисе.",
-      perf_name: "Показатели",
-      perf_desc: "Месяц против плана и прошлого года и чем объясняется разница.",
       open: "Открыть",
+      news_title: "Что нового", news_ok: "Понятно",
       footer: "Часы и ювелирные украшения"
     }
   };
@@ -841,8 +769,8 @@ function seasonMarkEl(kind) {
 
   /* -------------------------------------------------------------- sign-in
      One passcode here opens every tool the person has access to (ui/hub.js, hub-api). Nothing but the sign-in card is
-     shown until then. Afterwards every card is shown; one the person has no access to is greyed and says so. */
-  var TOOL_IDS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
+     shown until then. Afterwards every card is shown; one the person has no access to is greyed and says so. The cards,
+     their names and pictures come from the registry (ui/registry.js); this page keeps no list of tools of its own. */
   var me = null;        // { token, name, expires_at, tools } while signed in
   var notice = null;    // a key of T, shown above the cards or the sign-in card
   var signErr = null;   // a key of T, under the passcode field
@@ -850,9 +778,10 @@ function seasonMarkEl(kind) {
   var unread = 0;       // unread notices for the Access tile, from the last unlock / me answer (0: no badge)
   function param(name) {
     var m = new RegExp("[?&]" + name + "=([a-z]+)").exec(location.search);
-    return m && TOOL_IDS.indexOf(m[1]) >= 0 ? m[1] : null;
+    return m ? m[1] : null;
   }
-  // ?next=<tool>: a tool sent the person here to sign in and wants them back. ?denied=<tool>: no access there.
+  // ?next=<tool>: a tool sent the person here to sign in and wants them back (its id or an older label; the registry says
+  // which tool that is once it is known, an unknown one goes nowhere). ?denied=<tool>: no access there.
   var next = param("next");
   // #at=<hash>: the place in that tool the person was at (its address hash). It travels in the fragment, never in the
   // query: the web host logs query strings, and the place can hold a client id. Followed only when it is a hash and short.
@@ -862,7 +791,7 @@ function seasonMarkEl(kind) {
     try { v = m ? decodeURIComponent(m[1]) : ""; } catch (e) { v = ""; }
     if (v.charAt(0) === "#" && v.length < 200) at = v;
   })();
-  if (param("denied")) notice = "no_access";
+  if (kitTool(param("denied"))) notice = "no_access";
   // &why=<flag>: the tool says why the session ended, as one word from this fixed list; anything else shows nothing.
   // idle: the page ended the session for idleness (30 minutes, 15 on a touch device); ended: the server said it was over.
   var WHY = { passcode: "new_passcode", idle: "idle", ended: "ended" };
@@ -892,8 +821,64 @@ function seasonMarkEl(kind) {
     return typeof n === "number" && isFinite(n) && n >= 1 && Math.floor(n) === n ? n : 0;
   }
 
+  // May the person open this tool? Its id first; a session stored before go-live has only the older labels, so when the
+  // id is absent the alias entries are read.
+  function mayOpen(tools, t) {
+    var keys = [t.id].concat(Array.isArray(t.aliases) ? t.aliases : []);
+    for (var i = 0; i < keys.length; i++) { if (typeof tools[keys[i]] === "boolean") return tools[keys[i]]; }
+    return false;
+  }
+  function pickText(o, lang) {
+    var other = lang === "ru" ? "en" : "ru", v = o && typeof o === "object" ? o : {};
+    if (typeof v[lang] === "string" && v[lang].trim()) return v[lang];
+    return typeof v[other] === "string" ? v[other] : "";
+  }
+  // The cards, one per registry entry in its order, drawn into #tools with the markup the page has always had. A picture
+  // is a file of this site named by the registry; anything else is not drawn. The Access card (no_right "hide") is not
+  // drawn at all without the right. Redrawn only when the list or the rights that decide it change.
+  var tilesKey = null;
+  function el(tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; }
+  function drawTiles(tools) {
+    var list = [];
+    kitTools().forEach(function (t) {
+      var href = kitToolHref(t.id, "", "");
+      if (!href || typeof t.art !== "string" || !/^[a-z0-9-]{1,40}\.(webp|svg)$/.test(t.art)) return;
+      if (t.no_right === "hide" && !mayOpen(tools, t)) return;
+      list.push({ t: t, href: href });
+    });
+    var key = list.map(function (x) { return x.t.id + "|" + x.t.art; }).join(",");
+    if (key === tilesKey) return;
+    tilesKey = key;
+    var nav = $("tools");
+    nav.textContent = "";
+    list.forEach(function (x) {
+      var a = el("a", "tool");
+      a.setAttribute("href", x.href);
+      a.setAttribute("data-tool", x.t.id);
+      if (x.t.id === "access") { var b = el("span", "badge"); b.id = "unread"; b.setAttribute("role", "img"); b.hidden = true; a.appendChild(b); }
+      var img = el("img", "tool-art");
+      img.setAttribute("src", "ui/cards/" + x.t.art); img.setAttribute("alt", "");
+      img.setAttribute("width", "900"); img.setAttribute("height", "360"); img.setAttribute("loading", "lazy"); img.setAttribute("decoding", "async");
+      a.appendChild(img);
+      a.appendChild(el("span", "tool-name"));
+      a.appendChild(el("span", "tool-desc"));
+      var foot = el("span", "tool-foot"), st = el("span", "status"), dot = el("span", "dot");
+      dot.setAttribute("aria-hidden", "true");
+      st.appendChild(dot); st.appendChild(el("span", "status-text"));
+      var go = el("span", "go"), op = el("span");
+      op.setAttribute("data-i18n", "open");
+      go.appendChild(op);
+      go.insertAdjacentHTML("beforeend", '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+      foot.appendChild(st); foot.appendChild(go);
+      a.appendChild(foot);
+      nav.appendChild(a);
+    });
+  }
+
   function render() {
     var lang = currentLang(), t = T[lang];
+    var signed = !!me, tools = signed ? (me.tools || {}) : {};
+    drawTiles(tools);
     document.documentElement.lang = lang;
     document.title = t.doc;
     Array.prototype.forEach.call(document.querySelectorAll("[data-i18n]"), function (n) {
@@ -906,7 +891,6 @@ function seasonMarkEl(kind) {
     Array.prototype.forEach.call(document.querySelectorAll(".lang button"), function (b) {
       b.setAttribute("aria-pressed", b.getAttribute("data-lang") === lang ? "true" : "false");
     });
-    var signed = !!me, tools = signed ? (me.tools || {}) : {};
     $("lede").textContent = signed ? t.lede_in : t.lede_out;
     $("signin").hidden = signed;
     $("tools").hidden = !signed;
@@ -921,38 +905,108 @@ function seasonMarkEl(kind) {
     $("signin-err").textContent = signErr ? t[signErr] : "";
     $("signin-btn").disabled = busy;
     $("signin-btn").textContent = busy ? t.checking : t.sign_in;
+    var accessOk = false;
     Array.prototype.forEach.call(document.querySelectorAll(".tool"), function (a) {
-      var id = a.getAttribute("data-tool"), ok = !!tools[id];
+      var id = a.getAttribute("data-tool"), tool = kitTool(id), ok = !!tool && mayOpen(tools, tool);
       a.classList.toggle("off", !ok);
       if (ok) a.removeAttribute("aria-disabled"); else a.setAttribute("aria-disabled", "true");
-      if (id === "access") a.hidden = !ok;                      // the Access card is only for those who manage access
+      if (id === "access") accessOk = ok;
+      a.querySelector(".tool-name").textContent = kitToolName(id, lang);
+      a.querySelector(".tool-desc").textContent = tool ? pickText(tool.desc, lang) : "";
       a.querySelector(".status").classList.toggle("open", ok);
       a.querySelector(".status-text").textContent = ok ? t.can_open : t.cannot_open;
     });
-    var bd = $("unread"), shownN = signed && tools.access && unread > 0;
-    bd.hidden = !shownN;
-    if (shownN) {
-      bd.textContent = unread > 99 ? "99+" : String(unread);
-      bd.setAttribute("aria-label", unread > 99 ? t.unread_more : unread === 1 ? t.unread_one : t.unread_n.replace("{n}", String(unread)));
-    } else { bd.textContent = ""; bd.removeAttribute("aria-label"); }
+    var bd = $("unread"), shownN = signed && accessOk && unread > 0;
+    if (bd) {
+      bd.hidden = !shownN;
+      if (shownN) {
+        bd.textContent = unread > 99 ? "99+" : String(unread);
+        bd.setAttribute("aria-label", unread > 99 ? t.unread_more : unread === 1 ? t.unread_one : t.unread_n.replace("{n}", String(unread)));
+      } else { bd.textContent = ""; bd.removeAttribute("aria-label"); }
+    }
   }
   function say(key) { notice = key; render(); var n = $("notice"); if (key) { n.focus(); if (n.scrollIntoView) n.scrollIntoView({ block: "nearest" }); } }
 
-  // Signed in, with the tools as the server gives them now. Back to the tool that asked, if the person may open it.
+  /* ------------------------------------------------------------ what's new
+     The announcements the sign-in service brings (news, oldest first), in one dialog before the person goes on. Their
+     text reaches the page with textContent only. Closing it (the button or Escape) counts as seen: one "seen" call with
+     every id shown, and the person goes on when it has answered, failed, or 3 seconds have passed. */
+  var dlg = null;   // { back, ids, onDone, key, restore } while the dialog is open
+  function newsOf(s) {
+    var out = [];
+    if (!s || !Array.isArray(s.news)) return out;
+    s.news.forEach(function (n) {
+      if (!n || typeof n !== "object" || !(typeof n.id === "string" || typeof n.id === "number") || n.id === "") return;
+      var lang = currentLang(), head = pickText(n.title, lang), body = pickText(n.body, lang);
+      if (!head.trim() && !body.trim()) return;
+      out.push({ id: n.id, head: head, body: body });
+    });
+    return out;
+  }
+  function closeNews(seen) {
+    if (!dlg) return;
+    var d = dlg; dlg = null;
+    document.removeEventListener("keydown", d.key, true);
+    d.restore.forEach(function (n) { n.inert = false; });
+    if (d.back.parentNode) d.back.parentNode.removeChild(d.back);
+    if (!seen) return;
+    var finished = false, go = function () { if (finished) return; finished = true; d.onDone(); };
+    setTimeout(go, 3000);
+    if (me && me.token) kitHubCall("seen", { token: me.token, ids: d.ids }).then(go, go); else go();
+  }
+  function showNews(items, onDone) {
+    var lang = currentLang(), t = T[lang];
+    var back = el("div", "news-back"), box = el("div", "news");
+    box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-labelledby", "news-title");
+    var h = el("h2", "news-title"); h.id = "news-title"; h.textContent = t.news_title;
+    var list = el("div", "news-list"); list.tabIndex = 0;
+    items.forEach(function (it) {
+      var art = el("div", "news-item"), hd = el("h3", "news-head"), bd = el("p", "news-body");
+      hd.textContent = it.head; bd.textContent = it.body;
+      art.appendChild(hd); art.appendChild(bd); list.appendChild(art);
+    });
+    var foot = el("div", "news-foot"), ok = el("button", "signin-btn");
+    ok.type = "button"; ok.textContent = t.news_ok;
+    foot.appendChild(ok);
+    box.appendChild(h); box.appendChild(list); box.appendChild(foot); back.appendChild(box);
+    var restore = [];
+    Array.prototype.forEach.call(document.body.children, function (n) { if (n.tagName === "HEADER" || n.tagName === "MAIN" || n.tagName === "FOOTER") { n.inert = true; restore.push(n); } });
+    document.body.appendChild(back);
+    var key = function (ev) {
+      if (ev.key === "Escape") { ev.preventDefault(); closeNews(true); return; }
+      if (ev.key !== "Tab") return;
+      var f = [list, ok], i = f.indexOf(document.activeElement);
+      if (i < 0) { ev.preventDefault(); ok.focus(); return; }
+      var j = ev.shiftKey ? i - 1 : i + 1;
+      if (j < 0 || j >= f.length) { ev.preventDefault(); f[(j + f.length) % f.length].focus(); }
+    };
+    document.addEventListener("keydown", key, true);
+    dlg = { back: back, ids: items.map(function (it) { return it.id; }), onDone: onDone, key: key, restore: restore };
+    ok.addEventListener("click", function () { closeNews(true); });
+    ok.focus();
+  }
+
+  // Signed in, with the tools and the registry as the server gives them now. Back to the tool that asked, if the person
+  // may open it, at the place they were at; the announcements first, if there are any.
   function signedIn(s) {
-    me = { token: s.token, name: s.name, expires_at: s.expires_at, tools: s.tools || {} };
+    me = { token: s.token, name: s.name, expires_at: s.expires_at, tools: s.tools || {}, registry: s.registry };
     unread = unreadOf(s);
     kitHubWrite(me);
     kitHubTouched();                                             // the server has just answered for this session
     if (!get(KIT_HUB_ACTIVE)) set(KIT_HUB_ACTIVE, String(Date.now()));   // an open page with no stamp is still counted
-    var to = next; next = null;
-    if (to) {
-      if (me.tools[to]) { location.replace(to + "/" + at); return; }
-      notice = "no_access";
+    var to = next, place = at; next = null;
+    var target = null, tool = to ? kitTool(to) : null;
+    if (tool) {
+      if (mayOpen(me.tools, tool)) target = kitToolHref(tool.id, place, "");
+      else notice = "no_access";
     }
+    var items = newsOf(s);
+    if (!items.length && target) { location.replace(target); return; }
     render();
+    if (items.length) showNews(items, function () { if (target) location.replace(target); });
   }
   function signedOut(why) {
+    closeNews(false);
     me = null; unread = 0; busy = false; signErr = null; notice = why || null;
     render();
     var p = $("pass"); p.value = "";
@@ -965,7 +1019,7 @@ function seasonMarkEl(kind) {
     me = s; render();
     kitHubCall("me", { token: s.token }).then(function (r) {
       if (!me || me.token !== s.token) return;                   // locked or signed in afresh meanwhile
-      if (r.status === 200) signedIn({ token: s.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools, notices_unread: r.data.notices_unread });
+      if (r.status === 200) signedIn({ token: s.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools, notices_unread: r.data.notices_unread, registry: r.data.registry });
       else if (r.status === 0) say("offline");
       else { kitHubClear(); signedOut("ended"); }
     });

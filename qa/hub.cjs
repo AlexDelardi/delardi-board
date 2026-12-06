@@ -15,7 +15,7 @@ const TYPES = { ".html": "text/html", ".webp": "image/webp", ".svg": "image/svg+
 
 function world() {
   return { codes: { boss: "Tessa Boss", rep: "Rita Rep" }, tools: { "Tessa Boss": Object.assign({}, ALL), "Rita Rep": Object.assign({}, REP) }, sessions: {}, calls: [], toolCalls: [],
-    hubDown: false, toolStatus: 401, toolDelay: 0, n: 0, touchStatus: 0, unread: 0, deviceBack: null };
+    hubDown: false, news: null, registry: null, seen: [], seenStatus: 200, seenDelay: 0, toolStatus: 401, toolDelay: 0, n: 0, touchStatus: 0, unread: 0, deviceBack: null };
 }
 function hub(w, body) {
   w.calls.push(body);
@@ -29,12 +29,15 @@ function hub(w, body) {
     w.sessions[token] = name;
     const out = { token, name, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: w.tools[name], notices_unread: w.unread };
     if (w.deviceBack !== null) out.device = w.deviceBack;
+    if (w.registry) out.registry = w.registry;
+    if (w.news) out.news = w.news;
     return [200, out];
   }
   if (body.action === "lock") { delete w.sessions[body.token]; return [200, { ok: true }]; }
   if (body.action === "touch" && w.touchStatus) return [w.touchStatus, { error: "stand-in answer" }];   // the answer to force: 400, 403, 429, 500
   if (!s || !w.tools[s]) return [401, { error: "Sign in to continue." }];
-  if (body.action === "me") return [200, { name: s, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: w.tools[s], notices_unread: w.unread }];
+  if (body.action === "me") return [200, Object.assign({ name: s, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: w.tools[s], notices_unread: w.unread }, w.registry ? { registry: w.registry } : {})];
+  if (body.action === "seen") { w.seen.push(body.ids); return w.seenStatus === 200 ? [200, { ok: true }] : [w.seenStatus, { error: "stand-in failure" }]; }
   if (body.action === "open") return [200, { ok: true, allowed: !!w.tools[s][body.tool] }];
   if (body.action === "touch") return [200, { ok: true }];
   return [400, { error: "Unknown action" }];
@@ -51,6 +54,7 @@ async function open(browser, w, url, opts = {}) {
     if (u === HUB) {
       if (w.hubDown) return r.abort();
       const [status, data] = hub(w, JSON.parse(r.request().postData() || "{}"));
+      if (w.seenDelay && JSON.parse(r.request().postData() || "{}").action === "seen") await new Promise((res) => setTimeout(res, w.seenDelay));
       return r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
     }
     if (u.includes("/functions/v1/")) {
@@ -126,14 +130,14 @@ const dir = (id) => DIR[id] || id;
     w.hubDown = false;
     await signIn(page, "rep");
     await page.waitForSelector("#tools:not([hidden])");
-    check("signed in: the cards, greyed where there is no access, and no Access card", (await shown(page)) === "sales stock:off crm catalogue tasks perf:off", await shown(page));
+    check("signed in: the cards, greyed where there is no access, and no Access card", (await shown(page)) === "registry inventory:off crm catalogue tasks performance:off", await shown(page));
     check("signed in: name and Lock in the header, the sign-in card gone", (await page.textContent("#who")) === "Rita Rep" && await vis(page, "#lock") && !(await vis(page, "#signin")));
-    check("signed in: each card says whether it opens", (await page.textContent('.tool[data-tool="sales"] .status-text')) === "You have access" && (await page.textContent('.tool[data-tool="stock"] .status-text')) === "No access"
-      && (await page.getAttribute('.tool[data-tool="stock"]', "aria-disabled")) === "true" && (await page.getAttribute('.tool[data-tool="sales"]', "aria-disabled")) === null);
+    check("signed in: each card says whether it opens", (await page.textContent('.tool[data-tool="registry"] .status-text')) === "You have access" && (await page.textContent('.tool[data-tool="inventory"] .status-text')) === "No access"
+      && (await page.getAttribute('.tool[data-tool="inventory"]', "aria-disabled")) === "true" && (await page.getAttribute('.tool[data-tool="registry"]', "aria-disabled")) === null);
     const st = JSON.parse(await stored(page));
     check("signed in: the session is kept for every tab, and the passcode nowhere", /^tok/.test(st.token) && st.name === "Rita Rep" && st.tools.sales === true
       && !(await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + document.documentElement.outerHTML)).includes('"rep"') && (await page.inputValue("#pass")) === "");
-    await page.click('.tool[data-tool="stock"]', { force: true });
+    await page.click('.tool[data-tool="inventory"]', { force: true });
     check("greyed card: says why and goes nowhere", (await page.textContent("#notice")) === "You do not have access to this tool. Ask Alex." && page.url().startsWith(BASE + "?") || page.url() === BASE, page.url());
     check("greyed card: still on the home page", new URL(page.url()).pathname === "/delardi-board/");
     await page.click("#lock");
@@ -141,8 +145,8 @@ const dir = (id) => DIR[id] || id;
     check("Lock: back to the sign-in card, the session ended here and on the server", (await stored(page)) === null && !(await vis(page, "#tools")) && w.calls.some((c) => c.action === "lock" && c.token === st.token) && !w.sessions[st.token]);
     await signIn(page, "boss");
     await page.waitForSelector("#tools:not([hidden])");
-    check("access manager: seven cards, none greyed", (await shown(page)) === "sales stock crm catalogue tasks perf access", await shown(page));
-    await Promise.all([page.waitForURL(BASE + "registry/"), page.click('.tool[data-tool="sales"]')]);
+    check("access manager: seven cards, none greyed", (await shown(page)) === "registry inventory crm catalogue tasks performance access", await shown(page));
+    await Promise.all([page.waitForURL(BASE + "registry/"), page.click('.tool[data-tool="registry"]')]);
     check("an open card goes to its tool", true);
     check("no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -153,7 +157,7 @@ const dir = (id) => DIR[id] || id;
     let { ctx, page } = await open(browser, w, "", { seed: seed(w, "rep") });
     await page.waitForSelector("#tools:not([hidden])");
     await page.waitForFunction(() => true);
-    check("coming back signed in: the cards at once, and the server is asked who and what", (await shown(page)).startsWith("sales stock:off") && !(await vis(page, "#signin")));
+    check("coming back signed in: the cards at once, and the server is asked who and what", (await shown(page)).startsWith("registry inventory:off") && !(await vis(page, "#signin")));
     await page.waitForTimeout(150);
     check("coming back: one question to the server", w.calls.filter((c) => c.action === "me").length === 1, w.calls);
     w.tools["Rita Rep"].crm = false;
@@ -247,6 +251,171 @@ const dir = (id) => DIR[id] || id;
     }
   });
 
+  await run("home registry returns", async () => {
+    const goes = async (query, who) => {
+      const w = world(); w.toolDelay = 1500;
+      const { ctx, page } = await open(browser, w, query);
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, who || "boss");
+      await page.waitForURL((u) => u.pathname !== "/delardi-board/", { timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(200);
+      const u = new URL(page.url());
+      const shownNow = await shown(page).catch(() => "");
+      await ctx.close();
+      return { at: u.pathname.replace("/delardi-board/", "") + u.hash, shownNow };
+    };
+    let r = await goes("?next=sales#at=%23%2Fticket%2Fabc");
+    check("an old label in ?next= and a place: the registry folder at that place", r.at === "registry/#/ticket/abc", r.at);
+    r = await goes("?next=registry#at=%23%2Fticket%2Fabc");
+    check("the new id in ?next= does the same", r.at === "registry/#/ticket/abc", r.at);
+    r = await goes("?next=perf");
+    check("perf goes to performance/", r.at === "performance/", r.at);
+    r = await goes("?next=nonsense");
+    check("an unknown next goes nowhere and shows the tools", r.at === "" && r.shownNow.startsWith("registry"), r);
+    r = await goes("?next=stock", "rep");
+    check("a tool without the right (through its old label): stays, told", r.at === "" && r.shownNow.includes("inventory:off"), r);
+    {
+      // the registry that unlock brings is stored for every tool, and draws the tiles
+      const w = world();
+      const reg = JSON.parse(fs.readFileSync(path.join(ROOT, "ui/registry.json"), "utf8"));
+      const extra = Object.assign({}, reg[2], { id: "zzextra", aliases: [], art: "crm.webp", name: { en: "Zz Extra", ru: "Зз Экстра" }, short: { en: "Zz Extra", ru: "Зз Экстра" }, desc: { en: "Zz desc", ru: "Зз описание" } });
+      w.registry = reg.slice(0, 7).concat([extra]);
+      w.tools["Tessa Boss"].zzextra = true;
+      const { ctx, page } = await open(browser, w, "");
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "boss");
+      await page.waitForSelector("#tools:not([hidden])");
+      check("a stored registry of 8 entries draws 8 tiles, the last as the registry says", (await page.$$eval("#tools .tool", (a) => a.length)) === 8 && (await page.textContent('.tool[data-tool="zzextra"] .tool-name')) === "Zz Extra");
+      check("the registry from unlock is stored with the session", JSON.parse(await stored(page)).registry.length === 8);
+      w.registry = reg.slice(0, 7);
+      await page.reload(); await page.waitForSelector("#tools:not([hidden])");
+      await page.waitForFunction(() => document.querySelectorAll("#tools .tool").length === 7);
+      check("the registry from me replaces it on the next visit", JSON.parse(await stored(page)).registry.length === 7);
+      await ctx.close();
+    }
+  });
+
+  await run("home news", async () => {
+    const mk = (id, title, body, ru) => ({ id, published_at: "2026-12-01T10:00:00Z", title: { en: title, ru: (ru && ru.title) || "" }, body: { en: body, ru: (ru && ru.body) || "" } });
+    const start = async (w, query, opts) => {
+      const o = await open(browser, w, query, opts);
+      await o.page.waitForSelector("#signin:not([hidden])");
+      await signIn(o.page, "boss");
+      return o;
+    };
+    // one announcement: shown before any forwarding; the button sends seen, then follows next
+    {
+      const w = world(); w.news = [mk("n1", "Zz new till", "First line\nSecond line")]; w.toolDelay = 1500;
+      const { ctx, page, errors } = await start(w, "?next=sales#at=%23%2Fticket%2Fabc");
+      await page.waitForSelector('[role="dialog"]');
+      await page.waitForTimeout(300);
+      check("news: the dialog is there, the page has not moved on", new URL(page.url()).pathname === "/delardi-board/" && w.seen.length === 0);
+      const d = await page.$eval('[role="dialog"]', (n) => ({ modal: n.getAttribute("aria-modal"), label: document.getElementById(n.getAttribute("aria-labelledby")).textContent, text: n.innerText, ws: getComputedStyle(n.querySelector(".news-body")).whiteSpace }));
+      check("news: role dialog, aria-modal, labelled by its title", d.modal === "true" && d.label === "What's new", d);
+      check("news: title and text in the page's language, line breaks kept", /Zz new till/.test(d.text) && /First line\nSecond line/.test(d.text) && d.ws === "pre-line", d);
+      check("news: focus is on the Got it button", (await page.evaluate(() => document.activeElement.textContent)) === "Got it");
+      check("news: the page behind is inert", await page.evaluate(() => ["main", "header", "footer"].every((t) => document.querySelector(t).inert === true)));
+      await page.keyboard.press("Tab"); await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab");
+      check("news: focus stays inside while open", await page.evaluate(() => !!document.activeElement.closest('[role="dialog"]')));
+      await Promise.all([page.waitForURL(BASE + "registry/#/ticket/abc"), page.click('[role="dialog"] button')]);
+      check("news: Got it sends seen with the id, then follows next", w.seen.length === 1 && w.seen[0].length === 1 && w.seen[0][0] === "n1" && w.calls.some((c) => c.action === "seen" && c.token && c.ids[0] === "n1"), w.seen);
+      check("news: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // Escape does the same
+    {
+      const w = world(); w.news = [mk("n1", "Zz one", "text")]; w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "?next=crm");
+      await page.waitForSelector('[role="dialog"]');
+      await Promise.all([page.waitForURL(BASE + "crm/"), page.keyboard.press("Escape")]);
+      check("news: Escape closes, counts as seen, and follows next", w.seen.length === 1 && w.seen[0][0] === "n1", w.seen);
+      await ctx.close();
+    }
+    // without next: the dialog closes and the page is usable again
+    {
+      const w = world(); w.news = [mk("n1", "Zz one", "text")];
+      const { ctx, page } = await start(w, "");
+      await page.waitForSelector('[role="dialog"]');
+      await page.click('[role="dialog"] button');
+      await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
+      await page.waitForFunction(() => document.querySelector("main").inert !== true);
+      check("news: closing without next leaves the tools, usable, and sends seen once", (await vis(page, "#tools")) && w.seen.length === 1);
+      await ctx.close();
+    }
+    // two announcements in one dialog, oldest first, one seen with both ids
+    {
+      const w = world(); w.news = [mk("a1", "Zz oldest", "body one"), mk("a2", "Zz newest", "body two")]; w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "?next=tasks");
+      await page.waitForSelector('[role="dialog"]');
+      const order = await page.$$eval('[role="dialog"] .news-item', (as) => as.map((a) => a.querySelector(".news-head").textContent + "/" + a.querySelector(".news-body").textContent));
+      check("news: two in one dialog, oldest first, each with its own title and body", order.join() === "Zz oldest/body one,Zz newest/body two" && (await page.$$('[role="dialog"]')).length === 1, order);
+      await Promise.all([page.waitForURL(BASE + "tasks/"), page.click('[role="dialog"] button')]);
+      check("news: one seen carries both ids", w.seen.length === 1 && w.seen[0].join() === "a1,a2", w.seen);
+      await ctx.close();
+    }
+    // a failing seen does not stop the person; a slow one is not waited for beyond 3 seconds
+    {
+      const w = world(); w.news = [mk("n1", "Zz one", "text")]; w.seenStatus = 500; w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "?next=crm");
+      await page.waitForSelector('[role="dialog"]');
+      await Promise.all([page.waitForURL(BASE + "crm/", { timeout: 2500 }), page.click('[role="dialog"] button')]);
+      check("news: a seen that fails does not hold the person", true);
+      await ctx.close();
+      const w2 = world(); w2.news = [mk("n1", "Zz one", "text")]; w2.seenDelay = 8000; w2.toolDelay = 1500;
+      const o = await start(w2, "?next=crm");
+      await o.page.waitForSelector('[role="dialog"]');
+      const t0 = Date.now();
+      await Promise.all([o.page.waitForURL(BASE + "crm/", { timeout: 6000 }), o.page.click('[role="dialog"] button')]);
+      const took = Date.now() - t0;
+      check("news: a slow seen is not waited for beyond about 3 seconds", took >= 2500 && took < 5000, took);
+      await o.ctx.close();
+    }
+    // text is shown literally
+    {
+      const w = world(); w.news = [mk("n1", '<b>x</b> "q"', '<b>x</b> "q" <img src=x onerror=alert(1)>')];
+      const { ctx, page } = await start(w, "");
+      await page.waitForSelector('[role="dialog"]');
+      const r = await page.$eval('[role="dialog"] .news-item', (a) => ({ head: a.querySelector(".news-head").textContent, body: a.querySelector(".news-body").textContent, tags: a.querySelectorAll("b, img").length }));
+      check("news: markup in a text is shown literally", r.head === '<b>x</b> "q"' && r.body === '<b>x</b> "q" <img src=x onerror=alert(1)>' && r.tags === 0, r);
+      await ctx.close();
+    }
+    // a long text scrolls inside the dialog at 390 px, the button stays reachable
+    {
+      const w = world(); w.news = [mk("n1", "Zz long", ("Zz word " .repeat(300)).slice(0, 2000))];
+      const { ctx, page } = await open(browser, w, "", { viewport: { width: 390, height: 700 }, touch: true });
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "boss");
+      await page.waitForSelector('[role="dialog"]');
+      const g = await page.evaluate(() => {
+        const d = document.querySelector('[role="dialog"]'), list = d.querySelector(".news-list"), b = d.querySelector("button").getBoundingClientRect();
+        return { dh: d.getBoundingClientRect().height, vh: innerHeight, scrolls: list.scrollHeight > list.clientHeight, btnIn: b.top >= 0 && b.bottom <= innerHeight, noX: document.documentElement.scrollWidth <= innerWidth };
+      });
+      check("news: 2 000 characters scroll inside the dialog at 390 px, the button stays on screen", g.scrolls && g.btnIn && g.dh <= g.vh && g.noX, g);
+      await ctx.close();
+    }
+    // an empty Russian text shows the English
+    {
+      const w = world(); w.news = [mk("n1", "Zz english title", "Zz english body", { title: "Зз заголовок", body: "" })];
+      const { ctx, page } = await start(w, "");
+      const o = await open(browser, w, "", { lang: "ru" });
+      await o.page.waitForSelector("#signin:not([hidden])");
+      await signIn(o.page, "boss");
+      await o.page.waitForSelector('[role="dialog"]');
+      const r = await o.page.$eval('[role="dialog"]', (d) => ({ title: d.querySelector(".news-title").textContent, head: d.querySelector(".news-head").textContent, body: d.querySelector(".news-body").textContent, ok: d.querySelector("button").textContent }));
+      check("news (RU): the Russian title and the dialog's own words, and English where the Russian text is empty", r.title === "Что нового" && r.head === "Зз заголовок" && r.body === "Zz english body" && r.ok === "Понятно", r);
+      await o.ctx.close(); await ctx.close();
+    }
+    // no news, or an old service without the field: no dialog
+    for (const news of [[], undefined]) {
+      const w = world(); if (news) w.news = news; w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "");
+      await page.waitForSelector("#tools:not([hidden])");
+      await page.waitForTimeout(200);
+      check("news: " + (news ? "an empty list" : "no news field") + " shows no dialog and asks nothing", !(await page.$('[role="dialog"]')) && w.seen.length === 0);
+      await ctx.close();
+    }
+  });
+
   await run("home why", async () => {
     // a tool says why the session ended with a fixed flag; the home page turns known flags into a sentence
     const w = world();
@@ -321,8 +490,8 @@ const dir = (id) => DIR[id] || id;
     await page.waitForFunction(() => /приостановлен/.test(document.getElementById("signin-err").textContent));
     check("RU: sign-in paused", (await page.textContent("#signin-err")) === "Вход приостановлен на 15 минут. Попробуйте позже.", await page.textContent("#signin-err"));
     await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])");
-    await page.click('.tool[data-tool="perf"]', { force: true });
-    check("RU: cards and the no-access message", (await page.textContent('.tool[data-tool="perf"] .status-text')) === "Нет доступа" && /нет доступа к этому инструменту/.test(await page.textContent("#notice")) && (await page.textContent("#lock")).trim() === "Заблокировать" && (await page.getAttribute("#lock", "aria-label")) === "Заблокировать");
+    await page.click('.tool[data-tool="performance"]', { force: true });
+    check("RU: cards and the no-access message", (await page.textContent('.tool[data-tool="performance"] .status-text')) === "Нет доступа" && /нет доступа к этому инструменту/.test(await page.textContent("#notice")) && (await page.textContent("#lock")).trim() === "Заблокировать" && (await page.getAttribute("#lock", "aria-label")) === "Заблокировать");
     await ctx.close();
   });
 
@@ -342,7 +511,7 @@ const dir = (id) => DIR[id] || id;
       await page.waitForTimeout(500);
       check(id + ": the tool uses the shared session with its own API", w.toolCalls.length > 0 && w.toolCalls.every((c) => c.body.token === tok), w.toolCalls.slice(0, 2));
       check(id + ": it draws no passcode card of its own", !(await page.$("#gate-pass")) && !(await page.$("#gate")));
-      check(id + ": the visit is logged once", w.calls.filter((c) => c.action === "open" && c.tool === id && c.token === tok).length === 1, w.calls);
+      check(id + ": the visit is logged once", w.calls.filter((c) => c.action === "open" && c.tool === dir(id) && c.token === tok).length === 1, w.calls);
       if (id === "sales") check("sales: the client panel's CRM session is the shared one", (await page.evaluate(() => (JSON.parse(sessionStorage.getItem("sales_crm_session") || "{}")).token)) === tok);
       // the tool's API refuses the session (it ended): signed out everywhere, sign in again
       await atHome(page);
@@ -357,7 +526,7 @@ const dir = (id) => DIR[id] || id;
       await atHome(page);
       await page.waitForSelector("#tools:not([hidden])");
       check(id + ": without access the person is sent back, told, and stays signed in", /do not have access/.test(await page.textContent("#notice")) && (await stored(page)) !== null && !w.calls.some((c) => c.action === "lock")
-        && (id === "access" ? !(await vis(page, '.tool[data-tool="access"]')) : await page.$eval('.tool[data-tool="' + id + '"]', (a) => a.classList.contains("off"))));
+        && (id === "access" ? !(await vis(page, '.tool[data-tool="access"]')) : await page.$eval('.tool[data-tool="' + dir(id) + '"]', (a) => a.classList.contains("off"))));
       await ctx.close();
     });
   }
