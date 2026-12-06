@@ -795,7 +795,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
     const h = await page.evaluate(() => { const cs = (q) => getComputedStyle(document.querySelector(q)); return {
       head: cs(".kit-head").backgroundColor, body: cs("body").backgroundColor, theme: document.documentElement.getAttribute("data-theme"),
       tool: document.querySelector(".kit-head .kit-tool").textContent, tools: !!document.querySelector(".kit-head .kit-tool-wrap"),
-      themeBtn: !![...document.querySelectorAll(".kit-head button")].find((b) => /light and dark/i.test(b.title || "")), board: !!document.querySelector('.kit-head > a[href="../board/"]'),   // the old separate link; the switcher lists the Board now
+      themeBtn: !![...document.querySelectorAll(".kit-head button")].find((b) => /light and dark/i.test(b.title || "")), board: !!document.querySelector('.kit-head > a[href="../board/"]'),   // the old separate link to the retired Board: the header must not have it
       radius: [...document.querySelectorAll(".btn, .stat, input, .toolbar")].every((n) => getComputedStyle(n).borderTopLeftRadius === "0px"),
       shadow: [...document.querySelectorAll(".btn, .stat, .list-wrap")].every((n) => getComputedStyle(n).boxShadow === "none"),
       tab: cs('.view-tab[aria-current="page"]').borderBottomColor }; });

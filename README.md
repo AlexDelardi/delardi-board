@@ -18,8 +18,7 @@ whatever a migration creates starts closed, because every tool reaches the data 
 through its own service (`db/README.md`, "The lock"). Every check in the repository
 runs with one command, `qa/run-all.sh` (see "Running the checks" below).
 
-The address is deliberately not published here. Ask Alex for the link and a
-passcode.
+The address is deliberately not published here.
 
 ## Sign-in
 
@@ -96,7 +95,7 @@ It follows the same model as the other tools, with its own API and its own right
   Tashkent, `crm_health_snapshot()`), how settled each field is, and a short
   list of what needs a person. Every item opens the records behind it.
 - The **monthly Colibri refresh** also lives on the Data tab, for whoever holds
-  the refresh right (`can_import_crm`, Alex only). The month's three exports go
+  the refresh right (`can_import_crm`, the owner only). The month's three exports go
   into the CRM source-files folder and Claude stages them; nothing changes in
   the client file until the refresh is reviewed and applied here. The latest
   applied refresh can be undone. No client data is kept in this repository.
@@ -210,7 +209,7 @@ floor team.
 
   The data is loaded from the Colibri Data Hub on OneDrive and enriched from the brands' own sites. **No cost data is held anywhere.** RLS is on with no policies, and nothing is granted to the public roles.
 - **API.** The `catalogue-api` edge function is the only route to the data. Its source is in `catalogue/src/api/index.ts`, kept identical to the deployed function.
-- **Access.** `board_users.can_view_catalogue` opens the catalogue after signing in on the home page. A Board or CRM session does not open the catalogue, and a catalogue session opens nothing else. `can_manage_catalogue` (Alex) also sees what the data rests on and reviews the error reports at `catalogue/#/reports`. As of 24 October 2026 the floor team has access: the owner and four members of the team.
+- **Access.** `board_users.can_view_catalogue` opens the catalogue after signing in on the home page. A CRM session does not open the catalogue, and a catalogue session opens nothing else. `can_manage_catalogue` (the owner) also sees what the data rests on and reviews the error reports at `catalogue/#/reports`. As of 24 October 2026 the floor team has access: the owner and four members of the team.
 - **On the floor:**
   - Search across every field, including serial numbers.
   - Brand, category, type and collection tiles.

@@ -112,7 +112,7 @@ A piece in transit shows **Arrived** on its piece page (manage right, not in Tra
 
 ## Going live
 
-Not done yet; each step waits for Alex's yes. Nothing here touches production
+Not done yet; each step waits for the owner's yes. Nothing here touches production
 until then.
 
 1. Apply migration `stk_1` (the read functions, `can_view_stock`,
@@ -120,7 +120,7 @@ until then.
 2. Deploy `stock-api` with `verify_jwt` off, like `sales-api`; the repository
    copy `stock/src/api/index.ts` and the deployed one must be identical.
 3. Merge the pull request (the page, `stock/index.html`).
-4. Alex opens Stock, checks the counts against the ones he sees in Colibri,
+4. The owner opens Stock, checks the counts against the ones he sees in Colibri,
    and does one Reserve, then Back in stock, on a piece.
 
 ## Screenshots

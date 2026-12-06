@@ -439,7 +439,11 @@ function goBack(fallbackHash) {
 
 // A page change starts a request and the person can move on before it answers. Each request therefore remembers what it
 // was for (the object it will fill, the sign-in it was made under) and, when the answer comes, is dropped unless that is
-// still what the page holds. A late answer then neither replaces the view, nor lands in "recently opened", nor moves the scroll.
+// still what the page holds. What is guarded: after a newer request of the same kind (model A, then model B) or a
+// sign-out, the older answer is dropped: it neither replaces the view, nor lands in "recently opened", nor moves the
+// scroll. What is not: leaving for a page of another kind does not cancel a model request (model A, then the list):
+// A's late answer still fills A's slot and records A in "recently opened" (A was opened), but does not repaint or
+// scroll the list, because the page no longer shows A.
 async function route() {
   if (S.locked) return render();
   const r = parseHash();
