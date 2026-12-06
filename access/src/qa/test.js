@@ -512,6 +512,52 @@ async function shot(page, name, full) {
     await p2.ctx.close();
   });
 
+  // Devices at a phone width and at a desktop width: the name is never split inside a word when it can sit on one line,
+  // number, name and Edit share a line, the page itself never scrolls sideways, and a long value stays in its own cell.
+  await run("devices layout", async () => {
+    const SHORT = "Neo 16", SPACED = "Zz counter tablet by the fitting room1", SOLID = "ZzAAAAAAAAAABBBBBBBBBBCCCCCCCCCCDDDDDDDD";
+    const PEOPLE = ["Zz Person One", "Zz Person Two", "Zz Person Three", "Zz Person Four", "Zz Person Five", "Zz Person Six"];
+    for (const [w, h] of [[390, 844], [1280, 800]]) {
+      const tag = "devices layout " + w + ": ";
+      const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { hash: "#/devices", touch: w < 600 });
+      await page.waitForSelector("#devices");
+      mock.devices[0].name = SHORT; mock.devices[1].name = SPACED; mock.devices[2].name = SOLID; mock.devices[2].people = PEOPLE;
+      await page.evaluate(() => { location.hash = "#/people"; }); await page.waitForTimeout(60);
+      await page.evaluate(() => { location.hash = "#/devices"; });
+      await page.click("#tab-devices"); await page.waitForTimeout(50);
+      await page.waitForFunction(() => /Neo 16/.test(document.querySelector("#devices").textContent));
+      const geo = (id) => page.evaluate((i) => {
+        const r = document.querySelector('#devices tr[data-id="' + i + '"]');
+        const box = (e) => { const b = e.getBoundingClientRect(); return { t: b.top, b: b.bottom, l: b.left, r: b.right, h: b.height }; };
+        const nm = r.querySelector(".dev-name"), cs = getComputedStyle(nm), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.5;
+        const range = document.createRange(); range.selectNodeContents(nm);
+        return { num: box(r.querySelector(".dev-num")), name: box(nm), edit: box(r.querySelector(".dev-edit")), lh, lines: Math.round(range.getBoundingClientRect().height / lh),
+          cell: box(r.querySelector("td")), label: box(r.querySelector("td:nth-child(2)")), wrap: box(document.querySelector(".table-wrap")),
+          spill: nm.scrollWidth - nm.clientWidth, page: document.documentElement.scrollWidth - window.innerWidth };
+      }, id);
+      const a = await geo(11), b = await geo(12), c = await geo(13);
+      check(tag + "a short name is one line (not split inside a word)", a.name.h <= 1.6 * a.lh && a.lines === 1, a);
+      check(tag + "number, name and Edit sit on one line", Math.abs(a.num.t - a.name.t) < a.lh && a.edit.t < a.name.b && a.edit.b > a.name.t && a.num.r <= a.name.l + 1, a);
+      check(tag + "a 40-character name with spaces takes at most 3 lines and stays in its cell", b.lines <= 3 && b.name.r <= b.cell.r + 1 && b.edit.r <= b.cell.r + 1, b);
+      check(tag + "a 40-character name without spaces stays in its cell", c.name.r <= c.cell.r + 1 && c.edit.r <= c.cell.r + 1 && c.lines <= 6 && c.spill <= 1, c);
+      check(tag + "the page body does not scroll sideways", a.page <= 0 && b.page <= 0 && c.page <= 0, [a.page, b.page, c.page]);
+      if (w >= 1000) check(tag + "the name sits level with the other cells of its row", Math.abs((a.name.t + a.name.b) / 2 - (a.label.t + a.label.b) / 2) <= 6, a);
+      else check(tag + "the table scrolls inside its own box, the first column stays in view", (await page.evaluate(() => { const w = document.querySelector(".table-wrap"); return w.scrollWidth > w.clientWidth; })), a);
+      // the edit state: the field fits the cell
+      await page.click('#devices tr[data-id="13"] .dev-name');
+      const inp = await page.evaluate(() => { const i = document.querySelector('#devices tr[data-id="13"] input.dev-input'), td = i.closest("td"), x = i.getBoundingClientRect(), t = td.getBoundingClientRect(); return { w: x.width, l: x.left, r: x.right, tl: t.left, tr: t.right, sw: document.documentElement.scrollWidth - innerWidth }; });
+      check(tag + "the edit field fits its cell and is wide enough to read", inp.w >= 120 && inp.r <= inp.tr + 1 && inp.l >= inp.tl - 1 && inp.sw <= 0, inp);
+      if (process.env.SHOT5) {
+        const dir = process.env.SHOT5, nm = w < 600 ? "390" : "1280";
+        await page.screenshot({ path: dir + "/slice3-task5-devices-" + nm + (w < 600 ? "-edit" : "") + ".png" });
+        await page.keyboard.press("Escape"); await page.waitForTimeout(60);
+        if (w < 600) await page.screenshot({ path: dir + "/slice3-task5-devices-390.png" });
+      }
+      check(tag + "no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+  });
+
   await run("notices", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
     await page.click("#tab-notices");

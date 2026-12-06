@@ -94,7 +94,10 @@ function renderInputs(main) {
       const rows = document.querySelectorAll("#in-sellers .in-seller"); if (rows.length) rows[rows.length - 1].focus();
     }, text: tr("Add a seller") })),
     el("p", { class: "form-err", id: "in-err", role: "alert", hidden: f.err ? null : true, text: f.err || "" }),
-    el("p", {}, el("button", { type: "submit", class: "btn primary", id: "in-save", disabled: f.busy ? true : null, text: f.busy ? tr("Saving…") : tr("Save") })));
+    el("p", { class: "in-save-row" }, el("button", { type: "submit", class: "btn primary", id: "in-save", disabled: f.busy ? true : null, text: f.busy ? tr("Saving…") : tr("Save") }),
+      el("span", { class: "small in-saved-note", id: "in-saved-note", role: "status", text: savedMonth === f.month ? tr("Saved.") : "" })));
+  // the next edit takes the confirmation away
+  form.addEventListener("input", () => showSaved(null));
   sec.append(form);
 }
 
@@ -123,6 +126,17 @@ function readOnlyInputs(d) {
         el("td", { class: "r c-money", "data-label": tr("Paid, so'm"), text: shown(s.paid_uzs) })))))),
     el("p", { class: "form-err", id: "in-err", role: "alert", hidden: err ? null : true, text: err ? tr(err) : "" }),
   ];
+}
+
+// "Saved." by the Save button: kept here, not in the form, because the form is rebuilt after a save. It goes on the next
+// edit, after 4 seconds, and with the month it was for.
+let savedMonth = null, savedTimer = null;
+function showSaved(month) {
+  clearTimeout(savedTimer);
+  savedMonth = month;
+  const n = $("#in-saved-note");
+  if (n) n.textContent = month ? tr("Saved.") : "";
+  if (month) savedTimer = setTimeout(() => showSaved(null), 4000);
 }
 
 async function saveInputs() {
@@ -154,6 +168,7 @@ async function saveInputs() {
   if (bad) { f.err = tr("Check the figures marked."); const e = $("#in-err"); e.textContent = f.err; e.hidden = false; return; }
   const month = f.month;
   f.busy = true; f.err = null;
+  showSaved(null);
   renderAll();
   try {
     const d = await api("save_month", { month, inputs });
@@ -164,6 +179,7 @@ async function saveInputs() {
     S.form = null;
     if (S.month === month) takeDoc(d); else { loadMonth(); return; }   // the month on the other screens carries plans in its trend                                 // rebuilt from what the server now holds
     renderAll();
+    showSaved(month);
     toast(tr("Saved."));
   } catch (e) {
     if (S.locked || S.form !== f) return;

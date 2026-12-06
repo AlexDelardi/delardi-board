@@ -854,7 +854,7 @@ function renderDevices(main) {
   sec.append(el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "devices" },
     el("thead", {}, el("tr", {}, ["Name", "What the browser says", "First signed in by", "People", "First seen", "Last used"].map((h) => el("th", { scope: "col", text: tr(h) })), el("th", { scope: "col", "aria-label": tr("Forget") }))),
     el("tbody", {}, st.rows.map((d) => el("tr", { "data-id": String(d.id) },
-      el("td", {}, el("span", { class: "dev-num", title: tr("The number the notices use"), text: "#" + d.id }), nameCell(d)),
+      el("td", {}, el("span", { class: "dev-first" }, el("span", { class: "dev-num", title: tr("The number the notices use"), text: "#" + d.id }), nameCell(d))),
       el("td", { text: dash(d.label) }),
       el("td", { text: dash(d.created_by) }),
       el("td", { text: (d.people || []).length ? d.people.join(", ") : "—" }),

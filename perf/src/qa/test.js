@@ -348,6 +348,74 @@ async function shot(page, name, full) {
     await ctx.close();
   });
 
+  // Save says it saved: a short line by the button, which survives the re-render after the save, goes on the next edit or
+  // after 4 seconds, and is never shown for a failed save, a viewer, or a session that ended mid-save.
+  await run("inputs saved", async () => {
+    let { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { hash: "#/inputs", touch: true });
+    await page.waitForSelector("#in-plan");
+    await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#in-sellers tbody tr");
+    const note = async () => page.evaluate(() => { const n = document.querySelector("#in-saved-note"); return n ? { text: n.textContent.trim(), role: n.getAttribute("role"), inForm: !!n.closest("form"), nextToSave: !!n.parentElement.querySelector("#in-save") } : null; });
+    const n0 = await note();
+    check("inputs saved: before any save the status place is there and empty", !!n0 && n0.text === "" && n0.role === "status" && n0.nextToSave, n0);
+    await page.click("#in-save");     // nothing changed
+    await page.waitForFunction(() => document.querySelector("#in-saved-note") && document.querySelector("#in-saved-note").textContent.trim() === "Saved.");
+    const n1 = await note();
+    check("inputs saved: a save with nothing changed still says Saved., by the Save button", n1.text === "Saved." && n1.role === "status" && n1.nextToSave && n1.inForm, n1);
+    check("inputs saved: it is still there after the form was rebuilt from the answer", (await note()).text === "Saved." && (await page.inputValue("#in-plan")) !== "abc");
+    if (process.env.SHOT5) { await page.evaluate(() => document.querySelector("#in-save").scrollIntoView({ block: "center" })); await page.screenshot({ path: process.env.SHOT5 + "/slice3-task5-perf-saved.png" }); }
+    // a language switch redraws: the line follows the language
+    await page.evaluate(() => setLang("ru"));
+    await page.waitForFunction(() => /Вводные за/.test(document.querySelector("#screen-inputs .title").textContent));
+    check("inputs saved: a redraw keeps it, in the page's language", (await note()).text === "Сохранено.", await note());
+    await page.evaluate(() => setLang("en"));
+    await page.waitForFunction(() => /Inputs for/.test(document.querySelector("#screen-inputs .title").textContent));
+    // the next edit takes it away
+    await page.fill("#in-plan", "210 000 000");
+    check("inputs saved: the next edit clears it", (await note()).text === "", await note());
+    // after 4 seconds
+    await page.click("#in-save");
+    await page.waitForFunction(() => document.querySelector("#in-saved-note").textContent.trim() === "Saved.");
+    await page.waitForTimeout(3300);
+    check("inputs saved: still there before 4 seconds", (await note()).text === "Saved.");
+    await page.waitForTimeout(1200);
+    check("inputs saved: gone after 4 seconds", (await note()).text === "", await note());
+    // a refusal never says Saved.
+    await page.fill("#in-plan-large", "9");
+    await page.click("#in-save");
+    await page.waitForFunction(() => !document.querySelector("#in-err").hidden && !document.querySelector("#in-save").disabled);
+    check("inputs saved: a refused save shows its error and never Saved.", (await note()).text === "" && /cannot be more/.test(await page.textContent("#in-err")), await note());
+    // a bad figure (nothing sent) never says Saved. either
+    await page.fill("#in-plan", "abc"); await page.click("#in-save");
+    check("inputs saved: a figure that cannot be read never says Saved.", (await note()).text === "");
+    check("inputs saved: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // a failure on the server: the error, no Saved.
+    ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs" }));
+    await page.waitForSelector("#in-plan");
+    mock.failNext = "save_month";
+    await page.click("#in-save");
+    await page.waitForFunction(() => !document.querySelector("#in-err").hidden && !document.querySelector("#in-save").disabled);
+    check("inputs saved: a server failure shows the error and never Saved.", (await note()).text === "" && /Something went wrong/.test(await page.textContent("#in-err")));
+    await ctx.close();
+
+    // the session ends while the save is on its way
+    ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs" }));
+    await page.waitForSelector("#in-plan");
+    mock.delay.save_month = 400;
+    await page.click("#in-save");
+    await page.evaluate(() => lockNow());
+    await page.waitForTimeout(800);
+    check("inputs saved: a session that ended mid-save shows no Saved.", !(await page.evaluate(() => /Saved\.|Сохранено\./.test((document.querySelector("#screen-inputs") || { textContent: "" }).textContent))) && (await page.$$("#in-saved-note")).length === 0);
+    await ctx.close();
+
+    // a person without the edit right has no Save and no status line
+    ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "viewer", hash: "#/inputs" }));
+    await page.waitForSelector("#inputs-saved");
+    check("inputs saved: a viewer has no Save and no Saved. line", !(await page.$("#in-save")) && !(await page.$("#in-saved-note")) && !/Saved\.|Сохранено\./.test(await page.textContent("#screen-inputs")));
+    await ctx.close();
+  });
+
   await run("inputs", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs" });
     const val = (sel) => page.$eval(sel, (n) => n.value);
