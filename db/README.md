@@ -20,6 +20,14 @@ Three migrations, applied to production in this order, by pasting them and then 
 2. `20261209_ses_2_tries.sql` — `ses_gate` reserves each sign-in try, `ses_record` settles it; the wrong-try limits; the `ses_known_addresses` table, seeded from the sign-in history.
 3. `20261209_ses_3_last_admin.sql` — a trigger on `board_users` that refuses any change leaving no active administrator.
 
+## Remembered devices, notices and Edit Performance (December 2026)
+
+Three more migrations, applied to production in this order. They only add things, except that `ses_gate(text)`, `ses_record(bigint, boolean)`, `ses_outside_count(bigint)`, `acc_set_right`, `acc_snapshot` and `acc_right_keys` are re-created (the first two as thin wrappers with the same names, arguments and answers, so the live home service keeps working until it is redeployed). Apply them first, then reload the REST schema (`notify pgrst, 'reload schema';`), then redeploy the services; the go-live steps are kept with the owner's records, outside this repository.
+
+1. `20261212_dev_1_devices.sql` — remembered devices (`ses_devices`, `ses_device_people`), the device wrong-try allowance, `ses_gate(p_ip, p_device)` and `ses_settle`, and the `outside_limit` setting (`ses_settings`).
+2. `20261212_dev_2_access.sql` — the Access tool's device list and security notices (`dev_*`, `ntc_*`), and the Edit Performance right (`board_users.can_edit_performance`, which needs View Performance).
+3. `20261212_dev_3_ticket_search.sql` — `pos_ticket_find`, the till's ticket search that does not match client names for a person without the CRM right; `pos_ticket_list` stays as it is.
+
 The eleven edge functions all have their source here, and are deployed with `deploy/deploy.py` (see `deploy/README.md`):
 
 | Function | Source |
