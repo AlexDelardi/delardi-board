@@ -1063,7 +1063,12 @@ function seasonMarkEl(kind) {
     if (!me) return;
     var idle = kitHubIdle();
     var s = kitHubRead();
-    if (!s || s.token !== me.token) { if (!s) kitHubClear(); if (s) { me = s; render(); } else signedOut(idle ? "idle" : "ended"); }
+    if (!s || s.token !== me.token) {
+      closeNews(false);                                          // the announcements belong to the person who was signed in
+      next = null; at = "";
+      if (!s) kitHubClear();
+      if (s) { me = s; render(); } else signedOut(idle ? "idle" : "ended");
+    }
   }
   setInterval(check, 30000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
