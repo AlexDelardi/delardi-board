@@ -20,8 +20,10 @@ alter default privileges in schema public grant all on functions to anon, authen
 
 -- Production hardening for the objects already in the snapshot (the defaults above do not touch them): nothing on
 -- any public table or sequence for the API roles, and no function in public runs for them or for PUBLIC (production
--- has none open), while the service role may run them all, as it may in production.
+-- has none open), while the service role holds every table, sequence and function, as on Supabase.
 revoke all on all tables in schema public from anon, authenticated;
 revoke all on all sequences in schema public from anon, authenticated;
 revoke execute on all functions in schema public from public, anon, authenticated;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
 grant execute on all functions in schema public to service_role;

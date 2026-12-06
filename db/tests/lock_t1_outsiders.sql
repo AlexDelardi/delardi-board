@@ -1,5 +1,6 @@
--- The lock: the outside roles (anon, authenticated) can run, read and use nothing in public, and anything the
--- migration role creates from now on starts closed to them while the service role keeps its access.
+-- The lock: the outside roles (anon, authenticated, PUBLIC) can run, read and use nothing in public; anything the
+-- migration role creates from now on starts closed to them; the service role keeps every right it has; and the
+-- migration stops with an error if something its role owns is still open, but only warns about others' objects.
 -- Invented fixtures only (Zz names). Rolled back.
 begin;
 
@@ -17,22 +18,9 @@ end $$;
 -- The check, word for word as in db/README.md ("The lock"). Expected: 0, 0, 0, 0, 0, 1.
 create temp view lock_check as
 select
-  (select count(*) from pg_proc p
-    where p.pronamespace = 'public'::regnamespace
-      and (has_function_privilege('anon', p.oid, 'execute')
-        or has_function_privilege('authenticated', p.oid, 'execute'))) as functions_open,
-  (select count(*) from pg_class c
-    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f')
-      and (has_table_privilege('anon', c.oid, 'select,insert,update,delete,truncate,references,trigger')
-        or has_table_privilege('authenticated', c.oid, 'select,insert,update,delete,truncate,references,trigger')
-        or has_any_column_privilege('anon', c.oid, 'select,insert,update,references')
-        or has_any_column_privilege('authenticated', c.oid, 'select,insert,update,references')
-        or exists (select 1 from aclexplode(c.relacl) a
-                    where a.grantee = 0 or a.grantee in (select oid from pg_roles where rolname in ('anon', 'authenticated'))))) as relations_open,
-  (select count(*) from pg_class c
-    where c.relnamespace = 'public'::regnamespace and c.relkind = 'S'
-      and (has_sequence_privilege('anon', c.oid, 'usage,select,update')
-        or has_sequence_privilege('authenticated', c.oid, 'usage,select,update'))) as sequences_open,
+  (select count(*) from public.lock_open_objects() o where o.kind = 'function') as functions_open,
+  (select count(*) from public.lock_open_objects() o where o.kind = 'relation') as relations_open,
+  (select count(*) from public.lock_open_objects() o where o.kind = 'sequence') as sequences_open,
   (select count(*) from pg_class c
     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relrowsecurity) as tables_without_rls,
   (select count(*) from pg_policy p join pg_class c on c.oid = p.polrelid
@@ -40,7 +28,7 @@ select
   (select count(*) from storage.buckets b where b.public) as public_buckets;
 
 do $$
-declare r record; s regclass;
+declare r record; s regclass; f regprocedure; p text;
 begin
   -- (a) the database as it stands: nothing open, one public bucket.
   select * into r from lock_check;
@@ -52,75 +40,149 @@ begin
   assert r.public_buckets = 1, format('(a) public buckets: %s', r.public_buckets);
   assert (select array_agg(id) from storage.buckets where public) = array['catalogue-photos'], '(a) the public bucket is catalogue-photos';
 
-  -- (b) every existing sequence, one by one, is closed to both outside roles.
+  -- (b) every existing sequence is closed to both outside roles, privilege by privilege; and the service role holds
+  -- every right it needs on every table, sequence and function, each right checked on its own.
   for s in select c.oid::regclass from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'S' loop
-    assert not has_sequence_privilege('anon', s, 'usage,select,update'), format('(b) %s open to anon', s);
-    assert not has_sequence_privilege('authenticated', s, 'usage,select,update'), format('(b) %s open to signed-in', s);
+    foreach p in array array['usage', 'select', 'update'] loop
+      assert not has_sequence_privilege('anon', s, p), format('(b) %s: %s open to anon', s, p);
+      assert not has_sequence_privilege('authenticated', s, p), format('(b) %s: %s open to signed-in', s, p);
+      assert has_sequence_privilege('service_role', s, p), format('(b) %s: service role lacks %s', s, p);
+    end loop;
+  end loop;
+  for s in select c.oid::regclass from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') loop
+    foreach p in array array['select', 'insert', 'update', 'delete'] loop
+      assert has_table_privilege('service_role', s, p), format('(b) %s: service role lacks %s', s, p);
+    end loop;
+  end loop;
+  for f in select pr.oid::regprocedure from pg_proc pr where pr.pronamespace = 'public'::regnamespace loop
+    assert has_function_privilege('service_role', f, 'execute'), format('(b) %s: service role cannot run it', f);
   end loop;
 end $$;
 
--- (c) objects created now, by the migration role, with no grant or revoke of their own.
+-- (c) the migration runs again cleanly on a closed database (safe twice, and its end check passes).
+\ir ../migrations/20261213_lock_1_defaults.sql
+
+-- (d) objects created now, by the migration role, with no grant or revoke of their own.
 create function public.zz_lock_fn() returns int language sql as 'select 1';
 create table public.zz_lock_table (id bigint generated always as identity primary key, note text);
 alter table public.zz_lock_table enable row level security;
 create sequence public.zz_lock_seq;
 
 do $$
-declare r record;
+declare r record; p text; v_role text; v_idseq text := pg_get_serial_sequence('public.zz_lock_table', 'id');
 begin
-  assert not has_function_privilege('anon', 'public.zz_lock_fn()', 'execute'), '(c) new function runs for anon';
-  assert not has_function_privilege('authenticated', 'public.zz_lock_fn()', 'execute'), '(c) new function runs for signed-in';
-  assert has_function_privilege('service_role', 'public.zz_lock_fn()', 'execute'), '(c) new function closed to the service role';
-  assert not exists (select 1 from pg_proc p, aclexplode(p.proacl) a where p.oid = 'public.zz_lock_fn()'::regprocedure and a.grantee = 0),
-    '(c) new function granted to PUBLIC';
+  foreach v_role in array array['anon', 'authenticated'] loop
+    assert not has_function_privilege(v_role, 'public.zz_lock_fn()', 'execute'), format('(d) new function runs for %s', v_role);
+    foreach p in array array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger'] loop
+      assert not has_table_privilege(v_role, 'public.zz_lock_table', p), format('(d) new table: %s open to %s', p, v_role);
+    end loop;
+    foreach p in array array['usage', 'select', 'update'] loop
+      assert not has_sequence_privilege(v_role, 'public.zz_lock_seq', p), format('(d) new sequence: %s open to %s', p, v_role);
+      assert not has_sequence_privilege(v_role, v_idseq, p), format('(d) identity sequence: %s open to %s', p, v_role);
+    end loop;
+  end loop;
+  assert not exists (select 1 from pg_proc pr, aclexplode(pr.proacl) a where pr.oid = 'public.zz_lock_fn()'::regprocedure and a.grantee = 0),
+    '(d) new function granted to PUBLIC';
 
-  assert not has_table_privilege('anon', 'public.zz_lock_table', 'select,insert,update,delete,truncate,references,trigger'), '(c) new table open to anon';
-  assert not has_table_privilege('authenticated', 'public.zz_lock_table', 'select,insert,update,delete,truncate,references,trigger'), '(c) new table open to signed-in';
-  assert has_table_privilege('service_role', 'public.zz_lock_table', 'select,insert,update,delete'), '(c) new table closed to the service role';
-
-  assert not has_sequence_privilege('anon', 'public.zz_lock_seq', 'usage,select,update'), '(c) new sequence open to anon';
-  assert not has_sequence_privilege('authenticated', 'public.zz_lock_seq', 'usage,select,update'), '(c) new sequence open to signed-in';
-  assert has_sequence_privilege('service_role', 'public.zz_lock_seq', 'usage,select,update'), '(c) new sequence closed to the service role';
-  -- the table's own identity sequence too
-  assert not has_sequence_privilege('anon', pg_get_serial_sequence('public.zz_lock_table', 'id'), 'usage'), '(c) identity sequence open to anon';
+  assert has_function_privilege('service_role', 'public.zz_lock_fn()', 'execute'), '(d) service role cannot run the new function';
+  foreach p in array array['select', 'insert', 'update', 'delete'] loop
+    assert has_table_privilege('service_role', 'public.zz_lock_table', p), format('(d) service role lacks %s on the new table', p);
+  end loop;
+  foreach p in array array['usage', 'select', 'update'] loop
+    assert has_sequence_privilege('service_role', 'public.zz_lock_seq', p), format('(d) service role lacks %s on the new sequence', p);
+    assert has_sequence_privilege('service_role', v_idseq, p), format('(d) service role lacks %s on the identity sequence', p);
+  end loop;
 
   -- and the check still reads all zeros with the new objects in place.
   select * into r from lock_check;
   assert (r.functions_open, r.relations_open, r.sequences_open, r.tables_without_rls, r.policies) = (0, 0, 0, 0, 0),
-    format('(c) check after new objects: %s', r);
-end $$;
+    format('(d) check after new objects: %s', r);
 
--- (d) the defaults of the migration role grant nothing to the outside roles or to PUBLIC, anywhere.
-do $$
-begin
-  assert not exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) a
-                      where d.defaclrole = current_user::regrole
-                        and a.grantee in (0, 'anon'::regrole, 'authenticated'::regrole)),
-    '(d) a default of the migration role still grants to anon, signed-in or PUBLIC';
-  -- the built-in default (functions run for PUBLIC) is overridden by a global row
+  -- (e) the migration role's defaults grant nothing to the outside roles, anywhere, and the built-in default
+  -- (new functions run for PUBLIC) is overridden by a global row; another role's defaults are left alone.
+  assert not exists (select 1 from public.lock_open_objects() o where o.kind = 'default' and o.owner = current_user),
+    '(e) a default of the migration role still grants to anon, signed-in or PUBLIC';
   assert exists (select 1 from pg_default_acl d
                   where d.defaclrole = current_user::regrole and d.defaclnamespace = 0 and d.defaclobjtype = 'f'),
-    '(d) no global function default for the migration role';
+    '(e) no global function default for the migration role';
+  assert not exists (select 1 from pg_default_acl d where d.defaclrole = 'supabase_admin'::regrole),
+    '(e) the migration changed supabase_admin''s defaults';
 end $$;
 
--- (e) what the check catches if another role's defaults still open new objects (as supabase_admin's do in production
--- for tables made in the dashboard): give that role production-like defaults here, create as it, and see the counts move.
+-- (f) the raise path: something the migration role owns stays open after the revokes (here: anon reaches a table
+-- through a role it belongs to, which revoking from anon cannot undo). The file must stop with an error naming it.
+savepoint before_raise;
+create role zz_lock_reader nologin;
+grant zz_lock_reader to anon;
+create table public.zz_lock_member (id int);
+alter table public.zz_lock_member enable row level security;
+grant select on public.zz_lock_member to zz_lock_reader;
+\set ON_ERROR_STOP 0
+\set LAST_ERROR_MESSAGE ''
+\ir ../migrations/20261213_lock_1_defaults.sql
+\set ON_ERROR_STOP 1
+rollback to savepoint before_raise;
+select set_config('zz.err1', :'LAST_ERROR_MESSAGE', true);
+
+-- (f2) the raise path for defaults: a default of the migration role in another schema still grants to anon.
+savepoint before_raise2;
+create schema zz_lock_other;
+alter default privileges in schema zz_lock_other grant select on tables to anon;
+\set ON_ERROR_STOP 0
+\set LAST_ERROR_MESSAGE ''
+\ir ../migrations/20261213_lock_1_defaults.sql
+\set ON_ERROR_STOP 1
+rollback to savepoint before_raise2;
+select set_config('zz.err2', :'LAST_ERROR_MESSAGE', true);
+
 do $$
 begin
-  if exists (select 1 from pg_roles where rolname = 'supabase_admin') and pg_has_role(current_user, 'supabase_admin', 'member') then
-    alter default privileges for role supabase_admin in schema public grant all on tables to anon, authenticated;
-    alter default privileges for role supabase_admin in schema public grant all on sequences to anon, authenticated;
-    alter default privileges for role supabase_admin in schema public grant all on functions to anon, authenticated;
-    set local role supabase_admin;
-    create table public.zz_lock_dashboard (id bigint generated always as identity primary key);
-    alter table public.zz_lock_dashboard enable row level security;
-    create function public.zz_lock_dashboard_fn() returns int language sql as 'select 2';
-    reset role;
-    assert (select (functions_open, relations_open, sequences_open) = (1, 1, 1) from lock_check),
-      format('(e) the check did not catch objects opened by another role''s defaults: %s', (select l from lock_check l));
-  else
-    raise notice '(e) skipped: supabase_admin is not here or cannot be acted as';
-  end if;
+  assert current_setting('zz.err1') like 'lock_1: still open to anon/authenticated/PUBLIC, owned by postgres: relation zz_lock_member%',
+    format('(f) migration did not stop on an owned open table: %L', current_setting('zz.err1'));
+  assert current_setting('zz.err2') like '%default postgres on tables in schema zz_lock_other%',
+    format('(f2) migration did not stop on an owned open default: %L', current_setting('zz.err2'));
+  assert to_regclass('public.zz_lock_member') is null, '(f) the failed run left its fixture behind';
+end $$;
+
+-- (g) the warning path: run as a migration role that may not change another role's object. That object stays open
+-- (and is named in a warning), the file finishes, and the role's own defaults are closed.
+create role zz_lock_other_owner nologin;
+create role zz_lock_mig nologin;
+grant create, usage on schema public to zz_lock_other_owner;
+grant postgres to zz_lock_mig;   -- stands in for production's postgres, which owns everything in public
+set role zz_lock_other_owner;
+create table public.zz_lock_foreign (id int);
+alter table public.zz_lock_foreign enable row level security;
+grant select on public.zz_lock_foreign to anon;
+reset role;
+set role zz_lock_mig;
+\ir ../migrations/20261213_lock_1_defaults.sql
+reset role;
+do $$
+begin
+  assert has_table_privilege('anon', 'public.zz_lock_foreign', 'select'), '(g) another owner''s table was expected to stay open';
+  assert exists (select 1 from public.lock_open_objects() o where o.name = 'zz_lock_foreign' and o.owner = 'zz_lock_other_owner'),
+    '(g) the open table is not listed under its owner';
+  assert exists (select 1 from pg_default_acl d
+                  where d.defaclrole = 'zz_lock_mig'::regrole and d.defaclnamespace = 0 and d.defaclobjtype = 'f'),
+    '(g) the migration role''s own function default was not closed';
+end $$;
+drop table public.zz_lock_foreign;
+
+-- (h) what the check catches if another role's defaults still open new objects (as supabase_admin's do in production):
+-- give that role production-like defaults here, create as it, and see the counts move.
+do $$
+begin
+  alter default privileges for role supabase_admin in schema public grant all on tables to anon, authenticated;
+  alter default privileges for role supabase_admin in schema public grant all on sequences to anon, authenticated;
+  alter default privileges for role supabase_admin in schema public grant all on functions to anon, authenticated;
+  set local role supabase_admin;
+  create table public.zz_lock_dashboard (id bigint generated always as identity primary key);
+  alter table public.zz_lock_dashboard enable row level security;
+  create function public.zz_lock_dashboard_fn() returns int language sql as 'select 2';
+  reset role;
+  assert (select (functions_open, relations_open, sequences_open) = (1, 1, 1) from lock_check),
+    format('(h) the check did not catch objects opened by another role''s defaults: %s', (select l from lock_check l));
 end $$;
 select ' ok' as result;
 rollback;

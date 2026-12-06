@@ -45,28 +45,15 @@ The eleven edge functions all have their source here, and are deployed with `dep
 
 ## The lock (December 2026)
 
-The outside roles, `anon` and `authenticated`, can run, read and use nothing in schema `public`: every tool reaches the database through the service role from its own edge function. Since `20261213_lock_1_defaults.sql` this is the database's default, so a table, sequence or function that a migration creates starts closed to them (and a new function no longer runs for `PUBLIC`), while `service_role` keeps its access; migrations still revoke by hand as before, and the check below is the proof.
+The outside roles (`anon`, `authenticated`, and `PUBLIC`, which every role belongs to) can run, read and use nothing in schema `public`, because every tool reaches the database through `service_role` from its own edge function. Since `20261213_lock_1_defaults.sql` this is also the default for whatever the migration role (`postgres`) creates, so a new table, sequence or function starts closed to them while `service_role` keeps its access. The migration ends with a check of its own: if anything `postgres` owns is still open, it stops with an error and changes nothing; an object owned by another role is named in a warning, and the check below shows it.
 
-The check (read-only; the same text is in `tests/lock_t1_outsiders.sql`):
+The check (read-only; the same text is in `tests/lock_t1_outsiders.sql`; `lock_open_objects()` lists each open object with its owner, and is what the migration's own end check uses):
 
 ```sql
 select
-  (select count(*) from pg_proc p
-    where p.pronamespace = 'public'::regnamespace
-      and (has_function_privilege('anon', p.oid, 'execute')
-        or has_function_privilege('authenticated', p.oid, 'execute'))) as functions_open,
-  (select count(*) from pg_class c
-    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f')
-      and (has_table_privilege('anon', c.oid, 'select,insert,update,delete,truncate,references,trigger')
-        or has_table_privilege('authenticated', c.oid, 'select,insert,update,delete,truncate,references,trigger')
-        or has_any_column_privilege('anon', c.oid, 'select,insert,update,references')
-        or has_any_column_privilege('authenticated', c.oid, 'select,insert,update,references')
-        or exists (select 1 from aclexplode(c.relacl) a
-                    where a.grantee = 0 or a.grantee in (select oid from pg_roles where rolname in ('anon', 'authenticated'))))) as relations_open,
-  (select count(*) from pg_class c
-    where c.relnamespace = 'public'::regnamespace and c.relkind = 'S'
-      and (has_sequence_privilege('anon', c.oid, 'usage,select,update')
-        or has_sequence_privilege('authenticated', c.oid, 'usage,select,update'))) as sequences_open,
+  (select count(*) from public.lock_open_objects() o where o.kind = 'function') as functions_open,
+  (select count(*) from public.lock_open_objects() o where o.kind = 'relation') as relations_open,
+  (select count(*) from public.lock_open_objects() o where o.kind = 'sequence') as sequences_open,
   (select count(*) from pg_class c
     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relrowsecurity) as tables_without_rls,
   (select count(*) from pg_policy p join pg_class c on c.oid = p.polrelid
@@ -76,6 +63,6 @@ select
 
 Expected row: `0 | 0 | 0 | 0 | 0 | 1` (the one public bucket is `catalogue-photos`, for the photos on the website).
 
-What stays open by default: the migrations run as `postgres`, which on Supabase may not change the defaults of `supabase_admin`, so an object made as `supabase_admin` (for example a table made in the dashboard's table editor) is still opened to `anon` and `authenticated` when it is made. The check counts every object in `public` whoever made it, so such a table, its sequence or a function shows up at once as `relations_open`, `sequences_open` or `functions_open` above 0 (part (e) of the test makes one and sees the counts move). Make tables with a migration, not in the dashboard; if one was made there, revoke from `anon, authenticated` and run the check again.
+What stays open by default: an object created by a role other than `postgres` (for example `supabase_admin`) follows that role's defaults, which this migration cannot change (on Supabase, `postgres` may not alter `supabase_admin`'s defaults). The check query catches it: it counts every object in `public` whoever made it, so such a table, sequence or function shows up as `relations_open`, `sequences_open` or `functions_open` above 0 (part (h) of the test makes some and sees the counts move). If that happens, revoke from `anon, authenticated` (and `public` for a function) and run the check again.
 
 One more effect: the default that stops new functions running for `PUBLIC` is global (Postgres cannot take that built-in default away for one schema only), so a function made as `postgres` in another schema from now on runs only for its owner and whoever it is granted to.
