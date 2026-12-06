@@ -9,16 +9,22 @@ const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
 const js = esbuild.transformSync(fs.readFileSync(path.join(__dirname, "..", "api", "index.ts"), "utf8").replace(/^import .*$/m, ""), { loader: "ts", format: "cjs" }).code;
 const OURS = "https://alexdelardi.github.io";
 const ALL = { sales: true, stock: true, crm: true, catalogue: true, tasks: true, perf: true, access: true, crm_edit: true, catalogue_manage: true };
+const REGISTRY = [["registry", ["sales"], "Cash Registry"], ["inventory", ["stock"], "Inventory Management"], ["crm", [], "CRM"], ["catalogue", [], "Catalogue"], ["tasks", [], "Task Manager"], ["performance", ["perf"], "Performance Dashboard"], ["access", [], "Access Management"]]
+  .map(([id, aliases, en]) => ({ id, aliases, name: { en, ru: en }, short: { en: id, ru: id }, desc: { en: "d", ru: "d" }, art: "a", no_right: { en: "n", ru: "n" } }));
 function world() {
   const w = { users: [{ name: "Zz Boss", hash: sha("boss-code"), active: true }, { name: "Zz Rep", hash: sha("rep-code"), active: true }, { name: "Zz Gone", hash: sha("gone-code"), active: false }],
-    tools: { "Zz Boss": ALL, "Zz Rep": Object.assign({}, ALL, { stock: false, perf: false, access: false }) }, sessions: [], rpc: [], handler: null, asked: [], reqs: [], gate: null, check: null, records: [], tries: [], calls: 0, devices: new Set(), unread: {}, unreadFail: false, newDevice: null };
+    tools: { "Zz Boss": ALL, "Zz Rep": Object.assign({}, ALL, { stock: false, perf: false, access: false }) }, sessions: [], rpc: [], handler: null, asked: [], reqs: [], gate: null, check: null, records: [], tries: [], calls: 0, devices: new Set(), unread: {}, unreadFail: false, newDevice: null, registryFail: false, news: [], newsFail: false, seen: [] };
   const res = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => (body === undefined ? "" : JSON.stringify(body)) });
   w.fetch = async (url, init = {}) => {
     const u = new URL(url), p = u.pathname.replace("/rest/v1/", ""), q = u.searchParams, body = init.body ? JSON.parse(init.body) : null;
     w.calls++; w.reqs.push({ p, method: init.method || "GET", token: q.get("token") });
     if (init.headers.apikey !== "service-key") return res(401, { message: "no key" });
     if (p === "rpc/hub_tools") { w.rpc.push({ fn: "hub_tools", args: body }); if (w.toolsFail) return res(500, { message: "boom" }); return res(200, w.tools[body.p_name] || null); }
-    if (p === "rpc/hub_open") { w.rpc.push({ fn: "hub_open", args: body }); return res(200, !!(w.tools[body.p_name] || {})[body.p_tool]); }
+    if (p === "rpc/hub_open") { w.rpc.push({ fn: "hub_open", args: body }); const rt = REGISTRY.find((t) => t.id === body.p_tool || t.aliases.includes(body.p_tool)); const key = rt ? (rt.aliases[0] || rt.id) : body.p_tool; return res(200, !!(w.tools[body.p_name] || {})[key]); }
+    // the tool table and the announcements (database functions hub_registry, news_unseen, news_seen)
+    if (p === "rpc/hub_registry") { w.rpc.push({ fn: "hub_registry", args: body }); if (w.registryFail) return res(500, { message: "boom" }); return res(200, REGISTRY); }
+    if (p === "rpc/news_unseen") { w.rpc.push({ fn: "news_unseen", args: body }); if (w.newsFail) return res(500, { message: "boom" }); return res(200, w.news); }
+    if (p === "rpc/news_seen") { w.rpc.push({ fn: "news_seen", args: body }); w.seen.push(body); return res(200, body.p_ids.length); }
     // the three database rules of the sign-in plan; w.gate / w.check force an answer, otherwise they work from the world
     if (p === "rpc/ses_check") {
       w.rpc.push({ fn: "ses_check", args: body });
@@ -63,7 +69,9 @@ function world() {
     return res(404, { message: "unknown path " + p });
   };
   const env = { SUPABASE_URL: "https://db.test", SUPABASE_SERVICE_ROLE_KEY: "service-key" };
-  vm.runInNewContext(js, { Deno: { env: { get: (k) => env[k] }, serve: (h) => { w.handler = h; } }, fetch: w.fetch, crypto: globalThis.crypto, TextEncoder, TextDecoder, URL, Response, Request, console: { error() {} },
+  w.clockSkew = 0;
+  const Clock = class extends Date { constructor(...a) { if (a.length) super(...a); else super(Date.now() + w.clockSkew); } static now() { return Date.now() + w.clockSkew; } };
+  vm.runInNewContext(js, { Date: Clock, Deno: { env: { get: (k) => env[k] }, serve: (h) => { w.handler = h; } }, fetch: w.fetch, crypto: globalThis.crypto, TextEncoder, TextDecoder, URL, Response, Request, console: { error() {} },
     Uint8Array, module: { exports: {} }, exports: {} });
   // every request carries an Origin the test chooses: ours by default, null for none
   w.post = async (body, ip, origin) => {
@@ -315,6 +323,67 @@ function world() {
     ["Android Chrome", UA.android, "Android, Chrome"], ["Edge", UA.edge, "Windows, Edge"], ["Firefox", UA.firefox, "Linux, Firefox"], ["empty", "", "Unknown, Unknown"], ["null", null, "Unknown, Unknown"]];
   for (const [n, ua, want] of LBL) check("deviceLabel: " + n, label(ua) === want, label(ua));
   check("deviceLabel: a 500-character string is at most 60 characters", label("x".repeat(500)).length <= 60 && label("Windows Chrome/1 " + "y".repeat(500)).length <= 60, label("x".repeat(500)));
+  // ---- the tool table and announcements
+  w = world(); w.news = [{ id: 7, published_at: "2026-12-01T00:00:00Z", title: { en: "Zz title", ru: "Zz заголовок" }, body: { en: "b", ru: "б" } }];
+  [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
+  check("registry: unlock returns the seven tools as the database gave them", st === 200 && Array.isArray(d.registry) && d.registry.length === 7 && JSON.stringify(d.registry) === JSON.stringify(REGISTRY), d.registry);
+  check("news: unlock returns the unseen announcements for the person", JSON.stringify(d.news) === JSON.stringify(w.news) && w.rpc.some((r) => r.fn === "news_unseen" && r.args.p_name === "Zz Boss"), d.news);
+  check("registry: the old answer fields are still there", d.name === "Zz Boss" && d.tools.sales === true && typeof d.notices_unread === "number" && /^[0-9a-f]{64}$/.test(d.token), Object.keys(d));
+  const rtk = d.token;
+  [st, d] = await w.post({ action: "me", token: rtk });
+  check("registry: me returns the tools", st === 200 && d.registry.length === 7 && d.tools.sales === true, d);
+  w.rpc.length = 0;
+  [st, d] = await w.post({ action: "open", token: rtk, tool: "sales" }, "203.0.113.7");
+  let oo = w.rpc.filter((r) => r.fn === "hub_open").pop();
+  check("registry: open with the old label is allowed and passed on as sent", st === 200 && d.allowed === true && oo.args.p_tool === "sales" && oo.args.p_name === "Zz Boss", [d, oo]);
+  [st, d] = await w.post({ action: "open", token: rtk, tool: "registry" });
+  oo = w.rpc.filter((r) => r.fn === "hub_open").pop();
+  check("registry: open with the new id is allowed and passed on as sent", st === 200 && d.allowed === true && oo.args.p_tool === "registry", [d, oo]);
+  w.rpc.length = 0;
+  [st, d] = await w.post({ action: "open", token: rtk, tool: "board" });
+  check("registry: open with something that is not a tool is 400 and nothing is logged", st === 400 && d.error === "That is not a tool." && !w.rpc.some((r) => r.fn === "hub_open"), d);
+  [st, d] = await w.post({ action: "open", token: rtk, tool: "home" });
+  check("registry: home is not a tool to open", st === 400, d);
+  w.rpc.length = 0;
+  await w.post({ action: "me", token: rtk }); await w.post({ action: "open", token: rtk, tool: "perf" });
+  check("registry: the table is read once and kept for 60 seconds", w.rpc.filter((r) => r.fn === "hub_registry").length === 0, w.rpc.map((r) => r.fn));
+  { const wc = world();
+    await wc.post({ action: "unlock", passcode: "boss-code" }); const tkc = wc.sessions[0].token;
+    await wc.post({ action: "me", token: tkc }); wc.clockSkew = 59000; await wc.post({ action: "me", token: tkc });
+    const n1 = wc.rpc.filter((r) => r.fn === "hub_registry").length;
+    wc.clockSkew = 61000; await wc.post({ action: "me", token: tkc });
+    const n2 = wc.rpc.filter((r) => r.fn === "hub_registry").length;
+    check("registry: read again after 60 seconds, not before", n1 === 1 && n2 === 2, [n1, n2]); }
+  // seen
+  w.rpc.length = 0;
+  [st, d] = await w.post({ action: "seen", token: rtk, ids: [1, 2] });
+  check("seen: [1,2] marks them for the session's person", st === 200 && d.ok === true && w.seen.length === 1 && w.seen[0].p_name === "Zz Boss" && JSON.stringify(w.seen[0].p_ids) === "[1,2]", [d, w.seen]);
+  w.seen.length = 0;
+  for (const [label, ids] of [["a string in the list", ["x"]], ["21 ids", Array.from({ length: 21 }, (_, i) => i + 1)], ["zero", [0]], ["a negative", [-1]], ["a fraction", [1.5]], ["a numeric string", ["1"]], ["not a list", "1"], ["missing", undefined], ["null", null], ["an object", { 0: 1 }], ["a huge number", [1e300]]]) {
+    [st, d] = await w.post({ action: "seen", token: rtk, ids });
+    check("seen: " + label + " -> 400", st === 400 && w.seen.length === 0, [st, d]);
+  }
+  [st, d] = await w.post({ action: "seen", token: rtk, ids: Array.from({ length: 20 }, (_, i) => i + 1) });
+  check("seen: exactly 20 ids are fine", st === 200 && w.seen.length === 1 && w.seen[0].p_ids.length === 20, [st, d]);
+  w.seen.length = 0;
+  [st, d] = await w.post({ action: "seen", ids: [1] });
+  check("seen: no session -> 401", st === 401 && w.seen.length === 0, d);
+  [st, d] = await w.post({ action: "seen", token: "x".repeat(64), ids: [1] });
+  check("seen: an unknown token -> 401", st === 401 && w.seen.length === 0, d);
+  [st, d] = await w.post({ action: "seen", ids: ["x"] });
+  check("seen: no session and bad ids -> 401", st === 401, d);
+  // failures
+  w = world(); w.registryFail = true;
+  [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
+  { const ss = w.rpc.filter((r) => r.fn === "ses_settle");
+    check("registry read fails after a right passcode: same as a failed rights read (500, settled once as right, no marker, no session)",
+      st >= 500 && ss.length === 1 && ss[0].args.p_ok === true && ss[0].args.p_new_marker_hash === null && w.devices.size === 0 && w.sessions.length === 0 && !("device" in d), [st, d, ss]); }
+  w = world(); w.newsFail = true;
+  [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
+  check("news: a failing announcement read does not stop sign-in; news is empty", st === 200 && Array.isArray(d.news) && d.news.length === 0 && d.registry.length === 7, d);
+  w = world();
+  [st, d] = await w.post({ action: "unlock", passcode: "nope" });
+  check("registry: a wrong passcode reads neither the tools nor the announcements", st === 401 && !w.rpc.some((r) => r.fn === "hub_registry" || r.fn === "news_unseen"), w.rpc.map((r) => r.fn));
   const r = await w.handler(new Request("https://x/", { method: "GET" }));
   check("only POST", r.status === 405);
   console.log(`\n${pass} passed, ${fail} failed`);
