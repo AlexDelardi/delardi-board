@@ -122,8 +122,8 @@ function cartPageButton(m, v) {
 }
 function selectionHeaderButton() {
   const n = S.cart.length;
-  return el("a", { class: "hbtn sel-btn", id: "sel-btn", href: "#/selection", title: tr("Selection"), "aria-label": tr("Selection") + (n ? ": " + tr("{n} pieces", { n }) : "") },
-    [svg(BAG), el("span", { class: "lbl-wide", text: tr("Selection") }), n ? el("span", { class: "badge", text: String(n) }) : null]);
+  return el("a", { class: "kit-hbtn sel-btn", href: "#/selection", title: tr("Selection"), "aria-label": tr("Selection") + (n ? ": " + tr("{n} pieces", { n }) : "") },
+    [svg(BAG), el("span", { class: "sw-lbl", text: tr("Selection") }), n ? el("span", { class: "sel-badge", text: String(n) }) : null]);
 }
 function selectionEntry() {
   const n = S.cart.length;

@@ -108,7 +108,9 @@ function kitHeader(opts) {
   part(kitShellEl('span', 'kit-rule'), 'rule').setAttribute('aria-hidden', 'true');
   const full = o.tool ? kitToolName(o.tool, lang, true) : kitShellPick(o.title, lang);
   const short = o.tool ? kitToolName(o.tool, lang) : full;
-  const title = part(kitShellEl('span', 'kit-tool'), 'title');
+  // titleHref (normal mode only): the name is a link to the tool's own start; the client and signed-out bars have none
+  const title = part(kitShellEl(mode === 'normal' && o.titleHref ? 'a' : 'span', 'kit-tool'), 'title');
+  if (mode === 'normal' && o.titleHref) title.setAttribute('href', o.titleHref);
   title.appendChild(kitShellEl('span', 'kit-tool-full', full));
   title.appendChild(kitShellEl('span', 'kit-tool-short', short));
   title.title = full;
@@ -117,10 +119,15 @@ function kitHeader(opts) {
   if (mode === 'signedout' || mode === 'client') {
     part(kitShellLangSwitch(o, lang, false), 'lang');
     if (mode === 'client') {
-      const leave = kitShellEl('button', 'kit-hbtn kit-leave');
+      // the full label from 600 px; on a phone the short one (leaveClientShort) when given, so the way out reads in full.
+      // Its name is the full label either way.
+      const label = o.leaveClientLabel || '', short = o.leaveClientShort || '';
+      const leave = kitShellEl('button', 'kit-hbtn kit-leave' + (short ? ' kit-leave-has-short' : ''));
       leave.type = 'button';
-      leave.appendChild(kitShellEl('span', 'kit-leave-text', o.leaveClientLabel || ''));
-      leave.title = o.leaveClientLabel || '';
+      leave.appendChild(kitShellEl('span', 'kit-leave-text', label));
+      if (short) leave.appendChild(kitShellEl('span', 'kit-leave-short', short));
+      if (label) leave.setAttribute('aria-label', label);
+      leave.title = label;
       leave.addEventListener('click', () => { if (typeof o.onLeaveClient === 'function') o.onLeaveClient(); });
       part(leave, 'leave');
     }

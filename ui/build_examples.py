@@ -55,9 +55,9 @@ DEMO = r'''
   const SECTIONS = ['overview', 'brands', 'team', 'plans'];
   const T = {
     en: { title: 'The bar, the menu and the dialog', text: 'The bar above is built by the kit. The menu opens with the three bars, or add ?menu=open to the address.',
-      overview: 'Overview', brands: 'Brands', team: 'Team', plans: 'Plans', note: 'Shift until 21:00', leave: 'Leave client view', home: 'Tools', currency: 'Currency' },
+      overview: 'Overview', brands: 'Brands', team: 'Team', plans: 'Plans', note: 'Shift until 21:00', leave: 'Leave client view', leaveShort: 'Leave', home: 'Tools', currency: 'Currency' },
     ru: { title: 'Панель, меню и окно', text: 'Панель выше построена набором. Меню открывается тремя полосками, или добавьте ?menu=open к адресу.',
-      overview: 'Обзор', brands: 'Бренды', team: 'Команда', plans: 'Планы', note: 'Смена до 21:00', leave: 'Выйти из режима клиента', home: 'Инструменты', currency: 'Валюта' }
+      overview: 'Обзор', brands: 'Бренды', team: 'Команда', plans: 'Планы', note: 'Смена до 21:00', leave: 'Выйти из режима клиента', leaveShort: 'Выйти', home: 'Инструменты', currency: 'Валюта' }
   };
   const NEWS = [
     { id: 2, published_at: '2026-10-21T09:00:00Z', title: { en: 'Catalogue: hide prices', ru: 'Каталог: скрыть цены' },
@@ -120,7 +120,9 @@ DEMO = r'''
       beforeLeave: q.get('guard') === 'off' ? undefined : function (href) { D.leaves.push(href || 'lock'); return Promise.resolve(D.leave); },
       mode: S.mode,
       onLeaveClient: function () { D.leftClient++; },
-      leaveClientLabel: t.leave
+      leaveClientLabel: t.leave,
+      leaveClientShort: t.leaveShort,
+      titleHref: '#/overview'
     });
     h.id = 'bar';
     document.getElementById('bar').replaceWith(h);

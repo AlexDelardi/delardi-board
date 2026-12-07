@@ -53,12 +53,11 @@ const IDLE_KEY = "cat_idle";
 const CLIENT_KEY = "cat_client";
 
 /* ---------------------------------------------------------- client view */
+// A switch of the kit's bar and menu (app.js renderHeader), out of client view only: in it the kit's bar has its own
+// way out (onLeaveClient).
 function clientButton() {
-  return el("button", {
-    class: "hbtn" + (S.client ? " on" : ""), type: "button", "aria-pressed": S.client ? "true" : "false",
-    title: tr(S.client ? "Leave client view" : "Show to a client"), "aria-label": tr(S.client ? "Leave client view" : "Show to a client"),
-    onclick: () => setClient(!S.client),
-  }, [svg(["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"]), el("span", { class: "lbl-wide", text: tr(S.client ? "Client view" : "Show to a client") })]);
+  return el("button", { class: "kit-hbtn", type: "button", title: tr("Show to a client"), "aria-label": tr("Show to a client"), onclick: () => setClient(true) },
+    [svg(["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"]), el("span", { class: "sw-lbl", text: tr("Show to a client") })]);
 }
 function setClient(on) {
   S.client = !!on;
@@ -95,7 +94,7 @@ function closeAllLayers() {
 }
 // The pinned header changes height (client band, phone, iPad); what sticks below it follows.
 function syncSticky() {
-  const h = document.querySelector("header.top");
+  const h = document.querySelector("#app > .top");
   if (h) document.documentElement.style.setProperty("--top-h", h.offsetHeight + "px");
 }
 window.addEventListener("resize", syncSticky);

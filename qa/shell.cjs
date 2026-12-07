@@ -110,6 +110,8 @@ async function main() {
       check(tag + ": the bar holds " + want.join(", "), JSON.stringify(got) === JSON.stringify(want), got);
       const name = width <= 599 ? (lang === "ru" ? "Показатели" : "Performance") : (lang === "ru" ? "Панель показателей" : "Performance Dashboard");
       check(tag + ": the name is the " + (width <= 599 ? "short" : "full") + " one, cut and never wrapped", geo.title === name && geo.nowrap, geo.title);
+      const tl = await page.evaluate(() => { const n = document.querySelector("header [data-part=title]"); return { tag: n.tagName, href: n.getAttribute("href") }; });
+      check(tag + ": with titleHref the name is a link to the tool's own start", tl.tag === "A" && tl.href === "#/overview", tl);
       const small = await sizes(page, "header.kit-head");
       check(tag + ": controls at least 44 × 44, no text under 11 px", small.length === 0, small);
       const b = await page.evaluate(() => { const b = document.querySelector(".kit-burger"); return b && { exp: b.getAttribute("aria-expanded"), ctl: b.getAttribute("aria-controls"), label: b.getAttribute("aria-label") }; });
@@ -344,8 +346,13 @@ async function main() {
       const wantC = width <= 599 ? ["brand", "lang", "leave"] : ["brand", "rule", "title", "lang", "leave"];
       check("client " + width + " " + lang + ": wordmark, title, language and leave only", JSON.stringify(parts) === JSON.stringify(wantC), parts);
       g = await page.evaluate(() => ({ h: document.querySelector("header.kit-head").getBoundingClientRect().height, sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth, burger: !!document.querySelector(".kit-burger"),
-        links: document.querySelectorAll("header a, header [href]").length, brand: document.querySelector("header [data-part=brand]").tagName, leave: document.querySelector("header [data-part=leave]").textContent }));
+        links: document.querySelectorAll("header a, header [href]").length, brand: document.querySelector("header [data-part=brand]").tagName,
+        leave: [...document.querySelectorAll("header [data-part=leave] span")].filter((n) => n.getClientRects().length).map((n) => ({ text: n.textContent, cut: n.scrollWidth > n.clientWidth })),
+        name: document.querySelector("header [data-part=leave]").getAttribute("aria-label") }));
       check("client " + width + " " + lang + ": 56 px, no burger, no link at all in the bar, no sideways scroll", Math.round(g.h) === 56 && !g.burger && g.links === 0 && g.brand !== "A" && g.sw, g);
+      // the way out reads in full at every width: the short label on a phone, the full one from 600 px; its name is the full one
+      const full = lang === "ru" ? "Выйти из режима клиента" : "Leave client view", short = lang === "ru" ? "Выйти" : "Leave";
+      check("client " + width + " " + lang + ": the leave button reads in full (" + (width <= 599 ? short : full) + ") and is named in full", g.leave.length === 1 && g.leave[0].text === (width <= 599 ? short : full) && !g.leave[0].cut && g.name === full, g);
       small = await sizes(page, "header.kit-head");
       check("client " + width + " " + lang + ": sizes", small.length === 0, small);
       // the keyboard reaches only the language and leave controls in the bar

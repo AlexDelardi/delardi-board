@@ -158,6 +158,8 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .kit-burger { width: 44px; padding: 0; }
 .kit-bar .kit-leave { flex: 0 1 auto; min-width: 44px; }
 .kit-leave-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.kit-leave-short { display: none; white-space: nowrap; }
+.kit-bar a.kit-tool { line-height: 44px; text-decoration: none; }
 @media (max-width: 899px) { .kit-bar .kit-staff { display: none; } }
 @media (max-width: 599px) {
   .kit-bar { padding: 0 8px 0 16px; gap: 10px; }
@@ -166,6 +168,8 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
   .kit-bar .kit-tool-short { display: inline; }
   .kit-bar.kit-client .kit-tool { display: none; }
   .kit-bar .kit-leave { padding: 0 12px; }
+  .kit-bar .kit-leave-has-short .kit-leave-text { display: none; }
+  .kit-bar .kit-leave-has-short .kit-leave-short { display: inline; }
 }
 .kit-shell-menu { position: fixed; inset: 0; z-index: 90; }
 .kit-shell-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
@@ -1507,7 +1511,8 @@ function kitHeader(opts) {
   part(kitShellEl('span', 'kit-rule'), 'rule').setAttribute('aria-hidden', 'true');
   const full = o.tool ? kitToolName(o.tool, lang, true) : kitShellPick(o.title, lang);
   const short = o.tool ? kitToolName(o.tool, lang) : full;
-  const title = part(kitShellEl('span', 'kit-tool'), 'title');
+  const title = part(kitShellEl(mode === 'normal' && o.titleHref ? 'a' : 'span', 'kit-tool'), 'title');
+  if (mode === 'normal' && o.titleHref) title.setAttribute('href', o.titleHref);
   title.appendChild(kitShellEl('span', 'kit-tool-full', full));
   title.appendChild(kitShellEl('span', 'kit-tool-short', short));
   title.title = full;
@@ -1516,10 +1521,13 @@ function kitHeader(opts) {
   if (mode === 'signedout' || mode === 'client') {
     part(kitShellLangSwitch(o, lang, false), 'lang');
     if (mode === 'client') {
-      const leave = kitShellEl('button', 'kit-hbtn kit-leave');
+      const label = o.leaveClientLabel || '', short = o.leaveClientShort || '';
+      const leave = kitShellEl('button', 'kit-hbtn kit-leave' + (short ? ' kit-leave-has-short' : ''));
       leave.type = 'button';
-      leave.appendChild(kitShellEl('span', 'kit-leave-text', o.leaveClientLabel || ''));
-      leave.title = o.leaveClientLabel || '';
+      leave.appendChild(kitShellEl('span', 'kit-leave-text', label));
+      if (short) leave.appendChild(kitShellEl('span', 'kit-leave-short', short));
+      if (label) leave.setAttribute('aria-label', label);
+      leave.title = label;
       leave.addEventListener('click', () => { if (typeof o.onLeaveClient === 'function') o.onLeaveClient(); });
       part(leave, 'leave');
     }

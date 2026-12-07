@@ -165,6 +165,8 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .kit-burger { width: 44px; padding: 0; }
 .kit-bar .kit-leave { flex: 0 1 auto; min-width: 44px; }
 .kit-leave-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.kit-leave-short { display: none; white-space: nowrap; }
+.kit-bar a.kit-tool { line-height: 44px; text-decoration: none; }
 @media (max-width: 899px) { .kit-bar .kit-staff { display: none; } }
 @media (max-width: 599px) {
   .kit-bar { padding: 0 8px 0 16px; gap: 10px; }
@@ -173,6 +175,8 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
   .kit-bar .kit-tool-short { display: inline; }
   .kit-bar.kit-client .kit-tool { display: none; }
   .kit-bar .kit-leave { padding: 0 12px; }
+  .kit-bar .kit-leave-has-short .kit-leave-text { display: none; }
+  .kit-bar .kit-leave-has-short .kit-leave-short { display: inline; }
 }
 /* the menu: a navy panel from the right over a navy scrim, the same on every size */
 .kit-shell-menu { position: fixed; inset: 0; z-index: 90; }

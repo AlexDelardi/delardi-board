@@ -99,7 +99,8 @@ One bar, one burger menu and one dialog for every page, built by the kit; a tool
 - `switches()`: returns the tool's own bar controls (`Node[]`); called once for the bar and once for the menu, so it must build new nodes each time. They show in the bar from 600 px and in the menu on a phone.
 - `onLang(lang)`: the tool changes its language and draws its bar again. `onLock()`: the tool locks (and calls `kitMenuClose()`).
 - `beforeLeave(href)` (optional): `true` / `false` or a Promise of it, asked before the wordmark, a tool, a section or Lock (Lock asks with no address). A modified click (a new tab) is left alone.
-- `mode`: `'normal'` (default); `'signedout'`: wordmark, title and language only; `'client'`: the wordmark as a plain image (no link), title, language and `leaveClientLabel` as a button calling `onLeaveClient()`; no burger. On a phone the client bar drops the title.
+- `titleHref` (optional): the name beside the wordmark is a link to the tool's own start (the Catalogue: `#/`); in the normal bar only.
+- `mode`: `'normal'` (default); `'signedout'`: wordmark, title and language only; `'client'`: the wordmark as a plain image (no link), title, language and `leaveClientLabel` as a button calling `onLeaveClient()`; no burger, no link at all. On a phone the client bar drops the title and shows `leaveClientShort` (when given; the Catalogue: "Leave" / «Выйти») so the way out reads in full at 360 px; the button's name (`aria-label`) is `leaveClientLabel` at every width.
 
 What the bar holds: on a phone (to 599 px) the wordmark, the short name and the burger; from 600 px the wordmark, a rule, the full name, the switches, the person's label (from 900 px), Lock and the burger. One 56 px row; names are cut with an ellipsis.
 
