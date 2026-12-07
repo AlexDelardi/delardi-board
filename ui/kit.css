@@ -149,3 +149,75 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .top.phone .kit-tab { padding: 0 10px; min-width: var(--tap); justify-content: center; flex: 0 0 auto; }
 .top.phone .band { padding: 6px 16px; line-height: 1.35; }
 .top.phone .band .lbl { margin-right: 8px; }
+
+/* ---- the top bar, the menu and the dialog (ui/shell.js: kitHeader; ui/dialog.js: kitDialog) ----
+   One navy row, 56 px, never wraps: names are cut with an ellipsis. Phone (to 599 px): wordmark, short name, burger.
+   From 600 px: wordmark, rule, full name, the tool's switches, the person's label (from 900 px), Lock, burger. */
+.kit-bar { flex-wrap: nowrap; height: 56px; min-height: 56px; padding: 0 12px 0 24px; gap: 12px; }
+.kit-bar > * { flex: 0 0 auto; }
+.kit-bar .kit-rule { flex: 0 0 1px; }
+.kit-bar .kit-tool { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.kit-tool-short { display: none; }
+.kit-bar .kit-spacer { flex: 1 1 0; min-width: 0; }
+.kit-bar .kit-staff { flex: 0 1 auto; }
+.kit-brand-word { font: 18px/1 var(--serif); letter-spacing: .08em; text-transform: uppercase; }
+.kit-sw { display: inline-flex; align-items: center; gap: 8px; }
+.kit-burger { width: 44px; padding: 0; }
+.kit-bar .kit-leave { flex: 0 1 auto; min-width: 44px; }
+.kit-leave-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (max-width: 899px) { .kit-bar .kit-staff { display: none; } }
+@media (max-width: 599px) {
+  .kit-bar { padding: 0 8px 0 16px; gap: 10px; }
+  .kit-bar .kit-rule, .kit-bar .kit-sw, .kit-bar .kit-lock { display: none; }
+  .kit-bar .kit-tool-full { display: none; }
+  .kit-bar .kit-tool-short { display: inline; }
+  .kit-bar.kit-client .kit-tool { display: none; }
+  .kit-bar .kit-leave { padding: 0 12px; }
+}
+/* the menu: a navy panel from the right over a navy scrim, the same on every size */
+.kit-shell-menu { position: fixed; inset: 0; z-index: 90; }
+.kit-shell-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
+.kit-shell-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(320px, 86vw); overflow-y: auto; overscroll-behavior: contain; background: #001A4A; color: #FFFFFF; border-left: 1px solid rgba(143, 168, 204, .45); animation: head-panel-in .16s ease-out; }
+@media (prefers-reduced-motion: reduce) { .kit-shell-panel { animation: none; } }
+.kit-shell-panel :focus-visible { outline: 2px solid #8FA8CC; outline-offset: -2px; }
+.kit-p-head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 16px 12px; border-bottom: 1px solid rgba(143, 168, 204, .45); }
+.kit-p-id { flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; }
+.kit-p-who { font: 700 15px/1.3 var(--sans); overflow-wrap: anywhere; }
+.kit-p-note { color: #8FA8CC; font: 13px/1.4 var(--sans); overflow-wrap: anywhere; }
+.kit-p-close { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; font-size: 24px; line-height: 1; }
+.kit-p-sec { padding: 12px 16px; border-bottom: 1px solid rgba(143, 168, 204, .45); }
+.kit-p-lbl { margin: 0 0 6px; color: #8FA8CC; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.kit-p-list { margin: 0; padding: 0; list-style: none; }
+.kit-p-item, .kit-p-row { display: flex; align-items: center; width: 100%; min-height: 48px; padding: 0 8px; background: transparent; border: 0; color: #FFFFFF; font: 15px/1.3 var(--sans); text-align: left; text-decoration: none; cursor: pointer; }
+a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
+.kit-p-item[aria-current="page"] { color: #8FA8CC; font-weight: 700; cursor: default; }
+.kit-p-item[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.kit-p-sw { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (min-width: 600px) { .kit-shell-panel .kit-p-sw { display: none; } }
+.kit-p-lang { display: flex; }
+.kit-p-lang .kit-hbtn { flex: 1 1 0; }
+.kit-p-rows { padding: 4px 16px; }
+.kit-p-end { padding: 12px 16px 24px; border-bottom: 0; }
+.kit-shell-panel .kit-p-close:focus-visible { outline-offset: 2px; }
+.kit-p-lock { width: 100%; }
+/* the dialog: centred, 480 px; a sheet from the bottom at 720 px and under */
+.kit-dlg-wrap { position: fixed; inset: 0; z-index: 110; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.kit-dlg-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
+.kit-dlg { position: relative; display: flex; flex-direction: column; width: 480px; max-width: 100%; max-height: 100%; background: #FFFFFF; color: #001A4A; border: 1px solid #D3DCE9; border-top: 2px solid #082966; }
+.kit-dlg:focus { outline: none; }
+.kit-dlg-title { flex: none; margin: 0; padding: 24px 24px 0; color: #001A4A; font: normal 21px/1.3 var(--serif); overflow-wrap: anywhere; }
+.kit-dlg-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 24px; overflow-wrap: anywhere; }
+.kit-dlg-actions { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; padding: 16px 24px 24px; }
+@media (max-width: 720px) {
+  .kit-dlg-wrap { align-items: flex-end; padding: 0; }
+  .kit-dlg { width: 100%; max-height: 85%; border-right: 0; border-bottom: 0; border-left: 0; }
+  .kit-dlg-title { padding: 20px 16px 0; }
+  .kit-dlg-body { padding: 0 16px; }
+  .kit-dlg-actions { padding: 12px 16px 16px; }
+}
+.kit-calm { margin: 0; padding: 4px 0 8px; font: 15px/1.5 var(--sans); }
+.kit-news-item { padding: 12px 0; }
+.kit-news-item + .kit-news-item { border-top: 1px solid #D3DCE9; }
+.kit-news-title { margin: 0; color: #001A4A; font: normal 17px/1.35 var(--serif); overflow-wrap: anywhere; }
+.kit-news-date { margin: 2px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
+.kit-news-text { margin: 6px 0 0; font: 15px/1.5 var(--sans); white-space: pre-line; overflow-wrap: anywhere; }

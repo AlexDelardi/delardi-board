@@ -21,7 +21,7 @@ Legacy variables `--muted`, `--page`, `--surface-2` (and the other aliases) are 
 
 ## Stacking order
 
-Lowest to highest: header `.kit-head` (50), its menu (60), `.panel-wrap` (100), `.modal-wrap` (110), `.toast` (120). The kit sets these, so a new tool needs no z-index overrides: a toast shows above any open panel or dialog. A tool that adds its own layers keeps to this order.
+Lowest to highest: header `.kit-head` (50), its menu (60), the burger menu `.kit-shell-menu` (90), `.panel-wrap` (100), `.modal-wrap` and `.kit-dlg-wrap` (110), `.toast` (120). The kit sets these, so a new tool needs no z-index overrides: a toast shows above any open panel or dialog. A tool that adds its own layers keeps to this order.
 
 ## JS
 
@@ -43,7 +43,7 @@ A real .xlsx (a stored ZIP of six small XML parts, no library), for a tool that 
 
 ## Inlining from a `build.py`
 
-Replace the `/*__KIT_CSS__*/` marker in the template's `<style>` with the contents of `ui/kit.css`, and prepend `ui/hub.js`, then `registry_js()` from `ui/inline_registry.py` (the tool list), then `ui/tools.js` to the tool's JS modules; a tool that exports to Excel also inlines `ui/xlsx.js` (required: fail the build if it is missing).
+Replace the `/*__KIT_CSS__*/` marker in the template's `<style>` with the contents of `ui/kit.css`, and prepend `ui/hub.js`, then `registry_js()` from `ui/inline_registry.py` (the tool list), then `ui/tools.js` to the tool's JS modules; a tool that exports to Excel also inlines `ui/xlsx.js` (required: fail the build if it is missing). A tool on the shared bar also inlines `ui/dialog.js` and `ui/shell.js` after `tools.js`, and replaces `__WORDMARK__` in the script as well as in the template (`shell.js` holds the wordmark as `KIT_WORDMARK = '__WORDMARK__'`; left unreplaced, the bar shows the word instead).
 
 ## Not yet
 
@@ -86,3 +86,26 @@ Dropping or retyping a rights column of `board_users` that a row of `app_tools` 
 For a rename, move the tool's folder with `git mv` and put the old label into the entry's `aliases` (in the row and in `registry.json`); `python3 ui/inline_registry.py` then writes a forwarding page into the old folder, so old bookmarks keep working.
 
 Then check: `python3 ui/inline_registry.py`, `qa/registry-parity.sh` and `python3 qa/check-builds.py` (it fails if a forwarding page is out of date).
+
+## The top bar, the menu and the dialog (`shell.js`, `dialog.js`)
+
+One bar, one burger menu and one dialog for every page, built by the kit; a tool hands over only what is its own. See them on the examples page `ui/examples/shell.html` (built by `python3 ui/build_examples.py`, invented data, not a tool; `?lang=ru`, `?mode=signedout` or `client`, `?menu=open`, `?news=open`, `?help=open`). Check: `node qa/shell.cjs` (360, 390, 768, 1024 and 1280 px, English and Russian). Screenshots for review go to `ui/examples/shots/` (git-ignored).
+
+**`kitHeader(opts) → header.kit-head.kit-bar`**, called each time the tool draws its bar:
+
+- `tool`: the tool's id (or an older label); `null` with `title: { en, ru }` on the home page. `lang`: `'en'` or `'ru'`.
+- `person`: the person's label (`null` for none); `personNote`: one line under it in the menu (for example "can edit").
+- `sections`: `[{ label, href, current }]`, the same links as the tool's tabs (the tabs stay under the bar).
+- `switches()`: returns the tool's own bar controls (`Node[]`); called once for the bar and once for the menu, so it must build new nodes each time. They show in the bar from 600 px and in the menu on a phone.
+- `onLang(lang)`: the tool changes its language and draws its bar again. `onLock()`: the tool locks (and calls `kitMenuClose()`).
+- `beforeLeave(href)` (optional): `true` / `false` or a Promise of it, asked before the wordmark, a tool, a section or Lock (Lock asks with no address). A modified click (a new tab) is left alone.
+- `mode`: `'normal'` (default); `'signedout'`: wordmark, title and language only; `'client'`: the wordmark as a plain image (no link), title, language and `leaveClientLabel` as a button calling `onLeaveClient()`; no burger. On a phone the client bar drops the title.
+
+What the bar holds: on a phone (to 599 px) the wordmark, the short name and the burger; from 600 px the wordmark, a rule, the full name, the switches, the person's label (from 900 px), Lock and the burger. One 56 px row; names are cut with an ellipsis.
+
+The menu is a navy panel from the right (320 px or 86% of the width) over a 40% navy scrim, on every size: the person and the note with a close button; Tools (from the registry, short names, the current one marked `aria-current`, no right: greyed and not a link, `no_right: "hide"`: left out); This tool (the sections); the switches (phone only); EN / RU; What's new; Help; Lock. A choice, Escape, the close button and a tap beside the panel close it and return focus to the burger; Tab stays inside. The kit keeps the open state and the panel (`#kit-menu`, in `document.body`), so a tool that draws its bar again while the menu is open (a language change, a timed refresh) keeps one panel, open, at the same scroll position, with focus on the same control: the one with focus, or else the one touched last (a tap in iPad Safari does not move focus to a button). The language buttons and the switches leave the menu open. `kitMenuClose()` closes it (a tool calls it on lock).
+
+What's new asks hub-api `news` with the session's token and shows the list with `kitNewsBody(items, lang)` (newest first; title, date as `16 Nov 2026` / `16 ноя 2026`, text with its line breaks, text only): an empty list says "Nothing new yet.", a refusal or no answer "Could not load. Try again later.". Help says the questions and answers are being prepared.
+
+**`kitDialog({ title, body, actions, onClose, lang }) → { el, close() }`**: centred, 480 px, a full-width sheet from the bottom at 720 px and under; navy 2 px top rule, 40% navy scrim, Palatino title. `actions`: `[{ label, primary, danger, onClick }]`; a button closes the dialog after its `onClick` unless that returns `false`; with no `actions`, one primary Close. Focus goes to the primary action and stays inside; Escape and the scrim close; focus returns to what had it; the page behind is `inert` and `aria-hidden`. One at a time: a second dialog closes the first (its `onClose` is called).
+

@@ -1,0 +1,419 @@
+// Delardi UI kit: the one top bar and the one menu (kitHeader, kitMenuClose, kitNewsBody).
+// Needs ui/hub.js (kitHubCall, kitHubAllowed), ui/registry.js (kitTools, kitTool, kitToolName, kitToolHref) and
+// ui/dialog.js (kitDialog) in the same page; inlined after tools.js. Functions only: nothing runs at load.
+// The build puts the wordmark in where __WORDMARK__ stands, as it does for the tool's own code; without it the bar
+// shows the word DELARDI.
+const KIT_WORDMARK = '__WORDMARK__';
+const KIT_SHELL_TEXT = {
+  en: { menu: 'Menu', tools: 'Tools', here: 'This tool', lang: 'Language', news: "What's new", help: 'Help', lock: 'Lock',
+    close: 'Close the menu', noAccess: 'No access', nothing: 'Nothing new yet.', failed: 'Could not load. Try again later.',
+    helpText: 'Questions and answers for this tool are being prepared.', home: 'All tools' },
+  ru: { menu: 'Меню', tools: 'Инструменты', here: 'Этот инструмент', lang: 'Язык', news: 'Что нового', help: 'Помощь', lock: 'Заблокировать',
+    close: 'Закрыть меню', noAccess: 'Нет доступа', nothing: 'Пока ничего нового.', failed: 'Не удалось загрузить. Попробуйте позже.',
+    helpText: 'Вопросы и ответы по этому инструменту готовятся.', home: 'Все инструменты' }
+};
+const KIT_MONTHS = {
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  ru: ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
+};
+
+// The menu's state lives here, not in the tool: the tool may redraw its bar at any time (a language change, a timed
+// refresh) and the open panel stays as it is. lastKey: the control last touched in the panel. A tap on a button in iPad
+// Safari does not move focus to it, so document.activeElement alone does not say where the person was.
+const kitShell = { open: false, opts: null, wrap: null, panel: null, burger: null, lastKey: null, onKey: null };
+
+function kitShellT(lang) { return KIT_SHELL_TEXT[lang === 'ru' ? 'ru' : 'en']; }
+function kitShellEl(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.textContent = text;
+  return n;
+}
+function kitShellPick(v, lang) {
+  if (typeof v === 'string') return v;
+  if (!v || typeof v !== 'object') return '';
+  const l = lang === 'ru' ? 'ru' : 'en', o = l === 'ru' ? 'en' : 'ru';
+  return typeof v[l] === 'string' && v[l] ? v[l] : (typeof v[o] === 'string' ? v[o] : '');
+}
+
+// A way out of the page (the wordmark, a tool, a section): the menu closes first, then beforeLeave(href) is asked when
+// the tool gives one (true goes, false stays). A modified click (a new tab) is left to the browser.
+function kitShellLink(a, href, beforeLeave) {
+  a.setAttribute('href', href);
+  a.addEventListener('click', e => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    const to = a.href;
+    kitShellClose(true);
+    if (typeof beforeLeave !== 'function') { location.assign(to); return; }
+    Promise.resolve(beforeLeave(to)).then(go => { if (go) location.assign(to); }, () => {});
+  });
+  return a;
+}
+// Lock asks the same question as a link, with no address.
+function kitShellLock(o) {
+  kitShellClose(true);
+  const ask = typeof o.beforeLeave === 'function' ? o.beforeLeave() : true;
+  Promise.resolve(ask).then(go => { if (go && typeof o.onLock === 'function') o.onLock(); }, () => {});
+}
+
+// EN / RU: two joined buttons, the current one filled. keyed: inside the menu, where each button has a key.
+function kitShellLangSwitch(o, lang, keyed) {
+  const t = kitShellT(lang);
+  const g = kitShellEl('span', 'kit-lang');
+  g.setAttribute('role', 'group');
+  g.setAttribute('aria-label', t.lang);
+  for (const l of ['en', 'ru']) {
+    const b = kitShellEl('button', 'kit-hbtn', l.toUpperCase());
+    b.type = 'button';
+    b.lang = l;
+    b.setAttribute('aria-pressed', l === lang ? 'true' : 'false');
+    if (keyed) b.setAttribute('data-kit-key', 'lang:' + l);
+    b.addEventListener('click', () => { if (l !== lang && typeof o.onLang === 'function') o.onLang(l); });
+    g.appendChild(b);
+  }
+  return g;
+}
+
+function kitShellWordmark(alt) {
+  if (KIT_WORDMARK.indexOf('__') === 0) {
+    const s = kitShellEl('span', 'kit-brand-word', 'Delardi');
+    s.setAttribute('aria-label', alt);
+    return s;
+  }
+  const img = document.createElement('img');
+  img.src = KIT_WORDMARK;
+  img.alt = alt;
+  return img;
+}
+
+// kitHeader(opts) → header.kit-head. See ui/README.md ("The top bar and the menu").
+function kitHeader(opts) {
+  const o = opts || {};
+  const lang = o.lang === 'ru' ? 'ru' : 'en', t = kitShellT(lang);
+  const mode = o.mode === 'signedout' || o.mode === 'client' ? o.mode : 'normal';
+  const head = kitShellEl('header', 'kit-head kit-bar' + (mode === 'client' ? ' kit-client' : ''));
+  const part = (n, name) => { n.setAttribute('data-part', name); head.appendChild(n); return n; };
+
+  let brand;
+  if (mode === 'client') {
+    brand = kitShellEl('span', 'kit-brand');
+    brand.appendChild(kitShellWordmark('Delardi'));
+  } else {
+    brand = kitShellEl('a', 'kit-brand');
+    brand.appendChild(kitShellWordmark('Delardi — ' + t.home));
+    kitShellLink(brand, o.tool ? '../' : './', o.beforeLeave);
+  }
+  part(brand, 'brand');
+  part(kitShellEl('span', 'kit-rule'), 'rule').setAttribute('aria-hidden', 'true');
+  const full = o.tool ? kitToolName(o.tool, lang, true) : kitShellPick(o.title, lang);
+  const short = o.tool ? kitToolName(o.tool, lang) : full;
+  const title = part(kitShellEl('span', 'kit-tool'), 'title');
+  title.appendChild(kitShellEl('span', 'kit-tool-full', full));
+  title.appendChild(kitShellEl('span', 'kit-tool-short', short));
+  title.title = full;
+  head.appendChild(kitShellEl('span', 'kit-spacer'));
+
+  if (mode === 'signedout' || mode === 'client') {
+    part(kitShellLangSwitch(o, lang, false), 'lang');
+    if (mode === 'client') {
+      const leave = kitShellEl('button', 'kit-hbtn kit-leave');
+      leave.type = 'button';
+      leave.appendChild(kitShellEl('span', 'kit-leave-text', o.leaveClientLabel || ''));
+      leave.title = o.leaveClientLabel || '';
+      leave.addEventListener('click', () => { if (typeof o.onLeaveClient === 'function') o.onLeaveClient(); });
+      part(leave, 'leave');
+    }
+    kitShell.opts = o;
+    kitShell.burger = null;
+    if (kitShell.open) kitShellClose(false);
+    return head;
+  }
+
+  const sw = typeof o.switches === 'function' ? o.switches() : null;
+  if (sw && sw.length) {
+    const box = kitShellEl('span', 'kit-sw');
+    sw.forEach(n => { if (n) box.appendChild(n); });
+    part(box, 'switches');
+  }
+  if (o.person) {
+    const who = kitShellEl('span', 'kit-staff', o.person);
+    who.title = o.person;
+    part(who, 'person');
+  }
+  const lock = kitShellEl('button', 'kit-hbtn kit-lock', t.lock);
+  lock.type = 'button';
+  lock.addEventListener('click', () => kitShellLock(kitShell.opts || o));
+  part(lock, 'lock');
+  const burger = kitShellEl('button', 'kit-hbtn kit-burger');
+  burger.type = 'button';
+  burger.setAttribute('aria-label', t.menu);
+  burger.setAttribute('aria-controls', 'kit-menu');
+  burger.setAttribute('aria-expanded', kitShell.open ? 'true' : 'false');
+  const bars = kitShellEl('span', 'menu-bars');
+  bars.setAttribute('aria-hidden', 'true');
+  burger.appendChild(bars);
+  burger.addEventListener('click', () => { if (kitShell.open) kitShellClose(true); else kitShellOpen(); });
+  part(burger, 'burger');
+
+  // the old bar's burger had focus (the menu was just closed): the new one takes it once the tool has put it in the page
+  const had = kitShell.burger && kitShell.burger !== burger && document.activeElement === kitShell.burger;
+  if (had) queueMicrotask(() => { if (burger.isConnected && (!document.activeElement || document.activeElement === document.body)) burger.focus({ preventScroll: true }); });
+  kitShell.opts = o;
+  kitShell.burger = burger;
+  if (kitShell.open) kitShellFill();
+  return head;
+}
+
+function kitShellOpen() {
+  if (kitShell.open || !kitShell.opts) return;
+  const wrap = kitShellEl('div', 'kit-shell-menu');
+  wrap.id = 'kit-menu';
+  wrap.setAttribute('role', 'dialog');
+  wrap.setAttribute('aria-modal', 'true');
+  const scrim = kitShellEl('div', 'kit-shell-scrim');
+  scrim.addEventListener('click', () => kitShellClose(true));
+  const panel = kitShellEl('div', 'kit-shell-panel');
+  // remember the control touched last, before its own handler runs (it may redraw the bar, and so the panel). On the
+  // click only: a touch that starts a scroll on a row is not a choice.
+  panel.addEventListener('click', e => {
+    const c = e.target && e.target.closest ? e.target.closest('[data-kit-key]') : null;
+    if (c && panel.contains(c)) kitShell.lastKey = c.getAttribute('data-kit-key');
+  }, true);
+  wrap.appendChild(scrim);
+  wrap.appendChild(panel);
+  kitShell.wrap = wrap;
+  kitShell.panel = panel;
+  kitShell.open = true;
+  kitShell.lastKey = null;
+  document.body.appendChild(wrap);
+  kitShellFill();
+  const close = panel.querySelector('[data-kit-key="close"]');
+  if (close) close.focus();
+  kitShell.onKey = e => {
+    if (!kitShell.open || document.querySelector('.kit-dlg-wrap')) return;
+    if (e.key === 'Escape') { e.preventDefault(); kitShellClose(true); return; }
+    if (e.key !== 'Tab') return;
+    const all = Array.from(panel.querySelectorAll('a[href], button, input, select, textarea, [tabindex]'))
+      .filter(n => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0);
+    if (!all.length) { e.preventDefault(); return; }
+    const a = all[0], z = all[all.length - 1], inside = panel.contains(document.activeElement);
+    if (e.shiftKey && (document.activeElement === a || !inside)) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && (document.activeElement === z || !inside)) { e.preventDefault(); a.focus(); }
+  };
+  document.addEventListener('keydown', kitShell.onKey);
+  if (kitShell.burger) kitShell.burger.setAttribute('aria-expanded', 'true');
+}
+
+// Closes the menu if it is open. refocus: focus goes back to the burger (a choice, Escape, a tap beside it).
+function kitShellClose(refocus) {
+  if (!kitShell.open) return;
+  kitShell.open = false;
+  if (kitShell.onKey) document.removeEventListener('keydown', kitShell.onKey);
+  kitShell.onKey = null;
+  if (kitShell.wrap && kitShell.wrap.parentNode) kitShell.wrap.parentNode.removeChild(kitShell.wrap);
+  kitShell.wrap = null;
+  kitShell.panel = null;
+  kitShell.lastKey = null;
+  const b = kitShell.burger;
+  if (b) {
+    b.setAttribute('aria-expanded', 'false');
+    if (refocus && b.isConnected) b.focus();
+  }
+}
+
+// A tool calls this on lock: the menu closes and leaves the page.
+function kitMenuClose() { kitShellClose(false); }
+
+// The panel's content, built afresh from the latest kitHeader options. Called on open and on every kitHeader call
+// while open: the panel element stays, so does its scroll position, and focus goes back to the same control (the one
+// with focus, else the one touched last).
+function kitShellFill() {
+  const panel = kitShell.panel, o = kitShell.opts;
+  if (!panel || !o) return;
+  const lang = o.lang === 'ru' ? 'ru' : 'en', t = kitShellT(lang);
+  const act = document.activeElement;
+  const hadFocus = !!(act && panel.contains(act));
+  const keyOf = hadFocus ? act.getAttribute('data-kit-key') : null;
+  const key = keyOf || kitShell.lastKey;
+  const top = panel.scrollTop;
+  kitShell.wrap.setAttribute('aria-label', t.menu);
+  if (kitShell.wrap.lang !== lang) kitShell.wrap.lang = lang;
+
+  const parts = [];
+  const sec = (name, label) => {
+    const s = kitShellEl('div', 'kit-p-sec');
+    s.setAttribute('data-part', name);
+    if (label) s.appendChild(kitShellEl('div', 'kit-p-lbl', label));
+    parts.push(s);
+    return s;
+  };
+  const row = (tag, text, k) => {
+    const n = kitShellEl(tag, 'kit-p-row', text);
+    if (tag === 'button') n.type = 'button';
+    if (k) n.setAttribute('data-kit-key', k);
+    return n;
+  };
+
+  // 1. the person, and the tool's note
+  const head = kitShellEl('div', 'kit-p-head');
+  head.setAttribute('data-part', 'person');
+  const who = kitShellEl('div', 'kit-p-id');
+  who.appendChild(kitShellEl('div', 'kit-p-who', o.person || t.menu));
+  if (o.personNote) who.appendChild(kitShellEl('div', 'kit-p-note', o.personNote));
+  head.appendChild(who);
+  const close = kitShellEl('button', 'kit-hbtn kit-p-close', '\u00D7');
+  close.type = 'button';
+  close.setAttribute('aria-label', t.close);
+  close.setAttribute('data-kit-key', 'close');
+  close.addEventListener('click', () => kitShellClose(true));
+  head.appendChild(close);
+  parts.push(head);
+
+  // 2. the tools, from the registry
+  const tools = sec('tools', t.tools);
+  const ul = kitShellEl('ul', 'kit-p-list');
+  const here = o.tool ? kitTool(o.tool) : null;
+  for (const tl of kitTools()) {
+    const isHere = !!here && here.id === tl.id;
+    const allowed = typeof kitHubAllowed !== 'function' || kitHubAllowed(tl.id);
+    if (!isHere && !allowed && tl.no_right === 'hide') continue;
+    const href = kitToolHref(tl.id);
+    const name = kitToolName(tl.id, lang);
+    const li = document.createElement('li');
+    let item;
+    if (isHere) {
+      item = kitShellEl('span', 'kit-p-item', name);
+      item.setAttribute('aria-current', 'page');
+    } else if (!allowed || !href) {
+      item = kitShellEl('span', 'kit-p-item', name);
+      item.setAttribute('aria-disabled', 'true');
+      item.title = t.noAccess;
+      const sr = kitShellEl('span', 'sr-only', ' — ' + t.noAccess);
+      item.appendChild(sr);
+    } else {
+      item = kitShellEl('a', 'kit-p-item', name);
+      item.setAttribute('data-kit-key', 'tool:' + tl.id);
+      kitShellLink(item, href, o.beforeLeave);
+    }
+    li.appendChild(item);
+    ul.appendChild(li);
+  }
+  tools.appendChild(ul);
+
+  // 3. this tool's sections (the same links as its tabs)
+  const sections = Array.isArray(o.sections) ? o.sections.filter(s => s && s.href) : [];
+  if (sections.length) {
+    const s = sec('sections', t.here);
+    const list = kitShellEl('ul', 'kit-p-list');
+    sections.forEach((x, i) => {
+      const li = document.createElement('li');
+      const a = kitShellEl('a', 'kit-p-item', x.label);
+      a.setAttribute('data-kit-key', 'sec:' + i);
+      if (x.current) a.setAttribute('aria-current', 'page');
+      kitShellLink(a, x.href, o.beforeLeave);
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+    s.appendChild(list);
+  }
+
+  // 4. the tool's own switches (shown in the menu on a phone only, where the bar has no room for them)
+  const sw = typeof o.switches === 'function' ? o.switches() : null;
+  if (sw && sw.length) {
+    const s = sec('switches', null);
+    s.classList.add('kit-p-sw');
+    sw.forEach(n => { if (n) s.appendChild(n); });
+    Array.from(s.querySelectorAll('a[href], button, input, select, textarea')).forEach((n, i) => {
+      if (!n.hasAttribute('data-kit-key')) n.setAttribute('data-kit-key', 'sw:' + i);
+    });
+  }
+
+  // 5. language
+  const ls = sec('lang', t.lang);
+  const lsw = kitShellLangSwitch(o, lang, true);
+  lsw.classList.add('kit-p-lang');
+  ls.appendChild(lsw);
+
+  // 6, 7. What's new, Help
+  const rows = kitShellEl('div', 'kit-p-sec kit-p-rows');
+  const news = row('button', t.news, 'news');
+  news.setAttribute('data-part', 'news');
+  news.addEventListener('click', () => { kitShellClose(true); kitShellNews(lang); });
+  const help = row('button', t.help, 'help');
+  help.setAttribute('data-part', 'help');
+  help.addEventListener('click', () => {
+    kitShellClose(true);
+    kitDialog({ title: t.help, body: kitShellEl('p', 'kit-calm', t.helpText), lang: lang });
+  });
+  rows.appendChild(news);
+  rows.appendChild(help);
+  parts.push(rows);
+
+  // 8. Lock
+  const ll = kitShellEl('div', 'kit-p-sec kit-p-end');
+  const lock = kitShellEl('button', 'kit-hbtn kit-p-lock', t.lock);
+  lock.type = 'button';
+  lock.setAttribute('data-part', 'lock');
+  lock.setAttribute('data-kit-key', 'lock');
+  lock.addEventListener('click', () => kitShellLock(o));
+  ll.appendChild(lock);
+  parts.push(ll);
+
+  panel.replaceChildren.apply(panel, parts);
+  panel.scrollTop = top;
+  if (key) {
+    const n = panel.querySelector('[data-kit-key="' + key.replace(/["\\]/g, '') + '"]');
+    if (n && n.getClientRects().length) n.focus({ preventScroll: true });
+    else if (hadFocus) close.focus({ preventScroll: true });
+  }
+  panel.scrollTop = top;
+}
+
+// "16 Nov 2026" / "16 ноя 2026" on the device's own calendar; '' for a value that is not a date.
+function kitShellDate(v, lang) {
+  const d = new Date(v);
+  if (!v || isNaN(d.getTime())) return '';
+  return d.getDate() + ' ' + KIT_MONTHS[lang === 'ru' ? 'ru' : 'en'][d.getMonth()] + ' ' + d.getFullYear();
+}
+
+// The announcements as a list, newest first: title, date, text with its line breaks; text only, never markup.
+// items: [{ id, published_at, title: { en, ru }, body: { en, ru } }]. With nothing to show, one calm line.
+function kitNewsBody(items, lang) {
+  const t = kitShellT(lang);
+  const list = (Array.isArray(items) ? items : []).filter(n => n && typeof n === 'object')
+    .map(n => ({ at: new Date(n.published_at).getTime(), raw: n.published_at, head: kitShellPick(n.title, lang), text: kitShellPick(n.body, lang) }))
+    .filter(n => n.head.trim() || n.text.trim());
+  list.sort((a, b) => (isNaN(b.at) ? -Infinity : b.at) - (isNaN(a.at) ? -Infinity : a.at));
+  if (!list.length) return kitShellEl('p', 'kit-calm', t.nothing);
+  const box = kitShellEl('div', 'kit-news');
+  for (const n of list) {
+    const it = kitShellEl('article', 'kit-news-item');
+    it.appendChild(kitShellEl('h3', 'kit-news-title', n.head));
+    const date = kitShellDate(n.raw, lang);
+    if (date) it.appendChild(kitShellEl('p', 'kit-news-date', date));
+    if (n.text) it.appendChild(kitShellEl('p', 'kit-news-text', n.text));
+    box.appendChild(it);
+  }
+  return box;
+}
+
+// "What's new": the dialog opens at once; the list from hub-api fills it. A refusal (an older service that does not
+// know "news"), no answer, or an empty list each give one calm line.
+function kitShellNews(lang) {
+  const t = kitShellT(lang);
+  const body = kitShellEl('div', 'kit-news-wrap');
+  body.setAttribute('aria-busy', 'true');
+  const d = kitDialog({ title: t.news, body: body, lang: lang });
+  let token = null;
+  try { const s = JSON.parse(localStorage.getItem('delardi_session') || 'null'); token = s && s.token ? s.token : null; } catch (e) { token = null; }
+  const show = n => { if (!d.el.isConnected) return; body.replaceChildren(n); body.removeAttribute('aria-busy'); };
+  const failed = () => show(kitShellEl('p', 'kit-calm', t.failed));
+  let call;
+  try { call = Promise.resolve(kitHubCall('news', { token: token })); } catch (e) { call = Promise.reject(e); }
+  call.then(r => {
+    if (r && r.status === 200 && r.data && Array.isArray(r.data.news)) show(kitNewsBody(r.data.news, lang));
+    else failed();
+  }, failed);
+  return d;
+}
