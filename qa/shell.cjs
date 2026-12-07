@@ -303,21 +303,22 @@ async function main() {
       const url0 = page.url();
       // the wordmark
       await page.click("header [data-part=brand]");
-      await page.waitForTimeout(150);
+      // going: wait for the address itself; staying: give a refusal time to show it does not go
+      if (answer) await page.waitForURL(BASE + "ui/").catch(() => {}); else await page.waitForTimeout(150);
       let url = page.url();
       check(tag + ": the wordmark " + (answer ? "goes" : "stays"), answer ? url === BASE + "ui/" : url === url0, url);
       if (answer) { await page.goto(PAGE); await page.evaluate((v) => { demo.leave = v; }, answer); }
       // a tool in the menu
       await burger(page).click();
       await page.click("#kit-menu [data-part=tools] a >> text=CRM");
-      await page.waitForTimeout(150);
+      if (answer) await page.waitForURL(BASE + "ui/crm/").catch(() => {}); else await page.waitForTimeout(150);
       url = page.url();
       check(tag + ": a tool link " + (answer ? "goes" : "stays"), answer ? url === BASE + "ui/crm/" : url === url0, url);
       if (answer) { await page.goto(PAGE); await page.evaluate((v) => { demo.leave = v; }, answer); }
       // a section in the menu
       await burger(page).click();
       await page.click("#kit-menu [data-part=sections] a >> nth=3");
-      await page.waitForTimeout(100);
+      if (answer) await page.waitForFunction(() => location.hash === "#/plans").catch(() => {}); else await page.waitForTimeout(100);
       const hash = await page.evaluate(() => location.hash);
       check(tag + ": a section link " + (answer ? "goes" : "stays"), answer ? hash === "#/plans" : hash === "", hash);
       // Lock in the bar and in the menu
