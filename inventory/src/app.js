@@ -12,7 +12,6 @@
    (no tool imports another's code).
    ========================================================================= */
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/stock-api";
-const LOGO_WORDMARK = "__WORDMARK__";
 const SESSION_KEY = "stock_session";      // sessionStorage: gone when the tab closes
 const ACTIVE_KEY = "stock_last_active";   // sessionStorage: last touch, for the idle lock
 const LANG_KEY = "delardi_lang";          // shared with the landing page
@@ -25,9 +24,6 @@ const IDLE_MIN = 15;                      // touch devices only, as the till
 const RU = {
   // shell
   "Stock": "Склад",
-  "All tools": "Все инструменты",
-  "Language": "Язык",
-  "Lock": "Заблокировать", "Menu": "Меню",
   "Locked.": "Заблокировано.",
   "Pieces": "Изделия",
   "Review": "Проверка",
@@ -133,7 +129,7 @@ function stateTag(state) {
    Filters live here and nowhere else (not in the URL, not in storage). */
 const S = {
   token: null, name: null, expires_at: null, rights: { view: false, manage: false, edit: false, crm: false, cost: false },
-  locked: true, menuOpen: false,
+  locked: true,
   editor: false,                     // Editor mode on the piece sheet (editor.js): off at every load, never stored
   training: false,                   // Training mode: made-up pieces through the train_* actions, nothing real
   facets: null,                      // { brands, categories } (+ stores in training)
@@ -358,60 +354,36 @@ function openPiece(id) {
 }
 
 /* ------------------------------------------------------------------ header */
-function langSwitch() {
-  return el("div", { class: "kit-lang", role: "group", "aria-label": tr("Language") }, ["en", "ru"].map((l) =>
-    el("button", { type: "button", class: "kit-hbtn", lang: l, "aria-pressed": LANG === l ? "true" : "false",
-      onclick: () => { if (LANG !== l) setLang(l); }, text: l.toUpperCase() })));
-}
-// The kit header (ui/kit.css): wordmark to the landing page, rule, the tool's name, then
-// the Tools switcher (ui/tools.js), EN/RU, who is signed in and Lock. Tabs sit under it.
-// A phone gets a slim header: the navy bar keeps the wordmark, the tool name and a menu button; tools, language,
-// the person and the lock sit behind that button. Only the header is redrawn, so the list and its filters stay.
+// The kit's top bar and menu (ui/shell.js kitHeader); the tabs sit under it, and the menu repeats them as this tool's
+// sections. On a phone the navy row scrolls away and the tabs stay pinned (.top.phone in ui/kit.css). Only the header
+// is redrawn, so the list and its filters stay.
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
 const TOOL_ID = "inventory";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
-function redrawHeader(refocus) {
-  const h = document.querySelector("#app > header.top");
+function redrawHeader() {
+  const h = document.querySelector("#app > .top");
   if (!h || S.locked) return;
-  kitCloseMenus();
   for (const n of document.querySelectorAll("#app > #train-band")) n.remove();   // on a phone the band sits after the header
   h.replaceWith(...[].concat(renderHeader()));
-  const b = refocus && $("#menu-btn");
-  if (b) b.focus();
 }
-PHONE_MQ.addEventListener("change", () => { S.menuOpen = false; redrawHeader(); });
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && S.menuOpen) { S.menuOpen = false; redrawHeader(true); } });
+PHONE_MQ.addEventListener("change", () => redrawHeader());
 function renderHeader() {
-  const r = route().name, phone = isPhone(), open = phone && S.menuOpen;
-  const staff = S.token ? el("span", { class: "kit-staff" + (phone ? "" : " hide-sm"), title: S.name, text: S.name }) : null;
-  const lock = S.token ? el("button", { class: "kit-hbtn", type: "button", onclick: lockNow, text: tr("Lock") }) : null;
-  const menuBtn = phone ? el("button", { class: "kit-hbtn menu-btn", id: "menu-btn", type: "button", "aria-label": tr("Menu"), "aria-expanded": open ? "true" : "false", "aria-controls": "head-menu",
-    onclick: () => { S.menuOpen = !S.menuOpen; redrawHeader(!S.menuOpen); } }, el("span", { class: "menu-bars", "aria-hidden": "true" })) : null;
-  const menu = open ? kitPhoneMenu([staff, kitToolsMenu(TOOL_ID, LANG), langSwitch(), lock], LANG, () => { S.menuOpen = false; redrawHeader(true); }) : null;
-  // a choice in the menu closes it (the Tools button only opens its own list)
-  if (menu) menu.addEventListener("click", (ev) => { if (ev.target.closest("button, a") && !ev.target.closest(".kit-tool-wrap > button")) S.menuOpen = false; }, true);
-  const tab = (name, label, n) => el("a", { class: "kit-tab", href: "#/" + name, id: "tab-" + name,
-    "aria-current": r === name ? "page" : null, text: tr(label) + (n > 0 ? " (" + n + ")" : "") });
+  const r = route().name, phone = isPhone();
+  const tabs = [["pieces", "Pieces", 0, true], ["review", "Review", S.reviewCount, !S.training],
+    ["colibri", "Colibri", S.diffCount, S.rights.manage && !S.training], ["import", "Import", 0, S.rights.manage && !S.training]]
+    .filter((t) => t[3]).map(([name, label, n]) => ({ name, href: "#/" + name, label: tr(label), count: n, current: r === name }));
   // Training: a band under the tabs. On a phone it follows the header and scrolls away with the page — the pressed
   // Training switch in the pinned tab row already says which mode this is.
   const band = S.training ? el("div", { class: "band training-band", id: "train-band", role: "note" },
     el("span", { class: "lbl", text: tr("TRAINING") }),
     el("span", { class: "tb-text", text: tr("made-up pieces in two made-up stores: nothing here touches real stock") }),
     S.rights.manage ? el("button", { type: "button", class: "btn", id: "train-reset", onclick: resetTraining, text: tr("Reset training data") }) : null) : null;
-  const top = el("header", { class: "top" + (phone ? " phone" : "") + (open ? " open" : "") },
-    el("div", { class: "kit-head" },
-      kitGuardLink(el("a", { class: "kit-brand", href: "../" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") }))),
-      el("span", { class: "kit-rule", "aria-hidden": "true" }),
-      el("span", { class: "kit-tool", text: toolName(!phone) }),
-      el("span", { class: "kit-spacer" }),
-      phone ? menuBtn : [kitToolsMenu(TOOL_ID, LANG), langSwitch(), staff, lock]),
-    menu,
+  const top = el("div", { class: "top" + (phone ? " phone" : "") },
+    kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),   // without the counts, which review.js and diffs.js keep up to date on the tabs only
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow }),
     el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-      tab("pieces", "Pieces"),
-      S.training ? null : tab("review", "Review", S.reviewCount),
-      S.rights.manage && !S.training ? tab("colibri", "Colibri", S.diffCount) : null,
-      S.rights.manage && !S.training ? tab("import", "Import") : null,
+      tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, text: t.label + (t.count > 0 ? " (" + t.count + ")" : "") })),
       el("span", { class: "kit-spacer" }),
       // the Training switch sits at the end of the tab row (not tr(): "Training" is also a ticket source word)
       S.token ? el("button", { class: "btn train-toggle", type: "button", id: "train-toggle", "aria-pressed": S.training ? "true" : "false",
@@ -471,7 +443,6 @@ function renderGate() {
 }
 // Drop the token and hand over to the home page's sign-in.
 function lockDown() {
-  S.menuOpen = false;
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
@@ -488,8 +459,8 @@ function lockDown() {
   { const h = $("#df-host"); if (h) h.innerHTML = ""; }
   { const h = $("#rv-host"); if (h) h.innerHTML = ""; if (typeof setReviewTab === "function") setReviewTab(); }   // review.js: no queue is left on screen
   S.list = null; S.listError = null; S.listBusy = false; S.facets = null;
-  // The Tools menu (ui/tools.js) is closed and its listeners dropped before anything is redrawn.
-  kitCloseMenus();
+  // The kit's menu (ui/shell.js) is closed and taken out of the page before anything is redrawn.
+  kitMenuClose();
   if (typeof closeFacet === "function") closeFacet(true);      // listx.js: an open column checklist lives on <body> too
   // Panels and dialogs live on <body>, outside #app: close them, so no piece
   // detail stays on screen.
@@ -539,7 +510,6 @@ function renderAll() {
   document.title = "Delardi " + toolName(true);
   if (S.locked && !S.facets) return;               // nothing behind the gate before a passcode
   const r = route();
-  kitCloseMenus();                                 // the header is redrawn: no open menu is left listening
   app.innerHTML = "";
   if (!S.locked) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   const main = el("main", { id: "main" });

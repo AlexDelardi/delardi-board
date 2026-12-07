@@ -27,15 +27,9 @@ a { color: inherit; }
 
 /* ------------------------------------------------------------------ header */
 .top { position: sticky; top: 0; z-index: 40; background: var(--white); }
-.top .kit-head { flex-wrap: wrap; }
 .top .kit-tabs { overflow-x: auto; }
 .top .kit-tab { white-space: nowrap; }
 .top .kit-tab:focus-visible { outline-offset: -2px; }
-@media (max-width: 900px) {                       /* portrait iPad, RU labels: still one row */
-  .top .kit-head { gap: 8px; padding: 0 16px; }
-  .top .kit-head .kit-hbtn { padding: 0 12px; }
-  .top .kit-staff { max-width: 120px; }
-}
 
 /* ----------------------------------------------------------------- buttons */
 .btn { min-width: var(--tap); white-space: nowrap; }
