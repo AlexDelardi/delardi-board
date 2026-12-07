@@ -76,6 +76,26 @@ const loaded = (page) => page.waitForFunction(() => typeof S !== "undefined" && 
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && [...document.querySelectorAll(".table-wrap")].every((w) => w.scrollWidth <= w.clientWidth + 1));
 const cells = (page, sel) => page.$$eval(sel, (rs) => rs.map((r) => [...r.children].map((c) => c.textContent.replace(/\s+/g, " ").trim())));
 const callsOf = (a) => mock.calls.filter((c) => c.action === a);
+// The kit's top bar and menu (ui/shell.js). barParts: the bar's visible parts, in order; barTitle: the name it shows.
+const barParts = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part]")]
+  .filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden").map((n) => n.getAttribute("data-part")).join());
+const barTitle = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part=title] > span")]
+  .filter((n) => n.getClientRects().length).map((n) => n.textContent).join());
+async function openMenu(page) {
+  await page.click("header.kit-head .kit-burger");
+  await page.waitForSelector("#kit-menu");
+}
+async function closeMenu(page) {
+  await page.click('#kit-menu [data-kit-key="close"]');
+  await page.waitForSelector("#kit-menu", { state: "detached" });
+}
+// The language is chosen in the menu now (the bar has no EN / RU from 600 px): open it, choose, close it.
+async function chooseLang(page, l) {
+  await openMenu(page);
+  await page.click(`#kit-menu [data-kit-key="lang:${l}"]`);
+  await page.waitForFunction((l) => document.documentElement.lang === l, l);
+  await closeMenu(page);
+}
 async function shot(page, name, full) {
   if (!SHOTS) return;
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -94,7 +114,7 @@ async function shot(page, name, full) {
     let { ctx, page } = await setup(browser, { width: 1280, height: 800 });
     await loaded(page);
     await page.evaluate(() => history.replaceState(null, "", "#/piece/zz1"));
-    await page.click(".kit-head > button.kit-hbtn");
+    await page.click("header.kit-head [data-part=lock]");
     await handedOver(page);
     check("performance: pressing Lock hands over without the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=performance", await page.evaluate(() => window.__targets));
     await ctx.close();
@@ -119,18 +139,38 @@ async function shot(page, name, full) {
     await loaded(page);
     check("gate: opens on the last month with tickets", (await page.textContent("#screen-month .title")).trim() === "October 2031" && callsOf("month").pop().month === "2031-10");
     check("gate: asks span then the month, nothing else", mock.calls.map((c) => c.action).join() === "ping,span,month", mock.calls.map((c) => c.action).join());
-    check("header: tool name, tabs, picker, who is in", norm(await page.textContent(".kit-head")).includes("Performance") && (await page.$$eval(".kit-tab", (ns) => ns.map((n) => n.textContent.trim()))).join("|") === "Month|Year|Brands|Incentive|Inputs"
-      && norm(await page.textContent(".kit-staff")) === "Demo Director" && !!(await page.$("#month-select")));
-    check("name: the top bar and the tab say Performance Dashboard, the nav is named by it", (await page.textContent(".kit-tool")) === "Performance Dashboard" && await page.title() === "Delardi Performance Dashboard" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Performance Dashboard");
-    await page.click(".kit-head [data-kit-menu] > button");
-    check("name: the Tools menu lists the registry's tools, this one marked", JSON.stringify(await page.$$eval(".kit-head .kit-menu li", (ls) => ls.map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Access"])
-      && (await page.textContent('.kit-head .kit-menu [aria-current="page"]')).trim() === "Performance");
-    await page.keyboard.press("Escape");
+    check("header: tool name, tabs, picker, who is in", (await barTitle(page)) === "Performance Dashboard" && (await page.$$eval(".kit-tab", (ns) => ns.map((n) => n.textContent.trim()))).join("|") === "Month|Year|Brands|Incentive|Inputs"
+      && norm(await page.textContent("header.kit-head [data-part=person]")) === "Demo Director" && !!(await page.$("#month-select")));
+    check("header: the bar is the kit's, one per page", await page.evaluate(() => document.querySelectorAll("header.kit-head.kit-bar").length === 1));
+    check("header: 1024 px — wordmark, rule, full name, the currency switch, person, Lock, burger", (await barParts(page)) === "brand,rule,title,switches,person,lock,burger", await barParts(page));
+    check("header: the currency switch is in the bar, not in the tab row; no id repeated", !!(await page.$("header.kit-head [data-part=switches] .kit-cur")) && !(await page.$(".kit-tabs .kit-cur")) && !(await page.$("#cur-switch")));
+    check("header: no Tools drop-down button and no EN/RU in the bar", !(await page.$(".kit-head [data-kit-menu]")) && !(await page.$(".kit-head .kit-tool-wrap")) && !(await page.$(".kit-head > .kit-lang")));
+    check("name: the top bar and the tab say Performance Dashboard, the nav is named by it", (await barTitle(page)) === "Performance Dashboard" && await page.title() === "Delardi Performance Dashboard" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Performance Dashboard");
+    await openMenu(page);
+    check("name: the menu lists the registry's tools, this one marked", JSON.stringify(await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Access"])
+      && (await page.textContent('#kit-menu [data-part=tools] [aria-current="page"]')).trim() === "Performance");
+    const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + "=" + n.getAttribute("href") + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
+    check("menu: this tool's sections are its tabs, Month current", (await secs()) === "Month=#/month*,Year=#/year,Brands=#/brands,Incentive=#/incentive,Inputs=#/inputs", await secs());
+    check("menu: from 600 px the switches are not repeated in the menu", !(await page.isVisible("#kit-menu [data-part=switches]")));
+    await page.click("#kit-menu [data-part=sections] a[href='#/year']");
+    await page.waitForSelector("#yr-net");
+    await openMenu(page);
+    check("menu: a section chosen in it is shown, and marked next time", /Year=#\/year\*/.test(await secs()) && (await page.getAttribute("#tab-year", "aria-current")) === "page", await secs());
+    await closeMenu(page);
+    await page.click("#tab-month"); await page.waitForSelector("#hl-net");
+    await page.setViewportSize({ width: 768, height: 1024 }); await page.waitForTimeout(150);
+    check("header: 768 px — wordmark, rule, full name, the currency switch, Lock, burger", (await barParts(page)) === "brand,rule,title,switches,lock,burger", await barParts(page));
     await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(150);
-    check("name: the short name on a phone (390 px)", (await page.textContent(".kit-tool")) === "Performance");
+    check("header: 390 px — wordmark, short name, burger", (await barParts(page)) === "brand,title,burger", await barParts(page));
+    check("name: the short name on a phone (390 px)", (await barTitle(page)) === "Performance");
+    for (const w of [390, 768, 1024, 1280]) {
+      await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(50);
+      check(`header: the burger is there at ${w} px, 44 px, for the menu`, await page.evaluate(() => { const b = document.querySelector("header.kit-head .kit-burger"); if (!b) return false;
+        const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && b.getAttribute("aria-controls") === "kit-menu" && Math.round(document.querySelector("header.kit-head").getBoundingClientRect().height) === 56; }));
+    }
     await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(150);
     await page.evaluate(() => setLang("ru"));
-    check("name: Russian, Панель показателей in the bar and the tab", (await page.textContent(".kit-tool")) === "Панель показателей" && await page.title() === "Delardi Панель показателей", await page.title());
+    check("name: Russian, Панель показателей in the bar and the tab", (await barTitle(page)) === "Панель показателей" && await page.title() === "Delardi Панель показателей", await page.title());
     await page.evaluate(() => setLang("en"));
     check("gate: no foreign request, no script errors", foreign.length === 0 && errors.length === 0, foreign.concat(errors).join(" | "));
     await ctx.close();
@@ -453,7 +493,7 @@ async function shot(page, name, full) {
     const val = (sel) => page.$eval(sel, (n) => n.value);
     await page.waitForSelector("#in-plan");
     check("inputs: opens on the month after the last month with sales, with its own picker", (await page.textContent("#screen-inputs .title")).trim() === "Inputs for November 2031"
-      && (await page.$eval("#in-month-select", (n2) => n2.value)) === "2031-11" && await page.$eval("#in-month-next", (b) => b.disabled) && !(await page.$("#month-select")) && !(await page.$("#cur-switch"))
+      && (await page.$eval("#in-month-select", (n2) => n2.value)) === "2031-11" && await page.$eval("#in-month-next", (b) => b.disabled) && !(await page.$("#month-select")) && !(await page.$(".kit-cur"))
       && (await val("#in-plan")) === "" && callsOf("month").map((c) => c.month).sort().join() === "2031-10,2031-11");
     check("inputs: the month ahead already offers the scheme's programmes", (await page.$$("#in-sellers thead th")).length >= 4);
     await page.click("#in-month-prev");
@@ -499,7 +539,7 @@ async function shot(page, name, full) {
     await page.waitForFunction(() => !document.querySelector("#in-err").hidden && !document.querySelector("#in-save").disabled);
     check("inputs: a refusal is shown and the typed value is kept", (await page.textContent("#in-err")).trim() === "Planned large tickets cannot be more than planned tickets." && (await val("#in-plan-large")) === "9");
     // typed values survive a language switch; removing a seller
-    await page.click('.kit-lang button[lang="ru"]');
+    await chooseLang(page, "ru");
     await page.waitForFunction(() => /Вводные за/.test(document.querySelector("#screen-inputs .title").textContent));
     check("inputs RU: what was typed is still there, labels in Russian", (await val("#in-plan-large")) === "9" && /План, сум/.test(await page.textContent("#screen-inputs")) && /Фокус на часы/.test(await page.textContent("#in-sellers thead")));
     await page.fill("#in-plan-large", "1");
@@ -515,7 +555,7 @@ async function shot(page, name, full) {
 
   await run("russian, portrait, lock", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 768, height: 1024 });
-    await page.click('.kit-lang button[lang="ru"]');
+    await chooseLang(page, "ru");
     await page.waitForFunction(() => /Октябрь 2031/.test(document.querySelector("#screen-month .title").textContent));
     const t = norm(await page.textContent("#screen-month"));
     check("RU: the month screen is in Russian", /Чистые продажи/.test(t) && /К плану/.test(t) && /4 чека/.test(t) && /Разбор отклонения/.test(t) && /Не входит в розничную базу/.test(t) && /Учредитель/.test(t) && /Возвращённые/.test(t), t.slice(0, 200));
@@ -537,7 +577,7 @@ async function shot(page, name, full) {
     await page.click("#tab-month");
     await page.waitForSelector("#tickets");
     await page.hover('#trend-chart g.bar[data-month="2031-10"]');
-    await page.$eval(".kit-head > button.kit-hbtn", (b) => b.click());
+    await page.$eval("header.kit-head [data-part=lock]", (b) => b.click());
     await handedOver(page);
     check("lock: the page hands over to the home page, nothing left, no tooltip, nothing in memory", await page.evaluate(() => document.querySelector("#app").children.length === 0 && !document.querySelector(".chart-tip") && S.doc === null && S.span === null && S.form === null));
     await login(page, "demo");
@@ -553,9 +593,9 @@ async function shot(page, name, full) {
 
   await run("currency", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
-    const pressed = () => page.$$eval("#cur-switch button", (bs) => bs.map((b) => b.textContent.trim() + ":" + b.getAttribute("aria-pressed")).join("|"));
+    const pressed = () => page.$$eval("header.kit-head .kit-cur button", (bs) => bs.map((b) => b.textContent.trim() + ":" + b.getAttribute("aria-pressed")).join("|"));
     check("currency: the switch starts on so'm", (await pressed()) === "UZS:true|USD:false", await pressed());
-    await page.click('#cur-switch button[data-cur="usd"]');
+    await page.click('header.kit-head .kit-cur button[data-cur="usd"]');
     await page.waitForFunction(() => /\$17 500/.test(document.querySelector("#hl-net").textContent));
     check("currency: USD pressed", (await pressed()) === "UZS:false|USD:true");
     check("currency: headline in dollars at 12 000, so'm underneath", norm(await page.textContent("#hl-net")) === "Net sales$17 500210 000 000 so'm4 tickets", norm(await page.textContent("#hl-net")));
@@ -576,15 +616,15 @@ async function shot(page, name, full) {
     check("currency: incentive in dollars", (await cells(page, "#inc-sellers tbody tr"))[0].join("|") === "Zz Ann|13 333|12 500|107%|0.70%|93|18|112|117|+5", (await cells(page, "#inc-sellers tbody tr"))[0].join("|"));
     check("currency: programme counts stay counts, pay is converted", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|") === "Watch focus|1|1|3|53|53", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|"));
     await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
-    check("currency: inputs stay in so'm, say so, and carry no currency switch", /Inputs are always typed in so'm/.test(await page.textContent("#screen-inputs")) && !(await page.$("#cur-switch")));
+    check("currency: inputs stay in so'm, say so, and carry no currency switch", /Inputs are always typed in so'm/.test(await page.textContent("#screen-inputs")) && !(await page.$(".kit-cur")));
     await page.click("#tab-year"); await page.waitForSelector("#yr-net");
     check("currency: the year in dollars", norm(await page.textContent("#yr-net")).startsWith("Net sales, year to date$19 167") && (await cells(page, "#yr-months tbody tr"))[9][1] === "17 500", norm(await page.textContent("#yr-net")));
     await page.click("#tab-brands"); await page.waitForSelector("#br-table");
     check("currency: brands in dollars, arrival values stay in USD as loaded", (await cells(page, "#br-table tbody tr"))[0].slice(0, 2).join("|") === "Zz Other|12 500" && (await cells(page, "#arr-table tbody tr"))[0][2] === "120 000");
     await page.reload(); await loaded(page);
     check("currency: the choice survives a reload", (await pressed()) === "UZS:false|USD:true");
-    await page.click('.kit-lang button[lang="ru"]'); await page.click("#tab-month"); await page.waitForSelector("#hl-net");
-    await page.click('#cur-switch button[data-cur="uzs"]');
+    await chooseLang(page, "ru"); await page.click("#tab-month"); await page.waitForSelector("#hl-net");
+    await page.click('header.kit-head .kit-cur button[data-cur="uzs"]');
     await page.waitForFunction(() => /210 000 000 сум/.test(document.querySelector("#hl-net").textContent));
     check("currency: back to so'm, dollars underneath", norm(await page.textContent("#hl-net")).startsWith("Чистые продажи210 000 000 сум$17 500") && (await noHScroll(page)), norm(await page.textContent("#hl-net")));
     check("currency: no script errors", errors.length === 0, errors.join(" | "));
@@ -682,7 +722,7 @@ async function shot(page, name, full) {
       && (await cells(page, "#arr-table tbody tr")).map((r) => r.join("|")).join() === "Zz Brand|3|30 000|3|100%|0");
     await page.reload(); await loaded(page); await page.waitForSelector("#br-table");
     check("brands: the period choice survives a reload", (await pressed()) === "Month:false|Year:true");
-    await page.click('.kit-lang button[lang="ru"]');
+    await chooseLang(page, "ru");
     await page.waitForFunction(() => /Бренды, 2030/.test(document.querySelector("#screen-brands .title").textContent));
     check("brands RU", /Поступления/.test(await page.textContent("#screen-brands")) && /по дате прихода/.test(await page.textContent("#arr-note")) && (await page.$$eval("#brand-mode button", (b) => b.map((x) => x.textContent.trim()))).join() === "Месяц,Год");
     check("brands: no script errors", errors.length === 0, errors.join(" | "));
@@ -692,17 +732,17 @@ async function shot(page, name, full) {
   await run("new screens portrait", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 768, height: 1024 }, { hash: "#/year" });
     await page.waitForSelector("#yr-net");
-    await page.click('.kit-lang button[lang="ru"]');
+    await chooseLang(page, "ru");
     await page.waitForFunction(() => /С начала года/.test(document.querySelector("#year-period").textContent));
     check("RU 768 year: Russian, no sideways scroll, 44 px targets", /К тем же месяцам прошлого года/.test(await page.textContent("#yr-ly")) && (await noHScroll(page))
-      && await page.evaluate(() => [...document.querySelectorAll(".month-picker .btn, #year-select, .kit-tab, .cur-switch .btn")].every((n) => n.getBoundingClientRect().height >= 44)));
+      && await page.evaluate(() => [...document.querySelectorAll(".month-picker .btn, #year-select, .kit-tab, .cur-switch .btn, .kit-cur .kit-hbtn")].every((n) => n.getBoundingClientRect().height >= 44)));
     await shot(page, "p07-year-ru-portrait", true);
     await page.click("#tab-brands"); await page.waitForSelector("#br-table");
     check("RU 768 brands: no sideways scroll", await noHScroll(page));
     await shot(page, "p08-brands-ru-portrait", true);
     await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
     check("RU 768 inputs, a month ahead: no sideways scroll", /Вводные за Ноябрь 2031/.test(await page.textContent("#screen-inputs .title")) && (await noHScroll(page)));
-    await page.$eval(".kit-head > button.kit-hbtn", (b) => b.click());
+    await page.$eval("header.kit-head [data-part=lock]", (b) => b.click());
     await handedOver(page);
     check("lock: the year, the brands and the inputs are gone from memory", await page.evaluate(() => S.yearDoc === null && S.brandDoc === null && S.inDoc === null && document.querySelector("#app").children.length === 0));
     check("new screens portrait: no script errors", errors.length === 0, errors.join(" | "));
@@ -715,8 +755,8 @@ async function shot(page, name, full) {
     const pageFits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
     const box = (sel) => page.$eval(sel, (n) => { const r = n.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, h: r.height, w: r.width }; });
     check("phone: a slim header: wordmark, tool name and the menu button; language, lock and currency are behind it",
-      (await vis("#menu-btn")) && (await page.getAttribute("#menu-btn", "aria-expanded")) === "false" && !(await vis(".kit-lang")) && !(await vis("#cur-switch")) && !(await vis("#head-menu"))
-      && (await box(".kit-head")).h <= 57, JSON.stringify(await box(".kit-head")));
+      (await barParts(page)) === "brand,title,burger" && (await page.getAttribute("header.kit-head .kit-burger", "aria-expanded")) === "false" && !(await vis(".kit-lang")) && !(await vis(".kit-cur")) && !(await vis("#kit-menu"))
+      && (await box(".kit-head")).h <= 57, await barParts(page) + " " + JSON.stringify(await box(".kit-head")));
     const tabs = await page.$$eval(".kit-tab", (ts) => ts.map((t) => { const r = t.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }));
     check("phone: five tabs on one row, each a 44 px target", tabs.length === 5 && new Set(tabs.map((t) => t[0])).size === 1 && tabs.every((t) => t[1] >= 44 && t[2] >= 44), JSON.stringify(tabs));
     check("phone: the period picker sits under the tabs, outside the pinned header", (await vis("#period-bar #month-select")) && !(await page.$(".top #month-select"))
@@ -736,21 +776,23 @@ async function shot(page, name, full) {
     check("phone: scrolled down, only the tab row stays pinned", tb.top >= -1 && tb.top <= 1 && (await box(".kit-head")).bottom <= 1 && (await box("#period-bar")).bottom <= 0, JSON.stringify(tb));
     await page.evaluate(() => window.scrollTo(0, 0));
     // the menu
-    await page.click("#menu-btn");
-    check("phone: the menu opens with tools, language, currency and lock", (await page.getAttribute("#menu-btn", "aria-expanded")) === "true" && (await vis("#head-menu .kit-lang")) && (await vis("#head-menu #cur-switch"))
-      && (await vis("#head-menu .kit-tool-wrap")) && /Lock/.test(await page.textContent("#head-menu")) && /Demo Director/.test(await page.textContent("#head-menu")));
-    await page.click('#head-menu #cur-switch button[data-cur="usd"]');
+    await openMenu(page);
+    check("phone: the menu opens with tools, sections, language, currency and lock", (await page.getAttribute("header.kit-head .kit-burger", "aria-expanded")) === "true" && (await vis("#kit-menu .kit-p-lang")) && (await vis("#kit-menu [data-part=switches] .kit-cur"))
+      && (await vis("#kit-menu [data-part=tools]")) && (await vis("#kit-menu [data-part=sections]")) && /Lock/.test(await page.textContent("#kit-menu [data-part=lock]")) && /Demo Director/.test(await page.textContent("#kit-menu [data-part=person]")));
+    check("phone: the sections are the tabs, Month marked", (await page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + (n.getAttribute("aria-current") === "page" ? "*" : "")).join())) === "Month*,Year,Brands,Incentive,Inputs");
+    await page.click('#kit-menu [data-part=switches] .kit-cur button[data-cur="usd"]');
     await page.waitForFunction(() => /\$17 500/.test(document.querySelector("#hl-net .hl-big").textContent));
-    check("phone: choosing the currency applies it and closes the menu", !(await vis("#head-menu")) && (await page.getAttribute("#menu-btn", "aria-expanded")) === "false");
-    await page.click("#menu-btn"); await page.keyboard.press("Escape");
-    check("phone: Escape closes the menu", !(await vis("#head-menu")));
-    await page.click("#menu-btn");
-    await page.waitForFunction(() => Math.round(document.querySelector("#head-menu .head-panel").getBoundingClientRect().right) === window.innerWidth);
-    check("phone: the menu is a panel from the right edge and the header keeps its height", await page.$eval("#head-menu .head-panel", (m) => { const r = m.getBoundingClientRect(); return r.left >= window.innerWidth * 0.1 && r.top === 0 && Math.round(r.bottom) === window.innerHeight; })
+    check("phone: choosing the currency applies it; the menu stays open, one panel, USD pressed", (await page.$$("#kit-menu")).length === 1 && (await page.getAttribute("header.kit-head .kit-burger", "aria-expanded")) === "true"
+      && (await page.getAttribute('#kit-menu .kit-cur button[data-cur="usd"]', "aria-pressed")) === "true");
+    await page.keyboard.press("Escape");
+    check("phone: Escape closes the menu", !(await vis("#kit-menu")) && (await page.getAttribute("header.kit-head .kit-burger", "aria-expanded")) === "false");
+    await openMenu(page);
+    await page.waitForFunction(() => Math.round(document.querySelector("#kit-menu .kit-shell-panel").getBoundingClientRect().right) === window.innerWidth);
+    check("phone: the menu is a panel from the right edge and the header keeps its height", await page.$eval("#kit-menu .kit-shell-panel", (m) => { const r = m.getBoundingClientRect(); return r.left >= window.innerWidth * 0.1 && r.top === 0 && Math.round(r.bottom) === window.innerHeight; })
       && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56);
     await page.mouse.click(10, 400);
-    check("phone: a tap beside the panel closes it", !(await vis("#head-menu")));
-    await page.click("#menu-btn"); await page.click('#head-menu #cur-switch button[data-cur="uzs"]');
+    check("phone: a tap beside the panel closes it", !(await vis("#kit-menu")));
+    await openMenu(page); await page.click('#kit-menu .kit-cur button[data-cur="uzs"]'); await closeMenu(page);
     // the year: charts drawn for the phone
     await page.click("#tab-year"); await page.waitForSelector("#yr-months");
     const ticks = await page.$$eval("#yr-chart-net text.tick", (ts) => ts.map((t) => t.getBoundingClientRect().height));
@@ -760,7 +802,7 @@ async function shot(page, name, full) {
     await page.click("#tab-brands"); await page.waitForSelector("#br-table");
     check("phone brands: fits, with the period switch and picker under the tabs", (await pageFits()) && (await vis("#period-bar #brand-mode")) && (await vis("#period-bar #month-select"))
       && Math.min(...(await page.$$eval("#br-chart text.tick", (ts) => ts.map((t) => t.getBoundingClientRect().height)))) >= 10);
-    await page.click("#menu-btn"); await page.click('#head-menu .kit-lang button[lang="ru"]');
+    await chooseLang(page, "ru");
     await page.waitForFunction(() => /Бренды/.test(document.querySelector("#screen-brands .title").textContent));
     const act = await box("#tab-brands");
     check("phone RU: the tab in use is in view and the header stays slim", act.left >= 0 && act.right <= 391 && (await box(".kit-head")).h <= 57 && (await pageFits()) && (await box("#period-bar")).bottom <= 190, JSON.stringify(act));
@@ -769,8 +811,8 @@ async function shot(page, name, full) {
     await shot(page, "p11-month-ru-phone", true);
     // turned on its side or opened on a tablet: the full header comes back
     await page.setViewportSize({ width: 844, height: 390 });
-    await page.waitForFunction(() => !document.querySelector("#menu-btn"));
-    check("wider than a phone: the full header returns", (await vis(".kit-head .kit-lang")) && (await vis(".kit-tabs #cur-switch")) && !(await page.$("#period-bar")));
+    await page.waitForFunction(() => !document.querySelector("#period-bar"));
+    check("wider than a phone: the full header returns, the currency switch in the bar", (await barParts(page)) === "brand,rule,title,switches,lock,burger" && (await vis("header.kit-head .kit-cur")) && !(await page.$("#period-bar")), await barParts(page));
     check("phone: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -810,7 +852,7 @@ async function shot(page, name, full) {
     await page.click("#tab-inputs"); await page.waitForSelector("#screen-inputs");
     check("season inputs: a working form carries no decoration", !(await page.$(".season-mark")));
     // a phone: the sprig steps aside for the small accent
-    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForSelector("#menu-btn");
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForSelector("#period-bar");
     await page.click("#tab-month"); await page.waitForSelector("#screen-month"); await page.waitForTimeout(150);
     m = await marks();
     check("season phone: the small accent only, and the page still fits", m.length === 2 && m[0].k === "flake" && (await clear()) && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), JSON.stringify(m));
