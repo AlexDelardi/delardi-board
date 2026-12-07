@@ -100,9 +100,12 @@ class PublicCheck(unittest.TestCase):
         self.assertEqual(got, [('db/migrations/20261001_new_one.sql', 1, 'word 1'), ('db/migrations/20261213_later.sql', 1, 'word 1')])
 
     def test_applied_list_in_the_repository_matches_the_old_dates(self):
+        # Every migration before 20261213 is applied; later ones join the list as each goes live. Each name listed exists.
         listed = set((HERE / 'applied-migrations.txt').read_text(encoding='utf-8').split())
-        on_disk = {p.name for p in (HERE.parent / 'db' / 'migrations').iterdir() if p.name[:8] < '20261213'}
-        self.assertEqual(listed, on_disk)
+        all_on_disk = {p.name for p in (HERE.parent / 'db' / 'migrations').iterdir()}
+        old = {n for n in all_on_disk if n[:8] < '20261213'}
+        self.assertLessEqual(old, listed)
+        self.assertLessEqual(listed, all_on_disk)
 
     def test_cyrillic_spelling_and_case_endings(self):
         w = self.words_file('zorbak\nquillon\n')

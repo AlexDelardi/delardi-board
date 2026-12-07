@@ -85,3 +85,5 @@
 20261212_dev_1_devices.sql
 20261212_dev_2_access.sql
 20261212_dev_3_ticket_search.sql
+20261214_tool_1_registry.sql
+20261214_tool_2_news.sql
