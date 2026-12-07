@@ -231,13 +231,15 @@ function kitShellClose(refocus) {
   }
 }
 
-// A tool calls this on lock: the menu closes and leaves the page.
+// A tool calls this on lock: the menu closes and leaves the page, and so do the dialogs opened from it and a confirm.
 function kitMenuClose() {
   kitShellClose(false);
   // "What's new" and Help, opened from the menu, show what this person may see: on lock or a change of person they go too.
   const d = kitShell.dlg;
   kitShell.dlg = null;
   if (d && d.el.isConnected) d.close(false);
+  // an open confirm (ui/confirm.js, when the page has it) goes as Cancel
+  if (typeof kitConfirmCancel === 'function') kitConfirmCancel();
 }
 
 // The panel's content, built afresh from the latest kitHeader options. Called on open and on every kitHeader call

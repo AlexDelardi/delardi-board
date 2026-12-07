@@ -1,9 +1,11 @@
-# Builds ui/examples/shell.html: a page of examples of the kit's top bar, menu and dialog (ui/shell.js, ui/dialog.js),
-# for review, screenshots and qa/shell.cjs. Not a tool and not linked from anywhere. The kit is inlined as the tools'
-# builds do it (kit.css into the <style>; hub.js, registry.js, tools.js, dialog.js, shell.js ahead of the page's own
-# script) and the comments are taken out (ui/strip_comments.py). Run from anywhere: python3 ui/build_examples.py
+# Builds the kit's pages of examples, for review, screenshots and the checks; not tools and not linked from anywhere:
+#   ui/examples/shell.html    the top bar, menu and dialog (ui/shell.js, ui/dialog.js); checked by qa/shell.cjs
+#   ui/examples/actions.html  the confirm (ui/confirm.js); checked by qa/actions.cjs
+# The kit is inlined as the tools' builds do it (kit.css into the <style>; hub.js, registry.js, tools.js, dialog.js,
+# shell.js and the rest ahead of the page's own script) and the comments are taken out (ui/strip_comments.py).
+# Run from anywhere: python3 ui/build_examples.py
 #
-# The page uses invented data only: a person "Zz ...", a session whose rights leave Inventory greyed and Access hidden,
+# shell.html uses invented data only: a person "Zz ...", a session whose rights leave Inventory greyed and Access hidden,
 # and a stand-in for hub-api (kitHubCall) that answers "news" with three made-up announcements.
 # Address options: ?lang=ru, ?mode=signedout | client, ?menu=open, ?news=open, ?help=open, ?guard=off (no beforeLeave).
 # demo.news = 'ok' | 'markup' | '400' | 'reject' | 'empty' chooses the stand-in's answer; demo.leave = true | false is
@@ -25,7 +27,7 @@ TEMPLATE = '''<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="google" content="notranslate">
-<title>Delardi kit: bar, menu and dialog</title>
+<title>__TITLE__</title>
 <link rel="icon" href="__FAVICON__">
 <style>
 /*__KIT_CSS__*/
@@ -35,11 +37,7 @@ TEMPLATE = '''<!DOCTYPE html>
 </style>
 </head>
 <body>
-<div id="app">
-<header id="bar" class="kit-head"></header>
-<nav class="kit-tabs" id="tabs"></nav>
-<main class="demo"><h1 class="title" id="demo-title"></h1><p id="demo-text"></p></main>
-</div>
+__BODY__
 <script>
 __SCRIPT__
 </script>
@@ -156,33 +154,136 @@ DEMO = r'''
 })();
 '''
 
-MODULES = ['hub.js', 'registry.js', 'tools.js', 'dialog.js', 'shell.js']
+SHELL_BODY = '''<div id="app">
+<header id="bar" class="kit-head"></header>
+<nav class="kit-tabs" id="tabs"></nav>
+<main class="demo"><h1 class="title" id="demo-title"></h1><p id="demo-text"></p></main>
+</div>'''
+
+# actions.html: buttons that open a plain confirm, a destructive one with three changes (one without a "was"), one to
+# double-click, and a button that redraws the page a second later. Address option: ?lang=ru, ?open=plain | danger.
+# demo.results lists each answer ({ name, v }); demo.render() redraws the page behind an open dialog.
+ACTIONS_BODY = '''<div id="app">
+<header id="bar" class="kit-head"></header>
+<main class="demo" id="demo"></main>
+</div>'''
+
+ACTIONS = r'''
+(function () {
+  const q = new URLSearchParams(location.search);
+  const S = { lang: q.get('lang') === 'ru' ? 'ru' : 'en' };
+  const T = {
+    en: { head: 'Kit examples', title: 'Confirm', text: 'Each button opens the kit\'s confirm. The answer shows below.',
+      plain: 'Archive the brief', danger: 'Delete receipt 1042', double: 'Send the order (try a double click)', refresh: 'Redraw the page in 1 second',
+      answer: 'Last answer', none: 'none yet', yes: 'confirmed', no: 'cancelled', redraws: 'Redrawn',
+      plainTitle: 'Archive the brief?', plainBody: 'It leaves the list of open briefs. It can be found in the archive.', plainOk: 'Archive',
+      dangerTitle: 'Delete receipt 1042?', dangerBody: 'The sale is taken back.', dangerOk: 'Delete receipt',
+      items: 'Items', total: 'Total', stock: 'Back to stock', pieces: '3 pieces',
+      doubleTitle: 'Send the order to Zz Supplier?', doubleBody: 'Zz Supplier receives it by email.', doubleOk: 'Send' },
+    ru: { head: 'Примеры набора', title: 'Подтверждение', text: 'Каждая кнопка открывает подтверждение из набора. Ответ виден ниже.',
+      plain: 'Отправить бриф в архив', danger: 'Удалить чек 1042', double: 'Отправить заказ (попробуйте двойной щелчок)', refresh: 'Перерисовать страницу через секунду',
+      answer: 'Последний ответ', none: 'пока нет', yes: 'подтверждено', no: 'отменено', redraws: 'Перерисовано',
+      plainTitle: 'Отправить бриф в архив?', plainBody: 'Он уйдёт из списка открытых брифов. Его можно найти в архиве.', plainOk: 'В архив',
+      dangerTitle: 'Удалить чек 1042?', dangerBody: 'Продажа отменяется.', dangerOk: 'Удалить чек',
+      items: 'Позиции', total: 'Сумма', stock: 'Вернётся на склад', pieces: '3 шт.',
+      doubleTitle: 'Отправить заказ Zz Supplier?', doubleBody: 'Zz Supplier получит его по почте.', doubleOk: 'Отправить' }
+  };
+  const D = window.demo = { results: [], renders: 0, render: render, ask: ask };
+
+  function ask(name) {
+    const t = T[S.lang], lang = S.lang;
+    let p;
+    if (name === 'danger') {
+      p = kitConfirm({ title: t.dangerTitle, body: t.dangerBody, danger: true, ok: t.dangerOk, lang: lang,
+        changes: [{ label: t.items, was: '3', becomes: '0' }, { label: t.total, was: '1 250 000 UZS', becomes: '0 UZS' }, { label: t.stock, becomes: t.pieces }] });
+    } else if (name === 'double') {
+      p = kitConfirm({ title: t.doubleTitle, body: t.doubleBody, ok: t.doubleOk, lang: lang });
+    } else {
+      p = kitConfirm({ title: t.plainTitle, body: t.plainBody, ok: t.plainOk, lang: lang });
+    }
+    p.then(function (v) { D.results.push({ name: name, v: v }); answer(); });
+    return p;
+  }
+  function button(id, label, cls, fn) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.id = id;
+    b.className = cls;
+    b.textContent = label;
+    b.addEventListener('click', fn);
+    return b;
+  }
+  function render() {
+    D.renders++;
+    const t = T[S.lang];
+    const h = kitHeader({ tool: null, title: { en: T.en.head, ru: T.ru.head }, lang: S.lang, mode: 'signedout', onLang: function (l) { S.lang = l; render(); } });
+    h.id = 'bar';
+    document.getElementById('bar').replaceWith(h);
+    const title = document.createElement('h1');
+    title.className = 'title';
+    title.textContent = t.title;
+    const text = document.createElement('p');
+    text.textContent = t.text;
+    const row = document.createElement('div');
+    row.className = 'demo-row';
+    row.appendChild(button('open-plain', t.plain, 'btn primary', function () { ask('plain'); }));
+    row.appendChild(button('open-danger', t.danger, 'btn', function () { ask('danger'); }));
+    row.appendChild(button('open-double', t.double, 'btn', function () { ask('double'); }));
+    row.appendChild(button('refresh', t.refresh, 'btn quiet', function () { setTimeout(render, 1000); }));
+    const ans = document.createElement('p');
+    ans.className = 'small';
+    ans.id = 'demo-answer';
+    ans.setAttribute('aria-live', 'polite');
+    document.getElementById('demo').replaceChildren(title, text, row, ans);
+    document.documentElement.lang = S.lang;
+    answer();
+  }
+  function answer() {
+    const t = T[S.lang], last = D.results[D.results.length - 1];
+    document.getElementById('demo-answer').textContent = t.answer + ': ' + (last ? (last.v ? t.yes : t.no) : t.none) + ' · ' + t.redraws + ': ' + D.renders;
+  }
+  render();
+  if (['plain', 'danger', 'double'].indexOf(q.get('open')) >= 0) ask(q.get('open'));
+})();
+'''
+
+PAGES = {
+    'shell.html': ('Delardi kit: bar, menu and dialog', SHELL_BODY, DEMO, ['hub.js', 'registry.js', 'tools.js', 'dialog.js', 'shell.js'], ''),
+    'actions.html': ('Delardi kit: confirm', ACTIONS_BODY, ACTIONS, ['hub.js', 'registry.js', 'tools.js', 'dialog.js', 'shell.js', 'confirm.js'],
+                     '.demo-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 16px; }\n'),
+}
 
 
-def build():
+def build_one(name, title, body, demo, modules, css):
+    brand = ROOT / 'brand'
     brand = ROOT / 'brand'
     uri = lambda f, kind: 'data:' + kind + ';base64,' + base64.b64encode((brand / f).read_bytes()).decode()
     parts = []
-    for m in MODULES:
+    for m in modules:
         if m == 'registry.js':
             parts.append(registry_js())
         else:
             parts.append((UI / m).read_text(encoding='utf-8'))
-    js = '\n'.join(parts) + '\n' + DEMO
+    js = '\n'.join(parts) + '\n' + demo
     assert TEMPLATE.count('/*__KIT_CSS__*/') == 1 and TEMPLATE.count('__SCRIPT__') == 1
-    page = TEMPLATE.replace('/*__KIT_CSS__*/', (UI / 'kit.css').read_text(encoding='utf-8'))
+    page = TEMPLATE.replace('/*__KIT_CSS__*/', (UI / 'kit.css').read_text(encoding='utf-8') + css)
+    page = page.replace('__TITLE__', title).replace('__BODY__', body)
     page = page.replace('__SCRIPT__', js)
     page = page.replace('__WORDMARK__', uri('wordmark_white.svg', 'image/svg+xml'))
     page = page.replace('__FAVICON__', uri('favicon.png', 'image/png'))
-    for tok in ('__WORDMARK__', '__FAVICON__', '__SCRIPT__', '__KIT_CSS__'):
+    for tok in ('__WORDMARK__', '__FAVICON__', '__SCRIPT__', '__KIT_CSS__', '__TITLE__', '__BODY__'):
         assert tok not in page, tok
     page = strip_page(page)
-    dest = UI / 'examples' / 'shell.html'
+    dest = UI / 'examples' / name
     dest.parent.mkdir(exist_ok=True)
     dest.write_text(page, encoding='utf-8', newline='\n')
     return dest, len(page)
 
 
+def build():
+    return [build_one(name, *spec) for name, spec in PAGES.items()]
+
+
 if __name__ == '__main__':
-    dest, size = build()
-    print('built', dest.relative_to(ROOT), size, 'bytes')
+    for dest, size in build():
+        print('built', dest.relative_to(ROOT), size, 'bytes')

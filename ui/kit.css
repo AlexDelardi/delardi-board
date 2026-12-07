@@ -192,6 +192,21 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
   .kit-dlg-actions { padding: 12px 16px 16px; }
 }
 .kit-calm { margin: 0; padding: 4px 0 8px; font: 15px/1.5 var(--sans); }
+/* the confirm (ui/confirm.js): Cancel left, the verb right; in the sheet the verb on top, full width, Cancel under it.
+   A long verb wraps inside its button. */
+.kit-confirm .kit-dlg-actions .btn { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+@media (max-width: 720px) {
+  .kit-confirm .kit-dlg-actions { flex-direction: column-reverse; }
+  .kit-confirm .kit-dlg-actions .btn { width: 100%; }
+}
+.kit-changes { margin: 4px 0 8px; padding: 0; }
+.kit-change { padding: 8px 0; border-top: 1px solid #D3DCE9; }
+.kit-change:last-child { border-bottom: 1px solid #D3DCE9; }
+.kit-change-lbl { margin: 0 0 2px; color: #5B6478; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
+.kit-change-val { margin: 0; color: #001A4A; font: normal 17px/1.35 var(--serif); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.kit-change-was { color: #5B6478; }
+.kit-change-arrow { padding: 0 8px; color: #001A4A; }
+.kit-change-new { color: #001A4A; }
 .kit-news-item { padding: 12px 0; }
 .kit-news-item + .kit-news-item { border-top: 1px solid #D3DCE9; }
 .kit-news-title { margin: 0; color: #001A4A; font: normal 17px/1.35 var(--serif); overflow-wrap: anywhere; }
