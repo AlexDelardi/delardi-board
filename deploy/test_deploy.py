@@ -75,6 +75,28 @@ class DeployTest(unittest.TestCase):
         self.assertTrue(os.path.basename(cwd).startswith("delardi-deploy-"))
         self.assertFalse(os.path.exists(cwd), "temporary folder is removed")
 
+    def test_yes_is_passed_on_only_when_given(self):
+        code, r = self.run_main(["one-api"])
+        self.assertNotIn("--yes", r.calls[0][0])
+        code, r = self.run_main(["one-api", "--yes"])
+        self.assertEqual(code, 0)
+        cmd, cwd = r.calls[0]
+        self.assertEqual(cmd, ["supabase", "functions", "deploy", "one-api", "--project-ref", "hugduzqwyqwryicfzipu",
+                               "--no-verify-jwt", "--use-api", "--workdir", cwd, "--yes"])
+
+    def test_yes_does_not_skip_the_git_checks(self):
+        code, r = self.run_main(["one-api", "--yes"], git=make_git(branch="feature"))
+        self.assertNotEqual(code, 0)
+        self.assertEqual(r.calls, [])
+        code, r = self.run_main(["one-api", "--yes"], git=make_git(dirty=" M a/api/index.ts\n"))
+        self.assertNotEqual(code, 0)
+        self.assertEqual(r.calls, [])
+
+    def test_yes_with_dry_run_runs_nothing(self):
+        code, r = self.run_main(["one-api", "--yes", "--dry-run"])
+        self.assertEqual(code, 0)
+        self.assertEqual(r.calls, [])
+
     def test_two_file_layout_entry_renamed(self):
         code, r = self.run_main(["two-api"])
         self.assertEqual(code, 0)
