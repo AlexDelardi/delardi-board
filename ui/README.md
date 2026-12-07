@@ -1,6 +1,6 @@
 # Delardi UI kit
 
-One shared stylesheet (`kit.css`), top bar and menu (`shell.js`) and dialog (`dialog.js`) that every in-store tool inlines. Palette only (navy, navy-deep, slate, sky, mist, card, white, alert), radius 0, no shadows, no dark mode. Registry (`registry/`) and Inventory (`inventory/`) are on the kit; the others follow. Check: `node qa/kit.cjs` (`KIT_ONLY=1` skips the tool pages).
+One shared stylesheet (`kit.css`), top bar and menu (`shell.js`) and dialog (`dialog.js`) that every in-store tool inlines. Palette only (navy, navy-deep, slate, sky, mist, card, white, alert), radius 0, no shadows, no dark mode. Every tool and the home page are on the kit. Check: `node qa/kit.cjs` (`KIT_ONLY=1` skips the tool pages).
 
 ## Classes
 
