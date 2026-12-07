@@ -55,9 +55,11 @@ check('self: a changed style is caught', !esbuild || compare(page(orig), page(or
 
 // ---- every built page
 const tools = fs.readdirSync(root).filter(d => fs.existsSync(path.join(root, d, 'src', 'build.py'))).sort();
+// the home page (home/src/build.py) writes the site's front page, index.html at the root
 check('there are built tools to guard', tools.length >= 7, tools.join(','));
+check('the home page is built and guarded too', tools.includes('home'), tools.join(','));
 for (const t of tools) {
-  const pagePath = path.join(root, t, 'index.html'), keep = fs.readFileSync(pagePath);
+  const pagePath = t === 'home' ? path.join(root, 'index.html') : path.join(root, t, 'index.html'), keep = fs.readFileSync(pagePath);
   const audit = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'strip-guard-')), 'before.html');
   try {
     const r = cp.spawnSync('python3', [path.join(root, t, 'src', 'build.py')], { env: { ...process.env, DELARDI_STRIP_AUDIT: audit }, encoding: 'utf8' });

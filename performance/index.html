@@ -1533,7 +1533,7 @@ function kitShellFill() {
     const isHere = !!here && here.id === tl.id;
     const allowed = typeof kitHubAllowed !== 'function' || kitHubAllowed(tl.id);
     if (!isHere && !allowed && tl.no_right === 'hide') continue;
-    const href = kitToolHref(tl.id);
+    const href = kitToolHref(tl.id, '', o.tool ? undefined : '');
     const name = kitToolName(tl.id, lang);
     const li = document.createElement('li');
     let item;

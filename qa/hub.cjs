@@ -95,6 +95,8 @@ function seed(w, code, extra) {
 }
 const signIn = async (page, code) => { await page.fill("#pass", code); await page.click("#signin-btn"); };
 const vis = (page, sel) => page.isVisible(sel);
+// the home page's bar is the kit's (ui/shell.js kitHeader): the person's label and Lock are its parts
+const WHO = '.kit-head [data-part="person"]', LOCK = '.kit-head [data-part="lock"]';
 const stored = (page) => page.evaluate(() => localStorage.getItem("delardi_session"));
 const shown = (page) => page.$$eval(".tool", (as) => as.filter((a) => !a.hidden).map((a) => a.getAttribute("data-tool") + (a.classList.contains("off") ? ":off" : "")).join(" "));
 const atHome = (page) => page.waitForFunction((b) => location.href.split("?")[0] === b && !!document.getElementById("signin"), BASE);
@@ -114,7 +116,7 @@ const dir = (id) => DIR[id] || id;
     const w = world();
     const { ctx, page, errors } = await open(browser, w);
     await page.waitForSelector("#signin:not([hidden])");
-    check("signed out: only the sign-in card", await vis(page, "#pass") && !(await vis(page, "#tools")) && !(await vis(page, "#who")) && !(await vis(page, "#lock")) && !(await vis(page, ".tool")));
+    check("signed out: only the sign-in card", await vis(page, "#pass") && !(await vis(page, "#tools")) && !(await vis(page, WHO)) && !(await vis(page, LOCK)) && !(await vis(page, ".tool")));
     check("signed out: the server is asked nothing", w.calls.length === 0, w.calls);
     check("signed out: it says to sign in", /Sign in to open your tools/.test(await page.textContent("#lede")));
     await page.click("#signin-btn");
@@ -136,7 +138,7 @@ const dir = (id) => DIR[id] || id;
     await signIn(page, "rep");
     await page.waitForSelector("#tools:not([hidden])");
     check("signed in: the cards, greyed where there is no access, and no Access card", (await shown(page)) === "registry inventory:off crm catalogue tasks performance:off", await shown(page));
-    check("signed in: name and Lock in the header, the sign-in card gone", (await page.textContent("#who")) === "Rita Rep" && await vis(page, "#lock") && !(await vis(page, "#signin")));
+    check("signed in: name and Lock in the header, the sign-in card gone", (await page.textContent(WHO)) === "Rita Rep" && await vis(page, LOCK) && !(await vis(page, "#signin")));
     check("signed in: each card says whether it opens", (await page.textContent('.tool[data-tool="registry"] .status-text')) === "You have access" && (await page.textContent('.tool[data-tool="inventory"] .status-text')) === "No access"
       && (await page.getAttribute('.tool[data-tool="inventory"]', "aria-disabled")) === "true" && (await page.getAttribute('.tool[data-tool="registry"]', "aria-disabled")) === null);
     const st = JSON.parse(await stored(page));
@@ -145,7 +147,7 @@ const dir = (id) => DIR[id] || id;
     await page.click('.tool[data-tool="inventory"]', { force: true });
     check("greyed card: says why and goes nowhere", (await page.textContent("#notice")) === "You do not have access to this tool. Ask Alex." && page.url().startsWith(BASE + "?") || page.url() === BASE, page.url());
     check("greyed card: still on the home page", new URL(page.url()).pathname === "/delardi-board/");
-    await page.click("#lock");
+    await page.click(LOCK);
     await page.waitForSelector("#signin:not([hidden])");
     check("Lock: back to the sign-in card, the session ended here and on the server", (await stored(page)) === null && !(await vis(page, "#tools")) && w.calls.some((c) => c.action === "lock" && c.token === st.token) && !w.sessions[st.token]);
     await signIn(page, "boss");
@@ -319,11 +321,11 @@ const dir = (id) => DIR[id] || id;
       await page.waitForSelector('[role="dialog"]');
       await page.waitForTimeout(300);
       check("news: the dialog is there, the page has not moved on", new URL(page.url()).pathname === "/delardi-board/" && w.seen.length === 0);
-      const d = await page.$eval('[role="dialog"]', (n) => ({ modal: n.getAttribute("aria-modal"), label: document.getElementById(n.getAttribute("aria-labelledby")).textContent, text: n.innerText, ws: getComputedStyle(n.querySelector(".news-body")).whiteSpace }));
+      const d = await page.$eval('[role="dialog"]', (n) => ({ modal: n.getAttribute("aria-modal"), label: document.getElementById(n.getAttribute("aria-labelledby")).textContent, text: n.innerText, ws: getComputedStyle(n.querySelector(".kit-news-text")).whiteSpace }));
       check("news: role dialog, aria-modal, labelled by its title", d.modal === "true" && d.label === "What's new", d);
       check("news: title and text in the page's language, line breaks kept", /Zz new till/.test(d.text) && /First line\nSecond line/.test(d.text) && d.ws === "pre-line", d);
       check("news: focus is on the Got it button", (await page.evaluate(() => document.activeElement.textContent)) === "Got it");
-      check("news: the page behind is inert", await page.evaluate(() => ["main", "header", "footer"].every((t) => document.querySelector(t).inert === true)));
+      check("news: the page behind is inert", await page.evaluate(() => ["main", "#top", "footer"].every((t) => document.querySelector(t).inert === true)));
       await page.keyboard.press("Tab"); await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab");
       check("news: focus stays inside while open", await page.evaluate(() => !!document.activeElement.closest('[role="dialog"]')));
       await Promise.all([page.waitForURL(BASE + "registry/#/ticket/abc"), page.click('[role="dialog"] button')]);
@@ -356,8 +358,8 @@ const dir = (id) => DIR[id] || id;
       const w = world(); w.news = [mk(1, "Zz oldest", "body one"), mk(2, "Zz newest", "body two")]; w.toolDelay = 1500;
       const { ctx, page } = await start(w, "?next=tasks");
       await page.waitForSelector('[role="dialog"]');
-      const order = await page.$$eval('[role="dialog"] .news-item', (as) => as.map((a) => a.querySelector(".news-head").textContent + "/" + a.querySelector(".news-body").textContent));
-      check("news: two in one dialog, oldest first, each with its own title and body", order.join() === "Zz oldest/body one,Zz newest/body two" && (await page.$$('[role="dialog"]')).length === 1, order);
+      const order = await page.$$eval('[role="dialog"] .kit-news-item', (as) => as.map((a) => a.querySelector(".kit-news-title").textContent + "/" + a.querySelector(".kit-news-text").textContent));
+      check("news: two in one dialog, each with its own title and body (dated alike: in the order the service gives them)", order.join() === "Zz oldest/body one,Zz newest/body two" && (await page.$$('[role="dialog"]')).length === 1, order);
       await Promise.all([page.waitForURL(BASE + "tasks/"), page.click('[role="dialog"] button')]);
       check("news: one seen carries both ids", w.seen.length === 1 && w.seen[0].join() === "1,2", w.seen);
       await ctx.close();
@@ -407,7 +409,7 @@ const dir = (id) => DIR[id] || id;
       const w = world(); w.news = [mk(1, '<b>x</b> "q"', '<b>x</b> "q" <img src=x onerror=alert(1)>')];
       const { ctx, page } = await start(w, "");
       await page.waitForSelector('[role="dialog"]');
-      const r = await page.$eval('[role="dialog"] .news-item', (a) => ({ head: a.querySelector(".news-head").textContent, body: a.querySelector(".news-body").textContent, tags: a.querySelectorAll("b, img").length }));
+      const r = await page.$eval('[role="dialog"] .kit-news-item', (a) => ({ head: a.querySelector(".kit-news-title").textContent, body: a.querySelector(".kit-news-text").textContent, tags: a.querySelectorAll("b, img").length }));
       check("news: markup in a text is shown literally", r.head === '<b>x</b> "q"' && r.body === '<b>x</b> "q" <img src=x onerror=alert(1)>' && r.tags === 0, r);
       await ctx.close();
     }
@@ -419,7 +421,7 @@ const dir = (id) => DIR[id] || id;
       await signIn(page, "boss");
       await page.waitForSelector('[role="dialog"]');
       const g = await page.evaluate(() => {
-        const d = document.querySelector('[role="dialog"]'), list = d.querySelector(".news-list"), b = d.querySelector("button").getBoundingClientRect();
+        const d = document.querySelector('[role="dialog"]'), list = d.querySelector(".kit-dlg-body"), b = d.querySelector("button").getBoundingClientRect();
         return { dh: d.getBoundingClientRect().height, vh: innerHeight, scrolls: list.scrollHeight > list.clientHeight, btnIn: b.top >= 0 && b.bottom <= innerHeight, noX: document.documentElement.scrollWidth <= innerWidth };
       });
       check("news: 2 000 characters scroll inside the dialog at 390 px, the button stays on screen", g.scrolls && g.btnIn && g.dh <= g.vh && g.noX, g);
@@ -432,7 +434,7 @@ const dir = (id) => DIR[id] || id;
       await o.page.waitForSelector("#signin:not([hidden])");
       await signIn(o.page, "boss");
       await o.page.waitForSelector('[role="dialog"]');
-      const r = await o.page.$eval('[role="dialog"]', (d) => ({ title: d.querySelector(".news-title").textContent, head: d.querySelector(".news-head").textContent, body: d.querySelector(".news-body").textContent, ok: d.querySelector("button").textContent }));
+      const r = await o.page.$eval('[role="dialog"]', (d) => ({ title: d.querySelector(".kit-dlg-title").textContent, head: d.querySelector(".kit-news-title").textContent, body: d.querySelector(".kit-news-text").textContent, ok: d.querySelector("button").textContent }));
       check("news (RU): the Russian title and the dialog's own words, and English where the Russian text is empty", r.title === "Что нового" && r.head === "Зз заголовок" && r.body === "Zz english body" && r.ok === "Понятно", r);
       await o.ctx.close();
     }
@@ -476,7 +478,7 @@ const dir = (id) => DIR[id] || id;
       const { ctx, page } = await start(w, "?next=crm");
       await page.waitForSelector('[role="dialog"]');
       await page.click('[role="dialog"] button');
-      await page.click("#lock");
+      await page.click(LOCK);
       await page.waitForTimeout(3600);
       check("news: Lock within the wait after Got it: nothing is followed", new URL(page.url()).pathname === "/delardi-board/" && (await vis(page, "#signin")), page.url());
       await ctx.close();
@@ -495,7 +497,7 @@ const dir = (id) => DIR[id] || id;
       const w = world(); w.news = [mk(1, "Zz one", "text")];
       const { ctx, page } = await start(w, "");
       await page.waitForSelector('[role="dialog"]');
-      check("news: the page behind is aria-hidden while open", await page.evaluate(() => ["main", "header", "footer"].every((t) => document.querySelector(t).getAttribute("aria-hidden") === "true")));
+      check("news: the page behind is aria-hidden while open", await page.evaluate(() => ["main", "#top", "footer"].every((t) => document.querySelector(t).getAttribute("aria-hidden") === "true")));
       await ctx.close();
     }
     // no news, or an old service without the field: no dialog
@@ -550,8 +552,14 @@ const dir = (id) => DIR[id] || id;
     check("phone: nothing wider than the screen", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])");
     check("phone signed in: nothing wider than the screen", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
-    const hdr = await page.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const lang = r(".lang"), lock = r("#lock"), th = r("#theme"); return { fits: th.right <= window.innerWidth && lang.left >= lock.right && lock.width >= 44 && lock.height >= 44, who: getComputedStyle(document.getElementById("who")).display, signed: document.getElementById("signed").textContent, signedShown: getComputedStyle(document.getElementById("signed")).display !== "none" }; });
-    check("phone signed in: the header fits (Lock as a 44 px padlock), and the name is in the page", hdr.fits && hdr.who === "none" && hdr.signed === "Rita Rep" && hdr.signedShown, hdr);
+    // on a phone the kit's bar holds the wordmark, the short name and the burger; Lock (44 px) and the person's name are in
+    // its menu, and the name is also written in the page
+    const hdr = await page.evaluate(() => { const h = document.querySelector("header.kit-head"), b = h.querySelector('[data-part="burger"]').getBoundingClientRect(), sh = h.getBoundingClientRect();
+      return { fits: b.right <= window.innerWidth && sh.height === 56 && b.width >= 44 && b.height >= 44, who: getComputedStyle(h.querySelector('[data-part="person"]')).display, signed: document.getElementById("signed").textContent, signedShown: getComputedStyle(document.getElementById("signed")).display !== "none" }; });
+    await page.click('.kit-head [data-part="burger"]');
+    const menuLock = await page.evaluate(() => { const l = document.querySelector('#kit-menu [data-part="lock"]').getBoundingClientRect(); return { lock: l.width >= 44 && l.height >= 44, who: document.querySelector("#kit-menu .kit-p-who").textContent }; });
+    await page.keyboard.press("Escape");
+    check("phone signed in: the header fits (Lock 44 px, in the menu), and the name is in the page", hdr.fits && hdr.who === "none" && hdr.signed === "Rita Rep" && hdr.signedShown && menuLock.lock && menuLock.who === "Rita Rep", [hdr, menuLock]);
     await ctx.close();
     const w2 = world();
     ({ ctx, page } = await open(browser, w2, "", { seed: seed(w2, "rep", { delardi_last_active: old }) }));
@@ -560,12 +568,12 @@ const dir = (id) => DIR[id] || id;
     // a second tab
     const page2 = await ctx.newPage();
     await page2.goto(BASE + "?season=off"); await page2.waitForSelector("#tools:not([hidden])");
-    await page2.click("#lock");
+    await page2.click(LOCK);
     await page.waitForSelector("#signin:not([hidden])");
     check("Lock in one tab locks the other", !(await vis(page, "#tools")));
     await signIn(page2, "boss"); await page2.waitForSelector("#tools:not([hidden])");
     await page.waitForSelector("#tools:not([hidden])");
-    check("signing in in one tab signs in the other", (await page.textContent("#who")) === "Tessa Boss");
+    check("signing in in one tab signs in the other", (await page.textContent(WHO)) === "Tessa Boss");
     await ctx.close();
   });
 
@@ -584,7 +592,95 @@ const dir = (id) => DIR[id] || id;
     check("RU: sign-in paused", (await page.textContent("#signin-err")) === "Вход приостановлен на 15 минут. Попробуйте позже.", await page.textContent("#signin-err"));
     await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])");
     await page.click('.tool[data-tool="performance"]', { force: true });
-    check("RU: cards and the no-access message", (await page.textContent('.tool[data-tool="performance"] .status-text')) === "Нет доступа" && /нет доступа к этому инструменту/.test(await page.textContent("#notice")) && (await page.textContent("#lock")).trim() === "Заблокировать" && (await page.getAttribute("#lock", "aria-label")) === "Заблокировать");
+    check("RU: cards and the no-access message", (await page.textContent('.tool[data-tool="performance"] .status-text')) === "Нет доступа" && /нет доступа к этому инструменту/.test(await page.textContent("#notice")) && (await page.textContent(LOCK)).trim() === "Заблокировать");
+    await ctx.close();
+  });
+
+  await run("home bar and menu", async () => {
+    // the kit's bar (ui/shell.js kitHeader, tool null, title "Tools") and its menu, as Global constraints list them
+    const REG = JSON.parse(fs.readFileSync(path.join(ROOT, "ui/registry.json"), "utf8"));
+    const parts = (page) => page.evaluate(() => { const h = document.querySelector("#top header.kit-head");
+      return { n: document.querySelectorAll("header.kit-head").length, h: h.getBoundingClientRect().height, one: h.scrollWidth <= h.clientWidth + 1,
+        parts: [...h.querySelectorAll("[data-part]")].filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden").map((n) => n.getAttribute("data-part")).join(" "),
+        title: [...h.querySelectorAll('[data-part="title"] > span')].filter((n) => n.getClientRects().length).map((n) => n.textContent).join("") }; });
+    const w = world();
+    let { ctx, page, errors } = await open(browser, w, "");
+    await page.waitForSelector("#signin:not([hidden])");
+    let b = await parts(page);
+    check("home bar signed out (1280): wordmark, rule, title, language; nothing else", b.n === 1 && b.h === 56 && b.parts === "brand rule title lang" && b.title === "Tools", b);
+    await page.setViewportSize({ width: 390, height: 780 });
+    b = await parts(page);
+    check("home bar signed out (390): wordmark, title, language, one 56 px row", b.h === 56 && b.one && b.parts === "brand title lang", b);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await signIn(page, "boss"); await page.waitForSelector("#tools:not([hidden])");
+    const want = { 1280: "brand rule title person lock burger", 1024: "brand rule title person lock burger", 768: "brand rule title lock burger", 390: "brand title burger", 360: "brand title burger" };
+    for (const lang of ["en", "ru"]) {
+      if (lang === "ru") { await page.evaluate(() => { localStorage.setItem("delardi_lang", "ru"); }); await page.reload(); await page.waitForSelector("#tools:not([hidden])"); }
+      for (const wd of [1280, 1024, 768, 390, 360]) {
+        await page.setViewportSize({ width: wd, height: 800 });
+        b = await parts(page);
+        check("home bar signed in (" + lang + ", " + wd + "): " + want[wd] + "; one 56 px row; title " + (lang === "ru" ? "«Инструменты»" : "Tools"), b.n === 1 && b.h === 56 && b.one && b.parts === want[wd] && b.title === (lang === "ru" ? "Инструменты" : "Tools"), b);
+      }
+    }
+    await page.evaluate(() => { localStorage.setItem("delardi_lang", "en"); }); await page.reload(); await page.waitForSelector("#tools:not([hidden])");
+    for (const wd of [1280, 390]) {
+      await page.setViewportSize({ width: wd, height: 800 });
+      await page.click('.kit-head [data-part="burger"]');
+      await page.waitForSelector("#kit-menu");
+      const m = await page.evaluate(() => { const p = document.querySelector("#kit-menu .kit-shell-panel");
+        return { order: [...p.querySelectorAll("[data-part]")].filter((n) => n.getClientRects().length).map((n) => n.getAttribute("data-part")).join(" "),
+          who: p.querySelector(".kit-p-who").textContent,
+          tools: [...p.querySelectorAll('[data-part="tools"] li > *')].map((n) => n.tagName + ":" + n.firstChild.textContent + (n.getAttribute("aria-current") ? ":here" : "") + (n.getAttribute("aria-disabled") ? ":off" : "")).join("|"),
+          hrefs: [...p.querySelectorAll('[data-part="tools"] a')].map((a) => a.href).join("|"), current: p.querySelectorAll("[aria-current]").length }; });
+      check("home menu (" + wd + "): the person, Tools, language, What's new, Help, Lock, in that order; no This tool, no switches", m.order === "person tools lang news help lock" && m.who === "Tessa Boss", m);
+      check("home menu (" + wd + "): every tool is a link, in the registry order, none marked current", m.tools === REG.map((t) => "A:" + t.short.en).join("|") && m.current === 0, m.tools);
+      check("home menu (" + wd + "): each tool's link is its folder beside the home page", m.hrefs === REG.map((t) => BASE + t.id + "/").join("|"), m.hrefs);
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.querySelector("#kit-menu"));
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.click('.kit-head [data-part="burger"]');
+    await Promise.all([page.waitForURL(BASE + "crm/"), page.click('#kit-menu [data-part="tools"] a[href$="crm/"]')]);
+    check("home menu: a tool in the menu opens it", true);
+    check("home bar and menu: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+    // a person without some rights: greyed and not a link; Access not listed
+    const w2 = world();
+    ({ ctx, page } = await open(browser, w2, "", { seed: seed(w2, "rep") }));
+    await page.waitForSelector("#tools:not([hidden])");
+    await page.click('.kit-head [data-part="burger"]');
+    const t2 = await page.$$eval('#kit-menu [data-part="tools"] li > *', (as) => as.map((n) => n.tagName + ":" + n.firstChild.textContent + (n.getAttribute("aria-disabled") ? ":off" : "")).join("|"));
+    const off = { inventory: 1, performance: 1 };
+    check("home menu (rep): no right: greyed, not a link; Access not listed", t2 === REG.filter((t) => t.id !== "access").map((t) => (off[t.id] ? "SPAN:" : "A:") + t.short.en + (off[t.id] ? ":off" : "")).join("|"), t2);
+    // Lock in the menu signs out on the page, as the bar's Lock does
+    await page.click('#kit-menu [data-part="lock"]');
+    await page.waitForSelector("#signin:not([hidden])");
+    check("home menu: Lock signs out, the menu is gone", (await stored(page)) === null && !(await page.$("#kit-menu")) && w2.calls.some((c) => c.action === "lock"));
+    // the language from the bar's switch when signed out
+    await page.click('.kit-head [data-part="lang"] button[lang="ru"]');
+    check("home bar signed out: the language switch changes the page", (await page.textContent("#signin-btn")) === "Войти" && (await page.evaluate(() => localStorage.getItem("delardi_lang"))) === "ru");
+    await ctx.close();
+  });
+
+  await run("home news dialog", async () => {
+    // the sign-in notice is the kit's dialog (ui/dialog.js kitDialog) with the kit's list (kitNewsBody), newest first
+    const mk = (id, at, title) => ({ id, published_at: at, title: { en: title, ru: "" }, body: { en: "text " + id, ru: "" } });
+    const w = world(); w.news = [mk(1, "2026-11-02T10:00:00Z", "Zz older"), mk(2, "2026-12-01T10:00:00Z", "Zz newer")];
+    const { ctx, page } = await open(browser, w, "");
+    await page.waitForSelector("#signin:not([hidden])");
+    await signIn(page, "boss");
+    await page.waitForSelector('[role="dialog"]');
+    const d = await page.evaluate(() => { const n = document.querySelector('[role="dialog"]');
+      return { kit: n.classList.contains("kit-dlg") && !!n.closest(".kit-dlg-wrap"), old: !!document.querySelector(".news-back, .news"), one: document.querySelectorAll('[role="dialog"]').length,
+        items: [...n.querySelectorAll(".kit-news-item")].map((a) => a.querySelector(".kit-news-title").textContent + "/" + a.querySelector(".kit-news-date").textContent).join(","),
+        primary: document.activeElement.classList.contains("primary") && document.activeElement.textContent }; });
+    check("news: the sign-in notice is one kitDialog, the old dialog is gone", d.kit && !d.old && d.one === 1, d);
+    check("news: the kit's list, newest first, with dates", d.items === "Zz newer/1 Dec 2026,Zz older/2 Nov 2026", d.items);
+    check("news: focus on the kit's primary Got it", d.primary === "Got it", d.primary);
+    await page.click(".kit-dlg-scrim", { position: { x: 5, y: 5 } });
+    await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
+    await page.waitForTimeout(300);
+    check("news: a tap beside the dialog closes it and counts as seen, with both ids", w.seen.length === 1 && w.seen[0].slice().sort().join() === "1,2", w.seen);
     await ctx.close();
   });
 
@@ -952,7 +1048,7 @@ const dir = (id) => DIR[id] || id;
     await rest(page, "rep");
     check("marker: a stored marker goes with the passcode", unlocks(w)[0].device === HEX, unlocks(w)[0]);
     check("marker: the marker the service sends back is kept", (await page.evaluate(() => localStorage.getItem("delardi_device"))) === HEX2);
-    await page.click("#lock"); await page.waitForSelector("#signin:not([hidden])");
+    await page.click(LOCK); await page.waitForSelector("#signin:not([hidden])");
     check("marker: Lock does not remove the marker", (await page.evaluate(() => localStorage.getItem("delardi_device"))) === HEX2);
     await rest(page, "rep");
     check("marker: the new one is sent at the next sign-in", unlocks(w)[1].device === HEX2, unlocks(w)[1]);
@@ -1132,7 +1228,7 @@ const dir = (id) => DIR[id] || id;
     await signIn(page2, "rep"); await page2.waitForSelector("#tools:not([hidden])");
     await page.waitForSelector("#tools:not([hidden])");
     check("other tab signs in: this tab shows the tools and does not move", new URL(page.url()).pathname === "/delardi-board/");
-    await page.click("#lock"); await page.waitForSelector("#signin:not([hidden])");
+    await page.click(LOCK); await page.waitForSelector("#signin:not([hidden])");
     await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])");
     await page.waitForTimeout(400);
     check("other tab signed in: this tab forgot its next and at, so its own sign-in stays here", new URL(page.url()).pathname === "/delardi-board/" && (await vis(page, "#tools")), page.url());
@@ -1144,7 +1240,7 @@ const dir = (id) => DIR[id] || id;
     const p2 = await c2.ctx.newPage(); await p2.goto(BASE + "?season=off"); await p2.waitForSelector("#signin:not([hidden])");
     await signIn(p2, "boss"); await p2.waitForSelector("#tools:not([hidden])");
     await c2.page.waitForSelector("#tools:not([hidden])");
-    await p2.click("#lock"); await c2.page.waitForSelector("#signin:not([hidden])");
+    await p2.click(LOCK); await c2.page.waitForSelector("#signin:not([hidden])");
     await signIn(c2.page, "boss"); await c2.page.waitForSelector("#tools:not([hidden])"); await c2.page.waitForTimeout(400);
     check("other tab signed out: this tab stays on the home page after its own sign-in", new URL(c2.page.url()).pathname === "/delardi-board/", c2.page.url());
     await c2.ctx.close();

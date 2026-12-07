@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="google" content="notranslate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://hugduzqwyqwryicfzipu.supabase.co; img-src data: 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Delardi · Internal tools</title>
+<link rel="icon" type="image/png" href="__FAVICON__">
+<style>
+/*__KIT_CSS__*/
+/*__HOME_CSS__*/
+</style>
+</head>
+<body class="hub">
+<!-- the kit's bar (ui/shell.js kitHeader) is drawn in here by app.js -->
+<div class="top" id="top"></div>
+
+<main id="main" class="out">
+  <h1 class="sr-only" data-i18n="title">Internal tools</h1>
+  <div class="intro">
+    <p class="lede" id="lede">For the Delardi team. Sign in to open your tools.</p>
+    <p class="signed" id="signed" hidden></p>
+    <p class="notice" id="notice" role="status" tabindex="-1" hidden></p>
+  </div>
+
+  <!-- the lock card of the guideline: navy-deep mast with the wordmark, a white card, one passcode field, one primary button -->
+  <form class="signin" id="signin" novalidate hidden>
+    <div class="lock-mast"><img src="__WORDMARK__" alt="Delardi" height="22"></div>
+    <div class="lock-body">
+      <label class="lbl" for="pass" data-i18n="passcode">Passcode</label>
+      <input type="password" id="pass" autocomplete="current-password" autocapitalize="off" spellcheck="false" aria-describedby="signin-err">
+      <p class="signin-err" id="signin-err" role="alert" hidden></p>
+      <button type="submit" class="btn primary" id="signin-btn" data-i18n="sign_in">Sign in</button>
+      <p class="signin-foot" data-i18n="one_code">One passcode opens every tool you have access to.</p>
+    </div>
+  </form>
+
+  <nav class="tools" id="tools" aria-label="Tools" data-i18n-label="tools" hidden></nav>
+</main>
+
+<footer>
+  <img src="__MONO_NAVY__" alt="" height="22">
+  <span data-i18n="footer">Watches &amp; Jewellery</span>
+</footer>
+
+<script>
+__SCRIPT__
+</script>
+</body>
+</html>

@@ -1,5 +1,7 @@
-// The home page draws its tiles from the registry (ui/registry.json, inlined by ui/inline_registry.py); it holds no tool id,
-// name or description of its own. Run from the repository root:  node qa/home-tools.cjs
+// The home page (index.html) is built from home/src with the kit (home/src/build.py) and draws its tiles from the registry
+// (ui/registry.json, inlined by ui/inline_registry.py); it holds no tool id, name or description of its own. It keeps the
+// house rules: white page, square corners, no shadows, 44 px controls, nothing under 11 px, four, three or two columns.
+// Run from the repository root:  node qa/home-tools.cjs
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const { chromium } = require('playwright');
 const root = path.join(__dirname, '..');
@@ -11,9 +13,9 @@ const ids = registry.map((t) => t.id);
 ok(ids.length === 7 && ids[ids.length - 1] === 'access', 'the registry lists seven tools, Access last: ' + ids.join(','));
 
 // the page itself: nothing hand-written about any tool (the registry's own inlined copy, ui/registry.js, is the one place they are)
-const RA = '/* ---- ui/registry.js', RB = '/* ---- end ui/registry.js ---- */';
-ok(home.includes(RA) && home.includes(RB), 'the page carries the registry script');
-const own = home.slice(0, home.indexOf(RA)) + home.slice(home.indexOf(RB) + RB.length);
+const regBare = require('child_process').execFileSync('python3', ['-I', '-c', "import sys; sys.path.insert(0, 'ui'); from inline_registry import registry_js; from strip_comments import strip_js; sys.stdout.write(strip_js(registry_js()))"], { cwd: root, encoding: 'utf8' }).trim();
+ok(regBare.length > 0 && home.split(regBare).length === 2, 'the page carries the registry script (ui/registry.js with ui/registry.json), once');
+const own = home.replace(regBare, '');
 for (const t of registry) {
   ok(!own.includes('data-tool="' + t.id + '"'), t.id + ' has no hand-written tile');
   ok(!own.includes('href="' + t.id + '/"'), t.id + ' has no hand-written link');
@@ -34,16 +36,39 @@ for (const t of registry) {
   ok(fs.existsSync(f) && fs.statSync(f).size < 40000, t.id + ' picture ' + t.art + ' is there and under 40 KB');
 }
 
-// the single sign-in (ui/hub.js) is carried by the home page and by every tool, the same text everywhere; the built tool pages carry it without its comments (ui/strip_comments.py), the hand-kept home page as it is
+// the single sign-in (ui/hub.js) is carried by the home page and by every tool, the same text everywhere; every page is built and carries it without its comments (ui/strip_comments.py)
 const hub = fs.readFileSync(path.join(root, 'ui/hub.js'), 'utf8').trim();
 const hubBare = require('child_process').execFileSync('python3', ['-I', '-c', "import sys; sys.path.insert(0, 'ui'); from strip_comments import strip_js; sys.stdout.write(strip_js(open('ui/hub.js', encoding='utf-8').read()))"], { cwd: root, encoding: 'utf8' }).trim();
 ok(hubBare.length > 0 && hubBare.length < hub.length, 'ui/hub.js has comments that the built pages leave out');
-for (const id of ['', ...ids]) ok(fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes(id ? hubBare : hub), (id || 'home page') + ' carries ui/hub.js as it is in the repository' + (id ? ' (without comments)' : ''));
+for (const id of ['', ...ids]) ok(fs.readFileSync(path.join(root, id, 'index.html'), 'utf8').includes(hubBare), (id || 'home page') + ' carries ui/hub.js as it is in the repository (without comments)');
 for (const id of ids) {
   const page = fs.readFileSync(path.join(root, id, 'index.html'), 'utf8');
   ok(page.includes('kitHubGate(TOOL_ID') && page.includes('kitHubAdopt(TOOL_ID') && page.includes('const TOOL_ID = "' + id + '"'), id + ' hands its sign-in to the home page');
   ok(page.includes('function kitHeader(') && /kitHeader\(\{/.test(page) && !page.includes('function kitToolsMenu(') && !page.includes('function kitPhoneMenu('), id + ' has the kit\'s bar and menu (the tools in it), and not the old drop-down');
 }
+// the page is built: home/src/build.py writes it, and qa/check-builds.py fails when it differs from the build
+{
+  const cp = require('child_process');
+  ok(['template.html', 'home.css', 'app.js', 'build.py'].every((f) => fs.existsSync(path.join(root, 'home/src', f))), 'the home page has its sources in home/src');
+  const keep = fs.readFileSync(path.join(root, 'index.html'));
+  try {
+    cp.execFileSync('python3', [path.join(root, 'home/src/build.py')], { cwd: '/', stdio: 'pipe' });
+    ok(Buffer.compare(fs.readFileSync(path.join(root, 'index.html')), keep) === 0, 'index.html is exactly what home/src/build.py writes');
+  } finally { fs.writeFileSync(path.join(root, 'index.html'), keep); }
+  const runCheck = () => { try { return { rc: 0, out: cp.execFileSync('python3', [path.join(root, 'qa/check-builds.py')], { cwd: root, encoding: 'utf8', stdio: 'pipe' }) }; } catch (e) { return { rc: e.status, out: String(e.stdout) }; } };
+  let r = runCheck();
+  ok(r.rc === 0 && /PASS home\b/.test(r.out), 'check-builds rebuilds the home page and finds it the same');
+  try {
+    fs.writeFileSync(path.join(root, 'index.html'), keep.toString('utf8').replace('</body>', '<p>hand edit</p></body>'));
+    r = runCheck();
+    ok(r.rc === 1 && /FAIL home\b/.test(r.out), 'check-builds fails when index.html differs from the build');
+    ok(fs.readFileSync(path.join(root, 'index.html'), 'utf8').includes('<p>hand edit</p>'), 'check-builds puts the page back as it found it');
+  } finally { fs.writeFileSync(path.join(root, 'index.html'), keep); }
+}
+ok(!/<!--/.test(home.replace(/<!DOCTYPE html>/i, '')), 'the built page carries no HTML comments');
+ok(!home.includes('board_theme') && !/data-theme|prefers-color-scheme|sysdark/.test(home), 'the page has no light/dark switch: board_theme is not read, no dark rules');
+ok(!/id="theme"/.test(home), 'the light/dark button is gone');
+
 // the Weekly Board is retired: its page and service are gone from the repository, and nothing offers or links it
 ok(!fs.existsSync(path.join(root, 'board')), 'the Board folder is gone from the repository');
 ok(!/board-api/.test(fs.readFileSync(path.join(root, 'deploy/functions.json'), 'utf8')), 'the deploy map does not list the Board service');
@@ -127,6 +152,137 @@ async function openPage(browser, tools, lang) {
   const drawnOld = await o.page.$$eval('#tools .tool', (as) => as.map((a) => a.getAttribute('data-tool') + (a.classList.contains('off') ? ':off' : '')).join(' '));
   ok(drawnOld === 'registry inventory:off crm catalogue tasks performance', 'old labels only: the rights are read through the aliases: ' + drawnOld);
   await o.ctx.close();
+
+  // ---- the house rules, in a browser ----
+  // the page at a size, signed in (every right) or out, in a language; extra: things to put in storage first
+  async function at(signed, lang, width, height, extra, query) {
+    const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: (extra && extra.dark) ? 'dark' : 'light' });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(8000);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const answer = { name: 'Zz Tester-Longname', expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: all, notices_unread: 3 };
+    await ctx.route('**/*', async (r) => {
+      const u = r.request().url();
+      if (u.startsWith('data:')) return r.continue();
+      if (u === HUB) return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(answer) });
+      if (u.startsWith(BASE)) {
+        let rel = decodeURIComponent(new URL(u).pathname.replace('/delardi-board/', ''));
+        if (rel === '' || rel.endsWith('/')) rel += 'index.html';
+        const f = path.join(root, rel);
+        if (!f.startsWith(root) || !fs.existsSync(f)) return r.fulfill({ status: 404, body: '' });
+        return r.fulfill({ status: 200, contentType: TYPES[path.extname(f)] || 'application/octet-stream', body: fs.readFileSync(f) });
+      }
+      return r.fulfill({ status: 404, body: '' });
+    });
+    const session = signed ? JSON.stringify({ token: 'tok-' + 'x'.repeat(40), name: answer.name, expires_at: answer.expires_at, tools: all }) : null;
+    await ctx.addInitScript(([l, s, th]) => { try { localStorage.setItem('delardi_lang', l); if (s) localStorage.setItem('delardi_session', s); if (th) localStorage.setItem('board_theme', th); } catch (e) { /* ignore */ } }, [lang, session, extra && extra.theme]);
+    await page.goto(BASE + (query || '?season=off'));
+    await page.waitForSelector(signed ? '#tools:not([hidden])' : '#signin:not([hidden])');
+    await page.evaluate(() => Promise.all([...document.images].map((i) => i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; }))));
+    await page.waitForTimeout(100);
+    return { ctx, page, errors };
+  }
+  const cols = (page) => page.$$eval('#tools .tool', (as) => { const top = as[0].getBoundingClientRect().top; return as.filter((a) => Math.abs(a.getBoundingClientRect().top - top) < 1).length; });
+  // every rule the page must keep at any size, measured in the browser
+  const rules = (page) => page.evaluate(() => {
+    const bad = { radius: [], shadow: [], small: [], text: [] };
+    const seen = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
+    const name = (n) => n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + (typeof n.className === 'string' && n.className ? '.' + n.className.trim().split(/\s+/).join('.') : '');
+    for (const n of document.querySelectorAll('*')) {
+      for (const pseudo of [null, '::before', '::after']) {
+        const c = getComputedStyle(n, pseudo);
+        if (pseudo && (c.content === 'none' || c.content === 'normal')) continue;
+        if (['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomLeftRadius', 'borderBottomRightRadius'].some((k) => c[k] !== '0px')) bad.radius.push(name(n) + (pseudo || ''));
+        if (c.boxShadow !== 'none') bad.shadow.push(name(n) + (pseudo || ''));
+      }
+      if (!seen(n)) continue;
+      const tab = n.matches('a[href], button, input, select, textarea, [tabindex]') && n.tabIndex >= 0 && !n.disabled;
+      if (tab) { const r = n.getBoundingClientRect(); if (r.width < 44 || r.height < 44) bad.small.push(name(n) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)); }
+      const own = [...n.childNodes].some((t) => t.nodeType === 3 && t.textContent.trim());
+      if (own && parseFloat(getComputedStyle(n).fontSize) < 11) bad.text.push(name(n) + ' ' + getComputedStyle(n).fontSize);
+    }
+    return { ...bad, wide: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+  });
+  const clean = (r) => !r.radius.length && !r.shadow.length && !r.small.length && !r.text.length && !r.wide;
+
+  // columns: four at 1100 px and up, three from 600 to 1099 px, two at 599 px and under
+  for (const [w, c] of [[1280, 4], [1100, 4], [1099, 3], [1024, 3], [768, 3], [600, 3], [599, 2], [390, 2], [360, 2]]) {
+    const o = await at(true, 'ru', w, 900);
+    ok((await cols(o.page)) === c, 'at ' + w + ' px the tiles are in ' + c + ' columns');
+    await o.ctx.close();
+  }
+  // all seven tiles fully visible without scrolling on a 1280 x 720 desktop and a 1024 x 700 iPad in landscape, in both languages,
+  // also in the Christmas season (its band takes 36 px)
+  for (const [w, h] of [[1280, 720], [1024, 700]]) for (const lang of ['en', 'ru']) for (const q of ['?season=off', '?season=christmas']) {
+    const o = await at(true, lang, w, h, null, q);
+    const fit = await o.page.$$eval('#tools .tool', (as) => ({ n: as.length, all: as.every((a) => { const r = a.getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }), y: scrollY,
+      low: Math.max(...as.map((a) => Math.round(a.getBoundingClientRect().bottom))) }));
+    ok(fit.n === 7 && fit.all && fit.y === 0, lang + ' ' + w + 'x' + h + ' (' + q.slice(8) + '): all seven tiles fully visible without scrolling (lowest edge ' + fit.low + ')');
+    await o.ctx.close();
+  }
+  // a tile: picture (5:2 or lower), short name in Palatino 17, one description line in Small, at most two lines
+  for (const w of [1280, 1024, 768, 390]) {
+    const o = await at(true, 'ru', w, 900);
+    const t = await o.page.$$eval('#tools .tool', (as) => as.map((a) => { const img = a.querySelector('.tool-art').getBoundingClientRect(), nm = getComputedStyle(a.querySelector('.tool-name')), d = a.querySelector('.tool-desc'), dc = getComputedStyle(d);
+      return { ratio: img.width / img.height, font: nm.fontFamily, size: nm.fontSize, w: nm.fontWeight, ds: dc.fontSize, lines: Math.round(d.getBoundingClientRect().height / parseFloat(dc.lineHeight)) }; }));
+    ok(t.every((x) => x.ratio >= 2.5 - 0.02), w + ' px: every picture is 5:2 or lower: ' + t.map((x) => x.ratio.toFixed(2)).join(' '));
+    ok(t.every((x) => /Palatino/.test(x.font) && x.size === '17px' && Number(x.w) < 600), w + ' px: tile names in Palatino 17, not bold');
+    ok(t.every((x) => x.ds === '13px' && x.lines >= 1 && x.lines <= 2), w + ' px: descriptions in Small (13 px), one or two lines: ' + t.map((x) => x.lines).join(' '));
+    await o.ctx.close();
+  }
+  // content up to 1280 px wide
+  {
+    const o = await at(true, 'en', 1600, 900);
+    const g = await o.page.$eval('#tools', (n) => n.getBoundingClientRect().width);
+    ok(g <= 1280 && g >= 1200, 'at 1600 px the tiles take at most 1280 px: ' + g);
+    await o.ctx.close();
+  }
+  // no radius, no shadow, no control under 44 px, no text under 11 px, no sideways scroll: signed out and in, both languages,
+  // every size; and with the menu and the What's new dialog open
+  for (const signed of [false, true]) for (const lang of ['en', 'ru']) {
+    const o = await at(signed, lang, 1280, 800);
+    for (const w of [360, 390, 768, 1024, 1280]) {
+      await o.page.setViewportSize({ width: w, height: 800 });
+      await o.page.waitForTimeout(50);
+      const r = await rules(o.page);
+      ok(clean(r), (signed ? 'signed in' : 'signed out') + ', ' + lang + ', ' + w + ' px: square, no shadows, 44 px controls, text from 11 px, no sideways scroll: ' + JSON.stringify(r));
+      if (signed && (w === 390 || w === 1280)) {
+        await o.page.click('.kit-head [data-part="burger"]');
+        await o.page.waitForSelector('#kit-menu');
+        const m = await rules(o.page);
+        ok(clean(m), lang + ', ' + w + ' px, the menu open: the same rules hold: ' + JSON.stringify(m));
+        await o.page.click('#kit-menu [data-part="news"]');
+        await o.page.waitForSelector('.kit-dlg');
+        await o.page.waitForTimeout(100);
+        const d = await rules(o.page);
+        ok(clean(d), lang + ', ' + w + ' px, What\'s new open: the same rules hold: ' + JSON.stringify(d));
+        await o.page.keyboard.press('Escape');
+      }
+    }
+    ok(o.errors.length === 0, (signed ? 'signed in' : 'signed out') + ', ' + lang + ': no script errors: ' + o.errors.join(' | '));
+    await o.ctx.close();
+  }
+  // a stored dark theme and a dark device change nothing: the page is white
+  for (const signed of [false, true]) {
+    const o = await at(signed, 'en', 1280, 800, { theme: 'dark', dark: true });
+    const c = await o.page.evaluate(() => ({ body: getComputedStyle(document.body).backgroundColor, html: getComputedStyle(document.documentElement).backgroundColor, theme: document.documentElement.getAttribute('data-theme'),
+      main: getComputedStyle(document.querySelector('main')).backgroundColor, tile: document.querySelector('#tools .tool') ? getComputedStyle(document.querySelector('#tools .tool')).backgroundColor : 'rgb(255, 255, 255)',
+      card: getComputedStyle(document.querySelector('#signin')).backgroundColor }));
+    ok(c.body === 'rgb(255, 255, 255)' && ['rgba(0, 0, 0, 0)', 'rgb(255, 255, 255)'].includes(c.html) && ['rgba(0, 0, 0, 0)', 'rgb(255, 255, 255)'].includes(c.main) && c.tile === 'rgb(255, 255, 255)' && c.theme === null,
+      (signed ? 'signed in' : 'signed out') + ': with board_theme "dark" stored on a dark device the page is white: ' + JSON.stringify(c));
+    await o.ctx.close();
+  }
+  // the sign-in card is the guideline's lock card: a navy-deep mast with the wordmark, a white card, one passcode field, one primary button
+  {
+    const o = await at(false, 'en', 1280, 800);
+    const c = await o.page.evaluate(() => { const f = document.getElementById('signin'), mast = f.querySelector('.lock-mast');
+      return { mast: mast ? getComputedStyle(mast).backgroundColor : null, mark: !!(mast && mast.querySelector('img[alt]')), card: getComputedStyle(f).backgroundColor, body: !!f.querySelector('.lock-body'),
+        fields: f.querySelectorAll('input').length, pass: f.querySelectorAll('input[type=password]').length, buttons: f.querySelectorAll('button').length, primary: f.querySelectorAll('button.btn.primary[type=submit]').length }; });
+    ok(c.mast === 'rgb(0, 26, 74)' && c.mark && c.card === 'rgb(255, 255, 255)' && c.body && c.fields === 1 && c.pass === 1 && c.buttons === 1 && c.primary === 1, 'the sign-in card: navy-deep mast with the wordmark, white card, one passcode field, one primary button: ' + JSON.stringify(c));
+    await o.ctx.close();
+  }
+
   await browser.close();
   console.log(n + ' home page checks passed.');
 })().catch((e) => { console.error(e); process.exit(1); });

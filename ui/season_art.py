@@ -1,5 +1,5 @@
-# The Christmas images for ui/season.js, as data URIs. Every tool's build calls season_inline() on its script, and
-# ui/inline_season.py does the same for the two pages kept by hand (the tools hub and the Board).
+# The Christmas images for ui/season.js, as data URIs. Every build (the tools' and the home page's, home/src/build.py)
+# calls season_inline() on its script.
 import base64, pathlib
 
 ART = pathlib.Path(__file__).resolve().parent.parent / 'brand' / 'christmas'

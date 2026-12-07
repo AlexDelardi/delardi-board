@@ -70,6 +70,27 @@ class CheckBuilds(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual([l for l in r.stdout.splitlines() if 'forwarding' not in l], ['PASS zzgamma: generated page matches source.'])
 
+    def home(self, committed, built):
+        # the home page's build (home/src/build.py) writes the page at the root of the site, not home/index.html
+        src = self.root / 'home' / 'src'
+        src.mkdir(parents=True)
+        (src / 'build.py').write_text('from pathlib import Path\n(Path(__file__).resolve().parent.parent.parent / "index.html").write_text({page!r}, encoding="utf-8")\n'.format(page=built), encoding='utf-8')
+        (self.root / 'index.html').write_text(committed, encoding='utf-8')
+
+    def test_the_home_page_is_checked_at_the_root(self):
+        self.home('same', 'same')
+        r = self.run_check()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('PASS home: generated page matches source.', r.stdout)
+        self.assertFalse((self.root / 'home' / 'index.html').exists())
+
+    def test_a_hand_edited_home_page_fails_and_is_put_back(self):
+        self.home('hand edit', 'built')
+        r = self.run_check()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('FAIL home: generated page differs', r.stdout)
+        self.assertEqual((self.root / 'index.html').read_text(encoding='utf-8'), 'hand edit')
+
     def test_forwarding_page_in_place_passes(self):
         self.tool('zzdelta', 'p', 'p')
         r = self.run_check()

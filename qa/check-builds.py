@@ -7,9 +7,9 @@ import sys
 root = Path(__file__).resolve().parent.parent
 failed = False
 # The tools are found from their build scripts (<tool>/src/build.py), as qa/run-all.sh finds them, so a new tool
-# is never forgotten.
+# is never forgotten. The home page (home/src/build.py) is the site's own front page: it is written at the root.
 for tool in sorted(b.parent.parent.name for b in root.glob('*/src/build.py')):
-    page = root / tool / 'index.html'
+    page = root / 'index.html' if tool == 'home' else root / tool / 'index.html'
     before = page.read_bytes()
     try:
         subprocess.run([sys.executable, str(root / tool / 'src/build.py')], check=True)
