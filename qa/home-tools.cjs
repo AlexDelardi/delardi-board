@@ -42,7 +42,7 @@ for (const id of ['', ...ids]) ok(fs.readFileSync(path.join(root, id, 'index.htm
 for (const id of ids) {
   const page = fs.readFileSync(path.join(root, id, 'index.html'), 'utf8');
   ok(page.includes('kitHubGate(TOOL_ID') && page.includes('kitHubAdopt(TOOL_ID') && page.includes('const TOOL_ID = "' + id + '"'), id + ' hands its sign-in to the home page');
-  ok(page.includes('function kitToolsMenu(') && /kitToolsMenu\(/.test(page), id + ' has the tool switcher in its header');
+  ok(page.includes('function kitHeader(') && /kitHeader\(\{/.test(page) && !page.includes('function kitToolsMenu(') && !page.includes('function kitPhoneMenu('), id + ' has the kit\'s bar and menu (the tools in it), and not the old drop-down');
 }
 // the Weekly Board is retired: its page and service are gone from the repository, and nothing offers or links it
 ok(!fs.existsSync(path.join(root, 'board')), 'the Board folder is gone from the repository');

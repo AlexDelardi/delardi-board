@@ -1,10 +1,10 @@
 # Delardi UI kit
 
-One shared stylesheet (`kit.css`) and tool switcher (`tools.js`) that every in-store tool inlines. Palette only (navy, navy-deep, slate, sky, mist, card, white, alert), radius 0, no shadows, no dark mode. Registry (`registry/`) and Inventory (`inventory/`) are on the kit; the others follow. Check: `node qa/kit.cjs` (`KIT_ONLY=1` skips the tool pages).
+One shared stylesheet (`kit.css`), top bar and menu (`shell.js`) and dialog (`dialog.js`) that every in-store tool inlines. Palette only (navy, navy-deep, slate, sky, mist, card, white, alert), radius 0, no shadows, no dark mode. Registry (`registry/`) and Inventory (`inventory/`) are on the kit; the others follow. Check: `node qa/kit.cjs` (`KIT_ONLY=1` skips the tool pages).
 
 ## Classes
 
-- `.kit-head` header bar (wordmark 18 px high); inside: `.kit-brand`, `.kit-staff` (signed-in name, white 14 px, truncated with an ellipsis past 200 px), `.kit-rule`, `.kit-tool`, `.kit-spacer`, `.kit-hbtn` (header button), `.kit-lang` (EN/RU pair, active half `[aria-pressed="true"]` or `.on`), `.kit-tool-wrap` (wrapper of the switcher), `.kit-menu` (Tools dropdown).
+- `.kit-head` header bar (wordmark 18 px high); inside: `.kit-brand`, `.kit-staff` (signed-in name, white 14 px, truncated with an ellipsis past 200 px), `.kit-rule`, `.kit-tool`, `.kit-spacer`, `.kit-hbtn` (header button), `.kit-lang` (EN/RU pair, active half `[aria-pressed="true"]` or `.on`), `.kit-burger` (the menu button); the menu is `.kit-shell-menu` / `.kit-shell-panel` (see "The top bar, the menu and the dialog").
 - `.kit-tabs` / `.kit-tab` tab row (tabs 48 px high, 28 px apart); active tab `[aria-current="page"]`.
 - `.btn` with `.primary`, `.quiet`, `.danger`, `.big`.
 - `input`, `select`, `textarea` styled by element; `[aria-invalid="true"]` for errors; `.lbl` field label.
@@ -25,13 +25,11 @@ Lowest to highest: header `.kit-head` (50), its menu (60), the burger menu `.kit
 
 ## JS
 
-The tools come from the registry (see below), not from a list in `tools.js`. `kitToolsMenu(currentLabel, lang, opts)` (the tool's id or an older label) lists `kitTools()` by short name and returns an element (`data-kit-menu`) holding a "Tools" / "Инструменты" button and a `.kit-menu` list; the current tool is shown as `aria-current="page"` and is not a link; a tool the person may not open is greyed (`aria-disabled`, not a link), or left out when its `no_right` is `hide`. Escape and an outside click close it. A tool calls `kitCloseMenus()` on lock (closes every open kit menu and removes its document listeners) and then removes the element. The menu is a plain disclosure (`aria-expanded`, a list of links) and also closes when focus leaves it.
-
-Leaving the page can ask first. `opts.beforeLeave(href)` (optional) returns a Promise: `true` follows the link, `false` stays. The menu calls it before any tool link is followed; `kitGuardLink(a, beforeLeave)` does the same for any other link (the `.kit-brand` wordmark). A modified click (Ctrl/Cmd, a new tab) is left alone. The kit does not know what a tool keeps on screen: the tool decides. Registry asks with its confirm dialog when the sale on screen has lines ("Leave the till?" / «Уйти из кассы?»).
+The tools come from the registry (see below); the list of them is in the kit's menu (`shell.js`, below). The old Tools drop-down (`kitToolsMenu`, `kitCloseMenus`) and phone menu (`kitPhoneMenu`) are gone. `tools.js` keeps `kitGuardLink(a, beforeLeave)`: `beforeLeave(href)` returns a Promise (`true` follows the link, `false` stays); a modified click (Ctrl/Cmd, a new tab) is left alone. The kit's bar and menu ask the same `beforeLeave` before the wordmark, a tool, a section or Lock. The kit does not know what a tool keeps on screen: the tool decides. Registry asks with its confirm dialog when the sale on screen has lines ("Leave the till?" / «Уйти из кассы?»).
 
 ## Adopting the kit in a second tool
 
-- **Lock:** on lock the tool calls `kitCloseMenus()` and removes its own `.panel-wrap` and `.modal-wrap` elements (the kit does not know which are open), then hands over to the home page's sign-in (`kitHubGate`; the tools have no lock card of their own). Make the page behind the card `inert` while locked so Tab cannot reach the header, and clear it on unlock.
+- **Lock:** on lock the tool calls `kitMenuClose()` and removes its own `.panel-wrap` and `.modal-wrap` elements (the kit does not know which are open), then hands over to the home page's sign-in (`kitHubGate`; the tools have no lock card of their own). Make the page behind the card `inert` while locked so Tab cannot reach the header, and clear it on unlock.
 - **Wordmark:** `.kit-brand` holds the vector wordmark `brand/wordmark_white.svg` (DELARDI alone, cut from the agency master `Delardi_logo_white.pdf`, not recoloured), inlined as a data URI by the tool's `build.py`, 18 px high, linking to the landing page (`../`). The PNG with "WATCHES & JEWELRY" is unreadable at header size — do not use it there.
 - **No machine translation:** put `translate="no"` on `<html>` and `<meta name="google" content="notranslate">` in the head. The tools have their own EN/RU; a browser translating the page turns "EN" into "IN" and regroups money as "25,290,750".
 - **Global rules:** the kit styles elements, not only classes: `* { border-radius: 0 }`, `input, select, textarea { width: 100%; min-height: 44px }` and the `body` font. An existing form will change: inline fields and narrow selects need a `width` of their own, checkboxes and radios are reset to 20 px.

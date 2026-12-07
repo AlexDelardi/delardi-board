@@ -54,7 +54,7 @@ ok(/:focus-visible\s*{[^}]*outline:\s*2px solid #082966[^}]*outline-offset:\s*2p
 for (const [, rule] of kc.matchAll(/(?:^|[}\s,])body\s*{([^}]*)}/g)) {
   for (const [, v] of rule.matchAll(/background(?:-color)?\s*:\s*([^;]+)/g)) ok(/^(#FFFFFF|var\(--(white|page)\))$/i.test(v.trim()), 'body background is white only: ' + v.trim());
 }
-const classes = ['kit-head', 'kit-brand', 'kit-rule', 'kit-tool', 'kit-spacer', 'kit-hbtn', 'kit-lang', 'kit-menu', 'kit-tabs', 'kit-tab',
+const classes = ['kit-head', 'kit-brand', 'kit-rule', 'kit-tool', 'kit-spacer', 'kit-hbtn', 'kit-lang', 'kit-burger', 'kit-shell-menu', 'kit-shell-panel', 'kit-tabs', 'kit-tab',
   'btn', 'primary', 'quiet', 'danger', 'big', 'lbl', 'title', 'h2', 'item', 'keynum', 'small', 'tbl', 'r',
   'tag', 'act', 'info', 'done', 'line', 'alert', 'band', 'panel-wrap', 'panel-scrim', 'panel',
   'modal-wrap', 'modal-scrim', 'modal', 'confirm', 'toast', 'err', 'notice', 'sr-only'];
@@ -81,31 +81,38 @@ ok(exists('ui/registry.js') && exists('ui/inline_registry.py'), 'ui/registry.js 
 const regSrc = read('ui/registry.js');
 ok(regSrc.split('/*__KIT_REGISTRY__*/[]').length === 2, 'the registry marker appears exactly once in ui/registry.js');
 const builtIn = regSrc.replace('/*__KIT_REGISTRY__*/[]', JSON.stringify(REG));
-// A tiny page: enough for kitToolsMenu to build its element and for the tests to read it.
+// A tiny page: enough for the kit's bar and menu (ui/shell.js) to build the menu's list of tools, and for the tests to read it.
 class El {
-  constructor(tag) { this.tagName = tag.toUpperCase(); this.attrs = {}; this.kids = []; this.textContent = ''; this.hidden = false; this.className = ''; }
+  constructor(tag) { this.tagName = tag.toUpperCase(); this.attrs = {}; this.kids = []; this.textContent = ''; this.hidden = false; this.className = ''; this.classList = { add() {} }; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   appendChild(c) { this.kids.push(c); return c; }
+  replaceChildren(...k) { this.kids = k; }
   addEventListener() {}
+  querySelector() { return null; }
+  querySelectorAll() { return []; }
+  focus() {}
   contains() { return false; }
 }
 function world(stored) {
   const store = {};
   if (stored !== undefined) store.delardi_session = JSON.stringify(stored);
   const box = {
-    document: { createElement: t => new El(t), addEventListener() {}, removeEventListener() {} },
+    document: { createElement: t => new El(t), addEventListener() {}, removeEventListener() {}, body: new El('body'), activeElement: null },
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
     window: { matchMedia: () => ({ matches: false }), addEventListener() {}, location: {} },
     location: { hash: '' }, fetch: () => Promise.reject(new Error('no network')), console,
   };
   box.store = store;
   vm.createContext(box);
-  vm.runInContext(read('ui/hub.js') + '\n' + builtIn + '\n' + read('ui/tools.js'), box);
+  vm.runInContext(read('ui/hub.js') + '\n' + builtIn + '\n' + read('ui/tools.js') + '\n' + read('ui/shell.js'), box);
   box.run = code => vm.runInContext(code, box);
+  // the Tools part of the kit's menu, as kitHeader and the open menu build it for the tool cur
   box.menu = (cur, lang) => {
-    const w = box.run('kitToolsMenu(' + JSON.stringify(cur) + ', ' + JSON.stringify(lang || 'en') + ')');
-    return w.kids[1].kids.map(li => li.kids[0]);
+    box.run('kitHeader({ tool: ' + JSON.stringify(cur) + ', lang: ' + JSON.stringify(lang || 'en') + ' }); kitShellOpen();');
+    const tools = box.run('kitShell.panel').kids.find(k => k.getAttribute('data-part') === 'tools');
+    box.run('kitMenuClose()');
+    return tools.kids[1].kids.map(li => li.kids[0]);
   };
   return box;
 }
@@ -202,12 +209,12 @@ w = world();
 w.run("kitHubWrite({ token: 't4', name: 'ZzTest', expires_at: '2099-01-01T00:00:00Z', tools: {} })");
 ok(!('registry' in JSON.parse(w.store.delardi_session)) || JSON.parse(w.store.delardi_session).registry === undefined, 'no registry given and none stored: none is invented');
 const sandbox = world();
-sandbox.__F = sandbox.run('typeof kitToolsMenu'); sandbox.__C = sandbox.run('typeof kitCloseMenus'); sandbox.__G = sandbox.run('typeof kitGuardLink');
-ok(sandbox.__F === 'function', 'kitToolsMenu is a function');
-ok(/\nfunction kitPhoneMenu\(items, lang, onClose\) \{/.test(read('ui/tools.js')), 'kitPhoneMenu(items, lang, onClose) is in the kit');
-ok(/\.head-panel \{[^}]*right: 0;[^}]*\}/.test(read('ui/kit.css')) && !/\.top\.phone\.open/.test(read('ui/kit.css')), 'the phone menu is a panel on the right edge; the header does not move when it opens');
-ok(sandbox.__C === 'function', 'kitCloseMenus is a function');
-ok(sandbox.__G === 'function', 'kitGuardLink is a function');
+// the old drop-down (kitToolsMenu, kitCloseMenus) and phone menu (kitPhoneMenu) are gone, with their styles: the kit's
+// bar and menu (ui/shell.js) are the only ones
+ok(sandbox.run('typeof kitToolsMenu') === 'undefined' && sandbox.run('typeof kitPhoneMenu') === 'undefined' && sandbox.run('typeof kitCloseMenus') === 'undefined', 'kitToolsMenu, kitPhoneMenu and kitCloseMenus are gone');
+ok(!/\.kit-menu\b|\.kit-tool-wrap|data-kit-menu|\.head-panel|\.head-menu|\.head-scrim|\.head-close|\.menu-btn/.test(read('ui/kit.css')), 'ui/kit.css has none of their styles (.kit-menu, .kit-tool-wrap, .head-panel, .head-menu, .menu-btn)');
+ok(/\.kit-shell-panel \{[^}]*right: 0;[^}]*\}/.test(read('ui/kit.css')) && /@keyframes head-panel-in/.test(read('ui/kit.css')) && /\.menu-bars \{/.test(read('ui/kit.css')), 'the kit\'s menu is a panel on the right edge, sliding in; the burger has its lines');
+ok(sandbox.run('typeof kitGuardLink') === 'function', 'kitGuardLink is a function');
 if (!process.env.KIT_ONLY) {
   for (const page of KIT_PAGES) {
     ok(exists(page), page + ' exists');

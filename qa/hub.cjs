@@ -1174,7 +1174,9 @@ const dir = (id) => DIR[id] || id;
     const regJs = fs.readFileSync(path.join(ROOT, "ui/registry.js"), "utf8").replace("/*__KIT_REGISTRY__*/[]", JSON.stringify(REG));
     const w = world();
     const { ctx, page } = await open(browser, w, "blank.html", { seed: seed(w, "rep") });
-    await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\n" + regJs + "\n" + fs.readFileSync(path.join(ROOT, "ui/tools.js"), "utf8") + "\nwindow.__menu = (id, lang) => { const m = kitToolsMenu(id, lang); return [...m.querySelectorAll('li > *')].map((n) => n.tagName + ':' + n.textContent + (n.getAttribute('aria-disabled') ? ':off' : '') + (n.getAttribute('aria-current') ? ':here' : '')).join('|'); };" });
+    // the Tools part of the kit's menu (ui/shell.js), as the bar of the tool id opens it; a greyed entry's name without its spoken "no access"
+    await page.addScriptTag({ content: ["ui/hub.js", null, "ui/tools.js", "ui/dialog.js", "ui/shell.js"].map((f) => (f ? fs.readFileSync(path.join(ROOT, f), "utf8") : regJs)).join("\n")
+      + "\nwindow.__menu = (id, lang) => { document.body.appendChild(kitHeader({ tool: id, lang })); kitShellOpen(); const out = [...document.querySelectorAll('#kit-menu [data-part=tools] li > *')].map((n) => n.tagName + ':' + n.firstChild.textContent + (n.getAttribute('aria-disabled') ? ':off' : '') + (n.getAttribute('aria-current') ? ':here' : '')).join('|'); kitMenuClose(); document.querySelector('header.kit-head').remove(); return out; };" });
     const off = { inventory: 1, performance: 1 };   // the rep's rights: stock and perf are false, access is false
     const want = (here) => REG.filter((t) => t.id !== "access").map((t) => (t.id === here ? "SPAN:" : off[t.id] ? "SPAN:" : "A:") + t.short.en + (t.id === here ? ":here" : off[t.id] ? ":off" : "")).join("|");
     const m = await page.evaluate(() => window.__menu("sales", "en"));

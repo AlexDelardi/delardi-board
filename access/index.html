@@ -27,7 +27,6 @@ html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: #FFFFFF; color: var(--navy-deep); font: 15px/1.5 var(--sans); }
 :focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
 .kit-head :focus-visible { outline-color: #8FA8CC; }
-.kit-head .kit-menu :focus-visible { outline-color: #082966; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 .kit-head { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 24px; background: var(--navy-deep); color: var(--white); position: relative; z-index: 50; }
@@ -44,12 +43,6 @@ body { margin: 0; background: #FFFFFF; color: var(--navy-deep); font: 15px/1.5 v
 .kit-lang .kit-hbtn { padding: 0 12px; min-width: var(--tap); }
 .kit-lang .kit-hbtn + .kit-hbtn { border-left-width: 0; }
 .kit-lang .kit-hbtn[aria-pressed="true"], .kit-lang .kit-hbtn.on { background: var(--navy); border-color: var(--sky); font-weight: 700; }
-.kit-tool-wrap, [data-kit-menu] { position: relative; }
-.kit-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 60; min-width: 200px; margin: 0; padding: 0; list-style: none; background: var(--white); color: var(--navy-deep); border: 1px solid var(--mist); border-top: 2px solid var(--navy); }
-.kit-menu a, .kit-menu span { display: flex; align-items: center; min-height: var(--tap); padding: 0 16px; color: var(--navy-deep); text-decoration: none; font: 15px/1.5 var(--sans); }
-.kit-menu a:hover { background: var(--card); }
-.kit-menu [aria-current="page"] { font-weight: 700; color: var(--navy); background: var(--card); }
-.kit-menu [aria-disabled="true"] { color: var(--navy-deep); opacity: .45; cursor: not-allowed; }
 
 .kit-tabs { display: flex; gap: 28px; padding: 0 24px; background: var(--white); border-bottom: 1px solid var(--mist); }
 .kit-tab { display: inline-flex; align-items: center; min-height: 48px; padding: 0; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--slate); font: 15px/1.5 var(--sans); cursor: pointer; text-decoration: none; }
@@ -112,31 +105,11 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 120; max-width: calc(100% - 32px); padding: 12px 16px; background: var(--navy-deep); color: var(--white); font: 15px/1.5 var(--sans); }
 .toast.err { background: var(--white); color: var(--alert); border: 1px solid var(--alert); }
 
-.menu-btn { padding: 0; }
 .menu-bars, .menu-bars::before, .menu-bars::after { display: block; width: 20px; height: 2px; background: var(--white); }
 .menu-bars { position: relative; }
 .menu-bars::before, .menu-bars::after { content: ""; position: absolute; left: 0; }
 .menu-bars::before { top: -6px; } .menu-bars::after { top: 6px; }
-.head-menu { position: fixed; inset: 0; z-index: 90; }
-.head-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
-.head-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(320px, 86vw); display: flex; flex-direction: column; align-items: stretch; gap: 16px; padding: 76px 16px 24px; overflow-y: auto; background: #001A4A; color: #FFFFFF; border-left: 1px solid rgba(143, 168, 204, .45); animation: head-panel-in .16s ease-out; }
 @keyframes head-panel-in { from { transform: translateX(100%); } to { transform: none; } }
-@media (prefers-reduced-motion: reduce) { .head-panel { animation: none; } }
-.head-panel :focus-visible { outline: 2px solid #8FA8CC; outline-offset: 2px; }
-.head-panel .head-close { position: absolute; top: 16px; right: 16px; width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 24px; line-height: 1; }
-.head-panel .kit-staff { position: absolute; top: 16px; left: 16px; right: 72px; max-width: none; min-height: 44px; display: flex; align-items: center; font-size: 15px; font-weight: 700; white-space: normal; }
-.head-panel .kit-tool-wrap { display: block; position: static; }
-.head-panel .kit-tool-wrap > button { display: none; }
-.head-panel .kit-menu, .head-panel .kit-menu[hidden] { display: block; position: static; min-width: 0; margin: 0; background: transparent; color: #FFFFFF; border: 0; border-top: 1px solid rgba(143, 168, 204, .45); }
-.head-panel .kit-menu li { border-bottom: 1px solid rgba(143, 168, 204, .45); }
-.head-panel .kit-menu a, .head-panel .kit-menu span { min-height: 48px; padding: 0 4px; color: #FFFFFF; background: transparent; }
-.head-panel .kit-menu a:hover { background: #082966; }
-.head-panel .kit-menu [aria-current="page"] { color: #8FA8CC; background: transparent; font-weight: 700; }
-.head-panel .kit-menu [aria-disabled="true"] { color: #FFFFFF; opacity: .45; }
-.head-panel .kit-menu :focus-visible { outline-color: #8FA8CC; }
-.head-panel > .kit-hbtn:not(.head-close), .head-panel > .hbtn { width: 100%; justify-content: center; }
-.head-panel .kit-lang { display: flex; }
-.head-panel .kit-lang .kit-hbtn { flex: 1 1 0; }
 .top.phone { top: -56px; }
 .top.phone .kit-head { flex-wrap: nowrap; height: 56px; min-height: 56px; padding: 0 8px 0 16px; gap: 10px; }
 .top.phone .kit-tool { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -1579,12 +1552,6 @@ function kitToolHref(label, rest, base) {
 }
 
 
-const kitOpenMenus = [];
-
-function kitCloseMenus() {
-  for (const close of kitOpenMenus.slice()) close();
-}
-
 function kitGuardLink(a, beforeLeave) {
   if (typeof beforeLeave !== 'function') return a;
   a.addEventListener('click', e => {
@@ -1594,115 +1561,6 @@ function kitGuardLink(a, beforeLeave) {
     Promise.resolve(beforeLeave(href)).then(go => { if (go) window.location.assign(href); });
   });
   return a;
-}
-
-function kitToolsMenu(currentId, lang, opts) {
-  const beforeLeave = opts && opts.beforeLeave;
-  const ru = lang === 'ru';
-  const wrap = document.createElement('span');
-  wrap.className = 'kit-tool-wrap';
-  wrap.setAttribute('data-kit-menu', '');
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'kit-hbtn';
-  btn.textContent = ru ? 'Инструменты' : 'Tools';
-  btn.setAttribute('aria-expanded', 'false');
-  const list = document.createElement('ul');
-  list.className = 'kit-menu';
-  list.hidden = true;
-  const here = kitTool(currentId);
-  for (const t of kitTools()) {
-    const allowed = typeof kitHubAllowed !== 'function' || kitHubAllowed(t.id);
-    const isHere = here ? here.id === t.id : t.id === currentId;
-    if (!isHere && !allowed && t.no_right === 'hide') continue;
-    const li = document.createElement('li');
-    let item;
-    if (isHere) {
-      item = document.createElement('span');
-      item.setAttribute('aria-current', 'page');
-    } else if (!allowed) {
-      item = document.createElement('span');
-      item.setAttribute('aria-disabled', 'true');
-      item.title = ru ? 'Нет доступа' : 'No access';
-    } else {
-      item = document.createElement('a');
-      item.setAttribute('href', kitToolHref(t.id));
-      kitGuardLink(item, beforeLeave);
-    }
-    item.textContent = kitToolName(t.id, ru ? 'ru' : 'en');
-    li.appendChild(item);
-    list.appendChild(li);
-  }
-  function close(refocus) {
-    list.hidden = true;
-    btn.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('keydown', onKey);
-    document.removeEventListener('click', onDoc);
-    const i = kitOpenMenus.indexOf(close);
-    if (i >= 0) kitOpenMenus.splice(i, 1);
-    if (refocus === true && btn.isConnected) btn.focus();
-  }
-  function open() {
-    list.hidden = false;
-    btn.setAttribute('aria-expanded', 'true');
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('click', onDoc);
-    kitOpenMenus.push(close);
-  }
-  function onKey(e) { if (e.key === 'Escape') close(true); }
-  function onDoc(e) { if (!wrap.contains(e.target)) close(); }
-  btn.addEventListener('click', e => { e.stopPropagation(); if (list.hidden) open(); else close(); });
-  list.addEventListener('click', e => { if (e.target.closest && e.target.closest('a')) close(); });
-  wrap.addEventListener('focusout', e => {
-    if (!list.hidden && e.relatedTarget && !wrap.contains(e.relatedTarget)) close();
-  });
-  wrap.appendChild(btn);
-  wrap.appendChild(list);
-  return wrap;
-}
-
-function kitPhoneMenu(items, lang, onClose) {
-  const ru = lang === 'ru';
-  const wrap = document.createElement('div');
-  wrap.className = 'head-menu';
-  wrap.id = 'head-menu';
-  wrap.setAttribute('role', 'dialog');
-  wrap.setAttribute('aria-modal', 'true');
-  wrap.setAttribute('aria-label', ru ? 'Меню' : 'Menu');
-  const scrim = document.createElement('div');
-  scrim.className = 'head-scrim';
-  scrim.addEventListener('click', () => onClose());
-  const panel = document.createElement('div');
-  panel.className = 'head-panel';
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'kit-hbtn head-close';
-  close.id = 'head-close';
-  close.setAttribute('aria-label', ru ? 'Закрыть меню' : 'Close the menu');
-  close.textContent = '\u00D7';
-  close.addEventListener('click', e => { e.stopPropagation(); onClose(); });
-  panel.appendChild(close);
-  const add = kid => {
-    if (kid === null || kid === undefined || kid === false) return;
-    if (Array.isArray(kid)) { kid.forEach(add); return; }
-    panel.appendChild(kid);
-  };
-  add(items);
-  wrap.appendChild(scrim);
-  wrap.appendChild(panel);
-  wrap.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { e.preventDefault(); onClose(); return; }
-    if (e.key !== 'Tab') return;
-    const all = Array.from(panel.querySelectorAll('a[href], button, input, select, textarea, [tabindex]'))
-      .filter(n => !n.disabled && n.getAttribute('tabindex') !== '-1' && n.getClientRects().length > 0);
-    if (!all.length) { e.preventDefault(); return; }
-    const first = all[0], last = all[all.length - 1];
-    const inside = panel.contains(document.activeElement);
-    if (e.shiftKey && (document.activeElement === first || !inside)) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && (document.activeElement === last || !inside)) { e.preventDefault(); first.focus(); }
-  });
-  requestAnimationFrame(() => { if (close.isConnected) close.focus(); });
-  return wrap;
 }
 
 let kitDlgCurrent = null;

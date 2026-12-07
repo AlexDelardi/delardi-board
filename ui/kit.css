@@ -16,7 +16,6 @@ html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: #FFFFFF; color: var(--navy-deep); font: 15px/1.5 var(--sans); }
 :focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
 .kit-head :focus-visible { outline-color: #8FA8CC; }
-.kit-head .kit-menu :focus-visible { outline-color: #082966; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Header bar */
@@ -34,12 +33,6 @@ body { margin: 0; background: #FFFFFF; color: var(--navy-deep); font: 15px/1.5 v
 .kit-lang .kit-hbtn { padding: 0 12px; min-width: var(--tap); }
 .kit-lang .kit-hbtn + .kit-hbtn { border-left-width: 0; }
 .kit-lang .kit-hbtn[aria-pressed="true"], .kit-lang .kit-hbtn.on { background: var(--navy); border-color: var(--sky); font-weight: 700; }
-.kit-tool-wrap, [data-kit-menu] { position: relative; }
-.kit-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 60; min-width: 200px; margin: 0; padding: 0; list-style: none; background: var(--white); color: var(--navy-deep); border: 1px solid var(--mist); border-top: 2px solid var(--navy); }
-.kit-menu a, .kit-menu span { display: flex; align-items: center; min-height: var(--tap); padding: 0 16px; color: var(--navy-deep); text-decoration: none; font: 15px/1.5 var(--sans); }
-.kit-menu a:hover { background: var(--card); }
-.kit-menu [aria-current="page"] { font-weight: 700; color: var(--navy); background: var(--card); }
-.kit-menu [aria-disabled="true"] { color: var(--navy-deep); opacity: .45; cursor: not-allowed; }
 
 /* Tabs */
 .kit-tabs { display: flex; gap: 28px; padding: 0 24px; background: var(--white); border-bottom: 1px solid var(--mist); }
@@ -113,34 +106,13 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .toast.err { background: var(--white); color: var(--alert); border: 1px solid var(--alert); }
 
 /* ---- phone header (up to 599 px; guideline v2 section 4) ----
-   A tool adds .phone to its header.top and draws a .menu-btn in place of the bar's controls; kitPhoneMenu() (ui/tools.js)
-   builds .head-menu, the navy panel that slides in from the right over a scrim. The navy row scrolls away and the tabs stay pinned on one row that swipes sideways. */
-.menu-btn { padding: 0; }
+   A tool adds .phone to its .top on a phone: the navy row scrolls away and the tabs stay pinned on one row that swipes
+   sideways. The burger's lines and the menu's slide are the kit's bar and menu (below). */
 .menu-bars, .menu-bars::before, .menu-bars::after { display: block; width: 20px; height: 2px; background: var(--white); }
 .menu-bars { position: relative; }
 .menu-bars::before, .menu-bars::after { content: ""; position: absolute; left: 0; }
 .menu-bars::before { top: -6px; } .menu-bars::after { top: 6px; }
-.head-menu { position: fixed; inset: 0; z-index: 90; }
-.head-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
-.head-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(320px, 86vw); display: flex; flex-direction: column; align-items: stretch; gap: 16px; padding: 76px 16px 24px; overflow-y: auto; background: #001A4A; color: #FFFFFF; border-left: 1px solid rgba(143, 168, 204, .45); animation: head-panel-in .16s ease-out; }
 @keyframes head-panel-in { from { transform: translateX(100%); } to { transform: none; } }
-@media (prefers-reduced-motion: reduce) { .head-panel { animation: none; } }
-.head-panel :focus-visible { outline: 2px solid #8FA8CC; outline-offset: 2px; }
-.head-panel .head-close { position: absolute; top: 16px; right: 16px; width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 24px; line-height: 1; }
-.head-panel .kit-staff { position: absolute; top: 16px; left: 16px; right: 72px; max-width: none; min-height: 44px; display: flex; align-items: center; font-size: 15px; font-weight: 700; white-space: normal; }
-/* the tools are a plain list here: no second tap */
-.head-panel .kit-tool-wrap { display: block; position: static; }
-.head-panel .kit-tool-wrap > button { display: none; }
-.head-panel .kit-menu, .head-panel .kit-menu[hidden] { display: block; position: static; min-width: 0; margin: 0; background: transparent; color: #FFFFFF; border: 0; border-top: 1px solid rgba(143, 168, 204, .45); }
-.head-panel .kit-menu li { border-bottom: 1px solid rgba(143, 168, 204, .45); }
-.head-panel .kit-menu a, .head-panel .kit-menu span { min-height: 48px; padding: 0 4px; color: #FFFFFF; background: transparent; }
-.head-panel .kit-menu a:hover { background: #082966; }
-.head-panel .kit-menu [aria-current="page"] { color: #8FA8CC; background: transparent; font-weight: 700; }
-.head-panel .kit-menu [aria-disabled="true"] { color: #FFFFFF; opacity: .45; }
-.head-panel .kit-menu :focus-visible { outline-color: #8FA8CC; }
-.head-panel > .kit-hbtn:not(.head-close), .head-panel > .hbtn { width: 100%; justify-content: center; }
-.head-panel .kit-lang { display: flex; }
-.head-panel .kit-lang .kit-hbtn { flex: 1 1 0; }
 .top.phone { top: -56px; }
 .top.phone .kit-head { flex-wrap: nowrap; height: 56px; min-height: 56px; padding: 0 8px 0 16px; gap: 10px; }
 .top.phone .kit-tool { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
