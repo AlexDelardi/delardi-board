@@ -1680,6 +1680,7 @@ function renderDrawer() {
 }
 // Keep keyboard focus inside the open card.
 document.addEventListener("keydown", (e) => {
+  if (document.querySelector("#kit-menu")) return;   // the kit's menu is open over it: its keys are the menu's
   if (e.key === "Escape" && S.navOpen) { e.preventDefault(); closeNav(); return; }
   if (e.key === "Escape" && S.cardId) {
     e.preventDefault();

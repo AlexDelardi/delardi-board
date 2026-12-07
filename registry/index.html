@@ -2966,7 +2966,7 @@ function renderAddClient() {
   if (keep) { const n = $("#" + keep); if (n) { n.focus(); if (pos !== null) { try { n.setSelectionRange(pos, pos); } catch (x) { } } } }
 }
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.add && !S.addBusy) { e.preventDefault(); e.stopImmediatePropagation(); closeAddClient(); }
+  if (e.key === "Escape" && S.add && !S.addBusy && !document.querySelector("#kit-menu")) { e.preventDefault(); e.stopImmediatePropagation(); closeAddClient(); }
 }, true);
 
 function addClientButton(compact) {
@@ -3179,7 +3179,7 @@ function renderClientPanel() {
   if (focused) { const n = $("#client-q"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } }
 }
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.cp && !S.add && !$("#confirm-dialog")) { e.preventDefault(); closeClientPanel(); }
+  if (e.key === "Escape" && S.cp && !S.add && !$("#confirm-dialog") && !document.querySelector("#kit-menu")) { e.preventDefault(); closeClientPanel(); }
 });
 
 Object.assign(RU, {

@@ -152,6 +152,10 @@ async function shot(page, name, full) {
     await page.fill("#p-role", "Other"); await page.click("#panel-save");
     await page.waitForSelector("#panel-err:not([hidden])");
     check("panel: a failed save says so and keeps what was typed", (await page.textContent("#panel-err")) === "Something went wrong on the server." && (await page.inputValue("#p-role")) === "Other" && person("Nina New").role === "Senior Sales Rep");
+    // with the kit's menu open over it, Escape closes the menu only
+    await page.evaluate(() => kitShellOpen()); await page.waitForSelector("#kit-menu");
+    await page.keyboard.press("Escape");
+    check("panel: Escape with the kit menu open closes the menu, not the panel", !(await page.$("#kit-menu")) && !!(await page.$("#person-panel")));
     await page.keyboard.press("Escape");
     check("panel: Escape closes it", !(await page.$("#person-panel")));
 

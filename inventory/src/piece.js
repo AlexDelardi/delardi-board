@@ -575,5 +575,5 @@ async function submitForm() {
 }
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.pc && !$("#confirm-dialog")) { e.preventDefault(); userClose(); }
+  if (e.key === "Escape" && S.pc && !$("#confirm-dialog") && !document.querySelector("#kit-menu")) { e.preventDefault(); userClose(); }
 });

@@ -220,6 +220,9 @@ async function openMenu(page) {
     await page.click(".pills .chip:has-text('Men'):not(:has-text('Women'))"); await page.waitForFunction(() => !location.hash.includes("gender") && document.querySelectorAll(".pills .chip").length === 3);
     ok(await count(page, ".pills .chip") === 3, "a pill takes its filter off");
     await page.click(".listbar .btn:has-text('Filters')");
+    await page.evaluate(() => kitShellOpen()); await page.waitForSelector("#kit-menu");
+    await page.keyboard.press("Escape");
+    ok(!(await page.$("#kit-menu")) && await page.isVisible(".sheet"), "Escape with the kit menu open closes the menu, not the filters");
     await page.keyboard.press("Escape");
     ok(!(await page.isVisible(".sheet")), "Escape closes the filters");
 

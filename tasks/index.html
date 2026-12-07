@@ -892,7 +892,7 @@ async function closePanel(force) {
   const w = $("#task-panel"); if (w) w.remove();
   if (!S.locked) renderAll();
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !$("#confirm-dialog")) { e.preventDefault(); closePanel(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !$("#confirm-dialog") && !document.querySelector("#kit-menu")) { e.preventDefault(); closePanel(); } });
 function renderPanel() {
   const old = $("#task-panel");
   const scroll = old ? (old.querySelector(".panel") || {}).scrollTop || 0 : 0;

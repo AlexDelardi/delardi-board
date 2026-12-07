@@ -538,7 +538,7 @@ function renderPanel() {
   document.body.appendChild(host);
   if (adding && !touchDevice()) setTimeout(() => { const n = $("#p-name"); if (n && !n.value) n.focus(); }, 30);
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !$("#confirm-dialog") && !$("#code-dialog")) closePanel(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !$("#confirm-dialog") && !$("#code-dialog") && !document.querySelector("#kit-menu")) closePanel(); });
 function panelFail(P, e) { if (S.panel !== P) return; P.busy = false; P.err = e.message; renderPanel(); }
 async function savePerson() {
   const P = S.panel;

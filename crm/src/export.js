@@ -183,7 +183,7 @@ function renderExport() {
 }
 // Escape closes it, like every other overlay, unless a file is being made.
 document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape" && S.exp && !S.exp.busy) { ev.stopPropagation(); closeExport(); }
+  if (ev.key === "Escape" && S.exp && !S.exp.busy && !document.querySelector("#kit-menu")) { ev.stopPropagation(); closeExport(); }
 }, true);
 
 function exportButton(compact) {

@@ -180,7 +180,7 @@ function renderReport() {
   layer.append(el("div", { class: "sheet-scrim", onclick: closeReport }), form);
   if (!R.sending && !R.error) setTimeout(() => { const t = $("#rep-msg"); if (t && document.activeElement !== t) t.focus(); }, 60);
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.report && !S.report.sending) closeReport(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.report && !S.report.sending && !document.querySelector("#kit-menu")) closeReport(); });
 
 /* ----------------------------------------------------- the owner's review */
 async function loadReports(status) {

@@ -2915,6 +2915,7 @@ function renderDrawer() {
   else if (!d.contains(document.activeElement)) close.focus();
 }
 document.addEventListener("keydown", (e) => {
+  if (document.querySelector("#kit-menu")) return;
   if (e.key === "Escape" && S.navOpen) { e.preventDefault(); closeNav(); return; }
   if (e.key === "Escape" && S.cardId) {
     e.preventDefault();
@@ -6838,7 +6839,7 @@ function listParamsX(f, p) {
   return p;
 }
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.filtersOpen && !S.cardId && !S.add && !S.exp) {
+  if (e.key === "Escape" && S.filtersOpen && !S.cardId && !S.add && !S.exp && !document.querySelector("#kit-menu")) {
     const btn = document.querySelector(".filters-toggle");
     toggleFilters(false);
     if (btn) btn.focus();
@@ -7069,7 +7070,7 @@ document.addEventListener("mousedown", (e) => {
   closeFacet(true);
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.facet) { e.preventDefault(); e.stopImmediatePropagation(); closeFacet(); }
+  if (e.key === "Escape" && S.facet && !document.querySelector("#kit-menu")) { e.preventDefault(); e.stopImmediatePropagation(); closeFacet(); }
 }, true);
 window.addEventListener("resize", () => { if (S.facet) closeFacet(true); });
 
@@ -7311,7 +7312,7 @@ function renderAddClient() {
   if (keep) { const n = $("#" + keep); if (n) { n.focus(); if (pos !== null) { try { n.setSelectionRange(pos, pos); } catch (x) { } } } }
 }
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.add && !S.addBusy) { e.preventDefault(); e.stopImmediatePropagation(); closeAddClient(); }
+  if (e.key === "Escape" && S.add && !S.addBusy && !document.querySelector("#kit-menu")) { e.preventDefault(); e.stopImmediatePropagation(); closeAddClient(); }
 }, true);
 
 function addClientButton(compact) {
@@ -7738,7 +7739,7 @@ function renderExport() {
   ]));
 }
 document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape" && S.exp && !S.exp.busy) { ev.stopPropagation(); closeExport(); }
+  if (ev.key === "Escape" && S.exp && !S.exp.busy && !document.querySelector("#kit-menu")) { ev.stopPropagation(); closeExport(); }
 }, true);
 
 function exportButton(compact) {

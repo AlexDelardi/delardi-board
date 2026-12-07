@@ -1053,7 +1053,7 @@ function renderSheet() {
   ]);
   layer.append(el("div", { class: "sheet-scrim", onclick: () => closeSheet() }), sheet);
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sheet) closeSheet(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sheet && !document.querySelector("#kit-menu")) closeSheet(); });
 
 /* -------------------------------------------------------------------- gate */
 // A locked page hands over to the home page's sign-in (ui/hub.js). The tool has no passcode of its own.
