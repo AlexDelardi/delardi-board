@@ -1,7 +1,7 @@
 -- Rollback of 20261214_tool_1_registry: puts the five functions back as their latest migrations had them, converts the
 -- three new labels in the log back to the old ones, and drops the registry. One transaction.
--- Run it before anything that reads hub_registry() or tool_id() is rolled forward again.
--- Run it last: tool_2_news_rollback.sql goes first (the announcements use tool_id() and hub_tools).
+-- Run it last: tool_2_news_rollback.sql goes first (the announcements use tool_id() and hub_tools), and the code that
+-- reads hub_registry() or tool_id() is already rolled back by then.
 -- Order of going back for this change: revert the merge (pages); deploy the previous hub-api; run tool_2_news_rollback.sql;
 -- run tool_1_registry_rollback.sql. The database rollbacks come last because the new hub-api reads hub_registry() and the
 -- new pages send the new labels.

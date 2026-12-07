@@ -52,13 +52,15 @@ Two migrations, applied to production in this order, each pasted as one transact
 
 The second depends on the first (`app_news_check` calls `tool_id()` and `news_unseen` uses `hub_tools`): apply the registry migration first, then the news migration; roll back in the reverse order (`rollback/tool_2_news_rollback.sql`, then `rollback/tool_1_registry_rollback.sql`). After both, reload the REST schema (`notify pgrst, 'reload schema';`), then run the check below.
 
+The change goes live in this order: (1) the database (the two migrations, then the read-only check below); (2) the merge (pages); (3) deploy `hub-api` (`py deploy/deploy.py hub-api`), straight after the merge, in the same sitting; (4) the first announcement. Between the merge and the `hub-api` deploy (a few minutes), opening the three renamed tools is not written to the sign-in log, because the old service does not know the new labels; sign-in and every tool work normally. `access-api` is not deployed for this change.
+
 The check (read-only; one row, nothing sensitive). Print the statement with the registry file embedded, from the repository root:
 
 ```
 python3 ui/inline_registry.py --production-check
 ```
 
-Paste the output into the SQL editor and run it. Expected row: `7 | 0 | 0 | 0 | 0 | 0 | true`. The columns:
+Print it from a checkout that has this change (before the merge: the branch `wave2-slice1`), because the registry file embedded in it must be the new one. Paste the output into the SQL editor and run it. Expected row: `7 | 0 | 0 | 0 | 0 | 0 | true`. The columns:
 
 - `registry_rows` — the active rows of `app_tools`.
 - `old_labels_left` — rows still carrying one of the old labels `sales`, `stock`, `perf`, in both places the migration converts: the sign-in log and the sessions' last tool. A session opened between the migration's two conversion statements could in principle keep an old label for up to 8 hours; in practice the count is 0.
@@ -68,7 +70,7 @@ Paste the output into the SQL editor and run it. Expected row: `7 | 0 | 0 | 0 | 
 
 Running `python3 ui/inline_registry.py` with no option does what it always did (writes the forwarding pages).
 
-Going back (this change): in this order, (1) revert the merge (pages); (2) deploy the previous `hub-api`; (3) run `rollback/tool_2_news_rollback.sql`; (4) run `rollback/tool_1_registry_rollback.sql`. The order matters: the new `hub-api` reads `hub_registry()` and the new pages send the new labels, so the database rollback comes last; rolled back earlier, the live code would call functions that are gone or send labels the old functions refuse.
+Going back (this change): in this order, (1) revert the merge (pages); (2) deploy the previous `hub-api`; (3) run `rollback/tool_2_news_rollback.sql`; (4) run `rollback/tool_1_registry_rollback.sql`. The order matters: the new `hub-api` reads `hub_registry()` and the new pages send the new labels, so the database rollback comes last; rolled back earlier, the live code would call functions that are gone or send labels the old functions refuse. After the rollbacks, reload the REST schema too (`notify pgrst, 'reload schema';`).
 
 ## Housekeeping (December 2026)
 
