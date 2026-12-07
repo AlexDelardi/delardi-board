@@ -15,7 +15,7 @@ const TYPES = { ".html": "text/html", ".webp": "image/webp", ".svg": "image/svg+
 
 function world() {
   return { codes: { boss: "Tessa Boss", rep: "Rita Rep" }, tools: { "Tessa Boss": Object.assign({}, ALL), "Rita Rep": Object.assign({}, REP) }, sessions: {}, calls: [], toolCalls: [],
-    hubDown: false, news: null, registry: null, seen: [], seenStatus: 200, seenDelay: 0, toolStatus: 401, toolDelay: 0, n: 0, touchStatus: 0, unread: 0, deviceBack: null };
+    hubDown: false, news: null, registry: null, seen: [], seenStatus: 200, seenFirstStatus: 0, seenDelay: 0, toolStatus: 401, toolDelay: 0, n: 0, touchStatus: 0, unread: 0, deviceBack: null };
 }
 function hub(w, body) {
   w.calls.push(body);
@@ -41,7 +41,8 @@ function hub(w, body) {
     // the service's rule: ids is an array of at most 20 positive whole numbers
     const ids = body.ids;
     if (!Array.isArray(ids) || ids.length > 20 || !ids.every((n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0)) return [400, { error: "ids must be a list of at most 20 positive whole numbers." }];
-    w.seen.push(ids); return w.seenStatus === 200 ? [200, { ok: true }] : [w.seenStatus, { error: "stand-in failure" }]; }
+    w.seen.push(ids); if (w.seenFirstStatus && w.seen.length === 1) return [w.seenFirstStatus, { error: "stand-in failure" }];
+    return w.seenStatus === 200 ? [200, { ok: true }] : [w.seenStatus, { error: "stand-in failure" }]; }
   if (body.action === "open") return [200, { ok: true, allowed: !!w.tools[s][body.tool] }];
   if (body.action === "touch") return [200, { ok: true }];
   return [400, { error: "Unknown action" }];
@@ -359,6 +360,29 @@ const dir = (id) => DIR[id] || id;
       check("news: two in one dialog, oldest first, each with its own title and body", order.join() === "Zz oldest/body one,Zz newest/body two" && (await page.$$('[role="dialog"]')).length === 1, order);
       await Promise.all([page.waitForURL(BASE + "tasks/"), page.click('[role="dialog"] button')]);
       check("news: one seen carries both ids", w.seen.length === 1 && w.seen[0].join() === "1,2", w.seen);
+      await ctx.close();
+    }
+    // more announcements than the service takes in one request: acknowledged in batches of at most 20, one after another
+    {
+      const w = world(); w.news = Array.from({ length: 45 }, (_, i) => mk(i + 1, "Zz item " + (i + 1), "text")); w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "?next=crm");
+      await page.waitForSelector('[role="dialog"]');
+      await Promise.all([page.waitForURL(BASE + "crm/", { timeout: 6000 }), page.click('[role="dialog"] button')]);
+      await page.waitForTimeout(300);
+      const all = [].concat(...w.seen).sort((a, b) => a - b);
+      check("news: 45 announcements are acknowledged in three requests of 20, 20 and 5", w.seen.length === 3 && w.seen.map((x) => x.length).join() === "20,20,5" && Math.max(...w.seen.map((x) => x.length)) <= 20, w.seen.map((x) => x.length));
+      check("news: every one of the 45 ids is acknowledged exactly once", all.length === 45 && all.every((n, i) => n === i + 1), all);
+      check("news: batches carry the session's token", w.calls.filter((c) => c.action === "seen").length === 3 && w.calls.filter((c) => c.action === "seen").every((c) => c.token));
+      await ctx.close();
+    }
+    // the first batch fails: the others are still sent and the person still goes on
+    {
+      const w = world(); w.news = Array.from({ length: 45 }, (_, i) => mk(i + 1, "Zz item " + (i + 1), "text")); w.toolDelay = 1500; w.seenFirstStatus = 400;
+      const { ctx, page } = await start(w, "?next=crm");
+      await page.waitForSelector('[role="dialog"]');
+      await Promise.all([page.waitForURL(BASE + "crm/", { timeout: 6000 }), page.click('[role="dialog"] button')]);
+      await page.waitForTimeout(300);
+      check("news: a failed first batch does not stop the other batches or the person", w.seen.length === 3 && w.seen.map((x) => x.length).join() === "20,20,5", w.seen.map((x) => x.length));
       await ctx.close();
     }
     // a failing seen does not stop the person; a slow one is not waited for beyond 3 seconds

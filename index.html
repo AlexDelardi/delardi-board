@@ -929,8 +929,8 @@ function seasonMarkEl(kind) {
 
   /* ------------------------------------------------------------ what's new
      The announcements the sign-in service brings (news, oldest first), in one dialog before the person goes on. Their
-     text reaches the page with textContent only. Closing it (the button or Escape) counts as seen: one "seen" call with
-     every id shown, and the person goes on when it has answered, failed, or 3 seconds have passed. */
+     text reaches the page with textContent only. Closing it (the button or Escape) counts as seen: "seen" calls with
+     every id shown (at most 20 per call, one after another), and the person goes on when they have answered, failed, or 3 seconds have passed. */
   var dlg = null;   // { back, ids, onDone, key, restore } while the dialog is open
   function newsOf(s) {
     var out = [];
@@ -952,7 +952,14 @@ function seasonMarkEl(kind) {
     if (!seen) return;
     var finished = false, go = function () { if (finished) return; finished = true; d.onDone(); };
     setTimeout(go, 3000);
-    kitHubCall("seen", { token: d.token, ids: d.ids }).then(go, go);
+    // The service takes at most 20 ids per call: batches of 20, one after another; a failed batch does not stop the rest.
+    var batches = [];
+    for (var i = 0; i < d.ids.length; i += 20) batches.push(d.ids.slice(i, i + 20));
+    var next = function () {
+      if (!batches.length) { go(); return; }
+      kitHubCall("seen", { token: d.token, ids: batches.shift() }).then(next, next);
+    };
+    next();
   }
   function showNews(items, onDone) {
     var lang = currentLang(), t = T[lang];
