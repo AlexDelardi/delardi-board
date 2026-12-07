@@ -236,6 +236,6 @@ document.addEventListener("mousedown", (e) => {
   closeFacet(true);
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.facet) { e.preventDefault(); e.stopImmediatePropagation(); closeFacet(); }
+  if (e.key === "Escape" && S.facet && !document.querySelector("#kit-menu")) { e.preventDefault(); e.stopImmediatePropagation(); closeFacet(); }
 }, true);
 window.addEventListener("resize", () => { if (S.facet) closeFacet(true); });

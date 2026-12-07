@@ -1,10 +1,10 @@
 # Delardi UI kit
 
-One shared stylesheet (`kit.css`) and tool switcher (`tools.js`) that every in-store tool inlines. Palette only (navy, navy-deep, slate, sky, mist, card, white, alert), radius 0, no shadows, no dark mode. Registry (`registry/`) and Inventory (`inventory/`) are on the kit; the others follow. Check: `node qa/kit.cjs` (`KIT_ONLY=1` skips the tool pages).
+One shared stylesheet (`kit.css`), top bar and menu (`shell.js`) and dialog (`dialog.js`) that every in-store tool inlines. Palette only (navy, navy-deep, slate, sky, mist, card, white, alert), radius 0, no shadows, no dark mode. Every tool and the home page are on the kit. Check: `node qa/kit.cjs` (`KIT_ONLY=1` skips the tool pages).
 
 ## Classes
 
-- `.kit-head` header bar (wordmark 18 px high); inside: `.kit-brand`, `.kit-staff` (signed-in name, white 14 px, truncated with an ellipsis past 200 px), `.kit-rule`, `.kit-tool`, `.kit-spacer`, `.kit-hbtn` (header button), `.kit-lang` (EN/RU pair, active half `[aria-pressed="true"]` or `.on`), `.kit-tool-wrap` (wrapper of the switcher), `.kit-menu` (Tools dropdown).
+- `.kit-head` header bar (wordmark 18 px high); inside: `.kit-brand`, `.kit-staff` (signed-in name, white 14 px, truncated with an ellipsis past 200 px), `.kit-rule`, `.kit-tool`, `.kit-spacer`, `.kit-hbtn` (header button), `.kit-lang` (EN/RU pair, active half `[aria-pressed="true"]` or `.on`), `.kit-burger` (the menu button); the menu is `.kit-shell-menu` / `.kit-shell-panel` (see "The top bar, the menu and the dialog").
 - `.kit-tabs` / `.kit-tab` tab row (tabs 48 px high, 28 px apart); active tab `[aria-current="page"]`.
 - `.btn` with `.primary`, `.quiet`, `.danger`, `.big`.
 - `input`, `select`, `textarea` styled by element; `[aria-invalid="true"]` for errors; `.lbl` field label.
@@ -21,17 +21,15 @@ Legacy variables `--muted`, `--page`, `--surface-2` (and the other aliases) are 
 
 ## Stacking order
 
-Lowest to highest: header `.kit-head` (50), its menu (60), `.panel-wrap` (100), `.modal-wrap` (110), `.toast` (120). The kit sets these, so a new tool needs no z-index overrides: a toast shows above any open panel or dialog. A tool that adds its own layers keeps to this order.
+Lowest to highest: header `.kit-head` (50), its menu (60), the burger menu `.kit-shell-menu` (90), `.panel-wrap` (100), `.modal-wrap` and `.kit-dlg-wrap` (110), `.toast` (120). The kit sets these, so a new tool needs no z-index overrides: a toast shows above any open panel or dialog. A tool that adds its own layers keeps to this order.
 
 ## JS
 
-The tools come from the registry (see below), not from a list in `tools.js`. `kitToolsMenu(currentLabel, lang, opts)` (the tool's id or an older label) lists `kitTools()` by short name and returns an element (`data-kit-menu`) holding a "Tools" / "Инструменты" button and a `.kit-menu` list; the current tool is shown as `aria-current="page"` and is not a link; a tool the person may not open is greyed (`aria-disabled`, not a link), or left out when its `no_right` is `hide`. Escape and an outside click close it. A tool calls `kitCloseMenus()` on lock (closes every open kit menu and removes its document listeners) and then removes the element. The menu is a plain disclosure (`aria-expanded`, a list of links) and also closes when focus leaves it.
-
-Leaving the page can ask first. `opts.beforeLeave(href)` (optional) returns a Promise: `true` follows the link, `false` stays. The menu calls it before any tool link is followed; `kitGuardLink(a, beforeLeave)` does the same for any other link (the `.kit-brand` wordmark). A modified click (Ctrl/Cmd, a new tab) is left alone. The kit does not know what a tool keeps on screen: the tool decides. Registry asks with its confirm dialog when the sale on screen has lines ("Leave the till?" / «Уйти из кассы?»).
+The tools come from the registry (see below); the list of them is in the kit's menu (`shell.js`, below). The old Tools drop-down (`kitToolsMenu`, `kitCloseMenus`) and phone menu (`kitPhoneMenu`) are gone. `tools.js` keeps `kitGuardLink(a, beforeLeave)`: `beforeLeave(href)` returns a Promise (`true` follows the link, `false` stays); a modified click (Ctrl/Cmd, a new tab) is left alone. The kit's bar and menu ask the same `beforeLeave` before the wordmark, a tool, a section or Lock. The kit does not know what a tool keeps on screen: the tool decides. Registry asks with its confirm dialog when the sale on screen has lines ("Leave the till?" / «Уйти из кассы?»).
 
 ## Adopting the kit in a second tool
 
-- **Lock:** on lock the tool calls `kitCloseMenus()` and removes its own `.panel-wrap` and `.modal-wrap` elements (the kit does not know which are open), then hands over to the home page's sign-in (`kitHubGate`; the tools have no lock card of their own). Make the page behind the card `inert` while locked so Tab cannot reach the header, and clear it on unlock.
+- **Lock:** on lock the tool calls `kitMenuClose()` and removes its own `.panel-wrap` and `.modal-wrap` elements (the kit does not know which are open), then hands over to the home page's sign-in (`kitHubGate`; the tools have no lock card of their own). Make the page behind the card `inert` while locked so Tab cannot reach the header, and clear it on unlock.
 - **Wordmark:** `.kit-brand` holds the vector wordmark `brand/wordmark_white.svg` (DELARDI alone, cut from the agency master `Delardi_logo_white.pdf`, not recoloured), inlined as a data URI by the tool's `build.py`, 18 px high, linking to the landing page (`../`). The PNG with "WATCHES & JEWELRY" is unreadable at header size — do not use it there.
 - **No machine translation:** put `translate="no"` on `<html>` and `<meta name="google" content="notranslate">` in the head. The tools have their own EN/RU; a browser translating the page turns "EN" into "IN" and regroups money as "25,290,750".
 - **Global rules:** the kit styles elements, not only classes: `* { border-radius: 0 }`, `input, select, textarea { width: 100%; min-height: 44px }` and the `body` font. An existing form will change: inline fields and narrow selects need a `width` of their own, checkboxes and radios are reset to 20 px.
@@ -43,7 +41,7 @@ A real .xlsx (a stored ZIP of six small XML parts, no library), for a tool that 
 
 ## Inlining from a `build.py`
 
-Replace the `/*__KIT_CSS__*/` marker in the template's `<style>` with the contents of `ui/kit.css`, and prepend `ui/hub.js`, then `registry_js()` from `ui/inline_registry.py` (the tool list), then `ui/tools.js` to the tool's JS modules; a tool that exports to Excel also inlines `ui/xlsx.js` (required: fail the build if it is missing).
+Replace the `/*__KIT_CSS__*/` marker in the template's `<style>` with the contents of `ui/kit.css`, and prepend `ui/hub.js`, then `registry_js()` from `ui/inline_registry.py` (the tool list), then `ui/tools.js` to the tool's JS modules; a tool that exports to Excel also inlines `ui/xlsx.js` (required: fail the build if it is missing). A tool on the shared bar also inlines `ui/dialog.js` and `ui/shell.js` after `tools.js`, and replaces `__WORDMARK__` in the script as well as in the template (`shell.js` holds the wordmark as `KIT_WORDMARK = '__WORDMARK__'`; left unreplaced, the bar shows the word instead).
 
 ## Not yet
 
@@ -51,7 +49,7 @@ The Evolventa font is not embedded; the stack falls back to Segoe UI on Windows 
 
 ## The single sign-in (`hub.js`)
 
-One passcode on the home page gives one session that every tool's API accepts (`home/api/index.ts`, deployed as `hub-api`; database side `db/migrations/20261125_hub_1_single_login.sql`). `ui/hub.js` is inlined into every tool, before `tools.js`, and into the home page (`python3 ui/inline_hub.py`).
+One passcode on the home page gives one session that every tool's API accepts (`home/api/index.ts`, deployed as `hub-api`; database side `db/migrations/20261125_hub_1_single_login.sql`). `ui/hub.js` is inlined into every tool, before `tools.js`, and into the home page (built by `python3 home/src/build.py`, like the tools).
 
 - A tool calls `kitHubAdopt(tool, SESSION_KEY, opts)` where it restores its session, and `kitHubGate(tool)` where the tool is locked. With no shared session the page goes to the home page (`../?next=<tool>#at=<address hash>`: the place travels in the fragment, never in the query, because the web host logs query strings and the hash can hold a client id) and comes back to that place after the sign-in (the home page follows `at` only when it starts with `#` and is under 200 characters). A tool calls `kitHubNoPlace()` where its Lock button is pressed: a deliberate Lock carries no place.
 - While the person works, `kitHubActive()` sends hub-api `touch` ("still here") at most once every 5 minutes per browser (the last time is in memory and in `localStorage`, `delardi_last_touch`). Only a 401 ends the session; no connection, 400 (an older service), 403, 429 and 5xx change nothing.
@@ -64,7 +62,7 @@ One passcode on the home page gives one session that every tool's API accepts (`
 
 The database's tool table is the master of which tools exist, their names and descriptions. `hub_registry()` returns it (an ordered array: `{ id, aliases, name{en,ru}, short{en,ru}, desc{en,ru}, art, no_right }`), and the sign-in service sends it as `registry` in its `unlock` and `me` answers. `hub.js` keeps it in the stored session (`{ token, name, expires_at, tools, registry }`; `kitHubWrite` keeps the stored one when the new session carries none).
 
-`ui/registry.js` is inlined after `hub.js` and before `tools.js` (every `build.py` calls `registry_js()` from `ui/inline_registry.py`; `python3 ui/inline_hub.py` does the same for the home page). It holds a built-in copy of the list, put in where the marker `/*__KIT_REGISTRY__*/[]` stands from `ui/registry.json`, which must equal `hub_registry()` exactly (`qa/registry-parity.sh` checks it against the local database; after changing the table, copy the new answer into `ui/registry.json` and rebuild every page).
+`ui/registry.js` is inlined after `hub.js` and before `tools.js` (every `build.py` calls `registry_js()` from `ui/inline_registry.py`; `home/src/build.py` does the same for the home page). It holds a built-in copy of the list, put in where the marker `/*__KIT_REGISTRY__*/[]` stands from `ui/registry.json`, which must equal `hub_registry()` exactly (`qa/registry-parity.sh` checks it against the local database; after changing the table, copy the new answer into `ui/registry.json` and rebuild every page).
 
 - `kitTools()`: the list stored with the session when it is a non-empty array, else the built-in copy. A tool added in the database shows in every menu without a rebuild, once the person signs in again.
 - `kitTool(label)`: the entry whose id or alias is `label`, or `null`. `kitToolName(label, lang, full)`: short name (full name when `full`) in `'en'` / `'ru'`; the label itself when unknown. `kitToolHref(label, rest, base)`: `base + id + '/' + (rest || '')`, `base` default `'../'`; `null` when unknown.
@@ -86,3 +84,27 @@ Dropping or retyping a rights column of `board_users` that a row of `app_tools` 
 For a rename, move the tool's folder with `git mv` and put the old label into the entry's `aliases` (in the row and in `registry.json`); `python3 ui/inline_registry.py` then writes a forwarding page into the old folder, so old bookmarks keep working.
 
 Then check: `python3 ui/inline_registry.py`, `qa/registry-parity.sh` and `python3 qa/check-builds.py` (it fails if a forwarding page is out of date).
+
+## The top bar, the menu and the dialog (`shell.js`, `dialog.js`)
+
+One bar, one burger menu and one dialog for every page, built by the kit; a tool hands over only what is its own. See them on the examples page `ui/examples/shell.html` (built by `python3 ui/build_examples.py`, invented data, not a tool; `?lang=ru`, `?mode=signedout` or `client`, `?menu=open`, `?news=open`, `?help=open`). Check: `node qa/shell.cjs` (360, 390, 768, 1024 and 1280 px, English and Russian). Screenshots for review go to `ui/examples/shots/` (git-ignored).
+
+**`kitHeader(opts) → header.kit-head.kit-bar`**, called each time the tool draws its bar:
+
+- `tool`: the tool's id (or an older label); `null` with `title: { en, ru }` on the home page. `lang`: `'en'` or `'ru'`.
+- `person`: the person's label (`null` for none); `personNote`: one line under it in the menu (for example "can edit").
+- `sections`: `[{ label, href, current }]`, the same links as the tool's tabs (the tabs stay under the bar).
+- `switches()`: returns the tool's own bar controls (`Node[]`); called once for the bar and once for the menu, so it must build new nodes each time. They show in the bar from 600 px and in the menu on a phone.
+- `onLang(lang)`: the tool changes its language and draws its bar again. `onLock()`: the tool locks (and calls `kitMenuClose()`).
+- `beforeLeave(href)` (optional): `true` / `false` or a Promise of it, asked before the wordmark, a tool, a section or Lock (Lock asks with no address). A modified click (a new tab) is left alone.
+- `titleHref` (optional): the name beside the wordmark is a link to the tool's own start (the Catalogue: `#/`); in the normal bar only.
+- `mode`: `'normal'` (default); `'signedout'`: wordmark, title and language only; `'client'`: the wordmark as a plain image (no link), title, language and `leaveClientLabel` as a button calling `onLeaveClient()`; no burger, no link at all. On a phone the client bar drops the title and shows `leaveClientShort` (when given; the Catalogue: "Leave" / «Выйти») so the way out reads in full at 360 px; the button's name (`aria-label`) is `leaveClientLabel` at every width.
+
+What the bar holds: on a phone (to 599 px) the wordmark, the short name and the burger; from 600 px the wordmark, a rule, the full name, the switches, the person's label (from 900 px), Lock and the burger. One 56 px row; names are cut with an ellipsis.
+
+The menu is a navy panel from the right (320 px or 86% of the width) over a 40% navy scrim, on every size: the person and the note with a close button; Tools (from the registry, short names, the current one marked `aria-current`, no right: greyed and not a link, `no_right: "hide"`: left out); This tool (the sections); the switches (phone only); EN / RU; What's new; Help; Lock. A choice, Escape, the close button and a tap beside the panel close it and return focus to the burger; Tab stays inside. The kit keeps the open state and the panel (`#kit-menu`, in `document.body`), so a tool that draws its bar again while the menu is open (a language change, a timed refresh) keeps one panel, open, at the same scroll position, with focus on the same control: the one with focus, or else the one touched last (a tap in iPad Safari does not move focus to a button). The language buttons and the switches leave the menu open. `kitMenuClose()` closes it (a tool calls it on lock).
+
+What's new asks hub-api `news` with the session's token and shows the list with `kitNewsBody(items, lang)` (newest first; title, date as `16 Nov 2026` / `16 ноя 2026`, text with its line breaks, text only): an empty list says "Nothing new yet.", a refusal or no answer "Could not load. Try again later.". Help says the questions and answers are being prepared.
+
+**`kitDialog({ title, body, actions, onClose, lang }) → { el, close() }`**: centred, 480 px, a full-width sheet from the bottom at 720 px and under; navy 2 px top rule, 40% navy scrim, Palatino title. `actions`: `[{ label, primary, danger, onClick }]`; a button closes the dialog after its `onClick` unless that returns `false`; with no `actions`, one primary Close. Focus goes to the primary action and stays inside; Escape and the scrim close; focus returns to what had it; the page behind is `inert` and `aria-hidden`. One at a time: a second dialog closes the first (its `onClose` is called).
+

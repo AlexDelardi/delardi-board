@@ -45,14 +45,15 @@ The ten edge functions all have their source here, and are deployed with `deploy
 
 ## Registry of tools (December 2026)
 
-Two migrations, applied to production in this order, each pasted as one transaction (`begin; … commit;`) like the earlier ones. Each starts with `set local lock_timeout = '5s'`, is safe to run twice, and creates everything closed to `anon`, `authenticated` and `PUBLIC`. Each has a rollback file in `rollback/`.
+Three migrations, applied to production in this order, each pasted as one transaction (`begin; … commit;`) like the earlier ones. Each starts with `set local lock_timeout = '5s'`, is safe to run twice, and creates everything closed to `anon`, `authenticated` and `PUBLIC`. Each has a rollback file in `rollback/`.
 
 1. `20261214_tool_1_registry.sql` — the table `app_tools` (one row per tool, in the order the home page shows them) with its trigger `app_tools_check`, which refuses a malformed row; `tool_id(label)` (an id or an older label to the id); `hub_registry()` (the rows without rights, for the pages); `hub_tools`, `hub_open`, `ses_check`, `usage_tool_of` and `usage_report` re-created to read the table; and a one-time conversion of the old labels `sales`, `stock` and `perf` to `registry`, `inventory` and `performance` in `usage_logins` and in `editor_sessions.last_tool`. The old labels are still accepted wherever a tool is named. Rollback: `rollback/tool_1_registry_rollback.sql`.
 2. `20261214_tool_2_news.sql` — announcements: `app_news` (with a check trigger), `app_news_seen` (which person has been shown which announcement), `news_unseen(name)` and `news_seen(name, ids)`. It adds no announcement; the first one is written and approved separately. Rollback: `rollback/tool_2_news_rollback.sql`.
+3. `20261215_tool_3_news_recent.sql` — `news_recent(name, limit)`: the newest announcements for a person (for everybody, or about a tool they can open), seen or not, for the "What's new" dialog; limit kept between 1 and 20. Rollback: `rollback/tool_3_news_recent_rollback.sql`. Apply after the news migration; roll back before it.
 
-The second depends on the first (`app_news_check` calls `tool_id()` and `news_unseen` uses `hub_tools`): apply the registry migration first, then the news migration; roll back in the reverse order (`rollback/tool_2_news_rollback.sql`, then `rollback/tool_1_registry_rollback.sql`). After both, reload the REST schema (`notify pgrst, 'reload schema';`), then run the check below.
+The second depends on the first (`app_news_check` calls `tool_id()` and `news_unseen` uses `hub_tools`): apply the registry migration first, then the news migration, then the recent-list migration; roll back in the reverse order (`rollback/tool_3_news_recent_rollback.sql`, `rollback/tool_2_news_rollback.sql`, then `rollback/tool_1_registry_rollback.sql`). After both, reload the REST schema (`notify pgrst, 'reload schema';`), then run the check below.
 
-The change goes live in this order: (1) the database (the two migrations, then the read-only check below); (2) the merge (pages); (3) deploy `hub-api` (`py deploy/deploy.py hub-api`), straight after the merge, in the same sitting; (4) the first announcement. Between the merge and the `hub-api` deploy (a few minutes), opening the three renamed tools is not written to the sign-in log, because the old service does not know the new labels; sign-in and every tool work normally. `access-api` is not deployed for this change.
+The change goes live in this order: (1) the database (the three migrations, then the read-only check below); (2) the merge (pages); (3) deploy `hub-api` (`py deploy/deploy.py hub-api`), straight after the merge, in the same sitting; (4) the first announcement. Between the merge and the `hub-api` deploy (a few minutes), opening the three renamed tools is not written to the sign-in log, because the old service does not know the new labels; sign-in and every tool work normally. `access-api` is not deployed for this change.
 
 The check (read-only; one row, nothing sensitive). Print the statement with the registry file embedded, from the repository root:
 
@@ -70,7 +71,7 @@ Print it from a checkout that has this change (before the merge: the branch `wav
 
 Running `python3 ui/inline_registry.py` with no option does what it always did (writes the forwarding pages).
 
-Going back (this change): in this order, (1) revert the merge (pages); (2) deploy the previous `hub-api`; (3) run `rollback/tool_2_news_rollback.sql`; (4) run `rollback/tool_1_registry_rollback.sql`. The order matters: the new `hub-api` reads `hub_registry()` and the new pages send the new labels, so the database rollback comes last; rolled back earlier, the live code would call functions that are gone or send labels the old functions refuse. After the rollbacks, reload the REST schema too (`notify pgrst, 'reload schema';`).
+Going back (this change): in this order, (1) revert the merge (pages); (2) deploy the previous `hub-api`; (3) run `rollback/tool_3_news_recent_rollback.sql`; (4) run `rollback/tool_2_news_rollback.sql`; (5) run `rollback/tool_1_registry_rollback.sql`. The order matters: the new `hub-api` reads `hub_registry()` and the new pages send the new labels, so the database rollback comes last; rolled back earlier, the live code would call functions that are gone or send labels the old functions refuse. After the rollbacks, reload the REST schema too (`notify pgrst, 'reload schema';`).
 
 ## Housekeeping (December 2026)
 

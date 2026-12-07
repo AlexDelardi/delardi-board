@@ -7,7 +7,6 @@
    a passcode that was shown is never kept in the page's state.
    ========================================================================= */
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/access-api";
-const LOGO_WORDMARK = "__WORDMARK__";
 const SESSION_KEY = "access_session";     // sessionStorage: gone when the tab closes
 const ACTIVE_KEY = "access_last_active";  // sessionStorage: last touch, for the idle lock
 const LANG_KEY = "delardi_lang";          // shared with the landing page
@@ -66,7 +65,6 @@ const groupName = (g) => (kitTool(g) ? kitToolName(g, LANG, true) : tr(g));
    English. Anything missing from the table simply shows in English. */
 const RU = {
   "Access": "Доступ", "People": "Люди", "Rights": "Права", "Logins": "Входы",
-  "All tools": "Все инструменты", "Language": "Язык", "Lock": "Заблокировать", "Menu": "Меню",
   "Passcode": "Код доступа", "Locked.": "Заблокировано.",
   "This account does not have access to the Access tool.": "У этой учётной записи нет доступа к управлению доступом.",
   "This account does not have access to the login log.": "У этой учётной записи нет доступа к журналу входов.",
@@ -212,7 +210,7 @@ function setLang(l) {
 /* -------------------------------------------------------------------- state */
 const S = {
   token: null, name: null, expires_at: null,
-  locked: true, menuOpen: false,
+  locked: true,
   doc: null, err: null,              // the snapshot: me, rights, people, history, passcode_key
   panel: null,                       // { person (null: adding), form, busy, err, dirty }
   who: null,                         // the Rights screen on a narrow screen: whose rights are listed
@@ -540,7 +538,7 @@ function renderPanel() {
   document.body.appendChild(host);
   if (adding && !touchDevice()) setTimeout(() => { const n = $("#p-name"); if (n && !n.value) n.focus(); }, 30);
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !$("#confirm-dialog") && !$("#code-dialog")) closePanel(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !$("#confirm-dialog") && !$("#code-dialog") && !document.querySelector("#kit-menu")) closePanel(); });
 function panelFail(P, e) { if (S.panel !== P) return; P.busy = false; P.err = e.message; renderPanel(); }
 async function savePerson() {
   const P = S.panel;
@@ -965,34 +963,21 @@ window.addEventListener("hashchange", () => {
 });
 
 /* ------------------------------------------------------------------ header */
-function langSwitch() {
-  return el("div", { class: "kit-lang", role: "group", "aria-label": tr("Language") }, ["en", "ru"].map((l) =>
-    el("button", { type: "button", class: "kit-hbtn", lang: l, "aria-pressed": LANG === l ? "true" : "false",
-      onclick: () => { if (LANG !== l) setLang(l); }, text: l.toUpperCase() })));
-}
+// The kit's top bar and menu (ui/shell.js kitHeader); the tabs sit under it, and the menu repeats them as this tool's
+// sections. On a phone the navy row scrolls away and the tabs stay pinned (.top.phone in ui/kit.css).
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
-PHONE_MQ.addEventListener("change", () => { S.menuOpen = false; if (!S.locked) renderAll(); });
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && S.menuOpen) { S.menuOpen = false; renderAll(); const b = $("#menu-btn"); if (b) b.focus(); } });
+PHONE_MQ.addEventListener("change", () => { if (!S.locked) renderAll(); });
 function renderHeader() {
-  const r = route().name, phone = isPhone();
-  const tab = (name, label) => el("a", { class: "kit-tab", href: "#/" + name, id: "tab-" + name, "aria-current": r === name ? "page" : null, text: tr(label) });
-  const staff = S.token ? el("span", { class: "kit-staff" + (phone ? "" : " hide-sm"), title: S.name, text: S.name }) : null;
-  const lock = S.token ? el("button", { class: "kit-hbtn", type: "button", onclick: lockNow, text: tr("Lock") }) : null;
-  const open = phone && S.menuOpen;
-  const menuBtn = phone ? el("button", { class: "kit-hbtn menu-btn", id: "menu-btn", type: "button", "aria-label": tr("Menu"), "aria-expanded": open ? "true" : "false", "aria-controls": "head-menu",
-    onclick: () => { S.menuOpen = !S.menuOpen; renderAll(); const b = $("#menu-btn"); if (b && !S.menuOpen) b.focus(); } }, el("span", { class: "menu-bars", "aria-hidden": "true" })) : null;
-  const menu = open ? kitPhoneMenu([staff, kitToolsMenu(TOOL_ID, LANG), langSwitch(), lock], LANG, () => { S.menuOpen = false; renderAll(); const b = $("#menu-btn"); if (b) b.focus(); }) : null;
-  if (menu) menu.addEventListener("click", (ev) => { if (ev.target.closest("button, a") && !ev.target.closest(".kit-tool-wrap > button")) S.menuOpen = false; }, true);
-  const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) }, tab("people", "People"), tab("rights", "Rights"), tab("devices", "Devices"), tab("notices", "Notices"), me().logins ? tab("logins", "Logins") : null);
-  return el("header", { class: "top" + (phone ? " phone" : "") },
-    el("div", { class: "kit-head" },
-      el("a", { class: "kit-brand", href: "../" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })),
-      el("span", { class: "kit-rule", "aria-hidden": "true" }),
-      el("span", { class: "kit-tool", text: toolName(!phone) }),
-      el("span", { class: "kit-spacer" }),
-      phone ? menuBtn : [kitToolsMenu(TOOL_ID, LANG), langSwitch(), staff, lock]),
-    menu, nav);
+  const r = route().name;
+  const tabs = [["people", "People", true], ["rights", "Rights", true], ["devices", "Devices", true], ["notices", "Notices", true], ["logins", "Logins", me().logins]]
+    .filter((t) => t[2]).map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name }));
+  const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
+    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, text: t.label })));
+  return el("div", { class: "top" + (isPhone() ? " phone" : "") },
+    kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow }),
+    nav);
 }
 
 /* -------------------------------------------------------------------- gate */
@@ -1007,8 +992,8 @@ function lockDown(why) {
   sstore(ACTIVE_KEY, null);
   S.locked = true;
   loadSeq++;
-  S.doc = null; S.err = null; S.panel = null; S.logins = null; S.devices = null; S.notices = null; S.menuOpen = false; S.who = null; S.busy = {};
-  kitCloseMenus();
+  S.doc = null; S.err = null; S.panel = null; S.logins = null; S.devices = null; S.notices = null; S.who = null; S.busy = {};
+  kitMenuClose();
   document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
   $("#app").innerHTML = "";
   renderGate(why);
@@ -1045,10 +1030,9 @@ function renderAll() {
   document.title = "Delardi " + toolName(true);
   if (S.locked) return;                            // nothing behind the gate
   const r = route();
-  kitCloseMenus();
   const y = window.scrollY, mx = $("#matrix-wrap") ? $("#matrix-wrap").scrollLeft : 0;
   app.innerHTML = "";
-  app.setAttribute("aria-hidden", "false"); app.inert = false;
+  if (!kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }   // an open kit dialog keeps the page inert
   const main = el("main", { id: "main" });
   app.append(renderHeader(), main);
   ROUTES[r.name](main);

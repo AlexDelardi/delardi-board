@@ -5,7 +5,6 @@
    Nothing is kept once the page is locked (the home page's sign-in takes over): the month's document is dropped.
    ========================================================================= */
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/perf-api";
-const LOGO_WORDMARK = "__WORDMARK__";
 // Seasonal decoration (ui/season.js): a fir sprig on the month, a snowflake pair on the year, the brands and the
 // incentive, nothing on Inputs; on a phone the sprig steps aside for the snowflakes.
 function seasonMark(routeName) {
@@ -27,9 +26,7 @@ const IDLE_MIN = 15;                      // touch devices only
    English. Anything missing from the table simply shows in English. */
 const RU = {
   "Performance": "Показатели",
-  "All tools": "Все инструменты",
-  "Language": "Язык", "Currency": "Валюта",
-  "Lock": "Заблокировать", "Menu": "Меню",
+  "Currency": "Валюта",
   "Locked.": "Заблокировано.",
   "This account does not have access to Performance.": "У этой учётной записи нет доступа к показателям.",
   "This account cannot edit Performance.": "У этой учётной записи нет права изменять показатели.",
@@ -93,7 +90,7 @@ function setLang(l) {
 const S = {
   token: null, name: null, expires_at: null,
   canEdit: false,                    // the right to save a month's targets and mark tickets (ping.can_edit); without it those controls are not drawn
-  locked: true, menuOpen: false,
+  locked: true,
   span: null,                        // { first, last }: months that have tickets
   month: null,                       // "YYYY-MM" on screen
   doc: null, busy: false, err: null, // the month's document (perf_month)
@@ -471,15 +468,12 @@ function inMonthPicker() {
 }
 
 /* ------------------------------------------------------------------ header */
-function langSwitch() {
-  return el("div", { class: "kit-lang", role: "group", "aria-label": tr("Language") }, ["en", "ru"].map((l) =>
-    el("button", { type: "button", class: "kit-hbtn", lang: l, "aria-pressed": LANG === l ? "true" : "false",
-      onclick: () => { if (LANG !== l) setLang(l); }, text: l.toUpperCase() })));
-}
+// The currency switch: the tool's own switch in the kit's bar (from 600 px) and in its menu (on a phone). kitHeader
+// asks for it twice, so each call builds new nodes, with no id.
 function curSwitch() {
   if (!S.token) return null;
-  return el("div", { class: "cur-switch", id: "cur-switch", role: "group", "aria-label": tr("Currency") }, [["uzs", "UZS"], ["usd", "USD"]].map(([c, label]) =>
-    el("button", { type: "button", class: "btn", "data-cur": c, "aria-pressed": CUR === c ? "true" : "false", onclick: () => { if (CUR !== c) setCur(c); }, text: label })));
+  return el("span", { class: "kit-lang kit-cur", role: "group", "aria-label": tr("Currency") }, [["uzs", "UZS"], ["usd", "USD"]].map(([c, label]) =>
+    el("button", { type: "button", class: "kit-hbtn", "data-cur": c, "aria-pressed": CUR === c ? "true" : "false", onclick: () => { if (CUR !== c) setCur(c); }, text: label })));
 }
 function monthPicker() {
   if (!S.span || !S.month) return null;
@@ -494,43 +488,31 @@ function monthPicker() {
     el("button", { type: "button", class: "btn", id: "month-next", "aria-label": tr("Next month"), disabled: S.month >= S.span.last ? true : null,
       onclick: () => setMonth(addMonths(S.month, 1)), text: "›" }));
 }
-// A phone gets a slim header: the navy bar keeps the wordmark, the tool name and a menu button; tools, language,
-// currency and lock sit behind that button; the tabs stay on one row; the period picker moves under them, outside the
-// pinned part. From 600 px up the header is the full one.
+// The kit's top bar and menu (ui/shell.js kitHeader), with the currency switch as the tool's own switch; the tabs sit
+// under it, and the menu repeats them as this tool's sections. On a phone the tabs stay on one row; the period picker
+// moves under them, outside the pinned part.
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
 const TOOL_ID = "performance";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
-PHONE_MQ.addEventListener("change", () => { S.menuOpen = false; if (!S.locked) renderAll(); });
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && S.menuOpen) { S.menuOpen = false; renderAll(); const b = $("#menu-btn"); if (b) b.focus(); } });
+PHONE_MQ.addEventListener("change", () => { if (!S.locked) renderAll(); });
 // The drawing width of a chart: a phone's own width, so labels keep their size instead of shrinking with the picture.
 const chartW = (wide) => (isPhone() ? 340 : wide);
 function renderHeader() {
   const r = route().name, phone = isPhone();
-  const tab = (name, label) => el("a", { class: "kit-tab", href: "#/" + name, id: "tab-" + name, "aria-current": r === name ? "page" : null, text: tr(label) });
-  const staff = S.token ? el("span", { class: "kit-staff" + (phone ? "" : " hide-sm"), title: S.name, text: S.name }) : null;
-  const lock = S.token ? el("button", { class: "kit-hbtn", type: "button", onclick: lockNow, text: tr("Lock") }) : null;
-  const cur = r === "inputs" ? null : curSwitch();
+  const tabs = [["month", "Month"], ["year", "Year"], ["brands", "Brands"], ["incentive", "Incentive"], ["inputs", "Inputs"]]
+    .map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name }));
   // each screen shows the picker for the period it is about
   const period = [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
     r === "year" || (r === "brands" && S.brandMode === "year") ? yearPicker() : r === "inputs" ? inMonthPicker() : monthPicker()];
-  const open = phone && S.menuOpen;
-  const menuBtn = phone ? el("button", { class: "kit-hbtn menu-btn", id: "menu-btn", type: "button", "aria-label": tr("Menu"), "aria-expanded": open ? "true" : "false", "aria-controls": "head-menu",
-    onclick: () => { S.menuOpen = !S.menuOpen; renderAll(); const b = $("#menu-btn"); if (b && !S.menuOpen) b.focus(); } }, el("span", { class: "menu-bars", "aria-hidden": "true" })) : null;
-  const menu = open ? kitPhoneMenu([staff, kitToolsMenu(TOOL_ID, LANG), langSwitch(), cur, lock], LANG, () => { S.menuOpen = false; renderAll(); const b = $("#menu-btn"); if (b) b.focus(); }) : null;
-  // a choice made in the menu closes it; the tools list opens in place
-  if (menu) menu.addEventListener("click", (ev) => { if (ev.target.closest("button, a") && !ev.target.closest(".kit-tool-wrap > button")) S.menuOpen = false; }, true);
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-    tab("month", "Month"), tab("year", "Year"), tab("brands", "Brands"), tab("incentive", "Incentive"), tab("inputs", "Inputs"),
-    phone ? null : [el("span", { class: "kit-spacer" }), cur, period]);
-  const top = el("header", { class: "top" + (phone ? " phone" : "") + (open ? " open" : "") },
-    el("div", { class: "kit-head" },
-      el("a", { class: "kit-brand", href: "../" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })),
-      el("span", { class: "kit-rule", "aria-hidden": "true" }),
-      el("span", { class: "kit-tool", text: toolName(!phone) }),
-      el("span", { class: "kit-spacer" }),
-      phone ? menuBtn : [kitToolsMenu(TOOL_ID, LANG), langSwitch(), staff, lock]),
-    menu, nav);
+    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, text: t.label })),
+    phone ? null : [el("span", { class: "kit-spacer" }), period]);
+  const top = el("div", { class: "top" + (phone ? " phone" : "") },
+    kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
+      switches: () => [r === "inputs" ? null : curSwitch()].filter(Boolean),   // the inputs are always in so'm
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow }),
+    nav);
   const bar = phone && period.some(Boolean) ? el("div", { class: "period-bar", id: "period-bar" }, period) : null;
   // on a phone the tab in use is brought into view in its row
   if (phone) requestAnimationFrame(() => { const a = nav.querySelector('[aria-current="page"]'); if (a) nav.scrollLeft = Math.max(0, a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2); });
@@ -577,7 +559,7 @@ function lockDown() {
   monthSeq++;
   S.doc = null; S.span = null; S.form = null; S.busy = false; S.err = null;
   S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
-  kitCloseMenus();
+  kitMenuClose();
   document.querySelectorAll(".modal-wrap, .chart-tip").forEach((n) => n.remove());
   $("#app").innerHTML = "";
   renderGate();
@@ -614,10 +596,9 @@ function renderAll() {
   document.title = "Delardi " + toolName(true);
   if (S.locked) return;                            // nothing behind the gate
   const r = route();
-  kitCloseMenus();
   document.querySelectorAll(".chart-tip").forEach((n) => n.remove());
   app.innerHTML = "";
-  app.setAttribute("aria-hidden", "false"); app.inert = false;
+  if (!kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }   // an open kit dialog keeps the page inert
   const main = el("main", { id: "main" });
   app.append(...renderHeader(), main);
   ROUTES[r.name](main);

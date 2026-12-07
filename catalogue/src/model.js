@@ -247,7 +247,7 @@ function renderModel() {
     return el("a", {
       class: "chip mp-colour" + (availOf(x) === "out" ? " out" : ""), href: "#/model/" + encodeURIComponent(m.model_id) + "?v=" + encodeURIComponent(x.variant_id),
       "aria-pressed": x === v ? "true" : "false", "aria-current": x === v ? "true" : null,
-      onclick: (e) => { e.preventDefault(); try { history.replaceState(null, "", e.currentTarget.getAttribute("href")); } catch (err) { /* ignore */ } render(); },
+      onclick: (e) => { e.preventDefault(); try { history.replaceState(history.state, "", e.currentTarget.getAttribute("href")); } catch (err) { /* ignore */ } render(); },
     }, [el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") }), colourName(x), x.in_stock ? null : el("span", { class: "cnt", text: tr(CHIP_STOCK[availOf(x)]).toLowerCase() })]);
   })) : null;
 

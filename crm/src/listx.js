@@ -151,7 +151,7 @@ function listParamsX(f, p) {
 // thing in force, each able to take itself off.
 // Escape closes the filter panel, as it does every other layer here.
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.filtersOpen && !S.cardId && !S.add && !S.exp) {
+  if (e.key === "Escape" && S.filtersOpen && !S.cardId && !S.add && !S.exp && !document.querySelector("#kit-menu")) {
     const btn = document.querySelector(".filters-toggle");
     toggleFilters(false);
     if (btn) btn.focus();
@@ -395,7 +395,7 @@ document.addEventListener("mousedown", (e) => {
   closeFacet(true);
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.facet) { e.preventDefault(); e.stopImmediatePropagation(); closeFacet(); }
+  if (e.key === "Escape" && S.facet && !document.querySelector("#kit-menu")) { e.preventDefault(); e.stopImmediatePropagation(); closeFacet(); }
 }, true);
 window.addEventListener("resize", () => { if (S.facet) closeFacet(true); });
 

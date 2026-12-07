@@ -6,7 +6,6 @@
    Nothing is kept once the page is locked: tasks are dropped, and the home page's sign-in takes over.
    ========================================================================= */
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/tasks-api";
-const LOGO_WORDMARK = "__WORDMARK__";
 const SESSION_KEY = "tasks_session";      // sessionStorage: gone when the tab closes
 const ACTIVE_KEY = "tasks_last_active";   // sessionStorage: last touch, for the idle lock
 const LANG_KEY = "delardi_lang";          // shared with the landing page
@@ -18,7 +17,7 @@ const IDLE_MIN = 15;                      // touch devices only
    English. Anything missing from the table simply shows in English. */
 const RU = {
   "Tasks": "Задачи", "Task tracker": "Задачи",
-  "All tools": "Все инструменты", "Language": "Язык", "Lock": "Заблокировать", "Menu": "Меню", "Locked.": "Заблокировано.",
+  "Locked.": "Заблокировано.",
   "This account does not have access to the task tracker.": "У этой учётной записи нет доступа к задачам.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",
@@ -132,7 +131,7 @@ function setLang(l) {
 /* -------------------------------------------------------------------- state */
 const S = {
   token: null, name: null, expires_at: null,
-  locked: true, menuOpen: false,
+  locked: true,
   doc: null, err: null,              // the snapshot: me, scopes, people, tasks, inbox
   ribbon: null,                      // "floor" or "backoffice"
   filters: { owner: "", status: "open", high: false, q: "" },   // the Team screen's
@@ -569,7 +568,7 @@ async function closePanel(force) {
   const w = $("#task-panel"); if (w) w.remove();
   if (!S.locked) renderAll();
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !$("#confirm-dialog")) { e.preventDefault(); closePanel(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !$("#confirm-dialog") && !document.querySelector("#kit-menu")) { e.preventDefault(); closePanel(); } });
 function renderPanel() {
   const old = $("#task-panel");
   const scroll = old ? (old.querySelector(".panel") || {}).scrollTop || 0 : 0;
@@ -750,19 +749,13 @@ function route() {
 window.addEventListener("hashchange", () => { if (!S.locked) renderAll(); });
 
 /* ------------------------------------------------------------------ header */
-function langSwitch() {
-  return el("div", { class: "kit-lang", role: "group", "aria-label": tr("Language") }, ["en", "ru"].map((l) =>
-    el("button", { type: "button", class: "kit-hbtn", lang: l, "aria-pressed": LANG === l ? "true" : "false",
-      onclick: () => { if (LANG !== l) setLang(l); }, text: l.toUpperCase() })));
-}
-// A phone gets a slim header: the navy bar keeps the wordmark, the tool name and a menu button; tools, language and
-// lock sit behind that button; the tabs stay on one row that swipes; the ribbon switch moves under them.
+// The kit's top bar and menu (ui/shell.js kitHeader); the tabs sit under it, and the menu repeats them as this tool's
+// sections. On a phone the tabs stay on one row that swipes and the ribbon switch moves under them.
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
 const TOOL_ID = "tasks";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
-PHONE_MQ.addEventListener("change", () => { S.menuOpen = false; if (!S.locked) renderAll(); });
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && S.menuOpen) { S.menuOpen = false; renderAll(); const b = $("#menu-btn"); if (b) b.focus(); } });
+PHONE_MQ.addEventListener("change", () => { if (!S.locked) renderAll(); });
 function ribbonSwitch() {
   const rs = ribbons();
   if (rs.length < 2) return null;
@@ -771,28 +764,18 @@ function ribbonSwitch() {
 }
 function renderHeader() {
   const r = route().name, phone = isPhone();
-  const tab = (name, label, n) => el("a", { class: "kit-tab", href: "#/" + name, id: "tab-" + name, "aria-current": r === name ? "page" : null }, tr(label), n ? el("span", { class: "count", text: String(n) }) : null);
-  const staff = S.token ? el("span", { class: "kit-staff" + (phone ? "" : " hide-sm"), title: S.name, text: S.name }) : null;
-  const lock = S.token ? el("button", { class: "kit-hbtn", type: "button", onclick: lockNow, text: tr("Lock") }) : null;
-  const open = phone && S.menuOpen;
-  const menuBtn = phone ? el("button", { class: "kit-hbtn menu-btn", id: "menu-btn", type: "button", "aria-label": tr("Menu"), "aria-expanded": open ? "true" : "false", "aria-controls": "head-menu",
-    onclick: () => { S.menuOpen = !S.menuOpen; renderAll(); const b = $("#menu-btn"); if (b && !S.menuOpen) b.focus(); } }, el("span", { class: "menu-bars", "aria-hidden": "true" })) : null;
-  const menu = open ? kitPhoneMenu([staff, kitToolsMenu(TOOL_ID, LANG), langSwitch(), lock], LANG, () => { S.menuOpen = false; renderAll(); const b = $("#menu-btn"); if (b) b.focus(); }) : null;
-  if (menu) menu.addEventListener("click", (ev) => { if (ev.target.closest("button, a") && !ev.target.closest(".kit-tool-wrap > button")) S.menuOpen = false; }, true);
   const mineOpen = S.doc ? tasksHere().filter((t) => t.status !== "done" && (t.owner === S.name || t.helper === S.name)).length : 0;
+  const tabs = [["my", "My tasks", mineOpen, true], ["team", "Team", 0, true], ["done", "Done", 0, true],
+    ["inbox", "Inbox", S.doc ? S.doc.inbox : 0, me().inbox && S.ribbon === "backoffice"]]
+    .filter((t) => t[3]).map(([name, label, n]) => ({ name, href: "#/" + name, label: tr(label), count: n, current: r === name }));
   const sw = ribbonSwitch();
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-    tab("my", "My tasks", mineOpen), tab("team", "Team"), tab("done", "Done"),
-    me().inbox && S.ribbon === "backoffice" ? tab("inbox", "Inbox", S.doc ? S.doc.inbox : 0) : null,
+    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null }, t.label, t.count ? el("span", { class: "count", text: String(t.count) }) : null)),
     phone ? null : [el("span", { class: "kit-spacer" }), sw]);
-  const top = el("header", { class: "top" + (phone ? " phone" : "") + (open ? " open" : "") },
-    el("div", { class: "kit-head" },
-      el("a", { class: "kit-brand", href: "../" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })),
-      el("span", { class: "kit-rule", "aria-hidden": "true" }),
-      el("span", { class: "kit-tool", text: toolName(!phone) }),
-      el("span", { class: "kit-spacer" }),
-      phone ? menuBtn : [kitToolsMenu(TOOL_ID, LANG), langSwitch(), staff, lock]),
-    menu, nav);
+  const top = el("div", { class: "top" + (phone ? " phone" : "") },
+    kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow }),
+    nav);
   const bar = phone && sw ? el("div", { class: "period-bar", id: "ribbon-bar" }, sw) : null;
   if (phone) requestAnimationFrame(() => { const a = nav.querySelector('[aria-current="page"]'); if (a) nav.scrollLeft = Math.max(0, a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2); });
   return [top, bar].filter(Boolean);
@@ -811,9 +794,9 @@ function lockDown() {
   sstore(ACTIVE_KEY, null);
   S.locked = true;
   loadSeq++;
-  S.doc = null; S.err = null; S.panel = null; S.inbox = null; S.menuOpen = false;
+  S.doc = null; S.err = null; S.panel = null; S.inbox = null;
   S.filters = { owner: "", status: "open", high: false, q: "" };
-  kitCloseMenus();
+  kitMenuClose();
   document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
   $("#app").innerHTML = "";
   renderGate();
@@ -850,10 +833,9 @@ function renderAll() {
   document.title = "Delardi " + toolName(true);
   if (S.locked) return;                            // nothing behind the gate
   const r = route();
-  kitCloseMenus();
   const y = window.scrollY;
   app.innerHTML = "";
-  app.setAttribute("aria-hidden", "false"); app.inert = false;
+  if (!kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }   // an open kit dialog keeps the page inert
   const main = el("main", { id: "main" });
   app.append(...renderHeader(), main);
   ROUTES[r.name](main);

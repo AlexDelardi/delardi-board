@@ -16,7 +16,6 @@
    the idle lock, no-connection handling, back closing panels (floor.js).
    ========================================================================= */
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/catalogue-api";
-const LOGO_WORDMARK = "__WORDMARK__";
 const MONO_NAVY = "__MONO_NAVY__";
 const SESSION_KEY = "cat_session";
 const RECENT_KEY = "cat_recent";          // model references only, never names or prices
@@ -49,15 +48,11 @@ const RU = {
   "Show fewer": "Свернуть",
   "Show all {n}": "Показать все {n}",
   "Catalogue": "Каталог",
-  "Watches & jewellery": "Часы и украшения",
-  "All tools": "Все инструменты",
   "Switch between light and dark": "Светлая или тёмная тема",
   "Hide amounts": "Скрыть цены",
   "Show amounts": "Показать цены",
   "Amounts hidden.": "Цены скрыты.",
   "Amounts shown.": "Цены показаны.",
-  "Lock": "Заблокировать",
-  "Menu": "Меню",
   "Could not load this piece.": "Не удалось загрузить это изделие.",
   "Nothing in stock here.": "Здесь сейчас ничего нет в наличии.",
   "See every model": "Показать все модели",
@@ -251,7 +246,6 @@ const ICON = {
   eye: ["M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z", "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"],
   eyeOff: ["M3 3l18 18", "M10.6 6.1A10.6 10.6 0 0 1 12 6c6.4 0 10 6 10 6a17 17 0 0 1-3.2 3.9", "M6.6 6.6C3.7 8.4 2 12 2 12s3.6 6 10 6a9.7 9.7 0 0 0 5.4-1.6", "M9.9 9.9a3 3 0 0 0 4.2 4.2"],
   moon: ["M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"],
-  lock: ["M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3"],
   filter: ["M4 6h16", "M7 12h10", "M10 18h4"],
 };
 function store(key, val) {
@@ -428,7 +422,9 @@ const go = (hash) => { if (location.hash === hash) route(); else location.hash =
 window.addEventListener("hashchange", () => {
   if (S.curView === "list" && S.list) S.list.scrollY = window.scrollY;
   S.histDepth = (S.histDepth || 0) + 1;
-  S.layerPushed = false; closeAllLayers(); route();
+  S.layerPushed = false; closeAllLayers();
+  if (clientMark() && !(history.state && history.state.catClient)) { try { history.replaceState(clientMark(), "", location.href); } catch (e) { /* ignore */ } }
+  route();
 });
 // The model page's Back button: step back through the in-app history when there is
 // any (so the list comes back exactly as it was), otherwise fall back to a sensible list.
@@ -543,11 +539,9 @@ function render() {
   const app = $("#app");
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
-  app.setAttribute("aria-hidden", S.locked ? "true" : "false");
-  const header = renderHeader();
-  const band = clientBand();
-  if (band) header.appendChild(band);
-  app.appendChild(header);
+  if (S.locked || !kitDlgOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");   // an open kit dialog keeps it hidden
+  // the kit's bar, and under it the client band; pinned together
+  app.appendChild(el("div", { class: "top" }, [renderHeader(), clientBand()]));
   document.documentElement.classList.toggle("client", !!S.client && !S.locked);
   const main = el("main", { id: "main" });
   app.appendChild(main);
@@ -572,49 +566,38 @@ function render() {
   syncSticky();
 }
 
-// Guideline v2: on a phone the header is one slim navy row: the mark, the selection and a menu button. Everything
-// else (client view, the eye, the language, the lock, the other tools) opens under it.
-const PHONE_MQ = window.matchMedia("(max-width: 599px)");
-const isPhone = () => PHONE_MQ.matches;
-PHONE_MQ.addEventListener("change", () => { S.menuOpen = false; render(); });
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && S.menuOpen) { S.menuOpen = false; render(); const b = $("#menu-btn"); if (b) b.focus(); } });
+// The kit's top bar and menu (ui/shell.js kitHeader). The switches: the selection, client view and hide amounts (in
+// the bar from 600 px, in the menu on a phone). Client view is the kit's client bar: language and the way out only.
+// Locked (or no connection at start): language only.
 function renderHeader() {
-  const phone = isPhone();
-  const hideBtn = el("button", {
-    class: "hbtn", type: "button", "aria-pressed": S.hide ? "true" : "false",
-    title: tr(S.hide ? "Show amounts" : "Hide amounts"), "aria-label": tr(S.hide ? "Show amounts" : "Hide amounts"),
-    onclick: () => { S.hide = !S.hide; store(HIDE_KEY, S.hide ? "1" : null); toast(tr(S.hide ? "Amounts hidden." : "Amounts shown.")); render(); },
-  }, [svg(S.hide ? ICON.eyeOff : ICON.eye), phone ? el("span", { text: tr(S.hide ? "Show amounts" : "Hide amounts") }) : null]);
-  const lock = S.locked ? null : el("button", { class: "hbtn", type: "button", title: tr("Lock"), "aria-label": tr("Lock"), onclick: lockNow }, [svg(ICON.lock), phone ? el("span", { text: tr("Lock") }) : null]);
-  // the same switcher as in every tool; not while the screen is turned to a client
-  const tools = S.client || S.locked ? null : kitToolsMenu(TOOL_ID, LANG);
-  const controls = [S.locked ? null : clientButton(), S.locked ? null : hideBtn, langSwitch(), lock, tools];
-  const open = phone && S.menuOpen && !S.locked;
-  const menuBtn = phone && !S.locked ? el("button", { class: "hbtn menu-btn", id: "menu-btn", type: "button", "aria-label": tr("Menu"), "aria-expanded": open ? "true" : "false", "aria-controls": "head-menu",
-    onclick: () => { S.menuOpen = !S.menuOpen; render(); const b = $("#menu-btn"); if (b && !S.menuOpen) b.focus(); } }, [el("span", { class: "menu-bars", "aria-hidden": "true" })]) : null;
-  // on a phone the tools lead the list, then the screen's own switches, the language and the lock
-  const menu = open ? kitPhoneMenu([tools, S.locked ? null : clientButton(), S.locked ? null : hideBtn, langSwitch(), lock], LANG, () => { S.menuOpen = false; render(); const b = $("#menu-btn"); if (b) b.focus(); }) : null;
-  // a choice in the menu closes it; opening the tool switcher inside it does not
-  if (menu) menu.addEventListener("click", (ev) => { if (ev.target.closest("button, a") && !ev.target.closest(".kit-tool-wrap > button")) S.menuOpen = false; }, true);
-  return el("header", { class: "top" }, [
-    el("div", { class: "top-row" }, [
-      // The wordmark goes to the tools home, as in every other tool; the name beside it stays the way to the catalogue's own start.
-      el("div", { class: "brand" }, [
-        // in client mode the tools home is out of reach (as the tool switcher is), so the wordmark stays in the catalogue
-        el("a", { class: "brand-logo", href: S.client ? "#/" : "../" }, el("img", { class: "mark", src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })),
-        el("span", { class: "rule" }),
-        el("a", { class: "words", href: "#/", "aria-label": tr("Home") }, [el("div", { class: "title", text: toolName(!phone) }), el("div", { class: "sub", text: tr("Watches & jewellery") })]),
-      ]),
-      el("span", { class: "spacer" }),
-      S.locked ? null : selectionHeaderButton(),
-      ...(phone && !S.locked ? [menuBtn] : controls),
-    ]),
-    menu,
-  ]);
+  return kitHeader({
+    tool: TOOL_ID, lang: LANG,
+    mode: S.locked ? "signedout" : S.client ? "client" : "normal",
+    person: S.session && !S.locked ? S.session.name : null,
+    titleHref: "#/",
+    sections: S.locked ? [] : catSections(),
+    switches: () => [selectionHeaderButton(), clientButton(), amountsButton()],
+    onLang: (l) => { if (l !== LANG) setLang(l); },
+    onLock: lockNow,
+    onLeaveClient: () => setClient(false),
+    leaveClientLabel: tr("Leave client view"), leaveClientShort: tr("Leave"),
+  });
 }
-function langSwitch() {
-  return el("div", { class: "lang", role: "group", "aria-label": "Language" }, ["en", "ru"].map((l) =>
-    el("button", { type: "button", "aria-pressed": LANG === l ? "true" : "false", onclick: () => setLang(l), text: l.toUpperCase() })));
+// The menu's "This tool": the catalogue's ways in, as on the start screen; the reports for the catalogue's owner.
+function catSections() {
+  const view = parseHash().view;
+  const cur = { start: "", brands: "brands", categories: "categories", cat: "categories", types: "categories", collections: "collections", selection: "selection", reports: "reports" }[view];
+  const list = [["", "Home"], ["brands", "Brands"], ["categories", "Category"], ["collections", "Collections"], ["selection", "Selection"]];
+  if (S.ref && S.ref.can_manage) list.push(["reports", "Error reports"]);
+  return list.map(([k, label]) => ({ label: tr(label), href: "#/" + k, current: cur === k }));
+}
+// The switches are asked for twice (bar and menu): each call builds new nodes, with no id. The label shows in the
+// menu, and in the bar from 1100 px (sw-lbl) or never (sw-lbl-menu).
+function amountsButton() {
+  const label = tr(S.hide ? "Show amounts" : "Hide amounts");
+  return el("button", { class: "kit-hbtn", type: "button", "aria-pressed": S.hide ? "true" : "false", title: label, "aria-label": label,
+    onclick: () => { S.hide = !S.hide; store(HIDE_KEY, S.hide ? "1" : null); toast(tr(S.hide ? "Amounts hidden." : "Amounts shown.")); render(); },
+  }, [svg(S.hide ? ICON.eyeOff : ICON.eye), el("span", { class: "sw-lbl-menu", text: label })]);
 }
 function crumbs(items) {
   const kids = [];
@@ -914,7 +897,7 @@ function renderList() {
       const v = e.target.value;
       renderList._t = setTimeout(() => {
         const h = listHash({ ...f, q: v.trim() });
-        try { history.replaceState(null, "", h); } catch (err) { /* ignore */ }
+        try { history.replaceState(history.state, "", h); } catch (err) { /* ignore */ }
         const pos = e.target.selectionStart;
         route().then(() => { const n = $("#q-list"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) { /* ignore */ } } });
       }, 380);
@@ -1070,7 +1053,7 @@ function renderSheet() {
   ]);
   layer.append(el("div", { class: "sheet-scrim", onclick: () => closeSheet() }), sheet);
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sheet) closeSheet(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sheet && !document.querySelector("#kit-menu")) closeSheet(); });
 
 /* -------------------------------------------------------------------- gate */
 // A locked page hands over to the home page's sign-in (ui/hub.js). The tool has no passcode of its own.
@@ -1080,7 +1063,8 @@ function lockDown() {
   S.locked = true; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
   { const pr = $("#print"); if (pr) pr.innerHTML = ""; }   // a sheet made and not yet closed must not print from the lock screen
-  S.selSheet = null; S.cartData = {}; S.cartDisc = {}; S.menuOpen = false;   // the selection itself stays: it is references only, like "opened recently"
+  S.selSheet = null; S.cartData = {}; S.cartDisc = {};   // the selection itself stays: it is references only, like "opened recently"
+  kitMenuClose();
   if (S.layerPushed) { S.layerPushed = false; try { history.back(); } catch (e) { /* ignore */ } }
   $("#layer").innerHTML = "";
   render();
@@ -1404,5 +1388,5 @@ function renderSheetV2() {
       if (e.status) { S.session = null; store(SESSION_KEY, null); } else S.offlineBoot = true;
     }
   }
-  if (S.locked) render(); else { activeNow(); route(); }
+  if (S.locked) render(); else { activeNow(); clientHold(); route(); }
 })();

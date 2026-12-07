@@ -1,0 +1,403 @@
+/* Delardi — the home page: the one place to sign in (ui/hub.js, hub-api) and the tiles of the tools (ui/registry.js).
+   It holds no key and shows no data. The bar and the menu are the kit's (ui/shell.js kitHeader, tool null), the
+   sign-in notice is the kit's dialog (ui/dialog.js kitDialog) with the kit's list (kitNewsBody). Built by
+   home/src/build.py into the site's index.html. */
+/* -------------------------------------------------------------------- init */
+(function () {
+  "use strict";
+  var LANG_KEY = "delardi_lang";   // shared with every tool
+
+  var T = {
+    en: {
+      doc: "Delardi · Internal tools",
+      title: "Internal tools",
+      lede_out: "For the Delardi team. Sign in to open your tools.",
+      lede_in: "Your tools. A greyed card is a tool you do not have access to.",
+      passcode: "Passcode", sign_in: "Sign in", checking: "Checking…",
+      one_code: "One passcode opens every tool you have access to.",
+      enter: "Enter your passcode.",
+      wrong: "That passcode is not right.",
+      too_many: "Too many wrong passcodes. Try again in 15 minutes.",
+      paused: "Sign-in is paused for 15 minutes. Try again later.",
+      new_passcode: "Sign in with your new passcode.",
+      offline: "No connection. Check the Wi-Fi and try again.",
+      failed: "Something went wrong. Try again.",
+      no_access: "You do not have access to this tool. Ask Alex.",
+      idle: "Locked after 15 minutes without use.",
+      idle30: "Locked after 30 minutes without use.",
+      ended: "Your session has ended. Sign in again.",
+      can_open: "You have access", cannot_open: "No access",
+      unread_one: "1 unread notice", unread_n: "{n} unread notices", unread_more: "More than 99 unread notices",
+      tools: "Tools",
+      news_title: "What's new", news_ok: "Got it",
+      footer: "Watches & Jewellery"
+    },
+    ru: {
+      doc: "Delardi · Внутренние инструменты",
+      title: "Внутренние инструменты",
+      lede_out: "Для команды Delardi. Войдите, чтобы открыть свои инструменты.",
+      lede_in: "Ваши инструменты. Серая карточка — инструмент, к которому у вас нет доступа.",
+      passcode: "Код доступа", sign_in: "Войти", checking: "Проверяю…",
+      one_code: "Один код открывает все инструменты, к которым у вас есть доступ.",
+      enter: "Введите код доступа.",
+      wrong: "Код доступа неверный.",
+      too_many: "Слишком много неверных кодов. Попробуйте через 15 минут.",
+      paused: "Вход приостановлен на 15 минут. Попробуйте позже.",
+      new_passcode: "Войдите с новым кодом доступа.",
+      offline: "Нет соединения. Проверьте Wi-Fi и попробуйте ещё раз.",
+      failed: "Что-то пошло не так. Попробуйте ещё раз.",
+      no_access: "У вас нет доступа к этому инструменту. Обратитесь к Алексу.",
+      idle: "Заблокировано: 15 минут без действий.",
+      idle30: "Заблокировано: 30 минут без действий.",
+      ended: "Сеанс завершён. Войдите снова.",
+      can_open: "Доступ есть", cannot_open: "Нет доступа",
+      unread_one: "Непрочитанных уведомлений: 1", unread_n: "Непрочитанных уведомлений: {n}", unread_more: "Непрочитанных уведомлений: больше 99",
+      tools: "Инструменты",
+      news_title: "Что нового", news_ok: "Понятно",
+      footer: "Часы и ювелирные украшения"
+    }
+  };
+
+  function get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  function set(key, val) { try { localStorage.setItem(key, val); } catch (e) { /* private mode */ } }
+
+  function currentLang() {
+    var stored = get(LANG_KEY);
+    if (stored === "en" || stored === "ru") return stored;
+    return /^ru\b/i.test(navigator.language || "") ? "ru" : "en";
+  }
+
+  /* -------------------------------------------------------------- sign-in
+     One passcode here opens every tool the person has access to (ui/hub.js, hub-api). Nothing but the sign-in card is
+     shown until then. Afterwards every card is shown; one the person has no access to is greyed and says so. The cards,
+     their names and pictures come from the registry (ui/registry.js); this page keeps no list of tools of its own. */
+  var me = null;        // { token, name, expires_at, tools } while signed in
+  var notice = null;    // a key of T, shown above the cards or the sign-in card
+  var signErr = null;   // a key of T, under the passcode field
+  var busy = false;
+  var unread = 0;       // unread notices for the Access tile, from the last unlock / me answer (0: no badge)
+  function param(name) {
+    var m = new RegExp("[?&]" + name + "=([a-z]+)(?:&|$)").exec(location.search);
+    return m ? m[1] : null;
+  }
+  // ?next=<tool>: a tool sent the person here to sign in and wants them back (its id or an older label; the registry says
+  // which tool that is once it is known, an unknown one goes nowhere). ?denied=<tool>: no access there.
+  var next = param("next");
+  // #at=<hash>: the place in that tool the person was at (its address hash). It travels in the fragment, never in the
+  // query: the web host logs query strings, and the place can hold a client id. Followed only when it is a hash and short.
+  var at = "";
+  (function () {
+    var m = /^#at=([^&]*)/.exec(location.hash), v = "";
+    try { v = m ? decodeURIComponent(m[1]) : ""; } catch (e) { v = ""; }
+    if (v.charAt(0) === "#" && v.length < 200) at = v;
+  })();
+  if (kitTool(param("denied"))) notice = "no_access";
+  // &why=<flag>: the tool says why the session ended, as one word from this fixed list; anything else shows nothing.
+  // idle: the page ended the session for idleness (30 minutes, 15 on a touch device); ended: the server said it was over.
+  var WHY = { passcode: "new_passcode", idle: "idle", ended: "ended" };
+  (function () {
+    var m = /[?&]why=([a-z]+)(?:&|$)/.exec(location.search);   // the whole value, so "idle30" is not "idle"
+    if (!m || !Object.prototype.hasOwnProperty.call(WHY, m[1])) return;
+    notice = WHY[m[1]];
+    if (notice === "idle" && !kitHubTouch()) notice = "idle30";
+  })();
+  if (location.search || location.hash) { try { history.replaceState(null, "", location.pathname); } catch (e) { /* ignore */ } }
+  function $(id) { return document.getElementById(id); }
+  // The browser's marker (key delardi_device): sent only with the passcode, kept only when it is exactly 64 hex characters.
+  // It names the browser, not the person: Lock and sign-out leave it in place, and it never goes into an address, the
+  // session object, sessionStorage or a log. Storage that refuses (private mode) simply means no marker.
+  var DEVICE_KEY = "delardi_device", DEVICE_RE = /^[0-9a-f]{64}$/i;
+  function unlockWith(passcode) {
+    var body = { passcode: passcode }, d = get(DEVICE_KEY);
+    if (typeof d === "string" && DEVICE_RE.test(d)) body.device = d;
+    return kitHubCall("unlock", body).then(function (r) {
+      if (r.status === 200 && r.data && typeof r.data.device === "string" && DEVICE_RE.test(r.data.device)) set(DEVICE_KEY, r.data.device);
+      return r;
+    });
+  }
+  // The unread-notices count of an unlock or me answer: a whole number from 1 up, else 0 (no badge).
+  function unreadOf(data) {
+    var n = data ? data.notices_unread : 0;
+    return typeof n === "number" && isFinite(n) && n >= 1 && Math.floor(n) === n ? n : 0;
+  }
+
+  // May the person open this tool? Its id first; a session stored before go-live has only the older labels, so when the
+  // id is absent the alias entries are read.
+  function mayOpen(tools, t) {
+    var keys = [t.id].concat(Array.isArray(t.aliases) ? t.aliases : []);
+    for (var i = 0; i < keys.length; i++) { if (typeof tools[keys[i]] === "boolean") return tools[keys[i]]; }
+    return false;
+  }
+  function pickText(o, lang) {
+    var other = lang === "ru" ? "en" : "ru", v = o && typeof o === "object" ? o : {};
+    if (typeof v[lang] === "string" && v[lang].trim()) return v[lang];
+    return typeof v[other] === "string" ? v[other] : "";
+  }
+  // The tiles, one per registry entry in its order: picture, short name, one description line. A picture is a file of
+  // this site named by the registry; anything else is not drawn. The Access tile (no_right "hide") is not drawn at all
+  // without the right. Redrawn only when the list or the rights that decide it change.
+  var tilesKey = null;
+  function el(tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; }
+  function drawTiles(tools) {
+    var list = [];
+    kitTools().forEach(function (t) {
+      var href = kitToolHref(t.id, "", "");
+      if (!href || typeof t.art !== "string" || !/^[a-z0-9-]{1,40}\.(webp|svg)$/.test(t.art)) return;
+      if (t.no_right === "hide" && !mayOpen(tools, t)) return;
+      list.push({ t: t, href: href });
+    });
+    var key = list.map(function (x) { return x.t.id + "|" + x.t.art; }).join(",");
+    if (key === tilesKey) return;
+    tilesKey = key;
+    var nav = $("tools");
+    nav.textContent = "";
+    list.forEach(function (x) {
+      var a = el("a", "tool");
+      a.setAttribute("href", x.href);
+      a.setAttribute("data-tool", x.t.id);
+      if (x.t.id === "access") { var b = el("span", "badge"); b.id = "unread"; b.setAttribute("role", "img"); b.hidden = true; a.appendChild(b); }
+      var img = el("img", "tool-art");
+      img.setAttribute("src", "ui/cards/" + x.t.art); img.setAttribute("alt", "");
+      img.setAttribute("width", "900"); img.setAttribute("height", "360"); img.setAttribute("decoding", "async");
+      a.appendChild(img);
+      a.appendChild(el("span", "tool-name"));
+      a.appendChild(el("span", "tool-desc"));
+      var st = el("span", "status");
+      st.appendChild(el("span", "status-text"));
+      a.appendChild(st);
+      nav.appendChild(a);
+    });
+  }
+
+  // The kit's bar: signed out, the wordmark, the title and the language; signed in, the person, Lock and the menu.
+  // Drawn again only when what it shows changes; the control that had focus keeps it.
+  var barKey = null;
+  function drawBar(lang) {
+    var name = me ? String(me.name || "").slice(0, 40) : "";
+    var key = lang + "|" + (me ? "in|" + name : "out");
+    var top = $("top");
+    if (key === barKey && top.firstChild) return;
+    barKey = key;
+    var act = document.activeElement, part = null, actLang = null;
+    if (act && top.contains(act)) {
+      var p = act.closest("[data-part]");
+      part = p ? p.getAttribute("data-part") : null;
+      actLang = act.getAttribute("lang");
+    }
+    var head = kitHeader({ tool: null, title: { en: T.en.tools, ru: T.ru.tools }, lang: lang, person: me ? name : null,
+      mode: me ? "normal" : "signedout", onLang: function (l) { set(LANG_KEY, l); render(); }, onLock: lockNow });
+    top.replaceChildren(head);
+    if (part) {
+      var n = head.querySelector('[data-part="' + part + '"]');
+      if (n && actLang) n = n.querySelector('button[lang="' + actLang + '"]') || n;
+      if (n && n.focus && n.getClientRects().length) { try { n.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+    }
+  }
+
+  function render() {
+    var lang = currentLang(), t = T[lang];
+    var signed = !!me, tools = signed ? (me.tools || {}) : {};
+    drawTiles(tools);
+    document.documentElement.lang = lang;
+    document.title = t.doc;
+    drawBar(lang);
+    Array.prototype.forEach.call(document.querySelectorAll("main [data-i18n], footer [data-i18n]"), function (n) {
+      var v = t[n.getAttribute("data-i18n")];
+      if (typeof v === "string") n.textContent = v;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("main [data-i18n-label]"), function (n) {
+      n.setAttribute("aria-label", t[n.getAttribute("data-i18n-label")]);
+    });
+    $("main").classList.toggle("out", !signed);
+    $("lede").textContent = signed ? t.lede_in : t.lede_out;
+    $("signin").hidden = signed;
+    $("tools").hidden = !signed;
+    $("signed").hidden = !signed;
+    $("signed").textContent = signed ? String(me.name || "").slice(0, 40) : "";
+    $("notice").hidden = !notice;
+    $("notice").textContent = notice ? t[notice] : "";
+    $("signin-err").hidden = !signErr;
+    $("signin-err").textContent = signErr ? t[signErr] : "";
+    if (signErr) $("pass").setAttribute("aria-invalid", "true"); else $("pass").removeAttribute("aria-invalid");
+    $("signin-btn").disabled = busy;
+    $("signin-btn").textContent = busy ? t.checking : t.sign_in;
+    var accessOk = false;
+    Array.prototype.forEach.call(document.querySelectorAll(".tool"), function (a) {
+      var id = a.getAttribute("data-tool"), tool = kitTool(id), ok = !!tool && mayOpen(tools, tool);
+      a.classList.toggle("off", !ok);
+      if (ok) a.removeAttribute("aria-disabled"); else a.setAttribute("aria-disabled", "true");
+      if (id === "access") accessOk = ok;
+      a.querySelector(".tool-name").textContent = kitToolName(id, lang);
+      a.querySelector(".tool-desc").textContent = tool ? pickText(tool.desc, lang) : "";
+      a.querySelector(".status").classList.toggle("open", ok);
+      a.querySelector(".status-text").textContent = ok ? t.can_open : t.cannot_open;
+    });
+    var bd = $("unread"), shownN = signed && accessOk && unread > 0;
+    if (bd) {
+      bd.hidden = !shownN;
+      if (shownN) {
+        bd.textContent = unread > 99 ? "99+" : String(unread);
+        bd.setAttribute("aria-label", unread > 99 ? t.unread_more : unread === 1 ? t.unread_one : t.unread_n.replace("{n}", String(unread)));
+      } else { bd.textContent = ""; bd.removeAttribute("aria-label"); }
+    }
+  }
+  function say(key) { notice = key; render(); var n = $("notice"); if (key) { n.focus(); if (n.scrollIntoView) n.scrollIntoView({ block: "nearest" }); } }
+
+  /* ------------------------------------------------------------ what's new
+     The announcements the sign-in service brings (news), in the kit's dialog with the kit's list, before the person goes
+     on. Their text reaches the page with textContent only. Closing it (the button, Escape or a tap beside it) counts as
+     seen: "seen" calls with every id shown (at most 20 per call, one after another), and the person goes on when they
+     have answered, failed, or 3 seconds have passed. Closed by the page (Lock, another person) it counts for nothing. */
+  var dlg = null;   // { token, ids, onDone, close, quiet, done } while the dialog is open
+  function newsOf(s) {
+    var out = [];
+    if (!s || !Array.isArray(s.news)) return out;
+    var lang = currentLang();
+    s.news.forEach(function (n) {
+      if (!n || typeof n !== "object" || !(typeof n.id === "string" || typeof n.id === "number") || n.id === "") return;
+      if (!pickText(n.title, lang).trim() && !pickText(n.body, lang).trim()) return;
+      out.push(n);
+    });
+    return out;
+  }
+  function closeNews(seen) {
+    if (!dlg) return;
+    var d = dlg;
+    if (!seen) d.quiet = true;
+    d.close();
+  }
+  function newsClosed(d) {
+    if (d.done) return;
+    d.done = true;
+    if (dlg === d) dlg = null;
+    if (d.quiet) return;
+    var finished = false, go = function () { if (finished) return; finished = true; d.onDone(); };
+    setTimeout(go, 3000);
+    // The service takes at most 20 ids per call: batches of 20, one after another; a failed batch does not stop the rest.
+    var batches = [];
+    for (var i = 0; i < d.ids.length; i += 20) batches.push(d.ids.slice(i, i + 20));
+    var step = function () {
+      if (!batches.length) { go(); return; }
+      kitHubCall("seen", { token: d.token, ids: batches.shift() }).then(step, step);
+    };
+    step();
+  }
+  function showNews(items, onDone) {
+    var lang = currentLang(), t = T[lang];
+    var d = { token: me.token, ids: items.map(function (it) { return it.id; }), onDone: onDone, quiet: false, done: false, close: null };
+    var k = kitDialog({ title: t.news_title, body: kitNewsBody(items, lang), lang: lang,
+      actions: [{ label: t.news_ok, primary: true }], onClose: function () { newsClosed(d); } });
+    // a long list scrolls inside the dialog; it can take focus, so the keys scroll it too
+    var scroller = k.el.querySelector(".kit-dlg-body");
+    if (scroller) scroller.tabIndex = 0;
+    d.close = k.close;
+    dlg = d;
+  }
+
+  // Signed in, with the tools and the registry as the server gives them now. Back to the tool that asked, if the person
+  // may open it, at the place they were at; the announcements first, if there are any.
+  function signedIn(s) {
+    me = { token: s.token, name: s.name, expires_at: s.expires_at, tools: s.tools || {}, registry: s.registry };
+    unread = unreadOf(s);
+    kitHubWrite(me);
+    kitHubTouched();                                             // the server has just answered for this session
+    if (!get(KIT_HUB_ACTIVE)) set(KIT_HUB_ACTIVE, String(Date.now()));   // an open page with no stamp is still counted
+    var to = next, place = at; next = null;
+    var target = null, tool = to ? kitTool(to) : null;
+    if (tool) {
+      if (mayOpen(me.tools, tool)) target = kitToolHref(tool.id, place, "");
+      else notice = "no_access";
+    }
+    var items = newsOf(s);
+    if (!items.length && target) { location.replace(target); return; }
+    render();
+    if (items.length) showNews(items, function () {
+      if (!me || me.token !== s.token) return;                   // locked, ended or replaced meanwhile: nothing is followed
+      if (target) { location.replace(target); return; }
+      var first = document.querySelector("#tools .tool") || $("tools");
+      if (first) { if (first === $("tools")) first.tabIndex = -1; try { first.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+    });
+  }
+  function signedOut(why) {
+    closeNews(false);
+    kitMenuClose();
+    me = null; unread = 0; busy = false; signErr = null; notice = why || null;
+    render();
+    var p = $("pass"); p.value = "";
+    try { p.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  }
+  // Lock, from the bar or the menu: the session ends here and on the server.
+  function lockNow() {
+    if (me) kitHubCall("lock", { token: me.token });
+    kitHubClear();
+    signedOut(null);
+  }
+  // What this browser holds, shown at once; then the server's word on it.
+  function start() {
+    var idle = kitHubIdle(), had = !!get(KIT_HUB_KEY), s = kitHubRead();
+    if (!s) { if (had) kitHubClear(); signedOut(had ? (idle ? "idle" : "ended") : notice); return; }
+    me = s; render();
+    kitHubCall("me", { token: s.token }).then(function (r) {
+      if (!me || me.token !== s.token) return;                   // locked or signed in afresh meanwhile
+      if (r.status === 200) signedIn({ token: s.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools, notices_unread: r.data.notices_unread, registry: r.data.registry });
+      else if (r.status === 0) say("offline");
+      else { kitHubClear(); signedOut("ended"); }
+    });
+  }
+  $("signin").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (busy) return;
+    var p = $("pass");
+    if (!p.value.trim()) { signErr = "enter"; render(); p.focus(); return; }
+    busy = true; signErr = null; render();
+    unlockWith(p.value).then(function (r) {
+      busy = false;
+      if (r.status === 200 && r.data.token) {
+        p.value = ""; notice = null;
+        kitHubSet(KIT_HUB_ACTIVE, String(Date.now()));
+        signedIn(r.data);
+        return;
+      }
+      signErr = r.status === 0 ? "offline" : r.status === 401 ? "wrong" : r.status === 429 ? (r.data && /paused/i.test(String(r.data.error || "")) ? "paused" : "too_many") : "failed";
+      render();
+      p.value = ""; p.focus();
+    });
+  });
+  // A greyed tile says why and goes nowhere.
+  $("tools").addEventListener("click", function (ev) {
+    var a = ev.target.closest ? ev.target.closest(".tool") : null;
+    if (a && a.classList.contains("off")) { ev.preventDefault(); say("no_access"); }
+  });
+  // Left idle on a touch device, or the 8 hours are up: back to the sign-in card without a reload.
+  function check() {
+    if (!me) return;
+    var idle = kitHubIdle();
+    var s = kitHubRead();
+    if (!s || s.token !== me.token) {
+      closeNews(false);                                          // the announcements belong to the person who was signed in
+      next = null; at = "";
+      if (!s) kitHubClear();
+      if (s) { me = s; render(); } else signedOut(idle ? "idle" : "ended");
+    }
+  }
+  setInterval(check, 30000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
+
+  // Coming back with the Back button (the page may be shown from the browser's memory), or after locking or
+  // signing in from another tab.
+  window.addEventListener("pageshow", function (e) { if (e.persisted) start(); });
+  window.addEventListener("storage", function (e) {
+    if (e.key === KIT_HUB_KEY) {
+      // Another tab signed in or out: whoever is here now, this tab no longer has a place to take them back to.
+      next = null; at = "";
+      var s = kitHubRead();
+      if (dlg && (!s || !me || me.token !== s.token)) closeNews(false);   // the announcements belong to the person who was signed in
+      if (s) { if (!me || me.token !== s.token) unread = 0; me = s; notice = null; render(); } else if (me) signedOut(null);
+    }
+    else render();
+  });
+
+  start();
+  // Counts as activity and signs out after the idle limit, like the tools (the timing is in ui/hub.js).
+  kitHubHomePage({ ended: function (why) { signedOut(why === "idle" && !kitHubTouch() ? "idle30" : why); } });
+})();

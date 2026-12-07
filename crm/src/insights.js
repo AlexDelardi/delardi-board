@@ -211,11 +211,30 @@ function setView(v) {
   const tab = document.querySelector('.view-tab[data-view="' + v + '"]');
   if (tab) tab.focus();
 }
+// The views, one list for the tabs under the bar, this tool's sections in the kit's menu and the CRM's own menu on a
+// phone (floor.js).
+const viewHref = (v) => "./" + (v === "clients" ? "" : "?view=" + v);
+function viewList() {
+  return VIEWS.map((v) => ({ view: v, href: viewHref(v), current: S.view === v,
+    label: tr(v === "cockpit" && S.ref && S.ref.my_rep ? "My clients" : VIEW_TITLES[v]) }));
+}
+// A section chosen in the kit's menu is one of this page's views: it is shown in place (no reload, the list and its
+// filters stay) and the menu does not follow the link. Anything else (the wordmark, another tool, Lock) goes ahead.
+function viewInPlace(href) {
+  if (!href) return true;
+  let u;
+  try { u = new URL(href, location.href); } catch (e) { return true; }
+  const dir = (p) => p.replace(/index\.html$/, "");   // the page opened as crm/index.html is the same page as crm/
+  if (u.origin !== location.origin || dir(u.pathname) !== dir(location.pathname)) return true;
+  const v = u.searchParams.get("view") || "clients";
+  if (!VIEWS.includes(v)) return true;
+  setView(v);
+  return false;
+}
 function renderViews() {
-  const tab = (v, label) => el("button", { class: "view-tab", type: "button", "data-view": v,
-    "aria-current": S.view === v ? "page" : null, onclick: () => setView(v), text: label });
   return el("nav", { class: "views", "aria-label": tr("Views") },
-    [tab("clients", tr("All clients")), tab("cockpit", tr(S.ref && S.ref.my_rep ? "My clients" : "Cockpit")), tab("insights", tr("Insights")),
+    [...viewList().map((t) => el("button", { class: "view-tab", type: "button", "data-view": t.view,
+      "aria-current": t.current ? "page" : null, onclick: () => setView(t.view), text: t.label })),
       // in season, one small snowflake pair at the far end of the tab row: the same place on every screen, clear of
       // the figures and the controls (ui/season.js). The card, the forms and the phone layout carry none.
       seasonMarkEl("flake")]);

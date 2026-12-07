@@ -30,7 +30,7 @@ The shared UI kit is inlined too: `build.py` puts `ui/kit.css` where
 `template.html` has the `/*__KIT_CSS__*/` marker (the template keeps only the
 till's own layout rules) and puts `ui/tools.js` first among the modules, that
 is at the init marker, after `app.js`'s own top-level code. `app.js` may call kit
-functions (`kitToolsMenu`, `kitCloseMenus`, `kitGuardLink`) only from functions
+functions (`kitHeader`, `kitMenuClose`, `kitGuardLink`) only from functions
 that run at or after boot, never at its top level. There is
 no theme: one light look, no dark mode, no `data-theme`. Dates on screen come
 from `fmtDate` (`16 Nov 2026`, RU `16 ноя 2026`) and `fmtTime` (`14:05`),

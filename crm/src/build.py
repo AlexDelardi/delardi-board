@@ -6,10 +6,10 @@ HERE = pathlib.Path(__file__).resolve().parent
 # The brand marks live in the repository (crm/src -> ../../brand); a workspace
 # that only holds a copy of this folder can point BRAND somewhere else.
 CANDIDATES = [HERE.parent.parent / 'brand', pathlib.Path('/mnt/user-data/uploads/delardi-board/brand')]
-B = next((p for p in CANDIDATES if (p / 'wordmark_white.png').exists()), None)
+B = next((p for p in CANDIDATES if (p / 'wordmark_white.svg').exists()), None)
 if B is None:
     sys.exit('brand marks not found — looked in: ' + ', '.join(str(p) for p in CANDIDATES))
-uri = lambda f: 'data:image/png;base64,' + base64.b64encode((B / f).read_bytes()).decode()
+uri = lambda f: ('data:image/svg+xml;base64,' if f.endswith('.svg') else 'data:image/png;base64,') + base64.b64encode((B / f).read_bytes()).decode()
 
 t = (HERE / 'template.html').read_text(encoding='utf-8')
 js = (HERE / 'app.js').read_text(encoding='utf-8')
@@ -18,15 +18,31 @@ sys.path.insert(0, str(HERE.parent.parent / 'ui'))
 from inline_registry import registry_js
 MODULES = ['insights.js', 'cockpit.js', 'refresh-words.js', 'floor.js', 'mobile.js', 'telegram.js', 'personal.js', 'listx.js', 'addclient.js', 'xlsx.js', 'export.js']
 ins = '\n'.join((HERE / m).read_text(encoding='utf-8') for m in MODULES)
-# the shared tool switcher (ui/tools.js), as in every other tool
-ins = (HERE.parent.parent / 'ui' / 'hub.js').read_text(encoding='utf-8') + '\n' + registry_js() + '\n' + (HERE.parent.parent / 'ui' / 'tools.js').read_text(encoding='utf-8') + '\n' + (HERE.parent.parent / 'ui' / 'season.js').read_text(encoding='utf-8') + '\n' + ins
+# the kit's sign-in, tool list, top bar, menu and dialog (ui/), as in every other tool: hub.js, registry, tools.js,
+# dialog.js, shell.js
+UI = HERE.parent.parent / 'ui'
+kit = lambda f: (UI / f).read_text(encoding='utf-8')
+ins = '\n'.join([kit('hub.js'), registry_js(), kit('tools.js'), kit('dialog.js'), kit('shell.js'), kit('season.js'), ins])
 MARK = '/* -------------------------------------------------------------------- init */'
 assert js.count(MARK) == 1
 js = js.replace(MARK, ins + '\n' + MARK)
-js = js.replace('__WORDMARK__', uri('wordmark_white.png'))
-t = t.replace('__FAVICON__', uri('favicon.png')).replace('__MONO_NAVY__', uri('monogram_navy.png')).replace('__MONO_WHITE__', uri('monogram_white.png'))
+js = js.replace('__WORDMARK__', uri('wordmark_white.svg'))   # the bar's wordmark (ui/shell.js): the vector master, DELARDI alone
+t = t.replace('__FAVICON__', uri('favicon.png')).replace('__MONO_NAVY__', uri('monogram_navy.png'))
+# The CRM keeps its own stylesheet; of ui/kit.css it takes the bar, the menu and the dialog: the "Header bar" block, the
+# focus ring and burger lines the bar uses, and everything from the top bar's section to the end.
+css = kit('kit.css')
+def between(a, b):
+    i = css.index(a)
+    return css[i:css.index(b, i)] if b else css[i:]
+bar_css = '\n'.join([
+    between('/* Header bar */', '/* Tabs */'),
+    '\n'.join(l for l in css.split('\n') if l.startswith(('.kit-head :focus-visible', '.menu-bars', '@keyframes head-panel-in'))),
+    between('/* ---- the top bar, the menu and the dialog', None)])
+assert '.kit-bar {' in bar_css and '.kit-shell-menu' in bar_css and '.kit-dlg' in bar_css and '.menu-bars' in bar_css and '@keyframes head-panel-in' in bar_css
+assert t.count('/*__KIT_BAR_CSS__*/') == 1
+t = t.replace('/*__KIT_BAR_CSS__*/', bar_css)
 out = t.replace('__SCRIPT__', js)
-for tok in ['__WORDMARK__', '__FAVICON__', '__MONO_NAVY__', '__MONO_WHITE__', '__SCRIPT__']:
+for tok in ['__WORDMARK__', '__FAVICON__', '__MONO_NAVY__', '__SCRIPT__', '__KIT_BAR_CSS__']:
     assert tok not in out, tok
 
 # In the repository the page sits one level up (crm/index.html); in a loose

@@ -1,0 +1,107 @@
+// Delardi UI kit: the one dialog. No dependencies. Inlined after tools.js, beside shell.js (which uses it).
+// kitDialog(opts) → { el, close(refocus = true) }  (close(false): closed by the page, focus is left where it is)
+//   opts = { title, body: Node, actions?: [{ label, primary?, danger?, onClick }], onClose?: fn, lang: 'en'|'ru' }
+// Centred, 480 px; a full-width sheet from the bottom at 720 px and under. Focus goes in (to the primary action) and
+// stays in; Escape and a tap on the scrim close it; focus then returns to what had it. The rest of the page is inert and
+// aria-hidden while it is open. One at a time: opening a second closes the first (its onClose is called) and the second
+// returns focus to what had it before the first. An action closes the dialog after its onClick, unless onClick returns
+// false. With no actions given there is one primary "Close"; an empty list gives none.
+let kitDlgCurrent = null;
+let kitDlgCount = 0;
+// Whether a dialog is open: a tool that redraws its page while one is (a timed refresh, a language change) leaves the
+// page's inert and aria-hidden as the dialog set them.
+function kitDlgOpen() { return !!kitDlgCurrent; }
+
+function kitDialog(opts) {
+  const o = opts || {};
+  const ru = o.lang === 'ru';
+  let returnTo = document.activeElement;
+  if (kitDlgCurrent) { returnTo = kitDlgCurrent.returnTo; kitDlgCurrent.close(false); }
+  const wrap = document.createElement('div');
+  wrap.className = 'kit-dlg-wrap';
+  const scrim = document.createElement('div');
+  scrim.className = 'kit-dlg-scrim';
+  const box = document.createElement('div');
+  box.className = 'kit-dlg';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.tabIndex = -1;
+  const title = document.createElement('h2');
+  title.className = 'kit-dlg-title';
+  title.id = 'kit-dlg-title-' + (++kitDlgCount);
+  title.textContent = o.title || '';
+  box.setAttribute('aria-labelledby', title.id);
+  const body = document.createElement('div');
+  body.className = 'kit-dlg-body';
+  if (o.body) body.appendChild(o.body);
+  box.appendChild(title);
+  box.appendChild(body);
+  const list = Array.isArray(o.actions) ? o.actions : [{ label: ru ? 'Закрыть' : 'Close', primary: true }];
+  let first = null;
+  if (list.length) {
+    const row = document.createElement('div');
+    row.className = 'kit-dlg-actions';
+    for (const a of list) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn' + (a.primary ? ' primary' : '') + (a.danger ? ' danger' : '');
+      b.textContent = a.label;
+      b.addEventListener('click', () => {
+        const r = typeof a.onClick === 'function' ? a.onClick() : undefined;
+        if (r !== false) close(true);
+      });
+      if (a.primary && !first) first = b;
+      row.appendChild(b);
+    }
+    if (!first) first = row.firstChild;
+    box.appendChild(row);
+  }
+  wrap.appendChild(scrim);
+  wrap.appendChild(box);
+  scrim.addEventListener('click', () => close(true));
+
+  // the page behind: inert and hidden from screen readers; what was already so is left as it was
+  const changed = [];
+  function hideRest() {
+    for (const n of Array.from(document.body.children)) {
+      if (n === wrap || n.tagName === 'SCRIPT' || n.tagName === 'STYLE' || n.tagName === 'TEMPLATE' || n.inert) continue;
+      changed.push([n, n.getAttribute('aria-hidden')]);
+      n.inert = true;
+      n.setAttribute('aria-hidden', 'true');
+    }
+  }
+  function focusables() {
+    return Array.from(box.querySelectorAll('a[href], button, input, select, textarea, [tabindex]'))
+      .filter(n => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0);
+  }
+  function onKey(e) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+    if (e.key !== 'Tab') return;
+    const all = focusables();
+    if (!all.length) { e.preventDefault(); box.focus(); return; }
+    const a = all[0], z = all[all.length - 1], inside = box.contains(document.activeElement);
+    if (e.shiftKey && (document.activeElement === a || !inside)) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && (document.activeElement === z || !inside)) { e.preventDefault(); a.focus(); }
+  }
+  let done = false;
+  function close(refocus) {
+    if (done) return;
+    done = true;
+    document.removeEventListener('keydown', onKey, true);
+    if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+    for (const [n, was] of changed) {
+      n.inert = false;
+      if (was === null) n.removeAttribute('aria-hidden'); else n.setAttribute('aria-hidden', was);
+    }
+    if (kitDlgCurrent === me) kitDlgCurrent = null;
+    if (typeof o.onClose === 'function') { try { o.onClose(); } catch (err) { /* the caller's own business */ } }
+    if (refocus && returnTo && returnTo.isConnected && typeof returnTo.focus === 'function') returnTo.focus();
+  }
+  const me = { returnTo: returnTo, close: close };
+  kitDlgCurrent = me;
+  document.body.appendChild(wrap);
+  hideRest();
+  document.addEventListener('keydown', onKey, true);
+  (first || box).focus();
+  return { el: wrap, close: (refocus) => close(refocus !== false) };
+}

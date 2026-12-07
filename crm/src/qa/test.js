@@ -139,6 +139,20 @@ async function cardTab(page, t) {
   await page.waitForSelector(`#drawer .card-tab[data-tab=${t}][aria-selected=true]`);
 }
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+const norm = (s) => String(s || "").replace(/\s+/g, " ").trim();
+// The kit's top bar and menu (ui/shell.js). barParts: the bar's visible parts, in order; barTitle: the name it shows.
+const barParts = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part]")]
+  .filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden").map((n) => n.getAttribute("data-part")).join());
+const barTitle = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part=title] > span")]
+  .filter((n) => n.getClientRects().length).map((n) => n.textContent).join());
+async function openMenu(page) {
+  await page.click("header.kit-head .kit-burger");
+  await page.waitForSelector("#kit-menu");
+}
+async function closeMenu(page) {
+  await page.click('#kit-menu [data-kit-key="close"]');
+  await page.waitForSelector("#kit-menu", { state: "detached" });
+}
 const measure = (page, scope) => page.evaluate((scope) => {
   const root = document.querySelector(scope) || document.body;
   const vis = (n) => { const r = n.getBoundingClientRect(); const cs = getComputedStyle(n);
@@ -242,7 +256,7 @@ const measure = (page, scope) => page.evaluate((scope) => {
     await settled(page);
     await page.evaluate(() => { location.hash = "#DLD-0001"; });
     await page.waitForSelector("#drawer .card-tabs");
-    await page.$eval(".lock-state .kit-hbtn", (b) => b.click());   // the open card's drawer covers the header
+    await page.$eval("header.kit-head [data-part=lock]", (b) => b.click());   // the open card's drawer covers the header
     await page.waitForURL((u) => u.href.startsWith(ROOT + "?next=crm"), { timeout: 8000 }).catch(() => {});
     check("gate: pressing Lock with a client card open hands over to the home page without the card as `at`", sent.length >= 1 && sent.every((u) => u === ROOT + "?next=crm") && page.url() === ROOT + "?next=crm", sent.join(" | ") + " / " + page.url());
     await ctx.close();
@@ -789,27 +803,117 @@ const measure = (page, scope) => page.evaluate((scope) => {
   }
 
   {
-    // the shared design (guideline v2): one header for every tool, one look
+    // the shared design (guideline v2): the kit's top bar and menu (ui/shell.js kitHeader), one look
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { dark: true });
     await settled(page);
     const h = await page.evaluate(() => { const cs = (q) => getComputedStyle(document.querySelector(q)); return {
-      head: cs(".kit-head").backgroundColor, body: cs("body").backgroundColor, theme: document.documentElement.getAttribute("data-theme"),
-      tool: document.querySelector(".kit-head .kit-tool").textContent, title: document.title, tools: !!document.querySelector(".kit-head .kit-tool-wrap"),
-      themeBtn: !![...document.querySelectorAll(".kit-head button")].find((b) => /light and dark/i.test(b.title || "")), board: !!document.querySelector('.kit-head > a[href="../board/"]'),   // the old separate link to the retired Board: the header must not have it
+      head: cs("header.kit-head").backgroundColor, body: cs("body").backgroundColor, theme: document.documentElement.getAttribute("data-theme"),
+      bars: document.querySelectorAll("header.kit-head.kit-bar").length, old: !!document.querySelector(".top-row, .lock-state, .kit-tool-wrap, [data-kit-menu], .kit-head > .kit-lang"),
+      title: document.title, themeBtn: !![...document.querySelectorAll(".kit-head button")].find((b) => /light and dark/i.test(b.title || "")), board: !!document.querySelector('.kit-head a[href="../board/"]'),
       radius: [...document.querySelectorAll(".btn, .stat, input, .toolbar")].every((n) => getComputedStyle(n).borderTopLeftRadius === "0px"),
       shadow: [...document.querySelectorAll(".btn, .stat, .list-wrap")].every((n) => getComputedStyle(n).boxShadow === "none"),
       tab: cs('.view-tab[aria-current="page"]').borderBottomColor }; });
-    check("design: the shared navy header with the tool name and the tool switcher", h.head === "rgb(0, 26, 74)" && h.tool === "CRM" && h.title === "Delardi CRM" && h.tools && !h.board, JSON.stringify(h));
-    check("design: one look, even on a device set to dark", h.theme === "light" && h.body === "rgb(255, 255, 255)" && !h.themeBtn, JSON.stringify(h));
+    check("bar: one kit bar, navy-deep, none of the CRM's own bar left", h.head === "rgb(0, 26, 74)" && h.bars === 1 && !h.old && h.title === "Delardi CRM" && !h.board, JSON.stringify(h));
+    check("design: one look, even on a device set to dark, no theme switch", h.theme === null && h.body === "rgb(255, 255, 255)" && !h.themeBtn, JSON.stringify(h));
     check("design: square corners, no shadows, navy underline on the tab in use", h.radius && h.shadow && h.tab === "rgb(8, 41, 102)", JSON.stringify(h));
-    await page.click(".kit-head .kit-tool-wrap > button");
-    const items = await page.$$eval(".kit-menu li", (ls) => ls.map((l) => l.textContent.trim()).join("|"));
-    check("design: the switcher lists the tools, this one marked", items === "Registry|Inventory|CRM|Catalogue|Tasks|Performance|Access" && (await page.$('.kit-menu [aria-current="page"]')) !== null, items);
-    await page.keyboard.press("Escape");
-    await page.evaluate(() => setLang("ru"));
-    check("design: Russian, Клиенты in the bar and the tab", (await page.textContent(".kit-head .kit-tool")) === "Клиенты" && await page.title() === "Delardi Клиенты", await page.title());
+    await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(150);
+    check("bar 1024: wordmark, rule, full name, the amounts switch, person, Lock, burger", (await barParts(page)) === "brand,rule,title,switches,person,lock,burger", await barParts(page));
+    check("bar 1024: the full name and the person", (await barTitle(page)) === "CRM" && norm(await page.textContent("header.kit-head [data-part=person]")) === "Tester");
+    check("bar: the switch is the discreet-amounts button, and it works", (await page.getAttribute("header.kit-head [data-part=switches] .discreet", "aria-pressed")) === "false"
+      && !(await page.$("header.kit-head [id]")), await page.innerHTML("header.kit-head [data-part=switches]").catch(() => "none"));
+    await page.click("header.kit-head [data-part=switches] .discreet");
+    await page.waitForFunction(() => S.discreet === true);
+    check("bar: amounts hidden from the bar's switch, the switch shows it", (await page.getAttribute("header.kit-head [data-part=switches] .discreet", "aria-pressed")) === "true");
+    await page.click("header.kit-head [data-part=switches] .discreet");
+    await page.waitForFunction(() => S.discreet === false);
+    await openMenu(page);
+    check("menu: the person and the note (can edit)", norm(await page.textContent("#kit-menu .kit-p-who")) === "Tester" && norm(await page.textContent("#kit-menu .kit-p-note")) === "can edit");
+    const items = await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.map((l) => l.textContent.trim()).join("|"));
+    check("menu: the registry's tools, this one marked", items === "Registry|Inventory|CRM|Catalogue|Tasks|Performance|Access" && (await page.textContent('#kit-menu [data-part=tools] [aria-current="page"]')).trim() === "CRM", items);
+    const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
+    check("menu: this tool's sections are its tabs, All clients current", (await secs()) === "All clients*,Cockpit,Insights", await secs());
+    check("menu: from 600 px the switches are not repeated in the menu", !(await page.isVisible("#kit-menu [data-part=switches]")));
+    await page.evaluate(() => { window.__same = 1; });
+    await page.click("#kit-menu [data-part=sections] a >> text=Insights");
+    await page.waitForSelector("#ins-host");
+    check("menu: a section chosen in it is shown in place, without reloading the page", await page.evaluate(() => window.__same === 1 && S.view === "insights" && !document.querySelector("#kit-menu"))
+      && (await page.getAttribute('.view-tab[data-view="insights"]', "aria-current")) === "page");
+    await openMenu(page);
+    check("menu: and is marked next time", (await secs()) === "All clients,Cockpit,Insights*", await secs());
+    // opened as crm/index.html, the sections ("./") are still this page: shown in place
+    await page.evaluate(() => history.replaceState(history.state, "", location.pathname + "index.html" + location.search));
+    await page.click("#kit-menu [data-part=sections] a >> text=All clients");
+    await settled(page);
+    check("menu: opened as crm/index.html, a section is still shown in place", await page.evaluate(() => window.__same === 1 && S.view === "clients" && /\/crm\/index\.html$/.test(location.pathname)),
+      await page.evaluate(() => ({ same: window.__same, view: typeof S === "undefined" ? null : S.view, url: location.href })));
+    await page.evaluate(() => history.replaceState(history.state, "", location.pathname.replace(/index\.html$/, "") + location.search));
+    await page.setViewportSize({ width: 768, height: 1024 }); await page.waitForTimeout(150);
+    check("bar 768: wordmark, rule, full name, the amounts switch, Lock, burger", (await barParts(page)) === "brand,rule,title,switches,lock,burger", await barParts(page));
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(150);
+    check("bar 390: wordmark, short name, burger", (await barParts(page)) === "brand,title,burger", await barParts(page));
+    for (const w of [390, 768, 1024]) {
+      await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(80);
+      check(`bar ${w}: one 56 px row, a 44 px burger for the kit's menu, no sideways scroll`, await page.evaluate(() => { const b = document.querySelector("header.kit-head .kit-burger"); if (!b) return false;
+        const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && b.getAttribute("aria-controls") === "kit-menu" && Math.round(document.querySelector("header.kit-head").getBoundingClientRect().height) === 56
+          && document.documentElement.scrollWidth <= innerWidth + 1; }));
+    }
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(80);
+    await openMenu(page);
+    check("menu 390: the amounts switch is in the menu on a phone", await page.isVisible("#kit-menu [data-part=switches] .discreet"));
+    await page.click('#kit-menu [data-kit-key="lang:ru"]');
+    await page.waitForFunction(() => document.documentElement.lang === "ru");
+    check("menu 390: a language change keeps one menu open", (await page.$$("#kit-menu")).length === 1 && norm(await page.textContent("#kit-menu .kit-p-note")) === "может редактировать");
+    await closeMenu(page);
+    for (const w of [360, 768]) {
+      await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(80);
+      check(`bar RU ${w}: Клиенты, one 56 px row, no sideways scroll`, (await barTitle(page)) === "Клиенты" && await page.title() === "Delardi Клиенты"
+        && await page.evaluate(() => Math.round(document.querySelector("header.kit-head").getBoundingClientRect().height) === 56 && document.documentElement.scrollWidth <= innerWidth + 1), await barTitle(page));
+    }
     await page.evaluate(() => setLang("en"));
+    // Lock from the menu: the menu goes, the page hands over
+    await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(80);
+    await openMenu(page);
+    await page.click("#kit-menu .kit-p-lock");
+    await handedOver(page);
+    check("menu: Lock in it closes and removes the menu and hands over", !(await page.$("#kit-menu")) && await page.evaluate(() => S.locked));
     check("design: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+  {
+    // a view-only person: the note says so
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "viewer" });
+    await settled(page);
+    await openMenu(page);
+    check("menu: view only, said under the person", norm(await page.textContent("#kit-menu .kit-p-note")) === "view only" && errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+  {
+    // no dark mode left anywhere: not in the built page, and a theme remembered from before changes nothing
+    check("theme: the built page has no dark theme (data-theme, prefers-color-scheme, sysdark, board_theme)", !/data-theme|prefers-color-scheme|sysdark|board_theme/.test(BUILT),
+      (BUILT.match(/.{40}(data-theme|prefers-color-scheme|sysdark|board_theme).{40}/) || [""])[0]);
+    check("theme: no second (white) monogram for a dark page", (BUILT.match(/class="watermark/g) || []).length === 1);
+    const look = async (stored) => {
+      const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { dark: !!stored });
+      if (stored) { await page.evaluate(() => localStorage.setItem("board_theme", "dark")); await page.reload(); await page.waitForFunction(() => typeof S !== "undefined" && !S.locked); }
+      await settled(page); await page.waitForTimeout(300);
+      const png = await page.screenshot();
+      await ctx.close();
+      return png;
+    };
+    const plain = await look(false), dark = await look(true);
+    check("theme: the page looks the same with board_theme = dark stored as with nothing stored", plain.equals(dark));
+    // the page before this change was 571 310 bytes (crm/index.html at ead4d04)
+    check("size: the built page is smaller than before", Buffer.byteLength(BUILT, "utf8") < 571310, String(Buffer.byteLength(BUILT, "utf8")));
+  }
+  {
+    // the CRM's own menu on a phone keeps its views, filters and settings; the list of tools is the kit's now
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch: true });
+    await settled(page);
+    await page.click(".filters-toggle");
+    await page.waitForSelector("#nav.open");
+    check("phone nav: no list of tools of its own (the kit's menu has it)", await page.evaluate(() => ![...document.querySelectorAll("#nav a")].some((a) => /\.\.\//.test(a.getAttribute("href") || "")))
+      && /Sort and filter/.test(await page.textContent("#nav")) && /Settings/.test(await page.textContent("#nav")), await page.evaluate(() => [...document.querySelectorAll("#nav a")].map((a) => a.getAttribute("href")).join()));
+    check("phone nav: no errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
   {

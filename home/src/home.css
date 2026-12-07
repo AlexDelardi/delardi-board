@@ -1,0 +1,80 @@
+/* The home page, on top of ui/kit.css: the sign-in (the guideline's lock card) and the tiles from the registry.
+   White page, square corners, no shadows, no dark mode. Breakpoints 599, 900 and 1100 only.
+   Columns: two to 599 px, three from 600 to 1099 px, four from 1100 px; the content is at most 1280 px wide. */
+[hidden] { display: none !important; }
+html, body { margin: 0; padding: 0; background: #FFFFFF; }
+body { min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden; }
+.top { flex: none; }
+
+main { flex: 1 0 auto; width: 100%; max-width: calc(1280px + 64px); margin: 0 auto; padding: 24px 32px 32px; }
+.intro { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: 0 0 16px; }
+.lede { margin: 0; color: #5B6478; font: 15px/1.5 var(--sans); }
+.signed { margin: 0; color: #001A4A; font: 15px/1.5 var(--sans); overflow-wrap: anywhere; }
+.intro .notice { flex: none; width: 100%; margin: 0; }
+.intro .notice:focus { outline: none; }
+.intro .notice:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
+
+/* signed out: one column in the middle, the lock card under the line that says what this is */
+main.out .intro, main.out .signin { max-width: 400px; margin-left: auto; margin-right: auto; }
+main.out { padding-top: 48px; }
+
+/* the lock card */
+.signin { background: #FFFFFF; border: 1px solid #D3DCE9; }
+.lock-mast { display: flex; align-items: center; justify-content: center; height: 72px; background: #001A4A; }
+.lock-mast img { display: block; height: 22px; width: auto; }
+.lock-body { padding: 24px; }
+.lock-body .lbl { margin-bottom: 8px; }
+.lock-body input { font-size: 16px; }
+.signin-err { margin: 8px 0 0; color: #8C2F2F; font: 13px/1.45 var(--sans); }
+.lock-body .btn { width: 100%; margin-top: 16px; }
+.signin-foot { margin: 16px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
+
+/* the tiles: a picture (5:2, flatter on an iPad in landscape so all seven fit), the short name, one description line */
+.tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.tool { position: relative; display: flex; flex-direction: column; min-width: 0; background: #FFFFFF; border: 1px solid #D3DCE9; color: #001A4A; text-decoration: none; }
+a.tool:not(.off):hover { border-color: #082966; background: #EEF1F7; }
+.tool-art { display: block; width: 100%; height: auto; aspect-ratio: 5 / 2; object-fit: cover; background: #EEF1F7; }
+.tool-name { display: block; margin: 10px 12px 0; font: normal 17px/1.35 var(--serif); color: #001A4A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tool-desc { display: -webkit-box; margin: 2px 12px 12px; color: #5B6478; font: 13px/1.45 var(--sans); overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+/* open or not: said to a screen reader on every tile; shown on a tile without the right as a square tag on the picture */
+.tool .status { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.tool.off { cursor: not-allowed; }
+.tool.off .tool-art { filter: grayscale(1); opacity: .45; }
+.tool.off .tool-name, .tool.off .tool-desc { color: #5B6478; }
+.tool.off .status { top: 8px; left: 8px; width: auto; height: auto; margin: 0; padding: 0 8px; overflow: visible; clip: auto; display: inline-flex; align-items: center; min-height: 24px; background: #FFFFFF; border: 1px solid #5B6478; color: #5B6478; font: 700 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; }
+/* the unread-notices count on the Access tile */
+.tool .badge { position: absolute; top: 8px; right: 8px; z-index: 1; min-width: 28px; height: 28px; padding: 0 8px; background: #082966; color: #FFFFFF; border: 2px solid #FFFFFF; font: 700 13px/24px var(--sans); text-align: center; }
+
+footer { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; color: #5B6478; font: 13px/1.45 var(--sans); }
+footer img { display: block; height: 22px; width: auto; }
+
+/* the season's tree (ui/season.js) sits small at the right of the line above the tiles, never on a tile */
+html.season-christmas body.hub main#main { position: relative; }
+html.season-christmas body.hub main#main::after { top: 20px; right: 32px; width: 30px; height: 40px; }
+html.season-christmas body.hub main#main .intro { min-height: 40px; padding-right: 40px; }
+html.season-christmas body.hub main#main.out::after { display: none; }
+html.season-christmas body.hub main#main.out .intro { min-height: 0; padding-right: 0; }
+
+/* iPad landscape (900 to 1099 px) */
+@media (max-width: 1099px) {
+  main { padding: 16px 24px 24px; }
+  .tools { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .tool-art { aspect-ratio: 4 / 1; }
+  html.season-christmas body.hub main#main::after { top: 12px; right: 24px; }
+}
+/* iPad portrait (600 to 899 px) */
+@media (max-width: 899px) {
+  main { padding: 16px; }
+  .tool-art { aspect-ratio: 5 / 2; }
+  .intro { flex-direction: column; gap: 0; }
+  html.season-christmas body.hub main#main::after { right: 16px; }
+}
+@media (min-width: 900px) { .signed { display: none; } }
+/* phone (to 599 px) */
+@media (max-width: 599px) {
+  main.out { padding-top: 24px; }
+  .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .tool-name { margin: 8px 8px 0; }
+  .tool-desc { margin: 2px 8px 8px; }
+  .lock-body { padding: 16px; }
+}

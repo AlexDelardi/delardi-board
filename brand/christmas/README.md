@@ -105,6 +105,6 @@ Flat shapes and crisp silhouettes that read at the display size. Delardi Blue (#
 
 - **Live in every tool from 20 November:** the band (hub, Sales, Stock, CRM, Catalogue, Board, Performance) and the tree on lock screens and the hub.
 - **Marks beside a title:** Performance and the CRM.
-- **Shared code:** `ui/season.js` holds the dates, the preview switch, the band, the tree and the marks. `ui/season_art.py` puts the images in at build time; `ui/inline_season.py` does it for the hub and the Board, which have no build.
+- **Shared code:** `ui/season.js` holds the dates, the preview switch, the band, the tree and the marks. `ui/season_art.py` puts the images in at build time, for the tools and for the hub (built by `home/src/build.py`).
 - **Images in the repo** (`brand/christmas`): fir sprig, geometric and mini snowflakes, the composed band (`snowflake-band.png`, made from the three snowflakes), and a lighter export of the tree (4.7 KB, from 81 KB).
 - **Not used yet:** baubles, star, stocking, candle.

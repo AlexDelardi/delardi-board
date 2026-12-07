@@ -74,6 +74,26 @@ const names = (page, sel) => page.$$eval(sel + " .person-name", (ns) => ns.map((
 const callsOf = (a) => mock.calls.filter((c) => c.action === a);
 const toastText = (page) => page.textContent("#toast");
 async function go(page, hash) { await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForTimeout(60); }
+// The kit's top bar and menu (ui/shell.js). barParts: the bar's visible parts, in order; barTitle: the name it shows.
+const barParts = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part]")]
+  .filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden").map((n) => n.getAttribute("data-part")).join());
+const barTitle = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part=title] > span")]
+  .filter((n) => n.getClientRects().length).map((n) => n.textContent).join());
+async function openMenu(page) {
+  await page.click("header.kit-head .kit-burger");
+  await page.waitForSelector("#kit-menu");
+}
+async function closeMenu(page) {
+  await page.click('#kit-menu [data-kit-key="close"]');
+  await page.waitForSelector("#kit-menu", { state: "detached" });
+}
+// The language is chosen in the menu now (the bar has no EN / RU from 600 px): open it, choose, close it.
+async function chooseLang(page, l) {
+  await openMenu(page);
+  await page.click(`#kit-menu [data-kit-key="lang:${l}"]`);
+  await page.waitForFunction((l) => document.documentElement.lang === l, l);
+  await closeMenu(page);
+}
 async function shot(page, name, full) {
   if (!SHOTS) return;
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -132,6 +152,10 @@ async function shot(page, name, full) {
     await page.fill("#p-role", "Other"); await page.click("#panel-save");
     await page.waitForSelector("#panel-err:not([hidden])");
     check("panel: a failed save says so and keeps what was typed", (await page.textContent("#panel-err")) === "Something went wrong on the server." && (await page.inputValue("#p-role")) === "Other" && person("Nina New").role === "Senior Sales Rep");
+    // with the kit's menu open over it, Escape closes the menu only
+    await page.evaluate(() => kitShellOpen()); await page.waitForSelector("#kit-menu");
+    await page.keyboard.press("Escape");
+    check("panel: Escape with the kit menu open closes the menu, not the panel", !(await page.$("#kit-menu")) && !!(await page.$("#person-panel")));
     await page.keyboard.press("Escape");
     check("panel: Escape closes it", !(await page.$("#person-panel")));
 
@@ -879,20 +903,40 @@ async function shot(page, name, full) {
 
   await run("name", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
-    check("name: the bar, the tab title and the nav say Access Management", (await page.textContent(".kit-tool")) === "Access Management" && await page.title() === "Delardi Access Management" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Access Management");
-    await page.click(".kit-head [data-kit-menu] > button");
-    check("name: the Tools menu lists the registry's tools, Access marked", JSON.stringify(await page.$$eval(".kit-head .kit-menu li", (ls) => ls.map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Access"])
-      && (await page.textContent('.kit-head .kit-menu [aria-current="page"]')).trim() === "Access");
-    await page.keyboard.press("Escape");
+    check("name: the bar, the tab title and the nav say Access Management", (await barTitle(page)) === "Access Management" && await page.title() === "Delardi Access Management" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Access Management");
+    check("name: the bar is the kit's, one per page", await page.evaluate(() => document.querySelectorAll("header.kit-head.kit-bar").length === 1));
+    check("name: 1280 px — wordmark, rule, full name, person, Lock, burger", (await barParts(page)) === "brand,rule,title,person,lock,burger" && (await page.textContent("header.kit-head [data-part=person]")) === "Tessa Boss", await barParts(page));
+    check("name: no Tools drop-down button and no EN/RU in the bar", !(await page.$(".kit-head [data-kit-menu]")) && !(await page.$(".kit-head .kit-tool-wrap")) && !(await page.$(".kit-head .kit-lang")));
+    await openMenu(page);
+    check("name: the menu lists the registry's tools, Access marked", JSON.stringify(await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Access"])
+      && (await page.textContent('#kit-menu [data-part=tools] [aria-current="page"]')).trim() === "Access");
+    const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + "=" + n.getAttribute("href") + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
+    check("menu: this tool's sections are its tabs, People current", (await secs()) === "People=#/people*,Rights=#/rights,Devices=#/devices,Notices=#/notices,Logins=#/logins", await secs());
+    await page.click("#kit-menu [data-part=sections] a[href='#/rights']");
+    await page.waitForSelector("#matrix");
+    await openMenu(page);
+    check("menu: a section chosen in it is shown, and marked next time", /Rights=#\/rights\*/.test(await secs()) && (await page.getAttribute(".kit-tab[href='#/rights']", "aria-current")) === "page", await secs());
+    await page.evaluate(() => lockDown());
+    await handedOver(page);
+    check("menu: lock closes the menu and takes it out of the page", await page.evaluate(() => !document.querySelector("#kit-menu") && kitShell.open === false));
+    await login(page, "demo"); await loaded(page);
+    await page.setViewportSize({ width: 768, height: 1024 }); await page.waitForTimeout(150);
+    check("name: 768 px — wordmark, rule, full name, Lock, burger", (await barParts(page)) === "brand,rule,title,lock,burger", await barParts(page));
+    for (const w of [390, 768, 1024, 1280]) {
+      await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(50);
+      check(`name: the burger is there at ${w} px, 44 px, for the menu`, await page.evaluate(() => { const b = document.querySelector("header.kit-head .kit-burger"); if (!b) return false;
+        const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && b.getAttribute("aria-controls") === "kit-menu" && Math.round(document.querySelector("header.kit-head").getBoundingClientRect().height) === 56; }));
+    }
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(150);
-    check("name: the short name on a phone (390 px)", (await page.textContent(".kit-tool")) === "Access");
+    check("name: 390 px — wordmark, short name, burger", (await barParts(page)) === "brand,title,burger", await barParts(page));
+    check("name: the short name on a phone (390 px)", (await barTitle(page)) === "Access");
     check("name: a retired or unknown tool label is shown as it is, the old Board by its old name", await page.evaluate(() => loginToolName("board") === "Old Weekly Board" && loginToolName("zz-gone") === "zz-gone" && loginToolName("sales") === "Registry" && loginToolName("perf") === "Performance"));
     check("name: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
   await run("russian", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { lang: "ru" });
-    check("russian: the tabs and the title", JSON.stringify(await page.$$eval(".kit-tab", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Люди", "Права", "Устройства", "Уведомления", "Входы"]) && (await page.textContent(".kit-tool")) === "Управление доступом" && (await page.title()) === "Delardi Управление доступом");
+    check("russian: the tabs and the title", JSON.stringify(await page.$$eval(".kit-tab", (ts) => ts.map((t) => t.textContent))) === JSON.stringify(["Люди", "Права", "Устройства", "Уведомления", "Входы"]) && (await barTitle(page)) === "Управление доступом" && (await page.title()) === "Delardi Управление доступом");
     check("russian: a card", /Продавец: Lena L\./.test(await page.textContent('.person:has(.person-name:text-is("Lena Lead"))')) && /Последний вход 2 мар 2031/.test(await page.textContent('.person:has(.person-name:text-is("Lena Lead"))')));
     check("russian: the service's last-administrator message has its Russian pair", (await page.evaluate(() => tr("This is the last administrator. Give the right to someone else first."))) === "Это последний администратор. Сначала передайте право другому.", await page.evaluate(() => tr("This is the last administrator. Give the right to someone else first.")));
     await go(page, "#/rights"); await page.waitForSelector("#matrix");
@@ -923,13 +967,17 @@ async function shot(page, name, full) {
         await shot(page, "a10-" + name.toLowerCase() + "-" + w);
       }
       if (phone) {
-        check(label + ": the header is one slim row with a menu button", !!(await page.$("#menu-btn")) && !(await page.$(".kit-head .kit-lang")) && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56);
-        await page.click("#menu-btn"); await page.waitForSelector("#head-menu .head-panel");
-        check(label + ": the menu is the side panel with the person, the tools, the language and the lock", !!(await page.$("#head-menu .kit-tool-wrap")) && !!(await page.$("#head-menu .kit-lang")) && /Tessa Boss/.test(await page.textContent("#head-menu")));
-        await page.click("#head-close");
+        check(label + ": the header is one slim row with a menu button", (await barParts(page)) === "brand,title,burger" && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56, await barParts(page));
+        await openMenu(page);
+        check(label + ": the menu is the side panel with the person, the tools, the sections, the language and the lock", !!(await page.$("#kit-menu [data-part=tools]")) && !!(await page.$("#kit-menu [data-part=sections]")) && !!(await page.$("#kit-menu .kit-lang")) &&
+          /Tessa Boss/.test(await page.textContent("#kit-menu [data-part=person]")) && !!(await page.$("#kit-menu [data-part=lock]")));
+        check(label + ": everything in the menu is 44 px", (await small("#kit-menu button, #kit-menu a")).length === 0, (await small("#kit-menu button, #kit-menu a")).join());
+        await page.click('#kit-menu [data-kit-key="close"]');
+        check(label + ": its close button closes it", !(await page.$("#kit-menu")) && await page.evaluate(() => document.activeElement.matches("header.kit-head .kit-burger")));
         check(label + ": the usage table scrolls in its own box with the names in place", await page.evaluate(async () => { const w = document.querySelector("#usage").closest(".table-wrap"); const c = () => document.querySelector("#usage tbody th").getBoundingClientRect().left; const a = c(); w.scrollLeft = 150; await new Promise((r) => requestAnimationFrame(r)); const ok = w.scrollLeft > 50 && Math.abs(c() - a) < 1.5; w.scrollLeft = 0; return ok; }));
       } else {
-        check(label + ": the header keeps its controls in the bar", !(await page.$("#menu-btn")) && !!(await page.$(".kit-head .kit-lang")));
+        check(label + ": the header holds wordmark, rule, full name, " + (w >= 900 ? "person, " : "") + "Lock and the burger", (await barParts(page)) === (w >= 900 ? "brand,rule,title,person,lock,burger" : "brand,rule,title,lock,burger") &&
+          (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56, await barParts(page));
       }
       if (w >= 900) {
         await go(page, "#/rights"); await page.waitForSelector("#matrix");
@@ -950,7 +998,7 @@ async function shot(page, name, full) {
     let { ctx, page } = await setup(browser, { width: 1280, height: 800 });
     await loaded(page);
     await page.evaluate(() => history.replaceState(null, "", "#/piece/zz1"));
-    await page.click(".kit-head > button.kit-hbtn");
+    await page.click("header.kit-head [data-part=lock]");
     await handedOver(page);
     check("access: pressing Lock hands over without the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=access", await page.evaluate(() => window.__targets));
     await ctx.close();
@@ -969,7 +1017,7 @@ async function shot(page, name, full) {
     await handedOver(page);
     check("lock: the page hands over to the home page, and nothing is left — no people, no panel, no passcode", (await page.$eval("#app", (a) => a.children.length)) === 0 && !(await page.$("#person-panel")) && !(await page.content()).includes("opal4821") && await page.evaluate(() => S.doc === null && S.panel === null && S.token === null));
     await login(page, "demo"); await loaded(page);
-    await page.click(".kit-head .kit-hbtn:has-text('Lock')"); await handedOver(page);
+    await page.click("header.kit-head [data-part=lock]"); await handedOver(page);
     check("lock: the Lock button locks", (await page.$eval("#app", (a) => a.children.length)) === 0 && (await toastText(page)) === "Locked.");
     await login(page, "demo"); await loaded(page);
     await page.reload(); await loaded(page);

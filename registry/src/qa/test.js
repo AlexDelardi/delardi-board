@@ -137,6 +137,26 @@ const smallButtons = (page) => page.evaluate(() => {
     .filter((n) => { const r = n.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; })
     .map((n) => (n.id || n.className || n.tagName) + " " + Math.round(n.getBoundingClientRect().width) + "x" + Math.round(n.getBoundingClientRect().height));
 });
+// The kit's top bar and menu (ui/shell.js). barParts: the bar's visible parts, in order; barTitle: the name it shows.
+const barParts = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part]")]
+  .filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden").map((n) => n.getAttribute("data-part")).join());
+const barTitle = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part=title] > span")]
+  .filter((n) => n.getClientRects().length).map((n) => n.textContent).join());
+async function openMenu(page) {
+  await page.click("header.kit-head .kit-burger");
+  await page.waitForSelector("#kit-menu");
+}
+async function closeMenu(page) {
+  await page.click('#kit-menu [data-kit-key="close"]');
+  await page.waitForSelector("#kit-menu", { state: "detached" });
+}
+// The language is chosen in the menu now (the bar has no EN / RU from 600 px): open it, choose, close it.
+async function chooseLang(page, l) {
+  await openMenu(page);
+  await page.click(`#kit-menu [data-kit-key="lang:${l}"]`);
+  await page.waitForFunction((l) => document.documentElement.lang === l, l);
+  await closeMenu(page);
+}
 async function shot(page, name) {
   if (!SHOTS) return;
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -513,7 +533,7 @@ async function shot(page, name) {
   await run("russian", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await addLine(page, "2000000000031");
-    await page.click(".kit-lang button[lang=ru]");
+    await chooseLang(page, "ru");
     await page.waitForSelector("#screen-sale");
     const txt = await page.textContent("#screen-sale");
     check("russian: Новая продажа on the sale screen", /Новая продажа/.test(txt));
@@ -530,7 +550,7 @@ async function shot(page, name) {
     for (const lang of ["en", "ru"]) {
       await run(`status tag fit ${lang} ${vp.width}`, async () => {
         const { ctx, page, errors } = await setup(browser, vp);
-        if (lang === "ru") { await page.click(".kit-lang button[lang=ru]"); await page.waitForSelector("#screen-sale"); }
+        if (lang === "ru") { await chooseLang(page, "ru"); await page.waitForSelector("#screen-sale"); }
         await page.fill("#q", "Glam");
         await page.waitForFunction(() => /Glam/.test(document.querySelector("#sugg").textContent));
         const r = await page.evaluate(() => {
@@ -583,45 +603,69 @@ async function shot(page, name) {
   /* ================================================== UI kit (shell) checks */
   await run("kit shell", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
-    const toolsBtn = page.locator(".kit-head [data-kit-menu] > button");
-    check("kit: header has the Tools switcher (button)", (await toolsBtn.count()) === 1 && norm(await toolsBtn.textContent()) === "Tools");
-    await toolsBtn.click();
-    const items = await page.$$eval(".kit-head .kit-menu li", (ls) => ls.map((l) => l.textContent.trim()));
-    const current = await page.$$eval(".kit-head .kit-menu [aria-current=page]", (ns) => ns.map((n) => n.textContent.trim()));
-    check("kit: header has the Tools switcher with the registry's tools, in its order", items.join() === "Registry,Inventory,CRM,Catalogue,Tasks,Performance,Access" && current.join() === "Registry",
-      items.join() + " / " + current.join());
-    check("kit: the Tools menu is open", await page.isVisible(".kit-head .kit-menu"));
+    // the shared bar (ui/shell.js): 1024 wide, wordmark, rule, full name, the person, Lock, burger; no Tools drop-down, no EN/RU
+    check("kit: the bar is the kit's (header.kit-head.kit-bar), one per page", await page.evaluate(() => document.querySelectorAll("header.kit-head.kit-bar").length === 1));
+    check("kit: 1024 px — wordmark, rule, full name, person, Lock, burger", (await barParts(page)) === "brand,rule,title,person,lock,burger", await barParts(page));
+    check("kit: no Tools drop-down button and no EN/RU in the bar", !(await page.$(".kit-head [data-kit-menu]")) && !(await page.$(".kit-head .kit-tool-wrap")) && !(await page.$(".kit-head .kit-lang")));
+    check("kit: the wordmark goes home, the person is the signed-in name", await page.evaluate(() =>
+      document.querySelector("header.kit-head a.kit-brand").getAttribute("href") === "../" &&
+      document.querySelector("header.kit-head [data-part=person]").textContent === S.name && S.name === "Till Manager"));
     check("kit: no theme switch", await page.evaluate(() => ![...document.querySelectorAll("[title], [aria-label]")]
       .some((n) => /theme|тема/i.test((n.getAttribute("title") || "") + " " + (n.getAttribute("aria-label") || "")))));
     check("kit: no dark mode on the page", await page.evaluate(() => !document.documentElement.hasAttribute("data-theme") &&
       !document.documentElement.classList.contains("sysdark")));
-    check("kit: header order — wordmark, rule, Registry, spacer, Tools, EN/RU, staff, Lock", await page.evaluate(() => {
-      const h = document.querySelector(".kit-head");
-      const kids = [...h.children].map((n) => n.matches("a.kit-brand") ? "brand" : n.matches(".kit-rule") ? "rule" : n.matches(".kit-tool") ? "tool"
-        : n.matches(".kit-spacer") ? "spacer" : n.matches("[data-kit-menu]") ? "tools" : n.matches(".kit-lang") ? "lang"
-        : n.matches(".kit-staff") ? "staff" : n.matches("button.kit-hbtn") ? "lock:" + n.textContent.trim() : "?");
-      return kids.join() === "brand,rule,tool,spacer,tools,lang,staff,lock:Lock" &&
-        h.querySelector("a.kit-brand").getAttribute("href") === "../" && h.querySelector(".kit-tool").textContent === "Cash Registry" &&
-        h.querySelector(".kit-staff").textContent === S.name && S.name === "Till Manager";
-    }));
-    check("name: the tab title is the full name, the top bar the full name at 1024 px", await page.title() === "Delardi Cash Registry" && (await page.textContent(".kit-tool")) === "Cash Registry");
+    check("name: the tab title is the full name, the top bar the full name at 1024 px", await page.title() === "Delardi Cash Registry" && (await barTitle(page)) === "Cash Registry");
     check("name: the nav is named by the registry", (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Cash Registry");
-    await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(100);
-    check("name: the short name on a phone (390 px)", (await page.textContent(".kit-tool")) === "Registry");
-    await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(100);
-    await page.evaluate(() => setLang("ru"));
-    check("name: Russian, the full name in the bar and the tab", (await page.textContent(".kit-tool")) === "Касса" && await page.title() === "Delardi Касса", await page.title());
-    await page.evaluate(() => setLang("en"));
+    // the menu, the same at every width: the tools, then this tool's sections (its tabs), the current one marked
+    await openMenu(page);
+    const tools = await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.map((l) => l.textContent.trim()));
+    const cur = await page.$$eval("#kit-menu [data-part=tools] [aria-current=page]", (ns) => ns.map((n) => n.textContent.trim()));
+    check("kit menu: the registry's tools, in its order, this one marked", tools.join() === "Registry,Inventory,CRM,Catalogue,Tasks,Performance,Access" && cur.join() === "Registry", tools.join() + " / " + cur.join());
+    const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + "=" + n.getAttribute("href") + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
+    check("kit menu: this tool's sections are its tabs, New sale current", (await secs()) === "New sale=#/sale*,Tickets=#/tickets,Admin=#/admin", await secs());
+    check("kit menu: the person and Lock are in it", /Till Manager/.test(await page.textContent("#kit-menu [data-part=person]")) && !!(await page.$("#kit-menu [data-part=lock]")));
+    await page.click("#kit-menu [data-part=sections] a[href='#/tickets']");
+    await page.waitForSelector("#kit-menu", { state: "detached" });
+    await page.waitForFunction(() => location.hash === "#/tickets");
+    await openMenu(page);
+    check("kit menu: a section chosen in it is shown, and marked current next time", (await secs()) === "New sale=#/sale,Tickets=#/tickets*,Admin=#/admin" &&
+      norm(await page.textContent(".kit-tabs .kit-tab[aria-current=page]")) === "Tickets", await secs());
+    // a language change in the menu redraws the page: one panel, still open, in Russian
+    await page.click('#kit-menu [data-kit-key="lang:ru"]');
+    await page.waitForFunction(() => document.documentElement.lang === "ru");
+    check("kit menu: a language change keeps one panel, open, in Russian", await page.evaluate(() => document.querySelectorAll("#kit-menu").length === 1 &&
+      /Этот инструмент/.test(document.querySelector("#kit-menu").textContent)) && (await barTitle(page)) === "Касса" && await page.title() === "Delardi Касса");
+    await page.click('#kit-menu [data-kit-key="lang:en"]');
+    await page.waitForFunction(() => document.documentElement.lang === "en");
+    await closeMenu(page);
     check("name: back to English, the tab follows", await page.title() === "Delardi Cash Registry");
+    await page.evaluate(() => { location.hash = "#/sale"; });
+    await page.waitForSelector("#screen-sale");
+    // the other widths: iPad portrait (the person goes to the menu) and a phone; the burger everywhere
+    await page.setViewportSize({ width: 768, height: 1024 }); await page.waitForTimeout(100);
+    check("kit: 768 px — wordmark, rule, full name, Lock, burger", (await barParts(page)) === "brand,rule,title,lock,burger" && (await barTitle(page)) === "Cash Registry", await barParts(page));
+    await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(100);
+    check("kit: 390 px — wordmark, short name, burger", (await barParts(page)) === "brand,title,burger", await barParts(page));
+    check("name: the short name on a phone (390 px)", (await barTitle(page)) === "Registry");
+    for (const w of [390, 768, 1024, 1280]) {
+      await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(50);
+      check(`kit: the burger is there at ${w} px, 44 px, for the menu`, await page.evaluate(() => { const b = document.querySelector("header.kit-head .kit-burger"); if (!b) return false;
+        const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && b.getAttribute("aria-controls") === "kit-menu" && Math.round(document.querySelector("header.kit-head").getBoundingClientRect().height) === 56; }));
+    }
+    await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(50);
+    await chooseLang(page, "ru");
+    check("name: Russian, the full name in the bar and the tab", (await barTitle(page)) === "Касса" && await page.title() === "Delardi Касса", await page.title());
+    await chooseLang(page, "en");
     check("kit: tabs are kit tabs, New sale current", norm(await page.textContent(".kit-tabs .kit-tab[aria-current=page]")) === "New sale");
     check("kit: the training band is a kit band", await page.evaluate(() => {
       const b = document.querySelector(".band.training-band");
       return !!b && b.querySelector(".lbl").textContent === "TRAINING";
     }));
+    await openMenu(page);
     for (const vp of [{ width: 1024, height: 768 }, { width: 768, height: 1024 }]) {
       await page.setViewportSize(vp);
       await page.waitForTimeout(50);
-      check(`kit: no sideways scroll at ${vp.width}×${vp.height} on the sale screen (Tools open)`, await noHScroll(page));
+      check(`kit: no sideways scroll at ${vp.width}×${vp.height} on the sale screen (menu open)`, await noHScroll(page));
     }
     check("dates: fmtDate gives 16 Nov 2026 and 16 ноя 2026, fmtDateNum gives 16.11.2026", await page.evaluate(() => {
       const iso = "2026-11-16T09:05:00Z";
@@ -631,10 +675,18 @@ async function shot(page, name) {
     }));
     check("dates: fmtTime is pinned to Tashkent (20:30Z → 17 Nov 01:30)", await page.evaluate(() =>
       fmtDate("2026-11-16T20:30:00Z") === "17 Nov 2026" && fmtTime("2026-11-16T20:30:00Z") === "01:30"));
+    // a redraw while a kit dialog is open (Help) leaves the page behind it inert
+    await page.click("#kit-menu [data-part=help]"); await page.waitForSelector(".kit-dlg-wrap");
+    await page.evaluate(() => renderAll());
+    const behind = await page.evaluate(() => ({ inert: $("#app").inert, hidden: $("#app").getAttribute("aria-hidden"), dlg: document.querySelectorAll(".kit-dlg-wrap").length }));
+    check("kit dialog: a redraw while Help is open keeps the page behind it inert", behind.inert === true && behind.hidden === "true" && behind.dlg === 1, behind);
+    await page.keyboard.press("Escape"); await page.waitForSelector(".kit-dlg-wrap", { state: "detached" });
+    const after = await page.evaluate(() => ({ inert: $("#app").inert, hidden: $("#app").getAttribute("aria-hidden") }));
+    check("kit dialog: closed, the page is usable again", after.inert === false && after.hidden !== "true", after);
+    await openMenu(page);
     await page.evaluate(() => lockDown());
     await handedOver(page);
-    check("kit: lock closes the Tools menu", await page.evaluate(() => kitOpenMenus.length === 0 &&
-      ![...document.querySelectorAll(".kit-menu")].some((m) => !m.hidden)));
+    check("kit: lock closes the menu and takes it out of the page", await page.evaluate(() => !document.querySelector("#kit-menu") && kitShell.open === false));
     check("kit shell: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -1316,7 +1368,7 @@ async function shot(page, name) {
   await run("pay in Russian", async () => {
     const { ctx, page } = await setup(browser, { width: 1024, height: 768 });
     await addLine(page, "2000000000031");
-    await page.click(".kit-lang button[lang=ru]");
+    await chooseLang(page, "ru");
     await page.waitForSelector("#screen-sale");
     await toPay(page, { seller: "Zz Rep A." });
     const t = norm(await page.textContent(".pay-side"));
@@ -1386,7 +1438,6 @@ async function shot(page, name) {
       meta: !!document.querySelector('meta[name="google"][content="notranslate"]'),
       src: document.querySelector(".kit-brand img").getAttribute("src").slice(0, 26),
       hh: document.querySelector(".kit-brand img").getBoundingClientRect().height,
-      lang: document.querySelector('.kit-lang button[lang="en"]').getAttribute("translate"),
     }));
     check("page: browsers are told not to machine-translate it (translate=no + google notranslate)", h.tr === "no" && h.meta, JSON.stringify(h));
     check("logo: the header wordmark is the vector master (SVG), 18px high", h.src.startsWith("data:image/svg+xml") && Math.round(h.hh) === 18, JSON.stringify(h));
@@ -1398,7 +1449,7 @@ async function shot(page, name) {
   /* ============================================== receipt language (16 Nov) */
   await run("receipt language", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
-    await page.click(".kit-lang button[lang=ru]");                     // the screen in Russian
+    await chooseLang(page, "ru");                     // the screen in Russian
     await addLine(page, "2000000000031");
     await toPay(page);
     const due = norm(await page.textContent("#total")).replace(/\s*сум$/, "");
@@ -1479,24 +1530,43 @@ async function shot(page, name) {
     await page.route(ROOT + "crm/", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p id=away>crm</p>" }));
     await page.route(ROOT, (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p id=away>landing</p>" }));
   };
+  // With a sale on screen only a way out of the till asks (the wordmark, a tool in the menu); a section and Lock do not.
+  const confirmText = async (page) => { await page.waitForSelector("#confirm-dialog"); return norm(await page.textContent("#confirm-dialog")); };
+  const stay = async (page) => { await page.click("#confirm-cancel"); await page.waitForSelector("#confirm-dialog", { state: "detached" }); await page.waitForTimeout(150); };
   await run("leave the till", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await stubOut(page);
     await addLine(page, "2000000000031");
-    await page.click(".kit-head [data-kit-menu] > button");
-    await page.click(".kit-menu a[href='../crm/']");
-    await page.waitForSelector("#confirm-dialog");
-    const d = norm(await page.textContent("#confirm-dialog"));
-    check("leave: with sale lines the Tools switcher asks first", /Leave the till\?/.test(d) && /The sale on screen will be lost\./.test(d) &&
+    await openMenu(page);
+    await page.click("#kit-menu [data-part=tools] a[href='../crm/']");
+    const d = await confirmText(page);
+    check("leave: with sale lines a tool in the menu asks first", /Leave the till\?/.test(d) && /The sale on screen will be lost\./.test(d) &&
       norm(await page.textContent("#confirm-ok")) === "Leave" && norm(await page.textContent("#confirm-cancel")) === "Stay" &&
       await page.$eval("#confirm-ok", (b) => b.matches(".btn.primary")), d);
-    await page.click("#confirm-cancel");
-    await page.waitForSelector("#confirm-dialog", { state: "detached" });
-    await page.waitForTimeout(150);
+    check("leave: the menu is closed while it asks", !(await page.$("#kit-menu")));
+    await stay(page);
     check("leave: Stay keeps the sale and the URL", page.url().startsWith(PAGE_URL) && (await page.$$("#lines .line")).length === 1, page.url());
-    await page.click(".kit-head [data-kit-menu] > button");
-    await page.click(".kit-menu a[href='../crm/']");
-    await page.waitForSelector("#confirm-dialog");
+    // a section in the menu
+    await openMenu(page);
+    await page.click("#kit-menu [data-part=sections] a[href='#/tickets']");
+    await page.waitForFunction(() => location.hash === "#/tickets");
+    check("leave: a section in the menu goes straight there, with no question", !(await page.$("#confirm-dialog")) && page.url() === PAGE_URL + "#/tickets", page.url());
+    await page.evaluate(() => { location.hash = "#/sale"; });
+    await page.waitForSelector("#screen-sale");
+    check("leave: the sale is kept after going to a section and back", (await page.$$("#lines .line")).length === 1);
+    await page.evaluate(() => { location.hash = "#/sale"; });
+    await page.waitForSelector("#screen-sale");
+    // Lock, in the bar and in the menu
+    await page.click("header.kit-head [data-part=lock]");
+    await handedOver(page);
+    check("leave: Lock in the bar locks straight away, with no question", !(await page.$("#confirm-dialog")) && await page.evaluate(() => S.locked));
+    await login(page);
+    await page.waitForSelector("#screen-sale");
+    check("leave: the sale is kept after Lock and sign-in", (await page.$$("#lines .line")).length === 1);
+    // and Leave goes
+    await openMenu(page);
+    await page.click("#kit-menu [data-part=tools] a[href='../crm/']");
+    await confirmText(page);
     await page.click("#confirm-ok");
     await page.waitForURL(ROOT + "crm/");
     check("leave: Leave goes to the tool", page.url() === ROOT + "crm/", page.url());
@@ -1504,33 +1574,47 @@ async function shot(page, name) {
     await page.waitForSelector("#q");
     await addLine(page, "2000000000031");
     await page.click(".kit-head a.kit-brand");
-    await page.waitForSelector("#confirm-dialog");
-    check("leave: the wordmark asks too", /Leave the till\?/.test(norm(await page.textContent("#confirm-dialog"))));
+    check("leave: the wordmark asks too", /Leave the till\?/.test(await confirmText(page)));
     await page.click("#confirm-ok");
     await page.waitForURL(ROOT);
     check("leave: Leave from the wordmark goes to the landing page", page.url() === ROOT, page.url());
     check("leave: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
+  await run("leave the till by Lock", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    await openMenu(page);
+    await page.click("#kit-menu [data-part=lock]");
+    await handedOver(page);
+    check("leave: Lock in the menu locks straight away, no question, the menu gone", !(await page.$("#confirm-dialog")) &&await page.evaluate(() => S.locked && !document.querySelector("#kit-menu")) && (await gates(page)).join() === "registry", (await gates(page)).join());
+    check("leave by Lock: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
   await run("leave the till, empty sale", async () => {
     const { ctx, page } = await setup(browser, { width: 1024, height: 768 });
     await stubOut(page);
-    await page.click(".kit-head [data-kit-menu] > button");
-    await page.click(".kit-menu a[href='../crm/']");
-    await page.waitForURL(ROOT + "crm/", { timeout: 3000 }).catch(() => {});
-    check("leave: with no sale lines the switcher goes straight there", page.url() === ROOT + "crm/", page.url());
+    await page.click("header.kit-head [data-part=lock]");
+    await handedOver(page);
+    check("leave: with no sale lines Lock locks straight away", !(await page.$("#confirm-dialog")) && await page.evaluate(() => S.locked));
     await ctx.close();
+    const b = await setup(browser, { width: 1024, height: 768 });
+    await stubOut(b.page);
+    await openMenu(b.page);
+    await b.page.click("#kit-menu [data-part=tools] a[href='../crm/']");
+    await b.page.waitForURL(ROOT + "crm/", { timeout: 3000 }).catch(() => {});
+    check("leave: with no sale lines a tool in the menu goes straight there", b.page.url() === ROOT + "crm/", b.page.url());
+    await b.ctx.close();
   });
   await run("leave the till RU", async () => {
     const { ctx, page } = await setup(browser, { width: 1024, height: 768 });
     await stubOut(page);
     await addLine(page, "2000000000031");
-    await page.click(".kit-lang button[lang=ru]");
+    await chooseLang(page, "ru");
     await page.waitForSelector("#screen-sale");
-    await page.click(".kit-head [data-kit-menu] > button");
-    await page.click(".kit-menu a[href='../crm/']");
-    await page.waitForSelector("#confirm-dialog");
-    const d = norm(await page.textContent("#confirm-dialog"));
+    await openMenu(page);
+    await page.click("#kit-menu [data-part=tools] a[href='../crm/']");
+    const d = await confirmText(page);
     check("leave (RU): the question is in Russian", /Уйти из кассы\?/.test(d) && /Продажа на экране будет потеряна\./.test(d) &&
       norm(await page.textContent("#confirm-ok")) === "Уйти" && norm(await page.textContent("#confirm-cancel")) === "Остаться", d);
     await ctx.close();
@@ -1546,9 +1630,9 @@ async function shot(page, name) {
     await page.evaluate(() => lockDown());
     await handedOver(page);
     check("lock: the card menu is closed by the lock", await page.evaluate(() => payMenuOpen === false));
-    const foc = await page.evaluate(() => { const b = document.querySelector(".kit-head [data-kit-menu] > button"); b.focus();
+    const foc = await page.evaluate(() => { const b = document.querySelector(".kit-head .kit-burger"); b.focus();
       return { inert: document.querySelector("#app").inert === true, focused: document.activeElement === b }; });
-    check("lock: #app is inert, Tab cannot reach the Tools button", foc.inert && !foc.focused, JSON.stringify(foc));
+    check("lock: #app is inert, Tab cannot reach the menu button", foc.inert && !foc.focused, JSON.stringify(foc));
     await login(page);
     await page.waitForSelector("#screen-pay");
     check("lock: after signing in again #app is not inert and the card menu is shut", await page.evaluate(() => document.querySelector("#app").inert === false) &&
@@ -1571,15 +1655,17 @@ async function shot(page, name) {
   // F7: Russian at 768 — one header row, the client panel footer fits
   await run("russian header at 768", async () => {
     const { ctx, page } = await setup(browser, { width: 768, height: 1024 });
-    await page.click(".kit-lang button[lang=ru]");
+    await chooseLang(page, "ru");
     await page.waitForSelector("#screen-sale");
-    await page.evaluate(() => { S.name = "Александра Константиновна Иванова-Петрова"; renderAll(); });   // a long signed-in name
+    await page.evaluate(() => { S.name = "Zz Константиновна Длиннофамильная-Тестова"; renderAll(); });   // a long signed-in name
     await page.waitForSelector("#screen-sale");
     const h = await page.$eval(".kit-head", (n) => n.getBoundingClientRect().height);
-    check("RU 768: the header stays one row (≤ 60 px)", h <= 60, String(h));
+    check("RU 768: the header stays one row of 56 px", Math.round(h) === 56, String(h));
     check("RU 768: no sideways scroll", await noHScroll(page));
-    const st = await page.$eval(".kit-staff", (n) => { const c = getComputedStyle(n); return { o: c.overflow, t: c.textOverflow, mw: c.maxWidth }; });
-    check("RU 768: the staff name truncates with an ellipsis", st.t === "ellipsis" && st.o === "hidden" && st.mw !== "none", JSON.stringify(st));
+    check("RU 768: the bar holds wordmark, rule, full name, Lock, burger; the long name is in the menu", (await barParts(page)) === "brand,rule,title,lock,burger", await barParts(page));
+    await openMenu(page);
+    check("RU 768: the menu shows the long name in full", (await page.textContent("#kit-menu [data-part=person]")).includes("Zz Константиновна Длиннофамильная-Тестова"));
+    await closeMenu(page);
     await page.click("#find-client");
     await page.waitForSelector("#client-q");
     await page.fill("#client-q", "Соколова");
@@ -1616,38 +1702,41 @@ async function shot(page, name) {
       const noH = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
       const small = (sel) => page.$$eval(sel, (xs) => xs.filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && (r.height < 43.5 || r.width < 43.5); }).map((x) => (x.id || x.textContent || x.className).trim().slice(0, 24)));
       const tiny = () => page.$$eval("#app *", (ns) => ns.filter((n) => n.children.length === 0 && n.textContent.trim() && n.getBoundingClientRect().width > 0 && parseFloat(getComputedStyle(n).fontSize) < 11).map((n) => n.textContent.trim().slice(0, 20)));
-      const pinned = () => page.evaluate(() => { window.scrollTo(0, 400); const t = document.querySelector("header.top").getBoundingClientRect(); return [Math.round(Math.max(0, t.bottom)), window.innerHeight, window.scrollY]; });
+      const pinned = () => page.evaluate(() => { window.scrollTo(0, 400); const t = document.querySelector("#app > .top").getBoundingClientRect(); return [Math.round(Math.max(0, t.bottom)), window.innerHeight, window.scrollY]; });
       const TAPS = "#app button, #app a.kit-tab, #app select, #app input:not([type=hidden]):not([type=checkbox])";
       // clipped is as bad as scrolling: nothing drawn in the page may reach past the right edge
       const cut = () => page.$$eval("#main *", (ns) => ns.filter((n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > window.innerWidth + 1 && !n.closest(".kit-tabs"); }).map((n) => (n.className || n.tagName) + " " + n.textContent.trim().slice(0, 16)).slice(0, 4));
-      check(L + ": the header is one navy row of 56 px with a menu button", !!(await page.$("#menu-btn")) && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56);
-      check(L + ": tools, language and lock are not in the bar", !(await page.$(".kit-head .kit-lang")) && !(await page.$(".kit-head .kit-tool-wrap")) && !/Lock/.test(await page.textContent(".kit-head")));
-      check(L + ": the menu button is 44 px and says what it is", (await page.$eval("#menu-btn", (n) => { const r = n.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && n.getAttribute("aria-label") === "Menu" && n.getAttribute("aria-expanded") === "false"; })));
+      check(L + ": the header is one navy row of 56 px with a menu button", !!(await page.$("header.kit-head .kit-burger")) && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56);
+      check(L + ": the bar holds the wordmark, the short name and the burger only", (await barParts(page)) === "brand,title,burger" && (await barTitle(page)) === "Registry", await barParts(page));
+      check(L + ": tools, language and lock are not in the bar", !(await page.$(".kit-head .kit-lang")) && !(await page.$(".kit-head .kit-tool-wrap")) && !(await page.isVisible(".kit-head [data-part=lock]")));
+      check(L + ": the menu button is 44 px and says what it is", (await page.$eval("header.kit-head .kit-burger", (n) => { const r = n.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && n.getAttribute("aria-label") === "Menu" && n.getAttribute("aria-expanded") === "false"; })));
       check(L + ": the sale screen does not scroll sideways", await noH());
       await page.fill("#q", "2000000000031"); await page.press("#q", "Enter"); await page.waitForSelector("#lines .line");
       await page.fill("#q", "ZZ.00.2");
-      await page.click("#menu-btn"); await page.waitForSelector("#head-menu");
-      check(L + ": the menu holds the person, the tools, the language and the lock", !!(await page.$("#head-menu .kit-tool-wrap")) && !!(await page.$("#head-menu .kit-lang")) && /Till Manager/.test(await page.textContent("#head-menu")) && /Lock/.test(await page.textContent("#head-menu")));
-      check(L + ": the open menu is marked on its button", (await page.getAttribute("#menu-btn", "aria-expanded")) === "true");
+      await openMenu(page);
+      check(L + ": the menu holds the person, the tools, the sections, the language and the lock", !!(await page.$("#kit-menu [data-part=tools]")) && !!(await page.$("#kit-menu [data-part=sections]")) && !!(await page.$("#kit-menu .kit-lang")) &&
+        /Till Manager/.test(await page.textContent("#kit-menu [data-part=person]")) && /Lock/.test(await page.textContent("#kit-menu [data-part=lock]")));
+      check(L + ": the open menu is marked on its button", (await page.getAttribute("header.kit-head .kit-burger", "aria-expanded")) === "true");
       // the menu is a panel from the side: the page under it does not move
-      await page.waitForFunction(() => Math.round(document.querySelector("#head-menu .head-panel").getBoundingClientRect().right) === window.innerWidth);   // slid in
-      const dr = await page.evaluate(() => { const p = document.querySelector("#head-menu .head-panel").getBoundingClientRect(); return { l: Math.round(p.left), r: Math.round(p.right), t: Math.round(p.top), b: Math.round(p.bottom), w: window.innerWidth, h: window.innerHeight,
-        head: Math.round(document.querySelector(".kit-head").getBoundingClientRect().height), tabs: Math.round(document.querySelector(".kit-tabs").getBoundingClientRect().top), scrim: !!document.querySelector("#head-menu .head-scrim") }; });
+      await page.waitForFunction(() => Math.round(document.querySelector("#kit-menu .kit-shell-panel").getBoundingClientRect().right) === window.innerWidth);   // slid in
+      const dr = await page.evaluate(() => { const p = document.querySelector("#kit-menu .kit-shell-panel").getBoundingClientRect(); return { l: Math.round(p.left), r: Math.round(p.right), t: Math.round(p.top), b: Math.round(p.bottom), w: window.innerWidth, h: window.innerHeight,
+        head: Math.round(document.querySelector(".kit-head").getBoundingClientRect().height), tabs: Math.round(document.querySelector(".kit-tabs").getBoundingClientRect().top), scrim: !!document.querySelector("#kit-menu .kit-shell-scrim") }; });
       check(L + ": the menu is a panel on the right edge, the full height of the screen", dr.r === dr.w && dr.t === 0 && dr.b === dr.h && dr.l >= dr.w * 0.1 && dr.scrim, JSON.stringify(dr));
-      check(L + ": the header and the tabs stay where they were under it", dr.head === 56 && dr.tabs === 56 + (await page.evaluate(() => Math.round(document.querySelector("header.top").getBoundingClientRect().top))), JSON.stringify(dr));
-      check(L + ": the tools are listed straight away, this one marked", JSON.stringify(await page.$$eval("#head-menu .kit-menu li", (ls) => ls.filter((l) => l.getBoundingClientRect().height >= 44).map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Access"])
-        && (await page.textContent('#head-menu .kit-menu [aria-current="page"]')).trim() === "Registry" && !(await page.isVisible("#head-menu .kit-tool-wrap > button")));
-      check(L + ": focus moves into the menu", await page.evaluate(() => !!document.activeElement.closest("#head-menu")));
-      await page.click("#head-close");
-      check(L + ": its close button closes it", !(await page.$("#head-menu")) && await page.evaluate(() => document.activeElement.id === "menu-btn"));
-      await page.click("#menu-btn"); await page.waitForSelector("#head-menu");
+      check(L + ": the header and the tabs stay where they were under it", dr.head === 56 && dr.tabs === 56 + (await page.evaluate(() => Math.round(document.querySelector("#app > .top").getBoundingClientRect().top))), JSON.stringify(dr));
+      check(L + ": the tools are listed straight away, this one marked", JSON.stringify(await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.filter((l) => l.getBoundingClientRect().height >= 44).map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Access"])
+        && (await page.textContent('#kit-menu [data-part=tools] [aria-current="page"]')).trim() === "Registry");
+      check(L + ": the sections are listed, New sale marked", (await page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + (n.getAttribute("aria-current") === "page" ? "*" : "")).join())) === "New sale*,Tickets,Admin");
+      check(L + ": focus moves into the menu", await page.evaluate(() => !!document.activeElement.closest("#kit-menu")));
+      await page.click('#kit-menu [data-kit-key="close"]');
+      check(L + ": its close button closes it", !(await page.$("#kit-menu")) && await page.evaluate(() => document.activeElement.matches("header.kit-head .kit-burger")));
+      await openMenu(page);
       await page.mouse.click(12, Math.round(dr.h / 2));
-      check(L + ": a tap beside the panel closes it", !(await page.$("#head-menu")) && (await page.$$("#lines .line")).length === 1 && (await page.inputValue("#q")) === "ZZ.00.2");
-      await page.click("#menu-btn"); await page.waitForSelector("#head-menu");
+      check(L + ": a tap beside the panel closes it", !(await page.$("#kit-menu")) && (await page.$$("#lines .line")).length === 1 && (await page.inputValue("#q")) === "ZZ.00.2");
+      await openMenu(page);
       check(L + ": opening the menu keeps the sale and what is being typed", (await page.$$("#lines .line")).length === 1 && (await page.inputValue("#q")) === "ZZ.00.2");
-      check(L + ": everything in the menu is 44 px", (await small("#head-menu button, #head-menu a")).length === 0, (await small("#head-menu button, #head-menu a")).join());
+      check(L + ": everything in the menu is 44 px", (await small("#kit-menu button, #kit-menu a")).length === 0, (await small("#kit-menu button, #kit-menu a")).join());
       await page.keyboard.press("Escape");
-      check(L + ": Escape closes the menu and returns to its button", !(await page.$("#head-menu")) && await page.evaluate(() => document.activeElement.id === "menu-btn"));
+      check(L + ": Escape closes the menu and returns to its button", !(await page.$("#kit-menu")) && await page.evaluate(() => document.activeElement.matches("header.kit-head .kit-burger")));
       await page.fill("#q", "");
       check(L + ": everything to tap on the sale is 44 px", (await small(TAPS)).length === 0, (await small(TAPS)).join());
       check(L + ": no text under 11 px on the sale", (await tiny()).length === 0, (await tiny()).join());
@@ -1665,8 +1754,9 @@ async function shot(page, name) {
         await shot(page, "p02-" + name + "-" + w);
       }
       // Russian runs longer: the same screens again
-      await page.click("#menu-btn"); await page.click('#head-menu .kit-lang button[lang="ru"]'); await page.waitForTimeout(200);
-      check(L + ": choosing a language closes the menu", !(await page.$("#head-menu")) && (await page.textContent(".kit-tool")).trim() === "Касса");
+      await openMenu(page); await page.click('#kit-menu [data-kit-key="lang:ru"]'); await page.waitForTimeout(200);
+      check(L + ": choosing a language keeps the menu open, now in Russian", (await page.$$("#kit-menu")).length === 1 && /Этот инструмент/.test(await page.textContent("#kit-menu")) && (await barTitle(page)) === "Касса");
+      await closeMenu(page);
       check(L + " RU: the header is still one row of 56 px", (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56);
       check(L + " RU: the tabs are on one row", (await page.$eval(".kit-tabs", (n) => Math.round(n.getBoundingClientRect().height))) <= 50);
       for (const [hash, name] of [["#/admin", "admin"], ["#/tickets", "tickets"], ["#/sale", "sale"], ["#/pay", "payment"]]) {
@@ -1687,9 +1777,10 @@ async function shot(page, name) {
   await run("phone to tablet", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch: true });
     await page.fill("#q", "2000000000031"); await page.press("#q", "Enter"); await page.waitForSelector("#lines .line");
-    await page.click("#menu-btn"); await page.waitForSelector("#head-menu");
+    await openMenu(page);
     await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(200);
-    check("phone turned: the full header comes back, the menu button goes", !(await page.$("#menu-btn")) && !(await page.$("#head-menu")) && !!(await page.$(".kit-head .kit-lang")));
+    check("phone turned: the full bar comes back, the burger stays, one menu still open", (await barParts(page)) === "brand,rule,title,lock,burger" && (await barTitle(page)) === "Cash Registry" &&
+      (await page.$$("#kit-menu")).length === 1, await barParts(page));
     check("phone turned: the sale is still on screen", (await page.$$("#lines .line")).length === 1);
     check("phone turned: no script errors", errors.length === 0, errors.join());
     await ctx.close();

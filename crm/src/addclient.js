@@ -213,7 +213,7 @@ function renderAddClient() {
 }
 // Escape closes the form before anything else on the page sees the key.
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.add && !S.addBusy) { e.preventDefault(); e.stopImmediatePropagation(); closeAddClient(); }
+  if (e.key === "Escape" && S.add && !S.addBusy && !document.querySelector("#kit-menu")) { e.preventDefault(); e.stopImmediatePropagation(); closeAddClient(); }
 }, true);
 
 function addClientButton(compact) {

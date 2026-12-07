@@ -74,6 +74,26 @@ const titles = (page, sel) => page.$$eval(sel + " .task-title", (ns) => ns.map((
 const callsOf = (a) => mock.calls.filter((c) => c.action === a);
 const toastText = (page) => page.textContent("#toast");
 async function go(page, hash) { await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForTimeout(60); }
+// The kit's top bar and menu (ui/shell.js). barParts: the bar's visible parts, in order; barTitle: the name it shows.
+const barParts = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part]")]
+  .filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden").map((n) => n.getAttribute("data-part")).join());
+const barTitle = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part=title] > span")]
+  .filter((n) => n.getClientRects().length).map((n) => n.textContent).join());
+async function openMenu(page) {
+  await page.click("header.kit-head .kit-burger");
+  await page.waitForSelector("#kit-menu");
+}
+async function closeMenu(page) {
+  await page.click('#kit-menu [data-kit-key="close"]');
+  await page.waitForSelector("#kit-menu", { state: "detached" });
+}
+// The language is chosen in the menu now (the bar has no EN / RU from 600 px): open it, choose, close it.
+async function chooseLang(page, l) {
+  await openMenu(page);
+  await page.click(`#kit-menu [data-kit-key="lang:${l}"]`);
+  await page.waitForFunction((l) => document.documentElement.lang === l, l);
+  await closeMenu(page);
+}
 async function shot(page, name, full) {
   if (!SHOTS) return;
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -99,16 +119,41 @@ async function shot(page, name, full) {
     await none.ctx.close();
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 });
     check("gate: the tracker opens on My tasks", (await page.textContent("h1.title")) === "My tasks" && (await page.getAttribute("#tab-my", "aria-current")) === "page");
-    check("gate: the header names the tool (full name at 1024 px) and the person", (await page.textContent(".kit-tool")) === "Task Manager" && (await page.textContent(".kit-staff")) === "Tessa Boss");
+    check("gate: the bar is the kit's, one per page", await page.evaluate(() => document.querySelectorAll("header.kit-head.kit-bar").length === 1));
+    check("gate: 1024 px — wordmark, rule, full name, person, Lock, burger", (await barParts(page)) === "brand,rule,title,person,lock,burger", await barParts(page));
+    check("gate: the header names the tool (full name at 1024 px) and the person", (await barTitle(page)) === "Task Manager" && (await page.textContent("header.kit-head [data-part=person]")) === "Tessa Boss");
+    check("gate: no Tools drop-down button and no EN/RU in the bar", !(await page.$(".kit-head [data-kit-menu]")) && !(await page.$(".kit-head .kit-tool-wrap")) && !(await page.$(".kit-head .kit-lang")));
     check("gate: the tab title and the nav are the full name", await page.title() === "Delardi Task Manager" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Task Manager");
-    check("gate: the tool switcher lists the registry's tools, Tasks as the current one", await page.evaluate(() => { document.querySelector(".kit-tool-wrap > button").click(); const c = document.querySelector(".kit-menu [aria-current=page]"); return !!c && c.textContent === "Tasks" && [...document.querySelectorAll(".kit-menu li")].map((l) => l.textContent.trim()).join() === "Registry,Inventory,CRM,Catalogue,Tasks,Performance,Access"; }));
-    await page.keyboard.press("Escape");
+    await openMenu(page);
+    check("gate: the menu lists the registry's tools, Tasks as the current one", await page.evaluate(() => { const c = document.querySelector("#kit-menu [data-part=tools] [aria-current=page]"); return !!c && c.textContent === "Tasks" && [...document.querySelectorAll("#kit-menu [data-part=tools] li")].map((l) => l.textContent.trim()).join() === "Registry,Inventory,CRM,Catalogue,Tasks,Performance,Access"; }));
+    const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + "=" + n.getAttribute("href") + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
+    const tabsNow = () => page.$$eval(".kit-tabs .kit-tab", (ns) => ns.map((n) => n.getAttribute("href")).join());
+    check("gate: the menu's sections are the tabs, My tasks current", /^My tasks( \(\d+\))?=#\/my\*,Team=#\/team,Done=#\/done(,Inbox( \(\d+\))?=#\/inbox)?$/.test(await secs()) &&
+      (await page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.getAttribute("href")).join())) === (await tabsNow()), await secs() + " / " + await tabsNow());
+    await page.click("#kit-menu [data-part=sections] a[href='#/team']");
+    await page.waitForFunction(() => location.hash === "#/team");
+    await openMenu(page);
+    check("gate: a section chosen in the menu is shown, and marked next time", /Team=#\/team\*/.test(await secs()) && (await page.getAttribute("#tab-team", "aria-current")) === "page", await secs());
+    await closeMenu(page);
+    await page.evaluate(() => { location.hash = "#/my"; });
+    await page.waitForFunction(() => (document.querySelector("h1.title") || {}).textContent === "My tasks");
+    await page.setViewportSize({ width: 768, height: 1024 }); await page.waitForTimeout(150);
+    check("gate: 768 px — wordmark, rule, full name, Lock, burger", (await barParts(page)) === "brand,rule,title,lock,burger", await barParts(page));
     await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(150);
-    check("gate: the short name on a phone (390 px)", (await page.textContent(".kit-tool")) === "Tasks");
+    check("gate: 390 px — wordmark, short name, burger", (await barParts(page)) === "brand,title,burger", await barParts(page));
+    check("gate: the short name on a phone (390 px)", (await barTitle(page)) === "Tasks");
+    for (const w of [390, 768, 1024, 1280]) {
+      await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(50);
+      check(`gate: the burger is there at ${w} px, 44 px, for the menu`, await page.evaluate(() => { const b = document.querySelector("header.kit-head .kit-burger"); if (!b) return false;
+        const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && b.getAttribute("aria-controls") === "kit-menu" && Math.round(document.querySelector("header.kit-head").getBoundingClientRect().height) === 56; }));
+    }
     await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(150);
     await page.evaluate(() => setLang("ru"));
-    check("gate: Russian, Менеджер задач in the bar and the tab", (await page.textContent(".kit-tool")) === "Менеджер задач" && await page.title() === "Delardi Менеджер задач", await page.title());
+    check("gate: Russian, Менеджер задач in the bar and the tab", (await barTitle(page)) === "Менеджер задач" && await page.title() === "Delardi Менеджер задач", await page.title());
     await page.evaluate(() => setLang("en"));
+    await openMenu(page);
+    await page.evaluate(() => lockDown());
+    check("gate: lock closes the menu and takes it out of the page", await page.evaluate(() => !document.querySelector("#kit-menu") && kitShell.open === false));
     check("gate: no requests leave for anywhere but the API", foreign.length === 0, foreign);
     check("gate: no script errors", errors.length === 0, errors);
     await shot(page, "t01-my-desktop");
@@ -418,7 +463,7 @@ async function shot(page, name, full) {
     await page.click("#panel-save");
     check("ru: its refusals too", (await page.textContent("#panel-err")) === "Укажите название задачи.");
     await page.click("#panel-close");
-    await page.click(".kit-lang button[lang=en]");
+    await chooseLang(page, "en");
     check("ru: switching back to English redraws the screen", (await page.textContent("h1.title")) === "My tasks");
     check("russian: no script errors", errors.length === 0, errors);
     await ctx.close();
@@ -434,17 +479,20 @@ async function shot(page, name, full) {
       check(label + ": everything to tap on My tasks is 44 px", (await small("#app button, #app a.kit-tab, #app .task-open")).length === 0, await small("#app button, #app a.kit-tab, #app .task-open"));
       check(label + ": no text under 11 px", (await tiny()).length === 0, await tiny());
       if (phone) {
-        check(label + ": the header is one slim row with a menu button", !!(await page.$("#menu-btn")) && !(await page.$(".kit-head .kit-lang")) && (await page.$eval(".kit-head", (n) => n.getBoundingClientRect().height)) <= 60);
+        check(label + ": the header is one slim row with a menu button", (await barParts(page)) === "brand,title,burger" && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56, await barParts(page));
         check(label + ": the ribbon switch sits under the tabs, across the width", await page.$eval("#ribbon-bar .ribbon-switch", (n) => n.getBoundingClientRect().width > window.innerWidth * 0.8));
-        await page.click("#menu-btn");
-        check(label + ": the menu holds the person, the tools, the language and the lock", !!(await page.$("#head-menu .kit-tool-wrap")) && !!(await page.$("#head-menu .kit-lang")) && /Tessa Boss/.test(await page.textContent("#head-menu")) && /Lock/.test(await page.textContent("#head-menu")));
-        await page.waitForFunction(() => Math.round(document.querySelector("#head-menu .head-panel").getBoundingClientRect().right) === window.innerWidth);
-        check(label + ": the menu is a panel from the right edge and the header keeps its height", await page.$eval("#head-menu .head-panel", (m) => { const r = m.getBoundingClientRect(); return r.left >= window.innerWidth * 0.1 && r.top === 0 && Math.round(r.bottom) === window.innerHeight; })
+        await openMenu(page);
+        check(label + ": the menu holds the person, the tools, the sections, the language and the lock", !!(await page.$("#kit-menu [data-part=tools]")) && !!(await page.$("#kit-menu [data-part=sections]")) && !!(await page.$("#kit-menu .kit-lang")) &&
+          /Tessa Boss/.test(await page.textContent("#kit-menu [data-part=person]")) && /Lock/.test(await page.textContent("#kit-menu [data-part=lock]")));
+        await page.waitForFunction(() => Math.round(document.querySelector("#kit-menu .kit-shell-panel").getBoundingClientRect().right) === window.innerWidth);
+        check(label + ": the menu is a panel from the right edge and the header keeps its height", await page.$eval("#kit-menu .kit-shell-panel", (m) => { const r = m.getBoundingClientRect(); return r.left >= window.innerWidth * 0.1 && r.top === 0 && Math.round(r.bottom) === window.innerHeight; })
           && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56);
-        await page.click("#head-close");
-        check(label + ": its close button closes it", !(await page.$("#head-menu")));
+        check(label + ": everything in the menu is 44 px", (await small("#kit-menu button, #kit-menu a")).length === 0, await small("#kit-menu button, #kit-menu a"));
+        await page.click('#kit-menu [data-kit-key="close"]');
+        check(label + ": its close button closes it", !(await page.$("#kit-menu")) && await page.evaluate(() => document.activeElement.matches("header.kit-head .kit-burger")));
       } else {
-        check(label + ": the header keeps its controls in the bar", !(await page.$("#menu-btn")) && !!(await page.$(".kit-head .kit-lang")));
+        check(label + ": the header holds wordmark, rule, full name, " + (w >= 900 ? "person, " : "") + "Lock and the burger", (await barParts(page)) === (w >= 900 ? "brand,rule,title,person,lock,burger" : "brand,rule,title,lock,burger") &&
+          (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56, await barParts(page));
       }
       await go(page, "#/team");
       check(label + ": Team does not scroll sideways", await noHScroll(page));
@@ -470,7 +518,7 @@ async function shot(page, name, full) {
     let { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { pass: "rep" });
     await loaded(page);
     await page.evaluate(() => history.replaceState(null, "", "#/piece/zz1"));
-    await page.click(".kit-head > button.kit-hbtn");
+    await page.click("header.kit-head [data-part=lock]");
     await handedOver(page);
     check("tasks: pressing Lock hands over without the place", (await page.evaluate(() => window.__targets.at(-1))) === "next=tasks", await page.evaluate(() => window.__targets));
     await ctx.close();

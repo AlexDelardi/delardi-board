@@ -1,0 +1,517 @@
+// The kit's top bar, menu and dialog (ui/shell.js, ui/dialog.js) on the examples page (ui/examples/shell.html).
+// The page is rebuilt first (python3 ui/build_examples.py) and served from the repository under a made-up address;
+// hub-api is the page's own stand-in (kitHubCall). Run from anywhere:  node qa/shell.cjs   (ONLY="text" runs the
+// groups whose name contains it)
+const { chromium } = require("playwright");
+const fs = require("fs"), path = require("path"), cp = require("child_process");
+const ROOT = path.join(__dirname, "..");
+const BASE = "https://tools.test/delardi-board/";
+const PAGE = BASE + "ui/examples/shell.html";
+const ONLY = process.env.ONLY || "";
+let pass = 0, fail = 0;
+const check = (name, ok, detail) => { (ok ? pass++ : fail++); console.log((ok ? "PASS " : "FAIL ") + name + (!ok && detail !== undefined ? "  → " + (typeof detail === "string" ? detail : JSON.stringify(detail)) : "")); };
+const TYPES = { ".html": "text/html", ".webp": "image/webp", ".svg": "image/svg+xml", ".js": "text/javascript", ".css": "text/css", ".png": "image/png" };
+const SIZES = { 360: 740, 390: 844, 768: 1024, 1024: 768, 1280: 800 };
+const PERSON = "Zz Alexandrina Montgomery-Zorn";
+
+async function open(browser, query, opts = {}) {
+  const width = opts.width || 1280;
+  const ctx = await browser.newContext({ viewport: { width, height: opts.height || SIZES[width] || 800 }, deviceScaleFactor: 1, reducedMotion: "reduce", timezoneId: "Asia/Tashkent", locale: "en-GB" });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await ctx.route("**/*", async (r) => {
+    const u = r.request().url();
+    if (u.startsWith("data:")) return r.continue();
+    if (!u.startsWith(BASE)) return r.abort();
+    let rel = decodeURIComponent(new URL(u).pathname.slice("/delardi-board/".length));
+    if (rel === "" || rel.endsWith("/")) rel += "index.html";
+    const f = path.join(ROOT, rel);
+    if (f.startsWith(ROOT) && fs.existsSync(f) && fs.statSync(f).isFile()) return r.fulfill({ status: 200, contentType: TYPES[path.extname(f)] || "application/octet-stream", body: fs.readFileSync(f) });
+    return r.fulfill({ status: 404, contentType: "text/html", body: "<!DOCTYPE html><title>gone</title><p>not here</p>" });
+  });
+  await page.goto(PAGE + (query ? "?" + query : ""));
+  await page.waitForSelector("header.kit-head");
+  return { ctx, page, errors };
+}
+
+// The visible parts of the bar, in order (data-part), and facts about each.
+const barParts = (page) => page.evaluate(() => {
+  const h = document.querySelector("header.kit-head");
+  return Array.from(h.querySelectorAll("[data-part]")).filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden").map((n) => n.getAttribute("data-part"));
+});
+const menuParts = (page) => page.evaluate(() => {
+  const p = document.querySelector("#kit-menu .kit-shell-panel");
+  return p ? Array.from(p.querySelectorAll("[data-part]")).filter((n) => n.getClientRects().length).map((n) => n.getAttribute("data-part")) : null;
+});
+// Every visible control under root is at least 44 × 44; no visible text under 11 px. → list of problems
+const sizes = (page, sel) => page.evaluate((sel) => {
+  const out = [];
+  for (const root of document.querySelectorAll(sel)) {
+    for (const n of root.querySelectorAll("a[href], button, [role=button], input, select")) {
+      const r = n.getBoundingClientRect();
+      if (!r.width && !r.height) continue;
+      if (r.width < 43.5 || r.height < 43.5) out.push("small control " + (n.textContent || n.getAttribute("aria-label") || n.tagName).trim().slice(0, 30) + " " + Math.round(r.width) + "x" + Math.round(r.height));
+    }
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) {
+      const t = w.currentNode, el = t.parentElement;
+      if (!t.textContent.trim() || !el.getClientRects().length) continue;
+      const fs = parseFloat(getComputedStyle(el).fontSize);
+      if (fs < 11) out.push("small text " + t.textContent.trim().slice(0, 20) + " " + fs);
+    }
+  }
+  return out;
+}, sel);
+const active = (page) => page.evaluate(() => {
+  const a = document.activeElement;
+  return a ? { key: a.getAttribute("data-kit-key"), cls: a.className, text: (a.textContent || "").trim().slice(0, 40), inMenu: !!a.closest("#kit-menu"), inDialog: !!a.closest(".kit-dlg"), burger: a.classList.contains("kit-burger"), tag: a.tagName } : null;
+});
+const panels = (page) => page.evaluate(() => document.querySelectorAll("#kit-menu, .kit-shell-menu").length);
+const burger = (page) => page.locator("header.kit-head .kit-burger");
+
+async function main() {
+  // ---- the page is built from the kit, and the committed copy is the built one
+  const built = path.join(ROOT, "ui/examples/shell.html");
+  const before = fs.existsSync(built) ? fs.readFileSync(built) : null;
+  const r = cp.spawnSync("python3", [path.join(ROOT, "ui/build_examples.py")], { encoding: "utf8" });
+  check("ui/build_examples.py builds the examples page", r.status === 0 && fs.existsSync(built), (r.stderr || r.stdout || "").slice(-300));
+  if (r.status !== 0 || !fs.existsSync(built)) { console.log(pass + " passed, " + fail + " failed"); process.exit(1); }
+  const after = fs.readFileSync(built);
+  check("the committed examples page is the built one", before !== null && before.equals(after), "rebuild and commit ui/examples/shell.html");
+  const html = after.toString("utf8");
+  check("the examples page carries no comments", !/<!--/.test(html) && !/^\s*\/\/ /m.test(html) && !/\/\*(?!!)[\s\S]*?\*\//.test(html.replace(/url\([^)]*\)/g, "")));
+  check("the examples page reaches no other site", !/https?:\/\/(?!www\.w3\.org)[a-z]/i.test(html.replace(/https:\/\/hugduzqwyqwryicfzipu\.supabase\.co\/functions\/v1\/hub-api/g, "")));
+
+  const browser = await chromium.launch();
+  const group = async (name, fn) => {
+    if (ONLY && !name.includes(ONLY)) return;
+    try { await fn(); } catch (e) { check(name + ": ran to the end", false, e.message.split("\n")[0]); }
+  };
+
+  // ---- the bar at every width, in both languages
+  await group("bar", async () => {
+    for (const width of [360, 390, 768, 1024, 1280]) for (const lang of ["en", "ru"]) {
+      const tag = "bar " + width + " " + lang;
+      const { ctx, page, errors } = await open(browser, "lang=" + lang, { width });
+      const geo = await page.evaluate(() => {
+        const h = document.querySelector("header.kit-head"), r = h.getBoundingClientRect();
+        const kids = Array.from(h.querySelectorAll("[data-part]")).filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect());
+        const title = h.querySelector("[data-part=title]");
+        const vis = Array.from(title.querySelectorAll("*")).filter((n) => n.getClientRects().length).map((n) => n.textContent).join("") || title.textContent;
+        return { h: r.height, top: r.top, inside: kids.every((k) => k.top >= r.top - 0.5 && k.bottom <= r.bottom + 0.5), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+          title: vis.trim(), nowrap: getComputedStyle(title).whiteSpace === "nowrap" && getComputedStyle(title).textOverflow === "ellipsis" };
+      });
+      check(tag + ": one row, 56 px high", Math.round(geo.h) === 56 && geo.inside, geo);
+      check(tag + ": the page does not scroll sideways", geo.sw <= geo.cw, geo.sw + " > " + geo.cw);
+      const want = width <= 599 ? ["brand", "title", "burger"] : width <= 899 ? ["brand", "rule", "title", "switches", "lock", "burger"] : ["brand", "rule", "title", "switches", "person", "lock", "burger"];
+      const got = await barParts(page);
+      check(tag + ": the bar holds " + want.join(", "), JSON.stringify(got) === JSON.stringify(want), got);
+      const name = width <= 599 ? (lang === "ru" ? "Показатели" : "Performance") : (lang === "ru" ? "Панель показателей" : "Performance Dashboard");
+      check(tag + ": the name is the " + (width <= 599 ? "short" : "full") + " one, cut and never wrapped", geo.title === name && geo.nowrap, geo.title);
+      const tl = await page.evaluate(() => { const n = document.querySelector("header [data-part=title]"); return { tag: n.tagName, href: n.getAttribute("href") }; });
+      check(tag + ": with titleHref the name is a link to the tool's own start", tl.tag === "A" && tl.href === "#/overview", tl);
+      const small = await sizes(page, "header.kit-head");
+      check(tag + ": controls at least 44 × 44, no text under 11 px", small.length === 0, small);
+      const b = await page.evaluate(() => { const b = document.querySelector(".kit-burger"); return b && { exp: b.getAttribute("aria-expanded"), ctl: b.getAttribute("aria-controls"), label: b.getAttribute("aria-label") }; });
+      check(tag + ": the burger has aria-expanded and aria-controls", b && b.exp === "false" && b.ctl === "kit-menu" && b.label === (lang === "ru" ? "Меню" : "Menu"), b);
+      if (width >= 900) {
+        const who = await page.evaluate(() => { const n = document.querySelector("header [data-part=person]"); return { text: n.textContent, cut: n.scrollWidth > n.clientWidth, ell: getComputedStyle(n).textOverflow }; });
+        check(tag + ": the 30-letter label is in the bar, cut with an ellipsis", who.text === "Zz Alexandrina Montgomery-Zorn" && who.ell === "ellipsis", who);
+      }
+      const lock = await page.evaluate(() => (document.querySelector("header [data-part=lock]") || {}).textContent);
+      if (width > 599) check(tag + ": Lock is spelled out", lock === (lang === "ru" ? "Заблокировать" : "Lock"), lock);
+      check(tag + ": no page errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+  });
+
+  // ---- the menu
+  await group("menu", async () => {
+    for (const [width, lang] of [[390, "ru"], [1280, "en"], [768, "ru"], [360, "en"]]) {
+      const tag = "menu " + width + " " + lang;
+      const { ctx, page } = await open(browser, "lang=" + lang, { width });
+      await burger(page).click();
+      await page.waitForSelector("#kit-menu .kit-shell-panel");
+      const g = await page.evaluate(() => {
+        const p = document.querySelector("#kit-menu .kit-shell-panel").getBoundingClientRect();
+        const w = document.querySelector("#kit-menu");
+        return { right: p.right, left: p.left, width: p.width, top: p.top, h: p.height, vw: innerWidth, vh: innerHeight, role: w.getAttribute("role"), modal: w.getAttribute("aria-modal"),
+          exp: document.querySelector(".kit-burger").getAttribute("aria-expanded"), bg: getComputedStyle(document.querySelector("#kit-menu .kit-shell-panel")).backgroundColor,
+          scrim: getComputedStyle(document.querySelector("#kit-menu .kit-shell-scrim")).backgroundColor };
+      });
+      check(tag + ": opens from the right, 320 px or 86% of the width, full height", Math.abs(g.right - g.vw) < 1 && Math.abs(g.width - Math.min(320, 0.86 * g.vw)) < 1 && g.top === 0 && Math.abs(g.h - g.vh) < 1, g);
+      check(tag + ": a navy panel over a 40% navy scrim, a modal dialog; the burger says it is open", g.bg === "rgb(0, 26, 74)" && g.scrim === "rgba(0, 26, 74, 0.4)" && g.role === "dialog" && g.modal === "true" && g.exp === "true", g);
+      const want = ["person", "tools", "sections"].concat(width <= 599 ? ["switches"] : []).concat(["lang", "news", "help", "lock"]);
+      const got = await menuParts(page);
+      check(tag + ": holds the parts in order", JSON.stringify(got) === JSON.stringify(want), got);
+      const f = await active(page);
+      check(tag + ": focus goes to the close button", f && f.key === "close", f);
+      const tools = await page.evaluate(() => Array.from(document.querySelectorAll("#kit-menu [data-part=tools] li > *")).map((n) => ({ tag: n.tagName, text: n.firstChild.textContent, sr: n.textContent, cur: n.getAttribute("aria-current"), dis: n.getAttribute("aria-disabled"), href: n.getAttribute("href"), op: getComputedStyle(n).opacity, bold: getComputedStyle(n).fontWeight })));
+      const T = lang === "ru" ? ["Касса", "Склад", "Клиенты", "Каталог", "Задачи", "Показатели"] : ["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance"];
+      check(tag + ": the tools by short name, Access not listed", JSON.stringify(tools.map((t) => t.text)) === JSON.stringify(T), tools.map((t) => t.text));
+      const cur = tools.find((t) => t.cur === "page");
+      check(tag + ": the current tool is marked aria-current and bold", cur && cur.text === T[5] && Number(cur.bold) >= 600, cur);
+      const dis = tools[1];
+      check(tag + ": the tool without the right is greyed and not a link, and says so to a screen reader", dis && dis.tag !== "A" && !dis.href && dis.dis === "true" && Number(dis.op) < 0.7 && dis.sr.includes(lang === "ru" ? "Нет доступа" : "No access"), dis);
+      check(tag + ": the other tools are links to their addresses", tools.filter((t) => t.tag === "A").map((t) => t.href).join() === "../registry/,../crm/,../catalogue/,../tasks/", tools.map((t) => t.href));
+      const secs = await page.evaluate(() => Array.from(document.querySelectorAll("#kit-menu [data-part=sections] a")).map((n) => ({ text: n.textContent, cur: n.getAttribute("aria-current"), href: n.getAttribute("href") })));
+      check(tag + ": the four sections, the current one marked", secs.length === 4 && secs[0].cur === "page" && secs.slice(1).every((s) => !s.cur) && secs[3].href === "#/plans", secs);
+      const labels = await page.evaluate(() => Array.from(document.querySelectorAll("#kit-menu .kit-p-lbl")).map((n) => ({ t: n.textContent, fs: getComputedStyle(n).fontSize, tt: getComputedStyle(n).textTransform })));
+      const L = lang === "ru" ? ["Инструменты", "Этот инструмент", "Язык"] : ["Tools", "This tool", "Language"];
+      check(tag + ": section labels, small capitals", JSON.stringify(labels.map((l) => l.t)) === JSON.stringify(L) && labels.every((l) => l.fs === "12px" && l.tt === "uppercase"), labels);
+      const words = await page.evaluate(() => ["news", "help", "lock"].map((k) => document.querySelector("#kit-menu [data-part=" + k + "]").textContent.trim()).concat([document.querySelector("#kit-menu [data-kit-key=close]").getAttribute("aria-label"), document.querySelector("#kit-menu .kit-p-who").textContent]));
+      const W = lang === "ru" ? ["Что нового", "Помощь", "Заблокировать", "Закрыть меню", PERSON] : ["What's new", "Help", "Lock", "Close the menu", PERSON];
+      check(tag + ": the texts", JSON.stringify(words) === JSON.stringify(W), words);
+      const small = await sizes(page, "#kit-menu");
+      check(tag + ": controls at least 44 × 44, no text under 11 px", small.length === 0, small);
+      check(tag + ": the page does not scroll sideways", await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+      // Tab and Shift+Tab stay inside
+      let out = 0;
+      for (let i = 0; i < 30; i++) { await page.keyboard.press("Tab"); if (!(await active(page)).inMenu) out++; }
+      for (let i = 0; i < 30; i++) { await page.keyboard.press("Shift+Tab"); if (!(await active(page)).inMenu) out++; }
+      check(tag + ": Tab and Shift+Tab stay inside", out === 0, out + " presses left the menu");
+      // Escape closes, focus back on the burger
+      await page.keyboard.press("Escape");
+      let a = await active(page);
+      check(tag + ": Escape closes it and focus returns to the burger", (await panels(page)) === 0 && a.burger && (await burger(page).getAttribute("aria-expanded")) === "false", a);
+      // a tap beside the panel
+      await burger(page).click();
+      await page.waitForSelector("#kit-menu");
+      await page.mouse.click(10, 300);
+      a = await active(page);
+      check(tag + ": a tap beside the panel closes it, focus on the burger", (await panels(page)) === 0 && a.burger, a);
+      // a choice (a section)
+      await burger(page).click();
+      await page.click("#kit-menu [data-part=sections] a >> nth=2");
+      await page.waitForTimeout(50);
+      a = await active(page);
+      check(tag + ": a choice closes it and goes there, focus on the burger", (await panels(page)) === 0 && a.burger && (await page.evaluate(() => location.hash)) === "#/team", { a, hash: await page.evaluate(() => location.hash) });
+      // the close button
+      await burger(page).click();
+      await page.click("#kit-menu [data-kit-key=close]");
+      a = await active(page);
+      check(tag + ": the close button closes it, focus on the burger", (await panels(page)) === 0 && a.burger, a);
+      await ctx.close();
+    }
+    // the switch is in the menu on a phone and works there
+    const { ctx, page } = await open(browser, "lang=en", { width: 390 });
+    await burger(page).click();
+    const sw = await page.evaluate(() => Array.from(document.querySelectorAll("#kit-menu [data-part=switches] button")).map((b) => b.textContent + ":" + b.getAttribute("aria-pressed")).join());
+    check("menu 390: the tool's own switch is in the menu", sw === "USD:true,UZS:false", sw);
+    await ctx.close();
+    // a link among the switches: the menu closes as for a section, and the page goes there
+    {
+      const { ctx, page, errors } = await open(browser, "lang=en&swlink=1", { width: 390 });
+      await burger(page).click();
+      await page.click("#kit-menu [data-part=switches] a[href='#/plans']");
+      await page.waitForFunction(() => location.hash === "#/plans");
+      const st = await page.evaluate(() => ({ n: document.querySelectorAll("#kit-menu").length, exp: document.querySelector(".kit-burger").getAttribute("aria-expanded"), hash: location.hash }));
+      check("menu 390: a link among the switches goes there and closes the menu", st.n === 0 && st.exp === "false" && st.hash === "#/plans", st);
+      check("menu 390: a link among the switches, no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+  });
+
+  // ---- the bar redrawn while the menu is open
+  await group("redraw", async () => {
+    // a language change made in the menu, with the keyboard
+    let { ctx, page } = await open(browser, "lang=en", { width: 390 });
+    await burger(page).click();
+    await page.focus("#kit-menu [data-kit-key='lang:ru']");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(50);
+    let a = await active(page);
+    const st = await page.evaluate(() => ({ n: document.querySelectorAll("#kit-menu").length, lbl: document.querySelector("#kit-menu .kit-p-lbl").textContent, exp: document.querySelector(".kit-burger").getAttribute("aria-expanded"),
+      ru: document.querySelector("#kit-menu [data-kit-key='lang:ru']").getAttribute("aria-pressed"), bar: document.querySelector("header [data-part=title]").textContent, renders: demo.renders }));
+    check("redraw: a language change in the menu: one panel, still open, Russian texts", st.n === 1 && st.lbl === "Инструменты" && st.exp === "true" && st.ru === "true" && st.renders >= 2, st);
+    check("redraw: focus stays on the language control", a && a.key === "lang:ru", a);
+    // more redraws: never two panels
+    await page.evaluate(() => { demo.render(); demo.render(); demo.render(); });
+    check("redraw: three more redraws, still one panel", (await panels(page)) === 1);
+    a = await active(page);
+    check("redraw: focus still on the language control", a && a.key === "lang:ru", a);
+    // kitMenuClose
+    await page.evaluate(() => kitMenuClose());
+    check("redraw: kitMenuClose() removes the panel", (await panels(page)) === 0 && (await burger(page).getAttribute("aria-expanded")) === "false");
+    await page.evaluate(() => demo.render());
+    check("redraw: a redraw after kitMenuClose does not open it again", (await panels(page)) === 0);
+    await ctx.close();
+
+    // a timed refresh after the panel was scrolled down, focus on a control far down (keyboard)
+    ({ ctx, page } = await open(browser, "lang=ru", { width: 390, height: 480 }));
+    await burger(page).click();
+    await page.focus("#kit-menu [data-kit-key=help]");
+    let s = await page.evaluate(() => { const p = document.querySelector("#kit-menu .kit-shell-panel"); p.scrollTop = p.scrollHeight; return { top: p.scrollTop, max: p.scrollHeight - p.clientHeight }; });
+    check("redraw: the panel can scroll at 390 × 480", s.top > 100, s);
+    await page.evaluate(() => demo.render());
+    await page.waitForTimeout(50);
+    let s2 = await page.evaluate(() => document.querySelector("#kit-menu .kit-shell-panel").scrollTop);
+    a = await active(page);
+    check("redraw: a timed refresh keeps the panel's scroll position", Math.abs(s2 - s.top) <= 1, { before: s.top, after: s2 });
+    check("redraw: a timed refresh keeps focus on the same control", a && a.key === "help", a);
+    // the panel scrolled half-way, focus on body: the refresh keeps the place and does not move focus to the top
+    await page.evaluate(() => { document.activeElement.blur(); const p = document.querySelector("#kit-menu .kit-shell-panel"); p.scrollTop = 150; });
+    await page.evaluate(() => demo.render());
+    s2 = await page.evaluate(() => document.querySelector("#kit-menu .kit-shell-panel").scrollTop);
+    check("redraw: scrolled with no focus in the panel, a refresh keeps the scroll position", Math.abs(s2 - 150) <= 1, s2);
+    await ctx.close();
+
+    // iPad Safari: a tap on a <button> does not move focus to it (simulated: a click that leaves focus on the body)
+    ({ ctx, page } = await open(browser, "lang=en", { width: 390, height: 480 }));
+    await burger(page).click();
+    await page.evaluate(() => { const p = document.querySelector("#kit-menu .kit-shell-panel"); p.scrollTop = p.scrollHeight; document.activeElement.blur(); });
+    const t0 = await page.evaluate(() => document.querySelector("#kit-menu .kit-shell-panel").scrollTop);
+    const tap = (sel) => page.evaluate((sel) => {
+      const b = document.querySelector(sel);
+      const o = { bubbles: true, cancelable: true, composed: true, pointerType: "touch", isPrimary: true };
+      b.dispatchEvent(new PointerEvent("pointerdown", o)); b.dispatchEvent(new PointerEvent("pointerup", o));
+      b.click();   // a programmatic click does not move focus, as a tap in iPad Safari
+      return document.activeElement === document.body || document.activeElement === b ? "ok" : "focus moved elsewhere";
+    }, sel);
+    await tap("#kit-menu [data-part=switches] button:nth-child(2)");
+    await page.waitForTimeout(50);
+    let t1 = await page.evaluate(() => ({ top: document.querySelector("#kit-menu .kit-shell-panel").scrollTop, uzs: document.querySelector("#kit-menu [data-part=switches] button:nth-child(2)").getAttribute("aria-pressed"), n: document.querySelectorAll("#kit-menu").length }));
+    a = await active(page);
+    check("redraw (iPad tap): a tap on the tool's switch redraws: one panel, still open, the switch changed", t1.n === 1 && t1.uzs === "true", t1);
+    check("redraw (iPad tap): the panel keeps its scroll position", Math.abs(t1.top - t0) <= 1, { before: t0, after: t1.top });
+    check("redraw (iPad tap): focus is on the tapped control, not lost to the page", a && a.inMenu && a.key === "sw:1", a);
+    // the language buttons, tapped the same way
+    await page.evaluate(() => document.activeElement.blur());
+    await tap("#kit-menu [data-kit-key='lang:ru']");
+    await page.waitForTimeout(50);
+    t1 = await page.evaluate(() => ({ top: document.querySelector("#kit-menu .kit-shell-panel").scrollTop, lbl: document.querySelector("#kit-menu .kit-p-lbl").textContent, n: document.querySelectorAll("#kit-menu").length }));
+    a = await active(page);
+    check("redraw (iPad tap): EN/RU tapped: one panel, Russian, same scroll position", t1.n === 1 && t1.lbl === "Инструменты" && Math.abs(t1.top - t0) <= 1, t1);
+    check("redraw (iPad tap): focus on the language control", a && a.key === "lang:ru", a);
+    // a timed refresh after the tap, focus still on body
+    await page.evaluate(() => document.activeElement.blur());
+    await page.evaluate(() => demo.render());
+    t1 = await page.evaluate(() => document.querySelector("#kit-menu .kit-shell-panel").scrollTop);
+    a = await active(page);
+    check("redraw (iPad tap): a later refresh keeps the place and puts focus on the last tapped control", Math.abs(t1 - t0) <= 1 && a.key === "lang:ru", { t1, a });
+    await ctx.close();
+  });
+
+  // ---- leaving the page: beforeLeave
+  await group("leave", async () => {
+    for (const answer of [false, true]) {
+      const tag = "leave (" + (answer ? "yes" : "no") + ")";
+      const { ctx, page } = await open(browser, "lang=en", { width: 1280 });
+      await page.evaluate((v) => { demo.leave = v; }, answer);
+      const url0 = page.url();
+      // the wordmark
+      await page.click("header [data-part=brand]");
+      // going: wait for the address itself; staying: give a refusal time to show it does not go
+      if (answer) await page.waitForURL(BASE + "ui/").catch(() => {}); else await page.waitForTimeout(150);
+      let url = page.url();
+      check(tag + ": the wordmark " + (answer ? "goes" : "stays"), answer ? url === BASE + "ui/" : url === url0, url);
+      if (answer) { await page.goto(PAGE); await page.evaluate((v) => { demo.leave = v; }, answer); }
+      // a tool in the menu
+      await burger(page).click();
+      await page.click("#kit-menu [data-part=tools] a >> text=CRM");
+      if (answer) await page.waitForURL(BASE + "ui/crm/").catch(() => {}); else await page.waitForTimeout(150);
+      url = page.url();
+      check(tag + ": a tool link " + (answer ? "goes" : "stays"), answer ? url === BASE + "ui/crm/" : url === url0, url);
+      if (answer) { await page.goto(PAGE); await page.evaluate((v) => { demo.leave = v; }, answer); }
+      // a section in the menu
+      await burger(page).click();
+      await page.click("#kit-menu [data-part=sections] a >> nth=3");
+      if (answer) await page.waitForFunction(() => location.hash === "#/plans").catch(() => {}); else await page.waitForTimeout(100);
+      const hash = await page.evaluate(() => location.hash);
+      check(tag + ": a section link " + (answer ? "goes" : "stays"), answer ? hash === "#/plans" : hash === "", hash);
+      // Lock in the bar and in the menu
+      await page.click("header [data-part=lock]");
+      await page.waitForTimeout(50);
+      await burger(page).click();
+      await page.click("#kit-menu [data-part=lock]");
+      await page.waitForTimeout(50);
+      const d = await page.evaluate(() => ({ locks: demo.locks, leaves: demo.leaves.length }));
+      check(tag + ": Lock (bar and menu) " + (answer ? "locks" : "does not lock"), d.locks === (answer ? 2 : 0) && d.leaves >= 2, d);
+      check(tag + ": the menu is closed after Lock", (await panels(page)) === 0);
+      await ctx.close();
+    }
+    // with no beforeLeave, a tool link simply goes
+    const { ctx, page } = await open(browser, "lang=en&guard=off", { width: 1280 });
+    await burger(page).click();
+    await page.click("#kit-menu [data-part=tools] a >> text=Tasks");
+    await page.waitForURL(BASE + "ui/tasks/");
+    check("leave: with no beforeLeave a tool link goes at once", page.url() === BASE + "ui/tasks/", page.url());
+    await ctx.close();
+  });
+
+  // ---- signed out and client view
+  await group("modes", async () => {
+    for (const width of [360, 768, 1280]) for (const lang of ["en", "ru"]) {
+      let { ctx, page } = await open(browser, "mode=signedout&lang=" + lang, { width });
+      let parts = await barParts(page);
+      const want = width <= 599 ? ["brand", "title", "lang"] : ["brand", "rule", "title", "lang"];
+      check("signedout " + width + " " + lang + ": wordmark, title and language only", JSON.stringify(parts) === JSON.stringify(want), parts);
+      let g = await page.evaluate(() => ({ h: document.querySelector("header.kit-head").getBoundingClientRect().height, sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth, burger: !!document.querySelector(".kit-burger"), title: document.querySelector("header [data-part=title]").textContent }));
+      check("signedout " + width + " " + lang + ": 56 px, no burger, no sideways scroll", Math.round(g.h) === 56 && !g.burger && g.sw, g);
+      let small = await sizes(page, "header.kit-head");
+      check("signedout " + width + " " + lang + ": sizes", small.length === 0, small);
+      await ctx.close();
+      ({ ctx, page } = await open(browser, "mode=client&lang=" + lang, { width }));
+      parts = await barParts(page);
+      const wantC = width <= 599 ? ["brand", "lang", "leave"] : ["brand", "rule", "title", "lang", "leave"];
+      check("client " + width + " " + lang + ": wordmark, title, language and leave only", JSON.stringify(parts) === JSON.stringify(wantC), parts);
+      g = await page.evaluate(() => ({ h: document.querySelector("header.kit-head").getBoundingClientRect().height, sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth, burger: !!document.querySelector(".kit-burger"),
+        links: document.querySelectorAll("header a, header [href]").length, brand: document.querySelector("header [data-part=brand]").tagName,
+        leave: [...document.querySelectorAll("header [data-part=leave] span")].filter((n) => n.getClientRects().length).map((n) => ({ text: n.textContent, cut: n.scrollWidth > n.clientWidth })),
+        name: document.querySelector("header [data-part=leave]").getAttribute("aria-label") }));
+      check("client " + width + " " + lang + ": 56 px, no burger, no link at all in the bar, no sideways scroll", Math.round(g.h) === 56 && !g.burger && g.links === 0 && g.brand !== "A" && g.sw, g);
+      // the way out reads in full at every width: the short label on a phone, the full one from 600 px; its name is the full one
+      const full = lang === "ru" ? "Выйти из режима клиента" : "Leave client view", short = lang === "ru" ? "Выйти" : "Leave";
+      check("client " + width + " " + lang + ": the leave button reads in full (" + (width <= 599 ? short : full) + ") and is named in full", g.leave.length === 1 && g.leave[0].text === (width <= 599 ? short : full) && !g.leave[0].cut && g.name === full, g);
+      small = await sizes(page, "header.kit-head");
+      check("client " + width + " " + lang + ": sizes", small.length === 0, small);
+      // the keyboard reaches only the language and leave controls in the bar
+      const keys = [];
+      for (let i = 0; i < 6; i++) { await page.keyboard.press("Tab"); keys.push(await page.evaluate(() => { const a = document.activeElement; return a.closest("header") ? (a.closest("[data-part]") || a).getAttribute("data-part") : "page"; })); }
+      check("client " + width + " " + lang + ": Tab in the bar reaches only the language and leave", keys.every((k) => k === "lang" || k === "leave" || k === "page"), keys);
+      await page.click("header [data-part=leave]");
+      check("client " + width + " " + lang + ": the leave button calls onLeaveClient", (await page.evaluate(() => demo.leftClient)) === 1);
+      await ctx.close();
+    }
+  });
+
+  // ---- What's new and Help
+  await group("news", async () => {
+    for (const [width, lang] of [[1280, "en"], [390, "ru"]]) {
+      const tag = "news " + width + " " + lang;
+      const { ctx, page } = await open(browser, "lang=" + lang, { width });
+      await burger(page).click();
+      await page.click("#kit-menu [data-part=news]");
+      await page.waitForSelector(".kit-dlg .kit-news-item");
+      const d = await page.evaluate(() => {
+        const box = document.querySelector(".kit-dlg");
+        return { n: document.querySelectorAll(".kit-dlg").length, menu: !!document.querySelector("#kit-menu"), title: document.getElementById(box.getAttribute("aria-labelledby")).textContent,
+          items: Array.from(box.querySelectorAll(".kit-news-item")).map((i) => ({ t: i.querySelector(".kit-news-title").textContent, d: i.querySelector(".kit-news-date").textContent, x: i.querySelector(".kit-news-text").innerText })),
+          bold: box.querySelectorAll(".kit-news-item b").length, call: demo.calls[demo.calls.length - 1] };
+      });
+      const E = lang === "ru" ? ["16 ноя 2026", "21 окт 2026", "2 окт 2026"] : ["16 Nov 2026", "21 Oct 2026", "2 Oct 2026"];
+      check(tag + ": the dialog replaces the menu, titled What's new", d.n === 1 && !d.menu && d.title === (lang === "ru" ? "Что нового" : "What's new"), d);
+      check(tag + ": newest first, dates as 16 Nov 2026", JSON.stringify(d.items.map((i) => i.d)) === JSON.stringify(E), d.items);
+      check(tag + ": the text keeps its line breaks", d.items[2] && /\n/.test(d.items[2].x), d.items[2]);
+      check(tag + ": it asked hub-api for news with the session's token", d.call && d.call.action === "news" && d.call.body && d.call.body.token === "zz-demo-token", d.call);
+      const small = await sizes(page, ".kit-dlg");
+      check(tag + ": controls at least 44 × 44, no text under 11 px", small.length === 0, small);
+      await page.keyboard.press("Escape");
+      const a = await active(page);
+      check(tag + ": Escape closes it, focus on the burger", (await page.locator(".kit-dlg").count()) === 0 && a.burger, a);
+      await page.evaluate(() => { demo.news = "markup"; });
+      await burger(page).click();
+      await page.click("#kit-menu [data-part=news]");
+      await page.waitForSelector(".kit-dlg .kit-news-item");
+      const m = await page.evaluate(() => ({ t: Array.from(document.querySelectorAll(".kit-dlg .kit-news-title")).map((n) => n.textContent), x: Array.from(document.querySelectorAll(".kit-dlg .kit-news-text")).map((n) => n.textContent), tags: document.querySelectorAll(".kit-dlg .kit-news-item b, .kit-dlg .kit-news-item i").length }));
+      check(tag + ": markup is shown as text, never as markup", m.t.some((x) => x.endsWith("<b>x</b>")) && m.x.includes("<i>y</i>") && m.tags === 0, m);
+      await page.keyboard.press("Escape");
+      for (const [mode, line] of [["400", lang === "ru" ? "Не удалось загрузить. Попробуйте позже." : "Could not load. Try again later."], ["reject", lang === "ru" ? "Не удалось загрузить. Попробуйте позже." : "Could not load. Try again later."], ["empty", lang === "ru" ? "Пока ничего нового." : "Nothing new yet."]]) {
+        await page.evaluate((m) => { demo.news = m; }, mode);
+        await burger(page).click();
+        await page.click("#kit-menu [data-part=news]");
+        await page.waitForFunction(() => document.querySelector(".kit-dlg .kit-calm"));
+        const t = await page.evaluate(() => ({ calm: Array.from(document.querySelectorAll(".kit-dlg .kit-calm")).map((n) => n.textContent), items: document.querySelectorAll(".kit-dlg .kit-news-item").length }));
+        check(tag + ": the stub " + mode + " shows one calm line", t.calm.length === 1 && t.calm[0] === line && t.items === 0, t);
+        await page.keyboard.press("Escape");
+      }
+      // the session ends or changes hands while "What's new" is open
+      await page.evaluate(() => { demo.news = "hold"; });
+      await burger(page).click();
+      await page.click("#kit-menu [data-part=news]");
+      await page.evaluate(() => kitMenuClose());
+      check(tag + ": kitMenuClose (lock) also closes What's new", (await page.locator(".kit-dlg").count()) === 0);
+      await page.evaluate(() => demo.release());
+      await page.waitForTimeout(50);
+      check(tag + ": a late answer after the lock shows nothing", (await page.locator(".kit-dlg").count()) === 0);
+      await burger(page).click();
+      await page.click("#kit-menu [data-part=news]");
+      await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("delardi_session")); s.token = "zz-other-token"; localStorage.setItem("delardi_session", JSON.stringify(s)); });
+      await page.evaluate(() => demo.release());
+      await page.waitForFunction(() => !document.querySelector(".kit-dlg"));
+      check(tag + ": an answer for a session no longer current is not shown, the dialog closes", (await page.locator(".kit-dlg .kit-news-item").count()) === 0 && (await page.locator(".kit-dlg").count()) === 0);
+      await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("delardi_session")); s.token = "zz-demo-token"; localStorage.setItem("delardi_session", JSON.stringify(s)); demo.news = "ok"; });
+      await burger(page).click();
+      await page.click("#kit-menu [data-part=help]");
+      await page.evaluate(() => kitMenuClose());
+      check(tag + ": kitMenuClose also closes Help", (await page.locator(".kit-dlg").count()) === 0);
+      await burger(page).click();
+      await page.click("#kit-menu [data-part=help]");
+      const h = await page.evaluate(() => { const b = document.querySelector(".kit-dlg"); return b && b.querySelector(".kit-dlg-body").textContent; });
+      check(tag + ": Help says the answers are being prepared", h === (lang === "ru" ? "Вопросы и ответы по этому инструменту готовятся." : "Questions and answers for this tool are being prepared."), h);
+      await ctx.close();
+    }
+    // kitNewsBody by itself
+    const { ctx, page } = await open(browser, "lang=en", { width: 1280 });
+    const k = await page.evaluate(() => {
+      const n = kitNewsBody([{ id: 1, published_at: "2026-01-05T10:00:00Z", title: { en: "", ru: "Только по-русски" }, body: { en: "B", ru: "Б" } }, null, { id: 2 }, { id: 3, published_at: "2026-05-09T10:00:00Z", title: { en: "May", ru: "Май" }, body: { en: "x", ru: "y" } }], "ru");
+      return Array.from(n.querySelectorAll(".kit-news-item")).map((i) => i.querySelector(".kit-news-title").textContent + "|" + i.querySelector(".kit-news-date").textContent);
+    });
+    check("kitNewsBody: drops broken entries, falls back to the other language, 9 мая 2026", JSON.stringify(k) === JSON.stringify(["Май|9 мая 2026", "Только по-русски|5 янв 2026"]), k);
+    await ctx.close();
+  });
+
+  // ---- kitDialog
+  await group("dialog", async () => {
+    const { ctx, page } = await open(browser, "lang=en", { width: 1280 });
+    await page.focus("#tab-overview");
+    await page.evaluate(() => {
+      window.__closed = [];
+      const body = document.createElement("p"); body.textContent = "Body of the first dialog.";
+      kitDialog({ title: "First", body, lang: "en", onClose: () => window.__closed.push("first"), actions: [{ label: "Other", onClick: () => window.__closed.push("other-click") }, { label: "Go on", primary: true, onClick: () => false }] });
+    });
+    let d = await page.evaluate(() => {
+      const w = document.querySelector(".kit-dlg-wrap"), b = w.querySelector(".kit-dlg"), r = b.getBoundingClientRect();
+      const app = document.getElementById("app");
+      return { role: b.getAttribute("role"), modal: b.getAttribute("aria-modal"), lab: document.getElementById(b.getAttribute("aria-labelledby")).textContent, w: r.width, cx: r.left + r.width / 2, vw: innerWidth,
+        inert: app.inert === true && app.getAttribute("aria-hidden") === "true", top: getComputedStyle(b).borderTopWidth + " " + getComputedStyle(b).borderTopColor, scrim: getComputedStyle(w.querySelector(".kit-dlg-scrim")).backgroundColor,
+        focus: document.activeElement.textContent, titleFont: getComputedStyle(document.getElementById(b.getAttribute("aria-labelledby"))).fontFamily };
+    });
+    check("dialog: role dialog, aria-modal, labelled by its title", d.role === "dialog" && d.modal === "true" && d.lab === "First", d);
+    check("dialog: centred, 480 px, navy 2 px top rule, 40% navy scrim, Palatino title", Math.abs(d.w - 480) < 1 && Math.abs(d.cx - d.vw / 2) < 1 && d.top === "2px rgb(8, 41, 102)" && d.scrim === "rgba(0, 26, 74, 0.4)" && /Palatino/.test(d.titleFont), d);
+    check("dialog: the page behind is inert and aria-hidden", d.inert, d);
+    check("dialog: focus goes in (the primary action)", d.focus === "Go on", d.focus);
+    let out = 0;
+    for (let i = 0; i < 8; i++) { await page.keyboard.press("Tab"); if (!(await active(page)).inDialog) out++; }
+    for (let i = 0; i < 8; i++) { await page.keyboard.press("Shift+Tab"); if (!(await active(page)).inDialog) out++; }
+    check("dialog: Tab and Shift+Tab stay inside", out === 0, out);
+    await page.click(".kit-dlg button >> text=Go on");
+    check("dialog: an action whose onClick returns false keeps it open", (await page.locator(".kit-dlg").count()) === 1);
+    // a second dialog replaces the first
+    await page.evaluate(() => { const b = document.createElement("p"); b.textContent = "Second."; kitDialog({ title: "Second", body: b, lang: "ru", onClose: () => window.__closed.push("second") }); });
+    d = await page.evaluate(() => ({ n: document.querySelectorAll(".kit-dlg").length, wraps: document.querySelectorAll(".kit-dlg-wrap").length, title: document.querySelector(".kit-dlg-title").textContent, closed: window.__closed.slice(), btn: document.querySelector(".kit-dlg-actions button").textContent, inert: document.getElementById("app").inert }));
+    check("dialog: a second dialog replaces the first (its onClose is called)", d.n === 1 && d.wraps === 1 && d.title === "Second" && d.closed.join() === "first" && d.inert, d);
+    check("dialog: with no actions there is one primary Close in the dialog's language", d.btn === "Закрыть", d.btn);
+    await page.keyboard.press("Escape");
+    d = await page.evaluate(() => ({ n: document.querySelectorAll(".kit-dlg-wrap").length, focus: document.activeElement.id, inert: document.getElementById("app").inert, hidden: document.getElementById("app").getAttribute("aria-hidden"), closed: window.__closed.slice() }));
+    check("dialog: Escape closes it; focus returns to what had it; the page is live again", d.n === 0 && d.focus === "tab-overview" && !d.inert && d.hidden === null && d.closed.join() === "first,second", d);
+    // the scrim
+    await page.evaluate(() => { const b = document.createElement("p"); b.textContent = "Third."; kitDialog({ title: "Third", body: b, lang: "en" }); });
+    await page.mouse.click(20, 400);
+    check("dialog: a tap on the scrim closes it", (await page.locator(".kit-dlg-wrap").count()) === 0);
+    // close() and the returned element
+    const c = await page.evaluate(() => { const b = document.createElement("p"); const d = kitDialog({ title: "Fourth", body: b, lang: "en" }); const was = d.el.isConnected; d.close(); return { was, now: d.el.isConnected }; });
+    check("dialog: { el, close() }", c.was && !c.now, c);
+    await ctx.close();
+    // a bottom sheet at 720 px and under
+    for (const [w, h] of [[720, 900], [390, 844]]) {
+      const { ctx, page } = await open(browser, "lang=ru", { width: w, height: h });
+      await page.evaluate(() => { const b = document.createElement("p"); b.textContent = "Sheet."; kitDialog({ title: "Лист", body: b, lang: "ru" }); });
+      const r = await page.evaluate(() => { const r = document.querySelector(".kit-dlg").getBoundingClientRect(); return { l: r.left, w: r.width, b: r.bottom, vw: innerWidth, vh: innerHeight }; });
+      check("dialog " + w + ": a full-width sheet at the bottom", Math.abs(r.l) < 1 && Math.abs(r.w - r.vw) < 1 && Math.abs(r.b - r.vh) < 1, r);
+      await ctx.close();
+    }
+    const { ctx: c2, page: p2 } = await open(browser, "lang=en", { width: 721, height: 900 });
+    await p2.evaluate(() => { const b = document.createElement("p"); b.textContent = "x"; kitDialog({ title: "Centre", body: b, lang: "en" }); });
+    const r2 = await p2.evaluate(() => document.querySelector(".kit-dlg").getBoundingClientRect().width);
+    check("dialog 721: centred again, 480 px", Math.abs(r2 - 480) < 1, r2);
+    await c2.close();
+  });
+
+  await browser.close();
+  console.log(pass + " passed, " + fail + " failed");
+  process.exit(fail ? 1 : 0);
+}
+main().catch((e) => { console.log("FAIL crashed: " + e.message); console.log(pass + " passed, " + (fail + 1) + " failed"); process.exit(1); });

@@ -77,6 +77,9 @@ run "qa/registry-parity.sh" qa/registry-parity.sh
 # The tools are found from their build scripts (<tool>/src/build.py), so a new tool is never forgotten.
 for b in */src/build.py; do
   t="${b%%/*}"
+  # the home page (home/src/build.py writes index.html at the root) has no page suite of its own: its checks are
+  # qa/hub.cjs and qa/home-tools.cjs below, and qa/check-builds.py rebuilds it
+  [ "$t" = home ] && continue
   tool_suite() { (cd "$t/src" && python3 build.py >/dev/null && node qa/test.js); }
   run "$t page" tool_suite
 done

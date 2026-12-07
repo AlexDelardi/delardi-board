@@ -54,6 +54,54 @@ const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).l
 const gated = async (page) => (await gates(page)).length > 0;
 const count = (page, sel) => page.locator(sel).count();
 const settle = (page) => page.waitForTimeout(150);
+// The kit's top bar and menu (ui/shell.js). barParts: the bar's visible parts, in order; barTitle: the name it shows.
+const barParts = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part]")]
+  .filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden").map((n) => n.getAttribute("data-part")).join());
+const barTitle = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part=title] > span")]
+  .filter((n) => n.getClientRects().length).map((n) => n.textContent).join());
+// one row, 56 px, everything inside it, nothing sideways
+const barRow = (page) => page.evaluate(() => {
+  const h = document.querySelector("header.kit-head"), r = h.getBoundingClientRect();
+  const kids = [...h.querySelectorAll("[data-part]")].filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect());
+  return { h: Math.round(r.height), inside: kids.every((k) => k.top >= r.top - 0.5 && k.bottom <= r.bottom + 0.5 && k.right <= innerWidth + 0.5), sw: document.documentElement.scrollWidth <= innerWidth };
+});
+// Every visible control in the bar (and the open menu) at least 44 × 44, with square corners, and no rule in the page's
+// style sheets (any media) that would give one of them a radius.
+const barLook = (page) => page.evaluate(() => {
+  const els = [...document.querySelectorAll("header.kit-head, header.kit-head *, #kit-menu, #kit-menu *")];
+  const out = [];
+  for (const n of els) {
+    if (!n.getClientRects().length) continue;
+    if (n.matches("a[href], button") && (n.getBoundingClientRect().width < 43.5 || n.getBoundingClientRect().height < 43.5)) out.push("small " + (n.getAttribute("aria-label") || n.textContent).trim().slice(0, 24));
+    if (getComputedStyle(n).borderTopLeftRadius !== "0px" || getComputedStyle(n).borderBottomRightRadius !== "0px") out.push("round " + n.className);
+  }
+  const walk = (rules) => { for (const r of rules) {
+    if (r.cssRules && !r.selectorText) { walk(r.cssRules); continue; }
+    if (!r.selectorText || !r.style) continue;
+    const rad = ["border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-left-radius", "border-bottom-right-radius"].map((k) => r.style.getPropertyValue(k)).filter(Boolean);
+    if (!rad.length || rad.every((v) => /^0(px)?( 0(px)?)*$/.test(v.trim()))) continue;
+    for (const sel of r.selectorText.split(",")) {
+      let hit = false;
+      try { const plain = sel.replace(/::?(before|after|placeholder|-webkit-[a-z-]+)/g, "").replace(/:(hover|focus-visible|focus|active)/g, ""); hit = els.some((n) => n.matches(plain.trim() || "*:not(*)")); } catch (e) { hit = false; }
+      if (hit) out.push("rule " + sel.trim() + " { border-radius: " + rad.join(" ") + " }");
+    }
+  } };
+  for (const sh of document.styleSheets) walk(sh.cssRules);
+  return out;
+});
+// The language: in the bar of the client view and of a locked page, else in the kit's menu (which a choice leaves open).
+async function setLangUI(page, l) {
+  const key = l.toUpperCase();
+  if (await page.$("header.kit-head [data-part=lang]")) { await page.click(`header.kit-head [data-part=lang] button:has-text('${key}')`); return; }
+  await openMenu(page);
+  await page.click(`#kit-menu [data-kit-key="lang:${l}"]`);
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#kit-menu", { state: "detached" });
+}
+async function openMenu(page) {
+  await page.click("header.kit-head .kit-burger");
+  await page.waitForSelector("#kit-menu");
+}
 
 (async () => {
   const browser = await chromium.launch();
@@ -172,15 +220,18 @@ const settle = (page) => page.waitForTimeout(150);
     await page.click(".pills .chip:has-text('Men'):not(:has-text('Women'))"); await page.waitForFunction(() => !location.hash.includes("gender") && document.querySelectorAll(".pills .chip").length === 3);
     ok(await count(page, ".pills .chip") === 3, "a pill takes its filter off");
     await page.click(".listbar .btn:has-text('Filters')");
+    await page.evaluate(() => kitShellOpen()); await page.waitForSelector("#kit-menu");
+    await page.keyboard.press("Escape");
+    ok(!(await page.$("#kit-menu")) && await page.isVisible(".sheet"), "Escape with the kit menu open closes the menu, not the filters");
     await page.keyboard.press("Escape");
     ok(!(await page.isVisible(".sheet")), "Escape closes the filters");
 
     // --------------------------------------------------- amounts, model
     await page.goto(PAGE + "#/list?brand=Montvert"); await page.waitForSelector(".cards .card");
-    await page.click("header .hbtn[aria-label='Hide amounts']");
+    await page.click("header.kit-head [data-part=switches] [aria-label='Hide amounts']");
     ok((await page.textContent(".card .price")) === "•••", "the eye hides the prices");
     ok(await page.evaluate(() => localStorage.getItem("cat_hide_amounts") === "1"), "the device remembers hidden amounts");
-    await page.click("header .hbtn[aria-label='Show amounts']");
+    await page.click("header.kit-head [data-part=switches] [aria-label='Show amounts']");
     const firstId = await page.$eval(".cards .card", (a) => decodeURIComponent(a.getAttribute("href").split("/").pop()));
     await page.click(".cards .card >> nth=0"); await page.waitForSelector(".mp-top");
     ok(log.at(-1).action === "model" && log.at(-1).model_id === firstId, "a card opens its model", log.at(-1));
@@ -233,9 +284,9 @@ const settle = (page) => page.waitForTimeout(150);
     ok(await count(page, ".buyer >> nth=2 >> a.b-ticket") === 0, "no ticket link where there was no ticket");
     await page.click(".buyers .linkbtn:has-text('Show all 8')");
     ok(await count(page, ".buyer") === 8, "'Show all' lists every purchase and return");
-    await page.click("header .hbtn[aria-label='Hide amounts']");
+    await page.click("header.kit-head [data-part=switches] [aria-label='Hide amounts']");
     ok((await page.textContent(".buyer >> nth=1 >> .b-price")).includes("•••"), "the eye button hides what was paid");
-    await page.click("header .hbtn[aria-label='Show amounts']");
+    await page.click("header.kit-head [data-part=switches] [aria-label='Show amounts']");
     ok(!(await page.textContent("main")).includes("SN" + ring.model_id), "serial numbers are not on the page");
     ok(await count(page, ".mp-gallery .g-strip img") === 2, "the colour on screen shows its own photos", await count(page, ".mp-gallery .g-strip img"));
     ok(await count(page, ".g-thumb") === 2, "one thumbnail per photo");
@@ -250,12 +301,12 @@ const settle = (page) => page.waitForTimeout(150);
     ok(await count(page, ".val.inh") > 0, "facts from another colour are marked as carried over");
     ok((await page.textContent(".mp-stock")).includes("Sold out"), "a sold-out colour says so");
     ok(await page.isVisible(".g-note"), "a colour without photos borrows another colour's, marked");
-    await page.click(".top .lang button:has-text('RU')"); await settle(page);
+    await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(".advisor h2")) === "Для консультанта", "the advisor block in Russian");
     ok((await page.textContent(".advisor .story")).includes("Выдуманная"), "the Russian story in Russian");
     ok((await page.textContent(".advisor")).includes("Отполировано вручную") && !(await page.textContent(".advisor")).includes("Polished by hand"), "a value with its own Russian shows it in Russian");
     ok((await page.textContent(".desc")).includes("Colibri"), "the Russian description is Colibri's");
-    await page.click(".top .lang button:has-text('EN')"); await settle(page);
+    await setLangUI(page, "en"); await settle(page);
     const watch = MODELS.find((m) => m.category === "watch" && m.in_stock);
     await page.goto(PAGE + "#/model/" + watch.model_id); await page.waitForSelector(".mp-top");
     ok((await page.textContent(".facts")).includes(watch.case_mm + " mm"), "a watch shows its case size", await page.textContent(".facts"));
@@ -290,9 +341,9 @@ const settle = (page) => page.waitForTimeout(150);
     ok(await page.isVisible(".mp-stock .stock.transit"), "a model on its way says In transit");
     ok((await page.textContent(".mp-stock")).includes("2 in transit") && (await page.textContent(".mp-stock")).includes("Shipped 14.10.2026"), "the model page counts the pieces on their way and the shipping date", await page.textContent(".mp-stock"));
     ok(!(await page.textContent(".mp-stock")).includes("Sold out"), "in transit is not sold out");
-    await page.click(".top .lang button:has-text('RU')"); await settle(page);
+    await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(".mp-stock")).includes("В пути"), "in transit in Russian");
-    await page.click(".top .lang button:has-text('EN')"); await settle(page);
+    await setLangUI(page, "en"); await settle(page);
     await page.goto(PAGE + "#/list?stock=transit"); await page.waitForSelector(".cards .card");
     ok(log.at(-1).stock === "transit" && await count(page, ".cards .card") === transitN, "the In transit filter lists only them", log.at(-1));
 
@@ -327,37 +378,37 @@ const settle = (page) => page.waitForTimeout(150);
     ok(/^Recommended price .*8 000 000/.test(await page.textContent(zc("ZZ0001") + " .price[data-order-price]")), "its card shows the order price as a recommended price", await page.textContent(zc("ZZ0001") + " .price"));
     ok((await page.textContent(zc("ZZ0002") + " .price[data-order-price]")) === "Price on request", "without an order price the card says Price on request", await page.textContent(zc("ZZ0002") + " .price"));
     ok((await page.textContent(zc("ZZ0003") + " .stock.in")) === "In stock" && (await page.textContent(zc("ZZ0003") + " .price")).includes("20 000 000") && await count(page, zc("ZZ0003") + " .stock.order") === 0 && await count(page, zc("ZZ0003") + " .price[data-order-price]") === 0, "a marked design with a piece in stock shows In stock and the piece price");
-    await page.click("header .hbtn[aria-label='Hide amounts']");
+    await page.click("header.kit-head [data-part=switches] [aria-label='Hide amounts']");
     ok((await page.textContent(zc("ZZ0001") + " .price")) === "•••" && (await page.textContent(zc("ZZ0002") + " .price")) === "•••", "the eye hides the order price and Price on request");
-    await page.click("header .hbtn[aria-label='Show amounts']");
-    await page.click(".top .lang button:has-text('RU')"); await settle(page);
+    await page.click("header.kit-head [data-part=switches] [aria-label='Show amounts']");
+    await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(zc("ZZ0001") + " .stock.order")) === "Под заказ" && (await page.textContent(zc("ZZ0002") + " .price")) === "Цена по запросу", "the card in Russian", await page.textContent(zc("ZZ0002") + " .price"));
     await page.click(".listbar .btn:has-text('Фильтры')");
     ok(await count(page, ".sheet .grp .chip:has-text('Под заказ')") === 1, "the To order chip in Russian");
-    await page.click(".sheet header .btn >> nth=0"); await page.click(".top .lang button:has-text('EN')"); await settle(page);
+    await page.click(".sheet header .btn >> nth=0"); await setLangUI(page, "en"); await settle(page);
     // the design page
     await page.goto(PAGE + "#/model/ZZ0001"); await page.waitForSelector(".mp-top");
     ok((await page.textContent(".mp-stock .stock.order")) === "To order" && await count(page, ".mp-stock .stock.out") === 0, "a marked colour without pieces says To order");
     ok((await page.textContent(".mp-order")).includes("Sizes to order: 50-60"), "the sizes to order", await page.textContent(".mp-order"));
     ok(/^Recommended price .*8 000 000/.test(await page.textContent(".mp-price")), "its order price, as a recommended price", await page.textContent(".mp-price"));
-    await page.click(".top .lang button:has-text('RU')"); await settle(page);
+    await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(".mp-stock .stock.order")) === "Под заказ" && (await page.textContent(".mp-order")).includes("Размеры под заказ: 50-60"), "to order and its sizes in Russian", await page.textContent(".mp-order"));
-    await page.click(".top .lang button:has-text('EN')"); await settle(page);
+    await setLangUI(page, "en"); await settle(page);
     await page.goto(PAGE + "#/model/ZZ0002"); await page.waitForSelector(".mp-top");
     ok(await count(page, ".mp-order") === 0, "no sizes line without sizes", await page.textContent(".mp-top"));
     ok((await page.textContent(".mp-price")) === "Price on request", "no order price reads Price on request", await page.textContent(".mp-price"));
-    await page.click(".top .lang button:has-text('RU')"); await settle(page);
+    await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(".mp-price")) === "Цена по запросу", "Price on request in Russian");
-    await page.click(".top .lang button:has-text('EN')"); await settle(page);
-    await page.click("header .hbtn[aria-label='Hide amounts']");
+    await setLangUI(page, "en"); await settle(page);
+    await page.click("header.kit-head [data-part=switches] [aria-label='Hide amounts']");
     ok((await page.textContent(".mp-price")) === "•••", "the eye hides Price on request on the design page");
-    await page.click("header .hbtn[aria-label='Show amounts']");
+    await page.click("header.kit-head [data-part=switches] [aria-label='Show amounts']");
     await page.goto(PAGE + "#/model/ZZ0003"); await page.waitForSelector(".mp-top");
     ok(await page.isVisible(".mp-stock .stock.in") && await count(page, ".mp-stock .stock.order") === 0 && (await page.textContent(".mp-price")).includes("20 000 000"), "a marked colour with a piece keeps today's view and the piece price");
     ok((await page.textContent(".mp-order")) === "Can also be ordered: sizes 52-56", "plus the line Can also be ordered with the sizes", await page.textContent(".mp-order"));
-    await page.click(".top .lang button:has-text('RU')"); await settle(page);
+    await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(".mp-order")) === "Также можно заказать: размеры 52-56", "the line in Russian", await page.textContent(".mp-order"));
-    await page.click(".top .lang button:has-text('EN')"); await settle(page);
+    await setLangUI(page, "en"); await settle(page);
     ok(!(await page.getAttribute(".mp-price", "class")).includes("out"), "the stock price is not greyed");
     await page.goto(PAGE + "#/model/ZZ0005"); await page.waitForSelector(".mp-top");
     ok(await page.isVisible(".mp-stock .stock.transit") && (await page.textContent(".mp-order")) === "Can also be ordered: sizes 50-60", "a marked colour only in transit also reads Can also be ordered", await page.textContent(".mp-stock"));
@@ -370,9 +421,9 @@ const settle = (page) => page.waitForTimeout(150);
         { variant_id: "ZZ0003-YG", colour_code: "YG", in_stock: false, qty_transit: 0, to_order: true, order_price_uzs: 9_000_000, order_sizes: "52-56" }] });
       await page.goto(PAGE + "#/model/ZZ0003?v=ZZ0003-WG"); await page.reload(); await page.waitForSelector(".mp-top");
       ok(await page.isVisible(".mp-stock .stock.in") && (await page.textContent(".mp-order")) === "Can also be ordered: Yellow gold, sizes 52-56", "F6: a colour in stock names another colour that can be ordered", await page.textContent(".mp-stock"));
-      await page.click(".top .lang button:has-text('RU')"); await settle(page);
+      await setLangUI(page, "ru"); await settle(page);
       ok((await page.textContent(".mp-order")) === "Также можно заказать: Жёлтое золото, размеры 52-56", "F6: in Russian", await page.textContent(".mp-order"));
-      await page.click(".top .lang button:has-text('EN')"); await settle(page);
+      await setLangUI(page, "en"); await settle(page);
       await page.click(".mp-colour >> nth=1"); await settle(page);
       ok(await page.isVisible(".mp-stock .stock.order") && (await page.textContent(".mp-order")) === "Sizes to order: 52-56", "F6: the marked colour itself still reads To order with its sizes", await page.textContent(".mp-stock"));
       Object.assign(z3, keep);
@@ -384,10 +435,10 @@ const settle = (page) => page.waitForTimeout(150);
     ok((await page.textContent(".mp-order")).includes("14-18") && (await page.textContent(".mp-price")).includes("12 000 000"), "the marked colour's own sizes and price");
     await page.click(".mp-colour >> nth=1"); await settle(page);
     ok(await count(page, ".mp-order") === 0 && await page.isVisible(".mp-stock .stock.out"), "the other colour is simply sold out");
-    await page.click(".top .lang button:has-text('RU')"); await settle(page);
+    await setLangUI(page, "ru"); await settle(page);
     await page.click(".mp-colour >> nth=0"); await settle(page);
     ok((await page.textContent(".mp-colour >> nth=0")).includes("под заказ"), "the colour chip in Russian", await page.textContent(".mp-colour >> nth=0"));
-    await page.click(".top .lang button:has-text('EN')"); await settle(page);
+    await setLangUI(page, "en"); await settle(page);
     await page.goto(PAGE + "#/model/NOPE"); await page.waitForSelector(".empty");
     ok((await page.textContent(".empty")).includes("not in the catalogue"), "an unknown model says so");
 
@@ -518,23 +569,23 @@ const settle = (page) => page.waitForTimeout(150);
     }
 
     // ------------------------------------------------------------ the wordmark goes to the tools home, as in the other tools
-    ok((await page.getAttribute(".top .brand a:has(img.mark)", "href")) === "../", "the wordmark in the header links to the tools home (../)", await page.$$eval(".top .brand a", (ns) => ns.map((n) => n.getAttribute("href"))));
-    ok((await page.getAttribute(".top .brand img.mark", "alt")) === "Delardi — All tools", "the wordmark says where it goes", await page.getAttribute(".top .brand img.mark", "alt"));
-    ok((await page.getAttribute(".top .brand .words", "href")) === "#/", "the name beside it still opens the catalogue's start screen");
+    ok((await page.getAttribute("header.kit-head a[data-part=brand]", "href")) === "../", "the wordmark in the header links to the tools home (../)", await page.$$eval("header.kit-head a", (ns) => ns.map((n) => n.getAttribute("href"))));
+    ok((await page.getAttribute("header.kit-head [data-part=brand] img", "alt")) === "Delardi — All tools", "the wordmark says where it goes", await page.getAttribute("header.kit-head [data-part=brand] img", "alt"));
+    ok((await page.getAttribute("header.kit-head a[data-part=title]", "href")) === "#/", "the name beside it still opens the catalogue's start screen");
 
     // ------------------------------------------------------------ russian
-    await page.click(".top .lang button:has-text('RU')"); await settle(page);
-    ok((await page.textContent(".brand .title")) === "Каталог", "the page follows the language switch");
+    await setLangUI(page, "ru"); await settle(page);
+    ok((await barTitle(page)) === "Каталог", "the page follows the language switch");
     ok((await page.textContent(".entry a >> nth=0")).includes("Бренды"), "the start screen is in Russian");
     await page.goto(PAGE + "#/cat/jewellery"); await settle(page);
     ok(await page.isVisible(".tile:has-text('Кольца')"), "types are named in Russian");
     await page.goto(PAGE + "#/list?type=ring"); await page.waitForSelector(".cards .card");
     ok((await page.textContent(".card .stock")).match(/наличии|Нет/), "stock badges are in Russian");
-    await page.click(".top .lang button:has-text('EN')");
+    await setLangUI(page, "en");
 
     // -------------------------------------------------------------- lock
     await page.evaluate(() => history.replaceState(null, "", "#/piece/zz1"));
-    await page.click("header .hbtn[aria-label='Lock']");
+    await page.click("header.kit-head [data-part=lock]");
     ok(await gated(page), "the lock button hands over to the home page's sign-in");
     ok((await page.evaluate(() => window.__targets.at(-1))) === "next=catalogue", "the lock button hands over without the place", await page.evaluate(() => window.__targets));
     await unlock(page);
@@ -552,25 +603,23 @@ const settle = (page) => page.waitForTimeout(150);
     await unlock(page);
     const ring = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock);
 
-    // the tool switcher, as in every tool
-    await page.click(".top .kit-tool-wrap > button");
-    const toolItems = await page.$$eval(".top .kit-menu li", (ls) => ls.map((l) => l.textContent.trim()).join("|"));
-    ok(toolItems === "Registry|Inventory|CRM|Catalogue|Tasks|Performance|Access" && (await page.textContent('.top .kit-menu [aria-current="page"]')).trim() === "Catalogue"
-      && (await page.getAttribute('.top .kit-menu a[href="../crm/"]', "href")) === "../crm/", "the header lists every tool, this one marked: " + toolItems);
-    const mb = await page.$eval(".top .kit-menu", (m) => { const r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.height > 200; });
-    ok(mb, "the tools list opens inside the screen");
+    // the tools, in the kit's menu, as in every tool
+    await openMenu(page);
+    const toolItems = await page.$$eval("#kit-menu [data-part=tools] li", (ls) => ls.map((l) => l.textContent.trim()).join("|"));
+    ok(toolItems === "Registry|Inventory|CRM|Catalogue|Tasks|Performance|Access" && (await page.textContent('#kit-menu [data-part=tools] [aria-current="page"]')).trim() === "Catalogue"
+      && (await page.getAttribute('#kit-menu a[href="../crm/"]', "href")) === "../crm/", "the menu lists every tool, this one marked: " + toolItems);
     await page.keyboard.press("Escape");
-    ok(await page.title() === "Delardi Catalogue" && (await page.textContent(".top .brand .words .title")) === "Catalogue", "the tab title and the top bar name the tool from the registry");
+    ok(!(await page.$("#kit-menu")), "Escape closes the menu");
+    ok(await page.title() === "Delardi Catalogue" && (await barTitle(page)) === "Catalogue", "the tab title and the top bar name the tool from the registry");
     await page.evaluate(() => setLang("ru"));
-    ok(await page.title() === "Delardi Каталог" && (await page.textContent(".top .brand .words .title")) === "Каталог", "Russian: the tab title and the top bar follow the language");
+    ok(await page.title() === "Delardi Каталог" && (await barTitle(page)) === "Каталог", "Russian: the tab title and the top bar follow the language");
     await page.evaluate(() => setLang("en"));
-    ok(!(await page.$(".top .kit-menu")) || !(await page.isVisible(".top .kit-menu")), "Escape closes the tools list");
 
     // client view
-    await page.click("header .hbtn[aria-label='Show to a client']");
+    await page.click("header.kit-head [data-part=switches] [aria-label='Show to a client']");
     ok(await page.isVisible(".client-band"), "client view says it is on");
-    ok(!(await page.$(".top .kit-tool-wrap")), "client view: no way to the other tools");
-    ok(!(await page.$$eval(".top .brand a", (ns) => ns.some((n) => n.getAttribute("href") === "../"))) && (await page.getAttribute(".top .brand a:has(img.mark)", "href")) === "#/", "client view: the wordmark stays inside the catalogue (#/), not the tools home");
+    ok(!(await page.$("header.kit-head .kit-burger")) && !(await page.$("#kit-menu")), "client view: no menu, so no way to the other tools");
+    ok(!(await page.$("header.kit-head a")) && !(await page.$$eval("[href]", (ns) => ns.some((n) => /^\.\.\//.test(n.getAttribute("href"))))), "client view: the wordmark is no link, and nothing links to the tools home");
     ok(!(await page.isVisible(".hero p:has-text('in stock')")), "client view hides the stock counts on the start screen");
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
     ok(await count(page, ".card .flagmark") === 0, "client view hides the TBC tags");
@@ -638,8 +687,9 @@ const settle = (page) => page.waitForTimeout(150);
     ok(await page.$eval("link[rel=manifest]", (l) => l.getAttribute("href")) === "app/manifest.webmanifest", "the page names its home-screen manifest");
 
     // locking ends client view
-    await page.click("header .hbtn[aria-label='Show to a client']");
-    await page.click("header .hbtn[aria-label='Lock']");
+    await page.click("header.kit-head [data-part=switches] [aria-label='Show to a client']");
+    ok(!(await page.$("header.kit-head [data-part=lock]")), "client view: no Lock in the bar (language and leave only)");
+    await page.evaluate(() => lockDown());   // the idle lock
     await unlock(page);
     ok(!(await page.isVisible(".client-band")), "the next person does not inherit client view");
     ok(errors.length === 0, "part 4: no script errors", errors);
@@ -737,7 +787,7 @@ const settle = (page) => page.waitForTimeout(150);
     ok(await page.evaluate(() => document.documentElement.getAttribute("data-theme")) === "light", "an old dark choice is ignored: the catalogue is light");
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     ok(bg === "rgb(243, 241, 236)", "light page background", bg);
-    ok(await count(page, "header.top [aria-label='Switch between light and dark']") === 0, "no theme switch in the header");
+    ok(await count(page, "header.kit-head [aria-label='Switch between light and dark']") === 0, "no theme switch in the header");
     await ctx.close();
   }
 
@@ -801,7 +851,7 @@ const settle = (page) => page.waitForTimeout(150);
     await page.goto(PAGE + "#/list?avail=out"); await page.waitForSelector(".cards .card");
     ok(await count(page, ".cards .card[href*='ZZ']") === 0 && await count(page, ".card.out") === Math.min(60, total - inStock - transitN - orderOnlyN), "v2: Sold out leaves the marked designs out", await count(page, ".cards .card"));
     await page.goto(PAGE + "#/list?avail=order"); await page.waitForSelector(".cards .card");
-    await page.click(".top .lang button:has-text('RU')"); await settle(page);
+    await setLangUI(page, "ru"); await settle(page);
     ok(await count(page, ".pills .chip:has-text('Под заказ')") === 1, "v2: the pill in Russian");
     // F3: the same price order in both engines
     {
@@ -811,7 +861,7 @@ const settle = (page) => page.waitForTimeout(150);
       await page.goto(PAGE + "#/list?avail=order&sort=price_asc"); await page.waitForSelector(".cards .card");
       ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0001", "ZZ0004", "ZZ0003", "ZZ0002", "ZZ0005"]), "v2: price ascending, as the old engine", await ids());
     }
-    await page.click(".top .lang button:has-text('EN')"); await settle(page);
+    await setLangUI(page, "en"); await settle(page);
 
     // case size shows for watches, not for rings (the To order choice above held for the session: back to the default)
     await page.evaluate(() => sessionStorage.removeItem("cat_avail"));
@@ -859,9 +909,9 @@ const settle = (page) => page.waitForTimeout(150);
     await page.goto(PAGE + "#/model/ZZ0002"); await page.waitForSelector(".mp-top");
     ok((await page.textContent(".mp-stock .stock.order")) === "To order", "F10 v1: a link to a design not in stock opens it");
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
-    await page.click(".top .lang button:has-text('RU')"); await settle(page);
+    await setLangUI(page, "ru"); await settle(page);
     ok(await count(page, ".pills .chip:has-text('В наличии')") === 1, "F10 v1: the pill in Russian");
-    await page.click(".top .lang button:has-text('EN')"); await settle(page);
+    await setLangUI(page, "en"); await settle(page);
     ok(errors.length === 0, "F10 v1: no script errors", errors);
     await ctx.close();
   }
@@ -900,37 +950,153 @@ const settle = (page) => page.waitForTimeout(150);
     setV2(false);
   }
 
-  // ------------------------------------------------- the phone header (guideline v2)
-  for (const w of [390, 360]) {
-    const { ctx, page, errors } = await open(browser, { viewport: { width: w, height: 740 }, touch: true, mobile: true });
-    await unlock(page);
-    const row = await page.$$eval(".top-row > *", (xs) => xs.filter((x) => x.getBoundingClientRect().width > 0).map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.height)]; }));
-    ok(row.every((r, i) => r[1] <= w && (i === 0 || r[0] >= row[i - 1][1])), "phone " + w + ": the header is one row with nothing cut or overlapping", row);
-    ok(await count(page, ".top-row .lang") === 0 && await count(page, "#menu-btn") === 1 && await count(page, ".top-row #sel-btn") === 1, "phone " + w + ": the row holds the mark, the selection and the menu button");
-    ok(await page.isVisible(".brand .title"), "phone " + w + ": the tool's name stays in the header");
-    ok(await count(page, "#head-menu") === 0, "phone " + w + ": the menu starts closed");
-    await page.click("#menu-btn");
-    ok(await page.getAttribute("#menu-btn", "aria-expanded") === "true" && await count(page, "#head-menu .lang") === 1 && await count(page, "#head-menu .kit-tool-wrap") === 1, "phone " + w + ": the menu holds the language and the other tools");
-    const small = await page.$$eval("#head-menu button, #head-menu a, .top-row .hbtn", (xs) => xs.filter((x) => x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().height < 44).map((x) => x.textContent || x.className));
-    ok(small.length === 0, "phone " + w + ": everything in the header is at least 44 px tall", small);
-    // the menu is a panel from the right edge; the tools are listed in it straight away
-    await page.waitForFunction(() => Math.round(document.querySelector("#head-menu .head-panel").getBoundingClientRect().right) === innerWidth);
-    ok(await page.$eval("#head-menu .head-panel", (m) => { const r = m.getBoundingClientRect(); return r.left >= innerWidth * 0.1 && Math.round(r.right) === innerWidth && r.top === 0 && Math.round(r.bottom) === innerHeight; })
-      && await page.$eval(".top-row", (n) => Math.round(n.getBoundingClientRect().height)) <= 60, "phone " + w + ": the menu is a side panel, the header row keeps its height");
-    ok(await page.$$eval("#head-menu .kit-menu li", (ls) => ls.length === 7 && ls.every((l) => { const r = l.getBoundingClientRect(); return r.height >= 44 && r.left >= 0 && r.right <= innerWidth + 1; }))
-      && !(await page.isVisible("#head-menu .kit-tool-wrap > button")), "phone " + w + ": the tools are listed inside the screen, no second tap");
-    await page.click("#head-close");
-    ok(await count(page, "#head-menu") === 0 && await page.evaluate(() => document.activeElement.id === "menu-btn"), "phone " + w + ": the close button closes the menu");
-    await page.click("#menu-btn"); await page.mouse.click(10, 400);
-    ok(await count(page, "#head-menu") === 0, "phone " + w + ": a tap beside the panel closes it");
-    await page.click("#menu-btn");
-    await page.click("#head-menu .lang button:has-text('RU')"); await settle(page);
-    ok(await count(page, "#head-menu") === 0 && (await page.textContent(".brand .title")) === "Каталог", "phone " + w + ": a choice in the menu applies and closes it");
-    ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "phone " + w + ": nothing scrolls sideways");
-    ok(errors.length === 0, "phone " + w + ": no script errors", errors);
+  // ------------------------------------------------- the shared top bar and menu (ui/shell.js kitHeader)
+  {
+    const { ctx, page, errors } = await open(browser, { viewport: { width: 1024, height: 768 } });
+    await unlock(page); await page.waitForSelector(".cards .card");
+    const h = await page.evaluate(() => ({ bars: document.querySelectorAll("header.kit-head.kit-bar").length, bg: getComputedStyle(document.querySelector("header.kit-head")).backgroundColor,
+      old: [...document.querySelectorAll(".top-row, .brand, .hbtn, .lang, #menu-btn, #head-menu, .kit-tool-wrap, [data-kit-menu], .words, .sub")].map((n) => n.className || n.id) }));
+    ok(h.bars === 1 && h.bg === "rgb(0, 26, 74)" && !h.old.length, "bar: one kit bar, navy-deep, none of the catalogue's own bar left", h);
+    ok(!/\.top-row|\.brand \.sub|\.hbtn\b|\.head-panel|\.menu-btn/.test(BUILT), "bar: the catalogue's own bar styles are gone from the built page", (BUILT.match(/.{30}(\.top-row|\.brand \.sub|\.hbtn\b|\.head-panel|\.menu-btn).{30}/) || [""])[0]);
+    // staff view
+    for (const [w, want] of [[1024, "brand,rule,title,switches,person,lock,burger"], [768, "brand,rule,title,switches,lock,burger"], [390, "brand,title,burger"]]) {
+      await page.setViewportSize({ width: w, height: 800 }); await settle(page);
+      ok((await barParts(page)) === want, `staff ${w}: the bar holds ` + want, await barParts(page));
+      const g = await barRow(page);
+      ok(g.h === 56 && g.inside && g.sw, `staff ${w}: one 56 px row, nothing sideways`, g);
+      const look = await barLook(page);
+      ok(look.length === 0, `staff ${w}: the bar's controls are 44 px and square, and no rule gives them a radius`, look);
+    }
+    await page.setViewportSize({ width: 1024, height: 768 }); await settle(page);
+    const sw = await page.$$eval("header.kit-head [data-part=switches] > *", (ns) => ns.map((n) => n.tagName + ":" + (n.getAttribute("aria-label") || "") + ":" + (n.getAttribute("href") || "")));
+    ok(sw.join("|") === "A:Selection:#/selection|BUTTON:Show to a client:|BUTTON:Hide amounts:", "staff: the switches are the selection, client view and hide amounts", sw);
+    ok(!(await page.$("header.kit-head [id]")), "staff: nothing in the bar carries an id (the switches are built twice)");
+    ok(await page.textContent("header.kit-head [data-part=person]") === "Tester", "staff 1024: the person is in the bar");
+    ok((await page.getAttribute("header.kit-head a[data-part=title]", "href")) === "#/" && (await page.getAttribute("header.kit-head a[data-part=brand]", "href")) === "../", "staff: the wordmark goes to the tools home, the name to the catalogue's start");
+    // the menu: the catalogue's sections
+    await openMenu(page);
+    const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
+    ok((await secs()) === "Home*,Brands,Category,Collections,Selection,Error reports", "menu: this tool's sections, the start current", await secs());
+    ok(!(await page.isVisible("#kit-menu [data-part=switches]")), "menu 1024: the switches are not repeated in the menu");
+    ok((await barLook(page)).length === 0, "menu 1024: 44 px, square", await barLook(page));
+    await page.click("#kit-menu [data-part=sections] a >> text=Brands"); await settle(page);
+    ok(!(await page.$("#kit-menu")) && (await page.evaluate(() => location.hash)) === "#/brands" && await count(page, ".tile") > 0, "menu: a section chosen opens it, and the menu closes");
+    await openMenu(page);
+    ok((await secs()) === "Home,Brands*,Category,Collections,Selection,Error reports", "menu: the section shown is marked", await secs());
+    await page.keyboard.press("Escape");
+    // a phone: the three switches are in the menu
+    await page.setViewportSize({ width: 390, height: 844 }); await settle(page);
+    await openMenu(page);
+    const msw = await page.$$eval("#kit-menu [data-part=switches] > *", (ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.textContent.trim()));
+    ok(msw.join("|") === "Selection|Show to a client|Hide amounts", "menu 390: the three switches, spelled out", msw);
+    ok((await barLook(page)).length === 0, "menu 390: 44 px, square", await barLook(page));
+    await page.click("#kit-menu [data-part=switches] [aria-label='Hide amounts']"); await settle(page);
+    ok(await page.evaluate(() => S.hide) && (await page.$$("#kit-menu")).length === 1 && (await page.getAttribute("#kit-menu [data-part=switches] [aria-label='Show amounts']", "aria-pressed")) === "true", "menu 390: hide amounts works from the menu, which stays open");
+    await page.click("#kit-menu [data-part=switches] [aria-label='Show amounts']"); await settle(page);
+    ok(await page.evaluate(() => !S.hide), "menu 390: and shows them again");
+    await page.click("#kit-menu [data-part=switches] a[href='#/selection']");
+    await page.waitForFunction(() => location.hash === "#/selection"); await settle(page);
+    ok(!(await page.$("#kit-menu")) && (await page.getAttribute("header.kit-head .kit-burger", "aria-expanded")) === "false" && await count(page, ".sel-empty, .sel-row, .sel-actions") > 0,
+      "menu 390: the Selection switch opens the selection, and the menu closes");
+    await openMenu(page);
+    await page.click("#kit-menu [data-part=switches] [aria-label='Show to a client']"); await settle(page);
+    ok(await page.evaluate(() => S.client) && !(await page.$("#kit-menu")) && !(await page.$(".kit-burger")), "menu 390: client view from the menu; the menu goes with the burger");
+
+    // client view: wordmark, (name,) language and leave; nothing else reachable
+    for (const [w, want] of [[390, "brand,lang,leave"], [768, "brand,rule,title,lang,leave"], [1024, "brand,rule,title,lang,leave"]]) {
+      await page.setViewportSize({ width: w, height: 800 }); await settle(page);
+      ok((await barParts(page)) === want, `client ${w}: the bar holds ` + want, await barParts(page));
+      const g = await barRow(page);
+      ok(g.h === 56 && g.inside && g.sw, `client ${w}: one 56 px row, nothing sideways`, g);
+      ok((await barLook(page)).length === 0, `client ${w}: 44 px, square, no radius`, await barLook(page));
+      const c = await page.evaluate(() => ({ burger: document.querySelectorAll(".kit-burger, #kit-menu").length, brand: document.querySelector("header.kit-head [data-part=brand]").tagName,
+        links: [...document.querySelectorAll("body [href]")].map((n) => n.getAttribute("href")).filter((x) => !x.startsWith("#")) }));
+      ok(c.burger === 0 && c.brand !== "A" && c.links.length === 0, `client ${w}: no burger, the wordmark is no link, nothing links out of the catalogue`, c);
+    }
+    for (const where of ["#/list", "#/model/" + MODELS.find((m) => m.in_stock).model_id]) {
+      await page.goto(PAGE + where); await page.waitForSelector(where === "#/list" ? ".cards .card" : ".mp-top");
+      const out = await page.evaluate(() => [...document.querySelectorAll("body [href]")].map((n) => n.getAttribute("href")).filter((x) => !x.startsWith("#")));
+      ok(out.length === 0 && !(await page.$(".kit-burger")), "client " + where + ": nothing links out of the catalogue", out);
+    }
+    await page.goto(PAGE + "#/"); await page.waitForSelector(".cards .card");
+    // the keyboard: the language, the leave button and the catalogue's own content only
+    await page.evaluate(() => { scrollTo(0, 0); document.activeElement && document.activeElement.blur(); });
+    const keys = [];
+    for (let i = 0; i < 30; i++) {
+      await page.keyboard.press("Tab");
+      keys.push(await page.evaluate(() => { const a = document.activeElement; if (!a || a === document.body) return "body";
+        if (a.closest("#kit-menu")) return "menu"; if (a.closest("header.kit-head")) return "bar:" + (a.closest("[data-part]") || a).getAttribute("data-part");
+        const href = a.getAttribute("href"); return href && !href.startsWith("#") ? "out:" + href : "page"; }));
+    }
+    const barKeys = keys.filter((k) => k.startsWith("bar:"));
+    ok(keys.slice(0, 3).join() === "bar:lang,bar:lang,bar:leave" && barKeys.every((k) => k === "bar:lang" || k === "bar:leave") && !keys.some((k) => k === "menu" || k.startsWith("out:")) && keys.includes("page"),
+      "client: Tab reaches the language, the leave button, then the catalogue's own content, nothing else", keys);
+    // Russian at the narrowest: the leave button reads in full
+    await page.evaluate(() => setLang("ru"));
+    for (const [w, text] of [[360, "Выйти"], [390, "Выйти"], [768, "Выйти из режима клиента"], [1024, "Выйти из режима клиента"]]) {
+      await page.setViewportSize({ width: w, height: 800 }); await settle(page);
+      const l = await page.evaluate(() => { const b = document.querySelector("header.kit-head [data-part=leave]");
+        return { name: b.getAttribute("aria-label"), shown: [...b.querySelectorAll("span")].filter((n) => n.getClientRects().length).map((n) => ({ t: n.textContent, cut: n.scrollWidth > n.clientWidth })) }; });
+      const g = await barRow(page);
+      ok(l.name === "Выйти из режима клиента" && l.shown.length === 1 && l.shown[0].t === text && !l.shown[0].cut && g.h === 56 && g.inside && g.sw, `client RU ${w}: «${text}» in full, one 56 px row`, [l, g]);
+    }
+    await page.evaluate(() => setLang("en"));
+    // one tap leaves
+    await page.click("header.kit-head [data-part=leave]"); await settle(page);
+    ok(await page.evaluate(() => !S.client) && !(await page.isVisible(".client-band")) && await count(page, "header.kit-head .kit-burger") === 1, "client: one tap on the leave button leaves client view");
+    ok(errors.length === 0, "bar: no script errors", errors);
     await ctx.close();
   }
-
+  // ------------------------------------------- client view: the browser's Back stays in the catalogue's client view
+  {
+    const HOME = new URL("../", PAGE).href;
+    const { ctx, page, errors } = await open(browser, { viewport: { width: 390, height: 844 } });
+    await ctx.route(HOME, (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<!DOCTYPE html><title>home</title><p id=home>the tools</p>" }));
+    await unlock(page); await page.waitForSelector(".cards .card");
+    // the reviewer's way: the home page, the catalogue, the selection, client view from the menu
+    const fresh = async () => {
+      await page.goto(HOME); await page.waitForSelector("#home");
+      await page.goto(PAGE + "#/"); await page.waitForSelector(".cards .card");
+      await page.evaluate(() => { location.hash = "#/selection"; }); await page.waitForFunction(() => document.querySelector(".sel-empty, .sel-row"));
+      await openMenu(page);
+      await page.click("#kit-menu [data-part=switches] [aria-label='Show to a client']"); await settle(page);
+    };
+    const back = async () => { await page.evaluate(() => history.back()); await page.waitForTimeout(350); };
+    const where = () => page.evaluate(() => typeof S === "undefined" ? { home: true, url: location.href }
+      : { url: location.href, client: !!S.client, band: !!document.querySelector(".client-band"), menu: document.querySelectorAll(".kit-burger, #kit-menu").length,
+          out: [...document.querySelectorAll("body [href]")].map((n) => n.getAttribute("href")).filter((x) => !x.startsWith("#")).length, sheet: !!document.querySelector(".sheet") });
+    const inClient = (w) => !w.home && w.url.startsWith(PAGE) && w.client && w.band && w.menu === 0 && w.out === 0;
+    await fresh();
+    ok(inClient(await where()), "client Back: client view is on", await where());
+    const seen = [];
+    for (let i = 0; i < 3; i++) { await back(); seen.push(await where()); }
+    ok(seen.every(inClient), "client Back ×3: still the catalogue's client view, no menu, nothing out", seen);
+    // from an overlay opened in client view: Back closes it, then stays
+    await page.evaluate(() => { location.hash = "#/list"; }); await page.waitForSelector(".cards .card");
+    await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet");
+    const seen2 = [];
+    for (let i = 0; i < 3; i++) { await back(); seen2.push(await where()); }
+    ok(!seen2[0].sheet && seen2.every(inClient), "client Back ×3 from the filters: the panel closes, then client view stays", seen2);
+    // leaving by the button: one tap, and no step of history is left behind to hold staff in
+    await page.click("header.kit-head [data-part=leave]"); await settle(page);
+    let w = await where();
+    ok(!w.client && w.menu === 1, "client Back: the leave button still leaves in one tap", w);
+    await fresh();
+    await page.click("header.kit-head [data-part=leave]"); await settle(page);
+    await back(); w = await where();
+    ok(!w.home && w.url === PAGE + "#/" && !w.client, "after leaving: Back goes to the step before the selection, not a copy of it", w);
+    await back(); w = await where();
+    ok(w.home, "after leaving: and Back again reaches the home page", w);
+    // a reload in client view keeps the hold
+    await page.goto(PAGE + "#/"); await page.waitForSelector(".cards .card");
+    await openMenu(page); await page.click("#kit-menu [data-part=switches] [aria-label='Show to a client']"); await settle(page);
+    await page.reload(); await page.waitForSelector(".client-band");
+    const seen3 = [];
+    for (let i = 0; i < 3; i++) { await back(); seen3.push(await where()); }
+    ok(seen3.every(inClient), "client Back ×3 after a reload: still client view", seen3);
+    ok(errors.length === 0, "client Back: no script errors", errors);
+    await ctx.close();
+  }
   // ------------------------------------------- a design the stock upload created: marked new until its details are complete
   {
     const fresh = MODELS.find((m) => m.in_stock && m.brand === "Aurelle");
@@ -1050,17 +1216,17 @@ const settle = (page) => page.waitForTimeout(150);
     await ctx.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
     await unlock(page);
     await page.goto(PAGE + "#/selection"); await settle(page);
-    ok((await page.textContent(".sel-empty")).includes("empty") && await count(page, "#sel-btn .badge") === 0, "an empty selection says so, and the header shows no count");
+    ok((await page.textContent(".sel-empty")).includes("empty") && await count(page, "header.kit-head .sel-btn .sel-badge") === 0, "an empty selection says so, and the header shows no count");
     await page.goto(PAGE + "#/list?brand=Aurelle&stock=in"); await page.waitForSelector(".cards .card");
     ok(await count(page, ".cards .card-wrap > .pick") === await count(page, ".cards .card") && await count(page, ".cards a.card .pick") === 0, "every card has a pick button beside its link, not inside it");
     const ids = await page.$$eval(".cards a.card", (as) => as.slice(0, 3).map((a) => decodeURIComponent(a.getAttribute("href").split("/").pop())));
     await page.click(".cards .card-wrap >> nth=0 >> .pick"); await page.click(".cards .card-wrap >> nth=1 >> .pick");
     ok(page.url().includes("#/list"), "picking a piece stays on the list");
-    ok((await page.textContent("#sel-btn .badge")) === "2" && await count(page, ".cards .pick[aria-pressed='true']") === 2, "the header counts the picks and the cards show them");
+    ok((await page.textContent("header.kit-head .sel-btn .sel-badge")) === "2" && await count(page, ".cards .pick[aria-pressed='true']") === 2, "the header counts the picks and the cards show them");
     const kept = await page.evaluate(() => localStorage.getItem("cat_cart"));
     ok(kept === JSON.stringify([{ m: ids[0], v: null }, { m: ids[1], v: null }]), "the device keeps references only", kept);
     await page.click(".cards .card-wrap >> nth=1 >> .pick");
-    ok((await page.textContent("#sel-btn .badge")) === "1", "a second tap takes the piece out");
+    ok((await page.textContent("header.kit-head .sel-btn .sel-badge")) === "1", "a second tap takes the piece out");
     // from a model page: the colour on screen
     const multi = MODELS.find((m) => m.in_stock && m.colours && m.colours.length > 1 && m.model_id !== ids[0]);
     await page.goto(PAGE + "#/model/" + encodeURIComponent(multi.model_id) + "?v=" + encodeURIComponent(multi.colours[1].variant_id)); await page.waitForSelector(".mp-top");
@@ -1069,7 +1235,7 @@ const settle = (page) => page.waitForTimeout(150);
     ok(JSON.parse(await page.evaluate(() => localStorage.getItem("cat_cart")))[1].v === multi.colours[1].variant_id, "the colour is kept with the model");
     // the page
     log.length = 0;
-    await page.click("#sel-btn"); await page.waitForSelector(".sel-row .nm");
+    await page.click("header.kit-head .sel-btn"); await page.waitForSelector(".sel-row .nm");
     ok(await count(page, ".sel-row") === 2 && log.filter((r) => r.action === "model").length === 2, "the selection lists both pieces, with one request for each", log.filter((r) => r.action === "model").length);
     const first = MODELS.find((m) => m.model_id === ids[0]);
     const rowText = await page.textContent(".sel-row >> nth=0");
@@ -1080,9 +1246,9 @@ const settle = (page) => page.waitForTimeout(150);
     const lineSum = (await page.$$eval(".sel-row .price", (ns) => ns.map((n) => Number(n.textContent.replace(/[^0-9]/g, ""))))).reduce((a, b) => a + b, 0);
     ok(sum === lineSum && sum > 0, "the total is the sum of the lines", { sum, lineSum });
     // the eye
-    await page.click("header.top .hbtn[aria-label='Hide amounts']"); await settle(page);
+    await page.click("header.kit-head [data-part=switches] [aria-label='Hide amounts']"); await settle(page);
     ok((await page.textContent("#sel-sum")) === "•••" && (await page.$$eval(".sel-row .price", (ns) => ns.every((n) => n.textContent === "•••"))), "the eye hides the prices on the selection too");
-    await page.click("header.top .hbtn[aria-label='Show amounts']"); await settle(page);
+    await page.click("header.kit-head [data-part=switches] [aria-label='Show amounts']"); await settle(page);
     // the message
     await page.click(".sel-actions .btn:has-text('Copy as a message')"); await settle(page);
     const msg = await page.evaluate(() => navigator.clipboard.readText()).catch(() => null);
@@ -1119,9 +1285,9 @@ const settle = (page) => page.waitForTimeout(150);
     ok(await count(page, ".client-band") === 1 && await count(page, ".sel-row") === 2, "the selection can be turned to the client");
     await page.click(".client-band .btn");
     await page.click(".sel-row >> nth=0 >> .sel-remove"); await settle(page);
-    ok(await count(page, ".sel-row") === 1 && (await page.textContent("#sel-btn .badge")) === "1", "a piece can be taken out on the page");
-    await page.click("header.top .hbtn[aria-label='Lock']"); await unlock(page);
-    ok((await page.textContent("#sel-btn .badge")) === "1", "the selection outlives a lock, like 'opened recently'");
+    ok(await count(page, ".sel-row") === 1 && (await page.textContent("header.kit-head .sel-btn .sel-badge")) === "1", "a piece can be taken out on the page");
+    await page.click("header.kit-head [data-part=lock]"); await unlock(page);
+    ok((await page.textContent("header.kit-head .sel-btn .sel-badge")) === "1", "the selection outlives a lock, like 'opened recently'");
     ok(errors.length === 0, "selection: no script errors", errors);
     await ctx.close();
   }
@@ -1138,9 +1304,9 @@ const settle = (page) => page.waitForTimeout(150);
     ok((await page.textContent(row("ZZ0001") + " .price")).includes("8 000 000"), "selection: its order price", await page.textContent(row("ZZ0001") + " .price"));
     ok((await page.textContent(row("ZZ0002") + " .price")) === "Price on request", "selection: without an order price, Price on request");
     ok((await page.textContent(row(gone.model_id) + " .stock.out")) === "Sold out" && (await page.getAttribute(row(gone.model_id), "class")).includes("out"), "selection: an unmarked sold-out design still reads Sold out");
-    await page.click(".top .lang button:has-text('RU')"); await settle(page);
+    await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(row("ZZ0001") + " .stock.order")) === "Под заказ" && (await page.textContent(row("ZZ0002") + " .price")) === "Цена по запросу", "selection: in Russian");
-    await page.click(".top .lang button:has-text('EN')"); await settle(page);
+    await setLangUI(page, "en"); await settle(page);
     await page.click(".sel-actions .btn:has-text('Copy as a message')"); await settle(page);
     const msg = await page.evaluate(() => navigator.clipboard.readText()).catch(() => null);
     if (msg !== null) ok(msg.includes("Ref. ZZ0001 · To order · 8 000 000 UZS (recommended price)") && msg.includes("Ref. ZZ0002 · To order · Price on request"), "selection: the message says To order on the reference line, with the order price or Price on request", msg);
@@ -1157,13 +1323,13 @@ const settle = (page) => page.waitForTimeout(150);
     ok(sheet.includes("Sizes to order 50-60"), "selection: the sheet gives the sizes to order", sheet);
     ok(sheet.includes("Items marked To order are made to order and are not in the boutique.") && sheet.includes("Pieces are single items"), "selection: the sheet footer says what To order means, besides the single-items line", sheet);
     await page.click(".sel-sheet header .btn");
-    await page.click(".top .lang button:has-text('RU')"); await settle(page);
+    await setLangUI(page, "ru"); await settle(page);
     await page.click(".sel-actions .btn:has-text('PDF')"); await page.waitForSelector(".sel-sheet");
     await page.click("#sheet-go"); await page.waitForFunction(() => window.__printed === 2);
     const sheetRu = await page.evaluate(() => window.__sheet);
     ok(sheetRu.includes("Под заказ") && sheetRu.includes("Размеры под заказ 50-60") && sheetRu.includes("Изделия с пометкой «Под заказ» изготавливаются под заказ, их нет в бутике."), "selection: the sheet's To order lines in Russian", sheetRu);
     await page.click(".sel-sheet header .btn");
-    await page.click(".top .lang button:has-text('EN')"); await settle(page);
+    await setLangUI(page, "en"); await settle(page);
     await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
     // a design with no colour chosen opens on its marked colour
     await page.click(".sel-sheet header .btn");
@@ -1280,13 +1446,13 @@ const settle = (page) => page.waitForTimeout(150);
     await page.click(".sel-actions .btn:has-text('Show to a client')"); await settle(page);
     ok(await count(page, ".sel-disc") === 0 && await count(page, "#sel-list .sel-price s") === 2 && await count(page, "#sel-off") === 1, "client view hides the boxes and keeps the discounted prices");
     await page.click(".client-band .btn");
-    await page.click("header.top .hbtn[aria-label='Hide amounts']"); await settle(page);
+    await page.click("header.kit-head [data-part=switches] [aria-label='Hide amounts']"); await settle(page);
     ok(await count(page, ".sel-disc") === 0 && (await page.textContent("#sel-sum")) === "•••" && await count(page, "#sel-off") === 0, "with the eye closed there are no boxes and no figures");
-    await page.click("header.top .hbtn[aria-label='Show amounts']"); await settle(page);
+    await page.click("header.kit-head [data-part=switches] [aria-label='Show amounts']"); await settle(page);
     ok(!(await page.evaluate(() => JSON.stringify(localStorage))).match(/disc/i), "discounts are not kept on the device");
     await page.click("#sel-list .sel-row >> nth=1 >> .sel-remove"); await settle(page);
     ok(await count(page, "#sel-list .sel-price s") === 1, "taking a piece out takes its discount with it");
-    await page.click("header.top .hbtn[aria-label='Lock']"); await unlock(page); await page.goto(PAGE + "#/selection"); await page.waitForSelector(".sel-row .nm");
+    await page.click("header.kit-head [data-part=lock]"); await unlock(page); await page.goto(PAGE + "#/selection"); await page.waitForSelector(".sel-row .nm");
     ok(await count(page, "#sel-list .sel-price s") === 0 && await count(page, "#sel-off") === 0, "a lock clears the discounts; the pieces stay");
     ok(errors.length === 0, "discounts: no script errors", errors);
     await ctx.close();
@@ -1395,7 +1561,7 @@ const settle = (page) => page.waitForTimeout(150);
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
     const pk = await page.$eval(".pick", (b) => { const r = b.getBoundingClientRect(); return [r.width, r.height]; });
     ok(pk[0] >= 44 && pk[1] >= 44, w + ": the pick button on a card is 44 px", pk);
-    const tiny2 = await page.$$eval("main *, header.top *", (ns) => ns.filter((n) => n.children.length === 0 && n.textContent.trim() && n.getBoundingClientRect().width > 0 && parseFloat(getComputedStyle(n).fontSize) < 11).map((n) => n.textContent.trim().slice(0, 20)));
+    const tiny2 = await page.$$eval("main *, header.kit-head *", (ns) => ns.filter((n) => n.children.length === 0 && n.textContent.trim() && n.getBoundingClientRect().width > 0 && parseFloat(getComputedStyle(n).fontSize) < 11).map((n) => n.textContent.trim().slice(0, 20)));
     ok(tiny2.length === 0, w + ": no text under 11 px on the list", tiny2);
     ok(errors.length === 0, w + ": no script errors", errors);
     await ctx.close();

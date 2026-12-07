@@ -27,7 +27,6 @@ html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: #FFFFFF; color: var(--navy-deep); font: 15px/1.5 var(--sans); }
 :focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
 .kit-head :focus-visible { outline-color: #8FA8CC; }
-.kit-head .kit-menu :focus-visible { outline-color: #082966; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 .kit-head { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 24px; background: var(--navy-deep); color: var(--white); position: relative; z-index: 50; }
@@ -44,12 +43,6 @@ body { margin: 0; background: #FFFFFF; color: var(--navy-deep); font: 15px/1.5 v
 .kit-lang .kit-hbtn { padding: 0 12px; min-width: var(--tap); }
 .kit-lang .kit-hbtn + .kit-hbtn { border-left-width: 0; }
 .kit-lang .kit-hbtn[aria-pressed="true"], .kit-lang .kit-hbtn.on { background: var(--navy); border-color: var(--sky); font-weight: 700; }
-.kit-tool-wrap, [data-kit-menu] { position: relative; }
-.kit-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 60; min-width: 200px; margin: 0; padding: 0; list-style: none; background: var(--white); color: var(--navy-deep); border: 1px solid var(--mist); border-top: 2px solid var(--navy); }
-.kit-menu a, .kit-menu span { display: flex; align-items: center; min-height: var(--tap); padding: 0 16px; color: var(--navy-deep); text-decoration: none; font: 15px/1.5 var(--sans); }
-.kit-menu a:hover { background: var(--card); }
-.kit-menu [aria-current="page"] { font-weight: 700; color: var(--navy); background: var(--card); }
-.kit-menu [aria-disabled="true"] { color: var(--navy-deep); opacity: .45; cursor: not-allowed; }
 
 .kit-tabs { display: flex; gap: 28px; padding: 0 24px; background: var(--white); border-bottom: 1px solid var(--mist); }
 .kit-tab { display: inline-flex; align-items: center; min-height: 48px; padding: 0; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--slate); font: 15px/1.5 var(--sans); cursor: pointer; text-decoration: none; }
@@ -112,31 +105,11 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 120; max-width: calc(100% - 32px); padding: 12px 16px; background: var(--navy-deep); color: var(--white); font: 15px/1.5 var(--sans); }
 .toast.err { background: var(--white); color: var(--alert); border: 1px solid var(--alert); }
 
-.menu-btn { padding: 0; }
 .menu-bars, .menu-bars::before, .menu-bars::after { display: block; width: 20px; height: 2px; background: var(--white); }
 .menu-bars { position: relative; }
 .menu-bars::before, .menu-bars::after { content: ""; position: absolute; left: 0; }
 .menu-bars::before { top: -6px; } .menu-bars::after { top: 6px; }
-.head-menu { position: fixed; inset: 0; z-index: 90; }
-.head-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
-.head-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(320px, 86vw); display: flex; flex-direction: column; align-items: stretch; gap: 16px; padding: 76px 16px 24px; overflow-y: auto; background: #001A4A; color: #FFFFFF; border-left: 1px solid rgba(143, 168, 204, .45); animation: head-panel-in .16s ease-out; }
 @keyframes head-panel-in { from { transform: translateX(100%); } to { transform: none; } }
-@media (prefers-reduced-motion: reduce) { .head-panel { animation: none; } }
-.head-panel :focus-visible { outline: 2px solid #8FA8CC; outline-offset: 2px; }
-.head-panel .head-close { position: absolute; top: 16px; right: 16px; width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 24px; line-height: 1; }
-.head-panel .kit-staff { position: absolute; top: 16px; left: 16px; right: 72px; max-width: none; min-height: 44px; display: flex; align-items: center; font-size: 15px; font-weight: 700; white-space: normal; }
-.head-panel .kit-tool-wrap { display: block; position: static; }
-.head-panel .kit-tool-wrap > button { display: none; }
-.head-panel .kit-menu, .head-panel .kit-menu[hidden] { display: block; position: static; min-width: 0; margin: 0; background: transparent; color: #FFFFFF; border: 0; border-top: 1px solid rgba(143, 168, 204, .45); }
-.head-panel .kit-menu li { border-bottom: 1px solid rgba(143, 168, 204, .45); }
-.head-panel .kit-menu a, .head-panel .kit-menu span { min-height: 48px; padding: 0 4px; color: #FFFFFF; background: transparent; }
-.head-panel .kit-menu a:hover { background: #082966; }
-.head-panel .kit-menu [aria-current="page"] { color: #8FA8CC; background: transparent; font-weight: 700; }
-.head-panel .kit-menu [aria-disabled="true"] { color: #FFFFFF; opacity: .45; }
-.head-panel .kit-menu :focus-visible { outline-color: #8FA8CC; }
-.head-panel > .kit-hbtn:not(.head-close), .head-panel > .hbtn { width: 100%; justify-content: center; }
-.head-panel .kit-lang { display: flex; }
-.head-panel .kit-lang .kit-hbtn { flex: 1 1 0; }
 .top.phone { top: -56px; }
 .top.phone .kit-head { flex-wrap: nowrap; height: 56px; min-height: 56px; padding: 0 8px 0 16px; gap: 10px; }
 .top.phone .kit-tool { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -146,6 +119,77 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .top.phone .band { padding: 6px 16px; line-height: 1.35; }
 .top.phone .band .lbl { margin-right: 8px; }
 
+.kit-bar { flex-wrap: nowrap; height: 56px; min-height: 56px; padding: 0 12px 0 24px; gap: 12px; }
+.kit-bar > * { flex: 0 0 auto; }
+.kit-bar .kit-rule { flex: 0 0 1px; }
+.kit-bar .kit-tool { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.kit-tool-short { display: none; }
+.kit-bar .kit-spacer { flex: 1 1 0; min-width: 0; }
+.kit-bar .kit-staff { flex: 0 1 auto; }
+.kit-brand-word { font: 18px/1 var(--serif); letter-spacing: .08em; text-transform: uppercase; }
+.kit-sw { display: inline-flex; align-items: center; gap: 8px; }
+.kit-burger { width: 44px; padding: 0; }
+.kit-bar .kit-leave { flex: 0 1 auto; min-width: 44px; }
+.kit-leave-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.kit-leave-short { display: none; white-space: nowrap; }
+.kit-bar a.kit-tool { line-height: 44px; text-decoration: none; }
+@media (max-width: 899px) { .kit-bar .kit-staff { display: none; } }
+@media (max-width: 599px) {
+  .kit-bar { padding: 0 8px 0 16px; gap: 10px; }
+  .kit-bar .kit-rule, .kit-bar .kit-sw, .kit-bar .kit-lock { display: none; }
+  .kit-bar .kit-tool-full { display: none; }
+  .kit-bar .kit-tool-short { display: inline; }
+  .kit-bar.kit-client .kit-tool { display: none; }
+  .kit-bar .kit-leave { padding: 0 12px; }
+  .kit-bar .kit-leave-has-short .kit-leave-text { display: none; }
+  .kit-bar .kit-leave-has-short .kit-leave-short { display: inline; }
+}
+.kit-shell-menu { position: fixed; inset: 0; z-index: 90; }
+.kit-shell-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
+.kit-shell-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(320px, 86vw); overflow-y: auto; overscroll-behavior: contain; background: #001A4A; color: #FFFFFF; border-left: 1px solid rgba(143, 168, 204, .45); animation: head-panel-in .16s ease-out; }
+@media (prefers-reduced-motion: reduce) { .kit-shell-panel { animation: none; } }
+.kit-shell-panel :focus-visible { outline: 2px solid #8FA8CC; outline-offset: -2px; }
+.kit-p-head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 16px 12px; border-bottom: 1px solid rgba(143, 168, 204, .45); }
+.kit-p-id { flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; }
+.kit-p-who { font: 700 15px/1.3 var(--sans); overflow-wrap: anywhere; }
+.kit-p-note { color: #8FA8CC; font: 13px/1.4 var(--sans); overflow-wrap: anywhere; }
+.kit-p-close { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; font-size: 24px; line-height: 1; }
+.kit-p-sec { padding: 12px 16px; border-bottom: 1px solid rgba(143, 168, 204, .45); }
+.kit-p-lbl { margin: 0 0 6px; color: #8FA8CC; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.kit-p-list { margin: 0; padding: 0; list-style: none; }
+.kit-p-item, .kit-p-row { display: flex; align-items: center; width: 100%; min-height: 48px; padding: 0 8px; background: transparent; border: 0; color: #FFFFFF; font: 15px/1.3 var(--sans); text-align: left; text-decoration: none; cursor: pointer; }
+a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
+.kit-p-item[aria-current="page"] { color: #8FA8CC; font-weight: 700; cursor: default; }
+.kit-p-item[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.kit-p-sw { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (min-width: 600px) { .kit-shell-panel .kit-p-sw { display: none; } }
+.kit-p-lang { display: flex; }
+.kit-p-lang .kit-hbtn { flex: 1 1 0; }
+.kit-p-rows { padding: 4px 16px; }
+.kit-p-end { padding: 12px 16px 24px; border-bottom: 0; }
+.kit-shell-panel .kit-p-close:focus-visible { outline-offset: 2px; }
+.kit-p-lock { width: 100%; }
+.kit-dlg-wrap { position: fixed; inset: 0; z-index: 110; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.kit-dlg-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
+.kit-dlg { position: relative; display: flex; flex-direction: column; width: 480px; max-width: 100%; max-height: 100%; background: #FFFFFF; color: #001A4A; border: 1px solid #D3DCE9; border-top: 2px solid #082966; }
+.kit-dlg:focus { outline: none; }
+.kit-dlg-title { flex: none; margin: 0; padding: 24px 24px 0; color: #001A4A; font: normal 21px/1.3 var(--serif); overflow-wrap: anywhere; }
+.kit-dlg-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 24px; overflow-wrap: anywhere; }
+.kit-dlg-actions { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; padding: 16px 24px 24px; }
+@media (max-width: 720px) {
+  .kit-dlg-wrap { align-items: flex-end; padding: 0; }
+  .kit-dlg { width: 100%; max-height: 85%; border-right: 0; border-bottom: 0; border-left: 0; }
+  .kit-dlg-title { padding: 20px 16px 0; }
+  .kit-dlg-body { padding: 0 16px; }
+  .kit-dlg-actions { padding: 12px 16px 16px; }
+}
+.kit-calm { margin: 0; padding: 4px 0 8px; font: 15px/1.5 var(--sans); }
+.kit-news-item { padding: 12px 0; }
+.kit-news-item + .kit-news-item { border-top: 1px solid #D3DCE9; }
+.kit-news-title { margin: 0; color: #001A4A; font: normal 17px/1.35 var(--serif); overflow-wrap: anywhere; }
+.kit-news-date { margin: 2px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
+.kit-news-text { margin: 6px 0 0; font: 15px/1.5 var(--sans); white-space: pre-line; overflow-wrap: anywhere; }
+
 
 body { overflow-x: hidden; -webkit-font-smoothing: antialiased; }
 html { -webkit-tap-highlight-color: transparent; }
@@ -154,15 +198,9 @@ a { color: inherit; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .top { position: sticky; top: 0; z-index: 40; background: var(--white); }
-.top .kit-head { flex-wrap: wrap; }
 .top .kit-tabs { overflow-x: auto; }
 .top .kit-tab { white-space: nowrap; }
 .top .kit-tab:focus-visible { outline-offset: -2px; }
-@media (max-width: 900px) {
-  .top .kit-head { gap: 8px; padding: 0 16px; }
-  .top .kit-head .kit-hbtn { padding: 0 12px; }
-  .top .kit-staff { max-width: 120px; }
-}
 
 .btn { min-width: var(--tap); white-space: nowrap; }
 .btn.subtle { background: transparent; color: var(--slate); border-color: transparent; font-weight: 400; }
@@ -299,10 +337,6 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 .season-mark img[data-k="mini"] { margin-top: 12px; }
 @media (max-width: 599px) { .screen.in-season > .title { padding-right: 48px; min-height: 0; } .season-mark { top: 0; } }
 @media print { .season-mark { display: none; } }
-.head-panel .cur-switch { margin: 0; padding: 0; display: flex; }
-.head-panel .cur-switch .btn { flex: 1 1 0; }
-.head-panel .cur-switch .btn { background: transparent; color: var(--white); border-color: rgba(143, 168, 204, .45); }
-.head-panel .cur-switch .btn[aria-pressed="true"] { background: var(--navy); border-color: var(--sky); }
 .period-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px 16px; border-bottom: 1px solid var(--mist); background: var(--white); }
 .period-bar .cur-switch { margin-right: 0; flex: 0 0 auto; }
 .period-bar .cur-switch .btn { padding: 0 10px; }
@@ -339,7 +373,6 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 <div id="app"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/tasks-api";
-const LOGO_WORDMARK = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjkzIDI0NSA0MDggNzEiIHdpZHRoPSI0MDgiIGhlaWdodD0iNzEiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iRGVsYXJkaSI+PGcgZmlsbD0iI0ZGRkZGRiI+PHBhdGggZD0iTSAxNDQuOTY4NzUgMjU2LjA4MjAzMSBDIDE0MS44MzU5MzggMjUyLjk0OTIxOSAxMzguMTc5Njg4IDI1MC40OTIxODggMTM0LjA3ODEyNSAyNDguNzY1NjI1IEMgMTI5LjgyODEyNSAyNDYuOTY4NzUgMTI1LjMzOTg0NCAyNDYuMDU0Njg4IDEyMC43NSAyNDYuMDU0Njg4IEwgOTMuODE2NDA2IDI0Ni4wNTQ2ODggTCA5My44MTY0MDYgMjQ3LjA3MDMxMiBMIDk0LjQ0MTQwNiAyNDcuMjczNDM4IEMgOTQuOTQ5MjE5IDI0Ny40MTAxNTYgOTUuNDQxNDA2IDI0Ny44MzIwMzEgOTUuOTE3OTY5IDI0OC41MjczNDQgQyA5Ni41NTg1OTQgMjQ5LjQ2MDkzOCA5Ni45NDkyMTkgMjUwLjg0NzY1NiA5Ny4wODU5MzggMjUyLjY0NDUzMSBMIDk3LjA4NTkzOCAzMDcuOTE0MDYyIEMgOTYuOTQ5MjE5IDMwOS44MTI1IDk2LjUyNzM0NCAzMTEuMjM0Mzc1IDk1Ljg0NzY1NiAzMTIuMTY0MDYyIEMgOTUuMzkwNjI1IDMxMi44MDg1OTQgOTQuOTAyMzQ0IDMxMy4xOTkyMTkgOTQuMzkwNjI1IDMxMy4zMzIwMzEgTCA5My43OTY4NzUgMzEzLjUzOTA2MiBMIDkzLjc5Njg3NSAzMTQuNTM1MTU2IEwgMTIyLjE4NzUgMzE0LjUzNTE1NiBDIDEyNi4zMDQ2ODggMzE0LjM2NzE4OCAxMzAuMzAwNzgxIDMxMy40Njg3NSAxMzQuMDc4MTI1IDMxMS44NTkzNzUgQyAxMzguMTc5Njg4IDMxMC4xMzI4MTIgMTQxLjgzNTkzOCAzMDcuNjYwMTU2IDE0NC45Njg3NSAzMDQuNTQyOTY5IEMgMTQ4LjEwNTQ2OSAzMDEuNDEwMTU2IDE1MC41NTg1OTQgMjk3Ljc1IDE1Mi4yODkwNjIgMjkzLjY1MjM0NCBDIDE1NC4wODIwMzEgMjg5LjM4MjgxMiAxNTQuOTk2MDk0IDI4NC45MTAxNTYgMTU0Ljk5NjA5NCAyODAuMzIwMzEyIEMgMTU0Ljk5NjA5NCAyNzUuNzMwNDY5IDE1NC4wODIwMzEgMjcxLjIyNjU2MiAxNTIuMjg5MDYyIDI2Ni45NzI2NTYgQyAxNTAuNTU4NTk0IDI2Mi44NzUgMTQ4LjA4NTkzOCAyNTkuMjE0ODQ0IDE0NC45Njg3NSAyNTYuMDgyMDMxIFogTSAxMjEuNzMwNDY5IDMxMS4wODIwMzEgQyAxMjAuMDE5NTMxIDMxMS4wOTc2NTYgMTEzLjUzMTI1IDMxMS4xMTMyODEgMTA5Ljk0MTQwNiAzMTEuMTMyODEyIEMgMTA4LjAxMTcxOSAzMTEuMTMyODEyIDEwNy4zMDA3ODEgMzEwLjMzNTkzOCAxMDcuMTI4OTA2IDMwOC4wMTU2MjUgTCAxMDcuMTI4OTA2IDI1Mi43NDYwOTQgQyAxMDcuMzAwNzgxIDI1MC40MjU3ODEgMTA4LjAyNzM0NCAyNDkuNjI4OTA2IDExMC4wMjczNDQgMjQ5LjYyODkwNiBMIDEyMi4xNTIzNDQgMjQ5LjYyODkwNiBDIDEyNS44MjgxMjUgMjQ5LjYyODkwNiAxMzEuMjY1NjI1IDI1MS4yMTg3NSAxMzQuMTI4OTA2IDI1NC4xNjc5NjkgQyAxMzcuMDkzNzUgMjU3LjIzNDM3NSAxMzkuNDY0ODQ0IDI2MS4wNjI1IDE0MS4xNzU3ODEgMjY1LjU1MDc4MSBDIDE0Mi45MDIzNDQgMjcwLjA3NDIxOSAxNDMuNzY5NTMxIDI3NS4wNTQ2ODggMTQzLjc2OTUzMSAyODAuMzU1NDY5IEMgMTQzLjc2OTUzMSAyODUuNjU2MjUgMTQyLjg4NjcxOSAyOTAuNjUyMzQ0IDE0MS4xNzU3ODEgMjk1LjE0MDYyNSBDIDEzOS40NDkyMTkgMjk5LjY0ODQzOCAxMzcuMDc4MTI1IDMwMy40NzY1NjIgMTM0LjEyODkwNiAzMDYuNTIzNDM4IEMgMTMxLjI1IDMwOS41MDM5MDYgMTI1LjkxNDA2MiAzMTEuMDYyNSAxMjIuMTUyMzQ0IDMxMS4wNjI1IEwgMTIxLjczMDQ2OSAzMTEuMDYyNSBaIE0gMTIxLjczMDQ2OSAzMTEuMDgyMDMxICIvPjxwYXRoIGQ9Ik0gMjEwLjkxMDE1NiAzMDguNDIxODc1IEMgMjEwLjc3NzM0NCAzMDguOTI5Njg4IDIxMC4zMzU5MzggMzA5LjQyMTg3NSAyMDkuNjI1IDMwOS45MTQwNjIgQyAyMDguNjQwNjI1IDMxMC41ODk4NDQgMjA3LjA4MjAzMSAzMTAuOTgwNDY5IDIwNS4wMzUxNTYgMzExLjA4MjAzMSBMIDE3Ni4zOTA2MjUgMzExLjA4MjAzMSBDIDE3NC4zOTA2MjUgMzExLjA4MjAzMSAxNzMuODMyMDMxIDMxMC40Mzc1IDE3My42NDg0MzggMzA3Ljk2NDg0NCBMIDE3My42NDg0MzggMjgxLjE4MzU5NCBMIDE5MS42MTcxODggMjgxLjE4MzU5NCBDIDE5My42Njc5NjkgMjgxLjI2OTUzMSAxOTUuMjEwOTM4IDI4MS42NjAxNTYgMTk2LjIyNjU2MiAyODIuMzUxNTYyIEMgMTk2LjkzNzUgMjgyLjg0Mzc1IDE5Ny4zNTkzNzUgMjgzLjM1MTU2MiAxOTcuNTMxMjUgMjgzLjg1OTM3NSBMIDE5Ny43MzQzNzUgMjg0LjQ1MzEyNSBMIDE5OC43NSAyODQuNDUzMTI1IEwgMTk4Ljc1IDI3NC40MTAxNTYgTCAxOTcuNzM0Mzc1IDI3NC40MTAxNTYgTCAxOTcuNTMxMjUgMjc1LjAzNTE1NiBDIDE5Ny4zNzg5MDYgMjc1LjUyNzM0NCAxOTYuOTM3NSAyNzYuMDM1MTU2IDE5Ni4yNDIxODggMjc2LjUyNzM0NCBDIDE5NS4yNjE3MTkgMjc3LjIyMjY1NiAxOTMuNzAzMTI1IDI3Ny42MDkzNzUgMTkxLjY1MjM0NCAyNzcuNjk1MzEyIEwgMTczLjY2NDA2MiAyNzcuNjk1MzEyIEwgMTczLjY2NDA2MiAyNTIuNjI1IEMgMTczLjgzMjAzMSAyNTAuMjAzMTI1IDE3NC40NDE0MDYgMjQ5LjUxMTcxOSAxNzYuMzU1NDY5IDI0OS41MTE3MTkgTCAyMDUuMDE1NjI1IDI0OS41MTE3MTkgQyAyMDcuMDY2NDA2IDI0OS41NzgxMjUgMjA4LjYyNSAyNDkuOTY4NzUgMjA5LjY0MDYyNSAyNTAuNjc5Njg4IEMgMjEwLjMzNTkzOCAyNTEuMTUyMzQ0IDIxMC43NTc4MTIgMjUxLjY2MDE1NiAyMTAuODk0NTMxIDI1Mi4xNjc5NjkgTCAyMTEuMDk3NjU2IDI1Mi43NzczNDQgTCAyMTIuMTEzMjgxIDI1Mi43NzczNDQgTCAyMTIuMTEzMjgxIDI0Ni4wMTk1MzEgTCAxNjAuMzMyMDMxIDI0Ni4wMTk1MzEgTCAxNjAuMzMyMDMxIDI0Ny4wMzUxNTYgTCAxNjAuOTYwOTM4IDI0Ny4yMzgyODEgQyAxNjEuNDY4NzUgMjQ3LjM3NSAxNjEuOTYwOTM4IDI0Ny43OTY4NzUgMTYyLjQzMzU5NCAyNDguNDkyMTg4IEMgMTYzLjA3ODEyNSAyNDkuNDA2MjUgMTYzLjQ2ODc1IDI1MC43OTY4NzUgMTYzLjU3MDMxMiAyNTIuNjA5Mzc1IEwgMTYzLjU3MDMxMiAzMDcuODc4OTA2IEMgMTYzLjQ0OTIxOSAzMDkuNzYxNzE5IDE2My4wNDI5NjkgMzExLjE4MzU5NCAxNjIuMzY3MTg4IDMxMi4xMTMyODEgQyAxNjEuODkwNjI1IDMxMi43NzM0MzggMTYxLjQxNzk2OSAzMTMuMTY0MDYyIDE2MC45MTAxNTYgMzEzLjMwMDc4MSBMIDE2MC4zMTY0MDYgMzEzLjUwMzkwNiBMIDE2MC4zMTY0MDYgMzE0LjUxOTUzMSBMIDIxMi4xMTMyODEgMzE0LjUxOTUzMSBMIDIxMi4xMTMyODEgMzA3Ljc5Mjk2OSBMIDIxMS4wOTc2NTYgMzA3Ljc5Mjk2OSBMIDIxMC44OTQ1MzEgMzA4LjQyMTg3NSBaIE0gMjEwLjkxMDE1NiAzMDguNDIxODc1ICIvPjxwYXRoIGQ9Ik0gMjY5LjAxMTcxOSAzMDguNDM3NSBDIDI2OC44NTkzNzUgMzA4Ljk0NTMxMiAyNjguNDE3OTY5IDMwOS40NTcwMzEgMjY3LjcyMjY1NiAzMDkuOTQ1MzEyIEMgMjY2LjcyMjY1NiAzMTAuNjQwNjI1IDI2NS4xNjQwNjIgMzExLjAzMTI1IDI2My4xMzI4MTIgMzExLjExMzI4MSBMIDIzNC41MjM0MzggMzExLjExMzI4MSBDIDIzMi4xMDE1NjIgMzExLjExMzI4MSAyMzEuOTMzNTk0IDMxMC4yNSAyMzEuNzEwOTM4IDMwNy41MjM0MzggTCAyMzEuNzEwOTM4IDI1Mi43MTA5MzggQyAyMzEuODYzMjgxIDI1MC44MTI1IDIzMi4yNzM0MzggMjQ5LjM5MDYyNSAyMzIuOTQ5MjE5IDI0OC40NzY1NjIgQyAyMzMuNDIxODc1IDI0Ny44MTY0MDYgMjMzLjg5ODQzOCAyNDcuNDI1NzgxIDIzNC40MDYyNSAyNDcuMjg5MDYyIEwgMjM1IDI0Ny4wODU5MzggTCAyMzUgMjQ2LjA3MDMxMiBMIDIxOC40MTQwNjIgMjQ2LjA3MDMxMiBMIDIxOC40MTQwNjIgMjQ3LjA4NTkzOCBMIDIxOS4wMjM0MzggMjQ3LjI4OTA2MiBDIDIxOS41MzUxNTYgMjQ3LjQyNTc4MSAyMjAuMDQyOTY5IDI0Ny44NDc2NTYgMjIwLjUxNTYyNSAyNDguNTQyOTY5IEMgMjIxLjE2MDE1NiAyNDkuNDYwOTM4IDIyMS41NTA3ODEgMjUwLjg0NzY1NiAyMjEuNjUyMzQ0IDI1Mi42NjAxNTYgTCAyMjEuNjUyMzQ0IDMwNy45Mjk2ODggQyAyMjEuNTMxMjUgMzA5LjgxMjUgMjIxLjEyNSAzMTEuMjM0Mzc1IDIyMC40NDkyMTkgMzEyLjE4MzU5NCBDIDIxOS45OTIxODggMzEyLjgyNDIxOSAyMTkuNSAzMTMuMjE0ODQ0IDIxOS4wNDI5NjkgMzEzLjM1MTU2MiBMIDIxOC4zOTg0MzggMzEzLjQ4ODI4MSBMIDIxOC4zOTg0MzggMzE0LjUzNTE1NiBMIDI3MC4xNzk2ODggMzE0LjUzNTE1NiBMIDI3MC4xNzk2ODggMzA3LjgxMjUgTCAyNjkuMTI4OTA2IDMwNy44MTI1IEwgMjY4Ljk5NjA5NCAzMDguNDIxODc1IFogTSAyNjkuMDExNzE5IDMwOC40Mzc1ICIvPjxwYXRoIGQ9Ik0gMzQ1Ljg3NSAzMTEuODYzMjgxIEMgMzQ1LjE2NDA2MiAzMTEuMzU1NDY5IDM0NC4zNTU0NjkgMzEwLjUyMzQzOCAzNDMuNDM3NSAzMDkuMzM1OTM4IEMgMzQyLjU1NDY4OCAzMDguMTg3NSAzNDEuNjM2NzE5IDMwNi41OTM3NSAzNDAuNzU3ODEyIDMwNC42MTcxODggTCAzMTcuOTAyMzQ0IDI0Ni4wMTk1MzEgTCAzMDUuNzY5NTMxIDI0Ni4wMTk1MzEgTCAyODIuOTkyMTg4IDMwNC42MTcxODggQyAyODEuNDUzMTI1IDMwOC4xMDE1NjIgMjc5LjcyNjU2MiAzMTAuNTQ2ODc1IDI3Ny44NzEwOTQgMzExLjg4MjgxMiBDIDI3Ny4xNDA2MjUgMzEyLjQzNzUgMjc2LjU1ODU5NCAzMTIuNzU3ODEyIDI3Ni4xMDkzNzUgMzEyLjg4MjgxMiBMIDI3NS4wNDI5NjkgMzEzLjIyMjY1NiBMIDI3NS4wNDI5NjkgMzE0LjUxOTUzMSBMIDI4OC43MTA5MzggMzE0LjUxOTUzMSBMIDI4OC43MTA5MzggMzEzLjIyMjY1NiBMIDI4OC4wNzAzMTIgMzEzLjAxMTcxOSBDIDI4Ny42NzU3ODEgMzEyLjkwNjI1IDI4Ny4zMzk4NDQgMzEyLjYyODkwNiAyODcuMDM5MDYyIDMxMi4xNDA2MjUgQyAyODYuNzQyMTg4IDMxMS42NTIzNDQgMjg2LjU4OTg0NCAzMTAuOTkyMTg4IDI4Ni41ODk4NDQgMzEwLjE2NDA2MiBDIDI4Ni41ODk4NDQgMzA4Ljg5MDYyNSAyODYuOTEwMTU2IDMwNy4zNTkzNzUgMjg3LjU4NTkzOCAzMDUuNTU0Njg4IEwgMjkwLjc4OTA2MiAyOTcuMTYwMTU2IEwgMzI1LjcxODc1IDI5Ny4xNjAxNTYgTCAzMjguNzc3MzQ0IDMwNS4wNDI5NjkgQyAzMjkuNTYyNSAzMDcuMTY3OTY5IDMyOS45NTcwMzEgMzA4Ljc4MTI1IDMyOS45NTcwMzEgMzEwLjAxNTYyNSBDIDMyOS45NTcwMzEgMzExLjQzNzUgMzI5LjU4MjAzMSAzMTIuMzc1IDMyOC44MzIwMzEgMzEyLjgyMDMxMiBDIDMyOC42MDU0NjkgMzEyLjk0OTIxOSAzMjguNDM3NSAzMTMuMDExNzE5IDMyOC40MDIzNDQgMzEzLjAzMTI1IEwgMzI3Ljg1NTQ2OSAzMTMuMjAzMTI1IEwgMzI3Ljg1NTQ2OSAzMTQuNSBMIDM0OC42ODc1IDMxNC41IEwgMzQ4LjY4NzUgMzEzLjE2MDE1NiBMIDM0Ny41OTc2NTYgMzEyLjc5Njg3NSBDIDM0Ny4yMDcwMzEgMzEyLjY5MTQwNiAzNDYuNjQ0NTMxIDMxMi4zOTQ1MzEgMzQ1Ljg1NTQ2OSAzMTEuODIwMzEyIFogTSAzMjMuOTAyMzQ0IDI5Mi44MjgxMjUgTCAyOTIuMzI4MTI1IDI5Mi44MjgxMjUgTCAzMDguMTEzMjgxIDI1MS4yNjk1MzEgWiBNIDMyMy45MDIzNDQgMjkyLjgyODEyNSAiLz48cGF0aCBkPSJNIDQwMy4xMjEwOTQgMjgyLjQyMTg3NSBDIDQwNS4xMjEwOTQgMjgwLjQzNzUgNDA2LjY5NTMxMiAyNzguMTAxNTYyIDQwNy43NjU2MjUgMjc1LjUxMTcxOSBDIDQwOC44MzIwMzEgMjcyLjk1MzEyNSA0MDkuMzcxMDk0IDI3MC4yMDcwMzEgNDA5LjM3MTA5NCAyNjcuMzQ3NjU2IEMgNDA5LjM3MTA5NCAyNjQuNDg0Mzc1IDQwOC44MzIwMzEgMjYxLjc3MzQzOCA0MDcuNzY1NjI1IDI1OS4xOTkyMTkgQyA0MDYuNzE0ODQ0IDI1Ni42NTYyNSA0MDUuMTM2NzE5IDI1NC4zMzU5MzggNDAzLjEyMTA5NCAyNTIuMjg5MDYyIEMgNDAxLjEyNSAyNTAuMjczNDM4IDM5OC44MDQ2ODggMjQ4LjcxNDg0NCAzOTYuMjMwNDY5IDI0Ny42NDg0MzggQyAzOTMuNjcxODc1IDI0Ni41NzgxMjUgMzkwLjkyNTc4MSAyNDYuMDM5MDYyIDM4OC4wODIwMzEgMjQ2LjAzOTA2MiBMIDM1My44NjcxODggMjQ2LjAzOTA2MiBMIDM1My44NjcxODggMjQ3LjA1NDY4OCBMIDM1NC40OTIxODggMjQ3LjI1NzgxMiBDIDM1NC45ODQzNzUgMjQ3LjM5MDYyNSAzNTUuNDkyMTg4IDI0Ny44MTY0MDYgMzU1Ljk2NDg0NCAyNDguNTExNzE5IEMgMzU2LjYwOTM3NSAyNDkuNDQxNDA2IDM1NyAyNTAuODMyMDMxIDM1Ny4xMzI4MTIgMjUyLjYyNSBMIDM1Ny4xMzI4MTIgMzA3LjkyOTY4OCBDIDM1NyAzMDkuODI4MTI1IDM1Ni41NzQyMTkgMzExLjI1IDM1NS44OTg0MzggMzEyLjE2NDA2MiBDIDM1NS40NDE0MDYgMzEyLjgwODU5NCAzNTQuOTQ5MjE5IDMxMy4xOTkyMTkgMzU0LjQ5MjE4OCAzMTMuMzMyMDMxIEwgMzUzLjg0NzY1NiAzMTMuNDY4NzUgTCAzNTMuODQ3NjU2IDMxNC41MTk1MzEgTCAzNzAuNDI5Njg4IDMxNC41MTk1MzEgTCAzNzAuNDI5Njg4IDMxMy40Njg3NSBMIDM2OS44MjAzMTIgMzEzLjMzMjAzMSBDIDM2OS4zNDc2NTYgMzEzLjE5OTIxOSAzNjguODU1NDY5IDMxMi43OTI5NjkgMzY4LjM4MjgxMiAzMTIuMTY0MDYyIEMgMzY3LjcwMzEyNSAzMTEuMjE4NzUgMzY3LjI5Njg3NSAzMDkuNzkyOTY5IDM2Ny4xNzk2ODggMzA3Ljk0OTIxOSBMIDM2Ny4xNzk2ODggMjg4LjYyMTA5NCBMIDM3NS45Mzc1IDI4OC42MjEwOTQgTCAzOTUuNjM2NzE5IDMxNC4zMzIwMzEgTCAzOTUuNzY5NTMxIDMxNC41MDM5MDYgTCA0MDcuOTg0Mzc1IDMxNC41MDM5MDYgTCA0MDcuOTg0Mzc1IDMxMy42NTYyNSBMIDQwNy43NDYwOTQgMzEzLjY1NjI1IEwgMzg4LjU4OTg0NCAyODguNjU2MjUgQyAzOTEuMjUgMjg4LjU4NTkzOCAzOTMuODI0MjE5IDI4OC4wNjI1IDM5Ni4yMzA0NjkgMjg3LjA0Njg3NSBDIDM5OC43ODUxNTYgMjg1Ljk3NjU2MiA0MDEuMDM5MDYyIDI4NC40NTMxMjUgNDAzLjEyMTA5NCAyODIuNDA2MjUgWiBNIDM5OC4xNjAxNTYgMjY3LjQyOTY4OCBDIDM5OC4xNjAxNTYgMjcwLjU4MjAzMSAzOTcuNjY3OTY5IDI3My41MjczNDQgMzk2LjY2Nzk2OSAyNzYuMTUyMzQ0IEMgMzk1Ljc1MzkwNiAyNzguNjI1IDM5MS4zNTE1NjIgMjg1LjE0ODQzOCAzODYuOTE0MDYyIDI4NS4xNDg0MzggTCAzNjcuMTY0MDYyIDI4NS4xNDg0MzggTCAzNjcuMTY0MDYyIDI1Mi42NDQ1MzEgQyAzNjcuMzY3MTg4IDI0OS43OTY4NzUgMzY5LjIxMDkzOCAyNDkuNDkyMTg4IDM3MC4wMDc4MTIgMjQ5LjQ5MjE4OCBMIDM4Ny40NTMxMjUgMjQ5LjQ5MjE4OCBDIDM5Mi4wNzgxMjUgMjQ5LjQ5MjE4OCAzOTUuNjUyMzQ0IDI1Ni4wODIwMzEgMzk2LjU1MDc4MSAyNTguMzg2NzE5IEMgMzk3LjYwMTU2MiAyNjEuMDk3NjU2IDM5OC4xNDQ1MzEgMjY0LjIzMDQ2OSAzOTguMTQ0NTMxIDI2Ny40Mjk2ODggWiBNIDM5OC4xNjAxNTYgMjY3LjQyOTY4OCAiLz48cGF0aCBkPSJNIDQ5OS43MDcwMzEgMjQ3LjIzODI4MSBMIDUwMC4zNDc2NTYgMjQ3LjEwNTQ2OSBMIDUwMC4zNDc2NTYgMjQ2LjA1NDY4OCBMIDQ4My43NjU2MjUgMjQ2LjA1NDY4OCBMIDQ4My43NjU2MjUgMjQ3LjA3MDMxMiBMIDQ4NC4zNzUgMjQ3LjI3MzQzOCBDIDQ4NC44ODY3MTkgMjQ3LjQxMDE1NiA0ODUuMzk0NTMxIDI0Ny44MzIwMzEgNDg1Ljg2NzE4OCAyNDguNTI3MzQ0IEMgNDg2LjUxMTcxOSAyNDkuNDQxNDA2IDQ4Ni45MDIzNDQgMjUwLjgzMjAzMSA0ODcgMjUyLjY0NDUzMSBMIDQ4NyAzMDcuOTE0MDYyIEMgNDg2Ljg2NzE4OCAzMDkuNzkyOTY5IDQ4Ni40NjA5MzggMzExLjIxODc1IDQ4NS44MDA3ODEgMzEyLjE0ODQzOCBDIDQ4NS4zMjQyMTkgMzEyLjgwODU5NCA0ODQuODUxNTYyIDMxMy4xOTkyMTkgNDg0LjM1OTM3NSAzMTMuMzMyMDMxIEwgNDgzLjc2NTYyNSAzMTMuNTM5MDYyIEwgNDgzLjc2NTYyNSAzMTQuNTU0Njg4IEwgNTAwLjMzMjAzMSAzMTQuNTU0Njg4IEwgNTAwLjMzMjAzMSAzMTMuNTM5MDYyIEwgNDk5LjcwNzAzMSAzMTMuMzMyMDMxIEMgNDk5LjU1NDY4OCAzMTMuMzAwNzgxIDQ5OS4zNTE1NjIgMzEzLjE5OTIxOSA0OTkuMDk3NjU2IDMxMy4wMTE3MTkgQyA0OTguODQzNzUgMzEyLjg0Mzc1IDQ5OC41NzAzMTIgMzEyLjU1NDY4OCA0OTguMzAwNzgxIDMxMi4xNjQwNjIgQyA0OTcuOTk2MDk0IDMxMS43MjY1NjIgNDk3Ljc0MjE4OCAzMTEuMTgzNTk0IDQ5Ny41MTk1MzEgMzEwLjUzOTA2MiBDIDQ5Ny4zMDA3ODEgMzA5Ljg3ODkwNiA0OTcuMTQ4NDM4IDMwOS4wMTU2MjUgNDk3LjA2MjUgMzA3LjkyOTY4OCBMIDQ5Ny4wNjI1IDI1Mi42NzU3ODEgQyA0OTcuMTk5MjE5IDI1MC43ODEyNSA0OTcuNjIxMDk0IDI0OS4zNTU0NjkgNDk4LjMwMDc4MSAyNDguNDI1NzgxIEMgNDk4Ljc1NzgxMiAyNDcuNzgxMjUgNDk5LjI1IDI0Ny4zOTA2MjUgNDk5LjcwNzAzMSAyNDcuMjU3ODEyIFogTSA0OTkuNzA3MDMxIDI0Ny4yMzgyODEgIi8+PHBhdGggZD0iTSA0NjcuMjY5NTMxIDI1Ni4wNDY4NzUgQyA0NjQuMTM2NzE5IDI1Mi45MTQwNjIgNDYwLjQ3NjU2MiAyNTAuNDU3MDMxIDQ1Ni4zNzg5MDYgMjQ4LjczMDQ2OSBDIDQ1Mi4xMjUgMjQ2LjkzMzU5NCA0NDcuNjUyMzQ0IDI0Ni4wMTk1MzEgNDQzLjA0Njg3NSAyNDYuMDE5NTMxIEwgNDE2LjExMzI4MSAyNDYuMDE5NTMxIEwgNDE2LjExMzI4MSAyNDcuMDM1MTU2IEwgNDE2Ljc0MjE4OCAyNDcuMjM4MjgxIEMgNDE3LjIzMDQ2OSAyNDcuMzc1IDQxNy43NDIxODggMjQ3Ljc5Njg3NSA0MTguMjE0ODQ0IDI0OC40OTIxODggQyA0MTguODU5Mzc1IDI0OS40MjU3ODEgNDE5LjI1IDI1MC44MzIwMzEgNDE5LjM4MjgxMiAyNTIuNjA5Mzc1IEwgNDE5LjM4MjgxMiAzMDcuODc4OTA2IEMgNDE5LjI1IDMwOS43NzczNDQgNDE4LjgyNDIxOSAzMTEuMTk5MjE5IDQxOC4xNDg0MzggMzEyLjEzMjgxMiBDIDQxNy42OTE0MDYgMzEyLjc3MzQzOCA0MTcuMTk5MjE5IDMxMy4xNjQwNjIgNDE2LjY5MTQwNiAzMTMuMzAwNzgxIEwgNDE2LjA5NzY1NiAzMTMuNTAzOTA2IEwgNDE2LjA5NzY1NiAzMTQuNTAzOTA2IEwgNDQ0LjQ4NDM3NSAzMTQuNTAzOTA2IEMgNDQ4LjYwMTU2MiAzMTQuMzMyMDMxIDQ1Mi42MDE1NjIgMzEzLjQzNzUgNDU2LjM3ODkwNiAzMTEuODI0MjE5IEMgNDYwLjQ3NjU2MiAzMTAuMDk3NjU2IDQ2NC4xMzY3MTkgMzA3LjYyNSA0NjcuMjY5NTMxIDMwNC41MDc4MTIgQyA0NzAuNDAyMzQ0IDMwMS4zNzUgNDcyLjg1OTM3NSAyOTcuNzE0ODQ0IDQ3NC41ODU5MzggMjkzLjYxNzE4OCBDIDQ3Ni4zODI4MTIgMjg5LjM0NzY1NiA0NzcuMjk2ODc1IDI4NC44Nzg5MDYgNDc3LjI5Njg3NSAyODAuMjg1MTU2IEMgNDc3LjI5Njg3NSAyNzUuNjk1MzEyIDQ3Ni4zODI4MTIgMjcxLjE5MTQwNiA0NzQuNTg1OTM4IDI2Ni45Mzc1IEMgNDcyLjg1OTM3NSAyNjIuODM5ODQ0IDQ3MC4zODY3MTkgMjU5LjE3OTY4OCA0NjcuMjY5NTMxIDI1Ni4wNDY4NzUgWiBNIDQ2Ni4wNjY0MDYgMjgwLjMyMDMxMiBDIDQ2Ni4wNjY0MDYgMjg1LjY0MDYyNSA0NjUuMTgzNTk0IDI5MC42MjEwOTQgNDYzLjQ3NjU2MiAyOTUuMTA5Mzc1IEMgNDYxLjc0NjA5NCAyOTkuNjEzMjgxIDQ1OS4zNzUgMzAzLjQ0MTQwNiA0NTYuNDI5Njg4IDMwNi40OTIxODggQyA0NTMuNTQ2ODc1IDMwOS40NzI2NTYgNDQ4LjIxMDkzOCAzMTEuMDMxMjUgNDQ0LjQ1MzEyNSAzMTEuMDMxMjUgTCA0NDQuMDMxMjUgMzExLjAzMTI1IEMgNDQyLjMyMDMxMiAzMTEuMDYyNSA0MzUuODMyMDMxIDMxMS4wODIwMzEgNDMyLjIzODI4MSAzMTEuMDk3NjU2IEMgNDMwLjMwODU5NCAzMTEuMDk3NjU2IDQyOS41OTc2NTYgMzEwLjMwMDc4MSA0MjkuNDI5Njg4IDMwNy45ODA0NjkgTCA0MjkuNDI5Njg4IDI1Mi43MTA5MzggQyA0MjkuNTk3NjU2IDI1MC4zOTA2MjUgNDMwLjMyNDIxOSAyNDkuNTkzNzUgNDMyLjMyNDIxOSAyNDkuNTkzNzUgTCA0NDQuNDUzMTI1IDI0OS41OTM3NSBDIDQ0OC4xMjg5MDYgMjQ5LjU5Mzc1IDQ1My41NjY0MDYgMjUxLjE4NzUgNDU2LjQyOTY4OCAyNTQuMTMyODEyIEMgNDU5LjM5MDYyNSAyNTcuMTk5MjE5IDQ2MS43NjU2MjUgMjYxLjAyNzM0NCA0NjMuNDc2NTYyIDI2NS41MTU2MjUgQyA0NjUuMjAzMTI1IDI3MC4wMzkwNjIgNDY2LjA2NjQwNiAyNzUuMDE5NTMxIDQ2Ni4wNjY0MDYgMjgwLjMyMDMxMiAiLz48L2c+PC9zdmc+Cg==";
 const SESSION_KEY = "tasks_session";
 const ACTIVE_KEY = "tasks_last_active";
 const LANG_KEY = "delardi_lang";
@@ -348,7 +381,7 @@ const IDLE_MIN = 15;
 
 const RU = {
   "Tasks": "Задачи", "Task tracker": "Задачи",
-  "All tools": "Все инструменты", "Language": "Язык", "Lock": "Заблокировать", "Menu": "Меню", "Locked.": "Заблокировано.",
+  "Locked.": "Заблокировано.",
   "This account does not have access to the task tracker.": "У этой учётной записи нет доступа к задачам.",
   "That session is not valid. Enter your passcode again.": "Сеанс недействителен. Введите код доступа ещё раз.",
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",
@@ -455,7 +488,7 @@ function setLang(l) {
 
 const S = {
   token: null, name: null, expires_at: null,
-  locked: true, menuOpen: false,
+  locked: true,
   doc: null, err: null,
   ribbon: null,
   filters: { owner: "", status: "open", high: false, q: "" },
@@ -859,7 +892,7 @@ async function closePanel(force) {
   const w = $("#task-panel"); if (w) w.remove();
   if (!S.locked) renderAll();
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !$("#confirm-dialog")) { e.preventDefault(); closePanel(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !$("#confirm-dialog") && !document.querySelector("#kit-menu")) { e.preventDefault(); closePanel(); } });
 function renderPanel() {
   const old = $("#task-panel");
   const scroll = old ? (old.querySelector(".panel") || {}).scrollTop || 0 : 0;
@@ -1034,17 +1067,11 @@ function route() {
 }
 window.addEventListener("hashchange", () => { if (!S.locked) renderAll(); });
 
-function langSwitch() {
-  return el("div", { class: "kit-lang", role: "group", "aria-label": tr("Language") }, ["en", "ru"].map((l) =>
-    el("button", { type: "button", class: "kit-hbtn", lang: l, "aria-pressed": LANG === l ? "true" : "false",
-      onclick: () => { if (LANG !== l) setLang(l); }, text: l.toUpperCase() })));
-}
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
 const TOOL_ID = "tasks";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
-PHONE_MQ.addEventListener("change", () => { S.menuOpen = false; if (!S.locked) renderAll(); });
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && S.menuOpen) { S.menuOpen = false; renderAll(); const b = $("#menu-btn"); if (b) b.focus(); } });
+PHONE_MQ.addEventListener("change", () => { if (!S.locked) renderAll(); });
 function ribbonSwitch() {
   const rs = ribbons();
   if (rs.length < 2) return null;
@@ -1053,28 +1080,18 @@ function ribbonSwitch() {
 }
 function renderHeader() {
   const r = route().name, phone = isPhone();
-  const tab = (name, label, n) => el("a", { class: "kit-tab", href: "#/" + name, id: "tab-" + name, "aria-current": r === name ? "page" : null }, tr(label), n ? el("span", { class: "count", text: String(n) }) : null);
-  const staff = S.token ? el("span", { class: "kit-staff" + (phone ? "" : " hide-sm"), title: S.name, text: S.name }) : null;
-  const lock = S.token ? el("button", { class: "kit-hbtn", type: "button", onclick: lockNow, text: tr("Lock") }) : null;
-  const open = phone && S.menuOpen;
-  const menuBtn = phone ? el("button", { class: "kit-hbtn menu-btn", id: "menu-btn", type: "button", "aria-label": tr("Menu"), "aria-expanded": open ? "true" : "false", "aria-controls": "head-menu",
-    onclick: () => { S.menuOpen = !S.menuOpen; renderAll(); const b = $("#menu-btn"); if (b && !S.menuOpen) b.focus(); } }, el("span", { class: "menu-bars", "aria-hidden": "true" })) : null;
-  const menu = open ? kitPhoneMenu([staff, kitToolsMenu(TOOL_ID, LANG), langSwitch(), lock], LANG, () => { S.menuOpen = false; renderAll(); const b = $("#menu-btn"); if (b) b.focus(); }) : null;
-  if (menu) menu.addEventListener("click", (ev) => { if (ev.target.closest("button, a") && !ev.target.closest(".kit-tool-wrap > button")) S.menuOpen = false; }, true);
   const mineOpen = S.doc ? tasksHere().filter((t) => t.status !== "done" && (t.owner === S.name || t.helper === S.name)).length : 0;
+  const tabs = [["my", "My tasks", mineOpen, true], ["team", "Team", 0, true], ["done", "Done", 0, true],
+    ["inbox", "Inbox", S.doc ? S.doc.inbox : 0, me().inbox && S.ribbon === "backoffice"]]
+    .filter((t) => t[3]).map(([name, label, n]) => ({ name, href: "#/" + name, label: tr(label), count: n, current: r === name }));
   const sw = ribbonSwitch();
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-    tab("my", "My tasks", mineOpen), tab("team", "Team"), tab("done", "Done"),
-    me().inbox && S.ribbon === "backoffice" ? tab("inbox", "Inbox", S.doc ? S.doc.inbox : 0) : null,
+    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null }, t.label, t.count ? el("span", { class: "count", text: String(t.count) }) : null)),
     phone ? null : [el("span", { class: "kit-spacer" }), sw]);
-  const top = el("header", { class: "top" + (phone ? " phone" : "") + (open ? " open" : "") },
-    el("div", { class: "kit-head" },
-      el("a", { class: "kit-brand", href: "../" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })),
-      el("span", { class: "kit-rule", "aria-hidden": "true" }),
-      el("span", { class: "kit-tool", text: toolName(!phone) }),
-      el("span", { class: "kit-spacer" }),
-      phone ? menuBtn : [kitToolsMenu(TOOL_ID, LANG), langSwitch(), staff, lock]),
-    menu, nav);
+  const top = el("div", { class: "top" + (phone ? " phone" : "") },
+    kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow }),
+    nav);
   const bar = phone && sw ? el("div", { class: "period-bar", id: "ribbon-bar" }, sw) : null;
   if (phone) requestAnimationFrame(() => { const a = nav.querySelector('[aria-current="page"]'); if (a) nav.scrollLeft = Math.max(0, a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2); });
   return [top, bar].filter(Boolean);
@@ -1090,9 +1107,9 @@ function lockDown() {
   sstore(ACTIVE_KEY, null);
   S.locked = true;
   loadSeq++;
-  S.doc = null; S.err = null; S.panel = null; S.inbox = null; S.menuOpen = false;
+  S.doc = null; S.err = null; S.panel = null; S.inbox = null;
   S.filters = { owner: "", status: "open", high: false, q: "" };
-  kitCloseMenus();
+  kitMenuClose();
   document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
   $("#app").innerHTML = "";
   renderGate();
@@ -1378,12 +1395,6 @@ function kitToolHref(label, rest, base) {
 }
 
 
-const kitOpenMenus = [];
-
-function kitCloseMenus() {
-  for (const close of kitOpenMenus.slice()) close();
-}
-
 function kitGuardLink(a, beforeLeave) {
   if (typeof beforeLeave !== 'function') return a;
   a.addEventListener('click', e => {
@@ -1395,113 +1406,504 @@ function kitGuardLink(a, beforeLeave) {
   return a;
 }
 
-function kitToolsMenu(currentId, lang, opts) {
-  const beforeLeave = opts && opts.beforeLeave;
-  const ru = lang === 'ru';
-  const wrap = document.createElement('span');
-  wrap.className = 'kit-tool-wrap';
-  wrap.setAttribute('data-kit-menu', '');
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'kit-hbtn';
-  btn.textContent = ru ? 'Инструменты' : 'Tools';
-  btn.setAttribute('aria-expanded', 'false');
-  const list = document.createElement('ul');
-  list.className = 'kit-menu';
-  list.hidden = true;
-  const here = kitTool(currentId);
-  for (const t of kitTools()) {
-    const allowed = typeof kitHubAllowed !== 'function' || kitHubAllowed(t.id);
-    const isHere = here ? here.id === t.id : t.id === currentId;
-    if (!isHere && !allowed && t.no_right === 'hide') continue;
+let kitDlgCurrent = null;
+let kitDlgCount = 0;
+function kitDlgOpen() { return !!kitDlgCurrent; }
+
+function kitDialog(opts) {
+  const o = opts || {};
+  const ru = o.lang === 'ru';
+  let returnTo = document.activeElement;
+  if (kitDlgCurrent) { returnTo = kitDlgCurrent.returnTo; kitDlgCurrent.close(false); }
+  const wrap = document.createElement('div');
+  wrap.className = 'kit-dlg-wrap';
+  const scrim = document.createElement('div');
+  scrim.className = 'kit-dlg-scrim';
+  const box = document.createElement('div');
+  box.className = 'kit-dlg';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.tabIndex = -1;
+  const title = document.createElement('h2');
+  title.className = 'kit-dlg-title';
+  title.id = 'kit-dlg-title-' + (++kitDlgCount);
+  title.textContent = o.title || '';
+  box.setAttribute('aria-labelledby', title.id);
+  const body = document.createElement('div');
+  body.className = 'kit-dlg-body';
+  if (o.body) body.appendChild(o.body);
+  box.appendChild(title);
+  box.appendChild(body);
+  const list = Array.isArray(o.actions) ? o.actions : [{ label: ru ? 'Закрыть' : 'Close', primary: true }];
+  let first = null;
+  if (list.length) {
+    const row = document.createElement('div');
+    row.className = 'kit-dlg-actions';
+    for (const a of list) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn' + (a.primary ? ' primary' : '') + (a.danger ? ' danger' : '');
+      b.textContent = a.label;
+      b.addEventListener('click', () => {
+        const r = typeof a.onClick === 'function' ? a.onClick() : undefined;
+        if (r !== false) close(true);
+      });
+      if (a.primary && !first) first = b;
+      row.appendChild(b);
+    }
+    if (!first) first = row.firstChild;
+    box.appendChild(row);
+  }
+  wrap.appendChild(scrim);
+  wrap.appendChild(box);
+  scrim.addEventListener('click', () => close(true));
+
+  const changed = [];
+  function hideRest() {
+    for (const n of Array.from(document.body.children)) {
+      if (n === wrap || n.tagName === 'SCRIPT' || n.tagName === 'STYLE' || n.tagName === 'TEMPLATE' || n.inert) continue;
+      changed.push([n, n.getAttribute('aria-hidden')]);
+      n.inert = true;
+      n.setAttribute('aria-hidden', 'true');
+    }
+  }
+  function focusables() {
+    return Array.from(box.querySelectorAll('a[href], button, input, select, textarea, [tabindex]'))
+      .filter(n => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0);
+  }
+  function onKey(e) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+    if (e.key !== 'Tab') return;
+    const all = focusables();
+    if (!all.length) { e.preventDefault(); box.focus(); return; }
+    const a = all[0], z = all[all.length - 1], inside = box.contains(document.activeElement);
+    if (e.shiftKey && (document.activeElement === a || !inside)) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && (document.activeElement === z || !inside)) { e.preventDefault(); a.focus(); }
+  }
+  let done = false;
+  function close(refocus) {
+    if (done) return;
+    done = true;
+    document.removeEventListener('keydown', onKey, true);
+    if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+    for (const [n, was] of changed) {
+      n.inert = false;
+      if (was === null) n.removeAttribute('aria-hidden'); else n.setAttribute('aria-hidden', was);
+    }
+    if (kitDlgCurrent === me) kitDlgCurrent = null;
+    if (typeof o.onClose === 'function') { try { o.onClose(); } catch (err) { } }
+    if (refocus && returnTo && returnTo.isConnected && typeof returnTo.focus === 'function') returnTo.focus();
+  }
+  const me = { returnTo: returnTo, close: close };
+  kitDlgCurrent = me;
+  document.body.appendChild(wrap);
+  hideRest();
+  document.addEventListener('keydown', onKey, true);
+  (first || box).focus();
+  return { el: wrap, close: (refocus) => close(refocus !== false) };
+}
+
+const KIT_WORDMARK = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjkzIDI0NSA0MDggNzEiIHdpZHRoPSI0MDgiIGhlaWdodD0iNzEiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iRGVsYXJkaSI+PGcgZmlsbD0iI0ZGRkZGRiI+PHBhdGggZD0iTSAxNDQuOTY4NzUgMjU2LjA4MjAzMSBDIDE0MS44MzU5MzggMjUyLjk0OTIxOSAxMzguMTc5Njg4IDI1MC40OTIxODggMTM0LjA3ODEyNSAyNDguNzY1NjI1IEMgMTI5LjgyODEyNSAyNDYuOTY4NzUgMTI1LjMzOTg0NCAyNDYuMDU0Njg4IDEyMC43NSAyNDYuMDU0Njg4IEwgOTMuODE2NDA2IDI0Ni4wNTQ2ODggTCA5My44MTY0MDYgMjQ3LjA3MDMxMiBMIDk0LjQ0MTQwNiAyNDcuMjczNDM4IEMgOTQuOTQ5MjE5IDI0Ny40MTAxNTYgOTUuNDQxNDA2IDI0Ny44MzIwMzEgOTUuOTE3OTY5IDI0OC41MjczNDQgQyA5Ni41NTg1OTQgMjQ5LjQ2MDkzOCA5Ni45NDkyMTkgMjUwLjg0NzY1NiA5Ny4wODU5MzggMjUyLjY0NDUzMSBMIDk3LjA4NTkzOCAzMDcuOTE0MDYyIEMgOTYuOTQ5MjE5IDMwOS44MTI1IDk2LjUyNzM0NCAzMTEuMjM0Mzc1IDk1Ljg0NzY1NiAzMTIuMTY0MDYyIEMgOTUuMzkwNjI1IDMxMi44MDg1OTQgOTQuOTAyMzQ0IDMxMy4xOTkyMTkgOTQuMzkwNjI1IDMxMy4zMzIwMzEgTCA5My43OTY4NzUgMzEzLjUzOTA2MiBMIDkzLjc5Njg3NSAzMTQuNTM1MTU2IEwgMTIyLjE4NzUgMzE0LjUzNTE1NiBDIDEyNi4zMDQ2ODggMzE0LjM2NzE4OCAxMzAuMzAwNzgxIDMxMy40Njg3NSAxMzQuMDc4MTI1IDMxMS44NTkzNzUgQyAxMzguMTc5Njg4IDMxMC4xMzI4MTIgMTQxLjgzNTkzOCAzMDcuNjYwMTU2IDE0NC45Njg3NSAzMDQuNTQyOTY5IEMgMTQ4LjEwNTQ2OSAzMDEuNDEwMTU2IDE1MC41NTg1OTQgMjk3Ljc1IDE1Mi4yODkwNjIgMjkzLjY1MjM0NCBDIDE1NC4wODIwMzEgMjg5LjM4MjgxMiAxNTQuOTk2MDk0IDI4NC45MTAxNTYgMTU0Ljk5NjA5NCAyODAuMzIwMzEyIEMgMTU0Ljk5NjA5NCAyNzUuNzMwNDY5IDE1NC4wODIwMzEgMjcxLjIyNjU2MiAxNTIuMjg5MDYyIDI2Ni45NzI2NTYgQyAxNTAuNTU4NTk0IDI2Mi44NzUgMTQ4LjA4NTkzOCAyNTkuMjE0ODQ0IDE0NC45Njg3NSAyNTYuMDgyMDMxIFogTSAxMjEuNzMwNDY5IDMxMS4wODIwMzEgQyAxMjAuMDE5NTMxIDMxMS4wOTc2NTYgMTEzLjUzMTI1IDMxMS4xMTMyODEgMTA5Ljk0MTQwNiAzMTEuMTMyODEyIEMgMTA4LjAxMTcxOSAzMTEuMTMyODEyIDEwNy4zMDA3ODEgMzEwLjMzNTkzOCAxMDcuMTI4OTA2IDMwOC4wMTU2MjUgTCAxMDcuMTI4OTA2IDI1Mi43NDYwOTQgQyAxMDcuMzAwNzgxIDI1MC40MjU3ODEgMTA4LjAyNzM0NCAyNDkuNjI4OTA2IDExMC4wMjczNDQgMjQ5LjYyODkwNiBMIDEyMi4xNTIzNDQgMjQ5LjYyODkwNiBDIDEyNS44MjgxMjUgMjQ5LjYyODkwNiAxMzEuMjY1NjI1IDI1MS4yMTg3NSAxMzQuMTI4OTA2IDI1NC4xNjc5NjkgQyAxMzcuMDkzNzUgMjU3LjIzNDM3NSAxMzkuNDY0ODQ0IDI2MS4wNjI1IDE0MS4xNzU3ODEgMjY1LjU1MDc4MSBDIDE0Mi45MDIzNDQgMjcwLjA3NDIxOSAxNDMuNzY5NTMxIDI3NS4wNTQ2ODggMTQzLjc2OTUzMSAyODAuMzU1NDY5IEMgMTQzLjc2OTUzMSAyODUuNjU2MjUgMTQyLjg4NjcxOSAyOTAuNjUyMzQ0IDE0MS4xNzU3ODEgMjk1LjE0MDYyNSBDIDEzOS40NDkyMTkgMjk5LjY0ODQzOCAxMzcuMDc4MTI1IDMwMy40NzY1NjIgMTM0LjEyODkwNiAzMDYuNTIzNDM4IEMgMTMxLjI1IDMwOS41MDM5MDYgMTI1LjkxNDA2MiAzMTEuMDYyNSAxMjIuMTUyMzQ0IDMxMS4wNjI1IEwgMTIxLjczMDQ2OSAzMTEuMDYyNSBaIE0gMTIxLjczMDQ2OSAzMTEuMDgyMDMxICIvPjxwYXRoIGQ9Ik0gMjEwLjkxMDE1NiAzMDguNDIxODc1IEMgMjEwLjc3NzM0NCAzMDguOTI5Njg4IDIxMC4zMzU5MzggMzA5LjQyMTg3NSAyMDkuNjI1IDMwOS45MTQwNjIgQyAyMDguNjQwNjI1IDMxMC41ODk4NDQgMjA3LjA4MjAzMSAzMTAuOTgwNDY5IDIwNS4wMzUxNTYgMzExLjA4MjAzMSBMIDE3Ni4zOTA2MjUgMzExLjA4MjAzMSBDIDE3NC4zOTA2MjUgMzExLjA4MjAzMSAxNzMuODMyMDMxIDMxMC40Mzc1IDE3My42NDg0MzggMzA3Ljk2NDg0NCBMIDE3My42NDg0MzggMjgxLjE4MzU5NCBMIDE5MS42MTcxODggMjgxLjE4MzU5NCBDIDE5My42Njc5NjkgMjgxLjI2OTUzMSAxOTUuMjEwOTM4IDI4MS42NjAxNTYgMTk2LjIyNjU2MiAyODIuMzUxNTYyIEMgMTk2LjkzNzUgMjgyLjg0Mzc1IDE5Ny4zNTkzNzUgMjgzLjM1MTU2MiAxOTcuNTMxMjUgMjgzLjg1OTM3NSBMIDE5Ny43MzQzNzUgMjg0LjQ1MzEyNSBMIDE5OC43NSAyODQuNDUzMTI1IEwgMTk4Ljc1IDI3NC40MTAxNTYgTCAxOTcuNzM0Mzc1IDI3NC40MTAxNTYgTCAxOTcuNTMxMjUgMjc1LjAzNTE1NiBDIDE5Ny4zNzg5MDYgMjc1LjUyNzM0NCAxOTYuOTM3NSAyNzYuMDM1MTU2IDE5Ni4yNDIxODggMjc2LjUyNzM0NCBDIDE5NS4yNjE3MTkgMjc3LjIyMjY1NiAxOTMuNzAzMTI1IDI3Ny42MDkzNzUgMTkxLjY1MjM0NCAyNzcuNjk1MzEyIEwgMTczLjY2NDA2MiAyNzcuNjk1MzEyIEwgMTczLjY2NDA2MiAyNTIuNjI1IEMgMTczLjgzMjAzMSAyNTAuMjAzMTI1IDE3NC40NDE0MDYgMjQ5LjUxMTcxOSAxNzYuMzU1NDY5IDI0OS41MTE3MTkgTCAyMDUuMDE1NjI1IDI0OS41MTE3MTkgQyAyMDcuMDY2NDA2IDI0OS41NzgxMjUgMjA4LjYyNSAyNDkuOTY4NzUgMjA5LjY0MDYyNSAyNTAuNjc5Njg4IEMgMjEwLjMzNTkzOCAyNTEuMTUyMzQ0IDIxMC43NTc4MTIgMjUxLjY2MDE1NiAyMTAuODk0NTMxIDI1Mi4xNjc5NjkgTCAyMTEuMDk3NjU2IDI1Mi43NzczNDQgTCAyMTIuMTEzMjgxIDI1Mi43NzczNDQgTCAyMTIuMTEzMjgxIDI0Ni4wMTk1MzEgTCAxNjAuMzMyMDMxIDI0Ni4wMTk1MzEgTCAxNjAuMzMyMDMxIDI0Ny4wMzUxNTYgTCAxNjAuOTYwOTM4IDI0Ny4yMzgyODEgQyAxNjEuNDY4NzUgMjQ3LjM3NSAxNjEuOTYwOTM4IDI0Ny43OTY4NzUgMTYyLjQzMzU5NCAyNDguNDkyMTg4IEMgMTYzLjA3ODEyNSAyNDkuNDA2MjUgMTYzLjQ2ODc1IDI1MC43OTY4NzUgMTYzLjU3MDMxMiAyNTIuNjA5Mzc1IEwgMTYzLjU3MDMxMiAzMDcuODc4OTA2IEMgMTYzLjQ0OTIxOSAzMDkuNzYxNzE5IDE2My4wNDI5NjkgMzExLjE4MzU5NCAxNjIuMzY3MTg4IDMxMi4xMTMyODEgQyAxNjEuODkwNjI1IDMxMi43NzM0MzggMTYxLjQxNzk2OSAzMTMuMTY0MDYyIDE2MC45MTAxNTYgMzEzLjMwMDc4MSBMIDE2MC4zMTY0MDYgMzEzLjUwMzkwNiBMIDE2MC4zMTY0MDYgMzE0LjUxOTUzMSBMIDIxMi4xMTMyODEgMzE0LjUxOTUzMSBMIDIxMi4xMTMyODEgMzA3Ljc5Mjk2OSBMIDIxMS4wOTc2NTYgMzA3Ljc5Mjk2OSBMIDIxMC44OTQ1MzEgMzA4LjQyMTg3NSBaIE0gMjEwLjkxMDE1NiAzMDguNDIxODc1ICIvPjxwYXRoIGQ9Ik0gMjY5LjAxMTcxOSAzMDguNDM3NSBDIDI2OC44NTkzNzUgMzA4Ljk0NTMxMiAyNjguNDE3OTY5IDMwOS40NTcwMzEgMjY3LjcyMjY1NiAzMDkuOTQ1MzEyIEMgMjY2LjcyMjY1NiAzMTAuNjQwNjI1IDI2NS4xNjQwNjIgMzExLjAzMTI1IDI2My4xMzI4MTIgMzExLjExMzI4MSBMIDIzNC41MjM0MzggMzExLjExMzI4MSBDIDIzMi4xMDE1NjIgMzExLjExMzI4MSAyMzEuOTMzNTk0IDMxMC4yNSAyMzEuNzEwOTM4IDMwNy41MjM0MzggTCAyMzEuNzEwOTM4IDI1Mi43MTA5MzggQyAyMzEuODYzMjgxIDI1MC44MTI1IDIzMi4yNzM0MzggMjQ5LjM5MDYyNSAyMzIuOTQ5MjE5IDI0OC40NzY1NjIgQyAyMzMuNDIxODc1IDI0Ny44MTY0MDYgMjMzLjg5ODQzOCAyNDcuNDI1NzgxIDIzNC40MDYyNSAyNDcuMjg5MDYyIEwgMjM1IDI0Ny4wODU5MzggTCAyMzUgMjQ2LjA3MDMxMiBMIDIxOC40MTQwNjIgMjQ2LjA3MDMxMiBMIDIxOC40MTQwNjIgMjQ3LjA4NTkzOCBMIDIxOS4wMjM0MzggMjQ3LjI4OTA2MiBDIDIxOS41MzUxNTYgMjQ3LjQyNTc4MSAyMjAuMDQyOTY5IDI0Ny44NDc2NTYgMjIwLjUxNTYyNSAyNDguNTQyOTY5IEMgMjIxLjE2MDE1NiAyNDkuNDYwOTM4IDIyMS41NTA3ODEgMjUwLjg0NzY1NiAyMjEuNjUyMzQ0IDI1Mi42NjAxNTYgTCAyMjEuNjUyMzQ0IDMwNy45Mjk2ODggQyAyMjEuNTMxMjUgMzA5LjgxMjUgMjIxLjEyNSAzMTEuMjM0Mzc1IDIyMC40NDkyMTkgMzEyLjE4MzU5NCBDIDIxOS45OTIxODggMzEyLjgyNDIxOSAyMTkuNSAzMTMuMjE0ODQ0IDIxOS4wNDI5NjkgMzEzLjM1MTU2MiBMIDIxOC4zOTg0MzggMzEzLjQ4ODI4MSBMIDIxOC4zOTg0MzggMzE0LjUzNTE1NiBMIDI3MC4xNzk2ODggMzE0LjUzNTE1NiBMIDI3MC4xNzk2ODggMzA3LjgxMjUgTCAyNjkuMTI4OTA2IDMwNy44MTI1IEwgMjY4Ljk5NjA5NCAzMDguNDIxODc1IFogTSAyNjkuMDExNzE5IDMwOC40Mzc1ICIvPjxwYXRoIGQ9Ik0gMzQ1Ljg3NSAzMTEuODYzMjgxIEMgMzQ1LjE2NDA2MiAzMTEuMzU1NDY5IDM0NC4zNTU0NjkgMzEwLjUyMzQzOCAzNDMuNDM3NSAzMDkuMzM1OTM4IEMgMzQyLjU1NDY4OCAzMDguMTg3NSAzNDEuNjM2NzE5IDMwNi41OTM3NSAzNDAuNzU3ODEyIDMwNC42MTcxODggTCAzMTcuOTAyMzQ0IDI0Ni4wMTk1MzEgTCAzMDUuNzY5NTMxIDI0Ni4wMTk1MzEgTCAyODIuOTkyMTg4IDMwNC42MTcxODggQyAyODEuNDUzMTI1IDMwOC4xMDE1NjIgMjc5LjcyNjU2MiAzMTAuNTQ2ODc1IDI3Ny44NzEwOTQgMzExLjg4MjgxMiBDIDI3Ny4xNDA2MjUgMzEyLjQzNzUgMjc2LjU1ODU5NCAzMTIuNzU3ODEyIDI3Ni4xMDkzNzUgMzEyLjg4MjgxMiBMIDI3NS4wNDI5NjkgMzEzLjIyMjY1NiBMIDI3NS4wNDI5NjkgMzE0LjUxOTUzMSBMIDI4OC43MTA5MzggMzE0LjUxOTUzMSBMIDI4OC43MTA5MzggMzEzLjIyMjY1NiBMIDI4OC4wNzAzMTIgMzEzLjAxMTcxOSBDIDI4Ny42NzU3ODEgMzEyLjkwNjI1IDI4Ny4zMzk4NDQgMzEyLjYyODkwNiAyODcuMDM5MDYyIDMxMi4xNDA2MjUgQyAyODYuNzQyMTg4IDMxMS42NTIzNDQgMjg2LjU4OTg0NCAzMTAuOTkyMTg4IDI4Ni41ODk4NDQgMzEwLjE2NDA2MiBDIDI4Ni41ODk4NDQgMzA4Ljg5MDYyNSAyODYuOTEwMTU2IDMwNy4zNTkzNzUgMjg3LjU4NTkzOCAzMDUuNTU0Njg4IEwgMjkwLjc4OTA2MiAyOTcuMTYwMTU2IEwgMzI1LjcxODc1IDI5Ny4xNjAxNTYgTCAzMjguNzc3MzQ0IDMwNS4wNDI5NjkgQyAzMjkuNTYyNSAzMDcuMTY3OTY5IDMyOS45NTcwMzEgMzA4Ljc4MTI1IDMyOS45NTcwMzEgMzEwLjAxNTYyNSBDIDMyOS45NTcwMzEgMzExLjQzNzUgMzI5LjU4MjAzMSAzMTIuMzc1IDMyOC44MzIwMzEgMzEyLjgyMDMxMiBDIDMyOC42MDU0NjkgMzEyLjk0OTIxOSAzMjguNDM3NSAzMTMuMDExNzE5IDMyOC40MDIzNDQgMzEzLjAzMTI1IEwgMzI3Ljg1NTQ2OSAzMTMuMjAzMTI1IEwgMzI3Ljg1NTQ2OSAzMTQuNSBMIDM0OC42ODc1IDMxNC41IEwgMzQ4LjY4NzUgMzEzLjE2MDE1NiBMIDM0Ny41OTc2NTYgMzEyLjc5Njg3NSBDIDM0Ny4yMDcwMzEgMzEyLjY5MTQwNiAzNDYuNjQ0NTMxIDMxMi4zOTQ1MzEgMzQ1Ljg1NTQ2OSAzMTEuODIwMzEyIFogTSAzMjMuOTAyMzQ0IDI5Mi44MjgxMjUgTCAyOTIuMzI4MTI1IDI5Mi44MjgxMjUgTCAzMDguMTEzMjgxIDI1MS4yNjk1MzEgWiBNIDMyMy45MDIzNDQgMjkyLjgyODEyNSAiLz48cGF0aCBkPSJNIDQwMy4xMjEwOTQgMjgyLjQyMTg3NSBDIDQwNS4xMjEwOTQgMjgwLjQzNzUgNDA2LjY5NTMxMiAyNzguMTAxNTYyIDQwNy43NjU2MjUgMjc1LjUxMTcxOSBDIDQwOC44MzIwMzEgMjcyLjk1MzEyNSA0MDkuMzcxMDk0IDI3MC4yMDcwMzEgNDA5LjM3MTA5NCAyNjcuMzQ3NjU2IEMgNDA5LjM3MTA5NCAyNjQuNDg0Mzc1IDQwOC44MzIwMzEgMjYxLjc3MzQzOCA0MDcuNzY1NjI1IDI1OS4xOTkyMTkgQyA0MDYuNzE0ODQ0IDI1Ni42NTYyNSA0MDUuMTM2NzE5IDI1NC4zMzU5MzggNDAzLjEyMTA5NCAyNTIuMjg5MDYyIEMgNDAxLjEyNSAyNTAuMjczNDM4IDM5OC44MDQ2ODggMjQ4LjcxNDg0NCAzOTYuMjMwNDY5IDI0Ny42NDg0MzggQyAzOTMuNjcxODc1IDI0Ni41NzgxMjUgMzkwLjkyNTc4MSAyNDYuMDM5MDYyIDM4OC4wODIwMzEgMjQ2LjAzOTA2MiBMIDM1My44NjcxODggMjQ2LjAzOTA2MiBMIDM1My44NjcxODggMjQ3LjA1NDY4OCBMIDM1NC40OTIxODggMjQ3LjI1NzgxMiBDIDM1NC45ODQzNzUgMjQ3LjM5MDYyNSAzNTUuNDkyMTg4IDI0Ny44MTY0MDYgMzU1Ljk2NDg0NCAyNDguNTExNzE5IEMgMzU2LjYwOTM3NSAyNDkuNDQxNDA2IDM1NyAyNTAuODMyMDMxIDM1Ny4xMzI4MTIgMjUyLjYyNSBMIDM1Ny4xMzI4MTIgMzA3LjkyOTY4OCBDIDM1NyAzMDkuODI4MTI1IDM1Ni41NzQyMTkgMzExLjI1IDM1NS44OTg0MzggMzEyLjE2NDA2MiBDIDM1NS40NDE0MDYgMzEyLjgwODU5NCAzNTQuOTQ5MjE5IDMxMy4xOTkyMTkgMzU0LjQ5MjE4OCAzMTMuMzMyMDMxIEwgMzUzLjg0NzY1NiAzMTMuNDY4NzUgTCAzNTMuODQ3NjU2IDMxNC41MTk1MzEgTCAzNzAuNDI5Njg4IDMxNC41MTk1MzEgTCAzNzAuNDI5Njg4IDMxMy40Njg3NSBMIDM2OS44MjAzMTIgMzEzLjMzMjAzMSBDIDM2OS4zNDc2NTYgMzEzLjE5OTIxOSAzNjguODU1NDY5IDMxMi43OTI5NjkgMzY4LjM4MjgxMiAzMTIuMTY0MDYyIEMgMzY3LjcwMzEyNSAzMTEuMjE4NzUgMzY3LjI5Njg3NSAzMDkuNzkyOTY5IDM2Ny4xNzk2ODggMzA3Ljk0OTIxOSBMIDM2Ny4xNzk2ODggMjg4LjYyMTA5NCBMIDM3NS45Mzc1IDI4OC42MjEwOTQgTCAzOTUuNjM2NzE5IDMxNC4zMzIwMzEgTCAzOTUuNzY5NTMxIDMxNC41MDM5MDYgTCA0MDcuOTg0Mzc1IDMxNC41MDM5MDYgTCA0MDcuOTg0Mzc1IDMxMy42NTYyNSBMIDQwNy43NDYwOTQgMzEzLjY1NjI1IEwgMzg4LjU4OTg0NCAyODguNjU2MjUgQyAzOTEuMjUgMjg4LjU4NTkzOCAzOTMuODI0MjE5IDI4OC4wNjI1IDM5Ni4yMzA0NjkgMjg3LjA0Njg3NSBDIDM5OC43ODUxNTYgMjg1Ljk3NjU2MiA0MDEuMDM5MDYyIDI4NC40NTMxMjUgNDAzLjEyMTA5NCAyODIuNDA2MjUgWiBNIDM5OC4xNjAxNTYgMjY3LjQyOTY4OCBDIDM5OC4xNjAxNTYgMjcwLjU4MjAzMSAzOTcuNjY3OTY5IDI3My41MjczNDQgMzk2LjY2Nzk2OSAyNzYuMTUyMzQ0IEMgMzk1Ljc1MzkwNiAyNzguNjI1IDM5MS4zNTE1NjIgMjg1LjE0ODQzOCAzODYuOTE0MDYyIDI4NS4xNDg0MzggTCAzNjcuMTY0MDYyIDI4NS4xNDg0MzggTCAzNjcuMTY0MDYyIDI1Mi42NDQ1MzEgQyAzNjcuMzY3MTg4IDI0OS43OTY4NzUgMzY5LjIxMDkzOCAyNDkuNDkyMTg4IDM3MC4wMDc4MTIgMjQ5LjQ5MjE4OCBMIDM4Ny40NTMxMjUgMjQ5LjQ5MjE4OCBDIDM5Mi4wNzgxMjUgMjQ5LjQ5MjE4OCAzOTUuNjUyMzQ0IDI1Ni4wODIwMzEgMzk2LjU1MDc4MSAyNTguMzg2NzE5IEMgMzk3LjYwMTU2MiAyNjEuMDk3NjU2IDM5OC4xNDQ1MzEgMjY0LjIzMDQ2OSAzOTguMTQ0NTMxIDI2Ny40Mjk2ODggWiBNIDM5OC4xNjAxNTYgMjY3LjQyOTY4OCAiLz48cGF0aCBkPSJNIDQ5OS43MDcwMzEgMjQ3LjIzODI4MSBMIDUwMC4zNDc2NTYgMjQ3LjEwNTQ2OSBMIDUwMC4zNDc2NTYgMjQ2LjA1NDY4OCBMIDQ4My43NjU2MjUgMjQ2LjA1NDY4OCBMIDQ4My43NjU2MjUgMjQ3LjA3MDMxMiBMIDQ4NC4zNzUgMjQ3LjI3MzQzOCBDIDQ4NC44ODY3MTkgMjQ3LjQxMDE1NiA0ODUuMzk0NTMxIDI0Ny44MzIwMzEgNDg1Ljg2NzE4OCAyNDguNTI3MzQ0IEMgNDg2LjUxMTcxOSAyNDkuNDQxNDA2IDQ4Ni45MDIzNDQgMjUwLjgzMjAzMSA0ODcgMjUyLjY0NDUzMSBMIDQ4NyAzMDcuOTE0MDYyIEMgNDg2Ljg2NzE4OCAzMDkuNzkyOTY5IDQ4Ni40NjA5MzggMzExLjIxODc1IDQ4NS44MDA3ODEgMzEyLjE0ODQzOCBDIDQ4NS4zMjQyMTkgMzEyLjgwODU5NCA0ODQuODUxNTYyIDMxMy4xOTkyMTkgNDg0LjM1OTM3NSAzMTMuMzMyMDMxIEwgNDgzLjc2NTYyNSAzMTMuNTM5MDYyIEwgNDgzLjc2NTYyNSAzMTQuNTU0Njg4IEwgNTAwLjMzMjAzMSAzMTQuNTU0Njg4IEwgNTAwLjMzMjAzMSAzMTMuNTM5MDYyIEwgNDk5LjcwNzAzMSAzMTMuMzMyMDMxIEMgNDk5LjU1NDY4OCAzMTMuMzAwNzgxIDQ5OS4zNTE1NjIgMzEzLjE5OTIxOSA0OTkuMDk3NjU2IDMxMy4wMTE3MTkgQyA0OTguODQzNzUgMzEyLjg0Mzc1IDQ5OC41NzAzMTIgMzEyLjU1NDY4OCA0OTguMzAwNzgxIDMxMi4xNjQwNjIgQyA0OTcuOTk2MDk0IDMxMS43MjY1NjIgNDk3Ljc0MjE4OCAzMTEuMTgzNTk0IDQ5Ny41MTk1MzEgMzEwLjUzOTA2MiBDIDQ5Ny4zMDA3ODEgMzA5Ljg3ODkwNiA0OTcuMTQ4NDM4IDMwOS4wMTU2MjUgNDk3LjA2MjUgMzA3LjkyOTY4OCBMIDQ5Ny4wNjI1IDI1Mi42NzU3ODEgQyA0OTcuMTk5MjE5IDI1MC43ODEyNSA0OTcuNjIxMDk0IDI0OS4zNTU0NjkgNDk4LjMwMDc4MSAyNDguNDI1NzgxIEMgNDk4Ljc1NzgxMiAyNDcuNzgxMjUgNDk5LjI1IDI0Ny4zOTA2MjUgNDk5LjcwNzAzMSAyNDcuMjU3ODEyIFogTSA0OTkuNzA3MDMxIDI0Ny4yMzgyODEgIi8+PHBhdGggZD0iTSA0NjcuMjY5NTMxIDI1Ni4wNDY4NzUgQyA0NjQuMTM2NzE5IDI1Mi45MTQwNjIgNDYwLjQ3NjU2MiAyNTAuNDU3MDMxIDQ1Ni4zNzg5MDYgMjQ4LjczMDQ2OSBDIDQ1Mi4xMjUgMjQ2LjkzMzU5NCA0NDcuNjUyMzQ0IDI0Ni4wMTk1MzEgNDQzLjA0Njg3NSAyNDYuMDE5NTMxIEwgNDE2LjExMzI4MSAyNDYuMDE5NTMxIEwgNDE2LjExMzI4MSAyNDcuMDM1MTU2IEwgNDE2Ljc0MjE4OCAyNDcuMjM4MjgxIEMgNDE3LjIzMDQ2OSAyNDcuMzc1IDQxNy43NDIxODggMjQ3Ljc5Njg3NSA0MTguMjE0ODQ0IDI0OC40OTIxODggQyA0MTguODU5Mzc1IDI0OS40MjU3ODEgNDE5LjI1IDI1MC44MzIwMzEgNDE5LjM4MjgxMiAyNTIuNjA5Mzc1IEwgNDE5LjM4MjgxMiAzMDcuODc4OTA2IEMgNDE5LjI1IDMwOS43NzczNDQgNDE4LjgyNDIxOSAzMTEuMTk5MjE5IDQxOC4xNDg0MzggMzEyLjEzMjgxMiBDIDQxNy42OTE0MDYgMzEyLjc3MzQzOCA0MTcuMTk5MjE5IDMxMy4xNjQwNjIgNDE2LjY5MTQwNiAzMTMuMzAwNzgxIEwgNDE2LjA5NzY1NiAzMTMuNTAzOTA2IEwgNDE2LjA5NzY1NiAzMTQuNTAzOTA2IEwgNDQ0LjQ4NDM3NSAzMTQuNTAzOTA2IEMgNDQ4LjYwMTU2MiAzMTQuMzMyMDMxIDQ1Mi42MDE1NjIgMzEzLjQzNzUgNDU2LjM3ODkwNiAzMTEuODI0MjE5IEMgNDYwLjQ3NjU2MiAzMTAuMDk3NjU2IDQ2NC4xMzY3MTkgMzA3LjYyNSA0NjcuMjY5NTMxIDMwNC41MDc4MTIgQyA0NzAuNDAyMzQ0IDMwMS4zNzUgNDcyLjg1OTM3NSAyOTcuNzE0ODQ0IDQ3NC41ODU5MzggMjkzLjYxNzE4OCBDIDQ3Ni4zODI4MTIgMjg5LjM0NzY1NiA0NzcuMjk2ODc1IDI4NC44Nzg5MDYgNDc3LjI5Njg3NSAyODAuMjg1MTU2IEMgNDc3LjI5Njg3NSAyNzUuNjk1MzEyIDQ3Ni4zODI4MTIgMjcxLjE5MTQwNiA0NzQuNTg1OTM4IDI2Ni45Mzc1IEMgNDcyLjg1OTM3NSAyNjIuODM5ODQ0IDQ3MC4zODY3MTkgMjU5LjE3OTY4OCA0NjcuMjY5NTMxIDI1Ni4wNDY4NzUgWiBNIDQ2Ni4wNjY0MDYgMjgwLjMyMDMxMiBDIDQ2Ni4wNjY0MDYgMjg1LjY0MDYyNSA0NjUuMTgzNTk0IDI5MC42MjEwOTQgNDYzLjQ3NjU2MiAyOTUuMTA5Mzc1IEMgNDYxLjc0NjA5NCAyOTkuNjEzMjgxIDQ1OS4zNzUgMzAzLjQ0MTQwNiA0NTYuNDI5Njg4IDMwNi40OTIxODggQyA0NTMuNTQ2ODc1IDMwOS40NzI2NTYgNDQ4LjIxMDkzOCAzMTEuMDMxMjUgNDQ0LjQ1MzEyNSAzMTEuMDMxMjUgTCA0NDQuMDMxMjUgMzExLjAzMTI1IEMgNDQyLjMyMDMxMiAzMTEuMDYyNSA0MzUuODMyMDMxIDMxMS4wODIwMzEgNDMyLjIzODI4MSAzMTEuMDk3NjU2IEMgNDMwLjMwODU5NCAzMTEuMDk3NjU2IDQyOS41OTc2NTYgMzEwLjMwMDc4MSA0MjkuNDI5Njg4IDMwNy45ODA0NjkgTCA0MjkuNDI5Njg4IDI1Mi43MTA5MzggQyA0MjkuNTk3NjU2IDI1MC4zOTA2MjUgNDMwLjMyNDIxOSAyNDkuNTkzNzUgNDMyLjMyNDIxOSAyNDkuNTkzNzUgTCA0NDQuNDUzMTI1IDI0OS41OTM3NSBDIDQ0OC4xMjg5MDYgMjQ5LjU5Mzc1IDQ1My41NjY0MDYgMjUxLjE4NzUgNDU2LjQyOTY4OCAyNTQuMTMyODEyIEMgNDU5LjM5MDYyNSAyNTcuMTk5MjE5IDQ2MS43NjU2MjUgMjYxLjAyNzM0NCA0NjMuNDc2NTYyIDI2NS41MTU2MjUgQyA0NjUuMjAzMTI1IDI3MC4wMzkwNjIgNDY2LjA2NjQwNiAyNzUuMDE5NTMxIDQ2Ni4wNjY0MDYgMjgwLjMyMDMxMiAiLz48L2c+PC9zdmc+Cg==';
+const KIT_SHELL_TEXT = {
+  en: { menu: 'Menu', tools: 'Tools', here: 'This tool', lang: 'Language', news: "What's new", help: 'Help', lock: 'Lock',
+    close: 'Close the menu', noAccess: 'No access', nothing: 'Nothing new yet.', failed: 'Could not load. Try again later.',
+    helpText: 'Questions and answers for this tool are being prepared.',
+    helpHome: 'Questions and answers about the tools are being prepared.', home: 'All tools' },
+  ru: { menu: 'Меню', tools: 'Инструменты', here: 'Этот инструмент', lang: 'Язык', news: 'Что нового', help: 'Помощь', lock: 'Заблокировать',
+    close: 'Закрыть меню', noAccess: 'Нет доступа', nothing: 'Пока ничего нового.', failed: 'Не удалось загрузить. Попробуйте позже.',
+    helpText: 'Вопросы и ответы по этому инструменту готовятся.',
+    helpHome: 'Вопросы и ответы по инструментам готовятся.', home: 'Все инструменты' }
+};
+const KIT_MONTHS = {
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  ru: ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
+};
+
+const kitShell = { open: false, opts: null, wrap: null, panel: null, burger: null, lastKey: null, onKey: null, dlg: null };
+
+function kitShellT(lang) { return KIT_SHELL_TEXT[lang === 'ru' ? 'ru' : 'en']; }
+function kitShellEl(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.textContent = text;
+  return n;
+}
+function kitShellPick(v, lang) {
+  if (typeof v === 'string') return v;
+  if (!v || typeof v !== 'object') return '';
+  const l = lang === 'ru' ? 'ru' : 'en', o = l === 'ru' ? 'en' : 'ru';
+  return typeof v[l] === 'string' && v[l] ? v[l] : (typeof v[o] === 'string' ? v[o] : '');
+}
+
+function kitShellLink(a, href, beforeLeave) {
+  a.setAttribute('href', href);
+  a.addEventListener('click', e => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    const to = a.href;
+    kitShellClose(true);
+    if (typeof beforeLeave !== 'function') { location.assign(to); return; }
+    Promise.resolve(beforeLeave(to)).then(go => { if (go) location.assign(to); }, () => {});
+  });
+  return a;
+}
+function kitShellLock(o) {
+  kitShellClose(true);
+  const ask = typeof o.beforeLeave === 'function' ? o.beforeLeave() : true;
+  Promise.resolve(ask).then(go => { if (go && typeof o.onLock === 'function') o.onLock(); }, () => {});
+}
+
+function kitShellLangSwitch(o, lang, keyed) {
+  const t = kitShellT(lang);
+  const g = kitShellEl('span', 'kit-lang');
+  g.setAttribute('role', 'group');
+  g.setAttribute('aria-label', t.lang);
+  for (const l of ['en', 'ru']) {
+    const b = kitShellEl('button', 'kit-hbtn', l.toUpperCase());
+    b.type = 'button';
+    b.lang = l;
+    b.setAttribute('aria-pressed', l === lang ? 'true' : 'false');
+    if (keyed) b.setAttribute('data-kit-key', 'lang:' + l);
+    b.addEventListener('click', () => { if (l !== lang && typeof o.onLang === 'function') o.onLang(l); });
+    g.appendChild(b);
+  }
+  return g;
+}
+
+function kitShellWordmark(alt) {
+  if (KIT_WORDMARK.indexOf('__') === 0) {
+    const s = kitShellEl('span', 'kit-brand-word', 'Delardi');
+    s.setAttribute('aria-label', alt);
+    return s;
+  }
+  const img = document.createElement('img');
+  img.src = KIT_WORDMARK;
+  img.alt = alt;
+  return img;
+}
+
+function kitHeader(opts) {
+  const o = opts || {};
+  const lang = o.lang === 'ru' ? 'ru' : 'en', t = kitShellT(lang);
+  const mode = o.mode === 'signedout' || o.mode === 'client' ? o.mode : 'normal';
+  const head = kitShellEl('header', 'kit-head kit-bar' + (mode === 'client' ? ' kit-client' : ''));
+  const part = (n, name) => { n.setAttribute('data-part', name); head.appendChild(n); return n; };
+
+  let brand;
+  if (mode === 'client') {
+    brand = kitShellEl('span', 'kit-brand');
+    brand.appendChild(kitShellWordmark('Delardi'));
+  } else {
+    brand = kitShellEl('a', 'kit-brand');
+    brand.appendChild(kitShellWordmark('Delardi — ' + t.home));
+    kitShellLink(brand, o.tool ? '../' : './', o.beforeLeave);
+  }
+  part(brand, 'brand');
+  part(kitShellEl('span', 'kit-rule'), 'rule').setAttribute('aria-hidden', 'true');
+  const full = o.tool ? kitToolName(o.tool, lang, true) : kitShellPick(o.title, lang);
+  const short = o.tool ? kitToolName(o.tool, lang) : full;
+  const title = part(kitShellEl(mode === 'normal' && o.titleHref ? 'a' : 'span', 'kit-tool'), 'title');
+  if (mode === 'normal' && o.titleHref) title.setAttribute('href', o.titleHref);
+  title.appendChild(kitShellEl('span', 'kit-tool-full', full));
+  title.appendChild(kitShellEl('span', 'kit-tool-short', short));
+  title.title = full;
+  head.appendChild(kitShellEl('span', 'kit-spacer'));
+
+  if (mode === 'signedout' || mode === 'client') {
+    part(kitShellLangSwitch(o, lang, false), 'lang');
+    if (mode === 'client') {
+      const label = o.leaveClientLabel || '', short = o.leaveClientShort || '';
+      const leave = kitShellEl('button', 'kit-hbtn kit-leave' + (short ? ' kit-leave-has-short' : ''));
+      leave.type = 'button';
+      leave.appendChild(kitShellEl('span', 'kit-leave-text', label));
+      if (short) leave.appendChild(kitShellEl('span', 'kit-leave-short', short));
+      if (label) leave.setAttribute('aria-label', label);
+      leave.title = label;
+      leave.addEventListener('click', () => { if (typeof o.onLeaveClient === 'function') o.onLeaveClient(); });
+      part(leave, 'leave');
+    }
+    kitShell.opts = o;
+    kitShell.burger = null;
+    if (kitShell.open) kitShellClose(false);
+    return head;
+  }
+
+  const sw = typeof o.switches === 'function' ? o.switches() : null;
+  if (sw && sw.length) {
+    const box = kitShellEl('span', 'kit-sw');
+    sw.forEach(n => { if (n) box.appendChild(n); });
+    part(box, 'switches');
+  }
+  if (o.person) {
+    const who = kitShellEl('span', 'kit-staff', o.person);
+    who.title = o.person;
+    part(who, 'person');
+  }
+  const lock = kitShellEl('button', 'kit-hbtn kit-lock', t.lock);
+  lock.type = 'button';
+  lock.addEventListener('click', () => kitShellLock(kitShell.opts || o));
+  part(lock, 'lock');
+  const burger = kitShellEl('button', 'kit-hbtn kit-burger');
+  burger.type = 'button';
+  burger.setAttribute('aria-label', t.menu);
+  burger.setAttribute('aria-controls', 'kit-menu');
+  burger.setAttribute('aria-expanded', kitShell.open ? 'true' : 'false');
+  const bars = kitShellEl('span', 'menu-bars');
+  bars.setAttribute('aria-hidden', 'true');
+  burger.appendChild(bars);
+  burger.addEventListener('click', () => { if (kitShell.open) kitShellClose(true); else kitShellOpen(); });
+  part(burger, 'burger');
+
+  const had = kitShell.burger && kitShell.burger !== burger && document.activeElement === kitShell.burger;
+  if (had) queueMicrotask(() => { if (burger.isConnected && (!document.activeElement || document.activeElement === document.body)) burger.focus({ preventScroll: true }); });
+  kitShell.opts = o;
+  kitShell.burger = burger;
+  if (kitShell.open) kitShellFill();
+  return head;
+}
+
+function kitShellOpen() {
+  if (kitShell.open || !kitShell.opts) return;
+  const wrap = kitShellEl('div', 'kit-shell-menu');
+  wrap.id = 'kit-menu';
+  wrap.setAttribute('role', 'dialog');
+  wrap.setAttribute('aria-modal', 'true');
+  const scrim = kitShellEl('div', 'kit-shell-scrim');
+  scrim.addEventListener('click', () => kitShellClose(true));
+  const panel = kitShellEl('div', 'kit-shell-panel');
+  panel.addEventListener('click', e => {
+    const c = e.target && e.target.closest ? e.target.closest('[data-kit-key]') : null;
+    if (c && panel.contains(c)) kitShell.lastKey = c.getAttribute('data-kit-key');
+  }, true);
+  wrap.appendChild(scrim);
+  wrap.appendChild(panel);
+  kitShell.wrap = wrap;
+  kitShell.panel = panel;
+  kitShell.open = true;
+  kitShell.lastKey = null;
+  document.body.appendChild(wrap);
+  kitShellFill();
+  const close = panel.querySelector('[data-kit-key="close"]');
+  if (close) close.focus();
+  kitShell.onKey = e => {
+    if (!kitShell.open || document.querySelector('.kit-dlg-wrap')) return;
+    if (e.key === 'Escape') { e.preventDefault(); kitShellClose(true); return; }
+    if (e.key !== 'Tab') return;
+    const all = Array.from(panel.querySelectorAll('a[href], button, input, select, textarea, [tabindex]'))
+      .filter(n => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0);
+    if (!all.length) { e.preventDefault(); return; }
+    const a = all[0], z = all[all.length - 1], inside = panel.contains(document.activeElement);
+    if (e.shiftKey && (document.activeElement === a || !inside)) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && (document.activeElement === z || !inside)) { e.preventDefault(); a.focus(); }
+  };
+  document.addEventListener('keydown', kitShell.onKey);
+  if (kitShell.burger) kitShell.burger.setAttribute('aria-expanded', 'true');
+}
+
+function kitShellClose(refocus) {
+  if (!kitShell.open) return;
+  kitShell.open = false;
+  if (kitShell.onKey) document.removeEventListener('keydown', kitShell.onKey);
+  kitShell.onKey = null;
+  if (kitShell.wrap && kitShell.wrap.parentNode) kitShell.wrap.parentNode.removeChild(kitShell.wrap);
+  kitShell.wrap = null;
+  kitShell.panel = null;
+  kitShell.lastKey = null;
+  const b = kitShell.burger;
+  if (b) {
+    b.setAttribute('aria-expanded', 'false');
+    if (refocus && b.isConnected) b.focus();
+  }
+}
+
+function kitMenuClose() {
+  kitShellClose(false);
+  const d = kitShell.dlg;
+  kitShell.dlg = null;
+  if (d && d.el.isConnected) d.close(false);
+}
+
+function kitShellFill() {
+  const panel = kitShell.panel, o = kitShell.opts;
+  if (!panel || !o) return;
+  const lang = o.lang === 'ru' ? 'ru' : 'en', t = kitShellT(lang);
+  const act = document.activeElement;
+  const hadFocus = !!(act && panel.contains(act));
+  const keyOf = hadFocus ? act.getAttribute('data-kit-key') : null;
+  const key = keyOf || kitShell.lastKey;
+  const top = panel.scrollTop;
+  kitShell.wrap.setAttribute('aria-label', t.menu);
+  if (kitShell.wrap.lang !== lang) kitShell.wrap.lang = lang;
+
+  const parts = [];
+  const sec = (name, label) => {
+    const s = kitShellEl('div', 'kit-p-sec');
+    s.setAttribute('data-part', name);
+    if (label) s.appendChild(kitShellEl('div', 'kit-p-lbl', label));
+    parts.push(s);
+    return s;
+  };
+  const row = (tag, text, k) => {
+    const n = kitShellEl(tag, 'kit-p-row', text);
+    if (tag === 'button') n.type = 'button';
+    if (k) n.setAttribute('data-kit-key', k);
+    return n;
+  };
+
+  const head = kitShellEl('div', 'kit-p-head');
+  head.setAttribute('data-part', 'person');
+  const who = kitShellEl('div', 'kit-p-id');
+  who.appendChild(kitShellEl('div', 'kit-p-who', o.person || t.menu));
+  if (o.personNote) who.appendChild(kitShellEl('div', 'kit-p-note', o.personNote));
+  head.appendChild(who);
+  const close = kitShellEl('button', 'kit-hbtn kit-p-close', '\u00D7');
+  close.type = 'button';
+  close.setAttribute('aria-label', t.close);
+  close.setAttribute('data-kit-key', 'close');
+  close.addEventListener('click', () => kitShellClose(true));
+  head.appendChild(close);
+  parts.push(head);
+
+  const tools = sec('tools', t.tools);
+  const ul = kitShellEl('ul', 'kit-p-list');
+  const here = o.tool ? kitTool(o.tool) : null;
+  for (const tl of kitTools()) {
+    const isHere = !!here && here.id === tl.id;
+    const allowed = typeof kitHubAllowed !== 'function' || kitHubAllowed(tl.id);
+    if (!isHere && !allowed && tl.no_right === 'hide') continue;
+    const href = kitToolHref(tl.id, '', o.tool ? undefined : '');
+    const name = kitToolName(tl.id, lang);
     const li = document.createElement('li');
     let item;
     if (isHere) {
-      item = document.createElement('span');
+      item = kitShellEl('span', 'kit-p-item', name);
       item.setAttribute('aria-current', 'page');
-    } else if (!allowed) {
-      item = document.createElement('span');
+    } else if (!allowed || !href) {
+      item = kitShellEl('span', 'kit-p-item', name);
       item.setAttribute('aria-disabled', 'true');
-      item.title = ru ? 'Нет доступа' : 'No access';
+      item.title = t.noAccess;
+      const sr = kitShellEl('span', 'sr-only', ' — ' + t.noAccess);
+      item.appendChild(sr);
     } else {
-      item = document.createElement('a');
-      item.setAttribute('href', kitToolHref(t.id));
-      kitGuardLink(item, beforeLeave);
+      item = kitShellEl('a', 'kit-p-item', name);
+      item.setAttribute('data-kit-key', 'tool:' + tl.id);
+      kitShellLink(item, href, o.beforeLeave);
     }
-    item.textContent = kitToolName(t.id, ru ? 'ru' : 'en');
     li.appendChild(item);
-    list.appendChild(li);
+    ul.appendChild(li);
   }
-  function close(refocus) {
-    list.hidden = true;
-    btn.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('keydown', onKey);
-    document.removeEventListener('click', onDoc);
-    const i = kitOpenMenus.indexOf(close);
-    if (i >= 0) kitOpenMenus.splice(i, 1);
-    if (refocus === true && btn.isConnected) btn.focus();
+  tools.appendChild(ul);
+
+  const sections = Array.isArray(o.sections) ? o.sections.filter(s => s && s.href) : [];
+  if (sections.length) {
+    const s = sec('sections', t.here);
+    const list = kitShellEl('ul', 'kit-p-list');
+    sections.forEach((x, i) => {
+      const li = document.createElement('li');
+      const a = kitShellEl('a', 'kit-p-item', x.label);
+      a.setAttribute('data-kit-key', 'sec:' + i);
+      if (x.current) a.setAttribute('aria-current', 'page');
+      kitShellLink(a, x.href, o.beforeLeave);
+      li.appendChild(a);
+      list.appendChild(li);
+    });
+    s.appendChild(list);
   }
-  function open() {
-    list.hidden = false;
-    btn.setAttribute('aria-expanded', 'true');
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('click', onDoc);
-    kitOpenMenus.push(close);
+
+  const sw = typeof o.switches === 'function' ? o.switches() : null;
+  if (sw && sw.length) {
+    const s = sec('switches', null);
+    s.classList.add('kit-p-sw');
+    sw.forEach(n => { if (n) s.appendChild(n); });
+    Array.from(s.querySelectorAll('a[href], button, input, select, textarea')).forEach((n, i) => {
+      if (!n.hasAttribute('data-kit-key')) n.setAttribute('data-kit-key', 'sw:' + i);
+    });
+    Array.from(s.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
   }
-  function onKey(e) { if (e.key === 'Escape') close(true); }
-  function onDoc(e) { if (!wrap.contains(e.target)) close(); }
-  btn.addEventListener('click', e => { e.stopPropagation(); if (list.hidden) open(); else close(); });
-  list.addEventListener('click', e => { if (e.target.closest && e.target.closest('a')) close(); });
-  wrap.addEventListener('focusout', e => {
-    if (!list.hidden && e.relatedTarget && !wrap.contains(e.relatedTarget)) close();
+
+  const ls = sec('lang', t.lang);
+  const lsw = kitShellLangSwitch(o, lang, true);
+  lsw.classList.add('kit-p-lang');
+  ls.appendChild(lsw);
+
+  const rows = kitShellEl('div', 'kit-p-sec kit-p-rows');
+  const news = row('button', t.news, 'news');
+  news.setAttribute('data-part', 'news');
+  news.addEventListener('click', () => { kitShellClose(true); kitShell.dlg = kitShellNews(lang); });
+  const help = row('button', t.help, 'help');
+  help.setAttribute('data-part', 'help');
+  help.addEventListener('click', () => {
+    kitShellClose(true);
+    kitShell.dlg = kitDialog({ title: t.help, body: kitShellEl('p', 'kit-calm', o.tool ? t.helpText : t.helpHome), lang: lang });
   });
-  wrap.appendChild(btn);
-  wrap.appendChild(list);
-  return wrap;
+  rows.appendChild(news);
+  rows.appendChild(help);
+  parts.push(rows);
+
+  const ll = kitShellEl('div', 'kit-p-sec kit-p-end');
+  const lock = kitShellEl('button', 'kit-hbtn kit-p-lock', t.lock);
+  lock.type = 'button';
+  lock.setAttribute('data-part', 'lock');
+  lock.setAttribute('data-kit-key', 'lock');
+  lock.addEventListener('click', () => kitShellLock(o));
+  ll.appendChild(lock);
+  parts.push(ll);
+
+  panel.replaceChildren.apply(panel, parts);
+  panel.scrollTop = top;
+  if (key) {
+    const n = panel.querySelector('[data-kit-key="' + key.replace(/["\\]/g, '') + '"]');
+    if (n && n.getClientRects().length) n.focus({ preventScroll: true });
+    else if (hadFocus) close.focus({ preventScroll: true });
+  }
+  panel.scrollTop = top;
 }
 
-function kitPhoneMenu(items, lang, onClose) {
-  const ru = lang === 'ru';
-  const wrap = document.createElement('div');
-  wrap.className = 'head-menu';
-  wrap.id = 'head-menu';
-  wrap.setAttribute('role', 'dialog');
-  wrap.setAttribute('aria-modal', 'true');
-  wrap.setAttribute('aria-label', ru ? 'Меню' : 'Menu');
-  const scrim = document.createElement('div');
-  scrim.className = 'head-scrim';
-  scrim.addEventListener('click', () => onClose());
-  const panel = document.createElement('div');
-  panel.className = 'head-panel';
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'kit-hbtn head-close';
-  close.id = 'head-close';
-  close.setAttribute('aria-label', ru ? 'Закрыть меню' : 'Close the menu');
-  close.textContent = '\u00D7';
-  close.addEventListener('click', e => { e.stopPropagation(); onClose(); });
-  panel.appendChild(close);
-  const add = kid => {
-    if (kid === null || kid === undefined || kid === false) return;
-    if (Array.isArray(kid)) { kid.forEach(add); return; }
-    panel.appendChild(kid);
+function kitShellDate(v, lang) {
+  const d = new Date(v);
+  if (!v || isNaN(d.getTime())) return '';
+  return d.getDate() + ' ' + KIT_MONTHS[lang === 'ru' ? 'ru' : 'en'][d.getMonth()] + ' ' + d.getFullYear();
+}
+
+function kitNewsBody(items, lang) {
+  const t = kitShellT(lang);
+  const list = (Array.isArray(items) ? items : []).filter(n => n && typeof n === 'object')
+    .map(n => ({ at: new Date(n.published_at).getTime(), raw: n.published_at, head: kitShellPick(n.title, lang), text: kitShellPick(n.body, lang) }))
+    .filter(n => n.head.trim() || n.text.trim());
+  list.sort((a, b) => (isNaN(b.at) ? -Infinity : b.at) - (isNaN(a.at) ? -Infinity : a.at));
+  if (!list.length) return kitShellEl('p', 'kit-calm', t.nothing);
+  const box = kitShellEl('div', 'kit-news');
+  for (const n of list) {
+    const it = kitShellEl('article', 'kit-news-item');
+    it.appendChild(kitShellEl('h3', 'kit-news-title', n.head));
+    const date = kitShellDate(n.raw, lang);
+    if (date) it.appendChild(kitShellEl('p', 'kit-news-date', date));
+    if (n.text) it.appendChild(kitShellEl('p', 'kit-news-text', n.text));
+    box.appendChild(it);
+  }
+  return box;
+}
+
+function kitShellNews(lang) {
+  const t = kitShellT(lang);
+  const body = kitShellEl('div', 'kit-news-wrap');
+  body.setAttribute('aria-busy', 'true');
+  const d = kitDialog({ title: t.news, body: body, lang: lang });
+  const tokenNow = () => { try { const s = JSON.parse(localStorage.getItem('delardi_session') || 'null'); return s && s.token ? s.token : null; } catch (e) { return null; } };
+  const token = tokenNow();
+  const show = n => {
+    if (!d.el.isConnected) return;
+    if (tokenNow() !== token) { d.close(false); return; }
+    body.replaceChildren(n); body.removeAttribute('aria-busy');
   };
-  add(items);
-  wrap.appendChild(scrim);
-  wrap.appendChild(panel);
-  wrap.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { e.preventDefault(); onClose(); return; }
-    if (e.key !== 'Tab') return;
-    const all = Array.from(panel.querySelectorAll('a[href], button, input, select, textarea, [tabindex]'))
-      .filter(n => !n.disabled && n.getAttribute('tabindex') !== '-1' && n.getClientRects().length > 0);
-    if (!all.length) { e.preventDefault(); return; }
-    const first = all[0], last = all[all.length - 1];
-    const inside = panel.contains(document.activeElement);
-    if (e.shiftKey && (document.activeElement === first || !inside)) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && (document.activeElement === last || !inside)) { e.preventDefault(); first.focus(); }
-  });
-  requestAnimationFrame(() => { if (close.isConnected) close.focus(); });
-  return wrap;
+  const failed = () => show(kitShellEl('p', 'kit-calm', t.failed));
+  let call;
+  try { call = Promise.resolve(kitHubCall('news', { token: token })); } catch (e) { call = Promise.reject(e); }
+  call.then(r => {
+    if (r && r.status === 200 && r.data && Array.isArray(r.data.news)) show(kitNewsBody(r.data.news, lang));
+    else failed();
+  }, failed);
+  return d;
 }
 
 const SEASON_ART = {
@@ -1552,10 +1954,9 @@ function renderAll() {
   document.title = "Delardi " + toolName(true);
   if (S.locked) return;
   const r = route();
-  kitCloseMenus();
   const y = window.scrollY;
   app.innerHTML = "";
-  app.setAttribute("aria-hidden", "false"); app.inert = false;
+  if (!kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   const main = el("main", { id: "main" });
   app.append(...renderHeader(), main);
   ROUTES[r.name](main);

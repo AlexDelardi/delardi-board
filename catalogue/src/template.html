@@ -87,30 +87,23 @@ a { color: inherit; }
 .serif { font-family: var(--serif); }
 
 /* ------------------------------------------------------------------ header */
-.top { position: sticky; top: 0; z-index: 40; background: var(--header-bg); color: var(--header-ink);
-  padding-top: env(safe-area-inset-top); box-shadow: 0 1px 0 var(--gold-soft); }
-.top-row { display: flex; align-items: center; gap: 14px; padding: 13px 22px; max-width: 1320px; margin: 0 auto; }
-.brand { display: flex; align-items: center; gap: 15px; min-width: 0; min-height: 40px; text-decoration: none; color: inherit; }
-.brand .mark { height: 32px; width: auto; display: block; }
-.brand .brand-logo, .brand .words { display: flex; flex-direction: column; justify-content: center; min-height: 40px; color: inherit; text-decoration: none; }
-.brand .rule { width: 1px; height: 30px; background: var(--header-line); flex: none; }
-.brand .title { font-family: var(--serif); font-size: 18px; letter-spacing: .02em; white-space: nowrap; }
-.brand .sub { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--header-ink-2); margin-top: 1px; white-space: nowrap; }
-.spacer { flex: 1 1 auto; }
-.hbtn {
-  background: rgba(255,255,255,0.07); color: var(--header-ink); border: 1px solid var(--header-line);
-  border-radius: 8px; min-height: 38px; min-width: 38px; padding: 6px 11px; font-size: 13.5px;
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px; text-decoration: none; white-space: nowrap;
-}
-.hbtn:hover { background: rgba(255,255,255,0.14); }
-.hbtn svg { width: 17px; height: 17px; flex: none; }
-.hbtn .lbl-wide { display: none; }
-@media (min-width: 1100px) { .hbtn .lbl-wide { display: inline; } }
-.lang { display: inline-flex; border: 1px solid var(--header-line); border-radius: 8px; overflow: hidden; }
-.lang button { background: transparent; border: 0; color: var(--header-ink-2); padding: 6px 10px; min-height: 36px; font-size: 12.5px; letter-spacing: .06em; }
-.lang button[aria-pressed="true"] { color: var(--header-ink); background: rgba(255,255,255,0.12); }
+/* The top bar and the menu: the kit's own rules (ui/kit.css), put in by build.py. The kit's palette and tap size are
+   set on its own elements, so this page's --navy (the kit's navy-deep) stays as it is everywhere else. */
+.kit-head, .kit-shell-menu, .kit-dlg-wrap { --navy: #082966; --navy-deep: #001A4A; --slate: #5B6478; --sky: #8FA8CC; --mist: #D3DCE9; --card: #EEF1F7; --white: #FFFFFF; --alert: #8C2F2F; --tap: 44px; }
+.kit-head *, .kit-shell-menu *, .kit-dlg-wrap * { border-radius: 0; }
+/*__KIT_BAR_CSS__*/
+/* the bar and the client band under it stay pinned */
+.top { position: sticky; top: 0; z-index: 40; padding-top: env(safe-area-inset-top); background: #001A4A; }
+/* the switches: icons, spelled out in the menu and, from 1100 px, in the bar */
+.kit-hbtn svg { width: 18px; height: 18px; flex: none; }
+.kit-sw .sw-lbl, .kit-sw .sw-lbl-menu { display: none; }
+@media (min-width: 1100px) { .kit-sw .sw-lbl { display: inline; } }
+.kit-p-sw > .kit-hbtn { flex: 1 1 100%; justify-content: flex-start; }
+.kit-hbtn[aria-pressed="true"] { background: var(--navy); border-color: var(--sky); }
+.sel-badge { background: #FFFFFF; color: #001A4A; font-size: 12px; font-weight: 700; padding: 0 6px; line-height: 18px; min-width: 18px; text-align: center; }
 
 /* ---------------------------------------------------------------- layout */
+.spacer { flex: 1 1 auto; }
 main { max-width: 1320px; margin: 0 auto; padding: 18px 22px 80px; }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); margin: 2px 0 12px; }
 .crumbs a { text-decoration: none; color: var(--ink-2); }
@@ -383,7 +376,6 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 }
 
 /* ------------------------------------------------------------- the floor */
-.hbtn.on { background: var(--gold); color: #000B1C; border-color: var(--gold); }
 .client-band { background: var(--gold); color: #1B1406;
   display: flex; align-items: center; justify-content: center; gap: 14px; padding: 7px 16px; font-size: 13px; text-align: center; }
 .client-band .btn { height: 30px; background: rgba(255,255,255,.55); border-color: transparent; color: #1B1406; }
@@ -431,11 +423,8 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
   .cards { grid-template-columns: repeat(3, minmax(0,1fr)); }
 }
 @media (max-width: 720px) {
-  .top-row { padding: 10px 14px; gap: 8px; }
-  .brand .mark { height: 26px; }
-  .brand .rule, .brand .sub, .brand .words, .hide-phone { display: none; }
+  .hide-phone { display: none; }
   .phone-only { display: block; }
-  .brand .title { font-size: 16px; }
   main { padding: 12px 16px 70px; }
   .hero { padding: 18px 0 8px; }
   .hero h1 { font-size: 27px; }
@@ -455,76 +444,19 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
   .listbar .search input { font-size: 16px; }
   .sheet { top: auto; left: 0; width: 100%; max-height: 88vh; border-radius: 14px 14px 0 0; }
 }
-/* The tool switcher (ui/tools.js) on a header that is not yet the shared kit's: the same button and list as in the
-   other tools, with its own colours spelled out so it does not lean on this page's tokens. */
-.kit-tool-wrap { position: relative; display: inline-flex; }
-.kit-tool-wrap > .kit-hbtn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 16px; margin: 0; background: transparent; color: #FFFFFF; border: 1px solid rgba(143, 168, 204, .45); border-radius: 0; font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
-.kit-tool-wrap > .kit-hbtn:hover { border-color: #8FA8CC; }
-.kit-tool-wrap > .kit-hbtn:focus-visible { outline: 2px solid #8FA8CC; outline-offset: 2px; }
-.kit-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 200; min-width: 200px; margin: 0; padding: 0; list-style: none; background: #FFFFFF; color: #001A4A; border: 1px solid #D3DCE9; border-top: 2px solid #082966; border-radius: 0; box-shadow: none; text-align: left; }
-.kit-menu li { margin: 0; padding: 0; }
-.kit-menu a, .kit-menu span { display: flex; align-items: center; min-height: 44px; padding: 0 16px; color: #001A4A; text-decoration: none; font-size: 15px; line-height: 1.5; white-space: nowrap; }
-.kit-menu a:hover { background: #EEF1F7; }
-.kit-menu a:focus-visible { outline: 2px solid #082966; outline-offset: -2px; }
-.kit-menu [aria-current="page"] { font-weight: 700; color: #082966; background: #EEF1F7; }
-/* on a phone the switcher is a nine-dot button, so the header keeps its one row */
-@media (max-width: 599px) {
-  .top .kit-tool-wrap > .kit-hbtn { width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; font-size: 0; border-radius: 8px;
-    background-image: radial-gradient(circle, #FFFFFF 1.6px, transparent 1.9px); background-size: 7px 7px; background-position: center; background-repeat: space; background-clip: content-box; padding: 10px; }
-}
-@media (max-width: 599px) { .top-row .lang, .top-row .hbtn, .top .kit-tool-wrap { flex: 0 0 auto; } .top-row { gap: 6px; } .brand .mark { height: 22px; } }
-@media (max-width: 380px) { .top-row { gap: 5px; padding: 10px; } .brand .mark { height: 20px; } }
-
 /* ===========================================================================
    Guideline v2 (24 Nov 2026) — claude/Tools_Design_Guideline_v2.md
    One light look; breakpoints 599 / 900 / 1100; on a phone a slim navy row
    with a menu button; 44 px to tap on a touch screen; no text under 11 px.
    ========================================================================= */
-.hbtn .badge, .sel-btn .badge { background: #FFFFFF; color: var(--navy); border-radius: 9px; font-size: 11px; font-weight: 700; padding: 0 6px; line-height: 17px; min-width: 17px; text-align: center; }
-.sel-btn { position: relative; }
 @media (pointer: coarse) {
-  .hbtn, .lang button, .kit-tool-wrap > .kit-hbtn { min-height: 44px; min-width: 44px; }
   .btn, select.btn { height: 44px; }
   .btn.sm { height: 44px; }
   .chip, .pills .chip { min-height: 44px; }
   .linkbtn, .section-h a { min-height: 44px; display: inline-flex; align-items: center; }
   .crumbs a { padding: 12px 0; }
 }
-.menu-btn { padding: 0; width: 44px; height: 44px; }
-.menu-bars, .menu-bars::before, .menu-bars::after { display: block; width: 18px; height: 2px; background: #FFFFFF; border-radius: 1px; }
-.menu-bars { position: relative; }
-.menu-bars::before, .menu-bars::after { content: ""; position: absolute; left: 0; }
-.menu-bars::before { top: -6px; } .menu-bars::after { top: 6px; }
-/* the same side panel as the kit's (ui/kit.css): this page carries its own header styles */
-.head-menu { position: fixed; inset: 0; z-index: 90; }
-.head-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
-.head-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(320px, 86vw); display: flex; flex-direction: column; align-items: stretch; gap: 16px; padding: 76px 16px 24px; overflow-y: auto; background: #001A4A; color: #FFFFFF; border-left: 1px solid rgba(143, 168, 204, .45); animation: head-panel-in .16s ease-out; }
-@keyframes head-panel-in { from { transform: translateX(100%); } to { transform: none; } }
-@media (prefers-reduced-motion: reduce) { .head-panel { animation: none; } }
-.head-panel :focus-visible { outline: 2px solid #8FA8CC; outline-offset: 2px; }
-.head-panel .head-close { position: absolute; top: 16px; right: 16px; width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 24px; line-height: 1; }
-.head-panel .kit-staff { position: absolute; top: 16px; left: 16px; right: 72px; max-width: none; min-height: 44px; display: flex; align-items: center; font-size: 15px; font-weight: 700; white-space: normal; }
-/* the tools are a plain list here: no second tap */
-.head-panel .kit-tool-wrap { display: block; position: static; }
-.head-panel .kit-tool-wrap > button { display: none; }
-.head-panel .kit-menu, .head-panel .kit-menu[hidden] { display: block; position: static; min-width: 0; margin: 0; background: transparent; color: #FFFFFF; border: 0; border-top: 1px solid rgba(143, 168, 204, .45); }
-.head-panel .kit-menu li { border-bottom: 1px solid rgba(143, 168, 204, .45); }
-.head-panel .kit-menu a, .head-panel .kit-menu span { min-height: 48px; padding: 0 4px; color: #FFFFFF; background: transparent; }
-.head-panel .kit-menu a:hover { background: #082966; }
-.head-panel .kit-menu [aria-current="page"] { color: #8FA8CC; background: transparent; font-weight: 700; }
-.head-panel .kit-menu :focus-visible { outline-color: #8FA8CC; }
-.head-panel > .kit-hbtn:not(.head-close), .head-panel > .hbtn { width: 100%; justify-content: center; }
-.head-panel .head-close { background: transparent; color: #FFFFFF; border: 1px solid rgba(143, 168, 204, .45); cursor: pointer; }
-.head-panel .hbtn { min-height: 44px; padding: 6px 14px; font-size: 14px; gap: 8px; }
-.head-panel .hbtn .lbl-wide { display: inline; }
-.head-panel .lang { display: flex; }
-.head-panel .lang button { flex: 1 1 0; min-height: 44px; font-size: 13px; }
 @media (max-width: 599px) {
-  .top-row { padding: 8px 12px; gap: 8px; }
-  .brand { gap: 10px; }
-  .brand .words { display: block; }
-  .brand .title { font-size: 16px; }
-  .top-row .hbtn { min-height: 44px; min-width: 44px; }
   main { padding: 12px 12px 70px; }
   .entry .k { font-size: 11px; }
 }
