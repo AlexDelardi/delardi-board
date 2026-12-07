@@ -3969,7 +3969,8 @@ function viewInPlace(href) {
   if (!href) return true;
   let u;
   try { u = new URL(href, location.href); } catch (e) { return true; }
-  if (u.origin !== location.origin || u.pathname !== location.pathname) return true;
+  const dir = (p) => p.replace(/index\.html$/, "");
+  if (u.origin !== location.origin || dir(u.pathname) !== dir(location.pathname)) return true;
   const v = u.searchParams.get("view") || "clients";
   if (!VIEWS.includes(v)) return true;
   setView(v);

@@ -224,7 +224,8 @@ function viewInPlace(href) {
   if (!href) return true;
   let u;
   try { u = new URL(href, location.href); } catch (e) { return true; }
-  if (u.origin !== location.origin || u.pathname !== location.pathname) return true;
+  const dir = (p) => p.replace(/index\.html$/, "");   // the page opened as crm/index.html is the same page as crm/
+  if (u.origin !== location.origin || dir(u.pathname) !== dir(location.pathname)) return true;
   const v = u.searchParams.get("view") || "clients";
   if (!VIEWS.includes(v)) return true;
   setView(v);

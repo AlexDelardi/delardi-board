@@ -840,8 +840,13 @@ const measure = (page, scope) => page.evaluate((scope) => {
       && (await page.getAttribute('.view-tab[data-view="insights"]', "aria-current")) === "page");
     await openMenu(page);
     check("menu: and is marked next time", (await secs()) === "All clients,Cockpit,Insights*", await secs());
+    // opened as crm/index.html, the sections ("./") are still this page: shown in place
+    await page.evaluate(() => history.replaceState(history.state, "", location.pathname + "index.html" + location.search));
     await page.click("#kit-menu [data-part=sections] a >> text=All clients");
     await settled(page);
+    check("menu: opened as crm/index.html, a section is still shown in place", await page.evaluate(() => window.__same === 1 && S.view === "clients" && /\/crm\/index\.html$/.test(location.pathname)),
+      await page.evaluate(() => ({ same: window.__same, view: typeof S === "undefined" ? null : S.view, url: location.href })));
+    await page.evaluate(() => history.replaceState(history.state, "", location.pathname.replace(/index\.html$/, "") + location.search));
     await page.setViewportSize({ width: 768, height: 1024 }); await page.waitForTimeout(150);
     check("bar 768: wordmark, rule, full name, the amounts switch, Lock, burger", (await barParts(page)) === "brand,rule,title,switches,lock,burger", await barParts(page));
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(150);
