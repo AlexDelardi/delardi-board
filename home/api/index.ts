@@ -12,6 +12,7 @@
 //   4. "lock" ends the session everywhere.
 //   5. "touch" keeps the session alive (the page sends it while the person is working).
 //   6. "seen" says which announcements the person has read (news_seen).
+//   7. "news" lists the person's recent announcements, seen or not (news_recent), for the "What's new" dialog.
 //
 // The tools come from the database's tool table (hub_registry), which the sign-in and "me" answers carry as `registry`;
 // "open" accepts a tool's id or any of its old labels. The sign-in answer also carries `news`, the announcements the
@@ -380,6 +381,17 @@ async function handle(req: Request, body: Record<string, unknown>) {
     }
     if (ids.length) await rpc("news_seen", { p_name: s.name, p_ids: ids });
     return { ok: true };
+  }
+
+  // The recent announcements, newest first, each marked seen or not. If the database cannot answer, none.
+  if (action === "news") {
+    try {
+      const n = await rpc("news_recent", { p_name: s.name });
+      return { news: Array.isArray(n) ? n : [] };
+    } catch {
+      console.error("hub-api: news_recent failed; answering without announcements");
+      return { news: [] };
+    }
   }
 
   throw new HttpErr(400, `Unknown action: ${action}`);

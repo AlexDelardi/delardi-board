@@ -13,7 +13,7 @@ const REGISTRY = [["registry", ["sales"], "Cash Registry"], ["inventory", ["stoc
   .map(([id, aliases, en]) => ({ id, aliases, name: { en, ru: en }, short: { en: id, ru: id }, desc: { en: "d", ru: "d" }, art: "a", no_right: { en: "n", ru: "n" } }));
 function world() {
   const w = { users: [{ name: "Zz Boss", hash: sha("boss-code"), active: true }, { name: "Zz Rep", hash: sha("rep-code"), active: true }, { name: "Zz Gone", hash: sha("gone-code"), active: false }],
-    tools: { "Zz Boss": ALL, "Zz Rep": Object.assign({}, ALL, { stock: false, perf: false, access: false }) }, sessions: [], rpc: [], handler: null, asked: [], reqs: [], gate: null, check: null, records: [], tries: [], calls: 0, devices: new Set(), unread: {}, unreadFail: false, newDevice: null, registryFail: false, news: [], newsFail: false, seen: [] };
+    tools: { "Zz Boss": ALL, "Zz Rep": Object.assign({}, ALL, { stock: false, perf: false, access: false }) }, sessions: [], rpc: [], handler: null, asked: [], reqs: [], gate: null, check: null, records: [], tries: [], calls: 0, devices: new Set(), unread: {}, unreadFail: false, newDevice: null, registryFail: false, news: [], newsFail: false, recent: [], recentFail: false, seen: [] };
   const res = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => (body === undefined ? "" : JSON.stringify(body)) });
   w.fetch = async (url, init = {}) => {
     const u = new URL(url), p = u.pathname.replace("/rest/v1/", ""), q = u.searchParams, body = init.body ? JSON.parse(init.body) : null;
@@ -24,6 +24,7 @@ function world() {
     // the tool table and the announcements (database functions hub_registry, news_unseen, news_seen)
     if (p === "rpc/hub_registry") { w.rpc.push({ fn: "hub_registry", args: body }); if (w.registryFail) return res(500, { message: "boom" }); return res(200, REGISTRY); }
     if (p === "rpc/news_unseen") { w.rpc.push({ fn: "news_unseen", args: body }); if (w.newsFail) return res(500, { message: "boom" }); return res(200, w.news); }
+    if (p === "rpc/news_recent") { w.rpc.push({ fn: "news_recent", args: body }); if (w.recentFail) return res(500, { message: "boom" }); return res(200, w.recent); }
     if (p === "rpc/news_seen") { w.rpc.push({ fn: "news_seen", args: body }); w.seen.push(body); return res(200, body.p_ids.length); }
     // the three database rules of the sign-in plan; w.gate / w.check force an answer, otherwise they work from the world
     if (p === "rpc/ses_check") {
@@ -390,6 +391,20 @@ function world() {
   check("seen: an unknown token -> 401", st === 401 && w.seen.length === 0, d);
   [st, d] = await w.post({ action: "seen", ids: ["x"] });
   check("seen: no session and bad ids -> 401", st === 401, d);
+  // news: the recent list
+  { const list = [{ id: 9, published_at: "2026-12-02T00:00:00Z", title: { en: "Zz a", ru: "Zz а" }, body: { en: "b", ru: "б" }, seen: true }];
+    w.recent = list; w.rpc.length = 0;
+    [st, d] = await w.post({ action: "news", token: rtk });
+    check("news: with a session returns the list for the session's person", st === 200 && JSON.stringify(d.news) === JSON.stringify(list) && w.rpc.some((r) => r.fn === "news_recent" && r.args.p_name === "Zz Boss"), [st, d]);
+    w.rpc.length = 0;
+    [st, d] = await w.post({ action: "news" });
+    check("news: no session -> 401, nothing read", st === 401 && !w.rpc.some((r) => r.fn === "news_recent"), [st, d]);
+    [st, d] = await w.post({ action: "news", token: "x".repeat(64) });
+    check("news: an unknown token -> 401", st === 401, [st, d]);
+    w.recentFail = true;
+    [st, d] = await w.post({ action: "news", token: rtk });
+    check("news: a failing read -> 200 with an empty list", st === 200 && Array.isArray(d.news) && d.news.length === 0, [st, d]);
+    w.recentFail = false; }
   // failures
   w = world(); w.registryFail = true;
   [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
