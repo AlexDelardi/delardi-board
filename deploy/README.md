@@ -7,8 +7,11 @@ Deploys one edge function from this repository to Supabase, so what runs is what
 py deploy/deploy.py --list
 py deploy/deploy.py <name> --dry-run     # shows what it would copy and run, runs nothing
 py deploy/deploy.py <name>               # deploys; refuses unless HEAD is main and the sources are committed
+py deploy/deploy.py <name> --yes         # the same, and answers the Supabase CLI's "Deploy 1 Function?" question itself
 py deploy/deploy.py --download <name> <folder>   # fetches the live function, to compare before a first deploy
 ```
+
+The Supabase CLI asks to confirm every live deploy and refuses a run it cannot ask (an assistant's, a script's). Run by hand, answer `y`. `--yes` passes the answer on; it is given only when the owner has said yes to that deploy, and it skips none of the git checks.
 
 The Supabase CLI must be installed and logged in on the machine that runs it. `--force` skips the git checks.
 Python 3 standard library only. No key is ever stored here.

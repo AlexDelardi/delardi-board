@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deploy one edge function from this repository with the Supabase CLI.
 
-  py deploy/deploy.py <name> [--dry-run] [--force]
+  py deploy/deploy.py <name> [--dry-run] [--force] [--yes]
   py deploy/deploy.py --list
   py deploy/deploy.py --download <name> <folder>
 
@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "functions.json")
 
 
-KNOWN_FLAGS = {"--dry-run", "--force", "--list", "--download"}
+KNOWN_FLAGS = {"--dry-run", "--force", "--list", "--download", "--yes"}
 
 
 class DeployError(Exception):
@@ -67,9 +67,13 @@ def build_tree(root, name, files, tmp):
         shutil.copyfile(os.path.join(root, src), target)
 
 
-def deploy_command(name, workdir="."):
-    return ["supabase", "functions", "deploy", name, "--project-ref", PROJECT_REF, "--no-verify-jwt", "--use-api",
-            "--workdir", workdir]
+def deploy_command(name, workdir=".", yes=False):
+    """The Supabase CLI asks to confirm a live deploy. Without --yes the question is left to the person at the keyboard;
+    with --yes (given only on the owner's say-so for this deploy) it is answered here, so a run that cannot be asked
+    (an assistant's, a script's) goes through instead of being refused."""
+    cmd = ["supabase", "functions", "deploy", name, "--project-ref", PROJECT_REF, "--no-verify-jwt", "--use-api",
+           "--workdir", workdir]
+    return cmd + ["--yes"] if yes else cmd
 
 
 def download_command(name):
@@ -142,12 +146,13 @@ def main(argv, runner=real_runner, git=real_git, root=ROOT, map_path=None, tmp_p
             print("run in %s: %s" % (folder, " ".join(cmd)))
             return runner(cmd, folder)
         if len(rest) != 1:
-            raise DeployError("usage: deploy.py <name> [--dry-run] [--force] | --list | --download <name> <folder>")
+            raise DeployError("usage: deploy.py <name> [--dry-run] [--force] [--yes] | --list | --download <name> <folder>")
         name = rest[0]
         files = sources_for(fmap, name)
         check_sources(root, files)
         dry = "--dry-run" in flags
-        cmd = deploy_command(name, "<tmp>")
+        yes = "--yes" in flags
+        cmd = deploy_command(name, "<tmp>", yes)
         if dry:
             try:
                 check_git(git, root, files, "--force" in flags)
@@ -162,7 +167,7 @@ def main(argv, runner=real_runner, git=real_git, root=ROOT, map_path=None, tmp_p
         tmp = tempfile.mkdtemp(prefix="delardi-deploy-", dir=tmp_parent)
         try:
             build_tree(root, name, files, tmp)
-            cmd = deploy_command(name, tmp)
+            cmd = deploy_command(name, tmp, yes)
             print("run in %s: %s" % (tmp, " ".join(cmd)))
             code = runner(cmd, tmp)
             print("result: exit code %s" % code)
