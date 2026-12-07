@@ -511,7 +511,7 @@ function renderAll() {
   if (S.locked && !S.facets) return;               // nothing behind the gate before a passcode
   const r = route();
   app.innerHTML = "";
-  if (!S.locked) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
+  if (!S.locked && !kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   const main = el("main", { id: "main" });
   app.append(...[].concat(renderHeader()), main);
   ROUTES[r.name](main, r.arg);

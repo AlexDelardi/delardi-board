@@ -539,7 +539,7 @@ function render() {
   const app = $("#app");
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
-  app.setAttribute("aria-hidden", S.locked ? "true" : "false");
+  if (S.locked || !kitDlgOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");   // an open kit dialog keeps it hidden
   // the kit's bar, and under it the client band; pinned together
   app.appendChild(el("div", { class: "top" }, [renderHeader(), clientBand()]));
   document.documentElement.classList.toggle("client", !!S.client && !S.locked);

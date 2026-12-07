@@ -1739,7 +1739,7 @@ function renderAll() {
   document.title = "Delardi " + toolName(true);
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
-  app.setAttribute("aria-hidden", S.locked ? "true" : "false");
+  if (S.locked || !kitDlgOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");   // an open kit dialog keeps it hidden
   const phone = isPhone();
   // The kit's bar on every size; under it the views as tabs, except on a phone, where they live in the menus.
   const header = (extra) => el("div", { class: "top" }, [renderHeader(), phone ? null : renderViews(), ...(extra || [])]);

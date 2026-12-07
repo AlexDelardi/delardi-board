@@ -835,7 +835,7 @@ function renderAll() {
   const r = route();
   const y = window.scrollY;
   app.innerHTML = "";
-  app.setAttribute("aria-hidden", "false"); app.inert = false;
+  if (!kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }   // an open kit dialog keeps the page inert
   const main = el("main", { id: "main" });
   app.append(...renderHeader(), main);
   ROUTES[r.name](main);

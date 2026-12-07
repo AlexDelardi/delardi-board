@@ -1131,7 +1131,7 @@ function render() {
   const app = $("#app");
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
-  app.setAttribute("aria-hidden", S.locked ? "true" : "false");
+  if (S.locked || !kitDlgOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");
   app.appendChild(el("div", { class: "top" }, [renderHeader(), clientBand()]));
   document.documentElement.classList.toggle("client", !!S.client && !S.locked);
   const main = el("main", { id: "main" });
@@ -2156,6 +2156,7 @@ function kitGuardLink(a, beforeLeave) {
 
 let kitDlgCurrent = null;
 let kitDlgCount = 0;
+function kitDlgOpen() { return !!kitDlgCurrent; }
 
 function kitDialog(opts) {
   const o = opts || {};

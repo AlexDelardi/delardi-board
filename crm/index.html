@@ -3231,6 +3231,7 @@ function kitGuardLink(a, beforeLeave) {
 
 let kitDlgCurrent = null;
 let kitDlgCount = 0;
+function kitDlgOpen() { return !!kitDlgCurrent; }
 
 function kitDialog(opts) {
   const o = opts || {};
@@ -7757,7 +7758,7 @@ function renderAll() {
   document.title = "Delardi " + toolName(true);
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
-  app.setAttribute("aria-hidden", S.locked ? "true" : "false");
+  if (S.locked || !kitDlgOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");
   const phone = isPhone();
   const header = (extra) => el("div", { class: "top" }, [renderHeader(), phone ? null : renderViews(), ...(extra || [])]);
   if (S.view === "insights" && !S.locked) {

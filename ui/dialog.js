@@ -8,6 +8,9 @@
 // false. With no actions given there is one primary "Close"; an empty list gives none.
 let kitDlgCurrent = null;
 let kitDlgCount = 0;
+// Whether a dialog is open: a tool that redraws its page while one is (a timed refresh, a language change) leaves the
+// page's inert and aria-hidden as the dialog set them.
+function kitDlgOpen() { return !!kitDlgCurrent; }
 
 function kitDialog(opts) {
   const o = opts || {};

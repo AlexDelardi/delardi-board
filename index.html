@@ -564,6 +564,7 @@ function kitGuardLink(a, beforeLeave) {
 
 let kitDlgCurrent = null;
 let kitDlgCount = 0;
+function kitDlgOpen() { return !!kitDlgCurrent; }
 
 function kitDialog(opts) {
   const o = opts || {};

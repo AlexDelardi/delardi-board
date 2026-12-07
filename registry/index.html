@@ -1303,6 +1303,7 @@ function kitGuardLink(a, beforeLeave) {
 
 let kitDlgCurrent = null;
 let kitDlgCount = 0;
+function kitDlgOpen() { return !!kitDlgCurrent; }
 
 function kitDialog(opts) {
   const o = opts || {};
@@ -3615,7 +3616,7 @@ function renderAll() {
   if (S.locked && !S.ref) return;
   const r = route();
   app.innerHTML = "";
-  if (!S.locked) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
+  if (!S.locked && !kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   const main = el("main", { id: "main" });
   app.append(renderHeader(), main);
   ROUTES[r.name](main, r.arg);

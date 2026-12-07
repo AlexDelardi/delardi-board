@@ -675,6 +675,15 @@ async function shot(page, name) {
     }));
     check("dates: fmtTime is pinned to Tashkent (20:30Z → 17 Nov 01:30)", await page.evaluate(() =>
       fmtDate("2026-11-16T20:30:00Z") === "17 Nov 2026" && fmtTime("2026-11-16T20:30:00Z") === "01:30"));
+    // a redraw while a kit dialog is open (Help) leaves the page behind it inert
+    await page.click("#kit-menu [data-part=help]"); await page.waitForSelector(".kit-dlg-wrap");
+    await page.evaluate(() => renderAll());
+    const behind = await page.evaluate(() => ({ inert: $("#app").inert, hidden: $("#app").getAttribute("aria-hidden"), dlg: document.querySelectorAll(".kit-dlg-wrap").length }));
+    check("kit dialog: a redraw while Help is open keeps the page behind it inert", behind.inert === true && behind.hidden === "true" && behind.dlg === 1, behind);
+    await page.keyboard.press("Escape"); await page.waitForSelector(".kit-dlg-wrap", { state: "detached" });
+    const after = await page.evaluate(() => ({ inert: $("#app").inert, hidden: $("#app").getAttribute("aria-hidden") }));
+    check("kit dialog: closed, the page is usable again", after.inert === false && after.hidden !== "true", after);
+    await openMenu(page);
     await page.evaluate(() => lockDown());
     await handedOver(page);
     check("kit: lock closes the menu and takes it out of the page", await page.evaluate(() => !document.querySelector("#kit-menu") && kitShell.open === false));
