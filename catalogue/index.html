@@ -1025,7 +1025,9 @@ const go = (hash) => { if (location.hash === hash) route(); else location.hash =
 window.addEventListener("hashchange", () => {
   if (S.curView === "list" && S.list) S.list.scrollY = window.scrollY;
   S.histDepth = (S.histDepth || 0) + 1;
-  S.layerPushed = false; closeAllLayers(); route();
+  S.layerPushed = false; closeAllLayers();
+  if (clientMark() && !(history.state && history.state.catClient)) { try { history.replaceState(clientMark(), "", location.href); } catch (e) { } }
+  route();
 });
 function goBack(fallbackHash) {
   if (S.histDepth > 0) { try { history.back(); return; } catch (e) { } }
@@ -3196,10 +3198,25 @@ function clientButton() {
     [svg(["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"]), el("span", { class: "sw-lbl", text: tr("Show to a client") })]);
 }
 function setClient(on) {
+  const was = !!S.client;
   S.client = !!on;
   store(CLIENT_KEY, S.client ? "1" : null);
+  if (S.client && !was) {
+    S.histDepth = 0;
+    try {
+      if (S.layerPushed) { S.layerPushed = false; history.replaceState({ catClient: 1, guard: 1 }, "", location.href); }
+      else history.pushState({ catClient: 1, guard: 1 }, "", location.href);
+    } catch (e) { }
+  }
+  const onGuard = !S.client && was && !S.layerPushed && history.state && history.state.guard;
   closeAllLayers();
   render();
+  if (onGuard) { try { history.back(); } catch (e) { } }
+}
+const clientMark = () => (S.client && !S.locked ? { catClient: 1 } : null);
+function clientHold() {
+  if (!S.client || S.locked || (history.state && history.state.catClient)) return;
+  try { history.pushState({ catClient: 1, guard: 1 }, "", location.href); } catch (e) { }
 }
 function clientBand() {
   if (!S.client || S.locked) return null;
@@ -3211,12 +3228,12 @@ function clientBand() {
 
 function layerOpened() {
   if (S.layerPushed) return;
-  try { history.pushState({ catLayer: 1 }, "", location.href); S.layerPushed = true; } catch (e) { }
+  try { history.pushState({ catLayer: 1, ...clientMark() }, "", location.href); S.layerPushed = true; } catch (e) { }
 }
 function layerClosed(navHash) {
   if (S.layerPushed) {
     S.layerPushed = false;
-    if (navHash) { try { history.replaceState(null, "", navHash); } catch (e) { } route(); }
+    if (navHash) { try { history.replaceState(clientMark(), "", navHash); } catch (e) { } route(); }
     else history.back();
   } else if (navHash) go(navHash);
 }
@@ -3231,9 +3248,8 @@ function syncSticky() {
 }
 window.addEventListener("resize", syncSticky);
 window.addEventListener("popstate", () => {
-  if (!S.layerPushed) return;
-  S.layerPushed = false;
-  closeAllLayers();
+  if (S.layerPushed) { S.layerPushed = false; closeAllLayers(); return; }
+  clientHold();
 });
 
 function reportButton() {
@@ -3838,7 +3854,7 @@ S.cart = cartLoad();
       if (e.status) { S.session = null; store(SESSION_KEY, null); } else S.offlineBoot = true;
     }
   }
-  if (S.locked) render(); else { activeNow(); route(); }
+  if (S.locked) render(); else { activeNow(); clientHold(); route(); }
 })();
 </script>
 </body>

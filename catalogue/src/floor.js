@@ -59,11 +59,32 @@ function clientButton() {
   return el("button", { class: "kit-hbtn", type: "button", title: tr("Show to a client"), "aria-label": tr("Show to a client"), onclick: () => setClient(true) },
     [svg(["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"]), el("span", { class: "sw-lbl", text: tr("Show to a client") })]);
 }
+// Client view holds the browser's Back (clientHold): it must not take the client out of the catalogue to the home page,
+// another tool or the menu. Turning it on adds one step to the history, a guard, at the same address (a panel's own
+// step, if one is open, becomes the guard); a Back that lands on a step from before client view puts a guard back.
+// Steps taken inside client view are marked as its own, so Back still walks through them. Leaving at once takes the
+// guard back off; after steps inside client view it stays as one more step at the same address, which Back passes.
 function setClient(on) {
+  const was = !!S.client;
   S.client = !!on;
   store(CLIENT_KEY, S.client ? "1" : null);
+  if (S.client && !was) {
+    S.histDepth = 0;   // the model page's Back button must not step back past the guard
+    try {
+      if (S.layerPushed) { S.layerPushed = false; history.replaceState({ catClient: 1, guard: 1 }, "", location.href); }
+      else history.pushState({ catClient: 1, guard: 1 }, "", location.href);
+    } catch (e) { /* ignore */ }
+  }
+  const onGuard = !S.client && was && !S.layerPushed && history.state && history.state.guard;
   closeAllLayers();
   render();
+  if (onGuard) { try { history.back(); } catch (e) { /* ignore */ } }
+}
+// A step of the history is client view's own when it was made in it.
+const clientMark = () => (S.client && !S.locked ? { catClient: 1 } : null);
+function clientHold() {
+  if (!S.client || S.locked || (history.state && history.state.catClient)) return;
+  try { history.pushState({ catClient: 1, guard: 1 }, "", location.href); } catch (e) { /* ignore */ }
 }
 function clientBand() {
   if (!S.client || S.locked) return null;
@@ -78,12 +99,12 @@ function clientBand() {
 // closes the panel instead of leaving the page.
 function layerOpened() {
   if (S.layerPushed) return;
-  try { history.pushState({ catLayer: 1 }, "", location.href); S.layerPushed = true; } catch (e) { /* ignore */ }
+  try { history.pushState({ catLayer: 1, ...clientMark() }, "", location.href); S.layerPushed = true; } catch (e) { /* ignore */ }
 }
 function layerClosed(navHash) {
   if (S.layerPushed) {
     S.layerPushed = false;
-    if (navHash) { try { history.replaceState(null, "", navHash); } catch (e) { /* ignore */ } route(); }
+    if (navHash) { try { history.replaceState(clientMark(), "", navHash); } catch (e) { /* ignore */ } route(); }
     else history.back();
   } else if (navHash) go(navHash);
 }
@@ -99,9 +120,8 @@ function syncSticky() {
 }
 window.addEventListener("resize", syncSticky);
 window.addEventListener("popstate", () => {
-  if (!S.layerPushed) return;               // our own history.back(), or an ordinary step back
-  S.layerPushed = false;
-  closeAllLayers();
+  if (S.layerPushed) { S.layerPushed = false; closeAllLayers(); return; }
+  clientHold();                             // else our own history.back(), or an ordinary step back
 });
 
 /* ------------------------------------------------------- report an error */

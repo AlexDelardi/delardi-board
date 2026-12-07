@@ -422,7 +422,9 @@ const go = (hash) => { if (location.hash === hash) route(); else location.hash =
 window.addEventListener("hashchange", () => {
   if (S.curView === "list" && S.list) S.list.scrollY = window.scrollY;
   S.histDepth = (S.histDepth || 0) + 1;
-  S.layerPushed = false; closeAllLayers(); route();
+  S.layerPushed = false; closeAllLayers();
+  if (clientMark() && !(history.state && history.state.catClient)) { try { history.replaceState(clientMark(), "", location.href); } catch (e) { /* ignore */ } }
+  route();
 });
 // The model page's Back button: step back through the in-app history when there is
 // any (so the list comes back exactly as it was), otherwise fall back to a sensible list.
@@ -1386,5 +1388,5 @@ function renderSheetV2() {
       if (e.status) { S.session = null; store(SESSION_KEY, null); } else S.offlineBoot = true;
     }
   }
-  if (S.locked) render(); else { activeNow(); route(); }
+  if (S.locked) render(); else { activeNow(); clientHold(); route(); }
 })();

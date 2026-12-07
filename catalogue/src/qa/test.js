@@ -1044,6 +1044,56 @@ async function openMenu(page) {
     ok(errors.length === 0, "bar: no script errors", errors);
     await ctx.close();
   }
+  // ------------------------------------------- client view: the browser's Back stays in the catalogue's client view
+  {
+    const HOME = new URL("../", PAGE).href;
+    const { ctx, page, errors } = await open(browser, { viewport: { width: 390, height: 844 } });
+    await ctx.route(HOME, (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<!DOCTYPE html><title>home</title><p id=home>the tools</p>" }));
+    await unlock(page); await page.waitForSelector(".cards .card");
+    // the reviewer's way: the home page, the catalogue, the selection, client view from the menu
+    const fresh = async () => {
+      await page.goto(HOME); await page.waitForSelector("#home");
+      await page.goto(PAGE + "#/"); await page.waitForSelector(".cards .card");
+      await page.evaluate(() => { location.hash = "#/selection"; }); await page.waitForFunction(() => document.querySelector(".sel-empty, .sel-row"));
+      await openMenu(page);
+      await page.click("#kit-menu [data-part=switches] [aria-label='Show to a client']"); await settle(page);
+    };
+    const back = async () => { await page.evaluate(() => history.back()); await page.waitForTimeout(350); };
+    const where = () => page.evaluate(() => typeof S === "undefined" ? { home: true, url: location.href }
+      : { url: location.href, client: !!S.client, band: !!document.querySelector(".client-band"), menu: document.querySelectorAll(".kit-burger, #kit-menu").length,
+          out: [...document.querySelectorAll("body [href]")].map((n) => n.getAttribute("href")).filter((x) => !x.startsWith("#")).length, sheet: !!document.querySelector(".sheet") });
+    const inClient = (w) => !w.home && w.url.startsWith(PAGE) && w.client && w.band && w.menu === 0 && w.out === 0;
+    await fresh();
+    ok(inClient(await where()), "client Back: client view is on", await where());
+    const seen = [];
+    for (let i = 0; i < 3; i++) { await back(); seen.push(await where()); }
+    ok(seen.every(inClient), "client Back ×3: still the catalogue's client view, no menu, nothing out", seen);
+    // from an overlay opened in client view: Back closes it, then stays
+    await page.evaluate(() => { location.hash = "#/list"; }); await page.waitForSelector(".cards .card");
+    await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet");
+    const seen2 = [];
+    for (let i = 0; i < 3; i++) { await back(); seen2.push(await where()); }
+    ok(!seen2[0].sheet && seen2.every(inClient), "client Back ×3 from the filters: the panel closes, then client view stays", seen2);
+    // leaving by the button: one tap, and no step of history is left behind to hold staff in
+    await page.click("header.kit-head [data-part=leave]"); await settle(page);
+    let w = await where();
+    ok(!w.client && w.menu === 1, "client Back: the leave button still leaves in one tap", w);
+    await fresh();
+    await page.click("header.kit-head [data-part=leave]"); await settle(page);
+    await back(); w = await where();
+    ok(!w.home && w.url === PAGE + "#/" && !w.client, "after leaving: Back goes to the step before the selection, not a copy of it", w);
+    await back(); w = await where();
+    ok(w.home, "after leaving: and Back again reaches the home page", w);
+    // a reload in client view keeps the hold
+    await page.goto(PAGE + "#/"); await page.waitForSelector(".cards .card");
+    await openMenu(page); await page.click("#kit-menu [data-part=switches] [aria-label='Show to a client']"); await settle(page);
+    await page.reload(); await page.waitForSelector(".client-band");
+    const seen3 = [];
+    for (let i = 0; i < 3; i++) { await back(); seen3.push(await where()); }
+    ok(seen3.every(inClient), "client Back ×3 after a reload: still client view", seen3);
+    ok(errors.length === 0, "client Back: no script errors", errors);
+    await ctx.close();
+  }
   // ------------------------------------------- a design the stock upload created: marked new until its details are complete
   {
     const fresh = MODELS.find((m) => m.in_stock && m.brand === "Aurelle");
