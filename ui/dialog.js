@@ -1,5 +1,5 @@
 // Delardi UI kit: the one dialog. No dependencies. Inlined after tools.js, beside shell.js (which uses it).
-// kitDialog(opts) → { el, close() }
+// kitDialog(opts) → { el, close(refocus = true) }  (close(false): closed by the page, focus is left where it is)
 //   opts = { title, body: Node, actions?: [{ label, primary?, danger?, onClick }], onClose?: fn, lang: 'en'|'ru' }
 // Centred, 480 px; a full-width sheet from the bottom at 720 px and under. Focus goes in (to the primary action) and
 // stays in; Escape and a tap on the scrim close it; focus then returns to what had it. The rest of the page is inert and
@@ -103,5 +103,5 @@ function kitDialog(opts) {
   hideRest();
   document.addEventListener('keydown', onKey, true);
   (first || box).focus();
-  return { el: wrap, close: () => close(true) };
+  return { el: wrap, close: (refocus) => close(refocus !== false) };
 }

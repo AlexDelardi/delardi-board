@@ -22,7 +22,7 @@ const KIT_MONTHS = {
 // The menu's state lives here, not in the tool: the tool may redraw its bar at any time (a language change, a timed
 // refresh) and the open panel stays as it is. lastKey: the control last touched in the panel. A tap on a button in iPad
 // Safari does not move focus to it, so document.activeElement alone does not say where the person was.
-const kitShell = { open: false, opts: null, wrap: null, panel: null, burger: null, lastKey: null, onKey: null };
+const kitShell = { open: false, opts: null, wrap: null, panel: null, burger: null, lastKey: null, onKey: null, dlg: null };
 
 function kitShellT(lang) { return KIT_SHELL_TEXT[lang === 'ru' ? 'ru' : 'en']; }
 function kitShellEl(tag, cls, text) {
@@ -232,7 +232,13 @@ function kitShellClose(refocus) {
 }
 
 // A tool calls this on lock: the menu closes and leaves the page.
-function kitMenuClose() { kitShellClose(false); }
+function kitMenuClose() {
+  kitShellClose(false);
+  // "What's new" and Help, opened from the menu, show what this person may see: on lock or a change of person they go too.
+  const d = kitShell.dlg;
+  kitShell.dlg = null;
+  if (d && d.el.isConnected) d.close(false);
+}
 
 // The panel's content, built afresh from the latest kitHeader options. Called on open and on every kitHeader call
 // while open: the panel element stays, so does its scroll position, and focus goes back to the same control (the one
@@ -351,13 +357,13 @@ function kitShellFill() {
   const rows = kitShellEl('div', 'kit-p-sec kit-p-rows');
   const news = row('button', t.news, 'news');
   news.setAttribute('data-part', 'news');
-  news.addEventListener('click', () => { kitShellClose(true); kitShellNews(lang); });
+  news.addEventListener('click', () => { kitShellClose(true); kitShell.dlg = kitShellNews(lang); });
   const help = row('button', t.help, 'help');
   help.setAttribute('data-part', 'help');
   help.addEventListener('click', () => {
     kitShellClose(true);
     // the home page (no tool) speaks of the tools, a tool of itself
-    kitDialog({ title: t.help, body: kitShellEl('p', 'kit-calm', o.tool ? t.helpText : t.helpHome), lang: lang });
+    kitShell.dlg = kitDialog({ title: t.help, body: kitShellEl('p', 'kit-calm', o.tool ? t.helpText : t.helpHome), lang: lang });
   });
   rows.appendChild(news);
   rows.appendChild(help);
@@ -418,9 +424,14 @@ function kitShellNews(lang) {
   const body = kitShellEl('div', 'kit-news-wrap');
   body.setAttribute('aria-busy', 'true');
   const d = kitDialog({ title: t.news, body: body, lang: lang });
-  let token = null;
-  try { const s = JSON.parse(localStorage.getItem('delardi_session') || 'null'); token = s && s.token ? s.token : null; } catch (e) { token = null; }
-  const show = n => { if (!d.el.isConnected) return; body.replaceChildren(n); body.removeAttribute('aria-busy'); };
+  const tokenNow = () => { try { const s = JSON.parse(localStorage.getItem('delardi_session') || 'null'); return s && s.token ? s.token : null; } catch (e) { return null; } };
+  const token = tokenNow();
+  // An answer for a session that has since ended or changed hands is not shown: the dialog closes instead.
+  const show = n => {
+    if (!d.el.isConnected) return;
+    if (tokenNow() !== token) { d.close(false); return; }
+    body.replaceChildren(n); body.removeAttribute('aria-busy');
+  };
   const failed = () => show(kitShellEl('p', 'kit-calm', t.failed));
   let call;
   try { call = Promise.resolve(kitHubCall('news', { token: token })); } catch (e) { call = Promise.reject(e); }

@@ -417,6 +417,26 @@ async function main() {
         check(tag + ": the stub " + mode + " shows one calm line", t.calm.length === 1 && t.calm[0] === line && t.items === 0, t);
         await page.keyboard.press("Escape");
       }
+      // the session ends or changes hands while "What's new" is open
+      await page.evaluate(() => { demo.news = "hold"; });
+      await burger(page).click();
+      await page.click("#kit-menu [data-part=news]");
+      await page.evaluate(() => kitMenuClose());
+      check(tag + ": kitMenuClose (lock) also closes What's new", (await page.locator(".kit-dlg").count()) === 0);
+      await page.evaluate(() => demo.release());
+      await page.waitForTimeout(50);
+      check(tag + ": a late answer after the lock shows nothing", (await page.locator(".kit-dlg").count()) === 0);
+      await burger(page).click();
+      await page.click("#kit-menu [data-part=news]");
+      await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("delardi_session")); s.token = "zz-other-token"; localStorage.setItem("delardi_session", JSON.stringify(s)); });
+      await page.evaluate(() => demo.release());
+      await page.waitForFunction(() => !document.querySelector(".kit-dlg"));
+      check(tag + ": an answer for a session no longer current is not shown, the dialog closes", (await page.locator(".kit-dlg .kit-news-item").count()) === 0 && (await page.locator(".kit-dlg").count()) === 0);
+      await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("delardi_session")); s.token = "zz-demo-token"; localStorage.setItem("delardi_session", JSON.stringify(s)); demo.news = "ok"; });
+      await burger(page).click();
+      await page.click("#kit-menu [data-part=help]");
+      await page.evaluate(() => kitMenuClose());
+      check(tag + ": kitMenuClose also closes Help", (await page.locator(".kit-dlg").count()) === 0);
       await burger(page).click();
       await page.click("#kit-menu [data-part=help]");
       const h = await page.evaluate(() => { const b = document.querySelector(".kit-dlg"); return b && b.querySelector(".kit-dlg-body").textContent; });

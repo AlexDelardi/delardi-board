@@ -76,6 +76,7 @@ DEMO = r'''
 
   kitHubCall = function (action, body) {
     D.calls.push({ action: action, body: body });
+    if (D.news === 'hold') return new Promise(function (res) { D.release = function () { res({ status: 200, data: { news: NEWS } }); }; });
     if (D.news === 'reject') return Promise.reject(new Error('stand-in'));
     if (D.news === '400') return Promise.resolve({ status: 400, data: { error: 'Unknown action' } });
     if (D.news === 'empty') return Promise.resolve({ status: 200, data: { news: [] } });
