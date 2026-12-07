@@ -344,10 +344,15 @@ window.addEventListener("hashchange", () => { if (!S.locked) renderAll(); });
    renderClientSlot(container) — the client on a sale — is client.js's. */
 
 /* ------------------------------------------------------------------ header */
-// Leaving the till (the wordmark, a tool or a section in the menu, Lock) drops the sale on screen: with lines on it,
-// ask first. The kit asks this before it follows the link or locks (ui/shell.js kitHeader's beforeLeave).
-function beforeLeave() {
-  if (S.locked || !S.sale.lines.length) return Promise.resolve(true);
+// Leaving the till drops the sale on screen: with lines on it, ask first. The kit asks this before it follows a link or
+// locks (ui/shell.js kitHeader's beforeLeave). No address is Lock, which sets the sale aside and restores it after
+// sign-in; an address in this page (same path, a section's hash route) stays in the till. Only the wordmark and the
+// other tools leave it, so only they ask.
+function beforeLeave(href) {
+  if (S.locked || !S.sale.lines.length || !href) return Promise.resolve(true);
+  let same = false;
+  try { same = new URL(href, location.href).pathname === location.pathname; } catch (e) {}
+  if (same) return Promise.resolve(true);
   return confirmBox({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay") });
 }
 // The kit's top bar and menu (ui/shell.js kitHeader); the tabs and the TRAINING band sit under it, in the same sticky

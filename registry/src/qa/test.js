@@ -1521,7 +1521,7 @@ async function shot(page, name) {
     await page.route(ROOT + "crm/", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p id=away>crm</p>" }));
     await page.route(ROOT, (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p id=away>landing</p>" }));
   };
-  // With a sale on screen every way out asks first: the wordmark, a tool or a section in the menu, Lock (bar and menu).
+  // With a sale on screen only a way out of the till asks (the wordmark, a tool in the menu); a section and Lock do not.
   const confirmText = async (page) => { await page.waitForSelector("#confirm-dialog"); return norm(await page.textContent("#confirm-dialog")); };
   const stay = async (page) => { await page.click("#confirm-cancel"); await page.waitForSelector("#confirm-dialog", { state: "detached" }); await page.waitForTimeout(150); };
   await run("leave the till", async () => {
@@ -1540,27 +1540,20 @@ async function shot(page, name) {
     // a section in the menu
     await openMenu(page);
     await page.click("#kit-menu [data-part=sections] a[href='#/tickets']");
-    check("leave: a section in the menu asks too", /Leave the till\?/.test(await confirmText(page)));
-    await stay(page);
-    check("leave: Stay on a section keeps the sale screen", await page.evaluate(() => location.hash === "#/sale" || location.hash === "") && !!(await page.$("#screen-sale")) && (await page.$$("#lines .line")).length === 1);
-    await openMenu(page);
-    await page.click("#kit-menu [data-part=sections] a[href='#/tickets']");
-    await confirmText(page);
-    await page.click("#confirm-ok");
     await page.waitForFunction(() => location.hash === "#/tickets");
-    check("leave: Leave on a section goes to it", page.url() === PAGE_URL + "#/tickets", page.url());
+    check("leave: a section in the menu goes straight there, with no question", !(await page.$("#confirm-dialog")) && page.url() === PAGE_URL + "#/tickets", page.url());
+    await page.evaluate(() => { location.hash = "#/sale"; });
+    await page.waitForSelector("#screen-sale");
+    check("leave: the sale is kept after going to a section and back", (await page.$$("#lines .line")).length === 1);
     await page.evaluate(() => { location.hash = "#/sale"; });
     await page.waitForSelector("#screen-sale");
     // Lock, in the bar and in the menu
     await page.click("header.kit-head [data-part=lock]");
-    check("leave: Lock in the bar asks too", /Leave the till\?/.test(await confirmText(page)));
-    await stay(page);
-    check("leave: Stay on Lock keeps the till open and the sale", await page.evaluate(() => !S.locked) && (await page.$$("#lines .line")).length === 1 && (await gates(page)).length === 0);
-    await openMenu(page);
-    await page.click("#kit-menu [data-part=lock]");
-    check("leave: Lock in the menu asks too", /Leave the till\?/.test(await confirmText(page)));
-    await stay(page);
-    check("leave: Stay on the menu's Lock keeps the till open", await page.evaluate(() => !S.locked) && (await gates(page)).length === 0);
+    await handedOver(page);
+    check("leave: Lock in the bar locks straight away, with no question", !(await page.$("#confirm-dialog")) && await page.evaluate(() => S.locked));
+    await login(page);
+    await page.waitForSelector("#screen-sale");
+    check("leave: the sale is kept after Lock and sign-in", (await page.$$("#lines .line")).length === 1);
     // and Leave goes
     await openMenu(page);
     await page.click("#kit-menu [data-part=tools] a[href='../crm/']");
@@ -1584,10 +1577,8 @@ async function shot(page, name) {
     await addLine(page, "2000000000031");
     await openMenu(page);
     await page.click("#kit-menu [data-part=lock]");
-    await confirmText(page);
-    await page.click("#confirm-ok");
     await handedOver(page);
-    check("leave: Leave on Lock locks the till, the menu gone", await page.evaluate(() => S.locked && !document.querySelector("#kit-menu")) && (await gates(page)).join() === "registry", (await gates(page)).join());
+    check("leave: Lock in the menu locks straight away, no question, the menu gone", !(await page.$("#confirm-dialog")) &&await page.evaluate(() => S.locked && !document.querySelector("#kit-menu")) && (await gates(page)).join() === "registry", (await gates(page)).join());
     check("leave by Lock: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -1657,14 +1648,14 @@ async function shot(page, name) {
     const { ctx, page } = await setup(browser, { width: 768, height: 1024 });
     await chooseLang(page, "ru");
     await page.waitForSelector("#screen-sale");
-    await page.evaluate(() => { S.name = "Александра Константиновна Иванова-Петрова"; renderAll(); });   // a long signed-in name
+    await page.evaluate(() => { S.name = "Zz Константиновна Длиннофамильная-Тестова"; renderAll(); });   // a long signed-in name
     await page.waitForSelector("#screen-sale");
     const h = await page.$eval(".kit-head", (n) => n.getBoundingClientRect().height);
     check("RU 768: the header stays one row of 56 px", Math.round(h) === 56, String(h));
     check("RU 768: no sideways scroll", await noHScroll(page));
     check("RU 768: the bar holds wordmark, rule, full name, Lock, burger; the long name is in the menu", (await barParts(page)) === "brand,rule,title,lock,burger", await barParts(page));
     await openMenu(page);
-    check("RU 768: the menu shows the long name in full", (await page.textContent("#kit-menu [data-part=person]")).includes("Александра Константиновна Иванова-Петрова"));
+    check("RU 768: the menu shows the long name in full", (await page.textContent("#kit-menu [data-part=person]")).includes("Zz Константиновна Длиннофамильная-Тестова"));
     await closeMenu(page);
     await page.click("#find-client");
     await page.waitForSelector("#client-q");

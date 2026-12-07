@@ -958,8 +958,11 @@ function go(r) {
 window.addEventListener("hashchange", () => { if (!S.locked) renderAll(); });
 
 
-function beforeLeave() {
-  if (S.locked || !S.sale.lines.length) return Promise.resolve(true);
+function beforeLeave(href) {
+  if (S.locked || !S.sale.lines.length || !href) return Promise.resolve(true);
+  let same = false;
+  try { same = new URL(href, location.href).pathname === location.pathname; } catch (e) {}
+  if (same) return Promise.resolve(true);
   return confirmBox({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay") });
 }
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
