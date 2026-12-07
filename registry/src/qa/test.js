@@ -1,0 +1,1847 @@
+// Checks for the Sales page (the till) against qa/mock.js, a stand-in for
+// sales-api. Run from registry/src after a build:  python3 build.py && node qa/test.js
+// Chromium through Playwright, as crm/src/qa/test.js does.
+const { chromium } = require("playwright");
+const fs = require("fs");
+const path = require("path");
+const mock = require("./mock");
+
+const HTML_FILE = path.join(__dirname, "..", "..", "index.html");   // registry/index.html, written by build.py
+const ROOT = "https://alexdelardi.github.io/delardi-board/";
+const PAGE_URL = ROOT + "registry/";
+const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/sales-api";
+const CRM_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api";
+const PHOTOS = "https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/";
+const SHOTS = process.env.SHOTS || "";
+const BUILT = fs.readFileSync(HTML_FILE, "utf8");   // a folder to save screenshots in, if set
+
+let pass = 0, fail = 0;
+const results = [];
+function check(name, ok, detail) {
+  (ok ? pass++ : fail++);
+  results.push((ok ? "PASS " : "FAIL ") + name + (detail !== undefined && !ok ? "  → " + detail : ""));
+}
+const norm = (s) => String(s || "").replace(/[\s  ]+/g, " ").trim();
+
+// The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
+function recordGates(html) {
+  const out = html.replace("function kitHubGate(tool, why) {", "function kitHubGate(tool, why) { (window.__gates = window.__gates || []).push(tool); (window.__targets = window.__targets || []).push(kitHubNext(tool, why));");
+  if (out === html) throw new Error("recordGates: function kitHubGate(tool, why) { not found in the built page");
+  return out;
+}
+async function setup(browser, viewport, opts = {}) {
+  mock.reset();
+  if (opts.mode === "live") mock.switchModeBehind("live");
+  const ctx = await browser.newContext({ viewport, locale: "en-GB",
+    ...(opts.touch ? { hasTouch: true, isMobile: true } : {}) });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
+  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
+  // The single sign-in (ui/hub.js) is off here unless opts.hub: the page starts from a session seeded in the tab (login
+  // below), and every call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
+  const html = opts.hub ? BUILT : recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
+  // Nothing but the page and the API: anything else the page asks for fails the run.
+  const foreign = [];
+  await page.route("**/*", (r) => {
+    const u = r.request().url();
+    if (u.startsWith("data:")) return r.continue();
+    if (u.startsWith(PAGE_URL)) return r.fulfill({ status: 200, contentType: "text/html", body: html });
+    if (u === API) {
+      if (r.request().method() === "OPTIONS") return r.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: "ok" });
+      const [status, data] = mock.handle(JSON.parse(r.request().postData() || "{}"));
+      return r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
+    }
+    if (u === CRM_API) {
+      if (r.request().method() === "OPTIONS") return r.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: "ok" });
+      const [status, data] = mock.crmHandle(JSON.parse(r.request().postData() || "{}"));
+      return r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
+    }
+    if (opts.hub && u === HUB_API) {                 // the home page's sign-in API: this person may open the till
+      const b = JSON.parse(r.request().postData() || "{}"); hubCalls.push(b);
+      if (b.action === "touch" && opts.touchStatus) return r.fulfill({ status: opts.touchStatus, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ error: "That session is not valid." }) });
+      return r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ ok: true, name: "x", expires_at: new Date(Date.now() + 3600e3).toISOString(), tools: { sales: true } }) });
+    }
+    if (opts.hub && u.startsWith(ROOT) && !u.startsWith(PAGE_URL)) return r.fulfill({ status: 200, contentType: "text/html", body: "<!DOCTYPE html><title>home</title>" });
+    if (u.startsWith(PHOTOS)) {                       // a design's photo: one file is missing
+      if (/ZZ-GONE/.test(u)) return r.fulfill({ status: 404, body: "" });
+      return r.fulfill({ status: 200, contentType: "image/gif", body: Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64") });
+    }
+    foreign.push(u);
+    return r.fulfill({ status: 404, body: "" });
+  });
+  if (opts.hub) await ctx.addInitScript((s) => { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); localStorage.setItem("delardi_session", s); } }, hubSession());
+  if (!opts.hub && opts.login !== false) await ctx.addInitScript((seed) => { try { if (!sessionStorage.getItem("__tool_seeded")) { sessionStorage.setItem("__tool_seeded", "1"); for (const k in seed) sessionStorage.setItem(k, seed[k]); } } catch (e) { /* ignore */ } }, toolSession(opts.pass || "demo"));
+  if (opts.clock) await page.clock.install();
+  await page.goto(PAGE_URL + (opts.hash || ""));
+  if (opts.login !== false) await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.ref);
+  return { ctx, page, errors, foreign };
+}
+// The single sign-in (ui/hub.js): a shared session as the home page stores it, good for the stand-in till API.
+const HUB_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api";
+const hubCalls = [];
+function hubSession() {
+  const d = mock.signIn("demo");
+  return JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, tools: { sales: true } });
+}
+// The till's session for this passcode's person, and the CRM session the home page's sign-in hands over with it
+// (none for a login without CRM rights), as sessionStorage entries.
+function toolSession(pass) {
+  const d = mock.signIn(pass), c = mock.crmSignIn(pass);
+  const seed = { sales_session: JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, rights: d.rights }) };
+  if (c) seed.sales_crm_session = JSON.stringify(c);
+  return seed;
+}
+// Signs in again after the page was locked: the home page's job in production, here fresh sessions and a reload. The
+// sale that was set aside at the lock comes back, as it does after the trip to the home page.
+async function login(page, pass = "demo") {
+  await page.evaluate((seed) => { for (const k in seed) sessionStorage.setItem(k, seed[k]); }, toolSession(pass));
+  await page.reload();
+  await page.waitForFunction(() => typeof S !== "undefined" && (!S.locked || (window.__gates || []).length > 0));
+}
+const gates = (page) => page.evaluate(() => [...new Set(window.__gates || [])]);   // each tool name once: a locked page may ask twice
+const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).length > 0, null, { timeout: 5000 });
+async function scan(page, code) {
+  await page.fill("#q", code);
+  await page.press("#q", "Enter");
+}
+async function addLine(page, code) {
+  const n = (await page.$$("#lines .line")).length;
+  await scan(page, code);
+  await page.waitForFunction((n) => document.querySelectorAll("#lines .line").length === n + 1, n);
+}
+const lineText = (page, i, sel) => page.$eval(`#lines .line:nth-child(${i}) ${sel}`, (n) => n.textContent);
+const valOf = (page, sel) => page.$eval(sel, (n) => n.value);
+async function toPay(page, { seller = "Zz Rep A.", walkIn = true } = {}) {
+  if (seller) await page.selectOption("#seller", seller);
+  if (walkIn) await page.click("#walk-in");
+  await page.click("#to-pay");
+  await page.waitForSelector("#screen-pay");
+}
+async function addPay(page, kind, amount) {
+  const n = (await page.$$(".pay-row")).length;
+  if (kind === "cash") await page.click("#add-cash");
+  else if (kind === "transfer") await page.click("#add-transfer");
+  else { await page.click("#add-card"); await page.click(`[data-card=${kind}]`); }
+  await page.waitForFunction((n) => document.querySelectorAll(".pay-row").length === n + 1, n);
+  const input = `.pay-row:nth-child(${n + 1}) input.amt`;
+  await page.fill(input, amount);
+  await page.dispatchEvent(input, "change");
+}
+const postEnabled = (page) => page.$eval("#post", (b) => !b.disabled);
+const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+const smallButtons = (page) => page.evaluate(() => {
+  const vis = (n) => { const r = n.getBoundingClientRect(); const cs = getComputedStyle(n);
+    return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none"; };
+  return [...document.querySelectorAll("button, [role=button], a.btn, select")].filter(vis)
+    .filter((n) => { const r = n.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; })
+    .map((n) => (n.id || n.className || n.tagName) + " " + Math.round(n.getBoundingClientRect().width) + "x" + Math.round(n.getBoundingClientRect().height));
+});
+async function shot(page, name) {
+  if (!SHOTS) return;
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await page.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: true });
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  const run = async (name, fn) => {
+    if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
+    try { await fn(); } catch (e) { check(name + " (ran to the end)", false, e.message.split("\n")[0]); }
+  };
+
+  // ----------------------------------------------------------------- login
+  await run("login", async () => {
+    const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 }, { login: false });
+    check("login: no session: the till hands over to the home page's sign-in", (await gates(page)).join() === "registry" && (await page.$eval("#app", (a) => a.children.length)) === 0);
+    check("login: the page has no passcode card of its own, and never calls unlock", !(await page.$("#gate")) && !(await page.$("#gate-pass")) && !/gate-pass|type: "password"|class: "gate-card"|["']unlock["']/.test(BUILT) && !mock.crm.calls.some((c) => c.action === "unlock"));
+    await login(page, "demo");
+    await page.waitForSelector("#screen-sale");
+    const band = norm(await page.textContent(".training-band").catch(() => ""));
+    check("login: the right one opens the sale screen with the TRAINING banner", /TRAINING/.test(band), band);
+    check("login: the token is kept in sessionStorage", await page.evaluate(() => !!sessionStorage.getItem("sales_session")));
+    check("login: no request leaves for anything but the API", foreign.length === 0, foreign.join(" "));
+    check("login: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------------------------ the sale
+  await run("sale", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    // scan adds one
+    await addLine(page, "2000000000031");
+    check("scan adds one: one line", (await page.$$("#lines .line")).length === 1);
+    const title = norm(await lineText(page, 1, ".l-title"));
+    const spec = norm(await lineText(page, 1, ".l-spec"));
+    check("scan adds one: brand and name", /Messika/.test(title) && /Move Uno/.test(title), title);
+    check("scan adds one: the spec line (metal, size, stones)", spec === "White gold, size 52, Diamonds", spec);
+    check("scan adds one: serial", /ZZ\.00\.30001/.test(await lineText(page, 1, ".l-serial")));
+    check("scan adds one: price 31 500 000", norm(await valOf(page, "#lines .line:nth-child(1) input.l-price")) === "31 500 000");
+    check("scan adds one: the box is cleared for the next scan", (await valOf(page, "#q")) === "");
+    // the same piece again is refused
+    await scan(page, "2000000000031");
+    await page.waitForFunction(() => /already in this sale/i.test(document.querySelector("#toast").textContent)).catch(() => {});
+    check("scan adds one: the same piece twice is refused", (await page.$$("#lines .line")).length === 1 &&
+      /already in this sale/i.test(await page.textContent("#toast")));
+    // (b) a single-match barcode scanned twice more (scanner double-fire): still one line
+    await scan(page, "2000000000031");
+    await scan(page, "2000000000031");
+    await page.waitForTimeout(300);
+    check("scan adds one: a double-fired scan still leaves one line", (await page.$$("#lines .line")).length === 1);
+
+    // barcode many
+    await scan(page, "2000000000024");
+    await page.waitForFunction(() => document.querySelectorAll("#sugg .sg").length === 3);
+    const offs = await page.$$eval("#sugg .sg.off", (ns) => ns.map((n) => n.textContent));
+    check("barcode many: three pieces listed", (await page.$$("#sugg .sg")).length === 3);
+    check("barcode many: one greyed 'Sold'", offs.length === 1 && /Sold/.test(offs[0]), offs.join("|"));
+    check("barcode many: Enter did not add any of them", (await page.$$("#lines .line")).length === 1);
+    await page.click("#sugg button.sg >> nth=1");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 2);
+    check("barcode many: clicking a sellable one adds it", /ZZ\.00\.2000[12]/.test(await lineText(page, 2, ".l-serial")));
+    check("barcode many: the list closes", !(await page.isVisible("#sugg .sg")));
+    // (a) the same shared barcode scanned again: the list opens again, nothing is added
+    await scan(page, "2000000000024");
+    await page.waitForFunction(() => document.querySelectorAll("#sugg .sg").length === 3);
+    await page.waitForTimeout(300);
+    check("barcode many: a re-scan opens the list again, nothing added", (await page.$$("#lines .line")).length === 2);
+    const left = await page.$$eval("#sugg button.sg", (ns) => ns.length);
+    check("barcode many: the picked piece is greyed 'Already in this sale', the other still tappable",
+      left === 1 && /Already in this sale/.test(await page.textContent("#sugg")), String(left));
+    await page.press("#q", "Enter");
+    await page.waitForTimeout(300);
+    check("barcode many: Enter again still adds nothing", (await page.$$("#lines .line")).length === 2);
+    await page.fill("#q", "");
+    await page.waitForSelector("#sugg .sg", { state: "detached" });
+
+    // a held piece and a piece in transit are greyed with their state in words
+    await page.fill("#q", "Messika");
+    await page.waitForFunction(() => document.querySelectorAll("#sugg .sg").length >= 3);
+    const states = norm(await page.$$eval("#sugg .sg.off", (ns) => ns.map((n) => n.textContent).join(" | ")));
+    check("search: suggestions as you type (debounced)", (await page.$$("#sugg .sg")).length === 3);
+    check("search: a held piece says which suspended sale", /in suspended sale #7/.test(states), states);
+    check("search: a piece in transit says so", /In transit/.test(states), states);
+    await page.fill("#q", "");
+    await page.waitForSelector("#sugg .sg", { state: "detached" });
+
+    // the restyled New sale screen (Task 3)
+    check("sale: title row has the Palatino title, seller select and Suspend", await page.evaluate(() => {
+      const h = document.querySelector(".sale-head");
+      const t = h && h.querySelector("h1.title");
+      return !!t && t.textContent.trim() === "New sale" && /Palatino/.test(getComputedStyle(t).fontFamily) &&
+        !!h.querySelector("select#seller") && !!h.querySelector("#suspend");
+    }));
+    check("sale: bottom bar holds client, total and Payment", await page.evaluate(() => {
+      const f = document.querySelector(".foot");
+      return !!f && !!f.querySelector(".client-slot") && !!f.querySelector(".total .keynum") && !!f.querySelector("#to-pay") &&
+        getComputedStyle(f.querySelector(".total .keynum")).fontWeight !== "700";
+    }));
+    await page.fill("#q", "Armillas");
+    await page.waitForFunction(() => document.querySelectorAll("#sugg .sg").length === 3);
+    const tagInfo = await page.$$eval("#sugg .sg .tag", (ns) => ns.map((n) => n.className + ":" + n.textContent.trim()));
+    check("search: results show status tags", tagInfo.some((x) => /\bact\b.*:In stock/.test(x)) && tagInfo.some((x) => /\balert\b.*:Sold/.test(x)), tagInfo.join(" | "));
+    await page.fill("#q", "Messika");
+    await page.waitForFunction(() => /Glam/.test(document.querySelector("#sugg").textContent));
+    const tagInfo2 = await page.$$eval("#sugg .sg .tag", (ns) => ns.map((n) => n.className + ":" + n.textContent.trim()));
+    check("search: suspended sale is an info tag, other states a done tag",
+      tagInfo2.some((x) => /\binfo\b.*:in suspended sale #7/i.test(x)) && tagInfo2.some((x) => /\bdone\b.*:In transit/.test(x)), tagInfo2.join(" | "));
+    await page.fill("#q", "");
+    await page.waitForSelector("#sugg .sg", { state: "detached" });
+
+    // discount
+    await page.fill("#lines .line:nth-child(1) input.l-disc", "5");
+    const net1 = norm(await lineText(page, 1, ".l-net"));
+    check("discount: 5% on 31 500 000 gives 29 925 000", /29 925 000/.test(net1), net1);
+    await page.click("#same-pct");
+    check("discount: 'Same % for all lines' gives the second line 5%",
+      (await valOf(page, "#lines .line:nth-child(2) input.l-disc")) === "5" && /17 480 000/.test(norm(await lineText(page, 2, ".l-net"))),
+      await valOf(page, "#lines .line:nth-child(2) input.l-disc"));
+    check("discount: the total is the sum of nets", /47 405 000/.test(norm(await page.textContent("#total"))), norm(await page.textContent("#total")));
+    // rounding as the database does: half away from zero, whole so'm
+    await page.fill("#lines .line:nth-child(2) input.l-price", "1 000 001");
+    await page.fill("#lines .line:nth-child(2) input.l-disc", "12.5");
+    const want = mock.netOf(1000001, "12.5");           // 875000.875 -> 875 001
+    check("discount: rounding matches the server (half away from zero)", norm(await lineText(page, 2, ".l-net")).includes("875 001") && want === 875001,
+      norm(await lineText(page, 2, ".l-net")));
+    await page.fill("#lines .line:nth-child(2) input.l-disc", "150");
+    await page.dispatchEvent("#lines .line:nth-child(2) input.l-disc", "change");
+    check("discount: capped at 99.9999", (await valOf(page, "#lines .line:nth-child(2) input.l-disc")) === "99.9999",
+      await valOf(page, "#lines .line:nth-child(2) input.l-disc"));
+    // per-line seller
+    await page.click("#lines .line:nth-child(2) .l-seller");
+    await page.selectOption("#lines .line:nth-child(2) select.l-seller-pick", "Zz Rep B.");
+    check("lines: a line can carry its own seller", /Zz Rep B\./.test(await lineText(page, 2, ".l-seller-box")));
+    // remove
+    await page.click("#lines .line:nth-child(2) .l-x");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 1);
+    check("lines: ✕ removes a line", /29 925 000/.test(norm(await page.textContent("#total"))));
+    check("seller: the select starts empty and offers the reps",
+      (await valOf(page, "#seller")) === "" && (await page.$$eval("#seller option", (os) => os.map((o) => o.value))).includes("Zz Rep B."));
+    await shot(page, "sale-1024x768");
+
+    // post guard
+    await page.click("#to-pay");
+    await page.waitForSelector("#screen-pay");
+    check("post guard: no seller → Post disabled", !(await postEnabled(page)));
+    await page.selectOption("#seller", "Zz Rep A.");
+    check("post guard: a seller but no client or walk-in → disabled", !(await postEnabled(page)));
+    await page.click("#walk-in");
+    await addPay(page, "cash", "29 924 999");
+    check("post guard: Walk-in and payments short by 1 → disabled", !(await postEnabled(page)));
+    check("post guard: Left to pay 1", /Left to pay 1$/.test(norm(await page.textContent("#pay-sum"))), norm(await page.textContent("#pay-sum")));
+    await page.fill(".pay-row:nth-child(1) input.amt", "29925000");
+    await page.dispatchEvent(".pay-row:nth-child(1) input.amt", "change");
+    check("post guard: exact → enabled", await postEnabled(page));
+    check("payment: amounts accept and show grouped digits", norm(await valOf(page, ".pay-row:nth-child(1) input.amt")) === "29 925 000");
+    await page.fill(".pay-row:nth-child(1) input.amt", "29925001");
+    await page.dispatchEvent(".pay-row:nth-child(1) input.amt", "change");
+    check("post guard: overpaid by 1 → disabled", !(await postEnabled(page)));
+
+    // split payment
+    await page.click(".pay-row:nth-child(1) .p-x");
+    await addPay(page, "cash", "20 000 000");
+    await addPay(page, "uzcard", "9 925 000");
+    const sum = norm(await page.textContent("#pay-sum"));
+    check("split payment: Cash 20 000 000 + Uzcard 9 925 000 → Left to pay 0", /Paid 29 925 000/.test(sum) && /Left to pay 0\b/.test(sum), sum);
+    check("split payment: the card row says Uzcard", /Uzcard/.test(await page.textContent(".pay-row:nth-child(2)")));
+    check("split payment: Post enabled", await postEnabled(page));
+    await page.fill("#fiscal", "ERA-0042");
+    await shot(page, "pay-1024x768");
+
+    // post
+    mock.state.calls.length = 0;
+    await page.click("#post");
+    await page.waitForSelector("#screen-receipt .receipt");
+    const sent = mock.state.calls.find((c) => c.action === "post");
+    const rc = norm(await page.textContent("#screen-receipt"));
+    check("post: the receipt shows T-000001", /T-000001/.test(rc), rc);
+    check("post: the receipt says TRAINING", /TRAINING/.test(rc), rc);
+    check("post: the URL is #/receipt/<id>", /#\/receipt\/10000000-/.test(page.url()), page.url());
+    check("post: each item shows its reference line and serial, in the detail style",
+      await page.$$eval("#screen-receipt .rc-detail", (ds) => ds.some((d) => /^Ref\. /.test(d.textContent))
+        && ds.some((d) => /^S\/N /.test(d.textContent))));
+    check("post: what was sent — walk-in, seller label, lines, payments, Era number",
+      !!sent && sent.sale.walk_in === true && !sent.sale.client_id && sent.sale.seller === "Zz Rep A." &&
+      sent.sale.lines.length === 1 && sent.sale.lines[0].price_uzs === 31500000 && sent.sale.lines[0].discount_pct === 5 &&
+      sent.sale.payments.length === 2 && sent.sale.payments[1].method === "card" && sent.sale.payments[1].card_type === "uzcard" &&
+      sent.sale.fiscal_ref === "ERA-0042", JSON.stringify(sent && sent.sale));
+    check("post: the logo is on the receipt", await page.$$eval("#screen-receipt img", (is) => is.some((i) => i.src.startsWith("data:image/png"))));
+    await shot(page, "receipt-1024x768");
+    await page.click("#new-sale");
+    await page.waitForSelector("#screen-sale");
+    check("post: New sale clears the sale", (await page.$$("#lines .line")).length === 0 && (await valOf(page, "#seller")) === "" &&
+      (await page.getAttribute("#walk-in", "aria-pressed")) === "false");
+    check("sale: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("sale kept across sign-in", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false });
+    await page.waitForSelector("#lines");
+    check("single sign-in: the till opens on the shared session, with no passcode card", !(await page.$("#gate")) && !(await page.$("#hub-cover")));
+    await addLine(page, "2000000000031");
+    await addLine(page, "2000000000048");
+    const first = await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent);
+    hubCalls.length = 0;
+    await Promise.all([page.waitForURL(ROOT + "?next=registry"), page.evaluate(() => lockNow())]);
+    check("single sign-in: Lock ends the session everywhere and goes to the home page to sign in", hubCalls.some((c) => c.action === "lock") && (await page.evaluate(() => localStorage.getItem("delardi_session"))) === null);
+    await page.evaluate((s) => localStorage.setItem("delardi_session", s), hubSession());   // signed in again on the home page
+    await page.goto(PAGE_URL);
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 2);
+    check("single sign-in: the sale on screen is back after signing in again", (await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent)) === first && /sale in progress is kept: 2 pieces/.test(await page.textContent("#toast")), await page.textContent("#toast"));
+    check("single sign-in: it is put back once, not on every load", (await page.evaluate(() => sessionStorage.getItem("sales_kept_sale"))) === null);
+    check("single sign-in: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // The session ends while the till is open (the API answers 401 to the next call, or the "still here" signal does):
+  // the page goes to the home page and the sale on screen is offered again, with the same line, on the way back.
+  await run("lock carries no place", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false, hash: "#/sale" });
+    await page.waitForSelector("#lines");
+    await Promise.all([page.waitForURL((u) => u.href.startsWith(ROOT + "?next=registry")), page.click(".kit-head button.kit-hbtn:has-text('Lock')")]);
+    check("Lock: the hand-over to the home page carries no place (the deep address is not sent)", page.url() === ROOT + "?next=registry", page.url());
+    await ctx.close();
+  });
+  await run("sale kept across a refused session", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false, hash: "#/sale" });
+    await page.waitForSelector("#lines");
+    await addLine(page, "2000000000031");
+    const first = await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent);
+    mock.state.sessions.clear();                      // the session is gone on the server: the next call is answered 401
+    await Promise.all([page.waitForURL((u) => u.href.startsWith(ROOT + "?next=registry")), page.evaluate(() => api("reference").catch(() => {}))]);
+    check("refused session: the page goes to the home page's sign-in, with the place it was at", page.url().startsWith(ROOT + "?next=registry#at=%23%2Fsale"), page.url());
+    check("refused session: the sale on screen is set aside in the tab for the trip", JSON.parse(await page.evaluate(() => sessionStorage.getItem("sales_kept_sale"))).sale.lines.length === 1);
+    await page.evaluate((s) => localStorage.setItem("delardi_session", s), hubSession());   // signed in again on the home page
+    await page.goto(PAGE_URL + "#/sale");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 1);
+    check("refused session: the kept sale is offered again with the same line", (await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent)) === first && /sale in progress is kept: 1 piece/.test(await page.textContent("#toast")), await page.textContent("#toast"));
+    check("refused session: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("sale kept across the 30-minute cover", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false, clock: true, hash: "#/sale" });
+    await page.waitForSelector("#lines");
+    await addLine(page, "2000000000031");
+    const first = await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent);
+    hubCalls.length = 0;
+    await page.clock.fastForward("31:00");            // 31 minutes without input in any tab: the page covers itself
+    await page.waitForURL((u) => u.href.startsWith(ROOT + "?next=registry"), { timeout: 8000 }).catch(() => {});
+    check("30 minutes idle: the till goes to the home page, with the place", page.url() === ROOT + "?next=registry&why=idle#at=%23%2Fsale", page.url());
+    check("30 minutes idle: the sale on screen is set aside for the trip", JSON.parse((await page.evaluate(() => sessionStorage.getItem("sales_kept_sale"))) || "{}").sale?.lines.length === 1);
+    await page.evaluate((s) => localStorage.setItem("delardi_session", s), hubSession());   // signed in again on the home page
+    await page.goto(PAGE_URL + "#/sale");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 1);
+    check("30 minutes idle: the kept sale is offered again with the same line", (await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent)) === first);
+    check("30 minutes idle: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("sale kept across the still-here signal", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false, clock: true, hash: "#/sale", touchStatus: 401 });
+    await page.waitForSelector("#lines");
+    await addLine(page, "2000000000031");
+    const first = await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent);
+    hubCalls.length = 0;
+    await page.clock.fastForward("06:00");            // six minutes without the server hearing from this session
+    await Promise.all([page.waitForURL((u) => u.href.startsWith(ROOT + "?next=registry")), page.keyboard.press("a")]);
+    check("still here: the server's 401 sends the till to the home page, with the place", hubCalls.some((c) => c.action === "touch") && page.url().startsWith(ROOT + "?next=registry&why=ended#at=%23%2Fsale"), page.url());
+    check("still here: the sale on screen is set aside for the trip", JSON.parse(await page.evaluate(() => sessionStorage.getItem("sales_kept_sale"))).sale.lines.length === 1);
+    await page.evaluate((s) => localStorage.setItem("delardi_session", s), hubSession());
+    await page.goto(PAGE_URL + "#/sale");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 1);
+    check("still here: the kept sale is offered again with the same line", (await page.$eval("#lines .line:nth-child(1)", (n) => n.textContent)) === first);
+    check("still here: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // The shared session is gone but the tab's own token is still accepted: the page leaves for the home page and must
+  // not take (and so lose) the kept sale on the way.
+  await run("sale kept when the shared session is gone", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { hub: true, login: false });
+    await page.waitForSelector("#lines");
+    await addLine(page, "2000000000031");
+    await page.evaluate(() => keepSale());
+    await page.evaluate(() => localStorage.removeItem("delardi_session"));
+    // the home page is slow to arrive, so the page that is leaving keeps running for a while: it must not take the sale
+    await page.route(ROOT + "?*", async (r) => { await new Promise((res) => setTimeout(res, 1500)); await r.fulfill({ status: 200, contentType: "text/html", body: "<!DOCTYPE html><title>home</title>" }).catch(() => {}); });
+    await page.reload({ waitUntil: "commit" }).catch(() => {});
+    await page.waitForTimeout(900);
+    check("kept sale: the page that is leaving did not take the kept sale", (await page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_kept_sale") || "null")).catch(() => "gone")) !== null);
+    await page.waitForURL((u) => u.href.startsWith(ROOT + "?next=registry"), { timeout: 5000 }).catch(() => {});
+    check("kept sale: with the shared session gone the page leaves for the home page", page.url().startsWith(ROOT + "?next=registry"), page.url());
+    check("kept sale: and the sale is still in the tab for the way back", (await page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_kept_sale") || "null"))) !== null);
+    await ctx.close();
+  });
+
+  await run("sale long name", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000086");
+    await page.waitForTimeout(150);
+    const r = await page.evaluate(() => {
+      const b = document.querySelector("#to-pay").getBoundingClientRect();
+      return { sw: document.documentElement.scrollWidth, iw: window.innerWidth, bw: b.width, bh: b.height, right: b.right };
+    });
+    check("sale: a 60-character piece name wraps inside 1024 wide", r.sw <= r.iw + 1 && r.bw > 0 && r.bh > 0 && r.right <= r.iw, JSON.stringify(r));
+    check("sale: long name page has no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------------- 409 and the cash notice
+  await run("409", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    await toPay(page);
+    await addPay(page, "cash", "31 500 000");
+    mock.sellBehind("ZZ.00.30001");
+    await page.click("#post");
+    await page.waitForFunction(() => /not in stock/.test(document.querySelector("#toast").textContent) &&
+      document.querySelector("#toast").classList.contains("show"));
+    const t = norm(await page.textContent("#toast"));
+    check("409 shown: the toast names the piece", t === "piece ZZ.00.30001 is not in stock", t);
+    check("409 shown: still on the payment screen", !!(await page.$("#screen-pay")) && /#\/pay/.test(page.url()));
+    check("409 shown: the sale is kept", (await page.$$(".pay-row")).length === 1);
+    check("409: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("cash notice", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    await addLine(page, "2000000000048");
+    await toPay(page);
+    await addPay(page, "cash", "170 000 000");
+    check("cash notice: not at exactly 170 000 000", !(await page.isVisible(".cash-notice")));
+    await page.fill(".pay-row:nth-child(1) input.amt", "170 000 001");
+    await page.dispatchEvent(".pay-row:nth-child(1) input.amt", "change");
+    check("cash notice: shown above 170 000 000", await page.isVisible(".cash-notice"));
+    const n = norm(await page.textContent(".cash-notice").catch(() => ""));
+    check("cash notice: says it should go by card", /card/i.test(n), n);
+    await addPay(page, "humo", "106 499 999");
+    check("cash notice: Post still enabled when balanced", await postEnabled(page));
+    await page.click("#post");
+    await page.waitForSelector("#screen-receipt .receipt");
+    check("cash notice: posts", /T-000001/.test(await page.textContent("#screen-receipt")));
+    check("cash notice: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------------------------ idle lock
+  await run("idle lock", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { touch: true, clock: true });
+    await addLine(page, "2000000000031");
+    await page.clock.fastForward("14:00");
+    check("idle lock: not before 15 minutes", (await gates(page)).length === 0);
+    await page.clock.fastForward("01:30");
+    await handedOver(page);
+    check("idle lock: the till is handed to the home page's sign-in after 15 minutes", (await gates(page)).join() === "registry");
+    check("idle lock: the token is dropped", await page.evaluate(() => !sessionStorage.getItem("sales_session")));
+    await login(page);
+    check("idle lock: after signing in again the lines are still there", (await page.$$("#lines .line")).length === 1);
+    check("idle lock: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("idle desktop", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { clock: true });
+    await addLine(page, "2000000000031");
+    await page.clock.fastForward("20:00");
+    await page.waitForTimeout(200);
+    check("idle lock: a desktop with a mouse does not lock", (await gates(page)).length === 0);
+    await ctx.close();
+  });
+
+  // -------------------------------------------------------------- russian
+  await run("russian", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    await page.click(".kit-lang button[lang=ru]");
+    await page.waitForSelector("#screen-sale");
+    const txt = await page.textContent("#screen-sale");
+    check("russian: Новая продажа on the sale screen", /Новая продажа/.test(txt));
+    check("russian: the line keeps its piece", (await page.$$("#lines .line")).length === 1 && /Белое золото/.test(await lineText(page, 1, ".l-spec")));
+    check("russian: the banner is in Russian", /ОБУЧЕНИЕ/.test(await page.textContent(".training-band")));
+    check("russian: Walk-in reads as the till's word, not the CRM's 'how we met'", norm(await page.textContent("#walk-in")) === "Без карты клиента",
+      norm(await page.textContent("#walk-in")));
+    check("russian: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // a held piece's status tag stays in its column, EN and RU, both iPad sizes
+  for (const vp of [{ width: 1024, height: 768 }, { width: 768, height: 1024 }]) {
+    for (const lang of ["en", "ru"]) {
+      await run(`status tag fit ${lang} ${vp.width}`, async () => {
+        const { ctx, page, errors } = await setup(browser, vp);
+        if (lang === "ru") { await page.click(".kit-lang button[lang=ru]"); await page.waitForSelector("#screen-sale"); }
+        await page.fill("#q", "Glam");
+        await page.waitForFunction(() => /Glam/.test(document.querySelector("#sugg").textContent));
+        const r = await page.evaluate(() => {
+          const row = [...document.querySelectorAll("#sugg .sg")].find((n) => /Glam/.test(n.textContent));
+          const t = row.querySelector(".tag").getBoundingClientRect(), p = row.querySelector(".sg-p").getBoundingClientRect(), w = row.getBoundingClientRect();
+          return { tr: t.right, pl: p.left, tl: t.left, wl: w.left, wr: w.right, tb: t.bottom, wb: w.bottom, tt: t.top, wt: w.top, p: p.width };
+        });
+        check(`search: held tag stays clear of the price (${lang} ${vp.width})`, r.tr <= r.pl + 0.5 && r.tl >= r.wl && r.tr <= r.wr && r.tt >= r.wt && r.tb <= r.wb, JSON.stringify(r));
+        check(`search: no script errors (${lang} ${vp.width})`, errors.length === 0, errors.join(" | "));
+        await ctx.close();
+      });
+    }
+  }
+
+  // ----------------------------------------------------------------- ipad
+  for (const vp of [{ width: 1024, height: 768 }, { width: 768, height: 1024 }]) {
+    const tag = vp.width + "x" + vp.height;
+    await run("ipad " + tag, async () => {
+      const { ctx, page, errors } = await setup(browser, vp, { touch: true });
+      await addLine(page, "2000000000031");
+      await addLine(page, "2000000000048");
+      await page.click("#lines .line:nth-child(2) .l-seller");
+      await page.fill("#q", "Messika");
+      await page.waitForFunction(() => document.querySelectorAll("#sugg .sg").length >= 3);
+      check(`ipad ${tag}: sale screen — no sideways scroll`, await noHScroll(page));
+      let small = await smallButtons(page);
+      check(`ipad ${tag}: sale screen — buttons ≥ 44 px`, small.length === 0, small.join(", "));
+      await shot(page, "ipad-sale-" + tag);
+      await page.fill("#q", "");
+      await toPay(page);
+      await addPay(page, "cash", "100 000 000");
+      await page.click("#add-card");
+      check(`ipad ${tag}: payment screen — no sideways scroll`, await noHScroll(page));
+      small = await smallButtons(page);
+      check(`ipad ${tag}: payment screen — buttons ≥ 44 px`, small.length === 0, small.join(", "));
+      await shot(page, "ipad-pay-" + tag);
+      await page.click("[data-card=visa]");
+      await page.fill(".pay-row:nth-child(2) input.amt", "176 500 000");
+      await page.dispatchEvent(".pay-row:nth-child(2) input.amt", "change");
+      await page.click("#post");
+      await page.waitForSelector("#screen-receipt .receipt");
+      check(`ipad ${tag}: receipt — no sideways scroll`, await noHScroll(page));
+      small = await smallButtons(page);
+      check(`ipad ${tag}: receipt — buttons ≥ 44 px`, small.length === 0, small.join(", "));
+      await shot(page, "ipad-receipt-" + tag);
+      check(`ipad ${tag}: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
+  /* ================================================== UI kit (shell) checks */
+  await run("kit shell", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    const toolsBtn = page.locator(".kit-head [data-kit-menu] > button");
+    check("kit: header has the Tools switcher (button)", (await toolsBtn.count()) === 1 && norm(await toolsBtn.textContent()) === "Tools");
+    await toolsBtn.click();
+    const items = await page.$$eval(".kit-head .kit-menu li", (ls) => ls.map((l) => l.textContent.trim()));
+    const current = await page.$$eval(".kit-head .kit-menu [aria-current=page]", (ns) => ns.map((n) => n.textContent.trim()));
+    check("kit: header has the Tools switcher with the registry's tools, in its order", items.join() === "Registry,Inventory,CRM,Catalogue,Tasks,Performance,Access" && current.join() === "Registry",
+      items.join() + " / " + current.join());
+    check("kit: the Tools menu is open", await page.isVisible(".kit-head .kit-menu"));
+    check("kit: no theme switch", await page.evaluate(() => ![...document.querySelectorAll("[title], [aria-label]")]
+      .some((n) => /theme|тема/i.test((n.getAttribute("title") || "") + " " + (n.getAttribute("aria-label") || "")))));
+    check("kit: no dark mode on the page", await page.evaluate(() => !document.documentElement.hasAttribute("data-theme") &&
+      !document.documentElement.classList.contains("sysdark")));
+    check("kit: header order — wordmark, rule, Registry, spacer, Tools, EN/RU, staff, Lock", await page.evaluate(() => {
+      const h = document.querySelector(".kit-head");
+      const kids = [...h.children].map((n) => n.matches("a.kit-brand") ? "brand" : n.matches(".kit-rule") ? "rule" : n.matches(".kit-tool") ? "tool"
+        : n.matches(".kit-spacer") ? "spacer" : n.matches("[data-kit-menu]") ? "tools" : n.matches(".kit-lang") ? "lang"
+        : n.matches(".kit-staff") ? "staff" : n.matches("button.kit-hbtn") ? "lock:" + n.textContent.trim() : "?");
+      return kids.join() === "brand,rule,tool,spacer,tools,lang,staff,lock:Lock" &&
+        h.querySelector("a.kit-brand").getAttribute("href") === "../" && h.querySelector(".kit-tool").textContent === "Cash Registry" &&
+        h.querySelector(".kit-staff").textContent === S.name && S.name === "Till Manager";
+    }));
+    check("name: the tab title is the full name, the top bar the full name at 1024 px", await page.title() === "Delardi Cash Registry" && (await page.textContent(".kit-tool")) === "Cash Registry");
+    check("name: the nav is named by the registry", (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Cash Registry");
+    await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(100);
+    check("name: the short name on a phone (390 px)", (await page.textContent(".kit-tool")) === "Registry");
+    await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(100);
+    await page.evaluate(() => setLang("ru"));
+    check("name: Russian, the full name in the bar and the tab", (await page.textContent(".kit-tool")) === "Касса" && await page.title() === "Delardi Касса", await page.title());
+    await page.evaluate(() => setLang("en"));
+    check("name: back to English, the tab follows", await page.title() === "Delardi Cash Registry");
+    check("kit: tabs are kit tabs, New sale current", norm(await page.textContent(".kit-tabs .kit-tab[aria-current=page]")) === "New sale");
+    check("kit: the training band is a kit band", await page.evaluate(() => {
+      const b = document.querySelector(".band.training-band");
+      return !!b && b.querySelector(".lbl").textContent === "TRAINING";
+    }));
+    for (const vp of [{ width: 1024, height: 768 }, { width: 768, height: 1024 }]) {
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(50);
+      check(`kit: no sideways scroll at ${vp.width}×${vp.height} on the sale screen (Tools open)`, await noHScroll(page));
+    }
+    check("dates: fmtDate gives 16 Nov 2026 and 16 ноя 2026, fmtDateNum gives 16.11.2026", await page.evaluate(() => {
+      const iso = "2026-11-16T09:05:00Z";
+      const en = fmtDate(iso); LANG = "ru"; const ru = fmtDate(iso); LANG = "en";
+      return en === "16 Nov 2026" && ru === "16 ноя 2026" && fmtDateNum(iso) === "16.11.2026" &&
+        fmtDate("2026-11-16T20:30:00Z") === "17 Nov 2026";      // Tashkent is UTC+5
+    }));
+    check("dates: fmtTime is pinned to Tashkent (20:30Z → 17 Nov 01:30)", await page.evaluate(() =>
+      fmtDate("2026-11-16T20:30:00Z") === "17 Nov 2026" && fmtTime("2026-11-16T20:30:00Z") === "01:30"));
+    await page.evaluate(() => lockDown());
+    await handedOver(page);
+    check("kit: lock closes the Tools menu", await page.evaluate(() => kitOpenMenus.length === 0 &&
+      ![...document.querySelectorAll(".kit-menu")].some((m) => !m.hidden)));
+    check("kit shell: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("kit lock panel", async () => {
+    const { ctx, page } = await setup(browser, { width: 1024, height: 768 });
+    await page.evaluate(() => document.body.appendChild(Object.assign(document.createElement("div"), { className: "panel-wrap" })));
+    await page.evaluate(() => lockDown());
+    check("kit: lock removes any detail panel", !(await page.$(".panel-wrap")));
+    await ctx.close();
+  });
+  await run("kit css", async () => {
+    const r = require("child_process").spawnSync(process.execPath, [path.join(__dirname, "..", "..", "..", "qa", "kit.cjs")], { encoding: "utf8" });
+    check("kit: node qa/kit.cjs passes on the built page", r.status === 0, (r.stderr || r.stdout).trim().split("\n")[0]);
+  });
+
+  /* ======================================================== Task 8 checks */
+  const openClientPanel = async (page, q) => {
+    await page.click("#find-client");
+    await page.waitForSelector("#client-q");
+    if (q) {
+      await page.fill("#client-q", q);
+      await page.waitForSelector("#client-results .cl-row");
+    }
+  };
+  const niceDay = (d) => { const [y, m, dd] = d.split("-"); return Number(dd) + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1] + " " + y; };
+  const openSokolova = async (page) => {
+    await openClientPanel(page, "Соколова");
+    await page.click("#client-results .cl-row >> nth=0");
+    await page.waitForSelector("#client-card .cc-name");
+  };
+
+  // --------------------------------------------------- client search and use
+  await run("client search and use", async () => {
+    const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 });
+    check("client: the CRM session comes with the sign-in: the till asks crm-api for the reference with it and never to unlock", mock.crm.calls.some((c) => c.action === "reference" && !!c.token) && !mock.crm.calls.some((c) => c.action === "unlock"), mock.crm.calls.map((c) => c.action).join());
+    await addLine(page, "2000000000031");
+    await openClientPanel(page, "Соколова");
+    const rows = await page.$$eval("#client-results .cl-row", (ns) => ns.map((n) => n.textContent));
+    check("client search: Соколова finds DLD-9001", rows.length === 1 && /Соколова Мария Андреевна/.test(rows[0]) && /DLD-9001/.test(rows[0]), rows.join("|"));
+    check("client search: the search went to crm-api with the CRM token",
+      mock.crm.calls.some((c) => c.action === "clients" && c.q === "Соколова" && mock.crm.sessions.has(c.token)));
+    await page.click("#client-results .cl-row >> nth=0");
+    await page.waitForSelector("#client-card .cc-name");
+    const card = norm(await page.textContent("#client-card"));
+    check("client panel: the display name", /Соколова Мария Андреевна/.test(card), card);
+    check("client panel: the owner label", /Zz Rep A\./.test(norm(await page.textContent("#client-card .cc-owner"))), card);
+    const href = await page.getAttribute("#client-card a.cc-crm", "href");
+    check("client panel: 'View in CRM ↗' links to the CRM card (../crm/#DLD-9001, the CRM's deep link)", /^\.\.\/crm\/#DLD-9001$/.test(href || "") &&
+      /View in CRM ↗/.test(await page.textContent("#client-card a.cc-crm")), href);
+    check("client panel: purchase count and total from the rollup", /2 purchases/.test(card) && /54 700 000/.test(card), card);
+    check("client panel: the last purchase date reads like 14 Nov 2026", card.includes(niceDay(mock.tkDate(2))), card);
+    check("client panel: notes as the card shows them", /Looking for a gift for her sister/.test(card) && /Prefers an appointment after 18:00/.test(card), card);
+    check("client panel: important dates", /Wedding anniversary/.test(card) && /Child's birthday/.test(card), card);
+    const all = await page.evaluate(() => document.body.innerText);
+    check("client panel: no ABC class anywhere", !/\bABC\b/.test(all) && !/Class A\b/.test(all), "");
+    check("client panel: no lifecycle / segment tag anywhere", !/Champion/.test(all) && !/\bActive\b/.test(all), "");
+    check("client panel: + New offered (CRM editor)", await page.isVisible("#new-client"));
+    check("client: Use this client is primary, + New client secondary", await page.evaluate(() =>
+      document.querySelector("#use-client").classList.contains("primary") && document.querySelector("#new-client").classList.contains("btn") &&
+      !document.querySelector("#new-client").classList.contains("primary")));
+    const pb = await page.evaluate(() => { const r = document.querySelector("#client-panel .panel").getBoundingClientRect(); return { right: r.right, w: r.width, vw: innerWidth }; });
+    check("client: opens as a right panel 560 wide at 1024", Math.abs(pb.right - pb.vw) <= 1 && Math.abs(pb.w - 560) <= 1, JSON.stringify(pb));
+    await page.setViewportSize({ width: 560, height: 900 });
+    await page.waitForTimeout(50);
+    const pn = await page.evaluate(() => { const r = document.querySelector("#client-panel .panel").getBoundingClientRect(); return { w: r.width, vw: innerWidth }; });
+    check("client: full width under 600 px", Math.abs(pn.w - pn.vw) <= 1, JSON.stringify(pn));
+    await page.setViewportSize({ width: 1024, height: 768 });
+    check("client: the scrim sits behind the panel and closes it", await page.evaluate(() => !!document.querySelector("#client-panel .panel-scrim") && !document.querySelector("#client-panel .modal")));
+    await shot(page, "client-panel-1024x768");
+    await page.click("#use-client");
+    await page.waitForSelector("#client-panel", { state: "detached" });
+    const slot = norm(await page.textContent("#screen-sale .client-slot"));
+    check("client use: the sale shows the client", /Соколова Мария Андреевна/.test(slot) && /DLD-9001/.test(slot), slot);
+    check("client use: Walk-in is off", (await page.getAttribute("#walk-in", "aria-pressed")) === "false");
+    await toPay(page, { walkIn: false });
+    await addPay(page, "cash", "31 500 000");
+    check("client use: Post enabled with a client and no Walk-in", await postEnabled(page));
+    mock.state.calls.length = 0;
+    await page.click("#post");
+    await page.waitForSelector("#screen-receipt .receipt");
+    const sent = mock.state.calls.find((c) => c.action === "post");
+    check("client use: the post carries client_id DLD-9001 and no walk_in", sent && sent.sale.client_id === "DLD-9001" && !sent.sale.walk_in,
+      JSON.stringify(sent && sent.sale));
+    check("client: only the two APIs are asked", foreign.length === 0, foreign.join(" "));
+    check("client: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // --------------------------------------------------- purchase opens ticket
+  await run("purchase opens ticket", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await openSokolova(page);
+    const n = (await page.$$("#client-card .purchase")).length;
+    const links = await page.$$("#client-card .purchase.link");
+    const plain = await page.$$eval("#client-card .purchase:not(.link)", (ns) => ns.map((x) => x.tagName + ":" + x.querySelectorAll("a,button").length));
+    check("purchase: two rows from the card's transactions", n === 2, String(n));
+    check("purchase: the row with a ticket line is a link", links.length === 1);
+    check("purchase: the row without one is not a link", plain.length === 1 && /^(LI|DIV):0$/.test(plain[0]), plain.join(","));
+    await links[0].click();
+    await page.waitForSelector("#screen-ticket");
+    check("purchase: opens #/ticket/<id> of D-000002", /#\/ticket\/30000000-0000-4000-8000-000000000004$/.test(page.url()) &&
+      /D-000002/.test(await page.textContent("#screen-ticket")), page.url());
+    check("purchase: looked up with ticket_by_line", mock.state.calls.some((c) => c.action === "ticket_by_line" && c.line_id === "20000000-0000-4000-8000-000000000202"));
+    check("purchase: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------------------------ lock hides client data (Codex finding, PR #5)
+  await run("lock hides client data", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { touch: true, clock: true });
+    await addLine(page, "2000000000031");
+    await openClientPanel(page);
+    await page.click("#new-client");
+    await page.waitForSelector("#addwrap #add-name");
+    await page.fill("#add-name", "Zz Locktest");
+    await page.clock.fastForward("15:30");
+    await handedOver(page);
+    check("lock: the add-client form is gone", !(await page.$("#addwrap")));
+    check("lock: the client panel is gone", !(await page.$("#client-panel .panel")) && !(await page.$("#client-panel")));
+    check("lock: no typed client name left on the page", !/Zz Locktest/.test(await page.content()));
+    check("lock: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------- lock vs. pending client lookups (fix round 1)
+  await run("lock vs pending lookups", async () => {
+    const gateOver = async (page) => (await gates(page)).join() === "registry";
+    // (a) lock inside the 300 ms debounce window
+    let t = await setup(browser, { width: 1024, height: 768 });
+    await addLine(t.page, "2000000000031");
+    await openClientPanel(t.page);
+    await t.page.fill("#client-q", "Соколова");
+    await t.page.evaluate(() => lockDown());
+    await t.page.waitForTimeout(1000);
+    check("lock: a typed search does not bring the client panel back", !(await t.page.$("#client-panel")) && await gateOver(t.page));
+    await t.ctx.close();
+    // (b) lock while a client lookup is in flight
+    t = await setup(browser, { width: 1024, height: 768 });
+    await addLine(t.page, "2000000000031");
+    await openClientPanel(t.page);
+    await t.page.evaluate(() => { const orig = call; call = async (...a) => { await new Promise((r) => setTimeout(r, 500)); return orig(...a); }; });
+    await t.page.fill("#client-q", "Соколова");
+    await t.page.waitForTimeout(350);
+    await t.page.evaluate(() => lockDown());
+    await t.page.waitForTimeout(1200);
+    check("lock: an answer arriving after the lock draws no client panel", !(await t.page.$("#client-panel")) && await gateOver(t.page));
+    await t.ctx.close();
+  });
+
+  // ------------------------------------------------------------ add client
+  await run("add client", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    await openClientPanel(page);
+    await page.click("#new-client");
+    await page.waitForSelector("#addwrap #add-name");
+    check("add client: the CRM add-client form opens", /Add a client/.test(await page.textContent("#addwrap")));
+    const owners = await page.$$eval("#add-owner option", (os) => os.map((o) => o.value));
+    check("add client: the owner choice lists the CRM reps", owners.includes("Zz Rep A.") && owners.includes("Shared (store)") && !owners.includes("Zz Former 1"), owners.join(","));
+    await page.fill("#add-name", "Новикова Елена Петровна");
+    await page.click("#addwrap form button[type=submit]");
+    await page.waitForSelector("#addwrap", { state: "detached" });
+    await page.waitForFunction(() => /PRS-9001/.test(document.querySelector("#screen-sale .client-slot").textContent));
+    const slot = norm(await page.textContent("#screen-sale .client-slot"));
+    check("add client: the new PRS- client is on the sale", /PRS-9001/.test(slot) && /Новикова Елена Петровна/.test(slot), slot);
+    check("add client: the panel is closed", !(await page.$("#client-panel")));
+    const add = mock.crm.calls.find((c) => c.action === "client_add");
+    check("add client: sent to crm-api with the CRM token", !!add && mock.crm.sessions.has(add.token) && add.name === "Новикова Елена Петровна");
+    check("add client: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // --------------------------------------------------------- no crm access
+  await run("no crm access", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { login: false });
+    await login(page, "nocrm");
+    await page.waitForSelector("#screen-sale");
+    const slot = norm(await page.textContent("#screen-sale .client-slot"));
+    check("no crm access: the line is shown", /No CRM access — Walk-in only/.test(slot), slot);
+    check("no crm access: only Walk-in is offered", !!(await page.$("#walk-in")) && !(await page.$("#find-client")) && !(await page.$("#new-client")));
+    await addLine(page, "2000000000031");
+    await toPay(page);
+    const pay = norm(await page.textContent("#screen-pay .client-slot"));
+    check("no crm access: the payment screen says so too", /No CRM access — Walk-in only/.test(pay) && !(await page.$("#find-client")), pay);
+    check("no crm access: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------------------ suspend and block
+  await run("suspend and block", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    check("suspend: 'Suspended (0)' at first", /Suspended \(0\)/.test(await page.textContent("#suspended")));
+    await addLine(page, "2000000000031");
+    await page.selectOption("#seller", "Zz Rep A.");
+    await page.click("#suspend");
+    await page.waitForFunction(() => /Suspended \(1\)/.test(document.querySelector("#suspended")?.textContent));
+    check("suspend: 'Suspended (1)'", true);
+    check("suspend: the screen is cleared", (await page.$$("#lines .line")).length === 0 && (await valOf(page, "#seller")) === "");
+    const sus = mock.state.calls.find((c) => c.action === "suspend");
+    check("suspend: sent the lines and the seller", sus && sus.sale.lines.length === 1 && sus.sale.seller === "Zz Rep A." && !sus.sale.payments,
+      JSON.stringify(sus && sus.sale));
+    // the list
+    await page.click("#suspended");
+    await page.waitForSelector("#drafts .draft");
+    const d = norm(await page.textContent("#drafts"));
+    check("suspended list: the draft with its piece and seller", /ZZ\.00\.30001/.test(d) && /Zz Rep A\./.test(d) && /#8/.test(d), d);
+    await shot(page, "suspended-1024x768");
+    await page.click("#drafts-panel-close");
+    // a second suspend is refused → the pop-up
+    await addLine(page, "2000000000048");
+    await page.click("#suspend");
+    await page.waitForSelector("#conflict");
+    check("suspend: a second suspend opens the pop-up", /another sale is suspended/i.test(await page.textContent("#conflict")));
+    check("suspend: the pop-up names the suspended sale", /ZZ\.00\.30001/.test(await page.textContent("#conflict")));
+    await page.click("#conflict-close");
+    check("suspend: the sale on screen is kept", (await page.$$("#lines .line")).length === 1);
+    // post is refused → the pop-up, Resume restores the lines
+    await toPay(page);
+    await addPay(page, "cash", "245 000 000");
+    await page.click("#post");
+    await page.waitForSelector("#conflict");
+    check("post blocked: the pop-up offers Resume and Cancel", !!(await page.$("#conflict-resume")) && !!(await page.$("#conflict-cancel")));
+    await shot(page, "conflict-1024x768");
+    await page.click("#conflict-resume");
+    await page.waitForSelector("#screen-sale");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 1);
+    check("resume: the suspended lines are back", /ZZ\.00\.30001/.test(await lineText(page, 1, ".l-serial")));
+    check("resume: the seller is back", (await valOf(page, "#seller")) === "Zz Rep A.");
+    check("resume: draft_id is kept", await page.evaluate(() => S.sale.draft_id === 8));
+    // post the resumed sale: the draft goes
+    await toPay(page);
+    await addPay(page, "cash", "31 500 000");
+    mock.state.calls.length = 0;
+    await page.click("#post");
+    await page.waitForSelector("#screen-receipt .receipt");
+    const sent = mock.state.calls.find((c) => c.action === "post");
+    check("resume: the post carries draft_id 8", sent && sent.sale.draft_id === 8, JSON.stringify(sent && sent.sale));
+    await page.click("#new-sale");
+    await page.waitForFunction(() => /Suspended \(0\)/.test(document.querySelector("#suspended")?.textContent));
+    check("resume: after posting, 'Suspended (0)'", true);
+    // cancel asks first
+    await addLine(page, "2000000000048");
+    await page.click("#suspend");
+    await page.waitForFunction(() => /Suspended \(1\)/.test(document.querySelector("#suspended")?.textContent));
+    await page.click("#suspended");
+    await page.waitForSelector("#drafts .draft");
+    await page.click("#drafts .draft-cancel");
+    await page.waitForSelector("#confirm-dialog");
+    await page.click("#confirm-cancel");
+    check("cancel: saying no keeps it", !mock.state.calls.some((c) => c.action === "cancel_draft") && mock.state.drafts.length === 1);
+    await page.click("#drafts .draft-cancel");
+    await page.click("#confirm-ok");
+    await page.waitForFunction(() => /Suspended \(0\)/.test(document.querySelector("#suspended")?.textContent));
+    check("cancel: confirmed → cancel_draft, 'Suspended (0)'", mock.state.drafts.length === 0);
+    check("suspend: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------------------------ tickets list
+  await run("tickets list", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await page.click("a.kit-tab[href='#/tickets']");
+    await page.waitForSelector("#screen-tickets tr.tk-row");
+    const nos = () => page.$$eval("#screen-tickets tr.tk-row .tk-no", (ns) => ns.map((n) => n.textContent.trim()));
+    let list = await nos();
+    check("tickets: the last 30 days by default (no T-, not the 45-day-old one)", list.length === 4 && !list.includes("C-103900") && !list.some((x) => /^T-/.test(x)), list.join(","));
+    check("tickets: the From box says 30 days back", (await valOf(page, "#tk-from")) === mock.tkDate(29) && (await valOf(page, "#tk-to")) === mock.tkDate(0),
+      await valOf(page, "#tk-from"));
+    const sum = norm(await page.textContent("#tk-sum"));
+    check("tickets: the count and total line", /4 tickets/.test(sum) && /69 500 000/.test(sum), sum);
+    const refund = norm(await page.textContent("#screen-tickets tr.tk-row:has(.tk-no:text-is('C-104230')) .tk-net"));
+    check("tickets: a refund shows negative", refund === "-9 800 000", refund);
+    check("tickets: table with card header and tags", await page.evaluate(() => {
+      const t = document.querySelector("#screen-tickets table.tbl");
+      const th = t && t.querySelector("thead th");
+      const sold = t && t.querySelector("tr.tk-row .tag.act");
+      return !!th && getComputedStyle(th).backgroundColor === "rgb(238, 241, 247)" && !!sold && /posted/i.test(sold.textContent);
+    }));
+    const d0 = norm(await page.textContent("#screen-tickets tr.tk-row >> nth=0 >> .tk-date"));
+    check("tickets: dates read like 15 Nov 2026 14:05", /^\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d\d:\d\d$/.test(d0) && !/\d\.\d\d\.\d{4}/.test(d0), d0);
+    const dC = norm(await page.textContent("#screen-tickets tr.tk-row:has-text('C-104233') .tk-date"));
+    check("tickets: Colibri tickets show the date only (Colibri keeps no time)", /^\d{1,2} [A-Z][a-z]{2} \d{4}$/.test(dC), dC);
+    check("tickets: count line reads 'N tickets · net … so'm'", /^4 tickets · net 69 500 000 so'm$/.test(sum), sum);
+    await page.evaluate(() => { LANG = "ru"; renderTkList(); LANG = "en"; });
+    const sumRu = norm(await page.textContent("#tk-sum"));
+    await page.evaluate(() => renderTkList());
+    check("tickets: count line in Russian is pluralised", /^4 чека · нетто 69 500 000 сум$/.test(sumRu), sumRu);
+    check("tickets: test sales offered only while training", (await page.$$eval("#tk-source option", (os) => os.map((o) => o.value))).includes("training"));
+    await shot(page, "tickets-1024x768");
+    await page.selectOption("#tk-source", "delardi");
+    await page.waitForFunction(() => document.querySelectorAll("#screen-tickets tr.tk-row").length === 2);
+    list = await nos();
+    check("tickets: source 'ours' shows only D-/T-", list.length === 2 && list.every((x) => /^[DT]-/.test(x)), list.join(","));
+    await page.selectOption("#tk-source", "");
+    await page.waitForFunction(() => document.querySelectorAll("#screen-tickets tr.tk-row").length === 4);
+    check("tickets: with the CRM right the search hint names the client", /client/i.test(await page.getAttribute("#tk-q", "placeholder")));
+    await page.fill("#tk-q", "ZZ.00.11001");
+    await page.press("#tk-q", "Enter");
+    await page.waitForFunction(() => document.querySelectorAll("#screen-tickets tr.tk-row").length === 1);
+    list = await nos();
+    check("tickets: search by serial finds the Colibri ticket", list.length === 1 && list[0] === "C-104233", list.join(","));
+    await page.fill("#tk-q", "");
+    await page.press("#tk-q", "Enter");
+    await page.waitForFunction(() => document.querySelectorAll("#screen-tickets tr.tk-row").length === 4);
+    await page.click("#screen-tickets tr.tk-row:has(.tk-no:text-is('C-104230'))");
+    await page.waitForSelector("#screen-ticket .tl-row");
+    const det = norm(await page.textContent("#screen-ticket"));
+    check("ticket detail: the refund line shows negative", /-9 800 000/.test(norm(await page.textContent("#screen-ticket .tl-row .tl-net"))), det);
+    check("ticket detail: Colibri is read-only (no Void, no Receipt)", !(await page.$("#void")) && !(await page.$("#show-receipt")) && /read-only/i.test(det), det);
+    await page.goBack();
+    await page.waitForSelector("#screen-tickets tr.tk-row");
+    check("tickets: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------------------------------- void
+  await run("void", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/ticket/30000000-0000-4000-8000-000000000003" });
+    await page.waitForSelector("#screen-ticket .tl-row");
+    check("void: our posted ticket offers Receipt and Void", !!(await page.$("#show-receipt")) && !!(await page.$("#void")));
+    await page.click("#show-receipt");
+    await page.waitForSelector("#screen-ticket .receipt");
+    check("void: the receipt shows", /D-000001/.test(await page.textContent("#screen-ticket .receipt")));
+    await page.click("#void");
+    await page.waitForSelector("#void-reason");
+    mock.state.calls.length = 0;
+    await page.click("#void-go");
+    await page.waitForSelector("#void-form .form-err");
+    check("void: no reason → blocked, nothing sent", !mock.state.calls.some((c) => c.action === "void") && !(await page.$("#confirm-dialog")));
+    await page.fill("#void-reason", "The client changed her mind at the counter.");
+    await page.click("#void-go");
+    await page.waitForSelector("#confirm-dialog");
+    await shot(page, "void-confirm-1024x768");
+    await page.click("#confirm-ok");
+    await page.waitForSelector("#era-reminder");
+    const det = norm(await page.textContent("#screen-ticket"));
+    check("void: status VOIDED", /VOIDED/.test(norm(await page.textContent("#screen-ticket .tk-status"))), det);
+    check("void: the Era reminder", norm(await page.textContent("#era-reminder")) === "Cancel the fiscal receipt in Era as well.");
+    check("void: the reason was sent", mock.state.calls.some((c) => c.action === "void" && c.reason === "The client changed her mind at the counter."));
+    check("void: the reason is shown", /changed her mind/.test(det), det);
+    check("void: no stray 'null' on the ticket", !/\bnull\b/.test(await page.evaluate(() => document.querySelector("#screen-ticket").innerText)));
+    check("void: no Void button on a void ticket", !(await page.$("#void")));
+    check("void: the ticket's status is a Void tag in alert", await page.evaluate(() => !!document.querySelector("#screen-ticket .tk-status .tag.alert")));
+    await page.click("#screen-ticket a[href='#/tickets']");
+    await page.waitForSelector("#screen-tickets tr.tk-row");
+    const vr = await page.evaluate(() => {
+      const r = [...document.querySelectorAll("#screen-tickets tr.tk-row")].find((x) => /D-000001/.test(x.textContent));
+      const amt = r.querySelector(".tk-net"), cs = getComputedStyle(amt);
+      return { tag: !!r.querySelector(".tag.alert"), line: cs.textDecorationLine, colour: cs.color };
+    });
+    check("tickets: a voided ticket has a Void tag and its amount struck through", vr.tag && vr.line === "line-through" && vr.colour === "rgb(91, 100, 120)", JSON.stringify(vr));
+    await shot(page, "ticket-1024x768");
+    check("void: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+    // without the void right there is no Void button
+    const b = await setup(browser, { width: 1024, height: 768 }, { login: false, hash: "#/ticket/30000000-0000-4000-8000-000000000004" });
+    await login(b.page, "rep");
+    await b.page.waitForSelector("#screen-ticket .tl-row");
+    check("void: no button without the void right", !(await b.page.$("#void")) && !!(await b.page.$("#show-receipt")));
+    await b.ctx.close();
+  });
+
+  // ------------------------------------------------------------------ admin
+  await run("admin", async () => {
+    const a = await setup(browser, { width: 1024, height: 768 }, { login: false });
+    await login(a.page, "rep");
+    await a.page.waitForSelector("#screen-sale");
+    check("admin: no tab without manage", !(await a.page.$("a.kit-tab[href='#/admin']")));
+    await a.page.evaluate(() => { location.hash = "#/admin"; });
+    await a.page.waitForTimeout(200);
+    check("admin: the screen holds no switch without manage", !(await a.page.$("#mode-live")) && !(await a.page.$("#clear-training")));
+    await a.ctx.close();
+
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await page.click("a.kit-tab[href='#/admin']");
+    await page.waitForSelector("#screen-admin #mode-live");
+    check("admin: training now", (await page.getAttribute("#mode-training", "aria-pressed")) === "true");
+    check("admin: no go-live date yet", /not yet/i.test(await page.textContent("#go-live")));
+    // a test sale and a suspended test sale, to clear
+    const tok = await page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_session")).token);
+    const p = mock.state.pieces.find((x) => x.serial === "ZZ.00.30001");
+    mock.handle({ action: "post", token: tok, expect_mode: "training", sale: { walk_in: true, seller: "Zz Rep A.", lines: [{ piece_id: p.piece_id, price_uzs: 31500000 }],
+      payments: [{ method: "cash", amount: 31500000 }] } });
+    const w = mock.state.pieces.find((x) => x.serial === "ZZ.00.40001");
+    mock.handle({ action: "suspend", token: tok, expect_mode: "training", sale: { lines: [{ piece_id: w.piece_id, price_uzs: 245000000 }] } });
+    await page.click("#clear-training");
+    await page.waitForSelector("#confirm-dialog");
+    await page.click("#confirm-ok");
+    await page.waitForSelector("#clear-result");
+    const cr = norm(await page.textContent("#clear-result"));
+    check("admin: clear test sales shows what was cleared", /1 test ticket\b/.test(cr) && /1 suspended test sale\b/.test(cr), cr);
+    await shot(page, "admin-1024x768");
+    await page.click("#mode-live");
+    await page.waitForSelector("#confirm-dialog");
+    const txt = norm(await page.textContent("#confirm-dialog"));
+    check("admin: Live asks to confirm and says what Live means", /real/i.test(txt) && /sold/i.test(txt) && /CRM/.test(txt), txt);
+    await page.click("#confirm-cancel");
+    check("admin: saying no keeps training", !!(await page.$(".training-band")) && mock.state.mode === "training");
+    await page.click("#mode-live");
+    await page.click("#confirm-ok");
+    await page.waitForSelector(".training-band", { state: "detached" });
+    check("admin: Live removes the TRAINING banner", mock.state.mode === "live" && !(await page.$(".training-band")));
+    await page.waitForFunction((d) => (document.querySelector("#go-live") || {}).textContent.includes(d), niceDay(mock.tkDate(0))).catch(() => {});
+    check("admin: the go-live date is shown", (await page.textContent("#go-live")).includes(niceDay(mock.tkDate(0))),
+      await page.textContent("#go-live"));
+    await page.click("a.kit-tab[href='#/tickets']");
+    await page.waitForSelector("#screen-tickets tr.tk-row");
+    check("admin: Live → no test-sales option in the ticket list", !(await page.$$eval("#tk-source option", (os) => os.map((o) => o.value))).includes("training"));
+    check("admin: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------------- the new screens on iPad
+  for (const vp of [{ width: 1024, height: 768 }, { width: 768, height: 1024 }]) {
+    const tag = vp.width + "x" + vp.height;
+    await run("ipad screens " + tag, async () => {
+      const { ctx, page, errors } = await setup(browser, vp, { touch: true });
+      await openSokolova(page);
+      check(`ipad ${tag}: client panel — no sideways scroll`, await noHScroll(page));
+      let small = await smallButtons(page);
+      check(`ipad ${tag}: client panel — buttons ≥ 44 px`, small.length === 0, small.join(", "));
+      await shot(page, "ipad-client-" + tag);
+      await page.click("#client-close");
+      await page.click("a.kit-tab[href='#/tickets']");
+      await page.waitForSelector("#screen-tickets tr.tk-row");
+      check(`ipad ${tag}: tickets — no sideways scroll`, await noHScroll(page));
+      small = await smallButtons(page);
+      check(`ipad ${tag}: tickets — buttons ≥ 44 px`, small.length === 0, small.join(", "));
+      await shot(page, "ipad-tickets-" + tag);
+      await page.click("#screen-tickets tr.tk-row >> nth=0");
+      await page.waitForSelector("#screen-ticket .tl-row");
+      check(`ipad ${tag}: ticket — no sideways scroll`, await noHScroll(page));
+      small = await smallButtons(page);
+      check(`ipad ${tag}: ticket — buttons ≥ 44 px`, small.length === 0, small.join(", "));
+      await shot(page, "ipad-ticket-" + tag);
+      await page.click("a.kit-tab[href='#/admin']");
+      await page.waitForSelector("#screen-admin #mode-live");
+      check(`ipad ${tag}: admin — no sideways scroll`, await noHScroll(page));
+      small = await smallButtons(page);
+      check(`ipad ${tag}: admin — buttons ≥ 44 px`, small.length === 0, small.join(", "));
+      await shot(page, "ipad-admin-" + tag);
+      check(`ipad ${tag} screens: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
+
+  // ------------------------------------- every screen at both iPad sizes
+  // No sideways scroll always; named screenshots (SHOTS) for a visual pass.
+  for (const vp of [{ width: 1024, height: 768, land: true }, { width: 768, height: 1024, land: false }]) {
+    const tag = vp.width + "x" + vp.height;
+    await run("screens pass " + tag, async () => {
+      const { ctx, page, errors } = await setup(browser, vp, { touch: true });
+      const calm = () => page.waitForFunction(() => !document.querySelector('#toast.show')).catch(() => {});
+      const out = (n1, n2) => (vp.land ? n1 : n2);
+      await addLine(page, "2000000000031");
+      await addLine(page, "2000000000048");
+      check(`screens ${tag}: no watermark monogram`, !(await page.$(".watermark")));
+      check(`screens ${tag}: sale — no sideways scroll`, await noHScroll(page));
+      await calm(); await shot(page, out("01-sale", "08-sale-portrait"));
+      await page.fill("#q", "Messika");
+      await page.waitForFunction(() => document.querySelectorAll("#sugg .sg").length >= 3);
+      check(`screens ${tag}: search — no sideways scroll`, await noHScroll(page));
+      if (vp.land) { await calm(); await shot(page, "02-search"); }
+      await page.fill("#q", "");
+      await openSokolova(page);
+      check(`screens ${tag}: client — no sideways scroll`, await noHScroll(page));
+      await calm(); await shot(page, out("05-client", "10-client-portrait"));
+      await page.evaluate(() => document.querySelector("#client-panel .panel-scrim").click());
+      await page.waitForSelector("#client-panel .panel", { state: "detached" });
+      await toPay(page);
+      await addPay(page, "cash", "100 000 000");
+      check(`screens ${tag}: payment — no sideways scroll`, await noHScroll(page));
+      await calm(); await shot(page, out("03-payment", "09-payment-portrait"));
+      await page.click("#add-card");
+      await page.click("[data-card=visa]");
+      await page.fill(".pay-row:nth-child(2) input.amt", "176 500 000");
+      await page.dispatchEvent(".pay-row:nth-child(2) input.amt", "change");
+      await page.click("#post");
+      await page.waitForSelector("#screen-receipt .receipt");
+      check(`screens ${tag}: receipt — no sideways scroll`, await noHScroll(page));
+      if (vp.land) { await calm(); await shot(page, "04-receipt"); }
+      await page.click("a.kit-tab[href='#/tickets']");
+      await page.waitForSelector("#screen-tickets tr.tk-row");
+      check(`screens ${tag}: tickets — no sideways scroll`, await noHScroll(page));
+      if (vp.land) { await calm(); await shot(page, "06-tickets"); }
+      await page.evaluate(() => lockDown());
+      await handedOver(page);
+      check(`screens ${tag}: lock — no sideways scroll`, await noHScroll(page));
+      if (vp.land) { await calm(); await shot(page, "07-lock"); }
+      check(`screens ${tag}: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
+
+  /* ================================================== final-review fixes */
+  // ---------------------------------------------- I2: the till switched elsewhere
+  await run("stale mode", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    await toPay(page);
+    await addPay(page, "cash", "31 500 000");
+    const n0 = mock.state.tickets.length;
+    mock.switchModeBehind("live");                       // Alex goes Live on the PC
+    mock.state.calls.length = 0;
+    await page.click("#post");
+    await page.waitForFunction(() => /switched to live/.test(document.querySelector("#toast").textContent) &&
+      document.querySelector("#toast").classList.contains("show"));
+    const first = mock.state.calls.find((c) => c.action === "post");
+    check("stale mode: the post carries the mode the screen shows", first && first.expect_mode === "training", JSON.stringify(first));
+    check("stale mode: refused, nothing posted", mock.state.tickets.length === n0);
+    check("stale mode: the message is shown", norm(await page.textContent("#toast")) === "the till was switched to live — reload",
+      norm(await page.textContent("#toast")));
+    await page.waitForSelector(".training-band", { state: "detached" });
+    check("stale mode: the TRAINING banner goes", !(await page.$(".training-band")));
+    check("stale mode: the reference is reloaded", mock.state.calls.some((c) => c.action === "reference"));
+    check("stale mode: still on the payment screen, sale kept", !!(await page.$("#screen-pay")) && (await page.$$(".pay-row")).length === 1);
+    mock.state.calls.length = 0;
+    await page.click("#post");
+    await page.waitForSelector("#screen-receipt .receipt");
+    const again = mock.state.calls.find((c) => c.action === "post");
+    check("stale mode: posting again (now knowingly Live) goes through as D-", /D-000003/.test(await page.textContent("#screen-receipt")) &&
+      again && again.expect_mode === "live", JSON.stringify(again && again.expect_mode));
+    check("stale mode: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("mode from replies", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    check("mode from replies: TRAINING at first", !!(await page.$(".training-band")));
+    mock.switchModeBehind("live");
+    await page.fill("#q", "Messika");
+    await page.waitForSelector(".training-band", { state: "detached", timeout: 5000 }).catch(() => {});
+    check("mode from replies: a search answer in Live removes the banner", !(await page.$(".training-band")));
+    mock.switchModeBehind("training");
+    await page.evaluate(() => loadDrafts());
+    await page.waitForSelector(".training-band", { timeout: 5000 }).catch(() => {});
+    check("mode from replies: a drafts answer in training brings it back", !!(await page.$(".training-band")));
+    mock.switchModeBehind("live");
+    await page.evaluate(() => api("ping"));
+    await page.waitForSelector(".training-band", { state: "detached", timeout: 5000 }).catch(() => {});
+    check("mode from replies: a ping answer updates it too", !(await page.$(".training-band")) && await page.evaluate(() => S.mode === "live"));
+    mock.switchModeBehind("training");
+    await addLine(page, "2000000000031");
+    await page.selectOption("#seller", "Zz Rep A.");
+    mock.switchModeBehind("live");
+    mock.state.calls.length = 0;
+    await page.click("#suspend");
+    await page.waitForFunction(() => /switched to live/.test(document.querySelector("#toast").textContent));
+    const sus = mock.state.calls.find((c) => c.action === "suspend");
+    check("mode from replies: suspend carries expect_mode and is refused after a switch", sus && sus.expect_mode === "training" &&
+      mock.state.drafts.length === 0 && (await page.$$("#lines .line")).length === 1, JSON.stringify(sus && sus.expect_mode));
+    check("mode from replies: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------ I3: Sales rights, no CRM view right
+  await run("sales only, no crm", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { login: false });
+    await login(page, "nocrm");
+    await page.waitForSelector("#screen-sale");
+    check("sales only: rights.crm is false", await page.evaluate(() => S.rights.crm === false));
+    await page.click("a.kit-tab[href='#/tickets']");
+    await page.waitForSelector("#screen-tickets tr.tk-row");
+    const list = norm(await page.textContent("#screen-tickets"));
+    const row = norm(await page.textContent("#screen-tickets tr.tk-row:has(.tk-no:text-is('D-000002')) .tk-client"));
+    const phNo = await page.getAttribute("#tk-q", "placeholder");
+    check("sales only: the search hint does not promise a client name", !/client|клиент/i.test(phNo) && /ticket|чек/i.test(phNo), phNo);
+    check("sales only: the list shows the client reference, not the name", row === "DLD-9001" && !/Соколова/.test(list), row);
+    const listCall = mock.state.calls.filter((c) => c.action === "tickets").pop();
+    const [, listRes] = mock.handle(Object.assign({}, listCall));
+    check("sales only: no client_name in the list answer", listRes.rows.every((r) => !("client_name" in r)), JSON.stringify(listRes.rows[0]));
+    await page.click("#screen-tickets tr.tk-row:has(.tk-no:text-is('D-000002'))");
+    await page.waitForSelector("#screen-ticket .tl-row");
+    await page.click("#show-receipt");
+    await page.waitForSelector("#screen-ticket .receipt");
+    const det = norm(await page.evaluate(() => document.querySelector("#screen-ticket").innerText));
+    check("sales only: the receipt says Client: DLD-9001, without the name", /Client: DLD-9001/.test(det) && !/Соколова/.test(det), det);
+    await page.goBack();
+    await page.waitForSelector("#screen-tickets tr.tk-row");
+    await page.click("#screen-tickets tr.tk-row:has(.tk-no:text-is('C-104230'))");
+    await page.waitForSelector("#screen-ticket .tl-row");
+    const det2 = norm(await page.evaluate(() => document.querySelector("#screen-ticket").innerText));
+    check("sales only: Colibri's raw client text is not shown", !/Invented Buyer/.test(det2), det2);
+    // a walk-in receipt is unchanged
+    const tok = await page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_session")).token);
+    const [, d1] = mock.handle({ action: "ticket", token: tok, ticket_id: "30000000-0000-4000-8000-000000000003" });
+    check("sales only: a Walk-in receipt keeps 'Client: Walk-in'", /Client: Walk-in/.test(d1.ticket.receipt_text));
+    const p = mock.state.pieces.find((x) => x.serial === "ZZ.00.30001");
+    const [st403, b403] = mock.handle({ action: "post", token: tok, expect_mode: "training", sale: { client_id: "DLD-9001", seller: "Zz Rep A.",
+      lines: [{ piece_id: p.piece_id, price_uzs: 31500000 }], payments: [{ method: "cash", amount: 31500000 }] } });
+    check("sales only: (contract) a post naming a client is 403", st403 === 403 && b403.error === "Your account cannot attach clients — use Walk-in.", b403.error);
+    // the page posts Walk-in, which goes through
+    await page.click("a.kit-tab[href='#/sale']");
+    await page.waitForSelector("#screen-sale");
+    await addLine(page, "2000000000031");
+    await toPay(page);
+    await addPay(page, "cash", "31 500 000");
+    await page.click("#post");
+    await page.waitForSelector("#screen-receipt .receipt");
+    check("sales only: a Walk-in sale posts", /T-000001/.test(await page.textContent("#screen-receipt")));
+    check("sales only: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ---------------------------------------------------- amounts and discounts
+  await run("amount input", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    const price = "#lines .line:nth-child(1) input.l-price";
+    const priceIs = () => page.evaluate(() => S.sale.lines[0].price_uzs);
+    const inv = (sel) => page.$eval(sel, (n) => n.getAttribute("aria-invalid") === "true");
+    for (const [typed, want] of [["31500000.00", 31500000], ["31 500 000,00", 31500000], ["31.500.000", 31500000],
+      ["31 500 000", 31500000], ["31\u00a0500\u00a0000", 31500000], ["31500000.5", 31500000]]) {
+      await page.fill(price, typed);
+      check(`amount: "${typed}" → ${want}`, (await priceIs()) === want && !(await inv(price)), String(await priceIs()));
+    }
+    await page.fill(price, "-5");
+    check("amount: a minus sign is refused (invalid, no price)", (await priceIs()) === null && (await inv(price)) &&
+      (await page.$eval("#to-pay", (b) => b.disabled)), String(await priceIs()));
+    await page.fill(price, "31500000");
+    check("amount: a good value clears the invalid mark", !(await inv(price)) && (await priceIs()) === 31500000);
+    // discount
+    const disc = "#lines .line:nth-child(1) input.l-disc";
+    const pctIs = () => page.evaluate(() => S.sale.lines[0].discount_pct);
+    await page.fill(disc, "12,5");
+    check("discount: a comma works as the decimal separator", (await pctIs()) === 12.5 && !(await inv(disc)), String(await pctIs()));
+    await page.fill(disc, "2.1234");
+    check("discount: four decimals accepted", (await pctIs()) === 2.1234 && !(await inv(disc)), String(await pctIs()));
+    for (const bad of ["2.12345", "1.2.3", "-5", "5%x"]) {
+      await page.fill(disc, bad);
+      check(`discount: "${bad}" is refused (invalid, To pay disabled)`, (await inv(disc)) && (await page.$eval("#to-pay", (b) => b.disabled)) &&
+        (await pctIs()) === 2.1234, String(await pctIs()));
+    }
+    await page.fill(disc, "5");
+    check("discount: a good value clears the invalid mark", !(await inv(disc)) && (await pctIs()) === 5 && !(await page.$eval("#to-pay", (b) => b.disabled)));
+    // payment amount
+    await toPay(page);
+    await addPay(page, "cash", "29925000.00");
+    check("payment: \"29925000.00\" is 29 925 000, not ×100", norm(await valOf(page, ".pay-row:nth-child(1) input.amt")) === "29 925 000" &&
+      (await postEnabled(page)), await valOf(page, ".pay-row:nth-child(1) input.amt"));
+    await page.fill(".pay-row:nth-child(1) input.amt", "-29925000");
+    await page.dispatchEvent(".pay-row:nth-child(1) input.amt", "change");
+    check("payment: a minus sign is refused", (await inv(".pay-row:nth-child(1) input.amt")) && !(await postEnabled(page)));
+    check("amount input: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ----------------------------------------------------- payment and receipt on the kit
+  const geo = (page, sel) => page.$eval(sel, (n) => { const r = n.getBoundingClientRect(); return { l: r.left, t: r.top, b: r.bottom, w: r.width }; });
+  await run("pay on the kit", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    await addLine(page, "2000000000048");
+    await toPay(page);
+    await addPay(page, "cash", "100 000 000");
+    const m = await geo(page, ".pay-main"), sd = await geo(page, ".pay-side");
+    check("pay: two columns at 1024 — methods left, summary right", sd.l > m.l + 100 && Math.abs(sd.t - m.t) <= 4, JSON.stringify([m, sd]));
+    check("pay: the summary column is on the card ground", await page.$eval(".pay-side", (n) => getComputedStyle(n).backgroundColor) === "rgb(238, 241, 247)");
+    const side = norm(await page.textContent(".pay-side"));
+    check("pay: summary shows To pay, Paid, Left to pay and Post sale", /To pay/.test(side) && /Paid/.test(side) && /Left to pay/.test(side) && /Post sale/.test(side) &&
+      await page.$eval("#post", (b) => b.matches(".btn.primary") && !!b.closest(".pay-side")), side);
+    check("pay: the summary lists the lines and the To pay amount is a key number",
+      (await page.$$(".pay-side .ps-line")).length === 2 && await page.$eval(".pay-side .keynum", (k) => { const n = (t) => Number(t.replace(/\D/g, "")); return n(k.textContent) === [...document.querySelectorAll(".ps-line .money")].reduce((x, m) => x + n(m.textContent), 0) && n(k.textContent) > 0; }));
+    check("pay: Back to the sale sits in the summary", /Back to the sale/.test(norm(await page.textContent("#back"))) && await page.$eval("#back", (b) => !!b.closest(".pay-side")));
+    await page.click("#add-card");
+    check("pay: the Card menu still opens with Uzcard, Humo, Visa", (await page.$$eval("[data-card]", (bs) => bs.map((b) => b.dataset.card))).join() === "uzcard,humo,visa");
+    await page.click("#add-card");
+    check("pay: cash notice hidden below the limit", !(await page.isVisible(".cash-notice")));
+    await page.fill(".pay-row:nth-child(1) input.amt", "170 000 001");
+    await page.dispatchEvent(".pay-row:nth-child(1) input.amt", "change");
+    check("pay: cash notice is a .notice box and appears above 170 000 000 cash",
+      await page.isVisible(".notice.cash-notice") && /card/i.test(await page.textContent(".notice.cash-notice")));
+    await page.setViewportSize({ width: 768, height: 1024 });
+    const m2 = await geo(page, ".pay-main"), s2 = await geo(page, ".pay-side");
+    check("pay: stacks at 768 wide", s2.t >= m2.b - 1 && s2.w > 600, JSON.stringify([m2, s2]));
+    check("pay: no sideways scroll at 768", await noHScroll(page));
+    check("pay: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("pay in Russian", async () => {
+    const { ctx, page } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    await page.click(".kit-lang button[lang=ru]");
+    await page.waitForSelector("#screen-sale");
+    await toPay(page, { seller: "Zz Rep A." });
+    const t = norm(await page.textContent(".pay-side"));
+    check("pay (RU): Left to pay, Back to the sale and To pay are translated", /Осталось оплатить/.test(t) && /Вернуться к продаже/.test(t) && !/Left to pay|Back to the sale/.test(t), t);
+    await ctx.close();
+  });
+  for (const mode of ["training", "live"]) {
+    await run("receipt on the kit " + mode, async () => {
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode });
+      await addLine(page, "2000000000031");
+      await toPay(page);
+      await addPay(page, "cash", "31 500 000");
+      await page.click("#post");
+      await page.waitForSelector("#screen-receipt .receipt");
+      const r = await geo(page, "#screen-receipt .receipt"), sv = await geo(page, ".saved-panel");
+      check(`receipt ${mode}: preview on the left, Sale saved panel on the right`, sv.l > r.l + r.w - 1 && /Sale saved/.test(await page.textContent(".saved-panel")), JSON.stringify([r, sv]));
+      check(`receipt ${mode}: preview sits on a card ground`, await page.$eval(".receipt-stage", (n) => getComputedStyle(n).backgroundColor) === "rgb(238, 241, 247)");
+      const sp = norm(await page.textContent(".saved-panel"));
+      check(`receipt ${mode}: panel has the ticket, the amount, Print receipt and New sale`, /(T|D)-\d{6}/.test(sp) && /31 500 000/.test(sp) && /Print receipt/.test(sp) && !!(await page.$(".saved-panel #new-sale")), sp);
+      check(`receipt ${mode}: "The pieces are now marked as sold." only in Live`,
+        mode === "live" ? /marked as sold/.test(sp) : !/marked as sold/.test(sp), sp);
+      if (mode === "training") {
+        check("receipt training: the note and the TRAINING strip show", /not appear in reports|cleared/i.test(sp) && !!(await page.$(".receipt .rc-train")), sp);
+        await page.setViewportSize({ width: 768, height: 1024 });
+        const r2 = await geo(page, "#screen-receipt .receipt"), s2 = await geo(page, ".saved-panel");
+        check("receipt: stacks under 900 px", s2.t >= r2.b - 1, JSON.stringify([r2, s2]));
+        check("receipt: no sideways scroll at 768", await noHScroll(page));
+        await page.setViewportSize({ width: 1024, height: 768 });
+        await page.emulateMedia({ media: "print" });
+        check("receipt print: the side panel and the page chrome do not print, the receipt does",
+          !(await page.isVisible(".saved-panel")) && !(await page.isVisible(".top")) && await page.isVisible("#screen-receipt .receipt"));
+        await page.emulateMedia({ media: "screen" });
+      } else {
+        check("receipt: Live shows no TRAINING strip and no empty gap", !(await page.$(".receipt .rc-train")) && !/training/i.test(sp) &&
+          await page.$eval(".receipt .rc-body", (b) => { const f = [...b.children].find((c) => c.offsetHeight > 0); return !!f && f.getBoundingClientRect().top - b.getBoundingClientRect().top <= 24; }));
+      }
+      check(`receipt ${mode}: the date on the receipt is dd.mm.yyyy hh:mm`, /\d\d\.\d\d\.\d{4} \d\d:\d\d/.test(await page.textContent(".receipt .rc-ticket")));
+      check(`receipt ${mode}: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
+
+  await run("receipt reload", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    await addLine(page, "2000000000048");
+    await toPay(page);
+    const due = norm(await page.textContent("#total")).replace(/\s*so'm$/, "");
+    await addPay(page, "cash", due);
+    await page.click("#post");
+    await page.waitForSelector("#screen-receipt .receipt");
+    const tk = mock.state.tickets[mock.state.tickets.length - 1];
+    tk.lines.forEach((l) => { l.net = String(l.net); });          // numerics arrive as strings from the API
+    await page.reload();
+    await page.waitForSelector("#screen-receipt .saved-panel");
+    const sp = norm(await page.textContent(".saved-panel"));
+    check("receipt reload: the amount is the grouped total even when net arrives as a string", sp.includes("· " + due + " so'm"), sp + " | due " + due);
+    check("receipt reload: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  /* ============================================== logo and no machine translation (16 Nov) */
+  await run("logo and translation", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    const h = await page.evaluate(() => ({
+      tr: document.documentElement.getAttribute("translate"),
+      meta: !!document.querySelector('meta[name="google"][content="notranslate"]'),
+      src: document.querySelector(".kit-brand img").getAttribute("src").slice(0, 26),
+      hh: document.querySelector(".kit-brand img").getBoundingClientRect().height,
+      lang: document.querySelector('.kit-lang button[lang="en"]').getAttribute("translate"),
+    }));
+    check("page: browsers are told not to machine-translate it (translate=no + google notranslate)", h.tr === "no" && h.meta, JSON.stringify(h));
+    check("logo: the header wordmark is the vector master (SVG), 18px high", h.src.startsWith("data:image/svg+xml") && Math.round(h.hh) === 18, JSON.stringify(h));
+    await page.evaluate(() => lockDown());
+    check("logo: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  /* ============================================== receipt language (16 Nov) */
+  await run("receipt language", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await page.click(".kit-lang button[lang=ru]");                     // the screen in Russian
+    await addLine(page, "2000000000031");
+    await toPay(page);
+    const due = norm(await page.textContent("#total")).replace(/\s*сум$/, "");
+    await addPay(page, "cash", due);
+    await page.click("#post");
+    await page.waitForSelector("#screen-receipt .receipt .rc-ticket");
+    const last = () => mock.state.calls.filter((c) => c.action === "ticket").pop();
+    check("receipt language: follows the screen — asks for Russian", last() && last().lang === "ru", JSON.stringify(last()));
+    const ru = norm(await page.textContent("#screen-receipt .receipt"));
+    check("receipt language: the Russian receipt reads Чек / Продавец / Итого / Наличные", /Чек /.test(ru) && /Продавец: /.test(ru) && /Итого/.test(ru) && /Наличные/.test(ru), ru);
+    check("receipt language: Russian lines keep their layout (ticket, detail, total rows)", await page.evaluate(() =>
+      !!document.querySelector(".receipt .rc-ticket") && !!document.querySelector(".receipt .rc-detail") && !!document.querySelector(".receipt .rc-total")
+      && !!document.querySelector(".receipt .rc-train")));
+    check("receipt language: the switch shows RU pressed", await page.evaluate(() => {
+      const b = document.querySelector("#rc-lang button[aria-pressed=true]"); return !!b && b.textContent.trim() === "RU"; }));
+    await page.click("#rc-lang button[lang=en]");
+    await page.waitForFunction(() => /Ticket /.test(document.querySelector("#screen-receipt .receipt") ? document.querySelector("#screen-receipt .receipt").textContent : ""));
+    const en = norm(await page.textContent("#screen-receipt .receipt"));
+    check("receipt language: EN on the switch prints English, the screen stays Russian",
+      /Ticket /.test(en) && /Total/.test(en) && last().lang !== "ru" && (await page.textContent(".saved-panel h1")).trim() === "Продажа сохранена", en);
+    // the ticket page offers the same switch for a reprint, starting from the screen language
+    const id = mock.state.tickets[mock.state.tickets.length - 1].ticket.ticket_id;
+    await page.goto(PAGE_URL + "#/ticket/" + id);
+    await page.waitForSelector("#show-receipt");
+    await page.click("#show-receipt");
+    await page.waitForSelector(".tk-receipt .rc-ticket");
+    check("receipt language: a reprint starts in the screen language (RU)", /Чек /.test(await page.textContent(".tk-receipt")) && !!(await page.$(".tk-receipt #rc-lang")));
+    await page.click(".tk-receipt #rc-lang button[lang=en]");
+    await page.waitForFunction(() => /Ticket /.test(document.querySelector(".tk-receipt").textContent));
+    check("receipt language: the reprint switches to English", /Ticket /.test(await page.textContent(".tk-receipt")));
+    check("receipt language: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  /* ============================================== final whole-branch review */
+  // F1: the single ticket keeps its layout on the kit
+  await run("ticket detail layout", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/ticket/30000000-0000-4000-8000-000000000002" });
+    await page.waitForSelector("#screen-ticket .tl-row");
+    const g = await page.evaluate(() => {
+      const cs = (n) => getComputedStyle(n);
+      const row = document.querySelector(".tl-row"), tag = document.querySelector(".tl-title .tag");
+      const pay = document.querySelector(".tl-pay"), [m, a] = pay ? pay.children : [];
+      const dl = document.querySelector(".tk-meta"), ol = document.querySelector(".tl-lines");
+      return { row: cs(row).display, tag: cs(tag).display, tagW: tag.getBoundingClientRect().width,
+        payGap: m && a ? a.getBoundingClientRect().left - m.getBoundingClientRect().right : -1, payText: pay ? pay.textContent : "",
+        dl: cs(dl).display, dd: cs(dl.querySelector("dd")).marginLeft, ol: cs(ol).listStyleType,
+        loading: !!document.querySelector("#screen-ticket .loading") };
+    });
+    check("ticket detail: .tl-row is a grid", g.row === "grid", JSON.stringify(g));
+    check("ticket detail: the Refund tag is a kit tag (inline, narrower than 200 px)", /^inline/.test(g.tag) && g.tagW < 200, JSON.stringify(g));
+    check("ticket detail: payments show the method and the amount apart", g.payGap >= 12 && /Cash/.test(g.payText), JSON.stringify(g));
+    check("ticket detail: the facts are a grid, no default <dl> indent, no numbered list", g.dl === "grid" && g.dd === "0px" && g.ol === "none", JSON.stringify(g));
+    check("ticket detail: the Loading… line is gone once the ticket shows", !g.loading, JSON.stringify(g));
+    await page.goto(PAGE_URL + "#/ticket/30000000-0000-4000-8000-000000000003");
+    await page.waitForSelector("#screen-ticket .tl-row");
+    const acts = await page.evaluate(() => { const a = document.querySelector(".tk-actions"); const [b1, b2] = a.children;
+      return { d: getComputedStyle(a).display, gap: b2.getBoundingClientRect().left - b1.getBoundingClientRect().right }; });
+    check("ticket detail: Receipt and Void sit in a row with a gap", acts.d === "flex" && acts.gap >= 8, JSON.stringify(acts));
+    await page.click("#void");
+    await page.fill("#void-reason", "Checking the layout.");
+    await page.click("#void-go");
+    await page.waitForSelector("#confirm-dialog");
+    await page.click("#confirm-ok");
+    await page.waitForSelector("#era-reminder");
+    const era = await page.$eval("#era-reminder", (n) => { const c = getComputedStyle(n); return { cls: n.className, bg: c.backgroundColor, bd: c.borderTopStyle, fw: c.fontWeight }; });
+    check("ticket detail: the Era reminder after a void is a .notice box in bold", /\bnotice\b/.test(era.cls) && era.bg === "rgb(238, 241, 247)" && era.bd === "solid" && Number(era.fw) >= 700, JSON.stringify(era));
+    check("ticket detail: no sideways scroll", await noHScroll(page));
+    await page.waitForFunction(() => !document.querySelector("#toast.show")).catch(() => {});
+    await page.waitForTimeout(300);                 // the toast's fade-out
+    await shot(page, "11-ticket");
+    check("ticket detail: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // F3: leaving the till asks first while a sale is on screen
+  const stubOut = async (page) => {
+    await page.route(ROOT + "crm/", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p id=away>crm</p>" }));
+    await page.route(ROOT, (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p id=away>landing</p>" }));
+  };
+  await run("leave the till", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await stubOut(page);
+    await addLine(page, "2000000000031");
+    await page.click(".kit-head [data-kit-menu] > button");
+    await page.click(".kit-menu a[href='../crm/']");
+    await page.waitForSelector("#confirm-dialog");
+    const d = norm(await page.textContent("#confirm-dialog"));
+    check("leave: with sale lines the Tools switcher asks first", /Leave the till\?/.test(d) && /The sale on screen will be lost\./.test(d) &&
+      norm(await page.textContent("#confirm-ok")) === "Leave" && norm(await page.textContent("#confirm-cancel")) === "Stay" &&
+      await page.$eval("#confirm-ok", (b) => b.matches(".btn.primary")), d);
+    await page.click("#confirm-cancel");
+    await page.waitForSelector("#confirm-dialog", { state: "detached" });
+    await page.waitForTimeout(150);
+    check("leave: Stay keeps the sale and the URL", page.url().startsWith(PAGE_URL) && (await page.$$("#lines .line")).length === 1, page.url());
+    await page.click(".kit-head [data-kit-menu] > button");
+    await page.click(".kit-menu a[href='../crm/']");
+    await page.waitForSelector("#confirm-dialog");
+    await page.click("#confirm-ok");
+    await page.waitForURL(ROOT + "crm/");
+    check("leave: Leave goes to the tool", page.url() === ROOT + "crm/", page.url());
+    await page.goto(PAGE_URL);
+    await page.waitForSelector("#q");
+    await addLine(page, "2000000000031");
+    await page.click(".kit-head a.kit-brand");
+    await page.waitForSelector("#confirm-dialog");
+    check("leave: the wordmark asks too", /Leave the till\?/.test(norm(await page.textContent("#confirm-dialog"))));
+    await page.click("#confirm-ok");
+    await page.waitForURL(ROOT);
+    check("leave: Leave from the wordmark goes to the landing page", page.url() === ROOT, page.url());
+    check("leave: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("leave the till, empty sale", async () => {
+    const { ctx, page } = await setup(browser, { width: 1024, height: 768 });
+    await stubOut(page);
+    await page.click(".kit-head [data-kit-menu] > button");
+    await page.click(".kit-menu a[href='../crm/']");
+    await page.waitForURL(ROOT + "crm/", { timeout: 3000 }).catch(() => {});
+    check("leave: with no sale lines the switcher goes straight there", page.url() === ROOT + "crm/", page.url());
+    await ctx.close();
+  });
+  await run("leave the till RU", async () => {
+    const { ctx, page } = await setup(browser, { width: 1024, height: 768 });
+    await stubOut(page);
+    await addLine(page, "2000000000031");
+    await page.click(".kit-lang button[lang=ru]");
+    await page.waitForSelector("#screen-sale");
+    await page.click(".kit-head [data-kit-menu] > button");
+    await page.click(".kit-menu a[href='../crm/']");
+    await page.waitForSelector("#confirm-dialog");
+    const d = norm(await page.textContent("#confirm-dialog"));
+    check("leave (RU): the question is in Russian", /Уйти из кассы\?/.test(d) && /Продажа на экране будет потеряна\./.test(d) &&
+      norm(await page.textContent("#confirm-ok")) === "Уйти" && norm(await page.textContent("#confirm-cancel")) === "Остаться", d);
+    await ctx.close();
+  });
+
+  // F4 + F9: lock closes the card menu and makes the page behind it inert
+  await run("lock resets the card menu and makes #app inert", async () => {
+    const { ctx, page } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    await toPay(page);
+    await page.click("#add-card");
+    await page.waitForSelector(".card-menu");
+    await page.evaluate(() => lockDown());
+    await handedOver(page);
+    check("lock: the card menu is closed by the lock", await page.evaluate(() => payMenuOpen === false));
+    const foc = await page.evaluate(() => { const b = document.querySelector(".kit-head [data-kit-menu] > button"); b.focus();
+      return { inert: document.querySelector("#app").inert === true, focused: document.activeElement === b }; });
+    check("lock: #app is inert, Tab cannot reach the Tools button", foc.inert && !foc.focused, JSON.stringify(foc));
+    await login(page);
+    await page.waitForSelector("#screen-pay");
+    check("lock: after signing in again #app is not inert and the card menu is shut", await page.evaluate(() => document.querySelector("#app").inert === false) &&
+      !(await page.$(".card-menu")));
+    await ctx.close();
+  });
+
+  // F5: a dialog opened over the client panel is on top of it
+  await run("modal above panel", async () => {
+    const { ctx, page } = await setup(browser, { width: 1024, height: 768 });
+    await page.evaluate(() => { document.body.appendChild(Object.assign(document.createElement("div"), { className: "panel-wrap", id: "probe-panel" })); confirmBox({ title: "Probe", body: "x" }); });
+    await page.waitForSelector("#confirm-dialog");
+    check("dialogs: a confirm opened over a panel is on top", await page.evaluate(() => {
+      const r = document.querySelector("#confirm-ok").getBoundingClientRect();
+      return !!document.elementFromPoint(r.left + 4, r.top + 4).closest("#confirm-dialog");
+    }));
+    await ctx.close();
+  });
+
+  // F7: Russian at 768 — one header row, the client panel footer fits
+  await run("russian header at 768", async () => {
+    const { ctx, page } = await setup(browser, { width: 768, height: 1024 });
+    await page.click(".kit-lang button[lang=ru]");
+    await page.waitForSelector("#screen-sale");
+    await page.evaluate(() => { S.name = "Александра Константиновна Иванова-Петрова"; renderAll(); });   // a long signed-in name
+    await page.waitForSelector("#screen-sale");
+    const h = await page.$eval(".kit-head", (n) => n.getBoundingClientRect().height);
+    check("RU 768: the header stays one row (≤ 60 px)", h <= 60, String(h));
+    check("RU 768: no sideways scroll", await noHScroll(page));
+    const st = await page.$eval(".kit-staff", (n) => { const c = getComputedStyle(n); return { o: c.overflow, t: c.textOverflow, mw: c.maxWidth }; });
+    check("RU 768: the staff name truncates with an ellipsis", st.t === "ellipsis" && st.o === "hidden" && st.mw !== "none", JSON.stringify(st));
+    await page.click("#find-client");
+    await page.waitForSelector("#client-q");
+    await page.fill("#client-q", "Соколова");
+    await page.waitForSelector("#client-results .cl-row");
+    await page.click("#client-results .cl-row >> nth=0");
+    await page.waitForSelector("#client-card .cc-name");
+    const o = await page.evaluate(() => { const f = document.querySelector(".cp-foot"), p = f.closest(".panel").getBoundingClientRect();
+      return { wrap: getComputedStyle(f).flexWrap, out: [...f.querySelectorAll("button, a")].filter((b) => { const r = b.getBoundingClientRect(); return r.width && (r.right > p.right + 0.5 || r.left < p.left - 0.5); }).map((b) => b.textContent) }; });
+    check("RU 768: the client panel footer wraps and its buttons stay inside the panel", o.wrap === "wrap" && o.out.length === 0, JSON.stringify(o));
+    await ctx.close();
+  });
+
+  // F8: the Overpaid line is plain slate text; no rights → kit .notice
+  await run("overpaid and notice", async () => {
+    const { ctx, page } = await setup(browser, { width: 1024, height: 768 });
+    await addLine(page, "2000000000031");
+    await toPay(page);
+    await addPay(page, "cash", "99 000 000");
+    const o = await page.$eval(".ps-ok.short", (n) => { const c = getComputedStyle(n); return { c: c.color, w: c.fontWeight }; });
+    check("pay: Overpaid by … is plain slate text", o.c === "rgb(91, 100, 120)" && Number(o.w) === 400, JSON.stringify(o));
+    await ctx.close();
+    const b = await setup(browser, { width: 1024, height: 768 }, { login: false, hash: "#/sale" });
+    await login(b.page, "look");
+    await b.page.waitForSelector("#main .notice");
+    check("sale: no right to sell → a kit .notice, not .notice-box", !(await b.page.$(".notice-box")) && /cannot make sales/.test(await b.page.textContent("#main .notice")));
+    await b.ctx.close();
+  });
+
+  // Phones (guideline v2, section 4): one slim navy row with a menu button, the tabs pinned, nothing wider than the screen.
+  for (const [w, h] of [[390, 844], [360, 720]]) {
+    await run("phone " + w, async () => {
+      const L = "phone " + w;
+      const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { touch: true });
+      const noH = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+      const small = (sel) => page.$$eval(sel, (xs) => xs.filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && (r.height < 43.5 || r.width < 43.5); }).map((x) => (x.id || x.textContent || x.className).trim().slice(0, 24)));
+      const tiny = () => page.$$eval("#app *", (ns) => ns.filter((n) => n.children.length === 0 && n.textContent.trim() && n.getBoundingClientRect().width > 0 && parseFloat(getComputedStyle(n).fontSize) < 11).map((n) => n.textContent.trim().slice(0, 20)));
+      const pinned = () => page.evaluate(() => { window.scrollTo(0, 400); const t = document.querySelector("header.top").getBoundingClientRect(); return [Math.round(Math.max(0, t.bottom)), window.innerHeight, window.scrollY]; });
+      const TAPS = "#app button, #app a.kit-tab, #app select, #app input:not([type=hidden]):not([type=checkbox])";
+      // clipped is as bad as scrolling: nothing drawn in the page may reach past the right edge
+      const cut = () => page.$$eval("#main *", (ns) => ns.filter((n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > window.innerWidth + 1 && !n.closest(".kit-tabs"); }).map((n) => (n.className || n.tagName) + " " + n.textContent.trim().slice(0, 16)).slice(0, 4));
+      check(L + ": the header is one navy row of 56 px with a menu button", !!(await page.$("#menu-btn")) && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56);
+      check(L + ": tools, language and lock are not in the bar", !(await page.$(".kit-head .kit-lang")) && !(await page.$(".kit-head .kit-tool-wrap")) && !/Lock/.test(await page.textContent(".kit-head")));
+      check(L + ": the menu button is 44 px and says what it is", (await page.$eval("#menu-btn", (n) => { const r = n.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && n.getAttribute("aria-label") === "Menu" && n.getAttribute("aria-expanded") === "false"; })));
+      check(L + ": the sale screen does not scroll sideways", await noH());
+      await page.fill("#q", "2000000000031"); await page.press("#q", "Enter"); await page.waitForSelector("#lines .line");
+      await page.fill("#q", "ZZ.00.2");
+      await page.click("#menu-btn"); await page.waitForSelector("#head-menu");
+      check(L + ": the menu holds the person, the tools, the language and the lock", !!(await page.$("#head-menu .kit-tool-wrap")) && !!(await page.$("#head-menu .kit-lang")) && /Till Manager/.test(await page.textContent("#head-menu")) && /Lock/.test(await page.textContent("#head-menu")));
+      check(L + ": the open menu is marked on its button", (await page.getAttribute("#menu-btn", "aria-expanded")) === "true");
+      // the menu is a panel from the side: the page under it does not move
+      await page.waitForFunction(() => Math.round(document.querySelector("#head-menu .head-panel").getBoundingClientRect().right) === window.innerWidth);   // slid in
+      const dr = await page.evaluate(() => { const p = document.querySelector("#head-menu .head-panel").getBoundingClientRect(); return { l: Math.round(p.left), r: Math.round(p.right), t: Math.round(p.top), b: Math.round(p.bottom), w: window.innerWidth, h: window.innerHeight,
+        head: Math.round(document.querySelector(".kit-head").getBoundingClientRect().height), tabs: Math.round(document.querySelector(".kit-tabs").getBoundingClientRect().top), scrim: !!document.querySelector("#head-menu .head-scrim") }; });
+      check(L + ": the menu is a panel on the right edge, the full height of the screen", dr.r === dr.w && dr.t === 0 && dr.b === dr.h && dr.l >= dr.w * 0.1 && dr.scrim, JSON.stringify(dr));
+      check(L + ": the header and the tabs stay where they were under it", dr.head === 56 && dr.tabs === 56 + (await page.evaluate(() => Math.round(document.querySelector("header.top").getBoundingClientRect().top))), JSON.stringify(dr));
+      check(L + ": the tools are listed straight away, this one marked", JSON.stringify(await page.$$eval("#head-menu .kit-menu li", (ls) => ls.filter((l) => l.getBoundingClientRect().height >= 44).map((l) => l.textContent.trim()))) === JSON.stringify(["Registry", "Inventory", "CRM", "Catalogue", "Tasks", "Performance", "Access"])
+        && (await page.textContent('#head-menu .kit-menu [aria-current="page"]')).trim() === "Registry" && !(await page.isVisible("#head-menu .kit-tool-wrap > button")));
+      check(L + ": focus moves into the menu", await page.evaluate(() => !!document.activeElement.closest("#head-menu")));
+      await page.click("#head-close");
+      check(L + ": its close button closes it", !(await page.$("#head-menu")) && await page.evaluate(() => document.activeElement.id === "menu-btn"));
+      await page.click("#menu-btn"); await page.waitForSelector("#head-menu");
+      await page.mouse.click(12, Math.round(dr.h / 2));
+      check(L + ": a tap beside the panel closes it", !(await page.$("#head-menu")) && (await page.$$("#lines .line")).length === 1 && (await page.inputValue("#q")) === "ZZ.00.2");
+      await page.click("#menu-btn"); await page.waitForSelector("#head-menu");
+      check(L + ": opening the menu keeps the sale and what is being typed", (await page.$$("#lines .line")).length === 1 && (await page.inputValue("#q")) === "ZZ.00.2");
+      check(L + ": everything in the menu is 44 px", (await small("#head-menu button, #head-menu a")).length === 0, (await small("#head-menu button, #head-menu a")).join());
+      await page.keyboard.press("Escape");
+      check(L + ": Escape closes the menu and returns to its button", !(await page.$("#head-menu")) && await page.evaluate(() => document.activeElement.id === "menu-btn"));
+      await page.fill("#q", "");
+      check(L + ": everything to tap on the sale is 44 px", (await small(TAPS)).length === 0, (await small(TAPS)).join());
+      check(L + ": no text under 11 px on the sale", (await tiny()).length === 0, (await tiny()).join());
+      const [pin, vh, sy] = await pinned();
+      check(L + ": scrolled, only the tabs and the training line stay pinned (under 15% of the screen)", sy > 0 ? pin > 40 && pin <= vh * 0.15 : true, pin + " of " + vh);
+      check(L + ": scrolled, the navy row is gone and the tabs are still there", sy > 0 ? await page.evaluate(() => document.querySelector(".kit-head").getBoundingClientRect().bottom <= 1 && document.querySelector(".kit-tabs").getBoundingClientRect().top >= -1) : true);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await shot(page, "p01-sale-" + w);
+      for (const [hash, name] of [["#/pay", "payment"], ["#/tickets", "tickets"], ["#/ticket/30000000-0000-4000-8000-000000000002", "ticket"], ["#/admin", "admin"]]) {
+        await page.evaluate((x) => { location.hash = x; }, hash); await page.waitForTimeout(250);
+        check(L + ": " + name + " does not scroll sideways", await noH());
+        check(L + ": nothing on " + name + " is cut off at the right", (await cut()).length === 0, (await cut()).join(" | "));
+        check(L + ": everything to tap on " + name + " is 44 px", (await small(TAPS)).length === 0, (await small(TAPS)).join());
+        check(L + ": no text under 11 px on " + name, (await tiny()).length === 0, (await tiny()).join());
+        await shot(page, "p02-" + name + "-" + w);
+      }
+      // Russian runs longer: the same screens again
+      await page.click("#menu-btn"); await page.click('#head-menu .kit-lang button[lang="ru"]'); await page.waitForTimeout(200);
+      check(L + ": choosing a language closes the menu", !(await page.$("#head-menu")) && (await page.textContent(".kit-tool")).trim() === "Касса");
+      check(L + " RU: the header is still one row of 56 px", (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56);
+      check(L + " RU: the tabs are on one row", (await page.$eval(".kit-tabs", (n) => Math.round(n.getBoundingClientRect().height))) <= 50);
+      for (const [hash, name] of [["#/admin", "admin"], ["#/tickets", "tickets"], ["#/sale", "sale"], ["#/pay", "payment"]]) {
+        await page.evaluate((x) => { location.hash = x; }, hash); await page.waitForTimeout(250);
+        check(L + " RU: " + name + " does not scroll sideways", await noH());
+        check(L + " RU: nothing on " + name + " is cut off at the right", (await cut()).length === 0, (await cut()).join(" | "));
+        if (name === "sale") check(L + " RU: the sale's foot is not pinned over the lines", await page.evaluate(() => getComputedStyle(document.querySelector(".foot")).position !== "sticky") && await page.$eval("#to-pay", (n) => n.getBoundingClientRect().width > window.innerWidth * 0.8));
+        if (name === "tickets") check(L + " RU: each ticket filter has its full width", await page.$$eval(".tk-filters > select", (ns) => ns.every((n) => n.getBoundingClientRect().width > window.innerWidth * 0.8)));
+        check(L + " RU: everything to tap on " + name + " is 44 px", (await small(TAPS)).length === 0, (await small(TAPS)).join());
+        await shot(page, "p03-ru-" + name + "-" + w);
+      }
+      const [pinR, vhR, syR] = await pinned();
+      check(L + " RU: the pinned part stays under 15% of the screen", syR > 0 ? pinR <= vhR * 0.15 : true, pinR + " of " + vhR);
+      check(L + ": no script errors", errors.length === 0, errors.join());
+      await ctx.close();
+    });
+  }
+  await run("phone to tablet", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch: true });
+    await page.fill("#q", "2000000000031"); await page.press("#q", "Enter"); await page.waitForSelector("#lines .line");
+    await page.click("#menu-btn"); await page.waitForSelector("#head-menu");
+    await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(200);
+    check("phone turned: the full header comes back, the menu button goes", !(await page.$("#menu-btn")) && !(await page.$("#head-menu")) && !!(await page.$(".kit-head .kit-lang")));
+    check("phone turned: the sale is still on screen", (await page.$$("#lines .line")).length === 1);
+    check("phone turned: no script errors", errors.length === 0, errors.join());
+    await ctx.close();
+  });
+
+  await run("photos and set total", async () => {
+    const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 });
+    // photos: in the search list and on the line; an empty frame when there is none or the file is missing
+    await page.fill("#q", "Armillas");
+    await page.waitForFunction(() => document.querySelectorAll("#sugg .sg").length === 3);
+    check("photo: a piece without one shows an empty frame in the list", (await page.$$("#sugg .sg .thumb.none")).length === 3 && (await page.$$("#sugg .sg .thumb img")).length === 0);
+    await page.fill("#q", "");
+    await addLine(page, "2000000000031");               // Messika ring, 31 500 000, has a photo
+    const src = await page.getAttribute("#lines .line:nth-child(1) .thumb img", "src");
+    check("photo: the line shows the design's photo", src === PHOTOS + "ZZ-MS-0301/all/1-zz-400.webp", src);
+    await page.fill("#q", "ZZ.00.20001"); await page.press("#q", "Enter");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 2);
+    check("photo: a line without one shows an empty frame", !!(await page.$("#lines .line:nth-child(2) .thumb.none")));
+    await page.fill("#q", "Vanguard");
+    await page.waitForFunction(() => document.querySelectorAll("#sugg .sg").length >= 1);
+    await page.waitForFunction(() => !!document.querySelector("#sugg .sg .thumb.none") && !document.querySelector("#sugg .sg .thumb img"));
+    check("photo: a missing file falls back to the empty frame", true);
+    await page.fill("#q", "");
+    await page.waitForSelector("#sugg .sg", { state: "detached" });
+    const box = await page.$eval("#lines .line:nth-child(1) .thumb", (n) => { const r = n.getBoundingClientRect(); return [r.width, r.height]; });
+    check("photo: the frame is a small square", box[0] === box[1] && box[0] >= 44 && box[0] <= 64, box.join("x"));
+
+    // set total: 31 500 000 + 18 400 000 = 49 900 000 → 47 000 000
+    await page.click("#set-total");
+    await page.waitForSelector("#set-total-in");
+    check("set total: the box says what the prices add up to and starts from the current total",
+      /49 900 000/.test(norm(await page.textContent("#set-total-box .modal-body"))) && norm(await valOf(page, "#set-total-in")) === "49 900 000");
+    await shot(page, "set-total-box");
+    // closing the box without applying leaves the button where it was
+    await page.click("#set-total-box-close");
+    await page.waitForSelector("#set-total-in", { state: "detached" });
+    check("set total: after closing the box the button is still there", !!(await page.$("button#set-total")) && /49 900 000/.test(norm(await page.textContent("#total"))));
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "50 000 000"); await page.click("#set-total-ok");
+    check("set total: a total above the prices is refused, with the reason", /cannot be above the prices/.test(await page.textContent("#set-total-err")) && !!(await page.$("#set-total-in")));
+    await page.fill("#set-total-in", ""); await page.click("#set-total-ok");
+    check("set total: an empty total is refused", /Type the total/.test(await page.textContent("#set-total-err")));
+    await page.fill("#set-total-in", "47 000 000"); await page.press("#set-total-in", "Enter");
+    await page.waitForSelector("#set-total-in", { state: "detached" });
+    const d1 = await valOf(page, "#lines .line:nth-child(1) input.l-disc"), d2 = await valOf(page, "#lines .line:nth-child(2) input.l-disc");
+    const n1 = Number(norm(await lineText(page, 1, ".l-net")).replace(/\D/g, "")), n2 = Number(norm(await lineText(page, 2, ".l-net")).replace(/\D/g, ""));
+    await shot(page, "set-total-applied");
+    check("set total: the total is exactly what was typed", /47 000 000/.test(norm(await page.textContent("#total"))) && n1 + n2 === 47000000, n1 + " + " + n2);
+    check("set total: both lines get the same discount (to the rounding)", d1 === "5.8116" && Math.abs(Number(d2) - 5.8116) <= 0.0002, d1 + " / " + d2);
+    check("set total: the first line is its price less the discount", n1 === mock.netOf(31500000, "5.8116"), String(n1));
+    // typing a discount on a line returns that line to price less discount
+    await page.fill("#lines .line:nth-child(2) input.l-disc", "10");
+    check("set total: typing a discount on a line recalculates that line", /16 560 000/.test(norm(await lineText(page, 2, ".l-net"))), norm(await lineText(page, 2, ".l-net")));
+    // an awkward total, then post it: the server takes the exact line totals
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "46 999 999"); await page.click("#set-total-ok");
+    await page.waitForSelector("#set-total-in", { state: "detached" });
+    check("set total: an awkward total is met exactly too", /46 999 999/.test(norm(await page.textContent("#total"))), norm(await page.textContent("#total")));
+    // suspend and resume keeps the exact total and the photo
+    await page.selectOption("#seller", "Zz Rep A.");
+    await page.click("#suspend");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 0);
+    await page.click("#suspended"); await page.waitForSelector("#drafts .draft");
+    check("set total: the suspended sale shows the exact total", /46 999 999/.test(norm(await page.textContent("#drafts"))), norm(await page.textContent("#drafts")));
+    await page.click("#drafts .draft .draft-resume");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 2);
+    check("set total: resumed with the exact total and the photo", /46 999 999/.test(norm(await page.textContent("#total"))) && !!(await page.$("#lines .line:nth-child(1) .thumb img")));
+    await toPay(page);
+    await addPay(page, "cash", "46 999 999");
+    mock.state.calls.length = 0;
+    await page.click("#post");
+    await page.waitForSelector("#new-sale");
+    const sent = mock.state.calls.find((c) => c.action === "post");
+    check("set total: the sale posts at the typed total, with the exact line totals sent",
+      !!sent && sent.sale.lines.reduce((a, l) => a + (l.net_uzs || mock.netOf(l.price_uzs, String(l.discount_pct))), 0) === 46999999 && sent.sale.lines.some((l) => l.net_uzs > 0),
+      JSON.stringify(sent && sent.sale.lines));
+    // one line: Set total is offered, Same % is not
+    await page.click("#new-sale");
+    await addLine(page, "ZZ.00.20002");
+    check("set total: offered on a single line, without 'Same %'", !!(await page.$("#set-total")) && !(await page.$("#same-pct")));
+    check("photos and set total: nothing foreign asked for, no script errors", foreign.length === 0 && errors.length === 0, foreign.concat(errors).join());
+    await ctx.close();
+  });
+
+  await run("colibri receipt number", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    // Admin: the switch, till numbers by default
+    await page.click('a[href="#/admin"]'); await page.waitForSelector("#screen-admin");
+    check("main numbers: Admin shows the switch, on Till by default", (await page.getAttribute("#main-till", "aria-pressed")) === "true" && (await page.getAttribute("#main-colibri", "aria-pressed")) === "false");
+    await page.click("#mode-live"); await page.click("#confirm-ok");
+    await page.waitForFunction(() => S.mode === "live");
+    // till numbers main: the field is optional and kept beside the till number
+    await page.click('a[href="#/sale"]');
+    await addLine(page, "2000000000031");
+    await toPay(page);
+    check("pay: the Colibri receipt field is there, marked optional", /Colibri receipt no\. \(optional\)/.test(await page.textContent(".pay-refs")) && !!(await page.$("#colibri-no")));
+    await addPay(page, "cash", "31 500 000");
+    check("pay: with till numbers main the sale can be posted without it", await postEnabled(page));
+    await page.fill("#colibri-no", " c-200001 ");
+    mock.state.calls.length = 0;
+    await page.click("#post"); await page.waitForSelector("#new-sale");
+    const sent = mock.state.calls.find((c) => c.action === "post");
+    check("pay: the number is sent trimmed", !!sent && sent.sale.colibri_no === "c-200001", JSON.stringify(sent && sent.sale.colibri_no));
+    check("receipt: under till numbers the till number is shown", /D-000003/.test(await page.textContent("#screen-receipt")), norm(await page.textContent("#screen-receipt")).slice(0, 160));
+    // the list: both numbers, the flag from the Colibri export, found by either number
+    await page.click('a[href="#/tickets"]'); await page.waitForSelector("#tk-list");
+    const rowOf = async (no) => norm(await page.$$eval("#tk-list tbody tr", (rs, no) => (rs.find((r) => r.querySelector(".tk-no").textContent === no) || { textContent: "" }).textContent, no));
+    check("tickets: a till sale shows its Colibri number beside its own", /Colibri c-200001/.test(await rowOf("D-000003")), await rowOf("D-000003"));
+    check("tickets: a sale the Colibri export disagreed with is flagged", /Differs from Colibri/.test(await rowOf("D-000002")), await rowOf("D-000002"));
+    await page.fill("#tk-q", "C-200001"); await page.press("#tk-q", "Enter");
+    await page.waitForFunction(() => document.querySelectorAll("#tk-list tbody tr").length === 1);
+    check("tickets: found by the Colibri number", /D-000003/.test(await page.textContent("#tk-list tbody")));
+    await page.fill("#tk-q", "D-000002"); await page.press("#tk-q", "Enter");
+    await page.waitForFunction(() => /D-000002/.test(document.querySelector("#tk-list tbody").textContent));
+    await page.click("#tk-list .tk-no"); await page.waitForSelector(".tk-meta");
+    const meta = norm(await page.textContent(".tk-meta"));
+    check("ticket: both numbers and what the Colibri export said", /Till ticket no\.\s*D-000002/.test(meta) && /Colibri receipt no\.\s*C-104240/.test(meta)
+      && /Differs from Colibri: total: till 13 500 000, Colibri 13 600 000/.test(meta), meta);
+    // Colibri numbers main
+    await page.click('a[href="#/admin"]'); await page.waitForSelector("#screen-admin");
+    await page.click("#main-colibri");
+    check("main numbers: switching asks first", /Make Colibri numbers the main ones\?/.test(await page.textContent("#confirm-dialog")));
+    await page.click("#confirm-ok");
+    await page.waitForFunction(() => document.querySelector("#main-colibri").getAttribute("aria-pressed") === "true");
+    check("main numbers: the note says a sale needs the number", /cannot be posted without its Colibri receipt number/.test(await page.textContent("#main-no-note")));
+    await page.click('a[href="#/sale"]');
+    await addLine(page, "ZZ.00.20001");
+    await toPay(page);
+    await addPay(page, "cash", "18 400 000");
+    check("pay: with Colibri numbers main the sale waits for the number", !(await postEnabled(page)) && /Type the Colibri receipt number/.test(await page.textContent("#why"))
+      && !/optional/.test(await page.textContent('label[for="colibri-no"]')), await page.textContent("#why"));
+    await page.fill("#colibri-no", "C-200001");
+    check("pay: typing it frees Post", await postEnabled(page));
+    await page.click("#post");
+    await page.waitForFunction(() => /already on sale D-000003/.test(document.querySelector("#toast").textContent));
+    check("pay: a number already on another sale is refused, saying which", !!(await page.$("#screen-pay")));
+    await page.fill("#colibri-no", "C-200002");
+    await page.click("#post"); await page.waitForSelector("#new-sale");
+    const rc = norm(await page.textContent("#screen-receipt"));
+    check("receipt: under Colibri numbers the Colibri number is shown and printed", /Ticket C-200002/.test(rc) && !/Ticket D-0000/.test(rc), rc.slice(0, 200));
+    await page.click('a[href="#/tickets"]'); await page.waitForSelector("#tk-q");
+    await page.fill("#tk-q", ""); await page.press("#tk-q", "Enter");
+    await page.waitForFunction(() => document.querySelectorAll("#tk-list tbody tr").length > 2);
+    check("tickets: that sale goes by its Colibri number, the till number beside it", /Till D-000004/.test(await rowOf("C-200002")), await rowOf("C-200002"));
+    check("tickets: an earlier sale keeps the number it was posted under", /Colibri c-200001/.test(await rowOf("D-000003")));
+    await shot(page, "colibri-tickets");
+    check("colibri receipt number: no script errors", errors.length === 0, errors.join());
+    await ctx.close();
+  });
+
+  await browser.close();
+  console.log(results.join("\n"));
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

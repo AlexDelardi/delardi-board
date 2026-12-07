@@ -1,12 +1,5 @@
-// Delardi UI kit: tool switcher. No dependencies. Inlined ahead of each tool's own modules.
-const KIT_TOOLS = [
-  { id: 'sales', href: '../sales/', en: 'Sales', ru: 'Продажи' },
-  { id: 'stock', href: '../stock/', en: 'Stock', ru: 'Склад' },
-  { id: 'crm', href: '../crm/', en: 'Clients', ru: 'Клиенты' },
-  { id: 'catalogue', href: '../catalogue/', en: 'Catalogue', ru: 'Каталог' },
-  { id: 'tasks', href: '../tasks/', en: 'Tasks', ru: 'Задачи' },
-  { id: 'perf', href: '../perf/', en: 'Performance', ru: 'Показатели' },
-];
+// Delardi UI kit: tool switcher. Needs ui/registry.js (and ui/hub.js) ahead of it. Inlined ahead of each tool's own modules.
+// The tools come from ui/registry.js (kitTools), which is inlined ahead of this file.
 
 // Close functions of the menus that are open right now.
 const kitOpenMenus = [];
@@ -30,7 +23,7 @@ function kitGuardLink(a, beforeLeave) {
 }
 
 // opts.beforeLeave: see kitGuardLink; asked before any tool link is followed.
-function kitToolsMenu(currentId, lang, opts) {
+function kitToolsMenu(currentId, lang, opts) {  // currentId: the tool's id or an older label
   const beforeLeave = opts && opts.beforeLeave;
   const ru = lang === 'ru';
   const wrap = document.createElement('span');
@@ -44,23 +37,28 @@ function kitToolsMenu(currentId, lang, opts) {
   const list = document.createElement('ul');
   list.className = 'kit-menu';
   list.hidden = true;
-  for (const t of KIT_TOOLS) {
+  const here = kitTool(currentId);
+  for (const t of kitTools()) {
+    const allowed = typeof kitHubAllowed !== 'function' || kitHubAllowed(t.id);
+    const isHere = here ? here.id === t.id : t.id === currentId;
+    // an entry the person has no right to: skipped when the tool asks to be hidden, else listed greyed
+    if (!isHere && !allowed && t.no_right === 'hide') continue;
     const li = document.createElement('li');
     let item;
-    if (t.id === currentId) {
+    if (isHere) {
       item = document.createElement('span');
       item.setAttribute('aria-current', 'page');
-    } else if (typeof kitHubAllowed === 'function' && !kitHubAllowed(t.id)) {
+    } else if (!allowed) {
       // signed in on the home page without access to this tool (ui/hub.js): listed, greyed, not a link
       item = document.createElement('span');
       item.setAttribute('aria-disabled', 'true');
       item.title = ru ? 'Нет доступа' : 'No access';
     } else {
       item = document.createElement('a');
-      item.setAttribute('href', t.href);
+      item.setAttribute('href', kitToolHref(t.id));
       kitGuardLink(item, beforeLeave);
     }
-    item.textContent = ru ? t.ru : t.en;
+    item.textContent = kitToolName(t.id, ru ? 'ru' : 'en');
     li.appendChild(item);
     list.appendChild(li);
   }

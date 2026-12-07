@@ -11,6 +11,11 @@
 //   3. "open" records that a tool was opened with the shared session (hub_open): the login log's line.
 //   4. "lock" ends the session everywhere.
 //   5. "touch" keeps the session alive (the page sends it while the person is working).
+//   6. "seen" says which announcements the person has read (news_seen).
+//
+// The tools come from the database's tool table (hub_registry), which the sign-in and "me" answers carry as `registry`;
+// "open" accepts a tool's id or any of its old labels. The sign-in answer also carries `news`, the announcements the
+// person has not seen (news_unseen).
 //
 // Dec 2026: the session check, the wrong-try limit and the page-origin rule now come from the database rules
 // ses_check / ses_gate / ses_record (db/migrations/20261209_ses_1_session_check.sql, 20261209_ses_2_tries.sql), and the
@@ -175,7 +180,19 @@ const del = (path: string) => db(path, { method: "DELETE", headers: { Prefer: "r
 
 const SIGN_IN = MSG_NOT_VALID;
 const OPEN_FROM_PAGE = "Open the tools from the Delardi tools page.";
-const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
+
+// The tools, as the database's tool table gives them (hub_registry): read once and kept in memory for 60 seconds. A failed
+// read is not kept. Each entry: {id, aliases, name, short, desc, art, no_right}.
+interface RegistryEntry { id: string; aliases: string[] }
+const REGISTRY_TTL_MS = 60_000;
+let registryCache: { at: number; list: RegistryEntry[] } | null = null;
+async function registryOf(): Promise<RegistryEntry[]> {
+  if (registryCache && Date.now() - registryCache.at < REGISTRY_TTL_MS) return registryCache.list;
+  const list = await rpc("hub_registry", {});
+  if (!Array.isArray(list)) throw new HttpErr(500, "hub_registry did not answer with a list");
+  registryCache = { at: Date.now(), list };
+  return list;
+}
 
 interface Shared { token: string; name: string; expires_at: string }
 
@@ -232,6 +249,18 @@ function deviceLabel(ua: string | null): string {
   return `${system}, ${browser}`.slice(0, 60);
 }
 
+// The announcements the person has not seen yet, oldest first. If the database cannot answer, none: they must never stop
+// a sign-in.
+async function newsOf(name: string): Promise<unknown[]> {
+  try {
+    const n = await rpc("news_unseen", { p_name: name });
+    return Array.isArray(n) ? n : [];
+  } catch {
+    console.error("hub-api: news_unseen failed; signing in without announcements");
+    return [];
+  }
+}
+
 // The person's unread notices. If the database cannot answer, 0: this count must never stop a sign-in or "me".
 async function unreadOf(name: string): Promise<number> {
   try {
@@ -269,12 +298,16 @@ async function handle(req: Request, body: Record<string, unknown>) {
     // The person's rights are read before the try is settled: a settle may create a device and its notice, which must
     // not be left behind when the sign-in then fails. If the read fails, the try is settled as right (the passcode
     // was right) with no new marker, so it is neither left counted as wrong nor turned into a device; then the error.
+    // The tool table is not needed to sign in: if its read fails the answer simply has no `registry` (the pages use
+    // their built-in list), as `me` does.
     let tools: Record<string, boolean> | null = null;
+    let registry: RegistryEntry[] | null = null;
     if (user) {
       try { tools = await toolsOf(user.name); } catch (e) {
         await rpc("ses_settle", { p_try: gate.try, p_ok: true, p_person: user.name, p_label: null, p_new_marker_hash: null });
         throw e;
       }
+      try { registry = await registryOf(); } catch { console.error("hub-api: hub_registry failed at sign-in; answering without the tool table"); }
     }
     // A new marker is made only for a right passcode on a browser the database does not know. The settle call carries
     // the person and the browser's label only on success, and the marker's hash only when there is a new marker.
@@ -295,7 +328,8 @@ async function handle(req: Request, body: Record<string, unknown>) {
       can_use_sales: true, can_use_stock: true, can_use_perf: true, can_use_tasks: true, can_use_access: true,
       can_view_crm: true, can_edit_crm: true, can_view_catalogue: true,
     }, "return=minimal");
-    const answer: Record<string, unknown> = { token, name: user.name, expires_at: expires, tools, notices_unread: await unreadOf(user.name) };
+    const answer: Record<string, unknown> = { token, name: user.name, expires_at: expires, tools, news: await newsOf(user.name), notices_unread: await unreadOf(user.name) };
+    if (registry) answer.registry = registry;
     // The marker goes to the page only when the database accepted it (a race may have refused it).
     if (fresh && settled?.new_device === true) answer.device = fresh;
     return answer;
@@ -314,13 +348,38 @@ async function handle(req: Request, body: Record<string, unknown>) {
   if (action === "touch") return { ok: true };
 
   // Who I am and what I may open, as it stands now.
-  if (action === "me") return { name: s.name, expires_at: s.expires_at, tools: await toolsOf(s.name), notices_unread: await unreadOf(s.name) };
+  // The tool table is left out of the answer if it cannot be read; "me" must not fail for that.
+  if (action === "me") {
+    const answer: Record<string, unknown> = { name: s.name, expires_at: s.expires_at, tools: await toolsOf(s.name), notices_unread: await unreadOf(s.name) };
+    try { answer.registry = await registryOf(); } catch { console.error("hub-api: hub_registry failed; answering without the tool table"); }
+    return answer;
+  }
 
   // A tool was opened with this session: the login log's line. → whether the person may open it.
   if (action === "open") {
     const tool = str(body.tool, 20) ?? "";
-    if (!TOOLS.includes(tool)) throw new HttpErr(400, "That is not a tool.");
-    return { ok: true, allowed: (await rpc("hub_open", { p_name: s.name, p_tool: tool, p_ip: clientIp(req) })) === true };
+    // If the tool table cannot be read the label check is skipped: hub_open checks the label itself.
+    let known = true;
+    try {
+      known = (await registryOf()).some((t) => !!t && typeof t === "object" && (t.id === tool || (Array.isArray(t.aliases) && t.aliases.includes(tool))));
+    } catch { console.error("hub-api: hub_registry failed; leaving the label check to hub_open"); }
+    if (!known) throw new HttpErr(400, "That is not a tool.");
+    let allowed: unknown;
+    try { allowed = await rpc("hub_open", { p_name: s.name, p_tool: tool, p_ip: clientIp(req) }); } catch (e) {
+      if (e instanceof HttpErr && e.status === 409 && e.message === "That is not a tool.") throw new HttpErr(400, e.message);
+      throw e;
+    }
+    return { ok: true, allowed: allowed === true };
+  }
+
+  // The person has read these announcements: at most 20 ids, each a positive whole number.
+  if (action === "seen") {
+    const ids = body.ids;
+    if (!Array.isArray(ids) || ids.length > 20 || !ids.every((n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0)) {
+      throw new HttpErr(400, "ids must be a list of at most 20 positive whole numbers.");
+    }
+    if (ids.length) await rpc("news_seen", { p_name: s.name, p_ids: ids });
+    return { ok: true };
   }
 
   throw new HttpErr(400, `Unknown action: ${action}`);

@@ -1,6 +1,6 @@
 # Builds tasks/index.html: one self-contained file — the page, its script and the
 # brand marks as data URIs. Run it from this folder: python3 build.py
-# Same mechanism as sales/src/build.py.
+# Same mechanism as registry/src/build.py.
 import base64, pathlib, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -18,9 +18,15 @@ assert (KIT / 'kit.css').exists() and (KIT / 'tools.js').exists(), 'ui/kit.css a
 assert t.count('/*__KIT_CSS__*/') == 1, 'the kit marker must appear exactly once in template.html'
 t = t.replace('/*__KIT_CSS__*/', (KIT / 'kit.css').read_text(encoding='utf-8'))
 # The kit's modules, before the init marker.
-MODULES = ['../../ui/hub.js', '../../ui/tools.js', '../../ui/season.js']
+# the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js and before tools.js
+sys.path.insert(0, str(KIT))
+from inline_registry import registry_js
+MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/tools.js', '../../ui/season.js']
 parts = []
 for m in MODULES:
+    if m == '../../ui/registry.js':
+        parts.append(registry_js())
+        continue
     f = (HERE / m).resolve()
     if not f.exists():
         raise SystemExit(m + ' is required')

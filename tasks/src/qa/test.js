@@ -99,8 +99,16 @@ async function shot(page, name, full) {
     await none.ctx.close();
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 });
     check("gate: the tracker opens on My tasks", (await page.textContent("h1.title")) === "My tasks" && (await page.getAttribute("#tab-my", "aria-current")) === "page");
-    check("gate: the header names the tool and the person", (await page.textContent(".kit-tool")) === "Tasks" && (await page.textContent(".kit-staff")) === "Tessa Boss");
-    check("gate: the tool switcher lists Tasks as the current tool", await page.evaluate(() => { document.querySelector(".kit-tool-wrap > button").click(); const c = document.querySelector(".kit-menu [aria-current=page]"); return !!c && c.textContent === "Tasks"; }));
+    check("gate: the header names the tool (full name at 1024 px) and the person", (await page.textContent(".kit-tool")) === "Task Manager" && (await page.textContent(".kit-staff")) === "Tessa Boss");
+    check("gate: the tab title and the nav are the full name", await page.title() === "Delardi Task Manager" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Task Manager");
+    check("gate: the tool switcher lists the registry's tools, Tasks as the current one", await page.evaluate(() => { document.querySelector(".kit-tool-wrap > button").click(); const c = document.querySelector(".kit-menu [aria-current=page]"); return !!c && c.textContent === "Tasks" && [...document.querySelectorAll(".kit-menu li")].map((l) => l.textContent.trim()).join() === "Registry,Inventory,CRM,Catalogue,Tasks,Performance,Access"; }));
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(150);
+    check("gate: the short name on a phone (390 px)", (await page.textContent(".kit-tool")) === "Tasks");
+    await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(150);
+    await page.evaluate(() => setLang("ru"));
+    check("gate: Russian, Менеджер задач in the bar and the tab", (await page.textContent(".kit-tool")) === "Менеджер задач" && await page.title() === "Delardi Менеджер задач", await page.title());
+    await page.evaluate(() => setLang("en"));
     check("gate: no requests leave for anywhere but the API", foreign.length === 0, foreign);
     check("gate: no script errors", errors.length === 0, errors);
     await shot(page, "t01-my-desktop");

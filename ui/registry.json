@@ -1,0 +1,134 @@
+[
+  {
+    "id": "registry",
+    "art": "registry.webp",
+    "desc": {
+      "en": "Sell a piece, take payment, print the receipt, find any ticket.",
+      "ru": "Продать изделие, принять оплату, напечатать чек, найти любой чек."
+    },
+    "name": {
+      "en": "Cash Registry",
+      "ru": "Касса"
+    },
+    "short": {
+      "en": "Registry",
+      "ru": "Касса"
+    },
+    "aliases": [
+      "sales"
+    ],
+    "no_right": "grey"
+  },
+  {
+    "id": "inventory",
+    "art": "inventory.webp",
+    "desc": {
+      "en": "Every piece and where it is: in stock, reserved, out or in transit.",
+      "ru": "Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."
+    },
+    "name": {
+      "en": "Inventory Management",
+      "ru": "Склад"
+    },
+    "short": {
+      "en": "Inventory",
+      "ru": "Склад"
+    },
+    "aliases": [
+      "stock"
+    ],
+    "no_right": "grey"
+  },
+  {
+    "id": "crm",
+    "art": "crm.webp",
+    "desc": {
+      "en": "Every client, who looks after them, and who to contact next.",
+      "ru": "Каждый клиент, кто его ведёт и с кем связаться следующим."
+    },
+    "name": {
+      "en": "CRM",
+      "ru": "Клиенты"
+    },
+    "short": {
+      "en": "CRM",
+      "ru": "Клиенты"
+    },
+    "aliases": [],
+    "no_right": "grey"
+  },
+  {
+    "id": "catalogue",
+    "art": "catalogue.webp",
+    "desc": {
+      "en": "Find any piece, show it to the client, send a selection.",
+      "ru": "Найти любое изделие, показать клиенту, отправить подборку."
+    },
+    "name": {
+      "en": "Catalogue",
+      "ru": "Каталог"
+    },
+    "short": {
+      "en": "Catalogue",
+      "ru": "Каталог"
+    },
+    "aliases": [],
+    "no_right": "grey"
+  },
+  {
+    "id": "tasks",
+    "art": "tasks.webp",
+    "desc": {
+      "en": "Who does what by when, for the boutique and the back office.",
+      "ru": "Кто что делает и к какому сроку — в бутике и в бэк-офисе."
+    },
+    "name": {
+      "en": "Task Manager",
+      "ru": "Менеджер задач"
+    },
+    "short": {
+      "en": "Tasks",
+      "ru": "Задачи"
+    },
+    "aliases": [],
+    "no_right": "grey"
+  },
+  {
+    "id": "performance",
+    "art": "performance.webp",
+    "desc": {
+      "en": "The month against plan and last year, and what explains the gap.",
+      "ru": "Месяц против плана и прошлого года и чем объясняется разница."
+    },
+    "name": {
+      "en": "Performance Dashboard",
+      "ru": "Панель показателей"
+    },
+    "short": {
+      "en": "Performance",
+      "ru": "Показатели"
+    },
+    "aliases": [
+      "perf"
+    ],
+    "no_right": "grey"
+  },
+  {
+    "id": "access",
+    "art": "access.svg",
+    "desc": {
+      "en": "People, their rights and passcodes, and who signed in.",
+      "ru": "Люди, их права и коды доступа, журнал входов."
+    },
+    "name": {
+      "en": "Access Management",
+      "ru": "Управление доступом"
+    },
+    "short": {
+      "en": "Access",
+      "ru": "Доступ"
+    },
+    "aliases": [],
+    "no_right": "hide"
+  }
+]

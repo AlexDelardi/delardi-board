@@ -19,7 +19,7 @@ begin
   assert not has_function_privilege('anon', 'public.hub_tools(text)', 'execute') and not has_function_privilege('authenticated', 'public.hub_open(text,text,text)', 'execute'), 'closed to the page';
 
   t := hub_tools('Zz All');
-  assert (select bool_and(value::boolean) from jsonb_each_text(t)) and (select count(*) from jsonb_each(t)) = 9, 'every right: every tool';
+  assert (select bool_and(value::boolean) from jsonb_each_text(t)) and (select count(*) from jsonb_each(t)) = 12, 'every right: every tool';
   t := hub_tools('Zz Rep');
   assert (t->>'sales')::boolean and not (t->>'stock')::boolean and (t->>'crm')::boolean and not (t->>'crm_edit')::boolean and (t->>'catalogue')::boolean
      and not (t->>'catalogue_manage')::boolean and (t->>'tasks')::boolean and not (t->>'perf')::boolean and not (t->>'access')::boolean,
@@ -34,19 +34,19 @@ begin
   assert (select count(*) from usage_logins where who = 'Zz All') = 0, 'a shared session is not a tool visit';
   insert into editor_sessions(token, display_name, expires_at, can_use_perf, can_view_crm, can_edit_crm, can_view_catalogue, can_view_board)
     values ('zz-perf-token-0000000000000', 'Zz All', now() + interval '8 hours', true, false, false, false, false);
-  assert (select count(*) from usage_logins where who = 'Zz All' and tool = 'perf') = 1, 'a tool session is still logged';
+  assert (select count(*) from usage_logins where who = 'Zz All' and tool = 'performance') = 1, 'a tool session is still logged';
 
   -- opening a tool
   assert hub_open('Zz All', 'sales', '203.0.113.1'), 'allowed';
-  assert (select count(*) from usage_logins where who = 'Zz All' and tool = 'sales' and ip = '203.0.113.1' and not is_test) = 1, 'one line, with the address';
+  assert (select count(*) from usage_logins where who = 'Zz All' and tool = 'registry' and ip = '203.0.113.1' and not is_test) = 1, 'one line, with the address';
   assert hub_open('Zz All', 'sales', '203.0.113.1'), 'allowed again';
-  assert (select count(*) from usage_logins where who = 'Zz All' and tool = 'sales') = 1, 'again within the hour: no second line';
-  update usage_logins set at = now() - interval '61 minutes' where who = 'Zz All' and tool = 'sales';
+  assert (select count(*) from usage_logins where who = 'Zz All' and tool = 'registry') = 1, 'again within the hour: no second line';
+  update usage_logins set at = now() - interval '61 minutes' where who = 'Zz All' and tool = 'registry';
   assert hub_open('Zz All', 'sales', 'unknown'), 'still allowed';
-  assert (select count(*) from usage_logins where who = 'Zz All' and tool = 'sales') = 2
-     and (select count(*) from usage_logins where who = 'Zz All' and tool = 'sales' and ip is null) = 1, 'after the hour: a new line; an unknown address is left empty';
+  assert (select count(*) from usage_logins where who = 'Zz All' and tool = 'registry') = 2
+     and (select count(*) from usage_logins where who = 'Zz All' and tool = 'registry' and ip is null) = 1, 'after the hour: a new line; an unknown address is left empty';
   assert hub_open('Zz All', 'stock'), 'another tool';
-  assert (select count(*) from usage_logins where who = 'Zz All' and tool = 'stock') = 1, 'is its own line';
+  assert (select count(*) from usage_logins where who = 'Zz All' and tool = 'inventory') = 1, 'is its own line';
   assert not hub_open('Zz Rep', 'stock') and not hub_open('Zz Gone', 'sales') and not hub_open('Nobody', 'sales'), 'no right, switched off, unknown: false';
   assert (select count(*) from usage_logins where who in ('Zz Rep', 'Zz Gone', 'Nobody')) = 0, 'and no line';
   begin perform hub_open('Zz All', 'crm_edit'); ok := false; exception when others then ok := sqlerrm like '%not a tool%'; end;

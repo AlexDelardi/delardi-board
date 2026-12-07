@@ -682,9 +682,11 @@ function langSwitch() {
 }
 // The shared header of every Delardi tool (guideline v2): wordmark, tool name, the tool switcher, language, the person
 // and Lock on a navy-deep bar. No theme switch: the tools have no dark mode (G2).
+const TOOL_ID = "crm";
+const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function renderHeader() {
   if (isPhone()) return renderHeaderPhone();
-  const right = [kitToolsMenu("crm", LANG), langSwitch()];
+  const right = [kitToolsMenu(TOOL_ID, LANG), langSwitch()];
   if (S.session && !S.locked) {
     right.push(discreetBtn());
     right.push(el("span", { class: "lock-state" }, [
@@ -697,7 +699,7 @@ function renderHeader() {
     el("a", { class: "kit-brand home", href: "../", title: tr("All Delardi tools") }, [
       el("img", { class: "mark", src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })]),
     el("span", { class: "kit-rule", "aria-hidden": "true" }),
-    el("span", { class: "kit-tool title", text: tr("CRM") }),
+    el("span", { class: "kit-tool title", text: toolName(true) }),
     el("div", { class: "spacer" }),
     ...right,
   ]);
@@ -1729,7 +1731,7 @@ document.addEventListener("keydown", (e) => {
 /* -------------------------------------------------------------------- gate */
 // Only when locked: this function runs on every redraw, and the home page must not be handed an open page. The tool has
 // no passcode of its own: signing in is the home page's job (ui/hub.js).
-function renderGate() { if (S.locked) kitHubGate("crm"); }
+function renderGate() { if (S.locked) kitHubGate(TOOL_ID); }
 function lockDown() {
   ++listSeq; S.loading = false; // invalidate reads issued before this lock
   if (S.add) closeAddClient(true);
@@ -1779,7 +1781,7 @@ function renderAll() {
   if (S.exp) renderExport();                       // and so does the download dialog
   const app = $("#app");
   document.documentElement.lang = LANG;
-  document.title = "Delardi CRM";
+  document.title = "Delardi " + toolName(true);
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
   app.setAttribute("aria-hidden", S.locked ? "true" : "false");
@@ -1838,7 +1840,7 @@ function renderAll() {
   renderGate();
 }
 function restoreSession() {
-  kitHubAdopt("crm", SESSION_KEY, { local: true, idleKey: IDLE_KEY, active: activeNow });   // the home page's sign-in, taken as this tool's own (ui/hub.js)
+  kitHubAdopt(TOOL_ID, SESSION_KEY, { local: true, idleKey: IDLE_KEY, active: activeNow });   // the home page's sign-in, taken as this tool's own (ui/hub.js)
   try {
     const raw = store(SESSION_KEY);
     if (!raw) return;

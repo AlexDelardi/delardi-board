@@ -16,35 +16,35 @@ const IDLE_MIN = 15;                      // touch devices only
 /* ------------------------------------------------------------------ rights
    The switches, grouped by tool, in the order of the matrix. The keys are the database's; the words are the page's. */
 const GROUPS = [
-  ["Clients", [
+  ["crm", [
     ["can_view_crm", "See clients", "Open the CRM: client list, client cards, phone numbers."],
     ["can_edit_crm", "Edit clients", "Add and change clients, notes, contact log, owners."],
     ["can_view_all_cockpits", "See every rep's cockpit", "Choose whose cockpit to look at. Without it a person sees only their own."],
     ["can_export_crm", "Export to Excel", "Download the client list and birthday lists."],
     ["can_import_crm", "Colibri import", "Load the Colibri client and purchase files."]]],
-  ["Catalogue", [
+  ["catalogue", [
     ["can_view_catalogue", "See the Catalogue", "Browse pieces and prices, build a selection."],
     ["can_manage_catalogue", "Manage the Catalogue", "Completeness sort, to-be-confirmed filter, error reports."]]],
-  ["Sales", [
+  ["registry", [
     ["can_view_sales", "See tickets", "Open the till and look up past tickets."],
     ["can_post_sales", "Sell", "Post a sale, suspend and resume."],
     ["can_void_sales", "Void a sale", "Cancel a posted ticket."],
     ["can_manage_till", "Manage the till", "Switch Training and Live, clear test sales."]]],
-  ["Stock", [
+  ["inventory", [
     ["can_view_stock", "See stock", "Pieces list, piece card, review queue."],
     ["can_manage_stock", "Manage stock", "Reserve, book out, corrections, reviews, import."],
     ["can_edit_stock", "Edit stock records", "Editor mode on the piece sheet: status by hand, field corrections, photos."],
     ["can_view_cost", "See cost and margin", "Invoice price, landed cost, margin. Never for the floor."]]],
-  ["Performance", [
+  ["performance", [
     ["can_view_performance", "See Performance", "Monthly figures, plan, incentive estimate."],
     ["can_edit_performance", "Edit Performance", "Change targets and mark tickets."]]],
-  ["Tasks", [
+  ["tasks", [
     ["can_use_floor_tasks", "Shop floor tasks", "See and work the Shop floor ribbon."],
     ["can_use_backoffice_tasks", "Backoffice tasks", "See and work the Backoffice ribbon."],
     ["can_manage_tasks", "Assign and archive", "Give a task to someone else, archive tasks."],
     ["can_view_sensitive", "See sensitive topics", "Backoffice tasks marked sensitive."],
     ["can_view_email_suggestions", "Suggestions inbox", "Task suggestions drafted from emails and calls."]]],
-  ["Access", [
+  ["access", [
     ["can_manage_access", "Manage access", "This tool: people, rights and passcodes."],
     ["can_view_logins", "See the login log", "Who signed in to what, in this tool."]]],
 ];
@@ -52,7 +52,14 @@ const GROUPS = [
 const GUARDED = new Set(["can_manage_access", "can_view_cost", "can_export_crm", "can_void_sales", "can_edit_performance"]);
 const RIGHT_LABEL = Object.fromEntries(GROUPS.flatMap(([, rs]) => rs.map(([k, l]) => [k, l])));
 const RIGHT_HINT = Object.fromEntries(GROUPS.flatMap(([, rs]) => rs.map(([k, , h]) => [k, h])));
-const TOOL_NAME = { sales: "Sales", stock: "Stock", crm: "Clients", catalogue: "Catalogue", tasks: "Tasks", perf: "Performance", access: "Access", board: "Old Weekly Board", /* old login rows only: the tool is gone, its history stays */ other: "Other" };
+const TOOL_ID = "access";
+const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
+// What a login row calls its tool: the registry's short name (an older label such as "sales" reads as its tool); the retired Board and the
+// catch-all keep the words below; any other label is shown as it is.
+const OLD_TOOL = { board: "Old Weekly Board", /* old login rows only: the tool is gone, its history stays */ other: "Other" };
+const loginToolName = (t) => (kitTool(t) ? kitToolName(t, LANG, false) : Object.prototype.hasOwnProperty.call(OLD_TOOL, t) ? tr(OLD_TOOL[t]) : t);
+// A rights group headed by a tool is headed by that tool's full name; any other group keeps its own words.
+const groupName = (g) => (kitTool(g) ? kitToolName(g, LANG, true) : tr(g));
 
 /* ---------------------------------------------------------------- language
    English is written in the code; Russian comes from this table, keyed by the
@@ -695,7 +702,7 @@ function drawRights() {
     for (const [g, rs] of GROUPS) {
       const mine = rs.filter(([k]) => keys.includes(k));
       if (!mine.length) continue;
-      rows.push(el("tr", { class: "r-group" }, el("th", { scope: "colgroup", colspan: String(people.length + 1), text: tr(g) })));
+      rows.push(el("tr", { class: "r-group" }, el("th", { scope: "colgroup", colspan: String(people.length + 1), text: groupName(g) })));
       for (const [k, l, what] of mine) rows.push(el("tr", { "data-right": k }, el("th", { scope: "row", class: "r-right" }, el("span", { class: "r-name", text: tr(l) }), el("span", { class: "small r-what", text: tr(what) })),
         people.map((p) => el("td", {}, rightCell(p, k, true)))));
     }
@@ -710,7 +717,7 @@ function drawRights() {
     if (p) for (const [g, rs] of GROUPS) {
       const mine = rs.filter(([k]) => keys.includes(k));
       if (!mine.length) continue;
-      host.append(el("h2", { class: "sec-title", text: tr(g) }), el("div", { class: "rows", "data-group": g }, mine.map(([k]) => rightCell(p, k, false))));
+      host.append(el("h2", { class: "sec-title", text: groupName(g) }), el("div", { class: "rows", "data-group": g }, mine.map(([k]) => rightCell(p, k, false))));
     }
   }
   if (focus && focus[0]) { const n = host.querySelector('[data-person="' + focus[0] + '"][data-right="' + focus[1] + '"]'); if (n && !n.disabled) n.focus({ preventScroll: true }); }
@@ -766,16 +773,16 @@ function renderLogins(main) {
   const people = (d.people || []).filter((p) => p.active || p.logins_n > 0);
   put(sec, el("h2", { class: "sec-title", text: tr("Sign-ins by person and tool") }),
     el("div", { class: "table-wrap" }, el("table", { class: "tbl usage", id: "usage" },
-      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Person") }), el("th", { scope: "col", text: tr("Last sign-in") }), tools.map((t) => el("th", { scope: "col", class: "r", text: tr(TOOL_NAME[t] || t) })), el("th", { scope: "col", class: "r", text: tr("Total") }))),
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Person") }), el("th", { scope: "col", text: tr("Last sign-in") }), tools.map((t) => el("th", { scope: "col", class: "r", text: loginToolName(t) })), el("th", { scope: "col", class: "r", text: tr("Total") }))),
       el("tbody", {}, people.map((p) => el("tr", { "data-who": p.name }, el("th", { scope: "row", text: p.name }),
-        el("td", { class: "num" }, p.last_at ? fmtDate(p.last_at) + (p.last_tool ? " · " + tr(TOOL_NAME[p.last_tool] || p.last_tool) : "") : tr("never")),
+        el("td", { class: "num" }, p.last_at ? fmtDate(p.last_at) + (p.last_tool ? " · " + loginToolName(p.last_tool) : "") : tr("never")),
         tools.map((t) => { const c = (p.tools || {})[t] || {}; return el("td", { class: "r num" + (c.allowed ? "" : " no-right"), "data-tool": t, text: c.logins ? String(c.logins) : "—" }); }),
         el("td", { class: "r num b", text: String(p.logins_n || 0) })))))),
     el("p", { class: "small", text: tr("A dash means no sign-in; a grey cell means the person has no right to that tool.") + " " + (d.since ? tr("The log starts on {d}. Test logins are left out.", { d: fmtDate(d.since) }) : "") }),
     el("h2", { class: "sec-title", text: tr("Latest sign-ins") }),
     (d.recent || []).length ? el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "recent" },
       el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("When") }), el("th", { scope: "col", text: tr("Person") }), el("th", { scope: "col", text: tr("Tool") }))),
-      el("tbody", {}, d.recent.map((r) => el("tr", {}, el("td", { class: "num", text: fmtDate(r.at) + ", " + fmtTime(r.at) }), el("td", { text: r.who }), el("td", { text: tr(TOOL_NAME[r.tool] || r.tool) }))))))
+      el("tbody", {}, d.recent.map((r) => el("tr", {}, el("td", { class: "num", text: fmtDate(r.at) + ", " + fmtTime(r.at) }), el("td", { text: r.who }), el("td", { text: loginToolName(r.tool) }))))))
       : el("p", { class: "small", id: "recent-empty", text: tr("No sign-ins in this period.") }));
 }
 
@@ -975,23 +982,23 @@ function renderHeader() {
   const open = phone && S.menuOpen;
   const menuBtn = phone ? el("button", { class: "kit-hbtn menu-btn", id: "menu-btn", type: "button", "aria-label": tr("Menu"), "aria-expanded": open ? "true" : "false", "aria-controls": "head-menu",
     onclick: () => { S.menuOpen = !S.menuOpen; renderAll(); const b = $("#menu-btn"); if (b && !S.menuOpen) b.focus(); } }, el("span", { class: "menu-bars", "aria-hidden": "true" })) : null;
-  const menu = open ? kitPhoneMenu([staff, kitToolsMenu("access", LANG), langSwitch(), lock], LANG, () => { S.menuOpen = false; renderAll(); const b = $("#menu-btn"); if (b) b.focus(); }) : null;
+  const menu = open ? kitPhoneMenu([staff, kitToolsMenu(TOOL_ID, LANG), langSwitch(), lock], LANG, () => { S.menuOpen = false; renderAll(); const b = $("#menu-btn"); if (b) b.focus(); }) : null;
   if (menu) menu.addEventListener("click", (ev) => { if (ev.target.closest("button, a") && !ev.target.closest(".kit-tool-wrap > button")) S.menuOpen = false; }, true);
-  const nav = el("nav", { class: "kit-tabs", "aria-label": tr("Access") }, tab("people", "People"), tab("rights", "Rights"), tab("devices", "Devices"), tab("notices", "Notices"), me().logins ? tab("logins", "Logins") : null);
+  const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) }, tab("people", "People"), tab("rights", "Rights"), tab("devices", "Devices"), tab("notices", "Notices"), me().logins ? tab("logins", "Logins") : null);
   return el("header", { class: "top" + (phone ? " phone" : "") },
     el("div", { class: "kit-head" },
       el("a", { class: "kit-brand", href: "../" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })),
       el("span", { class: "kit-rule", "aria-hidden": "true" }),
-      el("span", { class: "kit-tool", text: tr("Access") }),
+      el("span", { class: "kit-tool", text: toolName(!phone) }),
       el("span", { class: "kit-spacer" }),
-      phone ? menuBtn : [kitToolsMenu("access", LANG), langSwitch(), staff, lock]),
+      phone ? menuBtn : [kitToolsMenu(TOOL_ID, LANG), langSwitch(), staff, lock]),
     menu, nav);
 }
 
 /* -------------------------------------------------------------------- gate */
 function renderGate(why) {
   if (!S.locked) return;
-  if (kitHubGate("access", why)) return;                // signing in is the home page's job (ui/hub.js)
+  if (kitHubGate(TOOL_ID, why)) return;                // signing in is the home page's job (ui/hub.js)
 }
 // Drop the token and hand over to the home page's sign-in. Nobody's details, and no passcode, stay in memory or on screen.
 function lockDown(why) {
@@ -1035,7 +1042,7 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
 function renderAll() {
   const app = $("#app");
   document.documentElement.lang = LANG;
-  document.title = "Delardi " + tr("Access");
+  document.title = "Delardi " + toolName(true);
   if (S.locked) return;                            // nothing behind the gate
   const r = route();
   kitCloseMenus();
@@ -1051,7 +1058,7 @@ function renderAll() {
   if (mx && $("#matrix-wrap")) $("#matrix-wrap").scrollLeft = mx;
 }
 function restoreSession() {
-  kitHubAdopt("access", SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow });          // the home page's sign-in, taken as this tool's own (ui/hub.js)
+  kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow });          // the home page's sign-in, taken as this tool's own (ui/hub.js)
   try {
     const s = JSON.parse(sstore(SESSION_KEY) || "null");
     if (!s || !s.token || new Date(s.expires_at).getTime() <= Date.now()) return false;

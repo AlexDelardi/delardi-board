@@ -15,7 +15,7 @@ const TYPES = { ".html": "text/html", ".webp": "image/webp", ".svg": "image/svg+
 
 function world() {
   return { codes: { boss: "Tessa Boss", rep: "Rita Rep" }, tools: { "Tessa Boss": Object.assign({}, ALL), "Rita Rep": Object.assign({}, REP) }, sessions: {}, calls: [], toolCalls: [],
-    hubDown: false, toolStatus: 401, toolDelay: 0, n: 0, touchStatus: 0, unread: 0, deviceBack: null };
+    hubDown: false, news: null, registry: null, seen: [], seenStatus: 200, seenFirstStatus: 0, seenDelay: 0, toolStatus: 401, toolDelay: 0, n: 0, touchStatus: 0, unread: 0, deviceBack: null };
 }
 function hub(w, body) {
   w.calls.push(body);
@@ -29,12 +29,20 @@ function hub(w, body) {
     w.sessions[token] = name;
     const out = { token, name, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: w.tools[name], notices_unread: w.unread };
     if (w.deviceBack !== null) out.device = w.deviceBack;
+    if (w.registry) out.registry = w.registry;
+    if (w.news) out.news = w.news;
     return [200, out];
   }
   if (body.action === "lock") { delete w.sessions[body.token]; return [200, { ok: true }]; }
   if (body.action === "touch" && w.touchStatus) return [w.touchStatus, { error: "stand-in answer" }];   // the answer to force: 400, 403, 429, 500
   if (!s || !w.tools[s]) return [401, { error: "Sign in to continue." }];
-  if (body.action === "me") return [200, { name: s, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: w.tools[s], notices_unread: w.unread }];
+  if (body.action === "me") return [200, Object.assign({ name: s, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: w.tools[s], notices_unread: w.unread }, w.registry ? { registry: w.registry } : {})];
+  if (body.action === "seen") {
+    // the service's rule: ids is an array of at most 20 positive whole numbers
+    const ids = body.ids;
+    if (!Array.isArray(ids) || ids.length > 20 || !ids.every((n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0)) return [400, { error: "ids must be a list of at most 20 positive whole numbers." }];
+    w.seen.push(ids); if (w.seenFirstStatus && w.seen.length === 1) return [w.seenFirstStatus, { error: "stand-in failure" }];
+    return w.seenStatus === 200 ? [200, { ok: true }] : [w.seenStatus, { error: "stand-in failure" }]; }
   if (body.action === "open") return [200, { ok: true, allowed: !!w.tools[s][body.tool] }];
   if (body.action === "touch") return [200, { ok: true }];
   return [400, { error: "Unknown action" }];
@@ -51,6 +59,7 @@ async function open(browser, w, url, opts = {}) {
     if (u === HUB) {
       if (w.hubDown) return r.abort();
       const [status, data] = hub(w, JSON.parse(r.request().postData() || "{}"));
+      if (w.seenDelay && JSON.parse(r.request().postData() || "{}").action === "seen") await new Promise((res) => setTimeout(res, w.seenDelay));
       return r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
     }
     if (u.includes("/functions/v1/")) {
@@ -90,6 +99,9 @@ const stored = (page) => page.evaluate(() => localStorage.getItem("delardi_sessi
 const shown = (page) => page.$$eval(".tool", (as) => as.filter((a) => !a.hidden).map((a) => a.getAttribute("data-tool") + (a.classList.contains("off") ? ":off" : "")).join(" "));
 const atHome = (page) => page.waitForFunction((b) => location.href.split("?")[0] === b && !!document.getElementById("signin"), BASE);
 const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
+// the label a tool is known by (its rights column, storage keys, ?next=) and the folder it lives in; they differ for the renamed tools
+const DIR = { sales: "registry", stock: "inventory", perf: "performance" };
+const dir = (id) => DIR[id] || id;
 
 (async () => {
   const browser = await chromium.launch();
@@ -123,14 +135,14 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     w.hubDown = false;
     await signIn(page, "rep");
     await page.waitForSelector("#tools:not([hidden])");
-    check("signed in: the cards, greyed where there is no access, and no Access card", (await shown(page)) === "sales stock:off crm catalogue tasks perf:off", await shown(page));
+    check("signed in: the cards, greyed where there is no access, and no Access card", (await shown(page)) === "registry inventory:off crm catalogue tasks performance:off", await shown(page));
     check("signed in: name and Lock in the header, the sign-in card gone", (await page.textContent("#who")) === "Rita Rep" && await vis(page, "#lock") && !(await vis(page, "#signin")));
-    check("signed in: each card says whether it opens", (await page.textContent('.tool[data-tool="sales"] .status-text')) === "You have access" && (await page.textContent('.tool[data-tool="stock"] .status-text')) === "No access"
-      && (await page.getAttribute('.tool[data-tool="stock"]', "aria-disabled")) === "true" && (await page.getAttribute('.tool[data-tool="sales"]', "aria-disabled")) === null);
+    check("signed in: each card says whether it opens", (await page.textContent('.tool[data-tool="registry"] .status-text')) === "You have access" && (await page.textContent('.tool[data-tool="inventory"] .status-text')) === "No access"
+      && (await page.getAttribute('.tool[data-tool="inventory"]', "aria-disabled")) === "true" && (await page.getAttribute('.tool[data-tool="registry"]', "aria-disabled")) === null);
     const st = JSON.parse(await stored(page));
     check("signed in: the session is kept for every tab, and the passcode nowhere", /^tok/.test(st.token) && st.name === "Rita Rep" && st.tools.sales === true
       && !(await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + document.documentElement.outerHTML)).includes('"rep"') && (await page.inputValue("#pass")) === "");
-    await page.click('.tool[data-tool="stock"]', { force: true });
+    await page.click('.tool[data-tool="inventory"]', { force: true });
     check("greyed card: says why and goes nowhere", (await page.textContent("#notice")) === "You do not have access to this tool. Ask Alex." && page.url().startsWith(BASE + "?") || page.url() === BASE, page.url());
     check("greyed card: still on the home page", new URL(page.url()).pathname === "/delardi-board/");
     await page.click("#lock");
@@ -138,8 +150,8 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     check("Lock: back to the sign-in card, the session ended here and on the server", (await stored(page)) === null && !(await vis(page, "#tools")) && w.calls.some((c) => c.action === "lock" && c.token === st.token) && !w.sessions[st.token]);
     await signIn(page, "boss");
     await page.waitForSelector("#tools:not([hidden])");
-    check("access manager: seven cards, none greyed", (await shown(page)) === "sales stock crm catalogue tasks perf access", await shown(page));
-    await Promise.all([page.waitForURL(BASE + "sales/"), page.click('.tool[data-tool="sales"]')]);
+    check("access manager: seven cards, none greyed", (await shown(page)) === "registry inventory crm catalogue tasks performance access", await shown(page));
+    await Promise.all([page.waitForURL(BASE + "registry/"), page.click('.tool[data-tool="registry"]')]);
     check("an open card goes to its tool", true);
     check("no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -150,7 +162,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     let { ctx, page } = await open(browser, w, "", { seed: seed(w, "rep") });
     await page.waitForSelector("#tools:not([hidden])");
     await page.waitForFunction(() => true);
-    check("coming back signed in: the cards at once, and the server is asked who and what", (await shown(page)).startsWith("sales stock:off") && !(await vis(page, "#signin")));
+    check("coming back signed in: the cards at once, and the server is asked who and what", (await shown(page)).startsWith("registry inventory:off") && !(await vis(page, "#signin")));
     await page.waitForTimeout(150);
     check("coming back: one question to the server", w.calls.filter((c) => c.action === "me").length === 1, w.calls);
     w.tools["Rita Rep"].crm = false;
@@ -180,7 +192,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     let { ctx, page } = await open(browser, w, "?next=sales");
     await page.waitForSelector("#signin:not([hidden])");
     check("asked to sign in by a tool: the address is tidied", !page.url().includes("next="), page.url());
-    await Promise.all([page.waitForURL(BASE + "sales/"), signIn(page, "rep")]);
+    await Promise.all([page.waitForURL(BASE + "registry/"), signIn(page, "rep")]);
     check("after signing in the person is back in the tool that asked", true);
     await ctx.close();
     ({ ctx, page } = await open(browser, w, "?next=stock"));
@@ -214,32 +226,285 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
       return u.pathname.replace("/delardi-board/", "") + u.hash;
     };
     let r = await goes("?next=stock#at=%23%2Freview");
-    check("next and at: signing in lands on the tool at that place", r === "stock/#/review", r);
+    check("next and at: signing in lands on the tool at that place", r === "inventory/#/review", r);
     r = await goes("?next=stock#at=%23%2Freview", null, true);
-    check("next and at, already signed in: the same", r === "stock/#/review", r);
+    check("next and at, already signed in: the same", r === "inventory/#/review", r);
     r = await goes("?next=stock#at=https%3A%2F%2Fexample.org");
-    check("at that is an address: ignored, the tool's front page", r === "stock/", r);
+    check("at that is an address: ignored, the tool's front page", r === "inventory/", r);
     r = await goes("?next=stock#at=%2Fpiece%2Fzz1");
-    check("at that does not start with #: ignored", r === "stock/", r);
+    check("at that does not start with #: ignored", r === "inventory/", r);
     r = await goes("?next=stock#at=%23%2Freview%2F" + "a".repeat(190));
-    check("at of 199 characters: followed", r === "stock/#/review/" + "a".repeat(190), r.length);
+    check("at of 199 characters: followed", r === "inventory/#/review/" + "a".repeat(190), r.length);
     r = await goes("?next=stock#at=%23%2Freview%2F" + "a".repeat(191));
-    check("at of 200 characters: ignored", r === "stock/", r.length);
+    check("at of 200 characters: ignored", r === "inventory/", r.length);
     r = await goes("?next=stock#at=%23%2F%zz");
-    check("at that does not decode: ignored, nothing breaks", r === "stock/", r);
+    check("at that does not decode: ignored, nothing breaks", r === "inventory/", r);
     r = await goes("?#at=%23%2Fpiece%2Fzz1");
     check("at without next: nowhere to go, stays on the home page", r === "", r);
     r = await goes("?next=https%3A%2F%2Fevil.test%2F#at=%23x");
     check("an address as next is still never followed", r === "", r);
     r = await goes("?next=stock&at=%23%2Fpiece%2Fzz1");
-    check("at in the query string (the old way) is no longer followed: the place travels in the fragment only", r === "stock/", r);
+    check("at in the query string (the old way) is no longer followed: the place travels in the fragment only", r === "inventory/", r);
     r = await goes("?next=stock#other");
-    check("a fragment that is not at=: ignored", r === "stock/", r);
+    check("a fragment that is not at=: ignored", r === "inventory/", r);
     {
       const w = world(); w.toolDelay = 1500;
       const { ctx, page } = await open(browser, w, "?next=stock&why=passcode#at=%23%2Fpiece%2Fzz1");
       await page.waitForSelector("#signin:not([hidden])");
       check("next, why and at: the address is tidied of the query and of the fragment", page.url() === BASE, page.url());
+      await ctx.close();
+    }
+  });
+
+  await run("home registry returns", async () => {
+    const goes = async (query, who) => {
+      const w = world(); w.toolDelay = 1500;
+      const { ctx, page } = await open(browser, w, query);
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, who || "boss");
+      await page.waitForURL((u) => u.pathname !== "/delardi-board/", { timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(200);
+      const u = new URL(page.url());
+      const shownNow = await shown(page).catch(() => "");
+      await ctx.close();
+      return { at: u.pathname.replace("/delardi-board/", "") + u.hash, shownNow };
+    };
+    let r = await goes("?next=sales#at=%23%2Fticket%2Fabc");
+    check("an old label in ?next= and a place: the registry folder at that place", r.at === "registry/#/ticket/abc", r.at);
+    r = await goes("?next=registry#at=%23%2Fticket%2Fabc");
+    check("the new id in ?next= does the same", r.at === "registry/#/ticket/abc", r.at);
+    r = await goes("?next=perf");
+    check("perf goes to performance/", r.at === "performance/", r.at);
+    r = await goes("?next=nonsense");
+    check("an unknown next goes nowhere and shows the tools", r.at === "" && r.shownNow.startsWith("registry"), r);
+    r = await goes("?next=stock", "rep");
+    check("a tool without the right (through its old label): stays, told", r.at === "" && r.shownNow.includes("inventory:off"), r);
+    r = await goes("?next=//evil.example");
+    check("next=//evil.example goes nowhere and shows the tools", r.at === "" && r.shownNow.startsWith("registry"), r);
+    r = await goes("?next=registry/../../x");
+    check("next=registry/../../x goes nowhere and shows the tools", r.at === "" && r.shownNow.startsWith("registry"), r);
+    {
+      // the registry that unlock brings is stored for every tool, and draws the tiles
+      const w = world();
+      const reg = JSON.parse(fs.readFileSync(path.join(ROOT, "ui/registry.json"), "utf8"));
+      const extra = Object.assign({}, reg[2], { id: "zzextra", aliases: [], art: "crm.webp", name: { en: "Zz Extra", ru: "Зз Экстра" }, short: { en: "Zz Extra", ru: "Зз Экстра" }, desc: { en: "Zz desc", ru: "Зз описание" } });
+      w.registry = reg.slice(0, 7).concat([extra]);
+      w.tools["Tessa Boss"].zzextra = true;
+      const { ctx, page } = await open(browser, w, "");
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "boss");
+      await page.waitForSelector("#tools:not([hidden])");
+      check("a stored registry of 8 entries draws 8 tiles, the last as the registry says", (await page.$$eval("#tools .tool", (a) => a.length)) === 8 && (await page.textContent('.tool[data-tool="zzextra"] .tool-name')) === "Zz Extra");
+      check("the registry from unlock is stored with the session", JSON.parse(await stored(page)).registry.length === 8);
+      w.registry = reg.slice(0, 7);
+      await page.reload(); await page.waitForSelector("#tools:not([hidden])");
+      await page.waitForFunction(() => document.querySelectorAll("#tools .tool").length === 7);
+      check("the registry from me replaces it on the next visit", JSON.parse(await stored(page)).registry.length === 7);
+      await ctx.close();
+    }
+  });
+
+  await run("home news", async () => {
+    const mk = (id, title, body, ru) => ({ id, published_at: "2026-12-01T10:00:00Z", title: { en: title, ru: (ru && ru.title) || "" }, body: { en: body, ru: (ru && ru.body) || "" } });
+    const start = async (w, query, opts) => {
+      const o = await open(browser, w, query, opts);
+      await o.page.waitForSelector("#signin:not([hidden])");
+      await signIn(o.page, "boss");
+      return o;
+    };
+    // one announcement: shown before any forwarding; the button sends seen, then follows next
+    {
+      const w = world(); w.news = [mk(1, "Zz new till", "First line\nSecond line")]; w.toolDelay = 1500;
+      const { ctx, page, errors } = await start(w, "?next=sales#at=%23%2Fticket%2Fabc");
+      await page.waitForSelector('[role="dialog"]');
+      await page.waitForTimeout(300);
+      check("news: the dialog is there, the page has not moved on", new URL(page.url()).pathname === "/delardi-board/" && w.seen.length === 0);
+      const d = await page.$eval('[role="dialog"]', (n) => ({ modal: n.getAttribute("aria-modal"), label: document.getElementById(n.getAttribute("aria-labelledby")).textContent, text: n.innerText, ws: getComputedStyle(n.querySelector(".news-body")).whiteSpace }));
+      check("news: role dialog, aria-modal, labelled by its title", d.modal === "true" && d.label === "What's new", d);
+      check("news: title and text in the page's language, line breaks kept", /Zz new till/.test(d.text) && /First line\nSecond line/.test(d.text) && d.ws === "pre-line", d);
+      check("news: focus is on the Got it button", (await page.evaluate(() => document.activeElement.textContent)) === "Got it");
+      check("news: the page behind is inert", await page.evaluate(() => ["main", "header", "footer"].every((t) => document.querySelector(t).inert === true)));
+      await page.keyboard.press("Tab"); await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab");
+      check("news: focus stays inside while open", await page.evaluate(() => !!document.activeElement.closest('[role="dialog"]')));
+      await Promise.all([page.waitForURL(BASE + "registry/#/ticket/abc"), page.click('[role="dialog"] button')]);
+      check("news: Got it sends seen with the id, then follows next", w.seen.length === 1 && w.seen[0].length === 1 && w.seen[0][0] === 1 && w.calls.some((c) => c.action === "seen" && c.token && c.ids[0] === 1), w.seen);
+      check("news: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // Escape does the same
+    {
+      const w = world(); w.news = [mk(1, "Zz one", "text")]; w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "?next=crm");
+      await page.waitForSelector('[role="dialog"]');
+      await Promise.all([page.waitForURL(BASE + "crm/"), page.keyboard.press("Escape")]);
+      check("news: Escape closes, counts as seen, and follows next", w.seen.length === 1 && w.seen[0][0] === 1, w.seen);
+      await ctx.close();
+    }
+    // without next: the dialog closes and the page is usable again
+    {
+      const w = world(); w.news = [mk(1, "Zz one", "text")];
+      const { ctx, page } = await start(w, "");
+      await page.waitForSelector('[role="dialog"]');
+      await page.click('[role="dialog"] button');
+      await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
+      await page.waitForFunction(() => document.querySelector("main").inert !== true);
+      check("news: closing without next leaves the tools, usable, and sends seen once", (await vis(page, "#tools")) && w.seen.length === 1);
+      await ctx.close();
+    }
+    // two announcements in one dialog, oldest first, one seen with both ids
+    {
+      const w = world(); w.news = [mk(1, "Zz oldest", "body one"), mk(2, "Zz newest", "body two")]; w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "?next=tasks");
+      await page.waitForSelector('[role="dialog"]');
+      const order = await page.$$eval('[role="dialog"] .news-item', (as) => as.map((a) => a.querySelector(".news-head").textContent + "/" + a.querySelector(".news-body").textContent));
+      check("news: two in one dialog, oldest first, each with its own title and body", order.join() === "Zz oldest/body one,Zz newest/body two" && (await page.$$('[role="dialog"]')).length === 1, order);
+      await Promise.all([page.waitForURL(BASE + "tasks/"), page.click('[role="dialog"] button')]);
+      check("news: one seen carries both ids", w.seen.length === 1 && w.seen[0].join() === "1,2", w.seen);
+      await ctx.close();
+    }
+    // more announcements than the service takes in one request: acknowledged in batches of at most 20, one after another
+    {
+      const w = world(); w.news = Array.from({ length: 45 }, (_, i) => mk(i + 1, "Zz item " + (i + 1), "text")); w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "?next=crm");
+      await page.waitForSelector('[role="dialog"]');
+      await Promise.all([page.waitForURL(BASE + "crm/", { timeout: 6000 }), page.click('[role="dialog"] button')]);
+      await page.waitForTimeout(300);
+      const all = [].concat(...w.seen).sort((a, b) => a - b);
+      check("news: 45 announcements are acknowledged in three requests of 20, 20 and 5", w.seen.length === 3 && w.seen.map((x) => x.length).join() === "20,20,5" && Math.max(...w.seen.map((x) => x.length)) <= 20, w.seen.map((x) => x.length));
+      check("news: every one of the 45 ids is acknowledged exactly once", all.length === 45 && all.every((n, i) => n === i + 1), all);
+      check("news: batches carry the session's token", w.calls.filter((c) => c.action === "seen").length === 3 && w.calls.filter((c) => c.action === "seen").every((c) => c.token));
+      await ctx.close();
+    }
+    // the first batch fails: the others are still sent and the person still goes on
+    {
+      const w = world(); w.news = Array.from({ length: 45 }, (_, i) => mk(i + 1, "Zz item " + (i + 1), "text")); w.toolDelay = 1500; w.seenFirstStatus = 400;
+      const { ctx, page } = await start(w, "?next=crm");
+      await page.waitForSelector('[role="dialog"]');
+      await Promise.all([page.waitForURL(BASE + "crm/", { timeout: 6000 }), page.click('[role="dialog"] button')]);
+      await page.waitForTimeout(300);
+      check("news: a failed first batch does not stop the other batches or the person", w.seen.length === 3 && w.seen.map((x) => x.length).join() === "20,20,5", w.seen.map((x) => x.length));
+      await ctx.close();
+    }
+    // a failing seen does not stop the person; a slow one is not waited for beyond 3 seconds
+    {
+      const w = world(); w.news = [mk(1, "Zz one", "text")]; w.seenStatus = 500; w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "?next=crm");
+      await page.waitForSelector('[role="dialog"]');
+      await Promise.all([page.waitForURL(BASE + "crm/", { timeout: 2500 }), page.click('[role="dialog"] button')]);
+      check("news: a seen that fails does not hold the person", true);
+      await ctx.close();
+      const w2 = world(); w2.news = [mk(1, "Zz one", "text")]; w2.seenDelay = 8000; w2.toolDelay = 1500;
+      const o = await start(w2, "?next=crm");
+      await o.page.waitForSelector('[role="dialog"]');
+      const t0 = Date.now();
+      await Promise.all([o.page.waitForURL(BASE + "crm/", { timeout: 6000 }), o.page.click('[role="dialog"] button')]);
+      const took = Date.now() - t0;
+      check("news: a slow seen is not waited for beyond about 3 seconds", took >= 2500 && took < 5000, took);
+      await o.ctx.close();
+    }
+    // text is shown literally
+    {
+      const w = world(); w.news = [mk(1, '<b>x</b> "q"', '<b>x</b> "q" <img src=x onerror=alert(1)>')];
+      const { ctx, page } = await start(w, "");
+      await page.waitForSelector('[role="dialog"]');
+      const r = await page.$eval('[role="dialog"] .news-item', (a) => ({ head: a.querySelector(".news-head").textContent, body: a.querySelector(".news-body").textContent, tags: a.querySelectorAll("b, img").length }));
+      check("news: markup in a text is shown literally", r.head === '<b>x</b> "q"' && r.body === '<b>x</b> "q" <img src=x onerror=alert(1)>' && r.tags === 0, r);
+      await ctx.close();
+    }
+    // a long text scrolls inside the dialog at 390 px, the button stays reachable
+    {
+      const w = world(); w.news = [mk(1, "Zz long", ("Zz word " .repeat(300)).slice(0, 2000))];
+      const { ctx, page } = await open(browser, w, "", { viewport: { width: 390, height: 700 }, touch: true });
+      await page.waitForSelector("#signin:not([hidden])");
+      await signIn(page, "boss");
+      await page.waitForSelector('[role="dialog"]');
+      const g = await page.evaluate(() => {
+        const d = document.querySelector('[role="dialog"]'), list = d.querySelector(".news-list"), b = d.querySelector("button").getBoundingClientRect();
+        return { dh: d.getBoundingClientRect().height, vh: innerHeight, scrolls: list.scrollHeight > list.clientHeight, btnIn: b.top >= 0 && b.bottom <= innerHeight, noX: document.documentElement.scrollWidth <= innerWidth };
+      });
+      check("news: 2 000 characters scroll inside the dialog at 390 px, the button stays on screen", g.scrolls && g.btnIn && g.dh <= g.vh && g.noX, g);
+      await ctx.close();
+    }
+    // an empty Russian text shows the English
+    {
+      const w = world(); w.news = [mk(1, "Zz english title", "Zz english body", { title: "Зз заголовок", body: "" })];
+      const o = await open(browser, w, "", { lang: "ru" });
+      await o.page.waitForSelector("#signin:not([hidden])");
+      await signIn(o.page, "boss");
+      await o.page.waitForSelector('[role="dialog"]');
+      const r = await o.page.$eval('[role="dialog"]', (d) => ({ title: d.querySelector(".news-title").textContent, head: d.querySelector(".news-head").textContent, body: d.querySelector(".news-body").textContent, ok: d.querySelector("button").textContent }));
+      check("news (RU): the Russian title and the dialog's own words, and English where the Russian text is empty", r.title === "Что нового" && r.head === "Зз заголовок" && r.body === "Zz english body" && r.ok === "Понятно", r);
+      await o.ctx.close();
+    }
+    // the dialog belongs to the session that opened it
+    {
+      const w = world(); w.news = [mk(1, "Zz one", "text")]; w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "?next=crm");
+      await page.waitForSelector('[role="dialog"]');
+      const other = await ctx.newPage();
+      await other.goto(BASE + "blank.html");
+      const [, d] = hub(w, { action: "unlock", passcode: "rep" });
+      w.calls.length = 0;
+      await other.evaluate((v) => localStorage.setItem("delardi_session", v), JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, tools: d.tools }));
+      await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
+      await page.waitForTimeout(400);
+      check("news: another tab signs in as someone else: the dialog is gone, no seen, nothing followed, their tools shown",
+        w.seen.length === 0 && new URL(page.url()).pathname === "/delardi-board/" && (await shown(page)).startsWith("registry inventory:off") && !(await page.evaluate(() => document.querySelector("main").inert)), { seen: w.seen, url: page.url() });
+      await ctx.close();
+    }
+    // the 30-second check finds another person's session in storage without any storage event: the dialog goes too
+    {
+      const w = world(); w.news = [mk(1, "Zz one", "text")]; w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "?next=crm");
+      await page.waitForSelector('[role="dialog"]');
+      const [, d] = hub(w, { action: "unlock", passcode: "rep" });
+      w.calls.length = 0;
+      const urls = []; page.on("framenavigated", (f) => { if (f === page.mainFrame()) urls.push(f.url()); });
+      await page.evaluate((v) => { localStorage.setItem("delardi_session", v); document.dispatchEvent(new Event("visibilitychange")); }, JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, tools: d.tools }));
+      await page.waitForFunction(() => !document.querySelector('[role="dialog"]'), null, { timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(400);
+      const gone = !(await page.$('[role="dialog"]'));
+      const mainState = await page.evaluate(() => { const m = document.querySelector("main"); return { inert: m.inert, hidden: m.hasAttribute("aria-hidden") }; });
+      check("news: the 30-second check finds a replaced session: the dialog is gone, no seen, main usable, nothing followed",
+        gone && w.seen.length === 0 && !w.calls.some((c) => c.action === "seen") && !mainState.inert && !mainState.hidden && urls.length === 0 && new URL(page.url()).pathname === "/delardi-board/" && (await shown(page)).startsWith("registry inventory:off"), { gone, seen: w.seen, mainState, urls, url: page.url() });
+      await page.waitForTimeout(3300);
+      check("news: after the replaced session nothing is followed later either", w.seen.length === 0 && new URL(page.url()).pathname === "/delardi-board/", page.url());
+      await ctx.close();
+    }
+    {
+      const w = world(); w.news = [mk(1, "Zz one", "text")]; w.seenDelay = 8000; w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "?next=crm");
+      await page.waitForSelector('[role="dialog"]');
+      await page.click('[role="dialog"] button');
+      await page.click("#lock");
+      await page.waitForTimeout(3600);
+      check("news: Lock within the wait after Got it: nothing is followed", new URL(page.url()).pathname === "/delardi-board/" && (await vis(page, "#signin")), page.url());
+      await ctx.close();
+    }
+    {
+      const w = world(); w.news = [mk(1, "Zz one", "text")];
+      const { ctx, page } = await start(w, "");
+      await page.waitForSelector('[role="dialog"]');
+      await page.evaluate(() => { const b = document.querySelector('[role="dialog"] button'); b.click(); b.click(); });
+      await page.waitForTimeout(400);
+      check("news: two quick presses on Got it send exactly one seen", w.seen.length === 1, w.seen);
+      check("news: closing without next puts focus on the first tile; aria-hidden is gone", (await page.evaluate(() => document.activeElement === document.querySelector("#tools .tool") && !document.querySelector("main").hasAttribute("aria-hidden"))));
+      await ctx.close();
+    }
+    {
+      const w = world(); w.news = [mk(1, "Zz one", "text")];
+      const { ctx, page } = await start(w, "");
+      await page.waitForSelector('[role="dialog"]');
+      check("news: the page behind is aria-hidden while open", await page.evaluate(() => ["main", "header", "footer"].every((t) => document.querySelector(t).getAttribute("aria-hidden") === "true")));
+      await ctx.close();
+    }
+    // no news, or an old service without the field: no dialog
+    for (const news of [[], undefined]) {
+      const w = world(); if (news) w.news = news; w.toolDelay = 1500;
+      const { ctx, page } = await start(w, "");
+      await page.waitForSelector("#tools:not([hidden])");
+      await page.waitForTimeout(200);
+      check("news: " + (news ? "an empty list" : "no news field") + " shows no dialog and asks nothing", !(await page.$('[role="dialog"]')) && w.seen.length === 0);
       await ctx.close();
     }
   });
@@ -318,8 +583,8 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     await page.waitForFunction(() => /приостановлен/.test(document.getElementById("signin-err").textContent));
     check("RU: sign-in paused", (await page.textContent("#signin-err")) === "Вход приостановлен на 15 минут. Попробуйте позже.", await page.textContent("#signin-err"));
     await signIn(page, "rep"); await page.waitForSelector("#tools:not([hidden])");
-    await page.click('.tool[data-tool="perf"]', { force: true });
-    check("RU: cards and the no-access message", (await page.textContent('.tool[data-tool="perf"] .status-text')) === "Нет доступа" && /нет доступа к этому инструменту/.test(await page.textContent("#notice")) && (await page.textContent("#lock")).trim() === "Заблокировать" && (await page.getAttribute("#lock", "aria-label")) === "Заблокировать");
+    await page.click('.tool[data-tool="performance"]', { force: true });
+    check("RU: cards and the no-access message", (await page.textContent('.tool[data-tool="performance"] .status-text')) === "Нет доступа" && /нет доступа к этому инструменту/.test(await page.textContent("#notice")) && (await page.textContent("#lock")).trim() === "Заблокировать" && (await page.getAttribute("#lock", "aria-label")) === "Заблокировать");
     await ctx.close();
   });
 
@@ -327,19 +592,19 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     await run("tool " + id, async () => {
       // signed out: to the home page, and back after signing in
       let w = world();
-      let { ctx, page, errors } = await open(browser, w, id + "/");
+      let { ctx, page, errors } = await open(browser, w, dir(id) + "/");
       await atHome(page);
       await page.waitForSelector("#signin:not([hidden])");
       check(id + ": opened signed out, the person lands on the sign-in, and the tool asked its API nothing", w.toolCalls.length === 0 && !(await page.$("#gate-pass")), w.toolCalls.length);
       w.toolDelay = 1500;
-      await Promise.all([page.waitForURL((u) => u.pathname === "/delardi-board/" + id + "/"), signIn(page, "boss")]);
+      await Promise.all([page.waitForURL((u) => u.pathname === "/delardi-board/" + dir(id) + "/"), signIn(page, "boss")]);
       check(id + ": after signing in they are back in the tool", true);
       await page.waitForFunction(() => document.readyState === "complete");
       const tok = JSON.parse(await stored(page)).token;
       await page.waitForTimeout(500);
       check(id + ": the tool uses the shared session with its own API", w.toolCalls.length > 0 && w.toolCalls.every((c) => c.body.token === tok), w.toolCalls.slice(0, 2));
       check(id + ": it draws no passcode card of its own", !(await page.$("#gate-pass")) && !(await page.$("#gate")));
-      check(id + ": the visit is logged once", w.calls.filter((c) => c.action === "open" && c.tool === id && c.token === tok).length === 1, w.calls);
+      check(id + ": the visit is logged once", w.calls.filter((c) => c.action === "open" && c.tool === dir(id) && c.token === tok).length === 1, w.calls);
       if (id === "sales") check("sales: the client panel's CRM session is the shared one", (await page.evaluate(() => (JSON.parse(sessionStorage.getItem("sales_crm_session") || "{}")).token)) === tok);
       // the tool's API refuses the session (it ended): signed out everywhere, sign in again
       await atHome(page);
@@ -350,11 +615,11 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
       // no access to this tool: back to the home page, told, still signed in
       w = world(); w.toolStatus = 403;
       const sd = seed(w, "boss"); w.tools["Tessa Boss"][id] = false;
-      ({ ctx, page } = await open(browser, w, id + "/", { seed: sd }));
+      ({ ctx, page } = await open(browser, w, dir(id) + "/", { seed: sd }));
       await atHome(page);
       await page.waitForSelector("#tools:not([hidden])");
       check(id + ": without access the person is sent back, told, and stays signed in", /do not have access/.test(await page.textContent("#notice")) && (await stored(page)) !== null && !w.calls.some((c) => c.action === "lock")
-        && (id === "access" ? !(await vis(page, '.tool[data-tool="access"]')) : await page.$eval('.tool[data-tool="' + id + '"]', (a) => a.classList.contains("off"))));
+        && (id === "access" ? !(await vis(page, '.tool[data-tool="access"]')) : await page.$eval('.tool[data-tool="' + dir(id) + '"]', (a) => a.classList.contains("off"))));
       await ctx.close();
     });
   }
@@ -367,16 +632,16 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
       ["crm", "crm_last_active", true], ["catalogue", "cat_idle", true]]) {
       const w = world(); w.toolDelay = 2500;
       const sd = seed(w, "boss", Object.assign({ delardi_last_active: String(Date.now()) }, local ? { [key]: old } : {}));
-      const { ctx, page } = await open(browser, w, id + "/", { seed: sd, tab: local ? null : { [key]: old }, touch: true, viewport: { width: 820, height: 1180 } });
+      const { ctx, page } = await open(browser, w, dir(id) + "/", { seed: sd, tab: local ? null : { [key]: old }, touch: true, viewport: { width: 820, height: 1180 } });
       await page.waitForTimeout(900);
       const now = await page.evaluate(([k, l]) => Number((l ? localStorage : sessionStorage).getItem(k) || 0), [key, !!local]);
-      check(id + ": an old idle time in the tab does not lock a fresh sign-in", new URL(page.url()).pathname === "/delardi-board/" + id + "/" && !w.calls.some((c) => c.action === "lock" || c.action === "me")
+      check(id + ": an old idle time in the tab does not lock a fresh sign-in", new URL(page.url()).pathname === "/delardi-board/" + dir(id) + "/" && !w.calls.some((c) => c.action === "lock" || c.action === "me")
         && (await stored(page)) !== null && Date.now() - now < 60000 && w.toolCalls.length > 0, { url: page.url(), calls: w.calls.map((c) => c.action), now });
       await ctx.close();
     }
     // and the shared session left idle still locks
     const w = world();
-    const { ctx, page } = await open(browser, w, "sales/", { seed: seed(w, "boss", { delardi_last_active: old }), touch: true, viewport: { width: 820, height: 1180 } });
+    const { ctx, page } = await open(browser, w, "registry/", { seed: seed(w, "boss", { delardi_last_active: old }), touch: true, viewport: { width: 820, height: 1180 } });
     await atHome(page);
     await page.waitForSelector("#signin:not([hidden])");
     check("a shared session left idle on a touch device still ends at the sign-in", (await stored(page)) === null && w.toolCalls.length === 0);
@@ -385,7 +650,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
 
   await run("other tabs", async () => {
     const w = world();
-    const { ctx, page } = await open(browser, w, "sales/blank.html", { seed: seed(w, "rep") });
+    const { ctx, page } = await open(browser, w, "registry/blank.html", { seed: seed(w, "rep") });
     await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__n = 0; window.__ok = kitHubAdopt('sales', 'sales_session', { active: () => { window.__n++; }, leaving: () => { sessionStorage.setItem('__left', 'kept'); } });" });
     check("adopt: the tool starts on the shared session", await page.evaluate(() => window.__ok === true && JSON.parse(sessionStorage.getItem("sales_session")).name === "Rita Rep"));
     await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "delardi_last_active", newValue: String(Date.now()) })));
@@ -400,7 +665,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     const w = world();
     const sd = seed(w, "rep");
     const tok = JSON.parse(sd.delardi_session).token;
-    const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+    const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
     const clock = (pg) => pg.evaluate(() => { if (!window.__real) { window.__real = Date.now.bind(Date); window.__skew = 0; Date.now = () => window.__real() + window.__skew * 60000; } });
     const key = (pg) => pg.keyboard.press("a");
     let asked = 0;                                   // touches the page sent, counted on the wire (also when nobody answers)
@@ -415,7 +680,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     check("still here: adopting the session is the server's last word, no touch is sent for it", touches() === 0, w.calls.map((c) => c.action));
     // a second tab of the same browser adopts the session at minute 0, before the first tab's touch
     const page2 = await ctx.newPage();
-    await page2.goto(BASE + "stock/blank.html?season=off");
+    await page2.goto(BASE + "inventory/blank.html?season=off");
     await clock(page2);
     await page2.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('stock', 'stock_session', {});" });
     await page.evaluate(() => { window.__skew = 4; });
@@ -438,7 +703,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
       await page.evaluate((m) => { window.__skew = m; }, skew);
       const before = touches();
       await key(page); await page.waitForTimeout(250);
-      check("still here: " + label + " changes nothing", touches() === before + 1 && new URL(page.url()).pathname === "/delardi-board/stock/blank.html" && !!(await stored(page)) && sent.length === 0, { t: touches() - before, url: page.url() });
+      check("still here: " + label + " changes nothing", touches() === before + 1 && new URL(page.url()).pathname === "/delardi-board/inventory/blank.html" && !!(await stored(page)) && sent.length === 0, { t: touches() - before, url: page.url() });
     };
     await calm("no connection", () => { w.hubDown = true; }, 12);
     w.hubDown = false;
@@ -467,13 +732,13 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     const back = (pg, m) => pg.evaluate((n) => { window.__skew = n; document.dispatchEvent(new Event("visibilitychange")); }, m);
     const watch = (pg) => { const navs = []; pg.on("framenavigated", (f) => { if (f === pg.mainFrame() && /[?&]next=/.test(f.url())) navs.push(f.url()); }); return navs; };
     const covered = (pg) => pg.evaluate(() => !!document.getElementById("hub-cover"));
-    const tabOf = async (ctx, w, tool) => { const pg = await ctx.newPage(); await pg.goto(BASE + tool + "/blank.html?season=off"); await clock(pg); await adopt(pg, tool); return pg; };
+    const tabOf = async (ctx, w, tool) => { const pg = await ctx.newPage(); await pg.goto(BASE + dir(tool) + "/blank.html?season=off"); await clock(pg); await adopt(pg, tool); return pg; };
 
     // desktop: input at minute 0; minute 29 nothing; minute 31 covered and on its way, with the tool and the place
     {
       const w = world(), sd = seed(w, "rep");
       const tok = JSON.parse(sd.delardi_session).token;
-      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
       const navs = watch(page);
       await clock(page); await adopt(page, "stock");
       await page.evaluate(() => { location.hash = "#/piece/zz1"; });
@@ -489,7 +754,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     // the cover is on screen in the same moment (before the home page has loaded)
     {
       const w = world(), sd = seed(w, "rep");
-      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
       await clock(page); await adopt(page, "stock");
       const at = await page.evaluate(() => { window.__skew = 31; document.dispatchEvent(new Event("visibilitychange")); return !!document.getElementById("hub-cover"); });
       check("30 minutes idle: the page is covered at once", at === true);
@@ -498,7 +763,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     // another tab of the same browser is used at minute 20: this tab stays open until minute 50
     {
       const w = world(), sd = seed(w, "rep");
-      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
       const navs = watch(page);
       await clock(page); await adopt(page, "stock");
       const page2 = await tabOf(ctx, w, "stock");
@@ -514,7 +779,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     // a touch device keeps its 15 minutes
     {
       const w = world(), sd = seed(w, "rep");
-      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd, touch: true, viewport: { width: 390, height: 780 } });
+      const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd, touch: true, viewport: { width: 390, height: 780 } });
       const navs = watch(page);
       await clock(page); await adopt(page, "stock");
       await back(page, 14); await page.waitForTimeout(250);
@@ -527,7 +792,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     // the check also runs on its own timer, every 30 seconds
     {
       const w = world(), sd = seed(w, "rep");
-      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
       await clock(page);
       await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ints = []; { const si = window.setInterval; window.setInterval = function (f, ms) { window.__ints.push(ms); return si.apply(window, arguments); }; }\nwindow.__ok = kitHubAdopt('stock', 'stock_session', {});" });
       check("30 minutes idle: kitHubAdopt starts a timer that looks every 30 seconds", (await page.evaluate(() => window.__ints)).includes(30000), await page.evaluate(() => window.__ints));
@@ -538,7 +803,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
   await run("still here future stamp", async () => {
     // a last-touch time in the future (the clock was ahead, then corrected) counts as no value
     const w = world(); const sd = seed(w, "rep");
-    const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+    const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
     let asked = 0;
     ctx.on("request", (rq) => { if (rq.url() === HUB && /"action":"touch"/.test(rq.postData() || "")) asked++; });
     await page.evaluate(() => { window.__real = Date.now.bind(Date); window.__skew = 0; Date.now = () => window.__real() + window.__skew * 60000; });
@@ -665,11 +930,11 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
       await back(page, 1); await page.waitForTimeout(200);
       check("home sign-in: the home page is still signed in right after", await vis(page, "#tools"));
       const navs = []; page.on("framenavigated", (f) => { if (f === page.mainFrame()) navs.push(f.url()); });
-      await page.goto(BASE + "stock/blank.html?season=off");
+      await page.goto(BASE + "inventory/blank.html?season=off");
       await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__ok = kitHubAdopt('stock', 'stock_session', {});" });
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       await page.waitForTimeout(400);
-      check("home sign-in then a tool: not covered, no hand-over", (await page.evaluate(() => window.__ok === true && !document.getElementById("hub-cover"))) && new URL(page.url()).pathname === "/delardi-board/stock/blank.html" && !!(await stored(page)) && !w.calls.some((x) => x.action === "lock"), [page.url(), w.calls.map((x) => x.action)]);
+      check("home sign-in then a tool: not covered, no hand-over", (await page.evaluate(() => window.__ok === true && !document.getElementById("hub-cover"))) && new URL(page.url()).pathname === "/delardi-board/inventory/blank.html" && !!(await stored(page)) && !w.calls.some((x) => x.action === "lock"), [page.url(), w.calls.map((x) => x.action)]);
       await ctx.close();
     }
   });
@@ -824,7 +1089,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     };
     for (const k of Object.keys(kinds)) {
       const w = world(), sd = seed(w, "rep");
-      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
       const navs = []; page.on("framenavigated", (f) => { if (f === page.mainFrame() && /[?&]next=/.test(f.url())) navs.push(f.url()); });
       await clock(page); await adopt(page);
       await page.evaluate(() => { window.__skew = 29; });
@@ -890,7 +1155,7 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
     const go = async (setup, why) => {
       const w = world(), sd = seed(w, "boss");
       setup(w, JSON.parse(sd.delardi_session).token);
-      const { ctx, page } = await open(browser, w, "stock/blank.html", { seed: sd });
+      const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
       const navs = []; page.on("framenavigated", (f) => { if (f === page.mainFrame() && /[?&]next=/.test(f.url())) navs.push(f.url()); });
       await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__r = kitHubGate('stock'" + (why ? ", '" + why + "'" : "") + ");" });
       await page.waitForURL((u) => u.pathname === "/delardi-board/", { timeout: 5000 }).catch(() => {});
@@ -904,14 +1169,19 @@ const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
   });
 
   await run("menu", async () => {
+    // the list is the registry (ui/registry.json); this stand-in session has only the old keys (sales, stock, perf): the alias entries answer
+    const REG = JSON.parse(fs.readFileSync(path.join(ROOT, "ui/registry.json"), "utf8"));
+    const regJs = fs.readFileSync(path.join(ROOT, "ui/registry.js"), "utf8").replace("/*__KIT_REGISTRY__*/[]", JSON.stringify(REG));
     const w = world();
     const { ctx, page } = await open(browser, w, "blank.html", { seed: seed(w, "rep") });
-    await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\n" + fs.readFileSync(path.join(ROOT, "ui/tools.js"), "utf8") + "\nwindow.__menu = (id, lang) => { const m = kitToolsMenu(id, lang); return [...m.querySelectorAll('li > *')].map((n) => n.tagName + ':' + n.textContent + (n.getAttribute('aria-disabled') ? ':off' : '') + (n.getAttribute('aria-current') ? ':here' : '')).join('|'); };" });
+    await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\n" + regJs + "\n" + fs.readFileSync(path.join(ROOT, "ui/tools.js"), "utf8") + "\nwindow.__menu = (id, lang) => { const m = kitToolsMenu(id, lang); return [...m.querySelectorAll('li > *')].map((n) => n.tagName + ':' + n.textContent + (n.getAttribute('aria-disabled') ? ':off' : '') + (n.getAttribute('aria-current') ? ':here' : '')).join('|'); };" });
+    const off = { inventory: 1, performance: 1 };   // the rep's rights: stock and perf are false, access is false
+    const want = (here) => REG.filter((t) => t.id !== "access").map((t) => (t.id === here ? "SPAN:" : off[t.id] ? "SPAN:" : "A:") + t.short.en + (t.id === here ? ":here" : off[t.id] ? ":off" : "")).join("|");
     const m = await page.evaluate(() => window.__menu("sales", "en"));
-    check("Tools menu: tools without access are listed, greyed, and are not links", m === "SPAN:Sales:here|SPAN:Stock:off|A:Clients|A:Catalogue|A:Tasks|SPAN:Performance:off", m);
+    check("Tools menu: tools without access are listed, greyed, and are not links; Access (hidden without the right) is not listed", m === want("registry"), m);
     await page.evaluate(() => localStorage.removeItem("delardi_session"));
     const m2 = await page.evaluate(() => window.__menu("sales", "en"));
-    check("Tools menu: with no shared session every tool is a link, as before", m2 === "SPAN:Sales:here|A:Stock|A:Clients|A:Catalogue|A:Tasks|A:Performance", m2);
+    check("Tools menu: with no shared session every tool is a link, as before", m2 === REG.map((t) => (t.id === "registry" ? "SPAN:" : "A:") + t.short.en + (t.id === "registry" ? ":here" : "")).join("|"), m2);
     await ctx.close();
   });
 

@@ -12,7 +12,7 @@
    hash, sent in the fragment of the home page address, not in its query), and the home page brings the person back to that place after signing in.
    window.__HUB_OFF = true (tests only) switches all this off. */
 const KIT_HUB_API = 'https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api';
-const KIT_HUB_KEY = 'delardi_session';        // localStorage: { token, name, expires_at, tools }
+const KIT_HUB_KEY = 'delardi_session';        // localStorage: { token, name, expires_at, tools, registry }
 const KIT_HUB_ACTIVE = 'delardi_last_active'; // localStorage: last touch on any page, for the idle lock
 const KIT_HUB_IDLE_MIN = 15;                  // touch devices only, as in every tool
 const KIT_HUB_IDLE_ALL_MIN = 30;              // every device: the server ends the session after this many idle minutes
@@ -29,8 +29,21 @@ function kitHubTouch() { return window.matchMedia('(pointer: coarse)').matches; 
 function kitHubGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function kitHubSet(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
 function kitHubClear() { kitHubSet(KIT_HUB_KEY, null); kitHubSet(KIT_HUB_ACTIVE, null); kitHubSet(KIT_HUB_TOUCH, null); kitHubTouchAt = 0; }
+// A label (an id or an older name of a tool) as the tool's id; the label itself when ui/registry.js is not there or does not know it.
+function kitHubId(label) {
+  if (typeof kitTool !== 'function') return label;
+  const t = kitTool(label);
+  return t ? t.id : label;
+}
+// The session as stored. s.registry (the tool list from the sign-in or "who am I") is kept as stored when s has none.
 function kitHubWrite(s) {
-  kitHubSet(KIT_HUB_KEY, JSON.stringify({ token: s.token, name: s.name, expires_at: s.expires_at, tools: s.tools || {} }));
+  let registry = Array.isArray(s.registry) ? s.registry : null;
+  if (!registry) {
+    try { const cur = JSON.parse(kitHubGet(KIT_HUB_KEY) || 'null'); if (cur && Array.isArray(cur.registry)) registry = cur.registry; } catch (e) { /* none stored */ }
+  }
+  const out = { token: s.token, name: s.name, expires_at: s.expires_at, tools: s.tools || {} };
+  if (registry) out.registry = registry;
+  kitHubSet(KIT_HUB_KEY, JSON.stringify(out));
 }
 function kitHubIdle() {
   const last = Number(kitHubGet(KIT_HUB_ACTIVE) || 0);
@@ -45,11 +58,17 @@ function kitHubRead() {
   return s;
 }
 // May the signed-in person open this tool? Unknown (no shared session) counts as yes: the tool's API decides anyway.
-function kitHubAllowed(tool) {
+// The tools map is read under the tool's id; a session stored before go-live has only the older names, so the alias
+// entries come next; with no entry at all the tool counts as unknown.
+function kitHubAllowed(label) {
   if (!kitHubOn()) return true;
   let s = null;
   try { s = JSON.parse(kitHubGet(KIT_HUB_KEY) || 'null'); } catch (e) { s = null; }
-  return !s || !s.tools || s.tools[tool] !== false;
+  if (!s || !s.tools) return true;
+  const t = typeof kitTool === 'function' ? kitTool(label) : null;
+  const keys = t ? [t.id].concat(Array.isArray(t.aliases) ? t.aliases : []) : [label];
+  for (const k of keys) { if (s.tools[k] !== undefined) return s.tools[k] === true; }
+  return true;
 }
 // → { status, data }; status 0 when there was no answer. Never throws.
 async function kitHubCall(action, body) {
@@ -79,7 +98,7 @@ function kitHubAt() { return !kitHubNoPlaceOn && location.hash && location.hash.
 // why: a fixed flag the home page turns into a sentence (never free text); anything not in the list is dropped.
 // passcode: the person's passcode was changed; idle: the page ended the session for idleness; ended: the server said it was over (401).
 const KIT_HUB_WHY = ['passcode', 'idle', 'ended'];
-function kitHubNext(tool, why) { return 'next=' + tool + (KIT_HUB_WHY.indexOf(why) >= 0 ? '&why=' + why : '') + kitHubAt(); }
+function kitHubNext(tool, why) { return 'next=' + kitHubId(tool) + (KIT_HUB_WHY.indexOf(why) >= 0 ? '&why=' + why : '') + kitHubAt(); }
 // The person is working: remember it for the idle lock, and tell the server the session is still in use when it has
 // not heard for 5 minutes (this tab or any other: the time is shared). Only the server's 401 ends the session; no
 // connection, an older service that does not know "touch" (400), 403, 429 or 5xx change nothing.
@@ -180,6 +199,7 @@ function kitHubAdopt(tool, key, opts) {
   kitHubLeaveCb = opts && opts.leaving ? opts.leaving : null;
   if (!h) { kitHubCover(); kitHubHome(kitHubNext(tool)); return false; }
   const tools = h.tools || {};
+  const id = kitHubId(tool);
   try {
     const st = opts && opts.local ? localStorage : sessionStorage;
     let cur = null;
@@ -196,7 +216,7 @@ function kitHubAdopt(tool, key, opts) {
   kitHubTouched();                                               // "open" below is the server's last word on this session
   kitHubActive();
   kitHubIdleStart();
-  kitHubCall('open', { token: h.token, tool: tool });            // the login log's line
+  kitHubCall('open', { token: h.token, tool: id });            // the login log's line
   // Locked or signed in as someone else in another tab: this tab follows.
   window.addEventListener('storage', function (e) {
     if (e.key === KIT_HUB_ACTIVE) { if (e.newValue && opts && opts.active) { try { opts.active(); } catch (err) { /* the tool's own business */ } } return; }
@@ -209,21 +229,28 @@ function kitHubAdopt(tool, key, opts) {
   });
   return true;
 }
+// Is the tool (by id) allowed in a tools map: true under its id or an older name (the same rule as kitHubAllowed: only true allows).
+function kitHubIn(tools, id) {
+  const t = typeof kitTool === 'function' ? kitTool(id) : null;
+  const keys = [id].concat(t && Array.isArray(t.aliases) ? t.aliases : []);
+  return keys.some(function (k) { return tools[k] === true; });
+}
 // The tool is locked (no session, or its API refused it). → true: the home page takes over (the tool draws
 // nothing). The home page's API says which case it is: the person has no access to this tool (they stay signed in and
 // are told so), or the session is over or was locked (signed out everywhere, sign in again and come back).
 function kitHubGate(tool, why) {
   if (!kitHubOn()) return false;
   if (!kitHubTool) kitHubTool = tool;
+  const id = kitHubId(tool);
   kitHubCover();
   if (kitHubLeaving) return true;
   const h = kitHubRead();
   if (!h) { kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
   kitHubCall('me', { token: h.token }).then(function (r) {
     if (r.status === 0) { kitHubHome(''); return; }              // no connection: the home page says so
-    if (r.status === 200 && r.data.tools && !r.data.tools[tool]) {
-      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools });
-      kitHubHome('denied=' + tool);
+    if (r.status === 200 && r.data.tools && !kitHubIn(r.data.tools, id)) {
+      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools, registry: r.data.registry });
+      kitHubHome('denied=' + id);
       return;
     }
     // a 401 means the server ended the session: the home page says so

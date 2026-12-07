@@ -1,4 +1,6 @@
 """Tests for qa/check-builds.py, run on a throw-away copy of the repository layout with invented tools."""
+import importlib.util
+import json
 import pathlib
 import shutil
 import subprocess
@@ -20,9 +22,23 @@ class CheckBuilds(unittest.TestCase):
         self.root = pathlib.Path(self._tmp.name)
         (self.root / 'qa').mkdir()
         shutil.copy(HERE / 'check-builds.py', self.root / 'qa' / 'check-builds.py')
+        # the forwarding pages are generated from ui/registry.json by ui/inline_registry.py: an invented renamed tool
+        (self.root / 'ui').mkdir()
+        shutil.copy(HERE.parent / 'ui' / 'inline_registry.py', self.root / 'ui' / 'inline_registry.py')
+        (self.root / 'ui' / 'registry.json').write_text(json.dumps([
+            {'id': 'zznew', 'aliases': ['zzold'], 'short': {'en': 'Zz New', 'ru': 'Зз Новый'}},
+            {'id': 'zzplain', 'aliases': [], 'short': {'en': 'Zz Plain', 'ru': 'Зз Простой'}}]), encoding='utf-8')
+        self.forward = self.root / 'zzold' / 'index.html'
+        self.write_forward()
 
     def tearDown(self):
         self._tmp.cleanup()
+
+    def write_forward(self):
+        spec = importlib.util.spec_from_file_location('zz_inline_registry', self.root / 'ui' / 'inline_registry.py')
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.write_forward_pages(self.root)
 
     def tool(self, name, committed, built):
         src = self.root / name / 'src'
@@ -40,7 +56,7 @@ class CheckBuilds(unittest.TestCase):
         self.tool('zzbeta', 'old', 'new')
         (self.root / 'zznobuild' / 'src').mkdir(parents=True)   # a folder without build.py is not a tool
         r = self.run_check()
-        lines = [l for l in r.stdout.splitlines() if l.strip()]
+        lines = [l for l in r.stdout.splitlines() if l.strip() and 'forwarding' not in l]
         self.assertEqual(lines, ['PASS zzalpha: generated page matches source.',
                                  'FAIL zzbeta: generated page differs; rebuild and include it in the change.'],
                          r.stdout + r.stderr)
@@ -52,7 +68,50 @@ class CheckBuilds(unittest.TestCase):
         self.tool('zzgamma', 'p', 'p')
         r = self.run_check()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(r.stdout.strip(), 'PASS zzgamma: generated page matches source.')
+        self.assertEqual([l for l in r.stdout.splitlines() if 'forwarding' not in l], ['PASS zzgamma: generated page matches source.'])
+
+    def test_forwarding_page_in_place_passes(self):
+        self.tool('zzdelta', 'p', 'p')
+        r = self.run_check()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('PASS zzold: forwarding page matches the registry.', r.stdout)
+
+    def test_missing_forwarding_page_fails(self):
+        self.tool('zzdelta', 'p', 'p')
+        self.forward.unlink()
+        r = self.run_check()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('FAIL zzold: forwarding page is missing', r.stdout)
+
+    def test_changed_forwarding_page_fails_and_is_left_alone(self):
+        self.tool('zzdelta', 'p', 'p')
+        self.forward.write_text('<html>old</html>', encoding='utf-8')
+        r = self.run_check()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('FAIL zzold: forwarding page differs', r.stdout)
+        self.assertEqual(self.forward.read_text(encoding='utf-8'), '<html>old</html>')
+
+    def test_a_renamed_tool_without_its_page_fails(self):
+        # a later rename: the registry gains an alias, nobody writes the page
+        self.tool('zzdelta', 'p', 'p')
+        reg = self.root / 'ui' / 'registry.json'
+        data = json.loads(reg.read_text(encoding='utf-8'))
+        data[1]['aliases'] = ['zzolder']
+        reg.write_text(json.dumps(data), encoding='utf-8')
+        r = self.run_check()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('FAIL zzolder: forwarding page is missing', r.stdout)
+
+    def test_a_refused_registry_is_a_failure_not_a_crash(self):
+        self.tool('zzdelta', 'p', 'p')
+        reg = self.root / 'ui' / 'registry.json'
+        data = json.loads(reg.read_text(encoding='utf-8'))
+        data[1]['aliases'] = ['../x']
+        reg.write_text(json.dumps(data), encoding='utf-8')
+        r = self.run_check()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('FAIL forwarding pages: ui/registry.json is refused', r.stdout)
+        self.assertNotIn('Traceback', r.stderr)
 
 
 if __name__ == '__main__':

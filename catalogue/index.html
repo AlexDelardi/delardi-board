@@ -13,7 +13,7 @@
 <meta name="theme-color" content="#001A4A">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Delardi Catalogue">
+<meta name="apple-mobile-web-app-title" content="Catalogue">
 <style>
 :root {
   --navy:        #001A4A;
@@ -1102,9 +1102,11 @@ async function loadStart() {
   }
 }
 
+const TOOL_ID = "catalogue";
+const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function render() {
   document.documentElement.lang = LANG;
-  document.title = "Delardi " + tr("Catalogue");
+  document.title = "Delardi " + toolName(true);
   const app = $("#app");
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
@@ -1149,7 +1151,7 @@ function renderHeader() {
     onclick: () => { S.hide = !S.hide; store(HIDE_KEY, S.hide ? "1" : null); toast(tr(S.hide ? "Amounts hidden." : "Amounts shown.")); render(); },
   }, [svg(S.hide ? ICON.eyeOff : ICON.eye), phone ? el("span", { text: tr(S.hide ? "Show amounts" : "Hide amounts") }) : null]);
   const lock = S.locked ? null : el("button", { class: "hbtn", type: "button", title: tr("Lock"), "aria-label": tr("Lock"), onclick: lockNow }, [svg(ICON.lock), phone ? el("span", { text: tr("Lock") }) : null]);
-  const tools = S.client || S.locked ? null : kitToolsMenu("catalogue", LANG);
+  const tools = S.client || S.locked ? null : kitToolsMenu(TOOL_ID, LANG);
   const controls = [S.locked ? null : clientButton(), S.locked ? null : hideBtn, langSwitch(), lock, tools];
   const open = phone && S.menuOpen && !S.locked;
   const menuBtn = phone && !S.locked ? el("button", { class: "hbtn menu-btn", id: "menu-btn", type: "button", "aria-label": tr("Menu"), "aria-expanded": open ? "true" : "false", "aria-controls": "head-menu",
@@ -1161,7 +1163,7 @@ function renderHeader() {
       el("div", { class: "brand" }, [
         el("a", { class: "brand-logo", href: S.client ? "#/" : "../" }, el("img", { class: "mark", src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })),
         el("span", { class: "rule" }),
-        el("a", { class: "words", href: "#/", "aria-label": tr("Home") }, [el("div", { class: "title", text: tr("Catalogue") }), el("div", { class: "sub", text: tr("Watches & jewellery") })]),
+        el("a", { class: "words", href: "#/", "aria-label": tr("Home") }, [el("div", { class: "title", text: toolName(!phone) }), el("div", { class: "sub", text: tr("Watches & jewellery") })]),
       ]),
       el("span", { class: "spacer" }),
       S.locked ? null : selectionHeaderButton(),
@@ -1590,7 +1592,7 @@ function renderSheet() {
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sheet) closeSheet(); });
 
-function renderGate() { kitHubGate("catalogue"); }
+function renderGate() { kitHubGate(TOOL_ID); }
 function lockDown() {
   S.session = null; store(SESSION_KEY, null);
   S.locked = true; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
@@ -1890,8 +1892,19 @@ function kitHubTouch() { return window.matchMedia('(pointer: coarse)').matches; 
 function kitHubGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function kitHubSet(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { } }
 function kitHubClear() { kitHubSet(KIT_HUB_KEY, null); kitHubSet(KIT_HUB_ACTIVE, null); kitHubSet(KIT_HUB_TOUCH, null); kitHubTouchAt = 0; }
+function kitHubId(label) {
+  if (typeof kitTool !== 'function') return label;
+  const t = kitTool(label);
+  return t ? t.id : label;
+}
 function kitHubWrite(s) {
-  kitHubSet(KIT_HUB_KEY, JSON.stringify({ token: s.token, name: s.name, expires_at: s.expires_at, tools: s.tools || {} }));
+  let registry = Array.isArray(s.registry) ? s.registry : null;
+  if (!registry) {
+    try { const cur = JSON.parse(kitHubGet(KIT_HUB_KEY) || 'null'); if (cur && Array.isArray(cur.registry)) registry = cur.registry; } catch (e) { }
+  }
+  const out = { token: s.token, name: s.name, expires_at: s.expires_at, tools: s.tools || {} };
+  if (registry) out.registry = registry;
+  kitHubSet(KIT_HUB_KEY, JSON.stringify(out));
 }
 function kitHubIdle() {
   const last = Number(kitHubGet(KIT_HUB_ACTIVE) || 0);
@@ -1904,11 +1917,15 @@ function kitHubRead() {
   if (kitHubIdle()) { kitHubCall('lock', { token: s.token }); kitHubClear(); return null; }
   return s;
 }
-function kitHubAllowed(tool) {
+function kitHubAllowed(label) {
   if (!kitHubOn()) return true;
   let s = null;
   try { s = JSON.parse(kitHubGet(KIT_HUB_KEY) || 'null'); } catch (e) { s = null; }
-  return !s || !s.tools || s.tools[tool] !== false;
+  if (!s || !s.tools) return true;
+  const t = typeof kitTool === 'function' ? kitTool(label) : null;
+  const keys = t ? [t.id].concat(Array.isArray(t.aliases) ? t.aliases : []) : [label];
+  for (const k of keys) { if (s.tools[k] !== undefined) return s.tools[k] === true; }
+  return true;
 }
 async function kitHubCall(action, body) {
   try {
@@ -1928,7 +1945,7 @@ let kitHubNoPlaceOn = false;
 function kitHubNoPlace() { kitHubNoPlaceOn = true; }
 function kitHubAt() { return !kitHubNoPlaceOn && location.hash && location.hash.length > 1 ? '#at=' + encodeURIComponent(location.hash) : ''; }
 const KIT_HUB_WHY = ['passcode', 'idle', 'ended'];
-function kitHubNext(tool, why) { return 'next=' + tool + (KIT_HUB_WHY.indexOf(why) >= 0 ? '&why=' + why : '') + kitHubAt(); }
+function kitHubNext(tool, why) { return 'next=' + kitHubId(tool) + (KIT_HUB_WHY.indexOf(why) >= 0 ? '&why=' + why : '') + kitHubAt(); }
 function kitHubActive() {
   const now = Date.now();
   if (now - kitHubTick < 10000) return;
@@ -2006,6 +2023,7 @@ function kitHubAdopt(tool, key, opts) {
   kitHubLeaveCb = opts && opts.leaving ? opts.leaving : null;
   if (!h) { kitHubCover(); kitHubHome(kitHubNext(tool)); return false; }
   const tools = h.tools || {};
+  const id = kitHubId(tool);
   try {
     const st = opts && opts.local ? localStorage : sessionStorage;
     let cur = null;
@@ -2022,7 +2040,7 @@ function kitHubAdopt(tool, key, opts) {
   kitHubTouched();
   kitHubActive();
   kitHubIdleStart();
-  kitHubCall('open', { token: h.token, tool: tool });
+  kitHubCall('open', { token: h.token, tool: id });
   window.addEventListener('storage', function (e) {
     if (e.key === KIT_HUB_ACTIVE) { if (e.newValue && opts && opts.active) { try { opts.active(); } catch (err) { } } return; }
     if (e.key !== KIT_HUB_KEY) return;
@@ -2034,18 +2052,24 @@ function kitHubAdopt(tool, key, opts) {
   });
   return true;
 }
+function kitHubIn(tools, id) {
+  const t = typeof kitTool === 'function' ? kitTool(id) : null;
+  const keys = [id].concat(t && Array.isArray(t.aliases) ? t.aliases : []);
+  return keys.some(function (k) { return tools[k] === true; });
+}
 function kitHubGate(tool, why) {
   if (!kitHubOn()) return false;
   if (!kitHubTool) kitHubTool = tool;
+  const id = kitHubId(tool);
   kitHubCover();
   if (kitHubLeaving) return true;
   const h = kitHubRead();
   if (!h) { kitHubClear(); kitHubHome(kitHubNext(tool, why)); return true; }
   kitHubCall('me', { token: h.token }).then(function (r) {
     if (r.status === 0) { kitHubHome(''); return; }
-    if (r.status === 200 && r.data.tools && !r.data.tools[tool]) {
-      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools });
-      kitHubHome('denied=' + tool);
+    if (r.status === 200 && r.data.tools && !kitHubIn(r.data.tools, id)) {
+      kitHubWrite({ token: h.token, name: r.data.name, expires_at: r.data.expires_at, tools: r.data.tools, registry: r.data.registry });
+      kitHubHome('denied=' + id);
       return;
     }
     const done = function () { kitHubClear(); kitHubHome(kitHubNext(tool, r.status === 401 ? 'ended' : why)); };
@@ -2061,14 +2085,54 @@ if (kitHubOn()) {
   document.addEventListener('scroll', kitHubActive, { capture: true, passive: true });
 }
 
-const KIT_TOOLS = [
-  { id: 'sales', href: '../sales/', en: 'Sales', ru: 'Продажи' },
-  { id: 'stock', href: '../stock/', en: 'Stock', ru: 'Склад' },
-  { id: 'crm', href: '../crm/', en: 'Clients', ru: 'Клиенты' },
-  { id: 'catalogue', href: '../catalogue/', en: 'Catalogue', ru: 'Каталог' },
-  { id: 'tasks', href: '../tasks/', en: 'Tasks', ru: 'Задачи' },
-  { id: 'perf', href: '../perf/', en: 'Performance', ru: 'Показатели' },
-];
+const KIT_REGISTRY_BUILTIN = [{"id":"registry","art":"registry.webp","desc":{"en":"Sell a piece, take payment, print the receipt, find any ticket.","ru":"Продать изделие, принять оплату, напечатать чек, найти любой чек."},"name":{"en":"Cash Registry","ru":"Касса"},"short":{"en":"Registry","ru":"Касса"},"aliases":["sales"],"no_right":"grey"},{"id":"inventory","art":"inventory.webp","desc":{"en":"Every piece and where it is: in stock, reserved, out or in transit.","ru":"Каждое изделие и где оно: в наличии, в резерве, выдано или в пути."},"name":{"en":"Inventory Management","ru":"Склад"},"short":{"en":"Inventory","ru":"Склад"},"aliases":["stock"],"no_right":"grey"},{"id":"crm","art":"crm.webp","desc":{"en":"Every client, who looks after them, and who to contact next.","ru":"Каждый клиент, кто его ведёт и с кем связаться следующим."},"name":{"en":"CRM","ru":"Клиенты"},"short":{"en":"CRM","ru":"Клиенты"},"aliases":[],"no_right":"grey"},{"id":"catalogue","art":"catalogue.webp","desc":{"en":"Find any piece, show it to the client, send a selection.","ru":"Найти любое изделие, показать клиенту, отправить подборку."},"name":{"en":"Catalogue","ru":"Каталог"},"short":{"en":"Catalogue","ru":"Каталог"},"aliases":[],"no_right":"grey"},{"id":"tasks","art":"tasks.webp","desc":{"en":"Who does what by when, for the boutique and the back office.","ru":"Кто что делает и к какому сроку — в бутике и в бэк-офисе."},"name":{"en":"Task Manager","ru":"Менеджер задач"},"short":{"en":"Tasks","ru":"Задачи"},"aliases":[],"no_right":"grey"},{"id":"performance","art":"performance.webp","desc":{"en":"The month against plan and last year, and what explains the gap.","ru":"Месяц против плана и прошлого года и чем объясняется разница."},"name":{"en":"Performance Dashboard","ru":"Панель показателей"},"short":{"en":"Performance","ru":"Показатели"},"aliases":["perf"],"no_right":"grey"},{"id":"access","art":"access.svg","desc":{"en":"People, their rights and passcodes, and who signed in.","ru":"Люди, их права и коды доступа, журнал входов."},"name":{"en":"Access Management","ru":"Управление доступом"},"short":{"en":"Access","ru":"Доступ"},"aliases":[],"no_right":"hide"}];
+
+const KIT_TOOL_ID = /^[a-z]{2,20}$/;
+function kitRegistryStored() {
+  try {
+    const s = JSON.parse(localStorage.getItem('delardi_session') || 'null');
+    const list = s && s.registry;
+    if (Array.isArray(list)) {
+      const ok = [];
+      for (const t of list) {
+        if (!t || typeof t !== 'object' || typeof t.id !== 'string' || !KIT_TOOL_ID.test(t.id)) continue;
+        const aliases = Array.isArray(t.aliases) ? t.aliases.filter(a => typeof a === 'string' && KIT_TOOL_ID.test(a)) : [];
+        ok.push(Object.assign({}, t, { aliases: aliases }));
+      }
+      if (ok.length) return ok;
+    }
+  } catch (e) { }
+  return null;
+}
+
+function kitTools() { return kitRegistryStored() || KIT_REGISTRY_BUILTIN; }
+
+function kitTool(label) {
+  if (typeof label !== 'string' || !label) return null;
+  for (const t of kitTools()) {
+    if (t.id === label || (Array.isArray(t.aliases) && t.aliases.indexOf(label) >= 0)) return t;
+  }
+  return null;
+}
+
+function kitToolName(label, lang, full) {
+  const t = kitTool(label);
+  if (!t) return label;
+  const l = lang === 'ru' ? 'ru' : 'en', o = l === 'ru' ? 'en' : 'ru';
+  const first = (full ? t.name : t.short), second = (full ? t.short : t.name);
+  for (const n of [first, second]) {
+    if (!n || typeof n !== 'object') continue;
+    for (const k of [l, o]) if (typeof n[k] === 'string' && n[k]) return n[k];
+  }
+  return label;
+}
+
+function kitToolHref(label, rest, base) {
+  const t = kitTool(label);
+  if (!t || !KIT_TOOL_ID.test(t.id)) return null;
+  return (base === undefined || base === null ? '../' : base) + t.id + '/' + (rest || '');
+}
+
 
 const kitOpenMenus = [];
 
@@ -2101,22 +2165,26 @@ function kitToolsMenu(currentId, lang, opts) {
   const list = document.createElement('ul');
   list.className = 'kit-menu';
   list.hidden = true;
-  for (const t of KIT_TOOLS) {
+  const here = kitTool(currentId);
+  for (const t of kitTools()) {
+    const allowed = typeof kitHubAllowed !== 'function' || kitHubAllowed(t.id);
+    const isHere = here ? here.id === t.id : t.id === currentId;
+    if (!isHere && !allowed && t.no_right === 'hide') continue;
     const li = document.createElement('li');
     let item;
-    if (t.id === currentId) {
+    if (isHere) {
       item = document.createElement('span');
       item.setAttribute('aria-current', 'page');
-    } else if (typeof kitHubAllowed === 'function' && !kitHubAllowed(t.id)) {
+    } else if (!allowed) {
       item = document.createElement('span');
       item.setAttribute('aria-disabled', 'true');
       item.title = ru ? 'Нет доступа' : 'No access';
     } else {
       item = document.createElement('a');
-      item.setAttribute('href', t.href);
+      item.setAttribute('href', kitToolHref(t.id));
       kitGuardLink(item, beforeLeave);
     }
-    item.textContent = ru ? t.ru : t.en;
+    item.textContent = kitToolName(t.id, ru ? 'ru' : 'en');
     li.appendChild(item);
     list.appendChild(li);
   }
@@ -2685,7 +2753,7 @@ function buyersBlock(d, variants, v) {
       bits.length ? el("div", { class: "b-meta muted", text: bits.join(" · ") }) : null,
       el("div", { class: "b-side" }, [
         price ? el("span", { class: "b-price", text: qty + price }) : (qty ? el("span", { text: qty }) : null),
-        b.ticket_id ? el("a", { class: "b-ticket", href: "../sales/#/ticket/" + encodeURIComponent(b.ticket_id), text: tr("Ticket {n}", { n: b.ticket_no || "" }).trim() }) : null,
+        b.ticket_id ? el("a", { class: "b-ticket", href: kitToolHref("registry", "#/ticket/" + encodeURIComponent(b.ticket_id)), text: tr("Ticket {n}", { n: b.ticket_no || "" }).trim() }) : null,
       ]),
     ]);
   };
@@ -3378,7 +3446,7 @@ S.cart = cartLoad();
   document.documentElement.lang = LANG;
   S.hide = store(HIDE_KEY) === "1";
   S.client = store(CLIENT_KEY) === "1";
-  kitHubAdopt("catalogue", SESSION_KEY, { local: true, idleKey: IDLE_KEY, active: activeNow });
+  kitHubAdopt(TOOL_ID, SESSION_KEY, { local: true, idleKey: IDLE_KEY, active: activeNow });
   try {
     const raw = store(SESSION_KEY);
     const s = raw ? JSON.parse(raw) : null;
