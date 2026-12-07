@@ -991,6 +991,11 @@ async function openMenu(page) {
     ok(await page.evaluate(() => S.hide) && (await page.$$("#kit-menu")).length === 1 && (await page.getAttribute("#kit-menu [data-part=switches] [aria-label='Show amounts']", "aria-pressed")) === "true", "menu 390: hide amounts works from the menu, which stays open");
     await page.click("#kit-menu [data-part=switches] [aria-label='Show amounts']"); await settle(page);
     ok(await page.evaluate(() => !S.hide), "menu 390: and shows them again");
+    await page.click("#kit-menu [data-part=switches] a[href='#/selection']");
+    await page.waitForFunction(() => location.hash === "#/selection"); await settle(page);
+    ok(!(await page.$("#kit-menu")) && (await page.getAttribute("header.kit-head .kit-burger", "aria-expanded")) === "false" && await count(page, ".sel-empty, .sel-row, .sel-actions") > 0,
+      "menu 390: the Selection switch opens the selection, and the menu closes");
+    await openMenu(page);
     await page.click("#kit-menu [data-part=switches] [aria-label='Show to a client']"); await settle(page);
     ok(await page.evaluate(() => S.client) && !(await page.$("#kit-menu")) && !(await page.$(".kit-burger")), "menu 390: client view from the menu; the menu goes with the burger");
 

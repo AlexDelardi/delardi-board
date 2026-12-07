@@ -114,7 +114,14 @@ DEMO = r'''
       person: S.mode === 'normal' ? PERSON : null,
       personNote: t.note,
       sections: SECTIONS.map(function (s) { return { label: t[s], href: '#/' + s, current: s === cur }; }),
-      switches: function () { return [currency()]; },
+      switches: function () {
+        if (q.get('swlink') !== '1') return [currency()];
+        const a = document.createElement('a');
+        a.className = 'kit-hbtn';
+        a.href = '#/plans';
+        a.textContent = t.plans;
+        return [a, currency()];
+      },
       onLang: function (l) { S.lang = l; render(); },
       onLock: function () { D.locks++; kitMenuClose(); },
       beforeLeave: q.get('guard') === 'off' ? undefined : function (href) { D.leaves.push(href || 'lock'); return Promise.resolve(D.leave); },

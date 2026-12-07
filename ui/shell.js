@@ -335,6 +335,8 @@ function kitShellFill() {
     Array.from(s.querySelectorAll('a[href], button, input, select, textarea')).forEach((n, i) => {
       if (!n.hasAttribute('data-kit-key')) n.setAttribute('data-kit-key', 'sw:' + i);
     });
+    // a link among them is a way out like a section: the menu closes as it goes
+    Array.from(s.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
   }
 
   // 5. language

@@ -201,6 +201,17 @@ async function main() {
     const sw = await page.evaluate(() => Array.from(document.querySelectorAll("#kit-menu [data-part=switches] button")).map((b) => b.textContent + ":" + b.getAttribute("aria-pressed")).join());
     check("menu 390: the tool's own switch is in the menu", sw === "USD:true,UZS:false", sw);
     await ctx.close();
+    // a link among the switches: the menu closes as for a section, and the page goes there
+    {
+      const { ctx, page, errors } = await open(browser, "lang=en&swlink=1", { width: 390 });
+      await burger(page).click();
+      await page.click("#kit-menu [data-part=switches] a[href='#/plans']");
+      await page.waitForFunction(() => location.hash === "#/plans");
+      const st = await page.evaluate(() => ({ n: document.querySelectorAll("#kit-menu").length, exp: document.querySelector(".kit-burger").getAttribute("aria-expanded"), hash: location.hash }));
+      check("menu 390: a link among the switches goes there and closes the menu", st.n === 0 && st.exp === "false" && st.hash === "#/plans", st);
+      check("menu 390: a link among the switches, no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
   });
 
   // ---- the bar redrawn while the menu is open
