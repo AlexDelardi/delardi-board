@@ -21,7 +21,7 @@ t = t.replace('/*__KIT_CSS__*/', (KIT / 'kit.css').read_text(encoding='utf-8'))
 # the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js and before tools.js
 sys.path.insert(0, str(KIT))
 from inline_registry import registry_js
-MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/tools.js', '../../ui/dialog.js', '../../ui/shell.js', '../../ui/season.js']
+MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/tools.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/shell.js', '../../ui/season.js']
 parts = []
 for m in MODULES:
     if m == '../../ui/registry.js':

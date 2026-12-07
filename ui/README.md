@@ -1,6 +1,6 @@
 # Delardi UI kit
 
-One shared stylesheet (`kit.css`), top bar and menu (`shell.js`) and dialog (`dialog.js`) that every in-store tool inlines. Palette only (navy, navy-deep, slate, sky, mist, card, white, alert), radius 0, no shadows, no dark mode. Every tool and the home page are on the kit. Check: `node qa/kit.cjs` (`KIT_ONLY=1` skips the tool pages).
+One shared stylesheet (`kit.css`), top bar and menu (`shell.js`), dialog (`dialog.js`), confirm (`confirm.js`), undo bar (`undo.js`) and unsaved-typing question (`unsaved.js`) that every in-store tool inlines. Palette only (navy, navy-deep, slate, sky, mist, card, white, alert), radius 0, no shadows, no dark mode. Every tool and the home page are on the kit. Check: `node qa/kit.cjs` (`KIT_ONLY=1` skips the tool pages).
 
 ## Classes
 
@@ -21,7 +21,7 @@ Legacy variables `--muted`, `--page`, `--surface-2` (and the other aliases) are 
 
 ## Stacking order
 
-Lowest to highest: header `.kit-head` (50), its menu (60), the burger menu `.kit-shell-menu` (90), `.panel-wrap` (100), `.modal-wrap` and `.kit-dlg-wrap` (110), `.toast` (120). The kit sets these, so a new tool needs no z-index overrides: a toast shows above any open panel or dialog. A tool that adds its own layers keeps to this order.
+Lowest to highest: header `.kit-head` (50), its menu (60), the burger menu `.kit-shell-menu` (90), `.panel-wrap` (100), the undo bar `.kit-undo` (105), `.modal-wrap` and `.kit-dlg-wrap` (110), `.toast` (120). The kit sets these, so a new tool needs no z-index overrides: a toast shows above any open panel or dialog. A tool that adds its own layers keeps to this order.
 
 ## JS
 
@@ -41,7 +41,7 @@ A real .xlsx (a stored ZIP of six small XML parts, no library), for a tool that 
 
 ## Inlining from a `build.py`
 
-Replace the `/*__KIT_CSS__*/` marker in the template's `<style>` with the contents of `ui/kit.css`, and prepend `ui/hub.js`, then `registry_js()` from `ui/inline_registry.py` (the tool list), then `ui/tools.js` to the tool's JS modules; a tool that exports to Excel also inlines `ui/xlsx.js` (required: fail the build if it is missing). A tool on the shared bar also inlines `ui/dialog.js` and `ui/shell.js` after `tools.js`, and replaces `__WORDMARK__` in the script as well as in the template (`shell.js` holds the wordmark as `KIT_WORDMARK = '__WORDMARK__'`; left unreplaced, the bar shows the word instead).
+Replace the `/*__KIT_CSS__*/` marker in the template's `<style>` with the contents of `ui/kit.css`, and prepend `ui/hub.js`, then `registry_js()` from `ui/inline_registry.py` (the tool list), then `ui/tools.js` to the tool's JS modules; a tool that exports to Excel also inlines `ui/xlsx.js` (required: fail the build if it is missing). A tool on the shared bar also inlines `ui/dialog.js`, `ui/confirm.js`, `ui/undo.js`, `ui/unsaved.js` and `ui/shell.js`, in that order, after `tools.js` (`shell.js` calls the three before it), and replaces `__WORDMARK__` in the script as well as in the template (`shell.js` holds the wordmark as `KIT_WORDMARK = '__WORDMARK__'`; left unreplaced, the bar shows the word instead).
 
 ## Not yet
 
@@ -96,13 +96,13 @@ One bar, one burger menu and one dialog for every page, built by the kit; a tool
 - `sections`: `[{ label, href, current }]`, the same links as the tool's tabs (the tabs stay under the bar).
 - `switches()`: returns the tool's own bar controls (`Node[]`); called once for the bar and once for the menu, so it must build new nodes each time. They show in the bar from 600 px and in the menu on a phone.
 - `onLang(lang)`: the tool changes its language and draws its bar again. `onLock()`: the tool locks (and calls `kitMenuClose()`).
-- `beforeLeave(href)` (optional): `true` / `false` or a Promise of it, asked before the wordmark, a tool, a section or Lock (Lock asks with no address). A modified click (a new tab) is left alone.
+- `beforeLeave(href)` (optional): `true` / `false` or a Promise of it, asked before the wordmark, a tool, a section, a link among the switches or Lock (Lock asks with no address). A modified click (a new tab) is left alone. Each of these ways out first asks the unsaved question (`kitUnsavedAsk`, below) when something typed is not saved, then `beforeLeave`: a no from either stays. Two fast taps give one question. A change of language does not ask.
 - `titleHref` (optional): the name beside the wordmark is a link to the tool's own start (the Catalogue: `#/`); in the normal bar only.
 - `mode`: `'normal'` (default); `'signedout'`: wordmark, title and language only; `'client'`: the wordmark as a plain image (no link), title, language and `leaveClientLabel` as a button calling `onLeaveClient()`; no burger, no link at all. On a phone the client bar drops the title and shows `leaveClientShort` (when given; the Catalogue: "Leave" / «Выйти») so the way out reads in full at 360 px; the button's name (`aria-label`) is `leaveClientLabel` at every width.
 
 What the bar holds: on a phone (to 599 px) the wordmark, the short name and the burger; from 600 px the wordmark, a rule, the full name, the switches, the person's label (from 900 px), Lock and the burger. One 56 px row; names are cut with an ellipsis.
 
-The menu is a navy panel from the right (320 px or 86% of the width) over a 40% navy scrim, on every size: the person and the note with a close button; Tools (from the registry, short names, the current one marked `aria-current`, no right: greyed and not a link, `no_right: "hide"`: left out); This tool (the sections); the switches (phone only); EN / RU; What's new; Help; Lock. A choice, Escape, the close button and a tap beside the panel close it and return focus to the burger; Tab stays inside. The kit keeps the open state and the panel (`#kit-menu`, in `document.body`), so a tool that draws its bar again while the menu is open (a language change, a timed refresh) keeps one panel, open, at the same scroll position, with focus on the same control: the one with focus, or else the one touched last (a tap in iPad Safari does not move focus to a button). The language buttons and the switches leave the menu open. `kitMenuClose()` closes it (a tool calls it on lock).
+The menu is a navy panel from the right (320 px or 86% of the width) over a 40% navy scrim, on every size: the person and the note with a close button; Tools (from the registry, short names, the current one marked `aria-current`, no right: greyed and not a link, `no_right: "hide"`: left out); This tool (the sections); the switches (phone only); EN / RU; What's new; Help; Lock. A choice, Escape, the close button and a tap beside the panel close it and return focus to the burger; Tab stays inside. The kit keeps the open state and the panel (`#kit-menu`, in `document.body`), so a tool that draws its bar again while the menu is open (a language change, a timed refresh) keeps one panel, open, at the same scroll position, with focus on the same control: the one with focus, or else the one touched last (a tap in iPad Safari does not move focus to a button). The language buttons and the switches leave the menu open. `kitMenuClose()` closes it (a tool calls it on lock), with the dialogs opened from it; it also closes an open confirm as Cancel and ends the undo bar.
 
 What's new asks hub-api `news` with the session's token and shows the list with `kitNewsBody(items, lang)` (newest first; title, date as `16 Nov 2026` / `16 ноя 2026`, text with its line breaks, text only): an empty list says "Nothing new yet.", a refusal or no answer "Could not load. Try again later.". Help says the questions and answers are being prepared.
 
@@ -110,9 +110,24 @@ What's new asks hub-api `news` with the session's token and shows the list with 
 
 ## The confirm (`confirm.js`)
 
-One confirm for every tool, over `kitDialog`; inlined after `dialog.js`. See it on the examples page `ui/examples/actions.html` (built by `python3 ui/build_examples.py`; `?lang=ru`, `?open=plain` or `danger`). Check: `node qa/actions.cjs` (360, 390, 768, 1024 and 1280 px, English and Russian).
+One confirm for every tool, over `kitDialog`; inlined after `dialog.js`. See it on the examples page `ui/examples/actions.html` (built by `python3 ui/build_examples.py`; `?lang=ru`, `?open=plain` or `danger`). In a page that keeps its own button styles (the CRM, the Catalogue) the confirm's buttons still look like the kit's `.btn`, `.btn.primary` and `.btn.danger`. Check: `node qa/actions.cjs` (360, 390, 768, 1024 and 1280 px, English and Russian).
 
 **`kitConfirm({ title, body, changes, ok, cancel, danger, lang }) → Promise<boolean>`**: `title` names the action; `body` is a string, a Node or a list of both (strings become plain lines); `changes` is `[{ label, was, becomes }]`, shown with `kitChanges`; `ok` is the verb on the confirming button and is required (called without it, `kitConfirm` throws: a confirm never says "Yes" or "OK"); `cancel` defaults to Cancel / Отмена. The confirming button is `btn primary`, or `btn danger` (the muted red, the only place it appears) with `danger: true`. Cancel left, the verb right; in the bottom sheet (720 px and under) the verb on top, full width, Cancel under it; a long verb wraps inside its button. Focus starts on Cancel, so Enter cancels. It resolves `true` only from the confirming button; `false` from Cancel, Escape, the scrim, a second dialog replacing it, and `kitMenuClose()` (lock). For the first 300 ms the confirming button and the scrim ignore a click, so a double tap on the button that opened it does nothing. A tool that redraws its page behind it leaves it open, with its focus.
 
 **`kitChanges(rows) → Node`**: the list inside the confirm: one row per change, the label in small capitals, then `was → becomes` (the old value in slate, the arrow and the new value in navy, Palatino); a row without `was` shows only the new value. Text only, never markup.
+
+## The undo bar (`undo.js`)
+
+For an action that is done at once and can be taken back. Inlined after `confirm.js`, before `shell.js`. See it on `ui/examples/actions.html` (`?undo=2` runs a 2-second clock; tests only). Check: `node qa/actions.cjs`.
+
+**`kitUndo({ text, undo, seconds, done, lang }) → { el, clear() }`**: the action is already done when the bar shows. `text` says what was done (text only); `undo()` is the tool's reverse (it may return a Promise); `seconds` is 15 (another value only in tests); `done` replaces "Undone." / «Отменено.». The bar is navy with white text, square, no shadow (never the muted red), fixed at the bottom of the window above the page's own bars fixed there (the kit measures them), at the end of `document.body` so Tab from the page's end reaches it; `role="status"`, `aria-live="polite"`. It says what was done, the seconds left ("12 s" / «12 с», with a thin rule shrinking along its top; both hidden from screen readers) and has an **Undo** / **Отменить** button. Undo disables the button and calls `undo()` once; then the bar says "Undone." for 3 seconds, or the error's message (or "Could not undo." / «Не удалось отменить.») for 6 seconds. One bar at a time: a second `kitUndo` replaces the first without calling its reverse (the first action stays done). The bar and its chance end at the end of the clock, on `kitUndoClear()`, on `kitMenuClose()` (lock) and on `pagehide`; a late tap does nothing.
+
+## Unsaved typing (`unsaved.js`)
+
+One rule for typing that is not saved. Inlined after `confirm.js` (it asks with `kitConfirm`), before `shell.js`. Check: `node qa/actions.cjs`.
+
+- **`kitUnsaved(fn | null)`**: the tool registers one function that returns `true` while something typed is not saved (`null` switches it off). While it does, closing or reloading the tab shows the browser's own warning (`beforeunload`); when it returns `false` nothing happens. After a successful save it must return `false`; after a failed one, still `true`.
+- **`kitUnsavedAsk(lang) → Promise<boolean>`**: `true` at once when nothing is unsaved; otherwise the question "Leave without saving?" / «Закрыть без сохранения?», "What you typed is not saved." / «Введённое не сохранено.», with **Stay** / **Остаться** (focused, Cancel) and **Leave** / **Закрыть** (the confirming button, not `danger`). While it is open a second call gets the same promise: never two questions. Stay gives back the focus and the caret to the field typed in last when the way out had taken them. The tool calls it before closing a sheet or dialog with typing in it (Close, Escape, the scrim) and before its own tabs; on Leave the tool drops the typing. The kit's bar calls it before every way out it owns.
+- **`kitUnsavedBack({ lang: () => 'en'|'ru', onLeave }) → { off() }`**: the browser's Back asks the same question. While something is unsaved the kit keeps one guard step in the history, at the same address (pushed on the first typing). A Back off it is held and asked: Stay puts the guard back (the address and `history.length` are as before), Leave calls `onLeave()` (the tool drops the typing) and goes back once more, so one Back goes where it would have gone, and nothing asks again. A guard left over after a save is passed by itself (a Back off it with nothing unsaved goes on at once), so it never traps. A tool with its own history handling (the CRM's `pushOverlay`, the Catalogue's `layerPushed` and client-view guard) may instead call `kitUnsavedAsk` from its own `popstate` code; one of the two per tool.
+- The automatic lock after idle time does not ask (`kitMenuClose()` closes an open question as Stay). The till's own "Leave the till?" stays the tool's `beforeLeave`.
 

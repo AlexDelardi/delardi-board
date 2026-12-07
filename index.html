@@ -184,6 +184,12 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 }
 .kit-calm { margin: 0; padding: 4px 0 8px; font: 15px/1.5 var(--sans); }
 .kit-confirm .kit-dlg-actions .btn { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+.kit-confirm .kit-dlg-actions .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; background: #FFFFFF; color: #082966; border: 1px solid #082966; font: 700 15px/1.2 var(--sans); cursor: pointer; opacity: 1; }
+.kit-confirm .kit-dlg-actions .btn:hover { background: #EEF1F7; }
+.kit-confirm .kit-dlg-actions .btn.primary { background: #082966; color: #FFFFFF; border-color: #082966; }
+.kit-confirm .kit-dlg-actions .btn.primary:hover { background: #001A4A; border-color: #001A4A; }
+.kit-confirm .kit-dlg-actions .btn.danger { background: #FFFFFF; color: #8C2F2F; border-color: #8C2F2F; }
+.kit-confirm .kit-dlg-actions .btn.danger:hover { background: #8C2F2F; color: #FFFFFF; }
 @media (max-width: 720px) {
   .kit-confirm .kit-dlg-actions { flex-direction: column-reverse; }
   .kit-confirm .kit-dlg-actions .btn { width: 100%; }
@@ -201,6 +207,17 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-news-title { margin: 0; color: #001A4A; font: normal 17px/1.35 var(--serif); overflow-wrap: anywhere; }
 .kit-news-date { margin: 2px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
 .kit-news-text { margin: 6px 0 0; font: 15px/1.5 var(--sans); white-space: pre-line; overflow-wrap: anywhere; }
+.kit-undo { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 105; display: flex; align-items: center; gap: 12px; max-width: 560px; margin: 0 auto; padding: 8px 8px 8px 16px; background: #001A4A; color: #FFFFFF; font: 15px/1.4 var(--sans); border: 0; }
+.kit-undo-rule { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: #8FA8CC; transform-origin: left center; transition: transform .2s linear; }
+.kit-undo-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.kit-undo-secs { flex: none; color: #8FA8CC; font: 13px/1 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kit-undo-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 16px; background: transparent; color: #FFFFFF; border: 1px solid #8FA8CC; font: 700 15px/1 var(--sans); cursor: pointer; }
+.kit-undo-btn:hover { background: #082966; }
+.kit-undo-btn:disabled { color: #8FA8CC; cursor: default; }
+.kit-undo :focus-visible { outline: 2px solid #8FA8CC; outline-offset: 2px; }
+.kit-undo-said { min-height: 60px; padding: 8px 16px; }
+@media (prefers-reduced-motion: reduce) { .kit-undo-rule { transition: none; } }
+@media (max-width: 599px) { .kit-undo { left: 8px; right: 8px; padding-left: 12px; gap: 8px; } }
 
 [hidden] { display: none !important; }
 html, body { margin: 0; padding: 0; background: #FFFFFF; }
@@ -674,6 +691,305 @@ function kitDialog(opts) {
   return { el: wrap, close: (refocus) => close(refocus !== false, 'page') };
 }
 
+let kitConfirmCur = null;
+const KIT_CONFIRM_GUARD_MS = 300;
+
+function kitChanges(rows) {
+  const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const str = v => (v === undefined || v === null ? '' : String(v));
+  const list = el('dl', 'kit-changes');
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!r || typeof r !== 'object') continue;
+    const row = el('div', 'kit-change');
+    row.appendChild(el('dt', 'kit-change-lbl', str(r.label)));
+    const val = el('dd', 'kit-change-val');
+    if (str(r.was) !== '') {
+      val.appendChild(el('span', 'kit-change-was', str(r.was)));
+      val.appendChild(el('span', 'kit-change-arrow', '→'));
+    }
+    val.appendChild(el('span', 'kit-change-new', str(r.becomes)));
+    row.appendChild(val);
+    list.appendChild(row);
+  }
+  return list;
+}
+
+function kitConfirm(opts) {
+  const o = opts || {};
+  if (typeof o.ok !== 'string' || !o.ok.trim()) throw new Error('kitConfirm: ok (the verb on the confirming button) is required');
+  const ru = o.lang === 'ru';
+  return new Promise(resolve => {
+    const body = document.createDocumentFragment();
+    const parts = o.body === undefined || o.body === null ? [] : (Array.isArray(o.body) ? o.body : [o.body]);
+    for (const p of parts) {
+      if (p instanceof Node) { body.appendChild(p); continue; }
+      if (p === undefined || p === null || String(p) === '') continue;
+      const line = document.createElement('p');
+      line.className = 'kit-calm';
+      line.textContent = String(p);
+      body.appendChild(line);
+    }
+    if (Array.isArray(o.changes) && o.changes.length) body.appendChild(kitChanges(o.changes));
+    const me = { d: null };
+    let yes = false;
+    const opened = performance.now();
+    me.d = kitDialog({
+      title: o.title, body: body, lang: o.lang, focus: 'cancel',
+      actions: [
+        { label: o.cancel || (ru ? 'Отмена' : 'Cancel'), cancel: true },
+        { label: o.ok, primary: !o.danger, danger: !!o.danger, onClick: () => { yes = true; } }
+      ],
+      onClose: reason => {
+        if (kitConfirmCur === me) kitConfirmCur = null;
+        resolve(yes && reason === 'action');
+      }
+    });
+    kitConfirmCur = me;
+    const wrap = me.d.el, btns = wrap.querySelectorAll('.kit-dlg-actions button');
+    const okBtn = btns[btns.length - 1];
+    btns[0].setAttribute('data-kit-cancel', '');
+    okBtn.setAttribute('data-kit-ok', '');
+    wrap.querySelector('.kit-dlg').classList.add('kit-confirm');
+    wrap.addEventListener('click', e => {
+      if (performance.now() - opened >= KIT_CONFIRM_GUARD_MS) return;
+      const t = e.target;
+      if (t === okBtn || okBtn.contains(t) || (t.classList && t.classList.contains('kit-dlg-scrim'))) { e.stopPropagation(); e.preventDefault(); }
+    }, true);
+  });
+}
+
+function kitConfirmCancel() {
+  const c = kitConfirmCur;
+  if (c && c.d) c.d.close(false);
+}
+
+const KIT_UNDO_TEXT = {
+  en: { undo: 'Undo', done: 'Undone.', failed: 'Could not undo.', s: ' s' },
+  ru: { undo: 'Отменить', done: 'Отменено.', failed: 'Не удалось отменить.', s: ' с' }
+};
+const KIT_UNDO_SAID_MS = { done: 3000, failed: 6000 };
+let kitUndoCur = null;
+let kitUndoHooked = false;
+
+function kitUndoLift() {
+  const vh = window.innerHeight;
+  let lift = 0;
+  for (const n of document.body.querySelectorAll('*')) {
+    const s = getComputedStyle(n);
+    if (s.position !== 'fixed' && s.position !== 'sticky') continue;
+    if (s.display === 'none' || s.visibility === 'hidden') continue;
+    if (n.closest('.kit-undo, .kit-dlg-wrap, .kit-shell-menu, .panel-wrap, .modal-wrap, .toast')) continue;
+    const r = n.getBoundingClientRect();
+    if (!r.width || !r.height || r.bottom < vh - 2 || r.top < vh / 2) continue;
+    lift = Math.max(lift, vh - r.top);
+  }
+  return Math.ceil(lift);
+}
+
+function kitUndo(opts) {
+  const o = opts || {};
+  const t = KIT_UNDO_TEXT[o.lang === 'ru' ? 'ru' : 'en'];
+  kitUndoClear();
+  if (!kitUndoHooked) {
+    kitUndoHooked = true;
+    window.addEventListener('pagehide', () => kitUndoClear());
+  }
+  const total = typeof o.seconds === 'number' && o.seconds > 0 ? o.seconds : 15;
+  const el = (tag, cls, text) => { const n = document.createElement(tag); n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const bar = el('div', 'kit-undo');
+  bar.setAttribute('role', 'status');
+  bar.setAttribute('aria-live', 'polite');
+  bar.lang = o.lang === 'ru' ? 'ru' : 'en';
+  const rule = el('div', 'kit-undo-rule');
+  rule.setAttribute('aria-hidden', 'true');
+  const msg = el('div', 'kit-undo-text', o.text === undefined || o.text === null ? '' : String(o.text));
+  const secs = el('span', 'kit-undo-secs');
+  secs.setAttribute('aria-hidden', 'true');
+  const btn = el('button', 'kit-undo-btn', t.undo);
+  btn.type = 'button';
+  bar.appendChild(rule);
+  bar.appendChild(msg);
+  bar.appendChild(secs);
+  bar.appendChild(btn);
+
+  const end = Date.now() + total * 1000;
+  let state = 'running', ticker = null, hideT = null;
+  const me = { el: bar, clear: clear };
+  function place() {
+    const lift = kitUndoLift();
+    bar.style.bottom = lift ? (lift + 8) + 'px' : '';
+  }
+  function tick() {
+    const left = end - Date.now();
+    if (left <= 0) { clear(); return; }
+    const s = Math.ceil(left / 1000) + t.s;
+    if (secs.textContent !== s) secs.textContent = s;
+    rule.style.transform = 'scaleX(' + Math.max(0, Math.min(1, left / (total * 1000))).toFixed(4) + ')';
+  }
+  function stop() {
+    if (ticker) clearInterval(ticker);
+    ticker = null;
+  }
+  function say(text, ms) {
+    if (kitUndoCur !== me || state !== 'undoing') return;
+    state = 'said';
+    bar.classList.add('kit-undo-said');
+    for (const n of [rule, secs, btn]) if (n.parentNode) n.parentNode.removeChild(n);
+    msg.textContent = text;
+    hideT = setTimeout(clear, ms);
+  }
+  function clear() {
+    if (state === 'gone') return;
+    state = 'gone';
+    stop();
+    if (hideT) clearTimeout(hideT);
+    window.removeEventListener('resize', place);
+    if (bar.parentNode) bar.parentNode.removeChild(bar);
+    if (kitUndoCur === me) kitUndoCur = null;
+  }
+  btn.addEventListener('click', () => {
+    if (state !== 'running' || kitUndoCur !== me || Date.now() >= end) return;
+    state = 'undoing';
+    btn.disabled = true;
+    stop();
+    let p;
+    try { p = Promise.resolve(typeof o.undo === 'function' ? o.undo() : undefined); } catch (e) { p = Promise.reject(e); }
+    p.then(
+      () => say(typeof o.done === 'string' && o.done ? o.done : t.done, KIT_UNDO_SAID_MS.done),
+      e => say(e && typeof e.message === 'string' && e.message ? e.message : t.failed, KIT_UNDO_SAID_MS.failed));
+  });
+
+  kitUndoCur = me;
+  document.body.appendChild(bar);
+  tick();
+  place();
+  window.addEventListener('resize', place);
+  ticker = setInterval(tick, 200);
+  return me;
+}
+
+function kitUndoClear() {
+  if (kitUndoCur) kitUndoCur.clear();
+}
+
+const KIT_UNSAVED_TEXT = {
+  en: { title: 'Leave without saving?', body: 'What you typed is not saved.', stay: 'Stay', leave: 'Leave' },
+  ru: { title: 'Закрыть без сохранения?', body: 'Введённое не сохранено.', stay: 'Остаться', leave: 'Закрыть' }
+};
+const kitUnsavedState = { fn: null, hooked: false, asking: null, leaving: false, cur: null, prev: null };
+
+function kitUnsavedDirty() {
+  const f = kitUnsavedState.fn;
+  if (typeof f !== 'function') return false;
+  try { return f() === true; } catch (e) { return false; }
+}
+
+function kitUnsavedEditable(n) {
+  if (!n || n.nodeType !== 1) return false;
+  if (n.tagName === 'TEXTAREA') return true;
+  if (n.tagName === 'INPUT') return !/^(button|submit|reset|checkbox|radio|file|image|range|color|hidden)$/i.test(n.type);
+  return !!n.isContentEditable;
+}
+
+function kitUnsavedHook() {
+  const st = kitUnsavedState;
+  if (st.hooked) return;
+  st.hooked = true;
+  window.addEventListener('beforeunload', e => {
+    if (st.leaving || !kitUnsavedDirty()) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+  document.addEventListener('focusin', e => {
+    if (e.target === st.cur) return;
+    st.prev = st.cur;
+    st.cur = e.target;
+  }, true);
+  document.addEventListener('input', () => { st.leaving = false; }, true);
+}
+
+function kitUnsaved(fn) {
+  kitUnsavedState.fn = typeof fn === 'function' ? fn : null;
+  kitUnsavedState.leaving = false;
+  if (kitUnsavedState.fn) kitUnsavedHook();
+}
+
+function kitUnsavedField() {
+  const st = kitUnsavedState, a = document.activeElement;
+  if (kitUnsavedEditable(a)) return null;
+  const f = a && a !== document.body && a === st.cur ? st.prev : st.cur;
+  if (!kitUnsavedEditable(f) || !f.isConnected) return null;
+  let s = null, e = null;
+  try { s = f.selectionStart; e = f.selectionEnd; } catch (err) { }
+  return { f, s, e };
+}
+
+function kitUnsavedAsk(lang) {
+  const st = kitUnsavedState;
+  if (st.asking) return st.asking;
+  if (!kitUnsavedDirty()) return Promise.resolve(true);
+  const t = KIT_UNSAVED_TEXT[lang === 'ru' ? 'ru' : 'en'];
+  const back = kitUnsavedField();
+  const p = kitConfirm({ title: t.title, body: t.body, ok: t.leave, cancel: t.stay, lang: lang }).then(go => {
+    if (st.asking === p) st.asking = null;
+    if (go) { st.leaving = true; return true; }
+    const f = back && back.f;
+    if (f && f.isConnected && !f.disabled && f.getClientRects().length) {
+      f.focus({ preventScroll: true });
+      if (back.s !== null && typeof f.setSelectionRange === 'function') { try { f.setSelectionRange(back.s, back.e); } catch (err) { } }
+    }
+    return false;
+  });
+  st.asking = p;
+  return p;
+}
+
+function kitUnsavedStayed() {
+  kitUnsavedState.leaving = false;
+}
+
+function kitUnsavedBack(opts) {
+  const o = opts || {};
+  const lang = () => ((typeof o.lang === 'function' ? o.lang() : o.lang) === 'ru' ? 'ru' : 'en');
+  const isGuard = s => !!(s && typeof s === 'object' && s.kitUnsavedGuard);
+  let on = true, onGuard = isGuard(history.state), guardHref = onGuard ? location.href : null, held = false;
+  function arm() {
+    if (!on || held || !kitUnsavedDirty()) return;
+    if (isGuard(history.state)) { onGuard = true; guardHref = location.href; return; }
+    try { history.pushState({ kitUnsavedGuard: 1 }, '', location.href); onGuard = true; guardHref = location.href; } catch (e) { }
+  }
+  const later = () => { setTimeout(arm, 0); };
+  function onPop(e) {
+    if (!on) return;
+    if (isGuard(e.state)) { onGuard = true; guardHref = location.href; return; }
+    const offGuard = onGuard && location.href === guardHref;
+    onGuard = false;
+    if (!offGuard || held) return;
+    if (!kitUnsavedDirty()) { try { history.back(); } catch (err) { } return; }
+    held = true;
+    kitUnsavedAsk(lang()).then(go => {
+      held = false;
+      if (!on) return;
+      if (!go) { arm(); return; }
+      kitUnsavedState.leaving = true;
+      if (typeof o.onLeave === 'function') { try { o.onLeave(); } catch (err) { } }
+      try { history.back(); } catch (err) { }
+    });
+  }
+  window.addEventListener('popstate', onPop);
+  document.addEventListener('input', later, true);
+  document.addEventListener('change', later, true);
+  later();
+  return {
+    off() {
+      on = false;
+      window.removeEventListener('popstate', onPop);
+      document.removeEventListener('input', later, true);
+      document.removeEventListener('change', later, true);
+    }
+  };
+}
+
 const KIT_WORDMARK = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjkzIDI0NSA0MDggNzEiIHdpZHRoPSI0MDgiIGhlaWdodD0iNzEiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iRGVsYXJkaSI+PGcgZmlsbD0iI0ZGRkZGRiI+PHBhdGggZD0iTSAxNDQuOTY4NzUgMjU2LjA4MjAzMSBDIDE0MS44MzU5MzggMjUyLjk0OTIxOSAxMzguMTc5Njg4IDI1MC40OTIxODggMTM0LjA3ODEyNSAyNDguNzY1NjI1IEMgMTI5LjgyODEyNSAyNDYuOTY4NzUgMTI1LjMzOTg0NCAyNDYuMDU0Njg4IDEyMC43NSAyNDYuMDU0Njg4IEwgOTMuODE2NDA2IDI0Ni4wNTQ2ODggTCA5My44MTY0MDYgMjQ3LjA3MDMxMiBMIDk0LjQ0MTQwNiAyNDcuMjczNDM4IEMgOTQuOTQ5MjE5IDI0Ny40MTAxNTYgOTUuNDQxNDA2IDI0Ny44MzIwMzEgOTUuOTE3OTY5IDI0OC41MjczNDQgQyA5Ni41NTg1OTQgMjQ5LjQ2MDkzOCA5Ni45NDkyMTkgMjUwLjg0NzY1NiA5Ny4wODU5MzggMjUyLjY0NDUzMSBMIDk3LjA4NTkzOCAzMDcuOTE0MDYyIEMgOTYuOTQ5MjE5IDMwOS44MTI1IDk2LjUyNzM0NCAzMTEuMjM0Mzc1IDk1Ljg0NzY1NiAzMTIuMTY0MDYyIEMgOTUuMzkwNjI1IDMxMi44MDg1OTQgOTQuOTAyMzQ0IDMxMy4xOTkyMTkgOTQuMzkwNjI1IDMxMy4zMzIwMzEgTCA5My43OTY4NzUgMzEzLjUzOTA2MiBMIDkzLjc5Njg3NSAzMTQuNTM1MTU2IEwgMTIyLjE4NzUgMzE0LjUzNTE1NiBDIDEyNi4zMDQ2ODggMzE0LjM2NzE4OCAxMzAuMzAwNzgxIDMxMy40Njg3NSAxMzQuMDc4MTI1IDMxMS44NTkzNzUgQyAxMzguMTc5Njg4IDMxMC4xMzI4MTIgMTQxLjgzNTkzOCAzMDcuNjYwMTU2IDE0NC45Njg3NSAzMDQuNTQyOTY5IEMgMTQ4LjEwNTQ2OSAzMDEuNDEwMTU2IDE1MC41NTg1OTQgMjk3Ljc1IDE1Mi4yODkwNjIgMjkzLjY1MjM0NCBDIDE1NC4wODIwMzEgMjg5LjM4MjgxMiAxNTQuOTk2MDk0IDI4NC45MTAxNTYgMTU0Ljk5NjA5NCAyODAuMzIwMzEyIEMgMTU0Ljk5NjA5NCAyNzUuNzMwNDY5IDE1NC4wODIwMzEgMjcxLjIyNjU2MiAxNTIuMjg5MDYyIDI2Ni45NzI2NTYgQyAxNTAuNTU4NTk0IDI2Mi44NzUgMTQ4LjA4NTkzOCAyNTkuMjE0ODQ0IDE0NC45Njg3NSAyNTYuMDgyMDMxIFogTSAxMjEuNzMwNDY5IDMxMS4wODIwMzEgQyAxMjAuMDE5NTMxIDMxMS4wOTc2NTYgMTEzLjUzMTI1IDMxMS4xMTMyODEgMTA5Ljk0MTQwNiAzMTEuMTMyODEyIEMgMTA4LjAxMTcxOSAzMTEuMTMyODEyIDEwNy4zMDA3ODEgMzEwLjMzNTkzOCAxMDcuMTI4OTA2IDMwOC4wMTU2MjUgTCAxMDcuMTI4OTA2IDI1Mi43NDYwOTQgQyAxMDcuMzAwNzgxIDI1MC40MjU3ODEgMTA4LjAyNzM0NCAyNDkuNjI4OTA2IDExMC4wMjczNDQgMjQ5LjYyODkwNiBMIDEyMi4xNTIzNDQgMjQ5LjYyODkwNiBDIDEyNS44MjgxMjUgMjQ5LjYyODkwNiAxMzEuMjY1NjI1IDI1MS4yMTg3NSAxMzQuMTI4OTA2IDI1NC4xNjc5NjkgQyAxMzcuMDkzNzUgMjU3LjIzNDM3NSAxMzkuNDY0ODQ0IDI2MS4wNjI1IDE0MS4xNzU3ODEgMjY1LjU1MDc4MSBDIDE0Mi45MDIzNDQgMjcwLjA3NDIxOSAxNDMuNzY5NTMxIDI3NS4wNTQ2ODggMTQzLjc2OTUzMSAyODAuMzU1NDY5IEMgMTQzLjc2OTUzMSAyODUuNjU2MjUgMTQyLjg4NjcxOSAyOTAuNjUyMzQ0IDE0MS4xNzU3ODEgMjk1LjE0MDYyNSBDIDEzOS40NDkyMTkgMjk5LjY0ODQzOCAxMzcuMDc4MTI1IDMwMy40NzY1NjIgMTM0LjEyODkwNiAzMDYuNTIzNDM4IEMgMTMxLjI1IDMwOS41MDM5MDYgMTI1LjkxNDA2MiAzMTEuMDYyNSAxMjIuMTUyMzQ0IDMxMS4wNjI1IEwgMTIxLjczMDQ2OSAzMTEuMDYyNSBaIE0gMTIxLjczMDQ2OSAzMTEuMDgyMDMxICIvPjxwYXRoIGQ9Ik0gMjEwLjkxMDE1NiAzMDguNDIxODc1IEMgMjEwLjc3NzM0NCAzMDguOTI5Njg4IDIxMC4zMzU5MzggMzA5LjQyMTg3NSAyMDkuNjI1IDMwOS45MTQwNjIgQyAyMDguNjQwNjI1IDMxMC41ODk4NDQgMjA3LjA4MjAzMSAzMTAuOTgwNDY5IDIwNS4wMzUxNTYgMzExLjA4MjAzMSBMIDE3Ni4zOTA2MjUgMzExLjA4MjAzMSBDIDE3NC4zOTA2MjUgMzExLjA4MjAzMSAxNzMuODMyMDMxIDMxMC40Mzc1IDE3My42NDg0MzggMzA3Ljk2NDg0NCBMIDE3My42NDg0MzggMjgxLjE4MzU5NCBMIDE5MS42MTcxODggMjgxLjE4MzU5NCBDIDE5My42Njc5NjkgMjgxLjI2OTUzMSAxOTUuMjEwOTM4IDI4MS42NjAxNTYgMTk2LjIyNjU2MiAyODIuMzUxNTYyIEMgMTk2LjkzNzUgMjgyLjg0Mzc1IDE5Ny4zNTkzNzUgMjgzLjM1MTU2MiAxOTcuNTMxMjUgMjgzLjg1OTM3NSBMIDE5Ny43MzQzNzUgMjg0LjQ1MzEyNSBMIDE5OC43NSAyODQuNDUzMTI1IEwgMTk4Ljc1IDI3NC40MTAxNTYgTCAxOTcuNzM0Mzc1IDI3NC40MTAxNTYgTCAxOTcuNTMxMjUgMjc1LjAzNTE1NiBDIDE5Ny4zNzg5MDYgMjc1LjUyNzM0NCAxOTYuOTM3NSAyNzYuMDM1MTU2IDE5Ni4yNDIxODggMjc2LjUyNzM0NCBDIDE5NS4yNjE3MTkgMjc3LjIyMjY1NiAxOTMuNzAzMTI1IDI3Ny42MDkzNzUgMTkxLjY1MjM0NCAyNzcuNjk1MzEyIEwgMTczLjY2NDA2MiAyNzcuNjk1MzEyIEwgMTczLjY2NDA2MiAyNTIuNjI1IEMgMTczLjgzMjAzMSAyNTAuMjAzMTI1IDE3NC40NDE0MDYgMjQ5LjUxMTcxOSAxNzYuMzU1NDY5IDI0OS41MTE3MTkgTCAyMDUuMDE1NjI1IDI0OS41MTE3MTkgQyAyMDcuMDY2NDA2IDI0OS41NzgxMjUgMjA4LjYyNSAyNDkuOTY4NzUgMjA5LjY0MDYyNSAyNTAuNjc5Njg4IEMgMjEwLjMzNTkzOCAyNTEuMTUyMzQ0IDIxMC43NTc4MTIgMjUxLjY2MDE1NiAyMTAuODk0NTMxIDI1Mi4xNjc5NjkgTCAyMTEuMDk3NjU2IDI1Mi43NzczNDQgTCAyMTIuMTEzMjgxIDI1Mi43NzczNDQgTCAyMTIuMTEzMjgxIDI0Ni4wMTk1MzEgTCAxNjAuMzMyMDMxIDI0Ni4wMTk1MzEgTCAxNjAuMzMyMDMxIDI0Ny4wMzUxNTYgTCAxNjAuOTYwOTM4IDI0Ny4yMzgyODEgQyAxNjEuNDY4NzUgMjQ3LjM3NSAxNjEuOTYwOTM4IDI0Ny43OTY4NzUgMTYyLjQzMzU5NCAyNDguNDkyMTg4IEMgMTYzLjA3ODEyNSAyNDkuNDA2MjUgMTYzLjQ2ODc1IDI1MC43OTY4NzUgMTYzLjU3MDMxMiAyNTIuNjA5Mzc1IEwgMTYzLjU3MDMxMiAzMDcuODc4OTA2IEMgMTYzLjQ0OTIxOSAzMDkuNzYxNzE5IDE2My4wNDI5NjkgMzExLjE4MzU5NCAxNjIuMzY3MTg4IDMxMi4xMTMyODEgQyAxNjEuODkwNjI1IDMxMi43NzM0MzggMTYxLjQxNzk2OSAzMTMuMTY0MDYyIDE2MC45MTAxNTYgMzEzLjMwMDc4MSBMIDE2MC4zMTY0MDYgMzEzLjUwMzkwNiBMIDE2MC4zMTY0MDYgMzE0LjUxOTUzMSBMIDIxMi4xMTMyODEgMzE0LjUxOTUzMSBMIDIxMi4xMTMyODEgMzA3Ljc5Mjk2OSBMIDIxMS4wOTc2NTYgMzA3Ljc5Mjk2OSBMIDIxMC44OTQ1MzEgMzA4LjQyMTg3NSBaIE0gMjEwLjkxMDE1NiAzMDguNDIxODc1ICIvPjxwYXRoIGQ9Ik0gMjY5LjAxMTcxOSAzMDguNDM3NSBDIDI2OC44NTkzNzUgMzA4Ljk0NTMxMiAyNjguNDE3OTY5IDMwOS40NTcwMzEgMjY3LjcyMjY1NiAzMDkuOTQ1MzEyIEMgMjY2LjcyMjY1NiAzMTAuNjQwNjI1IDI2NS4xNjQwNjIgMzExLjAzMTI1IDI2My4xMzI4MTIgMzExLjExMzI4MSBMIDIzNC41MjM0MzggMzExLjExMzI4MSBDIDIzMi4xMDE1NjIgMzExLjExMzI4MSAyMzEuOTMzNTk0IDMxMC4yNSAyMzEuNzEwOTM4IDMwNy41MjM0MzggTCAyMzEuNzEwOTM4IDI1Mi43MTA5MzggQyAyMzEuODYzMjgxIDI1MC44MTI1IDIzMi4yNzM0MzggMjQ5LjM5MDYyNSAyMzIuOTQ5MjE5IDI0OC40NzY1NjIgQyAyMzMuNDIxODc1IDI0Ny44MTY0MDYgMjMzLjg5ODQzOCAyNDcuNDI1NzgxIDIzNC40MDYyNSAyNDcuMjg5MDYyIEwgMjM1IDI0Ny4wODU5MzggTCAyMzUgMjQ2LjA3MDMxMiBMIDIxOC40MTQwNjIgMjQ2LjA3MDMxMiBMIDIxOC40MTQwNjIgMjQ3LjA4NTkzOCBMIDIxOS4wMjM0MzggMjQ3LjI4OTA2MiBDIDIxOS41MzUxNTYgMjQ3LjQyNTc4MSAyMjAuMDQyOTY5IDI0Ny44NDc2NTYgMjIwLjUxNTYyNSAyNDguNTQyOTY5IEMgMjIxLjE2MDE1NiAyNDkuNDYwOTM4IDIyMS41NTA3ODEgMjUwLjg0NzY1NiAyMjEuNjUyMzQ0IDI1Mi42NjAxNTYgTCAyMjEuNjUyMzQ0IDMwNy45Mjk2ODggQyAyMjEuNTMxMjUgMzA5LjgxMjUgMjIxLjEyNSAzMTEuMjM0Mzc1IDIyMC40NDkyMTkgMzEyLjE4MzU5NCBDIDIxOS45OTIxODggMzEyLjgyNDIxOSAyMTkuNSAzMTMuMjE0ODQ0IDIxOS4wNDI5NjkgMzEzLjM1MTU2MiBMIDIxOC4zOTg0MzggMzEzLjQ4ODI4MSBMIDIxOC4zOTg0MzggMzE0LjUzNTE1NiBMIDI3MC4xNzk2ODggMzE0LjUzNTE1NiBMIDI3MC4xNzk2ODggMzA3LjgxMjUgTCAyNjkuMTI4OTA2IDMwNy44MTI1IEwgMjY4Ljk5NjA5NCAzMDguNDIxODc1IFogTSAyNjkuMDExNzE5IDMwOC40Mzc1ICIvPjxwYXRoIGQ9Ik0gMzQ1Ljg3NSAzMTEuODYzMjgxIEMgMzQ1LjE2NDA2MiAzMTEuMzU1NDY5IDM0NC4zNTU0NjkgMzEwLjUyMzQzOCAzNDMuNDM3NSAzMDkuMzM1OTM4IEMgMzQyLjU1NDY4OCAzMDguMTg3NSAzNDEuNjM2NzE5IDMwNi41OTM3NSAzNDAuNzU3ODEyIDMwNC42MTcxODggTCAzMTcuOTAyMzQ0IDI0Ni4wMTk1MzEgTCAzMDUuNzY5NTMxIDI0Ni4wMTk1MzEgTCAyODIuOTkyMTg4IDMwNC42MTcxODggQyAyODEuNDUzMTI1IDMwOC4xMDE1NjIgMjc5LjcyNjU2MiAzMTAuNTQ2ODc1IDI3Ny44NzEwOTQgMzExLjg4MjgxMiBDIDI3Ny4xNDA2MjUgMzEyLjQzNzUgMjc2LjU1ODU5NCAzMTIuNzU3ODEyIDI3Ni4xMDkzNzUgMzEyLjg4MjgxMiBMIDI3NS4wNDI5NjkgMzEzLjIyMjY1NiBMIDI3NS4wNDI5NjkgMzE0LjUxOTUzMSBMIDI4OC43MTA5MzggMzE0LjUxOTUzMSBMIDI4OC43MTA5MzggMzEzLjIyMjY1NiBMIDI4OC4wNzAzMTIgMzEzLjAxMTcxOSBDIDI4Ny42NzU3ODEgMzEyLjkwNjI1IDI4Ny4zMzk4NDQgMzEyLjYyODkwNiAyODcuMDM5MDYyIDMxMi4xNDA2MjUgQyAyODYuNzQyMTg4IDMxMS42NTIzNDQgMjg2LjU4OTg0NCAzMTAuOTkyMTg4IDI4Ni41ODk4NDQgMzEwLjE2NDA2MiBDIDI4Ni41ODk4NDQgMzA4Ljg5MDYyNSAyODYuOTEwMTU2IDMwNy4zNTkzNzUgMjg3LjU4NTkzOCAzMDUuNTU0Njg4IEwgMjkwLjc4OTA2MiAyOTcuMTYwMTU2IEwgMzI1LjcxODc1IDI5Ny4xNjAxNTYgTCAzMjguNzc3MzQ0IDMwNS4wNDI5NjkgQyAzMjkuNTYyNSAzMDcuMTY3OTY5IDMyOS45NTcwMzEgMzA4Ljc4MTI1IDMyOS45NTcwMzEgMzEwLjAxNTYyNSBDIDMyOS45NTcwMzEgMzExLjQzNzUgMzI5LjU4MjAzMSAzMTIuMzc1IDMyOC44MzIwMzEgMzEyLjgyMDMxMiBDIDMyOC42MDU0NjkgMzEyLjk0OTIxOSAzMjguNDM3NSAzMTMuMDExNzE5IDMyOC40MDIzNDQgMzEzLjAzMTI1IEwgMzI3Ljg1NTQ2OSAzMTMuMjAzMTI1IEwgMzI3Ljg1NTQ2OSAzMTQuNSBMIDM0OC42ODc1IDMxNC41IEwgMzQ4LjY4NzUgMzEzLjE2MDE1NiBMIDM0Ny41OTc2NTYgMzEyLjc5Njg3NSBDIDM0Ny4yMDcwMzEgMzEyLjY5MTQwNiAzNDYuNjQ0NTMxIDMxMi4zOTQ1MzEgMzQ1Ljg1NTQ2OSAzMTEuODIwMzEyIFogTSAzMjMuOTAyMzQ0IDI5Mi44MjgxMjUgTCAyOTIuMzI4MTI1IDI5Mi44MjgxMjUgTCAzMDguMTEzMjgxIDI1MS4yNjk1MzEgWiBNIDMyMy45MDIzNDQgMjkyLjgyODEyNSAiLz48cGF0aCBkPSJNIDQwMy4xMjEwOTQgMjgyLjQyMTg3NSBDIDQwNS4xMjEwOTQgMjgwLjQzNzUgNDA2LjY5NTMxMiAyNzguMTAxNTYyIDQwNy43NjU2MjUgMjc1LjUxMTcxOSBDIDQwOC44MzIwMzEgMjcyLjk1MzEyNSA0MDkuMzcxMDk0IDI3MC4yMDcwMzEgNDA5LjM3MTA5NCAyNjcuMzQ3NjU2IEMgNDA5LjM3MTA5NCAyNjQuNDg0Mzc1IDQwOC44MzIwMzEgMjYxLjc3MzQzOCA0MDcuNzY1NjI1IDI1OS4xOTkyMTkgQyA0MDYuNzE0ODQ0IDI1Ni42NTYyNSA0MDUuMTM2NzE5IDI1NC4zMzU5MzggNDAzLjEyMTA5NCAyNTIuMjg5MDYyIEMgNDAxLjEyNSAyNTAuMjczNDM4IDM5OC44MDQ2ODggMjQ4LjcxNDg0NCAzOTYuMjMwNDY5IDI0Ny42NDg0MzggQyAzOTMuNjcxODc1IDI0Ni41NzgxMjUgMzkwLjkyNTc4MSAyNDYuMDM5MDYyIDM4OC4wODIwMzEgMjQ2LjAzOTA2MiBMIDM1My44NjcxODggMjQ2LjAzOTA2MiBMIDM1My44NjcxODggMjQ3LjA1NDY4OCBMIDM1NC40OTIxODggMjQ3LjI1NzgxMiBDIDM1NC45ODQzNzUgMjQ3LjM5MDYyNSAzNTUuNDkyMTg4IDI0Ny44MTY0MDYgMzU1Ljk2NDg0NCAyNDguNTExNzE5IEMgMzU2LjYwOTM3NSAyNDkuNDQxNDA2IDM1NyAyNTAuODMyMDMxIDM1Ny4xMzI4MTIgMjUyLjYyNSBMIDM1Ny4xMzI4MTIgMzA3LjkyOTY4OCBDIDM1NyAzMDkuODI4MTI1IDM1Ni41NzQyMTkgMzExLjI1IDM1NS44OTg0MzggMzEyLjE2NDA2MiBDIDM1NS40NDE0MDYgMzEyLjgwODU5NCAzNTQuOTQ5MjE5IDMxMy4xOTkyMTkgMzU0LjQ5MjE4OCAzMTMuMzMyMDMxIEwgMzUzLjg0NzY1NiAzMTMuNDY4NzUgTCAzNTMuODQ3NjU2IDMxNC41MTk1MzEgTCAzNzAuNDI5Njg4IDMxNC41MTk1MzEgTCAzNzAuNDI5Njg4IDMxMy40Njg3NSBMIDM2OS44MjAzMTIgMzEzLjMzMjAzMSBDIDM2OS4zNDc2NTYgMzEzLjE5OTIxOSAzNjguODU1NDY5IDMxMi43OTI5NjkgMzY4LjM4MjgxMiAzMTIuMTY0MDYyIEMgMzY3LjcwMzEyNSAzMTEuMjE4NzUgMzY3LjI5Njg3NSAzMDkuNzkyOTY5IDM2Ny4xNzk2ODggMzA3Ljk0OTIxOSBMIDM2Ny4xNzk2ODggMjg4LjYyMTA5NCBMIDM3NS45Mzc1IDI4OC42MjEwOTQgTCAzOTUuNjM2NzE5IDMxNC4zMzIwMzEgTCAzOTUuNzY5NTMxIDMxNC41MDM5MDYgTCA0MDcuOTg0Mzc1IDMxNC41MDM5MDYgTCA0MDcuOTg0Mzc1IDMxMy42NTYyNSBMIDQwNy43NDYwOTQgMzEzLjY1NjI1IEwgMzg4LjU4OTg0NCAyODguNjU2MjUgQyAzOTEuMjUgMjg4LjU4NTkzOCAzOTMuODI0MjE5IDI4OC4wNjI1IDM5Ni4yMzA0NjkgMjg3LjA0Njg3NSBDIDM5OC43ODUxNTYgMjg1Ljk3NjU2MiA0MDEuMDM5MDYyIDI4NC40NTMxMjUgNDAzLjEyMTA5NCAyODIuNDA2MjUgWiBNIDM5OC4xNjAxNTYgMjY3LjQyOTY4OCBDIDM5OC4xNjAxNTYgMjcwLjU4MjAzMSAzOTcuNjY3OTY5IDI3My41MjczNDQgMzk2LjY2Nzk2OSAyNzYuMTUyMzQ0IEMgMzk1Ljc1MzkwNiAyNzguNjI1IDM5MS4zNTE1NjIgMjg1LjE0ODQzOCAzODYuOTE0MDYyIDI4NS4xNDg0MzggTCAzNjcuMTY0MDYyIDI4NS4xNDg0MzggTCAzNjcuMTY0MDYyIDI1Mi42NDQ1MzEgQyAzNjcuMzY3MTg4IDI0OS43OTY4NzUgMzY5LjIxMDkzOCAyNDkuNDkyMTg4IDM3MC4wMDc4MTIgMjQ5LjQ5MjE4OCBMIDM4Ny40NTMxMjUgMjQ5LjQ5MjE4OCBDIDM5Mi4wNzgxMjUgMjQ5LjQ5MjE4OCAzOTUuNjUyMzQ0IDI1Ni4wODIwMzEgMzk2LjU1MDc4MSAyNTguMzg2NzE5IEMgMzk3LjYwMTU2MiAyNjEuMDk3NjU2IDM5OC4xNDQ1MzEgMjY0LjIzMDQ2OSAzOTguMTQ0NTMxIDI2Ny40Mjk2ODggWiBNIDM5OC4xNjAxNTYgMjY3LjQyOTY4OCAiLz48cGF0aCBkPSJNIDQ5OS43MDcwMzEgMjQ3LjIzODI4MSBMIDUwMC4zNDc2NTYgMjQ3LjEwNTQ2OSBMIDUwMC4zNDc2NTYgMjQ2LjA1NDY4OCBMIDQ4My43NjU2MjUgMjQ2LjA1NDY4OCBMIDQ4My43NjU2MjUgMjQ3LjA3MDMxMiBMIDQ4NC4zNzUgMjQ3LjI3MzQzOCBDIDQ4NC44ODY3MTkgMjQ3LjQxMDE1NiA0ODUuMzk0NTMxIDI0Ny44MzIwMzEgNDg1Ljg2NzE4OCAyNDguNTI3MzQ0IEMgNDg2LjUxMTcxOSAyNDkuNDQxNDA2IDQ4Ni45MDIzNDQgMjUwLjgzMjAzMSA0ODcgMjUyLjY0NDUzMSBMIDQ4NyAzMDcuOTE0MDYyIEMgNDg2Ljg2NzE4OCAzMDkuNzkyOTY5IDQ4Ni40NjA5MzggMzExLjIxODc1IDQ4NS44MDA3ODEgMzEyLjE0ODQzOCBDIDQ4NS4zMjQyMTkgMzEyLjgwODU5NCA0ODQuODUxNTYyIDMxMy4xOTkyMTkgNDg0LjM1OTM3NSAzMTMuMzMyMDMxIEwgNDgzLjc2NTYyNSAzMTMuNTM5MDYyIEwgNDgzLjc2NTYyNSAzMTQuNTU0Njg4IEwgNTAwLjMzMjAzMSAzMTQuNTU0Njg4IEwgNTAwLjMzMjAzMSAzMTMuNTM5MDYyIEwgNDk5LjcwNzAzMSAzMTMuMzMyMDMxIEMgNDk5LjU1NDY4OCAzMTMuMzAwNzgxIDQ5OS4zNTE1NjIgMzEzLjE5OTIxOSA0OTkuMDk3NjU2IDMxMy4wMTE3MTkgQyA0OTguODQzNzUgMzEyLjg0Mzc1IDQ5OC41NzAzMTIgMzEyLjU1NDY4OCA0OTguMzAwNzgxIDMxMi4xNjQwNjIgQyA0OTcuOTk2MDk0IDMxMS43MjY1NjIgNDk3Ljc0MjE4OCAzMTEuMTgzNTk0IDQ5Ny41MTk1MzEgMzEwLjUzOTA2MiBDIDQ5Ny4zMDA3ODEgMzA5Ljg3ODkwNiA0OTcuMTQ4NDM4IDMwOS4wMTU2MjUgNDk3LjA2MjUgMzA3LjkyOTY4OCBMIDQ5Ny4wNjI1IDI1Mi42NzU3ODEgQyA0OTcuMTk5MjE5IDI1MC43ODEyNSA0OTcuNjIxMDk0IDI0OS4zNTU0NjkgNDk4LjMwMDc4MSAyNDguNDI1NzgxIEMgNDk4Ljc1NzgxMiAyNDcuNzgxMjUgNDk5LjI1IDI0Ny4zOTA2MjUgNDk5LjcwNzAzMSAyNDcuMjU3ODEyIFogTSA0OTkuNzA3MDMxIDI0Ny4yMzgyODEgIi8+PHBhdGggZD0iTSA0NjcuMjY5NTMxIDI1Ni4wNDY4NzUgQyA0NjQuMTM2NzE5IDI1Mi45MTQwNjIgNDYwLjQ3NjU2MiAyNTAuNDU3MDMxIDQ1Ni4zNzg5MDYgMjQ4LjczMDQ2OSBDIDQ1Mi4xMjUgMjQ2LjkzMzU5NCA0NDcuNjUyMzQ0IDI0Ni4wMTk1MzEgNDQzLjA0Njg3NSAyNDYuMDE5NTMxIEwgNDE2LjExMzI4MSAyNDYuMDE5NTMxIEwgNDE2LjExMzI4MSAyNDcuMDM1MTU2IEwgNDE2Ljc0MjE4OCAyNDcuMjM4MjgxIEMgNDE3LjIzMDQ2OSAyNDcuMzc1IDQxNy43NDIxODggMjQ3Ljc5Njg3NSA0MTguMjE0ODQ0IDI0OC40OTIxODggQyA0MTguODU5Mzc1IDI0OS40MjU3ODEgNDE5LjI1IDI1MC44MzIwMzEgNDE5LjM4MjgxMiAyNTIuNjA5Mzc1IEwgNDE5LjM4MjgxMiAzMDcuODc4OTA2IEMgNDE5LjI1IDMwOS43NzczNDQgNDE4LjgyNDIxOSAzMTEuMTk5MjE5IDQxOC4xNDg0MzggMzEyLjEzMjgxMiBDIDQxNy42OTE0MDYgMzEyLjc3MzQzOCA0MTcuMTk5MjE5IDMxMy4xNjQwNjIgNDE2LjY5MTQwNiAzMTMuMzAwNzgxIEwgNDE2LjA5NzY1NiAzMTMuNTAzOTA2IEwgNDE2LjA5NzY1NiAzMTQuNTAzOTA2IEwgNDQ0LjQ4NDM3NSAzMTQuNTAzOTA2IEMgNDQ4LjYwMTU2MiAzMTQuMzMyMDMxIDQ1Mi42MDE1NjIgMzEzLjQzNzUgNDU2LjM3ODkwNiAzMTEuODI0MjE5IEMgNDYwLjQ3NjU2MiAzMTAuMDk3NjU2IDQ2NC4xMzY3MTkgMzA3LjYyNSA0NjcuMjY5NTMxIDMwNC41MDc4MTIgQyA0NzAuNDAyMzQ0IDMwMS4zNzUgNDcyLjg1OTM3NSAyOTcuNzE0ODQ0IDQ3NC41ODU5MzggMjkzLjYxNzE4OCBDIDQ3Ni4zODI4MTIgMjg5LjM0NzY1NiA0NzcuMjk2ODc1IDI4NC44Nzg5MDYgNDc3LjI5Njg3NSAyODAuMjg1MTU2IEMgNDc3LjI5Njg3NSAyNzUuNjk1MzEyIDQ3Ni4zODI4MTIgMjcxLjE5MTQwNiA0NzQuNTg1OTM4IDI2Ni45Mzc1IEMgNDcyLjg1OTM3NSAyNjIuODM5ODQ0IDQ3MC4zODY3MTkgMjU5LjE3OTY4OCA0NjcuMjY5NTMxIDI1Ni4wNDY4NzUgWiBNIDQ2Ni4wNjY0MDYgMjgwLjMyMDMxMiBDIDQ2Ni4wNjY0MDYgMjg1LjY0MDYyNSA0NjUuMTgzNTk0IDI5MC42MjEwOTQgNDYzLjQ3NjU2MiAyOTUuMTA5Mzc1IEMgNDYxLjc0NjA5NCAyOTkuNjEzMjgxIDQ1OS4zNzUgMzAzLjQ0MTQwNiA0NTYuNDI5Njg4IDMwNi40OTIxODggQyA0NTMuNTQ2ODc1IDMwOS40NzI2NTYgNDQ4LjIxMDkzOCAzMTEuMDMxMjUgNDQ0LjQ1MzEyNSAzMTEuMDMxMjUgTCA0NDQuMDMxMjUgMzExLjAzMTI1IEMgNDQyLjMyMDMxMiAzMTEuMDYyNSA0MzUuODMyMDMxIDMxMS4wODIwMzEgNDMyLjIzODI4MSAzMTEuMDk3NjU2IEMgNDMwLjMwODU5NCAzMTEuMDk3NjU2IDQyOS41OTc2NTYgMzEwLjMwMDc4MSA0MjkuNDI5Njg4IDMwNy45ODA0NjkgTCA0MjkuNDI5Njg4IDI1Mi43MTA5MzggQyA0MjkuNTk3NjU2IDI1MC4zOTA2MjUgNDMwLjMyNDIxOSAyNDkuNTkzNzUgNDMyLjMyNDIxOSAyNDkuNTkzNzUgTCA0NDQuNDUzMTI1IDI0OS41OTM3NSBDIDQ0OC4xMjg5MDYgMjQ5LjU5Mzc1IDQ1My41NjY0MDYgMjUxLjE4NzUgNDU2LjQyOTY4OCAyNTQuMTMyODEyIEMgNDU5LjM5MDYyNSAyNTcuMTk5MjE5IDQ2MS43NjU2MjUgMjYxLjAyNzM0NCA0NjMuNDc2NTYyIDI2NS41MTU2MjUgQyA0NjUuMjAzMTI1IDI3MC4wMzkwNjIgNDY2LjA2NjQwNiAyNzUuMDE5NTMxIDQ2Ni4wNjY0MDYgMjgwLjMyMDMxMiAiLz48L2c+PC9zdmc+Cg==';
 const KIT_SHELL_TEXT = {
   en: { menu: 'Menu', tools: 'Tools', here: 'This tool', lang: 'Language', news: "What's new", help: 'Help', lock: 'Lock',
@@ -690,7 +1006,7 @@ const KIT_MONTHS = {
   ru: ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
 };
 
-const kitShell = { open: false, opts: null, wrap: null, panel: null, burger: null, lastKey: null, onKey: null, dlg: null };
+const kitShell = { open: false, opts: null, wrap: null, panel: null, burger: null, lastKey: null, onKey: null, dlg: null, asked: null };
 
 function kitShellT(lang) { return KIT_SHELL_TEXT[lang === 'ru' ? 'ru' : 'en']; }
 function kitShellEl(tag, cls, text) {
@@ -713,15 +1029,28 @@ function kitShellLink(a, href, beforeLeave) {
     e.preventDefault();
     const to = a.href;
     kitShellClose(true);
-    if (typeof beforeLeave !== 'function') { location.assign(to); return; }
-    Promise.resolve(beforeLeave(to)).then(go => { if (go) location.assign(to); }, () => {});
+    kitShellGo(() => location.assign(to), typeof beforeLeave === 'function' ? () => beforeLeave(to) : null);
   });
   return a;
 }
 function kitShellLock(o) {
   kitShellClose(true);
-  const ask = typeof o.beforeLeave === 'function' ? o.beforeLeave() : true;
-  Promise.resolve(ask).then(go => { if (go && typeof o.onLock === 'function') o.onLock(); }, () => {});
+  kitShellGo(() => { if (typeof o.onLock === 'function') o.onLock(); }, typeof o.beforeLeave === 'function' ? () => o.beforeLeave() : null);
+}
+function kitShellGo(go, tool) {
+  const lang = kitShell.opts && kitShell.opts.lang === 'ru' ? 'ru' : 'en';
+  const ask = typeof kitUnsavedAsk === 'function' ? kitUnsavedAsk(lang) : Promise.resolve(true);
+  if (ask === kitShell.asked) return;
+  kitShell.asked = ask;
+  ask.then(ok => {
+    if (kitShell.asked === ask) kitShell.asked = null;
+    if (!ok) return false;
+    if (!tool) return true;
+    return Promise.resolve(tool()).then(yes => {
+      if (!yes && typeof kitUnsavedStayed === 'function') kitUnsavedStayed();
+      return yes;
+    });
+  }).then(yes => { if (yes) go(); }, () => {});
 }
 
 function kitShellLangSwitch(o, lang, keyed) {
@@ -803,6 +1132,7 @@ function kitHeader(opts) {
   if (sw && sw.length) {
     const box = kitShellEl('span', 'kit-sw');
     sw.forEach(n => { if (n) box.appendChild(n); });
+    Array.from(box.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
     part(box, 'switches');
   }
   if (o.person) {
@@ -893,6 +1223,7 @@ function kitMenuClose() {
   kitShell.dlg = null;
   if (d && d.el.isConnected) d.close(false);
   if (typeof kitConfirmCancel === 'function') kitConfirmCancel();
+  if (typeof kitUndoClear === 'function') kitUndoClear();
 }
 
 function kitShellFill() {

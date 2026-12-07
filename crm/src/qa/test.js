@@ -902,8 +902,9 @@ const measure = (page, scope) => page.evaluate((scope) => {
     };
     const plain = await look(false), dark = await look(true);
     check("theme: the page looks the same with board_theme = dark stored as with nothing stored", plain.equals(dark));
-    // the page before this change was 571 310 bytes (crm/index.html at ead4d04)
-    check("size: the built page is smaller than before", Buffer.byteLength(BUILT, "utf8") < 571310, String(Buffer.byteLength(BUILT, "utf8")));
+    // the page before this change was 571 310 bytes (crm/index.html at ead4d04); since then every page carries the kit's
+    // confirm, undo bar and unsaved-typing question (ui/confirm.js, undo.js, unsaved.js and their CSS): 14 186 bytes
+    check("size: the built page is smaller than before (the kit's shared modules aside)", Buffer.byteLength(BUILT, "utf8") < 571310 + 14186, String(Buffer.byteLength(BUILT, "utf8")));
   }
   {
     // the CRM's own menu on a phone keeps its views, filters and settings; the list of tools is the kit's now
