@@ -4,9 +4,10 @@
    - Back behaves: an open card, form or menu is a step in the browser's
      history, so Android's back button and iPhone's swipe-back close it
      instead of leaving the tool.
-   - On a phone the header is one compact row with a ☰ menu holding the
-     views, the filters and the settings (the Weekly Board's pattern); the
-     counts fold away until asked for.
+   - The header is the kit's bar on every size (app.js renderHeader). On a
+     phone the CRM's own ☰ menu (Filters, or a swipe in from the edge) holds
+     the views, the filters and the settings; the counts fold away until
+     asked for.
    - The client card opens on an "at a glance" overview on touch screens,
      with Overview · Purchases · Clean-up · History tabs and "Add note"
      pinned at the bottom. Amounts can be hidden with one tap.
@@ -24,15 +25,11 @@ Object.assign(RU, {
   "Filters": "Фильтры",
   "Settings": "Настройки",
   "Language": "Язык",
-  "Theme": "Тема",
-  "Light": "Светлая",
-  "Dark": "Тёмная",
   "Hide amounts": "Скрыть суммы",
   "Show amounts": "Показать суммы",
   "Amounts hidden on this device.": "Суммы скрыты на этом устройстве.",
   "Amounts shown.": "Суммы показаны.",
   "Signed in as {name}": "Вход: {name}",
-  "All tools": "Все инструменты",
   "Show counts": "Показать сводку",
   "Hide counts": "Скрыть сводку",
   "Shortcuts": "Быстрый выбор",
@@ -187,53 +184,16 @@ function eyeIcon(off) {
   if (off) { const l = document.createElementNS(ns, "path"); l.setAttribute("d", "M4 4l16 16"); svg.append(l); }
   return svg;
 }
-function discreetBtn(extraClass) {
-  return el("button", { class: "btn subtle icon-btn discreet" + (extraClass ? " " + extraClass : ""), type: "button",
+// The amounts switch. In the kit's bar (from 600 px) and in its menu (on a phone) as the tool's own switch, "kit-hbtn":
+// kitHeader asks for it twice, so each call builds a new button, with no id. In the card, a quiet icon button.
+function discreetBtn(cls) {
+  return el("button", { class: cls + " discreet", type: "button",
     "aria-pressed": S.discreet ? "true" : "false", "aria-label": tr(S.discreet ? "Show amounts" : "Hide amounts"),
     title: tr(S.discreet ? "Show amounts" : "Hide amounts"), onclick: toggleDiscreet }, [eyeIcon(S.discreet)]);
 }
-function lockIcon() {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("width", "18"); svg.setAttribute("height", "18"); svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true"); svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.8"); svg.setAttribute("stroke-linecap", "round");
-  const r = document.createElementNS(ns, "rect");
-  r.setAttribute("x", "5"); r.setAttribute("y", "11"); r.setAttribute("width", "14"); r.setAttribute("height", "10"); r.setAttribute("rx", "2");
-  const p = document.createElementNS(ns, "path"); p.setAttribute("d", "M8 11V8a4 4 0 0 1 8 0v3");
-  svg.append(r, p);
-  return svg;
-}
-function menuIcon() {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("width", "20"); svg.setAttribute("height", "20"); svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true"); svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "2"); svg.setAttribute("stroke-linecap", "round");
-  for (const y of [6, 12, 18]) {
-    const l = document.createElementNS(ns, "path"); l.setAttribute("d", "M4 " + y + "h16"); svg.append(l);
-  }
-  return svg;
-}
-
-/* ------------------------------------------------------- header on a phone */
-const VIEW_TITLES = { clients: "All clients", cockpit: "Cockpit", insights: "Insights" };
-function renderHeaderPhone() {
-  const unlocked = S.session && !S.locked;
-  return el("div", { class: "top-row m" }, [
-    unlocked ? el("button", { class: "btn subtle icon-btn nav-btn", type: "button", "aria-label": tr("Menu"),
-      "aria-expanded": S.navOpen ? "true" : "false", "aria-controls": "nav", onclick: () => openNav() }, [menuIcon()]) : null,
-    el("a", { class: "home", href: "../", title: tr("All Delardi tools") }, [
-      el("img", { class: "mark", src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })]),
-    el("div", { class: "title-m", text: unlocked ? tr(S.view === "cockpit" && S.ref && S.ref.my_rep ? "My clients" : VIEW_TITLES[S.view] || "Clients") : toolName(false) }),
-    el("div", { class: "spacer" }),
-    unlocked ? discreetBtn() : langSwitch(),
-    unlocked ? el("button", { class: "btn subtle icon-btn lock-m", type: "button", onclick: lockNow, "aria-label": tr("Lock"), title: tr("Lock") }, [
-      el("span", { class: "dot", "aria-hidden": "true" }), lockIcon()]) : null,
-  ]);
-}
 
 /* -------------------------------------------------------------- the ☰ menu */
+const VIEW_TITLES = { clients: "All clients", cockpit: "Cockpit", insights: "Insights" };
 function openNav(section) {
   if (S.locked || S.navOpen) return;
   S.navOpen = true;
@@ -246,7 +206,6 @@ function openNav(section) {
   const target = section && d.querySelector('[data-section="' + section + '"]');
   if (target) { target.scrollIntoView({ block: "start" }); const f = target.querySelector("select, button"); if (f) f.focus(); }
   else { const c = d.querySelector(".nav-close"); if (c) c.focus(); }
-  const btn = $(".nav-btn"); if (btn) btn.setAttribute("aria-expanded", "true");
 }
 function closeNav(fromHistory, then) {
   if (!S.navOpen) { if (then) then(); return; }
@@ -254,9 +213,8 @@ function closeNav(fromHistory, then) {
   const d = $("#nav");
   d.classList.remove("open"); d.setAttribute("aria-hidden", "true");
   $("#nav-scrim").classList.remove("open");
-  const btn = $(".nav-btn"); if (btn) btn.setAttribute("aria-expanded", "false");
   if (!fromHistory) popOverlay("menu", then); else if (then) then();
-  const back = S.navFocus && document.contains(S.navFocus) ? S.navFocus : $(".nav-btn");
+  const back = S.navFocus && document.contains(S.navFocus) ? S.navFocus : null;
   if (back && !S.cardId) back.focus();
 }
 function navRow(label, current, onclick, extra) {
@@ -273,8 +231,7 @@ function renderNav() {
   const sections = [
     el("div", { class: "nav-section", "data-section": "views" }, [
       el("h3", { text: tr("Views") }),
-      el("div", { class: "nav-list" }, ["clients", "cockpit", "insights"].map((v) =>
-        navRow(tr(v === "cockpit" && S.ref && S.ref.my_rep ? "My clients" : VIEW_TITLES[v]), S.view === v, () => go(v)))
+      el("div", { class: "nav-list" }, viewList().map((t) => navRow(t.label, t.current, () => go(t.view)))
         .concat(canAdd() ? [navRow("+ " + tr("Add a client"), false, () => closeNav(false, openAddClient))] : [])
         .concat(canExport() ? [navRow("⤓ " + tr("Download .xlsx"), false, () => closeNav(false, () => openExport()))] : [])),
     ]),
@@ -303,9 +260,7 @@ function renderNav() {
     el("div", { class: "nav-list" }, [
       el("div", { class: "nav-row static" }, [el("span", { text: tr("Language") }), langSwitch()]),
       navRow(tr(S.discreet ? "Show amounts" : "Hide amounts"), false, toggleDiscreet, eyeIcon(S.discreet)),
-      // the other tools, as the tool switcher lists them on a wider screen
-      ...kitTools().filter((t) => t.id !== TOOL_ID && (t.no_right !== "hide" || kitHubAllowed(t.id))).map((t) => el("a", { class: "nav-row", href: kitToolHref(t.id) }, [el("span", { text: kitToolName(t.id, LANG === "ru" ? "ru" : "en") })])),
-      el("a", { class: "nav-row", href: "../" }, [el("span", { text: tr("All tools") })]),
+      // the tools are in the kit's menu (the bar's burger), not here
     ]),
   ]));
   d.append(
@@ -323,7 +278,8 @@ function renderNav() {
   );
 }
 // A swipe in from the left edge opens the menu, a swipe left closes it. The
-// ☰ button is always there too: a gesture is never the only way in.
+// list's Filters button opens it too, and the views and settings it holds are
+// also in the kit's menu: a gesture is never the only way in.
 (function edgeSwipe() {
   const EDGE = 24, MIN = 60, DRIFT = 60;
   let x0 = null, y0 = null, mode = null;

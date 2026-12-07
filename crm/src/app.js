@@ -14,9 +14,7 @@
    refresh has just met is "Sales rep N" until someone gives the name.
    ========================================================================= */
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/crm-api";
-const LOGO_WORDMARK = "__WORDMARK__";
 const SESSION_KEY = "crm_session";
-const THEME_KEY = "board_theme";          // shared with the Weekly Board on purpose
 const LANG_KEY = "delardi_lang";          // shared with the landing page
 const PAGE = 50;
 
@@ -28,9 +26,6 @@ const RU = {
   "Client Instrument": "Клиентская база",
   "CRM spring clean": "Генеральная уборка базы", "CRM": "CRM", "Client records": "Клиентская база",
   "Weekly board": "Еженедельная доска",
-  "All tools": "Все инструменты",
-  "All Delardi tools": "Все инструменты Delardi",
-  "Switch between light and dark": "Переключить светлую и тёмную тему",
   "Language": "Язык",
   "Lock": "Заблокировать",
   "Locked.": "Заблокировано.",
@@ -533,20 +528,6 @@ function chip(def, text, extraClass) {
     mark, text || tr(def.label),
   ]);
 }
-// Same half-disc icon the Weekly Board uses for its theme switch.
-function themeIcon() {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("width", "15"); svg.setAttribute("height", "15");
-  svg.setAttribute("viewBox", "0 0 16 16"); svg.setAttribute("aria-hidden", "true");
-  const c = document.createElementNS(ns, "circle");
-  c.setAttribute("cx", "8"); c.setAttribute("cy", "8"); c.setAttribute("r", "6.5");
-  c.setAttribute("fill", "none"); c.setAttribute("stroke", "currentColor"); c.setAttribute("stroke-width", "1.4");
-  const p = document.createElementNS(ns, "path");
-  p.setAttribute("d", "M8 1.5a6.5 6.5 0 0 0 0 13z"); p.setAttribute("fill", "currentColor");
-  svg.append(c, p);
-  return svg;
-}
 function toast(msg) {
   const t = $("#toast");
   t.textContent = msg;
@@ -675,34 +656,23 @@ function skeleton() {
 }
 
 /* ------------------------------------------------------------------ header */
+// In the CRM's own menu on a phone (floor.js renderNav).
 function langSwitch() {
   return el("div", { class: "lang", role: "group", "aria-label": tr("Language") }, ["en", "ru"].map((l) =>
     el("button", { type: "button", lang: l, "aria-pressed": LANG === l ? "true" : "false",
       onclick: () => { if (LANG !== l) setLang(l); }, text: l.toUpperCase() })));
 }
-// The shared header of every Delardi tool (guideline v2): wordmark, tool name, the tool switcher, language, the person
-// and Lock on a navy-deep bar. No theme switch: the tools have no dark mode (G2).
+// The kit's top bar and menu (ui/shell.js kitHeader): the discreet-amounts button is the tool's own switch, "can edit" /
+// "view only" the note under the person in the menu, the views (the tabs under the bar) the menu's sections.
 const TOOL_ID = "crm";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function renderHeader() {
-  if (isPhone()) return renderHeaderPhone();
-  const right = [kitToolsMenu(TOOL_ID, LANG), langSwitch()];
-  if (S.session && !S.locked) {
-    right.push(discreetBtn());
-    right.push(el("span", { class: "lock-state" }, [
-      el("span", { class: "who", text: S.session.name }),
-      el("span", { class: "role", text: "· " + (canEdit() ? tr("can edit") : tr("view only")) }),
-      el("button", { class: "kit-hbtn", type: "button", onclick: lockNow, text: tr("Lock") }),
-    ]));
-  }
-  return el("div", { class: "top-row kit-head" }, [
-    el("a", { class: "kit-brand home", href: "../", title: tr("All Delardi tools") }, [
-      el("img", { class: "mark", src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })]),
-    el("span", { class: "kit-rule", "aria-hidden": "true" }),
-    el("span", { class: "kit-tool title", text: toolName(true) }),
-    el("div", { class: "spacer" }),
-    ...right,
-  ]);
+  const on = !!(S.session && !S.locked);
+  return kitHeader({ tool: TOOL_ID, lang: LANG, person: on ? S.session.name : null,
+    personNote: on ? tr(canEdit() ? "can edit" : "view only") : null,
+    sections: on ? viewList().map(({ href, label, current }) => ({ href, label, current })) : [],
+    switches: () => (on ? [discreetBtn("kit-hbtn")] : []),
+    onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: viewInPlace });
 }
 
 /* -------------------------------------------------------------- scoreboard */
@@ -1666,7 +1636,7 @@ function renderDrawer() {
         c.do_not_contact ? dncChip() : null,
       ]) : null,
     ]),
-    el("div", { class: "head-btns" }, [discreetBtn("in-card"), close]),
+    el("div", { class: "head-btns" }, [discreetBtn("btn subtle icon-btn in-card"), close]),
   ]);
   const body = el("div", { class: "drawer-body" + (S.busy ? " busy" : ""), id: "card-panel", role: data ? "tabpanel" : null });
   let foot = null;
@@ -1743,6 +1713,7 @@ function lockDown() {
   S.ref = null; S.stats = null; S.rows = skeleton(); S.total = 0;
   S.ins = null; S.insError = null; ckForget();
   S.recentRows = null;
+  kitMenuClose();
   if (S.navOpen) closeNav(true);
   if (S.cardId) closeCard(true);
   S.ov = [];
@@ -1759,22 +1730,6 @@ function lockNow() {
   lockDown(); toast(tr("Locked."));
 }
 
-/* ------------------------------------------------------------------- theme */
-function applyTheme() {
-  // one look, no dark mode (guideline G2); a theme remembered from before is ignored
-  document.documentElement.setAttribute("data-theme", "light");
-  document.documentElement.classList.remove("sysdark");
-}
-function toggleTheme() {
-  let mode;
-  try { mode = localStorage.getItem(THEME_KEY) || "auto"; } catch (e) { mode = "auto"; }
-  const next = mode === "auto"
-    ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "light" : "dark")
-    : mode === "dark" ? "light" : "dark";
-  try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
-  applyTheme();
-}
-
 /* -------------------------------------------------------------------- init */
 function renderAll() {
   if (S.add) renderAddClient();                    // the add form follows the language
@@ -1786,8 +1741,8 @@ function renderAll() {
   app.className = S.locked ? "gated" : "";
   app.setAttribute("aria-hidden", S.locked ? "true" : "false");
   const phone = isPhone();
-  // On a phone the views live in the ☰ menu; elsewhere they are tabs.
-  const header = (extra) => el("header", { class: "top" }, [renderHeader(), phone ? null : renderViews(), ...(extra || [])]);
+  // The kit's bar on every size; under it the views as tabs, except on a phone, where they live in the menus.
+  const header = (extra) => el("div", { class: "top" }, [renderHeader(), phone ? null : renderViews(), ...(extra || [])]);
   if (S.view === "insights" && !S.locked) {
     app.append(header(), el("main", {}, [el("div", { class: "ins", id: "ins-host" })]));
     renderInsights();
@@ -1849,10 +1804,8 @@ function restoreSession() {
   } catch (e) { /* ignore */ }
 }
 $("#scrim").addEventListener("click", () => { if (!S.busy) closeCard(); });
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
 
 (async function boot() {
-  applyTheme();
   document.documentElement.lang = LANG;
   S.view = viewFromUrl();
   restoreSession();
