@@ -638,6 +638,17 @@ const dir = (id) => DIR[id] || id;
       await page.keyboard.press("Escape");
       await page.waitForFunction(() => !document.querySelector("#kit-menu"));
     }
+    // Help on the home page speaks of the tools, not of "this tool"
+    for (const lang of ["en", "ru"]) {
+      await page.evaluate((l) => { localStorage.setItem("delardi_lang", l); }, lang); await page.reload(); await page.waitForSelector("#tools:not([hidden])");
+      await page.click('.kit-head [data-part="burger"]');
+      await page.click('#kit-menu [data-part="help"]');
+      const h = await page.evaluate(() => { const b = document.querySelector(".kit-dlg .kit-dlg-body"); return b && b.textContent; });
+      check("home menu (" + lang + "): Help speaks of the tools", h === (lang === "ru" ? "Вопросы и ответы по инструментам готовятся." : "Questions and answers about the tools are being prepared."), h);
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.querySelector(".kit-dlg"));
+    }
+    await page.evaluate(() => { localStorage.setItem("delardi_lang", "en"); }); await page.reload(); await page.waitForSelector("#tools:not([hidden])");
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.click('.kit-head [data-part="burger"]');
     await Promise.all([page.waitForURL(BASE + "crm/"), page.click('#kit-menu [data-part="tools"] a[href$="crm/"]')]);

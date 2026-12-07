@@ -7,10 +7,12 @@ const KIT_WORDMARK = '__WORDMARK__';
 const KIT_SHELL_TEXT = {
   en: { menu: 'Menu', tools: 'Tools', here: 'This tool', lang: 'Language', news: "What's new", help: 'Help', lock: 'Lock',
     close: 'Close the menu', noAccess: 'No access', nothing: 'Nothing new yet.', failed: 'Could not load. Try again later.',
-    helpText: 'Questions and answers for this tool are being prepared.', home: 'All tools' },
+    helpText: 'Questions and answers for this tool are being prepared.',
+    helpHome: 'Questions and answers about the tools are being prepared.', home: 'All tools' },
   ru: { menu: 'Меню', tools: 'Инструменты', here: 'Этот инструмент', lang: 'Язык', news: 'Что нового', help: 'Помощь', lock: 'Заблокировать',
     close: 'Закрыть меню', noAccess: 'Нет доступа', nothing: 'Пока ничего нового.', failed: 'Не удалось загрузить. Попробуйте позже.',
-    helpText: 'Вопросы и ответы по этому инструменту готовятся.', home: 'Все инструменты' }
+    helpText: 'Вопросы и ответы по этому инструменту готовятся.',
+    helpHome: 'Вопросы и ответы по инструментам готовятся.', home: 'Все инструменты' }
 };
 const KIT_MONTHS = {
   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
@@ -354,7 +356,8 @@ function kitShellFill() {
   help.setAttribute('data-part', 'help');
   help.addEventListener('click', () => {
     kitShellClose(true);
-    kitDialog({ title: t.help, body: kitShellEl('p', 'kit-calm', t.helpText), lang: lang });
+    // the home page (no tool) speaks of the tools, a tool of itself
+    kitDialog({ title: t.help, body: kitShellEl('p', 'kit-calm', o.tool ? t.helpText : t.helpHome), lang: lang });
   });
   rows.appendChild(news);
   rows.appendChild(help);
