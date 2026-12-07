@@ -277,9 +277,12 @@ function renderNav() {
     ]),
   );
 }
-// A swipe in from the left edge opens the menu, a swipe left closes it. The
-// list's Filters button opens it too, and the views and settings it holds are
-// also in the kit's menu: a gesture is never the only way in.
+// A swipe in from the left edge opens the menu, a swipe left closes it. On All
+// clients the list's bar has Add a client and a Filters button that opens this
+// menu too (Download .xlsx is in it). The views, the language and the amounts
+// switch are also in the kit's menu; Add a client and Download .xlsx are not, so
+// on Cockpit and Insights the way to them without the gesture is through All
+// clients.
 (function edgeSwipe() {
   const EDGE = 24, MIN = 60, DRIFT = 60;
   let x0 = null, y0 = null, mode = null;
