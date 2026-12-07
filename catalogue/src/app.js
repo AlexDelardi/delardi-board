@@ -897,7 +897,7 @@ function renderList() {
       const v = e.target.value;
       renderList._t = setTimeout(() => {
         const h = listHash({ ...f, q: v.trim() });
-        try { history.replaceState(null, "", h); } catch (err) { /* ignore */ }
+        try { history.replaceState(history.state, "", h); } catch (err) { /* ignore */ }
         const pos = e.target.selectionStart;
         route().then(() => { const n = $("#q-list"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) { /* ignore */ } } });
       }, 380);
