@@ -26,13 +26,10 @@ const MAX_PAYMENTS = 10;
 const RU = {
   // shell
   "Sales": "Продажи",
-  "All tools": "Все инструменты",
   "Leave the till?": "Уйти из кассы?",
   "The sale on screen will be lost.": "Продажа на экране будет потеряна.",
   "Leave": "Уйти",
   "Stay": "Остаться",
-  "Language": "Язык",
-  "Lock": "Заблокировать", "Menu": "Меню",
   "Locked.": "Заблокировано.",
   "New sale": "Новая продажа",
   "Tickets": "Чеки",
@@ -108,7 +105,7 @@ function newSale() {
 const S = {
   token: null, name: null, expires_at: null, rights: { view: false, post: false, void: false, manage: false, crm: false },
   mode: null, ref: null,             // ref: the `reference` answer (sellers, cash notice, address)
-  locked: true, menuOpen: false,
+  locked: true,
   sale: newSale(),
   lastPct: null,                     // the discount % last typed on any line
   lastPosted: null,                  // the `post` answer, for the receipt if the ticket cannot be read
@@ -281,8 +278,7 @@ function syncMode(mode) {
   S.mode = mode;
   if (S.locked) return;
   if (route().name === "admin") { renderAll(); return; }
-  const h = document.querySelector("#app > header.top");
-  if (h) { kitCloseMenus(); h.replaceWith(renderHeader()); }
+  redrawHeader();
 }
 
 /* ----------------------------------------------------------------- dialogs
@@ -348,60 +344,35 @@ window.addEventListener("hashchange", () => { if (!S.locked) renderAll(); });
    renderClientSlot(container) — the client on a sale — is client.js's. */
 
 /* ------------------------------------------------------------------ header */
-function langSwitch() {
-  return el("div", { class: "kit-lang", role: "group", "aria-label": tr("Language") }, ["en", "ru"].map((l) =>
-    el("button", { type: "button", class: "kit-hbtn", lang: l, "aria-pressed": LANG === l ? "true" : "false",
-      onclick: () => { if (LANG !== l) setLang(l); }, text: l.toUpperCase() })));
-}
-// Leaving the till (the Tools switcher, the wordmark) drops the sale on screen: with lines
-// on it, ask first. The kit calls this before it follows the link (ui/tools.js kitGuardLink).
+// Leaving the till (the wordmark, a tool or a section in the menu, Lock) drops the sale on screen: with lines on it,
+// ask first. The kit asks this before it follows the link or locks (ui/shell.js kitHeader's beforeLeave).
 function beforeLeave() {
   if (S.locked || !S.sale.lines.length) return Promise.resolve(true);
   return confirmBox({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay") });
 }
-// The kit header (ui/kit.css): wordmark to the landing page, rule, the tool's name, then
-// the Tools switcher (ui/tools.js), EN/RU, who is signed in and Lock. Tabs and the
-// TRAINING band sit under it, in the same sticky block.
-// A phone gets a slim header: the navy bar keeps the wordmark, the tool name and a menu button; tools, language,
-// the person and the lock sit behind that button. Only the header is redrawn, so a sale in progress is untouched.
+// The kit's top bar and menu (ui/shell.js kitHeader); the tabs and the TRAINING band sit under it, in the same sticky
+// block. The menu repeats the tabs as this tool's sections. On a phone the navy row scrolls away and the tabs stay
+// pinned (.top.phone in ui/kit.css). Only the header is redrawn, so a sale in progress is untouched.
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
 const TOOL_ID = "registry";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
-function redrawHeader(refocus) {
-  const h = document.querySelector("#app > header.top");
+function redrawHeader() {
+  const h = document.querySelector("#app > .top");
   if (!h || S.locked) return;
-  kitCloseMenus();
   h.replaceWith(renderHeader());
-  const b = refocus && $("#menu-btn");
-  if (b) b.focus();
 }
-PHONE_MQ.addEventListener("change", () => { S.menuOpen = false; redrawHeader(); });
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && S.menuOpen) { S.menuOpen = false; redrawHeader(true); } });
+PHONE_MQ.addEventListener("change", () => redrawHeader());
 function renderHeader() {
-  const r = route().name, phone = isPhone(), open = phone && S.menuOpen;
-  const staff = S.token ? el("span", { class: "kit-staff" + (phone ? "" : " hide-sm"), title: S.name, text: S.name }) : null;
-  const lock = S.token ? el("button", { class: "kit-hbtn", type: "button", onclick: lockNow, text: tr("Lock") }) : null;
-  const menuBtn = phone ? el("button", { class: "kit-hbtn menu-btn", id: "menu-btn", type: "button", "aria-label": tr("Menu"), "aria-expanded": open ? "true" : "false", "aria-controls": "head-menu",
-    onclick: () => { S.menuOpen = !S.menuOpen; redrawHeader(!S.menuOpen); } }, el("span", { class: "menu-bars", "aria-hidden": "true" })) : null;
-  const menu = open ? kitPhoneMenu([staff, kitToolsMenu(TOOL_ID, LANG, { beforeLeave }), langSwitch(), lock], LANG, () => { S.menuOpen = false; redrawHeader(true); }) : null;
-  // a choice in the menu closes it (the Tools button only opens its own list)
-  if (menu) menu.addEventListener("click", (ev) => { if (ev.target.closest("button, a") && !ev.target.closest(".kit-tool-wrap > button")) S.menuOpen = false; }, true);
-  const tab = (name, href, label, show) => show ? el("a", { class: "kit-tab", href,
-    "aria-current": (r === name || (name === "sale" && (r === "pay" || r === "receipt")) || (name === "tickets" && r === "ticket")) ? "page" : null,
-    text: tr(label) }) : null;
-  return el("header", { class: "top" + (phone ? " phone" : "") + (open ? " open" : "") },
-    el("div", { class: "kit-head" },
-      kitGuardLink(el("a", { class: "kit-brand", href: "../" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi — " + tr("All tools") })), beforeLeave),
-      el("span", { class: "kit-rule", "aria-hidden": "true" }),
-      el("span", { class: "kit-tool", text: toolName(!phone) }),
-      el("span", { class: "kit-spacer" }),
-      phone ? menuBtn : [kitToolsMenu(TOOL_ID, LANG, { beforeLeave }), langSwitch(), staff, lock]),
-    menu,
+  const r = route().name;
+  const tabs = [["sale", "#/sale", "New sale", S.rights.post], ["tickets", "#/tickets", "Tickets", S.rights.view], ["admin", "#/admin", "Admin", S.rights.manage]]
+    .filter((t) => t[3]).map(([name, href, label]) => ({ href, label: tr(label),
+      current: r === name || (name === "sale" && (r === "pay" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
+  return el("div", { class: "top" + (isPhone() ? " phone" : "") },
+    kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs,
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave }),
     el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-      tab("sale", "#/sale", "New sale", S.rights.post),
-      tab("tickets", "#/tickets", "Tickets", S.rights.view),
-      tab("admin", "#/admin", "Admin", S.rights.manage)),
+      tabs.map((t) => el("a", { class: "kit-tab", href: t.href, "aria-current": t.current ? "page" : null, text: t.label }))),
     S.mode === "training" ? el("div", { class: "band training-band", role: "note" },
       el("span", { class: "lbl", text: tr("TRAINING") }), el("span", { text: tr("practice mode: nothing posted here is a real sale") })) : null);
 }
@@ -437,7 +408,6 @@ function renderGate() {
 }
 // Drop the token and hand over to the home page's sign-in. The sale on screen is set aside (keepSale).
 function lockDown() {
-  S.menuOpen = false;
   S.token = null;
   crmDrop();
   sstore(SESSION_KEY, null);
@@ -445,8 +415,8 @@ function lockDown() {
   S.locked = true;
   S.search.open = false;
   payMenuOpen = false;                             // pay.js: the Card menu is shut after the unlock
-  // The Tools menu (ui/tools.js) is closed and its listeners dropped before anything is redrawn.
-  kitCloseMenus();
+  // The kit's menu (ui/shell.js) is closed and taken out of the page before anything is redrawn.
+  kitMenuClose();
   // Client data lives in overlays on <body>, outside the gated #app: close them, so nothing the
   // seller typed or looked up stays on screen.
   if (typeof closeAddClient === "function") closeAddClient(true);
@@ -493,7 +463,6 @@ function renderAll() {
   document.title = "Delardi " + toolName(true);
   if (S.locked && !S.ref) return;                  // nothing behind the gate before a passcode
   const r = route();
-  kitCloseMenus();                                 // the header is redrawn: no open menu is left listening
   app.innerHTML = "";
   if (!S.locked) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   const main = el("main", { id: "main" });

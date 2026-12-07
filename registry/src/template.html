@@ -28,15 +28,9 @@ a { color: inherit; }
 
 /* ------------------------------------------------------------------ header */
 .top { position: sticky; top: 0; z-index: 40; background: var(--white); }
-.top .kit-head { flex-wrap: wrap; }
 .top .kit-tabs { overflow-x: auto; }
 .top .kit-tab { white-space: nowrap; }
 .top .kit-tab:focus-visible { outline-offset: -2px; }
-@media (max-width: 900px) {                       /* portrait iPad, RU labels: still one 56 px row */
-  .top .kit-head { gap: 8px; padding: 0 16px; }
-  .top .kit-head .kit-hbtn { padding: 0 12px; }
-  .top .kit-staff { max-width: 120px; }
-}
 /* training: on every screen, impossible to miss, never alarming */
 .band.training-band { border-bottom: 1px solid var(--mist); }
 
@@ -450,8 +444,6 @@ a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
   .addwrap { padding: 0; align-items: flex-end; }
   .addbox { width: 100%; max-height: 100vh; height: 100%; border: 0; }
   main { padding: 12px 12px 120px; }
-  .top .kit-head { padding: 0 12px; gap: 8px; }
-  .top .kit-rule { display: none; }
   .top .kit-tabs { padding: 0 12px; gap: 24px; }
   .sheet-head, .search, .lines, .foot, .lines-tools { padding-left: 16px; padding-right: 16px; }
   .pay-main, .pay-side, .saved-panel, .receipt-stage { padding: 16px; }
