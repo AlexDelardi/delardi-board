@@ -832,9 +832,20 @@ function renderReviewPlaceholder(main) {
     el("p", { class: "notice", text: tr("Open review items come here.") })));
 }
 
-function openPiece(id) {
+async function openPiece(id) {
+  if (editorDirty() && !(await kitUnsavedAsk(LANG))) return;
   S.pieceId = id;
   if (typeof showPiece === "function") showPiece(id);
+}
+
+function dropTyping() {
+  if (editorDirty()) closePiece();
+}
+function tabGo(e) {
+  if (!editorDirty() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const href = e.currentTarget.getAttribute("href");
+  kitUnsavedAsk(LANG).then((ok) => { if (ok) { dropTyping(); location.hash = href; } });
 }
 
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
@@ -859,9 +870,9 @@ function renderHeader() {
     S.rights.manage ? el("button", { type: "button", class: "btn", id: "train-reset", onclick: resetTraining, text: tr("Reset training data") }) : null) : null;
   const top = el("div", { class: "top" + (phone ? " phone" : "") },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
-      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow }),
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-      tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, text: t.label + (t.count > 0 ? " (" + t.count + ")" : "") })),
+      tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label + (t.count > 0 ? " (" + t.count + ")" : "") })),
       el("span", { class: "kit-spacer" }),
       S.token ? el("button", { class: "btn train-toggle", type: "button", id: "train-toggle", "aria-pressed": S.training ? "true" : "false",
         onclick: () => setTraining(!S.training), text: LANG === "ru" ? "Обучение" : "Training" }) : null),
@@ -872,6 +883,7 @@ function renderHeader() {
 let modeSeq = 0;
 async function setTraining(on) {
   if (S.locked || S.training === on) return;
+  if (editorDirty() && (!(await kitUnsavedAsk(LANG)) || S.locked || S.training === on)) return;
   const seq = ++modeSeq;
   if (typeof closePiece === "function") closePiece();
   document.querySelectorAll(".modal-wrap").forEach((n) => n.remove());
@@ -2724,9 +2736,10 @@ function closePiece() {
   const h = $("#piece-panel");
   if (h) h.remove();
 }
-function userClose() {
-  const f = S.pc && S.pc.form;
+async function userClose() {
+  const pc = S.pc, f = pc && pc.form;
   if (f && (f.busy || f.confirming)) return;
+  if (!(await kitUnsavedAsk(LANG)) || S.pc !== pc) return;
   closePiece();
 }
 function stillHere(pc) { return !S.locked && S.pc === pc; }
@@ -3184,7 +3197,22 @@ const editing = () => !!S.editor && canEdit();
 
 function editorSwitch() {
   return el("button", { type: "button", class: "btn subtle", id: "pc-editor-switch", "aria-pressed": S.editor ? "true" : "false",
-    onclick: () => { S.editor = !S.editor; renderPiece(); }, text: tr("Editor mode") });
+    onclick: async () => {
+      const pc = S.pc;
+      if (S.editor && editorDirty()) {
+        if (!(await kitUnsavedAsk(LANG)) || S.pc !== pc || !S.editor) return;
+        if (pc) pc.ed = null;
+      }
+      S.editor = !S.editor; renderPiece();
+    }, text: tr("Editor mode") });
+}
+
+function editorDirty() {
+  const pc = S.pc;
+  if (S.locked || !pc || !pc.d || !pc.ed || !editing()) return false;
+  const st = pc.ed.st, fx = pc.ed.fx;
+  if (pc.d.piece.state !== "sold" && (st.state || !blank(st.v.client) || !blank(st.v.until) || !blank(st.v.note) || st.bad.until)) return true;
+  return Object.keys(fx.v).some((k) => fx.v[k] !== fx.base[k] || fx.bad[k]) || !!fx.design || fx.colour !== fx.colour0;
 }
 function editorBand() {
   return el("p", { class: "ed-band", id: "pc-editor-band", role: "status", text: tr("Editor mode — changes are recorded under your name") });
@@ -5099,6 +5127,8 @@ function restoreSession() {
 
 (async function boot() {
   document.documentElement.lang = LANG;
+  kitUnsaved(editorDirty);
+  kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
   { const m = /^#\/([a-z]+)/.exec(location.hash); if (location.hash && !(m && Object.prototype.hasOwnProperty.call(ROUTES, m[1]))) history.replaceState(null, "", "#/pieces"); }
   if (restoreSession()) {
     try {

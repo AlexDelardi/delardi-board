@@ -649,8 +649,10 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
   const setCalls = () => mock.calls.filter((c) => c.action === "set_state");
   const pieceOf = (state, pred) => mock.pieces.find((p) => p.state === state && (!pred || pred(p)));
   const onPage1 = (p) => mock.expectList({}).rows.some((r) => r.piece_id === p.piece_id);
-  const openId = async (page, id) => {
-    await page.evaluate((i) => openPiece(i), id);
+  // leave: something is typed in Editor mode, so opening another piece asks first (ui/unsaved.js), answered Leave
+  const openId = async (page, id, leave) => {
+    await page.evaluate((i) => { openPiece(i); }, id);
+    if (leave) await yes(page);
     await page.waitForSelector("#piece-panel .panel #pc-title");
   };
   const stateIn = (page) => page.$eval("#piece-panel .pc-state .tag", (n) => n.textContent.trim());
@@ -2659,8 +2661,8 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click("#pe-state-submit");
     await page.waitForFunction(() => /No client with that reference/.test((document.querySelector("#pe-state-err") || {}).textContent || ""));
     check("editor status: a 409 is shown in the Status block", !!(await page.$("#pc-edit-state #pe-state-err:not([hidden])")));
-    // field corrections
-    await openId(page, other.piece_id);
+    // field corrections (the refused status is still typed: the question, answered Leave)
+    await openId(page, other.piece_id, true);
     check("editor: the switch survives opening another piece", !!(await page.$("#pc-editor-band")) && !!(await page.$("#pc-edit-fields")));
     check("editor fields: the inputs start with the piece's values", await page.$eval("#pe-serial", (n) => n.value) === other.serial && await page.$eval("#pe-barcode", (n) => n.value) === other.barcode
       && await page.$eval("#pe-price", (n) => n.value) === String(other.price_uzs));
@@ -2969,7 +2971,8 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       && !!(await page.$("#pc-photos li:nth-child(4) [data-photo-main]")) && !!(await page.$("#pc-photos li:nth-child(4) [data-photo-remove]")));
     check("photos: Add photo is a file input that offers the camera and the library", await page.$eval("#pc-photo-add", (n) => n.type === "file" && n.getAttribute("accept") === "image/*" && !n.disabled) && /Add photo/.test(await page.textContent("#pc-photos")));
     await page.selectOption("#pe-state", "damaged");
-    await page.click("#pc-editor-switch"); await page.click("#pc-editor-switch");
+    // a status chosen and not submitted: switching off asks (ui/unsaved.js), answered Leave
+    await page.click("#pc-editor-switch"); await yes(page); await page.waitForFunction(() => !S.editor); await page.click("#pc-editor-switch");
     check("photos: a redraw and the mode switched off and on do not ask again", calls("photos").length === 1 && (await ids()).length === 4);
     // make main
     const third = own[2].id;
@@ -3142,8 +3145,8 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       && calls("photos").length === late0, (await ids()).join());
     check("photos: … and does not redraw the reopened sheet (the field being typed in keeps the focus)",
       await page.evaluate(() => document.activeElement && document.activeElement.id === "pe-size"), await page.evaluate(() => document.activeElement && (document.activeElement.id || document.activeElement.tagName)));
-    // a design without photos says so
-    await page.keyboard.press("Escape");
+    // a design without photos says so (the size typed above is not saved: Escape asks, answered Leave)
+    await page.keyboard.press("Escape"); await yes(page); await page.waitForSelector("#piece-panel", { state: "detached" });
     await openId(page, b.piece_id);
     await page.waitForFunction(() => /No photos yet\./.test((document.querySelector("#pc-photos") || {}).textContent || ""));
     check("photos: a design without photos says No photos yet.", (await page.$$("#pc-photos li")).length === 0 && /No photos yet\./.test(await page.textContent("#pc-photos")));
@@ -3693,6 +3696,114 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const ru = await page.evaluate(() => { setLang("ru"); const r = [tr("Remove this photo?"), tr("This cannot be undone."), tr("Remove photo"), tr("Keep photo"), tr("Serial number"), tr("Status"), tr("Store")]; setLang("en"); return r; });
     check("kit confirm (RU): the photo question and the list's labels are Russian", ru.join("|") === "Удалить это фото?|Это нельзя отменить.|Удалить фото|Оставить фото|Серийный номер|Статус|Магазин", ru.join("|"));
     check("kit confirm: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ---- unsaved typing (ui/unsaved.js): Editor mode with a changed field or a status chosen, not yet submitted
+  await run("unsaved typing", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const editCalls = (a) => mock.calls.filter((c) => c.action === a);
+    const unloadPrevented = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+    // the sheet's scrim covers the bar: a click is sent to the element itself, as Enter on it with the keyboard would
+    const tap = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+    const confirms = () => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
+    const kitQ = (i) => i.n === 1 && i.title === "Leave without saving?" && i.ok === "Leave" && i.cancel === "Stay" && i.focus;
+    const hash = () => page.evaluate(() => location.hash);
+    const tp = pieceOf("in_stock", (p) => p.barcode && p.size);
+    const other = pieceOf("in_stock", (p) => p !== tp);
+    const edOn = async () => { await openId(page, tp.piece_id); if (!(await page.evaluate(() => S.editor))) await page.click("#pc-editor-switch"); await page.waitForSelector("#pe-size"); };
+    await page.evaluate(() => { location.hash = "#/pieces"; }); await page.waitForTimeout(60);
+    await edOn();
+    check("unsaved: Editor mode, nothing typed: beforeunload is not prevented", (await unloadPrevented()) === false);
+    await page.click("#piece-close"); await page.waitForTimeout(100);
+    check("unsaved: Editor mode, nothing typed: Close closes at once", (await confirms()) === 0 && !(await page.$("#piece-panel")));
+    await edOn();
+    const size0 = await page.inputValue("#pe-size");
+    await page.fill("#pe-size", "Zz 1");
+    check("unsaved: a changed field: beforeunload is prevented", (await unloadPrevented()) === true);
+    await page.fill("#pe-size", size0);
+    check("unsaved: typed back to what was loaded: not dirty (by value)", (await unloadPrevented()) === false);
+    await page.selectOption("#pe-state", "damaged");
+    check("unsaved: a status chosen and not submitted: dirty", (await unloadPrevented()) === true);
+    await page.selectOption("#pe-state", "");
+    await page.fill("#pe-size", "Zz 1");
+    await page.focus("#pe-size");
+    // the sheet's ways out, the Editor switch, and the bar's
+    for (const [name, how] of [["Close", () => page.click("#piece-close")], ["Escape", () => page.keyboard.press("Escape")], ["the scrim", () => page.mouse.click(30, 400)],
+      ["Editor mode off", () => page.click("#pc-editor-switch")],
+      ["another piece", () => page.evaluate((i) => { openPiece(i); }, other.piece_id)],
+      ["a tab", () => page.evaluate(() => { const a = document.querySelector("#tab-review"); a.click(); a.click(); })],
+      ["the wordmark", () => tap("header.kit-head .kit-brand")],
+      ["a tool in the burger", async () => { await tap("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu"); await tap('#kit-menu [data-kit-key^="tool:"]'); }],
+      ["a section in the burger", async () => { await tap("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu"); await tap('#kit-menu [data-kit-key="sec:1"]'); }],
+      ["Lock", () => tap("header.kit-head [data-part=lock]")]]) {
+      await how();
+      const q = await cfInfo(page);
+      check("unsaved: " + name + " asks once, with the kit's question", kitQ(q) && (await confirms()) === 1, q);
+      await no(page);
+      check("unsaved: Stay on " + name + " keeps the sheet, Editor mode, the text and the place", (await page.inputValue("#pe-size")) === "Zz 1" && !!(await page.$("#pc-editor-band"))
+        && (await page.evaluate(() => S.pc && S.pc.id)) === tp.piece_id && (await hash()) === "#/pieces" && (await gates(page)).length === 0);
+    }
+    check("unsaved: Stay gives the focus back to the field", (await page.evaluate(() => document.activeElement && document.activeElement.id)) === "pe-size");
+    // Leave on Editor mode off: the mode goes off, the typing is dropped; on again, the field is as loaded
+    await page.click("#pc-editor-switch"); await cfInfo(page); await yes(page);
+    await page.waitForFunction(() => !document.querySelector("#pc-editor-band"));
+    check("unsaved: Leave on Editor mode off switches it off and drops the typing", (await unloadPrevented()) === false && editCalls("edit_piece").length === 0);
+    await page.click("#pc-editor-switch"); await page.waitForSelector("#pe-size");
+    check("unsaved: on again, the field is as loaded", (await page.inputValue("#pe-size")) === size0);
+    // Leave on a tab
+    await page.fill("#pe-size", "Zz 1");
+    await tap("#tab-review"); await cfInfo(page); await yes(page);
+    await page.waitForFunction(() => location.hash === "#/review"); await page.waitForTimeout(100);
+    check("unsaved: Leave on a tab goes there, closes the sheet, sends nothing", !(await page.$("#piece-panel")) && editCalls("edit_piece").length === 0 && (await unloadPrevented()) === false && (await confirms()) === 0);
+    // Leave on Close
+    await page.evaluate(() => { location.hash = "#/pieces"; }); await settled(page);
+    await openId(page, tp.piece_id); await page.waitForSelector("#pe-size");    // Editor mode stays on while other pieces are opened
+    await page.fill("#pe-size", "Zz 1");
+    await page.click("#piece-close"); await cfInfo(page); await yes(page);
+    await page.waitForSelector("#piece-panel", { state: "detached" });
+    check("unsaved: Leave on Close closes and sends nothing", editCalls("edit_piece").length === 0 && (await unloadPrevented()) === false);
+    // the browser's Back
+    await page.evaluate(() => { location.hash = "#/review"; }); await page.waitForTimeout(60);
+    await page.evaluate(() => { location.hash = "#/pieces"; }); await settled(page);
+    await openId(page, tp.piece_id); await page.waitForSelector("#pe-size");
+    await page.fill("#pe-size", "Zz 2"); await page.waitForTimeout(50);
+    const before = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    await page.goBack().catch(() => {});
+    check("unsaved: Back asks once", kitQ(await cfInfo(page)));
+    await no(page); await page.waitForTimeout(100);
+    const afterStay = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    check("unsaved: Stay on Back keeps the address, the history and the text", afterStay.hash === before.hash && afterStay.len === before.len && (await page.inputValue("#pe-size")) === "Zz 2", { before, afterStay });
+    await page.goBack().catch(() => {});
+    await cfInfo(page); await yes(page);
+    await page.waitForFunction(() => location.hash === "#/review"); await page.waitForTimeout(150);
+    check("unsaved: Leave on Back goes where one Back would have gone and drops the typing", !(await page.$("#piece-panel")) && (await confirms()) === 0 && (await unloadPrevented()) === false);
+    // a refused save still asks; a saved one does not
+    await page.evaluate(() => { location.hash = "#/pieces"; }); await settled(page);
+    await openId(page, tp.piece_id); await page.waitForSelector("#pe-size");
+    await page.fill("#pe-price", "abc");
+    await page.click("#pe-fields-submit");
+    await page.waitForFunction(() => !document.querySelector("#pe-fields-err").hidden);
+    check("unsaved: after a refused save it is still dirty", (await unloadPrevented()) === true);
+    await page.click("#piece-close");
+    check("unsaved: after a refused save Close still asks", kitQ(await cfInfo(page)));
+    await no(page);
+    await page.fill("#pe-price", String(tp.price_uzs || ""));
+    await page.fill("#pe-size", "Zz 3");
+    await page.click("#pe-fields-submit");
+    await page.waitForFunction(() => /Zz 3/.test(document.querySelector("#pc-facts").textContent));
+    check("unsaved: after a save nothing is dirty", (await unloadPrevented()) === false);
+    await page.click("#piece-close"); await page.waitForTimeout(100);
+    check("unsaved: after a save Close closes at once", (await confirms()) === 0 && !(await page.$("#piece-panel")));
+    // Leave on Lock: locked, nothing sent
+    await openId(page, tp.piece_id); await page.waitForSelector("#pe-size");
+    await page.fill("#pe-size", "Zz 4");
+    const n = editCalls("edit_piece").length;
+    await tap("header.kit-head [data-part=lock]"); await cfInfo(page); await yes(page);
+    await handedOver(page);
+    check("unsaved: Leave on Lock locks and sends nothing", editCalls("edit_piece").length === n && (await unloadPrevented()) === false);
+    check("unsaved: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 

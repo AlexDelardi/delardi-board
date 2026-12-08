@@ -164,9 +164,10 @@ function closePiece() {
 }
 // ×, Escape and the scrim: ignored while a change is being confirmed or sent
 // (the lock uses closePiece directly).
-function userClose() {
-  const f = S.pc && S.pc.form;
+async function userClose() {
+  const pc = S.pc, f = pc && pc.form;
   if (f && (f.busy || f.confirming)) return;
+  if (!(await kitUnsavedAsk(LANG)) || S.pc !== pc) return;     // Editor mode with something typed asks first
   closePiece();
 }
 function stillHere(pc) { return !S.locked && S.pc === pc; }

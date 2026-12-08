@@ -330,9 +330,24 @@ function renderReviewPlaceholder(main) {
 /* ------------------------------------------------------------- the piece
    openPiece(id) opens the piece panel. piece.js (Task 4) defines
    showPiece(id); until then this records which piece was asked for. */
-function openPiece(id) {
+async function openPiece(id) {
+  if (editorDirty() && !(await kitUnsavedAsk(LANG))) return;   // another piece drops what was typed in this one
   S.pieceId = id;
   if (typeof showPiece === "function") showPiece(id);
+}
+
+/* ------------------------------------------------------- unsaved typing
+   Editor mode with something typed and not submitted (editor.js editorDirty): ui/unsaved.js asks before every way
+   out. On Leave the piece sheet closes with it. */
+function dropTyping() {
+  if (editorDirty()) closePiece();
+}
+// A tab: straight on with nothing typed, else after the question.
+function tabGo(e) {
+  if (!editorDirty() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const href = e.currentTarget.getAttribute("href");
+  kitUnsavedAsk(LANG).then((ok) => { if (ok) { dropTyping(); location.hash = href; } });
 }
 
 /* ------------------------------------------------------------------ header */
@@ -363,9 +378,9 @@ function renderHeader() {
     S.rights.manage ? el("button", { type: "button", class: "btn", id: "train-reset", onclick: resetTraining, text: tr("Reset training data") }) : null) : null;
   const top = el("div", { class: "top" + (phone ? " phone" : "") },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),   // without the counts, which review.js and diffs.js keep up to date on the tabs only
-      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow }),
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-      tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, text: t.label + (t.count > 0 ? " (" + t.count + ")" : "") })),
+      tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label + (t.count > 0 ? " (" + t.count + ")" : "") })),
       el("span", { class: "kit-spacer" }),
       // the Training switch sits at the end of the tab row (not tr(): "Training" is also a ticket source word)
       S.token ? el("button", { class: "btn train-toggle", type: "button", id: "train-toggle", "aria-pressed": S.training ? "true" : "false",
@@ -380,6 +395,7 @@ function renderHeader() {
 let modeSeq = 0;
 async function setTraining(on) {
   if (S.locked || S.training === on) return;
+  if (editorDirty() && (!(await kitUnsavedAsk(LANG)) || S.locked || S.training === on)) return;   // the open piece goes with the switch
   const seq = ++modeSeq;
   if (typeof closePiece === "function") closePiece();
   document.querySelectorAll(".modal-wrap").forEach((n) => n.remove());
@@ -516,6 +532,8 @@ function restoreSession() {
 
 (async function boot() {
   document.documentElement.lang = LANG;
+  kitUnsaved(editorDirty);
+  kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
   // Start on the screen the address names (a return from the home page's sign-in brings the person back to it). Only an
   // address that names no screen at all falls back to the pieces list; a screen the person lacks the right for is
   // handled by route() / ROUTES as always, so this does not look at rights.
