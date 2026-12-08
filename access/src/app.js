@@ -437,7 +437,8 @@ function renderPeople(main) {
 /* ------------------------------------------------------------ person panel
    One panel to add a person and to change one. Role and sales rep name are a form with a Save button; switching off
    and passcodes act at once, each after a question. A passcode on screen lives in the panel's own nodes only. */
-function openPerson(id) {
+async function openPerson(id) {
+  if (S.panel && !(await kitUnsavedAsk(LANG))) return;
   if (id) {
     const p = allPeople().find((x) => x.person_id === id);
     if (!p) return;
@@ -445,7 +446,37 @@ function openPerson(id) {
   } else {
     S.panel = { person: null, form: { name: "", role: "", rep: "", copy_from: "" }, busy: false, err: null, dirty: false };
   }
+  S.panel.orig = JSON.stringify(S.panel.form);
   renderPanel();
+}
+// Typed and not saved (ui/unsaved.js asks before every way out while it is): the person form differs from what was
+// loaded, or a device name being typed differs from the saved one.
+function panelDirty() {
+  const P = S.panel;
+  return !S.locked && !!P && JSON.stringify(P.form) !== P.orig;
+}
+function deviceDirty() {
+  const st = S.devices;
+  return !S.locked && !!st && st.editing !== null && !!st.edit && st.edit.dirty();
+}
+const typingDirty = () => panelDirty() || deviceDirty();
+// Leave was said: the typing is dropped (the panel closes, the device name goes back).
+function dropTyping() {
+  if (panelDirty()) closePanel();
+  if (deviceDirty()) S.devices.edit.drop();
+}
+// Close, Escape and the scrim: the unsaved question first.
+async function leavePanel() {
+  if (!S.panel || !(await kitUnsavedAsk(LANG))) return;
+  closePanel();
+}
+// A link inside the tool (a tab, See rights): the unsaved question first; on Leave the typing is dropped. A new tab is
+// left alone.
+function linkGo(e, then) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const href = e.currentTarget.getAttribute("href");
+  kitUnsavedAsk(LANG).then((ok) => { if (!ok) return; dropTyping(); if (then) then(); location.hash = href; });
 }
 function closePanel() {
   S.panel = null;
@@ -505,23 +536,23 @@ function renderPanel() {
         err,
         el("div", { class: "form-foot" },
           el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: P.busy || !P.dirty ? true : null, text: tr(P.busy ? "Saving…" : "Save") }),
-          el("a", { class: "btn", id: "panel-rights", href: "#/rights", onclick: () => { S.who = p.person_id; closePanel(); }, text: tr("See rights") + " · " + tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }))),
+          el("a", { class: "btn", id: "panel-rights", href: "#/rights", onclick: (e) => linkGo(e, () => { S.who = p.person_id; closePanel(); }), text: tr("See rights") + " · " + tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }))),
       pass,
       mine ? null : el("div", { class: "switch-box" },
         el("button", { type: "button", class: "btn" + (p.active ? " danger" : ""), id: "panel-switch", onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") })),
     ];
   }
   const host = el("div", { id: "person-panel", class: "panel-wrap" },
-    el("div", { class: "panel-scrim", onclick: closePanel }),
+    el("div", { class: "panel-scrim", onclick: leavePanel }),
     el("section", { class: "panel", role: "dialog", "aria-modal": "true", "aria-labelledby": "panel-title" },
       el("div", { class: "panel-head" },
         el("h2", { class: "h2", id: "panel-title", text: adding ? tr("Add a person") : p.name }),
-        el("button", { class: "btn subtle close", type: "button", id: "panel-close", "aria-label": tr("Close"), onclick: closePanel, text: "×" })),
+        el("button", { class: "btn subtle close", type: "button", id: "panel-close", "aria-label": tr("Close"), onclick: leavePanel, text: "×" })),
       body));
   document.body.appendChild(host);
   if (adding && !touchDevice()) setTimeout(() => { const n = $("#p-name"); if (n && !n.value) n.focus(); }, 30);
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !document.querySelector(".kit-confirm") && !$("#code-dialog") && !document.querySelector("#kit-menu")) closePanel(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !document.querySelector(".kit-confirm") && !$("#code-dialog") && !document.querySelector("#kit-menu")) leavePanel(); });
 function panelFail(P, e) { if (S.panel !== P) return; P.busy = false; P.err = e.message; renderPanel(); }
 async function savePerson() {
   const P = S.panel;
@@ -531,7 +562,7 @@ async function savePerson() {
     const r = await api("save_person", { person: { person_id: P.person.person_id, role: P.form.role, rep: P.form.rep } });
     putPerson(r.person);
     toast(tr("Saved."));
-    if (S.panel === P) { P.busy = false; P.dirty = false; P.person = r.person; P.form = { role: r.person.role || "", rep: r.person.rep || "" }; renderPanel(); }
+    if (S.panel === P) { P.busy = false; P.dirty = false; P.person = r.person; P.form = { role: r.person.role || "", rep: r.person.rep || "" }; P.orig = JSON.stringify(P.form); renderPanel(); }
     loadDoc(true);
   } catch (e) { panelFail(P, e); }
 }
@@ -816,12 +847,14 @@ function nameCell(d) {
     const finish = (save) => {
       if (done) return; done = true;
       const v = input.value;
-      st.editing = null;
+      st.editing = null; st.edit = null;
       if (save && v.trim() !== (d.name || "")) { renameDevice(d, v); renderAll(); } else renderAll();
     };
     const input = el("input", { type: "text", class: "dev-input", maxlength: "40", value: d.name || "", autocomplete: "off", "aria-label": tr("Name this device"),
       onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } },
-      onblur: () => finish(true) });
+      // the unsaved question taking the focus is not leaving the field: its answer decides
+      onblur: () => { if (!document.querySelector(".kit-dlg-wrap")) finish(true); } });
+    st.edit = { dirty: () => input.isConnected && input.value.trim() !== (d.name || ""), drop: () => finish(false) };
     setTimeout(() => { if (input.isConnected) { input.focus(); input.select(); } }, 0);
     return input;
   }
@@ -959,10 +992,10 @@ function renderHeader() {
   const tabs = [["people", "People", true], ["rights", "Rights", true], ["devices", "Devices", true], ["notices", "Notices", true], ["logins", "Logins", me().logins]]
     .filter((t) => t[2]).map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name }));
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, text: t.label })));
+    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: (e) => linkGo(e), text: t.label })));
   return el("div", { class: "top" + (isPhone() ? " phone" : "") },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
-      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow }),
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     nav);
 }
 
@@ -1041,6 +1074,8 @@ function restoreSession() {
 
 (async function boot() {
   document.documentElement.lang = LANG;
+  kitUnsaved(typingDirty);
+  kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
   if (restoreSession()) {
     S.locked = false; activeNow();
     await loadDoc();                               // a session that is no longer good locks the page from inside api()
