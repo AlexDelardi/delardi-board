@@ -25,7 +25,7 @@ const RU = {
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
   "Request failed ({n})": "Ошибка запроса ({n})",
-  "Yes": "Да", "Cancel": "Отмена", "Close": "Закрыть", "Try again": "Повторить", "Save": "Сохранить", "Saving…": "Сохраняю…",
+  "Cancel": "Отмена", "Close": "Закрыть", "Try again": "Повторить", "Save": "Сохранить", "Saving…": "Сохраняю…",
   "Loading the tasks…": "Загружаю задачи…",
   // ribbons, tabs
   "Shop floor": "Бутик", "Backoffice": "Бэк-офис", "Ribbon": "Раздел",
@@ -253,8 +253,8 @@ async function api(action, body) {
 
 /* ----------------------------------------------------------------- dialogs
    modal(id, title, body, foot): a sheet over the page (not inside #app, so a
-   redraw of the page leaves it open). confirmBox() asks yes / no and resolves
-   to true or false. */
+   redraw of the page leaves it open). A yes / no question is the kit's kitConfirm()
+   (ui/confirm.js). */
 function modal(id, title, body, foot, cls) {
   const old = document.getElementById(id);
   if (old) old.remove();
@@ -270,23 +270,6 @@ function modal(id, title, body, foot, cls) {
   document.body.appendChild(host);
   return { host, close };
 }
-function confirmBox({ title, body, ok, cancel, danger }) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (v) => { if (done) return; done = true; m.close(); resolve(v); };
-    const m = modal("confirm-dialog", title, [].concat(body).map((t) => typeof t === "string" ? el("p", { text: t }) : t), [
-      el("button", { type: "button", class: "btn " + (danger ? "danger" : "primary"), id: "confirm-ok", onclick: () => finish(true) }, ok || tr("Yes")),
-      el("button", { type: "button", class: "btn", id: "confirm-cancel", onclick: () => finish(false) }, cancel || tr("Cancel")),
-    ], "confirm");
-    // closing it any other way (×, the scrim, the lock) is a no
-    new MutationObserver((_, obs) => { if (!m.host.isConnected) { obs.disconnect(); finish(false); } })
-      .observe(document.body, { childList: true });
-    setTimeout(() => { const b = $("#confirm-cancel"); if (b && !touchDevice()) b.focus(); }, 30);
-  });
-}
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && $("#confirm-dialog")) { e.preventDefault(); e.stopImmediatePropagation(); $("#confirm-cancel").click(); }
-}, true);
 
 /* --------------------------------------------------------------- the tasks
    One snapshot holds everything the lists show. A change answers with the task as it now stands, which is put
@@ -559,7 +542,7 @@ async function openTask(id) {
   renderPanel();
 }
 function confirmLeave() {
-  return confirmBox({ title: tr("Leave without saving?"), body: tr("Your changes to this task are not saved."), ok: tr("Leave"), cancel: tr("Keep editing") });
+  return kitConfirm({ title: tr("Leave without saving?"), body: tr("Your changes to this task are not saved."), ok: tr("Leave"), cancel: tr("Keep editing"), lang: LANG });
 }
 async function closePanel(force) {
   if (!S.panel) return;
@@ -568,7 +551,7 @@ async function closePanel(force) {
   const w = $("#task-panel"); if (w) w.remove();
   if (!S.locked) renderAll();
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !$("#confirm-dialog") && !document.querySelector("#kit-menu")) { e.preventDefault(); closePanel(); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !document.querySelector(".kit-confirm") && !document.querySelector("#kit-menu")) { e.preventDefault(); closePanel(); } });
 function renderPanel() {
   const old = $("#task-panel");
   const scroll = old ? (old.querySelector(".panel") || {}).scrollTop || 0 : 0;
@@ -734,7 +717,7 @@ async function saveTask() {
 async function archiveTask() {
   const p = S.panel;
   if (!p || !p.task) return;
-  if (!(await confirmBox({ title: tr("Archive this task?"), body: tr("It leaves every list. It is kept, and a manager can restore it."), ok: tr("Archive") }))) return;
+  if (!(await kitConfirm({ title: tr("Archive this task?"), body: tr("It leaves every list. It is kept, and a manager can restore it."), ok: tr("Archive"), lang: LANG }))) return;
   try { putTask(await api("archive", { task_id: p.task.task_id, on: true })); toast(tr("Archived.")); closePanel(true); }
   catch (e) { toast(e.message, true); }
 }

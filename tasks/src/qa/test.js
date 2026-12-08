@@ -10,6 +10,23 @@ const PAGE_URL = "https://alexdelardi.github.io/delardi-board/tasks/";
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/tasks-api";
 const SHOTS = process.env.SHOTS || "";
 const BUILT = fs.readFileSync(HTML_FILE, "utf8");
+// The kit's confirm (ui/confirm.js): the box is .kit-confirm, Cancel [data-kit-cancel], the confirming button [data-kit-ok].
+// The confirming button ignores a click for its first 300 ms (a double tap does nothing), so a yes waits past that.
+const CF = ".kit-confirm";
+async function yes(page) { await page.waitForSelector(CF + " [data-kit-ok]"); await page.waitForTimeout(350); await page.click(CF + " [data-kit-ok]"); }
+async function no(page) { await page.waitForSelector(CF + " [data-kit-cancel]"); await page.click(CF + " [data-kit-cancel]"); await page.waitForSelector(CF, { state: "detached" }); }
+// What the open confirm says and how: its title, text, buttons, focus and its list of changes ([label, was, becomes]).
+async function cfInfo(page) {
+  await page.waitForSelector(CF);
+  return page.evaluate(() => {
+    const d = document.querySelector(".kit-confirm"), ok = d.querySelector("[data-kit-ok]"), c = d.querySelector("[data-kit-cancel]");
+    const t = (n) => (n ? n.textContent : "").replace(/\s+/g, " ").trim();
+    return { n: document.querySelectorAll(".kit-confirm").length, title: t(d.querySelector(".kit-dlg-title")), text: t(d), ok: t(ok), cancel: t(c),
+      danger: ok.classList.contains("danger"), primary: ok.classList.contains("primary"), focus: document.activeElement === c,
+      rows: [...d.querySelectorAll(".kit-change")].map((r) => [t(r.querySelector(".kit-change-lbl")), t(r.querySelector(".kit-change-was")), t(r.querySelector(".kit-change-new"))]) };
+  });
+}
+const rowsAre = (i, rows) => JSON.stringify(i.rows) === JSON.stringify(rows);
 
 let pass = 0, fail = 0;
 const results = [];
@@ -226,10 +243,12 @@ async function shot(page, name, full) {
     await page.click("#new-task"); await page.waitForSelector("#task-form");
     await page.fill("#t-title", "Half written");
     await page.click("#panel-close");
-    await page.waitForSelector("#confirm-dialog");
-    await page.click("#confirm-cancel");
+    const li = await cfInfo(page);
+    check("new: the question is the kit's confirm, same words, Leave on a primary button, Keep editing focused", li.n === 1 && li.title === "Leave without saving?" &&
+      li.text.includes("Your changes to this task are not saved.") && li.ok === "Leave" && li.primary && !li.danger && li.cancel === "Keep editing" && li.focus && li.rows.length === 0, li);
+    await no(page);
     check("new: closing a changed form asks, and 'Keep editing' keeps it", !!(await page.$("#task-form")) && (await page.inputValue("#t-title")) === "Half written");
-    await page.keyboard.press("Escape"); await page.waitForSelector("#confirm-dialog"); await page.click("#confirm-ok");
+    await page.keyboard.press("Escape"); await page.waitForSelector(CF); await yes(page);
     await page.waitForSelector("#task-panel", { state: "detached" });
     check("new: 'Leave' closes it without saving", callsOf("save").length === 1);
     check("new task: no script errors", errors.length === 0, errors);
@@ -309,7 +328,13 @@ async function shot(page, name, full) {
     await page.waitForSelector("#task-panel", { state: "detached" });
     check("manager: a task given to someone else lands on the team board, not in my list", mock.tasks.some((t) => t.title === "Unpack the delivery" && t.owner === "Nina New") && (await titles(page, "#cols")).includes("Unpack the delivery"));
     await page.click(".task:has-text('Unpack the delivery') .task-open"); await page.waitForSelector("#panel-archive");
-    await page.click("#panel-archive"); await page.waitForSelector("#confirm-dialog"); await page.click("#confirm-ok");
+    await page.click("#panel-archive");
+    const ai = await cfInfo(page);
+    check("manager: archive asks on the kit's confirm, same words, Archive on a primary button, Cancel focused", ai.n === 1 && ai.title === "Archive this task?" &&
+      ai.text.includes("It leaves every list. It is kept, and a manager can restore it.") && ai.ok === "Archive" && ai.primary && !ai.danger && ai.cancel === "Cancel" && ai.focus && ai.rows.length === 0, ai);
+    await no(page);
+    check("manager: Cancel archives nothing and keeps the panel", callsOf("archive").length === 0 && !!(await page.$("#panel-archive")) && !mock.tasks.find((t) => t.title === "Unpack the delivery").archived);
+    await page.click("#panel-archive"); await yes(page);
     await page.waitForSelector("#task-panel", { state: "detached" });
     check("manager: archiving asks first, then the task leaves every list", (await toastText(page)) === "Archived." && !(await titles(page, "#cols")).includes("Unpack the delivery") && mock.tasks.find((t) => t.title === "Unpack the delivery").archived);
     check("manager: no script errors", errors.length === 0, errors);
@@ -588,6 +613,40 @@ async function shot(page, name, full) {
     const off = await setup(browser, { width: 1024, height: 768 }, { query: "", now: "2031-06-10T08:00:00Z" });
     check("season: out of season there is none", !(await off.page.$(".season-mark")) && !(await off.page.evaluate(() => document.documentElement.classList.contains("season-christmas"))));
     await off.ctx.close();
+  });
+
+  // The confirms are the kit's: the tool's own box is gone; lock while one is open cancels it; Russian.
+  await run("confirms on the kit", async () => {
+    check("kit confirm: the built page has no confirm box of its own", !BUILT.includes("confirm-dialog") && !BUILT.includes("function confirmBox") && BUILT.includes("function kitConfirm("));
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { pass: "lead" });
+    await go(page, "#/team");
+    await page.click("#new-task"); await page.waitForSelector("#task-form");
+    await page.fill("#t-title", "Zz archive probe"); await page.selectOption("#t-owner", "Nina New"); await page.click("#panel-save");
+    await page.waitForSelector("#task-panel", { state: "detached" });
+    await page.click(".task:has-text('Zz archive probe') .task-open"); await page.waitForSelector("#panel-archive");
+    await page.click("#panel-archive");
+    await page.waitForSelector(CF);
+    await page.evaluate(() => lockDown());
+    await page.waitForTimeout(400);
+    check("kit confirm: lock while it is open closes it as Cancel, nothing is archived", !(await page.$(CF)) && callsOf("archive").length === 0 && !mock.tasks.find((t) => t.title === "Zz archive probe").archived);
+    await login(page, "lead");
+    await loaded(page);
+    await go(page, "#/team");
+    await page.evaluate(() => setLang("ru"));
+    await page.click(".task:has-text('Zz archive probe') .task-open"); await page.waitForSelector("#panel-archive");
+    await page.click("#panel-archive");
+    const ru = await cfInfo(page);
+    const want = await page.evaluate(() => [tr("Archive this task?"), tr("Archive")]);
+    check("kit confirm (RU): archive in Russian, Отмена beside the verb", ru.title === want[0] && ru.ok === want[1] && ru.cancel === "Отмена" && /[а-я]/.test(ru.ok) && /[а-я]/.test(ru.title), { ru, want });
+    await no(page);
+    await page.fill("#t-title", "Zz изменено");
+    await page.click("#panel-close");
+    const lv = await cfInfo(page);
+    const lw = await page.evaluate(() => [tr("Leave without saving?"), tr("Leave"), tr("Keep editing")]);
+    check("kit confirm (RU): leave without saving in Russian", lv.title === lw[0] && lv.ok === lw[1] && lv.cancel === lw[2] && /[а-я]/.test(lv.cancel), { lv, lw });
+    await no(page);
+    check("kit confirm: no script errors", errors.length === 0, errors);
+    await ctx.close();
   });
 
   await browser.close();
