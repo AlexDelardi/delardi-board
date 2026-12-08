@@ -62,8 +62,6 @@ const RU = {
   "It leaves every list. It is kept, and a manager can restore it.": "Она исчезнет из всех списков, но сохранится: руководитель может её вернуть.",
   "Archived.": "Убрано в архив.",
   "Drag a card to another column to change its scope.": "Перетащите карточку в другой столбец, чтобы сменить направление.", "Moved to {s}.": "Перенесено: {s}.",
-  "Leave without saving?": "Закрыть без сохранения?", "Your changes to this task are not saved.": "Изменения в задаче не сохранены.",
-  "Leave": "Закрыть", "Keep editing": "Продолжить",
   "Give the task a title.": "Укажите название задачи.",
   "From the Weekly Board.": "Перенесено с еженедельной доски.",
   "Added by {who}, {when}": "Добавил(а) {who}, {when}",
@@ -530,23 +528,34 @@ function formOf(t) {
     piece_ref: t.piece_ref || "", sensitive: !!t.sensitive, clients: (t.clients || []).map((c) => ({ client_id: c.client_id, name: c.name })),
     checklist: (t.checklist || []).map((c) => ({ item_id: c.item_id, body: c.body, done: c.done })) };
 }
+// What the form holds, to tell a change from what was loaded: a saved step's tick goes at once, so it is left out.
+function formKey(f) {
+  return JSON.stringify(Object.assign({}, f, { checklist: f.checklist.map((c) => [c.item_id, c.body, c.item_id ? null : c.done]) }));
+}
+// Typed and not saved: the form differs from what was loaded (ui/unsaved.js asks before every way out while it does).
+function panelDirty() {
+  const p = S.panel;
+  return !S.locked && !!p && !!p.form && formKey(p.form) !== p.orig;
+}
+// Leave was said: the typing is dropped with the panel.
+function dropTyping() {
+  if (panelDirty()) closePanel(true);
+}
 async function openTask(id) {
-  if (S.panel && S.panel.dirty && !(await confirmLeave())) return;
-  if (!id) { S.panel = { task: null, form: blankForm(), busy: false, err: null, dirty: false, found: null }; renderPanel(); return; }
+  if (S.panel && !(await kitUnsavedAsk(LANG))) return;
+  if (!id) { const form = blankForm(); S.panel = { task: null, form, orig: formKey(form), busy: false, err: null, dirty: false, found: null }; renderPanel(); return; }
   S.panel = { task: null, form: null, busy: true, err: null, dirty: false, found: null, id };
   renderPanel();
   const p = S.panel;
-  try { const t = await api("task", { task_id: id }); if (S.panel !== p) return; p.task = t; p.form = formOf(t); }
+  try { const t = await api("task", { task_id: id }); if (S.panel !== p) return; p.task = t; p.form = formOf(t); p.orig = formKey(p.form); }
   catch (e) { if (S.panel !== p) return; p.err = e.message; }
   p.busy = false;
   renderPanel();
 }
-function confirmLeave() {
-  return kitConfirm({ title: tr("Leave without saving?"), body: tr("Your changes to this task are not saved."), ok: tr("Leave"), cancel: tr("Keep editing"), lang: LANG });
-}
 async function closePanel(force) {
   if (!S.panel) return;
-  if (!force && S.panel.dirty && !(await confirmLeave())) return;
+  if (!force && !(await kitUnsavedAsk(LANG))) return;
+  if (!S.panel) return;
   S.panel = null;
   const w = $("#task-panel"); if (w) w.remove();
   if (!S.locked) renderAll();
@@ -745,6 +754,13 @@ function ribbonSwitch() {
   return el("div", { class: "seg ribbon-switch", id: "ribbon-switch", role: "group", "aria-label": tr("Ribbon") }, rs.map((r) =>
     el("button", { type: "button", class: "btn", "data-ribbon": r, "aria-pressed": S.ribbon === r ? "true" : "false", onclick: () => setRibbon(r), text: tr(RIBBON_NAME[r]) })));
 }
+// A tab is a way out of the form: the unsaved question first; on Leave the typing is dropped. A new tab is left alone.
+function tabGo(e) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const href = e.currentTarget.getAttribute("href");
+  kitUnsavedAsk(LANG).then((ok) => { if (!ok) return; dropTyping(); location.hash = href; });
+}
 function renderHeader() {
   const r = route().name, phone = isPhone();
   const mineOpen = S.doc ? tasksHere().filter((t) => t.status !== "done" && (t.owner === S.name || t.helper === S.name)).length : 0;
@@ -753,11 +769,11 @@ function renderHeader() {
     .filter((t) => t[3]).map(([name, label, n]) => ({ name, href: "#/" + name, label: tr(label), count: n, current: r === name }));
   const sw = ribbonSwitch();
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null }, t.label, t.count ? el("span", { class: "count", text: String(t.count) }) : null)),
+    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo }, t.label, t.count ? el("span", { class: "count", text: String(t.count) }) : null)),
     phone ? null : [el("span", { class: "kit-spacer" }), sw]);
   const top = el("div", { class: "top" + (phone ? " phone" : "") },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
-      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow }),
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     nav);
   const bar = phone && sw ? el("div", { class: "period-bar", id: "ribbon-bar" }, sw) : null;
   if (phone) requestAnimationFrame(() => { const a = nav.querySelector('[aria-current="page"]'); if (a) nav.scrollLeft = Math.max(0, a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2); });
@@ -840,6 +856,8 @@ function restoreSession() {
 
 (async function boot() {
   document.documentElement.lang = LANG;
+  kitUnsaved(panelDirty);
+  kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
   if (restoreSession()) {
     S.locked = false; activeNow();
     await loadTasks();                             // a session that is no longer good locks the page from inside api()

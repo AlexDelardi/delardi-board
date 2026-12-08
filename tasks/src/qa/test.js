@@ -244,10 +244,10 @@ async function shot(page, name, full) {
     await page.fill("#t-title", "Half written");
     await page.click("#panel-close");
     const li = await cfInfo(page);
-    check("new: the question is the kit's confirm, same words, Leave on a primary button, Keep editing focused", li.n === 1 && li.title === "Leave without saving?" &&
-      li.text.includes("Your changes to this task are not saved.") && li.ok === "Leave" && li.primary && !li.danger && li.cancel === "Keep editing" && li.focus && li.rows.length === 0, li);
+    check("new: the question is the kit's unsaved question, Leave on a primary button, Stay focused", li.n === 1 && li.title === "Leave without saving?" &&
+      li.text.includes("What you typed is not saved.") && li.ok === "Leave" && li.primary && !li.danger && li.cancel === "Stay" && li.focus && li.rows.length === 0, li);
     await no(page);
-    check("new: closing a changed form asks, and 'Keep editing' keeps it", !!(await page.$("#task-form")) && (await page.inputValue("#t-title")) === "Half written");
+    check("new: closing a changed form asks, and 'Stay' keeps it", !!(await page.$("#task-form")) && (await page.inputValue("#t-title")) === "Half written");
     await page.keyboard.press("Escape"); await page.waitForSelector(CF); await yes(page);
     await page.waitForSelector("#task-panel", { state: "detached" });
     check("new: 'Leave' closes it without saving", callsOf("save").length === 1);
@@ -642,10 +642,108 @@ async function shot(page, name, full) {
     await page.fill("#t-title", "Zz изменено");
     await page.click("#panel-close");
     const lv = await cfInfo(page);
-    const lw = await page.evaluate(() => [tr("Leave without saving?"), tr("Leave"), tr("Keep editing")]);
+    const lw = ["Закрыть без сохранения?", "Закрыть", "Остаться"];
     check("kit confirm (RU): leave without saving in Russian", lv.title === lw[0] && lv.ok === lw[1] && lv.cancel === lw[2] && /[а-я]/.test(lv.cancel), { lv, lw });
     await no(page);
     check("kit confirm: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // ---- unsaved typing (ui/unsaved.js): the task form with a changed value asks once on every way out
+  await run("unsaved typing", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "rep" });
+    const unloadPrevented = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+    // the panel's scrim covers the bar: a click is sent to the element itself, as Enter on it with the keyboard would
+    const tap = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+    const confirms = () => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
+    const open = async () => { await page.click("ul[data-group=overdue] .task-open"); await page.waitForSelector("#task-form"); };
+    const kitQ = (i) => i.n === 1 && i.title === "Leave without saving?" && i.ok === "Leave" && i.cancel === "Stay" && i.focus;
+    await open();
+    check("unsaved: nothing typed: beforeunload is not prevented", (await unloadPrevented()) === false);
+    await tap("#tab-team"); await page.waitForTimeout(150);
+    check("unsaved: nothing typed: a tab goes at once", (await confirms()) === 0 && (await page.evaluate(() => location.hash)) === "#/team");
+    await go(page, "#/my");
+    if (!(await page.$("#task-form"))) await open();
+    const was = await page.inputValue("#t-title");
+    await page.fill("#t-title", was + " Zz");
+    check("unsaved: a changed title: beforeunload is prevented", (await unloadPrevented()) === true);
+    await page.fill("#t-title", was);
+    check("unsaved: typed back to what was loaded: not dirty (by value)", (await unloadPrevented()) === false);
+    await page.fill("#t-title", "Zz typed");
+    await page.focus("#t-title");
+    // the tool's tab: asks once (a double tap gives one question); Stay keeps the text, the focus and the address
+    await page.evaluate(() => { const a = document.querySelector("#tab-team"); a.click(); a.click(); });
+    const q1 = await cfInfo(page);
+    check("unsaved: a tab asks once, with the kit's question", kitQ(q1) && (await confirms()) === 1, q1);
+    await no(page);
+    check("unsaved: Stay on a tab keeps the text, the focus and the address", (await page.inputValue("#t-title")) === "Zz typed" && (await page.evaluate(() => document.activeElement && document.activeElement.id)) === "t-title" && (await page.evaluate(() => location.hash)) === "#/my");
+    // the wordmark, a tool in the burger, a section in the burger, Lock: each asks once; Stay stays
+    for (const [name, how] of [["the wordmark", async () => tap("header.kit-head .kit-brand")],
+      ["a tool in the burger", async () => { await tap("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu"); await tap('#kit-menu [data-kit-key^="tool:"]'); }],
+      ["a section in the burger", async () => { await tap("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu"); await tap('#kit-menu [data-kit-key="sec:1"]'); }],
+      ["Lock", async () => tap("header.kit-head [data-part=lock]")]]) {
+      await how();
+      const q = await cfInfo(page);
+      check("unsaved: " + name + " asks once", kitQ(q), q);
+      await no(page);
+      check("unsaved: Stay on " + name + " keeps the text and the place", (await page.inputValue("#t-title")) === "Zz typed" && (await page.evaluate(() => location.hash)) === "#/my" && (await gates(page)).length === 0);
+    }
+    // opening another task asks too
+    await page.evaluate(() => { openTask(tasksHere().find((t) => t.task_id !== S.panel.task.task_id).task_id); });
+    check("unsaved: opening another task asks once", kitQ(await cfInfo(page)));
+    await no(page);
+    check("unsaved: Stay keeps the task being typed in", (await page.inputValue("#t-title")) === "Zz typed");
+    // Leave on a section: the typing is dropped, the panel closes, the section shows; nothing is saved
+    await tap("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu"); await tap('#kit-menu [data-kit-key="sec:1"]');
+    await cfInfo(page); await yes(page);
+    await page.waitForFunction(() => location.hash === "#/team");
+    await page.waitForTimeout(100);
+    check("unsaved: Leave on a section goes there and drops the typing", !(await page.$("#task-panel")) && callsOf("save").length === 0 && (await confirms()) === 0);
+    check("unsaved: after Leave nothing is dirty", (await unloadPrevented()) === false);
+    // Leave on a tab
+    await go(page, "#/my");
+    await open(); await page.fill("#t-title", "Zz typed");
+    await tap("#tab-done"); await cfInfo(page); await yes(page);
+    await page.waitForFunction(() => location.hash === "#/done");
+    await page.waitForTimeout(100);
+    check("unsaved: Leave on a tab goes there and drops the typing", !(await page.$("#task-panel")) && (await unloadPrevented()) === false && (await confirms()) === 0);
+    // the browser's Back: Stay keeps address and history; Leave goes back where Back would have gone, in one Back
+    await go(page, "#/my");
+    await open(); await page.fill("#t-title", "Zz typed"); await page.waitForTimeout(50);
+    const before = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    await page.goBack().catch(() => {});
+    check("unsaved: Back asks once", kitQ(await cfInfo(page)));
+    await no(page); await page.waitForTimeout(100);
+    const afterStay = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    check("unsaved: Stay on Back keeps the address, the history and the text", afterStay.hash === before.hash && afterStay.len === before.len && (await page.inputValue("#t-title")) === "Zz typed", { before, afterStay });
+    await page.goBack().catch(() => {});
+    await cfInfo(page); await yes(page);
+    await page.waitForFunction(() => location.hash === "#/done");
+    await page.waitForTimeout(150);
+    check("unsaved: Leave on Back goes where one Back would have gone and drops the typing", !(await page.$("#task-panel")) && (await confirms()) === 0 && (await unloadPrevented()) === false);
+    // after a save nothing asks; after a failed save it still asks
+    await go(page, "#/my");
+    await open(); await page.fill("#t-title", "Zz failed save");
+    mock.failNext = "save";
+    await page.click("#panel-save");
+    await page.waitForSelector("#panel-err:not([hidden])");
+    check("unsaved: after a failed save it is still dirty", (await unloadPrevented()) === true);
+    await tap("#tab-team");
+    check("unsaved: after a failed save a tab still asks", kitQ(await cfInfo(page)));
+    await no(page);
+    await page.click("#panel-save");
+    await page.waitForSelector("#task-panel", { state: "detached" });
+    check("unsaved: after a save nothing is dirty", (await unloadPrevented()) === false);
+    await tap("#tab-team"); await page.waitForTimeout(150);
+    check("unsaved: after a save a tab goes at once", (await confirms()) === 0 && (await page.evaluate(() => location.hash)) === "#/team");
+    // Leave on Lock: locked, nothing saved
+    await go(page, "#/my");
+    await open(); await page.fill("#t-title", "Zz typed");
+    const saves = callsOf("save").length;
+    await tap("header.kit-head [data-part=lock]"); await cfInfo(page); await yes(page);
+    await handedOver(page);
+    check("unsaved: Leave on Lock locks and saves nothing", callsOf("save").length === saves && (await unloadPrevented()) === false);
+    check("unsaved: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
 
