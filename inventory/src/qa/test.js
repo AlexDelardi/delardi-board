@@ -698,7 +698,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const bl = await page.$$eval("#pc-buyer-list li", (ns) => ns.map((n) => ({ t: n.textContent.replace(/[\s\u00a0\u202f]+/g, " ").trim(), cls: n.className,
       client: n.querySelector("a.b-client") && n.querySelector("a.b-client").getAttribute("href"), ticket: n.querySelector("a.ev-ticket") && n.querySelector("a.ev-ticket").getAttribute("href") })));
     check("buyers: a section with the count across the design", /Sold 7 times/.test(norm(await page.textContent("#pc-buyers"))) && /this design, all colours/.test(norm(await page.textContent("#pc-buyers"))), norm(await page.textContent("#pc-buyers")));
-    check("buyers: five shown first, newest first, the return on its own line", bl.length === 5 && /Return/.test(bl[0].t) && /Test Client One/.test(bl[1].t) && /Test Owner Family/.test(bl[2].t), JSON.stringify(bl.map((x) => x.t)));
+    check("buyers: five shown first, newest first, the return on its own line", bl.length === 5 && /Return/.test(bl[0].t) && /Zz Test Client One/.test(bl[1].t) && /Zz Test Owner Family/.test(bl[2].t), JSON.stringify(bl.map((x) => x.t)));
     check("buyers: the client opens in CRM, the ticket in the Registry", bl[1].client === "../crm/#CL-T-1" && bl[1].ticket === "../registry/#/ticket/40000000-0000-4000-8000-000000000001", JSON.stringify(bl[1]));
     check("buyers: the line for this very piece is marked, with size, serial and seller", /mine/.test(bl[1].cls) && /This piece/.test(bl[1].t) && /size 54/.test(bl[1].t) && bl[1].t.includes(sp.serial) && /Seller A\./.test(bl[1].t), bl[1].t);
     check("buyers: a related party and a quantity are marked", /Related party/.test(bl[2].t) && /2 pcs/.test(bl[2].t), bl[2].t);
@@ -1049,7 +1049,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("hold: without crm the client reference is shown", hold.includes("DLD-9001") && !hold.includes("Соколова") && /1 Dec 2026/.test(hold), hold);
     await openId(t.page, pieceOf("sold").piece_id);
     const bx = norm(await t.page.textContent("#pc-buyers"));
-    check("buyers: without crm only the count, no names", /Sold 7 times/.test(bx) && !/Test Client One/.test(bx) && !(await t.page.$("#pc-buyer-list")), bx);
+    check("buyers: without crm only the count, no names", /Sold 7 times/.test(bx) && !/Zz Test Client One/.test(bx) && !(await t.page.$("#pc-buyer-list")), bx);
     await t.ctx.close();
     // manage, no crm: buttons yes, reference
     t = await setup(browser, { width: 1024, height: 768 }, { pass: "nocrm" });
@@ -1062,7 +1062,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await settled(t.page);
     await openId(t.page, rsv.piece_id);
     const h2 = norm(await t.page.textContent("#pc-hold"));
-    check("hold: with crm the client name is shown", h2.includes("Соколова Мария Андреевна") && /1 Dec 2026/.test(h2), h2);
+    check("hold: with crm the client name is shown", h2.includes("Zz Соколова Мария Андреевна") && /1 Dec 2026/.test(h2), h2);
     check("rights: a reserved piece offers Back in stock only", (await actionLabels(t.page)).join() === "Back in stock", (await actionLabels(t.page)).join());
     await openId(t.page, pieceOf("in_stock").piece_id);
     check("rights: an in-stock piece offers Reserve / Book out / Damaged", (await actionLabels(t.page)).join() === "Reserve,Book out,Damaged", (await actionLabels(t.page)).join());
@@ -1118,7 +1118,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.waitForFunction(() => !document.querySelector("#pc-form") && /Reserved/.test(document.querySelector("#piece-panel .pc-state .tag").textContent));
     const sc = setCalls().pop();
     check("reserve: set_state carries state, client and until", sc.state === "reserved" && sc.client_id === "DLD-9001" && sc.until === "2026-12-24" && sc.piece_id === piece.piece_id, JSON.stringify(sc));
-    check("reserve: the panel redraws from the answer (client name, until)", /Соколова Мария Андреевна/.test(norm(await page.textContent("#pc-hold"))) &&
+    check("reserve: the panel redraws from the answer (client name, until)", /Zz Соколова Мария Андреевна/.test(norm(await page.textContent("#pc-hold"))) &&
       /24 Dec 2026/.test(norm(await page.textContent("#pc-hold"))) && (await actionLabels(page)).join() === "Back in stock");
     check("reserve: the history gained a Reserved event with the actor", /In stock → Reserved/.test(norm(await page.textContent("#pc-history li"))) &&
       /Stock Manager/.test(norm(await page.textContent("#pc-history li"))));
@@ -1139,12 +1139,12 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("back in stock: the panel is In stock again, the note went along", setCalls().pop().note === "Client declined" && (await actionLabels(page)).join() === "Reserve,Book out,Damaged");
     // Book out with a note, no client, no date
     await page.click('#pc-actions button[data-act="booked_out"]');
-    await page.fill("#pf-note", "Showing to Invented Client Two");
+    await page.fill("#pf-note", "Showing to Zz Invented Client Two");
     await page.click("#pf-submit");
     await yes(page);
     await page.waitForFunction(() => /Booked out/.test(document.querySelector("#piece-panel .pc-state .tag").textContent));
     const bc = setCalls().pop();
-    check("book out: client and until are empty, the note is sent", bc.state === "booked_out" && !bc.client_id && !bc.until && bc.note === "Showing to Invented Client Two", JSON.stringify(bc));
+    check("book out: client and until are empty, the note is sent", bc.state === "booked_out" && !bc.client_id && !bc.until && bc.note === "Showing to Zz Invented Client Two", JSON.stringify(bc));
     // 409: an unknown client from the database
     await page.click('#pc-actions button[data-act="in_stock"]');
     await page.click("#pf-submit"); await yes(page);

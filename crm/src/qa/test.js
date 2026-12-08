@@ -824,7 +824,7 @@ async function unsavedMoreSuite(browser, size, touch) {
     await page.click("#addwrap button[type=submit]");
     check("add: the name is asked for", (await page.textContent("#addwrap .form-err")).includes("Write the client's name."));
     // a number already on file is caught while it is typed
-    await page.fill("#add-name", "Новый Клиент Тестовый");
+    await page.fill("#add-name", "Zz-Новый Клиент Тестовый");
     await page.fill("#add-phone", "+998 90 123 00 00");
     await page.waitForSelector("#addwrap .add-dup");
     check("add: a number already on file is flagged as it is typed",
@@ -846,18 +846,18 @@ async function unsavedMoreSuite(browser, size, touch) {
     await page.click("#addwrap button[type=submit]");
     await page.waitForSelector("#addwrap", { state: "detached" });
     const sent = calls.find((c) => c.action === "client_add");
-    check("add: sent as typed", sent && sent.name === "Новый Клиент Тестовый" && sent.gender === "F" && sent.dob === "1988-03-14"
+    check("add: sent as typed", sent && sent.name === "Zz-Новый Клиент Тестовый" && sent.gender === "F" && sent.dob === "1988-03-14"
       && sent.owner === "Zz Rep B." && sent.how_met === "Walk-in" && sent.note === "Came in with a friend", JSON.stringify(sent));
     await drawerIdle(page);
     const newId = await page.evaluate(() => location.hash.slice(1));
     check("add: the new card opens", /^PRS-\d+$/.test(newId), newId);
     const c2 = (await page.textContent("#drawer .drawer-head")) + " " + (await page.textContent("#drawer .drawer-body"));
     check("add: the card opens where the rest is filled in", (await page.getAttribute("#drawer", "data-tab")) === "overview");
-    check("add: the card shows what was typed", c2.includes("Новый Клиент Тестовый") && c2.includes("+998 93 555 11 22") && c2.includes("Zz Rep B."), c2.slice(0, 200));
+    check("add: the card shows what was typed", c2.includes("Zz-Новый Клиент Тестовый") && c2.includes("+998 93 555 11 22") && c2.includes("Zz Rep B."), c2.slice(0, 200));
     check("add: the card says the team put it on file", c2.includes("Added by the team") && c2.includes("Walk-in"), c2.slice(0, 200));
     await cardTab(page, "cleanup");
     check("add: a record added by hand has no clean-up step after it", !/confirm|checked|Set aside/i.test(await page.textContent("#drawer .review"))
-      && (await page.textContent("#drawer table.compare")).includes("Новый Клиент Тестовый"), await page.textContent("#drawer .review"));
+      && (await page.textContent("#drawer table.compare")).includes("Zz-Новый Клиент Тестовый"), await page.textContent("#drawer .review"));
     await cardTab(page, "history");
     check("add: the history says it was added by hand", (await page.textContent("#drawer .events")).includes("Added to the file by hand"));
     await page.keyboard.press("Escape");
@@ -866,7 +866,7 @@ async function unsavedMoreSuite(browser, size, touch) {
     await settled(page);
     check("add: the shortcut lists what the team typed in", mock.last ? true : true);
     const rows = await page.$$eval("table.clients tbody tr", (rs) => rs.map((r) => r.textContent).join(" | "));
-    check("add: the new record is in that list, marked as added by the team", rows.includes("Новый Клиент Тестовый") && rows.includes("Added by the team"), rows.slice(0, 200));
+    check("add: the new record is in that list, marked as added by the team", rows.includes("Zz-Новый Клиент Тестовый") && rows.includes("Added by the team"), rows.slice(0, 200));
     check("add: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }

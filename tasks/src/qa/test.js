@@ -138,7 +138,7 @@ async function shot(page, name, full) {
     check("gate: the tracker opens on My tasks", (await page.textContent("h1.title")) === "My tasks" && (await page.getAttribute("#tab-my", "aria-current")) === "page");
     check("gate: the bar is the kit's, one per page", await page.evaluate(() => document.querySelectorAll("header.kit-head.kit-bar").length === 1));
     check("gate: 1024 px — wordmark, rule, full name, person, Lock, burger", (await barParts(page)) === "brand,rule,title,person,lock,burger", await barParts(page));
-    check("gate: the header names the tool (full name at 1024 px) and the person", (await barTitle(page)) === "Task Manager" && (await page.textContent("header.kit-head [data-part=person]")) === "Tessa Boss");
+    check("gate: the header names the tool (full name at 1024 px) and the person", (await barTitle(page)) === "Task Manager" && (await page.textContent("header.kit-head [data-part=person]")) === "Zz Tessa Boss");
     check("gate: no Tools drop-down button and no EN/RU in the bar", !(await page.$(".kit-head [data-kit-menu]")) && !(await page.$(".kit-head .kit-tool-wrap")) && !(await page.$(".kit-head .kit-lang")));
     check("gate: the tab title and the nav are the full name", await page.title() === "Delardi Task Manager" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Task Manager");
     await openMenu(page);
@@ -182,12 +182,12 @@ async function shot(page, name, full) {
     const groups = await page.$$eval("ul.tasks[data-group]", (us) => us.map((u) => [u.getAttribute("data-group"), u.children.length]));
     check("my: tasks fall into overdue, today, this week, later and no date", JSON.stringify(groups) === JSON.stringify([["overdue", 1], ["today", 1], ["week", 2], ["later", 1], ["none", 1]]), groups);
     check("my: a task I help with is mine too, and names its owner", (await titles(page, "ul[data-group=week]")).includes("Collect the repaired bracelet")
-      && (await page.textContent("ul[data-group=week] .task:has-text('Collect the repaired') .who")) === "Lena Lead + Rita Rep");
+      && (await page.textContent("ul[data-group=week] .task:has-text('Collect the repaired') .who")) === "Zz Lena Lead + Zz Rita Rep");
     check("my: done tasks and other people's are not listed", !(await titles(page, "#screen-my")).some((t) => /Old finished|Count the showcase|VIP evening/.test(t)));
     check("my: the tab counts my open tasks", (await page.textContent("#tab-my .count")) === "6");
     const row = "ul[data-group=overdue] .task";
     const meta = await page.textContent(row + " .task-meta");
-    check("my: an overdue task shows its scope, priority, due day, checklist progress, comments and client", /CRM/.test(meta) && /High/.test(meta) && /due/.test(meta) && /1 of 2/.test(meta) && /1 comment/.test(meta) && /Amira Stone/.test(meta), meta);
+    check("my: an overdue task shows its scope, priority, due day, checklist progress, comments and client", /CRM/.test(meta) && /High/.test(meta) && /due/.test(meta) && /1 of 2/.test(meta) && /1 comment/.test(meta) && /Zz Amira Stone/.test(meta), meta);
     const paint = await page.evaluate(() => { const c = (n) => getComputedStyle(n); const row = document.querySelector("ul[data-group=today] .task"), late = document.querySelector("ul[data-group=overdue] .task");
       return { page: c(document.body).backgroundColor, card: c(row).backgroundColor, edge: c(row).borderLeftColor, late: c(late).borderLeftColor, gap: parseFloat(c(row.parentElement).rowGap) }; });
     check("my: tasks are white cards on a tinted page, set apart from each other", paint.page === "rgb(238, 241, 247)" && paint.card === "rgb(255, 255, 255)" && paint.gap >= 8, paint);
@@ -213,9 +213,9 @@ async function shot(page, name, full) {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "rep" });
     await page.click("#new-task");
     await page.waitForSelector("#task-form");
-    check("new: the panel opens on an empty form, mine by default", (await page.inputValue("#t-title")) === "" && (await page.inputValue("#t-owner")) === "Rita Rep");
+    check("new: the panel opens on an empty form, mine by default", (await page.inputValue("#t-title")) === "" && (await page.inputValue("#t-owner")) === "Zz Rita Rep");
     check("new: the scopes are the floor's five", JSON.stringify(await page.$$eval("#t-scope option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["Operations", "CRM", "Brand", "Aftersales", "Sales"]));
-    check("new: without the manage right the owner list is me alone", JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["Rita Rep"]));
+    check("new: without the manage right the owner list is me alone", JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["Zz Rita Rep"]));
     check("new: no sensitive box and no archive on the floor", !(await page.$("#t-sensitive")) && !(await page.$("#panel-archive")));
     await page.click("#panel-save");
     check("new: a task needs a title", (await page.textContent("#panel-err")) === "Give the task a title." && callsOf("save").length === 0);
@@ -231,12 +231,12 @@ async function shot(page, name, full) {
     await page.waitForSelector("#t-found .found-pick");
     check("new: client search offers the matches", (await page.$$eval("#t-found .found-pick", (b) => b.length)) === 2);
     await page.click("#t-found .found-pick >> nth=0");
-    check("new: a picked client becomes a chip linking to the CRM card", (await page.getAttribute(".chips .chip a", "href")) === "../crm/#ZZC-0001" && (await page.textContent(".chips .chip a")) === "Amira Stone");
+    check("new: a picked client becomes a chip linking to the CRM card", (await page.getAttribute(".chips .chip a", "href")) === "../crm/#ZZC-0001" && (await page.textContent(".chips .chip a")) === "Zz Amira Stone");
     await page.fill("#t-piece", "ZZ-REF-1");
     await page.click("#panel-save");
     await page.waitForSelector("#task-panel", { state: "detached" });
     const sent = callsOf("save")[0].task;
-    check("new: one save carries the whole task", sent.title === "Wrap the anniversary gift" && sent.scope_id === 5 && sent.owner === "Rita Rep" && sent.due_on === mock.day(1) && sent.priority === "high" && sent.status === "todo"
+    check("new: one save carries the whole task", sent.title === "Wrap the anniversary gift" && sent.scope_id === 5 && sent.owner === "Zz Rita Rep" && sent.due_on === mock.day(1) && sent.priority === "high" && sent.status === "todo"
       && sent.notes === "Gold ribbon" && sent.piece_ref === "ZZ-REF-1" && JSON.stringify(sent.clients) === '["ZZC-0001"]' && sent.checklist.length === 2 && !("task_id" in sent) && !("sensitive" in sent), sent);
     check("new: the task is in my list, under this week", (await toastText(page)) === "Task added." && (await titles(page, "ul[data-group=week]")).includes("Wrap the anniversary gift"));
     // leaving a changed form asks first
@@ -271,25 +271,25 @@ async function shot(page, name, full) {
     await page.fill("#t-comment", "Called, no answer");
     await page.click("#t-comment-send");
     await page.waitForFunction(() => document.querySelectorAll(".comment-list .comment").length === 2);
-    check("edit: a comment is added with its author", /Rita Rep/.test(await page.textContent(".comment-list .comment >> nth=1")) && (await page.inputValue("#t-comment")) === "");
+    check("edit: a comment is added with its author", /Zz Rita Rep/.test(await page.textContent(".comment-list .comment >> nth=1")) && (await page.inputValue("#t-comment")) === "");
     // a change through Save
     await page.click("#t-status [data-v=waiting]");
-    await page.fill("#t-helper", "Nina New");
+    await page.fill("#t-helper", "Zz Nina New");
     check("edit: Save wakes on a change", !(await page.isDisabled("#panel-save")));
     await page.click("#panel-save");
     await page.waitForSelector("#task-panel", { state: "detached" });
     const sent = callsOf("save")[0].task;
-    check("edit: the save names the task and carries the form", sent.task_id === mock.tasks[0].task_id && sent.status === "waiting" && sent.helper === "Nina New" && (await toastText(page)) === "Saved.");
+    check("edit: the save names the task and carries the form", sent.task_id === mock.tasks[0].task_id && sent.status === "waiting" && sent.helper === "Zz Nina New" && (await toastText(page)) === "Saved.");
     check("edit: the row shows the new status, the tick and both comments", /Waiting/.test(await page.textContent("ul[data-group=overdue] .task-meta")) && /2 of 2/.test(await page.textContent("ul[data-group=overdue] .task-meta"))
       && /2 comments/.test(await page.textContent("ul[data-group=overdue] .task-meta")));
     // a refusal from the server is shown as said, and the form stays
     await go(page, "#/team");
     await page.click(".col[data-scope=operations] .task:has-text('Count the showcase') .task-open");
     await page.waitForSelector("#task-form");
-    check("edit: someone else's task opens with its owner shown and me as the only other choice", JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["Lena Lead", "Rita Rep"]));
-    await page.selectOption("#t-owner", "Rita Rep"); await page.click("#panel-save");
+    check("edit: someone else's task opens with its owner shown and me as the only other choice", JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["Zz Lena Lead", "Zz Rita Rep"]));
+    await page.selectOption("#t-owner", "Zz Rita Rep"); await page.click("#panel-save");
     await page.waitForSelector("#task-panel", { state: "detached" });
-    check("edit: anyone may take a task for themselves", mock.tasks.find((t) => t.title === "Count the showcase stock").owner === "Rita Rep");
+    check("edit: anyone may take a task for themselves", mock.tasks.find((t) => t.title === "Count the showcase stock").owner === "Zz Rita Rep");
     // piece link
     await go(page, "#/my");
     await page.click(".task:has-text('Send the watch quote') .task-open"); await page.waitForSelector("#task-form");
@@ -309,7 +309,7 @@ async function shot(page, name, full) {
       === JSON.stringify([["operations", 2], ["crm", 1], ["brand", 1], ["aftersales", 2], ["sales", 2]]));
     check("team: the columns sit side by side on a desktop", await page.evaluate(() => { const c = [...document.querySelectorAll(".col")].map((x) => x.getBoundingClientRect()); return c.every((r, i) => i === 0 || (Math.abs(r.top - c[0].top) < 2 && r.left > c[i - 1].left)); }));
     check("team: done tasks are not on the board", !(await titles(page, "#cols")).includes("Old finished floor task"));
-    await page.selectOption("#f-owner", "Rita Rep");
+    await page.selectOption("#f-owner", "Zz Rita Rep");
     check("team: the owner filter includes tasks she helps with", (await titles(page, "#cols")).length === 6 && (await titles(page, "#cols")).includes("Collect the repaired bracelet"));
     await page.selectOption("#f-status", "waiting");
     check("team: the status filter narrows it", JSON.stringify(await titles(page, "#cols")) === JSON.stringify(["Collect the repaired bracelet"]));
@@ -323,10 +323,10 @@ async function shot(page, name, full) {
     await page.fill("#f-q", "");
     // a manager gives a task to someone else, and archives
     await page.click("#new-task"); await page.waitForSelector("#task-form");
-    check("manager: the owner list is everyone on the floor, and nobody", JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["", "Lena Lead", "Nina New", "Rita Rep", "Tessa Boss"]));
-    await page.fill("#t-title", "Unpack the delivery"); await page.selectOption("#t-owner", "Nina New"); await page.click("#panel-save");
+    check("manager: the owner list is everyone on the floor, and nobody", JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["", "Zz Lena Lead", "Zz Nina New", "Zz Rita Rep", "Zz Tessa Boss"]));
+    await page.fill("#t-title", "Unpack the delivery"); await page.selectOption("#t-owner", "Zz Nina New"); await page.click("#panel-save");
     await page.waitForSelector("#task-panel", { state: "detached" });
-    check("manager: a task given to someone else lands on the team board, not in my list", mock.tasks.some((t) => t.title === "Unpack the delivery" && t.owner === "Nina New") && (await titles(page, "#cols")).includes("Unpack the delivery"));
+    check("manager: a task given to someone else lands on the team board, not in my list", mock.tasks.some((t) => t.title === "Unpack the delivery" && t.owner === "Zz Nina New") && (await titles(page, "#cols")).includes("Unpack the delivery"));
     await page.click(".task:has-text('Unpack the delivery') .task-open"); await page.waitForSelector("#panel-archive");
     await page.click("#panel-archive");
     const ai = await cfInfo(page);
@@ -380,10 +380,10 @@ async function shot(page, name, full) {
     await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err") || document.querySelector("#toast").textContent.includes("wrong"));
     check("drag: a failed move leaves the card where it was", (await colTitles("brand")).includes("Learn the new collection") && !(await colTitles("crm")).includes("Learn the new collection"));
     // filters stay on after a move
-    await page.selectOption("#f-owner", "Rita Rep");
+    await page.selectOption("#f-owner", "Zz Rita Rep");
     await card("Check the strap order").dragTo(col("crm"));
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Moved to CRM.");
-    check("drag: the filters stay as they were after a move", (await page.inputValue("#f-owner")) === "Rita Rep" && (await colTitles("crm")).includes("Check the strap order") && !(await titles(page, "#cols")).includes("Count the showcase stock"));
+    check("drag: the filters stay as they were after a move", (await page.inputValue("#f-owner")) === "Zz Rita Rep" && (await colTitles("crm")).includes("Check the strap order") && !(await titles(page, "#cols")).includes("Count the showcase stock"));
     // opening a card by click still works
     await card("Check the strap order").locator(".task-open").click(); await page.waitForSelector("#task-form");
     check("drag: a click still opens the card, on its new scope", (await page.inputValue("#t-scope")) === "2");
@@ -426,7 +426,7 @@ async function shot(page, name, full) {
     check("ribbons: Backoffice has its four scopes", JSON.stringify(await page.$$eval(".col-title", (hs) => hs.map((h) => h.firstChild.textContent))) === JSON.stringify(["Marketing", "Retail", "Operations", "Company Steering"]));
     check("ribbons: a sensitive task is marked for those who may see it", /Sensitive/.test(await page.textContent(".task:has-text('Owner salary review') .task-meta")));
     await page.click("#new-task"); await page.waitForSelector("#task-form");
-    check("ribbons: a new Backoffice task offers the sensitive box and Backoffice people", !!(await page.$("#t-sensitive")) && JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["", "Boris Back", "Tessa Boss"]));
+    check("ribbons: a new Backoffice task offers the sensitive box and Backoffice people", !!(await page.$("#t-sensitive")) && JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["", "Zz Boris Back", "Zz Tessa Boss"]));
     await page.fill("#t-title", "Private thing"); await page.check("#t-sensitive"); await page.click("#panel-save");
     await page.waitForSelector("#task-panel", { state: "detached" });
     check("ribbons: sensitive goes with the save", callsOf("save")[0].task.sensitive === true && callsOf("save")[0].task.scope_id === 11);
@@ -508,7 +508,7 @@ async function shot(page, name, full) {
         check(label + ": the ribbon switch sits under the tabs, across the width", await page.$eval("#ribbon-bar .ribbon-switch", (n) => n.getBoundingClientRect().width > window.innerWidth * 0.8));
         await openMenu(page);
         check(label + ": the menu holds the person, the tools, the sections, the language and the lock", !!(await page.$("#kit-menu [data-part=tools]")) && !!(await page.$("#kit-menu [data-part=sections]")) && !!(await page.$("#kit-menu .kit-lang")) &&
-          /Tessa Boss/.test(await page.textContent("#kit-menu [data-part=person]")) && /Lock/.test(await page.textContent("#kit-menu [data-part=lock]")));
+          /Zz Tessa Boss/.test(await page.textContent("#kit-menu [data-part=person]")) && /Lock/.test(await page.textContent("#kit-menu [data-part=lock]")));
         await page.waitForFunction(() => Math.round(document.querySelector("#kit-menu .kit-shell-panel").getBoundingClientRect().right) === window.innerWidth);
         check(label + ": the menu is a panel from the right edge and the header keeps its height", await page.$eval("#kit-menu .kit-shell-panel", (m) => { const r = m.getBoundingClientRect(); return r.left >= window.innerWidth * 0.1 && r.top === 0 && Math.round(r.bottom) === window.innerHeight; })
           && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56);
@@ -621,7 +621,7 @@ async function shot(page, name, full) {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { pass: "lead" });
     await go(page, "#/team");
     await page.click("#new-task"); await page.waitForSelector("#task-form");
-    await page.fill("#t-title", "Zz archive probe"); await page.selectOption("#t-owner", "Nina New"); await page.click("#panel-save");
+    await page.fill("#t-title", "Zz archive probe"); await page.selectOption("#t-owner", "Zz Nina New"); await page.click("#panel-save");
     await page.waitForSelector("#task-panel", { state: "detached" });
     await page.click(".task:has-text('Zz archive probe') .task-open"); await page.waitForSelector("#panel-archive");
     await page.click("#panel-archive");

@@ -113,7 +113,7 @@ const photoKind = (b64) => {
   return null;
 };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CLIENTS = { "DLD-9001": "Соколова Мария Андреевна", "DLD-9002": "Invented Client Two" };
+const CLIENTS = { "DLD-9001": "Zz Соколова Мария Андреевна", "DLD-9002": "Zz Invented Client Two" };
 
 const BRANDS = ["Zz Atelier", "Zz Jeweller", "Zz Watchmaker"];
 const CATS = ["ring", "watch", "necklace", "earrings", "bracelet", "strap", "clasp", "bracelet_element", "cufflinks"];
@@ -339,10 +339,10 @@ function buyersFor(p) {
   const sold = pieces.find((x) => x.state === "sold");
   if (!sold || p.article !== sold.article) return [];
   return [
-    { id: 9, sold_at: "2026-10-10", client_id: "CL-T-1", client_name: "Test Client One", related_party: false, seller: "Seller A.", size: "54", serial: sold.serial, qty: -1, net_uzs: -15000000, ticket_id: "40000000-0000-4000-8000-000000000002", ticket_no: "T-201", refund: true },
-    { id: 8, sold_at: "2026-10-03", client_id: "CL-T-1", client_name: "Test Client One", related_party: false, seller: "Seller A.", size: "54", serial: sold.serial, qty: 1, net_uzs: 15000000, ticket_id: "40000000-0000-4000-8000-000000000001", ticket_no: "T-200", refund: false },
-    { id: 7, sold_at: "2026-02-14", client_id: "CL-T-2", client_name: "Test Owner Family", related_party: true, seller: null, size: null, serial: null, qty: 2, net_uzs: 28000000, ticket_id: null, ticket_no: null, refund: false },
-    ...[6, 5, 4, 3].map((k) => ({ id: k, sold_at: `2025-0${k}-01`, client_id: "CL-OLD-" + k, client_name: "Older Client " + k, related_party: false, seller: "Seller B.", size: null, serial: null, qty: 1, net_uzs: 14000000, ticket_id: null, ticket_no: null, refund: false })),
+    { id: 9, sold_at: "2026-10-10", client_id: "CL-T-1", client_name: "Zz Test Client One", related_party: false, seller: "Seller A.", size: "54", serial: sold.serial, qty: -1, net_uzs: -15000000, ticket_id: "40000000-0000-4000-8000-000000000002", ticket_no: "T-201", refund: true },
+    { id: 8, sold_at: "2026-10-03", client_id: "CL-T-1", client_name: "Zz Test Client One", related_party: false, seller: "Seller A.", size: "54", serial: sold.serial, qty: 1, net_uzs: 15000000, ticket_id: "40000000-0000-4000-8000-000000000001", ticket_no: "T-200", refund: false },
+    { id: 7, sold_at: "2026-02-14", client_id: "CL-T-2", client_name: "Zz Test Owner Family", related_party: true, seller: null, size: null, serial: null, qty: 2, net_uzs: 28000000, ticket_id: null, ticket_no: null, refund: false },
+    ...[6, 5, 4, 3].map((k) => ({ id: k, sold_at: `2025-0${k}-01`, client_id: "CL-OLD-" + k, client_name: "Zz Older Client " + k, related_party: false, seller: "Seller B.", size: null, serial: null, qty: 1, net_uzs: 14000000, ticket_id: null, ticket_no: null, refund: false })),
   ];
 }
 // colour: the code of the variant; design: the article of the model; null for every other field

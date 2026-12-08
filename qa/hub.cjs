@@ -14,7 +14,7 @@ const REP = Object.assign({}, ALL, { stock: false, perf: false, access: false, c
 const TYPES = { ".html": "text/html", ".webp": "image/webp", ".svg": "image/svg+xml", ".js": "text/javascript", ".css": "text/css" };
 
 function world() {
-  return { codes: { boss: "Tessa Boss", rep: "Rita Rep" }, tools: { "Tessa Boss": Object.assign({}, ALL), "Rita Rep": Object.assign({}, REP) }, sessions: {}, calls: [], toolCalls: [],
+  return { codes: { boss: "Zz Tessa Boss", rep: "Zz Rita Rep" }, tools: { "Zz Tessa Boss": Object.assign({}, ALL), "Zz Rita Rep": Object.assign({}, REP) }, sessions: {}, calls: [], toolCalls: [],
     hubDown: false, news: null, registry: null, seen: [], seenStatus: 200, seenFirstStatus: 0, seenDelay: 0, toolStatus: 401, toolDelay: 0, n: 0, touchStatus: 0, unread: 0, deviceBack: null };
 }
 function hub(w, body) {
@@ -138,14 +138,14 @@ const dir = (id) => DIR[id] || id;
     await signIn(page, "rep");
     await page.waitForSelector("#tools:not([hidden])");
     check("signed in: the cards, greyed where there is no access, and no Access card", (await shown(page)) === "registry inventory:off crm catalogue tasks performance:off", await shown(page));
-    check("signed in: name and Lock in the header, the sign-in card gone", (await page.textContent(WHO)) === "Rita Rep" && await vis(page, LOCK) && !(await vis(page, "#signin")));
+    check("signed in: name and Lock in the header, the sign-in card gone", (await page.textContent(WHO)) === "Zz Rita Rep" && await vis(page, LOCK) && !(await vis(page, "#signin")));
     check("signed in: each card says whether it opens", (await page.textContent('.tool[data-tool="registry"] .status-text')) === "You have access" && (await page.textContent('.tool[data-tool="inventory"] .status-text')) === "No access"
       && (await page.getAttribute('.tool[data-tool="inventory"]', "aria-disabled")) === "true" && (await page.getAttribute('.tool[data-tool="registry"]', "aria-disabled")) === null);
     const st = JSON.parse(await stored(page));
-    check("signed in: the session is kept for every tab, and the passcode nowhere", /^tok/.test(st.token) && st.name === "Rita Rep" && st.tools.sales === true
+    check("signed in: the session is kept for every tab, and the passcode nowhere", /^tok/.test(st.token) && st.name === "Zz Rita Rep" && st.tools.sales === true
       && !(await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + document.documentElement.outerHTML)).includes('"rep"') && (await page.inputValue("#pass")) === "");
     await page.click('.tool[data-tool="inventory"]', { force: true });
-    check("greyed card: says why and goes nowhere", (await page.textContent("#notice")) === "You do not have access to this tool. Ask Alex." && page.url().startsWith(BASE + "?") || page.url() === BASE, page.url());
+    check("greyed card: says why and goes nowhere", (await page.textContent("#notice")) === "You do not have access to this tool. Ask the administrator." && page.url().startsWith(BASE + "?") || page.url() === BASE, page.url());
     check("greyed card: still on the home page", new URL(page.url()).pathname === "/delardi-board/");
     await page.click(LOCK);
     await page.waitForSelector("#signin:not([hidden])");
@@ -167,11 +167,11 @@ const dir = (id) => DIR[id] || id;
     check("coming back signed in: the cards at once, and the server is asked who and what", (await shown(page)).startsWith("registry inventory:off") && !(await vis(page, "#signin")));
     await page.waitForTimeout(150);
     check("coming back: one question to the server", w.calls.filter((c) => c.action === "me").length === 1, w.calls);
-    w.tools["Rita Rep"].crm = false;
+    w.tools["Zz Rita Rep"].crm = false;
     await page.reload(); await page.waitForSelector("#tools:not([hidden])");
     await page.waitForFunction(() => document.querySelector('.tool[data-tool="crm"]').classList.contains("off"));
     check("a right taken away greys its card on the next visit", JSON.parse(await stored(page)).tools.crm === false);
-    delete w.tools["Rita Rep"];
+    delete w.tools["Zz Rita Rep"];
     await page.reload(); await page.waitForSelector("#signin:not([hidden])");
     check("switched off meanwhile: signed out and told", (await stored(page)) === null && /session has ended/.test(await page.textContent("#notice")));
     await ctx.close();
@@ -185,7 +185,7 @@ const dir = (id) => DIR[id] || id;
     const w3 = world();
     ({ ctx, page } = await open(browser, w3, "?denied=stock", { seed: seed(w3, "rep") }));
     await page.waitForSelector("#tools:not([hidden])");
-    check("sent back from a tool without access: told, still signed in, address tidied", (await page.textContent("#notice")) === "You do not have access to this tool. Ask Alex." && (await stored(page)) !== null && !page.url().includes("denied"), page.url());
+    check("sent back from a tool without access: told, still signed in, address tidied", (await page.textContent("#notice")) === "You do not have access to this tool. Ask the administrator." && (await stored(page)) !== null && !page.url().includes("denied"), page.url());
     await ctx.close();
   });
 
@@ -291,7 +291,7 @@ const dir = (id) => DIR[id] || id;
       const reg = JSON.parse(fs.readFileSync(path.join(ROOT, "ui/registry.json"), "utf8"));
       const extra = Object.assign({}, reg[2], { id: "zzextra", aliases: [], art: "crm.webp", name: { en: "Zz Extra", ru: "Зз Экстра" }, short: { en: "Zz Extra", ru: "Зз Экстра" }, desc: { en: "Zz desc", ru: "Зз описание" } });
       w.registry = reg.slice(0, 7).concat([extra]);
-      w.tools["Tessa Boss"].zzextra = true;
+      w.tools["Zz Tessa Boss"].zzextra = true;
       const { ctx, page } = await open(browser, w, "");
       await page.waitForSelector("#signin:not([hidden])");
       await signIn(page, "boss");
@@ -559,7 +559,7 @@ const dir = (id) => DIR[id] || id;
     await page.click('.kit-head [data-part="burger"]');
     const menuLock = await page.evaluate(() => { const l = document.querySelector('#kit-menu [data-part="lock"]').getBoundingClientRect(); return { lock: l.width >= 44 && l.height >= 44, who: document.querySelector("#kit-menu .kit-p-who").textContent }; });
     await page.keyboard.press("Escape");
-    check("phone signed in: the header fits (Lock 44 px, in the menu), and the name is in the page", hdr.fits && hdr.who === "none" && hdr.signed === "Rita Rep" && hdr.signedShown && menuLock.lock && menuLock.who === "Rita Rep", [hdr, menuLock]);
+    check("phone signed in: the header fits (Lock 44 px, in the menu), and the name is in the page", hdr.fits && hdr.who === "none" && hdr.signed === "Zz Rita Rep" && hdr.signedShown && menuLock.lock && menuLock.who === "Zz Rita Rep", [hdr, menuLock]);
     await ctx.close();
     const w2 = world();
     ({ ctx, page } = await open(browser, w2, "", { seed: seed(w2, "rep", { delardi_last_active: old }) }));
@@ -573,7 +573,7 @@ const dir = (id) => DIR[id] || id;
     check("Lock in one tab locks the other", !(await vis(page, "#tools")));
     await signIn(page2, "boss"); await page2.waitForSelector("#tools:not([hidden])");
     await page.waitForSelector("#tools:not([hidden])");
-    check("signing in in one tab signs in the other", (await page.textContent(WHO)) === "Tessa Boss");
+    check("signing in in one tab signs in the other", (await page.textContent(WHO)) === "Zz Tessa Boss");
     await ctx.close();
   });
 
@@ -632,7 +632,7 @@ const dir = (id) => DIR[id] || id;
           who: p.querySelector(".kit-p-who").textContent,
           tools: [...p.querySelectorAll('[data-part="tools"] li > *')].map((n) => n.tagName + ":" + n.firstChild.textContent + (n.getAttribute("aria-current") ? ":here" : "") + (n.getAttribute("aria-disabled") ? ":off" : "")).join("|"),
           hrefs: [...p.querySelectorAll('[data-part="tools"] a')].map((a) => a.href).join("|"), current: p.querySelectorAll("[aria-current]").length }; });
-      check("home menu (" + wd + "): the person, Tools, language, What's new, Help, Lock, in that order; no This tool, no switches", m.order === "person tools lang news help lock" && m.who === "Tessa Boss", m);
+      check("home menu (" + wd + "): the person, Tools, language, What's new, Help, Lock, in that order; no This tool, no switches", m.order === "person tools lang news help lock" && m.who === "Zz Tessa Boss", m);
       check("home menu (" + wd + "): every tool is a link, in the registry order, none marked current", m.tools === REG.map((t) => "A:" + t.short.en).join("|") && m.current === 0, m.tools);
       check("home menu (" + wd + "): each tool's link is its folder beside the home page", m.hrefs === REG.map((t) => BASE + t.id + "/").join("|"), m.hrefs);
       await page.keyboard.press("Escape");
@@ -721,7 +721,7 @@ const dir = (id) => DIR[id] || id;
       await ctx.close();
       // no access to this tool: back to the home page, told, still signed in
       w = world(); w.toolStatus = 403;
-      const sd = seed(w, "boss"); w.tools["Tessa Boss"][id] = false;
+      const sd = seed(w, "boss"); w.tools["Zz Tessa Boss"][id] = false;
       ({ ctx, page } = await open(browser, w, dir(id) + "/", { seed: sd }));
       await atHome(page);
       await page.waitForSelector("#tools:not([hidden])");
@@ -759,7 +759,7 @@ const dir = (id) => DIR[id] || id;
     const w = world();
     const { ctx, page } = await open(browser, w, "registry/blank.html", { seed: seed(w, "rep") });
     await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__n = 0; window.__ok = kitHubAdopt('sales', 'sales_session', { active: () => { window.__n++; }, leaving: () => { sessionStorage.setItem('__left', 'kept'); } });" });
-    check("adopt: the tool starts on the shared session", await page.evaluate(() => window.__ok === true && JSON.parse(sessionStorage.getItem("sales_session")).name === "Rita Rep"));
+    check("adopt: the tool starts on the shared session", await page.evaluate(() => window.__ok === true && JSON.parse(sessionStorage.getItem("sales_session")).name === "Zz Rita Rep"));
     await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "delardi_last_active", newValue: String(Date.now()) })));
     check("someone using another tab counts as activity here, so this tab does not lock everyone for being idle", (await page.evaluate(() => window.__n)) === 1);
     await Promise.all([page.waitForURL((u) => u.pathname === "/delardi-board/"), page.evaluate(() => { localStorage.removeItem("delardi_session"); window.dispatchEvent(new StorageEvent("storage", { key: "delardi_session" })); })]);

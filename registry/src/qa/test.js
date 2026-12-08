@@ -742,13 +742,13 @@ async function shot(page, name) {
     await addLine(page, "2000000000031");
     await openClientPanel(page, "Соколова");
     const rows = await page.$$eval("#client-results .cl-row", (ns) => ns.map((n) => n.textContent));
-    check("client search: Соколова finds DLD-9001", rows.length === 1 && /Соколова Мария Андреевна/.test(rows[0]) && /DLD-9001/.test(rows[0]), rows.join("|"));
+    check("client search: Соколова finds DLD-9001", rows.length === 1 && /Zz Соколова Мария Андреевна/.test(rows[0]) && /DLD-9001/.test(rows[0]), rows.join("|"));
     check("client search: the search went to crm-api with the CRM token",
       mock.crm.calls.some((c) => c.action === "clients" && c.q === "Соколова" && mock.crm.sessions.has(c.token)));
     await page.click("#client-results .cl-row >> nth=0");
     await page.waitForSelector("#client-card .cc-name");
     const card = norm(await page.textContent("#client-card"));
-    check("client panel: the display name", /Соколова Мария Андреевна/.test(card), card);
+    check("client panel: the display name", /Zz Соколова Мария Андреевна/.test(card), card);
     check("client panel: the owner label", /Zz Rep A\./.test(norm(await page.textContent("#client-card .cc-owner"))), card);
     const href = await page.getAttribute("#client-card a.cc-crm", "href");
     check("client panel: 'View in CRM ↗' links to the CRM card (../crm/#DLD-9001, the CRM's deep link)", /^\.\.\/crm\/#DLD-9001$/.test(href || "") &&
@@ -776,7 +776,7 @@ async function shot(page, name) {
     await page.click("#use-client");
     await page.waitForSelector("#client-panel", { state: "detached" });
     const slot = norm(await page.textContent("#screen-sale .client-slot"));
-    check("client use: the sale shows the client", /Соколова Мария Андреевна/.test(slot) && /DLD-9001/.test(slot), slot);
+    check("client use: the sale shows the client", /Zz Соколова Мария Андреевна/.test(slot) && /DLD-9001/.test(slot), slot);
     check("client use: Walk-in is off", (await page.getAttribute("#walk-in", "aria-pressed")) === "false");
     await toPay(page, { walkIn: false });
     await addPay(page, "cash", "31 500 000");
@@ -863,15 +863,15 @@ async function shot(page, name) {
     check("add client: the CRM add-client form opens", /Add a client/.test(await page.textContent("#addwrap")));
     const owners = await page.$$eval("#add-owner option", (os) => os.map((o) => o.value));
     check("add client: the owner choice lists the CRM reps", owners.includes("Zz Rep A.") && owners.includes("Shared (store)") && !owners.includes("Zz Former 1"), owners.join(","));
-    await page.fill("#add-name", "Новикова Елена Петровна");
+    await page.fill("#add-name", "Zz Новикова Елена Петровна");
     await page.click("#addwrap form button[type=submit]");
     await page.waitForSelector("#addwrap", { state: "detached" });
     await page.waitForFunction(() => /PRS-9001/.test(document.querySelector("#screen-sale .client-slot").textContent));
     const slot = norm(await page.textContent("#screen-sale .client-slot"));
-    check("add client: the new PRS- client is on the sale", /PRS-9001/.test(slot) && /Новикова Елена Петровна/.test(slot), slot);
+    check("add client: the new PRS- client is on the sale", /PRS-9001/.test(slot) && /Zz Новикова Елена Петровна/.test(slot), slot);
     check("add client: the panel is closed", !(await page.$("#client-panel")));
     const add = mock.crm.calls.find((c) => c.action === "client_add");
-    check("add client: sent to crm-api with the CRM token", !!add && mock.crm.sessions.has(add.token) && add.name === "Новикова Елена Петровна");
+    check("add client: sent to crm-api with the CRM token", !!add && mock.crm.sessions.has(add.token) && add.name === "Zz Новикова Елена Петровна");
     check("add client: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -1259,7 +1259,7 @@ async function shot(page, name) {
     await toPay(page);
     await addPay(page, "cash", "31 500 000");
     const n0 = mock.state.tickets.length;
-    mock.switchModeBehind("live");                       // Alex goes Live on the PC
+    mock.switchModeBehind("live");                       // the administrator goes Live on the PC
     mock.state.calls.length = 0;
     await page.click("#post");
     await page.waitForFunction(() => /switched to live/.test(document.querySelector("#toast").textContent) &&
@@ -1338,7 +1338,7 @@ async function shot(page, name) {
     await page.click("#screen-tickets tr.tk-row:has(.tk-no:text-is('C-104230'))");
     await page.waitForSelector("#screen-ticket .tl-row");
     const det2 = norm(await page.evaluate(() => document.querySelector("#screen-ticket").innerText));
-    check("sales only: Colibri's raw client text is not shown", !/Invented Buyer/.test(det2), det2);
+    check("sales only: Colibri's raw client text is not shown", !/Zz Invented Buyer/.test(det2), det2);
     // a walk-in receipt is unchanged
     const tok = await page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_session")).token);
     const [, d1] = mock.handle({ action: "ticket", token: tok, ticket_id: "30000000-0000-4000-8000-000000000003" });

@@ -563,7 +563,7 @@ async function shot(page, name, full) {
     check("RU: tabs and picker", (await page.$$eval(".kit-tab", (ns) => ns.map((n) => n.textContent.trim()))).join("|") === "Месяц|Год|Бренды|Мотивация|Вводные" && (await page.$eval("#month-select option", (o) => o.textContent)) === "Октябрь 2031");
     check("RU 768 month: no sideways scroll", await noHScroll(page));
     // long real names and the longest Russian labels together must still fit
-    await page.evaluate(() => { S.doc.tickets.forEach((x, i) => { x.client = ["Абдусаттаров Рустамбек", "Сайфутдинова Амина", "Мирджалалов Шахзод"][i % 3]; x.seller = "Sayfutdinova"; if (i % 2) { x.basis = "founder"; } }); renderAll(); });
+    await page.evaluate(() => { S.doc.tickets.forEach((x, i) => { x.client = ["Zz Абдусаттаров Рустамбек", "Zz Сайфутдинова Амина", "Zz Мирджалалов Шахзод"][i % 3]; x.seller = "Zz Sayfutdinova"; if (i % 2) { x.basis = "founder"; } }); renderAll(); });
     check("RU 768 month: long client names wrap instead of pushing the table wide", await noHScroll(page));
     check("portrait: every control is a 44 px target", await page.evaluate(() => [...document.querySelectorAll(".month-picker .btn, #month-select, .kit-tab, .kit-hbtn")].every((n) => n.getBoundingClientRect().height >= 44)));
     await shot(page, "p04-month-ru-portrait", true);
