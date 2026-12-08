@@ -1002,6 +1002,8 @@ async function shot(page, name, full) {
     await page.click("#in-sellers .in-s-remove");
     await page.waitForFunction((n) => document.querySelectorAll("#in-sellers .in-s-remove").length === n - 1, n0);
     check("unsaved: Remove a seller (a click alone) makes the inputs dirty", n0 > 0 && (await unloadPrevented()) === true, String(n0));
+    // the guard step is added a moment after the click (a timer); wait for it, as a person would be slower than that
+    await page.waitForFunction(() => !!(history.state && history.state.kitUnsavedGuard));
     const beforeRm = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
     await page.goBack().catch(() => {});
     check("unsaved: after Remove a seller, Back asks once", kitQ(await q()));
