@@ -284,20 +284,22 @@ function syncMode(mode) {
    modal(id, title, body, foot): a sheet over the page (not inside #app, so a
    redraw of the page leaves it open). A yes / no question is the kit's kitConfirm()
    (ui/confirm.js). */
-function modal(id, title, body, foot, cls) {
+function modal(id, title, body, foot, cls, ask) {
   const old = document.getElementById(id);
   if (old) old.remove();
   const close = () => { const h = document.getElementById(id); if (h) h.remove(); };
+  // ask (optional): the scrim and the close button ask it first (a Promise of true / false)
+  const leave = () => { Promise.resolve(ask ? ask() : true).then((ok) => { if (ok) close(); }); };
   const host = el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") },
-    el("div", { class: "modal-scrim", onclick: close }),
+    el("div", { class: "modal-scrim", onclick: leave }),
     el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" },
       el("div", { class: "modal-head" },
         el("h3", { id: id + "-title", text: title }),
-        el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: close, text: "×" })),
+        el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: leave, text: "×" })),
       el("div", { class: "modal-body" }, body),
       foot ? el("div", { class: "modal-foot" }, foot) : null));
   document.body.appendChild(host);
-  return { host, close };
+  return { host, close, leave };
 }
 
 /* ------------------------------------------------------------------ routes
@@ -325,12 +327,27 @@ window.addEventListener("hashchange", () => { if (!S.locked) renderAll(); });
 /* ------------------------------------------------------------- the client
    renderClientSlot(container) — the client on a sale — is client.js's. */
 
+/* ------------------------------------------------------- unsaved typing
+   Only the Set the total sheet with a changed value is unsaved typing (sale.js setTotalDirty): ui/unsaved.js asks
+   before every way out while it is. The sale on screen is not: it keeps the till's own question (beforeLeave). */
+function dropTyping() {
+  if (setTotalDirty()) setTotalSheet.drop();
+}
+// A tab: straight on with nothing typed, else after the question.
+function tabGo(e) {
+  if (!setTotalDirty() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const href = e.currentTarget.getAttribute("href");
+  kitUnsavedAsk(LANG).then((ok) => { if (ok) { dropTyping(); location.hash = href; } });
+}
+
 /* ------------------------------------------------------------------ header */
 // Leaving the till drops the sale on screen: with lines on it, ask first. The kit asks this before it follows a link or
 // locks (ui/shell.js kitHeader's beforeLeave). No address is Lock, which sets the sale aside and restores it after
 // sign-in; an address in this page (same path, a section's hash route) stays in the till. Only the wordmark and the
 // other tools leave it, so only they ask.
 function beforeLeave(href) {
+  dropTyping();                                    // the unsaved question (ui/unsaved.js) was answered Leave, or nothing was typed
   if (S.locked || !S.sale.lines.length || !href) return Promise.resolve(true);
   let same = false;
   try { same = new URL(href, location.href).pathname === location.pathname; } catch (e) {}
@@ -359,7 +376,7 @@ function renderHeader() {
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs,
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave }),
     el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-      tabs.map((t) => el("a", { class: "kit-tab", href: t.href, "aria-current": t.current ? "page" : null, text: t.label }))),
+      tabs.map((t) => el("a", { class: "kit-tab", href: t.href, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label }))),
     S.mode === "training" ? el("div", { class: "band training-band", role: "note" },
       el("span", { class: "lbl", text: tr("TRAINING") }), el("span", { text: tr("practice mode: nothing posted here is a real sale") })) : null);
 }
@@ -475,6 +492,8 @@ function restoreSession() {
 
 (async function boot() {
   document.documentElement.lang = LANG;
+  kitUnsaved(setTotalDirty);
+  kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
   let kept = 0;
   if (restoreSession()) {
     try { await loadReference(); S.locked = false; activeNow(); loadDrafts(); kept = takeKeptSale(); }

@@ -2075,6 +2075,85 @@ async function shot(page, name) {
     await b.ctx.close();
   });
 
+  // ---- unsaved typing (ui/unsaved.js): only the Set the total sheet with a changed value; the sale on screen keeps
+  // the till's own rule (above), untouched
+  await run("unsaved typing", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await stubOut(page);
+    const unloadPrevented = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+    const confirms = () => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
+    const q = async () => { await page.waitForSelector(CF); return page.evaluate(() => { const d = document.querySelector(".kit-confirm"), t = (n) => (n ? n.textContent : "").replace(/\s+/g, " ").trim();
+      return { n: document.querySelectorAll(".kit-confirm").length, title: t(d.querySelector(".kit-dlg-title")), ok: t(d.querySelector("[data-kit-ok]")), cancel: t(d.querySelector("[data-kit-cancel]")), focus: document.activeElement === d.querySelector("[data-kit-cancel]") }; }); };
+    const kitQ = (i) => i.n === 1 && i.title === "Leave without saving?" && i.ok === "Leave" && i.cancel === "Stay" && i.focus;
+    await page.evaluate(() => { location.hash = "#/tickets"; }); await page.waitForTimeout(60);
+    await page.evaluate(() => { location.hash = "#/sale"; }); await page.waitForSelector("#screen-sale");
+    await addLine(page, "2000000000031");
+    await page.fill("#q", "ZZ.00.20001"); await page.press("#q", "Enter");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 2);
+    check("unsaved: the sale on screen is not unsaved typing: beforeunload is not prevented", (await unloadPrevented()) === false);
+    const total0 = norm(await page.textContent("#total"));
+    // nothing changed: Close and Escape close at once
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    check("unsaved: Set the total, nothing changed: not dirty", (await unloadPrevented()) === false);
+    await page.click("#set-total-box-close"); await page.waitForTimeout(100);
+    check("unsaved: Set the total, nothing changed: Close closes at once", (await confirms()) === 0 && !(await page.$("#set-total-box")));
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.waitForTimeout(60);
+    await page.keyboard.press("Escape"); await page.waitForTimeout(100);
+    check("unsaved: Set the total, nothing changed: Escape closes at once", (await confirms()) === 0 && !(await page.$("#set-total-box")));
+    // a changed value
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    const start = await valOf(page, "#set-total-in");
+    await page.fill("#set-total-in", "47 000 000");
+    check("unsaved: Set the total, a changed value: beforeunload is prevented", (await unloadPrevented()) === true);
+    await page.fill("#set-total-in", start.replace(/\s/g, ""));
+    check("unsaved: Set the total, typed back to the same amount: not dirty (by value)", (await unloadPrevented()) === false);
+    await page.fill("#set-total-in", "47 000 000");
+    await page.focus("#set-total-in");
+    for (const [name, how] of [["its Close", () => page.click("#set-total-box-close")], ["Escape", () => page.keyboard.press("Escape")],
+      ["its scrim", () => page.mouse.click(10, 10)], ["its Cancel", () => page.click("#set-total-box .modal-foot .btn:not(.primary)")]]) {
+      await how();
+      const i = await q();
+      check("unsaved: Set the total: " + name + " asks once, with the kit's question", kitQ(i) && (await confirms()) === 1, JSON.stringify(i));
+      await no(page);
+      check("unsaved: Set the total: Stay on " + name + " keeps the sheet, the value and the focus", !!(await page.$("#set-total-box")) && (await valOf(page, "#set-total-in")) === "47 000 000"
+        && (await page.evaluate(() => document.activeElement && document.activeElement.id)) === "set-total-in");
+    }
+    await page.click("#set-total-box-close"); await q(); await yes(page);
+    await page.waitForSelector("#set-total-box", { state: "detached" });
+    check("unsaved: Set the total: Leave closes it, the total is as it was", norm(await page.textContent("#total")) === total0 && (await unloadPrevented()) === false && (await page.$$("#lines .line")).length === 2);
+    // the browser's Back with a changed value
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "47 000 000"); await page.waitForTimeout(50);
+    const before = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    await page.goBack().catch(() => {});
+    check("unsaved: Set the total: Back asks once", kitQ(await q()));
+    await no(page); await page.waitForTimeout(100);
+    const afterStay = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    check("unsaved: Set the total: Stay on Back keeps the address, the history and the value", afterStay.hash === before.hash && afterStay.len === before.len && (await valOf(page, "#set-total-in")) === "47 000 000", JSON.stringify({ before, afterStay }));
+    await page.goBack().catch(() => {});
+    await q(); await yes(page);
+    await page.waitForFunction(() => location.hash === "#/tickets"); await page.waitForTimeout(150);
+    check("unsaved: Set the total: Leave on Back closes it and goes where one Back would have gone", !(await page.$("#set-total-box")) && (await confirms()) === 0 && (await unloadPrevented()) === false);
+    // the sale is still there: the sheet's Leave drops only the typed total
+    await page.evaluate(() => { location.hash = "#/sale"; }); await page.waitForSelector("#screen-sale");
+    check("unsaved: the sale is untouched by the sheet's Leave", (await page.$$("#lines .line")).length === 2 && norm(await page.textContent("#total")) === total0);
+    // applied: nothing asks
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "47 000 000"); await page.click("#set-total-ok");
+    await page.waitForSelector("#set-total-box", { state: "detached" });
+    check("unsaved: Set the total applied: nothing is dirty", (await unloadPrevented()) === false && /47 000 000/.test(norm(await page.textContent("#total"))));
+    // a refused value keeps it dirty
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "99 000 000"); await page.click("#set-total-ok");
+    check("unsaved: Set the total refused: still dirty", !!(await page.$("#set-total-err:not([hidden])")) && (await unloadPrevented()) === true);
+    await page.click("#set-total-box-close");
+    check("unsaved: Set the total refused: Close still asks", kitQ(await q()));
+    await yes(page); await page.waitForSelector("#set-total-box", { state: "detached" });
+    check("unsaved: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await browser.close();
   console.log(results.join("\n"));
   console.log(`\n${pass} passed, ${fail} failed`);

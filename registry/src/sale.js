@@ -157,6 +157,9 @@ function spreadTotal(prices, total) {
   if (left !== 0) return { error: "low" };
   return out.map((l) => ({ discount_pct: l.discount_pct, net_uzs: l.net_uzs }));
 }
+// The open Set the total sheet: dirty() while the amount typed differs from the one it opened with; drop() closes it.
+let setTotalSheet = null;
+const setTotalDirty = () => !S.locked && !!setTotalSheet && setTotalSheet.dirty();
 function openSetTotal() {
   const s = S.sale;
   if (s.lines.some((l) => !(l.price_uzs > 0) || l.priceBad)) { toast(tr("Every piece needs a price first.")); return; }
@@ -186,10 +189,20 @@ function openSetTotal() {
     el("p", { class: "hint", text: tr("Every line gets the same discount. The last line takes the rounding, so the total is exactly what you type.") }),
   ], [
     el("button", { type: "button", class: "btn primary", id: "set-total-ok", onclick: apply }, tr("Apply")),
-    el("button", { type: "button", class: "btn", onclick: () => m.close() }, tr("Cancel")),
-  ], "confirm");
+    el("button", { type: "button", class: "btn", onclick: () => m.leave() }, tr("Cancel")),
+  ], "confirm", () => kitUnsavedAsk(LANG));
+  const amount = (v) => String(v).replace(/\s/g, ""), was = amount(input.value);
+  setTotalSheet = { dirty: () => m.host.isConnected && amount(input.value) !== was, drop: () => m.close(), leave: () => m.leave() };
   setTimeout(() => { input.focus(); input.select(); }, 30);
 }
+// Escape closes the Set the total sheet like its Close (asking first when the amount was changed), but not while a
+// question is open over it or the menu is.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !setTotalSheet || !setTotalSheet.leave || !document.getElementById("set-total-box")) return;
+  if (document.querySelector(".kit-confirm") || document.querySelector("#kit-menu")) return;
+  e.preventDefault();
+  setTotalSheet.leave();
+});
 function pctText(n) {
   if (!n) return "";
   return String(Number(Number(n).toFixed(4)));
