@@ -2292,6 +2292,7 @@ function describeFilters() {
 
 async function openCard(id, how) {
   if (S.locked) return;
+  if (how !== "none" && id === S.cardId && editTyped()) return;
   if (how !== "none" && S.cardId && id !== S.cardId && editTyped()) {
     if (!(await kitUnsavedAsk(LANG)) || S.locked) return;
     await dropTyping();
@@ -2372,6 +2373,10 @@ async function act(action, payload, okMsg) {
 const EDIT_TAB = { field: "cleanup", park: "cleanup", delete: "cleanup", merge: "cleanup", lookup: "cleanup",
   owner: "overview", contact: "overview", note: "history" };
 function startEdit(edit) {
+  if (!editTyped()) { startEditNow(edit); return; }
+  kitUnsavedAsk(LANG).then((ok) => { if (ok && !S.locked && S.cardId) startEditNow(edit); });
+}
+function startEditNow(edit) {
   if (!S.edit && S.cardId) pushOverlay("edit");
   S.edit = edit; S.formError = null;
   if (edit.kind === "field") edit.orig = fieldKey(edit);
@@ -5440,7 +5445,7 @@ function askThen(go) {
   kitUnsavedAsk(LANG).then((ok) => { if (ok && !S.locked) dropTyping().then(go); });
 }
 let histHere = null, backAsking = false;
-function noteHere() { histHere = { state: history.state, href: location.href }; }
+function noteHere() { histHere = { state: history.state, href: location.href, len: history.length }; }
 ["click", "keyup", "input", "change"].forEach((t) => document.addEventListener(t, () => setTimeout(noteHere, 0), true));
 function holdBack(closing) {
   const depthOf = (st) => (st && st.depth) || 0;
@@ -5451,14 +5456,21 @@ function holdBack(closing) {
   const add = addTyped() && closing.includes("add");
   const asking = backAsking || !!kitUnsavedAsking();
   if (!edit && !add && !(asking && (closing.length || cardGoes))) return false;
-  try { history.pushState(histHere.state, "", histHere.href); } catch (e) { return false; }
+  const typed = history.length > histHere.len, went = { state: history.state, href: location.href };
+  try {
+    if (typed) history.replaceState(histHere.state, "", histHere.href);
+    else history.pushState(histHere.state, "", histHere.href);
+  } catch (e) { return false; }
+  histHere.len = history.length;
   if (asking) return true;
   backAsking = true;
   kitUnsavedAsk(LANG).then((ok) => {
     backAsking = false;
     if (!ok || S.locked) return;
     forgetTyping(edit, add);
-    history.back();
+    if (!typed) { history.back(); return; }
+    try { history.replaceState(went.state, "", went.href); } catch (e) { return; }
+    syncFromHistory();
   });
   return true;
 }

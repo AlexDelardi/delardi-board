@@ -214,7 +214,7 @@ function askThen(go) {
 // have gone; syncFromHistory then closes the form as usual. A Back while a question is open (this one or another way
 // out's) is held the same way and asks nothing: the open question decides.
 let histHere = null, backAsking = false;
-function noteHere() { histHere = { state: history.state, href: location.href }; }
+function noteHere() { histHere = { state: history.state, href: location.href, len: history.length }; }
 ["click", "keyup", "input", "change"].forEach((t) => document.addEventListener(t, () => setTimeout(noteHere, 0), true));
 function holdBack(closing) {
   const depthOf = (st) => (st && st.depth) || 0;
@@ -225,14 +225,22 @@ function holdBack(closing) {
   const add = addTyped() && closing.includes("add");
   const asking = backAsking || !!kitUnsavedAsking();
   if (!edit && !add && !(asking && (closing.length || cardGoes))) return false;
-  try { history.pushState(histHere.state, "", histHere.href); } catch (e) { return false; }
+  // an address typed into the bar adds a step of its own: the place is written over it rather than pushed after it
+  const typed = history.length > histHere.len, went = { state: history.state, href: location.href };
+  try {
+    if (typed) history.replaceState(histHere.state, "", histHere.href);
+    else history.pushState(histHere.state, "", histHere.href);
+  } catch (e) { return false; }
+  histHere.len = history.length;
   if (asking) return true;
   backAsking = true;
   kitUnsavedAsk(LANG).then((ok) => {
     backAsking = false;
     if (!ok || S.locked) return;
     forgetTyping(edit, add);
-    history.back();
+    if (!typed) { history.back(); return; }
+    try { history.replaceState(went.state, "", went.href); } catch (e) { return; }
+    syncFromHistory();
   });
   return true;
 }

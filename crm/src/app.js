@@ -992,6 +992,8 @@ function describeFilters() {
 // history itself moving.
 async function openCard(id, how) {
   if (S.locked) return;
+  // this card again (its own row in the iPad split view), with typing on it: it is already open; nothing to ask, nothing lost
+  if (how !== "none" && id === S.cardId && editTyped()) return;
   // another client, with typing on this card: the question first; on Leave the form goes with its history step
   if (how !== "none" && S.cardId && id !== S.cardId && editTyped()) {
     if (!(await kitUnsavedAsk(LANG)) || S.locked) return;
@@ -1078,7 +1080,13 @@ async function act(action, payload, okMsg) {
 // Which card tab each form lives on.
 const EDIT_TAB = { field: "cleanup", park: "cleanup", delete: "cleanup", merge: "cleanup", lookup: "cleanup",
   owner: "overview", contact: "overview", note: "history" };
+// Another form on the same card while one with typing is open: the question first. Stay keeps that form; Leave puts the
+// new one in its place, in the same history step.
 function startEdit(edit) {
+  if (!editTyped()) { startEditNow(edit); return; }
+  kitUnsavedAsk(LANG).then((ok) => { if (ok && !S.locked && S.cardId) startEditNow(edit); });
+}
+function startEditNow(edit) {
   if (!S.edit && S.cardId) pushOverlay("edit");
   S.edit = edit; S.formError = null;
   if (edit.kind === "field") edit.orig = fieldKey(edit);      // what it opened with: a change from it is unsaved typing

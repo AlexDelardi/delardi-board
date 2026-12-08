@@ -420,6 +420,98 @@ async function unsavedSuite(browser, phone) {
   await ctx.close();
 }
 
+// Unsaved typing, round 2: the open card's own row on the iPad split view; a second form on the same card (field →
+// another field, field → Delete…, reason → a field); a card typed into the address bar. A question that does not come
+// is a failed check, not a stop.
+async function unsavedMoreSuite(browser, size, touch) {
+  const P = "unsaved " + size.width + "px: ";
+  const { ctx, page, errors } = await setup(browser, size, touch ? { touch: true } : {});
+  await settled(page);
+  const unloadPrevented = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+  const confirms = () => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
+  const here = () => page.evaluate(() => ({ url: location.href, len: history.length, depth: (history.state && history.state.depth) || 0, ov: S.ov.join(), card: S.cardId }));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const asked = () => page.waitForSelector(CF, { timeout: 1500 }).then(() => cfInfo(page)).catch(() => null);
+  const focusId = () => page.evaluate(() => document.activeElement && document.activeElement.id);
+  const edit = () => page.evaluate(() => S.edit && { kind: S.edit.kind, field: S.edit.field || null });
+  const ids = await page.$$eval("#list-host [data-id]", (ns) => [...new Set(ns.map((n) => n.dataset.id))]);
+  await page.click(`#list-host [data-id="${ids[0]}"]`); await drawerIdle(page);
+  const editField = async (f) => { await cardTab(page, "cleanup"); await page.click(`#drawer button[data-field="${f}"]`); await page.waitForSelector("#fe-other"); };
+
+  // ---- the open card's own row (iPad split view): nothing to ask, nothing lost
+  if (touch) {
+    await editField("name");
+    await page.fill("#fe-other", "Zz typed"); await page.focus("#fe-other");
+    const at = await here();
+    check(P + "the split view is on", await page.evaluate(() => document.body.classList.contains("split")));
+    await page.tap(`table.clients tr[data-id="${ids[0]}"]`);
+    await page.waitForTimeout(400);
+    const now = await here();
+    check(P + "a tap on the open card's own row asks nothing", (await confirms()) === 0);
+    check(P + "a tap on the open card's own row keeps the form, the text and the place", (await page.inputValue("#fe-other").catch(() => null)) === "Zz typed"
+      && same(now, at) && (await unloadPrevented()) === true && ((await edit()) || {}).field === "name", JSON.stringify({ at, now }));
+    if (await confirms()) await no(page);
+    await page.evaluate(() => { S.edit = null; popOverlay("edit"); renderDrawer(); });
+    await page.waitForFunction(() => S.ov.join() === "card");
+  }
+
+  // ---- a second form on the same card: asks once; Stay keeps the form, the text and the focus; Leave opens the new one clean
+  await cardTab(page, "cleanup");
+  const other = await page.$$eval("#drawer button[data-field]", (ns) => ns.map((n) => n.dataset.field).find((f) => f !== "name"));
+  const second = async (name, typeIt, typedSel, typed, kindWas, openNew, isNew) => {
+    await typeIt();
+    const at = await here();
+    await openNew();
+    const q = await asked();
+    check(P + name + ": asks once, with the kit's question", !!q && kitQ(q), JSON.stringify(q));
+    if (!q) { await page.waitForTimeout(150); return; }
+    await no(page); await page.waitForTimeout(100);
+    check(P + name + ": Stay keeps the form, the text, the focus and the place", (await page.inputValue(typedSel).catch(() => null)) === typed
+      && (await focusId()) === typedSel.slice(1) && ((await edit()) || {}).kind === kindWas && same(await here(), at), JSON.stringify({ at, now: await here() }));
+    await openNew();
+    const q2 = await asked();
+    if (!q2) { check(P + name + ": Leave opens the new form clean", false, "no question the second time"); return; }
+    await yes(page); await page.waitForTimeout(150);
+    const e = await edit();
+    check(P + name + ": Leave opens the new form clean, with no new history step", isNew(e) && (await unloadPrevented()) === false
+      && same(await here(), at) && (await confirms()) === 0, JSON.stringify({ e, at, now: await here() }));
+  };
+  await second("a field → another field's Edit", async () => { await editField("name"); await page.fill("#fe-other", "Zz typed"); await page.focus("#fe-other"); },
+    "#fe-other", "Zz typed", "field", () => page.click(`#drawer button[data-field="${other}"]`), (e) => e && e.kind === "field" && e.field === other);
+  await page.evaluate(() => { S.edit = null; popOverlay("edit"); renderDrawer(); });
+  await page.waitForFunction(() => S.ov.join() === "card");
+  await second("a field → Delete…", async () => { await editField("name"); await page.fill("#fe-other", "Zz typed"); await page.focus("#fe-other"); },
+    "#fe-other", "Zz typed", "field", () => page.click("#drawer .review .danger-text"), (e) => e && e.kind === "delete");
+  check(P + "a field → Delete…: the reason starts empty", (await page.inputValue("#state-reason").catch(() => null)) === "");
+  await second("a reason → a field's Edit", async () => { await page.waitForSelector("#state-reason"); await page.fill("#state-reason", "Zz reason"); await page.focus("#state-reason"); },
+    "#state-reason", "Zz reason", "delete", () => page.click(`#drawer button[data-field="name"]`), (e) => e && e.kind === "field" && e.field === "name");
+
+  // ---- a card typed into the address bar (a new hash): asks once; Stay puts the address back and adds no step of its own
+  if (!touch) {
+    await page.fill("#fe-other", "Zz typed"); await page.focus("#fe-other");
+    const at = await here();
+    await page.evaluate((id) => { location.hash = "#" + id; }, ids[1]);
+    const q = await asked();
+    check(P + "a card typed into the address bar asks once", !!q && kitQ(q), JSON.stringify(q));
+    if (q) {
+      await no(page); await page.waitForTimeout(150);
+      const now = await here();
+      check(P + "Stay on a typed address puts the address back; the history grows by the browser's one step only",
+        now.url === at.url && now.len === at.len + 1 && now.ov === at.ov && now.card === at.card && (await page.inputValue("#fe-other")) === "Zz typed", JSON.stringify({ at, now }));
+      await page.evaluate((id) => { location.hash = "#" + id; }, ids[1]);
+      if (await asked()) {
+        await yes(page);
+        await page.waitForFunction((id) => S.cardId === id, ids[1]); await drawerIdle(page); await page.waitForTimeout(150);
+        const gone = await here();
+        check(P + "Leave on a typed address opens that card and drops the typing", gone.url.endsWith("#" + ids[1]) && gone.len === now.len + 1
+          && (await page.evaluate(() => S.edit)) === null && (await unloadPrevented()) === false && (await confirms()) === 0, JSON.stringify({ now, gone }));
+      } else check(P + "Leave on a typed address opens that card and drops the typing", false, "no question the second time");
+    }
+  }
+  check(P + "no console errors", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
 
@@ -1248,6 +1340,9 @@ async function unsavedSuite(browser, phone) {
   // unsaved typing on a desktop and on a phone (390 px, its own panel mode and back arrow)
   await unsavedSuite(browser, false);
   await unsavedSuite(browser, true);
+  // the iPad split view (touch) and a desktop: the open card's own row, a second form, a typed address
+  await unsavedMoreSuite(browser, { width: 1180, height: 820 }, true);
+  await unsavedMoreSuite(browser, { width: 1440, height: 900 }, false);
 
   await browser.close();
   console.log(results.join("\n"));
