@@ -13,16 +13,16 @@ uri = lambda f: ('data:image/svg+xml;base64,' if f.endswith('.svg') else 'data:i
 
 t = (HERE / 'template.html').read_text(encoding='utf-8')
 js = (HERE / 'app.js').read_text(encoding='utf-8')
-# the tool list (ui/registry.json), inlined after hub.js and before tools.js
+# the tool list (ui/registry.json), inlined after hub.js
 sys.path.insert(0, str(HERE.parent.parent / 'ui'))
 from inline_registry import registry_js
 MODULES = ['insights.js', 'cockpit.js', 'refresh-words.js', 'floor.js', 'mobile.js', 'telegram.js', 'personal.js', 'listx.js', 'addclient.js', 'xlsx.js', 'export.js']
 ins = '\n'.join((HERE / m).read_text(encoding='utf-8') for m in MODULES)
-# the kit's sign-in, tool list, top bar, menu and dialog (ui/), as in every other tool: hub.js, registry, tools.js,
+# the kit's sign-in, tool list, top bar, menu and dialog (ui/), as in every other tool: hub.js, registry,
 # dialog.js, confirm.js, undo.js, unsaved.js (the confirm, the undo bar, unsaved typing), shell.js
 UI = HERE.parent.parent / 'ui'
 kit = lambda f: (UI / f).read_text(encoding='utf-8')
-ins = '\n'.join([kit('hub.js'), registry_js(), kit('tools.js'), kit('dialog.js'), kit('confirm.js'), kit('undo.js'), kit('unsaved.js'), kit('shell.js'), kit('season.js'), ins])
+ins = '\n'.join([kit('hub.js'), registry_js(), kit('dialog.js'), kit('confirm.js'), kit('undo.js'), kit('unsaved.js'), kit('shell.js'), kit('season.js'), ins])
 MARK = '/* -------------------------------------------------------------------- init */'
 assert js.count(MARK) == 1
 js = js.replace(MARK, ins + '\n' + MARK)

@@ -580,18 +580,6 @@ function kitToolHref(label, rest, base) {
   return (base === undefined || base === null ? '../' : base) + t.id + '/' + (rest || '');
 }
 
-
-function kitGuardLink(a, beforeLeave) {
-  if (typeof beforeLeave !== 'function') return a;
-  a.addEventListener('click', e => {
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    const href = a.href;
-    Promise.resolve(beforeLeave(href)).then(go => { if (go) window.location.assign(href); });
-  });
-  return a;
-}
-
 let kitDlgCurrent = null;
 let kitDlgCount = 0;
 function kitDlgOpen() { return !!kitDlgCurrent; }
@@ -679,7 +667,7 @@ function kitDialog(opts) {
       if (was === null) n.removeAttribute('aria-hidden'); else n.setAttribute('aria-hidden', was);
     }
     if (kitDlgCurrent === me) kitDlgCurrent = null;
-    if (typeof o.onClose === 'function') { try { o.onClose(reason || 'page'); } catch (err) { } }
+    if (typeof o.onClose === 'function') { try { o.onClose(reason || 'page'); } catch (err) { console.error('kitDialog: onClose failed', err); } }
     if (refocus && returnTo && returnTo.isConnected && typeof returnTo.focus === 'function') returnTo.focus();
   }
   const me = { returnTo: returnTo, close: close };

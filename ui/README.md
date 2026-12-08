@@ -25,7 +25,7 @@ Lowest to highest: header `.kit-head` (50), its menu (60), the burger menu `.kit
 
 ## JS
 
-The tools come from the registry (see below); the list of them is in the kit's menu (`shell.js`, below). The old Tools drop-down (`kitToolsMenu`, `kitCloseMenus`) and phone menu (`kitPhoneMenu`) are gone. `tools.js` keeps `kitGuardLink(a, beforeLeave)`: `beforeLeave(href)` returns a Promise (`true` follows the link, `false` stays); a modified click (Ctrl/Cmd, a new tab) is left alone. The kit's bar and menu ask the same `beforeLeave` before the wordmark, a tool, a section or Lock. The kit does not know what a tool keeps on screen: the tool decides. Registry asks with its confirm dialog when the sale on screen has lines ("Leave the till?" / «Уйти из кассы?»).
+The tools come from the registry (see below); the list of them is in the kit's menu (`shell.js`, below). The old Tools drop-down (`kitToolsMenu`, `kitCloseMenus`) and phone menu (`kitPhoneMenu`) are gone. The kit's bar and menu call the tool's `beforeLeave(href)` before the wordmark, a tool, a section or Lock; it returns a Promise (`true` follows the link, `false` stays), and a modified click (Ctrl/Cmd, a new tab) is left alone. The kit does not know what a tool keeps on screen: the tool decides. Registry asks with its confirm dialog when the sale on screen has lines ("Leave the till?" / «Уйти из кассы?»).
 
 ## Adopting the kit in a second tool
 
@@ -33,7 +33,7 @@ The tools come from the registry (see below); the list of them is in the kit's m
 - **Wordmark:** `.kit-brand` holds the vector wordmark `brand/wordmark_white.svg` (DELARDI alone, cut from the agency master `Delardi_logo_white.pdf`, not recoloured), inlined as a data URI by the tool's `build.py`, 18 px high, linking to the landing page (`../`). The PNG with "WATCHES & JEWELRY" is unreadable at header size — do not use it there.
 - **No machine translation:** put `translate="no"` on `<html>` and `<meta name="google" content="notranslate">` in the head. The tools have their own EN/RU; a browser translating the page turns "EN" into "IN" and regroups money as "25,290,750".
 - **Global rules:** the kit styles elements, not only classes: `* { border-radius: 0 }`, `input, select, textarea { width: 100%; min-height: 44px }` and the `body` font. An existing form will change: inline fields and narrow selects need a `width` of their own, checkboxes and radios are reset to 20 px.
-- **Order of scripts:** `tools.js` defines functions only; call them from the tool's own boot code, never from top-level code that runs before `tools.js` is in the script.
+- **Order of scripts:** the kit's scripts define functions only; call them from the tool's own boot code, never from top-level code that runs before they are in the script.
 
 ## `xlsx.js`: `kitXlsx(sheetName, columns, rows) → Blob`
 
@@ -41,7 +41,7 @@ A real .xlsx (a stored ZIP of six small XML parts, no library), for a tool that 
 
 ## Inlining from a `build.py`
 
-Replace the `/*__KIT_CSS__*/` marker in the template's `<style>` with the contents of `ui/kit.css`, and prepend `ui/hub.js`, then `registry_js()` from `ui/inline_registry.py` (the tool list), then `ui/tools.js` to the tool's JS modules; a tool that exports to Excel also inlines `ui/xlsx.js` (required: fail the build if it is missing). A tool on the shared bar also inlines `ui/dialog.js`, `ui/confirm.js`, `ui/undo.js`, `ui/unsaved.js` and `ui/shell.js`, in that order, after `tools.js` (`shell.js` calls the three before it), and replaces `__WORDMARK__` in the script as well as in the template (`shell.js` holds the wordmark as `KIT_WORDMARK = '__WORDMARK__'`; left unreplaced, the bar shows the word instead).
+Replace the `/*__KIT_CSS__*/` marker in the template's `<style>` with the contents of `ui/kit.css`, and prepend `ui/hub.js`, then `registry_js()` from `ui/inline_registry.py` (the tool list), to the tool's JS modules; a tool that exports to Excel also inlines `ui/xlsx.js` (required: fail the build if it is missing). A tool on the shared bar also inlines `ui/dialog.js`, `ui/confirm.js`, `ui/undo.js`, `ui/unsaved.js` and `ui/shell.js`, in that order, after the registry (`shell.js` calls the three before it), and replaces `__WORDMARK__` in the script as well as in the template (`shell.js` holds the wordmark as `KIT_WORDMARK = '__WORDMARK__'`; left unreplaced, the bar shows the word instead).
 
 ## Not yet
 
@@ -49,7 +49,7 @@ The Evolventa font is not embedded; the stack falls back to Segoe UI on Windows 
 
 ## The single sign-in (`hub.js`)
 
-One passcode on the home page gives one session that every tool's API accepts (`home/api/index.ts`, deployed as `hub-api`; database side `db/migrations/20261125_hub_1_single_login.sql`). `ui/hub.js` is inlined into every tool, before `tools.js`, and into the home page (built by `python3 home/src/build.py`, like the tools).
+One passcode on the home page gives one session that every tool's API accepts (`home/api/index.ts`, deployed as `hub-api`; database side `db/migrations/20261125_hub_1_single_login.sql`). `ui/hub.js` is inlined into every tool, first, and into the home page (built by `python3 home/src/build.py`, like the tools).
 
 - A tool calls `kitHubAdopt(tool, SESSION_KEY, opts)` where it restores its session, and `kitHubGate(tool)` where the tool is locked. With no shared session the page goes to the home page (`../?next=<tool>#at=<address hash>`: the place travels in the fragment, never in the query, because the web host logs query strings and the hash can hold a client id) and comes back to that place after the sign-in (the home page follows `at` only when it starts with `#` and is under 200 characters). A tool calls `kitHubNoPlace()` where its Lock button is pressed: a deliberate Lock carries no place.
 - While the person works, `kitHubActive()` sends hub-api `touch` ("still here") at most once every 5 minutes per browser (the last time is in memory and in `localStorage`, `delardi_last_touch`). Only a 401 ends the session; no connection, 400 (an older service), 403, 429 and 5xx change nothing.
@@ -62,7 +62,7 @@ One passcode on the home page gives one session that every tool's API accepts (`
 
 The database's tool table is the master of which tools exist, their names and descriptions. `hub_registry()` returns it (an ordered array: `{ id, aliases, name{en,ru}, short{en,ru}, desc{en,ru}, art, no_right }`), and the sign-in service sends it as `registry` in its `unlock` and `me` answers. `hub.js` keeps it in the stored session (`{ token, name, expires_at, tools, registry }`; `kitHubWrite` keeps the stored one when the new session carries none).
 
-`ui/registry.js` is inlined after `hub.js` and before `tools.js` (every `build.py` calls `registry_js()` from `ui/inline_registry.py`; `home/src/build.py` does the same for the home page). It holds a built-in copy of the list, put in where the marker `/*__KIT_REGISTRY__*/[]` stands from `ui/registry.json`, which must equal `hub_registry()` exactly (`qa/registry-parity.sh` checks it against the local database; after changing the table, copy the new answer into `ui/registry.json` and rebuild every page).
+`ui/registry.js` is inlined after `hub.js` (every `build.py` calls `registry_js()` from `ui/inline_registry.py`; `home/src/build.py` does the same for the home page). It holds a built-in copy of the list, put in where the marker `/*__KIT_REGISTRY__*/[]` stands from `ui/registry.json`, which must equal `hub_registry()` exactly (`qa/registry-parity.sh` checks it against the local database; after changing the table, copy the new answer into `ui/registry.json` and rebuild every page).
 
 - `kitTools()`: the list stored with the session when it is a non-empty array, else the built-in copy. A tool added in the database shows in every menu without a rebuild, once the person signs in again.
 - `kitTool(label)`: the entry whose id or alias is `label`, or `null`. `kitToolName(label, lang, full)`: short name (full name when `full`) in `'en'` / `'ru'`; the label itself when unknown. `kitToolHref(label, rest, base)`: `base + id + '/' + (rest || '')`, `base` default `'../'`; `null` when unknown.

@@ -11,17 +11,17 @@ uri = lambda f: ('data:image/svg+xml;base64,' if f.endswith('.svg') else 'data:i
 
 t = (HERE / 'template.html').read_text(encoding='utf-8')
 js = (HERE / 'app.js').read_text(encoding='utf-8')
-# the tool list (ui/registry.json), inlined after hub.js and before tools.js
+# the tool list (ui/registry.json), inlined after hub.js
 sys.path.insert(0, str(HERE.parent.parent / 'ui'))
 from inline_registry import registry_js
 MODULES = ['model.js', 'floor.js', 'selection.js']
 MARK = '/* -------------------------------------------------------------------- init */'
 assert js.count(MARK) == 1
-# the kit's sign-in, tool list, top bar, menu and dialog (ui/), as in every other tool: hub.js, registry, tools.js,
+# the kit's sign-in, tool list, top bar, menu and dialog (ui/), as in every other tool: hub.js, registry,
 # dialog.js, confirm.js, undo.js, unsaved.js (the confirm, the undo bar, unsaved typing), shell.js
 UI = HERE.parent.parent / 'ui'
 kit = lambda f: (UI / f).read_text(encoding='utf-8')
-js = js.replace(MARK, '\n'.join([kit('hub.js'), registry_js(), kit('tools.js'), kit('dialog.js'), kit('confirm.js'), kit('undo.js'), kit('unsaved.js'), kit('shell.js'), kit('season.js')]) + '\n' + '\n'.join((HERE / m).read_text(encoding='utf-8') for m in MODULES) + '\n' + MARK)
+js = js.replace(MARK, '\n'.join([kit('hub.js'), registry_js(), kit('dialog.js'), kit('confirm.js'), kit('undo.js'), kit('unsaved.js'), kit('shell.js'), kit('season.js')]) + '\n' + '\n'.join((HERE / m).read_text(encoding='utf-8') for m in MODULES) + '\n' + MARK)
 # __WORDMARK__: the bar's wordmark (ui/shell.js), the vector master, DELARDI alone; the navy one is for the printed sheet
 for tok, f in [('__WORDMARK_NAVY__', 'wordmark_navy.png'), ('__WORDMARK__', 'wordmark_white.svg'), ('__MONO_NAVY__', 'monogram_navy.png')]:
     js = js.replace(tok, uri(f))

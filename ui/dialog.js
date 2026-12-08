@@ -1,4 +1,4 @@
-// Delardi UI kit: the one dialog. No dependencies. Inlined after tools.js, beside shell.js (which uses it).
+// Delardi UI kit: the one dialog. No dependencies. Inlined beside shell.js (which uses it).
 // kitDialog(opts) → { el, close(refocus = true) }  (close(false): closed by the page, focus is left where it is)
 //   opts = { title, body: Node, actions?: [{ label, primary?, danger?, cancel?, onClick }], focus?: 'cancel',
 //            onClose?: fn(reason), lang: 'en'|'ru' }
@@ -8,6 +8,7 @@
 // returns focus to what had it before the first. An action closes the dialog after its onClick, unless onClick returns
 // false. With no actions given there is one primary "Close"; an empty list gives none. onClose(reason) says how it closed:
 // 'action' (a button), 'escape', 'scrim', or 'page' (the page closed it: close(), or a second dialog replacing it).
+// An error thrown by onClose is reported with console.error; the dialog is closed all the same.
 let kitDlgCurrent = null;
 let kitDlgCount = 0;
 // Whether a dialog is open: a tool that redraws its page while one is (a timed refresh, a language change) leaves the
@@ -98,7 +99,7 @@ function kitDialog(opts) {
       if (was === null) n.removeAttribute('aria-hidden'); else n.setAttribute('aria-hidden', was);
     }
     if (kitDlgCurrent === me) kitDlgCurrent = null;
-    if (typeof o.onClose === 'function') { try { o.onClose(reason || 'page'); } catch (err) { /* the caller's own business */ } }
+    if (typeof o.onClose === 'function') { try { o.onClose(reason || 'page'); } catch (err) { console.error('kitDialog: onClose failed', err); } }
     if (refocus && returnTo && returnTo.isConnected && typeof returnTo.focus === 'function') returnTo.focus();
   }
   const me = { returnTo: returnTo, close: close };
