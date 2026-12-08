@@ -720,20 +720,21 @@ async function api(action, body) {
   return data;
 }
 
-function modal(id, title, body, foot, cls) {
+function modal(id, title, body, foot, cls, ask) {
   const old = document.getElementById(id);
   if (old) old.remove();
   const close = () => { const h = document.getElementById(id); if (h) h.remove(); };
+  const leave = () => { Promise.resolve(ask ? ask() : true).then((ok) => { if (ok) close(); }); };
   const host = el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") },
-    el("div", { class: "modal-scrim", onclick: close }),
+    el("div", { class: "modal-scrim", onclick: leave }),
     el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" },
       el("div", { class: "modal-head" },
         el("h3", { id: id + "-title", text: title }),
-        el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: close, text: "×" })),
+        el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: leave, text: "×" })),
       el("div", { class: "modal-body" }, body),
       foot ? el("div", { class: "modal-foot" }, foot) : null));
   document.body.appendChild(host);
-  return { host, close };
+  return { host, close, leave };
 }
 
 const ROUTES = {
@@ -748,6 +749,22 @@ function route() {
   return { name: m && ROUTES[m[1]] ? m[1] : "month" };
 }
 window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; renderAll(); } });
+
+const typingDirty = () => !S.locked && (inputsDirty() || (!!tkSheet && tkSheet.dirty()));
+function dropTyping() {
+  if (inputsDirty()) { S.form = null; renderAll(); }
+  if (tkSheet && tkSheet.dirty()) tkSheet.drop();
+}
+function leaveThen(go) {
+  if (!typingDirty()) { go(); return; }
+  kitUnsavedAsk(LANG).then((ok) => { if (ok) { dropTyping(); go(); } });
+}
+function tabGo(e) {
+  if (!typingDirty() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const href = e.currentTarget.getAttribute("href");
+  leaveThen(() => { location.hash = href; });
+}
 
 let monthSeq = 0;
 async function loadMonth() {
@@ -768,6 +785,7 @@ async function loadMonth() {
 function setMonth(m) {
   if (!m || m === S.month || S.locked) return;
   if (S.span && (m < S.span.first || m > S.span.last)) return;
+  if (typingDirty()) { leaveThen(() => setMonth(m)); const s = $("#month-select"); if (s) s.value = S.month; return; }
   S.month = m; S.doc = null;
   sstore(MONTH_KEY, m);
   loadMonth();
@@ -798,6 +816,7 @@ function inputsLast() {
 }
 function setInMonth(m) {
   if (!S.span || S.locked || m === S.inMonth || m < S.span.first || m > inputsLast()) return;
+  if (typingDirty()) { leaveThen(() => setInMonth(m)); const s = $("#in-month-select"); if (s) s.value = S.inMonth; return; }
   S.inMonth = m; S.form = null; renderAll();
 }
 function inMonthPicker() {
@@ -843,12 +862,12 @@ function renderHeader() {
   const period = [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
     r === "year" || (r === "brands" && S.brandMode === "year") ? yearPicker() : r === "inputs" ? inMonthPicker() : monthPicker()];
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, text: t.label })),
+    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label })),
     phone ? null : [el("span", { class: "kit-spacer" }), period]);
   const top = el("div", { class: "top" + (phone ? " phone" : "") },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
       switches: () => [r === "inputs" ? null : curSwitch()].filter(Boolean),
-      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow }),
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     nav);
   const bar = phone && period.some(Boolean) ? el("div", { class: "period-bar", id: "period-bar" }, period) : null;
   if (phone) requestAnimationFrame(() => { const a = nav.querySelector('[aria-current="page"]'); if (a) nav.scrollLeft = Math.max(0, a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2); });
@@ -2343,6 +2362,7 @@ function bridgeBlock(id, title, fromLabel, b, emptyText) {
   return box;
 }
 
+let tkSheet = null;
 function correctTicket(t) {
   const k = t.mark || {};
   const basis = el("select", { id: "tk-basis" }, el("option", { value: "", text: tr("As the rules say") }),
@@ -2372,9 +2392,12 @@ function correctTicket(t) {
     }
   } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller (leave empty for the ticket's own)", seller),
     field("tk-client", "Client reference (leave empty for the ticket's own)", client), field("tk-note", "Why", note), err);
+  const start = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
+  const was = start();
   const m = modal("tk-dialog", tr("Correct ticket {n}", { n: t.ticket_no }), form, [save,
-    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => m.close(), text: tr("Cancel") })]);
+    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => m.leave(), text: tr("Cancel") })], null, () => kitUnsavedAsk(LANG));
   save.setAttribute("form", "tk-form");
+  tkSheet = { dirty: () => m.host.isConnected && start() !== was, drop: () => m.close() };
 }
 
 Object.assign(RU, {
@@ -2651,6 +2674,15 @@ function inputsForm() {
   };
 }
 
+function inputsKey(f) {
+  const empty = (s) => !s.seller.trim() && blank(s.plan_uzs) && blank(s.paid_uzs) && s.commission && Object.values(s.counts).every(blank);
+  return JSON.stringify([f.v, f.sellers.filter((s) => !empty(s))]);
+}
+function inputsDirty() {
+  const f = S.form;
+  return !!f && S.canEdit && route().name === "inputs" && f.month === S.inMonth && inputsKey(f) !== f.orig;
+}
+
 function renderInputs(main) {
   const sec = el("section", { class: "screen", id: "screen-inputs" }, el("h1", { class: "title", text: S.inMonth ? tr("Inputs for {m}", { m: monthName(S.inMonth) }) : tr("Inputs") }));
   main.append(sec);
@@ -2659,7 +2691,7 @@ function renderInputs(main) {
   if (pending(sec, st, "Loading the month…")) return;
   sec.append(el("p", { class: "small", id: "inputs-cur", text: tr("Inputs are always typed in so'm.") }));
   if (!S.canEdit) { sec.append(...readOnlyInputs(st.doc)); return; }
-  if (!S.form || S.form.month !== S.inMonth) S.form = inputsForm();
+  if (!S.form || S.form.month !== S.inMonth) { S.form = inputsForm(); S.form.orig = inputsKey(S.form); }
   const f = S.form, d = st.doc;
   const progs = d.incentive ? d.incentive.scheme.rules.programmes || [] : [];
   const ru = LANG === "ru";
@@ -2813,6 +2845,8 @@ function restoreSession() {
 
 (async function boot() {
   document.documentElement.lang = LANG;
+  kitUnsaved(typingDirty);
+  kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
   if (restoreSession()) {
     try {
       const p = await api("ping");
