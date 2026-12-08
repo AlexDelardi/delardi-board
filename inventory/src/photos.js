@@ -185,7 +185,6 @@ async function photoAsk(pc, id) {
   if (!photoReady(pc)) return;
   const ed = pc.ed, x = ed.ph.list.find((p) => p.id === id);
   if (!x) return;
-  ed.ph.err = null;
   const ok = await kitConfirm({ title: tr("Remove this photo?"),
     body: [tr("This cannot be undone."), x.variant_id === null ? tr("Shown for every colour of this design.") : null],
     ok: tr("Remove photo"), cancel: tr("Keep photo"), danger: true, lang: LANG });

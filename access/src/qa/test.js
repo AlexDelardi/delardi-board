@@ -721,7 +721,7 @@ async function shot(page, name, full) {
       && (await page.$eval('#matrix tr[data-right="can_view_performance"]', (r) => r.nextElementSibling.dataset.right)) === "can_edit_performance");
     // the five ask first
     const guarded = [["can_view_cost", "See cost and margin"], ["can_export_crm", "Export to Excel"], ["can_void_sales", "Void a sale"], ["can_manage_access", "Manage access"], ["can_edit_performance", "Edit Performance"]];
-    // give: Peter has can_view_performance already, Lena does not -> use Peter for edit performance
+    // give: Zz Peter Peek has can_view_performance already, Zz Lena Lead does not -> use Zz Peter Peek for edit performance
     let n = callsOf("set_right").length;
     await page.click(cell("Zz Lena Lead", "can_view_cost"));
     const gv = await cfInfo(page);

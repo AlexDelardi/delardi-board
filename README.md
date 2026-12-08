@@ -44,7 +44,7 @@ The address is deliberately not published here.
 
 ## Actions: confirm, undo, unsaved typing
 
-Every tool answers an action the same way, through the shared kit (`ui/README.md`). An action that is hard to take back (for example a void or a sensitive right) asks first: a title that names it, the old and new values where the tool knows them, a button that carries the verb, and Cancel with the focus. An action that is done at once and has a true reverse is done, and a bar at the bottom offers Undo for 15 seconds. Everything else just happens. Typing that is not saved asks "Leave without saving?" before any way out (the wordmark, the menu, the tabs, Lock, closing a sheet, the browser's Back). The tool decides which kind of action is which; the kit draws the question and keeps the rules (focus, Escape, a double tap, lock).
+Every tool answers an action the same way, through the shared kit (`ui/README.md`). An action that is hard to take back (for example a void or a sensitive right) asks first: a title that names it, the old and new values where the tool knows them, a button that carries the verb, and Cancel with the focus. An action that is done at once and has a true reverse is done, and a bar at the bottom offers Undo for 15 seconds (the bar is built in the kit; no tool's action uses it yet). Everything else just happens. Typing that is not saved asks "Leave without saving?" before any way out (the wordmark, the menu, the tabs, Lock, closing a sheet, the browser's Back). The tool decides which kind of action is which; the kit draws the question and keeps the rules (focus, Escape, a double tap, lock).
 
 ## Sign-in
 

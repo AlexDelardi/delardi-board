@@ -7,7 +7,7 @@
    the page holds nothing.
 
    Globals other modules build on: S, api(), tr() with RU, el(), toast(),
-   go(), ROUTES, modal(), fmtDate(), fmtUZS(), fmtMoney(),
+   go(), ROUTES, fmtDate(), fmtUZS(), fmtMoney(),
    STATE_WORDS, stateTag(), openPiece(). Patterns copied from registry/src/app.js
    (no tool imports another's code).
    ========================================================================= */
@@ -280,26 +280,6 @@ async function api(action, body, opts) {
 
 // The action for the mode the page is in: in Training every read and change goes to its train_* twin.
 function act(name) { return S.training ? "train_" + name : name; }
-
-/* ----------------------------------------------------------------- dialogs
-   modal(id, title, body, foot): a sheet over the page (not inside #app, so a
-   redraw of the page leaves it open). A yes / no question is the kit's kitConfirm()
-   (ui/confirm.js). */
-function modal(id, title, body, foot, cls) {
-  const old = document.getElementById(id);
-  if (old) old.remove();
-  const close = () => { const h = document.getElementById(id); if (h) h.remove(); };
-  const host = el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") },
-    el("div", { class: "modal-scrim", onclick: close }),
-    el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" },
-      el("div", { class: "modal-head" },
-        el("h3", { id: id + "-title", text: title }),
-        el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: close, text: "×" })),
-      el("div", { class: "modal-body" }, body),
-      foot ? el("div", { class: "modal-foot" }, foot) : null));
-  document.body.appendChild(host);
-  return { host, close };
-}
 
 /* ------------------------------------------------------------------ routes
    #/pieces (default)  #/review  #/import (manage right)

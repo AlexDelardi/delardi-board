@@ -110,6 +110,11 @@ const question = (page) => page.evaluate(() => {
   const btns = Array.from(b.querySelectorAll(".kit-dlg-actions button")).map((n) => ({ text: n.textContent, cls: n.className, cancel: n.hasAttribute("data-kit-cancel"), ok: n.hasAttribute("data-kit-ok") }));
   return { title: b.querySelector(".kit-dlg-title").textContent, body: b.querySelector(".kit-dlg-body").textContent, btns, focus: document.activeElement && document.activeElement.textContent };
 });
+// waits on the page's own reaction (each falls through after 3 s, so the check that follows decides): a question open,
+// no question open, the Back guard step in place
+const asking = (page) => page.waitForFunction(() => document.querySelectorAll(".kit-dlg-wrap").length > 0, null, { timeout: 3000 }).catch(() => {});
+const answered = (page) => page.waitForFunction(() => !document.querySelector(".kit-dlg-wrap"), null, { timeout: 3000 }).catch(() => {});
+const armed = (page) => page.waitForFunction(() => !!(history.state && history.state.kitUnsavedGuard), null, { timeout: 3000 }).catch(() => {});
 const unloadPrevented = (page) => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
 const noteState = (page) => page.evaluate(() => { const n = document.getElementById("note"); return { value: n.value, caret: n.selectionStart, end: n.selectionEnd, focus: document.activeElement === n }; });
 // type into the note and put the caret after the third character
@@ -159,6 +164,14 @@ async function main() {
       check(tag + ": Cancel (btn) then the verb (btn primary)", d.btns.length === 2 && d.btns[0].text === CANCEL && d.btns[0].cls === "btn" && d.btns[1].text === (ru ? "В архив" : "Archive") && d.btns[1].cls === "btn primary", d.btns);
       let a = await active(page);
       check(tag + ": focus is on Cancel", a && a.cancel && a.text === CANCEL, a);
+      // Enter at once, with the focus where the dialog put it (nothing has moved it)
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => !document.querySelector(".kit-dlg-wrap"));
+      a = await active(page);
+      check(tag + ": Enter on the default focus (Cancel) cancels; focus back on the opener", (await dialogs(page)) === 0 && (await answers(page)).join() === "plain:false" && a.id === "open-plain", { a, ans: await answers(page) });
+
+      // the layout, sizes and Tab, on the dialog opened again; Escape closes it
+      await page.click("#open-plain");
       let g = await geometry(page);
       if (width <= 720) {
         check(tag + ": a bottom sheet, the confirming button on top, full width, Cancel under it",
@@ -175,13 +188,7 @@ async function main() {
       for (let i = 0; i < 6; i++) { await page.keyboard.press("Tab"); const x = await active(page); if (!x.inDialog) out++; if (x.ok) reached = true; }
       for (let i = 0; i < 6; i++) { await page.keyboard.press("Shift+Tab"); if (!(await active(page)).inDialog) out++; }
       check(tag + ": Tab reaches the confirming button and stays inside", reached && out === 0, { reached, out });
-      await page.focus(".kit-dlg [data-kit-cancel]");
-      await page.keyboard.press("Enter");
-      a = await active(page);
-      check(tag + ": Enter on Cancel cancels; focus back on the opener", (await dialogs(page)) === 0 && (await answers(page)).join() === "plain:false" && a.id === "open-plain", { a, ans: await answers(page) });
-
       // Escape, the scrim, a second kitConfirm
-      await page.click("#open-plain");
       await page.keyboard.press("Escape");
       check(tag + ": Escape resolves false", (await dialogs(page)) === 0 && (await answers(page)).slice(-1)[0] === "plain:false", await answers(page));
       await page.click("#open-plain");
@@ -475,12 +482,12 @@ async function main() {
         if (!shown) continue;
         const n0 = await asked(page);
         await go();
-        await page.waitForTimeout(30);
+        await asking(page);
         const qd = await question(page);
         check(tag + ": " + name + " asks", qd && qd.title === TITLE && qd.body === (ru ? "Введённое не сохранено." : "What you typed is not saved."), qd);
         check(tag + ": " + name + ": Stay (focused, cancelling), then Leave (not danger)", qd && qd.btns.length === 2 && qd.btns[0].text === STAY && qd.btns[0].cancel && qd.btns[1].text === LEAVE && qd.btns[1].ok && qd.btns[1].cls === "btn primary" && qd.focus === STAY, qd);
         await page.click(".kit-dlg [data-kit-cancel]");
-        await page.waitForTimeout(30);
+        await answered(page);
         const st = await noteState(page);
         const d = await page.evaluate(() => ({ url: location.href, locks: window.demo.locks, leaves: window.demo.leaves.length, closes: window.demo.closes, dlg: document.querySelectorAll(".kit-dlg-wrap").length }));
         check(tag + ": " + name + ": asked once; Stay stays, nothing else is asked", (await asked(page)) === n0 + 1 && d.dlg === 0 && d.url === PAGE + "?lang=" + lang && d.locks === 0 && d.leaves === 0 && d.closes === 0, d);
@@ -506,7 +513,7 @@ async function main() {
       await page.click("#sheet-close");
       await page.waitForTimeout(350);
       await page.click(".kit-dlg [data-kit-ok]");
-      await page.waitForTimeout(30);
+      await answered(page);
       let d = await page.evaluate(() => ({ closes: window.demo.closes, hidden: document.getElementById("sheet").hidden, value: document.getElementById("note").value }));
       check(tag + ": Leave on the sheet's Close closes it and drops the text", d.closes === 1 && d.hidden && d.value === "", d);
       check(tag + ": then beforeunload is not prevented", (await unloadPrevented(page)) === false);
@@ -524,19 +531,19 @@ async function main() {
       await page.fill("#note", "Zz again");
       await page.evaluate(() => { window.demo.leave = false; window.demo.leaves.length = 0; });
       await page.click("header [data-part=brand]");
-      await page.waitForTimeout(30);
+      await asking(page);
       check(tag + ": the unsaved question comes first (the tool is not asked yet)", (await page.evaluate(() => window.demo.leaves.length)) === 0 && (await question(page)) !== null);
       await page.waitForTimeout(350);
       await page.click(".kit-dlg [data-kit-ok]");
-      await page.waitForTimeout(80);
+      await page.waitForFunction(() => window.demo.leaves.length >= 1, null, { timeout: 3000 }).catch(() => {});
       d = await page.evaluate(() => ({ leaves: window.demo.leaves.slice(), url: location.href }));
       check(tag + ": Leave, then the tool says no: stays", d.leaves.length === 1 && d.url === PAGE + "?lang=" + lang, d);
       check(tag + ": ... and beforeunload is prevented again", (await unloadPrevented(page)) === true);
       await page.evaluate(() => { window.demo.leave = true; });
       await page.click("header [data-part=brand]");
-      await page.waitForTimeout(30);
+      await asking(page);
       await page.click(".kit-dlg [data-kit-cancel]");
-      await page.waitForTimeout(80);
+      await answered(page);
       check(tag + ": Stay: the tool is not asked", (await page.evaluate(() => window.demo.leaves.length)) === 1);
       // Leave, the tool says yes: goes, with no browser warning on top
       await page.click("header [data-part=brand]");
@@ -563,7 +570,7 @@ async function main() {
       await page.click("#kit-menu [data-part=lock]");
       await page.waitForTimeout(350);
       await page.click(".kit-dlg [data-kit-ok]");
-      await page.waitForTimeout(80);
+      await page.waitForFunction(() => window.demo.locks >= 1, null, { timeout: 3000 }).catch(() => {});
       check(tag + ": Leave on Lock locks", (await page.evaluate(() => window.demo.locks)) === 1);
       // the Leave covered only that way out: the text is still there, so closing the tab warns again
       await page.waitForTimeout(1200);
@@ -641,21 +648,21 @@ async function main() {
       await page.waitForSelector("#open-plain");
       await countAsks(page);
       await typeNote(page, "Zz typed");
-      await page.waitForTimeout(50);
+      await armed(page);
       const h0 = await page.evaluate(() => ({ url: location.href, len: history.length }));
       await page.goBack().catch(() => {});
-      await page.waitForTimeout(100);
+      await asking(page);
       const qd = await question(page);
       check(tag + ": Back asks", qd && qd.title === (lang === "ru" ? "Закрыть без сохранения?" : "Leave without saving?") && (await asked(page)) === 1, qd);
       await page.click(".kit-dlg [data-kit-cancel]");
-      await page.waitForTimeout(100);
+      await answered(page);
       const h1 = await page.evaluate(() => ({ url: location.href, len: history.length }));
       const st = await noteState(page);
       check(tag + ": Stay keeps the address and the history length", h1.url === h0.url && h1.len === h0.len, { h0, h1 });
       check(tag + ": Stay keeps the text, the caret and the focus", st.value === "Zz typed" && st.focus && st.caret === 3, st);
       // asked again on the next Back; Leave goes back once, to where Back goes
       await page.goBack().catch(() => {});
-      await page.waitForTimeout(100);
+      await asking(page);
       check(tag + ": the next Back asks again", (await asked(page)) === 2 && (await question(page)) !== null);
       await page.waitForTimeout(300);
       await page.click(".kit-dlg [data-kit-ok]");
@@ -686,7 +693,7 @@ async function main() {
       await page.waitForSelector("#open-plain");
       await countAsks(page);
       await page.click("#note-urgent");
-      await page.waitForTimeout(50);
+      await armed(page);
       const urgent = () => page.evaluate(() => document.getElementById("note-urgent").getAttribute("aria-pressed"));
       check(tag + ": the click alone makes the sheet unsaved", (await urgent()) === "true" && (await unloadPrevented(page)) === true);
       const h0 = await page.evaluate(() => ({ url: location.href, len: history.length }));
@@ -727,7 +734,7 @@ async function main() {
       }
       await countAsks(page);
       await typeNote(page, "Zz typed");
-      await page.waitForTimeout(50);
+      await armed(page);
       const h0 = await page.evaluate(() => ({ url: location.href, len: history.length }));
       // each Back is followed until the page has seen it (one more popstate) and holds it again: one question open and
       // the guard step back in place at the same address
@@ -746,7 +753,7 @@ async function main() {
       check(tag + ": two Backs give one question, and the address is held", s0 && (await asked(page)) === 1 && s0.dlg === 1 && s0.url === h0.url && s0.value === "Zz typed" && seen.length === 0, { s0, h0, seen });
       if (!s0) { await ctx.close(); continue; }
       await page.click(".kit-dlg [data-kit-cancel]");
-      await page.waitForTimeout(150);
+      await answered(page);
       const h1 = await page.evaluate(() => ({ url: location.href, len: history.length }));
       const st = await noteState(page);
       check(tag + ": Stay keeps the address and the history length", h1.url === h0.url && h1.len === h0.len, { h0, h1 });
@@ -771,17 +778,19 @@ async function main() {
       await page.waitForSelector("#open-plain");
       await countAsks(page);
       await typeNote(page, "Zz typed");
-      await page.waitForTimeout(50);
+      await armed(page);
       const h0 = await page.evaluate(() => ({ url: location.href, len: history.length }));
       await page.click("header [data-part=lock]");
-      await page.waitForTimeout(50);
+      await asking(page);
+      await page.evaluate(() => { window.__pops = 0; window.addEventListener("popstate", () => { window.__pops++; }); });
       await page.goBack({ timeout: 3000 }).catch(() => {});
-      await page.waitForTimeout(150);
+      await page.waitForFunction((url) => window.__pops >= 1 && document.querySelectorAll(".kit-dlg-wrap").length === 1 && !!(history.state && history.state.kitUnsavedGuard) && location.href === url, h0.url, { timeout: 3000 }).catch(() => {});
       const s0 = await page.evaluate(() => ({ url: location.href, dlg: document.querySelectorAll(".kit-dlg-wrap").length }));
       check(tag + ": one question, the address is held", (await asked(page)) === 1 && s0.dlg === 1 && s0.url === h0.url, s0);
       await page.waitForTimeout(300);
       await page.click(".kit-dlg " + (answer === "stay" ? "[data-kit-cancel]" : "[data-kit-ok]"));
-      await page.waitForTimeout(400);
+      await page.waitForFunction((stay) => !window.demo || (!document.querySelector(".kit-dlg-wrap") && (stay || window.demo.locks >= 1)), answer === "stay", { timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(300);   // and nothing more happens (no navigation of the Back's own)
       const d = await page.evaluate(() => (window.demo ? { url: location.href, len: history.length, locks: window.demo.locks, backLeaves: window.demo.backLeaves, value: document.getElementById("note").value } : { url: location.href }));
       const ok = answer === "stay" ? d.locks === 0 : d.locks === 1;
       check(tag + ": " + (answer === "stay" ? "nothing happens" : "Lock locks, and the Back adds no navigation of its own") + "; address and history as before", ok && d.backLeaves === 0 && d.url === h0.url && d.len === h0.len && d.value === "Zz typed", { d, h0 });
@@ -797,7 +806,7 @@ async function main() {
     await page.click(".kit-dlg [data-kit-ok]");
     await page.waitForFunction(() => location.hash === "#/archive");
     await page.goBack().catch(() => {});
-    await page.waitForTimeout(150);
+    await page.waitForFunction(() => location.hash === "", null, { timeout: 3000 }).catch(() => {});
     const d = await page.evaluate(() => ({ hash: location.hash, dlg: document.querySelectorAll(".kit-dlg-wrap").length }));
     check("back: after Leave on a section, Back returns to the list without asking", d.hash === "" && d.dlg === 0 && (await asked(page)) === 1, d);
     await ctx.close();

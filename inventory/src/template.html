@@ -210,17 +210,6 @@ th.sorted .th-sort .arr { opacity: 1; }
 
 .loading-line { padding: 24px 0; color: var(--slate); }
 
-/* ----------------------------------------------------------------- dialogs */
-.modal-wrap { padding: 24px; }                  /* stacking is the kit's: panel 100, modal 110, toast 120 */
-.modal-scrim { position: fixed; }
-.modal { padding: 0; width: 640px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
-.modal-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 24px; border-bottom: 1px solid var(--mist); }
-.modal-head h3 { flex: 1; min-width: 0; margin: 0; font: normal 21px/1.3 var(--serif); color: var(--navy-deep); }
-.modal-head .close { font-size: 22px; line-height: 1; }
-.modal-body { padding: 16px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
-.modal-body p { margin: 0; line-height: 1.5; }
-.modal-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--mist); }
-
 /* ---------------------------------------------------------- piece panel
    kit .panel-wrap / .panel / .panel-scrim: 560 wide from the right, full width under 600. */
 .panel.pcbox { display: flex; flex-direction: column; gap: 16px; padding: 0; overflow-x: hidden; }
@@ -310,8 +299,6 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
   main { padding: 16px 16px 96px; }
 }
 @media (max-width: 720px) {
-  .modal-wrap { padding: 0; align-items: flex-end; }
-  .modal { width: 100%; max-height: 92vh; }
   .hide-sm { display: none !important; }
 }
 /* phone (up to 599 px): the slim header comes from the kit; here Stock's own screens */

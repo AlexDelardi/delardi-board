@@ -249,26 +249,6 @@ async function api(action, body) {
   return data;
 }
 
-/* ----------------------------------------------------------------- dialogs
-   modal(id, title, body, foot): a sheet over the page (not inside #app, so a
-   redraw of the page leaves it open). A yes / no question is the kit's kitConfirm()
-   (ui/confirm.js). */
-function modal(id, title, body, foot, cls) {
-  const old = document.getElementById(id);
-  if (old) old.remove();
-  const close = () => { const h = document.getElementById(id); if (h) h.remove(); };
-  const host = el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") },
-    el("div", { class: "modal-scrim", onclick: close }),
-    el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" },
-      el("div", { class: "modal-head" },
-        el("h3", { id: id + "-title", text: title }),
-        el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: close, text: "×" })),
-      el("div", { class: "modal-body" }, body),
-      foot ? el("div", { class: "modal-foot" }, foot) : null));
-  document.body.appendChild(host);
-  return { host, close };
-}
-
 /* --------------------------------------------------------------- the tasks
    One snapshot holds everything the lists show. A change answers with the task as it now stands, which is put
    back into the snapshot; the lists are then redrawn from it. */

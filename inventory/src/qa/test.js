@@ -573,7 +573,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       "in_stock:tag act:In stock", "reserved:tag line:Reserved", "booked_out:tag line:Booked out", "in_transit:tag info:In transit",
       "damaged:tag alert:Damaged", "not_received:tag alert:Not received", "sold:tag done:Sold"].join(), tags.join());
     check("hooks: openPiece, renderList, S are globals", await page.evaluate(() => typeof openPiece === "function" &&
-      typeof renderList === "function" && typeof S === "object" && typeof api === "function" && typeof kitConfirm === "function" && typeof modal === "function"));
+      typeof renderList === "function" && typeof S === "object" && typeof api === "function" && typeof kitConfirm === "function"));
     check("hooks: S.rights from the session", await page.evaluate(() => S.rights.view && S.rights.manage && S.rights.crm));
     check("hooks: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -605,7 +605,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await openMenu(page);
     await page.evaluate(() => {
       document.body.appendChild(Object.assign(document.createElement("div"), { className: "panel-wrap" }));
-      modal("test-dialog", "A dialog", "Body");
+      document.body.appendChild(Object.assign(document.createElement("div"), { className: "modal-wrap" }));
     });
     await page.$eval("header.kit-head [data-part=lock]", (b) => b.click());   // the dialog's scrim covers the header
     await handedOver(page);
