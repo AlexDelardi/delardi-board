@@ -220,21 +220,32 @@ function viewList() {
 }
 // A section chosen in the kit's menu is one of this page's views: it is shown in place (no reload, the list and its
 // filters stay) and the menu does not follow the link. Anything else (the wordmark, another tool, Lock) goes ahead.
-function viewInPlace(href) {
-  if (!href) return true;
+// The kit has asked the unsaved question before this runs, and the answer was Leave (or nothing was unsaved): the
+// typing goes, with its form in place, or for good when the page is left or locked.
+function viewOf(href) {
+  if (!href) return null;
   let u;
-  try { u = new URL(href, location.href); } catch (e) { return true; }
+  try { u = new URL(href, location.href); } catch (e) { return null; }
   const dir = (p) => p.replace(/index\.html$/, "");   // the page opened as crm/index.html is the same page as crm/
-  if (u.origin !== location.origin || dir(u.pathname) !== dir(location.pathname)) return true;
+  if (u.origin !== location.origin || dir(u.pathname) !== dir(location.pathname)) return null;
   const v = u.searchParams.get("view") || "clients";
-  if (!VIEWS.includes(v)) return true;
-  setView(v);
+  return VIEWS.includes(v) ? v : null;
+}
+function viewInPlace(href) {
+  const v = viewOf(href);
+  if (!v) { forgetTyping(editTyped(), addTyped()); return true; }
+  dropTyping().then(() => setView(v));
   return false;
+}
+// A view tab (and the CRM's own menu on a phone): a way out of a form with typing in it.
+function viewGo(v) {
+  if (S.view === v) return;
+  askThen(() => setView(v));
 }
 function renderViews() {
   return el("nav", { class: "views", "aria-label": tr("Views") },
     [...viewList().map((t) => el("button", { class: "view-tab", type: "button", "data-view": t.view,
-      "aria-current": t.current ? "page" : null, onclick: () => setView(t.view), text: t.label })),
+      "aria-current": t.current ? "page" : null, onclick: () => viewGo(t.view), text: t.label })),
       // in season, one small snowflake pair at the far end of the tab row: the same place on every screen, clear of
       // the figures and the controls (ui/season.js). The card, the forms and the phone layout carry none.
       seasonMarkEl("flake")]);

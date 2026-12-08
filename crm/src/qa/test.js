@@ -167,6 +167,259 @@ const measure = (page, scope) => page.evaluate((scope) => {
   return { small, tiny };
 }, scope);
 
+// The kit's confirm (ui/confirm.js): the box is .kit-confirm, Cancel [data-kit-cancel], the confirming button [data-kit-ok].
+// The confirming button ignores a click for its first 300 ms (a double tap does nothing), so a yes waits past that.
+const CF = ".kit-confirm";
+async function yes(page) { await page.waitForSelector(CF + " [data-kit-ok]"); await page.waitForTimeout(350); await page.click(CF + " [data-kit-ok]"); await page.waitForSelector(CF, { state: "detached" }); }
+async function no(page) { await page.waitForSelector(CF + " [data-kit-cancel]"); await page.click(CF + " [data-kit-cancel]"); await page.waitForSelector(CF, { state: "detached" }); }
+async function cfInfo(page) {
+  await page.waitForSelector(CF);
+  await page.waitForTimeout(60);                          // a second question, if any, would be open by now
+  return page.evaluate(() => {
+    const d = document.querySelector(".kit-confirm"), ok = d.querySelector("[data-kit-ok]"), c = d.querySelector("[data-kit-cancel]");
+    const t = (n) => (n ? n.textContent : "").replace(/\s+/g, " ").trim();
+    return { n: document.querySelectorAll(".kit-confirm").length, title: t(d.querySelector(".kit-dlg-title")), ok: t(ok), cancel: t(c), focus: document.activeElement === c };
+  });
+}
+const kitQ = (i) => i.n === 1 && i.title === "Leave without saving?" && i.ok === "Leave" && i.cancel === "Stay" && i.focus;
+// Unsaved typing (ui/unsaved.js) in the CRM: a card field changed from its saved value, a reason typed in the delete
+// form, the add form with anything filled. Each way out asks once; Stay keeps the text and the place; Leave drops it.
+async function unsavedSuite(browser, phone) {
+  const P = phone ? "unsaved phone: " : "unsaved: ";
+  const { ctx, page, calls, errors } = await setup(browser, phone ? { width: 390, height: 844 } : { width: 1440, height: 900 }, phone ? { touch: true } : {});
+  await settled(page);
+  const unloadPrevented = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+  // a scrim may cover the bar: a click is sent to the element itself, as Enter on it with the keyboard would
+  const tap = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+  const confirms = () => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
+  const here = () => page.evaluate(() => ({ url: location.href, len: history.length, depth: (history.state && history.state.depth) || 0, ov: S.ov.join(), card: S.cardId }));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const ids = await page.$$eval("#list-host [data-id]", (ns) => [...new Set(ns.map((n) => n.dataset.id))]);
+  const openCardOf = async (id) => { await page.click(`#list-host [data-id="${id}"]`); await drawerIdle(page); };
+  const editField = async (f) => { await cardTab(page, "cleanup"); await page.click(`#drawer button[data-field="${f}"]`); await page.waitForSelector("#fe-other"); };
+  const closeAll = async () => { await page.evaluate(() => { if (S.add) closeAddClient(); else if (S.cardId) closeCard(); }); await page.waitForFunction(() => !S.cardId && !S.add && !S.ov.length); };
+  const burger = async (key) => { await tap("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu"); await tap(`#kit-menu [data-kit-key${key}]`); };
+  const lock = async () => (phone ? burger('="lock"') : tap("header.kit-head [data-part=lock]"));
+
+  // ---- a card field
+  await openCardOf(ids[0]);
+  await editField("name");
+  const saved = await page.inputValue("#fe-other");
+  check(P + "a field opened and not changed is not unsaved", (await unloadPrevented()) === false);
+  await page.fill("#fe-other", saved + " Zz");
+  check(P + "a field changed from its saved value is unsaved (the browser warns on close)", (await unloadPrevented()) === true);
+  await page.fill("#fe-other", saved);
+  check(P + "typed back to the saved value: not unsaved (by value)", (await unloadPrevented()) === false);
+  await page.fill("#fe-other", "Zz typed");
+  await page.focus("#fe-other");
+  const at = await here();
+  const ways = [
+    ["the card's Close", () => tap("#drawer .drawer-head .close")],
+    ["Escape", async () => { await page.focus("#fe-other"); await page.keyboard.press("Escape"); }],
+    ["the card's scrim", () => tap("#scrim")],
+    ["a card tab", () => tap('#drawer .card-tab[data-tab="overview"]')],
+    ["another client", () => page.evaluate((id) => { openCard(id); }, ids[1])],
+    ["the wordmark", () => tap("header.kit-head .kit-brand")],
+    ["a tool in the burger", () => burger('^="tool:"')],
+    ["a section in the burger", () => burger('="sec:1"')],
+    ["Lock", lock],
+  ];
+  if (phone) ways.unshift(["the panel's Close", () => tap("#drawer .sheet .close")], ["the panel's scrim", () => tap("#drawer .sheet-scrim")]);
+  else ways.push(["a view tab", () => tap('.view-tab[data-view="cockpit"]')]);
+  for (const [name, how] of ways) {
+    await how();
+    const q = await cfInfo(page);
+    check(P + name + " asks once, with the kit's question", kitQ(q), q);
+    await no(page);
+    const now = await here();
+    check(P + "Stay on " + name + " keeps the text, the card and the place", (await page.inputValue("#fe-other").catch(() => null)) === "Zz typed" && same(now, at)
+      && (await gates(page)).length === 0 && (await page.evaluate(() => S.view)) === "clients" && (await page.evaluate(() => S.cardTab)) === "cleanup", { now, at });
+  }
+  // the browser's Back (and the phone's back arrow): asks once; Stay leaves the address, the history and the form as they were
+  await page.goBack().catch(() => {});
+  check(P + "Back asks once", kitQ(await cfInfo(page)));
+  await page.goBack().catch(() => {});                   // a second Back while it is asked: held, no second question
+  check(P + "a second Back while it is asked adds no question", (await confirms()) === 1);
+  await no(page); await page.waitForTimeout(150);
+  const afterStay = await here();
+  check(P + "Stay on Back keeps the address, the history, the overlays and the text", same(afterStay, at) && (await page.inputValue("#fe-other")) === "Zz typed", { at, afterStay });
+  check(P + "after Stay on Back it is still unsaved", (await unloadPrevented()) === true);
+  // a Back while another way out's question is open (Close): held, no second question; that question decides
+  await tap("#drawer .drawer-head .close");
+  await cfInfo(page);
+  await page.goBack().catch(() => {});
+  await page.waitForTimeout(150);
+  check(P + "a Back while Close is asked adds no question and does not move", (await confirms()) === 1 && (await here()).url === at.url);
+  await no(page); await page.waitForTimeout(150);
+  check(P + "Stay then keeps the address, the history and the text", same(await here(), at) && (await page.inputValue("#fe-other")) === "Zz typed", await here());
+  await page.goBack().catch(() => {});
+  await cfInfo(page); await yes(page);
+  await page.waitForFunction(() => !document.querySelector("#fe-other"));
+  await page.waitForTimeout(150);
+  const afterLeave = await here();
+  check(P + "Leave on Back goes back one step: the form closes, the card stays", afterLeave.url === at.url && afterLeave.depth === at.depth - 1 && afterLeave.ov === "card"
+    && afterLeave.card === ids[0] && (await confirms()) === 0, { at, afterLeave });
+  check(P + "after Leave on Back nothing is unsaved", (await unloadPrevented()) === false);
+  // a change made by a choice alone (the gender list): Back asks all the same
+  await editField("gender");
+  const g0 = await page.inputValue("#fe-other");
+  await page.selectOption("#fe-other", g0 === "F" ? "M" : "F");
+  check(P + "a choice alone (the gender list) makes the field unsaved", (await unloadPrevented()) === true);
+  const atG = await here();
+  await page.goBack().catch(() => {});
+  check(P + "after a choice alone, Back asks once", kitQ(await cfInfo(page)));
+  await no(page); await page.waitForTimeout(150);
+  check(P + "Stay on Back after a choice keeps the address, the history and the choice", same(await here(), atG) && (await page.inputValue("#fe-other")) !== g0);
+  // Leave on the card's Close: the card closes, nothing is saved, nothing asks again
+  await tap("#drawer .drawer-head .close");
+  await cfInfo(page); await yes(page);
+  await page.waitForFunction(() => !S.cardId);
+  await page.waitForTimeout(150);
+  const closed = await here();
+  check(P + "Leave on Close closes the card and saves nothing", closed.depth === 0 && closed.ov === "" && !/#/.test(closed.url) && (await confirms()) === 0
+    && !calls.some((c) => c.action === "resolve_field") && (await unloadPrevented()) === false, closed);
+  // Leave on another client: that client opens, the typing is gone
+  await openCardOf(ids[0]); await editField("name"); await page.fill("#fe-other", "Zz typed");
+  await page.evaluate((id) => { openCard(id); }, ids[1]);
+  await cfInfo(page); await yes(page);
+  await page.waitForFunction((id) => S.cardId === id && location.hash === "#" + id, ids[1]);
+  await drawerIdle(page); await page.waitForTimeout(150);
+  check(P + "Leave on another client opens it and drops the typing", !(await page.$("#fe-other")) && (await confirms()) === 0 && (await unloadPrevented()) === false
+    && (await page.evaluate(() => S.edit)) === null, await here());
+  // Leave on a card tab: the tab shows, the form is gone
+  await editField("name"); await page.fill("#fe-other", "Zz typed");
+  await tap('#drawer .card-tab[data-tab="history"]');
+  await cfInfo(page); await yes(page);
+  await page.waitForSelector('#drawer .card-tab[data-tab="history"][aria-selected=true]');
+  await page.waitForTimeout(150);
+  check(P + "Leave on a card tab shows it and drops the typing", (await page.evaluate(() => S.edit)) === null && (await unloadPrevented()) === false && (await here()).ov === "card");
+  // Leave on a section of the kit's menu: the view changes in place, the typing is gone
+  await editField("name"); await page.fill("#fe-other", "Zz typed");
+  await burger('="sec:1"');
+  await cfInfo(page); await yes(page);
+  await page.waitForFunction(() => S.view !== "clients");
+  await page.waitForTimeout(200);
+  check(P + "Leave on a section shows that view in place and drops the typing", (await page.evaluate(() => S.edit)) === null && (await unloadPrevented()) === false && (await confirms()) === 0);
+  await closeAll();
+  await burger('="sec:0"'); await page.waitForFunction(() => S.view === "clients"); await settled(page);
+  if (!phone) {
+    await openCardOf(ids[0]); await editField("name"); await page.fill("#fe-other", "Zz typed");
+    await tap('.view-tab[data-view="insights"]');
+    await cfInfo(page); await yes(page);
+    await page.waitForFunction(() => S.view === "insights");
+    await page.waitForTimeout(150);
+    check(P + "Leave on a view tab shows the view and drops the typing", (await page.evaluate(() => S.edit)) === null && (await unloadPrevented()) === false && (await confirms()) === 0);
+    await closeAll();
+    await tap('.view-tab[data-view="clients"]'); await settled(page);
+  }
+  // after a failed save it still asks; after a save nothing does
+  const failed = "Zz failed save" + (phone ? " on a phone" : "");   // the desktop run saved its own value
+  await openCardOf(ids[0]); await editField("name");
+  await page.fill("#fe-other", failed);
+  await page.check('#drawer input[name="fe-basis"][value="client"]');
+  mock.failNext = "resolve_field";
+  await page.click("#drawer form.editor button[type=submit]");
+  await page.waitForSelector("#drawer .form-err");
+  check(P + "after a failed save the field is still unsaved", (await unloadPrevented()) === true && (await page.inputValue("#fe-other")) === failed);
+  await tap("#drawer .drawer-head .close");
+  check(P + "after a failed save Close still asks", kitQ(await cfInfo(page)));
+  await no(page);
+  await page.click("#drawer form.editor button[type=submit]");
+  await page.waitForFunction(() => !document.querySelector("#fe-other"));
+  check(P + "after a save nothing is unsaved", (await unloadPrevented()) === false);
+  await tap("#drawer .drawer-head .close"); await page.waitForTimeout(150);
+  check(P + "after a save Close goes at once", (await confirms()) === 0 && !(await page.evaluate(() => S.cardId)));
+  await page.waitForFunction(() => !S.ov.length);
+
+  // ---- the delete form's reason
+  await openCardOf(ids[0]); await cardTab(page, "cleanup");
+  await page.click("#drawer .review .danger-text");
+  await page.waitForSelector("#state-reason");
+  check(P + "the delete form with no reason is not unsaved", (await unloadPrevented()) === false);
+  await page.fill("#state-reason", "Zz test entry");
+  check(P + "a reason typed in the delete form is unsaved", (await unloadPrevented()) === true);
+  const atR = await here();
+  await page.focus("#state-reason"); await page.keyboard.press("Escape");
+  check(P + "the delete form: Escape asks once", kitQ(await cfInfo(page)));
+  await no(page);
+  check(P + "the delete form: Stay keeps the reason and the focus", (await page.inputValue("#state-reason")) === "Zz test entry"
+    && (await page.evaluate(() => document.activeElement && document.activeElement.id)) === "state-reason");
+  await page.goBack().catch(() => {});
+  check(P + "the delete form: Back asks once", kitQ(await cfInfo(page)));
+  await no(page); await page.waitForTimeout(150);
+  check(P + "the delete form: Stay on Back keeps the address, the history and the reason", same(await here(), atR) && (await page.inputValue("#state-reason")) === "Zz test entry");
+  await page.goBack().catch(() => {});
+  await cfInfo(page); await yes(page);
+  await page.waitForFunction(() => !document.querySelector("#state-reason"));
+  await page.waitForTimeout(150);
+  const afterR = await here();
+  check(P + "the delete form: Leave on Back closes the form, the card stays, nothing is deleted", afterR.depth === atR.depth - 1 && afterR.card === ids[0]
+    && !calls.some((c) => c.action === "set_state") && (await unloadPrevented()) === false && (await confirms()) === 0, { atR, afterR });
+  await closeAll();
+
+  // ---- the add form
+  await tap(phone ? '.find [data-act="add-client"]' : '.toolbar [data-act="add-client"]');
+  await page.waitForSelector("#addwrap .addbox");
+  check(P + "the add form with nothing filled is not unsaved", (await unloadPrevented()) === false);
+  const own0 = await page.inputValue("#add-owner");
+  const other = await page.$eval("#add-owner", (s, v) => [...s.options].map((o) => o.value).find((x) => x !== v), own0);
+  await page.selectOption("#add-owner", other);
+  check(P + "the add form: a choice alone (the owner) makes it unsaved", (await unloadPrevented()) === true);
+  await page.selectOption("#add-owner", own0);
+  check(P + "the add form: the owner put back is not unsaved", (await unloadPrevented()) === false);
+  await page.check('#addwrap input[name="add-g"][value="F"]');
+  check(P + "the add form: a choice alone (who they are) makes it unsaved", (await unloadPrevented()) === true);
+  await page.fill("#add-name", "Zz New Client");
+  const atA = await here();
+  for (const [name, how] of [["Escape", async () => { await page.focus("#add-name"); await page.keyboard.press("Escape"); }],
+    ["Close", () => tap("#addwrap .close")], ["the scrim", () => tap("#addwrap .add-scrim")], ["Lock", lock]]) {
+    await how();
+    const q = await cfInfo(page);
+    check(P + "the add form: " + name + " asks once", kitQ(q), q);
+    await no(page);
+    check(P + "the add form: Stay on " + name + " keeps the form, the text and the place", (await page.inputValue("#add-name")) === "Zz New Client" && same(await here(), atA) && (await gates(page)).length === 0);
+  }
+  await page.goBack().catch(() => {});
+  check(P + "the add form: Back asks once", kitQ(await cfInfo(page)));
+  await no(page); await page.waitForTimeout(150);
+  check(P + "the add form: Stay on Back keeps the address, the history and the text", same(await here(), atA) && (await page.inputValue("#add-name")) === "Zz New Client");
+  await page.goBack().catch(() => {});
+  await cfInfo(page); await yes(page);
+  await page.waitForSelector("#addwrap", { state: "detached" });
+  await page.waitForTimeout(150);
+  const afterA = await here();
+  check(P + "the add form: Leave on Back closes it, one step back, nothing added", afterA.depth === atA.depth - 1 && afterA.ov === "" && (await unloadPrevented()) === false
+    && !calls.some((c) => c.action === "client_add") && (await confirms()) === 0, { atA, afterA });
+  // a refused add stays unsaved; the record it names opens after the question
+  await tap(phone ? '.find [data-act="add-client"]' : '.toolbar [data-act="add-client"]');
+  await page.waitForSelector("#addwrap .addbox");
+  await page.fill("#add-name", "Zz New Client");
+  await page.fill("#add-phone", "+998 90 123 00 00");
+  await page.click("#addwrap button[type=submit]");
+  await page.waitForSelector('#addwrap [data-act="add-force"]');
+  check(P + "the add form: refused by the server, it is still unsaved", (await unloadPrevented()) === true);
+  await tap('#addwrap .actions [data-open="DLD-0001"]');
+  check(P + "the add form: opening the record on file asks once", kitQ(await cfInfo(page)));
+  await no(page);
+  check(P + "the add form: Stay keeps the form", (await page.inputValue("#add-name")) === "Zz New Client");
+  await tap('#addwrap .actions [data-open="DLD-0001"]');
+  await cfInfo(page); await yes(page);
+  await page.waitForFunction(() => S.cardId === "DLD-0001" && !S.add);
+  await page.waitForTimeout(150);
+  check(P + "the add form: Leave opens the record and drops the form", (await unloadPrevented()) === false && (await confirms()) === 0);
+  await closeAll();
+
+  // ---- Leave on Lock: locked, nothing saved, nothing asks again
+  await openCardOf(ids[0]); await editField("name"); await page.fill("#fe-other", "Zz typed");
+  await lock();
+  await cfInfo(page); await yes(page);
+  await handedOver(page);
+  check(P + "Leave on Lock locks, saves nothing and leaves nothing unsaved", (await gates(page)).join() === "crm" && (await unloadPrevented()) === false
+    && !calls.some((c) => c.action === "resolve_field" && c.value === "Zz typed") && (await confirms()) === 0);
+  check(P + "no console errors", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
 
@@ -991,6 +1244,10 @@ const measure = (page, scope) => page.evaluate((scope) => {
       && /for sales reps and their managers/.test(await page.textContent("#ck-none")) && errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
+
+  // unsaved typing on a desktop and on a phone (390 px, its own panel mode and back arrow)
+  await unsavedSuite(browser, false);
+  await unsavedSuite(browser, true);
 
   await browser.close();
   console.log(results.join("\n"));

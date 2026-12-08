@@ -82,13 +82,13 @@ function renderSheet(data) {
   else if (PERSONAL_KINDS.includes(e.kind)) body = personalSheetBody(data);
   else body = [noteForm(e)];
   return [
-    el("div", { class: "sheet-scrim", onclick: () => { if (!S.busy) cancelEdit(); } }),
+    el("div", { class: "sheet-scrim", onclick: () => { if (!S.busy) closeEditAsk(); } }),
     el("section", { class: "sheet" + (full ? " full" : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": "sheet-title",
       "data-kind": e.kind }, [
       el("div", { class: "sheet-head" }, [
         el("h3", { id: "sheet-title", text: sheetTitle(c) }),
         el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), disabled: S.busy ? true : null,
-          onclick: cancelEdit, text: "×" }),
+          onclick: closeEditAsk, text: "×" }),
       ]),
       el("div", { class: "sheet-body" }, body),
     ]),

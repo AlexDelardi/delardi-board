@@ -992,6 +992,12 @@ function describeFilters() {
 // history itself moving.
 async function openCard(id, how) {
   if (S.locked) return;
+  // another client, with typing on this card: the question first; on Leave the form goes with its history step
+  if (how !== "none" && S.cardId && id !== S.cardId && editTyped()) {
+    if (!(await kitUnsavedAsk(LANG)) || S.locked) return;
+    await dropTyping();
+    if (S.locked || id === S.cardId) return;
+  }
   const wasOpen = !!S.cardId;
   if (!wasOpen) S.lastFocus = document.activeElement;
   if (!S.cardTab) S.cardTab = defaultCardTab();
@@ -1075,12 +1081,17 @@ const EDIT_TAB = { field: "cleanup", park: "cleanup", delete: "cleanup", merge: 
 function startEdit(edit) {
   if (!S.edit && S.cardId) pushOverlay("edit");
   S.edit = edit; S.formError = null;
+  if (edit.kind === "field") edit.orig = fieldKey(edit);      // what it opened with: a change from it is unsaved typing
   if (EDIT_TAB[edit.kind] && S.cardTab !== EDIT_TAB[edit.kind]) S.cardTab = EDIT_TAB[edit.kind];
   renderDrawer();
   const first = $("#drawer .editor input:not([type=radio]), #drawer .editor textarea, #drawer .editor select, #drawer .editor input[type=radio]");
   if (first) first.focus();
 }
 function cancelEdit() { S.edit = null; S.formError = null; popOverlay("edit"); renderDrawer(); }
+// Closing the form or the card by Close, Escape or the scrim: with typing in it, the question first (the form's own
+// Cancel button drops it as before).
+function closeEditAsk() { askThen(() => { if (S.edit) cancelEdit(); }); }
+function closeCardAsk() { askThen(() => closeCard()); }
 function formError() {
   return S.formError ? el("p", { class: "form-err", role: "alert", text: S.formError }) : null;
 }
@@ -1621,7 +1632,7 @@ function renderDrawer() {
   const old = d.querySelector(".drawer-body");
   const keepScroll = old && d.dataset.tab === S.cardTab && d.dataset.id === S.cardId ? old.scrollTop : 0;
   d.innerHTML = "";
-  const close = el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), onclick: () => closeCard(), text: "×" });
+  const close = el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), onclick: closeCardAsk, text: "×" });
   const data = S.card, c = data && data.client;
   const q = data && data.queue;
   const head = el("div", { class: "drawer-head" }, [
@@ -1680,12 +1691,12 @@ function renderDrawer() {
 }
 // Keep keyboard focus inside the open card.
 document.addEventListener("keydown", (e) => {
-  if (document.querySelector("#kit-menu")) return;   // the kit's menu is open over it: its keys are the menu's
+  if (document.querySelector("#kit-menu") || kitDlgOpen()) return;   // the kit's menu or a question is open over it: its keys are its own
   if (e.key === "Escape" && S.navOpen) { e.preventDefault(); closeNav(); return; }
   if (e.key === "Escape" && S.cardId) {
     e.preventDefault();
-    if (S.edit && !S.busy) { cancelEdit(); return; }
-    closeCard(); return;
+    if (S.edit && !S.busy) { closeEditAsk(); return; }
+    closeCardAsk(); return;
   }
   if (e.key !== "Tab" || !S.cardId) return;
   const d = $("#drawer .sheet") || (document.body.classList.contains("split") ? null : $("#drawer"));
@@ -1804,10 +1815,11 @@ function restoreSession() {
     if (s && s.token && new Date(s.expires_at).getTime() > Date.now()) S.session = s;
   } catch (e) { /* ignore */ }
 }
-$("#scrim").addEventListener("click", () => { if (!S.busy) closeCard(); });
+$("#scrim").addEventListener("click", () => { if (!S.busy) closeCardAsk(); });
 
 (async function boot() {
   document.documentElement.lang = LANG;
+  kitUnsaved(typingDirty);                          // ui/unsaved.js: the browser warns on close; every way out asks
   S.view = viewFromUrl();
   restoreSession();
   // A phone or iPad left unused past the idle lock goes back to the home page's sign-in,
@@ -1827,5 +1839,6 @@ $("#scrim").addEventListener("click", () => { if (!S.busy) closeCard(); });
   renderNet();
   if (!S.locked) activeNow();
   openFromHash();
+  noteHere();
 })();
 

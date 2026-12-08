@@ -233,3 +233,4 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-undo-said { min-height: 60px; padding: 8px 16px; }
 @media (prefers-reduced-motion: reduce) { .kit-undo-rule { transition: none; } }
 @media (max-width: 599px) { .kit-undo { left: 8px; right: 8px; padding-left: 12px; gap: 8px; } }
+/* ---- end of the slice the CRM and the Catalogue take (the bar, the menu, the dialog, the confirm, the changes list, the undo bar) ---- */

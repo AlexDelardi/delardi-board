@@ -2292,6 +2292,11 @@ function describeFilters() {
 
 async function openCard(id, how) {
   if (S.locked) return;
+  if (how !== "none" && S.cardId && id !== S.cardId && editTyped()) {
+    if (!(await kitUnsavedAsk(LANG)) || S.locked) return;
+    await dropTyping();
+    if (S.locked || id === S.cardId) return;
+  }
   const wasOpen = !!S.cardId;
   if (!wasOpen) S.lastFocus = document.activeElement;
   if (!S.cardTab) S.cardTab = defaultCardTab();
@@ -2369,12 +2374,15 @@ const EDIT_TAB = { field: "cleanup", park: "cleanup", delete: "cleanup", merge: 
 function startEdit(edit) {
   if (!S.edit && S.cardId) pushOverlay("edit");
   S.edit = edit; S.formError = null;
+  if (edit.kind === "field") edit.orig = fieldKey(edit);
   if (EDIT_TAB[edit.kind] && S.cardTab !== EDIT_TAB[edit.kind]) S.cardTab = EDIT_TAB[edit.kind];
   renderDrawer();
   const first = $("#drawer .editor input:not([type=radio]), #drawer .editor textarea, #drawer .editor select, #drawer .editor input[type=radio]");
   if (first) first.focus();
 }
 function cancelEdit() { S.edit = null; S.formError = null; popOverlay("edit"); renderDrawer(); }
+function closeEditAsk() { askThen(() => { if (S.edit) cancelEdit(); }); }
+function closeCardAsk() { askThen(() => closeCard()); }
 function formError() {
   return S.formError ? el("p", { class: "form-err", role: "alert", text: S.formError }) : null;
 }
@@ -2887,7 +2895,7 @@ function renderDrawer() {
   const old = d.querySelector(".drawer-body");
   const keepScroll = old && d.dataset.tab === S.cardTab && d.dataset.id === S.cardId ? old.scrollTop : 0;
   d.innerHTML = "";
-  const close = el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), onclick: () => closeCard(), text: "×" });
+  const close = el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), onclick: closeCardAsk, text: "×" });
   const data = S.card, c = data && data.client;
   const q = data && data.queue;
   const head = el("div", { class: "drawer-head" }, [
@@ -2945,12 +2953,12 @@ function renderDrawer() {
   else if (!d.contains(document.activeElement)) close.focus();
 }
 document.addEventListener("keydown", (e) => {
-  if (document.querySelector("#kit-menu")) return;
+  if (document.querySelector("#kit-menu") || kitDlgOpen()) return;
   if (e.key === "Escape" && S.navOpen) { e.preventDefault(); closeNav(); return; }
   if (e.key === "Escape" && S.cardId) {
     e.preventDefault();
-    if (S.edit && !S.busy) { cancelEdit(); return; }
-    closeCard(); return;
+    if (S.edit && !S.busy) { closeEditAsk(); return; }
+    closeCardAsk(); return;
   }
   if (e.key !== "Tab" || !S.cardId) return;
   const d = $("#drawer .sheet") || (document.body.classList.contains("split") ? null : $("#drawer"));
@@ -4346,21 +4354,29 @@ function viewList() {
   return VIEWS.map((v) => ({ view: v, href: viewHref(v), current: S.view === v,
     label: tr(v === "cockpit" && S.ref && S.ref.my_rep ? "My clients" : VIEW_TITLES[v]) }));
 }
-function viewInPlace(href) {
-  if (!href) return true;
+function viewOf(href) {
+  if (!href) return null;
   let u;
-  try { u = new URL(href, location.href); } catch (e) { return true; }
+  try { u = new URL(href, location.href); } catch (e) { return null; }
   const dir = (p) => p.replace(/index\.html$/, "");
-  if (u.origin !== location.origin || dir(u.pathname) !== dir(location.pathname)) return true;
+  if (u.origin !== location.origin || dir(u.pathname) !== dir(location.pathname)) return null;
   const v = u.searchParams.get("view") || "clients";
-  if (!VIEWS.includes(v)) return true;
-  setView(v);
+  return VIEWS.includes(v) ? v : null;
+}
+function viewInPlace(href) {
+  const v = viewOf(href);
+  if (!v) { forgetTyping(editTyped(), addTyped()); return true; }
+  dropTyping().then(() => setView(v));
   return false;
+}
+function viewGo(v) {
+  if (S.view === v) return;
+  askThen(() => setView(v));
 }
 function renderViews() {
   return el("nav", { class: "views", "aria-label": tr("Views") },
     [...viewList().map((t) => el("button", { class: "view-tab", type: "button", "data-view": t.view,
-      "aria-current": t.current ? "page" : null, onclick: () => setView(t.view), text: t.label })),
+      "aria-current": t.current ? "page" : null, onclick: () => viewGo(t.view), text: t.label })),
       seasonMarkEl("flake")]);
 }
 
@@ -5345,6 +5361,7 @@ const baseUrl = () => location.pathname + location.search;
 function pushOverlay(name, url) {
   S.ov.push(name);
   try { history.pushState({ crm: name, depth: S.ov.length }, "", url || location.href); } catch (e) { }
+  noteHere();
 }
 function popOverlay(name, then) {
   const i = S.ov.indexOf(name);
@@ -5356,9 +5373,10 @@ function popOverlay(name, then) {
   return true;
 }
 function syncFromHistory() {
-  if (S.locked) { S.ov = []; return; }
+  if (S.locked) { S.ov = []; noteHere(); return; }
   const depth = (history.state && history.state.depth) || 0;
   const closing = S.ov.slice(depth);
+  if (holdBack(closing)) return;
   if (S.ov.length > depth) S.ov.length = depth;
   if (closing.includes("add") && S.add) closeAddClient(true);
   if (closing.includes("export") && S.exp) closeExport(true);
@@ -5368,6 +5386,7 @@ function syncFromHistory() {
   const m = /^#((?:DLD|PRS)-\d{3,4})$/.exec(location.hash);
   if (m && m[1] !== S.cardId) openCard(m[1], "none");
   else if (!m && S.cardId) closeCard(true);
+  noteHere();
 }
 window.addEventListener("popstate", syncFromHistory);
 window.addEventListener("hashchange", () => { if (!S.locked) syncFromHistory(); });
@@ -5384,6 +5403,64 @@ function openFromHash() {
   if (!m || S.locked || m[1] === S.cardId) return;
   try { history.replaceState(null, "", baseUrl()); } catch (e) { }
   openCard(m[1], "push");
+}
+
+function fieldKey(e) {
+  const shown = e.field === "dob" ? (e.text != null ? e.text : isoToDmy(e.value)) : (e.value || "");
+  return JSON.stringify([e.field === "phone" ? e.source || "" : "", shown]);
+}
+function editTyped() {
+  const e = S.edit;
+  if (S.locked || !e || e.dropped || !S.cardId) return false;
+  if (e.kind === "field") return e.orig !== undefined && fieldKey(e) !== e.orig;
+  if (e.kind === "park" || e.kind === "delete") return !blank(e.reason);
+  return false;
+}
+function addTyped() {
+  const a = S.add;
+  if (S.locked || !a || a.dropped) return false;
+  return ["name", "phone", "gender", "dobText", "how", "note"].some((k) => !blank(a[k])) || a.owner !== a.ownerWas;
+}
+const typingDirty = () => editTyped() || addTyped();
+function forgetTyping(edit, add) {
+  if (edit && S.edit) S.edit.dropped = true;
+  if (add && S.add) S.add.dropped = true;
+}
+function dropTyping() {
+  if (addTyped()) return new Promise((res) => closeAddClient(false, res));
+  if (!editTyped()) return Promise.resolve();
+  return new Promise((res) => {
+    S.edit = null; S.formError = null;
+    popOverlay("edit", res);
+    renderDrawer();
+  });
+}
+function askThen(go) {
+  if (!typingDirty()) { go(); return; }
+  kitUnsavedAsk(LANG).then((ok) => { if (ok && !S.locked) dropTyping().then(go); });
+}
+let histHere = null, backAsking = false;
+function noteHere() { histHere = { state: history.state, href: location.href }; }
+["click", "keyup", "input", "change"].forEach((t) => document.addEventListener(t, () => setTimeout(noteHere, 0), true));
+function holdBack(closing) {
+  const depthOf = (st) => (st && st.depth) || 0;
+  if (!histHere || (depthOf(history.state) === depthOf(histHere.state) && location.href === histHere.href)) return false;
+  const m = /^#((?:DLD|PRS)-\d{3,4})$/.exec(location.hash);
+  const cardGoes = m ? m[1] !== S.cardId : !!S.cardId;
+  const edit = editTyped() && (closing.includes("edit") || closing.includes("card") || cardGoes);
+  const add = addTyped() && closing.includes("add");
+  const asking = backAsking || !!kitUnsavedAsking();
+  if (!edit && !add && !(asking && (closing.length || cardGoes))) return false;
+  try { history.pushState(histHere.state, "", histHere.href); } catch (e) { return false; }
+  if (asking) return true;
+  backAsking = true;
+  kitUnsavedAsk(LANG).then((ok) => {
+    backAsking = false;
+    if (!ok || S.locked) return;
+    forgetTyping(edit, add);
+    history.back();
+  });
+  return true;
 }
 
 function toggleDiscreet() {
@@ -5447,7 +5524,7 @@ function renderNav() {
   if (!d) return;
   d.innerHTML = "";
   if (!S.navOpen) return;
-  const go = (v) => closeNav(false, () => setView(v));
+  const go = (v) => closeNav(false, () => viewGo(v));
   const tx = (list) => list.map(([v, t]) => [v, tr(t)]);
   const sections = [
     el("div", { class: "nav-section", "data-section": "views" }, [
@@ -5622,6 +5699,14 @@ function defaultCardTab() {
   return "overview";
 }
 function setCardTab(t, focus) {
+  if (S.cardTab === t) return;
+  if (editTyped() && S.edit.kind !== "note") {
+    kitUnsavedAsk(LANG).then((ok) => { if (ok && !S.locked && S.cardId) setCardTabNow(t, focus); });
+    return;
+  }
+  setCardTabNow(t, focus);
+}
+function setCardTabNow(t, focus) {
   if (S.cardTab === t) return;
   if (S.edit && S.edit.kind !== "note") { S.edit = null; S.formError = null; popOverlay("edit"); }
   S.cardTab = t; S.purBrand = "";
@@ -5870,13 +5955,13 @@ function renderSheet(data) {
   else if (PERSONAL_KINDS.includes(e.kind)) body = personalSheetBody(data);
   else body = [noteForm(e)];
   return [
-    el("div", { class: "sheet-scrim", onclick: () => { if (!S.busy) cancelEdit(); } }),
+    el("div", { class: "sheet-scrim", onclick: () => { if (!S.busy) closeEditAsk(); } }),
     el("section", { class: "sheet" + (full ? " full" : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": "sheet-title",
       "data-kind": e.kind }, [
       el("div", { class: "sheet-head" }, [
         el("h3", { id: "sheet-title", text: sheetTitle(c) }),
         el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), disabled: S.busy ? true : null,
-          onclick: cancelEdit, text: "×" }),
+          onclick: closeEditAsk, text: "×" }),
       ]),
       el("div", { class: "sheet-body" }, body),
     ]),
@@ -7546,13 +7631,14 @@ const canAdd = () => canEdit();
 function openAddClient() {
   if (!canAdd() || S.add) return;
   const mine = S.ref && S.ref.my_rep;
-  S.add = { name: "", phone: "", gender: "", dobText: "", dob: "", owner: mine || SHARED, how: "", note: "", force: false };
+  S.add = { name: "", phone: "", gender: "", dobText: "", dob: "", owner: mine || SHARED, ownerWas: mine || SHARED, how: "", note: "", force: false };
   S.addErr = null; S.addDup = null;
   pushOverlay("add");
   renderAddClient();
   const f = $("#add-name");
   if (f) f.focus();
 }
+function closeAddAsk(then) { askThen(() => closeAddClient(false, then)); }
 function closeAddClient(fromHistory, then) {
   if (!S.add) { if (then) then(); return; }
   S.add = null; S.addErr = null; S.addDup = null; S.addBusy = false;
@@ -7639,7 +7725,7 @@ function renderAddClient() {
     dup.push(el("div", { class: "add-dup" }, [
       el("b", { text: tr("Already on file") + ": " }),
       ...S.addDup.rows.map((r) => el("button", { type: "button", class: "linkish", "data-open": r.client_id,
-        onclick: () => { const id = r.client_id; closeAddClient(); openCard(id); },
+        onclick: () => { const id = r.client_id; closeAddAsk(() => openCard(id)); },
         text: r.client_id + " · " + (blank(r.display_name) ? tr("Unnamed record") : r.display_name) })),
     ]));
   }
@@ -7647,7 +7733,7 @@ function renderAddClient() {
     el("div", { class: "sheet-head" }, [
       el("h3", { id: "add-title", text: tr("Add a client") }),
       el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), disabled: S.addBusy ? true : null,
-        onclick: () => closeAddClient(), text: "×" }),
+        onclick: () => closeAddAsk(), text: "×" }),
     ]),
     el("form", { class: "editor add-form", onsubmit: (ev) => { ev.preventDefault(); addSubmit(false); } }, [
       el("label", { for: "add-name", class: "lbl", text: tr("Name") }),
@@ -7678,7 +7764,7 @@ function renderAddClient() {
       S.addErr ? el("p", { class: "form-err", role: "alert", text: S.addErr }) : null,
       e.onFile ? el("div", { class: "actions" }, [
         ...e.onFile.map((id) => el("button", { type: "button", class: "btn sm subtle", "data-open": id,
-          onclick: () => { closeAddClient(); openCard(id); }, text: tr("Open {id}", { id }) })),
+          onclick: () => closeAddAsk(() => openCard(id)), text: tr("Open {id}", { id }) })),
         el("button", { type: "button", class: "btn sm", "data-act": "add-force", disabled: S.addBusy ? true : null,
           onclick: () => addSubmit(true), text: tr("This is a different person — add anyway") }),
       ]) : null,
@@ -7690,11 +7776,11 @@ function renderAddClient() {
       ]),
     ]),
   ]);
-  host.append(el("div", { class: "add-scrim", onclick: () => { if (!S.addBusy) closeAddClient(); } }), box);
+  host.append(el("div", { class: "add-scrim", onclick: () => { if (!S.addBusy) closeAddAsk(); } }), box);
   if (keep) { const n = $("#" + keep); if (n) { n.focus(); if (pos !== null) { try { n.setSelectionRange(pos, pos); } catch (x) { } } } }
 }
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.add && !S.addBusy && !document.querySelector("#kit-menu")) { e.preventDefault(); e.stopImmediatePropagation(); closeAddClient(); }
+  if (e.key === "Escape" && S.add && !S.addBusy && !document.querySelector("#kit-menu") && !kitDlgOpen()) { e.preventDefault(); e.stopImmediatePropagation(); closeAddAsk(); }
 }, true);
 
 function addClientButton(compact) {
@@ -8203,10 +8289,11 @@ function restoreSession() {
     if (s && s.token && new Date(s.expires_at).getTime() > Date.now()) S.session = s;
   } catch (e) { }
 }
-$("#scrim").addEventListener("click", () => { if (!S.busy) closeCard(); });
+$("#scrim").addEventListener("click", () => { if (!S.busy) closeCardAsk(); });
 
 (async function boot() {
   document.documentElement.lang = LANG;
+  kitUnsaved(typingDirty);
   S.view = viewFromUrl();
   restoreSession();
   if (S.session && idleExpiredOnOpen()) { S.session = null; store(SESSION_KEY, ""); pref(IDLE_KEY, null); }
@@ -8223,6 +8310,7 @@ $("#scrim").addEventListener("click", () => { if (!S.busy) closeCard(); });
   renderNet();
   if (!S.locked) activeNow();
   openFromHash();
+  noteHere();
 })();
 
 </script>

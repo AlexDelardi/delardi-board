@@ -27,16 +27,20 @@ for tok, f in [('__WORDMARK_NAVY__', 'wordmark_navy.png'), ('__WORDMARK__', 'wor
     js = js.replace(tok, uri(f))
 t = t.replace('__FAVICON__', uri('favicon.png')).replace('__MONO_NAVY__', uri('monogram_navy.png'))
 # The Catalogue keeps its own stylesheet; of ui/kit.css it takes the bar, the menu and the dialog, as the CRM does: the
-# "Header bar" block, the focus ring and burger lines the bar uses, and everything from the top bar's section to the end.
+# "Header bar" block, the focus ring and burger lines the bar uses, and everything from the top bar's section to the kit's end marker.
 css = kit('kit.css')
+# the slice ends at the kit's end marker (ui/kit.css): what comes after it is not for this page
+KIT_END = '/* ---- end of the slice the CRM and the Catalogue take'
+assert css.count(KIT_END) == 1, 'ui/kit.css: the end marker of the CRM and Catalogue slice is missing'
 def between(a, b):
     i = css.index(a)
-    return css[i:css.index(b, i)] if b else css[i:]
+    return css[i:css.index(b, i)]
 bar_css = '\n'.join([
     between('/* Header bar */', '/* Tabs */'),
     '\n'.join(l for l in css.split('\n') if l.startswith(('.kit-head :focus-visible', '.menu-bars', '@keyframes head-panel-in'))),
-    between('/* ---- the top bar, the menu and the dialog', None)])
+    between('/* ---- the top bar, the menu and the dialog', KIT_END)])
 assert '.kit-bar {' in bar_css and '.kit-shell-menu' in bar_css and '.kit-dlg' in bar_css and '.menu-bars' in bar_css and '@keyframes head-panel-in' in bar_css
+assert '.kit-confirm' in bar_css and '.kit-change' in bar_css and '.kit-undo' in bar_css and KIT_END not in bar_css
 assert t.count('/*__KIT_BAR_CSS__*/') == 1
 t = t.replace('/*__KIT_BAR_CSS__*/', bar_css)
 out = t.replace('__SCRIPT__', js)

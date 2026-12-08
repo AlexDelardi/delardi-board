@@ -305,6 +305,8 @@ function signIn(pass) {
 function handle(body) {
   const a = body.action;
   if (![TOKEN, TOKEN_VIEW, TOKEN_REP, TOKEN_MANAGER].includes(body.token)) return [401, { error: "That session is not valid. Enter your passcode again." }];
+  // a test sets failNext to an action's name: that action's next call fails once, as a refused write would
+  if (module.exports.failNext && module.exports.failNext === a) { module.exports.failNext = null; return [500, { error: "Zz could not save." }]; }
   const editor = body.token !== TOKEN_VIEW;
   const actor = body.token === TOKEN_REP || body.token === TOKEN_MANAGER ? "Zz Rep A." : body.token === TOKEN_VIEW ? "Viewer" : "Tester";
   if (a === "client_add") {
