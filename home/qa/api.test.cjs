@@ -8,19 +8,20 @@ const check = (name, ok, detail) => { (ok ? pass++ : fail++); console.log((ok ? 
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
 const js = esbuild.transformSync(fs.readFileSync(path.join(__dirname, "..", "api", "index.ts"), "utf8").replace(/^import .*$/m, ""), { loader: "ts", format: "cjs" }).code;
 const OURS = "https://alexdelardi.github.io";
-const ALL = { sales: true, stock: true, crm: true, catalogue: true, tasks: true, perf: true, access: true, crm_edit: true, catalogue_manage: true };
+// hub_tools answers each tool once, under its id (20261216_tool_4_tools_by_id.sql); old labels are still accepted as input.
+const ALL = { registry: true, inventory: true, crm: true, catalogue: true, tasks: true, performance: true, access: true, crm_edit: true, catalogue_manage: true };
 const REGISTRY = [["registry", ["sales"], "Cash Registry"], ["inventory", ["stock"], "Inventory Management"], ["crm", [], "CRM"], ["catalogue", [], "Catalogue"], ["tasks", [], "Task Manager"], ["performance", ["perf"], "Performance Dashboard"], ["access", [], "Access Management"]]
   .map(([id, aliases, en]) => ({ id, aliases, name: { en, ru: en }, short: { en: id, ru: id }, desc: { en: "d", ru: "d" }, art: "a", no_right: { en: "n", ru: "n" } }));
 function world() {
   const w = { users: [{ name: "Zz Boss", hash: sha("boss-code"), active: true }, { name: "Zz Rep", hash: sha("rep-code"), active: true }, { name: "Zz Gone", hash: sha("gone-code"), active: false }],
-    tools: { "Zz Boss": ALL, "Zz Rep": Object.assign({}, ALL, { stock: false, perf: false, access: false }) }, sessions: [], rpc: [], handler: null, asked: [], reqs: [], gate: null, check: null, records: [], tries: [], calls: 0, devices: new Set(), unread: {}, unreadFail: false, newDevice: null, registryFail: false, news: [], newsFail: false, recent: [], recentFail: false, seen: [] };
+    tools: { "Zz Boss": ALL, "Zz Rep": Object.assign({}, ALL, { inventory: false, performance: false, access: false }) }, sessions: [], rpc: [], handler: null, asked: [], reqs: [], gate: null, check: null, records: [], tries: [], calls: 0, devices: new Set(), unread: {}, unreadFail: false, newDevice: null, registryFail: false, news: [], newsFail: false, recent: [], recentFail: false, seen: [] };
   const res = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => (body === undefined ? "" : JSON.stringify(body)) });
   w.fetch = async (url, init = {}) => {
     const u = new URL(url), p = u.pathname.replace("/rest/v1/", ""), q = u.searchParams, body = init.body ? JSON.parse(init.body) : null;
     w.calls++; w.reqs.push({ p, method: init.method || "GET", token: q.get("token") });
     if (init.headers.apikey !== "service-key") return res(401, { message: "no key" });
     if (p === "rpc/hub_tools") { w.rpc.push({ fn: "hub_tools", args: body }); if (w.toolsFail) return res(500, { message: "boom" }); return res(200, w.tools[body.p_name] || null); }
-    if (p === "rpc/hub_open") { w.rpc.push({ fn: "hub_open", args: body }); const rt = REGISTRY.find((t) => t.id === body.p_tool || t.aliases.includes(body.p_tool)); if (!rt) return res(400, { code: "P0001", message: "That is not a tool." }); const key = rt ? (rt.aliases[0] || rt.id) : body.p_tool; return res(200, !!(w.tools[body.p_name] || {})[key]); }
+    if (p === "rpc/hub_open") { w.rpc.push({ fn: "hub_open", args: body }); const rt = REGISTRY.find((t) => t.id === body.p_tool || t.aliases.includes(body.p_tool)); if (!rt) return res(400, { code: "P0001", message: "That is not a tool." }); return res(200, !!(w.tools[body.p_name] || {})[rt.id]); }
     // the tool table and the announcements (database functions hub_registry, news_unseen, news_seen)
     if (p === "rpc/hub_registry") { w.rpc.push({ fn: "hub_registry", args: body }); if (w.registryFail) return res(500, { message: "boom" }); return res(200, REGISTRY); }
     if (p === "rpc/news_unseen") { w.rpc.push({ fn: "news_unseen", args: body }); if (w.newsFail) return res(500, { message: "boom" }); return res(200, w.news); }
@@ -95,7 +96,7 @@ function world() {
   check("unlock: a switched-off login is refused like a wrong passcode", st === 401 && /not right/.test(d.error) && w.sessions.length === 0, d);
   [st, d] = await w.post({ action: "unlock", passcode: "rep-code" }, "203.0.113.9");
   const s0 = w.sessions[0] || {};
-  check("unlock: any active login gets a session, with their tools", st === 200 && d.name === "Zz Rep" && /^[0-9a-f]{64}$/.test(d.token) && d.tools.sales === true && d.tools.stock === false, d);
+  check("unlock: any active login gets a session, with their tools", st === 200 && d.name === "Zz Rep" && /^[0-9a-f]{64}$/.test(d.token) && d.tools.registry === true && d.tools.inventory === false && !("sales" in d.tools) && !("stock" in d.tools), d);
   check("unlock: the session is shared, carries every tool's flag and nothing about the retired Board, and the address", s0.shared === true && s0.ip === "203.0.113.9" && !("can_view_board" in s0)
     && ["can_use_sales", "can_use_stock", "can_use_perf", "can_use_tasks", "can_use_access", "can_view_crm", "can_edit_crm", "can_view_catalogue"].every((k) => s0[k] === true), s0);
   check("unlock: 8 hours", Math.abs(Date.parse(d.expires_at) - Date.now() - 8 * 3600e3) < 5000);
@@ -329,10 +330,10 @@ function world() {
   [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
   check("registry: unlock returns the seven tools as the database gave them", st === 200 && Array.isArray(d.registry) && d.registry.length === 7 && JSON.stringify(d.registry) === JSON.stringify(REGISTRY), d.registry);
   check("news: unlock returns the unseen announcements for the person", JSON.stringify(d.news) === JSON.stringify(w.news) && w.rpc.some((r) => r.fn === "news_unseen" && r.args.p_name === "Zz Boss"), d.news);
-  check("registry: the old answer fields are still there", d.name === "Zz Boss" && d.tools.sales === true && typeof d.notices_unread === "number" && /^[0-9a-f]{64}$/.test(d.token), Object.keys(d));
+  check("registry: the old answer fields are still there", d.name === "Zz Boss" && d.tools.registry === true && typeof d.notices_unread === "number" && /^[0-9a-f]{64}$/.test(d.token), Object.keys(d));
   const rtk = d.token;
   [st, d] = await w.post({ action: "me", token: rtk });
-  check("registry: me returns the tools", st === 200 && d.registry.length === 7 && d.tools.sales === true, d);
+  check("registry: me returns the tools", st === 200 && d.registry.length === 7 && d.tools.registry === true && !("sales" in d.tools), d);
   w.rpc.length = 0;
   [st, d] = await w.post({ action: "open", token: rtk, tool: "sales" }, "203.0.113.7");
   let oo = w.rpc.filter((r) => r.fn === "hub_open").pop();
@@ -358,7 +359,7 @@ function world() {
   // a failed registry read: me and open carry on; a failure is not kept
   { const wf = world(); wf.registryFail = true; wf.sessions.push({ token: "f".repeat(64), display_name: "Zz Boss", expires_at: new Date(Date.now() + 3600e3).toISOString(), shared: true });
     [st, d] = await wf.post({ action: "me", token: "f".repeat(64) });
-    check("registry fails at me: 200 with name, tools, notices_unread and no registry field", st === 200 && d.name === "Zz Boss" && d.tools.sales === true && typeof d.notices_unread === "number" && !("registry" in d), d);
+    check("registry fails at me: 200 with name, tools, notices_unread and no registry field", st === 200 && d.name === "Zz Boss" && d.tools.registry === true && typeof d.notices_unread === "number" && !("registry" in d), d);
     [st, d] = await wf.post({ action: "open", token: "f".repeat(64), tool: "sales" });
     check("registry fails at open: a known label is allowed as hub_open says", st === 200 && d.allowed === true && wf.rpc.some((r) => r.fn === "hub_open" && r.args.p_tool === "sales"), d);
     [st, d] = await wf.post({ action: "open", token: "f".repeat(64), tool: "board" });
@@ -410,7 +411,7 @@ function world() {
   [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
   { const ss = w.rpc.filter((r) => r.fn === "ses_settle");
     check("registry read fails after a right passcode: unlock still succeeds: token, tools and news are returned, registry is absent, the try is settled once as right, a device is made as usual",
-      st === 200 && /^[0-9a-f]{64}$/.test(d.token) && d.tools && d.tools.sales === true && Array.isArray(d.news) && !("registry" in d) && ss.length === 1 && ss[0].args.p_ok === true && w.devices.size === 1 && typeof d.device === "string" && w.sessions.length === 1, [st, d, ss]); }
+      st === 200 && /^[0-9a-f]{64}$/.test(d.token) && d.tools && d.tools.registry === true && Array.isArray(d.news) && !("registry" in d) && ss.length === 1 && ss[0].args.p_ok === true && w.devices.size === 1 && typeof d.device === "string" && w.sessions.length === 1, [st, d, ss]); }
   w = world(); w.newsFail = true;
   [st, d] = await w.post({ action: "unlock", passcode: "boss-code" });
   check("news: a failing announcement read does not stop sign-in; news is empty", st === 200 && Array.isArray(d.news) && d.news.length === 0 && d.registry.length === 7, d);

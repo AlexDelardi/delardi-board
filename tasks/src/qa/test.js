@@ -744,6 +744,8 @@ async function shot(page, name, full) {
     await page.click("#t-priority [aria-pressed=false]");
     await page.waitForFunction((v) => { const n = document.querySelector("#t-priority [aria-pressed=true]"); return n && n.getAttribute("data-v") !== v; }, prio0);
     check("unsaved: a Priority button (a click alone) makes the task dirty", (await unloadPrevented()) === true);
+    // the guard step is added a moment after the click (a timer); wait for it, as a person would be slower than that
+    await page.waitForFunction(() => !!(history.state && history.state.kitUnsavedGuard));
     const beforePrio = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
     await page.goBack().catch(() => {});
     check("unsaved: after a Priority button, Back asks once", kitQ(await cfInfo(page)));

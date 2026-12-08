@@ -9,8 +9,10 @@ const HUB = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api";
 const ONLY = process.env.ONLY || "";
 let pass = 0, fail = 0;
 const check = (name, ok, detail) => { (ok ? pass++ : fail++); console.log((ok ? "PASS " : "FAIL ") + name + (!ok && detail !== undefined ? "  → " + (typeof detail === "string" ? detail : JSON.stringify(detail)) : "")); };
-const ALL = { sales: true, stock: true, crm: true, catalogue: true, tasks: true, perf: true, access: true, crm_edit: true, catalogue_manage: true };
-const REP = Object.assign({}, ALL, { stock: false, perf: false, access: false, crm_edit: false, catalogue_manage: false });
+// The tools map as hub-api answers it: each tool once, under its id (hub_tools); an old label is still accepted as input.
+const ALL = { registry: true, inventory: true, crm: true, catalogue: true, tasks: true, performance: true, access: true, crm_edit: true, catalogue_manage: true };
+const REP = Object.assign({}, ALL, { inventory: false, performance: false, access: false, crm_edit: false, catalogue_manage: false });
+const ID_OF = { sales: "registry", stock: "inventory", perf: "performance" };   // as tool_id() resolves an old label
 const TYPES = { ".html": "text/html", ".webp": "image/webp", ".svg": "image/svg+xml", ".js": "text/javascript", ".css": "text/css" };
 
 function world() {
@@ -43,7 +45,7 @@ function hub(w, body) {
     if (!Array.isArray(ids) || ids.length > 20 || !ids.every((n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0)) return [400, { error: "ids must be a list of at most 20 positive whole numbers." }];
     w.seen.push(ids); if (w.seenFirstStatus && w.seen.length === 1) return [w.seenFirstStatus, { error: "stand-in failure" }];
     return w.seenStatus === 200 ? [200, { ok: true }] : [w.seenStatus, { error: "stand-in failure" }]; }
-  if (body.action === "open") return [200, { ok: true, allowed: !!w.tools[s][body.tool] }];
+  if (body.action === "open") return [200, { ok: true, allowed: !!w.tools[s][ID_OF[body.tool] || body.tool] }];
   if (body.action === "touch") return [200, { ok: true }];
   return [400, { error: "Unknown action" }];
 }
@@ -142,7 +144,7 @@ const dir = (id) => DIR[id] || id;
     check("signed in: each card says whether it opens", (await page.textContent('.tool[data-tool="registry"] .status-text')) === "You have access" && (await page.textContent('.tool[data-tool="inventory"] .status-text')) === "No access"
       && (await page.getAttribute('.tool[data-tool="inventory"]', "aria-disabled")) === "true" && (await page.getAttribute('.tool[data-tool="registry"]', "aria-disabled")) === null);
     const st = JSON.parse(await stored(page));
-    check("signed in: the session is kept for every tab, and the passcode nowhere", /^tok/.test(st.token) && st.name === "Zz Rita Rep" && st.tools.sales === true
+    check("signed in: the session is kept for every tab, and the passcode nowhere", /^tok/.test(st.token) && st.name === "Zz Rita Rep" && st.tools.registry === true && !("sales" in st.tools)
       && !(await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + document.documentElement.outerHTML)).includes('"rep"') && (await page.inputValue("#pass")) === "");
     await page.click('.tool[data-tool="inventory"]', { force: true });
     check("greyed card: says why and goes nowhere", (await page.textContent("#notice")) === "You do not have access to this tool. Ask the administrator." && page.url().startsWith(BASE + "?") || page.url() === BASE, page.url());
@@ -721,7 +723,7 @@ const dir = (id) => DIR[id] || id;
       await ctx.close();
       // no access to this tool: back to the home page, told, still signed in
       w = world(); w.toolStatus = 403;
-      const sd = seed(w, "boss"); w.tools["Zz Tessa Boss"][id] = false;
+      const sd = seed(w, "boss"); w.tools["Zz Tessa Boss"][dir(id)] = false;
       ({ ctx, page } = await open(browser, w, dir(id) + "/", { seed: sd }));
       await atHome(page);
       await page.waitForSelector("#tools:not([hidden])");
@@ -1259,24 +1261,25 @@ const dir = (id) => DIR[id] || id;
 
   await run("gate ended reason", async () => {
     // the gate's `me` call is refused (401): the server ended the session, so the home page is told why=ended
+    // (the gate is called with the tool's id, as every tool page does: hub.js alone here, without the registry to resolve an old label)
     const go = async (setup, why) => {
       const w = world(), sd = seed(w, "boss");
       setup(w, JSON.parse(sd.delardi_session).token);
       const { ctx, page } = await open(browser, w, "inventory/blank.html", { seed: sd });
       const navs = []; page.on("framenavigated", (f) => { if (f === page.mainFrame() && /[?&]next=/.test(f.url())) navs.push(f.url()); });
-      await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__r = kitHubGate('stock'" + (why ? ", '" + why + "'" : "") + ");" });
+      await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, "ui/hub.js"), "utf8") + "\nwindow.__r = kitHubGate('inventory'" + (why ? ", '" + why + "'" : "") + ");" });
       await page.waitForURL((u) => u.pathname === "/delardi-board/", { timeout: 5000 }).catch(() => {});
       await ctx.close();
       return navs[0];
     };
-    check("gate: a 401 from `me` hands over with why=ended", (await go((w, t) => { delete w.sessions[t]; })) === BASE + "?next=stock&why=ended");
-    check("gate: a 401 from `me` is ended even when the tool passes another flag", (await go((w, t) => { delete w.sessions[t]; }, "passcode")) === BASE + "?next=stock&why=ended");
-    check("gate: a session still valid on the server keeps the tool's own flag", (await go(() => {}, "passcode")) === BASE + "?next=stock&why=passcode");
-    check("gate: a valid session and no flag adds none", (await go(() => {})) === BASE + "?next=stock");
+    check("gate: a 401 from `me` hands over with why=ended", (await go((w, t) => { delete w.sessions[t]; })) === BASE + "?next=inventory&why=ended");
+    check("gate: a 401 from `me` is ended even when the tool passes another flag", (await go((w, t) => { delete w.sessions[t]; }, "passcode")) === BASE + "?next=inventory&why=ended");
+    check("gate: a session still valid on the server keeps the tool's own flag", (await go(() => {}, "passcode")) === BASE + "?next=inventory&why=passcode");
+    check("gate: a valid session and no flag adds none", (await go(() => {})) === BASE + "?next=inventory");
   });
 
   await run("menu", async () => {
-    // the list is the registry (ui/registry.json); this stand-in session has only the old keys (sales, stock, perf): the alias entries answer
+    // the list is the registry (ui/registry.json); the stand-in session has only the ids, and the bar is opened with an old label (sales)
     const REG = JSON.parse(fs.readFileSync(path.join(ROOT, "ui/registry.json"), "utf8"));
     const regJs = fs.readFileSync(path.join(ROOT, "ui/registry.js"), "utf8").replace("/*__KIT_REGISTRY__*/[]", JSON.stringify(REG));
     const w = world();
@@ -1288,6 +1291,18 @@ const dir = (id) => DIR[id] || id;
     const want = (here) => REG.filter((t) => t.id !== "access").map((t) => (t.id === here ? "SPAN:" : off[t.id] ? "SPAN:" : "A:") + t.short.en + (t.id === here ? ":here" : off[t.id] ? ":off" : "")).join("|");
     const m = await page.evaluate(() => window.__menu("sales", "en"));
     check("Tools menu: tools without access are listed, greyed, and are not links; Access (hidden without the right) is not listed", m === want("registry"), m);
+    const ask = () => page.evaluate(() => ["sales", "registry", "stock", "inventory", "perf", "performance", "crm"].map((l) => l + "=" + kitHubAllowed(l)).join(" "));
+    const ALLOWED = "sales=true registry=true stock=false inventory=false perf=false performance=false crm=true";
+    let a = await ask();
+    check("kitHubAllowed: a session with only ids answers a tool addressed by its old label or its id", a === ALLOWED, a);
+    // a session stored before the change has only the old keys for the renamed tools: the alias entries answer
+    await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("delardi_session"));
+      s.tools = { sales: true, stock: false, crm: true, catalogue: true, tasks: true, perf: false, access: false, crm_edit: false, catalogue_manage: false };
+      localStorage.setItem("delardi_session", JSON.stringify(s)); });
+    a = await ask();
+    check("kitHubAllowed: a session stored with only the old keys still answers by id and by old label", a === ALLOWED, a);
+    const m3 = await page.evaluate(() => window.__menu("registry", "en"));
+    check("Tools menu: the same greying from a session with only the old keys", m3 === want("registry"), m3);
     await page.evaluate(() => localStorage.removeItem("delardi_session"));
     const m2 = await page.evaluate(() => window.__menu("sales", "en"));
     check("Tools menu: with no shared session every tool is a link, as before", m2 === REG.map((t) => (t.id === "registry" ? "SPAN:" : "A:") + t.short.en + (t.id === "registry" ? ":here" : "")).join("|"), m2);

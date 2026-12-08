@@ -60,13 +60,13 @@ One passcode on the home page gives one session that every tool's API accepts (`
 
 ## The tool list (`registry.js`)
 
-The database's tool table is the master of which tools exist, their names and descriptions. `hub_registry()` returns it (an ordered array: `{ id, aliases, name{en,ru}, short{en,ru}, desc{en,ru}, art, no_right }`), and the sign-in service sends it as `registry` in its `unlock` and `me` answers. `hub.js` keeps it in the stored session (`{ token, name, expires_at, tools, registry }`; `kitHubWrite` keeps the stored one when the new session carries none).
+The database's tool table is the master of which tools exist, their names and descriptions. `hub_registry()` returns it (an ordered array: `{ id, aliases, name{en,ru}, short{en,ru}, desc{en,ru}, art, no_right }`), and the sign-in service sends it as `registry` in its `unlock` and `me` answers. `hub.js` keeps it in the stored session (`{ token, name, expires_at, tools, registry }`; `kitHubWrite` keeps the stored one when the new session carries none). The `tools` map in the same answers comes from `hub_tools(name)`: one true/false per active tool, under its id only (since `20261216_tool_4_tools_by_id.sql`; the aliases are not keys), plus `crm_edit` and `catalogue_manage`.
 
 `ui/registry.js` is inlined after `hub.js` (every `build.py` calls `registry_js()` from `ui/inline_registry.py`; `home/src/build.py` does the same for the home page). It holds a built-in copy of the list, put in where the marker `/*__KIT_REGISTRY__*/[]` stands from `ui/registry.json`, which must equal `hub_registry()` exactly (`qa/registry-parity.sh` checks it against the local database; after changing the table, copy the new answer into `ui/registry.json` and rebuild every page).
 
 - `kitTools()`: the list stored with the session when it is a non-empty array, else the built-in copy. A tool added in the database shows in every menu without a rebuild, once the person signs in again.
 - `kitTool(label)`: the entry whose id or alias is `label`, or `null`. `kitToolName(label, lang, full)`: short name (full name when `full`) in `'en'` / `'ru'`; the label itself when unknown. `kitToolHref(label, rest, base)`: `base + id + '/' + (rest || '')`, `base` default `'../'`; `null` when unknown.
-- Older labels (`sales`, `stock`, `perf`) are aliases: `kitHubAdopt`, `kitHubGate`, `kitHubNext` and `kitHubAllowed` resolve the label to the id first. `kitHubAllowed` reads the session's `tools` map under the id, then under the aliases (a session stored before go-live has only the old keys), and counts the tool as allowed when there is no entry at all.
+- Older labels (`sales`, `stock`, `perf`) are aliases: `kitHubAdopt`, `kitHubGate`, `kitHubNext` and `kitHubAllowed` resolve the label to the id first. `kitHubAllowed` reads the session's `tools` map under the id, then under the aliases, and counts the tool as allowed when there is no entry at all. A fresh answer has only ids; the alias fallback stays for a session stored before the ids were added (it may have only the old keys).
 
 ## Adding a tool, or renaming one
 
