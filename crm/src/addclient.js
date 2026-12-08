@@ -59,13 +59,15 @@ const canAdd = () => canEdit();
 function openAddClient() {
   if (!canAdd() || S.add) return;
   const mine = S.ref && S.ref.my_rep;
-  S.add = { name: "", phone: "", gender: "", dobText: "", dob: "", owner: mine || SHARED, how: "", note: "", force: false };
+  S.add = { name: "", phone: "", gender: "", dobText: "", dob: "", owner: mine || SHARED, ownerWas: mine || SHARED, how: "", note: "", force: false };
   S.addErr = null; S.addDup = null;
   pushOverlay("add");
   renderAddClient();
   const f = $("#add-name");
   if (f) f.focus();
 }
+// Close, Escape, the scrim and a record on file: with anything filled in, the question first (Cancel drops it as before).
+function closeAddAsk(then) { askThen(() => closeAddClient(false, then)); }
 function closeAddClient(fromHistory, then) {
   if (!S.add) { if (then) then(); return; }
   S.add = null; S.addErr = null; S.addDup = null; S.addBusy = false;
@@ -157,7 +159,7 @@ function renderAddClient() {
     dup.push(el("div", { class: "add-dup" }, [
       el("b", { text: tr("Already on file") + ": " }),
       ...S.addDup.rows.map((r) => el("button", { type: "button", class: "linkish", "data-open": r.client_id,
-        onclick: () => { const id = r.client_id; closeAddClient(); openCard(id); },
+        onclick: () => { const id = r.client_id; closeAddAsk(() => openCard(id)); },
         text: r.client_id + " · " + (blank(r.display_name) ? tr("Unnamed record") : r.display_name) })),
     ]));
   }
@@ -165,7 +167,7 @@ function renderAddClient() {
     el("div", { class: "sheet-head" }, [
       el("h3", { id: "add-title", text: tr("Add a client") }),
       el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), disabled: S.addBusy ? true : null,
-        onclick: () => closeAddClient(), text: "×" }),
+        onclick: () => closeAddAsk(), text: "×" }),
     ]),
     el("form", { class: "editor add-form", onsubmit: (ev) => { ev.preventDefault(); addSubmit(false); } }, [
       el("label", { for: "add-name", class: "lbl", text: tr("Name") }),
@@ -196,7 +198,7 @@ function renderAddClient() {
       S.addErr ? el("p", { class: "form-err", role: "alert", text: S.addErr }) : null,
       e.onFile ? el("div", { class: "actions" }, [
         ...e.onFile.map((id) => el("button", { type: "button", class: "btn sm subtle", "data-open": id,
-          onclick: () => { closeAddClient(); openCard(id); }, text: tr("Open {id}", { id }) })),
+          onclick: () => closeAddAsk(() => openCard(id)), text: tr("Open {id}", { id }) })),
         el("button", { type: "button", class: "btn sm", "data-act": "add-force", disabled: S.addBusy ? true : null,
           onclick: () => addSubmit(true), text: tr("This is a different person — add anyway") }),
       ]) : null,
@@ -208,12 +210,12 @@ function renderAddClient() {
       ]),
     ]),
   ]);
-  host.append(el("div", { class: "add-scrim", onclick: () => { if (!S.addBusy) closeAddClient(); } }), box);
+  host.append(el("div", { class: "add-scrim", onclick: () => { if (!S.addBusy) closeAddAsk(); } }), box);
   if (keep) { const n = $("#" + keep); if (n) { n.focus(); if (pos !== null) { try { n.setSelectionRange(pos, pos); } catch (x) { /* ignore */ } } } }
 }
 // Escape closes the form before anything else on the page sees the key.
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.add && !S.addBusy && !document.querySelector("#kit-menu")) { e.preventDefault(); e.stopImmediatePropagation(); closeAddClient(); }
+  if (e.key === "Escape" && S.add && !S.addBusy && !document.querySelector("#kit-menu") && !kitDlgOpen()) { e.preventDefault(); e.stopImmediatePropagation(); closeAddAsk(); }
 }, true);
 
 function addClientButton(compact) {

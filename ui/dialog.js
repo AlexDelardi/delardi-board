@@ -1,11 +1,14 @@
-// Delardi UI kit: the one dialog. No dependencies. Inlined after tools.js, beside shell.js (which uses it).
+// Delardi UI kit: the one dialog. No dependencies. Inlined beside shell.js (which uses it).
 // kitDialog(opts) → { el, close(refocus = true) }  (close(false): closed by the page, focus is left where it is)
-//   opts = { title, body: Node, actions?: [{ label, primary?, danger?, onClick }], onClose?: fn, lang: 'en'|'ru' }
-// Centred, 480 px; a full-width sheet from the bottom at 720 px and under. Focus goes in (to the primary action) and
-// stays in; Escape and a tap on the scrim close it; focus then returns to what had it. The rest of the page is inert and
-// aria-hidden while it is open. One at a time: opening a second closes the first (its onClose is called) and the second
+//   opts = { title, body: Node, actions?: [{ label, primary?, danger?, cancel?, onClick }], focus?: 'cancel',
+//            onClose?: fn(reason), lang: 'en'|'ru' }
+// Centred, 480 px; a full-width sheet from the bottom at 720 px and under. Focus goes in (to the primary action, or with
+// focus: 'cancel' to the action marked cancel) and stays in; Escape and a tap on the scrim close it; focus then returns
+// to what had it. The rest of the page is inert and aria-hidden while it is open. One at a time: opening a second closes the first (its onClose is called) and the second
 // returns focus to what had it before the first. An action closes the dialog after its onClick, unless onClick returns
-// false. With no actions given there is one primary "Close"; an empty list gives none.
+// false. With no actions given there is one primary "Close"; an empty list gives none. onClose(reason) says how it closed:
+// 'action' (a button), 'escape', 'scrim', or 'page' (the page closed it: close(), or a second dialog replacing it).
+// An error thrown by onClose is reported with console.error; the dialog is closed all the same.
 let kitDlgCurrent = null;
 let kitDlgCount = 0;
 // Whether a dialog is open: a tool that redraws its page while one is (a timed refresh, a language change) leaves the
@@ -16,7 +19,7 @@ function kitDialog(opts) {
   const o = opts || {};
   const ru = o.lang === 'ru';
   let returnTo = document.activeElement;
-  if (kitDlgCurrent) { returnTo = kitDlgCurrent.returnTo; kitDlgCurrent.close(false); }
+  if (kitDlgCurrent) { returnTo = kitDlgCurrent.returnTo; kitDlgCurrent.close(false, 'page'); }
   const wrap = document.createElement('div');
   wrap.className = 'kit-dlg-wrap';
   const scrim = document.createElement('div');
@@ -37,7 +40,7 @@ function kitDialog(opts) {
   box.appendChild(title);
   box.appendChild(body);
   const list = Array.isArray(o.actions) ? o.actions : [{ label: ru ? 'Закрыть' : 'Close', primary: true }];
-  let first = null;
+  let first = null, cancel = null;
   if (list.length) {
     const row = document.createElement('div');
     row.className = 'kit-dlg-actions';
@@ -48,17 +51,19 @@ function kitDialog(opts) {
       b.textContent = a.label;
       b.addEventListener('click', () => {
         const r = typeof a.onClick === 'function' ? a.onClick() : undefined;
-        if (r !== false) close(true);
+        if (r !== false) close(true, 'action');
       });
       if (a.primary && !first) first = b;
+      if (a.cancel && !cancel) cancel = b;
       row.appendChild(b);
     }
+    if (o.focus === 'cancel' && cancel) first = cancel;
     if (!first) first = row.firstChild;
     box.appendChild(row);
   }
   wrap.appendChild(scrim);
   wrap.appendChild(box);
-  scrim.addEventListener('click', () => close(true));
+  scrim.addEventListener('click', () => close(true, 'scrim'));
 
   // the page behind: inert and hidden from screen readers; what was already so is left as it was
   const changed = [];
@@ -75,7 +80,7 @@ function kitDialog(opts) {
       .filter(n => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0);
   }
   function onKey(e) {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true, 'escape'); return; }
     if (e.key !== 'Tab') return;
     const all = focusables();
     if (!all.length) { e.preventDefault(); box.focus(); return; }
@@ -84,7 +89,7 @@ function kitDialog(opts) {
     else if (!e.shiftKey && (document.activeElement === z || !inside)) { e.preventDefault(); a.focus(); }
   }
   let done = false;
-  function close(refocus) {
+  function close(refocus, reason) {
     if (done) return;
     done = true;
     document.removeEventListener('keydown', onKey, true);
@@ -94,7 +99,7 @@ function kitDialog(opts) {
       if (was === null) n.removeAttribute('aria-hidden'); else n.setAttribute('aria-hidden', was);
     }
     if (kitDlgCurrent === me) kitDlgCurrent = null;
-    if (typeof o.onClose === 'function') { try { o.onClose(); } catch (err) { /* the caller's own business */ } }
+    if (typeof o.onClose === 'function') { try { o.onClose(reason || 'page'); } catch (err) { console.error('kitDialog: onClose failed', err); } }
     if (refocus && returnTo && returnTo.isConnected && typeof returnTo.focus === 'function') returnTo.focus();
   }
   const me = { returnTo: returnTo, close: close };
@@ -103,5 +108,5 @@ function kitDialog(opts) {
   hideRest();
   document.addEventListener('keydown', onKey, true);
   (first || box).focus();
-  return { el: wrap, close: (refocus) => close(refocus !== false) };
+  return { el: wrap, close: (refocus) => close(refocus !== false, 'page') };
 }

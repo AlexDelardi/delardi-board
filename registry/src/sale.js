@@ -157,6 +157,9 @@ function spreadTotal(prices, total) {
   if (left !== 0) return { error: "low" };
   return out.map((l) => ({ discount_pct: l.discount_pct, net_uzs: l.net_uzs }));
 }
+// The open Set the total sheet: dirty() while the amount typed differs from the one it opened with; drop() closes it.
+let setTotalSheet = null;
+const setTotalDirty = () => !S.locked && !!setTotalSheet && setTotalSheet.dirty();
 function openSetTotal() {
   const s = S.sale;
   if (s.lines.some((l) => !(l.price_uzs > 0) || l.priceBad)) { toast(tr("Every piece needs a price first.")); return; }
@@ -187,9 +190,19 @@ function openSetTotal() {
   ], [
     el("button", { type: "button", class: "btn primary", id: "set-total-ok", onclick: apply }, tr("Apply")),
     el("button", { type: "button", class: "btn", onclick: () => m.close() }, tr("Cancel")),
-  ], "confirm");
+  ], "confirm", () => kitUnsavedAsk(LANG));
+  const amount = (v) => String(v).replace(/\s/g, ""), was = amount(input.value);
+  setTotalSheet = { dirty: () => m.host.isConnected && amount(input.value) !== was, drop: () => m.close(), leave: () => m.leave() };
   setTimeout(() => { input.focus(); input.select(); }, 30);
 }
+// Escape closes the Set the total sheet like its Close (asking first when the amount was changed), but not while a
+// question is open over it or the menu is.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !setTotalSheet || !setTotalSheet.leave || !document.getElementById("set-total-box")) return;
+  if (document.querySelector(".kit-confirm") || document.querySelector("#kit-menu")) return;
+  e.preventDefault();
+  setTotalSheet.leave();
+});
 function pctText(n) {
   if (!n) return "";
   return String(Number(Number(n).toFixed(4)));
@@ -525,7 +538,7 @@ function draftToSale(d) {
 async function resumeDraft(d, ask) {
   const s = S.sale;
   if (ask && s.lines.length && s.draft_id !== d.draft_id) {
-    const yes = await confirmBox({ title: tr("Resume suspended sale #{n}?", { n: d.draft_id }), body: tr("The sale on screen will be cleared."), ok: tr("Resume") });
+    const yes = await kitConfirm({ title: tr("Resume suspended sale #{n}?", { n: d.draft_id }), body: tr("The sale on screen will be cleared."), ok: tr("Resume"), lang: LANG });
     if (!yes) return;
   }
   ["drafts-panel", "conflict"].forEach((id) => { const h = document.getElementById(id); if (h) h.remove(); });
@@ -538,8 +551,8 @@ async function resumeDraft(d, ask) {
   }
 }
 async function cancelDraft(d) {
-  const yes = await confirmBox({ title: tr("Cancel suspended sale #{n}?", { n: d.draft_id }), body: tr("Its pieces are released and nothing of it is kept."),
-    ok: tr("Cancel the suspended sale"), danger: true });
+  const yes = await kitConfirm({ title: tr("Cancel suspended sale #{n}?", { n: d.draft_id }), body: tr("Its pieces are released and nothing of it is kept."),
+    ok: tr("Cancel the suspended sale"), danger: true, lang: LANG });
   if (!yes) return false;
   try {
     await api("cancel_draft", { draft_id: d.draft_id });

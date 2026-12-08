@@ -12,16 +12,16 @@ uri = lambda f: ('data:image/svg+xml;base64,' if f.endswith('.svg') else 'data:i
 
 t = (HERE / 'template.html').read_text(encoding='utf-8')
 js = (HERE / 'app.js').read_text(encoding='utf-8')
-# The shared UI kit (ui/kit.css, ui/tools.js) is inlined, never copied into this folder.
+# The shared UI kit (ui/kit.css) is inlined, never copied into this folder.
 KIT = HERE.parent.parent / 'ui'
-assert (KIT / 'kit.css').exists() and (KIT / 'tools.js').exists(), 'ui/kit.css and ui/tools.js must exist'
+assert (KIT / 'kit.css').exists(), 'ui/kit.css must exist'
 assert t.count('/*__KIT_CSS__*/') == 1, 'the kit marker must appear exactly once in template.html'
 t = t.replace('/*__KIT_CSS__*/', (KIT / 'kit.css').read_text(encoding='utf-8'))
 # The kit's modules, before the init marker.
-# the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js and before tools.js
+# the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js
 sys.path.insert(0, str(KIT))
 from inline_registry import registry_js
-MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/tools.js', '../../ui/dialog.js', '../../ui/shell.js', '../../ui/season.js']
+MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/shell.js', '../../ui/season.js']
 parts = []
 for m in MODULES:
     if m == '../../ui/registry.js':

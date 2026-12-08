@@ -274,7 +274,7 @@ async function openMenu(page) {
     ok((await page.textContent(".buyers .section-h .muted")).includes("Sold 8 times") && (await page.textContent(".buyers .section-h .muted")).includes("all colours"), "it counts pieces across all colours", await page.textContent(".buyers .section-h"));
     ok(await count(page, ".buyer") === 5, "the five latest show first");
     ok((await page.textContent(".buyer >> nth=0")).includes("Return") && await page.isVisible(".buyer.refund >> nth=0"), "a return is its own line, labelled");
-    ok((await page.textContent(".buyer >> nth=1")).includes("Test Client One") && (await page.textContent(".buyer >> nth=2")).includes("Test Owner Family"), "newest first");
+    ok((await page.textContent(".buyer >> nth=1")).includes("Zz Test Client One") && (await page.textContent(".buyer >> nth=2")).includes("Zz Test Owner Family"), "newest first");
     ok(await page.getAttribute(".buyer >> nth=1 >> a.b-client", "href") === "../crm/#CL-TEST-1", "the client opens in CRM");
     ok(await page.getAttribute(".buyer >> nth=1 >> a.b-ticket", "href") === "../registry/#/ticket/00000000-0000-4000-8000-000000000001", "the ticket opens in the Registry");
     ok((await page.textContent(".buyer >> nth=1")).includes("SER-T-1") && (await page.textContent(".buyer >> nth=1")).includes("size 54") && (await page.textContent(".buyer >> nth=1")).includes("Seller A."), "serial, size and seller from the ticket");
@@ -1150,7 +1150,7 @@ async function openMenu(page) {
     const sold = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock);
     await page.goto(PAGE + "#/model/" + sold.model_id); await page.waitForSelector(".mp-top");
     ok((await page.textContent(".buyers .section-h")).includes("Sold 8 times"), "without client access: the count", await page.textContent(".buyers"));
-    ok(await count(page, ".buyer") === 0 && !(await page.textContent("main")).includes("Test Client One"), "without client access: no names");
+    ok(await count(page, ".buyer") === 0 && !(await page.textContent("main")).includes("Zz Test Client One"), "without client access: no names");
     await ctx.close();
   }
   {

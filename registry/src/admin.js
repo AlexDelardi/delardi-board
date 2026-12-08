@@ -90,11 +90,12 @@ function renderAdmin(main) {
 async function switchMode(mode) {
   if (mode === S.mode) return;
   const toLive = mode === "live";
-  const yes = await confirmBox(toLive
-    ? { title: tr("Switch the till to Live?"), ok: tr("Go Live"), danger: true,
+  const change = [{ label: tr("Till mode"), was: tr(toLive ? "Training" : "Live"), becomes: tr(toLive ? "Live" : "Training") }];
+  const yes = await kitConfirm(toLive
+    ? { title: tr("Switch the till to Live?"), ok: tr("Go Live"), danger: true, changes: change, lang: LANG,
         body: [tr("Live means every sale posted here is real: its pieces are marked sold, the purchase goes on the client's CRM record, and the ticket counts in the monthly figures."),
           tr("Test sales stay apart and are never counted. Do this once the team has practised.")] }
-    : { title: tr("Switch the till back to Training?"), ok: tr("Switch to Training"),
+    : { title: tr("Switch the till back to Training?"), ok: tr("Switch to Training"), changes: change, lang: LANG,
         body: tr("From now on, sales posted here are test sales: pieces stay in stock and nothing reaches the CRM or the figures. Real sales already posted stay as they are.") });
   if (!yes) return;
   try {
@@ -109,10 +110,11 @@ async function switchMode(mode) {
 }
 async function switchMainNo(main) {
   if ((main === "colibri") === colibriMain()) return;
-  const yes = await confirmBox(main === "colibri"
-    ? { title: tr("Make Colibri numbers the main ones?"), ok: tr("Use Colibri numbers"),
+  const change = [{ label: tr("Main ticket numbers"), was: tr(main === "colibri" ? "Till" : "Colibri"), becomes: tr(main === "colibri" ? "Colibri" : "Till") }];
+  const yes = await kitConfirm(main === "colibri"
+    ? { title: tr("Make Colibri numbers the main ones?"), ok: tr("Use Colibri numbers"), changes: change, lang: LANG,
         body: tr("From now on a sale cannot be posted without its Colibri receipt number, and new sales are shown and printed under that number. Sales already posted keep the number they have.") }
-    : { title: tr("Make the till's numbers the main ones?"), ok: tr("Use till numbers"),
+    : { title: tr("Make the till's numbers the main ones?"), ok: tr("Use till numbers"), changes: change, lang: LANG,
         body: tr("From now on new sales are shown and printed under the till's own number (D-…). The Colibri receipt number becomes optional. Sales already posted keep the number they have.") });
   if (!yes) return;
   try {
@@ -123,7 +125,7 @@ async function switchMainNo(main) {
   } catch (e) { if (e.status !== 401) toast(e.message); }
 }
 async function clearTraining() {
-  const yes = await confirmBox({ title: tr("Clear every test sale?"), ok: tr("Clear them"), danger: true,
+  const yes = await kitConfirm({ title: tr("Clear every test sale?"), ok: tr("Clear them"), danger: true, lang: LANG,
     body: [tr("Deletes every test ticket and every suspended test sale. Real (Live) sales are never touched."), tr("This cannot be undone.")] });
   if (!yes) return;
   try {

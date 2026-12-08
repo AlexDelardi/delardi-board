@@ -156,7 +156,11 @@ async function decideDiffs(take, what) {
     const title = what.all ? tr(take ? "Take Colibri's value on all {n} shown?" : "Keep our value on all {n} shown?", { n })
       : tr("Take Colibri's value on {n} lines?", { n });
     const body = [take ? tr("The pieces change at once. Their history keeps the old values.") : tr("Colibri will not raise these values again.")];
-    const ok = await confirmBox({ title, body, ok: tr(take ? "Take Colibri's" : "Keep ours"), cancel: tr("Cancel") });
+    // Taking Colibri's: each line, ours → Colibri's, when every line it touches is on the page (and not too many to read)
+    const on = what.all ? df.data.rows : what.ids.map((id) => df.data.rows.find((r) => r.diff_id === id));
+    const changes = take && on.length === n && n <= 10 && on.every(Boolean)
+      ? on.map((r) => ({ label: (r.serial || "—") + " · " + diffFieldWord(r.field), was: diffValue(r, r.ours), becomes: diffValue(r, r.colibri) })) : null;
+    const ok = await kitConfirm({ title, body, changes, ok: tr(take ? "Take Colibri's" : "Keep ours"), cancel: tr("Cancel"), lang: LANG });
     if (!ok || S.locked || S.df !== df) return;
   }
   df.busy = true; drawDiffs();

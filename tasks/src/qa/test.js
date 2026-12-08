@@ -10,6 +10,23 @@ const PAGE_URL = "https://alexdelardi.github.io/delardi-board/tasks/";
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/tasks-api";
 const SHOTS = process.env.SHOTS || "";
 const BUILT = fs.readFileSync(HTML_FILE, "utf8");
+// The kit's confirm (ui/confirm.js): the box is .kit-confirm, Cancel [data-kit-cancel], the confirming button [data-kit-ok].
+// The confirming button ignores a click for its first 300 ms (a double tap does nothing), so a yes waits past that.
+const CF = ".kit-confirm";
+async function yes(page) { await page.waitForSelector(CF + " [data-kit-ok]"); await page.waitForTimeout(350); await page.click(CF + " [data-kit-ok]"); }
+async function no(page) { await page.waitForSelector(CF + " [data-kit-cancel]"); await page.click(CF + " [data-kit-cancel]"); await page.waitForSelector(CF, { state: "detached" }); }
+// What the open confirm says and how: its title, text, buttons, focus and its list of changes ([label, was, becomes]).
+async function cfInfo(page) {
+  await page.waitForSelector(CF);
+  return page.evaluate(() => {
+    const d = document.querySelector(".kit-confirm"), ok = d.querySelector("[data-kit-ok]"), c = d.querySelector("[data-kit-cancel]");
+    const t = (n) => (n ? n.textContent : "").replace(/\s+/g, " ").trim();
+    return { n: document.querySelectorAll(".kit-confirm").length, title: t(d.querySelector(".kit-dlg-title")), text: t(d), ok: t(ok), cancel: t(c),
+      danger: ok.classList.contains("danger"), primary: ok.classList.contains("primary"), focus: document.activeElement === c,
+      rows: [...d.querySelectorAll(".kit-change")].map((r) => [t(r.querySelector(".kit-change-lbl")), t(r.querySelector(".kit-change-was")), t(r.querySelector(".kit-change-new"))]) };
+  });
+}
+const rowsAre = (i, rows) => JSON.stringify(i.rows) === JSON.stringify(rows);
 
 let pass = 0, fail = 0;
 const results = [];
@@ -121,7 +138,7 @@ async function shot(page, name, full) {
     check("gate: the tracker opens on My tasks", (await page.textContent("h1.title")) === "My tasks" && (await page.getAttribute("#tab-my", "aria-current")) === "page");
     check("gate: the bar is the kit's, one per page", await page.evaluate(() => document.querySelectorAll("header.kit-head.kit-bar").length === 1));
     check("gate: 1024 px — wordmark, rule, full name, person, Lock, burger", (await barParts(page)) === "brand,rule,title,person,lock,burger", await barParts(page));
-    check("gate: the header names the tool (full name at 1024 px) and the person", (await barTitle(page)) === "Task Manager" && (await page.textContent("header.kit-head [data-part=person]")) === "Tessa Boss");
+    check("gate: the header names the tool (full name at 1024 px) and the person", (await barTitle(page)) === "Task Manager" && (await page.textContent("header.kit-head [data-part=person]")) === "Zz Tessa Boss");
     check("gate: no Tools drop-down button and no EN/RU in the bar", !(await page.$(".kit-head [data-kit-menu]")) && !(await page.$(".kit-head .kit-tool-wrap")) && !(await page.$(".kit-head .kit-lang")));
     check("gate: the tab title and the nav are the full name", await page.title() === "Delardi Task Manager" && (await page.getAttribute("nav.kit-tabs", "aria-label")) === "Task Manager");
     await openMenu(page);
@@ -165,12 +182,12 @@ async function shot(page, name, full) {
     const groups = await page.$$eval("ul.tasks[data-group]", (us) => us.map((u) => [u.getAttribute("data-group"), u.children.length]));
     check("my: tasks fall into overdue, today, this week, later and no date", JSON.stringify(groups) === JSON.stringify([["overdue", 1], ["today", 1], ["week", 2], ["later", 1], ["none", 1]]), groups);
     check("my: a task I help with is mine too, and names its owner", (await titles(page, "ul[data-group=week]")).includes("Collect the repaired bracelet")
-      && (await page.textContent("ul[data-group=week] .task:has-text('Collect the repaired') .who")) === "Lena Lead + Rita Rep");
+      && (await page.textContent("ul[data-group=week] .task:has-text('Collect the repaired') .who")) === "Zz Lena Lead + Zz Rita Rep");
     check("my: done tasks and other people's are not listed", !(await titles(page, "#screen-my")).some((t) => /Old finished|Count the showcase|VIP evening/.test(t)));
     check("my: the tab counts my open tasks", (await page.textContent("#tab-my .count")) === "6");
     const row = "ul[data-group=overdue] .task";
     const meta = await page.textContent(row + " .task-meta");
-    check("my: an overdue task shows its scope, priority, due day, checklist progress, comments and client", /CRM/.test(meta) && /High/.test(meta) && /due/.test(meta) && /1 of 2/.test(meta) && /1 comment/.test(meta) && /Amira Stone/.test(meta), meta);
+    check("my: an overdue task shows its scope, priority, due day, checklist progress, comments and client", /CRM/.test(meta) && /High/.test(meta) && /due/.test(meta) && /1 of 2/.test(meta) && /1 comment/.test(meta) && /Zz Amira Stone/.test(meta), meta);
     const paint = await page.evaluate(() => { const c = (n) => getComputedStyle(n); const row = document.querySelector("ul[data-group=today] .task"), late = document.querySelector("ul[data-group=overdue] .task");
       return { page: c(document.body).backgroundColor, card: c(row).backgroundColor, edge: c(row).borderLeftColor, late: c(late).borderLeftColor, gap: parseFloat(c(row.parentElement).rowGap) }; });
     check("my: tasks are white cards on a tinted page, set apart from each other", paint.page === "rgb(238, 241, 247)" && paint.card === "rgb(255, 255, 255)" && paint.gap >= 8, paint);
@@ -196,9 +213,9 @@ async function shot(page, name, full) {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "rep" });
     await page.click("#new-task");
     await page.waitForSelector("#task-form");
-    check("new: the panel opens on an empty form, mine by default", (await page.inputValue("#t-title")) === "" && (await page.inputValue("#t-owner")) === "Rita Rep");
+    check("new: the panel opens on an empty form, mine by default", (await page.inputValue("#t-title")) === "" && (await page.inputValue("#t-owner")) === "Zz Rita Rep");
     check("new: the scopes are the floor's five", JSON.stringify(await page.$$eval("#t-scope option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["Operations", "CRM", "Brand", "Aftersales", "Sales"]));
-    check("new: without the manage right the owner list is me alone", JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["Rita Rep"]));
+    check("new: without the manage right the owner list is me alone", JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["Zz Rita Rep"]));
     check("new: no sensitive box and no archive on the floor", !(await page.$("#t-sensitive")) && !(await page.$("#panel-archive")));
     await page.click("#panel-save");
     check("new: a task needs a title", (await page.textContent("#panel-err")) === "Give the task a title." && callsOf("save").length === 0);
@@ -214,22 +231,24 @@ async function shot(page, name, full) {
     await page.waitForSelector("#t-found .found-pick");
     check("new: client search offers the matches", (await page.$$eval("#t-found .found-pick", (b) => b.length)) === 2);
     await page.click("#t-found .found-pick >> nth=0");
-    check("new: a picked client becomes a chip linking to the CRM card", (await page.getAttribute(".chips .chip a", "href")) === "../crm/#ZZC-0001" && (await page.textContent(".chips .chip a")) === "Amira Stone");
+    check("new: a picked client becomes a chip linking to the CRM card", (await page.getAttribute(".chips .chip a", "href")) === "../crm/#ZZC-0001" && (await page.textContent(".chips .chip a")) === "Zz Amira Stone");
     await page.fill("#t-piece", "ZZ-REF-1");
     await page.click("#panel-save");
     await page.waitForSelector("#task-panel", { state: "detached" });
     const sent = callsOf("save")[0].task;
-    check("new: one save carries the whole task", sent.title === "Wrap the anniversary gift" && sent.scope_id === 5 && sent.owner === "Rita Rep" && sent.due_on === mock.day(1) && sent.priority === "high" && sent.status === "todo"
+    check("new: one save carries the whole task", sent.title === "Wrap the anniversary gift" && sent.scope_id === 5 && sent.owner === "Zz Rita Rep" && sent.due_on === mock.day(1) && sent.priority === "high" && sent.status === "todo"
       && sent.notes === "Gold ribbon" && sent.piece_ref === "ZZ-REF-1" && JSON.stringify(sent.clients) === '["ZZC-0001"]' && sent.checklist.length === 2 && !("task_id" in sent) && !("sensitive" in sent), sent);
     check("new: the task is in my list, under this week", (await toastText(page)) === "Task added." && (await titles(page, "ul[data-group=week]")).includes("Wrap the anniversary gift"));
     // leaving a changed form asks first
     await page.click("#new-task"); await page.waitForSelector("#task-form");
     await page.fill("#t-title", "Half written");
     await page.click("#panel-close");
-    await page.waitForSelector("#confirm-dialog");
-    await page.click("#confirm-cancel");
-    check("new: closing a changed form asks, and 'Keep editing' keeps it", !!(await page.$("#task-form")) && (await page.inputValue("#t-title")) === "Half written");
-    await page.keyboard.press("Escape"); await page.waitForSelector("#confirm-dialog"); await page.click("#confirm-ok");
+    const li = await cfInfo(page);
+    check("new: the question is the kit's unsaved question, Leave on a primary button, Stay focused", li.n === 1 && li.title === "Leave without saving?" &&
+      li.text.includes("What you typed is not saved.") && li.ok === "Leave" && li.primary && !li.danger && li.cancel === "Stay" && li.focus && li.rows.length === 0, li);
+    await no(page);
+    check("new: closing a changed form asks, and 'Stay' keeps it", !!(await page.$("#task-form")) && (await page.inputValue("#t-title")) === "Half written");
+    await page.keyboard.press("Escape"); await page.waitForSelector(CF); await yes(page);
     await page.waitForSelector("#task-panel", { state: "detached" });
     check("new: 'Leave' closes it without saving", callsOf("save").length === 1);
     check("new task: no script errors", errors.length === 0, errors);
@@ -252,25 +271,25 @@ async function shot(page, name, full) {
     await page.fill("#t-comment", "Called, no answer");
     await page.click("#t-comment-send");
     await page.waitForFunction(() => document.querySelectorAll(".comment-list .comment").length === 2);
-    check("edit: a comment is added with its author", /Rita Rep/.test(await page.textContent(".comment-list .comment >> nth=1")) && (await page.inputValue("#t-comment")) === "");
+    check("edit: a comment is added with its author", /Zz Rita Rep/.test(await page.textContent(".comment-list .comment >> nth=1")) && (await page.inputValue("#t-comment")) === "");
     // a change through Save
     await page.click("#t-status [data-v=waiting]");
-    await page.fill("#t-helper", "Nina New");
+    await page.fill("#t-helper", "Zz Nina New");
     check("edit: Save wakes on a change", !(await page.isDisabled("#panel-save")));
     await page.click("#panel-save");
     await page.waitForSelector("#task-panel", { state: "detached" });
     const sent = callsOf("save")[0].task;
-    check("edit: the save names the task and carries the form", sent.task_id === mock.tasks[0].task_id && sent.status === "waiting" && sent.helper === "Nina New" && (await toastText(page)) === "Saved.");
+    check("edit: the save names the task and carries the form", sent.task_id === mock.tasks[0].task_id && sent.status === "waiting" && sent.helper === "Zz Nina New" && (await toastText(page)) === "Saved.");
     check("edit: the row shows the new status, the tick and both comments", /Waiting/.test(await page.textContent("ul[data-group=overdue] .task-meta")) && /2 of 2/.test(await page.textContent("ul[data-group=overdue] .task-meta"))
       && /2 comments/.test(await page.textContent("ul[data-group=overdue] .task-meta")));
     // a refusal from the server is shown as said, and the form stays
     await go(page, "#/team");
     await page.click(".col[data-scope=operations] .task:has-text('Count the showcase') .task-open");
     await page.waitForSelector("#task-form");
-    check("edit: someone else's task opens with its owner shown and me as the only other choice", JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["Lena Lead", "Rita Rep"]));
-    await page.selectOption("#t-owner", "Rita Rep"); await page.click("#panel-save");
+    check("edit: someone else's task opens with its owner shown and me as the only other choice", JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["Zz Lena Lead", "Zz Rita Rep"]));
+    await page.selectOption("#t-owner", "Zz Rita Rep"); await page.click("#panel-save");
     await page.waitForSelector("#task-panel", { state: "detached" });
-    check("edit: anyone may take a task for themselves", mock.tasks.find((t) => t.title === "Count the showcase stock").owner === "Rita Rep");
+    check("edit: anyone may take a task for themselves", mock.tasks.find((t) => t.title === "Count the showcase stock").owner === "Zz Rita Rep");
     // piece link
     await go(page, "#/my");
     await page.click(".task:has-text('Send the watch quote') .task-open"); await page.waitForSelector("#task-form");
@@ -290,7 +309,7 @@ async function shot(page, name, full) {
       === JSON.stringify([["operations", 2], ["crm", 1], ["brand", 1], ["aftersales", 2], ["sales", 2]]));
     check("team: the columns sit side by side on a desktop", await page.evaluate(() => { const c = [...document.querySelectorAll(".col")].map((x) => x.getBoundingClientRect()); return c.every((r, i) => i === 0 || (Math.abs(r.top - c[0].top) < 2 && r.left > c[i - 1].left)); }));
     check("team: done tasks are not on the board", !(await titles(page, "#cols")).includes("Old finished floor task"));
-    await page.selectOption("#f-owner", "Rita Rep");
+    await page.selectOption("#f-owner", "Zz Rita Rep");
     check("team: the owner filter includes tasks she helps with", (await titles(page, "#cols")).length === 6 && (await titles(page, "#cols")).includes("Collect the repaired bracelet"));
     await page.selectOption("#f-status", "waiting");
     check("team: the status filter narrows it", JSON.stringify(await titles(page, "#cols")) === JSON.stringify(["Collect the repaired bracelet"]));
@@ -304,12 +323,18 @@ async function shot(page, name, full) {
     await page.fill("#f-q", "");
     // a manager gives a task to someone else, and archives
     await page.click("#new-task"); await page.waitForSelector("#task-form");
-    check("manager: the owner list is everyone on the floor, and nobody", JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["", "Lena Lead", "Nina New", "Rita Rep", "Tessa Boss"]));
-    await page.fill("#t-title", "Unpack the delivery"); await page.selectOption("#t-owner", "Nina New"); await page.click("#panel-save");
+    check("manager: the owner list is everyone on the floor, and nobody", JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["", "Zz Lena Lead", "Zz Nina New", "Zz Rita Rep", "Zz Tessa Boss"]));
+    await page.fill("#t-title", "Unpack the delivery"); await page.selectOption("#t-owner", "Zz Nina New"); await page.click("#panel-save");
     await page.waitForSelector("#task-panel", { state: "detached" });
-    check("manager: a task given to someone else lands on the team board, not in my list", mock.tasks.some((t) => t.title === "Unpack the delivery" && t.owner === "Nina New") && (await titles(page, "#cols")).includes("Unpack the delivery"));
+    check("manager: a task given to someone else lands on the team board, not in my list", mock.tasks.some((t) => t.title === "Unpack the delivery" && t.owner === "Zz Nina New") && (await titles(page, "#cols")).includes("Unpack the delivery"));
     await page.click(".task:has-text('Unpack the delivery') .task-open"); await page.waitForSelector("#panel-archive");
-    await page.click("#panel-archive"); await page.waitForSelector("#confirm-dialog"); await page.click("#confirm-ok");
+    await page.click("#panel-archive");
+    const ai = await cfInfo(page);
+    check("manager: archive asks on the kit's confirm, same words, Archive on a primary button, Cancel focused", ai.n === 1 && ai.title === "Archive this task?" &&
+      ai.text.includes("It leaves every list. It is kept, and a manager can restore it.") && ai.ok === "Archive" && ai.primary && !ai.danger && ai.cancel === "Cancel" && ai.focus && ai.rows.length === 0, ai);
+    await no(page);
+    check("manager: Cancel archives nothing and keeps the panel", callsOf("archive").length === 0 && !!(await page.$("#panel-archive")) && !mock.tasks.find((t) => t.title === "Unpack the delivery").archived);
+    await page.click("#panel-archive"); await yes(page);
     await page.waitForSelector("#task-panel", { state: "detached" });
     check("manager: archiving asks first, then the task leaves every list", (await toastText(page)) === "Archived." && !(await titles(page, "#cols")).includes("Unpack the delivery") && mock.tasks.find((t) => t.title === "Unpack the delivery").archived);
     check("manager: no script errors", errors.length === 0, errors);
@@ -355,10 +380,10 @@ async function shot(page, name, full) {
     await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err") || document.querySelector("#toast").textContent.includes("wrong"));
     check("drag: a failed move leaves the card where it was", (await colTitles("brand")).includes("Learn the new collection") && !(await colTitles("crm")).includes("Learn the new collection"));
     // filters stay on after a move
-    await page.selectOption("#f-owner", "Rita Rep");
+    await page.selectOption("#f-owner", "Zz Rita Rep");
     await card("Check the strap order").dragTo(col("crm"));
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Moved to CRM.");
-    check("drag: the filters stay as they were after a move", (await page.inputValue("#f-owner")) === "Rita Rep" && (await colTitles("crm")).includes("Check the strap order") && !(await titles(page, "#cols")).includes("Count the showcase stock"));
+    check("drag: the filters stay as they were after a move", (await page.inputValue("#f-owner")) === "Zz Rita Rep" && (await colTitles("crm")).includes("Check the strap order") && !(await titles(page, "#cols")).includes("Count the showcase stock"));
     // opening a card by click still works
     await card("Check the strap order").locator(".task-open").click(); await page.waitForSelector("#task-form");
     check("drag: a click still opens the card, on its new scope", (await page.inputValue("#t-scope")) === "2");
@@ -401,7 +426,7 @@ async function shot(page, name, full) {
     check("ribbons: Backoffice has its four scopes", JSON.stringify(await page.$$eval(".col-title", (hs) => hs.map((h) => h.firstChild.textContent))) === JSON.stringify(["Marketing", "Retail", "Operations", "Company Steering"]));
     check("ribbons: a sensitive task is marked for those who may see it", /Sensitive/.test(await page.textContent(".task:has-text('Owner salary review') .task-meta")));
     await page.click("#new-task"); await page.waitForSelector("#task-form");
-    check("ribbons: a new Backoffice task offers the sensitive box and Backoffice people", !!(await page.$("#t-sensitive")) && JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["", "Boris Back", "Tessa Boss"]));
+    check("ribbons: a new Backoffice task offers the sensitive box and Backoffice people", !!(await page.$("#t-sensitive")) && JSON.stringify(await page.$$eval("#t-owner option", (os) => os.map((o) => o.value))) === JSON.stringify(["", "Zz Boris Back", "Zz Tessa Boss"]));
     await page.fill("#t-title", "Private thing"); await page.check("#t-sensitive"); await page.click("#panel-save");
     await page.waitForSelector("#task-panel", { state: "detached" });
     check("ribbons: sensitive goes with the save", callsOf("save")[0].task.sensitive === true && callsOf("save")[0].task.scope_id === 11);
@@ -483,7 +508,7 @@ async function shot(page, name, full) {
         check(label + ": the ribbon switch sits under the tabs, across the width", await page.$eval("#ribbon-bar .ribbon-switch", (n) => n.getBoundingClientRect().width > window.innerWidth * 0.8));
         await openMenu(page);
         check(label + ": the menu holds the person, the tools, the sections, the language and the lock", !!(await page.$("#kit-menu [data-part=tools]")) && !!(await page.$("#kit-menu [data-part=sections]")) && !!(await page.$("#kit-menu .kit-lang")) &&
-          /Tessa Boss/.test(await page.textContent("#kit-menu [data-part=person]")) && /Lock/.test(await page.textContent("#kit-menu [data-part=lock]")));
+          /Zz Tessa Boss/.test(await page.textContent("#kit-menu [data-part=person]")) && /Lock/.test(await page.textContent("#kit-menu [data-part=lock]")));
         await page.waitForFunction(() => Math.round(document.querySelector("#kit-menu .kit-shell-panel").getBoundingClientRect().right) === window.innerWidth);
         check(label + ": the menu is a panel from the right edge and the header keeps its height", await page.$eval("#kit-menu .kit-shell-panel", (m) => { const r = m.getBoundingClientRect(); return r.left >= window.innerWidth * 0.1 && r.top === 0 && Math.round(r.bottom) === window.innerHeight; })
           && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56);
@@ -588,6 +613,172 @@ async function shot(page, name, full) {
     const off = await setup(browser, { width: 1024, height: 768 }, { query: "", now: "2031-06-10T08:00:00Z" });
     check("season: out of season there is none", !(await off.page.$(".season-mark")) && !(await off.page.evaluate(() => document.documentElement.classList.contains("season-christmas"))));
     await off.ctx.close();
+  });
+
+  // The confirms are the kit's: the tool's own box is gone; lock while one is open cancels it; Russian.
+  await run("confirms on the kit", async () => {
+    check("kit confirm: the built page has no confirm box of its own", !BUILT.includes("confirm-dialog") && !BUILT.includes("function confirmBox") && BUILT.includes("function kitConfirm("));
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { pass: "lead" });
+    await go(page, "#/team");
+    await page.click("#new-task"); await page.waitForSelector("#task-form");
+    await page.fill("#t-title", "Zz archive probe"); await page.selectOption("#t-owner", "Zz Nina New"); await page.click("#panel-save");
+    await page.waitForSelector("#task-panel", { state: "detached" });
+    await page.click(".task:has-text('Zz archive probe') .task-open"); await page.waitForSelector("#panel-archive");
+    await page.click("#panel-archive");
+    await page.waitForSelector(CF);
+    await page.evaluate(() => lockDown());
+    await page.waitForTimeout(400);
+    check("kit confirm: lock while it is open closes it as Cancel, nothing is archived", !(await page.$(CF)) && callsOf("archive").length === 0 && !mock.tasks.find((t) => t.title === "Zz archive probe").archived);
+    await login(page, "lead");
+    await loaded(page);
+    await go(page, "#/team");
+    await page.evaluate(() => setLang("ru"));
+    await page.click(".task:has-text('Zz archive probe') .task-open"); await page.waitForSelector("#panel-archive");
+    await page.click("#panel-archive");
+    const ru = await cfInfo(page);
+    const want = await page.evaluate(() => [tr("Archive this task?"), tr("Archive")]);
+    check("kit confirm (RU): archive in Russian, Отмена beside the verb", ru.title === want[0] && ru.ok === want[1] && ru.cancel === "Отмена" && /[а-я]/.test(ru.ok) && /[а-я]/.test(ru.title), { ru, want });
+    await no(page);
+    await page.fill("#t-title", "Zz изменено");
+    await page.click("#panel-close");
+    const lv = await cfInfo(page);
+    const lw = ["Закрыть без сохранения?", "Закрыть", "Остаться"];
+    check("kit confirm (RU): leave without saving in Russian", lv.title === lw[0] && lv.ok === lw[1] && lv.cancel === lw[2] && /[а-я]/.test(lv.cancel), { lv, lw });
+    await no(page);
+    check("kit confirm: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // ---- unsaved typing (ui/unsaved.js): the task form with a changed value asks once on every way out
+  await run("unsaved typing", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "rep" });
+    const unloadPrevented = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+    // the panel's scrim covers the bar: a click is sent to the element itself, as Enter on it with the keyboard would
+    const tap = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+    const confirms = () => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
+    const open = async () => { await page.click("ul[data-group=overdue] .task-open"); await page.waitForSelector("#task-form"); };
+    const kitQ = (i) => i.n === 1 && i.title === "Leave without saving?" && i.ok === "Leave" && i.cancel === "Stay" && i.focus;
+    await open();
+    check("unsaved: nothing typed: beforeunload is not prevented", (await unloadPrevented()) === false);
+    await tap("#tab-team"); await page.waitForTimeout(150);
+    check("unsaved: nothing typed: a tab goes at once", (await confirms()) === 0 && (await page.evaluate(() => location.hash)) === "#/team");
+    await go(page, "#/my");
+    if (!(await page.$("#task-form"))) await open();
+    const was = await page.inputValue("#t-title");
+    await page.fill("#t-title", was + " Zz");
+    check("unsaved: a changed title: beforeunload is prevented", (await unloadPrevented()) === true);
+    await page.fill("#t-title", was);
+    check("unsaved: typed back to what was loaded: not dirty (by value)", (await unloadPrevented()) === false);
+    await page.fill("#t-title", "Zz typed");
+    await page.focus("#t-title");
+    // the tool's tab: asks once (a double tap gives one question); Stay keeps the text, the focus and the address
+    await page.evaluate(() => { const a = document.querySelector("#tab-team"); a.click(); a.click(); });
+    const q1 = await cfInfo(page);
+    check("unsaved: a tab asks once, with the kit's question", kitQ(q1) && (await confirms()) === 1, q1);
+    await no(page);
+    check("unsaved: Stay on a tab keeps the text, the focus and the address", (await page.inputValue("#t-title")) === "Zz typed" && (await page.evaluate(() => document.activeElement && document.activeElement.id)) === "t-title" && (await page.evaluate(() => location.hash)) === "#/my");
+    // the wordmark, a tool in the burger, a section in the burger, Lock: each asks once; Stay stays
+    for (const [name, how] of [["the wordmark", async () => tap("header.kit-head .kit-brand")],
+      ["a tool in the burger", async () => { await tap("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu"); await tap('#kit-menu [data-kit-key^="tool:"]'); }],
+      ["a section in the burger", async () => { await tap("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu"); await tap('#kit-menu [data-kit-key="sec:1"]'); }],
+      ["Lock", async () => tap("header.kit-head [data-part=lock]")]]) {
+      await how();
+      const q = await cfInfo(page);
+      check("unsaved: " + name + " asks once", kitQ(q), q);
+      await no(page);
+      check("unsaved: Stay on " + name + " keeps the text and the place", (await page.inputValue("#t-title")) === "Zz typed" && (await page.evaluate(() => location.hash)) === "#/my" && (await gates(page)).length === 0);
+    }
+    // opening another task asks too
+    await page.evaluate(() => { openTask(tasksHere().find((t) => t.task_id !== S.panel.task.task_id).task_id); });
+    check("unsaved: opening another task asks once", kitQ(await cfInfo(page)));
+    await no(page);
+    check("unsaved: Stay keeps the task being typed in", (await page.inputValue("#t-title")) === "Zz typed");
+    // the panel's own ways out: the scrim, Close, Escape; each asks once, Stay keeps the panel and the text
+    for (const [name, how] of [["the scrim", () => page.click(".panel-scrim", { position: { x: 10, y: 10 } })], ["Close", () => page.click("#panel-close")],
+      ["Escape", async () => { await page.focus("#t-title"); await page.keyboard.press("Escape"); }]]) {
+      await how();
+      const q = await cfInfo(page);
+      check("unsaved: " + name + " asks once", kitQ(q) && (await confirms()) === 1, q);
+      await no(page);
+      check("unsaved: Stay on " + name + " keeps the panel and the text", !!(await page.$("#task-panel")) && (await page.inputValue("#t-title")) === "Zz typed");
+    }
+    // Leave on a section: the typing is dropped, the panel closes, the section shows; nothing is saved
+    await tap("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu"); await tap('#kit-menu [data-kit-key="sec:1"]');
+    await cfInfo(page); await yes(page);
+    await page.waitForFunction(() => location.hash === "#/team");
+    await page.waitForTimeout(100);
+    check("unsaved: Leave on a section goes there and drops the typing", !(await page.$("#task-panel")) && callsOf("save").length === 0 && (await confirms()) === 0);
+    check("unsaved: after Leave nothing is dirty", (await unloadPrevented()) === false);
+    // Leave on a tab
+    await go(page, "#/my");
+    await open(); await page.fill("#t-title", "Zz typed");
+    await tap("#tab-done"); await cfInfo(page); await yes(page);
+    await page.waitForFunction(() => location.hash === "#/done");
+    await page.waitForTimeout(100);
+    check("unsaved: Leave on a tab goes there and drops the typing", !(await page.$("#task-panel")) && (await unloadPrevented()) === false && (await confirms()) === 0);
+    // Leave on the scrim: the panel closes, nothing is saved
+    await go(page, "#/my");
+    await open(); await page.fill("#t-title", "Zz typed");
+    await page.click(".panel-scrim", { position: { x: 10, y: 10 } }); await cfInfo(page); await yes(page);
+    await page.waitForSelector("#task-panel", { state: "detached" });
+    check("unsaved: Leave on the scrim closes the panel and saves nothing", callsOf("save").length === 0 && (await unloadPrevented()) === false && (await confirms()) === 0);
+    // the browser's Back: Stay keeps address and history; Leave goes back where Back would have gone, in one Back
+    await go(page, "#/my");
+    await open(); await page.fill("#t-title", "Zz typed"); await page.waitForTimeout(50);
+    const before = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    await page.goBack().catch(() => {});
+    check("unsaved: Back asks once", kitQ(await cfInfo(page)));
+    await no(page); await page.waitForTimeout(100);
+    const afterStay = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    check("unsaved: Stay on Back keeps the address, the history and the text", afterStay.hash === before.hash && afterStay.len === before.len && (await page.inputValue("#t-title")) === "Zz typed", { before, afterStay });
+    await page.goBack().catch(() => {});
+    await cfInfo(page); await yes(page);
+    await page.waitForFunction(() => location.hash === "#/done");
+    await page.waitForTimeout(150);
+    check("unsaved: Leave on Back goes where one Back would have gone and drops the typing", !(await page.$("#task-panel")) && (await confirms()) === 0 && (await unloadPrevented()) === false);
+    // a change made by a click alone (a Priority button): Back asks all the same
+    await go(page, "#/my");
+    await open();
+    const prio = () => page.$eval("#t-priority [aria-pressed=true]", (n) => n.getAttribute("data-v"));
+    const prio0 = await prio();
+    await page.click("#t-priority [aria-pressed=false]");
+    await page.waitForFunction((v) => { const n = document.querySelector("#t-priority [aria-pressed=true]"); return n && n.getAttribute("data-v") !== v; }, prio0);
+    check("unsaved: a Priority button (a click alone) makes the task dirty", (await unloadPrevented()) === true);
+    const beforePrio = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    await page.goBack().catch(() => {});
+    check("unsaved: after a Priority button, Back asks once", kitQ(await cfInfo(page)));
+    await no(page); await page.waitForTimeout(100);
+    const afterPrio = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    check("unsaved: Stay on Back after a Priority button keeps the address, the history and the choice", afterPrio.hash === beforePrio.hash && afterPrio.len === beforePrio.len && (await prio()) !== prio0, { beforePrio, afterPrio });
+    await page.goBack().catch(() => {});
+    await cfInfo(page); await yes(page);
+    await page.waitForFunction(() => location.hash === "#/done");
+    await page.waitForTimeout(150);
+    check("unsaved: Leave on Back after a Priority button goes back, closes the panel, saves nothing", !(await page.$("#task-panel")) && (await confirms()) === 0 && (await unloadPrevented()) === false && callsOf("save").length === 0);
+    // after a save nothing asks; after a failed save it still asks
+    await go(page, "#/my");
+    await open(); await page.fill("#t-title", "Zz failed save");
+    mock.failNext = "save";
+    await page.click("#panel-save");
+    await page.waitForSelector("#panel-err:not([hidden])");
+    check("unsaved: after a failed save it is still dirty", (await unloadPrevented()) === true);
+    await tap("#tab-team");
+    check("unsaved: after a failed save a tab still asks", kitQ(await cfInfo(page)));
+    await no(page);
+    await page.click("#panel-save");
+    await page.waitForSelector("#task-panel", { state: "detached" });
+    check("unsaved: after a save nothing is dirty", (await unloadPrevented()) === false);
+    await tap("#tab-team"); await page.waitForTimeout(150);
+    check("unsaved: after a save a tab goes at once", (await confirms()) === 0 && (await page.evaluate(() => location.hash)) === "#/team");
+    // Leave on Lock: locked, nothing saved
+    await go(page, "#/my");
+    await open(); await page.fill("#t-title", "Zz typed");
+    const saves = callsOf("save").length;
+    await tap("header.kit-head [data-part=lock]"); await cfInfo(page); await yes(page);
+    await handedOver(page);
+    check("unsaved: Leave on Lock locks and saves nothing", callsOf("save").length === saves && (await unloadPrevented()) === false);
+    check("unsaved: no script errors", errors.length === 0, errors);
+    await ctx.close();
   });
 
   await browser.close();

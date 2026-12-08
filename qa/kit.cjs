@@ -71,7 +71,7 @@ const z = sel => Number((rule(sel).match(/z-index:\s*(\d+)/) || [])[1]);
 ok(z('.toast') > z('.modal-wrap') && z('.modal-wrap') > z('.panel-wrap'), '.toast stacks above modals, and modals above panels');
 ok(/\[aria-current=["']?page["']?\]/.test(kc), 'aria-current page style');
 ok(/\[aria-invalid=["']?true["']?\]/.test(kc), 'aria-invalid style');
-ok(exists('ui/tools.js'), 'ui/tools.js exists');
+ok(!exists('ui/tools.js'), 'ui/tools.js is gone (its one function was unused)');
 // The tool list: ui/registry.json is what hub_registry() returns (qa/registry-parity.sh compares them); the kit reads it.
 const REG = JSON.parse(read('ui/registry.json'));
 ok(Array.isArray(REG) && REG.length === 7, 'ui/registry.json has 7 entries');
@@ -105,7 +105,7 @@ function world(stored) {
   };
   box.store = store;
   vm.createContext(box);
-  vm.runInContext(read('ui/hub.js') + '\n' + builtIn + '\n' + read('ui/tools.js') + '\n' + read('ui/shell.js'), box);
+  vm.runInContext(read('ui/hub.js') + '\n' + builtIn + '\n' + read('ui/shell.js'), box);
   box.run = code => vm.runInContext(code, box);
   // the Tools part of the kit's menu, as kitHeader and the open menu build it for the tool cur
   box.menu = (cur, lang) => {
@@ -119,7 +119,7 @@ function world(stored) {
 const session = extra => Object.assign({ token: 't', name: 'ZzTest', expires_at: new Date(Date.now() + 3600000).toISOString(), tools: {} }, extra || {});
 const ids = w => w.run('kitTools().map(t => t.id).join()');
 let w = world();
-ok(w.run('typeof KIT_TOOLS') === 'undefined' && !/KIT_TOOLS/.test(read('ui/tools.js')), 'KIT_TOOLS (the hand-written list) is gone');
+ok(w.run('typeof KIT_TOOLS') === 'undefined', 'KIT_TOOLS (the hand-written list) is gone');
 ok(ids(w) === REG.map(t => t.id).join(), 'no session: kitTools() has the 7 built-in entries');
 w = world(session({ tools: { sales: true, stock: true } }));
 ok(ids(w) === REG.map(t => t.id).join(), 'a session stored before go-live (no registry): the 7 built-in entries');
@@ -214,7 +214,6 @@ const sandbox = world();
 ok(sandbox.run('typeof kitToolsMenu') === 'undefined' && sandbox.run('typeof kitPhoneMenu') === 'undefined' && sandbox.run('typeof kitCloseMenus') === 'undefined', 'kitToolsMenu, kitPhoneMenu and kitCloseMenus are gone');
 ok(!/\.kit-menu\b|\.kit-tool-wrap|data-kit-menu|\.head-panel|\.head-menu|\.head-scrim|\.head-close|\.menu-btn/.test(read('ui/kit.css')), 'ui/kit.css has none of their styles (.kit-menu, .kit-tool-wrap, .head-panel, .head-menu, .menu-btn)');
 ok(/\.kit-shell-panel \{[^}]*right: 0;[^}]*\}/.test(read('ui/kit.css')) && /@keyframes head-panel-in/.test(read('ui/kit.css')) && /\.menu-bars \{/.test(read('ui/kit.css')), 'the kit\'s menu is a panel on the right edge, sliding in; the burger has its lines');
-ok(sandbox.run('typeof kitGuardLink') === 'function', 'kitGuardLink is a function');
 if (!process.env.KIT_ONLY) {
   for (const page of KIT_PAGES) {
     ok(exists(page), page + ' exists');

@@ -1,6 +1,7 @@
 // Delardi UI kit: the one top bar and the one menu (kitHeader, kitMenuClose, kitNewsBody).
-// Needs ui/hub.js (kitHubCall, kitHubAllowed), ui/registry.js (kitTools, kitTool, kitToolName, kitToolHref) and
-// ui/dialog.js (kitDialog) in the same page; inlined after tools.js. Functions only: nothing runs at load.
+// Needs ui/hub.js (kitHubCall, kitHubAllowed), ui/registry.js (kitTools, kitTool, kitToolName, kitToolHref),
+// ui/dialog.js (kitDialog), ui/confirm.js (kitConfirmCancel), ui/undo.js (kitUndoClear) and ui/unsaved.js (kitUnsavedAsk)
+// in the same page; inlined after them. Functions only: nothing runs at load.
 // The build puts the wordmark in where __WORDMARK__ stands, as it does for the tool's own code; without it the bar
 // shows the word DELARDI.
 const KIT_WORDMARK = '__WORDMARK__';
@@ -38,8 +39,9 @@ function kitShellPick(v, lang) {
   return typeof v[l] === 'string' && v[l] ? v[l] : (typeof v[o] === 'string' ? v[o] : '');
 }
 
-// A way out of the page (the wordmark, a tool, a section): the menu closes first, then beforeLeave(href) is asked when
-// the tool gives one (true goes, false stays). A modified click (a new tab) is left to the browser.
+// A way out of the page (the wordmark, a tool, a section, a link among the switches): the menu closes first, then the
+// unsaved question is asked (ui/unsaved.js: kitUnsavedAsk, when something typed is not saved), then beforeLeave(href)
+// when the tool gives one (true goes, false stays). A modified click (a new tab) is left to the browser.
 function kitShellLink(a, href, beforeLeave) {
   a.setAttribute('href', href);
   a.addEventListener('click', e => {
@@ -47,16 +49,34 @@ function kitShellLink(a, href, beforeLeave) {
     e.preventDefault();
     const to = a.href;
     kitShellClose(true);
-    if (typeof beforeLeave !== 'function') { location.assign(to); return; }
-    Promise.resolve(beforeLeave(to)).then(go => { if (go) location.assign(to); }, () => {});
+    kitShellGo(() => location.assign(to), typeof beforeLeave === 'function' ? () => beforeLeave(to) : null);
   });
   return a;
 }
-// Lock asks the same question as a link, with no address.
+// Lock asks the same questions as a link; the tool's beforeLeave with no address.
 function kitShellLock(o) {
   kitShellClose(true);
-  const ask = typeof o.beforeLeave === 'function' ? o.beforeLeave() : true;
-  Promise.resolve(ask).then(go => { if (go && typeof o.onLock === 'function') o.onLock(); }, () => {});
+  kitShellGo(() => { if (typeof o.onLock === 'function') o.onLock(); }, typeof o.beforeLeave === 'function' ? () => o.beforeLeave() : null);
+}
+// The unsaved question first, then the tool's: a no from either stays. While an unsaved question is open (two fast
+// taps, or one asked by another way out), a second way out is not asked again and does not go: the first one decides.
+function kitShellGo(go, tool) {
+  const lang = kitShell.opts && kitShell.opts.lang === 'ru' ? 'ru' : 'en';
+  const open = typeof kitUnsavedAsking === 'function' ? kitUnsavedAsking() : null;
+  const ask = typeof kitUnsavedAsk === 'function' ? kitUnsavedAsk(lang) : Promise.resolve(true);
+  if (open && ask === open) return;
+  ask.then(ok => {
+    if (!ok) return false;
+    if (!tool) return true;
+    return Promise.resolve(tool()).then(yes => {
+      if (!yes && typeof kitUnsavedStayed === 'function') kitUnsavedStayed();
+      return yes;
+    });
+  }).then(yes => {
+    if (!yes) return;
+    if (typeof kitUnsavedLeaving === 'function') kitUnsavedLeaving();
+    go();
+  }, () => {});
 }
 
 // EN / RU: two joined buttons, the current one filled. keyed: inside the menu, where each button has a key.
@@ -143,6 +163,8 @@ function kitHeader(opts) {
   if (sw && sw.length) {
     const box = kitShellEl('span', 'kit-sw');
     sw.forEach(n => { if (n) box.appendChild(n); });
+    // a link among them is a way out, as in the menu
+    Array.from(box.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
     part(box, 'switches');
   }
   if (o.person) {
@@ -231,13 +253,18 @@ function kitShellClose(refocus) {
   }
 }
 
-// A tool calls this on lock: the menu closes and leaves the page.
+// A tool calls this on lock: the menu closes and leaves the page, and so do the dialogs opened from it, a confirm and the
+// undo bar.
 function kitMenuClose() {
   kitShellClose(false);
   // "What's new" and Help, opened from the menu, show what this person may see: on lock or a change of person they go too.
   const d = kitShell.dlg;
   kitShell.dlg = null;
   if (d && d.el.isConnected) d.close(false);
+  // an open confirm (ui/confirm.js, when the page has it) goes as Cancel
+  if (typeof kitConfirmCancel === 'function') kitConfirmCancel();
+  // the chance to undo ends with the session (ui/undo.js)
+  if (typeof kitUndoClear === 'function') kitUndoClear();
 }
 
 // The panel's content, built afresh from the latest kitHeader options. Called on open and on every kitHeader call

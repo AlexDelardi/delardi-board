@@ -111,6 +111,7 @@ const baseUrl = () => location.pathname + location.search;
 function pushOverlay(name, url) {
   S.ov.push(name);
   try { history.pushState({ crm: name, depth: S.ov.length }, "", url || location.href); } catch (e) { /* ignore */ }
+  noteHere();
 }
 // Close `name` and everything opened after it. `then` runs once the history
 // has moved (or at once if there was nothing to step back over).
@@ -124,9 +125,10 @@ function popOverlay(name, then) {
   return true;
 }
 function syncFromHistory() {
-  if (S.locked) { S.ov = []; return; }
+  if (S.locked) { S.ov = []; noteHere(); return; }
   const depth = (history.state && history.state.depth) || 0;
   const closing = S.ov.slice(depth);
+  if (holdBack(closing)) return;
   if (S.ov.length > depth) S.ov.length = depth;
   if (closing.includes("add") && S.add) closeAddClient(true);
   if (closing.includes("export") && S.exp) closeExport(true);
@@ -139,6 +141,7 @@ function syncFromHistory() {
   const m = /^#((?:DLD|PRS)-\d{3,4})$/.exec(location.hash);
   if (m && m[1] !== S.cardId) openCard(m[1], "none");
   else if (!m && S.cardId) closeCard(true);
+  noteHere();
 }
 window.addEventListener("popstate", syncFromHistory);
 window.addEventListener("hashchange", () => { if (!S.locked) syncFromHistory(); });
@@ -159,6 +162,87 @@ function openFromHash() {
   if (!m || S.locked || m[1] === S.cardId) return;
   try { history.replaceState(null, "", baseUrl()); } catch (e) { /* ignore */ }
   openCard(m[1], "push");
+}
+
+/* ---------------------------------------------------------- unsaved typing */
+// What is typed and not saved (ui/unsaved.js asks "Leave without saving?" before every way out while it is): a card
+// field changed from the value it opened with, a reason typed in the set-aside or delete form, the add form with
+// anything filled or chosen. A form whose typing was dropped (Leave) is marked so and no longer counts.
+function fieldKey(e) {
+  const shown = e.field === "dob" ? (e.text != null ? e.text : isoToDmy(e.value)) : (e.value || "");
+  return JSON.stringify([e.field === "phone" ? e.source || "" : "", shown]);
+}
+function editTyped() {
+  const e = S.edit;
+  if (S.locked || !e || e.dropped || !S.cardId) return false;
+  if (e.kind === "field") return e.orig !== undefined && fieldKey(e) !== e.orig;
+  if (e.kind === "park" || e.kind === "delete") return !blank(e.reason);
+  return false;
+}
+function addTyped() {
+  const a = S.add;
+  if (S.locked || !a || a.dropped) return false;
+  return ["name", "phone", "gender", "dobText", "how", "note"].some((k) => !blank(a[k])) || a.owner !== a.ownerWas;
+}
+const typingDirty = () => editTyped() || addTyped();
+// Leave was said on a way out of the page (the wordmark, a tool, Lock) or on Back: the typing no longer counts; the
+// page, or the history step being closed, takes the form away.
+function forgetTyping(edit, add) {
+  if (edit && S.edit) S.edit.dropped = true;
+  if (add && S.add) S.add.dropped = true;
+}
+// Leave was said on a way out inside the page: the form with the typing closes, with its history step. Resolves once
+// the history has caught up, so whatever comes next (another view, another client) starts from the step below.
+function dropTyping() {
+  if (addTyped()) return new Promise((res) => closeAddClient(false, res));
+  if (!editTyped()) return Promise.resolve();
+  return new Promise((res) => {
+    S.edit = null; S.formError = null;
+    popOverlay("edit", res);
+    renderDrawer();
+  });
+}
+// A way out inside the page: the question when something is unsaved, then the typing goes, then go().
+function askThen(go) {
+  if (!typingDirty()) { go(); return; }
+  kitUnsavedAsk(LANG).then((ok) => { if (ok && !S.locked) dropTyping().then(go); });
+}
+// The browser's Back (and a phone's back arrow) runs through syncFromHistory. The page's place as it was last seen
+// (history state and address) is kept, so a Back that would close typing that is not saved is held: that place is put
+// back at once (one step, at the same address and state, so the history is as long as before), and the question is
+// asked. Stay: nothing more. Leave: the typing no longer counts and the page goes back one step, where the Back would
+// have gone; syncFromHistory then closes the form as usual. A Back while a question is open (this one or another way
+// out's) is held the same way and asks nothing: the open question decides.
+let histHere = null, backAsking = false;
+function noteHere() { histHere = { state: history.state, href: location.href, len: history.length }; }
+["click", "keyup", "input", "change"].forEach((t) => document.addEventListener(t, () => setTimeout(noteHere, 0), true));
+function holdBack(closing) {
+  const depthOf = (st) => (st && st.depth) || 0;
+  if (!histHere || (depthOf(history.state) === depthOf(histHere.state) && location.href === histHere.href)) return false;
+  const m = /^#((?:DLD|PRS)-\d{3,4})$/.exec(location.hash);
+  const cardGoes = m ? m[1] !== S.cardId : !!S.cardId;
+  const edit = editTyped() && (closing.includes("edit") || closing.includes("card") || cardGoes);
+  const add = addTyped() && closing.includes("add");
+  const asking = backAsking || !!kitUnsavedAsking();
+  if (!edit && !add && !(asking && (closing.length || cardGoes))) return false;
+  // an address typed into the bar adds a step of its own: the place is written over it rather than pushed after it
+  const typed = history.length > histHere.len, went = { state: history.state, href: location.href };
+  try {
+    if (typed) history.replaceState(histHere.state, "", histHere.href);
+    else history.pushState(histHere.state, "", histHere.href);
+  } catch (e) { return false; }
+  histHere.len = history.length;
+  if (asking) return true;
+  backAsking = true;
+  kitUnsavedAsk(LANG).then((ok) => {
+    backAsking = false;
+    if (!ok || S.locked) return;
+    forgetTyping(edit, add);
+    if (!typed) { history.back(); return; }
+    try { history.replaceState(went.state, "", went.href); } catch (e) { return; }
+    syncFromHistory();
+  });
+  return true;
 }
 
 /* ------------------------------------------------------------------ amounts */
@@ -226,7 +310,7 @@ function renderNav() {
   if (!d) return;
   d.innerHTML = "";
   if (!S.navOpen) return;
-  const go = (v) => closeNav(false, () => setView(v));
+  const go = (v) => closeNav(false, () => viewGo(v));
   const tx = (list) => list.map(([v, t]) => [v, tr(t)]);
   const sections = [
     el("div", { class: "nav-section", "data-section": "views" }, [
@@ -416,7 +500,16 @@ function defaultCardTab() {
   if (CARD_TABS.some((x) => x[0] === t)) return t;
   return "overview";
 }
+// A tab closes the form open on the card (the note's aside): with typing in it, the question first.
 function setCardTab(t, focus) {
+  if (S.cardTab === t) return;
+  if (editTyped() && S.edit.kind !== "note") {
+    kitUnsavedAsk(LANG).then((ok) => { if (ok && !S.locked && S.cardId) setCardTabNow(t, focus); });
+    return;
+  }
+  setCardTabNow(t, focus);
+}
+function setCardTabNow(t, focus) {
   if (S.cardTab === t) return;
   if (S.edit && S.edit.kind !== "note") { S.edit = null; S.formError = null; popOverlay("edit"); }
   S.cardTab = t; S.purBrand = "";

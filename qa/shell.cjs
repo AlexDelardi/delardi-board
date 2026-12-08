@@ -494,6 +494,18 @@ async function main() {
     // close() and the returned element
     const c = await page.evaluate(() => { const b = document.createElement("p"); const d = kitDialog({ title: "Fourth", body: b, lang: "en" }); const was = d.el.isConnected; d.close(); return { was, now: d.el.isConnected }; });
     check("dialog: { el, close() }", c.was && !c.now, c);
+    // an error thrown by the caller's onClose is reported with console.error; the dialog still closes
+    const errs = [];
+    page.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+    const f = await page.evaluate(() => {
+      const b = document.createElement("p");
+      const d = kitDialog({ title: "Fifth", body: b, lang: "en", onClose: () => { throw new Error("zz-onclose-boom"); }, actions: [{ label: "Go", primary: true }] });
+      document.querySelector(".kit-dlg-actions button").click();
+      return { gone: !d.el.isConnected, wraps: document.querySelectorAll(".kit-dlg-wrap").length, inert: document.getElementById("app").inert };
+    });
+    await page.waitForTimeout(100);
+    check("dialog: a failing onClose still closes the dialog and frees the page", f.gone && f.wraps === 0 && !f.inert, f);
+    check("dialog: a failing onClose is reported with console.error", errs.some((t) => /zz-onclose-boom/.test(t)), errs);
     await ctx.close();
     // a bottom sheet at 720 px and under
     for (const [w, h] of [[720, 900], [390, 844]]) {

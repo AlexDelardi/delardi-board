@@ -22,6 +22,23 @@ function check(name, ok, detail) {
   results.push((ok ? "PASS " : "FAIL ") + name + (detail !== undefined && !ok ? "  → " + detail : ""));
 }
 const norm = (s) => String(s || "").replace(/[\s  ]+/g, " ").trim();
+// The kit's confirm (ui/confirm.js): the box is .kit-confirm, Cancel [data-kit-cancel], the confirming button [data-kit-ok].
+// The confirming button ignores a click for its first 300 ms (a double tap does nothing), so a yes waits past that.
+const CF = ".kit-confirm";
+async function yes(page) { await page.waitForSelector(CF + " [data-kit-ok]"); await page.waitForTimeout(350); await page.click(CF + " [data-kit-ok]"); }
+async function no(page) { await page.waitForSelector(CF + " [data-kit-cancel]"); await page.click(CF + " [data-kit-cancel]"); await page.waitForSelector(CF, { state: "detached" }); }
+// What the open confirm says and how: its title, text, buttons, focus and its list of changes ([label, was, becomes]).
+async function cfInfo(page) {
+  await page.waitForSelector(CF);
+  return page.evaluate(() => {
+    const d = document.querySelector(".kit-confirm"), ok = d.querySelector("[data-kit-ok]"), c = d.querySelector("[data-kit-cancel]");
+    const t = (n) => (n ? n.textContent : "").replace(/\s+/g, " ").trim();
+    return { n: document.querySelectorAll(".kit-confirm").length, title: t(d.querySelector(".kit-dlg-title")), text: t(d), ok: t(ok), cancel: t(c),
+      danger: ok.classList.contains("danger"), primary: ok.classList.contains("primary"), focus: document.activeElement === c,
+      rows: [...d.querySelectorAll(".kit-change")].map((r) => [t(r.querySelector(".kit-change-lbl")), t(r.querySelector(".kit-change-was")), t(r.querySelector(".kit-change-new"))]) };
+  });
+}
+const rowsAre = (i, rows) => JSON.stringify(i.rows) === JSON.stringify(rows);
 
 // The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
 function recordGates(html) {
@@ -725,13 +742,13 @@ async function shot(page, name) {
     await addLine(page, "2000000000031");
     await openClientPanel(page, "Соколова");
     const rows = await page.$$eval("#client-results .cl-row", (ns) => ns.map((n) => n.textContent));
-    check("client search: Соколова finds DLD-9001", rows.length === 1 && /Соколова Мария Андреевна/.test(rows[0]) && /DLD-9001/.test(rows[0]), rows.join("|"));
+    check("client search: Соколова finds DLD-9001", rows.length === 1 && /Zz Соколова Мария Андреевна/.test(rows[0]) && /DLD-9001/.test(rows[0]), rows.join("|"));
     check("client search: the search went to crm-api with the CRM token",
       mock.crm.calls.some((c) => c.action === "clients" && c.q === "Соколова" && mock.crm.sessions.has(c.token)));
     await page.click("#client-results .cl-row >> nth=0");
     await page.waitForSelector("#client-card .cc-name");
     const card = norm(await page.textContent("#client-card"));
-    check("client panel: the display name", /Соколова Мария Андреевна/.test(card), card);
+    check("client panel: the display name", /Zz Соколова Мария Андреевна/.test(card), card);
     check("client panel: the owner label", /Zz Rep A\./.test(norm(await page.textContent("#client-card .cc-owner"))), card);
     const href = await page.getAttribute("#client-card a.cc-crm", "href");
     check("client panel: 'View in CRM ↗' links to the CRM card (../crm/#DLD-9001, the CRM's deep link)", /^\.\.\/crm\/#DLD-9001$/.test(href || "") &&
@@ -759,7 +776,7 @@ async function shot(page, name) {
     await page.click("#use-client");
     await page.waitForSelector("#client-panel", { state: "detached" });
     const slot = norm(await page.textContent("#screen-sale .client-slot"));
-    check("client use: the sale shows the client", /Соколова Мария Андреевна/.test(slot) && /DLD-9001/.test(slot), slot);
+    check("client use: the sale shows the client", /Zz Соколова Мария Андреевна/.test(slot) && /DLD-9001/.test(slot), slot);
     check("client use: Walk-in is off", (await page.getAttribute("#walk-in", "aria-pressed")) === "false");
     await toPay(page, { walkIn: false });
     await addPay(page, "cash", "31 500 000");
@@ -846,15 +863,15 @@ async function shot(page, name) {
     check("add client: the CRM add-client form opens", /Add a client/.test(await page.textContent("#addwrap")));
     const owners = await page.$$eval("#add-owner option", (os) => os.map((o) => o.value));
     check("add client: the owner choice lists the CRM reps", owners.includes("Zz Rep A.") && owners.includes("Shared (store)") && !owners.includes("Zz Former 1"), owners.join(","));
-    await page.fill("#add-name", "Новикова Елена Петровна");
+    await page.fill("#add-name", "Zz Новикова Елена Петровна");
     await page.click("#addwrap form button[type=submit]");
     await page.waitForSelector("#addwrap", { state: "detached" });
     await page.waitForFunction(() => /PRS-9001/.test(document.querySelector("#screen-sale .client-slot").textContent));
     const slot = norm(await page.textContent("#screen-sale .client-slot"));
-    check("add client: the new PRS- client is on the sale", /PRS-9001/.test(slot) && /Новикова Елена Петровна/.test(slot), slot);
+    check("add client: the new PRS- client is on the sale", /PRS-9001/.test(slot) && /Zz Новикова Елена Петровна/.test(slot), slot);
     check("add client: the panel is closed", !(await page.$("#client-panel")));
     const add = mock.crm.calls.find((c) => c.action === "client_add");
-    check("add client: sent to crm-api with the CRM token", !!add && mock.crm.sessions.has(add.token) && add.name === "Новикова Елена Петровна");
+    check("add client: sent to crm-api with the CRM token", !!add && mock.crm.sessions.has(add.token) && add.name === "Zz Новикова Елена Петровна");
     check("add client: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -934,13 +951,36 @@ async function shot(page, name) {
     await page.click("#suspended");
     await page.waitForSelector("#drafts .draft");
     await page.click("#drafts .draft-cancel");
-    await page.waitForSelector("#confirm-dialog");
-    await page.click("#confirm-cancel");
+    const ci = await cfInfo(page);
+    check("cancel: the kit's confirm, same words, the verb on a danger button, Cancel focused, no list", ci.n === 1 && /^Cancel suspended sale #\d+\?$/.test(ci.title) &&
+      ci.text.includes("Its pieces are released and nothing of it is kept.") && ci.ok === "Cancel the suspended sale" && ci.danger && ci.cancel === "Cancel" && ci.focus && ci.rows.length === 0, JSON.stringify(ci));
+    await no(page);
     check("cancel: saying no keeps it", !mock.state.calls.some((c) => c.action === "cancel_draft") && mock.state.drafts.length === 1);
     await page.click("#drafts .draft-cancel");
-    await page.click("#confirm-ok");
+    await yes(page);
     await page.waitForFunction(() => /Suspended \(0\)/.test(document.querySelector("#suspended")?.textContent));
     check("cancel: confirmed → cancel_draft, 'Suspended (0)'", mock.state.drafts.length === 0);
+    // Resume from the list while another sale is on screen asks first
+    await page.waitForSelector(".modal-wrap", { state: "detached" }).catch(() => {});
+    if (await page.$("#drafts-panel-close")) await page.click("#drafts-panel-close");
+    await addLine(page, "2000000000031");
+    await page.click("#suspend");
+    await page.waitForFunction(() => /Suspended \(1\)/.test(document.querySelector("#suspended")?.textContent));
+    await addLine(page, "2000000000048");
+    const onScreen = await lineText(page, 1, ".l-serial");
+    await page.click("#suspended");
+    await page.waitForSelector("#drafts .draft");
+    await page.click("#drafts .draft-resume");
+    const ri = await cfInfo(page);
+    check("resume: asks on the kit's confirm, same words, Resume on a primary button, Cancel focused", ri.n === 1 && /^Resume suspended sale #\d+\?$/.test(ri.title) &&
+      ri.text.includes("The sale on screen will be cleared.") && ri.ok === "Resume" && ri.primary && !ri.danger && ri.focus && ri.rows.length === 0, JSON.stringify(ri));
+    await no(page);
+    check("resume: Cancel keeps the sale on screen and the suspended one", (await lineText(page, 1, ".l-serial")) === onScreen && mock.state.drafts.length === 1 &&
+      await page.evaluate(() => S.sale.draft_id === null && S.sale.lines.length === 1));
+    await page.click("#drafts .draft-resume");
+    await yes(page);
+    await page.waitForFunction(() => S.sale.draft_id !== null);
+    check("resume: Resume brings the suspended sale back", /ZZ\.00\.30001/.test(await lineText(page, 1, ".l-serial")));
     check("suspend: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -1015,12 +1055,34 @@ async function shot(page, name) {
     mock.state.calls.length = 0;
     await page.click("#void-go");
     await page.waitForSelector("#void-form .form-err");
-    check("void: no reason → blocked, nothing sent", !mock.state.calls.some((c) => c.action === "void") && !(await page.$("#confirm-dialog")));
+    check("void: no reason → blocked, nothing sent", !mock.state.calls.some((c) => c.action === "void") && !(await page.$(CF)));
     await page.fill("#void-reason", "The client changed her mind at the counter.");
     await page.click("#void-go");
-    await page.waitForSelector("#confirm-dialog");
+    const vi = await cfInfo(page);
     await shot(page, "void-confirm-1024x768");
-    await page.click("#confirm-ok");
+    check("void: the kit's confirm, same words, Void this sale on a danger button, Cancel focused", vi.n === 1 && vi.title === "Void D-000001?" &&
+      vi.text.includes("Its pieces go back in stock and the client's purchase is taken off the CRM record.") && vi.text.includes("Reason: The client changed her mind at the counter.") &&
+      vi.ok === "Void this sale" && vi.danger && vi.cancel === "Cancel" && vi.focus, JSON.stringify(vi));
+    check("void: the list of changes: the ticket, its total, the pieces back in stock", rowsAre(vi, [["Ticket", "", "D-000001"], ["Total", "", "24 600 000 so'm"], ["Back in stock", "", "1 piece"]]), JSON.stringify(vi.rows));
+    await no(page);
+    check("void: Cancel sends nothing and the ticket stays posted", !mock.state.calls.some((c) => c.action === "void") && !!(await page.$("#void-go")) && !(await page.$("#era-reminder")));
+    // lock while the confirm is open: it goes as Cancel, nothing is sent
+    await page.click("#void-go");
+    await page.waitForSelector(CF);
+    await page.evaluate(() => lockDown());
+    await handedOver(page);
+    await page.waitForTimeout(400);
+    check("void: lock while the confirm is open closes it as Cancel, nothing is sent", !(await page.$(CF)) && !mock.state.calls.some((c) => c.action === "void"));
+    await login(page);
+    await page.waitForSelector("#screen-ticket .tl-row");
+    await page.click("#void");
+    await page.fill("#void-reason", "The client changed her mind at the counter.");
+    await page.click("#void-go");
+    // a double tap on the button that opened it does not confirm
+    await page.waitForSelector(CF);
+    await page.click(CF + " [data-kit-ok]");
+    check("void: the confirming button does nothing in its first moments", !!(await page.$(CF)) && !mock.state.calls.some((c) => c.action === "void"));
+    await yes(page);
     await page.waitForSelector("#era-reminder");
     const det = norm(await page.textContent("#screen-ticket"));
     check("void: status VOIDED", /VOIDED/.test(norm(await page.textContent("#screen-ticket .tk-status"))), det);
@@ -1073,20 +1135,28 @@ async function shot(page, name) {
     const w = mock.state.pieces.find((x) => x.serial === "ZZ.00.40001");
     mock.handle({ action: "suspend", token: tok, expect_mode: "training", sale: { lines: [{ piece_id: w.piece_id, price_uzs: 245000000 }] } });
     await page.click("#clear-training");
-    await page.waitForSelector("#confirm-dialog");
-    await page.click("#confirm-ok");
+    const ki = await cfInfo(page);
+    check("admin: clear asks on the kit's confirm, same words, Clear them on a danger button, Cancel focused, no list", ki.title === "Clear every test sale?" &&
+      ki.text.includes("Deletes every test ticket and every suspended test sale. Real (Live) sales are never touched.") && ki.text.includes("This cannot be undone.") &&
+      ki.ok === "Clear them" && ki.danger && ki.focus && ki.rows.length === 0, JSON.stringify(ki));
+    await no(page);
+    check("admin: Cancel clears nothing", !mock.state.calls.some((c) => c.action === "clear_training") && !(await page.$("#clear-result")));
+    await page.click("#clear-training");
+    await yes(page);
     await page.waitForSelector("#clear-result");
     const cr = norm(await page.textContent("#clear-result"));
     check("admin: clear test sales shows what was cleared", /1 test ticket\b/.test(cr) && /1 suspended test sale\b/.test(cr), cr);
     await shot(page, "admin-1024x768");
     await page.click("#mode-live");
-    await page.waitForSelector("#confirm-dialog");
-    const txt = norm(await page.textContent("#confirm-dialog"));
+    const li = await cfInfo(page);
+    check("admin: Live asks on the kit's confirm, Go Live on a danger button, Cancel focused", li.title === "Switch the till to Live?" && li.ok === "Go Live" && li.danger && li.focus, JSON.stringify(li));
+    check("admin: Live's list of changes: the till mode, Training → Live", rowsAre(li, [["Till mode", "Training", "Live"]]), JSON.stringify(li.rows));
+    const txt = norm(await page.textContent(CF));
     check("admin: Live asks to confirm and says what Live means", /real/i.test(txt) && /sold/i.test(txt) && /CRM/.test(txt), txt);
-    await page.click("#confirm-cancel");
+    await no(page);
     check("admin: saying no keeps training", !!(await page.$(".training-band")) && mock.state.mode === "training");
     await page.click("#mode-live");
-    await page.click("#confirm-ok");
+    await yes(page);
     await page.waitForSelector(".training-band", { state: "detached" });
     check("admin: Live removes the TRAINING banner", mock.state.mode === "live" && !(await page.$(".training-band")));
     await page.waitForFunction((d) => (document.querySelector("#go-live") || {}).textContent.includes(d), niceDay(mock.tkDate(0))).catch(() => {});
@@ -1189,7 +1259,7 @@ async function shot(page, name) {
     await toPay(page);
     await addPay(page, "cash", "31 500 000");
     const n0 = mock.state.tickets.length;
-    mock.switchModeBehind("live");                       // Alex goes Live on the PC
+    mock.switchModeBehind("live");                       // the administrator goes Live on the PC
     mock.state.calls.length = 0;
     await page.click("#post");
     await page.waitForFunction(() => /switched to live/.test(document.querySelector("#toast").textContent) &&
@@ -1268,7 +1338,7 @@ async function shot(page, name) {
     await page.click("#screen-tickets tr.tk-row:has(.tk-no:text-is('C-104230'))");
     await page.waitForSelector("#screen-ticket .tl-row");
     const det2 = norm(await page.evaluate(() => document.querySelector("#screen-ticket").innerText));
-    check("sales only: Colibri's raw client text is not shown", !/Invented Buyer/.test(det2), det2);
+    check("sales only: Colibri's raw client text is not shown", !/Zz Invented Buyer/.test(det2), det2);
     // a walk-in receipt is unchanged
     const tok = await page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_session")).token);
     const [, d1] = mock.handle({ action: "ticket", token: tok, ticket_id: "30000000-0000-4000-8000-000000000003" });
@@ -1512,8 +1582,8 @@ async function shot(page, name) {
     await page.click("#void");
     await page.fill("#void-reason", "Checking the layout.");
     await page.click("#void-go");
-    await page.waitForSelector("#confirm-dialog");
-    await page.click("#confirm-ok");
+    await page.waitForSelector(CF);
+    await yes(page);
     await page.waitForSelector("#era-reminder");
     const era = await page.$eval("#era-reminder", (n) => { const c = getComputedStyle(n); return { cls: n.className, bg: c.backgroundColor, bd: c.borderTopStyle, fw: c.fontWeight }; });
     check("ticket detail: the Era reminder after a void is a .notice box in bold", /\bnotice\b/.test(era.cls) && era.bg === "rgb(238, 241, 247)" && era.bd === "solid" && Number(era.fw) >= 700, JSON.stringify(era));
@@ -1531,8 +1601,8 @@ async function shot(page, name) {
     await page.route(ROOT, (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p id=away>landing</p>" }));
   };
   // With a sale on screen only a way out of the till asks (the wordmark, a tool in the menu); a section and Lock do not.
-  const confirmText = async (page) => { await page.waitForSelector("#confirm-dialog"); return norm(await page.textContent("#confirm-dialog")); };
-  const stay = async (page) => { await page.click("#confirm-cancel"); await page.waitForSelector("#confirm-dialog", { state: "detached" }); await page.waitForTimeout(150); };
+  const confirmText = async (page) => { await page.waitForSelector(CF); return norm(await page.textContent(CF)); };
+  const stay = async (page) => { await no(page); await page.waitForSelector(CF, { state: "detached" }); await page.waitForTimeout(150); };
   await run("leave the till", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await stubOut(page);
@@ -1541,8 +1611,8 @@ async function shot(page, name) {
     await page.click("#kit-menu [data-part=tools] a[href='../crm/']");
     const d = await confirmText(page);
     check("leave: with sale lines a tool in the menu asks first", /Leave the till\?/.test(d) && /The sale on screen will be lost\./.test(d) &&
-      norm(await page.textContent("#confirm-ok")) === "Leave" && norm(await page.textContent("#confirm-cancel")) === "Stay" &&
-      await page.$eval("#confirm-ok", (b) => b.matches(".btn.primary")), d);
+      norm(await page.textContent(CF + " [data-kit-ok]")) === "Leave" && norm(await page.textContent(CF + " [data-kit-cancel]")) === "Stay" &&
+      await page.$eval(CF + " [data-kit-ok]", (b) => b.matches(".btn.primary")), d);
     check("leave: the menu is closed while it asks", !(await page.$("#kit-menu")));
     await stay(page);
     check("leave: Stay keeps the sale and the URL", page.url().startsWith(PAGE_URL) && (await page.$$("#lines .line")).length === 1, page.url());
@@ -1550,7 +1620,7 @@ async function shot(page, name) {
     await openMenu(page);
     await page.click("#kit-menu [data-part=sections] a[href='#/tickets']");
     await page.waitForFunction(() => location.hash === "#/tickets");
-    check("leave: a section in the menu goes straight there, with no question", !(await page.$("#confirm-dialog")) && page.url() === PAGE_URL + "#/tickets", page.url());
+    check("leave: a section in the menu goes straight there, with no question", !(await page.$(CF)) && page.url() === PAGE_URL + "#/tickets", page.url());
     await page.evaluate(() => { location.hash = "#/sale"; });
     await page.waitForSelector("#screen-sale");
     check("leave: the sale is kept after going to a section and back", (await page.$$("#lines .line")).length === 1);
@@ -1559,7 +1629,7 @@ async function shot(page, name) {
     // Lock, in the bar and in the menu
     await page.click("header.kit-head [data-part=lock]");
     await handedOver(page);
-    check("leave: Lock in the bar locks straight away, with no question", !(await page.$("#confirm-dialog")) && await page.evaluate(() => S.locked));
+    check("leave: Lock in the bar locks straight away, with no question", !(await page.$(CF)) && await page.evaluate(() => S.locked));
     await login(page);
     await page.waitForSelector("#screen-sale");
     check("leave: the sale is kept after Lock and sign-in", (await page.$$("#lines .line")).length === 1);
@@ -1567,7 +1637,7 @@ async function shot(page, name) {
     await openMenu(page);
     await page.click("#kit-menu [data-part=tools] a[href='../crm/']");
     await confirmText(page);
-    await page.click("#confirm-ok");
+    await yes(page);
     await page.waitForURL(ROOT + "crm/");
     check("leave: Leave goes to the tool", page.url() === ROOT + "crm/", page.url());
     await page.goto(PAGE_URL);
@@ -1575,7 +1645,7 @@ async function shot(page, name) {
     await addLine(page, "2000000000031");
     await page.click(".kit-head a.kit-brand");
     check("leave: the wordmark asks too", /Leave the till\?/.test(await confirmText(page)));
-    await page.click("#confirm-ok");
+    await yes(page);
     await page.waitForURL(ROOT);
     check("leave: Leave from the wordmark goes to the landing page", page.url() === ROOT, page.url());
     check("leave: no script errors", errors.length === 0, errors.join(" | "));
@@ -1587,7 +1657,7 @@ async function shot(page, name) {
     await openMenu(page);
     await page.click("#kit-menu [data-part=lock]");
     await handedOver(page);
-    check("leave: Lock in the menu locks straight away, no question, the menu gone", !(await page.$("#confirm-dialog")) &&await page.evaluate(() => S.locked && !document.querySelector("#kit-menu")) && (await gates(page)).join() === "registry", (await gates(page)).join());
+    check("leave: Lock in the menu locks straight away, no question, the menu gone", !(await page.$(CF)) &&await page.evaluate(() => S.locked && !document.querySelector("#kit-menu")) && (await gates(page)).join() === "registry", (await gates(page)).join());
     check("leave by Lock: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -1596,7 +1666,7 @@ async function shot(page, name) {
     await stubOut(page);
     await page.click("header.kit-head [data-part=lock]");
     await handedOver(page);
-    check("leave: with no sale lines Lock locks straight away", !(await page.$("#confirm-dialog")) && await page.evaluate(() => S.locked));
+    check("leave: with no sale lines Lock locks straight away", !(await page.$(CF)) && await page.evaluate(() => S.locked));
     await ctx.close();
     const b = await setup(browser, { width: 1024, height: 768 });
     await stubOut(b.page);
@@ -1616,7 +1686,7 @@ async function shot(page, name) {
     await page.click("#kit-menu [data-part=tools] a[href='../crm/']");
     const d = await confirmText(page);
     check("leave (RU): the question is in Russian", /Уйти из кассы\?/.test(d) && /Продажа на экране будет потеряна\./.test(d) &&
-      norm(await page.textContent("#confirm-ok")) === "Уйти" && norm(await page.textContent("#confirm-cancel")) === "Остаться", d);
+      norm(await page.textContent(CF + " [data-kit-ok]")) === "Уйти" && norm(await page.textContent(CF + " [data-kit-cancel]")) === "Остаться", d);
     await ctx.close();
   });
 
@@ -1643,11 +1713,11 @@ async function shot(page, name) {
   // F5: a dialog opened over the client panel is on top of it
   await run("modal above panel", async () => {
     const { ctx, page } = await setup(browser, { width: 1024, height: 768 });
-    await page.evaluate(() => { document.body.appendChild(Object.assign(document.createElement("div"), { className: "panel-wrap", id: "probe-panel" })); confirmBox({ title: "Probe", body: "x" }); });
-    await page.waitForSelector("#confirm-dialog");
+    await page.evaluate(() => { document.body.appendChild(Object.assign(document.createElement("div"), { className: "panel-wrap", id: "probe-panel" })); kitConfirm({ title: "Probe", body: "x", ok: "Probe", lang: "en" }); });
+    await page.waitForSelector(CF);
     check("dialogs: a confirm opened over a panel is on top", await page.evaluate(() => {
-      const r = document.querySelector("#confirm-ok").getBoundingClientRect();
-      return !!document.elementFromPoint(r.left + 4, r.top + 4).closest("#confirm-dialog");
+      const r = document.querySelector(".kit-confirm [data-kit-ok]").getBoundingClientRect();
+      return !!document.elementFromPoint(r.left + 4, r.top + 4).closest(".kit-confirm");
     }));
     await ctx.close();
   });
@@ -1870,7 +1940,7 @@ async function shot(page, name) {
     // Admin: the switch, till numbers by default
     await page.click('a[href="#/admin"]'); await page.waitForSelector("#screen-admin");
     check("main numbers: Admin shows the switch, on Till by default", (await page.getAttribute("#main-till", "aria-pressed")) === "true" && (await page.getAttribute("#main-colibri", "aria-pressed")) === "false");
-    await page.click("#mode-live"); await page.click("#confirm-ok");
+    await page.click("#mode-live"); await yes(page);
     await page.waitForFunction(() => S.mode === "live");
     // till numbers main: the field is optional and kept beside the till number
     await page.click('a[href="#/sale"]');
@@ -1902,8 +1972,16 @@ async function shot(page, name) {
     // Colibri numbers main
     await page.click('a[href="#/admin"]'); await page.waitForSelector("#screen-admin");
     await page.click("#main-colibri");
-    check("main numbers: switching asks first", /Make Colibri numbers the main ones\?/.test(await page.textContent("#confirm-dialog")));
-    await page.click("#confirm-ok");
+    check("main numbers: switching asks first", /Make Colibri numbers the main ones\?/.test(await page.textContent(CF)));
+    const mi = await cfInfo(page);
+    check("main numbers: the kit's confirm, Use Colibri numbers on a primary button, Cancel focused", mi.title === "Make Colibri numbers the main ones?" && mi.ok === "Use Colibri numbers" &&
+      mi.primary && !mi.danger && mi.focus && mi.text.includes("From now on a sale cannot be posted without its Colibri receipt number"), JSON.stringify(mi));
+    check("main numbers: the list of changes, Till → Colibri", rowsAre(mi, [["Main ticket numbers", "Till", "Colibri"]]), JSON.stringify(mi.rows));
+    mock.state.calls.length = 0;
+    await no(page);
+    check("main numbers: Cancel sends nothing and keeps the till's numbers", !mock.state.calls.some((c) => c.action === "set_main_no") && (await page.getAttribute("#main-till", "aria-pressed")) === "true");
+    await page.click("#main-colibri");
+    await yes(page);
     await page.waitForFunction(() => document.querySelector("#main-colibri").getAttribute("aria-pressed") === "true");
     check("main numbers: the note says a sale needs the number", /cannot be posted without its Colibri receipt number/.test(await page.textContent("#main-no-note")));
     await page.click('a[href="#/sale"]');
@@ -1928,6 +2006,206 @@ async function shot(page, name) {
     check("tickets: an earlier sale keeps the number it was posted under", /Colibri c-200001/.test(await rowOf("D-000003")));
     await shot(page, "colibri-tickets");
     check("colibri receipt number: no script errors", errors.length === 0, errors.join());
+    await ctx.close();
+  });
+
+  // The confirms are the kit's: the tool's own box is gone from the built page.
+  await run("confirms on the kit", async () => {
+    check("kit confirm: the built page has no confirm box of its own", !BUILT.includes("confirm-dialog") && !BUILT.includes("function confirmBox") && BUILT.includes("function kitConfirm("));
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live", hash: "#/admin" });
+    await page.waitForSelector("#screen-admin #mode-training");
+    // back to Training
+    await page.click("#mode-training");
+    const ti = await cfInfo(page);
+    check("admin: back to Training asks on the kit's confirm, same words, Switch to Training on a primary button, Cancel focused", ti.title === "Switch the till back to Training?" &&
+      ti.text.includes("From now on, sales posted here are test sales") && ti.ok === "Switch to Training" && ti.primary && !ti.danger && ti.focus, JSON.stringify(ti));
+    check("admin: back to Training's list of changes, Live → Training", rowsAre(ti, [["Till mode", "Live", "Training"]]), JSON.stringify(ti.rows));
+    mock.state.calls.length = 0;
+    await page.keyboard.press("Enter");                       // Enter on the focused Cancel cancels
+    await page.waitForSelector(CF, { state: "detached" });
+    check("admin: Enter on the focused Cancel sends nothing, the till stays Live", !mock.state.calls.some((c) => c.action === "set_mode") && mock.state.mode === "live");
+    await page.click("#mode-training");
+    await page.waitForSelector(CF);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(CF, { state: "detached" });
+    check("admin: Escape sends nothing", !mock.state.calls.some((c) => c.action === "set_mode") && mock.state.mode === "live");
+    await page.click("#mode-training");
+    await yes(page);
+    await page.waitForSelector(".training-band");
+    check("admin: Switch to Training sets training", mock.state.mode === "training");
+    // the till's numbers back as the main ones
+    await page.click("#main-colibri");
+    await yes(page);
+    await page.waitForFunction(() => document.querySelector("#main-colibri").getAttribute("aria-pressed") === "true");
+    await page.click("#main-till");
+    const ni = await cfInfo(page);
+    check("main numbers: back to the till's, the kit's confirm, Use till numbers, Cancel focused", ni.title === "Make the till's numbers the main ones?" && ni.ok === "Use till numbers" &&
+      ni.primary && ni.focus && ni.text.includes("The Colibri receipt number becomes optional."), JSON.stringify(ni));
+    check("main numbers: the list of changes, Colibri → Till", rowsAre(ni, [["Main ticket numbers", "Colibri", "Till"]]), JSON.stringify(ni.rows));
+    mock.state.calls.length = 0;
+    await no(page);
+    check("main numbers: Cancel keeps Colibri's", !mock.state.calls.some((c) => c.action === "set_main_no") && (await page.getAttribute("#main-colibri", "aria-pressed")) === "true");
+    await page.click("#main-till");
+    await yes(page);
+    await page.waitForFunction(() => document.querySelector("#main-till").getAttribute("aria-pressed") === "true");
+    check("main numbers: Use till numbers sets them", mock.state.calls.some((c) => c.action === "set_main_no" && c.main === "till"));
+    // Russian
+    await chooseLang(page, "ru");
+    await page.waitForSelector("#screen-admin #mode-live");
+    await page.click("#mode-live");
+    const ru = await cfInfo(page);
+    const want = await page.evaluate(() => ({ title: tr("Switch the till to Live?"), ok: tr("Go Live"), rows: [[tr("Till mode"), tr("Training"), tr("Live")]] }));
+    check("admin (RU): the confirm in Russian, Отмена beside the verb", ru.title === want.title && ru.ok === want.ok && ru.cancel === "Отмена" && /[а-я]/.test(ru.ok) &&
+      JSON.stringify(ru.rows) === JSON.stringify(want.rows) && /[а-я]/.test(ru.rows[0][0]), JSON.stringify({ ru, want }));
+    await no(page);
+    check("kit confirm: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+    // the void's list in Russian
+    const b = await setup(browser, { width: 1024, height: 768 }, { hash: "#/ticket/30000000-0000-4000-8000-000000000003" });
+    await chooseLang(b.page, "ru");
+    await b.page.waitForSelector("#screen-ticket #void");
+    await b.page.click("#void");
+    await b.page.fill("#void-reason", "Zz проверка.");
+    await b.page.click("#void-go");
+    const vr = await cfInfo(b.page);
+    const vw = await b.page.evaluate(() => [tr("Ticket"), tr("Total"), tr("Back in stock"), pl(1, "piece"), tr("so'm"), tr("Void this sale")]);
+    check("void (RU): the list of changes in Russian", rowsAre(vr, [[vw[0], "", "D-000001"], [vw[1], "", "24 600 000 " + vw[4]], [vw[2], "", vw[3]]]) && vr.ok === vw[5] &&
+      /[а-я]/.test(vw[2]) && /[а-я]/.test(vw[3]), JSON.stringify({ rows: vr.rows, vw }));
+    await no(b.page);
+    await b.ctx.close();
+  });
+
+  // ---- unsaved typing (ui/unsaved.js): only the Set the total sheet with a changed value; the sale on screen keeps
+  // the till's own rule (above), untouched
+  await run("unsaved typing", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await stubOut(page);
+    const unloadPrevented = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+    const confirms = () => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
+    const q = async () => { await page.waitForSelector(CF); return page.evaluate(() => { const d = document.querySelector(".kit-confirm"), t = (n) => (n ? n.textContent : "").replace(/\s+/g, " ").trim();
+      return { n: document.querySelectorAll(".kit-confirm").length, title: t(d.querySelector(".kit-dlg-title")), ok: t(d.querySelector("[data-kit-ok]")), cancel: t(d.querySelector("[data-kit-cancel]")), focus: document.activeElement === d.querySelector("[data-kit-cancel]") }; }); };
+    const kitQ = (i) => i.n === 1 && i.title === "Leave without saving?" && i.ok === "Leave" && i.cancel === "Stay" && i.focus;
+    await page.evaluate(() => { location.hash = "#/tickets"; }); await page.waitForTimeout(60);
+    await page.evaluate(() => { location.hash = "#/sale"; }); await page.waitForSelector("#screen-sale");
+    await addLine(page, "2000000000031");
+    await page.fill("#q", "ZZ.00.20001"); await page.press("#q", "Enter");
+    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 2);
+    check("unsaved: the sale on screen is not unsaved typing: beforeunload is not prevented", (await unloadPrevented()) === false);
+    const total0 = norm(await page.textContent("#total"));
+    // nothing changed: Close and Escape close at once
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    check("unsaved: Set the total, nothing changed: not dirty", (await unloadPrevented()) === false);
+    await page.click("#set-total-box-close"); await page.waitForTimeout(100);
+    check("unsaved: Set the total, nothing changed: Close closes at once", (await confirms()) === 0 && !(await page.$("#set-total-box")));
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.waitForTimeout(60);
+    await page.keyboard.press("Escape"); await page.waitForTimeout(100);
+    check("unsaved: Set the total, nothing changed: Escape closes at once", (await confirms()) === 0 && !(await page.$("#set-total-box")));
+    // a changed value
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    const start = await valOf(page, "#set-total-in");
+    await page.fill("#set-total-in", "47 000 000");
+    check("unsaved: Set the total, a changed value: beforeunload is prevented", (await unloadPrevented()) === true);
+    await page.fill("#set-total-in", start.replace(/\s/g, ""));
+    check("unsaved: Set the total, typed back to the same amount: not dirty (by value)", (await unloadPrevented()) === false);
+    await page.fill("#set-total-in", "47 000 000");
+    await page.focus("#set-total-in");
+    for (const [name, how] of [["its Close", () => page.click("#set-total-box-close")], ["Escape", () => page.keyboard.press("Escape")],
+      ["its scrim", () => page.mouse.click(10, 10)]]) {
+      await how();
+      const i = await q();
+      check("unsaved: Set the total: " + name + " asks once, with the kit's question", kitQ(i) && (await confirms()) === 1, JSON.stringify(i));
+      await no(page);
+      check("unsaved: Set the total: Stay on " + name + " keeps the sheet, the value and the focus", !!(await page.$("#set-total-box")) && (await valOf(page, "#set-total-in")) === "47 000 000"
+        && (await page.evaluate(() => document.activeElement && document.activeElement.id)) === "set-total-in");
+    }
+    await page.click("#set-total-box-close"); await q(); await yes(page);
+    await page.waitForSelector("#set-total-box", { state: "detached" });
+    check("unsaved: Set the total: Leave closes it, the total is as it was", norm(await page.textContent("#total")) === total0 && (await unloadPrevented()) === false && (await page.$$("#lines .line")).length === 2);
+    // Cancel is the explicit discard: with a changed value it closes at once, nothing is applied, nothing is asked
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "47 000 000");
+    await page.click("#set-total-box .modal-foot .btn:not(.primary)"); await page.waitForTimeout(100);
+    check("unsaved: Set the total: Cancel with a changed value closes at once, nothing applied, no question", (await confirms()) === 0 && !(await page.$("#set-total-box"))
+      && norm(await page.textContent("#total")) === total0 && (await unloadPrevented()) === false);
+    // the browser's Back with a changed value
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "47 000 000"); await page.waitForTimeout(50);
+    const before = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    await page.goBack().catch(() => {});
+    check("unsaved: Set the total: Back asks once", kitQ(await q()));
+    await no(page); await page.waitForTimeout(100);
+    const afterStay = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    check("unsaved: Set the total: Stay on Back keeps the address, the history and the value", afterStay.hash === before.hash && afterStay.len === before.len && (await valOf(page, "#set-total-in")) === "47 000 000", JSON.stringify({ before, afterStay }));
+    await page.goBack().catch(() => {});
+    await q(); await yes(page);
+    await page.waitForFunction(() => location.hash === "#/tickets"); await page.waitForTimeout(150);
+    check("unsaved: Set the total: Leave on Back closes it and goes where one Back would have gone", !(await page.$("#set-total-box")) && (await confirms()) === 0 && (await unloadPrevented()) === false);
+    // the sale is still there: the sheet's Leave drops only the typed total
+    await page.evaluate(() => { location.hash = "#/sale"; }); await page.waitForSelector("#screen-sale");
+    check("unsaved: the sale is untouched by the sheet's Leave", (await page.$$("#lines .line")).length === 2 && norm(await page.textContent("#total")) === total0);
+    // the sheet's scrim covers the bar and the tabs: a click is sent to the element itself, as Enter on it would
+    const tap = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+    // a tab with the sheet changed: the kit's question once, never the till's
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "47 000 000"); await page.focus("#set-total-in");
+    await tap("a.kit-tab[href='#/tickets']");
+    check("unsaved: Set the total: a tab asks once, with the kit's question", kitQ(await q()) && (await confirms()) === 1);
+    await no(page);
+    check("unsaved: Set the total: Stay on a tab keeps the sheet, the value and the till", !!(await page.$("#set-total-box")) && (await valOf(page, "#set-total-in")) === "47 000 000" && (await page.evaluate(() => location.hash)) === "#/sale");
+    await tap("a.kit-tab[href='#/tickets']"); await q(); await yes(page);
+    await page.waitForFunction(() => location.hash === "#/tickets"); await page.waitForTimeout(300);
+    check("unsaved: Set the total: Leave on a tab goes there with no second question", (await confirms()) === 0 && !(await page.$("#set-total-box")) && (await unloadPrevented()) === false);
+    await page.evaluate(() => { location.hash = "#/sale"; }); await page.waitForSelector("#screen-sale");
+    check("unsaved: the sale is untouched by Leave on a tab", (await page.$$("#lines .line")).length === 2 && norm(await page.textContent("#total")) === total0);
+    // applied: nothing asks
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "47 000 000"); await page.click("#set-total-ok");
+    await page.waitForSelector("#set-total-box", { state: "detached" });
+    check("unsaved: Set the total applied: nothing is dirty", (await unloadPrevented()) === false && /47 000 000/.test(norm(await page.textContent("#total"))));
+    // a refused value keeps it dirty
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "99 000 000"); await page.click("#set-total-ok");
+    check("unsaved: Set the total refused: still dirty", !!(await page.$("#set-total-err:not([hidden])")) && (await unloadPrevented()) === true);
+    await page.click("#set-total-box-close");
+    check("unsaved: Set the total refused: Close still asks", kitQ(await q()));
+    await yes(page); await page.waitForSelector("#set-total-box", { state: "detached" });
+    // the wordmark with the sheet changed and lines on the sale: the kit's question, then the till's own. The typed total
+    // goes only once the till is left: Stay on the till's question keeps the sheet and the value.
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "48 000 000"); await page.focus("#set-total-in");
+    await tap(".kit-head a.kit-brand");
+    check("unsaved: the wordmark: the kit's question first", kitQ(await q()));
+    await yes(page);
+    await page.waitForFunction(() => { const t = document.querySelector(".kit-confirm .kit-dlg-title"); return t && /Leave the till\?/.test(t.textContent); });
+    check("unsaved: the wordmark: then the till asks, one question at a time", (await confirms()) === 1);
+    await no(page); await page.waitForTimeout(150);
+    check("unsaved: Stay on the till's question keeps the till, the sheet and the typed total", page.url().startsWith(PAGE_URL) && !!(await page.$("#set-total-box"))
+      && (await valOf(page, "#set-total-in")) === "48 000 000" && (await page.$$("#lines .line")).length === 2 && (await unloadPrevented()) === true);
+    await tap(".kit-head a.kit-brand");
+    check("unsaved: the wordmark again: the kit's question", kitQ(await q()));
+    await yes(page);
+    await page.waitForFunction(() => { const t = document.querySelector(".kit-confirm .kit-dlg-title"); return t && /Leave the till\?/.test(t.textContent); });
+    await yes(page);
+    await page.waitForURL(ROOT);
+    check("unsaved: Leave on both questions goes to the landing page", page.url() === ROOT, page.url());
+    // Lock with the sheet changed: the kit's question once, never the till's
+    await page.goto(PAGE_URL); await page.waitForSelector("#q");
+    await addLine(page, "2000000000031");
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "1 000"); await page.focus("#set-total-in");
+    const lock = async () => {
+      if (await page.$("header.kit-head [data-part=lock]")) return tap("header.kit-head [data-part=lock]");
+      await tap("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu"); await tap("#kit-menu [data-part=lock]");
+    };
+    await lock();
+    check("unsaved: Set the total: Lock asks once, with the kit's question", kitQ(await q()) && (await confirms()) === 1);
+    await no(page);
+    check("unsaved: Set the total: Stay on Lock keeps the sheet and the value", !!(await page.$("#set-total-box")) && (await valOf(page, "#set-total-in")) === "1 000" && (await page.evaluate(() => !S.locked)));
+    await lock(); await q(); await yes(page);
+    await handedOver(page); await page.waitForTimeout(300);
+    check("unsaved: Set the total: Leave on Lock locks with no second question", (await confirms()) === 0 && (await page.evaluate(() => S.locked)) && (await unloadPrevented()) === false);
+    check("unsaved: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 

@@ -73,9 +73,28 @@ const canEdit = () => !!S.rights.edit && !S.training;
 const editing = () => !!S.editor && canEdit();
 
 /* ------------------------------------------------------------- the switch */
+// Switching the mode off with something typed asks first (ui/unsaved.js); on Leave the typing goes with it.
 function editorSwitch() {
   return el("button", { type: "button", class: "btn subtle", id: "pc-editor-switch", "aria-pressed": S.editor ? "true" : "false",
-    onclick: () => { S.editor = !S.editor; renderPiece(); }, text: tr("Editor mode") });
+    onclick: async () => {
+      const pc = S.pc;
+      if (S.editor && editorDirty()) {
+        if (!(await kitUnsavedAsk(LANG)) || S.pc !== pc || !S.editor) return;
+        if (pc) pc.ed = null;
+      }
+      S.editor = !S.editor; renderPiece();
+    }, text: tr("Editor mode") });
+}
+
+/* ------------------------------------------------------------- unsaved typing */
+// Typed and not submitted, by value: a status chosen or its client, date or note typed; a detail that differs from
+// what the piece had (or a date half typed), another colour, another design. A good answer starts the block again.
+function editorDirty() {
+  const pc = S.pc;
+  if (S.locked || !pc || !pc.d || !pc.ed || !editing()) return false;
+  const st = pc.ed.st, fx = pc.ed.fx;
+  if (pc.d.piece.state !== "sold" && (st.state || !blank(st.v.client) || !blank(st.v.until) || !blank(st.v.note) || st.bad.until)) return true;
+  return Object.keys(fx.v).some((k) => fx.v[k] !== fx.base[k] || fx.bad[k]) || !!fx.design || fx.colour !== fx.colour0;
 }
 function editorBand() {
   return el("p", { class: "ed-band", id: "pc-editor-band", role: "status", text: tr("Editor mode — changes are recorded under your name") });

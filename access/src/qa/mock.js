@@ -3,7 +3,7 @@
 const RIGHTS = ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_export_crm", "can_import_crm", "can_view_catalogue", "can_manage_catalogue",
   "can_view_sales", "can_post_sales", "can_void_sales", "can_manage_till", "can_view_stock", "can_manage_stock", "can_edit_stock", "can_view_cost", "can_view_performance", "can_edit_performance",
   "can_use_floor_tasks", "can_use_backoffice_tasks", "can_manage_tasks", "can_view_sensitive", "can_view_email_suggestions", "can_manage_access", "can_view_logins"];
-const PASSCODES = { demo: "Tessa Boss", nolog: "Peter Peek", rep: "Rita Rep" };
+const PASSCODES = { demo: "Zz Tessa Boss", nolog: "Zz Peter Peek", rep: "Zz Rita Rep" };
 const NO_ACCESS = "This account does not have access to the Access tool.";
 const delay = {};
 let people, history, sessions, calls, failNext, seq, hseq, keyReady, codes, codeSeq, devices, notices, nseq;
@@ -23,30 +23,30 @@ function reset() {
   people = []; history = []; sessions = new Map(); calls = []; failNext = null; seq = 0; hseq = 0; keyReady = true; codes = {}; codeSeq = 0;
   // remembered devices and security notices, as the database would list them (newest first)
   devices = [
-    { id: 11, name: "Counter iPad", label: "Safari on iPad", people: ["Tessa Boss", "Rita Rep"], created_by: "Tessa Boss", first_seen_at: "2031-02-10T08:00:00Z", last_used_at: "2031-03-03T05:10:00Z" },
-    { id: 12, name: null, label: "Chrome on Windows", people: ["Lena Lead"], created_by: "Lena Lead", first_seen_at: "2031-02-20T09:30:00Z", last_used_at: "2031-03-02T11:00:00Z" },
+    { id: 11, name: "Counter iPad", label: "Safari on iPad", people: ["Zz Tessa Boss", "Zz Rita Rep"], created_by: "Zz Tessa Boss", first_seen_at: "2031-02-10T08:00:00Z", last_used_at: "2031-03-03T05:10:00Z" },
+    { id: 12, name: null, label: "Chrome on Windows", people: ["Zz Lena Lead"], created_by: "Zz Lena Lead", first_seen_at: "2031-02-20T09:30:00Z", last_used_at: "2031-03-02T11:00:00Z" },
     { id: 13, name: "Back office", label: "Safari on Mac", people: [], created_by: null, first_seen_at: "2031-01-05T09:30:00Z", last_used_at: "2031-03-01T07:30:00Z" },
   ];
   nseq = 0;
   notices = [];
   const note = (kind, body, o = {}) => notices.unshift({ id: ++nseq, created_at: new Date(Date.UTC(2031, 2, 1, 6, nseq)).toISOString(), kind, body, ip: o.ip === undefined ? null : o.ip, person: o.person || null, read: !!o.read });
   note("signin_pause_address", "Sign-ins from one address are paused for 15 minutes.", { ip: "203.0.113.9", read: true });
-  note("new_device", "A new device signed in: Safari on iPad.", { person: "Rita Rep", ip: "198.51.100.4" });
-  note("admin_recovery", "Administrator recovery was used.", { person: "Tessa Boss", read: true });
-  note("device_forgotten", "Device forgotten: Old phone.", { person: "Tessa Boss" });
+  note("new_device", "A new device signed in: Safari on iPad.", { person: "Zz Rita Rep", ip: "198.51.100.4" });
+  note("admin_recovery", "Administrator recovery was used.", { person: "Zz Tessa Boss", read: true });
+  note("device_forgotten", "Device forgotten: Old phone.", { person: "Zz Tessa Boss" });
   note("signin_pause_cleared", "<b>Pause</b> cleared <img src=x onerror=\"window.__xss=1\">", { ip: "203.0.113.9" });
   note("future_kind_x", "Something the page does not know yet.");
   for (const k of Object.keys(delay)) delete delay[k];
-  mk("Tessa Boss", { role: "Retail Director", rights: RIGHTS, last: "2031-03-03T05:10:00Z" });
-  mk("Lena Lead", { role: "Head of Sales", rep: "Lena L.", rights: ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_view_catalogue", "can_view_sales", "can_view_stock", "can_manage_stock", "can_use_floor_tasks", "can_manage_tasks"], last: "2031-03-02T11:00:00Z" });
-  mk("Rita Rep", { role: "Sales Rep", rep: "Rita R.", viewable: "opal4821", board: true, rights: ["can_view_crm", "can_edit_crm", "can_view_catalogue", "can_use_floor_tasks"], last: "2031-03-01T07:30:00Z" });
-  mk("Nina New", { role: "Sales Rep", rights: ["can_view_catalogue", "can_use_floor_tasks"] });
-  mk("Peter Peek", { role: "Managing Partner", rights: ["can_manage_access", "can_view_crm", "can_view_performance"] });
-  mk("Gone Gary", { active: false, role: "Junior Consultant" });
+  mk("Zz Tessa Boss", { role: "Retail Director", rights: RIGHTS, last: "2031-03-03T05:10:00Z" });
+  mk("Zz Lena Lead", { role: "Head of Sales", rep: "Zz Lena L.", rights: ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_view_catalogue", "can_view_sales", "can_view_stock", "can_manage_stock", "can_use_floor_tasks", "can_manage_tasks"], last: "2031-03-02T11:00:00Z" });
+  mk("Zz Rita Rep", { role: "Sales Rep", rep: "Zz Rita R.", viewable: "opal4821", board: true, rights: ["can_view_crm", "can_edit_crm", "can_view_catalogue", "can_use_floor_tasks"], last: "2031-03-01T07:30:00Z" });
+  mk("Zz Nina New", { role: "Sales Rep", rights: ["can_view_catalogue", "can_use_floor_tasks"] });
+  mk("Zz Peter Peek", { role: "Managing Partner", rights: ["can_manage_access", "can_view_crm", "can_view_performance"] });
+  mk("Zz Gone Gary", { active: false, role: "Junior Consultant" });
   mk("Claude QA", { active: false });
-  log("Tessa Boss", people[2], "passcode");
-  log("Tessa Boss", people[1], "right", "can_manage_stock", "false", "true");
-  log("Tessa Boss", people[3], "profile", "role", null, "Sales Rep");
+  log("Zz Tessa Boss", people[2], "passcode");
+  log("Zz Tessa Boss", people[1], "right", "can_manage_stock", "false", "true");
+  log("Zz Tessa Boss", people[3], "profile", "role", null, "Sales Rep");
 }
 const find = (id) => people.find((p) => p.person_id === id) || fail(409, "That person was not found.");
 const clone = (p) => JSON.parse(JSON.stringify(p));
@@ -68,11 +68,11 @@ function me(token) {
 function usage(days) {
   const tools = ["registry", "inventory", "crm", "catalogue", "tasks", "performance"];
   const row = (name, active, last_at, last_tool, per) => ({ name, active, last_at, last_tool, logins_7: Object.values(per).reduce((a, b) => a + b, 0), days_7: Object.keys(per).length, logins_n: Object.values(per).reduce((a, b) => a + b, 0), days_n: Object.keys(per).length,
-    tools: Object.fromEntries(tools.map((t) => [t, { allowed: t in per || name === "Tessa Boss", logins: per[t] || 0, days: per[t] ? 1 : 0, last_at: per[t] ? last_at : null }])) });
+    tools: Object.fromEntries(tools.map((t) => [t, { allowed: t in per || name === "Zz Tessa Boss", logins: per[t] || 0, days: per[t] ? 1 : 0, last_at: per[t] ? last_at : null }])) });
   return { as_of: "2031-03-03T06:00:00Z", today: "2031-03-03", days, since: "2031-02-20T05:00:00Z", tools,
-    people: [row("Tessa Boss", true, "2031-03-03T05:10:00Z", "performance", { performance: 4, registry: 1, tasks: 2 }), row("Lena Lead", true, "2031-03-02T11:00:00Z", "stock", { inventory: 3, crm: 2 }), row("Rita Rep", true, "2031-03-01T07:30:00Z", "catalogue", { catalogue: 5 }), row("Nina New", true, null, null, {})],
+    people: [row("Zz Tessa Boss", true, "2031-03-03T05:10:00Z", "performance", { performance: 4, registry: 1, tasks: 2 }), row("Zz Lena Lead", true, "2031-03-02T11:00:00Z", "stock", { inventory: 3, crm: 2 }), row("Zz Rita Rep", true, "2031-03-01T07:30:00Z", "catalogue", { catalogue: 5 }), row("Zz Nina New", true, null, null, {})],
     daily: [{ day: "2031-03-02", logins: 5, people: 2 }, { day: "2031-03-03", logins: 7, people: 1 }],
-    recent: [{ at: "2031-03-03T05:10:00Z", who: "Tessa Boss", tool: "performance" }, { at: "2031-03-03T05:02:00Z", who: "Tessa Boss", tool: "access" }, { at: "2031-03-02T11:00:00Z", who: "Lena Lead", tool: "stock" }, { at: "2031-03-01T07:30:00Z", who: "Rita Rep", tool: "catalogue" }, { at: "2031-02-28T07:30:00Z", who: "Rita Rep", tool: "board" }, { at: "2031-02-27T07:30:00Z", who: "Rita Rep", tool: "zz-gone" }] };
+    recent: [{ at: "2031-03-03T05:10:00Z", who: "Zz Tessa Boss", tool: "performance" }, { at: "2031-03-03T05:02:00Z", who: "Zz Tessa Boss", tool: "access" }, { at: "2031-03-02T11:00:00Z", who: "Zz Lena Lead", tool: "stock" }, { at: "2031-03-01T07:30:00Z", who: "Zz Rita Rep", tool: "catalogue" }, { at: "2031-02-28T07:30:00Z", who: "Zz Rita Rep", tool: "board" }, { at: "2031-02-27T07:30:00Z", who: "Zz Rita Rep", tool: "zz-gone" }] };
 }
 function handle(body) {
   const action = body.action;

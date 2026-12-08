@@ -73,7 +73,7 @@ const RU = {
   "Something went wrong on the server.": "На сервере что-то пошло не так.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.", "No connection. Check the Wi-Fi and try again.": "Нет соединения. Проверьте Wi-Fi и попробуйте ещё раз.",
   "Request failed ({n})": "Запрос не выполнен ({n})", "Try again": "Повторить", "Loading…": "Загружаю…",
-  "Yes": "Да", "Cancel": "Отмена", "Close": "Закрыть", "Save": "Сохранить", "Saving…": "Сохраняю…", "Saved.": "Сохранено.", "Copy": "Копировать", "Copied.": "Скопировано.",
+  "Cancel": "Отмена", "Close": "Закрыть", "Save": "Сохранить", "Saving…": "Сохраняю…", "Saved.": "Сохранено.", "Copy": "Копировать", "Copied.": "Скопировано.",
   // people
   "+ Add a person": "+ Добавить человека", "Switched off": "Отключены", "Switched off ({n})": "Отключены ({n})", "Active": "Активен", "Test login": "Тестовый вход",
   "No role": "Роль не указана", "Sales rep: {r}": "Продавец: {r}", "Last sign-in {d}": "Последний вход {d}", "No sign-in on record": "Входов не записано",
@@ -334,8 +334,8 @@ async function api(action, body) {
 
 /* ----------------------------------------------------------------- dialogs
    modal(id, title, body, foot): a sheet over the page (not inside #app, so a
-   redraw of the page leaves it open). confirmBox() asks yes / no and resolves
-   to true or false. */
+   redraw of the page leaves it open). A yes / no question is the kit's kitConfirm()
+   (ui/confirm.js). */
 function modal(id, title, body, foot, cls) {
   const old = document.getElementById(id);
   if (old) old.remove();
@@ -351,23 +351,6 @@ function modal(id, title, body, foot, cls) {
   document.body.appendChild(host);
   return { host, close };
 }
-function confirmBox({ title, body, ok, cancel, danger }) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (v) => { if (done) return; done = true; m.close(); resolve(v); };
-    const m = modal("confirm-dialog", title, [].concat(body).map((t) => typeof t === "string" ? el("p", { text: t }) : t), [
-      el("button", { type: "button", class: "btn " + (danger ? "danger" : "primary"), id: "confirm-ok", onclick: () => finish(true) }, ok || tr("Yes")),
-      el("button", { type: "button", class: "btn", id: "confirm-cancel", onclick: () => finish(false) }, cancel || tr("Cancel")),
-    ], "confirm");
-    // closing it any other way (×, the scrim, the lock) is a no
-    new MutationObserver((_, obs) => { if (!m.host.isConnected) { obs.disconnect(); finish(false); } })
-      .observe(document.body, { childList: true });
-    setTimeout(() => { const b = $("#confirm-cancel"); if (b && !touchDevice()) b.focus(); }, 30);
-  });
-}
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && $("#confirm-dialog")) { e.preventDefault(); e.stopImmediatePropagation(); $("#confirm-cancel").click(); }
-}, true);
 
 /* ---------------------------------------------------------------- the data
    One snapshot holds people, rights and history. A change answers with the person as they now stand, who is put back
@@ -454,7 +437,8 @@ function renderPeople(main) {
 /* ------------------------------------------------------------ person panel
    One panel to add a person and to change one. Role and sales rep name are a form with a Save button; switching off
    and passcodes act at once, each after a question. A passcode on screen lives in the panel's own nodes only. */
-function openPerson(id) {
+async function openPerson(id) {
+  if (S.panel && !(await kitUnsavedAsk(LANG))) return;
   if (id) {
     const p = allPeople().find((x) => x.person_id === id);
     if (!p) return;
@@ -462,7 +446,37 @@ function openPerson(id) {
   } else {
     S.panel = { person: null, form: { name: "", role: "", rep: "", copy_from: "" }, busy: false, err: null, dirty: false };
   }
+  S.panel.orig = JSON.stringify(S.panel.form);
   renderPanel();
+}
+// Typed and not saved (ui/unsaved.js asks before every way out while it is): the person form differs from what was
+// loaded, or a device name being typed differs from the saved one.
+function panelDirty() {
+  const P = S.panel;
+  return !S.locked && !!P && JSON.stringify(P.form) !== P.orig;
+}
+function deviceDirty() {
+  const st = S.devices;
+  return !S.locked && !!st && st.editing !== null && !!st.edit && st.edit.dirty();
+}
+const typingDirty = () => panelDirty() || deviceDirty();
+// Leave was said: the typing is dropped (the panel closes, the device name goes back).
+function dropTyping() {
+  if (panelDirty()) closePanel();
+  if (deviceDirty()) S.devices.edit.drop();
+}
+// Close, Escape and the scrim: the unsaved question first.
+async function leavePanel() {
+  if (!S.panel || !(await kitUnsavedAsk(LANG))) return;
+  closePanel();
+}
+// A link inside the tool (a tab, See rights): the unsaved question first; on Leave the typing is dropped. A new tab is
+// left alone.
+function linkGo(e, then) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const href = e.currentTarget.getAttribute("href");
+  kitUnsavedAsk(LANG).then((ok) => { if (!ok) return; dropTyping(); if (then) then(); location.hash = href; });
 }
 function closePanel() {
   S.panel = null;
@@ -522,23 +536,23 @@ function renderPanel() {
         err,
         el("div", { class: "form-foot" },
           el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: P.busy || !P.dirty ? true : null, text: tr(P.busy ? "Saving…" : "Save") }),
-          el("a", { class: "btn", id: "panel-rights", href: "#/rights", onclick: () => { S.who = p.person_id; closePanel(); }, text: tr("See rights") + " · " + tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }))),
+          el("a", { class: "btn", id: "panel-rights", href: "#/rights", onclick: (e) => linkGo(e, () => { S.who = p.person_id; closePanel(); }), text: tr("See rights") + " · " + tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }))),
       pass,
       mine ? null : el("div", { class: "switch-box" },
         el("button", { type: "button", class: "btn" + (p.active ? " danger" : ""), id: "panel-switch", onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") })),
     ];
   }
   const host = el("div", { id: "person-panel", class: "panel-wrap" },
-    el("div", { class: "panel-scrim", onclick: closePanel }),
+    el("div", { class: "panel-scrim", onclick: leavePanel }),
     el("section", { class: "panel", role: "dialog", "aria-modal": "true", "aria-labelledby": "panel-title" },
       el("div", { class: "panel-head" },
         el("h2", { class: "h2", id: "panel-title", text: adding ? tr("Add a person") : p.name }),
-        el("button", { class: "btn subtle close", type: "button", id: "panel-close", "aria-label": tr("Close"), onclick: closePanel, text: "×" })),
+        el("button", { class: "btn subtle close", type: "button", id: "panel-close", "aria-label": tr("Close"), onclick: leavePanel, text: "×" })),
       body));
   document.body.appendChild(host);
   if (adding && !touchDevice()) setTimeout(() => { const n = $("#p-name"); if (n && !n.value) n.focus(); }, 30);
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !$("#confirm-dialog") && !$("#code-dialog") && !document.querySelector("#kit-menu")) closePanel(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !document.querySelector(".kit-confirm") && !$("#code-dialog") && !document.querySelector("#kit-menu")) leavePanel(); });
 function panelFail(P, e) { if (S.panel !== P) return; P.busy = false; P.err = e.message; renderPanel(); }
 async function savePerson() {
   const P = S.panel;
@@ -548,7 +562,7 @@ async function savePerson() {
     const r = await api("save_person", { person: { person_id: P.person.person_id, role: P.form.role, rep: P.form.rep } });
     putPerson(r.person);
     toast(tr("Saved."));
-    if (S.panel === P) { P.busy = false; P.dirty = false; P.person = r.person; P.form = { role: r.person.role || "", rep: r.person.rep || "" }; renderPanel(); }
+    if (S.panel === P) { P.busy = false; P.dirty = false; P.person = r.person; P.form = { role: r.person.role || "", rep: r.person.rep || "" }; P.orig = JSON.stringify(P.form); renderPanel(); }
     loadDoc(true);
   } catch (e) { panelFail(P, e); }
 }
@@ -575,9 +589,10 @@ async function switchPerson() {
   const P = S.panel;
   if (!P || !P.person) return;
   const p = P.person, off = p.active;
-  const yes = await confirmBox({ title: tr(off ? "Switch {name} off?" : "Switch {name} on?", { name: p.name }),
+  const yes = await kitConfirm({ title: tr(off ? "Switch {name} off?" : "Switch {name} on?", { name: p.name }),
     body: tr(off ? "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes." : "They can sign in again with their passcode and the rights they had."),
-    ok: tr(off ? "Switch off" : "Switch on"), danger: off });
+    changes: [{ label: tr("Access"), was: tr(off ? "switched on" : "switched off"), becomes: tr(off ? "switched off" : "switched on") }],
+    ok: tr(off ? "Switch off" : "Switch on"), danger: off, lang: LANG });
   if (!yes || S.panel !== P) return;
   try {
     const r = await api("save_person", { person: { person_id: p.person_id, active: !off } });
@@ -628,7 +643,7 @@ async function newPasscode() {
   const P = S.panel;
   if (!P || !P.person) return;
   const p = P.person;
-  const yes = await confirmBox({ title: tr("A new passcode for {name}?", { name: p.name }), body: tr("The current passcode stops working at once and they are signed out everywhere."), ok: tr("Issue it") });
+  const yes = await kitConfirm({ title: tr("A new passcode for {name}?", { name: p.name }), body: tr("The current passcode stops working at once and they are signed out everywhere."), ok: tr("Issue it"), lang: LANG });
   if (!yes || S.panel !== P) return;
   try {
     const tok = S.token, own = isMe(p);
@@ -653,14 +668,16 @@ async function setRight(p, key, on) {
   if (key === "can_view_performance" && !on && p.rights.can_edit_performance) {
     // "Edit Performance" needs "See Performance" and goes off with it (a guarded right): say so and ask first.
     const vars = { name: p.name, right: tr(RIGHT_LABEL.can_view_performance), also: tr(RIGHT_LABEL.can_edit_performance) };
-    const yes = await confirmBox({ title: tr('Take "{right}" from {name}? "{also}" goes too.', vars), body: tr('"{also}" needs "{right}".', vars),
-      ok: tr("Take both away"), danger: true });
+    const yes = await kitConfirm({ title: tr('Take "{right}" from {name}? "{also}" goes too.', vars), body: tr('"{also}" needs "{right}".', vars),
+      changes: [{ label: vars.right, was: tr("On"), becomes: tr("Off") }, { label: vars.also, was: tr("On"), becomes: tr("Off") }],
+      ok: tr("Take both away"), danger: true, lang: LANG });
     if (!yes || S.locked || S.busy[id]) return;
   } else if (GUARDED.has(key)) {
     // A sensitive right is asked about first. Cancel changes nothing: the switch shows what the data says, as before.
     const vars = { name: p.name, right: tr(RIGHT_LABEL[key]) };
-    const yes = await confirmBox({ title: on ? tr('Give {name} the right "{right}"?', vars) : tr('Take the right "{right}" from {name}?', vars),
-      body: tr(RIGHT_HINT[key]), ok: tr(on ? "Give the right" : "Take the right away"), danger: !on });
+    const yes = await kitConfirm({ title: on ? tr('Give {name} the right "{right}"?', vars) : tr('Take the right "{right}" from {name}?', vars),
+      body: tr(RIGHT_HINT[key]), changes: [{ label: vars.right, was: tr(on ? "Off" : "On"), becomes: tr(on ? "On" : "Off") }],
+      ok: tr(on ? "Give the right" : "Take the right away"), danger: !on, lang: LANG });
     if (!yes || S.locked || S.busy[id]) return;
   }
   S.busy[id] = true;
@@ -812,7 +829,7 @@ async function renameDevice(d, name) {
 async function forgetDevice(d) {
   const t = deviceTitle(d);
   // the number is the one the pause notices use ("… remembered device (#12) …")
-  const yes = await confirmBox({ title: tr("Forget {name}?", { name: t + " (#" + d.id + ")" }), body: tr("Its next sign-in will count as a new device."), ok: tr("Forget"), danger: true });
+  const yes = await kitConfirm({ title: tr("Forget {name}?", { name: t + " (#" + d.id + ")" }), body: tr("Its next sign-in will count as a new device."), ok: tr("Forget"), danger: true, lang: LANG });
   if (!yes || S.locked) return;
   const st = S.devices;
   try {
@@ -830,12 +847,14 @@ function nameCell(d) {
     const finish = (save) => {
       if (done) return; done = true;
       const v = input.value;
-      st.editing = null;
+      st.editing = null; st.edit = null;
       if (save && v.trim() !== (d.name || "")) { renameDevice(d, v); renderAll(); } else renderAll();
     };
     const input = el("input", { type: "text", class: "dev-input", maxlength: "40", value: d.name || "", autocomplete: "off", "aria-label": tr("Name this device"),
       onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); } },
-      onblur: () => finish(true) });
+      // the unsaved question taking the focus is not leaving the field: its answer decides
+      onblur: () => { if (!document.querySelector(".kit-dlg-wrap")) finish(true); } });
+    st.edit = { dirty: () => input.isConnected && input.value.trim() !== (d.name || ""), drop: () => finish(false) };
     setTimeout(() => { if (input.isConnected) { input.focus(); input.select(); } }, 0);
     return input;
   }
@@ -973,10 +992,10 @@ function renderHeader() {
   const tabs = [["people", "People", true], ["rights", "Rights", true], ["devices", "Devices", true], ["notices", "Notices", true], ["logins", "Logins", me().logins]]
     .filter((t) => t[2]).map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name }));
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, text: t.label })));
+    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: (e) => linkGo(e), text: t.label })));
   return el("div", { class: "top" + (isPhone() ? " phone" : "") },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
-      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow }),
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     nav);
 }
 
@@ -1055,6 +1074,8 @@ function restoreSession() {
 
 (async function boot() {
   document.documentElement.lang = LANG;
+  kitUnsaved(typingDirty);
+  kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
   if (restoreSession()) {
     S.locked = false; activeNow();
     await loadDoc();                               // a session that is no longer good locks the page from inside api()

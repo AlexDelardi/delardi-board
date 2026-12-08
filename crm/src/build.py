@@ -13,32 +13,36 @@ uri = lambda f: ('data:image/svg+xml;base64,' if f.endswith('.svg') else 'data:i
 
 t = (HERE / 'template.html').read_text(encoding='utf-8')
 js = (HERE / 'app.js').read_text(encoding='utf-8')
-# the tool list (ui/registry.json), inlined after hub.js and before tools.js
+# the tool list (ui/registry.json), inlined after hub.js
 sys.path.insert(0, str(HERE.parent.parent / 'ui'))
 from inline_registry import registry_js
 MODULES = ['insights.js', 'cockpit.js', 'refresh-words.js', 'floor.js', 'mobile.js', 'telegram.js', 'personal.js', 'listx.js', 'addclient.js', 'xlsx.js', 'export.js']
 ins = '\n'.join((HERE / m).read_text(encoding='utf-8') for m in MODULES)
-# the kit's sign-in, tool list, top bar, menu and dialog (ui/), as in every other tool: hub.js, registry, tools.js,
-# dialog.js, shell.js
+# the kit's sign-in, tool list, top bar, menu and dialog (ui/), as in every other tool: hub.js, registry,
+# dialog.js, confirm.js, undo.js, unsaved.js (the confirm, the undo bar, unsaved typing), shell.js
 UI = HERE.parent.parent / 'ui'
 kit = lambda f: (UI / f).read_text(encoding='utf-8')
-ins = '\n'.join([kit('hub.js'), registry_js(), kit('tools.js'), kit('dialog.js'), kit('shell.js'), kit('season.js'), ins])
+ins = '\n'.join([kit('hub.js'), registry_js(), kit('dialog.js'), kit('confirm.js'), kit('undo.js'), kit('unsaved.js'), kit('shell.js'), kit('season.js'), ins])
 MARK = '/* -------------------------------------------------------------------- init */'
 assert js.count(MARK) == 1
 js = js.replace(MARK, ins + '\n' + MARK)
 js = js.replace('__WORDMARK__', uri('wordmark_white.svg'))   # the bar's wordmark (ui/shell.js): the vector master, DELARDI alone
 t = t.replace('__FAVICON__', uri('favicon.png')).replace('__MONO_NAVY__', uri('monogram_navy.png'))
 # The CRM keeps its own stylesheet; of ui/kit.css it takes the bar, the menu and the dialog: the "Header bar" block, the
-# focus ring and burger lines the bar uses, and everything from the top bar's section to the end.
+# focus ring and burger lines the bar uses, and everything from the top bar's section to the kit's end marker.
 css = kit('kit.css')
+# the slice ends at the kit's end marker (ui/kit.css): what comes after it is not for this page
+KIT_END = '/* ---- end of the slice the CRM and the Catalogue take'
+assert css.count(KIT_END) == 1, 'ui/kit.css: the end marker of the CRM and Catalogue slice is missing'
 def between(a, b):
     i = css.index(a)
-    return css[i:css.index(b, i)] if b else css[i:]
+    return css[i:css.index(b, i)]
 bar_css = '\n'.join([
     between('/* Header bar */', '/* Tabs */'),
     '\n'.join(l for l in css.split('\n') if l.startswith(('.kit-head :focus-visible', '.menu-bars', '@keyframes head-panel-in'))),
-    between('/* ---- the top bar, the menu and the dialog', None)])
+    between('/* ---- the top bar, the menu and the dialog', KIT_END)])
 assert '.kit-bar {' in bar_css and '.kit-shell-menu' in bar_css and '.kit-dlg' in bar_css and '.menu-bars' in bar_css and '@keyframes head-panel-in' in bar_css
+assert '.kit-confirm' in bar_css and '.kit-change' in bar_css and '.kit-undo' in bar_css and KIT_END not in bar_css
 assert t.count('/*__KIT_BAR_CSS__*/') == 1
 t = t.replace('/*__KIT_BAR_CSS__*/', bar_css)
 out = t.replace('__SCRIPT__', js)

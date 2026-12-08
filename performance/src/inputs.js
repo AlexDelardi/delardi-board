@@ -47,6 +47,17 @@ function inputsForm() {
   };
 }
 
+// What the form holds, to tell a change from what was loaded: a seller row added and left empty is not a change.
+function inputsKey(f) {
+  const empty = (s) => !s.seller.trim() && blank(s.plan_uzs) && blank(s.paid_uzs) && s.commission && Object.values(s.counts).every(blank);
+  return JSON.stringify([f.v, f.sellers.filter((s) => !empty(s))]);
+}
+// The month's inputs differ from what was loaded (a failed save leaves them so; a good one builds the form again).
+function inputsDirty() {
+  const f = S.form;
+  return !!f && S.canEdit && route().name === "inputs" && f.month === S.inMonth && inputsKey(f) !== f.orig;
+}
+
 function renderInputs(main) {
   const sec = el("section", { class: "screen", id: "screen-inputs" }, el("h1", { class: "title", text: S.inMonth ? tr("Inputs for {m}", { m: monthName(S.inMonth) }) : tr("Inputs") }));
   main.append(sec);
@@ -56,7 +67,7 @@ function renderInputs(main) {
   sec.append(el("p", { class: "small", id: "inputs-cur", text: tr("Inputs are always typed in so'm.") }));
   // Without the edit right the figures are plain text: no field, no Save, nothing to add or remove.
   if (!S.canEdit) { sec.append(...readOnlyInputs(st.doc)); return; }
-  if (!S.form || S.form.month !== S.inMonth) S.form = inputsForm();
+  if (!S.form || S.form.month !== S.inMonth) { S.form = inputsForm(); S.form.orig = inputsKey(S.form); }
   const f = S.form, d = st.doc;
   const progs = d.incentive ? d.incentive.scheme.rules.programmes || [] : [];
   const ru = LANG === "ru";

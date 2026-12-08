@@ -344,40 +344,25 @@ async function api(action, body) {
 
 /* ----------------------------------------------------------------- dialogs
    modal(id, title, body, foot): a sheet over the page (not inside #app, so a
-   redraw of the page leaves it open). confirmBox() asks yes / no and resolves
-   to true or false. */
-function modal(id, title, body, foot, cls) {
+   redraw of the page leaves it open). A yes / no question is the kit's kitConfirm()
+   (ui/confirm.js). */
+function modal(id, title, body, foot, cls, ask) {
   const old = document.getElementById(id);
   if (old) old.remove();
   const close = () => { const h = document.getElementById(id); if (h) h.remove(); };
+  // ask (optional): the scrim and the close button ask it first (a Promise of true / false)
+  const leave = () => { Promise.resolve(ask ? ask() : true).then((ok) => { if (ok) close(); }); };
   const host = el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") },
-    el("div", { class: "modal-scrim", onclick: close }),
+    el("div", { class: "modal-scrim", onclick: leave }),
     el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" },
       el("div", { class: "modal-head" },
         el("h3", { id: id + "-title", text: title }),
-        el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: close, text: "×" })),
+        el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: leave, text: "×" })),
       el("div", { class: "modal-body" }, body),
       foot ? el("div", { class: "modal-foot" }, foot) : null));
   document.body.appendChild(host);
-  return { host, close };
+  return { host, close, leave };
 }
-function confirmBox({ title, body, ok, cancel, danger }) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (v) => { if (done) return; done = true; m.close(); resolve(v); };
-    const m = modal("confirm-dialog", title, [].concat(body).map((t) => typeof t === "string" ? el("p", { text: t }) : t), [
-      el("button", { type: "button", class: "btn " + (danger ? "danger" : "primary"), id: "confirm-ok", onclick: () => finish(true) }, ok || tr("Yes")),
-      el("button", { type: "button", class: "btn", id: "confirm-cancel", onclick: () => finish(false) }, cancel || tr("Cancel")),
-    ], "confirm");
-    // closing it any other way (×, the scrim, the lock) is a no
-    new MutationObserver((_, obs) => { if (!m.host.isConnected) { obs.disconnect(); finish(false); } })
-      .observe(document.body, { childList: true });
-    setTimeout(() => { const b = $("#confirm-cancel"); if (b && !touchDevice()) b.focus(); }, 30);
-  });
-}
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && $("#confirm-dialog")) { e.preventDefault(); e.stopImmediatePropagation(); $("#confirm-cancel").click(); }
-}, true);
 
 /* ------------------------------------------------------------------ routes
    #/month (default)  #/year  #/brands  #/incentive  #/inputs */
@@ -393,6 +378,28 @@ function route() {
   return { name: m && ROUTES[m[1]] ? m[1] : "month" };
 }
 window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; renderAll(); } });
+
+/* ------------------------------------------------------- unsaved typing
+   Typed and not saved (ui/unsaved.js asks before every way out while it is): the month's inputs with a figure changed
+   from what was loaded (inputs.js inputsDirty), or the Correct ticket sheet with a field changed (month.js tkSheet). */
+const typingDirty = () => !S.locked && (inputsDirty() || (!!tkSheet && tkSheet.dirty()));
+// Leave was said: the typing is dropped (the form is built again from the month on file; the sheet closes).
+function dropTyping() {
+  if (inputsDirty()) { S.form = null; renderAll(); }
+  if (tkSheet && tkSheet.dirty()) tkSheet.drop();
+}
+// A way out inside the tool (a tab, a month switch): straight on with nothing typed, else after the unsaved question,
+// with the typing dropped on Leave.
+function leaveThen(go) {
+  if (!typingDirty()) { go(); return; }
+  kitUnsavedAsk(LANG).then((ok) => { if (ok) { dropTyping(); go(); } });
+}
+function tabGo(e) {
+  if (!typingDirty() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  const href = e.currentTarget.getAttribute("href");
+  leaveThen(() => { location.hash = href; });
+}
 
 /* -------------------------------------------------------------- the month
    One document per month (perf_month). A newer request wins: an answer for a month
@@ -416,6 +423,7 @@ async function loadMonth() {
 function setMonth(m) {
   if (!m || m === S.month || S.locked) return;
   if (S.span && (m < S.span.first || m > S.span.last)) return;
+  if (typingDirty()) { leaveThen(() => setMonth(m)); const s = $("#month-select"); if (s) s.value = S.month; return; }
   S.month = m; S.doc = null;
   sstore(MONTH_KEY, m);
   loadMonth();
@@ -453,6 +461,8 @@ function inputsLast() {
 }
 function setInMonth(m) {
   if (!S.span || S.locked || m === S.inMonth || m < S.span.first || m > inputsLast()) return;
+  // with a figure typed the list shows the month on screen until the question is answered
+  if (typingDirty()) { leaveThen(() => setInMonth(m)); const s = $("#in-month-select"); if (s) s.value = S.inMonth; return; }
   S.inMonth = m; S.form = null; renderAll();
 }
 function inMonthPicker() {
@@ -506,12 +516,12 @@ function renderHeader() {
   const period = [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
     r === "year" || (r === "brands" && S.brandMode === "year") ? yearPicker() : r === "inputs" ? inMonthPicker() : monthPicker()];
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, text: t.label })),
+    tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label })),
     phone ? null : [el("span", { class: "kit-spacer" }), period]);
   const top = el("div", { class: "top" + (phone ? " phone" : "") },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
       switches: () => [r === "inputs" ? null : curSwitch()].filter(Boolean),   // the inputs are always in so'm
-      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow }),
+      onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     nav);
   const bar = phone && period.some(Boolean) ? el("div", { class: "period-bar", id: "period-bar" }, period) : null;
   // on a phone the tab in use is brought into view in its row
@@ -619,6 +629,8 @@ function restoreSession() {
 
 (async function boot() {
   document.documentElement.lang = LANG;
+  kitUnsaved(typingDirty);
+  kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
   if (restoreSession()) {
     try {
       const p = await api("ping");

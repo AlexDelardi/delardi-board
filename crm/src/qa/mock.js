@@ -13,22 +13,22 @@ const reps = [
 ];
 const REP_A = "Zz Rep A.", REP_B = "Zz Rep B.";
 const NAMES = [
-  ["Соколова Мария Андреевна", "Соколова Мария", "F", "1986-04-12"],
-  ["Иванова Екатерина Сергеевна", "Иванова Екатерина", "F", "1979-10-02"],
-  ["Рахимов Тимур Бахтиёрович", "Рахимов Тимур", "M", "1974-06-25"],
-  ["Юсупова Нигора Акбаровна", "Юсупова Нигора", "F", "1990-11-08"],
-  ["Ким Дина Викторовна", "Ким Дина", "F", "1983-02-19"],
-  ["Каримов Азиз Рустамович", "Каримов Азиз", "M", "1981-09-30"],
-  ["Петрова Анна Игоревна", "Петрова Анна", "F", "1992-03-14"],
-  ["Назарова Дильноза Шухратовна", "Назарова Дильноза", "F", "1988-07-21"],
-  ["Волкова Светлана Павловна", "Волкова Светлана", "F", "1976-12-05"],
-  ["Усманов Шерзод Акмалович", "Усманов Шерзод", "M", "1985-05-17"],
-  ["Ли Виктория Дмитриевна", "Ли Виктория", "F", "1993-08-09"],
-  ["Хамидова Зарина Фарходовна", "Хамидова Зарина", "F", "1987-01-28"],
-  ["Орлова Татьяна Николаевна", "Орлова Татьяна", "F", "1972-04-03"],
-  ["Садыкова Малика Улугбековна", "Садыкова Малика", "F", "1991-06-11"],
-  ["Белова Ирина Олеговна", "Белова Ирина", "F", "1984-09-22"],
-  ["Турсунов Жахонгир Алишерович", "Турсунов Жахонгир", "M", "1978-02-07"],
+  ["Zz-Соколова Мария Андреевна", "Zz-Соколова Мария", "F", "1986-04-12"],
+  ["Zz-Иванова Екатерина Сергеевна", "Zz-Иванова Екатерина", "F", "1979-10-02"],
+  ["Zz-Рахимов Тимур Бахтиёрович", "Zz-Рахимов Тимур", "M", "1974-06-25"],
+  ["Zz-Юсупова Нигора Акбаровна", "Zz-Юсупова Нигора", "F", "1990-11-08"],
+  ["Zz-Ким Дина Викторовна", "Zz-Ким Дина", "F", "1983-02-19"],
+  ["Zz-Каримов Азиз Рустамович", "Zz-Каримов Азиз", "M", "1981-09-30"],
+  ["Zz-Петрова Анна Игоревна", "Zz-Петрова Анна", "F", "1992-03-14"],
+  ["Zz-Назарова Дильноза Шухратовна", "Zz-Назарова Дильноза", "F", "1988-07-21"],
+  ["Zz-Волкова Светлана Павловна", "Zz-Волкова Светлана", "F", "1976-12-05"],
+  ["Zz-Усманов Шерзод Акмалович", "Zz-Усманов Шерзод", "M", "1985-05-17"],
+  ["Zz-Ли Виктория Дмитриевна", "Zz-Ли Виктория", "F", "1993-08-09"],
+  ["Zz-Хамидова Зарина Фарходовна", "Zz-Хамидова Зарина", "F", "1987-01-28"],
+  ["Zz-Орлова Татьяна Николаевна", "Zz-Орлова Татьяна", "F", "1972-04-03"],
+  ["Zz-Садыкова Малика Улугбековна", "Zz-Садыкова Малика", "F", "1991-06-11"],
+  ["Zz-Белова Ирина Олеговна", "Zz-Белова Ирина", "F", "1984-09-22"],
+  ["Zz-Турсунов Жахонгир Алишерович", "Zz-Турсунов Жахонгир", "M", "1978-02-07"],
 ];
 const SEG = ["Champion", "Loyal", "Cannot lose", "At risk - high value", "Needs attention", "New high-value", "Hibernating", "At risk"];
 const LIFE = ["Active", "Active", "At risk", "Lapsed", "Active", "At risk", "Dormant", "Lapsed"];
@@ -64,7 +64,7 @@ function build(i) {
     related_party: i === 7, advisors_seen: 1 + (i % 3), do_not_contact: i === 5, contact_note: i === 5 ? "Asked us not to call." : null, referred_by: null,
     reviewed_by: kind === 3 ? "Zz Rep A." : null, reviewed_at: kind === 3 ? "2026-09-28T11:20:00Z" : null,
     created_at: "2026-09-18T13:00:00Z", updated_at: "2026-09-3" + (i % 2) + "T09:0" + (i % 9) + ":00Z",
-    client_owner: owner, historic_owner: owner, assigned_owner: owner, assigned_by: "Alex", assigned_at: "2026-09-21T08:19:41Z",
+    client_owner: owner, historic_owner: owner, assigned_owner: owner, assigned_by: "Zz Admin", assigned_at: "2026-09-21T08:19:41Z",
     assignment_reason: owner === "Shared (store)" ? "rule: lapsed or dormant — shared win-back list" : "rule: balanced by spend",
     owner_active: true,
   };
@@ -305,6 +305,8 @@ function signIn(pass) {
 function handle(body) {
   const a = body.action;
   if (![TOKEN, TOKEN_VIEW, TOKEN_REP, TOKEN_MANAGER].includes(body.token)) return [401, { error: "That session is not valid. Enter your passcode again." }];
+  // a test sets failNext to an action's name: that action's next call fails once, as a refused write would
+  if (module.exports.failNext && module.exports.failNext === a) { module.exports.failNext = null; return [500, { error: "Zz could not save." }]; }
   const editor = body.token !== TOKEN_VIEW;
   const actor = body.token === TOKEN_REP || body.token === TOKEN_MANAGER ? "Zz Rep A." : body.token === TOKEN_VIEW ? "Viewer" : "Tester";
   if (a === "client_add") {

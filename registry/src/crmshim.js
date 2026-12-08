@@ -9,7 +9,7 @@
    the CRM page, so this file defines exactly the free names it uses and the
    till does not otherwise have:
      call, canEdit, SHARED, isShared, who, radio, maskDmy, dmyToIso,
-     pushOverlay, popOverlay, openCard, refreshBehind.
+     pushOverlay, popOverlay, askThen, openCard, refreshBehind.
    ($, el, blank, tr, RU, S and toast come from app.js.) addclient.js declares
    canAdd itself (canAdd = () => canEdit()), so it is not declared here.
    ========================================================================= */
@@ -130,6 +130,9 @@ function dmyToIso(t) {
 // form simply opens and closes, and `then` runs at once.
 function pushOverlay() { /* no history step on the till */ }
 function popOverlay(name, then) { if (then) then(); return false; }
+// The CRM asks "Leave without saving?" before the form closes with something filled in (crm/src/floor.js); the
+// till's unsaved typing is its own (the total sheet), so here the form closes as it always has.
+function askThen(go) { go(); }
 // "Open the card": on the till that means the client goes on the sale.
 // Called after the form adds a client, or when the seller picks the record
 // the form found already on file. The form is already closed by then.

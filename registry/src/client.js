@@ -214,5 +214,5 @@ function renderClientPanel() {
   if (focused) { const n = $("#client-q"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* ignore */ } }
 }
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.cp && !S.add && !$("#confirm-dialog") && !document.querySelector("#kit-menu")) { e.preventDefault(); closeClientPanel(); }
+  if (e.key === "Escape" && S.cp && !S.add && !document.querySelector(".kit-confirm") && !document.querySelector("#kit-menu")) { e.preventDefault(); closeClientPanel(); }
 });

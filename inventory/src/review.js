@@ -197,7 +197,7 @@ async function confirmAnswer() {
   const body = [kindWord(item.kind) + " · " + (piece.serial || ""), tr("Answer: {a}", { a: answerWord(a.resolution) })];
   if (note) body.push(note);
   a.confirming = true;
-  const ok = await confirmBox({ title: tr("Close this review?"), body, ok: tr("Confirm"), cancel: tr("Cancel") });
+  const ok = await kitConfirm({ title: tr("Close this review?"), body, ok: tr("Confirm"), cancel: tr("Cancel"), lang: LANG });
   a.confirming = false;
   if (!ok && !S.locked && S.rv === rv && rv.ans === a) { const n = $("#rv-note"); if (n && !touchDevice()) n.focus(); }   // back to the form
   if (!ok || S.locked || S.rv !== rv || rv.ans !== a) return;

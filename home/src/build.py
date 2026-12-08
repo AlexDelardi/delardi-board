@@ -1,6 +1,7 @@
 # Builds the home page, the site's index.html at the root of the repository: one self-contained file — the page, the
-# kit (ui/kit.css, hub.js, the tool list, tools.js, dialog.js, shell.js, season.js), its own script and the brand marks
-# as data URIs. Run it from anywhere: python3 home/src/build.py   (qa/check-builds.py fails when index.html differs)
+# kit (ui/kit.css, hub.js, the tool list, dialog.js, confirm.js, undo.js, unsaved.js, shell.js, season.js),
+# its own script and the brand marks as data URIs. Run it from anywhere: python3 home/src/build.py
+# (qa/check-builds.py fails when index.html differs)
 import base64, pathlib, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -15,7 +16,7 @@ uri = lambda f: ('data:image/svg+xml;base64,' if f.endswith('.svg') else 'data:i
 t = (HERE / 'template.html').read_text(encoding='utf-8')
 js = (HERE / 'app.js').read_text(encoding='utf-8')
 css = (HERE / 'home.css').read_text(encoding='utf-8')
-for m in ['kit.css', 'hub.js', 'registry.js', 'tools.js', 'dialog.js', 'shell.js', 'season.js']:
+for m in ['kit.css', 'hub.js', 'registry.js', 'dialog.js', 'confirm.js', 'undo.js', 'unsaved.js', 'shell.js', 'season.js']:
     assert (UI / m).exists(), 'ui/' + m + ' is required'
 assert t.count('/*__KIT_CSS__*/') == 1 and t.count('/*__HOME_CSS__*/') == 1, 'the style markers must appear once each in template.html'
 t = t.replace('/*__KIT_CSS__*/', (UI / 'kit.css').read_text(encoding='utf-8')).replace('/*__HOME_CSS__*/', css)
@@ -28,7 +29,7 @@ from strip_comments import strip_page
 kit = lambda f: (UI / f).read_text(encoding='utf-8')
 MARK = '/* -------------------------------------------------------------------- init */'
 assert js.count(MARK) == 1, 'init marker must appear exactly once in app.js'
-js = js.replace(MARK, '\n'.join([kit('hub.js'), registry_js(), kit('tools.js'), kit('dialog.js'), kit('shell.js'), kit('season.js')]) + '\n' + MARK)
+js = js.replace(MARK, '\n'.join([kit('hub.js'), registry_js(), kit('dialog.js'), kit('confirm.js'), kit('undo.js'), kit('unsaved.js'), kit('shell.js'), kit('season.js')]) + '\n' + MARK)
 
 TOKENS = {
     '__WORDMARK__': uri('wordmark_white.svg'),   # the bar's and the lock card's wordmark: the vector master, DELARDI alone

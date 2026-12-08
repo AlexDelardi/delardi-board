@@ -71,7 +71,7 @@ function seedTickets(pieces) {
     lines: lines.map((l, i) => Object.assign({ line_no: i + 1, kind: "sale", colour: null, size: null, model_id: null, variant_id: null,
       piece_id: null, qty: 1, discount_pct: 0, discount_amt: 0, seller: null }, l)),
     payments: pays || [],
-    client_name: o.client_id === "DLD-9001" ? "Соколова Мария Андреевна" : o.client_raw || null,
+    client_name: o.client_id === "DLD-9001" ? "Zz Соколова Мария Андреевна" : o.client_raw || null,
   });
   const pz = pieces.find((x) => x.serial === "ZZ.00.12001");
   return [
@@ -81,7 +81,7 @@ function seedTickets(pieces) {
         serial_raw: "ZZ.00.11001", price_list: 41200000, price_current: 41200000, net: 41200000 }],
       [{ payment_id: 1, method: "card", amount: 41200000, raw: null, card_type: "visa" }]),
     t({ ticket_id: "30000000-0000-4000-8000-000000000002", source: "colibri", ticket_no: "C-104230", sold_at: tkDate(5),
-      seller: "Zz Rep A.", client_raw: "Invented Buyer" },
+      seller: "Zz Rep A.", client_raw: "Zz Invented Buyer" },
       [{ line_id: "20000000-0000-4000-8000-000000000102", kind: "refund", article: "ZZ-CH-1102", item_name: "Stretch Bracelet",
         brand_raw: "Chimento", serial_raw: "ZZ.00.11002", price_list: 9800000, price_current: 9800000, net: 9800000 }],
       [{ payment_id: 2, method: "cash", amount: -9800000, raw: null, card_type: null }]),
@@ -94,13 +94,13 @@ function seedTickets(pieces) {
     t({ ticket_id: "30000000-0000-4000-8000-000000000004", source: "delardi", ticket_no: "D-000002", sold_at: tkDate(2), colibri_no: "C-104240",
       colibri_check: "differs", colibri_note: "total: till 13 500 000, Colibri 13 600 000",
       seller: "Zz Rep B.", client_id: "DLD-9001", entered_by: "Zz Rep B.",
-      receipt_text: "DELARDI\nTashkent, 1 Example Street\nTicket D-000002\nSeller: Zz Rep B.\nClient: Соколова Мария Андреевна\nChimento Armillas Ring · ZZ.00.12002\n15 000 000 −10% = 13 500 000\nTotal 13 500 000\nHumo 13 500 000" },
+      receipt_text: "DELARDI\nTashkent, 1 Example Street\nTicket D-000002\nSeller: Zz Rep B.\nClient: Zz Соколова Мария Андреевна\nChimento Armillas Ring · ZZ.00.12002\n15 000 000 −10% = 13 500 000\nTotal 13 500 000\nHumo 13 500 000" },
       [{ line_id: LINE_D2, article: "ZZ-CH-1202", item_name: "Armillas Ring", brand_raw: "Chimento",
         serial_raw: "ZZ.00.12002", price_list: 15000000, price_current: 15000000, discount_pct: 10, discount_amt: 1500000, net: 13500000 }],
       [{ payment_id: 4, method: "card", amount: 13500000, raw: null, card_type: "humo" }]),
     // outside the 30-day window
     t({ ticket_id: "30000000-0000-4000-8000-000000000005", source: "colibri", ticket_no: "C-103900", sold_at: tkDate(45),
-      seller: "Zz Rep B.", client_raw: "Invented Buyer" },
+      seller: "Zz Rep B.", client_raw: "Zz Invented Buyer" },
       [{ line_id: "20000000-0000-4000-8000-000000000103", article: "ZZ-MS-1103", item_name: "Joy Pendant", brand_raw: "Messika",
         serial_raw: "ZZ.00.11003", price_list: 18000000, price_current: 18000000, net: 18000000 }]),
   ];
@@ -263,7 +263,7 @@ function post(sale, actor) {
       seller: l.seller,
     })),
     payments: pays.map((x, i) => ({ payment_id: 500 + i, method: x.method, amount: x.amount, raw: null, card_type: x.card_type || null })),
-    client_name: walk ? null : (crmName(client) || "Invented Client"),
+    client_name: walk ? null : (crmName(client) || "Zz Invented Client"),
   });
   return [200, { ticket_id, ticket_no, display_no: display_no || ticket_no, colibri_no: cno, mode, total, cash_notice: cash > CASH_NOTICE }];
 }
@@ -458,11 +458,11 @@ function crmReset() {
   crm = {
     sessions: new Map(), calls: [], nextPrs: 9001,
     clients: [
-      crmClient({ client_id: "DLD-9001", name_colibri: "Соколова Мария Андреевна", abc_class: "A", rfm_segment: "Champion",
+      crmClient({ client_id: "DLD-9001", name_colibri: "Zz Соколова Мария Андреевна", abc_class: "A", rfm_segment: "Champion",
         client_owner: "Zz Rep A.", lifetime_spend_uzs: 54700000, last_purchase_at: tkDate(2), phone_marketing: "+998901110001" }),
-      crmClient({ client_id: "DLD-9002", name_colibri: "Соколов Игорь Петрович", client_owner: "Zz Rep B.",
+      crmClient({ client_id: "DLD-9002", name_colibri: "Zz Соколов Игорь Петрович", client_owner: "Zz Rep B.",
         lifetime_spend_uzs: 18000000, last_purchase_at: "2026-05-11" }),
-      crmClient({ client_id: "DLD-9003", name_colibri: "Каримова Лола Азизовна", rfm_segment: "At risk", lifecycle_status: "Lapsed",
+      crmClient({ client_id: "DLD-9003", name_colibri: "Zz Каримова Лола Азизовна", rfm_segment: "At risk", lifecycle_status: "Lapsed",
         lifetime_spend_uzs: 9900000, last_purchase_at: "2025-02-03" }),
     ],
     tx: {

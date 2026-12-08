@@ -6,11 +6,11 @@ const fail = (s, m) => { throw new Fail(s, m); };
 const NO_ACCESS = "This account does not have access to the task tracker.";
 
 const PASSCODES = {
-  demo:  { name: "Tessa Boss", floor: true,  backoffice: true,  manage: true,  sensitive: true,  crm: true,  inbox: true },
-  lead:  { name: "Lena Lead",  floor: true,  backoffice: false, manage: true,  sensitive: false, crm: true,  inbox: false },
-  rep:   { name: "Rita Rep",   floor: true,  backoffice: false, manage: false, sensitive: false, crm: true,  inbox: false },
-  fresh: { name: "Nina New",   floor: true,  backoffice: false, manage: false, sensitive: false, crm: false, inbox: false },
-  back:  { name: "Boris Back", floor: false, backoffice: true,  manage: false, sensitive: false, crm: false, inbox: false },
+  demo:  { name: "Zz Tessa Boss", floor: true,  backoffice: true,  manage: true,  sensitive: true,  crm: true,  inbox: true },
+  lead:  { name: "Zz Lena Lead",  floor: true,  backoffice: false, manage: true,  sensitive: false, crm: true,  inbox: false },
+  rep:   { name: "Zz Rita Rep",   floor: true,  backoffice: false, manage: false, sensitive: false, crm: true,  inbox: false },
+  fresh: { name: "Zz Nina New",   floor: true,  backoffice: false, manage: false, sensitive: false, crm: false, inbox: false },
+  back:  { name: "Zz Boris Back", floor: false, backoffice: true,  manage: false, sensitive: false, crm: false, inbox: false },
   none:  { name: "Nobody",     floor: false, backoffice: false },
 };
 const SCOPES = [
@@ -24,7 +24,7 @@ const SCOPES = [
   { scope_id: 13, ribbon: "backoffice", slug: "operations", name_en: "Operations", name_ru: "Операции" },
   { scope_id: 14, ribbon: "backoffice", slug: "steering", name_en: "Company Steering", name_ru: "Управление компанией" },
 ];
-const CLIENTS = [{ client_id: "ZZC-0001", name: "Amira Stone" }, { client_id: "ZZC-0002", name: "Boris Stone" }, { client_id: "ZZC-0003", name: "Clara Vale" }];
+const CLIENTS = [{ client_id: "ZZC-0001", name: "Zz Amira Stone" }, { client_id: "ZZC-0002", name: "Zz Boris Stone" }, { client_id: "ZZC-0003", name: "Zz Clara Vale" }];
 const ribbonOf = (scope) => (SCOPES.find((s) => s.scope_id === scope) || {}).ribbon;
 // the boutique's day (Tashkent), as the page works it out
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
@@ -36,7 +36,7 @@ function mk(o) {
   seq++;
   const id = "00000000-0000-4000-8000-" + String(seq).padStart(12, "0");
   const t = Object.assign({ task_id: id, title: "", notes: null, owner: null, helper: null, due_on: null, priority: "normal", status: "todo", sensitive: false, piece_ref: null,
-    archived: false, from_board: false, created_by: "Tessa Boss", created_at: new Date(Date.now() - (1000 - seq) * 60000).toISOString(), updated_at: new Date().toISOString(), done_at: null,
+    archived: false, from_board: false, created_by: "Zz Tessa Boss", created_at: new Date(Date.now() - (1000 - seq) * 60000).toISOString(), updated_at: new Date().toISOString(), done_at: null,
     checklist: [], clients: [] }, o);
   t.checklist = t.checklist.map((c, i) => ({ item_id: seq * 100 + i + 1, body: c.body, done: !!c.done }));
   tasks.push(t);
@@ -45,19 +45,19 @@ function mk(o) {
 function reset() {
   tasks = []; comments = {}; logs = {}; sessions = new Map(); calls = []; failNext = null; expired = false; seq = 0;
   for (const k of Object.keys(delay)) delete delay[k];
-  mk({ scope_id: 2, title: "Call back about the ring size", owner: "Rita Rep", due_on: day(-2), priority: "high", clients: ["ZZC-0001"], checklist: [{ body: "Find the size", done: true }, { body: "Call" }] });
-  mk({ scope_id: 1, title: "Polish the window display", owner: "Rita Rep", due_on: day(0) });
-  mk({ scope_id: 5, title: "Send the watch quote", owner: "Rita Rep", due_on: day(3), status: "in_progress", piece_ref: "ZZ-REF-9" });
-  mk({ scope_id: 3, title: "Learn the new collection", owner: "Rita Rep", due_on: day(20) });
-  mk({ scope_id: 4, title: "Check the strap order", owner: "Rita Rep" });
-  mk({ scope_id: 4, title: "Collect the repaired bracelet", owner: "Lena Lead", helper: "Rita Rep", due_on: day(1), status: "waiting", clients: ["ZZC-0002", "ZZC-0003"] });
-  mk({ scope_id: 1, title: "Count the showcase stock", owner: "Lena Lead", due_on: day(5) });
-  mk({ scope_id: 5, title: "Prepare the VIP evening list", owner: "Tessa Boss", due_on: day(2), priority: "high" });
-  mk({ scope_id: 3, title: "Old finished floor task", owner: "Rita Rep", status: "done", done_at: new Date(Date.now() - 3 * 86400000).toISOString() });
-  mk({ scope_id: 12, title: "Review the incentive scheme", owner: "Tessa Boss", due_on: day(4), from_board: true });
-  mk({ scope_id: 11, title: "Plan the gifting campaign", owner: "Boris Back", due_on: day(-1), status: "waiting" });
-  mk({ scope_id: 14, title: "Owner salary review", owner: "Tessa Boss", sensitive: true });
-  comments[tasks[0].task_id] = [{ comment_id: 1, body: "She prefers a call after six", author: "Lena Lead", at: new Date(Date.now() - 86400000).toISOString() }];
+  mk({ scope_id: 2, title: "Call back about the ring size", owner: "Zz Rita Rep", due_on: day(-2), priority: "high", clients: ["ZZC-0001"], checklist: [{ body: "Find the size", done: true }, { body: "Call" }] });
+  mk({ scope_id: 1, title: "Polish the window display", owner: "Zz Rita Rep", due_on: day(0) });
+  mk({ scope_id: 5, title: "Send the watch quote", owner: "Zz Rita Rep", due_on: day(3), status: "in_progress", piece_ref: "ZZ-REF-9" });
+  mk({ scope_id: 3, title: "Learn the new collection", owner: "Zz Rita Rep", due_on: day(20) });
+  mk({ scope_id: 4, title: "Check the strap order", owner: "Zz Rita Rep" });
+  mk({ scope_id: 4, title: "Collect the repaired bracelet", owner: "Zz Lena Lead", helper: "Zz Rita Rep", due_on: day(1), status: "waiting", clients: ["ZZC-0002", "ZZC-0003"] });
+  mk({ scope_id: 1, title: "Count the showcase stock", owner: "Zz Lena Lead", due_on: day(5) });
+  mk({ scope_id: 5, title: "Prepare the VIP evening list", owner: "Zz Tessa Boss", due_on: day(2), priority: "high" });
+  mk({ scope_id: 3, title: "Old finished floor task", owner: "Zz Rita Rep", status: "done", done_at: new Date(Date.now() - 3 * 86400000).toISOString() });
+  mk({ scope_id: 12, title: "Review the incentive scheme", owner: "Zz Tessa Boss", due_on: day(4), from_board: true });
+  mk({ scope_id: 11, title: "Plan the gifting campaign", owner: "Zz Boris Back", due_on: day(-1), status: "waiting" });
+  mk({ scope_id: 14, title: "Owner salary review", owner: "Zz Tessa Boss", sensitive: true });
+  comments[tasks[0].task_id] = [{ comment_id: 1, body: "She prefers a call after six", author: "Zz Lena Lead", at: new Date(Date.now() - 86400000).toISOString() }];
   sugs = [
     { id: "10000000-0000-4000-8000-000000000001", kind: "update", title: "Review the incentive scheme", note: "The brand replied with terms", next_step: "Answer by Friday", owner: null, channel: "email",
       source: "Incentive thread", source_date: day(-1), evidence: null, scope_id: 12, task_id: tasks[9].task_id, task_title: "Review the incentive scheme" },

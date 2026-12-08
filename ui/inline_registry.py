@@ -1,5 +1,5 @@
 # The tool list for the kit (ui/registry.js with ui/registry.json as its built-in copy). Every tool's build.py calls
-# registry_js() and inlines the result after ui/hub.js and before ui/tools.js, the home page's (home/src/build.py) included.
+# registry_js() and inlines the result after ui/hub.js, the home page's (home/src/build.py) included.
 import html
 import json
 import pathlib

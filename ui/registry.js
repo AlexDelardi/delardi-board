@@ -1,4 +1,4 @@
-// Delardi UI kit: the list of tools. No dependencies. Inlined after hub.js and before tools.js.
+// Delardi UI kit: the list of tools. No dependencies. Inlined after hub.js.
 // The database's tool table is the master: the sign-in service returns it as `registry`, and hub.js stores it with the
 // session. The built-in copy below (ui/registry.json, put in by ui/inline_registry.py) is used when the session has none
 // (a session from before the registry existed, or no session at all).

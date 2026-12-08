@@ -219,6 +219,8 @@ function bridgeBlock(id, title, fromLabel, b, emptyText) {
 }
 
 /* ----------------------------------------------------------- one ticket */
+// The open Correct ticket sheet: dirty() while a field differs from what it opened with; drop() closes it unsaved.
+let tkSheet = null;
 function correctTicket(t) {
   // the form opens with the correction already on the ticket, so saving one field does not wipe the others
   const k = t.mark || {};
@@ -249,7 +251,10 @@ function correctTicket(t) {
     }
   } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller (leave empty for the ticket's own)", seller),
     field("tk-client", "Client reference (leave empty for the ticket's own)", client), field("tk-note", "Why", note), err);
+  const start = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
+  const was = start();
   const m = modal("tk-dialog", tr("Correct ticket {n}", { n: t.ticket_no }), form, [save,
-    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => m.close(), text: tr("Cancel") })]);
+    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => m.close(), text: tr("Cancel") })], null, () => kitUnsavedAsk(LANG));
   save.setAttribute("form", "tk-form");
+  tkSheet = { dirty: () => m.host.isConnected && start() !== was, drop: () => m.close() };
 }

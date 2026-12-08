@@ -17,7 +17,7 @@ python3 build.py        # writes ../index.html
 
 | File | What is in it |
 |---|---|
-| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`), `el()`, `toast()`, `modal()` and `confirmBox()`, routes and `go()`, the hand-over to the home page's sign-in, the idle lock, the header and the TRAINING band, and the init block at the end |
+| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`), `el()`, `toast()`, `modal()` (a sheet; yes / no questions are the kit's `kitConfirm`), routes and `go()`, the hand-over to the home page's sign-in, the idle lock, the header and the TRAINING band, and the init block at the end |
 | `sale.js` | the sale screen: search and scan, the lines, discounts, sellers, the total; suspended sales (Suspend, the "Suspended (n)" list, Resume, Cancel, the "another sale is suspended" pop-up) |
 | `pay.js` | the payment screen, posting, and the receipt |
 | `crmshim.js` | the CRM session (crm-api `unlock` with the same passcode) and the free names `crm/src/addclient.js` needs |
@@ -28,9 +28,11 @@ python3 build.py        # writes ../index.html
 
 The shared UI kit is inlined too: `build.py` puts `ui/kit.css` where
 `template.html` has the `/*__KIT_CSS__*/` marker (the template keeps only the
-till's own layout rules) and puts `ui/tools.js` first among the modules, that
-is at the init marker, after `app.js`'s own top-level code. `app.js` may call kit
-functions (`kitHeader`, `kitMenuClose`, `kitGuardLink`) only from functions
+till's own layout rules). The kit's scripts come first in the list of modules
+(`ui/hub.js`, the tool list from `ui/registry.json`, `dialog.js`, `confirm.js`, `undo.js`,
+`unsaved.js`, `shell.js`, `season.js`), so they too land just before the init marker,
+after `app.js`'s own top-level code. `app.js` may call kit
+functions (`kitHeader`, `kitMenuClose`) only from functions
 that run at or after boot, never at its top level. There is
 no theme: one light look, no dark mode, no `data-theme`. Dates on screen come
 from `fmtDate` (`16 Nov 2026`, RU `16 ноя 2026`) and `fmtTime` (`14:05`),

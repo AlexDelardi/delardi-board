@@ -5,7 +5,7 @@
    whole list and the block is redrawn from it. Photos belong to the colour, so every piece of it shows them.
    S.pc.ed.ph = { list (null until loaded), base (photo_base), main (main_thumb: the design's one main photo, the thumb the list
                   cards show; it may be a photo of another colour, not listed), loading, loadErr, err (a refusal),
-                  up (a photo is on its way), confirm (the photo id being asked about) }.
+                  up (a photo is on its way) }. Remove asks first, with the kit's confirm (kitConfirm).
    The actions share the editor's one in-flight flag, ed.busy.
    The page shrinks a photo itself (shrinkPhoto) so the iPad sends two small files, not the camera's original.
    ========================================================================= */
@@ -19,7 +19,8 @@ Object.assign(RU, {
   "All colours": "Все цвета",
   "Make main": "Сделать главным",
   "Remove": "Удалить",
-  "Remove this photo? This cannot be undone.": "Удалить это фото? Это нельзя отменить.",
+  "Remove this photo?": "Удалить это фото?",
+  "This cannot be undone.": "Это нельзя отменить.",
   "Shown for every colour of this design.": "Оно показывается для всех цветов этой модели.",
   "The main photo is the one the lists show for this design.": "Главное фото — то, которое списки показывают для этой модели.",
   "Remove photo": "Удалить фото",
@@ -107,7 +108,7 @@ async function shrinkPhoto(file) {
 }
 
 /* ------------------------------------------------------------- the state */
-const phState = (ed) => ed.ph || (ed.ph = { list: null, base: "", main: null, loading: false, loadErr: null, err: null, up: false, confirm: null });
+const phState = (ed) => ed.ph || (ed.ph = { list: null, base: "", main: null, loading: false, loadErr: null, err: null, up: false });
 // every photo answer is { photos, main_thumb, photo_base }
 const phTake = (ph, o) => {
   ph.list = o.photos || []; ph.main = o.main_thumb || null; ph.base = o.photo_base || "";
@@ -150,7 +151,7 @@ async function photoHistory(pc, ed) {
 // One photo action at a time, on the editor's flag. `work` answers { photos, photo_base }.
 async function photoRun(pc, upload, work) {
   const ed = pc.ed, ph = ed.ph;
-  ph.err = null; ph.confirm = null; ph.up = upload; ed.busy = true;
+  ph.err = null; ph.up = upload; ed.busy = true;
   renderPiece();
   try {
     const o = await work();
@@ -179,13 +180,15 @@ function photoMain(pc, id) {
   if (!photoReady(pc)) return;
   photoRun(pc, false, () => api("photo_main", { piece_id: pc.d.piece.piece_id, photo_id: id }));
 }
-function photoAsk(pc, id) {
+// Remove asks first; on yes the photo goes, if the sheet, its editor and the photo are all still there.
+async function photoAsk(pc, id) {
   if (!photoReady(pc)) return;
-  pc.ed.ph.confirm = id; pc.ed.ph.err = null;
-  renderPiece();
-}
-function photoRemove(pc, id) {
-  if (!photoReady(pc) || pc.ed.ph.confirm !== id) return;
+  const ed = pc.ed, x = ed.ph.list.find((p) => p.id === id);
+  if (!x) return;
+  const ok = await kitConfirm({ title: tr("Remove this photo?"),
+    body: [tr("This cannot be undone."), x.variant_id === null ? tr("Shown for every colour of this design.") : null],
+    ok: tr("Remove photo"), cancel: tr("Keep photo"), danger: true, lang: LANG });
+  if (!ok || !photoReady(pc) || pc.ed !== ed || !ed.ph.list.some((p) => p.id === id)) return;
   photoRun(pc, false, () => api("photo_remove", { piece_id: pc.d.piece.piece_id, photo_id: id }));
 }
 // A file was chosen: a picture of a sensible size is shrunk and sent; anything else is "Choose a photo." and nothing is sent.
@@ -203,21 +206,15 @@ function photoPicked(pc, input) {
 
 /* ------------------------------------------------------------- the block */
 function photoItem(pc, ph, ed, x, main) {
-  const asked = ph.confirm === x.id, every = x.variant_id === null;
+  const every = x.variant_id === null;
   const off = ed.busy ? true : null;
   return el("li", { "data-photo": String(x.id) },
     el("img", { src: ph.base + x.path_thumb, loading: "lazy", alt: "" }),
     main ? el("span", { class: "ph-tag", text: tr("Main") }) : null,
     every ? el("span", { class: "ph-tag", text: tr("All colours") }) : null,
-    asked ? el("div", { class: "ph-ask", role: "group" },
-      el("p", { class: "small", text: tr("Remove this photo? This cannot be undone.") }),
-      every ? el("p", { class: "small", text: tr("Shown for every colour of this design.") }) : null,
-      el("div", { class: "ph-acts" },
-        el("button", { type: "button", class: "btn danger", id: "pc-photo-remove-yes", disabled: off, onclick: () => photoRemove(pc, x.id), text: tr("Remove photo") }),
-        el("button", { type: "button", class: "btn", id: "pc-photo-remove-no", disabled: off, onclick: () => { ph.confirm = null; renderPiece(); }, text: tr("Keep photo") })))
-      : el("div", { class: "ph-acts" },
-        main ? null : el("button", { type: "button", class: "btn", "data-photo-main": String(x.id), disabled: off, onclick: () => photoMain(pc, x.id), text: tr("Make main") }),
-        el("button", { type: "button", class: "btn", "data-photo-remove": String(x.id), disabled: off, onclick: () => photoAsk(pc, x.id), text: tr("Remove") })));
+    el("div", { class: "ph-acts" },
+      main ? null : el("button", { type: "button", class: "btn", "data-photo-main": String(x.id), disabled: off, onclick: () => photoMain(pc, x.id), text: tr("Make main") }),
+      el("button", { type: "button", class: "btn", "data-photo-remove": String(x.id), disabled: off, onclick: () => photoAsk(pc, x.id), text: tr("Remove") })));
 }
 function photosBlock(pc, d, p) {
   const ed = edState(pc), ph = phState(ed);
