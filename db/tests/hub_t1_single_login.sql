@@ -19,10 +19,10 @@ begin
   assert not has_function_privilege('anon', 'public.hub_tools(text)', 'execute') and not has_function_privilege('authenticated', 'public.hub_open(text,text,text)', 'execute'), 'closed to the page';
 
   t := hub_tools('Zz All');
-  assert (select bool_and(value::boolean) from jsonb_each_text(t)) and (select count(*) from jsonb_each(t)) = 12, 'every right: every tool';
+  assert (select bool_and(value::boolean) from jsonb_each_text(t)) and (select count(*) from jsonb_each(t)) = 9, 'every right: every tool';
   t := hub_tools('Zz Rep');
-  assert (t->>'sales')::boolean and not (t->>'stock')::boolean and (t->>'crm')::boolean and not (t->>'crm_edit')::boolean and (t->>'catalogue')::boolean
-     and not (t->>'catalogue_manage')::boolean and (t->>'tasks')::boolean and not (t->>'perf')::boolean and not (t->>'access')::boolean,
+  assert (t->>'registry')::boolean and not (t->>'inventory')::boolean and (t->>'crm')::boolean and not (t->>'crm_edit')::boolean and (t->>'catalogue')::boolean
+     and not (t->>'catalogue_manage')::boolean and (t->>'tasks')::boolean and not (t->>'performance')::boolean and not (t->>'access')::boolean,
      'selling alone opens Sales; managing stock without seeing it does not open Stock; either task scope opens the tracker';
   t := hub_tools('Zz None');
   assert not (select bool_or(value::boolean) from jsonb_each_text(t)), 'edit or manage without the view right opens nothing';

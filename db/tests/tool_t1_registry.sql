@@ -32,15 +32,15 @@ begin
     values ('Zz Wide', 'zz-t4', true, true, true, true, true, true, true, true);
 
   t := hub_tools('Zz Seller');
-  assert (t->>'registry')::boolean and (t->>'sales')::boolean, 'selling opens registry under both labels';
-  assert not (t->>'inventory')::boolean and not (t->>'stock')::boolean and not (t->>'access')::boolean, 'nothing else opens';
-  assert t ? 'crm_edit' and t ? 'catalogue_manage' and jsonb_typeof(t->'perf') = 'boolean', 'old keys kept';
-  assert (select count(*) from jsonb_each(t)) = 12, 'seven ids, three aliases, two extras: ' || t::text;
+  assert (t->>'registry')::boolean and not (t ? 'sales'), 'selling opens registry, answered under its id only';
+  assert not (t->>'inventory')::boolean and not (t ? 'stock') and not (t->>'access')::boolean, 'nothing else opens';
+  assert t ? 'crm_edit' and t ? 'catalogue_manage' and jsonb_typeof(t->'performance') = 'boolean' and not (t ? 'perf'), 'extras kept, no old label';
+  assert (select count(*) from jsonb_each(t)) = 9, 'seven ids, two extras: ' || t::text;
   t := hub_tools('Zz Nothing');
   assert not (select bool_or(value::boolean) from jsonb_each_text(t)), 'every right off: all false';
   t := hub_tools('Zz Wide');
   assert (t->>'crm')::boolean and (t->>'crm_edit')::boolean and (t->>'catalogue_manage')::boolean and (t->>'tasks')::boolean
-     and (t->>'performance')::boolean and (t->>'perf')::boolean and (t->>'access')::boolean and not (t->>'registry')::boolean, 'wide person';
+     and (t->>'performance')::boolean and (t->>'access')::boolean and not (t->>'registry')::boolean, 'wide person';
   assert hub_tools('Zz Gone') is null and hub_tools('Nobody') is null, 'switched off or unknown: null';
 
   -- a row switched off leaves the registry and the answer
