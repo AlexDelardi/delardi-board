@@ -961,7 +961,7 @@ async function shot(page, name, full) {
     await page.fill("#tk-note", "Zz why");
     check("unsaved: the sheet with a note typed: beforeunload is prevented", (await unloadPrevented()) === true);
     await page.focus("#tk-note");
-    for (const [name, how] of [["its Close", () => page.click("#tk-dialog-close")], ["its Cancel", () => page.click("#tk-cancel")], ["its scrim", () => page.mouse.click(10, 10)],
+    for (const [name, how] of [["its Close", () => page.click("#tk-dialog-close")], ["its scrim", () => page.mouse.click(10, 10)],
       ["a tab", () => tap("#tab-year")], ["Lock", () => tap("header.kit-head [data-part=lock]")]]) {
       await how();
       check("unsaved: the sheet: " + name + " asks once", kitQ(await q()));
@@ -971,6 +971,12 @@ async function shot(page, name, full) {
     await page.click("#tk-dialog-close"); await q(); await yes();
     await page.waitForFunction(() => !document.querySelector("#tk-dialog"));
     check("unsaved: the sheet: Leave closes it and sends nothing", callsOf("mark_ticket").length === 0 && (await unloadPrevented()) === false);
+    // Cancel is the explicit discard: with a note typed it closes at once, sends nothing, asks nothing
+    await page.click('#tickets tr[data-id$="01"] .tk-correct'); await page.waitForSelector("#tk-form");
+    await page.fill("#tk-note", "Zz why");
+    await page.click("#tk-cancel"); await page.waitForTimeout(100);
+    check("unsaved: the sheet: Cancel with a note typed closes at once, sends nothing, no question", (await confirms()) === 0 && !(await page.$("#tk-dialog"))
+      && callsOf("mark_ticket").length === 0 && (await unloadPrevented()) === false);
     // Back with the sheet typed in
     await page.click('#tickets tr[data-id$="01"] .tk-correct'); await page.waitForSelector("#tk-form");
     await page.fill("#tk-note", "Zz why"); await page.waitForTimeout(50);

@@ -189,7 +189,7 @@ function openSetTotal() {
     el("p", { class: "hint", text: tr("Every line gets the same discount. The last line takes the rounding, so the total is exactly what you type.") }),
   ], [
     el("button", { type: "button", class: "btn primary", id: "set-total-ok", onclick: apply }, tr("Apply")),
-    el("button", { type: "button", class: "btn", onclick: () => m.leave() }, tr("Cancel")),
+    el("button", { type: "button", class: "btn", onclick: () => m.close() }, tr("Cancel")),
   ], "confirm", () => kitUnsavedAsk(LANG));
   const amount = (v) => String(v).replace(/\s/g, ""), was = amount(input.value);
   setTotalSheet = { dirty: () => m.host.isConnected && amount(input.value) !== was, drop: () => m.close(), leave: () => m.leave() };

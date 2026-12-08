@@ -2111,7 +2111,7 @@ async function shot(page, name) {
     await page.fill("#set-total-in", "47 000 000");
     await page.focus("#set-total-in");
     for (const [name, how] of [["its Close", () => page.click("#set-total-box-close")], ["Escape", () => page.keyboard.press("Escape")],
-      ["its scrim", () => page.mouse.click(10, 10)], ["its Cancel", () => page.click("#set-total-box .modal-foot .btn:not(.primary)")]]) {
+      ["its scrim", () => page.mouse.click(10, 10)]]) {
       await how();
       const i = await q();
       check("unsaved: Set the total: " + name + " asks once, with the kit's question", kitQ(i) && (await confirms()) === 1, JSON.stringify(i));
@@ -2122,6 +2122,12 @@ async function shot(page, name) {
     await page.click("#set-total-box-close"); await q(); await yes(page);
     await page.waitForSelector("#set-total-box", { state: "detached" });
     check("unsaved: Set the total: Leave closes it, the total is as it was", norm(await page.textContent("#total")) === total0 && (await unloadPrevented()) === false && (await page.$$("#lines .line")).length === 2);
+    // Cancel is the explicit discard: with a changed value it closes at once, nothing is applied, nothing is asked
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "47 000 000");
+    await page.click("#set-total-box .modal-foot .btn:not(.primary)"); await page.waitForTimeout(100);
+    check("unsaved: Set the total: Cancel with a changed value closes at once, nothing applied, no question", (await confirms()) === 0 && !(await page.$("#set-total-box"))
+      && norm(await page.textContent("#total")) === total0 && (await unloadPrevented()) === false);
     // the browser's Back with a changed value
     await page.click("#set-total"); await page.waitForSelector("#set-total-in");
     await page.fill("#set-total-in", "47 000 000"); await page.waitForTimeout(50);

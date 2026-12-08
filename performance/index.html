@@ -2382,7 +2382,7 @@ function correctTicket(t) {
   const start = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
   const was = start();
   const m = modal("tk-dialog", tr("Correct ticket {n}", { n: t.ticket_no }), form, [save,
-    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => m.leave(), text: tr("Cancel") })], null, () => kitUnsavedAsk(LANG));
+    el("button", { type: "button", class: "btn", id: "tk-cancel", onclick: () => m.close(), text: tr("Cancel") })], null, () => kitUnsavedAsk(LANG));
   save.setAttribute("form", "tk-form");
   tkSheet = { dirty: () => m.host.isConnected && start() !== was, drop: () => m.close() };
 }
