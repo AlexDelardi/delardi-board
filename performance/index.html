@@ -1490,7 +1490,7 @@ const KIT_UNSAVED_TEXT = {
   en: { title: 'Leave without saving?', body: 'What you typed is not saved.', stay: 'Stay', leave: 'Leave' },
   ru: { title: 'Закрыть без сохранения?', body: 'Введённое не сохранено.', stay: 'Остаться', leave: 'Закрыть' }
 };
-const kitUnsavedState = { fn: null, hooked: false, asking: null, leaving: false, cur: null, prev: null };
+const kitUnsavedState = { fn: null, hooked: false, asking: null, leaving: false, timer: null, field: null };
 
 function kitUnsavedDirty() {
   const f = kitUnsavedState.fn;
@@ -1514,24 +1514,34 @@ function kitUnsavedHook() {
     e.preventDefault();
     e.returnValue = '';
   });
-  document.addEventListener('focusin', e => {
-    if (e.target === st.cur) return;
-    st.prev = st.cur;
-    st.cur = e.target;
-  }, true);
-  document.addEventListener('input', () => { st.leaving = false; }, true);
+  document.addEventListener('focusin', e => { if (kitUnsavedEditable(e.target)) st.field = e.target; }, true);
+  document.addEventListener('input', kitUnsavedStayed, true);
+  window.addEventListener('hashchange', kitUnsavedStayed);
+  window.addEventListener('popstate', kitUnsavedStayed);
+  window.addEventListener('pageshow', kitUnsavedStayed);
+}
+
+function kitUnsavedLeaving() {
+  const st = kitUnsavedState;
+  if (!kitUnsavedDirty()) return;
+  st.leaving = true;
+  clearTimeout(st.timer);
+  st.timer = setTimeout(kitUnsavedStayed, 1000);
+}
+
+function kitUnsavedAsking() {
+  return kitUnsavedState.asking;
 }
 
 function kitUnsaved(fn) {
   kitUnsavedState.fn = typeof fn === 'function' ? fn : null;
-  kitUnsavedState.leaving = false;
+  kitUnsavedStayed();
   if (kitUnsavedState.fn) kitUnsavedHook();
 }
 
 function kitUnsavedField() {
-  const st = kitUnsavedState, a = document.activeElement;
+  const a = document.activeElement, f = kitUnsavedState.field;
   if (kitUnsavedEditable(a)) return null;
-  const f = a && a !== document.body && a === st.cur ? st.prev : st.cur;
   if (!kitUnsavedEditable(f) || !f.isConnected) return null;
   let s = null, e = null;
   try { s = f.selectionStart; e = f.selectionEnd; } catch (err) { }
@@ -1546,7 +1556,7 @@ function kitUnsavedAsk(lang) {
   const back = kitUnsavedField();
   const p = kitConfirm({ title: t.title, body: t.body, ok: t.leave, cancel: t.stay, lang: lang }).then(go => {
     if (st.asking === p) st.asking = null;
-    if (go) { st.leaving = true; return true; }
+    if (go) { kitUnsavedLeaving(); return true; }
     const f = back && back.f;
     if (f && f.isConnected && !f.disabled && f.getClientRects().length) {
       f.focus({ preventScroll: true });
@@ -1559,7 +1569,10 @@ function kitUnsavedAsk(lang) {
 }
 
 function kitUnsavedStayed() {
-  kitUnsavedState.leaving = false;
+  const st = kitUnsavedState;
+  st.leaving = false;
+  clearTimeout(st.timer);
+  st.timer = null;
 }
 
 function kitUnsavedBack(opts) {
@@ -1567,10 +1580,16 @@ function kitUnsavedBack(opts) {
   const lang = () => ((typeof o.lang === 'function' ? o.lang() : o.lang) === 'ru' ? 'ru' : 'en');
   const isGuard = s => !!(s && typeof s === 'object' && s.kitUnsavedGuard);
   let on = true, onGuard = isGuard(history.state), guardHref = onGuard ? location.href : null, held = false;
+  function guard() {
+    try { history.pushState({ kitUnsavedGuard: 1 }, '', location.href); } catch (e) { return false; }
+    onGuard = true;
+    guardHref = location.href;
+    return true;
+  }
   function arm() {
     if (!on || held || !kitUnsavedDirty()) return;
     if (isGuard(history.state)) { onGuard = true; guardHref = location.href; return; }
-    try { history.pushState({ kitUnsavedGuard: 1 }, '', location.href); onGuard = true; guardHref = location.href; } catch (e) { }
+    guard();
   }
   const later = () => { setTimeout(arm, 0); };
   function onPop(e) {
@@ -1578,16 +1597,18 @@ function kitUnsavedBack(opts) {
     if (isGuard(e.state)) { onGuard = true; guardHref = location.href; return; }
     const offGuard = onGuard && location.href === guardHref;
     onGuard = false;
-    if (!offGuard || held) return;
+    if (!offGuard) return;
+    if (held || kitUnsavedState.asking) { guard(); return; }
     if (!kitUnsavedDirty()) { try { history.back(); } catch (err) { } return; }
     held = true;
+    const steps = guard() ? -2 : -1;
     kitUnsavedAsk(lang()).then(go => {
       held = false;
       if (!on) return;
       if (!go) { arm(); return; }
-      kitUnsavedState.leaving = true;
+      kitUnsavedLeaving();
       if (typeof o.onLeave === 'function') { try { o.onLeave(); } catch (err) { } }
-      try { history.back(); } catch (err) { }
+      try { history.go(steps); } catch (err) { }
     });
   }
   window.addEventListener('popstate', onPop);
@@ -1620,7 +1641,7 @@ const KIT_MONTHS = {
   ru: ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
 };
 
-const kitShell = { open: false, opts: null, wrap: null, panel: null, burger: null, lastKey: null, onKey: null, dlg: null, asked: null };
+const kitShell = { open: false, opts: null, wrap: null, panel: null, burger: null, lastKey: null, onKey: null, dlg: null };
 
 function kitShellT(lang) { return KIT_SHELL_TEXT[lang === 'ru' ? 'ru' : 'en']; }
 function kitShellEl(tag, cls, text) {
@@ -1653,18 +1674,21 @@ function kitShellLock(o) {
 }
 function kitShellGo(go, tool) {
   const lang = kitShell.opts && kitShell.opts.lang === 'ru' ? 'ru' : 'en';
+  const open = typeof kitUnsavedAsking === 'function' ? kitUnsavedAsking() : null;
   const ask = typeof kitUnsavedAsk === 'function' ? kitUnsavedAsk(lang) : Promise.resolve(true);
-  if (ask === kitShell.asked) return;
-  kitShell.asked = ask;
+  if (open && ask === open) return;
   ask.then(ok => {
-    if (kitShell.asked === ask) kitShell.asked = null;
     if (!ok) return false;
     if (!tool) return true;
     return Promise.resolve(tool()).then(yes => {
       if (!yes && typeof kitUnsavedStayed === 'function') kitUnsavedStayed();
       return yes;
     });
-  }).then(yes => { if (yes) go(); }, () => {});
+  }).then(yes => {
+    if (!yes) return;
+    if (typeof kitUnsavedLeaving === 'function') kitUnsavedLeaving();
+    go();
+  }, () => {});
 }
 
 function kitShellLangSwitch(o, lang, keyed) {

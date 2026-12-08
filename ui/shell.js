@@ -23,7 +23,7 @@ const KIT_MONTHS = {
 // The menu's state lives here, not in the tool: the tool may redraw its bar at any time (a language change, a timed
 // refresh) and the open panel stays as it is. lastKey: the control last touched in the panel. A tap on a button in iPad
 // Safari does not move focus to it, so document.activeElement alone does not say where the person was.
-const kitShell = { open: false, opts: null, wrap: null, panel: null, burger: null, lastKey: null, onKey: null, dlg: null, asked: null };
+const kitShell = { open: false, opts: null, wrap: null, panel: null, burger: null, lastKey: null, onKey: null, dlg: null };
 
 function kitShellT(lang) { return KIT_SHELL_TEXT[lang === 'ru' ? 'ru' : 'en']; }
 function kitShellEl(tag, cls, text) {
@@ -58,22 +58,25 @@ function kitShellLock(o) {
   kitShellClose(true);
   kitShellGo(() => { if (typeof o.onLock === 'function') o.onLock(); }, typeof o.beforeLeave === 'function' ? () => o.beforeLeave() : null);
 }
-// The unsaved question first, then the tool's: a no from either stays. While the unsaved question is open, a second way
-// out (two fast taps) is the same one and is not asked again.
+// The unsaved question first, then the tool's: a no from either stays. While an unsaved question is open (two fast
+// taps, or one asked by another way out), a second way out is not asked again and does not go: the first one decides.
 function kitShellGo(go, tool) {
   const lang = kitShell.opts && kitShell.opts.lang === 'ru' ? 'ru' : 'en';
+  const open = typeof kitUnsavedAsking === 'function' ? kitUnsavedAsking() : null;
   const ask = typeof kitUnsavedAsk === 'function' ? kitUnsavedAsk(lang) : Promise.resolve(true);
-  if (ask === kitShell.asked) return;
-  kitShell.asked = ask;
+  if (open && ask === open) return;
   ask.then(ok => {
-    if (kitShell.asked === ask) kitShell.asked = null;
     if (!ok) return false;
     if (!tool) return true;
     return Promise.resolve(tool()).then(yes => {
       if (!yes && typeof kitUnsavedStayed === 'function') kitUnsavedStayed();
       return yes;
     });
-  }).then(yes => { if (yes) go(); }, () => {});
+  }).then(yes => {
+    if (!yes) return;
+    if (typeof kitUnsavedLeaving === 'function') kitUnsavedLeaving();
+    go();
+  }, () => {});
 }
 
 // EN / RU: two joined buttons, the current one filled. keyed: inside the menu, where each button has a key.

@@ -4,19 +4,23 @@
 //   switches it off). While it does, closing or reloading the tab shows the browser's own warning.
 // kitUnsavedAsk(lang) → Promise<boolean>: true at once when nothing is unsaved; otherwise the question "Leave without
 //   saving?" (Stay focused, Leave), and its answer. While it is open, a second call gets the same promise. Stay gives the
-//   focus and the caret back to the field typed in last, when the way out had taken them.
+//   focus and the caret back to the last field that had the focus, when the way out had taken them (a tap in the bar or
+//   in the menu).
 // kitUnsavedBack({ lang: () => 'en'|'ru', onLeave }) → { off() }: the browser's Back asks the same question. While
-//   something is unsaved the kit keeps one guard step in the history, at the same address; a Back off it is held and
-//   asked: Stay puts the guard back (address and history as before), Leave calls onLeave() (the tool drops the typing)
-//   and goes back once more, so one Back goes where it would have gone. A guard left over after a save is passed by
-//   itself: a Back off it while nothing is unsaved goes on at once.
+//   something is unsaved the kit keeps one guard step in the history, at the same address; a Back off it is held (the
+//   guard goes back at once) and asked: Stay leaves address and history as before, Leave calls onLeave() (the tool
+//   drops the typing) and goes back past the guard, so one Back goes where it would have gone. Any further Back while a
+//   question is open (this one or another way out's) is held the same way and adds nothing. A guard left over after a
+//   save is passed by itself: a Back off it while nothing is unsaved goes on at once.
+// After Leave the browser's warning stays quiet for that one way out only: until the page moves (hashchange, popstate,
+// pageshow) or for a second, whichever comes first; then it warns again while something is unsaved.
 const KIT_UNSAVED_TEXT = {
   en: { title: 'Leave without saving?', body: 'What you typed is not saved.', stay: 'Stay', leave: 'Leave' },
   ru: { title: 'Закрыть без сохранения?', body: 'Введённое не сохранено.', stay: 'Остаться', leave: 'Закрыть' }
 };
-// fn: the tool's function; asking: the open question's promise; leaving: the person said Leave (the browser's warning
-// stays quiet until they type again or the tool refuses the way out); cur, prev: the last two elements that took focus.
-const kitUnsavedState = { fn: null, hooked: false, asking: null, leaving: false, cur: null, prev: null };
+// fn: the tool's function; asking: the open question's promise; leaving: the person said Leave and the way out is under
+// way (the browser's warning stays quiet), timer: its end; field: the last editable element that took focus.
+const kitUnsavedState = { fn: null, hooked: false, asking: null, leaving: false, timer: null, field: null };
 
 function kitUnsavedDirty() {
   const f = kitUnsavedState.fn;
@@ -40,26 +44,38 @@ function kitUnsavedHook() {
     e.preventDefault();
     e.returnValue = '';
   });
-  document.addEventListener('focusin', e => {
-    if (e.target === st.cur) return;
-    st.prev = st.cur;
-    st.cur = e.target;
-  }, true);
-  document.addEventListener('input', () => { st.leaving = false; }, true);
+  document.addEventListener('focusin', e => { if (kitUnsavedEditable(e.target)) st.field = e.target; }, true);
+  document.addEventListener('input', kitUnsavedStayed, true);
+  window.addEventListener('hashchange', kitUnsavedStayed);
+  window.addEventListener('popstate', kitUnsavedStayed);
+  window.addEventListener('pageshow', kitUnsavedStayed);
+}
+
+// Leave was said and the way out goes now: the browser's warning keeps quiet for it alone.
+function kitUnsavedLeaving() {
+  const st = kitUnsavedState;
+  if (!kitUnsavedDirty()) return;
+  st.leaving = true;
+  clearTimeout(st.timer);
+  st.timer = setTimeout(kitUnsavedStayed, 1000);
+}
+
+// The question open now (its promise), or null.
+function kitUnsavedAsking() {
+  return kitUnsavedState.asking;
 }
 
 function kitUnsaved(fn) {
   kitUnsavedState.fn = typeof fn === 'function' ? fn : null;
-  kitUnsavedState.leaving = false;
+  kitUnsavedStayed();
   if (kitUnsavedState.fn) kitUnsavedHook();
 }
 
-// The field typed in last, when the way out took the focus from it (a click on a link or button moves focus there; a tap
-// in iPad Safari leaves it on the body): Stay gives it back, with its caret.
+// The last field that had the focus, when the way out took it away (a click on a link or button, or the menu, moves focus
+// there; a tap in iPad Safari leaves it on the body): Stay gives it back, with its caret.
 function kitUnsavedField() {
-  const st = kitUnsavedState, a = document.activeElement;
+  const a = document.activeElement, f = kitUnsavedState.field;
   if (kitUnsavedEditable(a)) return null;
-  const f = a && a !== document.body && a === st.cur ? st.prev : st.cur;
   if (!kitUnsavedEditable(f) || !f.isConnected) return null;
   let s = null, e = null;
   try { s = f.selectionStart; e = f.selectionEnd; } catch (err) { /* a field with no caret */ }
@@ -74,7 +90,7 @@ function kitUnsavedAsk(lang) {
   const back = kitUnsavedField();
   const p = kitConfirm({ title: t.title, body: t.body, ok: t.leave, cancel: t.stay, lang: lang }).then(go => {
     if (st.asking === p) st.asking = null;
-    if (go) { st.leaving = true; return true; }
+    if (go) { kitUnsavedLeaving(); return true; }
     const f = back && back.f;
     if (f && f.isConnected && !f.disabled && f.getClientRects().length) {
       f.focus({ preventScroll: true });
@@ -86,10 +102,13 @@ function kitUnsavedAsk(lang) {
   return p;
 }
 
-// A way out of the kit's bar was refused after Leave (the tool's own beforeLeave said no): the typing is still there,
-// so the browser's warning is on again.
+// The way out after Leave is over, or was refused (the tool's own beforeLeave said no): the browser's warning is on again
+// while something is unsaved.
 function kitUnsavedStayed() {
-  kitUnsavedState.leaving = false;
+  const st = kitUnsavedState;
+  st.leaving = false;
+  clearTimeout(st.timer);
+  st.timer = null;
 }
 
 function kitUnsavedBack(opts) {
@@ -98,10 +117,16 @@ function kitUnsavedBack(opts) {
   const isGuard = s => !!(s && typeof s === 'object' && s.kitUnsavedGuard);
   // on: switched on; onGuard: the page is on the guard step, whose address is guardHref; held: a Back is being asked
   let on = true, onGuard = isGuard(history.state), guardHref = onGuard ? location.href : null, held = false;
+  function guard() {
+    try { history.pushState({ kitUnsavedGuard: 1 }, '', location.href); } catch (e) { return false; }
+    onGuard = true;
+    guardHref = location.href;
+    return true;
+  }
   function arm() {
     if (!on || held || !kitUnsavedDirty()) return;
     if (isGuard(history.state)) { onGuard = true; guardHref = location.href; return; }
-    try { history.pushState({ kitUnsavedGuard: 1 }, '', location.href); onGuard = true; guardHref = location.href; } catch (e) { /* no history */ }
+    guard();
   }
   const later = () => { setTimeout(arm, 0); };
   function onPop(e) {
@@ -110,17 +135,20 @@ function kitUnsavedBack(opts) {
     if (isGuard(e.state)) { onGuard = true; guardHref = location.href; return; }
     const offGuard = onGuard && location.href === guardHref;
     onGuard = false;
-    if (!offGuard || held) return;
-    // a Back off the guard: the page is now on the step below it, at the same address
+    if (!offGuard) return;
+    // a Back off the guard: the page is now on the step below it, at the same address. While a question is open (this
+    // one's or another way out's) the Back is only held: the guard goes back, and the open question decides.
+    if (held || kitUnsavedState.asking) { guard(); return; }
     if (!kitUnsavedDirty()) { try { history.back(); } catch (err) { /* nothing before */ } return; }
     held = true;
+    const steps = guard() ? -2 : -1;
     kitUnsavedAsk(lang()).then(go => {
       held = false;
       if (!on) return;
       if (!go) { arm(); return; }
-      kitUnsavedState.leaving = true;
+      kitUnsavedLeaving();
       if (typeof o.onLeave === 'function') { try { o.onLeave(); } catch (err) { /* the tool's own business */ } }
-      try { history.back(); } catch (err) { /* nothing before */ }
+      try { history.go(steps); } catch (err) { /* nothing before */ }
     });
   }
   window.addEventListener('popstate', onPop);

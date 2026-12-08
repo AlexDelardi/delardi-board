@@ -903,8 +903,16 @@ const measure = (page, scope) => page.evaluate((scope) => {
     const plain = await look(false), dark = await look(true);
     check("theme: the page looks the same with board_theme = dark stored as with nothing stored", plain.equals(dark));
     // the page before this change was 571 310 bytes (crm/index.html at ead4d04); since then every page carries the kit's
-    // confirm, undo bar and unsaved-typing question (ui/confirm.js, undo.js, unsaved.js and their CSS): 14 186 bytes
-    check("size: the built page is smaller than before (the kit's shared modules aside)", Buffer.byteLength(BUILT, "utf8") < 571310 + 14186, String(Buffer.byteLength(BUILT, "utf8")));
+    // confirm, undo bar and unsaved-typing question. They are measured out, not counted in: the three scripts as the build
+    // writes them (ui/strip_comments.py) and their CSS rules (.kit-confirm, .kit-change, .kit-undo), so a change to them
+    // never moves this check, and what is left is the CRM's own page
+    const UI_DIR = path.join(__dirname, "..", "..", "..", "ui");
+    const shared = JSON.parse(execFileSync("python3", ["-c", "import json, pathlib, sys\nsys.path.insert(0, sys.argv[1])\nimport strip_comments as s\nprint(json.dumps([s.strip_js(pathlib.Path(sys.argv[1], f).read_text(encoding='utf-8')) for f in ('confirm.js', 'undo.js', 'unsaved.js')]))", UI_DIR], { encoding: "utf8" }));
+    let own = BUILT;
+    const carried = shared.every((m) => own.includes(m));
+    for (const m of shared) own = own.replace(m, "");
+    own = own.split("\n").filter((l) => !/\.kit-(confirm|change|undo)\b/.test(l)).join("\n");
+    check("size: the built page is smaller than before (the kit's shared modules aside)", carried && Buffer.byteLength(own, "utf8") < 571310, { carried, own: Buffer.byteLength(own, "utf8"), page: Buffer.byteLength(BUILT, "utf8") });
   }
   {
     // the CRM's own menu on a phone keeps its views, filters and settings; the list of tools is the kit's now

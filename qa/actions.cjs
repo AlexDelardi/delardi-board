@@ -465,10 +465,10 @@ async function main() {
         ["the wordmark", async () => page.click("header [data-part=brand]"), true, true],
         ["Lock in the bar", async () => page.click("header [data-part=lock]"), true, width > 599],
         ["a switch link in the bar", async () => page.click("header [data-demo=swlink]"), true, width > 599],
-        ["a tool in the menu", async () => { await burgerOpen(page); await page.click("#kit-menu [data-kit-key=\"tool:crm\"]"); }, false, true],
-        ["a section in the menu", async () => { await burgerOpen(page); await page.click("#kit-menu [data-part=sections] a >> nth=1"); }, false, true],
-        ["a switch link in the menu", async () => { await burgerOpen(page); await page.click("#kit-menu [data-demo=swlink]"); }, false, width <= 599],
-        ["Lock in the menu", async () => { await burgerOpen(page); await page.click("#kit-menu [data-part=lock]"); }, false, true],
+        ["a tool in the menu", async () => { await burgerOpen(page); await page.click("#kit-menu [data-kit-key=\"tool:crm\"]"); }, true, true],
+        ["a section in the menu", async () => { await burgerOpen(page); await page.click("#kit-menu [data-part=sections] a >> nth=1"); }, true, true],
+        ["a switch link in the menu", async () => { await burgerOpen(page); await page.click("#kit-menu [data-demo=swlink]"); }, true, width <= 599],
+        ["Lock in the menu", async () => { await burgerOpen(page); await page.click("#kit-menu [data-part=lock]"); }, true, true],
         ["the sheet's Close", async () => page.click("#sheet-close"), true, true]
       ];
       for (const [name, go, focusBack, shown] of ways) {
@@ -565,6 +565,13 @@ async function main() {
       await page.click(".kit-dlg [data-kit-ok]");
       await page.waitForTimeout(80);
       check(tag + ": Leave on Lock locks", (await page.evaluate(() => window.demo.locks)) === 1);
+      // the Leave covered only that way out: the text is still there, so closing the tab warns again
+      await page.waitForTimeout(1200);
+      check(tag + ": after Leave on Lock, with the text still there, beforeunload is prevented again", (await noteState(page)).value === "Zz typed" && (await unloadPrevented(page)) === true);
+      dialogsSeen.length = 0;
+      await page.close({ runBeforeUnload: true });
+      await new Promise((r) => setTimeout(r, 300));
+      check(tag + ": ... and closing the tab shows the browser's warning", dialogsSeen.join() === "beforeunload", dialogsSeen);
       await ctx.close();
     }
     // the browser's own warning while typing, and none after a save
@@ -637,6 +644,78 @@ async function main() {
       await page.waitForURL(FROM).catch(() => {});
       await page.waitForTimeout(100);
       check(tag + ": after a save one Back goes", page.url() === FROM, page.url());
+      await ctx.close();
+    }
+    // two quick Backs while the question is open: both are held; Stay keeps the address and the history, Leave goes back
+    // once from where the person was. Before the page: another document, or the same page without the section.
+    for (const [lang, hash] of [["en", false], ["ru", false], ["en", true], ["ru", true]]) {
+      const tag = "back twice " + lang + (hash ? " (a section)" : "");
+      const FROM = PAGE + "?from=1", HOME = PAGE + "?lang=" + lang;
+      const { ctx, page, errors } = await open(browser, "lang=" + lang, { width: 390 });
+      const seen = [];
+      page.on("dialog", (d) => { seen.push(d.type()); d.dismiss().catch(() => {}); });
+      await page.goto(FROM);
+      await page.goto(HOME);
+      await page.waitForSelector("#open-plain");
+      if (hash) {
+        await page.click("header [data-part=burger]");
+        await page.click("#kit-menu [data-part=sections] a >> nth=1");
+        await page.waitForFunction(() => location.hash === "#/archive");
+      }
+      await countAsks(page);
+      await typeNote(page, "Zz typed");
+      await page.waitForTimeout(50);
+      const h0 = await page.evaluate(() => ({ url: location.href, len: history.length }));
+      const twice = async () => {
+        await page.goBack({ timeout: 3000 }).catch(() => {});
+        await page.goBack({ timeout: 3000 }).catch(() => {});
+        await page.waitForTimeout(200);
+      };
+      await twice();
+      const s0 = await page.evaluate(() => (window.demo ? { url: location.href, len: history.length, dlg: document.querySelectorAll(".kit-dlg-wrap").length, value: document.getElementById("note").value } : null));
+      check(tag + ": two Backs give one question, and the address is held", s0 && (await asked(page)) === 1 && s0.dlg === 1 && s0.url === h0.url && s0.value === "Zz typed" && seen.length === 0, { s0, h0, seen });
+      if (!s0) { await ctx.close(); continue; }
+      await page.click(".kit-dlg [data-kit-cancel]");
+      await page.waitForTimeout(150);
+      const h1 = await page.evaluate(() => ({ url: location.href, len: history.length }));
+      const st = await noteState(page);
+      check(tag + ": Stay keeps the address and the history length", h1.url === h0.url && h1.len === h0.len, { h0, h1 });
+      check(tag + ": Stay keeps the text, the caret and the focus", st.value === "Zz typed" && st.focus && st.caret === 3, st);
+      await twice();
+      check(tag + ": two Backs again: one question", (await asked(page)) === 2 && (await page.evaluate(() => document.querySelectorAll(".kit-dlg-wrap").length)) === 1);
+      await page.waitForTimeout(300);
+      await page.click(".kit-dlg [data-kit-ok]");
+      const want = hash ? HOME : FROM;
+      await page.waitForURL(want).catch(() => {});
+      await page.waitForTimeout(300);
+      check(tag + ": Leave goes back once from where the person was, with no browser warning", page.url() === want && seen.length === 0, { url: page.url(), want, seen });
+      check(tag + ": no page errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+    // a Back while the bar's question (Lock) is open: held, and only that way out goes on Leave
+    for (const answer of ["stay", "leave"]) {
+      const tag = "back during Lock's question (" + answer + ")";
+      const { ctx, page, errors } = await open(browser, "lang=en", { width: 1280 });
+      await page.goto(PAGE + "?from=1");
+      await page.goto(PAGE + "?lang=en");
+      await page.waitForSelector("#open-plain");
+      await countAsks(page);
+      await typeNote(page, "Zz typed");
+      await page.waitForTimeout(50);
+      const h0 = await page.evaluate(() => ({ url: location.href, len: history.length }));
+      await page.click("header [data-part=lock]");
+      await page.waitForTimeout(50);
+      await page.goBack({ timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(150);
+      const s0 = await page.evaluate(() => ({ url: location.href, dlg: document.querySelectorAll(".kit-dlg-wrap").length }));
+      check(tag + ": one question, the address is held", (await asked(page)) === 1 && s0.dlg === 1 && s0.url === h0.url, s0);
+      await page.waitForTimeout(300);
+      await page.click(".kit-dlg " + (answer === "stay" ? "[data-kit-cancel]" : "[data-kit-ok]"));
+      await page.waitForTimeout(400);
+      const d = await page.evaluate(() => (window.demo ? { url: location.href, len: history.length, locks: window.demo.locks, backLeaves: window.demo.backLeaves, value: document.getElementById("note").value } : { url: location.href }));
+      const ok = answer === "stay" ? d.locks === 0 : d.locks === 1;
+      check(tag + ": " + (answer === "stay" ? "nothing happens" : "Lock locks, and the Back adds no navigation of its own") + "; address and history as before", ok && d.backLeaves === 0 && d.url === h0.url && d.len === h0.len && d.value === "Zz typed", { d, h0 });
+      check(tag + ": no page errors", errors.length === 0, errors);
       await ctx.close();
     }
     // a section left with Leave, then Back: no question for text already dropped, and Back walks the sections
