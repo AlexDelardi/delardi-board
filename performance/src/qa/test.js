@@ -863,6 +863,9 @@ async function shot(page, name, full) {
     await ctx.close();
   });
 
+  // The tool's own confirm box (it had no caller) is gone: a yes / no question would be the kit's kitConfirm.
+  check("kit confirm: the built page has no confirm box of its own", !BUILT.includes("confirm-dialog") && !BUILT.includes("function confirmBox") && BUILT.includes("function kitConfirm("));
+
   await browser.close();
   console.log(results.join("\n"));
   console.log("\n" + pass + " passed, " + fail + " failed");
