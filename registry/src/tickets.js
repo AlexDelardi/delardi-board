@@ -61,14 +61,13 @@ Object.assign(RU, {
     "Изделия вернутся в наличие, а покупка будет убрана из карточки клиента.",
   "A test sale: nothing real changes.": "Тестовая продажа: ничего настоящего не меняется.",
   "Reason: {r}": "Причина: {r}",
-  "Back in stock": "Вернутся в наличие",
+  "Back in stock": "Возврат в наличие",
   "{no} voided.": "{no} аннулирован.",
   "Cancel the fiscal receipt in Era as well.": "Отмените также фискальный чек в Era.",
   "No ticket with that reference.": "Чека с таким номером нет.",
   "seller": "продавец",
 });
 PL.ticket = { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] };
-PL.piece = { en: ["piece", "pieces"], ru: ["изделие", "изделия", "изделий"] };
 const SOURCE_LABEL = { colibri: "Colibri", delardi: "This till", training: "Training" };
 const ours = (t) => t.source === "delardi" || t.source === "training";
 const tkToday = (back) => new Date(Date.now() + 5 * 3600e3 - (back || 0) * 86400e3).toISOString().slice(0, 10);   // Tashkent

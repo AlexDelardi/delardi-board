@@ -182,7 +182,7 @@ async function shot(page, name, full) {
     check("switch off: asks first, in plain words", /Switch Nina New off\?/.test(await page.textContent(CF)) && /signed out at once/.test(await page.textContent(CF)));
     const so = await cfInfo(page);
     check("switch off: the kit's confirm, Switch off on a danger button, Cancel focused", so.n === 1 && so.title === "Switch Nina New off?" && so.ok === "Switch off" && so.danger && so.cancel === "Cancel" && so.focus, so);
-    check("switch off: the list of changes: her state, switched on → switched off", rowsAre(so, [["Nina New", "switched on", "switched off"]]), so.rows);
+    check("switch off: the list of changes: her state, switched on → switched off", rowsAre(so, [["Access", "switched on", "switched off"]]), so.rows);
     await no(page);
     check("switch off: No leaves her on", person("Nina New").active && !!(await page.$("#person-panel")));
     await page.click("#panel-switch"); await yes(page);
@@ -193,7 +193,7 @@ async function shot(page, name, full) {
     await page.click("#panel-switch");
     const sn = await cfInfo(page);
     check("switch on: the kit's confirm, same words, Switch on on a primary button, the list switched off → switched on", sn.title === "Switch Nina New on?" && sn.ok === "Switch on" && sn.primary && !sn.danger && sn.focus &&
-      sn.text.includes("They can sign in again with their passcode and the rights they had.") && rowsAre(sn, [["Nina New", "switched off", "switched on"]]), sn);
+      sn.text.includes("They can sign in again with their passcode and the rights they had.") && rowsAre(sn, [["Access", "switched off", "switched on"]]), sn);
     await no(page);
     check("switch on: Cancel leaves her off", !person("Nina New").active && !!(await page.$("#person-panel")));
     await page.click("#panel-switch"); await yes(page);
@@ -502,7 +502,7 @@ async function shot(page, name, full) {
     check("devices forget: Cancel sends nothing and the row stays", callsOf("device_forget").length === f0 && !!(await page.$(row(11))));
     await page.click(row(12) + " .dev-forget");
     await page.waitForSelector(CF);
-    check("devices forget: a device with a name is named by it, as text", (await page.textContent(".kit-confirm .kit-dlg-title")) === "Forget <img src=x onerror=window.__xss=1> (#12)?" && (await page.$$("#confirm-dialog img")).length === 0);
+    check("devices forget: a device with a name is named by it, as text", (await page.textContent(".kit-confirm .kit-dlg-title")) === "Forget <img src=x onerror=window.__xss=1> (#12)?" && (await page.$$(CF + " img")).length === 0);
     await yes(page);
     await page.waitForFunction(() => !document.querySelector('#devices tr[data-id="12"]'));
     check("devices forget: Yes sends the id and the list is read again", callsOf("device_forget").slice(-1)[0].id === 12 && !mock.devices.some((d) => d.id === 12));

@@ -897,7 +897,7 @@ async function switchPerson() {
   const p = P.person, off = p.active;
   const yes = await kitConfirm({ title: tr(off ? "Switch {name} off?" : "Switch {name} on?", { name: p.name }),
     body: tr(off ? "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes." : "They can sign in again with their passcode and the rights they had."),
-    changes: [{ label: p.name, was: tr(off ? "switched on" : "switched off"), becomes: tr(off ? "switched off" : "switched on") }],
+    changes: [{ label: tr("Access"), was: tr(off ? "switched on" : "switched off"), becomes: tr(off ? "switched off" : "switched on") }],
     ok: tr(off ? "Switch off" : "Switch on"), danger: off, lang: LANG });
   if (!yes || S.panel !== P) return;
   try {
