@@ -77,7 +77,7 @@ async function setup(browser, viewport, opts = {}) {
     if (opts.hub && u === HUB_API) {                 // the home page's sign-in API: this person may open the till
       const b = JSON.parse(r.request().postData() || "{}"); hubCalls.push(b);
       if (b.action === "touch" && opts.touchStatus) return r.fulfill({ status: opts.touchStatus, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ error: "That session is not valid." }) });
-      return r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ ok: true, name: "x", expires_at: new Date(Date.now() + 3600e3).toISOString(), tools: { sales: true } }) });
+      return r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ ok: true, name: "x", expires_at: new Date(Date.now() + 3600e3).toISOString(), tools: { registry: true } }) });
     }
     if (opts.hub && u.startsWith(ROOT) && !u.startsWith(PAGE_URL)) return r.fulfill({ status: 200, contentType: "text/html", body: "<!DOCTYPE html><title>home</title>" });
     if (u.startsWith(PHOTOS)) {                       // a design's photo: one file is missing
@@ -99,7 +99,7 @@ const HUB_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api";
 const hubCalls = [];
 function hubSession() {
   const d = mock.signIn("demo");
-  return JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, tools: { sales: true } });
+  return JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, tools: { registry: true } });
 }
 // The till's session for this passcode's person, and the CRM session the home page's sign-in hands over with it
 // (none for a login without CRM rights), as sessionStorage entries.
