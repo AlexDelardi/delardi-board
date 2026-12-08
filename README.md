@@ -42,6 +42,10 @@ runs with one command, `qa/run-all.sh` (see "Running the checks" below).
 
 The address is deliberately not published here.
 
+## Actions: confirm, undo, unsaved typing
+
+Every tool answers an action the same way, through the shared kit (`ui/README.md`). An action that is hard to take back (for example a void or a sensitive right) asks first: a title that names it, the old and new values where the tool knows them, a button that carries the verb, and Cancel with the focus. An action that is done at once and has a true reverse is done, and a bar at the bottom offers Undo for 15 seconds. Everything else just happens. Typing that is not saved asks "Leave without saving?" before any way out (the wordmark, the menu, the tabs, Lock, closing a sheet, the browser's Back). The tool decides which kind of action is which; the kit draws the question and keeps the rules (focus, Escape, a double tap, lock).
+
 ## Sign-in
 
 People sign in once, on the home page; no tool asks for a passcode of its own. Sign-in lives in the home service (`hub-api`) only. The session rule (8 hours, ending after 30 idle minutes) lives in the database function `ses_check`, and the wrong-try rule in `ses_gate` and `ses_record`. Every service that has sessions carries one identical "shared sign-in block" (marked BEGIN and END in its source) that asks `ses_check`; `qa/api-session.cjs` checks that the copies match. How it goes live: `db/README.md`.
