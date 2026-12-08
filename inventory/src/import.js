@@ -385,8 +385,8 @@ async function importCheckPending() {
 // A row loaded by mistake (a test row, a wrong serial) never finds its piece: it can be taken off the waiting list.
 async function importRemoveWaiting(row) {
   const im = S.imp;
-  const ok = await confirmBox({ title: tr("Remove the waiting row for {s}?", { s: [row.brand, row.serial].filter((x) => !blank(x)).join(" ") }),
-    body: tr("The row from {f} will not be applied when the piece arrives. Nothing in stock changes.", { f: row.file_name || "—" }), ok: tr("Remove"), cancel: tr("Cancel") });
+  const ok = await kitConfirm({ title: tr("Remove the waiting row for {s}?", { s: [row.brand, row.serial].filter((x) => !blank(x)).join(" ") }),
+    body: tr("The row from {f} will not be applied when the piece arrives. Nothing in stock changes.", { f: row.file_name || "—" }), ok: tr("Remove"), cancel: tr("Cancel"), lang: LANG });
   if (!ok || S.imp !== im || S.locked) return;
   try {
     const r = await api("import_remove", { brand_key: row.brand_key, serial_key: row.serial_key });

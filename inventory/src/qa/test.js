@@ -20,6 +20,23 @@ function check(name, ok, detail) {
   results.push((ok ? "PASS " : "FAIL ") + name + (detail !== undefined && !ok ? "  → " + detail : ""));
 }
 const norm = (s) => String(s || "").replace(/[\s  ]+/g, " ").trim();
+// The kit's confirm (ui/confirm.js): the box is .kit-confirm, Cancel [data-kit-cancel], the confirming button [data-kit-ok].
+// The confirming button ignores a click for its first 300 ms (a double tap does nothing), so a yes waits past that.
+const CF = ".kit-confirm";
+async function yes(page) { await page.waitForSelector(CF + " [data-kit-ok]"); await page.waitForTimeout(350); await page.click(CF + " [data-kit-ok]"); }
+async function no(page) { await page.waitForSelector(CF + " [data-kit-cancel]"); await page.click(CF + " [data-kit-cancel]"); await page.waitForSelector(CF, { state: "detached" }); }
+// What the open confirm says and how: its title, text, buttons, focus and its list of changes ([label, was, becomes]).
+async function cfInfo(page) {
+  await page.waitForSelector(CF);
+  return page.evaluate(() => {
+    const d = document.querySelector(".kit-confirm"), ok = d.querySelector("[data-kit-ok]"), c = d.querySelector("[data-kit-cancel]");
+    const t = (n) => (n ? n.textContent : "").replace(/\s+/g, " ").trim();
+    return { n: document.querySelectorAll(".kit-confirm").length, title: t(d.querySelector(".kit-dlg-title")), text: t(d), ok: t(ok), cancel: t(c),
+      danger: ok.classList.contains("danger"), primary: ok.classList.contains("primary"), focus: document.activeElement === c,
+      rows: [...d.querySelectorAll(".kit-change")].map((r) => [t(r.querySelector(".kit-change-lbl")), t(r.querySelector(".kit-change-was")), t(r.querySelector(".kit-change-new"))]) };
+  });
+}
+const rowsAre = (i, rows) => JSON.stringify(i.rows) === JSON.stringify(rows);
 const money = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 
 // The recorder of calls to kitHubGate: the test fails loudly if the line it hooks was reworded (else it would test nothing).
@@ -556,7 +573,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       "in_stock:tag act:In stock", "reserved:tag line:Reserved", "booked_out:tag line:Booked out", "in_transit:tag info:In transit",
       "damaged:tag alert:Damaged", "not_received:tag alert:Not received", "sold:tag done:Sold"].join(), tags.join());
     check("hooks: openPiece, renderList, S are globals", await page.evaluate(() => typeof openPiece === "function" &&
-      typeof renderList === "function" && typeof S === "object" && typeof api === "function" && typeof confirmBox === "function" && typeof modal === "function"));
+      typeof renderList === "function" && typeof S === "object" && typeof api === "function" && typeof kitConfirm === "function" && typeof modal === "function"));
     check("hooks: S.rights from the session", await page.evaluate(() => S.rights.view && S.rights.manage && S.rights.crm));
     check("hooks: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -931,13 +948,16 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("waiting: Check now with nothing arrived says none is in stock yet", (await page.textContent("#imp-done")).trim() === "Checked: none of the waiting pieces is in stock yet." && (await page.$$("#imp-waiting-rows tbody tr")).length === 1);
     // a row loaded by mistake can be removed
     await page.click("#imp-waiting-rows .imp-remove");
-    await page.waitForSelector("#confirm-ok");
-    check("waiting: Remove asks first and names the piece", (await page.textContent("#confirm-dialog")).includes(String(pend.colibri["Серийный номер"])));
-    await page.click("#confirm-cancel");
+    await page.waitForSelector(CF + " [data-kit-ok]");
+    check("waiting: Remove asks first and names the piece", (await page.textContent(CF)).includes(String(pend.colibri["Серийный номер"])));
+    const wi = await cfInfo(page);
+    check("waiting: the kit's confirm, Remove on a primary button as before, Cancel focused", /^Remove the waiting row for /.test(wi.title) && wi.ok === "Remove" && wi.primary && wi.focus &&
+      /will not be applied when the piece arrives\. Nothing in stock changes\./.test(wi.text), JSON.stringify(wi));
+    await no(page);
     check("waiting: Cancel removes nothing", mock.calls.filter((c) => c.action === "import_remove").length === 0 && (await page.$$("#imp-waiting-rows tbody tr")).length === 1);
     await page.click("#imp-waiting-rows .imp-remove");
-    await page.waitForSelector("#confirm-ok");
-    await page.click("#confirm-ok");
+    await page.waitForSelector(CF + " [data-kit-ok]");
+    await yes(page);
     await page.waitForFunction(() => !document.querySelector("#imp-waiting"));
     const rm = mock.calls.filter((c) => c.action === "import_remove").pop();
     check("waiting: Remove sends the row's keys and the block goes", rm && typeof rm.brand_key === "string" && rm.serial_key === String(pend.colibri["Серийный номер"]).toUpperCase()
@@ -1067,7 +1087,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const n0 = setCalls().length;
     await page.click("#pf-submit");
     check("book out: an empty note is refused on the page", /Write who has it and why\./.test(await page.textContent("#pf-err")) &&
-      !(await page.$("#confirm-dialog")) && setCalls().length === n0);
+      !(await page.$(CF)) && setCalls().length === n0);
     check("book out: the note field is marked invalid", await page.$eval("#pf-note", (n) => n.getAttribute("aria-invalid")) === "true");
     await page.click("#pf-cancel");
     check("form: Cancel closes the form, the panel stays", !(await page.$("#pc-form")) && !!(await page.$("#piece-panel")));
@@ -1083,13 +1103,16 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.fill("#pf-client", "DLD-9001");
     await page.fill("#pf-until", "2026-12-24");
     await page.click("#pf-submit");
-    await page.waitForSelector("#confirm-dialog");
-    check("reserve: a confirm names the piece", norm(await page.textContent("#confirm-dialog h3")) === "Reserve " + piece.serial + "?", norm(await page.textContent("#confirm-dialog h3")));
-    await page.click("#confirm-cancel");
+    const ri = await cfInfo(page);
+    check("reserve: the kit's confirm, Reserve on a primary button, Cancel focused, client and until as lines", ri.n === 1 && ri.ok === "Reserve" && ri.primary && !ri.danger && ri.cancel === "Cancel" && ri.focus &&
+      ri.text.includes("Client: DLD-9001") && ri.text.includes("Until: 24 Dec 2026"), JSON.stringify(ri));
+    check("reserve: the list of changes: the serial, the status In stock → Reserved", rowsAre(ri, [["Serial number", "", piece.serial], ["Status", "In stock", "Reserved"]]), JSON.stringify(ri.rows));
+    check("reserve: a confirm names the piece", norm(await page.textContent(".kit-confirm .kit-dlg-title")) === "Reserve " + piece.serial + "?", norm(await page.textContent(".kit-confirm .kit-dlg-title")));
+    await no(page);
     check("reserve: No in the confirm sends nothing and keeps the form", setCalls().length === n0 && !!(await page.$("#pc-form")));
     await page.click("#pf-submit");
-    await page.waitForSelector("#confirm-dialog");
-    await page.click("#confirm-ok");
+    await page.waitForSelector(CF);
+    await yes(page);
     await page.waitForFunction(() => !document.querySelector("#pc-form") && /Reserved/.test(document.querySelector("#piece-panel .pc-state .tag").textContent));
     const sc = setCalls().pop();
     check("reserve: set_state carries state, client and until", sc.state === "reserved" && sc.client_id === "DLD-9001" && sc.until === "2026-12-24" && sc.piece_id === piece.piece_id, JSON.stringify(sc));
@@ -1107,37 +1130,37 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("back in stock: the form has an optional note only", !(await page.$("#pf-client")) && !!(await page.$("#pf-note")));
     await page.fill("#pf-note", "Client declined");
     await page.click("#pf-submit");
-    await page.waitForSelector("#confirm-dialog");
-    check("back in stock: confirm names the piece", /ZZ\.00\.\d+/.test(norm(await page.textContent("#confirm-dialog h3"))) && norm(await page.textContent("#confirm-dialog h3")).includes(piece.serial));
-    await page.click("#confirm-ok");
+    await page.waitForSelector(CF);
+    check("back in stock: confirm names the piece", /ZZ\.00\.\d+/.test(norm(await page.textContent(".kit-confirm .kit-dlg-title"))) && norm(await page.textContent(".kit-confirm .kit-dlg-title")).includes(piece.serial));
+    await yes(page);
     await page.waitForFunction(() => /In stock/.test(document.querySelector("#piece-panel .pc-state .tag").textContent) && !document.querySelector("#pc-form"));
     check("back in stock: the panel is In stock again, the note went along", setCalls().pop().note === "Client declined" && (await actionLabels(page)).join() === "Reserve,Book out,Damaged");
     // Book out with a note, no client, no date
     await page.click('#pc-actions button[data-act="booked_out"]');
     await page.fill("#pf-note", "Showing to Invented Client Two");
     await page.click("#pf-submit");
-    await page.click("#confirm-ok");
+    await yes(page);
     await page.waitForFunction(() => /Booked out/.test(document.querySelector("#piece-panel .pc-state .tag").textContent));
     const bc = setCalls().pop();
     check("book out: client and until are empty, the note is sent", bc.state === "booked_out" && !bc.client_id && !bc.until && bc.note === "Showing to Invented Client Two", JSON.stringify(bc));
     // 409: an unknown client from the database
     await page.click('#pc-actions button[data-act="in_stock"]');
-    await page.click("#pf-submit"); await page.click("#confirm-ok");
+    await page.click("#pf-submit"); await yes(page);
     await page.waitForFunction(() => /In stock/.test(document.querySelector("#piece-panel .pc-state .tag").textContent));
     await page.click('#pc-actions button[data-act="reserved"]');
     await page.fill("#pf-client", "DLD-9999");
-    await page.click("#pf-submit"); await page.click("#confirm-ok");
+    await page.click("#pf-submit"); await yes(page);
     await page.waitForFunction(() => document.querySelector("#pf-err") && !document.querySelector("#pf-err").hidden && document.querySelector("#pf-err").textContent);
     check("409: the database sentence is shown in the form, verbatim", norm(await page.textContent("#pf-err")) === "No client with that reference.", norm(await page.textContent("#pf-err")));
     check("409 RU: «Клиента с таким номером нет.»", await page.evaluate(() => RU["No client with that reference."] === "Клиента с таким номером нет."));
     check("409: the piece stays In stock after the refusal", mock.pieces.find((p) => p.piece_id === piece.piece_id).state === "in_stock");
     // a lower-case reference that exists is accepted and stored upper-case
     await page.fill("#pf-client", "dld-9001");
-    await page.click("#pf-submit"); await page.click("#confirm-ok");
+    await page.click("#pf-submit"); await yes(page);
     await page.waitForFunction(() => /Reserved/.test(document.querySelector("#piece-panel .pc-state .tag").textContent) && !document.querySelector("#pc-form"));
     check("lower-case client: accepted, stored upper-case", mock.pieces.find((p) => p.piece_id === piece.piece_id).hold_client_id === "DLD-9001", String(mock.pieces.find((p) => p.piece_id === piece.piece_id).hold_client_id));
     await page.click('#pc-actions button[data-act="in_stock"]');
-    await page.click("#pf-submit"); await page.click("#confirm-ok");
+    await page.click("#pf-submit"); await yes(page);
     await page.waitForFunction(() => /In stock/.test(document.querySelector("#piece-panel .pc-state .tag").textContent) && !document.querySelector("#pc-form"));
     // 409: the piece was sold meanwhile
     const other = mock.pieces.filter((p) => p.state === "in_stock" && onPage1(p) && p.piece_id !== piece.piece_id)[0];
@@ -1145,7 +1168,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click('#pc-actions button[data-act="damaged"]');
     await page.fill("#pf-note", "Scratch on the case");
     mock.sellNow(other.piece_id);
-    await page.click("#pf-submit"); await page.click("#confirm-ok");
+    await page.click("#pf-submit"); await yes(page);
     await page.waitForFunction(() => /Sold/.test(document.querySelector("#piece-panel .pc-state .tag").textContent));
     check("409: the piece is reloaded and shows Sold, no change buttons", (await actionLabels(page)).length === 0 && !(await page.$("#pc-form")));
     check("409: the refusal sentence is on screen in the notice", norm(await page.textContent("#pc-notice")) === "state sold → damaged is not allowed", norm(await page.textContent("#pc-notice")));
@@ -1162,7 +1185,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await openId(page, piece.piece_id);
     await page.click('#pc-actions button[data-act="reserved"]');
     mock.setRight("demo", "manage", false);               // the right is taken away meanwhile
-    await page.click("#pf-submit"); await page.click("#confirm-ok");
+    await page.click("#pf-submit"); await yes(page);
     await page.waitForFunction(() => document.querySelector("#pf-err") && document.querySelector("#pf-err").textContent);
     check("403: the sentence is shown in the form", /Your account cannot change stock\./.test(await page.textContent("#pf-err")));
     check("403: no script errors", errors.length === 0, errors.join(" | "));
@@ -1181,7 +1204,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       mock.delay.set_state = 600;
       const n = setCalls().length;
       await page.click("#pf-submit");
-      await page.waitForSelector("#confirm-dialog");
+      await page.waitForSelector(CF);
       return n;
     };
     // two quick submits: one confirm, one request
@@ -1190,10 +1213,10 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     mock.delay.set_state = 600;
     const n0 = setCalls().length;
     await page.evaluate(() => { const b = document.querySelector("#pf-submit"); b.click(); b.click(); });
-    await page.waitForSelector("#confirm-dialog");
-    check("submit: a second submit while the confirm is open opens no second confirm", (await page.$$("#confirm-dialog")).length === 1);
+    await page.waitForSelector(CF);
+    check("submit: a second submit while the confirm is open opens no second confirm", (await page.$$(CF)).length === 1);
     const before = { in_stock: await cardN("in_stock"), reserved: await cardN("reserved") };
-    await page.click("#confirm-ok");
+    await yes(page);
     await waitSent(n0);
     check("submit: two quick submits send one set_state", setCalls().length === n0 + 1);
     // closing in flight is ignored
@@ -1210,7 +1233,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click("#piece-close");
     const b2 = { in_stock: await cardN("in_stock"), reserved: await cardN("reserved") };
     const n1 = await startReserve(pcs[1]);
-    await page.click("#confirm-ok");
+    await yes(page);
     await waitSent(n1);
     await page.evaluate(() => closePiece());
     await page.evaluate(() => { document.querySelector("#toast").textContent = ""; });
@@ -1249,8 +1272,8 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click('#pc-actions button[data-act="reserved"]');
     mock.delay.set_state = 1500;
     await page.click("#pf-submit");
-    await page.waitForSelector("#confirm-dialog");
-    await page.click("#confirm-ok");
+    await page.waitForSelector(CF);
+    await yes(page);
     await page.waitForFunction(() => /The server did not answer/.test((document.querySelector("#pf-err") || {}).textContent || ""), null, { timeout: 1200 });
     const busyErr = norm(await page.textContent("#pf-err"));
     const submitFree = await page.$eval("#pf-submit", (n) => !n.disabled);
@@ -1286,6 +1309,18 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await handedOver(page);
     check("lock: the panel and its form are gone", !(await page.$("#piece-panel")) && !(await page.$("#pc-form")) && !(await page.$(".panel-wrap")));
     check("lock: #app is inert", await page.evaluate(() => document.querySelector("#app").inert === true && !S.pieceId));
+    // lock while a confirm is open: it goes as Cancel, nothing is sent
+    await login(page);
+    await settled(page);
+    await openId(page, pieceOf("in_stock").piece_id);
+    await page.click('#pc-actions button[data-act="reserved"]');
+    const sentBefore = setCalls().length;
+    await page.click("#pf-submit");
+    await page.waitForSelector(CF);
+    await page.evaluate(() => lockNow());
+    await handedOver(page);
+    await page.waitForTimeout(400);
+    check("lock: an open confirm is closed as Cancel and nothing is sent", !(await page.$(CF)) && setCalls().length === sentBefore && await page.evaluate(() => S.locked));
     // a late answer after lock draws nothing
     await login(page);
     await settled(page);
@@ -1301,12 +1336,12 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     mock.delay.set_state = 600;
     const sent = setCalls().length;
     await page.click("#pf-submit");
-    await page.click("#confirm-ok");
+    await yes(page);
     for (let k = 0; k < 40 && setCalls().length === sent; k++) await page.waitForTimeout(50);
     check("lock: the set_state request was sent", setCalls().length === sent + 1);
     await page.evaluate(() => lockNow());
     await page.waitForTimeout(900);
-    check("lock: a late set_state answer draws nothing (no panel, no toast, no list)", !(await page.$(".panel-wrap")) && !(await page.$("#confirm-dialog")) &&
+    check("lock: a late set_state answer draws nothing (no panel, no toast, no list)", !(await page.$(".panel-wrap")) && !(await page.$(CF)) &&
       !/Reserved/.test(await page.textContent("#toast")) && await page.evaluate(() => S.locked && S.list === null && S.pc === null && document.querySelector("#app").inert));
     delete mock.delay.set_state;
     check("lock: no script errors", errors.length === 0, errors.join(" | "));
@@ -1351,9 +1386,12 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click('#pc-actions button[data-act="reserved"]');
     await page.fill("#pf-client", "DLD-9001");
     await page.click("#pf-submit");
-    await page.waitForSelector("#confirm-dialog");
-    check("RU: the confirm", norm(await page.textContent("#confirm-dialog h3")) === "Резервировать " + ins.serial + "?", norm(await page.textContent("#confirm-dialog h3")));
-    await page.click("#confirm-cancel");
+    await page.waitForSelector(CF);
+    check("RU: the confirm", norm(await page.textContent(".kit-confirm .kit-dlg-title")) === "Резервировать " + ins.serial + "?", norm(await page.textContent(".kit-confirm .kit-dlg-title")));
+    const rui = await cfInfo(page);
+    check("RU: the confirm's verb, Отмена and the list of changes in Russian", rui.ok === "Резервировать" && rui.cancel === "Отмена" &&
+      rowsAre(rui, [["Серийный номер", "", ins.serial], ["Статус", "В наличии", "Резерв"]]), JSON.stringify(rui));
+    await no(page);
     await page.click("#pf-cancel");
     await page.click('#pc-actions button[data-act="booked_out"]');
     await page.click("#pf-submit");
@@ -1441,9 +1479,15 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click('#rv-rows tr.rrow[data-review="2"] button[data-answer="damaged"]');
     await page.fill("#rv-note", "Clasp found bent");
     await page.click("#rv-confirm");
-    await page.waitForSelector("#confirm-dialog");
-    check("review: Confirm asks \"Close this review?\"", /Close this review\?/.test(await page.textContent("#confirm-dialog")));
-    await page.click("#confirm-ok");
+    await page.waitForSelector(CF);
+    check("review: Confirm asks \"Close this review?\"", /Close this review\?/.test(await page.textContent(CF)));
+    const rvi = await cfInfo(page);
+    check("review: the kit's confirm, same lines, Confirm on a primary button, Cancel focused, no list", rvi.title === "Close this review?" && rvi.ok === "Confirm" && rvi.primary && rvi.focus &&
+      rvi.text.includes("Answer: Damaged") && rvi.text.includes("Clasp found bent") && rvi.rows.length === 0, JSON.stringify(rvi));
+    await no(page);
+    check("review: Cancel in the confirm sends nothing and keeps the answer form", resolveCalls().length === 0 && !!(await page.$("#rv-note")) && (await page.inputValue("#rv-note")) === "Clasp found bent");
+    await page.click("#rv-confirm");
+    await yes(page);
     await page.waitForFunction(() => document.querySelectorAll("#rv-rows tr.rrow").length === 4);
     const c = resolveCalls();
     check("review: resolve is sent with the review, the answer and the note", c.length === 1 && c[0].review_id === 2 && c[0].resolution === "damaged" && c[0].note === "Clasp found bent", JSON.stringify(c));
@@ -1459,7 +1503,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await openReview(page);
     await page.click('#rv-rows tr.rrow[data-review="1"] button[data-answer="sold"]');
     await page.click("#rv-confirm");
-    await page.click("#confirm-ok");
+    await yes(page);
     await page.waitForSelector(".rv-err:not([hidden])");
     check("review: a 409 shows the database sentence verbatim under the row", norm(await page.textContent(".rv-err")) === "state in_stock → sold is not allowed", await page.textContent(".rv-err"));
     check("review: and keeps the row and the count", (await rvRows(page)).length === 4 && (await rvTab(page)) === "Review (4)");
@@ -1468,7 +1512,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click('#rv-rows tr.rrow[data-review="4"] button[data-answer="not_delivered"]');
     await page.fill("#rv-note", "Supplier confirms it did not ship");
     await page.click("#rv-confirm");
-    await page.click("#confirm-ok");
+    await yes(page);
     await page.waitForFunction(() => document.querySelectorAll("#rv-rows tr.rrow").length === 3);
     check("review: Not delivered closes an overdue-in-transit item", mock.pieces[40].state === "not_received" && (await rvTab(page)) === "Review (3)");
     // resolving from a piece that is open in the panel reloads it
@@ -1477,7 +1521,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("review: the open piece panel lists the review", /Sale conflicts with stock/.test(await page.textContent("#pc-reviews")));
     await page.$eval('#rv-rows tr.rrow[data-review="3"] button[data-answer="still_in_stock"]', (n) => n.click());   // the panel's scrim is over the table
     await page.$eval("#rv-confirm", (n) => n.click());
-    await page.click("#confirm-ok");
+    await yes(page);
     await page.waitForFunction(() => document.querySelectorAll("#rv-rows tr.rrow").length === 2);
     const pieceCallsBefore = mock.calls.filter((x) => x.action === "piece").length;
     await page.waitForFunction(() => !document.querySelector("#pc-reviews"));
@@ -1509,7 +1553,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("review focus: Cancel returns to that row's answer button", (await active()) === "1:sold", await active());
     await page.click('#rv-rows tr.rrow[data-review="1"] button[data-answer="sold"]');
     await page.click("#rv-confirm");
-    await page.click("#confirm-cancel");
+    await no(page);
     check("review focus: a declined confirmation returns to the note field", (await active()) === ":rv-note", await active());
     await page.click("#rv-cancel");
     // double click on Confirm while the request is held
@@ -1520,7 +1564,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const draws = () => page.$eval("#rv-host", (n) => Number(n.getAttribute("data-draws")));
     const d0 = await draws();
     await page.click("#rv-confirm");
-    await page.click("#confirm-ok");
+    await yes(page);
     await page.$eval("#rv-confirm", (n) => { n.click(); n.click(); }).catch(() => {});
     await page.waitForFunction(() => document.querySelectorAll("#rv-rows tr.rrow").length === 4);
     // the reload after the resolve has been asked for (calls rise) and its answer drawn (busy, success, reload = 3 draws)
@@ -1534,7 +1578,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       const first = await page.$eval(`#rv-rows tr.rrow[data-review="${id}"]`, (r) => { const b = r.querySelectorAll("button[data-answer]"); return b[b.length - (b.length > 2 ? 1 : 2)].getAttribute("data-answer"); });
       await page.click(`#rv-rows tr.rrow[data-review="${id}"] button[data-answer="${first}"]`);
       await page.click("#rv-confirm");
-      await page.click("#confirm-ok");
+      await yes(page);
       await page.waitForFunction((n) => document.querySelectorAll("#rv-rows tr.rrow").length === n, id - 1).catch(() => {});
       if (id === 1) await page.waitForSelector("#rv-empty");
     }
@@ -1730,7 +1774,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await afterDraw(() => page.click('#df-rows tr.drow[data-diff="' + priceRow.id + '"] .df-keep'));
     rs = await rows();
     const last = mock.calls.filter((c) => c.action === "diff_decide").pop();
-    check("colibri: Keep ours removes the line without a question", rs.length === 4 && !rs.some((r) => r.id === priceRow.id) && !(await page.$("#confirm-ok")), JSON.stringify(rs));
+    check("colibri: Keep ours removes the line without a question", rs.length === 4 && !rs.some((r) => r.id === priceRow.id) && !(await page.$(CF + " [data-kit-ok]")), JSON.stringify(rs));
     check("colibri: one call, by id, take false", mock.calls.filter((c) => c.action === "diff_decide").length === calls0 + 1 && last.take === false && last.ids.join() === priceRow.id, JSON.stringify(last));
     check("colibri: the tab count follows", (await dfTab()) === "Colibri (4)", await dfTab());
     check("colibri: the piece keeps its price", mock.pieces[2].price_uzs === Number(mock.diffs.find((d) => String(d.diff_id) === priceRow.id).ours));
@@ -1761,10 +1805,23 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await t.page.selectOption("#df-field", "price");
     await t.page.waitForFunction((b) => document.querySelector("#df-host").getAttribute("data-draws") !== b && document.querySelectorAll("#df-rows tr.drow").length === 2, before);
     check("colibri: the Field filter leaves the price lines", (await t.page.$$eval("#df-rows .df-fld", (ns) => ns.map((n) => n.textContent))).join() === "Price,Price");
+    const shown = await t.page.$$eval("#df-rows tr.drow", (ns) => ns.map((n) => [n.querySelector(".serial").textContent + " · " + n.querySelector(".df-fld").textContent,
+      n.querySelector(".dv.ours .dv-val").textContent, n.querySelector(".dv.col .dv-val").textContent]));
+    const d0 = mock.calls.filter((c) => c.action === "diff_decide").length;
+    await t.page.click("#df-take-all");
+    const tki = await cfInfo(t.page);
+    check("colibri: take all shown asks on the kit's confirm, Take Colibri's on a primary button, Cancel focused", tki.title === "Take Colibri's value on all 2 shown?" && tki.ok === "Take Colibri's" &&
+      tki.primary && tki.focus && tki.text.includes("The pieces change at once. Their history keeps the old values."), JSON.stringify(tki));
+    check("colibri: take's list of changes: each line, ours → Colibri's", JSON.stringify(tki.rows) === JSON.stringify(shown.map((r) => r.map((x) => x.replace(/\s+/g, " ").trim()))), JSON.stringify([tki.rows, shown]));
+    await no(t.page);
+    check("colibri: Cancel sends nothing", mock.calls.filter((c) => c.action === "diff_decide").length === d0 && (await t.page.$$("#df-rows tr.drow")).length === 2);
     await t.page.click("#df-keep-all");
     await t.page.waitForFunction(() => /Keep our value on all 2 shown\?/.test(document.body.textContent));
     check("colibri: all shown asks first, with the number", true);
-    await t.page.click("#confirm-ok");
+    const kpi = await cfInfo(t.page);
+    check("colibri: keep all shown, Keep ours on a primary button, plain (nothing on the piece changes)", kpi.ok === "Keep ours" && kpi.primary && kpi.focus && kpi.rows.length === 0 &&
+      kpi.text.includes("Colibri will not raise these values again."), JSON.stringify(kpi));
+    await yes(t.page);
     await t.page.waitForFunction(() => document.querySelectorAll("#df-rows tr.drow").length === 3 && !document.querySelector("#df-field").value);
     check("colibri: with the filter's last line gone, the list is back to everything open", true);
     const all = mock.calls.filter((c) => c.action === "diff_decide").pop();
@@ -1827,17 +1884,17 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click('#rv-rows tr.rrow[data-review="1"] button[data-answer="booked_out"]');
     await page.fill("#rv-note", "x");
     await page.click("#rv-confirm");
-    await page.waitForSelector("#confirm-dialog");
-    check("review RU: the confirmation asks «Закрыть проверку?»", /Закрыть проверку\?/.test(await page.textContent("#confirm-dialog")));
+    await page.waitForSelector(CF);
+    check("review RU: the confirmation asks «Закрыть проверку?»", /Закрыть проверку\?/.test(await page.textContent(CF)));
     check("review 768 RU: no sideways scroll with the form open", await noHScroll(page));
     // a late answer after the lock draws nothing
     mock.delay.resolve = 600;
-    await page.click("#confirm-ok");
+    await yes(page);
     await page.waitForTimeout(150);
     await page.click(".kit-head .kit-hbtn >> text=Заблокировать");
     await handedOver(page);
     await page.waitForTimeout(900);
-    check("review lock: a late answer draws nothing and keeps nothing", await page.evaluate(() => S.locked && S.rv === null && S.reviewCount === null && !document.querySelector("#rv-rows") && !document.querySelector("#confirm-dialog")));
+    check("review lock: a late answer draws nothing and keeps nothing", await page.evaluate(() => S.locked && S.rv === null && S.reviewCount === null && !document.querySelector("#rv-rows") && !document.querySelector(".kit-confirm")));
     check("review 768: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -2059,7 +2116,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
   };
   const trainId = (n) => "00000000-0000-4000-9000-" + String(n).padStart(12, "0");
   const callsOf = (name) => mock.calls.filter((c) => c.action === name);
-  const confirmYes = async (page) => { await page.waitForSelector("#confirm-ok"); await page.click("#confirm-ok"); };
+  const confirmYes = async (page) => { await page.waitForSelector(CF + " [data-kit-ok]"); await yes(page); };
 
   await run("training: switch, list, stores", async () => {
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 });
@@ -2121,9 +2178,16 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("transfer: only the other store can be chosen", opts.join("|") === "TRN-B:Training store B", opts.join("|"));
     await page.fill("#pf-note", "For the weekend event");
     await page.click("#pf-submit");
-    await page.waitForSelector("#confirm-ok");
-    check("transfer: the confirmation names the piece and the store", /TRN-0001/.test(await page.textContent("#confirm-dialog")) && /Training store B/.test(await page.textContent("#confirm-dialog")));
-    await page.click("#confirm-ok");
+    await page.waitForSelector(CF + " [data-kit-ok]");
+    check("transfer: the confirmation names the piece and the store", /TRN-0001/.test(await page.textContent(CF)) && /Training store B/.test(await page.textContent(CF)));
+    const tri = await cfInfo(page);
+    check("transfer: the kit's confirm, Transfer's verb, the note as a line, Cancel focused", tri.title === "Send TRN-0001 to Training store B?" && tri.ok === (await page.evaluate(() => tr(ACTION_LABEL.transfer))) &&
+      tri.primary && tri.focus && tri.text.includes("For the weekend event"), JSON.stringify(tri));
+    check("transfer: the list of changes: the serial, the status In stock → In transfer", rowsAre(tri, [["Serial number", "", "TRN-0001"], ["Status", "In stock", "In transfer"]]), JSON.stringify(tri.rows));
+    await no(page);
+    check("transfer: Cancel sends nothing and keeps the form", callsOf("train_send").length === 0 && !!(await page.$("#pc-form")));
+    await page.click("#pf-submit");
+    await yes(page);
     await page.waitForFunction(() => document.querySelector("#piece-panel .pc-state .tag").textContent.trim() === "In transfer");
     const send = callsOf("train_send").pop();
     check("transfer: train_send with the piece, the store code and the note", send && send.piece_id === trainId(1) && send.to_store === "TRN-B" && send.note === "For the weekend event", JSON.stringify(send));
@@ -2138,6 +2202,8 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     // receive
     await page.click('#pc-actions button[data-act="receive"]');
     await page.click("#pf-submit");
+    const rci = await cfInfo(page);
+    check("receive: the list of changes: the serial, the status In transfer → In stock, the store A → B", rowsAre(rci, [["Serial number", "", "TRN-0001"], ["Status", "In transfer", "In stock"], ["Store", "Training store A", "Training store B"]]), JSON.stringify(rci.rows));
     await confirmYes(page);
     await page.waitForFunction(() => document.querySelector("#piece-panel .pc-state .tag").textContent.trim() === "In stock");
     check("receive: train_receive, and the piece is in the other store", callsOf("train_receive").length === 1 && /Store\s*Training store B/.test(norm(await page.textContent("#pc-facts"))) && !(await page.$("#pc-hold")));
@@ -2151,6 +2217,9 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click('#pc-actions button[data-act="cancel_transfer"]');
     await page.fill("#pf-note", "Sent by mistake");
     await page.click("#pf-submit");
+    const cti = await cfInfo(page);
+    check("cancel transfer: same lines, the list of changes In transfer → In stock", cti.text.includes("It goes back to stock in Training store B.") && cti.text.includes("Sent by mistake") &&
+      rowsAre(cti, [["Serial number", "", "TRN-0001"], ["Status", "In transfer", "In stock"]]), JSON.stringify(cti));
     await confirmYes(page);
     await page.waitForFunction(() => document.querySelector("#piece-panel .pc-state .tag").textContent.trim() === "In stock");
     const cancel = callsOf("train_cancel").pop();
@@ -2179,9 +2248,15 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("training: the real pieces are as they were", mock.pieces.filter((x) => x.state === "in_stock").length === 30 && mock.pieces.filter((x) => x.state === "reserved").length === 5);
     // reset
     await page.$eval("#train-reset", (b) => b.click());      // the panel's scrim covers it for a pointer; a keyboard still reaches it
-    await page.waitForSelector("#confirm-ok");
-    check("reset: asks first, and says it only touches training", /training/i.test(await page.textContent("#confirm-dialog")));
-    await page.click("#confirm-ok");
+    await page.waitForSelector(CF + " [data-kit-ok]");
+    check("reset: asks first, and says it only touches training", /training/i.test(await page.textContent(CF)));
+    const rsi = await cfInfo(page);
+    check("reset: the kit's confirm, same words, Reset on a primary button, Cancel focused", rsi.title === "Reset the training data?" && rsi.ok === "Reset" && rsi.primary && rsi.focus &&
+      rsi.text.includes("Every training piece goes back to how it started. Real stock is not touched."), JSON.stringify(rsi));
+    await no(page);
+    check("reset: Cancel sends nothing", callsOf("train_reset").length === 0);
+    await page.$eval("#train-reset", (b) => b.click());
+    await yes(page);
     await page.waitForFunction(() => !document.querySelector("#piece-panel") && !S.listBusy && document.querySelectorAll('#totals .tot').length === 1);
     check("reset: train_reset, panel closed, twelve pieces in stock again", callsOf("train_reset").length === 1 && norm(await page.textContent("#totals")).includes("12 pieces")
       && mock.trainPieces.every((x) => x.state === "in_stock"));
@@ -2474,9 +2549,16 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.waitForSelector("#pc-form");
     check("arrived: with a serial on file the form asks for none", !(await page.$("#pf-serial")));
     await page.click("#pf-submit");
-    await page.waitForSelector("#confirm-dialog");
-    check("arrived: a confirm names the piece", norm(await page.textContent("#confirm-dialog h3")) === "Mark " + tq.serial + " as arrived?", norm(await page.textContent("#confirm-dialog h3")));
-    await page.click("#confirm-ok");
+    await page.waitForSelector(CF);
+    check("arrived: a confirm names the piece", norm(await page.textContent(".kit-confirm .kit-dlg-title")) === "Mark " + tq.serial + " as arrived?", norm(await page.textContent(".kit-confirm .kit-dlg-title")));
+    const ai = await cfInfo(page);
+    check("arrived: the kit's confirm, Arrived on a primary button, Cancel focused", ai.ok === "Arrived" && ai.primary && ai.focus, JSON.stringify(ai));
+    check("arrived: the list of changes: the serial, the status In transit → In stock", rowsAre(ai, [["Serial number", "", tq.serial], ["Status", "In transit", "In stock"]]), JSON.stringify(ai.rows));
+    const nA = arriveCalls().length;
+    await no(page);
+    check("arrived: Cancel sends nothing and keeps the form", arriveCalls().length === nA && !!(await page.$("#pc-form")));
+    await page.click("#pf-submit");
+    await yes(page);
     await page.waitForFunction(() => !document.querySelector("#pc-form") && /In stock/.test(document.querySelector("#piece-panel .pc-state .tag").textContent));
     const a1 = arriveCalls().pop();
     check("arrived: sent with the piece and no serial; the panel is redrawn as in stock", a1 && a1.piece_id === tq.piece_id && !("serial" in a1) && !(await page.$("#pc-arrive"))
@@ -2489,12 +2571,12 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.waitForSelector("#pf-serial");
     const n0 = arriveCalls().length;
     await page.click("#pf-submit");
-    check("arrived: an empty serial is refused on the page", (await page.textContent("#pf-err")).trim() === "Enter the serial number." && arriveCalls().length === n0 && !(await page.$("#confirm-dialog"))
+    check("arrived: an empty serial is refused on the page", (await page.textContent("#pf-err")).trim() === "Enter the serial number." && arriveCalls().length === n0 && !(await page.$(CF))
       && await page.$eval("#pf-serial", (n) => n.getAttribute("aria-invalid") === "true"));
     await page.fill("#pf-serial", mock.pieces.find((q) => q.brand === tp.brand && q.state === "in_stock").serial);
     await page.click("#pf-submit");
-    await page.waitForSelector("#confirm-ok");
-    await page.click("#confirm-ok");
+    await page.waitForSelector(CF + " [data-kit-ok]");
+    await yes(page);
     await page.waitForFunction(() => /already on another piece/.test((document.querySelector("#pf-err") || {}).textContent || ""));
     check("arrived: a serial already on file is refused in words, the form stays", (await page.textContent("#pf-err")).trim() === "This serial number is already on another piece." && !!(await page.$("#pf-serial")) && tp.state === "in_transit");
     await page.evaluate(() => setLang("ru"));
@@ -2504,9 +2586,11 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.evaluate(() => setLang("en"));
     await page.fill("#pf-serial", "ZZ.ARR.55555");
     await page.click("#pf-submit");
-    await page.waitForSelector("#confirm-ok");
-    check("arrived: the confirm names the serial entered", /ZZ\.ARR\.55555/.test(await page.textContent("#confirm-dialog")));
-    await page.click("#confirm-ok");
+    await page.waitForSelector(CF + " [data-kit-ok]");
+    check("arrived: the confirm names the serial entered", /ZZ\.ARR\.55555/.test(await page.textContent(CF)));
+    const at = await cfInfo(page);
+    check("arrived: the serial entered is a row of the list", rowsAre(at, [["Serial number", "", "ZZ.ARR.55555"], ["Status", "In transit", "In stock"]]) && at.title === "Mark ZZ.ARR.55555 as arrived?", JSON.stringify(at));
+    await yes(page);
     await page.waitForFunction(() => !document.querySelector("#pc-form") && /In stock/.test(document.querySelector("#piece-panel .pc-state .tag").textContent));
     check("arrived: the serial is sent and shown", arriveCalls().pop().serial === "ZZ.ARR.55555" && /ZZ\.ARR\.55555/.test(await page.textContent("#pc-facts")) && !/No serial yet/.test(await page.textContent("#pc-facts")));
     // the server's message for a refusal it did not name is shown as it is
@@ -2909,19 +2993,22 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       && (await offers()).join() === [third, own[0].id, own[1].id].join(), (await offers()).join());
     // remove: asks first
     await page.click(`#pc-photos [data-photo-remove="${own[0].id}"]`);
-    check("photos: Remove asks first, in the sheet, and sends nothing", /Remove this photo\? This cannot be undone\./.test(await page.textContent("#pc-photos")) && calls("photo_remove").length === 0 && !!(await page.$("#pc-photo-remove-yes")));
-    check("photos: the question has Remove photo and Keep photo", norm(await page.textContent("#pc-photo-remove-yes")) === "Remove photo" && norm(await page.textContent("#pc-photo-remove-no")) === "Keep photo");
-    check("photos: the question for a colour photo has no All colours line", !/Shown for every colour of this design\./.test(await page.textContent("#pc-photos")));
-    await page.click("#pc-photo-remove-no");
-    check("photos: Keep photo closes the question and sends nothing", !(await page.$("#pc-photo-remove-yes")) && calls("photo_remove").length === 0 && (await ids()).length === 4);
+    const pi = await cfInfo(page);
+    check("photos: Remove asks first, on the kit's confirm, and sends nothing", pi.n === 1 && pi.title === "Remove this photo?" && pi.text.includes("This cannot be undone.") && calls("photo_remove").length === 0, JSON.stringify(pi));
+    check("photos: the question has Remove photo (danger) and Keep photo (focused)", pi.ok === "Remove photo" && pi.danger && pi.cancel === "Keep photo" && pi.focus && pi.rows.length === 0, JSON.stringify(pi));
+    check("photos: the question for a colour photo has no All colours line", !/Shown for every colour of this design\./.test(pi.text));
+    await no(page);
+    check("photos: Keep photo closes the question and sends nothing", !(await page.$(CF)) && calls("photo_remove").length === 0 && (await ids()).length === 4);
     await page.click(`#pc-photos [data-photo-remove="${all[0].id}"]`);
-    check("photos: removing an All colours photo says it is shown for every colour", /Remove this photo\? This cannot be undone\./.test(await page.textContent(`#pc-photos li[data-photo="${all[0].id}"]`))
-      && /Shown for every colour of this design\./.test(await page.textContent(`#pc-photos li[data-photo="${all[0].id}"] .ph-ask`)));
-    await page.click("#pc-photo-remove-no");
+    const pa = await cfInfo(page);
+    check("photos: removing an All colours photo says it is shown for every colour", pa.title === "Remove this photo?" && pa.text.includes("This cannot be undone.") && pa.text.includes("Shown for every colour of this design."), JSON.stringify(pa));
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(CF, { state: "detached" });
+    check("photos: Escape is Keep photo: nothing sent", calls("photo_remove").length === 0 && (await ids()).length === 4);
     await page.click(`#pc-photos [data-photo-remove="${own[0].id}"]`);
-    await page.click("#pc-photo-remove-yes");
+    await yes(page);
     await page.waitForFunction(() => document.querySelectorAll("#pc-photos li").length === 3);
-    check("photos: Remove photo sends photo_remove and redraws from the answer", calls("photo_remove").pop().photo_id === own[0].id && !(await ids()).includes(own[0].id) && !(await page.$("#pc-photo-remove-yes")));
+    check("photos: Remove photo sends photo_remove and redraws from the answer", calls("photo_remove").pop().photo_id === own[0].id && !(await ids()).includes(own[0].id) && !(await page.$(CF)));
     await page.waitForFunction(() => /Photo removed/.test((document.querySelector("#pc-history") || {}).textContent || ""));
     check("photos: Remove photo puts 'Photo removed' into History without reopening the sheet", (await page.$$eval("#pc-history li.pc-change", (ns) => ns.filter((n) => /Photo removed/.test(n.textContent)).length)) === 1);
     check("photos: removing a photo that is not main keeps the main", (await mainIds()).join() === String(all[0].id));
@@ -3595,6 +3682,17 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       (await page.$$("#kit-menu")).length === 1, await barParts(page));
     check("phone turned: the list is still there", (await rowCount(page)) > 0);
     check("phone turned: no script errors", errors.length === 0, errors.join());
+    await ctx.close();
+  });
+
+  // The confirms are the kit's: the tool's own box is gone from the built page; the photo question's words in Russian.
+  await run("confirms on the kit", async () => {
+    check("kit confirm: the built page has no confirm box of its own", !BUILT.includes("confirm-dialog") && !BUILT.includes("function confirmBox") && BUILT.includes("function kitConfirm(") && !BUILT.includes("ph-ask"));
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const ru = await page.evaluate(() => { setLang("ru"); const r = [tr("Remove this photo?"), tr("This cannot be undone."), tr("Remove photo"), tr("Keep photo"), tr("Serial number"), tr("Status"), tr("Store")]; setLang("en"); return r; });
+    check("kit confirm (RU): the photo question and the list's labels are Russian", ru.join("|") === "Удалить это фото?|Это нельзя отменить.|Удалить фото|Оставить фото|Серийный номер|Статус|Магазин", ru.join("|"));
+    check("kit confirm: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 

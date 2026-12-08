@@ -3,7 +3,7 @@
    four state changes (spec 2026-11-16, Screens → Piece panel).
    showPiece(id) opens it and asks stock-api `piece`; closePiece() removes it
    and anything in it. Changes (Reserve, Book out, Damaged, Back in stock) go
-   through an inline form, a confirmBox and `set_state`; the panel then redraws
+   through an inline form, the kit's kitConfirm and `set_state`; the panel then redraws
    from the answer and the list refreshes. Every late answer checks S.locked and
    whether this panel is still the one on screen before it draws anything.
    S.pc = { id, d (the detail), err, notice, form: { state, v: {…}, err, busy } }
@@ -111,7 +111,6 @@ Object.assign(RU, {
   "The piece came without its serial number. Enter the one on the piece.": "Изделие пришло без серийного номера. Введите номер, который на изделии.",
   "The piece is in the boutique: it moves to In stock.": "Изделие в бутике: оно переходит в «В наличии».",
   "Mark {s} as arrived?": "Отметить {s} как поступившее?",
-  "Serial number: {s}": "Серийный номер: {s}",
   "{s} has arrived and is in stock.": "{s}: поступило, в наличии.",
   "Enter the serial number.": "Введите серийный номер.",
   "This serial number is already on another piece.": "Этот серийный номер уже есть у другого изделия.",
@@ -457,7 +456,7 @@ async function submitArrive() {
   f.err = null; f.serialBad = false;
   const shown = serial || p.serial;
   f.confirming = true;
-  const ok = await confirmBox({ title: tr("Mark {s} as arrived?", { s: shown }), body: serial ? [tr("Serial number: {s}", { s: serial })] : [], ok: tr("Arrived"), cancel: tr("Cancel") });
+  const ok = await kitConfirm({ title: tr("Mark {s} as arrived?", { s: shown }), changes: stateChanges(shown, p.state, "in_stock"), ok: tr("Arrived"), cancel: tr("Cancel"), lang: LANG });
   f.confirming = false;
   if (!ok || !stillHere(pc) || pc.form !== f || S.training) return;
   f.busy = true;
@@ -482,6 +481,10 @@ async function submitArrive() {
   }
 }
 
+// The confirm's list of what changes: the serial, then the status as it is → as it will be (and the store, on a receive).
+function stateChanges(serial, was, becomes, more) {
+  return [{ label: tr("Serial number"), becomes: serial }, { label: tr("Status"), was: stateWord(was), becomes: stateWord(becomes) }].concat(more || []);
+}
 const CONFIRM_TITLE = { reserved: "Reserve {s}?", booked_out: "Book out {s}?", damaged: "Mark {s} as damaged?", in_stock: "Return {s} to stock?" };
 const DONE_TOAST = { reserved: "Reserved {s}.", booked_out: "Booked out {s}.", damaged: "Marked {s} as damaged.", in_stock: "{s} is back in stock." };
 
@@ -497,8 +500,10 @@ async function submitTransfer() {
   const body = [];
   if (st === "cancel_transfer") body.push(tr("It goes back to stock in {t}.", { t: p.store }));
   if (note) body.push(note);
+  const changes = stateChanges(p.serial, p.state, st === "transfer" ? "in_transfer" : "in_stock",
+    st === "receive" ? [{ label: tr("Store"), was: p.store, becomes: p.to_store }] : null);
   f.confirming = true;
-  const ok = await confirmBox({ title, body, ok: tr(ACTION_LABEL[st]), cancel: tr("Cancel") });
+  const ok = await kitConfirm({ title, body, changes, ok: tr(ACTION_LABEL[st]), cancel: tr("Cancel"), lang: LANG });
   f.confirming = false;
   if (!ok || !stillHere(pc) || pc.form !== f || !S.training) return;
   f.busy = true;
@@ -545,7 +550,7 @@ async function submitForm() {
   if (hold && f.v.until) body.push(tr("Until: {d}", { d: fmtDate(f.v.until) }));
   if (note) body.push(note);
   f.confirming = true;
-  const ok = await confirmBox({ title: tr(CONFIRM_TITLE[st], { s: p.serial }), body, ok: tr(ACTION_LABEL[st]), cancel: tr("Cancel") });
+  const ok = await kitConfirm({ title: tr(CONFIRM_TITLE[st], { s: p.serial }), body, changes: stateChanges(p.serial, p.state, st), ok: tr(ACTION_LABEL[st]), cancel: tr("Cancel"), lang: LANG });
   f.confirming = false;
   if (!ok || !stillHere(pc) || pc.form !== f || training !== S.training) return;
   f.busy = true;
@@ -575,5 +580,5 @@ async function submitForm() {
 }
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.pc && !$("#confirm-dialog") && !document.querySelector("#kit-menu")) { e.preventDefault(); userClose(); }
+  if (e.key === "Escape" && S.pc && !document.querySelector(".kit-confirm") && !document.querySelector("#kit-menu")) { e.preventDefault(); userClose(); }
 });

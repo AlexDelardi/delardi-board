@@ -7,7 +7,7 @@
    the page holds nothing.
 
    Globals other modules build on: S, api(), tr() with RU, el(), toast(),
-   go(), ROUTES, modal(), confirmBox(), fmtDate(), fmtUZS(), fmtMoney(),
+   go(), ROUTES, modal(), fmtDate(), fmtUZS(), fmtMoney(),
    STATE_WORDS, stateTag(), openPiece(). Patterns copied from registry/src/app.js
    (no tool imports another's code).
    ========================================================================= */
@@ -45,7 +45,6 @@ const RU = {
   // money
   "so'm": "сум",
   // dialogs
-  "Yes": "Да",
   "Cancel": "Отмена",
   "Close": "Закрыть",
   // training mode
@@ -284,8 +283,8 @@ function act(name) { return S.training ? "train_" + name : name; }
 
 /* ----------------------------------------------------------------- dialogs
    modal(id, title, body, foot): a sheet over the page (not inside #app, so a
-   redraw of the page leaves it open). confirmBox() asks yes / no and resolves
-   to true or false. */
+   redraw of the page leaves it open). A yes / no question is the kit's kitConfirm()
+   (ui/confirm.js). */
 function modal(id, title, body, foot, cls) {
   const old = document.getElementById(id);
   if (old) old.remove();
@@ -301,23 +300,6 @@ function modal(id, title, body, foot, cls) {
   document.body.appendChild(host);
   return { host, close };
 }
-function confirmBox({ title, body, ok, cancel, danger }) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (v) => { if (done) return; done = true; m.close(); resolve(v); };
-    const m = modal("confirm-dialog", title, [].concat(body).map((t) => typeof t === "string" ? el("p", { text: t }) : t), [
-      el("button", { type: "button", class: "btn " + (danger ? "danger" : "primary"), id: "confirm-ok", onclick: () => finish(true) }, ok || tr("Yes")),
-      el("button", { type: "button", class: "btn", id: "confirm-cancel", onclick: () => finish(false) }, cancel || tr("Cancel")),
-    ], "confirm");
-    // closing it any other way (×, the scrim, the lock) is a no
-    new MutationObserver((_, obs) => { if (!m.host.isConnected) { obs.disconnect(); finish(false); } })
-      .observe(document.body, { childList: true });
-    setTimeout(() => { const b = $("#confirm-cancel"); if (b && !touchDevice()) b.focus(); }, 30);
-  });
-}
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && $("#confirm-dialog")) { e.preventDefault(); e.stopImmediatePropagation(); $("#confirm-cancel").click(); }
-}, true);
 
 /* ------------------------------------------------------------------ routes
    #/pieces (default)  #/review  #/import (manage right)
@@ -419,8 +401,8 @@ async function setTraining(on) {
 }
 async function resetTraining() {
   if (!S.training || S.locked) return;
-  const ok = await confirmBox({ title: tr("Reset the training data?"),
-    body: tr("Every training piece goes back to how it started. Real stock is not touched."), ok: tr("Reset"), cancel: tr("Cancel") });
+  const ok = await kitConfirm({ title: tr("Reset the training data?"),
+    body: tr("Every training piece goes back to how it started. Real stock is not touched."), ok: tr("Reset"), cancel: tr("Cancel"), lang: LANG });
   if (!ok || !S.training || S.locked) return;
   try {
     await api("train_reset");
