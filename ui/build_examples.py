@@ -166,8 +166,8 @@ SHELL_BODY = '''<div id="app">
 # changes (one without a "was"), one to double-click, and a button that redraws the page a second later. The undo bar: a
 # list of invented briefs; "Archive" takes the first one off and shows the bar with a reverse that puts it back, a second
 # one's reverse fails, a third action replaces the bar. A page bar fixed at the bottom, which the undo bar keeps clear of.
-# A sheet with one text field registered through kitUnsaved, Save and Close; the browser's Back asks through
-# kitUnsavedBack. Address options: ?lang=ru, ?open=plain | danger, ?undo=<seconds> (the undo bar's clock; tests only).
+# A sheet with one text field and an "Urgent" toggle (a change made by a click alone) registered through kitUnsaved, Save
+# and Close; the browser's Back asks through kitUnsavedBack. Address options: ?lang=ru, ?open=plain | danger, ?undo=<seconds> (the undo bar's clock; tests only).
 # demo.results lists each confirm's answer ({ name, v }); demo.render() redraws the page behind an open dialog;
 # demo.reverses lists the undo reverses called (by action number); demo.leaves the tool's beforeLeave calls and
 # demo.leave what it answers; demo.locks counts Lock.
@@ -182,7 +182,7 @@ ACTIONS_BODY = """<div id="app">
 <h2 class="h2" id="sheet-title"></h2>
 <label class="lbl" for="note" id="note-lbl"></label>
 <input id="note" type="text" autocomplete="off">
-<div class="demo-row"><button type="button" class="btn primary" id="note-save"></button><button type="button" class="btn" id="sheet-close"></button></div>
+<div class="demo-row"><button type="button" class="btn primary" id="note-save"></button><button type="button" class="btn" id="sheet-close"></button><button type="button" class="btn" id="note-urgent" aria-pressed="false"></button></div>
 <p class="small" id="note-state"></p>
 </div>
 <button type="button" class="btn" id="sheet-open" hidden></button>
@@ -193,7 +193,7 @@ ACTIONS_BODY = """<div id="app">
 ACTIONS = r'''
 (function () {
   const q = new URLSearchParams(location.search);
-  const S = { lang: q.get('lang') === 'ru' ? 'ru' : 'en', saved: '', sheet: true };
+  const S = { lang: q.get('lang') === 'ru' ? 'ru' : 'en', saved: '', sheet: true, urgent: false, savedUrgent: false };
   const SECS = Number(q.get('undo')) > 0 ? Number(q.get('undo')) : undefined;
   const T = {
     en: { head: 'Kit examples', title: 'Confirm', text: 'Each button opens the kit\'s confirm. The answer shows below.',
@@ -206,7 +206,7 @@ ACTIONS = r'''
       list: 'List', archive: 'Archive', swlink: 'Zz board', person: 'Zz Example Person',
       undoHead: 'Undo', archiveOne: 'Archive the first brief', archiveFail: 'Archive (the undo fails)', markDone: 'Mark the first brief done',
       archived: 'archived.', marked: 'marked done.', failMsg: 'Zz server said no.',
-      sheet: 'Zz note', note: 'Note', save: 'Save', close: 'Close', reopen: 'Open the note', savedAs: 'Saved', nothing: 'nothing',
+      sheet: 'Zz note', note: 'Note', save: 'Save', close: 'Close', reopen: 'Open the note', savedAs: 'Saved', nothing: 'nothing', urgent: 'Urgent',
       bottom: 'Zz bottom bar of the page', bottomBtn: 'Total' },
     ru: { head: 'Примеры набора', title: 'Подтверждение', text: 'Каждая кнопка открывает подтверждение из набора. Ответ виден ниже.',
       plain: 'Отправить бриф в архив', danger: 'Удалить чек 1042', double: 'Отправить заказ (попробуйте двойной щелчок)', refresh: 'Перерисовать страницу через секунду',
@@ -218,7 +218,7 @@ ACTIONS = r'''
       list: 'Список', archive: 'Архив', swlink: 'Zz доска', person: 'Zz Пример Сотрудника',
       undoHead: 'Отмена действия', archiveOne: 'Отправить первый бриф в архив', archiveFail: 'В архив (отмена не удастся)', markDone: 'Отметить первый бриф выполненным',
       archived: 'отправлен в архив.', marked: 'отмечен выполненным.', failMsg: 'Zz сервер отказал.',
-      sheet: 'Zz заметка', note: 'Заметка', save: 'Сохранить', close: 'Закрыть', reopen: 'Открыть заметку', savedAs: 'Сохранено', nothing: 'ничего',
+      sheet: 'Zz заметка', note: 'Заметка', save: 'Сохранить', close: 'Закрыть', reopen: 'Открыть заметку', savedAs: 'Сохранено', nothing: 'ничего', urgent: 'Срочно',
       bottom: 'Zz нижняя панель страницы', bottomBtn: 'Итого' }
   };
   const D = window.demo = { results: [], renders: 0, render: render, ask: ask, rows: [], acts: 0, reverses: [], leaves: [], leave: true, locks: 0, saves: 0, closes: 0, backLeaves: 0 };
@@ -267,7 +267,8 @@ ACTIONS = r'''
     const t = T[S.lang];
     document.getElementById('sheet').hidden = !S.sheet;
     document.getElementById('sheet-open').hidden = S.sheet;
-    document.getElementById('note-state').textContent = t.savedAs + ': ' + (S.saved || t.nothing);
+    document.getElementById('note-state').textContent = t.savedAs + ': ' + (S.saved || t.nothing) + (S.savedUrgent ? ' · ' + t.urgent : '');
+    document.getElementById('note-urgent').setAttribute('aria-pressed', S.urgent ? 'true' : 'false');
   }
   function render() {
     D.renders++;
@@ -314,6 +315,7 @@ ACTIONS = r'''
     document.getElementById('note-lbl').textContent = t.note;
     document.getElementById('note-save').textContent = t.save;
     document.getElementById('sheet-close').textContent = t.close;
+    document.getElementById('note-urgent').textContent = t.urgent;
     document.getElementById('sheet-open').textContent = t.reopen;
     document.getElementById('bottom-text').textContent = t.bottom;
     document.getElementById('bottom-btn').textContent = t.bottomBtn;
@@ -326,14 +328,15 @@ ACTIONS = r'''
     const t = T[S.lang], last = D.results[D.results.length - 1];
     document.getElementById('demo-answer').textContent = t.answer + ': ' + (last ? (last.v ? t.yes : t.no) : t.none) + ' · ' + t.redraws + ': ' + D.renders;
   }
-  document.getElementById('note-save').addEventListener('click', function () { S.saved = note.value; D.saves++; drawSheet(); });
+  document.getElementById('note-save').addEventListener('click', function () { S.saved = note.value; S.savedUrgent = S.urgent; D.saves++; drawSheet(); });
+  document.getElementById('note-urgent').addEventListener('click', function () { S.urgent = !S.urgent; drawSheet(); });
   document.getElementById('sheet-close').addEventListener('click', function () {
-    kitUnsavedAsk(S.lang).then(function (go) { if (!go) return; note.value = S.saved; S.sheet = false; D.closes++; drawSheet(); });
+    kitUnsavedAsk(S.lang).then(function (go) { if (!go) return; note.value = S.saved; S.urgent = S.savedUrgent; S.sheet = false; D.closes++; drawSheet(); });
   });
   document.getElementById('sheet-open').addEventListener('click', function () { S.sheet = true; drawSheet(); note.focus(); });
-  kitUnsaved(function () { return S.sheet && note.value !== S.saved; });
-  kitUnsavedBack({ lang: function () { return S.lang; }, onLeave: function () { note.value = S.saved; D.backLeaves++; } });
-  window.addEventListener('hashchange', function () { note.value = S.saved; render(); });
+  kitUnsaved(function () { return S.sheet && (note.value !== S.saved || S.urgent !== S.savedUrgent); });
+  kitUnsavedBack({ lang: function () { return S.lang; }, onLeave: function () { note.value = S.saved; S.urgent = S.savedUrgent; drawSheet(); D.backLeaves++; } });
+  window.addEventListener('hashchange', function () { note.value = S.saved; S.urgent = S.savedUrgent; render(); });
   render();
   if (['plain', 'danger', 'double'].indexOf(q.get('open')) >= 0) ask(q.get('open'));
 })();
@@ -351,6 +354,7 @@ PAGES = {
                      '.demo-list li { padding: 8px 0; border-bottom: 1px solid #D3DCE9; }\n'
                      '.demo-sheet { max-width: 560px; margin: 24px 0 0; padding: 16px; border: 1px solid #D3DCE9; border-top: 2px solid #082966; }\n'
                      '.demo-sheet[hidden] { display: none; }\n'
+                     '#note-urgent[aria-pressed="true"] { font-weight: 700; border-color: #082966; }\n'
                      '.demo-bottom { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; '
                      'min-height: 64px; padding: 10px 16px; background: #EEF1F7; border-top: 1px solid #D3DCE9; }\n'),
 }

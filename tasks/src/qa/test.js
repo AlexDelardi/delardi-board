@@ -693,6 +693,15 @@ async function shot(page, name, full) {
     check("unsaved: opening another task asks once", kitQ(await cfInfo(page)));
     await no(page);
     check("unsaved: Stay keeps the task being typed in", (await page.inputValue("#t-title")) === "Zz typed");
+    // the panel's own ways out: the scrim, Close, Escape; each asks once, Stay keeps the panel and the text
+    for (const [name, how] of [["the scrim", () => page.click(".panel-scrim", { position: { x: 10, y: 10 } })], ["Close", () => page.click("#panel-close")],
+      ["Escape", async () => { await page.focus("#t-title"); await page.keyboard.press("Escape"); }]]) {
+      await how();
+      const q = await cfInfo(page);
+      check("unsaved: " + name + " asks once", kitQ(q) && (await confirms()) === 1, q);
+      await no(page);
+      check("unsaved: Stay on " + name + " keeps the panel and the text", !!(await page.$("#task-panel")) && (await page.inputValue("#t-title")) === "Zz typed");
+    }
     // Leave on a section: the typing is dropped, the panel closes, the section shows; nothing is saved
     await tap("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu"); await tap('#kit-menu [data-kit-key="sec:1"]');
     await cfInfo(page); await yes(page);
@@ -707,6 +716,12 @@ async function shot(page, name, full) {
     await page.waitForFunction(() => location.hash === "#/done");
     await page.waitForTimeout(100);
     check("unsaved: Leave on a tab goes there and drops the typing", !(await page.$("#task-panel")) && (await unloadPrevented()) === false && (await confirms()) === 0);
+    // Leave on the scrim: the panel closes, nothing is saved
+    await go(page, "#/my");
+    await open(); await page.fill("#t-title", "Zz typed");
+    await page.click(".panel-scrim", { position: { x: 10, y: 10 } }); await cfInfo(page); await yes(page);
+    await page.waitForSelector("#task-panel", { state: "detached" });
+    check("unsaved: Leave on the scrim closes the panel and saves nothing", callsOf("save").length === 0 && (await unloadPrevented()) === false && (await confirms()) === 0);
     // the browser's Back: Stay keeps address and history; Leave goes back where Back would have gone, in one Back
     await go(page, "#/my");
     await open(); await page.fill("#t-title", "Zz typed"); await page.waitForTimeout(50);
@@ -721,6 +736,25 @@ async function shot(page, name, full) {
     await page.waitForFunction(() => location.hash === "#/done");
     await page.waitForTimeout(150);
     check("unsaved: Leave on Back goes where one Back would have gone and drops the typing", !(await page.$("#task-panel")) && (await confirms()) === 0 && (await unloadPrevented()) === false);
+    // a change made by a click alone (a Priority button): Back asks all the same
+    await go(page, "#/my");
+    await open();
+    const prio = () => page.$eval("#t-priority [aria-pressed=true]", (n) => n.getAttribute("data-v"));
+    const prio0 = await prio();
+    await page.click("#t-priority [aria-pressed=false]");
+    await page.waitForFunction((v) => { const n = document.querySelector("#t-priority [aria-pressed=true]"); return n && n.getAttribute("data-v") !== v; }, prio0);
+    check("unsaved: a Priority button (a click alone) makes the task dirty", (await unloadPrevented()) === true);
+    const beforePrio = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    await page.goBack().catch(() => {});
+    check("unsaved: after a Priority button, Back asks once", kitQ(await cfInfo(page)));
+    await no(page); await page.waitForTimeout(100);
+    const afterPrio = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    check("unsaved: Stay on Back after a Priority button keeps the address, the history and the choice", afterPrio.hash === beforePrio.hash && afterPrio.len === beforePrio.len && (await prio()) !== prio0, { beforePrio, afterPrio });
+    await page.goBack().catch(() => {});
+    await cfInfo(page); await yes(page);
+    await page.waitForFunction(() => location.hash === "#/done");
+    await page.waitForTimeout(150);
+    check("unsaved: Leave on Back after a Priority button goes back, closes the panel, saves nothing", !(await page.$("#task-panel")) && (await confirms()) === 0 && (await unloadPrevented()) === false && callsOf("save").length === 0);
     // after a save nothing asks; after a failed save it still asks
     await go(page, "#/my");
     await open(); await page.fill("#t-title", "Zz failed save");

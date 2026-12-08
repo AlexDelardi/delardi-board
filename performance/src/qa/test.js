@@ -987,6 +987,29 @@ async function shot(page, name, full) {
     await page.fill("#tk-client", ""); await page.fill("#tk-note", "Zz why"); await page.click("#tk-save");
     await page.waitForFunction(() => !document.querySelector("#tk-dialog"));
     check("unsaved: the sheet: after a save nothing is dirty", (await unloadPrevented()) === false);
+    // a change made by a click alone (Remove a seller): Back asks all the same
+    const saves0 = callsOf("save_month").length;
+    await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
+    await page.waitForFunction(() => S.inMonth === "2031-10" && document.querySelector("#in-plan").value !== "");
+    const sellers = () => page.evaluate(() => document.querySelectorAll("#in-sellers .in-s-remove").length);
+    const n0 = await sellers();
+    await page.click("#in-sellers .in-s-remove");
+    await page.waitForFunction((n) => document.querySelectorAll("#in-sellers .in-s-remove").length === n - 1, n0);
+    check("unsaved: Remove a seller (a click alone) makes the inputs dirty", n0 > 0 && (await unloadPrevented()) === true, String(n0));
+    const beforeRm = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    await page.goBack().catch(() => {});
+    check("unsaved: after Remove a seller, Back asks once", kitQ(await q()));
+    await no(); await page.waitForTimeout(100);
+    const afterRm = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    check("unsaved: Stay on Back after Remove keeps the address, the history and the removal", afterRm.hash === beforeRm.hash && afterRm.len === beforeRm.len && (await sellers()) === n0 - 1, JSON.stringify({ beforeRm, afterRm }));
+    await page.goBack().catch(() => {});
+    await q(); await yes();
+    await page.waitForFunction(() => location.hash === "#/month"); await page.waitForTimeout(150);
+    check("unsaved: Leave on Back after Remove goes back and drops the removal", (await confirms()) === 0 && (await unloadPrevented()) === false && callsOf("save_month").length === saves0);
+    await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
+    await page.waitForFunction(() => S.inMonth === "2031-10" && document.querySelector("#in-plan").value !== "");
+    check("unsaved: the removed seller is back as on file", (await sellers()) === n0);
+    await page.click("#tab-month"); await page.waitForFunction(() => location.hash === "#/month");
     // Leave on Lock from the inputs: locked, nothing saved
     await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
     await page.fill("#in-plan", "Zz 3");

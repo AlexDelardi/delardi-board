@@ -3779,6 +3779,26 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await cfInfo(page); await yes(page);
     await page.waitForFunction(() => location.hash === "#/review"); await page.waitForTimeout(150);
     check("unsaved: Leave on Back goes where one Back would have gone and drops the typing", !(await page.$("#piece-panel")) && (await confirms()) === 0 && (await unloadPrevented()) === false);
+    // a design chosen (a search by its button, then the list), nothing typed in the fields: Back asks all the same
+    await page.evaluate(() => { location.hash = "#/pieces"; }); await settled(page);
+    await openId(page, tp.piece_id); await page.waitForSelector("#pe-size");
+    await page.fill("#pe-design-q", "zz-"); await page.click("#pe-design-go");
+    await page.waitForSelector("#pe-design option[value^='ZM-']", { state: "attached" });
+    check("unsaved: a design search alone is not dirty", (await unloadPrevented()) === false);
+    const dsg = await page.$eval("#pe-design option[value^='ZM-']", (n) => n.value);
+    await page.selectOption("#pe-design", dsg);
+    await page.waitForFunction((v) => S.pc && S.pc.ed && S.pc.ed.fx.design === v, dsg);
+    check("unsaved: a design chosen makes the piece dirty", (await unloadPrevented()) === true);
+    const beforeD = await page.evaluate(() => ({ hash: location.hash, len: history.length }));
+    await page.goBack().catch(() => {});
+    check("unsaved: after a design chosen, Back asks once", kitQ(await cfInfo(page)));
+    await no(page); await page.waitForTimeout(100);
+    const afterD = await page.evaluate(() => ({ hash: location.hash, len: history.length, design: S.pc && S.pc.ed && S.pc.ed.fx.design }));
+    check("unsaved: Stay on Back after a design keeps the address, the history and the design", afterD.hash === beforeD.hash && afterD.len === beforeD.len && afterD.design === dsg, { beforeD, afterD });
+    await page.goBack().catch(() => {});
+    await cfInfo(page); await yes(page);
+    await page.waitForFunction(() => location.hash === "#/review"); await page.waitForTimeout(150);
+    check("unsaved: Leave on Back after a design goes back, closes the piece, sends nothing", !(await page.$("#piece-panel")) && (await confirms()) === 0 && (await unloadPrevented()) === false && editCalls("edit_piece").length === 0);
     // a refused save still asks; a saved one does not
     await page.evaluate(() => { location.hash = "#/pieces"; }); await settled(page);
     await openId(page, tp.piece_id); await page.waitForSelector("#pe-size");

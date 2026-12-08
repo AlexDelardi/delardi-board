@@ -7,7 +7,8 @@
 //   focus and the caret back to the last field that had the focus, when the way out had taken them (a tap in the bar or
 //   in the menu).
 // kitUnsavedBack({ lang: () => 'en'|'ru', onLeave }) → { off() }: the browser's Back asks the same question. While
-//   something is unsaved the kit keeps one guard step in the history, at the same address; a Back off it is held (the
+//   something is unsaved the kit keeps one guard step in the history, at the same address (checked after any input,
+//   change, click or key, so a change made by a button alone counts too); a Back off it is held (the
 //   guard goes back at once) and asked: Stay leaves address and history as before, Leave calls onLeave() (the tool
 //   drops the typing) and goes back past the guard, so one Back goes where it would have gone. Any further Back while a
 //   question is open (this one or another way out's) is held the same way and adds nothing. A guard left over after a
@@ -128,7 +129,9 @@ function kitUnsavedBack(opts) {
     if (isGuard(history.state)) { onGuard = true; guardHref = location.href; return; }
     guard();
   }
+  // after any input, change, click or key (the tool's own handler has run by then), whatever made the typing unsaved
   const later = () => { setTimeout(arm, 0); };
+  const EVENTS = ['input', 'change', 'click', 'keyup'];
   function onPop(e) {
     if (!on) return;
     // arrived on a guard step (Forward, or Back onto an older one)
@@ -152,15 +155,13 @@ function kitUnsavedBack(opts) {
     });
   }
   window.addEventListener('popstate', onPop);
-  document.addEventListener('input', later, true);
-  document.addEventListener('change', later, true);
+  for (const t of EVENTS) document.addEventListener(t, later, true);
   later();
   return {
     off() {
       on = false;
       window.removeEventListener('popstate', onPop);
-      document.removeEventListener('input', later, true);
-      document.removeEventListener('change', later, true);
+      for (const t of EVENTS) document.removeEventListener(t, later, true);
     }
   };
 }

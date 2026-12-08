@@ -886,6 +886,7 @@ function kitUnsavedBack(opts) {
     guard();
   }
   const later = () => { setTimeout(arm, 0); };
+  const EVENTS = ['input', 'change', 'click', 'keyup'];
   function onPop(e) {
     if (!on) return;
     if (isGuard(e.state)) { onGuard = true; guardHref = location.href; return; }
@@ -906,15 +907,13 @@ function kitUnsavedBack(opts) {
     });
   }
   window.addEventListener('popstate', onPop);
-  document.addEventListener('input', later, true);
-  document.addEventListener('change', later, true);
+  for (const t of EVENTS) document.addEventListener(t, later, true);
   later();
   return {
     off() {
       on = false;
       window.removeEventListener('popstate', onPop);
-      document.removeEventListener('input', later, true);
-      document.removeEventListener('change', later, true);
+      for (const t of EVENTS) document.removeEventListener(t, later, true);
     }
   };
 }

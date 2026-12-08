@@ -646,6 +646,42 @@ async function main() {
       check(tag + ": after a save one Back goes", page.url() === FROM, page.url());
       await ctx.close();
     }
+    // a change made by a click alone (the "Urgent" toggle: no input, no change event): Back asks all the same; Stay keeps
+    // the address, the history and the change; Leave drops it and goes back once
+    for (const lang of ["en", "ru"]) {
+      const tag = "back after a click " + lang;
+      const FROM = PAGE + "?from=1";
+      const { ctx, page, errors } = await open(browser, "lang=" + lang, { width: 390 });
+      const seen = [];
+      page.on("dialog", (d) => { seen.push(d.type()); d.dismiss().catch(() => {}); });
+      await page.goto(FROM);
+      await page.goto(PAGE + "?lang=" + lang);
+      await page.waitForSelector("#open-plain");
+      await countAsks(page);
+      await page.click("#note-urgent");
+      await page.waitForTimeout(50);
+      const urgent = () => page.evaluate(() => document.getElementById("note-urgent").getAttribute("aria-pressed"));
+      check(tag + ": the click alone makes the sheet unsaved", (await urgent()) === "true" && (await unloadPrevented(page)) === true);
+      const h0 = await page.evaluate(() => ({ url: location.href, len: history.length }));
+      await page.goBack({ timeout: 3000 }).catch(() => {});
+      await page.waitForFunction(() => document.querySelectorAll(".kit-dlg-wrap").length > 0 || !window.demo, null, { timeout: 2000 }).catch(() => {});
+      const qd = await page.evaluate(() => !!window.demo) ? await question(page) : null;
+      check(tag + ": Back asks", qd !== null && qd.title === (lang === "ru" ? "Закрыть без сохранения?" : "Leave without saving?") && (await asked(page)) === 1, { url: page.url(), qd });
+      if (!qd) { await ctx.close(); continue; }
+      await page.click(".kit-dlg [data-kit-cancel]");
+      await page.waitForFunction(() => !document.querySelector(".kit-dlg-wrap"));
+      const h1 = await page.evaluate(() => ({ url: location.href, len: history.length }));
+      check(tag + ": Stay keeps the address, the history length and the change", h1.url === h0.url && h1.len === h0.len && (await urgent()) === "true", { h0, h1 });
+      await page.goBack({ timeout: 3000 }).catch(() => {});
+      await page.waitForFunction(() => document.querySelectorAll(".kit-dlg-wrap").length > 0);
+      check(tag + ": the next Back asks again", (await asked(page)) === 2);
+      await page.waitForTimeout(GUARD);
+      await page.click(".kit-dlg [data-kit-ok]");
+      await page.waitForURL(FROM).catch(() => {});
+      check(tag + ": Leave goes back once, with no browser warning", page.url() === FROM && seen.length === 0, { url: page.url(), seen });
+      check(tag + ": no page errors", errors.length === 0, errors);
+      await ctx.close();
+    }
     // two quick Backs while the question is open: both are held; Stay keeps the address and the history, Leave goes back
     // once from where the person was. Before the page: another document, or the same page without the section.
     for (const [lang, hash] of [["en", false], ["ru", false], ["en", true], ["ru", true]]) {
@@ -666,10 +702,17 @@ async function main() {
       await typeNote(page, "Zz typed");
       await page.waitForTimeout(50);
       const h0 = await page.evaluate(() => ({ url: location.href, len: history.length }));
+      // each Back is followed until the page has seen it (one more popstate) and holds it again: one question open and
+      // the guard step back in place at the same address
+      await page.evaluate(() => { window.__pops = 0; window.addEventListener("popstate", () => { window.__pops++; }); });
+      const held = (n) => page.waitForFunction((a) => window.__pops >= a.n && document.querySelectorAll(".kit-dlg-wrap").length === 1 &&
+        !!(history.state && history.state.kitUnsavedGuard) && location.href === a.url, { n, url: h0.url }, { timeout: 3000 }).catch(() => {});
       const twice = async () => {
+        const n = await page.evaluate(() => window.__pops);
         await page.goBack({ timeout: 3000 }).catch(() => {});
+        await held(n + 1);
         await page.goBack({ timeout: 3000 }).catch(() => {});
-        await page.waitForTimeout(200);
+        await held(n + 2);
       };
       await twice();
       const s0 = await page.evaluate(() => (window.demo ? { url: location.href, len: history.length, dlg: document.querySelectorAll(".kit-dlg-wrap").length, value: document.getElementById("note").value } : null));
