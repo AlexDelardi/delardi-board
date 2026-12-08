@@ -6,7 +6,7 @@
    rights. Until there is a session the page holds nothing.
 
    Globals other modules build on: S, api(), tr() with RU, el(), toast(),
-   go(), ROUTES, modal(), confirmBox(), fmtUZS(), lineNet(), saleTotal().
+   go(), ROUTES, modal(), fmtUZS(), lineNet(), saleTotal().
    ========================================================================= */
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/sales-api";
 const LOGO_WORDMARK = "__WORDMARK__";
@@ -59,7 +59,6 @@ const RU = {
   "Client": "Клиент",
   "Walk-in": "Без карты клиента",
   // dialogs
-  "Yes": "Да",
   "Cancel": "Отмена",
   "Close": "Закрыть",
 };
@@ -283,8 +282,8 @@ function syncMode(mode) {
 
 /* ----------------------------------------------------------------- dialogs
    modal(id, title, body, foot): a sheet over the page (not inside #app, so a
-   redraw of the page leaves it open). confirmBox() asks yes / no and resolves
-   to true or false. */
+   redraw of the page leaves it open). A yes / no question is the kit's kitConfirm()
+   (ui/confirm.js). */
 function modal(id, title, body, foot, cls) {
   const old = document.getElementById(id);
   if (old) old.remove();
@@ -300,23 +299,6 @@ function modal(id, title, body, foot, cls) {
   document.body.appendChild(host);
   return { host, close };
 }
-function confirmBox({ title, body, ok, cancel, danger }) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (v) => { if (done) return; done = true; m.close(); resolve(v); };
-    const m = modal("confirm-dialog", title, [].concat(body).map((t) => typeof t === "string" ? el("p", { text: t }) : t), [
-      el("button", { type: "button", class: "btn " + (danger ? "danger" : "primary"), id: "confirm-ok", onclick: () => finish(true) }, ok || tr("Yes")),
-      el("button", { type: "button", class: "btn", id: "confirm-cancel", onclick: () => finish(false) }, cancel || tr("Cancel")),
-    ], "confirm");
-    // closing it any other way (×, the scrim) is a no
-    new MutationObserver((_, obs) => { if (!m.host.isConnected) { obs.disconnect(); finish(false); } })
-      .observe(document.body, { childList: true });
-    setTimeout(() => { const b = $("#confirm-cancel"); if (b && !touchDevice()) b.focus(); }, 30);
-  });
-}
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && $("#confirm-dialog")) { e.preventDefault(); e.stopImmediatePropagation(); $("#confirm-cancel").click(); }
-}, true);
 
 /* ------------------------------------------------------------------ routes
    #/sale  #/pay  #/receipt/<ticket_id>  #/tickets  #/ticket/<ticket_id>  #/admin
@@ -353,7 +335,7 @@ function beforeLeave(href) {
   let same = false;
   try { same = new URL(href, location.href).pathname === location.pathname; } catch (e) {}
   if (same) return Promise.resolve(true);
-  return confirmBox({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay") });
+  return kitConfirm({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG });
 }
 // The kit's top bar and menu (ui/shell.js kitHeader); the tabs and the TRAINING band sit under it, in the same sticky
 // block. The menu repeats the tabs as this tool's sections. On a phone the navy row scrolls away and the tabs stay

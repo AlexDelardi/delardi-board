@@ -61,12 +61,14 @@ Object.assign(RU, {
     "Изделия вернутся в наличие, а покупка будет убрана из карточки клиента.",
   "A test sale: nothing real changes.": "Тестовая продажа: ничего настоящего не меняется.",
   "Reason: {r}": "Причина: {r}",
+  "Back in stock": "Вернутся в наличие",
   "{no} voided.": "{no} аннулирован.",
   "Cancel the fiscal receipt in Era as well.": "Отмените также фискальный чек в Era.",
   "No ticket with that reference.": "Чека с таким номером нет.",
   "seller": "продавец",
 });
 PL.ticket = { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] };
+PL.piece = { en: ["piece", "pieces"], ru: ["изделие", "изделия", "изделий"] };
 const SOURCE_LABEL = { colibri: "Colibri", delardi: "This till", training: "Training" };
 const ours = (t) => t.source === "delardi" || t.source === "training";
 const tkToday = (back) => new Date(Date.now() + 5 * 3600e3 - (back || 0) * 86400e3).toISOString().slice(0, 10);   // Tashkent
@@ -238,10 +240,13 @@ function drawTicket(wrap, doc, ui) {
   const submitVoid = async () => {
     const reason = ui.reason.trim();
     if (!reason) { ui.err = tr("Write the reason for the void."); redraw(); return; }
-    const yes = await confirmBox({ title: tr("Void {no}?", { no: shownNo(t) }),
+    // the list of what changes: the ticket and its total as on the page, and (not for a test sale) the pieces back in stock
+    const changes = [{ label: tr("Ticket"), becomes: shownNo(t) }, { label: tr("Total"), becomes: fmtUZS(total) + " " + tr("so'm") }];
+    if (t.source !== "training") changes.push({ label: tr("Back in stock"), becomes: pl(lines.filter((l) => l.kind !== "refund").length, "piece") });
+    const yes = await kitConfirm({ title: tr("Void {no}?", { no: shownNo(t) }),
       body: [tr(t.source === "training" ? "A test sale: nothing real changes." : "Its pieces go back in stock and the client's purchase is taken off the CRM record."),
         tr("Reason: {r}", { r: reason })],
-      ok: tr("Void this sale"), danger: true });
+      changes, ok: tr("Void this sale"), danger: true, lang: LANG });
     if (!yes) return;
     try {
       await api("void", { ticket_id: t.ticket_id, reason });

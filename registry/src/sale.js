@@ -525,7 +525,7 @@ function draftToSale(d) {
 async function resumeDraft(d, ask) {
   const s = S.sale;
   if (ask && s.lines.length && s.draft_id !== d.draft_id) {
-    const yes = await confirmBox({ title: tr("Resume suspended sale #{n}?", { n: d.draft_id }), body: tr("The sale on screen will be cleared."), ok: tr("Resume") });
+    const yes = await kitConfirm({ title: tr("Resume suspended sale #{n}?", { n: d.draft_id }), body: tr("The sale on screen will be cleared."), ok: tr("Resume"), lang: LANG });
     if (!yes) return;
   }
   ["drafts-panel", "conflict"].forEach((id) => { const h = document.getElementById(id); if (h) h.remove(); });
@@ -538,8 +538,8 @@ async function resumeDraft(d, ask) {
   }
 }
 async function cancelDraft(d) {
-  const yes = await confirmBox({ title: tr("Cancel suspended sale #{n}?", { n: d.draft_id }), body: tr("Its pieces are released and nothing of it is kept."),
-    ok: tr("Cancel the suspended sale"), danger: true });
+  const yes = await kitConfirm({ title: tr("Cancel suspended sale #{n}?", { n: d.draft_id }), body: tr("Its pieces are released and nothing of it is kept."),
+    ok: tr("Cancel the suspended sale"), danger: true, lang: LANG });
   if (!yes) return false;
   try {
     await api("cancel_draft", { draft_id: d.draft_id });
