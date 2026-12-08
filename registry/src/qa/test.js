@@ -2138,6 +2138,20 @@ async function shot(page, name) {
     // the sale is still there: the sheet's Leave drops only the typed total
     await page.evaluate(() => { location.hash = "#/sale"; }); await page.waitForSelector("#screen-sale");
     check("unsaved: the sale is untouched by the sheet's Leave", (await page.$$("#lines .line")).length === 2 && norm(await page.textContent("#total")) === total0);
+    // the sheet's scrim covers the bar and the tabs: a click is sent to the element itself, as Enter on it would
+    const tap = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+    // a tab with the sheet changed: the kit's question once, never the till's
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "47 000 000"); await page.focus("#set-total-in");
+    await tap("a.kit-tab[href='#/tickets']");
+    check("unsaved: Set the total: a tab asks once, with the kit's question", kitQ(await q()) && (await confirms()) === 1);
+    await no(page);
+    check("unsaved: Set the total: Stay on a tab keeps the sheet, the value and the till", !!(await page.$("#set-total-box")) && (await valOf(page, "#set-total-in")) === "47 000 000" && (await page.evaluate(() => location.hash)) === "#/sale");
+    await tap("a.kit-tab[href='#/tickets']"); await q(); await yes(page);
+    await page.waitForFunction(() => location.hash === "#/tickets"); await page.waitForTimeout(300);
+    check("unsaved: Set the total: Leave on a tab goes there with no second question", (await confirms()) === 0 && !(await page.$("#set-total-box")) && (await unloadPrevented()) === false);
+    await page.evaluate(() => { location.hash = "#/sale"; }); await page.waitForSelector("#screen-sale");
+    check("unsaved: the sale is untouched by Leave on a tab", (await page.$$("#lines .line")).length === 2 && norm(await page.textContent("#total")) === total0);
     // applied: nothing asks
     await page.click("#set-total"); await page.waitForSelector("#set-total-in");
     await page.fill("#set-total-in", "47 000 000"); await page.click("#set-total-ok");
@@ -2150,6 +2164,41 @@ async function shot(page, name) {
     await page.click("#set-total-box-close");
     check("unsaved: Set the total refused: Close still asks", kitQ(await q()));
     await yes(page); await page.waitForSelector("#set-total-box", { state: "detached" });
+    // the wordmark with the sheet changed and lines on the sale: the kit's question, then the till's own. The typed total
+    // goes only once the till is left: Stay on the till's question keeps the sheet and the value.
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "48 000 000"); await page.focus("#set-total-in");
+    await tap(".kit-head a.kit-brand");
+    check("unsaved: the wordmark: the kit's question first", kitQ(await q()));
+    await yes(page);
+    await page.waitForFunction(() => { const t = document.querySelector(".kit-confirm .kit-dlg-title"); return t && /Leave the till\?/.test(t.textContent); });
+    check("unsaved: the wordmark: then the till asks, one question at a time", (await confirms()) === 1);
+    await no(page); await page.waitForTimeout(150);
+    check("unsaved: Stay on the till's question keeps the till, the sheet and the typed total", page.url().startsWith(PAGE_URL) && !!(await page.$("#set-total-box"))
+      && (await valOf(page, "#set-total-in")) === "48 000 000" && (await page.$$("#lines .line")).length === 2 && (await unloadPrevented()) === true);
+    await tap(".kit-head a.kit-brand");
+    check("unsaved: the wordmark again: the kit's question", kitQ(await q()));
+    await yes(page);
+    await page.waitForFunction(() => { const t = document.querySelector(".kit-confirm .kit-dlg-title"); return t && /Leave the till\?/.test(t.textContent); });
+    await yes(page);
+    await page.waitForURL(ROOT);
+    check("unsaved: Leave on both questions goes to the landing page", page.url() === ROOT, page.url());
+    // Lock with the sheet changed: the kit's question once, never the till's
+    await page.goto(PAGE_URL); await page.waitForSelector("#q");
+    await addLine(page, "2000000000031");
+    await page.click("#set-total"); await page.waitForSelector("#set-total-in");
+    await page.fill("#set-total-in", "1 000"); await page.focus("#set-total-in");
+    const lock = async () => {
+      if (await page.$("header.kit-head [data-part=lock]")) return tap("header.kit-head [data-part=lock]");
+      await tap("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu"); await tap("#kit-menu [data-part=lock]");
+    };
+    await lock();
+    check("unsaved: Set the total: Lock asks once, with the kit's question", kitQ(await q()) && (await confirms()) === 1);
+    await no(page);
+    check("unsaved: Set the total: Stay on Lock keeps the sheet and the value", !!(await page.$("#set-total-box")) && (await valOf(page, "#set-total-in")) === "1 000" && (await page.evaluate(() => !S.locked)));
+    await lock(); await q(); await yes(page);
+    await handedOver(page); await page.waitForTimeout(300);
+    check("unsaved: Set the total: Leave on Lock locks with no second question", (await confirms()) === 0 && (await page.evaluate(() => S.locked)) && (await unloadPrevented()) === false);
     check("unsaved: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });

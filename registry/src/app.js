@@ -346,13 +346,16 @@ function tabGo(e) {
 // locks (ui/shell.js kitHeader's beforeLeave). No address is Lock, which sets the sale aside and restores it after
 // sign-in; an address in this page (same path, a section's hash route) stays in the till. Only the wordmark and the
 // other tools leave it, so only they ask.
+// The unsaved question (ui/unsaved.js) was answered Leave before this, or nothing was typed: the typed total is dropped
+// only once the way out goes on, so Stay on the till's own question keeps it.
 function beforeLeave(href) {
-  dropTyping();                                    // the unsaved question (ui/unsaved.js) was answered Leave, or nothing was typed
-  if (S.locked || !S.sale.lines.length || !href) return Promise.resolve(true);
+  const go = () => { dropTyping(); return true; };
+  if (S.locked || !S.sale.lines.length || !href) return Promise.resolve(go());
   let same = false;
   try { same = new URL(href, location.href).pathname === location.pathname; } catch (e) {}
-  if (same) return Promise.resolve(true);
-  return kitConfirm({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG });
+  if (same) return Promise.resolve(go());
+  return kitConfirm({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG })
+    .then((ok) => (ok ? go() : false));
 }
 // The kit's top bar and menu (ui/shell.js kitHeader); the tabs and the TRAINING band sit under it, in the same sticky
 // block. The menu repeats the tabs as this tool's sections. On a phone the navy row scrolls away and the tabs stay

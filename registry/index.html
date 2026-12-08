@@ -960,12 +960,13 @@ function tabGo(e) {
 }
 
 function beforeLeave(href) {
-  dropTyping();
-  if (S.locked || !S.sale.lines.length || !href) return Promise.resolve(true);
+  const go = () => { dropTyping(); return true; };
+  if (S.locked || !S.sale.lines.length || !href) return Promise.resolve(go());
   let same = false;
   try { same = new URL(href, location.href).pathname === location.pathname; } catch (e) {}
-  if (same) return Promise.resolve(true);
-  return kitConfirm({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG });
+  if (same) return Promise.resolve(go());
+  return kitConfirm({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG })
+    .then((ok) => (ok ? go() : false));
 }
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
