@@ -1540,7 +1540,7 @@ function kitUnsavedHook() {
   if (st.hooked) return;
   st.hooked = true;
   window.addEventListener('beforeunload', e => {
-    if (st.leaving || !kitUnsavedDirty()) return;
+    if (st.leaving || (typeof kitHubLeaving !== 'undefined' && kitHubLeaving) || !kitUnsavedDirty()) return;
     e.preventDefault();
     e.returnValue = '';
   });

@@ -586,6 +586,33 @@ async function main() {
       check("unsaved: closing the tab " + (saved ? "after a save shows no warning" : "while typing shows the browser's warning"), saved ? seen.length === 0 : seen.join() === "beforeunload", seen);
       await ctx.close();
     }
+    // a lock the sign-in code starts itself (Lock in another tab, the idle lock) takes the page away without the browser's
+    // warning, typing or not: the page does not stay under the cover with the session already dropped
+    for (const how of ["another tab", "idle"]) {
+      const { ctx, page, errors } = await open(browser, "lang=en", { width: 1280 });
+      const seen = [];
+      page.on("dialog", (d) => { seen.push(d.type()); d.dismiss().catch(() => {}); });
+      const adopted = await page.evaluate(() => {
+        localStorage.setItem("delardi_session", JSON.stringify({ token: "zz-token-" + "x".repeat(40), name: "Zz Tessa Test", expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: { tasks: true } }));
+        localStorage.setItem("delardi_last_active", String(Date.now()));
+        return kitHubAdopt("tasks", "zz_tasks_session");
+      });
+      await typeNote(page, "Zz typed");
+      check("unsaved: hub lock (" + how + "): the page is on the shared session, with typing", adopted === true && (await unloadPrevented(page)) === true);
+      const left = page.waitForURL((u) => u.pathname === "/delardi-board/ui/", { timeout: 4000 }).then(() => true, () => false);
+      if (how === "another tab") {
+        const other = await ctx.newPage();
+        await other.goto(PAGE + "?other=1");
+        await other.evaluate(() => localStorage.removeItem("delardi_session"));
+      } else {
+        await page.evaluate(() => { localStorage.setItem("delardi_last_active", String(Date.now() - 31 * 60000)); kitHubIdleCheck(); });
+      }
+      const went = await left;
+      await new Promise((r) => setTimeout(r, 300));
+      check("unsaved: hub lock (" + how + "): no browser warning, the page goes to the sign-in", went && seen.length === 0, { url: page.url(), seen });
+      check("unsaved: hub lock (" + how + "): no page errors", errors.length === 0, errors);
+      await ctx.close();
+    }
     // kitUnsaved(null) switches it off
     const { ctx, page } = await open(browser, "lang=en", { width: 1280 });
     await typeNote(page, "Zz typed");

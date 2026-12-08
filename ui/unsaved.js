@@ -14,7 +14,8 @@
 //   question is open (this one or another way out's) is held the same way and adds nothing. A guard left over after a
 //   save is passed by itself: a Back off it while nothing is unsaved goes on at once.
 // After Leave the browser's warning stays quiet for that one way out only: until the page moves (hashchange, popstate,
-// pageshow) or for a second, whichever comes first; then it warns again while something is unsaved.
+// pageshow) or for a second, whichever comes first; then it warns again while something is unsaved. A lock the sign-in
+// code starts itself (ui/hub.js: kitHubLeaving) never warns.
 const KIT_UNSAVED_TEXT = {
   en: { title: 'Leave without saving?', body: 'What you typed is not saved.', stay: 'Stay', leave: 'Leave' },
   ru: { title: 'Закрыть без сохранения?', body: 'Введённое не сохранено.', stay: 'Остаться', leave: 'Закрыть' }
@@ -40,8 +41,10 @@ function kitUnsavedHook() {
   const st = kitUnsavedState;
   if (st.hooked) return;
   st.hooked = true;
+  // quiet too while the sign-in code takes the page away itself (Lock in another tab, the idle lock, a session the
+  // server ended): ui/hub.js sets kitHubLeaving before it goes
   window.addEventListener('beforeunload', e => {
-    if (st.leaving || !kitUnsavedDirty()) return;
+    if (st.leaving || (typeof kitHubLeaving !== 'undefined' && kitHubLeaving) || !kitUnsavedDirty()) return;
     e.preventDefault();
     e.returnValue = '';
   });

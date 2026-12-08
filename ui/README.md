@@ -141,5 +141,5 @@ One rule for typing that is not saved. Inlined after `confirm.js` (it asks with 
   - The question returns focus to the last field typed in, not to the control that was tapped.
   - A change that only becomes unsaved after an awaited call in the tool's click handler arms the Back guard at the next event, not at once.
   - The CRM's kit-menu section for the current view still asks.
-- The automatic lock after idle time does not ask (`kitMenuClose()` closes an open question as Stay). The till's own "Leave the till?" stays the tool's `beforeLeave`.
+- The automatic locks do not ask. A tool's own idle lock goes through its `lockDown`, whose `kitMenuClose()` closes an open question as Stay. A lock the sign-in code starts itself (Lock in another tab, the shared idle lock of `hub.js`, a session the server ended) covers the page and sends it to the home page; `hub.js` sets `kitHubLeaving` before it goes, and while it is set the browser's warning keeps quiet, so the page leaves at once and the typing goes with it. The till's own "Leave the till?" stays the tool's `beforeLeave`.
 
