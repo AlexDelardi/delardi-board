@@ -10,6 +10,23 @@ const PAGE_URL = "https://alexdelardi.github.io/delardi-board/access/";
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/access-api";
 const SHOTS = process.env.SHOTS || "";
 const BUILT = fs.readFileSync(HTML_FILE, "utf8");
+// The kit's confirm (ui/confirm.js): the box is .kit-confirm, Cancel [data-kit-cancel], the confirming button [data-kit-ok].
+// The confirming button ignores a click for its first 300 ms (a double tap does nothing), so a yes waits past that.
+const CF = ".kit-confirm";
+async function yes(page) { await page.waitForSelector(CF + " [data-kit-ok]"); await page.waitForTimeout(350); await page.click(CF + " [data-kit-ok]"); }
+async function no(page) { await page.waitForSelector(CF + " [data-kit-cancel]"); await page.click(CF + " [data-kit-cancel]"); await page.waitForSelector(CF, { state: "detached" }); }
+// What the open confirm says and how: its title, text, buttons, focus and its list of changes ([label, was, becomes]).
+async function cfInfo(page) {
+  await page.waitForSelector(CF);
+  return page.evaluate(() => {
+    const d = document.querySelector(".kit-confirm"), ok = d.querySelector("[data-kit-ok]"), c = d.querySelector("[data-kit-cancel]");
+    const t = (n) => (n ? n.textContent : "").replace(/\s+/g, " ").trim();
+    return { n: document.querySelectorAll(".kit-confirm").length, title: t(d.querySelector(".kit-dlg-title")), text: t(d), ok: t(ok), cancel: t(c),
+      danger: ok.classList.contains("danger"), primary: ok.classList.contains("primary"), focus: document.activeElement === c,
+      rows: [...d.querySelectorAll(".kit-change")].map((r) => [t(r.querySelector(".kit-change-lbl")), t(r.querySelector(".kit-change-was")), t(r.querySelector(".kit-change-new"))]) };
+  });
+}
+const rowsAre = (i, rows) => JSON.stringify(i.rows) === JSON.stringify(rows);
 
 let pass = 0, fail = 0;
 const results = [];
@@ -161,16 +178,25 @@ async function shot(page, name, full) {
 
     // switch off, with a question first
     await openCard(page, "Nina New");
-    await page.click("#panel-switch"); await page.waitForSelector("#confirm-dialog");
-    check("switch off: asks first, in plain words", /Switch Nina New off\?/.test(await page.textContent("#confirm-dialog")) && /signed out at once/.test(await page.textContent("#confirm-dialog")));
-    await page.click("#confirm-cancel");
+    await page.click("#panel-switch"); await page.waitForSelector(CF);
+    check("switch off: asks first, in plain words", /Switch Nina New off\?/.test(await page.textContent(CF)) && /signed out at once/.test(await page.textContent(CF)));
+    const so = await cfInfo(page);
+    check("switch off: the kit's confirm, Switch off on a danger button, Cancel focused", so.n === 1 && so.title === "Switch Nina New off?" && so.ok === "Switch off" && so.danger && so.cancel === "Cancel" && so.focus, so);
+    check("switch off: the list of changes: her state, switched on → switched off", rowsAre(so, [["Nina New", "switched on", "switched off"]]), so.rows);
+    await no(page);
     check("switch off: No leaves her on", person("Nina New").active && !!(await page.$("#person-panel")));
-    await page.click("#panel-switch"); await page.click("#confirm-ok");
+    await page.click("#panel-switch"); await yes(page);
     await page.waitForSelector("#person-panel", { state: "detached" });
     check("switch off: she leaves the active list and is counted below", !(await names(page, "#people-on")).includes("Nina New") && (await page.textContent("#people-off summary")) === "Switched off (3)" && !person("Nina New").active && (await toastText(page)) === "Nina New is switched off.");
     await page.click("#people-off summary"); await openCard(page, "Nina New");
     check("switch on: the same card offers to switch her back on", (await page.textContent("#panel-switch")) === "Switch on" && (await page.textContent("#p-state")) === "Switched off");
-    await page.click("#panel-switch"); await page.click("#confirm-ok");
+    await page.click("#panel-switch");
+    const sn = await cfInfo(page);
+    check("switch on: the kit's confirm, same words, Switch on on a primary button, the list switched off → switched on", sn.title === "Switch Nina New on?" && sn.ok === "Switch on" && sn.primary && !sn.danger && sn.focus &&
+      sn.text.includes("They can sign in again with their passcode and the rights they had.") && rowsAre(sn, [["Nina New", "switched off", "switched on"]]), sn);
+    await no(page);
+    check("switch on: Cancel leaves her off", !person("Nina New").active && !!(await page.$("#person-panel")));
+    await page.click("#panel-switch"); await yes(page);
     await page.waitForSelector("#person-panel", { state: "detached" });
     check("switch on: back in the active list with her rights", (await names(page, "#people-on")).includes("Nina New") && person("Nina New").rights.can_view_catalogue);
     await openCard(page, "Tessa Boss");
@@ -209,11 +235,13 @@ async function shot(page, name, full) {
     await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
     await openCard(page, "Lena Lead");
     check("passcode (set earlier): it says it cannot be shown, and offers only a new one", /set before this tool and cannot be shown/.test(await page.textContent("#pass-state")) && !(await page.$("#pass-show")) && !!(await page.$("#pass-new")));
-    await page.click("#pass-new"); await page.waitForSelector("#confirm-dialog");
-    check("new passcode: asks first and says what it does", /A new passcode for Lena Lead\?/.test(await page.textContent("#confirm-dialog")) && /stops working at once/.test(await page.textContent("#confirm-dialog")));
-    await page.click("#confirm-cancel");
+    await page.click("#pass-new"); await page.waitForSelector(CF);
+    check("new passcode: asks first and says what it does", /A new passcode for Lena Lead\?/.test(await page.textContent(CF)) && /stops working at once/.test(await page.textContent(CF)));
+    const np = await cfInfo(page);
+    check("new passcode: the kit's confirm, Issue it on a primary button, Cancel focused, no list", np.ok === "Issue it" && np.primary && np.focus && np.rows.length === 0, np);
+    await no(page);
     check("new passcode: No changes nothing", callsOf("new_passcode").length === 0);
-    await page.click("#pass-new"); await page.click("#confirm-ok");
+    await page.click("#pass-new"); await yes(page);
     await page.waitForSelector("#code-dialog");
     const code = await page.textContent("#code-out");
     check("new passcode: shown to hand over", /^[a-z]+\d{4}$/.test(code) && mock.codes[person("Lena Lead").person_id] === code && /New passcode for Lena Lead/.test(await page.textContent("#code-dialog")), code);
@@ -242,7 +270,7 @@ async function shot(page, name, full) {
     mock.keyReady = false;
     await page.reload(); await loaded(page);
     check("no key: the page says passcodes cannot be issued yet", /passcode key is not set up/.test(await page.textContent("#no-key")));
-    await openCard(page, "Peter Peek"); await page.click("#pass-new"); await page.click("#confirm-ok");
+    await openCard(page, "Peter Peek"); await page.click("#pass-new"); await yes(page);
     await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
     check("no key: asking for one says why, and shows none", /passcode key is not set up/.test(await toastText(page)) && !(await page.$("#code-dialog")));
     check("passcode: no script errors", errors.length === 0, errors);
@@ -254,7 +282,7 @@ async function shot(page, name, full) {
     // one's own: the session ends with the old passcode, and the new one must still be readable
     let { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
     await openCard(page, "Tessa Boss");
-    await page.click("#pass-new"); await page.click("#confirm-ok");
+    await page.click("#pass-new"); await yes(page);
     await page.waitForSelector("#code-dialog");
     const snaps = callsOf("snapshot").length;
     await page.waitForTimeout(400);
@@ -270,7 +298,7 @@ async function shot(page, name, full) {
     // closed by the scrim instead of the button
     ({ ctx, page } = await setup(browser, { width: 1280, height: 800 }));
     await openCard(page, "Tessa Boss");
-    await page.click("#pass-new"); await page.click("#confirm-ok");
+    await page.click("#pass-new"); await yes(page);
     await page.waitForSelector("#code-dialog");
     await page.click("#code-dialog-close");
     await handedOver(page);
@@ -280,7 +308,7 @@ async function shot(page, name, full) {
     ({ ctx, page } = await setup(browser, { width: 1280, height: 800 }));
     await openCard(page, "Lena Lead");
     mock.delay.new_passcode = 500;
-    await page.click("#pass-new"); await page.click("#confirm-ok");
+    await page.click("#pass-new"); await yes(page);
     await page.waitForTimeout(100);
     await page.evaluate(() => lockNow());
     await page.waitForTimeout(800);
@@ -467,17 +495,18 @@ async function shot(page, name, full) {
     // forget: cancel, then confirm
     const f0 = callsOf("device_forget").length;
     await page.click(row(11) + " .dev-forget");
-    await page.waitForSelector("#confirm-dialog");
-    check("devices forget: a question names the device by its label when it has no name, and says what happens", /^Forget Safari on iPad \(#11\)\?/.test(await page.textContent("#confirm-dialog-title")) && /Its next sign-in will count as a new device\./.test(await page.textContent("#confirm-dialog")), await page.textContent("#confirm-dialog"));
-    await page.click("#confirm-cancel");
+    const fg = await cfInfo(page);
+    check("devices forget: the kit's confirm, Forget on a danger button, Cancel focused, no list", fg.ok === "Forget" && fg.danger && fg.focus && fg.rows.length === 0, fg);
+    check("devices forget: a question names the device by its label when it has no name, and says what happens", /^Forget Safari on iPad \(#11\)\?/.test(await page.textContent(".kit-confirm .kit-dlg-title")) && /Its next sign-in will count as a new device\./.test(await page.textContent(CF)), await page.textContent(CF));
+    await no(page);
     check("devices forget: Cancel sends nothing and the row stays", callsOf("device_forget").length === f0 && !!(await page.$(row(11))));
     await page.click(row(12) + " .dev-forget");
-    await page.waitForSelector("#confirm-dialog");
-    check("devices forget: a device with a name is named by it, as text", (await page.textContent("#confirm-dialog-title")) === "Forget <img src=x onerror=window.__xss=1> (#12)?" && (await page.$$("#confirm-dialog img")).length === 0);
-    await page.click("#confirm-ok");
+    await page.waitForSelector(CF);
+    check("devices forget: a device with a name is named by it, as text", (await page.textContent(".kit-confirm .kit-dlg-title")) === "Forget <img src=x onerror=window.__xss=1> (#12)?" && (await page.$$("#confirm-dialog img")).length === 0);
+    await yes(page);
     await page.waitForFunction(() => !document.querySelector('#devices tr[data-id="12"]'));
     check("devices forget: Yes sends the id and the list is read again", callsOf("device_forget").slice(-1)[0].id === 12 && !mock.devices.some((d) => d.id === 12));
-    for (const id of [11]) { await page.click(row(id) + " .dev-forget"); await page.click("#confirm-ok"); await page.waitForFunction((i) => !document.querySelector('#devices tr[data-id="' + i + '"]'), id); }
+    for (const id of [11]) { await page.click(row(id) + " .dev-forget"); await yes(page); await page.waitForFunction((i) => !document.querySelector('#devices tr[data-id="' + i + '"]'), id); }
     check("devices: an empty list says so", (await page.textContent("#devices-empty")) === "No remembered devices yet. A device appears here after its next sign-in." && !(await page.$("#devices")));
     check("devices: no script errors and nothing foreign", errors.length === 0 && foreign.length === 0, [errors, foreign]);
     await ctx.close();
@@ -501,18 +530,18 @@ async function shot(page, name, full) {
     check("numbers: the matching Devices row shows #" + num, (await page.textContent('#devices tr[data-id="' + num + '"] .dev-num')) === "#" + num
       && JSON.stringify(await page.$$eval("#devices tbody .dev-num", (xs) => xs.map((x) => x.textContent))) === JSON.stringify(["#11", "#12", "#13"]));
     await page.click('#devices tr[data-id="12"] .dev-forget');
-    await page.waitForSelector("#confirm-dialog");
-    check("numbers: the Forget question names the number too", (await page.textContent("#confirm-dialog-title")) === "Forget Chrome on Windows (#12)?", await page.textContent("#confirm-dialog-title"));
-    await page.click("#confirm-cancel");
+    await page.waitForSelector(CF);
+    check("numbers: the Forget question names the number too", (await page.textContent(".kit-confirm .kit-dlg-title")) === "Forget Chrome on Windows (#12)?", await page.textContent(".kit-confirm .kit-dlg-title"));
+    await no(page);
     check("numbers: no script errors", errors.length === 0, errors);
     await ctx.close();
     const ru = await setup(browser, { width: 1280, height: 800 }, { keep: true, lang: "ru", hash: "#/devices" });
     await ru.page.waitForSelector("#devices");
     check("numbers (Russian): the row shows the number", (await ru.page.textContent('#devices tr[data-id="12"] .dev-num')) === "#12");
     await ru.page.click('#devices tr[data-id="12"] .dev-forget');
-    await ru.page.waitForSelector("#confirm-dialog");
-    check("numbers (Russian): the Forget question names the number", (await ru.page.textContent("#confirm-dialog-title")) === "Забыть: Chrome on Windows (#12)?", await ru.page.textContent("#confirm-dialog-title"));
-    await ru.page.click("#confirm-cancel");
+    await ru.page.waitForSelector(CF);
+    check("numbers (Russian): the Forget question names the number", (await ru.page.textContent(".kit-confirm .kit-dlg-title")) === "Забыть: Chrome on Windows (#12)?", await ru.page.textContent(".kit-confirm .kit-dlg-title"));
+    await no(ru.page);
     await go(ru.page, "#/notices"); await ru.page.waitForSelector("#notices");
     check("kinds (Russian): the across-devices pause in Russian", /Вход приостановлен \(новые устройства одного человека\)/.test(await ru.page.textContent('#notices > li[data-id="902"] .tag.line')));
     await ru.ctx.close();
@@ -522,7 +551,7 @@ async function shot(page, name, full) {
     const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/devices" });
     await page.waitForSelector("#devices");
     mock.failNext = "device_forget";
-    await page.click('#devices tr[data-id="11"] .dev-forget'); await page.click("#confirm-ok");
+    await page.click('#devices tr[data-id="11"] .dev-forget'); await yes(page);
     await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
     check("devices forget: a failure says so and the row stays", /Something went wrong/.test(await toastText(page)) && !!(await page.$('#devices tr[data-id="11"]')));
     await ctx.close();
@@ -693,54 +722,59 @@ async function shot(page, name, full) {
     // give: Peter has can_view_performance already, Lena does not -> use Peter for edit performance
     let n = callsOf("set_right").length;
     await page.click(cell("Lena Lead", "can_view_cost"));
-    await page.waitForSelector("#confirm-dialog");
-    check("guarded: giving a sensitive right asks first, naming the person and the right", (await page.textContent("#confirm-dialog-title")) === 'Give Lena Lead the right "See cost and margin"?' && callsOf("set_right").length === n);
-    await page.click("#confirm-cancel");
-    check("guarded: Cancel sends nothing and the switch stays off", callsOf("set_right").length === n && (await page.getAttribute(cell("Lena Lead", "can_view_cost"), "aria-pressed")) === "false" && !person("Lena Lead").rights.can_view_cost && !(await page.$("#confirm-dialog")));
-    await page.click(cell("Lena Lead", "can_view_cost")); await page.click("#confirm-ok");
+    const gv = await cfInfo(page);
+    check("guarded: the kit's confirm, Give the right on a primary button, Cancel focused, the right Off → On", gv.ok === "Give the right" && gv.primary && !gv.danger && gv.focus &&
+      rowsAre(gv, [["See cost and margin", "Off", "On"]]), gv);
+    check("guarded: giving a sensitive right asks first, naming the person and the right", (await page.textContent(".kit-confirm .kit-dlg-title")) === 'Give Lena Lead the right "See cost and margin"?' && callsOf("set_right").length === n);
+    await no(page);
+    check("guarded: Cancel sends nothing and the switch stays off", callsOf("set_right").length === n && (await page.getAttribute(cell("Lena Lead", "can_view_cost"), "aria-pressed")) === "false" && !person("Lena Lead").rights.can_view_cost && !(await page.$(CF)));
+    await page.click(cell("Lena Lead", "can_view_cost")); await yes(page);
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Lena Lead: See cost and margin is on.");
     check("guarded: Yes gives it", person("Lena Lead").rights.can_view_cost === true && callsOf("set_right").length === n + 1 && (await page.getAttribute(cell("Lena Lead", "can_view_cost"), "aria-pressed")) === "true");
     await page.click(cell("Lena Lead", "can_view_cost"));
-    await page.waitForSelector("#confirm-dialog");
-    check("guarded: taking one away asks first, in its own words", (await page.textContent("#confirm-dialog-title")) === 'Take the right "See cost and margin" from Lena Lead?');
-    await page.click("#confirm-cancel");
+    const tk = await cfInfo(page);
+    check("guarded: taking away, Take the right away on a danger button, the right On → Off", tk.ok === "Take the right away" && tk.danger && tk.focus && rowsAre(tk, [["See cost and margin", "On", "Off"]]), tk);
+    check("guarded: taking one away asks first, in its own words", (await page.textContent(".kit-confirm .kit-dlg-title")) === 'Take the right "See cost and margin" from Lena Lead?');
+    await no(page);
     check("guarded: Cancel keeps it on", person("Lena Lead").rights.can_view_cost === true && (await page.getAttribute(cell("Lena Lead", "can_view_cost"), "aria-pressed")) === "true");
-    await page.click(cell("Lena Lead", "can_view_cost")); await page.click("#confirm-ok");
+    await page.click(cell("Lena Lead", "can_view_cost")); await yes(page);
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Lena Lead: See cost and margin is off.");
     check("guarded: Yes takes it away", person("Lena Lead").rights.can_view_cost === false);
     // the others: nothing asked
     n = callsOf("set_right").length;
     await page.click(cell("Nina New", "can_view_crm"));
     await page.waitForFunction(() => /Nina New: See clients is on/.test(document.querySelector("#toast").textContent));
-    check("guarded: an ordinary right is switched at once, no question", !(await page.$("#confirm-dialog")) && callsOf("set_right").length === n + 1 && person("Nina New").rights.can_view_crm);
+    check("guarded: an ordinary right is switched at once, no question", !(await page.$(CF)) && callsOf("set_right").length === n + 1 && person("Nina New").rights.can_view_crm);
     // each of the five asks
     const asked = [];
     for (const [k, l] of guarded) {
       const who = k === "can_manage_access" ? "Nina New" : k === "can_edit_performance" ? "Peter Peek" : "Rita Rep";
       if (person(who).rights[k]) continue;
       await page.click(cell(who, k));
-      await page.waitForSelector("#confirm-dialog");
-      asked.push((await page.textContent("#confirm-dialog-title")) === `Give ${who} the right "${l}"?`);
-      await page.click("#confirm-cancel");
+      await page.waitForSelector(CF);
+      asked.push((await page.textContent(".kit-confirm .kit-dlg-title")) === `Give ${who} the right "${l}"?`);
+      await no(page);
     }
     check("guarded: all five sensitive rights ask first", asked.length === 5 && asked.every(Boolean), asked);
     // a database refusal: edit performance without view
-    await page.click(cell("Lena Lead", "can_edit_performance")); await page.click("#confirm-ok");
+    await page.click(cell("Lena Lead", "can_edit_performance")); await yes(page);
     await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
     check("guarded: a refusal from the database is shown as it is said, and the switch is back as it was", (await toastText(page)) === "Give the right to see Performance first." && (await page.getAttribute(cell("Lena Lead", "can_edit_performance"), "aria-pressed")) === "false" && !person("Lena Lead").rights.can_edit_performance && await page.isEnabled(cell("Lena Lead", "can_edit_performance")));
     // my own access: still not tappable
     check("guarded: my own access to this tool is still not tappable", await page.isDisabled(cell("Tessa Boss", "can_manage_access")));
     // switching See Performance off for someone who has Edit Performance asks first, naming both; Cancel changes nothing
-    await page.click(cell("Peter Peek", "can_edit_performance")); await page.click("#confirm-ok");
+    await page.click(cell("Peter Peek", "can_edit_performance")); await yes(page);
     await page.waitForFunction(() => /Peter Peek: Edit Performance is on/.test(document.querySelector("#toast").textContent));
     let c0 = callsOf("set_right").length;
     await page.click(cell("Peter Peek", "can_view_performance"));
-    await page.waitForSelector("#confirm-dialog");
+    const cs = await cfInfo(page);
+    check("cascade: the kit's confirm, Take both away on a danger button, both rights On → Off", cs.ok === "Take both away" && cs.danger && cs.focus &&
+      rowsAre(cs, [["See Performance", "On", "Off"], ["Edit Performance", "On", "Off"]]), cs);
     check("cascade: See Performance off for a person with Edit asks first, naming both rights",
-      (await page.textContent("#confirm-dialog-title")) === 'Take "See Performance" from Peter Peek? "Edit Performance" goes too.' && /"Edit Performance" needs "See Performance"\./.test(await page.textContent("#confirm-dialog")) && callsOf("set_right").length === c0, await page.textContent("#confirm-dialog"));
-    await page.click("#confirm-cancel");
+      (await page.textContent(".kit-confirm .kit-dlg-title")) === 'Take "See Performance" from Peter Peek? "Edit Performance" goes too.' && /"Edit Performance" needs "See Performance"\./.test(await page.textContent(CF)) && callsOf("set_right").length === c0, await page.textContent(CF));
+    await no(page);
     check("cascade: Cancel sends nothing; both stay on", callsOf("set_right").length === c0 && person("Peter Peek").rights.can_view_performance && person("Peter Peek").rights.can_edit_performance && (await page.getAttribute(cell("Peter Peek", "can_view_performance"), "aria-pressed")) === "true");
-    await page.click(cell("Peter Peek", "can_view_performance")); await page.click("#confirm-ok");
+    await page.click(cell("Peter Peek", "can_view_performance")); await yes(page);
     await page.waitForFunction(() => /Peter Peek: See Performance is off/.test(document.querySelector("#toast").textContent));
     check("cascade: Yes switches See off, and Edit goes with it", callsOf("set_right").length === c0 + 1 && !person("Peter Peek").rights.can_view_performance && !person("Peter Peek").rights.can_edit_performance
       && (await page.getAttribute(cell("Peter Peek", "can_edit_performance"), "aria-pressed")) === "false");
@@ -750,7 +784,7 @@ async function shot(page, name, full) {
     await page.waitForFunction(() => /Peter Peek: See Performance is on/.test(document.querySelector("#toast").textContent));
     await page.click(cell("Peter Peek", "can_view_performance"));
     await page.waitForFunction(() => /Peter Peek: See Performance is off/.test(document.querySelector("#toast").textContent));
-    check("cascade: without Edit, See Performance switches at once both ways", !(await page.$("#confirm-dialog")) && callsOf("set_right").length === c0 + 2);
+    check("cascade: without Edit, See Performance switches at once both ways", !(await page.$(CF)) && callsOf("set_right").length === c0 + 2);
     // narrow: the list asks too
     check("guarded: no script errors", errors.length === 0, errors);
     await ctx.close();
@@ -759,8 +793,8 @@ async function shot(page, name, full) {
     await ph.page.selectOption("#who", person("Rita Rep").person_id);
     const m0 = callsOf("set_right").length;
     await ph.page.click('.cell.row[data-right="can_void_sales"]');
-    await ph.page.waitForSelector("#confirm-dialog");
-    check("guarded (phone): the list asks too, and Cancel sends nothing", /^Give Rita Rep the right "Void a sale"\?$/.test(await ph.page.textContent("#confirm-dialog-title")) && (await ph.page.click("#confirm-cancel"), callsOf("set_right").length === m0) && /Off$/.test((await ph.page.textContent('.cell.row[data-right="can_void_sales"]')).trim()));
+    await ph.page.waitForSelector(CF);
+    check("guarded (phone): the list asks too, and Cancel sends nothing", /^Give Rita Rep the right "Void a sale"\?$/.test(await ph.page.textContent(".kit-confirm .kit-dlg-title")) && (await no(ph.page), callsOf("set_right").length === m0) && /Off$/.test((await ph.page.textContent('.cell.row[data-right="can_void_sales"]')).trim()));
     await ph.ctx.close();
   });
 
@@ -771,22 +805,24 @@ async function shot(page, name, full) {
     check("russian devices: title, columns, buttons are Russian", (await page.textContent(".screen .title")) === "Устройства" && !eng((await page.$$eval("#devices thead th", (ts) => ts.map((t) => t.textContent))).join(" ") + await page.textContent("#devices .dev-forget")), await page.$$eval("#devices thead th", (ts) => ts.map((t) => t.textContent)));
     check("russian devices: a date", /10 фев 2031/.test(await page.textContent('#devices tr[data-id="11"]')));
     await page.click('#devices tr[data-id="11"] .dev-forget');
-    await page.waitForSelector("#confirm-dialog");
-    check("russian devices: the forget question", /^Забыть: Counter iPad \(#11\)\?/.test(await page.textContent("#confirm-dialog-title")) && /Следующий вход с него будет считаться новым устройством\./.test(await page.textContent("#confirm-dialog")));
-    await page.click("#confirm-cancel");
+    await page.waitForSelector(CF);
+    check("russian devices: the forget question", /^Забыть: Counter iPad \(#11\)\?/.test(await page.textContent(".kit-confirm .kit-dlg-title")) && /Следующий вход с него будет считаться новым устройством\./.test(await page.textContent(CF)));
+    await no(page);
     await go(page, "#/notices"); await page.waitForSelector("#notices");
     const t = await page.textContent(".screen");
     check("russian notices: kinds and controls are Russian", (await page.textContent(".screen .title")) === "Уведомления" && /Новое устройство/.test(t) && /Устройство забыто/.test(t) && /Отметить эти как прочитанные/.test(t) && !/New device/.test(t.replace(/A new device signed in/, "")));
     await page.click('#notices > li.is-unread .person-open'); await page.waitForTimeout(100);
     await go(page, "#/rights"); await page.waitForSelector("#matrix");
     await page.click(`.cell[data-person="${person("Lena Lead").person_id}"][data-right="can_void_sales"]`);
-    await page.waitForSelector("#confirm-dialog");
-    check("russian guarded: the question is Russian", (await page.textContent("#confirm-dialog-title")) === "Дать: Lena Lead — право «Отменять продажу»?" && /Дать/.test(await page.textContent("#confirm-ok")), await page.textContent("#confirm-dialog-title"));
-    await page.click("#confirm-cancel");
+    await page.waitForSelector(CF);
+    const rg = await cfInfo(page);
+    check("russian guarded: Отмена and the list of changes in Russian", rg.cancel === "Отмена" && rowsAre(rg, [["Отменять продажу", "Выкл", "Вкл"]]), rg);
+    check("russian guarded: the question is Russian", (await page.textContent(".kit-confirm .kit-dlg-title")) === "Дать: Lena Lead — право «Отменять продажу»?" && /Дать/.test(await page.textContent(CF + " [data-kit-ok]")), await page.textContent(".kit-confirm .kit-dlg-title"));
+    await no(page);
     await page.click(`.cell[data-person="${person("Tessa Boss").person_id}"][data-right="can_view_performance"]`);
-    await page.waitForSelector("#confirm-dialog");
-    check("russian cascade: the question names both rights in Russian", (await page.textContent("#confirm-dialog-title")) === "Забрать право «Видеть показатели»: Tessa Boss? Право «Редактировать показатели» уйдёт тоже." && /Право «Редактировать показатели» требует права «Видеть показатели»\./.test(await page.textContent("#confirm-dialog")), await page.textContent("#confirm-dialog"));
-    await page.click("#confirm-cancel");
+    await page.waitForSelector(CF);
+    check("russian cascade: the question names both rights in Russian", (await page.textContent(".kit-confirm .kit-dlg-title")) === "Забрать право «Видеть показатели»: Tessa Boss? Право «Редактировать показатели» уйдёт тоже." && /Право «Редактировать показатели» требует права «Видеть показатели»\./.test(await page.textContent(CF)), await page.textContent(CF));
+    await no(page);
     check("russian: the new right is in Russian", /Редактировать показатели/.test(await page.textContent('#matrix tr[data-right="can_edit_performance"] th')) && /Менять цели и отмечать чеки\./.test(await page.textContent('#matrix tr[data-right="can_edit_performance"] th')));
     check("russian: no script errors", errors.length === 0, errors);
     await ctx.close();
@@ -883,8 +919,9 @@ async function shot(page, name, full) {
     // double click on Forget's confirm
     const f0 = callsOf("device_forget").length;
     await page.click(row(11) + " .dev-forget");
-    await page.waitForSelector("#confirm-ok");
-    await page.dblclick("#confirm-ok");
+    await page.waitForSelector(CF + " [data-kit-ok]");
+    await page.waitForTimeout(350);                  // past the confirming button's first 300 ms
+    await page.dblclick(CF + " [data-kit-ok]");
     await page.waitForFunction(() => !document.querySelector('#devices tr[data-id="11"]'));
     await page.waitForTimeout(150);
     check("forget: a double click on Confirm sends one request", callsOf("device_forget").length === f0 + 1);
@@ -893,8 +930,9 @@ async function shot(page, name, full) {
     await g.page.waitForSelector("#matrix");
     const c0 = callsOf("set_right").length;
     await g.page.click(`.cell[data-person="${person("Lena Lead").person_id}"][data-right="can_view_cost"]`);
-    await g.page.waitForSelector("#confirm-ok");
-    await g.page.dblclick("#confirm-ok");
+    await g.page.waitForSelector(CF + " [data-kit-ok]");
+    await g.page.waitForTimeout(350);
+    await g.page.dblclick(CF + " [data-kit-ok]");
     await g.page.waitForFunction(() => /is on\./.test(document.querySelector("#toast").textContent));
     await g.page.waitForTimeout(150);
     check("guarded: a double click on Confirm sends one request", callsOf("set_right").length === c0 + 1);
@@ -1043,6 +1081,20 @@ async function shot(page, name, full) {
     await page.evaluate(() => idleCheck());
     await handedOver(page);
     check("idle: an iPad left for 15 minutes is locked and handed to the home page's sign-in", (await gates(page)).join() === "access" && (await page.$eval("#app", (a) => a.children.length)) === 0);
+    await ctx.close();
+  });
+
+  // The confirms are the kit's: the tool's own box is gone; lock while one is open cancels it, nothing is sent.
+  await run("confirms on the kit", async () => {
+    check("kit confirm: the built page has no confirm box of its own", !BUILT.includes("confirm-dialog") && !BUILT.includes("function confirmBox") && BUILT.includes("function kitConfirm("));
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    await openCard(page, "Nina New");
+    await page.click("#panel-switch"); await page.waitForSelector(CF);
+    const n0 = callsOf("save_person").length;
+    await page.evaluate(() => lockDown());
+    await page.waitForTimeout(400);
+    check("kit confirm: lock while it is open closes it as Cancel, nothing is sent", !(await page.$(CF)) && callsOf("save_person").length === n0 && person("Nina New").active);
+    check("kit confirm: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
 

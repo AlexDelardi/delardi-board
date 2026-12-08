@@ -445,7 +445,7 @@ const RU = {
   "Something went wrong on the server.": "На сервере что-то пошло не так.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.", "No connection. Check the Wi-Fi and try again.": "Нет соединения. Проверьте Wi-Fi и попробуйте ещё раз.",
   "Request failed ({n})": "Запрос не выполнен ({n})", "Try again": "Повторить", "Loading…": "Загружаю…",
-  "Yes": "Да", "Cancel": "Отмена", "Close": "Закрыть", "Save": "Сохранить", "Saving…": "Сохраняю…", "Saved.": "Сохранено.", "Copy": "Копировать", "Copied.": "Скопировано.",
+  "Cancel": "Отмена", "Close": "Закрыть", "Save": "Сохранить", "Saving…": "Сохраняю…", "Saved.": "Сохранено.", "Copy": "Копировать", "Copied.": "Скопировано.",
   "+ Add a person": "+ Добавить человека", "Switched off": "Отключены", "Switched off ({n})": "Отключены ({n})", "Active": "Активен", "Test login": "Тестовый вход",
   "No role": "Роль не указана", "Sales rep: {r}": "Продавец: {r}", "Last sign-in {d}": "Последний вход {d}", "No sign-in on record": "Входов не записано",
   "Passcode can be looked up": "Код можно посмотреть", "Passcode set earlier": "Код задан ранее",
@@ -698,22 +698,6 @@ function modal(id, title, body, foot, cls) {
   document.body.appendChild(host);
   return { host, close };
 }
-function confirmBox({ title, body, ok, cancel, danger }) {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (v) => { if (done) return; done = true; m.close(); resolve(v); };
-    const m = modal("confirm-dialog", title, [].concat(body).map((t) => typeof t === "string" ? el("p", { text: t }) : t), [
-      el("button", { type: "button", class: "btn " + (danger ? "danger" : "primary"), id: "confirm-ok", onclick: () => finish(true) }, ok || tr("Yes")),
-      el("button", { type: "button", class: "btn", id: "confirm-cancel", onclick: () => finish(false) }, cancel || tr("Cancel")),
-    ], "confirm");
-    new MutationObserver((_, obs) => { if (!m.host.isConnected) { obs.disconnect(); finish(false); } })
-      .observe(document.body, { childList: true });
-    setTimeout(() => { const b = $("#confirm-cancel"); if (b && !touchDevice()) b.focus(); }, 30);
-  });
-}
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && $("#confirm-dialog")) { e.preventDefault(); e.stopImmediatePropagation(); $("#confirm-cancel").click(); }
-}, true);
 
 const me = () => (S.doc && S.doc.me) || {};
 const allPeople = () => (S.doc && S.doc.people) || [];
@@ -874,7 +858,7 @@ function renderPanel() {
   document.body.appendChild(host);
   if (adding && !touchDevice()) setTimeout(() => { const n = $("#p-name"); if (n && !n.value) n.focus(); }, 30);
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !$("#confirm-dialog") && !$("#code-dialog") && !document.querySelector("#kit-menu")) closePanel(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !document.querySelector(".kit-confirm") && !$("#code-dialog") && !document.querySelector("#kit-menu")) closePanel(); });
 function panelFail(P, e) { if (S.panel !== P) return; P.busy = false; P.err = e.message; renderPanel(); }
 async function savePerson() {
   const P = S.panel;
@@ -911,9 +895,10 @@ async function switchPerson() {
   const P = S.panel;
   if (!P || !P.person) return;
   const p = P.person, off = p.active;
-  const yes = await confirmBox({ title: tr(off ? "Switch {name} off?" : "Switch {name} on?", { name: p.name }),
+  const yes = await kitConfirm({ title: tr(off ? "Switch {name} off?" : "Switch {name} on?", { name: p.name }),
     body: tr(off ? "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes." : "They can sign in again with their passcode and the rights they had."),
-    ok: tr(off ? "Switch off" : "Switch on"), danger: off });
+    changes: [{ label: p.name, was: tr(off ? "switched on" : "switched off"), becomes: tr(off ? "switched off" : "switched on") }],
+    ok: tr(off ? "Switch off" : "Switch on"), danger: off, lang: LANG });
   if (!yes || S.panel !== P) return;
   try {
     const r = await api("save_person", { person: { person_id: p.person_id, active: !off } });
@@ -959,7 +944,7 @@ async function newPasscode() {
   const P = S.panel;
   if (!P || !P.person) return;
   const p = P.person;
-  const yes = await confirmBox({ title: tr("A new passcode for {name}?", { name: p.name }), body: tr("The current passcode stops working at once and they are signed out everywhere."), ok: tr("Issue it") });
+  const yes = await kitConfirm({ title: tr("A new passcode for {name}?", { name: p.name }), body: tr("The current passcode stops working at once and they are signed out everywhere."), ok: tr("Issue it"), lang: LANG });
   if (!yes || S.panel !== P) return;
   try {
     const tok = S.token, own = isMe(p);
@@ -980,13 +965,15 @@ async function setRight(p, key, on) {
   if (S.busy[id]) return;
   if (key === "can_view_performance" && !on && p.rights.can_edit_performance) {
     const vars = { name: p.name, right: tr(RIGHT_LABEL.can_view_performance), also: tr(RIGHT_LABEL.can_edit_performance) };
-    const yes = await confirmBox({ title: tr('Take "{right}" from {name}? "{also}" goes too.', vars), body: tr('"{also}" needs "{right}".', vars),
-      ok: tr("Take both away"), danger: true });
+    const yes = await kitConfirm({ title: tr('Take "{right}" from {name}? "{also}" goes too.', vars), body: tr('"{also}" needs "{right}".', vars),
+      changes: [{ label: vars.right, was: tr("On"), becomes: tr("Off") }, { label: vars.also, was: tr("On"), becomes: tr("Off") }],
+      ok: tr("Take both away"), danger: true, lang: LANG });
     if (!yes || S.locked || S.busy[id]) return;
   } else if (GUARDED.has(key)) {
     const vars = { name: p.name, right: tr(RIGHT_LABEL[key]) };
-    const yes = await confirmBox({ title: on ? tr('Give {name} the right "{right}"?', vars) : tr('Take the right "{right}" from {name}?', vars),
-      body: tr(RIGHT_HINT[key]), ok: tr(on ? "Give the right" : "Take the right away"), danger: !on });
+    const yes = await kitConfirm({ title: on ? tr('Give {name} the right "{right}"?', vars) : tr('Take the right "{right}" from {name}?', vars),
+      body: tr(RIGHT_HINT[key]), changes: [{ label: vars.right, was: tr(on ? "Off" : "On"), becomes: tr(on ? "On" : "Off") }],
+      ok: tr(on ? "Give the right" : "Take the right away"), danger: !on, lang: LANG });
     if (!yes || S.locked || S.busy[id]) return;
   }
   S.busy[id] = true;
@@ -1129,7 +1116,7 @@ async function renameDevice(d, name) {
 }
 async function forgetDevice(d) {
   const t = deviceTitle(d);
-  const yes = await confirmBox({ title: tr("Forget {name}?", { name: t + " (#" + d.id + ")" }), body: tr("Its next sign-in will count as a new device."), ok: tr("Forget"), danger: true });
+  const yes = await kitConfirm({ title: tr("Forget {name}?", { name: t + " (#" + d.id + ")" }), body: tr("Its next sign-in will count as a new device."), ok: tr("Forget"), danger: true, lang: LANG });
   if (!yes || S.locked) return;
   const st = S.devices;
   try {
