@@ -164,4 +164,6 @@ select p.oid::regprocedure, md5(p.prosrc), length(p.prosrc)
 
 Then the lock check above: still `0 | 0 | 0 | 0 | 0 | 1`.
 
+**Applied to production on 9 Dec 2026** (about 16:36 Tashkent), by hand in the Supabase SQL Editor, so `supabase_migrations` has no row for it. The paste from Windows stored the five function texts with CRLF line ends: `md5(p.prosrc)` in production differs from the "after" column, and `md5(replace(p.prosrc, E'\r', ''))` equals it for all five (checked 9 Dec). The functions behave the same. A later migration that compares these functions' `md5` in production must strip `\r` first, or re-create them.
+
 Rollback: `rollback/cat_w3_1_hide_not_delete_rollback.sql` restores the five functions exactly as they were (the test `tests/cat_t4_hide_not_delete.sql` compares their `md5`) and **changes data in one place**: it sets `gone_since` back to null wherever it is set and works out `hidden` again for those designs. So after a rollback every design that was hidden as gone is shown again (out of stock), and the next load deletes every design Colibri does not send, those included, as loads did before. The dates are cleared because the restored load never clears them: left behind, they would hide live designs on the day the migration is applied again, until the load after. The column stays, empty.
