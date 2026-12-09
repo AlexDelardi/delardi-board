@@ -256,6 +256,7 @@ a.tool:not(.off):hover { border-color: #082966; background: #EEF1F7; }
 .tool.off .tool-art { filter: grayscale(1); opacity: .45; }
 .tool.off .tool-name, .tool.off .tool-desc { color: #5B6478; }
 .tool.off .status { top: 8px; left: 8px; width: auto; height: auto; margin: 0; padding: 0 8px; overflow: visible; clip: auto; display: inline-flex; align-items: center; min-height: 24px; background: #FFFFFF; border: 1px solid #5B6478; color: #5B6478; font: 700 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; }
+.tool.soon .status { text-transform: none; letter-spacing: normal; }
 .tool .badge { position: absolute; top: 8px; right: 8px; z-index: 1; min-width: 28px; height: 28px; padding: 0 8px; background: #082966; color: #FFFFFF; border: 2px solid #FFFFFF; font: 700 13px/24px var(--sans); text-align: center; }
 
 footer { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; color: #5B6478; font: 13px/1.45 var(--sans); }
@@ -1471,7 +1472,7 @@ function seasonMarkEl(kind) {
       doc: "Delardi · Internal tools",
       title: "Internal tools",
       lede_out: "For the Delardi team. Sign in to open your tools.",
-      lede_in: "Your tools. A greyed card is a tool you do not have access to.",
+      lede_in: "Your tools. A greyed card is a tool you do not have access to, or one still to come.",
       passcode: "Passcode", sign_in: "Sign in", checking: "Checking…",
       one_code: "One passcode opens every tool you have access to.",
       enter: "Enter your passcode.",
@@ -1486,6 +1487,7 @@ function seasonMarkEl(kind) {
       idle30: "Locked after 30 minutes without use.",
       ended: "Your session has ended. Sign in again.",
       can_open: "You have access", cannot_open: "No access",
+      soon: "This tool is coming soon.", soon_badge: "Coming soon",
       unread_one: "1 unread notice", unread_n: "{n} unread notices", unread_more: "More than 99 unread notices",
       tools: "Tools",
       news_title: "What's new", news_ok: "Got it",
@@ -1495,7 +1497,7 @@ function seasonMarkEl(kind) {
       doc: "Delardi · Внутренние инструменты",
       title: "Внутренние инструменты",
       lede_out: "Для команды Delardi. Войдите, чтобы открыть свои инструменты.",
-      lede_in: "Ваши инструменты. Серая карточка — инструмент, к которому у вас нет доступа.",
+      lede_in: "Ваши инструменты. Серая карточка — инструмент, к которому у вас нет доступа, или тот, что скоро появится.",
       passcode: "Код доступа", sign_in: "Войти", checking: "Проверяю…",
       one_code: "Один код открывает все инструменты, к которым у вас есть доступ.",
       enter: "Введите код доступа.",
@@ -1510,6 +1512,7 @@ function seasonMarkEl(kind) {
       idle30: "Заблокировано: 30 минут без действий.",
       ended: "Сеанс завершён. Войдите снова.",
       can_open: "Доступ есть", cannot_open: "Нет доступа",
+      soon: "Этот инструмент скоро появится.", soon_badge: "Скоро",
       unread_one: "Непрочитанных уведомлений: 1", unread_n: "Непрочитанных уведомлений: {n}", unread_more: "Непрочитанных уведомлений: больше 99",
       tools: "Инструменты",
       news_title: "Что нового", news_ok: "Понятно",
@@ -1577,6 +1580,18 @@ function seasonMarkEl(kind) {
     return typeof v[other] === "string" ? v[other] : "";
   }
   var tilesKey = null;
+  var PLANNED = [
+    { id: "labels", art: "labels.svg",
+      short: { en: "Labels", ru: "Бирки" }, name: { en: "Label Printing", ru: "Печать бирок" },
+      desc: { en: "Print the barcode tag for any piece, one by one or a whole delivery.", ru: "Напечатать бирку со штрихкодом для любого изделия — по одной или на всю поставку." } },
+    { id: "website", art: "website.svg",
+      short: { en: "Website", ru: "Сайт" }, name: { en: "Website Manager", ru: "Управление сайтом" },
+      desc: { en: "What delardi.uz shows: pieces, prices, photos and stock.", ru: "Что показывает delardi.uz: изделия, цены, фото и наличие." } }
+  ];
+  function plannedOf(id) {
+    for (var i = 0; i < PLANNED.length; i++) { if (PLANNED[i].id === id) return PLANNED[i]; }
+    return null;
+  }
   function el(tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; }
   function drawTiles(tools) {
     var list = [];
@@ -1586,7 +1601,7 @@ function seasonMarkEl(kind) {
       if (t.no_right === "hide" && !mayOpen(tools, t)) return;
       list.push({ t: t, href: href });
     });
-    var key = list.map(function (x) { return x.t.id + "|" + x.t.art; }).join(",");
+    var key = list.map(function (x) { return x.t.id + "|" + x.t.art; }).concat(PLANNED.map(function (p) { return "planned:" + p.id + "|" + p.art; })).join(",");
     if (key === tilesKey) return;
     tilesKey = key;
     var nav = $("tools");
@@ -1606,6 +1621,23 @@ function seasonMarkEl(kind) {
       st.appendChild(el("span", "status-text"));
       a.appendChild(st);
       nav.appendChild(a);
+    });
+    PLANNED.forEach(function (p) {
+      var d = el("div", "tool off soon");
+      d.setAttribute("data-planned", p.id);
+      d.setAttribute("role", "button");
+      d.setAttribute("aria-disabled", "true");
+      d.setAttribute("tabindex", "0");
+      var img = el("img", "tool-art");
+      img.setAttribute("src", "ui/cards/" + p.art); img.setAttribute("alt", "");
+      img.setAttribute("width", "900"); img.setAttribute("height", "360"); img.setAttribute("decoding", "async");
+      d.appendChild(img);
+      d.appendChild(el("span", "tool-name"));
+      d.appendChild(el("span", "tool-desc"));
+      var st = el("span", "status");
+      st.appendChild(el("span", "status-text"));
+      d.appendChild(st);
+      nav.appendChild(d);
     });
   }
 
@@ -1660,7 +1692,7 @@ function seasonMarkEl(kind) {
     $("signin-btn").disabled = busy;
     $("signin-btn").textContent = busy ? t.checking : t.sign_in;
     var accessOk = false;
-    Array.prototype.forEach.call(document.querySelectorAll(".tool"), function (a) {
+    Array.prototype.forEach.call(document.querySelectorAll(".tool[data-tool]"), function (a) {
       var id = a.getAttribute("data-tool"), tool = kitTool(id), ok = !!tool && mayOpen(tools, tool);
       a.classList.toggle("off", !ok);
       if (ok) a.removeAttribute("aria-disabled"); else a.setAttribute("aria-disabled", "true");
@@ -1669,6 +1701,12 @@ function seasonMarkEl(kind) {
       a.querySelector(".tool-desc").textContent = tool ? pickText(tool.desc, lang) : "";
       a.querySelector(".status").classList.toggle("open", ok);
       a.querySelector(".status-text").textContent = ok ? t.can_open : t.cannot_open;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".tool[data-planned]"), function (d) {
+      var p = plannedOf(d.getAttribute("data-planned"));
+      d.querySelector(".tool-name").textContent = p ? pickText(p.short, lang) : "";
+      d.querySelector(".tool-desc").textContent = p ? pickText(p.desc, lang) : "";
+      d.querySelector(".status-text").textContent = t.soon_badge;
     });
     var bd = $("unread"), shownN = signed && accessOk && unread > 0;
     if (bd) {
@@ -1792,7 +1830,11 @@ function seasonMarkEl(kind) {
   });
   $("tools").addEventListener("click", function (ev) {
     var a = ev.target.closest ? ev.target.closest(".tool") : null;
-    if (a && a.classList.contains("off")) { ev.preventDefault(); say("no_access"); }
+    if (a && a.classList.contains("off")) { ev.preventDefault(); say(a.hasAttribute("data-planned") ? "soon" : "no_access"); }
+  });
+  $("tools").addEventListener("keydown", function (ev) {
+    var a = ev.target.closest ? ev.target.closest(".tool[data-planned]") : null;
+    if (a && (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar")) { ev.preventDefault(); say("soon"); }
   });
   function check() {
     if (!me) return;
