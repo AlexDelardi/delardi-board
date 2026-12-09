@@ -513,11 +513,26 @@ let kitDlgCurrent = null;
 let kitDlgCount = 0;
 function kitDlgOpen() { return !!kitDlgCurrent; }
 
+function kitDlgRefocus(node, id) {
+  if (!node || typeof node.focus !== 'function') return;
+  if (node.isConnected) { node.focus(); return; }
+  const same = id ? document.getElementById(id) : null;
+  if (same && typeof same.focus === 'function') {
+    same.focus();
+    if (document.activeElement === same) return;
+  }
+  const main = document.querySelector('main, [role="main"]');
+  if (!main || main.closest('[inert]')) return;
+  if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+  main.focus({ preventScroll: true });
+}
+
 function kitDialog(opts) {
   const o = opts || {};
   const ru = o.lang === 'ru';
   let returnTo = document.activeElement;
-  if (kitDlgCurrent) { returnTo = kitDlgCurrent.returnTo; kitDlgCurrent.close(false, 'page'); }
+  let returnId = returnTo && returnTo.id ? returnTo.id : '';
+  if (kitDlgCurrent) { returnTo = kitDlgCurrent.returnTo; returnId = kitDlgCurrent.returnId; kitDlgCurrent.close(false, 'page'); }
   const wrap = document.createElement('div');
   wrap.className = 'kit-dlg-wrap';
   const scrim = document.createElement('div');
@@ -597,9 +612,9 @@ function kitDialog(opts) {
     }
     if (kitDlgCurrent === me) kitDlgCurrent = null;
     if (typeof o.onClose === 'function') { try { o.onClose(reason || 'page'); } catch (err) { console.error('kitDialog: onClose failed', err); } }
-    if (refocus && returnTo && returnTo.isConnected && typeof returnTo.focus === 'function') returnTo.focus();
+    if (refocus) kitDlgRefocus(returnTo, returnId);
   }
-  const me = { returnTo: returnTo, close: close };
+  const me = { returnTo: returnTo, returnId: returnId, close: close };
   kitDlgCurrent = me;
   document.body.appendChild(wrap);
   hideRest();
@@ -685,6 +700,7 @@ const KIT_UNDO_TEXT = {
   ru: { undo: 'Отменить', done: 'Отменено.', failed: 'Не удалось отменить.', s: ' с' }
 };
 const KIT_UNDO_SAID_MS = { done: 3000, failed: 6000 };
+const KIT_UNDO_SAY_MS = 100;
 let kitUndoCur = null;
 let kitUndoHooked = false;
 
@@ -695,7 +711,7 @@ function kitUndoLift() {
     const s = getComputedStyle(n);
     if (s.position !== 'fixed' && s.position !== 'sticky') continue;
     if (s.display === 'none' || s.visibility === 'hidden') continue;
-    if (n.closest('.kit-undo, .kit-dlg-wrap, .kit-shell-menu, .panel-wrap, .modal-wrap, .toast')) continue;
+    if (n.closest('.kit-undo, .kit-dlg-wrap, .kit-shell-menu, .modal-wrap, .toast')) continue;
     const r = n.getBoundingClientRect();
     if (!r.width || !r.height || r.bottom < vh - 2 || r.top < vh / 2) continue;
     lift = Math.max(lift, vh - r.top);
@@ -719,7 +735,8 @@ function kitUndo(opts) {
   bar.lang = o.lang === 'ru' ? 'ru' : 'en';
   const rule = el('div', 'kit-undo-rule');
   rule.setAttribute('aria-hidden', 'true');
-  const msg = el('div', 'kit-undo-text', o.text === undefined || o.text === null ? '' : String(o.text));
+  const text = o.text === undefined || o.text === null ? '' : String(o.text);
+  const msg = el('div', 'kit-undo-text');
   const secs = el('span', 'kit-undo-secs');
   secs.setAttribute('aria-hidden', 'true');
   const btn = el('button', 'kit-undo-btn', t.undo);
@@ -730,15 +747,18 @@ function kitUndo(opts) {
   bar.appendChild(btn);
 
   const end = Date.now() + total * 1000;
-  let state = 'running', ticker = null, hideT = null;
+  let state = 'running', ticker = null, hideT = null, sayT = null, lifted = -1;
   const me = { el: bar, clear: clear };
   function place() {
     const lift = kitUndoLift();
+    if (lift === lifted) return;
+    lifted = lift;
     bar.style.bottom = lift ? (lift + 8) + 'px' : '';
   }
   function tick() {
     const left = end - Date.now();
     if (left <= 0) { clear(); return; }
+    place();
     const s = Math.ceil(left / 1000) + t.s;
     if (secs.textContent !== s) secs.textContent = s;
     rule.style.transform = 'scaleX(' + Math.max(0, Math.min(1, left / (total * 1000))).toFixed(4) + ')';
@@ -760,6 +780,7 @@ function kitUndo(opts) {
     state = 'gone';
     stop();
     if (hideT) clearTimeout(hideT);
+    if (sayT) clearTimeout(sayT);
     window.removeEventListener('resize', place);
     if (bar.parentNode) bar.parentNode.removeChild(bar);
     if (kitUndoCur === me) kitUndoCur = null;
@@ -778,8 +799,8 @@ function kitUndo(opts) {
 
   kitUndoCur = me;
   document.body.appendChild(bar);
+  sayT = setTimeout(() => { sayT = null; if (state === 'running' || state === 'undoing') msg.textContent = text; }, KIT_UNDO_SAY_MS);
   tick();
-  place();
   window.addEventListener('resize', place);
   ticker = setInterval(tick, 200);
   return me;

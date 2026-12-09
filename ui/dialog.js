@@ -4,7 +4,8 @@
 //            onClose?: fn(reason), lang: 'en'|'ru' }
 // Centred, 480 px; a full-width sheet from the bottom at 720 px and under. Focus goes in (to the primary action, or with
 // focus: 'cancel' to the action marked cancel) and stays in; Escape and a tap on the scrim close it; focus then returns
-// to what had it. The rest of the page is inert and aria-hidden while it is open. One at a time: opening a second closes the first (its onClose is called) and the second
+// to what had it; when the page was redrawn behind the dialog and that element is gone, to the element that now has its
+// id, or else to the page's main content (kitDlgRefocus). The rest of the page is inert and aria-hidden while it is open. One at a time: opening a second closes the first (its onClose is called) and the second
 // returns focus to what had it before the first. An action closes the dialog after its onClick, unless onClick returns
 // false. With no actions given there is one primary "Close"; an empty list gives none. onClose(reason) says how it closed:
 // 'action' (a button), 'escape', 'scrim', or 'page' (the page closed it: close(), or a second dialog replacing it).
@@ -15,11 +16,29 @@ let kitDlgCount = 0;
 // page's inert and aria-hidden as the dialog set them.
 function kitDlgOpen() { return !!kitDlgCurrent; }
 
+// Focus after the dialog: back to what had it. A page that was redrawn while the dialog was open has thrown that element
+// away: then the element that now carries its id gets the focus (the same button, drawn again), or else the page's main
+// content (<main> or role=main; given tabindex=-1 when it cannot take focus), so the focus is never left on nothing.
+function kitDlgRefocus(node, id) {
+  if (!node || typeof node.focus !== 'function') return;
+  if (node.isConnected) { node.focus(); return; }
+  const same = id ? document.getElementById(id) : null;
+  if (same && typeof same.focus === 'function') {
+    same.focus();
+    if (document.activeElement === same) return;
+  }
+  const main = document.querySelector('main, [role="main"]');
+  if (!main || main.closest('[inert]')) return;
+  if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+  main.focus({ preventScroll: true });
+}
+
 function kitDialog(opts) {
   const o = opts || {};
   const ru = o.lang === 'ru';
   let returnTo = document.activeElement;
-  if (kitDlgCurrent) { returnTo = kitDlgCurrent.returnTo; kitDlgCurrent.close(false, 'page'); }
+  let returnId = returnTo && returnTo.id ? returnTo.id : '';
+  if (kitDlgCurrent) { returnTo = kitDlgCurrent.returnTo; returnId = kitDlgCurrent.returnId; kitDlgCurrent.close(false, 'page'); }
   const wrap = document.createElement('div');
   wrap.className = 'kit-dlg-wrap';
   const scrim = document.createElement('div');
@@ -100,9 +119,9 @@ function kitDialog(opts) {
     }
     if (kitDlgCurrent === me) kitDlgCurrent = null;
     if (typeof o.onClose === 'function') { try { o.onClose(reason || 'page'); } catch (err) { console.error('kitDialog: onClose failed', err); } }
-    if (refocus && returnTo && returnTo.isConnected && typeof returnTo.focus === 'function') returnTo.focus();
+    if (refocus) kitDlgRefocus(returnTo, returnId);
   }
-  const me = { returnTo: returnTo, close: close };
+  const me = { returnTo: returnTo, returnId: returnId, close: close };
   kitDlgCurrent = me;
   document.body.appendChild(wrap);
   hideRest();

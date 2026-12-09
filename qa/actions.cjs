@@ -83,8 +83,11 @@ const geometry = (page) => page.evaluate(() => {
     sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
 });
 
-// The undo bar as the page shows it → null when there is none
-const undoBar = (page) => page.evaluate(() => {
+// The undo bar as the page shows it → null when there is none. The bar's text follows the bar by a moment (the kit puts
+// the empty live region in first, so that a screen reader announces it): the text is waited for.
+const undoText = (page) => page.waitForFunction(() => { const t = document.querySelector(".kit-undo .kit-undo-text"); return !t || t.textContent !== ""; }, null, { timeout: 1000 }).catch(() => {});
+const undoBar = async (page) => { await undoText(page); return undoBarNow(page); };
+const undoBarNow = (page) => page.evaluate(() => {
   const all = document.querySelectorAll(".kit-undo");
   const b = all[0];
   if (!b) return null;
@@ -424,10 +427,189 @@ async function main() {
     check("undo: an error shows for 6 seconds", at58 && at58.text === "Zz server said no." && (await undoBar(page)) === null, at58);
     const plain = await page.evaluate(() => { kitUndo({ text: "x", undo: () => Promise.reject(new Error("")), lang: "ru" }); document.querySelector(".kit-undo button").click(); return new Promise((r) => setTimeout(() => r(document.querySelector(".kit-undo").textContent), 30)); });
     check("undo: a failure without a message says Не удалось отменить.", plain === "Не удалось отменить.", plain);
-    const markup = await page.evaluate(() => { kitUndo({ text: "Zz <b>x</b>", undo: () => {}, lang: "en" }); const b = document.querySelector(".kit-undo"); return { tags: b.querySelectorAll("b").length, text: b.querySelector(".kit-undo-text").textContent }; });
+    await page.evaluate(() => { kitUndo({ text: "Zz <b>x</b>", undo: () => {}, lang: "en" }); });
+    await undoText(page);
+    const markup = await page.evaluate(() => { const b = document.querySelector(".kit-undo"); return { tags: b.querySelectorAll("b").length, text: b.querySelector(".kit-undo-text").textContent }; });
     check("undo: text only, never markup", markup.tags === 0 && markup.text === "Zz <b>x</b>", markup);
     const ret = await page.evaluate(() => { const r = kitUndo({ text: "y", undo: () => {}, lang: "en" }); const ok = r.el === document.querySelector(".kit-undo") && typeof r.clear === "function"; r.clear(); return ok && !document.querySelector(".kit-undo"); });
     check("undo: kitUndo returns { el, clear }", ret === true);
+    await ctx.close();
+  });
+
+  // ---- the undo bar for a screen reader, above a bar that comes late, above a panel's foot
+  await group("undo-kit", async () => {
+    for (const [width, lang] of [[390, "ru"], [1280, "en"]]) {
+      const tag = "undo-kit " + width + " " + lang;
+      const ru = lang === "ru";
+      const { ctx, page, errors } = await open(browser, "lang=" + lang, { width });
+      // announced: the live region goes into the page empty, and its text comes in a later turn
+      await page.evaluate(() => {
+        window.__said = [];
+        const t0 = performance.now();
+        new MutationObserver((list) => {
+          for (const m of list) {
+            for (const n of m.addedNodes) if (n.nodeType === 1 && n.classList.contains("kit-undo")) {
+              window.__bar = n;
+              window.__said.push({ what: "bar", at: performance.now() - t0, role: n.getAttribute("role"), live: n.getAttribute("aria-live"), text: n.querySelector(".kit-undo-text").textContent, parent: n.parentNode === document.body });
+            }
+            const host = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+            if (window.__bar && host && host.closest(".kit-undo-text") && window.__bar.contains(host)) window.__said.push({ what: "text", at: performance.now() - t0, text: window.__bar.querySelector(".kit-undo-text").textContent });
+          }
+        }).observe(document.body, { childList: true, subtree: true, characterData: true });
+      });
+      await page.click("#undo-archive");
+      const atOnce = await undoBarNow(page);
+      await undoText(page);
+      let said = await page.evaluate(() => window.__said.slice());
+      const WORD = ru ? "отправлен в архив" : "archived";
+      check(tag + ": the live region goes into the page empty (role=status, polite)", said.length >= 1 && said[0].what === "bar" && said[0].role === "status" && said[0].live === "polite" && said[0].text === "" && said[0].parent, said);
+      check(tag + ": its text comes in a later turn, into the same region", said.length === 2 && said[1].what === "text" && said[1].text.includes(WORD) && said[1].at - said[0].at >= 50 && said[1].at - said[0].at < 600, said);
+      check(tag + ": the button and the clock are there from the start", atOnce && atOnce.btn && atOnce.btn.text === (ru ? "Отменить" : "Undo") && /^15/.test(atOnce.secs || ""), atOnce);
+      // what a screen reader is given: the text and the button by its name; the seconds and the rule are hidden
+      const tree = await page.evaluate(() => {
+        const b = document.querySelector(".kit-undo");
+        const hidden = (n) => !!n.closest("[aria-hidden=true]");
+        const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+        const heard = [];
+        while (w.nextNode()) if (w.currentNode.textContent.trim() && !hidden(w.currentNode.parentElement)) heard.push(w.currentNode.textContent.trim());
+        const btn = b.querySelector("button");
+        return { heard, secsHidden: hidden(b.querySelector(".kit-undo-secs")), ruleHidden: hidden(b.querySelector(".kit-undo-rule")), btnHidden: hidden(btn), btnName: btn.getAttribute("aria-label") || btn.textContent.trim(), tab: btn.tabIndex, barHidden: hidden(b), lang: b.lang };
+      });
+      check(tag + ": a screen reader gets the text and Undo, never the seconds", tree.heard.length === 2 && tree.heard[0].includes(WORD) && tree.heard[1] === (ru ? "Отменить" : "Undo") && tree.secsHidden && tree.ruleHidden && !tree.btnHidden && !tree.barHidden && tree.lang === lang, tree);
+      const aria = await page.locator(".kit-undo").ariaSnapshot();
+      check(tag + ": the accessibility tree has a status with the text and a button named Undo, and no seconds", /^- status/.test(aria) && aria.includes(WORD) && aria.includes('button "' + (ru ? "Отменить" : "Undo") + '"') && !/\d+\s*(s|с)\b/.test(aria.replace(/Zz brief \d+/g, "")), aria);
+      check(tag + ": Undo has a name and takes the keyboard", tree.btnName === (ru ? "Отменить" : "Undo") && tree.tab === 0, tree);
+      await page.focus("#bottom-btn");
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(50);
+      said = await page.evaluate(() => window.__said.slice());
+      const last = said[said.length - 1];
+      check(tag + ": Enter on Undo works, and the answer is a change in the same live region", (await page.evaluate(() => window.demo.reverses.length)) === 1 && last.what === "text" && last.text === (ru ? "Отменено." : "Undone.") && (await page.evaluate(() => window.__bar.isConnected && document.querySelectorAll(".kit-undo").length === 1)), said);
+      // Undo pressed before the text has come: the bar still ends on its answer, never on the first text
+      await page.evaluate(() => { kitUndoClear(); kitUndo({ text: "Zz early", undo: () => {}, lang: "en" }); document.querySelector(".kit-undo button").click(); });
+      await page.waitForTimeout(250);
+      const early = await undoBarNow(page);
+      check(tag + ": Undo pressed before the text came still ends on Undone.", early && early.text === "Undone." && !early.btn, early);
+      await page.evaluate(() => kitUndoClear());
+
+      // a bar of the page that comes after the undo bar, grows and goes: the undo bar keeps clear of it
+      await page.click("#undo-archive");
+      const first = await undoBar(page);
+      await page.evaluate(() => {
+        const late = document.createElement("div");
+        late.id = "zz-late";
+        late.style.cssText = "position:fixed;left:0;right:0;bottom:0;height:120px;z-index:30;background:#EEF1F7";
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "btn"; b.textContent = "Zz late";
+        late.appendChild(b);
+        document.getElementById("app").appendChild(late);
+      });
+      await page.waitForTimeout(450);
+      const overLate = (p) => p.evaluate(() => { const u = document.querySelector(".kit-undo").getBoundingClientRect(), l = document.getElementById("zz-late"), b = document.getElementById("demo-bottom").getBoundingClientRect(); const lr = l ? l.getBoundingClientRect() : null; return { bar: [u.top, u.bottom], late: lr ? lr.top : null, page: b.top, vh: innerHeight }; });
+      let g = await overLate(page);
+      check(tag + ": a bottom bar that comes late is not covered", g.bar[1] <= g.late + 0.5 && g.bar[1] < first.box.b - 20 && g.bar[0] >= 0, { g, first: first.box });
+      await page.evaluate(() => { document.getElementById("zz-late").style.height = "200px"; });
+      await page.waitForTimeout(450);
+      g = await overLate(page);
+      check(tag + ": nor when it grows", g.bar[1] <= g.late + 0.5 && g.late === g.vh - 200, g);
+      await page.evaluate(() => document.getElementById("zz-late").remove());
+      await page.waitForTimeout(450);
+      g = await overLate(page);
+      check(tag + ": when it goes, the undo bar comes back down to the page's own bar", Math.abs(g.bar[1] - first.box.b) < 0.5 && g.bar[1] <= g.page + 0.5, { g, first: first.box });
+
+      // a side panel with a foot at the window's bottom: the undo bar is above the panel (z-index) and clear of the foot
+      await page.evaluate(() => {
+        const wrap = document.createElement("div");
+        wrap.className = "panel-wrap"; wrap.id = "zz-panel";
+        const scrim = document.createElement("div"); scrim.className = "panel-scrim";
+        const panel = document.createElement("div"); panel.className = "panel";
+        const tall = document.createElement("div"); tall.style.height = "1600px"; tall.textContent = "Zz panel";
+        const foot = document.createElement("div");
+        foot.id = "zz-foot";
+        foot.style.cssText = "position:sticky;bottom:-24px;margin:0 -24px -24px;padding:12px 24px;background:#FFFFFF;border-top:1px solid #D3DCE9";
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "btn primary"; b.id = "zz-foot-btn"; b.textContent = "Zz save";
+        foot.appendChild(b);
+        panel.appendChild(tall); panel.appendChild(foot);
+        wrap.appendChild(scrim); wrap.appendChild(panel);
+        document.body.insertBefore(wrap, document.querySelector(".kit-undo"));
+      });
+      await page.waitForTimeout(450);
+      const pf = await page.evaluate(() => {
+        const u = document.querySelector(".kit-undo"), ur = u.getBoundingClientRect(), f = document.getElementById("zz-foot").getBoundingClientRect(), b = document.getElementById("zz-foot-btn").getBoundingClientRect();
+        const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        const top = document.elementFromPoint(ur.left + ur.width / 2, ur.top + ur.height / 2);
+        return { bar: [ur.top, ur.bottom], foot: [f.top, f.bottom], vh: innerHeight, hit: hit && hit.id, barOnTop: !!(top && top.closest(".kit-undo")), z: [getComputedStyle(u).zIndex, getComputedStyle(document.getElementById("zz-panel")).zIndex] };
+      });
+      check(tag + ": the panel's foot is at the window's bottom (the fixture)", Math.abs(pf.foot[1] - pf.vh) < 1 && pf.foot[0] > pf.vh / 2, pf);
+      check(tag + ": the undo bar is above an open panel and clear of its foot's buttons", pf.bar[1] <= pf.foot[0] + 0.5 && pf.hit === "zz-foot-btn" && pf.barOnTop && pf.z.join() === "105,100", pf);
+      await page.evaluate(() => { document.getElementById("zz-panel").remove(); kitUndoClear(); });
+      check(tag + ": no page errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+  });
+
+  // ---- focus after a confirm whose opener the page has redrawn
+  await group("refocus", async () => {
+    const { ctx, page, errors } = await open(browser, "lang=en", { width: 1280 });
+    const where = () => page.evaluate(() => { const a = document.activeElement; return { tag: a.tagName, id: a.id, connected: a.isConnected, same: a === window.__opener, tabindex: a.getAttribute("tabindex") }; });
+    // the opener is still there: focus returns to it, as before
+    await page.click("#open-plain");
+    await page.evaluate(() => { window.__opener = document.getElementById("open-plain"); });
+    await page.keyboard.press("Escape");
+    let w = await where();
+    check("refocus: an opener still in the page gets the focus back", w.id === "open-plain" && w.same, w);
+    // redrawn behind the confirm: the button drawn again under the same id gets it
+    for (const how of ["Escape", "cancel", "ok"]) {
+      await page.click("#open-plain");
+      await page.evaluate(() => { window.__opener = document.getElementById("open-plain"); window.demo.render(); });
+      if (how === "Escape") await page.keyboard.press("Escape");
+      else { await page.waitForTimeout(GUARD); await page.click(".kit-dlg " + (how === "ok" ? "[data-kit-ok]" : "[data-kit-cancel]")); }
+      w = await where();
+      check("refocus: opener redrawn, closed by " + how + ": focus goes to the button now under its id", w.id === "open-plain" && w.connected && !w.same && (await dialogs(page)) === 0, w);
+    }
+    // an opener without an id that is gone: the page's main content
+    const gone = async (id) => {
+      await page.evaluate((id) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "btn"; b.textContent = "Zz once";
+        if (id) b.id = id;
+        b.addEventListener("click", () => window.demo.ask("plain"));
+        document.getElementById("more").appendChild(b);
+        window.__opener = b;
+        b.focus(); b.click();
+        b.remove();
+      }, id);
+      await page.keyboard.press("Escape");
+      return where();
+    };
+    w = await gone("");
+    check("refocus: opener gone, no id: focus goes to the main content, not to nothing", w.tag === "MAIN" && w.tabindex === "-1" && (await dialogs(page)) === 0, w);
+    w = await gone("zz-once");
+    check("refocus: opener gone, its id nowhere: the main content again", w.tag === "MAIN", w);
+    // a second dialog replacing the first keeps the first's opener, and its id
+    await page.click("#open-danger");
+    await page.evaluate(() => { window.demo.ask("plain"); window.__opener = document.getElementById("open-danger"); window.demo.render(); });
+    await page.keyboard.press("Escape");
+    w = await where();
+    check("refocus: a second dialog over the first returns to the first's opener, redrawn", w.id === "open-danger" && w.connected && !w.same, w);
+    // no main content at all: nothing breaks
+    const none = await page.evaluate(() => {
+      const b = document.createElement("button");
+      b.type = "button";
+      document.body.appendChild(b);
+      b.focus();
+      for (const m of document.querySelectorAll("main")) m.remove();
+      const p = window.kitConfirm({ title: "Zz", ok: "Zz go", lang: "en" });
+      b.remove();
+      kitConfirmCancel();
+      const d = kitDialog({ title: "Zz 2", lang: "en" });
+      d.close();
+      return p.then((v) => ({ v, tag: document.activeElement.tagName, dlg: document.querySelectorAll(".kit-dlg-wrap").length }));
+    });
+    check("refocus: with no opener and no main content the dialog still closes cleanly", none.v === false && none.dlg === 0 && none.tag === "BODY", none);
+    check("refocus: no page errors", errors.length === 0, errors);
     await ctx.close();
   });
 
