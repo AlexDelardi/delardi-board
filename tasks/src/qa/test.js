@@ -497,6 +497,10 @@ async function shot(page, name, full) {
       && (await page.textContent(row(0) + " >> .arch")) === "Archived by Zz Lena Lead, 9 Dec 2026", meta0);
     check("archive: a task with no owner reads Unassigned", (await page.textContent(row(1) + " >> .who")) === "Unassigned" && (await page.textContent(row(1) + " >> .arch")) === "Archived by Zz Tessa Boss, 3 Nov 2026");
     check("archive: with no record of who and when, just Archived", (await page.textContent(row(2) + " >> .arch")) === "Archived");
+    check("archive: a row is named by its title, owner and archive line", (await page.getAttribute(row(0) + " >> .task-open", "aria-label")) === "Check the strap order, Zz Rita Rep, Archived by Zz Lena Lead, 9 Dec 2026"
+      && (await page.getAttribute(row(1) + " >> .task-open", "aria-label")) === "Count the showcase stock, Unassigned, Archived by Zz Tessa Boss, 3 Nov 2026" && (await page.getAttribute(row(2) + " >> .task-open", "aria-label")) === "Learn the new collection, Zz Rita Rep, Archived",
+      await page.getAttribute(row(0) + " >> .task-open", "aria-label"));
+    check("archive: the date is one piece that does not wrap", (await page.textContent(row(0) + " >> .arch .when")) === "9 Dec 2026" && (await page.$eval(row(0) + " >> .arch .when", (n) => getComputedStyle(n).whiteSpace)) === "nowrap" && !(await page.$(row(2) + " >> .arch .when")));
     check("archive: every row has Restore, 44 px, named for its task; no Mark done", await page.$$eval("#archive-list .task", (ns) => ns.length === 3 && ns.every((n) => { const b = n.querySelectorAll("button.btn"); if (b.length !== 1) return false;
       const r = b[0].getBoundingClientRect(); return b[0].textContent === "Restore" && r.height >= 44 && r.width >= 44 && b[0].getAttribute("aria-label") === "Restore: " + n.querySelector(".task-title").textContent; })));
     check("archive: no cap line when everything is shown", !(await page.$("#archive-cap")));
@@ -599,10 +603,111 @@ async function shot(page, name, full) {
     await c.page.waitForSelector("#archive-list");
     check("archive: at most 200 are shown, the newest first, and a quiet line says how many there are", (await archRows(c.page)).length === 200 && (await archRows(c.page))[0] === "Zz old task 202" && (await c.page.textContent("#archive-cap")) === "Showing the latest 200 of 203."
       && await c.page.$eval("#archive-cap", (n) => n.classList.contains("small")), await c.page.textContent("#archive-cap").catch(() => null));
+    // a restore from a capped list: the list is fetched again, quietly, and a hidden task takes the freed place
+    mock.delay.archived = 250;
     await c.page.click("#archive-list .task .restore");
     await c.page.waitForFunction(() => document.querySelectorAll("#archive-list .task").length === 199);
-    check("archive: the line follows a restore", (await c.page.textContent("#archive-cap")) === "Showing the latest 199 of 202.");
+    check("archive: the line follows a restore at once, the list still on the screen", (await c.page.textContent("#archive-cap")) === "Showing the latest 199 of 202." && !(await c.page.$("#archive-loading")));
+    await c.page.waitForFunction(() => document.querySelectorAll("#archive-list .task").length === 200);
+    delete mock.delay.archived;
+    check("archive: then the archive is asked for again: 200 shown once more, a hidden task among them, the line right", callsOf("archived").length === 2 && (await archRows(c.page))[0] === "Zz old task 201" && (await archRows(c.page))[199] === "Zz old task 002"
+      && (await c.page.textContent("#archive-cap")) === "Showing the latest 200 of 202." && !(await c.page.$("#archive-loading")), [callsOf("archived").length, (await archRows(c.page))[199]]);
+    check("archive: focus stays on the first row's Restore through the quiet refetch", await focusIs(c.page, "#archive-list .task .restore"));
+    // down to what the list holds: no line, and no more refetching
+    await c.page.click("#archive-list .task .restore"); await c.page.waitForFunction(() => document.querySelectorAll("#archive-list .task").length === 200 && document.querySelector("#archive-list .task-title").textContent === "Zz old task 200");
+    await c.page.click("#archive-list .task .restore"); await c.page.waitForFunction(() => document.querySelector("#archive-list .task-title").textContent === "Zz old task 199" && !document.querySelector("#archive-cap"));
+    const asked = callsOf("archived").length;
+    await c.page.click("#archive-list .task .restore"); await c.page.waitForFunction(() => document.querySelectorAll("#archive-list .task").length === 199);
+    await c.page.waitForTimeout(150);
+    check("archive: with everything shown there is no line, and a restore asks for nothing more", asked === 4 && callsOf("archived").length === 4 && !(await c.page.$("#archive-cap")), [asked, callsOf("archived").length]);
+    check("archive cap: no script errors", c.errors.length === 0, c.errors);
     await c.ctx.close();
+  });
+
+  await run("archive stale rows and races", async () => {
+    // a rep's list still holds a task a manager has since archived: the panel says so, with no Restore
+    mock.reset();
+    const r = await setup(browser, { width: 1024, height: 768 }, { pass: "rep", keep: true });
+    mock.archive("Check the strap order", "Zz Lena Lead", "2026-12-09T05:00:00.000Z");
+    await r.page.click(".task:has-text('Check the strap order') .task-open"); await r.page.waitForSelector("#panel-archived");
+    check("stale row: a non-manager reads only This task is archived., with no Restore", (await r.page.textContent("#panel-archived")) === "This task is archived." && !(await r.page.$("#panel-restore")) && !(await r.page.$("#panel-archived button")));
+    check("stale row: and the panel is read-only for them too", await r.page.evaluate(() => [...document.querySelectorAll("#task-form input, #task-form select, #task-form textarea, #task-form button")].every((n) => n.matches(":disabled")) && !document.querySelector("#panel-save, #panel-archive, #t-comment")));
+    await r.page.click("#panel-close");
+    await chooseLang(r.page, "ru");
+    await r.page.click(".task:has-text('Check the strap order') .task-open"); await r.page.waitForSelector("#panel-archived");
+    check("stale row (RU): Задача в архиве.", (await r.page.textContent("#panel-archived")) === "Задача в архиве." && !(await r.page.$("#panel-restore")));
+    check("stale row: no script errors", r.errors.length === 0, r.errors);
+    await r.ctx.close();
+
+    // a manager's stale row on the Team board: Restore in the panel, and focus goes to the task's row
+    mock.reset();
+    const m = await setup(browser, { width: 1024, height: 768 }, { pass: "lead", keep: true, hash: "#/team" });
+    mock.archive("Check the strap order", "Zz Lena Lead", "2026-12-09T05:00:00.000Z");
+    await m.page.click(".task:has-text('Check the strap order') .task-open"); await m.page.waitForSelector("#panel-restore");
+    check("stale row: a manager has the full line and Restore", (await m.page.textContent("#panel-archived span")) === "This task is archived. Restore it to change it.");
+    await m.page.click("#panel-restore"); await m.page.waitForSelector("#task-panel", { state: "detached" });
+    check("stale row: restored from a live list, focus is on the task's row", (await toastText(m.page)) === "Restored." && await m.page.evaluate(() => { const a = document.activeElement; return !!a && a.classList.contains("task-open") && /Check the strap order/.test(a.textContent); })
+      && !mock.tasks.find((t) => t.title === "Check the strap order").archived, await m.page.evaluate(() => document.activeElement && document.activeElement.outerHTML.slice(0, 120)));
+    // the row is not in this list (it is filtered away): focus goes to the section's heading
+    mock.archive("Check the strap order", "Zz Lena Lead", "2026-12-09T06:00:00.000Z");
+    await m.page.evaluate(() => openTask(S.doc.tasks.find((t) => t.title === "Check the strap order").task_id)); await m.page.waitForSelector("#panel-restore");
+    await m.page.evaluate(() => { const t = S.doc.tasks.find((x) => x.title === "Check the strap order"); S.doc.tasks.splice(S.doc.tasks.indexOf(t), 1); renderAll(); });
+    await m.page.evaluate(() => { const real = S.doc.tasks; S.doc.tasks = new Proxy(real, { get: (o, k) => (k === "push" ? () => 0 : o[k]) }); });   // the restored task stays out of this list
+    await m.page.click("#panel-restore"); await m.page.waitForSelector("#task-panel", { state: "detached" });
+    check("stale row: with no row to go to, focus is on the section's heading", await focusIs(m.page, "main h1.title") && (await m.page.textContent("main h1.title")) === "Team");
+    check("stale row (manager): no script errors", m.errors.length === 0, m.errors);
+    await m.ctx.close();
+
+    // the race: the archive is asked for, a restore lands, and only then the list (read before the restore) comes back
+    seedArchive();
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "lead", keep: true, hash: "#/archive" });
+    await archList(page);
+    const id = mock.tasks.find((t) => t.title === "Check the strap order").task_id;
+    await go(page, "#/my");
+    mock.delay.archived = 500;
+    await go(page, "#/archive"); await page.waitForSelector("#archive-loading");          // the service has read the list: the task is in it
+    await page.evaluate((i) => restoreTask(i), id);                                       // and now the restore lands, before that answer
+    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("show"));
+    await archList(page);
+    delete mock.delay.archived;
+    check("race: a list read before the restore does not bring the restored task back", (await toastText(page)) === "Restored." && JSON.stringify(await archRows(page)) === JSON.stringify(["Count the showcase stock", "Learn the new collection"])
+      && !(await page.$("#archive-cap")) && await page.evaluate(() => S.archive.total === 2), await archRows(page));
+    check("race: and the task is live once", await page.evaluate(() => S.doc.tasks.filter((t) => t.title === "Check the strap order").length === 1));
+    // a restore in flight, leaving and coming back
+    mock.delay.archive = 400;
+    await page.click("#archive-list .task .restore");
+    await go(page, "#/my"); await go(page, "#/archive"); await archList(page);
+    check("race: back in the archive with the restore still on its way, the fresh list is shown", JSON.stringify(await archRows(page)) === JSON.stringify(["Learn the new collection"]));
+    await page.waitForFunction(() => S.doc.tasks.some((t) => t.title === "Count the showcase stock"));
+    delete mock.delay.archive;
+    check("race: when it lands the list is as it was, the task live once, Restored. said", JSON.stringify(await archRows(page)) === JSON.stringify(["Learn the new collection"]) && (await toastText(page)) === "Restored."
+      && await page.evaluate(() => S.doc.tasks.filter((t) => t.title === "Count the showcase stock").length === 1 && S.archive.total === 1));
+    // archived again here: a later list is believed, and shows it
+    await go(page, "#/team");
+    await page.click(".task:has-text('Check the strap order') .task-open"); await page.waitForSelector("#panel-archive");
+    await page.click("#panel-archive"); await yes(page); await page.waitForSelector("#task-panel", { state: "detached" });
+    await go(page, "#/archive"); await archList(page);
+    check("race: a task restored and then archived again is in the archive", (await archRows(page)).includes("Check the strap order"), await archRows(page));
+    check("race: no script errors", errors.length === 0, errors);
+    await ctx.close();
+
+    // a task finished more than 60 days ago: restored, it is in no live list (they would not hold it either)
+    mock.reset();
+    mock.mk({ scope_id: 1, title: "Zz finished long ago", owner: "Zz Rita Rep", status: "done", done_at: new Date(Date.now() - 70 * 86400000).toISOString() });
+    mock.mk({ scope_id: 1, title: "Zz finished lately", owner: "Zz Rita Rep", status: "done", done_at: new Date(Date.now() - 50 * 86400000).toISOString() });
+    mock.archive("Zz finished long ago", "Zz Lena Lead", "2026-12-08T05:00:00.000Z");
+    mock.archive("Zz finished lately", "Zz Lena Lead", "2026-12-07T05:00:00.000Z");
+    const o = await setup(browser, { width: 1024, height: 768 }, { pass: "lead", keep: true, hash: "#/archive" });
+    await o.page.waitForSelector("#archive-list");
+    await o.page.click("#archive-list .task .restore"); await o.page.waitForFunction(() => document.querySelectorAll("#archive-list .task").length === 1);
+    check("old done: restoring a task done over 60 days ago says Restored. and takes the row away", (await toastText(o.page)) === "Restored." && JSON.stringify(await archRows(o.page)) === JSON.stringify(["Zz finished lately"]) && !mock.tasks.find((t) => t.title === "Zz finished long ago").archived);
+    check("old done: it is not put into the live tasks", await o.page.evaluate(() => !S.doc.tasks.some((t) => t.title === "Zz finished long ago")));
+    await o.page.click("#archive-list .task .restore"); await o.page.waitForSelector("#archive-empty");
+    check("old done: one done within 60 days is", await o.page.evaluate(() => S.doc.tasks.filter((t) => t.title === "Zz finished lately" && !t.archived).length === 1));
+    await go(o.page, "#/done");
+    check("old done: the Done list shows the recent one only", (await titles(o.page, "main")).includes("Zz finished lately") && !(await titles(o.page, "main")).includes("Zz finished long ago"), await titles(o.page, "main"));
+    check("old done: no script errors", o.errors.length === 0, o.errors);
+    await o.ctx.close();
   });
 
   await run("archive both ribbons", async () => {
@@ -640,12 +745,12 @@ async function shot(page, name, full) {
     await closeMenu(page);
     await page.click("#tab-archive"); await archList(page);
     check("archive (RU): the heading, the row and the button", (await page.textContent("h1.title")) === "Архив" && (await page.textContent("#archive-list .task .tag.line")) === "Бутик · Сервис"
-      && (await page.textContent("#archive-list .task .arch")) === "В архив убрал(а) Zz Lena Lead, 9 дек 2026" && (await page.textContent("#archive-list .task .restore")) === "Вернуть"
+      && (await page.textContent("#archive-list .task .arch")) === "Отправлено в архив: Zz Lena Lead, 9 дек 2026" && (await page.textContent("#archive-list .task .restore")) === "Вернуть"
       && (await page.textContent("#archive-list .task >> nth=1 >> .who")) === "Без ответственного" && (await page.textContent("#archive-list .task >> nth=2 >> .arch")) === "В архиве", await page.textContent("#archive-list"));
     await page.click("#archive-list .task .task-open"); await page.waitForSelector("#panel-archived");
     check("archive (RU): the panel's line and button", (await page.textContent("#panel-archived span")) === "Задача в архиве. Верните её, чтобы изменить." && (await page.textContent("#panel-restore")) === "Вернуть");
     await page.click("#panel-restore"); await page.waitForSelector("#task-panel", { state: "detached" });
-    check("archive (RU): Возвращено.", (await toastText(page)) === "Возвращено.");
+    check("archive (RU): Задача возвращена.", (await toastText(page)) === "Задача возвращена.");
     mock.PASSCODES.lead.manage = false;
     await page.click("#archive-list .task .restore");
     await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));

@@ -250,7 +250,11 @@ async function handle(body: Record<string, unknown>) {
     return await call("tsk_comment", { p_user: name, p_task_id: uuid(body.task_id, "task"), p_body: text });
   }
 
-  if (action === "archive") return await call("tsk_archive", { p_user: name, p_task_id: uuid(body.task_id, "task"), p_on: body.on !== false });
+  // on: true archives (and so does leaving it out), false restores; nothing else is taken for either.
+  if (action === "archive") {
+    if (body.on !== undefined && typeof body.on !== "boolean") throw new HttpErr(400, "on must be true or false.");
+    return await call("tsk_archive", { p_user: name, p_task_id: uuid(body.task_id, "task"), p_on: body.on !== false });
+  }
 
   // The archive (managers only): { tasks: [task + archived_by, archived_at], total }, at most 200 tasks.
   if (action === "archived") return await call("tsk_archived", { p_user: name });

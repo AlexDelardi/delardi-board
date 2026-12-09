@@ -105,8 +105,9 @@ body { background: var(--card); }
 }
 /* the archive: a task there has the plain edge, and Restore where the other lists have Mark done */
 .task.is-archived { border-left-color: var(--mist); }
-#screen-archive h1.title:focus { outline: none; }
+.screen h1.title:focus { outline: none; }   /* focused by script only, after a restore */
 #archive-cap { margin: 0 0 12px; }
+.task.is-archived .arch .when { white-space: nowrap; }
 /* the task panel */
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -8px -8px 8px 0; }
 .panel-head .h2 { margin: 0; }

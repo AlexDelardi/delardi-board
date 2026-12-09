@@ -304,8 +304,9 @@ body { background: var(--card); }
   .col .task .quick { align-self: center; }
 }
 .task.is-archived { border-left-color: var(--mist); }
-#screen-archive h1.title:focus { outline: none; }
+.screen h1.title:focus { outline: none; }
 #archive-cap { margin: 0 0 12px; }
+.task.is-archived .arch .when { white-space: nowrap; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -8px -8px 8px 0; }
 .panel-head .h2 { margin: 0; }
 .panel-head .close { font-size: 22px; line-height: 1; }
@@ -452,7 +453,7 @@ const RU = {
   "Only a manager can give a task to someone else.": "Передать задачу другому может только руководитель.",
   "Only a manager can archive a task.": "Убрать задачу в архив может только руководитель.",
   "That task was not found.": "Задача не найдена.",
-  "This task is archived. Restore it to change it.": "Задача в архиве. Верните её, чтобы изменить.",
+  "This task is archived. Restore it to change it.": "Задача в архиве. Верните её, чтобы изменить.", "This task is archived.": "Задача в архиве.",
   "Tagging a client needs CRM access.": "Чтобы прикрепить клиента, нужен доступ к CRM.",
   "That person does not use this part of the tracker.": "Этот человек не работает с этим разделом.",
   "Write the comment first.": "Сначала напишите комментарий.",
@@ -466,9 +467,9 @@ const RU = {
   "Loading the archive…": "Загружаю архив…",
   "Nothing is archived.": "В архиве пусто.",
   "Showing the latest {n} of {total}.": "Показаны последние {n} из {total}.",
-  "Archived by {who}, {when}": "В архив убрал(а) {who}, {when}", "Archived": "В архиве",
+  "Archived by {who}, {when}": "Отправлено в архив: {who}, {when}", "Archived": "В архиве",
   "Unassigned": "Без ответственного",
-  "Restore": "Вернуть", "Restored.": "Возвращено.",
+  "Restore": "Вернуть", "Restored.": "Задача возвращена.",
   "Only a manager can see the archive.": "Архив виден только руководителю.",
   "created": "создано", "changed": "изменено", "archived": "в архив", "restored": "возвращено", "carried_over": "перенесено с доски", "suggestion_accepted": "принято предложение",
 };
@@ -810,12 +811,29 @@ function pending(sec) {
 }
 
 const restoring = new Set();
-async function loadArchive() {
-  S.archive = { list: null, total: 0, err: null };
+const restored = new Map();
+let archiveAsk = 0;
+async function loadArchive(quiet) {
+  const ask = ++archiveAsk, started = performance.now();
+  if (!quiet || !S.archive) S.archive = { list: null, total: 0, err: null };
   const st = S.archive;
-  try { const r = await api("archived"); if (S.archive === st) { st.list = r.tasks || []; st.total = Math.max(Number(r.total) || 0, st.list.length); } }
-  catch (e) { if (S.archive === st) st.err = e.message; }
-  if (!S.locked && S.archive === st && route().name === "archive") renderAll();
+  try {
+    const r = await api("archived");
+    if (S.archive !== st || ask !== archiveAsk) return;
+    const all = r.tasks || [], list = all.filter((t) => !(restored.get(t.task_id) > started));
+    for (const [id, at] of restored) if (at <= started) restored.delete(id);
+    st.list = list; st.total = Math.max((Number(r.total) || 0) - (all.length - list.length), list.length); st.err = null;
+  } catch (e) {
+    if (S.archive !== st || ask !== archiveAsk) return;
+    if (!quiet || !st.list) st.err = e.message;
+    else return;
+  }
+  if (S.locked || route().name !== "archive") return;
+  const a = quiet ? document.activeElement : null, row = a && a.closest ? a.closest("#archive-list .task") : null;
+  const sel = row ? `#archive-list .task[data-id="${row.getAttribute("data-id")}"] ${a.classList.contains("restore") ? ".restore" : ".task-open"}` : (a && a.matches && a.matches("#screen-archive h1.title") ? "#screen-archive h1.title" : null);
+  renderAll();
+  const n = sel ? $(sel) : null;
+  if (n) n.focus();
 }
 function focusArchive(i) {
   const btns = document.querySelectorAll("#screen-archive .restore");
@@ -837,22 +855,35 @@ async function restoreTask(id, btn) {
     else if (route().name === "archive") renderAll();
     return;
   }
+  restored.set(id, performance.now());
   if (!(r.status === "done" && r.done_at && Date.now() - new Date(r.done_at).getTime() > 60 * 86400000)) putTask(r);
   const st = S.archive, i = st && st.list ? st.list.findIndex((x) => x.task_id === id) : -1;
+  const more = !!(st && st.list && st.total > st.list.length);
   if (i >= 0) { st.list.splice(i, 1); st.total = Math.max(st.total - 1, st.list.length); }
   toast(tr("Restored."));
   if (S.panel && (S.panel.id === id || (S.panel.task && S.panel.task.task_id === id))) { S.panel = null; const w = $("#task-panel"); if (w) w.remove(); }
   renderAll();
-  if (route().name === "archive") focusArchive(Math.max(i, 0));
+  if (route().name === "archive") {
+    focusArchive(Math.max(i, 0));
+    if (more) loadArchive(true);
+  } else if (!S.panel) {
+    let n = null;
+    for (const li of document.querySelectorAll("main .task")) if (li.getAttribute("data-id") === id) { n = li.querySelector(".task-open"); break; }
+    if (!n) { n = $("main h1.title"); if (n) n.setAttribute("tabindex", "-1"); }
+    if (n) n.focus();
+  }
 }
 function archiveRow(t) {
+  const owner = t.owner || tr("Unassigned"), dated = !!(t.archived_by && t.archived_at);
+  const parts = dated ? tr("Archived by {who}, {when}", { who: t.archived_by, when: "\u0001" }).split("\u0001") : [tr("Archived")];
+  const when = dated ? fmtDate(t.archived_at) : "";
   const meta = [
     el("span", { class: "tag line", text: tr(RIBBON_NAME[t.ribbon] || "") + " · " + scopeName(t.scope_id) }),
     t.sensitive ? el("span", { class: "tag alert", text: tr("Sensitive") }) : null,
-    el("span", { class: "meta-bit who", text: t.owner || tr("Unassigned") }),
-    el("span", { class: "meta-bit arch", text: t.archived_by && t.archived_at ? tr("Archived by {who}, {when}", { who: t.archived_by, when: fmtDate(t.archived_at) }) : tr("Archived") }),
+    el("span", { class: "meta-bit who", text: owner }),
+    dated ? el("span", { class: "meta-bit arch" }, parts[0], el("span", { class: "when", text: when }), parts[1] || "") : el("span", { class: "meta-bit arch", text: parts[0] }),
   ];
-  const open = el("button", { type: "button", class: "task-open", "aria-label": t.title, onclick: () => openTask(t.task_id) },
+  const open = el("button", { type: "button", class: "task-open", "aria-label": [t.title, owner, parts.join(when)].join(", "), onclick: () => openTask(t.task_id) },
     el("span", { class: "item task-title", text: t.title }),
     el("span", { class: "task-meta" }, meta));
   const restore = el("button", { type: "button", class: "btn quick restore", "data-id": t.task_id, "aria-label": tr("Restore") + ": " + t.title, disabled: restoring.has(t.task_id) ? true : null,
@@ -1024,8 +1055,8 @@ function renderPanel() {
   const form = ro
     ? el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => e.preventDefault() }, el("fieldset", { class: "ro", disabled: true }, fields))
     : el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } }, fields, err, el("div", { class: "form-foot" }, save, archive));
-  if (ro) body.append(el("div", { class: "notice archived-note", id: "panel-archived" }, el("span", { text: tr("This task is archived. Restore it to change it.") }),
-    el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(t.task_id) ? true : null, onclick: (e) => restoreTask(t.task_id, e.currentTarget), text: tr("Restore") })));
+  if (ro) body.append(el("div", { class: "notice archived-note", id: "panel-archived" }, el("span", { text: tr(me().manage ? "This task is archived. Restore it to change it." : "This task is archived.") }),
+    me().manage ? el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(t.task_id) ? true : null, onclick: (e) => restoreTask(t.task_id, e.currentTarget), text: tr("Restore") }) : null));
   body.append(form);
 
   if (t) {
@@ -1080,7 +1111,7 @@ async function archiveTask() {
   const p = S.panel;
   if (!p || !p.task) return;
   if (!(await kitConfirm({ title: tr("Archive this task?"), body: tr("It leaves every list. It is kept, and a manager can restore it."), ok: tr("Archive"), lang: LANG }))) return;
-  try { putTask(await api("archive", { task_id: p.task.task_id, on: true })); toast(tr("Archived.")); closePanel(true); }
+  try { const r = await api("archive", { task_id: p.task.task_id, on: true }); restored.delete(r.task_id); putTask(r); toast(tr("Archived.")); closePanel(true); }
   catch (e) { toast(e.message, true); }
 }
 
@@ -1137,7 +1168,7 @@ function lockDown() {
   sstore(ACTIVE_KEY, null);
   S.locked = true;
   loadSeq++;
-  S.doc = null; S.err = null; S.panel = null; S.archive = null;
+  S.doc = null; S.err = null; S.panel = null; S.archive = null; restored.clear();
   S.filters = { owner: "", status: "open", high: false, q: "" };
   kitMenuClose();
   document.querySelectorAll(".panel-wrap").forEach((n) => n.remove());
