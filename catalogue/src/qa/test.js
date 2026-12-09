@@ -19,6 +19,7 @@ function recordGates(html) {
 }
 async function open(browser, opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 900 }, hasTouch: !!opts.touch, isMobile: !!opts.mobile, locale: opts.locale || "en-GB" });
+  if (opts.init) await ctx.addInitScript(opts.init);   // what a test puts in the page before its script runs (a stand-in for the share sheet)
   // The single sign-in (ui/hub.js) is off here: the page starts from a session kept on the device (unlock below), and
   // every call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
   const html = recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
@@ -1284,7 +1285,7 @@ async function openMenu(page) {
     // the sheet
     await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; window.__sheet = document.querySelector("#print").textContent; window.__logo = !!document.querySelector("#print .ps-mark"); }; });
     await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
-    await page.fill("#sheet-who", "A client"); await page.click("#sheet-go"); await page.waitForFunction(() => window.__printed === 1);
+    await page.fill("#sheet-who", "A client"); await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 1);
     const printed = await page.evaluate(() => ({ n: window.__printed, text: window.__sheet, logo: window.__logo }));
     ok(printed.n === 1 && printed.logo, "the sheet goes to print once, with the Delardi mark", printed.n);
     ok(printed.text.includes("A client") && printed.text.includes("Prepared by Tester") && printed.text.includes("Bukhara 26") && printed.text.includes(first.brand) && printed.text.includes("UZS"),
@@ -1293,13 +1294,13 @@ async function openMenu(page) {
     await page.emulateMedia({ media: "print" });
     ok(await page.evaluate(() => getComputedStyle(document.querySelector("#print")).visibility === "visible" && getComputedStyle(document.querySelector("#print")).position === "static" && getComputedStyle(document.querySelector("#app")).display === "none"), "on paper the sheet is the only thing");
     await page.emulateMedia({ media: "screen" });
-    await page.uncheck("#sheet-prices"); await page.fill("#sheet-who", "   "); await page.click("#sheet-go"); await page.waitForFunction(() => window.__printed === 2);
+    await page.uncheck("#sheet-prices"); await page.fill("#sheet-who", "   "); await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 2);
     ok(!(await page.evaluate(() => window.__sheet)).includes("UZS"), "prices can be left off the sheet");
     ok((await page.evaluate(() => window.__sheet)).includes("Prepared for: Delardi client") && (await page.textContent("#sheet-who-hint")).includes("Delardi client"),
       "with no name typed the sheet says 'Prepared for: Delardi client', and the panel says so beforehand", await page.evaluate(() => window.__sheet));
     ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes("A client"), "the client's name is not kept on the device");
     const sheetNow = () => page.evaluate(() => document.querySelector("#print").textContent);
-    await page.check("#sheet-prices"); await page.click("#sheet-go"); await page.waitForFunction(() => window.__printed === 3);
+    await page.check("#sheet-prices"); await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 3);
     ok((await sheetNow()).includes("Prices are indicative only") && await count(page, "#print .ps-disc") === 0 && await count(page, "#sheet-discount") === 0,
       "a sheet with prices says they are indicative only; the panel has no discount box of its own");
     ok(!(await sheetNow()).includes("To order") && !(await sheetNow()).includes("made to order"), "a sheet without designs to order says nothing about ordering", await sheetNow());
@@ -1339,7 +1340,7 @@ async function openMenu(page) {
     ok((await page.textContent(row("ZZ0001") + " .sel-specs")).includes("Sizes to order") && (await page.textContent(row("ZZ0001") + " .sel-specs")).includes("50-60"), "selection: the row shows the sizes to order where the size would be", await page.textContent(row("ZZ0001") + " .sel-specs"));
     await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; window.__sheet = document.querySelector("#print").textContent; }; });
     await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
-    await page.click("#sheet-go"); await page.waitForFunction(() => window.__printed === 1);
+    await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 1);
     const sheet = await page.evaluate(() => window.__sheet);
     ok(sheet.includes("8 000 000 UZS") && sheet.includes("Price on request"), "selection: the printed sheet carries the order price and Price on request", sheet);
     ok(await page.evaluate(() => [...document.querySelectorAll("#print .ps-item")].filter((n) => n.querySelector(".ps-order")).length) === 2
@@ -1349,7 +1350,7 @@ async function openMenu(page) {
     await page.click(".sel-sheet header .btn");
     await setLangUI(page, "ru"); await settle(page);
     await page.click(".sel-actions .btn:has-text('PDF')"); await page.waitForSelector(".sel-sheet");
-    await page.click("#sheet-go"); await page.waitForFunction(() => window.__printed === 2);
+    await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 2);
     const sheetRu = await page.evaluate(() => window.__sheet);
     ok(sheetRu.includes("Под заказ") && sheetRu.includes("Размеры под заказ 50-60") && sheetRu.includes("Изделия с пометкой «Под заказ» изготавливаются под заказ, их нет в бутике."), "selection: the sheet's To order lines in Russian", sheetRu);
     await page.click(".sel-sheet header .btn");
@@ -1394,7 +1395,7 @@ async function openMenu(page) {
     ok((await page.textContent(".sel-row >> nth=0")).includes("Size"), "a ring's size comes from the line's own model");
     // a sheet made, then the lock: nothing is left to print from the gate
     await page.evaluate(() => { window.print = () => {}; });
-    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.fill("#sheet-who", "A client"); await page.click("#sheet-go");
+    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.fill("#sheet-who", "A client"); await page.click("#sheet-print");
     ok((await page.evaluate(() => document.querySelector("#print").textContent)).includes("A client"), "the sheet is built while its panel is open");
     await page.evaluate(() => lockDown());
     ok(await gated(page) && await page.evaluate(() => document.querySelector("#print").innerHTML) === "", "locking empties the sheet");
@@ -1451,7 +1452,7 @@ async function openMenu(page) {
     const msg = await page.evaluate(() => navigator.clipboard.readText()).catch(() => null);
     if (msg !== null) ok(msg.includes("− 7.5% = ") && msg.includes("With the discount") && msg.includes("Prices and the discount are indicative only"), "the message carries the discount and says the prices are indicative", msg);
     await page.evaluate(() => { window.__n = 0; window.print = () => { window.__n++; }; });
-    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet"); await page.click("#sheet-go"); await page.waitForFunction(() => window.__n === 1);
+    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet"); await page.click("#sheet-print"); await page.waitForFunction(() => window.__n === 1);
     ok(digits(await page.textContent("#print .ps-item >> nth=1 >> .ps-price")) === P[1] - off1 && (await page.textContent("#print .ps-item >> nth=1 >> .ps-was")).includes("−7.5%")
       && await count(page, "#print .ps-item >> nth=0 >> .ps-was") === 0, "on the sheet the discounted line shows both prices, the others one");
     ok(digits(await page.textContent("#print .ps-total.before b")) === gross && digits(await page.textContent("#print .ps-off")) === off1 && digits(await page.textContent("#print .ps-net b")) === gross - off1
@@ -1542,8 +1543,8 @@ async function openMenu(page) {
     await page.goto(PAGE + "#/selection"); await page.reload(); await page.waitForSelector(".sel-row .nm");
     await page.evaluate(() => { window.print = () => { window.__at = [...document.querySelectorAll("#print img")].map((i) => ({ cls: i.className, done: i.complete, w: i.naturalWidth })); }; });
     await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
-    await page.click("#sheet-go");
-    ok((await page.textContent("#sheet-go")).includes("Preparing") && await page.evaluate(() => window.__at === undefined), "the sheet does not print before its pictures are in");
+    await page.click("#sheet-print");
+    ok((await page.textContent("#sheet-print")).includes("Preparing") && await page.evaluate(() => window.__at === undefined), "the sheet does not print before its pictures are in");
     ok(await page.$$eval(".sel-sheet input", (xs) => xs.length === 2 && xs.every((x) => x.disabled)), "while the sheet is prepared its options cannot be changed");
     await page.waitForFunction(() => window.__at);
     const at = await page.evaluate(() => window.__at);
@@ -1569,6 +1570,205 @@ async function openMenu(page) {
     ok(n > 0 && errors.length === 0, "the slow photo was waited for, without script errors", { n, errors });
     ok(await page.$$eval(".sel-sheet input", (xs) => xs.every((x) => !x.disabled)), "once it has gone to print the options open again");
     await ctx.close();
+  }
+  // ------------------------------------------------ the selection as a PDF file
+  // The sheet leaves as a real PDF: shared where the device can share a file, saved to the downloads elsewhere.
+  {
+    const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+    const PHOTOS = "https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/";
+    const stock = MODELS.filter((m) => m.in_stock);
+    const withPhoto = stock.find((m) => m.image_key), bare = stock.find((m) => !m.image_key && m.model_id !== withPhoto.model_id);
+    const two = (n) => String(n).padStart(2, "0"), now = new Date();
+    const day = two(now.getDate()) + "." + two(now.getMonth() + 1) + "." + now.getFullYear();
+    // what a test reads of the file on hand: its bytes (as text, a character a byte) and what the panel keeps beside it
+    const pdfNow = (page) => page.evaluate(async () => {
+      const o = S.selSheet, b = new Uint8Array(await o.file.arrayBuffer());
+      let s = "";
+      for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+      return { bytes: s, name: o.file.name, type: o.file.type, isFile: o.file instanceof File, text: o.pdfText, pages: o.pdfPages, photos: o.pdfPhotos };
+    });
+    const ready = (page, label) => page.waitForFunction((l) => { const b = document.querySelector("#sheet-go"); return b && !b.disabled && b.textContent === l && S.selSheet && S.selSheet.file; }, label, { timeout: 20000 });
+    const wellMade = (f) => {
+      const at = Number((f.bytes.match(/startxref\n(\d+)\n%%EOF\n$/) || [])[1]);
+      const table = f.bytes.slice(at).match(/^xref\n0 (\d+)\n((?:\d{10} \d{5} [fn] \n)+)trailer\n<< \/Size (\d+) \/Root 1 0 R \/Info 3 0 R >>\n/);
+      const rows = table ? table[2].match(/.{18}\n/g) : [];
+      // every row of the table points at the object it names
+      const points = rows.slice(1).every((r, i) => f.bytes.startsWith((i + 1) + " 0 obj\n", Number(r.slice(0, 10))));
+      return { head: f.bytes.startsWith("%PDF-1.4\n"), end: f.bytes.endsWith("%%EOF\n"), xref: f.bytes.startsWith("xref\n", at), table: !!table && Number(table[1]) === rows.length && table[1] === table[3], points,
+        pages: (f.bytes.match(/\/Type \/Page(?!s)/g) || []).length, images: (f.bytes.match(/\/Filter \/DCTDecode/g) || []).length, count: Number((f.bytes.match(/\/Type \/Pages \/Count (\d+)/) || [])[1]),
+        a4: f.bytes.includes("/MediaBox [0 0 595 842]"), info: f.bytes.includes("/Title (Delardi selection)") && f.bytes.includes("/Producer (Delardi Catalogue)"), jpeg: f.bytes.includes("stream\n\xFF\xD8\xFF") };
+    };
+    const good = (w, n) => w.head && w.end && w.xref && w.table && w.points && w.a4 && w.info && w.jpeg && w.pages === n && w.images === n && w.count === n;
+    const openSel = async (page, models) => {
+      await page.evaluate((c) => localStorage.setItem("cat_cart", JSON.stringify(c)), models.map((m) => ({ m: m.model_id, v: null })));
+      await page.goto(PAGE + "#/selection"); await page.reload(); await page.waitForSelector(".sel-row .nm");
+    };
+    const openPanel = async (page) => { await page.click(".sel-actions .btn.primary"); await page.waitForSelector(".sel-sheet"); };
+
+    // ---- a device that cannot share a file (a desk computer): the PDF is saved
+    {
+      const { ctx, page, errors } = await open(browser, { init: () => { delete Navigator.prototype.share; delete Navigator.prototype.canShare; } });
+      const asked = [];
+      page.on("request", (r) => asked.push(r.url()));
+      let slow = 0;
+      await page.route("**/catalogue-photos/**", async (route) => {
+        if (route.request().resourceType() === "fetch") slow++;            // the PDF's own asking; the selection page shows the same photo as a picture
+        await new Promise((r) => setTimeout(r, 600));                      // the photo takes its time: the button has to wait for it
+        return route.fulfill({ status: 200, contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*" }, body: PNG });
+      });
+      await unlock(page);
+      await openSel(page, [withPhoto]);
+      await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
+      asked.length = 0;
+      await openPanel(page);
+      ok(await page.isDisabled("#sheet-go") && (await page.textContent("#sheet-go")) === "Preparing…" && await page.evaluate(() => S.selSheet.file === null), "pdf: while the file is made the main button waits, disabled");
+      ok((await page.textContent("#sheet-hint")) === "The PDF is saved to your downloads.", "pdf: without sharing the panel says the PDF goes to the downloads", await page.textContent("#sheet-hint"));
+      await ready(page, "Save PDF");
+      const f1 = await pdfNow(page), w1 = wellMade(f1);
+      ok(good(w1, 1), "pdf: one piece makes a well-formed one-page PDF 1.4 (header, %%EOF, startxref at the xref table, every object where the table says, one JPEG a page, A4)", w1);
+      ok(f1.isFile && f1.type === "application/pdf" && f1.name === "Delardi_Selection_" + day + ".pdf", "pdf: with no name typed the file is Delardi_Selection_<day>.pdf", f1.name);
+      ok(f1.photos === 1 && slow > 0, "pdf: the piece's photo is fetched and drawn", { photos: f1.photos, slow });
+      ok(f1.text.includes(withPhoto.brand.toUpperCase()) && f1.text.includes("Ref. " + withPhoto.article) && f1.text.some((t) => t.includes("UZS")) && f1.text.includes("Prepared for: Delardi client")
+        && f1.text.includes("Prepared by Tester") && f1.text.includes("A selection for you") && f1.text.includes("Bukhara 26, Tashkent") && f1.text.includes("Prices are indicative only and are confirmed at the boutique."),
+        "pdf: it says what the printed sheet says: the boutique, the title, who it is for, the piece, its price, who prepared it", f1.text);
+      ok(!f1.text.some((t) => /null|undefined/.test(t)) && !f1.text.some((t) => t.includes("Total")), "pdf: no stray null or undefined, and no total for a single piece", f1.text);
+      // the tap saves it
+      const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#sheet-go")]);
+      ok(dl.suggestedFilename() === f1.name && dl.url().startsWith("blob:"), "pdf: Save PDF puts the file in the downloads under its name", dl.suggestedFilename());
+      const saved = require("fs").readFileSync(await dl.path());
+      ok(saved.length === f1.bytes.length && saved.subarray(0, 8).toString("latin1") === "%PDF-1.4", "pdf: the saved file is the one that was prepared", saved.length);
+      // a name typed: the file on hand is out of date at once, a new one follows
+      await page.evaluate(() => { window.__f1 = S.selSheet.file; });
+      const heldBack = await page.evaluate(() => { const i = document.querySelector("#sheet-who"); i.value = "Zz Test Client One"; i.dispatchEvent(new Event("input", { bubbles: true })); const b = document.querySelector("#sheet-go"); return b.disabled && b.textContent === "Preparing…" && S.selSheet.file === null; });
+      ok(heldBack, "pdf: typing a name disables the button until the new file is ready");
+      await ready(page, "Save PDF");
+      const f2 = await pdfNow(page);
+      ok(await page.evaluate(() => S.selSheet.file !== window.__f1) && f2.name === "Delardi_Selection_Zz_Test_Client_One_" + day + ".pdf" && f2.text.includes("Prepared for: Zz Test Client One") && f2.bytes !== f1.bytes,
+        "pdf: the new file carries the name, in the sheet and in its own name", f2.name);
+      ok(slow === 1, "pdf: the photo is not fetched again for the second file", slow);
+      // prices off
+      const heldBack2 = await page.evaluate(() => { document.querySelector("#sheet-prices").click(); const b = document.querySelector("#sheet-go"); return b.disabled && S.selSheet.file === null; });
+      await ready(page, "Save PDF");
+      const f3 = await pdfNow(page);
+      ok(heldBack2 && !f3.text.some((t) => /UZS|indicative/.test(t)) && f3.bytes !== f2.bytes && good(wellMade(f3), 1), "pdf: Show prices off makes a new file without a price in it", f3.text);
+      // two quick changes: only the last one counts
+      await page.evaluate(() => { document.querySelector("#sheet-prices").click(); const i = document.querySelector("#sheet-who"); i.value = "Зз Тест Клиент"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+      await ready(page, "Save PDF");
+      const f4 = await pdfNow(page);
+      ok(f4.name === "Delardi_Selection_Зз_Тест_Клиент_" + day + ".pdf" && f4.text.includes("Prepared for: Зз Тест Клиент") && f4.text.some((t) => t.includes("UZS")), "pdf: after two quick changes the file is of the last state; a Cyrillic name is kept", f4.name);
+      const names = await page.evaluate(() => [sheetFileName("  Zz  Test/Client: №1?  "), sheetFileName("Zz-Test_" + "x".repeat(60)), sheetFileName("  "), sheetFileName("../..\\")]);
+      ok(names[0] === "Delardi_Selection_Zz_TestClient_1_" + day + ".pdf" && names[1] === "Delardi_Selection_Zz-Test_" + "x".repeat(32) + "_" + day + ".pdf" && names[2] === "Delardi_Selection_" + day + ".pdf" && names[3] === names[2],
+        "pdf: the name in the file's name is made safe: letters, digits, - and _ only, spaces as _, 40 characters at most", names);
+      // printing stays on a desk computer
+      ok(await count(page, "#sheet-print") === 1 && (await page.textContent("#sheet-print")) === "Print", "pdf: a desk computer keeps a Print button");
+      await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 1);
+      ok(await page.evaluate(() => document.querySelector("#print").textContent.includes("Зз Тест Клиент")), "pdf: Print still builds the sheet and opens the print window");
+      // nothing was asked of anyone but the page, its API and the catalogue's photo storage
+      const odd = asked.filter((u) => !u.startsWith(PAGE) && u !== API && !u.startsWith(PHOTOS) && !u.startsWith("data:") && !u.startsWith("blob:"));
+      ok(odd.length === 0 && asked.some((u) => u.startsWith(PHOTOS)), "pdf: making the file asks nothing of any other address", odd);
+      // closing while a file is being made: it is dropped, nothing comes back to a closed panel
+      const left = await page.evaluate(async () => {
+        const o = S.selSheet; document.querySelector("#sheet-prices").click(); const job = o.job;
+        closeSheetOptions();
+        await new Promise((r) => setTimeout(r, 700));
+        return { stopped: job.signal.aborted, file: o.file, urls: o.urls.length, pics: o.pics.size, panel: !!document.querySelector(".sel-sheet"), state: S.selSheet };
+      });
+      ok(left.stopped && left.file === null && left.urls === 0 && left.pics === 0 && !left.panel && left.state === null, "pdf: closing the panel stops the making and gives back what it held", left);
+      // a canvas that refuses to be read (a foreign picture got onto it): the page is drawn again without photos, and the file is still made
+      await page.evaluate(() => { const real = HTMLCanvasElement.prototype.toBlob; window.__refused = 0; HTMLCanvasElement.prototype.toBlob = function (...a) { if (!window.__refused) { window.__refused++; throw new DOMException("tainted", "SecurityError"); } return real.apply(this, a); }; });
+      await openPanel(page); await ready(page, "Save PDF");
+      ok(await page.evaluate(() => window.__refused) === 1 && good(wellMade(await pdfNow(page)), 1), "pdf: a page that cannot be read off its canvas is drawn again plainly rather than leaving no file");
+      await page.click(".sel-sheet header .btn");
+      // a full selection runs over several pages
+      await openSel(page, stock.slice(0, 24));
+      await openPanel(page); await ready(page, "Save PDF");
+      const big = await pdfNow(page), wb = wellMade(big);
+      ok(await count(page, ".sel-row") === 24 && big.pages > 1 && good(wb, big.pages), "pdf: 24 pieces run over several pages, each page one JPEG", wb);
+      ok(big.text.includes("24") && big.text.includes("1 / " + big.pages) && big.text.includes(big.pages + " / " + big.pages) && big.text.some((t) => t.startsWith("Total")), "pdf: every piece is numbered, the pages too, and the total is there", big.text.slice(-12));
+      await page.click(".sel-sheet header .btn");
+      // Russian
+      await setLangUI(page, "ru"); await settle(page);
+      await openPanel(page);
+      ok((await page.textContent("#sheet-hint")) === "PDF сохранится в загрузках." && (await page.textContent("#sheet-print")) === "Печать", "pdf: the hint and Print in Russian", await page.textContent("#sheet-hint"));
+      await ready(page, "Сохранить PDF");
+      const ru = await pdfNow(page);
+      ok(ru.text.includes("Подборка для вас") && ru.text.includes("Для кого: Клиент Delardi") && ru.text.some((t) => t.includes("сум")) && !ru.text.some((t) => /UZS|Prepared|Total/.test(t)), "pdf: the Russian sheet is in Russian", ru.text.slice(0, 8));
+      ok(errors.length === 0, "pdf: no script errors on the way", errors);
+      await ctx.close();
+    }
+
+    // ---- a device that can share a file (the boutique's iPads): the PDF goes to the share sheet, straight from the tap
+    {
+      const shareStub = () => {
+        window.__shares = []; window.__shareFail = null;
+        Object.defineProperty(Navigator.prototype, "canShare", { configurable: true, value: (d) => !!(d && d.files && d.files.length && d.files.every((f) => f.type === "application/pdf")) });
+        Object.defineProperty(Navigator.prototype, "share", { configurable: true, value: (d) => {
+          window.__shares.push({ n: d.files.length, type: d.files[0].type, name: d.files[0].name, size: d.files[0].size, isFile: d.files[0] instanceof File, title: d.title, same: d.files[0] === S.selSheet.file });
+          return window.__shareFail ? Promise.reject(new DOMException("no", window.__shareFail)) : Promise.resolve();
+        } });
+      };
+      const { ctx, page, errors } = await open(browser, { viewport: { width: 820, height: 1180 }, touch: true, mobile: true, init: shareStub });
+      const downloads = [];
+      page.on("download", (d) => downloads.push(d.suggestedFilename()));
+      await page.route("**/catalogue-photos/**", (route) => route.fulfill({ status: 404, headers: { "Access-Control-Allow-Origin": "*" }, body: "" }));   // no photo comes: the monogram stands in
+      await unlock(page);
+      await openSel(page, [withPhoto, bare]);
+      await openPanel(page);
+      ok((await page.textContent("#sheet-hint")) === "The PDF can be sent straight to Telegram or saved to Files.", "share: the panel says the PDF can go straight to Telegram or Files", await page.textContent("#sheet-hint"));
+      ok(await page.evaluate(() => !matchMedia("(hover: hover) and (pointer: fine)").matches) && await count(page, "#sheet-print") === 0 && await count(page, ".sel-sheet footer .btn") === 2, "share: a touch device has no Print button");
+      await ready(page, "Share PDF");
+      const f = await pdfNow(page);
+      ok(f.photos === 0 && good(wellMade(f), 1) && f.text.some((t) => t.startsWith("Total")), "share: with no photo to be had the file is still made, with monograms", { photos: f.photos });
+      await page.click("#sheet-go"); await settle(page);
+      let shares = await page.evaluate(() => window.__shares);
+      ok(shares.length === 1 && shares[0].n === 1 && shares[0].type === "application/pdf" && shares[0].isFile && shares[0].same && shares[0].size === f.bytes.length && shares[0].name === "Delardi_Selection_" + day + ".pdf" && /Delardi/.test(shares[0].title),
+        "share: the tap shares once, one PDF file, the one prepared, under its name", shares);
+      ok(downloads.length === 0 && !(await page.evaluate(() => document.querySelector("#toast").classList.contains("show"))), "share: a share that went through saves nothing and says nothing", downloads);
+      // a name in Cyrillic
+      await page.fill("#sheet-who", "Зз Тестовый Клиент");
+      ok(await page.isDisabled("#sheet-go"), "share: a typed name disables the button until the new file is ready");
+      await page.click("#sheet-go", { force: true }).catch(() => {});
+      ok((await page.evaluate(() => window.__shares.length)) === 1, "share: nothing is shared while the file is being made");
+      await ready(page, "Share PDF");
+      await page.click("#sheet-go"); await settle(page);
+      shares = await page.evaluate(() => window.__shares);
+      ok(shares.length === 2 && shares[1].name === "Delardi_Selection_Зз_Тестовый_Клиент_" + day + ".pdf" && shares[1].same, "share: the shared file carries the Cyrillic name", shares[1]);
+      // the person closes the share sheet: not an error
+      await page.evaluate(() => { window.__shareFail = "AbortError"; });
+      await page.click("#sheet-go"); await page.waitForTimeout(400);
+      ok((await page.evaluate(() => window.__shares.length)) === 3 && downloads.length === 0 && !(await page.evaluate(() => document.querySelector("#toast").classList.contains("show")))
+        && (await page.textContent("#sheet-go")) === "Share PDF" && !(await page.isDisabled("#sheet-go")), "share: closing the share sheet shows no error and saves nothing; the button stays ready");
+      // sharing refused for another reason: the file is saved instead, and the page says so
+      // (a Latin name here: what the test browser calls a saved file with Cyrillic letters depends on the machine's locale)
+      await page.fill("#sheet-who", "Zz Test Client One"); await ready(page, "Share PDF");
+      await page.evaluate(() => { window.__shareFail = "NotAllowedError"; });
+      const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#sheet-go")]);
+      ok(dl.suggestedFilename() === "Delardi_Selection_Zz_Test_Client_One_" + day + ".pdf" && (await page.textContent("#toast")).includes("Sharing did not work"), "share: when sharing fails the PDF is saved instead, with a word about it", dl.suggestedFilename());
+      // locking with the panel open drops the file
+      const held = await page.evaluate(() => { const o = S.selSheet; lockDown(); return { file: o.file, pics: o.pics.size, state: S.selSheet }; });
+      ok(held.file === null && held.pics === 0 && held.state === null, "share: locking lets go of the prepared file", held);
+      ok(errors.length === 0, "share: no script errors on the way", errors);
+      await ctx.close();
+    }
+    // Russian labels where sharing is on hand
+    {
+      const { ctx, page, errors } = await open(browser, { viewport: { width: 390, height: 780 }, touch: true, mobile: true, init: () => {
+        Object.defineProperty(Navigator.prototype, "canShare", { configurable: true, value: () => true });
+        Object.defineProperty(Navigator.prototype, "share", { configurable: true, value: () => Promise.resolve() });
+      } });
+      await page.route("**/catalogue-photos/**", (route) => route.fulfill({ status: 404, headers: { "Access-Control-Allow-Origin": "*" }, body: "" }));
+      await unlock(page);
+      await openSel(page, [bare]);
+      await setLangUI(page, "ru"); await settle(page);
+      await openPanel(page);
+      ok((await page.textContent("#sheet-go")) === "Готовим…" || (await page.textContent("#sheet-go")) === "Поделиться PDF", "share, Russian: the button waits or offers to share", await page.textContent("#sheet-go"));
+      await ready(page, "Поделиться PDF");
+      ok((await page.textContent("#sheet-hint")) === "PDF можно сразу отправить в Telegram или сохранить в „Файлы“.", "share, Russian: the hint", await page.textContent("#sheet-hint"));
+      const fit = await page.evaluate(() => { const p = document.querySelector(".sel-sheet").getBoundingClientRect(); return [...document.querySelectorAll(".sel-sheet footer .btn")].every((b) => { const r = b.getBoundingClientRect(); return r.height >= 44 && r.left >= p.left && r.right <= p.right + 0.5 && b.scrollWidth <= b.clientWidth + 1; }) && document.documentElement.scrollWidth <= innerWidth; });
+      ok(fit, "share, phone: the panel's buttons are 44 px tall and fit, in Russian");
+      ok(errors.length === 0, "share, Russian: no script errors", errors);
+      await ctx.close();
+    }
   }
   // the selection on a phone and an iPad
   for (const [w, h] of [[390, 780], [820, 1180]]) {

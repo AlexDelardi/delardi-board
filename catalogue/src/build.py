@@ -14,7 +14,7 @@ js = (HERE / 'app.js').read_text(encoding='utf-8')
 # the tool list (ui/registry.json), inlined after hub.js
 sys.path.insert(0, str(HERE.parent.parent / 'ui'))
 from inline_registry import registry_js
-MODULES = ['model.js', 'floor.js', 'selection.js']
+MODULES = ['model.js', 'floor.js', 'selection.js', 'pdf.js']
 MARK = '/* -------------------------------------------------------------------- init */'
 assert js.count(MARK) == 1
 # the kit's sign-in, tool list, top bar, menu and dialog (ui/), as in every other tool: hub.js, registry,

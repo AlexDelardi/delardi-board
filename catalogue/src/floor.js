@@ -109,6 +109,7 @@ function layerClosed(navHash) {
   } else if (navHash) go(navHash);
 }
 function closeAllLayers() {
+  sheetDrop(S.selSheet);        // a PDF being made for the selection's sheet stops with its panel
   S.sheet = null; S.report = null; S.selSheet = null;
   const l = $("#layer"); if (l) l.innerHTML = "";
   const pr = $("#print"); if (pr) pr.innerHTML = "";
