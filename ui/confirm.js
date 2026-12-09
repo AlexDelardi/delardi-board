@@ -1,6 +1,6 @@
 // Delardi UI kit: the one confirm (kitConfirm) and its list of what changes (kitChanges). Needs ui/dialog.js (kitDialog)
 // in the same page; inlined after it. Functions only: nothing runs at load.
-// kitConfirm({ title, body?, changes?, ok, cancel?, danger?, choice?, lang }) → Promise<boolean> (with choice: the value, or false)
+// kitConfirm({ title, body?, changes?, ok, cancel?, danger?, choice?, lang }) → Promise<boolean> (with choice: the chosen value, true, or false)
 //   body: a string, a Node, or a list of both (strings become plain lines); changes: [{ label, was?, becomes }].
 //   ok: the verb on the confirming button, required (a confirm never says "Yes" or "OK"); called without it, it throws.
 //   Resolves true only from the confirming button; false from Cancel, Escape, the scrim, a second dialog replacing it, and
@@ -11,6 +11,8 @@
 //   the placeholder, "Choose…" / «Выберите…», value ''), and while nothing is chosen the confirming button is disabled
 //   (required: false leaves it enabled). Focus then starts on the pick list, not on Cancel. The promise resolves to the
 //   chosen value (a string; option values must not be empty) from the confirming button, and to false as before.
+//   With required: false and nothing chosen the confirming button resolves true (never ''), so false always and only
+//   means cancel: a caller of a confirm with choice must test the answer with === false, not for falsiness.
 //   changes may then be a function (value) → rows: the list is drawn again after every choice ('' while none).
 //   onChange(value) is called after every choice; it may return a line of text, or a Promise of one, shown quietly
 //   under the changes (nothing or '' clears it; an answer that arrives after a later choice is dropped).
@@ -100,7 +102,7 @@ function kitConfirm(opts) {
       onClose: reason => {
         if (kitConfirmCur === me) kitConfirmCur = null;
         const ok = yes && reason === 'action';
-        resolve(ok && sel ? sel.value : ok);
+        resolve(ok && sel ? (sel.value === '' ? true : sel.value) : ok);      // '' would read as cancel: nothing chosen is true
       }
     });
     kitConfirmCur = me;

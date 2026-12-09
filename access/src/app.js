@@ -41,8 +41,7 @@ const GROUPS = [
     ["can_use_floor_tasks", "Shop floor tasks", "See and work the Shop floor ribbon."],
     ["can_use_backoffice_tasks", "Backoffice tasks", "See and work the Backoffice ribbon."],
     ["can_manage_tasks", "Assign and archive", "Give a task to someone else, archive tasks."],
-    ["can_view_sensitive", "See sensitive topics", "Backoffice tasks marked sensitive."],
-    ["can_view_email_suggestions", "Suggestions inbox", "Task suggestions drafted from emails and calls."]]],
+    ["can_view_sensitive", "See sensitive topics", "Backoffice tasks marked sensitive."]]],
   ["access", [
     ["can_manage_access", "Manage access", "This tool: people, rights and passcodes."],
     ["can_view_logins", "See the login log", "Who signed in to what, in this tool."]]],
@@ -50,6 +49,11 @@ const GROUPS = [
 // Rights that open sensitive things: switching one asks first, naming the person and the right.
 const GUARDED = new Set(["can_manage_access", "can_view_cost", "can_export_crm", "can_void_sales", "can_edit_performance"]);
 const RIGHT_LABEL = Object.fromEntries(GROUPS.flatMap(([, rs]) => rs.map(([k, l]) => [k, l])));
+// "Suggestions inbox" (can_view_email_suggestions) opens nothing since the Tasks inbox was removed, so it has no row
+// here: not in the matrix, the lists or the counts, and it cannot be switched. The database and the service still know
+// the key and the snapshot may still send it; rightKeys() lists only GROUPS, so it is passed over. Old history lines
+// about it keep their words.
+RIGHT_LABEL.can_view_email_suggestions = "Suggestions inbox";
 const RIGHT_HINT = Object.fromEntries(GROUPS.flatMap(([, rs]) => rs.map(([k, , h]) => [k, h])));
 const TOOL_ID = "access";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
@@ -154,7 +158,6 @@ const RU = {
   "See and work the Backoffice ribbon.": "Видеть и вести задачи бэк-офиса.",
   "Give a task to someone else, archive tasks.": "Передавать задачу другому, убирать в архив.",
   "Backoffice tasks marked sensitive.": "Задачи бэк-офиса с отметкой «закрытая».",
-  "Task suggestions drafted from emails and calls.": "Предложения задач из писем и звонков.",
   "This tool: people, rights and passcodes.": "Этот инструмент: люди, права и коды.",
   "Who signed in to what, in this tool.": "Кто и куда входил — в этом инструменте.",
   // guarded rights
@@ -483,7 +486,7 @@ async function askLeftTasks(P) {
   const box = $("#person-panel .switch-box");
   if (P.left && box && !$("#panel-handover")) box.append(handOverBtn());
 }
-const handOverBtn = () => el("button", { type: "button", class: "btn quiet", id: "panel-handover", onclick: () => switchOff(true), text: tr("Hand over open tasks") });
+const handOverBtn = () => el("button", { type: "button", class: "btn quiet", id: "panel-handover", disabled: S.panel && S.panel.asking ? true : null, onclick: () => switchOff(true), text: tr("Hand over open tasks") });
 // Typed and not saved (ui/unsaved.js asks before every way out while it is): the person form differs from what was
 // loaded, or a device name being typed differs from the saved one.
 function panelDirty() {
@@ -574,7 +577,7 @@ function renderPanel() {
           el("a", { class: "btn", id: "panel-rights", href: "#/rights", onclick: (e) => linkGo(e, () => { S.who = p.person_id; closePanel(); }), text: tr("See rights") + " · " + tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }))),
       pass,
       mine ? null : el("div", { class: "switch-box" },
-        el("button", { type: "button", class: "btn" + (p.active ? " danger" : ""), id: "panel-switch", onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") }),
+        el("button", { type: "button", class: "btn" + (p.active ? " danger" : ""), id: "panel-switch", disabled: P.asking ? true : null, onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") }),
         !p.active && P.left ? handOverBtn() : null),
     ];
   }
@@ -627,6 +630,11 @@ async function switchPerson() {
   if (!P || !P.person) return;
   const p = P.person;
   if (p.active) return switchOff(false);
+  if (P.asking) return;
+  flowLock(P, true);
+  try { await switchOn(P, p); } finally { flowLock(P, false, "panel-switch"); }
+}
+async function switchOn(P, p) {
   const yes = await kitConfirm({ title: tr("Switch {name} on?", { name: p.name }), body: tr("They can sign in again with their passcode and the rights they had."),
     changes: [{ label: tr("Access"), was: tr("switched off"), becomes: tr("switched on") }], ok: tr("Switch on"), lang: LANG });
   if (!yes || S.panel !== P) return;
@@ -644,15 +652,29 @@ async function switchPerson() {
 // unassigned" is one of the answers), and says what the taker cannot see. Tasks they only help on need no taker: the
 // question lists that the helper is removed. Then one switch_off call does it all.
 const NO_TAKER = "none";
+// "Switch off" / "Switch on" and "Hand over open tasks" are disabled from the click until the whole flow has ended (the
+// counts, the question, the call), so a second tap during a slow answer starts nothing; a redrawn panel keeps them
+// disabled (P.asking). Cancel and an error enable them again, and the button that was pressed gets the focus back when
+// the closing question could not give it to a disabled button.
+function flowLock(P, on, id) {
+  P.asking = on;
+  if (S.panel !== P) return;
+  for (const b of document.querySelectorAll("#panel-switch, #panel-handover")) b.disabled = on;
+  if (on || !id) return;
+  const b = $("#" + id), a = document.activeElement;
+  if (b && (!a || a === document.body || a === $("main, [role=main]"))) b.focus({ preventScroll: true });
+}
 async function switchOff(already) {
   const P = S.panel;
   if (!P || !P.person || P.asking) return;
+  flowLock(P, true);
+  try { await switchOffFlow(P, already); } finally { flowLock(P, false, already ? "panel-handover" : "panel-switch"); }
+}
+async function switchOffFlow(P, already) {
   const p = P.person;
   let t;
-  P.asking = true;
   try { t = await api("tasks_of", { person_id: p.person_id }); }
   catch (e) { toast(e.message, true); return; }
-  finally { P.asking = false; }
   if (S.panel !== P || S.locked) return;
   const owns = Number(t.owns) || 0, helps = Number(t.helps) || 0;
   if (already && !owns && !helps) {                // handed over meanwhile: nothing to ask
@@ -687,7 +709,7 @@ async function switchOff(already) {
             return Number(c.cannot_see) > 0 ? tr("{taker} cannot see {n} of them; those are left unassigned.", { taker: nameOf(v), n: Number(c.cannot_see) }) : "";
           } catch (e) { return ""; }
         } } }));
-    if (!v) return;
+    if (v === false) return;                       // false alone is Cancel (see ui/confirm.js)
     take = v === NO_TAKER ? null : v;
   } else if (!(await kitConfirm(Object.assign(ask, { changes: rows("") })))) return;
   if (S.panel !== P || S.locked) return;
@@ -703,13 +725,15 @@ async function switchOff(already) {
   } catch (e) { toast(e.message, true); }
 }
 // "{name} is switched off. 3 tasks moved to {taker}, 2 left unassigned." With no taker: "… 5 tasks left unassigned."
-// For a person who was already off the first sentence is left out.
+// For a person who was already off the first sentence is left out. A count of 0 is never said ("0 tasks moved to"):
+// with nothing moved only the rest is said, and with nothing to say at all, "{name} has no open tasks left."
 function handOverSaid(p, already, taker, r) {
   const moved = Number(r.moved) || 0, left = Number(r.unassigned) || 0, cleared = Number(r.helper_cleared) || 0;
   const said = already ? [] : [tr("{name} is switched off.", { name: p.name })];
-  if (taker) said.push(pl(moved, "moved") + " " + taker + (left ? ", " + pl(left, "left") : "") + ".");
+  if (taker && moved) said.push(pl(moved, "moved") + " " + taker + (left ? ", " + pl(left, "left") : "") + ".");
   else if (left) said.push(pl(left, "tasksLeft") + ".");
   else if (already && cleared) said.push(tr("{name} is no longer a helper on {t}.", { name: p.name, t: pl(cleared, "onTasks") }));
+  if (!said.length) said.push(tr("{name} has no open tasks left.", { name: p.name }));
   return said.join(" ");
 }
 // A passcode on screen: in a dialog of its own, built from the value and dropped with the dialog.

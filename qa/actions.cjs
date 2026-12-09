@@ -363,7 +363,7 @@ async function main() {
       JSON.stringify(r.opts) === JSON.stringify(["=Zz any", "x=<b>X</b>", "7=7"]) && r.ok === false && r.req === false && r.rows === 1 && !r.note && r.tags === 0, r);
     await page.waitForTimeout(GUARD);
     await page.click(".kit-dlg [data-kit-ok]");
-    check("choice: not required and nothing chosen resolves to the empty value", (await page.evaluate(() => window.__c)) === "");
+    check("choice: not required and nothing chosen resolves true, never the empty value (false only means cancel)", (await page.evaluate(() => window.__c)) === true, await page.evaluate(() => window.__c));
     r = await page.evaluate(async () => {
       const p = kitConfirm({ title: "Zz plain", ok: "Go", changes: [{ label: "A", becomes: "b" }], lang: "en" });
       const b = document.querySelector(".kit-dlg");

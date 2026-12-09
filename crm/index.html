@@ -3473,7 +3473,7 @@ function kitConfirm(opts) {
       onClose: reason => {
         if (kitConfirmCur === me) kitConfirmCur = null;
         const ok = yes && reason === 'action';
-        resolve(ok && sel ? sel.value : ok);
+        resolve(ok && sel ? (sel.value === '' ? true : sel.value) : ok);
       }
     });
     kitConfirmCur = me;

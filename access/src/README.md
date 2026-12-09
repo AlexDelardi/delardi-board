@@ -7,7 +7,7 @@ Five screens:
 | Screen | What |
 |---|---|
 | People | add a person, role, sales rep name, switch off or on, show or issue a passcode |
-| Rights | the matrix: people across, the 25 rights down, a tap switches one at once (the five sensitive ones, `can_manage_access`, `can_view_cost`, `can_export_crm`, `can_void_sales`, `can_edit_performance`, ask first; so does switching See Performance off for a person who has Edit Performance, which goes with it); the change history under it. On a narrow screen: one person at a time, as a list |
+| Rights | the matrix: people across, the 23 rights down, a tap switches one at once (the five sensitive ones, `can_manage_access`, `can_view_cost`, `can_export_crm`, `can_void_sales`, `can_edit_performance`, ask first; so does switching See Performance off for a person who has Edit Performance, which goes with it); the change history under it. On a narrow screen: one person at a time, as a list |
 | Devices | the browsers remembered from earlier sign-ins: its number (#12, the one the pause notices name) and name (edited in the row), what the browser says, who first signed in on it, who used it, first seen, last used; Forget (asks first) |
 | Notices | security notices, newest first, unread marked, a filter by kind (a pause of one device and a pause of one person's new devices are separate kinds), "Mark these as read"; opening a notice marks it read |
 | Logins | who signed in to what (needs `can_view_logins`) |
@@ -17,6 +17,8 @@ Rules worth knowing:
 - A person is switched off, never deleted: their name stays on tickets, tasks and notes. For the same reason a name cannot be changed after it is created.
 - Switching off, and a new passcode, end that person's sessions at once.
 - Switching off hands the person's open tasks over (open: not done and not archived). The page first asks how many they own and help on (`tasks_of`). With none, the question is the plain one. With tasks they own, the confirm also asks "Who takes their open tasks?": the active people with a Tasks right (shop floor or backoffice; not the person, not test logins), in the order of the People list, then "Leave unassigned". Nothing is chosen at first and "Switch off" stays disabled until a choice is made. The list of changes names the count and the new owner, and that the person stops being a helper. When a taker is chosen the page asks again with the taker and says how many of the tasks that person cannot see: those are left unassigned. A person who only helps on tasks gets the plain question with the helper line and no pick list. If the counts cannot be read, the error is shown and nothing is switched off.
+- "Switch off" / "Switch on" and "Hand over open tasks" are disabled from the click until the whole flow has ended (the counts, the question, the call); Cancel and an error enable them again.
+- The toast after a hand-over never says a count of 0 ("0 tasks moved to"): with nothing moved it says only what was left, and with nothing to say at all, "{name} has no open tasks left."
 - Every switch-off goes through `switch_off` (one step in the database: tasks, then the person); switching on stays on `save_person`.
 - A person who is already switched off and still has open tasks in their name gets a quiet "Hand over open tasks" button in their panel (asked for when the panel opens; no button when there is nothing, or when the question fails). It runs the same question under the title "Hand over {name}'s open tasks?" and calls `switch_off`, which for such a person only hands over what is left.
 - Nobody removes their own access to the tool or switches themselves off. Access to the tool is never copied to a new person.
@@ -36,7 +38,7 @@ Every action but `health` needs the session token and is asked in the session's 
 | `notices` | `kind` (optional, up to 60 characters), `limit` (optional number) | `ntc_list` | `{ unread, rows }` |
 | `notices_read` | `ids` (optional list of up to 500 whole numbers; none means every unread notice) | `ntc_read` | `{ changed }` |
 
-`can_refund_sales` is no longer a right this tool manages; `can_edit_performance` is (it needs `can_view_performance`; the database says so).
+`can_view_email_suggestions` ("Suggestions inbox") opens nothing since the Tasks inbox was removed, so the page has no row for it: it is not in the matrix, the lists or the counts and cannot be switched here. The database and the service still know the key, the snapshot may still send it, and old history lines about it keep their words. `can_refund_sales` is no longer a right this tool manages; `can_edit_performance` is (it needs `can_view_performance`; the database says so).
 
 ## Passcodes
 
