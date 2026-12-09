@@ -89,3 +89,4 @@
 20261214_tool_2_news.sql
 20261215_tool_3_news_recent.sql
 20261216_tool_4_tools_by_id.sql
+20261217_cat_w3_1_hide_not_delete.sql

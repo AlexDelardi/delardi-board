@@ -22,6 +22,8 @@ const RECENT_KEY = "cat_recent";          // model references only, never names 
 const HIDE_KEY = "cat_hide_amounts";
 const LANG_KEY = "delardi_lang";          // shared with the landing page
 const PAGE = 60;
+// The most ids the API's list call reads in one request (catalogue-api: listOf(body.ids, …, 40)).
+const CARD_IDS_MAX = 40;
 const RECENT_MAX = 12;
 
 /* ---------------------------------------------------------------- language
@@ -117,6 +119,10 @@ const RU = {
   "{n} models": "Моделей: {n}",
   "Showing {a} of {n}": "Показано {a} из {n}",
   "Show more": "Показать ещё",
+  "Could not read every filter of the old link. Open it again in a moment.": "Не все фильтры старой ссылки удалось прочитать. Откройте её ещё раз чуть позже.",
+  "The catalogue list is being updated.": "Список каталога обновляется.",
+  "Please try again in a few minutes, or tell the administrator.": "Попробуйте через несколько минут или сообщите администратору.",
+  "Not carried over from the old link: {x}": "Не перенесено из старой ссылки: {x}",
   "Nothing matches.": "Ничего не найдено.",
   "Try fewer words, or take a filter off.": "Попробуйте меньше слов или снимите фильтр.",
   "Clear all": "Сбросить всё",
@@ -257,6 +263,9 @@ function store(key, val) {
 }
 function toast(msg) {
   const t = $("#toast");
+  // the kit's undo bar (ui/undo.js) sits where the toast shows: while it is up, the toast goes above it
+  const bar = document.querySelector(".kit-undo");
+  t.style.bottom = bar ? Math.ceil(window.innerHeight - bar.getBoundingClientRect().top + 8) + "px" : "";
   t.textContent = msg; t.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2400);
 }
@@ -332,7 +341,7 @@ window.addEventListener("online", () => { if (S.offline && !S.locked) route(); }
    and a shared link both land on the same view:
      #/                          start
      #/brands  #/categories  #/types  #/collections[?brand=…]
-     #/list?brand=…&type=…&q=…   the reference list
+     #/list?brand=…&type=…&avail=…&q=…   the reference list (filtersFromV2; older forms: fromOldAddress)
      #/model/<reference>         a model                                   */
 function parseHash() {
   const h = location.hash.replace(/^#/, "") || "/";
@@ -344,76 +353,66 @@ function parseHash() {
 // The availability a list shows when its address names none (owner, 2 Dec 2026): what is in the boutique, so the
 // Catalogue opens on the floor. A choice the person makes (the All / In stock switch, the Stock chips, taking the
 // pill off) holds for the session; a search with text looks in everything, so a reference not in stock is found.
-// Kept as the v2 word ("boutique"); v1 says "in" (in the boutique or in transit, as its In stock always has).
 const AVAIL_KEY = "cat_avail";
-const AVAIL_V1 = { all: "all", boutique: "in", transit: "transit", order: "order", out: "out" };
-const AVAIL_V2 = { all: "all", in: "boutique", transit: "transit", order: "order", out: "out" };
-function availPref() { try { const v = sessionStorage.getItem(AVAIL_KEY); return AVAIL_V1[v] ? v : null; } catch (e) { return null; } }
-function chooseAvail(v) { if (!AVAIL_V1[v]) return; try { sessionStorage.setItem(AVAIL_KEY, v); } catch (e) { /* private mode: the default stays */ } }
+const AVAILS = ["all", "boutique", "transit", "order", "out"];
+function availPref() { try { const v = sessionStorage.getItem(AVAIL_KEY); return AVAILS.includes(v) ? v : null; } catch (e) { return null; } }
+function chooseAvail(v) { if (!AVAILS.includes(v)) return; try { sessionStorage.setItem(AVAIL_KEY, v); } catch (e) { /* private mode: the default stays */ } }
 const defaultAvail = (q) => (q ? "all" : availPref() || "boutique");
-const STOCK_WORD = { in: "In stock", transit: "In transit", order: "To order", out: "Sold out" };
-function listHash(f) {
-  if (v2on()) return listHashV2(f);
-  const p = new URLSearchParams();
-  for (const b of f.brands || []) p.append("brand", b);
-  if (f.category) p.set("category", f.category);
-  for (const t of f.types || []) p.append("type", t);
-  for (const c of f.collections || []) p.append("collection", c);
-  for (const g of f.genders || []) p.append("gender", g);
-  // an availability chosen (or named by the caller) goes in the address, "all" too; one left to the default does not
-  if (f.stock && f.stockSet !== false) p.set("stock", f.stock);
-  if (f.q) p.set("q", f.q);
-  if (f.pmin) p.set("pmin", f.pmin);
-  if (f.pmax) p.set("pmax", f.pmax);
-  if (f.incomplete) p.set("incomplete", "1");
-  for (const x of f.metals || []) p.append("metal", x);
-  for (const x of f.stones || []) p.append("stone", x);
-  if (f.noStones) p.set("nostones", "1");
-  for (const x of f.movements || []) p.append("movement", x);
-  if (f.cmin) p.set("cmin", f.cmin);
-  if (f.cmax) p.set("cmax", f.cmax);
-  for (const x of f.sizes || []) p.append("size", x);
-  if (f.sort && f.sort !== "newest") p.set("sort", f.sort);
-  const s = p.toString();
-  return "#/list" + (s ? "?" + s : "");
+// Every list link the page builds: the address of a list, from a full filter object or the loose one a tile gives.
+function listHash(f) { return listHashV2(f); }
+
+// Old addresses. Links and bookmarks made before the page had one list engine say some filters another way:
+//   stock=in|transit|order|out|all   -> avail=boutique|transit|order|out|all ("in" was the boutique or in transit;
+//                                       it now opens what is in the boutique, and In transit is its own filter)
+//   collection=<name>                -> coll=<brand>::<name>, for each brand that has it (among the brands named)
+//   nostones=1                       -> stonep=without_stones
+//   size=<label> (52, M…)            -> the typed sizes with that label, asked from the filter's own options
+//   cmin= / cmax= (case, mm)         -> the case sizes on file within that range, asked the same way
+// brand, category, type, gender, metal, stone, movement, q, pmin, pmax, incomplete and sort are written as before.
+// The list opens on the translated filters and the address is rewritten in the new form. A part that finds no
+// equivalent (a size or a collection that is no longer there) is named in a toast instead of being dropped unseen.
+const OLD_STOCK = { in: "boutique", transit: "transit", order: "order", out: "out", all: "all" };
+function isOldAddress(params) {
+  return ["stock", "collection", "nostones", "cmin", "cmax"].some((k) => params.has(k)) || params.getAll("size").some((x) => !SZ_RE.test(x));
 }
-function filtersFrom(params) {
-  const num = (v) => { const n = Number(String(v || "").replace(/[^\d.,]/g, "").replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : null; };
-  // Price is full UZS — the same units the cards show. Tolerate a reversed from/to.
-  const pr = [num(params.get("pmin")), num(params.get("pmax"))];
-  if (pr[0] && pr[1] && pr[0] > pr[1]) { const t = pr[0]; pr[0] = pr[1]; pr[1] = t; }
-  return {
-    brands: params.getAll("brand"),
-    category: CATS[params.get("category")] ? params.get("category") : null,
-    types: params.getAll("type").filter((t) => TYPES[t]),
-    collections: params.getAll("collection"),
-    genders: params.getAll("gender").filter((g) => GENDERS[g]),
-    stock: ["in", "out", "transit", "order", "all"].includes(params.get("stock")) ? params.get("stock") : AVAIL_V1[defaultAvail(params.get("q"))],
-    stockSet: ["in", "out", "transit", "order", "all"].includes(params.get("stock")),
-    q: params.get("q") || "",
-    pmin: pr[0],
-    pmax: pr[1],
-    incomplete: params.get("incomplete") === "1",
-    metals: params.getAll("metal").filter((x) => METAL_NAMES[x]),
-    stones: params.getAll("stone").filter((x) => STONE_NAMES[x]),
-    noStones: params.get("nostones") === "1",
-    movements: params.getAll("movement").filter((x) => MOVEMENT_NAMES[x]),
-    cmin: num(params.get("cmin")),
-    cmax: num(params.get("cmax")),
-    sizes: params.getAll("size").map((s) => String(s).trim()).filter(Boolean).slice(0, 20),
-    sort: SORTS.some(([k]) => k === params.get("sort")) ? params.get("sort") : "newest",
-  };
-}
-function apiFilters(f) {
-  return {
-    brands: f.brands, category: f.category, retail_categories: f.types, collections: f.collections, genders: f.genders,
-    stock: f.stock, q: f.q || undefined, sort: f.sort, incomplete: f.incomplete || undefined,
-    price_min: f.pmin ? Math.round(f.pmin) : undefined, price_max: f.pmax ? Math.round(f.pmax) : undefined,
-    metals: f.metals && f.metals.length ? f.metals : undefined, stones: f.stones && f.stones.length ? f.stones : undefined,
-    no_stones: f.noStones || undefined, movements: f.movements && f.movements.length ? f.movements : undefined,
-    case_min: f.cmin || undefined, case_max: f.cmax || undefined,
-    sizes: f.sizes && f.sizes.length ? f.sizes : undefined,
-  };
+async function fromOldAddress(params) {
+  const p = new URLSearchParams(params);
+  const lost = [];
+  if (!p.has("avail") && OLD_STOCK[p.get("stock")]) p.set("avail", OLD_STOCK[p.get("stock")]);
+  if (!p.has("stonep") && p.get("nostones") === "1" && !p.getAll("stone").length) p.set("stonep", "without_stones");
+  const brands = p.getAll("brand");
+  for (const name of p.getAll("collection")) {
+    const owners = ((S.ref && S.ref.collections) || []).filter((c) => c.collection === name && (!brands.length || brands.includes(c.brand))).map((c) => c.brand);
+    const of = owners.length ? owners : brands.length === 1 ? brands : [];
+    for (const b of of) p.append("coll", b + "::" + name);
+    if (!of.length) lost.push(name);
+  }
+  const o = filtersFromV2(p);
+  const labels = params.getAll("size").map((x) => String(x).trim()).filter((x) => x && !SZ_RE.test(x));
+  const num = (v) => { const n = Number(String(v || "").replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : null; };
+  const lo = num(params.get("cmin")), hi = num(params.get("cmax"));
+  const mm = LANG === "ru" ? "мм" : "mm";
+  const caseWord = tr("Case size, mm") + ": " + (lo ? "≥ " + lo + " " + mm : "") + (lo && hi ? ", " : "") + (hi ? "≤ " + hi + " " + mm : "");
+  if (labels.length || lo || hi) {
+    try {
+      const d = await call("facets", v2Req(o, { limit: 1, offset: 0 }));
+      const opts = (key) => ((d.facets || []).find((x) => x.key === key) || { options: [] }).options || [];
+      for (const l of labels) {
+        const hits = opts("sizes").filter((op) => op.metadata && String(op.metadata.value).trim() === l);
+        for (const op of hits) { S.sizeLabels[op.value] = op.metadata.value; if (!o.sizes.includes(op.value)) o.sizes.push(op.value); }
+        if (!hits.length) lost.push(tr("Size {s}", { s: l }));
+      }
+      if (lo || hi) {
+        const within = opts("case_diameters_mm").map((op) => op.value).filter((v) => typeof v === "number" && (!lo || v >= lo) && (!hi || v <= hi));
+        o.case_diameters_mm = [...new Set(o.case_diameters_mm.concat(within))].slice(0, 100);
+        if (!within.length) lost.push(caseWord);
+      }
+    } catch (e) {
+      // the question failed, which says nothing about the size: the old address is kept, so the next opening asks again
+      return { o, lost: [], failed: true };
+    }
+  }
+  return { o, lost, failed: false };
 }
 const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
 // Returning to a list restores where it was: the scroll position is saved on the
@@ -447,31 +446,33 @@ async function route() {
   const live = () => !S.locked && S.session === sess;
   const stillHere = () => { const c = parseHash(); return c.view === r.view && c.arg === r.arg; };
   if (r.view === "list") {
+    // The list needs the server's filter engine (filter_version 2). If the server says it is off, the list area
+    // says so (renderList); the reference is asked once more first, in case it has been turned on since.
+    if (!v2on()) {
+      const mine = S.list = { key: "off", off: true, f: emptyV2(), rows: null, ids: [], total: 0 };
+      try { await loadRef(); } catch (e) { /* the message stays */ }
+      if (!live() || S.list !== mine) return;
+      if (!stillHere()) return;
+    }
     if (v2on()) {
-      const o = filtersFromV2(r.params);
-      const key = "v2:" + JSON.stringify(v2Req(o));
+      let o;
+      if (isOldAddress(r.params)) {
+        const at = location.hash;
+        const t = await fromOldAddress(r.params);
+        if (!live() || location.hash !== at) return;
+        o = t.o;
+        if (!t.failed) { try { history.replaceState(history.state, "", listHashV2(o)); } catch (e) { /* ignore */ } }
+        else toast(tr("Could not read every filter of the old link. Open it again in a moment."));
+        if (t.lost.length) toast(tr("Not carried over from the old link: {x}", { x: t.lost.join(", ") }));
+      } else o = filtersFromV2(r.params);
+      const key = JSON.stringify(v2Req(o));
       if (!S.list || S.list.key !== key) {
-        const mine = S.list = { key, f: o, v2: true, rows: null, ids: [], total: 0, loading: true };
+        const mine = S.list = { key, f: o, rows: null, ids: [], total: 0, loading: true };
         render();
         try {
           const d = await v2List(o, 0, PAGE);
           if (!live() || S.list !== mine) return;
           mine.rows = d.rows; mine.ids = d.ids; mine.total = d.total; mine.pref = d.pref;
-        } catch (e) { if (live() && S.list === mine) mine.error = e.message; }
-        if (!live() || S.list !== mine) return;
-        mine.loading = false;
-        if (!stillHere()) return;
-      }
-    } else {
-      const f = filtersFrom(r.params);
-      const key = JSON.stringify(apiFilters(f));
-      if (!S.list || S.list.key !== key) {
-        const mine = S.list = { key, f, rows: null, total: 0, loading: true };
-        render();
-        try {
-          const d = await call("list", { ...apiFilters(f), limit: PAGE, offset: 0 });
-          if (!live() || S.list !== mine) return;
-          mine.rows = d.rows; mine.total = d.total;
         } catch (e) { if (live() && S.list === mine) mine.error = e.message; }
         if (!live() || S.list !== mine) return;
         mine.loading = false;
@@ -521,9 +522,10 @@ async function loadStart() {
       if (parseHash().view === "start") render();
     }).catch(() => { S.recent = { rows: [] }; });
   }
-  if (!S.arrivals) {
+  if (!S.arrivals && v2on()) {
     S.arrivals = { rows: null };
-    call("list", { stock: "in", sort: "newest", limit: 8 }).then((d) => {
+    // the first of the list "See all" opens: in the boutique, newest first
+    v2List({ ...emptyV2(), availability: "boutique" }, 0, 8).then((d) => {
       S.arrivals = { rows: d.rows };
       if (parseHash().view === "start") render();
     }).catch(() => { S.arrivals = { rows: [] }; });
@@ -560,7 +562,7 @@ function render() {
   else if (r.view === "reports") main.append(...renderReports());
   else if (r.view === "selection") main.append(...renderSelection());
   else main.append(...renderStart());
-  if (S.sheet) { if (S.sheetV2) renderSheetV2(); else renderSheet(); }
+  if (S.sheet) renderSheetV2();
   if (S.report) renderReport();
   if (S.selSheet) renderSheetOptions();
   syncSticky();
@@ -644,9 +646,12 @@ function renderStart() {
       el("button", { class: "linkbtn", type: "button", onclick: () => { store(RECENT_KEY, null); S.recent = null; render(); }, text: tr("Clear") })]));
     out.push(el("div", { class: "cards", style: "margin-bottom:30px" }, S.recent.rows.slice(0, 8).map(card)));
   }
-  out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("New arrivals") }), el("a", { href: listHash({ stock: "in" }), text: tr("See all") })]));
-  if (!S.arrivals || !S.arrivals.rows) out.push(el("div", { class: "cards" }, Array.from({ length: 4 }, () => el("div", { class: "skel" }))));
-  else out.push(el("div", { class: "cards" }, S.arrivals.rows.map(card)));
+  // New arrivals are the head of the list; with the list off (filter_version 1) there is nothing to head
+  if (v2on()) {
+    out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("New arrivals") }), el("a", { href: listHash({ availability: "boutique" }), text: tr("See all") })]));
+    if (!S.arrivals || !S.arrivals.rows) out.push(el("div", { class: "cards" }, Array.from({ length: 4 }, () => el("div", { class: "skel" }))));
+    else out.push(el("div", { class: "cards" }, S.arrivals.rows.map(card)));
+  }
   if (ref.run) {
     // source_built is a label such as "2026-11-18 Colibri Stock Report": take its date; else when the load ran.
     const built = /^\d{4}-\d{2}-\d{2}/.exec(String(ref.run.source_built || ""));
@@ -692,7 +697,7 @@ function pageHead(title, sub, trail) {
 // A tile is a way in to what is on the floor: a brand, kind or collection with nothing in stock has none.
 // Its sold-out models are still found by search, and in a list set to "All".
 function tilesOrNone(tiles) {
-  return tiles.length ? el("div", { class: "tiles" }, tiles) : el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing in stock here.") }), el("p", {}, [el("a", { class: "btn", href: listHash({ stock: "all" }), text: tr("See every model") })])]);
+  return tiles.length ? el("div", { class: "tiles" }, tiles) : el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing in stock here.") }), el("p", {}, [el("a", { class: "btn", href: listHash({ availability: "all" }), text: tr("See every model") })])]);
 }
 // A brand is a way in as soon as the floor can talk about it (owner, 3 Dec 2026): it has pieces in the boutique, pieces
 // on their way, or designs that can be ordered. A new brand whose first order is still travelling gets its tile, so the
@@ -709,7 +714,7 @@ function brandMeta(b) {
 // in the boutique yet, its pieces in transit (else its designs to order) instead of an empty "In stock" list.
 function brandHref(b) {
   if (b.in_stock > 0) return listHash({ brands: [b.brand] });
-  return listHash({ brands: [b.brand], stock: b.in_transit > 0 ? "transit" : "order", stockSet: true });
+  return listHash({ brands: [b.brand], availability: b.in_transit > 0 ? "transit" : "order" });
 }
 function renderBrands() {
   const brands = (S.ref && S.ref.brands) || [];
@@ -861,33 +866,19 @@ function photoBox(m) {
   if (!url) return el("div", { class: "ph" }, [el("img", { src: mono(), alt: "" }), el("span", { text: tr("Photo coming soon") })]);
   return el("div", { class: "ph photo" }, [el("img", { src: url, alt: modelTitle(m), loading: "lazy", decoding: "async" })]);
 }
-function activeFilterCount(f) {
-  return f.brands.length + (f.category ? 1 : 0) + f.types.length + f.collections.length + f.genders.length +
-    (f.pmin ? 1 : 0) + (f.pmax ? 1 : 0) + (f.incomplete ? 1 : 0) + (f.metals || []).length + (f.stones || []).length +
-    (f.noStones ? 1 : 0) + (f.movements || []).length + (f.cmin ? 1 : 0) + (f.cmax ? 1 : 0) + (f.sizes || []).length;
-}
-function listTitle(f) {
-  if (f.collections.length === 1) return f.collections[0];
-  if (f.brands.length === 1 && !f.types.length && !f.category) return f.brands[0];
-  if (f.types.length === 1) return (f.brands.length === 1 ? f.brands[0] + " · " : "") + typeName(f.types[0], true);
-  if (f.category) return (f.brands.length === 1 ? f.brands[0] + " · " : "") + catName(f.category);
-  if (f.q) return tr("Search: “{q}”", { q: f.q });
-  if (f.stock === "in") return tr("Everything in stock");
-  if (f.stock === "transit") return tr("In transit");
-  if (f.stock === "order") return tr("To order");
-  return tr("Catalogue");
-}
 function renderList() {
-  const v2 = !!(S.list ? S.list.v2 : v2on());
-  const L = S.list || { f: v2 ? emptyV2() : filtersFrom(new URLSearchParams()), rows: null, total: 0 };
+  const L = S.list || { f: emptyV2(), rows: null, ids: [], total: 0 };
   const f = L.f;
-  const title = v2 ? listTitleV2(f) : listTitle(f);
+  // The server's filter engine is off (filter_version 1): no list, and a plain word on what to do.
+  if (L.off) {
+    return [crumbs([{ text: tr("Home"), href: "#/" }, { text: tr("Catalogue") }]), el("h1", { class: "page", text: tr("Catalogue") }),
+      el("div", { class: "empty", id: "list-off", role: "status" }, [el("div", { class: "serif", text: tr("The catalogue list is being updated.") }),
+        el("div", { text: tr("Please try again in a few minutes, or tell the administrator.") })])];
+  }
+  const title = listTitleV2(f);
   const set = (patch) => {
     // a stock choice is the person's: it goes in the address and holds for the session
-    if ("stock" in patch || "availability" in patch) {
-      patch = { ...patch, stockSet: true, availSet: true };
-      chooseAvail("availability" in patch ? patch.availability : AVAIL_V2[patch.stock]);
-    }
+    if ("availability" in patch) { patch = { ...patch, availSet: true }; chooseAvail(patch.availability); }
     S.list.keepScroll = true; go(listHash({ ...f, ...patch }));
   };
   // Search in place: the address follows without filling the history.
@@ -903,155 +894,55 @@ function renderList() {
       }, 380);
     } });
   q.id = "q-list";
-  const n = v2 ? activeFilterCountV2(f) : activeFilterCount(f);
+  const n = activeFilterCountV2(f);
   const sort = el("select", { class: "btn hide-phone", "aria-label": tr("Sort"), onchange: (e) => set({ sort: e.target.value }) },
     sortsShown().map(([k, label]) => el("option", { value: k, selected: f.sort === k ? "selected" : null, text: tr(label) })));
-  const seg = v2
-    ? el("div", { class: "seg", role: "group", "aria-label": tr("Stock") }, [["all", "All"], ["boutique", "In stock"]].map(([k, label]) =>
-        el("button", { type: "button", "aria-pressed": f.availability === k ? "true" : "false", onclick: () => set({ availability: k }), text: tr(label) })))
-    : el("div", { class: "seg", role: "group", "aria-label": tr("Stock") }, [["all", "All"], ["in", "In stock"]].map(([k, label]) =>
-        el("button", { type: "button", "aria-pressed": f.stock === k ? "true" : "false", onclick: () => set({ stock: k }), text: tr(label) })));
+  const seg = el("div", { class: "seg", role: "group", "aria-label": tr("Stock") }, [["all", "All"], ["boutique", "In stock"]].map(([k, label]) =>
+    el("button", { type: "button", "aria-pressed": f.availability === k ? "true" : "false", onclick: () => set({ availability: k }), text: tr(label) })));
   const bar = el("div", { class: "listbar" }, [
     el("div", { class: "search" }, [svg(ICON.search), q]),
     seg,
-    el("button", { class: "btn", type: "button", onclick: () => (v2 ? openSheetV2(f) : openSheet(f)) }, [svg(ICON.filter), tr("Filters"), n ? el("span", { class: "badge", text: String(n) }) : null]),
+    el("button", { class: "btn", type: "button", onclick: () => openSheetV2(f) }, [svg(ICON.filter), tr("Filters"), n ? el("span", { class: "badge", text: String(n) }) : null]),
     sort,
   ]);
-  const pills = el("div", { class: "pills" }, v2 ? pillsForV2(f, set) : pillsFor(f, set));
+  const pills = el("div", { class: "pills" }, pillsForV2(f, set));
   const out = [
     crumbs([{ text: tr("Home"), href: "#/" }, { text: title }]),
     el("h1", { class: "page", text: title }),
     bar,
   ];
   if (L.error) { out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: L.error }), S.offline ? retryButton() : null])); return out; }
-  out.push(el("div", { class: "count-line" }, [L.rows ? el("span", { text: tr("{n} models", { n: L.total }) }) : el("span", { text: "…" }), pills]));
+  // What is still to load is counted in designs asked for (the ids), not in cards drawn: a design that left the
+  // Catalogue after the filter was built has no card, and is taken off the total in both lines rather than promised.
+  const asked = L.rows ? L.ids.length : 0;
+  const shownTotal = L.rows ? L.total - (asked - L.rows.length) : 0;
+  out.push(el("div", { class: "count-line" }, [L.rows ? el("span", { text: tr("{n} models", { n: shownTotal }) }) : el("span", { text: "…" }), pills]));
   if (!L.rows) { out.push(el("div", { class: "cards" }, Array.from({ length: 8 }, () => el("div", { class: "skel" })))); return out; }
   if (!L.rows.length) {
     out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing matches.") }), el("div", { text: tr("Try fewer words, or take a filter off.") }),
-      n || f.q ? el("p", {}, [el("a", { class: "btn", href: listHash(v2 ? { availability: f.availability, availSet: f.availSet } : { stock: f.stock, stockSet: f.stockSet }), text: tr("Clear all") })]) : null]));
+      n || f.q ? el("p", {}, [el("a", { class: "btn", href: listHash({ availability: f.availability, availSet: f.availSet }), text: tr("Clear all") })]) : null]));
     return out;
   }
   out.push(el("div", { class: "cards" }, L.rows.map(card)));
-  if (L.rows.length < L.total) {
+  if (asked < L.total) {
     const more = el("button", { class: "btn", type: "button", onclick: async () => {
       more.disabled = true; more.textContent = "…";
       try {
-        if (v2) {
-          const d = await v2List(f, L.ids.length, PAGE);
-          L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total;
-        } else {
-          const d = await call("list", { ...apiFilters(f), limit: PAGE, offset: L.rows.length });
-          L.rows = L.rows.concat(d.rows); L.total = d.total;
-        }
+        const d = await v2List(f, L.ids.length, PAGE);
+        L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total; L.pref = Object.assign(L.pref || {}, d.pref);
+        if (!d.ids.length) L.total = L.ids.length;   // the server has no more: nothing is promised
       } catch (e) { toast(e.message); }
       const y = window.scrollY; render(); window.scrollTo(0, y);
     } }, [tr("Show more")]);
-    out.push(el("div", { class: "more" }, [el("span", { class: "count-line", style: "margin:0 14px 0 0", text: tr("Showing {a} of {n}", { a: L.rows.length, n: L.total }) }), more]));
+    out.push(el("div", { class: "more" }, [el("span", { class: "count-line", style: "margin:0 14px 0 0", text: tr("Showing {a} of {n}", { a: L.rows.length, n: shownTotal }) }), more]));
   }
   return out;
 }
-function pillsFor(f, set) {
-  const p = [];
-  const pill = (label, patch) => p.push(el("button", { class: "chip", type: "button", "aria-pressed": "true", onclick: () => set(patch) }, [label, el("span", { class: "x", "aria-hidden": "true", text: "×" })]));
-  if (f.stock && f.stock !== "all") pill(tr(STOCK_WORD[f.stock]), { stock: "all" });
-  f.brands.forEach((b) => pill(b, { brands: f.brands.filter((x) => x !== b), collections: [] }));
-  if (f.category) pill(catName(f.category), { category: null });
-  f.types.forEach((t) => pill(typeName(t, true), { types: f.types.filter((x) => x !== t) }));
-  f.collections.forEach((c) => pill(c, { collections: f.collections.filter((x) => x !== c) }));
-  f.genders.forEach((g) => pill(tr(GENDERS[g]), { genders: f.genders.filter((x) => x !== g) }));
-  if (f.pmin) pill(tr("price from {p}", { p: fmtAmt(f.pmin) }), { pmin: null });
-  if (f.pmax) pill(tr("price to {p}", { p: fmtAmt(f.pmax) }), { pmax: null });
-  if (f.incomplete) pill(tr("Key details TBC"), { incomplete: false });
-  (f.metals || []).forEach((x) => pill(nm(METAL_NAMES, x), { metals: f.metals.filter((y) => y !== x) }));
-  (f.stones || []).forEach((x) => pill(nm(STONE_NAMES, x), { stones: f.stones.filter((y) => y !== x) }));
-  if (f.noStones) pill(tr("No stones"), { noStones: false });
-  (f.movements || []).forEach((x) => pill(nm(MOVEMENT_NAMES, x), { movements: f.movements.filter((y) => y !== x) }));
-  if (f.cmin) pill("≥ " + f.cmin + " " + (LANG === "ru" ? "мм" : "mm"), { cmin: null });
-  if (f.cmax) pill("≤ " + f.cmax + " " + (LANG === "ru" ? "мм" : "mm"), { cmax: null });
-  (f.sizes || []).forEach((x) => pill(tr("Size {s}", { s: x }), { sizes: f.sizes.filter((y) => y !== x) }));
-  if (f.q) pill("“" + f.q + "”", { q: "" });
-  return p;
-}
-
 /* ------------------------------------------------------------ filter sheet */
-// Sizes sort by their number when they have one (14,5 · 52 · 52-54), words last (M, S, U).
-function sizeSort(a, b) {
-  const na = parseFloat(String(a).replace(",", ".")), nb = parseFloat(String(b).replace(",", "."));
-  const an = !Number.isNaN(na), bn = !Number.isNaN(nb);
-  if (an && bn) return na - nb || String(a).localeCompare(String(b));
-  if (an !== bn) return an ? -1 : 1;
-  return String(a).localeCompare(String(b));
-}
-function openSheet(f) { S.sheet = JSON.parse(JSON.stringify(f)); layerOpened(); renderSheet(); }
 function closeSheet(silent, navHash) {
-  S.sheet = null; S.sheetV2 = false; S.sheetF = null; clearTimeout(S.sheetT); $("#layer").innerHTML = "";
+  S.sheet = null; S.sheetF = null; clearTimeout(S.sheetT); $("#layer").innerHTML = "";
   layerClosed(navHash);
   if (!silent) { const b = $(".listbar .btn"); if (b) b.focus(); }
-}
-function renderSheet() {
-  const f = S.sheet;
-  const layer = $("#layer");
-  layer.innerHTML = "";
-  if (!f) return;
-  const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
-  const chip = (label, on, onclick, cnt) => el("button", { class: "chip", type: "button", "aria-pressed": on ? "true" : "false", onclick }, [label, cnt !== undefined ? el("span", { class: "cnt", text: String(cnt) }) : null]);
-  const ref = S.ref || {};
-  const grp = (label, kids) => el("div", { class: "grp" }, [el("div", { class: "lbl", text: label }), kids]);
-  const rerender = () => { const y = $(".sheet .scroll") ? $(".sheet .scroll").scrollTop : 0; renderSheet(); const s = $(".sheet .scroll"); if (s) s.scrollTop = y; };
-  const cats = ref.categories || [];
-  const typesAvail = TYPE_ORDER.filter((t) => cats.some((c) => c.retail_category === t && (!f.category || c.category === f.category)));
-  const colls = (ref.collections || []).filter((c) => f.brands.length && f.brands.includes(c.brand));
-  const by = catCounts();
-  // Sizes, per category: once a category or kind of piece is chosen, offer the sizes
-  // that kind has in stock. Watches are left out — their size is the case diameter.
-  const sizeCats = (f.types.length ? f.types : (f.category ? catTypes(f.category) : [])).filter((t) => t !== "watch");
-  const sizeMap = new Map();
-  for (const sz of ref.sizes || []) if (sizeCats.includes(sz.cat) && sz.in_stock > 0) sizeMap.set(sz.size, (sizeMap.get(sz.size) || 0) + sz.in_stock);
-  const sizeOpts = [...sizeMap.entries()].sort((a, b) => sizeSort(a[0], b[0]));
-  // Watch filters only where watches can be in the list.
-  const showWatch = !f.category ? (!f.types.length || f.types.includes("watch")) : f.category === "watch";
-  const cmin = el("input", { type: "number", inputmode: "decimal", min: "0", placeholder: tr("from"), value: f.cmin || "", "aria-label": tr("Case size, mm") + " " + tr("from"), oninput: (e) => { f.cmin = Number(e.target.value) || null; } });
-  const cmax = el("input", { type: "number", inputmode: "decimal", min: "0", placeholder: tr("to"), value: f.cmax || "", "aria-label": tr("Case size, mm") + " " + tr("to"), oninput: (e) => { f.cmax = Number(e.target.value) || null; } });
-  // Full UZS, as shown on the cards. Text input (not number) so grouped entry like "46 000 000" is accepted.
-  const parseAmt = (v) => { const n = Number(String(v).replace(/[^\d]/g, "")); return Number.isFinite(n) && n > 0 ? n : null; };
-  const pmin = el("input", { type: "text", inputmode: "numeric", placeholder: tr("from"), value: f.pmin || "", "aria-label": tr("Price, UZS") + " " + tr("from"), oninput: (e) => { f.pmin = parseAmt(e.target.value); } });
-  const pmax = el("input", { type: "text", inputmode: "numeric", placeholder: tr("to"), value: f.pmax || "", "aria-label": tr("Price, UZS") + " " + tr("to"), oninput: (e) => { f.pmax = parseAmt(e.target.value); } });
-  const sheet = el("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": tr("Filters") }, [
-    el("header", {}, [el("h2", { text: tr("Filters") }), el("button", { class: "btn", type: "button", onclick: () => closeSheet(), text: tr("Close") })]),
-    el("div", { class: "scroll" }, [
-      el("div", { class: "phone-only" }, [grp(tr("Sort"), el("div", { class: "chiprow" }, SORTS.map(([k, l]) => chip(tr(l), f.sort === k, () => { f.sort = k; rerender(); }))))]),
-      grp(tr("Stock"), el("div", { class: "chiprow" }, [["all", "All"], ["in", "In stock"], ["transit", "In transit"], ["order", "To order"], ["out", "Sold out"]].map(([k, l]) => chip(tr(l), f.stock === k, () => { f.stock = k; f.stockSet = true; f.availChosen = true; rerender(); })))),
-      grp(tr("Category"), el("div", { class: "chiprow" }, CAT_ORDER.filter((c) => by[c]).map((c) => chip(catName(c), f.category === c, () => {
-        f.category = f.category === c ? null : c;
-        f.types = f.types.filter((t) => !f.category || TYPES[t].cat === f.category); rerender();
-      }, by[c].in_stock)))),
-      grp(tr("Retail category"), el("div", { class: "chiprow" }, typesAvail.map((t) => chip(typeName(t, true), f.types.includes(t), () => { f.types = toggle(f.types, t); rerender(); },
-        cats.filter((c) => c.retail_category === t).reduce((a, c) => a + c.in_stock, 0))))),
-      sizeOpts.length ? grp(tr("Size"), el("div", { class: "chiprow" }, sizeOpts.map(([sz, cnt]) => chip(sz, f.sizes.includes(sz), () => { f.sizes = toggle(f.sizes, sz); rerender(); }, cnt)))) : null,
-      grp(tr("Brands"), el("div", { class: "chiprow" }, (ref.brands || []).map((b) => chip(b.brand, f.brands.includes(b.brand), () => {
-        f.brands = toggle(f.brands, b.brand);
-        f.collections = f.collections.filter((c) => (ref.collections || []).some((x) => x.collection === c && f.brands.includes(x.brand))); rerender();
-      }, b.in_stock)))),
-      colls.length ? grp(tr("Collection"), el("div", { class: "chiprow" }, colls.map((c) => chip(c.collection, f.collections.includes(c.collection), () => { f.collections = toggle(f.collections, c.collection); rerender(); }, c.in_stock)))) : null,
-      (ref.metals || []).length ? grp(tr("Metal"), el("div", { class: "chiprow" }, ref.metals.filter((x) => METAL_NAMES[x.key] && x.in_stock).map((x) =>
-        chip(nm(METAL_NAMES, x.key), f.metals.includes(x.key), () => { f.metals = toggle(f.metals, x.key); rerender(); }, x.in_stock)))) : null,
-      (ref.stones || []).length ? grp(tr("Stones"), el("div", { class: "chiprow" }, [
-        ...ref.stones.filter((x) => STONE_NAMES[x.key] && x.in_stock).map((x) => chip(nm(STONE_NAMES, x.key), f.stones.includes(x.key), () => { f.stones = toggle(f.stones, x.key); f.noStones = false; rerender(); }, x.in_stock)),
-        chip(tr("No stones"), f.noStones, () => { f.noStones = !f.noStones; if (f.noStones) f.stones = []; rerender(); }),
-      ])) : null,
-      showWatch ? grp(tr("Movement"), el("div", { class: "chiprow" }, (ref.movements || []).map((x) =>
-        chip(nm(MOVEMENT_NAMES, x.key), f.movements.includes(x.key), () => { f.movements = toggle(f.movements, x.key); rerender(); }, x.in_stock)))) : null,
-      showWatch ? grp(tr("Case size, mm"), el("div", { class: "range" }, [cmin, el("span", { text: "–" }), cmax])) : null,
-      grp(tr("Gender"), el("div", { class: "chiprow" }, Object.entries(GENDERS).map(([k, l]) => chip(tr(l), f.genders.includes(k), () => { f.genders = toggle(f.genders, k); rerender(); })))),
-      grp(tr("Price, UZS"), el("div", { class: "range" }, [pmin, el("span", { text: "–" }), pmax])),
-      !canManage() ? null : el("div", { class: "grp" }, [el("label", { class: "check" }, [el("input", { type: "checkbox", checked: f.incomplete ? "checked" : null, onchange: (e) => { f.incomplete = e.target.checked; } }), tr("Only models with key details still TBC")])]),
-    ]),
-    el("footer", {}, [
-      el("button", { class: "btn", type: "button", onclick: () => { S.sheet = { ...filtersFrom(new URLSearchParams()), q: f.q, sort: f.sort }; rerender(); }, text: tr("Clear all") }),
-      el("button", { class: "btn primary", type: "button", onclick: () => { if (S.sheet.availChosen) chooseAvail(AVAIL_V2[S.sheet.stock]); const h = listHash(S.sheet); closeSheet(true, h); }, text: tr("Done") }),
-    ]),
-  ]);
-  layer.append(el("div", { class: "sheet-scrim", onclick: () => closeSheet() }), sheet);
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sheet && !document.querySelector("#kit-menu")) closeSheet(); });
 
@@ -1063,6 +954,7 @@ function lockDown() {
   S.locked = true; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
   { const pr = $("#print"); if (pr) pr.innerHTML = ""; }   // a sheet made and not yet closed must not print from the lock screen
+  sheetDrop(S.selSheet);                                  // a PDF made for the sheet, or still being made, goes with it
   S.selSheet = null; S.cartData = {}; S.cartDisc = {};   // the selection itself stays: it is references only, like "opened recently"
   kitMenuClose();
   if (S.layerPushed) { S.layerPushed = false; try { history.back(); } catch (e) { /* ignore */ } }
@@ -1080,19 +972,18 @@ function applyTheme() {
   document.documentElement.classList.remove("sysdark");
 }
 
-/* ===================================================================== v2 filtering
-   Server-driven filtering (catalogue-api filter_version 2). Live ONLY when the
-   reference says capabilities.filter_version === 2 (the CATALOGUE_FILTER_V2_ENABLED
-   flag). While it is 1, none of this runs and the page behaves exactly as before.
-   Three differences matter here:
+/* ============================================================ the list's filters
+   The list is filtered on the server (catalogue-api filter_version 2, its setting
+   CATALOGUE_FILTER_V2_ENABLED); this is the page's only list engine:
      * matching is variant-consistent, done on the server;
      * the filter sheet shows live counts from the `facets` action, ruled-out
        options greyed, groups that do not apply hidden;
-     * availability (all/boutique/transit/order/out), stone presence (with/without/
-       unspecified), discrete case diameters and typed sizes replace the v1 stock
-       toggle, no-stones box, case range and plain sizes.
-   The v2 `list` returns matches as model ids only, so the display rows are hydrated
-   through the v1 `list` (ids=…), reusing every card unchanged. */
+     * availability is all / boutique ("In stock") / transit / order / out, beside
+       stone presence (with/without/unspecified), discrete case diameters and typed sizes.
+   The filtered `list` returns matches as model ids only, so the cards are fetched
+   through the plain `list` by ids (v2List).
+   v2on() says whether the server has the engine on. When it has not, the list area says
+   so (route, renderList) and the rest of the page works as usual. */
 function v2on() { return !!(S.ref && S.ref.capabilities && S.ref.capabilities.filter_version === 2); }
 const AVAIL_NAMES = { all: ["All", "Все"], boutique: ["In stock", "В наличии"], transit: ["In transit", "В пути"], order: ["To order", "Под заказ"], out: ["Sold out", "Нет в наличии"] };
 const PRESENCE_NAMES = { with_stones: ["With stones", "С камнями"], without_stones: ["No stones", "Без камней"], unspecified: ["Unspecified", "Не указано"] };
@@ -1108,8 +999,8 @@ function emptyV2() {
     stone_presence: null, stone_types: [], movements: [], case_diameters_mm: [], case_unspecified: false,
     sizes: [], genders: [], price_min_uzs: null, price_max_uzs: null, incomplete: false, q: "", sort: "newest" };
 }
-// Accept the loose objects tiles build (brands/category/types/collections/movements/
-// stock/metals/stones/sizes/q/pmin/pmax/sort) as well as a full v2 object, and normalise.
+// Accept the loose objects tiles and facts build (brands/category/types/collections by name/
+// movements/metals/stones/genders/availability/q/sort) as well as a full filter object, and normalise.
 function toV2(f) {
   const o = emptyV2();
   if (!f) return o;
@@ -1125,18 +1016,12 @@ function toV2(f) {
   o.case_diameters_mm = (f.case_diameters_mm || []).map(Number).filter((n) => n >= 10 && n <= 70);
   o.case_unspecified = !!f.case_unspecified;
   o.incomplete = !!f.incomplete;
-  o.price_min_uzs = f.price_min_uzs != null ? f.price_min_uzs : (f.pmin ? Math.round(f.pmin) : null);
-  o.price_max_uzs = f.price_max_uzs != null ? f.price_max_uzs : (f.pmax ? Math.round(f.pmax) : null);
-  if (["all", "boutique", "transit", "order", "out"].includes(f.availability)) o.availability = f.availability;
-  else if (f.stock === "in") o.availability = "boutique";
-  else if (f.stock === "out") o.availability = "out";
-  else if (f.stock === "transit") o.availability = "transit";
-  else if (f.stock === "order") o.availability = "order";
-  else if (f.stock === "all") o.availability = "all";
+  o.price_min_uzs = f.price_min_uzs != null ? f.price_min_uzs : null;
+  o.price_max_uzs = f.price_max_uzs != null ? f.price_max_uzs : null;
+  if (AVAILS.includes(f.availability)) o.availability = f.availability;
   // named by the caller, or chosen: written in the address; else left to the default
-  o.availSet = f.availSet !== undefined ? !!f.availSet : f.stockSet !== undefined ? !!f.stockSet : (f.availability !== undefined || f.stock !== undefined);
+  o.availSet = f.availSet !== undefined ? !!f.availSet : f.availability !== undefined;
   if (["with_stones", "without_stones", "unspecified"].includes(f.stone_presence)) o.stone_presence = f.stone_presence;
-  else if (f.noStones) o.stone_presence = "without_stones";
   o.collections = (f.collections || []).map((c) => (c && typeof c === "object" ? { brand: c.brand, collection: c.collection }
     : (o.brands.length === 1 ? { brand: o.brands[0], collection: String(c) } : null))).filter(Boolean);
   return o;
@@ -1178,12 +1063,14 @@ function filtersFromV2(params) {
   o.sizes = params.getAll("size").filter((s) => SZ_RE.test(s));
   o.case_diameters_mm = params.getAll("case").map(Number).filter((n) => n >= 10 && n <= 70);
   o.case_unspecified = params.get("casex") === "1";
-  o.availSet = ["all", "boutique", "transit", "order", "out"].includes(params.get("avail"));
+  o.availSet = AVAILS.includes(params.get("avail"));
   o.availability = o.availSet ? params.get("avail") : defaultAvail(params.get("q"));
   o.stone_presence = ["with_stones", "without_stones", "unspecified"].includes(params.get("stonep")) ? params.get("stonep") : null;
   o.q = params.get("q") || "";
   const num = (v) => { const n = Number(String(v || "").replace(/[^\d]/g, "")); return Number.isFinite(n) && n > 0 ? Math.round(n) : null; };
   o.price_min_uzs = num(params.get("pmin")); o.price_max_uzs = num(params.get("pmax"));
+  // a reversed from/to is put right
+  if (o.price_min_uzs && o.price_max_uzs && o.price_min_uzs > o.price_max_uzs) { const t = o.price_min_uzs; o.price_min_uzs = o.price_max_uzs; o.price_max_uzs = t; }
   o.incomplete = params.get("incomplete") === "1";
   o.sort = SORTS.some(([k]) => k === params.get("sort")) ? params.get("sort") : "newest";
   return o;
@@ -1210,18 +1097,20 @@ function v2FilterBody(o) {
   return f;
 }
 const v2Req = (o, extra) => ({ filter_version: 2, filters: v2FilterBody(o), sort: o.sort || "newest", ...extra });
-// v2 list → match ids → hydrate display rows through the v1 list, kept in match order.
+// The filtered list gives the matching ids; their cards come from the plain list by ids, kept in match order.
 async function v2List(o, offset, limit) {
   const d = await call("list", v2Req(o, { limit, offset }));
   const rows = d.rows || [];
   const ids = rows.map((r) => r.model_id);
   const pref = {}; for (const r of rows) pref[r.model_id] = r.preferred_variant_id || null;
-  let disp = [];
-  if (ids.length) {
-    const h = await call("list", { ids, limit: ids.length, sort: "reference" });
-    const by = new Map((h.rows || []).map((m) => [m.model_id, m]));
-    disp = ids.map((i) => by.get(i)).filter(Boolean);
-  }
+  // The cards come from the list call by ids, which takes at most CARD_IDS_MAX ids at a time: a page is fetched in
+  // batches, so every design of the page gets its card, in the order the filter gave.
+  const by = new Map();
+  const batches = [];
+  for (let i = 0; i < ids.length; i += CARD_IDS_MAX) batches.push(ids.slice(i, i + CARD_IDS_MAX));
+  const answers = await Promise.all(batches.map((part) => call("list", { ids: part, limit: part.length, sort: "reference" })));
+  for (const h of answers) for (const m of h.rows || []) by.set(m.model_id, m);
+  const disp = ids.map((i) => by.get(i)).filter(Boolean);
   return { rows: disp, ids, total: d.total || 0, pref };
 }
 function activeFilterCountV2(o) {
@@ -1303,8 +1192,7 @@ function v2Toggle(o, key, value) {
   o[key] = arr.includes(value) ? arr.filter((x) => x !== value) : [...arr, value];
 }
 
-/* ------------------------------------------------------- v2 filter sheet */
-function openSheetV2(f) { S.sheet = toV2(f); S.sheetV2 = true; S.sheetF = null; S.sheetTotal = null; S.sheetSeq = (S.sheetSeq || 0); layerOpened(); fetchFacets(); renderSheetV2(); }
+function openSheetV2(f) { S.sheet = toV2(f); S.sheetF = null; S.sheetTotal = null; S.sheetSeq = (S.sheetSeq || 0); layerOpened(); fetchFacets(); renderSheetV2(); }
 async function fetchFacets() {
   if (!S.sheet) return;
   const token = ++S.sheetSeq;
@@ -1333,7 +1221,7 @@ function renderSheetV2() {
   const facets = (S.sheetF && S.sheetF.facets) || [];
   const byKey = {}; for (const f of facets) byKey[f.key] = f;
   const groups = [];
-  // Sort (phone only), first, like v1.
+  // Sort (phone only), first.
   groups.push(el("div", { class: "phone-only" }, [grp(tr("Sort"), el("div", { class: "chiprow" }, sortsShown().map(([k, l]) => chip(tr(l), o.sort === k, () => { o.sort = k; renderSheetV2(); }))))]));
   for (const key of V2_GROUP_ORDER) {
     const f = byKey[key];

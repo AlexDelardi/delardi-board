@@ -36,9 +36,9 @@ begin
   -- (b) kept, with its variant
   assert (select is_new and retail_category = 'bracelet' from cat_models where model_id = 'ZZ-KEEP-2'), 'new design without a piece';
   assert exists (select 1 from cat_variants where variant_id = 'ZZ-KEEP-2-YG'), 'its variant';
-  -- (c) removed, as today
-  assert not exists (select 1 from cat_models where model_id = 'ZZ-KEEP-OLD') and not exists (select 1 from cat_variants where variant_id = 'ZZ-KEEP-OLD-WG'),
-         'an ordinary design not in the load is removed';
+  -- (c) hidden as gone, with its colour (since cat_w3_1; it was removed before)
+  assert (select hidden and gone_since is not null from cat_models where model_id = 'ZZ-KEEP-OLD') and exists (select 1 from cat_variants where variant_id = 'ZZ-KEEP-OLD-WG'),
+         'an ordinary design not in the load is hidden as gone, not removed';
   assert exists (select 1 from cat_models where model_id = 'ZZ-KEEP-LOAD' and not is_new), 'the loaded design, not new';
 end $$;
 select 'upl_t2b ok' as result;

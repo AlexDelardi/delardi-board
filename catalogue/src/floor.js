@@ -98,6 +98,8 @@ function clientBand() {
 // Opening a panel adds one step to the history, so the iPad's back gesture
 // closes the panel instead of leaving the page.
 function layerOpened() {
+  // a sheet's foot buttons sit where the undo bar does: an Undo still on offer ends when a sheet opens
+  kitUndoClear();
   if (S.layerPushed) return;
   try { history.pushState({ catLayer: 1, ...clientMark() }, "", location.href); S.layerPushed = true; } catch (e) { /* ignore */ }
 }
@@ -109,6 +111,7 @@ function layerClosed(navHash) {
   } else if (navHash) go(navHash);
 }
 function closeAllLayers() {
+  sheetDrop(S.selSheet);        // a PDF being made for the selection's sheet stops with its panel
   S.sheet = null; S.report = null; S.selSheet = null;
   const l = $("#layer"); if (l) l.innerHTML = "";
   const pr = $("#print"); if (pr) pr.innerHTML = "";

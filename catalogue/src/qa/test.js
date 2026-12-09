@@ -3,7 +3,7 @@
 //   cd catalogue/src && python3 build.py && node qa/test.js
 const path = require("path");
 const { chromium } = require("playwright");
-const { handle, signIn, MODELS, setV2 } = require("./mock");
+const { handle, signIn, MODELS, setV2, setGone } = require("./mock");
 
 const BUILT = require("fs").readFileSync(path.resolve(__dirname, "..", "..", "index.html"), "utf8");
 const PAGE = "https://alexdelardi.github.io/delardi-board/catalogue/";   // the built page is served under this made-up address
@@ -19,6 +19,7 @@ function recordGates(html) {
 }
 async function open(browser, opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 900 }, hasTouch: !!opts.touch, isMobile: !!opts.mobile, locale: opts.locale || "en-GB" });
+  if (opts.init) await ctx.addInitScript(opts.init);   // what a test puts in the page before its script runs (a stand-in for the share sheet)
   // The single sign-in (ui/hub.js) is off here: the page starts from a session kept on the device (unlock below), and
   // every call to kitHubGate (the tool is locked: the home page takes over) is written down in window.__gates.
   const html = recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
@@ -54,6 +55,12 @@ const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).l
 const gated = async (page) => (await gates(page)).length > 0;
 const count = (page, sel) => page.locator(sel).count();
 const settle = (page) => page.waitForTimeout(150);
+// The filters the page last asked the list for: the filtered call (the calls by ids that follow only fetch its cards).
+// The filter sheet takes its groups from the server: it is ready when the first of them is drawn. A chip pressed in it
+// asks for the counts again (200 ms later), so a check waits a moment before it reads the sheet or presses Done.
+async function openFilters(page) { await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet .grp:has-text('Brands') .chip"); }
+async function pickChip(page, group, text) { await page.click(".sheet .grp:has-text('" + group + "') .chip:has-text('" + text + "')"); await page.waitForTimeout(450); }
+const lastF = (log) => { const b = log.filter((x) => x.action === "list" && x.filter_version === 2).at(-1); return b ? { ...b.filters, sort: b.sort, limit: b.limit, offset: b.offset } : {}; };
 // The kit's top bar and menu (ui/shell.js). barParts: the bar's visible parts, in order; barTitle: the name it shows.
 const barParts = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part]")]
   .filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden").map((n) => n.getAttribute("data-part")).join());
@@ -138,17 +145,18 @@ async function openMenu(page) {
       "one tile per brand with something in stock, in transit or to order");
     // 3 Dec 2026: a new brand whose first order is on its way has a tile, counted and opening on its pieces in transit
     const nv = await page.$eval(".tile:has-text('Nordvik')", (n) => [n.getAttribute("href"), n.querySelector(".meta").textContent]);
-    ok(/stock=transit/.test(nv[0]) && nv[1] === "0 in stock · 2 in transit · 2 models", "a brand with only pieces in transit gets a tile that opens on them", nv);
+    ok(/avail=transit/.test(nv[0]) && nv[1] === "0 in stock · 2 in transit · 2 models", "a brand with only pieces in transit gets a tile that opens on them", nv);
     await page.click(".tile:has-text('Nordvik')"); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).stock === "transit" && await count(page, ".cards .card") === 2, "the new brand's tile lists its two designs in transit", log.at(-1));
+    ok(lastF(log).availability === "transit" && await count(page, ".cards .card") === 2, "the new brand's tile lists its two designs in transit", lastF(log));
     await page.goto(PAGE + "#/brands"); await settle(page);
     const au = await page.$eval(".tile:has-text('Aurelle')", (n) => n.querySelector(".meta").textContent);
     ok(/ · \d+ in transit · \d+ to order · \d+ models$/.test(au), "a brand's tile counts its designs in transit and to order beside those in stock", au);
     ok(await count(page, ".tile.dim") === 0, "no dimmed tiles: a brand with nothing in stock has no tile");
     await page.click(".tile:has-text('Aurelle')"); await page.waitForSelector(".cards .card");
     ok((await page.textContent("h1.page")) === "Aurelle", "a brand tile opens that brand's list");
-    // F10: a list opened with no availability shows what is in the boutique (v1 "in": in stock or in transit)
-    ok(log.at(-1).stock === "in" && (await page.textContent(".count-line")).includes(String(MODELS.filter((m) => m.brand === "Aurelle" && (m.in_stock || m.qty_transit > 0)).length)), "the count matches the brand's pieces in the boutique", log.at(-1));
+    // F10: a list opened with no availability shows what is in the boutique, and "In stock" on the tile means the same
+    ok(lastF(log).availability === "boutique" && (await page.textContent(".count-line")).startsWith(MODELS.filter((m) => m.brand === "Aurelle" && m.in_stock).length + " models"), "the count matches the brand's pieces in the boutique", lastF(log));
+    ok(au.startsWith((await page.textContent(".count-line")).split(" ")[0] + " in stock"), "the tile's In stock count is the number of designs its list shows", [au, await page.textContent(".count-line")]);
     ok(await count(page, ".pills .chip") === 2 && (await page.textContent(".pills")).includes("In stock"), "the brand shows as a pill, beside In stock");
 
     // ---------------------------------------------------- categories, types
@@ -157,7 +165,7 @@ async function openMenu(page) {
     await page.goto(PAGE + "#/types"); await settle(page);
     ok(await count(page, "h2.group-h") === 0 && (await page.textContent("h1.page")) === "Category", "the old Retail category address opens Category");
     await page.goto(PAGE + "#/list?type=watch"); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).retail_categories && log.at(-1).retail_categories[0] === "watch", "a type tile filters on that type", log.at(-1));
+    ok(lastF(log).types && lastF(log).types[0] === "watch", "a type address filters on that type", lastF(log));
 
     // --------------------------------------------------------- collections
     await page.goto(PAGE + "#/collections"); await settle(page);
@@ -166,22 +174,22 @@ async function openMenu(page) {
     ok(await count(page, ".tile") === 1 && allColl > 1, "the brand chips narrow the collections", allColl);
     await page.click(".tile:has-text('Corsa')"); await page.waitForSelector(".cards .card");
     ok((await page.textContent("h1.page")) === "Corsa", "a collection tile opens that collection");
-    const req = log.at(-1);
-    ok(req.collections[0] === "Corsa" && req.brands[0] === "Orsino", "a collection is asked for with its brand", req);
+    const req = lastF(log);
+    ok(req.collections[0].collection === "Corsa" && req.collections[0].brand === "Orsino" && req.brands[0] === "Orsino", "a collection is asked for with its brand", req);
 
     // ------------------------------------------------------------- search
     await page.goto(PAGE + "#/"); await settle(page);
     await page.fill("#q-start", "glacier"); await page.press("#q-start", "Enter"); await page.waitForSelector("h1.page:has-text('glacier')"); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).q === "glacier", "the start search goes to the list", log.at(-1));
+    ok(lastF(log).q === "glacier", "the start search goes to the list", lastF(log));
     ok((await page.textContent("h1.page")).includes("glacier"), "the list says what was searched");
     await page.fill("#q-list", "glacier uno"); await page.waitForTimeout(700);
-    ok(log.at(-1).q === "glacier uno", "the list search narrows in place", log.at(-1));
+    ok(lastF(log).q === "glacier uno", "the list search narrows in place", lastF(log));
     ok((await page.evaluate(() => location.hash)).includes("q=glacier+uno"), "the address follows the search");
     await page.fill("#q-list", "nothing-like-this"); await page.waitForTimeout(700);
     ok(await page.isVisible(".empty"), "an empty result says so");
 
     // ----------------------------------------------------- the full list
-    await page.goto(PAGE + "#/list?stock=all"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
     ok(await count(page, ".cards .card") === 60, "the first 60 models");
     await page.click(".more .btn"); await page.waitForFunction((n) => document.querySelectorAll(".cards .card").length === n, total);
     ok(await count(page, ".cards .card") === total, "show more loads the rest");
@@ -195,9 +203,9 @@ async function openMenu(page) {
     const firstOut = await page.evaluate(() => [...document.querySelectorAll(".cards .card")].findIndex((c) => c.classList.contains("out")));
     ok(firstOut === inStock + transitN + orderOnlyN, "newest first puts the pieces in stock first, then those in transit, then those to order", firstOut);
 
-    await page.click(".seg button:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("stock=in"));
-    await page.waitForFunction((n) => document.querySelectorAll(".cards .card").length === Math.min(60, n), inStock + transitN);
-    ok(await count(page, ".card.out") === 0, "In stock leaves the sold-out models out");
+    await page.click(".seg button:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("avail=boutique"));
+    await page.waitForFunction((n) => document.querySelectorAll(".cards .card").length === Math.min(60, n), inStock);
+    ok(await count(page, ".card.out") === 0 && await count(page, ".card .stock.transit") === 0, "In stock is what is in the boutique: the sold-out models and those in transit are left out");
 
     await page.selectOption("select.btn", "price_asc"); await page.waitForFunction(() => location.hash.includes("sort=price_asc"));
     await settle(page);
@@ -207,15 +215,16 @@ async function openMenu(page) {
     // ----------------------------------------------------------- filters
     await page.click(".listbar .btn:has-text('Filters')");
     ok(await page.isVisible(".sheet"), "the filters open");
-    await page.click(".sheet .chip:has-text('Watches')");
-    await page.click(".sheet .chip:text-is('Men')");
+    await page.waitForSelector(".sheet .grp:has-text('Brands') .chip");
+    await page.click(".sheet .grp:has-text('Category') .chip:has-text('Watches')"); await page.waitForTimeout(450);
+    await page.click(".sheet .grp:has-text('Gender') .chip:has-text('Men'):not(:has-text('Women'))"); await page.waitForTimeout(450);
     await page.fill(".sheet .grp:has-text('Price') .range input >> nth=0", "50 000 000");
     await page.click(".sheet footer .btn.primary");
     await page.waitForFunction(() => location.hash.includes("gender=men"));
     await page.waitForSelector(".cards .card, .empty");
-    const fr = log.at(-1);
-    ok(fr.category === "watch" && fr.genders[0] === "men" && fr.price_min === 50_000_000, "the filters reach the API (price in full UZS, grouped entry accepted)", fr);
-    ok((await page.textContent(".listbar .badge")) === "3", "the filter button counts what is on");
+    const fr = lastF(log);
+    ok(fr.category === "watch" && fr.genders[0] === "men" && fr.price_min_uzs === 50_000_000, "the filters reach the API (price in full UZS, grouped entry accepted)", fr);
+    ok((await page.textContent(".listbar .badge")) === "4", "the filter button counts what is on (In stock too)");
     ok(await count(page, ".pills .chip") === 4, "each filter shows as a pill (and In stock, chosen above)");
     await page.click(".pills .chip:has-text('Men'):not(:has-text('Women'))"); await page.waitForFunction(() => !location.hash.includes("gender") && document.querySelectorAll(".pills .chip").length === 3);
     ok(await count(page, ".pills .chip") === 3, "a pill takes its filter off");
@@ -252,14 +261,14 @@ async function openMenu(page) {
     ok((await page.textContent(".facts")).includes("Diamonds, 0.55 ct"), "stones read with their weight");
     const links = await page.$$eval(".facts a.fact-link", (ns) => ns.map((n) => [n.textContent, n.getAttribute("href")]));
     const has = (re) => links.some(([, h]) => re.test(decodeURIComponent(h)));
-    ok(has(/collection=/) && has(/brand=/), "the collection opens its list", links);
+    ok(has(/coll=[^&]+::/) && has(/brand=/), "the collection opens its list, named with its brand", links);
     ok(has(/category=jewellery$/) && has(/type=ring/), "category and type open their lists", links);
     ok(has(/metal=white_gold/), "the material opens the same metal", links);
     ok(has(/gender=/), "the gender opens its list", links);
     await page.click(".facts a.fact-link:has-text('White gold')");
     await page.waitForFunction(() => location.hash.includes("metal=white_gold")); await page.waitForSelector(".cards .card, .empty");
-    for (let i = 0; i < 30 && !((log.filter((x) => x.action === "list").at(-1) || {}).metals || []).length; i++) await page.waitForTimeout(100);
-    ok((log.filter((x) => x.action === "list").at(-1).metals || [])[0] === "white_gold", "the metal list asks for that metal", log.slice(-3));
+    for (let i = 0; i < 30 && !(lastF(log).materials || []).length; i++) await page.waitForTimeout(100);
+    ok((lastF(log).materials || [])[0] === "white_gold", "the metal list asks for that metal", log.slice(-3));
     await page.goBack(); await page.waitForSelector(".mp-top");
     ok(await page.isVisible(".advisor .story"), "the advisor's story shows");
     ok((await page.textContent(".advisor")).includes("Signature line"), "a signature line is called out");
@@ -344,33 +353,33 @@ async function openMenu(page) {
     await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(".mp-stock")).includes("В пути"), "in transit in Russian");
     await setLangUI(page, "en"); await settle(page);
-    await page.goto(PAGE + "#/list?stock=transit"); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).stock === "transit" && await count(page, ".cards .card") === transitN, "the In transit filter lists only them", log.at(-1));
+    await page.goto(PAGE + "#/list?avail=transit"); await page.waitForSelector(".cards .card");
+    ok(lastF(log).availability === "transit" && await count(page, ".cards .card") === transitN, "the In transit filter lists only them", lastF(log));
 
-    // v19: To order, old engine
-    await page.goto(PAGE + "#/list?stock=order"); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).stock === "order" && await count(page, ".cards .card") === orderN && orderN === 5, "the To order filter lists the marked designs", [log.at(-1), await count(page, ".cards .card")]);
+    // v19: To order
+    await page.goto(PAGE + "#/list?avail=order"); await page.waitForSelector(".cards .card");
+    ok(lastF(log).availability === "order" && await count(page, ".cards .card") === orderN && orderN === 5, "the To order filter lists the marked designs", [lastF(log), await count(page, ".cards .card")]);
     ok((await page.textContent("h1.page")) === "To order", "the To order list is titled To order", await page.textContent("h1.page"));
-    await page.click(".listbar .btn:has-text('Filters')");
-    ok(JSON.stringify(await page.$$eval(".sheet .grp:has-text('Stock') .chip", (ns) => ns.map((n) => n.textContent.trim()))) === JSON.stringify(["All", "In stock", "In transit", "To order", "Sold out"]), "the Stock group: All, In stock, In transit, To order, Sold out", await page.$$eval(".sheet .grp:has-text('Stock') .chip", (ns) => ns.map((n) => n.textContent.trim())));
-    ok(await page.getAttribute(".sheet .grp:has-text('Stock') .chip:has-text('To order')", "aria-pressed") === "true", "the address stock=order opens with To order chosen");
-    await page.click(".sheet .grp:has-text('Stock') .chip:has-text('Sold out')"); await page.click(".sheet footer .btn.primary");
-    await page.waitForFunction(() => location.hash.includes("stock=out")); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).stock === "out" && await count(page, ".cards .card[href*='ZZ']") === 0, "Sold out leaves the marked designs out", log.at(-1));
+    await openFilters(page);
+    ok(JSON.stringify(await page.$$eval(".sheet .grp:has-text('Stock') .chip", (ns) => ns.map((n) => n.firstChild.textContent.trim()))) === JSON.stringify(["All", "In stock", "In transit", "To order", "Sold out"]), "the Stock group: All, In stock, In transit, To order, Sold out", await page.$$eval(".sheet .grp:has-text('Stock') .chip", (ns) => ns.map((n) => n.firstChild.textContent.trim())));
+    ok(await page.getAttribute(".sheet .grp:has-text('Stock') .chip:has-text('To order')", "aria-pressed") === "true", "the address avail=order opens with To order chosen");
+    await pickChip(page, "Stock", "Sold out"); await page.click(".sheet footer .btn.primary");
+    await page.waitForFunction(() => location.hash.includes("avail=out")); await page.waitForSelector(".cards .card.out");
+    ok(lastF(log).availability === "out" && await count(page, ".cards .card[href*='ZZ']") === 0, "Sold out leaves the marked designs out", lastF(log));
     ok(await count(page, ".card.out") === Math.min(60, total - inStock - transitN - orderOnlyN), "Sold out lists only the unmarked ones", await count(page, ".card.out"));
-    await page.click(".listbar .btn:has-text('Filters')");
-    await page.click(".sheet .grp:has-text('Stock') .chip:has-text('To order')"); await page.click(".sheet footer .btn.primary");
-    await page.waitForFunction(() => location.hash.includes("stock=order")); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).stock === "order", "the To order chip sends stock order", log.at(-1));
-    // F3: the v1 price filter and price sorts read the order price of a design to order (no piece)
+    await openFilters(page);
+    await pickChip(page, "Stock", "To order"); await page.click(".sheet footer .btn.primary");
+    await page.waitForFunction(() => location.hash.includes("avail=order")); await page.waitForSelector(".cards .card");
+    ok(lastF(log).availability === "order", "the To order chip asks for availability order", lastF(log));
+    // F3: the price filter and price sorts read the order price of a design to order (no piece)
     {
       const ids = () => page.$$eval(".cards .card", (ns) => ns.map((n) => n.getAttribute("href").split("/").pop()));
-      await page.goto(PAGE + "#/list?stock=all&pmin=7500000&pmax=8500000"); await page.waitForSelector(".cards .card");
-      ok(log.at(-1).price_min === 7500000 && (await ids()).includes("ZZ0001") && !(await ids()).includes("ZZ0002"), "v1: a price range around its order price finds a design to order", [log.at(-1), await ids()]);
-      await page.goto(PAGE + "#/list?stock=order&sort=price_asc"); await page.waitForSelector(".cards .card");
-      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0001", "ZZ0004", "ZZ0003", "ZZ0002", "ZZ0005"]), "v1: price ascending places a design to order by its order price", await ids());
-      await page.goto(PAGE + "#/list?stock=order&sort=price_desc"); await page.waitForSelector(".cards .card");
-      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0003", "ZZ0004", "ZZ0001", "ZZ0002", "ZZ0005"]), "v1: price descending likewise", await ids());
+      await page.goto(PAGE + "#/list?avail=all&pmin=7500000&pmax=8500000"); await page.waitForSelector(".cards .card");
+      ok(lastF(log).price_min_uzs === 7500000 && (await ids()).includes("ZZ0001") && !(await ids()).includes("ZZ0002"), "a price range around its order price finds a design to order", [lastF(log), await ids()]);
+      await page.goto(PAGE + "#/list?avail=order&sort=price_asc"); await page.waitForSelector(".cards .card");
+      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0001", "ZZ0004", "ZZ0003", "ZZ0002", "ZZ0005"]), "price ascending places a design to order by its order price", await ids());
+      await page.goto(PAGE + "#/list?avail=order&sort=price_desc"); await page.waitForSelector(".cards .card");
+      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0003", "ZZ0004", "ZZ0001", "ZZ0002", "ZZ0005"]), "price descending likewise", await ids());
     }
     // the cards
     const zc = (id) => ".card[href='#/model/" + id + "']";
@@ -383,7 +392,7 @@ async function openMenu(page) {
     await page.click("header.kit-head [data-part=switches] [aria-label='Show amounts']");
     await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(zc("ZZ0001") + " .stock.order")) === "Под заказ" && (await page.textContent(zc("ZZ0002") + " .price")) === "Цена по запросу", "the card in Russian", await page.textContent(zc("ZZ0002") + " .price"));
-    await page.click(".listbar .btn:has-text('Фильтры')");
+    await page.click(".listbar .btn:has-text('Фильтры')"); await page.waitForSelector(".sheet .grp .chip .cnt");
     ok(await count(page, ".sheet .grp .chip:has-text('Под заказ')") === 1, "the To order chip in Russian");
     await page.click(".sheet header .btn >> nth=0"); await setLangUI(page, "en"); await settle(page);
     // the design page
@@ -446,17 +455,23 @@ async function openMenu(page) {
     // (the Stock choices made above hold for the session: back to the default, in the boutique)
     await page.evaluate(() => sessionStorage.removeItem("cat_avail"));
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
-    await page.click(".listbar .btn:has-text('Filters')");
-    await page.click(".sheet .chip:has-text('Rose gold')");
-    await page.click(".sheet .chip:has-text('Sapphires')");
-    await page.click(".sheet .chip:text-is('Automatic')");
+    // (the sheet offers only what has something behind it: a metal and a stone go together on jewellery, a movement on watches)
+    await openFilters(page);
+    await pickChip(page, "Metal", "Rose gold");
+    await pickChip(page, "Stone type", "Sapphires");
+    await page.click(".sheet footer .btn.primary");
+    await page.waitForFunction(() => location.hash.includes("stone=sapphire")); await page.waitForSelector(".cards .card, .empty");
+    const ff = lastF(log);
+    ok(ff.materials[0] === "rose_gold" && ff.stone_types[0] === "sapphire", "metal and stone reach the API", ff);
+    ok(await count(page, ".pills .chip") === 3, "each shows as a pill (and In stock, the default)");
+    await page.goto(PAGE + "#/list?category=watch"); await page.waitForSelector(".cards .card");
+    await openFilters(page);
+    await pickChip(page, "Movement", "Automatic");
     await page.click(".sheet footer .btn.primary");
     await page.waitForFunction(() => location.hash.includes("movement=automatic")); await page.waitForSelector(".cards .card, .empty");
-    const ff = log.filter((x) => x.action === "list").at(-1);
-    ok(ff.metals[0] === "rose_gold" && ff.stones[0] === "sapphire" && ff.movements[0] === "automatic", "metal, stone and movement reach the API", ff);
-    ok(await count(page, ".pills .chip") === 4, "each shows as a pill (and In stock, the default)");
+    ok(lastF(log).movements[0] === "automatic" && await count(page, ".pills .chip:has-text('Automatic')") === 1, "a movement reaches the API and shows as a pill", lastF(log));
     await page.goto(PAGE + "#/list?type=ring"); await page.waitForSelector(".cards .card");
-    await page.click(".listbar .btn:has-text('Filters')");
+    await openFilters(page);
     ok(!(await page.isVisible(".sheet .grp:has-text('Movement')")), "watch filters stay out of a ring list");
     await page.keyboard.press("Escape");
 
@@ -468,8 +483,8 @@ async function openMenu(page) {
     ok(await count(page, ".tiles .tile .catimg") >= 4, "kind tiles show an illustration", await count(page, ".tiles .tile .catimg"));
     ok(await count(page, ".tiles .tile") === 4, "the jewellery sub-page shows its kinds of piece", await count(page, ".tiles .tile"));
     await page.click(".tile .name:text-is('Rings')"); await page.waitForSelector(".cards .card");
-    const dd = log.at(-1);
-    ok(dd.category === "jewellery" && (dd.retail_categories || [])[0] === "ring", "a kind tile opens that list inside the category", dd);
+    const dd = lastF(log);
+    ok(dd.category === "jewellery" && (dd.types || [])[0] === "ring", "a kind tile opens that list inside the category", dd);
     // v13: Watches split by movement (Automatic / Quartz / Hand-wound), not by kind.
     await page.goto(PAGE + "#/categories"); await settle(page);
     await page.click(".tile .name:text-is('Watches')"); await settle(page);
@@ -480,30 +495,26 @@ async function openMenu(page) {
        && wt.some(([t, h]) => t === "Quartz" && /movement=quartz/.test(h))
        && wt.some(([t, h]) => t === "Hand-wound" && /movement=manual/.test(h)), "a tile per movement, each filtering the watch list", wt);
     await page.click(".tile .name:text-is('Automatic')"); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).category === "watch" && (log.at(-1).movements || [])[0] === "automatic", "a movement tile opens that filtered watch list", log.at(-1));
+    ok(lastF(log).category === "watch" && (lastF(log).movements || [])[0] === "automatic", "a movement tile opens that filtered watch list", lastF(log));
     // Accessories are one kind, so they still go straight to the list.
     await page.goto(PAGE + "#/categories"); await settle(page);
     await page.click(".tile .name:text-is('Accessories')"); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).category === "accessory" && !(await page.evaluate(() => location.hash)).includes("/cat/"), "a one-kind category goes straight to the list", log.at(-1));
+    ok(lastF(log).category === "accessory" && !(await page.evaluate(() => location.hash)).includes("/cat/"), "a one-kind category goes straight to the list", lastF(log));
 
     // ------------------------------------------------ size filter (2)
     await page.goto(PAGE + "#/list?type=ring"); await page.waitForSelector(".cards .card");
-    await page.click(".listbar .btn:has-text('Filters')");
+    await openFilters(page);
     ok(await count(page, ".sheet .grp .lbl:text-is('Size')") === 1, "a ring list offers a size filter");
-    await page.click(".sheet .chip:text-is('54')");
+    await pickChip(page, "Size", "54");
     await page.click(".sheet footer .btn.primary");
-    await page.waitForFunction(() => location.hash.includes("size=54")); await page.waitForSelector(".cards .card, .empty");
-    const szf = log.filter((x) => x.action === "list").at(-1);
-    ok((szf.sizes || [])[0] === "54", "the chosen size reaches the API", szf);
+    await page.waitForFunction(() => location.hash.includes("size=sz_")); await page.waitForSelector(".cards .card, .empty");
+    const szf = lastF(log);
+    ok((szf.sizes || []).length === 1 && /^sz_[a-f0-9]{32}$/.test(szf.sizes[0]), "the chosen size reaches the API, as the server's size key", szf);
     const ring54 = MODELS.filter((m) => (m.size_keys || []).includes("54")).length;
     ok(await count(page, ".cards .card") === Math.min(60, ring54) && ring54 > 0, "the list narrows to that size", [ring54, await count(page, ".cards .card")]);
     ok(await count(page, ".pills .chip:has-text('54')") === 1, "the size shows as a pill");
-    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
-    await page.click(".listbar .btn:has-text('Filters')");
-    ok(await count(page, ".sheet .grp .lbl:text-is('Size')") === 0, "no size filter until a category is chosen");
-    await page.keyboard.press("Escape");
     await page.goto(PAGE + "#/list?category=watch"); await page.waitForSelector(".cards .card");
-    await page.click(".listbar .btn:has-text('Filters')");
+    await openFilters(page);
     ok(await count(page, ".sheet .grp .lbl:text-is('Size')") === 0, "watches use case size, not the size filter");
     await page.keyboard.press("Escape");
 
@@ -522,16 +533,16 @@ async function openMenu(page) {
     ok(await page.evaluate(() => window.scrollY) === 600, "Back restores the scroll position", await page.evaluate(() => window.scrollY));
 
     // --------------------------------------- price range (full UZS)
-    await page.goto(PAGE + "#/list?stock=all"); await page.waitForSelector(".cards .card");
-    await page.click(".listbar .btn:has-text('Filters')");
+    await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
+    await openFilters(page);
     // reversed from/to, grouped digits — should still narrow correctly
     await page.fill(".sheet .grp:has-text('Price') .range input >> nth=0", "120 000 000");
     await page.fill(".sheet .grp:has-text('Price') .range input >> nth=1", "40000000");
     await page.click(".sheet footer .btn.primary");
     await page.waitForFunction(() => location.hash.includes("pmin") || location.hash.includes("pmax"));
     await page.waitForSelector(".cards .card, .empty");
-    const pf = log.filter((x) => x.action === "list").at(-1);
-    ok(pf.price_min === 40_000_000 && pf.price_max === 120_000_000, "price is full UZS and a reversed from/to is corrected", pf);
+    const pf = lastF(log);
+    ok(pf.price_min_uzs === 40_000_000 && pf.price_max_uzs === 120_000_000, "price is full UZS and a reversed from/to is corrected", pf);
     const inBand = MODELS.filter((m) => m.price_max_uzs >= 40_000_000 && m.price_min_uzs <= 120_000_000).length;
     ok(await count(page, ".cards .card") === Math.min(60, inBand) && inBand < total, "the list narrows to the price band", [inBand, await count(page, ".cards .card")]);
     ok(await count(page, ".pills .chip") === 2, "price shows as from/to pills");
@@ -676,8 +687,8 @@ async function openMenu(page) {
     await page.goBack(); await settle(page);
     ok(!(await page.isVisible(".sheet")), "back closes the filters");
     ok((await page.evaluate(() => location.hash)).includes("brand=Aurelle"), "and keeps the list");
-    await page.click(".listbar .btn:has-text('Filters')");
-    await page.click(".sheet .chip:text-is('Women')");
+    await openFilters(page);
+    await pickChip(page, "Gender", "Women");
     await page.click(".sheet footer .btn.primary");
     await page.waitForFunction(() => location.hash.includes("gender=women"));
     await page.goBack(); await page.waitForFunction(() => !location.hash.includes("gender"));
@@ -762,7 +773,7 @@ async function openMenu(page) {
     ok(cols === (name === "phone" ? 2 : 3), name + ": cards per row", cols);
     const small = await page.$$eval("header button, header a, .listbar button, .listbar select, .listbar input", (ns) => ns.filter((n) => n.offsetParent).filter((n) => n.getBoundingClientRect().height < 36).map((n) => n.className + ":" + Math.round(n.getBoundingClientRect().height)));
     ok(small.length === 0, name + ": tap targets at least 36px high", small);
-    await page.click(".listbar .btn:has-text('Filters')");
+    await openFilters(page);
     const sheet = await page.$eval(".sheet", (s) => s.getBoundingClientRect());
     ok(name === "phone" ? sheet.width >= 389 : sheet.width <= 421, name + ": the filters sheet fits", sheet);
     {
@@ -791,19 +802,42 @@ async function openMenu(page) {
     await ctx.close();
   }
 
-  // ======================================================= v2 server filtering
-  // The same page against catalogue-api filter_version 2: the reference reports
-  // capability 2, so the list and the sheet switch to the facets/list contract.
+  // ======================================================= server filtering
+  // The list and the sheet on the facets/list contract of catalogue-api filter_version 2
+  // (the page's one list engine): pages, card batches, facets, availability.
   {
-    setV2(true);
     const whiteGold = MODELS.filter((m) => m.metal_keys.includes("white_gold")).length;
     const { ctx, page, log, errors } = await open(browser);
     await unlock(page);
     await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
     const firstList = log.filter((r) => r.action === "list").slice(-2);
     ok(log.some((r) => r.filter_version === 2 && r.action === "list"), "v2: the list asks the server with filter_version 2");
-    ok(log.some((r) => r.action === "list" && r.ids && r.filter_version !== 2), "v2: display rows are hydrated through the v1 ids list");
+    ok(log.some((r) => r.action === "list" && r.ids && r.filter_version !== 2), "v2: the cards are fetched through the plain list by ids");
     ok(await count(page, ".cards .card") === 60, "v2: the first 60 matches render as cards");
+    // wave 3, slice 3.1: the cards are fetched in batches the API accepts (40 ids), so a page of 60 is whole, and the
+    // line at the foot counts designs, then goes when nothing is left to load.
+    ok(log.filter((r) => r.action === "list" && r.ids).every((r) => r.ids.length <= 40), "v2: no card request carries more than 40 ids", log.filter((r) => r.action === "list" && r.ids).map((r) => r.ids.length));
+    ok((await page.textContent(".more .count-line")) === "Showing 60 of " + MODELS.length, "v2: the foot line says 60 of all", await page.textContent(".more .count-line"));
+    await page.click(".more .btn"); await page.waitForFunction((n) => document.querySelectorAll(".cards .card").length === n, MODELS.length);
+    ok(await count(page, ".more") === 0, "v2: with every design loaded, the foot line and Show more are gone");
+    {
+      const hrefs = await page.$$eval(".cards .card", (ns) => ns.map((n) => n.getAttribute("href") || n.querySelector("a")?.getAttribute("href")));
+      ok(new Set(hrefs).size === MODELS.length, "v2: every design shows once", { cards: hrefs.length, distinct: new Set(hrefs).size });
+      const want = log.filter((r) => r.filter_version === 2 && r.action === "list").length;
+      ok(want >= 2, "v2: Show more asked the server for the next page");
+    }
+    // a design that left the Catalogue after the filter was built has no card: it is taken off the total, not promised
+    setGone([MODELS[3].model_id, MODELS[70].model_id]);
+    await page.goto(PAGE + "#/list?avail=all&sort=reference"); await page.waitForSelector(".more .count-line");
+    {
+      const line = await page.textContent(".more .count-line"); const cards = await count(page, ".cards .card");
+      ok(line === "Showing " + cards + " of " + (MODELS.length - (60 - cards)), "v2: a design with no card lowers the total in the foot line", { line, cards });
+      await page.click(".more .btn"); await page.waitForFunction(() => !document.querySelector(".more"));
+      ok((await page.textContent(".count-line")).startsWith((MODELS.length - 2) + " models"), "v2: the top line counts the designs that have a card", await page.textContent(".count-line"));
+      ok(await count(page, ".cards .card") === MODELS.length - 2, "v2: the rest load, and the line goes although two designs have no card", await count(page, ".cards .card"));
+    }
+    setGone([]);
+    await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
 
     // the filter sheet runs on live facets
     await page.click(".listbar .btn:has-text('Filters')");
@@ -853,13 +887,13 @@ async function openMenu(page) {
     await page.goto(PAGE + "#/list?avail=order"); await page.waitForSelector(".cards .card");
     await setLangUI(page, "ru"); await settle(page);
     ok(await count(page, ".pills .chip:has-text('Под заказ')") === 1, "v2: the pill in Russian");
-    // F3: the same price order in both engines
+    // F3: the price range and order through addresses, in Russian
     {
       const ids = () => page.$$eval(".cards .card", (ns) => ns.map((n) => n.getAttribute("href").split("/").pop()));
       await page.goto(PAGE + "#/list?avail=all&pmin=7500000&pmax=8500000"); await page.waitForSelector(".cards .card");
       ok((await ids()).includes("ZZ0001") && !(await ids()).includes("ZZ0002"), "v2: a price range around its order price finds a design to order", await ids());
       await page.goto(PAGE + "#/list?avail=order&sort=price_asc"); await page.waitForSelector(".cards .card");
-      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0001", "ZZ0004", "ZZ0003", "ZZ0002", "ZZ0005"]), "v2: price ascending, as the old engine", await ids());
+      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0001", "ZZ0004", "ZZ0003", "ZZ0002", "ZZ0005"]), "v2: price ascending, by the order price", await ids());
     }
     await setLangUI(page, "en"); await settle(page);
 
@@ -875,25 +909,24 @@ async function openMenu(page) {
 
     ok(errors.length === 0, "v2: no script errors through the flow", errors);
     await ctx.close();
-    setV2(false);
   }
 
-  // F10: the Catalogue opens on what is in the boutique (old engine)
+  // F10: the Catalogue opens on what is in the boutique (through the pill, a brand tile, the start search)
   {
     const { ctx, page, log, errors } = await open(browser);
     await unlock(page);
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
-    ok(log.at(-1).stock === "in" && (await page.textContent("h1.page")) === "Everything in stock", "F10 v1: opened with no filter, the list shows what is in the boutique", log.at(-1));
-    ok(await page.getAttribute(".seg button:has-text('In stock')", "aria-pressed") === "true" && await count(page, ".pills .chip:has-text('In stock')") === 1, "F10 v1: In stock shows as the active choice and as a pill");
-    ok(!(await page.evaluate(() => location.hash)).includes("stock="), "F10 v1: the default is not written in the address", await page.evaluate(() => location.hash));
-    await page.click(".pills .chip:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("stock=all")); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
-    ok(log.at(-1).stock === "all" && await count(page, ".pills .chip") === 0, "F10 v1: taking the pill off shows everything", log.at(-1));
+    ok(lastF(log).availability === "boutique" && (await page.textContent("h1.page")) === "Everything in stock", "F10, by hand: opened with no filter, the list shows what is in the boutique", lastF(log));
+    ok(await page.getAttribute(".seg button:has-text('In stock')", "aria-pressed") === "true" && await count(page, ".pills .chip:has-text('In stock')") === 1, "F10, by hand: In stock shows as the active choice and as a pill");
+    ok(!(await page.evaluate(() => location.hash)).includes("avail="), "F10, by hand: the default is not written in the address", await page.evaluate(() => location.hash));
+    await page.click(".pills .chip:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("avail=all")); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
+    ok(!lastF(log).availability && await count(page, ".pills .chip") === 0, "F10, by hand: taking the pill off shows everything", lastF(log));
     await page.goto(PAGE + "#/brands"); await settle(page); await page.click(".tile:has-text('Aurelle')"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
-    ok(log.at(-1).stock === "all" && log.at(-1).brands[0] === "Aurelle", "F10 v1: the choice holds for the session: a brand opened later shows everything", log.at(-1));
-    await page.click(".listbar .btn:has-text('Filters')"); await page.click(".sheet .grp:has-text('Stock') .chip:has-text('To order')"); await page.click(".sheet footer .btn.primary");
-    await page.waitForFunction(() => location.hash.includes("stock=order")); await page.waitForSelector(".cards .card");
+    ok(!lastF(log).availability && lastF(log).brands[0] === "Aurelle", "F10, by hand: the choice holds for the session: a brand opened later shows everything", lastF(log));
+    await openFilters(page); await pickChip(page, "Stock", "To order"); await page.click(".sheet footer .btn.primary");
+    await page.waitForFunction(() => location.hash.includes("avail=order")); await page.waitForSelector(".cards .card");
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
-    ok(log.at(-1).stock === "order" && await count(page, ".cards .card") === orderN, "F10 v1: a choice in the filters holds too", log.at(-1));
+    ok(lastF(log).availability === "order" && await count(page, ".cards .card") === orderN, "F10, by hand: a choice in the filters holds too", lastF(log));
     await ctx.close();
   }
   {
@@ -902,22 +935,21 @@ async function openMenu(page) {
     // a search by reference looks in everything: a design that is not in stock is found
     await page.goto(PAGE + "#/"); await settle(page);
     await page.fill("#q-start", "ZZ0002"); await page.press("#q-start", "Enter"); await page.waitForSelector(".card[href='#/model/ZZ0002']");
-    ok(log.at(-1).q === "ZZ0002" && log.at(-1).stock === "all" && await count(page, ".card[href='#/model/ZZ0002']") === 1, "F10 v1: a search with text looks in everything", log.at(-1));
+    ok(lastF(log).q === "ZZ0002" && !lastF(log).availability && await count(page, ".card[href='#/model/ZZ0002']") === 1, "F10, by hand: a search with text looks in everything", lastF(log));
     await page.fill("#q-list", ""); await page.waitForTimeout(700); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
-    ok(log.at(-1).stock === "in", "F10 v1: the search cleared, the list is back to what is in the boutique", log.at(-1));
+    ok(lastF(log).availability === "boutique", "F10, by hand: the search cleared, the list is back to what is in the boutique", lastF(log));
     // a deep link to a design that is not in stock still opens it
     await page.goto(PAGE + "#/model/ZZ0002"); await page.waitForSelector(".mp-top");
-    ok((await page.textContent(".mp-stock .stock.order")) === "To order", "F10 v1: a link to a design not in stock opens it");
+    ok((await page.textContent(".mp-stock .stock.order")) === "To order", "F10, by hand: a link to a design not in stock opens it");
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
     await setLangUI(page, "ru"); await settle(page);
-    ok(await count(page, ".pills .chip:has-text('В наличии')") === 1, "F10 v1: the pill in Russian");
+    ok(await count(page, ".pills .chip:has-text('В наличии')") === 1, "F10, by hand: the pill in Russian");
     await setLangUI(page, "en"); await settle(page);
-    ok(errors.length === 0, "F10 v1: no script errors", errors);
+    ok(errors.length === 0, "F10, by hand: no script errors", errors);
     await ctx.close();
   }
-  // F10, the v2 engine
+  // F10, through addresses and the sheet's Clear all
   {
-    setV2(true);
     const { ctx, page, log, errors } = await open(browser);
     await unlock(page);
     const v2l = () => log.filter((r) => r.filter_version === 2 && r.action === "list").at(-1);
@@ -947,7 +979,97 @@ async function openMenu(page) {
     ok(v2l().filters.availability === "boutique" && !(v2l().filters.brands || []).length, "F10 v2: after Clear all the list is the default one", v2l());
     ok(errors.length === 0, "F10 v2: no script errors", errors);
     await ctx.close();
+  }
+
+  // ------------------------------------------------- old addresses: links and bookmarks from before the one list engine
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    const hash = () => page.evaluate(() => decodeURIComponent(location.hash));
+    const openOld = async (h) => { await page.goto(PAGE + "#/"); await settle(page); await page.goto(PAGE + h); await page.waitForSelector(".cards .card, .empty"); await page.waitForTimeout(200); };
+    await openOld("#/list?stock=in&brand=Aurelle");
+    ok(lastF(log).availability === "boutique" && lastF(log).brands[0] === "Aurelle", "old address: stock=in opens what is in the boutique", lastF(log));
+    ok((await hash()) === "#/list?brand=Aurelle&avail=boutique", "old address: the address is rewritten in the new form", await hash());
+    ok(await count(page, ".cards .card") === MODELS.filter((m) => m.brand === "Aurelle" && m.in_stock).length && await count(page, ".card .stock.transit") === 0
+       && await count(page, ".pills .chip:has-text('In stock')") === 1, "old address: In stock is the boutique only, shown as the pill", await count(page, ".cards .card"));
+    for (const [old, now] of [["transit", "transit"], ["order", "order"], ["out", "out"], ["all", undefined]]) {
+      await openOld("#/list?stock=" + old);
+      ok(lastF(log).availability === now && (await hash()) === "#/list?avail=" + old, "old address: stock=" + old + " becomes avail=" + old, [lastF(log), await hash()]);
+    }
+    await openOld("#/list?brand=Orsino&collection=Corsa");
+    ok(JSON.stringify(lastF(log).collections) === JSON.stringify([{ brand: "Orsino", collection: "Corsa" }]) && (await page.textContent("h1.page")) === "Corsa"
+       && (await hash()).includes("coll=Orsino::Corsa") && !(await hash()).includes("collection="), "old address: a collection by name is asked for with its brand", [lastF(log), await hash()]);
+    await openOld("#/list?collection=Corsa&stock=all");
+    ok(JSON.stringify(lastF(log).collections) === JSON.stringify([{ brand: "Orsino", collection: "Corsa" }]), "old address: a collection with no brand named finds its brand in the reference", lastF(log));
+    await openOld("#/list?category=jewellery&nostones=1");
+    ok(lastF(log).stone_presence === "without_stones" && (await hash()).includes("stonep=without_stones") && await count(page, ".pills .chip:has-text('No stones')") === 1, "old address: nostones=1 becomes No stones", [lastF(log), await hash()]);
+    await openOld("#/list?type=ring&size=54");
+    ok((lastF(log).sizes || []).length === 1 && /^sz_[a-f0-9]{32}$/.test(lastF(log).sizes[0]) && /size=sz_/.test(await hash()) && await count(page, ".pills .chip:has-text('Size 54')") === 1
+       && await count(page, ".cards .card") === MODELS.filter((m) => m.in_stock && (m.size_keys || []).includes("54")).length, "old address: a size by its label becomes the server's size key", [lastF(log), await hash()]);
+    const cases = [...new Set(MODELS.filter((m) => m.category === "watch" && m.case_mm >= 38 && m.case_mm <= 40).map((m) => m.case_mm))].sort((a, b) => a - b);
+    await openOld("#/list?category=watch&stock=all&cmin=38&cmax=40");
+    ok(cases.length > 1 && JSON.stringify(lastF(log).case_diameters_mm) === JSON.stringify(cases) && !/cmin|cmax/.test(await hash())
+       && await count(page, ".cards .card") === MODELS.filter((m) => m.category === "watch" && m.case_mm >= 38 && m.case_mm <= 40).length, "old address: a case range becomes the case sizes within it", [lastF(log), await hash()]);
+    await openOld("#/list?stock=all&type=ring&gender=women&metal=white_gold&stone=diamond&q=zed&pmin=7000000&pmax=30000000&incomplete=1&sort=price_asc");
+    {
+      const f = lastF(log);
+      ok(!f.availability && f.types[0] === "ring" && f.genders[0] === "women" && f.materials[0] === "white_gold" && f.stone_types[0] === "diamond" && f.q === "zed"
+         && f.price_min_uzs === 7000000 && f.price_max_uzs === 30000000 && f.incomplete === true && f.sort === "price_asc", "old address: type, gender, metal, stone, search, price, incomplete and sort carry over", f);
+    }
+    await openOld("#/list?category=watch&stock=all&movement=quartz");
+    ok(lastF(log).category === "watch" && lastF(log).movements[0] === "quartz", "old address: category and movement carry over", lastF(log));
+    await openOld("#/list?type=ring&size=99");
+    ok(!(lastF(log).sizes || []).length && (await page.textContent("#toast")) === "Not carried over from the old link: Size 99" && await count(page, ".cards .card") > 0,
+      "old address: a size that is no longer there is named, not dropped unseen", await page.textContent("#toast"));
+    // the question about sizes fails: that says nothing about the size, so the old address stays and is read again next time
+    {
+      const refuse = async (route) => { const b = JSON.parse(route.request().postData() || "{}"); if (b.action === "facets") return route.fulfill({ status: 503, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ error: "Busy." }) }); return route.fallback(); };
+      await page.route(API, refuse);
+      await page.goto(PAGE + "#/"); await page.goto(PAGE + "#/list?type=ring&size=54&stock=all"); await page.waitForSelector(".cards .card");
+      ok(page.url().includes("size=54") && page.url().includes("stock=all") && (await page.textContent("#toast")) === "Could not read every filter of the old link. Open it again in a moment.",
+        "old address: when the size lookup fails the address is kept and the page says so", { url: page.url(), toast: await page.textContent("#toast") });
+      await page.unroute(API, refuse);
+      await page.goto(PAGE + "#/"); await page.goto(PAGE + "#/list?type=ring&size=54&stock=all"); await page.waitForSelector(".cards .card");
+      await page.waitForFunction(() => !location.hash.includes("stock="));
+      ok(/[?&]size=sz_/.test(page.url()) && !page.url().includes("stock="), "old address: opened again, the size carries over and the address is rewritten", { url: page.url() });
+    }
+    ok(errors.length === 0, "old address: no script errors", errors);
+    await ctx.close();
+  }
+
+  // ------------------------------------------------- the server answers filter_version 1 (its setting is off)
+  {
     setV2(false);
+    try {
+      const { ctx, page, log, errors } = await open(browser);
+      await unlock(page);
+      await page.waitForSelector(".entry a");
+      ok(await count(page, ".entry a") === 4 && await count(page, ".section-h h2:has-text('New arrivals')") === 0, "version 1: the start screen opens, without the head of the list");
+      await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector("#list-off");
+      ok((await page.textContent("#list-off")) === "The catalogue list is being updated.Please try again in a few minutes, or tell the administrator.", "version 1: the list area says the list is being updated", await page.textContent("#list-off"));
+      ok(await count(page, ".listbar") === 0 && await count(page, ".cards .card") === 0 && !log.some((b) => b.action === "list" || b.action === "facets"), "version 1: no list is asked for, and no other engine steps in", log.map((b) => b.action));
+      await setLangUI(page, "ru"); await settle(page);
+      ok((await page.textContent("#list-off")) === "Список каталога обновляется.Попробуйте через несколько минут или сообщите администратору.", "version 1: the message in Russian", await page.textContent("#list-off"));
+      await setLangUI(page, "en"); await settle(page);
+      await page.goto(PAGE + "#/"); await page.waitForSelector("#q-start");
+      await page.fill("#q-start", "glacier"); await page.press("#q-start", "Enter"); await page.waitForSelector("#list-off");
+      ok(await page.isVisible("#list-off"), "version 1: the start search lands on the same message");
+      await page.goto(PAGE + "#/brands"); await settle(page);
+      ok(await count(page, ".tile") > 0, "version 1: the brand tiles still show");
+      const ring = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock);
+      await page.goto(PAGE + "#/model/" + ring.model_id); await page.waitForSelector(".mp-top");
+      ok((await page.textContent(".mp-title")) === ring.model_name, "version 1: a model page opens");
+      await page.goto(PAGE + "#/"); await page.waitForSelector(".section-h h2:has-text('Opened recently')"); await page.waitForSelector(".cards .card");
+      ok(await count(page, ".cards .card") === 1, "version 1: opened recently still shows its card");
+      await page.goto(PAGE + "#/selection?p=" + ring.model_id); await page.waitForSelector(".sel-row");
+      ok(await count(page, ".sel-row") === 1, "version 1: the selection opens");
+      // the setting turned on while the page is open: the next list asks the reference again and loads
+      setV2(true);
+      await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
+      ok(await count(page, "#list-off") === 0 && lastF(log).brands[0] === "Aurelle", "version 1: once the server has the filters on, the list loads without a reload", lastF(log));
+      ok(errors.length === 0, "version 1: no script errors", errors);
+      await ctx.close();
+    } finally { setV2(true); }
   }
 
   // ------------------------------------------------- the shared top bar and menu (ui/shell.js kitHeader)
@@ -1183,7 +1305,6 @@ async function openMenu(page) {
 
   // ----------------------------------------------- filter options with nothing behind them
   {
-    setV2(true);
     const { ctx, page, errors } = await open(browser);
     await unlock(page);
     await page.goto(PAGE + "#/list?type=ring"); await page.waitForSelector(".cards .card");
@@ -1207,7 +1328,6 @@ async function openMenu(page) {
     ok(kept.includes("0"), "a chosen option stays on screen at 0 so it can be taken off", kept);
     ok(errors.length === 0, "zeros: no script errors", errors);
     await ctx.close();
-    setV2(false);
   }
 
   // ------------------------------------------------------------ the selection
@@ -1217,7 +1337,7 @@ async function openMenu(page) {
     await unlock(page);
     await page.goto(PAGE + "#/selection"); await settle(page);
     ok((await page.textContent(".sel-empty")).includes("empty") && await count(page, "header.kit-head .sel-btn .sel-badge") === 0, "an empty selection says so, and the header shows no count");
-    await page.goto(PAGE + "#/list?brand=Aurelle&stock=in"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list?brand=Aurelle&avail=boutique"); await page.waitForSelector(".cards .card");
     ok(await count(page, ".cards .card-wrap > .pick") === await count(page, ".cards .card") && await count(page, ".cards a.card .pick") === 0, "every card has a pick button beside its link, not inside it");
     const ids = await page.$$eval(".cards a.card", (as) => as.slice(0, 3).map((a) => decodeURIComponent(a.getAttribute("href").split("/").pop())));
     await page.click(".cards .card-wrap >> nth=0 >> .pick"); await page.click(".cards .card-wrap >> nth=1 >> .pick");
@@ -1259,8 +1379,8 @@ async function openMenu(page) {
     if (link !== null) ok(link.includes("#/selection?p=") && decodeURIComponent(link).includes(multi.model_id + "~" + multi.colours[1].variant_id), "the link carries the references", link);
     // the sheet
     await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; window.__sheet = document.querySelector("#print").textContent; window.__logo = !!document.querySelector("#print .ps-mark"); }; });
-    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
-    await page.fill("#sheet-who", "A client"); await page.click("#sheet-go"); await page.waitForFunction(() => window.__printed === 1);
+    await page.click(".sel-actions .btn:has-text('PDF for the client')"); await page.waitForSelector(".sel-sheet");
+    await page.fill("#sheet-who", "A client"); await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 1);
     const printed = await page.evaluate(() => ({ n: window.__printed, text: window.__sheet, logo: window.__logo }));
     ok(printed.n === 1 && printed.logo, "the sheet goes to print once, with the Delardi mark", printed.n);
     ok(printed.text.includes("A client") && printed.text.includes("Prepared by Tester") && printed.text.includes("Bukhara 26") && printed.text.includes(first.brand) && printed.text.includes("UZS"),
@@ -1269,13 +1389,13 @@ async function openMenu(page) {
     await page.emulateMedia({ media: "print" });
     ok(await page.evaluate(() => getComputedStyle(document.querySelector("#print")).visibility === "visible" && getComputedStyle(document.querySelector("#print")).position === "static" && getComputedStyle(document.querySelector("#app")).display === "none"), "on paper the sheet is the only thing");
     await page.emulateMedia({ media: "screen" });
-    await page.uncheck("#sheet-prices"); await page.fill("#sheet-who", "   "); await page.click("#sheet-go"); await page.waitForFunction(() => window.__printed === 2);
+    await page.uncheck("#sheet-prices"); await page.fill("#sheet-who", "   "); await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 2);
     ok(!(await page.evaluate(() => window.__sheet)).includes("UZS"), "prices can be left off the sheet");
     ok((await page.evaluate(() => window.__sheet)).includes("Prepared for: Delardi client") && (await page.textContent("#sheet-who-hint")).includes("Delardi client"),
       "with no name typed the sheet says 'Prepared for: Delardi client', and the panel says so beforehand", await page.evaluate(() => window.__sheet));
     ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes("A client"), "the client's name is not kept on the device");
     const sheetNow = () => page.evaluate(() => document.querySelector("#print").textContent);
-    await page.check("#sheet-prices"); await page.click("#sheet-go"); await page.waitForFunction(() => window.__printed === 3);
+    await page.check("#sheet-prices"); await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 3);
     ok((await sheetNow()).includes("Prices are indicative only") && await count(page, "#print .ps-disc") === 0 && await count(page, "#sheet-discount") === 0,
       "a sheet with prices says they are indicative only; the panel has no discount box of its own");
     ok(!(await sheetNow()).includes("To order") && !(await sheetNow()).includes("made to order"), "a sheet without designs to order says nothing about ordering", await sheetNow());
@@ -1314,8 +1434,8 @@ async function openMenu(page) {
     if (msg !== null) ok(!msg.includes("Ref. " + gone.article + " · To order"), "selection: a sold-out design is not called To order in the message", msg);
     ok((await page.textContent(row("ZZ0001") + " .sel-specs")).includes("Sizes to order") && (await page.textContent(row("ZZ0001") + " .sel-specs")).includes("50-60"), "selection: the row shows the sizes to order where the size would be", await page.textContent(row("ZZ0001") + " .sel-specs"));
     await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; window.__sheet = document.querySelector("#print").textContent; }; });
-    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
-    await page.click("#sheet-go"); await page.waitForFunction(() => window.__printed === 1);
+    await page.click(".sel-actions .btn:has-text('PDF for the client')"); await page.waitForSelector(".sel-sheet");
+    await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 1);
     const sheet = await page.evaluate(() => window.__sheet);
     ok(sheet.includes("8 000 000 UZS") && sheet.includes("Price on request"), "selection: the printed sheet carries the order price and Price on request", sheet);
     ok(await page.evaluate(() => [...document.querySelectorAll("#print .ps-item")].filter((n) => n.querySelector(".ps-order")).length) === 2
@@ -1325,12 +1445,12 @@ async function openMenu(page) {
     await page.click(".sel-sheet header .btn");
     await setLangUI(page, "ru"); await settle(page);
     await page.click(".sel-actions .btn:has-text('PDF')"); await page.waitForSelector(".sel-sheet");
-    await page.click("#sheet-go"); await page.waitForFunction(() => window.__printed === 2);
+    await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 2);
     const sheetRu = await page.evaluate(() => window.__sheet);
     ok(sheetRu.includes("Под заказ") && sheetRu.includes("Размеры под заказ 50-60") && sheetRu.includes("Изделия с пометкой «Под заказ» изготавливаются под заказ, их нет в бутике."), "selection: the sheet's To order lines in Russian", sheetRu);
     await page.click(".sel-sheet header .btn");
     await setLangUI(page, "en"); await settle(page);
-    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
+    await page.click(".sel-actions .btn:has-text('PDF for the client')"); await page.waitForSelector(".sel-sheet");
     // a design with no colour chosen opens on its marked colour
     await page.click(".sel-sheet header .btn");
     await page.evaluate(() => localStorage.setItem("cat_cart", JSON.stringify([{ m: "ZZ0004", v: null }])));
@@ -1370,7 +1490,7 @@ async function openMenu(page) {
     ok((await page.textContent(".sel-row >> nth=0")).includes("Size"), "a ring's size comes from the line's own model");
     // a sheet made, then the lock: nothing is left to print from the gate
     await page.evaluate(() => { window.print = () => {}; });
-    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.fill("#sheet-who", "A client"); await page.click("#sheet-go");
+    await page.click(".sel-actions .btn:has-text('PDF for the client')"); await page.fill("#sheet-who", "A client"); await page.click("#sheet-print");
     ok((await page.evaluate(() => document.querySelector("#print").textContent)).includes("A client"), "the sheet is built while its panel is open");
     await page.evaluate(() => lockDown());
     ok(await gated(page) && await page.evaluate(() => document.querySelector("#print").innerHTML) === "", "locking empties the sheet");
@@ -1427,7 +1547,7 @@ async function openMenu(page) {
     const msg = await page.evaluate(() => navigator.clipboard.readText()).catch(() => null);
     if (msg !== null) ok(msg.includes("− 7.5% = ") && msg.includes("With the discount") && msg.includes("Prices and the discount are indicative only"), "the message carries the discount and says the prices are indicative", msg);
     await page.evaluate(() => { window.__n = 0; window.print = () => { window.__n++; }; });
-    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet"); await page.click("#sheet-go"); await page.waitForFunction(() => window.__n === 1);
+    await page.click(".sel-actions .btn:has-text('PDF for the client')"); await page.waitForSelector(".sel-sheet"); await page.click("#sheet-print"); await page.waitForFunction(() => window.__n === 1);
     ok(digits(await page.textContent("#print .ps-item >> nth=1 >> .ps-price")) === P[1] - off1 && (await page.textContent("#print .ps-item >> nth=1 >> .ps-was")).includes("−7.5%")
       && await count(page, "#print .ps-item >> nth=0 >> .ps-was") === 0, "on the sheet the discounted line shows both prices, the others one");
     ok(digits(await page.textContent("#print .ps-total.before b")) === gross && digits(await page.textContent("#print .ps-off")) === off1 && digits(await page.textContent("#print .ps-net b")) === gross - off1
@@ -1473,7 +1593,7 @@ async function openMenu(page) {
     ok((await page.inputValue("#sel-list .sel-row >> nth=0 >> .sel-disc input")) === "10", "a discount typed on the linked list leaves mine as it was");
     ok(JSON.parse(await page.evaluate(() => localStorage.getItem("cat_cart"))).every((x) => Object.keys(x).join() === "m,v"), "the device still keeps references only");
     // taken out on a card, put back: at list price
-    await page.evaluate(() => { location.hash = "#/list?stock=in"; }); await page.waitForSelector(".cards .card");
+    await page.evaluate(() => { location.hash = "#/list?avail=boutique"; }); await page.waitForSelector(".cards .card");
     const wrap = `.cards .card-wrap:has(a.card[href="#/model/${encodeURIComponent(two[0].model_id)}"])`;
     await page.click(wrap + " .pick"); await page.click(wrap + " .pick");
     await page.evaluate(() => { location.hash = "#/selection"; }); await page.waitForSelector(".sel-row .nm");
@@ -1517,9 +1637,9 @@ async function openMenu(page) {
     await page.evaluate((c) => localStorage.setItem("cat_cart", JSON.stringify(c)), [withPhoto[0], withPhoto[1], bare].map((m) => ({ m: m.model_id, v: null })));
     await page.goto(PAGE + "#/selection"); await page.reload(); await page.waitForSelector(".sel-row .nm");
     await page.evaluate(() => { window.print = () => { window.__at = [...document.querySelectorAll("#print img")].map((i) => ({ cls: i.className, done: i.complete, w: i.naturalWidth })); }; });
-    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
-    await page.click("#sheet-go");
-    ok((await page.textContent("#sheet-go")).includes("Preparing") && await page.evaluate(() => window.__at === undefined), "the sheet does not print before its pictures are in");
+    await page.click(".sel-actions .btn:has-text('PDF for the client')"); await page.waitForSelector(".sel-sheet");
+    await page.click("#sheet-print");
+    ok((await page.textContent("#sheet-print")).includes("Preparing") && await page.evaluate(() => window.__at === undefined), "the sheet does not print before its pictures are in");
     ok(await page.$$eval(".sel-sheet input", (xs) => xs.length === 2 && xs.every((x) => x.disabled)), "while the sheet is prepared its options cannot be changed");
     await page.waitForFunction(() => window.__at);
     const at = await page.evaluate(() => window.__at);
@@ -1544,6 +1664,507 @@ async function openMenu(page) {
     ok(at.filter((i) => i.cls === "mono").length === 2, "a piece with no photo, and one whose photo will not load, show the monogram", at);
     ok(n > 0 && errors.length === 0, "the slow photo was waited for, without script errors", { n, errors });
     ok(await page.$$eval(".sel-sheet input", (xs) => xs.every((x) => !x.disabled)), "once it has gone to print the options open again");
+    await ctx.close();
+  }
+  // ------------------------------------------------ the selection as a PDF file
+  // The sheet leaves as a real PDF: shared where the device can share a file, saved to the downloads elsewhere.
+  {
+    const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+    const PHOTOS = "https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/";
+    const stock = MODELS.filter((m) => m.in_stock);
+    const withPhoto = stock.find((m) => m.image_key), bare = stock.find((m) => !m.image_key && m.model_id !== withPhoto.model_id);
+    const two = (n) => String(n).padStart(2, "0"), now = new Date();
+    const day = two(now.getDate()) + "." + two(now.getMonth() + 1) + "." + now.getFullYear();
+    // what a test reads of the file on hand: its bytes (as text, a character a byte) and what the panel keeps beside it
+    const pdfNow = (page) => page.evaluate(async () => {
+      const o = S.selSheet, b = new Uint8Array(await o.file.arrayBuffer());
+      let s = "";
+      for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+      return { bytes: s, name: o.file.name, type: o.file.type, isFile: o.file instanceof File, text: o.pdfText, pages: o.pdfPages, photos: o.pdfPhotos };
+    });
+    const ready = (page, label) => page.waitForFunction((l) => { const b = document.querySelector("#sheet-go"); return b && !b.disabled && b.textContent === l && S.selSheet && S.selSheet.file; }, label, { timeout: 20000 });
+    const wellMade = (f) => {
+      const at = Number((f.bytes.match(/startxref\n(\d+)\n%%EOF\n$/) || [])[1]);
+      const table = f.bytes.slice(at).match(/^xref\n0 (\d+)\n((?:\d{10} \d{5} [fn] \n)+)trailer\n<< \/Size (\d+) \/Root 1 0 R \/Info 3 0 R >>\n/);
+      const rows = table ? table[2].match(/.{18}\n/g) : [];
+      // every row of the table points at the object it names
+      const points = rows.slice(1).every((r, i) => f.bytes.startsWith((i + 1) + " 0 obj\n", Number(r.slice(0, 10))));
+      return { head: f.bytes.startsWith("%PDF-1.4\n"), end: f.bytes.endsWith("%%EOF\n"), xref: f.bytes.startsWith("xref\n", at), table: !!table && Number(table[1]) === rows.length && table[1] === table[3], points,
+        pages: (f.bytes.match(/\/Type \/Page(?!s)/g) || []).length, images: (f.bytes.match(/\/Filter \/DCTDecode/g) || []).length, count: Number((f.bytes.match(/\/Type \/Pages \/Count (\d+)/) || [])[1]),
+        a4: f.bytes.includes("/MediaBox [0 0 595 842]"), info: f.bytes.includes("/Title (Delardi selection)") && f.bytes.includes("/Producer (Delardi Catalogue)"), jpeg: f.bytes.includes("stream\n\xFF\xD8\xFF") };
+    };
+    const good = (w, n) => w.head && w.end && w.xref && w.table && w.points && w.a4 && w.info && w.jpeg && w.pages === n && w.images === n && w.count === n;
+    const openSel = async (page, models) => {
+      await page.evaluate((c) => localStorage.setItem("cat_cart", JSON.stringify(c)), models.map((m) => ({ m: m.model_id, v: null })));
+      await page.goto(PAGE + "#/selection"); await page.reload(); await page.waitForSelector(".sel-row .nm");
+    };
+    const openPanel = async (page) => { await page.click(".sel-actions .btn.primary"); await page.waitForSelector(".sel-sheet"); };
+
+    // ---- a device that cannot share a file (a desk computer): the PDF is saved
+    {
+      const { ctx, page, errors } = await open(browser, { init: () => { delete Navigator.prototype.share; delete Navigator.prototype.canShare; } });
+      const asked = [];
+      page.on("request", (r) => asked.push(r.url()));
+      let slow = 0;
+      await page.route("**/catalogue-photos/**", async (route) => {
+        if (route.request().resourceType() === "fetch") slow++;            // the PDF's own asking; the selection page shows the same photo as a picture
+        await new Promise((r) => setTimeout(r, 600));                      // the photo takes its time: the button has to wait for it
+        return route.fulfill({ status: 200, contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*" }, body: PNG });
+      });
+      await unlock(page);
+      await openSel(page, [withPhoto]);
+      await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
+      asked.length = 0;
+      await openPanel(page);
+      ok(await page.isDisabled("#sheet-go") && (await page.textContent("#sheet-go")) === "Preparing…" && await page.evaluate(() => S.selSheet.file === null), "pdf: while the file is made the main button waits, disabled");
+      ok((await page.textContent("#sheet-hint")) === "The PDF is saved to your downloads.", "pdf: without sharing the panel says the PDF goes to the downloads", await page.textContent("#sheet-hint"));
+      await ready(page, "Save PDF");
+      const f1 = await pdfNow(page), w1 = wellMade(f1);
+      ok(good(w1, 1), "pdf: one piece makes a well-formed one-page PDF 1.4 (header, %%EOF, startxref at the xref table, every object where the table says, one JPEG a page, A4)", w1);
+      ok(f1.isFile && f1.type === "application/pdf" && f1.name === "Delardi_Selection_" + day + ".pdf", "pdf: with no name typed the file is Delardi_Selection_<day>.pdf", f1.name);
+      ok(f1.photos === 1 && slow > 0, "pdf: the piece's photo is fetched and drawn", { photos: f1.photos, slow });
+      ok(f1.text.includes(withPhoto.brand.toUpperCase()) && f1.text.includes("Ref. " + withPhoto.article) && f1.text.some((t) => t.includes("UZS")) && f1.text.includes("Prepared for: Delardi client")
+        && f1.text.includes("Prepared by Tester") && f1.text.includes("A selection for you") && f1.text.includes("Bukhara 26, Tashkent") && f1.text.includes("Prices are indicative only and are confirmed at the boutique."),
+        "pdf: it says what the printed sheet says: the boutique, the title, who it is for, the piece, its price, who prepared it", f1.text);
+      ok(!f1.text.some((t) => /null|undefined/.test(t)) && !f1.text.some((t) => t.includes("Total")), "pdf: no stray null or undefined, and no total for a single piece", f1.text);
+      // the tap saves it
+      const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#sheet-go")]);
+      ok(dl.suggestedFilename() === f1.name && dl.url().startsWith("blob:"), "pdf: Save PDF puts the file in the downloads under its name", dl.suggestedFilename());
+      const saved = require("fs").readFileSync(await dl.path());
+      ok(saved.length === f1.bytes.length && saved.subarray(0, 8).toString("latin1") === "%PDF-1.4", "pdf: the saved file is the one that was prepared", saved.length);
+      // a name typed: the file on hand is out of date at once, a new one follows
+      await page.evaluate(() => { window.__f1 = S.selSheet.file; });
+      const heldBack = await page.evaluate(() => { const i = document.querySelector("#sheet-who"); i.value = "Zz Test Client One"; i.dispatchEvent(new Event("input", { bubbles: true })); const b = document.querySelector("#sheet-go"); return b.disabled && b.textContent === "Preparing…" && S.selSheet.file === null; });
+      ok(heldBack, "pdf: typing a name disables the button until the new file is ready");
+      await ready(page, "Save PDF");
+      const f2 = await pdfNow(page);
+      ok(await page.evaluate(() => S.selSheet.file !== window.__f1) && f2.name === "Delardi_Selection_Zz_Test_Client_One_" + day + ".pdf" && f2.text.includes("Prepared for: Zz Test Client One") && f2.bytes !== f1.bytes,
+        "pdf: the new file carries the name, in the sheet and in its own name", f2.name);
+      ok(slow === 1, "pdf: the photo is not fetched again for the second file", slow);
+      // prices off
+      const heldBack2 = await page.evaluate(() => { document.querySelector("#sheet-prices").click(); const b = document.querySelector("#sheet-go"); return b.disabled && S.selSheet.file === null; });
+      await ready(page, "Save PDF");
+      const f3 = await pdfNow(page);
+      ok(heldBack2 && !f3.text.some((t) => /UZS|indicative/.test(t)) && f3.bytes !== f2.bytes && good(wellMade(f3), 1), "pdf: Show prices off makes a new file without a price in it", f3.text);
+      // two quick changes: only the last one counts
+      await page.evaluate(() => { document.querySelector("#sheet-prices").click(); const i = document.querySelector("#sheet-who"); i.value = "Зз Тест Клиент"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+      await ready(page, "Save PDF");
+      const f4 = await pdfNow(page);
+      ok(f4.name === "Delardi_Selection_Зз_Тест_Клиент_" + day + ".pdf" && f4.text.includes("Prepared for: Зз Тест Клиент") && f4.text.some((t) => t.includes("UZS")), "pdf: after two quick changes the file is of the last state; a Cyrillic name is kept", f4.name);
+      const names = await page.evaluate(() => [sheetFileName("  Zz  Test/Client: №1?  "), sheetFileName("Zz-Test_" + "x".repeat(60)), sheetFileName("  "), sheetFileName("../..\\")]);
+      ok(names[0] === "Delardi_Selection_Zz_TestClient_1_" + day + ".pdf" && names[1] === "Delardi_Selection_Zz-Test_" + "x".repeat(32) + "_" + day + ".pdf" && names[2] === "Delardi_Selection_" + day + ".pdf" && names[3] === names[2],
+        "pdf: the name in the file's name is made safe: letters, digits, - and _ only, spaces as _, 40 characters at most", names);
+      // printing stays on a desk computer
+      ok(await count(page, "#sheet-print") === 1 && (await page.textContent("#sheet-print")) === "Print", "pdf: a desk computer keeps a Print button");
+      await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 1);
+      ok(await page.evaluate(() => document.querySelector("#print").textContent.includes("Зз Тест Клиент")), "pdf: Print still builds the sheet and opens the print window");
+      // nothing was asked of anyone but the page, its API and the catalogue's photo storage
+      const odd = asked.filter((u) => !u.startsWith(PAGE) && u !== API && !u.startsWith(PHOTOS) && !u.startsWith("data:") && !u.startsWith("blob:"));
+      ok(odd.length === 0 && asked.some((u) => u.startsWith(PHOTOS)), "pdf: making the file asks nothing of any other address", odd);
+      // closing while a file is being made: it is dropped, nothing comes back to a closed panel
+      const left = await page.evaluate(async () => {
+        const o = S.selSheet; document.querySelector("#sheet-prices").click(); const job = o.job;
+        closeSheetOptions();
+        await new Promise((r) => setTimeout(r, 700));
+        return { stopped: job.signal.aborted, file: o.file, urls: o.urls.length, pics: o.pics.size, panel: !!document.querySelector(".sel-sheet"), state: S.selSheet };
+      });
+      ok(left.stopped && left.file === null && left.urls === 0 && left.pics === 0 && !left.panel && left.state === null, "pdf: closing the panel stops the making and gives back what it held", left);
+      // a canvas that refuses to be read (a foreign picture got onto it): the page is drawn again without photos, and the file is still made
+      await page.evaluate(() => { const real = HTMLCanvasElement.prototype.toBlob; window.__refused = 0; HTMLCanvasElement.prototype.toBlob = function (...a) { if (!window.__refused) { window.__refused++; throw new DOMException("tainted", "SecurityError"); } return real.apply(this, a); }; });
+      await openPanel(page); await ready(page, "Save PDF");
+      ok(await page.evaluate(() => window.__refused) === 1 && good(wellMade(await pdfNow(page)), 1), "pdf: a page that cannot be read off its canvas is drawn again plainly rather than leaving no file");
+      await page.click(".sel-sheet header .btn");
+      // a full selection runs over several pages
+      await openSel(page, stock.slice(0, 24));
+      await openPanel(page); await ready(page, "Save PDF");
+      const big = await pdfNow(page), wb = wellMade(big);
+      ok(await count(page, ".sel-row") === 24 && big.pages > 1 && good(wb, big.pages), "pdf: 24 pieces run over several pages, each page one JPEG", wb);
+      ok(big.text.includes("24") && big.text.includes("1 / " + big.pages) && big.text.includes(big.pages + " / " + big.pages) && big.text.some((t) => t.startsWith("Total")), "pdf: every piece is numbered, the pages too, and the total is there", big.text.slice(-12));
+      await page.click(".sel-sheet header .btn");
+      // Russian
+      await setLangUI(page, "ru"); await settle(page);
+      await openPanel(page);
+      ok((await page.textContent("#sheet-hint")) === "PDF сохранится в загрузках." && (await page.textContent("#sheet-print")) === "Печать", "pdf: the hint and Print in Russian", await page.textContent("#sheet-hint"));
+      await ready(page, "Сохранить PDF");
+      const ru = await pdfNow(page);
+      ok(ru.text.includes("Подборка для вас") && ru.text.includes("Для кого: Клиент Delardi") && ru.text.some((t) => t.includes("сум")) && !ru.text.some((t) => /UZS|Prepared|Total/.test(t)), "pdf: the Russian sheet is in Russian", ru.text.slice(0, 8));
+      ok(errors.length === 0, "pdf: no script errors on the way", errors);
+      await ctx.close();
+    }
+
+    // ---- a device that can share a file (the boutique's iPads): the PDF goes to the share sheet, straight from the tap
+    {
+      const shareStub = () => {
+        window.__shares = []; window.__shareFail = null;
+        Object.defineProperty(Navigator.prototype, "canShare", { configurable: true, value: (d) => !!(d && d.files && d.files.length && d.files.every((f) => f.type === "application/pdf")) });
+        Object.defineProperty(Navigator.prototype, "share", { configurable: true, value: (d) => {
+          window.__shares.push({ n: d.files.length, type: d.files[0].type, name: d.files[0].name, size: d.files[0].size, isFile: d.files[0] instanceof File, title: d.title, same: d.files[0] === S.selSheet.file });
+          return window.__shareFail ? Promise.reject(new DOMException("no", window.__shareFail)) : Promise.resolve();
+        } });
+      };
+      const { ctx, page, errors } = await open(browser, { viewport: { width: 820, height: 1180 }, touch: true, mobile: true, init: shareStub });
+      const downloads = [];
+      page.on("download", (d) => downloads.push(d.suggestedFilename()));
+      await page.route("**/catalogue-photos/**", (route) => route.fulfill({ status: 404, headers: { "Access-Control-Allow-Origin": "*" }, body: "" }));   // no photo comes: the monogram stands in
+      await unlock(page);
+      await openSel(page, [withPhoto, bare]);
+      await openPanel(page);
+      ok((await page.textContent("#sheet-hint")) === "The PDF can be sent straight to Telegram or saved to Files.", "share: the panel says the PDF can go straight to Telegram or Files", await page.textContent("#sheet-hint"));
+      ok(await page.evaluate(() => !matchMedia("(hover: hover) and (pointer: fine)").matches) && await count(page, "#sheet-print") === 0 && await count(page, ".sel-sheet footer .btn") === 2, "share: a touch device has no Print button");
+      await ready(page, "Share PDF");
+      const f = await pdfNow(page);
+      ok(f.photos === 0 && good(wellMade(f), 1) && f.text.some((t) => t.startsWith("Total")), "share: with no photo to be had the file is still made, with monograms", { photos: f.photos });
+      await page.click("#sheet-go"); await settle(page);
+      let shares = await page.evaluate(() => window.__shares);
+      ok(shares.length === 1 && shares[0].n === 1 && shares[0].type === "application/pdf" && shares[0].isFile && shares[0].same && shares[0].size === f.bytes.length && shares[0].name === "Delardi_Selection_" + day + ".pdf" && /Delardi/.test(shares[0].title),
+        "share: the tap shares once, one PDF file, the one prepared, under its name", shares);
+      ok(downloads.length === 0 && !(await page.evaluate(() => document.querySelector("#toast").classList.contains("show"))), "share: a share that went through saves nothing and says nothing", downloads);
+      // a name in Cyrillic
+      await page.fill("#sheet-who", "Зз Тестовый Клиент");
+      ok(await page.isDisabled("#sheet-go"), "share: a typed name disables the button until the new file is ready");
+      await page.click("#sheet-go", { force: true }).catch(() => {});
+      ok((await page.evaluate(() => window.__shares.length)) === 1, "share: nothing is shared while the file is being made");
+      await ready(page, "Share PDF");
+      await page.click("#sheet-go"); await settle(page);
+      shares = await page.evaluate(() => window.__shares);
+      ok(shares.length === 2 && shares[1].name === "Delardi_Selection_Зз_Тестовый_Клиент_" + day + ".pdf" && shares[1].same, "share: the shared file carries the Cyrillic name", shares[1]);
+      // the share is asked for within the tap itself (Safari opens the share sheet only then), and a second tap while
+      // the first share is still open asks for nothing more
+      {
+        const r = await page.evaluate(() => {
+          const before = window.__shares.length, real = navigator.share;
+          let open; const held = new Promise((done) => { open = done; });
+          Object.defineProperty(Navigator.prototype, "share", { configurable: true, value: (d) => { window.__shares.push({ n: 1 }); return held; } });
+          const btn = document.querySelector("#sheet-go");
+          btn.click(); const inTap = window.__shares.length - before;
+          btn.click(); const twice = window.__shares.length - before;
+          open();
+          return held.then(() => new Promise((done) => setTimeout(done, 0))).then(() => {
+            Object.defineProperty(Navigator.prototype, "share", { configurable: true, value: real });
+            return { inTap, twice };
+          });
+        });
+        ok(r.inTap === 1, "share: navigator.share is called inside the tap, with nothing awaited before it", r);
+        ok(r.twice === 1, "share: a second tap while the share sheet is open shares nothing more", r);
+        await page.evaluate(() => { window.__shares.pop(); });
+      }
+      // a share the browser refuses because one is already open is not an error either
+      await page.evaluate(() => { window.__shareFail = "InvalidStateError"; });
+      await page.click("#sheet-go"); await page.waitForTimeout(400);
+      ok(downloads.length === 0 && !(await page.evaluate(() => document.querySelector("#toast").classList.contains("show"))), "share: a share refused as already open saves nothing and says nothing");
+      await page.evaluate(() => { window.__shares.pop(); });
+      ok((await page.getAttribute("#sheet-go", "aria-busy")) === "false", "share: the ready button is not marked busy");
+      // the person closes the share sheet: not an error
+      await page.evaluate(() => { window.__shareFail = "AbortError"; });
+      await page.click("#sheet-go"); await page.waitForTimeout(400);
+      ok((await page.evaluate(() => window.__shares.length)) === 3 && downloads.length === 0 && !(await page.evaluate(() => document.querySelector("#toast").classList.contains("show")))
+        && (await page.textContent("#sheet-go")) === "Share PDF" && !(await page.isDisabled("#sheet-go")), "share: closing the share sheet shows no error and saves nothing; the button stays ready");
+      // sharing refused for another reason: the file is saved instead, and the page says so
+      // (a Latin name here: what the test browser calls a saved file with Cyrillic letters depends on the machine's locale)
+      await page.fill("#sheet-who", "Zz Test Client One"); await ready(page, "Share PDF");
+      await page.evaluate(() => { window.__shareFail = "NotAllowedError"; });
+      const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#sheet-go")]);
+      ok(dl.suggestedFilename() === "Delardi_Selection_Zz_Test_Client_One_" + day + ".pdf" && (await page.textContent("#toast")).includes("Sharing did not work"), "share: when sharing fails the PDF is saved instead, with a word about it", dl.suggestedFilename());
+      // locking with the panel open drops the file
+      const held = await page.evaluate(() => { const o = S.selSheet; lockDown(); return { file: o.file, pics: o.pics.size, state: S.selSheet }; });
+      ok(held.file === null && held.pics === 0 && held.state === null, "share: locking lets go of the prepared file", held);
+      ok(errors.length === 0, "share: no script errors on the way", errors);
+      await ctx.close();
+    }
+    // Russian labels where sharing is on hand
+    {
+      const { ctx, page, errors } = await open(browser, { viewport: { width: 390, height: 780 }, touch: true, mobile: true, init: () => {
+        Object.defineProperty(Navigator.prototype, "canShare", { configurable: true, value: () => true });
+        Object.defineProperty(Navigator.prototype, "share", { configurable: true, value: () => Promise.resolve() });
+      } });
+      await page.route("**/catalogue-photos/**", (route) => route.fulfill({ status: 404, headers: { "Access-Control-Allow-Origin": "*" }, body: "" }));
+      await unlock(page);
+      await openSel(page, [bare]);
+      await setLangUI(page, "ru"); await settle(page);
+      await openPanel(page);
+      ok((await page.textContent("#sheet-go")) === "Готовим…" || (await page.textContent("#sheet-go")) === "Поделиться PDF", "share, Russian: the button waits or offers to share", await page.textContent("#sheet-go"));
+      await ready(page, "Поделиться PDF");
+      ok((await page.textContent("#sheet-hint")) === "PDF можно сразу отправить в Telegram или сохранить в „Файлы“.", "share, Russian: the hint", await page.textContent("#sheet-hint"));
+      const fit = await page.evaluate(() => { const p = document.querySelector(".sel-sheet").getBoundingClientRect(); return [...document.querySelectorAll(".sel-sheet footer .btn")].every((b) => { const r = b.getBoundingClientRect(); return r.height >= 44 && r.left >= p.left && r.right <= p.right + 0.5 && b.scrollWidth <= b.clientWidth + 1; }) && document.documentElement.scrollWidth <= innerWidth; });
+      ok(fit, "share, phone: the panel's buttons are 44 px tall and fit, in Russian");
+      ok(errors.length === 0, "share, Russian: no script errors", errors);
+      await ctx.close();
+    }
+  }
+  // the selection: Remove and Clear happen at once, with the kit's undo bar (ui/undo.js) in place of the toasts
+  {
+    const { ctx, page, errors } = await open(browser);
+    await unlock(page);
+    await page.goto(PAGE + "#/list?brand=Aurelle&avail=boutique"); await page.waitForSelector(".cards .card");
+    const onList = await page.$$eval(".cards a.card", (as) => as.slice(0, 2).map((a) => decodeURIComponent(a.getAttribute("href").split("/").pop().split("?")[0])));
+    const [E, F] = onList;
+    const P = MODELS.filter((m) => m.in_stock && m.price_min_uzs != null && m.brand !== "Aurelle").map((m) => m.model_id);
+    const [A, B, C, D] = P;
+    const seed = async (ids) => {
+      await page.evaluate((c) => localStorage.setItem("cat_cart", JSON.stringify(c)), ids.map((m) => ({ m, v: null })));
+      await page.goto(PAGE + "#/selection"); await page.reload(); await page.waitForSelector(".sel-row .nm");
+      await page.waitForFunction(() => !document.querySelector(".sel-row .skel"));
+    };
+    const cart = () => page.evaluate(() => S.cart.map((x) => x.m).join());
+    const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("cat_cart") || "[]").map((x) => x.m).join());
+    const discs = () => page.evaluate(() => JSON.stringify(Object.keys(S.cartDisc).sort().map((k) => [k, S.cartDisc[k]])));
+    const rows = () => page.$$eval("#sel-list .sel-row .ref", (ns) => ns.map((n) => n.textContent.replace(/^\S+\s+/, "")).join());
+    // the bar as it stands, once its text has come (the kit fills the live region a moment after it shows)
+    const bar = async () => {
+      await page.waitForFunction(() => { const t = document.querySelector(".kit-undo .kit-undo-text"); return !t || t.textContent !== ""; }, null, { timeout: 1000 }).catch(() => {});
+      return page.evaluate(() => {
+        const all = document.querySelectorAll(".kit-undo"), b = all[0], t = document.querySelector("#toast");
+        if (!b) return null;
+        const btn = b.querySelector("button"), s = getComputedStyle(b), r = b.getBoundingClientRect(), tr = t.getBoundingClientRect();
+        return { n: all.length, text: b.querySelector(".kit-undo-text").textContent, btn: btn ? btn.textContent : null, secs: (b.querySelector(".kit-undo-secs") || {}).textContent || null,
+          role: b.getAttribute("role"), bg: s.backgroundColor, radius: s.borderTopLeftRadius + (btn ? getComputedStyle(btn).borderTopLeftRadius : ""), shadow: s.boxShadow,
+          box: [r.left, r.top, r.right, r.bottom], toast: t.classList.contains("show") ? t.textContent : "", toastBottom: tr.bottom };
+      });
+    };
+    const toastNow = () => page.evaluate(() => { const t = document.querySelector("#toast"); return t.classList.contains("show") ? t.textContent : ""; });
+    const remove = async (i) => { await page.click("#sel-list .sel-row >> nth=" + i + " >> .sel-remove"); await settle(page); };
+    const undo = async () => { await page.click(".kit-undo button"); await page.waitForTimeout(80); };
+    const toList = async () => { await page.evaluate(() => { location.hash = "#/list?brand=Aurelle&avail=boutique"; }); await page.waitForSelector(".cards .card"); };
+    const toSelection = async () => { await page.evaluate(() => { location.hash = "#/selection"; }); await page.waitForFunction(() => document.querySelector(".sel-empty, .sel-row .nm") && !document.querySelector(".sel-row .skel")); };
+    const tick = async (id) => {
+      await page.evaluate((id) => {
+        const a = [...document.querySelectorAll(".cards a.card")].find((x) => decodeURIComponent(x.getAttribute("href").split("/").pop().split("?")[0]) === id);
+        a.closest(".card-wrap").querySelector(".pick").click();
+      }, id);
+      await settle(page);
+    };
+    const NAVY = ["rgb(0, 26, 74)", "rgb(8, 41, 102)"];
+
+    // Remove, then Undo: the line is back at its place, with its discount
+    await seed([A, B, C, D]);
+    await page.fill("#sel-list .sel-row >> nth=1 >> .sel-disc input", "10");
+    const disc0 = await discs(), rows0 = await rows();
+    await remove(1);
+    let u = await bar();
+    ok(await count(page, "#sel-list .sel-row") === 3 && (await cart()) === [A, C, D].join() && (await kept()) === [A, C, D].join() && (await discs()) === "[]", "undo: Remove takes the line out at once, with its discount, and saves", { cart: await cart(), kept: await kept(), d: await discs() });
+    ok(u && u.n === 1 && u.text === "Removed from the selection." && u.btn === "Undo" && u.secs === "15 s" && u.role === "status", "undo: Remove shows the undo bar for 15 seconds", u);
+    ok(u && u.toast === "" && (await page.textContent("#toast")) === "", "undo: the old 'Removed' toast is gone", u && u.toast);
+    ok(u && NAVY.includes(u.bg) && u.radius === "0px0px" && u.shadow === "none", "undo: the bar is navy, square, without a shadow in the Catalogue too", u);
+    await undo();
+    u = await bar();
+    ok((await cart()) === [A, B, C, D].join() && (await kept()) === [A, B, C, D].join() && (await rows()) === rows0, "undo: Undo puts the line back at its place, on the page and on the device", { cart: await cart(), rows: await rows(), rows0 });
+    ok((await discs()) === disc0 && disc0.includes("10") && await count(page, "#sel-list .sel-row >> nth=1 >> .sel-price s") === 1 && (await page.inputValue("#sel-list .sel-row >> nth=1 >> .sel-disc input")) === "10",
+      "undo: its discount is back, in the box and in the price", { now: await discs(), disc0 });
+    ok(u && u.text === "Undone." && u.btn === null && (await page.textContent("header.kit-head .sel-btn .sel-badge")) === "4", "undo: the bar says Undone. and the header counts four again", u);
+
+    // a second Remove replaces the bar; the first stays removed
+    await remove(0);
+    await bar();
+    await page.evaluate(() => { window.__bar1 = document.querySelector(".kit-undo"); });
+    await remove(0);
+    u = await bar();
+    ok(u && u.n === 1 && u.secs === "15 s" && await page.evaluate(() => !window.__bar1.isConnected) && (await cart()) === [C, D].join(), "undo: a second Remove replaces the bar", { u, cart: await cart() });
+    await undo();
+    ok((await cart()) === [B, C, D].join() && (await rows()).split(",").length === 3 && (await discs()) === disc0, "undo: only the second comes back (with its discount); the first stays removed", { cart: await cart(), d: await discs() });
+
+    // on another page of the Catalogue, after another piece was added: back at its place, the new piece kept
+    await page.evaluate(() => kitUndoClear());
+    await remove(1);
+    await toList();
+    u = await bar();
+    ok(u && u.n === 1 && u.text === "Removed from the selection.", "undo: the bar stays while moving inside the Catalogue", u);
+    await tick(E);
+    // the toast slides in: measured once it has come to rest above the bar
+    await page.waitForFunction(() => { const t = document.querySelector("#toast.show"), b = document.querySelector(".kit-undo"); return t && b && t.getBoundingClientRect().bottom <= b.getBoundingClientRect().top + 0.5; }, null, { timeout: 3000 }).catch(() => {});
+    u = await bar();
+    ok(u && u.toast === "Added to the selection." && u.toastBottom <= u.box[1] + 0.5, "undo: a toast shows above the bar, not under it", u);
+    await undo();
+    ok((await cart()) === [B, C, D, E].join() && (await kept()) === [B, C, D, E].join() && page.url().includes("#/list") && (await page.textContent("header.kit-head .sel-btn .sel-badge")) === "4",
+      "undo: from the list, after a piece was added, the line returns to its place and the list stays on screen", { cart: await cart(), url: page.url() });
+    // the piece was put back by hand in the meantime: Undo adds no second copy
+    await page.evaluate(() => kitUndoClear());
+    await toSelection();
+    await remove(3);
+    ok((await cart()) === [B, C, D].join(), "undo: (the piece from the list is taken out on the page)", await cart());
+    await toList();
+    await tick(E);
+    await undo();
+    u = await bar();
+    ok((await cart()) === [B, C, D, E].join() && (await kept()) === [B, C, D, E].join() && u && u.text === "Undone.", "undo: a piece already back in the selection is not added twice", { cart: await cart(), u });
+    ok(await count(page, ".cards .pick[aria-pressed='true']") === 1, "undo: the card's tick shows it once", await count(page, ".cards .pick[aria-pressed='true']"));
+
+    // the list got shorter in the meantime: the old place is kept within the list; the ticks on the cards have no bar
+    await seed([A, E, F, B]);
+    await remove(3);
+    await bar();
+    await page.evaluate(() => { window.__bar1 = document.querySelector(".kit-undo"); });
+    await toList();
+    await tick(E);
+    ok((await toastNow()) === "Removed from the selection." && await page.evaluate(() => window.__bar1.isConnected && document.querySelectorAll(".kit-undo").length === 1),
+      "undo: a tick taken off on a card is a plain switch: its toast, and no undo bar of its own", await toastNow());
+    await tick(F);
+    ok((await cart()) === A, "undo: (two ticks taken off on the list)", await cart());
+    await undo();
+    ok((await cart()) === [A, B].join() && (await kept()) === [A, B].join(), "undo: the old place is kept within the shorter list", await cart());
+    // from the start screen and from a model page: the redraw is safe on any route
+    await seed([A, B, C]);
+    await remove(1);
+    await page.evaluate(() => { location.hash = "#/"; }); await page.waitForSelector(".entry a");
+    await undo();
+    ok((await cart()) === [A, B, C].join() && await count(page, ".entry a") === 4 && (await page.textContent(".entry-sel .n")).includes("3"), "undo: from the start screen the piece is back and the screen is redrawn", await cart());
+    await toSelection();
+    await remove(0);
+    await page.evaluate((id) => { location.hash = "#/model/" + encodeURIComponent(id); }, A); await page.waitForSelector(".mp-top");
+    ok((await page.textContent("header.kit-head .sel-btn .sel-badge")) === "2", "undo: (on a model page the header counts two)");
+    await undo();
+    ok((await cart()) === [A, B, C].join() && await count(page, ".mp-top") === 1 && (await page.textContent("header.kit-head .sel-btn .sel-badge")) === "3", "undo: from a model page the piece is back, the page stays and the header counts three", await cart());
+
+    // Clear, then Undo: every line and every discount is back
+    await seed([A, B, C, D]);
+    await page.fill("#sel-list .sel-row >> nth=0 >> .sel-disc input", "10");
+    await page.fill("#sel-list .sel-row >> nth=2 >> .sel-disc input", "5");
+    const disc1 = await discs(), rows1 = await rows();
+    await page.click(".sel-actions .linkbtn:has-text('Clear the selection')"); await settle(page);
+    u = await bar();
+    ok(await count(page, ".sel-empty") === 1 && (await cart()) === "" && (await page.evaluate(() => localStorage.getItem("cat_cart"))) === null && (await discs()) === "[]" && await count(page, "header.kit-head .sel-btn .sel-badge") === 0,
+      "undo: Clear empties the selection at once", { cart: await cart() });
+    ok(u && u.n === 1 && u.text === "Selection cleared." && u.btn === "Undo" && u.secs === "15 s" && u.toast === "" && (await page.textContent("#toast")) === "", "undo: Clear shows the undo bar, and the old 'cleared' toast is gone", u);
+    await undo();
+    u = await bar();
+    ok((await cart()) === [A, B, C, D].join() && (await kept()) === [A, B, C, D].join() && (await rows()) === rows1 && (await discs()) === disc1 && await count(page, "#sel-list .sel-price s") === 2 && u.text === "Undone.",
+      "undo: Undo of Clear puts back every line in its order, with the discounts", { cart: await cart(), d: await discs(), disc1 });
+    // pieces added since stay, after the old lines; one of the old ones put back by hand is not doubled
+    await page.click(".sel-actions .linkbtn:has-text('Clear the selection')"); await settle(page);
+    await toList();
+    await tick(E);
+    await undo();
+    ok((await cart()) === [A, B, C, D, E].join() && (await kept()) === [A, B, C, D, E].join() && (await discs()) === disc1, "undo: after Clear, a piece added since stays, after the old lines", await cart());
+    await seed([A, E, B]);
+    await page.fill("#sel-list .sel-row >> nth=1 >> .sel-disc input", "10");
+    await page.click(".sel-actions .linkbtn:has-text('Clear the selection')"); await settle(page);
+    await toList();
+    await tick(E); await tick(F);
+    await undo();
+    ok((await cart()) === [A, E, B, F].join() && (await discs()) === "[]", "undo: after Clear, an old line put back by hand is not doubled and keeps what it has now (no discount)", { cart: await cart(), d: await discs() });
+
+    // the selection is full: Undo of a Remove says so in the bar and adds nothing; in Russian
+    const full = P.slice(0, 24);
+    await seed(full);
+    await setLangUI(page, "ru"); await settle(page);
+    await remove(0);
+    u = await bar();
+    ok(u && u.text === "Убрано из подборки." && u.btn === "Отменить" && u.secs === "15 с" && u.toast === "", "undo, Russian: «Убрано из подборки.» with «Отменить»", u);
+    await undo();
+    u = await bar();
+    ok(u && u.text === "Отменено." && (await cart()) === full.join(), "undo, Russian: «Отменено.», and the line is back", u);
+    await remove(0);
+    await toList();
+    await tick(E);
+    ok((await cart()).split(",").length === 24, "undo: (the selection is filled up again from the list)", (await cart()).split(",").length);
+    await undo();
+    u = await bar();
+    ok(u && u.text === "Подборка заполнена (24). Сначала уберите одно изделие." && u.btn === null && NAVY.includes(u.bg), "undo: with the selection full, Undo says so in the bar (not in red)", u);
+    ok((await cart()) === full.slice(1).concat([E]).join() && (await kept()) === (await cart()), "undo: and nothing is added over the maximum", (await cart()).split(",").length);
+    // Clear of a full selection, one piece added since: the old 24 come back, the list stays at the maximum
+    await seed(full);
+    await page.click(".sel-actions .linkbtn"); await settle(page);
+    u = await bar();
+    ok(u && u.text === "Подборка очищена." && u.btn === "Отменить", "undo, Russian: «Подборка очищена.»", u);
+    await toList();
+    await tick(E);
+    const before = await page.evaluate((id) => { const it = S.cart.find((x) => x.m === id); if (!it) return 0; S.cartDisc[discKey(it)] = 5; return Object.keys(S.cartDisc).length; }, E);
+    await undo();
+    ok((await cart()) === full.join() && (await kept()) === full.join(), "undo: Clear undone over a full list gives the old 24 lines and no more", (await cart()).split(",").length);
+    ok(before >= 1 && (await page.evaluate((id) => !Object.keys(S.cartDisc).some((k) => k.startsWith(id + "~")), E)), "undo: a piece that found no room loses its discount too", await page.evaluate(() => Object.keys(S.cartDisc)));
+    // focus was on Undo, which is gone: it lands on the main content, not nowhere
+    ok(await page.evaluate(() => { const a = document.activeElement; return !!a && a !== document.body; }), "undo: after Undo the focus is not lost to the page", await page.evaluate(() => document.activeElement && document.activeElement.tagName));
+    await page.evaluate(() => kitUndoClear());
+    await setLangUI(page, "en"); await settle(page);
+
+    // a sheet's foot buttons sit where the bar does: opening the filters ends the chance
+    await seed([A, B, C]); await remove(0); await toList();
+    ok((await bar()) !== null, "undo: the bar is up on the list");
+    await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet");
+    ok(await count(page, ".kit-undo") === 0, "undo: opening the filter sheet ends the bar, so it never covers the sheet's buttons");
+    await page.keyboard.press("Escape"); await settle(page);
+    // what ends the chance: the lock, the sheet's panel, taking over a colleague's list
+    await seed([A, B, C]);
+    await remove(0);
+    await page.click(".sel-actions .btn:has-text('PDF for the client')"); await page.waitForSelector(".sel-sheet");
+    ok((await bar()) === null && (await cart()) === [B, C].join(), "undo: opening the sheet's panel ends the bar (the sheet is made of the list as it is)");
+    await page.click(".sel-sheet header .btn"); await settle(page);
+    await remove(0);
+    await page.evaluate(([a, b]) => { location.hash = "#/selection?p=" + a + "&p=" + b; }, [A, D]); await page.waitForSelector(".page-sub");
+    await page.waitForFunction(() => !document.querySelector(".sel-row .skel"));
+    ok(await count(page, ".sel-remove") === 0 && await count(page, ".sel-actions .linkbtn") === 0 && (await bar()) !== null, "undo: a colleague's list has no Remove and no Clear");
+    await page.click(".sel-actions .btn:has-text('Keep as my selection')"); await settle(page);
+    ok((await bar()) === null && (await cart()) === [A, D].join(), "undo: taking over a colleague's list ends the bar of the old one", await cart());
+    // client view offers Remove, with the same bar
+    await page.waitForFunction(() => document.querySelector(".sel-row .nm") && !document.querySelector(".sel-row .skel"));
+    await page.click(".sel-actions .btn:has-text('Show to a client')"); await settle(page);
+    await remove(1);
+    u = await bar();
+    ok(await count(page, ".client-band") === 1 && u && u.text === "Removed from the selection." && (await cart()) === A, "undo: in client view Remove works the same", u);
+    await undo();
+    ok((await cart()) === [A, D].join() && await count(page, ".client-band") === 1 && await count(page, "#sel-list .sel-row") === 2, "undo: and Undo too, staying in client view", await cart());
+    await page.click(".client-band .btn"); await settle(page);
+    await remove(0);
+    await page.click("header.kit-head [data-part=lock]"); await handedOver(page);
+    ok((await bar()) === null, "undo: Lock ends the bar");
+    await unlock(page);
+    ok((await cart()) === D && (await bar()) === null, "undo: after the lock the piece stays removed", await cart());
+    ok(errors.length === 0, "undo: no script errors", errors);
+    await ctx.close();
+  }
+  // the undo bar's clock (the test moves the page's own clock; the Catalogue has no switch for it)
+  {
+    const { ctx, page, errors } = await open(browser);
+    await unlock(page);
+    const P = MODELS.filter((m) => m.in_stock && m.price_min_uzs != null).slice(0, 3).map((m) => m.model_id);
+    await page.evaluate((c) => localStorage.setItem("cat_cart", JSON.stringify(c)), P.map((m) => ({ m, v: null })));
+    await page.goto(PAGE + "#/selection"); await page.reload(); await page.waitForSelector(".sel-row .nm");
+    await page.waitForFunction(() => !document.querySelector(".sel-row .skel"));
+    await page.clock.install();
+    await page.click("#sel-list .sel-row >> nth=1 >> .sel-remove");
+    await page.clock.runFor(300);
+    const at0 = await page.evaluate(() => { window.__late = document.querySelector(".kit-undo button"); const b = document.querySelector(".kit-undo"); return b && b.querySelector(".kit-undo-text").textContent + "|" + b.querySelector(".kit-undo-secs").textContent; });
+    await page.clock.runFor(10000);
+    const at10 = await page.evaluate(() => { const b = document.querySelector(".kit-undo"); return b && b.querySelector(".kit-undo-secs").textContent; });
+    await page.clock.runFor(5000);
+    const gone = await page.evaluate(() => document.querySelectorAll(".kit-undo").length);
+    ok(at0 === "Removed from the selection.|15 s" && at10 === "5 s" && gone === 0, "undo: the bar counts down from 15 seconds and goes", { at0, at10, gone });
+    await page.evaluate(() => window.__late.click());
+    await page.clock.runFor(300);
+    const after = await page.evaluate(() => ({ cart: S.cart.map((x) => x.m).join(), kept: JSON.parse(localStorage.getItem("cat_cart")).map((x) => x.m).join(), rows: document.querySelectorAll("#sel-list .sel-row").length, bars: document.querySelectorAll(".kit-undo").length }));
+    ok(after.cart === [P[0], P[2]].join() && after.kept === after.cart && after.rows === 2 && after.bars === 0, "undo: after the time nothing is restored, even by a late tap", after);
+    ok(errors.length === 0, "undo clock: no script errors", errors);
+    await ctx.close();
+  }
+  // the undo bar on a phone, in Russian: inside the window, over nothing that is fixed at the bottom
+  {
+    const { ctx, page, errors } = await open(browser, { viewport: { width: 390, height: 780 }, touch: true, mobile: true });
+    await unlock(page);
+    const P = MODELS.filter((m) => m.in_stock && m.price_min_uzs != null).slice(0, 4).map((m) => m.model_id);
+    await page.evaluate((c) => { localStorage.setItem("cat_cart", JSON.stringify(c)); localStorage.setItem("delardi_lang", "ru"); }, P.map((m) => ({ m, v: null })));
+    await page.goto(PAGE + "#/selection"); await page.reload(); await page.waitForSelector(".sel-row .nm");
+    await page.waitForFunction(() => !document.querySelector(".sel-row .skel"));
+    await page.tap("#sel-list .sel-row >> nth=0 >> .sel-remove");
+    await page.waitForFunction(() => { const t = document.querySelector(".kit-undo .kit-undo-text"); return t && t.textContent !== ""; });
+    const g = await page.evaluate(() => {
+      const b = document.querySelector(".kit-undo"), r = b.getBoundingClientRect(), btn = b.querySelector("button").getBoundingClientRect();
+      // everything of the page that is fixed or sticky and reaches the window's bottom edge
+      const under = [];
+      for (const n of document.querySelectorAll("#app *, #layer *")) {
+        const s = getComputedStyle(n);
+        if ((s.position !== "fixed" && s.position !== "sticky") || s.display === "none" || s.visibility === "hidden" || s.pointerEvents === "none") continue;
+        const q = n.getBoundingClientRect();
+        if (q.width && q.height && q.bottom > r.top && q.top < r.bottom && q.right > r.left && q.left < r.right && q.top > innerHeight / 2) under.push(n.className || n.tagName);
+      }
+      const tiny = [...b.querySelectorAll("*")].filter((n) => n.children.length === 0 && n.textContent.trim() && parseFloat(getComputedStyle(n).fontSize) < 11).map((n) => n.textContent);
+      return { text: b.querySelector(".kit-undo-text").textContent, box: [r.left, r.top, r.right, r.bottom], btn: [btn.width, btn.height], under, tiny, vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth,
+        acts: [...document.querySelectorAll(".sel-actions .btn, .sel-actions .linkbtn")].map((n) => getComputedStyle(n).position).join() };
+    });
+    ok(g.text === "Убрано из подборки." && g.box[0] >= 0 && g.box[2] <= g.vw + 0.5 && g.box[3] <= g.vh && g.box[1] > g.vh / 2 && g.sw <= g.vw, "390: the undo bar is inside the window, and nothing scrolls sideways", g);
+    ok(g.btn[0] >= 44 && g.btn[1] >= 44 && g.tiny.length === 0, "390: Undo is at least 44 × 44, no text under 11 px", g);
+    ok(g.under.length === 0 && !/fixed|sticky/.test(g.acts), "390: the bar covers no fixed button of the selection page (its buttons are in the page's flow)", g);
+    await page.tap(".kit-undo button"); await page.waitForTimeout(80);
+    ok(await page.evaluate((want) => S.cart.map((x) => x.m).join() === want, P.join()) && (await page.textContent(".kit-undo")) === "Отменено.", "390: Undo by a tap puts the piece back", await page.textContent(".kit-undo"));
+    ok(errors.length === 0, "390 undo: no script errors", errors);
     await ctx.close();
   }
   // the selection on a phone and an iPad

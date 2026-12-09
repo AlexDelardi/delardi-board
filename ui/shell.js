@@ -132,7 +132,8 @@ function kitHeader(opts) {
   const short = o.tool ? kitToolName(o.tool, lang) : full;
   // titleHref (normal mode only): the name is a link to the tool's own start; the client and signed-out bars have none
   const title = part(kitShellEl(mode === 'normal' && o.titleHref ? 'a' : 'span', 'kit-tool'), 'title');
-  if (mode === 'normal' && o.titleHref) title.setAttribute('href', o.titleHref);
+  // a way out like the others: the unsaved question is asked first
+  if (mode === 'normal' && o.titleHref) kitShellLink(title, o.titleHref, o.beforeLeave);
   title.appendChild(kitShellEl('span', 'kit-tool-full', full));
   title.appendChild(kitShellEl('span', 'kit-tool-short', short));
   title.title = full;

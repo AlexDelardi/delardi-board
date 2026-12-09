@@ -23,7 +23,7 @@
   --surface-2:   #F7F5F0;
   --ink:         #001A4A;
   --ink-2:       #5B6478;
-  --muted:       #8892A6;
+  --muted:       #5B6478;
   --line:        #D8D3C7;
   --border:      rgba(0,26,74,0.11);
   --shadow:      0 1px 2px rgba(0,26,74,.05), 0 8px 24px rgba(0,26,74,.07);
@@ -32,8 +32,8 @@
   --header-ink:  #FFFFFF;
   --header-ink-2:#B9C6DE;
   --header-line: rgba(255,255,255,0.16);
-  --gold:        #A8894F;
-  --gold-soft:   rgba(168,137,79,.35);
+  --gold:        #082966;
+  --gold-soft:   #D3DCE9;
   --tile:        linear-gradient(160deg, #F9F7F2 0%, #EEEAE0 100%);
   --focus:       #2E5490;
   --good:        #2F6F4F;
@@ -78,7 +78,7 @@ a { color: inherit; }
 .serif { font-family: var(--serif); }
 
 .kit-head, .kit-shell-menu, .kit-dlg-wrap { --navy: #082966; --navy-deep: #001A4A; --slate: #5B6478; --sky: #8FA8CC; --mist: #D3DCE9; --card: #EEF1F7; --white: #FFFFFF; --alert: #8C2F2F; --tap: 44px; }
-.kit-head *, .kit-shell-menu *, .kit-dlg-wrap * { border-radius: 0; }
+.kit-head *, .kit-shell-menu *, .kit-dlg-wrap *, .kit-undo, .kit-undo * { border-radius: 0; }
 .kit-head { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 24px; background: var(--navy-deep); color: var(--white); position: relative; z-index: 50; }
 .kit-brand { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--white); text-decoration: none; font: 13px/1 var(--sans); letter-spacing: .24em; text-transform: uppercase; }
 .kit-brand img, .kit-brand svg { display: block; height: 18px; width: auto; }
@@ -96,6 +96,7 @@ a { color: inherit; }
 
 
 .kit-head :focus-visible { outline-color: #8FA8CC; }
+main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 .menu-bars, .menu-bars::before, .menu-bars::after { display: block; width: 20px; height: 2px; background: var(--white); }
 .menu-bars { position: relative; }
 .menu-bars::before, .menu-bars::after { content: ""; position: absolute; left: 0; }
@@ -331,7 +332,7 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 .g-note { font-size: 12px; color: var(--muted); margin-top: 6px; }
 @media (max-width: 720px) { .mp-gallery { position: static; } .g-strip { aspect-ratio: 4 / 3; } .g-thumb { width: 48px; height: 48px; } }
 .card .b { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
-.card .brandname { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+.card .brandname { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
 .card .nm { font-family: var(--serif); font-size: 17px; line-height: 1.25; }
 .card .ref { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .card .mat { font-size: 13px; color: var(--ink-2); }
@@ -394,7 +395,7 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 .mp-photo { aspect-ratio: 1 / 1; background: var(--tile); border-radius: 12px; border: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; position: sticky; top: calc(var(--top-h, 64px) + 12px); }
 .mp-photo img { width: 64px; opacity: .25; }
 .mp-photo span { font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-.mp-info .brandname { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+.mp-info .brandname { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
 .mp-title { font-family: var(--serif); font-weight: 500; font-size: 32px; line-height: 1.12; margin: 6px 0 6px; }
 .mp-sub { color: var(--ink-2); font-size: 14px; }
 .mp-sub .ref { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -497,7 +498,7 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 .rep { padding: 16px 18px; }
 .rep-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .rep-model { text-decoration: none; font-family: var(--serif); font-size: 17px; }
-.rep-model .brandname { font-family: var(--sans); font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+.rep-model .brandname { font-family: var(--sans); font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
 .rep-model .ref { font-family: var(--sans); font-size: 12.5px; color: var(--muted); }
 .rep-msg { margin: 10px 0; font-size: 14.5px; white-space: pre-wrap; }
 .rep-f { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -577,7 +578,7 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 .sel-ph.photo { background: #FFFFFF; border: 1px solid var(--border); }
 .sel-ph.photo img { width: 100%; height: 100%; object-fit: contain; opacity: 1; }
 .sel-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sel-main .brandname { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+.sel-main .brandname { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
 .sel-main .nm { font-family: var(--serif); font-size: 19px; line-height: 1.25; text-decoration: none; }
 .sel-main .nm:hover { text-decoration: underline; text-underline-offset: 3px; }
 .sel-main .mat { font-size: 13px; color: var(--ink-2); }
@@ -688,6 +689,7 @@ const RECENT_KEY = "cat_recent";
 const HIDE_KEY = "cat_hide_amounts";
 const LANG_KEY = "delardi_lang";
 const PAGE = 60;
+const CARD_IDS_MAX = 40;
 const RECENT_MAX = 12;
 
 const RU = {
@@ -777,6 +779,10 @@ const RU = {
   "{n} models": "Моделей: {n}",
   "Showing {a} of {n}": "Показано {a} из {n}",
   "Show more": "Показать ещё",
+  "Could not read every filter of the old link. Open it again in a moment.": "Не все фильтры старой ссылки удалось прочитать. Откройте её ещё раз чуть позже.",
+  "The catalogue list is being updated.": "Список каталога обновляется.",
+  "Please try again in a few minutes, or tell the administrator.": "Попробуйте через несколько минут или сообщите администратору.",
+  "Not carried over from the old link: {x}": "Не перенесено из старой ссылки: {x}",
   "Nothing matches.": "Ничего не найдено.",
   "Try fewer words, or take a filter off.": "Попробуйте меньше слов или снимите фильтр.",
   "Clear all": "Сбросить всё",
@@ -913,6 +919,8 @@ function store(key, val) {
 }
 function toast(msg) {
   const t = $("#toast");
+  const bar = document.querySelector(".kit-undo");
+  t.style.bottom = bar ? Math.ceil(window.innerHeight - bar.getBoundingClientRect().top + 8) + "px" : "";
   t.textContent = msg; t.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2400);
 }
@@ -984,72 +992,53 @@ function parseHash() {
   return { view: parts[0] || "start", arg: parts[1] || null, params };
 }
 const AVAIL_KEY = "cat_avail";
-const AVAIL_V1 = { all: "all", boutique: "in", transit: "transit", order: "order", out: "out" };
-const AVAIL_V2 = { all: "all", in: "boutique", transit: "transit", order: "order", out: "out" };
-function availPref() { try { const v = sessionStorage.getItem(AVAIL_KEY); return AVAIL_V1[v] ? v : null; } catch (e) { return null; } }
-function chooseAvail(v) { if (!AVAIL_V1[v]) return; try { sessionStorage.setItem(AVAIL_KEY, v); } catch (e) { } }
+const AVAILS = ["all", "boutique", "transit", "order", "out"];
+function availPref() { try { const v = sessionStorage.getItem(AVAIL_KEY); return AVAILS.includes(v) ? v : null; } catch (e) { return null; } }
+function chooseAvail(v) { if (!AVAILS.includes(v)) return; try { sessionStorage.setItem(AVAIL_KEY, v); } catch (e) { } }
 const defaultAvail = (q) => (q ? "all" : availPref() || "boutique");
-const STOCK_WORD = { in: "In stock", transit: "In transit", order: "To order", out: "Sold out" };
-function listHash(f) {
-  if (v2on()) return listHashV2(f);
-  const p = new URLSearchParams();
-  for (const b of f.brands || []) p.append("brand", b);
-  if (f.category) p.set("category", f.category);
-  for (const t of f.types || []) p.append("type", t);
-  for (const c of f.collections || []) p.append("collection", c);
-  for (const g of f.genders || []) p.append("gender", g);
-  if (f.stock && f.stockSet !== false) p.set("stock", f.stock);
-  if (f.q) p.set("q", f.q);
-  if (f.pmin) p.set("pmin", f.pmin);
-  if (f.pmax) p.set("pmax", f.pmax);
-  if (f.incomplete) p.set("incomplete", "1");
-  for (const x of f.metals || []) p.append("metal", x);
-  for (const x of f.stones || []) p.append("stone", x);
-  if (f.noStones) p.set("nostones", "1");
-  for (const x of f.movements || []) p.append("movement", x);
-  if (f.cmin) p.set("cmin", f.cmin);
-  if (f.cmax) p.set("cmax", f.cmax);
-  for (const x of f.sizes || []) p.append("size", x);
-  if (f.sort && f.sort !== "newest") p.set("sort", f.sort);
-  const s = p.toString();
-  return "#/list" + (s ? "?" + s : "");
+function listHash(f) { return listHashV2(f); }
+
+const OLD_STOCK = { in: "boutique", transit: "transit", order: "order", out: "out", all: "all" };
+function isOldAddress(params) {
+  return ["stock", "collection", "nostones", "cmin", "cmax"].some((k) => params.has(k)) || params.getAll("size").some((x) => !SZ_RE.test(x));
 }
-function filtersFrom(params) {
-  const num = (v) => { const n = Number(String(v || "").replace(/[^\d.,]/g, "").replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : null; };
-  const pr = [num(params.get("pmin")), num(params.get("pmax"))];
-  if (pr[0] && pr[1] && pr[0] > pr[1]) { const t = pr[0]; pr[0] = pr[1]; pr[1] = t; }
-  return {
-    brands: params.getAll("brand"),
-    category: CATS[params.get("category")] ? params.get("category") : null,
-    types: params.getAll("type").filter((t) => TYPES[t]),
-    collections: params.getAll("collection"),
-    genders: params.getAll("gender").filter((g) => GENDERS[g]),
-    stock: ["in", "out", "transit", "order", "all"].includes(params.get("stock")) ? params.get("stock") : AVAIL_V1[defaultAvail(params.get("q"))],
-    stockSet: ["in", "out", "transit", "order", "all"].includes(params.get("stock")),
-    q: params.get("q") || "",
-    pmin: pr[0],
-    pmax: pr[1],
-    incomplete: params.get("incomplete") === "1",
-    metals: params.getAll("metal").filter((x) => METAL_NAMES[x]),
-    stones: params.getAll("stone").filter((x) => STONE_NAMES[x]),
-    noStones: params.get("nostones") === "1",
-    movements: params.getAll("movement").filter((x) => MOVEMENT_NAMES[x]),
-    cmin: num(params.get("cmin")),
-    cmax: num(params.get("cmax")),
-    sizes: params.getAll("size").map((s) => String(s).trim()).filter(Boolean).slice(0, 20),
-    sort: SORTS.some(([k]) => k === params.get("sort")) ? params.get("sort") : "newest",
-  };
-}
-function apiFilters(f) {
-  return {
-    brands: f.brands, category: f.category, retail_categories: f.types, collections: f.collections, genders: f.genders,
-    stock: f.stock, q: f.q || undefined, sort: f.sort, incomplete: f.incomplete || undefined,
-    price_min: f.pmin ? Math.round(f.pmin) : undefined, price_max: f.pmax ? Math.round(f.pmax) : undefined,
-    metals: f.metals && f.metals.length ? f.metals : undefined, stones: f.stones && f.stones.length ? f.stones : undefined,
-    no_stones: f.noStones || undefined, movements: f.movements && f.movements.length ? f.movements : undefined,
-    case_min: f.cmin || undefined, case_max: f.cmax || undefined,
-    sizes: f.sizes && f.sizes.length ? f.sizes : undefined,
-  };
+async function fromOldAddress(params) {
+  const p = new URLSearchParams(params);
+  const lost = [];
+  if (!p.has("avail") && OLD_STOCK[p.get("stock")]) p.set("avail", OLD_STOCK[p.get("stock")]);
+  if (!p.has("stonep") && p.get("nostones") === "1" && !p.getAll("stone").length) p.set("stonep", "without_stones");
+  const brands = p.getAll("brand");
+  for (const name of p.getAll("collection")) {
+    const owners = ((S.ref && S.ref.collections) || []).filter((c) => c.collection === name && (!brands.length || brands.includes(c.brand))).map((c) => c.brand);
+    const of = owners.length ? owners : brands.length === 1 ? brands : [];
+    for (const b of of) p.append("coll", b + "::" + name);
+    if (!of.length) lost.push(name);
+  }
+  const o = filtersFromV2(p);
+  const labels = params.getAll("size").map((x) => String(x).trim()).filter((x) => x && !SZ_RE.test(x));
+  const num = (v) => { const n = Number(String(v || "").replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : null; };
+  const lo = num(params.get("cmin")), hi = num(params.get("cmax"));
+  const mm = LANG === "ru" ? "мм" : "mm";
+  const caseWord = tr("Case size, mm") + ": " + (lo ? "≥ " + lo + " " + mm : "") + (lo && hi ? ", " : "") + (hi ? "≤ " + hi + " " + mm : "");
+  if (labels.length || lo || hi) {
+    try {
+      const d = await call("facets", v2Req(o, { limit: 1, offset: 0 }));
+      const opts = (key) => ((d.facets || []).find((x) => x.key === key) || { options: [] }).options || [];
+      for (const l of labels) {
+        const hits = opts("sizes").filter((op) => op.metadata && String(op.metadata.value).trim() === l);
+        for (const op of hits) { S.sizeLabels[op.value] = op.metadata.value; if (!o.sizes.includes(op.value)) o.sizes.push(op.value); }
+        if (!hits.length) lost.push(tr("Size {s}", { s: l }));
+      }
+      if (lo || hi) {
+        const within = opts("case_diameters_mm").map((op) => op.value).filter((v) => typeof v === "number" && (!lo || v >= lo) && (!hi || v <= hi));
+        o.case_diameters_mm = [...new Set(o.case_diameters_mm.concat(within))].slice(0, 100);
+        if (!within.length) lost.push(caseWord);
+      }
+    } catch (e) {
+      return { o, lost: [], failed: true };
+    }
+  }
+  return { o, lost, failed: false };
 }
 const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
 window.addEventListener("hashchange", () => {
@@ -1071,31 +1060,31 @@ async function route() {
   const live = () => !S.locked && S.session === sess;
   const stillHere = () => { const c = parseHash(); return c.view === r.view && c.arg === r.arg; };
   if (r.view === "list") {
+    if (!v2on()) {
+      const mine = S.list = { key: "off", off: true, f: emptyV2(), rows: null, ids: [], total: 0 };
+      try { await loadRef(); } catch (e) { }
+      if (!live() || S.list !== mine) return;
+      if (!stillHere()) return;
+    }
     if (v2on()) {
-      const o = filtersFromV2(r.params);
-      const key = "v2:" + JSON.stringify(v2Req(o));
+      let o;
+      if (isOldAddress(r.params)) {
+        const at = location.hash;
+        const t = await fromOldAddress(r.params);
+        if (!live() || location.hash !== at) return;
+        o = t.o;
+        if (!t.failed) { try { history.replaceState(history.state, "", listHashV2(o)); } catch (e) { } }
+        else toast(tr("Could not read every filter of the old link. Open it again in a moment."));
+        if (t.lost.length) toast(tr("Not carried over from the old link: {x}", { x: t.lost.join(", ") }));
+      } else o = filtersFromV2(r.params);
+      const key = JSON.stringify(v2Req(o));
       if (!S.list || S.list.key !== key) {
-        const mine = S.list = { key, f: o, v2: true, rows: null, ids: [], total: 0, loading: true };
+        const mine = S.list = { key, f: o, rows: null, ids: [], total: 0, loading: true };
         render();
         try {
           const d = await v2List(o, 0, PAGE);
           if (!live() || S.list !== mine) return;
           mine.rows = d.rows; mine.ids = d.ids; mine.total = d.total; mine.pref = d.pref;
-        } catch (e) { if (live() && S.list === mine) mine.error = e.message; }
-        if (!live() || S.list !== mine) return;
-        mine.loading = false;
-        if (!stillHere()) return;
-      }
-    } else {
-      const f = filtersFrom(r.params);
-      const key = JSON.stringify(apiFilters(f));
-      if (!S.list || S.list.key !== key) {
-        const mine = S.list = { key, f, rows: null, total: 0, loading: true };
-        render();
-        try {
-          const d = await call("list", { ...apiFilters(f), limit: PAGE, offset: 0 });
-          if (!live() || S.list !== mine) return;
-          mine.rows = d.rows; mine.total = d.total;
         } catch (e) { if (live() && S.list === mine) mine.error = e.message; }
         if (!live() || S.list !== mine) return;
         mine.loading = false;
@@ -1144,9 +1133,9 @@ async function loadStart() {
       if (parseHash().view === "start") render();
     }).catch(() => { S.recent = { rows: [] }; });
   }
-  if (!S.arrivals) {
+  if (!S.arrivals && v2on()) {
     S.arrivals = { rows: null };
-    call("list", { stock: "in", sort: "newest", limit: 8 }).then((d) => {
+    v2List({ ...emptyV2(), availability: "boutique" }, 0, 8).then((d) => {
       S.arrivals = { rows: d.rows };
       if (parseHash().view === "start") render();
     }).catch(() => { S.arrivals = { rows: [] }; });
@@ -1181,7 +1170,7 @@ function render() {
   else if (r.view === "reports") main.append(...renderReports());
   else if (r.view === "selection") main.append(...renderSelection());
   else main.append(...renderStart());
-  if (S.sheet) { if (S.sheetV2) renderSheetV2(); else renderSheet(); }
+  if (S.sheet) renderSheetV2();
   if (S.report) renderReport();
   if (S.selSheet) renderSheetOptions();
   syncSticky();
@@ -1258,9 +1247,11 @@ function renderStart() {
       el("button", { class: "linkbtn", type: "button", onclick: () => { store(RECENT_KEY, null); S.recent = null; render(); }, text: tr("Clear") })]));
     out.push(el("div", { class: "cards", style: "margin-bottom:30px" }, S.recent.rows.slice(0, 8).map(card)));
   }
-  out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("New arrivals") }), el("a", { href: listHash({ stock: "in" }), text: tr("See all") })]));
-  if (!S.arrivals || !S.arrivals.rows) out.push(el("div", { class: "cards" }, Array.from({ length: 4 }, () => el("div", { class: "skel" }))));
-  else out.push(el("div", { class: "cards" }, S.arrivals.rows.map(card)));
+  if (v2on()) {
+    out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("New arrivals") }), el("a", { href: listHash({ availability: "boutique" }), text: tr("See all") })]));
+    if (!S.arrivals || !S.arrivals.rows) out.push(el("div", { class: "cards" }, Array.from({ length: 4 }, () => el("div", { class: "skel" }))));
+    else out.push(el("div", { class: "cards" }, S.arrivals.rows.map(card)));
+  }
   if (ref.run) {
     const built = /^\d{4}-\d{2}-\d{2}/.exec(String(ref.run.source_built || ""));
     const d = built ? new Date(built[0] + "T00:00:00") : new Date(ref.run.run_at);
@@ -1297,7 +1288,7 @@ function pageHead(title, sub, trail) {
     el("h1", { class: "page", text: title }), sub ? el("p", { class: "page-sub", text: sub }) : null, el("hr", { class: "hair" })];
 }
 function tilesOrNone(tiles) {
-  return tiles.length ? el("div", { class: "tiles" }, tiles) : el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing in stock here.") }), el("p", {}, [el("a", { class: "btn", href: listHash({ stock: "all" }), text: tr("See every model") })])]);
+  return tiles.length ? el("div", { class: "tiles" }, tiles) : el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing in stock here.") }), el("p", {}, [el("a", { class: "btn", href: listHash({ availability: "all" }), text: tr("See every model") })])]);
 }
 const brandShown = (b) => b.in_stock > 0 || b.in_transit > 0 || b.to_order > 0;
 function brandMeta(b) {
@@ -1309,7 +1300,7 @@ function brandMeta(b) {
 }
 function brandHref(b) {
   if (b.in_stock > 0) return listHash({ brands: [b.brand] });
-  return listHash({ brands: [b.brand], stock: b.in_transit > 0 ? "transit" : "order", stockSet: true });
+  return listHash({ brands: [b.brand], availability: b.in_transit > 0 ? "transit" : "order" });
 }
 function renderBrands() {
   const brands = (S.ref && S.ref.brands) || [];
@@ -1444,32 +1435,17 @@ function photoBox(m) {
   if (!url) return el("div", { class: "ph" }, [el("img", { src: mono(), alt: "" }), el("span", { text: tr("Photo coming soon") })]);
   return el("div", { class: "ph photo" }, [el("img", { src: url, alt: modelTitle(m), loading: "lazy", decoding: "async" })]);
 }
-function activeFilterCount(f) {
-  return f.brands.length + (f.category ? 1 : 0) + f.types.length + f.collections.length + f.genders.length +
-    (f.pmin ? 1 : 0) + (f.pmax ? 1 : 0) + (f.incomplete ? 1 : 0) + (f.metals || []).length + (f.stones || []).length +
-    (f.noStones ? 1 : 0) + (f.movements || []).length + (f.cmin ? 1 : 0) + (f.cmax ? 1 : 0) + (f.sizes || []).length;
-}
-function listTitle(f) {
-  if (f.collections.length === 1) return f.collections[0];
-  if (f.brands.length === 1 && !f.types.length && !f.category) return f.brands[0];
-  if (f.types.length === 1) return (f.brands.length === 1 ? f.brands[0] + " · " : "") + typeName(f.types[0], true);
-  if (f.category) return (f.brands.length === 1 ? f.brands[0] + " · " : "") + catName(f.category);
-  if (f.q) return tr("Search: “{q}”", { q: f.q });
-  if (f.stock === "in") return tr("Everything in stock");
-  if (f.stock === "transit") return tr("In transit");
-  if (f.stock === "order") return tr("To order");
-  return tr("Catalogue");
-}
 function renderList() {
-  const v2 = !!(S.list ? S.list.v2 : v2on());
-  const L = S.list || { f: v2 ? emptyV2() : filtersFrom(new URLSearchParams()), rows: null, total: 0 };
+  const L = S.list || { f: emptyV2(), rows: null, ids: [], total: 0 };
   const f = L.f;
-  const title = v2 ? listTitleV2(f) : listTitle(f);
+  if (L.off) {
+    return [crumbs([{ text: tr("Home"), href: "#/" }, { text: tr("Catalogue") }]), el("h1", { class: "page", text: tr("Catalogue") }),
+      el("div", { class: "empty", id: "list-off", role: "status" }, [el("div", { class: "serif", text: tr("The catalogue list is being updated.") }),
+        el("div", { text: tr("Please try again in a few minutes, or tell the administrator.") })])];
+  }
+  const title = listTitleV2(f);
   const set = (patch) => {
-    if ("stock" in patch || "availability" in patch) {
-      patch = { ...patch, stockSet: true, availSet: true };
-      chooseAvail("availability" in patch ? patch.availability : AVAIL_V2[patch.stock]);
-    }
+    if ("availability" in patch) { patch = { ...patch, availSet: true }; chooseAvail(patch.availability); }
     S.list.keepScroll = true; go(listHash({ ...f, ...patch }));
   };
   const q = el("input", { type: "search", value: f.q, placeholder: tr("Search in this list"), "aria-label": tr("Search in this list"), autocomplete: "off", enterkeyhint: "search",
@@ -1484,149 +1460,52 @@ function renderList() {
       }, 380);
     } });
   q.id = "q-list";
-  const n = v2 ? activeFilterCountV2(f) : activeFilterCount(f);
+  const n = activeFilterCountV2(f);
   const sort = el("select", { class: "btn hide-phone", "aria-label": tr("Sort"), onchange: (e) => set({ sort: e.target.value }) },
     sortsShown().map(([k, label]) => el("option", { value: k, selected: f.sort === k ? "selected" : null, text: tr(label) })));
-  const seg = v2
-    ? el("div", { class: "seg", role: "group", "aria-label": tr("Stock") }, [["all", "All"], ["boutique", "In stock"]].map(([k, label]) =>
-        el("button", { type: "button", "aria-pressed": f.availability === k ? "true" : "false", onclick: () => set({ availability: k }), text: tr(label) })))
-    : el("div", { class: "seg", role: "group", "aria-label": tr("Stock") }, [["all", "All"], ["in", "In stock"]].map(([k, label]) =>
-        el("button", { type: "button", "aria-pressed": f.stock === k ? "true" : "false", onclick: () => set({ stock: k }), text: tr(label) })));
+  const seg = el("div", { class: "seg", role: "group", "aria-label": tr("Stock") }, [["all", "All"], ["boutique", "In stock"]].map(([k, label]) =>
+    el("button", { type: "button", "aria-pressed": f.availability === k ? "true" : "false", onclick: () => set({ availability: k }), text: tr(label) })));
   const bar = el("div", { class: "listbar" }, [
     el("div", { class: "search" }, [svg(ICON.search), q]),
     seg,
-    el("button", { class: "btn", type: "button", onclick: () => (v2 ? openSheetV2(f) : openSheet(f)) }, [svg(ICON.filter), tr("Filters"), n ? el("span", { class: "badge", text: String(n) }) : null]),
+    el("button", { class: "btn", type: "button", onclick: () => openSheetV2(f) }, [svg(ICON.filter), tr("Filters"), n ? el("span", { class: "badge", text: String(n) }) : null]),
     sort,
   ]);
-  const pills = el("div", { class: "pills" }, v2 ? pillsForV2(f, set) : pillsFor(f, set));
+  const pills = el("div", { class: "pills" }, pillsForV2(f, set));
   const out = [
     crumbs([{ text: tr("Home"), href: "#/" }, { text: title }]),
     el("h1", { class: "page", text: title }),
     bar,
   ];
   if (L.error) { out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: L.error }), S.offline ? retryButton() : null])); return out; }
-  out.push(el("div", { class: "count-line" }, [L.rows ? el("span", { text: tr("{n} models", { n: L.total }) }) : el("span", { text: "…" }), pills]));
+  const asked = L.rows ? L.ids.length : 0;
+  const shownTotal = L.rows ? L.total - (asked - L.rows.length) : 0;
+  out.push(el("div", { class: "count-line" }, [L.rows ? el("span", { text: tr("{n} models", { n: shownTotal }) }) : el("span", { text: "…" }), pills]));
   if (!L.rows) { out.push(el("div", { class: "cards" }, Array.from({ length: 8 }, () => el("div", { class: "skel" })))); return out; }
   if (!L.rows.length) {
     out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing matches.") }), el("div", { text: tr("Try fewer words, or take a filter off.") }),
-      n || f.q ? el("p", {}, [el("a", { class: "btn", href: listHash(v2 ? { availability: f.availability, availSet: f.availSet } : { stock: f.stock, stockSet: f.stockSet }), text: tr("Clear all") })]) : null]));
+      n || f.q ? el("p", {}, [el("a", { class: "btn", href: listHash({ availability: f.availability, availSet: f.availSet }), text: tr("Clear all") })]) : null]));
     return out;
   }
   out.push(el("div", { class: "cards" }, L.rows.map(card)));
-  if (L.rows.length < L.total) {
+  if (asked < L.total) {
     const more = el("button", { class: "btn", type: "button", onclick: async () => {
       more.disabled = true; more.textContent = "…";
       try {
-        if (v2) {
-          const d = await v2List(f, L.ids.length, PAGE);
-          L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total;
-        } else {
-          const d = await call("list", { ...apiFilters(f), limit: PAGE, offset: L.rows.length });
-          L.rows = L.rows.concat(d.rows); L.total = d.total;
-        }
+        const d = await v2List(f, L.ids.length, PAGE);
+        L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total; L.pref = Object.assign(L.pref || {}, d.pref);
+        if (!d.ids.length) L.total = L.ids.length;
       } catch (e) { toast(e.message); }
       const y = window.scrollY; render(); window.scrollTo(0, y);
     } }, [tr("Show more")]);
-    out.push(el("div", { class: "more" }, [el("span", { class: "count-line", style: "margin:0 14px 0 0", text: tr("Showing {a} of {n}", { a: L.rows.length, n: L.total }) }), more]));
+    out.push(el("div", { class: "more" }, [el("span", { class: "count-line", style: "margin:0 14px 0 0", text: tr("Showing {a} of {n}", { a: L.rows.length, n: shownTotal }) }), more]));
   }
   return out;
 }
-function pillsFor(f, set) {
-  const p = [];
-  const pill = (label, patch) => p.push(el("button", { class: "chip", type: "button", "aria-pressed": "true", onclick: () => set(patch) }, [label, el("span", { class: "x", "aria-hidden": "true", text: "×" })]));
-  if (f.stock && f.stock !== "all") pill(tr(STOCK_WORD[f.stock]), { stock: "all" });
-  f.brands.forEach((b) => pill(b, { brands: f.brands.filter((x) => x !== b), collections: [] }));
-  if (f.category) pill(catName(f.category), { category: null });
-  f.types.forEach((t) => pill(typeName(t, true), { types: f.types.filter((x) => x !== t) }));
-  f.collections.forEach((c) => pill(c, { collections: f.collections.filter((x) => x !== c) }));
-  f.genders.forEach((g) => pill(tr(GENDERS[g]), { genders: f.genders.filter((x) => x !== g) }));
-  if (f.pmin) pill(tr("price from {p}", { p: fmtAmt(f.pmin) }), { pmin: null });
-  if (f.pmax) pill(tr("price to {p}", { p: fmtAmt(f.pmax) }), { pmax: null });
-  if (f.incomplete) pill(tr("Key details TBC"), { incomplete: false });
-  (f.metals || []).forEach((x) => pill(nm(METAL_NAMES, x), { metals: f.metals.filter((y) => y !== x) }));
-  (f.stones || []).forEach((x) => pill(nm(STONE_NAMES, x), { stones: f.stones.filter((y) => y !== x) }));
-  if (f.noStones) pill(tr("No stones"), { noStones: false });
-  (f.movements || []).forEach((x) => pill(nm(MOVEMENT_NAMES, x), { movements: f.movements.filter((y) => y !== x) }));
-  if (f.cmin) pill("≥ " + f.cmin + " " + (LANG === "ru" ? "мм" : "mm"), { cmin: null });
-  if (f.cmax) pill("≤ " + f.cmax + " " + (LANG === "ru" ? "мм" : "mm"), { cmax: null });
-  (f.sizes || []).forEach((x) => pill(tr("Size {s}", { s: x }), { sizes: f.sizes.filter((y) => y !== x) }));
-  if (f.q) pill("“" + f.q + "”", { q: "" });
-  return p;
-}
-
-function sizeSort(a, b) {
-  const na = parseFloat(String(a).replace(",", ".")), nb = parseFloat(String(b).replace(",", "."));
-  const an = !Number.isNaN(na), bn = !Number.isNaN(nb);
-  if (an && bn) return na - nb || String(a).localeCompare(String(b));
-  if (an !== bn) return an ? -1 : 1;
-  return String(a).localeCompare(String(b));
-}
-function openSheet(f) { S.sheet = JSON.parse(JSON.stringify(f)); layerOpened(); renderSheet(); }
 function closeSheet(silent, navHash) {
-  S.sheet = null; S.sheetV2 = false; S.sheetF = null; clearTimeout(S.sheetT); $("#layer").innerHTML = "";
+  S.sheet = null; S.sheetF = null; clearTimeout(S.sheetT); $("#layer").innerHTML = "";
   layerClosed(navHash);
   if (!silent) { const b = $(".listbar .btn"); if (b) b.focus(); }
-}
-function renderSheet() {
-  const f = S.sheet;
-  const layer = $("#layer");
-  layer.innerHTML = "";
-  if (!f) return;
-  const toggle = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
-  const chip = (label, on, onclick, cnt) => el("button", { class: "chip", type: "button", "aria-pressed": on ? "true" : "false", onclick }, [label, cnt !== undefined ? el("span", { class: "cnt", text: String(cnt) }) : null]);
-  const ref = S.ref || {};
-  const grp = (label, kids) => el("div", { class: "grp" }, [el("div", { class: "lbl", text: label }), kids]);
-  const rerender = () => { const y = $(".sheet .scroll") ? $(".sheet .scroll").scrollTop : 0; renderSheet(); const s = $(".sheet .scroll"); if (s) s.scrollTop = y; };
-  const cats = ref.categories || [];
-  const typesAvail = TYPE_ORDER.filter((t) => cats.some((c) => c.retail_category === t && (!f.category || c.category === f.category)));
-  const colls = (ref.collections || []).filter((c) => f.brands.length && f.brands.includes(c.brand));
-  const by = catCounts();
-  const sizeCats = (f.types.length ? f.types : (f.category ? catTypes(f.category) : [])).filter((t) => t !== "watch");
-  const sizeMap = new Map();
-  for (const sz of ref.sizes || []) if (sizeCats.includes(sz.cat) && sz.in_stock > 0) sizeMap.set(sz.size, (sizeMap.get(sz.size) || 0) + sz.in_stock);
-  const sizeOpts = [...sizeMap.entries()].sort((a, b) => sizeSort(a[0], b[0]));
-  const showWatch = !f.category ? (!f.types.length || f.types.includes("watch")) : f.category === "watch";
-  const cmin = el("input", { type: "number", inputmode: "decimal", min: "0", placeholder: tr("from"), value: f.cmin || "", "aria-label": tr("Case size, mm") + " " + tr("from"), oninput: (e) => { f.cmin = Number(e.target.value) || null; } });
-  const cmax = el("input", { type: "number", inputmode: "decimal", min: "0", placeholder: tr("to"), value: f.cmax || "", "aria-label": tr("Case size, mm") + " " + tr("to"), oninput: (e) => { f.cmax = Number(e.target.value) || null; } });
-  const parseAmt = (v) => { const n = Number(String(v).replace(/[^\d]/g, "")); return Number.isFinite(n) && n > 0 ? n : null; };
-  const pmin = el("input", { type: "text", inputmode: "numeric", placeholder: tr("from"), value: f.pmin || "", "aria-label": tr("Price, UZS") + " " + tr("from"), oninput: (e) => { f.pmin = parseAmt(e.target.value); } });
-  const pmax = el("input", { type: "text", inputmode: "numeric", placeholder: tr("to"), value: f.pmax || "", "aria-label": tr("Price, UZS") + " " + tr("to"), oninput: (e) => { f.pmax = parseAmt(e.target.value); } });
-  const sheet = el("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": tr("Filters") }, [
-    el("header", {}, [el("h2", { text: tr("Filters") }), el("button", { class: "btn", type: "button", onclick: () => closeSheet(), text: tr("Close") })]),
-    el("div", { class: "scroll" }, [
-      el("div", { class: "phone-only" }, [grp(tr("Sort"), el("div", { class: "chiprow" }, SORTS.map(([k, l]) => chip(tr(l), f.sort === k, () => { f.sort = k; rerender(); }))))]),
-      grp(tr("Stock"), el("div", { class: "chiprow" }, [["all", "All"], ["in", "In stock"], ["transit", "In transit"], ["order", "To order"], ["out", "Sold out"]].map(([k, l]) => chip(tr(l), f.stock === k, () => { f.stock = k; f.stockSet = true; f.availChosen = true; rerender(); })))),
-      grp(tr("Category"), el("div", { class: "chiprow" }, CAT_ORDER.filter((c) => by[c]).map((c) => chip(catName(c), f.category === c, () => {
-        f.category = f.category === c ? null : c;
-        f.types = f.types.filter((t) => !f.category || TYPES[t].cat === f.category); rerender();
-      }, by[c].in_stock)))),
-      grp(tr("Retail category"), el("div", { class: "chiprow" }, typesAvail.map((t) => chip(typeName(t, true), f.types.includes(t), () => { f.types = toggle(f.types, t); rerender(); },
-        cats.filter((c) => c.retail_category === t).reduce((a, c) => a + c.in_stock, 0))))),
-      sizeOpts.length ? grp(tr("Size"), el("div", { class: "chiprow" }, sizeOpts.map(([sz, cnt]) => chip(sz, f.sizes.includes(sz), () => { f.sizes = toggle(f.sizes, sz); rerender(); }, cnt)))) : null,
-      grp(tr("Brands"), el("div", { class: "chiprow" }, (ref.brands || []).map((b) => chip(b.brand, f.brands.includes(b.brand), () => {
-        f.brands = toggle(f.brands, b.brand);
-        f.collections = f.collections.filter((c) => (ref.collections || []).some((x) => x.collection === c && f.brands.includes(x.brand))); rerender();
-      }, b.in_stock)))),
-      colls.length ? grp(tr("Collection"), el("div", { class: "chiprow" }, colls.map((c) => chip(c.collection, f.collections.includes(c.collection), () => { f.collections = toggle(f.collections, c.collection); rerender(); }, c.in_stock)))) : null,
-      (ref.metals || []).length ? grp(tr("Metal"), el("div", { class: "chiprow" }, ref.metals.filter((x) => METAL_NAMES[x.key] && x.in_stock).map((x) =>
-        chip(nm(METAL_NAMES, x.key), f.metals.includes(x.key), () => { f.metals = toggle(f.metals, x.key); rerender(); }, x.in_stock)))) : null,
-      (ref.stones || []).length ? grp(tr("Stones"), el("div", { class: "chiprow" }, [
-        ...ref.stones.filter((x) => STONE_NAMES[x.key] && x.in_stock).map((x) => chip(nm(STONE_NAMES, x.key), f.stones.includes(x.key), () => { f.stones = toggle(f.stones, x.key); f.noStones = false; rerender(); }, x.in_stock)),
-        chip(tr("No stones"), f.noStones, () => { f.noStones = !f.noStones; if (f.noStones) f.stones = []; rerender(); }),
-      ])) : null,
-      showWatch ? grp(tr("Movement"), el("div", { class: "chiprow" }, (ref.movements || []).map((x) =>
-        chip(nm(MOVEMENT_NAMES, x.key), f.movements.includes(x.key), () => { f.movements = toggle(f.movements, x.key); rerender(); }, x.in_stock)))) : null,
-      showWatch ? grp(tr("Case size, mm"), el("div", { class: "range" }, [cmin, el("span", { text: "–" }), cmax])) : null,
-      grp(tr("Gender"), el("div", { class: "chiprow" }, Object.entries(GENDERS).map(([k, l]) => chip(tr(l), f.genders.includes(k), () => { f.genders = toggle(f.genders, k); rerender(); })))),
-      grp(tr("Price, UZS"), el("div", { class: "range" }, [pmin, el("span", { text: "–" }), pmax])),
-      !canManage() ? null : el("div", { class: "grp" }, [el("label", { class: "check" }, [el("input", { type: "checkbox", checked: f.incomplete ? "checked" : null, onchange: (e) => { f.incomplete = e.target.checked; } }), tr("Only models with key details still TBC")])]),
-    ]),
-    el("footer", {}, [
-      el("button", { class: "btn", type: "button", onclick: () => { S.sheet = { ...filtersFrom(new URLSearchParams()), q: f.q, sort: f.sort }; rerender(); }, text: tr("Clear all") }),
-      el("button", { class: "btn primary", type: "button", onclick: () => { if (S.sheet.availChosen) chooseAvail(AVAIL_V2[S.sheet.stock]); const h = listHash(S.sheet); closeSheet(true, h); }, text: tr("Done") }),
-    ]),
-  ]);
-  layer.append(el("div", { class: "sheet-scrim", onclick: () => closeSheet() }), sheet);
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sheet && !document.querySelector("#kit-menu")) closeSheet(); });
 
@@ -1636,6 +1515,7 @@ function lockDown() {
   S.locked = true; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
   { const pr = $("#print"); if (pr) pr.innerHTML = ""; }
+  sheetDrop(S.selSheet);
   S.selSheet = null; S.cartData = {}; S.cartDisc = {};
   kitMenuClose();
   if (S.layerPushed) { S.layerPushed = false; try { history.back(); } catch (e) { } }
@@ -1680,17 +1560,11 @@ function toV2(f) {
   o.case_diameters_mm = (f.case_diameters_mm || []).map(Number).filter((n) => n >= 10 && n <= 70);
   o.case_unspecified = !!f.case_unspecified;
   o.incomplete = !!f.incomplete;
-  o.price_min_uzs = f.price_min_uzs != null ? f.price_min_uzs : (f.pmin ? Math.round(f.pmin) : null);
-  o.price_max_uzs = f.price_max_uzs != null ? f.price_max_uzs : (f.pmax ? Math.round(f.pmax) : null);
-  if (["all", "boutique", "transit", "order", "out"].includes(f.availability)) o.availability = f.availability;
-  else if (f.stock === "in") o.availability = "boutique";
-  else if (f.stock === "out") o.availability = "out";
-  else if (f.stock === "transit") o.availability = "transit";
-  else if (f.stock === "order") o.availability = "order";
-  else if (f.stock === "all") o.availability = "all";
-  o.availSet = f.availSet !== undefined ? !!f.availSet : f.stockSet !== undefined ? !!f.stockSet : (f.availability !== undefined || f.stock !== undefined);
+  o.price_min_uzs = f.price_min_uzs != null ? f.price_min_uzs : null;
+  o.price_max_uzs = f.price_max_uzs != null ? f.price_max_uzs : null;
+  if (AVAILS.includes(f.availability)) o.availability = f.availability;
+  o.availSet = f.availSet !== undefined ? !!f.availSet : f.availability !== undefined;
   if (["with_stones", "without_stones", "unspecified"].includes(f.stone_presence)) o.stone_presence = f.stone_presence;
-  else if (f.noStones) o.stone_presence = "without_stones";
   o.collections = (f.collections || []).map((c) => (c && typeof c === "object" ? { brand: c.brand, collection: c.collection }
     : (o.brands.length === 1 ? { brand: o.brands[0], collection: String(c) } : null))).filter(Boolean);
   return o;
@@ -1732,12 +1606,13 @@ function filtersFromV2(params) {
   o.sizes = params.getAll("size").filter((s) => SZ_RE.test(s));
   o.case_diameters_mm = params.getAll("case").map(Number).filter((n) => n >= 10 && n <= 70);
   o.case_unspecified = params.get("casex") === "1";
-  o.availSet = ["all", "boutique", "transit", "order", "out"].includes(params.get("avail"));
+  o.availSet = AVAILS.includes(params.get("avail"));
   o.availability = o.availSet ? params.get("avail") : defaultAvail(params.get("q"));
   o.stone_presence = ["with_stones", "without_stones", "unspecified"].includes(params.get("stonep")) ? params.get("stonep") : null;
   o.q = params.get("q") || "";
   const num = (v) => { const n = Number(String(v || "").replace(/[^\d]/g, "")); return Number.isFinite(n) && n > 0 ? Math.round(n) : null; };
   o.price_min_uzs = num(params.get("pmin")); o.price_max_uzs = num(params.get("pmax"));
+  if (o.price_min_uzs && o.price_max_uzs && o.price_min_uzs > o.price_max_uzs) { const t = o.price_min_uzs; o.price_min_uzs = o.price_max_uzs; o.price_max_uzs = t; }
   o.incomplete = params.get("incomplete") === "1";
   o.sort = SORTS.some(([k]) => k === params.get("sort")) ? params.get("sort") : "newest";
   return o;
@@ -1769,12 +1644,12 @@ async function v2List(o, offset, limit) {
   const rows = d.rows || [];
   const ids = rows.map((r) => r.model_id);
   const pref = {}; for (const r of rows) pref[r.model_id] = r.preferred_variant_id || null;
-  let disp = [];
-  if (ids.length) {
-    const h = await call("list", { ids, limit: ids.length, sort: "reference" });
-    const by = new Map((h.rows || []).map((m) => [m.model_id, m]));
-    disp = ids.map((i) => by.get(i)).filter(Boolean);
-  }
+  const by = new Map();
+  const batches = [];
+  for (let i = 0; i < ids.length; i += CARD_IDS_MAX) batches.push(ids.slice(i, i + CARD_IDS_MAX));
+  const answers = await Promise.all(batches.map((part) => call("list", { ids: part, limit: part.length, sort: "reference" })));
+  for (const h of answers) for (const m of h.rows || []) by.set(m.model_id, m);
+  const disp = ids.map((i) => by.get(i)).filter(Boolean);
   return { rows: disp, ids, total: d.total || 0, pref };
 }
 function activeFilterCountV2(o) {
@@ -1856,7 +1731,7 @@ function v2Toggle(o, key, value) {
   o[key] = arr.includes(value) ? arr.filter((x) => x !== value) : [...arr, value];
 }
 
-function openSheetV2(f) { S.sheet = toV2(f); S.sheetV2 = true; S.sheetF = null; S.sheetTotal = null; S.sheetSeq = (S.sheetSeq || 0); layerOpened(); fetchFacets(); renderSheetV2(); }
+function openSheetV2(f) { S.sheet = toV2(f); S.sheetF = null; S.sheetTotal = null; S.sheetSeq = (S.sheetSeq || 0); layerOpened(); fetchFacets(); renderSheetV2(); }
 async function fetchFacets() {
   if (!S.sheet) return;
   const token = ++S.sheetSeq;
@@ -2176,11 +2051,26 @@ let kitDlgCurrent = null;
 let kitDlgCount = 0;
 function kitDlgOpen() { return !!kitDlgCurrent; }
 
+function kitDlgRefocus(node, id) {
+  if (!node || typeof node.focus !== 'function') return;
+  if (node.isConnected) { node.focus(); return; }
+  const same = id ? document.getElementById(id) : null;
+  if (same && typeof same.focus === 'function') {
+    same.focus();
+    if (document.activeElement === same) return;
+  }
+  const main = document.querySelector('main, [role="main"]');
+  if (!main || main.closest('[inert]')) return;
+  if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+  main.focus({ preventScroll: true });
+}
+
 function kitDialog(opts) {
   const o = opts || {};
   const ru = o.lang === 'ru';
   let returnTo = document.activeElement;
-  if (kitDlgCurrent) { returnTo = kitDlgCurrent.returnTo; kitDlgCurrent.close(false, 'page'); }
+  let returnId = returnTo && returnTo.id ? returnTo.id : '';
+  if (kitDlgCurrent) { returnTo = kitDlgCurrent.returnTo; returnId = kitDlgCurrent.returnId; kitDlgCurrent.close(false, 'page'); }
   const wrap = document.createElement('div');
   wrap.className = 'kit-dlg-wrap';
   const scrim = document.createElement('div');
@@ -2260,9 +2150,17 @@ function kitDialog(opts) {
     }
     if (kitDlgCurrent === me) kitDlgCurrent = null;
     if (typeof o.onClose === 'function') { try { o.onClose(reason || 'page'); } catch (err) { console.error('kitDialog: onClose failed', err); } }
-    if (refocus && returnTo && returnTo.isConnected && typeof returnTo.focus === 'function') returnTo.focus();
+    if (refocus) {
+      kitDlgRefocus(returnTo, returnId);
+      setTimeout(() => {
+        if (kitDlgCurrent) return;
+        const at = document.activeElement;
+        if (at && at !== document.body && at.isConnected) return;
+        if (returnTo && !returnTo.isConnected) kitDlgRefocus(returnTo, returnId);
+      }, 0);
+    }
   }
-  const me = { returnTo: returnTo, close: close };
+  const me = { returnTo: returnTo, returnId: returnId, close: close };
   kitDlgCurrent = me;
   document.body.appendChild(wrap);
   hideRest();
@@ -2348,6 +2246,7 @@ const KIT_UNDO_TEXT = {
   ru: { undo: 'Отменить', done: 'Отменено.', failed: 'Не удалось отменить.', s: ' с' }
 };
 const KIT_UNDO_SAID_MS = { done: 3000, failed: 6000 };
+const KIT_UNDO_SAY_MS = 100;
 let kitUndoCur = null;
 let kitUndoHooked = false;
 
@@ -2358,7 +2257,7 @@ function kitUndoLift() {
     const s = getComputedStyle(n);
     if (s.position !== 'fixed' && s.position !== 'sticky') continue;
     if (s.display === 'none' || s.visibility === 'hidden') continue;
-    if (n.closest('.kit-undo, .kit-dlg-wrap, .kit-shell-menu, .panel-wrap, .modal-wrap, .toast')) continue;
+    if (n.closest('.kit-undo, .kit-dlg-wrap, .kit-shell-menu, .modal-wrap, .toast')) continue;
     const r = n.getBoundingClientRect();
     if (!r.width || !r.height || r.bottom < vh - 2 || r.top < vh / 2) continue;
     lift = Math.max(lift, vh - r.top);
@@ -2382,7 +2281,8 @@ function kitUndo(opts) {
   bar.lang = o.lang === 'ru' ? 'ru' : 'en';
   const rule = el('div', 'kit-undo-rule');
   rule.setAttribute('aria-hidden', 'true');
-  const msg = el('div', 'kit-undo-text', o.text === undefined || o.text === null ? '' : String(o.text));
+  const text = o.text === undefined || o.text === null ? '' : String(o.text);
+  const msg = el('div', 'kit-undo-text');
   const secs = el('span', 'kit-undo-secs');
   secs.setAttribute('aria-hidden', 'true');
   const btn = el('button', 'kit-undo-btn', t.undo);
@@ -2393,15 +2293,18 @@ function kitUndo(opts) {
   bar.appendChild(btn);
 
   const end = Date.now() + total * 1000;
-  let state = 'running', ticker = null, hideT = null;
+  let state = 'running', ticker = null, hideT = null, sayT = null, lifted = -1;
   const me = { el: bar, clear: clear };
   function place() {
     const lift = kitUndoLift();
+    if (lift === lifted) return;
+    lifted = lift;
     bar.style.bottom = lift ? (lift + 8) + 'px' : '';
   }
   function tick() {
     const left = end - Date.now();
     if (left <= 0) { clear(); return; }
+    place();
     const s = Math.ceil(left / 1000) + t.s;
     if (secs.textContent !== s) secs.textContent = s;
     rule.style.transform = 'scaleX(' + Math.max(0, Math.min(1, left / (total * 1000))).toFixed(4) + ')';
@@ -2414,7 +2317,15 @@ function kitUndo(opts) {
     if (kitUndoCur !== me || state !== 'undoing') return;
     state = 'said';
     bar.classList.add('kit-undo-said');
+    const held = document.activeElement === btn;
     for (const n of [rule, secs, btn]) if (n.parentNode) n.parentNode.removeChild(n);
+    if (held) {
+      const main = document.querySelector('main, [role="main"]');
+      if (main && !main.closest('[inert]')) {
+        if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+        main.focus({ preventScroll: true });
+      }
+    }
     msg.textContent = text;
     hideT = setTimeout(clear, ms);
   }
@@ -2423,6 +2334,7 @@ function kitUndo(opts) {
     state = 'gone';
     stop();
     if (hideT) clearTimeout(hideT);
+    if (sayT) clearTimeout(sayT);
     window.removeEventListener('resize', place);
     if (bar.parentNode) bar.parentNode.removeChild(bar);
     if (kitUndoCur === me) kitUndoCur = null;
@@ -2441,8 +2353,8 @@ function kitUndo(opts) {
 
   kitUndoCur = me;
   document.body.appendChild(bar);
+  sayT = setTimeout(() => { sayT = null; if (state === 'running' || state === 'undoing') msg.textContent = text; }, KIT_UNDO_SAY_MS);
   tick();
-  place();
   window.addEventListener('resize', place);
   ticker = setInterval(tick, 200);
   return me;
@@ -2706,7 +2618,7 @@ function kitHeader(opts) {
   const full = o.tool ? kitToolName(o.tool, lang, true) : kitShellPick(o.title, lang);
   const short = o.tool ? kitToolName(o.tool, lang) : full;
   const title = part(kitShellEl(mode === 'normal' && o.titleHref ? 'a' : 'span', 'kit-tool'), 'title');
-  if (mode === 'normal' && o.titleHref) title.setAttribute('href', o.titleHref);
+  if (mode === 'normal' && o.titleHref) kitShellLink(title, o.titleHref, o.beforeLeave);
   title.appendChild(kitShellEl('span', 'kit-tool-full', full));
   title.appendChild(kitShellEl('span', 'kit-tool-short', short));
   title.title = full;
@@ -3597,6 +3509,7 @@ function clientBand() {
 }
 
 function layerOpened() {
+  kitUndoClear();
   if (S.layerPushed) return;
   try { history.pushState({ catLayer: 1, ...clientMark() }, "", location.href); S.layerPushed = true; } catch (e) { }
 }
@@ -3608,6 +3521,7 @@ function layerClosed(navHash) {
   } else if (navHash) go(navHash);
 }
 function closeAllLayers() {
+  sheetDrop(S.selSheet);
   S.sheet = null; S.report = null; S.selSheet = null;
   const l = $("#layer"); if (l) l.innerHTML = "";
   const pr = $("#print"); if (pr) pr.innerHTML = "";
@@ -3781,15 +3695,15 @@ Object.assign(RU, {
   "Removed from the selection.": "Убрано из подборки.",
   "The selection is full ({n} pieces). Take one out first.": "Подборка заполнена ({n}). Сначала уберите одно изделие.",
   "The selection is empty.": "Подборка пуста.",
-  "Tick pieces on the cards or on a model page, and they gather here: to show side by side, to print or save as a PDF, or to send as a message.":
-    "Отмечайте изделия на карточках или на странице модели — они соберутся здесь: показать рядом, распечатать или сохранить в PDF, отправить сообщением.",
+  "Tick pieces on the cards or on a model page, and they gather here: to show side by side, to share as a PDF, or to send as a message.":
+    "Отмечайте изделия на карточках или на странице модели — они соберутся здесь: показать рядом, поделиться в PDF, отправить сообщением.",
   "Browse the catalogue": "Открыть каталог",
   "Total": "Итого",
   "Total, from": "Итого, от",
   "Remove": "Убрать",
   "Clear the selection": "Очистить подборку",
   "Selection cleared.": "Подборка очищена.",
-  "PDF or print": "PDF или печать",
+  "PDF for the client": "PDF для клиента",
   "Copy as a message": "Скопировать сообщением",
   "Copy the link": "Скопировать ссылку",
   "Copied. Paste it into Telegram or WhatsApp.": "Скопировано. Вставьте в Telegram или WhatsApp.",
@@ -3805,7 +3719,6 @@ Object.assign(RU, {
   "Delardi client": "Клиент Delardi",
   "Left empty, the sheet says “{d}”.": "Если оставить пустым, на листе будет «{d}».",
   "Show prices": "Показывать цены",
-  "Print or save as PDF": "Печать или сохранить в PDF",
   "Discount, %": "Скидка, %",
   "none": "нет",
   "Discount": "Скидка",
@@ -3817,8 +3730,13 @@ Object.assign(RU, {
   "Prices and the discount are indicative only and are confirmed at the boutique.": "Цены и скидка указаны ориентировочно и подтверждаются в бутике.",
   "Prices are indicative only and are confirmed at the boutique.": "Цены указаны ориентировочно и подтверждаются в бутике.",
   "Preparing…": "Готовим…",
-  "In the print window choose “Save as PDF”. On an iPad: Print, then spread two fingers on the preview and share it.":
-    "В окне печати выберите «Сохранить как PDF». На iPad: «Напечатать», затем раздвиньте предпросмотр двумя пальцами и отправьте.",
+  "Share PDF": "Поделиться PDF",
+  "Save PDF": "Сохранить PDF",
+  "Print": "Печать",
+  "The PDF can be sent straight to Telegram or saved to Files.": "PDF можно сразу отправить в Telegram или сохранить в „Файлы“.",
+  "The PDF is saved to your downloads.": "PDF сохранится в загрузках.",
+  "Could not prepare the PDF.": "Не удалось подготовить PDF.",
+  "Sharing did not work here. The PDF is saved to your downloads.": "Поделиться не удалось. PDF сохранён в загрузках.",
   "A selection for you": "Подборка для вас",
   "Prepared by {who}": "Подготовил(а): {who}",
   "Prices in UZS, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.":
@@ -3855,6 +3773,42 @@ function cartToggle(m, v) {
   return true;
 }
 
+function cartRedraw() {
+  if (S.locked) return;
+  const y = window.scrollY; render(); window.scrollTo(0, y);
+}
+function cartRemoveAt(i) {
+  const it = S.cart[i];
+  if (!it) return;
+  const k = discKey(it), disc = S.cartDisc[k];
+  delete S.cartDisc[k]; S.cart.splice(i, 1); cartSave();
+  kitUndo({ text: tr("Removed from the selection."), lang: LANG, undo: () => {
+    if (cartIndex(it.m, it.v) < 0) {
+      if (S.cart.length >= CART_MAX) throw new Error(tr("The selection is full ({n} pieces). Take one out first.", { n: CART_MAX }));
+      S.cart.splice(Math.min(i, S.cart.length), 0, { m: it.m, v: it.v || null });
+      if (disc) S.cartDisc[k] = disc;
+      cartSave();
+    }
+    cartRedraw();
+  } });
+  render();
+}
+function cartClear() {
+  const was = S.cart.map((x) => ({ m: x.m, v: x.v || null })), disc = Object.assign({}, S.cartDisc);
+  S.cart = []; S.cartDisc = {}; cartSave();
+  kitUndo({ text: tr("Selection cleared."), lang: LANG, undo: () => {
+    const since = S.cart.filter((x) => !was.some((o) => o.m === x.m && o.v === (x.v || null)));
+    for (const o of was) if (cartIndex(o.m, o.v) < 0 && disc[discKey(o)]) S.cartDisc[discKey(o)] = disc[discKey(o)];
+    for (const k of Object.keys(disc)) if (k.startsWith("link|") && !(k in S.cartDisc)) S.cartDisc[k] = disc[k];
+    const all = was.map((o) => ({ m: o.m, v: o.v })).concat(since);
+    for (const x of all.slice(CART_MAX)) delete S.cartDisc[discKey(x)];
+    S.cart = all.slice(0, CART_MAX);
+    cartSave();
+    cartRedraw();
+  } });
+  render();
+}
+
 function cartCardButton(m) {
   const on = cartHasModel(m.model_id);
   return el("button", {
@@ -3882,7 +3836,7 @@ function selectionEntry() {
   const n = S.cart.length;
   return el("a", { href: "#/selection", class: "entry-sel" }, [el("div", { class: "k", text: tr("Selection") }),
     el("div", { class: "n", text: n ? tr("{n} pieces", { n }) : tr("Nothing chosen yet") }),
-    el("div", { class: "c", text: tr("PDF or print") + " · " + tr("Copy as a message") })]);
+    el("div", { class: "c", text: tr("PDF for the client") + " · " + tr("Copy as a message") })]);
 }
 
 function linkItems(params) {
@@ -3981,18 +3935,18 @@ function renderSelection() {
     el("h1", { class: "page", text: shared ? tr("A colleague's selection") : tr("Your selection") })];
   if (!items.length) {
     return [...head, el("div", { class: "empty sel-empty" }, [el("div", { class: "serif", text: tr("The selection is empty.") }),
-      el("div", { text: tr("Tick pieces on the cards or on a model page, and they gather here: to show side by side, to print or save as a PDF, or to send as a message.") }),
-      el("p", {}, [el("a", { class: "btn primary", href: listHash({ stock: "in" }), text: tr("Browse the catalogue") })])])];
+      el("div", { text: tr("Tick pieces on the cards or on a model page, and they gather here: to show side by side, to share as a PDF, or to send as a message.") }),
+      el("p", {}, [el("a", { class: "btn primary", href: listHash({ availability: "boutique" }), text: tr("Browse the catalogue") })])])];
   }
   loadSelection(items);
   const lines = items.map(selLine);
   const ready = lines.every((L) => !L.loading);
   const showPrices = !S.hide;
   const tot = selTotal(lines);
-  const row = (L, i) => {
+  const row = (L) => {
     if (L.loading) return el("div", { class: "sel-row" }, [el("div", { class: "skel" })]);
     const remove = shared ? null : el("button", { class: "btn sm sel-remove", type: "button", "aria-label": tr("Remove") + (L.title ? ": " + L.title : ""),
-      onclick: () => { delete S.cartDisc[discKey(L.it)]; S.cart.splice(i, 1); cartSave(); toast(tr("Removed from the selection.")); render(); } }, [tr("Remove")]);
+      onclick: () => cartRemoveAt(cartIndex(L.it.m, L.it.v)) }, [tr("Remove")]);
     if (L.error) return el("div", { class: "sel-row gone" }, [el("div", { class: "sel-ph" }, [el("img", { src: mono(), alt: "" })]),
       el("div", { class: "sel-main" }, [el("div", { class: "ref", text: tr("Ref.") + " " + (L.it.v || L.it.m) }), el("div", { class: "sel-note", text: L.error })]),
       el("div", { class: "sel-side" }, [L.again ? el("button", { class: "btn sm sel-again", type: "button", onclick: selRetry }, [tr("Try again")]) : null, remove])]);
@@ -4034,16 +3988,17 @@ function renderSelection() {
   ]);
   const act = (label, icon, onclick, cls) => el("button", { class: "btn " + (cls || ""), type: "button", disabled: ready ? null : "disabled", onclick }, [icon ? svg(icon) : null, label]);
   const actions = el("div", { class: "sel-actions" }, [
-    act(tr("PDF or print"), ["M7 8V4h10v4", "M7 17H5v-7h14v7h-2", "M8 14h8v6H8z"], () => openSheetOptions(lines), "primary"),
+    act(tr("PDF for the client"), ["M7 8V4h10v4", "M7 17H5v-7h14v7h-2", "M8 14h8v6H8z"], () => openSheetOptions(lines), "primary"),
     act(tr("Copy as a message"), ["M4 5h16v11H9l-5 4z"], () => copyText(selMessage(lines, showPrices), tr("Copied. Paste it into Telegram or WhatsApp."))),
     act(tr("Copy the link"), ["M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1", "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
       () => copyText(location.href.split("#")[0] + selectionHash(items), tr("Link copied. It opens for anyone with a catalogue passcode."))),
     S.client ? null : el("button", { class: "btn", type: "button", onclick: () => setClient(true) }, [svg(["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"]), tr("Show to a client")]),
     el("span", { class: "spacer" }),
     shared ? el("button", { class: "btn", type: "button", onclick: () => {
+        kitUndoClear();
         S.cart = items.map((x) => ({ m: x.m, v: x.v })); S.cartDisc = {}; cartSave(); go("#/selection");
       } }, [tr("Keep as my selection")])
-      : el("button", { class: "linkbtn", type: "button", onclick: () => { S.cart = []; S.cartDisc = {}; cartSave(); toast(tr("Selection cleared.")); render(); } }, [tr("Clear the selection")]),
+      : el("button", { class: "linkbtn", type: "button", onclick: cartClear }, [tr("Clear the selection")]),
   ]);
   const note = shared ? el("p", { class: "page-sub" }, [tr("This list came by link. Yours is untouched."), " ", el("a", { href: "#/selection", text: tr("Back to my selection") })]) : null;
   return [...head, note, actions, el("div", { class: "sel-list", id: "sel-list" }, lines.map(row)), total];
@@ -4099,27 +4054,107 @@ async function copyText(text, done) {
 }
 
 function openSheetOptions(lines) {
-  S.selSheet = { who: "", prices: !S.hide, lines, busy: false };
+  kitUndoClear();
+  S.selSheet = { who: "", prices: !S.hide, lines, busy: false, file: null, pdfText: null, pdfPages: 0, pdfPhotos: 0, failed: false, job: null, timer: null, pics: new Map(), urls: [] };
+  try { S.selSheet.share = sheetCanShare(new File([""], "Delardi_Selection.pdf", { type: "application/pdf" })); } catch (e) { S.selSheet.share = false; }
   layerOpened();
   renderSheetOptions();
+  sheetPrepare(S.selSheet);
 }
-function closeSheetOptions() { S.selSheet = null; $("#layer").innerHTML = ""; $("#print").innerHTML = ""; layerClosed(); }
+function closeSheetOptions() { sheetDrop(S.selSheet); S.selSheet = null; $("#layer").innerHTML = ""; $("#print").innerHTML = ""; layerClosed(); }
+function sheetCanShare(file) {
+  try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { return false; }
+}
+function sheetFileName(who) {
+  const d = new Date(), two = (n) => String(n).padStart(2, "0");
+  const safe = [...String(who || "").trim().replace(/\s+/g, "_").replace(/[^\p{L}\p{N}_-]/gu, "")].slice(0, 40).join("");
+  return "Delardi_Selection_" + (safe ? safe + "_" : "") + two(d.getDate()) + "." + two(d.getMonth() + 1) + "." + d.getFullYear() + ".pdf";
+}
+function sheetStale(o) {
+  if (o.job) o.job.abort();
+  o.job = null; o.file = null; o.pdfText = null; o.failed = false;
+  clearTimeout(o.timer);
+  sheetButton(o);
+}
+function sheetPrepare(o) {
+  sheetStale(o);
+  const job = o.job = new AbortController();
+  const who = o.who.trim();
+  pdfSheet(o.lines, { who, prices: o.prices }, { signal: job.signal, pics: o.pics }).then((made) => {
+    if (S.selSheet !== o || o.job !== job) return;
+    o.file = new File([made.blob], sheetFileName(who), { type: "application/pdf" });
+    o.pdfText = made.text; o.pdfPages = made.pages; o.pdfPhotos = made.photos;
+    o.share = sheetCanShare(o.file);
+    sheetButton(o);
+  }).catch(() => {
+    if (S.selSheet !== o || o.job !== job) return;
+    o.failed = true; sheetButton(o);
+    toast(tr("Could not prepare the PDF."));
+  });
+}
+function sheetButton(o) {
+  const btn = $("#sheet-go"), hint = $("#sheet-hint");
+  if (!btn || S.selSheet !== o) return;
+  btn.disabled = !o.file && !o.failed;
+  btn.setAttribute("aria-busy", !o.file && !o.failed ? "true" : "false");
+  btn.textContent = o.failed ? tr("Try again") : !o.file ? tr("Preparing…") : tr(o.share ? "Share PDF" : "Save PDF");
+  if (hint) hint.textContent = tr(o.share ? "The PDF can be sent straight to Telegram or saved to Files." : "The PDF is saved to your downloads.");
+}
+function sheetSave(o) {
+  const url = URL.createObjectURL(o.file);
+  o.urls.push(url);
+  const a = el("a", { href: url, download: o.file.name, class: "sr-only" });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => { URL.revokeObjectURL(url); o.urls = o.urls.filter((u) => u !== url); }, 60000);
+}
+function sheetHand(o) {
+  if (o.failed) { sheetPrepare(o); return; }
+  if (!o.file) return;
+  if (!o.share) { sheetSave(o); return; }
+  if (o.sharing) return;
+  const file = o.file;
+  let asked;
+  o.sharing = true;
+  try { asked = navigator.share({ files: [file], title: "Delardi · " + tr("A selection for you") }); } catch (e) { asked = Promise.reject(e); }
+  Promise.resolve(asked).then(() => { o.sharing = false; }, (e) => {
+    o.sharing = false;
+    if (e && (e.name === "AbortError" || e.name === "InvalidStateError")) return;
+    if (S.selSheet !== o || o.file !== file) return;
+    sheetSave(o);
+    toast(tr("Sharing did not work here. The PDF is saved to your downloads."));
+  });
+}
+function sheetDrop(o) {
+  if (!o) return;
+  if (o.job) o.job.abort();
+  o.job = null; o.file = null;
+  clearTimeout(o.timer);
+  for (const u of o.urls) URL.revokeObjectURL(u);
+  o.urls = [];
+  for (const pic of o.pics.values()) if (pic && pic.close) pic.close();
+  o.pics.clear();
+}
 function renderSheetOptions() {
   const o = S.selSheet; const layer = $("#layer");
   layer.innerHTML = "";
   if (!o) return;
-  const who = el("input", { type: "text", id: "sheet-who", maxlength: "80", autocomplete: "off", value: o.who, placeholder: tr("Client's name (optional, not kept)"), oninput: (e) => { o.who = e.target.value; } });
+  const who = el("input", { type: "text", id: "sheet-who", maxlength: "80", autocomplete: "off", value: o.who, placeholder: tr("Client's name (optional, not kept)"), oninput: (e) => {
+    const was = o.who.trim(); o.who = e.target.value;
+    if (o.who.trim() === was) return;
+    sheetStale(o); o.timer = setTimeout(() => sheetPrepare(o), 400);
+  } });
+  const desk = !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
   const panel = el("div", { class: "sheet sel-sheet", role: "dialog", "aria-modal": "true", "aria-label": tr("The sheet") }, [
     el("header", {}, [el("h2", { text: tr("The sheet") }), el("button", { class: "btn", type: "button", onclick: closeSheetOptions, text: tr("Close") })]),
     el("div", { class: "scroll" }, [
       el("div", { class: "grp" }, [el("label", { class: "lbl", for: "sheet-who", text: tr("Prepared for") }), who,
         el("p", { class: "sel-hint", id: "sheet-who-hint", text: tr("Left empty, the sheet says “{d}”.", { d: tr("Delardi client") }) })]),
-      el("div", { class: "grp" }, [el("label", { class: "check" }, [el("input", { type: "checkbox", id: "sheet-prices", checked: o.prices ? "checked" : null, onchange: (e) => { o.prices = e.target.checked; } }), tr("Show prices")])]),
-      el("p", { class: "sel-hint", text: tr("In the print window choose “Save as PDF”. On an iPad: Print, then spread two fingers on the preview and share it.") }),
+      el("div", { class: "grp" }, [el("label", { class: "check" }, [el("input", { type: "checkbox", id: "sheet-prices", checked: o.prices ? "checked" : null, onchange: (e) => { o.prices = e.target.checked; sheetPrepare(o); } }), tr("Show prices")])]),
+      el("p", { class: "sel-hint", id: "sheet-hint", "aria-live": "polite" }),
     ]),
     el("footer", {}, [
       el("button", { class: "btn", type: "button", onclick: closeSheetOptions, text: tr("Cancel") }),
-      el("button", { class: "btn primary", id: "sheet-go", type: "button", onclick: async (e) => {
+      desk ? el("button", { class: "btn", id: "sheet-print", type: "button", onclick: async (e) => {
         const btn = e.currentTarget; if (btn.disabled) return;
         const held = [...document.querySelectorAll(".sel-sheet input")];
         held.forEach((i) => { i.disabled = true; });
@@ -4127,12 +4162,14 @@ function renderSheetOptions() {
         buildPrintSheet(o.lines, { who: o.who.trim(), prices: o.prices });
         await sheetPictures();
         held.forEach((i) => { i.disabled = false; });
-        btn.disabled = false; btn.textContent = tr("Print or save as PDF");
+        btn.disabled = false; btn.textContent = tr("Print");
         if (S.selSheet === o) window.print();
-      }, text: tr("Print or save as PDF") }),
+      }, text: tr("Print") }) : null,
+      el("button", { class: "btn primary", id: "sheet-go", type: "button", disabled: "disabled", onclick: () => sheetHand(o), text: tr("Preparing…") }),
     ]),
   ]);
   layer.append(el("div", { class: "sheet-scrim", onclick: closeSheetOptions }), panel);
+  sheetButton(o);
   setTimeout(() => who.focus(), 60);
 }
 function sheetPictures(limit = 6000) {
@@ -4203,6 +4240,301 @@ function buildPrintSheet(lines, opts) {
   ].filter(Boolean));
 }
 S.cart = cartLoad();
+
+const PDF_PT = { w: 595, h: 842 };
+const PDF_PX = { w: 1240, h: 1754 };
+const PDF_INK = "#001A4A", PDF_SLATE = "#5B6478", PDF_MIST = "#D3DCE9", PDF_CARD = "#EEF1F7";
+
+const PDF_OWN = {};
+function pdfOwn(src) {
+  if (!src) return Promise.resolve(null);
+  return PDF_OWN[src] || (PDF_OWN[src] = new Promise((done) => {
+    const img = new Image();
+    img.onload = () => done(img.naturalWidth ? img : null);
+    img.onerror = () => done(null);
+    img.src = src;
+  }).then((img) => { if (!img) delete PDF_OWN[src]; return img; }));
+}
+async function pdfPhoto(url, signal) {
+  const res = await fetch(url, { mode: "cors", credentials: "omit", cache: "no-store", signal });
+  if (!res.ok) return null;
+  const blob = await res.blob();
+  if (typeof createImageBitmap === "function") { try { return await createImageBitmap(blob); } catch (e) { } }
+  const data = await new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => done(null); r.readAsDataURL(blob); });
+  if (!data) return null;
+  return new Promise((done) => { const img = new Image(); img.onload = () => done(img.naturalWidth ? img : null); img.onerror = () => done(null); img.src = data; });
+}
+async function pdfPhotos(urls, pics, signal, limit = 6000) {
+  const need = [...new Set(urls)].filter((u) => !pics.has(u));
+  if (!need.length) return;
+  const ac = new AbortController(), stop = () => ac.abort();
+  if (signal) signal.addEventListener("abort", stop, { once: true });
+  const timer = setTimeout(stop, limit);
+  await Promise.all(need.map(async (u) => {
+    let pic = null, known = true;
+    try { pic = await pdfPhoto(u, ac.signal); } catch (e) { pic = null; known = false; }
+    if (signal && signal.aborted) { if (pic && pic.close) pic.close(); return; }
+    if (known) pics.set(u, pic);
+  }));
+  clearTimeout(timer);
+  if (signal) signal.removeEventListener("abort", stop);
+}
+
+function pdfLayout(c, good, opts, art) {
+  const css = getComputedStyle(document.documentElement);
+  const SANS = css.getPropertyValue("--sans").trim() || "Arial, sans-serif", SERIF = css.getPropertyValue("--serif").trim() || "Georgia, serif";
+  const sans = (size, weight) => (weight || 400) + " " + size + "px " + SANS;
+  const serif = (size) => "400 " + size + "px " + SERIF;
+  const X0 = 40, X1 = 555, W = X1 - X0, TOP = 36, BOTTOM = 806, BOX = 78;
+  const said = [];
+  const say = (s) => { said.push(s); return s; };
+  const scale = (ctx) => ctx.setTransform(PDF_PX.w / PDF_PT.w, 0, 0, PDF_PX.h / PDF_PT.h, 0, 0);
+  const spaced = (ctx, sp) => { if ("letterSpacing" in ctx) ctx.letterSpacing = (sp || 0) + "px"; };
+  scale(c);
+  const width = (s, font, sp) => { c.font = font; spaced(c, sp); const w = c.measureText(s).width; spaced(c, 0); return w; };
+  const fit = (s, font, max, sp) => {
+    s = String(s);
+    if (width(s, font, sp) <= max) return s;
+    let lo = 0, hi = s.length;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (width(s.slice(0, mid).trimEnd() + "…", font, sp) <= max) lo = mid; else hi = mid - 1; }
+    return s.slice(0, lo).trimEnd() + "…";
+  };
+  const wrap = (s, font, max, rows) => {
+    const words = String(s).split(/\s+/).filter(Boolean), out = [];
+    let cur = "";
+    for (let i = 0; i < words.length; i++) {
+      const t = cur ? cur + " " + words[i] : words[i];
+      if (!cur || width(t, font) <= max) { cur = t; continue; }
+      if (out.length === rows - 1) { cur = cur + " " + words.slice(i).join(" "); break; }
+      out.push(cur); cur = words[i];
+    }
+    if (cur) out.push(cur);
+    return out.map((l) => fit(l, font, max));
+  };
+  const T = (ctx, s, x, y, font, color, align, sp) => { ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align || "left"; spaced(ctx, sp); ctx.fillText(s, x, y); spaced(ctx, 0); };
+  const base = (top, lh, size) => top + lh / 2 + size * 0.35;
+  const rule = (ctx, y, h, color) => { ctx.fillStyle = color; ctx.fillRect(X0, y, W, h); };
+  const blocks = [];
+
+  const where = [BOUTIQUE.name, BOUTIQUE.address[LANG === "ru" ? 1 : 0], BOUTIQUE.web + " · Telegram " + BOUTIQUE.telegram].map((s) => say(fit(s, sans(8.5, 600), 260)));
+  if (!art.mark) say("DELARDI");
+  blocks.push({ h: 45.2, draw: (ctx, y) => {
+    if (art.mark) { const mw = Math.min(240, 34 * art.mark.naturalWidth / art.mark.naturalHeight); ctx.drawImage(art.mark, X0, y, mw, mw * art.mark.naturalHeight / art.mark.naturalWidth); }
+    else T(ctx, "DELARDI", X0, y + 26, serif(24), PDF_INK, "left", 3);
+    where.forEach((s, i) => T(ctx, s, X1, base(y - 2 + i * 12.75, 12.75, 8.5), sans(8.5, i ? 400 : 600), i ? PDF_SLATE : PDF_INK, "right", i ? 0 : 0.3));
+    rule(ctx, y + 44, 1.2, PDF_INK);
+  } });
+
+  const title = say(fit(tr("A selection for you"), serif(20), W * 0.6)), date = say(today());
+  const dateW = width(date, sans(9.5));
+  const who = say(fit(tr("Prepared for") + ": " + (opts.who || tr("Delardi client")), sans(9.5), Math.max(90, W - width(title, serif(20)) - 20 - dateW - 14)));
+  blocks.push({ h: 48, draw: (ctx, y) => {
+    T(ctx, title, X0, base(y + 16, 24, 20), serif(20), PDF_INK);
+    T(ctx, date, X1, base(y + 16, 24, 9.5) + 2, sans(9.5), PDF_SLATE, "right");
+    T(ctx, who, X1 - dateW - 14, base(y + 16, 24, 9.5) + 2, sans(9.5), PDF_INK, "right");
+  } });
+
+  let photos = 0;
+  good.forEach((L, i) => {
+    const no = say(String(i + 1));
+    const d = opts.prices ? discOf(L) : 0;
+    const SIDE = 215;
+    const whole = opts.prices ? (d ? selNetPrice(L) : selPrice(L, true)) : "", cut = whole.indexOf(" (");
+    const price = !opts.prices ? [] : cut > 0 && width(whole, sans(11.5, 600)) > SIDE ? [whole.slice(0, cut), whole.slice(cut + 1)].map((s) => fit(s, sans(11.5, 600), SIDE)) : wrap(whole, sans(11.5, 600), SIDE, 2);
+    if (price.length) say(price.join(" "));
+    const pct = d ? say("−" + pctText(d)) : null, pctW = d ? width(" " + pct, sans(9, 600)) : 0;
+    const was = d ? say(fit(selPrice(L, true), sans(9), SIDE - pctW)) : null, wasW = d ? width(was, sans(9)) : 0;
+    const sideW = Math.max(width(no, sans(8.5)), ...price.map((s) => width(s, sans(11.5, 600))), wasW + pctW);
+    const x = X0 + BOX + 14, mw = X1 - x - sideW - 14;
+    const rows = [];
+    const para = (ls, font, color, lh, size, sp) => { if (!ls.length) return; say(ls.join(" ")); for (const s of ls) rows.push({ s, font, color, lh, size, sp }); };
+    para([fit(String(L.brand || "").toUpperCase(), sans(8, 600), mw, 1)], sans(8, 600), PDF_SLATE, 11.5, 8, 1);
+    para(wrap(L.title || "", serif(13.5), mw, 2), serif(13.5), PDF_INK, 17, 13.5);
+    if (L.kind) para([fit(L.kind, sans(9.5), mw)], sans(9.5), PDF_SLATE, 13.8, 9.5);
+    para(wrap([L.material, L.stones, L.size ? L.sizeLabel + " " + L.size : null].filter(Boolean).join(" · "), sans(9.5), mw, 2), sans(9.5), PDF_INK, 13.8, 9.5);
+    const mark = L.state === "order" ? say(tr("To order").toUpperCase()) : null, markW = mark ? width(mark, sans(7.5, 600), 0.3) + 10 : 0;
+    const ref = say(fit(tr("Ref.") + " " + L.ref, sans(8.5), mw - (mark ? markW + 8 : 0)));
+    const refW = width(ref, sans(8.5));
+    const th = rows.reduce((a, r) => a + r.lh, 0) + 13.5;
+    const H = Math.max(BOX, th) + 16;
+    const pic = art.pics.get(art.urlOf(L)) || null;
+    if (pic) photos++;
+    blocks.push({ h: H, draw: (ctx, y, plain) => {
+      const py = y + (H - BOX) / 2, shown = plain ? null : pic;
+      if (shown) {
+        const k = Math.min(BOX / shown.width, BOX / shown.height), pw = shown.width * k, ph = shown.height * k;
+        ctx.drawImage(shown, X0 + (BOX - pw) / 2, py + (BOX - ph) / 2, pw, ph);
+      } else {
+        ctx.fillStyle = PDF_CARD; ctx.fillRect(X0, py, BOX, BOX);
+        if (art.mono) { const mh = 26 * art.mono.naturalHeight / art.mono.naturalWidth; ctx.globalAlpha = 0.3; ctx.drawImage(art.mono, X0 + (BOX - 26) / 2, py + (BOX - mh) / 2, 26, mh); ctx.globalAlpha = 1; }
+      }
+      let ty = y + (H - th) / 2;
+      for (const r of rows) { T(ctx, r.s, x, base(ty, r.lh, r.size), r.font, r.color, "left", r.sp); ty += r.lh; }
+      T(ctx, ref, x, base(ty + 1, 12.5, 8.5), sans(8.5), PDF_SLATE);
+      if (mark) {
+        ctx.strokeStyle = PDF_INK; ctx.lineWidth = 0.6; ctx.strokeRect(x + refW + 8, ty + 1.5, markW, 11.5);
+        T(ctx, mark, x + refW + 13, base(ty + 1.5, 11.5, 7.5), sans(7.5, 600), PDF_INK, "left", 0.3);
+      }
+      T(ctx, no, X1, y + 8 + 8, sans(8.5), PDF_SLATE, "right");
+      price.forEach((s, j) => T(ctx, s, X1, y + H - 11 - (price.length - 1 - j) * 15, sans(11.5, 600), PDF_INK, "right"));
+      if (was) {
+        const wy = y + H - 12 - price.length * 15;
+        T(ctx, pct, X1, wy, sans(9, 600), PDF_INK, "right");
+        T(ctx, was, X1 - pctW, wy, sans(9), PDF_SLATE, "right");
+        ctx.fillStyle = PDF_SLATE; ctx.fillRect(X1 - pctW - wasW, wy - 3.2, wasW, 0.6);
+      }
+      rule(ctx, y + H - 0.6, 0.6, PDF_MIST);
+    } });
+  });
+
+  const tot = selTotal(good), disc = opts.prices && tot.off > 0;
+  const sums = [];
+  const sum = (label, value, pad, font, color) => sums.push({ label: say(label), value: say(value), pad, font, color });
+  if (opts.prices && tot.n && (tot.n > 1 || disc)) sum(tr(tot.from ? "Total, from" : "Total"), fmtAmt(tot.sum), 10, disc ? sans(11.5, 600) : serif(15), PDF_INK);
+  if (opts.prices && tot.n && disc) {
+    sum(tr("Discount"), "− " + fmtAmt(tot.off), 4, sans(11.5), PDF_SLATE);
+    sum(tr(tot.from ? "With the discount, from" : "With the discount"), fmtAmt(tot.net), 6, serif(15), PDF_INK);
+  }
+  if (sums.length) blocks.push({ h: sums.reduce((a, s) => a + s.pad + 17, 0), draw: (ctx, y) => {
+    for (const s of sums) {
+      y += s.pad;
+      T(ctx, s.value, X1, y + 13.5, s.font, s.color, "right");
+      T(ctx, s.label, X1 - width(s.value, s.font) - 12, y + 13.5, sans(10), s.color, "right");
+      y += 17;
+    }
+  } });
+
+  const brands = [...new Set(good.map((L) => L.brand))];
+  const marks = [];
+  let lx = 0, lrow = 0;
+  brands.forEach((b, i) => {
+    const img = art.logos[i];
+    const box = img ? logoBox(img.naturalWidth / img.naturalHeight) : { w: Math.min(W, width(b, serif(10))), h: 12 };
+    const name = fit(b, serif(10), Math.max(box.w, 30));
+    if (!img) say(name);
+    if (lx && lx + box.w > W) { lx = 0; lrow++; }
+    marks.push({ img, name, x: lx, row: lrow, w: box.w, h: box.h });
+    lx += box.w + 20;
+  });
+  const logosH = marks.length ? 10 + (lrow + 1) * 20 + lrow * 8 + 10 : 0;
+  const small = [];
+  const fine = (s, size, weight, color) => {
+    const ls = wrap(s, sans(size, weight), W, 3);
+    if (!ls.length) return;
+    say(ls.join(" "));
+    for (const l of ls) small.push({ s: l, size, font: sans(size, weight), color, lh: size * 1.45 });
+    small[small.length - 1].gap = 3;
+  };
+  if (S.session && S.session.name) fine(tr("Prepared by {who}", { who: S.session.name }), 9, 400, PDF_INK);
+  if (opts.prices) fine(tr(disc ? "Prices and the discount are indicative only and are confirmed at the boutique." : "Prices are indicative only and are confirmed at the boutique."), 9, 600, PDF_INK);
+  if (opts.prices) fine(tr("Prices in UZS, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.", { date: today() }), 8, 400, PDF_SLATE);
+  if (good.some((L) => L.state === "order")) fine(tr("Items marked To order are made to order and are not in the boutique."), 8, 600, PDF_INK);
+  const smallH = small.length ? 8 + small.reduce((a, l) => a + l.lh + (l.gap || 0), 0) : 0;
+  if (logosH || smallH) blocks.push({ h: 18 + logosH + smallH, draw: (ctx, y, plain) => {
+    y += 18;
+    if (logosH) {
+      rule(ctx, y, 0.6, PDF_MIST);
+      for (const m of marks) {
+        const top = y + 10 + m.row * 28;
+        if (m.img && !plain) ctx.drawImage(m.img, X0 + m.x, top + (20 - m.h) / 2, m.w, m.h);
+        else T(ctx, m.name, X0 + m.x, base(top, 20, 10), serif(10), PDF_INK);
+      }
+      y += logosH;
+    }
+    if (smallH) {
+      rule(ctx, y, 0.6, PDF_MIST);
+      y += 8;
+      for (const l of small) { T(ctx, l.s, X0, base(y, l.lh, l.size), l.font, l.color); y += l.lh + (l.gap || 0); }
+    }
+  } });
+
+  const pages = [[]];
+  let y = TOP;
+  for (const b of blocks) {
+    if (y + b.h > BOTTOM && pages[pages.length - 1].length) { pages.push([]); y = TOP; }
+    pages[pages.length - 1].push({ y, b });
+    y += b.h;
+  }
+  const N = pages.length;
+  if (N > 1) for (let i = 0; i < N; i++) say((i + 1) + " / " + N);
+  const draw = (ctx, i, plain) => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#FFFFFF"; ctx.fillRect(0, 0, PDF_PX.w, PDF_PX.h);
+    scale(ctx);
+    ctx.imageSmoothingQuality = "high"; ctx.textBaseline = "alphabetic";
+    for (const p of pages[i]) p.b.draw(ctx, p.y, plain);
+    if (N > 1) T(ctx, (i + 1) + " / " + N, PDF_PT.w / 2, PDF_PT.h - 20, sans(8), PDF_SLATE, "center");
+  };
+  return { pages: N, text: said, photos, draw };
+}
+
+const pdfCanvas = () => { const cv = document.createElement("canvas"); cv.width = PDF_PX.w; cv.height = PDF_PX.h; return cv; };
+const pdfJpeg = (cv) => new Promise((done, fail) => {
+  try { cv.toBlob((b) => (b ? done(b) : fail(new Error("The page could not be turned into a picture."))), "image/jpeg", 0.85); } catch (e) { fail(e); }
+});
+
+function pdfFile(jpegs) {
+  const parts = [], at = [];
+  let size = 0;
+  const put = (x) => { parts.push(x); size += typeof x === "string" ? x.length : x.size !== undefined ? x.size : x.length; };
+  const obj = (n, dict, stream) => {
+    at[n] = size;
+    put(n + " 0 obj\n" + dict + "\n");
+    if (stream !== undefined) { put("stream\n"); put(stream); put("\nendstream\n"); }
+    put("endobj\n");
+  };
+  put("%PDF-1.4\n");
+  put(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+  const two = (n) => String(n).padStart(2, "0"), d = new Date();
+  const made = "D:" + d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + two(d.getHours()) + two(d.getMinutes()) + two(d.getSeconds());
+  obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2, "<< /Type /Pages /Count " + jpegs.length + " /Kids [" + jpegs.map((_, i) => (4 + i * 3) + " 0 R").join(" ") + "] >>");
+  obj(3, "<< /Title (Delardi selection) /Producer (Delardi Catalogue) /CreationDate (" + made + ") >>");
+  jpegs.forEach((jpeg, i) => {
+    const n = 4 + i * 3;
+    const fill = "q " + PDF_PT.w + " 0 0 " + PDF_PT.h + " 0 0 cm /Im0 Do Q";
+    obj(n, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + PDF_PT.w + " " + PDF_PT.h + "] /Resources << /XObject << /Im0 " + (n + 2) + " 0 R >> >> /Contents " + (n + 1) + " 0 R >>");
+    obj(n + 1, "<< /Length " + fill.length + " >>", fill);
+    obj(n + 2, "<< /Type /XObject /Subtype /Image /Width " + PDF_PX.w + " /Height " + PDF_PX.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jpeg.size + " >>", jpeg);
+  });
+  const xref = size, count = 4 + jpegs.length * 3;
+  let table = "xref\n0 " + count + "\n0000000000 65535 f \n";
+  for (let n = 1; n < count; n++) table += String(at[n]).padStart(10, "0") + " 00000 n \n";
+  put(table);
+  put("trailer\n<< /Size " + count + " /Root 1 0 R /Info 3 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+  return new Blob(parts, { type: "application/pdf" });
+}
+
+async function pdfSheet(lines, opts, env) {
+  const signal = env && env.signal, pics = (env && env.pics) || new Map();
+  const live = () => { if (signal && signal.aborted) throw new DOMException("The sheet is no longer wanted.", "AbortError"); };
+  const good = lines.filter((L) => !L.error && !L.loading);
+  const urlOf = (L) => L.photo || L.photoBig || null;
+  const brands = [...new Set(good.map((L) => L.brand))];
+  const [mark, mono, logos] = await Promise.all([pdfOwn(WORDMARK_NAVY), pdfOwn(MONO_NAVY), Promise.all(brands.map((b) => pdfOwn(brandLogo(b)))),
+    pdfPhotos(good.map(urlOf).filter(Boolean), pics, signal)]);
+  live();
+  let cv = pdfCanvas();
+  const jpegs = [];
+  let plan, plain = false;
+  const free = () => { cv.width = cv.height = 0; };
+  try {
+    const c = cv.getContext("2d");
+    if (!c) throw new Error("This browser cannot draw the sheet.");
+    plan = pdfLayout(c, good, opts, { mark, mono, logos, pics, urlOf });
+    for (let i = 0; i < plan.pages; i++) {
+      let jpeg;
+      try { plan.draw(cv.getContext("2d"), i, false); jpeg = await pdfJpeg(cv); }
+      catch (e) {
+        free(); cv = pdfCanvas(); plain = true;
+        plan.draw(cv.getContext("2d"), i, true); jpeg = await pdfJpeg(cv);
+      }
+      live();
+      jpegs.push(jpeg);
+    }
+  } finally { free(); }
+  return { blob: pdfFile(jpegs), text: plan.text, pages: plan.pages, photos: plain ? 0 : plan.photos };
+}
 
 (async function boot() {
   applyTheme();
