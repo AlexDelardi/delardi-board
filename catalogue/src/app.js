@@ -119,6 +119,7 @@ const RU = {
   "{n} models": "Моделей: {n}",
   "Showing {a} of {n}": "Показано {a} из {n}",
   "Show more": "Показать ещё",
+  "Could not read every filter of the old link. Open it again in a moment.": "Не все фильтры старой ссылки удалось прочитать. Откройте её ещё раз чуть позже.",
   "The catalogue list is being updated.": "Список каталога обновляется.",
   "Please try again in a few minutes, or tell the administrator.": "Попробуйте через несколько минут или сообщите администратору.",
   "Not carried over from the old link: {x}": "Не перенесено из старой ссылки: {x}",
@@ -407,11 +408,11 @@ async function fromOldAddress(params) {
         if (!within.length) lost.push(caseWord);
       }
     } catch (e) {
-      for (const l of labels) lost.push(tr("Size {s}", { s: l }));
-      if (lo || hi) lost.push(caseWord);
+      // the question failed, which says nothing about the size: the old address is kept, so the next opening asks again
+      return { o, lost: [], failed: true };
     }
   }
-  return { o, lost };
+  return { o, lost, failed: false };
 }
 const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
 // Returning to a list restores where it was: the scroll position is saved on the
@@ -460,7 +461,8 @@ async function route() {
         const t = await fromOldAddress(r.params);
         if (!live() || location.hash !== at) return;
         o = t.o;
-        try { history.replaceState(history.state, "", listHashV2(o)); } catch (e) { /* ignore */ }
+        if (!t.failed) { try { history.replaceState(history.state, "", listHashV2(o)); } catch (e) { /* ignore */ } }
+        else toast(tr("Could not read every filter of the old link. Open it again in a moment."));
         if (t.lost.length) toast(tr("Not carried over from the old link: {x}", { x: t.lost.join(", ") }));
       } else o = filtersFromV2(r.params);
       const key = JSON.stringify(v2Req(o));

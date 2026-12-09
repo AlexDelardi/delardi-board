@@ -1021,6 +1021,18 @@ async function openMenu(page) {
     await openOld("#/list?type=ring&size=99");
     ok(!(lastF(log).sizes || []).length && (await page.textContent("#toast")) === "Not carried over from the old link: Size 99" && await count(page, ".cards .card") > 0,
       "old address: a size that is no longer there is named, not dropped unseen", await page.textContent("#toast"));
+    // the question about sizes fails: that says nothing about the size, so the old address stays and is read again next time
+    {
+      const refuse = async (route) => { const b = JSON.parse(route.request().postData() || "{}"); if (b.action === "facets") return route.fulfill({ status: 503, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ error: "Busy." }) }); return route.fallback(); };
+      await page.route(API, refuse);
+      await page.goto(PAGE + "#/"); await page.goto(PAGE + "#/list?type=ring&size=54&stock=all"); await page.waitForSelector(".cards .card");
+      ok(page.url().includes("size=54") && page.url().includes("stock=all") && (await page.textContent("#toast")) === "Could not read every filter of the old link. Open it again in a moment.",
+        "old address: when the size lookup fails the address is kept and the page says so", { url: page.url(), toast: await page.textContent("#toast") });
+      await page.unroute(API, refuse);
+      await page.goto(PAGE + "#/"); await page.goto(PAGE + "#/list?type=ring&size=54&stock=all"); await page.waitForSelector(".cards .card");
+      await page.waitForFunction(() => !location.hash.includes("stock="));
+      ok(/[?&]size=sz_/.test(page.url()) && !page.url().includes("stock="), "old address: opened again, the size carries over and the address is rewritten", { url: page.url() });
+    }
     ok(errors.length === 0, "old address: no script errors", errors);
     await ctx.close();
   }
