@@ -115,26 +115,53 @@ One more effect: the default that stops new functions running for `PUBLIC` is gl
 
 One migration, **not applied to production yet** (so it is not in `qa/applied-migrations.txt`). Paste it as one transaction (`begin; … commit;`); it starts with `set local lock_timeout = '5s'` and is safe to run twice.
 
-`20261217_cat_w3_1_hide_not_delete.sql` — a Catalogue load no longer deletes a design Colibri has stopped sending. It adds `cat_models.gone_since` (when a load first missed the design; null while Colibri sends it) and re-creates two functions, with their rights as they were (`service_role` only):
+`20261217_cat_w3_1_hide_not_delete.sql` — a Catalogue load no longer deletes a design Colibri has stopped sending. It adds `cat_models.gone_since` (when a load first missed the design; null while Colibri sends it) and re-creates five functions, with their rights as they were (`service_role` only):
 
-- `cat_refresh_hidden(models)` — `hidden` is true for a gone design too, next to the to-order rule it already had. Every reader already leaves hidden designs out, so no page and no service changes.
+- `cat_refresh_hidden(models)` — `hidden` is true for a gone design too, next to the to-order rule it already had, but only while none of the load's guards holds for it: not marked to order, no shipment in `cat_incoming`, no piece held (a piece in `ops_pieces` that is not sold and not "not received"). Every reader already leaves hidden designs out, so no page and no service changes.
 - `cat_load(payload, source)` — a design missing from the load is dated and hidden instead of deleted, under the same guards as before (a design a stock upload created, one marked to order, one still shipping and one with a held piece are never gone). Its colours (out of stock), attributes, photos, error reports, brand-catalogue values and matched CRM purchases stay. Sent again, or kept by a guard, it comes back in that load. `cat_links`, `cat_pieces` and `cat_expected_keys` are emptied and reloaded by every load, as before. The answer keeps its keys: `models_removed` and `photos_unlinked` are always 0 now; `models_hidden` (hidden by this load), `models_back` (back in this load) and `models_gone` (gone in all) are new; `models` and `variants` leave out what is gone.
+- `stk_row_design(brand, article, row)` — a stock upload row finds its design among the designs Colibri still sends first, and among the gone ones only when no live design has that reference. Colibri sometimes sends a design again under a re-keyed reference (`ZZ-RV-1` becomes `ZZRV1`); the gone twin used to make every upload row of that design "design unclear".
+- `cat_match_article(reference)` — a colour of a live design comes before the same colour of a gone design, so a CRM purchase line, a photo or a ticket line is matched to the live twin.
+- `cat_apply_incoming()` — a design copied from a template for a shipment does not copy the template's `gone_since` and `hidden`.
 
-The size fold (`cat_merge_sizes`) is not changed. When Colibri sends a ring under another size only, the fold may keep the older reference; the load then sees that the design is still sent and does not hide it.
+`stk_new_design` is not changed: its "design exists" check is a yes or no, and a gone design with the same brand and reference must still stop a second design being made (the upload matches the gone one instead, and the rule below shows it).
+
+Between loads, `gone_since` is written by nobody (only `cat_load` sets and clears it), but a gone design that gets a piece through a stock upload, a to-order mark or a shipment is shown at once, and hidden again when the last of them goes (the piece is sold or not received, the mark is taken off). The next load clears its date while a guard holds it. The piece register's trigger (`cat_stock_changed_trg`), `cat_refresh_stock` and `cat_refresh_to_order` all end in `cat_refresh_hidden`, so pieces and marks need nothing more. A shipment row has no such trigger: whatever writes `cat_incoming` outside a load is seen at the next load (as its "in transit" count always was).
+
+The size fold (`cat_merge_sizes`) is not changed. When Colibri sends a ring under another size only, the fold may keep the older reference; the load then sees that the design is still sent and does not hide it. **One known exception to "never deleted":** for a size-coded brand, when a gone design and a live design are two sizes of one ring and the fold keeps the live one, the gone reference is deleted as every folded size is: its colours and held pieces move to the design that stays and the reference becomes an alias of it, its photos move only when that design has none, and what else hangs on the deleted row goes with it.
 
 It changes no data by itself: nothing is hidden or shown until the next load runs. A design deleted by an earlier load does not come back.
 
-Between loads, `gone_since` is not touched: a gone design that is marked to order, or receives a piece, stays hidden until the next load finds a guard keeps it.
+These read designs without asking whether they are hidden, so they read gone designs too; harmless or accepted, and not changed:
 
-The check after applying (read-only). Run the first statement before and after; the count must be the same. The two `md5` values must equal the local database's (`db/dev/local_db.sh start`, then the second statement there):
+- `stk_base` — the Inventory list joins a piece to its design for the name and category; a piece of a gone design is still a piece.
+- `stk_facets` — the Inventory category filter is built from the designs of the pieces in the register.
+- `stk_review_list` — the review queue shows a piece's design name.
+- `pos_search_pieces` — the till finds pieces, and a piece on the shelf must be sellable whatever its design's state.
+- `perf_incentive` — reads the design of a line already sold, for its brand and category.
+- `perf_brands` — the brand list is spelled from every design, gone ones included.
+- `stk_edit_options` — the piece editor offers the brand's designs and colours, gone ones included; moving a piece to one shows it (the guard above).
+- the Catalogue API's reports list (`catalogue-api`, `cat_reports`) — an open report on a gone design is still listed; its page answers "gone".
+
+The check after applying (read-only). Run the first statement before and after; the count must be the same. Run the second **before applying too**: the five `md5` values and lengths must then equal the "before" column below (the migration re-creates each function from that text; a difference means production has a version the local database does not). After applying they must equal the "after" column, which is also what the local database gives (`db/dev/local_db.sh start`, then the second statement there):
 
 ```sql
 select count(*) from public.cat_models;
 select p.oid::regprocedure, md5(p.prosrc), length(p.prosrc)
   from pg_proc p
- where p.oid in ('public.cat_load(jsonb,text)'::regprocedure, 'public.cat_refresh_hidden(text[])'::regprocedure);
+ where p.oid in ('public.cat_load(jsonb,text)'::regprocedure, 'public.cat_refresh_hidden(text[])'::regprocedure,
+                 'public.stk_row_design(text,text,jsonb)'::regprocedure, 'public.cat_match_article(text)'::regprocedure,
+                 'public.cat_apply_incoming()'::regprocedure)
+ order by 1;
 ```
+
+| Function | Before: `md5`, length | After: `md5`, length |
+|---|---|---|
+| `cat_apply_incoming()` | `ac54f4a44946655b1efd69b254285300`, 3882 | `c205d9fc09fe6e91414190e1e1d6b67a`, 3998 |
+| `cat_load(jsonb,text)` | `e9532c7e4158735565634c8892221e9e`, 8297 | `fb6e8ee26a7231edd22f25389979328d`, 11981 |
+| `cat_match_article(text)` | `2a3cb9d0c12379e7cca2d0f296e667fe`, 600 | `32de70726ed44c02de4814b9ca21afff`, 812 |
+| `cat_refresh_hidden(text[])` | `c989bb0016a235e8588112cdbaea3dba`, 519 | `5e8018a2b8ee830bcc68c1d41e7ef0ed`, 1173 |
+| `stk_row_design(text,text,jsonb)` | `902ab02592a08cfa9b1ab0108c4605ce`, 2862 | `e81f34c2be9c5efba42d150ae2e99500`, 3142 |
 
 Then the lock check above: still `0 | 0 | 0 | 0 | 0 | 1`.
 
-Rollback: `rollback/cat_w3_1_hide_not_delete_rollback.sql` restores both functions exactly as they were (the test `tests/cat_t4_hide_not_delete.sql` compares their `md5`) and leaves the column, which nothing reads then. After a rollback the next load deletes every design Colibri does not send, the hidden ones included.
+Rollback: `rollback/cat_w3_1_hide_not_delete_rollback.sql` restores the five functions exactly as they were (the test `tests/cat_t4_hide_not_delete.sql` compares their `md5`) and **changes data in one place**: it sets `gone_since` back to null wherever it is set and works out `hidden` again for those designs. So after a rollback every design that was hidden as gone is shown again (out of stock), and the next load deletes every design Colibri does not send, those included, as loads did before. The dates are cleared because the restored load never clears them: left behind, they would hide live designs on the day the migration is applied again, until the load after. The column stays, empty.

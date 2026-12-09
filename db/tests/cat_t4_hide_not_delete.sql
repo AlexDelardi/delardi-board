@@ -1,8 +1,10 @@
 -- Catalogue, wave 3, task 1 (20261217_cat_w3_1_hide_not_delete.sql): a load hides a design Colibri no longer sends,
 -- it never deletes it; sent again, the design comes back with everything that hung on it.
 -- Invented fixtures (brands "Zz Gonebrand", "Zz Gonsizer", "Zz Gonf8"; references ZZ-GON-*, ZZGONR*; serials ZZ.GON.*;
--- client ZZ-GON-C1). The main block is rolled back. The last part runs the rollback file for real, reads the two
--- functions, and applies the migration again, so the database ends as it began.
+-- client ZZ-GON-C1). The main block is rolled back. The last part runs the rollback file for real, with one gone
+-- design in the table, reads the five functions and that design, applies the migration again and removes the design,
+-- so the database ends as it began. The review's points (a gone design that gets a piece, a gone twin, a copied
+-- template) are in cat_t5_gone_guards.sql.
 begin;
 do $$
 declare r jsonb; res jsonb; pl_ab jsonb; pl_b jsonb; pl_abd jsonb; v_t text; v_n int; v_photos int; a_before jsonb; a_after jsonb; x jsonb;
@@ -189,10 +191,10 @@ begin
          format('load 3 counts: %s', r - 'ops');
   assert (select gone_since is null and not hidden from cat_models where model_id = 'ZZGONR052'), 'load 3: the ring is still shown';
 
-  -- C is marked to order while gone: hidden until the next load, which finds a guard keeps it and shows it again
+  -- C is marked to order while gone: that guard holds it, so it is shown at once; its date waits for the next load
   update cat_variants set to_order = true, order_price_uzs = 2000000, to_order_since = now(), to_order_by = 'ZZ Goner' where variant_id = 'ZZ-GON-C-WG';
   perform cat_refresh_to_order(array['ZZ-GON-C']);
-  assert (select hidden and gone_since = v_past and to_order from cat_models where model_id = 'ZZ-GON-C'), 'a mark alone does not show a gone design';
+  assert (select not hidden and gone_since = v_past and to_order from cat_models where model_id = 'ZZ-GON-C'), 'a mark shows a gone design at once';
 
   -- ---- load 4: A is sent again (C is not, but is to order now)
   for v_t in select c.relname from pg_class c where c.relnamespace = pg_my_temp_schema() and c.relkind = 'r' loop execute format('drop table %I', v_t); end loop;
@@ -217,40 +219,68 @@ begin
   assert (select count(*) from lock_open_objects()) = 0, 'still nothing open to the outside roles';
 end $$;
 
--- ---- the migration can be run twice (here: a second and a third time), changing neither function nor any right
-select md5(prosrc) as load_1 from pg_proc where oid = 'public.cat_load(jsonb,text)'::regprocedure \gset
-select md5(prosrc) as hidden_1 from pg_proc where oid = 'public.cat_refresh_hidden(text[])'::regprocedure \gset
-select set_config('zz.load_1', :'load_1', true), set_config('zz.hidden_1', :'hidden_1', true) \gset zz_
+-- ---- the migration can be run twice (here: a second and a third time), changing none of its functions nor any right
+select string_agg(md5(p.prosrc), ' ' order by p.proname) as fn_1 from pg_proc p
+ where p.oid in ('public.cat_load(jsonb,text)'::regprocedure, 'public.cat_refresh_hidden(text[])'::regprocedure, 'public.stk_row_design(text,text,jsonb)'::regprocedure,
+                 'public.cat_match_article(text)'::regprocedure, 'public.cat_apply_incoming()'::regprocedure) \gset
+select set_config('zz.fn_1', :'fn_1', true) \gset zz_
 \i db/migrations/20261217_cat_w3_1_hide_not_delete.sql
 \i db/migrations/20261217_cat_w3_1_hide_not_delete.sql
 do $$
+declare v_t text;
 begin
-  assert (select md5(prosrc) from pg_proc where oid = 'public.cat_load(jsonb,text)'::regprocedure) = current_setting('zz.load_1')
-     and (select md5(prosrc) from pg_proc where oid = 'public.cat_refresh_hidden(text[])'::regprocedure) = current_setting('zz.hidden_1'), 'run again: the same two functions';
-  assert not has_function_privilege('anon', 'public.cat_load(jsonb,text)', 'execute') and not has_function_privilege('public', 'public.cat_refresh_hidden(text[])', 'execute')
-     and has_function_privilege('service_role', 'public.cat_load(jsonb,text)', 'execute') and has_function_privilege('service_role', 'public.cat_refresh_hidden(text[])', 'execute'),
-         'run again: the same rights';
+  assert (select string_agg(md5(p.prosrc), ' ' order by p.proname) from pg_proc p
+           where p.oid in ('public.cat_load(jsonb,text)'::regprocedure, 'public.cat_refresh_hidden(text[])'::regprocedure, 'public.stk_row_design(text,text,jsonb)'::regprocedure,
+                           'public.cat_match_article(text)'::regprocedure, 'public.cat_apply_incoming()'::regprocedure)) = current_setting('zz.fn_1'), 'run again: the same five functions';
+  for v_t in select unnest(array['cat_load(jsonb,text)', 'cat_refresh_hidden(text[])', 'stk_row_design(text,text,jsonb)', 'cat_match_article(text)', 'cat_apply_incoming()']) loop
+    assert not has_function_privilege('anon', 'public.' || v_t, 'execute') and not has_function_privilege('authenticated', 'public.' || v_t, 'execute')
+       and not has_function_privilege('public', 'public.' || v_t, 'execute') and has_function_privilege('service_role', 'public.' || v_t, 'execute'),
+           format('run again: the same rights on %s', v_t);
+  end loop;
   assert (select count(*) from lock_open_objects()) = 0, 'run again: nothing open';
 end $$;
 rollback;
 
--- ---- the rollback file restores both functions byte for byte. It commits, so it runs outside the block above; the
--- two md5 values are read, the migration is applied again (so the database is left as every other test expects it),
--- and only then are the values judged.
+-- ---- the rollback file restores the five functions byte for byte and clears the dates. It commits, so it runs outside
+-- the block above, with one gone design put in the table for it (and taken out at the end). What it leaves is read,
+-- the migration is applied again (so the database is left as every other test expects it), and only then is it judged.
 \set QUIET on
+select dirty as dirty_0 from cat_facet_revision where singleton \gset
+select count(*) as hidden_0 from cat_models where hidden \gset
+delete from cat_models where model_id = 'ZZ-GON-RB';
+insert into cat_models(model_id, article, brand, category, retail_category, in_stock, model_name, gone_since, hidden)
+  values ('ZZ-GON-RB', 'ZZ-GON-RB', 'Zz Gonebrand', 'jewellery', 'ring', false, 'Zz Gone before a rollback', timestamptz '2026-01-05 10:00+00', true);
 \i db/rollback/cat_w3_1_hide_not_delete_rollback.sql
-select md5(prosrc) as rb_load, length(prosrc) as rb_load_len from pg_proc where oid = 'public.cat_load(jsonb,text)'::regprocedure \gset
-select md5(prosrc) as rb_hidden, length(prosrc) as rb_hidden_len from pg_proc where oid = 'public.cat_refresh_hidden(text[])'::regprocedure \gset
+select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) as rb_fn from pg_proc p
+ where p.oid in ('public.cat_load(jsonb,text)'::regprocedure, 'public.cat_refresh_hidden(text[])'::regprocedure, 'public.stk_row_design(text,text,jsonb)'::regprocedure,
+                 'public.cat_match_article(text)'::regprocedure, 'public.cat_apply_incoming()'::regprocedure) \gset
 select (select count(*) from lock_open_objects()) as rb_open,
-       exists (select 1 from information_schema.columns where table_name = 'cat_models' and column_name = 'gone_since') as rb_column \gset
+       exists (select 1 from information_schema.columns where table_name = 'cat_models' and column_name = 'gone_since') as rb_column,
+       (select count(*) from cat_models where gone_since is not null) as rb_dates,
+       (select not hidden and gone_since is null from cat_models where model_id = 'ZZ-GON-RB') as rb_shown \gset
 begin;
 \i db/migrations/20261217_cat_w3_1_hide_not_delete.sql
 commit;
-select md5(prosrc) = :'load_1' as load_again from pg_proc where oid = 'public.cat_load(jsonb,text)'::regprocedure \gset
--- the values are those of the functions as they were before this migration (production's, read on 9 Dec 2026)
-select case when :'rb_load' = 'e9532c7e4158735565634c8892221e9e' and :rb_load_len = 8297
-             and :'rb_hidden' = 'c989bb0016a235e8588112cdbaea3dba' and :rb_hidden_len = 519
-             and :rb_open = 0 and :'rb_column' = 't' and :'load_again' = 't'
+select string_agg(md5(p.prosrc), ' ' order by p.proname) = :'fn_1' as fn_again from pg_proc p
+ where p.oid in ('public.cat_load(jsonb,text)'::regprocedure, 'public.cat_refresh_hidden(text[])'::regprocedure, 'public.stk_row_design(text,text,jsonb)'::regprocedure,
+                 'public.cat_match_article(text)'::regprocedure, 'public.cat_apply_incoming()'::regprocedure) \gset
+-- applied again, the migration hides nothing: no date was left behind for its cat_refresh_hidden to read
+begin;
+select cat_refresh_hidden(null) \gset re_
+select (select count(*) from cat_models where hidden) as re_hidden, (select count(*) from cat_models where gone_since is not null) as re_dates,
+       (select not hidden from cat_models where model_id = 'ZZ-GON-RB') as re_shown \gset
+rollback;
+delete from cat_models where model_id = 'ZZ-GON-RB';
+update cat_facet_revision set dirty = :'dirty_0' where singleton and dirty is distinct from :'dirty_0';
+-- the values are those of the functions as they were before this migration (the local database's, built from the
+-- migrations before this one; compare them with production's before applying)
+select case when :'rb_fn' = 'cat_apply_incoming ac54f4a44946655b1efd69b254285300 3882, cat_load e9532c7e4158735565634c8892221e9e 8297, '
+                         || 'cat_match_article 2a3cb9d0c12379e7cca2d0f296e667fe 600, cat_refresh_hidden c989bb0016a235e8588112cdbaea3dba 519, '
+                         || 'stk_row_design 902ab02592a08cfa9b1ab0108c4605ce 2862'
+             and :rb_open = 0 and :'rb_column' = 't' and :'fn_again' = 't'
+             and :rb_dates = 0 and :'rb_shown' = 't'
+             and :re_hidden = :hidden_0 and :re_dates = 0 and :'re_shown' = 't'
             then 'cat_t4 ok'
-            else 'cat_t4 FAILED: rollback gave cat_load ' || :'rb_load' || ', cat_refresh_hidden ' || :'rb_hidden' || ', open ' || :rb_open::text
-                 || ', column kept ' || :'rb_column' || ', migration applied again ' || :'load_again' end as result;
+            else 'cat_t4 FAILED: rollback gave ' || :'rb_fn' || '; open ' || :rb_open::text || ', column kept ' || :'rb_column'
+                 || ', migration applied again ' || :'fn_again' || '; dates left ' || :rb_dates::text || ', the gone design shown ' || :'rb_shown'
+                 || '; applied again: hidden ' || :re_hidden::text || ' (before: ' || :hidden_0::text || '), dates ' || :re_dates::text || ', shown ' || :'re_shown' end as result;
