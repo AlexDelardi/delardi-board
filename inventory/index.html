@@ -196,6 +196,12 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
   .kit-confirm .kit-dlg-actions { flex-direction: column-reverse; }
   .kit-confirm .kit-dlg-actions .btn { width: 100%; }
 }
+.kit-choice { display: block; margin: 4px 0 12px; }
+.kit-choice-lbl { display: block; margin: 0 0 4px; color: #5B6478; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
+.kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #8FA8CC; border-radius: 0; font: 15px/1.5 var(--sans); }
+.kit-choice-sel:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
+.kit-confirm .kit-dlg-actions .btn:disabled, .kit-confirm .kit-dlg-actions .btn:disabled:hover { background: #EEF1F7; color: #5B6478; border-color: #D3DCE9; cursor: not-allowed; }
+.kit-confirm-note { padding: 0 0 8px; color: #5B6478; font: 13px/1.45 var(--sans); }
 .kit-changes { margin: 4px 0 8px; padding: 0; }
 .kit-change { padding: 8px 0; border-top: 1px solid #D3DCE9; }
 .kit-change:last-child { border-bottom: 1px solid #D3DCE9; }
@@ -1369,7 +1375,39 @@ function kitConfirm(opts) {
       line.textContent = String(p);
       body.appendChild(line);
     }
-    if (Array.isArray(o.changes) && o.changes.length) body.appendChild(kitChanges(o.changes));
+    const ch = o.choice && typeof o.choice === 'object' && Array.isArray(o.choice.options) ? o.choice : null;
+    let sel = null, note = null, list = null;
+    if (ch) {
+      const field = document.createElement('label');
+      field.className = 'kit-choice';
+      const lbl = document.createElement('span');
+      lbl.className = 'kit-choice-lbl';
+      lbl.textContent = ch.label === undefined || ch.label === null ? '' : String(ch.label);
+      sel = document.createElement('select');
+      sel.className = 'kit-choice-sel';
+      const opt = (value, text) => { const n = document.createElement('option'); n.value = value; n.textContent = text; return n; };
+      sel.appendChild(opt('', ch.placeholder || (ru ? 'Выберите…' : 'Choose…')));
+      for (const x of ch.options) {
+        if (!x || typeof x !== 'object' || x.value === undefined || x.value === null || String(x.value) === '') continue;
+        sel.appendChild(opt(String(x.value), x.label === undefined || x.label === null ? String(x.value) : String(x.label)));
+      }
+      sel.value = '';
+      if (ch.required !== false) sel.required = true;
+      field.appendChild(lbl);
+      field.appendChild(sel);
+      body.appendChild(field);
+    }
+    const rowsOf = v => (ch && typeof o.changes === 'function' ? o.changes(v) : o.changes);
+    const first = rowsOf('');
+    if (ch && typeof o.changes === 'function') { list = kitChanges(first); body.appendChild(list); }
+    else if (Array.isArray(first) && first.length) body.appendChild(kitChanges(first));
+    if (ch && typeof ch.onChange === 'function') {
+      note = document.createElement('p');
+      note.className = 'kit-calm kit-confirm-note';
+      note.setAttribute('role', 'status');
+      note.hidden = true;
+      body.appendChild(note);
+    }
     const me = { d: null };
     let yes = false;
     const opened = performance.now();
@@ -1381,7 +1419,8 @@ function kitConfirm(opts) {
       ],
       onClose: reason => {
         if (kitConfirmCur === me) kitConfirmCur = null;
-        resolve(yes && reason === 'action');
+        const ok = yes && reason === 'action';
+        resolve(ok && sel ? sel.value : ok);
       }
     });
     kitConfirmCur = me;
@@ -1390,6 +1429,29 @@ function kitConfirm(opts) {
     btns[0].setAttribute('data-kit-cancel', '');
     okBtn.setAttribute('data-kit-ok', '');
     wrap.querySelector('.kit-dlg').classList.add('kit-confirm');
+    if (sel) {
+      const need = ch.required !== false;
+      let asked = 0;
+      const say = (n, text) => {
+        if (n !== asked || !note) return;
+        const t = text === undefined || text === null ? '' : String(text);
+        note.textContent = t;
+        note.hidden = t === '';
+      };
+      okBtn.disabled = need;
+      sel.addEventListener('change', () => {
+        const v = sel.value, n = ++asked;
+        okBtn.disabled = need && v === '';
+        if (list) { const next = kitChanges(rowsOf(v)); list.replaceWith(next); list = next; }
+        if (!note) return;
+        say(n, '');
+        let r;
+        try { r = ch.onChange(v); } catch (err) { console.error('kitConfirm: onChange failed', err); return; }
+        if (r && typeof r.then === 'function') r.then(t => say(n, t), () => say(n, ''));
+        else say(n, r);
+      });
+      sel.focus();
+    }
     wrap.addEventListener('click', e => {
       if (performance.now() - opened >= KIT_CONFIRM_GUARD_MS) return;
       const t = e.target;

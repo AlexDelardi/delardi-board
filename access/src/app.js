@@ -90,6 +90,17 @@ const RU = {
   "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes.": "Человек сразу выйдет из системы и не сможет войти. Права сохраняются, имя остаётся на чеках, задачах и заметках.",
   "They can sign in again with their passcode and the rights they had.": "Человек снова сможет входить со своим кодом и прежними правами.",
   "{name} is switched off.": "{name}: отключён.", "{name} is switched on.": "{name}: включён.", "You cannot switch yourself off.": "Себя отключить нельзя.",
+  // open tasks on switch-off
+  "Who takes their open tasks?": "Кому передать открытые задачи?", "Leave unassigned": "Оставить без ответственного",
+  "Open tasks ({n})": "Открытые задачи ({n})", "unassigned": "без ответственного", "Helper on {t}": "Помощник в {t}", "removed": "снят",
+  "{taker} cannot see {n} of them; those are left unassigned.": "{taker} не видит {n} из них: такие останутся без ответственного.",
+  "Hand over open tasks": "Передать открытые задачи", "Hand over {name}'s open tasks?": "Передать открытые задачи: {name}?", "Hand over": "Передать",
+  "They are switched off, and these tasks are still in their name.": "Человек отключён, а эти задачи всё ещё числятся за ним.",
+  "{name} is no longer a helper on {t}.": "{name} больше не помощник в {t}.", "{name} has no open tasks left.": "{name}: открытых задач не осталось.",
+  "A person cannot take their own tasks. Choose someone else.": "Человек не может принять собственные задачи. Выберите другого.",
+  "The person to take the tasks was not found.": "Человек, которому передаются задачи, не найден.",
+  "That person is switched off and cannot take tasks. Choose someone else.": "Этот человек отключён и не может принять задачи. Выберите другого.",
+  "That person does not use the task tracker. Choose someone else.": "Этот человек не работает с задачами. Выберите другого.",
   "This is you.": "Это вы.", "{n} of {m} rights": "Прав: {n} из {m}", "See rights": "Права",
   // passcodes
   "This passcode was set before this tool and cannot be shown. A new one can be issued.": "Этот код задан до появления инструмента, показать его нельзя. Можно выдать новый.",
@@ -175,6 +186,11 @@ const RU = {
 };
 const PL = {
   right: { en: ["right", "rights"], ru: ["право", "права", "прав"] },
+  // open tasks handed over on switch-off: "3 tasks moved to" + the taker; ", 2 left unassigned"; "2 tasks left unassigned"; "Helper on 2 tasks"
+  moved: { en: ["task moved to", "tasks moved to"], ru: ["задача передана:", "задачи переданы:", "задач передано:"] },
+  left: { en: ["left unassigned", "left unassigned"], ru: ["осталась без ответственного", "остались без ответственного", "осталось без ответственного"] },
+  tasksLeft: { en: ["task left unassigned", "tasks left unassigned"], ru: ["задача осталась без ответственного", "задачи остались без ответственного", "задач осталось без ответственного"] },
+  onTasks: { en: ["task", "tasks"], ru: ["задаче", "задачах", "задачах"] },
 };
 function initialLang() {
   try {
@@ -361,6 +377,10 @@ const activePeople = () => allPeople().filter((p) => p.active && !p.test);
 const offPeople = () => allPeople().filter((p) => !p.active || p.test);
 const rightKeys = () => GROUPS.flatMap(([, rs]) => rs.map(([k]) => k)).filter((k) => !S.doc || S.doc.rights.includes(k));
 const isMe = (p) => p && p.person_id === me().person_id;
+// Who may take a person's open tasks: active people with a Tasks right on either ribbon, not the person themself, in
+// the order of the People list (the database checks the same; test logins are not offered).
+const usesTasks = (p) => !!(p.rights && (p.rights.can_use_floor_tasks || p.rights.can_use_backoffice_tasks));
+const takersFor = (p) => activePeople().filter((x) => x.person_id !== p.person_id && usesTasks(x));
 const rightsOn = (p) => rightKeys().filter((k) => p.rights[k]).length;
 
 let loadSeq = 0;
@@ -448,7 +468,22 @@ async function openPerson(id) {
   }
   S.panel.orig = JSON.stringify(S.panel.form);
   renderPanel();
+  askLeftTasks(S.panel);
 }
+// A person who is switched off may still have open tasks in their name (switched off before the hand-over existed, or a
+// save in the tracker that crossed the switch-off). Asked when their panel opens; the answer adds a quiet button. A
+// failed question adds nothing. The panel is not redrawn for it (a passcode may be on show).
+async function askLeftTasks(P) {
+  const p = P && P.person;
+  if (!p || p.active || isMe(p)) return;
+  let t;
+  try { t = await api("tasks_of", { person_id: p.person_id }); } catch (e) { return; }
+  if (S.panel !== P || S.locked || !P.person || P.person.active) return;
+  P.left = (Number(t.owns) || 0) + (Number(t.helps) || 0) > 0;
+  const box = $("#person-panel .switch-box");
+  if (P.left && box && !$("#panel-handover")) box.append(handOverBtn());
+}
+const handOverBtn = () => el("button", { type: "button", class: "btn quiet", id: "panel-handover", onclick: () => switchOff(true), text: tr("Hand over open tasks") });
 // Typed and not saved (ui/unsaved.js asks before every way out while it is): the person form differs from what was
 // loaded, or a device name being typed differs from the saved one.
 function panelDirty() {
@@ -539,7 +574,8 @@ function renderPanel() {
           el("a", { class: "btn", id: "panel-rights", href: "#/rights", onclick: (e) => linkGo(e, () => { S.who = p.person_id; closePanel(); }), text: tr("See rights") + " · " + tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }))),
       pass,
       mine ? null : el("div", { class: "switch-box" },
-        el("button", { type: "button", class: "btn" + (p.active ? " danger" : ""), id: "panel-switch", onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") })),
+        el("button", { type: "button", class: "btn" + (p.active ? " danger" : ""), id: "panel-switch", onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") }),
+        !p.active && P.left ? handOverBtn() : null),
     ];
   }
   const host = el("div", { id: "person-panel", class: "panel-wrap" },
@@ -585,23 +621,96 @@ async function addPerson() {
     loadDoc(true);
   } catch (e) { panelFail(P, e); }
 }
+// Switching on asks and saves through save_person. Switching off always goes through switchOff (the switch_off action).
 async function switchPerson() {
   const P = S.panel;
   if (!P || !P.person) return;
-  const p = P.person, off = p.active;
-  const yes = await kitConfirm({ title: tr(off ? "Switch {name} off?" : "Switch {name} on?", { name: p.name }),
-    body: tr(off ? "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes." : "They can sign in again with their passcode and the rights they had."),
-    changes: [{ label: tr("Access"), was: tr(off ? "switched on" : "switched off"), becomes: tr(off ? "switched off" : "switched on") }],
-    ok: tr(off ? "Switch off" : "Switch on"), danger: off, lang: LANG });
+  const p = P.person;
+  if (p.active) return switchOff(false);
+  const yes = await kitConfirm({ title: tr("Switch {name} on?", { name: p.name }), body: tr("They can sign in again with their passcode and the rights they had."),
+    changes: [{ label: tr("Access"), was: tr("switched off"), becomes: tr("switched on") }], ok: tr("Switch on"), lang: LANG });
   if (!yes || S.panel !== P) return;
   try {
-    const r = await api("save_person", { person: { person_id: p.person_id, active: !off } });
+    const r = await api("save_person", { person: { person_id: p.person_id, active: true } });
     putPerson(r.person);
-    toast(tr(off ? "{name} is switched off." : "{name} is switched on.", { name: p.name }));
+    toast(tr("{name} is switched on.", { name: p.name }));
     if (S.panel === P) closePanel();
     renderAll();
     loadDoc(true);
   } catch (e) { toast(e.message, true); }
+}
+// Switch a person off, or (already: they are off) hand over what is still in their name. First the counts of their open
+// tasks. None: the plain question. Tasks they own: the question also asks who takes them (a required pick; "Leave
+// unassigned" is one of the answers), and says what the taker cannot see. Tasks they only help on need no taker: the
+// question lists that the helper is removed. Then one switch_off call does it all.
+const NO_TAKER = "none";
+async function switchOff(already) {
+  const P = S.panel;
+  if (!P || !P.person || P.asking) return;
+  const p = P.person;
+  let t;
+  P.asking = true;
+  try { t = await api("tasks_of", { person_id: p.person_id }); }
+  catch (e) { toast(e.message, true); return; }
+  finally { P.asking = false; }
+  if (S.panel !== P || S.locked) return;
+  const owns = Number(t.owns) || 0, helps = Number(t.helps) || 0;
+  if (already && !owns && !helps) {                // handed over meanwhile: nothing to ask
+    P.left = false;
+    const b = $("#panel-handover"); if (b) b.remove();
+    toast(tr("{name} has no open tasks left.", { name: p.name }));
+    return;
+  }
+  const takers = takersFor(p);
+  const nameOf = (v) => (v === NO_TAKER ? tr("unassigned") : (takers.find((x) => x.person_id === v) || {}).name || "");
+  const rows = (v) => [
+    already ? null : { label: tr("Access"), was: tr("switched on"), becomes: tr("switched off") },
+    owns ? (v ? { label: tr("Open tasks ({n})", { n: owns }), was: p.name, becomes: nameOf(v) } : { label: tr("Open tasks ({n})", { n: owns }), becomes: p.name }) : null,
+    helps ? { label: tr("Helper on {t}", { t: pl(helps, "onTasks") }), becomes: tr("removed") } : null,
+  ].filter(Boolean);
+  const ask = {
+    title: tr(already ? "Hand over {name}'s open tasks?" : "Switch {name} off?", { name: p.name }),
+    body: tr(already ? "They are switched off, and these tasks are still in their name."
+      : "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes."),
+    ok: tr(already ? "Hand over" : "Switch off"), danger: !already, lang: LANG,
+  };
+  let take = null;
+  if (owns) {
+    const v = await kitConfirm(Object.assign(ask, { changes: rows,
+      choice: { label: tr("Who takes their open tasks?"),
+        options: takers.map((x) => ({ value: x.person_id, label: x.name })).concat([{ value: NO_TAKER, label: tr("Leave unassigned") }]),
+        // what the chosen person cannot see stays unassigned: said before anything happens. A failed question says nothing.
+        onChange: async (v) => {
+          if (!v || v === NO_TAKER) return "";
+          try {
+            const c = await api("tasks_of", { person_id: p.person_id, take_id: v });
+            return Number(c.cannot_see) > 0 ? tr("{taker} cannot see {n} of them; those are left unassigned.", { taker: nameOf(v), n: Number(c.cannot_see) }) : "";
+          } catch (e) { return ""; }
+        } } }));
+    if (!v) return;
+    take = v === NO_TAKER ? null : v;
+  } else if (!(await kitConfirm(Object.assign(ask, { changes: rows("") })))) return;
+  if (S.panel !== P || S.locked) return;
+  try {
+    const body = { person_id: p.person_id };
+    if (take) body.take_id = take;
+    const r = await api("switch_off", body);
+    putPerson(r.person);
+    toast(handOverSaid(p, already, take ? nameOf(take) : "", r));
+    if (S.panel === P) closePanel();
+    renderAll();
+    loadDoc(true);
+  } catch (e) { toast(e.message, true); }
+}
+// "{name} is switched off. 3 tasks moved to {taker}, 2 left unassigned." With no taker: "… 5 tasks left unassigned."
+// For a person who was already off the first sentence is left out.
+function handOverSaid(p, already, taker, r) {
+  const moved = Number(r.moved) || 0, left = Number(r.unassigned) || 0, cleared = Number(r.helper_cleared) || 0;
+  const said = already ? [] : [tr("{name} is switched off.", { name: p.name })];
+  if (taker) said.push(pl(moved, "moved") + " " + taker + (left ? ", " + pl(left, "left") : "") + ".");
+  else if (left) said.push(pl(left, "tasksLeft") + ".");
+  else if (already && cleared) said.push(tr("{name} is no longer a helper on {t}.", { name: p.name, t: pl(cleared, "onTasks") }));
+  return said.join(" ");
 }
 // A passcode on screen: in a dialog of its own, built from the value and dropped with the dialog.
 // own: the passcode is the reader's own, and issuing it ended their session. The page stays as it is while they read

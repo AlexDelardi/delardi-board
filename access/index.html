@@ -196,6 +196,12 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
   .kit-confirm .kit-dlg-actions { flex-direction: column-reverse; }
   .kit-confirm .kit-dlg-actions .btn { width: 100%; }
 }
+.kit-choice { display: block; margin: 4px 0 12px; }
+.kit-choice-lbl { display: block; margin: 0 0 4px; color: #5B6478; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
+.kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #8FA8CC; border-radius: 0; font: 15px/1.5 var(--sans); }
+.kit-choice-sel:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
+.kit-confirm .kit-dlg-actions .btn:disabled, .kit-confirm .kit-dlg-actions .btn:disabled:hover { background: #EEF1F7; color: #5B6478; border-color: #D3DCE9; cursor: not-allowed; }
+.kit-confirm-note { padding: 0 0 8px; color: #5B6478; font: 13px/1.45 var(--sans); }
 .kit-changes { margin: 4px 0 8px; padding: 0; }
 .kit-change { padding: 8px 0; border-top: 1px solid #D3DCE9; }
 .kit-change:last-child { border-bottom: 1px solid #D3DCE9; }
@@ -275,6 +281,7 @@ body { background: var(--card); }
 .form-foot a.btn { text-decoration: none; }
 input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(--alert); }
 .pass-box, .switch-box { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--mist); }
+.switch-box { display: flex; flex-wrap: wrap; gap: 8px 12px; }
 .pass-box p { margin: 4px 0 12px; }
 .pass-act { display: flex; flex-wrap: wrap; gap: 8px; }
 .code-row { display: flex; align-items: stretch; gap: 8px; margin-bottom: 12px; }
@@ -462,6 +469,16 @@ const RU = {
   "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes.": "Человек сразу выйдет из системы и не сможет войти. Права сохраняются, имя остаётся на чеках, задачах и заметках.",
   "They can sign in again with their passcode and the rights they had.": "Человек снова сможет входить со своим кодом и прежними правами.",
   "{name} is switched off.": "{name}: отключён.", "{name} is switched on.": "{name}: включён.", "You cannot switch yourself off.": "Себя отключить нельзя.",
+  "Who takes their open tasks?": "Кому передать открытые задачи?", "Leave unassigned": "Оставить без ответственного",
+  "Open tasks ({n})": "Открытые задачи ({n})", "unassigned": "без ответственного", "Helper on {t}": "Помощник в {t}", "removed": "снят",
+  "{taker} cannot see {n} of them; those are left unassigned.": "{taker} не видит {n} из них: такие останутся без ответственного.",
+  "Hand over open tasks": "Передать открытые задачи", "Hand over {name}'s open tasks?": "Передать открытые задачи: {name}?", "Hand over": "Передать",
+  "They are switched off, and these tasks are still in their name.": "Человек отключён, а эти задачи всё ещё числятся за ним.",
+  "{name} is no longer a helper on {t}.": "{name} больше не помощник в {t}.", "{name} has no open tasks left.": "{name}: открытых задач не осталось.",
+  "A person cannot take their own tasks. Choose someone else.": "Человек не может принять собственные задачи. Выберите другого.",
+  "The person to take the tasks was not found.": "Человек, которому передаются задачи, не найден.",
+  "That person is switched off and cannot take tasks. Choose someone else.": "Этот человек отключён и не может принять задачи. Выберите другого.",
+  "That person does not use the task tracker. Choose someone else.": "Этот человек не работает с задачами. Выберите другого.",
   "This is you.": "Это вы.", "{n} of {m} rights": "Прав: {n} из {m}", "See rights": "Права",
   "This passcode was set before this tool and cannot be shown. A new one can be issued.": "Этот код задан до появления инструмента, показать его нельзя. Можно выдать новый.",
   "Set {d}. It can be looked up here; each look is recorded.": "Задан {d}. Его можно посмотреть здесь; каждый просмотр записывается.",
@@ -540,6 +557,10 @@ const RU = {
 };
 const PL = {
   right: { en: ["right", "rights"], ru: ["право", "права", "прав"] },
+  moved: { en: ["task moved to", "tasks moved to"], ru: ["задача передана:", "задачи переданы:", "задач передано:"] },
+  left: { en: ["left unassigned", "left unassigned"], ru: ["осталась без ответственного", "остались без ответственного", "осталось без ответственного"] },
+  tasksLeft: { en: ["task left unassigned", "tasks left unassigned"], ru: ["задача осталась без ответственного", "задачи остались без ответственного", "задач осталось без ответственного"] },
+  onTasks: { en: ["task", "tasks"], ru: ["задаче", "задачах", "задачах"] },
 };
 function initialLang() {
   try {
@@ -706,6 +727,8 @@ const activePeople = () => allPeople().filter((p) => p.active && !p.test);
 const offPeople = () => allPeople().filter((p) => !p.active || p.test);
 const rightKeys = () => GROUPS.flatMap(([, rs]) => rs.map(([k]) => k)).filter((k) => !S.doc || S.doc.rights.includes(k));
 const isMe = (p) => p && p.person_id === me().person_id;
+const usesTasks = (p) => !!(p.rights && (p.rights.can_use_floor_tasks || p.rights.can_use_backoffice_tasks));
+const takersFor = (p) => activePeople().filter((x) => x.person_id !== p.person_id && usesTasks(x));
 const rightsOn = (p) => rightKeys().filter((k) => p.rights[k]).length;
 
 let loadSeq = 0;
@@ -786,7 +809,19 @@ async function openPerson(id) {
   }
   S.panel.orig = JSON.stringify(S.panel.form);
   renderPanel();
+  askLeftTasks(S.panel);
 }
+async function askLeftTasks(P) {
+  const p = P && P.person;
+  if (!p || p.active || isMe(p)) return;
+  let t;
+  try { t = await api("tasks_of", { person_id: p.person_id }); } catch (e) { return; }
+  if (S.panel !== P || S.locked || !P.person || P.person.active) return;
+  P.left = (Number(t.owns) || 0) + (Number(t.helps) || 0) > 0;
+  const box = $("#person-panel .switch-box");
+  if (P.left && box && !$("#panel-handover")) box.append(handOverBtn());
+}
+const handOverBtn = () => el("button", { type: "button", class: "btn quiet", id: "panel-handover", onclick: () => switchOff(true), text: tr("Hand over open tasks") });
 function panelDirty() {
   const P = S.panel;
   return !S.locked && !!P && JSON.stringify(P.form) !== P.orig;
@@ -871,7 +906,8 @@ function renderPanel() {
           el("a", { class: "btn", id: "panel-rights", href: "#/rights", onclick: (e) => linkGo(e, () => { S.who = p.person_id; closePanel(); }), text: tr("See rights") + " · " + tr("{n} of {m} rights", { n: rightsOn(p), m: rightKeys().length }) }))),
       pass,
       mine ? null : el("div", { class: "switch-box" },
-        el("button", { type: "button", class: "btn" + (p.active ? " danger" : ""), id: "panel-switch", onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") })),
+        el("button", { type: "button", class: "btn" + (p.active ? " danger" : ""), id: "panel-switch", onclick: switchPerson, text: tr(p.active ? "Switch off" : "Switch on") }),
+        !p.active && P.left ? handOverBtn() : null),
     ];
   }
   const host = el("div", { id: "person-panel", class: "panel-wrap" },
@@ -920,20 +956,85 @@ async function addPerson() {
 async function switchPerson() {
   const P = S.panel;
   if (!P || !P.person) return;
-  const p = P.person, off = p.active;
-  const yes = await kitConfirm({ title: tr(off ? "Switch {name} off?" : "Switch {name} on?", { name: p.name }),
-    body: tr(off ? "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes." : "They can sign in again with their passcode and the rights they had."),
-    changes: [{ label: tr("Access"), was: tr(off ? "switched on" : "switched off"), becomes: tr(off ? "switched off" : "switched on") }],
-    ok: tr(off ? "Switch off" : "Switch on"), danger: off, lang: LANG });
+  const p = P.person;
+  if (p.active) return switchOff(false);
+  const yes = await kitConfirm({ title: tr("Switch {name} on?", { name: p.name }), body: tr("They can sign in again with their passcode and the rights they had."),
+    changes: [{ label: tr("Access"), was: tr("switched off"), becomes: tr("switched on") }], ok: tr("Switch on"), lang: LANG });
   if (!yes || S.panel !== P) return;
   try {
-    const r = await api("save_person", { person: { person_id: p.person_id, active: !off } });
+    const r = await api("save_person", { person: { person_id: p.person_id, active: true } });
     putPerson(r.person);
-    toast(tr(off ? "{name} is switched off." : "{name} is switched on.", { name: p.name }));
+    toast(tr("{name} is switched on.", { name: p.name }));
     if (S.panel === P) closePanel();
     renderAll();
     loadDoc(true);
   } catch (e) { toast(e.message, true); }
+}
+const NO_TAKER = "none";
+async function switchOff(already) {
+  const P = S.panel;
+  if (!P || !P.person || P.asking) return;
+  const p = P.person;
+  let t;
+  P.asking = true;
+  try { t = await api("tasks_of", { person_id: p.person_id }); }
+  catch (e) { toast(e.message, true); return; }
+  finally { P.asking = false; }
+  if (S.panel !== P || S.locked) return;
+  const owns = Number(t.owns) || 0, helps = Number(t.helps) || 0;
+  if (already && !owns && !helps) {
+    P.left = false;
+    const b = $("#panel-handover"); if (b) b.remove();
+    toast(tr("{name} has no open tasks left.", { name: p.name }));
+    return;
+  }
+  const takers = takersFor(p);
+  const nameOf = (v) => (v === NO_TAKER ? tr("unassigned") : (takers.find((x) => x.person_id === v) || {}).name || "");
+  const rows = (v) => [
+    already ? null : { label: tr("Access"), was: tr("switched on"), becomes: tr("switched off") },
+    owns ? (v ? { label: tr("Open tasks ({n})", { n: owns }), was: p.name, becomes: nameOf(v) } : { label: tr("Open tasks ({n})", { n: owns }), becomes: p.name }) : null,
+    helps ? { label: tr("Helper on {t}", { t: pl(helps, "onTasks") }), becomes: tr("removed") } : null,
+  ].filter(Boolean);
+  const ask = {
+    title: tr(already ? "Hand over {name}'s open tasks?" : "Switch {name} off?", { name: p.name }),
+    body: tr(already ? "They are switched off, and these tasks are still in their name."
+      : "They are signed out at once and cannot sign in. Their rights are kept, and their name stays on tickets, tasks and notes."),
+    ok: tr(already ? "Hand over" : "Switch off"), danger: !already, lang: LANG,
+  };
+  let take = null;
+  if (owns) {
+    const v = await kitConfirm(Object.assign(ask, { changes: rows,
+      choice: { label: tr("Who takes their open tasks?"),
+        options: takers.map((x) => ({ value: x.person_id, label: x.name })).concat([{ value: NO_TAKER, label: tr("Leave unassigned") }]),
+        onChange: async (v) => {
+          if (!v || v === NO_TAKER) return "";
+          try {
+            const c = await api("tasks_of", { person_id: p.person_id, take_id: v });
+            return Number(c.cannot_see) > 0 ? tr("{taker} cannot see {n} of them; those are left unassigned.", { taker: nameOf(v), n: Number(c.cannot_see) }) : "";
+          } catch (e) { return ""; }
+        } } }));
+    if (!v) return;
+    take = v === NO_TAKER ? null : v;
+  } else if (!(await kitConfirm(Object.assign(ask, { changes: rows("") })))) return;
+  if (S.panel !== P || S.locked) return;
+  try {
+    const body = { person_id: p.person_id };
+    if (take) body.take_id = take;
+    const r = await api("switch_off", body);
+    putPerson(r.person);
+    toast(handOverSaid(p, already, take ? nameOf(take) : "", r));
+    if (S.panel === P) closePanel();
+    renderAll();
+    loadDoc(true);
+  } catch (e) { toast(e.message, true); }
+}
+function handOverSaid(p, already, taker, r) {
+  const moved = Number(r.moved) || 0, left = Number(r.unassigned) || 0, cleared = Number(r.helper_cleared) || 0;
+  const said = already ? [] : [tr("{name} is switched off.", { name: p.name })];
+  if (taker) said.push(pl(moved, "moved") + " " + taker + (left ? ", " + pl(left, "left") : "") + ".");
+  else if (left) said.push(pl(left, "tasksLeft") + ".");
+  else if (already && cleared) said.push(tr("{name} is no longer a helper on {t}.", { name: p.name, t: pl(cleared, "onTasks") }));
+  return said.join(" ");
 }
 function showCode(title, code, own) {
   const note = own ? "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again."
@@ -1755,7 +1856,39 @@ function kitConfirm(opts) {
       line.textContent = String(p);
       body.appendChild(line);
     }
-    if (Array.isArray(o.changes) && o.changes.length) body.appendChild(kitChanges(o.changes));
+    const ch = o.choice && typeof o.choice === 'object' && Array.isArray(o.choice.options) ? o.choice : null;
+    let sel = null, note = null, list = null;
+    if (ch) {
+      const field = document.createElement('label');
+      field.className = 'kit-choice';
+      const lbl = document.createElement('span');
+      lbl.className = 'kit-choice-lbl';
+      lbl.textContent = ch.label === undefined || ch.label === null ? '' : String(ch.label);
+      sel = document.createElement('select');
+      sel.className = 'kit-choice-sel';
+      const opt = (value, text) => { const n = document.createElement('option'); n.value = value; n.textContent = text; return n; };
+      sel.appendChild(opt('', ch.placeholder || (ru ? 'Выберите…' : 'Choose…')));
+      for (const x of ch.options) {
+        if (!x || typeof x !== 'object' || x.value === undefined || x.value === null || String(x.value) === '') continue;
+        sel.appendChild(opt(String(x.value), x.label === undefined || x.label === null ? String(x.value) : String(x.label)));
+      }
+      sel.value = '';
+      if (ch.required !== false) sel.required = true;
+      field.appendChild(lbl);
+      field.appendChild(sel);
+      body.appendChild(field);
+    }
+    const rowsOf = v => (ch && typeof o.changes === 'function' ? o.changes(v) : o.changes);
+    const first = rowsOf('');
+    if (ch && typeof o.changes === 'function') { list = kitChanges(first); body.appendChild(list); }
+    else if (Array.isArray(first) && first.length) body.appendChild(kitChanges(first));
+    if (ch && typeof ch.onChange === 'function') {
+      note = document.createElement('p');
+      note.className = 'kit-calm kit-confirm-note';
+      note.setAttribute('role', 'status');
+      note.hidden = true;
+      body.appendChild(note);
+    }
     const me = { d: null };
     let yes = false;
     const opened = performance.now();
@@ -1767,7 +1900,8 @@ function kitConfirm(opts) {
       ],
       onClose: reason => {
         if (kitConfirmCur === me) kitConfirmCur = null;
-        resolve(yes && reason === 'action');
+        const ok = yes && reason === 'action';
+        resolve(ok && sel ? sel.value : ok);
       }
     });
     kitConfirmCur = me;
@@ -1776,6 +1910,29 @@ function kitConfirm(opts) {
     btns[0].setAttribute('data-kit-cancel', '');
     okBtn.setAttribute('data-kit-ok', '');
     wrap.querySelector('.kit-dlg').classList.add('kit-confirm');
+    if (sel) {
+      const need = ch.required !== false;
+      let asked = 0;
+      const say = (n, text) => {
+        if (n !== asked || !note) return;
+        const t = text === undefined || text === null ? '' : String(text);
+        note.textContent = t;
+        note.hidden = t === '';
+      };
+      okBtn.disabled = need;
+      sel.addEventListener('change', () => {
+        const v = sel.value, n = ++asked;
+        okBtn.disabled = need && v === '';
+        if (list) { const next = kitChanges(rowsOf(v)); list.replaceWith(next); list = next; }
+        if (!note) return;
+        say(n, '');
+        let r;
+        try { r = ch.onChange(v); } catch (err) { console.error('kitConfirm: onChange failed', err); return; }
+        if (r && typeof r.then === 'function') r.then(t => say(n, t), () => say(n, ''));
+        else say(n, r);
+      });
+      sel.focus();
+    }
     wrap.addEventListener('click', e => {
       if (performance.now() - opened >= KIT_CONFIRM_GUARD_MS) return;
       const t = e.target;

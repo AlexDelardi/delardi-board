@@ -6,7 +6,7 @@ const RIGHTS = ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_ex
 const PASSCODES = { demo: "Zz Tessa Boss", nolog: "Zz Peter Peek", rep: "Zz Rita Rep" };
 const NO_ACCESS = "This account does not have access to the Access tool.";
 const delay = {};
-let people, history, sessions, calls, failNext, seq, hseq, keyReady, codes, codeSeq, devices, notices, nseq;
+let people, history, sessions, calls, failNext, seq, hseq, keyReady, codes, codeSeq, devices, notices, nseq, tasks;
 const uid = () => "00000000-0000-4000-8000-" + String(++seq).padStart(12, "0");
 const fail = (status, error) => { const e = new Error(error); e.status = status; throw e; };
 function mk(name, o = {}) {
@@ -44,12 +44,35 @@ function reset() {
   mk("Zz Peter Peek", { role: "Managing Partner", rights: ["can_manage_access", "can_view_crm", "can_view_performance"] });
   mk("Zz Gone Gary", { active: false, role: "Junior Consultant" });
   mk("Claude QA", { active: false });
+  // The task tracker's tasks, as acc_tasks_of and acc_switch_off read them: owner and helper by name, the ribbon, the
+  // sensitive flag. Open = not done and not archived. Zz Nina New has none, Zz Peter Peek only helps, Zz Gone Gary
+  // (switched off) still has some in his name.
+  tasks = [];
+  const task = (owner, o = {}) => tasks.push({ task_id: tasks.length + 1, owner, helper: o.helper || null, ribbon: o.ribbon || "floor", sensitive: !!o.sensitive, status: o.status || "open", archived: !!o.archived });
+  task("Zz Rita Rep"); task("Zz Rita Rep"); task("Zz Rita Rep", { helper: "Zz Lena Lead" });
+  task("Zz Rita Rep", { ribbon: "backoffice" }); task("Zz Rita Rep", { ribbon: "backoffice", sensitive: true });
+  task("Zz Rita Rep", { status: "done" }); task("Zz Rita Rep", { archived: true });
+  task("Zz Tessa Boss", { helper: "Zz Rita Rep" }); task("Zz Lena Lead", { helper: "Zz Rita Rep" });
+  task("Zz Tessa Boss", { ribbon: "backoffice", helper: "Zz Peter Peek" });
+  task("Zz Gone Gary"); task("Zz Gone Gary"); task("Zz Tessa Boss", { helper: "Zz Gone Gary" }); task("Zz Gone Gary", { status: "done" });
   log("Zz Tessa Boss", people[2], "passcode");
   log("Zz Tessa Boss", people[1], "right", "can_manage_stock", "false", "true");
   log("Zz Tessa Boss", people[3], "profile", "role", null, "Sales Rep");
 }
 const find = (id) => people.find((p) => p.person_id === id) || fail(409, "That person was not found.");
 const clone = (p) => JSON.parse(JSON.stringify(p));
+// The hand-over rules, as the database has them (acc_tasks_of, acc_switch_off).
+const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+const openTask = (t) => !t.archived && t.status !== "done";
+const canSee = (k, t) => (t.ribbon === "floor" ? k.rights.can_use_floor_tasks : k.rights.can_use_backoffice_tasks && (!t.sensitive || k.rights.can_view_sensitive));
+function taker(id, p) {
+  if (id === null || id === undefined || id === "") return null;
+  if (id === p.person_id) fail(409, "A person cannot take their own tasks. Choose someone else.");
+  const k = people.find((x) => x.person_id === id) || fail(409, "The person to take the tasks was not found.");
+  if (!k.active) fail(409, "That person is switched off and cannot take tasks. Choose someone else.");
+  if (!k.rights.can_use_floor_tasks && !k.rights.can_use_backoffice_tasks) fail(409, "That person does not use the task tracker. Choose someone else.");
+  return k;
+}
 const nextCode = () => ["jade", "coral", "pearl", "amber"][codeSeq % 4] + String(1000 + 137 * ++codeSeq).slice(-4);
 // A session for a passcode's person, as the home page's sign-in would have made it: the tests start the page from one.
 function signIn(pass, at) {
@@ -120,6 +143,27 @@ function handle(body) {
       }
       return [200, passcode ? { person: clone(p), passcode } : { person: clone(p) }];
     }
+    if (action === "tasks_of") {
+      const p = find(body.person_id);
+      const out = { owns: tasks.filter((t) => openTask(t) && same(t.owner, p.name)).length, helps: tasks.filter((t) => openTask(t) && same(t.helper, p.name)).length };
+      const k = taker(body.take_id, p);
+      if (k) out.cannot_see = tasks.filter((t) => openTask(t) && same(t.owner, p.name) && !canSee(k, t)).length;
+      return [200, out];
+    }
+    if (action === "switch_off") {
+      const p = find(body.person_id);
+      if (p === u) fail(409, "You cannot switch yourself off.");
+      const k = taker(body.take_id, p);
+      let moved = 0, unassigned = 0, cleared = 0;
+      for (const t of tasks.filter(openTask)) {
+        const was = t.owner;
+        if (same(t.owner, p.name)) { if (k && canSee(k, t)) { t.owner = k.name; moved++; } else { t.owner = null; unassigned++; } }
+        if (same(t.helper, p.name)) { t.helper = null; cleared++; }
+        else if (t.owner && t.owner !== was && same(t.helper, t.owner)) t.helper = null;
+      }
+      if (p.active) { log(u.name, p, "active", "active", "true", "false"); p.active = false; for (const [tk, n] of sessions) if (n === p.name) sessions.delete(tk); }
+      return [200, { person: clone(p), moved, unassigned, helper_cleared: cleared }];
+    }
     if (action === "new_passcode") {
       const p = find(body.person_id);
       if (!keyReady) fail(409, "Passcodes cannot be issued or shown yet: the passcode key is not set up.");
@@ -167,5 +211,5 @@ function handle(body) {
   }
 }
 reset();
-module.exports = { handle, signIn, reset, delay, RIGHTS, PASSCODES, get calls() { return calls; }, get people() { return people; }, get history() { return history; }, get devices() { return devices; }, get notices() { return notices; }, get codes() { return codes; },
+module.exports = { handle, signIn, reset, delay, RIGHTS, PASSCODES, get calls() { return calls; }, get people() { return people; }, get history() { return history; }, get devices() { return devices; }, get notices() { return notices; }, get codes() { return codes; }, get tasks() { return tasks; },
   get failNext() { return failNext; }, set failNext(v) { failNext = v; }, set keyReady(v) { keyReady = v; }, expire() { sessions.clear(); } };

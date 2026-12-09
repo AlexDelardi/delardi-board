@@ -190,6 +190,9 @@ async function shot(page, name, full) {
     await page.click("#panel-switch"); await yes(page);
     await page.waitForSelector("#person-panel", { state: "detached" });
     check("switch off: she leaves the active list and is counted below", !(await names(page, "#people-on")).includes("Zz Nina New") && (await page.textContent("#people-off summary")) === "Switched off (3)" && !person("Zz Nina New").active && (await toastText(page)) === "Zz Nina New is switched off.");
+    check("switch off: no open tasks, so the old question; asked for the counts first, then sent through switch_off with no taker, never through save_person",
+      !so.text.includes("Who takes") && so.rows.length === 1 && callsOf("tasks_of").length === 2 && callsOf("tasks_of").every((c) => c.person_id === person("Zz Nina New").person_id && !("take_id" in c))
+      && callsOf("switch_off").length === 1 && callsOf("switch_off")[0].person_id === person("Zz Nina New").person_id && !("take_id" in callsOf("switch_off")[0]) && !callsOf("save_person").some((c) => c.person && "active" in c.person), mock.calls.slice(-4));
     await page.click("#people-off summary"); await openCard(page, "Zz Nina New");
     check("switch on: the same card offers to switch her back on", (await page.textContent("#panel-switch")) === "Switch on" && (await page.textContent("#p-state")) === "Switched off");
     await page.click("#panel-switch");
@@ -201,6 +204,7 @@ async function shot(page, name, full) {
     await page.click("#panel-switch"); await yes(page);
     await page.waitForSelector("#person-panel", { state: "detached" });
     check("switch on: back in the active list with her rights", (await names(page, "#people-on")).includes("Zz Nina New") && person("Zz Nina New").rights.can_view_catalogue);
+    check("switch on: still through save_person, and no hand-over button for a switched-off person with no tasks", callsOf("save_person").filter((c) => c.person && c.person.active === true).length === 1 && callsOf("switch_off").length === 1);
     await openCard(page, "Zz Tessa Boss");
     check("my own card: no way to switch myself off", !(await page.$("#panel-switch")) && /This is you\./.test(await page.textContent("#person-panel")));
     await page.click("#panel-close");
@@ -1092,10 +1096,10 @@ async function shot(page, name, full) {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
     await openCard(page, "Zz Nina New");
     await page.click("#panel-switch"); await page.waitForSelector(CF);
-    const n0 = callsOf("save_person").length;
+    const n0 = callsOf("save_person").length + callsOf("switch_off").length;
     await page.evaluate(() => lockDown());
     await page.waitForTimeout(400);
-    check("kit confirm: lock while it is open closes it as Cancel, nothing is sent", !(await page.$(CF)) && callsOf("save_person").length === n0 && person("Zz Nina New").active);
+    check("kit confirm: lock while it is open closes it as Cancel, nothing is sent", !(await page.$(CF)) && callsOf("save_person").length + callsOf("switch_off").length === n0 && person("Zz Nina New").active);
     check("kit confirm: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
@@ -1226,6 +1230,215 @@ async function shot(page, name, full) {
     check("unsaved: Leave on Lock locks and saves nothing", callsOf("save_person").length === s2 && (await unloadPrevented()) === false);
     check("unsaved: no script errors", errors.length === 0, errors);
     await ctx.close();
+  });
+
+  // Open tasks on switch-off: the counts are asked first; with tasks the question also asks who takes them.
+  await run("hand-over", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    const id = (n) => person(n).person_id;
+    const pick = () => page.evaluate(() => {
+      const d = document.querySelector(".kit-confirm"), sel = d.querySelector("select.kit-choice-sel"), note = d.querySelector(".kit-confirm-note");
+      return { label: sel ? sel.closest("label").querySelector(".kit-choice-lbl").textContent : null, value: sel ? sel.value : null, opts: sel ? [...sel.options].map((o) => o.textContent) : null,
+        okOff: d.querySelector("[data-kit-ok]").disabled, focusSel: document.activeElement === sel, note: note && !note.hidden ? note.textContent : "" };
+    });
+    const choose = async (v) => { await page.selectOption(CF + " .kit-choice-sel", v); await page.waitForTimeout(80); };
+    const gone = () => page.waitForSelector("#person-panel", { state: "detached" });
+    const OFF = "They are signed out at once and cannot sign in.";
+    // a card in the folded "Switched off" list: unfolded first when a redraw has folded it again
+    const openOff = async (pg, n) => { if (!(await pg.evaluate(() => document.querySelector("#people-off").open))) await pg.click("#people-off summary"); await openCard(pg, n); };
+
+    // tasks: the pick list, required
+    await openCard(page, "Zz Rita Rep");
+    await page.click("#panel-switch");
+    let i = await cfInfo(page), k = await pick();
+    check("hand-over: a person with open tasks gets the same question with a pick list", i.title === "Switch Zz Rita Rep off?" && i.text.includes(OFF) && i.ok === "Switch off" && i.danger && k.label === "Who takes their open tasks?", { i, k });
+    check("hand-over: the list offers the active people with a Tasks right, in the page's order, then Leave unassigned; not the person, not people without the right, not switched-off ones",
+      JSON.stringify(k.opts) === JSON.stringify(["Choose…", "Zz Tessa Boss", "Zz Lena Lead", "Zz Nina New", "Leave unassigned"]), k.opts);
+    check("hand-over: nothing is chosen, the button is disabled, focus is on the list", k.value === "" && k.okOff && k.focusSel, k);
+    check("hand-over: the changes before a choice: access, the open tasks in her name, the helper tasks", rowsAre(i, [["Access", "switched on", "switched off"], ["Open tasks (5)", "", "Zz Rita Rep"], ["Helper on 2 tasks", "", "removed"]]), i.rows);
+    await page.waitForTimeout(350);
+    await page.evaluate(() => document.querySelector(".kit-confirm [data-kit-ok]").click());
+    check("hand-over: without a choice nothing is sent", !!(await page.$(CF)) && callsOf("switch_off").length === 0 && person("Zz Rita Rep").active);
+    // a taker who cannot see some of them
+    await choose(id("Zz Lena Lead"));
+    i = await cfInfo(page); k = await pick();
+    check("hand-over: a choice enables the button and names the taker in the changes", !k.okOff && rowsAre(i, [["Access", "switched on", "switched off"], ["Open tasks (5)", "Zz Rita Rep", "Zz Lena Lead"], ["Helper on 2 tasks", "", "removed"]]), i.rows);
+    check("hand-over: the counts are asked again with the taker, and what she cannot see is said quietly", k.note === "Zz Lena Lead cannot see 2 of them; those are left unassigned."
+      && callsOf("tasks_of").slice(-1)[0].take_id === id("Zz Lena Lead") && callsOf("tasks_of").slice(-1)[0].person_id === id("Zz Rita Rep"), { k, c: callsOf("tasks_of") });
+    await choose(id("Zz Tessa Boss"));
+    k = await pick();
+    check("hand-over: a taker who sees them all gets no such line", k.note === "" && callsOf("tasks_of").slice(-1)[0].take_id === id("Zz Tessa Boss"), k);
+    const n1 = callsOf("tasks_of").length;
+    await choose("none");
+    i = await cfInfo(page); k = await pick();
+    check("hand-over: Leave unassigned asks nothing more and shows 'unassigned'", k.note === "" && !k.okOff && callsOf("tasks_of").length === n1 && rowsAre(i, [["Access", "switched on", "switched off"], ["Open tasks (5)", "Zz Rita Rep", "unassigned"], ["Helper on 2 tasks", "", "removed"]]), i.rows);
+    await no(page);
+    check("hand-over: Cancel after a choice changes nothing", callsOf("switch_off").length === 0 && person("Zz Rita Rep").active && mock.tasks.filter((t) => t.owner === "Zz Rita Rep").length === 7 && !!(await page.$("#person-panel")));
+    // the taker path: what is sent, what is said
+    await page.click("#panel-switch"); await cfInfo(page);
+    await choose(id("Zz Lena Lead"));
+    await yes(page); await gone();
+    let c = callsOf("switch_off");
+    check("hand-over: the switch-off is sent once, with the person and the taker", c.length === 1 && c[0].person_id === id("Zz Rita Rep") && c[0].take_id === id("Zz Lena Lead") && !person("Zz Rita Rep").active, c);
+    check("hand-over: the toast counts what moved and what was left", (await toastText(page)) === "Zz Rita Rep is switched off. 3 tasks moved to Zz Lena Lead, 2 left unassigned.", await toastText(page));
+    check("hand-over: she is in the switched-off list", !(await names(page, "#people-on")).includes("Zz Rita Rep") && (await page.textContent("#people-off summary")) === "Switched off (3)");
+    // one task: singular, and the taker list no longer offers the person just switched off
+    await openCard(page, "Zz Lena Lead");
+    await page.click("#panel-switch");
+    i = await cfInfo(page); k = await pick();
+    check("hand-over: one helper task is singular; a switched-off person is not offered", JSON.stringify(k.opts) === JSON.stringify(["Choose…", "Zz Tessa Boss", "Zz Nina New", "Leave unassigned"])
+      && rowsAre(i, [["Access", "switched on", "switched off"], ["Open tasks (4)", "", "Zz Lena Lead"]]), { i: i.rows, k });
+    await no(page);
+    await page.click("#panel-close"); await gone();
+    // the unassigned path
+    mock.reset(); await login(page); await loaded(page);
+    await openCard(page, "Zz Rita Rep");
+    await page.click("#panel-switch"); await cfInfo(page);
+    await choose("none");
+    await yes(page); await gone();
+    c = callsOf("switch_off");
+    check("hand-over: Leave unassigned sends no taker", c.length === 1 && c[0].person_id === id("Zz Rita Rep") && !("take_id" in c[0]) && mock.tasks.filter((t) => t.owner === "Zz Rita Rep" && t.status === "open" && !t.archived).length === 0, c);
+    check("hand-over: the toast says how many are left unassigned", (await toastText(page)) === "Zz Rita Rep is switched off. 5 tasks left unassigned.", await toastText(page));
+    // one task moved: singular
+    await openCard(page, "Zz Lena Lead");
+    await page.click("#panel-switch");
+    i = await cfInfo(page);
+    check("hand-over: the list says what is hers now: one open task, one helper task", rowsAre(i, [["Access", "switched on", "switched off"], ["Open tasks (1)", "", "Zz Lena Lead"], ["Helper on 1 task", "", "removed"]]), i.rows);
+    await choose(id("Zz Nina New"));
+    await yes(page); await gone();
+    check("hand-over: one task moved is singular", (await toastText(page)) === "Zz Lena Lead is switched off. 1 task moved to Zz Nina New.", await toastText(page));
+    // helper only: no pick list
+    await openCard(page, "Zz Peter Peek");
+    await page.click("#panel-switch");
+    i = await cfInfo(page);
+    check("hand-over: a person who only helps gets no pick list, and the list says the helper is removed", !(await page.$(CF + " select")) && i.focus && rowsAre(i, [["Access", "switched on", "switched off"], ["Helper on 1 task", "", "removed"]]), i);
+    await yes(page); await gone();
+    c = callsOf("switch_off");
+    check("hand-over: ... sent with no taker; the plain toast", c.length === 3 && !("take_id" in c[2]) && (await toastText(page)) === "Zz Peter Peek is switched off." && mock.tasks.every((t) => t.helper !== "Zz Peter Peek"), c);
+    check("hand-over: every switch-off went through switch_off, none through save_person", !callsOf("save_person").some((x) => x.person && "active" in x.person));
+
+    // the error paths: the counts cannot be read; the switch-off is refused
+    mock.reset(); await login(page); await loaded(page);
+    await openCard(page, "Zz Rita Rep");
+    mock.failNext = "tasks_of";
+    await page.click("#panel-switch");
+    await page.waitForFunction(() => document.querySelector("#toast.show.err"));
+    check("hand-over: when the counts cannot be read the error is shown and nothing is asked or switched", !(await page.$(CF)) && (await toastText(page)) === "Something went wrong on the server." && callsOf("switch_off").length === 0 && person("Zz Rita Rep").active && !!(await page.$("#person-panel")));
+    await page.click("#panel-switch"); await cfInfo(page);
+    await choose(id("Zz Lena Lead"));
+    person("Zz Lena Lead").active = false;            // switched off by someone else meanwhile
+    await yes(page);
+    await page.waitForFunction(() => /cannot take tasks/.test(document.querySelector("#toast").textContent));
+    check("hand-over: a refusal is shown as said, and the person stays on, panel open", (await toastText(page)) === "That person is switched off and cannot take tasks. Choose someone else." && person("Zz Rita Rep").active
+      && mock.tasks.filter((t) => t.owner === "Zz Rita Rep").length === 7 && !!(await page.$("#person-panel")) && (await page.textContent("#panel-switch")) === "Switch off");
+    person("Zz Lena Lead").active = true;
+    await page.click("#panel-switch"); await cfInfo(page);
+    await choose(id("Zz Nina New"));
+    mock.failNext = "tasks_of";
+    await choose(id("Zz Lena Lead"));
+    k = await pick();
+    check("hand-over: when the taker's count cannot be read the line is simply not shown, and the choice stands", k.note === "" && !k.okOff && k.value === id("Zz Lena Lead"), k);
+    await no(page);
+    await page.click("#panel-close"); await gone();
+
+    // a person who is already off, with tasks still in his name
+    await page.click("#people-off summary");
+    await openCard(page, "Zz Gone Gary");
+    await page.waitForSelector("#panel-handover");
+    check("already off: his panel asks for the counts and offers a quiet button beside Switch on", (await page.textContent("#panel-handover")) === "Hand over open tasks" && (await page.getAttribute("#panel-handover", "class")) === "btn quiet"
+      && (await page.textContent("#panel-switch")) === "Switch on" && callsOf("tasks_of").slice(-1)[0].person_id === id("Zz Gone Gary"));
+    const hb = await page.evaluate(() => { const r = document.querySelector("#panel-handover").getBoundingClientRect(); return r.height; });
+    check("already off: the button is at least 44 px high", hb >= 43.5, hb);
+    await page.click("#panel-handover");
+    i = await cfInfo(page); k = await pick();
+    check("already off: the same pick-list question under its own title, not a danger button, no Access row", i.title === "Hand over Zz Gone Gary's open tasks?" && i.ok === "Hand over" && i.primary && !i.danger && k.okOff && k.label === "Who takes their open tasks?"
+      && rowsAre(i, [["Open tasks (2)", "", "Zz Gone Gary"], ["Helper on 1 task", "", "removed"]]), { i, k });
+    await choose(id("Zz Nina New"));
+    const s0 = callsOf("switch_off").length;
+    await yes(page); await gone();
+    c = callsOf("switch_off");
+    check("already off: it calls switch_off with the taker; he stays off; the toast says what moved", c.length === s0 + 1 && c[c.length - 1].person_id === id("Zz Gone Gary") && c[c.length - 1].take_id === id("Zz Nina New") && !person("Zz Gone Gary").active
+      && (await toastText(page)) === "2 tasks moved to Zz Nina New." && mock.tasks.filter((t) => t.owner === "Zz Nina New").length === 2, { c, t: await toastText(page) });
+    await page.waitForTimeout(150);
+    await openOff(page, "Zz Gone Gary");
+    await page.waitForTimeout(150);
+    check("already off: with nothing left in his name the button is gone", !(await page.$("#panel-handover")) && !!(await page.$("#panel-switch")));
+    await page.click("#panel-close"); await gone();
+    await openOff(page, "Claude QA");
+    await page.waitForTimeout(150);
+    check("already off: no button for a person with no tasks", !(await page.$("#panel-handover")));
+    await page.click("#panel-close"); await gone();
+    // the question failing: no button, no error
+    mock.reset(); await login(page); await loaded(page);
+    mock.failNext = "tasks_of";
+    await page.click("#people-off summary");
+    await openCard(page, "Zz Gone Gary");
+    await page.waitForTimeout(200);
+    check("already off: when the counts cannot be read there is no button and no error", !(await page.$("#panel-handover")) && !(await page.$("#toast.show")) && callsOf("tasks_of").length === 1);
+    await page.click("#panel-close"); await gone();
+    // an active person's panel does not ask
+    const t0 = callsOf("tasks_of").length;
+    await openCard(page, "Zz Nina New"); await page.waitForTimeout(100);
+    check("already off: an active person's panel asks nothing and has no such button", callsOf("tasks_of").length === t0 && !(await page.$("#panel-handover")));
+    check("hand-over: no script errors", errors.length === 0, errors);
+    await ctx.close();
+
+    // Russian: the words and the plural forms (1, 2-4, 5+)
+    const r = await setup(browser, { width: 390, height: 844 }, { lang: "ru", touch: true });
+    const rp = r.page;
+    const ruChoose = async (v) => { await rp.selectOption(CF + " .kit-choice-sel", v); await rp.waitForTimeout(80); };
+    const ruGone = () => rp.waitForSelector("#person-panel", { state: "detached" });
+    const ruPick = () => rp.evaluate(() => { const d = document.querySelector(".kit-confirm"), sel = d.querySelector("select"), note = d.querySelector(".kit-confirm-note");
+      return { label: d.querySelector(".kit-choice-lbl").textContent, opts: [...sel.options].map((o) => o.textContent), note: note.hidden ? "" : note.textContent, h: sel.getBoundingClientRect().height }; });
+    await openCard(rp, "Zz Rita Rep");
+    await rp.tap("#panel-switch");
+    i = await cfInfo(rp); k = await ruPick();
+    check("ru: the question, the pick list and its entries", i.title === "Отключить: Zz Rita Rep?" && k.label === "Кому передать открытые задачи?" && k.h >= 43.5
+      && JSON.stringify(k.opts) === JSON.stringify(["Выберите…", "Zz Tessa Boss", "Zz Lena Lead", "Zz Nina New", "Оставить без ответственного"]), { i, k });
+    check("ru: the changes", rowsAre(i, [["Доступ", "включён", "отключён"], ["Открытые задачи (5)", "", "Zz Rita Rep"], ["Помощник в 2 задачах", "", "снят"]]), i.rows);
+    check("ru: the box fits the phone", await noHScroll(rp));
+    await ruChoose(id("Zz Lena Lead"));
+    k = await ruPick(); i = await cfInfo(rp);
+    check("ru: the quiet line and the taker row", k.note === "Zz Lena Lead не видит 2 из них: такие останутся без ответственного." && i.rows[1].join("|") === "Открытые задачи (5)|Zz Rita Rep|Zz Lena Lead", { k, rows: i.rows });
+    await ruChoose("none");
+    i = await cfInfo(rp);
+    check("ru: unassigned in the changes", i.rows[1][2] === "без ответственного", i.rows);
+    await ruChoose(id("Zz Lena Lead"));
+    await yes(rp); await ruGone();
+    check("ru: toast, 3 moved (2-4 form) and 2 left", (await toastText(rp)) === "Zz Rita Rep: отключён. 3 задачи переданы: Zz Lena Lead, 2 остались без ответственного.", await toastText(rp));
+    await openCard(rp, "Zz Lena Lead");
+    await rp.tap("#panel-switch");
+    i = await cfInfo(rp);
+    check("ru: 4 open tasks, no helper row", rowsAre(i, [["Доступ", "включён", "отключён"], ["Открытые задачи (4)", "", "Zz Lena Lead"]]), i.rows);
+    await no(rp); await rp.tap("#panel-close"); await ruGone();
+    mock.reset(); await login(rp); await loaded(rp);
+    await openCard(rp, "Zz Rita Rep"); await rp.tap("#panel-switch"); await cfInfo(rp);
+    await ruChoose(id("Zz Tessa Boss"));
+    await yes(rp); await ruGone();
+    check("ru: toast, 5 moved (5+ form)", (await toastText(rp)) === "Zz Rita Rep: отключён. 5 задач передано: Zz Tessa Boss.", await toastText(rp));
+    await openCard(rp, "Zz Lena Lead"); await rp.tap("#panel-switch");
+    i = await cfInfo(rp);
+    check("ru: one helper task (the 1 form)", i.rows[2] && i.rows[2].join("|") === "Помощник в 1 задаче||снят", i.rows);
+    await ruChoose(id("Zz Nina New"));
+    await yes(rp); await ruGone();
+    check("ru: toast, 1 moved (the 1 form)", (await toastText(rp)) === "Zz Lena Lead: отключён. 1 задача передана: Zz Nina New.", await toastText(rp));
+    mock.reset(); await login(rp); await loaded(rp);
+    await openCard(rp, "Zz Rita Rep"); await rp.tap("#panel-switch"); await cfInfo(rp);
+    await ruChoose("none");
+    await yes(rp); await ruGone();
+    check("ru: toast, 5 left unassigned", (await toastText(rp)) === "Zz Rita Rep: отключён. 5 задач осталось без ответственного.", await toastText(rp));
+    await rp.tap("#people-off summary");
+    await openCard(rp, "Zz Gone Gary");
+    await rp.waitForSelector("#panel-handover");
+    check("ru: the hand-over button", (await rp.textContent("#panel-handover")) === "Передать открытые задачи");
+    await rp.tap("#panel-handover");
+    i = await cfInfo(rp);
+    check("ru: the hand-over question", i.title === "Передать открытые задачи: Zz Gone Gary?" && i.ok === "Передать" && i.text.includes("Человек отключён, а эти задачи всё ещё числятся за ним."), i);
+    await ruChoose("none");
+    await yes(rp); await ruGone();
+    check("ru: toast, 2 left (2-4 form), no first sentence for a person already off", (await toastText(rp)) === "2 задачи остались без ответственного.", await toastText(rp));
+    check("ru: no script errors", r.errors.length === 0, r.errors);
+    await r.ctx.close();
   });
 
   await browser.close();

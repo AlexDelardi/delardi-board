@@ -16,6 +16,9 @@ Rules worth knowing:
 
 - A person is switched off, never deleted: their name stays on tickets, tasks and notes. For the same reason a name cannot be changed after it is created.
 - Switching off, and a new passcode, end that person's sessions at once.
+- Switching off hands the person's open tasks over (open: not done and not archived). The page first asks how many they own and help on (`tasks_of`). With none, the question is the plain one. With tasks they own, the confirm also asks "Who takes their open tasks?": the active people with a Tasks right (shop floor or backoffice; not the person, not test logins), in the order of the People list, then "Leave unassigned". Nothing is chosen at first and "Switch off" stays disabled until a choice is made. The list of changes names the count and the new owner, and that the person stops being a helper. When a taker is chosen the page asks again with the taker and says how many of the tasks that person cannot see: those are left unassigned. A person who only helps on tasks gets the plain question with the helper line and no pick list. If the counts cannot be read, the error is shown and nothing is switched off.
+- Every switch-off goes through `switch_off` (one step in the database: tasks, then the person); switching on stays on `save_person`.
+- A person who is already switched off and still has open tasks in their name gets a quiet "Hand over open tasks" button in their panel (asked for when the panel opens; no button when there is nothing, or when the question fails). It runs the same question under the title "Hand over {name}'s open tasks?" and calls `switch_off`, which for such a person only hands over what is left.
 - Nobody removes their own access to the tool or switches themselves off. Access to the tool is never copied to a new person.
 - Every change is written to `acc_log`, and so is every look at a passcode.
 
@@ -25,6 +28,8 @@ Every action but `health` needs the session token and is asked in the session's 
 
 | Action | Body | Database function | Answer |
 |---|---|---|---|
+| `tasks_of` | `person_id`, `take_id` (optional: who would take the tasks) | `acc_tasks_of` | `{ owns, helps }`, and with `take_id` also `cannot_see` |
+| `switch_off` | `person_id`, `take_id` (optional; none: the tasks are left unassigned) | `acc_switch_off` | `{ person, moved, unassigned, helper_cleared }` |
 | `devices` | none | `dev_list` | the list of devices |
 | `device_rename` | `id` (whole number above 0), `name` (text up to 200 characters; empty or null clears it) | `dev_rename` | `{ ok: true }` |
 | `device_forget` | `id` | `dev_forget` | `{ ok: true }` |
@@ -50,7 +55,7 @@ The page never keeps a passcode in its state: it lives in the dialog or the pane
 | `qa/mock.js`, `qa/test.js` | a stand-in for the API and the page's checks: `node qa/test.js` (`ONLY=`, `SHOTS=`) |
 | `qa/api.test.cjs` | `access-api` itself, compiled and run in Node against a stand-in database: `node qa/api.test.cjs` |
 
-The rules live in the database: `db/migrations/20261125_acc_1_access.sql` and `20261125_acc_2_session.sql`, checked by `db/tests/acc_t1_access.sql` (`db/dev/run_sql_tests.sh acc_`).
+The rules live in the database: `db/migrations/20261125_acc_1_access.sql`, `20261125_acc_2_session.sql` and, for the hand-over of open tasks, `20261218_tsk_w3_2_archive_handover.sql`, checked by `db/tests/acc_t1_access.sql` (`db/dev/run_sql_tests.sh acc_`).
 
 ## Going live
 

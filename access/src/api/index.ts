@@ -274,6 +274,11 @@ function personIn(v: unknown): Record<string, unknown> {
   return out;
 }
 
+// Who takes a person's open tasks: a person reference, or nothing (absent, null, empty) for "leave unassigned".
+function takeIn(v: unknown): string | null {
+  return v === undefined || v === null || v === "" ? null : uuid(v, "person");
+}
+
 // ------------------------------------------------------------------ actions
 async function handle(body: Record<string, unknown>) {
   const action = str(body.action, 40);
@@ -298,6 +303,18 @@ async function handle(body: Record<string, unknown>) {
     const p = personIn(body.person);
     if (p.person_id) return { person: await call("acc_save_person", { p_actor: name, p_person: p }) };
     return await issue((hash, enc) => call("acc_save_person", { p_actor: name, p_person: p, p_hash: hash, p_enc: enc }));
+  }
+
+  // The open tasks (not done, not archived) in a person's name: { owns, helps }; with take_id also cannot_see, the ones
+  // that person owns and the taker could not see (a hand-over leaves those unassigned).
+  if (action === "tasks_of") {
+    return await call("acc_tasks_of", { p_actor: name, p_person: uuid(body.person_id, "person"), p_take: takeIn(body.take_id) });
+  }
+
+  // Switch a person off and hand their open tasks to take_id (none: they are left unassigned). For a person who is
+  // already off it only hands over what is still in their name. → { person, moved, unassigned, helper_cleared }.
+  if (action === "switch_off") {
+    return await call("acc_switch_off", { p_actor: name, p_person: uuid(body.person_id, "person"), p_take: takeIn(body.take_id) });
   }
 
   // A new passcode for a person: the old one stops working and their sessions end. → { person, passcode }.
