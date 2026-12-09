@@ -1,7 +1,7 @@
 // A stand-in for catalogue-api: invented models, invented references and
 // invented prices, so the checks run offline. Nothing here is real stock.
 const crypto = require("crypto");
-let V2 = false;                 // flip with setV2(true) to exercise filter_version 2
+let V2 = true;                  // the server's filter engine is on; setV2(false) answers filter_version 1 (the setting off)
 function setV2(v) { V2 = !!v; }
 let GONE = [];                 // designs the list by ids no longer returns (hidden after the filter was built)
 function setGone(ids) { GONE = ids || []; }

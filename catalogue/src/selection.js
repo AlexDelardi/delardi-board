@@ -291,7 +291,7 @@ function renderSelection() {
   if (!items.length) {
     return [...head, el("div", { class: "empty sel-empty" }, [el("div", { class: "serif", text: tr("The selection is empty.") }),
       el("div", { text: tr("Tick pieces on the cards or on a model page, and they gather here: to show side by side, to print or save as a PDF, or to send as a message.") }),
-      el("p", {}, [el("a", { class: "btn primary", href: listHash({ stock: "in" }), text: tr("Browse the catalogue") })])])];
+      el("p", {}, [el("a", { class: "btn primary", href: listHash({ availability: "boutique" }), text: tr("Browse the catalogue") })])])];
   }
   loadSelection(items);
   const lines = items.map(selLine);

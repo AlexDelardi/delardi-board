@@ -55,6 +55,12 @@ const handedOver = (page) => page.waitForFunction(() => (window.__gates || []).l
 const gated = async (page) => (await gates(page)).length > 0;
 const count = (page, sel) => page.locator(sel).count();
 const settle = (page) => page.waitForTimeout(150);
+// The filters the page last asked the list for: the filtered call (the calls by ids that follow only fetch its cards).
+// The filter sheet takes its groups from the server: it is ready when the first of them is drawn. A chip pressed in it
+// asks for the counts again (200 ms later), so a check waits a moment before it reads the sheet or presses Done.
+async function openFilters(page) { await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet .grp:has-text('Brands') .chip"); }
+async function pickChip(page, group, text) { await page.click(".sheet .grp:has-text('" + group + "') .chip:has-text('" + text + "')"); await page.waitForTimeout(450); }
+const lastF = (log) => { const b = log.filter((x) => x.action === "list" && x.filter_version === 2).at(-1); return b ? { ...b.filters, sort: b.sort, limit: b.limit, offset: b.offset } : {}; };
 // The kit's top bar and menu (ui/shell.js). barParts: the bar's visible parts, in order; barTitle: the name it shows.
 const barParts = (page) => page.evaluate(() => [...document.querySelectorAll("header.kit-head [data-part]")]
   .filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== "hidden").map((n) => n.getAttribute("data-part")).join());
@@ -139,17 +145,18 @@ async function openMenu(page) {
       "one tile per brand with something in stock, in transit or to order");
     // 3 Dec 2026: a new brand whose first order is on its way has a tile, counted and opening on its pieces in transit
     const nv = await page.$eval(".tile:has-text('Nordvik')", (n) => [n.getAttribute("href"), n.querySelector(".meta").textContent]);
-    ok(/stock=transit/.test(nv[0]) && nv[1] === "0 in stock · 2 in transit · 2 models", "a brand with only pieces in transit gets a tile that opens on them", nv);
+    ok(/avail=transit/.test(nv[0]) && nv[1] === "0 in stock · 2 in transit · 2 models", "a brand with only pieces in transit gets a tile that opens on them", nv);
     await page.click(".tile:has-text('Nordvik')"); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).stock === "transit" && await count(page, ".cards .card") === 2, "the new brand's tile lists its two designs in transit", log.at(-1));
+    ok(lastF(log).availability === "transit" && await count(page, ".cards .card") === 2, "the new brand's tile lists its two designs in transit", lastF(log));
     await page.goto(PAGE + "#/brands"); await settle(page);
     const au = await page.$eval(".tile:has-text('Aurelle')", (n) => n.querySelector(".meta").textContent);
     ok(/ · \d+ in transit · \d+ to order · \d+ models$/.test(au), "a brand's tile counts its designs in transit and to order beside those in stock", au);
     ok(await count(page, ".tile.dim") === 0, "no dimmed tiles: a brand with nothing in stock has no tile");
     await page.click(".tile:has-text('Aurelle')"); await page.waitForSelector(".cards .card");
     ok((await page.textContent("h1.page")) === "Aurelle", "a brand tile opens that brand's list");
-    // F10: a list opened with no availability shows what is in the boutique (v1 "in": in stock or in transit)
-    ok(log.at(-1).stock === "in" && (await page.textContent(".count-line")).includes(String(MODELS.filter((m) => m.brand === "Aurelle" && (m.in_stock || m.qty_transit > 0)).length)), "the count matches the brand's pieces in the boutique", log.at(-1));
+    // F10: a list opened with no availability shows what is in the boutique, and "In stock" on the tile means the same
+    ok(lastF(log).availability === "boutique" && (await page.textContent(".count-line")).startsWith(MODELS.filter((m) => m.brand === "Aurelle" && m.in_stock).length + " models"), "the count matches the brand's pieces in the boutique", lastF(log));
+    ok(au.startsWith((await page.textContent(".count-line")).split(" ")[0] + " in stock"), "the tile's In stock count is the number of designs its list shows", [au, await page.textContent(".count-line")]);
     ok(await count(page, ".pills .chip") === 2 && (await page.textContent(".pills")).includes("In stock"), "the brand shows as a pill, beside In stock");
 
     // ---------------------------------------------------- categories, types
@@ -158,7 +165,7 @@ async function openMenu(page) {
     await page.goto(PAGE + "#/types"); await settle(page);
     ok(await count(page, "h2.group-h") === 0 && (await page.textContent("h1.page")) === "Category", "the old Retail category address opens Category");
     await page.goto(PAGE + "#/list?type=watch"); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).retail_categories && log.at(-1).retail_categories[0] === "watch", "a type tile filters on that type", log.at(-1));
+    ok(lastF(log).types && lastF(log).types[0] === "watch", "a type address filters on that type", lastF(log));
 
     // --------------------------------------------------------- collections
     await page.goto(PAGE + "#/collections"); await settle(page);
@@ -167,22 +174,22 @@ async function openMenu(page) {
     ok(await count(page, ".tile") === 1 && allColl > 1, "the brand chips narrow the collections", allColl);
     await page.click(".tile:has-text('Corsa')"); await page.waitForSelector(".cards .card");
     ok((await page.textContent("h1.page")) === "Corsa", "a collection tile opens that collection");
-    const req = log.at(-1);
-    ok(req.collections[0] === "Corsa" && req.brands[0] === "Orsino", "a collection is asked for with its brand", req);
+    const req = lastF(log);
+    ok(req.collections[0].collection === "Corsa" && req.collections[0].brand === "Orsino" && req.brands[0] === "Orsino", "a collection is asked for with its brand", req);
 
     // ------------------------------------------------------------- search
     await page.goto(PAGE + "#/"); await settle(page);
     await page.fill("#q-start", "glacier"); await page.press("#q-start", "Enter"); await page.waitForSelector("h1.page:has-text('glacier')"); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).q === "glacier", "the start search goes to the list", log.at(-1));
+    ok(lastF(log).q === "glacier", "the start search goes to the list", lastF(log));
     ok((await page.textContent("h1.page")).includes("glacier"), "the list says what was searched");
     await page.fill("#q-list", "glacier uno"); await page.waitForTimeout(700);
-    ok(log.at(-1).q === "glacier uno", "the list search narrows in place", log.at(-1));
+    ok(lastF(log).q === "glacier uno", "the list search narrows in place", lastF(log));
     ok((await page.evaluate(() => location.hash)).includes("q=glacier+uno"), "the address follows the search");
     await page.fill("#q-list", "nothing-like-this"); await page.waitForTimeout(700);
     ok(await page.isVisible(".empty"), "an empty result says so");
 
     // ----------------------------------------------------- the full list
-    await page.goto(PAGE + "#/list?stock=all"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
     ok(await count(page, ".cards .card") === 60, "the first 60 models");
     await page.click(".more .btn"); await page.waitForFunction((n) => document.querySelectorAll(".cards .card").length === n, total);
     ok(await count(page, ".cards .card") === total, "show more loads the rest");
@@ -196,9 +203,9 @@ async function openMenu(page) {
     const firstOut = await page.evaluate(() => [...document.querySelectorAll(".cards .card")].findIndex((c) => c.classList.contains("out")));
     ok(firstOut === inStock + transitN + orderOnlyN, "newest first puts the pieces in stock first, then those in transit, then those to order", firstOut);
 
-    await page.click(".seg button:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("stock=in"));
-    await page.waitForFunction((n) => document.querySelectorAll(".cards .card").length === Math.min(60, n), inStock + transitN);
-    ok(await count(page, ".card.out") === 0, "In stock leaves the sold-out models out");
+    await page.click(".seg button:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("avail=boutique"));
+    await page.waitForFunction((n) => document.querySelectorAll(".cards .card").length === Math.min(60, n), inStock);
+    ok(await count(page, ".card.out") === 0 && await count(page, ".card .stock.transit") === 0, "In stock is what is in the boutique: the sold-out models and those in transit are left out");
 
     await page.selectOption("select.btn", "price_asc"); await page.waitForFunction(() => location.hash.includes("sort=price_asc"));
     await settle(page);
@@ -208,15 +215,16 @@ async function openMenu(page) {
     // ----------------------------------------------------------- filters
     await page.click(".listbar .btn:has-text('Filters')");
     ok(await page.isVisible(".sheet"), "the filters open");
-    await page.click(".sheet .chip:has-text('Watches')");
-    await page.click(".sheet .chip:text-is('Men')");
+    await page.waitForSelector(".sheet .grp:has-text('Brands') .chip");
+    await page.click(".sheet .grp:has-text('Category') .chip:has-text('Watches')"); await page.waitForTimeout(450);
+    await page.click(".sheet .grp:has-text('Gender') .chip:has-text('Men'):not(:has-text('Women'))"); await page.waitForTimeout(450);
     await page.fill(".sheet .grp:has-text('Price') .range input >> nth=0", "50 000 000");
     await page.click(".sheet footer .btn.primary");
     await page.waitForFunction(() => location.hash.includes("gender=men"));
     await page.waitForSelector(".cards .card, .empty");
-    const fr = log.at(-1);
-    ok(fr.category === "watch" && fr.genders[0] === "men" && fr.price_min === 50_000_000, "the filters reach the API (price in full UZS, grouped entry accepted)", fr);
-    ok((await page.textContent(".listbar .badge")) === "3", "the filter button counts what is on");
+    const fr = lastF(log);
+    ok(fr.category === "watch" && fr.genders[0] === "men" && fr.price_min_uzs === 50_000_000, "the filters reach the API (price in full UZS, grouped entry accepted)", fr);
+    ok((await page.textContent(".listbar .badge")) === "4", "the filter button counts what is on (In stock too)");
     ok(await count(page, ".pills .chip") === 4, "each filter shows as a pill (and In stock, chosen above)");
     await page.click(".pills .chip:has-text('Men'):not(:has-text('Women'))"); await page.waitForFunction(() => !location.hash.includes("gender") && document.querySelectorAll(".pills .chip").length === 3);
     ok(await count(page, ".pills .chip") === 3, "a pill takes its filter off");
@@ -253,14 +261,14 @@ async function openMenu(page) {
     ok((await page.textContent(".facts")).includes("Diamonds, 0.55 ct"), "stones read with their weight");
     const links = await page.$$eval(".facts a.fact-link", (ns) => ns.map((n) => [n.textContent, n.getAttribute("href")]));
     const has = (re) => links.some(([, h]) => re.test(decodeURIComponent(h)));
-    ok(has(/collection=/) && has(/brand=/), "the collection opens its list", links);
+    ok(has(/coll=[^&]+::/) && has(/brand=/), "the collection opens its list, named with its brand", links);
     ok(has(/category=jewellery$/) && has(/type=ring/), "category and type open their lists", links);
     ok(has(/metal=white_gold/), "the material opens the same metal", links);
     ok(has(/gender=/), "the gender opens its list", links);
     await page.click(".facts a.fact-link:has-text('White gold')");
     await page.waitForFunction(() => location.hash.includes("metal=white_gold")); await page.waitForSelector(".cards .card, .empty");
-    for (let i = 0; i < 30 && !((log.filter((x) => x.action === "list").at(-1) || {}).metals || []).length; i++) await page.waitForTimeout(100);
-    ok((log.filter((x) => x.action === "list").at(-1).metals || [])[0] === "white_gold", "the metal list asks for that metal", log.slice(-3));
+    for (let i = 0; i < 30 && !(lastF(log).materials || []).length; i++) await page.waitForTimeout(100);
+    ok((lastF(log).materials || [])[0] === "white_gold", "the metal list asks for that metal", log.slice(-3));
     await page.goBack(); await page.waitForSelector(".mp-top");
     ok(await page.isVisible(".advisor .story"), "the advisor's story shows");
     ok((await page.textContent(".advisor")).includes("Signature line"), "a signature line is called out");
@@ -345,33 +353,33 @@ async function openMenu(page) {
     await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(".mp-stock")).includes("В пути"), "in transit in Russian");
     await setLangUI(page, "en"); await settle(page);
-    await page.goto(PAGE + "#/list?stock=transit"); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).stock === "transit" && await count(page, ".cards .card") === transitN, "the In transit filter lists only them", log.at(-1));
+    await page.goto(PAGE + "#/list?avail=transit"); await page.waitForSelector(".cards .card");
+    ok(lastF(log).availability === "transit" && await count(page, ".cards .card") === transitN, "the In transit filter lists only them", lastF(log));
 
-    // v19: To order, old engine
-    await page.goto(PAGE + "#/list?stock=order"); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).stock === "order" && await count(page, ".cards .card") === orderN && orderN === 5, "the To order filter lists the marked designs", [log.at(-1), await count(page, ".cards .card")]);
+    // v19: To order
+    await page.goto(PAGE + "#/list?avail=order"); await page.waitForSelector(".cards .card");
+    ok(lastF(log).availability === "order" && await count(page, ".cards .card") === orderN && orderN === 5, "the To order filter lists the marked designs", [lastF(log), await count(page, ".cards .card")]);
     ok((await page.textContent("h1.page")) === "To order", "the To order list is titled To order", await page.textContent("h1.page"));
-    await page.click(".listbar .btn:has-text('Filters')");
-    ok(JSON.stringify(await page.$$eval(".sheet .grp:has-text('Stock') .chip", (ns) => ns.map((n) => n.textContent.trim()))) === JSON.stringify(["All", "In stock", "In transit", "To order", "Sold out"]), "the Stock group: All, In stock, In transit, To order, Sold out", await page.$$eval(".sheet .grp:has-text('Stock') .chip", (ns) => ns.map((n) => n.textContent.trim())));
-    ok(await page.getAttribute(".sheet .grp:has-text('Stock') .chip:has-text('To order')", "aria-pressed") === "true", "the address stock=order opens with To order chosen");
-    await page.click(".sheet .grp:has-text('Stock') .chip:has-text('Sold out')"); await page.click(".sheet footer .btn.primary");
-    await page.waitForFunction(() => location.hash.includes("stock=out")); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).stock === "out" && await count(page, ".cards .card[href*='ZZ']") === 0, "Sold out leaves the marked designs out", log.at(-1));
+    await openFilters(page);
+    ok(JSON.stringify(await page.$$eval(".sheet .grp:has-text('Stock') .chip", (ns) => ns.map((n) => n.firstChild.textContent.trim()))) === JSON.stringify(["All", "In stock", "In transit", "To order", "Sold out"]), "the Stock group: All, In stock, In transit, To order, Sold out", await page.$$eval(".sheet .grp:has-text('Stock') .chip", (ns) => ns.map((n) => n.firstChild.textContent.trim())));
+    ok(await page.getAttribute(".sheet .grp:has-text('Stock') .chip:has-text('To order')", "aria-pressed") === "true", "the address avail=order opens with To order chosen");
+    await pickChip(page, "Stock", "Sold out"); await page.click(".sheet footer .btn.primary");
+    await page.waitForFunction(() => location.hash.includes("avail=out")); await page.waitForSelector(".cards .card.out");
+    ok(lastF(log).availability === "out" && await count(page, ".cards .card[href*='ZZ']") === 0, "Sold out leaves the marked designs out", lastF(log));
     ok(await count(page, ".card.out") === Math.min(60, total - inStock - transitN - orderOnlyN), "Sold out lists only the unmarked ones", await count(page, ".card.out"));
-    await page.click(".listbar .btn:has-text('Filters')");
-    await page.click(".sheet .grp:has-text('Stock') .chip:has-text('To order')"); await page.click(".sheet footer .btn.primary");
-    await page.waitForFunction(() => location.hash.includes("stock=order")); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).stock === "order", "the To order chip sends stock order", log.at(-1));
-    // F3: the v1 price filter and price sorts read the order price of a design to order (no piece)
+    await openFilters(page);
+    await pickChip(page, "Stock", "To order"); await page.click(".sheet footer .btn.primary");
+    await page.waitForFunction(() => location.hash.includes("avail=order")); await page.waitForSelector(".cards .card");
+    ok(lastF(log).availability === "order", "the To order chip asks for availability order", lastF(log));
+    // F3: the price filter and price sorts read the order price of a design to order (no piece)
     {
       const ids = () => page.$$eval(".cards .card", (ns) => ns.map((n) => n.getAttribute("href").split("/").pop()));
-      await page.goto(PAGE + "#/list?stock=all&pmin=7500000&pmax=8500000"); await page.waitForSelector(".cards .card");
-      ok(log.at(-1).price_min === 7500000 && (await ids()).includes("ZZ0001") && !(await ids()).includes("ZZ0002"), "v1: a price range around its order price finds a design to order", [log.at(-1), await ids()]);
-      await page.goto(PAGE + "#/list?stock=order&sort=price_asc"); await page.waitForSelector(".cards .card");
-      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0001", "ZZ0004", "ZZ0003", "ZZ0002", "ZZ0005"]), "v1: price ascending places a design to order by its order price", await ids());
-      await page.goto(PAGE + "#/list?stock=order&sort=price_desc"); await page.waitForSelector(".cards .card");
-      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0003", "ZZ0004", "ZZ0001", "ZZ0002", "ZZ0005"]), "v1: price descending likewise", await ids());
+      await page.goto(PAGE + "#/list?avail=all&pmin=7500000&pmax=8500000"); await page.waitForSelector(".cards .card");
+      ok(lastF(log).price_min_uzs === 7500000 && (await ids()).includes("ZZ0001") && !(await ids()).includes("ZZ0002"), "a price range around its order price finds a design to order", [lastF(log), await ids()]);
+      await page.goto(PAGE + "#/list?avail=order&sort=price_asc"); await page.waitForSelector(".cards .card");
+      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0001", "ZZ0004", "ZZ0003", "ZZ0002", "ZZ0005"]), "price ascending places a design to order by its order price", await ids());
+      await page.goto(PAGE + "#/list?avail=order&sort=price_desc"); await page.waitForSelector(".cards .card");
+      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0003", "ZZ0004", "ZZ0001", "ZZ0002", "ZZ0005"]), "price descending likewise", await ids());
     }
     // the cards
     const zc = (id) => ".card[href='#/model/" + id + "']";
@@ -384,7 +392,7 @@ async function openMenu(page) {
     await page.click("header.kit-head [data-part=switches] [aria-label='Show amounts']");
     await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(zc("ZZ0001") + " .stock.order")) === "Под заказ" && (await page.textContent(zc("ZZ0002") + " .price")) === "Цена по запросу", "the card in Russian", await page.textContent(zc("ZZ0002") + " .price"));
-    await page.click(".listbar .btn:has-text('Фильтры')");
+    await page.click(".listbar .btn:has-text('Фильтры')"); await page.waitForSelector(".sheet .grp .chip .cnt");
     ok(await count(page, ".sheet .grp .chip:has-text('Под заказ')") === 1, "the To order chip in Russian");
     await page.click(".sheet header .btn >> nth=0"); await setLangUI(page, "en"); await settle(page);
     // the design page
@@ -447,17 +455,23 @@ async function openMenu(page) {
     // (the Stock choices made above hold for the session: back to the default, in the boutique)
     await page.evaluate(() => sessionStorage.removeItem("cat_avail"));
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
-    await page.click(".listbar .btn:has-text('Filters')");
-    await page.click(".sheet .chip:has-text('Rose gold')");
-    await page.click(".sheet .chip:has-text('Sapphires')");
-    await page.click(".sheet .chip:text-is('Automatic')");
+    // (the sheet offers only what has something behind it: a metal and a stone go together on jewellery, a movement on watches)
+    await openFilters(page);
+    await pickChip(page, "Metal", "Rose gold");
+    await pickChip(page, "Stone type", "Sapphires");
+    await page.click(".sheet footer .btn.primary");
+    await page.waitForFunction(() => location.hash.includes("stone=sapphire")); await page.waitForSelector(".cards .card, .empty");
+    const ff = lastF(log);
+    ok(ff.materials[0] === "rose_gold" && ff.stone_types[0] === "sapphire", "metal and stone reach the API", ff);
+    ok(await count(page, ".pills .chip") === 3, "each shows as a pill (and In stock, the default)");
+    await page.goto(PAGE + "#/list?category=watch"); await page.waitForSelector(".cards .card");
+    await openFilters(page);
+    await pickChip(page, "Movement", "Automatic");
     await page.click(".sheet footer .btn.primary");
     await page.waitForFunction(() => location.hash.includes("movement=automatic")); await page.waitForSelector(".cards .card, .empty");
-    const ff = log.filter((x) => x.action === "list").at(-1);
-    ok(ff.metals[0] === "rose_gold" && ff.stones[0] === "sapphire" && ff.movements[0] === "automatic", "metal, stone and movement reach the API", ff);
-    ok(await count(page, ".pills .chip") === 4, "each shows as a pill (and In stock, the default)");
+    ok(lastF(log).movements[0] === "automatic" && await count(page, ".pills .chip:has-text('Automatic')") === 1, "a movement reaches the API and shows as a pill", lastF(log));
     await page.goto(PAGE + "#/list?type=ring"); await page.waitForSelector(".cards .card");
-    await page.click(".listbar .btn:has-text('Filters')");
+    await openFilters(page);
     ok(!(await page.isVisible(".sheet .grp:has-text('Movement')")), "watch filters stay out of a ring list");
     await page.keyboard.press("Escape");
 
@@ -469,8 +483,8 @@ async function openMenu(page) {
     ok(await count(page, ".tiles .tile .catimg") >= 4, "kind tiles show an illustration", await count(page, ".tiles .tile .catimg"));
     ok(await count(page, ".tiles .tile") === 4, "the jewellery sub-page shows its kinds of piece", await count(page, ".tiles .tile"));
     await page.click(".tile .name:text-is('Rings')"); await page.waitForSelector(".cards .card");
-    const dd = log.at(-1);
-    ok(dd.category === "jewellery" && (dd.retail_categories || [])[0] === "ring", "a kind tile opens that list inside the category", dd);
+    const dd = lastF(log);
+    ok(dd.category === "jewellery" && (dd.types || [])[0] === "ring", "a kind tile opens that list inside the category", dd);
     // v13: Watches split by movement (Automatic / Quartz / Hand-wound), not by kind.
     await page.goto(PAGE + "#/categories"); await settle(page);
     await page.click(".tile .name:text-is('Watches')"); await settle(page);
@@ -481,30 +495,26 @@ async function openMenu(page) {
        && wt.some(([t, h]) => t === "Quartz" && /movement=quartz/.test(h))
        && wt.some(([t, h]) => t === "Hand-wound" && /movement=manual/.test(h)), "a tile per movement, each filtering the watch list", wt);
     await page.click(".tile .name:text-is('Automatic')"); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).category === "watch" && (log.at(-1).movements || [])[0] === "automatic", "a movement tile opens that filtered watch list", log.at(-1));
+    ok(lastF(log).category === "watch" && (lastF(log).movements || [])[0] === "automatic", "a movement tile opens that filtered watch list", lastF(log));
     // Accessories are one kind, so they still go straight to the list.
     await page.goto(PAGE + "#/categories"); await settle(page);
     await page.click(".tile .name:text-is('Accessories')"); await page.waitForSelector(".cards .card");
-    ok(log.at(-1).category === "accessory" && !(await page.evaluate(() => location.hash)).includes("/cat/"), "a one-kind category goes straight to the list", log.at(-1));
+    ok(lastF(log).category === "accessory" && !(await page.evaluate(() => location.hash)).includes("/cat/"), "a one-kind category goes straight to the list", lastF(log));
 
     // ------------------------------------------------ size filter (2)
     await page.goto(PAGE + "#/list?type=ring"); await page.waitForSelector(".cards .card");
-    await page.click(".listbar .btn:has-text('Filters')");
+    await openFilters(page);
     ok(await count(page, ".sheet .grp .lbl:text-is('Size')") === 1, "a ring list offers a size filter");
-    await page.click(".sheet .chip:text-is('54')");
+    await pickChip(page, "Size", "54");
     await page.click(".sheet footer .btn.primary");
-    await page.waitForFunction(() => location.hash.includes("size=54")); await page.waitForSelector(".cards .card, .empty");
-    const szf = log.filter((x) => x.action === "list").at(-1);
-    ok((szf.sizes || [])[0] === "54", "the chosen size reaches the API", szf);
+    await page.waitForFunction(() => location.hash.includes("size=sz_")); await page.waitForSelector(".cards .card, .empty");
+    const szf = lastF(log);
+    ok((szf.sizes || []).length === 1 && /^sz_[a-f0-9]{32}$/.test(szf.sizes[0]), "the chosen size reaches the API, as the server's size key", szf);
     const ring54 = MODELS.filter((m) => (m.size_keys || []).includes("54")).length;
     ok(await count(page, ".cards .card") === Math.min(60, ring54) && ring54 > 0, "the list narrows to that size", [ring54, await count(page, ".cards .card")]);
     ok(await count(page, ".pills .chip:has-text('54')") === 1, "the size shows as a pill");
-    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
-    await page.click(".listbar .btn:has-text('Filters')");
-    ok(await count(page, ".sheet .grp .lbl:text-is('Size')") === 0, "no size filter until a category is chosen");
-    await page.keyboard.press("Escape");
     await page.goto(PAGE + "#/list?category=watch"); await page.waitForSelector(".cards .card");
-    await page.click(".listbar .btn:has-text('Filters')");
+    await openFilters(page);
     ok(await count(page, ".sheet .grp .lbl:text-is('Size')") === 0, "watches use case size, not the size filter");
     await page.keyboard.press("Escape");
 
@@ -523,16 +533,16 @@ async function openMenu(page) {
     ok(await page.evaluate(() => window.scrollY) === 600, "Back restores the scroll position", await page.evaluate(() => window.scrollY));
 
     // --------------------------------------- price range (full UZS)
-    await page.goto(PAGE + "#/list?stock=all"); await page.waitForSelector(".cards .card");
-    await page.click(".listbar .btn:has-text('Filters')");
+    await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
+    await openFilters(page);
     // reversed from/to, grouped digits — should still narrow correctly
     await page.fill(".sheet .grp:has-text('Price') .range input >> nth=0", "120 000 000");
     await page.fill(".sheet .grp:has-text('Price') .range input >> nth=1", "40000000");
     await page.click(".sheet footer .btn.primary");
     await page.waitForFunction(() => location.hash.includes("pmin") || location.hash.includes("pmax"));
     await page.waitForSelector(".cards .card, .empty");
-    const pf = log.filter((x) => x.action === "list").at(-1);
-    ok(pf.price_min === 40_000_000 && pf.price_max === 120_000_000, "price is full UZS and a reversed from/to is corrected", pf);
+    const pf = lastF(log);
+    ok(pf.price_min_uzs === 40_000_000 && pf.price_max_uzs === 120_000_000, "price is full UZS and a reversed from/to is corrected", pf);
     const inBand = MODELS.filter((m) => m.price_max_uzs >= 40_000_000 && m.price_min_uzs <= 120_000_000).length;
     ok(await count(page, ".cards .card") === Math.min(60, inBand) && inBand < total, "the list narrows to the price band", [inBand, await count(page, ".cards .card")]);
     ok(await count(page, ".pills .chip") === 2, "price shows as from/to pills");
@@ -677,8 +687,8 @@ async function openMenu(page) {
     await page.goBack(); await settle(page);
     ok(!(await page.isVisible(".sheet")), "back closes the filters");
     ok((await page.evaluate(() => location.hash)).includes("brand=Aurelle"), "and keeps the list");
-    await page.click(".listbar .btn:has-text('Filters')");
-    await page.click(".sheet .chip:text-is('Women')");
+    await openFilters(page);
+    await pickChip(page, "Gender", "Women");
     await page.click(".sheet footer .btn.primary");
     await page.waitForFunction(() => location.hash.includes("gender=women"));
     await page.goBack(); await page.waitForFunction(() => !location.hash.includes("gender"));
@@ -763,7 +773,7 @@ async function openMenu(page) {
     ok(cols === (name === "phone" ? 2 : 3), name + ": cards per row", cols);
     const small = await page.$$eval("header button, header a, .listbar button, .listbar select, .listbar input", (ns) => ns.filter((n) => n.offsetParent).filter((n) => n.getBoundingClientRect().height < 36).map((n) => n.className + ":" + Math.round(n.getBoundingClientRect().height)));
     ok(small.length === 0, name + ": tap targets at least 36px high", small);
-    await page.click(".listbar .btn:has-text('Filters')");
+    await openFilters(page);
     const sheet = await page.$eval(".sheet", (s) => s.getBoundingClientRect());
     ok(name === "phone" ? sheet.width >= 389 : sheet.width <= 421, name + ": the filters sheet fits", sheet);
     {
@@ -792,18 +802,17 @@ async function openMenu(page) {
     await ctx.close();
   }
 
-  // ======================================================= v2 server filtering
-  // The same page against catalogue-api filter_version 2: the reference reports
-  // capability 2, so the list and the sheet switch to the facets/list contract.
+  // ======================================================= server filtering
+  // The list and the sheet on the facets/list contract of catalogue-api filter_version 2
+  // (the page's one list engine): pages, card batches, facets, availability.
   {
-    setV2(true);
     const whiteGold = MODELS.filter((m) => m.metal_keys.includes("white_gold")).length;
     const { ctx, page, log, errors } = await open(browser);
     await unlock(page);
     await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
     const firstList = log.filter((r) => r.action === "list").slice(-2);
     ok(log.some((r) => r.filter_version === 2 && r.action === "list"), "v2: the list asks the server with filter_version 2");
-    ok(log.some((r) => r.action === "list" && r.ids && r.filter_version !== 2), "v2: display rows are hydrated through the v1 ids list");
+    ok(log.some((r) => r.action === "list" && r.ids && r.filter_version !== 2), "v2: the cards are fetched through the plain list by ids");
     ok(await count(page, ".cards .card") === 60, "v2: the first 60 matches render as cards");
     // wave 3, slice 3.1: the cards are fetched in batches the API accepts (40 ids), so a page of 60 is whole, and the
     // line at the foot counts designs, then goes when nothing is left to load.
@@ -878,13 +887,13 @@ async function openMenu(page) {
     await page.goto(PAGE + "#/list?avail=order"); await page.waitForSelector(".cards .card");
     await setLangUI(page, "ru"); await settle(page);
     ok(await count(page, ".pills .chip:has-text('Под заказ')") === 1, "v2: the pill in Russian");
-    // F3: the same price order in both engines
+    // F3: the price range and order through addresses, in Russian
     {
       const ids = () => page.$$eval(".cards .card", (ns) => ns.map((n) => n.getAttribute("href").split("/").pop()));
       await page.goto(PAGE + "#/list?avail=all&pmin=7500000&pmax=8500000"); await page.waitForSelector(".cards .card");
       ok((await ids()).includes("ZZ0001") && !(await ids()).includes("ZZ0002"), "v2: a price range around its order price finds a design to order", await ids());
       await page.goto(PAGE + "#/list?avail=order&sort=price_asc"); await page.waitForSelector(".cards .card");
-      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0001", "ZZ0004", "ZZ0003", "ZZ0002", "ZZ0005"]), "v2: price ascending, as the old engine", await ids());
+      ok(JSON.stringify(await ids()) === JSON.stringify(["ZZ0001", "ZZ0004", "ZZ0003", "ZZ0002", "ZZ0005"]), "v2: price ascending, by the order price", await ids());
     }
     await setLangUI(page, "en"); await settle(page);
 
@@ -900,25 +909,24 @@ async function openMenu(page) {
 
     ok(errors.length === 0, "v2: no script errors through the flow", errors);
     await ctx.close();
-    setV2(false);
   }
 
-  // F10: the Catalogue opens on what is in the boutique (old engine)
+  // F10: the Catalogue opens on what is in the boutique (through the pill, a brand tile, the start search)
   {
     const { ctx, page, log, errors } = await open(browser);
     await unlock(page);
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
-    ok(log.at(-1).stock === "in" && (await page.textContent("h1.page")) === "Everything in stock", "F10 v1: opened with no filter, the list shows what is in the boutique", log.at(-1));
-    ok(await page.getAttribute(".seg button:has-text('In stock')", "aria-pressed") === "true" && await count(page, ".pills .chip:has-text('In stock')") === 1, "F10 v1: In stock shows as the active choice and as a pill");
-    ok(!(await page.evaluate(() => location.hash)).includes("stock="), "F10 v1: the default is not written in the address", await page.evaluate(() => location.hash));
-    await page.click(".pills .chip:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("stock=all")); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
-    ok(log.at(-1).stock === "all" && await count(page, ".pills .chip") === 0, "F10 v1: taking the pill off shows everything", log.at(-1));
+    ok(lastF(log).availability === "boutique" && (await page.textContent("h1.page")) === "Everything in stock", "F10, by hand: opened with no filter, the list shows what is in the boutique", lastF(log));
+    ok(await page.getAttribute(".seg button:has-text('In stock')", "aria-pressed") === "true" && await count(page, ".pills .chip:has-text('In stock')") === 1, "F10, by hand: In stock shows as the active choice and as a pill");
+    ok(!(await page.evaluate(() => location.hash)).includes("avail="), "F10, by hand: the default is not written in the address", await page.evaluate(() => location.hash));
+    await page.click(".pills .chip:has-text('In stock')"); await page.waitForFunction(() => location.hash.includes("avail=all")); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
+    ok(!lastF(log).availability && await count(page, ".pills .chip") === 0, "F10, by hand: taking the pill off shows everything", lastF(log));
     await page.goto(PAGE + "#/brands"); await settle(page); await page.click(".tile:has-text('Aurelle')"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
-    ok(log.at(-1).stock === "all" && log.at(-1).brands[0] === "Aurelle", "F10 v1: the choice holds for the session: a brand opened later shows everything", log.at(-1));
-    await page.click(".listbar .btn:has-text('Filters')"); await page.click(".sheet .grp:has-text('Stock') .chip:has-text('To order')"); await page.click(".sheet footer .btn.primary");
-    await page.waitForFunction(() => location.hash.includes("stock=order")); await page.waitForSelector(".cards .card");
+    ok(!lastF(log).availability && lastF(log).brands[0] === "Aurelle", "F10, by hand: the choice holds for the session: a brand opened later shows everything", lastF(log));
+    await openFilters(page); await pickChip(page, "Stock", "To order"); await page.click(".sheet footer .btn.primary");
+    await page.waitForFunction(() => location.hash.includes("avail=order")); await page.waitForSelector(".cards .card");
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
-    ok(log.at(-1).stock === "order" && await count(page, ".cards .card") === orderN, "F10 v1: a choice in the filters holds too", log.at(-1));
+    ok(lastF(log).availability === "order" && await count(page, ".cards .card") === orderN, "F10, by hand: a choice in the filters holds too", lastF(log));
     await ctx.close();
   }
   {
@@ -927,22 +935,21 @@ async function openMenu(page) {
     // a search by reference looks in everything: a design that is not in stock is found
     await page.goto(PAGE + "#/"); await settle(page);
     await page.fill("#q-start", "ZZ0002"); await page.press("#q-start", "Enter"); await page.waitForSelector(".card[href='#/model/ZZ0002']");
-    ok(log.at(-1).q === "ZZ0002" && log.at(-1).stock === "all" && await count(page, ".card[href='#/model/ZZ0002']") === 1, "F10 v1: a search with text looks in everything", log.at(-1));
+    ok(lastF(log).q === "ZZ0002" && !lastF(log).availability && await count(page, ".card[href='#/model/ZZ0002']") === 1, "F10, by hand: a search with text looks in everything", lastF(log));
     await page.fill("#q-list", ""); await page.waitForTimeout(700); await page.waitForSelector(".cards .card"); await page.waitForTimeout(350);
-    ok(log.at(-1).stock === "in", "F10 v1: the search cleared, the list is back to what is in the boutique", log.at(-1));
+    ok(lastF(log).availability === "boutique", "F10, by hand: the search cleared, the list is back to what is in the boutique", lastF(log));
     // a deep link to a design that is not in stock still opens it
     await page.goto(PAGE + "#/model/ZZ0002"); await page.waitForSelector(".mp-top");
-    ok((await page.textContent(".mp-stock .stock.order")) === "To order", "F10 v1: a link to a design not in stock opens it");
+    ok((await page.textContent(".mp-stock .stock.order")) === "To order", "F10, by hand: a link to a design not in stock opens it");
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
     await setLangUI(page, "ru"); await settle(page);
-    ok(await count(page, ".pills .chip:has-text('В наличии')") === 1, "F10 v1: the pill in Russian");
+    ok(await count(page, ".pills .chip:has-text('В наличии')") === 1, "F10, by hand: the pill in Russian");
     await setLangUI(page, "en"); await settle(page);
-    ok(errors.length === 0, "F10 v1: no script errors", errors);
+    ok(errors.length === 0, "F10, by hand: no script errors", errors);
     await ctx.close();
   }
-  // F10, the v2 engine
+  // F10, through addresses and the sheet's Clear all
   {
-    setV2(true);
     const { ctx, page, log, errors } = await open(browser);
     await unlock(page);
     const v2l = () => log.filter((r) => r.filter_version === 2 && r.action === "list").at(-1);
@@ -972,7 +979,85 @@ async function openMenu(page) {
     ok(v2l().filters.availability === "boutique" && !(v2l().filters.brands || []).length, "F10 v2: after Clear all the list is the default one", v2l());
     ok(errors.length === 0, "F10 v2: no script errors", errors);
     await ctx.close();
+  }
+
+  // ------------------------------------------------- old addresses: links and bookmarks from before the one list engine
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    const hash = () => page.evaluate(() => decodeURIComponent(location.hash));
+    const openOld = async (h) => { await page.goto(PAGE + "#/"); await settle(page); await page.goto(PAGE + h); await page.waitForSelector(".cards .card, .empty"); await page.waitForTimeout(200); };
+    await openOld("#/list?stock=in&brand=Aurelle");
+    ok(lastF(log).availability === "boutique" && lastF(log).brands[0] === "Aurelle", "old address: stock=in opens what is in the boutique", lastF(log));
+    ok((await hash()) === "#/list?brand=Aurelle&avail=boutique", "old address: the address is rewritten in the new form", await hash());
+    ok(await count(page, ".cards .card") === MODELS.filter((m) => m.brand === "Aurelle" && m.in_stock).length && await count(page, ".card .stock.transit") === 0
+       && await count(page, ".pills .chip:has-text('In stock')") === 1, "old address: In stock is the boutique only, shown as the pill", await count(page, ".cards .card"));
+    for (const [old, now] of [["transit", "transit"], ["order", "order"], ["out", "out"], ["all", undefined]]) {
+      await openOld("#/list?stock=" + old);
+      ok(lastF(log).availability === now && (await hash()) === "#/list?avail=" + old, "old address: stock=" + old + " becomes avail=" + old, [lastF(log), await hash()]);
+    }
+    await openOld("#/list?brand=Orsino&collection=Corsa");
+    ok(JSON.stringify(lastF(log).collections) === JSON.stringify([{ brand: "Orsino", collection: "Corsa" }]) && (await page.textContent("h1.page")) === "Corsa"
+       && (await hash()).includes("coll=Orsino::Corsa") && !(await hash()).includes("collection="), "old address: a collection by name is asked for with its brand", [lastF(log), await hash()]);
+    await openOld("#/list?collection=Corsa&stock=all");
+    ok(JSON.stringify(lastF(log).collections) === JSON.stringify([{ brand: "Orsino", collection: "Corsa" }]), "old address: a collection with no brand named finds its brand in the reference", lastF(log));
+    await openOld("#/list?category=jewellery&nostones=1");
+    ok(lastF(log).stone_presence === "without_stones" && (await hash()).includes("stonep=without_stones") && await count(page, ".pills .chip:has-text('No stones')") === 1, "old address: nostones=1 becomes No stones", [lastF(log), await hash()]);
+    await openOld("#/list?type=ring&size=54");
+    ok((lastF(log).sizes || []).length === 1 && /^sz_[a-f0-9]{32}$/.test(lastF(log).sizes[0]) && /size=sz_/.test(await hash()) && await count(page, ".pills .chip:has-text('Size 54')") === 1
+       && await count(page, ".cards .card") === MODELS.filter((m) => m.in_stock && (m.size_keys || []).includes("54")).length, "old address: a size by its label becomes the server's size key", [lastF(log), await hash()]);
+    const cases = [...new Set(MODELS.filter((m) => m.category === "watch" && m.case_mm >= 38 && m.case_mm <= 40).map((m) => m.case_mm))].sort((a, b) => a - b);
+    await openOld("#/list?category=watch&stock=all&cmin=38&cmax=40");
+    ok(cases.length > 1 && JSON.stringify(lastF(log).case_diameters_mm) === JSON.stringify(cases) && !/cmin|cmax/.test(await hash())
+       && await count(page, ".cards .card") === MODELS.filter((m) => m.category === "watch" && m.case_mm >= 38 && m.case_mm <= 40).length, "old address: a case range becomes the case sizes within it", [lastF(log), await hash()]);
+    await openOld("#/list?stock=all&type=ring&gender=women&metal=white_gold&stone=diamond&q=zed&pmin=7000000&pmax=30000000&incomplete=1&sort=price_asc");
+    {
+      const f = lastF(log);
+      ok(!f.availability && f.types[0] === "ring" && f.genders[0] === "women" && f.materials[0] === "white_gold" && f.stone_types[0] === "diamond" && f.q === "zed"
+         && f.price_min_uzs === 7000000 && f.price_max_uzs === 30000000 && f.incomplete === true && f.sort === "price_asc", "old address: type, gender, metal, stone, search, price, incomplete and sort carry over", f);
+    }
+    await openOld("#/list?category=watch&stock=all&movement=quartz");
+    ok(lastF(log).category === "watch" && lastF(log).movements[0] === "quartz", "old address: category and movement carry over", lastF(log));
+    await openOld("#/list?type=ring&size=99");
+    ok(!(lastF(log).sizes || []).length && (await page.textContent("#toast")) === "Not carried over from the old link: Size 99" && await count(page, ".cards .card") > 0,
+      "old address: a size that is no longer there is named, not dropped unseen", await page.textContent("#toast"));
+    ok(errors.length === 0, "old address: no script errors", errors);
+    await ctx.close();
+  }
+
+  // ------------------------------------------------- the server answers filter_version 1 (its setting is off)
+  {
     setV2(false);
+    try {
+      const { ctx, page, log, errors } = await open(browser);
+      await unlock(page);
+      await page.waitForSelector(".entry a");
+      ok(await count(page, ".entry a") === 4 && await count(page, ".section-h h2:has-text('New arrivals')") === 0, "version 1: the start screen opens, without the head of the list");
+      await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector("#list-off");
+      ok((await page.textContent("#list-off")) === "The catalogue list is being updated.Please try again in a few minutes, or tell the administrator.", "version 1: the list area says the list is being updated", await page.textContent("#list-off"));
+      ok(await count(page, ".listbar") === 0 && await count(page, ".cards .card") === 0 && !log.some((b) => b.action === "list" || b.action === "facets"), "version 1: no list is asked for, and no other engine steps in", log.map((b) => b.action));
+      await setLangUI(page, "ru"); await settle(page);
+      ok((await page.textContent("#list-off")) === "Список каталога обновляется.Попробуйте через несколько минут или сообщите администратору.", "version 1: the message in Russian", await page.textContent("#list-off"));
+      await setLangUI(page, "en"); await settle(page);
+      await page.goto(PAGE + "#/"); await page.waitForSelector("#q-start");
+      await page.fill("#q-start", "glacier"); await page.press("#q-start", "Enter"); await page.waitForSelector("#list-off");
+      ok(await page.isVisible("#list-off"), "version 1: the start search lands on the same message");
+      await page.goto(PAGE + "#/brands"); await settle(page);
+      ok(await count(page, ".tile") > 0, "version 1: the brand tiles still show");
+      const ring = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock);
+      await page.goto(PAGE + "#/model/" + ring.model_id); await page.waitForSelector(".mp-top");
+      ok((await page.textContent(".mp-title")) === ring.model_name, "version 1: a model page opens");
+      await page.goto(PAGE + "#/"); await page.waitForSelector(".section-h h2:has-text('Opened recently')"); await page.waitForSelector(".cards .card");
+      ok(await count(page, ".cards .card") === 1, "version 1: opened recently still shows its card");
+      await page.goto(PAGE + "#/selection?p=" + ring.model_id); await page.waitForSelector(".sel-row");
+      ok(await count(page, ".sel-row") === 1, "version 1: the selection opens");
+      // the setting turned on while the page is open: the next list asks the reference again and loads
+      setV2(true);
+      await page.goto(PAGE + "#/list?brand=Aurelle"); await page.waitForSelector(".cards .card");
+      ok(await count(page, "#list-off") === 0 && lastF(log).brands[0] === "Aurelle", "version 1: once the server has the filters on, the list loads without a reload", lastF(log));
+      ok(errors.length === 0, "version 1: no script errors", errors);
+      await ctx.close();
+    } finally { setV2(true); }
   }
 
   // ------------------------------------------------- the shared top bar and menu (ui/shell.js kitHeader)
@@ -1208,7 +1293,6 @@ async function openMenu(page) {
 
   // ----------------------------------------------- filter options with nothing behind them
   {
-    setV2(true);
     const { ctx, page, errors } = await open(browser);
     await unlock(page);
     await page.goto(PAGE + "#/list?type=ring"); await page.waitForSelector(".cards .card");
@@ -1232,7 +1316,6 @@ async function openMenu(page) {
     ok(kept.includes("0"), "a chosen option stays on screen at 0 so it can be taken off", kept);
     ok(errors.length === 0, "zeros: no script errors", errors);
     await ctx.close();
-    setV2(false);
   }
 
   // ------------------------------------------------------------ the selection
@@ -1242,7 +1325,7 @@ async function openMenu(page) {
     await unlock(page);
     await page.goto(PAGE + "#/selection"); await settle(page);
     ok((await page.textContent(".sel-empty")).includes("empty") && await count(page, "header.kit-head .sel-btn .sel-badge") === 0, "an empty selection says so, and the header shows no count");
-    await page.goto(PAGE + "#/list?brand=Aurelle&stock=in"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list?brand=Aurelle&avail=boutique"); await page.waitForSelector(".cards .card");
     ok(await count(page, ".cards .card-wrap > .pick") === await count(page, ".cards .card") && await count(page, ".cards a.card .pick") === 0, "every card has a pick button beside its link, not inside it");
     const ids = await page.$$eval(".cards a.card", (as) => as.slice(0, 3).map((a) => decodeURIComponent(a.getAttribute("href").split("/").pop())));
     await page.click(".cards .card-wrap >> nth=0 >> .pick"); await page.click(".cards .card-wrap >> nth=1 >> .pick");
@@ -1498,7 +1581,7 @@ async function openMenu(page) {
     ok((await page.inputValue("#sel-list .sel-row >> nth=0 >> .sel-disc input")) === "10", "a discount typed on the linked list leaves mine as it was");
     ok(JSON.parse(await page.evaluate(() => localStorage.getItem("cat_cart"))).every((x) => Object.keys(x).join() === "m,v"), "the device still keeps references only");
     // taken out on a card, put back: at list price
-    await page.evaluate(() => { location.hash = "#/list?stock=in"; }); await page.waitForSelector(".cards .card");
+    await page.evaluate(() => { location.hash = "#/list?avail=boutique"; }); await page.waitForSelector(".cards .card");
     const wrap = `.cards .card-wrap:has(a.card[href="#/model/${encodeURIComponent(two[0].model_id)}"])`;
     await page.click(wrap + " .pick"); await page.click(wrap + " .pick");
     await page.evaluate(() => { location.hash = "#/selection"; }); await page.waitForSelector(".sel-row .nm");
@@ -1800,7 +1883,7 @@ async function openMenu(page) {
   {
     const { ctx, page, errors } = await open(browser);
     await unlock(page);
-    await page.goto(PAGE + "#/list?brand=Aurelle&stock=in"); await page.waitForSelector(".cards .card");
+    await page.goto(PAGE + "#/list?brand=Aurelle&avail=boutique"); await page.waitForSelector(".cards .card");
     const onList = await page.$$eval(".cards a.card", (as) => as.slice(0, 2).map((a) => decodeURIComponent(a.getAttribute("href").split("/").pop().split("?")[0])));
     const [E, F] = onList;
     const P = MODELS.filter((m) => m.in_stock && m.price_min_uzs != null && m.brand !== "Aurelle").map((m) => m.model_id);
@@ -1829,7 +1912,7 @@ async function openMenu(page) {
     const toastNow = () => page.evaluate(() => { const t = document.querySelector("#toast"); return t.classList.contains("show") ? t.textContent : ""; });
     const remove = async (i) => { await page.click("#sel-list .sel-row >> nth=" + i + " >> .sel-remove"); await settle(page); };
     const undo = async () => { await page.click(".kit-undo button"); await page.waitForTimeout(80); };
-    const toList = async () => { await page.evaluate(() => { location.hash = "#/list?brand=Aurelle&stock=in"; }); await page.waitForSelector(".cards .card"); };
+    const toList = async () => { await page.evaluate(() => { location.hash = "#/list?brand=Aurelle&avail=boutique"; }); await page.waitForSelector(".cards .card"); };
     const toSelection = async () => { await page.evaluate(() => { location.hash = "#/selection"; }); await page.waitForFunction(() => document.querySelector(".sel-empty, .sel-row .nm") && !document.querySelector(".sel-row .skel")); };
     const tick = async (id) => {
       await page.evaluate((id) => {
