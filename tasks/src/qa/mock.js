@@ -1,16 +1,16 @@
 // A stand-in for tasks-api, for the page's checks. It keeps the same rules as the database functions
-// (db/migrations/20261124_tsk_1_tasks.sql) closely enough for the page: ribbons, the manage right, sensitive,
-// client names with the CRM right only. Everything here is invented.
+// (db/migrations/20261124_tsk_1_tasks.sql, 20261218_tsk_w3_2_archive_handover.sql) closely enough for the page: ribbons,
+// the manage right, sensitive, client names with the CRM right only, the archive for managers. Everything here is invented.
 class Fail extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const fail = (s, m) => { throw new Fail(s, m); };
 const NO_ACCESS = "This account does not have access to the task tracker.";
 
 const PASSCODES = {
-  demo:  { name: "Zz Tessa Boss", floor: true,  backoffice: true,  manage: true,  sensitive: true,  crm: true,  inbox: true },
-  lead:  { name: "Zz Lena Lead",  floor: true,  backoffice: false, manage: true,  sensitive: false, crm: true,  inbox: false },
-  rep:   { name: "Zz Rita Rep",   floor: true,  backoffice: false, manage: false, sensitive: false, crm: true,  inbox: false },
-  fresh: { name: "Zz Nina New",   floor: true,  backoffice: false, manage: false, sensitive: false, crm: false, inbox: false },
-  back:  { name: "Zz Boris Back", floor: false, backoffice: true,  manage: false, sensitive: false, crm: false, inbox: false },
+  demo:  { name: "Zz Tessa Boss", floor: true,  backoffice: true,  manage: true,  sensitive: true,  crm: true },
+  lead:  { name: "Zz Lena Lead",  floor: true,  backoffice: false, manage: true,  sensitive: false, crm: true },
+  rep:   { name: "Zz Rita Rep",   floor: true,  backoffice: false, manage: false, sensitive: false, crm: true },
+  fresh: { name: "Zz Nina New",   floor: true,  backoffice: false, manage: false, sensitive: false, crm: false },
+  back:  { name: "Zz Boris Back", floor: false, backoffice: true,  manage: false, sensitive: false, crm: false },
   none:  { name: "Nobody",     floor: false, backoffice: false },
 };
 const SCOPES = [
@@ -30,7 +30,7 @@ const ribbonOf = (scope) => (SCOPES.find((s) => s.scope_id === scope) || {}).rib
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent" }).format(new Date());
 const day = (n) => { const d = new Date(today() + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
-let tasks, comments, logs, sessions, calls, failNext, expired, sugs, seq;
+let tasks, comments, logs, sessions, calls, failNext, expired, seq;
 const delay = {};
 function mk(o) {
   seq++;
@@ -58,12 +58,6 @@ function reset() {
   mk({ scope_id: 11, title: "Plan the gifting campaign", owner: "Zz Boris Back", due_on: day(-1), status: "waiting" });
   mk({ scope_id: 14, title: "Owner salary review", owner: "Zz Tessa Boss", sensitive: true });
   comments[tasks[0].task_id] = [{ comment_id: 1, body: "She prefers a call after six", author: "Zz Lena Lead", at: new Date(Date.now() - 86400000).toISOString() }];
-  sugs = [
-    { id: "10000000-0000-4000-8000-000000000001", kind: "update", title: "Review the incentive scheme", note: "The brand replied with terms", next_step: "Answer by Friday", owner: null, channel: "email",
-      source: "Incentive thread", source_date: day(-1), evidence: null, scope_id: 12, task_id: tasks[9].task_id, task_title: "Review the incentive scheme" },
-    { id: "10000000-0000-4000-8000-000000000002", kind: "new", title: "Ask about a spring event", note: "Raised on the call", next_step: null, owner: null, channel: "zoom",
-      source: "Weekly call", source_date: day(-3), evidence: null, scope_id: 11, task_id: null, task_title: null },
-  ];
 }
 const userOf = (name) => Object.values(PASSCODES).find((u) => u.name === name);
 function session(token) {
@@ -149,11 +143,11 @@ function handle(body) {
     if (action === "health") return [200, { ok: true }];
     const u = session(body.token);
     if (action === "snapshot") {
-      return [200, { me: { name: u.name, floor: u.floor, backoffice: u.backoffice, manage: !!u.manage, sensitive: !!u.sensitive, crm: !!u.crm, inbox: !!u.inbox },
+      return [200, { me: { name: u.name, floor: u.floor, backoffice: u.backoffice, manage: !!u.manage, sensitive: !!u.sensitive, crm: !!u.crm, inbox: false },   // the database still sends both inbox keys, always false and 0; the page reads neither
         scopes: SCOPES.filter((s) => u[s.ribbon]),
         people: Object.values(PASSCODES).filter((p) => p.floor || p.backoffice).map((p) => ({ name: p.name, floor: !!p.floor, backoffice: !!p.backoffice })).sort((a, b) => a.name.localeCompare(b.name)),
         tasks: tasks.filter((t) => !t.archived && canSee(u, t)).map((t) => out(u, t)),
-        inbox: u.inbox ? sugs.length : 0 }];
+        inbox: 0 }];
     }
     if (action === "task") return [200, detail(u, find(u, body.task_id))];
     if (action === "save") return [200, save(u, body.task)];
@@ -180,18 +174,15 @@ function handle(body) {
       const q = String(body.q || "").trim().toLowerCase();
       return [200, { clients: q.length < 2 ? [] : CLIENTS.filter((c) => c.name.toLowerCase().includes(q) || c.client_id.toLowerCase().startsWith(q)) }];
     }
-    if (action === "inbox") { if (!u.inbox) fail(409, "This account has no suggestions inbox."); return [200, { suggestions: sugs.slice() }]; }
-    if (action === "inbox_decide") {
-      if (!u.inbox) fail(409, "This account has no suggestions inbox.");
-      const g = sugs.find((x) => x.id === body.suggestion_id);
-      if (!g) fail(409, "That suggestion was already decided.");
-      let id = null;
-      if (body.accept === true) {
-        if (g.task_id) { id = g.task_id; (comments[id] = comments[id] || []).push({ comment_id: Date.now(), body: g.note, author: u.name, at: new Date().toISOString() }); }
-        else id = mk({ scope_id: body.scope_id || g.scope_id, title: g.title, notes: g.note, owner: u.name, created_by: u.name, created_at: new Date().toISOString() }).task_id;
-      }
-      sugs = sugs.filter((x) => x.id !== g.id);
-      return [200, { task_id: id, left: sugs.length }];
+    // tsk_archived: managers only; what the caller may see, the newest archive first, each with who archived it and when
+    // (the last "archived" line of its history; null when there is none), at most 200, and the total.
+    if (action === "archived") {
+      if (!u.manage) fail(409, "Only a manager can see the archive.");
+      const seen = tasks.filter((t) => t.archived && canSee(u, t)).map((t) => {
+        const l = (logs[t.task_id] || []).filter((x) => x.action === "archived").sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] || {};
+        return { t, by: l.actor || null, at: l.at || null };
+      }).sort((a, b) => (a.at === null) - (b.at === null) || String(b.at || "").localeCompare(String(a.at || "")) || String(b.t.updated_at).localeCompare(String(a.t.updated_at)) || a.t.task_id.localeCompare(b.t.task_id));
+      return [200, { tasks: seen.slice(0, 200).map((z) => Object.assign(out(u, z.t), { archived_by: z.by, archived_at: z.at })), total: seen.length }];
     }
     fail(400, `Unknown action: ${action}`);
   } catch (e) {
@@ -199,6 +190,13 @@ function handle(body) {
     throw e;
   }
 }
+// For the checks: put a task in the archive as if "by" archived it at "at" (no "by": archived with no line in its history).
+function archive(title, by, at) {
+  const t = tasks.find((x) => x.title === title);
+  t.archived = true; t.updated_at = at || t.updated_at;
+  if (by) (logs[t.task_id] = logs[t.task_id] || []).push({ action: "archived", actor: by, at: at || new Date().toISOString(), what: null });
+  return t;
+}
 reset();
-module.exports = { handle, signIn, reset, delay, day, PASSCODES, get calls() { return calls; }, get tasks() { return tasks; }, get failNext() { return failNext; }, set failNext(v) { failNext = v; },
+module.exports = { handle, mk, archive, signIn, reset, delay, day, PASSCODES, get calls() { return calls; }, get tasks() { return tasks; }, get failNext() { return failNext; }, set failNext(v) { failNext = v; },
   expire() { expired = true; }, revoke(pass) { PASSCODES[pass].floor = false; PASSCODES[pass].backoffice = false; }, restore(pass, floor, backoffice) { PASSCODES[pass].floor = floor; PASSCODES[pass].backoffice = backoffice; } };

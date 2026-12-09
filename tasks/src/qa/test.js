@@ -145,7 +145,7 @@ async function shot(page, name, full) {
     check("gate: the menu lists the registry's tools, Tasks as the current one", await page.evaluate(() => { const c = document.querySelector("#kit-menu [data-part=tools] [aria-current=page]"); return !!c && c.textContent === "Tasks" && [...document.querySelectorAll("#kit-menu [data-part=tools] li")].map((l) => l.textContent.trim()).join() === "Registry,Inventory,CRM,Catalogue,Tasks,Performance,Access"; }));
     const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + "=" + n.getAttribute("href") + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
     const tabsNow = () => page.$$eval(".kit-tabs .kit-tab", (ns) => ns.map((n) => n.getAttribute("href")).join());
-    check("gate: the menu's sections are the tabs, My tasks current", /^My tasks( \(\d+\))?=#\/my\*,Team=#\/team,Done=#\/done(,Inbox( \(\d+\))?=#\/inbox)?$/.test(await secs()) &&
+    check("gate: the menu's sections are the tabs, My tasks current", /^My tasks( \(\d+\))?=#\/my\*,Team=#\/team,Done=#\/done,Archive=#\/archive$/.test(await secs()) &&
       (await page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.getAttribute("href")).join())) === (await tabsNow()), await secs() + " / " + await tabsNow());
     await page.click("#kit-menu [data-part=sections] a[href='#/team']");
     await page.waitForFunction(() => location.hash === "#/team");
@@ -194,7 +194,7 @@ async function shot(page, name, full) {
     check("my: a late task's edge is the alert colour, an ordinary one's is not", paint.late === "rgb(140, 47, 47)" && paint.edge !== paint.late, paint);
     check("my: an overdue date is marked late", await page.$eval(row + " .due", (n) => n.classList.contains("late")));
     check("my: today's task reads 'due today'", /due today/.test(await page.textContent("ul[data-group=today] .task-meta")));
-    check("my: a floor-only login has no ribbon switch and no inbox", !(await page.$("#ribbon-switch")) && !(await page.$("#tab-inbox")));
+    check("my: a floor-only login has no ribbon switch; without the manage right no Archive tab", !(await page.$("#ribbon-switch")) && !(await page.$("#tab-archive")));
     // done from the row
     await page.click(row + " .quick");
     await page.waitForFunction(() => !document.querySelector("ul[data-group=overdue]"));
@@ -418,10 +418,10 @@ async function shot(page, name, full) {
 
   await run("ribbons", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
-    check("ribbons: a login with both gets the switch, on Shop floor first", (await page.getAttribute("#ribbon-switch [data-ribbon=floor]", "aria-pressed")) === "true" && !(await page.$("#tab-inbox")));
+    check("ribbons: a login with both gets the switch, on Shop floor first", (await page.getAttribute("#ribbon-switch [data-ribbon=floor]", "aria-pressed")) === "true");
     await page.click("#ribbon-switch [data-ribbon=backoffice]");
-    check("ribbons: Backoffice shows its own tasks and the Inbox tab with its count", (await titles(page, "#screen-my")).includes("Review the incentive scheme") && !(await titles(page, "#screen-my")).includes("Prepare the VIP evening list")
-      && (await page.textContent("#tab-inbox .count")) === "2");
+    check("ribbons: Backoffice shows its own tasks, and the same tabs as the floor", (await titles(page, "#screen-my")).includes("Review the incentive scheme") && !(await titles(page, "#screen-my")).includes("Prepare the VIP evening list")
+      && (await page.$$eval(".kit-tabs .kit-tab", (ns) => ns.map((n) => n.id).join())) === "tab-my,tab-team,tab-done,tab-archive");
     await go(page, "#/team");
     check("ribbons: Backoffice has its four scopes", JSON.stringify(await page.$$eval(".col-title", (hs) => hs.map((h) => h.firstChild.textContent))) === JSON.stringify(["Marketing", "Retail", "Operations", "Company Steering"]));
     check("ribbons: a sensitive task is marked for those who may see it", /Sensitive/.test(await page.textContent(".task:has-text('Owner salary review') .task-meta")));
@@ -442,39 +442,265 @@ async function shot(page, name, full) {
     // backoffice without the sensitive right
     const b = await setup(browser, { width: 1024, height: 768 }, { pass: "back" });
     await go(b.page, "#/team");
-    check("ribbons: a Backoffice-only login sees no floor tasks, no switch, no sensitive task, no inbox", !(await b.page.$("#ribbon-switch")) && !(await b.page.$("#tab-inbox"))
+    check("ribbons: a Backoffice-only login sees no floor tasks, no switch, no sensitive task", !(await b.page.$("#ribbon-switch"))
       && JSON.stringify((await titles(b.page, "#cols")).sort()) === JSON.stringify(["Plan the gifting campaign", "Review the incentive scheme"]));
     await b.ctx.close();
   });
 
-  await run("inbox", async () => {
-    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
-    await page.click("#ribbon-switch [data-ribbon=backoffice]");
-    await page.click("#tab-inbox");
-    await page.waitForSelector(".sug");
-    check("inbox: the waiting suggestions are listed with where they came from", (await page.$$eval(".sug", (s) => s.length)) === 2 && /email · Incentive thread/.test(await page.textContent(".sug >> nth=0")) && /call · Weekly call/.test(await page.textContent(".sug >> nth=1")));
-    check("inbox: one about a task already here says it adds a comment", (await page.textContent(".sug >> nth=0 >> .sug-target")) === "Adds a comment to: Review the incentive scheme" && (await page.textContent(".sug >> nth=0 >> .accept")) === "Add as a comment");
-    await page.click(".sug >> nth=0 >> .accept");
-    await page.waitForFunction(() => document.querySelectorAll(".sug").length === 1);
-    check("inbox: accepted as a comment, and the count drops", (await toastText(page)) === "Added as a comment." && (await page.textContent("#tab-inbox .count")) === "1" && callsOf("inbox_decide")[0].scope_id === null);
-    await page.selectOption(".sug select", "13");
-    await page.click(".sug .accept");
-    await page.waitForSelector("#inbox-empty");
-    check("inbox: a new one becomes a task in the scope chosen", callsOf("inbox_decide")[1].scope_id === 13 && mock.tasks.some((t) => t.title === "Ask about a spring event" && t.scope_id === 13) && (await toastText(page)) === "Added as a task.");
-    check("inbox: an empty inbox says so, and the tab loses its count", (await page.textContent("#inbox-empty")) === "The inbox is empty." && !(await page.$("#tab-inbox .count")));
-    await go(page, "#/my");
-    check("inbox: the new task is in my list", (await titles(page, "#screen-my")).includes("Ask about a spring event"));
-    await page.click("#ribbon-switch [data-ribbon=floor]"); await go(page, "#/inbox");
-    await page.waitForFunction(() => location.hash === "#/my" || !document.querySelector("#tab-inbox"));
-    check("inbox: it belongs to Backoffice only", !(await page.$("#tab-inbox")));
-    check("inbox: no script errors", errors.length === 0, errors);
+  // ---- the archive: managers only; Restore asks nothing (a "Neither" action: no confirm box, no undo bar)
+  const seedArchive = () => {
+    mock.reset();
+    mock.archive("Check the strap order", "Zz Lena Lead", "2026-12-09T05:00:00.000Z");
+    mock.archive("Count the showcase stock", "Zz Tessa Boss", "2026-11-03T05:00:00.000Z").owner = null;
+    mock.archive("Learn the new collection");                                   // archived with no line in its history
+    mock.archive("Plan the gifting campaign", "Zz Tessa Boss", "2026-12-01T05:00:00.000Z");   // Backoffice
+  };
+  const archRows = (page) => page.$$eval("#archive-list .task", (ns) => ns.map((n) => n.querySelector(".task-title").textContent));
+  const archList = (page) => page.waitForFunction(() => document.querySelector("#archive-list, #archive-empty, #archive-err"));
+  const focusIs = (page, sel) => page.evaluate((s) => !!document.activeElement && document.activeElement === document.querySelector(s), sel);
+
+  await run("archive rights", async () => {
+    seedArchive();
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "rep", keep: true });
+    check("archive: no tab without the manage right", !(await page.$("#tab-archive")) && (await page.$$eval(".kit-tabs .kit-tab", (ns) => ns.map((n) => n.id).join())) === "tab-my,tab-team,tab-done");
+    await openMenu(page);
+    check("archive: nor a section in the menu", !/archive/i.test(await page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.getAttribute("href")).join())));
+    await closeMenu(page);
+    await go(page, "#/archive");
+    await page.waitForFunction(() => location.hash === "#/my");
+    await page.waitForFunction(() => (document.querySelector("h1.title") || {}).textContent === "My tasks");
+    check("archive: the address typed by a non-manager goes to My tasks, and the archive is never asked for", !(await page.$("#screen-archive")) && callsOf("archived").length === 0);
+    const refused = await page.evaluate(() => api("archived").then(() => "let in", (e) => e.status + " " + e.message));
+    check("archive: the service refuses a non-manager in words", refused === "409 Only a manager can see the archive.", refused);
+    check("archive rights: no script errors", errors.length === 0, errors);
     await ctx.close();
-    const d = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inbox" });
-    await d.page.click("#ribbon-switch [data-ribbon=backoffice]"); await go(d.page, "#/inbox"); await d.page.waitForSelector(".sug");
-    await d.page.click(".sug >> nth=1 >> .dismiss");
-    await d.page.waitForFunction(() => document.querySelectorAll(".sug").length === 1);
-    check("inbox: dismiss removes it without making a task", (await toastText(d.page)) === "Dismissed." && callsOf("inbox_decide")[0].accept === false && !mock.tasks.some((t) => t.title === "Ask about a spring event"));
+    // the address opened directly, before the tasks have loaded
+    seedArchive();
+    const d = await setup(browser, { width: 1024, height: 768 }, { pass: "rep", keep: true, hash: "#/archive" });
+    await d.page.waitForFunction(() => location.hash === "#/my" && (document.querySelector("h1.title") || {}).textContent === "My tasks");
+    check("archive: opened by its address, a non-manager lands on My tasks", callsOf("archived").length === 0);
     await d.ctx.close();
+  });
+
+  await run("archive list", async () => {
+    seedArchive();
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "lead", keep: true });
+    check("archive: a manager has the tab, last, named Archive", (await page.$$eval(".kit-tabs .kit-tab", (ns) => ns.map((n) => n.id).join())) === "tab-my,tab-team,tab-done,tab-archive" && (await page.textContent("#tab-archive")) === "Archive");
+    check("archive: archived tasks are in no live list", !(await page.evaluate(() => S.doc.tasks.some((t) => t.archived || /strap order|showcase stock|new collection/.test(t.title)))));
+    await page.click("#tab-archive"); await archList(page);
+    check("archive: the section opens on its own address, marked current", (await page.textContent("h1.title")) === "Archive" && (await page.evaluate(() => location.hash)) === "#/archive" && (await page.getAttribute("#tab-archive", "aria-current")) === "page" && !(await page.$("#new-task")));
+    check("archive: one request, and nothing but the session in it", callsOf("archived").length === 1 && JSON.stringify(Object.keys(callsOf("archived")[0]).sort()) === '["action","token"]', callsOf("archived"));
+    check("archive: what this manager may see, the newest archive first, one with no date last", JSON.stringify(await archRows(page)) === JSON.stringify(["Check the strap order", "Count the showcase stock", "Learn the new collection"]), await archRows(page));
+    const row = (i) => `#archive-list .task >> nth=${i}`;
+    const meta0 = await page.textContent(row(0) + " >> .task-meta");
+    check("archive: a row shows ribbon and scope, the owner, who archived it and when (9 Dec 2026)", (await page.textContent(row(0) + " >> .tag.line")) === "Shop floor · Aftersales" && (await page.textContent(row(0) + " >> .who")) === "Zz Rita Rep"
+      && (await page.textContent(row(0) + " >> .arch")) === "Archived by Zz Lena Lead, 9 Dec 2026", meta0);
+    check("archive: a task with no owner reads Unassigned", (await page.textContent(row(1) + " >> .who")) === "Unassigned" && (await page.textContent(row(1) + " >> .arch")) === "Archived by Zz Tessa Boss, 3 Nov 2026");
+    check("archive: with no record of who and when, just Archived", (await page.textContent(row(2) + " >> .arch")) === "Archived");
+    check("archive: every row has Restore, 44 px, named for its task; no Mark done", await page.$$eval("#archive-list .task", (ns) => ns.length === 3 && ns.every((n) => { const b = n.querySelectorAll("button.btn"); if (b.length !== 1) return false;
+      const r = b[0].getBoundingClientRect(); return b[0].textContent === "Restore" && r.height >= 44 && r.width >= 44 && b[0].getAttribute("aria-label") === "Restore: " + n.querySelector(".task-title").textContent; })));
+    check("archive: no cap line when everything is shown", !(await page.$("#archive-cap")));
+    // opening one: the existing panel, read-only
+    await page.click(row(0) + " >> .task-open"); await page.waitForSelector("#panel-archived");
+    check("archive: a row opens the task in the panel, through the task action", callsOf("task").length === 1 && (await page.inputValue("#t-title")) === "Check the strap order");
+    check("archive: the panel says the task is archived, with Restore", (await page.textContent("#panel-archived span")) === "This task is archived. Restore it to change it." && (await page.textContent("#panel-restore")) === "Restore"
+      && await page.$eval("#panel-restore", (b) => b.getBoundingClientRect().height >= 44));
+    check("archive: the panel is read-only: every field disabled, nothing to save, archive, add or comment", await page.evaluate(() => [...document.querySelectorAll("#task-form input, #task-form select, #task-form textarea, #task-form button")].every((n) => n.matches(":disabled"))
+      && !document.querySelector("#panel-save, #panel-archive, #t-comment, #t-comment-send, #t-step, #t-step-add, #t-client-q, .step-x, .chip-x") && !!document.querySelector("#t-comments") && !!document.querySelector("#t-history")));
+    check("archive: the history names the archiving", /archived/.test(await page.textContent("#t-history")));
+    await page.keyboard.press("Escape"); await page.waitForSelector("#task-panel", { state: "detached" });
+    check("archive: the read-only panel closes without a question", !(await page.$(CF)) && callsOf("save").length === 0);
+    // a failed restore: said as the page says other errors, the row stays
+    mock.failNext = "archive";
+    await page.click(row(0) + " >> .restore");
+    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err") && document.querySelector("#toast").classList.contains("show"));
+    check("archive: a failed restore says so and keeps the row, its button ready and focused", (await toastText(page)) === "Something went wrong on the server." && (await archRows(page)).length === 3 && mock.tasks.find((t) => t.title === "Check the strap order").archived
+      && !(await page.isDisabled(row(0) + " >> .restore")) && await focusIs(page, "#archive-list .task .restore"));
+    // a double tap: one request; no confirm box, no undo bar
+    const before = callsOf("archive").length;
+    mock.delay.archive = 300;
+    await page.evaluate(() => { const b = document.querySelector("#archive-list .task .restore"); b.click(); b.click(); });
+    check("archive: Restore is disabled while it runs, and asks nothing", (await page.isDisabled(row(0) + " >> .restore")) && !(await page.$(CF)));
+    await page.evaluate(() => restoreTask(document.querySelector("#archive-list .task").getAttribute("data-id")));   // and a third, past the button
+    await page.waitForFunction(() => document.querySelectorAll("#archive-list .task").length === 2);
+    delete mock.delay.archive;
+    const sent = callsOf("archive").slice(before);
+    check("archive: a double tap restores once, with on: false", sent.length === 1 && sent[0].on === false && sent[0].task_id === mock.tasks.find((t) => t.title === "Check the strap order").task_id, sent);
+    check("archive: Restored. is said, with no confirm box and no undo bar", (await toastText(page)) === "Restored." && !(await page.$eval("#toast", (t) => t.classList.contains("err"))) && !(await page.$(CF)) && !(await page.$(".kit-undo")));
+    check("archive: the row leaves the list and focus moves to the next row's Restore", JSON.stringify(await archRows(page)) === JSON.stringify(["Count the showcase stock", "Learn the new collection"]) && await focusIs(page, "#archive-list .task .restore"));
+    check("archive: the task is back in the live tasks, without another load", !mock.tasks.find((t) => t.title === "Check the strap order").archived && callsOf("snapshot").length === 1
+      && await page.evaluate(() => S.doc.tasks.filter((t) => t.title === "Check the strap order" && t.archived === false).length === 1));
+    await go(page, "#/team");
+    check("archive: and on the Team board again", (await titles(page, "#cols")).includes("Check the strap order"));
+    await go(page, "#/archive"); await archList(page);
+    check("archive: the section asks afresh each time it is opened", callsOf("archived").length === 2 && (await archRows(page)).length === 2);
+    // Restore from the panel
+    await page.click(row(1) + " >> .task-open"); await page.waitForSelector("#panel-restore");
+    await page.click("#panel-restore");
+    await page.waitForSelector("#task-panel", { state: "detached" });
+    check("archive: Restore in the panel restores, closes the panel and takes the row away", (await toastText(page)) === "Restored." && !(await page.$(CF)) && JSON.stringify(await archRows(page)) === JSON.stringify(["Count the showcase stock"])
+      && !mock.tasks.find((t) => t.title === "Learn the new collection").archived && await focusIs(page, "#archive-list .task .restore"));
+    // the last one: the empty state, focus on the heading
+    await page.click(row(0) + " >> .restore");
+    await page.waitForSelector("#archive-empty");
+    check("archive: with the last row gone it says Nothing is archived., focus on the heading", (await page.textContent("#archive-empty")) === "Nothing is archived." && !(await page.$("#archive-list")) && await focusIs(page, "#screen-archive h1.title"));
+    await go(page, "#/team");
+    check("archive: a task restored with no owner is on the board as nobody's", /Nobody/.test(await page.textContent(".task:has-text('Count the showcase stock') .who")));
+    // archive from a live task's panel, then find it in the archive with today's date and my name
+    await page.click(".task:has-text('Polish the window display') .task-open"); await page.waitForSelector("#panel-archive");
+    check("archive: a live task's panel is as before: Save, Archive, no archived line", !!(await page.$("#panel-save")) && !(await page.$("#panel-archived")) && !(await page.$("#task-form fieldset")));
+    await page.click("#panel-archive"); await yes(page);
+    await page.waitForSelector("#task-panel", { state: "detached" });
+    await page.click("#tab-archive"); await archList(page);
+    const today = await page.evaluate(() => fmtDate(new Date().toISOString()));
+    check("archive: a task archived just now is listed with my name and today's date", JSON.stringify(await archRows(page)) === JSON.stringify(["Polish the window display"]) && (await page.textContent(row(0) + " >> .arch")) === "Archived by Zz Lena Lead, " + today && /^\d{1,2} [A-Z][a-z]{2} \d{4}$/.test(today), today);
+    // keyboard: the row and its Restore are both reached by Tab, Restore works from the keyboard
+    await page.focus(row(0) + " >> .task-open"); await page.keyboard.press("Tab");
+    check("archive: Tab goes from the row to its Restore", await focusIs(page, "#archive-list .task .restore"));
+    await page.keyboard.press("Enter");
+    await page.waitForSelector("#archive-empty");
+    check("archive: Enter on Restore restores", (await toastText(page)) === "Restored." && !mock.tasks.find((t) => t.title === "Polish the window display").archived);
+    check("archive list: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  await run("archive states", async () => {
+    // loading, a failed load with Try again
+    seedArchive();
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "lead", keep: true });
+    mock.delay.archived = 400;
+    await go(page, "#/archive");
+    check("archive: while it loads it says so", (await page.textContent("#archive-loading")) === "Loading the archive…" && (await page.getAttribute("#archive-loading", "role")) === "status");
+    await archList(page);
+    delete mock.delay.archived;
+    await go(page, "#/my");
+    mock.failNext = "archived";
+    await go(page, "#/archive"); await page.waitForSelector("#archive-err");
+    check("archive: a failed load says so and offers Try again", /Something went wrong on the server\./.test(await page.textContent("#archive-err")) && (await page.getAttribute("#archive-err", "role")) === "alert" && (await page.textContent("#archive-err .btn")) === "Try again");
+    await page.click("#archive-err .btn"); await page.waitForSelector("#archive-list");
+    check("archive: trying again loads the list", (await archRows(page)).length === 3);
+    // the manage right taken away while the section is open: the refusal is shown as said
+    mock.PASSCODES.lead.manage = false;
+    await page.click("#archive-list .task .restore");
+    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err") && document.querySelector("#toast").classList.contains("show"));
+    check("archive: a refusal from the server is shown in its words, and the row stays", (await toastText(page)) === "Only a manager can archive a task." && (await archRows(page)).length === 3);
+    mock.PASSCODES.lead.manage = true;
+    check("archive states: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    // empty from the start
+    const e = await setup(browser, { width: 1024, height: 768 }, { pass: "lead", hash: "#/archive" });
+    await e.page.waitForSelector("#archive-empty");
+    check("archive: nothing archived says so", (await e.page.textContent("#archive-empty")) === "Nothing is archived." && !(await e.page.$("#archive-list")) && !(await e.page.$("#archive-cap")));
+    await e.ctx.close();
+    // more than the list holds: 203 archived, 200 shown
+    mock.reset();
+    for (let i = 0; i < 203; i++) { mock.mk({ scope_id: 1, title: "Zz old task " + String(i).padStart(3, "0"), owner: "Zz Rita Rep" }); mock.archive("Zz old task " + String(i).padStart(3, "0"), "Zz Lena Lead", new Date(Date.UTC(2026, 0, 1 + i, 5)).toISOString()); }
+    const c = await setup(browser, { width: 1024, height: 768 }, { pass: "lead", keep: true, hash: "#/archive" });
+    await c.page.waitForSelector("#archive-list");
+    check("archive: at most 200 are shown, the newest first, and a quiet line says how many there are", (await archRows(c.page)).length === 200 && (await archRows(c.page))[0] === "Zz old task 202" && (await c.page.textContent("#archive-cap")) === "Showing the latest 200 of 203."
+      && await c.page.$eval("#archive-cap", (n) => n.classList.contains("small")), await c.page.textContent("#archive-cap").catch(() => null));
+    await c.page.click("#archive-list .task .restore");
+    await c.page.waitForFunction(() => document.querySelectorAll("#archive-list .task").length === 199);
+    check("archive: the line follows a restore", (await c.page.textContent("#archive-cap")) === "Showing the latest 199 of 202.");
+    await c.ctx.close();
+  });
+
+  await run("archive both ribbons", async () => {
+    seedArchive();
+    mock.archive("Owner salary review", "Zz Tessa Boss", "2026-12-02T05:00:00.000Z");            // sensitive
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { keep: true });
+    check("archive: the ribbon switch is on My tasks", !!(await page.$("#ribbon-switch")));
+    await page.click("#tab-archive"); await archList(page);
+    check("archive: one list for both ribbons, each row naming its ribbon; no ribbon switch there", !(await page.$("#ribbon-switch")) && JSON.stringify(await page.$$eval("#archive-list .tag.line", (ns) => ns.map((n) => n.textContent)))
+      === JSON.stringify(["Shop floor · Aftersales", "Backoffice · Company Steering", "Backoffice · Marketing", "Shop floor · Operations", "Shop floor · Brand"]), await page.$$eval("#archive-list .tag.line", (ns) => ns.map((n) => n.textContent)));
+    check("archive: a sensitive task is marked", /Sensitive/.test(await page.textContent("#archive-list .task:has-text('Owner salary review') .task-meta")));
+    await page.click("#archive-list .task:has-text('Plan the gifting campaign') .restore");
+    await page.waitForFunction(() => document.querySelectorAll("#archive-list .task").length === 4);
+    await go(page, "#/team");
+    check("archive: a Backoffice task restored from the floor's side is on its own ribbon only", !(await titles(page, "#cols")).includes("Plan the gifting campaign"));
+    await page.click("#ribbon-switch [data-ribbon=backoffice]");
+    check("archive: and there after the switch", (await titles(page, "#cols")).includes("Plan the gifting campaign"));
+    check("archive both ribbons: no script errors", errors.length === 0, errors);
+    await ctx.close();
+    // a manager who may not see sensitive tasks, or the other ribbon, does not get them
+    seedArchive();
+    mock.archive("Owner salary review", "Zz Tessa Boss", "2026-12-02T05:00:00.000Z");
+    const l = await setup(browser, { width: 1024, height: 768 }, { pass: "lead", keep: true, hash: "#/archive" });
+    await l.page.waitForSelector("#archive-list");
+    check("archive: a floor manager's archive holds floor tasks only", (await archRows(l.page)).length === 3 && !(await archRows(l.page)).some((t) => /salary|gifting/.test(t)));
+    await l.ctx.close();
+  });
+
+  await run("archive russian", async () => {
+    seedArchive();
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "lead", keep: true, lang: "ru" });
+    check("archive (RU): the tab is Архив", (await page.textContent("#tab-archive")) === "Архив");
+    await openMenu(page);
+    check("archive (RU): and the menu's section", (await page.textContent("#kit-menu [data-part=sections] a[href='#/archive']")) === "Архив");
+    await closeMenu(page);
+    await page.click("#tab-archive"); await archList(page);
+    check("archive (RU): the heading, the row and the button", (await page.textContent("h1.title")) === "Архив" && (await page.textContent("#archive-list .task .tag.line")) === "Бутик · Сервис"
+      && (await page.textContent("#archive-list .task .arch")) === "В архив убрал(а) Zz Lena Lead, 9 дек 2026" && (await page.textContent("#archive-list .task .restore")) === "Вернуть"
+      && (await page.textContent("#archive-list .task >> nth=1 >> .who")) === "Без ответственного" && (await page.textContent("#archive-list .task >> nth=2 >> .arch")) === "В архиве", await page.textContent("#archive-list"));
+    await page.click("#archive-list .task .task-open"); await page.waitForSelector("#panel-archived");
+    check("archive (RU): the panel's line and button", (await page.textContent("#panel-archived span")) === "Задача в архиве. Верните её, чтобы изменить." && (await page.textContent("#panel-restore")) === "Вернуть");
+    await page.click("#panel-restore"); await page.waitForSelector("#task-panel", { state: "detached" });
+    check("archive (RU): Возвращено.", (await toastText(page)) === "Возвращено.");
+    mock.PASSCODES.lead.manage = false;
+    await page.click("#archive-list .task .restore");
+    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("err"));
+    check("archive (RU): a refusal is in Russian", (await toastText(page)) === "Убрать задачу в архив может только руководитель.");
+    mock.PASSCODES.lead.manage = true;
+    await page.click("#archive-list .task .restore"); await page.waitForFunction(() => document.querySelectorAll("#archive-list .task").length === 1);
+    await page.click("#archive-list .task .restore"); await page.waitForSelector("#archive-empty");
+    check("archive (RU): the empty state", (await page.textContent("#archive-empty")) === "В архиве пусто.");
+    check("archive (RU): the words for the load, the cap line and the service's refusal", await page.evaluate(() => tr("Loading the archive…") === "Загружаю архив…" && tr("Showing the latest {n} of {total}.", { n: 200, total: 203 }) === "Показаны последние 200 из 203."
+      && tr("Only a manager can see the archive.") === "Архив виден только руководителю."));
+    await go(page, "#/team");
+    await page.click(".task:has-text('Check the strap order') .task-open"); await page.waitForSelector("#panel-archive");
+    check("archive (RU): the button that archives is still В архив", (await page.textContent("#panel-archive")) === "В архив");
+    check("archive russian: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  for (const [w, h, label] of [[390, 844, "phone 390"], [820, 1180, "iPad portrait"]]) {
+    await run("archive layout " + label, async () => {
+      seedArchive();
+      mock.tasks.find((t) => t.title === "Check the strap order").title = "Check the strap order with the supplier and write back to the workshop before the end of the month";
+      const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { pass: "lead", keep: true, touch: true, hash: "#/archive" });
+      await page.waitForSelector("#archive-list");
+      const small = (sel) => page.$$eval(sel, (xs) => xs.filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && (r.height < 44 || r.width < 44); }).map((x) => (x.textContent || x.id || x.className).trim().slice(0, 24)));
+      check("archive " + label + ": the list does not scroll sideways", await noHScroll(page));
+      check("archive " + label + ": everything to tap is 44 px", (await small("#app button, #app a.kit-tab")).length === 0, await small("#app button, #app a.kit-tab"));
+      check("archive " + label + ": Restore stays inside its row", await page.$$eval("#archive-list .task", (ns) => ns.every((n) => { const a = n.getBoundingClientRect(), b = n.querySelector(".restore").getBoundingClientRect(); return b.right <= a.right + 1 && b.left >= a.left; })));
+      await page.click("#archive-list .task .task-open"); await page.waitForSelector("#panel-archived");
+      check("archive " + label + ": the read-only panel fits, its Restore 44 px", await page.$eval("#task-panel .panel", (n) => { const r = n.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1 && n.scrollWidth <= n.clientWidth + 1; })
+        && (await small("#task-panel button")).length === 0, await small("#task-panel button"));
+      await shot(page, "t13-archive-panel-" + w);
+      await page.click("#panel-close");
+      await shot(page, "t13-archive-" + w);
+      check("archive layout " + label + ": no script errors", errors.length === 0, errors);
+      await ctx.close();
+    });
+  }
+
+  // ---- the suggestions inbox is gone (the database has none since 20261218), and so is the old modal's styling
+  await run("no inbox", async () => {
+    const src = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+    const page_src = src("app.js") + src("template.html"), api_src = src(path.join("api", "index.ts"));
+    check("no inbox: the page's source does not name it", !/inbox|suggestions drafted|\.sug\b|sug-act/i.test(page_src));
+    check("no inbox: the service has no inbox action and calls no inbox function", !/inbox/i.test(api_src) && /action === "archived"/.test(api_src) && /call\("tsk_archived", \{ p_user: name \}\)/.test(api_src));
+    check("no inbox: the old modal's styles and selector are gone, the panel's stay", !/modal-wrap/.test(page_src) && /\.panel-wrap/.test(src("app.js")));
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    await page.click("#ribbon-switch [data-ribbon=backoffice]");
+    check("no inbox: no Inbox tab on Backoffice, for the login that had it", !(await page.$("#tab-inbox")) && !/Inbox/.test(await page.textContent(".kit-tabs")));
+    await go(page, "#/inbox");
+    check("no inbox: its old address shows My tasks", (await page.textContent("h1.title")) === "My tasks" && !(await page.$("#screen-inbox")));
+    check("no inbox: the page keeps no inbox state and calls no inbox action", await page.evaluate(() => !("inbox" in S)) && !mock.calls.some((c) => /inbox/.test(c.action)));
+    const refused = await page.evaluate(() => api("inbox").then(() => "answered", (e) => e.status));
+    check("no inbox: the stand-in service does not know the action", refused === 400, refused);
+    check("no inbox: no script errors", errors.length === 0, errors);
+    await ctx.close();
   });
 
   await run("russian", async () => {

@@ -9,19 +9,27 @@ Two ribbons, each with its scopes:
 | Shop floor | Operations · CRM · Brand · Aftersales · Sales | `can_use_floor_tasks` |
 | Backoffice | Marketing · Retail · Operations · Company Steering | `can_use_backoffice_tasks` |
 
-`can_manage_tasks` gives a task to someone else and archives. Without it a person creates tasks for themselves, and updates and comments on any task they can see. A sensitive task (Backoffice only) is seen with `can_view_sensitive`; a client's name on a tag with `can_view_crm`; the suggestions inbox with `can_view_email_suggestions` on the Backoffice side.
+`can_manage_tasks` gives a task to someone else, archives, and sees the Archive. Without it a person creates tasks for themselves, and updates and comments on any task they can see. A sensitive task (Backoffice only) is seen with `can_view_sensitive`; a client's name on a tag with `can_view_crm`.
 
 ## Files
 
 | File | What |
 |---|---|
-| `app.js` | the page: language, lists (My tasks, Team, Done, Inbox), the task panel, header, gate |
+| `app.js` | the page: language, lists (My tasks, Team, Done, and for managers the Archive), the task panel, header, gate |
 | `template.html` | the stylesheet around the shared kit (`ui/kit.css`) |
 | `build.py` | builds `../index.html`: `python3 build.py` |
 | `api/index.ts` | `tasks-api`, the only route to the data; thin: a session gives a name, the database decides |
 | `qa/mock.js`, `qa/test.js` | a stand-in for the API and the page's checks: `node qa/test.js` (`ONLY=`, `SHOTS=`) |
 
-The rules live in the database: `db/migrations/20261124_tsk_1_tasks.sql`, checked by `db/tests/tsk_t1_tasks.sql` (`db/dev/run_sql_tests.sh tsk_`).
+The rules live in the database: `db/migrations/20261124_tsk_1_tasks.sql` and `20261218_tsk_w3_2_archive_handover.sql`, checked by the `db/tests/tsk_t*` files (`db/dev/run_sql_tests.sh tsk_`).
+
+## The Archive
+
+A section for managers (`#/archive`; without the manage right there is no tab, and the address goes to My tasks). Archived tasks are not in the snapshot: the section asks the service for them (`archived` → `tsk_archived`) each time it is opened. One list for both ribbons, the newest archive first, at most 200 with a line saying how many there are in all. A row shows the title, ribbon and scope, the owner, who archived it and when, and **Restore**.
+
+Restore is the existing `archive` action with `on: false`. It asks nothing and has no undo bar (a "Neither" action in the design guideline: nothing is lost, and Archive puts the task straight back): the row leaves, "Restored." is said, and the task is back in the live lists. A row opens the task in the usual panel, read-only, with the line "This task is archived. Restore it to change it." and Restore.
+
+The suggestions inbox (drafts from emails and calls, fed by the Weekly Board) was removed in December 2026 with its service actions and database functions. The database still answers `inbox: false` and `inbox: 0` in the snapshot; the page reads neither.
 
 ## Going live
 
