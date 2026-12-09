@@ -3,7 +3,7 @@
 //   cd catalogue/src && python3 build.py && node qa/test.js
 const path = require("path");
 const { chromium } = require("playwright");
-const { handle, signIn, MODELS, setV2 } = require("./mock");
+const { handle, signIn, MODELS, setV2, setGone } = require("./mock");
 
 const BUILT = require("fs").readFileSync(path.resolve(__dirname, "..", "..", "index.html"), "utf8");
 const PAGE = "https://alexdelardi.github.io/delardi-board/catalogue/";   // the built page is served under this made-up address
@@ -804,6 +804,29 @@ async function openMenu(page) {
     ok(log.some((r) => r.filter_version === 2 && r.action === "list"), "v2: the list asks the server with filter_version 2");
     ok(log.some((r) => r.action === "list" && r.ids && r.filter_version !== 2), "v2: display rows are hydrated through the v1 ids list");
     ok(await count(page, ".cards .card") === 60, "v2: the first 60 matches render as cards");
+    // wave 3, slice 3.1: the cards are fetched in batches the API accepts (40 ids), so a page of 60 is whole, and the
+    // line at the foot counts designs, then goes when nothing is left to load.
+    ok(log.filter((r) => r.action === "list" && r.ids).every((r) => r.ids.length <= 40), "v2: no card request carries more than 40 ids", log.filter((r) => r.action === "list" && r.ids).map((r) => r.ids.length));
+    ok((await page.textContent(".more .count-line")) === "Showing 60 of " + MODELS.length, "v2: the foot line says 60 of all", await page.textContent(".more .count-line"));
+    await page.click(".more .btn"); await page.waitForFunction((n) => document.querySelectorAll(".cards .card").length === n, MODELS.length);
+    ok(await count(page, ".more") === 0, "v2: with every design loaded, the foot line and Show more are gone");
+    {
+      const hrefs = await page.$$eval(".cards .card", (ns) => ns.map((n) => n.getAttribute("href") || n.querySelector("a")?.getAttribute("href")));
+      ok(new Set(hrefs).size === MODELS.length, "v2: every design shows once", { cards: hrefs.length, distinct: new Set(hrefs).size });
+      const want = log.filter((r) => r.filter_version === 2 && r.action === "list").length;
+      ok(want >= 2, "v2: Show more asked the server for the next page");
+    }
+    // a design that left the Catalogue after the filter was built has no card: it is taken off the total, not promised
+    setGone([MODELS[3].model_id, MODELS[70].model_id]);
+    await page.goto(PAGE + "#/list?avail=all&sort=reference"); await page.waitForSelector(".more .count-line");
+    {
+      const line = await page.textContent(".more .count-line"); const cards = await count(page, ".cards .card");
+      ok(line === "Showing " + cards + " of " + (MODELS.length - (60 - cards)), "v2: a design with no card lowers the total in the foot line", { line, cards });
+      await page.click(".more .btn"); await page.waitForFunction(() => !document.querySelector(".more"));
+      ok(await count(page, ".cards .card") === MODELS.length - 2, "v2: the rest load, and the line goes although two designs have no card", await count(page, ".cards .card"));
+    }
+    setGone([]);
+    await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
 
     // the filter sheet runs on live facets
     await page.click(".listbar .btn:has-text('Filters')");

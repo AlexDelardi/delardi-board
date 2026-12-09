@@ -22,6 +22,8 @@ const RECENT_KEY = "cat_recent";          // model references only, never names 
 const HIDE_KEY = "cat_hide_amounts";
 const LANG_KEY = "delardi_lang";          // shared with the landing page
 const PAGE = 60;
+// The most ids the API's list call reads in one request (catalogue-api: listOf(body.ids, …, 40)).
+const CARD_IDS_MAX = 40;
 const RECENT_MAX = 12;
 
 /* ---------------------------------------------------------------- language
@@ -932,13 +934,16 @@ function renderList() {
     return out;
   }
   out.push(el("div", { class: "cards" }, L.rows.map(card)));
-  if (L.rows.length < L.total) {
+  // What is still to load is counted in designs asked for (v2: the ids), not in cards drawn: a design that left the
+  // Catalogue after the filter was built has no card, and is taken off the total rather than promised.
+  const asked = v2 ? L.ids.length : L.rows.length;
+  if (asked < L.total) {
     const more = el("button", { class: "btn", type: "button", onclick: async () => {
       more.disabled = true; more.textContent = "…";
       try {
         if (v2) {
           const d = await v2List(f, L.ids.length, PAGE);
-          L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total;
+          L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total; L.pref = Object.assign(L.pref || {}, d.pref);
         } else {
           const d = await call("list", { ...apiFilters(f), limit: PAGE, offset: L.rows.length });
           L.rows = L.rows.concat(d.rows); L.total = d.total;
@@ -946,7 +951,7 @@ function renderList() {
       } catch (e) { toast(e.message); }
       const y = window.scrollY; render(); window.scrollTo(0, y);
     } }, [tr("Show more")]);
-    out.push(el("div", { class: "more" }, [el("span", { class: "count-line", style: "margin:0 14px 0 0", text: tr("Showing {a} of {n}", { a: L.rows.length, n: L.total }) }), more]));
+    out.push(el("div", { class: "more" }, [el("span", { class: "count-line", style: "margin:0 14px 0 0", text: tr("Showing {a} of {n}", { a: L.rows.length, n: L.total - (asked - L.rows.length) }) }), more]));
   }
   return out;
 }
@@ -1216,12 +1221,14 @@ async function v2List(o, offset, limit) {
   const rows = d.rows || [];
   const ids = rows.map((r) => r.model_id);
   const pref = {}; for (const r of rows) pref[r.model_id] = r.preferred_variant_id || null;
-  let disp = [];
-  if (ids.length) {
-    const h = await call("list", { ids, limit: ids.length, sort: "reference" });
-    const by = new Map((h.rows || []).map((m) => [m.model_id, m]));
-    disp = ids.map((i) => by.get(i)).filter(Boolean);
-  }
+  // The cards come from the list call by ids, which takes at most CARD_IDS_MAX ids at a time: a page is fetched in
+  // batches, so every design of the page gets its card, in the order the filter gave.
+  const by = new Map();
+  const batches = [];
+  for (let i = 0; i < ids.length; i += CARD_IDS_MAX) batches.push(ids.slice(i, i + CARD_IDS_MAX));
+  const answers = await Promise.all(batches.map((part) => call("list", { ids: part, limit: part.length, sort: "reference" })));
+  for (const h of answers) for (const m of h.rows || []) by.set(m.model_id, m);
+  const disp = ids.map((i) => by.get(i)).filter(Boolean);
   return { rows: disp, ids, total: d.total || 0, pref };
 }
 function activeFilterCountV2(o) {

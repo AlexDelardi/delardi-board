@@ -3,6 +3,8 @@
 const crypto = require("crypto");
 let V2 = false;                 // flip with setV2(true) to exercise filter_version 2
 function setV2(v) { V2 = !!v; }
+let GONE = [];                 // designs the list by ids no longer returns (hidden after the filter was built)
+function setGone(ids) { GONE = ids || []; }
 const BRANDS = ["Aurelle", "Castellane", "Montvert", "Orsino", "Valmont & Fils"];
 const COLLS = { Aurelle: ["Étoile", "Rivière"], Castellane: ["Nuit", "Soleil"], Montvert: ["Alpine", "Glacier"], Orsino: ["Corsa"], "Valmont & Fils": ["Héritage", "Atelier"] };
 const TYPES = [["jewellery", "ring"], ["jewellery", "earrings"], ["jewellery", "necklace"], ["jewellery", "bracelet"], ["watch", "watch"], ["accessory", "strap"]];
@@ -235,7 +237,7 @@ function list(b) {
   if (b.case_min) r = r.filter((m) => m.case_mm && m.case_mm >= b.case_min);
   if (b.case_max) r = r.filter((m) => m.case_mm && m.case_mm <= b.case_max);
   const sz = arr(b.sizes); if (sz.length) r = r.filter((m) => (m.size_keys || []).some((k) => sz.includes(k)));
-  const ids = arr(b.ids); if (ids.length) r = r.filter((m) => ids.includes(m.model_id));
+  const ids = arr(b.ids).slice(0, 40); /* as catalogue-api: at most 40 ids are read */ if (ids.length) r = r.filter((m) => ids.includes(m.model_id) && !GONE.includes(m.model_id));
   for (const w of String(b.q || "").toLowerCase().split(/\s+/).filter(Boolean)) r = r.filter((m) => m._search.includes(w));
   const s = b.sort || "newest";
   const cmp = {
@@ -352,4 +354,4 @@ function handle(b, log) {
   }
   return [400, { error: "Unknown action: " + b.action }];
 }
-module.exports = { handle, signIn, MODELS, setV2 };
+module.exports = { handle, signIn, MODELS, setV2, setGone };
