@@ -823,6 +823,7 @@ async function openMenu(page) {
       const line = await page.textContent(".more .count-line"); const cards = await count(page, ".cards .card");
       ok(line === "Showing " + cards + " of " + (MODELS.length - (60 - cards)), "v2: a design with no card lowers the total in the foot line", { line, cards });
       await page.click(".more .btn"); await page.waitForFunction(() => !document.querySelector(".more"));
+      ok((await page.textContent(".count-line")).startsWith((MODELS.length - 2) + " models"), "v2: the top line counts the designs that have a card", await page.textContent(".count-line"));
       ok(await count(page, ".cards .card") === MODELS.length - 2, "v2: the rest load, and the line goes although two designs have no card", await count(page, ".cards .card"));
     }
     setGone([]);
