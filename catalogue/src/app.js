@@ -259,6 +259,9 @@ function store(key, val) {
 }
 function toast(msg) {
   const t = $("#toast");
+  // the kit's undo bar (ui/undo.js) sits where the toast shows: while it is up, the toast goes above it
+  const bar = document.querySelector(".kit-undo");
+  t.style.bottom = bar ? Math.ceil(window.innerHeight - bar.getBoundingClientRect().top + 8) + "px" : "";
   t.textContent = msg; t.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2400);
 }

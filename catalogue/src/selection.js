@@ -104,6 +104,49 @@ function cartToggle(m, v) {
   return true;
 }
 
+/* ----------------------------------------------- taking out, with an Undo */
+// "Remove" on a line and "Clear the selection" happen at once and show the kit's undo bar (ui/undo.js) for 15 seconds
+// instead of asking first. Undo puts back what was there: the same piece at the same place with its discount, or every
+// line of a cleared list. The reverse reads the selection as it is at that moment, so it holds after the page was
+// redrawn, on another page of the Catalogue and after other changes: a piece that is already back is not added twice,
+// the place is kept within the list's length, and the list never goes over CART_MAX.
+// The ticks on the cards and on a model page are plain switches (tap again to put the piece back): no bar for them.
+function cartRedraw() {
+  if (S.locked) return;
+  const y = window.scrollY; render(); window.scrollTo(0, y);
+}
+function cartRemoveAt(i) {
+  const it = S.cart[i];
+  if (!it) return;
+  const k = discKey(it), disc = S.cartDisc[k];
+  delete S.cartDisc[k]; S.cart.splice(i, 1); cartSave();
+  kitUndo({ text: tr("Removed from the selection."), lang: LANG, undo: () => {
+    if (cartIndex(it.m, it.v) < 0) {
+      if (S.cart.length >= CART_MAX) throw new Error(tr("The selection is full ({n} pieces). Take one out first.", { n: CART_MAX }));
+      S.cart.splice(Math.min(i, S.cart.length), 0, { m: it.m, v: it.v || null });
+      if (disc) S.cartDisc[k] = disc;
+      cartSave();
+    }
+    cartRedraw();
+  } });
+  render();
+}
+function cartClear() {
+  const was = S.cart.map((x) => ({ m: x.m, v: x.v || null })), disc = Object.assign({}, S.cartDisc);
+  S.cart = []; S.cartDisc = {}; cartSave();
+  kitUndo({ text: tr("Selection cleared."), lang: LANG, undo: () => {
+    // the old lines first, in their order; then what was added since, as far as the list has room
+    const since = S.cart.filter((x) => !was.some((o) => o.m === x.m && o.v === (x.v || null)));
+    // a discount comes back with its line; a line put back by hand since then keeps what it has now
+    for (const o of was) if (cartIndex(o.m, o.v) < 0 && disc[discKey(o)]) S.cartDisc[discKey(o)] = disc[discKey(o)];
+    for (const k of Object.keys(disc)) if (k.startsWith("link|") && !(k in S.cartDisc)) S.cartDisc[k] = disc[k];
+    S.cart = was.map((o) => ({ m: o.m, v: o.v })).concat(since).slice(0, CART_MAX);
+    cartSave();
+    cartRedraw();
+  } });
+  render();
+}
+
 /* ------------------------------------------------------------ the buttons */
 // On a card: ticks the model in or out. A model already in with a chosen colour counts as in.
 function cartCardButton(m) {
@@ -252,10 +295,10 @@ function renderSelection() {
   const ready = lines.every((L) => !L.loading);
   const showPrices = !S.hide;
   const tot = selTotal(lines);
-  const row = (L, i) => {
+  const row = (L) => {
     if (L.loading) return el("div", { class: "sel-row" }, [el("div", { class: "skel" })]);
     const remove = shared ? null : el("button", { class: "btn sm sel-remove", type: "button", "aria-label": tr("Remove") + (L.title ? ": " + L.title : ""),
-      onclick: () => { delete S.cartDisc[discKey(L.it)]; S.cart.splice(i, 1); cartSave(); toast(tr("Removed from the selection.")); render(); } }, [tr("Remove")]);
+      onclick: () => cartRemoveAt(cartIndex(L.it.m, L.it.v)) }, [tr("Remove")]);
     if (L.error) return el("div", { class: "sel-row gone" }, [el("div", { class: "sel-ph" }, [el("img", { src: mono(), alt: "" })]),
       el("div", { class: "sel-main" }, [el("div", { class: "ref", text: tr("Ref.") + " " + (L.it.v || L.it.m) }), el("div", { class: "sel-note", text: L.error })]),
       el("div", { class: "sel-side" }, [L.again ? el("button", { class: "btn sm sel-again", type: "button", onclick: selRetry }, [tr("Try again")]) : null, remove])]);
@@ -306,9 +349,11 @@ function renderSelection() {
     el("span", { class: "spacer" }),
     shared ? el("button", { class: "btn", type: "button", onclick: () => {
         // it becomes one's own list, at list prices: discounts typed on either list do not carry over
+        // (and a piece taken out of the old list a moment ago has no place in this one: its Undo ends)
+        kitUndoClear();
         S.cart = items.map((x) => ({ m: x.m, v: x.v })); S.cartDisc = {}; cartSave(); go("#/selection");
       } }, [tr("Keep as my selection")])
-      : el("button", { class: "linkbtn", type: "button", onclick: () => { S.cart = []; S.cartDisc = {}; cartSave(); toast(tr("Selection cleared.")); render(); } }, [tr("Clear the selection")]),
+      : el("button", { class: "linkbtn", type: "button", onclick: cartClear }, [tr("Clear the selection")]),
   ]);
   const note = shared ? el("p", { class: "page-sub" }, [tr("This list came by link. Yours is untouched."), " ", el("a", { href: "#/selection", text: tr("Back to my selection") })]) : null;
   return [...head, note, actions, el("div", { class: "sel-list", id: "sel-list" }, lines.map(row)), total];
@@ -371,6 +416,7 @@ async function copyText(text, done) {
 // The sheet leaves as a PDF file (pdf.js). The file is made as soon as the panel opens and again when an option
 // changes, because the share sheet only opens from a call made straight from the tap: at the tap the file must exist.
 function openSheetOptions(lines) {
+  kitUndoClear();   // the sheet is made of the list as it is now: an Undo still on offer would change the list behind it
   S.selSheet = { who: "", prices: !S.hide, lines, busy: false, file: null, pdfText: null, pdfPages: 0, pdfPhotos: 0, failed: false, job: null, timer: null, pics: new Map(), urls: [] };
   // known before the first file is ready, for the line that says where the PDF goes; asked again of the real file
   try { S.selSheet.share = sheetCanShare(new File([""], "Delardi_Selection.pdf", { type: "application/pdf" })); } catch (e) { S.selSheet.share = false; }

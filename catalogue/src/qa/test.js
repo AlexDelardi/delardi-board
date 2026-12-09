@@ -1796,6 +1796,270 @@ async function openMenu(page) {
       await ctx.close();
     }
   }
+  // the selection: Remove and Clear happen at once, with the kit's undo bar (ui/undo.js) in place of the toasts
+  {
+    const { ctx, page, errors } = await open(browser);
+    await unlock(page);
+    await page.goto(PAGE + "#/list?brand=Aurelle&stock=in"); await page.waitForSelector(".cards .card");
+    const onList = await page.$$eval(".cards a.card", (as) => as.slice(0, 2).map((a) => decodeURIComponent(a.getAttribute("href").split("/").pop().split("?")[0])));
+    const [E, F] = onList;
+    const P = MODELS.filter((m) => m.in_stock && m.price_min_uzs != null && m.brand !== "Aurelle").map((m) => m.model_id);
+    const [A, B, C, D] = P;
+    const seed = async (ids) => {
+      await page.evaluate((c) => localStorage.setItem("cat_cart", JSON.stringify(c)), ids.map((m) => ({ m, v: null })));
+      await page.goto(PAGE + "#/selection"); await page.reload(); await page.waitForSelector(".sel-row .nm");
+      await page.waitForFunction(() => !document.querySelector(".sel-row .skel"));
+    };
+    const cart = () => page.evaluate(() => S.cart.map((x) => x.m).join());
+    const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("cat_cart") || "[]").map((x) => x.m).join());
+    const discs = () => page.evaluate(() => JSON.stringify(Object.keys(S.cartDisc).sort().map((k) => [k, S.cartDisc[k]])));
+    const rows = () => page.$$eval("#sel-list .sel-row .ref", (ns) => ns.map((n) => n.textContent.replace(/^\S+\s+/, "")).join());
+    // the bar as it stands, once its text has come (the kit fills the live region a moment after it shows)
+    const bar = async () => {
+      await page.waitForFunction(() => { const t = document.querySelector(".kit-undo .kit-undo-text"); return !t || t.textContent !== ""; }, null, { timeout: 1000 }).catch(() => {});
+      return page.evaluate(() => {
+        const all = document.querySelectorAll(".kit-undo"), b = all[0], t = document.querySelector("#toast");
+        if (!b) return null;
+        const btn = b.querySelector("button"), s = getComputedStyle(b), r = b.getBoundingClientRect(), tr = t.getBoundingClientRect();
+        return { n: all.length, text: b.querySelector(".kit-undo-text").textContent, btn: btn ? btn.textContent : null, secs: (b.querySelector(".kit-undo-secs") || {}).textContent || null,
+          role: b.getAttribute("role"), bg: s.backgroundColor, radius: s.borderTopLeftRadius + (btn ? getComputedStyle(btn).borderTopLeftRadius : ""), shadow: s.boxShadow,
+          box: [r.left, r.top, r.right, r.bottom], toast: t.classList.contains("show") ? t.textContent : "", toastBottom: tr.bottom };
+      });
+    };
+    const toastNow = () => page.evaluate(() => { const t = document.querySelector("#toast"); return t.classList.contains("show") ? t.textContent : ""; });
+    const remove = async (i) => { await page.click("#sel-list .sel-row >> nth=" + i + " >> .sel-remove"); await settle(page); };
+    const undo = async () => { await page.click(".kit-undo button"); await page.waitForTimeout(80); };
+    const toList = async () => { await page.evaluate(() => { location.hash = "#/list?brand=Aurelle&stock=in"; }); await page.waitForSelector(".cards .card"); };
+    const toSelection = async () => { await page.evaluate(() => { location.hash = "#/selection"; }); await page.waitForFunction(() => document.querySelector(".sel-empty, .sel-row .nm") && !document.querySelector(".sel-row .skel")); };
+    const tick = async (id) => {
+      await page.evaluate((id) => {
+        const a = [...document.querySelectorAll(".cards a.card")].find((x) => decodeURIComponent(x.getAttribute("href").split("/").pop().split("?")[0]) === id);
+        a.closest(".card-wrap").querySelector(".pick").click();
+      }, id);
+      await settle(page);
+    };
+    const NAVY = ["rgb(0, 26, 74)", "rgb(8, 41, 102)"];
+
+    // Remove, then Undo: the line is back at its place, with its discount
+    await seed([A, B, C, D]);
+    await page.fill("#sel-list .sel-row >> nth=1 >> .sel-disc input", "10");
+    const disc0 = await discs(), rows0 = await rows();
+    await remove(1);
+    let u = await bar();
+    ok(await count(page, "#sel-list .sel-row") === 3 && (await cart()) === [A, C, D].join() && (await kept()) === [A, C, D].join() && (await discs()) === "[]", "undo: Remove takes the line out at once, with its discount, and saves", { cart: await cart(), kept: await kept(), d: await discs() });
+    ok(u && u.n === 1 && u.text === "Removed from the selection." && u.btn === "Undo" && u.secs === "15 s" && u.role === "status", "undo: Remove shows the undo bar for 15 seconds", u);
+    ok(u && u.toast === "" && (await page.textContent("#toast")) === "", "undo: the old 'Removed' toast is gone", u && u.toast);
+    ok(u && NAVY.includes(u.bg) && u.radius === "0px0px" && u.shadow === "none", "undo: the bar is navy, square, without a shadow in the Catalogue too", u);
+    await undo();
+    u = await bar();
+    ok((await cart()) === [A, B, C, D].join() && (await kept()) === [A, B, C, D].join() && (await rows()) === rows0, "undo: Undo puts the line back at its place, on the page and on the device", { cart: await cart(), rows: await rows(), rows0 });
+    ok((await discs()) === disc0 && disc0.includes("10") && await count(page, "#sel-list .sel-row >> nth=1 >> .sel-price s") === 1 && (await page.inputValue("#sel-list .sel-row >> nth=1 >> .sel-disc input")) === "10",
+      "undo: its discount is back, in the box and in the price", { now: await discs(), disc0 });
+    ok(u && u.text === "Undone." && u.btn === null && (await page.textContent("header.kit-head .sel-btn .sel-badge")) === "4", "undo: the bar says Undone. and the header counts four again", u);
+
+    // a second Remove replaces the bar; the first stays removed
+    await remove(0);
+    await bar();
+    await page.evaluate(() => { window.__bar1 = document.querySelector(".kit-undo"); });
+    await remove(0);
+    u = await bar();
+    ok(u && u.n === 1 && u.secs === "15 s" && await page.evaluate(() => !window.__bar1.isConnected) && (await cart()) === [C, D].join(), "undo: a second Remove replaces the bar", { u, cart: await cart() });
+    await undo();
+    ok((await cart()) === [B, C, D].join() && (await rows()).split(",").length === 3 && (await discs()) === disc0, "undo: only the second comes back (with its discount); the first stays removed", { cart: await cart(), d: await discs() });
+
+    // on another page of the Catalogue, after another piece was added: back at its place, the new piece kept
+    await page.evaluate(() => kitUndoClear());
+    await remove(1);
+    await toList();
+    u = await bar();
+    ok(u && u.n === 1 && u.text === "Removed from the selection.", "undo: the bar stays while moving inside the Catalogue", u);
+    await tick(E);
+    u = await bar();
+    ok(u && u.toast === "Added to the selection." && u.toastBottom <= u.box[1] + 0.5, "undo: a toast shows above the bar, not under it", u);
+    await undo();
+    ok((await cart()) === [B, C, D, E].join() && (await kept()) === [B, C, D, E].join() && page.url().includes("#/list") && (await page.textContent("header.kit-head .sel-btn .sel-badge")) === "4",
+      "undo: from the list, after a piece was added, the line returns to its place and the list stays on screen", { cart: await cart(), url: page.url() });
+    // the piece was put back by hand in the meantime: Undo adds no second copy
+    await page.evaluate(() => kitUndoClear());
+    await toSelection();
+    await remove(3);
+    ok((await cart()) === [B, C, D].join(), "undo: (the piece from the list is taken out on the page)", await cart());
+    await toList();
+    await tick(E);
+    await undo();
+    u = await bar();
+    ok((await cart()) === [B, C, D, E].join() && (await kept()) === [B, C, D, E].join() && u && u.text === "Undone.", "undo: a piece already back in the selection is not added twice", { cart: await cart(), u });
+    ok(await count(page, ".cards .pick[aria-pressed='true']") === 1, "undo: the card's tick shows it once", await count(page, ".cards .pick[aria-pressed='true']"));
+
+    // the list got shorter in the meantime: the old place is kept within the list; the ticks on the cards have no bar
+    await seed([A, E, F, B]);
+    await remove(3);
+    await bar();
+    await page.evaluate(() => { window.__bar1 = document.querySelector(".kit-undo"); });
+    await toList();
+    await tick(E);
+    ok((await toastNow()) === "Removed from the selection." && await page.evaluate(() => window.__bar1.isConnected && document.querySelectorAll(".kit-undo").length === 1),
+      "undo: a tick taken off on a card is a plain switch: its toast, and no undo bar of its own", await toastNow());
+    await tick(F);
+    ok((await cart()) === A, "undo: (two ticks taken off on the list)", await cart());
+    await undo();
+    ok((await cart()) === [A, B].join() && (await kept()) === [A, B].join(), "undo: the old place is kept within the shorter list", await cart());
+    // from the start screen and from a model page: the redraw is safe on any route
+    await seed([A, B, C]);
+    await remove(1);
+    await page.evaluate(() => { location.hash = "#/"; }); await page.waitForSelector(".entry a");
+    await undo();
+    ok((await cart()) === [A, B, C].join() && await count(page, ".entry a") === 4 && (await page.textContent(".entry-sel .n")).includes("3"), "undo: from the start screen the piece is back and the screen is redrawn", await cart());
+    await toSelection();
+    await remove(0);
+    await page.evaluate((id) => { location.hash = "#/model/" + encodeURIComponent(id); }, A); await page.waitForSelector(".mp-top");
+    ok((await page.textContent("header.kit-head .sel-btn .sel-badge")) === "2", "undo: (on a model page the header counts two)");
+    await undo();
+    ok((await cart()) === [A, B, C].join() && await count(page, ".mp-top") === 1 && (await page.textContent("header.kit-head .sel-btn .sel-badge")) === "3", "undo: from a model page the piece is back, the page stays and the header counts three", await cart());
+
+    // Clear, then Undo: every line and every discount is back
+    await seed([A, B, C, D]);
+    await page.fill("#sel-list .sel-row >> nth=0 >> .sel-disc input", "10");
+    await page.fill("#sel-list .sel-row >> nth=2 >> .sel-disc input", "5");
+    const disc1 = await discs(), rows1 = await rows();
+    await page.click(".sel-actions .linkbtn:has-text('Clear the selection')"); await settle(page);
+    u = await bar();
+    ok(await count(page, ".sel-empty") === 1 && (await cart()) === "" && (await page.evaluate(() => localStorage.getItem("cat_cart"))) === null && (await discs()) === "[]" && await count(page, "header.kit-head .sel-btn .sel-badge") === 0,
+      "undo: Clear empties the selection at once", { cart: await cart() });
+    ok(u && u.n === 1 && u.text === "Selection cleared." && u.btn === "Undo" && u.secs === "15 s" && u.toast === "" && (await page.textContent("#toast")) === "", "undo: Clear shows the undo bar, and the old 'cleared' toast is gone", u);
+    await undo();
+    u = await bar();
+    ok((await cart()) === [A, B, C, D].join() && (await kept()) === [A, B, C, D].join() && (await rows()) === rows1 && (await discs()) === disc1 && await count(page, "#sel-list .sel-price s") === 2 && u.text === "Undone.",
+      "undo: Undo of Clear puts back every line in its order, with the discounts", { cart: await cart(), d: await discs(), disc1 });
+    // pieces added since stay, after the old lines; one of the old ones put back by hand is not doubled
+    await page.click(".sel-actions .linkbtn:has-text('Clear the selection')"); await settle(page);
+    await toList();
+    await tick(E);
+    await undo();
+    ok((await cart()) === [A, B, C, D, E].join() && (await kept()) === [A, B, C, D, E].join() && (await discs()) === disc1, "undo: after Clear, a piece added since stays, after the old lines", await cart());
+    await seed([A, E, B]);
+    await page.fill("#sel-list .sel-row >> nth=1 >> .sel-disc input", "10");
+    await page.click(".sel-actions .linkbtn:has-text('Clear the selection')"); await settle(page);
+    await toList();
+    await tick(E); await tick(F);
+    await undo();
+    ok((await cart()) === [A, E, B, F].join() && (await discs()) === "[]", "undo: after Clear, an old line put back by hand is not doubled and keeps what it has now (no discount)", { cart: await cart(), d: await discs() });
+
+    // the selection is full: Undo of a Remove says so in the bar and adds nothing; in Russian
+    const full = P.slice(0, 24);
+    await seed(full);
+    await setLangUI(page, "ru"); await settle(page);
+    await remove(0);
+    u = await bar();
+    ok(u && u.text === "Убрано из подборки." && u.btn === "Отменить" && u.secs === "15 с" && u.toast === "", "undo, Russian: «Убрано из подборки.» with «Отменить»", u);
+    await undo();
+    u = await bar();
+    ok(u && u.text === "Отменено." && (await cart()) === full.join(), "undo, Russian: «Отменено.», and the line is back", u);
+    await remove(0);
+    await toList();
+    await tick(E);
+    ok((await cart()).split(",").length === 24, "undo: (the selection is filled up again from the list)", (await cart()).split(",").length);
+    await undo();
+    u = await bar();
+    ok(u && u.text === "Подборка заполнена (24). Сначала уберите одно изделие." && u.btn === null && NAVY.includes(u.bg), "undo: with the selection full, Undo says so in the bar (not in red)", u);
+    ok((await cart()) === full.slice(1).concat([E]).join() && (await kept()) === (await cart()), "undo: and nothing is added over the maximum", (await cart()).split(",").length);
+    // Clear of a full selection, one piece added since: the old 24 come back, the list stays at the maximum
+    await seed(full);
+    await page.click(".sel-actions .linkbtn"); await settle(page);
+    u = await bar();
+    ok(u && u.text === "Подборка очищена." && u.btn === "Отменить", "undo, Russian: «Подборка очищена.»", u);
+    await toList();
+    await tick(E);
+    await undo();
+    ok((await cart()) === full.join() && (await kept()) === full.join(), "undo: Clear undone over a full list gives the old 24 lines and no more", (await cart()).split(",").length);
+    await page.evaluate(() => kitUndoClear());
+    await setLangUI(page, "en"); await settle(page);
+
+    // what ends the chance: the lock, the sheet's panel, taking over a colleague's list
+    await seed([A, B, C]);
+    await remove(0);
+    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
+    ok((await bar()) === null && (await cart()) === [B, C].join(), "undo: opening the sheet's panel ends the bar (the sheet is made of the list as it is)");
+    await page.click(".sel-sheet header .btn"); await settle(page);
+    await remove(0);
+    await page.evaluate(([a, b]) => { location.hash = "#/selection?p=" + a + "&p=" + b; }, [A, D]); await page.waitForSelector(".page-sub");
+    await page.waitForFunction(() => !document.querySelector(".sel-row .skel"));
+    ok(await count(page, ".sel-remove") === 0 && await count(page, ".sel-actions .linkbtn") === 0 && (await bar()) !== null, "undo: a colleague's list has no Remove and no Clear");
+    await page.click(".sel-actions .btn:has-text('Keep as my selection')"); await settle(page);
+    ok((await bar()) === null && (await cart()) === [A, D].join(), "undo: taking over a colleague's list ends the bar of the old one", await cart());
+    // client view offers Remove, with the same bar
+    await page.waitForFunction(() => document.querySelector(".sel-row .nm") && !document.querySelector(".sel-row .skel"));
+    await page.click(".sel-actions .btn:has-text('Show to a client')"); await settle(page);
+    await remove(1);
+    u = await bar();
+    ok(await count(page, ".client-band") === 1 && u && u.text === "Removed from the selection." && (await cart()) === A, "undo: in client view Remove works the same", u);
+    await undo();
+    ok((await cart()) === [A, D].join() && await count(page, ".client-band") === 1 && await count(page, "#sel-list .sel-row") === 2, "undo: and Undo too, staying in client view", await cart());
+    await page.click(".client-band .btn"); await settle(page);
+    await remove(0);
+    await page.click("header.kit-head [data-part=lock]"); await handedOver(page);
+    ok((await bar()) === null, "undo: Lock ends the bar");
+    await unlock(page);
+    ok((await cart()) === D && (await bar()) === null, "undo: after the lock the piece stays removed", await cart());
+    ok(errors.length === 0, "undo: no script errors", errors);
+    await ctx.close();
+  }
+  // the undo bar's clock (the test moves the page's own clock; the Catalogue has no switch for it)
+  {
+    const { ctx, page, errors } = await open(browser);
+    await unlock(page);
+    const P = MODELS.filter((m) => m.in_stock && m.price_min_uzs != null).slice(0, 3).map((m) => m.model_id);
+    await page.evaluate((c) => localStorage.setItem("cat_cart", JSON.stringify(c)), P.map((m) => ({ m, v: null })));
+    await page.goto(PAGE + "#/selection"); await page.reload(); await page.waitForSelector(".sel-row .nm");
+    await page.waitForFunction(() => !document.querySelector(".sel-row .skel"));
+    await page.clock.install();
+    await page.click("#sel-list .sel-row >> nth=1 >> .sel-remove");
+    await page.clock.runFor(300);
+    const at0 = await page.evaluate(() => { window.__late = document.querySelector(".kit-undo button"); const b = document.querySelector(".kit-undo"); return b && b.querySelector(".kit-undo-text").textContent + "|" + b.querySelector(".kit-undo-secs").textContent; });
+    await page.clock.runFor(10000);
+    const at10 = await page.evaluate(() => { const b = document.querySelector(".kit-undo"); return b && b.querySelector(".kit-undo-secs").textContent; });
+    await page.clock.runFor(5000);
+    const gone = await page.evaluate(() => document.querySelectorAll(".kit-undo").length);
+    ok(at0 === "Removed from the selection.|15 s" && at10 === "5 s" && gone === 0, "undo: the bar counts down from 15 seconds and goes", { at0, at10, gone });
+    await page.evaluate(() => window.__late.click());
+    await page.clock.runFor(300);
+    const after = await page.evaluate(() => ({ cart: S.cart.map((x) => x.m).join(), kept: JSON.parse(localStorage.getItem("cat_cart")).map((x) => x.m).join(), rows: document.querySelectorAll("#sel-list .sel-row").length, bars: document.querySelectorAll(".kit-undo").length }));
+    ok(after.cart === [P[0], P[2]].join() && after.kept === after.cart && after.rows === 2 && after.bars === 0, "undo: after the time nothing is restored, even by a late tap", after);
+    ok(errors.length === 0, "undo clock: no script errors", errors);
+    await ctx.close();
+  }
+  // the undo bar on a phone, in Russian: inside the window, over nothing that is fixed at the bottom
+  {
+    const { ctx, page, errors } = await open(browser, { viewport: { width: 390, height: 780 }, touch: true, mobile: true });
+    await unlock(page);
+    const P = MODELS.filter((m) => m.in_stock && m.price_min_uzs != null).slice(0, 4).map((m) => m.model_id);
+    await page.evaluate((c) => { localStorage.setItem("cat_cart", JSON.stringify(c)); localStorage.setItem("delardi_lang", "ru"); }, P.map((m) => ({ m, v: null })));
+    await page.goto(PAGE + "#/selection"); await page.reload(); await page.waitForSelector(".sel-row .nm");
+    await page.waitForFunction(() => !document.querySelector(".sel-row .skel"));
+    await page.tap("#sel-list .sel-row >> nth=0 >> .sel-remove");
+    await page.waitForFunction(() => { const t = document.querySelector(".kit-undo .kit-undo-text"); return t && t.textContent !== ""; });
+    const g = await page.evaluate(() => {
+      const b = document.querySelector(".kit-undo"), r = b.getBoundingClientRect(), btn = b.querySelector("button").getBoundingClientRect();
+      // everything of the page that is fixed or sticky and reaches the window's bottom edge
+      const under = [];
+      for (const n of document.querySelectorAll("#app *, #layer *")) {
+        const s = getComputedStyle(n);
+        if ((s.position !== "fixed" && s.position !== "sticky") || s.display === "none" || s.visibility === "hidden" || s.pointerEvents === "none") continue;
+        const q = n.getBoundingClientRect();
+        if (q.width && q.height && q.bottom > r.top && q.top < r.bottom && q.right > r.left && q.left < r.right && q.top > innerHeight / 2) under.push(n.className || n.tagName);
+      }
+      const tiny = [...b.querySelectorAll("*")].filter((n) => n.children.length === 0 && n.textContent.trim() && parseFloat(getComputedStyle(n).fontSize) < 11).map((n) => n.textContent);
+      return { text: b.querySelector(".kit-undo-text").textContent, box: [r.left, r.top, r.right, r.bottom], btn: [btn.width, btn.height], under, tiny, vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth,
+        acts: [...document.querySelectorAll(".sel-actions .btn, .sel-actions .linkbtn")].map((n) => getComputedStyle(n).position).join() };
+    });
+    ok(g.text === "Убрано из подборки." && g.box[0] >= 0 && g.box[2] <= g.vw + 0.5 && g.box[3] <= g.vh && g.box[1] > g.vh / 2 && g.sw <= g.vw, "390: the undo bar is inside the window, and nothing scrolls sideways", g);
+    ok(g.btn[0] >= 44 && g.btn[1] >= 44 && g.tiny.length === 0, "390: Undo is at least 44 × 44, no text under 11 px", g);
+    ok(g.under.length === 0 && !/fixed|sticky/.test(g.acts), "390: the bar covers no fixed button of the selection page (its buttons are in the page's flow)", g);
+    await page.tap(".kit-undo button"); await page.waitForTimeout(80);
+    ok(await page.evaluate((want) => S.cart.map((x) => x.m).join() === want, P.join()) && (await page.textContent(".kit-undo")) === "Отменено.", "390: Undo by a tap puts the piece back", await page.textContent(".kit-undo"));
+    ok(errors.length === 0, "390 undo: no script errors", errors);
+    await ctx.close();
+  }
   // the selection on a phone and an iPad
   for (const [w, h] of [[390, 780], [820, 1180]]) {
     const { ctx, page, errors } = await open(browser, { viewport: { width: w, height: h }, touch: true, mobile: true });

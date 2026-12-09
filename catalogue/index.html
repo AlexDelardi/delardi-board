@@ -78,7 +78,7 @@ a { color: inherit; }
 .serif { font-family: var(--serif); }
 
 .kit-head, .kit-shell-menu, .kit-dlg-wrap { --navy: #082966; --navy-deep: #001A4A; --slate: #5B6478; --sky: #8FA8CC; --mist: #D3DCE9; --card: #EEF1F7; --white: #FFFFFF; --alert: #8C2F2F; --tap: 44px; }
-.kit-head *, .kit-shell-menu *, .kit-dlg-wrap * { border-radius: 0; }
+.kit-head *, .kit-shell-menu *, .kit-dlg-wrap *, .kit-undo, .kit-undo * { border-radius: 0; }
 .kit-head { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 24px; background: var(--navy-deep); color: var(--white); position: relative; z-index: 50; }
 .kit-brand { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--white); text-decoration: none; font: 13px/1 var(--sans); letter-spacing: .24em; text-transform: uppercase; }
 .kit-brand img, .kit-brand svg { display: block; height: 18px; width: auto; }
@@ -914,6 +914,8 @@ function store(key, val) {
 }
 function toast(msg) {
   const t = $("#toast");
+  const bar = document.querySelector(".kit-undo");
+  t.style.bottom = bar ? Math.ceil(window.innerHeight - bar.getBoundingClientRect().top + 8) + "px" : "";
   t.textContent = msg; t.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2400);
 }
@@ -3886,6 +3888,40 @@ function cartToggle(m, v) {
   return true;
 }
 
+function cartRedraw() {
+  if (S.locked) return;
+  const y = window.scrollY; render(); window.scrollTo(0, y);
+}
+function cartRemoveAt(i) {
+  const it = S.cart[i];
+  if (!it) return;
+  const k = discKey(it), disc = S.cartDisc[k];
+  delete S.cartDisc[k]; S.cart.splice(i, 1); cartSave();
+  kitUndo({ text: tr("Removed from the selection."), lang: LANG, undo: () => {
+    if (cartIndex(it.m, it.v) < 0) {
+      if (S.cart.length >= CART_MAX) throw new Error(tr("The selection is full ({n} pieces). Take one out first.", { n: CART_MAX }));
+      S.cart.splice(Math.min(i, S.cart.length), 0, { m: it.m, v: it.v || null });
+      if (disc) S.cartDisc[k] = disc;
+      cartSave();
+    }
+    cartRedraw();
+  } });
+  render();
+}
+function cartClear() {
+  const was = S.cart.map((x) => ({ m: x.m, v: x.v || null })), disc = Object.assign({}, S.cartDisc);
+  S.cart = []; S.cartDisc = {}; cartSave();
+  kitUndo({ text: tr("Selection cleared."), lang: LANG, undo: () => {
+    const since = S.cart.filter((x) => !was.some((o) => o.m === x.m && o.v === (x.v || null)));
+    for (const o of was) if (cartIndex(o.m, o.v) < 0 && disc[discKey(o)]) S.cartDisc[discKey(o)] = disc[discKey(o)];
+    for (const k of Object.keys(disc)) if (k.startsWith("link|") && !(k in S.cartDisc)) S.cartDisc[k] = disc[k];
+    S.cart = was.map((o) => ({ m: o.m, v: o.v })).concat(since).slice(0, CART_MAX);
+    cartSave();
+    cartRedraw();
+  } });
+  render();
+}
+
 function cartCardButton(m) {
   const on = cartHasModel(m.model_id);
   return el("button", {
@@ -4020,10 +4056,10 @@ function renderSelection() {
   const ready = lines.every((L) => !L.loading);
   const showPrices = !S.hide;
   const tot = selTotal(lines);
-  const row = (L, i) => {
+  const row = (L) => {
     if (L.loading) return el("div", { class: "sel-row" }, [el("div", { class: "skel" })]);
     const remove = shared ? null : el("button", { class: "btn sm sel-remove", type: "button", "aria-label": tr("Remove") + (L.title ? ": " + L.title : ""),
-      onclick: () => { delete S.cartDisc[discKey(L.it)]; S.cart.splice(i, 1); cartSave(); toast(tr("Removed from the selection.")); render(); } }, [tr("Remove")]);
+      onclick: () => cartRemoveAt(cartIndex(L.it.m, L.it.v)) }, [tr("Remove")]);
     if (L.error) return el("div", { class: "sel-row gone" }, [el("div", { class: "sel-ph" }, [el("img", { src: mono(), alt: "" })]),
       el("div", { class: "sel-main" }, [el("div", { class: "ref", text: tr("Ref.") + " " + (L.it.v || L.it.m) }), el("div", { class: "sel-note", text: L.error })]),
       el("div", { class: "sel-side" }, [L.again ? el("button", { class: "btn sm sel-again", type: "button", onclick: selRetry }, [tr("Try again")]) : null, remove])]);
@@ -4072,9 +4108,10 @@ function renderSelection() {
     S.client ? null : el("button", { class: "btn", type: "button", onclick: () => setClient(true) }, [svg(["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"]), tr("Show to a client")]),
     el("span", { class: "spacer" }),
     shared ? el("button", { class: "btn", type: "button", onclick: () => {
+        kitUndoClear();
         S.cart = items.map((x) => ({ m: x.m, v: x.v })); S.cartDisc = {}; cartSave(); go("#/selection");
       } }, [tr("Keep as my selection")])
-      : el("button", { class: "linkbtn", type: "button", onclick: () => { S.cart = []; S.cartDisc = {}; cartSave(); toast(tr("Selection cleared.")); render(); } }, [tr("Clear the selection")]),
+      : el("button", { class: "linkbtn", type: "button", onclick: cartClear }, [tr("Clear the selection")]),
   ]);
   const note = shared ? el("p", { class: "page-sub" }, [tr("This list came by link. Yours is untouched."), " ", el("a", { href: "#/selection", text: tr("Back to my selection") })]) : null;
   return [...head, note, actions, el("div", { class: "sel-list", id: "sel-list" }, lines.map(row)), total];
@@ -4130,6 +4167,7 @@ async function copyText(text, done) {
 }
 
 function openSheetOptions(lines) {
+  kitUndoClear();
   S.selSheet = { who: "", prices: !S.hide, lines, busy: false, file: null, pdfText: null, pdfPages: 0, pdfPhotos: 0, failed: false, job: null, timer: null, pics: new Map(), urls: [] };
   try { S.selSheet.share = sheetCanShare(new File([""], "Delardi_Selection.pdf", { type: "application/pdf" })); } catch (e) { S.selSheet.share = false; }
   layerOpened();
