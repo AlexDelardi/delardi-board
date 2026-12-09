@@ -258,7 +258,7 @@ begin
          format('A in the load keeps its mark: %s', (select to_jsonb(m) - 'search_text' from cat_models m where model_id = 'ZZ-ORD-A'));
   assert (select not to_order and avail_rank = 3 and order_price_min_uzs is null from cat_models where model_id = 'ZZ-ORD-LOAD')
      and (select not to_order and order_price_uzs is null from cat_variants where variant_id = 'ZZ-ORD-LOAD-V1'), 'a loaded design: defaults';
-  assert not exists (select 1 from cat_models where model_id = 'ZZ-ORD-E'), 'an ordinary design not in the load is removed, as today';
+  assert (select hidden and gone_since is not null from cat_models where model_id = 'ZZ-ORD-E'), 'an ordinary design not in the load is hidden as gone (cat_w3_1; it was removed before)';
   assert (select to_order and order_price_min_uzs = 1234000 and order_price_max_uzs = 1234000 and avail_rank = 2 from cat_models where model_id = 'ZZ-ORD-COL'),
          format('a marked Colibri design absent from the load is kept: %s', (select to_jsonb(m) - 'search_text' from cat_models m where model_id = 'ZZ-ORD-COL'));
   assert (select to_order and order_price_uzs = 1234000 and order_sizes = '16' and to_order_by = 'ZZ Stocker' from cat_variants where variant_id = 'ZZ-ORD-COL-WG'),

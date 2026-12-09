@@ -110,3 +110,31 @@ Supabase's storage area (schema `storage`) keeps its own default privileges, set
 What stays open by default: an object created by a role other than `postgres` (for example `supabase_admin`) follows that role's defaults, which this migration cannot change (on Supabase, `postgres` may not alter `supabase_admin`'s defaults). The check query catches it: it counts every object in `public` whoever made it, so such a table, sequence or function shows up as `relations_open`, `sequences_open` or `functions_open` above 0 (part (h) of the test makes some and sees the counts move). If that happens, revoke from `anon, authenticated` (and `public` for a function) and run the check again.
 
 One more effect: the default that stops new functions running for `PUBLIC` is global (Postgres cannot take that built-in default away for one schema only), so a function made as `postgres` in another schema from now on runs only for its owner and whoever it is granted to.
+
+## A load hides, never deletes (December 2026)
+
+One migration, **not applied to production yet** (so it is not in `qa/applied-migrations.txt`). Paste it as one transaction (`begin; … commit;`); it starts with `set local lock_timeout = '5s'` and is safe to run twice.
+
+`20261217_cat_w3_1_hide_not_delete.sql` — a Catalogue load no longer deletes a design Colibri has stopped sending. It adds `cat_models.gone_since` (when a load first missed the design; null while Colibri sends it) and re-creates two functions, with their rights as they were (`service_role` only):
+
+- `cat_refresh_hidden(models)` — `hidden` is true for a gone design too, next to the to-order rule it already had. Every reader already leaves hidden designs out, so no page and no service changes.
+- `cat_load(payload, source)` — a design missing from the load is dated and hidden instead of deleted, under the same guards as before (a design a stock upload created, one marked to order, one still shipping and one with a held piece are never gone). Its colours (out of stock), attributes, photos, error reports, brand-catalogue values and matched CRM purchases stay. Sent again, or kept by a guard, it comes back in that load. `cat_links`, `cat_pieces` and `cat_expected_keys` are emptied and reloaded by every load, as before. The answer keeps its keys: `models_removed` and `photos_unlinked` are always 0 now; `models_hidden` (hidden by this load), `models_back` (back in this load) and `models_gone` (gone in all) are new; `models` and `variants` leave out what is gone.
+
+The size fold (`cat_merge_sizes`) is not changed. When Colibri sends a ring under another size only, the fold may keep the older reference; the load then sees that the design is still sent and does not hide it.
+
+It changes no data by itself: nothing is hidden or shown until the next load runs. A design deleted by an earlier load does not come back.
+
+Between loads, `gone_since` is not touched: a gone design that is marked to order, or receives a piece, stays hidden until the next load finds a guard keeps it.
+
+The check after applying (read-only). Run the first statement before and after; the count must be the same. The two `md5` values must equal the local database's (`db/dev/local_db.sh start`, then the second statement there):
+
+```sql
+select count(*) from public.cat_models;
+select p.oid::regprocedure, md5(p.prosrc), length(p.prosrc)
+  from pg_proc p
+ where p.oid in ('public.cat_load(jsonb,text)'::regprocedure, 'public.cat_refresh_hidden(text[])'::regprocedure);
+```
+
+Then the lock check above: still `0 | 0 | 0 | 0 | 0 | 1`.
+
+Rollback: `rollback/cat_w3_1_hide_not_delete_rollback.sql` restores both functions exactly as they were (the test `tests/cat_t4_hide_not_delete.sql` compares their `md5`) and leaves the column, which nothing reads then. After a rollback the next load deletes every design Colibri does not send, the hidden ones included.

@@ -11,7 +11,7 @@ begin
   assert x->>'variant_id' = 'ZZ-CL-1-WG', format('new design: %s', x);
   perform cat_clear_new('ZZ-CL-1', 'Zz Curator 6');
   assert (select not is_new and new_since is not null from cat_models where model_id = 'ZZ-CL-1'), 'mark cleared';
-  -- an ordinary design, not in the load: removed, as before
+  -- an ordinary design, not in the load: hidden as gone (since cat_w3_1; it was removed before)
   insert into cat_models(model_id, article, brand, category, retail_category, in_stock, model_name)
     values ('ZZ-CL-OLD', 'ZZ-CL-OLD', 'Zz Cl', 'jewellery', 'ring', false, 'Zz Cl old');
   insert into cat_variants(variant_id, model_id, colour_code, in_stock, sort_order) values ('ZZ-CL-OLD-WG', 'ZZ-CL-OLD', 'WG', false, 1);
@@ -29,7 +29,7 @@ begin
 
   assert exists (select 1 from cat_models where model_id = 'ZZ-CL-1' and not is_new), 'the cleared design is kept';
   assert exists (select 1 from cat_variants where variant_id = 'ZZ-CL-1-WG' and model_id = 'ZZ-CL-1'), 'with its colour';
-  assert not exists (select 1 from cat_models where model_id = 'ZZ-CL-OLD'), 'an ordinary design not in the load is removed';
+  assert (select hidden and gone_since is not null from cat_models where model_id = 'ZZ-CL-OLD'), 'an ordinary design not in the load is hidden as gone, not removed';
 end $$;
 select 'upl_t6d ok' as result;
 rollback;
