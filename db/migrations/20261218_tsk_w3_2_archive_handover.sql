@@ -1,5 +1,9 @@
 -- Tasks, wave 3, slice 2: the archive can be read, a person's open tasks are handed over when the person is switched
 -- off, and the suggestions inbox is removed. Needs 20261124_tsk_1_tasks.sql and 20261125_acc_1_access.sql.
+-- Like every migration here, this file has no "begin" and "commit" of its own (the tests put them around it; the
+-- local loader runs it statement by statement on a throw-away database). In the Supabase SQL Editor run it in one go
+-- as:  begin;  <this whole file>  commit;   Without the "begin", "set local" does nothing and a failure half-way
+-- would leave the first statements applied.
 set local lock_timeout = '5s';
 
 -- Until now:
@@ -12,10 +16,11 @@ set local lock_timeout = '5s';
 --
 -- What this adds:
 --   * tsk_archived(user): the archived tasks a manager may see, newest archive first, with who archived each and when.
---   * acc_tasks_of(actor, person): how many open tasks a person owns and how many they help on. Counts only, for the
---     confirm box in Access.
---   * acc_switch_off(actor, person, take): hands the person's open tasks to "take" (or leaves them with no owner),
---     takes the person off as helper, then switches the person off the way Access always did. All or nothing.
+--   * acc_tasks_of(actor, person, take): how many open tasks a person owns and how many they help on, and how many of
+--     the owned ones "take" could not see. Counts only, for the confirm box in Access.
+--   * acc_switch_off(actor, person, take): hands the person's open tasks to "take" (the ones "take" cannot see, or all
+--     of them with no "take", are left with no owner), takes the person off as helper, then switches the person off
+--     the way Access always did. All or nothing.
 --
 -- What this removes:
 --   * the inbox. tsk_me() answers 'inbox': false for everybody and tsk_snapshot() answers 'inbox': 0. Both keys stay,
@@ -90,32 +95,69 @@ end $$;
 revoke execute on function public.tsk_archived(text) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------- Access: a person's open tasks
--- How many open tasks this person owns and how many they help on. Counts only: Access never reads a task.
-create or replace function public.acc_tasks_of(p_actor text, p_person uuid) returns jsonb
+-- Whose task is it. owner and helper are free text on a task; a task is the person's when the field, with the spaces
+-- around it trimmed and capitals ignored, is the person's name ("ZZ NAME " is "Zz Name"). Nothing else is matched: a
+-- field that holds several names or other words ("Zz Name, Zz Other", "Zz Name Jr", "the whole team") belongs to no
+-- person here, is not counted and is not changed by a hand-over. Such a task has to be edited by hand in the tracker.
+
+-- How many open tasks this person owns and how many they help on. Counts only: Access never reads a task. Sensitive
+-- tasks are counted like any other (a number, never a title), whatever the actor may see in the tracker.
+-- It works for a person who is already switched off (see the race below).
+--   p_take   optional: the person who would take the tasks, checked exactly as acc_switch_off checks them. When given,
+--            the answer adds "cannot_see": how many of the open tasks the person owns the taker cannot see (wrong
+--            ribbon, or sensitive without the right). Those would be left with no owner.
+drop function if exists public.acc_tasks_of(text, uuid);   -- an earlier draft of this file had two arguments
+create or replace function public.acc_tasks_of(p_actor text, p_person uuid, p_take uuid default null) returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
-declare me jsonb := acc_me(p_actor); v_name text;
+declare me jsonb := acc_me(p_actor); k board_users%rowtype; v_name text; v_out jsonb;
 begin
-  select name into v_name from board_users where id = p_person;
+  select lower(btrim(name)) into v_name from board_users where id = p_person;
   if not found then raise exception 'That person was not found.'; end if;
-  return jsonb_build_object(
-    'owns',  (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and t.owner = v_name),
-    'helps', (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and t.helper = v_name));
+  v_out := jsonb_build_object(
+    'owns',  (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and lower(btrim(t.owner)) = v_name),
+    'helps', (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and lower(btrim(t.helper)) = v_name));
+  if p_take is not null then
+    if p_take = p_person then raise exception 'A person cannot take their own tasks. Choose someone else.'; end if;
+    select * into k from board_users where id = p_take;
+    if not found then raise exception 'The person to take the tasks was not found.'; end if;
+    if not k.active then raise exception 'That person is switched off and cannot take tasks. Choose someone else.'; end if;
+    if not (k.can_use_floor_tasks or k.can_use_backoffice_tasks) then
+      raise exception 'That person does not use the task tracker. Choose someone else.';
+    end if;
+    v_out := v_out || jsonb_build_object('cannot_see',
+      (select count(*) from tsk_tasks t join tsk_scopes s on s.scope_id = t.scope_id
+        where not t.archived and t.status <> 'done' and lower(btrim(t.owner)) = v_name
+          and not tsk_can_see(tsk_me(k.name), s.ribbon, t.sensitive)));
+  end if;
+  return v_out;
 end $$;
-revoke execute on function public.acc_tasks_of(text, uuid) from public, anon, authenticated;
+revoke execute on function public.acc_tasks_of(text, uuid, uuid) from public, anon, authenticated;
 
 -- Switch a person off and hand their open tasks over, in one go: if any step fails, nothing is changed.
 --   p_take   the person who takes the tasks: active, not the person themself, with a Tasks right on either ribbon.
 --            Null leaves the tasks with no owner.
--- On each open task the person owns, the owner becomes the taker (or nobody). On each open task where the person
--- helps, the helper is cleared. If the taker was the helper of a task they now own, the helper is cleared there too.
+-- On each open task the person owns, the owner becomes the taker when the taker can see that task (its ribbon and
+-- its sensitive flag against the taker's rights, as tsk_me gives them and tsk_can_see reads them). A task the taker
+-- cannot see is left with no owner instead: nobody ends up owning a task they cannot open. With no taker every task
+-- is left with no owner. On each open task where the person helps, the helper is cleared. If the taker was the
+-- helper of a task they now own, the helper is cleared there too.
 -- Each changed task gets one "changed" line in its history, in the actor's name, shaped as tsk_save() writes it.
 -- The person is then switched off through acc_save_person(), so their sessions end and the Access log is written
 -- exactly as before. Done and archived tasks are not touched.
+-- The answer: "moved" (given to the taker), "unassigned" (left with no owner: all of them with no taker, otherwise
+-- the ones the taker cannot see), "helper_cleared" (tasks the person helped on).
+--
+-- A known race, not closed here: a save in the tracker that was already in flight when the person is switched off
+-- (tsk_save checked "the owner is active" before this function's change was committed) can still put a task in the
+-- person's name after the hand-over. Nothing is lost: the task is in the lists under their name. Calling this
+-- function again for the person, who is then already off, hands over whatever is still in their name and writes no
+-- Access line; acc_tasks_of() counts for a switched-off person for the same reason.
 create or replace function public.acc_switch_off(p_actor text, p_person uuid, p_take uuid default null) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
-  me jsonb := acc_me(p_actor); u board_users%rowtype; k board_users%rowtype; v_take text; r record;
-  v_owner text; v_helper text; v_changed text[]; v_moved integer := 0; v_cleared integer := 0; v_person jsonb;
+  me jsonb := acc_me(p_actor); u board_users%rowtype; k board_users%rowtype; v_take text; v_rights jsonb; r record;
+  v_name text; v_owner text; v_helper text; v_changed text[];
+  v_moved integer := 0; v_unassigned integer := 0; v_cleared integer := 0; v_person jsonb;
 begin
   select * into u from board_users where id = p_person for update;
   if not found then raise exception 'That person was not found.'; end if;
@@ -128,19 +170,25 @@ begin
     if not (k.can_use_floor_tasks or k.can_use_backoffice_tasks) then
       raise exception 'That person does not use the task tracker. Choose someone else.';
     end if;
-    v_take := k.name;
+    v_take := k.name; v_rights := tsk_me(k.name);
   end if;
+  v_name := lower(btrim(u.name));
 
-  for r in select t.task_id, t.owner, t.helper from tsk_tasks t
-            where not t.archived and t.status <> 'done' and (t.owner = u.name or t.helper = u.name)
-            order by t.task_id for update loop
+  for r in select t.task_id, t.owner, t.helper, t.sensitive, s.ribbon from tsk_tasks t join tsk_scopes s on s.scope_id = t.scope_id
+            where not t.archived and t.status <> 'done' and (lower(btrim(t.owner)) = v_name or lower(btrim(t.helper)) = v_name)
+            order by t.task_id for update of t loop
     v_owner := r.owner; v_helper := r.helper; v_changed := '{}';
-    if r.owner = u.name then
-      v_owner := v_take; v_changed := array_append(v_changed, 'owner'::text); v_moved := v_moved + 1;
+    if lower(btrim(r.owner)) = v_name then
+      if v_take is not null and tsk_can_see(v_rights, r.ribbon, r.sensitive) then
+        v_owner := v_take; v_moved := v_moved + 1;
+      else
+        v_owner := null; v_unassigned := v_unassigned + 1;
+      end if;
+      v_changed := array_append(v_changed, 'owner'::text);
     end if;
-    if r.helper = u.name then
+    if lower(btrim(r.helper)) = v_name then
       v_helper := null; v_changed := array_append(v_changed, 'helper'::text); v_cleared := v_cleared + 1;
-    elsif v_owner is distinct from r.owner and v_helper = v_owner then
+    elsif v_owner is not null and v_owner is distinct from r.owner and lower(btrim(v_helper)) = lower(btrim(v_owner)) then
       -- the taker was helping on this task and now owns it: nobody helps themself
       v_helper := null; v_changed := array_append(v_changed, 'helper'::text);
     end if;
@@ -149,7 +197,7 @@ begin
   end loop;
 
   v_person := acc_save_person(p_actor, jsonb_build_object('person_id', u.id, 'active', false));
-  return jsonb_build_object('person', v_person, 'moved', v_moved, 'helper_cleared', v_cleared);
+  return jsonb_build_object('person', v_person, 'moved', v_moved, 'unassigned', v_unassigned, 'helper_cleared', v_cleared);
 end $$;
 revoke execute on function public.acc_switch_off(text, uuid, uuid) from public, anon, authenticated;
 

@@ -7,7 +7,7 @@ do $$
 declare
   d jsonb; x jsonb; ok boolean; v_t text; i int;
   v_f1 uuid; v_b1 uuid; v_s1 uuid; v_f2 uuid; v_f3 uuid; v_x1 uuid; v_id uuid;
-  f constant text[] := array['tsk_archived(text)', 'acc_tasks_of(text,uuid)', 'acc_switch_off(text,uuid,uuid)', 'tsk_me(text)', 'tsk_snapshot(text)'];
+  f constant text[] := array['tsk_archived(text)', 'acc_tasks_of(text,uuid,uuid)', 'acc_switch_off(text,uuid,uuid)', 'tsk_me(text)', 'tsk_snapshot(text)'];
 begin
   -- ---- the rights
   foreach v_t in array f loop

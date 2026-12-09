@@ -117,7 +117,7 @@ end $function$;
 revoke execute on function public.tsk_inbox_decide(text, uuid, boolean, smallint) from public, anon, authenticated;
 
 drop function if exists public.tsk_archived(text);
-drop function if exists public.acc_tasks_of(text, uuid);
+drop function if exists public.acc_tasks_of(text, uuid, uuid);
 drop function if exists public.acc_switch_off(text, uuid, uuid);
 
 commit;
