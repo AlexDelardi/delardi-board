@@ -321,6 +321,12 @@ async function main() {
       if (answer) await page.waitForFunction(() => location.hash === "#/plans").catch(() => {}); else await page.waitForTimeout(100);
       const hash = await page.evaluate(() => location.hash);
       check(tag + ": a section link " + (answer ? "goes" : "stays"), answer ? hash === "#/plans" : hash === "", hash);
+      // the tool's name in the bar (a link to the tool's own start) is a way out like the others
+      await page.evaluate(() => { history.replaceState(null, "", location.pathname + location.search); });
+      await page.click("header [data-part=title]");
+      if (answer) await page.waitForFunction(() => location.hash === "#/overview").catch(() => {}); else await page.waitForTimeout(100);
+      const hashT = await page.evaluate(() => location.hash);
+      check(tag + ": the tool's name in the bar " + (answer ? "goes" : "stays"), answer ? hashT === "#/overview" : hashT === "", hashT);
       // Lock in the bar and in the menu
       await page.click("header [data-part=lock]");
       await page.waitForTimeout(50);

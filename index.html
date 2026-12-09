@@ -1152,7 +1152,7 @@ function kitHeader(opts) {
   const full = o.tool ? kitToolName(o.tool, lang, true) : kitShellPick(o.title, lang);
   const short = o.tool ? kitToolName(o.tool, lang) : full;
   const title = part(kitShellEl(mode === 'normal' && o.titleHref ? 'a' : 'span', 'kit-tool'), 'title');
-  if (mode === 'normal' && o.titleHref) title.setAttribute('href', o.titleHref);
+  if (mode === 'normal' && o.titleHref) kitShellLink(title, o.titleHref, o.beforeLeave);
   title.appendChild(kitShellEl('span', 'kit-tool-full', full));
   title.appendChild(kitShellEl('span', 'kit-tool-short', short));
   title.title = full;

@@ -32,7 +32,7 @@
   --surface-2:   #F7F5F0;
   --ink:         #001A4A;
   --ink-2:       #5B6478;
-  --muted:       #8892A6;
+  --muted:       #5B6478;
   --line:        #D8D3C7;
   --border:      rgba(0,26,74,0.11);
   --shadow:      0 1px 2px rgba(0,26,74,.05), 0 8px 24px rgba(0,26,74,.07);
@@ -41,8 +41,8 @@
   --header-ink:  #FFFFFF;
   --header-ink-2:#B9C6DE;
   --header-line: rgba(255,255,255,0.16);
-  --gold:        #A8894F;
-  --gold-soft:   rgba(168,137,79,.35);
+  --gold:        #082966;
+  --gold-soft:   #D3DCE9;
   --tile:        linear-gradient(160deg, #F9F7F2 0%, #EEEAE0 100%);
   --focus:       #2E5490;
   --good:        #2F6F4F;
@@ -227,7 +227,7 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 .g-note { font-size: 12px; color: var(--muted); margin-top: 6px; }
 @media (max-width: 720px) { .mp-gallery { position: static; } .g-strip { aspect-ratio: 4 / 3; } .g-thumb { width: 48px; height: 48px; } }
 .card .b { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
-.card .brandname { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+.card .brandname { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
 .card .nm { font-family: var(--serif); font-size: 17px; line-height: 1.25; }
 .card .ref { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .card .mat { font-size: 13px; color: var(--ink-2); }
@@ -293,7 +293,7 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 .mp-photo { aspect-ratio: 1 / 1; background: var(--tile); border-radius: 12px; border: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; position: sticky; top: calc(var(--top-h, 64px) + 12px); }
 .mp-photo img { width: 64px; opacity: .25; }
 .mp-photo span { font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-.mp-info .brandname { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+.mp-info .brandname { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
 .mp-title { font-family: var(--serif); font-weight: 500; font-size: 32px; line-height: 1.12; margin: 6px 0 6px; }
 .mp-sub { color: var(--ink-2); font-size: 14px; }
 .mp-sub .ref { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -397,7 +397,7 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 .rep { padding: 16px 18px; }
 .rep-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .rep-model { text-decoration: none; font-family: var(--serif); font-size: 17px; }
-.rep-model .brandname { font-family: var(--sans); font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+.rep-model .brandname { font-family: var(--sans); font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
 .rep-model .ref { font-family: var(--sans); font-size: 12.5px; color: var(--muted); }
 .rep-msg { margin: 10px 0; font-size: 14.5px; white-space: pre-wrap; }
 .rep-f { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -485,7 +485,7 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 .sel-ph.photo { background: #FFFFFF; border: 1px solid var(--border); }
 .sel-ph.photo img { width: 100%; height: 100%; object-fit: contain; opacity: 1; }
 .sel-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sel-main .brandname { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+.sel-main .brandname { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
 .sel-main .nm { font-family: var(--serif); font-size: 19px; line-height: 1.25; text-decoration: none; }
 .sel-main .nm:hover { text-decoration: underline; text-underline-offset: 3px; }
 .sel-main .mat { font-size: 13px; color: var(--ink-2); }

@@ -13,10 +13,8 @@ function ratio(a, b) { const x = luminance(a), y = luminance(b); return (Math.ma
 // Findings that are real and known, waiting for a design decision (the owner's, not ours). Each is pinned to what was
 // accepted: the measured value and where it was measured. If the measurement differs (paler, darker, or fixed), the
 // script fails with a line saying so, so a known finding cannot get worse unnoticed. Update or remove the entry then.
-const KNOWN = {
-  'catalogue-muted-contrast': '#8892A6 on #FFFFFF; #8892A6 on #F3F1EC; #8892A6 on #F7F5F0',
-  'catalogue-brand-gold-text': '--gold (light theme) #A8894F is the text colour of .card .brandname, .mp-info .brandname, .rep-model .brandname, .sel-main .brandname',
-};
+// None today: the Catalogue's pale grey text and gold brand names were fixed in clean-up wave 3 (December 2026).
+const KNOWN = {};
 
 // The gold finding is about the light theme: only the first --gold in the page (the light one) is read and pinned. The dark
 // theme's own --gold is not part of the finding, so changing it is neither excused nor reported (it has no effect here).
