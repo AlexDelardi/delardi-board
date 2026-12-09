@@ -419,6 +419,7 @@ function sheetButton(o) {
   const btn = $("#sheet-go"), hint = $("#sheet-hint");
   if (!btn || S.selSheet !== o) return;
   btn.disabled = !o.file && !o.failed;
+  btn.setAttribute("aria-busy", !o.file && !o.failed ? "true" : "false");
   btn.textContent = o.failed ? tr("Try again") : !o.file ? tr("Preparing…") : tr(o.share ? "Share PDF" : "Save PDF");
   if (hint) hint.textContent = tr(o.share ? "The PDF can be sent straight to Telegram or saved to Files." : "The PDF is saved to your downloads.");
 }
@@ -436,12 +437,16 @@ function sheetHand(o) {
   if (o.failed) { sheetPrepare(o); return; }
   if (!o.file) return;
   if (!o.share) { sheetSave(o); return; }
+  // one share sheet at a time: a second tap before it shows would be refused by the browser and read as a failure
+  if (o.sharing) return;
   const file = o.file;
   let asked;
+  o.sharing = true;
   try { asked = navigator.share({ files: [file], title: "Delardi · " + tr("A selection for you") }); } catch (e) { asked = Promise.reject(e); }
-  Promise.resolve(asked).catch((e) => {
-    // the person closed the share sheet: nothing went wrong
-    if (e && e.name === "AbortError") return;
+  Promise.resolve(asked).then(() => { o.sharing = false; }, (e) => {
+    o.sharing = false;
+    // the person closed the share sheet, or one is already open: nothing went wrong
+    if (e && (e.name === "AbortError" || e.name === "InvalidStateError")) return;
     if (S.selSheet !== o || o.file !== file) return;
     sheetSave(o);
     toast(tr("Sharing did not work here. The PDF is saved to your downloads."));
@@ -476,7 +481,7 @@ function renderSheetOptions() {
       el("div", { class: "grp" }, [el("label", { class: "lbl", for: "sheet-who", text: tr("Prepared for") }), who,
         el("p", { class: "sel-hint", id: "sheet-who-hint", text: tr("Left empty, the sheet says “{d}”.", { d: tr("Delardi client") }) })]),
       el("div", { class: "grp" }, [el("label", { class: "check" }, [el("input", { type: "checkbox", id: "sheet-prices", checked: o.prices ? "checked" : null, onchange: (e) => { o.prices = e.target.checked; sheetPrepare(o); } }), tr("Show prices")])]),
-      el("p", { class: "sel-hint", id: "sheet-hint" }),
+      el("p", { class: "sel-hint", id: "sheet-hint", "aria-live": "polite" }),
     ]),
     el("footer", {}, [
       el("button", { class: "btn", type: "button", onclick: closeSheetOptions, text: tr("Cancel") }),

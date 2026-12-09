@@ -35,10 +35,17 @@ function pdfOwn(src) {
 // canvas to reading (no file could be made), so its bytes are fetched and decoded here instead. A picture made from an
 // object URL is not allowed by the page's own policy (img-src), hence createImageBitmap.
 async function pdfPhoto(url, signal) {
-  if (typeof createImageBitmap !== "function") return null;
-  const res = await fetch(url, { mode: "cors", credentials: "omit", signal });
+  // "no-store": the page has already shown this photo in an <img>, and a browser may hand that kept answer (asked
+  // without an origin) back to a fetch that needs one; asking afresh avoids it.
+  const res = await fetch(url, { mode: "cors", credentials: "omit", cache: "no-store", signal });
   if (!res.ok) return null;
-  return createImageBitmap(await res.blob());
+  const blob = await res.blob();
+  if (typeof createImageBitmap === "function") { try { return await createImageBitmap(blob); } catch (e) { /* the other way below */ } }
+  // Where createImageBitmap is missing or refuses the file: the bytes as a data: address, which the policy allows
+  // and which leaves the canvas readable.
+  const data = await new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => done(null); r.readAsDataURL(blob); });
+  if (!data) return null;
+  return new Promise((done) => { const img = new Image(); img.onload = () => done(img.naturalWidth ? img : null); img.onerror = () => done(null); img.src = data; });
 }
 // Every photo fetched, or given up on after a few seconds: a slow or missing one gives way to the monogram.
 // `pics` (address → picture, or null) is the panel's: typing a name must not fetch the photos again.
@@ -49,10 +56,12 @@ async function pdfPhotos(urls, pics, signal, limit = 6000) {
   if (signal) signal.addEventListener("abort", stop, { once: true });
   const timer = setTimeout(stop, limit);
   await Promise.all(need.map(async (u) => {
-    let pic = null;
-    try { pic = await pdfPhoto(u, ac.signal); } catch (e) { pic = null; }
-    // a panel closed half-way says nothing about the photo: it is not written down as missing
-    if (!(signal && signal.aborted)) pics.set(u, pic);
+    let pic = null, known = true;
+    // a photo that was too slow or did not get through this time may come the next: only an answer is written down
+    try { pic = await pdfPhoto(u, ac.signal); } catch (e) { pic = null; known = false; }
+    // a panel closed half-way says nothing about the photo either, and a picture that came too late is given back
+    if (signal && signal.aborted) { if (pic && pic.close) pic.close(); return; }
+    if (known) pics.set(u, pic);
   }));
   clearTimeout(timer);
   if (signal) signal.removeEventListener("abort", stop);
@@ -318,22 +327,26 @@ async function pdfSheet(lines, opts, env) {
     pdfPhotos(good.map(urlOf).filter(Boolean), pics, signal)]);
   live();
   let cv = pdfCanvas();
-  const c = cv.getContext("2d");
-  if (!c) throw new Error("This browser cannot draw the sheet.");
-  const plan = pdfLayout(c, good, opts, { mark, mono, logos, pics, urlOf });
   const jpegs = [];
-  for (let i = 0; i < plan.pages; i++) {
-    let jpeg;
-    try { plan.draw(cv.getContext("2d"), i, false); jpeg = await pdfJpeg(cv); }
-    catch (e) {
-      // Should a picture close the canvas to reading after all, the page is drawn again on a fresh canvas with
-      // monograms and brand names only, rather than no file at all.
-      cv = pdfCanvas();
-      plan.draw(cv.getContext("2d"), i, true); jpeg = await pdfJpeg(cv);
+  let plan, plain = false;
+  // an iPad keeps little room for canvases: each one is given back, also when the making stops half-way
+  const free = () => { cv.width = cv.height = 0; };
+  try {
+    const c = cv.getContext("2d");
+    if (!c) throw new Error("This browser cannot draw the sheet.");
+    plan = pdfLayout(c, good, opts, { mark, mono, logos, pics, urlOf });
+    for (let i = 0; i < plan.pages; i++) {
+      let jpeg;
+      try { plan.draw(cv.getContext("2d"), i, false); jpeg = await pdfJpeg(cv); }
+      catch (e) {
+        // Should a picture close the canvas to reading after all, the page is drawn again on a fresh canvas with
+        // monograms and brand names only, rather than no file at all.
+        free(); cv = pdfCanvas(); plain = true;
+        plan.draw(cv.getContext("2d"), i, true); jpeg = await pdfJpeg(cv);
+      }
+      live();
+      jpegs.push(jpeg);
     }
-    live();
-    jpegs.push(jpeg);
-  }
-  cv.width = cv.height = 0;                                       // an iPad keeps little room for canvases: give it back
-  return { blob: pdfFile(jpegs), text: plan.text, pages: plan.pages, photos: plan.photos };
+  } finally { free(); }
+  return { blob: pdfFile(jpegs), text: plan.text, pages: plan.pages, photos: plain ? 0 : plan.photos };
 }

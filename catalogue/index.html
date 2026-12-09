@@ -4150,6 +4150,7 @@ function sheetButton(o) {
   const btn = $("#sheet-go"), hint = $("#sheet-hint");
   if (!btn || S.selSheet !== o) return;
   btn.disabled = !o.file && !o.failed;
+  btn.setAttribute("aria-busy", !o.file && !o.failed ? "true" : "false");
   btn.textContent = o.failed ? tr("Try again") : !o.file ? tr("Preparing…") : tr(o.share ? "Share PDF" : "Save PDF");
   if (hint) hint.textContent = tr(o.share ? "The PDF can be sent straight to Telegram or saved to Files." : "The PDF is saved to your downloads.");
 }
@@ -4164,11 +4165,14 @@ function sheetHand(o) {
   if (o.failed) { sheetPrepare(o); return; }
   if (!o.file) return;
   if (!o.share) { sheetSave(o); return; }
+  if (o.sharing) return;
   const file = o.file;
   let asked;
+  o.sharing = true;
   try { asked = navigator.share({ files: [file], title: "Delardi · " + tr("A selection for you") }); } catch (e) { asked = Promise.reject(e); }
-  Promise.resolve(asked).catch((e) => {
-    if (e && e.name === "AbortError") return;
+  Promise.resolve(asked).then(() => { o.sharing = false; }, (e) => {
+    o.sharing = false;
+    if (e && (e.name === "AbortError" || e.name === "InvalidStateError")) return;
     if (S.selSheet !== o || o.file !== file) return;
     sheetSave(o);
     toast(tr("Sharing did not work here. The PDF is saved to your downloads."));
@@ -4200,7 +4204,7 @@ function renderSheetOptions() {
       el("div", { class: "grp" }, [el("label", { class: "lbl", for: "sheet-who", text: tr("Prepared for") }), who,
         el("p", { class: "sel-hint", id: "sheet-who-hint", text: tr("Left empty, the sheet says “{d}”.", { d: tr("Delardi client") }) })]),
       el("div", { class: "grp" }, [el("label", { class: "check" }, [el("input", { type: "checkbox", id: "sheet-prices", checked: o.prices ? "checked" : null, onchange: (e) => { o.prices = e.target.checked; sheetPrepare(o); } }), tr("Show prices")])]),
-      el("p", { class: "sel-hint", id: "sheet-hint" }),
+      el("p", { class: "sel-hint", id: "sheet-hint", "aria-live": "polite" }),
     ]),
     el("footer", {}, [
       el("button", { class: "btn", type: "button", onclick: closeSheetOptions, text: tr("Cancel") }),
@@ -4306,10 +4310,13 @@ function pdfOwn(src) {
   }).then((img) => { if (!img) delete PDF_OWN[src]; return img; }));
 }
 async function pdfPhoto(url, signal) {
-  if (typeof createImageBitmap !== "function") return null;
-  const res = await fetch(url, { mode: "cors", credentials: "omit", signal });
+  const res = await fetch(url, { mode: "cors", credentials: "omit", cache: "no-store", signal });
   if (!res.ok) return null;
-  return createImageBitmap(await res.blob());
+  const blob = await res.blob();
+  if (typeof createImageBitmap === "function") { try { return await createImageBitmap(blob); } catch (e) { } }
+  const data = await new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => done(null); r.readAsDataURL(blob); });
+  if (!data) return null;
+  return new Promise((done) => { const img = new Image(); img.onload = () => done(img.naturalWidth ? img : null); img.onerror = () => done(null); img.src = data; });
 }
 async function pdfPhotos(urls, pics, signal, limit = 6000) {
   const need = [...new Set(urls)].filter((u) => !pics.has(u));
@@ -4318,9 +4325,10 @@ async function pdfPhotos(urls, pics, signal, limit = 6000) {
   if (signal) signal.addEventListener("abort", stop, { once: true });
   const timer = setTimeout(stop, limit);
   await Promise.all(need.map(async (u) => {
-    let pic = null;
-    try { pic = await pdfPhoto(u, ac.signal); } catch (e) { pic = null; }
-    if (!(signal && signal.aborted)) pics.set(u, pic);
+    let pic = null, known = true;
+    try { pic = await pdfPhoto(u, ac.signal); } catch (e) { pic = null; known = false; }
+    if (signal && signal.aborted) { if (pic && pic.close) pic.close(); return; }
+    if (known) pics.set(u, pic);
   }));
   clearTimeout(timer);
   if (signal) signal.removeEventListener("abort", stop);
@@ -4561,22 +4569,25 @@ async function pdfSheet(lines, opts, env) {
     pdfPhotos(good.map(urlOf).filter(Boolean), pics, signal)]);
   live();
   let cv = pdfCanvas();
-  const c = cv.getContext("2d");
-  if (!c) throw new Error("This browser cannot draw the sheet.");
-  const plan = pdfLayout(c, good, opts, { mark, mono, logos, pics, urlOf });
   const jpegs = [];
-  for (let i = 0; i < plan.pages; i++) {
-    let jpeg;
-    try { plan.draw(cv.getContext("2d"), i, false); jpeg = await pdfJpeg(cv); }
-    catch (e) {
-      cv = pdfCanvas();
-      plan.draw(cv.getContext("2d"), i, true); jpeg = await pdfJpeg(cv);
+  let plan, plain = false;
+  const free = () => { cv.width = cv.height = 0; };
+  try {
+    const c = cv.getContext("2d");
+    if (!c) throw new Error("This browser cannot draw the sheet.");
+    plan = pdfLayout(c, good, opts, { mark, mono, logos, pics, urlOf });
+    for (let i = 0; i < plan.pages; i++) {
+      let jpeg;
+      try { plan.draw(cv.getContext("2d"), i, false); jpeg = await pdfJpeg(cv); }
+      catch (e) {
+        free(); cv = pdfCanvas(); plain = true;
+        plan.draw(cv.getContext("2d"), i, true); jpeg = await pdfJpeg(cv);
+      }
+      live();
+      jpegs.push(jpeg);
     }
-    live();
-    jpegs.push(jpeg);
-  }
-  cv.width = cv.height = 0;
-  return { blob: pdfFile(jpegs), text: plan.text, pages: plan.pages, photos: plan.photos };
+  } finally { free(); }
+  return { blob: pdfFile(jpegs), text: plan.text, pages: plan.pages, photos: plain ? 0 : plan.photos };
 }
 
 (async function boot() {

@@ -1733,6 +1733,32 @@ async function openMenu(page) {
       await page.click("#sheet-go"); await settle(page);
       shares = await page.evaluate(() => window.__shares);
       ok(shares.length === 2 && shares[1].name === "Delardi_Selection_Зз_Тестовый_Клиент_" + day + ".pdf" && shares[1].same, "share: the shared file carries the Cyrillic name", shares[1]);
+      // the share is asked for within the tap itself (Safari opens the share sheet only then), and a second tap while
+      // the first share is still open asks for nothing more
+      {
+        const r = await page.evaluate(() => {
+          const before = window.__shares.length, real = navigator.share;
+          let open; const held = new Promise((done) => { open = done; });
+          Object.defineProperty(Navigator.prototype, "share", { configurable: true, value: (d) => { window.__shares.push({ n: 1 }); return held; } });
+          const btn = document.querySelector("#sheet-go");
+          btn.click(); const inTap = window.__shares.length - before;
+          btn.click(); const twice = window.__shares.length - before;
+          open();
+          return held.then(() => new Promise((done) => setTimeout(done, 0))).then(() => {
+            Object.defineProperty(Navigator.prototype, "share", { configurable: true, value: real });
+            return { inTap, twice };
+          });
+        });
+        ok(r.inTap === 1, "share: navigator.share is called inside the tap, with nothing awaited before it", r);
+        ok(r.twice === 1, "share: a second tap while the share sheet is open shares nothing more", r);
+        await page.evaluate(() => { window.__shares.pop(); });
+      }
+      // a share the browser refuses because one is already open is not an error either
+      await page.evaluate(() => { window.__shareFail = "InvalidStateError"; });
+      await page.click("#sheet-go"); await page.waitForTimeout(400);
+      ok(downloads.length === 0 && !(await page.evaluate(() => document.querySelector("#toast").classList.contains("show"))), "share: a share refused as already open saves nothing and says nothing");
+      await page.evaluate(() => { window.__shares.pop(); });
+      ok((await page.getAttribute("#sheet-go", "aria-busy")) === "false", "share: the ready button is not marked busy");
       // the person closes the share sheet: not an error
       await page.evaluate(() => { window.__shareFail = "AbortError"; });
       await page.click("#sheet-go"); await page.waitForTimeout(400);
