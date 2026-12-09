@@ -144,10 +144,10 @@
   // are kept here, in this page only: a tool not yet built is not in the tool table (app_tools), so it appears in no
   // menu and no rights screen. When one is built it gets its row in app_tools and its entry here is removed.
   var PLANNED = [
-    { id: "labels", art: "labels.svg",
+    { id: "labels", art: "labels.webp",
       short: { en: "Labels", ru: "Бирки" }, name: { en: "Label Printing", ru: "Печать бирок" },
       desc: { en: "Print the barcode tag for any piece, one by one or a whole delivery.", ru: "Напечатать бирку со штрихкодом для любого изделия — по одной или на всю поставку." } },
-    { id: "website", art: "website.svg",
+    { id: "website", art: "website.webp",
       short: { en: "Website", ru: "Сайт" }, name: { en: "Website Manager", ru: "Управление сайтом" },
       desc: { en: "What delardi.uz shows: pieces, prices, photos and stock.", ru: "Что показывает delardi.uz: изделия, цены, фото и наличие." } }
   ];

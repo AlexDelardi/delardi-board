@@ -39,8 +39,8 @@ for (const t of registry) {
 }
 // the tools still to come: their pictures are there and small; their names are the page's own (they are in no registry)
 const PLANNED = [
-  { id: 'labels', art: 'labels.svg', short: { en: 'Labels', ru: 'Бирки' }, desc: { en: 'Print the barcode tag for any piece, one by one or a whole delivery.', ru: 'Напечатать бирку со штрихкодом для любого изделия — по одной или на всю поставку.' } },
-  { id: 'website', art: 'website.svg', short: { en: 'Website', ru: 'Сайт' }, desc: { en: 'What delardi.uz shows: pieces, prices, photos and stock.', ru: 'Что показывает delardi.uz: изделия, цены, фото и наличие.' } },
+  { id: 'labels', art: 'labels.webp', short: { en: 'Labels', ru: 'Бирки' }, desc: { en: 'Print the barcode tag for any piece, one by one or a whole delivery.', ru: 'Напечатать бирку со штрихкодом для любого изделия — по одной или на всю поставку.' } },
+  { id: 'website', art: 'website.webp', short: { en: 'Website', ru: 'Сайт' }, desc: { en: 'What delardi.uz shows: pieces, prices, photos and stock.', ru: 'Что показывает delardi.uz: изделия, цены, фото и наличие.' } },
 ];
 for (const p of PLANNED) {
   const f = path.join(root, 'ui/cards', p.art);
