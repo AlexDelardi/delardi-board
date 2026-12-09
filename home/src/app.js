@@ -12,7 +12,7 @@
       doc: "Delardi · Internal tools",
       title: "Internal tools",
       lede_out: "For the Delardi team. Sign in to open your tools.",
-      lede_in: "Your tools. A greyed card is a tool you do not have access to.",
+      lede_in: "Your tools. A greyed card is a tool you do not have access to, or one still to come.",
       passcode: "Passcode", sign_in: "Sign in", checking: "Checking…",
       one_code: "One passcode opens every tool you have access to.",
       enter: "Enter your passcode.",
@@ -27,6 +27,7 @@
       idle30: "Locked after 30 minutes without use.",
       ended: "Your session has ended. Sign in again.",
       can_open: "You have access", cannot_open: "No access",
+      soon: "This tool is coming soon.", soon_badge: "Coming soon",
       unread_one: "1 unread notice", unread_n: "{n} unread notices", unread_more: "More than 99 unread notices",
       tools: "Tools",
       news_title: "What's new", news_ok: "Got it",
@@ -36,7 +37,7 @@
       doc: "Delardi · Внутренние инструменты",
       title: "Внутренние инструменты",
       lede_out: "Для команды Delardi. Войдите, чтобы открыть свои инструменты.",
-      lede_in: "Ваши инструменты. Серая карточка — инструмент, к которому у вас нет доступа.",
+      lede_in: "Ваши инструменты. Серая карточка — инструмент, к которому у вас нет доступа, или тот, что скоро появится.",
       passcode: "Код доступа", sign_in: "Войти", checking: "Проверяю…",
       one_code: "Один код открывает все инструменты, к которым у вас есть доступ.",
       enter: "Введите код доступа.",
@@ -51,6 +52,7 @@
       idle30: "Заблокировано: 30 минут без действий.",
       ended: "Сеанс завершён. Войдите снова.",
       can_open: "Доступ есть", cannot_open: "Нет доступа",
+      soon: "Этот инструмент скоро появится.", soon_badge: "Скоро",
       unread_one: "Непрочитанных уведомлений: 1", unread_n: "Непрочитанных уведомлений: {n}", unread_more: "Непрочитанных уведомлений: больше 99",
       tools: "Инструменты",
       news_title: "Что нового", news_ok: "Понятно",
@@ -70,7 +72,8 @@
   /* -------------------------------------------------------------- sign-in
      One passcode here opens every tool the person has access to (ui/hub.js, hub-api). Nothing but the sign-in card is
      shown until then. Afterwards every card is shown; one the person has no access to is greyed and says so. The cards,
-     their names and pictures come from the registry (ui/registry.js); this page keeps no list of tools of its own. */
+     their names and pictures come from the registry (ui/registry.js); this page keeps no list of tools of its own, only
+     the short list of tools still to come (PLANNED, below). */
   var me = null;        // { token, name, expires_at, tools } while signed in
   var notice = null;    // a key of T, shown above the cards or the sign-in card
   var signErr = null;   // a key of T, under the passcode field
@@ -137,6 +140,21 @@
   // this site named by the registry; anything else is not drawn. The Access tile (no_right "hide") is not drawn at all
   // without the right. Redrawn only when the list or the rights that decide it change.
   var tilesKey = null;
+  // The tools still to come, drawn greyed after the real tiles for everyone signed in, with a "Coming soon" badge. They
+  // are kept here, in this page only: a tool not yet built is not in the tool table (app_tools), so it appears in no
+  // menu and no rights screen. When one is built it gets its row in app_tools and its entry here is removed.
+  var PLANNED = [
+    { id: "labels", art: "labels.webp",
+      short: { en: "Labels", ru: "Бирки" }, name: { en: "Label Printing", ru: "Печать бирок" },
+      desc: { en: "Print the barcode tag for any piece, one by one or a whole delivery.", ru: "Напечатать бирку со штрихкодом для любого изделия — по одной или на всю поставку." } },
+    { id: "website", art: "website.webp",
+      short: { en: "Website", ru: "Сайт" }, name: { en: "Website Manager", ru: "Управление сайтом" },
+      desc: { en: "What delardi.uz shows: pieces, prices, photos and stock.", ru: "Что показывает delardi.uz: изделия, цены, фото и наличие." } }
+  ];
+  function plannedOf(id) {
+    for (var i = 0; i < PLANNED.length; i++) { if (PLANNED[i].id === id) return PLANNED[i]; }
+    return null;
+  }
   function el(tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; }
   function drawTiles(tools) {
     var list = [];
@@ -146,7 +164,7 @@
       if (t.no_right === "hide" && !mayOpen(tools, t)) return;
       list.push({ t: t, href: href });
     });
-    var key = list.map(function (x) { return x.t.id + "|" + x.t.art; }).join(",");
+    var key = list.map(function (x) { return x.t.id + "|" + x.t.art; }).concat(PLANNED.map(function (p) { return "planned:" + p.id + "|" + p.art; })).join(",");
     if (key === tilesKey) return;
     tilesKey = key;
     var nav = $("tools");
@@ -166,6 +184,25 @@
       st.appendChild(el("span", "status-text"));
       a.appendChild(st);
       nav.appendChild(a);
+    });
+    // the tools still to come, after the real ones: the same card, but not a link; it can take focus so a keyboard
+    // reaches it, and a tap, Enter or Space says it is coming soon
+    PLANNED.forEach(function (p) {
+      var d = el("div", "tool off soon");
+      d.setAttribute("data-planned", p.id);
+      d.setAttribute("role", "button");
+      d.setAttribute("aria-disabled", "true");
+      d.setAttribute("tabindex", "0");
+      var img = el("img", "tool-art");
+      img.setAttribute("src", "ui/cards/" + p.art); img.setAttribute("alt", "");
+      img.setAttribute("width", "900"); img.setAttribute("height", "360"); img.setAttribute("decoding", "async");
+      d.appendChild(img);
+      d.appendChild(el("span", "tool-name"));
+      d.appendChild(el("span", "tool-desc"));
+      var st = el("span", "status");
+      st.appendChild(el("span", "status-text"));
+      d.appendChild(st);
+      nav.appendChild(d);
     });
   }
 
@@ -222,7 +259,8 @@
     $("signin-btn").disabled = busy;
     $("signin-btn").textContent = busy ? t.checking : t.sign_in;
     var accessOk = false;
-    Array.prototype.forEach.call(document.querySelectorAll(".tool"), function (a) {
+    // the real tiles only: a tool still to come has no rights and stays greyed
+    Array.prototype.forEach.call(document.querySelectorAll(".tool[data-tool]"), function (a) {
       var id = a.getAttribute("data-tool"), tool = kitTool(id), ok = !!tool && mayOpen(tools, tool);
       a.classList.toggle("off", !ok);
       if (ok) a.removeAttribute("aria-disabled"); else a.setAttribute("aria-disabled", "true");
@@ -231,6 +269,12 @@
       a.querySelector(".tool-desc").textContent = tool ? pickText(tool.desc, lang) : "";
       a.querySelector(".status").classList.toggle("open", ok);
       a.querySelector(".status-text").textContent = ok ? t.can_open : t.cannot_open;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".tool[data-planned]"), function (d) {
+      var p = plannedOf(d.getAttribute("data-planned"));
+      d.querySelector(".tool-name").textContent = p ? pickText(p.short, lang) : "";
+      d.querySelector(".tool-desc").textContent = p ? pickText(p.desc, lang) : "";
+      d.querySelector(".status-text").textContent = t.soon_badge;
     });
     var bd = $("unread"), shownN = signed && accessOk && unread > 0;
     if (bd) {
@@ -363,10 +407,15 @@
       p.value = ""; p.focus();
     });
   });
-  // A greyed tile says why and goes nowhere.
+  // A greyed tile says why and goes nowhere: no access, or a tool still to come.
   $("tools").addEventListener("click", function (ev) {
     var a = ev.target.closest ? ev.target.closest(".tool") : null;
-    if (a && a.classList.contains("off")) { ev.preventDefault(); say("no_access"); }
+    if (a && a.classList.contains("off")) { ev.preventDefault(); say(a.hasAttribute("data-planned") ? "soon" : "no_access"); }
+  });
+  // A tool still to come is not a link, so Enter and Space are its own: they say the same as a tap.
+  $("tools").addEventListener("keydown", function (ev) {
+    var a = ev.target.closest ? ev.target.closest(".tool[data-planned]") : null;
+    if (a && (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar")) { ev.preventDefault(); say("soon"); }
   });
   // Left idle on a touch device, or the 8 hours are up: back to the sign-in card without a reload.
   function check() {

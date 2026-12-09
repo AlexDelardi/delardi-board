@@ -100,7 +100,8 @@ const vis = (page, sel) => page.isVisible(sel);
 // the home page's bar is the kit's (ui/shell.js kitHeader): the person's label and Lock are its parts
 const WHO = '.kit-head [data-part="person"]', LOCK = '.kit-head [data-part="lock"]';
 const stored = (page) => page.evaluate(() => localStorage.getItem("delardi_session"));
-const shown = (page) => page.$$eval(".tool", (as) => as.filter((a) => !a.hidden).map((a) => a.getAttribute("data-tool") + (a.classList.contains("off") ? ":off" : "")).join(" "));
+// a tool still to come (home/src/app.js PLANNED) has no data-tool; it is shown as planned:<id>
+const shown = (page) => page.$$eval(".tool", (as) => as.filter((a) => !a.hidden).map((a) => (a.getAttribute("data-tool") || "planned:" + a.getAttribute("data-planned")) + (a.classList.contains("off") ? ":off" : "")).join(" "));
 const atHome = (page) => page.waitForFunction((b) => location.href.split("?")[0] === b && !!document.getElementById("signin"), BASE);
 const TOOLS = ["sales", "stock", "crm", "catalogue", "tasks", "perf", "access"];
 // the label a tool is known by (its rights column, storage keys, ?next=) and the folder it lives in; they differ for the renamed tools
@@ -139,7 +140,7 @@ const dir = (id) => DIR[id] || id;
     w.hubDown = false;
     await signIn(page, "rep");
     await page.waitForSelector("#tools:not([hidden])");
-    check("signed in: the cards, greyed where there is no access, and no Access card", (await shown(page)) === "registry inventory:off crm catalogue tasks performance:off", await shown(page));
+    check("signed in: the cards, greyed where there is no access, and no Access card", (await shown(page)) === "registry inventory:off crm catalogue tasks performance:off planned:labels:off planned:website:off", await shown(page));
     check("signed in: name and Lock in the header, the sign-in card gone", (await page.textContent(WHO)) === "Zz Rita Rep" && await vis(page, LOCK) && !(await vis(page, "#signin")));
     check("signed in: each card says whether it opens", (await page.textContent('.tool[data-tool="registry"] .status-text')) === "You have access" && (await page.textContent('.tool[data-tool="inventory"] .status-text')) === "No access"
       && (await page.getAttribute('.tool[data-tool="inventory"]', "aria-disabled")) === "true" && (await page.getAttribute('.tool[data-tool="registry"]', "aria-disabled")) === null);
@@ -154,7 +155,7 @@ const dir = (id) => DIR[id] || id;
     check("Lock: back to the sign-in card, the session ended here and on the server", (await stored(page)) === null && !(await vis(page, "#tools")) && w.calls.some((c) => c.action === "lock" && c.token === st.token) && !w.sessions[st.token]);
     await signIn(page, "boss");
     await page.waitForSelector("#tools:not([hidden])");
-    check("access manager: seven cards, none greyed", (await shown(page)) === "registry inventory crm catalogue tasks performance access", await shown(page));
+    check("access manager: seven cards, none greyed, then the two tools still to come", (await shown(page)) === "registry inventory crm catalogue tasks performance access planned:labels:off planned:website:off", await shown(page));
     await Promise.all([page.waitForURL(BASE + "registry/"), page.click('.tool[data-tool="registry"]')]);
     check("an open card goes to its tool", true);
     check("no script errors", errors.length === 0, errors.join(" | "));
@@ -298,11 +299,11 @@ const dir = (id) => DIR[id] || id;
       await page.waitForSelector("#signin:not([hidden])");
       await signIn(page, "boss");
       await page.waitForSelector("#tools:not([hidden])");
-      check("a stored registry of 8 entries draws 8 tiles, the last as the registry says", (await page.$$eval("#tools .tool", (a) => a.length)) === 8 && (await page.textContent('.tool[data-tool="zzextra"] .tool-name')) === "Zz Extra");
+      check("a stored registry of 8 entries draws 8 tiles, the last as the registry says", (await page.$$eval("#tools .tool[data-tool]", (a) => a.length)) === 8 && (await page.textContent('.tool[data-tool="zzextra"] .tool-name')) === "Zz Extra");
       check("the registry from unlock is stored with the session", JSON.parse(await stored(page)).registry.length === 8);
       w.registry = reg.slice(0, 7);
       await page.reload(); await page.waitForSelector("#tools:not([hidden])");
-      await page.waitForFunction(() => document.querySelectorAll("#tools .tool").length === 7);
+      await page.waitForFunction(() => document.querySelectorAll("#tools .tool[data-tool]").length === 7);
       check("the registry from me replaces it on the next visit", JSON.parse(await stored(page)).registry.length === 7);
       await ctx.close();
     }
