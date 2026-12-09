@@ -137,7 +137,7 @@ async function openMenu(page) {
     await page.waitForSelector(".cards .card");
     ok(await count(page, ".cards .card") === 8, "eight new arrivals");
     ok((await page.textContent(".hero p")).includes(String(inStock)), "the start screen counts the pieces in stock");
-    ok((await page.textContent(".foot-note")).includes("23 October 2026"), "the date of the data is shown, read from the load label", await page.textContent(".foot-note"));
+    ok(await count(page, ".foot-note") === 0 && !/Data as of|23 October 2026/.test(await page.textContent("#app")), "no date of the last load on the start screen: stock and sales are live");
 
     // -------------------------------------------------------------- brands
     await page.click(".entry a[href='#/brands']"); await settle(page);
