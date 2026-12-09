@@ -96,6 +96,7 @@ a { color: inherit; }
 
 
 .kit-head :focus-visible { outline-color: #8FA8CC; }
+main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 .menu-bars, .menu-bars::before, .menu-bars::after { display: block; width: 20px; height: 2px; background: var(--white); }
 .menu-bars { position: relative; }
 .menu-bars::before, .menu-bars::after { content: ""; position: absolute; left: 0; }
@@ -3694,15 +3695,15 @@ Object.assign(RU, {
   "Removed from the selection.": "Убрано из подборки.",
   "The selection is full ({n} pieces). Take one out first.": "Подборка заполнена ({n}). Сначала уберите одно изделие.",
   "The selection is empty.": "Подборка пуста.",
-  "Tick pieces on the cards or on a model page, and they gather here: to show side by side, to print or save as a PDF, or to send as a message.":
-    "Отмечайте изделия на карточках или на странице модели — они соберутся здесь: показать рядом, распечатать или сохранить в PDF, отправить сообщением.",
+  "Tick pieces on the cards or on a model page, and they gather here: to show side by side, to share as a PDF, or to send as a message.":
+    "Отмечайте изделия на карточках или на странице модели — они соберутся здесь: показать рядом, поделиться в PDF, отправить сообщением.",
   "Browse the catalogue": "Открыть каталог",
   "Total": "Итого",
   "Total, from": "Итого, от",
   "Remove": "Убрать",
   "Clear the selection": "Очистить подборку",
   "Selection cleared.": "Подборка очищена.",
-  "PDF or print": "PDF или печать",
+  "PDF for the client": "PDF для клиента",
   "Copy as a message": "Скопировать сообщением",
   "Copy the link": "Скопировать ссылку",
   "Copied. Paste it into Telegram or WhatsApp.": "Скопировано. Вставьте в Telegram или WhatsApp.",
@@ -3835,7 +3836,7 @@ function selectionEntry() {
   const n = S.cart.length;
   return el("a", { href: "#/selection", class: "entry-sel" }, [el("div", { class: "k", text: tr("Selection") }),
     el("div", { class: "n", text: n ? tr("{n} pieces", { n }) : tr("Nothing chosen yet") }),
-    el("div", { class: "c", text: tr("PDF or print") + " · " + tr("Copy as a message") })]);
+    el("div", { class: "c", text: tr("PDF for the client") + " · " + tr("Copy as a message") })]);
 }
 
 function linkItems(params) {
@@ -3934,7 +3935,7 @@ function renderSelection() {
     el("h1", { class: "page", text: shared ? tr("A colleague's selection") : tr("Your selection") })];
   if (!items.length) {
     return [...head, el("div", { class: "empty sel-empty" }, [el("div", { class: "serif", text: tr("The selection is empty.") }),
-      el("div", { text: tr("Tick pieces on the cards or on a model page, and they gather here: to show side by side, to print or save as a PDF, or to send as a message.") }),
+      el("div", { text: tr("Tick pieces on the cards or on a model page, and they gather here: to show side by side, to share as a PDF, or to send as a message.") }),
       el("p", {}, [el("a", { class: "btn primary", href: listHash({ availability: "boutique" }), text: tr("Browse the catalogue") })])])];
   }
   loadSelection(items);
@@ -3987,7 +3988,7 @@ function renderSelection() {
   ]);
   const act = (label, icon, onclick, cls) => el("button", { class: "btn " + (cls || ""), type: "button", disabled: ready ? null : "disabled", onclick }, [icon ? svg(icon) : null, label]);
   const actions = el("div", { class: "sel-actions" }, [
-    act(tr("PDF or print"), ["M7 8V4h10v4", "M7 17H5v-7h14v7h-2", "M8 14h8v6H8z"], () => openSheetOptions(lines), "primary"),
+    act(tr("PDF for the client"), ["M7 8V4h10v4", "M7 17H5v-7h14v7h-2", "M8 14h8v6H8z"], () => openSheetOptions(lines), "primary"),
     act(tr("Copy as a message"), ["M4 5h16v11H9l-5 4z"], () => copyText(selMessage(lines, showPrices), tr("Copied. Paste it into Telegram or WhatsApp."))),
     act(tr("Copy the link"), ["M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1", "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
       () => copyText(location.href.split("#")[0] + selectionHash(items), tr("Link copied. It opens for anyone with a catalogue passcode."))),

@@ -20,7 +20,7 @@ module.exports=async function run(){
       filtersFromV2:p=>({q:p.get('q')||''}),v2Req:o=>o,
       v2List:()=>{const d=deferred();pending.push(d);return d.promise.then(x=>({rows:x.rows,ids:x.rows,total:x.total,pref:{}}));},
       parseHash:()=>({view:location.hash.split('?')[0].split('/')[1],arg:location.hash.split('?')[0].split('/')[2],params:new URLSearchParams(location.hash.split('?')[1]||'')}),
-      filtersFrom:p=>({q:p.get('q')||''}),apiFilters:f=>f,
+      emptyV2:()=>({q:''}),isOldAddress:()=>false,
       render:()=>{renders.push(location.hash);},rememberModel:id=>remembered.push(id),
       window:{scrollY:0,scrollTo:(...args)=>scrolls.push(args)},
       call:()=>{const d=deferred();pending.push(d);return d.promise;}
@@ -44,7 +44,8 @@ module.exports=async function run(){
     ok(!f.S.model?.data,'lock/session switch discards product response');
     ok(f.remembered.length===0,'lock/session switch does not retain recent product');
   }
-  for(const v2 of [false,true]){
+  // one list engine since clean-up wave 3: the list is always the server-filtered one
+  for(const v2 of [true]){
     const ok2=(v,l)=>ok(v,l+(v2?' [v2 list]':' [list]'));
   {
     // an answer that FAILS late: nothing is written onto any list, nothing is drawn or scrolled

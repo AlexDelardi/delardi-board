@@ -1379,7 +1379,7 @@ async function openMenu(page) {
     if (link !== null) ok(link.includes("#/selection?p=") && decodeURIComponent(link).includes(multi.model_id + "~" + multi.colours[1].variant_id), "the link carries the references", link);
     // the sheet
     await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; window.__sheet = document.querySelector("#print").textContent; window.__logo = !!document.querySelector("#print .ps-mark"); }; });
-    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
+    await page.click(".sel-actions .btn:has-text('PDF for the client')"); await page.waitForSelector(".sel-sheet");
     await page.fill("#sheet-who", "A client"); await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 1);
     const printed = await page.evaluate(() => ({ n: window.__printed, text: window.__sheet, logo: window.__logo }));
     ok(printed.n === 1 && printed.logo, "the sheet goes to print once, with the Delardi mark", printed.n);
@@ -1434,7 +1434,7 @@ async function openMenu(page) {
     if (msg !== null) ok(!msg.includes("Ref. " + gone.article + " · To order"), "selection: a sold-out design is not called To order in the message", msg);
     ok((await page.textContent(row("ZZ0001") + " .sel-specs")).includes("Sizes to order") && (await page.textContent(row("ZZ0001") + " .sel-specs")).includes("50-60"), "selection: the row shows the sizes to order where the size would be", await page.textContent(row("ZZ0001") + " .sel-specs"));
     await page.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; window.__sheet = document.querySelector("#print").textContent; }; });
-    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
+    await page.click(".sel-actions .btn:has-text('PDF for the client')"); await page.waitForSelector(".sel-sheet");
     await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 1);
     const sheet = await page.evaluate(() => window.__sheet);
     ok(sheet.includes("8 000 000 UZS") && sheet.includes("Price on request"), "selection: the printed sheet carries the order price and Price on request", sheet);
@@ -1450,7 +1450,7 @@ async function openMenu(page) {
     ok(sheetRu.includes("Под заказ") && sheetRu.includes("Размеры под заказ 50-60") && sheetRu.includes("Изделия с пометкой «Под заказ» изготавливаются под заказ, их нет в бутике."), "selection: the sheet's To order lines in Russian", sheetRu);
     await page.click(".sel-sheet header .btn");
     await setLangUI(page, "en"); await settle(page);
-    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
+    await page.click(".sel-actions .btn:has-text('PDF for the client')"); await page.waitForSelector(".sel-sheet");
     // a design with no colour chosen opens on its marked colour
     await page.click(".sel-sheet header .btn");
     await page.evaluate(() => localStorage.setItem("cat_cart", JSON.stringify([{ m: "ZZ0004", v: null }])));
@@ -1490,7 +1490,7 @@ async function openMenu(page) {
     ok((await page.textContent(".sel-row >> nth=0")).includes("Size"), "a ring's size comes from the line's own model");
     // a sheet made, then the lock: nothing is left to print from the gate
     await page.evaluate(() => { window.print = () => {}; });
-    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.fill("#sheet-who", "A client"); await page.click("#sheet-print");
+    await page.click(".sel-actions .btn:has-text('PDF for the client')"); await page.fill("#sheet-who", "A client"); await page.click("#sheet-print");
     ok((await page.evaluate(() => document.querySelector("#print").textContent)).includes("A client"), "the sheet is built while its panel is open");
     await page.evaluate(() => lockDown());
     ok(await gated(page) && await page.evaluate(() => document.querySelector("#print").innerHTML) === "", "locking empties the sheet");
@@ -1547,7 +1547,7 @@ async function openMenu(page) {
     const msg = await page.evaluate(() => navigator.clipboard.readText()).catch(() => null);
     if (msg !== null) ok(msg.includes("− 7.5% = ") && msg.includes("With the discount") && msg.includes("Prices and the discount are indicative only"), "the message carries the discount and says the prices are indicative", msg);
     await page.evaluate(() => { window.__n = 0; window.print = () => { window.__n++; }; });
-    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet"); await page.click("#sheet-print"); await page.waitForFunction(() => window.__n === 1);
+    await page.click(".sel-actions .btn:has-text('PDF for the client')"); await page.waitForSelector(".sel-sheet"); await page.click("#sheet-print"); await page.waitForFunction(() => window.__n === 1);
     ok(digits(await page.textContent("#print .ps-item >> nth=1 >> .ps-price")) === P[1] - off1 && (await page.textContent("#print .ps-item >> nth=1 >> .ps-was")).includes("−7.5%")
       && await count(page, "#print .ps-item >> nth=0 >> .ps-was") === 0, "on the sheet the discounted line shows both prices, the others one");
     ok(digits(await page.textContent("#print .ps-total.before b")) === gross && digits(await page.textContent("#print .ps-off")) === off1 && digits(await page.textContent("#print .ps-net b")) === gross - off1
@@ -1637,7 +1637,7 @@ async function openMenu(page) {
     await page.evaluate((c) => localStorage.setItem("cat_cart", JSON.stringify(c)), [withPhoto[0], withPhoto[1], bare].map((m) => ({ m: m.model_id, v: null })));
     await page.goto(PAGE + "#/selection"); await page.reload(); await page.waitForSelector(".sel-row .nm");
     await page.evaluate(() => { window.print = () => { window.__at = [...document.querySelectorAll("#print img")].map((i) => ({ cls: i.className, done: i.complete, w: i.naturalWidth })); }; });
-    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
+    await page.click(".sel-actions .btn:has-text('PDF for the client')"); await page.waitForSelector(".sel-sheet");
     await page.click("#sheet-print");
     ok((await page.textContent("#sheet-print")).includes("Preparing") && await page.evaluate(() => window.__at === undefined), "the sheet does not print before its pictures are in");
     ok(await page.$$eval(".sel-sheet input", (xs) => xs.length === 2 && xs.every((x) => x.disabled)), "while the sheet is prepared its options cannot be changed");
@@ -2085,7 +2085,7 @@ async function openMenu(page) {
     // what ends the chance: the lock, the sheet's panel, taking over a colleague's list
     await seed([A, B, C]);
     await remove(0);
-    await page.click(".sel-actions .btn:has-text('PDF or print')"); await page.waitForSelector(".sel-sheet");
+    await page.click(".sel-actions .btn:has-text('PDF for the client')"); await page.waitForSelector(".sel-sheet");
     ok((await bar()) === null && (await cart()) === [B, C].join(), "undo: opening the sheet's panel ends the bar (the sheet is made of the list as it is)");
     await page.click(".sel-sheet header .btn"); await settle(page);
     await remove(0);

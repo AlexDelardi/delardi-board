@@ -37,7 +37,7 @@ def between(a, b):
     return css[i:css.index(b, i)]
 bar_css = '\n'.join([
     between('/* Header bar */', '/* Tabs */'),
-    '\n'.join(l for l in css.split('\n') if l.startswith(('.kit-head :focus-visible', '.menu-bars', '@keyframes head-panel-in'))),
+    '\n'.join(l for l in css.split('\n') if l.startswith(('.kit-head :focus-visible', 'main[tabindex="-1"]:focus', '.menu-bars', '@keyframes head-panel-in'))),
     between('/* ---- the top bar, the menu and the dialog', KIT_END)])
 assert '.kit-bar {' in bar_css and '.kit-shell-menu' in bar_css and '.kit-dlg' in bar_css and '.menu-bars' in bar_css and '@keyframes head-panel-in' in bar_css
 assert '.kit-confirm' in bar_css and '.kit-change' in bar_css and '.kit-undo' in bar_css and KIT_END not in bar_css
