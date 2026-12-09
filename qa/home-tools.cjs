@@ -1,6 +1,8 @@
 // The home page (index.html) is built from home/src with the kit (home/src/build.py) and draws its tiles from the registry
 // (ui/registry.json, inlined by ui/inline_registry.py); it holds no tool id, name or description of its own. It keeps the
 // house rules: white page, square corners, no shadows, 44 px controls, nothing under 11 px, four, three or two columns.
+// After the registry's tiles come the tools still to come (PLANNED in home/src/app.js): greyed, not links, a "Coming soon"
+// badge in normal case, and a tap says they are coming soon.
 // Run from the repository root:  node qa/home-tools.cjs
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const { chromium } = require('playwright');
@@ -34,6 +36,16 @@ ok(/<nav class="tools" id="tools"[^>]* hidden>/.test(home) && /<form class="sign
 for (const t of registry) {
   const f = path.join(root, 'ui/cards', t.art);
   ok(fs.existsSync(f) && fs.statSync(f).size < 40000, t.id + ' picture ' + t.art + ' is there and under 40 KB');
+}
+// the tools still to come: their pictures are there and small; their names are the page's own (they are in no registry)
+const PLANNED = [
+  { id: 'labels', art: 'labels.webp', short: { en: 'Labels', ru: 'Бирки' }, desc: { en: 'Print the barcode tag for any piece, one by one or a whole delivery.', ru: 'Напечатать бирку со штрихкодом для любого изделия — по одной или на всю поставку.' } },
+  { id: 'website', art: 'website.webp', short: { en: 'Website', ru: 'Сайт' }, desc: { en: 'What delardi.uz shows: pieces, prices, photos and stock.', ru: 'Что показывает delardi.uz: изделия, цены, фото и наличие.' } },
+];
+for (const p of PLANNED) {
+  const f = path.join(root, 'ui/cards', p.art);
+  ok(fs.existsSync(f) && fs.statSync(f).size < 40000, p.id + ' (coming soon) picture ' + p.art + ' is there and under 40 KB');
+  ok(!ids.includes(p.id), p.id + ' is not in the registry: a tool still to come is in no menu and no rights screen');
 }
 
 // the single sign-in (ui/hub.js) is carried by the home page and by every tool, the same text everywhere; every page is built and carries it without its comments (ui/strip_comments.py)
@@ -121,7 +133,7 @@ async function openPage(browser, tools, lang) {
   const all = {}; for (const t of registry) all[t.id] = true;
   for (const lang of ['en', 'ru']) {
     const { ctx, page, errors, blocked } = await openPage(browser, all, lang);
-    const tiles = await page.$$eval('#tools .tool', (as) => as.map((a) => ({
+    const tiles = await page.$$eval('#tools .tool[data-tool]', (as) => as.map((a) => ({
       id: a.getAttribute('data-tool'), href: a.getAttribute('href'), off: a.classList.contains('off'),
       name: a.querySelector('.tool-name').textContent, desc: a.querySelector('.tool-desc').textContent,
       src: a.querySelector('img.tool-art').getAttribute('src'), alt: a.querySelector('img.tool-art').getAttribute('alt'),
@@ -133,14 +145,40 @@ async function openPage(browser, tools, lang) {
       ok(tiles[i].href === t.id + '/' && tiles[i].src === 'ui/cards/' + t.art && tiles[i].alt === '', lang + ': ' + t.id + ' tile links to its folder and shows its picture');
       ok(!tiles[i].off, lang + ': ' + t.id + ' is open with the right');
     }
+    // after them, the tools still to come: greyed, not links, the badge in normal case, a tap says they are coming soon
+    const order = await page.$$eval('#tools .tool', (as) => as.map((a) => a.getAttribute('data-tool') || 'planned:' + a.getAttribute('data-planned')).join());
+    ok(order === ids.concat(PLANNED.map((p) => 'planned:' + p.id)).join(), lang + ': the tools still to come follow the registry tiles: ' + order);
+    const soon = await page.$$eval('#tools .tool[data-planned]', (as) => as.map((a) => ({
+      id: a.getAttribute('data-planned'), tag: a.tagName, href: a.getAttribute('href'), off: a.classList.contains('off'), disabled: a.getAttribute('aria-disabled'), tab: a.tabIndex,
+      name: a.querySelector('.tool-name').textContent, desc: a.querySelector('.tool-desc').textContent, src: a.querySelector('img.tool-art').getAttribute('src'),
+      loaded: a.querySelector('img.tool-art').complete && a.querySelector('img.tool-art').naturalWidth > 0,
+      badge: a.querySelector('.status-text').textContent, transform: getComputedStyle(a.querySelector('.status')).textTransform, cursor: getComputedStyle(a).cursor,
+      art: getComputedStyle(a.querySelector('.tool-art')).filter, h: a.getBoundingClientRect().height,
+    })));
+    ok(soon.length === PLANNED.length, lang + ': ' + PLANNED.length + ' tools still to come are drawn');
+    for (const [i, p] of PLANNED.entries()) {
+      const x = soon[i];
+      ok(x.id === p.id && x.tag !== 'A' && x.href === null, lang + ': ' + p.id + ' (coming soon) is not a link');
+      ok(x.off && x.disabled === 'true' && x.cursor === 'not-allowed' && /grayscale/.test(x.art), lang + ': ' + p.id + ' (coming soon) is greyed: ' + JSON.stringify(x));
+      ok(x.tab === 0 && x.h >= 44, lang + ': ' + p.id + ' (coming soon) can be reached with the keyboard and is a big enough target');
+      ok(x.name === p.short[lang] && x.desc === p.desc[lang] && x.src === 'ui/cards/' + p.art && x.loaded, lang + ': ' + p.id + ' (coming soon) shows its short name, description and picture');
+      ok(x.badge === (lang === 'en' ? 'Coming soon' : 'Скоро') && x.transform === 'none', lang + ': ' + p.id + ' badge says "' + x.badge + '", not in capitals (' + x.transform + ')');
+    }
+    const soonText = lang === 'en' ? 'This tool is coming soon.' : 'Этот инструмент скоро появится.';
+    await page.click('.tool[data-planned="labels"]', { force: true });
+    ok((await page.textContent('#notice')) === soonText && new URL(page.url()).pathname === '/delardi-board/', lang + ': a tap on a tool still to come says so and goes nowhere');
+    await page.evaluate(() => { document.getElementById('notice').hidden = true; document.getElementById('notice').textContent = ''; });
+    await page.focus('.tool[data-planned="website"]');
+    await page.keyboard.press('Enter');
+    ok((await page.textContent('#notice')) === soonText && new URL(page.url()).pathname === '/delardi-board/', lang + ': Enter on a tool still to come says so too');
     ok(errors.length === 0 && blocked.length === 0, lang + ': no script errors and nothing outside the site: ' + errors.concat(blocked).join(' | '));
     await ctx.close();
   }
   // without the right: Access is not drawn at all, the others are greyed and say so when tapped
   const some = Object.assign({}, all, { access: false, inventory: false });
   const { ctx, page } = await openPage(browser, some, 'en');
-  const drawn = await page.$$eval('#tools .tool', (as) => as.map((a) => a.getAttribute('data-tool') + (a.classList.contains('off') ? ':off' : '')).join(' '));
-  ok(drawn === 'registry inventory:off crm catalogue tasks performance', 'no right: Access is not drawn, Inventory is greyed: ' + drawn);
+  const drawn = await page.$$eval('#tools .tool', (as) => as.map((a) => (a.getAttribute('data-tool') || 'planned:' + a.getAttribute('data-planned')) + (a.classList.contains('off') ? ':off' : '')).join(' '));
+  ok(drawn === 'registry inventory:off crm catalogue tasks performance planned:labels:off planned:website:off', 'no right: Access is not drawn, Inventory is greyed, the tools still to come follow: ' + drawn);
   ok(await page.$('#tools .tool[data-tool="access"]') === null, 'Access has no tile at all without the right');
   ok((await page.getAttribute('.tool[data-tool="inventory"]', 'aria-disabled')) === 'true', 'a greyed tile is marked disabled');
   await page.click('.tool[data-tool="inventory"]', { force: true });
@@ -149,7 +187,7 @@ async function openPage(browser, tools, lang) {
   // a session stored before go-live has only the old labels
   const old = { sales: true, stock: false, crm: true, catalogue: true, tasks: true, perf: true, access: false };
   const o = await openPage(browser, old, 'en');
-  const drawnOld = await o.page.$$eval('#tools .tool', (as) => as.map((a) => a.getAttribute('data-tool') + (a.classList.contains('off') ? ':off' : '')).join(' '));
+  const drawnOld = await o.page.$$eval('#tools .tool[data-tool]', (as) => as.map((a) => a.getAttribute('data-tool') + (a.classList.contains('off') ? ':off' : '')).join(' '));
   ok(drawnOld === 'registry inventory:off crm catalogue tasks performance', 'old labels only: the rights are read through the aliases: ' + drawnOld);
   await o.ctx.close();
 
@@ -212,13 +250,14 @@ async function openPage(browser, tools, lang) {
     ok((await cols(o.page)) === c, 'at ' + w + ' px the tiles are in ' + c + ' columns');
     await o.ctx.close();
   }
-  // all seven tiles fully visible without scrolling on a 1280 x 720 desktop and a 1024 x 700 iPad in landscape, in both languages,
-  // also in the Christmas season (its band takes 36 px)
+  // all seven tiles of the live tools fully visible without scrolling on a 1280 x 720 desktop and a 1024 x 700 iPad in
+  // landscape, in both languages, also in the Christmas season (its band takes 36 px); the tools still to come come after
+  // them and may be below the fold there
   for (const [w, h] of [[1280, 720], [1024, 700]]) for (const lang of ['en', 'ru']) for (const q of ['?season=off', '?season=christmas']) {
     const o = await at(true, lang, w, h, null, q);
-    const fit = await o.page.$$eval('#tools .tool', (as) => ({ n: as.length, all: as.every((a) => { const r = a.getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }), y: scrollY,
+    const fit = await o.page.$$eval('#tools .tool[data-tool]', (as) => ({ n: as.length, all: as.every((a) => { const r = a.getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }), y: scrollY,
       low: Math.max(...as.map((a) => Math.round(a.getBoundingClientRect().bottom))) }));
-    ok(fit.n === 7 && fit.all && fit.y === 0, lang + ' ' + w + 'x' + h + ' (' + q.slice(8) + '): all seven tiles fully visible without scrolling (lowest edge ' + fit.low + ')');
+    ok(fit.n === 7 && fit.all && fit.y === 0, lang + ' ' + w + 'x' + h + ' (' + q.slice(8) + '): all seven live tiles fully visible without scrolling (lowest edge ' + fit.low + ')');
     await o.ctx.close();
   }
   // a tile: picture (5:2 or lower), short name in Palatino 17, one description line in Small, at most two lines
@@ -271,6 +310,13 @@ async function openPage(browser, tools, lang) {
       card: getComputedStyle(document.querySelector('#signin')).backgroundColor }));
     ok(c.body === 'rgb(255, 255, 255)' && ['rgba(0, 0, 0, 0)', 'rgb(255, 255, 255)'].includes(c.html) && ['rgba(0, 0, 0, 0)', 'rgb(255, 255, 255)'].includes(c.main) && c.tile === 'rgb(255, 255, 255)' && c.theme === null,
       (signed ? 'signed in' : 'signed out') + ': with board_theme "dark" stored on a dark device the page is white: ' + JSON.stringify(c));
+    await o.ctx.close();
+  }
+  // signed out: no tile at all, the tools still to come included
+  for (const lang of ['en', 'ru']) {
+    const o = await at(false, lang, 1280, 800);
+    const seen = await o.page.$$eval('.tool', (as) => as.filter((a) => a.getClientRects().length > 0).length);
+    ok(seen === 0 && !(await o.page.isVisible('.tool[data-planned]')), lang + ': signed out, no tile is shown, not even the tools still to come');
     await o.ctx.close();
   }
   // the sign-in card is the guideline's lock card: a navy-deep mast with the wordmark, a white card, one passcode field, one primary button
