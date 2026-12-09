@@ -94,7 +94,16 @@ function kitUndo(opts) {
     if (kitUndoCur !== me || state !== 'undoing') return;
     state = 'said';
     bar.classList.add('kit-undo-said');
+    // the button goes, and focus with it if it was there: it is handed to the main content rather than lost
+    const held = document.activeElement === btn;
     for (const n of [rule, secs, btn]) if (n.parentNode) n.parentNode.removeChild(n);
+    if (held) {
+      const main = document.querySelector('main, [role="main"]');
+      if (main && !main.closest('[inert]')) {
+        if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+        main.focus({ preventScroll: true });
+      }
+    }
     msg.textContent = text;
     hideT = setTimeout(clear, ms);
   }

@@ -1874,6 +1874,8 @@ async function openMenu(page) {
     u = await bar();
     ok(u && u.n === 1 && u.text === "Removed from the selection.", "undo: the bar stays while moving inside the Catalogue", u);
     await tick(E);
+    // the toast slides in: measured once it has come to rest above the bar
+    await page.waitForFunction(() => { const t = document.querySelector("#toast.show"), b = document.querySelector(".kit-undo"); return t && b && t.getBoundingClientRect().bottom <= b.getBoundingClientRect().top + 0.5; }, null, { timeout: 3000 }).catch(() => {});
     u = await bar();
     ok(u && u.toast === "Added to the selection." && u.toastBottom <= u.box[1] + 0.5, "undo: a toast shows above the bar, not under it", u);
     await undo();
@@ -1970,11 +1972,21 @@ async function openMenu(page) {
     ok(u && u.text === "Подборка очищена." && u.btn === "Отменить", "undo, Russian: «Подборка очищена.»", u);
     await toList();
     await tick(E);
+    const before = await page.evaluate((id) => { const it = S.cart.find((x) => x.m === id); if (!it) return 0; S.cartDisc[discKey(it)] = 5; return Object.keys(S.cartDisc).length; }, E);
     await undo();
     ok((await cart()) === full.join() && (await kept()) === full.join(), "undo: Clear undone over a full list gives the old 24 lines and no more", (await cart()).split(",").length);
+    ok(before >= 1 && (await page.evaluate((id) => !Object.keys(S.cartDisc).some((k) => k.startsWith(id + "~")), E)), "undo: a piece that found no room loses its discount too", await page.evaluate(() => Object.keys(S.cartDisc)));
+    // focus was on Undo, which is gone: it lands on the main content, not nowhere
+    ok(await page.evaluate(() => { const a = document.activeElement; return !!a && a !== document.body; }), "undo: after Undo the focus is not lost to the page", await page.evaluate(() => document.activeElement && document.activeElement.tagName));
     await page.evaluate(() => kitUndoClear());
     await setLangUI(page, "en"); await settle(page);
 
+    // a sheet's foot buttons sit where the bar does: opening the filters ends the chance
+    await seed([A, B, C]); await remove(0); await toList();
+    ok((await bar()) !== null, "undo: the bar is up on the list");
+    await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet");
+    ok(await count(page, ".kit-undo") === 0, "undo: opening the filter sheet ends the bar, so it never covers the sheet's buttons");
+    await page.keyboard.press("Escape"); await settle(page);
     // what ends the chance: the lock, the sheet's panel, taking over a colleague's list
     await seed([A, B, C]);
     await remove(0);

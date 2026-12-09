@@ -140,7 +140,10 @@ function cartClear() {
     // a discount comes back with its line; a line put back by hand since then keeps what it has now
     for (const o of was) if (cartIndex(o.m, o.v) < 0 && disc[discKey(o)]) S.cartDisc[discKey(o)] = disc[discKey(o)];
     for (const k of Object.keys(disc)) if (k.startsWith("link|") && !(k in S.cartDisc)) S.cartDisc[k] = disc[k];
-    S.cart = was.map((o) => ({ m: o.m, v: o.v })).concat(since).slice(0, CART_MAX);
+    const all = was.map((o) => ({ m: o.m, v: o.v })).concat(since);
+    // a list that would run over its limit loses the newest additions, and their discounts with them
+    for (const x of all.slice(CART_MAX)) delete S.cartDisc[discKey(x)];
+    S.cart = all.slice(0, CART_MAX);
     cartSave();
     cartRedraw();
   } });

@@ -119,7 +119,18 @@ function kitDialog(opts) {
     }
     if (kitDlgCurrent === me) kitDlgCurrent = null;
     if (typeof o.onClose === 'function') { try { o.onClose(reason || 'page'); } catch (err) { console.error('kitDialog: onClose failed', err); } }
-    if (refocus) kitDlgRefocus(returnTo, returnId);
+    if (refocus) {
+      kitDlgRefocus(returnTo, returnId);
+      // The usual case: the confirmed action itself draws the page again a moment later, and the opener that just took
+      // focus is thrown away with it. Looked at once more after the tool's own code has run: only if focus was lost
+      // to the page (nothing chosen on purpose since) does it go to the opener's successor or the main content.
+      setTimeout(() => {
+        if (kitDlgCurrent) return;
+        const at = document.activeElement;
+        if (at && at !== document.body && at.isConnected) return;
+        if (returnTo && !returnTo.isConnected) kitDlgRefocus(returnTo, returnId);
+      }, 0);
+    }
   }
   const me = { returnTo: returnTo, returnId: returnId, close: close };
   kitDlgCurrent = me;

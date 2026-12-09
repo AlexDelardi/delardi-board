@@ -2282,7 +2282,15 @@ function kitDialog(opts) {
     }
     if (kitDlgCurrent === me) kitDlgCurrent = null;
     if (typeof o.onClose === 'function') { try { o.onClose(reason || 'page'); } catch (err) { console.error('kitDialog: onClose failed', err); } }
-    if (refocus) kitDlgRefocus(returnTo, returnId);
+    if (refocus) {
+      kitDlgRefocus(returnTo, returnId);
+      setTimeout(() => {
+        if (kitDlgCurrent) return;
+        const at = document.activeElement;
+        if (at && at !== document.body && at.isConnected) return;
+        if (returnTo && !returnTo.isConnected) kitDlgRefocus(returnTo, returnId);
+      }, 0);
+    }
   }
   const me = { returnTo: returnTo, returnId: returnId, close: close };
   kitDlgCurrent = me;
@@ -2441,7 +2449,15 @@ function kitUndo(opts) {
     if (kitUndoCur !== me || state !== 'undoing') return;
     state = 'said';
     bar.classList.add('kit-undo-said');
+    const held = document.activeElement === btn;
     for (const n of [rule, secs, btn]) if (n.parentNode) n.parentNode.removeChild(n);
+    if (held) {
+      const main = document.querySelector('main, [role="main"]');
+      if (main && !main.closest('[inert]')) {
+        if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+        main.focus({ preventScroll: true });
+      }
+    }
     msg.textContent = text;
     hideT = setTimeout(clear, ms);
   }
@@ -3625,6 +3641,7 @@ function clientBand() {
 }
 
 function layerOpened() {
+  kitUndoClear();
   if (S.layerPushed) return;
   try { history.pushState({ catLayer: 1, ...clientMark() }, "", location.href); S.layerPushed = true; } catch (e) { }
 }
@@ -3915,7 +3932,9 @@ function cartClear() {
     const since = S.cart.filter((x) => !was.some((o) => o.m === x.m && o.v === (x.v || null)));
     for (const o of was) if (cartIndex(o.m, o.v) < 0 && disc[discKey(o)]) S.cartDisc[discKey(o)] = disc[discKey(o)];
     for (const k of Object.keys(disc)) if (k.startsWith("link|") && !(k in S.cartDisc)) S.cartDisc[k] = disc[k];
-    S.cart = was.map((o) => ({ m: o.m, v: o.v })).concat(since).slice(0, CART_MAX);
+    const all = was.map((o) => ({ m: o.m, v: o.v })).concat(since);
+    for (const x of all.slice(CART_MAX)) delete S.cartDisc[discKey(x)];
+    S.cart = all.slice(0, CART_MAX);
     cartSave();
     cartRedraw();
   } });

@@ -569,6 +569,19 @@ async function main() {
       w = await where();
       check("refocus: opener redrawn, closed by " + how + ": focus goes to the button now under its id", w.id === "open-plain" && w.connected && !w.same && (await dialogs(page)) === 0, w);
     }
+    // the usual case: the confirm is answered, and only then does the tool draw the page again (the opener that took
+    // the focus back is thrown away a moment later)
+    await page.click("#open-plain"); await page.waitForTimeout(GUARD);
+    await page.evaluate(() => { window.__opener = document.getElementById("open-plain"); document.querySelector(".kit-dlg [data-kit-ok]").click(); window.demo.render(); });
+    await page.waitForTimeout(60);
+    w = await where();
+    check("refocus: the page drawn again right after the answer: focus goes to the button now under the opener's id", w.id === "open-plain" && w.connected && !w.same, w);
+    // focus the person moved on purpose in that moment is left alone
+    await page.click("#open-plain"); await page.waitForTimeout(GUARD);
+    await page.evaluate(() => { document.querySelector(".kit-dlg [data-kit-ok]").click(); window.demo.render(); document.getElementById("open-danger").focus(); });
+    await page.waitForTimeout(60);
+    w = await where();
+    check("refocus: focus placed elsewhere right after the answer stays there", w.id === "open-danger", w);
     // an opener without an id that is gone: the page's main content
     const gone = async (id) => {
       await page.evaluate((id) => {

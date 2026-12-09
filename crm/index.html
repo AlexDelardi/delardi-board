@@ -3364,7 +3364,15 @@ function kitDialog(opts) {
     }
     if (kitDlgCurrent === me) kitDlgCurrent = null;
     if (typeof o.onClose === 'function') { try { o.onClose(reason || 'page'); } catch (err) { console.error('kitDialog: onClose failed', err); } }
-    if (refocus) kitDlgRefocus(returnTo, returnId);
+    if (refocus) {
+      kitDlgRefocus(returnTo, returnId);
+      setTimeout(() => {
+        if (kitDlgCurrent) return;
+        const at = document.activeElement;
+        if (at && at !== document.body && at.isConnected) return;
+        if (returnTo && !returnTo.isConnected) kitDlgRefocus(returnTo, returnId);
+      }, 0);
+    }
   }
   const me = { returnTo: returnTo, returnId: returnId, close: close };
   kitDlgCurrent = me;
@@ -3523,7 +3531,15 @@ function kitUndo(opts) {
     if (kitUndoCur !== me || state !== 'undoing') return;
     state = 'said';
     bar.classList.add('kit-undo-said');
+    const held = document.activeElement === btn;
     for (const n of [rule, secs, btn]) if (n.parentNode) n.parentNode.removeChild(n);
+    if (held) {
+      const main = document.querySelector('main, [role="main"]');
+      if (main && !main.closest('[inert]')) {
+        if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+        main.focus({ preventScroll: true });
+      }
+    }
     msg.textContent = text;
     hideT = setTimeout(clear, ms);
   }
