@@ -11,7 +11,7 @@ module.exports=async function run(){
   const ok=(v,label)=>{assert.ok(v,label);checks++;};
   const cat=read('catalogue/src/app.js');
   const route=cat.slice(cat.indexOf('async function route()'),cat.indexOf('/* --------------------------------------------------------- recently opened */'));
-  function fixture(v2){
+  function fixture(v2=true){
     const pending=[], remembered=[], scrolls=[], renders=[];
     const S={locked:false,session:{token:'synthetic'},list:null,model:null,ref:v2?{capabilities:{filter_version:2}}:null};
     const location={hash:'#/model/A'};
