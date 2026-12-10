@@ -319,8 +319,11 @@ async function main() {
       check(tag + ": Tab now reaches the confirming button", seen.join() === "cancel,ok,SELECT", seen);
       // onChange's promised line is shown; a later choice drops an earlier answer
       await page.selectOption(".kit-choice-sel", "boris");
+      d = await state();
+      check(tag + ": the confirming button waits while the promised line is on its way", d.okDisabled === true && d.note.hidden, d);
       await page.waitForFunction(() => !document.querySelector(".kit-confirm-note").hidden);
       d = await state();
+      check(tag + ": the confirming button is back once the line is shown", d.okDisabled === false, d);
       check(tag + ": the line onChange promised is shown under the changes", d.note.text === (ru ? "Zz Boris на этой неделе отсутствует." : "Zz Boris is away this week.") && /Zz Boris$/.test(d.rows[1]), d);
       await page.selectOption(".kit-choice-sel", "boris");
       await page.selectOption(".kit-choice-sel", "none");

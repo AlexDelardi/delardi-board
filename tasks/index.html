@@ -1687,8 +1687,11 @@ function kitConfirm(opts) {
         say(n, '');
         let r;
         try { r = ch.onChange(v); } catch (err) { console.error('kitConfirm: onChange failed', err); return; }
-        if (r && typeof r.then === 'function') r.then(t => say(n, t), () => say(n, ''));
-        else say(n, r);
+        if (r && typeof r.then === 'function') {
+          okBtn.disabled = true;
+          const done = t => { if (n !== asked) return; say(n, t); okBtn.disabled = need && sel.value === ''; };
+          r.then(done, () => done(''));
+        } else say(n, r);
       });
       sel.focus();
     }
