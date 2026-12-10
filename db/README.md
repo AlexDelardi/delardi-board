@@ -218,6 +218,8 @@ select p.oid::regprocedure, md5(replace(p.prosrc, E'\r', '')), length(replace(p.
 | `acc_tasks_of(text,uuid,uuid)` | no row (new) | `17ea4ce3276fe39c7b9657ea2539f0a3`, 1452 |
 | `acc_switch_off(text,uuid,uuid)` | no row (new) | `063ce7bc90f2efe5c47e20b895e5d984`, 2863 |
 
+**Applied to production on 10 Dec 2026** (about 12:35 Tashkent), by hand in the Supabase SQL Editor as `begin;` + file + `commit;` + schema reload. Checked read-only straight after: the five functions equal the "after" column (CR stripped), the three inbox functions are gone, none of the five can be run by `anon` or `authenticated`. `supabase_migrations` has no row for it.
+
 Then the lock check above: still `0 | 0 | 0 | 0 | 0 | 1`.
 
 Tests: `tests/tsk_t2_archive.sql` (the archive, the inbox keys, the migration run twice, the rollback) and `tests/tsk_t3_handover.sql` (the counts, with and without a taker; the switch-off; tasks the taker cannot see; how names are matched; the last-administrator guard undoing the whole hand-over; a person already off). `tests/tsk_t1_tasks.sql` lost its inbox part.
