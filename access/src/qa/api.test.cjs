@@ -98,6 +98,33 @@ const UID = "11111111-2222-4333-8444-555555555555";
   [st, d] = await w.post({ action: "save_person", token, person: [1, 2] });
   check("save_person: person must be an object", st === 400, d);
 
+  // ---- open tasks on switch-off
+  const UID2 = "99999999-2222-4333-8444-555555555555";
+  w.script.acc_tasks_of = (a) => (a.p_take ? { owns: 3, helps: 1, cannot_see: 2 } : { owns: 3, helps: 1 });
+  [st, d] = await w.post({ action: "tasks_of", token, person_id: UID.toUpperCase() });
+  check("tasks_of: the counts, asked in the session's name, no taker sent as null", st === 200 && d.owns === 3 && d.helps === 1 && !("cannot_see" in d)
+    && JSON.stringify(w.rpc.at(-1)) === JSON.stringify({ fn: "acc_tasks_of", args: { p_actor: "Zz Boss", p_person: UID, p_take: null } }), w.rpc.at(-1));
+  [st, d] = await w.post({ action: "tasks_of", token, person_id: UID, take_id: UID2 });
+  check("tasks_of with a taker: the taker goes through, cannot_see comes back", st === 200 && d.cannot_see === 2 && w.rpc.at(-1).args.p_take === UID2, d);
+  let b4 = w.rpc.length;
+  [st, d] = await w.post({ action: "tasks_of", token, person_id: "x" });
+  const badTake = await w.post({ action: "tasks_of", token, person_id: UID, take_id: "nobody" });
+  check("tasks_of: a bad person or taker reference never reaches the database", st === 400 && badTake[0] === 400 && w.rpc.length === b4, [d, badTake]);
+  w.script.acc_switch_off = (a) => ({ person: { person_id: a.p_person, active: false }, moved: a.p_take ? 3 : 0, unassigned: a.p_take ? 0 : 3, helper_cleared: 1 });
+  [st, d] = await w.post({ action: "switch_off", token, person_id: UID, take_id: UID2 });
+  check("switch_off with a taker: the database's answer as it is", st === 200 && d.person.active === false && d.moved === 3 && d.unassigned === 0 && d.helper_cleared === 1
+    && JSON.stringify(w.rpc.at(-1)) === JSON.stringify({ fn: "acc_switch_off", args: { p_actor: "Zz Boss", p_person: UID, p_take: UID2 } }), w.rpc.at(-1));
+  for (const none of [undefined, null, ""]) {
+    [st, d] = await w.post({ action: "switch_off", token, person_id: UID, take_id: none });
+    check("switch_off with no taker (" + JSON.stringify(none) + "): null goes to the database", st === 200 && d.unassigned === 3 && w.rpc.at(-1).args.p_take === null, w.rpc.at(-1));
+  }
+  b4 = w.rpc.length;
+  [st, d] = await w.post({ action: "switch_off", token, person_id: UID, take_id: 7 });
+  check("switch_off: a taker that is not a reference never reaches the database", st === 400 && w.rpc.length === b4, d);
+  w.script.acc_switch_off = { __refuse: "That person is switched off and cannot take tasks. Choose someone else." };
+  [st, d] = await w.post({ action: "switch_off", token, person_id: UID, take_id: UID2 });
+  check("switch_off: the database's refusal comes back as 409 with its sentence", st === 409 && d.error === "That person is switched off and cannot take tasks. Choose someone else.", d);
+
   // ---- passcodes
   [st, d] = await w.post({ action: "save_person", token, person: { name: "Zz New", role: "Trainee", copy_from: UID } });
   const add = w.rpc.at(-1).args;

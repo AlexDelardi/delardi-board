@@ -6,7 +6,7 @@
 //   1. The session check is the database's (ses_check, through the shared sign-in block below). This service no longer
 //      takes a passcode of its own: the old unlock action and its wrong-try bookkeeping are gone.
 //   2. The session gives a name, and nothing more is trusted from it: every tsk_* database function re-reads that
-//      person's rights (ribbons, manage, sensitive, CRM, inbox) as they stand at that moment and decides.
+//      person's rights (ribbons, manage, sensitive, CRM) as they stand at that moment and decides.
 //   3. The rules live in the database (db/migrations/20261124_tsk_1_tasks.sql). Their refusals (raise exception,
 //      SQLSTATE P0001) come back as 409 with the sentence verbatim.
 //   4. Dec 2026: the service answers browsers only from our own pages (see the shared block).
@@ -230,7 +230,7 @@ async function handle(body: Record<string, unknown>) {
 
   const name = await requireTasks(body.token);
 
-  // Who I am, my ribbons' scopes and people, the live tasks, how many suggestions wait.
+  // Who I am, my ribbons' scopes and people, the live tasks.
   if (action === "snapshot") return await call("tsk_snapshot", { p_user: name });
 
   // One task with its comments and history.
@@ -250,18 +250,17 @@ async function handle(body: Record<string, unknown>) {
     return await call("tsk_comment", { p_user: name, p_task_id: uuid(body.task_id, "task"), p_body: text });
   }
 
-  if (action === "archive") return await call("tsk_archive", { p_user: name, p_task_id: uuid(body.task_id, "task"), p_on: body.on !== false });
+  // on: true archives (and so does leaving it out), false restores; nothing else is taken for either.
+  if (action === "archive") {
+    if (body.on !== undefined && typeof body.on !== "boolean") throw new HttpErr(400, "on must be true or false.");
+    return await call("tsk_archive", { p_user: name, p_task_id: uuid(body.task_id, "task"), p_on: body.on !== false });
+  }
+
+  // The archive (managers only): { tasks: [task + archived_by, archived_at], total }, at most 200 tasks.
+  if (action === "archived") return await call("tsk_archived", { p_user: name });
 
   // Find a client to tag (CRM right only).
   if (action === "client_search") return { clients: await call("tsk_client_search", { p_user: name, p_q: str(body.q, 80) ?? "" }) };
-
-  // The suggestions inbox, and a decision on one of them.
-  if (action === "inbox") return { suggestions: await call("tsk_inbox", { p_user: name }) };
-  if (action === "inbox_decide") {
-    const scope = body.scope_id;
-    if (scope !== undefined && scope !== null && (typeof scope !== "number" || !Number.isInteger(scope) || scope < 1 || scope > 999)) throw new HttpErr(400, "Choose a backoffice scope for the task.");
-    return await call("tsk_inbox_decide", { p_user: name, p_suggestion_id: uuid(body.suggestion_id, "suggestion"), p_accept: body.accept === true, p_scope_id: scope ?? null });
-  }
 
   throw new HttpErr(400, `Unknown action: ${action}`);
 }

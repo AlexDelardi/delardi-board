@@ -167,3 +167,61 @@ Then the lock check above: still `0 | 0 | 0 | 0 | 0 | 1`.
 **Applied to production on 9 Dec 2026** (about 16:36 Tashkent), by hand in the Supabase SQL Editor, so `supabase_migrations` has no row for it. The paste from Windows stored the five function texts with CRLF line ends: `md5(p.prosrc)` in production differs from the "after" column, and `md5(replace(p.prosrc, E'\r', ''))` equals it for all five (checked 9 Dec). The functions behave the same. A later migration that compares these functions' `md5` in production must strip `\r` first, or re-create them.
 
 Rollback: `rollback/cat_w3_1_hide_not_delete_rollback.sql` restores the five functions exactly as they were (the test `tests/cat_t4_hide_not_delete.sql` compares their `md5`) and **changes data in one place**: it sets `gone_since` back to null wherever it is set and works out `hidden` again for those designs. So after a rollback every design that was hidden as gone is shown again (out of stock), and the next load deletes every design Colibri does not send, those included, as loads did before. The dates are cleared because the restored load never clears them: left behind, they would hide live designs on the day the migration is applied again, until the load after. The column stays, empty.
+
+## Tasks: the archive, hand-over on switch-off, the inbox removed (December 2026)
+
+One migration, **not applied to production yet** (so it is not in `qa/applied-migrations.txt`). Like every migration here, the file has no `begin` and `commit` of its own, so in the Supabase SQL Editor run it in one go as three parts: a first line `begin;`, then the whole file, then a last line `commit;`. Without the `begin;` its first statement, `set local lock_timeout = '5s'`, does nothing, and a failure half-way would leave the statements before it applied. Inside the transaction a failure (a lock not had within 5 seconds, for one) changes nothing: run it again. It is safe to run twice. After it, reload the REST schema (`notify pgrst, 'reload schema';`), because three functions are new and three are gone.
+
+`20261218_tsk_w3_2_archive_handover.sql` — changes no data and no table. Everything is for `service_role` only, as before.
+
+Three new functions:
+
+- `tsk_archived(user)` — the archive, for a manager (`can_manage_tasks`; anyone else gets "Only a manager can see the archive."). It answers `{"tasks": […], "total": n}`: the archived tasks this person may see (their ribbons, and sensitive tasks only with the sensitive right, through `tsk_can_see` as in the lists), the newest archive first. Each task is as `tsk_task_json` gives it, plus `archived_by` and `archived_at` from the latest "archived" line in the task's history (`tsk_log`); both are null for a task with no such line, and such tasks come last. At most 200 tasks are given; `total` counts them all.
+- `acc_tasks_of(actor, person, take default null)` — counts only, for the confirm box in Access: `{"owns": n, "helps": n}`, the open tasks (not archived, not done) where the person is the owner, and where they are the helper. Sensitive tasks are counted like any other: the actor gets a number, never a title, whatever they may see in the tracker. With `take` (the person who would take the tasks, checked as `acc_switch_off` checks them, with the same four refusals) the answer adds `"cannot_see": n`: how many of the owned tasks that person cannot see, which the switch-off would leave with no owner. So the confirm box can say it first. The actor needs the Access tool (`acc_me`), as for every `acc_` function. It answers for a person who is already off too.
+- `acc_switch_off(actor, person, take default null)` — switches a person off and hands their open tasks over, all or nothing. The checks are those of switching off through `acc_save_person` (the Access tool; "That person was not found."; "You cannot switch yourself off."). `take` is the person who takes the tasks: active ("That person is switched off and cannot take tasks. Choose someone else."), not the person themself ("A person cannot take their own tasks. Choose someone else."), known ("The person to take the tasks was not found."), with a Tasks right on either ribbon, `can_use_floor_tasks` or `can_use_backoffice_tasks` ("That person does not use the task tracker. Choose someone else."); null leaves the tasks with no owner. On each open task the person owns, the owner becomes the taker **when the taker can see the task** (`tsk_can_see` with the taker's rights as `tsk_me` gives them, the task's ribbon and its sensitive flag); a task the taker cannot see (the other ribbon, or sensitive without the right) is left with no owner instead, so nobody owns a task they cannot open. On each open task where the person helps, the helper is cleared; if the taker was the helper of a task they now own, the helper is cleared there too. Each changed task gets `updated_at = now()` and one line in `tsk_log`: action `changed`, in the actor's name, payload `{"changed": ["owner"]}`, `["helper"]` or `["owner", "helper"]`, the shape `tsk_save` writes. The person is then switched off by `acc_save_person(actor, {"person_id", "active": false})`, so their sessions end and `acc_log` gets its "active" line exactly as before. If that step is refused (the last-administrator guard, for one), no task has moved. It answers `{"person": <as acc_save_person answers>, "moved": n, "unassigned": n, "helper_cleared": n}`: `moved` is the tasks given to the taker, `unassigned` the tasks left with no owner (all the owned ones when `take` is null, otherwise the ones the taker cannot see), `helper_cleared` the tasks they helped on. Done and archived tasks keep the person's name. Switching a person back on moves nothing back. Called for a person who is already off, it hands over whatever open tasks are still in their name and writes no Access line.
+
+Whose task it is: `owner` and `helper` are free text on a task. A task is a person's when the field, with the spaces around it trimmed and capitals ignored, equals the person's name (`lower(btrim(owner)) = lower(btrim(name))`). Nothing else is matched: a field holding several names or other words ("A, B", a name with something after it, "the team") belongs to no person, is not counted by `acc_tasks_of` and is not changed by a hand-over; such a task is edited by hand in the tracker. In production today 7 of the 19 open tasks have a free-text helper that matches no person (counts only, checked read-only on 10 Dec 2026), so a hand-over leaves those helpers as they are.
+
+A known race, documented and not closed: a save in the tracker that was already in flight when the person is switched off (`tsk_save` had checked that the owner was active before the switch-off was committed) can still leave a task in the person's name. Nothing is lost; the task is in the lists under that name. Running the hand-over again for the person, who is then already off, moves it, which is why both functions work for a switched-off person.
+
+The inbox is removed. Two functions are re-created and three are dropped:
+
+- `tsk_me(user)` — `inbox` is always `false`. The key stays, so the page that is live between this step and the merge simply shows no inbox. A tasks page that was left open from before this step still shows its Inbox tab until it is reloaded; tapping the tab then shows an error with "Try again", and a reload takes the tab away.
+- `tsk_snapshot(user)` — `inbox` is always `0` and the suggestions are no longer counted. The key stays for the same reason.
+- `tsk_inbox(text)`, `tsk_inbox_decide(text, uuid, boolean, smallint)` and `tsk_suggestion_visible(uuid, jsonb)` are dropped. Nothing else in the database calls them (the test looks through every function's text). The `inbox` and `inbox_decide` actions of the `tasks-api` service still name them until the service of this slice is deployed; the old page cannot reach those actions once `inbox` is false.
+
+The tables `suggestions` and `topics` are not touched: the pending suggestions stay where they are, unread. The right `can_view_email_suggestions` stays on `board_users` and in `acc_right_keys()`; it no longer does anything in Tasks.
+
+The check (read-only). Run both statements before and after applying. The first row must be the same both times: the migration changes no data. For the second, **before applying** the five rows must equal the "before" column below (the rollback restores each function from that text; a difference means production has a version the local database does not). After applying, the rows must equal the "after" column, which is also what the local database gives (`db/dev/local_db.sh start`, then the second statement there). The `replace` strips the CRLF line ends a paste from Windows stores, so the values compare whichever way the functions were put in:
+
+```sql
+select (select count(*) from public.tsk_tasks) as tasks, (select count(*) from public.tsk_tasks where archived) as archived,
+       (select count(*) from public.tsk_log) as history, (select count(*) from public.suggestions) as suggestions,
+       (select count(*) from public.suggestions where state = 'pending') as pending,
+       (select count(*) from public.board_users where active) as active_people;
+select p.oid::regprocedure, md5(replace(p.prosrc, E'\r', '')), length(replace(p.prosrc, E'\r', ''))
+  from pg_proc p
+ where p.pronamespace = 'public'::regnamespace
+   and p.proname in ('tsk_me', 'tsk_snapshot', 'tsk_inbox', 'tsk_inbox_decide', 'tsk_suggestion_visible',
+                     'tsk_archived', 'acc_tasks_of', 'acc_switch_off')
+ order by 1;
+```
+
+| Function | Before: `md5`, length | After: `md5`, length |
+|---|---|---|
+| `tsk_me(text)` | `3db2784c96b6516f566928dc73d00fea`, 699 | `d8bb28fe3a4ed8d56fa73bec52b49038`, 638 |
+| `tsk_snapshot(text)` | `0a5724de9025e13817e215f62e730cb7`, 1259 | `d9367b673305d592a87cef1d1f8dc48b`, 1192 |
+| `tsk_inbox(text)` | `41ed3af98235db814e7e6185eb8172b2`, 878 | no row (dropped) |
+| `tsk_inbox_decide(text,uuid,boolean,smallint)` | `936121e9107aea0e367fb1d18d8eea5e`, 2862 | no row (dropped) |
+| `tsk_suggestion_visible(uuid,jsonb)` | `c871f39c3f864e6ba236d90a198dee0a`, 256 | no row (dropped) |
+| `tsk_archived(text)` | no row (new) | `b62f13d61cdaeef6907dbd063abac888`, 1020 |
+| `acc_tasks_of(text,uuid,uuid)` | no row (new) | `17ea4ce3276fe39c7b9657ea2539f0a3`, 1452 |
+| `acc_switch_off(text,uuid,uuid)` | no row (new) | `063ce7bc90f2efe5c47e20b895e5d984`, 2863 |
+
+**Applied to production on 10 Dec 2026** (about 12:35 Tashkent), by hand in the Supabase SQL Editor as `begin;` + file + `commit;` + schema reload. Checked read-only straight after: the five functions equal the "after" column (CR stripped), the three inbox functions are gone, none of the five can be run by `anon` or `authenticated`. `supabase_migrations` has no row for it.
+
+Then the lock check above: still `0 | 0 | 0 | 0 | 0 | 1`.
+
+Tests: `tests/tsk_t2_archive.sql` (the archive, the inbox keys, the migration run twice, the rollback) and `tests/tsk_t3_handover.sql` (the counts, with and without a taker; the switch-off; tasks the taker cannot see; how names are matched; the last-administrator guard undoing the whole hand-over; a person already off). `tests/tsk_t1_tasks.sql` lost its inbox part.
+
+Rollback: `rollback/tsk_w3_2_archive_handover_rollback.sql` restores `tsk_me` and `tsk_snapshot` and creates the three inbox functions again, all exactly as they were (the test compares their `md5` with the "before" column), and drops the three new functions. It changes no data: tasks that were handed over stay with their new owner, and a person who was switched off stays off. Go back in this order: revert the merge (pages), deploy the previous `tasks-api` and `access-api`, then run the file, and reload the REST schema.

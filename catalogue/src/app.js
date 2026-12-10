@@ -86,7 +86,6 @@ const RU = {
   "New arrivals": "Новые поступления",
   "See all": "Смотреть все",
   "Everything in stock": "Всё в наличии",
-  "Data as of {date}": "Данные на {date}",
   // tiles and list
   "Home": "Главная",
   "{s} in stock · {t} models": "В наличии: {s} · моделей: {t}",
@@ -210,7 +209,7 @@ function setLang(l) {
 const S = {
   session: null,
   locked: true,
-  ref: null,               // reference: brands, categories, collections, last load
+  ref: null,               // reference: brands, categories, collections
   list: null,              // { key, rows, total, loading, error }
   recent: null,            // rows for the start screen
   arrivals: null,
@@ -651,12 +650,6 @@ function renderStart() {
     out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("New arrivals") }), el("a", { href: listHash({ availability: "boutique" }), text: tr("See all") })]));
     if (!S.arrivals || !S.arrivals.rows) out.push(el("div", { class: "cards" }, Array.from({ length: 4 }, () => el("div", { class: "skel" }))));
     else out.push(el("div", { class: "cards" }, S.arrivals.rows.map(card)));
-  }
-  if (ref.run) {
-    // source_built is a label such as "2026-11-18 Colibri Stock Report": take its date; else when the load ran.
-    const built = /^\d{4}-\d{2}-\d{2}/.exec(String(ref.run.source_built || ""));
-    const d = built ? new Date(built[0] + "T00:00:00") : new Date(ref.run.run_at);
-    if (!isNaN(d)) out.push(el("p", { class: "foot-note", text: tr("Data as of {date}", { date: d.toLocaleDateString(LOC(), { day: "numeric", month: "long", year: "numeric" }) }) }));
   }
   return out;
 }

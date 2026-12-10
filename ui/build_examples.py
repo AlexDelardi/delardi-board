@@ -163,11 +163,11 @@ SHELL_BODY = '''<div id="app">
 
 # actions.html: the confirm, the undo bar and "unsaved typing asks", under the kit's bar for an invented tool (Tasks, two
 # sections, a link among the switches, Lock). The confirm: buttons that open a plain confirm, a destructive one with three
-# changes (one without a "was"), one to double-click, and a button that redraws the page a second later. The undo bar: a
+# changes (one without a "was"), one to double-click, one with a pick list (choice), and a button that redraws the page a second later. The undo bar: a
 # list of invented briefs; "Archive" takes the first one off and shows the bar with a reverse that puts it back, a second
 # one's reverse fails, a third action replaces the bar. A page bar fixed at the bottom, which the undo bar keeps clear of.
 # A sheet with one text field and an "Urgent" toggle (a change made by a click alone) registered through kitUnsaved, Save
-# and Close; the browser's Back asks through kitUnsavedBack. Address options: ?lang=ru, ?open=plain | danger, ?undo=<seconds> (the undo bar's clock; tests only).
+# and Close; the browser's Back asks through kitUnsavedBack. Address options: ?lang=ru, ?open=plain | danger | choice, ?undo=<seconds> (the undo bar's clock; tests only).
 # demo.results lists each confirm's answer ({ name, v }); demo.render() redraws the page behind an open dialog;
 # demo.reverses lists the undo reverses called (by action number); demo.leaves the tool's beforeLeave calls and
 # demo.leave what it answers; demo.locks counts Lock.
@@ -203,6 +203,9 @@ ACTIONS = r'''
       dangerTitle: 'Delete receipt 1042?', dangerBody: 'The sale is taken back.', dangerOk: 'Delete receipt',
       items: 'Items', total: 'Total', stock: 'Back to stock', pieces: '3 pieces',
       doubleTitle: 'Send the order to Zz Supplier?', doubleBody: 'Zz Supplier receives it by email.', doubleOk: 'Send',
+      choice: 'Close the Zz project', choiceTitle: 'Close the Zz project?', choiceBody: 'Its 4 open briefs need someone.', choiceOk: 'Close the project',
+      choiceLbl: 'Who takes the open briefs?', choiceNone: 'Leave them with nobody', briefs: 'Open briefs (4)', project: 'Project', open: 'open', closed: 'closed',
+      nobody: 'nobody', choiceNote: 'Zz Boris is away this week.',
       list: 'List', archive: 'Archive', swlink: 'Zz board', person: 'Zz Example Person',
       undoHead: 'Undo', archiveOne: 'Archive the first brief', archiveFail: 'Archive (the undo fails)', markDone: 'Mark the first brief done',
       archived: 'archived.', marked: 'marked done.', failMsg: 'Zz server said no.',
@@ -215,13 +218,16 @@ ACTIONS = r'''
       dangerTitle: 'Удалить чек 1042?', dangerBody: 'Продажа отменяется.', dangerOk: 'Удалить чек',
       items: 'Позиции', total: 'Сумма', stock: 'Вернётся на склад', pieces: '3 шт.',
       doubleTitle: 'Отправить заказ Zz Supplier?', doubleBody: 'Zz Supplier получит его по почте.', doubleOk: 'Отправить',
+      choice: 'Закрыть проект Zz', choiceTitle: 'Закрыть проект Zz?', choiceBody: 'Его 4 открытым брифам нужен ответственный.', choiceOk: 'Закрыть проект',
+      choiceLbl: 'Кому передать открытые брифы?', choiceNone: 'Оставить без ответственного', briefs: 'Открытые брифы (4)', project: 'Проект', open: 'открыт', closed: 'закрыт',
+      nobody: 'без ответственного', choiceNote: 'Zz Boris на этой неделе отсутствует.',
       list: 'Список', archive: 'Архив', swlink: 'Zz доска', person: 'Zz Пример Сотрудника',
       undoHead: 'Отмена действия', archiveOne: 'Отправить первый бриф в архив', archiveFail: 'В архив (отмена не удастся)', markDone: 'Отметить первый бриф выполненным',
       archived: 'отправлен в архив.', marked: 'отмечен выполненным.', failMsg: 'Zz сервер отказал.',
       sheet: 'Zz заметка', note: 'Заметка', save: 'Сохранить', close: 'Закрыть', reopen: 'Открыть заметку', savedAs: 'Сохранено', nothing: 'ничего', urgent: 'Срочно',
       bottom: 'Zz нижняя панель страницы', bottomBtn: 'Итого' }
   };
-  const D = window.demo = { results: [], renders: 0, render: render, ask: ask, rows: [], acts: 0, reverses: [], leaves: [], leave: true, locks: 0, saves: 0, closes: 0, backLeaves: 0 };
+  const D = window.demo = { results: [], renders: 0, render: render, ask: ask, rows: [], acts: 0, reverses: [], leaves: [], leave: true, locks: 0, choices: [], saves: 0, closes: 0, backLeaves: 0 };
   for (let i = 1; i <= 12; i++) D.rows.push('Zz brief ' + i);
   const note = document.getElementById('note');
 
@@ -231,6 +237,16 @@ ACTIONS = r'''
     if (name === 'danger') {
       p = kitConfirm({ title: t.dangerTitle, body: t.dangerBody, danger: true, ok: t.dangerOk, lang: lang,
         changes: [{ label: t.items, was: '3', becomes: '0' }, { label: t.total, was: '1 250 000 UZS', becomes: '0 UZS' }, { label: t.stock, becomes: t.pieces }] });
+    } else if (name === 'choice') {
+      const who = { anna: 'Zz Anna', boris: 'Zz Boris' };
+      p = kitConfirm({ title: t.choiceTitle, body: t.choiceBody, ok: t.choiceOk, lang: lang,
+        choice: { label: t.choiceLbl, options: [{ value: 'anna', label: who.anna }, { value: 'boris', label: who.boris }, { value: 'none', label: t.choiceNone }],
+          onChange: function (v) { D.choices.push(v); return v === 'boris' ? new Promise(function (r) { setTimeout(function () { r(t.choiceNote); }, 30); }) : ''; } },
+        changes: function (v) {
+          const rows = [{ label: t.project, was: t.open, becomes: t.closed }];
+          if (v) rows.push({ label: t.briefs, was: 'Zz Carl', becomes: who[v] || t.nobody });
+          return rows;
+        } });
     } else if (name === 'double') {
       p = kitConfirm({ title: t.doubleTitle, body: t.doubleBody, ok: t.doubleOk, lang: lang });
     } else {
@@ -300,6 +316,7 @@ ACTIONS = r'''
     row.appendChild(button('open-plain', t.plain, 'btn primary', function () { ask('plain'); }));
     row.appendChild(button('open-danger', t.danger, 'btn', function () { ask('danger'); }));
     row.appendChild(button('open-double', t.double, 'btn', function () { ask('double'); }));
+    row.appendChild(button('open-choice', t.choice, 'btn', function () { ask('choice'); }));
     row.appendChild(button('refresh', t.refresh, 'btn quiet', function () { setTimeout(render, 1000); }));
     const ans = document.createElement('p');
     ans.className = 'small';
@@ -338,7 +355,7 @@ ACTIONS = r'''
   kitUnsavedBack({ lang: function () { return S.lang; }, onLeave: function () { note.value = S.saved; S.urgent = S.savedUrgent; drawSheet(); D.backLeaves++; } });
   window.addEventListener('hashchange', function () { note.value = S.saved; S.urgent = S.savedUrgent; render(); });
   render();
-  if (['plain', 'danger', 'double'].indexOf(q.get('open')) >= 0) ask(q.get('open'));
+  if (['plain', 'danger', 'double', 'choice'].indexOf(q.get('open')) >= 0) ask(q.get('open'));
 })();
 '''
 

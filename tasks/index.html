@@ -196,6 +196,12 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
   .kit-confirm .kit-dlg-actions { flex-direction: column-reverse; }
   .kit-confirm .kit-dlg-actions .btn { width: 100%; }
 }
+.kit-choice { display: block; margin: 4px 0 12px; }
+.kit-choice-lbl { display: block; margin: 0 0 4px; color: #5B6478; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
+.kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #8FA8CC; border-radius: 0; font: 15px/1.5 var(--sans); }
+.kit-choice-sel:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
+.kit-confirm .kit-dlg-actions .btn:disabled, .kit-confirm .kit-dlg-actions .btn:disabled:hover { background: #EEF1F7; color: #5B6478; border-color: #D3DCE9; cursor: not-allowed; }
+.kit-confirm-note { padding: 0 0 8px; color: #5B6478; font: 13px/1.45 var(--sans); }
 .kit-changes { margin: 4px 0 8px; padding: 0; }
 .kit-change { padding: 8px 0; border-top: 1px solid #D3DCE9; }
 .kit-change:last-child { border-bottom: 1px solid #D3DCE9; }
@@ -297,12 +303,10 @@ body { background: var(--card); }
   .col .task { flex-direction: row; gap: 8px; padding-bottom: 0; }
   .col .task .quick { align-self: center; }
 }
-.sugs { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.sug { padding: 16px; background: var(--white); border: 1px solid var(--mist); border-left: 4px solid var(--sky); display: flex; flex-direction: column; gap: 6px; }
-.sug p { margin: 0; }
-.sug-note { white-space: pre-wrap; overflow-wrap: anywhere; }
-.sug-target { color: var(--navy); font-weight: 700; }
-.sug-act { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin-top: 8px; }
+.task.is-archived { border-left-color: var(--mist); }
+.screen h1.title:focus { outline: none; }
+#archive-cap { margin: 0 0 12px; }
+.task.is-archived .arch .when { white-space: nowrap; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -8px -8px 8px 0; }
 .panel-head .h2 { margin: 0; }
 .panel-head .close { font-size: 22px; line-height: 1; }
@@ -329,6 +333,8 @@ textarea { resize: vertical; }
 .form-err { margin: 0; color: var(--alert); font-weight: 700; }
 .form-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; }
 .from-board { margin: 16px 0 0; }
+.archived-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 16px; }
+.task-form fieldset.ro { display: flex; flex-direction: column; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .comments { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--mist); }
 .comments .lbl { margin: 0 0 8px; }
 .comment { padding: 8px 0; border-bottom: 1px solid var(--mist); }
@@ -410,7 +416,7 @@ const RU = {
   "Cancel": "Отмена", "Close": "Закрыть", "Try again": "Повторить", "Save": "Сохранить", "Saving…": "Сохраняю…",
   "Loading the tasks…": "Загружаю задачи…",
   "Shop floor": "Бутик", "Backoffice": "Бэк-офис", "Ribbon": "Раздел",
-  "My tasks": "Мои задачи", "Team": "Команда", "Done": "Готово", "Inbox": "Входящие",
+  "My tasks": "Мои задачи", "Team": "Команда", "Done": "Готово",
   "New task": "Новая задача",
   "Overdue": "Просрочено", "Today": "Сегодня", "This week": "На этой неделе", "Later": "Позже", "No date": "Без срока",
   "Nothing here. Enjoy it, or add a task.": "Здесь пусто. Можно добавить задачу.",
@@ -447,7 +453,7 @@ const RU = {
   "Only a manager can give a task to someone else.": "Передать задачу другому может только руководитель.",
   "Only a manager can archive a task.": "Убрать задачу в архив может только руководитель.",
   "That task was not found.": "Задача не найдена.",
-  "This task is archived. Restore it to change it.": "Задача в архиве. Верните её, чтобы изменить.",
+  "This task is archived. Restore it to change it.": "Задача в архиве. Верните её, чтобы изменить.", "This task is archived.": "Задача в архиве.",
   "Tagging a client needs CRM access.": "Чтобы прикрепить клиента, нужен доступ к CRM.",
   "That person does not use this part of the tracker.": "Этот человек не работает с этим разделом.",
   "Write the comment first.": "Сначала напишите комментарий.",
@@ -457,14 +463,14 @@ const RU = {
   "{done} of {all}": "{done} из {all}",
   "due {d}": "срок {d}", "today": "сегодня", "tomorrow": "завтра", "yesterday": "вчера",
   "done {d}": "готово {d}",
-  "Suggestions drafted from emails and calls. Accept one to make it a task, or dismiss it.": "Предложения из писем и звонков. Примите, чтобы сделать задачей, или отклоните.",
-  "The inbox is empty.": "Входящие пусты.",
-  "Loading the inbox…": "Загружаю входящие…",
-  "Adds a comment to: {t}": "Добавит комментарий к задаче: {t}",
-  "Next step": "Следующий шаг", "From": "Источник",
-  "Make it a task": "Сделать задачей", "Add as a comment": "Добавить комментарием", "Dismiss": "Отклонить",
-  "Added as a task.": "Добавлено задачей.", "Added as a comment.": "Добавлено комментарием.", "Dismissed.": "Отклонено.",
-  "email": "письмо", "call": "звонок",
+  "Archive | section": "Архив",
+  "Loading the archive…": "Загружаю архив…",
+  "Nothing is archived.": "В архиве пусто.",
+  "Showing the latest {n} of {total}.": "Показаны последние {n} из {total}.",
+  "Archived by {who}, {when}": "Отправлено в архив: {who}, {when}", "Archived": "В архиве",
+  "Unassigned": "Без ответственного",
+  "Restore": "Вернуть", "Restored.": "Задача возвращена.",
+  "Only a manager can see the archive.": "Архив виден только руководителю.",
   "created": "создано", "changed": "изменено", "archived": "в архив", "restored": "возвращено", "carried_over": "перенесено с доски", "suggestion_accepted": "принято предложение",
 };
 const PL = {
@@ -483,6 +489,10 @@ function tr(s, vars) {
   let out = (LANG === "ru" && Object.prototype.hasOwnProperty.call(RU, s)) ? RU[s] : s;
   if (vars) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
   return out;
+}
+function trc(s, ctx) {
+  const k = s + " | " + ctx;
+  return LANG === "ru" && Object.prototype.hasOwnProperty.call(RU, k) ? RU[k] : tr(s);
 }
 function pl(n, key) {
   const f = PL[key][LANG];
@@ -509,7 +519,7 @@ const S = {
   ribbon: null,
   filters: { owner: "", status: "open", high: false, q: "" },
   panel: null,
-  inbox: null,
+  archive: null,
 };
 
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -643,7 +653,6 @@ function setRibbon(r) {
   if (!ribbons().includes(r) || r === S.ribbon) return;
   S.ribbon = r; sstore(RIBBON_KEY, r);
   S.filters.owner = "";
-  if (route().name === "inbox" && r !== "backoffice") location.hash = "#/my";
   renderAll();
 }
 function putTask(t) {
@@ -801,49 +810,99 @@ function pending(sec) {
   return false;
 }
 
-async function loadInbox() {
-  S.inbox = { list: null, err: null };
-  const st = S.inbox;
-  try { const r = await api("inbox"); if (S.inbox === st) st.list = r.suggestions || []; }
-  catch (e) { if (S.inbox === st) st.err = e.message; }
-  if (!S.locked && route().name === "inbox") renderAll();
+const restoring = new Set();
+const restored = new Map();
+let archiveAsk = 0;
+async function loadArchive(quiet) {
+  const ask = ++archiveAsk, started = performance.now();
+  if (!quiet || !S.archive) S.archive = { list: null, total: 0, err: null };
+  const st = S.archive;
+  try {
+    const r = await api("archived");
+    if (S.archive !== st || ask !== archiveAsk) return;
+    const all = r.tasks || [], list = all.filter((t) => !(restored.get(t.task_id) > started));
+    for (const [id, at] of restored) if (at <= started) restored.delete(id);
+    st.list = list; st.total = Math.max((Number(r.total) || 0) - (all.length - list.length), list.length); st.err = null;
+  } catch (e) {
+    if (S.archive !== st || ask !== archiveAsk) return;
+    if (!quiet || !st.list) st.err = e.message;
+    else return;
+  }
+  if (S.locked || route().name !== "archive") return;
+  const a = quiet ? document.activeElement : null, row = a && a.closest ? a.closest("#archive-list .task") : null;
+  const sel = row ? `#archive-list .task[data-id="${row.getAttribute("data-id")}"] ${a.classList.contains("restore") ? ".restore" : ".task-open"}` : (a && a.matches && a.matches("#screen-archive h1.title") ? "#screen-archive h1.title" : null);
+  renderAll();
+  const n = sel ? $(sel) : null;
+  if (n) n.focus();
 }
-function renderInbox(main) {
-  const sec = el("section", { class: "screen", id: "screen-inbox" }, screenHead(tr("Inbox"), null));
+function focusArchive(i) {
+  const btns = document.querySelectorAll("#screen-archive .restore");
+  const n = btns[Math.min(i, btns.length - 1)] || $("#screen-archive h1.title");
+  if (n) n.focus();
+}
+async function restoreTask(id, btn) {
+  if (restoring.has(id)) return;
+  restoring.add(id);
+  if (btn) btn.disabled = true;
+  let r = null, failed = null;
+  try { r = await api("archive", { task_id: id, on: false }); }
+  catch (e) { failed = e; }
+  restoring.delete(id);
+  if (S.locked) return;
+  if (failed) {
+    toast(failed.message, true);
+    if (btn && btn.isConnected) { btn.disabled = false; btn.focus(); }
+    else if (route().name === "archive") renderAll();
+    return;
+  }
+  restored.set(id, performance.now());
+  if (!(r.status === "done" && r.done_at && Date.now() - new Date(r.done_at).getTime() > 60 * 86400000)) putTask(r);
+  const st = S.archive, i = st && st.list ? st.list.findIndex((x) => x.task_id === id) : -1;
+  const more = !!(st && st.list && st.total > st.list.length);
+  if (i >= 0) { st.list.splice(i, 1); st.total = Math.max(st.total - 1, st.list.length); }
+  toast(tr("Restored."));
+  if (S.panel && (S.panel.id === id || (S.panel.task && S.panel.task.task_id === id))) { S.panel = null; const w = $("#task-panel"); if (w) w.remove(); }
+  renderAll();
+  if (route().name === "archive") {
+    focusArchive(Math.max(i, 0));
+    if (more) loadArchive(true);
+  } else if (!S.panel) {
+    let n = null;
+    for (const li of document.querySelectorAll("main .task")) if (li.getAttribute("data-id") === id) { n = li.querySelector(".task-open"); break; }
+    if (!n) { n = $("main h1.title"); if (n) n.setAttribute("tabindex", "-1"); }
+    if (n) n.focus();
+  }
+}
+function archiveRow(t) {
+  const owner = t.owner || tr("Unassigned"), dated = !!(t.archived_by && t.archived_at);
+  const parts = dated ? tr("Archived by {who}, {when}", { who: t.archived_by, when: "\u0001" }).split("\u0001") : [tr("Archived")];
+  const when = dated ? fmtDate(t.archived_at) : "";
+  const meta = [
+    el("span", { class: "tag line", text: tr(RIBBON_NAME[t.ribbon] || "") + " · " + scopeName(t.scope_id) }),
+    t.sensitive ? el("span", { class: "tag alert", text: tr("Sensitive") }) : null,
+    el("span", { class: "meta-bit who", text: owner }),
+    dated ? el("span", { class: "meta-bit arch" }, parts[0], el("span", { class: "when", text: when }), parts[1] || "") : el("span", { class: "meta-bit arch", text: parts[0] }),
+  ];
+  const open = el("button", { type: "button", class: "task-open", "aria-label": [t.title, owner, parts.join(when)].join(", "), onclick: () => openTask(t.task_id) },
+    el("span", { class: "item task-title", text: t.title }),
+    el("span", { class: "task-meta" }, meta));
+  const restore = el("button", { type: "button", class: "btn quick restore", "data-id": t.task_id, "aria-label": tr("Restore") + ": " + t.title, disabled: restoring.has(t.task_id) ? true : null,
+    onclick: (ev) => { ev.stopPropagation(); restoreTask(t.task_id, ev.currentTarget); }, text: tr("Restore") });
+  return el("li", { class: "task is-archived", "data-id": t.task_id }, open, restore);
+}
+function renderArchive(main) {
+  const sec = el("section", { class: "screen", id: "screen-archive" }, screenHead(trc("Archive", "section"), null));
+  sec.querySelector("h1.title").setAttribute("tabindex", "-1");
   main.append(sec);
   if (pending(sec)) return;
-  if (!me().inbox) { location.hash = "#/my"; return; }
-  sec.append(el("p", { class: "small", text: tr("Suggestions drafted from emails and calls. Accept one to make it a task, or dismiss it.") }));
-  if (!S.inbox) { loadInbox(); }
-  const st = S.inbox;
-  if (st.err) { sec.append(el("p", { class: "notice", role: "alert" }, st.err + " ", el("button", { type: "button", class: "btn", onclick: () => { S.inbox = null; renderAll(); }, text: tr("Try again") }))); return; }
-  if (!st.list) { sec.append(el("p", { class: "small", role: "status", text: tr("Loading the inbox…") })); return; }
-  if (!st.list.length) { sec.append(el("p", { class: "notice", id: "inbox-empty", text: tr("The inbox is empty.") })); return; }
-  const back = scopesOf("backoffice");
-  sec.append(el("ul", { class: "sugs" }, st.list.map((g) => {
-    const scope = el("select", { "aria-label": tr("Scope") }, back.map((s) => el("option", { value: String(s.scope_id), selected: s.scope_id === g.scope_id ? true : null, text: LANG === "ru" ? s.name_ru : s.name_en })));
-    const decide = async (accept, btn) => {
-      btn.disabled = true;
-      try {
-        const r = await api("inbox_decide", { suggestion_id: g.id, accept, scope_id: accept && !g.task_id ? Number(scope.value) : null });
-        st.list = st.list.filter((x) => x.id !== g.id);
-        if (S.doc) S.doc.inbox = r.left;
-        toast(tr(!accept ? "Dismissed." : g.task_id ? "Added as a comment." : "Added as a task."));
-        if (accept) { loadSeq++; try { S.doc = Object.assign(await api("snapshot"), {}); } catch (e) { } }
-      } catch (e) { toast(e.message, true); btn.disabled = false; }
-      if (!S.locked) renderAll();
-    };
-    return el("li", { class: "sug", "data-id": g.id },
-      el("div", { class: "item", text: g.title || "" }),
-      g.note ? el("p", { class: "sug-note", text: g.note }) : null,
-      g.next_step ? el("p", { class: "small" }, el("b", { text: tr("Next step") + ": " }), g.next_step) : null,
-      el("p", { class: "small" }, tr("From") + ": " + [g.channel === "zoom" ? tr("call") : tr("email"), g.source, g.source_date ? fmtDate(g.source_date) : null].filter(Boolean).join(" · ")),
-      g.task_id ? el("p", { class: "small sug-target", text: tr("Adds a comment to: {t}", { t: g.task_title }) }) : null,
-      el("div", { class: "sug-act" },
-        g.task_id ? null : el("label", { class: "filter" }, el("span", { class: "lbl", text: tr("Scope") }), scope),
-        el("button", { type: "button", class: "btn primary accept", onclick: (e) => decide(true, e.currentTarget), text: tr(g.task_id ? "Add as a comment" : "Make it a task") }),
-        el("button", { type: "button", class: "btn dismiss", onclick: (e) => decide(false, e.currentTarget), text: tr("Dismiss") })));
-  })));
+  if (!me().manage) { location.replace("#/my"); return; }
+  if (!S.archive) loadArchive();
+  const st = S.archive;
+  if (st.err) { sec.append(el("p", { class: "notice", role: "alert", id: "archive-err" }, st.err + " ", el("button", { type: "button", class: "btn", onclick: () => { S.archive = null; renderAll(); }, text: tr("Try again") }))); return; }
+  if (!st.list) { sec.append(el("p", { class: "small", role: "status", id: "archive-loading", text: tr("Loading the archive…") })); return; }
+  if (!st.list.length) { sec.append(el("p", { class: "notice", id: "archive-empty", text: tr("Nothing is archived.") })); return; }
+  if (st.total > st.list.length) sec.append(el("p", { class: "small", id: "archive-cap", text: tr("Showing the latest {n} of {total}.", { n: st.list.length, total: st.total }) }));
+  sec.append(el("ul", { class: "tasks", id: "archive-list" }, st.list.map(archiveRow)));
 }
 
 function blankForm() {
@@ -892,6 +951,7 @@ function renderPanel() {
   const p = S.panel;
   if (!p || S.locked) return;
   const t = p.task, f = p.form, isNew = !t && !p.id;
+  const ro = !!(t && t.archived);
   const ribbon = t ? t.ribbon : S.ribbon;
   const body = el("section", { class: "panel", role: "dialog", "aria-modal": "true", "aria-label": isNew ? tr("New task") : (t ? t.title : tr("Tasks")) });
   const wrap = el("div", { class: "panel-wrap", id: "task-panel" }, el("div", { class: "panel-scrim", onclick: () => closePanel() }), body);
@@ -932,14 +992,14 @@ function renderPanel() {
         } else touch();
       } });
     return el("li", { class: "step" + (c.done ? " ticked" : "") }, el("label", { class: "step-l" }, box, el("span", { text: c.body })),
-      el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { f.checklist.splice(i, 1); touch(); renderPanel(); }, text: "×" }));
+      ro ? null : el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { f.checklist.splice(i, 1); touch(); renderPanel(); }, text: "×" }));
   };
   const stepIn = el("input", { type: "text", id: "t-step", maxlength: "300", placeholder: tr("Add a step"), "aria-label": tr("Add a step") });
   const addStep = () => { const v = stepIn.value.trim(); if (!v) return; f.checklist.push({ item_id: null, body: v, done: false }); touch(); renderPanel(); const n = $("#t-step"); if (n) n.focus(); };
   stepIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addStep(); } });
   const checklist = el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }),
     f.checklist.length ? el("ul", { class: "steps" }, f.checklist.map(stepRow)) : null,
-    el("div", { class: "add-row" }, stepIn, el("button", { type: "button", class: "btn", id: "t-step-add", onclick: addStep, text: tr("Add") })));
+    ro ? null : el("div", { class: "add-row" }, stepIn, el("button", { type: "button", class: "btn", id: "t-step-add", onclick: addStep, text: tr("Add") })));
 
   let clients;
   if (me().crm) {
@@ -967,8 +1027,8 @@ function renderPanel() {
     clients = el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
       f.clients.length ? el("ul", { class: "chips" }, f.clients.map((c, i) => el("li", { class: "chip" },
         c.client_id ? el("a", { href: "../crm/#" + encodeURIComponent(c.client_id), title: tr("Open the client's card"), text: c.name || c.client_id }) : el("span", { text: tr("Client attached") }),
-        el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { f.clients.splice(i, 1); touch(); renderPanel(); }, text: "×" })))) : null,
-      find, res);
+        ro ? null : el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { f.clients.splice(i, 1); touch(); renderPanel(); }, text: "×" })))) : null,
+      ro ? null : find, ro ? null : res);
     drawFound();
   } else {
     const n = f.clients.length;
@@ -981,7 +1041,7 @@ function renderPanel() {
   const err = el("p", { class: "form-err", role: "alert", id: "panel-err", hidden: p.err ? null : true, text: p.err || "" });
   const save = el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: p.busy || (!isNew && !p.dirty) ? true : null, text: p.busy ? tr("Saving…") : tr(isNew ? "Add the task" : "Save changes") });
   const archive = t && me().manage ? el("button", { type: "button", class: "btn quiet", id: "panel-archive", onclick: archiveTask, text: tr("Archive") }) : null;
-  const form = el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } },
+  const fields = [
     field(tr("Title"), title),
     el("div", { class: "two" }, field(tr("Scope"), scope), field(tr("Owner"), owner)),
     el("div", { class: "two" }, field(tr("Due"), due), field(tr("With"), helper)),
@@ -991,9 +1051,12 @@ function renderPanel() {
     checklist,
     clients,
     el("div", { class: "field" }, el("label", { class: "lbl", for: "t-piece", text: tr("Piece") }), piece, pieceLink),
-    sensitive,
-    err,
-    el("div", { class: "form-foot" }, save, archive));
+    sensitive];
+  const form = ro
+    ? el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => e.preventDefault() }, el("fieldset", { class: "ro", disabled: true }, fields))
+    : el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } }, fields, err, el("div", { class: "form-foot" }, save, archive));
+  if (ro) body.append(el("div", { class: "notice archived-note", id: "panel-archived" }, el("span", { text: tr(me().manage ? "This task is archived. Restore it to change it." : "This task is archived.") }),
+    me().manage ? el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(t.task_id) ? true : null, onclick: (e) => restoreTask(t.task_id, e.currentTarget), text: tr("Restore") }) : null));
   body.append(form);
 
   if (t) {
@@ -1009,7 +1072,7 @@ function renderPanel() {
     body.append(el("div", { class: "comments", id: "t-comments" }, el("h3", { class: "lbl", text: tr("Comments") }),
       (t.comment_list || []).length ? el("ul", { class: "comment-list" }, t.comment_list.map((c) => el("li", { class: "comment" },
         el("div", { class: "small" }, el("b", { text: c.author }), " · " + fmtDate(c.at) + ", " + fmtTime(c.at)), el("p", { text: c.body })))) : el("p", { class: "small", text: tr("No comments yet.") }),
-      el("div", { class: "add-row top" }, cIn, send)));
+      ro ? null : el("div", { class: "add-row top" }, cIn, send)));
     body.append(el("details", { class: "history", id: "t-history" }, el("summary", { text: tr("History") }),
       el("p", { class: "small", text: tr("Added by {who}, {when}", { who: t.created_by, when: fmtDate(t.created_at) }) }),
       el("ul", {}, (t.history || []).map((h) => el("li", { class: "small", text: fmtDate(h.at) + ", " + fmtTime(h.at) + " · " + h.actor + " · " + tr(h.action)
@@ -1048,16 +1111,16 @@ async function archiveTask() {
   const p = S.panel;
   if (!p || !p.task) return;
   if (!(await kitConfirm({ title: tr("Archive this task?"), body: tr("It leaves every list. It is kept, and a manager can restore it."), ok: tr("Archive"), lang: LANG }))) return;
-  try { putTask(await api("archive", { task_id: p.task.task_id, on: true })); toast(tr("Archived.")); closePanel(true); }
+  try { const r = await api("archive", { task_id: p.task.task_id, on: true }); restored.delete(r.task_id); putTask(r); toast(tr("Archived.")); closePanel(true); }
   catch (e) { toast(e.message, true); }
 }
 
-const ROUTES = { my: renderMy, team: renderTeam, done: renderDone, inbox: renderInbox };
+const ROUTES = { my: renderMy, team: renderTeam, done: renderDone, archive: renderArchive };
 function route() {
   const m = /^#\/([a-z]+)/.exec(location.hash || "");
   return { name: m && ROUTES[m[1]] ? m[1] : "my" };
 }
-window.addEventListener("hashchange", () => { if (!S.locked) renderAll(); });
+window.addEventListener("hashchange", () => { if (route().name === "archive") S.archive = null; if (!S.locked) renderAll(); });
 
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
@@ -1079,10 +1142,10 @@ function tabGo(e) {
 function renderHeader() {
   const r = route().name, phone = isPhone();
   const mineOpen = S.doc ? tasksHere().filter((t) => t.status !== "done" && (t.owner === S.name || t.helper === S.name)).length : 0;
-  const tabs = [["my", "My tasks", mineOpen, true], ["team", "Team", 0, true], ["done", "Done", 0, true],
-    ["inbox", "Inbox", S.doc ? S.doc.inbox : 0, me().inbox && S.ribbon === "backoffice"]]
-    .filter((t) => t[3]).map(([name, label, n]) => ({ name, href: "#/" + name, label: tr(label), count: n, current: r === name }));
-  const sw = ribbonSwitch();
+  const tabs = [["my", tr("My tasks"), mineOpen, true], ["team", tr("Team"), 0, true], ["done", tr("Done"), 0, true],
+    ["archive", trc("Archive", "section"), 0, !!me().manage]]
+    .filter((t) => t[3]).map(([name, label, n]) => ({ name, href: "#/" + name, label, count: n, current: r === name }));
+  const sw = r === "archive" ? null : ribbonSwitch();
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
     tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo }, t.label, t.count ? el("span", { class: "count", text: String(t.count) }) : null)),
     phone ? null : [el("span", { class: "kit-spacer" }), sw]);
@@ -1105,10 +1168,10 @@ function lockDown() {
   sstore(ACTIVE_KEY, null);
   S.locked = true;
   loadSeq++;
-  S.doc = null; S.err = null; S.panel = null; S.inbox = null;
+  S.doc = null; S.err = null; S.panel = null; S.archive = null; restored.clear();
   S.filters = { owner: "", status: "open", high: false, q: "" };
   kitMenuClose();
-  document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
+  document.querySelectorAll(".panel-wrap").forEach((n) => n.remove());
   $("#app").innerHTML = "";
   renderGate();
 }
@@ -1552,7 +1615,39 @@ function kitConfirm(opts) {
       line.textContent = String(p);
       body.appendChild(line);
     }
-    if (Array.isArray(o.changes) && o.changes.length) body.appendChild(kitChanges(o.changes));
+    const ch = o.choice && typeof o.choice === 'object' && Array.isArray(o.choice.options) ? o.choice : null;
+    let sel = null, note = null, list = null;
+    if (ch) {
+      const field = document.createElement('label');
+      field.className = 'kit-choice';
+      const lbl = document.createElement('span');
+      lbl.className = 'kit-choice-lbl';
+      lbl.textContent = ch.label === undefined || ch.label === null ? '' : String(ch.label);
+      sel = document.createElement('select');
+      sel.className = 'kit-choice-sel';
+      const opt = (value, text) => { const n = document.createElement('option'); n.value = value; n.textContent = text; return n; };
+      sel.appendChild(opt('', ch.placeholder || (ru ? 'Выберите…' : 'Choose…')));
+      for (const x of ch.options) {
+        if (!x || typeof x !== 'object' || x.value === undefined || x.value === null || String(x.value) === '') continue;
+        sel.appendChild(opt(String(x.value), x.label === undefined || x.label === null ? String(x.value) : String(x.label)));
+      }
+      sel.value = '';
+      if (ch.required !== false) sel.required = true;
+      field.appendChild(lbl);
+      field.appendChild(sel);
+      body.appendChild(field);
+    }
+    const rowsOf = v => (ch && typeof o.changes === 'function' ? o.changes(v) : o.changes);
+    const first = rowsOf('');
+    if (ch && typeof o.changes === 'function') { list = kitChanges(first); body.appendChild(list); }
+    else if (Array.isArray(first) && first.length) body.appendChild(kitChanges(first));
+    if (ch && typeof ch.onChange === 'function') {
+      note = document.createElement('p');
+      note.className = 'kit-calm kit-confirm-note';
+      note.setAttribute('role', 'status');
+      note.hidden = true;
+      body.appendChild(note);
+    }
     const me = { d: null };
     let yes = false;
     const opened = performance.now();
@@ -1564,7 +1659,8 @@ function kitConfirm(opts) {
       ],
       onClose: reason => {
         if (kitConfirmCur === me) kitConfirmCur = null;
-        resolve(yes && reason === 'action');
+        const ok = yes && reason === 'action';
+        resolve(ok && sel ? (sel.value === '' ? true : sel.value) : ok);
       }
     });
     kitConfirmCur = me;
@@ -1573,6 +1669,32 @@ function kitConfirm(opts) {
     btns[0].setAttribute('data-kit-cancel', '');
     okBtn.setAttribute('data-kit-ok', '');
     wrap.querySelector('.kit-dlg').classList.add('kit-confirm');
+    if (sel) {
+      const need = ch.required !== false;
+      let asked = 0;
+      const say = (n, text) => {
+        if (n !== asked || !note) return;
+        const t = text === undefined || text === null ? '' : String(text);
+        note.textContent = t;
+        note.hidden = t === '';
+      };
+      okBtn.disabled = need;
+      sel.addEventListener('change', () => {
+        const v = sel.value, n = ++asked;
+        okBtn.disabled = need && v === '';
+        if (list) { const next = kitChanges(rowsOf(v)); list.replaceWith(next); list = next; }
+        if (!note) return;
+        say(n, '');
+        let r;
+        try { r = ch.onChange(v); } catch (err) { console.error('kitConfirm: onChange failed', err); return; }
+        if (r && typeof r.then === 'function') {
+          okBtn.disabled = true;
+          const done = t => { if (n !== asked) return; say(n, t); okBtn.disabled = need && sel.value === ''; };
+          r.then(done, () => done(''));
+        } else say(n, r);
+      });
+      sel.focus();
+    }
     wrap.addEventListener('click', e => {
       if (performance.now() - opened >= KIT_CONFIRM_GUARD_MS) return;
       const t = e.target;

@@ -271,6 +271,114 @@ async function main() {
     }
   });
 
+  // ---- the confirm with a pick list (choice): required, the confirming button waits, the value comes back
+  await group("choice", async () => {
+    for (const width of [390, 1280]) for (const lang of ["en", "ru"]) {
+      const tag = "choice " + width + " " + lang;
+      const ru = lang === "ru";
+      const { ctx, page, errors } = await open(browser, "lang=" + lang, { width });
+      const last = () => page.evaluate(() => { const r = window.demo.results[window.demo.results.length - 1]; return r ? r.name + ":" + JSON.stringify(r.v) : null; });
+      const state = () => page.evaluate(() => {
+        const b = document.querySelector(".kit-dlg"), sel = b.querySelector("select.kit-choice-sel"), ok = b.querySelector("[data-kit-ok]"), note = b.querySelector(".kit-confirm-note");
+        const lab = sel.closest("label"), r = sel.getBoundingClientRect(), body = b.querySelector(".kit-dlg-body").getBoundingClientRect();
+        return { label: lab ? lab.querySelector(".kit-choice-lbl").textContent : null, value: sel.value, opts: Array.from(sel.options).map((o) => o.value + "=" + o.textContent), required: sel.required,
+          okDisabled: ok.disabled, focusSel: document.activeElement === sel, h: r.height, w: r.width, bodyW: body.width, fs: parseFloat(getComputedStyle(sel).fontSize), radius: getComputedStyle(sel).borderTopLeftRadius,
+          rows: Array.from(b.querySelectorAll(".kit-change")).map((x) => x.querySelector(".kit-change-lbl").textContent + ":" + x.querySelector(".kit-change-val").textContent),
+          note: note ? { hidden: note.hidden, text: note.textContent, role: note.getAttribute("role") } : null,
+          order: Array.from(b.querySelector(".kit-dlg-body").children).map((c) => c.className) };
+      });
+      await page.click("#open-choice");
+      let d = await state();
+      check(tag + ": a labelled native select, nothing chosen, the placeholder first", d.label === (ru ? "Кому передать открытые брифы?" : "Who takes the open briefs?") && d.value === "" && d.required
+        && d.opts.length === 4 && d.opts[0] === (ru ? "=Выберите…" : "=Choose…") && d.opts[1] === "anna=Zz Anna" && d.opts[3] === (ru ? "none=Оставить без ответственного" : "none=Leave them with nobody"), d);
+      check(tag + ": the confirming button is disabled until a choice is made", d.okDisabled === true, d);
+      check(tag + ": focus starts on the pick list", d.focusSel === true, d);
+      check(tag + ": the select is at least 44 px high, full width, square", d.h >= 43.5 && d.w <= d.bodyW && d.w >= d.bodyW - 50 && d.radius === "0px" && d.fs >= 15, d);
+      check(tag + ": the line, the pick list, the changes, the quiet line, in that order", JSON.stringify(d.order) === JSON.stringify(["kit-calm", "kit-choice", "kit-changes", "kit-calm kit-confirm-note"]), d.order);
+      check(tag + ": changes(value) drawn for no choice; the quiet line hidden", d.rows.length === 1 && d.note && d.note.hidden && d.note.role === "status", d);
+      const small = await sizes(page, ".kit-dlg");
+      check(tag + ": controls at least 44 × 44, no text under 11 px", small.length === 0, small);
+      const g = await geometry(page);
+      check(tag + ": no sideways scroll", g.sw <= g.cw && g.box.r <= g.vw + 0.5, g);
+      // a click on the disabled button does nothing
+      await page.waitForTimeout(GUARD);
+      await page.evaluate(() => document.querySelector(".kit-dlg [data-kit-ok]").click());
+      await page.mouse.click(...(await page.evaluate(() => { const r = document.querySelector(".kit-dlg [data-kit-ok]").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })));
+      await page.focus(".kit-choice-sel");
+      check(tag + ": the disabled confirming button does nothing", (await dialogs(page)) === 1 && (await last()) === null, await last());
+      // Tab: select, Cancel, and round again; the disabled button is skipped
+      let seen = [], out = 0;
+      for (let i = 0; i < 4; i++) { await page.keyboard.press("Tab"); const x = await active(page); if (!x.inDialog) out++; seen.push(x.ok ? "ok" : x.cancel ? "cancel" : x.tag); }
+      check(tag + ": Tab goes between the pick list and Cancel, skipping the disabled button, and stays inside", out === 0 && seen.join() === "cancel,SELECT,cancel,SELECT", seen);
+      // a choice: the button wakes, the changes are drawn again, onChange is told
+      await page.selectOption(".kit-choice-sel", "anna");
+      d = await state();
+      check(tag + ": a choice enables the confirming button and redraws the changes", d.okDisabled === false && d.rows.length === 2 && /Zz Carl→Zz Anna$/.test(d.rows[1]) && d.note.hidden, d);
+      seen = [];
+      for (let i = 0; i < 3; i++) { await page.keyboard.press("Tab"); const x = await active(page); seen.push(x.ok ? "ok" : x.cancel ? "cancel" : x.tag); }
+      check(tag + ": Tab now reaches the confirming button", seen.join() === "cancel,ok,SELECT", seen);
+      // onChange's promised line is shown; a later choice drops an earlier answer
+      await page.selectOption(".kit-choice-sel", "boris");
+      d = await state();
+      check(tag + ": the confirming button waits while the promised line is on its way", d.okDisabled === true && d.note.hidden, d);
+      await page.waitForFunction(() => !document.querySelector(".kit-confirm-note").hidden);
+      d = await state();
+      check(tag + ": the confirming button is back once the line is shown", d.okDisabled === false, d);
+      check(tag + ": the line onChange promised is shown under the changes", d.note.text === (ru ? "Zz Boris на этой неделе отсутствует." : "Zz Boris is away this week.") && /Zz Boris$/.test(d.rows[1]), d);
+      await page.selectOption(".kit-choice-sel", "boris");
+      await page.selectOption(".kit-choice-sel", "none");
+      await page.waitForTimeout(80);
+      d = await state();
+      check(tag + ": an answer for an earlier choice is dropped", d.note.hidden && d.note.text === "" && d.rows[1].endsWith(ru ? "без ответственного" : "nobody"), d);
+      // back to the placeholder: disabled again
+      await page.selectOption(".kit-choice-sel", "");
+      d = await state();
+      check(tag + ": back on the placeholder the button is disabled again", d.okDisabled === true && d.rows.length === 1, d);
+      // Escape from the select resolves false; focus back on the opener
+      await page.focus(".kit-choice-sel");
+      await page.keyboard.press("Escape");
+      let a = await active(page);
+      check(tag + ": Escape resolves false, focus back on the opener", (await dialogs(page)) === 0 && (await last()) === "choice:false" && a.id === "open-choice", { a, last: await last() });
+      // Cancel after a choice: false
+      await page.click("#open-choice");
+      await page.selectOption(".kit-choice-sel", "anna");
+      await page.click(".kit-dlg [data-kit-cancel]");
+      check(tag + ": Cancel after a choice resolves false", (await dialogs(page)) === 0 && (await last()) === "choice:false", await last());
+      // the confirming button resolves to the chosen value
+      await page.click("#open-choice");
+      await page.selectOption(".kit-choice-sel", "none");
+      await page.waitForTimeout(GUARD);
+      await page.click(".kit-dlg [data-kit-ok]");
+      check(tag + ": the confirming button resolves to the chosen value", (await dialogs(page)) === 0 && (await last()) === 'choice:"none"', await last());
+      check(tag + ": onChange was told every choice", (await page.evaluate(() => window.demo.choices.join())) === "anna,boris,boris,none,,anna,none", await page.evaluate(() => window.demo.choices.join()));
+      check(tag + ": no page errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+    // not required; fixed changes; bad options; a confirm without choice is as before
+    const { ctx, page } = await open(browser, "lang=en", { width: 1280 });
+    let r = await page.evaluate(() => {
+      window.__c = null;
+      kitConfirm({ title: "Zz", ok: "Go", lang: "en", changes: [{ label: "A", becomes: "b" }], choice: { label: "Zz pick", placeholder: "Zz any", required: false, options: [{ value: "x", label: "<b>X</b>" }, { value: "" }, null, { value: 7 }] } }).then((v) => { window.__c = v; });
+      const b = document.querySelector(".kit-dlg"), sel = b.querySelector("select");
+      return { opts: Array.from(sel.options).map((o) => o.value + "=" + o.textContent), ok: b.querySelector("[data-kit-ok]").disabled, req: sel.required, rows: b.querySelectorAll(".kit-change").length, note: !!b.querySelector(".kit-confirm-note"), tags: sel.querySelectorAll("b").length };
+    });
+    check("choice: required false leaves the button enabled; text only; entries without a value are left out; no onChange, no quiet line",
+      JSON.stringify(r.opts) === JSON.stringify(["=Zz any", "x=<b>X</b>", "7=7"]) && r.ok === false && r.req === false && r.rows === 1 && !r.note && r.tags === 0, r);
+    await page.waitForTimeout(GUARD);
+    await page.click(".kit-dlg [data-kit-ok]");
+    check("choice: not required and nothing chosen resolves true, never the empty value (false only means cancel)", (await page.evaluate(() => window.__c)) === true, await page.evaluate(() => window.__c));
+    r = await page.evaluate(async () => {
+      const p = kitConfirm({ title: "Zz plain", ok: "Go", changes: [{ label: "A", becomes: "b" }], lang: "en" });
+      const b = document.querySelector(".kit-dlg");
+      const out = { sel: b.querySelectorAll("select, .kit-choice, .kit-confirm-note").length, ok: b.querySelector("[data-kit-ok]").disabled, cancel: document.activeElement.hasAttribute("data-kit-cancel"), kids: Array.from(b.querySelector(".kit-dlg-body").children).map((c) => c.className) };
+      kitConfirmCancel();
+      out.v = await p;
+      return out;
+    });
+    check("choice: a confirm without it is as before (no select, focus on Cancel, a boolean)", r.sel === 0 && r.ok === false && r.cancel && r.v === false && r.kids.join() === "kit-changes", r);
+    await ctx.close();
+  });
+
   // ---- text only, ok required, long verbs, the timed redraw
   await group("details", async () => {
     const { ctx, page, errors } = await open(browser, "lang=en", { width: 1280 });

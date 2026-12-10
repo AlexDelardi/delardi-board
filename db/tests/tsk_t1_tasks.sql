@@ -1,9 +1,10 @@
--- Task tracker: rights, tasks, checklist, comments, client tags, the inbox and the carry-over.
+-- Task tracker: rights, tasks, checklist, comments, client tags and the carry-over.
+-- The suggestions inbox was removed by 20261218_tsk_w3_2_archive_handover.sql; tsk_t2_archive.sql checks that.
 -- Invented fixtures only. Rolled back.
 begin;
 do $$
 declare
-  d jsonb; x jsonb; v_id uuid; v_b uuid; v_s uuid; v_item bigint; v_topic uuid; v_topic2 uuid; v_topic3 uuid; v_sug uuid; v_sug2 uuid; n int; ok boolean;
+  d jsonb; x jsonb; v_id uuid; v_b uuid; v_s uuid; v_item bigint; v_topic uuid; v_topic2 uuid; v_topic3 uuid; n int; ok boolean;
 begin
   insert into board_users(name, signin_hash, active, can_use_floor_tasks, can_use_backoffice_tasks, can_manage_tasks, can_view_sensitive, can_view_crm, can_view_email_suggestions) values
     ('Zz Boss',  'zz-hash-1', true,  true,  true,  true,  true,  true,  true),
@@ -20,7 +21,7 @@ begin
      and not has_table_privilege('anon', 'public.tsk_task_clients', 'select') and not has_table_privilege('authenticated', 'public.tsk_log', 'insert'), 'the tables are closed to the page';
   assert not has_function_privilege('anon', 'public.tsk_snapshot(text)', 'execute') and not has_function_privilege('authenticated', 'public.tsk_save(text,jsonb)', 'execute')
      and not has_function_privilege('anon', 'public.tsk_carry_over(text)', 'execute') and not has_function_privilege('anon', 'public.tsk_client_search(text,text)', 'execute')
-     and not has_function_privilege('authenticated', 'public.tsk_inbox_decide(text,uuid,boolean,smallint)', 'execute'), 'the functions are closed to the page';
+     and not has_function_privilege('authenticated', 'public.tsk_archive(text,uuid,boolean)', 'execute'), 'the functions are closed to the page';
 
   -- who may come in
   for x in select * from jsonb_array_elements('["Zz None", "Zz Gone", "Nobody"]'::jsonb) loop
@@ -31,7 +32,7 @@ begin
   assert (d->'me'->>'floor')::boolean and not (d->'me'->>'backoffice')::boolean and not (d->'me'->>'manage')::boolean and not (d->'me'->>'inbox')::boolean, 'a rep: floor only';
   assert (select string_agg(z->>'slug', ',') from jsonb_array_elements(d->'scopes') z) = 'operations,crm,brand,aftersales,sales', 'the floor scopes in order: ' || (d->'scopes')::text;
   d := tsk_snapshot('Zz Boss');
-  assert jsonb_array_length(d->'scopes') = 9 and (d->'me'->>'inbox')::boolean and (d->'me'->>'sensitive')::boolean, 'the boss: both ribbons, the inbox, sensitive';
+  assert jsonb_array_length(d->'scopes') = 9 and not (d->'me'->>'inbox')::boolean and (d->'me'->>'sensitive')::boolean, 'the boss: both ribbons, sensitive, and no inbox any more';
   assert (select count(*) from jsonb_array_elements(d->'people') z where z->>'name' like 'Zz %') = 5, 'people are the active logins with a ribbon';
   assert (tsk_snapshot('Zz Back')->'me'->>'sensitive') = 'false', 'sensitive follows the login';
 
@@ -135,44 +136,6 @@ begin
   -- an owner who does not use the tracker stays on the task, and the task can still be edited
   d := tsk_save('Zz Back', jsonb_build_object('task_id', (select task_id from tsk_tasks where source_topic_id = v_topic), 'status', 'waiting'));
   assert d->>'owner' = 'Zz Away' and d->>'status' = 'waiting' and (d->>'from_board')::boolean, 'a carried task keeps its outside owner';
-
-  -- the inbox: for whoever had it on the Board
-  update suggestions set state = 'dismissed' where state = 'pending';
-  insert into suggestions(kind, target_topic_id, note, next_step, source_meeting, source_date, state, channel) values ('update', v_topic, 'They replied', 'Answer them', 'Zz mail', date '2031-06-10', 'pending', 'email') returning id into v_sug;
-  insert into suggestions(kind, pillar_id, title, note, source_meeting, state, channel) values ('new', 1, 'Zz new idea', 'Worth a look', 'Zz call', 'pending', 'zoom') returning id into v_sug2;
-  begin perform tsk_inbox('Zz Rep'); ok := false; exception when others then ok := sqlerrm like '%no suggestions inbox%'; end; assert ok, 'no inbox for the floor';
-  d := tsk_inbox('Zz Back');
-  assert jsonb_array_length(d) = 2 and (tsk_snapshot('Zz Back')->>'inbox')::int = 2 and (tsk_snapshot('Zz Rep')->>'inbox')::int = 0, 'two waiting, counted for the inbox holder only';
-  x := (select z from jsonb_array_elements(d) z where (z->>'id')::uuid = v_sug);
-  assert x->>'task_title' = 'Zz topic live' and x->>'title' = 'Zz topic live' and x->>'scope_id' = '12', 'a suggestion about a carried topic names its task: ' || x::text;
-  d := tsk_inbox_decide('Zz Back', v_sug, true);
-  assert (d->>'left')::int = 1 and (select body from tsk_comments where task_id = (d->>'task_id')::uuid order by comment_id desc limit 1) = E'They replied\nNext step: Answer them\n(Zz mail, 10 Jun 2031)', 'accepted: a comment on the task';
-  d := tsk_inbox_decide('Zz Back', v_sug2, true);
-  assert (select t.title || '/' || t.scope_id || '/' || t.owner || '/' || t.notes from tsk_tasks t where t.task_id = (d->>'task_id')::uuid) = E'Zz new idea/11/Zz Back/Worth a look\n(Zz call)', 'accepted: a new backoffice task';
-  begin perform tsk_inbox_decide('Zz Back', v_sug2, false); ok := false; exception when others then ok := sqlerrm like '%already decided%'; end; assert ok, 'a suggestion is decided once';
-  assert (select state || '/' || decided_by from suggestions where id = v_sug2) = 'accepted/Zz Back', 'who decided is kept';
-  insert into suggestions(kind, pillar_id, title, note, source_meeting, state, channel) values ('new', 1, 'Zz drop', 'n', 'Zz mail', 'pending', 'email') returning id into v_sug;
-  d := tsk_inbox_decide('Zz Back', v_sug, false);
-  assert d->>'task_id' is null and (select state from suggestions where id = v_sug) = 'dismissed', 'dismissed: no task';
-
-  -- sensitive topics and the inbox (Zz Back has the inbox but not the sensitive right; Zz Boss has both)
-  insert into suggestions(kind, target_topic_id, note, source_meeting, state, channel) values ('update', v_topic2, 'Zz secret reply', 'Zz mail', 'pending', 'email') returning id into v_sug;
-  assert not exists (select 1 from jsonb_array_elements(tsk_inbox('Zz Back')) z where (z->>'id')::uuid = v_sug) and (tsk_snapshot('Zz Back')->>'inbox')::int = 0,
-    'a suggestion about a sensitive task is kept from an inbox without the sensitive right, and not counted';
-  begin perform tsk_inbox_decide('Zz Back', v_sug, true); ok := false; exception when others then ok := sqlerrm like '%suggestion was not found%'; end; assert ok, 'nor can it be decided there';
-  assert exists (select 1 from jsonb_array_elements(tsk_inbox('Zz Boss')) z where (z->>'id')::uuid = v_sug) and (tsk_snapshot('Zz Boss')->>'inbox')::int = 1, 'the sensitive right sees and counts it';
-  -- its task archived: accepting makes a new task, which must stay sensitive
-  update tsk_tasks set archived = true where source_topic_id = v_topic2;
-  d := tsk_inbox_decide('Zz Boss', v_sug, true);
-  assert (select sensitive from tsk_tasks where task_id = (d->>'task_id')::uuid) and (d->>'task_id')::uuid <> (select task_id from tsk_tasks where source_topic_id = v_topic2),
-    'a task made from a suggestion about a sensitive topic is sensitive';
-  assert (select count(*) from jsonb_array_elements(tsk_snapshot('Zz Back')->'tasks') z where (z->>'task_id')::uuid = (d->>'task_id')::uuid) = 0, 'and stays out of sight without the right';
-  -- a sensitive topic that was never carried (parked)
-  insert into topics(pillar_id, title, status, priority, sensitive, archived, created_by, first_raised_week) values (4, 'Zz parked secret', 'parked', 'medium', true, false, 'zz', date '2031-06-09') returning id into v_topic3;
-  insert into suggestions(kind, target_topic_id, note, source_meeting, state, channel) values ('update', v_topic3, 'Zz more', 'Zz mail', 'pending', 'email') returning id into v_sug;
-  assert not exists (select 1 from jsonb_array_elements(tsk_inbox('Zz Back')) z where (z->>'id')::uuid = v_sug), 'the same for a sensitive topic that never came over';
-  d := tsk_inbox_decide('Zz Boss', v_sug, true);
-  assert (select sensitive and title = 'Zz parked secret' from tsk_tasks where task_id = (d->>'task_id')::uuid), 'its new task is sensitive too';
 
   raise notice 'tsk_t1 ok';
 end $$;

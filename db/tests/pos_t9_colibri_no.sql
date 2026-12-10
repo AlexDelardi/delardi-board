@@ -6,6 +6,7 @@ alter sequence pos_training_no_seq restart;
 do $$
 declare
   res jsonb; r jsonb; p1 uuid; p2 uuid; p3 uuid; t1 uuid; t2 uuid; ok boolean; msg text; sale jsonb; n0 int;
+  d date := (now() at time zone 'Asia/Tashkent')::date;      -- the till's day (go-live is set in it); current_date is UTC, a day behind from 19:00 UTC
 begin
   insert into ops_stores(store_id, code, name) select 1, 'POS-STORE', 'POS store' where not exists (select 1 from ops_stores where store_id = 1);
   insert into crm_sales_reps(source_name, label) values ('T9 Source', 'T9 Rep');
@@ -57,8 +58,9 @@ begin
   assert (select display_no = 'K-1002' and receipt_text like '%Ticket K-1002 ·%' from ops_tickets where ticket_id = t2), 'Colibri number printed';
 
   -- the other tools show the same main number: Performance, the Stock piece page, "Who bought it" in the Catalogue
-  assert exists (select 1 from perf_tickets(current_date, current_date + 1, 1::smallint) x where x.ticket_id = t2 and x.ticket_no = 'K-1002'), 'Performance shows the Colibri number';
-  assert exists (select 1 from perf_tickets(current_date, current_date + 1, 1::smallint) x where x.ticket_id = t1 and x.ticket_no = 'D-000001'), 'Performance keeps the till number of a sale posted under it';
+  -- a day either side: the till dates a sale in Tashkent time (UTC+5), and current_date here is UTC
+  assert exists (select 1 from perf_tickets(current_date - 1, current_date + 2, 1::smallint) x where x.ticket_id = t2 and x.ticket_no = 'K-1002'), 'Performance shows the Colibri number';
+  assert exists (select 1 from perf_tickets(current_date - 1, current_date + 2, 1::smallint) x where x.ticket_id = t1 and x.ticket_no = 'D-000001'), 'Performance keeps the till number of a sale posted under it';
   assert stk_piece_detail(p2)::text like '%"ticket_no": "K-1002"%' and stk_piece_detail(p2)::text not like '%"ticket_no": "D-000002"%', 'Stock piece page: ' || stk_piece_detail(p2)::text;
   insert into crm_clients(client_id, record_type, name_colibri, name_confirmed) values ('DLD-9909', 'client', 'Zztest Nine', 'Zztest Nine');
   insert into crm_transactions(client_id, sold_at, brand, item, qty, gross_uzs, discount_pct, net_uzs, advisor, ticket_line_id, cat_model_id)
@@ -76,11 +78,11 @@ begin
   -- the Colibri export: the same receipts are compared, never written; an unknown one is refused as before
   n0 := (select count(*) from ops_tickets);
   r := ops_load_tickets(jsonb_build_object('tickets', jsonb_build_array(
-         jsonb_build_object('ticket_no', 'K-1001', 'sold_at', current_date::text, 'lines', jsonb_build_array(
+         jsonb_build_object('ticket_no', 'K-1001', 'sold_at', d::text, 'lines', jsonb_build_array(
            jsonb_build_object('line_no', 1, 'kind', 'sale', 'serial_raw', 't9.0001 ', 'brand_raw', 'T9 Brand', 'net', 10000000)), 'payments', '[]'::jsonb),
-         jsonb_build_object('ticket_no', 'K-1002', 'sold_at', current_date::text, 'lines', jsonb_build_array(
+         jsonb_build_object('ticket_no', 'K-1002', 'sold_at', d::text, 'lines', jsonb_build_array(
            jsonb_build_object('line_no', 1, 'kind', 'sale', 'serial_raw', 'T9.0003', 'brand_raw', 'T9 Brand', 'net', 19500000)), 'payments', '[]'::jsonb),
-         jsonb_build_object('ticket_no', 'K-1003', 'sold_at', current_date::text, 'lines', jsonb_build_array(
+         jsonb_build_object('ticket_no', 'K-1003', 'sold_at', d::text, 'lines', jsonb_build_array(
            jsonb_build_object('line_no', 1, 'kind', 'sale', 'serial_raw', 'T9.0003', 'brand_raw', 'T9 Brand', 'net', 5000000)), 'payments', '[]'::jsonb))), 'pos t9');
   assert r->'till_matched' = '["K-1001"]'::jsonb and r->'till_differs' = '["K-1002"]'::jsonb and r->'refused_after_go_live' = '["K-1003"]'::jsonb,
          'paired, differing, missing from the till: ' || r::text;
@@ -92,7 +94,7 @@ begin
   assert pos_ticket_list('{"q":"K-1002"}')->'rows'->0->>'colibri_check' = 'differs', 'the list shows the check';
   -- a corrected export clears the flag
   r := ops_load_tickets(jsonb_build_object('tickets', jsonb_build_array(
-         jsonb_build_object('ticket_no', 'K-1002', 'sold_at', current_date::text, 'lines', jsonb_build_array(
+         jsonb_build_object('ticket_no', 'K-1002', 'sold_at', d::text, 'lines', jsonb_build_array(
            jsonb_build_object('line_no', 1, 'kind', 'sale', 'serial_raw', 'T9.0002', 'brand_raw', 'T9 Brand', 'net', 19000000)), 'payments', '[]'::jsonb))), 'pos t9');
   assert (select colibri_check = 'matched' and colibri_note is null from ops_tickets where ticket_id = t2), 'agreement clears it';
 

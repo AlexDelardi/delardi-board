@@ -209,6 +209,14 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
   .kit-confirm .kit-dlg-actions { flex-direction: column-reverse; }
   .kit-confirm .kit-dlg-actions .btn { width: 100%; }
 }
+/* the confirm's pick list (choice): a native select under its label, full width; the confirming button is disabled until
+   a choice is made. Written out in full, as the buttons above, for the pages that take this part of the kit only. */
+.kit-choice { display: block; margin: 4px 0 12px; }
+.kit-choice-lbl { display: block; margin: 0 0 4px; color: #5B6478; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
+.kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #8FA8CC; border-radius: 0; font: 15px/1.5 var(--sans); }
+.kit-choice-sel:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
+.kit-confirm .kit-dlg-actions .btn:disabled, .kit-confirm .kit-dlg-actions .btn:disabled:hover { background: #EEF1F7; color: #5B6478; border-color: #D3DCE9; cursor: not-allowed; }
+.kit-confirm-note { padding: 0 0 8px; color: #5B6478; font: 13px/1.45 var(--sans); }
 .kit-changes { margin: 4px 0 8px; padding: 0; }
 .kit-change { padding: 8px 0; border-top: 1px solid #D3DCE9; }
 .kit-change:last-child { border-bottom: 1px solid #D3DCE9; }

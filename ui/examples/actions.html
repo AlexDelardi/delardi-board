@@ -193,6 +193,12 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
   .kit-confirm .kit-dlg-actions { flex-direction: column-reverse; }
   .kit-confirm .kit-dlg-actions .btn { width: 100%; }
 }
+.kit-choice { display: block; margin: 4px 0 12px; }
+.kit-choice-lbl { display: block; margin: 0 0 4px; color: #5B6478; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
+.kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #8FA8CC; border-radius: 0; font: 15px/1.5 var(--sans); }
+.kit-choice-sel:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
+.kit-confirm .kit-dlg-actions .btn:disabled, .kit-confirm .kit-dlg-actions .btn:disabled:hover { background: #EEF1F7; color: #5B6478; border-color: #D3DCE9; cursor: not-allowed; }
+.kit-confirm-note { padding: 0 0 8px; color: #5B6478; font: 13px/1.45 var(--sans); }
 .kit-changes { margin: 4px 0 8px; padding: 0; }
 .kit-change { padding: 8px 0; border-top: 1px solid #D3DCE9; }
 .kit-change:last-child { border-bottom: 1px solid #D3DCE9; }
@@ -670,7 +676,39 @@ function kitConfirm(opts) {
       line.textContent = String(p);
       body.appendChild(line);
     }
-    if (Array.isArray(o.changes) && o.changes.length) body.appendChild(kitChanges(o.changes));
+    const ch = o.choice && typeof o.choice === 'object' && Array.isArray(o.choice.options) ? o.choice : null;
+    let sel = null, note = null, list = null;
+    if (ch) {
+      const field = document.createElement('label');
+      field.className = 'kit-choice';
+      const lbl = document.createElement('span');
+      lbl.className = 'kit-choice-lbl';
+      lbl.textContent = ch.label === undefined || ch.label === null ? '' : String(ch.label);
+      sel = document.createElement('select');
+      sel.className = 'kit-choice-sel';
+      const opt = (value, text) => { const n = document.createElement('option'); n.value = value; n.textContent = text; return n; };
+      sel.appendChild(opt('', ch.placeholder || (ru ? 'Выберите…' : 'Choose…')));
+      for (const x of ch.options) {
+        if (!x || typeof x !== 'object' || x.value === undefined || x.value === null || String(x.value) === '') continue;
+        sel.appendChild(opt(String(x.value), x.label === undefined || x.label === null ? String(x.value) : String(x.label)));
+      }
+      sel.value = '';
+      if (ch.required !== false) sel.required = true;
+      field.appendChild(lbl);
+      field.appendChild(sel);
+      body.appendChild(field);
+    }
+    const rowsOf = v => (ch && typeof o.changes === 'function' ? o.changes(v) : o.changes);
+    const first = rowsOf('');
+    if (ch && typeof o.changes === 'function') { list = kitChanges(first); body.appendChild(list); }
+    else if (Array.isArray(first) && first.length) body.appendChild(kitChanges(first));
+    if (ch && typeof ch.onChange === 'function') {
+      note = document.createElement('p');
+      note.className = 'kit-calm kit-confirm-note';
+      note.setAttribute('role', 'status');
+      note.hidden = true;
+      body.appendChild(note);
+    }
     const me = { d: null };
     let yes = false;
     const opened = performance.now();
@@ -682,7 +720,8 @@ function kitConfirm(opts) {
       ],
       onClose: reason => {
         if (kitConfirmCur === me) kitConfirmCur = null;
-        resolve(yes && reason === 'action');
+        const ok = yes && reason === 'action';
+        resolve(ok && sel ? (sel.value === '' ? true : sel.value) : ok);
       }
     });
     kitConfirmCur = me;
@@ -691,6 +730,32 @@ function kitConfirm(opts) {
     btns[0].setAttribute('data-kit-cancel', '');
     okBtn.setAttribute('data-kit-ok', '');
     wrap.querySelector('.kit-dlg').classList.add('kit-confirm');
+    if (sel) {
+      const need = ch.required !== false;
+      let asked = 0;
+      const say = (n, text) => {
+        if (n !== asked || !note) return;
+        const t = text === undefined || text === null ? '' : String(text);
+        note.textContent = t;
+        note.hidden = t === '';
+      };
+      okBtn.disabled = need;
+      sel.addEventListener('change', () => {
+        const v = sel.value, n = ++asked;
+        okBtn.disabled = need && v === '';
+        if (list) { const next = kitChanges(rowsOf(v)); list.replaceWith(next); list = next; }
+        if (!note) return;
+        say(n, '');
+        let r;
+        try { r = ch.onChange(v); } catch (err) { console.error('kitConfirm: onChange failed', err); return; }
+        if (r && typeof r.then === 'function') {
+          okBtn.disabled = true;
+          const done = t => { if (n !== asked) return; say(n, t); okBtn.disabled = need && sel.value === ''; };
+          r.then(done, () => done(''));
+        } else say(n, r);
+      });
+      sel.focus();
+    }
     wrap.addEventListener('click', e => {
       if (performance.now() - opened >= KIT_CONFIRM_GUARD_MS) return;
       const t = e.target;
@@ -1400,6 +1465,9 @@ function kitShellNews(lang) {
       dangerTitle: 'Delete receipt 1042?', dangerBody: 'The sale is taken back.', dangerOk: 'Delete receipt',
       items: 'Items', total: 'Total', stock: 'Back to stock', pieces: '3 pieces',
       doubleTitle: 'Send the order to Zz Supplier?', doubleBody: 'Zz Supplier receives it by email.', doubleOk: 'Send',
+      choice: 'Close the Zz project', choiceTitle: 'Close the Zz project?', choiceBody: 'Its 4 open briefs need someone.', choiceOk: 'Close the project',
+      choiceLbl: 'Who takes the open briefs?', choiceNone: 'Leave them with nobody', briefs: 'Open briefs (4)', project: 'Project', open: 'open', closed: 'closed',
+      nobody: 'nobody', choiceNote: 'Zz Boris is away this week.',
       list: 'List', archive: 'Archive', swlink: 'Zz board', person: 'Zz Example Person',
       undoHead: 'Undo', archiveOne: 'Archive the first brief', archiveFail: 'Archive (the undo fails)', markDone: 'Mark the first brief done',
       archived: 'archived.', marked: 'marked done.', failMsg: 'Zz server said no.',
@@ -1412,13 +1480,16 @@ function kitShellNews(lang) {
       dangerTitle: 'Удалить чек 1042?', dangerBody: 'Продажа отменяется.', dangerOk: 'Удалить чек',
       items: 'Позиции', total: 'Сумма', stock: 'Вернётся на склад', pieces: '3 шт.',
       doubleTitle: 'Отправить заказ Zz Supplier?', doubleBody: 'Zz Supplier получит его по почте.', doubleOk: 'Отправить',
+      choice: 'Закрыть проект Zz', choiceTitle: 'Закрыть проект Zz?', choiceBody: 'Его 4 открытым брифам нужен ответственный.', choiceOk: 'Закрыть проект',
+      choiceLbl: 'Кому передать открытые брифы?', choiceNone: 'Оставить без ответственного', briefs: 'Открытые брифы (4)', project: 'Проект', open: 'открыт', closed: 'закрыт',
+      nobody: 'без ответственного', choiceNote: 'Zz Boris на этой неделе отсутствует.',
       list: 'Список', archive: 'Архив', swlink: 'Zz доска', person: 'Zz Пример Сотрудника',
       undoHead: 'Отмена действия', archiveOne: 'Отправить первый бриф в архив', archiveFail: 'В архив (отмена не удастся)', markDone: 'Отметить первый бриф выполненным',
       archived: 'отправлен в архив.', marked: 'отмечен выполненным.', failMsg: 'Zz сервер отказал.',
       sheet: 'Zz заметка', note: 'Заметка', save: 'Сохранить', close: 'Закрыть', reopen: 'Открыть заметку', savedAs: 'Сохранено', nothing: 'ничего', urgent: 'Срочно',
       bottom: 'Zz нижняя панель страницы', bottomBtn: 'Итого' }
   };
-  const D = window.demo = { results: [], renders: 0, render: render, ask: ask, rows: [], acts: 0, reverses: [], leaves: [], leave: true, locks: 0, saves: 0, closes: 0, backLeaves: 0 };
+  const D = window.demo = { results: [], renders: 0, render: render, ask: ask, rows: [], acts: 0, reverses: [], leaves: [], leave: true, locks: 0, choices: [], saves: 0, closes: 0, backLeaves: 0 };
   for (let i = 1; i <= 12; i++) D.rows.push('Zz brief ' + i);
   const note = document.getElementById('note');
 
@@ -1428,6 +1499,16 @@ function kitShellNews(lang) {
     if (name === 'danger') {
       p = kitConfirm({ title: t.dangerTitle, body: t.dangerBody, danger: true, ok: t.dangerOk, lang: lang,
         changes: [{ label: t.items, was: '3', becomes: '0' }, { label: t.total, was: '1 250 000 UZS', becomes: '0 UZS' }, { label: t.stock, becomes: t.pieces }] });
+    } else if (name === 'choice') {
+      const who = { anna: 'Zz Anna', boris: 'Zz Boris' };
+      p = kitConfirm({ title: t.choiceTitle, body: t.choiceBody, ok: t.choiceOk, lang: lang,
+        choice: { label: t.choiceLbl, options: [{ value: 'anna', label: who.anna }, { value: 'boris', label: who.boris }, { value: 'none', label: t.choiceNone }],
+          onChange: function (v) { D.choices.push(v); return v === 'boris' ? new Promise(function (r) { setTimeout(function () { r(t.choiceNote); }, 30); }) : ''; } },
+        changes: function (v) {
+          const rows = [{ label: t.project, was: t.open, becomes: t.closed }];
+          if (v) rows.push({ label: t.briefs, was: 'Zz Carl', becomes: who[v] || t.nobody });
+          return rows;
+        } });
     } else if (name === 'double') {
       p = kitConfirm({ title: t.doubleTitle, body: t.doubleBody, ok: t.doubleOk, lang: lang });
     } else {
@@ -1497,6 +1578,7 @@ function kitShellNews(lang) {
     row.appendChild(button('open-plain', t.plain, 'btn primary', function () { ask('plain'); }));
     row.appendChild(button('open-danger', t.danger, 'btn', function () { ask('danger'); }));
     row.appendChild(button('open-double', t.double, 'btn', function () { ask('double'); }));
+    row.appendChild(button('open-choice', t.choice, 'btn', function () { ask('choice'); }));
     row.appendChild(button('refresh', t.refresh, 'btn quiet', function () { setTimeout(render, 1000); }));
     const ans = document.createElement('p');
     ans.className = 'small';
@@ -1535,7 +1617,7 @@ function kitShellNews(lang) {
   kitUnsavedBack({ lang: function () { return S.lang; }, onLeave: function () { note.value = S.saved; S.urgent = S.savedUrgent; drawSheet(); D.backLeaves++; } });
   window.addEventListener('hashchange', function () { note.value = S.saved; S.urgent = S.savedUrgent; render(); });
   render();
-  if (['plain', 'danger', 'double'].indexOf(q.get('open')) >= 0) ask(q.get('open'));
+  if (['plain', 'danger', 'double', 'choice'].indexOf(q.get('open')) >= 0) ask(q.get('open'));
 })();
 
 </script>

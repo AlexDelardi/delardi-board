@@ -1,6 +1,6 @@
 /* ===========================================================================
    Delardi task tracker — the page. Two ribbons (Shop floor, Backoffice), each
-   with its scopes; My tasks, Team, Done, and for whoever has it the Inbox.
+   with its scopes; My tasks, Team, Done, and for a manager the Archive.
    The page talks to tasks-api only; who may do what is decided there and in
    the database, and what it refuses is shown as it is said.
    Nothing is kept once the page is locked: tasks are dropped, and the home page's sign-in takes over.
@@ -29,7 +29,7 @@ const RU = {
   "Loading the tasks…": "Загружаю задачи…",
   // ribbons, tabs
   "Shop floor": "Бутик", "Backoffice": "Бэк-офис", "Ribbon": "Раздел",
-  "My tasks": "Мои задачи", "Team": "Команда", "Done": "Готово", "Inbox": "Входящие",
+  "My tasks": "Мои задачи", "Team": "Команда", "Done": "Готово",
   "New task": "Новая задача",
   // groups
   "Overdue": "Просрочено", "Today": "Сегодня", "This week": "На этой неделе", "Later": "Позже", "No date": "Без срока",
@@ -68,7 +68,7 @@ const RU = {
   "Only a manager can give a task to someone else.": "Передать задачу другому может только руководитель.",
   "Only a manager can archive a task.": "Убрать задачу в архив может только руководитель.",
   "That task was not found.": "Задача не найдена.",
-  "This task is archived. Restore it to change it.": "Задача в архиве. Верните её, чтобы изменить.",
+  "This task is archived. Restore it to change it.": "Задача в архиве. Верните её, чтобы изменить.", "This task is archived.": "Задача в архиве.",
   "Tagging a client needs CRM access.": "Чтобы прикрепить клиента, нужен доступ к CRM.",
   "That person does not use this part of the tracker.": "Этот человек не работает с этим разделом.",
   "Write the comment first.": "Сначала напишите комментарий.",
@@ -79,15 +79,15 @@ const RU = {
   "{done} of {all}": "{done} из {all}",
   "due {d}": "срок {d}", "today": "сегодня", "tomorrow": "завтра", "yesterday": "вчера",
   "done {d}": "готово {d}",
-  // inbox
-  "Suggestions drafted from emails and calls. Accept one to make it a task, or dismiss it.": "Предложения из писем и звонков. Примите, чтобы сделать задачей, или отклоните.",
-  "The inbox is empty.": "Входящие пусты.",
-  "Loading the inbox…": "Загружаю входящие…",
-  "Adds a comment to: {t}": "Добавит комментарий к задаче: {t}",
-  "Next step": "Следующий шаг", "From": "Источник",
-  "Make it a task": "Сделать задачей", "Add as a comment": "Добавить комментарием", "Dismiss": "Отклонить",
-  "Added as a task.": "Добавлено задачей.", "Added as a comment.": "Добавлено комментарием.", "Dismissed.": "Отклонено.",
-  "email": "письмо", "call": "звонок",
+  // the archive (the section's name is a noun, the button's a verb: see trc)
+  "Archive | section": "Архив",
+  "Loading the archive…": "Загружаю архив…",
+  "Nothing is archived.": "В архиве пусто.",
+  "Showing the latest {n} of {total}.": "Показаны последние {n} из {total}.",
+  "Archived by {who}, {when}": "Отправлено в архив: {who}, {when}", "Archived": "В архиве",
+  "Unassigned": "Без ответственного",
+  "Restore": "Вернуть", "Restored.": "Задача возвращена.",
+  "Only a manager can see the archive.": "Архив виден только руководителю.",
   // history words
   "created": "создано", "changed": "изменено", "archived": "в архив", "restored": "возвращено", "carried_over": "перенесено с доски", "suggestion_accepted": "принято предложение",
 };
@@ -107,6 +107,12 @@ function tr(s, vars) {
   let out = (LANG === "ru" && Object.prototype.hasOwnProperty.call(RU, s)) ? RU[s] : s;
   if (vars) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
   return out;
+}
+// The same English word with two Russian ones: "Archive" the button (a verb) and "Archive" the section (a noun).
+// The table holds the second under "word | context"; English shows the word alone.
+function trc(s, ctx) {
+  const k = s + " | " + ctx;
+  return LANG === "ru" && Object.prototype.hasOwnProperty.call(RU, k) ? RU[k] : tr(s);
 }
 function pl(n, key) {
   const f = PL[key][LANG];
@@ -130,11 +136,11 @@ function setLang(l) {
 const S = {
   token: null, name: null, expires_at: null,
   locked: true,
-  doc: null, err: null,              // the snapshot: me, scopes, people, tasks, inbox
+  doc: null, err: null,              // the snapshot: me, scopes, people, tasks
   ribbon: null,                      // "floor" or "backoffice"
   filters: { owner: "", status: "open", high: false, q: "" },   // the Team screen's
   panel: null,                       // { task (as loaded, or null for a new one), form, busy, err, dirty, found, searching }
-  inbox: null,                       // { list, err } once asked for
+  archive: null,                     // { list, total, err } once asked for (managers only); archived tasks are not in the snapshot
 };
 
 /* ----------------------------------------------------------------- helpers */
@@ -283,7 +289,6 @@ function setRibbon(r) {
   if (!ribbons().includes(r) || r === S.ribbon) return;
   S.ribbon = r; sstore(RIBBON_KEY, r);
   S.filters.owner = "";
-  if (route().name === "inbox" && r !== "backoffice") location.hash = "#/my";
   renderAll();
 }
 // A task as the server now has it goes back into the snapshot (or leaves it, when archived).
@@ -450,50 +455,111 @@ function pending(sec) {
   return false;
 }
 
-/* ------------------------------------------------------------------- inbox */
-async function loadInbox() {
-  S.inbox = { list: null, err: null };
-  const st = S.inbox;
-  try { const r = await api("inbox"); if (S.inbox === st) st.list = r.suggestions || []; }
-  catch (e) { if (S.inbox === st) st.err = e.message; }
-  if (!S.locked && route().name === "inbox") renderAll();
+/* ----------------------------------------------------------------- archive
+   Managers only. Archived tasks are not in the snapshot: the list is asked for each time the section is opened, both
+   ribbons in one list, the newest archive first (at most 200, with the total). Restore needs no confirm: it loses
+   nothing, and Archive puts the task straight back. */
+const restoring = new Set();          // task ids with a Restore on its way: a second tap does nothing
+// Tasks restored here, with when each restore landed. A list asked for before that moment may still hold the task (the
+// answers can come back in either order), so it is left out of such a list; a list asked for later is believed.
+const restored = new Map();
+let archiveAsk = 0;                    // the latest request for the list: an older answer is dropped
+// quiet: the list on the screen stays while a fresh one is fetched (after a restore from a list longer than what is shown).
+async function loadArchive(quiet) {
+  const ask = ++archiveAsk, started = performance.now();
+  if (!quiet || !S.archive) S.archive = { list: null, total: 0, err: null };
+  const st = S.archive;
+  try {
+    const r = await api("archived");
+    if (S.archive !== st || ask !== archiveAsk) return;
+    const all = r.tasks || [], list = all.filter((t) => !(restored.get(t.task_id) > started));
+    for (const [id, at] of restored) if (at <= started) restored.delete(id);
+    st.list = list; st.total = Math.max((Number(r.total) || 0) - (all.length - list.length), list.length); st.err = null;
+  } catch (e) {
+    if (S.archive !== st || ask !== archiveAsk) return;
+    if (!quiet || !st.list) st.err = e.message;          // a quiet refetch that fails leaves the list as it is
+    else return;
+  }
+  if (S.locked || route().name !== "archive") return;
+  // A quiet refetch redraws under the reader: focus goes back to the same button of the same row (or the heading).
+  const a = quiet ? document.activeElement : null, row = a && a.closest ? a.closest("#archive-list .task") : null;
+  const sel = row ? `#archive-list .task[data-id="${row.getAttribute("data-id")}"] ${a.classList.contains("restore") ? ".restore" : ".task-open"}` : (a && a.matches && a.matches("#screen-archive h1.title") ? "#screen-archive h1.title" : null);
+  renderAll();
+  const n = sel ? $(sel) : null;
+  if (n) n.focus();
 }
-function renderInbox(main) {
-  const sec = el("section", { class: "screen", id: "screen-inbox" }, screenHead(tr("Inbox"), null));
+// After a row has left the list: the Restore of the row now in its place, else of the last row, else the heading.
+function focusArchive(i) {
+  const btns = document.querySelectorAll("#screen-archive .restore");
+  const n = btns[Math.min(i, btns.length - 1)] || $("#screen-archive h1.title");
+  if (n) n.focus();
+}
+async function restoreTask(id, btn) {
+  if (restoring.has(id)) return;
+  restoring.add(id);
+  if (btn) btn.disabled = true;
+  let r = null, failed = null;
+  try { r = await api("archive", { task_id: id, on: false }); }
+  catch (e) { failed = e; }
+  restoring.delete(id);
+  if (S.locked) return;
+  if (failed) {
+    toast(failed.message, true);
+    if (btn && btn.isConnected) { btn.disabled = false; btn.focus(); }
+    else if (route().name === "archive") renderAll();
+    return;
+  }
+  restored.set(id, performance.now());
+  // Back in the live lists, unless it is a task finished more than 60 days ago: the lists would not hold it either.
+  if (!(r.status === "done" && r.done_at && Date.now() - new Date(r.done_at).getTime() > 60 * 86400000)) putTask(r);
+  const st = S.archive, i = st && st.list ? st.list.findIndex((x) => x.task_id === id) : -1;
+  const more = !!(st && st.list && st.total > st.list.length);          // the archive holds more than is shown
+  if (i >= 0) { st.list.splice(i, 1); st.total = Math.max(st.total - 1, st.list.length); }
+  toast(tr("Restored."));
+  if (S.panel && (S.panel.id === id || (S.panel.task && S.panel.task.task_id === id))) { S.panel = null; const w = $("#task-panel"); if (w) w.remove(); }
+  renderAll();
+  if (route().name === "archive") {
+    focusArchive(Math.max(i, 0));
+    if (more) loadArchive(true);                   // a hidden task takes the freed place, and the line says what is true
+  } else if (!S.panel) {
+    // Restored from the panel over a live list: focus to the task's row there, else to the section's heading.
+    let n = null;
+    for (const li of document.querySelectorAll("main .task")) if (li.getAttribute("data-id") === id) { n = li.querySelector(".task-open"); break; }
+    if (!n) { n = $("main h1.title"); if (n) n.setAttribute("tabindex", "-1"); }
+    if (n) n.focus();
+  }
+}
+function archiveRow(t) {
+  const owner = t.owner || tr("Unassigned"), dated = !!(t.archived_by && t.archived_at);
+  // The date keeps to one line ("9 Dec 2026" never breaks after the 9): the words around it are the translation's.
+  const parts = dated ? tr("Archived by {who}, {when}", { who: t.archived_by, when: "\u0001" }).split("\u0001") : [tr("Archived")];
+  const when = dated ? fmtDate(t.archived_at) : "";
+  const meta = [
+    el("span", { class: "tag line", text: tr(RIBBON_NAME[t.ribbon] || "") + " · " + scopeName(t.scope_id) }),
+    t.sensitive ? el("span", { class: "tag alert", text: tr("Sensitive") }) : null,
+    el("span", { class: "meta-bit who", text: owner }),
+    dated ? el("span", { class: "meta-bit arch" }, parts[0], el("span", { class: "when", text: when }), parts[1] || "") : el("span", { class: "meta-bit arch", text: parts[0] }),
+  ];
+  const open = el("button", { type: "button", class: "task-open", "aria-label": [t.title, owner, parts.join(when)].join(", "), onclick: () => openTask(t.task_id) },
+    el("span", { class: "item task-title", text: t.title }),
+    el("span", { class: "task-meta" }, meta));
+  const restore = el("button", { type: "button", class: "btn quick restore", "data-id": t.task_id, "aria-label": tr("Restore") + ": " + t.title, disabled: restoring.has(t.task_id) ? true : null,
+    onclick: (ev) => { ev.stopPropagation(); restoreTask(t.task_id, ev.currentTarget); }, text: tr("Restore") });
+  return el("li", { class: "task is-archived", "data-id": t.task_id }, open, restore);
+}
+function renderArchive(main) {
+  const sec = el("section", { class: "screen", id: "screen-archive" }, screenHead(trc("Archive", "section"), null));
+  sec.querySelector("h1.title").setAttribute("tabindex", "-1");
   main.append(sec);
   if (pending(sec)) return;
-  if (!me().inbox) { location.hash = "#/my"; return; }
-  sec.append(el("p", { class: "small", text: tr("Suggestions drafted from emails and calls. Accept one to make it a task, or dismiss it.") }));
-  if (!S.inbox) { loadInbox(); }
-  const st = S.inbox;
-  if (st.err) { sec.append(el("p", { class: "notice", role: "alert" }, st.err + " ", el("button", { type: "button", class: "btn", onclick: () => { S.inbox = null; renderAll(); }, text: tr("Try again") }))); return; }
-  if (!st.list) { sec.append(el("p", { class: "small", role: "status", text: tr("Loading the inbox…") })); return; }
-  if (!st.list.length) { sec.append(el("p", { class: "notice", id: "inbox-empty", text: tr("The inbox is empty.") })); return; }
-  const back = scopesOf("backoffice");
-  sec.append(el("ul", { class: "sugs" }, st.list.map((g) => {
-    const scope = el("select", { "aria-label": tr("Scope") }, back.map((s) => el("option", { value: String(s.scope_id), selected: s.scope_id === g.scope_id ? true : null, text: LANG === "ru" ? s.name_ru : s.name_en })));
-    const decide = async (accept, btn) => {
-      btn.disabled = true;
-      try {
-        const r = await api("inbox_decide", { suggestion_id: g.id, accept, scope_id: accept && !g.task_id ? Number(scope.value) : null });
-        st.list = st.list.filter((x) => x.id !== g.id);
-        if (S.doc) S.doc.inbox = r.left;
-        toast(tr(!accept ? "Dismissed." : g.task_id ? "Added as a comment." : "Added as a task."));
-        if (accept) { loadSeq++; try { S.doc = Object.assign(await api("snapshot"), {}); } catch (e) { /* the list is refreshed on the next load */ } }
-      } catch (e) { toast(e.message, true); btn.disabled = false; }
-      if (!S.locked) renderAll();
-    };
-    return el("li", { class: "sug", "data-id": g.id },
-      el("div", { class: "item", text: g.title || "" }),
-      g.note ? el("p", { class: "sug-note", text: g.note }) : null,
-      g.next_step ? el("p", { class: "small" }, el("b", { text: tr("Next step") + ": " }), g.next_step) : null,
-      el("p", { class: "small" }, tr("From") + ": " + [g.channel === "zoom" ? tr("call") : tr("email"), g.source, g.source_date ? fmtDate(g.source_date) : null].filter(Boolean).join(" · ")),
-      g.task_id ? el("p", { class: "small sug-target", text: tr("Adds a comment to: {t}", { t: g.task_title }) }) : null,
-      el("div", { class: "sug-act" },
-        g.task_id ? null : el("label", { class: "filter" }, el("span", { class: "lbl", text: tr("Scope") }), scope),
-        el("button", { type: "button", class: "btn primary accept", onclick: (e) => decide(true, e.currentTarget), text: tr(g.task_id ? "Add as a comment" : "Make it a task") }),
-        el("button", { type: "button", class: "btn dismiss", onclick: (e) => decide(false, e.currentTarget), text: tr("Dismiss") })));
-  })));
+  if (!me().manage) { location.replace("#/my"); return; }          // the address typed by hand: back to My tasks
+  if (!S.archive) loadArchive();
+  const st = S.archive;
+  if (st.err) { sec.append(el("p", { class: "notice", role: "alert", id: "archive-err" }, st.err + " ", el("button", { type: "button", class: "btn", onclick: () => { S.archive = null; renderAll(); }, text: tr("Try again") }))); return; }
+  if (!st.list) { sec.append(el("p", { class: "small", role: "status", id: "archive-loading", text: tr("Loading the archive…") })); return; }
+  if (!st.list.length) { sec.append(el("p", { class: "notice", id: "archive-empty", text: tr("Nothing is archived.") })); return; }
+  if (st.total > st.list.length) sec.append(el("p", { class: "small", id: "archive-cap", text: tr("Showing the latest {n} of {total}.", { n: st.list.length, total: st.total }) }));
+  sec.append(el("ul", { class: "tasks", id: "archive-list" }, st.list.map(archiveRow)));
 }
 
 /* -------------------------------------------------------------- task panel
@@ -548,6 +614,7 @@ function renderPanel() {
   const p = S.panel;
   if (!p || S.locked) return;
   const t = p.task, f = p.form, isNew = !t && !p.id;
+  const ro = !!(t && t.archived);                  // an archived task is read, not changed: Restore first
   const ribbon = t ? t.ribbon : S.ribbon;
   const body = el("section", { class: "panel", role: "dialog", "aria-modal": "true", "aria-label": isNew ? tr("New task") : (t ? t.title : tr("Tasks")) });
   const wrap = el("div", { class: "panel-wrap", id: "task-panel" }, el("div", { class: "panel-scrim", onclick: () => closePanel() }), body);
@@ -590,14 +657,14 @@ function renderPanel() {
         } else touch();
       } });
     return el("li", { class: "step" + (c.done ? " ticked" : "") }, el("label", { class: "step-l" }, box, el("span", { text: c.body })),
-      el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { f.checklist.splice(i, 1); touch(); renderPanel(); }, text: "×" }));
+      ro ? null : el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { f.checklist.splice(i, 1); touch(); renderPanel(); }, text: "×" }));
   };
   const stepIn = el("input", { type: "text", id: "t-step", maxlength: "300", placeholder: tr("Add a step"), "aria-label": tr("Add a step") });
   const addStep = () => { const v = stepIn.value.trim(); if (!v) return; f.checklist.push({ item_id: null, body: v, done: false }); touch(); renderPanel(); const n = $("#t-step"); if (n) n.focus(); };
   stepIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addStep(); } });
   const checklist = el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }),
     f.checklist.length ? el("ul", { class: "steps" }, f.checklist.map(stepRow)) : null,
-    el("div", { class: "add-row" }, stepIn, el("button", { type: "button", class: "btn", id: "t-step-add", onclick: addStep, text: tr("Add") })));
+    ro ? null : el("div", { class: "add-row" }, stepIn, el("button", { type: "button", class: "btn", id: "t-step-add", onclick: addStep, text: tr("Add") })));
 
   // clients: names and the search only with CRM access
   let clients;
@@ -626,8 +693,8 @@ function renderPanel() {
     clients = el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
       f.clients.length ? el("ul", { class: "chips" }, f.clients.map((c, i) => el("li", { class: "chip" },
         c.client_id ? el("a", { href: "../crm/#" + encodeURIComponent(c.client_id), title: tr("Open the client's card"), text: c.name || c.client_id }) : el("span", { text: tr("Client attached") }),
-        el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { f.clients.splice(i, 1); touch(); renderPanel(); }, text: "×" })))) : null,
-      find, res);
+        ro ? null : el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { f.clients.splice(i, 1); touch(); renderPanel(); }, text: "×" })))) : null,
+      ro ? null : find, ro ? null : res);
     drawFound();
   } else {
     const n = f.clients.length;
@@ -640,7 +707,7 @@ function renderPanel() {
   const err = el("p", { class: "form-err", role: "alert", id: "panel-err", hidden: p.err ? null : true, text: p.err || "" });
   const save = el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: p.busy || (!isNew && !p.dirty) ? true : null, text: p.busy ? tr("Saving…") : tr(isNew ? "Add the task" : "Save changes") });
   const archive = t && me().manage ? el("button", { type: "button", class: "btn quiet", id: "panel-archive", onclick: archiveTask, text: tr("Archive") }) : null;
-  const form = el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } },
+  const fields = [
     field(tr("Title"), title),
     el("div", { class: "two" }, field(tr("Scope"), scope), field(tr("Owner"), owner)),
     el("div", { class: "two" }, field(tr("Due"), due), field(tr("With"), helper)),
@@ -650,9 +717,14 @@ function renderPanel() {
     checklist,
     clients,
     el("div", { class: "field" }, el("label", { class: "lbl", for: "t-piece", text: tr("Piece") }), piece, pieceLink),
-    sensitive,
-    err,
-    el("div", { class: "form-foot" }, save, archive));
+    sensitive];
+  // Archived: the same fields inside a disabled group, nothing to save, and Restore above them.
+  const form = ro
+    ? el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => e.preventDefault() }, el("fieldset", { class: "ro", disabled: true }, fields))
+    : el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } }, fields, err, el("div", { class: "form-foot" }, save, archive));
+  // Restore is a manager's: anyone else (an archived task opened from a list not yet refreshed) just reads that it is archived.
+  if (ro) body.append(el("div", { class: "notice archived-note", id: "panel-archived" }, el("span", { text: tr(me().manage ? "This task is archived. Restore it to change it." : "This task is archived.") }),
+    me().manage ? el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(t.task_id) ? true : null, onclick: (e) => restoreTask(t.task_id, e.currentTarget), text: tr("Restore") }) : null));
   body.append(form);
 
   if (t) {
@@ -668,7 +740,7 @@ function renderPanel() {
     body.append(el("div", { class: "comments", id: "t-comments" }, el("h3", { class: "lbl", text: tr("Comments") }),
       (t.comment_list || []).length ? el("ul", { class: "comment-list" }, t.comment_list.map((c) => el("li", { class: "comment" },
         el("div", { class: "small" }, el("b", { text: c.author }), " · " + fmtDate(c.at) + ", " + fmtTime(c.at)), el("p", { text: c.body })))) : el("p", { class: "small", text: tr("No comments yet.") }),
-      el("div", { class: "add-row top" }, cIn, send)));
+      ro ? null : el("div", { class: "add-row top" }, cIn, send)));
     body.append(el("details", { class: "history", id: "t-history" }, el("summary", { text: tr("History") }),
       el("p", { class: "small", text: tr("Added by {who}, {when}", { who: t.created_by, when: fmtDate(t.created_at) }) }),
       el("ul", {}, (t.history || []).map((h) => el("li", { class: "small", text: fmtDate(h.at) + ", " + fmtTime(h.at) + " · " + h.actor + " · " + tr(h.action)
@@ -707,18 +779,19 @@ async function archiveTask() {
   const p = S.panel;
   if (!p || !p.task) return;
   if (!(await kitConfirm({ title: tr("Archive this task?"), body: tr("It leaves every list. It is kept, and a manager can restore it."), ok: tr("Archive"), lang: LANG }))) return;
-  try { putTask(await api("archive", { task_id: p.task.task_id, on: true })); toast(tr("Archived.")); closePanel(true); }
+  try { const r = await api("archive", { task_id: p.task.task_id, on: true }); restored.delete(r.task_id); putTask(r); toast(tr("Archived.")); closePanel(true); }
   catch (e) { toast(e.message, true); }
 }
 
 /* ------------------------------------------------------------------ routes
-   #/my (default)  #/team  #/done  #/inbox */
-const ROUTES = { my: renderMy, team: renderTeam, done: renderDone, inbox: renderInbox };
+   #/my (default)  #/team  #/done  #/archive (managers) */
+const ROUTES = { my: renderMy, team: renderTeam, done: renderDone, archive: renderArchive };
 function route() {
   const m = /^#\/([a-z]+)/.exec(location.hash || "");
   return { name: m && ROUTES[m[1]] ? m[1] : "my" };
 }
-window.addEventListener("hashchange", () => { if (!S.locked) renderAll(); });
+// The archive is asked for afresh each time its section is opened.
+window.addEventListener("hashchange", () => { if (route().name === "archive") S.archive = null; if (!S.locked) renderAll(); });
 
 /* ------------------------------------------------------------------ header */
 // The kit's top bar and menu (ui/shell.js kitHeader); the tabs sit under it, and the menu repeats them as this tool's
@@ -744,10 +817,10 @@ function tabGo(e) {
 function renderHeader() {
   const r = route().name, phone = isPhone();
   const mineOpen = S.doc ? tasksHere().filter((t) => t.status !== "done" && (t.owner === S.name || t.helper === S.name)).length : 0;
-  const tabs = [["my", "My tasks", mineOpen, true], ["team", "Team", 0, true], ["done", "Done", 0, true],
-    ["inbox", "Inbox", S.doc ? S.doc.inbox : 0, me().inbox && S.ribbon === "backoffice"]]
-    .filter((t) => t[3]).map(([name, label, n]) => ({ name, href: "#/" + name, label: tr(label), count: n, current: r === name }));
-  const sw = ribbonSwitch();
+  const tabs = [["my", tr("My tasks"), mineOpen, true], ["team", tr("Team"), 0, true], ["done", tr("Done"), 0, true],
+    ["archive", trc("Archive", "section"), 0, !!me().manage]]
+    .filter((t) => t[3]).map(([name, label, n]) => ({ name, href: "#/" + name, label, count: n, current: r === name }));
+  const sw = r === "archive" ? null : ribbonSwitch();   // the archive is one list for both ribbons
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
     tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo }, t.label, t.count ? el("span", { class: "count", text: String(t.count) }) : null)),
     phone ? null : [el("span", { class: "kit-spacer" }), sw]);
@@ -773,10 +846,10 @@ function lockDown() {
   sstore(ACTIVE_KEY, null);
   S.locked = true;
   loadSeq++;
-  S.doc = null; S.err = null; S.panel = null; S.inbox = null;
+  S.doc = null; S.err = null; S.panel = null; S.archive = null; restored.clear();
   S.filters = { owner: "", status: "open", high: false, q: "" };
   kitMenuClose();
-  document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
+  document.querySelectorAll(".panel-wrap").forEach((n) => n.remove());
   $("#app").innerHTML = "";
   renderGate();
 }
