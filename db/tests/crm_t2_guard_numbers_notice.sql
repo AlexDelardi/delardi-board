@@ -74,6 +74,13 @@ begin
   insert into crm_clients(client_id, record_type, name_colibri) values ('PRS-346', 'prospect', 'Zz Taken'), ('PRS-0347', 'prospect', 'Zz Taken Padded');
   v_id := crm_client_add('{"name": "Zz Number Three", "force": true}', 'Zz Tester');
   assert v_id = 'PRS-348', format('taken numbers are skipped: %s', v_id);
+  -- a lead from a Telegram load draws from the same sequence: a lead and a hand add get distinct, consecutive numbers
+  res := crm_telegram_load('[{"tg": "zz-tg-1", "link": "lead", "name": "Zz Tg Lead", "asof": "2030-05-01"}]', 'Zz Tester', 'zz-test');
+  assert (res->>'leads')::int = 1, 'the load made one lead: ' || res::text;
+  v_id := (select client_id from crm_telegram_chats where telegram_id = 'zz-tg-1');
+  v_id2 := crm_client_add('{"name": "Zz Number Four", "force": true}', 'Zz Tester');
+  assert v_id = 'PRS-349' and v_id2 = 'PRS-350', format('a Telegram lead, then a hand add: %s, %s', v_id, v_id2);
+  assert (select record_type = 'prospect' and in_telegram and telegram_id = 'zz-tg-1' from crm_clients where client_id = v_id), 'the lead is on file';
   -- DLD: four digits, after DLD-0324
   v_id := crm_next_client_id('DLD');
   assert v_id = 'DLD-0325', format('the next DLD number: %s', v_id);
@@ -86,13 +93,21 @@ begin
   assert (res->'applied'->>'new_clients')::int = 1, 'the refresh made one client: ' || res::text;
   assert (select client_id from crm_transactions where article = 'ZZ-W34-1') = 'DLD-0326',
          format('the refresh''s new client: %s', (select client_id from crm_transactions where article = 'ZZ-W34-1'));
-  -- no old "highest + 1" left in either function
+  -- no old "highest + 1" left in the three functions, nor anywhere else
   assert (select bool_and(p.prosrc like '%crm_next_client_id(%' and p.prosrc not like '%max(substring(client_id%') from pg_proc p
-           where p.oid in ('public.crm_client_add(jsonb,text)'::regprocedure, 'public.crm_import_apply(bigint,text)'::regprocedure)), 'both draw from the sequences';
+           where p.oid in ('public.crm_client_add(jsonb,text)'::regprocedure, 'public.crm_import_apply(bigint,text)'::regprocedure,
+                           'public.crm_telegram_load(jsonb,text,text)'::regprocedure)), 'all three draw from the sequences';
+  assert not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc like '%max(substring(client_id%'),
+         format('no other "highest + 1": %s', (select string_agg(p.proname, ', ') from pg_proc p
+           where p.pronamespace = 'public'::regnamespace and p.prosrc like '%max(substring(client_id%'));
   -- a longer number is written in full, never cut (the old 'FM000' gave "PRS-###" from 1000 on)
+  -- (the Telegram load's old lpad(..., 3, '0') cut PRS-1000 to "PRS-100")
+  insert into crm_clients(client_id, record_type, name_colibri) values ('PRS-999', 'prospect', 'Zz Prs 999');
   perform setval('public.crm_client_prs_seq', 999, true);
   perform setval('public.crm_client_dld_seq', 9999, true);
-  assert crm_next_client_id('PRS') = 'PRS-1000' and crm_next_client_id('DLD') = 'DLD-10000', 'past the padding';
+  res := crm_telegram_load('[{"tg": "zz-tg-2", "link": "lead", "name": "Zz Tg Lead Two", "asof": "2030-05-01"}]', 'Zz Tester', 'zz-test');
+  v_id := (select client_id from crm_telegram_chats where telegram_id = 'zz-tg-2');
+  assert v_id = 'PRS-1000' and crm_next_client_id('DLD') = 'DLD-10000', format('past the padding: %s', v_id);
   begin perform crm_next_client_id('ZZZ'); ok := false; exception when others then ok := sqlerrm = 'Unknown client number prefix.'; end;
   assert ok, 'an unknown prefix';
   begin perform crm_next_client_id(null); ok := false; exception when others then ok := sqlerrm = 'Unknown client number prefix.'; end;
@@ -108,7 +123,8 @@ begin
                           and not p.prosecdef and p.proconfig = array['search_path=public, pg_temp'])
             from pg_proc p where p.oid in ('public.crm_next_client_id(text)'::regprocedure, 'public.crm_client_add(jsonb,text)'::regprocedure,
                                            'public.crm_import_apply(bigint,text)'::regprocedure, 'public.crm_set_state(text,text,text,text)'::regprocedure,
-                                           'public.crm_export_record(text,text,jsonb,integer,boolean)'::regprocedure)), 'the functions are the service role''s, as before';
+                                           'public.crm_export_record(text,text,jsonb,integer,boolean)'::regprocedure,
+                                           'public.crm_telegram_load(jsonb,text,text)'::regprocedure)), 'the functions are the service role''s, as before';
   assert (select count(*) from lock_open_objects()) = 0, 'nothing is open to the outside roles';
 end $$;
 
@@ -152,14 +168,14 @@ select setval('public.crm_client_dld_seq', :dld_last, :'dld_called'::boolean) as
 select setval('public.crm_client_prs_seq', :prs_last, :'prs_called'::boolean) as prs_back \gset
 
 -- ---------------------------------------------------------------- the rollback file, then the migration again
--- The rollback restores the four functions byte for byte (the values are those of the functions before this
+-- The rollback restores the five functions byte for byte (the values are those of the functions before this
 -- migration, as db/schema.sql has them; compare with production's before applying, with \r stripped) and drops the
 -- new function and the sequences. It commits, so it runs outside the block above; the migration is then applied again.
 select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) as fn_new from pg_proc p
- where p.pronamespace = 'public'::regnamespace and p.proname in ('crm_set_state', 'crm_client_add', 'crm_import_apply', 'crm_export_record', 'crm_next_client_id') \gset
+ where p.pronamespace = 'public'::regnamespace and p.proname in ('crm_set_state', 'crm_client_add', 'crm_import_apply', 'crm_export_record', 'crm_next_client_id', 'crm_telegram_load') \gset
 \i db/rollback/crm_w3_4_guard_numbers_notice_rollback.sql
 select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) as fn_rb from pg_proc p
- where p.pronamespace = 'public'::regnamespace and p.proname in ('crm_set_state', 'crm_client_add', 'crm_import_apply', 'crm_export_record', 'crm_next_client_id') \gset
+ where p.pronamespace = 'public'::regnamespace and p.proname in ('crm_set_state', 'crm_client_add', 'crm_import_apply', 'crm_export_record', 'crm_next_client_id', 'crm_telegram_load') \gset
 select (select count(*) from pg_class where relname in ('crm_client_dld_seq', 'crm_client_prs_seq')) as rb_seqs,
        (select count(*) from lock_open_objects()) as rb_open,
        (select string_agg(p.proname || ' ' || l.lanname, ', ' order by p.proname) from pg_proc p join pg_language l on l.oid = p.prolang
@@ -168,14 +184,15 @@ begin;
 \i db/migrations/20261220_crm_w3_4_guard_numbers_notice.sql
 commit;
 select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) as fn_again from pg_proc p
- where p.pronamespace = 'public'::regnamespace and p.proname in ('crm_set_state', 'crm_client_add', 'crm_import_apply', 'crm_export_record', 'crm_next_client_id') \gset
+ where p.pronamespace = 'public'::regnamespace and p.proname in ('crm_set_state', 'crm_client_add', 'crm_import_apply', 'crm_export_record', 'crm_next_client_id', 'crm_telegram_load') \gset
 select (select count(*) from lock_open_objects()) as again_open \gset
 select set_config('zz.fn_rb', :'fn_rb', false) as s1, set_config('zz.fn_new', :'fn_new', false) as s2, set_config('zz.fn_again', :'fn_again', false) as s3,
        set_config('zz.rb_lang', :'rb_lang', false) as s4, set_config('zz.counts', :'rb_seqs' || ' ' || :'rb_open' || ' ' || :'again_open', false) as s5 \gset
 do $$ begin
   assert current_setting('zz.fn_rb') = 'crm_client_add 2c9cddb094370e821a063068abf2c90e 3282, crm_export_record fc7df145f45fecff3ad975476a155820 330, '
-                                    || 'crm_import_apply 2b18bd4d2db567d8284975e5b43777bb 11447, crm_set_state b33dc372bc6c7ce138d6e72559ff7cb9 2028',
-         'the rollback restores the four functions as they were, and crm_next_client_id is gone: ' || current_setting('zz.fn_rb');
+                                    || 'crm_import_apply 2b18bd4d2db567d8284975e5b43777bb 11447, crm_set_state b33dc372bc6c7ce138d6e72559ff7cb9 2028, '
+                                    || 'crm_telegram_load a9f47b53b6d94ab618f19fb8a0bd310d 4004',
+         'the rollback restores the five functions as they were, and crm_next_client_id is gone: ' || current_setting('zz.fn_rb');
   assert current_setting('zz.rb_lang') = 'crm_client_add plpgsql, crm_export_record sql, crm_import_apply plpgsql, crm_set_state plpgsql',
          'with their languages: ' || current_setting('zz.rb_lang');
   assert current_setting('zz.counts') = '0 0 0', 'sequences left after the rollback, open objects after it and after applying again: ' || current_setting('zz.counts');

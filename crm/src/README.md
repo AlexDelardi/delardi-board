@@ -74,7 +74,7 @@ no edit right, a sales rep who edits but cannot download, the Russian page and
 the phone layout, including tap targets and sideways scroll. The downloaded
 workbook is opened back up with Python's own zipfile and, where it is installed,
 with openpyxl — a file that only opens in the thing that wrote it is not a file.
-495 checks as of 12 December 2026 (122 on 16 October), also covering the client's
+499 checks as of 12 December 2026 (122 on 16 October), also covering the client's
 page and Back, unsaved typing, the brand at read time and the ticket button, the
 delete rule, the kit's confirms in English and Russian, and the offline offsets.
 The suite the earlier phases had was lost with its workspace in October 2026; this

@@ -64,6 +64,8 @@ const RU = {
   "Choose two different records.": "Выберите две разные записи.",
   "This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.":
     "У клиента есть покупки, поэтому запись нельзя удалить. Объедините её с верной записью или отложите.",
+  "This client has purchases, so the record cannot be deleted. Merge it into the right record.":
+    "У клиента есть покупки, поэтому запись нельзя удалить. Объедините её с верной записью.",
   "Request failed ({n})": "Ошибка запроса ({n})",
   // tiles, progress
   "Needs a decision": "Нужно решение",
@@ -1175,13 +1177,15 @@ function sectionReview(data) {
     return el("section", { class: "drawer-section review" }, kids);
   }
   // A record with purchases cannot be deleted (the database refuses it, 3.4-3): the page does not offer it, says why,
-  // and points to the merge below or to setting it aside.
+  // and points to the merge below or to setting it aside (only the merge once it is already set aside).
   const bought = (data.transactions || []).length > 0;
   const btns = [];
   if (c.record_state === "parked") btns.push(el("button", { class: "btn", type: "button", "data-act": "restore", disabled: S.busy ? true : null,
     onclick: () => act("set_state", { state: "open" }, tr("Restored.")), text: tr("Restore") }));
   if (bought) {
-    kids.push(el("p", { class: "summary-line no-delete", text: tr("This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.") }));
+    kids.push(el("p", { class: "summary-line no-delete", text: c.record_state === "parked"
+      ? tr("This client has purchases, so the record cannot be deleted. Merge it into the right record.")
+      : tr("This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.") }));
     if (c.record_state !== "parked") btns.push(el("button", { class: "btn subtle", type: "button", "data-act": "set-aside", disabled: S.busy ? true : null,
       onclick: () => startEdit({ kind: "park", reason: "" }), text: tr("Set aside…") }));
   } else {

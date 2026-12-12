@@ -718,6 +718,7 @@ async function actionSuite(browser) {
   const { ctx, page, calls, errors } = await setup(browser, { width: 1280, height: 800 });
   await settled(page);
   const words = await page.evaluate(() => ["This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.",
+    "This client has purchases, so the record cannot be deleted. Merge it into the right record.",
     "Merge {drop} into {keep}?", "Stays", "Closes", "Purchases move", "Remove contact", "Remove date", "Link chat",
     "The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here: if a merge was wrong, ask the administrator.",
     "Tick it only when the file needs the numbers. Leave them out when it is going to a brand, an agency or a meeting.",
@@ -740,6 +741,15 @@ async function actionSuite(browser) {
   await page.waitForSelector('#drawer .review [data-act="restore"]');
   check(P + "Set aside: done, said with the reason, and Restore is offered", calls.some((c) => c.action === "set_state" && c.state === "parked" && c.id === "DLD-0003")
     && /Set aside by Tester, .*Zz not reachable/.test(norm(await page.textContent("#drawer .review"))) && !(await page.$('#drawer .review [data-act="set-aside"]')));
+  check(P + "already set aside: why, and only the merge (not \"or set it aside\")",
+    (await page.textContent("#drawer .review .no-delete")) === "This client has purchases, so the record cannot be deleted. Merge it into the right record.",
+    await page.textContent("#drawer .review .no-delete"));
+  await page.evaluate(() => setLang("ru"));
+  check(P + "already set aside, in Russian: without «или отложите»",
+    (await page.textContent("#drawer .review .no-delete")) === "У клиента есть покупки, поэтому запись нельзя удалить. Объедините её с верной записью.",
+    await page.textContent("#drawer .review .no-delete"));
+  await page.evaluate(() => setLang("en"));
+  await page.waitForSelector('#drawer .review [data-act="restore"]');
   await page.click('#drawer .review [data-act="restore"]');
   await page.waitForSelector('#drawer .review [data-act="set-aside"]');
   check(P + "Restore puts it back", calls.some((c) => c.action === "set_state" && c.state === "open" && c.id === "DLD-0003") && !/Set aside by/.test(await page.textContent("#drawer .review")));
