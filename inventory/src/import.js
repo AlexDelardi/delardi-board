@@ -29,6 +29,15 @@ Object.assign(RU, {
   "Row": "Строка",
   "Result": "Результат",
   "Load {n} rows": "Загрузить строк: {n}",
+  "Load {r}?": "Загрузить {r}?",
+  "Load": "Загрузить",
+  "New designs": "Новые модели",
+  "New brands": "Новые бренды",
+  "New colours": "Новые цвета",
+  "Marked to order": "Отмечено под заказ",
+  "Taken off order": "Снято с заказа",
+  "Waiting for their piece": "Ждут своего изделия",
+  "Of which: {list}.": "Из них: {list}.",
   "Loading…": "Загружаем…",
   "Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error.":
     "Исправьте строки с ошибками и загрузите файл снова. Пока есть ошибки, ничего не загружается.",
@@ -319,7 +328,7 @@ function renderImport(main) {
   if (im.busy) sec.append(el("p", { class: "small", id: "imp-busy", role: "status", text: tr(im.busy) }));
   if (im.err) sec.append(el("p", { class: "notice", role: "alert", id: "imp-err", text: im.err }));
   if (im.done) sec.append(el("p", { class: "notice", role: "status", id: "imp-done", text: im.done }));
-  if (im.res) sec.append(...importPreview(im));
+  if (im.res) sec.append(...importPreview(im).filter(Boolean));   // append() would print a left-out part as "null"
   main.append(sec);
 }
 function importRedraw() { if (route().name === "import" && !S.locked) renderAll(); }
@@ -349,11 +358,45 @@ async function importFile(file) {
   }
   importRedraw();
 }
+// What a load does, from the preview's counts: "Will update" first (the summary card's words), then one row per other count
+// above 0, in this order (stk_import's summary keys). On the server a row that arrives or is repriced is also counted in
+// `update`, so those two are not rows of their own but a quiet line under it: "Of which: 3 arrive, 2 change price."
+const IMPORT_CONFIRM = [["update", "Will update"], ["create", "New pieces"], ["new_designs", "New designs"], ["new_colours", "New colours"],
+  ["new_brands", "New brands"], ["to_order", "Marked to order"], ["off_order", "Taken off order"], ["pending", "Waiting for their piece"]];
+Object.assign(PL, {
+  arrive: { en: ["arrives", "arrive"], ru: ["поступает", "поступают", "поступают"] },
+  reprice: { en: ["changes price", "change price"], ru: ["меняет цену", "меняют цену", "меняют цену"] },
+});
+const importConfirmRows = (s) => IMPORT_CONFIRM.filter(([k]) => Number(s && s[k]) > 0).map(([k, label]) => ({ label: tr(label), becomes: String(Number(s[k])) }));
+function importOfWhich(s) {
+  const a = Number(s && s.arrived) || 0, r = Number(s && s.repriced) || 0;
+  const parts = [a > 0 ? pl(a, "arrive") : null, r > 0 ? pl(r, "reprice") : null].filter(Boolean);
+  return parts.length ? tr("Of which: {list}.", { list: parts.join(", ") }) : null;
+}
+// The Load question's body and changes: with an "of which" line, the Will update row and the line go in the body (a list
+// of their own, then the quiet line under it), so the line sits under the row it breaks down; the other rows follow.
+function importConfirmParts(s, file) {
+  const rows = importConfirmRows(s), of = importOfWhich(s), head = tr("File: {f}", { f: file });
+  if (!of || !rows.length || !(Number(s.update) > 0)) return { body: of ? [head, of] : head, changes: rows };
+  const line = el("p", { class: "kit-calm imp-of-which", text: of });
+  return { body: [head, kitChanges([rows[0]]), line], changes: rows.slice(1) };
+}
+// The rows a load takes: the Load button's count and the question's title both use it.
+const importToLoad = (s) => s.update + s.pending + (s.create || 0) + (s.to_order || 0) + (s.off_order || 0);
 async function importApply() {
   const im = S.imp;
-  if (!im || !im.rows || im.busy) return;
+  if (!im || !im.rows || !im.res || im.busy || im.confirming) return;
+  const seq = im.seq, s = im.res.summary;
+  const n = importToLoad(s);
+  // a load is not taken back: it asks first, with the counts the preview shows; Cancel leaves the preview as it is
+  im.confirming = true;
+  const parts = importConfirmParts(s, im.file);
+  const ok = await kitConfirm({ title: tr("Load {r}?", { r: pl(n, "row") }), body: parts.body,
+    changes: parts.changes, ok: tr("Load"), cancel: tr("Cancel"), lang: LANG });
+  im.confirming = false;
+  // the person went Back to the list while the question was open: nothing is loaded
+  if (!ok || route().name !== "import" || S.imp !== im || im.seq !== seq || !im.rows || im.busy || S.locked) return;
   im.busy = "Loading…"; im.err = null; importRedraw();
-  const seq = im.seq;
   try {
     const res = await api("import", { file_name: im.file, rows: im.rows, apply: true });
     if (S.imp !== im || im.seq !== seq) return;
@@ -475,7 +518,7 @@ function importPreview(im) {
   const s = im.res.summary;
   const card = (id, label, n, cls) => el("div", { class: "imp-card" + (cls ? " " + cls : ""), id: "imp-n-" + id },
     el("span", { class: "lbl", text: tr(label) }), el("span", { class: "tc-n num", text: String(n) }));
-  const nCreate = s.create || 0, toLoad = s.update + s.pending + nCreate + (s.to_order || 0) + (s.off_order || 0);
+  const nCreate = s.create || 0, toLoad = importToLoad(s);
   const rowText = (r) => {
     if (r.status === "error") return (r.errors || []).map((e) => (IMPORT_ERR[e.code] ? IMPORT_ERR[e.code](e) : e.code));
     const warn = (r.warnings || []).map((w) => (IMPORT_WARN[w.code] ? IMPORT_WARN[w.code](w) : w.code));
@@ -508,7 +551,7 @@ function importPreview(im) {
       el("thead", {}, el("tr", {}, [tr("Row"), tr("Serial"), tr("Brand"), tr("Reference"), tr("Result")].map((h) => el("th", { scope: "col", text: h })))),
       el("tbody", {}, im.res.rows.map((r) => el("tr", { class: "imp-" + r.status, "data-row": r.row },
         el("td", { class: "num", text: String(r.row) }),
-        el("td", { class: "serial" }, r.piece_id ? el("button", { type: "button", class: "linklike", onclick: () => openPiece(r.piece_id), text: r.serial || "—" }) : el("span", { text: r.serial || "—" })),
+        el("td", { class: "serial" }, r.piece_id ? el("button", { type: "button", class: "linklike", "data-piece": r.piece_id, onclick: () => openPiece(r.piece_id), text: r.serial || "—" }) : el("span", { text: r.serial || "—" })),
         el("td", { text: r.brand || "—" }), el("td", { text: r.article || "—" }),
         el("td", { class: "imp-res" }, el("span", { class: "tag " + STATUS[r.status][1], text: tr(STATUS[r.status][0]) }),
           (r.status === "create" || r.status === "order") && r.new_design ? el("span", { class: "tag info imp-new-design", text: tr("New design") }) : null,

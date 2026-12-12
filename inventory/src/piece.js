@@ -1,15 +1,18 @@
 /* ===========================================================================
-   Stock — the piece panel (right-hand, as the till's client panel) and the
-   four state changes (spec 2026-11-16, Screens → Piece panel).
-   showPiece(id) opens it and asks stock-api `piece`; closePiece() removes it
-   and anything in it. Changes (Reserve, Book out, Damaged, Back in stock) go
-   through an inline form, the kit's kitConfirm and `set_state`; the panel then redraws
-   from the answer and the list refreshes. Every late answer checks S.locked and
-   whether this panel is still the one on screen before it draws anything.
-   S.pc = { id, d (the detail), err, notice, form: { state, v: {…}, err, busy } }
+   Stock — the piece page (#/piece/<id>, full width, as the Catalogue's design
+   page) and the four state changes (spec 2026-11-16; Wave 3 slice 3: the page
+   replaced the right-hand panel). renderPiecePage(main, id) is the route;
+   showPiece(id) starts it and asks stock-api `piece`; closePiece() drops it
+   and anything in it; pieceBack() is its Back. Changes (Reserve, Book out,
+   Damaged, Back in stock) go through an inline form, the kit's kitConfirm and
+   `set_state`; the page then redraws from the answer. Every late answer checks
+   S.locked and whether this piece is still the one on screen before it draws.
+   S.pc = { id, d (the detail), err, notice, form: { state, v: {…}, err, busy }, state (its history entry's) }
    ========================================================================= */
 Object.assign(RU, {
   "Piece": "Изделие",
+  "Back": "Назад",
+  "This piece was not found.": "Изделие не найдено.",
   "since {d}": "с {d}",
   "Reference": "Артикул",
   "Barcode": "Штрихкод",
@@ -146,29 +149,41 @@ const ticketHref = (id) => kitToolHref("registry", "#/ticket/" + encodeURICompon
 
 /* ------------------------------------------------------------ open, close */
 let pcSeq = 0;
+const PIECE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// The route #/piece/<id>: the same piece stays as it is (a redraw for the language, the header); another one starts afresh.
+function renderPiecePage(main, id) {
+  main.append(el("section", { class: "screen piece-page", id: "piece-page" }));
+  if (S.pc && S.pc.id === id) renderPiece(); else showPiece(id);
+}
 function showPiece(id) {
   if (S.locked) return;
-  S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null, ed: null };
-  S.pieceId = id;
+  // where it was opened from lives in this page's own history entry (openPiece); none: a link, a refresh, a typed address
+  const st = history.state && history.state.pcFrom ? { pcFrom: history.state.pcFrom } : null;
+  S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null, ed: null, focusHead: true, state: st };
+  S.pieceFrom = st ? { id, hash: st.pcFrom.hash, y: st.pcFrom.y } : null;
+  // an address that cannot name a piece is not asked for
+  if (!PIECE_ID_RE.test(String(id || ""))) { S.pc.missing = true; renderPiece(); return; }
   renderPiece();
   loadPiece(id);
-  const c = $("#piece-close");
-  if (c && !touchDevice()) c.focus();
 }
 function closePiece() {
   pcSeq++;
   S.pc = null;
-  S.pieceId = null;
-  const h = $("#piece-panel");
-  if (h) h.remove();
+  const h = $("#piece-page");
+  if (h) h.innerHTML = "";
 }
-// ×, Escape and the scrim: ignored while a change is being confirmed or sent
-// (the lock uses closePiece directly).
-async function userClose() {
+// Back (the button): to where the piece was opened from, one step back in the browser's history so the screen comes back
+// as it was (openPiece wrote it into this page's own history entry; showPiece read it into S.pieceFrom); a page opened
+// from a link, a refresh or a typed address goes to the list. Ignored while a change is being confirmed or sent; Editor
+// mode with something typed asks first. The browser's Back asks through kitUnsavedBack (app.js boot).
+async function pieceBack() {
   const pc = S.pc, f = pc && pc.form;
   if (f && (f.busy || f.confirming)) return;
-  if (!(await kitUnsavedAsk(LANG)) || S.pc !== pc) return;     // Editor mode with something typed asks first
-  closePiece();
+  if (!(await kitUnsavedAsk(LANG)) || S.pc !== pc || S.locked) return;
+  const id = pc ? pc.id : route().arg;
+  if (editorDirty()) closePiece();                             // Leave: the typing goes (a guard step the kit left is passed by itself)
+  if (S.pieceFrom && S.pieceFrom.id === id) { try { history.back(); return; } catch (e) { /* nothing before */ } }   // the entry before is the opener
+  go("#/pieces");
 }
 function stillHere(pc) { return !S.locked && S.pc === pc; }
 
@@ -185,7 +200,8 @@ async function loadPiece(id) {
     else pc.notice = null;
   } catch (e) {
     if (!stillHere(pc) || seq !== pcSeq) return;
-    pc.err = e.message;
+    if (e.status === 404 || e.status === 400) pc.missing = true;   // no such piece (or not one of this mode's): "not found"
+    else pc.err = e.message;
   }
   renderPiece();
 }
@@ -308,73 +324,91 @@ function buyersBlock(pc, d, p) {
 function renderPiece() {
   const pc = S.pc;
   if (!pc || S.locked) return;
-  let host = $("#piece-panel");
-  const old = host && host.querySelector(".panel");
-  const top = old ? old.scrollTop : 0;
-  if (!host) { host = el("div", { id: "piece-panel", class: "panel-wrap" }); document.body.appendChild(host); }
+  const host = $("#piece-page");
+  if (!host) return;                                         // the page is not on screen
+  const a = document.activeElement;
+  const headHeld = !!a && a.tagName === "H1" && host.contains(a);
+  const atBody = !a || a === document.body;
+  const keepId = !headHeld && a && host.contains(a) && a.id ? a.id : null;   // the person moved on (Back, the Editor switch): it stays there
   host.innerHTML = "";
-  const d = pc.d;
+  const d = pc.missing ? null : pc.d;
   const p = d && d.piece;
+  // the piece's own title is #pc-title; the heading while it loads, fails or is not found is #pc-heading
+  const head = (text, id) => el("h1", { class: "title", id: id || "pc-heading", tabindex: "-1", text });
   const body = [];
-  if (pc.err) {
-    body.push(el("p", { class: "notice", role: "alert", text: tr("Could not open this piece.") + " " + pc.err }));
+  let cols = null;
+  if (pc.missing) {
+    body.push(head(tr("This piece was not found.")));
+  } else if (pc.err) {
+    body.push(head(tr("Piece")), el("p", { class: "notice", role: "alert", text: tr("Could not open this piece.") + " " + pc.err }));
   } else if (!d) {
-    body.push(el("p", { class: "small", text: tr("Loading…") }));
+    body.push(head(tr("Piece")), el("p", { class: "small", text: tr("Loading…") }));
   } else {
     const title = [p.brand, p.model_name].filter((x) => !blank(x)).join(" · ") || p.serial || "—";
-    body.push(
-      el("h2", { class: "h2", id: "pc-title", text: title }),
+    body.push(head(title, "pc-title"),
       el("div", { class: "pc-state" }, stateTag(p.state), el("span", { class: "since small", text: tr("since {d}", { d: fmtDate(p.state_since) }) })));
     if (pc.notice) body.push(el("p", { class: "notice", role: "alert", id: "pc-notice", text: pc.notice }));
     if (editing()) body.push(editorBand());                    // editor.js
     if (!S.training) body.push(pieceTabs(pc));        // a training piece has no Colibri record, origin or cost
     if (!S.training && pc.tab && pc.tab !== "overview") body.push(...moreBody(pc));
     else {
-    body.push(photoStrip(pc, d, p));                           // photos.js: the photos for every viewer (not in Editor mode, not in training)
-    body.push(el("dl", { class: "pc-facts", id: "pc-facts" },
+    // two columns from 1024 px: the piece and what can be done with it, then what happened to it
+    const main = [], side = [];
+    main.push(photoStrip(pc, d, p));                           // photos.js: the photos for every viewer (not in Editor mode, not in training)
+    main.push(el("dl", { class: "pc-facts", id: "pc-facts" },
       fact("Serial", serialShown(p)), fact("Barcode", p.barcode), fact("Reference", p.article), fact("Collection", p.collection),
       fact("Colour", p.colour), fact("Size", p.size), fact("Category", categoryWord(p.category)),
       fact("Metal", keyWords(d.model && d.model.metal_keys)), fact("Stones", keyWords(d.model && d.model.stone_keys)),
       fact("Price", fmtMoney(p.price_uzs)), S.training ? fact("Store", p.store) : fact("First seen", fmtDate(p.first_seen_at))));
-    body.push(holdBlock(d));
+    main.push(holdBlock(d));
     if (S.rights.manage && actionsFor(p.state).length) {
-      if (pc.form) body.push(formBlock(pc, p));
-      else body.push(el("div", { class: "pc-actions", id: "pc-actions", role: "group" },
+      if (pc.form) main.push(formBlock(pc, p));
+      else main.push(el("div", { class: "pc-actions", id: "pc-actions", role: "group" },
         actionsFor(p.state).map((a) => el("button", { type: "button", class: "btn" + (a === "in_stock" || a === "cancel_transfer" ? "" : " act"), "data-act": a,
           onclick: () => openForm(a), text: tr(ACTION_LABEL[a]) }))));
     }
     if (canArrive(p)) {
-      if (pc.form && pc.form.state === "arrive") body.push(arriveBlock(pc, p));
-      else body.push(el("div", { class: "pc-actions", id: "pc-arrive", role: "group" },
+      if (pc.form && pc.form.state === "arrive") main.push(arriveBlock(pc, p));
+      else main.push(el("div", { class: "pc-actions", id: "pc-arrive", role: "group" },
         el("button", { type: "button", class: "btn act", "data-act": "arrive", onclick: () => openForm("arrive"), text: tr("Arrived") })));
     }
-    if (editing()) body.push(...editorBlocks(pc, d, p), photosBlock(pc, d, p));       // editor.js: Status by hand, Correct details; photos.js: Photos
-    body.push(el("section", { class: "pc-sec", id: hasManualChanges(d) ? "pc-changes" : null }, el("h3", { class: "lbl", text: tr("History") }),
+    if (editing()) main.push(...editorBlocks(pc, d, p), photosBlock(pc, d, p));       // editor.js: Status by hand, Correct details; photos.js: Photos
+    side.push(el("section", { class: "pc-sec", id: hasManualChanges(d) ? "pc-changes" : null }, el("h3", { class: "lbl", text: tr("History") }),
       el("ul", { class: "pc-list", id: "pc-history" }, historyNodes(d))));
     const open = (d.reviews || []).filter((r) => r.status === "open");
     if (open.length) {
-      body.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Open reviews") }),
+      side.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Open reviews") }),
         el("ul", { class: "pc-list", id: "pc-reviews" }, open.map((r) => el("li", { class: "pc-ev" },
           el("span", { text: tr(REVIEW_KIND[r.kind] || humanKey(r.kind)) }),
           el("span", { class: "small", text: tr("Raised {d}", { d: fmtDate(r.raised_at) }) }),
           !blank(r.note) ? el("span", { class: "small rv-note", text: r.note }) : null)))));
     }
     if ((d.sales || []).length) {
-      body.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Sales") }),
+      side.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Sales") }),
         el("ul", { class: "pc-list", id: "pc-sales" }, d.sales.map(saleItem))));
     }
-    if (!S.training) { const b = buyersBlock(pc, d, p); if (b) body.push(b); }
+    if (!S.training) { const b = buyersBlock(pc, d, p); if (b) side.push(b); }
+    cols = el("div", { class: "pc-cols" },
+      el("div", { class: "pc-col pc-main" }, main.filter(Boolean)), el("div", { class: "pc-col pc-side" }, side));
     }
   }
-  host.append(el("div", { class: "panel-scrim", onclick: userClose }),
-    el("section", { class: "panel pcbox", role: "dialog", "aria-modal": "true", "aria-labelledby": d ? "pc-title" : "pc-label" },
-      el("div", { class: "pc-head" },
-        el("span", { id: "pc-label", class: "lbl", text: tr("Piece") + (p && p.serial ? " " + p.serial : "") }),
-        canEdit() ? editorSwitch() : null,                     // editor.js
-        el("button", { type: "button", class: "btn subtle close", id: "piece-close", "aria-label": tr("Close"), onclick: userClose, text: "×" })),
-      el("div", { class: "pc-body" }, body)));
-  const nb = host.querySelector(".panel");
-  if (nb && top) nb.scrollTop = top;
+  host.append(
+    el("div", { class: "pc-head" },
+      el("button", { type: "button", class: "btn pc-back", id: "piece-back", onclick: pieceBack },
+        el("span", { "aria-hidden": "true", text: "←" }), tr("Back")),
+      el("span", { id: "pc-label", class: "lbl", text: p ? tr("Piece") + (p.serial ? " " + p.serial : "") : "" }),
+      !pc.missing && canEdit() ? editorSwitch() : null),     // editor.js
+    el("div", { class: "pc-body" }, body, cols));
+  // on opening, the heading takes the focus (again once the piece has come, since the draw replaced it) unless the person
+  // has moved the focus meanwhile; a redraw (the photos, a tab's answer) keeps it where it was
+  if ((pc.focusHead && atBody) || headHeld) {
+    const h = host.querySelector("h1");
+    if (h) h.focus({ preventScroll: true });
+  } else if (keepId) {
+    const n = host.querySelector("#" + (window.CSS && CSS.escape ? CSS.escape(keepId) : keepId));
+    if (n) n.focus({ preventScroll: true });
+  }
+  if (d || pc.err || pc.missing) pc.focusHead = false;
 }
 
 /* --------------------------------------------------------------- the form */
@@ -563,7 +597,7 @@ async function submitForm() {
   try {
     const d = await api(training ? "train_set_state" : "set_state", req);   // the mode the form was opened in, never the other one
     if (S.locked || training !== S.training) return; // locked or switched meanwhile: nothing is drawn
-    refreshList();                                   // the change happened, whether or not the panel is still open
+    refreshList();                                   // the change happened, whether or not the page still shows the piece
     toast(tr(DONE_TOAST[st], { s: p.serial }));
     if (stillHere(pc)) {
       pc.d = d; pc.form = null; pc.notice = null; pc.err = null;
@@ -579,7 +613,3 @@ async function submitForm() {
     if (er && !er.hidden) er.scrollIntoView({ block: "nearest" });
   }
 }
-
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.pc && !document.querySelector(".kit-confirm") && !document.querySelector("#kit-menu")) { e.preventDefault(); userClose(); }
-});

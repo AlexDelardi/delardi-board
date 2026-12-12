@@ -106,8 +106,8 @@ function drawReviews() {
 
 // A redraw (a reload of the queue, a refusal) rebuilds every node: whatever held keyboard focus
 // inside the queue gets it back. Marked by row and answer, or by id (the form's own controls).
-// Not on a touch device, and not while the piece panel is open (focus belongs to the panel then).
-const keepsFocus = () => !touchDevice() && !$("#piece-panel");
+// Not on a touch device, and only while the queue is on screen (not on a piece's page).
+const keepsFocus = () => !touchDevice() && !!$("#rv-host");
 function focusMark(host) {
   if (!keepsFocus()) return null;
   const a = document.activeElement;
@@ -137,7 +137,7 @@ function reviewRow(r, manage, rv) {
   return el("tr", { class: "rrow" + (a ? " open" : ""), "data-review": r.review_id },
     el("td", { class: "rk" }, el("span", { class: "rk-word", text: kindWord(r.kind) }),
       !blank(r.note) ? el("span", { class: "rv-note small", text: r.note }) : null),
-    el("td", { class: "rp" }, el("button", { type: "button", class: "btn quiet rv-piece", onclick: () => openPiece(p.piece_id) },
+    el("td", { class: "rp" }, el("button", { type: "button", class: "btn quiet rv-piece", "data-piece": p.piece_id, onclick: () => openPiece(p.piece_id) },
       el("span", { class: "serial", text: p.serial || "—" }), model ? el("span", { class: "ref-m small", text: model }) : null)),
     el("td", { class: "st" }, stateTag(p.state)),
     el("td", { class: "since", text: fmtDate(r.raised_at) }),
@@ -214,7 +214,7 @@ async function confirmAnswer() {
     S.reviewCount = rv.items.length;
     rv.ans = null;
     setReviewTab(); drawReviews();
-    if (!$("#piece-panel")) focusAfter(a.id, a.resolution, { next: nextItem ? nextItem.review_id : null });
+    if ($("#rv-host")) focusAfter(a.id, a.resolution, { next: nextItem ? nextItem.review_id : null });
     toast(tr("Review closed."));
     loadReviews();
     if (typeof loadList === "function") loadList();                      // an answer such as Damaged moves a piece

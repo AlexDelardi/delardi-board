@@ -1,11 +1,12 @@
 /* ===========================================================================
-   Stock — Photos on the piece sheet (Editor mode, spec 2026-11-30, Stock editor mode).
+   Stock — Photos on the piece page (Editor mode, spec 2026-11-30, Stock editor mode).
    Under the editor blocks a Photos block shows the photos of the piece's design colour (stock-api `photos`) and, with the
    edit right, adds one (`photo_add`), makes one main (`photo_main`) or removes one (`photo_remove`); each answer is the
    whole list and the block is redrawn from it. Photos belong to the colour, so every piece of it shows them.
    S.pc.ed.ph = { list (null until loaded), base (photo_base), main (main_thumb: the design's one main photo, the thumb the list
                   cards show; it may be a photo of another colour, not listed), loading, loadErr, err (a refusal),
-                  up (a photo is on its way) }. Remove asks first, with the kit's confirm (kitConfirm).
+                  up (a photo is on its way) }. Remove and Make main ask first, with the kit's confirm (kitConfirm): Make main
+   renumbers the colour's photos (cat_photo_main puts the chosen one first), which no call puts back, so it has no undo bar.
    The actions share the editor's one in-flight flag, ed.busy.
    The page shrinks a photo itself (shrinkPhoto) so the iPad sends two small files, not the camera's original.
    ========================================================================= */
@@ -28,6 +29,11 @@ Object.assign(RU, {
   "Add photo": "Добавить фото",
   "Uploading…": "Загрузка…",
   "Choose a photo.": "Выберите фотографию.",
+  "Make this the main photo?": "Сделать это фото главным?",
+  "Main photo": "Главное фото",
+  "Photo {n}": "Фото {n}",
+  "Another colour's photo": "Фото другого цвета",
+  "The list cards show the main photo.": "Карточки в списке показывают главное фото.",
   // refusals of the API and of the database (cat_photo_add, cat_photo_main, cat_photo_remove), shown as they come
   "This colour already has 12 photos.": "У этого цвета уже 12 фотографий.",
   "That photo is not of this design.": "Этого фото нет у этой модели.",
@@ -35,7 +41,7 @@ Object.assign(RU, {
   "The photo is missing its file.": "У фото нет файла.",
   "A photo is missing or too large.": "Фото не передано или слишком большое.",
   "Photos must be WebP or JPEG, both the same.": "Фото должны быть WebP или JPEG, оба в одном формате.",
-  // the read-only photos on the piece sheet, for every viewer
+  // the read-only photos on the piece page, for every viewer
   "Open the full photo": "Открыть фото целиком",
   "No photo": "Нет фото",
 });
@@ -138,7 +144,7 @@ async function loadPhotos(pc, ed, quiet, then) {
   renderPiece();
 }
 
-// The action wrote a line to the piece's History: the piece is read again (as the sheet does after a field save) and only its
+// The action wrote a line to the piece's History: the piece is read again (as the page does after a field save) and only its
 // History is replaced, so what is typed in the editor blocks stays. A failed read changes nothing and says nothing.
 async function photoHistory(pc, ed) {
   try {
@@ -146,7 +152,7 @@ async function photoHistory(pc, ed) {
     if (!stillHere(pc) || pc.ed !== ed || !pc.d || !d || !Array.isArray(d.changes)) return;
     pc.d.changes = d.changes; pc.d.events = d.events;
     renderPiece();
-  } catch (e) { /* the History shows the new line the next time the sheet is opened */ }
+  } catch (e) { /* the History shows the new line the next time the page is opened */ }
 }
 // One photo action at a time, on the editor's flag. `work` answers { photos, photo_base }.
 async function photoRun(pc, upload, work) {
@@ -174,13 +180,24 @@ async function photoRun(pc, upload, work) {
     }
   }
 }
-const photoReady = (pc) => !!(pc && pc.d && editing() && pc.ed && pc.ed.ph && pc.ed.ph.list && !pc.ed.busy);
+const photoReady = (pc) => !!(pc && stillHere(pc) && pc.d && editing() && pc.ed && pc.ed.ph && pc.ed.ph.list && !pc.ed.busy);
 
-function photoMain(pc, id) {
+// Make main asks first, with the main photo was → becomes by place in the list: cat_photo_main puts the chosen photo first
+// and renumbers the rest, and no call puts that order back, so it gets a confirm, not an undo bar (ui/README.md). The
+// design's main may be a photo of another colour (not listed): "Another colour's photo"; no main at all: only the new one.
+async function photoMain(pc, id) {
   if (!photoReady(pc)) return;
+  const ed = pc.ed, list = ed.ph.list, at = list.findIndex((x) => x.id === id);
+  if (at < 0) return;
+  const was = ed.ph.main ? list.findIndex((x) => x.path_thumb === ed.ph.main) : -1;
+  const row = { label: tr("Main photo"), was: was >= 0 ? tr("Photo {n}", { n: was + 1 }) : ed.ph.main ? tr("Another colour's photo") : undefined,
+    becomes: tr("Photo {n}", { n: at + 1 }) };
+  const ok = await kitConfirm({ title: tr("Make this the main photo?"), body: tr("The list cards show the main photo."),
+    changes: [row], ok: tr("Make main"), cancel: tr("Cancel"), lang: LANG });
+  if (!ok || !photoReady(pc) || pc.ed !== ed || !ed.ph.list.some((p) => p.id === id)) return;
   photoRun(pc, false, () => api("photo_main", { piece_id: pc.d.piece.piece_id, photo_id: id }));
 }
-// Remove asks first; on yes the photo goes, if the sheet, its editor and the photo are all still there.
+// Remove asks first; on yes the photo goes, if the page, its editor and the photo are all still there.
 async function photoAsk(pc, id) {
   if (!photoReady(pc)) return;
   const ed = pc.ed, x = ed.ph.list.find((p) => p.id === id);

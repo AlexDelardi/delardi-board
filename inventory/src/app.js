@@ -46,7 +46,6 @@ const RU = {
   "so'm": "сум",
   // dialogs
   "Cancel": "Отмена",
-  "Close": "Закрыть",
   // training mode
   "TRAINING": "ОБУЧЕНИЕ",
   "made-up pieces in two made-up stores: nothing here touches real stock": "вымышленные изделия в двух вымышленных магазинах: реальный склад не затрагивается",
@@ -67,6 +66,7 @@ const RU = {
 // Counted nouns: English one/many; Russian one/few/many.
 const PL = {
   piece: { en: ["piece", "pieces"], ru: ["изделие", "изделия", "изделий"] },
+  row: { en: ["row", "rows"], ru: ["строку", "строки", "строк"] },          // as the thing loaded: «Загрузить 21 строку?»
 };
 function initialLang() {
   try {
@@ -129,15 +129,16 @@ function stateTag(state) {
 const S = {
   token: null, name: null, expires_at: null, rights: { view: false, manage: false, edit: false, crm: false, cost: false },
   locked: true,
-  editor: false,                     // Editor mode on the piece sheet (editor.js): off at every load, never stored
+  editor: false,                     // Editor mode on the piece page (editor.js): off at every load, never stored
   training: false,                   // Training mode: made-up pieces through the train_* actions, nothing real
   facets: null,                      // { brands, categories } (+ stores in training)
   filters: { q: "", state: "", brand: "", category: "", store: "", price_min: null, price_max: null },
   page: 1,
   list: null, listBusy: false, listError: null,
   priceTimers: {},                   // pending price-input debounces, cleared by lockDown
-  pc: null,                          // the open piece panel (piece.js)
-  pieceId: null,                     // the piece last opened (openPiece)
+  pc: null,                          // the piece on its page (piece.js)
+  pieceFrom: null,                   // where the piece on its page was opened from: { id, hash, y } (showPiece), for Back
+  routeName: null,                   // the screen drawn last (renderAll)
   rv: null,                          // the review queue (review.js): { items, ans, errs, err }
   reviewCount: null,                 // open reviews, for the tab label
   df: null,                          // Colibri differences (diffs.js)
@@ -252,7 +253,7 @@ async function api(action, body, opts) {
   const payload = Object.assign({ action }, body || {});
   if (S.token) payload.token = S.token;
   // A request that hangs is cut after 20 s, or opts.limit (window.__API_TIMEOUT_MS: test-only override),
-  // so a busy panel can always be released.
+  // so a busy form can always be released.
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), apiLimit(opts && opts.limit > 0 ? opts.limit : undefined));
   let res, data = {};
@@ -282,24 +283,74 @@ async function api(action, body, opts) {
 function act(name) { return S.training ? "train_" + name : name; }
 
 /* ------------------------------------------------------------------ routes
-   #/pieces (default)  #/review  #/import (manage right)
+   #/pieces (default)  #/review  #/import (manage right)  #/piece/<id> (piece.js; also in Training)
    Each name maps to a function (main, arg) that fills <main>. */
 const ROUTES = {
   pieces: (main) => renderList(main),                                      // list.js
   import: (main) => (S.rights.manage ? (importLoadWaiting(), renderImport(main)) : renderList(main)),            // import.js: manage right only
   review: (main) => (typeof renderReview === "function" ? renderReview(main) : renderReviewPlaceholder(main)),   // review.js (Task 5)
   colibri: (main) => (S.rights.manage ? renderDiffs(main) : renderList(main)),                                    // diffs.js: manage right only
+  piece: (main, id) => renderPiecePage(main, id),                                                                 // piece.js: the piece page
 };
 function route() {
   const m = /^#\/([a-z]+)(?:\/([^/?#]+))?/.exec(location.hash || "");
-  if (!m || !ROUTES[m[1]] || S.training) return { name: "pieces", arg: null };   // Training has the pieces screen only
-  return { name: m[1], arg: m[2] ? decodeURIComponent(m[2]) : null };
+  // Training has the pieces screen and the piece page only; a piece page names its piece
+  if (!m || !ROUTES[m[1]] || (S.training && m[1] !== "piece") || (m[1] === "piece" && !m[2])) return { name: "pieces", arg: null };
+  let arg = null;
+  if (m[2]) { try { arg = decodeURIComponent(m[2]); } catch (e) { arg = m[2]; } }
+  if (m[1] === "piece") arg = arg.toLowerCase();            // an upper-case UUID is the same piece (openers carry lower case)
+  return { name: m[1], arg };
 }
 function go(r) {
   const h = r.startsWith("#") ? r : "#" + (r.startsWith("/") ? r : "/" + r);
   if (location.hash === h) renderAll(); else location.hash = h;
 }
-window.addEventListener("hashchange", () => { if (!S.locked) renderAll(); });
+// The piece page comes up at the top with its heading focused (piece.js); going back from it to the screen it was opened
+// from puts that screen's scroll back and the focus on what opened it (the row, the serial). The browser does not
+// restore the scroll itself: the page is drawn anew on every move. This holds for every route: the list, Review and
+// Colibri also start at the top after the browser's Back between them.
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+// A typed address or a bookmark while Editor mode holds typing: the piece's address is put back and the question asked;
+// Leave goes on to the address, Stay keeps the piece and the typing. (Every other way out asks before it moves.)
+let typedTo = null;
+function leavingTyped() {
+  const pc = S.pc;
+  if (!pc || !editorDirty()) return false;
+  const r = route();
+  if (r.name === "piece" && r.arg === pc.id) return false;
+  const first = typedTo === null;
+  typedTo = location.hash;
+  history.replaceState(pc.state || null, "", "#/piece/" + encodeURIComponent(pc.id));
+  if (!first) return true;                                     // the question is already open: it decides for the latest address
+  kitUnsavedAsk(LANG).then((ok) => {
+    const to = typedTo;
+    typedTo = null;
+    if (!ok || S.locked || S.pc !== pc) return;
+    dropTyping();
+    history.replaceState(null, "", to);
+    afterMove();
+  });
+  return true;
+}
+window.addEventListener("hashchange", () => {
+  if (S.locked || leavingTyped()) return;
+  afterMove();
+});
+function afterMove() {
+  const was = S.routeName;
+  renderAll();
+  if (S.routeName === "piece") { if (was !== "piece" || (S.pc && S.pc.focusHead)) window.scrollTo(0, 0); }   // a piece just opened
+  else if (was === "piece") backFromPiece();
+}
+function backFromPiece() {
+  const f = S.pieceFrom;
+  if (!f || location.hash !== f.hash) { window.scrollTo(0, 0); return; }
+  const n = pieceOpener(f.id);
+  if (n) n.focus({ preventScroll: true });
+  window.scrollTo(0, f.y);
+}
+// What opens a piece carries data-piece="<id>" (the list's rows, the Review and Colibri rows, the import preview's serial).
+const pieceOpener = (id) => document.querySelector('#main [data-piece="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
 
 function renderReviewPlaceholder(main) {
   main.append(el("section", { class: "screen", id: "screen-review" },
@@ -308,17 +359,24 @@ function renderReviewPlaceholder(main) {
 }
 
 /* ------------------------------------------------------------- the piece
-   openPiece(id) opens the piece panel. piece.js (Task 4) defines
-   showPiece(id); until then this records which piece was asked for. */
+   openPiece(id) goes to the piece's page, #/piece/<id> (piece.js), and writes where it was opened from (the address, the
+   scroll) into that page's own history entry ({ pcFrom: { hash, y } }), so the page's Back comes back to it as it was,
+   also when the browser's Back and Forward have moved between several pieces. */
 async function openPiece(id) {
+  if (blank(id) || S.locked) return;
   if (editorDirty() && !(await kitUnsavedAsk(LANG))) return;   // another piece drops what was typed in this one
-  S.pieceId = id;
-  if (typeof showPiece === "function") showPiece(id);
+  if (S.locked) return;
+  dropTyping();
+  const h = "#/piece/" + encodeURIComponent(id);
+  if (location.hash === h) { if (typeof showPiece === "function") showPiece(id); return; }   // the piece on screen: asked again
+  const from = { hash: location.hash, y: window.scrollY };
+  location.hash = h;
+  try { history.replaceState({ pcFrom: from }, "", h); } catch (e) { /* no state: Back goes to the list */ }
 }
 
 /* ------------------------------------------------------- unsaved typing
    Editor mode with something typed and not submitted (editor.js editorDirty): ui/unsaved.js asks before every way
-   out. On Leave the piece sheet closes with it. */
+   out (the page's Back, the browser's Back, a tab, the logo, the menu). On Leave the piece goes with it. */
 function dropTyping() {
   if (editorDirty()) closePiece();
 }
@@ -404,6 +462,7 @@ async function resetTraining() {
     await api("train_reset");
     if (S.locked || !S.training) return;
     if (typeof closePiece === "function") closePiece();
+    if (route().name === "piece") { history.replaceState(null, "", "#/pieces"); renderAll(); }   // the piece may be gone: the list
     toast(tr("Training data is reset."));
     if (typeof loadList === "function") loadList();
   } catch (e) { if (!S.locked) toast(e.message, true); }
@@ -440,10 +499,10 @@ function lockDown() {
   // The kit's menu (ui/shell.js) is closed and taken out of the page before anything is redrawn.
   kitMenuClose();
   if (typeof closeFacet === "function") closeFacet(true);      // listx.js: an open column checklist lives on <body> too
-  // Panels and dialogs live on <body>, outside #app: close them, so no piece
-  // detail stays on screen.
-  if (typeof closePiece === "function") closePiece();          // piece.js (Task 4)
-  document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
+  // The piece page is emptied (its address stays, for the way back after signing in); dialogs live on <body>, outside
+  // #app: close them, so no piece detail stays on screen.
+  if (typeof closePiece === "function") closePiece();          // piece.js
+  document.querySelectorAll(".modal-wrap").forEach((n) => n.remove());
   renderGate();
 }
 // The person pressed Lock: the hand-over to the home page carries no place (the idle lock and a 401 keep it).
@@ -490,10 +549,11 @@ function renderAll() {
   const r = route();
   app.innerHTML = "";
   if (!S.locked && !kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
+  if (r.name !== "piece" && S.pc) closePiece();              // the piece page was left
   const main = el("main", { id: "main" });
   app.append(...[].concat(renderHeader()), main);
+  S.routeName = r.name;
   ROUTES[r.name](main, r.arg);
-  if (typeof renderPiece === "function") renderPiece();      // an open piece panel follows the language
 }
 function restoreSession() {
   kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow });          // the home page's sign-in, taken as this tool's own (ui/hub.js)
@@ -518,6 +578,8 @@ function restoreSession() {
   // address that names no screen at all falls back to the pieces list; a screen the person lacks the right for is
   // handled by route() / ROUTES as always, so this does not look at rights.
   { const m = /^#\/([a-z]+)/.exec(location.hash); if (location.hash && !(m && Object.prototype.hasOwnProperty.call(ROUTES, m[1]))) history.replaceState(null, "", "#/pieces"); }
+  // a refresh starts afresh: the screen a piece was opened from is not kept (its filters are gone), so Back goes to the list
+  if (history.state && history.state.pcFrom) history.replaceState(null, "", location.href);
   if (restoreSession()) {
     try {
       const p = await api("ping");

@@ -405,13 +405,19 @@ th.sorted .th-sort .arr { opacity: 1; }
 
 .loading-line { padding: 24px 0; color: var(--slate); }
 
-.panel.pcbox { display: flex; flex-direction: column; gap: 16px; padding: 0; overflow-x: hidden; }
-.pc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 8px 4px 24px; border-bottom: 1px solid var(--mist); }
-.pc-head .lbl { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.pc-head .close { width: var(--tap); min-width: var(--tap); padding: 0; font-size: 21px; line-height: 1; }
-.pc-body { padding: 0 24px 32px; display: flex; flex-direction: column; gap: 16px; flex: 1 1 auto; min-width: 0; }
+.piece-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pc-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--mist); }
+.pc-head .lbl { margin: 0; min-width: 0; overflow-wrap: anywhere; flex: 1 1 auto; }
+.pc-back { padding: 0 16px 0 12px; }
+.pc-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .pc-body > * { min-width: 0; }
-.pc-body .h2 { margin: 0; overflow-wrap: anywhere; }
+.pc-body .title { margin: 0; overflow-wrap: anywhere; }
+.piece-page h1:focus { outline: none; }
+.pc-cols, .pc-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pc-col > * { min-width: 0; }
+@media (min-width: 1024px) {
+  .pc-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; align-items: start; }
+}
 .pc-state { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: -8px; }
 .pc-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; padding: 12px 0; border-top: 1px solid var(--mist); border-bottom: 1px solid var(--mist); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -446,6 +452,7 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 .pc-form-foot { display: flex; flex-wrap: wrap; gap: 8px; }
 .pc-head #pc-editor-switch { margin-left: auto; min-height: var(--tap); }
 .pc-head #pc-editor-switch[aria-pressed="true"] { background: var(--navy); color: var(--white); }
+@media (max-width: 599px) { .pc-head #pc-label { order: 3; flex-basis: 100%; } .pc-head #pc-label:empty { display: none; } }
 .ed-band { margin: 0; padding: 10px 12px; background: var(--navy); color: var(--white); font-size: 13px; font-weight: 700; }
 .ph-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .ph-grid li { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px; background: var(--card); border: 1px solid var(--mist); }
@@ -475,7 +482,7 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 .pc-buyers-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .pc-buyer .b-client { overflow-wrap: anywhere; }
 #pc-buyers-more { margin-top: 8px; min-height: 44px; }
-@media (max-width: 599px) { .pc-head { padding-left: 16px; } .pc-body { padding: 0 16px 32px; } .pc-facts { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 599px) { .pc-facts { grid-template-columns: minmax(0, 1fr); } }
 
 
 .toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
@@ -580,7 +587,6 @@ const RU = {
   "Request failed ({n})": "Ошибка запроса ({n})",
   "so'm": "сум",
   "Cancel": "Отмена",
-  "Close": "Закрыть",
   "TRAINING": "ОБУЧЕНИЕ",
   "made-up pieces in two made-up stores: nothing here touches real stock": "вымышленные изделия в двух вымышленных магазинах: реальный склад не затрагивается",
   "Reset training data": "Сбросить учебные данные",
@@ -598,6 +604,7 @@ const RU = {
 };
 const PL = {
   piece: { en: ["piece", "pieces"], ru: ["изделие", "изделия", "изделий"] },
+  row: { en: ["row", "rows"], ru: ["строку", "строки", "строк"] },
 };
 function initialLang() {
   try {
@@ -662,7 +669,8 @@ const S = {
   list: null, listBusy: false, listError: null,
   priceTimers: {},
   pc: null,
-  pieceId: null,
+  pieceFrom: null,
+  routeName: null,
   rv: null,
   reviewCount: null,
   df: null,
@@ -793,17 +801,59 @@ const ROUTES = {
   import: (main) => (S.rights.manage ? (importLoadWaiting(), renderImport(main)) : renderList(main)),
   review: (main) => (typeof renderReview === "function" ? renderReview(main) : renderReviewPlaceholder(main)),
   colibri: (main) => (S.rights.manage ? renderDiffs(main) : renderList(main)),
+  piece: (main, id) => renderPiecePage(main, id),
 };
 function route() {
   const m = /^#\/([a-z]+)(?:\/([^/?#]+))?/.exec(location.hash || "");
-  if (!m || !ROUTES[m[1]] || S.training) return { name: "pieces", arg: null };
-  return { name: m[1], arg: m[2] ? decodeURIComponent(m[2]) : null };
+  if (!m || !ROUTES[m[1]] || (S.training && m[1] !== "piece") || (m[1] === "piece" && !m[2])) return { name: "pieces", arg: null };
+  let arg = null;
+  if (m[2]) { try { arg = decodeURIComponent(m[2]); } catch (e) { arg = m[2]; } }
+  if (m[1] === "piece") arg = arg.toLowerCase();
+  return { name: m[1], arg };
 }
 function go(r) {
   const h = r.startsWith("#") ? r : "#" + (r.startsWith("/") ? r : "/" + r);
   if (location.hash === h) renderAll(); else location.hash = h;
 }
-window.addEventListener("hashchange", () => { if (!S.locked) renderAll(); });
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+let typedTo = null;
+function leavingTyped() {
+  const pc = S.pc;
+  if (!pc || !editorDirty()) return false;
+  const r = route();
+  if (r.name === "piece" && r.arg === pc.id) return false;
+  const first = typedTo === null;
+  typedTo = location.hash;
+  history.replaceState(pc.state || null, "", "#/piece/" + encodeURIComponent(pc.id));
+  if (!first) return true;
+  kitUnsavedAsk(LANG).then((ok) => {
+    const to = typedTo;
+    typedTo = null;
+    if (!ok || S.locked || S.pc !== pc) return;
+    dropTyping();
+    history.replaceState(null, "", to);
+    afterMove();
+  });
+  return true;
+}
+window.addEventListener("hashchange", () => {
+  if (S.locked || leavingTyped()) return;
+  afterMove();
+});
+function afterMove() {
+  const was = S.routeName;
+  renderAll();
+  if (S.routeName === "piece") { if (was !== "piece" || (S.pc && S.pc.focusHead)) window.scrollTo(0, 0); }
+  else if (was === "piece") backFromPiece();
+}
+function backFromPiece() {
+  const f = S.pieceFrom;
+  if (!f || location.hash !== f.hash) { window.scrollTo(0, 0); return; }
+  const n = pieceOpener(f.id);
+  if (n) n.focus({ preventScroll: true });
+  window.scrollTo(0, f.y);
+}
+const pieceOpener = (id) => document.querySelector('#main [data-piece="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
 
 function renderReviewPlaceholder(main) {
   main.append(el("section", { class: "screen", id: "screen-review" },
@@ -812,9 +862,15 @@ function renderReviewPlaceholder(main) {
 }
 
 async function openPiece(id) {
+  if (blank(id) || S.locked) return;
   if (editorDirty() && !(await kitUnsavedAsk(LANG))) return;
-  S.pieceId = id;
-  if (typeof showPiece === "function") showPiece(id);
+  if (S.locked) return;
+  dropTyping();
+  const h = "#/piece/" + encodeURIComponent(id);
+  if (location.hash === h) { if (typeof showPiece === "function") showPiece(id); return; }
+  const from = { hash: location.hash, y: window.scrollY };
+  location.hash = h;
+  try { history.replaceState({ pcFrom: from }, "", h); } catch (e) { }
 }
 
 function dropTyping() {
@@ -891,6 +947,7 @@ async function resetTraining() {
     await api("train_reset");
     if (S.locked || !S.training) return;
     if (typeof closePiece === "function") closePiece();
+    if (route().name === "piece") { history.replaceState(null, "", "#/pieces"); renderAll(); }
     toast(tr("Training data is reset."));
     if (typeof loadList === "function") loadList();
   } catch (e) { if (!S.locked) toast(e.message, true); }
@@ -923,7 +980,7 @@ function lockDown() {
   kitMenuClose();
   if (typeof closeFacet === "function") closeFacet(true);
   if (typeof closePiece === "function") closePiece();
-  document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
+  document.querySelectorAll(".modal-wrap").forEach((n) => n.remove());
   renderGate();
 }
 function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }
@@ -2349,6 +2406,7 @@ function drawResults() {
   if (!rows) return;
   const L = S.list;
   drawTotals(L ? L.totals : []);
+  const a = document.activeElement, keep = a && rows.contains(a) ? a.getAttribute("data-piece") : null;
   rows.innerHTML = "";
   if (S.listError) {
     rows.append(el("tr", { class: "empty" }, el("td", { colspan: S.training ? "8" : "7" },
@@ -2361,6 +2419,7 @@ function drawResults() {
   } else {
     for (const p of L.rows) rows.append(pieceRow(p));
   }
+  if (keep) { const n = pieceOpener(keep); if (n) n.focus({ preventScroll: true }); }
   drawPager(L);
 }
 
@@ -2378,7 +2437,7 @@ function rowThumb(p) {
 }
 function pieceRow(p) {
   const open = () => openPiece(p.piece_id);
-  return el("tr", { class: "prow", tabindex: "0", "data-id": p.piece_id,
+  return el("tr", { class: "prow", tabindex: "0", "data-id": p.piece_id, "data-piece": p.piece_id,
     "aria-label": [p.serial, p.brand, p.article, p.model_name].filter((x) => !blank(x)).join(" · "),
     onclick: open,
     onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } },
@@ -2651,6 +2710,8 @@ window.addEventListener("resize", () => { if (S.facet) closeFacet(true); });
 
 Object.assign(RU, {
   "Piece": "Изделие",
+  "Back": "Назад",
+  "This piece was not found.": "Изделие не найдено.",
   "since {d}": "с {d}",
   "Reference": "Артикул",
   "Barcode": "Штрихкод",
@@ -2782,27 +2843,34 @@ const keyWords = (keys) => (keys || []).map((k) => tr(humanKey(k))).join(", ");
 const ticketHref = (id) => kitToolHref("registry", "#/ticket/" + encodeURIComponent(id));
 
 let pcSeq = 0;
+const PIECE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function renderPiecePage(main, id) {
+  main.append(el("section", { class: "screen piece-page", id: "piece-page" }));
+  if (S.pc && S.pc.id === id) renderPiece(); else showPiece(id);
+}
 function showPiece(id) {
   if (S.locked) return;
-  S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null, ed: null };
-  S.pieceId = id;
+  const st = history.state && history.state.pcFrom ? { pcFrom: history.state.pcFrom } : null;
+  S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null, ed: null, focusHead: true, state: st };
+  S.pieceFrom = st ? { id, hash: st.pcFrom.hash, y: st.pcFrom.y } : null;
+  if (!PIECE_ID_RE.test(String(id || ""))) { S.pc.missing = true; renderPiece(); return; }
   renderPiece();
   loadPiece(id);
-  const c = $("#piece-close");
-  if (c && !touchDevice()) c.focus();
 }
 function closePiece() {
   pcSeq++;
   S.pc = null;
-  S.pieceId = null;
-  const h = $("#piece-panel");
-  if (h) h.remove();
+  const h = $("#piece-page");
+  if (h) h.innerHTML = "";
 }
-async function userClose() {
+async function pieceBack() {
   const pc = S.pc, f = pc && pc.form;
   if (f && (f.busy || f.confirming)) return;
-  if (!(await kitUnsavedAsk(LANG)) || S.pc !== pc) return;
-  closePiece();
+  if (!(await kitUnsavedAsk(LANG)) || S.pc !== pc || S.locked) return;
+  const id = pc ? pc.id : route().arg;
+  if (editorDirty()) closePiece();
+  if (S.pieceFrom && S.pieceFrom.id === id) { try { history.back(); return; } catch (e) { } }
+  go("#/pieces");
 }
 function stillHere(pc) { return !S.locked && S.pc === pc; }
 
@@ -2817,7 +2885,8 @@ async function loadPiece(id) {
     else pc.notice = null;
   } catch (e) {
     if (!stillHere(pc) || seq !== pcSeq) return;
-    pc.err = e.message;
+    if (e.status === 404 || e.status === 400) pc.missing = true;
+    else pc.err = e.message;
   }
   renderPiece();
 }
@@ -2931,73 +3000,87 @@ function buyersBlock(pc, d, p) {
 function renderPiece() {
   const pc = S.pc;
   if (!pc || S.locked) return;
-  let host = $("#piece-panel");
-  const old = host && host.querySelector(".panel");
-  const top = old ? old.scrollTop : 0;
-  if (!host) { host = el("div", { id: "piece-panel", class: "panel-wrap" }); document.body.appendChild(host); }
+  const host = $("#piece-page");
+  if (!host) return;
+  const a = document.activeElement;
+  const headHeld = !!a && a.tagName === "H1" && host.contains(a);
+  const atBody = !a || a === document.body;
+  const keepId = !headHeld && a && host.contains(a) && a.id ? a.id : null;
   host.innerHTML = "";
-  const d = pc.d;
+  const d = pc.missing ? null : pc.d;
   const p = d && d.piece;
+  const head = (text, id) => el("h1", { class: "title", id: id || "pc-heading", tabindex: "-1", text });
   const body = [];
-  if (pc.err) {
-    body.push(el("p", { class: "notice", role: "alert", text: tr("Could not open this piece.") + " " + pc.err }));
+  let cols = null;
+  if (pc.missing) {
+    body.push(head(tr("This piece was not found.")));
+  } else if (pc.err) {
+    body.push(head(tr("Piece")), el("p", { class: "notice", role: "alert", text: tr("Could not open this piece.") + " " + pc.err }));
   } else if (!d) {
-    body.push(el("p", { class: "small", text: tr("Loading…") }));
+    body.push(head(tr("Piece")), el("p", { class: "small", text: tr("Loading…") }));
   } else {
     const title = [p.brand, p.model_name].filter((x) => !blank(x)).join(" · ") || p.serial || "—";
-    body.push(
-      el("h2", { class: "h2", id: "pc-title", text: title }),
+    body.push(head(title, "pc-title"),
       el("div", { class: "pc-state" }, stateTag(p.state), el("span", { class: "since small", text: tr("since {d}", { d: fmtDate(p.state_since) }) })));
     if (pc.notice) body.push(el("p", { class: "notice", role: "alert", id: "pc-notice", text: pc.notice }));
     if (editing()) body.push(editorBand());
     if (!S.training) body.push(pieceTabs(pc));
     if (!S.training && pc.tab && pc.tab !== "overview") body.push(...moreBody(pc));
     else {
-    body.push(photoStrip(pc, d, p));
-    body.push(el("dl", { class: "pc-facts", id: "pc-facts" },
+    const main = [], side = [];
+    main.push(photoStrip(pc, d, p));
+    main.push(el("dl", { class: "pc-facts", id: "pc-facts" },
       fact("Serial", serialShown(p)), fact("Barcode", p.barcode), fact("Reference", p.article), fact("Collection", p.collection),
       fact("Colour", p.colour), fact("Size", p.size), fact("Category", categoryWord(p.category)),
       fact("Metal", keyWords(d.model && d.model.metal_keys)), fact("Stones", keyWords(d.model && d.model.stone_keys)),
       fact("Price", fmtMoney(p.price_uzs)), S.training ? fact("Store", p.store) : fact("First seen", fmtDate(p.first_seen_at))));
-    body.push(holdBlock(d));
+    main.push(holdBlock(d));
     if (S.rights.manage && actionsFor(p.state).length) {
-      if (pc.form) body.push(formBlock(pc, p));
-      else body.push(el("div", { class: "pc-actions", id: "pc-actions", role: "group" },
+      if (pc.form) main.push(formBlock(pc, p));
+      else main.push(el("div", { class: "pc-actions", id: "pc-actions", role: "group" },
         actionsFor(p.state).map((a) => el("button", { type: "button", class: "btn" + (a === "in_stock" || a === "cancel_transfer" ? "" : " act"), "data-act": a,
           onclick: () => openForm(a), text: tr(ACTION_LABEL[a]) }))));
     }
     if (canArrive(p)) {
-      if (pc.form && pc.form.state === "arrive") body.push(arriveBlock(pc, p));
-      else body.push(el("div", { class: "pc-actions", id: "pc-arrive", role: "group" },
+      if (pc.form && pc.form.state === "arrive") main.push(arriveBlock(pc, p));
+      else main.push(el("div", { class: "pc-actions", id: "pc-arrive", role: "group" },
         el("button", { type: "button", class: "btn act", "data-act": "arrive", onclick: () => openForm("arrive"), text: tr("Arrived") })));
     }
-    if (editing()) body.push(...editorBlocks(pc, d, p), photosBlock(pc, d, p));
-    body.push(el("section", { class: "pc-sec", id: hasManualChanges(d) ? "pc-changes" : null }, el("h3", { class: "lbl", text: tr("History") }),
+    if (editing()) main.push(...editorBlocks(pc, d, p), photosBlock(pc, d, p));
+    side.push(el("section", { class: "pc-sec", id: hasManualChanges(d) ? "pc-changes" : null }, el("h3", { class: "lbl", text: tr("History") }),
       el("ul", { class: "pc-list", id: "pc-history" }, historyNodes(d))));
     const open = (d.reviews || []).filter((r) => r.status === "open");
     if (open.length) {
-      body.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Open reviews") }),
+      side.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Open reviews") }),
         el("ul", { class: "pc-list", id: "pc-reviews" }, open.map((r) => el("li", { class: "pc-ev" },
           el("span", { text: tr(REVIEW_KIND[r.kind] || humanKey(r.kind)) }),
           el("span", { class: "small", text: tr("Raised {d}", { d: fmtDate(r.raised_at) }) }),
           !blank(r.note) ? el("span", { class: "small rv-note", text: r.note }) : null)))));
     }
     if ((d.sales || []).length) {
-      body.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Sales") }),
+      side.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Sales") }),
         el("ul", { class: "pc-list", id: "pc-sales" }, d.sales.map(saleItem))));
     }
-    if (!S.training) { const b = buyersBlock(pc, d, p); if (b) body.push(b); }
+    if (!S.training) { const b = buyersBlock(pc, d, p); if (b) side.push(b); }
+    cols = el("div", { class: "pc-cols" },
+      el("div", { class: "pc-col pc-main" }, main.filter(Boolean)), el("div", { class: "pc-col pc-side" }, side));
     }
   }
-  host.append(el("div", { class: "panel-scrim", onclick: userClose }),
-    el("section", { class: "panel pcbox", role: "dialog", "aria-modal": "true", "aria-labelledby": d ? "pc-title" : "pc-label" },
-      el("div", { class: "pc-head" },
-        el("span", { id: "pc-label", class: "lbl", text: tr("Piece") + (p && p.serial ? " " + p.serial : "") }),
-        canEdit() ? editorSwitch() : null,
-        el("button", { type: "button", class: "btn subtle close", id: "piece-close", "aria-label": tr("Close"), onclick: userClose, text: "×" })),
-      el("div", { class: "pc-body" }, body)));
-  const nb = host.querySelector(".panel");
-  if (nb && top) nb.scrollTop = top;
+  host.append(
+    el("div", { class: "pc-head" },
+      el("button", { type: "button", class: "btn pc-back", id: "piece-back", onclick: pieceBack },
+        el("span", { "aria-hidden": "true", text: "←" }), tr("Back")),
+      el("span", { id: "pc-label", class: "lbl", text: p ? tr("Piece") + (p.serial ? " " + p.serial : "") : "" }),
+      !pc.missing && canEdit() ? editorSwitch() : null),
+    el("div", { class: "pc-body" }, body, cols));
+  if ((pc.focusHead && atBody) || headHeld) {
+    const h = host.querySelector("h1");
+    if (h) h.focus({ preventScroll: true });
+  } else if (keepId) {
+    const n = host.querySelector("#" + (window.CSS && CSS.escape ? CSS.escape(keepId) : keepId));
+    if (n) n.focus({ preventScroll: true });
+  }
+  if (d || pc.err || pc.missing) pc.focusHead = false;
 }
 
 function openForm(state) {
@@ -3196,10 +3279,6 @@ async function submitForm() {
   }
 }
 
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.pc && !document.querySelector(".kit-confirm") && !document.querySelector("#kit-menu")) { e.preventDefault(); userClose(); }
-});
-
 Object.assign(RU, {
   "Editor mode": "Режим редактора",
   "Editor mode — changes are recorded under your name": "Режим редактора — изменения записываются на ваше имя",
@@ -3232,6 +3311,10 @@ Object.assign(RU, {
   "Photo removed": "Фото удалено",
   "Choose…": "Выберите…",
   "Choose the status.": "Выберите статус.",
+  "Change the status of {s}?": "Изменить статус {s}?",
+  "Reason: {r}": "Причина: {r}",
+  "Change the price by {pct}%?": "Изменить цену на {pct}%?",
+  "Change the price": "Изменить цену",
   "Your account cannot edit stock records.": "Вашей учётной записи нельзя исправлять записи склада.",
   "A sale is made at the till.": "Продажа оформляется на кассе.",
   "A sold piece changes only through its ticket.": "Проданное изделие меняется только через его чек.",
@@ -3383,7 +3466,7 @@ function statusBlock(pc, ed, p) {
 }
 async function submitEditState() {
   const pc = S.pc;
-  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy) return;
+  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy || pc.ed.confirming) return;
   const ed = pc.ed, f = ed.st, p = pc.d.piece;
   const note = f.v.note.trim();
   const hold = f.state === "reserved" || f.state === "booked_out";
@@ -3401,7 +3484,17 @@ async function submitEditState() {
     if (n) n.focus();
     return;
   }
-  f.err = null; ed.busy = true;
+  f.err = null;
+  const body = [];
+  if (hold && f.v.client.trim()) body.push(tr("Client: {c}", { c: f.v.client.trim() }));
+  if (hold && f.v.until) body.push(tr("Until: {d}", { d: fmtDate(f.v.until) }));
+  body.push(tr("Reason: {r}", { r: note }));
+  ed.confirming = true;
+  const ok = await kitConfirm({ title: tr("Change the status of {s}?", { s: p.serial }), body,
+    changes: [{ label: tr("Status"), was: stateWord(p.state), becomes: stateWord(f.state) }], ok: tr("Change status"), cancel: tr("Cancel"), lang: LANG });
+  ed.confirming = false;
+  if (!ok || !stillHere(pc) || pc.ed !== ed || ed.st !== f || ed.busy || !editing() || pc.d.piece !== p) return;
+  ed.busy = true;
   renderPiece();
   const req = { piece_id: p.piece_id, state: f.state, note };
   if (hold && f.v.client.trim()) req.client_id = f.v.client.trim();
@@ -3487,9 +3580,19 @@ function changedFields(pc, ed, p) {
   } else if (fx.colour && fx.colour !== fx.colour0) out.variant_id = fx.colour;
   return { fields: out };
 }
+function bigPriceChange(old, now) {
+  if (typeof now !== "number" || !(Number(old) > 0)) return null;
+  const o = Number(old), d = Math.abs(now - o);
+  if (d * 10 <= o * 3) return null;
+  const sign = now > o ? "+" : "\u2212";
+  const pct = Math.round(d / o * 100);
+  if (pct > 30) return sign + pct;
+  const tenths = Math.ceil(d * 1000 / o);
+  return sign + Math.floor(tenths / 10) + (LANG === "ru" ? "," : ".") + (tenths % 10);
+}
 async function submitEditFields() {
   const pc = S.pc;
-  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy) return;
+  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy || pc.ed.confirming) return;
   const ed = pc.ed, fx = ed.fx, p = pc.d.piece;
   const r = changedFields(pc, ed, p);
   if (r.err || !Object.keys(r.fields).length) {
@@ -3497,7 +3600,16 @@ async function submitEditFields() {
     renderPiece();
     return;
   }
-  fx.err = null; ed.busy = true;
+  fx.err = null;
+  const big = bigPriceChange(p.price_uzs, r.fields.price_uzs);
+  if (big) {
+    ed.confirming = true;
+    const ok = await kitConfirm({ title: tr("Change the price by {pct}%?", { pct: big }),
+      changes: [{ label: tr("Price"), was: fmtMoney(p.price_uzs), becomes: fmtMoney(r.fields.price_uzs) }], ok: tr("Change the price"), cancel: tr("Cancel"), lang: LANG });
+    ed.confirming = false;
+    if (!ok || !stillHere(pc) || pc.ed !== ed || ed.fx !== fx || ed.busy || !editing() || pc.d.piece !== p) return;
+  }
+  ed.busy = true;
   renderPiece();
   try {
     const d = await api("edit_piece", { piece_id: p.piece_id, fields: r.fields });
@@ -3560,6 +3672,11 @@ Object.assign(RU, {
   "Add photo": "Добавить фото",
   "Uploading…": "Загрузка…",
   "Choose a photo.": "Выберите фотографию.",
+  "Make this the main photo?": "Сделать это фото главным?",
+  "Main photo": "Главное фото",
+  "Photo {n}": "Фото {n}",
+  "Another colour's photo": "Фото другого цвета",
+  "The list cards show the main photo.": "Карточки в списке показывают главное фото.",
   "This colour already has 12 photos.": "У этого цвета уже 12 фотографий.",
   "That photo is not of this design.": "Этого фото нет у этой модели.",
   "This piece has no design in the Catalogue.": "У этого изделия нет модели в Каталоге.",
@@ -3682,10 +3799,18 @@ async function photoRun(pc, upload, work) {
     }
   }
 }
-const photoReady = (pc) => !!(pc && pc.d && editing() && pc.ed && pc.ed.ph && pc.ed.ph.list && !pc.ed.busy);
+const photoReady = (pc) => !!(pc && stillHere(pc) && pc.d && editing() && pc.ed && pc.ed.ph && pc.ed.ph.list && !pc.ed.busy);
 
-function photoMain(pc, id) {
+async function photoMain(pc, id) {
   if (!photoReady(pc)) return;
+  const ed = pc.ed, list = ed.ph.list, at = list.findIndex((x) => x.id === id);
+  if (at < 0) return;
+  const was = ed.ph.main ? list.findIndex((x) => x.path_thumb === ed.ph.main) : -1;
+  const row = { label: tr("Main photo"), was: was >= 0 ? tr("Photo {n}", { n: was + 1 }) : ed.ph.main ? tr("Another colour's photo") : undefined,
+    becomes: tr("Photo {n}", { n: at + 1 }) };
+  const ok = await kitConfirm({ title: tr("Make this the main photo?"), body: tr("The list cards show the main photo."),
+    changes: [row], ok: tr("Make main"), cancel: tr("Cancel"), lang: LANG });
+  if (!ok || !photoReady(pc) || pc.ed !== ed || !ed.ph.list.some((p) => p.id === id)) return;
   photoRun(pc, false, () => api("photo_main", { piece_id: pc.d.piece.piece_id, photo_id: id }));
 }
 async function photoAsk(pc, id) {
@@ -4034,7 +4159,7 @@ function drawReviews() {
   restoreFocus(host, focus);
 }
 
-const keepsFocus = () => !touchDevice() && !$("#piece-panel");
+const keepsFocus = () => !touchDevice() && !!$("#rv-host");
 function focusMark(host) {
   if (!keepsFocus()) return null;
   const a = document.activeElement;
@@ -4064,7 +4189,7 @@ function reviewRow(r, manage, rv) {
   return el("tr", { class: "rrow" + (a ? " open" : ""), "data-review": r.review_id },
     el("td", { class: "rk" }, el("span", { class: "rk-word", text: kindWord(r.kind) }),
       !blank(r.note) ? el("span", { class: "rv-note small", text: r.note }) : null),
-    el("td", { class: "rp" }, el("button", { type: "button", class: "btn quiet rv-piece", onclick: () => openPiece(p.piece_id) },
+    el("td", { class: "rp" }, el("button", { type: "button", class: "btn quiet rv-piece", "data-piece": p.piece_id, onclick: () => openPiece(p.piece_id) },
       el("span", { class: "serial", text: p.serial || "—" }), model ? el("span", { class: "ref-m small", text: model }) : null)),
     el("td", { class: "st" }, stateTag(p.state)),
     el("td", { class: "since", text: fmtDate(r.raised_at) }),
@@ -4139,7 +4264,7 @@ async function confirmAnswer() {
     S.reviewCount = rv.items.length;
     rv.ans = null;
     setReviewTab(); drawReviews();
-    if (!$("#piece-panel")) focusAfter(a.id, a.resolution, { next: nextItem ? nextItem.review_id : null });
+    if ($("#rv-host")) focusAfter(a.id, a.resolution, { next: nextItem ? nextItem.review_id : null });
     toast(tr("Review closed."));
     loadReviews();
     if (typeof loadList === "function") loadList();
@@ -4230,6 +4355,7 @@ function drawDiffs() {
   const host = $("#df-host");
   if (!host || S.locked) return;
   const df = dfState();
+  const a = document.activeElement, keep = a && host.contains(a) ? a.getAttribute("data-piece") : null;
   host.innerHTML = "";
   host.setAttribute("data-draws", ++dfDraws);
   if (df.err && !df.data) {
@@ -4268,7 +4394,7 @@ function drawDiffs() {
     body.append(el("tr", { class: "drow", "data-diff": r.diff_id },
       el("td", { class: "dc" }, el("input", { type: "checkbox", "data-diff": r.diff_id, checked: df.sel.has(r.diff_id) ? true : null, disabled: off,
         "aria-label": tr("Select line") + ": " + r.serial + " · " + diffFieldWord(r.field), onchange: tick })),
-      el("td", { class: "dp" }, el("button", { type: "button", class: "btn quiet rv-piece", onclick: () => openPiece(r.piece_id) },
+      el("td", { class: "dp" }, el("button", { type: "button", class: "btn quiet rv-piece", "data-piece": r.piece_id, onclick: () => openPiece(r.piece_id) },
         el("span", { class: "serial", text: r.serial || "—" }),
         el("span", { class: "ref-m small", text: [r.brand, r.article].filter((x) => !blank(x)).join(" · ") }))),
       el("td", { class: "df-fld", text: diffFieldWord(r.field) }),
@@ -4287,6 +4413,7 @@ function drawDiffs() {
       el("th", { scope: "col", text: tr("Ours") }), el("th", { scope: "col", text: tr("Colibri") }),
       el("th", { scope: "col", text: tr("Load") }), el("th", { scope: "col", text: tr("Answer") }))),
     body)));
+  if (keep) { const n = pieceOpener(keep); if (n) n.focus({ preventScroll: true }); }
 }
 
 async function decideDiffs(take, what) {
@@ -4314,7 +4441,7 @@ async function decideDiffs(take, what) {
     setDiffTab(); drawDiffs();
     if (again) loadDiffs();
     toast(tr(take && r.taken ? "Updated from Colibri." : "Kept ours.") + (r.skipped ? " " + tr("{n} skipped: the piece has left stock.", { n: r.skipped }) : ""));
-    if (!touchDevice() && !$("#piece-panel")) { const next = $("#df-rows .df-keep") || $("#tab-colibri"); if (next) next.focus(); }
+    if (!touchDevice() && $("#df-host")) { const next = $("#df-rows .df-keep") || $("#tab-colibri"); if (next) next.focus(); }
     if (take && r.taken) {
       if (typeof loadList === "function") loadList();
       if (S.pc && typeof loadPiece === "function") loadPiece(S.pc.id);
@@ -4693,6 +4820,15 @@ Object.assign(RU, {
   "Row": "Строка",
   "Result": "Результат",
   "Load {n} rows": "Загрузить строк: {n}",
+  "Load {r}?": "Загрузить {r}?",
+  "Load": "Загрузить",
+  "New designs": "Новые модели",
+  "New brands": "Новые бренды",
+  "New colours": "Новые цвета",
+  "Marked to order": "Отмечено под заказ",
+  "Taken off order": "Снято с заказа",
+  "Waiting for their piece": "Ждут своего изделия",
+  "Of which: {list}.": "Из них: {list}.",
   "Loading…": "Загружаем…",
   "Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error.":
     "Исправьте строки с ошибками и загрузите файл снова. Пока есть ошибки, ничего не загружается.",
@@ -4972,7 +5108,7 @@ function renderImport(main) {
   if (im.busy) sec.append(el("p", { class: "small", id: "imp-busy", role: "status", text: tr(im.busy) }));
   if (im.err) sec.append(el("p", { class: "notice", role: "alert", id: "imp-err", text: im.err }));
   if (im.done) sec.append(el("p", { class: "notice", role: "status", id: "imp-done", text: im.done }));
-  if (im.res) sec.append(...importPreview(im));
+  if (im.res) sec.append(...importPreview(im).filter(Boolean));
   main.append(sec);
 }
 function importRedraw() { if (route().name === "import" && !S.locked) renderAll(); }
@@ -5001,11 +5137,37 @@ async function importFile(file) {
   }
   importRedraw();
 }
+const IMPORT_CONFIRM = [["update", "Will update"], ["create", "New pieces"], ["new_designs", "New designs"], ["new_colours", "New colours"],
+  ["new_brands", "New brands"], ["to_order", "Marked to order"], ["off_order", "Taken off order"], ["pending", "Waiting for their piece"]];
+Object.assign(PL, {
+  arrive: { en: ["arrives", "arrive"], ru: ["поступает", "поступают", "поступают"] },
+  reprice: { en: ["changes price", "change price"], ru: ["меняет цену", "меняют цену", "меняют цену"] },
+});
+const importConfirmRows = (s) => IMPORT_CONFIRM.filter(([k]) => Number(s && s[k]) > 0).map(([k, label]) => ({ label: tr(label), becomes: String(Number(s[k])) }));
+function importOfWhich(s) {
+  const a = Number(s && s.arrived) || 0, r = Number(s && s.repriced) || 0;
+  const parts = [a > 0 ? pl(a, "arrive") : null, r > 0 ? pl(r, "reprice") : null].filter(Boolean);
+  return parts.length ? tr("Of which: {list}.", { list: parts.join(", ") }) : null;
+}
+function importConfirmParts(s, file) {
+  const rows = importConfirmRows(s), of = importOfWhich(s), head = tr("File: {f}", { f: file });
+  if (!of || !rows.length || !(Number(s.update) > 0)) return { body: of ? [head, of] : head, changes: rows };
+  const line = el("p", { class: "kit-calm imp-of-which", text: of });
+  return { body: [head, kitChanges([rows[0]]), line], changes: rows.slice(1) };
+}
+const importToLoad = (s) => s.update + s.pending + (s.create || 0) + (s.to_order || 0) + (s.off_order || 0);
 async function importApply() {
   const im = S.imp;
-  if (!im || !im.rows || im.busy) return;
+  if (!im || !im.rows || !im.res || im.busy || im.confirming) return;
+  const seq = im.seq, s = im.res.summary;
+  const n = importToLoad(s);
+  im.confirming = true;
+  const parts = importConfirmParts(s, im.file);
+  const ok = await kitConfirm({ title: tr("Load {r}?", { r: pl(n, "row") }), body: parts.body,
+    changes: parts.changes, ok: tr("Load"), cancel: tr("Cancel"), lang: LANG });
+  im.confirming = false;
+  if (!ok || route().name !== "import" || S.imp !== im || im.seq !== seq || !im.rows || im.busy || S.locked) return;
   im.busy = "Loading…"; im.err = null; importRedraw();
-  const seq = im.seq;
   try {
     const res = await api("import", { file_name: im.file, rows: im.rows, apply: true });
     if (S.imp !== im || im.seq !== seq) return;
@@ -5120,7 +5282,7 @@ function importPreview(im) {
   const s = im.res.summary;
   const card = (id, label, n, cls) => el("div", { class: "imp-card" + (cls ? " " + cls : ""), id: "imp-n-" + id },
     el("span", { class: "lbl", text: tr(label) }), el("span", { class: "tc-n num", text: String(n) }));
-  const nCreate = s.create || 0, toLoad = s.update + s.pending + nCreate + (s.to_order || 0) + (s.off_order || 0);
+  const nCreate = s.create || 0, toLoad = importToLoad(s);
   const rowText = (r) => {
     if (r.status === "error") return (r.errors || []).map((e) => (IMPORT_ERR[e.code] ? IMPORT_ERR[e.code](e) : e.code));
     const warn = (r.warnings || []).map((w) => (IMPORT_WARN[w.code] ? IMPORT_WARN[w.code](w) : w.code));
@@ -5153,7 +5315,7 @@ function importPreview(im) {
       el("thead", {}, el("tr", {}, [tr("Row"), tr("Serial"), tr("Brand"), tr("Reference"), tr("Result")].map((h) => el("th", { scope: "col", text: h })))),
       el("tbody", {}, im.res.rows.map((r) => el("tr", { class: "imp-" + r.status, "data-row": r.row },
         el("td", { class: "num", text: String(r.row) }),
-        el("td", { class: "serial" }, r.piece_id ? el("button", { type: "button", class: "linklike", onclick: () => openPiece(r.piece_id), text: r.serial || "—" }) : el("span", { text: r.serial || "—" })),
+        el("td", { class: "serial" }, r.piece_id ? el("button", { type: "button", class: "linklike", "data-piece": r.piece_id, onclick: () => openPiece(r.piece_id), text: r.serial || "—" }) : el("span", { text: r.serial || "—" })),
         el("td", { text: r.brand || "—" }), el("td", { text: r.article || "—" }),
         el("td", { class: "imp-res" }, el("span", { class: "tag " + STATUS[r.status][1], text: tr(STATUS[r.status][0]) }),
           (r.status === "create" || r.status === "order") && r.new_design ? el("span", { class: "tag info imp-new-design", text: tr("New design") }) : null,
@@ -5168,10 +5330,11 @@ function renderAll() {
   const r = route();
   app.innerHTML = "";
   if (!S.locked && !kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
+  if (r.name !== "piece" && S.pc) closePiece();
   const main = el("main", { id: "main" });
   app.append(...[].concat(renderHeader()), main);
+  S.routeName = r.name;
   ROUTES[r.name](main, r.arg);
-  if (typeof renderPiece === "function") renderPiece();
 }
 function restoreSession() {
   kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow });
@@ -5191,6 +5354,7 @@ function restoreSession() {
   kitUnsaved(editorDirty);
   kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
   { const m = /^#\/([a-z]+)/.exec(location.hash); if (location.hash && !(m && Object.prototype.hasOwnProperty.call(ROUTES, m[1]))) history.replaceState(null, "", "#/pieces"); }
+  if (history.state && history.state.pcFrom) history.replaceState(null, "", location.href);
   if (restoreSession()) {
     try {
       const p = await api("ping");
