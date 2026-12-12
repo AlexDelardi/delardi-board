@@ -443,7 +443,7 @@ const MAPPED = {
   awareness_source_raw: "awareness_source", online_interest_raw: "online_interest",
   brand_preference_raw: "brand_preference",
 };
-const READ_ACTIONS = ["reference", "stats", "clients", "client", "ping", "peek", "insights", "data_health", "facets", "cockpit"];
+const READ_ACTIONS = ["reference", "stats", "clients", "client", "ping", "peek", "insights", "facets", "cockpit"];
 
 /* ------------------------------------------------------------------- state */
 const blankFilters = () => ({

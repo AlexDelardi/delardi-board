@@ -650,15 +650,16 @@ function sectionGlance(data) {
 
 /* --------------------------------------------------------------- purchases */
 // v15 (25 Oct 2026): a purchase line whose article is in the Delardi Catalogue
-// opens that model, in the colour sold, in a new tab. The match is made in the
+// opens that model, in the colour sold (in the same tab since wave 3.4, as the ticket's button and the other tools'
+// links to each other open; the browser's Back returns to the card). The match is made in the
 // database (crm_transactions.cat_model_id / cat_variant_id); the catalogue opens only for a person who is signed
 // in on the home page and has the catalogue right, so the link opens nothing it should not.
 Object.assign(RU, { "Open in the catalogue": "Открыть в каталоге", "Catalogue": "Каталог" });
 function catalogueLink(l) {
   if (!l.cat_model_id) return null;
   const href = "../catalogue/#/model/" + encodeURIComponent(l.cat_model_id) + (l.cat_variant_id ? "?v=" + encodeURIComponent(l.cat_variant_id) : "");
-  return el("a", { class: "cat-link", href, target: "_blank", rel: "noopener", title: tr("Open in the catalogue"),
-    "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id) }, [tr("Catalogue"), el("span", { "aria-hidden": "true", text: " ↗" })]);
+  return el("a", { class: "cat-link", href, title: tr("Open in the catalogue"),
+    "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id), text: tr("Catalogue") });
 }
 // Wave 3.4 (12 Dec 2026): a line sold through the Cash Registry (ticket_line_id; the server gives its ticket_id) has a
 // button that opens the ticket there, for a person who may use the Registry (the tools map of the shared sign-in, as

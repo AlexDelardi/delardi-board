@@ -293,16 +293,17 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 .lines li.has-thumb .l1, .lines li.has-thumb .item, .lines li.has-thumb .cat-link { grid-column: 2; }
 .lines li.has-thumb .amt { grid-column: 3; }
 .lines .item.cat { font-weight: 500; }
-.lines .cat-link { grid-column: 1 / 2; justify-self: start; font-size: 12px; color: var(--ink-2); text-decoration: none; border: 1px solid var(--line);
-  border-radius: 12px; padding: 2px 10px; margin-top: 4px; display: inline-flex; align-items: center; min-height: 26px; }
+.lines .cat-link { grid-column: 1 / 2; justify-self: start; font-size: 13px; color: var(--ink-2); text-decoration: none; border: 1px solid var(--line);
+  border-radius: 0; padding: 0 16px; margin-top: 4px; display: inline-flex; align-items: center; justify-content: center;
+  min-height: var(--tap, 44px); min-width: var(--tap, 44px); box-sizing: border-box; }
 .lines .cat-link:hover { color: var(--ink); border-color: var(--ink-2); }
-@media (pointer: coarse) { .lines .cat-link { min-height: 32px; padding: 4px 12px; } }
+.lines .cat-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .lines .line-acts { grid-column: 1 / 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .lines .line-acts .cat-link { margin-top: 0; }
 .lines li.has-thumb .line-acts { grid-column: 2; }
 .lines .ticket-link { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap, 44px); min-width: var(--tap, 44px);
   padding: 0 16px; border: 1px solid var(--navy); background: var(--card, #EEF1F7); color: var(--navy); font-size: 13px; font-weight: 600;
-  text-decoration: none; border-radius: 0; box-shadow: none; }
+  text-decoration: none; border-radius: 0; box-shadow: none; box-sizing: border-box; }
 .lines .ticket-link:hover { background: var(--mist, #D3DCE9); }
 .lines .ticket-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .events { list-style: none; margin: 0; padding: 0; }
@@ -1710,7 +1711,7 @@ const MAPPED = {
   awareness_source_raw: "awareness_source", online_interest_raw: "online_interest",
   brand_preference_raw: "brand_preference",
 };
-const READ_ACTIONS = ["reference", "stats", "clients", "client", "ping", "peek", "insights", "data_health", "facets", "cockpit"];
+const READ_ACTIONS = ["reference", "stats", "clients", "client", "ping", "peek", "insights", "facets", "cockpit"];
 
 const blankFilters = () => ({
   q: "", status: "", owner: "", type: "", abc_class: "", lifecycle_status: "", sort: "spend", offset: 0,
@@ -5742,8 +5743,8 @@ Object.assign(RU, { "Open in the catalogue": "Открыть в каталоге
 function catalogueLink(l) {
   if (!l.cat_model_id) return null;
   const href = "../catalogue/#/model/" + encodeURIComponent(l.cat_model_id) + (l.cat_variant_id ? "?v=" + encodeURIComponent(l.cat_variant_id) : "");
-  return el("a", { class: "cat-link", href, target: "_blank", rel: "noopener", title: tr("Open in the catalogue"),
-    "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id) }, [tr("Catalogue"), el("span", { "aria-hidden": "true", text: " ↗" })]);
+  return el("a", { class: "cat-link", href, title: tr("Open in the catalogue"),
+    "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id), text: tr("Catalogue") });
 }
 Object.assign(RU, { "Ticket": "Чек", "Open ticket {n} in the Cash Registry": "Открыть чек {n} в кассе", "Open the ticket in the Cash Registry": "Открыть чек в кассе" });
 function ticketLink(l) {

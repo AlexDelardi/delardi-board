@@ -417,7 +417,9 @@ revoke execute on function public.crm_export_record(text, text, jsonb, integer, 
 -- list (crm_health, crm_attention_ids). The import keeps reading crm_transactions: it writes stored labels.
 create or replace view public.crm_lines with (security_invoker = true) as
 select t.id, t.client_id, t.sold_at,
-       coalesce(case when crm_blank(m.brand) is not null and m.brand <> 'Unassigned' then crm_brand_canon(m.brand) end,
+       coalesce(case when coalesce(btrim(m.brand), '') = '' or lower(btrim(m.brand)) = 'unassigned' then null
+                     when m.brand = t.brand then t.brand   -- the same label: nothing to look up (crm_brand_canon is a call per line)
+                     else crm_brand_canon(m.brand) end,
                 t.brand) as brand,
        t.category, t.item, t.qty, t.gross_uzs, t.discount_pct, t.net_uzs, t.advisor, t.article, t.import_batch,
        t.cat_model_id, t.cat_variant_id, t.cat_name_ru, t.cat_name_en, t.cat_thumb_url, t.ticket_line_id,
@@ -762,7 +764,8 @@ CREATE OR REPLACE FUNCTION public.crm_health()
  STABLE
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-  with q as (select q.*, c.name_flag, c.phone_flag, c.gender_flag, c.dob_flag
+  -- wave 3.4: only the columns read here, so the queue's per-client brand count (brands_bought) is not computed
+  with q as (select q.review_status, q.reviewed_at, c.name_flag, c.phone_flag, c.gender_flag, c.dob_flag
              from crm_queue q join crm_clients c using (client_id)),
   live as (select * from q where review_status not in ('merged','deleted','lead')),
   f as (
@@ -840,7 +843,9 @@ CREATE OR REPLACE FUNCTION public.crm_attention_ids(p_key text)
  STABLE
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-  with q as (select * from crm_queue where review_status not in ('merged','deleted')),
+  -- wave 3.4: only the columns read here, so the queue's per-client brand count (brands_bought) is not computed
+  with q as (select client_id, review_status, record_type, related_party, lifecycle_status, client_owner, display_name
+             from crm_queue where review_status not in ('merged','deleted')),
   reps as (select source_name from crm_sales_reps where active),
   dup as (
     select e.client_id, m[1] other

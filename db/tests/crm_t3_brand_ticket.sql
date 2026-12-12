@@ -87,6 +87,14 @@ begin
   update cat_models set brand = 'Unassigned' where model_id = 'ZZL-M1';
   update cat_models set brand = ' ' where model_id = 'ZZL-M3';
   assert (select string_agg(brand, ',' order by sold_at) from crm_lines where client_id = 'ZZL-1') = 'Zzbrand Kept,Cyrus,Palmiero', 'the stored labels come back';
+  -- "Unassigned" in any case and with spaces around is no brand either
+  update cat_models set brand = ' unassigned ' where model_id = 'ZZL-M1';
+  update cat_models set brand = 'UNASSIGNED' where model_id = 'ZZL-M3';
+  assert (select string_agg(brand, ',' order by sold_at) from crm_lines where client_id = 'ZZL-1') = 'Zzbrand Kept,Cyrus,Palmiero',
+         'unassigned in any case keeps the stored label: ' || (select string_agg(brand, ',' order by sold_at) from crm_lines where client_id = 'ZZL-1');
+  -- the Catalogue's label equal to the stored one is shown as it is (no lookup)
+  update cat_models set brand = 'Palmiero' where model_id = 'ZZL-M1';
+  assert (select brand from crm_lines where client_id = 'ZZL-1' and article = 'ZZL-A1') = 'Palmiero', 'the same label as stored';
   update crm_transactions set cat_model_id = 'ZZL-GONE' where client_id = 'ZZL-2';
   assert (select brand from crm_lines where client_id = 'ZZL-2') = 'Unassigned', 'a design not on file: the stored label';
 

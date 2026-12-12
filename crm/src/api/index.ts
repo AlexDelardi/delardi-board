@@ -52,8 +52,9 @@
 //
 // Dec 2026 (wave 3.4, clean-up): the actions the page no longer calls are gone: reset_field, accept_single_source,
 // clear_duplicate and the six refresh actions (imports, import, import_decide, import_apply, import_discard,
-// import_undo). Their database functions stay until Colibri is switched off (wave 5); asked for, they are now an unknown
-// action. health stays: it is every service's no-token check.
+// import_undo), and data_health (the health page's document; the page has no health page now; crm_health() stays in
+// the database). Their database functions stay until Colibri is switched off (wave 5); asked for, they are now an
+// unknown action. health stays: it is every service's no-token check.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
@@ -1177,13 +1178,6 @@ async function handle(body: Record<string, unknown>) {
       rpc("crm_telegram_summary", {}),
     ]);
     return { ...(data ?? {}), telegram: telegram ?? null };
-  }
-
-  // Phase 4. How clean the file is and how the review is going.
-  if (action === "data_health") {
-    const sess = await requireSession(body.token);
-    const data = await rpc("crm_health", {});
-    return { ...(data ?? {}), can_import: sess.canImport };
   }
 
   // The store-facing numbers. Computed here rather than in the page so the

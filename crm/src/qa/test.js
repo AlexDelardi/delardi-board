@@ -1012,6 +1012,10 @@ async function brandTicketSuite(browser) {
       return { w: r.width, h: r.height, radius: cs.borderTopLeftRadius, shadow: cs.boxShadow, color: cs.color, border: cs.borderTopColor, bg: cs.backgroundColor }; });
     check(P + "the button: 44 px at least, square, no shadow, navy on the tint", box.h >= 44 && box.w >= 44 && box.radius === "0px" && box.shadow === "none"
       && box.color === "rgb(8, 41, 102)" && box.border === "rgb(8, 41, 102)" && box.bg === "rgb(238, 241, 247)", JSON.stringify(box));
+    const pair = await page.$eval("#drawer .lines li:first-child .line-acts", (d) => { const c = d.querySelector(".cat-link").getBoundingClientRect(), t = d.querySelector(".ticket-link").getBoundingClientRect();
+      return { ch: c.height, th: t.height, ctop: c.top, ttop: t.top, ctarget: d.querySelector(".cat-link").getAttribute("target") }; });
+    check(P + "the catalogue's link beside it: 44 px, as tall and on the same line, the same tab", pair.ch >= 44 && Math.abs(pair.ch - pair.th) < 1
+      && Math.abs(pair.ctop - pair.ttop) < 1 && pair.ctarget === null, JSON.stringify(pair));
     check(P + "the button in Russian", await page.evaluate(() => RU["Ticket"] === "Чек" && /^Открыть чек \{n\}/.test(RU["Open ticket {n} in the Cash Registry"])));
     // "bought brand X" from the insights: the list asks for the brand shown, and the old label finds nobody
     await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.ov.length);
@@ -1180,7 +1184,8 @@ async function brandTicketSuite(browser) {
     check("card: personal data", card.includes("Ring size") && card.includes("Wedding anniversary"));
     await cardTab(page, "purchases");
     const links = await page.$$eval("#drawer .lines .cat-link", (ns) => ns.map((n) => [n.getAttribute("href"), n.getAttribute("target")]));
-    check("purchases: a line in the catalogue links to its model in the colour sold", links.some(([h, t]) => h === "../catalogue/#/model/Q0006?v=Q0006-WG" && t === "_blank"), JSON.stringify(links));
+    check("purchases: a line in the catalogue links to its model in the colour sold", links.some(([h, t]) => h === "../catalogue/#/model/Q0006?v=Q0006-WG" && t === null), JSON.stringify(links));
+    check("purchases: the catalogue's link opens in the same tab, as the ticket's button does", links.every(([, t]) => t === null), JSON.stringify(links));
     check("purchases: a model without a colour links to the model", links.some(([h]) => h === "../catalogue/#/model/Q0010"), JSON.stringify(links));
     const firstLine = await page.textContent("#drawer .lines li:first-child");
     check("purchases: a catalogue line shows the catalogue's name", firstLine.includes("Aurelle Rivière bracelet, white gold"), firstLine);
