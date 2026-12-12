@@ -2,9 +2,8 @@
    Floor and tablet, part two (Phase 5, steps 4–6)
    - Step 4, clean-up on a phone: every form on the card opens as a panel
      from the bottom with Save and Cancel pinned; merge, delete and "merge with
-     another record" take the whole screen, and a merge asks twice. On the
-     Clean-up tab the card's foot walks the list: Previous, Next, and on a
-     touch screen "Mark checked" when nothing is left to decide.
+     another record" take the whole screen. (Walking the list from the card
+     and "Mark checked" were retired on 12 Dec 2026.)
    - Step 5, Insights and Data on a phone: tables of four columns or more
      become one small card per row (label beside value); nothing scrolls
      sideways; the refresh review keeps Apply and Discard in reach.
@@ -26,13 +25,6 @@ Object.assign(RU, {
   "Back": "Назад",
   "{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.":
     "{drop} будет закрыта, а её покупки перейдут в {keep}. Здесь это отменить нельзя.",
-  "Previous record": "Предыдущая запись",
-  "Next record": "Следующая запись",
-  "Next": "Далее",
-  "Mark checked": "Проверено",
-  "{n} of {total}": "{n} из {total}",
-  "Done · {n} left": "Готово · осталось {n}",
-  "Last in this list": "Последняя в списке",
   // step 5
   "Decide the names above first.": "Сначала решите по именам выше.",
   // step 6
@@ -94,88 +86,12 @@ function renderSheet(data) {
   ];
 }
 
-// Walking the list from the card. The position is the card's place in the
-// list as it is filtered and sorted now; when a save takes the record out of
-// the list (it no longer needs a decision), the next one has slid into its
-// place, so Next opens that one.
-Object.assign(S, { walkIdx: null, walkId: null });
-function walkInfo() {
-  if (!S.cardId || !S.rows || (!S.rows.length && !S.total)) return null;
-  const i = S.rows.findIndex((r) => r.client_id === S.cardId);
-  if (i >= 0) { S.walkIdx = S.f.offset + i; S.walkId = S.cardId; return { idx: S.walkIdx, here: true }; }
-  if (S.walkId === S.cardId && S.walkIdx !== null) {
-    // Not on the page shown: if its place is on another page it is still in
-    // the list (the pager moved); if its place is on this page, it has left.
-    const onPage = S.walkIdx >= S.f.offset && S.walkIdx < S.f.offset + S.rows.length;
-    return { idx: S.walkIdx, here: !onPage };
-  }
-  return null;
-}
-function walkTargets(w) {
-  return { prev: w.idx - 1, next: w.here ? w.idx + 1 : w.idx };
-}
-async function walkTo(dir) {
-  if (S.busy || S.edit) return;
-  const w = walkInfo(); if (!w) return;
-  const t = dir < 0 ? walkTargets(w).prev : walkTargets(w).next;
-  if (t < 0 || t >= S.total) return;
-  if (t < S.f.offset || t >= S.f.offset + S.rows.length) {     // the next page of the list
-    S.f.offset = Math.floor(t / PAGE) * PAGE;
-    await loadList();
-  }
-  const r = S.rows[t - S.f.offset];
-  if (!r) return;
-  S.walkIdx = t; S.walkId = r.client_id;
-  await openCard(r.client_id, "replace");
-  // Keep the thumb (and keyboard focus) where it was: on Next, or on Previous.
-  const same = $(dir > 0 ? "#drawer .walk-next" : "#drawer .walk-prev");
-  const other = $(dir > 0 ? "#drawer .walk-prev" : "#drawer .walk-next");
-  const f = same && !same.disabled ? same : other && !other.disabled ? other : null;
-  if (f) f.focus();
-}
-function walkEyebrow() {
-  if (S.cardTab !== "cleanup") return "";
-  const w = walkInfo();
-  return w && w.here ? " · " + tr("{n} of {total}", { n: w.idx + 1, total: S.total }) : "";
-}
 function eyebrowText(c) {
-  return S.cardId + (c ? " · " + (c.record_type === "prospect" ? tr("Prospect") : tr("Client")) : "") + walkEyebrow();
+  return S.cardId + (c ? " · " + (c.record_type === "prospect" ? tr("Prospect") : tr("Client")) : "");
 }
-// The list reloads behind the card after every save; the foot and the
-// position follow it without redrawing the card.
-function refreshWalk() {
-  const d = $("#drawer");
-  if (!d || !S.cardId || !S.card || S.edit) return;
-  const old = d.querySelector(".drawer-foot");
-  const focusCls = old && old.contains(document.activeElement) ? [...document.activeElement.classList].find((k) => k.startsWith("walk-") || k === "add-note") : null;
-  const nf = cardFoot(S.card);
-  if (old && nf) old.replaceWith(nf); else if (old) old.remove();
-  else if (nf) { const body = d.querySelector(".drawer-body"); if (body) body.after(nf); }
-  const eb = d.querySelector(".drawer-head .eyebrow"); if (eb) eb.textContent = eyebrowText(S.card.client);
-  if (focusCls) { const f = d.querySelector(".drawer-foot ." + focusCls + ":not([disabled])") || d.querySelector(".drawer-foot .walk-next:not([disabled])"); if (f) f.focus(); }
-}
-const chev = (d) => el("span", { "aria-hidden": "true", class: "chev", text: d < 0 ? "‹" : "›" });
 function cardFoot(data) {
   const c = data.client;
   if (S.edit) return null;                          // one action at a time: an open form hides the foot
-  const w = S.cardTab === "cleanup" ? walkInfo() : null;
-  if (w) {
-    const t = walkTargets(w);
-    const nConf = ["name", "phone", "gender", "dob"].filter((f) => c[f + "_flag"] === "conflict").length;
-    const canCheck = isTouch() && editable(c) && c.record_state === "open" && nConf === 0;
-    const pos = w.here ? tr("{n} of {total}", { n: w.idx + 1, total: S.total }) : tr("Done · {n} left", { n: S.total });
-    const noNext = t.next >= S.total;
-    return el("div", { class: "drawer-foot walk" }, [
-      el("button", { class: "btn subtle walk-prev", type: "button", "aria-label": tr("Previous record"), title: tr("Previous record") + " (K)",
-        disabled: S.busy || t.prev < 0 ? true : null, onclick: () => walkTo(-1) }, [chev(-1)]),
-      canCheck
-        ? el("button", { class: "btn primary walk-check", type: "button", disabled: S.busy ? true : null,
-            onclick: () => act("set_state", { state: "confirmed" }, tr("Marked as checked.")) }, [el("span", { "aria-hidden": "true", text: "✓ " }), tr("Mark checked")])
-        : el("span", { class: "walk-pos", "aria-live": "polite", text: noNext && w.here ? pos + " · " + tr("Last in this list") : pos }),
-      el("button", { class: "btn walk-next" + (canCheck ? "" : " primary"), type: "button", "aria-label": tr("Next record"), title: tr("Next record") + " (J)",
-        disabled: S.busy || noNext ? true : null, onclick: () => walkTo(1) }, [el("span", { class: "wl", text: tr("Next") }), chev(1)]),
-    ]);
-  }
   const canNote = editable(c) || (canEdit() && c.record_state !== "merged");
   if (!canNote) return null;
   return el("div", { class: "drawer-foot" }, [
@@ -185,16 +101,6 @@ function cardFoot(data) {
       el("span", { "aria-hidden": "true", text: "+" }), tr("Add note")]),
   ]);
 }
-// On a desktop the same walk is on the keyboard, as in a mail reader: J for
-// the next record, K for the previous (not Alt+arrows: those are the browser's
-// own back and forward).
-document.addEventListener("keydown", (e) => {
-  if (e.altKey || e.ctrlKey || e.metaKey || !S.cardId || S.edit || S.cardTab !== "cleanup") return;
-  const t = e.target;
-  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-  if (e.key === "j" || e.key === "J" || e.key === "о" || e.key === "О") { e.preventDefault(); walkTo(1); }
-  else if (e.key === "k" || e.key === "K" || e.key === "л" || e.key === "Л") { e.preventDefault(); walkTo(-1); }
-});
 
 // iPhone keyboards cover a fixed panel rather than resizing the page, so the
 // panel is lifted by the keyboard's height. (Android resizes the page itself:

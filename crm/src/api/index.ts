@@ -49,6 +49,11 @@
 // Catalogue carries the Catalogue's brand (the stored label stays, as brand_stored), so the card's lines, its brand
 // totals and the "bought brand X" filter count the brand the Catalogue gives; each line also carries ticket_id and
 // ticket_no, its Cash Registry ticket, for the card's ticket button.
+//
+// Dec 2026 (wave 3.4, clean-up): the actions the page no longer calls are gone: reset_field, accept_single_source,
+// clear_duplicate and the six refresh actions (imports, import, import_decide, import_apply, import_discard,
+// import_undo). Their database functions stay until Colibri is switched off (wave 5); asked for, they are now an unknown
+// action. health stays: it is every service's no-token check.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
@@ -129,8 +134,6 @@ const ATTENTION_KEYS = [
   "duplicates", "changed_after_check", "new_from_refresh", "shared_active", "no_phone", "no_dob", "initials_only",
   "brand_unassigned", "telegram_to_confirm",
 ];
-// Actor columns on a refresh.
-const BATCH_ACTORS = ["created_by", "decided_by", "undone_by"];
 // Event actions that are a person working the review queue.
 const REVIEW_ACTIONS = [
   "field_resolved", "field_reset", "single_source_accepted", "state_changed", "merged_from",
@@ -415,30 +418,10 @@ async function requireSession(token: unknown): Promise<Session> {
   };
 }
 
-async function requireImporter(token: unknown): Promise<Session> {
-  const sess = await requireSession(token);
-  if (!sess.canImport) throw new HttpErr(403, "Your account cannot run the Colibri refresh.");
-  return sess;
-}
-
 async function requireExporter(token: unknown): Promise<Session> {
   const sess = await requireSession(token);
   if (!sess.canExport) throw new HttpErr(403, "Your account cannot download client lists.");
   return sess;
-}
-
-function batchId(v: unknown): number {
-  const n = Number(v);
-  if (!Number.isInteger(n) || n < 1 || n > 1e9) throw new HttpErr(400, "That is not a valid refresh.");
-  return n;
-}
-
-// The refresh document, with every actor shown the way the rest of the page shows them.
-async function importDetail(id: number) {
-  const [reps, doc] = await Promise.all([repMap(), rpc("crm_import_detail", { p_batch: id })]);
-  if (!doc?.batch) throw new HttpErr(404, "No such refresh.");
-  for (const k of BATCH_ACTORS) doc.batch[k] = actorLabel(reps, doc.batch[k]);
-  return doc;
 }
 
 async function requireEditor(token: unknown): Promise<Session> {
@@ -1013,22 +996,6 @@ async function handle(body: Record<string, unknown>) {
     return await cardFor(id, sess);
   }
 
-  if (action === "reset_field") {
-    const sess = await requireEditor(body.token);
-    const id = clientId(body.id);
-    const field = enumOrNull(body.field, FIELDS, "field");
-    if (!field) throw new HttpErr(400, "Say which field.");
-    await rpc("crm_reset_field", { p_id: id, p_field: field, p_actor: sess.name });
-    return await cardFor(id, sess);
-  }
-
-  if (action === "accept_single_source") {
-    const sess = await requireEditor(body.token);
-    const id = clientId(body.id);
-    await rpc("crm_accept_single_source", { p_id: id, p_actor: sess.name });
-    return await cardFor(id, sess);
-  }
-
   if (action === "set_state") {
     const sess = await requireEditor(body.token);
     const id = clientId(body.id);
@@ -1064,14 +1031,6 @@ async function handle(body: Record<string, unknown>) {
     const sess = await requireEditor(body.token);
     const id = clientId(body.id);
     await rpc("crm_add_note", { p_id: id, p_note: str(body.note, 1000), p_actor: sess.name });
-    return await cardFor(id, sess);
-  }
-
-  if (action === "clear_duplicate") {
-    const sess = await requireEditor(body.token);
-    const id = clientId(body.id);
-    const other = clientId(body.other);
-    await rpc("crm_clear_duplicate", { p_id: id, p_other: other, p_actor: sess.name });
     return await cardFor(id, sess);
   }
 
@@ -1225,41 +1184,6 @@ async function handle(body: Record<string, unknown>) {
     const sess = await requireSession(body.token);
     const data = await rpc("crm_health", {});
     return { ...(data ?? {}), can_import: sess.canImport };
-  }
-
-  // The Colibri refreshes, newest first.
-  if (action === "imports") {
-    await requireImporter(body.token);
-    const reps = await repMap();
-    const rows = ((await rpc("crm_import_list", {})) ?? []) as Array<Record<string, unknown>>;
-    for (const r of rows) for (const k of BATCH_ACTORS) r[k] = actorLabel(reps, r[k]);
-    return { rows };
-  }
-
-  if (action === "import") {
-    await requireImporter(body.token);
-    return await importDetail(batchId(body.id));
-  }
-
-  // Place the lines of one name the refresh could not: one of the suggested
-  // clients, a new client, leave them out, or take the decision back.
-  if (action === "import_decide") {
-    const sess = await requireImporter(body.token);
-    const id = batchId(body.id);
-    const key = str(body.name_key, 200);
-    if (!key) throw new HttpErr(400, "Say which name.");
-    const raw = str(body.decision, 16) ?? "";
-    const decision = ["new", "skip", "clear"].includes(raw) ? raw : clientId(raw);
-    await rpc("crm_import_decide", { p_batch: id, p_name_key: key, p_decision: decision, p_actor: sess.name });
-    return await importDetail(id);
-  }
-
-  if (action === "import_apply" || action === "import_discard" || action === "import_undo") {
-    const sess = await requireImporter(body.token);
-    const id = batchId(body.id);
-    const fn = { import_apply: "crm_import_apply", import_discard: "crm_import_discard", import_undo: "crm_import_undo" }[action];
-    await rpc(fn, { p_batch: id, p_actor: sess.name });
-    return await importDetail(id);
   }
 
   // The store-facing numbers. Computed here rather than in the page so the

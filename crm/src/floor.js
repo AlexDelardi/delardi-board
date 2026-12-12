@@ -135,6 +135,10 @@ function syncFromHistory() {
   S.popping = false;
   const closing = S.ov.slice(depth);
   if (holdBack(closing)) return;
+  // A kit confirm still open over what is closing (a merge, a removal, a chat link asked about on the client's page)
+  // goes as Cancel, so it is not left standing over the list.
+  const hm = /^#((?:DLD|PRS)-\d{3,4})$/.exec(location.hash);
+  if (closing.length || (hm ? hm[1] !== S.cardId : !!S.cardId)) kitConfirmCancel();
   if (S.ov.length > depth) S.ov.length = depth;
   if (closing.includes("add") && S.add) closeAddClient(true);
   if (closing.includes("export") && S.exp) closeExport(true);

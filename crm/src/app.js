@@ -248,7 +248,7 @@ const RU = {
   "The other one ({id})": "Другую ({id})",
   "The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here: if a merge was wrong, ask the administrator.":
     "Оставшаяся запись получит покупки другой и заполнит свои пустые поля. Вторая запись закроется и будет ссылаться на оставшуюся. Отменить здесь нельзя: если ошиблись, обратитесь к администратору.",
-  "Merge {drop} into {keep}?": "Объединить {drop} с {keep}?",
+  "Merge {drop} into {keep}?": "Объединить {drop} в {keep}?",
   "Stays": "Остаётся",
   "Closes": "Закрывается",
   "Purchases move": "Покупки переходят",
@@ -466,8 +466,6 @@ const S = {
   formError: null,
   view: "clients",     // "clients" | "cockpit" | "insights"
   ins: null, insBasis: "retail", insLoading: false, insError: null,
-  dh: null, dhLoading: false, dhError: null,          // data health
-  imports: null, imp: null, impId: null, impError: null, confirm: null,   // Colibri refresh
 };
 const canEdit = () => !!(S.session && S.session.can_edit && S.ref && S.ref.can_edit);
 
@@ -621,7 +619,6 @@ async function loadList() {
   S.loading = false;
   renderListHost();
   renderScoreboard();
-  refreshWalk();
 }
 // After a write: the counts and the list move, quietly, behind the open card.
 async function refreshBehind() {
@@ -636,7 +633,6 @@ async function refreshBehind() {
 }
 function setFilter(patch) {
   patch = multiPatch(patch);
-  if (Object.keys(patch).some((k) => k !== "offset")) S.walkId = null;   // a different list: the card's place in it is unknown
   Object.assign(S.f, patch, { offset: "offset" in patch ? patch.offset : 0 });
   renderToolbarValues();
   loadList();
@@ -858,7 +854,7 @@ function renderToolbarValues() {
   syncSticky();
 }
 function resetFilters() {
-  S.f = blankFilters(); S.walkId = null;
+  S.f = blankFilters();
   const q = $("#toolbar input[type=search]");
   if (q) q.value = "";
   const fq = $("#find-q");
@@ -1126,9 +1122,9 @@ function closeEditAsk() { askThen(() => { if (S.edit) cancelEdit(); }); }
 function formError() {
   return S.formError ? el("p", { class: "form-err", role: "alert", text: S.formError }) : null;
 }
-function formButtons(saveLabel, onSave, danger) {
+function formButtons(saveLabel) {
   return el("div", { class: "form-actions" }, [
-    el("button", { class: "btn " + (danger ? "danger" : "primary"), type: "submit", disabled: S.busy ? true : null,
+    el("button", { class: "btn primary", type: "submit", disabled: S.busy ? true : null,
       text: S.busy ? tr("Saving…") : saveLabel }),
     el("button", { class: "btn subtle", type: "button", onclick: cancelEdit, disabled: S.busy ? true : null, text: tr("Cancel") }),
   ]);
@@ -1167,16 +1163,16 @@ function sectionReview(data) {
   kids.push(el("div", { class: "review-head" }, [el("h3", { text: tr("Record") })]));
   if (q.review_status === "lead") kids.push(el("p", { class: "summary-line", text:
     tr("A Telegram lead. If it is someone already in the file, merge it with their record; if it is not a client, delete it.") }));
-  if (!canEdit()) {
-    kids.push(el("p", { class: "readonly-note", text: tr("Your account can view client records but not change them.") }));
-    return el("section", { class: "drawer-section review" }, kids);
-  }
-  // Set aside: said so, with the reason, and Restore takes it back.
+  // Set aside: said so, with the reason, to everyone; Restore (below) takes it back for those who can edit.
   if (c.record_state === "parked") {
     kids.push(el("div", { class: "banner" }, [
       el("b", { text: tr("Set aside by {by}, {d}", { by: who(c.state_by) || "—", d: fmtDate(c.state_at) }) }),
       c.state_reason ? el("span", { text: " — " + c.state_reason }) : null,
     ]));
+  }
+  if (!canEdit()) {
+    kids.push(el("p", { class: "readonly-note", text: tr("Your account can view client records but not change them.") }));
+    return el("section", { class: "drawer-section review" }, kids);
   }
   // A record with purchases cannot be deleted (the database refuses it, 3.4-3): the page does not offer it, says why,
   // and points to the merge below or to setting it aside.
@@ -1189,7 +1185,7 @@ function sectionReview(data) {
     if (c.record_state !== "parked") btns.push(el("button", { class: "btn subtle", type: "button", "data-act": "set-aside", disabled: S.busy ? true : null,
       onclick: () => startEdit({ kind: "park", reason: "" }), text: tr("Set aside…") }));
   } else {
-    btns.push(el("button", { class: "btn subtle danger-text", type: "button", "data-act": "delete", disabled: S.busy ? true : null,
+    btns.push(el("button", { class: "btn subtle", type: "button", "data-act": "delete", disabled: S.busy ? true : null,
       onclick: () => startEdit({ kind: "delete", reason: "" }), text: tr("Delete…") }));
   }
   kids.push(el("div", { class: "actions" }, btns));
@@ -1211,7 +1207,7 @@ function stateForm(c) {
     el("label", { for: "state-reason", class: "lbl", text: tr("Reason") }), input,
     del ? el("p", { class: "hint", text: tr("Deleted records drop out of every list and figure. They can be restored.") }) : null,
     formError(),
-    formButtons(tr(del ? "Delete…" : "Set aside…").replace("…", ""), null, del),
+    formButtons(tr(del ? "Delete…" : "Set aside…").replace("…", "")),
   ]);
 }
 
@@ -1726,7 +1722,7 @@ function renderDrawer() {
       body.appendChild(e || el("section", { class: "drawer-section" }, [el("h3", { text: tr("Notes and history") }),
         el("p", { class: "muted", text: tr("No notes yet.") })]));
     }
-    foot = cardFoot(data);                          // Add note, or Previous / Next on the clean-up
+    foot = cardFoot(data);                          // Log contact and Add note
   }
   d.append(head);
   if (data) d.append(cardTabs(data));

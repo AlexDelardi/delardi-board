@@ -250,11 +250,9 @@ table.clients .src { font-size: 11.5px; color: var(--muted); margin-top: 1px; wh
 
 .drawer { display: none; background: var(--surface); }
 .drawer.open { display: block; }
-.drawer-head { padding: 16px 18px 13px; border-bottom: 1px solid var(--border); }
-.drawer-head .eyebrow { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
-.drawer-head h2 { margin: 5px 0 8px; font-family: var(--serif); font-size: 22px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+.drawer-head .eyebrow { text-transform: uppercase; }
+.drawer-head h2 { overflow-wrap: anywhere; }
 .drawer-head .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.drawer-body { overflow-y: auto; padding: 16px 18px 50px; flex: 1; }
 .drawer-section { margin-bottom: 26px; }
 .drawer-section > h3 {
   font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em;
@@ -315,7 +313,7 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
   margin-top: 8px; padding: 11px 13px; border: 1px dashed var(--line); border-radius: 6px;
   font-size: 12.5px; color: var(--ink-2); background: var(--surface-2);
 }
-.drawer-loading { padding: 40px 18px; color: var(--muted); }
+.drawer-loading { color: var(--muted); }
 
 #app.gated { filter: blur(9px) saturate(.9); pointer-events: none; user-select: none; }
 
@@ -345,9 +343,6 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 .drawer-section.review { padding: 13px 14px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); }
 .meta-line { margin: -6px 0 10px; font-size: 12.5px; color: var(--ink-2); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-.btn.danger { background: var(--critical); color: #fff; border-color: var(--critical); }
-.btn.danger:hover { opacity: .9; }
-.btn.danger-text { color: var(--critical); }
 .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .banner {
   padding: 9px 12px; border-radius: 6px; margin-bottom: 10px; font-size: 13.5px;
@@ -375,7 +370,6 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 .editor .hint, .dup .hint { font-size: 12px; color: var(--ink-2); margin: 0; line-height: 1.45; }
 .form-err { margin: 0; color: var(--critical); font-size: 13px; font-weight: 500; }
 .form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
-.reset-field { align-self: flex-start; }
 .editor-row > td { padding-top: 0 !important; border-top: 0 !important; }
 .confirmed-row > td { padding-top: 0 !important; border-top: 0 !important; font-size: 13px; }
 table.compare td.st .by, table.compare .st-inline .by { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
@@ -608,82 +602,11 @@ ol.pairs li b { font-weight: 600; font-variant-numeric: tabular-nums; white-spac
 .sbar.big .seg { font-size: 12.5px; }
 .sbar .seg:first-child { border-radius: 4px 0 0 4px; }
 .sbar .seg:only-child { border-radius: 4px; }
-.trend-wrap { margin-top: 12px; }
-.axis-ends { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ink-2); margin-top: -12px; }
-.dat .cols .xaxis { min-height: 14px; }
-.trend-wrap { padding: 8px 12px 26px 40px; }
-.trend-plot { position: relative; height: 150px; }
-svg.trend { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
-svg.trend .gl { stroke: var(--grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
-svg.trend .ln { fill: none; stroke: var(--viz-1); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.trend-plot .ax { position: absolute; font-size: 12px; color: var(--ink-2); white-space: nowrap; line-height: 1; }
-.trend-plot .ax.y { left: -40px; width: 34px; text-align: right; transform: translateY(-50%); }
-.trend-plot .ax.x { bottom: -20px; }
-.trend-plot .ax.x.first { left: 0; }
-.trend-plot .ax.x.last { right: 0; }
-.trend-plot .dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%;
-  background: var(--viz-1); box-shadow: 0 0 0 1.5px var(--surface); cursor: default; }
-.trend-plot .dot.sm { width: 6px; height: 6px; margin: -3px 0 0 -3px; }
-.trend-plot .dot:focus { outline: none; box-shadow: 0 0 0 2px var(--ink); }
-.at-list { margin-top: 10px; display: flex; flex-direction: column; }
-.at-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%;
-  text-align: left; border: 0; border-top: 1px solid var(--grid); background: transparent; color: var(--ink); padding: 10px 6px; }
-.at-row:first-child { border-top: 0; }
-button.at-row { cursor: pointer; }
-button.at-row:hover { background: var(--row-hover); }
-.at-row .tone { width: 8px; height: 8px; border-radius: 50%; }
-.at-row .tone.blank { border: 1.5px solid var(--line); box-sizing: border-box; }
-.at-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.at-main b { font-size: 13.5px; font-weight: 600; }
-.at-help { font-size: 12.5px; color: var(--ink-2); }
-.at-n { display: flex; flex-direction: column; align-items: flex-end; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.at-spend { font-size: 12px; font-weight: 400; color: var(--ink-2); }
-.at-row.none .at-main b, .at-row.none .at-n { color: var(--muted); font-weight: 500; }
-ul.files { list-style: none; margin: 10px 0 0; padding: 0; font-size: 12.5px; color: var(--ink-2); display: flex; flex-direction: column; gap: 3px; }
-ul.files li { overflow-wrap: anywhere; }
-ul.files b { color: var(--ink); font-weight: 600; }
-ol.pairs li.t-serious b { color: var(--serious); }
-ol.pairs li.t-warning b { color: var(--ink); }
-ol.pairs li.t-warning span::after { content: " ●"; color: var(--warning); font-size: 9px; vertical-align: 2px; }
 ol.pairs li b { text-align: right; }
-.batch-card ol.pairs li { flex-wrap: wrap; }
-.batch-card ol.pairs li b { white-space: normal; margin-left: auto; }
-.batch-card .actions { margin-top: 14px; align-items: center; }
-.batch-card .actions .form-err { margin-left: 4px; }
-.confirm-row { margin-top: 14px; padding: 12px 13px; border: 1px solid color-mix(in srgb, var(--warning) 55%, transparent); border-radius: 6px;
-  background: color-mix(in srgb, var(--warning) 8%, var(--surface)); }
-.confirm-row p { margin: 0 0 10px; font-size: 13.5px; color: var(--ink); line-height: 1.45; }
-.confirm-row .actions { margin-top: 0; }
-.decide { border-top: 1px solid var(--grid); padding: 12px 0 4px; margin-top: 10px; }
-.decide:first-of-type { border-top: 0; }
-.d-head { font-size: 13.5px; }
 .opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.dopt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-width: 0; max-width: 100%;
-  border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 6px; padding: 8px 11px; cursor: pointer; }
-.dopt:hover { background: var(--row-hover); }
-.dopt[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--surface-2); }
-.dopt[aria-pressed="true"] .o-name::before { content: "✓ "; }
-.dopt.alt { justify-content: center; }
-.dopt .o-ref { font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.dopt .o-name { font-size: 13.5px; font-weight: 600; }
-.dopt .o-meta { font-size: 12px; color: var(--ink-2); }
-ul.batches { list-style: none; margin: 10px 0 0; padding: 0; }
-ul.batches li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--grid); font-size: 13px; }
-ul.batches li:first-child { border-top: 0; }
-ul.batches li.cur { font-weight: 600; }
-ul.batches .b-id { color: var(--ink-2); font-variant-numeric: tabular-nums; }
-ul.batches .b-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-ul.batches .b-main .muted { font-weight: 400; font-size: 12px; }
 .icard a.ref { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .icard table.mini td { vertical-align: top; }
-#dat-batch:focus { outline: none; }
-@media (max-width: 720px) {
-  ul.batches li { grid-template-columns: auto minmax(0, 1fr) auto; }
-  ul.batches li .chip { grid-column: 2; grid-row: 2; justify-self: start; }
-  .at-row { grid-template-columns: 10px minmax(0, 1fr); }
-  .at-n { grid-column: 2; flex-direction: row; gap: 8px; align-items: baseline; }
-  .dopt { width: 100%; }
-}
+
 
 
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; }
@@ -762,10 +685,7 @@ table.clients tbody tr.sel { background: var(--surface-2); box-shadow: inset 3px
 .card-tab:focus-visible { outline-offset: -3px; }
 .card-tab .badge { font-size: 12px; font-weight: 600; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--border); }
 .card-tab .badge.todo { background: color-mix(in srgb, var(--warning) 18%, var(--surface)); border-color: color-mix(in srgb, var(--warning) 55%, transparent); color: var(--ink); }
-.drawer-foot {
-  border-top: 1px solid var(--border); background: var(--surface);
-  padding: 10px 18px calc(10px + env(safe-area-inset-bottom)); display: flex; justify-content: flex-end;
-}
+.drawer-foot { display: flex; justify-content: flex-end; }
 .drawer-foot .add-note span { font-size: 18px; line-height: 1; margin-right: 2px; }
 .glance .dnc-banner { margin-bottom: 12px; }
 dl.glance-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 18px; margin: 0; }
@@ -812,13 +732,9 @@ dl.glance-facts dd .muted { font-weight: 400; }
   .pager .btn { min-width: 44px; }
   .sbar { height: 44px; }
   .hbar { min-height: 44px; }
-  .at-row { min-height: 56px; }
-  .trend-plot .dot { width: 14px; height: 14px; margin: -7px 0 0 -7px; }
-  .trend-plot .dot.sm { width: 10px; height: 10px; margin: -5px 0 0 -5px; }
   .heat { min-height: 50px; }
   .card-tab { font-size: 14px; }
   .sbar.big { height: 44px; }
-  .dopt { min-height: 44px; }
   .cell { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: flex-end; margin: -8px -7px; }
   .cell.name { justify-content: flex-start; }
 }
@@ -858,15 +774,6 @@ dl.glance-facts dd .muted { font-weight: 400; }
 .loading { padding: 60px 20px; text-align: center; color: var(--muted); }
 .watermark { position: fixed; right: 22px; bottom: 16px; width: 34px; opacity: .10; pointer-events: none; z-index: 1; }
 
-.drawer-foot.walk { justify-content: space-between; align-items: center; gap: 8px; }
-.drawer-foot.walk .walk-prev { min-width: 44px; justify-content: center; font-size: 22px; line-height: 1; padding-left: 8px; padding-right: 8px; }
-.drawer-foot.walk .walk-next { gap: 6px; }
-.drawer-foot.walk .chev { font-size: 20px; line-height: 1; }
-.drawer-foot.walk .walk-pos { flex: 1; text-align: center; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.drawer-foot.walk .walk-check { flex: 1; justify-content: center; }
-.confirm-box { margin-top: 4px; padding: 11px 12px; border: 1px solid color-mix(in srgb, var(--critical) 45%, transparent); border-radius: 6px;
-  background: color-mix(in srgb, var(--critical) 7%, var(--surface)); display: flex; flex-direction: column; gap: 10px; }
-.confirm-box p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink); font-weight: 500; }
 .sheet-scrim { position: fixed; inset: 0; background: rgba(0,8,24,.45); z-index: 5; }
 .sheet {
   position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 6;
@@ -887,17 +794,14 @@ dl.glance-facts dd .muted { font-weight: 400; }
 .sheet .dup { gap: 12px; }
 .drawer .sheet form.editor { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; gap: 12px; font-size: 15px; }
 .drawer .sheet .editor legend, .drawer .sheet .editor .lbl { font-size: 13px; }
-.drawer .sheet .editor .form-actions, .drawer .sheet .confirm-box .form-actions {
+.drawer .sheet .editor .form-actions {
   position: sticky; bottom: 0; z-index: 1; margin: 4px -16px 0; padding: 10px 16px 12px;
   background: var(--surface); border-top: 1px solid var(--grid); }
-.drawer .sheet .confirm-box .form-actions { margin: 0 -12px -11px; padding: 10px 12px 11px; background: inherit; }
 .drawer .sheet .form-actions .btn { flex: 1; justify-content: center; }
-.drawer .sheet .reset-field { align-self: stretch; justify-content: center; }
 .sheet.full .sheet-body { display: flex; flex-direction: column; }
 .sheet.full .sheet-body > .dup, .sheet.full .sheet-body > form.editor { flex: 1 0 auto; }
 .sheet.full .sheet-body > .dup > form.editor { flex: 1 0 auto; }
-.sheet.full form.editor > .form-actions, .sheet.full form.editor > .confirm-box { margin-top: auto; }
-.drawer .sheet.full form.editor > .confirm-box { margin-bottom: 12px; }
+.sheet.full form.editor > .form-actions { margin-top: auto; }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
 .net-banner { display: none; }
 body.offline { --net: 36px; padding-top: var(--net); }
@@ -969,9 +873,6 @@ body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
   table.clients td.col-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; color: var(--ink-2); }
   table.clients td.col-abc, table.clients td.col-seg, table.clients td.col-life,
   table.clients td.col-owner, table.clients td.col-last { display: none; }
-  .drawer-head { padding: 14px 15px 12px; }
-  .drawer-head h2 { font-size: 19px; }
-  .drawer-body { padding: 14px 15px 80px; }
   dl.kv { grid-template-columns: 1fr 1fr; }
   table.compare th.st, table.compare td.st { display: none; }
   table.compare td.f { width: 38%; }
@@ -1032,20 +933,16 @@ body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
   .card-tabs { padding: 0 6px; }
   .card-tab { padding: 10px 4px 9px; gap: 4px; }
   .card-tab .badge { min-width: 18px; padding: 1px 5px; }
-  .drawer-foot { padding-left: 15px; padding-right: 15px; }
   .drawer-foot .add-note { flex: 1; justify-content: center; }
   .drawer-head .head-btns .discreet { padding: 8px 10px; }
-  .drawer-body { padding-bottom: 28px; }
   .drawer .editor .form-actions { position: sticky; bottom: -28px; background: var(--surface); padding: 10px 0 12px; margin: 0 -11px -11px; padding-left: 11px; padding-right: 11px;
     border-top: 1px solid var(--grid); z-index: 1; }
   .stat .label, .stat .sub, .toolbar .field > span, table.clients th, table.clients .src, table.clients .ref .id, .left-mark,
-  .chip, .drawer-head .eyebrow, .drawer-section > h3, .drawer-section .review-head h3, table.compare th, dl.kv dt, dl.kv dd .mapped,
-  table.mini th, .lines .amt .d, .events .when, .progress-title, table.compare .by,
-  .icard .ih4, .heat-scale, .cols .xaxis span, .sbar .seg, .axis-ends, .dopt .o-ref, .cols .col .cap, .legend,
-  .note, .editor legend, .editor .lbl, .viztip, .ins-meta, .isub, .at-help, .at-spend,
-  table.heatgrid th, table.heatgrid tbody th, table.heatgrid tfoot th, .heat span, .tot span, ul.batches .b-main .muted,
-  .listbar, .progress-head, .recent-l, .rchip .ri, .card-tab .badge, .nav-section > h3, .chip .glyph,
-  .icard table th, table.mini th { font-size: 12px; }
+  .chip, .drawer-head .eyebrow, .drawer-section > h3, .drawer-section .review-head h3, table.compare th, dl.kv dt,
+  dl.kv dd .mapped, table.mini th, .lines .amt .d, .events .when, .progress-title, table.compare .by, .icard .ih4, .heat-scale,
+  .cols .xaxis span, .sbar .seg, .cols .col .cap, .legend, .note, .editor legend, .editor .lbl, .viztip, .ins-meta, .isub,
+  table.heatgrid th, table.heatgrid tbody th, table.heatgrid tfoot th, .heat span, .tot span, .listbar, .progress-head,
+  .recent-l, .rchip .ri, .card-tab .badge, .nav-section > h3, .chip .glyph, .icard table th, table.mini th { font-size: 12px; }
   .stat .label { white-space: normal; line-height: 1.25; align-items: flex-start; }
   .stat .label .tone { margin-top: 3px; }
   table.heatgrid th { letter-spacing: 0; padding: 4px 0; white-space: normal; line-height: 1.15; }
@@ -1071,8 +968,6 @@ table.compare td.ph-cell { font-variant-numeric: tabular-nums; }
 .clog .cmeta { font-size: 12px; margin-top: 2px; }
 .clog .actions { margin-top: 6px; }
 .contact-log .show-all { margin-top: 6px; font-size: 13px; }
-.confirm-row { align-items: center; }
-.confirm-row > span { font-size: 13px; font-weight: 600; }
 .pgroup + .pgroup { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--grid); }
 .pg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .pg-head h4 { font-size: 14px; color: var(--ink); font-weight: 600; margin: 0; }
@@ -1364,6 +1259,11 @@ body.offline.card-open #app .top { top: 0; }
 #drawer-title:focus { outline: none; }
 .card-tabs { position: sticky; top: var(--top-h, 0px); z-index: 30; justify-content: flex-start; gap: 28px; padding: 0 32px; background: var(--white); border-bottom: 1px solid var(--mist); overflow-x: auto; scrollbar-width: none; }
 .card-tabs::-webkit-scrollbar { display: none; }
+body.offline .card-tabs { top: calc(var(--top-h, 0px) + var(--net)); }
+@media (min-width: 721px) {
+  body.offline .toolbar { top: calc(var(--top-h, 0px) + var(--net)); }
+  body.offline table.clients thead th { top: calc(var(--top-h, 0px) + var(--bar-h, 0px) + var(--net)); }
+}
 .card-tab { flex: 0 0 auto; min-height: 48px; padding: 0; margin-bottom: -1px; border-bottom: 2px solid transparent; font: 15px/1.5 var(--sans); color: var(--slate); }
 .card-tab:hover { background: transparent; color: var(--navy); }
 .card-tab[aria-selected="true"] { color: var(--navy); font-weight: 700; border-bottom-color: var(--navy); }
@@ -1630,7 +1530,7 @@ const RU = {
   "The other one ({id})": "Другую ({id})",
   "The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here: if a merge was wrong, ask the administrator.":
     "Оставшаяся запись получит покупки другой и заполнит свои пустые поля. Вторая запись закроется и будет ссылаться на оставшуюся. Отменить здесь нельзя: если ошиблись, обратитесь к администратору.",
-  "Merge {drop} into {keep}?": "Объединить {drop} с {keep}?",
+  "Merge {drop} into {keep}?": "Объединить {drop} в {keep}?",
   "Stays": "Остаётся",
   "Closes": "Закрывается",
   "Purchases move": "Покупки переходят",
@@ -1832,8 +1732,6 @@ const S = {
   formError: null,
   view: "clients",
   ins: null, insBasis: "retail", insLoading: false, insError: null,
-  dh: null, dhLoading: false, dhError: null,
-  imports: null, imp: null, impId: null, impError: null, confirm: null,
 };
 const canEdit = () => !!(S.session && S.session.can_edit && S.ref && S.ref.can_edit);
 
@@ -1980,7 +1878,6 @@ async function loadList() {
   S.loading = false;
   renderListHost();
   renderScoreboard();
-  refreshWalk();
 }
 async function refreshBehind() {
   try {
@@ -1994,7 +1891,6 @@ async function refreshBehind() {
 }
 function setFilter(patch) {
   patch = multiPatch(patch);
-  if (Object.keys(patch).some((k) => k !== "offset")) S.walkId = null;
   Object.assign(S.f, patch, { offset: "offset" in patch ? patch.offset : 0 });
   renderToolbarValues();
   loadList();
@@ -2190,7 +2086,7 @@ function renderToolbarValues() {
   syncSticky();
 }
 function resetFilters() {
-  S.f = blankFilters(); S.walkId = null;
+  S.f = blankFilters();
   const q = $("#toolbar input[type=search]");
   if (q) q.value = "";
   const fq = $("#find-q");
@@ -2428,9 +2324,9 @@ function closeEditAsk() { askThen(() => { if (S.edit) cancelEdit(); }); }
 function formError() {
   return S.formError ? el("p", { class: "form-err", role: "alert", text: S.formError }) : null;
 }
-function formButtons(saveLabel, onSave, danger) {
+function formButtons(saveLabel) {
   return el("div", { class: "form-actions" }, [
-    el("button", { class: "btn " + (danger ? "danger" : "primary"), type: "submit", disabled: S.busy ? true : null,
+    el("button", { class: "btn primary", type: "submit", disabled: S.busy ? true : null,
       text: S.busy ? tr("Saving…") : saveLabel }),
     el("button", { class: "btn subtle", type: "button", onclick: cancelEdit, disabled: S.busy ? true : null, text: tr("Cancel") }),
   ]);
@@ -2466,15 +2362,15 @@ function sectionReview(data) {
   kids.push(el("div", { class: "review-head" }, [el("h3", { text: tr("Record") })]));
   if (q.review_status === "lead") kids.push(el("p", { class: "summary-line", text:
     tr("A Telegram lead. If it is someone already in the file, merge it with their record; if it is not a client, delete it.") }));
-  if (!canEdit()) {
-    kids.push(el("p", { class: "readonly-note", text: tr("Your account can view client records but not change them.") }));
-    return el("section", { class: "drawer-section review" }, kids);
-  }
   if (c.record_state === "parked") {
     kids.push(el("div", { class: "banner" }, [
       el("b", { text: tr("Set aside by {by}, {d}", { by: who(c.state_by) || "—", d: fmtDate(c.state_at) }) }),
       c.state_reason ? el("span", { text: " — " + c.state_reason }) : null,
     ]));
+  }
+  if (!canEdit()) {
+    kids.push(el("p", { class: "readonly-note", text: tr("Your account can view client records but not change them.") }));
+    return el("section", { class: "drawer-section review" }, kids);
   }
   const bought = (data.transactions || []).length > 0;
   const btns = [];
@@ -2485,7 +2381,7 @@ function sectionReview(data) {
     if (c.record_state !== "parked") btns.push(el("button", { class: "btn subtle", type: "button", "data-act": "set-aside", disabled: S.busy ? true : null,
       onclick: () => startEdit({ kind: "park", reason: "" }), text: tr("Set aside…") }));
   } else {
-    btns.push(el("button", { class: "btn subtle danger-text", type: "button", "data-act": "delete", disabled: S.busy ? true : null,
+    btns.push(el("button", { class: "btn subtle", type: "button", "data-act": "delete", disabled: S.busy ? true : null,
       onclick: () => startEdit({ kind: "delete", reason: "" }), text: tr("Delete…") }));
   }
   kids.push(el("div", { class: "actions" }, btns));
@@ -2506,7 +2402,7 @@ function stateForm(c) {
     el("label", { for: "state-reason", class: "lbl", text: tr("Reason") }), input,
     del ? el("p", { class: "hint", text: tr("Deleted records drop out of every list and figure. They can be restored.") }) : null,
     formError(),
-    formButtons(tr(del ? "Delete…" : "Set aside…").replace("…", ""), null, del),
+    formButtons(tr(del ? "Delete…" : "Set aside…").replace("…", "")),
   ]);
 }
 
@@ -5250,32 +5146,8 @@ function renderCockpit() {
 }
 
 Object.assign(RU, {
-  "Data": "Данные",
-  "Loading the data health…": "Загружаем состояние данных…",
-  "Could not load the data health.": "Не удалось загрузить состояние данных.",
-  "As of {d} · a point is added to the trend every night": "На {d} · точка на графике добавляется каждую ночь",
-  "Records to decide": "Нужно решение",
-  "sources disagree on a field": "источники расходятся",
-  "Records to confirm": "Нужно подтвердить",
-  "held by one source only": "есть только в одном источнике",
-  "Done": "Готово",
-  "{pct} of {n} records": "{pct} из {n} записей",
   "Set aside": "Отложено",
-  "parked for later": "отложены на потом",
-  "Colibri refresh": "Обновление из Colibri",
-  "waiting for your review": "ждёт вашей проверки",
-  "Waiting": "Ждёт",
-  "last applied {d}": "последнее применено {d}",
-  "None yet": "Пока нет",
-  "monthly, from the Colibri exports": "ежемесячно, из выгрузок Colibri",
-  "Review progress": "Ход проверки",
-  "Where the review stands": "Где сейчас проверка",
-  "Every record in the file, by what it still needs. Click a part to open those records.": "Все записи в базе по тому, что ещё нужно сделать. Нажмите на часть, чтобы открыть эти записи.",
-  "To decide": "Решить",
   "To confirm": "Подтвердить",
-  "Progress over time": "Прогресс по дням",
-  "Share of records done, one point a night.": "Доля готовых записей, одна точка за ночь.",
-  "The line starts on {d}. A point is added every night, so the trend shows from tomorrow.": "Линия начинается с {d} — точка добавляется каждую ночь, так что динамика появится с завтрашнего дня.",
   "Created by the Colibri refresh": "Создан обновлением из Colibri",
   "Purchase lines added by the Colibri refresh: {n}": "Строк покупок добавлено обновлением из Colibri: {n}",
   "First purchase in Colibri: now a client": "Первая покупка в Colibri: теперь клиент",
@@ -5283,138 +5155,24 @@ Object.assign(RU, {
   "{field} changed in Colibri": "{field}: изменено в Colibri",
   "A Colibri refresh was undone; this record is back as it was": "Обновление из Colibri откачено; запись вернулась к прежнему виду",
   "Exports for {a} – {b}.": "Выгрузки за период {a} – {b}",
-  "{pct} done": "{pct} готово",
-  "{done} of {n} records done · {togo} to go": "Готово {done} из {n} · осталось {togo}",
-  "Review work per day": "Проверка по дням",
-  "Records worked on each day, last 30 days.": "Записи, с которыми работали, по дням за 30 дней.",
-  "No review work recorded in the last 30 days yet.": "За последние 30 дней работы с записями пока нет.",
-  "{n} worked on": "{n} в работе",
-  "Field status": "Состояние полей",
-  "How settled each field is": "Насколько заполнено каждое поле",
-  "Across all {n} records. “Settled” means both sources agree or a person has confirmed the value.": "По всем {n} записям. «Готово» — источники совпадают или значение подтвердил сотрудник.",
-  "Settled": "Готово",
   "One source only": "Один источник",
-  "Sources disagree": "Расходятся",
   "Not on file": "Нет данных",
   "Needs attention": "Требует внимания",
-  "What needs a person": "Что требует человека",
-  "Click an item to open the records behind it.": "Нажмите на пункт, чтобы открыть эти записи.",
-  "Nothing": "Нет",
-  "Possible duplicates": "Возможные дубликаты",
-  "Flagged as maybe the same person. Merge them, or mark them as different people.": "Возможно, один и тот же человек. Объедините записи или отметьте, что это разные люди.",
-  "Colibri changed after a check": "Colibri изменился после проверки",
-  "A value someone confirmed has since changed in Colibri. Look again.": "Подтверждённое значение с тех пор изменилось в Colibri. Проверьте ещё раз.",
-  "New from the last refresh": "Новые из последнего обновления",
-  "Clients the last Colibri refresh created, still to review.": "Клиенты, созданные последним обновлением из Colibri, ещё не проверены.",
-  "Active clients with no owner": "Активные клиенты без владельца",
-  "Active or at-risk retail clients on the shared list or with a rep who has left.": "Активные или под угрозой розничные клиенты в общем списке или у ушедшего продавца.",
-  "No phone number anywhere": "Нет телефона ни в одном источнике",
-  "Neither Colibri nor the questionnaire has a number.": "Номера нет ни в Colibri, ни в анкете.",
-  "No date of birth anywhere": "Нет даты рождения ни в одном источнике",
-  "No birthday on file in either source, so no birthday contact.": "Дня рождения нет ни в одном источнике, поздравить не получится.",
-  "Name is initials only": "Вместо имени инициалы",
-  "The record carries initials, not a name.": "В записи инициалы, а не имя.",
-  "Purchases with no brand": "Покупки без бренда",
-  "Clients with at least one purchase line whose brand is not identified.": "Клиенты, у которых хотя бы в одной строке покупки бренд не определён.",
-  "{n} lines, {spend}": "{n} строк, {spend}",
-  "Purchase lines with no seller: {n} of {total}. Mostly older sales; each refresh fills what the daily sales report knows.": "Строк покупок без продавца: {n} из {total}. В основном старые продажи; каждое обновление заполняет то, что знает дневной отчёт.",
-  "Questionnaire answers with no translation: {n}.": "Ответов анкеты без перевода: {n}.",
-  "The monthly Colibri refresh": "Ежемесячное обновление из Colibri",
-  "No refresh is waiting for review.": "Нет обновлений, ожидающих проверки.",
-  "Each month, export the three Colibri reports (client purchases, daily sales, client cards) into the “12. CRM / Source files” folder and ask Claude to run the refresh. It will appear here for you to review before anything changes.": "Каждый месяц выгрузите три отчёта Colibri (покупки клиентов, дневной отчёт по продажам, карточки клиентов) в папку «12. CRM / Source files» и попросите Claude запустить обновление. Оно появится здесь, и вы проверите его до того, как что-то изменится.",
-  "Refresh waiting for review": "Обновление ждёт проверки",
-  "Colibri exports of {d} · purchases {a} – {b}": "Выгрузки Colibri от {d} · покупки {a} – {b}",
-  "Client purchases": "Покупки клиентов",
-  "Daily sales report": "Дневной отчёт по продажам",
-  "Client cards": "Карточки клиентов",
-  "What this refresh would do": "Что сделает это обновление",
-  "Purchase lines in the export": "Строк покупок в выгрузке",
-  "already in the file: {n}": "уже в базе: {n}",
-  "Added to existing clients": "Добавится существующим клиентам",
-  "{lines} · {spend} · {clients}": "{lines} · {spend} · {clients}",
   "New clients": "Новые клиенты",
-  "Names to decide": "Имена на решение",
-  "Changes from the client cards": "Изменения из карточек клиентов",
   "none": "нет",
-  "Filled on earlier lines": "Дополнено в прежних строках",
-  "brand on {n}": "бренд в {n}",
-  "seller on {n}": "продавец в {n}",
-  "In the file but not in this export": "В базе, но нет в выгрузке",
-  "New lines with no brand identified": "Новые строки без бренда",
-  "New sellers": "Новые продавцы",
-  "{n} — each is added as “Sales rep N” until someone gives the name, and can be given clients once activated": "{n} — каждый добавлен как «Продавец N», пока ему не дадут имя; вести клиентов сможет после активации",
-  "Apply the refresh": "Применить обновление",
-  "Discard": "Отменить",
-  "Decide the names below first.": "Сначала решите по именам ниже.",
-  "Apply this refresh? It adds {lines} and {clients}. You can undo it until the next refresh is applied.": "Применить обновление? Будет добавлено: {lines}, новых клиентов: {clients}. Его можно отменить, пока не применено следующее.",
-  "Yes, apply": "Да, применить",
-  "Discard this refresh? Nothing in the client file changes; Claude can stage it again from the same exports.": "Отменить это обновление? В базе ничего не изменится; Claude может загрузить его снова из тех же выгрузок.",
-  "Yes, discard": "Да, отменить",
-  "Refresh applied.": "Обновление применено.",
-  "Refresh discarded.": "Обновление отменено.",
-  "Refresh undone.": "Обновление откачено.",
-  "Decision saved.": "Решение сохранено.",
-  "Decide who these purchases belong to": "Решите, чьи это покупки",
-  "The export name matches one record and the phone another, or the name matches several. Choose one.": "Имя из выгрузки совпадает с одной записью, а телефон — с другой, или имя совпадает с несколькими. Выберите одну.",
-  "same name": "то же имя",
-  "same phone": "тот же телефон",
-  "last purchase {d}": "последняя покупка {d}",
-  "A new client": "Новый клиент",
-  "Leave out of this refresh": "Не включать в это обновление",
-  "Change the decision": "Изменить решение",
-  "Chosen": "Выбрано",
-  "Clients this refresh would create": "Клиенты, которых создаст обновление",
   "Name": "Имя",
   "Lines": "Строки",
-  "Spend": "Сумма",
   "First purchase": "Первая покупка",
-  "Seller": "Продавец",
-  "From the card": "Из карточки",
-  "new seller": "новый продавец",
   "birthday": "день рождения",
   "phone": "телефон",
-  "no card": "нет карточки",
-  "Found by phone, under another name": "Найдены по телефону, под другим именем",
   "Client": "Клиент",
   "In the file": "В базе",
-  "In the export": "В выгрузке",
-  "Purchases added to existing clients": "Покупки, добавленные существующим клиентам",
   "Last purchase": "Последняя покупка",
   "Show all {n}": "Показать все ({n})",
-  "Field": "Поле",
-  "Now": "Сейчас",
-  "Becomes": "Станет",
-  "Number changed (not shown)": "Номер изменился (не показывается)",
-  "The refresh deletes nothing. Check in Colibri whether these were returned or corrected.": "Обновление ничего не удаляет. Проверьте в Colibri, не было ли это возвратом или исправлением.",
   "Date": "Дата",
-  "Item": "Изделие",
   "Brand": "Бренд",
   "Net": "Сумма",
-  "Refreshes": "Обновления",
   "History": "История",
-  "Staged": "Ждёт проверки",
-  "Applied": "Применено",
-  "Discarded": "Отменено",
-  "Undone": "Откачено",
-  "{lines} added · {clients} new": "добавлено {lines} · новых {clients}",
-  "View": "Открыть",
-  "Viewing": "Открыто",
-  "Undo": "Откатить",
-  "Undo this refresh? Its purchase lines and the clients it created are removed, and the values it changed go back — unless someone has changed them since.": "Откатить это обновление? Его строки покупок и созданные клиенты будут удалены, изменённые значения вернутся — если их с тех пор никто не менял.",
-  "Yes, undo": "Да, откатить",
-  "Refresh #{id}": "Обновление №{id}",
-  "applied {d} by {who}": "применено {d}, {who}",
-  "undone {d} by {who}": "откачено {d}, {who}",
-  "discarded {d} by {who}": "отменено {d}, {who}",
-  "Clients it created": "Созданные клиенты",
-  "Purchases it added": "Добавленные покупки",
-  "Values it changed": "Изменённые значения",
-  "Earlier lines it completed: {n}": "Дополнено прежних строк: {n}",
-  "Values kept on undo because someone had changed them since: {n}": "Значений оставлено при откате, потому что их с тех пор изменили: {n}",
-  "Record type": "Тип записи",
-  "In Colibri": "В Colibri",
-  "Open the card": "Открыть карточку",
-  "Nothing is waiting. The last refresh is below.": "Ничего не ожидает. Последнее обновление ниже.",
 });
 
 Object.assign(RU, {
@@ -5521,6 +5279,8 @@ function syncFromHistory() {
   S.popping = false;
   const closing = S.ov.slice(depth);
   if (holdBack(closing)) return;
+  const hm = /^#((?:DLD|PRS)-\d{3,4})$/.exec(location.hash);
+  if (closing.length || (hm ? hm[1] !== S.cardId : !!S.cardId)) kitConfirmCancel();
   if (S.ov.length > depth) S.ov.length = depth;
   if (closing.includes("add") && S.add) closeAddClient(true);
   if (closing.includes("export") && S.exp) closeExport(true);
@@ -6072,13 +5832,6 @@ Object.assign(RU, {
   "Back": "Назад",
   "{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.":
     "{drop} будет закрыта, а её покупки перейдут в {keep}. Здесь это отменить нельзя.",
-  "Previous record": "Предыдущая запись",
-  "Next record": "Следующая запись",
-  "Next": "Далее",
-  "Mark checked": "Проверено",
-  "{n} of {total}": "{n} из {total}",
-  "Done · {n} left": "Готово · осталось {n}",
-  "Last in this list": "Последняя в списке",
   "Decide the names above first.": "Сначала решите по именам выше.",
   "No connection — what you see may be out of date.": "Нет связи — данные могут быть устаревшими.",
   "No connection. Check the Wi-Fi or mobile data and try again.": "Нет связи. Проверьте Wi-Fi или мобильный интернет и попробуйте ещё раз.",
@@ -6135,79 +5888,12 @@ function renderSheet(data) {
   ];
 }
 
-Object.assign(S, { walkIdx: null, walkId: null });
-function walkInfo() {
-  if (!S.cardId || !S.rows || (!S.rows.length && !S.total)) return null;
-  const i = S.rows.findIndex((r) => r.client_id === S.cardId);
-  if (i >= 0) { S.walkIdx = S.f.offset + i; S.walkId = S.cardId; return { idx: S.walkIdx, here: true }; }
-  if (S.walkId === S.cardId && S.walkIdx !== null) {
-    const onPage = S.walkIdx >= S.f.offset && S.walkIdx < S.f.offset + S.rows.length;
-    return { idx: S.walkIdx, here: !onPage };
-  }
-  return null;
-}
-function walkTargets(w) {
-  return { prev: w.idx - 1, next: w.here ? w.idx + 1 : w.idx };
-}
-async function walkTo(dir) {
-  if (S.busy || S.edit) return;
-  const w = walkInfo(); if (!w) return;
-  const t = dir < 0 ? walkTargets(w).prev : walkTargets(w).next;
-  if (t < 0 || t >= S.total) return;
-  if (t < S.f.offset || t >= S.f.offset + S.rows.length) {
-    S.f.offset = Math.floor(t / PAGE) * PAGE;
-    await loadList();
-  }
-  const r = S.rows[t - S.f.offset];
-  if (!r) return;
-  S.walkIdx = t; S.walkId = r.client_id;
-  await openCard(r.client_id, "replace");
-  const same = $(dir > 0 ? "#drawer .walk-next" : "#drawer .walk-prev");
-  const other = $(dir > 0 ? "#drawer .walk-prev" : "#drawer .walk-next");
-  const f = same && !same.disabled ? same : other && !other.disabled ? other : null;
-  if (f) f.focus();
-}
-function walkEyebrow() {
-  if (S.cardTab !== "cleanup") return "";
-  const w = walkInfo();
-  return w && w.here ? " · " + tr("{n} of {total}", { n: w.idx + 1, total: S.total }) : "";
-}
 function eyebrowText(c) {
-  return S.cardId + (c ? " · " + (c.record_type === "prospect" ? tr("Prospect") : tr("Client")) : "") + walkEyebrow();
+  return S.cardId + (c ? " · " + (c.record_type === "prospect" ? tr("Prospect") : tr("Client")) : "");
 }
-function refreshWalk() {
-  const d = $("#drawer");
-  if (!d || !S.cardId || !S.card || S.edit) return;
-  const old = d.querySelector(".drawer-foot");
-  const focusCls = old && old.contains(document.activeElement) ? [...document.activeElement.classList].find((k) => k.startsWith("walk-") || k === "add-note") : null;
-  const nf = cardFoot(S.card);
-  if (old && nf) old.replaceWith(nf); else if (old) old.remove();
-  else if (nf) { const body = d.querySelector(".drawer-body"); if (body) body.after(nf); }
-  const eb = d.querySelector(".drawer-head .eyebrow"); if (eb) eb.textContent = eyebrowText(S.card.client);
-  if (focusCls) { const f = d.querySelector(".drawer-foot ." + focusCls + ":not([disabled])") || d.querySelector(".drawer-foot .walk-next:not([disabled])"); if (f) f.focus(); }
-}
-const chev = (d) => el("span", { "aria-hidden": "true", class: "chev", text: d < 0 ? "‹" : "›" });
 function cardFoot(data) {
   const c = data.client;
   if (S.edit) return null;
-  const w = S.cardTab === "cleanup" ? walkInfo() : null;
-  if (w) {
-    const t = walkTargets(w);
-    const nConf = ["name", "phone", "gender", "dob"].filter((f) => c[f + "_flag"] === "conflict").length;
-    const canCheck = isTouch() && editable(c) && c.record_state === "open" && nConf === 0;
-    const pos = w.here ? tr("{n} of {total}", { n: w.idx + 1, total: S.total }) : tr("Done · {n} left", { n: S.total });
-    const noNext = t.next >= S.total;
-    return el("div", { class: "drawer-foot walk" }, [
-      el("button", { class: "btn subtle walk-prev", type: "button", "aria-label": tr("Previous record"), title: tr("Previous record") + " (K)",
-        disabled: S.busy || t.prev < 0 ? true : null, onclick: () => walkTo(-1) }, [chev(-1)]),
-      canCheck
-        ? el("button", { class: "btn primary walk-check", type: "button", disabled: S.busy ? true : null,
-            onclick: () => act("set_state", { state: "confirmed" }, tr("Marked as checked.")) }, [el("span", { "aria-hidden": "true", text: "✓ " }), tr("Mark checked")])
-        : el("span", { class: "walk-pos", "aria-live": "polite", text: noNext && w.here ? pos + " · " + tr("Last in this list") : pos }),
-      el("button", { class: "btn walk-next" + (canCheck ? "" : " primary"), type: "button", "aria-label": tr("Next record"), title: tr("Next record") + " (J)",
-        disabled: S.busy || noNext ? true : null, onclick: () => walkTo(1) }, [el("span", { class: "wl", text: tr("Next") }), chev(1)]),
-    ]);
-  }
   const canNote = editable(c) || (canEdit() && c.record_state !== "merged");
   if (!canNote) return null;
   return el("div", { class: "drawer-foot" }, [
@@ -6217,13 +5903,6 @@ function cardFoot(data) {
       el("span", { "aria-hidden": "true", text: "+" }), tr("Add note")]),
   ]);
 }
-document.addEventListener("keydown", (e) => {
-  if (e.altKey || e.ctrlKey || e.metaKey || !S.cardId || S.edit || S.cardTab !== "cleanup") return;
-  const t = e.target;
-  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-  if (e.key === "j" || e.key === "J" || e.key === "о" || e.key === "О") { e.preventDefault(); walkTo(1); }
-  else if (e.key === "k" || e.key === "K" || e.key === "л" || e.key === "Л") { e.preventDefault(); walkTo(-1); }
-});
 
 (function keyboardLift() {
   const vv = window.visualViewport;

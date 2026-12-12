@@ -755,6 +755,19 @@ async function actionSuite(browser) {
   await page.evaluate((id) => openCard(id), prs); await page.waitForFunction((id) => S.cardId === id, prs); await drawerIdle(page);
   await cardTab(page, "cleanup");
   check(P + "a record without purchases is still offered Delete", (await page.isVisible('#drawer .review [data-act="delete"]')) && !(await page.$("#drawer .review .no-delete")));
+  {   // Guideline v3: no red button on the page itself; a deleted record can be restored (3.4-4 review)
+    const red = (sel) => page.$eval(sel, (n) => { const cs = getComputedStyle(n); return [cs.color, cs.backgroundColor, cs.borderTopColor].some((c) => /rgb\(140, 47, 47\)|rgb\(172, 52, 52\)/.test(c)) || n.classList.contains("danger") || n.classList.contains("danger-text"); });
+    const crit = await page.evaluate(() => { const d = document.createElement("i"); d.style.color = "var(--critical)"; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; });
+    const isCrit = (sel) => page.$eval(sel, (n, c) => { const cs = getComputedStyle(n); return [cs.color, cs.backgroundColor, cs.borderTopColor].includes(c); }, crit);
+    check(P + "Delete… on the page is not red", !(await red('#drawer .review [data-act="delete"]')) && !(await isCrit('#drawer .review [data-act="delete"]')));
+    await page.click('#drawer .review [data-act="delete"]');
+    await page.waitForSelector("#drawer .review form.editor button[type=submit]");
+    const sub = "#drawer .review form.editor button[type=submit]";
+    check(P + "the delete form's button is the primary navy one, not red", (await page.$eval(sub, (n) => n.classList.contains("primary") && !n.classList.contains("danger")))
+      && !(await red(sub)) && !(await isCrit(sub)) && (await page.textContent(sub)) === "Delete");
+    await page.click("#drawer .review form.editor .btn.subtle");
+    await page.waitForFunction(() => !S.edit);
+  }
   await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.ov.length);
 
   // ---- merge: the form's button, then one kit confirm (EN), Cancel merges nothing, the verb merges
@@ -810,6 +823,38 @@ async function actionSuite(browser) {
   await page.waitForFunction(() => !document.querySelector('#drawer [data-act="tg-link"]'));
   check(P + "Telegram: the verb links it", calls.some((c) => c.action === "telegram_link" && c.chat === 77));
   await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.ov.length); await settled(page);
+  // ---- Back while a kit confirm is open over the client's page: the confirm goes as Cancel with the page (3.4-4 review)
+  {
+    await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+    await cardTab(page, "overview");
+    const before = calls.filter((c) => c.action === "date_remove").length;
+    await page.click('#drawer [data-act="dt-remove"]');
+    await page.waitForSelector(CF);
+    await page.goBack();
+    await page.waitForFunction(() => !S.cardId && !S.ov.length, null, { timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(150);
+    check(P + "Back with a confirm open: the client's page and the confirm both go, nothing removed",
+      !(await page.$(CF)) && (await page.evaluate(() => !S.cardId && !S.ov.length && !kitDlgOpen())) && (await page.isVisible("#list-host"))
+      && calls.filter((c) => c.action === "date_remove").length === before, JSON.stringify(await page.evaluate(() => [S.cardId, S.ov.join(), kitDlgOpen()])));
+    await settled(page);
+  }
+  // ---- offline: what pins under the bar moves down with it, under the network banner (3.4-4 review)
+  {
+    const tops = () => page.evaluate(() => {
+      const px = (v) => parseFloat(v) || 0, rs = getComputedStyle(document.documentElement);
+      const net = px(getComputedStyle(document.body).getPropertyValue("--net")), topH = px(rs.getPropertyValue("--top-h")), barH = px(rs.getPropertyValue("--bar-h"));
+      const q = (sel) => { const n = document.querySelector(sel); return n ? px(getComputedStyle(n).top) : null; };
+      return { net, topH, barH, tabs: q("#drawer .card-tabs"), toolbar: q(".toolbar"), th: q("table.clients thead th") };
+    });
+    await page.evaluate(() => document.body.classList.add("offline"));
+    const l = await tops();
+    check(P + "offline: the list's filter bar and column headings sit under the banner too", l.net === 36 && l.toolbar === l.topH + l.net && l.th === l.topH + l.barH + l.net, JSON.stringify(l));
+    await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+    const t = await tops();
+    check(P + "offline: the client's tabs pin under the bar and the banner", t.net === 36 && t.tabs === t.topH + t.net, JSON.stringify(t));
+    await page.evaluate(() => document.body.classList.remove("offline"));
+    await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.ov.length); await settled(page);
+  }
   // a date, in Russian
   await page.evaluate(() => setLang("ru"));
   await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
@@ -828,7 +873,11 @@ async function actionSuite(browser) {
   await page.waitForSelector("#merge-reason");
   await page.click("#drawer form.merge button[type=submit]");
   q = await cf(page);
-  check(P + "merge (ru): the kit's confirm in Russian", q.n === 1 && /^Объединить DLD-000[14] с DLD-000[14]\?$/.test(q.title) && q.ok === "Объединить" && q.cancel === "Отмена" && /Остаётся/.test(q.body) && /Покупки переходят/.test(q.body), JSON.stringify(q));
+  check(P + "merge (ru): the kit's confirm in Russian", q.n === 1 && /^Объединить DLD-000[14] в DLD-000[14]\?$/.test(q.title) && q.ok === "Объединить" && q.cancel === "Отмена" && /Остаётся/.test(q.body) && /Покупки переходят/.test(q.body), JSON.stringify(q));
+  {   // the title keeps the direction: the record that closes, «в» the one that stays (3.4-4 review)
+    const t = /^Объединить (DLD-\d{4}) в (DLD-\d{4})\?$/.exec(q.title) || [];
+    check(P + "merge (ru): the title reads «Объединить {closes} в {stays}?»", !!t[1] && new RegExp("Остаётся\\s*" + t[2]).test(q.body) && new RegExp("Закрывается\\s*" + t[1]).test(q.body), q.title + " | " + q.body);
+  }
   await no(page);
   check(P + "merge (ru): the form names «администратор»", (await page.textContent("#drawer form.merge")).includes("обратитесь к администратору"));
   await page.evaluate(() => { S.edit = null; popOverlay("edit"); renderDrawer(); });
@@ -844,6 +893,14 @@ async function actionSuite(browser) {
     await page.click('#list-host [data-id="DLD-0003"]'); await drawerIdle(page);
     await cardTab(page, "cleanup");
     check(P + "viewer: the role wording, no name", (await page.textContent("#drawer .readonly-note")) === "Your account can view client records but not change them.");
+    // a set-aside record: the viewer is told so, with the reason, and is not offered Restore (3.4-4 review)
+    mock.handle({ action: "set_state", token: mock.signIn("demo").token, id: "DLD-0003", state: "parked", reason: "Zz away for the winter" });
+    await page.evaluate(() => openCard("DLD-0003", "none")); await page.waitForFunction(() => S.card && S.card.client.record_state === "parked"); await drawerIdle(page);
+    await cardTab(page, "cleanup");
+    check(P + "viewer: a set-aside record says so, with the reason", /Set aside by Tester, .*Zz away for the winter/.test(norm(await page.textContent("#drawer .review .banner")))
+      && !(await page.$('#drawer .review [data-act="restore"]')) && (await page.isVisible("#drawer .readonly-note")), norm(await page.textContent("#drawer .review")));
+    mock.handle({ action: "set_state", token: mock.signIn("demo").token, id: "DLD-0003", state: "open" });
+    await page.evaluate(() => openCard("DLD-0003", "none")); await page.waitForFunction(() => S.card && S.card.client.record_state === "open"); await drawerIdle(page);
     await page.evaluate(() => setLang("ru"));
     check(P + "viewer (ru): the role wording", (await page.textContent("#drawer .readonly-note")) === "Ваша учётная запись может просматривать данные клиентов, но не изменять их.");
     check(P + "viewer: no console errors", errors.length === 0, errors.join(" | "));

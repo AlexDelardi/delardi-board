@@ -116,30 +116,25 @@ It follows the same model as the other tools, with its own API and its own right
   Tashkent (`crm_recompute_segments()`, scheduled with pg_cron), and after a
   merge or a delete. ABC is cut on retail clients only; related parties keep
   their own class. Each change is written to the client's history.
-- The **Data** tab (`crm/?view=data`) shows how clean the file is: where the
-  review stands, a progress line that gains a point every night (00:10
-  Tashkent, `crm_health_snapshot()`), how settled each field is, and a short
-  list of what needs a person. Every item opens the records behind it.
-- The **monthly Colibri refresh** also lives on the Data tab, for whoever holds
-  the refresh right (`can_import_crm`, the owner only). The month's three exports go
-  into the CRM source-files folder and Claude stages them; nothing changes in
-  the client file until the refresh is reviewed and applied here. The latest
-  applied refresh can be undone. No client data is kept in this repository.
+- The **Data** tab and the **monthly Colibri refresh** screen were retired on
+  24 Nov 2026; the refresh's server actions went on 12 Dec 2026 (its database
+  functions stay until Colibri is switched off). No client data is kept in this
+  repository.
 - **On a phone or iPad** the page works as a floor tool: a compact header with
   a menu (views, filters, language, theme, lock), search first, quick lists
   (birthdays this week, cannot lose, shared list, do-not-contact left out) and
   the clients opened recently (only their references are kept on the device;
-  names are asked of the API each time). The card opens on an at-a-glance
-  overview, with tabs for purchases (by brand and category), clean-up and
-  history, and a pinned "Add note". The phone's back button closes whatever is
-  open. The eye button hides amounts on that device. On an iPad in landscape
-  the list and the card sit side by side.
+  names are asked of the API each time). A client opens as a full-width page
+  at its number (`#DLD-0003`) on every size, on an at-a-glance overview, with
+  tabs for purchases (by brand and category), details and history, and a
+  pinned "Add note". The phone's back button closes whatever is open. The eye
+  button hides amounts on that device.
 - **Clean-up on a phone:** each form on the card opens as a panel from the
   bottom with Save pinned; merge and delete take the whole screen, and a merge
-  asks twice. On the Clean-up tab the card's foot walks the list (Previous,
-  Next, and Mark checked on touch screens; J and K on a keyboard).
-- **Insights and Data on a phone:** wide tables become one small card per row;
-  nothing scrolls sideways. The refresh review keeps Apply and Discard pinned.
+  asks once, in the kit's confirm. (Walking the list from the card and "Mark
+  checked" were removed on 12 Dec 2026.)
+- **Insights on a phone:** wide tables become one small card per row;
+  nothing scrolls sideways.
 - **Home screen:** `crm/app/` holds the web-app manifest and the icons (the
   brandbook monogram, white on navy), so the page can be added to a phone's
   home screen and opens full screen. On phones and iPads it locks after 15
