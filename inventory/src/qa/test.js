@@ -48,7 +48,7 @@ function recordGates(html) {
 async function setup(browser, viewport, opts = {}) {
   mock.reset();
   const ctx = await browser.newContext({ viewport, locale: "en-GB",
-    ...(opts.touch ? { hasTouch: true, isMobile: true } : {}) });
+    ...(opts.touch ? { hasTouch: true, isMobile: true } : {}), ...(opts.dsf ? { deviceScaleFactor: opts.dsf } : {}) });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
   const errors = [];
@@ -962,6 +962,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.evaluate(() => setLang("en"));
     // load
     await page.click("#imp-apply");
+    await yes(page);
     await page.waitForSelector("#imp-done");
     const ap = mock.calls.filter((c) => c.action === "import").pop();
     check("load: the same rows are sent with apply", ap.apply === true && ap.rows.length === 3 && ap.file_name === "upload_ok.xlsx");
@@ -997,6 +998,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.setInputFiles("#imp-file", FX("upload_ok.xlsx"));
     await page.waitForSelector("#imp-apply");
     await page.click("#imp-apply");
+    await yes(page);
     await page.waitForSelector("#imp-waiting-rows tbody tr");
     // the same file again: nothing to load
     await page.setInputFiles("#imp-file", FX("upload_ok.xlsx"));
@@ -1025,6 +1027,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.waitForSelector("#imp-apply");
     mock.failNext = "import";
     await page.click("#imp-apply");
+    await yes(page);
     await page.waitForSelector("#imp-err");
     check("load failure: the error shows and the preview stays for another try", !!(await page.$("#imp-rows")) && !!(await page.$("#imp-apply")) && !(await page.$("#imp-done")));
     // Codex on #18: an answer for an earlier file never replaces the current one
@@ -1890,6 +1893,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("new: a row with no price says nothing about price", !rs[1].msgs.some((m) => /Retail price/.test(m)));
     check("new: the button counts the new piece", (await page.textContent("#imp-apply")).trim() === "Load 3 rows");
     await page.click("#imp-apply");
+    await yes(page);
     await page.waitForSelector("#imp-done");
     check("new: says what happened, the added piece first", (await page.textContent("#imp-done")).trim() === "Loaded: 1 added, 2 updated, 0 waiting for their pieces.", await page.textContent("#imp-done"));
     const added = mock.pieces.find((p) => p.serial === "ZZ.NEW.99001");
@@ -2559,6 +2563,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.evaluate(() => setLang("en"));
     // load
     await page.click("#imp-apply");
+    await yes(page);
     await page.waitForSelector("#imp-done");
     const made = mock.pieces.find((q) => q.article === "ZZ-NH-0001");
     check("load: the piece is in transit with a temporary serial, and the piece in transit arrived", made && made.state === "in_transit" && made.serial_pending && /^T-\d{6}$/.test(made.serial) && tp.state === "in_stock",
@@ -2629,7 +2634,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("F7: a new design to order says it is not marked new", rs[1].msgs.includes("The design will be created in the Catalogue, not marked new.") && !rs[1].msgs.some((m) => /marked new\.$/.test(m) && !/not marked/.test(m)), JSON.stringify(rs[1]));
     check("F7: the guide says designs created by to-order rows are not marked new", /Designs created by to-order rows are not marked new\./.test(await page.textContent("#imp-guide-rules")), await page.textContent("#imp-guide-rules"));
     // F7: a load of to-order rows only says what it did, not "0 updated, 0 waiting"
-    await page.click("#imp-apply"); await page.waitForSelector("#imp-done");
+    await page.click("#imp-apply"); await yes(page); await page.waitForSelector("#imp-done");
     check("F7: an order-only load says Loaded and the to-order part only", norm(await page.textContent("#imp-done")) === "Loaded. New designs: 1 · New brands: 1 · To order: 2 · Off order: 1.", await page.textContent("#imp-done"));
     // F7: the same file again: the colours already marked are No change (as on the server)
     await page.setInputFiles("#imp-file", file); await page.waitForSelector("#imp-rows");
@@ -2803,6 +2808,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("editor status: Damaged asks for neither", !(await page.$("#pe-client")) && !(await page.$("#pe-until")));
     await page.fill("#pe-note", "Counted by hand");
     await page.click("#pe-state-submit");
+    await yes(page);
     await page.waitForFunction(() => /Damaged/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
     const c1 = editCalls("edit_state").pop();
     check("editor status: edit_state sent with the state and the note, the panel redrawn from the answer", c1.piece_id === tp.piece_id && c1.state === "damaged" && c1.note === "Counted by hand" && !("client_id" in c1) && tp.state === "damaged"
@@ -2813,6 +2819,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.fill("#pe-until", "2026-12-24");
     await page.fill("#pe-note", "Held for the client");
     await page.click("#pe-state-submit");
+    await yes(page);
     await page.waitForFunction(() => /Reserved/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
     const c2 = editCalls("edit_state").pop();
     check("editor status: client and until are sent for Reserved", c2.client_id === "dld-9001" && c2.until === "2026-12-24", JSON.stringify(c2));
@@ -2821,6 +2828,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.fill("#pe-client", "DLD-0000");
     await page.fill("#pe-note", "x");
     await page.click("#pe-state-submit");
+    await yes(page);
     await page.waitForFunction(() => /No client with that reference/.test((document.querySelector("#pe-state-err") || {}).textContent || ""));
     check("editor status: a 409 is shown in the Status block", !!(await page.$("#pc-edit-state #pe-state-err:not([hidden])")));
     // field corrections (the refused status is still typed: the question, answered Leave)
@@ -2862,6 +2870,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.selectOption("#pe-colour", "ZV-YG");
     await page.fill("#pe-arrived", "2026-11-20");
     await page.click("#pe-fields-submit");
+    if (Math.abs(7000000 - other.price_uzs) * 10 > other.price_uzs * 3) await yes(page);   // a change of more than 30% asks first
     await page.waitForFunction(() => /Yellow|YG/.test(document.querySelector("#pc-facts").textContent));
     const c4 = editCalls("edit_piece").pop();
     check("editor fields: an emptied input sends null, an emptied serial is not sent, the price is a number", JSON.stringify(c4.fields) === JSON.stringify({ barcode: null, price_uzs: 7000000, arrived_on: "2026-11-20", variant_id: "ZV-YG" }), JSON.stringify(c4.fields));
@@ -3015,6 +3024,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.selectOption("#pe-state", "damaged");
     await page.fill("#pe-note", "Chipped");
     await page.click("#pe-state-submit");
+    await yes(page);
     await page.waitForFunction(() => /Damaged/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
     check("editor busy: a status change leaves the unsaved details input alone", await page.$eval("#pe-size", (n) => n.value) === "ZZ-S9" && await page.$eval("#pe-barcode", (n) => n.value) === "ZZ-SLOW-1");
     // a refusal in the details block survives a successful status change
@@ -3024,6 +3034,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.selectOption("#pe-state", "in_stock");
     await page.fill("#pe-note", "Fine again");
     await page.click("#pe-state-submit");
+    await yes(page);
     await page.waitForFunction(() => /In stock/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
     check("editor busy: the other block keeps its error and its input", /already on another piece/.test(await page.textContent("#pe-fields-err")) && await page.$eval("#pe-size", (n) => n.value) === "ZZ-S9");
     check("editor busy: no script errors", errors.length === 0, errors.join(" | "));
@@ -3538,6 +3549,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       && await page.$eval("#pe-until", (n) => n.getAttribute("aria-invalid") === "true"), String(bad));
     await page.fill("#pe-until", "2026-12-24");
     await page.click("#pe-state-submit");
+    await yes(page);
     await page.waitForFunction(() => /Reserved/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
     check("editor review: a real until date is sent after the refusal", editCalls("edit_state").pop().until === "2026-12-24" && tp.state === "reserved");
     // a 409 of edit_state: the piece is asked again (the stale sheet is replaced) and the refusal stays in its block
@@ -3546,6 +3558,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.fill("#pe-note", "Chipped");
     let p0 = pieceCalls();
     await page.click("#pe-state-submit");
+    await yes(page);
     await page.waitForFunction(() => /Damaged/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
     check("editor review: after a 409 of edit_state the piece is reloaded and the refusal stays in the Status block",
       pieceCalls() > p0 && (await page.textContent("#pe-state-err")).trim() === "The piece already has this status." && !!(await page.$("#pc-edit-state #pe-state-err:not([hidden])"))
@@ -3556,6 +3569,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.selectOption("#pe-state", "in_transit");
     await page.fill("#pe-note", "x");
     await page.click("#pe-state-submit");
+    await yes(page);
     await page.waitForFunction(() => S.pc && S.pc.d && S.pc.d.piece.state === "in_transit" && !document.querySelector("#pe-state-err").hidden);
     const ruErr = (await page.textContent("#pe-state-err")).trim();
     check("editor review RU: a refusal of the database is shown in Russian", ruErr === (await page.evaluate(() => RU["The piece already has this status."])) && !/[A-Za-z]{4}/.test(ruErr), ruErr);
@@ -3847,6 +3861,258 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       (await page.$$("#kit-menu")).length === 1, await barParts(page));
     check("phone turned: the list is still there", (await rowCount(page)) > 0);
     check("phone turned: no script errors", errors.length === 0, errors.join());
+    await ctx.close();
+  });
+
+  // Task 3.3-2: a hand price change of more than 30%, the Editor's Status block and an import's Load ask first, with
+  // what changes (was → becomes). Task 3.3-3: Make main is done at once and offers the kit's undo bar.
+  const undoText = (page) => page.evaluate(() => { const b = document.querySelector(".kit-undo"); return b ? (b.querySelector(".kit-undo-text") || {}).textContent || "" : null; });
+  const undoBtn = (page) => page.evaluate(() => { const b = document.querySelector(".kit-undo .kit-undo-btn"); return b ? b.textContent.trim() : null; });
+  await run("confirms: a price change of more than 30%", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const edits = () => mock.calls.filter((c) => c.action === "edit_piece");
+    const pp = pieceOf("in_stock", (p) => p.barcode && p.variant_id && p.price_uzs);
+    pp.price_uzs = 10000000;
+    await openId(page, pp.piece_id);
+    await page.click("#pc-editor-switch");
+    await page.waitForFunction(() => !document.querySelector("#pe-colour").disabled);
+    const save = async (v) => { await page.fill("#pe-price", v); await page.click("#pe-fields-submit"); };
+    const saved = (n) => page.waitForFunction((n) => S.pc && S.pc.d && S.pc.d.piece.price_uzs === n && S.pc.ed && !S.pc.ed.busy, n);
+    let n0 = edits().length;
+    await save("13 000 000");                                  // exactly +30%: no question
+    await saved(13000000);
+    check("price: exactly +30% saves at once, with no question", edits().length === n0 + 1 && edits().pop().fields.price_uzs === 13000000 && !(await page.$(CF)));
+    n0 = edits().length;
+    await save("16 913 000");                                  // +30.1%
+    const i1 = await cfInfo(page);
+    check("price: +30.1% asks first, nothing sent yet", edits().length === n0, String(edits().length - n0));
+    check("price: the question names the change in %, signed and rounded, the Price row was → becomes in the page's money format, the verb on a primary button",
+      i1.title === "Change the price by +30%?" && rowsAre(i1, [["Price", "13 000 000 so'm", "16 913 000 so'm"]]) && i1.ok === "Change the price" && i1.primary && !i1.danger && i1.focus && i1.cancel === "Cancel", JSON.stringify(i1));
+    check("price: no reason is asked", !(await page.$(CF + " textarea, " + CF + " input, " + CF + " select")));
+    await no(page);
+    check("price: Cancel sends nothing and keeps what was typed", edits().length === n0 && await page.$eval("#pe-price", (n) => n.value) === "16 913 000" && await page.evaluate(() => !S.pc.ed.busy && !S.pc.ed.confirming));
+    await page.click("#pe-fields-submit");
+    await yes(page);
+    await saved(16913000);
+    check("price: the change sends edit_piece with the price once confirmed", edits().length === n0 + 1 && JSON.stringify(edits().pop().fields) === JSON.stringify({ price_uzs: 16913000 }));
+    await save("10 993 450");                                  // −35%
+    const i2 = await cfInfo(page);
+    check("price: a decrease of more than 30% asks too, with a minus sign", i2.title === "Change the price by −35%?" && rowsAre(i2, [["Price", "16 913 000 so'm", "10 993 450 so'm"]]), JSON.stringify(i2));
+    await yes(page);
+    await saved(10993450);
+    n0 = edits().length;
+    await save("7 695 415");                                   // exactly −30%
+    await saved(7695415);
+    check("price: exactly −30% saves at once", edits().length === n0 + 1 && !(await page.$(CF)));
+    check("price: the rule in numbers (bigPriceChange)", await page.evaluate(() => [bigPriceChange(100, 130), bigPriceChange(100, 131), bigPriceChange(100, 70), bigPriceChange(100, 69), bigPriceChange(0, 500), bigPriceChange(null, 500), bigPriceChange(100, null), bigPriceChange(1000, 1450)].join("|")) === "|+31||−31||||+45");
+    // another field with the price: one question, then both sent
+    n0 = edits().length;
+    await page.fill("#pe-size", "ZZ-61");
+    await save("20 000 000");
+    await cfInfo(page); await yes(page);
+    await saved(20000000);
+    check("price: other fields typed with it go in the same save", edits().length === n0 + 1 && edits().pop().fields.size === "ZZ-61");
+    // Russian
+    await page.evaluate(() => setLang("ru"));
+    await save("40 000 000");
+    const ru = await cfInfo(page);
+    check("price RU: the question, the row and the verb in Russian", ru.title === "Изменить цену на +100%?" && rowsAre(ru, [["Цена", "20 000 000 сум", "40 000 000 сум"]]) && ru.ok === "Изменить цену" && ru.cancel === "Отмена", JSON.stringify(ru));
+    await no(page);
+    await page.fill("#pe-price", "20 000 000");
+    await page.evaluate(() => setLang("en"));
+    check("price: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("confirms: the Editor's Status block", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const states = () => mock.calls.filter((c) => c.action === "edit_state");
+    const sp = pieceOf("in_stock", (p) => p.barcode && p.variant_id);
+    await openId(page, sp.piece_id);
+    await page.click("#pc-editor-switch");
+    await page.waitForSelector("#pc-edit-state");
+    const n0 = states().length;
+    await page.selectOption("#pe-state", "damaged");
+    await page.fill("#pe-note", "ZZ chipped clasp");
+    await page.click("#pe-state-submit");
+    const i = await cfInfo(page);
+    check("status: Change status asks first, with the Status row was → becomes in the page's words, the reason as a line, Change status on a primary button",
+      i.title === "Change the status of " + sp.serial + "?" && rowsAre(i, [["Status", "In stock", "Damaged"]]) && /Reason: ZZ chipped clasp/.test(i.text) && i.ok === "Change status" && i.primary && !i.danger && i.focus, JSON.stringify(i));
+    await no(page);
+    check("status: Cancel sends nothing and keeps the choice and the reason", states().length === n0 && await page.$eval("#pe-state", (n) => n.value) === "damaged" && await page.$eval("#pe-note", (n) => n.value) === "ZZ chipped clasp" && sp.state === "in_stock");
+    await page.click("#pe-state-submit");
+    await yes(page);
+    await page.waitForFunction(() => /Damaged/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    check("status: once confirmed edit_state is sent once", states().length === n0 + 1 && states().pop().state === "damaged" && states().pop().note === "ZZ chipped clasp");
+    // a hold names its client and date too
+    await page.selectOption("#pe-state", "reserved");
+    await page.fill("#pe-client", "dld-9001");
+    await page.fill("#pe-until", "2026-12-24");
+    await page.fill("#pe-note", "ZZ held");
+    await page.click("#pe-state-submit");
+    const h = await cfInfo(page);
+    check("status: a hold lists the client and the date before the reason", /Client: dld-9001/.test(h.text) && /Until: 24 Dec 2026/.test(h.text) && rowsAre(h, [["Status", "Damaged", "Reserved"]]), h.text);
+    await no(page);
+    // a second press while the question is open opens no second one
+    await page.evaluate(() => { submitEditState(); submitEditState(); });
+    await page.waitForSelector(CF);
+    check("status: one question at a time", (await page.$$(CF)).length === 1 && (await cfInfo(page)).n === 1);
+    await no(page);
+    // Russian
+    await page.evaluate(() => setLang("ru"));
+    await page.selectOption("#pe-state", "in_stock");
+    await page.fill("#pe-note", "ZZ ok");
+    await page.click("#pe-state-submit");
+    const ru = await cfInfo(page);
+    check("status RU: the question, the row, the reason and the verb in Russian", ru.title === "Изменить статус " + sp.serial + "?" && rowsAre(ru, [["Статус", "Повреждено", "В наличии"]]) && /Причина: ZZ ok/.test(ru.text) && ru.ok === "Изменить статус", JSON.stringify(ru));
+    await yes(page);
+    await page.waitForFunction(() => /В наличии/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.evaluate(() => setLang("en"));
+    check("status: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("confirms: an import's Load", async () => {
+    const FX = (n) => path.join(__dirname, "fixtures", n);
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { dsf: SHOTS ? 2 : 0 });
+    await settled(page);
+    const applies = () => mock.calls.filter((c) => c.action === "import" && c.apply === true);
+    await page.click("#tab-import");
+    await page.waitForSelector("#screen-import");
+    await page.setInputFiles("#imp-file", FX("upload_ok.xlsx"));
+    await page.waitForSelector("#imp-apply");
+    await page.click("#imp-apply");
+    const i = await cfInfo(page);
+    check("load: Load asks first, with the number of rows, the file and only the counts above 0",
+      i.title === "Load 3 rows?" && rowsAre(i, [["Waiting for their piece", "", "1"], ["Updated details", "", "2"]]) && /File: upload_ok\.xlsx/.test(i.text) && i.ok === "Load" && i.primary && !i.danger && i.focus, JSON.stringify(i));
+    await no(page);
+    check("load: Cancel loads nothing and leaves the preview as it was", applies().length === 0 && !!(await page.$("#imp-rows")) && (await page.textContent("#imp-apply")).trim() === "Load 3 rows" && !(await page.$("#imp-done")));
+    // two presses: one question; a press while it is open adds nothing
+    await page.evaluate(() => { importApply(); importApply(); });
+    await page.waitForSelector(CF);
+    check("load: one question at a time", (await cfInfo(page)).n === 1);
+    await yes(page);
+    await page.waitForSelector("#imp-done");
+    check("load: once confirmed the rows are sent with apply, once", applies().length === 1 && applies()[0].rows.length === 3);
+    // the rows from a full summary: order, labels, zeros left out
+    const all = await page.evaluate(() => importConfirmRows({ create: 2, arrived: 1, repriced: 3, new_designs: 1, new_colours: 2, new_brands: 1, to_order: 4, off_order: 0, pending: 0, update: 5, same: 7, error: 0 }).map((r) => r.label + "=" + r.becomes).join("|"));
+    check("load: the counts in order, those at 0 and No change left out", all === "New pieces=2|Arrivals=1|Price changes=3|New designs=1|New colours=2|New brands=1|Marked to order=4|Updated details=5", all);
+    const ruAll = await page.evaluate(() => { LANG = "ru"; const r = importConfirmRows({ create: 1, arrived: 1, repriced: 1, new_designs: 1, new_colours: 1, new_brands: 1, to_order: 1, off_order: 1, pending: 1, update: 1 }).map((x) => x.label).join("|"); LANG = "en"; return r; });
+    check("load RU: every label in Russian", !/[A-Za-z]/.test(ruAll) && ruAll.split("|").length === 10, ruAll);
+    const plur = await page.evaluate(() => { LANG = "ru"; const r = [1, 2, 5, 11, 21, 22, 25, 101].map((n) => tr("Load {r}?", { r: pl(n, "row") })).join("|"); LANG = "en"; return r + "|" + [1, 2].map((n) => tr("Load {r}?", { r: pl(n, "row") })).join("|"); });
+    check("load: the title counts rows in both languages (Russian one, few, many)", plur === "Загрузить 1 строку?|Загрузить 2 строки?|Загрузить 5 строк?|Загрузить 11 строк?|Загрузить 21 строку?|Загрузить 22 строки?|Загрузить 25 строк?|Загрузить 101 строку?|Load 1 row?|Load 2 rows?", plur);
+    // Russian, end to end (the same file again: the waiting row only)
+    await page.evaluate(() => setLang("ru"));
+    await page.setInputFiles("#imp-file", FX("upload_ok.xlsx"));
+    await page.waitForSelector("#imp-apply");
+    await page.click("#imp-apply");
+    const ru = await cfInfo(page);
+    check("load: a preview with no summary line prints no \"null\" in its place", !(await page.evaluate(() => [...document.querySelector("#screen-import").childNodes].some((n) => n.nodeType === 3 && /null/.test(n.textContent)))));
+    check("load RU: the question in Russian", ru.title === "Загрузить 1 строку?" && rowsAre(ru, [["Ждут своего изделия", "", "1"]]) && ru.ok === "Загрузить" && ru.cancel === "Отмена" && /Файл: upload_ok\.xlsx/.test(ru.text), JSON.stringify(ru));
+    await no(page);
+    check("load RU: Cancel loads nothing", applies().length === 1);
+    await page.evaluate(() => setLang("en"));
+    check("load: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("undo: Make main", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const mains = () => mock.calls.filter((c) => c.action === "photo_main");
+    const seed = mock.photos[0];
+    const sp = mock.pieces.find((p) => p.model_id === seed.model_id && p.variant_id === seed.variant_id && p.state === "in_stock");
+    const ids = () => page.$$eval("#pc-photos li", (ns) => ns.map((n) => Number(n.getAttribute("data-photo"))));
+    const mainIds = () => page.$$eval("#pc-photos li", (ns) => ns.filter((n) => [...n.querySelectorAll(".ph-tag")].some((t) => /^(Main|Главное)$/.test(t.textContent.trim()))).map((n) => Number(n.getAttribute("data-photo"))));
+    await openId(page, sp.piece_id);
+    await page.click("#pc-editor-switch");
+    await page.waitForSelector("#pc-photos li img");
+    const prev = (await mainIds())[0], list0 = await ids();
+    const other = list0.find((x) => x !== prev);
+    let n0 = mains().length;
+    await page.click(`#pc-photos [data-photo-main="${other}"]`);
+    await page.waitForFunction(() => /Main photo changed\./.test((document.querySelector(".kit-undo .kit-undo-text") || {}).textContent || ""));
+    check("make main: done at once (no question), then the undo bar says so with Undo", mains().length === n0 + 1 && !(await page.$(CF)) && (await mainIds()).join() === String(other) && (await undoBtn(page)) === "Undo");
+    await page.click(".kit-undo .kit-undo-btn");
+    await page.waitForFunction(() => /Undone\./.test((document.querySelector(".kit-undo .kit-undo-text") || {}).textContent || ""));
+    await page.waitForFunction((p) => [...document.querySelectorAll("#pc-photos li")].some((n) => n.getAttribute("data-photo") === String(p) && /Main/.test(n.textContent)), prev);
+    check("make main: Undo makes the photo that was main before main again (photo_main with its id, for the same piece)", mains().length === n0 + 2 && mains().pop().photo_id === prev && mains()[mains().length - 1].piece_id === sp.piece_id && (await mainIds()).join() === String(prev));
+    check("make main: the History has both lines", (await page.$$eval("#pc-history li.pc-change", (ns) => ns.filter((n) => /Main photo changed/.test(n.textContent)).length)) === 2);
+    // no previous main among this colour's photos (the design's main is a photo of another colour): no bar
+    await page.evaluate(() => kitUndoClear());
+    await page.evaluate(() => { S.pc.ed.ph.main = "zz-another-colour-thumb.webp"; renderPiece(); });
+    n0 = mains().length;
+    await page.click(`#pc-photos [data-photo-main="${other}"]`);
+    await page.waitForFunction(() => !S.pc.ed.busy && document.querySelector("#pc-photos li").getAttribute("data-photo") !== null);
+    await page.waitForTimeout(250);
+    check("make main: no previous main in the list → no undo bar", mains().length === n0 + 1 && !(await page.$(".kit-undo")));
+    // leaving the piece page ends the bar; nothing is sent afterwards
+    await page.click(`#pc-photos [data-photo-main="${prev}"]`);
+    await page.waitForSelector(".kit-undo .kit-undo-btn");
+    n0 = mains().length;
+    await page.click("#piece-back");
+    await page.waitForSelector("#piece-page", { state: "detached" });
+    await page.waitForTimeout(150);
+    check("make main: leaving the piece page takes the undo bar away, nothing more is sent", !(await page.$(".kit-undo")) && mains().length === n0);
+    // another piece: the reverse kept from the first one refuses and sends nothing
+    await openId(page, sp.piece_id);
+    await page.waitForSelector("#pc-photos li img");
+    await page.evaluate((p) => { const pc = S.pc; window.__back = () => photoMainBack(pc, pc.ed, pc.d.piece.piece_id, p); }, other);
+    const second = mock.pieces.find((p) => p !== sp && p.state === "in_stock" && p.model_id);
+    await openId(page, second.piece_id);
+    n0 = mains().length;
+    const why = await page.evaluate(() => window.__back().then(() => "done", (e) => e.message));
+    check("make main: an Undo for a piece no longer on screen refuses and sends nothing", why === "The piece is no longer open." && mains().length === n0, why);
+    // the bar goes with Editor mode switched off and with a lock
+    await openId(page, sp.piece_id);
+    await page.waitForSelector("#pc-photos li img");
+    await page.click(`#pc-photos [data-photo-main="${other}"]`);
+    await page.waitForSelector(".kit-undo .kit-undo-btn");
+    await page.click("#pc-editor-switch");
+    await page.waitForTimeout(100);
+    check("make main: switching Editor mode off ends the undo bar", !(await page.$(".kit-undo")));
+    // Russian
+    await page.click("#pc-editor-switch");
+    await page.waitForSelector("#pc-photos li img");
+    await page.evaluate(() => setLang("ru"));
+    await page.click(`#pc-photos [data-photo-main="${prev}"]`);
+    await page.waitForFunction(() => /Главное фото изменено\./.test((document.querySelector(".kit-undo .kit-undo-text") || {}).textContent || ""));
+    check("make main RU: the bar and its button in Russian", (await undoBtn(page)) === "Отменить");
+    await page.evaluate(() => setLang("en"));
+    check("make main: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // the 1280 px screenshot of the Load question, in Russian, on a fresh file
+  if (SHOTS) await run("confirms: screenshot 1280", async () => {
+    const { ctx, page } = await setup(browser, { width: 1280, height: 800 }, { dsf: 2 });
+    await settled(page);
+    await page.evaluate(() => setLang("ru"));
+    await page.click("#tab-import");
+    await page.waitForSelector("#screen-import");
+    await page.setInputFiles("#imp-file", path.join(__dirname, "fixtures", "upload_ok.xlsx"));
+    await page.waitForSelector("#imp-apply");
+    await page.click("#imp-apply");
+    await cfInfo(page); await page.waitForTimeout(400);
+    await shot(page, "import-confirm-1280-ru");
+    await ctx.close();
+  });
+  // the 390 px screenshot of the price question, in Russian
+  if (SHOTS) await run("confirms: screenshot 390", async () => {
+    const { ctx, page } = await setup(browser, { width: 390, height: 844 }, { touch: true, dsf: 2 });
+    await settled(page);
+    const pp = pieceOf("in_stock", (p) => p.barcode && p.variant_id && p.price_uzs);
+    pp.price_uzs = 31500000;
+    await page.evaluate(() => setLang("ru"));
+    await openId(page, pp.piece_id);
+    await page.click("#pc-editor-switch");
+    await page.waitForFunction(() => !document.querySelector("#pe-colour").disabled);
+    await page.fill("#pe-price", "45 000 000");
+    await page.click("#pe-fields-submit");
+    await cfInfo(page); await page.waitForTimeout(400);
+    await shot(page, "price-confirm-390-ru");
     await ctx.close();
   });
 

@@ -29,6 +29,17 @@ Object.assign(RU, {
   "Row": "Строка",
   "Result": "Результат",
   "Load {n} rows": "Загрузить строк: {n}",
+  "Load {r}?": "Загрузить {r}?",
+  "Load": "Загрузить",
+  "Arrivals": "Поступления",
+  "New designs": "Новые модели",
+  "New brands": "Новые бренды",
+  "Price changes": "Изменения цен",
+  "New colours": "Новые цвета",
+  "Marked to order": "Отмечено под заказ",
+  "Taken off order": "Снято с заказа",
+  "Waiting for their piece": "Ждут своего изделия",
+  "Updated details": "Обновлённые данные",
   "Loading…": "Загружаем…",
   "Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error.":
     "Исправьте строки с ошибками и загрузите файл снова. Пока есть ошибки, ничего не загружается.",
@@ -319,7 +330,7 @@ function renderImport(main) {
   if (im.busy) sec.append(el("p", { class: "small", id: "imp-busy", role: "status", text: tr(im.busy) }));
   if (im.err) sec.append(el("p", { class: "notice", role: "alert", id: "imp-err", text: im.err }));
   if (im.done) sec.append(el("p", { class: "notice", role: "status", id: "imp-done", text: im.done }));
-  if (im.res) sec.append(...importPreview(im));
+  if (im.res) sec.append(...importPreview(im).filter(Boolean));   // append() would print a left-out part as "null"
   main.append(sec);
 }
 function importRedraw() { if (route().name === "import" && !S.locked) renderAll(); }
@@ -349,11 +360,23 @@ async function importFile(file) {
   }
   importRedraw();
 }
+// What a load does, from the preview's counts: one row per count above 0, in this order (stk_import's summary keys).
+const IMPORT_CONFIRM = [["create", "New pieces"], ["arrived", "Arrivals"], ["repriced", "Price changes"], ["new_designs", "New designs"],
+  ["new_colours", "New colours"], ["new_brands", "New brands"], ["to_order", "Marked to order"], ["off_order", "Taken off order"],
+  ["pending", "Waiting for their piece"], ["update", "Updated details"]];
+const importConfirmRows = (s) => IMPORT_CONFIRM.filter(([k]) => Number(s && s[k]) > 0).map(([k, label]) => ({ label: tr(label), becomes: String(Number(s[k])) }));
 async function importApply() {
   const im = S.imp;
-  if (!im || !im.rows || im.busy) return;
+  if (!im || !im.rows || !im.res || im.busy || im.confirming) return;
+  const seq = im.seq, s = im.res.summary;
+  const n = s.update + s.pending + (s.create || 0) + (s.to_order || 0) + (s.off_order || 0);
+  // a load is not taken back: it asks first, with the counts the preview shows; Cancel leaves the preview as it is
+  im.confirming = true;
+  const ok = await kitConfirm({ title: tr("Load {r}?", { r: pl(n, "row") }), body: tr("File: {f}", { f: im.file }),
+    changes: importConfirmRows(s), ok: tr("Load"), cancel: tr("Cancel"), lang: LANG });
+  im.confirming = false;
+  if (!ok || S.imp !== im || im.seq !== seq || !im.rows || im.busy || S.locked) return;
   im.busy = "Loading…"; im.err = null; importRedraw();
-  const seq = im.seq;
   try {
     const res = await api("import", { file_name: im.file, rows: im.rows, apply: true });
     if (S.imp !== im || im.seq !== seq) return;

@@ -604,6 +604,7 @@ const RU = {
 };
 const PL = {
   piece: { en: ["piece", "pieces"], ru: ["изделие", "изделия", "изделий"] },
+  row: { en: ["row", "rows"], ru: ["строку", "строки", "строк"] },
 };
 function initialLang() {
   try {
@@ -2825,6 +2826,7 @@ function renderPiecePage(main, id) {
 }
 function showPiece(id) {
   if (S.locked) return;
+  kitUndoClear();
   S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null, ed: null, focusHead: true };
   S.pieceId = id;
   if (!PIECE_ID_RE.test(String(id || ""))) { S.pc.missing = true; renderPiece(); return; }
@@ -2833,6 +2835,7 @@ function showPiece(id) {
 }
 function closePiece() {
   pcSeq++;
+  kitUndoClear();
   S.pc = null;
   S.pieceId = null;
   const h = $("#piece-page");
@@ -3280,6 +3283,10 @@ Object.assign(RU, {
   "Photo removed": "Фото удалено",
   "Choose…": "Выберите…",
   "Choose the status.": "Выберите статус.",
+  "Change the status of {s}?": "Изменить статус {s}?",
+  "Reason: {r}": "Причина: {r}",
+  "Change the price by {pct}%?": "Изменить цену на {pct}%?",
+  "Change the price": "Изменить цену",
   "Your account cannot edit stock records.": "Вашей учётной записи нельзя исправлять записи склада.",
   "A sale is made at the till.": "Продажа оформляется на кассе.",
   "A sold piece changes only through its ticket.": "Проданное изделие меняется только через его чек.",
@@ -3313,6 +3320,7 @@ function editorSwitch() {
         if (!(await kitUnsavedAsk(LANG)) || S.pc !== pc || !S.editor) return;
         if (pc) pc.ed = null;
       }
+      kitUndoClear();
       S.editor = !S.editor; renderPiece();
     }, text: tr("Editor mode") });
 }
@@ -3431,7 +3439,7 @@ function statusBlock(pc, ed, p) {
 }
 async function submitEditState() {
   const pc = S.pc;
-  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy) return;
+  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy || pc.ed.confirming) return;
   const ed = pc.ed, f = ed.st, p = pc.d.piece;
   const note = f.v.note.trim();
   const hold = f.state === "reserved" || f.state === "booked_out";
@@ -3449,7 +3457,17 @@ async function submitEditState() {
     if (n) n.focus();
     return;
   }
-  f.err = null; ed.busy = true;
+  f.err = null;
+  const body = [];
+  if (hold && f.v.client.trim()) body.push(tr("Client: {c}", { c: f.v.client.trim() }));
+  if (hold && f.v.until) body.push(tr("Until: {d}", { d: fmtDate(f.v.until) }));
+  body.push(tr("Reason: {r}", { r: note }));
+  ed.confirming = true;
+  const ok = await kitConfirm({ title: tr("Change the status of {s}?", { s: p.serial }), body,
+    changes: [{ label: tr("Status"), was: stateWord(p.state), becomes: stateWord(f.state) }], ok: tr("Change status"), cancel: tr("Cancel"), lang: LANG });
+  ed.confirming = false;
+  if (!ok || !stillHere(pc) || pc.ed !== ed || ed.st !== f || ed.busy || !editing() || pc.d.piece !== p) return;
+  ed.busy = true;
   renderPiece();
   const req = { piece_id: p.piece_id, state: f.state, note };
   if (hold && f.v.client.trim()) req.client_id = f.v.client.trim();
@@ -3535,9 +3553,16 @@ function changedFields(pc, ed, p) {
   } else if (fx.colour && fx.colour !== fx.colour0) out.variant_id = fx.colour;
   return { fields: out };
 }
+function bigPriceChange(old, now) {
+  if (typeof now !== "number" || !(Number(old) > 0)) return null;
+  const o = Number(old);
+  if (Math.abs(now - o) * 10 <= o * 3) return null;
+  const pct = Math.round(Math.abs(now - o) / o * 100);
+  return (now > o ? "+" : "\u2212") + pct;
+}
 async function submitEditFields() {
   const pc = S.pc;
-  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy) return;
+  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy || pc.ed.confirming) return;
   const ed = pc.ed, fx = ed.fx, p = pc.d.piece;
   const r = changedFields(pc, ed, p);
   if (r.err || !Object.keys(r.fields).length) {
@@ -3545,7 +3570,16 @@ async function submitEditFields() {
     renderPiece();
     return;
   }
-  fx.err = null; ed.busy = true;
+  fx.err = null;
+  const big = bigPriceChange(p.price_uzs, r.fields.price_uzs);
+  if (big) {
+    ed.confirming = true;
+    const ok = await kitConfirm({ title: tr("Change the price by {pct}%?", { pct: big }),
+      changes: [{ label: tr("Price"), was: fmtMoney(p.price_uzs), becomes: fmtMoney(r.fields.price_uzs) }], ok: tr("Change the price"), cancel: tr("Cancel"), lang: LANG });
+    ed.confirming = false;
+    if (!ok || !stillHere(pc) || pc.ed !== ed || ed.fx !== fx || ed.busy || !editing() || pc.d.piece !== p) return;
+  }
+  ed.busy = true;
   renderPiece();
   try {
     const d = await api("edit_piece", { piece_id: p.piece_id, fields: r.fields });
@@ -3608,6 +3642,10 @@ Object.assign(RU, {
   "Add photo": "Добавить фото",
   "Uploading…": "Загрузка…",
   "Choose a photo.": "Выберите фотографию.",
+  "Main photo changed.": "Главное фото изменено.",
+  "Could not undo.": "Не удалось отменить.",
+  "That photo is no longer there.": "Этого фото больше нет.",
+  "The piece is no longer open.": "Изделие больше не открыто.",
   "This colour already has 12 photos.": "У этого цвета уже 12 фотографий.",
   "That photo is not of this design.": "Этого фото нет у этой модели.",
   "This piece has no design in the Catalogue.": "У этого изделия нет модели в Каталоге.",
@@ -3732,9 +3770,35 @@ async function photoRun(pc, upload, work) {
 }
 const photoReady = (pc) => !!(pc && pc.d && editing() && pc.ed && pc.ed.ph && pc.ed.ph.list && !pc.ed.busy);
 
-function photoMain(pc, id) {
+async function photoMain(pc, id) {
   if (!photoReady(pc)) return;
-  photoRun(pc, false, () => api("photo_main", { piece_id: pc.d.piece.piece_id, photo_id: id }));
+  const ed = pc.ed, ph = ed.ph;
+  const prev = ph.main ? ph.list.find((x) => x.path_thumb === ph.main) : null;
+  const prevId = prev && prev.id !== id ? prev.id : null;
+  kitUndoClear();
+  await photoRun(pc, false, () => api("photo_main", { piece_id: pc.d.piece.piece_id, photo_id: id }));
+  if (prevId === null || ph.err || !stillHere(pc) || pc.ed !== ed || !ed.ph.list) return;
+  const piece = pc.d.piece.piece_id;
+  kitUndo({ text: tr("Main photo changed."), lang: LANG, undo: () => photoMainBack(pc, ed, piece, prevId) });
+}
+async function photoMainBack(pc, ed, piece, prevId) {
+  if (!stillHere(pc) || pc.ed !== ed || !editing() || !pc.d || pc.d.piece.piece_id !== piece) throw new Error(tr("The piece is no longer open."));
+  if (ed.busy) throw new Error(tr("Could not undo."));
+  if (!ed.ph || !ed.ph.list || !ed.ph.list.some((x) => x.id === prevId)) throw new Error(tr("That photo is no longer there."));
+  const ph = ed.ph;
+  ph.err = null; ed.busy = true;
+  renderPiece();
+  try {
+    const o = await api("photo_main", { piece_id: piece, photo_id: prevId });
+    if (S.locked || !stillHere(pc) || pc.ed !== ed) return;
+    phTake(ph, o); ed.busy = false;
+    renderPiece();
+    photoHistory(pc, ed);
+  } catch (e) {
+    if (S.locked) throw e;
+    if (stillHere(pc) && pc.ed === ed) { ed.busy = false; renderPiece(); if (e.status === 409) loadPhotos(pc, ed, true); }
+    throw new Error(edRefusal(e));
+  }
 }
 async function photoAsk(pc, id) {
   if (!photoReady(pc)) return;
@@ -4743,6 +4807,17 @@ Object.assign(RU, {
   "Row": "Строка",
   "Result": "Результат",
   "Load {n} rows": "Загрузить строк: {n}",
+  "Load {r}?": "Загрузить {r}?",
+  "Load": "Загрузить",
+  "Arrivals": "Поступления",
+  "New designs": "Новые модели",
+  "New brands": "Новые бренды",
+  "Price changes": "Изменения цен",
+  "New colours": "Новые цвета",
+  "Marked to order": "Отмечено под заказ",
+  "Taken off order": "Снято с заказа",
+  "Waiting for their piece": "Ждут своего изделия",
+  "Updated details": "Обновлённые данные",
   "Loading…": "Загружаем…",
   "Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error.":
     "Исправьте строки с ошибками и загрузите файл снова. Пока есть ошибки, ничего не загружается.",
@@ -5022,7 +5097,7 @@ function renderImport(main) {
   if (im.busy) sec.append(el("p", { class: "small", id: "imp-busy", role: "status", text: tr(im.busy) }));
   if (im.err) sec.append(el("p", { class: "notice", role: "alert", id: "imp-err", text: im.err }));
   if (im.done) sec.append(el("p", { class: "notice", role: "status", id: "imp-done", text: im.done }));
-  if (im.res) sec.append(...importPreview(im));
+  if (im.res) sec.append(...importPreview(im).filter(Boolean));
   main.append(sec);
 }
 function importRedraw() { if (route().name === "import" && !S.locked) renderAll(); }
@@ -5051,11 +5126,21 @@ async function importFile(file) {
   }
   importRedraw();
 }
+const IMPORT_CONFIRM = [["create", "New pieces"], ["arrived", "Arrivals"], ["repriced", "Price changes"], ["new_designs", "New designs"],
+  ["new_colours", "New colours"], ["new_brands", "New brands"], ["to_order", "Marked to order"], ["off_order", "Taken off order"],
+  ["pending", "Waiting for their piece"], ["update", "Updated details"]];
+const importConfirmRows = (s) => IMPORT_CONFIRM.filter(([k]) => Number(s && s[k]) > 0).map(([k, label]) => ({ label: tr(label), becomes: String(Number(s[k])) }));
 async function importApply() {
   const im = S.imp;
-  if (!im || !im.rows || im.busy) return;
+  if (!im || !im.rows || !im.res || im.busy || im.confirming) return;
+  const seq = im.seq, s = im.res.summary;
+  const n = s.update + s.pending + (s.create || 0) + (s.to_order || 0) + (s.off_order || 0);
+  im.confirming = true;
+  const ok = await kitConfirm({ title: tr("Load {r}?", { r: pl(n, "row") }), body: tr("File: {f}", { f: im.file }),
+    changes: importConfirmRows(s), ok: tr("Load"), cancel: tr("Cancel"), lang: LANG });
+  im.confirming = false;
+  if (!ok || S.imp !== im || im.seq !== seq || !im.rows || im.busy || S.locked) return;
   im.busy = "Loading…"; im.err = null; importRedraw();
-  const seq = im.seq;
   try {
     const res = await api("import", { file_name: im.file, rows: im.rows, apply: true });
     if (S.imp !== im || im.seq !== seq) return;

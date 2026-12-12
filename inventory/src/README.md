@@ -109,6 +109,25 @@ in Tashkent time; money is `31 500 000 so'm` / `сум`.
 - The lock and the idle lock empty the page and keep the address, so signing in again comes back to the same piece.
   Switching Training on or off, or resetting the training data, goes to the list.
 
+### Confirms and the undo bar (Tools Design Guideline v3, slice 3.3)
+
+- **Status.** Both ways to change a status ask first with the kit's `kitConfirm`: the action buttons (Reserve, Book out,
+  Damaged, Back in stock, Arrived) as before, and the Editor's Status block: "Change the status of <serial>?" /
+  «Изменить статус <serial>?», the row Status: was → becomes in the page's status words, the client and date of a hold
+  and "Reason: …" as plain lines, **Change status** / **Изменить статус**. Cancel keeps the choice and the reason.
+- **Price.** A hand price change in "Correct details" of more than 30% either way (|new / old − 1| > 0.30, an old price
+  above 0; counted in whole numbers, so exactly 30% saves at once) asks "Change the price by +45%?" / «Изменить цену на
+  +45%?» (rounded, signed, a true minus for a decrease), the row Price: was → becomes in so'm as the page shows money,
+  **Change the price** / **Изменить цену**. No reason is asked (owner, 9 Dec). Cancel keeps what was typed; the other
+  fields typed with it go in the same save. `bigPriceChange(old, new)` in `editor.js`.
+- **Make main** (Photos, Editor mode) is done at once and shows the kit's undo bar, "Main photo changed." / «Главное фото
+  изменено.», **Undo** / **Отменить**, which calls `photo_main` again with the photo that was main before. Only when that
+  photo is in this colour's list (the design's main can be a photo of another colour, whose id the page does not have):
+  else no bar. The bar ends when the piece page is left or another piece opens (`closePiece`, `showPiece`), when Editor
+  mode is switched off and on lock; Undo still checks the same piece and editor are on screen and the photo is still
+  listed, else the bar says why. Known limit: Undo brings the main photo back and puts it first, but the photo made
+  main stays second in its colour's order (it was further down before).
+
 ## The Import file
 
 The Colibri template (columns A–AK) with our columns from AL. A row's **Статус** (Status):
@@ -124,6 +143,11 @@ The Colibri template (columns A–AK) with our columns from AL. A row's **Ста
 - **A design the Catalogue does not have** is created from the row when "Категория" is filled, with the model name ("Название модели") and collection ("Коллекция") when given. Accepted words, English or Russian, any case: ring/кольцо, necklace/колье/подвеска/pendant, earrings/серьги, bracelet/браслет, cufflinks/запонки, watch/часы, strap/ремешок, clasp/застёжка. The design shows "New — details incomplete" in the Catalogue until someone with the catalogue right presses "Details complete". A new brand name is accepted, with a warning in the preview. A row with a serial and no category waits for Colibri as before; a row without a serial and without a category is an error. A Catalogue load keeps such a design, also after "Details complete". A row whose colour code differs from the one colour (with a code) of a design creates that colour.
 - **Arrival by a second upload.** A row in stock whose serial is on a piece in transit makes it arrive; a row with a new serial and the same "Поставка", brand, colour and size as a piece still without its serial gives that piece the serial and makes it arrive.
 - The preview and the summary count rows in transit, new designs, new colours, new brands and arrivals.
+- **Load asks first** (a load is not taken back): "Load 21 rows?" / «Загрузить 21 строку?» (`pl(n, "row")`), the file
+  name, and one row per count above 0 from the preview's summary, in this order: New pieces, Arrivals, Price changes,
+  New designs, New colours, New brands, Marked to order, Taken off order, Waiting for their piece, Updated details
+  (`importConfirmRows`); **Load** / **Загрузить**. Cancel leaves the preview as it was; a second press while the
+  question is open, or while the load is on its way, does nothing.
 
 ## Arrived
 
@@ -147,4 +171,5 @@ until then.
 `SHOTS=/tmp/shots node qa/test.js` writes `s01-list`, `s02-piece` (the piece page), `s03-change`
 (a filled Reserve form), `s04-review`, `s05-lock` at 1024×768 and
 `s06-list-portrait`, `s07-piece-portrait` at 768×1024. The "no sideways scroll"
-check on each screen runs with or without `SHOTS`.
+check on each screen runs with or without `SHOTS`. The confirms of slice 3.3 add `price-confirm-390-ru` (390×844) and
+`import-confirm-1280-ru` (1280×800), both in Russian at device scale 2.

@@ -5,7 +5,9 @@
    facts: Status (stock-api `edit_state`) and Correct details (`edit_piece`, with the colours and designs from
    `edit_options`). Each answer is the fresh piece detail and the sheet is redrawn from it. The same pieces' manual
    corrections (d.changes, source "manual") join History. Never in training.
+   A status change asks first (kitConfirm, Status was → becomes, the reason); so does a price changed by more than 30%.
    S.pc.ed = { busy,   // one request at a time: while edit_state or edit_piece is in flight both buttons are off
+               confirming, // a question is open: a second press opens no second one
                st: { state ("" until one is chosen), v: {client, until, note}, bad: {until: partly typed}, err },
                fx: { v: {…inputs}, base: {…values the inputs started with}, bad: {date key: partly typed}, colour, colour0, design, err },
                opts, optsBusy, optsErr, q, designs, designsBusy, dcols: { model, list } | null (the colours of the design chosen) }
@@ -42,6 +44,10 @@ Object.assign(RU, {
   "Photo removed": "Фото удалено",
   "Choose…": "Выберите…",
   "Choose the status.": "Выберите статус.",
+  "Change the status of {s}?": "Изменить статус {s}?",
+  "Reason: {r}": "Причина: {r}",
+  "Change the price by {pct}%?": "Изменить цену на {pct}%?",
+  "Change the price": "Изменить цену",
   // the database's refusals of the editor (ops_edit_state, ops_edit_piece), shown as they come
   "Your account cannot edit stock records.": "Вашей учётной записи нельзя исправлять записи склада.",
   "A sale is made at the till.": "Продажа оформляется на кассе.",
@@ -82,6 +88,7 @@ function editorSwitch() {
         if (!(await kitUnsavedAsk(LANG)) || S.pc !== pc || !S.editor) return;
         if (pc) pc.ed = null;
       }
+      kitUndoClear();                                         // a photo's Undo belongs to the mode's Photos block
       S.editor = !S.editor; renderPiece();
     }, text: tr("Editor mode") });
 }
@@ -211,7 +218,7 @@ function statusBlock(pc, ed, p) {
 }
 async function submitEditState() {
   const pc = S.pc;
-  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy) return;
+  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy || pc.ed.confirming) return;
   const ed = pc.ed, f = ed.st, p = pc.d.piece;
   const note = f.v.note.trim();
   const hold = f.state === "reserved" || f.state === "booked_out";
@@ -229,7 +236,18 @@ async function submitEditState() {
     if (n) n.focus();
     return;
   }
-  f.err = null; ed.busy = true;
+  f.err = null;
+  // a status change asks first, like the action buttons (piece.js): the status as it is → as it will be, and the reason
+  const body = [];
+  if (hold && f.v.client.trim()) body.push(tr("Client: {c}", { c: f.v.client.trim() }));
+  if (hold && f.v.until) body.push(tr("Until: {d}", { d: fmtDate(f.v.until) }));
+  body.push(tr("Reason: {r}", { r: note }));
+  ed.confirming = true;
+  const ok = await kitConfirm({ title: tr("Change the status of {s}?", { s: p.serial }), body,
+    changes: [{ label: tr("Status"), was: stateWord(p.state), becomes: stateWord(f.state) }], ok: tr("Change status"), cancel: tr("Cancel"), lang: LANG });
+  ed.confirming = false;
+  if (!ok || !stillHere(pc) || pc.ed !== ed || ed.st !== f || ed.busy || !editing() || pc.d.piece !== p) return;
+  ed.busy = true;
   renderPiece();
   const req = { piece_id: p.piece_id, state: f.state, note };
   if (hold && f.v.client.trim()) req.client_id = f.v.client.trim();
@@ -323,9 +341,18 @@ function changedFields(pc, ed, p) {
   } else if (fx.colour && fx.colour !== fx.colour0) out.variant_id = fx.colour;
   return { fields: out };
 }
+// A hand price change of more than 30% either way (|new / old − 1| > 0.30, an old price above 0) → the signed, rounded
+// percentage ("+45", "−35"); else null. Counted in whole numbers, so exactly 30% is not "more".
+function bigPriceChange(old, now) {
+  if (typeof now !== "number" || !(Number(old) > 0)) return null;
+  const o = Number(old);
+  if (Math.abs(now - o) * 10 <= o * 3) return null;
+  const pct = Math.round(Math.abs(now - o) / o * 100);
+  return (now > o ? "+" : "\u2212") + pct;
+}
 async function submitEditFields() {
   const pc = S.pc;
-  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy) return;
+  if (!pc || !pc.d || !editing() || !pc.ed || pc.ed.busy || pc.ed.confirming) return;
   const ed = pc.ed, fx = ed.fx, p = pc.d.piece;
   const r = changedFields(pc, ed, p);
   if (r.err || !Object.keys(r.fields).length) {
@@ -333,7 +360,17 @@ async function submitEditFields() {
     renderPiece();
     return;
   }
-  fx.err = null; ed.busy = true;
+  fx.err = null;
+  const big = bigPriceChange(p.price_uzs, r.fields.price_uzs);
+  if (big) {
+    // a price moved by more than 30% asks first (a slip of a zero); Cancel keeps what was typed
+    ed.confirming = true;
+    const ok = await kitConfirm({ title: tr("Change the price by {pct}%?", { pct: big }),
+      changes: [{ label: tr("Price"), was: fmtMoney(p.price_uzs), becomes: fmtMoney(r.fields.price_uzs) }], ok: tr("Change the price"), cancel: tr("Cancel"), lang: LANG });
+    ed.confirming = false;
+    if (!ok || !stillHere(pc) || pc.ed !== ed || ed.fx !== fx || ed.busy || !editing() || pc.d.piece !== p) return;
+  }
+  ed.busy = true;
   renderPiece();
   try {
     const d = await api("edit_piece", { piece_id: p.piece_id, fields: r.fields });

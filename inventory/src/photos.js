@@ -5,7 +5,8 @@
    whole list and the block is redrawn from it. Photos belong to the colour, so every piece of it shows them.
    S.pc.ed.ph = { list (null until loaded), base (photo_base), main (main_thumb: the design's one main photo, the thumb the list
                   cards show; it may be a photo of another colour, not listed), loading, loadErr, err (a refusal),
-                  up (a photo is on its way) }. Remove asks first, with the kit's confirm (kitConfirm).
+                  up (a photo is on its way) }. Remove asks first, with the kit's confirm (kitConfirm);
+   Make main is done at once and offers the kit's undo bar (kitUndo).
    The actions share the editor's one in-flight flag, ed.busy.
    The page shrinks a photo itself (shrinkPhoto) so the iPad sends two small files, not the camera's original.
    ========================================================================= */
@@ -28,6 +29,10 @@ Object.assign(RU, {
   "Add photo": "Добавить фото",
   "Uploading…": "Загрузка…",
   "Choose a photo.": "Выберите фотографию.",
+  "Main photo changed.": "Главное фото изменено.",
+  "Could not undo.": "Не удалось отменить.",
+  "That photo is no longer there.": "Этого фото больше нет.",
+  "The piece is no longer open.": "Изделие больше не открыто.",
   // refusals of the API and of the database (cat_photo_add, cat_photo_main, cat_photo_remove), shown as they come
   "This colour already has 12 photos.": "У этого цвета уже 12 фотографий.",
   "That photo is not of this design.": "Этого фото нет у этой модели.",
@@ -176,9 +181,40 @@ async function photoRun(pc, upload, work) {
 }
 const photoReady = (pc) => !!(pc && pc.d && editing() && pc.ed && pc.ed.ph && pc.ed.ph.list && !pc.ed.busy);
 
-function photoMain(pc, id) {
+// Make main is done at once and offers the kit's undo bar: Undo makes the photo that was main before main again. Only
+// when that photo is one of this colour's list (the design's main may be a photo of another colour, whose id the page
+// does not have): else no bar. The bar ends when the piece page is left or another piece opens (piece.js closePiece,
+// showPiece), when Editor mode goes off and on lock; Undo still checks that the same piece and editor are on screen.
+async function photoMain(pc, id) {
   if (!photoReady(pc)) return;
-  photoRun(pc, false, () => api("photo_main", { piece_id: pc.d.piece.piece_id, photo_id: id }));
+  const ed = pc.ed, ph = ed.ph;
+  const prev = ph.main ? ph.list.find((x) => x.path_thumb === ph.main) : null;
+  const prevId = prev && prev.id !== id ? prev.id : null;
+  kitUndoClear();                                            // an older bar's photo may no longer be what it was
+  await photoRun(pc, false, () => api("photo_main", { piece_id: pc.d.piece.piece_id, photo_id: id }));
+  if (prevId === null || ph.err || !stillHere(pc) || pc.ed !== ed || !ed.ph.list) return;
+  const piece = pc.d.piece.piece_id;
+  kitUndo({ text: tr("Main photo changed."), lang: LANG, undo: () => photoMainBack(pc, ed, piece, prevId) });
+}
+// The reverse, read as things are when Undo is pressed: the same piece page and editor, the photo still listed.
+async function photoMainBack(pc, ed, piece, prevId) {
+  if (!stillHere(pc) || pc.ed !== ed || !editing() || !pc.d || pc.d.piece.piece_id !== piece) throw new Error(tr("The piece is no longer open."));
+  if (ed.busy) throw new Error(tr("Could not undo."));
+  if (!ed.ph || !ed.ph.list || !ed.ph.list.some((x) => x.id === prevId)) throw new Error(tr("That photo is no longer there."));
+  const ph = ed.ph;
+  ph.err = null; ed.busy = true;
+  renderPiece();
+  try {
+    const o = await api("photo_main", { piece_id: piece, photo_id: prevId });
+    if (S.locked || !stillHere(pc) || pc.ed !== ed) return;
+    phTake(ph, o); ed.busy = false;
+    renderPiece();
+    photoHistory(pc, ed);
+  } catch (e) {
+    if (S.locked) throw e;
+    if (stillHere(pc) && pc.ed === ed) { ed.busy = false; renderPiece(); if (e.status === 409) loadPhotos(pc, ed, true); }
+    throw new Error(edRefusal(e));
+  }
 }
 // Remove asks first; on yes the photo goes, if the sheet, its editor and the photo are all still there.
 async function photoAsk(pc, id) {

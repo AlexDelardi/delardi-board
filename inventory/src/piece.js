@@ -157,6 +157,7 @@ function renderPiecePage(main, id) {
 }
 function showPiece(id) {
   if (S.locked) return;
+  kitUndoClear();                                    // an Undo of the piece before (photos.js Make main) ends with it
   S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null, ed: null, focusHead: true };
   S.pieceId = id;
   // an address that cannot name a piece is not asked for
@@ -166,6 +167,7 @@ function showPiece(id) {
 }
 function closePiece() {
   pcSeq++;
+  kitUndoClear();                                    // the piece page is left: its Undo ends
   S.pc = null;
   S.pieceId = null;
   const h = $("#piece-page");

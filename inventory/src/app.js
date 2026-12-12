@@ -67,6 +67,7 @@ const RU = {
 // Counted nouns: English one/many; Russian one/few/many.
 const PL = {
   piece: { en: ["piece", "pieces"], ru: ["изделие", "изделия", "изделий"] },
+  row: { en: ["row", "rows"], ru: ["строку", "строки", "строк"] },          // as the thing loaded: «Загрузить 21 строку?»
 };
 function initialLang() {
   try {
