@@ -656,6 +656,19 @@ function catalogueLink(l) {
   return el("a", { class: "cat-link", href, target: "_blank", rel: "noopener", title: tr("Open in the catalogue"),
     "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id) }, [tr("Catalogue"), el("span", { "aria-hidden": "true", text: " ↗" })]);
 }
+// Wave 3.4 (12 Dec 2026): a line sold through the Cash Registry (ticket_line_id; the server gives its ticket_id) has a
+// button that opens the ticket there, for a person who may use the Registry (the tools map of the shared sign-in, as
+// the kit's menu greys a tool). Others, and the lines without a ticket (the 2022 sales, before the ticket history),
+// get none. The brand on a line is the Catalogue's where the line is matched (crm-api reads crm_lines); the label
+// Colibri stored stays as the brand's tooltip when it differs.
+Object.assign(RU, { "Ticket": "Чек", "Open ticket {n} in the Cash Registry": "Открыть чек {n} в кассе", "Open the ticket in the Cash Registry": "Открыть чек в кассе" });
+function ticketLink(l) {
+  if (blank(l.ticket_id) || typeof kitHubAllowed !== "function" || !kitHubAllowed("registry")) return null;
+  const href = kitToolHref("registry", "#/ticket/" + encodeURIComponent(l.ticket_id));
+  if (!href) return null;
+  const label = blank(l.ticket_no) ? tr("Open the ticket in the Cash Registry") : tr("Open ticket {n} in the Cash Registry", { n: l.ticket_no });
+  return el("a", { class: "ticket-link", href, title: label, "aria-label": label, text: tr("Ticket") });
+}
 function sectionPurchasesFloor(data) {
   const lines = data.transactions || [];
   if (!lines.length) {
@@ -697,14 +710,16 @@ function sectionPurchasesFloor(data) {
       const itemText = catName || (blank(l.item) ? tr("No description in Colibri") : l.item);
       return el("li", { class: l.cat_thumb_url ? "has-thumb" : null }, [
         l.cat_thumb_url ? el("img", { class: "thumb", src: l.cat_thumb_url, alt: "", loading: "lazy", decoding: "async" }) : null,
-        el("div", { class: "l1" }, [fmtDate(l.sold_at), " · ", el("b", { text: brandLabel(l.brand || "Unassigned") }), " · ", catLabel(l.category || "Unassigned"),
+        el("div", { class: "l1" }, [fmtDate(l.sold_at), " · ", el("b", { text: brandLabel(l.brand || "Unassigned"),
+            title: !blank(l.brand_stored) && l.brand_stored !== l.brand ? "Colibri: " + brandLabel(l.brand_stored) : null }), " · ", catLabel(l.category || "Unassigned"),
           l.advisor ? " · " + who(l.advisor) : ""]),
         el("div", { class: "amt" + (ret ? " ret" : ""), title: fullUZS(l.net_uzs) }, [
           fmtUZS(l.net_uzs),
           el("span", { class: "d", text: ret ? tr("Return") : disc > 0 ? "−" + Math.round(disc * 1000) / 10 + "%" : tr("Full price") }),
         ]),
         el("div", { class: "item" + (catName ? " cat" : ""), title: catName && !blank(l.item) ? "Colibri: " + l.item : null, text: itemText }),
-        catalogueLink(l),
+        (() => { const acts = [catalogueLink(l), ticketLink(l)].filter(Boolean);
+          return acts.length ? el("div", { class: "line-acts" }, acts) : null; })(),
       ]);
     })),
   ]);

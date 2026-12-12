@@ -299,6 +299,14 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
   border-radius: 12px; padding: 2px 10px; margin-top: 4px; display: inline-flex; align-items: center; min-height: 26px; }
 .lines .cat-link:hover { color: var(--ink); border-color: var(--ink-2); }
 @media (pointer: coarse) { .lines .cat-link { min-height: 32px; padding: 4px 12px; } }
+.lines .line-acts { grid-column: 1 / 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.lines .line-acts .cat-link { margin-top: 0; }
+.lines li.has-thumb .line-acts { grid-column: 2; }
+.lines .ticket-link { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap, 44px); min-width: var(--tap, 44px);
+  padding: 0 16px; border: 1px solid var(--navy); background: var(--card, #EEF1F7); color: var(--navy); font-size: 13px; font-weight: 600;
+  text-decoration: none; border-radius: 0; box-shadow: none; }
+.lines .ticket-link:hover { background: var(--mist, #D3DCE9); }
+.lines .ticket-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .events { list-style: none; margin: 0; padding: 0; }
 .events li { padding: 9px 0; border-top: 1px solid var(--grid); font-size: 13.5px; }
 .events .when { font-size: 11.5px; color: var(--muted); display: block; }
@@ -5977,6 +5985,14 @@ function catalogueLink(l) {
   return el("a", { class: "cat-link", href, target: "_blank", rel: "noopener", title: tr("Open in the catalogue"),
     "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id) }, [tr("Catalogue"), el("span", { "aria-hidden": "true", text: " ↗" })]);
 }
+Object.assign(RU, { "Ticket": "Чек", "Open ticket {n} in the Cash Registry": "Открыть чек {n} в кассе", "Open the ticket in the Cash Registry": "Открыть чек в кассе" });
+function ticketLink(l) {
+  if (blank(l.ticket_id) || typeof kitHubAllowed !== "function" || !kitHubAllowed("registry")) return null;
+  const href = kitToolHref("registry", "#/ticket/" + encodeURIComponent(l.ticket_id));
+  if (!href) return null;
+  const label = blank(l.ticket_no) ? tr("Open the ticket in the Cash Registry") : tr("Open ticket {n} in the Cash Registry", { n: l.ticket_no });
+  return el("a", { class: "ticket-link", href, title: label, "aria-label": label, text: tr("Ticket") });
+}
 function sectionPurchasesFloor(data) {
   const lines = data.transactions || [];
   if (!lines.length) {
@@ -6016,14 +6032,16 @@ function sectionPurchasesFloor(data) {
       const itemText = catName || (blank(l.item) ? tr("No description in Colibri") : l.item);
       return el("li", { class: l.cat_thumb_url ? "has-thumb" : null }, [
         l.cat_thumb_url ? el("img", { class: "thumb", src: l.cat_thumb_url, alt: "", loading: "lazy", decoding: "async" }) : null,
-        el("div", { class: "l1" }, [fmtDate(l.sold_at), " · ", el("b", { text: brandLabel(l.brand || "Unassigned") }), " · ", catLabel(l.category || "Unassigned"),
+        el("div", { class: "l1" }, [fmtDate(l.sold_at), " · ", el("b", { text: brandLabel(l.brand || "Unassigned"),
+            title: !blank(l.brand_stored) && l.brand_stored !== l.brand ? "Colibri: " + brandLabel(l.brand_stored) : null }), " · ", catLabel(l.category || "Unassigned"),
           l.advisor ? " · " + who(l.advisor) : ""]),
         el("div", { class: "amt" + (ret ? " ret" : ""), title: fullUZS(l.net_uzs) }, [
           fmtUZS(l.net_uzs),
           el("span", { class: "d", text: ret ? tr("Return") : disc > 0 ? "−" + Math.round(disc * 1000) / 10 + "%" : tr("Full price") }),
         ]),
         el("div", { class: "item" + (catName ? " cat" : ""), title: catName && !blank(l.item) ? "Colibri: " + l.item : null, text: itemText }),
-        catalogueLink(l),
+        (() => { const acts = [catalogueLink(l), ticketLink(l)].filter(Boolean);
+          return acts.length ? el("div", { class: "line-acts" }, acts) : null; })(),
       ]);
     })),
   ]);

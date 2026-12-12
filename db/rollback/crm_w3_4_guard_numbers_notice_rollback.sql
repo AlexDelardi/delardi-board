@@ -5,6 +5,9 @@
 -- It changes no data: the notices already written stay in Access, and the numbers already given stay. The old
 -- "highest + 1" carries on from the highest number on file, so no number is given twice.
 -- Order of going back: revert the merge (pages) and deploy the previous crm-api if they changed; run this file.
+-- Task 3.4-2: crm_queue, crm_insights, crm_health and crm_attention_ids are restored exactly as they were, and the view
+-- crm_lines is dropped: the CRM reads each line's stored brand label again, and the card loses its ticket buttons
+-- (deploy the previous crm-api first, since the new one reads crm_lines).
 -- Then reload the REST schema (notify pgrst, 'reload schema';).
 begin;
 set local lock_timeout = '5s';
@@ -314,4 +317,466 @@ revoke execute on function public.crm_export_record(text, text, jsonb, integer, 
 drop function if exists public.crm_next_client_id(text);
 drop sequence if exists public.crm_client_dld_seq;
 drop sequence if exists public.crm_client_prs_seq;
+
+-- 3.4-2: the brand as stored and no ticket per line again. crm_queue first (it reads crm_lines), restored as it was
+-- (pg_get_viewdef before this migration); then the three functions exactly as in db/schema.sql; then crm_lines goes.
+create or replace view public.crm_queue with (security_invoker = true) as
+ SELECT v.client_id,
+    v.record_type,
+    v.record_state,
+    v.in_colibri,
+    v.in_marketing,
+    v.abc_class,
+    v.rfm_segment,
+    v.lifecycle_status,
+    v.client_owner,
+    v.lifetime_spend_uzs,
+    v.last_purchase_at,
+    v.conflict_fields,
+    v.gap_fields,
+    v.settled_fields,
+    v.queue_class,
+    v.reviewed_by,
+    v.reviewed_at,
+    v.review_notes,
+    v.updated_at,
+    v.related_party,
+    v.historic_owner,
+    v.review_status,
+    v.display_name,
+    v.name_search,
+    v.do_not_contact,
+    v.merged_into,
+    v.state_reason,
+    v.first_purchase_at,
+    v.purchase_occasions,
+    v.brands_bought,
+    v.birth_month,
+    v.in_telegram,
+    v.last_contact_on,
+    v.last_contact_by,
+    v.last_contact_channel,
+    v.review_rank,
+    v.lifecycle_rank,
+    v.owner_label,
+    v.added_by_hand,
+    v.how_met,
+    EXTRACT(day FROM COALESCE(k.dob_confirmed, k.dob_colibri, k.dob_marketing))::integer AS birth_day_any,
+    EXTRACT(month FROM COALESCE(k.dob_confirmed, k.dob_colibri, k.dob_marketing))::integer AS birth_month_any,
+    k.dob_confirmed IS NOT NULL AS birth_confirmed
+   FROM ( SELECT q.client_id,
+            q.record_type,
+            q.record_state,
+            q.in_colibri,
+            q.in_marketing,
+            q.abc_class,
+            q.rfm_segment,
+            q.lifecycle_status,
+            q.client_owner,
+            q.lifetime_spend_uzs,
+            q.last_purchase_at,
+            q.conflict_fields,
+            q.gap_fields,
+            q.settled_fields,
+            q.queue_class,
+            q.reviewed_by,
+            q.reviewed_at,
+            q.review_notes,
+            q.updated_at,
+            q.related_party,
+            q.historic_owner,
+            q.review_status,
+            q.display_name,
+            q.name_search,
+            q.do_not_contact,
+            q.merged_into,
+            q.state_reason,
+            q.first_purchase_at,
+            q.purchase_occasions,
+            q.brands_bought,
+            q.birth_month,
+            q.in_telegram,
+            q.last_contact_on,
+            q.last_contact_by,
+            q.last_contact_channel,
+            q.review_rank,
+            q.lifecycle_rank,
+            q.owner_label,
+            c.added_by_hand,
+            c.how_met
+           FROM ( SELECT c_1.client_id,
+                    c_1.record_type,
+                    c_1.record_state,
+                    c_1.in_colibri,
+                    c_1.in_marketing,
+                    c_1.abc_class,
+                    c_1.rfm_segment,
+                    c_1.lifecycle_status,
+                    COALESCE(c_1.assigned_owner, c_1.client_owner) AS client_owner,
+                    c_1.lifetime_spend_uzs,
+                    c_1.last_purchase_at,
+                    n.conflict_fields,
+                    n.gap_fields,
+                    n.settled_fields,
+                        CASE
+                            WHEN n.conflict_fields > 0 THEN 'conflict'::text
+                            WHEN n.gap_fields > 0 THEN 'gap'::text
+                            ELSE 'clean'::text
+                        END AS queue_class,
+                    c_1.reviewed_by,
+                    c_1.reviewed_at,
+                    c_1.review_notes,
+                    c_1.updated_at,
+                    c_1.related_party,
+                    c_1.client_owner AS historic_owner,
+                    s.rs AS review_status,
+                    COALESCE(public.crm_blank(c_1.name_confirmed), public.crm_blank(c_1.name_colibri), public.crm_blank(c_1.name_marketing), public.crm_blank(c_1.name_telegram)) AS display_name,
+                    translate(lower(concat_ws(' '::text, c_1.name_confirmed, c_1.name_colibri, c_1.name_marketing, c_1.name_telegram)), 'ё'::text, 'е'::text) AS name_search,
+                    c_1.do_not_contact,
+                    c_1.merged_into,
+                    c_1.state_reason,
+                    c_1.first_purchase_at,
+                    c_1.purchase_occasions,
+                    ( SELECT count(DISTINCT t.brand)::integer AS count
+                           FROM public.crm_transactions t
+                          WHERE t.client_id = c_1.client_id AND t.brand IS NOT NULL AND t.brand <> 'Unassigned'::text) AS brands_bought,
+                    EXTRACT(month FROM c_1.dob_confirmed)::integer AS birth_month,
+                    c_1.in_telegram,
+                    lc.contacted_on AS last_contact_on,
+                    lc.by_name AS last_contact_by,
+                    lc.channel AS last_contact_channel,
+                        CASE s.rs
+                            WHEN 'decision'::text THEN 1
+                            WHEN 'confirm'::text THEN 2
+                            WHEN 'set_aside'::text THEN 3
+                            WHEN 'lead'::text THEN 4
+                            WHEN 'clean'::text THEN 5
+                            WHEN 'checked'::text THEN 6
+                            WHEN 'merged'::text THEN 7
+                            WHEN 'deleted'::text THEN 8
+                            ELSE 9
+                        END AS review_rank,
+                        CASE c_1.lifecycle_status
+                            WHEN 'Active'::text THEN 1
+                            WHEN 'At risk'::text THEN 2
+                            WHEN 'Lapsed'::text THEN 3
+                            WHEN 'Dormant'::text THEN 4
+                            ELSE 5
+                        END AS lifecycle_rank,
+                    ( SELECT r.label
+                           FROM public.crm_sales_reps r
+                          WHERE r.source_name = COALESCE(c_1.assigned_owner, c_1.client_owner)
+                         LIMIT 1) AS owner_label
+                   FROM public.crm_clients c_1
+                     CROSS JOIN LATERAL ( SELECT count(*) FILTER (WHERE v_1.f::text = 'conflict'::text)::integer AS conflict_fields,
+                            count(*) FILTER (WHERE v_1.f::text = 'gap'::text)::integer AS gap_fields,
+                            count(*) FILTER (WHERE v_1.f::text = ANY (ARRAY['agreed'::text, 'client'::text, 'delardi'::text, 'manual'::text, 'rule'::text]))::integer AS settled_fields
+                           FROM ( VALUES (c_1.name_flag), (c_1.phone_flag), (c_1.gender_flag), (c_1.dob_flag)) v_1(f)) n
+                     CROSS JOIN LATERAL ( SELECT
+                                CASE c_1.record_state
+                                    WHEN 'merged'::text THEN 'merged'::text
+                                    WHEN 'deleted'::text THEN 'deleted'::text
+                                    WHEN 'to_delete'::text THEN 'deleted'::text
+                                    WHEN 'parked'::text THEN 'set_aside'::text
+                                    WHEN 'confirmed'::text THEN 'checked'::text
+                                    ELSE
+                                    CASE
+WHEN c_1.record_type = 'prospect'::text AND c_1.in_telegram AND NOT c_1.in_colibri AND NOT c_1.in_marketing THEN 'lead'::text
+WHEN n.conflict_fields > 0 THEN 'decision'::text
+WHEN n.gap_fields > 0 THEN 'confirm'::text
+ELSE 'clean'::text
+                                    END
+                                END AS rs) s
+                     LEFT JOIN LATERAL ( SELECT x.contacted_on,
+                            x.by_name,
+                            x.channel
+                           FROM public.crm_contacts x
+                          WHERE x.client_id = c_1.client_id
+                          ORDER BY x.contacted_on DESC, x.id DESC
+                         LIMIT 1) lc ON true) q
+             JOIN public.crm_clients c ON c.client_id = q.client_id) v
+     JOIN public.crm_clients k ON k.client_id = v.client_id;
+
+CREATE OR REPLACE FUNCTION public.crm_insights(p_include_related boolean DEFAULT false)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+with
+asof as (select (now() at time zone 'Asia/Tashkent')::date as d),
+reps as (select source_name, label, active from crm_sales_reps),
+live as (
+  select c.*, coalesce(c.assigned_owner, c.client_owner) as owner_src
+  from crm_clients c
+  where c.record_state not in ('merged','deleted','to_delete')
+    and (p_include_related or not c.related_party)
+),
+bd as (
+  select l.client_id, l.record_type,
+         coalesce(crm_blank(l.name_confirmed), crm_blank(l.name_colibri), crm_blank(l.name_marketing)) as display_name,
+         coalesce(l.dob_confirmed, l.dob_colibri, l.dob_marketing) as bd_date,
+         (l.dob_confirmed is not null) as bd_confirmed,
+         crm_next_birthday(coalesce(l.dob_confirmed, l.dob_colibri, l.dob_marketing), (select d from asof)) as next_bd,
+         l.abc_class, l.lifecycle_status, l.rfm_segment, l.lifetime_spend_uzs as spend,
+         case when l.owner_src is null then null else coalesce(r.label, 'Unassigned') end as owner_label
+  from live l left join reps r on r.source_name = l.owner_src
+  where coalesce(l.dob_confirmed, l.dob_colibri, l.dob_marketing) is not null and not coalesce(l.do_not_contact, false)
+),
+cl as (
+  select l.client_id, l.abc_class, l.lifecycle_status, l.rfm_segment, l.related_party,
+         l.lifetime_spend_uzs as spend, l.purchase_occasions as occ,
+         l.first_purchase_at, l.last_purchase_at, l.do_not_contact,
+         extract(year from l.first_purchase_at)::int as first_year,
+         case when l.owner_src is null then null else coalesce(r.label, 'Unassigned') end as owner_label,
+         case when l.owner_src is null or l.owner_src = 'Unassigned' then 'shared'
+              when coalesce(r.active, false) then 'named' else 'left' end as owner_kind,
+         l.client_id in (select client_id from bd where next_bd - (select d from asof) between 0 and 30) as bday30
+  from live l left join reps r on r.source_name = l.owner_src
+  where l.record_type = 'client' and coalesce(l.purchase_occasions, 0) > 0
+),
+tx as (
+  select t.client_id, t.sold_at, extract(year from t.sold_at)::int as y,
+         coalesce(nullif(t.brand, ''), 'Unassigned') as brand,
+         coalesce(nullif(t.category, ''), 'Unassigned') as category,
+         t.qty, t.net_uzs, cl.first_year
+  from crm_transactions t join cl on cl.client_id = t.client_id
+),
+per_client_brands as (
+  select client_id, count(distinct brand) filter (where brand <> 'Unassigned') as nb
+  from tx group by client_id
+)
+select jsonb_build_object(
+  'as_of', (select d from asof),
+  'basis', case when p_include_related then 'all' else 'retail' end,
+  'last_recalculated', (select jsonb_build_object('ran_at', ran_at, 'as_of', as_of, 'trigger', trigger)
+                        from crm_recompute_runs order by ran_at desc limit 1),
+  'headline', (select jsonb_build_object(
+      'clients', count(*),
+      'spend', coalesce(sum(spend), 0),
+      'active', count(*) filter (where lifecycle_status = 'Active'),
+      'active_spend', coalesce(sum(spend) filter (where lifecycle_status = 'Active'), 0),
+      'repeat', count(*) filter (where occ > 1),
+      'priority', count(*) filter (where rfm_segment in ('Cannot lose','At risk - high value')),
+      'priority_spend', coalesce(sum(spend) filter (where rfm_segment in ('Cannot lose','At risk - high value')), 0),
+      'birthdays_30', (select count(*) from bd where next_bd - (select d from asof) between 0 and 30)
+    ) from cl),
+  'related', (select jsonb_build_object('clients', count(*), 'spend', coalesce(sum(lifetime_spend_uzs), 0))
+              from crm_clients where related_party and record_type = 'client'
+                and record_state not in ('merged','deleted','to_delete')),
+  'grid', (select coalesce(jsonb_agg(jsonb_build_object('abc', abc_class, 'lifecycle', lifecycle_status,
+              'clients', n, 'spend', s) order by abc_class, lifecycle_status), '[]')
+           from (select abc_class, lifecycle_status, count(*) n, sum(spend) s from cl group by 1, 2) g),
+  'segments', (select coalesce(jsonb_agg(jsonb_build_object('segment', rfm_segment, 'clients', n, 'spend', s,
+              'named', named, 'shared', shared, 'left', lft, 'active', act) order by s desc), '[]')
+           from (select rfm_segment, count(*) n, sum(spend) s,
+                        count(*) filter (where owner_kind = 'named') named,
+                        count(*) filter (where owner_kind = 'shared') shared,
+                        count(*) filter (where owner_kind = 'left') lft,
+                        count(*) filter (where lifecycle_status = 'Active') act
+                 from cl group by 1) g),
+  'owners', (select coalesce(jsonb_agg(jsonb_build_object('owner', owner, 'kind', kind, 'clients', n, 'spend', s,
+              'a_class', a, 'active', act, 'at_risk', ar, 'lapsed', lp, 'dormant', dm, 'priority', pr,
+              'birthdays_30', b30) order by case kind when 'named' then 0 when 'shared' then 1 else 2 end, owner), '[]')
+           from (select case when owner_kind = 'left' then 'Owner has left' else owner_label end owner,
+                        owner_kind kind, count(*) n, sum(spend) s,
+                        count(*) filter (where abc_class = 'A') a,
+                        count(*) filter (where lifecycle_status = 'Active') act,
+                        count(*) filter (where lifecycle_status = 'At risk') ar,
+                        count(*) filter (where lifecycle_status = 'Lapsed') lp,
+                        count(*) filter (where lifecycle_status = 'Dormant') dm,
+                        count(*) filter (where rfm_segment in ('Cannot lose','At risk - high value')) pr,
+                        count(*) filter (where bday30) b30
+                 from cl group by 1, 2) g),
+  'years', (select coalesce(jsonb_agg(jsonb_build_object('year', y, 'revenue', rev, 'lines', lines, 'pieces', pcs,
+              'buyers', buyers, 'new_clients', coalesce(nc.n, 0), 'new_revenue', new_rev,
+              'returning_buyers', ret, 'returning_revenue', ret_rev) order by y), '[]')
+           from (select y, sum(net_uzs) rev, count(*) lines, sum(qty) pcs, count(distinct client_id) buyers,
+                        coalesce(sum(net_uzs) filter (where first_year = y), 0) new_rev,
+                        count(distinct client_id) filter (where first_year < y) ret,
+                        coalesce(sum(net_uzs) filter (where first_year < y), 0) ret_rev
+                 from tx group by y) yy
+           left join (select first_year, count(*) n from cl group by 1) nc on nc.first_year = yy.y),
+  'frequency', (select coalesce(jsonb_agg(jsonb_build_object('bucket', b, 'clients', n, 'spend', s) order by o), '[]')
+           from (select case when occ = 1 then '1' when occ = 2 then '2' when occ <= 4 then '3-4' else '5+' end b,
+                        min(least(occ, 5)) o, count(*) n, sum(spend) s from cl group by 1) f),
+  'brands', (select coalesce(jsonb_agg(jsonb_build_object('brand', brand, 'revenue', rev, 'lines', lines,
+              'clients', n) order by rev desc), '[]')
+           from (select brand, sum(net_uzs) rev, count(*) lines, count(distinct client_id) n from tx group by 1) b),
+  'brand_years', (select coalesce(jsonb_agg(jsonb_build_object('brand', brand, 'year', y, 'revenue', rev)
+              order by brand, y), '[]')
+           from (select brand, y, sum(net_uzs) rev from tx group by 1, 2) b),
+  'categories', (select coalesce(jsonb_agg(jsonb_build_object('category', category, 'revenue', rev, 'lines', lines,
+              'clients', n) order by rev desc), '[]')
+           from (select category, sum(net_uzs) rev, count(*) lines, count(distinct client_id) n from tx group by 1) c),
+  'multi_brand', (select coalesce(jsonb_agg(jsonb_build_object('bucket', b, 'clients', n, 'spend', s) order by b), '[]')
+           from (select case when coalesce(p.nb, 0) >= 3 then '3+' else coalesce(p.nb, 0)::text end b,
+                        count(*) n, sum(cl.spend) s
+                 from cl left join per_client_brands p using (client_id) group by 1) m),
+  'brand_pairs', (select coalesce(jsonb_agg(jsonb_build_object('a', a, 'b', b, 'clients', n) order by n desc, a, b), '[]')
+           from (select a, b, n from (
+                   select x.brand a, y.brand b, count(distinct x.client_id) n
+                   from (select distinct client_id, brand from tx where brand <> 'Unassigned') x
+                   join (select distinct client_id, brand from tx where brand <> 'Unassigned') y
+                     on x.client_id = y.client_id and x.brand < y.brand
+                   group by 1, 2) p order by n desc, a, b limit 8) q),
+  'birthdays', jsonb_build_object(
+      'on_file', (select count(*) from bd),
+      'confirmed', (select count(*) from bd where bd_confirmed),
+      'to_confirm', (select count(*) from bd where not bd_confirmed),
+      'missing', (select count(*) from live where coalesce(dob_confirmed, dob_colibri, dob_marketing) is null),
+      'do_not_contact', (select count(*) from live where coalesce(dob_confirmed, dob_colibri, dob_marketing) is not null and coalesce(do_not_contact, false)),
+      'by_month', (select jsonb_agg(jsonb_build_object('month', m, 'clients', coalesce(n, 0), 'spend', coalesce(s, 0), 'to_confirm', coalesce(tc, 0)) order by m)
+                   from generate_series(1, 12) m
+                   left join (select extract(month from bd_date)::int mm, count(*) n, sum(spend) s,
+                                     count(*) filter (where not bd_confirmed) tc
+                              from bd group by 1) x on x.mm = m),
+      'upcoming', (select coalesce(jsonb_agg(jsonb_build_object(
+                     'client_id', client_id, 'display_name', display_name, 'record_type', record_type,
+                     'date', to_char(next_bd, 'YYYY-MM-DD'), 'days', next_bd - (select d from asof),
+                     'owner', owner_label, 'abc', abc_class, 'lifecycle', lifecycle_status,
+                     'segment', rfm_segment, 'spend', spend, 'confirmed', bd_confirmed)
+                   order by next_bd, spend desc nulls last), '[]')
+                   from bd where next_bd - (select d from asof) between 0 and 30)
+  )
+)
+$function$;
+revoke execute on function public.crm_insights(boolean) from public, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.crm_health()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  with q as (select q.*, c.name_flag, c.phone_flag, c.gender_flag, c.dob_flag
+             from crm_queue q join crm_clients c using (client_id)),
+  live as (select * from q where review_status not in ('merged','deleted','lead')),
+  f as (
+    select 'name' field, name_flag flag from live union all
+    select 'phone', phone_flag from live union all
+    select 'gender', gender_flag from live union all
+    select 'dob', dob_flag from live
+  ),
+  keys(k, ord) as (values ('duplicates',1),('changed_after_check',2),('new_from_refresh',3),('shared_active',4),
+                          ('no_phone',5),('no_dob',6),('initials_only',7),('brand_unassigned',8),('telegram_to_confirm',9)),
+  raw as (
+    select 'contact_channel' f, channel_raw v from crm_clients union all
+    select 'purchase_for', purchase_for_raw from crm_clients union all
+    select 'awareness_source', awareness_source_raw from crm_clients union all
+    select 'online_interest', online_interest_raw from crm_clients union all
+    select 'brand_preference', brand_preference_raw from crm_clients
+  )
+  select jsonb_build_object(
+    'as_of', (now() at time zone 'Asia/Tashkent')::date,
+    'status', (select jsonb_build_object(
+        'records', count(*) filter (where review_status not in ('merged','deleted','lead')),
+        'decision', count(*) filter (where review_status = 'decision'),
+        'confirm', count(*) filter (where review_status = 'confirm'),
+        'clean', count(*) filter (where review_status = 'clean'),
+        'checked', count(*) filter (where review_status = 'checked'),
+        'set_aside', count(*) filter (where review_status = 'set_aside'),
+        'done', count(*) filter (where review_status in ('clean','checked')),
+        'deleted', count(*) filter (where review_status = 'deleted'),
+        'merged', count(*) filter (where review_status = 'merged'),
+        'leads', count(*) filter (where review_status = 'lead'),
+        'reviewed', count(*) filter (where reviewed_at is not null and review_status not in ('merged','deleted','lead')))
+      from q),
+    'fields', (select jsonb_object_agg(field, j) from (
+        select field, jsonb_build_object(
+          'settled', count(*) filter (where flag in ('agreed','client','delardi','manual','rule')),
+          'conflict', count(*) filter (where flag = 'conflict'),
+          'gap', count(*) filter (where flag = 'gap'),
+          'none', count(*) filter (where flag = 'none' or flag is null)) j
+        from f group by field) x),
+    'trend', (select coalesce(jsonb_agg(jsonb_build_object('day', day, 'records', records, 'decision', decision,
+                'confirm', confirm, 'done', done, 'set_aside', set_aside) order by day), '[]'::jsonb)
+              from crm_health_snapshots where day >= (now() at time zone 'Asia/Tashkent')::date - 180),
+    'activity', (select coalesce(jsonb_agg(jsonb_build_object('day', d, 'records', n) order by d), '[]'::jsonb) from (
+        select (at at time zone 'Asia/Tashkent')::date d, count(distinct client_id) n from crm_events
+        where at >= now() - interval '60 days'
+          and action in ('field_resolved','field_reset','single_source_accepted','state_changed','merged_from',
+                         'duplicate_cleared','note','do_not_contact_set','contact_note_set','referred_by_set',
+                         'telegram_linked','telegram_rejected','missed_demand_set')
+          and actor <> 'system'
+        group by 1) a),
+    'attention', (select jsonb_agg(jsonb_build_object('key', k, 'count', cardinality(ids),
+                     'spend', (select coalesce(sum(lifetime_spend_uzs), 0) from crm_clients where client_id = any(ids))) order by ord)
+                  from (select k, ord, crm_attention_ids(k) ids from keys) a),
+    'lines', (select jsonb_build_object(
+        'total', count(*), 'no_brand', count(*) filter (where brand = 'Unassigned'),
+        'no_brand_spend', coalesce(sum(net_uzs) filter (where brand = 'Unassigned'), 0),
+        'no_category', count(*) filter (where category is null or category = 'Unassigned'),
+        'no_seller', count(*) filter (where advisor is null)) from crm_transactions),
+    'unmapped', (select count(distinct (f, v)) from raw
+                 where v is not null and not exists (select 1 from crm_value_mappings m where m.field = raw.f and m.raw_value = raw.v)),
+    'refresh', jsonb_build_object(
+        'staged', (select jsonb_build_object('id', id, 'created_at', created_at, 'period_from', period_from, 'period_to', period_to,
+                     'to_decide', summary->'to_decide')
+                   from crm_import_batches where status = 'staged' order by id desc limit 1),
+        'last', (select jsonb_build_object('id', id, 'decided_at', decided_at, 'period_from', period_from, 'period_to', period_to,
+                   'report_date', report_date, 'applied', summary->'applied')
+                 from crm_import_batches where status = 'applied' order by id desc limit 1))
+  )
+$function$;
+revoke execute on function public.crm_health() from public, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.crm_attention_ids(p_key text)
+ RETURNS text[]
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  with q as (select * from crm_queue where review_status not in ('merged','deleted')),
+  reps as (select source_name from crm_sales_reps where active),
+  dup as (
+    select e.client_id, m[1] other
+    from crm_events e, regexp_matches(coalesce(e.note, ''), '\m((?:DLD|PRS)-\d{3,4})\M', 'g') m
+    where e.action = 'duplicate_suspect' and m[1] <> e.client_id
+  ), dup_open as (
+    select d.client_id, d.other from dup d
+    where not exists (select 1 from crm_events x where x.action = 'duplicate_cleared'
+                        and ((x.client_id = d.client_id and x.new_value = d.other) or (x.client_id = d.other and x.new_value = d.client_id)))
+      and exists (select 1 from q where q.client_id = d.client_id)
+      and exists (select 1 from q where q.client_id = d.other)
+  ), resolved as (
+    select client_id, field, max(at) at from crm_events where action = 'field_resolved' group by 1, 2
+  ), last_applied as (
+    select max(id) id from crm_import_batches where status = 'applied'
+  )
+  select coalesce(array_agg(distinct id order by id), '{}') from (
+    select client_id id from dup_open where p_key = 'duplicates'
+    union all select other from dup_open where p_key = 'duplicates'
+    union all
+    select e.client_id from crm_events e join resolved r on r.client_id = e.client_id and r.field = e.field and e.at > r.at
+    where p_key = 'changed_after_check' and e.action = 'colibri_changed'
+      and exists (select 1 from q where q.client_id = e.client_id)
+    union all
+    select q.client_id from q join crm_clients c using (client_id), last_applied la
+    where p_key = 'new_from_refresh' and c.created_by_batch = la.id and q.review_status in ('decision','confirm')
+    union all
+    select q.client_id from q
+    where p_key = 'shared_active' and q.record_type = 'client' and not q.related_party
+      and q.lifecycle_status in ('Active','At risk')
+      and (q.client_owner is null or q.client_owner = 'Unassigned' or q.client_owner not in (select source_name from reps))
+    union all
+    select q.client_id from q join crm_clients c using (client_id)
+    where p_key = 'no_phone' and q.record_type = 'client' and c.phone_flag = 'none' and crm_blank(c.phone_telegram) is null
+    union all
+    select q.client_id from q join crm_clients c using (client_id)
+    where p_key = 'no_dob' and q.record_type = 'client' and c.dob_flag = 'none'
+    union all
+    select q.client_id from q
+    where p_key = 'initials_only' and q.review_status <> 'lead' and coalesce(q.display_name, '') !~ '[[:alpha:]]{3,}'
+    union all
+    select distinct t.client_id from crm_transactions t join q using (client_id)
+    where p_key = 'brand_unassigned' and t.brand = 'Unassigned'
+    union all
+    select s.id from crm_telegram_chats ch, unnest(ch.suggested_ids) s(id)
+    where p_key = 'telegram_to_confirm' and ch.link_status = 'suggested' and exists (select 1 from q where q.client_id = s.id)
+  ) x
+$function$;
+revoke execute on function public.crm_attention_ids(text) from public, anon, authenticated;
+
+drop view if exists public.crm_lines;
 commit;

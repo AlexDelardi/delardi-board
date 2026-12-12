@@ -895,6 +895,94 @@ async function actionSuite(browser) {
   }
 }
 
+// 3.4-2: the brand from the Catalogue at read time, and the ticket button. The stand-in gives the lines as crm_lines
+// does: DLD-0001's watch is stored as "Zz Old Label" and the Catalogue says Bulgari; its bracelet was sold through
+// ticket ZZ-T-101; the other two lines have no ticket.
+const TICKET_HREF = "../registry/#/ticket/0e0e0e0e-1111-4222-8333-444455556666";
+// the page on the shared sign-in (ui/hub.js on), with the given tools map; every other address is refused
+async function hubPage(browser, tools) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-GB" });
+  const page = await ctx.newPage();
+  const exp = new Date(Date.now() + 8 * 3600e3).toISOString();
+  await ctx.addInitScript(([t, tl, e]) => { localStorage.setItem("delardi_session", JSON.stringify({ token: t, name: "Zz Rep A.", expires_at: e, tools: tl })); }, ["m".repeat(64), tools, exp]);
+  await ctx.route(/.*/, (r) => r.abort());
+  await ctx.route(PAGE_URL + "**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: BUILT }));
+  await ctx.route("https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/**", async (route) => {
+    const req = route.request();
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: "ok" });
+    const body = JSON.parse(req.postData() || "{}"), fn = req.url().split("/").pop();
+    const json = (status, data) => route.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
+    if (fn === "hub-api") return json(200, { ok: true, allowed: true, name: "Zz Rep A.", expires_at: exp, tools });
+    const [status, data] = mock.handle(body);
+    return json(status, data);
+  });
+  await page.goto(PAGE_URL + "?season=off");
+  await settled(page);
+  await page.evaluate(() => { location.hash = "#DLD-0001"; });
+  await page.waitForSelector("#drawer .card-tabs");
+  await cardTab(page, "purchases");
+  await page.waitForSelector("#drawer .lines li");
+  return { ctx, page };
+}
+async function brandTicketSuite(browser) {
+  const P = "3.4-2: ";
+  {
+    const { ctx, page, calls, errors } = await setup(browser, { width: 1280, height: 800 });
+    await ctx.route(/.*/, (r) => r.abort());   // nothing else leaves the page (the page's own routes come first)
+    await settled(page);
+    await page.evaluate(() => { location.hash = "#DLD-0001"; });
+    await page.waitForSelector("#drawer .card-tabs");
+    await cardTab(page, "overview");
+    const chips = await page.$$eval("#drawer .bchips .bchip", (ns) => ns.map((n) => n.textContent.trim()));
+    check(P + "the overview's brand chips count the Catalogue's brand", chips.some((c) => /^Bulgari ×1$/.test(c)) && !chips.some((c) => /Zz Old Label/.test(c)), chips.join("|"));
+    await cardTab(page, "purchases");
+    const rollup = await page.$$eval("#drawer .rollups .rb tbody td:first-child", (ns) => ns.map((n) => n.textContent.trim()));
+    check(P + "the brand totals are by the Catalogue's brand", rollup.includes("Bulgari") && rollup.includes("Messika") && !rollup.includes("Zz Old Label"), rollup.join("|"));
+    const pchips = await page.$$eval("#drawer .pchips .qchip", (ns) => ns.map((n) => n.textContent.trim()));
+    check(P + "the purchase chips too", pchips.includes("Bulgari · 1") && !pchips.some((c) => /Zz Old Label/.test(c)), pchips.join("|"));
+    const watch = await page.$("#drawer .lines li:nth-child(2) .l1 b");
+    check(P + "the line shows the Catalogue's brand, Colibri's label as its tooltip", (await watch.textContent()) === "Bulgari" && (await watch.getAttribute("title")) === "Colibri: Zz Old Label");
+    check(P + "a line whose label agrees has no such tooltip", (await page.getAttribute("#drawer .lines li:first-child .l1 b", "title")) === null);
+    // the chip filters the lines by the brand shown
+    await page.click('#drawer .pchips .qchip:has-text("Bulgari")');
+    check(P + "the Bulgari chip shows the watch", (await page.$$("#drawer .lines li")).length === 1 && /SERPENTI/.test(await page.textContent("#drawer .lines li")));
+    await page.click('#drawer .pchips .qchip:has-text("All")');
+    // the ticket button
+    const tickets = await page.$$eval("#drawer .lines li", (ls) => ls.map((l) => { const a = l.querySelector("a.ticket-link"); return a ? [a.getAttribute("href"), a.textContent, a.getAttribute("aria-label"), a.getAttribute("target")] : null; }));
+    check(P + "the line sold through a ticket has a button opening it in the Registry", JSON.stringify(tickets[0]) === JSON.stringify([TICKET_HREF, "Ticket", "Open ticket ZZ-T-101 in the Cash Registry", null]), JSON.stringify(tickets));
+    check(P + "the lines without a ticket have none", tickets.length === 3 && tickets[1] === null && tickets[2] === null, JSON.stringify(tickets));
+    const box = await page.$eval("#drawer a.ticket-link", (a) => { const r = a.getBoundingClientRect(), cs = getComputedStyle(a);
+      return { w: r.width, h: r.height, radius: cs.borderTopLeftRadius, shadow: cs.boxShadow, color: cs.color, border: cs.borderTopColor, bg: cs.backgroundColor }; });
+    check(P + "the button: 44 px at least, square, no shadow, navy on the tint", box.h >= 44 && box.w >= 44 && box.radius === "0px" && box.shadow === "none"
+      && box.color === "rgb(8, 41, 102)" && box.border === "rgb(8, 41, 102)" && box.bg === "rgb(238, 241, 247)", JSON.stringify(box));
+    check(P + "the button in Russian", await page.evaluate(() => RU["Ticket"] === "Чек" && /^Открыть чек \{n\}/.test(RU["Open ticket {n} in the Cash Registry"])));
+    // "bought brand X" from the insights: the list asks for the brand shown, and the old label finds nobody
+    await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.ov.length);
+    await page.evaluate(() => drill({ brand: "Bulgari" }, "Bought Bulgari"));
+    await settled(page);
+    const n1 = await page.$$eval("table.clients tbody tr[data-id]", (rs) => rs.map((r) => r.dataset.id));
+    check(P + "bought Bulgari: the list asks for the Catalogue's brand and finds its buyers", calls.filter((c) => c.action === "clients").pop().brand === "Bulgari" && n1.includes("DLD-0001"), n1.length);
+    await page.evaluate(() => drill({ brand: "Zz Old Label" }, "Bought Zz Old Label"));
+    await settled(page);
+    check(P + "bought the old label: nobody", (await page.$$("table.clients tbody tr[data-id]")).length === 0);
+    check(P + "no page errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+  // who may use the Registry (the shared sign-in's tools map, as the kit's menu greys a tool)
+  {
+    const { ctx, page } = await hubPage(browser, { crm: true, crm_edit: true, registry: true });
+    const hrefs = await page.$$eval("#drawer a.ticket-link", (as) => as.map((a) => a.getAttribute("href")));
+    check(P + "with the Registry right: the button", hrefs.length === 1 && hrefs[0] === TICKET_HREF, hrefs.join("|"));
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await hubPage(browser, { crm: true, crm_edit: true, registry: false });
+    check(P + "without the Registry right: no button, the lines and the catalogue link stay", (await page.$$("#drawer a.ticket-link")).length === 0
+      && (await page.$$("#drawer .lines li")).length === 3 && (await page.$$("#drawer .lines .cat-link")).length === 2);
+    await ctx.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch();
 
@@ -1736,6 +1824,8 @@ async function actionSuite(browser) {
   await pageSuite(browser);
   // 3.4-4: delete with purchases, the kit's confirms, the role wording, the menu leaving a client's page
   await actionSuite(browser);
+  // 3.4-2: the Catalogue's brand on the card and in the filter; the ticket button and who sees it
+  await brandTicketSuite(browser);
 
   await browser.close();
   console.log(results.join("\n"));

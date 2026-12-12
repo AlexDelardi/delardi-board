@@ -44,6 +44,11 @@
 //
 // Dec 2026: the session is checked by the database through the shared sign-in block; `unlock` and its wrong-try
 // bookkeeping are removed; the service answers browsers only from our own pages (see the shared block).
+//
+// Dec 2026 (wave 3.4): purchase lines are read from the view crm_lines, not crm_transactions: a line matched to the
+// Catalogue carries the Catalogue's brand (the stored label stays, as brand_stored), so the card's lines, its brand
+// totals and the "bought brand X" filter count the brand the Catalogue gives; each line also carries ticket_id and
+// ticket_no, its Cash Registry ticket, for the card's ticket button.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
@@ -450,7 +455,7 @@ async function cardFor(id: string, sess?: Session) {
     repMap(),
     select(`crm_clients?client_id=eq.${id}&select=*`),
     select(`crm_queue?client_id=eq.${id}&select=${LIST_COLUMNS}`),
-    select(`crm_transactions?client_id=eq.${id}&select=*&order=sold_at.desc,id.desc`),
+    select(`crm_lines?client_id=eq.${id}&select=*&order=sold_at.desc,id.desc`),   // the Catalogue's brand, the ticket
     select(`crm_events?client_id=eq.${id}&select=*&order=at.desc,id.desc&limit=300`),
     select(`crm_telegram_chats?or=(client_id.eq.${id},suggested_ids.cs.%7B${id}%7D)&select=${CHAT_COLUMNS}&order=last_client_message.desc.nullslast,id`),
     select(`crm_missed_demand?client_id=eq.${id}&select=${MISSED_COLUMNS}&order=asked_at.desc,id.desc`),
@@ -731,12 +736,13 @@ async function listFilters(body: Record<string, unknown>, reps: RepMap, except?:
     const dnc = enumOrNull(body.do_not_contact, ["exclude", "only"], "do_not_contact");
     if (dnc === "exclude") filters.push("do_not_contact=is.false");
     if (dnc === "only") filters.push("do_not_contact=is.true");
-    // Everyone who bought a brand, or a category, at least once.
+    // Everyone who bought a brand, or a category, at least once. The brand as crm_lines gives it (the Catalogue's
+    // for a matched line), the one the card, the queue and the insights show.
     for (const key of ["brand", "category"] as const) {
       const v = str(body[key], 60);
       if (!v) continue;
       const hits = (await select(
-        `crm_transactions?${key}=eq.${encodeURIComponent(v)}&select=client_id`,
+        `crm_lines?${key}=eq.${encodeURIComponent(v)}&select=client_id`,
       )) as Array<{ client_id: string }>;
       const ids = [...new Set((hits ?? []).map((h) => h.client_id))].filter((id) => /^(DLD|PRS)-\d{3,4}$/.test(id));
       filters.push(ids.length ? `client_id=in.(${ids.join(",")})` : "client_id=eq.__none__");

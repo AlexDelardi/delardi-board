@@ -226,11 +226,11 @@ Tests: `tests/tsk_t2_archive.sql` (the archive, the inbox keys, the migration ru
 
 Rollback: `rollback/tsk_w3_2_archive_handover_rollback.sql` restores `tsk_me` and `tsk_snapshot` and creates the three inbox functions again, all exactly as they were (the test compares their `md5` with the "before" column), and drops the three new functions. It changes no data: tasks that were handed over stay with their new owner, and a person who was switched off stays off. Go back in this order: revert the merge (pages), deploy the previous `tasks-api` and `access-api`, then run the file, and reload the REST schema.
 
-## CRM: no delete with purchases, numbers from sequences, a notice per export (December 2026)
+## CRM: no delete with purchases, numbers from sequences, a notice per export, the Catalogue's brand (December 2026)
 
-One migration, **not applied to production yet** (so it is not in `qa/applied-migrations.txt`). As for every migration here, in the Supabase SQL Editor run it in one go as `begin;`, the whole file, `commit;`, then reload the REST schema (`notify pgrst, 'reload schema';`), because one function is new. A copy ready to paste that way is kept with the owner's records. It starts with `set local lock_timeout = '5s'` and is safe to run twice.
+One migration, **not applied to production yet** (so it is not in `qa/applied-migrations.txt`). As for every migration here, in the Supabase SQL Editor run it in one go as `begin;`, the whole file, `commit;`, then reload the REST schema (`notify pgrst, 'reload schema';`), because a function and a view are new. A copy ready to paste that way is kept with the owner's records. It starts with `set local lock_timeout = '5s'` and is safe to run twice.
 
-`20261220_crm_w3_4_guard_numbers_notice.sql` — two new sequences and one new function; four functions re-created from `schema.sql` (no later migration had changed them), with their rights as they were (`service_role` only). No data changes.
+`20261220_crm_w3_4_guard_numbers_notice.sql` — two new sequences, one new function and one new view; seven functions and one view re-created from `schema.sql` (no later migration had changed them), with their rights as they were (`service_role` only). No data changes.
 
 - `crm_set_state(id, state, reason, actor)` — `deleted` is refused for a record with any purchase line in `crm_transactions` (a client or a prospect): "This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside." (SQLSTATE P0001, so `crm-api` answers 409 with that sentence). Set aside, checked, restore, merge, and deleting a record without purchases are unchanged. It is the only function that writes `record_state = 'deleted'` (the test looks through every function's text). The row lock it already takes and the purchase lines' foreign key stop a purchase arriving between the check and the update. In production on 12 Dec 2026 the 2 deleted clients have no purchases, so nothing existing is affected.
 - `crm_client_dld_seq`, `crm_client_prs_seq` — set by the migration from the highest number in `crm_clients` (computed there, not written in; production on 12 Dec: DLD-0324 and PRS-343, so the next are DLD-0325 and PRS-344). Run again, the migration never lowers them.
@@ -238,8 +238,12 @@ One migration, **not applied to production yet** (so it is not in `qa/applied-mi
 - `crm_client_add(p, actor)` — a prospect added by hand takes its `PRS` number from `crm_next_client_id('PRS')` instead of "highest + 1".
 - `crm_import_apply(batch, actor)` — a new client from a Colibri refresh takes its `DLD` number from `crm_next_client_id('DLD')`.
 - `crm_export_record(actor, kind, filters, rows, phones)` — after its line in `crm_export_log` (unchanged), `sec_notice('crm_export', …)` leaves one notice in Access, with the person who exported as `person`, no address, and a body such as "CRM export by Ann: client list, 12 rows, with phone numbers." (or "birthday list", "1 row", "without phone numbers"). No client data and not the filters (a search can hold a name or a phone). It is now `plpgsql` (was `sql`); same arguments and answer.
+- `crm_lines` (new view, `security_invoker`, `service_role` only) — every purchase line as the CRM reads it: the columns of `crm_transactions`, with `brand` the Catalogue's brand (`cat_models.brand`, spelled by `crm_brand_canon` as the import spells a stored label) where the line has a `cat_model_id` whose design is on file with a brand that is not blank or "Unassigned", otherwise the stored label; then `brand_stored` (the stored label), `ticket_id` and `ticket_no` (the Cash Registry ticket of `ticket_line_id`, null without one). The stored label is never written: a correction in the Catalogue shows at the next read. In production on 12 Dec 2026, 69 of the 885 lines show a different brand this way (32 Palmiero → Fabio Collection, 36 Unassigned → the brand, 1 Cyrus → Girard-Perregaux); 731 lines have a ticket, the 154 without are all 2022 sales.
+- `crm_queue` — `brands_bought` counts the brands as `crm_lines` gives them; the rest of the view is as before.
+- `crm_insights(include_related)`, `crm_health()`, `crm_attention_ids(key)` — read `crm_lines` instead of `crm_transactions`, so the insights' brands, brand years, brands per client and pairs, the health page's "no brand" lines and its "brand not identified" list count the brand the CRM shows. Nothing else in them changes.
+- `crm-api` (deployed after the merge) reads the card's lines and the "bought brand X" filter from `crm_lines`, so the card's lines, brand totals and chips, and the filter agree with the queue and the insights; the card's ticket button uses `ticket_id`. Until it is deployed, the old service keeps reading `crm_transactions` (the stored labels) and works as before. The CRM import keeps reading and writing `crm_transactions`.
 
-The check (read-only). Run the first statement before and after; the counts must be the same. Run the second **before applying**: the four rows must equal the "before" column (a difference means production has a version the local database does not). After applying, the five rows must equal the "after" column, which is also what the local database gives. The `replace` strips the CRLF line ends a paste from Windows stores.
+The check (read-only). Run the first statement before and after; the counts must be the same. Run the second **before applying**: the seven rows must equal the "before" column (a difference means production has a version the local database does not). After applying, the eight rows must equal the "after" column, which is also what the local database gives. The `replace` strips the CRLF line ends a paste from Windows stores.
 
 ```sql
 select (select count(*) from public.crm_clients) as clients, (select count(*) from public.crm_transactions) as lines,
@@ -247,10 +251,18 @@ select (select count(*) from public.crm_clients) as clients, (select count(*) fr
 select p.oid::regprocedure, md5(replace(p.prosrc, E'\r', '')), length(replace(p.prosrc, E'\r', ''))
   from pg_proc p
  where p.pronamespace = 'public'::regnamespace
-   and p.proname in ('crm_set_state', 'crm_client_add', 'crm_import_apply', 'crm_export_record', 'crm_next_client_id')
+   and p.proname in ('crm_set_state', 'crm_client_add', 'crm_import_apply', 'crm_export_record', 'crm_next_client_id',
+                     'crm_insights', 'crm_health', 'crm_attention_ids')
  order by 1;
 select last_value, is_called from public.crm_client_dld_seq;   -- after: 324 | t
 select last_value, is_called from public.crm_client_prs_seq;   -- after: 343 | t
+-- crm_queue: before, reads crm_transactions; after, crm_lines (and crm_lines exists)
+select pg_get_viewdef('public.crm_queue'::regclass) like '%crm_transactions t%' as queue_reads_stored,
+       pg_get_viewdef('public.crm_queue'::regclass) like '%crm_lines t%' as queue_reads_lines,
+       to_regclass('public.crm_lines') is not null as lines_view;   -- before: t | f | f; after: f | t | t
+select count(*) filter (where l.brand is distinct from l.brand_stored) as brand_differs,
+       count(*) filter (where l.ticket_id is not null) as with_ticket
+  from public.crm_lines l;                                       -- after (12 Dec counts): 69 | 731
 ```
 
 | Function | Before: `md5`, length | After: `md5`, length |
@@ -260,11 +272,16 @@ select last_value, is_called from public.crm_client_prs_seq;   -- after: 343 | t
 | `crm_import_apply(bigint,text)` | `2b18bd4d2db567d8284975e5b43777bb`, 11447 | `74ae688c599ae0828abbd06a3467a2d7`, 11373 |
 | `crm_set_state(text,text,text,text)` | `b33dc372bc6c7ce138d6e72559ff7cb9`, 2028 | `4ef76fa22b112d8ba32306088621f327`, 2569 |
 | `crm_next_client_id(text)` | no row (new) | `eb9c1a7fc70bfa74a0a85ca58911d6e8`, 720 |
+| `crm_attention_ids(text)` | `eafafc815aa85f67ca77db6f27d23da4`, 2906 | `d0eb96827a7866c5a09b6fea12fba4e7`, 2944 |
+| `crm_health()` | `89c2f4c4ff80a73b335d1a97af271066`, 4953 | `1014035a626c30ff2f4c12927280ebc5`, 4991 |
+| `crm_insights(boolean)` | `2528a66dd8b243449a240c33cea107b8`, 10107 | `e2aea662d09eb30dcd49a1a53e84cfe3`, 10184 |
+
+`crm_queue` is re-created from its definition as the local database (loaded from `schema.sql`) prints it, with only the `brands_bought` subquery reading `crm_lines`. If production's `crm_queue` had been changed outside the repository, that change would be lost: compare `pg_get_viewdef('public.crm_queue'::regclass)` in production with the view in the rollback file before applying (the local value, PostgreSQL 16: `md5` `73908e3542b2fa16c7c69dfb20934e36`, length 7647; production runs 17, whose text may differ in spacing only).
 
 Then the lock check above: still `0 | 0 | 0 | 0 | 0 | 1`.
 
 Access shows the new kind `crm_export` under its raw name until the page gets a label for it (and it is not in the kind filter's list yet); the notice itself is listed and counted as unread like any other.
 
-Test: `tests/crm_t2_guard_numbers_notice.sql` (delete refused with purchases and allowed without; set aside and merge unaffected; two adds by hand get PRS-344 and PRS-345 after PRS-343; a taken number skipped; a refresh's new client numbered DLD-0326; numbers past the padding; the sequences never lowered; one notice per export, as `service_role`, with no client data; Access lists it; the rollback; the migration applied again).
+Tests: `tests/crm_t3_brand_ticket.sql` (a line stored as Palmiero, Cyrus or Unassigned shows the Catalogue's brand in `crm_lines`, the queue's `brands_bought`, the "bought brand X" filter, the insights and the health page, the stored labels stay; an unmatched line, a design not on file and a blank or "Unassigned" Catalogue brand keep the stored label; a Catalogue correction shows at once; `ticket_id` and `ticket_no`; rights; the rollback restores the view and the three functions and drops `crm_lines`; applied again) and `tests/crm_t2_guard_numbers_notice.sql` (delete refused with purchases and allowed without; set aside and merge unaffected; two adds by hand get PRS-344 and PRS-345 after PRS-343; a taken number skipped; a refresh's new client numbered DLD-0326; numbers past the padding; the sequences never lowered; one notice per export, as `service_role`, with no client data; Access lists it; the rollback; the migration applied again).
 
-Rollback: `rollback/crm_w3_4_guard_numbers_notice_rollback.sql` restores the four functions exactly as they were (the test compares their `md5` with the "before" column) and drops `crm_next_client_id` and the two sequences. It changes no data: notices already written stay, numbers already given stay, and "highest + 1" carries on above them. Reload the REST schema after it.
+Rollback: `rollback/crm_w3_4_guard_numbers_notice_rollback.sql` restores the seven functions and `crm_queue` exactly as they were (the tests compare their `md5` with the "before" column) and drops `crm_lines`, `crm_next_client_id` and the two sequences. Deploy the previous `crm-api` before it (the new one reads `crm_lines`). It changes no data: notices already written stay, numbers already given stay, and "highest + 1" carries on above them. Reload the REST schema after it.

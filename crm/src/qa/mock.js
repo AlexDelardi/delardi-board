@@ -116,12 +116,19 @@ const EVENTS = Object.assign(Object.create(null), {
     { id: 5, client_id: "DLD-0001", at: "2026-09-18T10:40:00Z", actor: "Zz Rep A.", action: "field_resolved", field: "name", old_value: null, new_value: "Соколова Мария Андреевна", note: "client:colibri" },
   ],
 });
+// The lines as crm-api gives them from the view crm_lines (wave 3.4): `brand` is the Catalogue's where the line is
+// matched, `brand_stored` the label Colibri stored; `ticket_id` / `ticket_no` the Cash Registry ticket, when there is one.
+// Invented: the bracelet was sold through ticket ZZ-T-101; the watch is stored as "Zz Old Label" but the Catalogue
+// says Bulgari; the 2023 earrings have no ticket.
+const TICKET_1 = "0e0e0e0e-1111-4222-8333-444455556666";
 const transactions = (id) => {
   const i = DB.findIndex((c) => c.client_id === id);
   const base = [
-    { id: 3, client_id: id, sold_at: "2026-07-09", brand: "Messika", category: "Bracelet", item: "Браслет MOVE UNO из белого золота с бриллиантами", qty: 1, gross_uzs: 59250000, discount_pct: 0.07, net_uzs: 55103000, advisor: REP_A, article: "Q-0006-WG", cat_model_id: "Q0006", cat_variant_id: "Q0006-WG", cat_name_ru: "Браслет Aurelle Rivière, белое золото", cat_name_en: "Aurelle Rivière bracelet, white gold", cat_thumb_url: "https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/Q0006/Q0006-WG/1-400.webp" },
-    { id: 2, client_id: id, sold_at: "2025-03-21", brand: "Bulgari", category: "Watch", item: "Часы SERPENTI TUBOGAS", qty: 1, gross_uzs: 87500000, discount_pct: 0, net_uzs: 87500000, advisor: REP_B, article: "Q-0010", cat_model_id: "Q0010", cat_variant_id: null },
-    { id: 1, client_id: id, sold_at: "2023-12-14", brand: "Messika", category: "Earrings", item: "Серьги MOVE CLASSIQUE", qty: 1, gross_uzs: 31200000, discount_pct: 0.05, net_uzs: 29640000, advisor: REP_A },
+    { id: 3, client_id: id, sold_at: "2026-07-09", brand: "Messika", category: "Bracelet", item: "Браслет MOVE UNO из белого золота с бриллиантами", qty: 1, gross_uzs: 59250000, discount_pct: 0.07, net_uzs: 55103000, advisor: REP_A, article: "Q-0006-WG", cat_model_id: "Q0006", cat_variant_id: "Q0006-WG", cat_name_ru: "Браслет Aurelle Rivière, белое золото", cat_name_en: "Aurelle Rivière bracelet, white gold", cat_thumb_url: "https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/Q0006/Q0006-WG/1-400.webp",
+      brand_stored: "Messika", ticket_line_id: "0e0e0e0e-aaaa-4bbb-8ccc-ddddeeeeffff", ticket_id: TICKET_1, ticket_no: "ZZ-T-101" },
+    { id: 2, client_id: id, sold_at: "2025-03-21", brand: "Bulgari", category: "Watch", item: "Часы SERPENTI TUBOGAS", qty: 1, gross_uzs: 87500000, discount_pct: 0, net_uzs: 87500000, advisor: REP_B, article: "Q-0010", cat_model_id: "Q0010", cat_variant_id: null,
+      brand_stored: "Zz Old Label", ticket_line_id: null, ticket_id: null, ticket_no: null },
+    { id: 1, client_id: id, sold_at: "2023-12-14", brand: "Messika", category: "Earrings", item: "Серьги MOVE CLASSIQUE", qty: 1, gross_uzs: 31200000, discount_pct: 0.05, net_uzs: 29640000, advisor: REP_A, brand_stored: "Messika", ticket_line_id: null, ticket_id: null, ticket_no: null },
   ];
   const c = DB[i];
   // A record the team typed in has no Colibri history until the refresh brings one.
@@ -196,6 +203,8 @@ function listRows(body, except) {
   if (body.not_contacted) rows = rows.filter((r) => !r.last_contact_on);
   if (body.added === "only") rows = rows.filter((r) => r.added_by_hand);
   if (body.added === "exclude") rows = rows.filter((r) => !r.added_by_hand);
+  // "bought brand X": the brand as crm_lines gives it (the Catalogue's for a matched line), as crm-api asks it
+  if (body.brand) rows = rows.filter((r) => transactions(r.client_id).some((l) => l.brand === body.brand));
   if (body.do_not_contact === "exclude") rows = rows.filter((r) => !find(r.client_id).do_not_contact);
   if (body.related === "exclude") rows = rows.filter((r) => !find(r.client_id).related_party);
   if (body.birth_month) {
