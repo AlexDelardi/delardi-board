@@ -412,7 +412,7 @@ th.sorted .th-sort .arr { opacity: 1; }
 .pc-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .pc-body > * { min-width: 0; }
 .pc-body .title { margin: 0; overflow-wrap: anywhere; }
-#pc-title:focus { outline: none; }
+.piece-page h1:focus { outline: none; }
 .pc-cols, .pc-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .pc-col > * { min-width: 0; }
 @media (min-width: 1024px) {
@@ -452,6 +452,7 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 .pc-form-foot { display: flex; flex-wrap: wrap; gap: 8px; }
 .pc-head #pc-editor-switch { margin-left: auto; min-height: var(--tap); }
 .pc-head #pc-editor-switch[aria-pressed="true"] { background: var(--navy); color: var(--white); }
+@media (max-width: 599px) { .pc-head #pc-label { order: 3; flex-basis: 100%; } .pc-head #pc-label:empty { display: none; } }
 .ed-band { margin: 0; padding: 10px 12px; background: var(--navy); color: var(--white); font-size: 13px; font-weight: 700; }
 .ph-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .ph-grid li { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px; background: var(--card); border: 1px solid var(--mist); }
@@ -586,7 +587,6 @@ const RU = {
   "Request failed ({n})": "Ошибка запроса ({n})",
   "so'm": "сум",
   "Cancel": "Отмена",
-  "Close": "Закрыть",
   "TRAINING": "ОБУЧЕНИЕ",
   "made-up pieces in two made-up stores: nothing here touches real stock": "вымышленные изделия в двух вымышленных магазинах: реальный склад не затрагивается",
   "Reset training data": "Сбросить учебные данные",
@@ -669,7 +669,6 @@ const S = {
   list: null, listBusy: false, listError: null,
   priceTimers: {},
   pc: null,
-  pieceId: null,
   pieceFrom: null,
   routeName: null,
   rv: null,
@@ -809,6 +808,7 @@ function route() {
   if (!m || !ROUTES[m[1]] || (S.training && m[1] !== "piece") || (m[1] === "piece" && !m[2])) return { name: "pieces", arg: null };
   let arg = null;
   if (m[2]) { try { arg = decodeURIComponent(m[2]); } catch (e) { arg = m[2]; } }
+  if (m[1] === "piece") arg = arg.toLowerCase();
   return { name: m[1], arg };
 }
 function go(r) {
@@ -816,13 +816,36 @@ function go(r) {
   if (location.hash === h) renderAll(); else location.hash = h;
 }
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+let typedTo = null;
+function leavingTyped() {
+  const pc = S.pc;
+  if (!pc || !editorDirty()) return false;
+  const r = route();
+  if (r.name === "piece" && r.arg === pc.id) return false;
+  const first = typedTo === null;
+  typedTo = location.hash;
+  history.replaceState(pc.state || null, "", "#/piece/" + encodeURIComponent(pc.id));
+  if (!first) return true;
+  kitUnsavedAsk(LANG).then((ok) => {
+    const to = typedTo;
+    typedTo = null;
+    if (!ok || S.locked || S.pc !== pc) return;
+    dropTyping();
+    history.replaceState(null, "", to);
+    afterMove();
+  });
+  return true;
+}
 window.addEventListener("hashchange", () => {
-  if (S.locked) return;
+  if (S.locked || leavingTyped()) return;
+  afterMove();
+});
+function afterMove() {
   const was = S.routeName;
   renderAll();
   if (S.routeName === "piece") { if (was !== "piece" || (S.pc && S.pc.focusHead)) window.scrollTo(0, 0); }
   else if (was === "piece") backFromPiece();
-});
+}
 function backFromPiece() {
   const f = S.pieceFrom;
   if (!f || location.hash !== f.hash) { window.scrollTo(0, 0); return; }
@@ -845,8 +868,9 @@ async function openPiece(id) {
   dropTyping();
   const h = "#/piece/" + encodeURIComponent(id);
   if (location.hash === h) { if (typeof showPiece === "function") showPiece(id); return; }
-  S.pieceFrom = { id, hash: location.hash, y: window.scrollY };
+  const from = { hash: location.hash, y: window.scrollY };
   location.hash = h;
+  try { history.replaceState({ pcFrom: from }, "", h); } catch (e) { }
 }
 
 function dropTyping() {
@@ -956,7 +980,7 @@ function lockDown() {
   kitMenuClose();
   if (typeof closeFacet === "function") closeFacet(true);
   if (typeof closePiece === "function") closePiece();
-  document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
+  document.querySelectorAll(".modal-wrap").forEach((n) => n.remove());
   renderGate();
 }
 function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }
@@ -2827,8 +2851,9 @@ function renderPiecePage(main, id) {
 function showPiece(id) {
   if (S.locked) return;
   kitUndoClear();
-  S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null, ed: null, focusHead: true };
-  S.pieceId = id;
+  const st = history.state && history.state.pcFrom ? { pcFrom: history.state.pcFrom } : null;
+  S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null, ed: null, focusHead: true, state: st };
+  S.pieceFrom = st ? { id, hash: st.pcFrom.hash, y: st.pcFrom.y } : null;
   if (!PIECE_ID_RE.test(String(id || ""))) { S.pc.missing = true; renderPiece(); return; }
   renderPiece();
   loadPiece(id);
@@ -2837,7 +2862,6 @@ function closePiece() {
   pcSeq++;
   kitUndoClear();
   S.pc = null;
-  S.pieceId = null;
   const h = $("#piece-page");
   if (h) h.innerHTML = "";
 }
@@ -2980,7 +3004,10 @@ function renderPiece() {
   if (!pc || S.locked) return;
   const host = $("#piece-page");
   if (!host) return;
-  const headHeld = !!document.activeElement && document.activeElement.tagName === "H1" && host.contains(document.activeElement);
+  const a = document.activeElement;
+  const headHeld = !!a && a.tagName === "H1" && host.contains(a);
+  const atBody = !a || a === document.body;
+  const keepId = !headHeld && a && host.contains(a) && a.id ? a.id : null;
   host.innerHTML = "";
   const d = pc.missing ? null : pc.d;
   const p = d && d.piece;
@@ -3048,11 +3075,14 @@ function renderPiece() {
       el("span", { id: "pc-label", class: "lbl", text: p ? tr("Piece") + (p.serial ? " " + p.serial : "") : "" }),
       !pc.missing && canEdit() ? editorSwitch() : null),
     el("div", { class: "pc-body" }, body, cols));
-  if (pc.focusHead || headHeld) {
+  if ((pc.focusHead && atBody) || headHeld) {
     const h = host.querySelector("h1");
     if (h) h.focus({ preventScroll: true });
-    if (d || pc.err || pc.missing) pc.focusHead = false;
+  } else if (keepId) {
+    const n = host.querySelector("#" + (window.CSS && CSS.escape ? CSS.escape(keepId) : keepId));
+    if (n) n.focus({ preventScroll: true });
   }
+  if (d || pc.err || pc.missing) pc.focusHead = false;
 }
 
 function openForm(state) {
@@ -5327,6 +5357,7 @@ function restoreSession() {
   kitUnsaved(editorDirty);
   kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
   { const m = /^#\/([a-z]+)/.exec(location.hash); if (location.hash && !(m && Object.prototype.hasOwnProperty.call(ROUTES, m[1]))) history.replaceState(null, "", "#/pieces"); }
+  if (history.state && history.state.pcFrom) history.replaceState(null, "", location.href);
   if (restoreSession()) {
     try {
       const p = await api("ping");

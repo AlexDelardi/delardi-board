@@ -7,7 +7,7 @@
    Damaged, Back in stock) go through an inline form, the kit's kitConfirm and
    `set_state`; the page then redraws from the answer. Every late answer checks
    S.locked and whether this piece is still the one on screen before it draws.
-   S.pc = { id, d (the detail), err, notice, form: { state, v: {…}, err, busy } }
+   S.pc = { id, d (the detail), err, notice, form: { state, v: {…}, err, busy }, state (its history entry's) }
    ========================================================================= */
 Object.assign(RU, {
   "Piece": "Изделие",
@@ -158,8 +158,10 @@ function renderPiecePage(main, id) {
 function showPiece(id) {
   if (S.locked) return;
   kitUndoClear();                                    // an Undo of the piece before (photos.js Make main) ends with it
-  S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null, ed: null, focusHead: true };
-  S.pieceId = id;
+  // where it was opened from lives in this page's own history entry (openPiece); none: a link, a refresh, a typed address
+  const st = history.state && history.state.pcFrom ? { pcFrom: history.state.pcFrom } : null;
+  S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null, ed: null, focusHead: true, state: st };
+  S.pieceFrom = st ? { id, hash: st.pcFrom.hash, y: st.pcFrom.y } : null;
   // an address that cannot name a piece is not asked for
   if (!PIECE_ID_RE.test(String(id || ""))) { S.pc.missing = true; renderPiece(); return; }
   renderPiece();
@@ -169,21 +171,20 @@ function closePiece() {
   pcSeq++;
   kitUndoClear();                                    // the piece page is left: its Undo ends
   S.pc = null;
-  S.pieceId = null;
   const h = $("#piece-page");
   if (h) h.innerHTML = "";
 }
-// Back (the button): to where the piece was opened from, through the browser's history so the screen comes back as it
-// was (openPiece kept it in S.pieceFrom); a page opened from a link or a refresh goes to the list. Ignored while a change
-// is being confirmed or sent; Editor mode with something typed asks first. The browser's Back asks through
-// kitUnsavedBack (app.js boot).
+// Back (the button): to where the piece was opened from, one step back in the browser's history so the screen comes back
+// as it was (openPiece wrote it into this page's own history entry; showPiece read it into S.pieceFrom); a page opened
+// from a link, a refresh or a typed address goes to the list. Ignored while a change is being confirmed or sent; Editor
+// mode with something typed asks first. The browser's Back asks through kitUnsavedBack (app.js boot).
 async function pieceBack() {
   const pc = S.pc, f = pc && pc.form;
   if (f && (f.busy || f.confirming)) return;
   if (!(await kitUnsavedAsk(LANG)) || S.pc !== pc || S.locked) return;
   const id = pc ? pc.id : route().arg;
   if (editorDirty()) closePiece();                             // Leave: the typing goes (a guard step the kit left is passed by itself)
-  if (S.pieceFrom && S.pieceFrom.id === id) { try { history.back(); return; } catch (e) { /* nothing before */ } }
+  if (S.pieceFrom && S.pieceFrom.id === id) { try { history.back(); return; } catch (e) { /* nothing before */ } }   // the entry before is the opener
   go("#/pieces");
 }
 function stillHere(pc) { return !S.locked && S.pc === pc; }
@@ -327,7 +328,10 @@ function renderPiece() {
   if (!pc || S.locked) return;
   const host = $("#piece-page");
   if (!host) return;                                         // the page is not on screen
-  const headHeld = !!document.activeElement && document.activeElement.tagName === "H1" && host.contains(document.activeElement);
+  const a = document.activeElement;
+  const headHeld = !!a && a.tagName === "H1" && host.contains(a);
+  const atBody = !a || a === document.body;
+  const keepId = !headHeld && a && host.contains(a) && a.id ? a.id : null;   // the person moved on (Back, the Editor switch): it stays there
   host.innerHTML = "";
   const d = pc.missing ? null : pc.d;
   const p = d && d.piece;
@@ -397,13 +401,16 @@ function renderPiece() {
       el("span", { id: "pc-label", class: "lbl", text: p ? tr("Piece") + (p.serial ? " " + p.serial : "") : "" }),
       !pc.missing && canEdit() ? editorSwitch() : null),     // editor.js
     el("div", { class: "pc-body" }, body, cols));
-  // on opening, the heading takes the focus (again once the piece has come, since the draw replaced it)
-  // a redraw (the photos, a tab's answer) keeps it there
-  if (pc.focusHead || headHeld) {
+  // on opening, the heading takes the focus (again once the piece has come, since the draw replaced it) unless the person
+  // has moved the focus meanwhile; a redraw (the photos, a tab's answer) keeps it where it was
+  if ((pc.focusHead && atBody) || headHeld) {
     const h = host.querySelector("h1");
     if (h) h.focus({ preventScroll: true });
-    if (d || pc.err || pc.missing) pc.focusHead = false;
+  } else if (keepId) {
+    const n = host.querySelector("#" + (window.CSS && CSS.escape ? CSS.escape(keepId) : keepId));
+    if (n) n.focus({ preventScroll: true });
   }
+  if (d || pc.err || pc.missing) pc.focusHead = false;
 }
 
 /* --------------------------------------------------------------- the form */

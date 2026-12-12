@@ -132,7 +132,7 @@ async function chooseLang(page, l) {
 const pageFits = (page) => page.evaluate(() => { const n = document.querySelector("#piece-page"), m = document.querySelector("#main"), cs = getComputedStyle(m);
   const room = Math.min(1200, m.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
   return { w: Math.round(n.getBoundingClientRect().width), room: Math.round(room), fits: Math.abs(n.getBoundingClientRect().width - room) <= 1 }; });
-// Straight to the list by its address (no question is asked for a typed address).
+// Straight to the list by its address (with nothing typed in Editor mode no question is asked).
 async function toList(page) {
   await page.evaluate(() => { location.hash = "#/pieces"; });
   await page.waitForSelector("#rows");
@@ -297,14 +297,14 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("list: an unpriced piece shows —", idx >= 0 && (await colText(page, 6))[idx] === "—", String(idx));
     // the row opens the piece
     await page.click("#rows tr.prow:nth-child(2)");
-    await page.waitForFunction((id) => location.hash === "#/piece/" + id && S.pieceId === id, exp.rows[1].piece_id).catch(() => {});
-    check("row: a click opens the piece's page (#/piece/<id>)", await page.evaluate((id) => location.hash === "#/piece/" + id && S.pieceId === id, exp.rows[1].piece_id));
+    await page.waitForFunction((id) => location.hash === "#/piece/" + id && S.pc && S.pc.id === id, exp.rows[1].piece_id).catch(() => {});
+    check("row: a click opens the piece's page (#/piece/<id>)", await page.evaluate((id) => location.hash === "#/piece/" + id && S.pc && S.pc.id === id, exp.rows[1].piece_id));
     await back(page);
     await settled(page);
     await page.focus("#rows tr.prow:nth-child(3)");
     await page.keyboard.press("Enter");
-    await page.waitForFunction((id) => S.pieceId === id, exp.rows[2].piece_id).catch(() => {});
-    check("row: Enter on a focused row opens it too", await page.evaluate((id) => location.hash === "#/piece/" + id && S.pieceId === id, exp.rows[2].piece_id));
+    await page.waitForFunction((id) => S.pc && S.pc.id === id, exp.rows[2].piece_id).catch(() => {});
+    check("row: Enter on a focused row opens it too", await page.evaluate((id) => location.hash === "#/piece/" + id && S.pc && S.pc.id === id, exp.rows[2].piece_id));
     await back(page);
     await settled(page);
     check("row: rows are focusable", await page.$eval("#rows tr.prow", (n) => n.tabIndex === 0));
@@ -631,14 +631,13 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.waitForFunction(() => S.filters.brand === "Zz Jeweller" && !S.listBusy);
     await openMenu(page);
     await page.evaluate(() => {
-      document.body.appendChild(Object.assign(document.createElement("div"), { className: "panel-wrap" }));
       document.body.appendChild(Object.assign(document.createElement("div"), { className: "modal-wrap" }));
     });
     await page.$eval("header.kit-head [data-part=lock]", (b) => b.click());   // the dialog's scrim covers the header
     await handedOver(page);
     check("lock: Lock says so and hands over to the home page", /Locked/.test(await page.textContent("#toast")) && (await gates(page)).join() === "inventory");
     check("lock: the menu is closed and taken out of the page", await page.evaluate(() => !document.querySelector("#kit-menu") && kitShell.open === false));
-    check("lock: panels and dialogs are removed", !(await page.$(".panel-wrap")) && !(await page.$(".modal-wrap")));
+    check("lock: dialogs are removed", !(await page.$(".modal-wrap")));
     const foc = await page.evaluate(() => { const b = document.querySelector(".kit-head .kit-burger"); if (b) b.focus();
       return { inert: document.querySelector("#app").inert === true, focused: !!b && document.activeElement === b }; });
     check("lock: #app is inert, Tab cannot reach the header", foc.inert && !foc.focused, JSON.stringify(foc));
@@ -1346,7 +1345,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await handedOver(page);
     check("lock: the piece and its form are gone from the page, the address stays", !(await page.$("#piece-page *")) && !(await page.$("#pc-form")) && !(await page.$(".panel-wrap"))
       && await page.evaluate(() => /^#\/piece\//.test(location.hash)));
-    check("lock: #app is inert", await page.evaluate(() => document.querySelector("#app").inert === true && !S.pieceId));
+    check("lock: #app is inert", await page.evaluate(() => document.querySelector("#app").inert === true && !S.pc));
     // signing in again lands on the list here (the address is put back to it)
     const relog = async () => { await login(page); await page.evaluate(() => { if (location.hash !== "#/pieces") location.hash = "#/pieces"; }); await settled(page); };
     // lock while a confirm is open: it goes as Cancel, nothing is sent
@@ -1588,6 +1587,86 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       check(L + ": no script errors", errors.length === 0, errors.join(" | "));
       await ctx.close();
     }
+  });
+
+  await run("piece page: each page's own opener, typed address, slow load", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    await settled(page);
+    const pieceOn = (i) => page.waitForFunction((i) => S.pc && S.pc.d && S.pc.id === i && document.querySelector("#pc-title"), i);
+    // list → A → Review → B → Back (to Review) → the browser's Back (to A) → A's Back: one step back, to the list
+    const h0 = await page.evaluate(() => location.hash);
+    const a = await page.$eval("#rows tr.prow:nth-child(3)", (r) => r.getAttribute("data-piece"));
+    await page.click("#rows tr.prow:nth-child(3) td.brand");
+    await pieceOn(a);
+    await page.click("#tab-review");
+    await page.waitForSelector("#rv-rows .rv-piece");
+    const b = await page.$eval("#rv-rows tr.rrow:nth-child(2) .rv-piece", (n) => n.getAttribute("data-piece"));
+    await page.click("#rv-rows tr.rrow:nth-child(2) .rv-piece");
+    await pieceOn(b);
+    await back(page);
+    await page.waitForSelector("#rv-rows");
+    check("history: B's Back goes to Review", await page.evaluate(() => location.hash === "#/review"));
+    await page.goBack();
+    await pieceOn(a);
+    const len = await page.evaluate(() => history.length);
+    await back(page);
+    await settled(page);
+    await page.waitForTimeout(150);
+    const st = await page.evaluate(() => ({ hash: location.hash, len: history.length, f: document.activeElement && document.activeElement.getAttribute("data-piece") }));
+    check("history: after the browser's Back to A, A's Back steps back to the list (no new entry), its row focused", st.hash === h0 && st.len === len && st.f === a, JSON.stringify(st) + " " + h0 + " " + len);
+    await page.goForward();
+    await pieceOn(a);
+    check("history: Forward again: A, with its opener still in its own entry", await page.evaluate((i) => !!(history.state && history.state.pcFrom) && S.pieceFrom && S.pieceFrom.id === i, a));
+    // an upper-case id is the same piece, and Back still finds its opener
+    await page.evaluate(() => { history.back(); });
+    await settled(page);
+    const up = a.toUpperCase();
+    await page.evaluate((u) => { location.hash = "#/piece/" + u; }, up);
+    await pieceOn(a);
+    check("upper case: #/piece/<UPPER-CASE id> opens the piece (its id lower-cased)", await page.evaluate((i) => S.pc.id === i, a));
+    await back(page);
+    await settled(page);
+    // a typed address with something typed in Editor mode: the question; Stay keeps all, Leave goes on
+    const tp = pieceOf("in_stock", (p) => p.barcode && p.size);
+    await openId(page, tp.piece_id);
+    await page.click("#pc-editor-switch");
+    await page.waitForSelector("#pe-size");
+    await page.fill("#pe-size", "Zz 9");
+    await page.waitForTimeout(50);
+    await page.evaluate(() => { location.hash = "#/review"; });
+    const q = await cfInfo(page);
+    check("typed address: asks the kit's question, the piece's address is back", q.title === "Leave without saving?" && await page.evaluate((i) => location.hash === "#/piece/" + i, tp.piece_id), q);
+    await no(page);
+    await page.waitForTimeout(100);
+    check("typed address: Stay keeps the piece, Editor mode and the typing", (await page.inputValue("#pe-size")) === "Zz 9" && await page.evaluate((i) => location.hash === "#/piece/" + i && S.pc && S.pc.id === i && !document.querySelector("#rv-rows"), tp.piece_id));
+    await page.evaluate(() => { location.hash = "#/review"; });
+    await cfInfo(page); await yes(page);
+    await page.waitForSelector("#rv-rows");
+    check("typed address: Leave goes to the typed address and drops the piece", await page.evaluate(() => location.hash === "#/review" && !S.pc && !document.querySelector("#piece-page")));
+    await page.evaluate(() => { S.editor = false; });
+    // a slow piece: the person tabs to Back while it loads; the piece's arrival leaves the focus there
+    await toList(page);
+    await settled(page);
+    mock.delay.piece = 700;
+    const c = await page.$eval("#rows tr.prow:nth-child(4)", (r) => r.getAttribute("data-piece"));
+    await page.click("#rows tr.prow:nth-child(4) td.brand");
+    await page.waitForSelector("#pc-heading");
+    check("slow load: the loading heading takes the focus first", await page.evaluate(() => document.activeElement === document.querySelector("#pc-heading")));
+    check("slow load: the heading shows no focus ring", await page.evaluate(() => getComputedStyle(document.querySelector("#pc-heading")).outlineStyle === "none"));
+    await page.keyboard.press("Shift+Tab");
+    const moved = await page.evaluate(() => document.activeElement && document.activeElement.id);
+    await pieceOn(c);
+    check("slow load: tabbed back to the header during the load, the focus stays there once the piece comes", ["piece-back", "pc-editor-switch"].includes(moved) && await page.evaluate((m) => document.activeElement && document.activeElement.id === m, moved), moved);
+    mock.delay.piece = 0;
+    // 390: Back and the Editor switch on one row, "Piece <serial>" under them
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(100);
+    const g = await page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect();
+      const bk = r("#piece-back"), sw = r("#pc-editor-switch"), lb = r("#pc-label"), hd = r(".pc-head");
+      return { row: Math.abs(bk.top - sw.top) < 2, right: Math.abs(sw.right - hd.right) < 2, below: lb.top >= bk.bottom - 1 }; });
+    check("390: Back and the Editor switch share the first row (the switch at the right), the label under them", g.row && g.right && g.below, JSON.stringify(g));
+    check("piece page history: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
   });
 
   // ------------------------------------------------------- the review queue

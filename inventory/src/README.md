@@ -99,13 +99,20 @@ in Tashkent time; money is `31 500 000 so'm` / `сум`.
   (the page's `h1`), the state, the Editor band and the tabs Overview / Colibri format / Origin & cost.
 - **Back** returns to where the piece was opened from, through the browser's history, so the list comes back with
   its filters, its scroll and the focus on the row that was opened (the import, Review or Colibri screen as it was,
-  the opener focused). The browser's or phone's Back does the same. A page opened by a link or a refresh has no
-  such place: Back goes to `#/pieces`. Escape does not leave the page.
+  the opener focused). The browser's or phone's Back does the same. Where it was opened from is kept in the piece
+  page's own history entry, so after the browser's Back and Forward between several pieces each page's Back still
+  steps back to its own opener. A page opened by a link, a refresh or a typed address has no such place: Back goes
+  to `#/pieces`. Escape does not leave the page.
+- `history.scrollRestoration = 'manual'` applies to every route, not only the piece page: after the browser's Back
+  between the list, Review and Colibri the screen starts at the top (only a Back from a piece page to its opener
+  puts the opener's scroll back).
 - A refresh on `#/piece/<id>` opens the same piece. An id that is not a piece reference, or a piece the server does
   not know in this mode (404 / 400), shows "This piece was not found." / «Изделие не найдено.» with Back.
 - On opening, the heading takes the focus and the page starts at the top.
 - Editor mode with something typed asks "Leave without saving?" before Back, the browser's Back, a tab, the logo,
   the menu and opening another piece (`ui/unsaved.js`). Back is ignored while a change is being confirmed or sent.
+  An address typed in the bar or a bookmark asks the same: the piece's address is put back while the question is
+  open; Leave goes on to the typed address, Stay keeps the piece and what was typed.
 - The lock and the idle lock empty the page and keep the address, so signing in again comes back to the same piece.
   Switching Training on or off, or resetting the training data, goes to the list.
 

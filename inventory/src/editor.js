@@ -1,9 +1,9 @@
 /* ===========================================================================
-   Stock — Editor mode on the piece sheet (spec 2026-11-30, Stock editor mode).
-   A login with the edit right (S.rights.edit) switches the mode on from the sheet header; S.editor is off at
+   Stock — Editor mode on the piece page (spec 2026-11-30, Stock editor mode).
+   A login with the edit right (S.rights.edit) switches the mode on from the page header; S.editor is off at
    every page load and is never stored, and stays on while other pieces are opened. Two blocks appear under the
    facts: Status (stock-api `edit_state`) and Correct details (`edit_piece`, with the colours and designs from
-   `edit_options`). Each answer is the fresh piece detail and the sheet is redrawn from it. The same pieces' manual
+   `edit_options`). Each answer is the fresh piece detail and the page is redrawn from it. The same pieces' manual
    corrections (d.changes, source "manual") join History. Never in training.
    A status change asks first (kitConfirm, Status was → becomes, the reason); so does a price changed by more than 30%.
    S.pc.ed = { busy,   // one request at a time: while edit_state or edit_piece is in flight both buttons are off
@@ -173,7 +173,7 @@ async function chooseDesign(pc, model) {
   renderPiece();
 }
 
-// both blocks, or nothing when the sheet is not ready
+// both blocks, or nothing when the page is not ready
 function editorBlocks(pc, d, p) {
   const ed = edState(pc);
   if (!ed.opts && !ed.optsBusy && !ed.optsErr) loadEditOptions(pc);
@@ -181,7 +181,7 @@ function editorBlocks(pc, d, p) {
 }
 // A refusal of the server, in the page's words when it has them (the database's sentence goes through tr()).
 const edRefusal = (e) => tr(arriveError(e.raw || e.message));
-// After a 409 the piece is asked again, so a stale sheet is replaced; the refusal stays in its block. Inputs nobody
+// After a 409 the piece is asked again, so a stale page is replaced; the refusal stays in its block. Inputs nobody
 // touched follow the fresh piece, what was typed is kept and now compared with the fresh values.
 function edReload(pc, ed) {
   refreshList();

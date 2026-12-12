@@ -219,7 +219,7 @@ th.sorted .th-sort .arr { opacity: 1; }
 .pc-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .pc-body > * { min-width: 0; }
 .pc-body .title { margin: 0; overflow-wrap: anywhere; }
-#pc-title:focus { outline: none; }
+.piece-page h1:focus { outline: none; }        /* the heading takes the focus by script (opening, loading, not found), never by Tab */
 .pc-cols, .pc-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .pc-col > * { min-width: 0; }
 @media (min-width: 1024px) {
@@ -261,6 +261,8 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
 /* Editor mode (editor.js) */
 .pc-head #pc-editor-switch { margin-left: auto; min-height: var(--tap); }
 .pc-head #pc-editor-switch[aria-pressed="true"] { background: var(--navy); color: var(--white); }
+/* a phone: Back and the Editor switch share the first row, "Piece <serial>" goes under them */
+@media (max-width: 599px) { .pc-head #pc-label { order: 3; flex-basis: 100%; } .pc-head #pc-label:empty { display: none; } }
 .ed-band { margin: 0; padding: 10px 12px; background: var(--navy); color: var(--white); font-size: 13px; font-weight: 700; }
 /* Photos (photos.js) */
 .ph-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }

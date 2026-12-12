@@ -1,5 +1,5 @@
 /* ===========================================================================
-   Stock — Photos on the piece sheet (Editor mode, spec 2026-11-30, Stock editor mode).
+   Stock — Photos on the piece page (Editor mode, spec 2026-11-30, Stock editor mode).
    Under the editor blocks a Photos block shows the photos of the piece's design colour (stock-api `photos`) and, with the
    edit right, adds one (`photo_add`), makes one main (`photo_main`) or removes one (`photo_remove`); each answer is the
    whole list and the block is redrawn from it. Photos belong to the colour, so every piece of it shows them.
@@ -40,7 +40,7 @@ Object.assign(RU, {
   "The photo is missing its file.": "У фото нет файла.",
   "A photo is missing or too large.": "Фото не передано или слишком большое.",
   "Photos must be WebP or JPEG, both the same.": "Фото должны быть WebP или JPEG, оба в одном формате.",
-  // the read-only photos on the piece sheet, for every viewer
+  // the read-only photos on the piece page, for every viewer
   "Open the full photo": "Открыть фото целиком",
   "No photo": "Нет фото",
 });
@@ -143,7 +143,7 @@ async function loadPhotos(pc, ed, quiet, then) {
   renderPiece();
 }
 
-// The action wrote a line to the piece's History: the piece is read again (as the sheet does after a field save) and only its
+// The action wrote a line to the piece's History: the piece is read again (as the page does after a field save) and only its
 // History is replaced, so what is typed in the editor blocks stays. A failed read changes nothing and says nothing.
 async function photoHistory(pc, ed) {
   try {
@@ -151,7 +151,7 @@ async function photoHistory(pc, ed) {
     if (!stillHere(pc) || pc.ed !== ed || !pc.d || !d || !Array.isArray(d.changes)) return;
     pc.d.changes = d.changes; pc.d.events = d.events;
     renderPiece();
-  } catch (e) { /* the History shows the new line the next time the sheet is opened */ }
+  } catch (e) { /* the History shows the new line the next time the page is opened */ }
 }
 // One photo action at a time, on the editor's flag. `work` answers { photos, photo_base }.
 async function photoRun(pc, upload, work) {
@@ -216,7 +216,7 @@ async function photoMainBack(pc, ed, piece, prevId) {
     throw new Error(edRefusal(e));
   }
 }
-// Remove asks first; on yes the photo goes, if the sheet, its editor and the photo are all still there.
+// Remove asks first; on yes the photo goes, if the page, its editor and the photo are all still there.
 async function photoAsk(pc, id) {
   if (!photoReady(pc)) return;
   const ed = pc.ed, x = ed.ph.list.find((p) => p.id === id);
