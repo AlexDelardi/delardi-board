@@ -381,18 +381,21 @@ function importConfirmParts(s, file) {
   const line = el("p", { class: "kit-calm imp-of-which", text: of });
   return { body: [head, kitChanges([rows[0]]), line], changes: rows.slice(1) };
 }
+// The rows a load takes: the Load button's count and the question's title both use it.
+const importToLoad = (s) => s.update + s.pending + (s.create || 0) + (s.to_order || 0) + (s.off_order || 0);
 async function importApply() {
   const im = S.imp;
   if (!im || !im.rows || !im.res || im.busy || im.confirming) return;
   const seq = im.seq, s = im.res.summary;
-  const n = s.update + s.pending + (s.create || 0) + (s.to_order || 0) + (s.off_order || 0);
+  const n = importToLoad(s);
   // a load is not taken back: it asks first, with the counts the preview shows; Cancel leaves the preview as it is
   im.confirming = true;
   const parts = importConfirmParts(s, im.file);
   const ok = await kitConfirm({ title: tr("Load {r}?", { r: pl(n, "row") }), body: parts.body,
     changes: parts.changes, ok: tr("Load"), cancel: tr("Cancel"), lang: LANG });
   im.confirming = false;
-  if (!ok || S.imp !== im || im.seq !== seq || !im.rows || im.busy || S.locked) return;
+  // the person went Back to the list while the question was open: nothing is loaded
+  if (!ok || route().name !== "import" || S.imp !== im || im.seq !== seq || !im.rows || im.busy || S.locked) return;
   im.busy = "Loading…"; im.err = null; importRedraw();
   try {
     const res = await api("import", { file_name: im.file, rows: im.rows, apply: true });
@@ -515,7 +518,7 @@ function importPreview(im) {
   const s = im.res.summary;
   const card = (id, label, n, cls) => el("div", { class: "imp-card" + (cls ? " " + cls : ""), id: "imp-n-" + id },
     el("span", { class: "lbl", text: tr(label) }), el("span", { class: "tc-n num", text: String(n) }));
-  const nCreate = s.create || 0, toLoad = s.update + s.pending + nCreate + (s.to_order || 0) + (s.off_order || 0);
+  const nCreate = s.create || 0, toLoad = importToLoad(s);
   const rowText = (r) => {
     if (r.status === "error") return (r.errors || []).map((e) => (IMPORT_ERR[e.code] ? IMPORT_ERR[e.code](e) : e.code));
     const warn = (r.warnings || []).map((w) => (IMPORT_WARN[w.code] ? IMPORT_WARN[w.code](w) : w.code));

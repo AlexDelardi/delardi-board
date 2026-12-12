@@ -180,7 +180,7 @@ async function photoRun(pc, upload, work) {
     }
   }
 }
-const photoReady = (pc) => !!(pc && pc.d && editing() && pc.ed && pc.ed.ph && pc.ed.ph.list && !pc.ed.busy);
+const photoReady = (pc) => !!(pc && stillHere(pc) && pc.d && editing() && pc.ed && pc.ed.ph && pc.ed.ph.list && !pc.ed.busy);
 
 // Make main asks first, with the main photo was → becomes by place in the list: cat_photo_main puts the chosen photo first
 // and renumbers the rest, and no call puts that order back, so it gets a confirm, not an undo bar (ui/README.md). The

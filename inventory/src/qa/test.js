@@ -10,6 +10,7 @@ const HTML_FILE = path.join(__dirname, "..", "..", "index.html");   // inventory
 const ROOT = "https://alexdelardi.github.io/delardi-board/";
 const PAGE_URL = ROOT + "inventory/";
 const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/stock-api";
+const API_HOST = new URL(API).origin;
 const SHOTS = process.env.SHOTS || "";
 const BUILT = fs.readFileSync(HTML_FILE, "utf8");   // a folder to save screenshots in, if set
 
@@ -49,6 +50,16 @@ async function setup(browser, viewport, opts = {}) {
   mock.reset();
   const ctx = await browser.newContext({ viewport, locale: "en-GB",
     ...(opts.touch ? { hasTouch: true, isMobile: true } : {}), ...(opts.dsf ? { deviceScaleFactor: opts.dsf } : {}) });
+  // closing a context with a call still on its way can let that call past the routes: the pages are first sent to
+  // about:blank, which cancels whatever they still had in flight
+  const closeCtx = ctx.close.bind(ctx);
+  ctx.close = async () => { for (const p of ctx.pages()) await p.goto("about:blank").catch(() => {}); return closeCtx(); };
+  // every call to the API's host must be answered by the routes below; one that is not (it went on to the network, and
+  // so to the refusing proxy) is written down in unrouted. A call cancelled by its page (ERR_ABORTED) never left.
+  const routed = new WeakSet();
+  const outside = (q, how) => { if (q.url().startsWith(API_HOST) && !routed.has(q) && how !== "net::ERR_ABORTED") unrouted.push(q.method() + " " + q.url() + " " + how); };
+  ctx.on("requestfinished", (q) => outside(q, "finished"));
+  ctx.on("requestfailed", (q) => outside(q, (q.failure() || {}).errorText));
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
   const errors = [];
@@ -59,12 +70,13 @@ async function setup(browser, viewport, opts = {}) {
   const html = recordGates(BUILT.replace("<head>", "<head><script>window.__HUB_OFF = true;</script>"));
   // Nothing but the page and the API: anything else the page asks for fails the run.
   const foreign = [], pics = [];
-  await page.route("**/*", async (r) => {
+  await ctx.route("**/*", async (r) => {
     const u = r.request().url();
+    routed.add(r.request());
     if (u.startsWith("data:")) return r.continue();
     if (u.startsWith(PAGE_URL)) return r.fulfill({ status: 200, contentType: "text/html", body: html });
     if (u === API) {
-      if (r.request().method() === "OPTIONS") return r.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: "ok" });
+      if (r.request().method() === "OPTIONS") return r.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "*", "Access-Control-Max-Age": "86400" }, body: "ok" });
       const [status, data] = mock.handle(JSON.parse(r.request().postData() || "{}"));
       const hold = mock.delay[JSON.parse(r.request().postData() || "{}").action];
       if (hold) await new Promise((res) => setTimeout(res, hold));
@@ -154,8 +166,20 @@ const WORDS = { in_stock: "In stock", reserved: "Reserved", booked_out: "Booked 
 const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", booked_out: "Выдано", in_transit: "В пути",
   damaged: "Повреждено", not_received: "Не получено", sold: "Продано" };
 
+// The browser's only proxy is this local one, which writes down and refuses every connection: nothing the browser opens
+// past the routes (a request no route saw, or Chromium's own speculative preconnect to a host it has seen, which carries
+// no request) leaves the machine. The last check: no API call went past the routes.
+const leaks = [], unrouted = [];
+function sinkProxy() {
+  const http = require("http");
+  const srv = http.createServer((q, r) => { leaks.push(q.method + " " + q.url); r.writeHead(502); r.end(); });
+  srv.on("connect", (q, sock) => { leaks.push("CONNECT " + q.url); sock.end("HTTP/1.1 502 Bad Gateway\r\n\r\n"); });
+  return new Promise((res) => srv.listen(0, "127.0.0.1", () => res(srv)));
+}
+
 (async () => {
-  const browser = await chromium.launch();
+  const sink = await sinkProxy();
+  const browser = await chromium.launch({ proxy: { server: "http://127.0.0.1:" + sink.address().port } });
   const run = async (name, fn) => {
     if (process.env.ONLY && !name.includes(process.env.ONLY)) return;   // ONLY=piece node qa/test.js runs the matching groups
     try { await fn(); } catch (e) { check(name + " (ran to the end)", false, e.message.split("\n")[0]); }
@@ -486,11 +510,11 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("no model, no brand: the brand cell shows —", b[0] === nothing.serial && b[1] === "—" && b[2] === "—", b.join("|"));
     await page.click(`#rows tr[data-id="${withBrand.piece_id}"]`);
     await page.waitForSelector("#pc-title");
-    check("no model: the panel opens, the title is the brand", norm(await page.textContent("#pc-title")) === "Zz Watchmaker" && (await page.textContent("#pc-facts")).includes(withBrand.serial));
+    check("no model: the page opens, the title is the brand", norm(await page.textContent("#pc-title")) === "Zz Watchmaker" && (await page.textContent("#pc-facts")).includes(withBrand.serial));
     await back(page);
     await page.click(`#rows tr[data-id="${nothing.piece_id}"]`);
     await page.waitForSelector("#pc-title");
-    check("no model, no brand: the panel title falls back to the serial", norm(await page.textContent("#pc-title")) === nothing.serial, norm(await page.textContent("#pc-title")));
+    check("no model, no brand: the page title falls back to the serial", norm(await page.textContent("#pc-title")) === nothing.serial, norm(await page.textContent("#pc-title")));
     const facts = norm(await page.textContent("#pc-facts"));
     check("no model: the empty facts show —, no 'null' or 'undefined' on screen", !/null|undefined/.test(await page.textContent("#piece-page")) && /Reference—/.test(facts) && /Price—/.test(facts), facts);
     check("no model: no script errors", errors.length === 0, errors.join(" | "));
@@ -671,7 +695,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await ctx.close();
   });
 
-  // ------------------------------------------------------ the piece panel
+  // ------------------------------------------------------ the piece page
   const setCalls = () => mock.calls.filter((c) => c.action === "set_state");
   const pieceOf = (state, pred) => mock.pieces.find((p) => p.state === state && (!pred || pred(p)));
   const onPage1 = (p) => mock.expectList({}).rows.some((r) => r.piece_id === p.piece_id);
@@ -684,7 +708,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
   const stateIn = (page) => page.$eval("#piece-page .pc-state .tag", (n) => n.textContent.trim());
   const actionLabels = (page) => page.$$eval("#pc-actions button", (ns) => ns.map((n) => n.textContent.trim()));
 
-  await run("piece panel: layout, history, links", async () => {
+  await run("piece page: layout, history, links", async () => {
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const first = await page.$eval("#rows tr.prow", (n) => n.getAttribute("data-id"));
@@ -696,17 +720,17 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("page: full width of the screen (1024 less the margins)", w[0] === w[1] - 48, String(w));
     check("page: the title is Brand · Model", norm(await page.textContent("#pc-title")) === fp.brand + " · " + fp.model_name, norm(await page.textContent("#pc-title")));
     check("page: the title is the page's h1, Palatino, not bold", await page.$eval("#pc-title", (n) => n.tagName === "H1" && /Palatino/.test(getComputedStyle(n).fontFamily) && Number(getComputedStyle(n).fontWeight) < 600));
-    check("panel: state tag and since date", await stateIn(page) === WORDS[fp.state] &&
+    check("page: state tag and since date", await stateIn(page) === WORDS[fp.state] &&
       /^since \d{1,2} [A-Z][a-z]{2} 2026$/.test(norm(await page.textContent("#piece-page .pc-state .since"))), norm(await page.textContent("#piece-page .pc-state")));
     const facts = norm(await page.textContent("#pc-facts"));
-    check("panel: facts have serial, barcode, reference and price", facts.includes(fp.serial) && facts.includes(fp.barcode) &&
+    check("page: facts have serial, barcode, reference and price", facts.includes(fp.serial) && facts.includes(fp.barcode) &&
       facts.includes(fp.article) && facts.includes(money(fp.price_uzs) + " so'm"), facts);
-    check("panel: facts have collection, category word, metal, stones, first seen", /Collection\s*\S/.test(facts) && /Category\s*(Ring|Watch|Necklace|Earrings|Bracelet|Strap|Clasp|Bracelet element|Cufflinks)/.test(facts) &&
+    check("page: facts have collection, category word, metal, stones, first seen", /Collection\s*\S/.test(facts) && /Category\s*(Ring|Watch|Necklace|Earrings|Bracelet|Strap|Clasp|Bracelet element|Cufflinks)/.test(facts) &&
       /Metal\s*White gold/.test(facts) && /Stones/.test(facts) && /First seen\s*\d{1,2} [A-Z][a-z]{2} 2026/.test(facts), facts);
     // unpriced piece shows a dash
     const un = pieceOf("in_stock", (p) => p.price_uzs === null);
     await openId(page, un.piece_id);
-    check("panel: an unpriced piece shows — for the price", /Price\s*—/.test(norm(await page.textContent("#pc-facts"))));
+    check("page: an unpriced piece shows — for the price", /Price\s*—/.test(norm(await page.textContent("#pc-facts"))));
     // a sold piece: history newest first, ticket links, sales
     const sp = pieceOf("sold");
     await openId(page, sp.piece_id);
@@ -751,12 +775,12 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click("#piece-back");
     await page.waitForFunction((i) => S.pc && S.pc.id === i && S.pc.d, prev);
     check("page: Back goes back one step (here the piece opened before)", await page.evaluate((i) => location.hash === "#/piece/" + i, prev));
-    check("panel: no request leaves for anything but stock-api", foreign.length === 0, foreign.join(" "));
-    check("panel: no script errors", errors.length === 0, errors.join(" | "));
+    check("page: no request leaves for anything but stock-api", foreign.length === 0, foreign.join(" "));
+    check("page: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 
-  await run("piece panel: Colibri format, origin and cost", async () => {
+  await run("piece page: Colibri format, origin and cost", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const full = mock.pieces[0], part = mock.pieces[1], bare = mock.pieces[2];
@@ -1047,7 +1071,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await login(page, "demo");
     await page.waitForSelector("#imp-template");
     check("lock: the next person finds no file, no preview and no Load", !(await page.$("#imp-rows")) && !(await page.$("#imp-apply")) && !(await page.$("#imp-file-name")));
-    // the piece panel shows what the file said about the item
+    // the piece page shows what the file said about the item
     await openId(page, mock.pieces[0].piece_id);
     await page.click("#pc-tab-origin");
     await page.waitForSelector("#pc-details .pc-fact");
@@ -1068,7 +1092,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await t.ctx.close();
   });
 
-  await run("piece panel: rights and hold block", async () => {
+  await run("piece page: rights and hold block", async () => {
     // view only: no buttons
     let t = await setup(browser, { width: 1024, height: 768 }, { pass: "look" });
     await settled(t.page);
@@ -1107,7 +1131,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await t.ctx.close();
   });
 
-  await run("piece panel: state changes", async () => {
+  await run("piece page: state changes", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const piece = mock.pieces.filter((p) => p.state === "in_stock" && onPage1(p))[0];
@@ -1123,7 +1147,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       !(await page.$(CF)) && setCalls().length === n0);
     check("book out: the note field is marked invalid", await page.$eval("#pf-note", (n) => n.getAttribute("aria-invalid")) === "true");
     await page.click("#pf-cancel");
-    check("form: Cancel closes the form, the panel stays", !(await page.$("#pc-form")) && !!(await page.$("#piece-page")));
+    check("form: Cancel closes the form, the page stays", !(await page.$("#pc-form")) && !!(await page.$("#piece-page")));
     // Damaged: empty note refused
     await page.click('#pc-actions button[data-act="damaged"]');
     await page.click("#pf-submit");
@@ -1149,7 +1173,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.waitForFunction(() => !document.querySelector("#pc-form") && /Reserved/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
     const sc = setCalls().pop();
     check("reserve: set_state carries state, client and until", sc.state === "reserved" && sc.client_id === "DLD-9001" && sc.until === "2026-12-24" && sc.piece_id === piece.piece_id, JSON.stringify(sc));
-    check("reserve: the panel redraws from the answer (client name, until)", /Zz Соколова Мария Андреевна/.test(norm(await page.textContent("#pc-hold"))) &&
+    check("reserve: the page redraws from the answer (client name, until)", /Zz Соколова Мария Андреевна/.test(norm(await page.textContent("#pc-hold"))) &&
       /24 Dec 2026/.test(norm(await page.textContent("#pc-hold"))) && (await actionLabels(page)).join() === "Back in stock");
     check("reserve: the history gained a Reserved event with the actor", /In stock → Reserved/.test(norm(await page.textContent("#pc-history li"))) &&
       /Stock Manager/.test(norm(await page.textContent("#pc-history li"))));
@@ -1169,7 +1193,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("back in stock: confirm names the piece", /ZZ\.00\.\d+/.test(norm(await page.textContent(".kit-confirm .kit-dlg-title"))) && norm(await page.textContent(".kit-confirm .kit-dlg-title")).includes(piece.serial));
     await yes(page);
     await page.waitForFunction(() => /In stock/.test(document.querySelector("#piece-page .pc-state .tag").textContent) && !document.querySelector("#pc-form"));
-    check("back in stock: the panel is In stock again, the note went along", setCalls().pop().note === "Client declined" && (await actionLabels(page)).join() === "Reserve,Book out,Damaged");
+    check("back in stock: the page is In stock again, the note went along", setCalls().pop().note === "Client declined" && (await actionLabels(page)).join() === "Reserve,Book out,Damaged");
     // Book out with a note, no client, no date
     await page.click('#pc-actions button[data-act="booked_out"]');
     await page.fill("#pf-note", "Showing to Zz Invented Client Two");
@@ -1214,7 +1238,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await ctx.close();
   });
 
-  await run("piece panel: 403 on set_state", async () => {
+  await run("piece page: 403 on set_state", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const piece = pieceOf("in_stock");
@@ -1228,7 +1252,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await ctx.close();
   });
 
-  await run("piece panel: in flight", async () => {
+  await run("piece page: in flight", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const cardN = async (s) => { const n = await page.$(`#totals .tot[data-state="${s}"] .t-n`); return n ? Number((await n.textContent()).match(/\d+/)[0]) : 0; };
@@ -1322,7 +1346,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await ctx.close();
   });
 
-  await run("piece panel: voided sale reason", async () => {
+  await run("piece page: voided sale reason", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     await openId(page, mock.pieces[1].piece_id);
@@ -1335,7 +1359,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await ctx.close();
   });
 
-  await run("piece panel: lock", async () => {
+  await run("piece page: lock", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     await openId(page, pieceOf("in_stock").piece_id);
@@ -1377,7 +1401,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("lock: the set_state request was sent", setCalls().length === sent + 1);
     await page.evaluate(() => lockNow());
     await page.waitForTimeout(900);
-    check("lock: a late set_state answer draws nothing (no panel, no toast, no list)", !(await page.$(".panel-wrap")) && !(await page.$(CF)) &&
+    check("lock: a late set_state answer draws nothing (no page, no toast, no list)", !(await page.$(".panel-wrap")) && !(await page.$(CF)) &&
       !/Reserved/.test(await page.textContent("#toast")) && await page.evaluate(() => S.locked && S.list === null && S.pc === null && document.querySelector("#app").inert));
     delete mock.delay.set_state;
     check("lock: no script errors", errors.length === 0, errors.join(" | "));
@@ -1403,7 +1427,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await ctx.close();
   });
 
-  await run("piece panel: RU and widths", async () => {
+  await run("piece page: RU and widths", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     await chooseLang(page, "ru");
@@ -1434,12 +1458,12 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("RU: the empty-note refusal", /Напишите, у кого изделие и зачем\./.test(await page.textContent("#pf-err")));
     await page.evaluate(() => setLang("en"));
     await page.waitForFunction(() => document.documentElement.lang === "en");
-    check("lang: switching with the panel open redraws it in English", /Serial/.test(norm(await page.textContent("#pc-facts"))));
+    check("lang: switching with the page open redraws it in English", /Serial/.test(norm(await page.textContent("#pc-facts"))));
     check("RU: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
   for (const vp of [{ width: 768, height: 1024 }, { width: 500, height: 800 }]) {
-    await run("piece panel widths " + vp.width, async () => {
+    await run("piece page widths " + vp.width, async () => {
       const { ctx, page, errors } = await setup(browser, vp);
       await settled(page);
       await chooseLang(page, "ru");
@@ -1449,19 +1473,19 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       const w = await pageFits(page);
       check(`piece page ${vp.width}: the full width of the screen`, w.fits, JSON.stringify(w));
       const pageOk = () => noHScroll(page);
-      check(`piece panel ${vp.width}: no sideways scroll`, (await pageOk()) && await page.$eval("#piece-page", (n) => n.scrollWidth <= n.clientWidth + 1));
+      check(`piece page ${vp.width}: no sideways scroll`, (await pageOk()) && await page.$eval("#piece-page", (n) => n.scrollWidth <= n.clientWidth + 1));
       const long = pieceOf("in_stock", (p) => p.model_name === mock.LONG_NAME);
       if (long) {
         await openId(page, long.piece_id);
-        check(`piece panel ${vp.width}: the 60-character model name does not scroll sideways`, await page.$eval("#piece-page", (n) => n.scrollWidth <= n.clientWidth + 1));
+        check(`piece page ${vp.width}: the 60-character model name does not scroll sideways`, await page.$eval("#piece-page", (n) => n.scrollWidth <= n.clientWidth + 1));
       }
       await openId(page, pieceOf("in_stock").piece_id);
       await page.click('#pc-actions button[data-act="reserved"]');
       const small = await page.evaluate(() => [...document.querySelectorAll("#piece-page button, #piece-page input, #piece-page textarea")]
         .filter((n) => { const r = n.getBoundingClientRect(); return r.width && r.height < 43.5; }).map((n) => n.id || n.className));
-      check(`piece panel ${vp.width}: controls are 44 px targets`, small.length === 0, small.join());
-      check(`piece panel ${vp.width}: no sideways scroll with the form open`, (await pageOk()) && await page.$eval("#piece-page", (n) => n.scrollWidth <= n.clientWidth + 1));
-      check(`piece panel ${vp.width}: no script errors`, errors.length === 0, errors.join(" | "));
+      check(`piece page ${vp.width}: controls are 44 px targets`, small.length === 0, small.join());
+      check(`piece page ${vp.width}: no sideways scroll with the form open`, (await pageOk()) && await page.$eval("#piece-page", (n) => n.scrollWidth <= n.clientWidth + 1));
+      check(`piece page ${vp.width}: no script errors`, errors.length === 0, errors.join(" | "));
       await ctx.close();
     });
   }
@@ -2435,7 +2459,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const send = callsOf("train_send").pop();
     check("transfer: train_send with the piece, the store code and the note", send && send.piece_id === trainId(1) && send.to_store === "TRN-B" && send.note === "For the weekend event", JSON.stringify(send));
     const hold = norm(await page.textContent("#pc-hold"));
-    check("transfer: the panel shows from, to and the note", /From\s*Training store A/.test(hold) && /To\s*Training store B/.test(hold) && /For the weekend event/.test(hold), hold);
+    check("transfer: the page shows from, to and the note", /From\s*Training store A/.test(hold) && /To\s*Training store B/.test(hold) && /For the weekend event/.test(hold), hold);
     check("transfer: in transfer → Receive and Cancel transfer", (await actionLabels(page)).join("|") === "Receive|Cancel transfer", (await actionLabels(page)).join("|"));
     await back(page);
     await page.waitForFunction(() => !S.listBusy && [...document.querySelectorAll("#rows tr.prow")].some((r) => /→/.test(r.querySelector("td.store").textContent)));
@@ -2479,7 +2503,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click("#pf-submit");
     await confirmYes(page);
     await page.waitForFunction(() => document.querySelector("#pc-notice") && document.querySelector("#piece-page .pc-state .tag").textContent.trim() === "In stock");
-    check("receive refused: the notice says why and the panel shows the piece as it is", /not in transfer/.test(await page.textContent("#pc-notice")) && !(await page.$("#pc-form")));
+    check("receive refused: the notice says why and the page shows the piece as it is", /not in transfer/.test(await page.textContent("#pc-notice")) && !(await page.$("#pc-form")));
     // the ordinary changes go to the training actions
     await back(page);
     await openId(page, trainId(2));
@@ -2503,7 +2527,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.$eval("#train-reset", (b) => b.click());
     await yes(page);
     await page.waitForFunction(() => !document.querySelector("#piece-page") && !S.listBusy && document.querySelectorAll('#totals .tot').length === 1);
-    check("reset: train_reset, panel closed, twelve pieces in stock again", callsOf("train_reset").length === 1 && norm(await page.textContent("#totals")).includes("12 pieces")
+    check("reset: train_reset, page closed, twelve pieces in stock again", callsOf("train_reset").length === 1 && norm(await page.textContent("#totals")).includes("12 pieces")
       && mock.trainPieces.every((x) => x.state === "in_stock"));
     check("training actions: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -2573,7 +2597,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       await page.waitForFunction(() => !S.training && S.list && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 50);
       await page.waitForTimeout(700);
       check("training stale: a late training answer is not drawn over real stock", (await rowCount(page)) === 50 && !(await colText(page, 0)).some((t) => /^TRN-/.test(t)));
-      // and a piece panel opened in training closes with the switch
+      // and a piece page opened in training closes with the switch
       delete mock.delay.train_list;
       await trainOn(page);
       await openId(page, trainId(4));
@@ -2776,7 +2800,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
   });
 
   // ------------------------------------------- Arrived: a piece in transit is in the boutique
-  await run("piece panel: Arrived", async () => {
+  await run("piece page: Arrived", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const transit = mock.pieces.filter((q) => q.state === "in_transit");
@@ -2809,12 +2833,12 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await yes(page);
     await page.waitForFunction(() => !document.querySelector("#pc-form") && /In stock/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
     const a1 = arriveCalls().pop();
-    check("arrived: sent with the piece and no serial; the panel is redrawn as in stock", a1 && a1.piece_id === tq.piece_id && !("serial" in a1) && !(await page.$("#pc-arrive"))
+    check("arrived: sent with the piece and no serial; the page is redrawn as in stock", a1 && a1.piece_id === tq.piece_id && !("serial" in a1) && !(await page.$("#pc-arrive"))
       && (await actionLabels(page)).join() === "Reserve,Book out,Damaged", JSON.stringify(a1));
     check("arrived: its history starts with the arrival", /Arrived/.test(await page.textContent("#pc-history li:first-child")));
     // a piece without its serial: the form asks for it, refuses an empty one, says when it is taken
     await openId(page, tp.piece_id);
-    check("panel: the temporary number is shown as no serial yet", /No serial yet/.test(await page.textContent("#pc-facts")));
+    check("page: the temporary number is shown as no serial yet", /No serial yet/.test(await page.textContent("#pc-facts")));
     await page.click('#pc-arrive button[data-act="arrive"]');
     await page.waitForSelector("#pf-serial");
     const n0 = arriveCalls().length;
@@ -2862,7 +2886,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
   });
 
   // ------------------------------------------- Editor mode: status by hand and field corrections
-  await run("piece panel: Editor mode", async () => {
+  await run("piece page: Editor mode", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const editCalls = (a) => mock.calls.filter((c) => c.action === a);
@@ -2890,7 +2914,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await yes(page);
     await page.waitForFunction(() => /Damaged/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
     const c1 = editCalls("edit_state").pop();
-    check("editor status: edit_state sent with the state and the note, the panel redrawn from the answer", c1.piece_id === tp.piece_id && c1.state === "damaged" && c1.note === "Counted by hand" && !("client_id" in c1) && tp.state === "damaged"
+    check("editor status: edit_state sent with the state and the note, the page redrawn from the answer", c1.piece_id === tp.piece_id && c1.state === "damaged" && c1.note === "Counted by hand" && !("client_id" in c1) && tp.state === "damaged"
       && /Counted by hand/.test(await page.textContent("#pc-history li:first-child")) && !!(await page.$("#pc-editor-band")), JSON.stringify(c1));
     check("editor status: the new status is not offered again, the old one is", (await page.$$eval("#pe-state option", (ns) => ns.map((n) => n.value))).includes("in_stock") && !(await page.$$eval("#pe-state option", (ns) => ns.map((n) => n.value))).includes("damaged"));
     await page.selectOption("#pe-state", "reserved");
@@ -2982,7 +3006,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click("#pe-fields-submit");
     await page.waitForFunction(() => /ZZ-EDT-NONE|ZZ-[A-Z]{2}-/.test(document.querySelector("#pc-facts").textContent) && !document.querySelector("#pe-design"));
     const c5 = editCalls("edit_piece").pop();
-    check("editor design: model_id and variant_id are sent together, and the sheet is redrawn", c5.fields.model_id === single && c5.fields.variant_id === "ZV-WG" && Object.keys(c5.fields).length === 2 && other.model_id === single && other.variant_id === "ZV-WG", JSON.stringify(c5));
+    check("editor design: model_id and variant_id are sent together, and the page is redrawn", c5.fields.model_id === single && c5.fields.variant_id === "ZV-WG" && Object.keys(c5.fields).length === 2 && other.model_id === single && other.variant_id === "ZV-WG", JSON.stringify(c5));
     check("history: the design and colour changes show the article and the colour code, not ids", /Design: ZZ-[A-Z]{2}-\d+ → ZZ-[A-Z]{2}-\d+/.test(await page.textContent("#pc-history")) && /Colour: [A-Z]{2} → [A-Z]{2}/.test(await page.textContent("#pc-history")) && !/ZV-|ZM-/.test(await page.textContent("#pc-history")), await page.textContent("#pc-history"));
     // a piece that is sold: three inputs, no Status block
     const sold = pieceOf("sold");
@@ -3030,7 +3054,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await tr2.ctx.close();
   });
 
-  await run("piece panel: Editor mode, arrival document", async () => {
+  await run("piece page: Editor mode, arrival document", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const editCalls = (a) => mock.calls.filter((c) => c.action === a);
@@ -3056,7 +3080,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await ctx.close();
   });
 
-  await run("piece panel: Editor mode, current values", async () => {
+  await run("piece page: Editor mode, current values", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const editCalls = (a) => mock.calls.filter((c) => c.action === a);
@@ -3079,7 +3103,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await ctx.close();
   });
 
-  await run("piece panel: Editor mode, one request at a time", async () => {
+  await run("piece page: Editor mode, one request at a time", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const editCalls = (a) => mock.calls.filter((c) => c.action === a);
@@ -3121,7 +3145,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
   });
 
   // ------------------------------------------- Editor mode: photos of the design colour
-  await run("piece panel: Editor mode, photos", async () => {
+  await run("piece page: Editor mode, photos", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const calls = (a) => mock.calls.filter((c) => c.action === a);
@@ -3232,9 +3256,9 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.waitForFunction((i) => document.querySelector("#pc-photos li").getAttribute("data-photo") === String(i), third);
     check("photos: Make main sends photo_main and redraws from the answer", calls("photo_main").pop().photo_id === third && calls("photo_main").pop().piece_id === sp.piece_id
       && norm(await page.textContent("#pc-photos li:nth-child(1) .ph-tag")) === "Main" && (await ids()).join() === [third, own[0].id, own[1].id, all[0].id].join(), (await ids()).join());
-    // the new line is in the sheet's History without reopening it
+    // the new line is in the page's History without reopening it
     await page.waitForFunction(() => /Main photo changed/.test((document.querySelector("#pc-history") || {}).textContent || ""));
-    check("photos: Make main puts 'Main photo changed' into History without reopening the sheet", (await page.$$eval("#pc-history li.pc-change", (ns) => ns.filter((n) => /Main photo changed/.test(n.textContent)).length)) === 1);
+    check("photos: Make main puts 'Main photo changed' into History without reopening the page", (await page.$$eval("#pc-history li.pc-change", (ns) => ns.filter((n) => /Main photo changed/.test(n.textContent)).length)) === 1);
     const mainIds = () => page.$$eval("#pc-photos li", (ns) => ns.filter((n) => [...n.querySelectorAll(".ph-tag")].some((t) => t.textContent.trim() === "Main")).map((n) => Number(n.getAttribute("data-photo"))));
     const offers = () => page.$$eval("#pc-photos [data-photo-main]", (ns) => ns.map((n) => Number(n.getAttribute("data-photo-main"))));
     check("photos: the Main tag is on the photo whose thumb is main_thumb, and only there", (await mainIds()).join() === String(third) && mock.mainOf(sp.model_id) === own[2].path_thumb);
@@ -3265,7 +3289,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.waitForFunction(() => document.querySelectorAll("#pc-photos li").length === 3);
     check("photos: Remove photo sends photo_remove and redraws from the answer", calls("photo_remove").pop().photo_id === own[0].id && !(await ids()).includes(own[0].id) && !(await page.$(CF)));
     await page.waitForFunction(() => /Photo removed/.test((document.querySelector("#pc-history") || {}).textContent || ""));
-    check("photos: Remove photo puts 'Photo removed' into History without reopening the sheet", (await page.$$eval("#pc-history li.pc-change", (ns) => ns.filter((n) => /Photo removed/.test(n.textContent)).length)) === 1);
+    check("photos: Remove photo puts 'Photo removed' into History without reopening the page", (await page.$$eval("#pc-history li.pc-change", (ns) => ns.filter((n) => /Photo removed/.test(n.textContent)).length)) === 1);
     check("photos: removing a photo that is not main keeps the main", (await mainIds()).join() === String(all[0].id));
     // the viewer's copy follows a photo change: after saving a field (the Editor block starts afresh from that copy)
     // the photos are the ones the last answer gave, not an older list, and nothing is asked again
@@ -3292,7 +3316,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("photos: adding a file shrinks it and sends photo_add with both pictures", await page.evaluate(() => window.__shrunk) === 1 && add.piece_id === sp.piece_id && add.full_b64 === WEBP && add.thumb_b64 === WEBP && add.width === 1200 && add.height === 800
       && (await ids()).length === 4, JSON.stringify(Object.keys(add)));
     await page.waitForFunction(() => /Photo added/.test((document.querySelector("#pc-history") || {}).textContent || ""));
-    check("photos: adding a photo puts 'Photo added' into History without reopening the sheet", (await page.$$eval("#pc-history li.pc-change", (ns) => ns.filter((n) => /Photo added/.test(n.textContent)).length)) === 1);
+    check("photos: adding a photo puts 'Photo added' into History without reopening the page", (await page.$$eval("#pc-history li.pc-change", (ns) => ns.filter((n) => /Photo added/.test(n.textContent)).length)) === 1);
     check("photos: the file input is reset so the same file can be chosen again", await page.$eval("#pc-photo-add", (n) => n.value === "" && !n.disabled));
     await page.setInputFiles("#pc-photo-add", png("ZZ-shot.png", 5000));
     await page.waitForFunction(() => document.querySelectorAll("#pc-photos li").length === 5);
@@ -3356,7 +3380,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     mock.setMain(sp.model_id, "ZZ/" + sp.model_id + "/OTHER/m-99-400.webp");
     await openId(page, sp.piece_id);
     await page.waitForSelector("#pc-photos li img");
-    check("photos: a main of another colour is not on the sheet: no Main tag, Make main on every photo", (await mainIds()).length === 0
+    check("photos: a main of another colour is not on the page: no Main tag, Make main on every photo", (await mainIds()).length === 0
       && (await offers()).length === (await ids()).length && (await ids()).length > 0, (await offers()).join());
     mock.setMain(sp.model_id, keep);
     await toList(page);
@@ -3376,7 +3400,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await openId(page, nd.piece_id);
     check("photos: a piece without a design says so and offers no controls", /This piece has no design in the Catalogue\./.test(await page.textContent("#pc-photos")) && !(await page.$("#pc-photo-add")) && calls("photos").length === n1);
     nd.model_id = model0;
-    // a late answer for a sheet no longer open is dropped: the same piece is opened again and shows the newer list
+    // a late answer for a page no longer open is dropped: the same piece is opened again and shows the newer list
     await toList(page);
     const a = sp, b = mock.pieces.find((p) => p.state === "in_stock" && p.model_id && p.variant_id && p.model_id !== sp.model_id);
     mock.delay.photos = 1500;
@@ -3388,14 +3412,14 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await toList(page);
     await openId(page, a.piece_id);
     await page.waitForFunction((n) => document.querySelectorAll("#pc-photos li").length === n + 1, nOld);
-    // someone is typing in the reopened sheet when the late answer comes: nothing is redrawn under them
+    // someone is typing in the reopened page when the late answer comes: nothing is redrawn under them
     await page.focus("#pe-size");
     await page.keyboard.type("Z");
     const late0 = calls("photos").length;
     await page.waitForTimeout(1600);
-    check("photos: a late answer for a sheet no longer open does not change what the reopened sheet shows", (await ids()).length === nOld + 1
+    check("photos: a late answer for a page no longer open does not change what the reopened page shows", (await ids()).length === nOld + 1
       && calls("photos").length === late0, (await ids()).join());
-    check("photos: … and does not redraw the reopened sheet (the field being typed in keeps the focus)",
+    check("photos: … and does not redraw the reopened page (the field being typed in keeps the focus)",
       await page.evaluate(() => document.activeElement && document.activeElement.id === "pe-size"), await page.evaluate(() => document.activeElement && (document.activeElement.id || document.activeElement.tagName)));
     // a design without photos says so (the size typed above is not saved: Back asks, answered Leave)
     await page.click("#piece-back"); await yes(page); await page.waitForFunction((i) => location.hash !== "#/piece/" + i, a.piece_id);
@@ -3416,8 +3440,8 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await ctx.close();
   });
 
-  // ------------------------------------------- the design's photo for every viewer: list thumbnail, sheet strip
-  await run("photos for every viewer: list and piece sheet", async () => {
+  // ------------------------------------------- the design's photo for every viewer: list thumbnail, piece page strip
+  await run("photos for every viewer: list and piece page", async () => {
     const { ctx, page, errors, foreign, pics } = await setup(browser, { width: 1024, height: 768 }, { pass: "look" });
     await settled(page);
     const calls = (a) => mock.calls.filter((c) => c.action === a);
@@ -3452,7 +3476,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("list: the serial cell still reads only the serial", (await colText(page, 0)).every((t, i) => t === (page1[i].serial_pending ? "No serial yet" : page1[i].serial)), (await colText(page, 0)).slice(0, 3).join());
     check("list: no photo request is made for the list", calls("photos").length === 0);
 
-    // the piece sheet, for a login that only sees Stock
+    // the piece page, for a login that only sees Stock
     await openId(page, pA.piece_id);
     await page.waitForSelector("#pc-view-photos a.phv-main img");
     const strip = () => page.$$eval("#pc-view-photos a", (ns) => ns.map((n) => ({ href: n.getAttribute("href"), target: n.getAttribute("target"), rel: n.getAttribute("rel"),
@@ -3460,57 +3484,57 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       w: Math.round(n.querySelector("img").getBoundingClientRect().width), label: n.getAttribute("aria-label") })));
     const allA = mock.photos.filter((x) => x.model_id === pA.model_id && x.variant_id === null);
     let st = await strip();
-    check("sheet: a viewer without Editor mode sees the photos, asked once with the existing photos action", calls("photos").length === 1 && calls("photos")[0].piece_id === pA.piece_id && !(await page.$("#pc-editor-switch")));
-    check("sheet: the colour's photos, then the design's without a colour, the main one first",
+    check("page: a viewer without Editor mode sees the photos, asked once with the existing photos action", calls("photos").length === 1 && calls("photos")[0].piece_id === pA.piece_id && !(await page.$("#pc-editor-switch")));
+    check("page: the colour's photos, then the design's without a colour, the main one first",
       st.map((x) => x.src).join() === ownA.concat(allA).map((x) => mock.PHOTO_BASE + x.path_thumb).join() && st[0].main && st.slice(1).every((x) => !x.main), JSON.stringify(st.map((x) => x.src)));
-    check("sheet: a tap opens the full picture in a new tab", st.every((x, i) => x.href === mock.PHOTO_BASE + ownA.concat(allA)[i].path_full && x.target === "_blank" && /noopener/.test(x.rel || "")), JSON.stringify(st));
+    check("page: a tap opens the full picture in a new tab", st.every((x, i) => x.href === mock.PHOTO_BASE + ownA.concat(allA)[i].path_full && x.target === "_blank" && /noopener/.test(x.rel || "")), JSON.stringify(st));
     // a file missing from the bucket: a grey tile in its place (checked on the last photo, after the strip was read)
     await page.$eval("#pc-view-photos a:last-of-type img", (im) => im.dispatchEvent(new Event("error")));
-    check("sheet: a photo that does not load gives way to a grey tile", await page.$eval("#pc-view-photos a:last-of-type", (a) => !a.querySelector("img") && !!a.querySelector("span.thumb.none")));
-    check("sheet: the main photo is larger than the others", st.length > 1 && st.slice(1).every((x) => st[0].w > x.w * 1.5), st.map((x) => x.w).join());
-    check("sheet: pictures are lazy with an empty alt, and each link says what it opens", st.every((x) => x.lazy === "lazy" && x.alt === "" && x.label === "Open the full photo"));
-    check("sheet: the strip is on the overview, above the facts", await page.evaluate(() => { const v = document.querySelector("#pc-view-photos"), f = document.querySelector("#pc-facts");
+    check("page: a photo that does not load gives way to a grey tile", await page.$eval("#pc-view-photos a:last-of-type", (a) => !a.querySelector("img") && !!a.querySelector("span.thumb.none")));
+    check("page: the main photo is larger than the others", st.length > 1 && st.slice(1).every((x) => st[0].w > x.w * 1.5), st.map((x) => x.w).join());
+    check("page: pictures are lazy with an empty alt, and each link says what it opens", st.every((x) => x.lazy === "lazy" && x.alt === "" && x.label === "Open the full photo"));
+    check("page: the strip is on the overview, above the facts", await page.evaluate(() => { const v = document.querySelector("#pc-view-photos"), f = document.querySelector("#pc-facts");
       return !!(v && f && (v.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING)); }));
     await page.evaluate(() => renderPiece());
-    check("sheet: a redraw does not ask again", calls("photos").length === 1 && (await strip()).length === ownA.length + allA.length);
-    check("sheet: the pictures come from photo_base, nothing else leaves", pics.length > 0 && foreign.length === 0, foreign.join(" "));
+    check("page: a redraw does not ask again", calls("photos").length === 1 && (await strip()).length === ownA.length + allA.length);
+    check("page: the pictures come from photo_base, nothing else leaves", pics.length > 0 && foreign.length === 0, foreign.join(" "));
     // the main photo may be any of them: the design's main thumb goes first
     await toList(page);
     mock.setMain(pA.model_id, ownA[1].path_thumb);
     await openId(page, pA.piece_id);
     await page.waitForFunction((n) => document.querySelectorAll("#pc-view-photos a").length === n, ownA.length + allA.length);
     st = await strip();
-    check("sheet: the photo whose thumb is main_thumb is shown first, the others keep their order",
+    check("page: the photo whose thumb is main_thumb is shown first, the others keep their order",
       st[0].main && st[0].src === mock.PHOTO_BASE + ownA[1].path_thumb && st.slice(1).map((x) => x.src).join() === [ownA[0]].concat(ownA.slice(2), allA).map((x) => mock.PHOTO_BASE + x.path_thumb).join(), JSON.stringify(st.map((x) => x.src)));
     await toList(page);
     // no photo of the colour but a main photo of the design: that one, without a link to a full picture
     const n0 = calls("photos").length;
     await openId(page, pB.piece_id);
     await page.waitForSelector("#pc-view-photos img");
-    check("sheet: a colour with no photo shows the design's main photo", calls("photos").length === n0 + 1
+    check("page: a colour with no photo shows the design's main photo", calls("photos").length === n0 + 1
       && (await page.$eval("#pc-view-photos img", (n) => n.getAttribute("src"))) === mock.PHOTO_BASE + "ZZ/" + pB.model_id + "/main-400.webp");
     await toList(page);
     // nothing at all: the placeholder
     await openId(page, pC.piece_id);
     await page.waitForSelector("#pc-view-photos .thumb.none");
-    check("sheet: a piece with no photo shows the placeholder, no picture", !(await page.$("#pc-view-photos img")) && /No photo/.test(await page.textContent("#pc-view-photos")));
+    check("page: a piece with no photo shows the placeholder, no picture", !(await page.$("#pc-view-photos img")) && /No photo/.test(await page.textContent("#pc-view-photos")));
     await toList(page);
     // a piece with no design colour: the placeholder, nothing asked
     const noDesign = page1.find((p) => !p.variant_id);
     const n1 = calls("photos").length;
     await openId(page, noDesign.piece_id);
     await page.waitForSelector("#pc-view-photos .thumb.none");
-    check("sheet: a piece with no design colour shows the placeholder and asks nothing", calls("photos").length === n1);
+    check("page: a piece with no design colour shows the placeholder and asks nothing", calls("photos").length === n1);
     await toList(page);
     // Russian
     await page.evaluate(() => setLang("ru"));
     await openId(page, pA.piece_id);
     await page.waitForSelector("#pc-view-photos a.phv-main");
-    check("sheet RU: the link says Открыть фото целиком", (await page.$eval("#pc-view-photos a", (n) => n.getAttribute("aria-label"))) === "Открыть фото целиком");
+    check("page RU: the link says Открыть фото целиком", (await page.$eval("#pc-view-photos a", (n) => n.getAttribute("aria-label"))) === "Открыть фото целиком");
     await toList(page);
     await openId(page, pC.piece_id);
     await page.waitForSelector("#pc-view-photos .thumb.none");
-    check("sheet RU: the placeholder says Нет фото", /Нет фото/.test(await page.textContent("#pc-view-photos")));
+    check("page RU: the placeholder says Нет фото", /Нет фото/.test(await page.textContent("#pc-view-photos")));
     await toList(page);
     await page.evaluate(() => setLang("en"));
     check("photos for every viewer: the new strings have their Russian pairs", await page.evaluate(() => ["Open the full photo", "No photo"].every((w) => w in RU)));
@@ -3549,12 +3573,12 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const tid = await page.$eval("#rows tr.prow", (n) => n.getAttribute("data-id"));
     await openId(page, tid);
     await page.waitForTimeout(300);
-    check("training: the sheet shows no photos and asks for none", !(await page.$("#pc-view-photos")) && !(await page.$("#pc-photos")) && calls("photos").length === n0);
+    check("training: the page shows no photos and asks for none", !(await page.$("#pc-view-photos")) && !(await page.$("#pc-photos")) && calls("photos").length === n0);
     check("photos in Editor mode and training: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 
-  await run("piece panel: Editor mode, options and dates", async () => {
+  await run("piece page: Editor mode, options and dates", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const editCalls = (a) => mock.calls.filter((c) => c.action === a);
@@ -3598,7 +3622,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await ctx.close();
   });
 
-  await run("piece panel: Editor mode, review fixes", async () => {
+  await run("piece page: Editor mode, review fixes", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const editCalls = (a) => mock.calls.filter((c) => c.action === a);
@@ -3631,7 +3655,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await yes(page);
     await page.waitForFunction(() => /Reserved/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
     check("editor review: a real until date is sent after the refusal", editCalls("edit_state").pop().until === "2026-12-24" && tp.state === "reserved");
-    // a 409 of edit_state: the piece is asked again (the stale sheet is replaced) and the refusal stays in its block
+    // a 409 of edit_state: the piece is asked again (the stale page is replaced) and the refusal stays in its block
     tp.state = "damaged";
     await page.selectOption("#pe-state", "damaged");
     await page.fill("#pe-note", "Chipped");
@@ -4076,6 +4100,21 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await yes(page);
     await page.waitForSelector("#imp-done");
     check("load: once confirmed the rows are sent with apply, once", applies().length === 1 && applies()[0].rows.length === 3);
+    // the browser's Back to the list while the question is open: a yes afterwards loads nothing
+    await page.setInputFiles("#imp-file", FX("upload_ok.xlsx"));
+    await page.waitForSelector("#imp-apply");
+    await page.click("#imp-apply");
+    await page.waitForSelector(CF);
+    await page.goBack();
+    await page.waitForFunction(() => location.hash !== "#/import" && !document.querySelector("#screen-import"));
+    if (await page.$(CF)) await yes(page);
+    await page.waitForTimeout(200);
+    check("load: a yes after the browser's Back left Import loads nothing", applies().length === 1 && !(await page.$(CF)), applies().length);
+    await page.click("#tab-import");
+    await page.waitForSelector("#screen-import");
+    // the button and the question count the same rows (one helper)
+    const cnt = await page.evaluate(() => [importToLoad({ update: 2, pending: 1 }), importToLoad({ update: 1, pending: 0, create: 2, to_order: 3, off_order: 4 })].join());
+    check("load: importToLoad counts update, pending, new, to order and off order", cnt === "3,10", cnt);
     // the rows from a full summary: order, labels, zeros left out
     const all = await page.evaluate(() => importConfirmRows({ create: 2, arrived: 1, repriced: 3, new_designs: 1, new_colours: 2, new_brands: 1, to_order: 4, off_order: 0, pending: 0, update: 5, same: 7, error: 0 }).map((r) => r.label + "=" + r.becomes).join("|"));
     check("load: Will update first, then the other counts in order, those at 0, No change, arrivals and price changes left out", all === "Will update=5|New pieces=2|New designs=1|New colours=2|New brands=1|Marked to order=4", all);
@@ -4157,6 +4196,21 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     if (await page.$(CF)) await yes(page);
     await page.waitForTimeout(150);
     check("make main: a yes after the editor started again sends nothing", mains().length === n0);
+    // the browser's Back while a question is open: the page goes, and a yes afterwards sends nothing
+    const removes = () => mock.calls.filter((c) => c.action === "photo_remove");
+    for (const [what, sel, sent] of [["Make main", "data-photo-main", mains], ["Remove photo", "data-photo-remove", removes]]) {
+      await toList(page);
+      await openId(page, sp.piece_id);
+      await page.waitForSelector("#pc-photos li img");
+      const pid = (await ids())[1], before = sent().length;
+      await page.click(`#pc-photos [${sel}="${pid}"]`);
+      await page.waitForSelector(CF);
+      await page.goBack();
+      await page.waitForFunction(() => !S.pc && location.hash === "#/pieces");
+      if (await page.$(CF)) await yes(page);
+      await page.waitForTimeout(150);
+      check("make main: " + what + " confirmed after the browser's Back left the page sends nothing", sent().length === before && !(await page.$(CF)), sent().length - before);
+    }
     await toList(page);
     // Russian
     await openId(page, sp.piece_id);
@@ -4204,6 +4258,23 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await ctx.close();
   });
 
+  // the 390 px screenshot of the Make main question, in Russian
+  if (SHOTS) await run("confirms: screenshot make main 390", async () => {
+    const { ctx, page } = await setup(browser, { width: 390, height: 844 }, { touch: true, dsf: 2 });
+    await settled(page);
+    const seed = mock.photos[0];
+    const sp = mock.pieces.find((p) => p.model_id === seed.model_id && p.variant_id === seed.variant_id && p.state === "in_stock");
+    await page.evaluate(() => setLang("ru"));
+    await openId(page, sp.piece_id);
+    await page.click("#pc-editor-switch");
+    await page.waitForSelector("#pc-photos li img");
+    const ids = await page.$$eval("#pc-photos [data-photo-main]", (ns) => ns.map((n) => n.getAttribute("data-photo-main")));
+    await page.click(`#pc-photos [data-photo-main="${ids[ids.length - 1]}"]`);
+    await cfInfo(page); await page.waitForTimeout(400);
+    await shot(page, "make-main-390-ru");
+    await ctx.close();
+  });
+
   // The confirms are the kit's: the tool's own box is gone from the built page; the photo question's words in Russian.
   await run("confirms on the kit", async () => {
     check("kit confirm: the built page has no confirm box of its own", !BUILT.includes("confirm-dialog") && !BUILT.includes("function confirmBox") && BUILT.includes("function kitConfirm(") && !BUILT.includes("ph-ask"));
@@ -4245,7 +4316,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.selectOption("#pe-state", "");
     await page.fill("#pe-size", "Zz 1");
     await page.focus("#pe-size");
-    // the sheet's ways out, the Editor switch, and the bar's
+    // the page's ways out, the Editor switch, and the bar's
     for (const [name, how] of [["the page's Back", () => page.click("#piece-back")],
       ["Editor mode off", () => page.click("#pc-editor-switch")],
       ["another piece", () => page.evaluate((i) => { openPiece(i); }, other.piece_id)],
@@ -4258,7 +4329,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
       const q = await cfInfo(page);
       check("unsaved: " + name + " asks once, with the kit's question", kitQ(q) && (await confirms()) === 1, q);
       await no(page);
-      check("unsaved: Stay on " + name + " keeps the sheet, Editor mode, the text and the place", (await page.inputValue("#pe-size")) === "Zz 1" && !!(await page.$("#pc-editor-band"))
+      check("unsaved: Stay on " + name + " keeps the page, Editor mode, the text and the place", (await page.inputValue("#pe-size")) === "Zz 1" && !!(await page.$("#pc-editor-band"))
         && (await page.evaluate(() => S.pc && S.pc.id)) === tp.piece_id && (await hash()) === "#/piece/" + tp.piece_id && (await gates(page)).length === 0);
     }
     check("unsaved: Stay gives the focus back to the field", (await page.evaluate(() => document.activeElement && document.activeElement.id)) === "pe-size");
@@ -4272,7 +4343,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.fill("#pe-size", "Zz 1");
     await tap("#tab-review"); await cfInfo(page); await yes(page);
     await page.waitForFunction(() => location.hash === "#/review"); await page.waitForTimeout(100);
-    check("unsaved: Leave on a tab goes there, closes the sheet, sends nothing", !(await page.$("#piece-page")) && editCalls("edit_piece").length === 0 && (await unloadPrevented()) === false && (await confirms()) === 0);
+    check("unsaved: Leave on a tab goes there, closes the page, sends nothing", !(await page.$("#piece-page")) && editCalls("edit_piece").length === 0 && (await unloadPrevented()) === false && (await confirms()) === 0);
     // Leave on the page's Back
     await page.evaluate(() => { location.hash = "#/pieces"; }); await settled(page);
     await openId(page, tp.piece_id); await page.waitForSelector("#pe-size");    // Editor mode stays on while other pieces are opened
@@ -4344,6 +4415,9 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
   });
 
   await browser.close();
+  if (leaks.length) console.log("network: the local proxy refused " + leaks.length + " connection(s) (speculative preconnects): " + [...new Set(leaks)].join(", "));
+  check("network: every call to the API host was answered by the mock, none went to the network", unrouted.length === 0, unrouted.slice(0, 5).join(" | ") + " (" + unrouted.length + ")");
+  sink.close();
   console.log(results.join("\n"));
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
