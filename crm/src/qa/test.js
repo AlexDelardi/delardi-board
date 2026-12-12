@@ -214,9 +214,8 @@ async function unsavedSuite(browser, phone) {
   await page.focus("#fe-other");
   const at = await here();
   const ways = [
-    ["the card's Close", () => tap("#drawer .drawer-head .close")],
+    ["the page's Back", () => tap("#card-back")],
     ["Escape", async () => { await page.focus("#fe-other"); await page.keyboard.press("Escape"); }],
-    ["the card's scrim", () => tap("#scrim")],
     ["a card tab", () => tap('#drawer .card-tab[data-tab="overview"]')],
     ["another client", () => page.evaluate((id) => { openCard(id); }, ids[1])],
     ["the wordmark", () => tap("header.kit-head .kit-brand")],
@@ -244,12 +243,12 @@ async function unsavedSuite(browser, phone) {
   const afterStay = await here();
   check(P + "Stay on Back keeps the address, the history, the overlays and the text", same(afterStay, at) && (await page.inputValue("#fe-other")) === "Zz typed", { at, afterStay });
   check(P + "after Stay on Back it is still unsaved", (await unloadPrevented()) === true);
-  // a Back while another way out's question is open (Close): held, no second question; that question decides
-  await tap("#drawer .drawer-head .close");
+  // a Back while another way out's question is open (the page's Back button): held, no second question; that question decides
+  await tap("#card-back");
   await cfInfo(page);
   await page.goBack().catch(() => {});
   await page.waitForTimeout(150);
-  check(P + "a Back while Close is asked adds no question and does not move", (await confirms()) === 1 && (await here()).url === at.url);
+  check(P + "a Back while the page's Back is asked adds no question and does not move", (await confirms()) === 1 && (await here()).url === at.url);
   await no(page); await page.waitForTimeout(150);
   check(P + "Stay then keeps the address, the history and the text", same(await here(), at) && (await page.inputValue("#fe-other")) === "Zz typed", await here());
   await page.goBack().catch(() => {});
@@ -270,13 +269,13 @@ async function unsavedSuite(browser, phone) {
   check(P + "after a choice alone, Back asks once", kitQ(await cfInfo(page)));
   await no(page); await page.waitForTimeout(150);
   check(P + "Stay on Back after a choice keeps the address, the history and the choice", same(await here(), atG) && (await page.inputValue("#fe-other")) !== g0);
-  // Leave on the card's Close: the card closes, nothing is saved, nothing asks again
-  await tap("#drawer .drawer-head .close");
+  // Leave on the page's Back: the page closes, nothing is saved, nothing asks again
+  await tap("#card-back");
   await cfInfo(page); await yes(page);
   await page.waitForFunction(() => !S.cardId);
   await page.waitForTimeout(150);
   const closed = await here();
-  check(P + "Leave on Close closes the card and saves nothing", closed.depth === 0 && closed.ov === "" && !/#/.test(closed.url) && (await confirms()) === 0
+  check(P + "Leave on the page's Back goes to the list and saves nothing", closed.depth === 0 && closed.ov === "" && !/#/.test(closed.url) && (await confirms()) === 0
     && !calls.some((c) => c.action === "resolve_field") && (await unloadPrevented()) === false, closed);
   // Leave on another client: that client opens, the typing is gone
   await openCardOf(ids[0]); await editField("name"); await page.fill("#fe-other", "Zz typed");
@@ -321,14 +320,14 @@ async function unsavedSuite(browser, phone) {
   await page.click("#drawer form.editor button[type=submit]");
   await page.waitForSelector("#drawer .form-err");
   check(P + "after a failed save the field is still unsaved", (await unloadPrevented()) === true && (await page.inputValue("#fe-other")) === failed);
-  await tap("#drawer .drawer-head .close");
-  check(P + "after a failed save Close still asks", kitQ(await cfInfo(page)));
+  await tap("#card-back");
+  check(P + "after a failed save Back still asks", kitQ(await cfInfo(page)));
   await no(page);
   await page.click("#drawer form.editor button[type=submit]");
   await page.waitForFunction(() => !document.querySelector("#fe-other"));
   check(P + "after a save nothing is unsaved", (await unloadPrevented()) === false);
-  await tap("#drawer .drawer-head .close"); await page.waitForTimeout(150);
-  check(P + "after a save Close goes at once", (await confirms()) === 0 && !(await page.evaluate(() => S.cardId)));
+  await tap("#card-back"); await page.waitForTimeout(150);
+  check(P + "after a save Back goes at once", (await confirms()) === 0 && !(await page.evaluate(() => S.cardId)));
   await page.waitForFunction(() => !S.ov.length);
 
   // ---- the delete form's reason
@@ -438,18 +437,18 @@ async function unsavedMoreSuite(browser, size, touch) {
   await page.click(`#list-host [data-id="${ids[0]}"]`); await drawerIdle(page);
   const editField = async (f) => { await cardTab(page, "cleanup"); await page.click(`#drawer button[data-field="${f}"]`); await page.waitForSelector("#fe-other"); };
 
-  // ---- the open card's own row (iPad split view): nothing to ask, nothing lost
+  // ---- the iPad: the client is a page of its own, the list is not beside it (the split view went with the side sheet)
   if (touch) {
+    check(P + "no list beside the client's page", await page.evaluate(() => !document.body.classList.contains("split")
+      && !document.querySelector("#list-host").getClientRects().length && document.querySelector("#drawer").getBoundingClientRect().width === innerWidth));
+    // the same client asked again (its address set once more) with typing: nothing to ask, nothing lost
     await editField("name");
     await page.fill("#fe-other", "Zz typed"); await page.focus("#fe-other");
     const at = await here();
-    check(P + "the split view is on", await page.evaluate(() => document.body.classList.contains("split")));
-    await page.tap(`table.clients tr[data-id="${ids[0]}"]`);
-    await page.waitForTimeout(400);
-    const now = await here();
-    check(P + "a tap on the open card's own row asks nothing", (await confirms()) === 0);
-    check(P + "a tap on the open card's own row keeps the form, the text and the place", (await page.inputValue("#fe-other").catch(() => null)) === "Zz typed"
-      && same(now, at) && (await unloadPrevented()) === true && ((await edit()) || {}).field === "name", JSON.stringify({ at, now }));
+    await page.evaluate((id) => openCard(id), ids[0]);
+    await page.waitForTimeout(300);
+    check(P + "the open client asked again asks nothing and keeps the form, the text and the place", (await confirms()) === 0
+      && (await page.inputValue("#fe-other").catch(() => null)) === "Zz typed" && same(await here(), at) && ((await edit()) || {}).field === "name");
     if (await confirms()) await no(page);
     await page.evaluate(() => { S.edit = null; popOverlay("edit"); renderDrawer(); });
     await page.waitForFunction(() => S.ov.join() === "card");
@@ -508,6 +507,173 @@ async function unsavedMoreSuite(browser, size, touch) {
       } else check(P + "Leave on a typed address opens that card and drops the typing", false, "no question the second time");
     }
   }
+  check(P + "no console errors", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+}
+
+// The client's page (slice 3.4, 12 Dec 2026): the address #DLD-0003 / #PRS-343 opens the client as a page of its own,
+// full width on every size; Back (the page's and the browser's) goes to the list as it was left (filters, scroll), or to
+// the list when the page came from a link, a refresh or another tool; the unsaved question covers the note, the contact
+// log and the merge's note.
+async function pageSuite(browser) {
+  const P = "page: ";
+  const unloadPrevented = (page) => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+  const confirms = (page) => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
+  const asked = (page) => page.waitForSelector(CF, { timeout: 1500 }).then(() => cfInfo(page)).catch(() => null);
+  const shape = (page) => page.evaluate(() => {
+    const d = document.querySelector("#drawer"), back = document.querySelector("#card-back"), tabs = [...document.querySelectorAll("#drawer .card-tab")];
+    const r = d.getBoundingClientRect(), b = back ? back.getBoundingClientRect() : { width: 0, height: 0 };
+    const t = document.querySelector("#drawer-title"), cs = t ? getComputedStyle(t) : null;
+    return { open: d.classList.contains("open"), left: Math.round(r.left), width: Math.round(r.width), vw: innerWidth,
+      listShown: !!document.querySelector("#list-host") && document.querySelector("#list-host").getClientRects().length > 0,
+      back: [Math.round(b.width), Math.round(b.height)], tabs: tabs.map((n) => n.textContent.replace(/\d+/g, "").trim()),
+      tabH: Math.min(...tabs.map((n) => n.getBoundingClientRect().height)), serif: cs ? /Palatino/.test(cs.fontFamily) && Number(cs.fontWeight) < 600 : false,
+      radius: back ? getComputedStyle(back).borderRadius : "", shadow: back ? getComputedStyle(back).boxShadow : "", hscroll: document.documentElement.scrollWidth > innerWidth + 1 };
+  });
+
+  // ---- full width at 1280, 1024 (iPad, touch) and 390 (phone, Russian); a direct link (the other tools' form) opens it
+  for (const [w, h, touch, ru] of [[1280, 800, false, false], [1024, 768, true, false], [390, 844, true, true]]) {
+    const { ctx, page, errors } = await setup(browser, { width: w, height: h }, touch ? { touch: true } : {});
+    await settled(page);
+    if (ru) await page.evaluate(() => setLang("ru"));
+    await page.goto(PAGE_URL + "?season=off#DLD-0003");          // as ../crm/#DLD-0003 from the Registry, Inventory, Catalogue or Tasks
+    await drawerIdle(page);
+    const sh = await shape(page);
+    const tabsWant = ru ? ["Обзор", "Покупки", "Данные клиента", "История"] : ["Overview", "Purchases", "Details", "History"];
+    check(P + w + "px: a link to #DLD-0003 opens the client's page", sh.open && (await page.evaluate(() => S.cardId)) === "DLD-0003" && /#DLD-0003$/.test(page.url()), JSON.stringify(sh));
+    check(P + w + "px: the page takes the full width, the list is hidden", sh.left === 0 && sh.width === sh.vw && !sh.listShown && !sh.hscroll, JSON.stringify(sh));
+    check(P + w + "px: Back and the tabs are at least 44 px; the four tabs are there", sh.back[0] >= 44 && sh.back[1] >= 44 && sh.tabH >= 44
+      && JSON.stringify(sh.tabs) === JSON.stringify(tabsWant), JSON.stringify(sh));
+    check(P + w + "px: square, no shadow, serif title not bold", sh.radius === "0px" && sh.shadow === "none" && sh.serif, JSON.stringify(sh));
+    if (touch) {
+      const m = await measure(page, "#drawer");
+      check(P + w + "px: every control on the page is at least 44 px", m.small.length === 0, m.small.join(", "));
+    }
+    check(P + w + "px: the kit's bar stays above the page", await page.isVisible("header.kit-head .kit-burger"));
+    // Back from a page opened by a link: to the list
+    await page.click("#card-back");
+    await page.waitForFunction(() => !S.cardId);
+    await settled(page);
+    check(P + w + "px: Back from a linked page goes to the list", !/#/.test(page.url()) && (await page.isVisible("#list-host")) && (await page.evaluate(() => S.ov.length)) === 0, page.url());
+    check(P + w + "px: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+
+  const { ctx, page, calls, errors } = await setup(browser, { width: 1280, height: 600 });
+  await settled(page);
+  // ---- from the list: filters and scroll come back, by the page's Back and by the browser's
+  await setColumnFilter(page, "abc", ["A", "B"]);
+  await settled(page);
+  const before = await page.evaluate(() => ({ f: JSON.stringify(S.f), url: location.href, rows: document.querySelectorAll("#list-host tbody tr").length }));
+  const rowSel = "#list-host tbody tr:nth-last-child(2)";
+  await page.$eval(rowSel, (r) => r.scrollIntoView({ block: "center" }));
+  const y0 = await page.evaluate(() => Math.round(scrollY));
+  const rowId = await page.getAttribute(rowSel, "data-id");
+  await page.click(rowSel); await drawerIdle(page);
+  check(P + "a row opens the page at the client's address, at its top", page.url().endsWith("#" + rowId) && (await page.evaluate(() => scrollY)) === 0 && y0 > 0, String(y0));
+  await page.click("#card-back");
+  await page.waitForFunction(() => !S.cardId); await page.waitForTimeout(100);
+  const after = await page.evaluate(() => ({ f: JSON.stringify(S.f), url: location.href, rows: document.querySelectorAll("#list-host tbody tr").length, y: Math.round(scrollY),
+    focus: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : null }));
+  check(P + "Back returns to the list with its filters", after.f === before.f && after.url === before.url && after.rows === before.rows, JSON.stringify({ before, after }));
+  check(P + "Back returns to the list at its scroll, on the row it opened", Math.abs(after.y - y0) <= 2 && after.focus === rowId, JSON.stringify({ y0, after }));
+  await page.click(rowSel); await drawerIdle(page);
+  await page.goBack();
+  await page.waitForFunction(() => !S.cardId); await page.waitForTimeout(100);
+  check(P + "the browser's Back does the same", (await page.evaluate(() => Math.round(scrollY))) === after.y && (await page.evaluate(() => JSON.stringify(S.f))) === before.f && page.url() === before.url);
+  // ---- refresh: the same client
+  await page.click(rowSel); await drawerIdle(page);
+  await page.reload();
+  await page.waitForFunction(() => typeof S !== "undefined" && !S.locked);
+  await drawerIdle(page);
+  check(P + "a refresh opens the same client", (await page.evaluate(() => S.cardId)) === rowId && page.url().endsWith("#" + rowId));
+  await page.click("#card-back"); await page.waitForFunction(() => !S.cardId); await settled(page);
+  check(P + "Back after a refresh goes to the list", !/#/.test(page.url()) && (await page.isVisible("#list-host")));
+  // ---- a prospect's address, #PRS-…
+  const prs = await page.evaluate(async () => (await call("client_add", { name: "Zz Page Prospect", owner: "Shared (store)", force: true })).client.client_id);
+  await page.evaluate((id) => { location.hash = "#" + id; }, prs);
+  await drawerIdle(page);
+  check(P + "an address #PRS-… opens that prospect's page", /^PRS-\d{3,4}$/.test(prs) && (await page.evaluate(() => S.cardId)) === prs && (await page.textContent("#drawer-title")).includes("Zz Page Prospect"), prs);
+  await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.ov.length);
+
+  // ---- unsaved: a note
+  await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+  await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector("#note-text");
+  check(P + "an empty note is not unsaved", (await unloadPrevented(page)) === false);
+  await page.click("#card-back"); await page.waitForTimeout(200);
+  check(P + "Back with an empty note goes at once", (await confirms(page)) === 0 && !(await page.evaluate(() => S.cardId)));
+  await page.waitForFunction(() => !S.ov.length);
+  await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+  await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector("#note-text");
+  await page.fill("#note-text", "Zz a note not saved");
+  check(P + "a typed note is unsaved", (await unloadPrevented(page)) === true);
+  await page.click("#card-back");
+  let q = await asked(page);
+  check(P + "a typed note: Back asks once, with the kit's question", !!q && kitQ(q), JSON.stringify(q));
+  if (q) await no(page);
+  check(P + "a typed note: Stay keeps the page and the note", (await page.evaluate(() => S.cardId)) === "DLD-0001" && (await page.inputValue("#note-text")) === "Zz a note not saved");
+  await page.goBack().catch(() => {});
+  q = await asked(page);
+  check(P + "a typed note: the browser's Back asks", !!q && kitQ(q), JSON.stringify(q));
+  if (q) await no(page);
+  await page.waitForTimeout(100);
+  await page.evaluate(() => { location.hash = "#DLD-0002"; });
+  q = await asked(page);
+  check(P + "a typed note: another client's address asks", !!q && kitQ(q), JSON.stringify(q));
+  if (q) await no(page);
+  await page.waitForTimeout(100);
+  check(P + "a typed note: Stay keeps it after both", (await page.evaluate(() => S.cardId)) === "DLD-0001" && (await page.inputValue("#note-text")) === "Zz a note not saved");
+  await page.click("#card-back");
+  if (await asked(page)) await yes(page);
+  await page.waitForFunction(() => !S.cardId && !S.ov.length); await page.waitForTimeout(100);
+  check(P + "a typed note: Leave goes to the list, saves nothing, nothing unsaved", !calls.some((c) => c.action === "add_note") && (await unloadPrevented(page)) === false && !/#/.test(page.url()));
+
+  // ---- unsaved: the contact log (a note, or a choice alone)
+  await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+  await page.click("#drawer .drawer-foot .log-contact"); await page.waitForSelector("#ct-note");
+  check(P + "a contact form as it opened is not unsaved", (await unloadPrevented(page)) === false);
+  await page.check('#drawer input[name="ct-ch"][value="call"]');
+  check(P + "a contact: how it was made, chosen alone, is unsaved", (await unloadPrevented(page)) === true);
+  await page.fill("#ct-note", "Zz will call back");
+  await page.click("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu");
+  await page.click('#kit-menu [data-kit-key="sec:1"]');
+  q = await asked(page);
+  check(P + "a contact: a section in the menu asks once", !!q && kitQ(q), JSON.stringify(q));
+  if (q) await no(page);
+  await page.waitForTimeout(100);
+  check(P + "a contact: Stay keeps the page, the view and the note", (await page.evaluate(() => [S.cardId, S.view].join())) === "DLD-0001,clients" && (await page.inputValue("#ct-note")) === "Zz will call back");
+  await page.click('.view-tab[data-view="clients"]');
+  q = await asked(page);
+  check(P + "a contact: the list's own tab asks once", !!q && kitQ(q), JSON.stringify(q));
+  if (q) await yes(page);
+  await page.waitForFunction(() => !S.cardId && !S.ov.length); await settled(page);
+  check(P + "a contact: Leave on the list's tab goes to the list and logs nothing", !calls.some((c) => c.action === "contact_add") && (await page.isVisible("#list-host")) && (await unloadPrevented(page)) === false);
+
+  // ---- unsaved: the merge's note; a client opened from a client's page, and Back to it
+  await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+  await cardTab(page, "cleanup");
+  await page.click('#drawer .dups button:has-text("Merge with another record")');
+  await page.fill("#lookup-ref", "DLD-0002");
+  await page.click("#drawer .dups form.editor button[type=submit]");
+  await page.waitForSelector("#merge-reason");
+  check(P + "a merge form as it opened is not unsaved", (await unloadPrevented(page)) === false);
+  await page.fill("#merge-reason", "Zz same person");
+  check(P + "a merge note is unsaved", (await unloadPrevented(page)) === true);
+  await page.click('#drawer .dup-card a[href="#DLD-0002"]');
+  q = await asked(page);
+  check(P + "a merge note: opening the other client asks once", !!q && kitQ(q), JSON.stringify(q));
+  if (q) await no(page);
+  check(P + "a merge note: Stay keeps it", (await page.evaluate(() => S.cardId)) === "DLD-0001" && (await page.inputValue("#merge-reason")) === "Zz same person");
+  await page.click('#drawer .dup-card a[href="#DLD-0002"]');
+  if (await asked(page)) await yes(page);
+  await page.waitForFunction(() => S.cardId === "DLD-0002"); await drawerIdle(page);
+  check(P + "a merge note: Leave opens the other client's page, nothing merged", page.url().endsWith("#DLD-0002") && !calls.some((c) => c.action === "merge") && (await unloadPrevented(page)) === false);
+  await page.click("#card-back");
+  await page.waitForFunction(() => S.cardId === "DLD-0001"); await drawerIdle(page);
+  check(P + "Back from a client opened on another's page returns to that page", page.url().endsWith("#DLD-0001"));
+  await page.click("#card-back");
+  await page.waitForFunction(() => !S.cardId && !S.ov.length); await settled(page);
+  check(P + "and Back once more to the list", !/#/.test(page.url()) && (await page.isVisible("#list-host")));
   check(P + "no console errors", errors.length === 0, errors.join(" | "));
   await ctx.close();
 }
@@ -746,7 +912,7 @@ async function unsavedMoreSuite(browser, size, touch) {
       await page.evaluate((x) => { location.hash = "#" + x; }, id);
       await page.waitForTimeout(150);
     }
-    await page.keyboard.press("Escape");
+    await page.evaluate(() => closeCard());   // the page is left by Back: straight to the list
     await settled(page);
     check("recent: no band of its own on a desktop", !(await page.$(".quick .recent")));
     await page.click(".toolbar input[type=search]");
@@ -860,7 +1026,7 @@ async function unsavedMoreSuite(browser, size, touch) {
       && (await page.textContent("#drawer table.compare")).includes("Zz-Новый Клиент Тестовый"), await page.textContent("#drawer .review"));
     await cardTab(page, "history");
     check("add: the history says it was added by hand", (await page.textContent("#drawer .events")).includes("Added to the file by hand"));
-    await page.keyboard.press("Escape");
+    await page.click("#card-back");
     await settled(page);
     await page.click('.qchip:has-text("Added by the team")');
     await settled(page);
@@ -1113,7 +1279,7 @@ async function unsavedMoreSuite(browser, size, touch) {
     await page.click("#ck-contact tbody tr:first-child");
     await page.waitForSelector("#drawer[aria-busy='false']");
     check("cockpit: a row opens the client's card", calls.some((c) => c.action === "client"));
-    await page.keyboard.press("Escape");
+    await page.click("#card-back");
     await page.waitForFunction(() => !document.querySelector("#drawer.open"));
     await page.click("#ck-clients-all");
     await settled(page);
@@ -1343,6 +1509,8 @@ async function unsavedMoreSuite(browser, size, touch) {
   // the iPad split view (touch) and a desktop: the open card's own row, a second form, a typed address
   await unsavedMoreSuite(browser, { width: 1180, height: 820 }, true);
   await unsavedMoreSuite(browser, { width: 1440, height: 900 }, false);
+  // the client's page: address, full width, Back, refresh, the unsaved question on notes, contacts and the merge's note
+  await pageSuite(browser);
 
   await browser.close();
   console.log(results.join("\n"));

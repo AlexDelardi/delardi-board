@@ -303,7 +303,8 @@ function contactGlanceFact(data) {
   return fact(tr("Last contact"), fmtDate(x.contacted_on), channelLabel(x.channel) + " · " + (who(x.by) || "—"));
 }
 function startLogContact() {
-  startEdit({ kind: "logcontact", text: isoToDmy(todayIso()), on: todayIso(), channel: "", by: "me", note: "" });
+  const today = isoToDmy(todayIso());
+  startEdit({ kind: "logcontact", text: today, textWas: today, on: todayIso(), channel: "", by: "me", note: "" });
 }
 function logContactFromFoot() {
   if (S.cardTab !== "overview") S.cardTab = "overview";     // not remembered: only a tab the person picks is

@@ -14,8 +14,10 @@
    - Finding a client: search first, shortcuts (birthdays this week, cannot
      lose, shared list, do-not-contact left out) and the clients recently
      opened on this device (kept as references only; names are fetched).
-   - iPad: client cards in two columns in portrait; in landscape the list and
-     the open card sit side by side.
+   - The client opens as a page of its own, full width on phone, iPad and
+     desktop, at the client's number (#DLD-0003); Back leads to the list as it
+     was left (12 Dec 2026: the side sheet and the iPad's list-beside-card view
+     are gone).
    Nothing here changes the data rules: sellers as labels. (Phone numbers
    reach the page since v11, for everyone with CRM access: see personal.js.)
    ========================================================================= */
@@ -77,10 +79,8 @@ Object.assign(PL, {
 /* --------------------------------------------------------- device settings */
 const MQ_PHONE = window.matchMedia("(max-width: 720px)");
 const MQ_TOUCH = window.matchMedia("(pointer: coarse)");
-const MQ_SPLIT = window.matchMedia("(min-width: 1000px) and (pointer: coarse)");
 const isPhone = () => MQ_PHONE.matches;
 const isTouch = () => MQ_TOUCH.matches;
-const isSplit = () => MQ_SPLIT.matches;
 // Per-device conveniences only; the page works the same if storage is blocked.
 function pref(key, val) {
   try {
@@ -109,7 +109,7 @@ Object.assign(S, {
 // from the page steps back; the back button steps back and the page follows.
 const baseUrl = () => location.pathname + location.search;
 function pushOverlay(name, url) {
-  S.ov.push(name);
+  S.ov.push(name); S.popping = false;
   try { history.pushState({ crm: name, depth: S.ov.length }, "", url || location.href); } catch (e) { /* ignore */ }
   noteHere();
 }
@@ -121,12 +121,17 @@ function popOverlay(name, then) {
   const n = S.ov.length - i;
   S.ov.length = i;
   S.afterPop = then || null;
+  S.popping = true;
   history.go(-n);
   return true;
 }
 function syncFromHistory() {
-  if (S.locked) { S.ov = []; noteHere(); return; }
+  if (S.locked) { S.ov = []; S.popping = false; noteHere(); return; }
   const depth = (history.state && history.state.depth) || 0;
+  // A step back the page asked for that landed on a step still deeper than what is open: a copy of the place, left by
+  // an address typed while a question was held (holdBack). It is passed over, so the close goes where it was meant to.
+  if (S.popping && depth > S.ov.length) { history.go(S.ov.length - depth); return; }
+  S.popping = false;
   const closing = S.ov.slice(depth);
   if (holdBack(closing)) return;
   if (S.ov.length > depth) S.ov.length = depth;
@@ -166,8 +171,8 @@ function openFromHash() {
 
 /* ---------------------------------------------------------- unsaved typing */
 // What is typed and not saved (ui/unsaved.js asks "Leave without saving?" before every way out while it is): a card
-// field changed from the value it opened with, a reason typed in the set-aside or delete form, the add form with
-// anything filled or chosen. A form whose typing was dropped (Leave) is marked so and no longer counts.
+// field changed from the value it opened with, a reason typed in the set-aside or delete form, a note, a contact being
+// logged, the merge's note, the add form with anything filled or chosen. A form whose typing was dropped (Leave) is marked so and no longer counts.
 function fieldKey(e) {
   const shown = e.field === "dob" ? (e.text != null ? e.text : isoToDmy(e.value)) : (e.value || "");
   return JSON.stringify([e.field === "phone" ? e.source || "" : "", shown]);
@@ -177,6 +182,11 @@ function editTyped() {
   if (S.locked || !e || e.dropped || !S.cardId) return false;
   if (e.kind === "field") return e.orig !== undefined && fieldKey(e) !== e.orig;
   if (e.kind === "park" || e.kind === "delete") return !blank(e.reason);
+  // a note; a contact being logged (its note, how, by whom, or a date other than the one it opened with); the merge's
+  // note, or the record to keep chosen other than the one the form suggested
+  if (e.kind === "note") return !blank(e.note);
+  if (e.kind === "logcontact") return !blank(e.note) || !!e.channel || (e.by || "me") !== "me" || (e.textWas !== undefined && e.text !== e.textWas);
+  if (e.kind === "merge") return !blank(e.reason) || (!!e.keepWas && e.keep !== e.keepWas);
   return false;
 }
 function addTyped() {
@@ -515,8 +525,8 @@ function setCardTabNow(t, focus) {
   S.cardTab = t; S.purBrand = "";
   pref("crm_card_tab", t);
   renderDrawer();
-  const b = $("#drawer .drawer-body"); if (b) b.scrollTop = 0;
-  if (focus !== false) { const tab = $('#drawer .card-tab[data-tab="' + t + '"]'); if (tab) tab.focus(); }
+  cardToTabs();
+  if (focus !== false) { const tab = $('#drawer .card-tab[data-tab="' + t + '"]'); if (tab) tab.focus({ preventScroll: true }); }
 }
 function cardTabs(data) {
   const c = data && data.client;
@@ -540,8 +550,16 @@ function cardTabs(data) {
 function addNoteFromFoot() {
   if (S.cardTab !== "history") S.cardTab = "history";     // not remembered: only a tab the person picks is
   startEdit({ kind: "note", note: "" });
-  const b = $("#drawer .drawer-body"); if (b) b.scrollTop = 0;
-  const t = $("#note-text"); if (t) t.focus();
+  cardToTabs();
+  const t = $("#note-text"); if (t) t.focus({ preventScroll: true });
+}
+// Another tab: the page goes back up to its tabs, if it was scrolled past them.
+function cardToTabs() {
+  const tabs = $("#drawer .card-tabs");
+  if (!tabs) return;
+  const head = $(".top"), pinned = head && getComputedStyle(head).position === "sticky" ? head.getBoundingClientRect().height : 0;
+  const y = window.scrollY + tabs.getBoundingClientRect().top - pinned;
+  if (window.scrollY > y) window.scrollTo(0, Math.max(0, y));
 }
 
 /* ------------------------------------------------------------- at a glance */
@@ -688,18 +706,17 @@ function sectionPurchasesFloor(data) {
   ]);
 }
 
-/* ------------------------------------------------------ split view on iPad */
-function syncSplit() {
-  const on = !!S.cardId && isSplit();
-  document.body.classList.toggle("split", on);
-  const d = $("#drawer");
-  if (d) d.setAttribute("aria-modal", on ? "false" : "true");
+/* ------------------------------------------------------- the client's page */
+// While a client is open the page is theirs, full width on every size (the iPad's list-beside-card view went with the
+// side sheet, 12 Dec 2026): the list under the bar is hidden, not taken away, so its filters and its place stay.
+function syncCardPage() {
+  document.body.classList.toggle("card-open", !!S.cardId);
+  syncSticky();                                     // the page's tabs pin under the bar, whatever its height now
   document.querySelectorAll("table.clients tr.sel").forEach((r) => r.classList.remove("sel"));
   if (S.cardId) {
     const r = document.querySelector('table.clients tr[data-id="' + S.cardId + '"]');
     if (r) r.classList.add("sel");
   }
 }
-MQ_SPLIT.addEventListener("change", syncSplit);
 MQ_PHONE.addEventListener("change", () => { if (S.navOpen) closeNav(); renderAll(); if (S.cardId) renderDrawer(); });
 $("#nav-scrim").addEventListener("click", () => closeNav());

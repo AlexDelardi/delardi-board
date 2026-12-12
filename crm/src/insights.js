@@ -234,13 +234,14 @@ function viewOf(href) {
 function viewInPlace(href) {
   const v = viewOf(href);
   if (!v) { forgetTyping(editTyped(), addTyped()); return true; }
-  dropTyping().then(() => setView(v));
+  dropTyping().then(() => closeCard(false, () => setView(v)));   // a client's page open: it closes first
   return false;
 }
-// A view tab (and the CRM's own menu on a phone): a way out of a form with typing in it.
+// A view tab (and the CRM's own menu on a phone): a way out of a form with typing in it. From a client's page, the view
+// in use too: it leads back to that view's list.
 function viewGo(v) {
-  if (S.view === v) return;
-  askThen(() => setView(v));
+  if (S.view === v && !S.cardId) return;
+  askThen(() => closeCard(false, () => setView(v)));
 }
 function renderViews() {
   return el("nav", { class: "views", "aria-label": tr("Views") },

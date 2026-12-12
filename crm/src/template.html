@@ -275,18 +275,11 @@ table.clients .src { font-size: 11.5px; color: var(--muted); margin-top: 1px; wh
 .abc[data-c="A"] { background: var(--navy); color: #fff; border-color: var(--navy); }
 .abc[data-c="B"] { background: color-mix(in srgb, var(--navy-2) 16%, var(--surface)); color: var(--ink); }
 
-/* ------------------------------------------------------------------ drawer */
-.scrim { position: fixed; inset: 0; background: rgba(11,11,11,.35); z-index: 60; opacity: 0; pointer-events: none; transition: opacity .16s; }
-.scrim.open { opacity: 1; pointer-events: auto; }
-.drawer {
-  position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 100%);
-  background: var(--surface); z-index: 70; box-shadow: var(--shadow);
-  transform: translateX(100%); transition: transform .2s ease;
-  display: flex; flex-direction: column; border-left: 1px solid var(--border);
-  visibility: hidden;
-}
-.drawer.open { transform: none; visibility: visible; }
-.drawer-head { padding: 16px 18px 13px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; gap: 12px; }
+/* ------------------------------------------------------- the client's page */
+/* #drawer keeps its name; since 12 Dec 2026 it is a page of its own under the bar, full width on every size. */
+.drawer { display: none; background: var(--surface); }
+.drawer.open { display: block; }
+.drawer-head { padding: 16px 18px 13px; border-bottom: 1px solid var(--border); }
 .drawer-head .eyebrow { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
 .drawer-head h2 { margin: 5px 0 8px; font-family: var(--serif); font-size: 22px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
 .drawer-head .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -343,7 +336,6 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
   margin-top: 8px; padding: 11px 13px; border: 1px dashed var(--line); border-radius: 6px;
   font-size: 12.5px; color: var(--ink-2); background: var(--surface-2);
 }
-.drawer .close { font-size: 22px; line-height: 1; padding: 4px 10px; }
 .drawer-loading { padding: 40px 18px; color: var(--muted); }
 
 /* A locked page is blurred and cannot be used while the home page takes over (ui/hub.js). */
@@ -841,18 +833,12 @@ dl.glance-facts dd .muted { font-weight: 400; }
 .rollups { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; margin-bottom: 14px; }
 .pchips { margin: 4px 0 8px; }
 
-/* iPad landscape: the list and the open card side by side */
-body.split { --split-w: min(46vw, 580px); }
-body.split .scrim { display: none; }
-body.split .drawer { width: var(--split-w); box-shadow: none; transition: none; }
-body.split #app { margin-right: var(--split-w); }
-body.split .toast { left: calc((100vw - var(--split-w)) / 2); }
 
 /* touch screens (phone and iPad): every target at least 44 px, inputs at 16 px so iOS does not zoom */
 @media (max-width: 720px), (pointer: coarse) {
   .btn, a.btn, .btn.sm { min-height: 44px; }
   .btn.sm { padding: 9px 12px; font-size: 13.5px; }
-  .icon-btn, .drawer .close { min-width: 44px; justify-content: center; }
+  .icon-btn { min-width: 44px; justify-content: center; }
   input[type=text], input[type=search], input[type=password], input[type=date], input[type=tel], select, textarea { min-height: 44px; font-size: 16px; }
   .view-tab, .card-tab, .seg-ctl button, .qchip, .rchip { min-height: 44px; }
   .linkish { min-height: 44px; padding: 0 4px; }
@@ -885,24 +871,6 @@ body.split .toast { left: calc((100vw - var(--split-w)) / 2); }
   .progress { padding-top: 14px; }
 }
 /* iPad landscape with a card open: the list is a column of cards beside it */
-body.split .top { position: static; }
-body.split .scoreboard.in-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-body.split .panel:has(table.clients) { background: transparent; border: 0; box-shadow: none; overflow: visible; }
-body.split table.clients thead { display: none; }
-body.split table.clients, body.split table.clients tbody, body.split table.clients td { display: block; }
-body.split table.clients tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-body.split table.clients tr {
-  display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 12px 14px; min-width: 0;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
-}
-body.split table.clients td { padding: 0; border: 0; }
-body.split table.clients td.col-ref { grid-column: 1; min-width: 0; }
-body.split table.clients td.col-spend { grid-column: 2; grid-row: 1; text-align: right; font-weight: 600; }
-body.split table.clients td.col-review { grid-column: 1 / -1; }
-body.split table.clients td.col-meta { grid-column: 1 / -1; display: flex !important; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--ink-2); }
-body.split table.clients td.col-abc, body.split table.clients td.col-seg, body.split table.clients td.col-life,
-body.split table.clients td.col-owner, body.split table.clients td.col-last { display: none; }
-body.split table.clients tbody tr.sel { box-shadow: inset 3px 0 0 var(--ink); }
 
 /* iPad portrait: client cards in two columns */
 @media (min-width: 721px) and (orientation: portrait) and (pointer: coarse) {
@@ -988,7 +956,7 @@ body.offline .net-banner {
   border-bottom: 2px solid var(--warning); font-size: 13px; font-weight: 600; text-align: center; line-height: 1.2;
 }
 body.offline .top { top: var(--net); }
-body.offline .drawer, body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
+body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
 
 /* step 5: tables as cards on a phone; the refresh's Apply bar */
 .imp-bar { grid-column: 1 / -1; }
@@ -1057,7 +1025,6 @@ body.offline .drawer, body.offline .nav-drawer, body.offline .sheet.full { top: 
   table.clients td.col-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; color: var(--ink-2); }
   table.clients td.col-abc, table.clients td.col-seg, table.clients td.col-life,
   table.clients td.col-owner, table.clients td.col-last { display: none; }
-  .drawer { width: 100%; border-left: 0; }
   .drawer-head { padding: 14px 15px 12px; }
   .drawer-head h2 { font-size: 19px; }
   .drawer-body { padding: 14px 15px 80px; }
@@ -1144,8 +1111,8 @@ body.offline .drawer, body.offline .nav-drawer, body.offline .sheet.full { top: 
   .heat span, .tot span { letter-spacing: -.01em; }
 }
 @media (min-width: 721px) { table.clients td.col-meta { display: none; } }
-@media (prefers-reduced-motion: reduce) { .drawer, .scrim, .toast { transition: none; } }
-@media print { .top, .toolbar, .drawer, .scrim, .pager { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+@media print { .top, .toolbar, .pager { display: none !important; } }
 
 /* ============ v11: phones, the contact log, personal data, the sortable list */
 /* phones on the glance */
@@ -1241,7 +1208,6 @@ th.sorted .th-sort .arr { opacity: 1; }
   .editor .when-row input { flex: 1 1 130px; }
 }
 @media (min-width: 721px) and (orientation: portrait) and (pointer: coarse) { table.clients td.col-contact { display: none; } }
-body.split table.clients td.col-contact { display: none; }
 
 /* ============================ v12: adding a client by hand (addclient.js) */
 .btn.add-client { white-space: nowrap; }
@@ -1324,7 +1290,6 @@ body { background: #FFFFFF; }
 .view-tab:hover { color: var(--navy); background: transparent; }
 .view-tab[aria-current="page"] { color: var(--navy); font-weight: 700; border-bottom-color: var(--navy); }
 /* separation without shadows: a rule, and a navy top rule on what opens over the page */
-.drawer { border-left: 1px solid var(--mist); border-top: 2px solid var(--navy); }
 .icard, .stat, .toolbar, .list-wrap { border-color: var(--mist); }
 h1, h2, h3, .ins-h2, #drawer-title { font-family: var(--serif); font-weight: 400; color: var(--navy); }
 table.compare.details th, table.compare.details td { vertical-align: middle; padding: 10px 8px; border-bottom: 1px solid var(--mist); }
@@ -1335,6 +1300,47 @@ table.compare.details .btn { min-height: var(--tap); }
    column away on a phone must not hide them. */
 table.compare.details td.st { display: table-cell !important; width: auto; text-align: right; white-space: nowrap; }
 table.compare.details td.st .btn { display: inline-flex; margin-top: 0; min-height: 44px; min-width: 44px; align-items: center; justify-content: center; }
+/* ---- the client's page (12 Dec 2026): full width on every size, under the bar; Back leads to the list */
+body.card-open #app main, body.card-open .top .scoreboard, body.card-open .watermark { display: none; }
+.drawer-head { padding: 12px 32px 16px; border-bottom: 1px solid var(--mist); }
+.drawer-head .head-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.drawer-head .head-btns { display: flex; gap: 8px; }
+.card-back { min-height: var(--tap); padding: 0 16px 0 12px; border: 1px solid var(--navy); color: var(--navy); background: var(--white); font: 15px/1.5 var(--sans); gap: 8px; }
+.card-back:hover { background: var(--card); }
+.drawer-head .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--slate); }
+.drawer-head h2, #drawer-title { margin: 4px 0 8px; font-size: 28px; line-height: 1.25; font-weight: 400; color: var(--navy); }
+#drawer-title:focus { outline: none; }     /* the title takes the focus by script (the page opening), never by Tab */
+.card-tabs { position: sticky; top: var(--top-h, 0px); z-index: 30; justify-content: flex-start; gap: 28px; padding: 0 32px; background: var(--white); border-bottom: 1px solid var(--mist); overflow-x: auto; scrollbar-width: none; }
+.card-tabs::-webkit-scrollbar { display: none; }
+.card-tab { flex: 0 0 auto; min-height: 48px; padding: 0; margin-bottom: -1px; border-bottom: 2px solid transparent; font: 15px/1.5 var(--sans); color: var(--slate); }
+.card-tab:hover { background: transparent; color: var(--navy); }
+.card-tab[aria-selected="true"] { color: var(--navy); font-weight: 700; border-bottom-color: var(--navy); }
+.card-tab .badge { border-radius: 0; background: var(--card); border-color: var(--mist); color: var(--navy); font-weight: 400; }
+.drawer-body { overflow: visible; padding: 24px 32px 48px; }
+.drawer-foot { position: sticky; bottom: 0; z-index: 20; padding: 10px 32px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--mist); background: var(--white); }
+.drawer-loading { padding: 40px 0; }
+/* desktop: the facts at a glance four across; the forms keep a readable width */
+/* from 600 px the amounts switch is in the bar; the page repeats it only on a phone, where the bar has no room */
+@media (min-width: 600px) { .drawer-head .in-card { display: none; } }
+@media (min-width: 1100px) {
+  dl.glance-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .drawer-body form.editor { max-width: 720px; }
+}
+@media (min-width: 600px) and (max-width: 1099px) {
+  .drawer-head { padding: 12px 24px 16px; }
+  .card-tabs { padding: 0 24px; }
+  .drawer-body { padding: 24px 24px 48px; }
+  .drawer-foot { padding-left: 24px; padding-right: 24px; }
+  dl.glance-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 600px) and (max-width: 900px) { dl.glance-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 599px) {
+  .drawer-head { padding: 8px 16px 12px; }
+  .drawer-head h2, #drawer-title { font-size: 24px; }
+  .card-tabs { gap: 20px; padding: 0 16px; }
+  .drawer-body { padding: 16px 16px 28px; }
+  .drawer-foot { padding-left: 16px; padding-right: 16px; }
+}
 /* the seasonal mark: at the far end of the tab row, never over a tab */
 .views .season-mark { margin-left: auto; align-self: center; display: inline-flex; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
 .views .season-mark img { display: block; pointer-events: none; }
@@ -1344,8 +1350,7 @@ table.compare.details td.st .btn { display: inline-flex; margin-top: 0; min-heig
 </head>
 <body>
 <div id="app"><div class="loading">Loading the instrument…</div></div>
-<div class="scrim" id="scrim"></div>
-<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true"></aside>
+<section class="drawer" id="drawer" aria-labelledby="drawer-title" aria-hidden="true"></section>
 <div class="nav-scrim" id="nav-scrim"></div>
 <nav class="nav-drawer" id="nav" aria-label="Menu" aria-hidden="true"></nav>
 <img class="watermark" alt="" src="__MONO_NAVY__">

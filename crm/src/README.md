@@ -20,7 +20,7 @@ just before the `/* ---- init */` marker in `app.js`:
 | `insights.js` | the Insights tab |
 | `cockpit.js` | the cockpit: a rep's own cabinet (dates, who to contact, follow-ups, requests, clients by value) |
 | `refresh-words.js` | Russian wording for the history lines the monthly Colibri refresh left on cards (the Data tab and the refresh screen were retired on 24 Nov 2026) |
-| `floor.js` | the phone and iPad layer: menu, overlays and the back button, the card at a glance |
+| `floor.js` | the phone and iPad layer: menu, overlays and the back button, the client's page (full width at the client's number, `#DLD-0003`; Back to the list with its filters and scroll), the card at a glance, what counts as unsaved typing |
 | `mobile.js` | the forms that open as panels from the bottom |
 | `telegram.js` | chats, leads and missed requests |
 | `personal.js` | phone numbers, the contact log and personal data |

@@ -986,10 +986,14 @@ function describeFilters() {
   return parts.length ? "· " + parts.join(" · ") : "";
 }
 
-/* ------------------------------------------------------------------ drawer */
+/* ------------------------------------------------------------- client page */
+// The client opens as a page of its own, full width on every size, at the client's number (#DLD-0003, #PRS-343; the
+// other tools link ../crm/#<number>). The list stays drawn underneath, hidden, with its filters; its scroll is kept in
+// S.listY and given back when the page closes. Back (the page's button and the browser's) is one step back in the
+// history: to the list, or to the client before when one client was opened from another's page. A page opened by a
+// link, a refresh or another tool has the list as the step before it (openFromHash).
 // how: "push" adds a history step (back closes the card), "replace" swaps the
-// card in the current step (another row while a card is open), "none" is the
-// history itself moving.
+// card in the current step, "none" is the history itself moving.
 async function openCard(id, how) {
   if (S.locked) return;
   // this card again (its own row in the iPad split view), with typing on it: it is already open; nothing to ask, nothing lost
@@ -1001,7 +1005,7 @@ async function openCard(id, how) {
     if (S.locked || id === S.cardId) return;
   }
   const wasOpen = !!S.cardId;
-  if (!wasOpen) S.lastFocus = document.activeElement;
+  if (!wasOpen) { S.lastFocus = document.activeElement; S.listY = window.scrollY; }
   if (!S.cardTab) S.cardTab = defaultCardTab();
   const mode = how || (wasOpen ? "replace" : "push");
   const url = baseUrl() + "#" + id;
@@ -1009,6 +1013,7 @@ async function openCard(id, how) {
   else if (mode === "replace" && location.hash !== "#" + id) { try { history.replaceState(history.state, "", url); } catch (e) { /* ignore */ } }
   S.cardId = id; S.card = null; S.cardError = null; S.edit = null; S.formError = null; S.purBrand = "";
   renderDrawer();
+  window.scrollTo(0, 0);                            // a page opens at its top
   try {
     const data = await call("client", { id });
     if (S.cardId !== id) return;
@@ -1020,17 +1025,20 @@ async function openCard(id, how) {
   }
   renderDrawer();
 }
-function closeCard(fromHistory) {
-  if (!S.cardId) return;
+// then: runs once the history has stepped back over the page (a view chosen while the page was open).
+function closeCard(fromHistory, then) {
+  if (!S.cardId) { if (then) then(); return; }
   const closedId = S.cardId;
   S.cardId = null; S.card = null; S.cardError = null; S.edit = null; S.formError = null;
   const d = $("#drawer");
   d.classList.remove("open"); d.setAttribute("aria-hidden", "true");
-  $("#scrim").classList.remove("open");
-  if (!fromHistory && !popOverlay("card") && location.hash) {
-    try { history.replaceState(history.state, "", baseUrl()); } catch (e) { /* ignore */ }
+  d.innerHTML = "";
+  if (fromHistory) { if (then) then(); }
+  else if (!popOverlay("card", then)) {
+    if (location.hash) { try { history.replaceState(history.state, "", baseUrl()); } catch (e) { /* ignore */ } }
+    if (then) then();
   }
-  syncSplit();
+  syncCardPage();
   loadRecent();
   // The list may have been redrawn while the card was open (after a save), so
   // fall back to the row for this record, then to the list itself.
@@ -1039,7 +1047,16 @@ function closeCard(fromHistory) {
     back = document.querySelector('table.clients tr[data-id="' + S.lastFocus.dataset.id + '"]');
   }
   if (!back) back = document.querySelector('table.clients tr[data-id="' + closedId + '"]') || document.querySelector('[data-id="' + closedId + '"]');
-  if (back) back.focus();
+  if (back) back.focus({ preventScroll: true });
+  window.scrollTo(0, S.listY || 0);                 // the list where it was left
+}
+// Back (the page's button): one step back, as the browser's Back. With typing in a form, the question first.
+function cardBack() {
+  askThen(() => {
+    if (!S.cardId) return;
+    if (S.ov.filter((x) => x === "card").length > 1 && S.ov[S.ov.length - 1] === "card") { history.back(); return; }   // the client before
+    closeCard();
+  });
 }
 function bestName(c) {
   return c.name_confirmed || c.name_colibri || c.name_marketing || c.name_telegram || tr("Unnamed record");
@@ -1075,7 +1092,7 @@ async function act(action, payload, okMsg) {
   S.busy = false;
   renderDrawer();
   const h = $("#drawer-title");
-  if (h && !S.edit) h.focus();
+  if (h && !S.edit) h.focus({ preventScroll: true });
 }
 // Which card tab each form lives on.
 const EDIT_TAB = { field: "cleanup", park: "cleanup", delete: "cleanup", merge: "cleanup", lookup: "cleanup",
@@ -1096,10 +1113,9 @@ function startEditNow(edit) {
   if (first) first.focus();
 }
 function cancelEdit() { S.edit = null; S.formError = null; popOverlay("edit"); renderDrawer(); }
-// Closing the form or the card by Close, Escape or the scrim: with typing in it, the question first (the form's own
-// Cancel button drops it as before).
+// Closing the form by Close, Escape or the panel's scrim: with typing in it, the question first (the form's own Cancel
+// button drops it as before).
 function closeEditAsk() { askThen(() => { if (S.edit) cancelEdit(); }); }
-function closeCardAsk() { askThen(() => closeCard()); }
 function formError() {
   return S.formError ? el("p", { class: "form-err", role: "alert", text: S.formError }) : null;
 }
@@ -1306,7 +1322,7 @@ function sectionCompare(data) {
 /* -------------------------------------------------------- card: duplicates */
 function mergeForm(c, other) {
   const e = S.edit;
-  if (!e.keep) e.keep = Number(other.lifetime_spend_uzs || 0) > Number(c.lifetime_spend_uzs || 0) ? "other" : "this";
+  if (!e.keep) e.keep = e.keepWas = Number(other.lifetime_spend_uzs || 0) > Number(c.lifetime_spend_uzs || 0) ? "other" : "this";
   const keepId = e.keep === "this" ? c.client_id : other.client_id;
   const dropId = e.keep === "this" ? other.client_id : c.client_id;
   const reason = el("input", { type: "text", id: "merge-reason", maxlength: "300", value: e.reason || "",
@@ -1634,17 +1650,19 @@ function noteForm(e) {
 
 function renderDrawer() {
   const d = $("#drawer");
-  const scrim = $("#scrim");
   if (!S.cardId) return;
   if (!S.cardTab) S.cardTab = defaultCardTab();
-  const old = d.querySelector(".drawer-body");
-  const keepScroll = old && d.dataset.tab === S.cardTab && d.dataset.id === S.cardId ? old.scrollTop : 0;
+  // the page scrolls with the window: a redraw of the same tab keeps the place
+  const keepScroll = d.dataset.tab === S.cardTab && d.dataset.id === S.cardId ? window.scrollY : null;
+  d.style.minHeight = d.offsetHeight + "px";        // no jump while it is redrawn
   d.innerHTML = "";
-  const close = el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), onclick: closeCardAsk, text: "×" });
+  const back = el("button", { class: "btn card-back", type: "button", id: "card-back", onclick: cardBack },
+    [el("span", { "aria-hidden": "true", text: "←" }), tr("Back")]);
   const data = S.card, c = data && data.client;
   const q = data && data.queue;
   const head = el("div", { class: "drawer-head" }, [
-    el("div", { style: "flex:1;min-width:0" }, [
+    el("div", { class: "head-bar" }, [back, el("div", { class: "head-btns" }, [discreetBtn("btn subtle icon-btn in-card")])]),
+    el("div", { class: "head-main" }, [
       el("div", { class: "eyebrow", text: eyebrowText(c) }),
       el("h2", { id: "drawer-title", tabindex: "-1", text: c ? bestName(c) : (S.cardError ? tr("Could not open this record") : tr("Loading…")) }),
       c ? el("div", { class: "chips" }, [
@@ -1655,7 +1673,6 @@ function renderDrawer() {
         c.do_not_contact ? dncChip() : null,
       ]) : null,
     ]),
-    el("div", { class: "head-btns" }, [discreetBtn("btn subtle icon-btn in-card"), close]),
   ]);
   const body = el("div", { class: "drawer-body" + (S.busy ? " busy" : ""), id: "card-panel", role: data ? "tabpanel" : null });
   let foot = null;
@@ -1687,27 +1704,26 @@ function renderDrawer() {
   d.append(body);
   if (foot) d.append(foot);
   if (data && sheetMode()) d.append(...renderSheet(data));   // a phone's forms open as a panel from the bottom
-  body.scrollTop = keepScroll;
   d.dataset.tab = S.cardTab; d.dataset.id = S.cardId;
   d.classList.add("open"); d.setAttribute("aria-hidden", "false");
   d.setAttribute("aria-busy", S.busy ? "true" : "false");
-  scrim.classList.add("open");
-  syncSplit();
+  syncCardPage();
+  d.style.minHeight = "";
+  if (keepScroll !== null) window.scrollTo(0, keepScroll);
   const sheet = d.querySelector(".sheet");
   if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio], .close"); if (f) f.focus(); } }
-  else if (!d.contains(document.activeElement)) close.focus();
+  else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("header.kit-head, .top"))) {
+    const h = $("#drawer-title"); if (h) h.focus({ preventScroll: true });   // a page just opened: its title has the focus
+  }
 }
-// Keep keyboard focus inside the open card.
+// Escape closes a form open on the client's page (the page itself is left by Back). Keyboard focus stays inside a
+// phone's panel while one is open.
 document.addEventListener("keydown", (e) => {
   if (document.querySelector("#kit-menu") || kitDlgOpen()) return;   // the kit's menu or a question is open over it: its keys are its own
   if (e.key === "Escape" && S.navOpen) { e.preventDefault(); closeNav(); return; }
-  if (e.key === "Escape" && S.cardId) {
-    e.preventDefault();
-    if (S.edit && !S.busy) { closeEditAsk(); return; }
-    closeCardAsk(); return;
-  }
+  if (e.key === "Escape" && S.cardId && S.edit && !S.busy) { e.preventDefault(); closeEditAsk(); return; }
   if (e.key !== "Tab" || !S.cardId) return;
-  const d = $("#drawer .sheet") || (document.body.classList.contains("split") ? null : $("#drawer"));
+  const d = $("#drawer .sheet");
   if (!d) return;
   const focusables = [...d.querySelectorAll("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])")]
     .filter((n) => !n.disabled && n.offsetParent !== null);
@@ -1811,7 +1827,7 @@ function renderAll() {
     syncSticky();
   }
   if (S.navOpen) renderNav();
-  syncSplit();
+  syncCardPage();
   renderGate();
 }
 function restoreSession() {
@@ -1823,7 +1839,6 @@ function restoreSession() {
     if (s && s.token && new Date(s.expires_at).getTime() > Date.now()) S.session = s;
   } catch (e) { /* ignore */ }
 }
-$("#scrim").addEventListener("click", () => { if (!S.busy) closeCardAsk(); });
 
 (async function boot() {
   document.documentElement.lang = LANG;
