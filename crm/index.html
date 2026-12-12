@@ -775,11 +775,11 @@ dl.glance-facts dd .muted { font-weight: 400; }
 .loading { padding: 60px 20px; text-align: center; color: var(--muted); }
 .watermark { position: fixed; right: 22px; bottom: 16px; width: 34px; opacity: .10; pointer-events: none; z-index: 1; }
 
-.sheet-scrim { position: fixed; inset: 0; background: rgba(0,8,24,.45); z-index: 5; }
+.sheet-scrim { position: fixed; inset: 0; background: rgba(0,8,24,.45); z-index: 72; }
 .sheet {
-  position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 6;
+  position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 73;
   max-height: calc(100% - 56px - var(--kb, 0px)); display: flex; flex-direction: column;
-  background: var(--surface); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 30px rgba(0,26,74,.22);
+  background: var(--surface); border-radius: 0; box-shadow: none; border-top: 1px solid var(--mist);
   padding-bottom: env(safe-area-inset-bottom); animation: sheet-in .18s ease-out;
 }
 .sheet.full { top: 0; max-height: none; border-radius: 0; box-shadow: none; animation: none; }

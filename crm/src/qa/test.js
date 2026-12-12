@@ -957,6 +957,16 @@ async function actionSuite(browser) {
     await yes(page);
     await page.waitForFunction(() => S.view === "clients" && !S.cardId && !S.ov.length); await page.waitForTimeout(300);
     check(P + "kit menu: Leave goes to the list, no second question", (await page.evaluate(() => document.querySelectorAll(".kit-confirm").length)) === 0 && (await page.isVisible("#list-host")));
+    // a panel from the bottom sits above the client page's bar and tabs (Codex, PR 93): its title and Close are on top
+    await page.evaluate(() => setView("clients")); await settled(page);
+    await page.click('#list-host [data-id="DLD-0003"]'); await drawerIdle(page);
+    await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector(".sheet .sheet-head .close");
+    const onTop = await page.evaluate(() => {
+      const hit = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); const t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!t && !!t.closest(".sheet"); };
+      const sh = getComputedStyle(document.querySelector(".sheet"));
+      return { close: hit(".sheet .sheet-head .close"), title: hit("#sheet-title"), square: sh.borderTopLeftRadius === "0px", shadow: sh.boxShadow };
+    });
+    check(P + "phone panel: title and Close above the bar and tabs, square, no shadow", onTop.close && onTop.title && onTop.square && onTop.shadow === "none", JSON.stringify(onTop));
     check(P + "phone menu: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
