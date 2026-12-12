@@ -157,7 +157,6 @@ function renderPiecePage(main, id) {
 }
 function showPiece(id) {
   if (S.locked) return;
-  kitUndoClear();                                    // an Undo of the piece before (photos.js Make main) ends with it
   // where it was opened from lives in this page's own history entry (openPiece); none: a link, a refresh, a typed address
   const st = history.state && history.state.pcFrom ? { pcFrom: history.state.pcFrom } : null;
   S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null, ed: null, focusHead: true, state: st };
@@ -169,7 +168,6 @@ function showPiece(id) {
 }
 function closePiece() {
   pcSeq++;
-  kitUndoClear();                                    // the piece page is left: its Undo ends
   S.pc = null;
   const h = $("#piece-page");
   if (h) h.innerHTML = "";

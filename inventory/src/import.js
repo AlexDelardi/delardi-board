@@ -31,15 +31,13 @@ Object.assign(RU, {
   "Load {n} rows": "Загрузить строк: {n}",
   "Load {r}?": "Загрузить {r}?",
   "Load": "Загрузить",
-  "Arrivals": "Поступления",
   "New designs": "Новые модели",
   "New brands": "Новые бренды",
-  "Price changes": "Изменения цен",
   "New colours": "Новые цвета",
   "Marked to order": "Отмечено под заказ",
   "Taken off order": "Снято с заказа",
   "Waiting for their piece": "Ждут своего изделия",
-  "Updated details": "Обновлённые данные",
+  "Of which: {list}.": "Из них: {list}.",
   "Loading…": "Загружаем…",
   "Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error.":
     "Исправьте строки с ошибками и загрузите файл снова. Пока есть ошибки, ничего не загружается.",
@@ -360,11 +358,29 @@ async function importFile(file) {
   }
   importRedraw();
 }
-// What a load does, from the preview's counts: one row per count above 0, in this order (stk_import's summary keys).
-const IMPORT_CONFIRM = [["create", "New pieces"], ["arrived", "Arrivals"], ["repriced", "Price changes"], ["new_designs", "New designs"],
-  ["new_colours", "New colours"], ["new_brands", "New brands"], ["to_order", "Marked to order"], ["off_order", "Taken off order"],
-  ["pending", "Waiting for their piece"], ["update", "Updated details"]];
+// What a load does, from the preview's counts: "Will update" first (the summary card's words), then one row per other count
+// above 0, in this order (stk_import's summary keys). On the server a row that arrives or is repriced is also counted in
+// `update`, so those two are not rows of their own but a quiet line under it: "Of which: 3 arrive, 2 change price."
+const IMPORT_CONFIRM = [["update", "Will update"], ["create", "New pieces"], ["new_designs", "New designs"], ["new_colours", "New colours"],
+  ["new_brands", "New brands"], ["to_order", "Marked to order"], ["off_order", "Taken off order"], ["pending", "Waiting for their piece"]];
+Object.assign(PL, {
+  arrive: { en: ["arrives", "arrive"], ru: ["поступает", "поступают", "поступают"] },
+  reprice: { en: ["changes price", "change price"], ru: ["меняет цену", "меняют цену", "меняют цену"] },
+});
 const importConfirmRows = (s) => IMPORT_CONFIRM.filter(([k]) => Number(s && s[k]) > 0).map(([k, label]) => ({ label: tr(label), becomes: String(Number(s[k])) }));
+function importOfWhich(s) {
+  const a = Number(s && s.arrived) || 0, r = Number(s && s.repriced) || 0;
+  const parts = [a > 0 ? pl(a, "arrive") : null, r > 0 ? pl(r, "reprice") : null].filter(Boolean);
+  return parts.length ? tr("Of which: {list}.", { list: parts.join(", ") }) : null;
+}
+// The Load question's body and changes: with an "of which" line, the Will update row and the line go in the body (a list
+// of their own, then the quiet line under it), so the line sits under the row it breaks down; the other rows follow.
+function importConfirmParts(s, file) {
+  const rows = importConfirmRows(s), of = importOfWhich(s), head = tr("File: {f}", { f: file });
+  if (!of || !rows.length || !(Number(s.update) > 0)) return { body: of ? [head, of] : head, changes: rows };
+  const line = el("p", { class: "kit-calm imp-of-which", text: of });
+  return { body: [head, kitChanges([rows[0]]), line], changes: rows.slice(1) };
+}
 async function importApply() {
   const im = S.imp;
   if (!im || !im.rows || !im.res || im.busy || im.confirming) return;
@@ -372,8 +388,9 @@ async function importApply() {
   const n = s.update + s.pending + (s.create || 0) + (s.to_order || 0) + (s.off_order || 0);
   // a load is not taken back: it asks first, with the counts the preview shows; Cancel leaves the preview as it is
   im.confirming = true;
-  const ok = await kitConfirm({ title: tr("Load {r}?", { r: pl(n, "row") }), body: tr("File: {f}", { f: im.file }),
-    changes: importConfirmRows(s), ok: tr("Load"), cancel: tr("Cancel"), lang: LANG });
+  const parts = importConfirmParts(s, im.file);
+  const ok = await kitConfirm({ title: tr("Load {r}?", { r: pl(n, "row") }), body: parts.body,
+    changes: parts.changes, ok: tr("Load"), cancel: tr("Cancel"), lang: LANG });
   im.confirming = false;
   if (!ok || S.imp !== im || im.seq !== seq || !im.rows || im.busy || S.locked) return;
   im.busy = "Loading…"; im.err = null; importRedraw();

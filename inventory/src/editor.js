@@ -88,7 +88,6 @@ function editorSwitch() {
         if (!(await kitUnsavedAsk(LANG)) || S.pc !== pc || !S.editor) return;
         if (pc) pc.ed = null;
       }
-      kitUndoClear();                                         // a photo's Undo belongs to the mode's Photos block
       S.editor = !S.editor; renderPiece();
     }, text: tr("Editor mode") });
 }
@@ -342,13 +341,17 @@ function changedFields(pc, ed, p) {
   return { fields: out };
 }
 // A hand price change of more than 30% either way (|new / old − 1| > 0.30, an old price above 0) → the signed, rounded
-// percentage ("+45", "−35"); else null. Counted in whole numbers, so exactly 30% is not "more".
+// percentage ("+45", "−35"); else null. Counted in whole numbers, so exactly 30% is not "more". When the whole number would
+// read 30 (30.1% to 30.49%), one decimal, rounded up so it never reads 30: "+30.1" (a decimal comma in Russian, "+30,1").
 function bigPriceChange(old, now) {
   if (typeof now !== "number" || !(Number(old) > 0)) return null;
-  const o = Number(old);
-  if (Math.abs(now - o) * 10 <= o * 3) return null;
-  const pct = Math.round(Math.abs(now - o) / o * 100);
-  return (now > o ? "+" : "\u2212") + pct;
+  const o = Number(old), d = Math.abs(now - o);
+  if (d * 10 <= o * 3) return null;
+  const sign = now > o ? "+" : "\u2212";
+  const pct = Math.round(d / o * 100);
+  if (pct > 30) return sign + pct;
+  const tenths = Math.ceil(d * 1000 / o);                    // > 300, as d * 10 > o * 3
+  return sign + Math.floor(tenths / 10) + (LANG === "ru" ? "," : ".") + (tenths % 10);
 }
 async function submitEditFields() {
   const pc = S.pc;

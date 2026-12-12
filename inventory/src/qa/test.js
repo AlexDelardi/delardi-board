@@ -3228,7 +3228,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("photos: a redraw and the mode switched off and on do not ask again", calls("photos").length === 1 && (await ids()).length === 4);
     // make main
     const third = own[2].id;
-    await page.click(`#pc-photos [data-photo-main="${third}"]`);
+    await page.click(`#pc-photos [data-photo-main="${third}"]`); await yes(page);
     await page.waitForFunction((i) => document.querySelector("#pc-photos li").getAttribute("data-photo") === String(i), third);
     check("photos: Make main sends photo_main and redraws from the answer", calls("photo_main").pop().photo_id === third && calls("photo_main").pop().piece_id === sp.piece_id
       && norm(await page.textContent("#pc-photos li:nth-child(1) .ph-tag")) === "Main" && (await ids()).join() === [third, own[0].id, own[1].id, all[0].id].join(), (await ids()).join());
@@ -3239,7 +3239,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     const offers = () => page.$$eval("#pc-photos [data-photo-main]", (ns) => ns.map((n) => Number(n.getAttribute("data-photo-main"))));
     check("photos: the Main tag is on the photo whose thumb is main_thumb, and only there", (await mainIds()).join() === String(third) && mock.mainOf(sp.model_id) === own[2].path_thumb);
     // Make main on the lone All colours photo, which is not main: photo_main, and the tag moves to it; All colours stays
-    await page.click(`#pc-photos [data-photo-main="${all[0].id}"]`);
+    await page.click(`#pc-photos [data-photo-main="${all[0].id}"]`); await yes(page);
     await page.waitForFunction((i) => [...document.querySelectorAll(`#pc-photos li[data-photo="${i}"] .ph-tag`)].some((t) => t.textContent.trim() === "Main"), all[0].id);
     check("photos: Make main on the All colours photo sends photo_main and the Main tag moves to it", calls("photo_main").pop().photo_id === all[0].id
       && (await mainIds()).join() === String(all[0].id) && mock.mainOf(sp.model_id) === all[0].path_thumb, (await mainIds()).join());
@@ -3338,7 +3338,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     // a refusal in the block: the photo is gone behind the page's back
     const gone = (await ids())[1];
     mock.photos.splice(mock.photos.findIndex((x) => x.id === gone), 1);
-    await page.click(`#pc-photos [data-photo-main="${gone}"]`);
+    await page.click(`#pc-photos [data-photo-main="${gone}"]`); await yes(page);
     await page.waitForFunction(() => /That photo is not of this design\./.test((document.querySelector("#pc-photos-err") || {}).textContent || ""));
     await page.waitForFunction((g) => ![...document.querySelectorAll("#pc-photos li")].some((n) => n.getAttribute("data-photo") === String(g)), gone);
     check("photos: a 409 shows in the Photos block, and the list is asked again", !!(await page.$("#pc-photos #pc-photos-err:not([hidden])")) && calls("photos").length === 3);
@@ -3535,7 +3535,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("editor mode on: the photos already read are used, not asked again", calls("photos").length === 1);
     // a change in Editor mode shows in the strip once the mode is off
     const second = mock.photos.filter((x) => x.model_id === sp.model_id && x.variant_id === sp.variant_id).sort((a, b) => a.ord - b.ord)[1];
-    await page.click(`#pc-photos [data-photo-main="${second.id}"]`);
+    await page.click(`#pc-photos [data-photo-main="${second.id}"]`); await yes(page);
     await page.waitForFunction((i) => document.querySelector("#pc-photos li").getAttribute("data-photo") === String(i), second.id);
     await page.click("#pc-editor-switch");
     await page.waitForSelector("#pc-view-photos a.phv-main");
@@ -3944,9 +3944,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
   });
 
   // Task 3.3-2: a hand price change of more than 30%, the Editor's Status block and an import's Load ask first, with
-  // what changes (was → becomes). Task 3.3-3: Make main is done at once and offers the kit's undo bar.
-  const undoText = (page) => page.evaluate(() => { const b = document.querySelector(".kit-undo"); return b ? (b.querySelector(".kit-undo-text") || {}).textContent || "" : null; });
-  const undoBtn = (page) => page.evaluate(() => { const b = document.querySelector(".kit-undo .kit-undo-btn"); return b ? b.textContent.trim() : null; });
+  // what changes (was → becomes). Task 3.3-3: Make main asks first too (its order cannot be put back exactly).
   await run("confirms: a price change of more than 30%", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
@@ -3966,8 +3964,8 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await save("16 913 000");                                  // +30.1%
     const i1 = await cfInfo(page);
     check("price: +30.1% asks first, nothing sent yet", edits().length === n0, String(edits().length - n0));
-    check("price: the question names the change in %, signed and rounded, the Price row was → becomes in the page's money format, the verb on a primary button",
-      i1.title === "Change the price by +30%?" && rowsAre(i1, [["Price", "13 000 000 so'm", "16 913 000 so'm"]]) && i1.ok === "Change the price" && i1.primary && !i1.danger && i1.focus && i1.cancel === "Cancel", JSON.stringify(i1));
+    check("price: the question names the change in %, signed (one decimal where a whole number would read 30), the Price row was → becomes in the page's money format, the verb on a primary button",
+      i1.title === "Change the price by +30.1%?" && rowsAre(i1, [["Price", "13 000 000 so'm", "16 913 000 so'm"]]) && i1.ok === "Change the price" && i1.primary && !i1.danger && i1.focus && i1.cancel === "Cancel", JSON.stringify(i1));
     check("price: no reason is asked", !(await page.$(CF + " textarea, " + CF + " input, " + CF + " select")));
     await no(page);
     check("price: Cancel sends nothing and keeps what was typed", edits().length === n0 && await page.$eval("#pe-price", (n) => n.value) === "16 913 000" && await page.evaluate(() => !S.pc.ed.busy && !S.pc.ed.confirming));
@@ -3985,6 +3983,9 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await saved(7695415);
     check("price: exactly −30% saves at once", edits().length === n0 + 1 && !(await page.$(CF)));
     check("price: the rule in numbers (bigPriceChange)", await page.evaluate(() => [bigPriceChange(100, 130), bigPriceChange(100, 131), bigPriceChange(100, 70), bigPriceChange(100, 69), bigPriceChange(0, 500), bigPriceChange(null, 500), bigPriceChange(100, null), bigPriceChange(1000, 1450)].join("|")) === "|+31||−31||||+45");
+    check("price: a change the rule caught that would round to 30 shows one decimal, rounded up, never 30 (decimal comma in Russian)",
+      await page.evaluate(() => { const en = [bigPriceChange(1000, 1301), bigPriceChange(1000, 699), bigPriceChange(10000, 13049), bigPriceChange(100000, 130001), bigPriceChange(1000, 1305)];
+        LANG = "ru"; const ru = [bigPriceChange(1000, 1301), bigPriceChange(1000, 699)]; LANG = "en"; return en.concat(ru).join("|"); }) === "+30.1|−30.1|+30.5|+30.1|+31|+30,1|−30,1");
     // another field with the price: one question, then both sent
     n0 = edits().length;
     await page.fill("#pe-size", "ZZ-61");
@@ -4065,7 +4066,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await page.click("#imp-apply");
     const i = await cfInfo(page);
     check("load: Load asks first, with the number of rows, the file and only the counts above 0",
-      i.title === "Load 3 rows?" && rowsAre(i, [["Waiting for their piece", "", "1"], ["Updated details", "", "2"]]) && /File: upload_ok\.xlsx/.test(i.text) && i.ok === "Load" && i.primary && !i.danger && i.focus, JSON.stringify(i));
+      i.title === "Load 3 rows?" && rowsAre(i, [["Will update", "", "2"], ["Waiting for their piece", "", "1"]]) && /File: upload_ok\.xlsx/.test(i.text) && i.ok === "Load" && i.primary && !i.danger && i.focus, JSON.stringify(i));
     await no(page);
     check("load: Cancel loads nothing and leaves the preview as it was", applies().length === 0 && !!(await page.$("#imp-rows")) && (await page.textContent("#imp-apply")).trim() === "Load 3 rows" && !(await page.$("#imp-done")));
     // two presses: one question; a press while it is open adds nothing
@@ -4077,9 +4078,20 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     check("load: once confirmed the rows are sent with apply, once", applies().length === 1 && applies()[0].rows.length === 3);
     // the rows from a full summary: order, labels, zeros left out
     const all = await page.evaluate(() => importConfirmRows({ create: 2, arrived: 1, repriced: 3, new_designs: 1, new_colours: 2, new_brands: 1, to_order: 4, off_order: 0, pending: 0, update: 5, same: 7, error: 0 }).map((r) => r.label + "=" + r.becomes).join("|"));
-    check("load: the counts in order, those at 0 and No change left out", all === "New pieces=2|Arrivals=1|Price changes=3|New designs=1|New colours=2|New brands=1|Marked to order=4|Updated details=5", all);
-    const ruAll = await page.evaluate(() => { LANG = "ru"; const r = importConfirmRows({ create: 1, arrived: 1, repriced: 1, new_designs: 1, new_colours: 1, new_brands: 1, to_order: 1, off_order: 1, pending: 1, update: 1 }).map((x) => x.label).join("|"); LANG = "en"; return r; });
-    check("load RU: every label in Russian", !/[A-Za-z]/.test(ruAll) && ruAll.split("|").length === 10, ruAll);
+    check("load: Will update first, then the other counts in order, those at 0, No change, arrivals and price changes left out", all === "Will update=5|New pieces=2|New designs=1|New colours=2|New brands=1|Marked to order=4", all);
+    const ofs = await page.evaluate(() => { const s = { update: 5, arrived: 1, repriced: 3 }; const en = [importOfWhich(s), importOfWhich({ update: 2, arrived: 2, repriced: 0 }), importOfWhich({ update: 4, arrived: 0, repriced: 1 }), String(importOfWhich({ update: 3 }))];
+      LANG = "ru"; const ru = [importOfWhich(s), importOfWhich({ update: 21, arrived: 21, repriced: 0 })]; LANG = "en"; return en.concat(ru).join("|"); });
+    check("load: arrivals and price changes (part of Will update) are one \"of which\" line, in both languages", ofs === "Of which: 1 arrives, 3 change price.|Of which: 2 arrive.|Of which: 1 changes price.|null|Из них: 1 поступает, 3 меняют цену.|Из них: 21 поступает.", ofs);
+    const ruAll = await page.evaluate(() => { LANG = "ru"; const r = importConfirmRows({ create: 1, arrived: 1, repriced: 1, new_designs: 1, new_colours: 1, new_brands: 1, to_order: 1, off_order: 1, pending: 1, update: 2 }).map((x) => x.label).join("|"); LANG = "en"; return r; });
+    check("load RU: every label in Russian, Will update in the summary card's words", !/[A-Za-z]/.test(ruAll) && ruAll.split("|").length === 8 && ruAll.startsWith("Будет обновлено|"), ruAll);
+    // on screen: Will update, the of-which line right under it, then the other rows
+    await page.evaluate(() => { const s = { update: 5, arrived: 1, repriced: 3, create: 2, pending: 0, to_order: 0, off_order: 0 }; const p = importConfirmParts(s, "zz.xlsx");
+      kitConfirm({ title: "ZZ", body: p.body, changes: p.changes, ok: "Load", lang: "en" }); });
+    const om = await cfInfo(page);
+    const order = await page.evaluate(() => [...document.querySelectorAll(".kit-confirm .kit-change-lbl, .kit-confirm .imp-of-which")].map((n) => n.textContent.trim()).join("|"));
+    check("load: the of-which line sits right under Will update, quiet, before the other rows", rowsAre(om, [["Will update", "", "5"], ["New pieces", "", "2"]])
+      && order === "Will update|Of which: 1 arrives, 3 change price.|New pieces" && /File: zz\.xlsx/.test(om.text) && await page.$eval(".kit-confirm .imp-of-which", (n) => n.classList.contains("kit-calm")), order);
+    await no(page);
     const plur = await page.evaluate(() => { LANG = "ru"; const r = [1, 2, 5, 11, 21, 22, 25, 101].map((n) => tr("Load {r}?", { r: pl(n, "row") })).join("|"); LANG = "en"; return r + "|" + [1, 2].map((n) => tr("Load {r}?", { r: pl(n, "row") })).join("|"); });
     check("load: the title counts rows in both languages (Russian one, few, many)", plur === "Загрузить 1 строку?|Загрузить 2 строки?|Загрузить 5 строк?|Загрузить 11 строк?|Загрузить 21 строку?|Загрузить 22 строки?|Загрузить 25 строк?|Загрузить 101 строку?|Load 1 row?|Load 2 rows?", plur);
     // Russian, end to end (the same file again: the waiting row only)
@@ -4097,7 +4109,7 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await ctx.close();
   });
 
-  await run("undo: Make main", async () => {
+  await run("confirms: Make main", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const mains = () => mock.calls.filter((c) => c.action === "photo_main");
@@ -4108,57 +4120,54 @@ const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", book
     await openId(page, sp.piece_id);
     await page.click("#pc-editor-switch");
     await page.waitForSelector("#pc-photos li img");
-    const prev = (await mainIds())[0], list0 = await ids();
-    const other = list0.find((x) => x !== prev);
+    const list0 = await ids(), prev = (await mainIds())[0];
+    const at = list0.length - 1, other = list0[at];
     let n0 = mains().length;
     await page.click(`#pc-photos [data-photo-main="${other}"]`);
-    await page.waitForFunction(() => /Main photo changed\./.test((document.querySelector(".kit-undo .kit-undo-text") || {}).textContent || ""));
-    check("make main: done at once (no question), then the undo bar says so with Undo", mains().length === n0 + 1 && !(await page.$(CF)) && (await mainIds()).join() === String(other) && (await undoBtn(page)) === "Undo");
-    await page.click(".kit-undo .kit-undo-btn");
-    await page.waitForFunction(() => /Undone\./.test((document.querySelector(".kit-undo .kit-undo-text") || {}).textContent || ""));
-    await page.waitForFunction((p) => [...document.querySelectorAll("#pc-photos li")].some((n) => n.getAttribute("data-photo") === String(p) && /Main/.test(n.textContent)), prev);
-    check("make main: Undo makes the photo that was main before main again (photo_main with its id, for the same piece)", mains().length === n0 + 2 && mains().pop().photo_id === prev && mains()[mains().length - 1].piece_id === sp.piece_id && (await mainIds()).join() === String(prev));
-    check("make main: the History has both lines", (await page.$$eval("#pc-history li.pc-change", (ns) => ns.filter((n) => /Main photo changed/.test(n.textContent)).length)) === 2);
-    // no previous main among this colour's photos (the design's main is a photo of another colour): no bar
-    await page.evaluate(() => kitUndoClear());
+    const i = await cfInfo(page);
+    check("make main: asks first, the main photo was → becomes by place, the line about the list cards, the verb on a primary button, nothing sent yet",
+      i.title === "Make this the main photo?" && rowsAre(i, [["Main photo", "Photo " + (list0.indexOf(prev) + 1), "Photo " + (at + 1)]]) && /The list cards show the main photo\./.test(i.text)
+      && i.ok === "Make main" && i.primary && !i.danger && i.focus && i.cancel === "Cancel" && mains().length === n0, JSON.stringify(i));
+    await no(page);
+    check("make main: Cancel sends nothing and changes nothing", mains().length === n0 && (await ids()).join() === list0.join() && (await mainIds()).join() === String(prev));
+    await page.click(`#pc-photos [data-photo-main="${other}"]`);
+    await yes(page);
+    await page.waitForFunction((o) => [...document.querySelectorAll("#pc-photos li")].some((n) => n.getAttribute("data-photo") === String(o) && /Main/.test(n.textContent)) && !S.pc.ed.busy, other);
+    check("make main: once confirmed, photo_main is sent once for the piece and the photo, and it is Main", mains().length === n0 + 1 && mains().pop().photo_id === other && mains()[mains().length - 1].piece_id === sp.piece_id && (await mainIds()).join() === String(other));
+    check("make main: no undo bar", !(await page.$(".kit-undo")));
+    // the design's main is a photo of another colour: it asks all the same, naming it so
     await page.evaluate(() => { S.pc.ed.ph.main = "zz-another-colour-thumb.webp"; renderPiece(); });
+    const l1 = await ids();
+    await page.click(`#pc-photos [data-photo-main="${l1[1]}"]`);
+    const i2 = await cfInfo(page);
+    check("make main: a main of another colour still asks, was \"Another colour's photo\"", rowsAre(i2, [["Main photo", "Another colour's photo", "Photo 2"]]), JSON.stringify(i2.rows));
+    await no(page);
+    // no main at all: only the new one
+    await page.evaluate(() => { S.pc.ed.ph.main = null; renderPiece(); });
+    await page.click(`#pc-photos [data-photo-main="${l1[1]}"]`);
+    const i3 = await cfInfo(page);
+    check("make main: no main yet → only the new one", rowsAre(i3, [["Main photo", "", "Photo 2"]]), JSON.stringify(i3.rows));
+    await no(page);
+    // the page left while the question is open: nothing is sent
     n0 = mains().length;
-    await page.click(`#pc-photos [data-photo-main="${other}"]`);
-    await page.waitForFunction(() => !S.pc.ed.busy && document.querySelector("#pc-photos li").getAttribute("data-photo") !== null);
-    await page.waitForTimeout(250);
-    check("make main: no previous main in the list → no undo bar", mains().length === n0 + 1 && !(await page.$(".kit-undo")));
-    // leaving the piece page ends the bar; nothing is sent afterwards
-    await page.click(`#pc-photos [data-photo-main="${prev}"]`);
-    await page.waitForSelector(".kit-undo .kit-undo-btn");
-    n0 = mains().length;
-    await page.click("#piece-back");
-    await page.waitForSelector("#piece-page", { state: "detached" });
+    await page.click(`#pc-photos [data-photo-main="${l1[1]}"]`);
+    await page.waitForSelector(CF);
+    await page.evaluate(() => { S.pc.ed = null; renderPiece(); });
+    await page.waitForTimeout(50);
+    if (await page.$(CF)) await yes(page);
     await page.waitForTimeout(150);
-    check("make main: leaving the piece page takes the undo bar away, nothing more is sent", !(await page.$(".kit-undo")) && mains().length === n0);
-    // another piece: the reverse kept from the first one refuses and sends nothing
-    await openId(page, sp.piece_id);
-    await page.waitForSelector("#pc-photos li img");
-    await page.evaluate((p) => { const pc = S.pc; window.__back = () => photoMainBack(pc, pc.ed, pc.d.piece.piece_id, p); }, other);
-    const second = mock.pieces.find((p) => p !== sp && p.state === "in_stock" && p.model_id);
-    await openId(page, second.piece_id);
-    n0 = mains().length;
-    const why = await page.evaluate(() => window.__back().then(() => "done", (e) => e.message));
-    check("make main: an Undo for a piece no longer on screen refuses and sends nothing", why === "The piece is no longer open." && mains().length === n0, why);
-    // the bar goes with Editor mode switched off and with a lock
-    await openId(page, sp.piece_id);
-    await page.waitForSelector("#pc-photos li img");
-    await page.click(`#pc-photos [data-photo-main="${other}"]`);
-    await page.waitForSelector(".kit-undo .kit-undo-btn");
-    await page.click("#pc-editor-switch");
-    await page.waitForTimeout(100);
-    check("make main: switching Editor mode off ends the undo bar", !(await page.$(".kit-undo")));
+    check("make main: a yes after the editor started again sends nothing", mains().length === n0);
+    await toList(page);
     // Russian
-    await page.click("#pc-editor-switch");
+    await openId(page, sp.piece_id);
     await page.waitForSelector("#pc-photos li img");
     await page.evaluate(() => setLang("ru"));
-    await page.click(`#pc-photos [data-photo-main="${prev}"]`);
-    await page.waitForFunction(() => /Главное фото изменено\./.test((document.querySelector(".kit-undo .kit-undo-text") || {}).textContent || ""));
-    check("make main RU: the bar and its button in Russian", (await undoBtn(page)) === "Отменить");
+    const l2 = await ids();
+    await page.click(`#pc-photos [data-photo-main="${l2[2]}"]`);
+    const ru = await cfInfo(page);
+    check("make main RU: the question, the row, the line and the verb in Russian", ru.title === "Сделать это фото главным?" && rowsAre(ru, [["Главное фото", "Фото " + (l2.indexOf((await mainIds())[0]) + 1), "Фото 3"]])
+      && /Карточки в списке показывают главное фото\./.test(ru.text) && ru.ok === "Сделать главным" && ru.cancel === "Отмена", JSON.stringify(ru));
+    await no(page);
     await page.evaluate(() => setLang("en"));
     check("make main: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();

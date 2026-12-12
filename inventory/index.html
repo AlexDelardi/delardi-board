@@ -2850,7 +2850,6 @@ function renderPiecePage(main, id) {
 }
 function showPiece(id) {
   if (S.locked) return;
-  kitUndoClear();
   const st = history.state && history.state.pcFrom ? { pcFrom: history.state.pcFrom } : null;
   S.pc = { id, d: null, err: null, notice: null, form: null, tab: "overview", more: null, ed: null, focusHead: true, state: st };
   S.pieceFrom = st ? { id, hash: st.pcFrom.hash, y: st.pcFrom.y } : null;
@@ -2860,7 +2859,6 @@ function showPiece(id) {
 }
 function closePiece() {
   pcSeq++;
-  kitUndoClear();
   S.pc = null;
   const h = $("#piece-page");
   if (h) h.innerHTML = "";
@@ -3350,7 +3348,6 @@ function editorSwitch() {
         if (!(await kitUnsavedAsk(LANG)) || S.pc !== pc || !S.editor) return;
         if (pc) pc.ed = null;
       }
-      kitUndoClear();
       S.editor = !S.editor; renderPiece();
     }, text: tr("Editor mode") });
 }
@@ -3585,10 +3582,13 @@ function changedFields(pc, ed, p) {
 }
 function bigPriceChange(old, now) {
   if (typeof now !== "number" || !(Number(old) > 0)) return null;
-  const o = Number(old);
-  if (Math.abs(now - o) * 10 <= o * 3) return null;
-  const pct = Math.round(Math.abs(now - o) / o * 100);
-  return (now > o ? "+" : "\u2212") + pct;
+  const o = Number(old), d = Math.abs(now - o);
+  if (d * 10 <= o * 3) return null;
+  const sign = now > o ? "+" : "\u2212";
+  const pct = Math.round(d / o * 100);
+  if (pct > 30) return sign + pct;
+  const tenths = Math.ceil(d * 1000 / o);
+  return sign + Math.floor(tenths / 10) + (LANG === "ru" ? "," : ".") + (tenths % 10);
 }
 async function submitEditFields() {
   const pc = S.pc;
@@ -3672,10 +3672,11 @@ Object.assign(RU, {
   "Add photo": "Добавить фото",
   "Uploading…": "Загрузка…",
   "Choose a photo.": "Выберите фотографию.",
-  "Main photo changed.": "Главное фото изменено.",
-  "Could not undo.": "Не удалось отменить.",
-  "That photo is no longer there.": "Этого фото больше нет.",
-  "The piece is no longer open.": "Изделие больше не открыто.",
+  "Make this the main photo?": "Сделать это фото главным?",
+  "Main photo": "Главное фото",
+  "Photo {n}": "Фото {n}",
+  "Another colour's photo": "Фото другого цвета",
+  "The list cards show the main photo.": "Карточки в списке показывают главное фото.",
   "This colour already has 12 photos.": "У этого цвета уже 12 фотографий.",
   "That photo is not of this design.": "Этого фото нет у этой модели.",
   "This piece has no design in the Catalogue.": "У этого изделия нет модели в Каталоге.",
@@ -3802,33 +3803,15 @@ const photoReady = (pc) => !!(pc && pc.d && editing() && pc.ed && pc.ed.ph && pc
 
 async function photoMain(pc, id) {
   if (!photoReady(pc)) return;
-  const ed = pc.ed, ph = ed.ph;
-  const prev = ph.main ? ph.list.find((x) => x.path_thumb === ph.main) : null;
-  const prevId = prev && prev.id !== id ? prev.id : null;
-  kitUndoClear();
-  await photoRun(pc, false, () => api("photo_main", { piece_id: pc.d.piece.piece_id, photo_id: id }));
-  if (prevId === null || ph.err || !stillHere(pc) || pc.ed !== ed || !ed.ph.list) return;
-  const piece = pc.d.piece.piece_id;
-  kitUndo({ text: tr("Main photo changed."), lang: LANG, undo: () => photoMainBack(pc, ed, piece, prevId) });
-}
-async function photoMainBack(pc, ed, piece, prevId) {
-  if (!stillHere(pc) || pc.ed !== ed || !editing() || !pc.d || pc.d.piece.piece_id !== piece) throw new Error(tr("The piece is no longer open."));
-  if (ed.busy) throw new Error(tr("Could not undo."));
-  if (!ed.ph || !ed.ph.list || !ed.ph.list.some((x) => x.id === prevId)) throw new Error(tr("That photo is no longer there."));
-  const ph = ed.ph;
-  ph.err = null; ed.busy = true;
-  renderPiece();
-  try {
-    const o = await api("photo_main", { piece_id: piece, photo_id: prevId });
-    if (S.locked || !stillHere(pc) || pc.ed !== ed) return;
-    phTake(ph, o); ed.busy = false;
-    renderPiece();
-    photoHistory(pc, ed);
-  } catch (e) {
-    if (S.locked) throw e;
-    if (stillHere(pc) && pc.ed === ed) { ed.busy = false; renderPiece(); if (e.status === 409) loadPhotos(pc, ed, true); }
-    throw new Error(edRefusal(e));
-  }
+  const ed = pc.ed, list = ed.ph.list, at = list.findIndex((x) => x.id === id);
+  if (at < 0) return;
+  const was = ed.ph.main ? list.findIndex((x) => x.path_thumb === ed.ph.main) : -1;
+  const row = { label: tr("Main photo"), was: was >= 0 ? tr("Photo {n}", { n: was + 1 }) : ed.ph.main ? tr("Another colour's photo") : undefined,
+    becomes: tr("Photo {n}", { n: at + 1 }) };
+  const ok = await kitConfirm({ title: tr("Make this the main photo?"), body: tr("The list cards show the main photo."),
+    changes: [row], ok: tr("Make main"), cancel: tr("Cancel"), lang: LANG });
+  if (!ok || !photoReady(pc) || pc.ed !== ed || !ed.ph.list.some((p) => p.id === id)) return;
+  photoRun(pc, false, () => api("photo_main", { piece_id: pc.d.piece.piece_id, photo_id: id }));
 }
 async function photoAsk(pc, id) {
   if (!photoReady(pc)) return;
@@ -4839,15 +4822,13 @@ Object.assign(RU, {
   "Load {n} rows": "Загрузить строк: {n}",
   "Load {r}?": "Загрузить {r}?",
   "Load": "Загрузить",
-  "Arrivals": "Поступления",
   "New designs": "Новые модели",
   "New brands": "Новые бренды",
-  "Price changes": "Изменения цен",
   "New colours": "Новые цвета",
   "Marked to order": "Отмечено под заказ",
   "Taken off order": "Снято с заказа",
   "Waiting for their piece": "Ждут своего изделия",
-  "Updated details": "Обновлённые данные",
+  "Of which: {list}.": "Из них: {list}.",
   "Loading…": "Загружаем…",
   "Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error.":
     "Исправьте строки с ошибками и загрузите файл снова. Пока есть ошибки, ничего не загружается.",
@@ -5156,18 +5137,33 @@ async function importFile(file) {
   }
   importRedraw();
 }
-const IMPORT_CONFIRM = [["create", "New pieces"], ["arrived", "Arrivals"], ["repriced", "Price changes"], ["new_designs", "New designs"],
-  ["new_colours", "New colours"], ["new_brands", "New brands"], ["to_order", "Marked to order"], ["off_order", "Taken off order"],
-  ["pending", "Waiting for their piece"], ["update", "Updated details"]];
+const IMPORT_CONFIRM = [["update", "Will update"], ["create", "New pieces"], ["new_designs", "New designs"], ["new_colours", "New colours"],
+  ["new_brands", "New brands"], ["to_order", "Marked to order"], ["off_order", "Taken off order"], ["pending", "Waiting for their piece"]];
+Object.assign(PL, {
+  arrive: { en: ["arrives", "arrive"], ru: ["поступает", "поступают", "поступают"] },
+  reprice: { en: ["changes price", "change price"], ru: ["меняет цену", "меняют цену", "меняют цену"] },
+});
 const importConfirmRows = (s) => IMPORT_CONFIRM.filter(([k]) => Number(s && s[k]) > 0).map(([k, label]) => ({ label: tr(label), becomes: String(Number(s[k])) }));
+function importOfWhich(s) {
+  const a = Number(s && s.arrived) || 0, r = Number(s && s.repriced) || 0;
+  const parts = [a > 0 ? pl(a, "arrive") : null, r > 0 ? pl(r, "reprice") : null].filter(Boolean);
+  return parts.length ? tr("Of which: {list}.", { list: parts.join(", ") }) : null;
+}
+function importConfirmParts(s, file) {
+  const rows = importConfirmRows(s), of = importOfWhich(s), head = tr("File: {f}", { f: file });
+  if (!of || !rows.length || !(Number(s.update) > 0)) return { body: of ? [head, of] : head, changes: rows };
+  const line = el("p", { class: "kit-calm imp-of-which", text: of });
+  return { body: [head, kitChanges([rows[0]]), line], changes: rows.slice(1) };
+}
 async function importApply() {
   const im = S.imp;
   if (!im || !im.rows || !im.res || im.busy || im.confirming) return;
   const seq = im.seq, s = im.res.summary;
   const n = s.update + s.pending + (s.create || 0) + (s.to_order || 0) + (s.off_order || 0);
   im.confirming = true;
-  const ok = await kitConfirm({ title: tr("Load {r}?", { r: pl(n, "row") }), body: tr("File: {f}", { f: im.file }),
-    changes: importConfirmRows(s), ok: tr("Load"), cancel: tr("Cancel"), lang: LANG });
+  const parts = importConfirmParts(s, im.file);
+  const ok = await kitConfirm({ title: tr("Load {r}?", { r: pl(n, "row") }), body: parts.body,
+    changes: parts.changes, ok: tr("Load"), cancel: tr("Cancel"), lang: LANG });
   im.confirming = false;
   if (!ok || S.imp !== im || im.seq !== seq || !im.rows || im.busy || S.locked) return;
   im.busy = "Loading…"; im.err = null; importRedraw();
