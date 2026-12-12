@@ -4,9 +4,8 @@
      from the bottom with Save and Cancel pinned; merge, delete and "merge with
      another record" take the whole screen. (Walking the list from the card
      and "Mark checked" were retired on 12 Dec 2026.)
-   - Step 5, Insights and Data on a phone: tables of four columns or more
-     become one small card per row (label beside value); nothing scrolls
-     sideways; the refresh review keeps Apply and Discard in reach.
+   - Step 5, Insights on a phone: tables of four columns or more become one
+     small card per row (label beside value); nothing scrolls sideways.
    - Step 6, on the home screen: an app icon and full-screen launch (the
      manifest lives next to the page), an idle lock on phones and iPads, and a
      plain "no connection" notice instead of old data. Nothing is kept on the
