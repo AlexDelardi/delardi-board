@@ -86,6 +86,8 @@ function drawDiffs() {
   const host = $("#df-host");
   if (!host || S.locked) return;
   const df = dfState();
+  // a piece button with the keyboard focus (the one a piece's Back came back to) keeps it across the redraw
+  const a = document.activeElement, keep = a && host.contains(a) ? a.getAttribute("data-piece") : null;
   host.innerHTML = "";
   host.setAttribute("data-draws", ++dfDraws);                    // lets the tests wait for a redraw
   if (df.err && !df.data) {
@@ -124,7 +126,7 @@ function drawDiffs() {
     body.append(el("tr", { class: "drow", "data-diff": r.diff_id },
       el("td", { class: "dc" }, el("input", { type: "checkbox", "data-diff": r.diff_id, checked: df.sel.has(r.diff_id) ? true : null, disabled: off,
         "aria-label": tr("Select line") + ": " + r.serial + " · " + diffFieldWord(r.field), onchange: tick })),
-      el("td", { class: "dp" }, el("button", { type: "button", class: "btn quiet rv-piece", onclick: () => openPiece(r.piece_id) },
+      el("td", { class: "dp" }, el("button", { type: "button", class: "btn quiet rv-piece", "data-piece": r.piece_id, onclick: () => openPiece(r.piece_id) },
         el("span", { class: "serial", text: r.serial || "—" }),
         el("span", { class: "ref-m small", text: [r.brand, r.article].filter((x) => !blank(x)).join(" · ") }))),
       el("td", { class: "df-fld", text: diffFieldWord(r.field) }),
@@ -143,6 +145,7 @@ function drawDiffs() {
       el("th", { scope: "col", text: tr("Ours") }), el("th", { scope: "col", text: tr("Colibri") }),
       el("th", { scope: "col", text: tr("Load") }), el("th", { scope: "col", text: tr("Answer") }))),
     body)));
+  if (keep) { const n = pieceOpener(keep); if (n) n.focus({ preventScroll: true }); }
 }
 
 // Keep ours or take Colibri's: for the lines named ({ids}) or for everything the filters show ({all}).
@@ -173,7 +176,7 @@ async function decideDiffs(take, what) {
     setDiffTab(); drawDiffs();
     if (again) loadDiffs();
     toast(tr(take && r.taken ? "Updated from Colibri." : "Kept ours.") + (r.skipped ? " " + tr("{n} skipped: the piece has left stock.", { n: r.skipped }) : ""));
-    if (!touchDevice() && !$("#piece-panel")) { const next = $("#df-rows .df-keep") || $("#tab-colibri"); if (next) next.focus(); }
+    if (!touchDevice() && $("#df-host")) { const next = $("#df-rows .df-keep") || $("#tab-colibri"); if (next) next.focus(); }
     if (take && r.taken) {                                               // a price, size or design moved
       if (typeof loadList === "function") loadList();
       if (S.pc && typeof loadPiece === "function") loadPiece(S.pc.id);

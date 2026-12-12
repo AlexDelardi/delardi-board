@@ -168,6 +168,8 @@ function drawResults() {
   if (!rows) return;                               // the list is not on screen
   const L = S.list;
   drawTotals(L ? L.totals : []);
+  // a row with the keyboard focus (the one a piece's Back came back to) keeps it across the redraw
+  const a = document.activeElement, keep = a && rows.contains(a) ? a.getAttribute("data-piece") : null;
   rows.innerHTML = "";
   if (S.listError) {
     rows.append(el("tr", { class: "empty" }, el("td", { colspan: S.training ? "8" : "7" },
@@ -180,6 +182,7 @@ function drawResults() {
   } else {
     for (const p of L.rows) rows.append(pieceRow(p));
   }
+  if (keep) { const n = pieceOpener(keep); if (n) n.focus({ preventScroll: true }); }
   drawPager(L);
 }
 
@@ -201,7 +204,7 @@ function rowThumb(p) {
 }
 function pieceRow(p) {
   const open = () => openPiece(p.piece_id);
-  return el("tr", { class: "prow", tabindex: "0", "data-id": p.piece_id,
+  return el("tr", { class: "prow", tabindex: "0", "data-id": p.piece_id, "data-piece": p.piece_id,
     "aria-label": [p.serial, p.brand, p.article, p.model_name].filter((x) => !blank(x)).join(" · "),
     onclick: open,
     onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } },

@@ -1,10 +1,10 @@
 /* ===========================================================================
-   Stock — the piece panel's other tabs (design 2026-11-17 stock enrichment).
+   Stock — the piece page's other tabs (design 2026-11-17 stock enrichment).
    "Colibri format": every Colibri column of the piece, under Colibri's own
    headings and in Colibri's order, read-only. "Origin & cost": the arrival
    document, the piece's codes, and — only with the cost right — its money.
    Both come from stock-api `origin` (and `cost`), asked for the first time a
-   tab is opened and kept on S.pc.more for as long as the panel is open.
+   tab is opened and kept on S.pc.more for as long as the page shows the piece.
    Whatever is not recorded reads TBD.
    ========================================================================= */
 Object.assign(RU, {
@@ -93,7 +93,7 @@ function setPieceTab(id) {
   const b = $("#pc-tab-" + id);
   if (b && !touchDevice()) b.focus();
 }
-// Origin (and cost, with the right) for the open piece: once per panel, again only after a failure.
+// Origin (and cost, with the right) for the open piece: once per opening, again only after a failure.
 async function loadMore() {
   const pc = S.pc;
   if (!pc || (pc.more && (pc.more.d || pc.more.busy))) return;

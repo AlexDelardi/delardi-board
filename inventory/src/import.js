@@ -508,7 +508,7 @@ function importPreview(im) {
       el("thead", {}, el("tr", {}, [tr("Row"), tr("Serial"), tr("Brand"), tr("Reference"), tr("Result")].map((h) => el("th", { scope: "col", text: h })))),
       el("tbody", {}, im.res.rows.map((r) => el("tr", { class: "imp-" + r.status, "data-row": r.row },
         el("td", { class: "num", text: String(r.row) }),
-        el("td", { class: "serial" }, r.piece_id ? el("button", { type: "button", class: "linklike", onclick: () => openPiece(r.piece_id), text: r.serial || "—" }) : el("span", { text: r.serial || "—" })),
+        el("td", { class: "serial" }, r.piece_id ? el("button", { type: "button", class: "linklike", "data-piece": r.piece_id, onclick: () => openPiece(r.piece_id), text: r.serial || "—" }) : el("span", { text: r.serial || "—" })),
         el("td", { text: r.brand || "—" }), el("td", { text: r.article || "—" }),
         el("td", { class: "imp-res" }, el("span", { class: "tag " + STATUS[r.status][1], text: tr(STATUS[r.status][0]) }),
           (r.status === "create" || r.status === "order") && r.new_design ? el("span", { class: "tag info imp-new-design", text: tr("New design") }) : null,

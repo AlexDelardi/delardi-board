@@ -45,7 +45,7 @@ not there yet is skipped):
 |---|---|
 | `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`, `pl`), `el()`, `toast()` (yes / no questions are the kit's `kitConfirm`), `fmtDate` / `fmtUZS` / `fmtMoney`, `STATE_WORDS` and `stateTag(state)`, routes and `go()`, the header and tabs, the hand-over to the home page's sign-in, the lock and the idle lock (touch devices, 15 minutes), `openPiece(id)`, and the init block |
 | `list.js` | `#/pieces`: filters, totals by state, the table, the pager (`renderList(main)`) |
-| `piece.js` | the piece panel and state changes (Task 4): defines `showPiece(id)`, called by `openPiece`, and `closePiece()`, called on lock |
+| `piece.js` | the piece page and state changes: defines `renderPiecePage(main, id)` (the `#/piece/<id>` route), `showPiece(id)`, `pieceBack()` (its Back) and `closePiece()`, called on lock and when the page is left |
 | `review.js` | the review queue (Task 5): defines `renderReview(main)`; until then `#/review` shows a placeholder |
 | `../../ui/xlsx.js` | the kit's workbook writer, `kitXlsx` (see `ui/README.md`) |
 | `export.js` | the "Download .xlsx" button: asks `stock-api` for every piece matching the filters and saves `Delardi_stock_<date>.xlsx` (the Serial cell is empty for a piece without its serial yet) |
@@ -55,7 +55,7 @@ not there yet is skipped):
 - `#/pieces` (the default; any unknown hash shows it): the list.
 - `#/review`: the open review items (answering one needs the manage right).
 - `#/import`: the upload file for new arrivals (manage right); see "The Import file".
-- A piece opens in a right-hand panel over either screen (`openPiece(id)`); it has no route of its own.
+- `#/piece/<id>`: one piece's page (`id` is the piece's UUID, URL-encoded), also in Training. See "The piece page".
 
 ## Rights
 
@@ -64,13 +64,13 @@ login's rights (contract: `api/README.md`):
 
 | Right | Opens |
 |---|---|
-| `view` (`can_view_stock`) | the list, the piece panel, the review queue (read), the export. Without it: 403 at unlock. |
+| `view` (`can_view_stock`) | the list, the piece page, the review queue (read), the export. Without it: 403 at unlock. |
 | `manage` (`can_manage_stock`) | Reserve, Book out, Damaged, Back in stock, and answering review items |
 | `crm` (`can_view_crm`) | a held piece's client **name**; without it the client reference |
 
 Book out and Damaged need a note; Reserve and Back in stock take an optional one.
 A request that takes longer than 20 seconds is cut and the page says "The server
-did not answer. Try again."; the busy panel is released.
+did not answer. Try again."; the busy form is released.
 
 ## The list
 
@@ -82,12 +82,32 @@ did not answer. Try again."; the busy panel is released.
   sold) with pieces, value in so'm and "N without price". Clicking a card sets
   the state filter; clicking it again clears it.
 - Columns: Serial · Brand · Reference / Model · Size · State · Since · Price.
-  A row click or Enter calls `openPiece(piece_id)`.
+  A row click or Enter calls `openPiece(piece_id)`, which goes to the piece's page.
 - A piece uploaded in transit without a serial shows "No serial yet" in the Serial column (its temporary `T-…` number is the tooltip, and a search for it still finds it).
 - 50 rows a page; "Page N of M" with Previous / Next.
 
 Every string has its Russian in `RU`; dates are `16 Nov 2026` / `16 ноя 2026`
 in Tashkent time; money is `31 500 000 so'm` / `сум`.
+
+## The piece page
+
+- Every place that names a piece opens its page with `openPiece(id)`: a list row, the serial in the import
+  preview, a Review row, a Colibri differences row. The address becomes `#/piece/<id>`; there is no side panel.
+- Full width on every size inside the screen's 1200 px. From 1024 px two columns: the piece (photos, facts, hold,
+  actions, the Editor blocks) and, to the right, History, Open reviews, Sales and Who bought it; under 1024 px one
+  column. The header line has **Back** («Назад», 44 px), "Piece <serial>" and the Editor mode switch; then the title
+  (the page's `h1`), the state, the Editor band and the tabs Overview / Colibri format / Origin & cost.
+- **Back** returns to where the piece was opened from, through the browser's history, so the list comes back with
+  its filters, its scroll and the focus on the row that was opened (the import, Review or Colibri screen as it was,
+  the opener focused). The browser's or phone's Back does the same. A page opened by a link or a refresh has no
+  such place: Back goes to `#/pieces`. Escape does not leave the page.
+- A refresh on `#/piece/<id>` opens the same piece. An id that is not a piece reference, or a piece the server does
+  not know in this mode (404 / 400), shows "This piece was not found." / «Изделие не найдено.» with Back.
+- On opening, the heading takes the focus and the page starts at the top.
+- Editor mode with something typed asks "Leave without saving?" before Back, the browser's Back, a tab, the logo,
+  the menu and opening another piece (`ui/unsaved.js`). Back is ignored while a change is being confirmed or sent.
+- The lock and the idle lock empty the page and keep the address, so signing in again comes back to the same piece.
+  Switching Training on or off, or resetting the training data, goes to the list.
 
 ## The Import file
 
@@ -124,7 +144,7 @@ until then.
 
 ## Screenshots
 
-`SHOTS=/tmp/shots node qa/test.js` writes `s01-list`, `s02-piece`, `s03-change`
+`SHOTS=/tmp/shots node qa/test.js` writes `s01-list`, `s02-piece` (the piece page), `s03-change`
 (a filled Reserve form), `s04-review`, `s05-lock` at 1024×768 and
 `s06-list-portrait`, `s07-piece-portrait` at 768×1024. The "no sideways scroll"
 check on each screen runs with or without `SHOTS`.
