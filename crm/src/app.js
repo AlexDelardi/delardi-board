@@ -62,6 +62,8 @@ const RU = {
   "Write the note first.": "Сначала напишите заметку.",
   "Keep a note under 1,000 characters.": "Заметка — не длиннее 1000 символов.",
   "Choose two different records.": "Выберите две разные записи.",
+  "This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.":
+    "У клиента есть покупки, поэтому запись нельзя удалить. Объедините её с верной записью или отложите.",
   "Request failed ({n})": "Ошибка запроса ({n})",
   // tiles, progress
   "Needs a decision": "Нужно решение",
@@ -192,7 +194,6 @@ const RU = {
   "Confirm": "Подтвердить",
   "This record was merged into {id}.": "Эта запись объединена с {id}.",
   "Open {id}": "Открыть {id}",
-  "View only. Ask Alex if you need to change records.": "Только просмотр. Если нужно менять записи, обратитесь к Алексу.",
   // identity
   "Identity — Colibri against the questionnaire": "Личные данные — Colibri и анкета",
   "Field": "Поле",
@@ -245,8 +246,12 @@ const RU = {
   "Which record should stay?": "Какую запись оставить?",
   "This one ({id})": "Эту ({id})",
   "The other one ({id})": "Другую ({id})",
-  "The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here — ask Alex if a merge was wrong.":
-    "Оставшаяся запись получит покупки другой и заполнит свои пустые поля. Вторая запись закроется и будет ссылаться на оставшуюся. Отменить здесь нельзя — если ошиблись, обратитесь к Алексу.",
+  "The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here: if a merge was wrong, ask the administrator.":
+    "Оставшаяся запись получит покупки другой и заполнит свои пустые поля. Вторая запись закроется и будет ссылаться на оставшуюся. Отменить здесь нельзя: если ошиблись, обратитесь к администратору.",
+  "Merge {drop} into {keep}?": "Объединить {drop} с {keep}?",
+  "Stays": "Остаётся",
+  "Closes": "Закрывается",
+  "Purchases move": "Покупки переходят",
   "Merge": "Объединить",
   "Merged. {id} now holds both records.": "Объединено. Теперь всё в {id}.",
   "Note (optional)": "Заметка (необязательно)",
@@ -1054,7 +1059,9 @@ function closeCard(fromHistory, then) {
 function cardBack() {
   askThen(() => {
     if (!S.cardId) return;
-    if (S.ov.filter((x) => x === "card").length > 1 && S.ov[S.ov.length - 1] === "card") { history.back(); return; }   // the client before
+    // the client before, when this one was opened from another's page: decided on the last "card" step, so an empty
+    // form open on this page (card, card, edit) is stepped back over with it
+    if (S.ov.indexOf("card") !== S.ov.lastIndexOf("card")) { popOverlay("card", null, true); return; }
     closeCard();
   });
 }
@@ -1161,12 +1168,32 @@ function sectionReview(data) {
   if (q.review_status === "lead") kids.push(el("p", { class: "summary-line", text:
     tr("A Telegram lead. If it is someone already in the file, merge it with their record; if it is not a client, delete it.") }));
   if (!canEdit()) {
-    kids.push(el("p", { class: "readonly-note", text: tr("View only. Ask Alex if you need to change records.") }));
+    kids.push(el("p", { class: "readonly-note", text: tr("Your account can view client records but not change them.") }));
     return el("section", { class: "drawer-section review" }, kids);
   }
-  kids.push(el("div", { class: "actions" }, [el("button", { class: "btn subtle danger-text", type: "button", disabled: S.busy ? true : null,
-    onclick: () => startEdit({ kind: "delete", reason: "" }), text: tr("Delete…") })]));
-  if (S.edit && S.edit.kind === "delete") {
+  // Set aside: said so, with the reason, and Restore takes it back.
+  if (c.record_state === "parked") {
+    kids.push(el("div", { class: "banner" }, [
+      el("b", { text: tr("Set aside by {by}, {d}", { by: who(c.state_by) || "—", d: fmtDate(c.state_at) }) }),
+      c.state_reason ? el("span", { text: " — " + c.state_reason }) : null,
+    ]));
+  }
+  // A record with purchases cannot be deleted (the database refuses it, 3.4-3): the page does not offer it, says why,
+  // and points to the merge below or to setting it aside.
+  const bought = (data.transactions || []).length > 0;
+  const btns = [];
+  if (c.record_state === "parked") btns.push(el("button", { class: "btn", type: "button", "data-act": "restore", disabled: S.busy ? true : null,
+    onclick: () => act("set_state", { state: "open" }, tr("Restored.")), text: tr("Restore") }));
+  if (bought) {
+    kids.push(el("p", { class: "summary-line no-delete", text: tr("This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.") }));
+    if (c.record_state !== "parked") btns.push(el("button", { class: "btn subtle", type: "button", "data-act": "set-aside", disabled: S.busy ? true : null,
+      onclick: () => startEdit({ kind: "park", reason: "" }), text: tr("Set aside…") }));
+  } else {
+    btns.push(el("button", { class: "btn subtle danger-text", type: "button", "data-act": "delete", disabled: S.busy ? true : null,
+      onclick: () => startEdit({ kind: "delete", reason: "" }), text: tr("Delete…") }));
+  }
+  kids.push(el("div", { class: "actions" }, btns));
+  if (S.edit && (S.edit.kind === "delete" || S.edit.kind === "park")) {
     if (!sheetMode()) kids.push(stateForm(c));      // on a phone it opens as a panel instead
   } else if (!S.edit) {
     kids.push(formError());
@@ -1327,19 +1354,21 @@ function mergeForm(c, other) {
   const dropId = e.keep === "this" ? other.client_id : c.client_id;
   const reason = el("input", { type: "text", id: "merge-reason", maxlength: "300", value: e.reason || "",
     oninput: (ev) => { e.reason = ev.target.value; } });
-  const pick = (v) => { e.keep = v; e.confirming = false; renderDrawer(); };
-  // A merge cannot be undone from the page, so it asks twice: the second time
-  // in plain words, naming what closes and where the purchases go.
-  const confirmBox = e.confirming ? el("div", { class: "confirm-box", role: "alert" }, [
-    el("p", { text: tr("{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.", { keep: keepId, drop: dropId }) }),
-    el("div", { class: "form-actions" }, [
-      el("button", { class: "btn danger", type: "submit", id: "merge-yes", disabled: S.busy ? true : null, text: S.busy ? tr("Saving…") : tr("Yes, merge") }),
-      el("button", { class: "btn subtle", type: "button", disabled: S.busy ? true : null, onclick: () => { e.confirming = false; renderDrawer(); }, text: tr("Back") }),
-    ]),
-  ]) : null;
-  return el("form", { class: "editor merge", onsubmit: (ev) => { ev.preventDefault();
-    if (!e.confirming) { e.confirming = true; renderDrawer(); const y = $("#merge-yes"); if (y) y.focus(); return; }
-    act("merge", { keep: keepId, drop: dropId, reason: e.reason }, tr("Merged. {id} now holds both records.", { id: keepId })); } }, [
+  const pick = (v) => { e.keep = v; renderDrawer(); };
+  // A merge cannot be undone from the page: the kit's confirm names what stays, what closes and where the purchases go
+  // (Guideline v3, section 7). Its verb button is the muted red, as for anything that cannot be taken back.
+  const ask = async () => {
+    if (S.busy || e.asking) return;
+    e.asking = true;
+    const ok = await kitConfirm({ title: tr("Merge {drop} into {keep}?", { keep: keepId, drop: dropId }),
+      body: tr("{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.", { keep: keepId, drop: dropId }),
+      changes: [{ label: tr("Stays"), becomes: keepId }, { label: tr("Closes"), becomes: dropId }, { label: tr("Purchases move"), was: dropId, becomes: keepId }],
+      ok: tr("Merge"), cancel: tr("Cancel"), danger: true, lang: LANG });
+    e.asking = false;
+    if (!ok || S.locked || S.edit !== e) return;
+    act("merge", { keep: keepId, drop: dropId, reason: e.reason }, tr("Merged. {id} now holds both records.", { id: keepId }));
+  };
+  return el("form", { class: "editor merge", onsubmit: (ev) => { ev.preventDefault(); ask(); } }, [
     sheetMode() ? null : el("h4", { text: tr("Merge two records") }),
     el("fieldset", {}, [el("legend", { text: tr("Which record should stay?") }),
       radio("merge-keep", "this", e.keep === "this", tr("This one ({id})", { id: c.client_id }), pick,
@@ -1348,9 +1377,9 @@ function mergeForm(c, other) {
         el("span", { class: "muted", text: " · " + (other.display_name || "") + " · " + fmtUZS(other.lifetime_spend_uzs) })),
     ]),
     el("label", { for: "merge-reason", class: "lbl", text: tr("Note (optional)") }), reason,
-    el("p", { class: "hint", text: tr("The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here — ask Alex if a merge was wrong.") }),
+    el("p", { class: "hint", text: tr("The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here: if a merge was wrong, ask the administrator.") }),
     formError(),
-    confirmBox || formButtons(tr("Merge…"), null, true),
+    formButtons(tr("Merge…")),
   ]);
 }
 function dupCard(d) {

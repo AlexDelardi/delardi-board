@@ -62,7 +62,8 @@ Object.assign(RU, {
   "Contact removed.": "Контакт удалён.",
   "Remove": "Удалить",
   "Remove this contact?": "Удалить этот контакт?",
-  "Yes, remove": "Да, удалить",
+  "Remove contact": "Удалить контакт",
+  "Remove date": "Удалить дату",
   "logged by {by}": "отметил(а) {by}",
   "Show all {n}": "Показать все ({n})",
   "Show fewer": "Свернуть",
@@ -292,7 +293,24 @@ const channelLabel = (ch) => tr((CONTACT_CHANNELS.find((x) => x[0] === ch) || ["
 const todayIso = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);     // Tashkent
 const isoMinusDays = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") - n * 86400e3).toISOString().slice(0, 10);
 const cardContacts = (data) => (data && data.contacts) || [];
-Object.assign(S, { ctConfirm: null, ctAll: false, dtConfirm: null });
+Object.assign(S, { ctAll: false });
+// Removing a logged contact or an important date: the old value is gone, so the kit's confirm asks first (Guideline v3,
+// section 7), naming what goes. The verb button is the muted red: it cannot be taken back.
+let personalAsking = false;
+async function removeAsk(title, line, ok, run) {
+  if (S.busy || personalAsking) return;
+  personalAsking = true;
+  const id = S.cardId;
+  const yes = await kitConfirm({ title, body: line, ok, cancel: tr("Cancel"), danger: true, lang: LANG });
+  personalAsking = false;
+  if (yes && !S.locked && S.cardId === id) run();
+}
+function removeContactAsk(x) {
+  removeAsk(tr("Remove this contact?"), contactLine(x), tr("Remove contact"), () => act("contact_remove", { contact: x.id }, tr("Contact removed.")));
+}
+function removeDateAsk(d) {
+  removeAsk(tr("Remove this date?"), dateWhat(d) + " · " + dateText(d), tr("Remove date"), () => act("date_remove", { date: d.id }, tr("Date removed.")));
+}
 
 function contactLine(x) {
   return tr("{d} · {how} · {by}", { d: fmtDate(x.contacted_on), how: channelLabel(x.channel), by: who(x.by) || "—" });
@@ -326,20 +344,12 @@ function sectionContactLog(data) {
   }
   const shown = S.ctAll ? list : list.slice(0, 3);
   kids.push(el("ul", { class: "clog" }, shown.map((x) => {
-    const confirming = S.ctConfirm === x.id;
     return el("li", { "data-contact": String(x.id) }, [
       el("div", { class: "cl1" }, [el("b", { text: fmtDate(x.contacted_on) }), " · " + channelLabel(x.channel) + " · " + (who(x.by) || "—")]),
       !blank(x.note) ? el("div", { class: "cnote", text: x.note }) : null,
       x.logged_by && x.logged_by !== x.by ? el("div", { class: "cmeta muted", text: tr("logged by {by}", { by: who(x.logged_by) }) }) : null,
-      x.can_remove && editable(c) ? (confirming
-        ? el("div", { class: "actions confirm-row" }, [
-            el("span", { text: tr("Remove this contact?") }),
-            el("button", { class: "btn sm danger", type: "button", "data-act": "ct-yes", disabled: S.busy ? true : null,
-              onclick: () => { S.ctConfirm = null; act("contact_remove", { contact: x.id }, tr("Contact removed.")); }, text: tr("Yes, remove") }),
-            el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null,
-              onclick: () => { S.ctConfirm = null; renderDrawer(); }, text: tr("Cancel") })])
-        : el("div", { class: "actions" }, [el("button", { class: "btn sm subtle", type: "button", "data-act": "ct-remove", disabled: S.busy ? true : null,
-            onclick: () => { S.ctConfirm = x.id; renderDrawer(); const y = $('#drawer [data-act="ct-yes"]'); if (y) y.focus(); }, text: tr("Remove") })])) : null,
+      x.can_remove && editable(c) ? el("div", { class: "actions" }, [el("button", { class: "btn sm subtle", type: "button", "data-act": "ct-remove", disabled: S.busy ? true : null,
+        onclick: () => removeContactAsk(x), text: tr("Remove") })]) : null,
     ]);
   })));
   if (list.length > 3) {
@@ -472,17 +482,10 @@ function sectionPersonal(data) {
   const dl = datesOf(data);
   const dates = dl.length ? [el("ul", { class: "pdates" }, dl.map((d) => {
     const n = daysUntil(d), soon = n !== null && n <= 60 ? soonText(n) : "";
-    const confirming = S.dtConfirm === d.id;
     return el("li", { "data-date": String(d.id) }, [
       el("div", { class: "pd1" }, [el("b", { text: dateWhat(d) }), " · " + dateText(d), soon ? el("span", { class: "soon", text: " · " + soon }) : null]),
-      editable(c) ? (confirming
-        ? el("div", { class: "actions confirm-row" }, [el("span", { text: tr("Remove this date?") }),
-            el("button", { class: "btn sm danger", type: "button", "data-act": "dt-yes", disabled: S.busy ? true : null,
-              onclick: () => { S.dtConfirm = null; act("date_remove", { date: d.id }, tr("Date removed.")); }, text: tr("Yes, remove") }),
-            el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null, onclick: () => { S.dtConfirm = null; renderDrawer(); }, text: tr("Cancel") })])
-        : el("button", { class: "btn sm subtle icon-btn dt-x", type: "button", "data-act": "dt-remove", "aria-label": tr("Remove") + ": " + dateWhat(d),
-            title: tr("Remove"), disabled: S.busy ? true : null,
-            onclick: () => { S.dtConfirm = d.id; renderDrawer(); const y = $('#drawer [data-act="dt-yes"]'); if (y) y.focus(); }, text: "×" })) : null,
+      editable(c) ? el("button", { class: "btn sm subtle icon-btn dt-x", type: "button", "data-act": "dt-remove", "aria-label": tr("Remove") + ": " + dateWhat(d),
+        title: tr("Remove"), disabled: S.busy ? true : null, onclick: () => removeDateAsk(d), text: "×" }) : null,
     ]);
   }))] : [el("p", { class: "muted", text: tr("No dates yet.") })];
   const text = (v, by, at) => (blank(v) ? empty() : [el("p", { class: "ptext", text: v })]).concat([metaBy(by, at)]);

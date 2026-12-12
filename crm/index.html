@@ -1177,6 +1177,7 @@ th.sorted .th-sort .arr { opacity: 1; }
     min-height: 44px;
   }
   .icon-btn, .hbtn, .lang button { min-width: 44px; }
+  .drawer-head .chip { min-height: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -1342,6 +1343,9 @@ table.compare.details .btn { min-height: var(--tap); }
 table.compare.details td.st { display: table-cell !important; width: auto; text-align: right; white-space: nowrap; }
 table.compare.details td.st .btn { display: inline-flex; margin-top: 0; min-height: 44px; min-width: 44px; align-items: center; justify-content: center; }
 body.card-open #app main, body.card-open .top .scoreboard, body.card-open .watermark { display: none; }
+body.card-open #app { position: sticky; top: 0; z-index: 40; }
+body.offline.card-open #app { top: var(--net); }
+body.offline.card-open #app .top { top: 0; }
 .drawer-head { padding: 12px 32px 16px; border-bottom: 1px solid var(--mist); }
 .drawer-head .head-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .drawer-head .head-btns { display: flex; gap: 8px; }
@@ -1375,7 +1379,8 @@ body.card-open #app main, body.card-open .top .scoreboard, body.card-open .water
 @media (max-width: 599px) {
   .drawer-head { padding: 8px 16px 12px; }
   .drawer-head h2, #drawer-title { font-size: 24px; }
-  .card-tabs { gap: 20px; padding: 0 16px; }
+  .card-tabs { gap: 12px; padding: 0 12px; justify-content: space-between; overflow-x: visible; }
+  .card-tab { flex: 0 1 auto; min-width: 0; white-space: normal; text-align: center; line-height: 1.2; padding: 4px 0; }
   .drawer-body { padding: 16px 16px 28px; }
   .drawer-foot { padding-left: 16px; padding-right: 16px; }
 }
@@ -1437,6 +1442,8 @@ const RU = {
   "Write the note first.": "Сначала напишите заметку.",
   "Keep a note under 1,000 characters.": "Заметка — не длиннее 1000 символов.",
   "Choose two different records.": "Выберите две разные записи.",
+  "This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.":
+    "У клиента есть покупки, поэтому запись нельзя удалить. Объедините её с верной записью или отложите.",
   "Request failed ({n})": "Ошибка запроса ({n})",
   "Needs a decision": "Нужно решение",
   "Needs confirming": "Нужно подтвердить",
@@ -1563,7 +1570,6 @@ const RU = {
   "Confirm": "Подтвердить",
   "This record was merged into {id}.": "Эта запись объединена с {id}.",
   "Open {id}": "Открыть {id}",
-  "View only. Ask Alex if you need to change records.": "Только просмотр. Если нужно менять записи, обратитесь к Алексу.",
   "Identity — Colibri against the questionnaire": "Личные данные — Colibri и анкета",
   "Field": "Поле",
   "Questionnaire": "Анкета",
@@ -1614,8 +1620,12 @@ const RU = {
   "Which record should stay?": "Какую запись оставить?",
   "This one ({id})": "Эту ({id})",
   "The other one ({id})": "Другую ({id})",
-  "The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here — ask Alex if a merge was wrong.":
-    "Оставшаяся запись получит покупки другой и заполнит свои пустые поля. Вторая запись закроется и будет ссылаться на оставшуюся. Отменить здесь нельзя — если ошиблись, обратитесь к Алексу.",
+  "The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here: if a merge was wrong, ask the administrator.":
+    "Оставшаяся запись получит покупки другой и заполнит свои пустые поля. Вторая запись закроется и будет ссылаться на оставшуюся. Отменить здесь нельзя: если ошиблись, обратитесь к администратору.",
+  "Merge {drop} into {keep}?": "Объединить {drop} с {keep}?",
+  "Stays": "Остаётся",
+  "Closes": "Закрывается",
+  "Purchases move": "Покупки переходят",
   "Merge": "Объединить",
   "Merged. {id} now holds both records.": "Объединено. Теперь всё в {id}.",
   "Note (optional)": "Заметка (необязательно)",
@@ -2353,7 +2363,7 @@ function closeCard(fromHistory, then) {
 function cardBack() {
   askThen(() => {
     if (!S.cardId) return;
-    if (S.ov.filter((x) => x === "card").length > 1 && S.ov[S.ov.length - 1] === "card") { history.back(); return; }
+    if (S.ov.indexOf("card") !== S.ov.lastIndexOf("card")) { popOverlay("card", null, true); return; }
     closeCard();
   });
 }
@@ -2449,12 +2459,29 @@ function sectionReview(data) {
   if (q.review_status === "lead") kids.push(el("p", { class: "summary-line", text:
     tr("A Telegram lead. If it is someone already in the file, merge it with their record; if it is not a client, delete it.") }));
   if (!canEdit()) {
-    kids.push(el("p", { class: "readonly-note", text: tr("View only. Ask Alex if you need to change records.") }));
+    kids.push(el("p", { class: "readonly-note", text: tr("Your account can view client records but not change them.") }));
     return el("section", { class: "drawer-section review" }, kids);
   }
-  kids.push(el("div", { class: "actions" }, [el("button", { class: "btn subtle danger-text", type: "button", disabled: S.busy ? true : null,
-    onclick: () => startEdit({ kind: "delete", reason: "" }), text: tr("Delete…") })]));
-  if (S.edit && S.edit.kind === "delete") {
+  if (c.record_state === "parked") {
+    kids.push(el("div", { class: "banner" }, [
+      el("b", { text: tr("Set aside by {by}, {d}", { by: who(c.state_by) || "—", d: fmtDate(c.state_at) }) }),
+      c.state_reason ? el("span", { text: " — " + c.state_reason }) : null,
+    ]));
+  }
+  const bought = (data.transactions || []).length > 0;
+  const btns = [];
+  if (c.record_state === "parked") btns.push(el("button", { class: "btn", type: "button", "data-act": "restore", disabled: S.busy ? true : null,
+    onclick: () => act("set_state", { state: "open" }, tr("Restored.")), text: tr("Restore") }));
+  if (bought) {
+    kids.push(el("p", { class: "summary-line no-delete", text: tr("This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.") }));
+    if (c.record_state !== "parked") btns.push(el("button", { class: "btn subtle", type: "button", "data-act": "set-aside", disabled: S.busy ? true : null,
+      onclick: () => startEdit({ kind: "park", reason: "" }), text: tr("Set aside…") }));
+  } else {
+    btns.push(el("button", { class: "btn subtle danger-text", type: "button", "data-act": "delete", disabled: S.busy ? true : null,
+      onclick: () => startEdit({ kind: "delete", reason: "" }), text: tr("Delete…") }));
+  }
+  kids.push(el("div", { class: "actions" }, btns));
+  if (S.edit && (S.edit.kind === "delete" || S.edit.kind === "park")) {
     if (!sheetMode()) kids.push(stateForm(c));
   } else if (!S.edit) {
     kids.push(formError());
@@ -2603,17 +2630,19 @@ function mergeForm(c, other) {
   const dropId = e.keep === "this" ? other.client_id : c.client_id;
   const reason = el("input", { type: "text", id: "merge-reason", maxlength: "300", value: e.reason || "",
     oninput: (ev) => { e.reason = ev.target.value; } });
-  const pick = (v) => { e.keep = v; e.confirming = false; renderDrawer(); };
-  const confirmBox = e.confirming ? el("div", { class: "confirm-box", role: "alert" }, [
-    el("p", { text: tr("{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.", { keep: keepId, drop: dropId }) }),
-    el("div", { class: "form-actions" }, [
-      el("button", { class: "btn danger", type: "submit", id: "merge-yes", disabled: S.busy ? true : null, text: S.busy ? tr("Saving…") : tr("Yes, merge") }),
-      el("button", { class: "btn subtle", type: "button", disabled: S.busy ? true : null, onclick: () => { e.confirming = false; renderDrawer(); }, text: tr("Back") }),
-    ]),
-  ]) : null;
-  return el("form", { class: "editor merge", onsubmit: (ev) => { ev.preventDefault();
-    if (!e.confirming) { e.confirming = true; renderDrawer(); const y = $("#merge-yes"); if (y) y.focus(); return; }
-    act("merge", { keep: keepId, drop: dropId, reason: e.reason }, tr("Merged. {id} now holds both records.", { id: keepId })); } }, [
+  const pick = (v) => { e.keep = v; renderDrawer(); };
+  const ask = async () => {
+    if (S.busy || e.asking) return;
+    e.asking = true;
+    const ok = await kitConfirm({ title: tr("Merge {drop} into {keep}?", { keep: keepId, drop: dropId }),
+      body: tr("{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.", { keep: keepId, drop: dropId }),
+      changes: [{ label: tr("Stays"), becomes: keepId }, { label: tr("Closes"), becomes: dropId }, { label: tr("Purchases move"), was: dropId, becomes: keepId }],
+      ok: tr("Merge"), cancel: tr("Cancel"), danger: true, lang: LANG });
+    e.asking = false;
+    if (!ok || S.locked || S.edit !== e) return;
+    act("merge", { keep: keepId, drop: dropId, reason: e.reason }, tr("Merged. {id} now holds both records.", { id: keepId }));
+  };
+  return el("form", { class: "editor merge", onsubmit: (ev) => { ev.preventDefault(); ask(); } }, [
     sheetMode() ? null : el("h4", { text: tr("Merge two records") }),
     el("fieldset", {}, [el("legend", { text: tr("Which record should stay?") }),
       radio("merge-keep", "this", e.keep === "this", tr("This one ({id})", { id: c.client_id }), pick,
@@ -2622,9 +2651,9 @@ function mergeForm(c, other) {
         el("span", { class: "muted", text: " · " + (other.display_name || "") + " · " + fmtUZS(other.lifetime_spend_uzs) })),
     ]),
     el("label", { for: "merge-reason", class: "lbl", text: tr("Note (optional)") }), reason,
-    el("p", { class: "hint", text: tr("The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here — ask Alex if a merge was wrong.") }),
+    el("p", { class: "hint", text: tr("The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here: if a merge was wrong, ask the administrator.") }),
     formError(),
-    confirmBox || formButtons(tr("Merge…"), null, true),
+    formButtons(tr("Merge…")),
   ]);
 }
 function dupCard(d) {
@@ -5467,8 +5496,8 @@ function pushOverlay(name, url) {
   try { history.pushState({ crm: name, depth: S.ov.length }, "", url || location.href); } catch (e) { }
   noteHere();
 }
-function popOverlay(name, then) {
-  const i = S.ov.indexOf(name);
+function popOverlay(name, then, fromLast) {
+  const i = fromLast ? S.ov.lastIndexOf(name) : S.ov.indexOf(name);
   if (i < 0) { if (then) then(); return false; }
   const n = S.ov.length - i;
   S.ov.length = i;
@@ -5489,7 +5518,7 @@ function syncFromHistory() {
   if (closing.includes("export") && S.exp) closeExport(true);
   if (closing.includes("edit") && S.edit) { S.edit = null; S.formError = null; if (S.cardId) renderDrawer(); }
   if (closing.includes("menu") && S.navOpen) closeNav(true);
-  if (S.afterPop) { const f = S.afterPop; S.afterPop = null; f(); }
+  if (S.afterPop) { const f = S.afterPop; S.afterPop = null; f(); if (S.popping) return; }
   const m = /^#((?:DLD|PRS)-\d{3,4})$/.exec(location.hash);
   if (m && m[1] !== S.cardId) openCard(m[1], "none");
   else if (!m && S.cardId) closeCard(true);
@@ -6022,7 +6051,6 @@ Object.assign(RU, {
   "Delete {id}?": "Удалить {id}?",
   "Merge with another record": "Объединить с другой записью",
   "Merge…": "Объединить…",
-  "Yes, merge": "Да, объединить",
   "Back": "Назад",
   "{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.":
     "{drop} будет закрыта, а её покупки перейдут в {keep}. Здесь это отменить нельзя.",
@@ -6356,7 +6384,7 @@ Object.assign(RU, {
   "Same client — link": "Тот же клиент — связать",
   "Not this client": "Не этот клиент",
   "Link this chat to {id}?": "Связать этот чат с {id}?",
-  "Yes, link": "Да, связать",
+  "Link chat": "Связать чат",
   "Cancel": "Отмена",
   "Telegram chat linked.": "Чат Telegram связан.",
   "Marked as not this client.": "Отмечено: не этот клиент.",
@@ -6536,6 +6564,17 @@ function tgBasisText(s) {
   if (s.match_basis === "pos_name") return tr("Same name as a buyer at the till.");
   return tr("A similar name in Telegram.");
 }
+let tgAsking = false;
+async function tgLinkAsk(c, s) {
+  if (S.busy || tgAsking) return;
+  tgAsking = true;
+  const id = S.cardId;
+  const ok = await kitConfirm({ title: tr("Link this chat to {id}?", { id: c.client_id }),
+    body: [tgName(s) + " · Telegram", tr("The boutique's Telegram has a chat that may be this client. Link it only if you are sure: the chat's details and requests then join this record.")],
+    ok: tr("Link chat"), cancel: tr("Cancel"), lang: LANG });
+  tgAsking = false;
+  if (ok && !S.locked && S.cardId === id) act("telegram_link", { chat: s.ref }, tr("Telegram chat linked."));
+}
 function sectionTgSuggest(data) {
   const c = data.client, sugg = tgData(data).suggested;
   if (!sugg.length || recordClosed(c)) return null;
@@ -6552,7 +6591,6 @@ function sectionTgSuggest(data) {
       s.missed_requests ? tr("{n} would move to this record.", { n: pl(s.missed_requests, "request") }) : null,
       s.phone && !hasPhone ? tr("Brings a phone number: {p}.", { p: fmtPhone(s.phone) }) : s.phone ? tr("Phone number in the chat: {p}", { p: fmtPhone(s.phone) }) : null,
     ].filter(Boolean);
-    const confirming = S.tgConfirm === s.ref;
     kids.push(el("div", { class: "dup", "data-chat": String(s.ref) }, [
       el("p", { class: "hint", text: tgBasisText(s) }),
       el("div", { class: "dup-card" }, [
@@ -6560,17 +6598,10 @@ function sectionTgSuggest(data) {
         ...lines.map((l) => el("div", { class: "muted", text: l })),
         !blank(s.last_client_excerpt) ? el("div", { class: "tg-quote" }, [el("q", { text: s.last_client_excerpt })]) : null,
       ]),
-      !editable(c) ? null : confirming
-        ? el("div", { class: "actions confirm-row" }, [
-            el("span", { text: tr("Link this chat to {id}?", { id: c.client_id }) }),
-            el("button", { class: "btn sm", type: "button", disabled: S.busy ? true : null, "data-act": "tg-yes",
-              onclick: () => { S.tgConfirm = null; act("telegram_link", { chat: s.ref }, tr("Telegram chat linked.")); }, text: tr("Yes, link") }),
-            el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null,
-              onclick: () => { S.tgConfirm = null; renderDrawer(); }, text: tr("Cancel") }),
-          ])
+      !editable(c) ? null
         : el("div", { class: "actions" }, [
             el("button", { class: "btn sm", type: "button", disabled: S.busy ? true : null, "data-act": "tg-link",
-              onclick: () => { S.tgConfirm = s.ref; renderDrawer(); const y = $('#drawer [data-act="tg-yes"]'); if (y) y.focus(); }, text: tr("Same client — link") }),
+              onclick: () => tgLinkAsk(c, s), text: tr("Same client — link") }),
             el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null, "data-act": "tg-reject",
               onclick: () => act("telegram_reject", { chat: s.ref }, tr("Marked as not this client.")), text: tr("Not this client") }),
           ]),
@@ -6732,7 +6763,8 @@ Object.assign(RU, {
   "Contact removed.": "Контакт удалён.",
   "Remove": "Удалить",
   "Remove this contact?": "Удалить этот контакт?",
-  "Yes, remove": "Да, удалить",
+  "Remove contact": "Удалить контакт",
+  "Remove date": "Удалить дату",
   "logged by {by}": "отметил(а) {by}",
   "Show all {n}": "Показать все ({n})",
   "Show fewer": "Свернуть",
@@ -6952,7 +6984,22 @@ const channelLabel = (ch) => tr((CONTACT_CHANNELS.find((x) => x[0] === ch) || ["
 const todayIso = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
 const isoMinusDays = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") - n * 86400e3).toISOString().slice(0, 10);
 const cardContacts = (data) => (data && data.contacts) || [];
-Object.assign(S, { ctConfirm: null, ctAll: false, dtConfirm: null });
+Object.assign(S, { ctAll: false });
+let personalAsking = false;
+async function removeAsk(title, line, ok, run) {
+  if (S.busy || personalAsking) return;
+  personalAsking = true;
+  const id = S.cardId;
+  const yes = await kitConfirm({ title, body: line, ok, cancel: tr("Cancel"), danger: true, lang: LANG });
+  personalAsking = false;
+  if (yes && !S.locked && S.cardId === id) run();
+}
+function removeContactAsk(x) {
+  removeAsk(tr("Remove this contact?"), contactLine(x), tr("Remove contact"), () => act("contact_remove", { contact: x.id }, tr("Contact removed.")));
+}
+function removeDateAsk(d) {
+  removeAsk(tr("Remove this date?"), dateWhat(d) + " · " + dateText(d), tr("Remove date"), () => act("date_remove", { date: d.id }, tr("Date removed.")));
+}
 
 function contactLine(x) {
   return tr("{d} · {how} · {by}", { d: fmtDate(x.contacted_on), how: channelLabel(x.channel), by: who(x.by) || "—" });
@@ -6986,20 +7033,12 @@ function sectionContactLog(data) {
   }
   const shown = S.ctAll ? list : list.slice(0, 3);
   kids.push(el("ul", { class: "clog" }, shown.map((x) => {
-    const confirming = S.ctConfirm === x.id;
     return el("li", { "data-contact": String(x.id) }, [
       el("div", { class: "cl1" }, [el("b", { text: fmtDate(x.contacted_on) }), " · " + channelLabel(x.channel) + " · " + (who(x.by) || "—")]),
       !blank(x.note) ? el("div", { class: "cnote", text: x.note }) : null,
       x.logged_by && x.logged_by !== x.by ? el("div", { class: "cmeta muted", text: tr("logged by {by}", { by: who(x.logged_by) }) }) : null,
-      x.can_remove && editable(c) ? (confirming
-        ? el("div", { class: "actions confirm-row" }, [
-            el("span", { text: tr("Remove this contact?") }),
-            el("button", { class: "btn sm danger", type: "button", "data-act": "ct-yes", disabled: S.busy ? true : null,
-              onclick: () => { S.ctConfirm = null; act("contact_remove", { contact: x.id }, tr("Contact removed.")); }, text: tr("Yes, remove") }),
-            el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null,
-              onclick: () => { S.ctConfirm = null; renderDrawer(); }, text: tr("Cancel") })])
-        : el("div", { class: "actions" }, [el("button", { class: "btn sm subtle", type: "button", "data-act": "ct-remove", disabled: S.busy ? true : null,
-            onclick: () => { S.ctConfirm = x.id; renderDrawer(); const y = $('#drawer [data-act="ct-yes"]'); if (y) y.focus(); }, text: tr("Remove") })])) : null,
+      x.can_remove && editable(c) ? el("div", { class: "actions" }, [el("button", { class: "btn sm subtle", type: "button", "data-act": "ct-remove", disabled: S.busy ? true : null,
+        onclick: () => removeContactAsk(x), text: tr("Remove") })]) : null,
     ]);
   })));
   if (list.length > 3) {
@@ -7130,17 +7169,10 @@ function sectionPersonal(data) {
   const dl = datesOf(data);
   const dates = dl.length ? [el("ul", { class: "pdates" }, dl.map((d) => {
     const n = daysUntil(d), soon = n !== null && n <= 60 ? soonText(n) : "";
-    const confirming = S.dtConfirm === d.id;
     return el("li", { "data-date": String(d.id) }, [
       el("div", { class: "pd1" }, [el("b", { text: dateWhat(d) }), " · " + dateText(d), soon ? el("span", { class: "soon", text: " · " + soon }) : null]),
-      editable(c) ? (confirming
-        ? el("div", { class: "actions confirm-row" }, [el("span", { text: tr("Remove this date?") }),
-            el("button", { class: "btn sm danger", type: "button", "data-act": "dt-yes", disabled: S.busy ? true : null,
-              onclick: () => { S.dtConfirm = null; act("date_remove", { date: d.id }, tr("Date removed.")); }, text: tr("Yes, remove") }),
-            el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null, onclick: () => { S.dtConfirm = null; renderDrawer(); }, text: tr("Cancel") })])
-        : el("button", { class: "btn sm subtle icon-btn dt-x", type: "button", "data-act": "dt-remove", "aria-label": tr("Remove") + ": " + dateWhat(d),
-            title: tr("Remove"), disabled: S.busy ? true : null,
-            onclick: () => { S.dtConfirm = d.id; renderDrawer(); const y = $('#drawer [data-act="dt-yes"]'); if (y) y.focus(); }, text: "×" })) : null,
+      editable(c) ? el("button", { class: "btn sm subtle icon-btn dt-x", type: "button", "data-act": "dt-remove", "aria-label": tr("Remove") + ": " + dateWhat(d),
+        title: tr("Remove"), disabled: S.busy ? true : null, onclick: () => removeDateAsk(d), text: "×" }) : null,
     ]);
   }))] : [el("p", { class: "muted", text: tr("No dates yet.") })];
   const text = (v, by, at) => (blank(v) ? empty() : [el("p", { class: "ptext", text: v })]).concat([metaBy(by, at)]);
@@ -7919,10 +7951,10 @@ Object.assign(RU, {
   "Download the month": "Скачать месяц",
   "{n} records will be downloaded": "Будет скачано записей: {n}",
   "Include phone numbers": "Включить номера телефонов",
-  "Leave the numbers out when the file is going to a brand, an agency or a meeting.":
-    "Снимите галочку, если файл уходит бренду, агентству или на встречу.",
-  "The file carries your name and today's date, and the download is logged.":
-    "В файле будут ваше имя и дата, а сама выгрузка записывается в журнал.",
+  "Tick it only when the file needs the numbers. Leave them out when it is going to a brand, an agency or a meeting.":
+    "Отмечайте, только если номера нужны в файле. Не включайте их, если файл уходит бренду, агентству или на встречу.",
+  "The file carries your name and today's date. The download is logged, and the administrator is told.":
+    "В файле ваше имя и сегодняшняя дата. Выгрузка записывается, администратор получает уведомление.",
   "Preparing the file…": "Готовим файл…",
   "Saved: {name}": "Сохранено: {name}",
   "Nothing to download: no record matches these filters.": "Скачивать нечего: под фильтры не подходит ни одна запись.",
@@ -8228,7 +8260,7 @@ function openExport(opts) {
     title: o.title || null,
     name: o.name || null,
     count: typeof o.count === "number" ? o.count : (o.params ? null : S.total),
-    phones: true, busy: false, err: null,
+    phones: false, busy: false, err: null,
   };
   pushOverlay("export");
   renderExport();
@@ -8316,8 +8348,8 @@ function renderExport() {
           onchange: (ev) => { e.phones = ev.target.checked; } }),
         el("span", { text: tr("Include phone numbers") }),
       ]),
-      el("p", { class: "hint", text: tr("Leave the numbers out when the file is going to a brand, an agency or a meeting.") }),
-      el("p", { class: "hint", text: tr("The file carries your name and today's date, and the download is logged.") }),
+      el("p", { class: "hint", text: tr("Tick it only when the file needs the numbers. Leave them out when it is going to a brand, an agency or a meeting.") }),
+      el("p", { class: "hint", text: tr("The file carries your name and today's date. The download is logged, and the administrator is told.") }),
       e.err ? el("p", { class: "form-err", role: "alert", text: e.err }) : null,
       el("div", { class: "form-actions" }, [
         el("button", { class: "btn primary", type: "submit", disabled: e.busy ? true : null,

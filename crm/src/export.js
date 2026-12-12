@@ -78,7 +78,7 @@ function openExport(opts) {
     title: o.title || null,
     name: o.name || null,
     count: typeof o.count === "number" ? o.count : (o.params ? null : S.total),
-    phones: true, busy: false, err: null,
+    phones: false, busy: false, err: null,          // phone numbers only when ticked (12 Dec 2026)
   };
   pushOverlay("export");
   renderExport();
@@ -169,8 +169,8 @@ function renderExport() {
           onchange: (ev) => { e.phones = ev.target.checked; } }),
         el("span", { text: tr("Include phone numbers") }),
       ]),
-      el("p", { class: "hint", text: tr("Leave the numbers out when the file is going to a brand, an agency or a meeting.") }),
-      el("p", { class: "hint", text: tr("The file carries your name and today's date, and the download is logged.") }),
+      el("p", { class: "hint", text: tr("Tick it only when the file needs the numbers. Leave them out when it is going to a brand, an agency or a meeting.") }),
+      el("p", { class: "hint", text: tr("The file carries your name and today's date. The download is logged, and the administrator is told.") }),
       e.err ? el("p", { class: "form-err", role: "alert", text: e.err }) : null,
       el("div", { class: "form-actions" }, [
         el("button", { class: "btn primary", type: "submit", disabled: e.busy ? true : null,

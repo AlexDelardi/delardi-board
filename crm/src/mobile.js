@@ -23,7 +23,6 @@ Object.assign(RU, {
   "Delete {id}?": "Удалить {id}?",
   "Merge with another record": "Объединить с другой записью",
   "Merge…": "Объединить…",
-  "Yes, merge": "Да, объединить",
   "Back": "Назад",
   "{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.":
     "{drop} будет закрыта, а её покупки перейдут в {keep}. Здесь это отменить нельзя.",

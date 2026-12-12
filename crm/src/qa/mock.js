@@ -105,6 +105,8 @@ const DATES = [
   { id: 1, client_id: "DLD-0001", kind: "anniversary", label: null, month: 10, day: 11, year: 2014, added_by: REP_A },
   { id: 2, client_id: "DLD-0001", kind: "child_birthday", label: "daughter Laylo", month: 12, day: 3, year: 2016, added_by: REP_A },
 ];
+// Telegram chats suggested for a record (none unless a test puts one here: mock.SUGGESTED).
+const SUGGESTED = Object.create(null);
 const EVENTS = Object.assign(Object.create(null), {
   "DLD-0001": [
     { id: 9, client_id: "DLD-0001", at: "2026-09-29T15:10:00Z", actor: REP_A, action: "contact_logged", field: null, old_value: null, new_value: "call", note: "2026-09-29" },
@@ -167,7 +169,7 @@ function card(id) {
     contacts: CONTACTS.filter((x) => x.client_id === id).sort((a, b) => (a.contacted_on < b.contacted_on ? 1 : -1)),
     personal: PERSONAL[id] || null,
     important_dates: DATES.filter((d) => d.client_id === id),
-    telegram: { chats: [], suggested: [], missed: [] },
+    telegram: { chats: [], suggested: SUGGESTED[id] || [], missed: [] },
     events: EVENTS[id] || [],
     field_meta: (EVENTS[id] || []).filter((e) => e.action === "field_resolved")
       .reduce((a, e) => { a[e.field] = { by: e.actor, at: e.at, basis: "client", source: "colibri" }; return a; }, {}),
@@ -324,7 +326,11 @@ function handle(body) {
   if (a === "set_state" || a === "assign_owner") {
     if (!editor) return [403, { error: "Your account can view client records but not change them." }];
     const c = find(body.id);
-    if (a === "set_state") c.record_state = body.state;
+    // the database's guard (3.4-3): a record with purchases is never deleted
+    if (a === "set_state" && body.state === "deleted" && transactions(body.id).length) {
+      return [409, { error: "This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside." }];
+    }
+    if (a === "set_state") { c.record_state = body.state; c.state_by = actor; c.state_at = new Date().toISOString(); c.state_reason = body.reason || null; }
     else { c.client_owner = c.assigned_owner = body.owner; c.assigned_by = actor; }
     return [200, card(body.id)];
   }
@@ -446,6 +452,15 @@ function handle(body) {
     return [200, { column: body.column, values: Object.entries(counts).map(([value, count]) => ({ value, count })).sort((x, y) => y.count - x.count) }];
   }
   if (a === "peek") return [200, { record: queueRow(find(body.id)) }];
+  // the card's own removals and links, enough for the kit's confirms (3.4-4)
+  if (a === "merge" || a === "contact_remove" || a === "date_remove" || a === "telegram_link") {
+    if (!editor) return [403, { error: "Your account can view client records but not change them." }];
+    if (a === "merge") { find(body.drop).record_state = "merged"; return [200, card(body.keep)]; }
+    if (a === "contact_remove") { const i = CONTACTS.findIndex((x) => x.id === body.contact); if (i >= 0) CONTACTS.splice(i, 1); }
+    if (a === "date_remove") { const i = DATES.findIndex((x) => x.id === body.date); if (i >= 0) DATES.splice(i, 1); }
+    if (a === "telegram_link") { const l = SUGGESTED[body.id] || []; SUGGESTED[body.id] = l.filter((x) => x.ref !== body.chat); }
+    return [200, card(body.id)];
+  }
   return [400, { error: "Unknown action: " + a }];
 }
-module.exports = { handle, signIn };
+module.exports = { handle, signIn, CONTACTS, DATES, SUGGESTED };

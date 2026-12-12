@@ -114,9 +114,10 @@ function pushOverlay(name, url) {
   noteHere();
 }
 // Close `name` and everything opened after it. `then` runs once the history
-// has moved (or at once if there was nothing to step back over).
-function popOverlay(name, then) {
-  const i = S.ov.indexOf(name);
+// has moved (or at once if there was nothing to step back over). fromLast: the
+// last step of that name (a client opened from another client's page), not the first.
+function popOverlay(name, then, fromLast) {
+  const i = fromLast ? S.ov.lastIndexOf(name) : S.ov.indexOf(name);
   if (i < 0) { if (then) then(); return false; }
   const n = S.ov.length - i;
   S.ov.length = i;
@@ -142,7 +143,10 @@ function syncFromHistory() {
   // A close the page asked for may have more to do once history has moved
   // (switch view, rename the card's address after a merge) — before the
   // address is read below.
-  if (S.afterPop) { const f = S.afterPop; S.afterPop = null; f(); }
+  // If that step starts a step back of its own (a view chosen in the menu while a client's page is open closes the
+  // page: closeCard, popOverlay), the address is still the client's until the history has moved: it is read on the
+  // next popstate, not now, or the client would open again for a moment.
+  if (S.afterPop) { const f = S.afterPop; S.afterPop = null; f(); if (S.popping) return; }
   const m = /^#((?:DLD|PRS)-\d{3,4})$/.exec(location.hash);
   if (m && m[1] !== S.cardId) openCard(m[1], "none");
   else if (!m && S.cardId) closeCard(true);

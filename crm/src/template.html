@@ -1255,6 +1255,8 @@ th.sorted .th-sort .arr { opacity: 1; }
     min-height: 44px;
   }
   .icon-btn, .hbtn, .lang button { min-width: 44px; }
+  /* the client's status chips under the name (class, lifecycle, related party) are labels, not buttons */
+  .drawer-head .chip { min-height: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -1302,6 +1304,11 @@ table.compare.details td.st { display: table-cell !important; width: auto; text-
 table.compare.details td.st .btn { display: inline-flex; margin-top: 0; min-height: 44px; min-width: 44px; align-items: center; justify-content: center; }
 /* ---- the client's page (12 Dec 2026): full width on every size, under the bar; Back leads to the list */
 body.card-open #app main, body.card-open .top .scoreboard, body.card-open .watermark { display: none; }
+/* the page sits after #app, which then holds only the bar and the views: #app itself is pinned, so the bar stays at the top
+   while the client's page scrolls (a sticky .top alone would leave with its short parent), and the tabs pin under it */
+body.card-open #app { position: sticky; top: 0; z-index: 40; }
+body.offline.card-open #app { top: var(--net); }
+body.offline.card-open #app .top { top: 0; }
 .drawer-head { padding: 12px 32px 16px; border-bottom: 1px solid var(--mist); }
 .drawer-head .head-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .drawer-head .head-btns { display: flex; gap: 8px; }
@@ -1337,7 +1344,10 @@ body.card-open #app main, body.card-open .top .scoreboard, body.card-open .water
 @media (max-width: 599px) {
   .drawer-head { padding: 8px 16px 12px; }
   .drawer-head h2, #drawer-title { font-size: 24px; }
-  .card-tabs { gap: 20px; padding: 0 16px; }
+  /* all four tabs fit a phone, in Russian too: they share the row, and a long name ("Данные клиента") takes two lines
+     rather than going off the edge (the row does not scroll) */
+  .card-tabs { gap: 12px; padding: 0 12px; justify-content: space-between; overflow-x: visible; }
+  .card-tab { flex: 0 1 auto; min-width: 0; white-space: normal; text-align: center; line-height: 1.2; padding: 4px 0; }
   .drawer-body { padding: 16px 16px 28px; }
   .drawer-foot { padding-left: 16px; padding-right: 16px; }
 }
