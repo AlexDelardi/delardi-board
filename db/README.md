@@ -225,3 +225,46 @@ Then the lock check above: still `0 | 0 | 0 | 0 | 0 | 1`.
 Tests: `tests/tsk_t2_archive.sql` (the archive, the inbox keys, the migration run twice, the rollback) and `tests/tsk_t3_handover.sql` (the counts, with and without a taker; the switch-off; tasks the taker cannot see; how names are matched; the last-administrator guard undoing the whole hand-over; a person already off). `tests/tsk_t1_tasks.sql` lost its inbox part.
 
 Rollback: `rollback/tsk_w3_2_archive_handover_rollback.sql` restores `tsk_me` and `tsk_snapshot` and creates the three inbox functions again, all exactly as they were (the test compares their `md5` with the "before" column), and drops the three new functions. It changes no data: tasks that were handed over stay with their new owner, and a person who was switched off stays off. Go back in this order: revert the merge (pages), deploy the previous `tasks-api` and `access-api`, then run the file, and reload the REST schema.
+
+## CRM: no delete with purchases, numbers from sequences, a notice per export (December 2026)
+
+One migration, **not applied to production yet** (so it is not in `qa/applied-migrations.txt`). As for every migration here, in the Supabase SQL Editor run it in one go as `begin;`, the whole file, `commit;`, then reload the REST schema (`notify pgrst, 'reload schema';`), because one function is new. A copy ready to paste that way is kept with the owner's records. It starts with `set local lock_timeout = '5s'` and is safe to run twice.
+
+`20261220_crm_w3_4_guard_numbers_notice.sql` — two new sequences and one new function; four functions re-created from `schema.sql` (no later migration had changed them), with their rights as they were (`service_role` only). No data changes.
+
+- `crm_set_state(id, state, reason, actor)` — `deleted` is refused for a record with any purchase line in `crm_transactions` (a client or a prospect): "This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside." (SQLSTATE P0001, so `crm-api` answers 409 with that sentence). Set aside, checked, restore, merge, and deleting a record without purchases are unchanged. It is the only function that writes `record_state = 'deleted'` (the test looks through every function's text). The row lock it already takes and the purchase lines' foreign key stop a purchase arriving between the check and the update. In production on 12 Dec 2026 the 2 deleted clients have no purchases, so nothing existing is affected.
+- `crm_client_dld_seq`, `crm_client_prs_seq` — set by the migration from the highest number in `crm_clients` (computed there, not written in; production on 12 Dec: DLD-0324 and PRS-343, so the next are DLD-0325 and PRS-344). Run again, the migration never lowers them.
+- `crm_next_client_id(prefix)` — the next free number: `DLD-` with at least four digits, `PRS-` with at least three, as before; a longer number is written in full (the old `PRS` format, `'FM000'`, would have written `PRS-###` from 1000 on). A number already on file is passed over, whatever its zeros, so it never collides. A number drawn in a transaction that is rolled back (or removed by a refresh undo) is not given again: numbers can have gaps.
+- `crm_client_add(p, actor)` — a prospect added by hand takes its `PRS` number from `crm_next_client_id('PRS')` instead of "highest + 1".
+- `crm_import_apply(batch, actor)` — a new client from a Colibri refresh takes its `DLD` number from `crm_next_client_id('DLD')`.
+- `crm_export_record(actor, kind, filters, rows, phones)` — after its line in `crm_export_log` (unchanged), `sec_notice('crm_export', …)` leaves one notice in Access, with the person who exported as `person`, no address, and a body such as "CRM export by Ann: client list, 12 rows, with phone numbers." (or "birthday list", "1 row", "without phone numbers"). No client data and not the filters (a search can hold a name or a phone). It is now `plpgsql` (was `sql`); same arguments and answer.
+
+The check (read-only). Run the first statement before and after; the counts must be the same. Run the second **before applying**: the four rows must equal the "before" column (a difference means production has a version the local database does not). After applying, the five rows must equal the "after" column, which is also what the local database gives. The `replace` strips the CRLF line ends a paste from Windows stores.
+
+```sql
+select (select count(*) from public.crm_clients) as clients, (select count(*) from public.crm_transactions) as lines,
+       (select count(*) from public.crm_export_log) as exports, (select count(*) from public.sec_notices) as notices;
+select p.oid::regprocedure, md5(replace(p.prosrc, E'\r', '')), length(replace(p.prosrc, E'\r', ''))
+  from pg_proc p
+ where p.pronamespace = 'public'::regnamespace
+   and p.proname in ('crm_set_state', 'crm_client_add', 'crm_import_apply', 'crm_export_record', 'crm_next_client_id')
+ order by 1;
+select last_value, is_called from public.crm_client_dld_seq;   -- after: 324 | t
+select last_value, is_called from public.crm_client_prs_seq;   -- after: 343 | t
+```
+
+| Function | Before: `md5`, length | After: `md5`, length |
+|---|---|---|
+| `crm_client_add(jsonb,text)` | `2c9cddb094370e821a063068abf2c90e`, 3282 | `4023e6c9e89b378e8bcbd8d258ad2ac6`, 3273 |
+| `crm_export_record(text,text,jsonb,integer,boolean)` | `fc7df145f45fecff3ad975476a155820`, 330 | `54d9c2ee5e9fff4d0f5c1103881a0a94`, 1060 |
+| `crm_import_apply(bigint,text)` | `2b18bd4d2db567d8284975e5b43777bb`, 11447 | `74ae688c599ae0828abbd06a3467a2d7`, 11373 |
+| `crm_set_state(text,text,text,text)` | `b33dc372bc6c7ce138d6e72559ff7cb9`, 2028 | `4ef76fa22b112d8ba32306088621f327`, 2569 |
+| `crm_next_client_id(text)` | no row (new) | `eb9c1a7fc70bfa74a0a85ca58911d6e8`, 720 |
+
+Then the lock check above: still `0 | 0 | 0 | 0 | 0 | 1`.
+
+Access shows the new kind `crm_export` under its raw name until the page gets a label for it (and it is not in the kind filter's list yet); the notice itself is listed and counted as unread like any other.
+
+Test: `tests/crm_t2_guard_numbers_notice.sql` (delete refused with purchases and allowed without; set aside and merge unaffected; two adds by hand get PRS-344 and PRS-345 after PRS-343; a taken number skipped; a refresh's new client numbered DLD-0326; numbers past the padding; the sequences never lowered; one notice per export, as `service_role`, with no client data; Access lists it; the rollback; the migration applied again).
+
+Rollback: `rollback/crm_w3_4_guard_numbers_notice_rollback.sql` restores the four functions exactly as they were (the test compares their `md5` with the "before" column) and drops `crm_next_client_id` and the two sequences. It changes no data: notices already written stay, numbers already given stay, and "highest + 1" carries on above them. Reload the REST schema after it.
