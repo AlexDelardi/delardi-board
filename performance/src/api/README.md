@@ -1,19 +1,22 @@
 # perf-api
 
 POST JSON `{action, token?, …}` to the `perf-api` edge function (`verify_jwt` off). The session token comes from the single sign-in on the tools page; the function asks the database to check it (`ses_check`, tool `perf`). There is no passcode entrance here any more: `unlock` is an unknown action (400). Browsers are answered only from our own pages (403 otherwise).
-Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no right: `This account does not have access to Performance.`, or for `save_month`, `save_payout` and `mark_ticket` without the edit right `This account cannot edit Performance.`, whether this service or the database refuses), 409 (a refusal written for the screen), 500.
+Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no right: `This account does not have access to Performance.`, or for `save_month`, `save_payout` and `mark_ticket` without the edit right `This account cannot edit Performance.`, or for `my` `This account does not have access to My performance.` and, with `as`, `This account cannot look at another person's figures.`, whether this service or the database refuses), 409 (a refusal written for the screen), 500.
 
 | Action | Body | Answer |
 |---|---|---|
 | `health` | | `{ok}` |
-| `ping` | `token` | `{ok, name, can_edit}`: `can_edit` is the person's right to change targets and mark tickets |
+| `ping` | `token` | `{ok, name, can_edit, tabs: {view, edit, my, managers}}`: `can_edit` is the person's right to change targets and mark tickets; `tabs` says what the person may see (`view`: every Performance screen; `my`: the "My performance" tab; `managers`: the Managers tab). Answered for a holder of `can_view_performance` or `can_view_my_performance` |
+| `my` | `month?` (`YYYY-MM`; left out: the current month), `as?` (a person's id, "View as") | the person's own month, below |
 | `span` | | `{first, last}`: the first and last month with tickets |
 | `month` | `month` (`YYYY-MM`) | the month document, below |
 | `save_month` | `month`, `inputs` | the month document, recomputed |
 | `save_payout` | `month`, `seller`, `programme_counts: {key: n}`, `paid_uzs` | the month document, recomputed |
 | `mark_ticket` | `month`, `ticket_id`, `mark: {basis?, seller?, client_id?, note?}` | the month document, recomputed |
 
-Rights (`board_users`, read afresh on every call, in one read): `can_view_performance` for every action but `health`; `can_edit_performance` as well for `save_month`, `save_payout` and `mark_ticket`, checked before anything else of the action is read or written.
+Rights (`board_users`, read afresh on every call, in one read): `can_view_performance` for every action but `health`, `ping` and `my`; `can_edit_performance` as well for `save_month`, `save_payout` and `mark_ticket`, checked before anything else of the action is read or written. `my` needs `can_view_my_performance` and nothing else; a person who holds only that right is refused (403) on every other action.
+
+`my` ("My performance", `perf_my`): whose figures come back is decided from the session, never from the page. `as` is accepted only from a holder of the edit right and must be a person of the `view_as` list; anyone else who sends it gets 403. Answer: `{month, this_month, months[], name, preview, estimate, days_left, month_over, state: 'ok' | 'no_target', view_as?: [{person_id, name}]}` and, with `state: 'ok'`, `target_uzs, sold_uzs, to_go_uzs, attainment, fx, target_usd, sold_usd, to_go_usd, commission_applies, commission: {rate, next_at, next_rate, to_next_uzs} | null, store: {attainment, guardrail}, eligible, programmes: [{key, label, label_ru, count, paid_count, max, pays, amount}], programmes_total, person_cap`. It never carries another person's figures, tickets, clients, "Paid", a commission amount, or any amount of the store.
 
 `inputs`: `{plan_uzs, plan_tickets, plan_large_tickets, plan_large_uzs, visits, visits_appointment, fx, note,
 sellers?: [{person_id, share_pct, commission, eligible}]}`. The month's own figures are replaced by what is sent; an

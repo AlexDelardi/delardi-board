@@ -7,6 +7,8 @@
 //      takes a passcode of its own: the old unlock action and its wrong-try bookkeeping are gone.
 //   2. The rights (board_users.can_view_performance, and can_edit_performance for save_month, save_payout and mark_ticket) are re-read
 //      from board_users, in one read, on every call. Viewing alone does not let anyone change targets or mark tickets.
+//      "My performance" (can_view_my_performance) is its own right and opens one action only, `my`: a person who holds
+//      nothing else is refused on every other action. `ping` says which tabs the person may see.
 //   3. Everything is computed by the perf_* database functions (db/migrations/20261120_perf_1_performance.sql and
 //      20261221_perf_w4_1a_target_split.sql).
 //      Their refusals (raise exception, SQLSTATE P0001) come back as 409 with the sentence verbatim, except the edit-right
@@ -69,8 +71,9 @@ const select = (path: string) => db(path);
 // The perf_* functions refuse bad requests with a plain `raise exception`
 // (SQLSTATE P0001) and a sentence meant for the person reading; PostgREST
 // returns it as {code, message, …}, and it goes to the page as 409 with that
-// message verbatim. Anything else is a fault and stays a 500. The one exception: the database's own edit-right refusal
-// (perf_save_month, perf_save_payout, perf_mark_ticket) is the same sentence as this service's check and goes out the same way, as 403.
+// message verbatim. Anything else is a fault and stays a 500. The one exception: the database's own refusals for a missing
+// right (edit: perf_save_month, perf_save_payout, perf_mark_ticket; "My performance" and "View as": perf_my) are the same
+// sentences as this service's checks and go out the same way, as 403.
 async function rpc(fn: string, args: Record<string, unknown>) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: "POST",
@@ -84,7 +87,7 @@ async function rpc(fn: string, args: Record<string, unknown>) {
   if (!res.ok) {
     let err: { code?: string; message?: string } = {};
     try { err = JSON.parse(text); } catch { /* not JSON */ }
-    if (err.code === "P0001" && err.message) throw new HttpErr(err.message === NO_EDIT ? 403 : 409, err.message);
+    if (err.code === "P0001" && err.message) throw new HttpErr(RIGHT_REFUSALS.includes(err.message) ? 403 : 409, err.message);
     throw new HttpErr(500, `database rejected the request (${res.status}): ${text}`);
   }
   return text ? JSON.parse(text) : null;
@@ -173,16 +176,30 @@ const NO_ACCESS = "This account does not have access to Performance.";
 
 const NO_EDIT = "This account cannot edit Performance.";
 
-// One read of the person's two rights, as they stand now. Without the view right: the no-access sentence. With need "edit",
-// a person who can only view is refused too; the action calls this first, so nothing is read or written for them.
-async function requirePerf(token: unknown, need?: "edit"): Promise<{ name: string; canEdit: boolean }> {
+const NO_MY = "This account does not have access to My performance.";
+const NO_VIEW_AS = "This account cannot look at another person's figures.";
+// The database's own refusals for a missing right: the same sentences as this service's checks, answered the same way (403).
+const RIGHT_REFUSALS = [NO_EDIT, NO_MY, NO_VIEW_AS];
+
+// One read of the person's Performance rights, as they stand now. Edit and the managers' right count only with view (the
+// table checks say the same); "My performance" stands alone.
+type Rights = { name: string; view: boolean; edit: boolean; my: boolean; managers: boolean };
+async function rightsOf(token: unknown): Promise<Rights> {
   const s = await sessionOf(token, "performance");
   const name = s.name;
-  const users = await select(`board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=can_view_performance,can_edit_performance`);
-  if (!users?.[0]?.can_view_performance) throw new HttpErr(403, NO_ACCESS);
-  const canEdit = users[0].can_edit_performance === true;
-  if (need === "edit" && !canEdit) throw new HttpErr(403, NO_EDIT);
-  return { name, canEdit };
+  const users = await select(`board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=can_view_performance,can_edit_performance,can_view_my_performance,can_view_manager_kpis`);
+  const u = users?.[0] ?? {};
+  const view = u.can_view_performance === true;
+  return { name, view, edit: view && u.can_edit_performance === true, my: u.can_view_my_performance === true, managers: view && u.can_view_manager_kpis === true };
+}
+
+// Every action but ping and my. Without the view right: the no-access sentence, whatever else the person holds. With need
+// "edit", a person who can only view is refused too; the action calls this first, so nothing is read or written for them.
+async function requirePerf(token: unknown, need?: "edit"): Promise<{ name: string; canEdit: boolean }> {
+  const r = await rightsOf(token);
+  if (!r.view) throw new HttpErr(403, NO_ACCESS);
+  if (need === "edit" && !r.edit) throw new HttpErr(403, NO_EDIT);
+  return { name: r.name, canEdit: r.edit };
 }
 
 // "2026-10" or "2026-10-01" → the first day of that month.
@@ -222,9 +239,23 @@ async function handle(body: Record<string, unknown>) {
     return { ok: true, key: KEY_KIND };
   }
 
+  // Who is signed in and which tabs they may see. Either right opens the tool: "See Performance" or "My performance".
   if (action === "ping") {
-    const { name, canEdit } = await requirePerf(body.token);
-    return { ok: true, name, can_edit: canEdit };
+    const r = await rightsOf(body.token);
+    if (!r.view && !r.my) throw new HttpErr(403, NO_ACCESS);
+    return { ok: true, name: r.name, can_edit: r.edit, tabs: { view: r.view, edit: r.edit, my: r.my, managers: r.managers } };
+  }
+
+  // "My performance": the signed-in person's own month. Whose figures come back is decided here and in the database
+  // (perf_my) from the session, never from a name the page sends. `as` ("View as", a person's id) is for a holder of
+  // Edit Performance only; anyone else who sends it is refused, here and again in the database.
+  if (action === "my") {
+    const r = await rightsOf(body.token);
+    if (!r.my) throw new HttpErr(403, NO_MY);
+    const hasAs = body.as !== undefined && body.as !== null && body.as !== "";
+    if (hasAs && !r.edit) throw new HttpErr(403, NO_VIEW_AS);
+    const month = body.month === undefined || body.month === null || body.month === "" ? null : monthIn(body.month);
+    return await rpc("perf_my", { p_actor: r.name, p_month: month, p_as: hasAs ? uuid(body.as, "person") : null });
   }
 
   // The months that have tickets, for the month picker.

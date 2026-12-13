@@ -277,7 +277,7 @@ function sessionChecks(s, js) {
       w = world(js);
       await w.post({ action: "ping", token: TOKEN });
       const reads = w.reqs.filter((q) => q.p.startsWith("board_users"));
-      check(n + "the two rights come in ONE read of board_users", reads.length === 1 && /select=can_view_performance,can_edit_performance/.test(reads[0].query), reads.map((q) => q.query));
+      check(n + "the rights come in ONE read of board_users", reads.length === 1 && /select=can_view_performance,can_edit_performance,can_view_my_performance,can_view_manager_kpis$/.test(reads[0].query), reads.map((q) => q.query));
       for (const [user, want] of [[{ can_edit_performance: false }, false], [{ can_edit_performance: true }, true]]) {
         w = world(js); w.user = user;
         [st, d] = await w.post({ action: "ping", token: TOKEN });
@@ -286,6 +286,75 @@ function sessionChecks(s, js) {
       w = world(js); w.user = { can_edit_performance: false };
       [st, d] = await w.post({ action: "month", token: TOKEN, month: "2026-10" });
       check(n + "a view-only person still reads the month", st === 200, [st, d]);
+
+      // ---- "My performance" (wave 4.1): its own right, one action, and the tabs the person may see
+      const MY_ONLY = { can_view_performance: false, can_edit_performance: false, can_view_my_performance: true, can_view_manager_kpis: false };
+      const dbCalls = (w2) => w2.reqs.filter((q) => q.p.startsWith("rpc/") && q.p !== "rpc/ses_check").map((q) => q.p);
+      for (const [user, tabs] of [
+        [{ can_view_my_performance: false, can_view_manager_kpis: false }, { view: true, edit: true, my: false, managers: false }],
+        [{ can_view_my_performance: true, can_view_manager_kpis: true }, { view: true, edit: true, my: true, managers: true }],
+        [{ can_edit_performance: false, can_view_my_performance: true }, { view: true, edit: false, my: true, managers: false }],
+        [MY_ONLY, { view: false, edit: false, my: true, managers: false }],
+        // rows the table check forbids, in case one is ever stored: edit and the managers' right count for nothing without view
+        [{ can_view_performance: false, can_edit_performance: true, can_view_my_performance: true, can_view_manager_kpis: true }, { view: false, edit: false, my: true, managers: false }]]) {
+        w = world(js); w.user = user;
+        [st, d] = await w.post({ action: "ping", token: TOKEN });
+        check(n + "ping tells the tabs " + JSON.stringify(tabs), st === 200 && JSON.stringify(d.tabs) === JSON.stringify(tabs) && d.can_edit === tabs.edit && d.name === "Zz Person", [st, d]);
+      }
+      w = world(js); w.user = { can_view_performance: false, can_edit_performance: false };
+      [st, d] = await w.post({ action: "ping", token: TOKEN });
+      check(n + "ping with neither right: the no-access sentence", st === 403 && d.error === "This account does not have access to Performance.", [st, d]);
+      // a holder of "My performance" alone is refused on every other action, before any database function is called
+      for (const body of [{ action: "month", month: "2026-10" }, { action: "year", year: 2026 }, { action: "brands", month: "2026-10" }, { action: "brands", year: 2026 }, { action: "span" },
+        { action: "save_month", month: "2026-10", inputs: { plan_uzs: 1 } }, { action: "save_payout", month: "2026-10", seller: "Zz Ann", paid_uzs: 5 },
+        { action: "mark_ticket", month: "2026-10", ticket_id: "00000000-0000-4000-8000-000000000000", mark: { basis: "trade" } }]) {
+        w = world(js); w.user = MY_ONLY;
+        [st, d] = await w.post(Object.assign({ token: TOKEN }, body));
+        check(n + "My performance alone: " + body.action + (body.year && body.action === "brands" ? " (year)" : "") + " is refused with the no-access sentence and no database function runs",
+          st === 403 && d.error === "This account does not have access to Performance." && dbCalls(w).length === 0, [st, d, dbCalls(w)]);
+      }
+      w = world(js); w.user = MY_ONLY;
+      [st, d] = await w.post({ token: TOKEN, action: "usage" });
+      check(n + "My performance alone: usage is not an action of this service", st === 400 && /^Unknown action/.test(d.error) && dbCalls(w).length === 0, [st, d]);
+      // my: only the right; the person is the session's, whatever the page sends
+      w = world(js); w.user = MY_ONLY; w.answers["rpc/perf_my"] = { state: "ok", name: "Zz Person" };
+      [st, d] = await w.post({ token: TOKEN, action: "my", month: "2026-10", seller: "Zz Other", name: "Zz Other", p_actor: "Zz Other", actor: "Zz Other", person_id: PID, p_as: PID, store_id: 2 });
+      pj = sent(w, "rpc/perf_my");
+      check(n + "my: the database is asked for the signed-in person and the month, and nothing else the page sent", st === 200 && d.state === "ok"
+        && JSON.stringify(pj) === JSON.stringify({ p_actor: "Zz Person", p_month: "2026-10-01", p_as: null }) && dbCalls(w).join() === "rpc/perf_my", [st, d, pj, dbCalls(w)]);
+      w = world(js); w.user = MY_ONLY;
+      await w.post({ token: TOKEN, action: "my" });
+      pj = sent(w, "rpc/perf_my");
+      check(n + "my without a month: the database picks the current one", pj && pj.p_month === null && pj.p_as === null, pj);
+      w = world(js); w.user = MY_ONLY;
+      [st, d] = await w.post({ token: TOKEN, action: "my", month: "soon" });
+      check(n + "my with a bad month: 400, nothing asked", st === 400 && dbCalls(w).length === 0, [st, d]);
+      for (const [user, why] of [[{ can_view_my_performance: false }, "sees and edits Performance but has no My performance"], [{ can_view_performance: false, can_edit_performance: false, can_view_my_performance: false }, "has no right at all"]]) {
+        w = world(js); w.user = user;
+        [st, d] = await w.post({ token: TOKEN, action: "my", month: "2026-10" });
+        check(n + "my is refused for a person who " + why, st === 403 && d.error === "This account does not have access to My performance." && dbCalls(w).length === 0, [st, d]);
+      }
+      // "View as": the edit right only
+      for (const [user, why] of [[MY_ONLY, "My performance alone"], [{ can_edit_performance: false, can_view_my_performance: true }, "view without edit"]]) {
+        w = world(js); w.user = user;
+        [st, d] = await w.post({ token: TOKEN, action: "my", month: "2026-10", as: PID });
+        check(n + "my with View as is refused for " + why + ", and the database is not asked", st === 403 && d.error === "This account cannot look at another person's figures." && dbCalls(w).length === 0, [st, d, dbCalls(w)]);
+      }
+      w = world(js); w.user = { can_view_my_performance: true };
+      [st, d] = await w.post({ token: TOKEN, action: "my", month: "2026-10", as: PID.toUpperCase() });
+      pj = sent(w, "rpc/perf_my");
+      check(n + "my with View as for an editor: the person's id is passed on", st === 200 && JSON.stringify(pj) === JSON.stringify({ p_actor: "Zz Person", p_month: "2026-10-01", p_as: PID }), [st, d, pj]);
+      w = world(js); w.user = { can_view_my_performance: true };
+      [st, d] = await w.post({ token: TOKEN, action: "my", month: "2026-10", as: "Zz Ann" });
+      check(n + "my with View as that is not a person's id (a name): 400, nothing asked", st === 400 && dbCalls(w).length === 0, [st, d]);
+      for (const msg of ["This account does not have access to My performance.", "This account cannot look at another person's figures."]) {
+        w = world(js); w.user = { can_view_my_performance: true }; w.errors = { "rpc/perf_my": { code: "P0001", message: msg } };
+        [st, d] = await w.post({ token: TOKEN, action: "my", month: "2026-10", as: PID });
+        check(n + "my refused by the database (the right taken away meanwhile): 403 with the same sentence", st === 403 && d.error === msg, [st, d]);
+      }
+      w = world(js); w.user = { can_view_my_performance: true }; w.errors = { "rpc/perf_my": { code: "P0001", message: "That person is not on the list of salespeople." } };
+      [st, d] = await w.post({ token: TOKEN, action: "my", month: "2026-10", as: PID });
+      check(n + "my: another database refusal stays 409 with its sentence", st === 409 && d.error === "That person is not on the list of salespeople.", [st, d]);
     }
 
     w = world(js);
