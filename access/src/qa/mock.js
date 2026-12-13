@@ -1,7 +1,7 @@
 // A stand-in for access-api, for the page's tests. Everything in it is invented.
 // It keeps people, their rights, the change history and a login log in memory, and answers as the real function does.
 const RIGHTS = ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_export_crm", "can_import_crm", "can_view_catalogue", "can_manage_catalogue",
-  "can_view_sales", "can_post_sales", "can_void_sales", "can_manage_till", "can_view_stock", "can_manage_stock", "can_edit_stock", "can_view_cost", "can_view_performance", "can_edit_performance",
+  "can_view_sales", "can_post_sales", "can_void_sales", "can_manage_till", "can_view_stock", "can_manage_stock", "can_edit_stock", "can_view_cost", "can_view_performance", "can_edit_performance", "can_view_manager_kpis", "can_view_my_performance",
   "can_use_floor_tasks", "can_use_backoffice_tasks", "can_manage_tasks", "can_view_sensitive", "can_view_email_suggestions", "can_manage_access", "can_view_logins"];
 const PASSCODES = { demo: "Zz Tessa Boss", nolog: "Zz Peter Peek", rep: "Zz Rita Rep" };
 const NO_ACCESS = "This account does not have access to the Access tool.";
@@ -109,9 +109,9 @@ function handle(body) {
       if (!RIGHTS.includes(body.right)) fail(409, "That is not a right this tool manages.");
       if (body.right === "can_manage_access" && !on && p === u) fail(409, "You cannot remove your own access to this tool. Ask for it to be done for you.");
       if (body.right === "can_edit_stock" && on && !p.rights.can_manage_stock) fail(409, '"Edit stock records" needs "Manage stock".');
-      if (body.right === "can_edit_performance" && on && !p.rights.can_view_performance) fail(409, "Give the right to see Performance first.");
+      if ((body.right === "can_edit_performance" || body.right === "can_view_manager_kpis") && on && !p.rights.can_view_performance) fail(409, "Give the right to see Performance first.");
       if (p.rights[body.right] !== on) { log(u.name, p, "right", body.right, String(p.rights[body.right]), String(on)); p.rights[body.right] = on; }
-      if (body.right === "can_view_performance" && !on && p.rights.can_edit_performance) { log(u.name, p, "right", "can_edit_performance", "true", "false"); p.rights.can_edit_performance = false; }
+      if (body.right === "can_view_performance" && !on) for (const k of ["can_edit_performance", "can_view_manager_kpis"]) if (p.rights[k]) { log(u.name, p, "right", k, "true", "false"); p.rights[k] = false; }
       if (body.right === "can_manage_stock" && !on && p.rights.can_edit_stock) { log(u.name, p, "right", "can_edit_stock", "true", "false"); p.rights.can_edit_stock = false; }
       return [200, clone(p)];
     }
@@ -127,7 +127,7 @@ function handle(body) {
         p = mk(name, { viewable: passcode });
         p.passcode_set_at = new Date().toISOString();
         log(u.name, p, "add", "role", null, String(o.role || "").trim() || null);
-        if (o.copy_from) for (const k of RIGHTS) if (k !== "can_manage_access" && find(o.copy_from).rights[k]) { p.rights[k] = true; log(u.name, p, "right", k, "false", "true"); }
+        if (o.copy_from) for (const k of RIGHTS) if (k !== "can_manage_access" && k !== "can_view_manager_kpis" && find(o.copy_from).rights[k]) { p.rights[k] = true; log(u.name, p, "right", k, "false", "true"); }
       } else {
         p = find(o.person_id);
         if ("name" in o && String(o.name || "").trim() !== p.name) fail(409, "A name cannot be changed: it is on this person's tickets, tasks and notes. Switch the person off and add a new one.");

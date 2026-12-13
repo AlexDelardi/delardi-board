@@ -7,7 +7,7 @@ Five screens:
 | Screen | What |
 |---|---|
 | People | add a person, role, sales rep name, switch off or on, show or issue a passcode |
-| Rights | the matrix: people across, the 23 rights down, a tap switches one at once (the five sensitive ones, `can_manage_access`, `can_view_cost`, `can_export_crm`, `can_void_sales`, `can_edit_performance`, ask first; so does switching See Performance off for a person who has Edit Performance, which goes with it); the change history under it. On a narrow screen: one person at a time, as a list |
+| Rights | the matrix: people across, the 25 rights down, a tap switches one at once (the seven sensitive ones, `can_manage_access`, `can_view_cost`, `can_export_crm`, `can_void_sales`, `can_edit_performance`, `can_view_manager_kpis`, `can_view_my_performance`, ask first; so does switching See Performance off for a person who has Edit Performance or Managers' KPIs, which go with it); the change history under it. On a narrow screen: one person at a time, as a list |
 | Devices | the browsers remembered from earlier sign-ins: its number (#12, the one the pause notices name) and name (edited in the row), what the browser says, who first signed in on it, who used it, first seen, last used; Forget (asks first) |
 | Notices | security notices, newest first, unread marked, a filter by kind (a pause of one device and a pause of one person's new devices are separate kinds), "Mark these as read"; opening a notice marks it read |
 | Logins | who signed in to what (needs `can_view_logins`) |
@@ -38,7 +38,7 @@ Every action but `health` needs the session token and is asked in the session's 
 | `notices` | `kind` (optional, up to 60 characters), `limit` (optional number) | `ntc_list` | `{ unread, rows }` |
 | `notices_read` | `ids` (optional list of up to 500 whole numbers; none means every unread notice) | `ntc_read` | `{ changed }` |
 
-`can_view_email_suggestions` ("Suggestions inbox") opens nothing since the Tasks inbox was removed, so the page has no row for it: it is not in the matrix, the lists or the counts and cannot be switched here. The database and the service still know the key, the snapshot may still send it, and old history lines about it keep their words. `can_refund_sales` is no longer a right this tool manages; `can_edit_performance` is (it needs `can_view_performance`; the database says so).
+`can_view_email_suggestions` ("Suggestions inbox") opens nothing since the Tasks inbox was removed, so the page has no row for it: it is not in the matrix, the lists or the counts and cannot be switched here. The database and the service still know the key, the snapshot may still send it, and old history lines about it keep their words. `can_refund_sales` is no longer a right this tool manages; `can_edit_performance` is (it needs `can_view_performance`; the database says so). Since wave 4.1 so are `can_view_manager_kpis` ("Managers' KPIs": it needs `can_view_performance` too, and is never copied by "Start with the rights of") and `can_view_my_performance` ("My performance": it stands alone, and opens the Performance tool on its one tab).
 
 ## Passcodes
 
