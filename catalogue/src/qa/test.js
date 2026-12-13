@@ -2232,6 +2232,16 @@ async function openMenu(page) {
     ok((await page.textContent(".mp-back")).trim() === "Back to client", "client view left: Back to client is back");
     await page.click(".mp-back"); await page.waitForURL(OTHER + "#DLD-0003");
     ok(page.url() === OTHER + "#DLD-0003", "Back to client returns to the client's page", page.url());
+    // the second trip: the client's page still has the step ahead of it, so the same link replaces it and the history does not grow
+    const len2 = await page.evaluate(() => history.length);
+    await page.evaluate(([to, from, thing]) => {
+        sessionStorage.setItem("delardi_back", JSON.stringify({ from, thing, steps: 1, to, len: history.length + 1, at: Date.now(), ref: location.href }));
+        location.assign(to);
+      }, [MODEL, "crm", "client"]);
+    await page.waitForURL(MODEL); await page.waitForSelector(".mp-top");
+    ok((await page.textContent(".mp-back")).trim() === "Back to client" && (await page.evaluate(() => history.length)) <= len2, "the same link a second time (the history no longer): Back to client again", await page.textContent(".mp-back"));
+    await page.click(".mp-back"); await page.waitForURL(OTHER + "#DLD-0003");
+    ok(page.url() === OTHER + "#DLD-0003", "and the second trip returns to the client's page too", page.url());
     // Russian, and the other things
     await arrive(MODEL, "piece", "ru"); await page.waitForSelector(".mp-top");
     ok((await page.textContent(".mp-back")).trim() === "Назад к изделию", "Russian: «Назад к изделию»", await page.textContent(".mp-back"));

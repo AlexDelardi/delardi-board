@@ -45,11 +45,13 @@ the sticky offsets are measured by `syncSticky()` into `--top-h` / `--bar-h`
   the name and its chips, four figures in the display face (lifetime spend, visits and segment, last visit, birthday; for a
   prospect: on file since, last contact, birthday) and the actions (Call, Telegram, WhatsApp for the first number; Log
   contact, Add note). From 721 px there is no bar at the bottom; a phone keeps it. The Overview is three columns from
-  1100 px (Client with Telegram in brief · Purchases: brands ranked with a bar each, the latest five lines · Notes and
-  contacts as one line of time) with Personal data as a band under them; two columns from 721 px; one on a phone.
+  1100 px (Client with Telegram in brief · Purchases: brands ranked and sized by net amount with a bar each (by number
+  of lines while the eye hides amounts), the latest five lines · Notes and contacts as one line of time) with Personal
+  data as a band under them; two columns from 721 px (Client and Personal data · Purchases and the notes); one on a
+  phone. A client marked do-not-contact has no Call / Telegram / WhatsApp on the page (`mayReachOut` in `overview.js`).
   Personal groups that are empty are one row of "+" buttons, never a section each. The commercial figures, the contact
-  preferences, the questionnaire and the Telegram summary in full are behind "Full record" (in the Client block's
-  heading), closed until asked for. A note typed from the Overview opens there; from another tab, on History. The same
+  preferences, the questionnaire and the Telegram summary in full are behind "Full record" (a button beside the Client
+  block's heading), closed until asked for. A note typed from the Overview opens there; from another tab, on History. The same
   record is now about 1.3 screens.
 - **Brand at read time.** A purchase line matched to the Catalogue shows and counts the Catalogue's brand everywhere
   (lines, brand totals, chips, the "bought brand X" filter, the queue, Insights); the stored Colibri label stays in the

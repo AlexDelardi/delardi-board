@@ -2242,11 +2242,21 @@ async function shot(page, name) {
     await page.goBack(); await page.goBack(); await page.waitForSelector("#tk-back");
     await page.click("#tk-back"); await page.waitForURL(FROM);
     check("cross-tool: Back to client returns to the client's page", page.url() === FROM, page.url());
+    // the second trip: the client's page still has the steps ahead of it, so the same link replaces them and the history does not grow
+    const len2 = await page.evaluate(() => history.length);
+    await page.evaluate(([to, from, thing]) => {
+        sessionStorage.setItem("delardi_back", JSON.stringify({ from, thing, steps: 1, to, len: history.length + 1, at: Date.now(), ref: location.href }));
+        location.assign(to);
+      }, [TO, "crm", "client"]);
+    await page.waitForURL(TO); await page.waitForSelector("#screen-ticket .tk-meta");
+    check("cross-tool: the same link a second time (the history no longer): Back to client again", (await aside()) === "← Back to client" && (await page.evaluate(() => history.length)) <= len2, await aside());
+    await page.click("#tk-back"); await page.waitForURL(FROM);
+    check("cross-tool: and the second trip returns to the client's page too", page.url() === FROM, page.url());
     // no mark, and a mark that does not fit
     await arrive(null);
     check("cross-tool: opened with no mark: ← Tickets", (await aside()) === "← Tickets", await aside());
     await page.goto(FROM);
-    await page.evaluate((to) => { sessionStorage.setItem("delardi_back", JSON.stringify({ from: "crm", thing: "client", steps: 1, to, len: history.length + 5, at: Date.now() })); location.assign(to); }, TO);
+    await page.evaluate((to) => { sessionStorage.setItem("delardi_back", JSON.stringify({ from: "crm", thing: "client", steps: 1, to, len: history.length, at: Date.now() })); location.assign(to); }, TO);
     await page.waitForURL(TO); await page.waitForSelector("#screen-ticket .tk-meta");
     check("cross-tool: a mark that does not fit: ← Tickets, and the mark is gone", (await aside()) === "← Tickets" && (await page.evaluate(() => sessionStorage.getItem("delardi_back"))) === null, await aside());
     // leaving: the ticket's client opens the client's page in the CRM, in the same tab, with the mark

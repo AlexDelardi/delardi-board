@@ -1232,9 +1232,9 @@ body.offline .card-tabs { top: calc(var(--top-h, 0px) + var(--net)); }
   .drawer-foot { padding-left: 16px; padding-right: 16px; }
 }
 /* ---- the client's page, recomposed (13 Dec 2026, overview.js): the head as one band, the Overview in columns */
-.drawer-head { padding-top: 12px; padding-bottom: 12px; }
-.drawer-body { padding-top: 20px; padding-bottom: 24px; }
-.drawer-head .head-bar { justify-content: flex-start; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; }
+.drawer-head { padding-top: 8px; padding-bottom: 10px; }
+.drawer-body { padding-top: 8px; padding-bottom: 24px; }
+.drawer-head .head-bar { justify-content: flex-start; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 8px; }
 .drawer-head .head-bar .eyebrow { margin-right: auto; }
 .drawer-head .head-btns:empty { display: none; }
 /* Back to another tool's page (ui/back.js) is a longer word: on a phone the number moves under it, the eye stays on its row */
@@ -1273,12 +1273,13 @@ dl.head-figs { display: flex; margin: 0; min-width: 0; }
 .ov.cols-2 .ov-col:first-child { padding-left: 0; }
 .ov.cols-2 .ov-col:last-child { padding-right: 0; }
 .ov-block { margin: 0; }
-.ov-block + .ov-block { margin-top: 24px; }
-.ov-block > h3 { margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--navy); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); align-items: baseline; }
-.ov-block > h3 .aside { font: 400 13px/1.3 var(--sans); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.ov-block + .ov-block { margin-top: 16px; }
+.ov-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: var(--tap); border-bottom: 1px solid var(--navy); }
+.ov-head > h3 { margin: 0; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); }
+.ov-head > .aside { font: 400 13px/1.3 var(--sans); color: var(--slate); white-space: nowrap; }
 .drawer-body > .dnc-banner { margin: 0 0 16px; }
 dl.ov-rows { margin: 0; }
-.ov-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 0 12px; padding: 8px 0; border-bottom: 1px solid var(--mist); }
+.ov-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 0 12px; padding: 7px 0; border-bottom: 1px solid var(--mist); }
 .ov-row:last-child { border-bottom: 0; }
 .ov-row dt { font: 13px/1.45 var(--sans); color: var(--slate); padding-top: 1px; overflow-wrap: anywhere; }
 .ov-row dd { margin: 0; min-width: 0; font: 15px/1.5 var(--sans); color: var(--navy-deep); overflow-wrap: anywhere; }
@@ -1300,7 +1301,7 @@ dl.ov-rows { margin: 0; }
 /* personal data: a cell per group that is filled in, with its Edit; the empty groups are one row of buttons.
    From 1100 px it is one band under the columns, the cells side by side; below that the cells stack (in the second
    column on an iPad) */
-.drawer-body > .ov-block { margin-top: 24px; }
+.drawer-body > .ov-block { margin-top: 16px; }
 dl.pgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; }
 .pgrid .pgroup { position: relative; min-width: 0; padding: 10px 0; border-bottom: 1px solid var(--mist); }
 .pgrid .pgroup:last-child { border-bottom: 0; }
@@ -1328,34 +1329,45 @@ dl.pgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin:
 .add-chip > span { font-size: 16px; line-height: 1; margin-right: 2px; }
 .ov-block form.editor { margin: 12px 0 0; }
 /* purchases: brands ranked, a thin bar each (navy on mist), then the latest lines */
-.brand-bars { list-style: none; margin: 0; padding: 8px 0; border-bottom: 1px solid var(--mist); }
-.brand-bars li { display: grid; grid-template-columns: minmax(84px, 30%) minmax(40px, 1fr) 32px 72px; align-items: center; gap: 12px; min-height: 28px; font-size: 15px; }
+.brand-bars { list-style: none; margin: 0; padding: 6px 0; border-bottom: 1px solid var(--mist); }
+.brand-bars li { display: grid; grid-template-columns: minmax(84px, 30%) minmax(40px, 1fr) 64px 28px; align-items: center; gap: 12px; min-height: 26px; font-size: 15px; }
 .brand-bars .bn { color: var(--navy-deep); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand-bars .bar { display: block; height: 4px; background: var(--mist); }
 .brand-bars .bar i { display: block; height: 4px; background: var(--navy); }
-.brand-bars .n { font: 400 17px/1 var(--serif); color: var(--navy); font-variant-numeric: lining-nums tabular-nums; }
-.brand-bars .amt { text-align: right; font-size: 13px; color: var(--slate); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.brand-bars .amt { text-align: right; font-size: 15px; color: var(--navy-deep); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.brand-bars .n { text-align: right; font-size: 13px; color: var(--slate); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .brand-bars li.more { display: block; min-height: 0; font-size: 13px; padding-top: 4px; }
 .ov-lines { list-style: none; margin: 0; padding: 0; }
-.ov-lines li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--mist); }
-.ov-lines .thumb { width: 44px; height: 44px; object-fit: contain; background: var(--white); border: 1px solid var(--mist); display: block; }
+.ov-lines li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--mist); }
+.ov-lines .thumb { width: 40px; height: 40px; object-fit: contain; background: var(--white); border: 1px solid var(--mist); display: block; }
 .ov-lines .thumb.none { background: var(--card); border-color: var(--card); }
 .ov-lines .what { min-width: 0; }
 .ov-lines .item { display: block; font-size: 15px; color: var(--navy-deep); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ov-lines .fsub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ov-lines .amt { font-size: 15px; color: var(--navy-deep); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 .ov-lines .amt.ret { color: var(--alert); }
+/* under 1100 px the column is narrow and the Russian names are long: a name takes two lines before it is cut */
+@media (max-width: 1099px) {
+  .ov-lines .item { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.35; }
+  .ov-lines .fsub { white-space: normal; }
+  /* a touch screen's rows are roomier (the desktop's are drawn closer, to bring Personal data into the first screen) */
+  .ov-lines li { grid-template-columns: 44px minmax(0, 1fr) auto; padding: 8px 0; }
+  .ov-lines .thumb { width: 44px; height: 44px; }
+  .timeline li, .timeline li:first-child { padding-top: 8px; padding-bottom: 8px; }
+  .timeline li::before { top: 15px; }
+  .timeline li::after { top: 26px; bottom: -11px; }
+}
 .ov-link, .ov-links .linkish { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); font-size: 13px; color: var(--navy); text-decoration: none; padding: 0; }
 .ov-link:hover, .ov-links .linkish:hover { color: var(--navy); text-decoration: underline; text-underline-offset: 3px; }
 .ov-links { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .ov-links .ov-link { margin-left: auto; }
 /* notes and contacts: one line of time; a square marks each entry (filled: a contact; open: a note) */
 .timeline { list-style: none; margin: 0; padding: 4px 0 0; }
-.timeline li { position: relative; padding: 8px 0 8px 20px; border-top: 0; font-size: 15px; }
-.timeline li:first-child { padding-top: 8px; }
-.timeline li::before { content: ""; position: absolute; left: 0; top: 15px; width: 7px; height: 7px; background: var(--navy); border: 1px solid var(--navy); box-sizing: border-box; }
+.timeline li { position: relative; padding: 6px 0 6px 20px; border-top: 0; font-size: 15px; }
+.timeline li:first-child { padding-top: 6px; }
+.timeline li::before { content: ""; position: absolute; left: 0; top: 13px; width: 7px; height: 7px; background: var(--navy); border: 1px solid var(--navy); box-sizing: border-box; }
 .timeline li.note::before { background: var(--white); }
-.timeline li::after { content: ""; position: absolute; left: 3px; top: 26px; bottom: -11px; width: 1px; background: var(--mist); }
+.timeline li::after { content: ""; position: absolute; left: 3px; top: 24px; bottom: -9px; width: 1px; background: var(--mist); }
 .timeline li:last-child::after { display: none; }
 .timeline .cl1 { font-size: 13px; color: var(--slate); }
 .timeline .cl1 b { font-weight: 700; color: var(--navy-deep); }
@@ -1364,13 +1376,15 @@ dl.pgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin:
 .timeline .cmeta { font-size: 13px; }
 .ov-block .tg-quote { margin: 8px 0 0; padding: 8px 12px; background: var(--card); font-size: 14px; }
 /* the full record: closed until asked for; its switch is in the Client block's heading (a phone: the page's last line) */
-.ov-more { margin-top: 16px; border-top: 1px solid var(--mist); }
-.ov-more-btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--navy); font: 400 13px/1.45 var(--sans); letter-spacing: 0; text-transform: none; white-space: nowrap; }
-.ov-block > h3 .ov-more-btn { margin: -16px 0 -14px auto; }
-.ov-more .ov-more-btn { width: 100%; justify-content: space-between; font-weight: 700; }
+.ov-more { margin-top: 20px; }
+.ov-more-btn { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 14px; border: 1px solid var(--navy); border-radius: 0; background: var(--white); color: var(--navy); font: 400 15px/1.45 var(--sans); letter-spacing: 0; text-transform: none; white-space: nowrap; cursor: pointer; }
+.ov-more-btn:hover, .ov-more-btn.open { background: var(--card); }
+/* beside the Client heading: the button stands on the heading's rule, its lower edge the rule itself (every block's
+   heading row is as high as the button, so the rules of the columns stay on one line) */
+.ov-head > .ov-more-btn { flex: none; align-self: stretch; margin: 0 0 -1px auto; border-top-color: var(--mist); }
+.ov-more .ov-more-btn { width: 100%; justify-content: space-between; }
 .ov-more-btn .car { font-size: 12px; }
 .drawer-head .chip, .drawer-head .chip .glyph { font-size: 12px; }
-.ov-more-btn:hover .t { text-decoration: underline; text-underline-offset: 3px; }
 .ov-more-body { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--navy); scroll-margin-top: 220px; column-gap: 48px; column-rule: 1px solid var(--mist); }
 .ov-more-body > .drawer-section { break-inside: avoid; margin-bottom: 24px; }
 .ov-more-body > .drawer-section > h3 { font: 700 12px/1.3 var(--sans); letter-spacing: .1em; color: var(--slate); align-items: baseline; }

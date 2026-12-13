@@ -1099,6 +1099,15 @@ async function crossToolSuite(browser) {
     check(P + "Back from the Catalogue: the same client, on Purchases", (await page.evaluate(() => S.cardTab)) === "purchases" && /#DLD-0001$/.test(page.url())
       && (await page.getAttribute("#drawer .card-tab[data-tab=purchases]", "aria-selected")) === "true", page.url());
     check(P + "the returned page's own Back is the normal one", (await backText(page)) === "←Back" || (await backText(page)) === "← Back", await backText(page));
+    // the same link again: the step ahead is replaced, the history is no longer, and the mark still fits what the other page will see
+    await page.click("#drawer .lines .cat-link"); await page.waitForURL(catHref);
+    mark = await markNow(page);
+    const there = await page.evaluate(() => [history.length, document.referrer]);
+    check(P + "the same link a second time: the mark fits the page it opens (history no longer than it says, the page left named)", !!mark && mark.to === catHref && there[0] <= mark.len
+      && /#DLD-0001$/.test(mark.ref) && (!there[1] || there[1] === mark.ref.split("#")[0]), JSON.stringify([mark, there]));
+    await page.goBack();
+    await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.cardId === "DLD-0001");
+    await page.waitForSelector("#drawer .lines .cat-link");
     // a refresh of the client's page after that: the remembered tab again (what was put aside is used once)
     check(P + "what was put aside is used once", (await page.evaluate(() => sessionStorage.getItem("delardi_back_left"))) === null);
     // the ticket button, with a note typed: the question first
@@ -1159,6 +1168,17 @@ async function crossToolSuite(browser) {
     check(P + "after a refresh the way back is still there", /Back to ticket$/.test(await backText(page)), await backText(page));
     await page.click("#card-back"); await page.waitForURL(FROM);
     check(P + "and it still returns to the ticket", page.url() === FROM, page.url());
+    // the second trip: the ticket still has the step ahead of it, so the same link replaces it and the history does not grow
+    const len2 = await page.evaluate(() => history.length);
+    await page.evaluate(([to, from, thing]) => {
+        sessionStorage.setItem("delardi_back", JSON.stringify({ from, thing, steps: 1, to, len: history.length + 1, at: Date.now(), ref: location.href }));
+        location.assign(to);
+      }, [TO, "registry", "ticket"]);
+    await page.waitForURL(TO);
+    await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.cardId === "DLD-0003"); await drawerIdle(page);
+    check(P + "the same link a second time (the history no longer): Back to ticket again", /Back to ticket$/.test(await backText(page)) && (await page.evaluate(() => history.length)) <= len2 + 1, await backText(page));
+    await page.click("#card-back"); await page.waitForURL(FROM);
+    check(P + "and the second trip returns to the ticket too", page.url() === FROM, page.url());
     // further inside the CRM: the list, then another client: the normal Back
     await arrive("piece");
     check(P + "opened from a piece: Back to piece", /Back to piece$/.test(await backText(page)), await backText(page));
@@ -1208,6 +1228,33 @@ async function overviewSuite(browser) {
     check(P + w + "px: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
+  // ---- 1440 x 900: the Personal data band starts in the first screen; 1024: the two columns end close to each other
+  {
+    const { ctx, page, errors } = await setup(browser, { width: 1440, height: 900 });
+    await settled(page);
+    await open(page, RICH);
+    const top = await page.$eval("#drawer .personal .pgrid", (n) => Math.round(n.getBoundingClientRect().top + scrollY));
+    check(P + "1440x900: the Personal data band and its first labels start in the first screen", top + 24 <= 900, String(top));
+    // a note being typed while the window crosses 1100 px: the page is drawn again, the field keeps the focus and the caret
+    await page.click("#drawer .head-acts .add-note"); await page.waitForSelector("#drawer .contact-log #note-text");
+    await page.fill("#note-text", "Zz typed across the width");
+    await page.evaluate(() => document.getElementById("note-text").setSelectionRange(3, 8));
+    await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForFunction(() => document.querySelector("#drawer .ov.cols-2"));
+    const kept = await page.evaluate(() => { const a = document.activeElement; return [a && a.id, a && a.value, a && a.selectionStart, a && a.selectionEnd]; });
+    check(P + "crossing 1100 px with a note open: the field keeps the focus, the words and the caret", JSON.stringify(kept) === JSON.stringify(["note-text", "Zz typed across the width", 3, 8]), JSON.stringify(kept));
+    await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForFunction(() => document.querySelector("#drawer .ov.cols-3"));
+    check(P + "and back across it", (await page.evaluate(() => document.activeElement && document.activeElement.id)) === "note-text");
+    await page.fill("#note-text", "");
+    await page.click('#drawer form.editor button:has-text("Cancel")');
+    if (await page.waitForSelector(CF, { timeout: 500 }).catch(() => null)) await yes(page);
+    await page.waitForSelector("#drawer #note-text", { state: "detached" });
+    await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForFunction(() => document.querySelector("#drawer .ov.cols-2"));
+    const ends = await page.$$eval("#drawer .ov > .ov-col", (cs) => cs.map((c) => Math.round(c.lastElementChild.getBoundingClientRect().bottom)));
+    const blocks = await page.$$eval("#drawer .ov > .ov-col", (cs) => cs.map((c) => [...c.children].map((k) => k.querySelector("h3").textContent).join("+")).join(" | "));
+    check(P + "1024: Client and Personal data beside Purchases and the notes, the two columns ending within 80 px", blocks === "Client+Personal data | Purchases+Notes and contacts" && Math.abs(ends[0] - ends[1]) <= 80, blocks + " " + ends.join("/"));
+    check(P + "1440/1024: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
   // ---- 1280 x 800: the rich record in about 1.3 screens, the bare one in one; the composition
   {
     const { ctx, page, calls, errors } = await setup(browser, { width: 1280, height: 800 });
@@ -1225,7 +1272,14 @@ async function overviewSuite(browser) {
     const acts = await page.$$eval("#drawer .head-acts a", (as) => as.map((a) => a.getAttribute("href")));
     check(P + "Call, Telegram and WhatsApp in the head act on the first number", JSON.stringify(acts) === JSON.stringify(["tel:+998901239901", "https://t.me/+998901239901", "https://wa.me/998901239901"]), acts.join("|"));
     const bars = await page.$$eval("#drawer .brand-bars li", (ns) => ns.map((n) => n.querySelector(".bn").textContent + " " + n.querySelector(".n").textContent + " " + n.querySelector(".bar i").style.width));
-    check(P + "brands bought: ranked by count, a bar each", JSON.stringify(bars) === JSON.stringify(["Messika ×4 100%", "Bulgari ×2 50%", "Zz Atelier ×2 50%", "Hublot ×1 25%"]), bars.join("|"));
+    check(P + "brands bought: ranked and sized by the amount beside them, the number of lines as text", JSON.stringify(bars) === JSON.stringify(["Bulgari ×2 100%", "Messika ×4 75%", "Hublot ×1 47%", "Zz Atelier ×2 16%"]), bars.join("|"));
+    const barAmts = await page.$$eval("#drawer .brand-bars li", (ns) => ns.map((n) => [parseFloat(n.querySelector(".amt").textContent), parseFloat(n.querySelector(".bar i").style.width)]));
+    check(P + "no bar is longer than one beside a larger amount", barAmts.every((x, i) => i === 0 || (x[0] <= barAmts[i - 1][0] && x[1] <= barAmts[i - 1][1])), JSON.stringify(barAmts));
+    // the headings read only their names: what sits beside one is its neighbour
+    const heads = await page.$$eval("#drawer .ov-head", (ns) => ns.map((n) => n.querySelector("h3").textContent + ">" + [...n.children].filter((k) => k.tagName !== "H3").map((k) => k.className.split(" ")[0]).join("+")));
+    check(P + "each block's heading holds only its name; the count and the Full record button are beside it", JSON.stringify(heads) === JSON.stringify(["Client>ov-more-btn", "Purchases>aside", "Notes and contacts>", "Personal data>"]), heads.join("|"));
+    const sw = await page.$eval("#drawer .ov-head .ov-more-btn", (b) => { const r = b.getBoundingClientRect(), cs = getComputedStyle(b); return [Math.round(r.height), cs.borderTopWidth, cs.borderRadius, b.textContent, b.getAttribute("aria-controls")]; });
+    check(P + "Full record is a bordered button, 44 px, closed (▾), naming nothing it does not show yet", sw[0] >= 44 && sw[1] === "1px" && sw[2] === "0px" && sw[3] === "Full record▾" && sw[4] === null, JSON.stringify(sw));
     const barCss = await page.$eval("#drawer .brand-bars .bar", (b) => [getComputedStyle(b).backgroundColor, getComputedStyle(b.firstChild).backgroundColor, b.getBoundingClientRect().height]);
     check(P + "the bars are navy on mist, thin", barCss[0] === "rgb(211, 220, 233)" && barCss[1] === "rgb(8, 41, 102)" && barCss[2] <= 4, barCss.join("|"));
     check(P + "the latest five purchases, then a link to all nine", (await page.$$("#drawer .ov-lines li")).length === 5 && norm(await page.textContent('#drawer [data-act="all-purchases"]')).startsWith("All 9 purchases"));
@@ -1245,8 +1299,11 @@ async function overviewSuite(browser) {
     const more = norm(await page.textContent("#drawer #ov-more"));
     check(P + "Full record opens the commercial figures, contact, the questionnaire and the Telegram summary", /Sales people seen/.test(more) && /Do not contact/.test(more) && /Questionnaire/i.test(more) && /Mailings received/.test(more)
       && (await page.getAttribute("#drawer .ov-more-btn", "aria-expanded")) === "true" && (await page.isVisible('#drawer #ov-more button:has-text("Change owner")')));
-    await page.click("#drawer .ov-more-btn");
-    check(P + "and closes them again", !(await page.$("#drawer #ov-more")));
+    const swOpen = await page.evaluate(() => { const b = document.querySelector("#drawer .ov-more-btn"); return [document.activeElement === b, b.getAttribute("aria-controls"), !!document.getElementById("ov-more"), b.textContent]; });
+    check(P + "open: the button keeps the focus, shows ▴ and names what it opened", swOpen[0] && swOpen[1] === "ov-more" && swOpen[2] && swOpen[3] === "Full record▴", JSON.stringify(swOpen));
+    await page.keyboard.press("Enter");
+    check(P + "and closes them again, from the keyboard, the focus still on the button", !(await page.$("#drawer #ov-more"))
+      && (await page.evaluate(() => { const b = document.querySelector("#drawer .ov-more-btn"); return document.activeElement === b && !b.hasAttribute("aria-controls"); })));
     // the links to the other tabs
     await page.click('#drawer [data-act="all-purchases"]');
     check(P + "\"All 9 purchases\" opens the Purchases tab", (await page.evaluate(() => S.cardTab)) === "purchases" && (await page.$$("#drawer .lines li")).length >= 9);
@@ -1258,6 +1315,8 @@ async function overviewSuite(browser) {
     await page.evaluate(() => toggleDiscreet());
     check(P + "hide amounts: the head's spend, the brand sums and the lines show dots; the numbers are masked", (await page.textContent("#drawer .head-figs .fig-n")) === "•••"
       && (await page.$$eval("#drawer .brand-bars .amt, #drawer .ov-lines .amt", (ns) => ns.every((n) => n.textContent === "•••"))) && /•/.test(await page.textContent("#drawer .ph-num")));
+    const barsHidden = await page.$$eval("#drawer .brand-bars li", (ns) => ns.map((n) => n.querySelector(".bn").textContent + " " + n.querySelector(".n").textContent + " " + n.querySelector(".bar i").style.width));
+    check(P + "hide amounts: the bars and the order follow the number of lines, so they give no amount away", JSON.stringify(barsHidden) === JSON.stringify(["Messika ×4 100%", "Bulgari ×2 50%", "Zz Atelier ×2 50%", "Hublot ×1 25%"]), barsHidden.join("|"));
     await page.evaluate(() => toggleDiscreet());
     // ---- the actions in the head: a note, saved from the Overview
     await page.click("#drawer .head-acts .add-note"); await page.waitForSelector("#drawer .contact-log #note-text");
@@ -1326,6 +1385,33 @@ async function overviewSuite(browser) {
     check(P + "viewer: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
+  // ---- a client marked do-not-contact: no Call / Telegram / WhatsApp on the page; the banner, Log contact and Add note stay
+  {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    await settled(page);
+    const reach = () => page.evaluate(() => ({ head: [...document.querySelectorAll("#drawer .head-acts a")].map((a) => a.textContent).join("|"), second: document.querySelectorAll("#drawer .ov-row.phones .ph-acts a").length,
+      notes: [...document.querySelectorAll("#drawer .head-acts .note-acts .btn")].map((b) => b.getAttribute("aria-label")).join("|"), banner: !!document.querySelector("#drawer .drawer-body > .dnc-banner"),
+      nums: document.querySelectorAll("#drawer .ov-row.phones .ph-num").length, links: [...document.querySelectorAll("#drawer .drawer-head a, #drawer .ov a")].filter((a) => /t\.me|wa\.me/.test(a.href)).length }));
+    await open(page, "DLD-0006");
+    let r = await reach();
+    check(P + "do-not-contact: no Call, Telegram or WhatsApp in the head; the banner, Log contact and Add note stay", r.head === "" && r.links === 0 && r.banner && r.notes === "Log contact|Add note" && r.nums >= 1, JSON.stringify(r));
+    await page.evaluate(() => setLang("ru")); await drawerIdle(page);
+    r = await reach();
+    check(P + "do-not-contact, in Russian: the same", r.head === "" && r.links === 0 && r.banner && r.notes === "Отметить контакт|Добавить заметку", JSON.stringify(r));
+    await page.evaluate(() => setLang("en")); await drawerIdle(page);
+    // the rich record has a second number with its own two quiet links: marked, they go too; unmarked, all come back
+    await open(page, RICH);
+    r = await reach();
+    check(P + "not marked: the three buttons in the head and the second number's two links", r.head === "Call|Telegram|WhatsApp" && r.second === 2 && !r.banner, JSON.stringify(r));
+    await page.evaluate(() => { S.card.client.do_not_contact = true; renderDrawer(); });
+    r = await reach();
+    check(P + "marked: the head's three and the second number's links are gone, both numbers still shown", r.head === "" && r.second === 0 && r.links === 0 && r.nums === 2 && r.banner && r.notes === "Log contact|Add note", JSON.stringify(r));
+    await page.evaluate(() => { S.card.client.do_not_contact = false; renderDrawer(); });
+    r = await reach();
+    check(P + "the mark taken off: they are back", r.head === "Call|Telegram|WhatsApp" && r.second === 2, JSON.stringify(r));
+    check(P + "do-not-contact: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
   // ---- a phone, in Russian: the bar at the bottom, the forms as panels, one column, shorter than it was
   {
     const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch: true });
@@ -1333,17 +1419,20 @@ async function overviewSuite(browser) {
     await page.evaluate(() => setLang("ru"));
     await open(page, RICH);
     const ru = await page.evaluate(() => ({ figs: [...document.querySelectorAll("#drawer .head-figs dt")].map((n) => n.textContent).join("|"),
-      heads: [...document.querySelectorAll("#drawer .ov-block > h3")].map((n) => n.firstChild.textContent).join("|"),
+      heads: [...document.querySelectorAll("#drawer .ov-head > h3")].map((n) => n.firstChild.textContent).join("|"),
       foot: [...document.querySelectorAll("#drawer .drawer-foot .btn")].map((n) => n.textContent.replace(/\s+/g, " ").trim()).join("|"),
       acts: [...document.querySelectorAll("#drawer .head-acts a")].map((n) => n.textContent).join("|"), more: document.querySelector("#drawer .ov-more-btn .t").textContent }));
     check(P + "ru 390: the figures, the blocks, the bar and the contact buttons in Russian", ru.figs === "Покупки за всё время|Визиты|Последний визит|День рождения" && ru.heads === "Клиент|Заметки и контакты|Покупки|Личные данные"
       && ru.foot === "+Отметить контакт|+Добавить заметку" && ru.acts === "Позвонить|Telegram|WhatsApp" && ru.more === "Вся запись", JSON.stringify(ru));
-    const latin = await page.evaluate(() => [...document.querySelectorAll("#drawer .drawer-head dt, #drawer .ov-block > h3, #drawer .ov-row > dt, #drawer .pgroup > dt, #drawer .linkish, #drawer .drawer-foot .btn, #drawer .ov-more-btn .t")]
+    const latin = await page.evaluate(() => [...document.querySelectorAll("#drawer .drawer-head dt, #drawer .ov-head > h3, #drawer .ov-row > dt, #drawer .pgroup > dt, #drawer .linkish, #drawer .drawer-foot .btn, #drawer .ov-more-btn .t")]
       .map((n) => n.textContent.trim()).filter((t) => /[A-Za-z]{3}/.test(t.replace(/UZS/g, "")) && !/Telegram|WhatsApp/.test(t)));   // UZS is the currency's code in both languages
     check(P + "ru 390: no label left in English", latin.length === 0, latin.join("|"));
     const bar = await page.evaluate(() => { const f = document.querySelector("#drawer .drawer-foot"), r = f.getBoundingClientRect(); return { pos: getComputedStyle(f).position, bottom: Math.round(r.bottom), vh: innerHeight, w: Math.round(r.width) }; });
     check(P + "ru 390: the bar is pinned to the bottom, full width", bar.pos === "sticky" && Math.abs(bar.bottom - bar.vh) <= 1 && bar.w === 390, JSON.stringify(bar));
     check(P + "ru 390: the page does not scroll sideways", await noHScroll(page));
+    const cut = await page.$$eval("#drawer .ov-lines .item, #drawer .ov-lines .fsub", (ns) => ns.filter((n) => n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1).map((n) => n.textContent));
+    const twoLines = await page.$$eval("#drawer .ov-lines .item", (ns) => Math.max(...ns.map((n) => Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)))));
+    check(P + "ru 390: no purchase name is cut short (two lines at most, none ending in an ellipsis)", cut.length === 0 && twoLines === 2, cut.join("|") + " " + twoLines);
     // the two Russian labels fit their halves of the bar, at 390 and at 360 px
     const fits = () => page.$$eval("#drawer .drawer-foot .btn", (bs) => bs.map((b) => { const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), x = b.getBoundingClientRect();
       return t.left >= x.left + 2 && t.right <= x.right - 2 && x.height >= 44; }));
@@ -2123,11 +2212,11 @@ async function overviewSuite(browser) {
     const plain = await look(false), dark = await look(true);
     check("theme: the page looks the same with board_theme = dark stored as with nothing stored", plain.equals(dark));
     // the page before this change was 571 310 bytes (crm/index.html at ead4d04); since then every page carries the kit's
-    // confirm, undo bar and unsaved-typing question. They are measured out, not counted in: the three scripts as the build
+    // confirm, undo bar, unsaved-typing question and way back to another tool (back.js). They are measured out, not counted in: the scripts as the build
     // writes them (ui/strip_comments.py) and their CSS rules (.kit-confirm, .kit-change, .kit-undo), so a change to them
     // never moves this check, and what is left is the CRM's own page
     const UI_DIR = path.join(__dirname, "..", "..", "..", "ui");
-    const shared = JSON.parse(execFileSync("python3", ["-c", "import json, pathlib, sys\nsys.path.insert(0, sys.argv[1])\nimport strip_comments as s\nprint(json.dumps([s.strip_js(pathlib.Path(sys.argv[1], f).read_text(encoding='utf-8')) for f in ('confirm.js', 'undo.js', 'unsaved.js')]))", UI_DIR], { encoding: "utf8" }));
+    const shared = JSON.parse(execFileSync("python3", ["-c", "import json, pathlib, sys\nsys.path.insert(0, sys.argv[1])\nimport strip_comments as s\nprint(json.dumps([s.strip_js(pathlib.Path(sys.argv[1], f).read_text(encoding='utf-8')) for f in ('confirm.js', 'undo.js', 'unsaved.js', 'back.js')]))", UI_DIR], { encoding: "utf8" }));
     let own = BUILT;
     const carried = shared.every((m) => own.includes(m));
     for (const m of shared) own = own.replace(m, "");

@@ -1107,6 +1107,7 @@ function kitUnsavedBack(opts) {
 const KIT_BACK_KEY = 'delardi_back';
 const KIT_BACK_LEFT = 'delardi_back_left';
 const KIT_BACK_MAX_AGE = 10 * 60 * 1000;
+const KIT_BACK_KEPT_AGE = 30 * 60 * 1000;
 const KIT_BACK_THINGS = ['client', 'piece', 'model', 'ticket', 'task'];
 const KIT_BACK_TEXT = {
   en: { client: 'Back to client', piece: 'Back to piece', model: 'Back to model', ticket: 'Back to ticket', task: 'Back to task', back: 'Back' },
@@ -1135,6 +1136,7 @@ function kitBackOpening() {
     return n && typeof n.type === 'string' ? n.type : 'navigate';
   } catch (e) { return 'navigate'; }
 }
+const kitBackNoHash = u => String(u).split('#')[0];
 function kitBackAdopt() {
   if (kitBackRead) return;
   kitBackRead = true;
@@ -1143,9 +1145,15 @@ function kitBackAdopt() {
   kitBackStore(null);
   const b = kitBackValid(m);
   if (!b || typeof m.to !== 'string' || typeof m.len !== 'number') return;
-  if (m.to !== location.href || m.len !== history.length || m.len >= 50 || b.steps >= m.len) return;
+  if (m.to !== location.href || b.steps >= history.length) return;
+  if (m.kept ? history.length !== m.len : history.length > m.len) return;
   if (kitBackOpening() !== 'navigate') return;
-  if (!m.kept && !(typeof m.at === 'number' && Math.abs(Date.now() - m.at) < KIT_BACK_MAX_AGE)) return;
+  if (!(typeof m.at === 'number' && Math.abs(Date.now() - m.at) < (m.kept ? KIT_BACK_KEPT_AGE : KIT_BACK_MAX_AGE))) return;
+  if (!m.kept && m.ref !== undefined) {
+    let ref = '';
+    try { ref = typeof document !== 'undefined' && typeof document.referrer === 'string' ? document.referrer : ''; } catch (e) { ref = ''; }
+    if (typeof m.ref !== 'string' || (ref && kitBackNoHash(ref) !== kitBackNoHash(m.ref))) return;
+  }
   if (kitBackValid(history.state && history.state.kitBack)) return;
   try { history.replaceState(kitBackState(history.state, b, 0), '', location.href); } catch (e) { }
 }
@@ -1184,14 +1192,14 @@ function kitBackGo(lang) {
 function kitBackMark(from, thing, to) {
   const b = kitBackValid({ from: from, thing: thing, steps: 1 });
   if (!b || typeof to !== 'string') return;
-  kitBackStore({ from: b.from, thing: b.thing, steps: 1, to: to, len: history.length + 1, at: Date.now() });
+  kitBackStore({ from: b.from, thing: b.thing, steps: 1, to: to, len: history.length + 1, at: Date.now(), ref: location.href });
 }
 function kitBackKeep() {
   let b = null;
   try { b = kitBackValid(history.state && history.state.kitBack); } catch (e) { b = null; }
   if (!b) return;
   if (typeof kitHubNoPlaceOn !== 'undefined' && kitHubNoPlaceOn) return;
-  kitBackStore({ from: b.from, thing: b.thing, steps: b.steps, to: location.href, len: history.length, kept: 1 });
+  kitBackStore({ from: b.from, thing: b.thing, steps: b.steps, to: location.href, len: history.length, kept: 1, at: Date.now() });
 }
 function kitBackReturned() {
   const l = kitBackStore(undefined, KIT_BACK_LEFT);

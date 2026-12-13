@@ -1133,6 +1133,15 @@ async function shot(page, name, full) {
     await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.panel && S.panel.form);
     await page.waitForSelector("#task-form");
     check("cross-tool: Back from the Catalogue opens the same task again", (await page.evaluate(() => S.panel.id)) === id && (await page.inputValue("#t-title")) === "Send the watch quote", await page.evaluate(() => S.panel && S.panel.id));
+    // the same link again: the step ahead is replaced, the history is no longer, and the mark still fits what the other page will see
+    await page.click("#t-piece-link"); await page.waitForURL(to);
+    const mark2 = await markNow();
+    const there = await page.evaluate(() => [history.length, document.referrer]);
+    check("cross-tool: the same link a second time: the mark fits the page it opens (history no longer than it says, the page left named)", !!mark2 && mark2.to === to && there[0] === len + 1 && there[0] <= mark2.len
+      && typeof mark2.ref === "string" && (!there[1] || there[1] === mark2.ref.split("#")[0]), JSON.stringify([mark2, there]));
+    await page.goBack();
+    await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.panel && S.panel.form);
+    await page.waitForSelector("#task-form");
     // a refresh after that does not open it again: what was put aside is used once
     await page.reload();
     await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.doc);

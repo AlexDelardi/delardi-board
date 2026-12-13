@@ -4432,6 +4432,13 @@ function sinkProxy() {
     check("cross-tool: a buyer's link opens the CRM in the same tab and writes the mark (a piece)", clientHref.startsWith(CRM + "#") && !!mark && mark.from === "inventory" && mark.thing === "piece" && mark.to === clientHref && mark.len === len + 1, JSON.stringify(mark));
     await page.goBack(); await reopened();
     check("cross-tool: Back from the CRM shows the piece again", await page.evaluate((i) => location.hash === "#/piece/" + i, sp.piece_id));
+    // the same link again: the step ahead is replaced, the history is no longer, and the mark still fits what the other page will see
+    await page.click("#pc-buyer-list a.b-client"); await page.waitForURL(clientHref);
+    mark = await markNow();
+    const there = await page.evaluate(() => [history.length, document.referrer]);
+    check("cross-tool: the same link a second time: the mark fits the page it opens (history no longer than it says, the page left named)", !!mark && mark.to === clientHref && there[0] === len + 1 && there[0] <= mark.len
+      && mark.ref.endsWith("#/piece/" + sp.piece_id) && (!there[1] || there[1] === mark.ref.split("#")[0]), JSON.stringify([mark, there]));
+    await page.goBack(); await reopened();
     len = await page.evaluate(() => history.length);
     const tkHref = await page.$eval("#pc-history li a.ev-ticket", (a) => a.href);
     await page.click("#pc-history li a.ev-ticket"); await page.waitForURL(tkHref);

@@ -7,10 +7,12 @@
      From 721 px there is no bar at the bottom; a phone keeps it for Log contact and Add note.
    - The Overview is a composition: Client (with Telegram in brief), Purchases, Notes and contacts in three columns
      from 1100 px (who · what they bought · what was said) with Personal data as one band under them, its groups
-     side by side; two columns from 721 px (Client and the notes · Purchases and Personal data); one on a phone.
+     side by side; two columns from 721 px (Client and Personal data: who · Purchases and the notes: what they bought,
+     what was said), which end close to each other; one on a phone.
    - Nothing empty takes a row of its own: the personal groups that are not filled in fold into one row of "+" buttons.
    - What the old page listed at length (commercial figures, contact preferences, the questionnaire, the Telegram
-     summary in full) is behind "Full record" at the foot of the Overview, closed until asked for.
+     summary in full) is behind "Full record", a button beside the Client block's heading, closed until asked for.
+   - A client marked do-not-contact has no Call / Telegram / WhatsApp on the page (mayReachOut): the banner says why.
    The forms are the ones the page had (personal.js, app.js): from 721 px they open in their block, on a phone as a
    panel from the bottom.
    ========================================================================= */
@@ -40,11 +42,28 @@ Object.assign(RU, {
 });
 
 const MQ_WIDE = window.matchMedia("(min-width: 1100px)");
-MQ_WIDE.addEventListener("change", () => { if (S.cardId) renderDrawer(); });
+// Crossing 1100 px draws the page again in its other composition: the field being typed in keeps the focus and the caret.
+function redrawKeepingFocus() {
+  const d = $("#drawer"), a = document.activeElement;
+  const held = a && d && d.contains(a) && a !== document.body ? a : null;
+  const id = held && held.id, name = held && held.getAttribute("name"), value = held && held.value;
+  let sel = null;
+  try { if (held && typeof held.selectionStart === "number") sel = [held.selectionStart, held.selectionEnd]; } catch (e) { sel = null; }
+  renderDrawer();
+  if (!held || (document.activeElement && document.activeElement !== document.body && document.activeElement.id !== "drawer-title")) return;
+  const again = (id && document.getElementById(id)) || (name ? [...d.querySelectorAll("[name]")].find((n) => n.getAttribute("name") === name && n.value === value) : null);
+  if (!again || !d.contains(again)) return;
+  again.focus({ preventScroll: true });
+  try { if (sel && typeof again.setSelectionRange === "function") again.setSelectionRange(sel[0], sel[1]); } catch (e) { /* a field with no caret */ }
+}
+MQ_WIDE.addEventListener("change", () => { if (S.cardId) redrawKeepingFocus(); });
 
 /* ------------------------------------------------------------------ the head */
 // The contact buttons act on the first number that can be dialled; Log contact and Add note sit beside them from
 // 721 px (a phone has them in its bar at the bottom: cardFoot).
+// A client marked do-not-contact is not offered Call, Telegram or WhatsApp: not in the head, not beside a second
+// number. The banner on the Overview says why; Log contact and Add note stay. (One place, so it can be taken back.)
+const mayReachOut = (c) => !(c && c.do_not_contact);
 function canNoteOn(c) { return editable(c) || (canEdit() && c.record_state !== "merged"); }
 function headPhone(data) {
   const p = cardPhones(data).find((x) => x.p.callable);
@@ -63,7 +82,7 @@ function noteButtons(c, short) {
 function headActions(data) {
   const p = headPhone(data);
   const notes = isPhone() ? [] : noteButtons(data.client, !MQ_WIDE.matches).filter(Boolean);
-  const kids = [p ? phoneActions(p) : null, notes.length ? el("div", { class: "note-acts" }, notes) : null].filter(Boolean);
+  const kids = [p && mayReachOut(data.client) ? phoneActions(p) : null, notes.length ? el("div", { class: "note-acts" }, notes) : null].filter(Boolean);
   return kids.length ? el("div", { class: "head-acts" }, kids) : null;
 }
 // A date in the display face: "21 Nov 2026"; the Russian form without its "г." and the month's full stop.
@@ -115,9 +134,11 @@ function headFigures(data) {
 /* ------------------------------------------------------------ the overview */
 const ovCols = () => (MQ_WIDE.matches ? 3 : isPhone() ? 1 : 2);
 Object.assign(S, { moreOpen: false });
+// The heading reads only its name; what sits beside it (a count, the "Full record" button) is its neighbour, not its child.
 function ovBlock(cls, title, aside, kids) {
   return el("section", { class: "drawer-section ov-block " + cls }, [
-    el("h3", {}, [title, typeof aside === "string" ? el("span", { class: "aside", text: aside }) : aside || null]), ...kids.filter(Boolean)]);
+    el("div", { class: "ov-head" }, [el("h3", { text: title }), typeof aside === "string" ? el("span", { class: "aside", text: aside }) : aside || null]),
+    ...kids.filter(Boolean)]);
 }
 const ovRow = (label, kids, cls) => el("div", { class: "ov-row" + (cls ? " " + cls : "") }, [el("dt", { text: label }), el("dd", {}, kids)]);
 
@@ -128,7 +149,7 @@ function phoneRows(data) {
   return list.map(({ p, src }) => {
     const shown = phoneShown(p);
     // the first number's buttons are in the head; any other number keeps its own two, as quiet links
-    const own = p.callable && head && p.digits !== head.digits ? el("span", { class: "ph-acts" }, [
+    const own = p.callable && head && p.digits !== head.digits && mayReachOut(data.client) ? el("span", { class: "ph-acts" }, [
       el("a", { class: "linkish", href: "https://t.me/" + p.e164, target: "_blank", rel: "noopener", "aria-label": tr("Write to {p} in Telegram", { p: shown }), text: "Telegram" }),
       el("a", { class: "linkish", href: "https://wa.me/" + p.digits, target: "_blank", rel: "noopener", "aria-label": tr("Write to {p} in WhatsApp", { p: shown }), text: "WhatsApp" }),
     ]) : null;
@@ -221,7 +242,9 @@ function ovPersonal(data) {
   return ovBlock("personal", tr("Personal data"), null, kids);
 }
 
-// Purchases: the brands as a ranked list with a thin bar each, then the latest lines.
+// Purchases: the brands as a ranked list with a thin bar each, then the latest lines. The bars and the order follow
+// the amounts written beside them (net); the number of lines is text. With the amounts hidden (the eye) the bars
+// would give them away, so they and the order follow the number of lines.
 function purchaseNote(data) {
   const c = data.client, ch = tgChat(data);
   if (isTgLead(data)) return tr("A lead from the boutique's Telegram: in neither Colibri nor the questionnaire yet.") +
@@ -235,14 +258,16 @@ function ovPurchases(data) {
   const lines = data.transactions || [];
   if (!lines.length) return ovBlock("ov-purchases", tr("Purchases"), null, [el("p", { class: "muted glance-note", text: purchaseNote(data) })]);
   const r = data.rollup || { by_brand: {}, net: 0 };
-  const brands = Object.entries(r.by_brand || {}).filter(([b]) => b !== "Unassigned").sort((a, b) => b[1].lines - a[1].lines || b[1].net - a[1].net);
-  const max = brands.reduce((m, [, v]) => Math.max(m, v.lines), 1);
-  const bars = brands.length ? el("ol", { class: "brand-bars", "aria-label": tr("Brands bought") }, brands.slice(0, OV_BRANDS).map(([b, v]) =>
+  const byCount = !!S.discreet, size = ([, v]) => Math.max(0, Number(byCount ? v.lines : v.net) || 0);
+  const brands = Object.entries(r.by_brand || {}).filter(([b]) => b !== "Unassigned")
+    .sort((a, b) => size(b) - size(a) || b[1].net - a[1].net || b[1].lines - a[1].lines);
+  const max = brands.reduce((m, x) => Math.max(m, size(x)), 0) || 1;
+  const bars = brands.length ? el("ol", { class: "brand-bars" + (byCount ? " by-count" : ""), "aria-label": tr("Brands bought") }, brands.slice(0, OV_BRANDS).map(([b, v]) =>
     el("li", {}, [
       el("span", { class: "bn", text: brandLabel(b) }),
-      el("span", { class: "bar", "aria-hidden": "true" }, [el("i", { style: "width:" + Math.max(4, Math.round(v.lines / max * 100)) + "%" })]),
-      el("span", { class: "n", text: "×" + v.lines }),
+      el("span", { class: "bar", "aria-hidden": "true" }, [el("i", { style: "width:" + Math.max(4, Math.round(size([b, v]) / max * 100)) + "%" })]),
       el("span", { class: "amt", title: fullUZS(v.net), text: fmtUZS(v.net) }),
+      el("span", { class: "n", text: "×" + v.lines }),
     ])).concat(brands.length > OV_BRANDS ? [el("li", { class: "more muted", text: tr("{n} more brands", { n: brands.length - OV_BRANDS }) })] : [])) : null;
   const latest = el("ul", { class: "ov-lines", "aria-label": tr("Latest purchases") }, lines.slice(0, OV_LINES).map((l) => {
     const ret = Number(l.qty) < 0;
@@ -318,14 +343,18 @@ function telegramRows(data) {
 }
 
 // What the old page listed at length, closed until asked for: the commercial figures, the contact preferences, the
-// questionnaire, the Telegram summary in full. Its switch is in the Client block's heading (on a phone, the page's
-// last line); what it opens is a band under everything. A form that lives in it (the owner, the contact preferences) opens it.
+// questionnaire, the Telegram summary in full. Its switch is a button beside the Client block's heading (on a phone,
+// the page's last line); what it opens is a band under everything. The switch keeps the focus when it is pressed. A form that lives in it (the owner, the contact preferences) opens it.
 const moreIsOpen = () => S.moreOpen || !!(S.edit && (S.edit.kind === "owner" || S.edit.kind === "contact"));
 function ovMoreBtn(data) {
   const open = moreIsOpen();
-  return el("button", { type: "button", class: "ov-more-btn", "aria-expanded": open ? "true" : "false", "aria-controls": "ov-more",
+  return el("button", { type: "button", class: "ov-more-btn" + (open ? " open" : ""), "aria-expanded": open ? "true" : "false", "aria-controls": open ? "ov-more" : null,
     title: tr(tgChat(data) ? "Commercial, contact, questionnaire, Telegram" : "Commercial, contact, questionnaire"),
-    onclick: () => { S.moreOpen = !open; renderDrawer(); const b = $("#ov-more"); if (b && b.scrollIntoView) b.scrollIntoView({ block: "nearest" }); } }, [
+    onclick: () => {
+      S.moreOpen = !open; renderDrawer();
+      const sw = $("#drawer .ov-more-btn"); if (sw) sw.focus({ preventScroll: true });
+      const b = $("#ov-more"); if (b && b.scrollIntoView) b.scrollIntoView({ block: "nearest" });
+    } }, [
     el("span", { class: "t", text: tr("Full record") }),
     el("span", { class: "car", "aria-hidden": "true", text: open ? "▴" : "▾" }),
   ]);
@@ -339,9 +368,10 @@ function sectionOverview(data) {
   const c = data.client, n = ovCols();
   const more = ovMoreBtn(data);
   const b = { client: ovClient(data, n > 1 ? more : null), purchases: ovPurchases(data), notes: ovTimeline(data), personal: ovPersonal(data) };
-  // three columns with Personal data as a band under them; two columns with it in the second; one column
+  // three columns with Personal data as a band under them; two columns with it under Client (who · what they bought
+  // and what was said: the two end close to each other); one column
   const cols = n === 3 ? [[b.client], [b.purchases], [b.notes]]
-    : n === 2 ? [[b.client, b.notes], [b.purchases, b.personal]]
+    : n === 2 ? [[b.client, b.personal], [b.purchases, b.notes]]
     : [[b.client, b.notes, b.purchases, b.personal]];
   return [
     c.do_not_contact ? el("div", { class: "banner critical dnc-banner", role: "note" }, [
