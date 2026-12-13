@@ -75,7 +75,7 @@ begin
   assert (hub_tools('Zz Person Ann')->>'performance')::boolean and not (hub_tools('Zz Person Ann') ? 'perf'), 'my performance alone opens the tool';
   assert (hub_tools('Zz Viewer')->>'performance')::boolean and (hub_tools('Zz Boss')->>'performance')::boolean, 'view opens it as before';
   assert not (hub_tools('Zz Person Cee')->>'performance')::boolean, 'neither right: closed';
-  assert hub_open('Zz Person Ann', 'performance', '10.0.0.9'), 'my performance alone: the tool opens';
+  assert hub_open('Zz Person Ann', 'performance'), 'my performance alone: the tool opens';
   assert (select count(*) from usage_logins where who = 'Zz Person Ann' and tool = 'performance') = 1, 'opening is logged under the tool';
   assert hub_open('Zz Person Ann', 'perf'), 'the old label too';
   assert (select count(*) from usage_logins where who = 'Zz Person Ann') = 1, 'one line an hour';
