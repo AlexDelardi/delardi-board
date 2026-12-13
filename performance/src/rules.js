@@ -28,8 +28,10 @@ Object.assign(RU, {
   "This person is no longer on the list of salespeople.": "Этого человека больше нет в списке продавцов.",
   "Remove rule": "Убрать правило",
   "Remove this rule?": "Убрать это правило?",
-  "It decides {n} of the last 12 months. They are counted again without it, at once.": "Оно определяет {n} за последние 12 месяцев. Они сразу будут пересчитаны без него.",
-  "It decides no ticket of the last 12 months, so no recent figure changes.": "За последние 12 месяцев оно не определило ни одного чека: недавние цифры не изменятся.",
+  "Removing it changes {n} of the last 12 months: each is counted without it.": "Если его убрать, изменится учёт чеков за последние 12 месяцев: {n}. Каждый будет учитываться без него.",
+  "Removing it changes no ticket of the last 12 months.": "Если его убрать, ни один чек за последние 12 месяцев не изменится.",
+  "The change is at once and reaches past months too, not only the current one.": "Изменение действует сразу и касается и прошлых месяцев, не только текущего.",
+  "It also reaches months with a payout already marked as paid: {m}. Their figures change; the amounts paid stay as typed.": "Оно касается и месяцев с уже отмеченной выплатой: {m}. Их цифры изменятся; выплаченные суммы останутся как введены.",
   "The rule is removed.": "Правило убрано.",
   "Corrected by hand": "Исправлено вручную",
   "{n} corrected by hand, {m} of them sold in the last 12 months. A correction goes before any rule.": "Исправлено вручную: {n}, из них продано за последние 12 месяцев: {m}. Исправление важнее любого правила.",
@@ -60,8 +62,8 @@ Object.assign(RU, {
   "Choose what kind of rule it is.": "Выберите вид правила.",
   "There is already a rule for that.": "Такое правило уже есть.",
   "That rule was not found. Open the list again.": "Правило не найдено. Откройте список ещё раз.",
-  "The rule is added. It decides {n} in the last 12 months.": "Правило добавлено. Оно определяет {n} за последние 12 месяцев.",
-  "The rule is added. It decides no ticket in the last 12 months.": "Правило добавлено. За последние 12 месяцев оно не определяет ни одного чека.",
+  "The rule is added. It changes {n} of the last 12 months, past months included, at once.": "Правило добавлено. Оно сразу меняет {n} за последние 12 месяцев, в том числе в прошлых месяцах.",
+  "The rule is added. It changes no ticket of the last 12 months; it counts every matching ticket from now on, old ones too.": "Правило добавлено. За последние 12 месяцев оно не меняет ни одного чека; теперь оно учитывает каждый подходящий чек, и старые тоже.",
   "Nobody can be named yet. A person needs a sales-rep name in Access that matches an active sales rep. Ask the administrator.":
     "Пока некого выбрать. Человеку нужно имя продавца в «Доступе», совпадающее с действующим продавцом. Обратитесь к администратору.",
   "Some sales are left out of retail, or counted for another person, by rule.": "Некоторые продажи по правилам не входят в розницу или записываются на другого человека.",
@@ -92,9 +94,13 @@ function wsTake(d) {
   if (S.month) loadMonth(); else renderAll();
 }
 async function wsRemove(list, r) {
+  // what changes, in plain words: the tickets of the last 12 months, and that past months (paid ones too) change at once
+  const paid = num(r.paid_months);
   const yes = await kitConfirm({ title: tr("Remove this rule?"),
-    body: [wsSentence(list, r), num(r.tickets) > 0 ? tr("It decides {n} of the last 12 months. They are counted again without it, at once.", { n: pl(num(r.tickets), "ticket") })
-      : tr("It decides no ticket of the last 12 months, so no recent figure changes.")],
+    body: [wsSentence(list, r), num(r.tickets) > 0 ? tr("Removing it changes {n} of the last 12 months: each is counted without it.", { n: pl(num(r.tickets), "ticket") })
+      : tr("Removing it changes no ticket of the last 12 months."),
+      tr("The change is at once and reaches past months too, not only the current one."),
+      paid > 0 ? tr("It also reaches months with a payout already marked as paid: {m}. Their figures change; the amounts paid stay as typed.", { m: pl(paid, "month") }) : null].filter(Boolean),
     ok: tr("Remove rule"), danger: true, lang: LANG });
   if (!yes || S.locked) return;
   try {
@@ -128,7 +134,8 @@ async function wsAdd() {
     const made = (f.kind === "seller" ? d.seller : d.basis.filter((x) => x.kind === f.kind)).find((x) => String(x.pattern).toLowerCase() === words.toLowerCase());
     S.ruleForm = wsBlankForm();
     wsTake(d);
-    toast(made && num(made.tickets) > 0 ? tr("The rule is added. It decides {n} in the last 12 months.", { n: pl(num(made.tickets), "ticket") }) : tr("The rule is added. It decides no ticket in the last 12 months."));
+    toast(made && num(made.tickets) > 0 ? tr("The rule is added. It changes {n} of the last 12 months, past months included, at once.", { n: pl(num(made.tickets), "ticket") })
+      : tr("The rule is added. It changes no ticket of the last 12 months; it counts every matching ticket from now on, old ones too."));
   } catch (e) {
     if (S.locked) return;
     f.busy = false; f.err = e.raw || e.message;

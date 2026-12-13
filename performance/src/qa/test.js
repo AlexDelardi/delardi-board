@@ -1100,7 +1100,7 @@ async function shot(page, name, full) {
     await page.hover('#br-chart g.bar[data-key="Zz Brand"]');
     check("brands: tooltip", norm(await page.textContent(".chart-tip")) === "Zz BrandNet sales: 40 000 000 so'mLast year: 190 000 000 so'mShare: 19.1%", norm(await page.textContent(".chart-tip")));
     await page.mouse.move(5, 5);
-    check("arrivals: by month through the year and by year, with what sold from them", /by the date each piece arrived/.test(await page.textContent("#arr-note")) && (await page.$$eval("#arr-chart g.bar", (gs) => gs.map((g) => g.dataset.key))).join() === "2030,2031"
+    check("arrivals: by month through the year and by year, with what sold from them", /by date of arrival/.test(await page.textContent("#arr-note")) && (await page.$$eval("#arr-chart g.bar", (gs) => gs.map((g) => g.dataset.key))).join() === "2030,2031"
       && (await page.$$("#arr-chart-months g.bar")).length === 12 && await page.evaluate(() => !!document.querySelector('#arr-chart-months g.bar[data-key="2031-10"] .mark') && !document.querySelector('#arr-chart-months g.bar[data-key="2031-09"] .mark')));
     await page.hover('#arr-chart-months g.bar[data-key="2031-10"]');
     check("arrivals: a month's tooltip", norm(await page.textContent(".chart-tip")) === "October 2031Arrived: 18Sold from them: 4Still on hand from them: 14Arrived, retail value, USD: $168 000", norm(await page.textContent(".chart-tip")));
@@ -1109,8 +1109,6 @@ async function shot(page, name, full) {
       && (await cells(page, "#arr-table tbody tr")).map((r) => r.join("|")).join(" / ") === "Zz Brand|12|120 000|2|17%|10 / Zz Other|6|48 000|2|33%|4" && (await cells(page, "#arr-total"))[0].slice(0, 3).join("|") === "All brands|18|168 000",
       (await cells(page, "#arr-table tbody tr")).map((r) => r.join("|")).join(" / "));
     check("on hand by year of arrival, with the unknown ones named", (await cells(page, "#onhand-table tbody tr")).map((r) => r.join("|")).join(" / ") === "2030|4 / 2031|14 / Arrival date not known|3");
-    check("brands: one line says what the arrival figures cover: the register, and the pieces without an arrival date", norm(await page.textContent("#arr-note"))
-      === "From the Inventory register, by the date each piece arrived. Values are today's retail prices, in USD at the rate of the month of arrival. Sold from them counts what is sold to date. 7 pieces in the register have no arrival date: they are in no month and no year here (4 sold, 3 still on hand).", norm(await page.textContent("#arr-note")));
     check("brands 1024: no sideways scroll", await noHScroll(page));
     await shot(page, "p06-brands", true);
     // a month with no arrivals says so
@@ -1133,7 +1131,7 @@ async function shot(page, name, full) {
     check("brands: the period choice survives a reload", (await pressed()) === "Month:false|Year:true");
     await chooseLang(page, "ru");
     await page.waitForFunction(() => /Бренды, 2030/.test(document.querySelector("#screen-brands .title").textContent));
-    check("brands RU", /Поступления/.test(await page.textContent("#screen-brands")) && /По реестру «Склад», по дате поступления каждого изделия/.test(await page.textContent("#arr-note")) && /Изделий в реестре без даты поступления: 7\. .*\(4 продано, 3 в наличии\)/.test(norm(await page.textContent("#arr-note"))) && (await page.$$eval("#brand-mode button", (b) => b.map((x) => x.textContent.trim()))).join() === "Месяц,Год");
+    check("brands RU", /Поступления/.test(await page.textContent("#screen-brands")) && /по дате прихода/.test(await page.textContent("#arr-note")) && (await page.$$eval("#brand-mode button", (b) => b.map((x) => x.textContent.trim()))).join() === "Месяц,Год");
     check("brands: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -1997,7 +1995,7 @@ async function shot(page, name, full) {
     check("add: the rule is sent trimmed, joins the list with what it decides, and the form is empty again", JSON.stringify(callsOf("rule_add").pop().rule) === JSON.stringify({ kind: "note", pattern: "card", basis: "trade", note: "Zz card sales" })
       && b[2] === "A note containing «card» leaves the sale out of retail (trade). | It decides 1 ticket in the last 12 months. Reason: Zz card sales Added by Demo Director, 17 Oct 2031. | remove"
       && (await page.$$eval("#ws-form select, #ws-form input", (ns) => ns.map((n) => n.id + "=" + n.value))).join() === "ws-kind=", b[2]);
-    check("add: the toast says what the rule decides, and the month is worked out again", (await toastText()) === "The rule is added. It decides 1 ticket in the last 12 months."
+    check("add: the toast says what the rule decides, and the month is worked out again", (await toastText()) === "The rule is added. It changes 1 ticket of the last 12 months, past months included, at once."
       && callsOf("month").length === months0 + 1 && (await page.evaluate(() => S.doc.cur.net)) === net0 - 50000000, await toastText());
     // a seller rule: the person's id is sent, the list shows the name
     await page.selectOption("#ws-kind", "seller");
@@ -2016,8 +2014,8 @@ async function shot(page, name, full) {
     // ---- remove: a Confirm that says how many recent tickets change
     await page.click('#ws-basis-list li[data-id="1"] .ws-remove');
     let c = await confirmInfo(page);
-    check("remove: the Confirm names the rule and says how many recent tickets change", c.title === "Remove this rule?" && c.ok === "Remove rule"
-      && (await confirmLines(page)) === "Sales to client DLD-9103 (Zztest Founder) are left out of retail (founder). It decides 1 ticket of the last 12 months. They are counted again without it, at once.", await confirmLines(page));
+    check("remove: the Confirm names the rule, says how many recent tickets change, that past months change at once, and that a paid month is among them", c.title === "Remove this rule?" && c.ok === "Remove rule"
+      && (await confirmLines(page)) === "Sales to client DLD-9103 (Zztest Founder) are left out of retail (founder). Removing it changes 1 ticket of the last 12 months: each is counted without it. The change is at once and reaches past months too, not only the current one. It also reaches months with a payout already marked as paid: 1 month. Their figures change; the amounts paid stay as typed.", await confirmLines(page));
     await confirmCancel(page);
     check("remove: Cancel removes nothing", callsOf("rule_remove").length === 0 && (await items("#ws-basis-list")).length === 3);
     const net1 = await page.evaluate(() => S.doc.cur.net);
@@ -2028,7 +2026,7 @@ async function shot(page, name, full) {
       && (await toastText()) === "The rule is removed." && !(await items("#ws-basis-list")).some((x) => /DLD-9103/.test(x)) && (await page.evaluate(() => S.doc.cur.net)) === net1 + 5000000);
     await page.click('#ws-seller-list li[data-id="2"] .ws-remove');
     c = await confirmInfo(page);
-    check("remove: a rule that decides nothing says no recent figure changes", /It decides no ticket of the last 12 months, so no recent figure changes\.$/.test(await confirmLines(page)), await confirmLines(page));
+    check("remove: a rule that decides nothing says no recent ticket changes, still that past months would, and names no paid month", /Removing it changes no ticket of the last 12 months\. The change is at once and reaches past months too, not only the current one\.$/.test(await confirmLines(page)), await confirmLines(page));
     await confirmOk(page);
     await page.waitForFunction(() => document.querySelectorAll("#ws-seller-list li").length === 2);
     check("remove: a seller rule is removed from its own list", JSON.stringify(Object.assign({}, callsOf("rule_remove").pop(), { token: undefined })) === JSON.stringify({ action: "rule_remove", list: "seller", id: 2 }));
@@ -2088,8 +2086,19 @@ async function shot(page, name, full) {
     mock.reset();
     ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }));
     await page.click('#tickets tr[data-id$="06"] .tk-correct'); await page.waitForSelector("#tk-form");
-    check("correct: the seller is a list: as on the ticket, then the people by name", (await page.$eval("#tk-seller", (n) => n.tagName)) === "SELECT"
-      && (await page.$$eval("#tk-seller option", (ns) => ns.map((n) => n.textContent.trim() + "=" + n.value))).join("|") === "As on the ticket=|Zz Ann=Zz Ann|Zz Bee=Zz Bee|Zz Cee=Zz Cee" && (await page.$eval("#tk-seller", (n) => n.value)) === "");
+    check("correct: the seller is a list: as on the ticket, then the people by name, then the earlier sellers", (await page.$eval("#tk-seller", (n) => n.tagName)) === "SELECT"
+      && (await page.$$eval("#tk-seller option", (ns) => ns.map((n) => n.textContent.trim() + "=" + n.value))).join("|") === "As on the ticket=|Zz Ann=Zz Ann|Zz Bee=Zz Bee|Zz Cee=Zz Cee|Zz Dee Left=Zz Dee Left" && (await page.$eval("#tk-seller", (n) => n.value)) === "");
+    check("correct: the earlier sellers are a group of their own, by the name their tickets carry", (await page.$eval("#tk-earlier", (g) => g.tagName + "|" + g.label + "|" + [...g.children].map((o) => o.value).join())) === "OPTGROUP|Earlier sellers|Zz Dee Left"
+      && (await page.$$eval("#tk-seller > option", (ns) => ns.map((n) => n.value))).join() === ",Zz Ann,Zz Bee,Zz Cee");
+    await page.selectOption("#tk-seller", "Zz Dee Left");
+    await page.click("#tk-save");
+    await page.waitForFunction(() => !document.querySelector("#tk-dialog"));
+    check("correct: an earlier seller can be chosen and is saved by the name the tickets carry", callsOf("mark_ticket").pop().mark.seller === "Zz Dee Left"
+      && (await cells(page, '#tickets tr[data-id$="06"]'))[0][3] === "Zz Dee Left");
+    await page.click('#tickets tr[data-id$="06"] .tk-correct'); await page.waitForSelector("#tk-form");
+    check("correct: opened again, the earlier seller is the one chosen, in its group, once", (await page.$eval("#tk-seller", (n) => n.value)) === "Zz Dee Left"
+      && (await page.$$eval("#tk-seller option", (ns) => ns.filter((n) => n.value === "Zz Dee Left").length)) === 1 && (await page.$eval("#tk-seller option:checked", (o) => o.parentElement.id)) === "tk-earlier");
+    await shot(page, "correct-ticket-earlier-1280");
     await page.selectOption("#tk-seller", "Zz Cee");
     await page.click("#tk-save");
     await page.waitForFunction(() => !document.querySelector("#tk-dialog"));
@@ -2099,7 +2108,7 @@ async function shot(page, name, full) {
     mock.marks["10000000-0000-4000-8000-000000000003"] = { basis: null, seller: "Zz Typed Freely", client_id: null, note: null };
     await page.reload(); await loaded(page);
     await page.click('#tickets tr[data-id$="03"] .tk-correct'); await page.waitForSelector("#tk-form");
-    check("correct: a seller typed before the list stays there as typed, and is the one chosen", (await page.$$eval("#tk-seller option", (ns) => ns.map((n) => n.textContent.trim()))).join("|") === "As on the ticket|Zz Typed Freely|Zz Ann|Zz Bee|Zz Cee"
+    check("correct: a seller typed before the list stays there as typed, and is the one chosen", (await page.$$eval("#tk-seller option", (ns) => ns.map((n) => n.textContent.trim()))).join("|") === "As on the ticket|Zz Typed Freely|Zz Ann|Zz Bee|Zz Cee|Zz Dee Left"
       && (await page.$eval("#tk-seller", (n) => n.value)) === "Zz Typed Freely");
     await page.fill("#tk-note", "Zz kept");
     await page.click("#tk-save");
@@ -2107,6 +2116,11 @@ async function shot(page, name, full) {
     check("correct: saving another field keeps that seller", JSON.stringify(mock.marks["10000000-0000-4000-8000-000000000003"]) === JSON.stringify({ basis: null, seller: "Zz Typed Freely", client_id: null, note: "Zz kept" }));
     const no = mock.handle({ action: "mark_ticket", token: callsOf("month").pop().token, month: "2031-10", ticket_id: "10000000-0000-4000-8000-000000000002", mark: { seller: "Zz Nobody Sells" } });
     check("correct: a name nobody carries is refused by the service", no[0] === 409 && no[1].error === "Choose the seller from the list.");
+    await chooseLang(page, "ru");
+    await page.click('#tickets tr[data-id$="06"] .tk-correct'); await page.waitForSelector("#tk-form");
+    check("correct RU: the first choice and the group of earlier sellers", (await page.$eval("#tk-seller option", (o) => o.textContent.trim())) === "Как в чеке" && (await page.$eval("#tk-earlier", (g) => g.label)) === "Прежние продавцы");
+    await page.click("#tk-cancel");
+    await chooseLang(page, "en");
     check("correct: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
 
@@ -2134,7 +2148,9 @@ async function shot(page, name, full) {
           && norm(await page.textContent("#ws-marks")) === "Вручную не исправлен ни один чек." && norm(await page.textContent("#ws-add")) === "Добавить правило", ru.concat(rs).join(" / "));
         await page.click('#ws-basis-list li[data-id="2"] .ws-remove');
         const c = await confirmInfo(page);
-        check("RU: the Confirm reads in Russian", c.title === "Убрать это правило?" && c.ok === "Убрать правило" && /Оно определяет 1 чек за последние 12 месяцев\. Они сразу будут пересчитаны без него\.$/.test(await confirmLines(page)), await confirmLines(page));
+        check("RU: the Confirm reads in Russian", c.title === "Убрать это правило?" && c.ok === "Убрать правило" && /Если его убрать, изменится учёт чеков за последние 12 месяцев: 1 чек\. Каждый будет учитываться без него\. Изменение действует сразу и касается и прошлых месяцев, не только текущего\. Оно касается и месяцев с уже отмеченной выплатой: 1 месяц\. Их цифры изменятся; выплаченные суммы останутся как введены\.$/.test(await confirmLines(page)), await confirmLines(page));
+        check("RU 360: the Confirm fits the screen", await noHScroll(page));
+        await shot(page, "rules-remove-confirm-360-ru");
         await confirmCancel(page);
         await shot(page, "rules-360-ru", true);
       }

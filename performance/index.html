@@ -615,6 +615,7 @@ const RU = {
 const PL = {
   ticket: { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] },
   day: { en: ["day", "days"], ru: ["день", "дня", "дней"] },
+  month: { en: ["month", "months"], ru: ["месяц", "месяца", "месяцев"] },
 };
 function initialCur() {
   try { if (localStorage.getItem(CUR_KEY) === "usd") return "usd"; } catch (e) { }
@@ -2599,7 +2600,7 @@ Object.assign(RU, {
   "No tickets this month.": "В этом месяце чеков нет.",
   "Correct ticket {n}": "Исправить чек {n}",
   "As the rules say": "По правилам",
-  "As on the ticket": "Как в чеке", "Choose the seller from the list.": "Выберите продавца из списка.",
+  "As on the ticket": "Как в чеке", "Earlier sellers": "Прежние продавцы", "Choose the seller from the list.": "Выберите продавца из списка.",
   "Client reference (leave empty for the ticket's own)": "Код клиента (пусто — как в чеке)",
   "Why": "Причина",
   "Save": "Сохранить",
@@ -2768,11 +2769,13 @@ function correctTicket(t) {
   const k = t.mark || {};
   const basis = el("select", { id: "tk-basis" }, el("option", { value: "", text: tr("As the rules say") }),
     Object.keys(BASIS_WORD).map((b) => el("option", { value: b, selected: k.basis === b ? true : null, text: basisWord(b) })));
-  const names = [];
-  for (const p of (S.doc && S.doc.inputs && S.doc.inputs.people) || []) if (!blank(p.seller) && !names.some((x) => x.value === p.seller)) names.push({ value: p.seller, label: p.label || p.seller });
-  if (!blank(k.seller) && !names.some((x) => x.value === k.seller)) names.unshift({ value: k.seller, label: k.seller });
-  const seller = el("select", { id: "tk-seller" }, el("option", { value: "", text: tr("As on the ticket") }),
-    names.map((x) => el("option", { value: x.value, selected: k.seller === x.value ? true : null, text: x.label })));
+  const names = [], earlier = [], known = (v) => names.some((x) => x.value === v) || earlier.some((x) => x.value === v);
+  for (const p of (S.doc && S.doc.inputs && S.doc.inputs.people) || []) if (!blank(p.seller) && !known(p.seller)) names.push({ value: p.seller, label: p.label || p.seller });
+  for (const x of (S.doc && S.doc.earlier_sellers) || []) if (!blank(x.seller) && !known(x.seller)) earlier.push({ value: x.seller, label: x.name || x.seller });
+  if (!blank(k.seller) && !known(k.seller)) names.unshift({ value: k.seller, label: k.seller });
+  const opt = (x) => el("option", { value: x.value, selected: k.seller === x.value ? true : null, text: x.label });
+  const seller = el("select", { id: "tk-seller" }, el("option", { value: "", text: tr("As on the ticket") }), names.map(opt),
+    earlier.length ? el("optgroup", { id: "tk-earlier", label: tr("Earlier sellers") }, earlier.map(opt)) : null);
   const client = el("input", { type: "text", id: "tk-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: k.client_id || "" });
   const note = el("input", { type: "text", id: "tk-note", maxlength: "300", autocomplete: "off", value: k.note || "" });
   const err = el("p", { class: "form-err", id: "tk-err", role: "alert", hidden: true });
@@ -2899,11 +2902,9 @@ Object.assign(RU, {
   "All brands": "Все бренды", "Arrivals": "Поступления", "Arrived in {p}, units": "Поступило за {p}, шт.", "Arrivals by month, {y}, units": "Поступления по месяцам, {y}, шт.", "Nothing arrived in this period.": "За этот период поступлений не было.", "Arrived, retail value, USD": "Поступило, по розничной цене, USD",
   "Sold from them": "Из них продано", "Still on hand from them": "Из них в наличии", "Sold from them, %": "Продано из них, %",
   "Arrivals by year, units": "Поступления по годам, шт.", "Arrived": "Поступило", "Sold from them, units": "Из них продано, шт.",
-  "From the Inventory register, by the date each piece arrived. Values are today's retail prices, in USD at the rate of the month of arrival. Sold from them counts what is sold to date.":
-    "По реестру «Склад», по дате поступления каждого изделия. Суммы — сегодняшние розничные цены в USD по курсу месяца поступления. «Из них продано» — продано на сегодня.",
-  "{n} pieces in the register have no arrival date: they are in no month and no year here ({s} sold, {l} still on hand).":
-    "Изделий в реестре без даты поступления: {n}. Они не попали ни в один месяц и год ({s} продано, {l} в наличии).",
-  "No piece in the register has an arrival date yet.": "В реестре пока нет изделий с датой поступления.",
+  "From Colibri's arrival report, by date of arrival. Values are retail prices in USD as Colibri holds them. Sold from them counts sales up to the day the report was taken.":
+    "По отчёту Colibri о поступлениях, по дате прихода. Суммы — розничные цены в USD, как в Colibri. «Из них продано» — продажи на дату отчёта.",
+  "No arrival figures are loaded yet.": "Данные о поступлениях ещё не загружены.",
   "What is on hand today, by year of arrival": "Что в наличии сегодня, по году поступления", "Arrival date not known": "Дата поступления неизвестна", "Year of arrival": "Год поступления",
   "Top brand": "Первый бренд", "{p} of sales": "{p} продаж", "Brands sold": "Брендов с продажами", "of {n} on hand": "из {n} в наличии", "retail value {v}": "по розничной цене: {v}",
   "On hand today": "В наличии сегодня", "and {n} on the way": "и ещё в пути: {n}",
@@ -2950,15 +2951,12 @@ function renderBrands(main) {
       cell(num(t.ly_net) ? fmtChange(t.net, t.ly_net) : "—"), cell(fmtNum(t.units)), cell("—"), cell("—"), cell(fmtNum(t.stock_units)), cell(fmtAmt(t.stock_value)))))));
 
   sec.append(el("h2", { class: "section", text: tr("Arrivals") }));
-  const cover = d.arrival_cover || {};
-  sec.append(el("p", { class: "small", id: "arr-note", text: tr("From the Inventory register, by the date each piece arrived. Values are today's retail prices, in USD at the rate of the month of arrival. Sold from them counts what is sold to date.")
-    + (num(cover.undated_units) > 0 ? " " + tr("{n} pieces in the register have no arrival date: they are in no month and no year here ({s} sold, {l} still on hand).",
-      { n: fmtNum(cover.undated_units), s: fmtNum(cover.undated_sold_units), l: fmtNum(cover.undated_left_units) }) : "") }));
-  if (!d.arrival_years.length) { sec.append(el("p", { class: "small", id: "arr-none", text: tr("No piece in the register has an arrival date yet.") })); }
+  if (!d.arrival_years.length) { sec.append(el("p", { class: "small", id: "arr-none", text: tr("No arrival figures are loaded yet.") })); }
   else {
     const tipOf = (name, y) => [name, tr("Arrived") + ": " + fmtNum(y.units), tr("Sold from them") + ": " + fmtNum(y.sold_units), tr("Still on hand from them") + ": " + fmtNum(y.left_units),
       tr("Arrived, retail value, USD") + ": $" + fmtUZS(y.rrp_usd)];
-    sec.append(el("div", { class: "chart-pair" },
+    sec.append(el("p", { class: "small", id: "arr-note", text: tr("From Colibri's arrival report, by date of arrival. Values are retail prices in USD as Colibri holds them. Sold from them counts sales up to the day the report was taken.") }),
+      el("div", { class: "chart-pair" },
         barChart({ id: "arr-chart-months", title: tr("Arrivals by month, {y}, units", { y: year }), legend: [tr("Arrived"), tr("Sold from them, units")], height: 220, width: 480,
           rows: (d.arrival_months || []).map((m) => ({ key: String(m.month).slice(0, 7), label: monthName(m.month, true).split(" ")[0], v: num(m.units) || 0, v2: num(m.sold_units) || 0, tip: tipOf(monthName(m.month), m) })) }),
         barChart({ id: "arr-chart", title: tr("Arrivals by year, units"), legend: [tr("Arrived"), tr("Sold from them, units")], height: 220, width: 480,
@@ -4247,8 +4245,10 @@ Object.assign(RU, {
   "This person is no longer on the list of salespeople.": "Этого человека больше нет в списке продавцов.",
   "Remove rule": "Убрать правило",
   "Remove this rule?": "Убрать это правило?",
-  "It decides {n} of the last 12 months. They are counted again without it, at once.": "Оно определяет {n} за последние 12 месяцев. Они сразу будут пересчитаны без него.",
-  "It decides no ticket of the last 12 months, so no recent figure changes.": "За последние 12 месяцев оно не определило ни одного чека: недавние цифры не изменятся.",
+  "Removing it changes {n} of the last 12 months: each is counted without it.": "Если его убрать, изменится учёт чеков за последние 12 месяцев: {n}. Каждый будет учитываться без него.",
+  "Removing it changes no ticket of the last 12 months.": "Если его убрать, ни один чек за последние 12 месяцев не изменится.",
+  "The change is at once and reaches past months too, not only the current one.": "Изменение действует сразу и касается и прошлых месяцев, не только текущего.",
+  "It also reaches months with a payout already marked as paid: {m}. Their figures change; the amounts paid stay as typed.": "Оно касается и месяцев с уже отмеченной выплатой: {m}. Их цифры изменятся; выплаченные суммы останутся как введены.",
   "The rule is removed.": "Правило убрано.",
   "Corrected by hand": "Исправлено вручную",
   "{n} corrected by hand, {m} of them sold in the last 12 months. A correction goes before any rule.": "Исправлено вручную: {n}, из них продано за последние 12 месяцев: {m}. Исправление важнее любого правила.",
@@ -4279,8 +4279,8 @@ Object.assign(RU, {
   "Choose what kind of rule it is.": "Выберите вид правила.",
   "There is already a rule for that.": "Такое правило уже есть.",
   "That rule was not found. Open the list again.": "Правило не найдено. Откройте список ещё раз.",
-  "The rule is added. It decides {n} in the last 12 months.": "Правило добавлено. Оно определяет {n} за последние 12 месяцев.",
-  "The rule is added. It decides no ticket in the last 12 months.": "Правило добавлено. За последние 12 месяцев оно не определяет ни одного чека.",
+  "The rule is added. It changes {n} of the last 12 months, past months included, at once.": "Правило добавлено. Оно сразу меняет {n} за последние 12 месяцев, в том числе в прошлых месяцах.",
+  "The rule is added. It changes no ticket of the last 12 months; it counts every matching ticket from now on, old ones too.": "Правило добавлено. За последние 12 месяцев оно не меняет ни одного чека; теперь оно учитывает каждый подходящий чек, и старые тоже.",
   "Nobody can be named yet. A person needs a sales-rep name in Access that matches an active sales rep. Ask the administrator.":
     "Пока некого выбрать. Человеку нужно имя продавца в «Доступе», совпадающее с действующим продавцом. Обратитесь к администратору.",
   "Some sales are left out of retail, or counted for another person, by rule.": "Некоторые продажи по правилам не входят в розницу или записываются на другого человека.",
@@ -4307,9 +4307,12 @@ function wsTake(d) {
   if (S.month) loadMonth(); else renderAll();
 }
 async function wsRemove(list, r) {
+  const paid = num(r.paid_months);
   const yes = await kitConfirm({ title: tr("Remove this rule?"),
-    body: [wsSentence(list, r), num(r.tickets) > 0 ? tr("It decides {n} of the last 12 months. They are counted again without it, at once.", { n: pl(num(r.tickets), "ticket") })
-      : tr("It decides no ticket of the last 12 months, so no recent figure changes.")],
+    body: [wsSentence(list, r), num(r.tickets) > 0 ? tr("Removing it changes {n} of the last 12 months: each is counted without it.", { n: pl(num(r.tickets), "ticket") })
+      : tr("Removing it changes no ticket of the last 12 months."),
+      tr("The change is at once and reaches past months too, not only the current one."),
+      paid > 0 ? tr("It also reaches months with a payout already marked as paid: {m}. Their figures change; the amounts paid stay as typed.", { m: pl(paid, "month") }) : null].filter(Boolean),
     ok: tr("Remove rule"), danger: true, lang: LANG });
   if (!yes || S.locked) return;
   try {
@@ -4342,7 +4345,8 @@ async function wsAdd() {
     const made = (f.kind === "seller" ? d.seller : d.basis.filter((x) => x.kind === f.kind)).find((x) => String(x.pattern).toLowerCase() === words.toLowerCase());
     S.ruleForm = wsBlankForm();
     wsTake(d);
-    toast(made && num(made.tickets) > 0 ? tr("The rule is added. It decides {n} in the last 12 months.", { n: pl(num(made.tickets), "ticket") }) : tr("The rule is added. It decides no ticket in the last 12 months."));
+    toast(made && num(made.tickets) > 0 ? tr("The rule is added. It changes {n} of the last 12 months, past months included, at once.", { n: pl(num(made.tickets), "ticket") })
+      : tr("The rule is added. It changes no ticket of the last 12 months; it counts every matching ticket from now on, old ones too."));
   } catch (e) {
     if (S.locked) return;
     f.busy = false; f.err = e.raw || e.message;

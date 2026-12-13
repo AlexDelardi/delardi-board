@@ -16,6 +16,12 @@ const PEOPLE = [{ person_id: "20000000-0000-4000-8000-00000000000a", name: "Zz P
   { person_id: "20000000-0000-4000-8000-00000000000b", name: "Zz Person Bee", label: "Zz Bee", seller: "Zz Bee" },
   { person_id: "20000000-0000-4000-8000-00000000000c", name: "Zz Person Cee", label: "Zz Cee", seller: "Zz Cee" }];
 
+// A seller who has left: the name is on tickets of the last 24 months (perf_earlier_sellers), not on the people list.
+const EARLIER_NAMES = ["Zz Dee Left"];
+// perf_earlier_sellers: the ticket names that are not a person of the list today, in alphabetical order
+const earlierSellers = () => [...new Set(EARLIER_NAMES.concat(TICKETS.map((t) => t.own_seller)))].filter((n) => !people.some((p) => p.seller === n))
+  .sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1)).map((n) => ({ seller: n, name: n }));
+
 const PERIOD = (net, gross, tickets, units, large, largeNet, life) => ({
   net, gross, net_usd: Math.round(net / 12000 * 100) / 100, discount_pct: gross > 0 ? Math.round((gross - net) / gross * 10000) / 10000 : null,
   tickets, units, upt: tickets ? Math.round(units / tickets * 100) / 100 : null, atv: tickets ? Math.round(net / tickets) : null,
@@ -58,11 +64,13 @@ function rulesDoc(s) {
   TICKETS.forEach((t) => { const k = marks[t.ticket_id] || {};
     if (!k.basis) { const r = basisRuleOf(t, k); if (r) nb[r.id] = (nb[r.id] || 0) + 1; }
     if (!k.seller) { const r = sellerRuleOf(t); if (r) ns[r.id] = (ns[r.id] || 0) + 1; } });
+  // every mock ticket is of October 2031: a rule that decides one reaches one month, paid when a payout of it is typed
+  const paid = ((inputs["2031-10"] || {}).sellers || []).some((x) => x.paid_uzs !== null && x.paid_uzs !== undefined), pm = (n) => (n && paid ? 1 : 0);
   return { since: "2030-10-17", can_edit: s.perf && s.edit, people: people.map((p) => Object.assign({}, p)), marks: Object.keys(marks).length, marks_recent: Object.keys(marks).length,
     basis: rules.basis.slice().sort((a, b) => (a.kind === b.kind ? a.id - b.id : a.kind === "client" ? -1 : 1)).map((r) => ({ id: r.id, kind: r.kind, pattern: r.pattern, basis: r.basis, note: r.note,
-      client_name: r.kind === "client" ? CLIENT_NAMES[r.pattern] || null : null, added_by: r.added_by, added_at: r.added_at, tickets: nb[r.id] || 0 })),
+      client_name: r.kind === "client" ? CLIENT_NAMES[r.pattern] || null : null, added_by: r.added_by, added_at: r.added_at, tickets: nb[r.id] || 0, tickets_all: nb[r.id] || 0, paid_months: pm(nb[r.id]) })),
     seller: rules.seller.map((r) => { const p = people.find((x) => x.seller === r.seller);
-      return { id: r.id, pattern: r.pattern, seller: r.seller, seller_name: p ? p.label : r.seller, on_list: !!p, added_by: r.added_by, added_at: r.added_at, tickets: ns[r.id] || 0 }; }) };
+      return { id: r.id, pattern: r.pattern, seller: r.seller, seller_name: p ? p.label : r.seller, on_list: !!p, added_by: r.added_by, added_at: r.added_at, tickets: ns[r.id] || 0, tickets_all: ns[r.id] || 0, paid_months: pm(ns[r.id]) }; }) };
 }
 function reset() {
   sessions = new Map(); calls = []; failNext = null; marks = {}; expired = false; mgrStores = [{ store_id: 1, name: "Zz Boutique" }];
@@ -265,7 +273,7 @@ function monthDoc(ym) {
     plan: inp.plan_uzs ? { plan: inp.plan_uzs, attainment: Math.round(net / inp.plan_uzs * 10000) / 10000, gap: net - inp.plan_uzs } : null,
     funnel: { visits: inp.visits, visits_appointment: inp.visits_appointment, conversion: inp.visits ? Math.round(sale.length / inp.visits * 10000) / 10000 : null },
     trend, bridge: { ly: bridge(ly.tickets, ly.net, "ly"), plan: inp.plan_uzs && inp.plan_tickets ? bridge(inp.plan_tickets, inp.plan_uzs, "plan") : null },
-    excluded: Object.values(by).sort((a, b) => (a.basis < b.basis ? -1 : 1)), tickets, incentive };
+    excluded: Object.values(by).sort((a, b) => (a.basis < b.basis ? -1 : 1)), tickets, incentive, earlier_sellers: earlierSellers() };
 }
 // The year: 2031 has June (20m) and October (the scenario); 2030 has October (190m).
 function yearDoc(y) {
@@ -307,7 +315,6 @@ function brandsDoc(body) {
     brands, arrival_years: [{ year: 2030, units: 3, rrp_usd: 30000, sold_units: 3, left_units: 0 }, { year: 2031, units: 18, rrp_usd: 168000, sold_units: 4, left_units: 14 }],
     arrival_months: Array.from({ length: 12 }, (_, i) => { const m = y + "-" + String(i + 1).padStart(2, "0"), hit = m === "2031-10" ? [18, 168000, 4, 14] : m === "2030-05" ? [3, 30000, 3, 0] : [0, 0, 0, 0];
       return { month: m + "-01", units: hit[0], rrp_usd: hit[1], sold_units: hit[2], left_units: hit[3] }; }),
-    arrival_cover: { source: "register", first_month: "2030-03-01", undated_units: 7, undated_sold_units: 4, undated_left_units: 3 },
     on_hand_by_arrival: { unknown: 3, years: [{ year: 2030, units: 4 }, { year: 2031, units: 14 }] } };
 }
 const count = (v, f, max) => {
@@ -428,8 +435,10 @@ function handle(body) {
       if (!t) fail(409, "No ticket with that reference.");
       if (m.basis && !["retail", "founder", "trade", "staff", "cost_transfer", "other"].includes(m.basis)) fail(409, "That is not a basis.");
       if (m.client_id && !/^DLD-91\d\d$/i.test(m.client_id)) fail(409, "No client with that reference.");
-      // the seller is a known name: a person of the list, a name a ticket carries, or the one already on this correction
-      if (m.seller && !people.some((p) => p.seller === m.seller) && !TICKETS.some((x) => x.own_seller === m.seller) && !(marks[t.ticket_id] && marks[t.ticket_id].seller === m.seller)) fail(409, "Choose the seller from the list.");
+      // the seller is a known name: a person of the list, a name a ticket carries (an earlier seller too), or the one
+      // already on this correction
+      if (m.seller && !people.some((p) => p.seller === m.seller) && !TICKETS.some((x) => x.own_seller === m.seller) && !EARLIER_NAMES.includes(m.seller)
+        && !(marks[t.ticket_id] && marks[t.ticket_id].seller === m.seller)) fail(409, "Choose the seller from the list.");
       if (!m.basis && !m.seller && !m.client_id) delete marks[t.ticket_id];
       else marks[t.ticket_id] = { basis: m.basis || null, seller: m.seller || null, client_id: m.client_id ? m.client_id.toUpperCase() : null, note: m.note || null };
       return [200, monthDoc(ym)];

@@ -42,7 +42,7 @@ Object.assign(RU, {
   "No tickets this month.": "В этом месяце чеков нет.",
   "Correct ticket {n}": "Исправить чек {n}",
   "As the rules say": "По правилам",
-  "As on the ticket": "Как в чеке", "Choose the seller from the list.": "Выберите продавца из списка.",
+  "As on the ticket": "Как в чеке", "Earlier sellers": "Прежние продавцы", "Choose the seller from the list.": "Выберите продавца из списка.",
   "Client reference (leave empty for the ticket's own)": "Код клиента (пусто — как в чеке)",
   "Why": "Причина",
   "Save": "Сохранить",
@@ -227,13 +227,17 @@ function correctTicket(t) {
   const k = t.mark || {};
   const basis = el("select", { id: "tk-basis" }, el("option", { value: "", text: tr("As the rules say") }),
     Object.keys(BASIS_WORD).map((b) => el("option", { value: b, selected: k.basis === b ? true : null, text: basisWord(b) })));
-  // the seller is chosen from the people who can be given a target (the name their tickets carry is what is stored);
-  // a name saved before the list was used stays there, as it was typed
-  const names = [];
-  for (const p of (S.doc && S.doc.inputs && S.doc.inputs.people) || []) if (!blank(p.seller) && !names.some((x) => x.value === p.seller)) names.push({ value: p.seller, label: p.label || p.seller });
-  if (!blank(k.seller) && !names.some((x) => x.value === k.seller)) names.unshift({ value: k.seller, label: k.seller });
-  const seller = el("select", { id: "tk-seller" }, el("option", { value: "", text: tr("As on the ticket") }),
-    names.map((x) => el("option", { value: x.value, selected: k.seller === x.value ? true : null, text: x.label })));
+  // the seller is chosen from the people who can be given a target (the name their tickets carry is what is stored),
+  // then, in a group of their own, the earlier sellers: names on the tickets of the last 24 months that are no longer a
+  // person of the list (perf_earlier_sellers), by the name the tickets carry. A name saved before the list was used
+  // stays there, as it was typed.
+  const names = [], earlier = [], known = (v) => names.some((x) => x.value === v) || earlier.some((x) => x.value === v);
+  for (const p of (S.doc && S.doc.inputs && S.doc.inputs.people) || []) if (!blank(p.seller) && !known(p.seller)) names.push({ value: p.seller, label: p.label || p.seller });
+  for (const x of (S.doc && S.doc.earlier_sellers) || []) if (!blank(x.seller) && !known(x.seller)) earlier.push({ value: x.seller, label: x.name || x.seller });
+  if (!blank(k.seller) && !known(k.seller)) names.unshift({ value: k.seller, label: k.seller });
+  const opt = (x) => el("option", { value: x.value, selected: k.seller === x.value ? true : null, text: x.label });
+  const seller = el("select", { id: "tk-seller" }, el("option", { value: "", text: tr("As on the ticket") }), names.map(opt),
+    earlier.length ? el("optgroup", { id: "tk-earlier", label: tr("Earlier sellers") }, earlier.map(opt)) : null);
   const client = el("input", { type: "text", id: "tk-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: k.client_id || "" });
   const note = el("input", { type: "text", id: "tk-note", maxlength: "300", autocomplete: "off", value: k.note || "" });
   const err = el("p", { class: "form-err", id: "tk-err", role: "alert", hidden: true });

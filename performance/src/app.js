@@ -46,6 +46,7 @@ const RU = {
 const PL = {
   ticket: { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] },
   day: { en: ["day", "days"], ru: ["день", "дня", "дней"] },
+  month: { en: ["month", "months"], ru: ["месяц", "месяца", "месяцев"] },
 };
 function initialCur() {
   try { if (localStorage.getItem(CUR_KEY) === "usd") return "usd"; } catch (e) { /* storage blocked */ }
