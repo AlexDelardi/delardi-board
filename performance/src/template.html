@@ -214,6 +214,23 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
   .in-split td.c-remove::before { content: none; }
   .tbl.inc th, .tbl.inc td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
   .tbl.inc th.r { white-space: normal; }
+  #inc-sellers th, #inc-sellers td { padding-left: 4px; padding-right: 4px; }   /* ten columns with Russian headers at 1024 px */
+  .tbl.inc-prog th, .tbl.inc-prog td { padding-left: 6px; padding-right: 6px; }
+  .tbl.inc-prog thead th { white-space: normal; }
+}
+/* a phone: a person's programmes as one block per programme, each figure (or the count box) beside its name */
+@media (max-width: 700px) {
+  .tbl.inc-prog, .tbl.inc-prog tbody, .tbl.inc-prog tfoot, .tbl.inc-prog tr { display: block; }
+  .tbl.inc-prog thead { display: none; }
+  .tbl.inc-prog tbody tr, .tbl.inc-prog tfoot tr { height: auto; padding: 10px 0; border-bottom: 1px solid var(--mist); }
+  .tbl.inc-prog tbody th { display: block; border: 0; padding: 4px 6px; font-weight: 700; text-align: left; }
+  .tbl.inc-prog td { display: flex; justify-content: space-between; align-items: center; gap: 16px; border: 0; padding: 4px 6px; text-align: right; }
+  .tbl.inc-prog td::before { content: attr(data-label); color: var(--slate); font-weight: 400; text-align: left; }
+  .tbl.inc-prog tfoot tr { display: flex; justify-content: space-between; gap: 16px; border-top: 2px solid var(--navy); border-bottom: 0; }
+  .tbl.inc-prog tfoot th, .tbl.inc-prog tfoot td { border: 0; padding: 4px 6px; }
+  .tbl.inc-prog tfoot td::before { content: none; }
+  .tbl.inc-prog td:empty { display: none; }
+  .inc-pay .btn { flex: 1 1 100%; }
 }
 
 /* ----------------------------------------------------------------- dialogs */
@@ -278,7 +295,7 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
   .table-wrap .tbl thead th:first-child { background: var(--card); }
   /* tables that are drawn as blocks, or have two or three short columns, need no pinned first column */
   .table-wrap .tbl.in-cards th:first-child, .table-wrap .tbl.in-cards td:first-child, .table-wrap .tbl.in-preview th:first-child, .table-wrap .tbl.in-rules td:first-child,
-  .table-wrap .tbl.in-rules th:first-child { position: static; min-width: 0; max-width: none; background: none; }
+  .table-wrap .tbl.in-rules th:first-child, .table-wrap .tbl.inc-prog th:first-child, .table-wrap .tbl.inc-prog td:first-child { position: static; min-width: 0; max-width: none; background: none; }
   .table-wrap .tbl.in-preview thead th:first-child, .table-wrap .tbl.in-rules thead th:first-child { background: var(--card); }
   .chart { padding: 10px 8px 4px; }
   .chart-tip { width: 180px; }

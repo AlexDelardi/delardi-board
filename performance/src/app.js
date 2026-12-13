@@ -95,6 +95,7 @@ const S = {
   month: null,                       // "YYYY-MM" on screen
   doc: null, busy: false, err: null, // the month's document (perf_month)
   form: null,                        // inputs.js: the form being edited
+  pay: null,                         // incentive.js: counts and "Paid" being typed, per person
   year: null,                        // the year on the Year screen
   brandMode: "month",                // Brands: "month" or "year"
   inMonth: null,                     // Inputs has its own month: it opens on the month ahead
@@ -377,15 +378,16 @@ function route() {
   const m = /^#\/([a-z]+)/.exec(location.hash || "");
   return { name: m && ROUTES[m[1]] ? m[1] : "month" };
 }
-window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; renderAll(); } });
+window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; S.pay = null; renderAll(); } });
 
 /* ------------------------------------------------------- unsaved typing
    Typed and not saved (ui/unsaved.js asks before every way out while it is): the month's inputs with a figure changed
    from what was loaded (inputs.js inputsDirty), or the Correct ticket sheet with a field changed (month.js tkSheet). */
-const typingDirty = () => !S.locked && (inputsDirty() || (!!tkSheet && tkSheet.dirty()));
+const typingDirty = () => !S.locked && (inputsDirty() || payDirty() || (!!tkSheet && tkSheet.dirty()));
 // Leave was said: the typing is dropped (the form is built again from the month on file; the sheet closes).
 function dropTyping() {
   if (inputsDirty()) { S.form = null; renderAll(); }
+  if (payDirty()) { S.pay = null; renderAll(); }            // incentive.js: counts and "Paid" typed and not saved
   if (tkSheet && tkSheet.dirty()) tkSheet.drop();
 }
 // A way out inside the tool (a tab, a month switch): straight on with nothing typed, else after the unsaved question,
@@ -567,7 +569,7 @@ function lockDown() {
   sstore(ACTIVE_KEY, null);
   S.locked = true; S.canEdit = false;
   monthSeq++;
-  S.doc = null; S.span = null; S.form = null; S.busy = false; S.err = null;
+  S.doc = null; S.span = null; S.form = null; S.pay = null; S.busy = false; S.err = null;
   S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
   kitMenuClose();
   document.querySelectorAll(".modal-wrap, .chart-tip").forEach((n) => n.remove());

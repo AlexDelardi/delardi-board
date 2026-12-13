@@ -334,7 +334,8 @@ async function shot(page, name, full) {
     check("incentive: cost and the cap are stated", /Cost of the scheme: 1\.16% of retail sales\./.test(norm(await page.textContent("#screen-incentive"))) && /capped at 1 100 000 so'm per person/.test(norm(await page.textContent("#screen-incentive"))));
     const prog = await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr');
     check("incentive: programme lines with the count from tickets, the cap and the amount", prog.map((r) => r.join("|")).join(" / ")
-      === "Two-piece ticket|1|1|2|270 000|270 000 / Watch focus|1|1|3|640 000|640 000 / Client recaptured|1|1|2|430 000|430 000 / New client|0|0|2|220 000|0", prog.map((r) => r.join("|")).join(" / "));
+      === "Two-piece ticket|1||2|270 000|270 000 / Watch focus|1||3|640 000|640 000 / Client recaptured|1||2|430 000|430 000 / New client|0||2|220 000|0", prog.map((r) => r.join("|")).join(" / "));
+    check("incentive: the Counted box is empty and shows the count from tickets behind it", (await page.$$eval('.inc-prog[data-seller="Zz Bee"] .inc-count', (ns) => ns.map((n) => n.value + "/" + n.placeholder))).join() === "/1,/1,/1,/0");
     check("incentive: the capped total shows the uncapped sum beside it", norm(await page.textContent('.inc-prog[data-seller="Zz Bee"] tfoot')) === "Total1 100 000 (1 340 000)");
     check("incentive 1024: no sideways scroll", await noHScroll(page));
     await shot(page, "p02-incentive", true);
@@ -789,6 +790,139 @@ async function shot(page, name, full) {
     }
   });
 
+  /* Counts and "Paid" are typed on the Incentive screen, one person at a time (perf_save_payout). */
+  await run("payout", async () => {
+    let { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/incentive" });
+    const BEE = '.inc-person[data-seller="Zz Bee"] ', ANN = '.inc-person[data-seller="Zz Ann"] ';
+    const vals = (box) => page.$$eval(box + ".inc-count", (ns) => ns.map((n) => n.value));
+    const unloadPrevented = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+    const toastText = () => page.$eval("#toast", (t) => (t.classList.contains("show") ? t.textContent : ""));
+    const errText = (box) => page.$eval(box + ".inc-err", (n) => (n.hidden ? "" : n.textContent));
+    const reload = async () => { await page.reload(); await loaded(page); await page.waitForSelector("#inc-sellers"); };
+    await page.waitForSelector("#inc-sellers");
+    check("payout: a count box per programme for each person in the split, and one Paid box with Save", (await page.$$(BEE + ".inc-count")).length === 4 && (await page.$$(ANN + ".inc-count")).length === 4
+      && (await page.$$(".inc-paid")).length === 2 && (await page.$$(".inc-save")).length === 2 && norm(await page.textContent(BEE + ".inc-save")) === "Save the payout");
+    check("payout: the saved Paid is in its box, an empty one stays empty", (await page.$eval(ANN + ".inc-paid", (n) => n.value)) === "1400000" && (await page.$eval(BEE + ".inc-paid", (n) => n.value)) === "");
+    check("payout: the hint says an empty count uses the tickets", norm(await page.textContent("#inc-how")) === "Leave a count empty to use the tickets.");
+    check("payout: every box has a name for a screen reader", (await page.getAttribute(BEE + '.inc-count[data-key="newc"]', "aria-label")) === "Counted for New client" && (await page.getAttribute(BEE + ".inc-save", "aria-label")) === "Save the payout: Zz Bee");
+    check("payout: nothing typed: leaving is not stopped", (await unloadPrevented()) === false);
+    // nothing changed: no question, nothing sent
+    await page.click(BEE + ".inc-save");
+    await page.waitForFunction(() => document.querySelector("#toast").classList.contains("show"));
+    check("payout: Save with nothing changed says so and sends nothing", (await toastText()) === "Nothing has changed." && callsOf("save_payout").length === 0 && !(await page.$(".kit-confirm")));
+    // a count that is not a number
+    await page.fill(BEE + '.inc-count[data-key="newc"]', "two");
+    await page.click(BEE + ".inc-save");
+    check("payout: a count that is not a whole number is refused in the page", (await errText(BEE)) === "A count is a whole number up to 9999." && callsOf("save_payout").length === 0 && !(await page.$(".kit-confirm"))
+      && (await page.getAttribute(BEE + '.inc-count[data-key="newc"]', "aria-invalid")) === "true");
+    // a count and Paid: the question lists both, Cancel sends nothing
+    await page.fill(BEE + '.inc-count[data-key="newc"]', "2");
+    await page.fill(BEE + ".inc-paid", "1 000 000");
+    check("payout: typed and not saved: leaving is stopped", (await unloadPrevented()) === true);
+    await page.click(BEE + ".inc-save");
+    let q = await confirmInfo(page);
+    check("payout: the question names the person and lists each change", q.title === "Save the payout for Zz Bee?" && q.ok === "Save"
+      && q.rows.join(" / ") === "Counted: New client: 0 (from tickets) → 2 (typed in) / Paid, so'm: — → 1 000 000", JSON.stringify(q));
+    await confirmCancel(page);
+    check("payout: Cancel sends nothing and keeps what was typed", callsOf("save_payout").length === 0 && (await vals(BEE)).join() === ",,,2" && (await page.$eval(BEE + ".inc-paid", (n) => n.value)) === "1 000 000");
+    // typed for another person too: saving one keeps the other's typing
+    await page.fill(ANN + '.inc-count[data-key="focus"]', "3");
+    await page.click(BEE + ".inc-save");
+    await confirmOk(page);
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Saved." );
+    const sent = callsOf("save_payout")[0] || {};
+    check("payout: what is sent: the month, the person, only the typed counts, Paid", callsOf("save_payout").length === 1 && sent.month === "2031-10" && sent.seller === "Zz Bee"
+      && JSON.stringify(sent.programme_counts) === '{"newc":2}' && sent.paid_uzs === 1000000, JSON.stringify(sent));
+    check("payout: the estimate follows: the amount, the total before the cap, and Paid with its difference",
+      (await cells(page, BEE + ".inc-prog tbody tr"))[3].join("|") === "New client|0||2|220 000|440 000" && norm(await page.textContent(BEE + ".inc-prog tfoot")) === "Total1 100 000 (1 780 000)"
+      && (await cells(page, '#inc-sellers tbody tr[data-seller="Zz Bee"]'))[0].slice(8).join("|") === "1 000 000|−100 000", JSON.stringify(await cells(page, '#inc-sellers tbody tr[data-seller="Zz Bee"]')));
+    check("payout: the saved count stays in its box, the other person's typing is kept", (await vals(BEE)).join() === ",,,2" && (await vals(ANN)).join() === ",3,," && (await unloadPrevented()) === true);
+    check("payout: the server holds the count and Paid", JSON.stringify(mock.inputs["2031-10"].sellers[1].programme_counts) === '{"newc":2}' && mock.inputs["2031-10"].sellers[1].paid_uzs === 1000000);
+    // leaving with something typed asks first
+    await page.click("#tab-inputs");
+    q = await confirmInfo(page);
+    check("payout: leaving the screen with a count typed asks first", q.title === "Leave without saving?");
+    await confirmCancel(page);
+    check("payout: Stay keeps the screen and the typing", !!(await page.$("#screen-incentive")) && (await vals(ANN)).join() === ",3,,");
+    await page.fill(ANN + '.inc-count[data-key="focus"]', "");
+    check("payout: typed back to what is saved: leaving is not stopped", (await unloadPrevented()) === false);
+    // emptied: back to the tickets, Paid cleared
+    await page.fill(BEE + '.inc-count[data-key="newc"]', "");
+    await page.fill(BEE + ".inc-paid", "");
+    await page.click(BEE + ".inc-save");
+    q = await confirmInfo(page);
+    check("payout: an emptied count goes back to the tickets, and the question says so", q.rows.join(" / ") === "Counted: New client: 2 (typed in) → 0 (from tickets) / Paid, so'm: 1 000 000 → —", JSON.stringify(q.rows));
+    await confirmOk(page);
+    await page.waitForFunction(() => !document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-save').disabled && document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-prog tfoot').textContent.includes("(1 340 000)"));
+    check("payout: sent with no count and no Paid", JSON.stringify(callsOf("save_payout")[1].programme_counts) === "{}" && callsOf("save_payout")[1].paid_uzs === null && mock.inputs["2031-10"].sellers[1].paid_uzs === null);
+    // the server's refusal is shown beside the person, and the typing stays
+    await page.fill(BEE + ".inc-paid", "5");
+    mock.inputs["2031-10"].sellers.splice(1, 1);
+    await page.click(BEE + ".inc-save");
+    await confirmOk(page);
+    await page.waitForFunction(() => !document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-err').hidden);
+    check("payout: a refusal from the server is shown under the person, the typing stays", (await errText(BEE)) === "That person is not in this month's target split. Add them on the Inputs screen first."
+      && (await page.$eval(BEE + ".inc-paid", (n) => n.value)) === "5" && !(await page.$eval(BEE + ".inc-save", (b) => b.disabled)));
+    // a person who sold but is not in the split: nothing to type, and the reason
+    await page.evaluate(() => dropTyping());
+    await reload();
+    check("payout: a person outside the split has no boxes, and the screen says why", (await page.$$(BEE + ".inc-count, " + BEE + ".inc-paid, " + BEE + ".inc-save")).length === 0
+      && norm(await page.textContent(BEE + ".inc-outside")) === "Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first." && (await page.$$(ANN + ".inc-count")).length === 4);
+    await ctx.close();
+
+    // not eligible this month: the counts stay on show, greyed, the amount is nil; Paid can still be typed
+    ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/incentive" }));
+    mock.inputs["2031-10"].sellers[1].eligible = false;
+    mock.inputs["2031-10"].sellers[1].programme_counts = { focus: 2 };
+    await reload();
+    check("not eligible: the screen says so for that person only", norm(await page.textContent(BEE + ".inc-not-eligible")) === "Not eligible for programmes this month" && !(await page.$(ANN + ".inc-not-eligible")));
+    const off = await cells(page, BEE + ".inc-prog tbody tr");
+    check("not eligible: the counts are shown as text, the typed one marked, every amount nil", (await page.$$(BEE + ".inc-count")).length === 0
+      && off.map((r) => r[1] + "|" + r[2] + "|" + r[5]).join(" / ") === "1|1|0 / 1|2 (typed in)|0 / 1|1|0 / 0|0|0" && norm(await page.textContent(BEE + ".inc-prog tfoot")) === "Total0", JSON.stringify(off));
+    check("not eligible: the table is greyed", await page.evaluate((sel) => { const t = document.querySelector(sel + ".inc-prog"), a = document.querySelector('.inc-person[data-seller="Zz Ann"] .inc-prog');
+      return t.classList.contains("inc-off") && !a.classList.contains("inc-off") && getComputedStyle(t.querySelector("tbody td")).color !== getComputedStyle(a.querySelector("tbody td")).color; }, BEE));
+    check("not eligible: Paid can still be typed for that person", !!(await page.$(BEE + ".inc-paid")) && !!(await page.$(BEE + ".inc-save")));
+    await page.fill(BEE + ".inc-paid", "70000");
+    await page.click(BEE + ".inc-save");
+    q = await confirmInfo(page);
+    await confirmOk(page);
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Saved.");
+    check("not eligible: saving Paid keeps the count typed earlier", q.rows.join() === "Paid, so'm: — → 70 000" && JSON.stringify(callsOf("save_payout")[0].programme_counts) === '{"focus":2}' && callsOf("save_payout")[0].paid_uzs === 70000, JSON.stringify(callsOf("save_payout")[0]));
+    // every width, both languages: nothing scrolls sideways, every control is a 44 px target
+    for (const w of [360, 390, 768, 1024, 1280]) {
+      await page.setViewportSize({ width: w, height: 800 });
+      for (const lang of ["en", "ru"]) {
+        await page.evaluate((l) => setLang(l), lang);
+        await page.waitForFunction((l) => (l === "ru") === /Сохранить выплату/.test(document.querySelector(".inc-save").textContent), lang);
+        const tall = await page.evaluate(() => [...document.querySelectorAll(".inc-count, .inc-paid, .inc-save")].every((n) => { const r = n.getBoundingClientRect(); return r.height >= 44 && r.left >= 0 && r.right <= window.innerWidth + 1; }));
+        check("payout " + w + " " + lang + ": no sideways scroll, 44 px controls, all on screen", (await noHScroll(page)) && tall);
+        if (w === 360) await shot(page, "p-payout-360-" + lang, true);
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => setLang("ru"));
+    await page.waitForFunction(() => /Сохранить выплату/.test(document.querySelector(".inc-save").textContent));
+    check("payout RU: the notice, the hint, the labels", norm(await page.textContent(BEE + ".inc-not-eligible")) === "В этом месяце не участвует в программах" && norm(await page.textContent("#inc-how")) === "Оставьте количество пустым, чтобы считать по чекам."
+      && /Выплачено, сум/.test(await page.textContent(ANN + ".inc-pay")) && /введено вручную/.test(await page.textContent(BEE + ".inc-prog")), norm(await page.textContent(ANN + ".inc-pay")));
+    await page.fill(ANN + '.inc-count[data-key="newc"]', "1");
+    await page.click(ANN + ".inc-save");
+    q = await confirmInfo(page);
+    check("payout RU: the question is in Russian", q.title === "Сохранить выплату для Zz Ann?" && q.ok === "Сохранить" && /^Засчитано: Новый клиент: \d+ \(по чекам\) → 1 \(введено вручную\)$/.test(q.rows.join(" / ")), JSON.stringify(q));
+    await confirmCancel(page);
+    check("payout: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // without the edit right: the same figures as text, nothing to type or save
+    ({ ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { pass: "viewer", hash: "#/incentive" }));
+    mock.inputs["2031-10"].sellers[1].programme_counts = { newc: 1 };
+    await reload();
+    check("viewer: no count box, no Paid box, no Save, no hint", (await page.$$(".inc-count, .inc-paid, .inc-save, #inc-how, .inc-outside")).length === 0);
+    check("viewer: a count typed over the tickets is marked", (await cells(page, BEE + ".inc-prog tbody tr"))[3].slice(1, 3).join("|") === "0|1 (typed in)", JSON.stringify(await cells(page, BEE + ".inc-prog tbody tr")));
+    check("viewer: Paid is still readable in the table", /1 400 000/.test(norm(await page.textContent('#inc-sellers tbody tr[data-seller="Zz Ann"]'))) && (await noHScroll(page)));
+    check("viewer: nothing was sent, no script errors", callsOf("save_payout").length === 0 && errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await run("russian, portrait, lock", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 768, height: 1024 });
     await chooseLang(page, "ru");
@@ -850,7 +984,7 @@ async function shot(page, name, full) {
     await page.mouse.move(5, 5);
     await page.click("#tab-incentive"); await page.waitForSelector("#inc-sellers");
     check("currency: incentive in dollars", (await cells(page, "#inc-sellers tbody tr"))[0].join("|") === "Zz Ann|13 333|12 500|107%|0.70%|93|18|112|117|+5", (await cells(page, "#inc-sellers tbody tr"))[0].join("|"));
-    check("currency: programme counts stay counts, pay is converted", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|") === "Watch focus|1|1|3|53|53", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|"));
+    check("currency: programme counts stay counts, pay is converted", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|") === "Watch focus|1||3|53|53", (await cells(page, '.inc-prog[data-seller="Zz Bee"] tbody tr'))[1].join("|"));
     await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
     check("currency: inputs stay in so'm, say so, and carry no currency switch", /Inputs are always typed in so'm/.test(await page.textContent("#screen-inputs")) && !(await page.$(".kit-cur")));
     await page.click("#tab-year"); await page.waitForSelector("#yr-net");

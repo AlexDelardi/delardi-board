@@ -401,6 +401,22 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
   .in-split td.c-remove::before { content: none; }
   .tbl.inc th, .tbl.inc td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
   .tbl.inc th.r { white-space: normal; }
+  #inc-sellers th, #inc-sellers td { padding-left: 4px; padding-right: 4px; }
+  .tbl.inc-prog th, .tbl.inc-prog td { padding-left: 6px; padding-right: 6px; }
+  .tbl.inc-prog thead th { white-space: normal; }
+}
+@media (max-width: 700px) {
+  .tbl.inc-prog, .tbl.inc-prog tbody, .tbl.inc-prog tfoot, .tbl.inc-prog tr { display: block; }
+  .tbl.inc-prog thead { display: none; }
+  .tbl.inc-prog tbody tr, .tbl.inc-prog tfoot tr { height: auto; padding: 10px 0; border-bottom: 1px solid var(--mist); }
+  .tbl.inc-prog tbody th { display: block; border: 0; padding: 4px 6px; font-weight: 700; text-align: left; }
+  .tbl.inc-prog td { display: flex; justify-content: space-between; align-items: center; gap: 16px; border: 0; padding: 4px 6px; text-align: right; }
+  .tbl.inc-prog td::before { content: attr(data-label); color: var(--slate); font-weight: 400; text-align: left; }
+  .tbl.inc-prog tfoot tr { display: flex; justify-content: space-between; gap: 16px; border-top: 2px solid var(--navy); border-bottom: 0; }
+  .tbl.inc-prog tfoot th, .tbl.inc-prog tfoot td { border: 0; padding: 4px 6px; }
+  .tbl.inc-prog tfoot td::before { content: none; }
+  .tbl.inc-prog td:empty { display: none; }
+  .inc-pay .btn { flex: 1 1 100%; }
 }
 
 .modal-wrap { padding: 24px; }
@@ -453,7 +469,7 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
   .table-wrap .tbl th:first-child, .table-wrap .tbl td:first-child { position: sticky; left: 0; z-index: 1; background: var(--white); min-width: 104px; max-width: 132px; white-space: normal; overflow-wrap: break-word; }
   .table-wrap .tbl thead th:first-child { background: var(--card); }
   .table-wrap .tbl.in-cards th:first-child, .table-wrap .tbl.in-cards td:first-child, .table-wrap .tbl.in-preview th:first-child, .table-wrap .tbl.in-rules td:first-child,
-  .table-wrap .tbl.in-rules th:first-child { position: static; min-width: 0; max-width: none; background: none; }
+  .table-wrap .tbl.in-rules th:first-child, .table-wrap .tbl.inc-prog th:first-child, .table-wrap .tbl.inc-prog td:first-child { position: static; min-width: 0; max-width: none; background: none; }
   .table-wrap .tbl.in-preview thead th:first-child, .table-wrap .tbl.in-rules thead th:first-child { background: var(--card); }
   .chart { padding: 10px 8px 4px; }
   .chart-tip { width: 180px; }
@@ -549,6 +565,7 @@ const S = {
   month: null,
   doc: null, busy: false, err: null,
   form: null,
+  pay: null,
   year: null,
   brandMode: "month",
   inMonth: null,
@@ -790,11 +807,12 @@ function route() {
   const m = /^#\/([a-z]+)/.exec(location.hash || "");
   return { name: m && ROUTES[m[1]] ? m[1] : "month" };
 }
-window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; renderAll(); } });
+window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; S.pay = null; renderAll(); } });
 
-const typingDirty = () => !S.locked && (inputsDirty() || (!!tkSheet && tkSheet.dirty()));
+const typingDirty = () => !S.locked && (inputsDirty() || payDirty() || (!!tkSheet && tkSheet.dirty()));
 function dropTyping() {
   if (inputsDirty()) { S.form = null; renderAll(); }
+  if (payDirty()) { S.pay = null; renderAll(); }
   if (tkSheet && tkSheet.dirty()) tkSheet.drop();
 }
 function leaveThen(go) {
@@ -951,7 +969,7 @@ function lockDown() {
   sstore(ACTIVE_KEY, null);
   S.locked = true; S.canEdit = false;
   monthSeq++;
-  S.doc = null; S.span = null; S.form = null; S.busy = false; S.err = null;
+  S.doc = null; S.span = null; S.form = null; S.pay = null; S.busy = false; S.err = null;
   S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
   kitMenuClose();
   document.querySelectorAll(".modal-wrap, .chart-tip").forEach((n) => n.remove());
@@ -2852,7 +2870,76 @@ Object.assign(RU, {
   "Cost of the scheme: {p} of retail sales.": "Стоимость схемы: {p} от розничных продаж.",
   "An estimate from the tickets. Check each programme count before paying.": "Оценка по чекам. Перед выплатой проверьте количество по каждой программе.",
   "All sellers": "Все продавцы",
+  "Not eligible for programmes this month": "В этом месяце не участвует в программах",
+  "Leave a count empty to use the tickets.": "Оставьте количество пустым, чтобы считать по чекам.",
+  "Counted: {p}": "Засчитано: {p}", "Counted for {p}": "Засчитано по программе «{p}»",
+  "{n} (from tickets)": "{n} (по чекам)", "{n} (typed in)": "{n} (введено вручную)",
+  "Save the payout": "Сохранить выплату", "Save the payout for {name}?": "Сохранить выплату для {name}?",
+  "The incentive estimate follows at once.": "Оценка мотивации пересчитается сразу.",
+  "Nothing has changed.": "Ничего не изменилось.",
+  "Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.": "Нет в распределении плана за этот месяц, поэтому количество и выплату ввести нельзя. Сначала добавьте сотрудника на экране «Вводные».",
+  "That person is not in this month's target split. Add them on the Inputs screen first.": "Этого сотрудника нет в распределении плана за этот месяц. Сначала добавьте его на экране «Вводные».",
+  "A count is a whole number up to 9999.": "Количество — целое число до 9999.",
 });
+
+function payOf(s) {
+  const counts = {};
+  s.programmes.forEach((p) => { counts[p.key] = p.overridden ? String(p.count) : ""; });
+  return { counts, paid: num(s.paid) === null ? "" : String(Math.round(num(s.paid))), busy: false, err: null };
+}
+function payRow(s) {
+  if (!S.pay || S.pay.month !== S.month) S.pay = { month: S.month, rows: {} };
+  if (!S.pay.rows[s.seller]) S.pay.rows[s.seller] = payOf(s);
+  return S.pay.rows[s.seller];
+}
+const payKey = (r) => JSON.stringify([Object.keys(r.counts).sort().map((k) => [k, String(r.counts[k]).trim()]), String(r.paid).replace(/\s/g, "")]);
+function payDirty() {
+  if (!S.pay || !S.canEdit || !S.doc || !S.doc.incentive || S.pay.month !== S.month || route().name !== "incentive") return false;
+  return S.doc.incentive.sellers.some((s) => S.pay.rows[s.seller] && payKey(S.pay.rows[s.seller]) !== payKey(payOf(s)));
+}
+async function savePayout(seller) {
+  const s = S.doc && S.doc.incentive ? S.doc.incentive.sellers.find((x) => x.seller === seller) : null, r = s && S.pay ? S.pay.rows[seller] : null;
+  if (!s || !r || r.busy || S.locked || !S.canEdit) return;
+  const ru = LANG === "ru";
+  const fail = (msg, sels) => { r.err = msg; renderAll();
+    const again = document.querySelector('.inc-person[data-seller="' + CSS.escape(seller) + '"]');
+    sels.forEach((q, k) => { const n = again && again.querySelector(q); markInvalid(n, true); if (n && !k) n.focus(); }); };
+  const bad = [];
+  const counts = {}, changes = [];
+  for (const p of s.programmes) {
+    const raw = String(r.counts[p.key]).trim();
+    const ok = raw === "" || /^\d{1,4}$/.test(raw);
+    if (!ok) { bad.push('.inc-count[data-key="' + p.key + '"]'); continue; }
+    if (raw !== "") counts[p.key] = Number(raw);
+    const was = p.overridden ? Number(p.count) : null, now = raw === "" ? null : Number(raw);
+    if (was !== now) changes.push({ label: tr("Counted: {p}", { p: (ru && p.label_ru) || p.label || p.key }),
+      was: was === null ? tr("{n} (from tickets)", { n: fmtNum(p.auto) }) : tr("{n} (typed in)", { n: fmtNum(was) }),
+      becomes: now === null ? tr("{n} (from tickets)", { n: fmtNum(p.auto) }) : tr("{n} (typed in)", { n: fmtNum(now) }) });
+  }
+  const paid = readAmount(r.paid);
+  if (bad.length) { fail(tr("A count is a whole number up to 9999."), bad.concat(paid.invalid ? [".inc-paid"] : [])); return; }
+  if (paid.invalid) { fail(tr("Check the figures marked."), [".inc-paid"]); return; }
+  if (num(s.paid) !== paid.value) changes.push({ label: tr("Paid, so'm"), was: num(s.paid) === null ? "—" : fmtUZS(s.paid), becomes: paid.value === null ? "—" : fmtUZS(paid.value) });
+  if (!changes.length) { r.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
+  const month = S.month;
+  const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: tr("The incentive estimate follows at once."), changes, ok: tr("Save"), lang: LANG });
+  if (!yes || S.locked || !S.canEdit || S.month !== month || !S.pay || S.pay.rows[seller] !== r || r.busy) return;
+  r.busy = true; r.err = null;
+  renderAll();
+  try {
+    const d = await api("save_payout", { month, seller, programme_counts: counts, paid_uzs: paid.value });
+    if (S.locked || S.month !== month) return;
+    if (S.pay && S.pay.month === month) delete S.pay.rows[seller];
+    takeDoc(d);
+    if (S.inDoc && S.inDoc.key === month) S.inDoc = null;
+    renderAll();
+    toast(tr("Saved."));
+  } catch (e) {
+    if (S.locked || !S.pay || S.pay.rows[seller] !== r) return;
+    r.busy = false; r.err = e.message;
+    renderAll();
+  }
+}
 
 function renderIncentive(main) {
   const sec = el("section", { class: "screen", id: "screen-incentive" }, el("h1", { class: "title", text: tr("Incentive estimate") + (S.month ? " · " + monthName(S.month) : "") }));
@@ -2888,18 +2975,37 @@ function renderIncentive(main) {
   const heads = [...sec.querySelectorAll("#inc-sellers thead th")].map((h) => h.textContent);
   sec.querySelectorAll("#inc-sellers tbody tr, #inc-sellers tfoot tr").forEach((r) => [...r.children].forEach((c, k) => { if (k) c.setAttribute("data-label", heads[k]); }));
 
+  if (S.canEdit && inc.sellers.some((s) => s.in_split !== false && s.eligible !== false && s.programmes.length)) sec.append(el("p", { class: "small", id: "inc-how", text: tr("Leave a count empty to use the tickets.") }));
   for (const s of inc.sellers) {
-    if (!s.programmes.length) continue;
-    sec.append(el("h2", { class: "sec-title", text: s.seller + " · " + tr("Programmes") }),
-      el("div", { class: "table-wrap" }, el("table", { class: "tbl inc-prog", "data-seller": s.seller },
+    const inSplit = s.in_split !== false, eligible = s.eligible !== false, edit = S.canEdit && inSplit, r = edit ? payRow(s) : null;
+    if (!s.programmes.length && !edit) continue;
+    const box = el("div", { class: "inc-person", "data-seller": s.seller }, el("h2", { class: "sec-title", text: s.seller + " · " + tr("Programmes") }));
+    if (!eligible) box.append(el("p", { class: "notice inc-note inc-not-eligible", text: tr("Not eligible for programmes this month") }));
+    if (s.programmes.length) box.append(
+      el("div", { class: "table-wrap" }, el("table", { class: "tbl inc-prog" + (eligible ? "" : " inc-off"), "data-seller": s.seller },
         el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Programme") }),
           ["From tickets", "Counted", "Cap", "Pays", "Amount"].map((h) => el("th", { scope: "col", class: "r", text: tr(h) })))),
-        el("tbody", {}, s.programmes.map((p) => el("tr", { "data-key": p.key },
-          el("th", { scope: "row", text: (ru && p.label_ru) || p.label || p.key }), el("td", { class: "r", text: fmtNum(p.auto) }),
-          el("td", { class: "r" }, fmtNum(p.count), p.overridden ? el("span", { class: "small", text: " (" + tr("typed in") + ")" }) : null),
-          el("td", { class: "r", text: fmtNum(p.max) }), el("td", { class: "r", text: fmtAmt(p.pays) }), el("td", { class: "r", text: fmtAmt(p.amount) })))),
+        el("tbody", {}, s.programmes.map((p) => { const name = (ru && p.label_ru) || p.label || p.key;
+          return el("tr", { "data-key": p.key },
+            el("th", { scope: "row", text: name }), el("td", { class: "r", "data-label": tr("From tickets"), text: fmtNum(p.auto) }),
+            edit && eligible
+              ? el("td", { class: "r", "data-label": tr("Counted") }, el("input", { type: "text", inputmode: "numeric", class: "inc-count", "data-key": p.key, maxlength: "4", autocomplete: "off",
+                "aria-label": tr("Counted for {p}", { p: name }), placeholder: fmtNum(p.auto), value: r.counts[p.key], disabled: r.busy ? true : null, oninput: (e) => { r.counts[p.key] = e.target.value; markInvalid(e.target, false); } }))
+              : el("td", { class: "r", "data-label": tr("Counted") }, el("span", {}, fmtNum(p.count), p.overridden ? el("span", { class: "small", text: " (" + tr("typed in") + ")" }) : null)),
+            el("td", { class: "r", "data-label": tr("Cap"), text: fmtNum(p.max) }), el("td", { class: "r", "data-label": tr("Pays"), text: fmtAmt(p.pays) }), el("td", { class: "r", "data-label": tr("Amount"), text: fmtAmt(p.amount) })); })),
         el("tfoot", {}, el("tr", {}, el("th", { scope: "row", text: tr("Total") }), el("td", {}), el("td", {}), el("td", {}), el("td", {}),
           el("td", { class: "r", text: fmtAmt(s.programmes_total) + (num(s.programmes_before_cap) > num(s.programmes_total) ? " (" + fmtAmt(s.programmes_before_cap) + ")" : "") }))))));
+    if (edit) {
+      const id = "inc-paid-" + inc.sellers.indexOf(s);
+      box.append(el("form", { class: "inc-pay", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePayout(s.seller); } },
+        el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr("Paid, so'm") }),
+          el("input", { type: "text", inputmode: "numeric", id, class: "inc-paid", autocomplete: "off", value: r.paid, disabled: r.busy ? true : null, oninput: (e) => { r.paid = e.target.value; markInvalid(e.target, false); } })),
+        el("button", { type: "submit", class: "btn primary inc-save", disabled: r.busy ? true : null, "aria-label": tr("Save the payout") + ": " + s.seller, text: r.busy ? tr("Saving…") : tr("Save the payout") })),
+        el("p", { class: "form-err inc-err", role: "alert", hidden: r.err ? null : true, text: r.err || "" }));
+    } else if (S.canEdit && !inSplit) {
+      box.append(el("p", { class: "small inc-outside", text: tr("Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.") }));
+    }
+    sec.append(box);
   }
 }
 
