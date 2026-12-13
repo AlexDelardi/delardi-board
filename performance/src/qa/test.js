@@ -26,7 +26,7 @@ function recordGates(html) {
   return out;
 }
 async function setup(browser, viewport, opts = {}) {
-  mock.reset();
+  if (!opts.keepMock) mock.reset();
   const ctx = await browser.newContext({ viewport, locale: "en-GB", acceptDownloads: false });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
@@ -404,6 +404,66 @@ async function shot(page, name, full) {
     await page.waitForFunction(() => !document.querySelector("#tk-err").hidden && S.canEdit === false && !document.querySelector(".tk-correct"));
     check("revoked: the ticket form shows the sentence in its error place, and Correct is gone from the tickets", norm(await page.textContent("#tk-err")) === "This account cannot edit Performance." && !(await page.$("#tk-save")));
     check("revoked: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // Remove a row of the split before Save: no question, and the kit's undo bar puts the row back where it was.
+  await run("inputs: undo a removed row", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { hash: "#/inputs" });
+    await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#in-split tbody tr");
+    const rowsNow = () => page.$$eval("#in-split tbody tr", (rs) => rs.map((r) => [r.querySelector(".in-p-person").value, r.querySelector(".in-p-share").value].join("=")));
+    const before = await rowsNow();
+    await page.click("#in-split tbody tr:nth-child(1) .in-p-remove");
+    await page.waitForSelector(".kit-undo .kit-undo-btn");
+    await page.waitForFunction(() => document.querySelector(".kit-undo-text").textContent.trim() !== "");
+    check("undo: the row is gone at once, no question, and the bar names the person", (await rowsNow()).length === before.length - 1 && !(await page.$(".kit-confirm"))
+      && norm(await page.textContent(".kit-undo-text")) === "Zz Ann removed from the split.", norm(await page.textContent(".kit-undo-text")));
+    check("undo: nothing was sent", callsOf("save_month").length === 0);
+    await page.click(".kit-undo .kit-undo-btn");
+    await page.waitForFunction((n) => document.querySelectorAll("#in-split tbody tr").length === n, before.length);
+    check("undo: the row is back in its place with its share", JSON.stringify(await rowsNow()) === JSON.stringify(before), JSON.stringify(await rowsNow()));
+    check("undo: the form is as loaded again: nothing unsaved", await page.evaluate(() => !inputsDirty()));
+    // the person is chosen again in another row before Undo: the bar refuses, in Russian too
+    await page.evaluate(() => { kitUndoClear(); setLang("ru"); });
+    const first = before[0].split("=")[0];
+    await page.click("#in-split tbody tr:nth-child(1) .in-p-remove");
+    await page.waitForSelector(".kit-undo .kit-undo-btn");
+    await page.waitForFunction(() => document.querySelector(".kit-undo-text").textContent.trim() !== "");
+    check("undo RU: the bar is in Russian", norm(await page.textContent(".kit-undo-text")) === "Zz Ann: убрано из распределения." && norm(await page.textContent(".kit-undo-btn")) === "Отменить", norm(await page.textContent(".kit-undo")));
+    await page.click("#in-add");
+    await page.selectOption("#in-split tbody tr:last-child .in-p-person", first);
+    await page.click(".kit-undo .kit-undo-btn");
+    await page.waitForSelector(".kit-undo.kit-undo-said");
+    check("undo: refused once the person is in another row, and no second row of theirs appears", /Распределение с тех пор изменилось/.test(await page.textContent(".kit-undo"))
+      && (await rowsNow()).filter((r) => r.startsWith(first + "=")).length === 1, norm(await page.textContent(".kit-undo")));
+    check("undo: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // The page is live before the service (go-live, between the merge and the perf-api deploy): the old service's ping has no
+  // `tabs`. Inputs sends it nothing, because it would pass on an empty split; once the new service answers, Save works.
+  await run("inputs: old service", async () => {
+    mock.reset(); mock.oldService = true;
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs", keepMock: true, pass: "boss" });
+    await page.waitForSelector("#in-save");
+    check("old service: every screen's tab, no My performance and no Managers", await page.evaluate(() => S.oldService === true && !!document.querySelector("#tab-month") && !document.querySelector("#tab-my") && !document.querySelector("#tab-managers")));
+    await page.fill("#in-visits", "33");
+    const saves = callsOf("save_month").length, pings = callsOf("ping").length;
+    await page.click("#in-save");
+    await page.waitForFunction(() => !document.querySelector("#in-err").hidden);
+    const e1 = norm(await page.textContent("#in-err"));
+    check("old service: Save sends nothing and says so; the page asked again who answers", e1 === "The tool is being updated. Nothing was saved. Try again in a few minutes." && callsOf("save_month").length === saves && callsOf("ping").length === pings + 1, e1);
+    check("old service: what was typed stays in the form", (await page.inputValue("#in-visits")) === "33");
+    await page.evaluate(() => setLang("ru"));
+    await page.click("#in-save");
+    await page.waitForFunction(() => /Инструмент обновляется/.test(document.querySelector("#in-err").textContent));
+    check("old service RU: the sentence in Russian, still nothing sent", callsOf("save_month").length === saves);
+    await page.evaluate(() => setLang("en"));
+    mock.oldService = false;                       // the service is deployed while the page is open
+    await page.click("#in-save");
+    await page.waitForFunction(() => S.oldService === false && !!document.querySelector("#in-saved-note"));
+    check("new service answers: the same Save goes through, and the new tabs appear", callsOf("save_month").length === saves + 1 && mock.inputs[await page.evaluate(() => S.inMonth)].visits === 33 && !!(await page.$("#tab-my")));
+    check("old service: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 
@@ -1481,7 +1541,7 @@ async function shot(page, name, full) {
     check("figures: the month list holds only the months she worked", (await page.$$eval("#my-month option", (os) => os.map((o) => o.textContent).join())) === "October 2031,June 2031");
     check("figures: target reached, the bar full, 107% done", (await myText(page, "#my-togo")) === "Target reached" && (await page.getAttribute("#my-bar", "aria-valuenow")) === "100" && (await myText(page, "#my-done")) === "107% of the target done"
       && !(await page.$("#my-togo-usd")), await myText(page, "#my-done"));
-    check("figures: sold so far and target, in so'm with the dollars under", (await myText(page, "#my-sold")) === "Sold so far160 000 000 so'm$13 333" && (await myText(page, "#my-target")) === "Target150 000 000 so'm$12 500", (await myText(page, "#my-sold")) + " | " + (await myText(page, "#my-target")));
+    check("figures: sold so far and target, in so'm with the dollars under", (await myText(page, "#my-sold")) === "Sold so far160 000 000 so'm$13 333" && (await myText(page, "#my-target")) === "Personal target150 000 000 so'm$12 500", (await myText(page, "#my-sold")) + " | " + (await myText(page, "#my-target")));
     check("figures: the next commission step", (await myText(page, "#my-next")) === "27 500 000 so'm more reaches 125% of your target: the next commission step.", await myText(page, "#my-next"));
     check("figures: the store as a percentage only, and the days left", (await myText(page, "#my-store")) === "Store: 105% of target" && (await myText(page, "#my-days")) === "12 days left in the month", (await myText(page, "#my-store")) + " | " + (await myText(page, "#my-days")));
     check("figures: one row per programme, counted of the cap, with what it earned", JSON.stringify(await progRows(page))
@@ -1542,8 +1602,8 @@ async function shot(page, name, full) {
     await chooseLang(page, "ru");
     await myLoaded(page);
     check("russian: the tab, the figures and the lines", (await tabsOf(page)) === "Мои результаты*" && (await myText(page, ".my-hero .lbl")) === "Осталось продать" && (await myText(page, "#my-togo")) === "90 000 000 сум"
-      && (await myText(page, "#my-done")) === "Выполнено 64% цели" && (await myText(page, "#my-next")) === "Ещё 52 500 000 сум — и будет 85% цели: следующая ступень комиссии."
-      && (await myText(page, "#my-store")) === "Магазин: 70% от цели" && (await myText(page, "#my-days")) === "До конца месяца: 12 дней", [await myText(page, "#my-done"), await myText(page, "#my-next"), await myText(page, "#my-store"), await myText(page, "#my-days")].join(" | "));
+      && (await myText(page, "#my-done")) === "Выполнено 64% плана" && (await myText(page, "#my-next")) === "Ещё 52 500 000 сум — и будет 85% плана: следующая ступень комиссии."
+      && (await myText(page, "#my-store")) === "Магазин: 70% от плана" && (await myText(page, "#my-days")) === "До конца месяца: 12 дней", [await myText(page, "#my-done"), await myText(page, "#my-next"), await myText(page, "#my-store"), await myText(page, "#my-days")].join(" | "));
     check("russian: the programmes carry their Russian names; the month and the foot line too", (await progRows(page))[0] === "Чек из двух изделий 0 из 2|0 сум" && (await progRows(page))[4] === "Итого|220 000 сум"
       && (await myText(page, "#my-cap")) === "Максимум на человека: 1 100 000 сум" && (await page.$eval("#my-month", (s) => s.options[s.selectedIndex].textContent)) === "Октябрь 2031"
       && (await myText(page, "#my-foot")) === "Оценка по чекам. Итоговые цифры — после проверки месяца." && (await myText(page, "#my-refresh")) === "Обновить", (await myText(page, "#my-progs .my-prog")) + " | " + (await myText(page, "#my-total")));
@@ -1558,7 +1618,7 @@ async function shot(page, name, full) {
     mock.reset();
     ({ ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { pass: "bee", wait: async (p) => { mock.inputs["2031-10"].sellers[1].eligible = false; await p.reload(); await myLoaded(p); } }));
     check("not eligible: one line, and no programme rows, total or maximum", (await myText(page, "#my-noelig")) === "You are not in the motivation programmes this month." && !(await page.$("#my-progs")) && !(await page.$("#my-total")) && !(await page.$("#my-cap")));
-    check("no commission tick: no commission line; the rest is there", !(await page.$("#my-next")) && (await myText(page, "#my-name")) === "Zz Bee" && (await myText(page, "#my-target")) === "Target50 000 000 so'm$4 167" && !!(await page.$("#my-store")) && !!(await page.$("#my-foot")));
+    check("no commission tick: no commission line; the rest is there", !(await page.$("#my-next")) && (await myText(page, "#my-name")) === "Zz Bee" && (await myText(page, "#my-target")) === "Personal target50 000 000 so'm$4 167" && !!(await page.$("#my-store")) && !!(await page.$("#my-foot")));
     check("not eligible: nothing of Ann", !/Zz Ann|160 000 000|150 000 000/.test(await myText(page, "#app")));
     await ctx.close();
 
@@ -1605,7 +1665,7 @@ async function shot(page, name, full) {
     await myLoaded(page);
     check("view as: the request carries the person's id, never a name", callsOf("my").pop().as === mock.PEOPLE[0].person_id && !JSON.stringify(callsOf("my").pop()).includes("Zz Ann"), JSON.stringify(callsOf("my").pop()));
     check("view as: clearly marked as a preview, naming the person", (await myText(page, "#my-preview")) === "Preview This is what Zz Ann sees." && (await page.$eval(".my-as", (n) => n.classList.contains("on"))) && (await myText(page, "#my-name")) === "Zz Ann", await myText(page, "#my-preview"));
-    check("view as: the person's own figures", (await myText(page, "#my-target")) === "Target150 000 000 so'm$12 500" && (await progRows(page))[4] === "Total|220 000 so'm");
+    check("view as: the person's own figures", (await myText(page, "#my-target")) === "Personal target150 000 000 so'm$12 500" && (await progRows(page))[4] === "Total|220 000 so'm");
     check("view as: the column stays narrow on a desktop, nothing scrolls sideways", (await noHScroll(page)) && await page.evaluate(() => document.querySelector("#my-screen").getBoundingClientRect().width <= 560));
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "my-1280-viewas.png"), fullPage: true });
     // a month of that person with no target; then a person not eligible

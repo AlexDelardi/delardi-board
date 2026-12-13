@@ -18,6 +18,9 @@ Object.assign(RU, {
   "Remove": "Убрать",
   "Saved.": "Сохранено.",
   "Check the figures marked.": "Проверьте отмеченные значения.",
+  "{name} removed from the split.": "{name}: убрано из распределения.", "Row removed from the split.": "Строка убрана из распределения.",
+  "The split has changed since. Add the person again.": "Распределение с тех пор изменилось. Добавьте сотрудника заново.",
+  "The tool is being updated. Nothing was saved. Try again in a few minutes.": "Инструмент обновляется. Ничего не сохранено. Повторите через несколько минут.",
   "Last saved by {who}, {when}.": "Последнее сохранение: {who}, {when}.",
   "Nothing typed in for this month yet.": "За этот месяц пока ничего не введено.",
   "Saving…": "Сохраняю…", "No": "Нет",
@@ -286,6 +289,19 @@ function refreshSplit(skip) {
   if (btn) btn.disabled = f.busy || !!why;
   if (note) { note.textContent = why ? tr(why) : ""; note.hidden = !why; }
 }
+// Remove: the row goes at once, with no question (nothing is saved until Save), and the kit's undo bar puts it back in
+// its place for a few seconds. Undo is refused once the form is another one (a save, another month) or the person has
+// been chosen again in another row.
+function removeSplitRow(k) {
+  const f = S.form, sp = f.split, gone = sp.rows.splice(k, 1)[0], name = personName(gone);
+  renderAll();
+  kitUndo({ text: name ? tr("{name} removed from the split.", { name }) : tr("Row removed from the split."), lang: LANG, undo: () => {
+    if (S.form !== f || f.busy || (gone.person_id && sp.rows.some((r) => r.person_id === gone.person_id))) throw new Error(tr("The split has changed since. Add the person again."));
+    sp.rows.splice(Math.min(k, sp.rows.length), 0, gone);
+    renderAll();
+  } });
+}
+
 // "Add a person": while no share was set on purpose, the shares are spread equally over the rows; after that a new row starts empty.
 function addPerson() {
   const f = S.form;
@@ -346,7 +362,7 @@ function renderInputs(main) {
             refreshSplit(e.target); },
           onchange: () => refreshSplit() })),
         tick(r, "commission", "in-p-comm", "Commission applies"), tick(r, "eligible", "in-p-elig", "Eligible for programmes"),
-        el("td", { class: "r c-remove" }, el("button", { type: "button", class: "btn in-p-remove", "aria-label": tr("Remove") + (personName(r) ? ": " + personName(r) : ""), onclick: () => { sp.rows.splice(k, 1); renderAll(); }, text: tr("Remove") }))); }))));
+        el("td", { class: "r c-remove" }, el("button", { type: "button", class: "btn in-p-remove", "aria-label": tr("Remove") + (personName(r) ? ": " + personName(r) : ""), onclick: () => removeSplitRow(k), text: tr("Remove") }))); }))));
   // no more rows than people; the reason is given only when everyone is really chosen (an empty row speaks for itself)
   const full = people.length > 0 && sp.rows.length >= people.length, allIn = full && people.every((p) => sp.rows.some((r) => r.person_id === p.person_id));
   const form = el("form", { id: "inputs-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); saveInputs(); } },
@@ -449,6 +465,14 @@ async function saveInputs() {
   const f = S.form;
   if (!f || f.busy || S.locked || !S.canEdit) return;
   const fail = (msg) => { f.err = tr(msg); const e = $("#in-err"); e.textContent = f.err; e.hidden = false; };
+  // The page went live before the service: the old service does not know the split and would send the database an empty
+  // one. Ask once more who is answering (the deploy may have happened since the page was opened); if it is still the old
+  // service, nothing is sent.
+  if (S.oldService) {
+    await refreshRights();
+    if (S.form !== f || f.busy || S.locked || !S.canEdit) return;
+    if (S.oldService) { fail("The tool is being updated. Nothing was saved. Try again in a few minutes."); return; }
+  }
   // every figure is read the same way as in the other tools: spaces, dots and commas group; letters or a minus are refused
   let bad = false;
   const amount = (sel, raw) => { const r = readAmount(raw); markInvalid(typeof sel === "string" ? $(sel) : sel, r.invalid); if (r.invalid) bad = true; return r.value; };
@@ -503,6 +527,7 @@ async function saveInputs() {
     // the plan feeds the month, the year and the incentive: what is on those screens is asked for again
     S.yearDoc = null; S.brandDoc = null;
     S.form = null;
+    kitUndoClear();            // a row removed before this save is gone for good: the bar's chance ends with the form
     showSaved(month);          // in both branches below: the note is kept outside the form, which is rebuilt
     if (S.month === month) takeDoc(d); else { loadMonth(); renderAll(); return; }   // the month on the other screens carries plans in its trend
     renderAll();

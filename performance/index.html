@@ -660,6 +660,7 @@ function setLang(l) {
 const S = {
   token: null, name: null, expires_at: null,
   canEdit: false,
+  oldService: false,
   tabs: { view: false, my: false, managers: false },
   my: null,
   mgr: null,
@@ -784,6 +785,7 @@ const NO_MY = "This account does not have access to My performance.";
 const NO_MANAGERS = "This account does not have access to the managers' KPIs.";
 function takeRights(p) {
   const t = p.tabs || { view: true };
+  S.oldService = !p.tabs;
   S.canEdit = p.can_edit === true;
   S.tabs = { view: t.view === true, my: t.my === true, managers: t.managers === true };
   if (!S.tabs.managers) { mgrSeq++; S.mgr = null; }
@@ -3140,6 +3142,9 @@ Object.assign(RU, {
   "Remove": "Убрать",
   "Saved.": "Сохранено.",
   "Check the figures marked.": "Проверьте отмеченные значения.",
+  "{name} removed from the split.": "{name}: убрано из распределения.", "Row removed from the split.": "Строка убрана из распределения.",
+  "The split has changed since. Add the person again.": "Распределение с тех пор изменилось. Добавьте сотрудника заново.",
+  "The tool is being updated. Nothing was saved. Try again in a few minutes.": "Инструмент обновляется. Ничего не сохранено. Повторите через несколько минут.",
   "Last saved by {who}, {when}.": "Последнее сохранение: {who}, {when}.",
   "Nothing typed in for this month yet.": "За этот месяц пока ничего не введено.",
   "Saving…": "Сохраняю…", "No": "Нет",
@@ -3376,6 +3381,16 @@ function refreshSplit(skip) {
   if (btn) btn.disabled = f.busy || !!why;
   if (note) { note.textContent = why ? tr(why) : ""; note.hidden = !why; }
 }
+function removeSplitRow(k) {
+  const f = S.form, sp = f.split, gone = sp.rows.splice(k, 1)[0], name = personName(gone);
+  renderAll();
+  kitUndo({ text: name ? tr("{name} removed from the split.", { name }) : tr("Row removed from the split."), lang: LANG, undo: () => {
+    if (S.form !== f || f.busy || (gone.person_id && sp.rows.some((r) => r.person_id === gone.person_id))) throw new Error(tr("The split has changed since. Add the person again."));
+    sp.rows.splice(Math.min(k, sp.rows.length), 0, gone);
+    renderAll();
+  } });
+}
+
 function addPerson() {
   const f = S.form;
   f.split.rows.push({ person_id: "", name: "", share: "", target: "", commission: true, eligible: true });
@@ -3430,7 +3445,7 @@ function renderInputs(main) {
             refreshSplit(e.target); },
           onchange: () => refreshSplit() })),
         tick(r, "commission", "in-p-comm", "Commission applies"), tick(r, "eligible", "in-p-elig", "Eligible for programmes"),
-        el("td", { class: "r c-remove" }, el("button", { type: "button", class: "btn in-p-remove", "aria-label": tr("Remove") + (personName(r) ? ": " + personName(r) : ""), onclick: () => { sp.rows.splice(k, 1); renderAll(); }, text: tr("Remove") }))); }))));
+        el("td", { class: "r c-remove" }, el("button", { type: "button", class: "btn in-p-remove", "aria-label": tr("Remove") + (personName(r) ? ": " + personName(r) : ""), onclick: () => removeSplitRow(k), text: tr("Remove") }))); }))));
   const full = people.length > 0 && sp.rows.length >= people.length, allIn = full && people.every((p) => sp.rows.some((r) => r.person_id === p.person_id));
   const form = el("form", { id: "inputs-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); saveInputs(); } },
     el("p", { class: "small", id: "inputs-saved", text: d.inputs.updated_by ? tr("Last saved by {who}, {when}.", { who: d.inputs.updated_by, when: fmtDate(d.inputs.updated_at) + " " + fmtTime(d.inputs.updated_at) })
@@ -3526,6 +3541,11 @@ async function saveInputs() {
   const f = S.form;
   if (!f || f.busy || S.locked || !S.canEdit) return;
   const fail = (msg) => { f.err = tr(msg); const e = $("#in-err"); e.textContent = f.err; e.hidden = false; };
+  if (S.oldService) {
+    await refreshRights();
+    if (S.form !== f || f.busy || S.locked || !S.canEdit) return;
+    if (S.oldService) { fail("The tool is being updated. Nothing was saved. Try again in a few minutes."); return; }
+  }
   let bad = false;
   const amount = (sel, raw) => { const r = readAmount(raw); markInvalid(typeof sel === "string" ? $(sel) : sel, r.invalid); if (r.invalid) bad = true; return r.value; };
   const v = f.v;
@@ -3575,6 +3595,7 @@ async function saveInputs() {
     S.inDoc = { key: month, doc: d, err: null };
     S.yearDoc = null; S.brandDoc = null;
     S.form = null;
+    kitUndoClear();
     showSaved(month);
     if (S.month === month) takeDoc(d); else { loadMonth(); renderAll(); return; }
     renderAll();
@@ -3589,20 +3610,20 @@ Object.assign(RU, {
   "View as": "Смотреть как", "Myself": "Я",
   "Preview": "Предпросмотр", "This is what {name} sees.": "Так эту вкладку видит {name}.",
   "Refresh": "Обновить", "Refreshing…": "Обновляю…", "Loading…": "Загрузка…",
-  "To go": "Осталось продать", "Target reached": "Цель выполнена",
-  "Sold so far": "Продано", "Target": "Цель", "Done": "Выполнено",
-  "{p} of the target done": "Выполнено {p} цели",
-  "{v} more reaches {p} of your target: the next commission step.": "Ещё {v} — и будет {p} цели: следующая ступень комиссии.",
+  "To go": "Осталось продать", "Target reached": "План выполнен",
+  "Sold so far": "Продано", "Personal target": "Личный план", "Done": "Выполнено",
+  "{p} of the target done": "Выполнено {p} плана",
+  "{v} more reaches {p} of your target: the next commission step.": "Ещё {v} — и будет {p} плана: следующая ступень комиссии.",
   "You are on the top commission step.": "Вы на верхней ступени комиссии.",
-  "Store: {p} of target": "Магазин: {p} от цели",
+  "Store: {p} of target": "Магазин: {p} от плана",
   "{days} left in the month": "До конца месяца: {days}", "Last day of the month": "Последний день месяца", "This month has ended.": "Этот месяц закончился.",
   "Motivation programmes": "Программы мотивации",
   "{n} of {max}": "{n} из {max}",
   "Maximum per person: {v}": "Максимум на человека: {v}",
   "You are not in the motivation programmes this month.": "В этом месяце вы не участвуете в программах мотивации.",
   "{name} is not in the motivation programmes this month.": "В этом месяце {name} не участвует в программах мотивации.",
-  "No target is set for you this month.": "На этот месяц цель для вас не задана.",
-  "No target is set for {name} this month.": "На этот месяц цель не задана: {name}.",
+  "No target is set for you this month.": "На этот месяц план для вас не задан.",
+  "No target is set for {name} this month.": "На этот месяц план не задан: {name}.",
   "Choose a person under View as to see their tab.": "Выберите сотрудника в списке «Смотреть как», чтобы увидеть его вкладку.",
   "An estimate from the tickets. Final figures after the month is checked.": "Оценка по чекам. Итоговые цифры — после проверки месяца.",
   "This account does not have access to My performance.": "У этой учётной записи нет доступа к разделу «Мои результаты».",
@@ -3692,7 +3713,7 @@ function renderMy(main) {
     el("span", { class: "my-val" }, el("span", { class: "num", text: value }), sub ? el("span", { class: "small num", text: sub }) : null));
   sec.append(el("div", { class: "my-rows" },
     row("my-sold", "Sold so far", myMoney(d.sold_uzs), myUsd(d.sold_usd)),
-    row("my-target", "Target", myMoney(d.target_uzs), myUsd(d.target_usd))));
+    row("my-target", "Personal target", myMoney(d.target_uzs), myUsd(d.target_usd))));
 
   const lines = [];
   if (d.commission_applies && d.commission) {
@@ -3720,6 +3741,7 @@ function renderMy(main) {
 }
 
 Object.assign(RU, {
+  "Target": "Цель",
   "Managers": "Руководители",
   "This account does not have access to the managers' KPIs.": "У этой учётной записи нет доступа к KPI руководителей.",
   "Loading the cards…": "Загружаю карточки…",

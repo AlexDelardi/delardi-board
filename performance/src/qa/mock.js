@@ -11,6 +11,7 @@ const PASSCODES = { demo: { name: "Demo Director", perf: true, edit: true }, bos
   plain: { name: "Zz Plain", my: true } };
 const delay = {};
 let sessions, calls, failNext, inputs, marks, expired, people, mgrCards, mgrNextId, rules;
+let oldService = false;   // ping answers as the service from before the target split did: no `tabs`
 // The people who can be given a target (perf_sellers): person, sales-rep name, and the name the tickets carry.
 const PEOPLE = [{ person_id: "20000000-0000-4000-8000-00000000000a", name: "Zz Person Ann", label: "Zz Ann", seller: "Zz Ann" },
   { person_id: "20000000-0000-4000-8000-00000000000b", name: "Zz Person Bee", label: "Zz Bee", seller: "Zz Bee" },
@@ -73,7 +74,7 @@ function rulesDoc(s) {
       return { id: r.id, pattern: r.pattern, seller: r.seller, seller_name: p ? p.label : r.seller, on_list: !!p, added_by: r.added_by, added_at: r.added_at, tickets: ns[r.id] || 0, tickets_all: ns[r.id] || 0, paid_months: pm(ns[r.id]) }; }) };
 }
 function reset() {
-  sessions = new Map(); calls = []; failNext = null; marks = {}; expired = false; mgrStores = [{ store_id: 1, name: "Zz Boutique" }];
+  sessions = new Map(); calls = []; failNext = null; marks = {}; expired = false; oldService = false; mgrStores = [{ store_id: 1, name: "Zz Boutique" }];
   rules = { nextId: 10,
     basis: [{ id: 1, kind: "client", pattern: "DLD-9103", basis: "founder", note: null, added_by: null, added_at: null },
       { id: 2, kind: "note", pattern: "zzstaff", basis: "staff", note: "Zz staff price", added_by: "Demo Director", added_at: "2031-09-14T06:00:00Z" }],
@@ -331,6 +332,7 @@ function handle(body) {
     const s = session(body.token);
     if (action === "ping") {
       if (!s.perf && !s.my) fail(403, "This account does not have access to Performance.");
+      if (oldService) return [200, { ok: true, name: s.name, can_edit: s.perf && s.edit }];
       return [200, { ok: true, name: s.name, can_edit: s.perf && s.edit, tabs: { view: s.perf, edit: s.perf && s.edit, my: s.my, managers: s.perf && s.managers } }];
     }
     if (action === "my") return [200, myDoc(s, body)];
@@ -490,6 +492,8 @@ module.exports = { handle, signIn, reset, delay, get calls() { return calls; }, 
   get inputs() { return inputs; }, get marks() { return marks; }, get rules() { return rules; }, expire() { expired = true; }, seedLegacy, PEOPLE,
   // a person leaves the list of salespeople (switched off in Access, or their rep entry closed)
   dropPerson(id) { people = people.filter((p) => p.person_id !== id); },
+  // the service from before the target split answers (the page was merged before the service was deployed), or the new one again
+  set oldService(v) { oldService = !!v; },
   // the edit right taken away from everyone signed in, while a page is open
   revokeEdit() { for (const v of sessions.values()) v.edit = false; },
   // "My performance" taken away from everyone signed in, while a page is open

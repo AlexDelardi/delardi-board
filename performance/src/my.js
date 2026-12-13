@@ -12,20 +12,20 @@ Object.assign(RU, {
   "View as": "Смотреть как", "Myself": "Я",
   "Preview": "Предпросмотр", "This is what {name} sees.": "Так эту вкладку видит {name}.",
   "Refresh": "Обновить", "Refreshing…": "Обновляю…", "Loading…": "Загрузка…",
-  "To go": "Осталось продать", "Target reached": "Цель выполнена",
-  "Sold so far": "Продано", "Target": "Цель", "Done": "Выполнено",
-  "{p} of the target done": "Выполнено {p} цели",
-  "{v} more reaches {p} of your target: the next commission step.": "Ещё {v} — и будет {p} цели: следующая ступень комиссии.",
+  "To go": "Осталось продать", "Target reached": "План выполнен",
+  "Sold so far": "Продано", "Personal target": "Личный план", "Done": "Выполнено",
+  "{p} of the target done": "Выполнено {p} плана",
+  "{v} more reaches {p} of your target: the next commission step.": "Ещё {v} — и будет {p} плана: следующая ступень комиссии.",
   "You are on the top commission step.": "Вы на верхней ступени комиссии.",
-  "Store: {p} of target": "Магазин: {p} от цели",
+  "Store: {p} of target": "Магазин: {p} от плана",
   "{days} left in the month": "До конца месяца: {days}", "Last day of the month": "Последний день месяца", "This month has ended.": "Этот месяц закончился.",
   "Motivation programmes": "Программы мотивации",
   "{n} of {max}": "{n} из {max}",
   "Maximum per person: {v}": "Максимум на человека: {v}",
   "You are not in the motivation programmes this month.": "В этом месяце вы не участвуете в программах мотивации.",
   "{name} is not in the motivation programmes this month.": "В этом месяце {name} не участвует в программах мотивации.",
-  "No target is set for you this month.": "На этот месяц цель для вас не задана.",
-  "No target is set for {name} this month.": "На этот месяц цель не задана: {name}.",
+  "No target is set for you this month.": "На этот месяц план для вас не задан.",
+  "No target is set for {name} this month.": "На этот месяц план не задан: {name}.",
   "Choose a person under View as to see their tab.": "Выберите сотрудника в списке «Смотреть как», чтобы увидеть его вкладку.",
   "An estimate from the tickets. Final figures after the month is checked.": "Оценка по чекам. Итоговые цифры — после проверки месяца.",
   "This account does not have access to My performance.": "У этой учётной записи нет доступа к разделу «Мои результаты».",
@@ -123,7 +123,7 @@ function renderMy(main) {
     el("span", { class: "my-val" }, el("span", { class: "num", text: value }), sub ? el("span", { class: "small num", text: sub }) : null));
   sec.append(el("div", { class: "my-rows" },
     row("my-sold", "Sold so far", myMoney(d.sold_uzs), myUsd(d.sold_usd)),
-    row("my-target", "Target", myMoney(d.target_uzs), myUsd(d.target_usd))));
+    row("my-target", "Personal target", myMoney(d.target_uzs), myUsd(d.target_usd))));
 
   // the next commission step, the store and the days left: one plain line each
   const lines = [];

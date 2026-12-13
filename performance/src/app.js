@@ -92,6 +92,7 @@ function setLang(l) {
 const S = {
   token: null, name: null, expires_at: null,
   canEdit: false,                    // the right to save a month's targets and mark tickets (ping.can_edit); without it those controls are not drawn
+  oldService: false,                 // the service answering is the one from before the target split (its ping has no `tabs`)
   tabs: { view: false, my: false, managers: false },   // what the person may see (ping.tabs): every screen, "My performance", the Managers tab
   my: null,                          // my.js: the "My performance" document and what is chosen on it
   mgr: null,                         // managers.js: the month's scorecards and the card being edited
@@ -232,6 +233,9 @@ const NO_MANAGERS = "This account does not have access to the managers' KPIs.";
 // What ping says the person may do and see. A service that does not send `tabs` yet: every screen, as before.
 function takeRights(p) {
   const t = p.tabs || { view: true };
+  // The service from before the target split (no `tabs` in its answer) would pass on an empty list of people, which the
+  // database reads as "empty the split". While it is the one answering, Inputs does not save (inputs.js saveInputs).
+  S.oldService = !p.tabs;
   S.canEdit = p.can_edit === true;
   S.tabs = { view: t.view === true, my: t.my === true, managers: t.managers === true };
   if (!S.tabs.managers) { mgrSeq++; S.mgr = null; }         // the right is gone: nothing of the scorecards stays in memory

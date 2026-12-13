@@ -12,6 +12,7 @@
    kit's confirm lists what changes), and the unsaved-typing guard covers the form.
    ========================================================================= */
 Object.assign(RU, {
+  "Target": "Цель",
   "Managers": "Руководители",
   "This account does not have access to the managers' KPIs.": "У этой учётной записи нет доступа к KPI руководителей.",
   "Loading the cards…": "Загружаю карточки…",
