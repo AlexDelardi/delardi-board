@@ -238,19 +238,6 @@ function phoneActions(p) {
       "aria-label": tr("Write to {p} in WhatsApp", { p: shown }) }, ["WhatsApp"]),
   ]);
 }
-function phoneFact(data) {
-  const list = cardPhones(data).slice(0, 4);
-  if (!list.length) return fact(tr("Phone"), el("span", { class: "muted", text: tr("No number on file") }));
-  return el("div", { class: "fact wide phones" }, [el("dt", { text: tr("Phone") }), el("dd", {}, list.map(({ p, src }, i) =>
-    el("div", { class: "ph-row" + (i ? " more" : ""), "data-phone": p.digits }, [
-      el("div", { class: "ph-line" }, [
-        p.callable ? el("a", { class: "ph-num", href: "tel:" + p.e164, text: phoneShown(p) }) : el("span", { class: "ph-num", text: phoneShown(p) }),
-        el("span", { class: "ph-src", text: src.map((s) => tr(PHONE_SRC[s] || s)).join(" · ") }),
-      ]),
-      p.callable ? null : el("span", { class: "fsub", text: tr("Check this number: it looks like several run together.") }),
-      phoneActions(p),
-    ])))]);
-}
 // The clean-up table: each source's number in its own column.
 function phoneCells(c) {
   const col = colibriPhones(c).map(fmtPhone).filter(Boolean);
@@ -315,11 +302,6 @@ function removeDateAsk(d) {
 function contactLine(x) {
   return tr("{d} · {how} · {by}", { d: fmtDate(x.contacted_on), how: channelLabel(x.channel), by: who(x.by) || "—" });
 }
-function contactGlanceFact(data) {
-  const x = cardContacts(data)[0];
-  if (!x) return fact(tr("Last contact"), el("span", { class: "muted", text: tr("none logged yet") }));
-  return fact(tr("Last contact"), fmtDate(x.contacted_on), channelLabel(x.channel) + " · " + (who(x.by) || "—"));
-}
 function startLogContact() {
   const today = isoToDmy(todayIso());
   startEdit({ kind: "logcontact", text: today, textWas: today, on: todayIso(), channel: "", by: "me", note: "" });
@@ -329,34 +311,6 @@ function logContactFromFoot() {
   startLogContact();
   const f = $("#drawer .contact-log .editor");
   if (f && f.scrollIntoView) f.scrollIntoView({ block: "nearest" });
-}
-function sectionContactLog(data) {
-  const c = data.client, list = cardContacts(data);
-  const e = S.edit && S.edit.kind === "logcontact" ? S.edit : null;
-  const kids = [el("h3", {}, [tr("Contact log"),
-    list.length ? el("span", { class: "aside", text: pl(list.length, "contact") }) : null,
-    editable(c) && !e ? el("button", { class: "btn sm subtle aside-btn", type: "button", "data-act": "log-contact", disabled: S.busy ? true : null,
-      onclick: startLogContact, text: tr("Log a contact") }) : null])];
-  if (e && !sheetMode()) kids.push(contactLogForm(c, e));
-  if (!list.length) {
-    kids.push(el("p", { class: "muted", text: tr("No contact logged yet.") }));
-    return el("section", { class: "drawer-section contact-log" }, kids);
-  }
-  const shown = S.ctAll ? list : list.slice(0, 3);
-  kids.push(el("ul", { class: "clog" }, shown.map((x) => {
-    return el("li", { "data-contact": String(x.id) }, [
-      el("div", { class: "cl1" }, [el("b", { text: fmtDate(x.contacted_on) }), " · " + channelLabel(x.channel) + " · " + (who(x.by) || "—")]),
-      !blank(x.note) ? el("div", { class: "cnote", text: x.note }) : null,
-      x.logged_by && x.logged_by !== x.by ? el("div", { class: "cmeta muted", text: tr("logged by {by}", { by: who(x.logged_by) }) }) : null,
-      x.can_remove && editable(c) ? el("div", { class: "actions" }, [el("button", { class: "btn sm subtle", type: "button", "data-act": "ct-remove", disabled: S.busy ? true : null,
-        onclick: () => removeContactAsk(x), text: tr("Remove") })]) : null,
-    ]);
-  })));
-  if (list.length > 3) {
-    kids.push(el("button", { type: "button", class: "linkish show-all", onclick: () => { S.ctAll = !S.ctAll; renderDrawer(); },
-      text: S.ctAll ? tr("Show fewer") : tr("Show all {n}", { n: list.length }) }));
-  }
-  return el("section", { class: "drawer-section contact-log" }, kids);
 }
 function contactByOptions() {
   const mine = S.ref && S.ref.my_rep;
@@ -425,32 +379,6 @@ function daysUntil(d) {
 function soonText(n) {
   return n === 0 ? tr("today") : n === 1 ? tr("tomorrow") : n !== null && n <= 60 ? tr("in {n} days", { n }) : "";
 }
-// The glance: sizes if any, and an important date in the next 30 days.
-function personalGlanceFacts(data) {
-  const p = personalOf(data), out = [];
-  const sizes = [];
-  if ((p.ring_sizes || []).length) sizes.push(tr("Ring size") + " " + p.ring_sizes.map(numText).join(" · "));
-  if (p.wrist_cm != null) sizes.push(tr("Wrist") + " " + tr("{n} cm", { n: numText(p.wrist_cm) }));
-  if (p.necklace_cm != null) sizes.push(tr("Necklace") + " " + tr("{n} cm", { n: numText(p.necklace_cm) }));
-  if (sizes.length) out.push(fact(tr("Sizes"), sizes.join(", ")));
-  const soon = datesOf(data).map((d) => ({ d, n: daysUntil(d) })).filter((x) => x.n !== null && x.n <= 30).sort((a, b) => a.n - b.n)[0];
-  if (soon) out.push(fact(tr("Coming up"), el("span", {}, [dateWhat(soon.d) + " ", el("b", { class: "soon", text: "· " + soonText(soon.n) })])));
-  return out;
-}
-function metaBy(by, at) {
-  return by ? el("p", { class: "pg-meta muted", text: tr("{by}, {d}", { by: who(by), d: fmtDate(at) }) }) : null;
-}
-function pgroup(key, title, c, body, btnLabel, onEdit) {
-  const e = S.edit;
-  const editing = e && ((e.kind === "personal" && e.group === key) || (e.kind === "impdate" && key === "dates"));
-  return el("div", { class: "pgroup", "data-group": key }, [
-    el("div", { class: "pg-head" }, [el("h4", { text: title }),
-      editable(c) && !editing ? el("button", { class: "btn sm subtle", type: "button", "data-act": "edit-" + key, disabled: S.busy ? true : null,
-        onclick: onEdit, text: btnLabel }) : null]),
-    ...(editing && !sheetMode() ? [personalFormFor(c)] : []),
-    ...(editing && !sheetMode() && key !== "dates" ? [] : body),
-  ]);
-}
 function startPersonal(group, data) {
   const p = personalOf(data);
   if (group === "sizes") startEdit({ kind: "personal", group, rings: (p.ring_sizes || []).map(Number), other: "", wrist: p.wrist_cm != null ? numText(p.wrist_cm) : "",
@@ -459,44 +387,6 @@ function startPersonal(group, data) {
     fav: p.fav_brands || "", dislikes: p.dislikes || "", note: p.prefs_note || "" });
   else if (group === "address") startEdit({ kind: "personal", group, text: p.address || "" });
   else startEdit({ kind: "personal", group, text: p.about || "" });
-}
-function sectionPersonal(data) {
-  const c = data.client, p = personalOf(data);
-  const empty = () => [el("p", { class: "muted", text: tr("Not recorded yet.") })];
-  const kvs = (rows) => { const r = rows.filter((x) => x); return r.length ? [el("dl", { class: "kv" }, r)] : empty(); };
-  const sizes = kvs([
-    (p.ring_sizes || []).length ? kv(tr("Ring size"), p.ring_sizes.map(numText).join(" · ")) : null,
-    p.wrist_cm != null ? kv(tr("Wrist"), tr("{n} cm", { n: numText(p.wrist_cm) })) : null,
-    p.necklace_cm != null ? kv(tr("Necklace"), tr("{n} cm", { n: numText(p.necklace_cm) })) : null,
-    !blank(p.sizes_note) ? kv(tr("Note"), p.sizes_note) : null,
-  ]).concat([metaBy(p.sizes_by, p.sizes_at)]);
-  const suggestion = blank(p.fav_brands) && !blank(c.brand_preference_raw) ? kv(tr("From the questionnaire"), c.brand_preference_raw) : null;
-  const prefs = kvs([
-    (p.metals || []).length ? kv(tr("Metal"), pickLabels(METALS, p.metals).join(", ")) : null,
-    (p.stones || []).length ? kv(tr("Stones"), pickLabels(STONES, p.stones).join(", ")) : null,
-    (p.styles || []).length ? kv(tr("Style"), pickLabels(STYLES, p.styles).join(", ")) : null,
-    !blank(p.fav_brands) ? kv(tr("Favourite brands and collections"), p.fav_brands) : suggestion,
-    !blank(p.dislikes) ? kv(tr("Dislikes"), p.dislikes) : null,
-    !blank(p.prefs_note) ? kv(tr("Note"), p.prefs_note) : null,
-  ]).concat([metaBy(p.prefs_by, p.prefs_at)]);
-  const dl = datesOf(data);
-  const dates = dl.length ? [el("ul", { class: "pdates" }, dl.map((d) => {
-    const n = daysUntil(d), soon = n !== null && n <= 60 ? soonText(n) : "";
-    return el("li", { "data-date": String(d.id) }, [
-      el("div", { class: "pd1" }, [el("b", { text: dateWhat(d) }), " · " + dateText(d), soon ? el("span", { class: "soon", text: " · " + soon }) : null]),
-      editable(c) ? el("button", { class: "btn sm subtle icon-btn dt-x", type: "button", "data-act": "dt-remove", "aria-label": tr("Remove") + ": " + dateWhat(d),
-        title: tr("Remove"), disabled: S.busy ? true : null, onclick: () => removeDateAsk(d), text: "×" }) : null,
-    ]);
-  }))] : [el("p", { class: "muted", text: tr("No dates yet.") })];
-  const text = (v, by, at) => (blank(v) ? empty() : [el("p", { class: "ptext", text: v })]).concat([metaBy(by, at)]);
-  return el("section", { class: "drawer-section personal" }, [
-    el("h3", { text: tr("Personal data") }),
-    pgroup("sizes", tr("Sizes"), c, sizes, tr("Edit"), () => startPersonal("sizes", data)),
-    pgroup("prefs", tr("Preferences"), c, prefs, tr("Edit"), () => startPersonal("prefs", data)),
-    pgroup("dates", tr("Important dates"), c, dates, tr("Add a date"), () => startEdit({ kind: "impdate", dkind: "", label: "", text: "" })),
-    pgroup("address", tr("Address"), c, text(p.address, p.address_by, p.address_at), tr("Edit"), () => startPersonal("address", data)),
-    pgroup("about", tr("About the client"), c, text(p.about, p.about_by, p.about_at), tr("Edit"), () => startPersonal("about", data)),
-  ]);
 }
 function personalFormFor(c) {
   const e = S.edit;

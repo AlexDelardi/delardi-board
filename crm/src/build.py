@@ -16,7 +16,7 @@ js = (HERE / 'app.js').read_text(encoding='utf-8')
 # the tool list (ui/registry.json), inlined after hub.js
 sys.path.insert(0, str(HERE.parent.parent / 'ui'))
 from inline_registry import registry_js
-MODULES = ['insights.js', 'cockpit.js', 'refresh-words.js', 'floor.js', 'mobile.js', 'telegram.js', 'personal.js', 'listx.js', 'addclient.js', 'xlsx.js', 'export.js']
+MODULES = ['insights.js', 'cockpit.js', 'refresh-words.js', 'floor.js', 'mobile.js', 'telegram.js', 'personal.js', 'overview.js', 'listx.js', 'addclient.js', 'xlsx.js', 'export.js']
 ins = '\n'.join((HERE / m).read_text(encoding='utf-8') for m in MODULES)
 # the kit's sign-in, tool list, top bar, menu and dialog (ui/), as in every other tool: hub.js, registry,
 # dialog.js, confirm.js, undo.js, unsaved.js (the confirm, the undo bar, unsaved typing), shell.js

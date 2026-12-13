@@ -83,16 +83,53 @@ for (let k = 0; k < 32; k++) {
   SPEND.push(Math.round(26000000 / (1 + k * 0.12)));
 }
 const DB = NAMES.map((_, i) => build(i));
-const find = (id) => DB.find((c) => c.client_id === id);
+// Two more invented records for the client's page alone (redesign, Dec 2026): they are served by `client` and the
+// card's own actions, never by a list, so the list's counts stay what the checks expect. RICH_ID has purchases across
+// four brands, notes, contacts, a Telegram summary and personal data in full; BARE_ID is a prospect with a phone only.
+const RICH_ID = "DLD-0901", BARE_ID = "DLD-0902";
+const DEMO = (() => {
+  const rich = build(0);
+  Object.assign(rich, { client_id: RICH_ID, record_state: "confirmed", name_colibri: "Zz-Ахмедова Лейла Тимуровна", name_marketing: "Zz-Ахмедова Лейла",
+    name_confirmed: "Zz-Ахмедова Лейла Тимуровна", name_telegram: "Zz Leyla", name_flag: "client", phone_colibri: "+998901239901", phone_marketing: "+998901239901",
+    phone_confirmed: "+998901239901", phone_telegram: "+998931239902", phone_flag: "client", dob_colibri: "1984-12-27", dob_marketing: "1984-12-27",
+    dob_confirmed: "1984-12-27", dob_flag: "client", gender_confirmed: "F", gender_flag: "client", in_telegram: true, brand_preference_raw: "Messika, Bulgari",
+    first_purchase_at: "2022-05-14", last_purchase_at: "2026-11-21", purchase_occasions: 7, items_bought: 9, lifetime_spend_uzs: 486500000,
+    abc_class: "A", rfm_segment: "Champion", lifecycle_status: "Active", advisors_seen: 2, client_owner: REP_A, historic_owner: REP_A, assigned_owner: REP_A,
+    contact_note: "Prefers Telegram; calls only after 18:00.", referred_by: "DLD-0004", reviewed_by: REP_A, reviewed_at: "2026-10-02T11:20:00Z" });
+  const bare = build(1);
+  Object.assign(bare, { client_id: BARE_ID, record_type: "prospect", record_state: "open", in_colibri: false, in_marketing: true, in_telegram: false,
+    name_colibri: null, name_marketing: "Zz-Сафарова Нилуфар", name_confirmed: null, name_telegram: null, name_flag: "none",
+    phone_colibri: null, phone_marketing: "+998901239903", phone_confirmed: null, phone_telegram: null, phone_flag: "none",
+    gender_colibri: null, gender_marketing: null, gender_confirmed: null, gender_flag: "none", dob_colibri: null, dob_marketing: null, dob_confirmed: null, dob_flag: "none",
+    patronymic: null, channel_raw: null, purchase_for_raw: null, awareness_source_raw: null, online_interest_raw: null, brand_preference_raw: null,
+    form_submitted_at: null, first_purchase_at: null, last_purchase_at: null, purchase_occasions: 0, items_bought: 0, lifetime_spend_uzs: 0,
+    abc_class: null, rfm_segment: null, lifecycle_status: null, advisors_seen: 0, client_owner: REP_B, historic_owner: null, assigned_owner: REP_B,
+    assignment_reason: "manual", added_by_hand: true, how_met: null, created_at: "2026-12-08T10:00:00Z" });
+  for (const c of [rich, bare]) { c.phone_in_colibri = !!c.phone_colibri; c.phone_in_marketing = !!c.phone_marketing; c.phone_in_telegram = !!c.phone_telegram; }
+  return { [RICH_ID]: rich, [BARE_ID]: bare };
+})();
+const find = (id) => DB.find((c) => c.client_id === id) || DEMO[id];
 
 // contacts, personal data and important dates for the cards we photograph
 const CONTACTS = [
+  { id: 11, client_id: "DLD-0901", contacted_on: "2026-12-09", by: REP_A, channel: "telegram", note: "Sent the photos of the new Move pieces; she will come on Saturday with her sister.", logged_by: REP_A, can_remove: false },
+  { id: 12, client_id: "DLD-0901", contacted_on: "2026-11-21", by: REP_A, channel: "visit", note: "Bought the bracelet. Tried the matching ring, size 16.5.", logged_by: REP_A, can_remove: false },
+  { id: 13, client_id: "DLD-0901", contacted_on: "2026-10-18", by: REP_B, channel: "call", note: "Invited to the private evening on 2 November.", logged_by: REP_A, can_remove: false },
+  { id: 14, client_id: "DLD-0901", contacted_on: "2026-08-30", by: REP_A, channel: "whatsapp", note: null, logged_by: REP_A, can_remove: false },
+  { id: 15, client_id: "DLD-0901", contacted_on: "2026-06-12", by: REP_B, channel: "visit", note: "Watch service collected.", logged_by: REP_B, can_remove: false },
   { id: 1, client_id: "DLD-0001", contacted_on: "2026-09-29", by: REP_A, channel: "call", note: "Invited to the Messika evening on 10 October — will confirm this week.", logged_by: REP_A, can_remove: false },
   { id: 2, client_id: "DLD-0001", contacted_on: "2026-08-14", by: REP_B, channel: "visit", note: "Tried the Move Uno bracelet, left her ring size.", logged_by: REP_B, can_remove: false },
   { id: 3, client_id: "DLD-0001", contacted_on: "2026-06-02", by: REP_A, channel: "telegram", note: null, logged_by: REP_A, can_remove: false },
   { id: 4, client_id: "DLD-0003", contacted_on: "2026-09-18", by: REP_B, channel: "whatsapp", note: "Asked about a watch for his wife's anniversary.", logged_by: REP_B, can_remove: false },
 ];
 const PERSONAL = {
+  "DLD-0901": { ring_sizes: [16.5, 17], wrist_cm: 16, necklace_cm: 45, sizes_note: "Wears rings on the index finger",
+    sizes_by: REP_A, sizes_at: "2026-10-20T09:00:00Z", metals: ["white_gold", "rose_gold"], stones: ["diamonds"], styles: ["classic"],
+    fav_brands: "Messika Move, Bulgari Serpenti", dislikes: "Nothing too large", prefs_note: null,
+    prefs_by: REP_A, prefs_at: "2026-10-20T09:00:00Z", address: "Tashkent, Zz street 12, flat 30",
+    address_by: REP_B, address_at: "2026-09-15T12:00:00Z",
+    about: "Comes with her sister. Prefers an appointment after 18:00. Collects bracelets.",
+    about_by: REP_A, about_at: "2026-10-20T09:05:00Z" },
   "DLD-0001": { ring_sizes: [16.5, 17], wrist_cm: 16, necklace_cm: 45, sizes_note: "Wears rings on the index finger",
     sizes_by: REP_A, sizes_at: "2026-09-20T09:00:00Z", metals: ["white_gold", "rose_gold"], stones: ["diamonds"], styles: ["classic"],
     fav_brands: "Messika Move, Bulgari Serpenti", dislikes: "Nothing too large", prefs_note: "Buys for herself, usually before a trip",
@@ -102,12 +139,25 @@ const PERSONAL = {
     about_by: REP_A, about_at: "2026-09-20T09:05:00Z" },
 };
 const DATES = [
+  { id: 11, client_id: "DLD-0901", kind: "anniversary", label: null, month: 12, day: 30, year: 2012, added_by: REP_A },
+  { id: 12, client_id: "DLD-0901", kind: "child_birthday", label: "daughter Zz Laylo", month: 3, day: 3, year: 2016, added_by: REP_A },
   { id: 1, client_id: "DLD-0001", kind: "anniversary", label: null, month: 10, day: 11, year: 2014, added_by: REP_A },
   { id: 2, client_id: "DLD-0001", kind: "child_birthday", label: "daughter Laylo", month: 12, day: 3, year: 2016, added_by: REP_A },
 ];
 // Telegram chats suggested for a record (none unless a test puts one here: mock.SUGGESTED).
 const SUGGESTED = Object.create(null);
 const EVENTS = Object.assign(Object.create(null), {
+  "DLD-0901": [
+    { id: 31, client_id: "DLD-0901", at: "2026-12-11T12:30:00Z", actor: REP_A, action: "note", field: null, old_value: null, new_value: null, note: "Looking for a gift for her sister before the New Year: earrings, white gold, up to 40 m." },
+    { id: 30, client_id: "DLD-0901", at: "2026-12-09T15:10:00Z", actor: REP_A, action: "contact_logged", field: null, old_value: null, new_value: "telegram", note: "2026-12-09" },
+    { id: 29, client_id: "DLD-0901", at: "2026-11-21T16:40:00Z", actor: REP_A, action: "contact_logged", field: null, old_value: null, new_value: "visit", note: "2026-11-21" },
+    { id: 28, client_id: "DLD-0901", at: "2026-11-02T19:05:00Z", actor: REP_B, action: "note", field: null, old_value: null, new_value: null, note: "Came to the private evening, liked the Serpenti necklace. Not ready to decide yet." },
+    { id: 27, client_id: "DLD-0901", at: "2026-10-20T09:05:00Z", actor: REP_A, action: "personal_set", field: "about", old_value: null, new_value: null, note: "about" },
+    { id: 26, client_id: "DLD-0901", at: "2026-10-20T09:00:00Z", actor: REP_A, action: "personal_set", field: "sizes", old_value: null, new_value: null, note: "ring_sizes,wrist_cm" },
+    { id: 25, client_id: "DLD-0901", at: "2026-10-18T10:15:00Z", actor: REP_A, action: "contact_logged", field: null, old_value: null, new_value: "call", note: "2026-10-18" },
+    { id: 24, client_id: "DLD-0901", at: "2026-09-05T11:00:00Z", actor: REP_A, action: "note", field: null, old_value: null, new_value: null, note: "Asked to be told when the rose gold Move ring arrives." },
+    { id: 23, client_id: "DLD-0901", at: "2026-10-02T11:20:00Z", actor: REP_A, action: "field_resolved", field: "name", old_value: null, new_value: "Zz-Ахмедова Лейла Тимуровна", note: "client:colibri" },
+  ],
   "DLD-0001": [
     { id: 9, client_id: "DLD-0001", at: "2026-09-29T15:10:00Z", actor: REP_A, action: "contact_logged", field: null, old_value: null, new_value: "call", note: "2026-09-29" },
     { id: 8, client_id: "DLD-0001", at: "2026-09-20T09:05:00Z", actor: REP_A, action: "personal_set", field: "about", old_value: null, new_value: null, note: "about" },
@@ -121,7 +171,34 @@ const EVENTS = Object.assign(Object.create(null), {
 // Invented: the bracelet was sold through ticket ZZ-T-101; the watch is stored as "Zz Old Label" but the Catalogue
 // says Bulgari; the 2023 earrings have no ticket.
 const TICKET_1 = "0e0e0e0e-1111-4222-8333-444455556666";
+const THUMB = (m, v) => "https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/" + m + "/" + v + "/1-400.webp";
+const RICH_LINES = [
+  ["2026-11-21", "Messika", "Bracelet", "Браслет MOVE UNO PAVE", 61400000, 0.05, REP_A, "Q0006", "Q0006-WG", "Aurelle Rivière bracelet, white gold", "Браслет Aurelle Rivière, белое золото"],
+  ["2026-08-30", "Bulgari", "Necklace", "Колье SERPENTI VIPER", 112000000, 0, REP_A, "Q0011", "Q0011-RG", "Zz Serpentine necklace, rose gold", "Колье Zz Serpentine, розовое золото"],
+  ["2026-03-07", "Messika", "Ring", "Кольцо MOVE ROMANE", 38900000, 0.07, REP_B, "Q0007", "Q0007-RG", "Aurelle Rivière ring, rose gold", "Кольцо Aurelle Rivière, розовое золото"],
+  ["2025-12-19", "Hublot", "Watch", "Часы CLASSIC FUSION 33", 96500000, 0.03, REP_A, null, null, null, null],
+  ["2025-12-19", "Messika", "Earrings", "Серьги MOVE CLASSIQUE", 29640000, 0.05, REP_A, "Q0008", "Q0008-WG", "Aurelle Rivière earrings, white gold", "Серьги Aurelle Rivière, белое золото"],
+  ["2025-03-21", "Bulgari", "Watch", "Часы SERPENTI TUBOGAS", 87500000, 0, REP_B, "Q0010", null, null, null],
+  ["2024-06-02", "Zz Atelier", "Pendant", "Подвеска ZZ PETITE", 14800000, 0.1, REP_B, null, null, null, null],
+  ["2023-12-14", "Messika", "Ring", "Кольцо MY TWIN", 27300000, 0, REP_A, null, null, null, null],
+  ["2022-05-14", "Zz Atelier", "Bracelet", "Браслет ZZ CORDE", 18460000, 0, REP_B, null, null, null, null],
+].map(([sold_at, brand, category, item, gross, disc, advisor, m, v, en, ru], k, all) => ({ id: 900 + all.length - k, client_id: RICH_ID, sold_at, brand, category, item, qty: 1,
+  gross_uzs: gross, discount_pct: disc, net_uzs: Math.round(gross * (1 - disc)), advisor, article: m ? m.replace("Q", "Q-") : null, cat_model_id: m, cat_variant_id: v,
+  cat_name_en: en, cat_name_ru: ru, cat_thumb_url: v ? THUMB(m, v) : null, brand_stored: brand, ticket_line_id: null, ticket_id: null, ticket_no: null }));
+DEMO[RICH_ID].lifetime_spend_uzs = RICH_LINES.reduce((a, l) => a + l.net_uzs, 0);
+const CHATS = {
+  [RICH_ID]: [{ ref: "zz-chat-901", display_name: "Zz Leyla", link_status: "phone", decided_by: null, decided_at: null, as_of: "2026-12-01", segment: "VIP buyer",
+    language: "Russian", first_contact: "2023-02-11", last_client_message: "2026-12-09", last_contact: "2026-12-09", messages_from_client: 148, messages_from_boutique: 173,
+    inquiries: 12, replies_over_24h: 1, never_answered: 0, broadcasts_received: 9, interest_brands: ["Messika", "Bulgari"], max_discount_pct: 7, flags: [],
+    phone: "+998931239902", last_client_excerpt: "Спасибо, в субботу приедем с сестрой, посмотрим серьги.", purchase_signal: true }],
+};
+const MISSED = {
+  [RICH_ID]: [{ id: 901, status: "open", asked_at: "2026-09-05", kind: "awaiting", brand: "Messika", late: false, answered: true, first_reply_minutes: 14,
+    excerpt: "А кольцо Move в розовом золоте когда будет?", status_by: null, status_at: null }],
+};
 const transactions = (id) => {
+  if (id === RICH_ID) return RICH_LINES;
+  if (id === BARE_ID) return [];
   const i = DB.findIndex((c) => c.client_id === id);
   const base = [
     { id: 3, client_id: id, sold_at: "2026-07-09", brand: "Messika", category: "Bracelet", item: "Браслет MOVE UNO из белого золота с бриллиантами", qty: 1, gross_uzs: 59250000, discount_pct: 0.07, net_uzs: 55103000, advisor: REP_A, article: "Q-0006-WG", cat_model_id: "Q0006", cat_variant_id: "Q0006-WG", cat_name_ru: "Браслет Aurelle Rivière, белое золото", cat_name_en: "Aurelle Rivière bracelet, white gold", cat_thumb_url: "https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/Q0006/Q0006-WG/1-400.webp",
@@ -176,7 +253,7 @@ function card(id) {
     contacts: CONTACTS.filter((x) => x.client_id === id).sort((a, b) => (a.contacted_on < b.contacted_on ? 1 : -1)),
     personal: PERSONAL[id] || null,
     important_dates: DATES.filter((d) => d.client_id === id),
-    telegram: { chats: [], suggested: SUGGESTED[id] || [], missed: [] },
+    telegram: { chats: CHATS[id] || [], suggested: SUGGESTED[id] || [], missed: MISSED[id] || [] },
     events: EVENTS[id] || [],
     field_meta: (EVENTS[id] || []).filter((e) => e.action === "field_resolved")
       .reduce((a, e) => { a[e.field] = { by: e.actor, at: e.at, basis: "client", source: "colibri" }; return a; }, {}),
@@ -470,6 +547,20 @@ function handle(body) {
     if (a === "telegram_link") { const l = SUGGESTED[body.id] || []; SUGGESTED[body.id] = l.filter((x) => x.ref !== body.chat); }
     return [200, card(body.id)];
   }
+  // the page's own writes, enough for the redesign's checks: a note, a logged contact, a personal group
+  if (a === "add_note" || a === "contact_add" || a === "personal_set") {
+    if (!editor) return [403, { error: "Your account can view client records but not change them." }];
+    if (a === "add_note") (EVENTS[body.id] ??= []).unshift({ id: 5000 + Math.floor(Math.random() * 1e6), client_id: body.id, at: new Date().toISOString(), actor, action: "note", field: null, old_value: null, new_value: null, note: body.note });
+    if (a === "contact_add") CONTACTS.push({ id: 5000 + CONTACTS.length, client_id: body.id, contacted_on: body.on, by: actor, channel: body.channel, note: body.note || null, logged_by: actor, can_remove: true });
+    if (a === "personal_set") {
+      const v = body.values || {}, g = body.group, p = (PERSONAL[body.id] ??= {});
+      if (g === "sizes") Object.assign(p, { ring_sizes: v.ring_sizes || [], wrist_cm: v.wrist_cm ?? null, necklace_cm: v.necklace_cm ?? null, sizes_note: v.note || null });
+      else if (g === "prefs") Object.assign(p, { metals: v.metals || [], stones: v.stones || [], styles: v.styles || [], fav_brands: v.fav_brands || null, dislikes: v.dislikes || null, prefs_note: v.note || null });
+      else p[g] = v[g] || null;
+      p[g + "_by"] = actor; p[g + "_at"] = new Date().toISOString();
+    }
+    return [200, card(body.id)];
+  }
   return [400, { error: "Unknown action: " + a }];
 }
-module.exports = { handle, signIn, CONTACTS, DATES, SUGGESTED };
+module.exports = { handle, signIn, CONTACTS, DATES, SUGGESTED, RICH_ID, BARE_ID };

@@ -201,29 +201,6 @@ function replyTime(min) {
 const tgName = (ch) => blank(ch.display_name) || ch.display_name === "(no name)" ? tr("Unnamed chat") : ch.display_name;
 
 /* ------------------------------------------------------ card: at a glance */
-// Facts for the glance: in Telegram, when they last wrote, open missed requests.
-function tgGlanceFacts(data) {
-  const out = [];
-  const ch = tgChat(data);
-  if (ch) {
-    const last = ch.last_client_message || ch.last_contact;
-    out.push(fact(tr("Telegram"), "✓ " + (last ? tr("Client last wrote {d}", { d: fmtDate(last) }) : tr("In Telegram")),
-      ch.last_contact ? tr("chat last active {d}", { d: fmtDate(ch.last_contact) }) : null));
-  }
-  const open = openMissed(data);
-  if (open.length) {
-    out.push(el("div", { class: "fact" }, [el("dt", { text: tr("Missed requests") }), el("dd", {}, [
-      el("span", { text: tr("{n} open", { n: open.length }) + " " }),
-      el("button", { type: "button", class: "linkish", onclick: () => setCardTab("purchases"), text: tr("Show") })])]));
-  }
-  return out;
-}
-function tgGlanceNote(data) {
-  if (!isTgLead(data)) return null;
-  const ch = tgChat(data);
-  return el("p", { class: "muted glance-note", text: tr("A lead from the boutique's Telegram: in neither Colibri nor the questionnaire yet.") +
-    (ch && ch.purchase_signal ? " " + tr("The chat suggests they have bought before, but no purchase matches in Colibri.") : "") });
-}
 
 /* ---------------------------------------------------- card: overview block */
 function sectionTelegram(data) {

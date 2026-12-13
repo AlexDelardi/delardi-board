@@ -688,27 +688,6 @@ table.clients tbody tr.sel { background: var(--surface-2); box-shadow: inset 3px
 .card-tab .badge.todo { background: color-mix(in srgb, var(--warning) 18%, var(--surface)); border-color: color-mix(in srgb, var(--warning) 55%, transparent); color: var(--ink); }
 .drawer-foot { display: flex; justify-content: flex-end; }
 .drawer-foot .add-note span { font-size: 18px; line-height: 1; margin-right: 2px; }
-.glance .dnc-banner { margin-bottom: 12px; }
-dl.glance-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 18px; margin: 0; }
-dl.glance-facts .fact { min-width: 0; }
-dl.glance-facts .fact.wide { grid-column: 1 / -1; }
-dl.glance-facts dt { font-size: 12px; color: var(--muted); }
-dl.glance-facts dd { margin: 2px 0 0; font-size: 15px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
-dl.glance-facts dd .fsub { display: block; font-size: 13px; font-weight: 400; color: var(--ink-2); margin-top: 1px; }
-dl.glance-facts dd .soon { color: var(--serious); font-weight: 600; }
-dl.glance-facts dd .muted { font-weight: 400; }
-.bchips { display: flex; flex-wrap: wrap; gap: 6px; }
-.bchip { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
-.bchip .n { font-weight: 400; color: var(--ink-2); }
-.glance-note { margin: 0 0 12px; }
-.glance-notes { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--grid); }
-.glance-notes h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; margin: 0 0 6px; }
-.glance-notes ul { list-style: none; margin: 0; padding: 0; }
-.glance-notes li { padding: 6px 0; font-size: 14px; }
-.glance-notes li + li { border-top: 1px solid var(--grid); }
-.glance-notes .nt { display: block; overflow-wrap: anywhere; }
-.glance-notes .when { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
-.glance-notes p { margin: 0; font-size: 13.5px; }
 .rollup-switch { display: none; margin-bottom: 10px; }
 .rollups { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; margin-bottom: 14px; }
 .pchips { margin: 4px 0 8px; }
@@ -953,7 +932,6 @@ body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 @media print { .top, .toolbar, .pager { display: none !important; } }
 
-dl.glance-facts .fact.phones dd { font-weight: 400; }
 .ph-row + .ph-row { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--grid); }
 .ph-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
 .ph-num { font-size: 16px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; }
@@ -968,19 +946,12 @@ table.compare td.ph-cell { font-variant-numeric: tabular-nums; }
 .clog .cnote { color: var(--ink-2); font-size: 13.5px; margin-top: 2px; overflow-wrap: anywhere; }
 .clog .cmeta { font-size: 12px; margin-top: 2px; }
 .clog .actions { margin-top: 6px; }
-.contact-log .show-all { margin-top: 6px; font-size: 13px; }
-.pgroup + .pgroup { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--grid); }
-.pg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
-.pg-head h4 { font-size: 14px; color: var(--ink); font-weight: 600; margin: 0; }
-.pgroup > .muted { margin: 0; font-size: 13.5px; }
-.pg-meta { margin: 6px 0 0; font-size: 12px; }
 .ptext { margin: 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
 .pdates { list-style: none; margin: 0; padding: 0; }
 .pdates li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; padding: 5px 0; font-size: 14px; }
 .pdates li + li { border-top: 1px solid var(--grid); }
-.pdates .soon, .glance .soon { color: var(--serious); font-weight: 600; }
+.pdates .soon { color: var(--serious); font-weight: 600; }
 .dt-x { font-size: 18px; line-height: 1; padding: 2px 8px; }
-.pgroup .editor { margin-bottom: 8px; }
 .editor fieldset.opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
 .editor fieldset.opt-grid > legend { margin-bottom: 4px; }
 .editor .when-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -1274,7 +1245,6 @@ body.offline .card-tabs { top: calc(var(--top-h, 0px) + var(--net)); }
 .drawer-loading { padding: 40px 0; }
 @media (min-width: 600px) { .drawer-head .in-card { display: none; } }
 @media (min-width: 1100px) {
-  dl.glance-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .drawer-body form.editor { max-width: 720px; }
 }
 @media (min-width: 600px) and (max-width: 1099px) {
@@ -1282,9 +1252,7 @@ body.offline .card-tabs { top: calc(var(--top-h, 0px) + var(--net)); }
   .card-tabs { padding: 0 24px; }
   .drawer-body { padding: 24px 24px 48px; }
   .drawer-foot { padding-left: 24px; padding-right: 24px; }
-  dl.glance-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media (min-width: 600px) and (max-width: 900px) { dl.glance-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 599px) {
   .drawer-head { padding: 8px 16px 12px; }
   .drawer-head h2, #drawer-title { font-size: 24px; }
@@ -1292,6 +1260,170 @@ body.offline .card-tabs { top: calc(var(--top-h, 0px) + var(--net)); }
   .card-tab { flex: 0 1 auto; min-width: 0; white-space: normal; text-align: center; line-height: 1.2; padding: 4px 0; }
   .drawer-body { padding: 16px 16px 28px; }
   .drawer-foot { padding-left: 16px; padding-right: 16px; }
+}
+.drawer-head { padding-top: 12px; padding-bottom: 12px; }
+.drawer-body { padding-top: 20px; padding-bottom: 24px; }
+.drawer-head .head-bar { justify-content: flex-start; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; }
+.drawer-head .head-bar .eyebrow { margin-right: auto; }
+.drawer-head .head-btns:empty { display: none; }
+.head-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
+.head-acts .ph-acts, .head-acts .note-acts { display: flex; flex-wrap: nowrap; margin: 0; gap: 8px; }
+.head-acts .btn, .drawer-foot .btn { min-height: var(--tap); padding: 0 16px; font: 15px/1.5 var(--sans); text-decoration: none; justify-content: center; }
+.head-acts .btn:not(.primary), .drawer-foot .btn:not(.primary) { background: var(--white); border: 1px solid var(--navy); color: var(--navy); }
+.head-acts .btn:not(.primary):hover, .drawer-foot .btn:not(.primary):hover { background: var(--card); }
+.head-acts .btn.primary, .drawer-foot .btn.primary { background: var(--navy); border: 1px solid var(--navy); color: var(--white); font-weight: 700; }
+.head-acts .btn > span[aria-hidden], .drawer-foot .btn > span[aria-hidden] { font-size: 18px; line-height: 1; margin-right: 2px; }
+.drawer-head .head-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 16px 32px; }
+.drawer-head h2, #drawer-title { margin: 0 0 8px; }
+.drawer-head .head-id { min-width: 0; }
+dl.head-figs { display: flex; margin: 0; min-width: 0; }
+.head-figs .fig { min-width: 0; padding: 0 24px; border-left: 1px solid var(--mist); }
+.head-figs .fig:last-child { padding-right: 0; }
+.head-figs dt { font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); white-space: nowrap; }
+.head-figs dd { margin: 4px 0 0; }
+.head-figs .fig-n { display: block; font: 400 28px/1.1 var(--serif); color: var(--navy); white-space: nowrap; font-variant-numeric: lining-nums; }
+.head-figs .fig-n small { font: 400 15px/1 var(--sans); color: var(--slate); }
+.head-figs .fig-sub { display: block; margin-top: 4px; font: 13px/1.45 var(--sans); color: var(--slate); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+.head-figs .soon { color: var(--navy); font-weight: 700; }
+.ov { display: grid; gap: 0; align-items: start; }
+.ov.cols-3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); }
+.ov.cols-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.ov.cols-1 { grid-template-columns: minmax(0, 1fr); }
+.ov-col { min-width: 0; padding: 0 32px; border-left: 1px solid var(--mist); align-self: stretch; }
+.ov-col:first-child { padding-left: 0; border-left: 0; }
+.ov-col:last-child { padding-right: 0; }
+.ov.cols-2 .ov-col { padding: 0 24px; }
+.ov.cols-2 .ov-col:first-child { padding-left: 0; }
+.ov.cols-2 .ov-col:last-child { padding-right: 0; }
+.ov-block { margin: 0; }
+.ov-block + .ov-block { margin-top: 24px; }
+.ov-block > h3 { margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--navy); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); align-items: baseline; }
+.ov-block > h3 .aside { font: 400 13px/1.3 var(--sans); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.drawer-body > .dnc-banner { margin: 0 0 16px; }
+dl.ov-rows { margin: 0; }
+.ov-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 0 12px; padding: 8px 0; border-bottom: 1px solid var(--mist); }
+.ov-row:last-child { border-bottom: 0; }
+.ov-row dt { font: 13px/1.45 var(--sans); color: var(--slate); padding-top: 1px; overflow-wrap: anywhere; }
+.ov-row dd { margin: 0; min-width: 0; font: 15px/1.5 var(--sans); color: var(--navy-deep); overflow-wrap: anywhere; }
+.ov-row dd b { font-weight: 400; }
+.ov-block .fsub { display: block; font: 13px/1.45 var(--sans); color: var(--slate); }
+.ov-block .soon { color: var(--navy); font-weight: 700; }
+.ov-none, .ov-block .glance-note { margin: 12px 0 0; font-size: 14px; }
+.ov-row.phones .ph-row + .ph-row { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--mist); }
+.ov-row.phones .ph-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
+.ov-row.phones .ph-num, .ov-row .linkish { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); min-width: var(--tap); margin: -11px 0; }
+.ov-row.phones .ph-num { font: 400 15px/1.5 var(--sans); color: var(--navy); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--mist); }
+.ov-row.phones a.ph-num:hover { text-decoration-color: var(--navy); }
+.ov-row.phones .ph-src { flex: 1 0 100%; font-size: 13px; color: var(--slate); }
+.ov-row.phones .ph-acts { display: inline-flex; gap: 12px; margin: 0; }
+.ov-row.phones .ph-acts .linkish { font-size: 13px; color: var(--navy); text-decoration-color: var(--mist); }
+.ov-row dd .sub { display: inline-block; font-size: 13px; color: var(--slate); }
+.drawer-body > .ov-block { margin-top: 24px; }
+dl.pgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; }
+.pgrid .pgroup { position: relative; min-width: 0; padding: 10px 0; border-bottom: 1px solid var(--mist); }
+.pgrid .pgroup:last-child { border-bottom: 0; }
+.pgrid .pgroup dt { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; font: 13px/1.45 var(--sans); color: var(--slate); }
+.pgrid .pgroup dd { margin: 4px 0 0; font: 15px/1.5 var(--sans); color: var(--navy-deep); overflow-wrap: anywhere; }
+.pgrid .pv { display: block; }
+.pgrid .ptext { font: inherit; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.row-edit { flex: none; min-height: var(--tap); min-width: var(--tap); margin: -12px -8px -12px 0; padding: 0 8px; justify-content: center; font-size: 13px; color: var(--navy); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--mist); }
+.row-edit:hover { background: transparent; text-decoration-color: var(--navy); }
+.ov-block .pdates li { padding: 0; flex-wrap: nowrap; align-items: flex-start; font: inherit; }
+.ov-block .pdates li + li { border-top: 0; margin-top: 6px; }
+.ov-block .pdates .pd1 { min-width: 0; }
+.ov-block .dt-x { flex: none; min-height: var(--tap); min-width: var(--tap); margin: -10px -8px -10px 0; padding: 0; color: var(--slate); }
+@media (min-width: 1100px) {
+  dl.pgrid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  dl.pgrid.n5 { grid-template-columns: 1fr 1.1fr 1.3fr .85fr 1.15fr; }
+  .pgrid .pgroup { padding: 12px 20px 0; border-bottom: 0; border-left: 1px solid var(--mist); }
+  .pgrid .pgroup:first-child { padding-left: 0; border-left: 0; }
+  .pgrid .pgroup:last-child { padding-right: 0; }
+}
+.ov-add { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
+.pgrid + .ov-add { margin-top: 12px; border-top: 1px solid var(--mist); }
+.add-chip { min-height: var(--tap); padding: 0 12px; border: 1px solid var(--mist); background: var(--white); color: var(--navy); font: 13px/1.45 var(--sans); }
+.add-chip:hover { background: var(--card); border-color: var(--navy); }
+.add-chip > span { font-size: 16px; line-height: 1; margin-right: 2px; }
+.ov-block form.editor { margin: 12px 0 0; }
+.brand-bars { list-style: none; margin: 0; padding: 8px 0; border-bottom: 1px solid var(--mist); }
+.brand-bars li { display: grid; grid-template-columns: minmax(84px, 30%) minmax(40px, 1fr) 32px 72px; align-items: center; gap: 12px; min-height: 28px; font-size: 15px; }
+.brand-bars .bn { color: var(--navy-deep); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand-bars .bar { display: block; height: 4px; background: var(--mist); }
+.brand-bars .bar i { display: block; height: 4px; background: var(--navy); }
+.brand-bars .n { font: 400 17px/1 var(--serif); color: var(--navy); font-variant-numeric: lining-nums tabular-nums; }
+.brand-bars .amt { text-align: right; font-size: 13px; color: var(--slate); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.brand-bars li.more { display: block; min-height: 0; font-size: 13px; padding-top: 4px; }
+.ov-lines { list-style: none; margin: 0; padding: 0; }
+.ov-lines li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--mist); }
+.ov-lines .thumb { width: 44px; height: 44px; object-fit: contain; background: var(--white); border: 1px solid var(--mist); display: block; }
+.ov-lines .thumb.none { background: var(--card); border-color: var(--card); }
+.ov-lines .what { min-width: 0; }
+.ov-lines .item { display: block; font-size: 15px; color: var(--navy-deep); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-lines .fsub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-lines .amt { font-size: 15px; color: var(--navy-deep); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.ov-lines .amt.ret { color: var(--alert); }
+.ov-link, .ov-links .linkish { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); font-size: 13px; color: var(--navy); text-decoration: none; padding: 0; }
+.ov-link:hover, .ov-links .linkish:hover { color: var(--navy); text-decoration: underline; text-underline-offset: 3px; }
+.ov-links { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.ov-links .ov-link { margin-left: auto; }
+.timeline { list-style: none; margin: 0; padding: 4px 0 0; }
+.timeline li { position: relative; padding: 8px 0 8px 20px; border-top: 0; font-size: 15px; }
+.timeline li:first-child { padding-top: 8px; }
+.timeline li::before { content: ""; position: absolute; left: 0; top: 15px; width: 7px; height: 7px; background: var(--navy); border: 1px solid var(--navy); box-sizing: border-box; }
+.timeline li.note::before { background: var(--white); }
+.timeline li::after { content: ""; position: absolute; left: 3px; top: 26px; bottom: -11px; width: 1px; background: var(--mist); }
+.timeline li:last-child::after { display: none; }
+.timeline .cl1 { font-size: 13px; color: var(--slate); }
+.timeline .cl1 b { font-weight: 700; color: var(--navy-deep); }
+.timeline .cnote { margin-top: 2px; font-size: 15px; line-height: 1.45; color: var(--navy-deep); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.timeline.all .cnote { display: block; }
+.timeline .cmeta { font-size: 13px; }
+.ov-block .tg-quote { margin: 8px 0 0; padding: 8px 12px; background: var(--card); font-size: 14px; }
+.ov-more { margin-top: 16px; border-top: 1px solid var(--mist); }
+.ov-more-btn { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--navy); font: 400 13px/1.45 var(--sans); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.ov-block > h3 .ov-more-btn { margin: -16px 0 -14px auto; }
+.ov-more .ov-more-btn { width: 100%; justify-content: space-between; font-weight: 700; }
+.ov-more-btn .car { font-size: 12px; }
+.drawer-head .chip, .drawer-head .chip .glyph { font-size: 12px; }
+.ov-more-btn:hover .t { text-decoration: underline; text-underline-offset: 3px; }
+.ov-more-body { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--navy); scroll-margin-top: 220px; column-gap: 48px; column-rule: 1px solid var(--mist); }
+.ov-more-body > .drawer-section { break-inside: avoid; margin-bottom: 24px; }
+.ov-more-body > .drawer-section > h3 { font: 700 12px/1.3 var(--sans); letter-spacing: .1em; color: var(--slate); align-items: baseline; }
+.ov-more-body > .drawer-section > h3 .aside { font: 400 13px/1.3 var(--sans); letter-spacing: 0; }
+@media (min-width: 1100px) {
+  .ov-more-body { column-count: 3; }
+  .drawer-body form.editor { max-width: 720px; }
+}
+@media (min-width: 721px) and (max-width: 1099px) { .ov-more-body { column-count: 2; } }
+@media (min-width: 721px) and (max-width: 1099px) {
+  .drawer-head .head-bar .eyebrow { margin-right: 8px; }
+  .head-acts { flex: 1 1 auto; justify-content: space-between; }
+  .head-acts .note-acts:only-child { margin-left: auto; }
+}
+@media (max-width: 1099px) {
+  .drawer-head .head-main { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  dl.head-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-top: 12px; border-top: 1px solid var(--mist); }
+  dl.head-figs.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .head-figs .fig { padding: 0 16px; }
+  .head-figs .fig:first-child { padding-left: 0; border-left: 0; }
+  .head-figs .fig-n { font-size: 26px; }
+  .head-figs .fig-sub { max-width: none; }
+  dl.head-figs { align-items: end; }
+  .head-figs dt { white-space: normal; }
+}
+@media (max-width: 720px) {
+  .drawer-head .head-bar { margin-bottom: 8px; }
+  dl.head-figs, dl.head-figs.n3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 0; }
+  .head-figs .fig:nth-child(odd) { padding-left: 0; border-left: 0; }
+  .head-figs .fig:nth-child(even) { padding-right: 0; }
+  .head-figs .fig-n { font-size: 24px; }
+  .drawer-head > .head-acts { margin-top: 12px; }
+  .drawer-head > .head-acts .ph-acts { flex: 1 1 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .drawer-head > .head-acts .btn { padding: 0 8px; }
+  .drawer-foot .btn { flex: 1 1 0; min-width: 0; padding: 0 6px; font-size: 14px; }
+  .drawer-foot .btn > span[aria-hidden] { font-size: 16px; margin-right: 0; }
+  .ov-block + .ov-block { margin-top: 20px; }
+  .ov-row { grid-template-columns: 104px minmax(0, 1fr); }
 }
 .views .season-mark { margin-left: auto; align-self: center; display: inline-flex; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
 .views .season-mark img { display: block; pointer-events: none; }
@@ -2317,7 +2449,8 @@ function startEditNow(edit) {
   if (!S.edit && S.cardId) pushOverlay("edit");
   S.edit = edit; S.formError = null;
   if (edit.kind === "field") edit.orig = fieldKey(edit);
-  if (EDIT_TAB[edit.kind] && S.cardTab !== EDIT_TAB[edit.kind]) S.cardTab = EDIT_TAB[edit.kind];
+  const home = edit.kind === "note" && S.cardTab === "overview" ? "overview" : EDIT_TAB[edit.kind];
+  if (home && S.cardTab !== home) S.cardTab = home;
   renderDrawer();
   const first = $("#drawer .editor input:not([type=radio]), #drawer .editor textarea, #drawer .editor select, #drawer .editor input[type=radio]");
   if (first) first.focus();
@@ -2860,19 +2993,26 @@ function renderDrawer() {
     [el("span", { "aria-hidden": "true", text: "←" }), tr("Back")]);
   const data = S.card, c = data && data.client;
   const q = data && data.queue;
+  const acts = data ? headActions(data) : null;
   const head = el("div", { class: "drawer-head" }, [
-    el("div", { class: "head-bar" }, [back, el("div", { class: "head-btns" }, [discreetBtn("btn subtle icon-btn in-card")])]),
-    el("div", { class: "head-main" }, [
+    el("div", { class: "head-bar" }, [back,
       el("div", { class: "eyebrow", text: eyebrowText(c) }),
-      el("h2", { id: "drawer-title", tabindex: "-1", text: c ? bestName(c) : (S.cardError ? tr("Could not open this record") : tr("Loading…")) }),
-      c ? el("div", { class: "chips" }, [
-        q && ["lead", "merged", "deleted"].includes(q.review_status) ? statusChip(q) : null,
-        c.abc_class ? chip({ glyph: "▪", tone: "" }, tr("Class {c}", { c: c.abc_class })) : null,
-        c.lifecycle_status ? chip({ glyph: "•", tone: "" }, tr(c.lifecycle_status)) : null,
-        c.related_party ? chip({ glyph: "◇", tone: "" }, tr("Related party"), "dashed") : null,
-        c.do_not_contact ? dncChip() : null,
-      ]) : null,
+      isPhone() ? null : acts,
+      el("div", { class: "head-btns" }, [discreetBtn("btn subtle icon-btn in-card")])]),
+    el("div", { class: "head-main" }, [
+      el("div", { class: "head-id" }, [
+        el("h2", { id: "drawer-title", tabindex: "-1", text: c ? bestName(c) : (S.cardError ? tr("Could not open this record") : tr("Loading…")) }),
+        c ? el("div", { class: "chips" }, [
+          q && ["lead", "merged", "deleted"].includes(q.review_status) ? statusChip(q) : null,
+          c.abc_class ? chip({ glyph: "▪", tone: "" }, tr("Class {c}", { c: c.abc_class })) : null,
+          c.lifecycle_status ? chip({ glyph: "•", tone: "" }, tr(c.lifecycle_status)) : null,
+          c.related_party ? chip({ glyph: "◇", tone: "" }, tr("Related party"), "dashed") : null,
+          c.do_not_contact ? dncChip() : null,
+        ]) : null,
+      ]),
+      data ? headFigures(data) : null,
     ]),
+    isPhone() ? acts : null,
   ]);
   const body = el("div", { class: "drawer-body" + (S.busy ? " busy" : ""), id: "card-panel", role: data ? "tabpanel" : null });
   let foot = null;
@@ -2881,9 +3021,7 @@ function renderDrawer() {
   else {
     const t = S.cardTab;
     if (t === "overview") {
-      body.append(sectionGlance(data), sectionContactLog(data), sectionPersonal(data));
-      const tgs = sectionTelegram(data); if (tgs) body.append(tgs);
-      body.append(sectionCommercial(c), sectionContact(c), sectionQuestionnaire(c));
+      body.append(...sectionOverview(data));
     } else if (t === "purchases") {
       body.append(sectionPurchasesFloor(data));
       const ms = sectionMissed(data); if (ms) body.append(ms);
@@ -5654,10 +5792,11 @@ function cardTabs(data) {
   }));
 }
 function addNoteFromFoot() {
-  if (S.cardTab !== "history") S.cardTab = "history";
+  if (S.cardTab !== "overview" && S.cardTab !== "history") S.cardTab = "history";
   startEdit({ kind: "note", note: "" });
-  cardToTabs();
-  const t = $("#note-text"); if (t) t.focus({ preventScroll: true });
+  if (S.cardTab === "history") cardToTabs();
+  const t = $("#note-text");
+  if (t) { if (S.cardTab === "overview" && t.scrollIntoView) t.closest("form").scrollIntoView({ block: "nearest" }); t.focus({ preventScroll: true }); }
 }
 function cardToTabs() {
   const tabs = $("#drawer .card-tabs");
@@ -5677,70 +5816,6 @@ function nextBirthday(iso) {
   let t = at(yr);
   if (t < today) t = at(++yr);
   return Math.round((t - today) / 86400000);
-}
-function birthdayLine(c) {
-  const conf = c.dob_confirmed;
-  const val = conf || c.dob_colibri || c.dob_marketing;
-  if (!val) return el("span", { class: "muted", text: tr("not on file") });
-  const d = new Date(String(val).slice(0, 10) + "T00:00:00Z");
-  const day = d.toLocaleDateString(LOC(), { day: "numeric", month: "long", timeZone: "UTC" });
-  const n = nextBirthday(val);
-  const when = n === 0 ? tr("today") : n === 1 ? tr("tomorrow") : n !== null && n <= 60 ? tr("in {n} days", { n }) : "";
-  return el("span", {}, [day, when ? el("b", { class: "soon", text: " · " + when }) : null,
-    conf ? null : el("span", { class: "muted", text: " · " + tr("not confirmed") })]);
-}
-function fact(label, value, sub) {
-  return el("div", { class: "fact" }, [el("dt", { text: label }), el("dd", {}, [
-    typeof value === "string" ? el("span", { text: blank(value) ? "—" : value }) : value,
-    sub ? el("span", { class: "fsub", text: sub }) : null])]);
-}
-function sectionGlance(data) {
-  const c = data.client, lines = data.transactions || [];
-  const kids = [];
-  if (c.do_not_contact) {
-    kids.push(el("div", { class: "banner critical dnc-banner", role: "note" }, [
-      el("b", { text: tr("Do not contact") }), c.contact_note ? el("span", { text: " — " + c.contact_note }) : null]));
-  }
-  const facts = [phoneFact(data)];
-  const owner = blank(c.client_owner) ? "—" : who(c.client_owner) + (ownerHasLeft(c.client_owner, c.owner_active) ? " (" + tr("has left") + ")" : "");
-  facts.push(fact(tr("Owner"), owner));
-  facts.push(fact(tr("Birthday"), birthdayLine(c)));
-  facts.push(contactGlanceFact(data));
-  const tgNote = tgGlanceNote(data);
-  if (tgNote) {
-    kids.push(tgNote);
-  } else if (c.added_by_hand && !lines.length) {
-    kids.push(el("p", { class: "muted glance-note",
-      text: tr("Added by the team: a prospect until Colibri brings a purchase.") + (c.how_met ? " " + tr("How we met") + ": " + tr(c.how_met) + "." : "") }));
-  } else if (c.record_type === "prospect" || !lines.length) {
-    kids.push(el("p", { class: "muted glance-note", text: tr("A prospect: filled in the questionnaire, no purchase in Colibri yet.") }));
-  } else {
-    const lastDate = lines[0].sold_at;
-    const same = lines.filter((l) => l.sold_at === lastDate && Number(l.qty) >= 0);
-    const top = same.slice().sort((a, b) => Number(b.net_uzs || 0) - Number(a.net_uzs || 0))[0] || lines[0];
-    const what = [brandLabel(top.brand || "Unassigned"), catLabel(top.category || "Unassigned")].join(" · ") +
-      (same.length > 1 ? " · " + tr("+{n} more", { n: same.length - 1 }) : "");
-    facts.push(fact(tr("Last visit"), fmtDate(lastDate), what));
-    facts.push(fact(tr("Lifetime spend"), fmtUZS(c.lifetime_spend_uzs) + (S.discreet ? "" : " UZS"),
-      pl(Number(c.purchase_occasions || 0), "visit") + (c.rfm_segment ? " · " + trv(c.rfm_segment) : "")));
-    const brands = Object.entries((data.rollup && data.rollup.by_brand) || {})
-      .filter(([b]) => b !== "Unassigned").sort((a, b) => b[1].net - a[1].net);
-    if (brands.length) {
-      facts.push(el("div", { class: "fact wide" }, [el("dt", { text: tr("Brands bought") }), el("dd", { class: "bchips" },
-        brands.slice(0, 6).map(([b, v]) => el("span", { class: "bchip" }, [b, el("span", { class: "n", text: " ×" + v.lines })])))]));
-    }
-  }
-  if (!blank(c.brand_preference_raw)) facts.push(fact(tr("Brand preference"), c.brand_preference_raw));
-  facts.push(...tgGlanceFacts(data), ...personalGlanceFacts(data));
-  kids.push(el("dl", { class: "glance-facts" }, facts));
-  const notes = (data.events || []).filter((e) => e.action === "note" && !blank(e.note)).slice(0, 2);
-  kids.push(el("div", { class: "glance-notes" }, [
-    el("h4", { text: tr("Latest notes") }),
-    notes.length ? el("ul", {}, notes.map((n) => el("li", {}, [
-      el("span", { class: "nt", text: n.note }),
-      el("span", { class: "when", text: who(n.actor) + " · " + fmtDate(n.at) })]))) : el("p", { class: "muted", text: tr("No notes yet.") }),
-  ]));
-  return el("section", { class: "drawer-section glance", "aria-label": tr("At a glance") }, kids);
 }
 
 Object.assign(RU, { "Open in the catalogue": "Открыть в каталоге", "Catalogue": "Каталог" });
@@ -5898,15 +5973,9 @@ function eyebrowText(c) {
 }
 function cardFoot(data) {
   const c = data.client;
-  if (S.edit) return null;
-  const canNote = editable(c) || (canEdit() && c.record_state !== "merged");
-  if (!canNote) return null;
-  return el("div", { class: "drawer-foot" }, [
-    editable(c) ? el("button", { class: "btn log-contact", type: "button", disabled: S.busy ? true : null, onclick: logContactFromFoot }, [
-      el("span", { "aria-hidden": "true", text: "+" }), tr("Log contact")]) : null,
-    el("button", { class: "btn primary add-note", type: "button", disabled: S.busy ? true : null, onclick: addNoteFromFoot }, [
-      el("span", { "aria-hidden": "true", text: "+" }), tr("Add note")]),
-  ]);
+  if (S.edit || !isPhone()) return null;
+  const btns = noteButtons(c).filter(Boolean);
+  return btns.length ? el("div", { class: "drawer-foot" }, btns) : null;
 }
 
 (function keyboardLift() {
@@ -6192,28 +6261,6 @@ function replyTime(min) {
 }
 const tgName = (ch) => blank(ch.display_name) || ch.display_name === "(no name)" ? tr("Unnamed chat") : ch.display_name;
 
-function tgGlanceFacts(data) {
-  const out = [];
-  const ch = tgChat(data);
-  if (ch) {
-    const last = ch.last_client_message || ch.last_contact;
-    out.push(fact(tr("Telegram"), "✓ " + (last ? tr("Client last wrote {d}", { d: fmtDate(last) }) : tr("In Telegram")),
-      ch.last_contact ? tr("chat last active {d}", { d: fmtDate(ch.last_contact) }) : null));
-  }
-  const open = openMissed(data);
-  if (open.length) {
-    out.push(el("div", { class: "fact" }, [el("dt", { text: tr("Missed requests") }), el("dd", {}, [
-      el("span", { text: tr("{n} open", { n: open.length }) + " " }),
-      el("button", { type: "button", class: "linkish", onclick: () => setCardTab("purchases"), text: tr("Show") })])]));
-  }
-  return out;
-}
-function tgGlanceNote(data) {
-  if (!isTgLead(data)) return null;
-  const ch = tgChat(data);
-  return el("p", { class: "muted glance-note", text: tr("A lead from the boutique's Telegram: in neither Colibri nor the questionnaire yet.") +
-    (ch && ch.purchase_signal ? " " + tr("The chat suggests they have bought before, but no purchase matches in Colibri.") : "") });
-}
 
 function sectionTelegram(data) {
   const t = tgData(data), ch = t.chats[0], c = data.client;
@@ -6634,19 +6681,6 @@ function phoneActions(p) {
       "aria-label": tr("Write to {p} in WhatsApp", { p: shown }) }, ["WhatsApp"]),
   ]);
 }
-function phoneFact(data) {
-  const list = cardPhones(data).slice(0, 4);
-  if (!list.length) return fact(tr("Phone"), el("span", { class: "muted", text: tr("No number on file") }));
-  return el("div", { class: "fact wide phones" }, [el("dt", { text: tr("Phone") }), el("dd", {}, list.map(({ p, src }, i) =>
-    el("div", { class: "ph-row" + (i ? " more" : ""), "data-phone": p.digits }, [
-      el("div", { class: "ph-line" }, [
-        p.callable ? el("a", { class: "ph-num", href: "tel:" + p.e164, text: phoneShown(p) }) : el("span", { class: "ph-num", text: phoneShown(p) }),
-        el("span", { class: "ph-src", text: src.map((s) => tr(PHONE_SRC[s] || s)).join(" · ") }),
-      ]),
-      p.callable ? null : el("span", { class: "fsub", text: tr("Check this number: it looks like several run together.") }),
-      phoneActions(p),
-    ])))]);
-}
 function phoneCells(c) {
   const col = colibriPhones(c).map(fmtPhone).filter(Boolean);
   const mkt = fmtPhone(c.phone_marketing);
@@ -6706,11 +6740,6 @@ function removeDateAsk(d) {
 function contactLine(x) {
   return tr("{d} · {how} · {by}", { d: fmtDate(x.contacted_on), how: channelLabel(x.channel), by: who(x.by) || "—" });
 }
-function contactGlanceFact(data) {
-  const x = cardContacts(data)[0];
-  if (!x) return fact(tr("Last contact"), el("span", { class: "muted", text: tr("none logged yet") }));
-  return fact(tr("Last contact"), fmtDate(x.contacted_on), channelLabel(x.channel) + " · " + (who(x.by) || "—"));
-}
 function startLogContact() {
   const today = isoToDmy(todayIso());
   startEdit({ kind: "logcontact", text: today, textWas: today, on: todayIso(), channel: "", by: "me", note: "" });
@@ -6720,34 +6749,6 @@ function logContactFromFoot() {
   startLogContact();
   const f = $("#drawer .contact-log .editor");
   if (f && f.scrollIntoView) f.scrollIntoView({ block: "nearest" });
-}
-function sectionContactLog(data) {
-  const c = data.client, list = cardContacts(data);
-  const e = S.edit && S.edit.kind === "logcontact" ? S.edit : null;
-  const kids = [el("h3", {}, [tr("Contact log"),
-    list.length ? el("span", { class: "aside", text: pl(list.length, "contact") }) : null,
-    editable(c) && !e ? el("button", { class: "btn sm subtle aside-btn", type: "button", "data-act": "log-contact", disabled: S.busy ? true : null,
-      onclick: startLogContact, text: tr("Log a contact") }) : null])];
-  if (e && !sheetMode()) kids.push(contactLogForm(c, e));
-  if (!list.length) {
-    kids.push(el("p", { class: "muted", text: tr("No contact logged yet.") }));
-    return el("section", { class: "drawer-section contact-log" }, kids);
-  }
-  const shown = S.ctAll ? list : list.slice(0, 3);
-  kids.push(el("ul", { class: "clog" }, shown.map((x) => {
-    return el("li", { "data-contact": String(x.id) }, [
-      el("div", { class: "cl1" }, [el("b", { text: fmtDate(x.contacted_on) }), " · " + channelLabel(x.channel) + " · " + (who(x.by) || "—")]),
-      !blank(x.note) ? el("div", { class: "cnote", text: x.note }) : null,
-      x.logged_by && x.logged_by !== x.by ? el("div", { class: "cmeta muted", text: tr("logged by {by}", { by: who(x.logged_by) }) }) : null,
-      x.can_remove && editable(c) ? el("div", { class: "actions" }, [el("button", { class: "btn sm subtle", type: "button", "data-act": "ct-remove", disabled: S.busy ? true : null,
-        onclick: () => removeContactAsk(x), text: tr("Remove") })]) : null,
-    ]);
-  })));
-  if (list.length > 3) {
-    kids.push(el("button", { type: "button", class: "linkish show-all", onclick: () => { S.ctAll = !S.ctAll; renderDrawer(); },
-      text: S.ctAll ? tr("Show fewer") : tr("Show all {n}", { n: list.length }) }));
-  }
-  return el("section", { class: "drawer-section contact-log" }, kids);
 }
 function contactByOptions() {
   const mine = S.ref && S.ref.my_rep;
@@ -6815,31 +6816,6 @@ function daysUntil(d) {
 function soonText(n) {
   return n === 0 ? tr("today") : n === 1 ? tr("tomorrow") : n !== null && n <= 60 ? tr("in {n} days", { n }) : "";
 }
-function personalGlanceFacts(data) {
-  const p = personalOf(data), out = [];
-  const sizes = [];
-  if ((p.ring_sizes || []).length) sizes.push(tr("Ring size") + " " + p.ring_sizes.map(numText).join(" · "));
-  if (p.wrist_cm != null) sizes.push(tr("Wrist") + " " + tr("{n} cm", { n: numText(p.wrist_cm) }));
-  if (p.necklace_cm != null) sizes.push(tr("Necklace") + " " + tr("{n} cm", { n: numText(p.necklace_cm) }));
-  if (sizes.length) out.push(fact(tr("Sizes"), sizes.join(", ")));
-  const soon = datesOf(data).map((d) => ({ d, n: daysUntil(d) })).filter((x) => x.n !== null && x.n <= 30).sort((a, b) => a.n - b.n)[0];
-  if (soon) out.push(fact(tr("Coming up"), el("span", {}, [dateWhat(soon.d) + " ", el("b", { class: "soon", text: "· " + soonText(soon.n) })])));
-  return out;
-}
-function metaBy(by, at) {
-  return by ? el("p", { class: "pg-meta muted", text: tr("{by}, {d}", { by: who(by), d: fmtDate(at) }) }) : null;
-}
-function pgroup(key, title, c, body, btnLabel, onEdit) {
-  const e = S.edit;
-  const editing = e && ((e.kind === "personal" && e.group === key) || (e.kind === "impdate" && key === "dates"));
-  return el("div", { class: "pgroup", "data-group": key }, [
-    el("div", { class: "pg-head" }, [el("h4", { text: title }),
-      editable(c) && !editing ? el("button", { class: "btn sm subtle", type: "button", "data-act": "edit-" + key, disabled: S.busy ? true : null,
-        onclick: onEdit, text: btnLabel }) : null]),
-    ...(editing && !sheetMode() ? [personalFormFor(c)] : []),
-    ...(editing && !sheetMode() && key !== "dates" ? [] : body),
-  ]);
-}
 function startPersonal(group, data) {
   const p = personalOf(data);
   if (group === "sizes") startEdit({ kind: "personal", group, rings: (p.ring_sizes || []).map(Number), other: "", wrist: p.wrist_cm != null ? numText(p.wrist_cm) : "",
@@ -6848,44 +6824,6 @@ function startPersonal(group, data) {
     fav: p.fav_brands || "", dislikes: p.dislikes || "", note: p.prefs_note || "" });
   else if (group === "address") startEdit({ kind: "personal", group, text: p.address || "" });
   else startEdit({ kind: "personal", group, text: p.about || "" });
-}
-function sectionPersonal(data) {
-  const c = data.client, p = personalOf(data);
-  const empty = () => [el("p", { class: "muted", text: tr("Not recorded yet.") })];
-  const kvs = (rows) => { const r = rows.filter((x) => x); return r.length ? [el("dl", { class: "kv" }, r)] : empty(); };
-  const sizes = kvs([
-    (p.ring_sizes || []).length ? kv(tr("Ring size"), p.ring_sizes.map(numText).join(" · ")) : null,
-    p.wrist_cm != null ? kv(tr("Wrist"), tr("{n} cm", { n: numText(p.wrist_cm) })) : null,
-    p.necklace_cm != null ? kv(tr("Necklace"), tr("{n} cm", { n: numText(p.necklace_cm) })) : null,
-    !blank(p.sizes_note) ? kv(tr("Note"), p.sizes_note) : null,
-  ]).concat([metaBy(p.sizes_by, p.sizes_at)]);
-  const suggestion = blank(p.fav_brands) && !blank(c.brand_preference_raw) ? kv(tr("From the questionnaire"), c.brand_preference_raw) : null;
-  const prefs = kvs([
-    (p.metals || []).length ? kv(tr("Metal"), pickLabels(METALS, p.metals).join(", ")) : null,
-    (p.stones || []).length ? kv(tr("Stones"), pickLabels(STONES, p.stones).join(", ")) : null,
-    (p.styles || []).length ? kv(tr("Style"), pickLabels(STYLES, p.styles).join(", ")) : null,
-    !blank(p.fav_brands) ? kv(tr("Favourite brands and collections"), p.fav_brands) : suggestion,
-    !blank(p.dislikes) ? kv(tr("Dislikes"), p.dislikes) : null,
-    !blank(p.prefs_note) ? kv(tr("Note"), p.prefs_note) : null,
-  ]).concat([metaBy(p.prefs_by, p.prefs_at)]);
-  const dl = datesOf(data);
-  const dates = dl.length ? [el("ul", { class: "pdates" }, dl.map((d) => {
-    const n = daysUntil(d), soon = n !== null && n <= 60 ? soonText(n) : "";
-    return el("li", { "data-date": String(d.id) }, [
-      el("div", { class: "pd1" }, [el("b", { text: dateWhat(d) }), " · " + dateText(d), soon ? el("span", { class: "soon", text: " · " + soon }) : null]),
-      editable(c) ? el("button", { class: "btn sm subtle icon-btn dt-x", type: "button", "data-act": "dt-remove", "aria-label": tr("Remove") + ": " + dateWhat(d),
-        title: tr("Remove"), disabled: S.busy ? true : null, onclick: () => removeDateAsk(d), text: "×" }) : null,
-    ]);
-  }))] : [el("p", { class: "muted", text: tr("No dates yet.") })];
-  const text = (v, by, at) => (blank(v) ? empty() : [el("p", { class: "ptext", text: v })]).concat([metaBy(by, at)]);
-  return el("section", { class: "drawer-section personal" }, [
-    el("h3", { text: tr("Personal data") }),
-    pgroup("sizes", tr("Sizes"), c, sizes, tr("Edit"), () => startPersonal("sizes", data)),
-    pgroup("prefs", tr("Preferences"), c, prefs, tr("Edit"), () => startPersonal("prefs", data)),
-    pgroup("dates", tr("Important dates"), c, dates, tr("Add a date"), () => startEdit({ kind: "impdate", dkind: "", label: "", text: "" })),
-    pgroup("address", tr("Address"), c, text(p.address, p.address_by, p.address_at), tr("Edit"), () => startPersonal("address", data)),
-    pgroup("about", tr("About the client"), c, text(p.about, p.about_by, p.about_at), tr("Edit"), () => startPersonal("about", data)),
-  ]);
 }
 function personalFormFor(c) {
   const e = S.edit;
@@ -7034,6 +6972,327 @@ function personalEventText(e) {
     }
     default: return null;
   }
+}
+
+Object.assign(RU, {
+  "since {y}": "с {y} года",
+  "Visits": "Визиты",
+  "On file since": "В базе с",
+  "Notes and contacts": "Заметки и контакты",
+  "No notes or contacts yet.": "Заметок и контактов пока нет.",
+  "All history": "Вся история",
+  "All {n} purchases": "Все покупки ({n})",
+  "Latest purchases": "Последние покупки",
+  "{n} more brands": "ещё брендов: {n}",
+  "Full record": "Вся запись",
+  "Commercial, contact, questionnaire, Telegram": "Коммерция, контакт, анкета, Telegram",
+  "Commercial, contact, questionnaire": "Коммерция, контакт, анкета",
+  "Likes": "Нравится",
+  "Ring": "Кольцо",
+  "Important date": "Важная дата",
+  "Add: {what}": "Добавить: {what}",
+  "Edit: {what}": "Изменить: {what}",
+  "Missed requests": "Упущенные запросы",
+  "{c} in · {b} out": "вх. {c} · исх. {b}",
+  "since {d}": "с {d}",
+  "last wrote {d}": "писал(а) {d}",
+  "No purchases": "Покупок нет",
+});
+
+const MQ_WIDE = window.matchMedia("(min-width: 1100px)");
+MQ_WIDE.addEventListener("change", () => { if (S.cardId) renderDrawer(); });
+
+function canNoteOn(c) { return editable(c) || (canEdit() && c.record_state !== "merged"); }
+function headPhone(data) {
+  const p = cardPhones(data).find((x) => x.p.callable);
+  return p ? p.p : null;
+}
+function noteButtons(c, short) {
+  if (!canNoteOn(c)) return [];
+  return [
+    editable(c) ? el("button", { class: "btn log-contact", type: "button", disabled: S.busy ? true : null, onclick: logContactFromFoot,
+      "aria-label": tr("Log contact") }, [el("span", { "aria-hidden": "true", text: "+" }), tr(short ? "Contact" : "Log contact")]) : null,
+    el("button", { class: "btn primary add-note", type: "button", disabled: S.busy ? true : null, onclick: addNoteFromFoot,
+      "aria-label": tr("Add note") }, [el("span", { "aria-hidden": "true", text: "+" }), tr(short ? "Note" : "Add note")]),
+  ];
+}
+function headActions(data) {
+  const p = headPhone(data);
+  const notes = isPhone() ? [] : noteButtons(data.client, !MQ_WIDE.matches).filter(Boolean);
+  const kids = [p ? phoneActions(p) : null, notes.length ? el("div", { class: "note-acts" }, notes) : null].filter(Boolean);
+  return kids.length ? el("div", { class: "head-acts" }, kids) : null;
+}
+const figDate = (iso) => fmtDate(iso).replace(/\s*г\.$/, "").replace(".", "");
+function figure(label, value, sub, title) {
+  return el("div", { class: "fig" }, [
+    el("dt", { text: label }),
+    el("dd", { title: title || null }, [
+      typeof value === "string" ? el("span", { class: "fig-n", text: value }) : value,
+      sub ? el("span", { class: "fig-sub" }, [sub]) : null]),
+  ]);
+}
+function birthdayFigure(c) {
+  const conf = c.dob_confirmed;
+  const val = conf || c.dob_colibri || c.dob_marketing;
+  if (!val) return figure(tr("Birthday"), "—", tr("not on file"));
+  const d = new Date(String(val).slice(0, 10) + "T00:00:00Z");
+  const day = d.toLocaleDateString(LOC(), { day: "numeric", month: "long", timeZone: "UTC" });
+  const n = nextBirthday(val);
+  const when = n === 0 ? tr("today") : n === 1 ? tr("tomorrow") : n !== null && n <= 60 ? tr("in {n} days", { n }) : "";
+  const sub = [when ? el("b", { class: "soon", text: when }) : null, when && !conf ? " · " : null, conf ? null : tr("not confirmed")].filter(Boolean);
+  return figure(tr("Birthday"), day, sub.length ? el("span", {}, sub) : null);
+}
+function lastContactText(data) {
+  const x = cardContacts(data)[0];
+  return x ? { d: fmtDate(x.contacted_on), how: channelLabel(x.channel) + " · " + (who(x.by) || "—") } : null;
+}
+function headFigures(data) {
+  const c = data.client, lines = data.transactions || [], figs = [];
+  if (c.record_type !== "prospect" && lines.length) {
+    const year = c.first_purchase_at ? String(c.first_purchase_at).slice(0, 4) : "";
+    figs.push(figure(tr("Lifetime spend"), el("span", { class: "fig-n" }, [fmtUZS(c.lifetime_spend_uzs), S.discreet ? null : el("small", { text: " UZS" })]),
+      year ? tr("since {y}", { y: year }) : null, fullUZS(c.lifetime_spend_uzs)));
+    figs.push(figure(tr("Visits"), String(Number(c.purchase_occasions || 0)), c.rfm_segment ? trv(c.rfm_segment) : null));
+    const lastDate = lines[0].sold_at;
+    const same = lines.filter((l) => l.sold_at === lastDate && Number(l.qty) >= 0);
+    const top = same.slice().sort((a, b) => Number(b.net_uzs || 0) - Number(a.net_uzs || 0))[0] || lines[0];
+    figs.push(figure(tr("Last visit"), figDate(lastDate), [brandLabel(top.brand || "Unassigned"), catLabel(top.category || "Unassigned")].join(" · ") +
+      (same.length > 1 ? " · " + tr("+{n} more", { n: same.length - 1 }) : "")));
+  } else {
+    figs.push(figure(tr("On file since"), c.created_at ? figDate(c.created_at) : "—", c.record_type === "prospect" ? tr("Prospect") : tr("No purchases")));
+    const lc = lastContactText(data);
+    figs.push(figure(tr("Last contact"), lc ? figDate(cardContacts(data)[0].contacted_on) : "—", lc ? lc.how : tr("none logged yet")));
+  }
+  figs.push(birthdayFigure(c));
+  return el("dl", { class: "head-figs n" + figs.length }, figs);
+}
+
+const ovCols = () => (MQ_WIDE.matches ? 3 : isPhone() ? 1 : 2);
+Object.assign(S, { moreOpen: false });
+function ovBlock(cls, title, aside, kids) {
+  return el("section", { class: "drawer-section ov-block " + cls }, [
+    el("h3", {}, [title, typeof aside === "string" ? el("span", { class: "aside", text: aside }) : aside || null]), ...kids.filter(Boolean)]);
+}
+const ovRow = (label, kids, cls) => el("div", { class: "ov-row" + (cls ? " " + cls : "") }, [el("dt", { text: label }), el("dd", {}, kids)]);
+
+function phoneRows(data) {
+  const list = cardPhones(data).slice(0, 4), head = headPhone(data);
+  if (!list.length) return [el("span", { class: "muted", text: tr("No number on file") })];
+  return list.map(({ p, src }) => {
+    const shown = phoneShown(p);
+    const own = p.callable && head && p.digits !== head.digits ? el("span", { class: "ph-acts" }, [
+      el("a", { class: "linkish", href: "https://t.me/" + p.e164, target: "_blank", rel: "noopener", "aria-label": tr("Write to {p} in Telegram", { p: shown }), text: "Telegram" }),
+      el("a", { class: "linkish", href: "https://wa.me/" + p.digits, target: "_blank", rel: "noopener", "aria-label": tr("Write to {p} in WhatsApp", { p: shown }), text: "WhatsApp" }),
+    ]) : null;
+    return el("div", { class: "ph-row", "data-phone": p.digits }, [
+      el("div", { class: "ph-line" }, [
+        p.callable ? el("a", { class: "ph-num", href: "tel:" + p.e164, "aria-label": tr("Call {p}", { p: shown }), text: shown }) : el("span", { class: "ph-num", text: shown }),
+        own,
+        el("span", { class: "ph-src", text: src.map((s) => tr(PHONE_SRC[s] || s)).join(" · ") }),
+      ]),
+      p.callable ? null : el("span", { class: "fsub", text: tr("Check this number: it looks like several run together.") }),
+    ]);
+  });
+}
+function ovClient(data, more) {
+  const c = data.client;
+  const owner = blank(c.client_owner) ? "—" : who(c.client_owner) + (ownerHasLeft(c.client_owner, c.owner_active) ? " (" + tr("has left") + ")" : "");
+  const lc = lastContactText(data);
+  const rows = [
+    ovRow(tr("Phone"), phoneRows(data), "phones"),
+    ovRow(tr("Owner"), [owner]),
+    ovRow(tr("Last contact"), lc ? [lc.d + " ", el("span", { class: "sub", text: "· " + lc.how })] : [el("span", { class: "muted", text: tr("none logged yet") })]),
+    !blank(c.brand_preference_raw) ? ovRow(tr("Brand preference"), [c.brand_preference_raw]) : null,
+    !blank(c.contact_note) && !c.do_not_contact ? ovRow(tr("Contact note"), [c.contact_note]) : null,
+    !blank(c.referred_by) ? ovRow(tr("Referred by"), [c.referred_by]) : null,
+    c.added_by_hand && !blank(c.how_met) ? ovRow(tr("How we met"), [tr(c.how_met)]) : null,
+    ...telegramRows(data),
+  ];
+  return ovBlock("ov-client", tr("Client"), more, [el("dl", { class: "ov-rows" }, rows.filter(Boolean))]);
+}
+
+function personalCells(data) {
+  const c = data.client, p = personalOf(data), out = {};
+  const line = (text, cls) => el("span", { class: cls || "pv", text });
+  const sizes = [
+    (p.ring_sizes || []).length ? tr("Ring") + " " + p.ring_sizes.map(numText).join(" · ") : null,
+    p.wrist_cm != null ? tr("Wrist") + " " + tr("{n} cm", { n: numText(p.wrist_cm) }) : null,
+    p.necklace_cm != null ? tr("Necklace") + " " + tr("{n} cm", { n: numText(p.necklace_cm) }) : null,
+  ].filter(Boolean);
+  if (sizes.length || !blank(p.sizes_note)) out.sizes = [...sizes.map((x) => line(x)), !blank(p.sizes_note) ? line(p.sizes_note, "fsub") : null];
+  const picks = [pickLabels(METALS, p.metals), pickLabels(STONES, p.stones), pickLabels(STYLES, p.styles)].filter((x) => x.length).map((x) => x.join(", "));
+  if (picks.length || !blank(p.fav_brands) || !blank(p.dislikes) || !blank(p.prefs_note)) out.prefs = [
+    picks.length ? line(picks.join(" · ")) : null,
+    !blank(p.fav_brands) ? line(tr("Likes") + ": " + p.fav_brands, "fsub") : null,
+    !blank(p.dislikes) ? line(tr("Dislikes") + ": " + p.dislikes, "fsub") : null,
+    !blank(p.prefs_note) ? line(p.prefs_note, "fsub") : null];
+  const dl = datesOf(data);
+  if (dl.length) out.dates = [el("ul", { class: "pdates" }, dl.map((d) => {
+    const n = daysUntil(d), soon = n !== null && n <= 60 ? soonText(n) : "";
+    return el("li", { "data-date": String(d.id) }, [
+      el("div", { class: "pd1" }, [line(dateWhat(d)), el("span", { class: "fsub" }, [dateText(d), soon ? el("b", { class: "soon", text: " · " + soon }) : null])]),
+      editable(c) ? el("button", { class: "btn sm subtle icon-btn dt-x", type: "button", "data-act": "dt-remove", "aria-label": tr("Remove") + ": " + dateWhat(d),
+        title: tr("Remove"), disabled: S.busy ? true : null, onclick: () => removeDateAsk(d), text: "×" }) : null,
+    ]);
+  }))];
+  if (!blank(p.address)) out.address = [line(p.address, "pv ptext")];
+  if (!blank(p.about)) out.about = [line(p.about, "pv ptext")];
+  return out;
+}
+const PERSONAL_ADD = { sizes: "Sizes", prefs: "Preferences", dates: "Important date", address: "Address", about: "About the client" };
+function ovPersonal(data) {
+  const c = data.client, p = personalOf(data), e = S.edit, can = editable(c);
+  const editing = e && !sheetMode() ? (e.kind === "personal" ? e.group : e.kind === "impdate" ? "dates" : "") : "";
+  const filled = personalCells(data);
+  const start = (key) => (key === "dates" ? startEdit({ kind: "impdate", dkind: "", label: "", text: "" }) : startPersonal(key, data));
+  const meta = { sizes: [p.sizes_by, p.sizes_at], prefs: [p.prefs_by, p.prefs_at], address: [p.address_by, p.address_at], about: [p.about_by, p.about_at] };
+  const moreDates = datesOf(data).length < 12;
+  const cells = PERSONAL_GROUPS.filter(([key]) => filled[key] && !(editing === key && key !== "dates")).map(([key, label]) => {
+    const m = meta[key], by = m && m[0] ? tr("{by}, {d}", { by: who(m[0]), d: fmtDate(m[1]) }) : null;
+    const add = key === "dates";
+    return el("div", { class: "pgroup", "data-group": key }, [
+      el("dt", {}, [tr(label),
+        can && !editing && (!add || moreDates) ? el("button", { class: "btn sm subtle row-edit", type: "button", "data-act": "edit-" + key, disabled: S.busy ? true : null,
+          "aria-label": tr(add ? "Add: {what}" : "Edit: {what}", { what: tr(add ? PERSONAL_ADD[key] : label) }), onclick: () => start(key), text: tr(add ? "Add" : "Edit") }) : null]),
+      el("dd", { title: by }, filled[key].filter(Boolean)),
+    ]);
+  });
+  const adds = can && !editing ? PERSONAL_GROUPS.filter(([key]) => !filled[key]) : [];
+  const kids = [
+    editing ? personalFormFor(c) : null,
+    cells.length ? el("dl", { class: "pgrid n" + cells.length }, cells) : null,
+    adds.length ? el("div", { class: "ov-add", role: "group", "aria-label": tr("Personal data") }, adds.map(([key]) =>
+      el("button", { class: "btn sm add-chip", type: "button", "data-act": "edit-" + key, disabled: S.busy ? true : null,
+        "aria-label": tr("Add: {what}", { what: tr(PERSONAL_ADD[key]) }), onclick: () => start(key) },
+        [el("span", { "aria-hidden": "true", text: "+" }), tr(PERSONAL_ADD[key])]))) : null,
+  ];
+  if (!kids.some(Boolean)) return null;
+  return ovBlock("personal", tr("Personal data"), null, kids);
+}
+
+function purchaseNote(data) {
+  const c = data.client, ch = tgChat(data);
+  if (isTgLead(data)) return tr("A lead from the boutique's Telegram: in neither Colibri nor the questionnaire yet.") +
+    (ch && ch.purchase_signal ? " " + tr("The chat suggests they have bought before, but no purchase matches in Colibri.") : "");
+  if (c.added_by_hand) return tr("Added by the team: a prospect until Colibri brings a purchase.") + (c.how_met ? " " + tr("How we met") + ": " + tr(c.how_met) + "." : "");
+  if (c.record_type === "prospect") return tr("A prospect: filled in the questionnaire, no purchase in Colibri yet.");
+  return tr("No purchases on record.");
+}
+const OV_BRANDS = 5, OV_LINES = 5;
+function ovPurchases(data) {
+  const lines = data.transactions || [];
+  if (!lines.length) return ovBlock("ov-purchases", tr("Purchases"), null, [el("p", { class: "muted glance-note", text: purchaseNote(data) })]);
+  const r = data.rollup || { by_brand: {}, net: 0 };
+  const brands = Object.entries(r.by_brand || {}).filter(([b]) => b !== "Unassigned").sort((a, b) => b[1].lines - a[1].lines || b[1].net - a[1].net);
+  const max = brands.reduce((m, [, v]) => Math.max(m, v.lines), 1);
+  const bars = brands.length ? el("ol", { class: "brand-bars", "aria-label": tr("Brands bought") }, brands.slice(0, OV_BRANDS).map(([b, v]) =>
+    el("li", {}, [
+      el("span", { class: "bn", text: brandLabel(b) }),
+      el("span", { class: "bar", "aria-hidden": "true" }, [el("i", { style: "width:" + Math.max(4, Math.round(v.lines / max * 100)) + "%" })]),
+      el("span", { class: "n", text: "×" + v.lines }),
+      el("span", { class: "amt", title: fullUZS(v.net), text: fmtUZS(v.net) }),
+    ])).concat(brands.length > OV_BRANDS ? [el("li", { class: "more muted", text: tr("{n} more brands", { n: brands.length - OV_BRANDS }) })] : [])) : null;
+  const latest = el("ul", { class: "ov-lines", "aria-label": tr("Latest purchases") }, lines.slice(0, OV_LINES).map((l) => {
+    const ret = Number(l.qty) < 0;
+    const catName = LANG === "ru" ? (l.cat_name_ru || l.cat_name_en) : (l.cat_name_en || l.cat_name_ru);
+    return el("li", {}, [
+      l.cat_thumb_url ? el("img", { class: "thumb", src: l.cat_thumb_url, alt: "", loading: "lazy", decoding: "async" }) : el("span", { class: "thumb none", "aria-hidden": "true" }),
+      el("div", { class: "what" }, [
+        el("span", { class: "item", text: catName || (blank(l.item) ? tr("No description in Colibri") : l.item) }),
+        el("span", { class: "fsub", text: [brandLabel(l.brand || "Unassigned"), catLabel(l.category || "Unassigned"), fmtDate(l.sold_at)].join(" · ") })]),
+      el("span", { class: "amt" + (ret ? " ret" : ""), title: fullUZS(l.net_uzs), text: fmtUZS(l.net_uzs) }),
+    ]);
+  }));
+  return ovBlock("ov-purchases", tr("Purchases"), pl(lines.length, "line") + " · " + fmtUZS(r.net) + (S.discreet ? "" : " UZS"), [
+    bars, latest,
+    el("button", { type: "button", class: "linkish ov-link", "data-act": "all-purchases", onclick: () => setCardTab("purchases") },
+      [tr("All {n} purchases", { n: lines.length }), el("span", { "aria-hidden": "true", text: "→" })]),
+  ]);
+}
+
+const OV_TIMELINE = 5;
+function timelineItems(data) {
+  const notes = (data.events || []).filter((e) => e.client_id && e.action === "note" && !blank(e.note))
+    .map((e) => ({ kind: "note", on: String(e.at).slice(0, 10), at: e.at, text: e.note, by: who(e.actor) }));
+  const contacts = cardContacts(data).map((x) => ({ kind: "contact", on: x.contacted_on, at: x.contacted_on, text: x.note, by: who(x.by) || "—", x }));
+  return notes.concat(contacts).sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : a.kind === b.kind ? (a.at < b.at ? 1 : -1) : a.kind === "note" ? -1 : 1));
+}
+function ovTimeline(data) {
+  const c = data.client, e = S.edit, all = timelineItems(data);
+  const form = e && !sheetMode() ? (e.kind === "logcontact" ? contactLogForm(c, e) : e.kind === "note" ? noteForm(e) : null) : null;
+  const shown = S.ctAll ? all : all.slice(0, OV_TIMELINE);
+  const list = shown.length ? el("ul", { class: "timeline clog" + (S.ctAll ? " all" : "") }, shown.map((t) => {
+    const x = t.x;
+    return el("li", { class: t.kind, "data-contact": x ? String(x.id) : null }, [
+      el("div", { class: "cl1" }, [el("b", { text: fmtDate(t.on) }), " · " + (x ? channelLabel(x.channel) : tr("Note")) + " · " + t.by]),
+      !blank(t.text) ? el("div", { class: "cnote", text: t.text }) : null,
+      x && x.logged_by && x.logged_by !== x.by ? el("div", { class: "cmeta muted", text: tr("logged by {by}", { by: who(x.logged_by) }) }) : null,
+      x && x.can_remove && editable(c) ? el("div", { class: "actions" }, [el("button", { class: "btn sm subtle", type: "button", "data-act": "ct-remove", disabled: S.busy ? true : null,
+        onclick: () => removeContactAsk(x), text: tr("Remove") })]) : null,
+    ]);
+  })) : (form ? null : el("p", { class: "muted ov-none", text: tr("No notes or contacts yet.") }));
+  const links = all.length ? el("div", { class: "ov-links" }, [
+    all.length > OV_TIMELINE ? el("button", { type: "button", class: "linkish show-all", onclick: () => { S.ctAll = !S.ctAll; renderDrawer(); },
+      text: S.ctAll ? tr("Show fewer") : tr("Show all {n}", { n: all.length }) }) : null,
+    el("button", { type: "button", class: "linkish ov-link", "data-act": "all-history", onclick: () => setCardTab("history") },
+      [tr("All history"), el("span", { "aria-hidden": "true", text: "→" })]),
+  ]) : null;
+  return ovBlock("contact-log", tr("Notes and contacts"), null, [form, list, links]);
+}
+
+function telegramRows(data) {
+  const t = tgData(data), ch = t.chats[0], c = data.client, open = openMissed(data), out = [];
+  const n = (v) => Number(v || 0);
+  if (ch) {
+    const top = [blank(ch.segment) ? null : tr(ch.segment), blank(ch.language) ? null : tr(ch.language)].filter(Boolean).join(" · ");
+    const last = ch.last_client_message || ch.last_contact;
+    const row = ovRow(tr("Telegram"), [
+      top || tr("In Telegram"),
+      ch.first_contact ? el("span", { class: "fsub", text: tr("since {d}", { d: fmtDate(ch.first_contact) }) }) : null,
+      last ? el("span", { class: "fsub", text: tr("last wrote {d}", { d: fmtDate(last) }) }) : null,
+      el("span", { class: "fsub", text: tr("{c} in · {b} out", { c: n(ch.messages_from_client), b: n(ch.messages_from_boutique) }) }),
+    ], "tg-brief");
+    row.title = tr("{c} from the client · {b} from the boutique", { c: n(ch.messages_from_client), b: n(ch.messages_from_boutique) }) + " · " + tr("summary of {d}", { d: fmtDate(ch.as_of) });
+    out.push(row);
+  } else if (t.suggested.length && !recordClosed(c)) {
+    out.push(ovRow(tr("Telegram"), [tr("A Telegram chat may belong to this client. See Clean-up.") + " ",
+      el("button", { type: "button", class: "linkish", onclick: () => setCardTab("cleanup"), text: tr("Clean-up") })], "tg-brief"));
+  }
+  if (open.length) out.push(ovRow(tr("Missed requests"), [tr("{n} open", { n: open.length }) + " ",
+    el("button", { type: "button", class: "linkish", onclick: () => setCardTab("purchases"), text: tr("Show") })], "tg-missed"));
+  return out;
+}
+
+const moreIsOpen = () => S.moreOpen || !!(S.edit && (S.edit.kind === "owner" || S.edit.kind === "contact"));
+function ovMoreBtn(data) {
+  const open = moreIsOpen();
+  return el("button", { type: "button", class: "ov-more-btn", "aria-expanded": open ? "true" : "false", "aria-controls": "ov-more",
+    title: tr(tgChat(data) ? "Commercial, contact, questionnaire, Telegram" : "Commercial, contact, questionnaire"),
+    onclick: () => { S.moreOpen = !open; renderDrawer(); const b = $("#ov-more"); if (b && b.scrollIntoView) b.scrollIntoView({ block: "nearest" }); } }, [
+    el("span", { class: "t", text: tr("Full record") }),
+    el("span", { class: "car", "aria-hidden": "true", text: open ? "▴" : "▾" }),
+  ]);
+}
+function ovMoreBody(data) {
+  const c = data.client;
+  if (!moreIsOpen()) return null;
+  return el("div", { class: "ov-more-body", id: "ov-more" }, [sectionCommercial(c), sectionContact(c), sectionQuestionnaire(c), sectionTelegram(data)].filter(Boolean));
+}
+function sectionOverview(data) {
+  const c = data.client, n = ovCols();
+  const more = ovMoreBtn(data);
+  const b = { client: ovClient(data, n > 1 ? more : null), purchases: ovPurchases(data), notes: ovTimeline(data), personal: ovPersonal(data) };
+  const cols = n === 3 ? [[b.client], [b.purchases], [b.notes]]
+    : n === 2 ? [[b.client, b.notes], [b.purchases, b.personal]]
+    : [[b.client, b.notes, b.purchases, b.personal]];
+  return [
+    c.do_not_contact ? el("div", { class: "banner critical dnc-banner", role: "note" }, [
+      el("b", { text: tr("Do not contact") }), c.contact_note ? el("span", { text: " — " + c.contact_note }) : null]) : null,
+    el("div", { class: "ov cols-" + n, "aria-label": tr("At a glance") }, cols.map((col) => el("div", { class: "ov-col" }, col.filter(Boolean)))),
+    n === 3 ? b.personal : null,
+    n === 1 ? el("div", { class: "ov-more" }, [more]) : null,
+    ovMoreBody(data),
+  ].filter(Boolean);
 }
 
 Object.assign(RU, {

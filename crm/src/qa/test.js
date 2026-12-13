@@ -103,6 +103,7 @@ async function setup(browser, viewport, opts = {}) {
   const calls = [], errors = [];
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push("console: " + m.text()); });
+  await page.route("**/*.webp", (r) => r.abort());   // the Catalogue's thumbnails on the client's page: nothing leaves the test
   await page.route(PAGE_URL + "**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: HTML }));
   await page.route(ROOT, (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>landing</p>" }));
   // crm-api serves everything but the cockpit, which has a function of its own; an action sent to the wrong one
@@ -561,7 +562,8 @@ async function pageSuite(browser) {
     check(P + w + "px: the four tabs fit the width, none cut off", fit.sw <= fit.cw + 1 && fit.out.length === 0, JSON.stringify(fit));
     check(P + w + "px: the kit's bar stays above the page", await page.isVisible("header.kit-head .kit-burger"));
     // scrolled down, the bar stays at the top and the tabs pin right under it
-    await page.evaluate(() => window.scrollTo(0, 400)); await page.waitForTimeout(100);
+    // (the Overview is short since the redesign: the page is made tall enough to scroll, for this check alone)
+    await page.evaluate(() => { document.querySelector("#drawer .drawer-body").style.minHeight = "2000px"; window.scrollTo(0, 400); }); await page.waitForTimeout(100);
     const pin = await page.evaluate(() => ({ y: Math.round(scrollY), bar: Math.round(document.querySelector("header.kit-head").getBoundingClientRect().top),
       barB: Math.round(document.querySelector(".top").getBoundingClientRect().bottom), tabs: Math.round(document.querySelector("#drawer .card-tabs").getBoundingClientRect().top) }));
     check(P + w + "px: scrolled, the bar stays at the top and the tabs pin under it", pin.y > 0 && pin.bar === 0 && Math.abs(pin.tabs - pin.barB) <= 1, JSON.stringify(pin));
@@ -614,13 +616,13 @@ async function pageSuite(browser) {
 
   // ---- unsaved: a note
   await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
-  await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector("#note-text");
+  await page.click("#drawer .add-note"); await page.waitForSelector("#note-text");
   check(P + "an empty note is not unsaved", (await unloadPrevented(page)) === false);
   await page.click("#card-back"); await page.waitForTimeout(200);
   check(P + "Back with an empty note goes at once", (await confirms(page)) === 0 && !(await page.evaluate(() => S.cardId)));
   await page.waitForFunction(() => !S.ov.length);
   await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
-  await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector("#note-text");
+  await page.click("#drawer .add-note"); await page.waitForSelector("#note-text");
   await page.fill("#note-text", "Zz a note not saved");
   check(P + "a typed note is unsaved", (await unloadPrevented(page)) === true);
   await page.click("#card-back");
@@ -646,7 +648,7 @@ async function pageSuite(browser) {
 
   // ---- unsaved: the contact log (a note, or a choice alone)
   await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
-  await page.click("#drawer .drawer-foot .log-contact"); await page.waitForSelector("#ct-note");
+  await page.click("#drawer .log-contact"); await page.waitForSelector("#ct-note");
   check(P + "a contact form as it opened is not unsaved", (await unloadPrevented(page)) === false);
   await page.check('#drawer input[name="ct-ch"][value="call"]');
   check(P + "a contact: how it was made, chosen alone, is unsaved", (await unloadPrevented(page)) === true);
@@ -694,7 +696,7 @@ async function pageSuite(browser) {
   await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
   await page.evaluate(() => openCard("DLD-0003", "push")); await page.waitForFunction(() => S.cardId === "DLD-0003"); await drawerIdle(page);
   await cardTab(page, "overview");
-  await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector("#note-text");
+  await page.click("#drawer .add-note"); await page.waitForSelector("#note-text");
   const stack = await page.evaluate(() => S.ov.join());
   await page.click("#card-back");
   await page.waitForFunction(() => S.cardId === "DLD-0001", null, { timeout: 3000 }).catch(() => {});
@@ -934,7 +936,7 @@ async function actionSuite(browser) {
     // with a typed note: the question once, then the view
     await page.evaluate(() => setView("clients")); await settled(page);
     await page.click('#list-host [data-id="DLD-0003"]'); await drawerIdle(page);
-    await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector("#note-text");
+    await page.click("#drawer .add-note"); await page.waitForSelector("#note-text");
     await page.fill("#note-text", "Zz typed");
     await page.evaluate(() => openNav());
     await page.waitForSelector("#nav.open .nav-row");
@@ -948,7 +950,7 @@ async function actionSuite(browser) {
     // the kit's menu: the section for the view in use, from a client's page with typing, asks once and leads to the list
     await page.evaluate(() => setView("clients")); await settled(page);
     await page.click('#list-host [data-id="DLD-0003"]'); await drawerIdle(page);
-    await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector("#note-text");
+    await page.click("#drawer .add-note"); await page.waitForSelector("#note-text");
     await page.fill("#note-text", "Zz typed");
     await page.evaluate(() => document.querySelector("header.kit-head .kit-burger").click()); await page.waitForSelector("#kit-menu");
     await page.evaluate(() => document.querySelector('#kit-menu [data-kit-key="sec:0"]').click());
@@ -960,7 +962,7 @@ async function actionSuite(browser) {
     // a panel from the bottom sits above the client page's bar and tabs (Codex, PR 93): its title and Close are on top
     await page.evaluate(() => setView("clients")); await settled(page);
     await page.click('#list-host [data-id="DLD-0003"]'); await drawerIdle(page);
-    await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector(".sheet .sheet-head .close");
+    await page.click("#drawer .add-note"); await page.waitForSelector(".sheet .sheet-head .close");
     const onTop = await page.evaluate(() => {
       const hit = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); const t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!t && !!t.closest(".sheet"); };
       const sh = getComputedStyle(document.querySelector(".sheet"));
@@ -1010,8 +1012,8 @@ async function brandTicketSuite(browser) {
     await page.evaluate(() => { location.hash = "#DLD-0001"; });
     await page.waitForSelector("#drawer .card-tabs");
     await cardTab(page, "overview");
-    const chips = await page.$$eval("#drawer .bchips .bchip", (ns) => ns.map((n) => n.textContent.trim()));
-    check(P + "the overview's brand chips count the Catalogue's brand", chips.some((c) => /^Bulgari ×1$/.test(c)) && !chips.some((c) => /Zz Old Label/.test(c)), chips.join("|"));
+    const chips = await page.$$eval("#drawer .brand-bars li", (ns) => ns.map((n) => n.querySelector(".bn").textContent.trim() + " " + n.querySelector(".n").textContent.trim()));
+    check(P + "the overview's brand list counts the Catalogue's brand", chips.some((c) => /^Bulgari ×1$/.test(c)) && !chips.some((c) => /Zz Old Label/.test(c)), chips.join("|"));
     await cardTab(page, "purchases");
     const rollup = await page.$$eval("#drawer .rollups .rb tbody td:first-child", (ns) => ns.map((n) => n.textContent.trim()));
     check(P + "the brand totals are by the Catalogue's brand", rollup.includes("Bulgari") && rollup.includes("Messika") && !rollup.includes("Zz Old Label"), rollup.join("|"));
@@ -1060,6 +1062,208 @@ async function brandTicketSuite(browser) {
     const { ctx, page } = await hubPage(browser, { crm: true, crm_edit: true, registry: false });
     check(P + "without the Registry right: no button, the lines and the catalogue link stay", (await page.$$("#drawer a.ticket-link")).length === 0
       && (await page.$$("#drawer .lines li")).length === 3 && (await page.$$("#drawer .lines .cat-link")).length === 2);
+    await ctx.close();
+  }
+}
+
+// The client's page recomposed (13 Dec 2026, overview.js): the head as one band with the figures and the actions, the
+// Overview in columns, the empty personal groups as one row of buttons, a phone's bar at the bottom. The mock's richest
+// record (RICH: purchases over four brands, notes, contacts, Telegram, personal data in full) and its barest (BARE).
+async function overviewSuite(browser) {
+  const P = "overview: ", RICH = mock.RICH_ID, BARE = mock.BARE_ID;
+  const open = async (page, id) => { await page.goto(PAGE_URL + "?season=off#" + id); await drawerIdle(page); await cardTab(page, "overview"); };
+  const cols = (page) => page.$$eval("#drawer .ov > .ov-col", (ns) => [...new Set(ns.map((n) => Math.round(n.getBoundingClientRect().left)))].length);
+  const docH = (page) => page.evaluate(() => document.documentElement.scrollHeight);
+  // ---- no sideways scroll at 1440, 1280, 1024 and 390; three, three, two and one column
+  for (const [w, h, touch, want] of [[1440, 900, false, 3], [1280, 800, false, 3], [1024, 768, true, 2], [390, 844, true, 1]]) {
+    const { ctx, page, errors } = await setup(browser, { width: w, height: h }, touch ? { touch: true } : {});
+    await settled(page);
+    for (const id of [RICH, BARE]) {
+      await open(page, id);
+      check(P + w + "px " + id + ": the page does not scroll sideways", await noHScroll(page));
+      const out = await page.$$eval("#drawer .drawer-head *, #drawer .drawer-body *", (ns) => ns.filter((n) => { const r = n.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1); }).map((n) => n.className || n.tagName).slice(0, 5));
+      check(P + w + "px " + id + ": nothing reaches past the edge", out.length === 0, out.join(", "));
+    }
+    await open(page, RICH);
+    check(P + w + "px: " + want + " column" + (want > 1 ? "s" : ""), (await cols(page)) === want, String(await cols(page)));
+    const m = await measure(page, "#drawer");
+    check(P + w + "px: every control on the rich page is at least 44 px", m.small.length === 0, m.small.join(", "));
+    check(P + w + "px: no text under 12 px", m.tiny.length === 0, m.tiny.join(", "));
+    const foot = await page.$("#drawer .drawer-foot");
+    check(P + w + "px: " + (w > 720 ? "no bar at the bottom, the two buttons are in the head" : "a phone keeps its bar at the bottom"),
+      w > 720 ? !foot && (await page.isVisible("#drawer .head-acts .log-contact")) && (await page.isVisible("#drawer .head-acts .add-note"))
+        : !!foot && (await page.isVisible("#drawer .drawer-foot .log-contact")) && (await page.isVisible("#drawer .drawer-foot .add-note")) && !(await page.$("#drawer .head-acts .add-note")));
+    check(P + w + "px: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+  // ---- 1280 x 800: the rich record in about 1.3 screens, the bare one in one; the composition
+  {
+    const { ctx, page, calls, errors } = await setup(browser, { width: 1280, height: 800 });
+    await settled(page);
+    await open(page, RICH);
+    const hRich = await docH(page);
+    check(P + "1280x800: the richest record's Overview fits about 1.3 screens (it was 4.2)", hRich <= 800 * 1.35, String(hRich));
+    const head = await page.evaluate(() => { const f = [...document.querySelectorAll("#drawer .head-figs .fig")], n = document.querySelector("#drawer .head-figs .fig-n"), cs = getComputedStyle(n);
+      return { labels: f.map((x) => x.querySelector("dt").textContent), values: f.map((x) => x.querySelector(".fig-n").textContent), serif: /Palatino/.test(cs.fontFamily), weight: cs.fontWeight, size: parseFloat(cs.fontSize),
+        h: Math.round(document.querySelector("#drawer .drawer-head").getBoundingClientRect().height) }; });
+    check(P + "the head's figures: lifetime spend, visits, last visit, birthday", head.labels.join("|") === "Lifetime spend|Visits|Last visit|Birthday" && /^474\.9m UZS$/.test(head.values[0]) && head.values[1] === "7"
+      && head.values[2] === "21 Nov 2026" && head.values[3] === "27 December", JSON.stringify(head));
+    check(P + "the figures are in the serif face, not bold, 28 px", head.serif && head.weight === "400" && head.size >= 28 && head.size <= 34, JSON.stringify(head));
+    check(P + "the head is one compact band", head.h <= 170, String(head.h));
+    const acts = await page.$$eval("#drawer .head-acts a", (as) => as.map((a) => a.getAttribute("href")));
+    check(P + "Call, Telegram and WhatsApp in the head act on the first number", JSON.stringify(acts) === JSON.stringify(["tel:+998901239901", "https://t.me/+998901239901", "https://wa.me/998901239901"]), acts.join("|"));
+    const bars = await page.$$eval("#drawer .brand-bars li", (ns) => ns.map((n) => n.querySelector(".bn").textContent + " " + n.querySelector(".n").textContent + " " + n.querySelector(".bar i").style.width));
+    check(P + "brands bought: ranked by count, a bar each", JSON.stringify(bars) === JSON.stringify(["Messika ×4 100%", "Bulgari ×2 50%", "Zz Atelier ×2 50%", "Hublot ×1 25%"]), bars.join("|"));
+    const barCss = await page.$eval("#drawer .brand-bars .bar", (b) => [getComputedStyle(b).backgroundColor, getComputedStyle(b.firstChild).backgroundColor, b.getBoundingClientRect().height]);
+    check(P + "the bars are navy on mist, thin", barCss[0] === "rgb(211, 220, 233)" && barCss[1] === "rgb(8, 41, 102)" && barCss[2] <= 4, barCss.join("|"));
+    check(P + "the latest five purchases, then a link to all nine", (await page.$$("#drawer .ov-lines li")).length === 5 && norm(await page.textContent('#drawer [data-act="all-purchases"]')).startsWith("All 9 purchases"));
+    const tl = await page.$$eval("#drawer .timeline li", (ls) => ls.map((l) => l.className + ":" + l.querySelector(".cl1 b").textContent));
+    check(P + "notes and contacts are one line of time, the newest first, five of them", JSON.stringify(tl) === JSON.stringify(["note:11 Dec 2026", "contact:9 Dec 2026", "contact:21 Nov 2026", "note:2 Nov 2026", "contact:18 Oct 2026"]), tl.join("|"));
+    await page.click("#drawer .contact-log .show-all");
+    check(P + "Show all gives the eight", (await page.$$("#drawer .timeline li")).length === 8);
+    await page.click("#drawer .contact-log .show-all");
+    const groups = await page.$$eval("#drawer .personal .pgroup", (ns) => ns.map((n) => n.dataset.group));
+    check(P + "personal data: the five filled groups side by side, no row of add buttons", groups.join() === "sizes,prefs,dates,address,about" && !(await page.$("#drawer .personal .ov-add"))
+      && (await page.$$eval("#drawer .personal .pgroup", (ns) => new Set(ns.map((n) => Math.round(n.getBoundingClientRect().top))).size)) === 1, groups.join());
+    const client = norm(await page.textContent("#drawer .ov-client"));
+    check(P + "the Client block: both numbers with their sources, owner, last contact, Telegram in brief", /\+998 90 123 99 01/.test(client) && /confirmed · Colibri · questionnaire/.test(client) && /\+998 93 123 99 02/.test(client)
+      && /Owner\s*Zz Rep A\./.test(client) && /Last contact\s*9 Dec 2026/.test(client) && /VIP buyer · Russian/.test(client) && /148 in · 173 out/.test(client) && /Missed requests\s*1 open/.test(client), client.slice(0, 300));
+    check(P + "the long sections are closed until asked for", !(await page.$("#drawer #ov-more")) && !/Sales people seen/.test(await page.textContent("#drawer .drawer-body")));
+    await page.click("#drawer .ov-more-btn");
+    const more = norm(await page.textContent("#drawer #ov-more"));
+    check(P + "Full record opens the commercial figures, contact, the questionnaire and the Telegram summary", /Sales people seen/.test(more) && /Do not contact/.test(more) && /Questionnaire/i.test(more) && /Mailings received/.test(more)
+      && (await page.getAttribute("#drawer .ov-more-btn", "aria-expanded")) === "true" && (await page.isVisible('#drawer #ov-more button:has-text("Change owner")')));
+    await page.click("#drawer .ov-more-btn");
+    check(P + "and closes them again", !(await page.$("#drawer #ov-more")));
+    // the links to the other tabs
+    await page.click('#drawer [data-act="all-purchases"]');
+    check(P + "\"All 9 purchases\" opens the Purchases tab", (await page.evaluate(() => S.cardTab)) === "purchases" && (await page.$$("#drawer .lines li")).length >= 9);
+    await cardTab(page, "overview");
+    await page.click('#drawer [data-act="all-history"]');
+    check(P + "\"All history\" opens the History tab", (await page.evaluate(() => S.cardTab)) === "history" && (await page.isVisible("#drawer .events")));
+    await cardTab(page, "overview");
+    // the eye: amounts and the middle of the numbers hidden, in the head too
+    await page.evaluate(() => toggleDiscreet());
+    check(P + "hide amounts: the head's spend, the brand sums and the lines show dots; the numbers are masked", (await page.textContent("#drawer .head-figs .fig-n")) === "•••"
+      && (await page.$$eval("#drawer .brand-bars .amt, #drawer .ov-lines .amt", (ns) => ns.every((n) => n.textContent === "•••"))) && /•/.test(await page.textContent("#drawer .ph-num")));
+    await page.evaluate(() => toggleDiscreet());
+    // ---- the actions in the head: a note, saved from the Overview
+    await page.click("#drawer .head-acts .add-note"); await page.waitForSelector("#drawer .contact-log #note-text");
+    check(P + "Add note opens the note in \"Notes and contacts\", on the Overview", (await page.evaluate(() => S.cardTab)) === "overview" && (await page.evaluate(() => document.activeElement.id)) === "note-text");
+    await page.fill("#note-text", "Zz a note from the head");
+    await page.click("#card-back");
+    check(P + "Back with the note typed asks \"Leave without saving?\"", kitQ(await cfInfo(page)));
+    await no(page);
+    check(P + "Stay keeps the note", (await page.inputValue("#note-text")) === "Zz a note from the head" && (await page.evaluate(() => S.cardId)) === RICH);
+    await page.click('#drawer .contact-log form button[type="submit"]'); await page.waitForSelector("#drawer #note-text", { state: "detached" }); await drawerIdle(page);
+    check(P + "the note is saved and leads the line of time", calls.some((c) => c.action === "add_note" && c.note === "Zz a note from the head")
+      && /Zz a note from the head/.test(await page.textContent("#drawer .timeline li:first-child")) && (await page.evaluate(() => S.cardTab)) === "overview");
+    // ---- a contact, from the head
+    await page.click("#drawer .head-acts .log-contact"); await page.waitForSelector("#drawer .contact-log #ct-on");
+    await page.check('#drawer input[name="ct-ch"][value="call"]'); await page.fill("#ct-note", "Zz called from the head");
+    await page.click('#drawer .contact-log form button[type="submit"]'); await page.waitForSelector("#drawer #ct-on", { state: "detached" }); await drawerIdle(page);
+    check(P + "Log contact saves a contact", calls.some((c) => c.action === "contact_add" && c.channel === "call" && c.note === "Zz called from the head") && /Zz called from the head/.test(await page.textContent("#drawer .timeline")));
+    // from another tab the note opens on History, as before
+    await cardTab(page, "purchases");
+    await page.click("#drawer .head-acts .add-note"); await page.waitForSelector("#note-text");
+    check(P + "from Purchases, Add note opens on History", (await page.evaluate(() => S.cardTab)) === "history");
+    await page.click('#drawer form.editor button:has-text("Cancel")');
+    // ---- the bare record: one row of add buttons, nothing empty in a row of its own
+    await open(page, BARE);
+    const hBare = await docH(page);
+    check(P + "1280x800: the bare record fits one screen (it was 2.1)", hBare <= 800, String(hBare));
+    const adds = await page.$$eval("#drawer .personal .ov-add button", (bs) => bs.map((b) => b.textContent.replace(/\s+/g, " ").trim()));
+    const addRow = await page.$$eval("#drawer .personal .ov-add button", (bs) => new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top))).size);
+    check(P + "the empty personal groups are one row of add buttons", JSON.stringify(adds) === JSON.stringify(["+Sizes", "+Preferences", "+Important date", "+Address", "+About the client"]) && addRow === 1
+      && (await page.$$("#drawer .personal .ov-add")).length === 1 && !(await page.$("#drawer .personal .pgroup")), adds.join("|"));
+    const bodyText = await page.textContent("#drawer .drawer-body");
+    check(P + "no \"Not recorded yet\", no \"No dates yet\"", !/Not recorded yet|No dates yet/.test(bodyText));
+    const wide = await page.$$eval("#drawer .drawer-body p.muted", (ps) => ps.filter((x) => x.getBoundingClientRect().width > innerWidth * 0.6).map((x) => x.textContent));
+    check(P + "no empty state takes the page's width", wide.length === 0, wide.join("|"));
+    const bareFigs = await page.$$eval("#drawer .head-figs dt", (ns) => ns.map((n) => n.textContent));
+    check(P + "a prospect's figures: on file since, last contact, birthday", bareFigs.join("|") === "On file since|Last contact|Birthday", bareFigs.join("|"));
+    // an add button opens its form in the block; saving turns the button into a cell
+    await page.click('#drawer .personal [data-act="edit-sizes"]'); await page.waitForSelector('#drawer .personal form[data-form="sizes"]');
+    check(P + "an add button opens its form in the Personal data block, the cursor in it", (await page.evaluate(() => S.edit && S.edit.kind + ":" + S.edit.group)) === "personal:sizes"
+      && (await page.evaluate(() => !!document.activeElement.closest('form[data-form="sizes"]'))));
+    await page.click('#drawer .personal form[data-form="sizes"] button:has-text("Cancel")'); await page.waitForSelector("#drawer #ps-wrist", { state: "detached" });
+    check(P + "Cancel puts the row of buttons back", (await page.$$("#drawer .personal .ov-add button")).length === 5);
+    await page.click('#drawer .personal [data-act="edit-sizes"]'); await page.waitForSelector('#drawer .personal form[data-form="sizes"]');
+    await page.fill("#ps-wrist", "16");
+    await page.click('#drawer .personal form[data-form="sizes"] button[type="submit"]'); await page.waitForSelector("#drawer #ps-wrist", { state: "detached" }); await drawerIdle(page);
+    const after = await page.$$eval("#drawer .personal .ov-add button", (bs) => bs.length);
+    check(P + "the size saved is a cell, with Edit; four add buttons are left", calls.some((c) => c.action === "personal_set" && c.group === "sizes" && c.values.wrist_cm === 16)
+      && /Wrist 16 cm/.test(await page.textContent('#drawer .personal .pgroup[data-group="sizes"]')) && after === 4 && (await page.isVisible('#drawer .pgroup[data-group="sizes"] [data-act="edit-sizes"]')));
+    check(P + "no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+  // ---- a viewer: the page reads the same, with nothing to press but Call and the links
+  {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { pass: "viewer" });
+    await settled(page);
+    await open(page, RICH);
+    check(P + "viewer: the contact buttons stay; no Log contact, no Add note, no Edit, no add row, no bar", (await page.$$("#drawer .head-acts a")).length === 3 && !(await page.$("#drawer .log-contact")) && !(await page.$("#drawer .add-note"))
+      && !(await page.$("#drawer .row-edit")) && !(await page.$("#drawer .ov-add")) && !(await page.$("#drawer .dt-x")) && !(await page.$("#drawer .drawer-foot")));
+    check(P + "viewer: the figures and the columns are there", (await page.$$("#drawer .head-figs .fig")).length === 4 && (await cols(page)) === 3 && (await page.$$("#drawer .personal .pgroup")).length === 5);
+    await open(page, "DLD-0008");
+    check(P + "viewer: the related-party chip stays in the head", /Related party/.test(await page.textContent("#drawer .drawer-head .chips")));
+    await open(page, "DLD-0006");
+    check(P + "the do-not-contact banner leads the Overview, the chip is in the head", (await page.isVisible("#drawer .drawer-body > .dnc-banner")) && /Do not contact/.test(await page.textContent("#drawer .drawer-head .chips"))
+      && (await page.$eval("#drawer .drawer-body", (b) => b.firstElementChild.classList.contains("dnc-banner"))));
+    check(P + "viewer: nothing on file, so no empty Personal data block", !(await page.$("#drawer .personal")));
+    check(P + "viewer: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+  // ---- a phone, in Russian: the bar at the bottom, the forms as panels, one column, shorter than it was
+  {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch: true });
+    await settled(page);
+    await page.evaluate(() => setLang("ru"));
+    await open(page, RICH);
+    const ru = await page.evaluate(() => ({ figs: [...document.querySelectorAll("#drawer .head-figs dt")].map((n) => n.textContent).join("|"),
+      heads: [...document.querySelectorAll("#drawer .ov-block > h3")].map((n) => n.firstChild.textContent).join("|"),
+      foot: [...document.querySelectorAll("#drawer .drawer-foot .btn")].map((n) => n.textContent.replace(/\s+/g, " ").trim()).join("|"),
+      acts: [...document.querySelectorAll("#drawer .head-acts a")].map((n) => n.textContent).join("|"), more: document.querySelector("#drawer .ov-more-btn .t").textContent }));
+    check(P + "ru 390: the figures, the blocks, the bar and the contact buttons in Russian", ru.figs === "Покупки за всё время|Визиты|Последний визит|День рождения" && ru.heads === "Клиент|Заметки и контакты|Покупки|Личные данные"
+      && ru.foot === "+Отметить контакт|+Добавить заметку" && ru.acts === "Позвонить|Telegram|WhatsApp" && ru.more === "Вся запись", JSON.stringify(ru));
+    const latin = await page.evaluate(() => [...document.querySelectorAll("#drawer .drawer-head dt, #drawer .ov-block > h3, #drawer .ov-row > dt, #drawer .pgroup > dt, #drawer .linkish, #drawer .drawer-foot .btn, #drawer .ov-more-btn .t")]
+      .map((n) => n.textContent.trim()).filter((t) => /[A-Za-z]{3}/.test(t.replace(/UZS/g, "")) && !/Telegram|WhatsApp/.test(t)));   // UZS is the currency's code in both languages
+    check(P + "ru 390: no label left in English", latin.length === 0, latin.join("|"));
+    const bar = await page.evaluate(() => { const f = document.querySelector("#drawer .drawer-foot"), r = f.getBoundingClientRect(); return { pos: getComputedStyle(f).position, bottom: Math.round(r.bottom), vh: innerHeight, w: Math.round(r.width) }; });
+    check(P + "ru 390: the bar is pinned to the bottom, full width", bar.pos === "sticky" && Math.abs(bar.bottom - bar.vh) <= 1 && bar.w === 390, JSON.stringify(bar));
+    check(P + "ru 390: the page does not scroll sideways", await noHScroll(page));
+    // the two Russian labels fit their halves of the bar, at 390 and at 360 px
+    const fits = () => page.$$eval("#drawer .drawer-foot .btn", (bs) => bs.map((b) => { const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), x = b.getBoundingClientRect();
+      return t.left >= x.left + 2 && t.right <= x.right - 2 && x.height >= 44; }));
+    const f390 = await fits();
+    await page.setViewportSize({ width: 360, height: 780 }); await page.waitForTimeout(150);
+    const f360 = await fits();
+    check(P + "ru: the bar's two labels fit their buttons at 390 and 360 px", f390.length === 2 && f390.every(Boolean) && f360.every(Boolean) && (await noHScroll(page)), JSON.stringify([f390, f360]));
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(150);
+    check(P + "ru 390: the rich record is well under the old page's height", (await docH(page)) <= 844 * 3.6, String(await docH(page)));
+    await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector("#drawer .sheet #note-text");
+    check(P + "ru 390: Add note opens the panel from the bottom, and the bar steps aside", (await page.isVisible("#drawer .sheet")) && !(await page.$("#drawer .drawer-foot")));
+    await page.click("#drawer .sheet .sheet-head .close"); await page.waitForSelector("#drawer .sheet", { state: "detached" });
+    await open(page, BARE);
+    await page.click('#drawer .personal [data-act="edit-about"]'); await page.waitForSelector("#drawer .sheet #pt-text");
+    check(P + "ru 390: an add button opens its form as a panel", (await page.textContent("#drawer .sheet #sheet-title")) === "О клиенте");
+    await page.click("#drawer .sheet .sheet-head .close"); await page.waitForSelector("#drawer .sheet", { state: "detached" });
+    check(P + "ru 390: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+  // ---- an iPad upright, in Russian: two columns, the head's buttons with their short words on one row
+  {
+    const { ctx, page, errors } = await setup(browser, { width: 768, height: 1024 }, { touch: true });
+    await settled(page);
+    await page.evaluate(() => setLang("ru"));
+    await open(page, RICH);
+    const rows = await page.$$eval("#drawer .head-acts .btn", (bs) => new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top))).size);
+    check(P + "ru 768: two columns, no sideways scroll, the five head buttons on one row", (await cols(page)) === 2 && (await noHScroll(page)) && rows === 1, String(rows));
+    check(P + "ru 768: the short words carry their full names for a screen reader", (await page.getAttribute("#drawer .head-acts .add-note", "aria-label")) === "Добавить заметку"
+      && norm(await page.textContent("#drawer .head-acts .add-note")) === "+Заметка");
+    const m = await measure(page, "#drawer");
+    check(P + "ru 768: every control at least 44 px, no text under 12 px", m.small.length === 0 && m.tiny.length === 0, m.small.concat(m.tiny).join(", "));
+    check(P + "ru 768: no console errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
 }
@@ -1200,8 +1404,8 @@ async function brandTicketSuite(browser) {
     await page.waitForSelector("#drawer .card-tabs");
     await cardTab(page, "overview");
     const card = await page.textContent("#drawer .drawer-body");
-    check("card: phone, owner and the contact log", card.includes("+998 90 123 00 00") && card.includes("Zz Rep A.") && card.includes("Contact log"), card.slice(0, 200));
-    check("card: personal data", card.includes("Ring size") && card.includes("Wedding anniversary"));
+    check("card: phone, owner and the notes and contacts", card.includes("+998 90 123 00 00") && card.includes("Zz Rep A.") && card.includes("Notes and contacts"), card.slice(0, 200));
+    check("card: personal data", card.includes("Ring 16.5") && card.includes("Wedding anniversary"));
     await cardTab(page, "purchases");
     const links = await page.$$eval("#drawer .lines .cat-link", (ns) => ns.map((n) => [n.getAttribute("href"), n.getAttribute("target")]));
     check("purchases: a line in the catalogue links to its model in the colour sold", links.some(([h, t]) => h === "../catalogue/#/model/Q0006?v=Q0006-WG" && t === null), JSON.stringify(links));
@@ -1908,6 +2112,8 @@ async function brandTicketSuite(browser) {
   await actionSuite(browser);
   // 3.4-2: the Catalogue's brand on the card and in the filter; the ticket button and who sees it
   await brandTicketSuite(browser);
+  // the redesign of 13 Dec: the head, the columns, the add row, the phone's bar, Russian
+  await overviewSuite(browser);
 
   await browser.close();
   console.log(results.join("\n"));

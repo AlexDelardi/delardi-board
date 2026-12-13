@@ -8,9 +8,9 @@
      phone the CRM's own ☰ menu (Filters, or a swipe in from the edge) holds
      the views, the filters and the settings; the counts fold away until
      asked for.
-   - The client card opens on an "at a glance" overview on touch screens,
-     with Overview · Purchases · Clean-up · History tabs and "Add note"
-     pinned at the bottom. Amounts can be hidden with one tap.
+   - The client card opens on its Overview (overview.js, 13 Dec 2026), with
+     Overview · Purchases · Details · History tabs; on a phone "Log contact"
+     and "Add note" are pinned at the bottom. Amounts can be hidden with one tap.
    - Finding a client: search first, shortcuts (birthdays this week, cannot
      lose, shared list, do-not-contact left out) and the clients recently
      opened on this device (kept as references only; names are fetched).
@@ -556,10 +556,13 @@ function cardTabs(data) {
   }));
 }
 function addNoteFromFoot() {
-  if (S.cardTab !== "history") S.cardTab = "history";     // not remembered: only a tab the person picks is
+  // on the Overview the note opens in "Notes and contacts"; from any other tab, on History (not remembered: only a tab
+  // the person picks is)
+  if (S.cardTab !== "overview" && S.cardTab !== "history") S.cardTab = "history";
   startEdit({ kind: "note", note: "" });
-  cardToTabs();
-  const t = $("#note-text"); if (t) t.focus({ preventScroll: true });
+  if (S.cardTab === "history") cardToTabs();
+  const t = $("#note-text");
+  if (t) { if (S.cardTab === "overview" && t.scrollIntoView) t.closest("form").scrollIntoView({ block: "nearest" }); t.focus({ preventScroll: true }); }
 }
 // Another tab: the page goes back up to its tabs, if it was scrolled past them.
 function cardToTabs() {
@@ -571,6 +574,7 @@ function cardToTabs() {
 }
 
 /* ------------------------------------------------------------- at a glance */
+// (the Overview itself is in overview.js)
 function nextBirthday(iso) {
   if (!iso) return null;
   const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number);
@@ -581,71 +585,6 @@ function nextBirthday(iso) {
   let t = at(yr);
   if (t < today) t = at(++yr);
   return Math.round((t - today) / 86400000);
-}
-function birthdayLine(c) {
-  const conf = c.dob_confirmed;
-  const val = conf || c.dob_colibri || c.dob_marketing;
-  if (!val) return el("span", { class: "muted", text: tr("not on file") });
-  const d = new Date(String(val).slice(0, 10) + "T00:00:00Z");
-  const day = d.toLocaleDateString(LOC(), { day: "numeric", month: "long", timeZone: "UTC" });
-  const n = nextBirthday(val);
-  const when = n === 0 ? tr("today") : n === 1 ? tr("tomorrow") : n !== null && n <= 60 ? tr("in {n} days", { n }) : "";
-  return el("span", {}, [day, when ? el("b", { class: "soon", text: " · " + when }) : null,
-    conf ? null : el("span", { class: "muted", text: " · " + tr("not confirmed") })]);
-}
-function fact(label, value, sub) {
-  return el("div", { class: "fact" }, [el("dt", { text: label }), el("dd", {}, [
-    typeof value === "string" ? el("span", { text: blank(value) ? "—" : value }) : value,
-    sub ? el("span", { class: "fsub", text: sub }) : null])]);
-}
-function sectionGlance(data) {
-  const c = data.client, lines = data.transactions || [];
-  const kids = [];
-  if (c.do_not_contact) {
-    kids.push(el("div", { class: "banner critical dnc-banner", role: "note" }, [
-      el("b", { text: tr("Do not contact") }), c.contact_note ? el("span", { text: " — " + c.contact_note }) : null]));
-  }
-  const facts = [phoneFact(data)];
-  const owner = blank(c.client_owner) ? "—" : who(c.client_owner) + (ownerHasLeft(c.client_owner, c.owner_active) ? " (" + tr("has left") + ")" : "");
-  facts.push(fact(tr("Owner"), owner));
-  facts.push(fact(tr("Birthday"), birthdayLine(c)));
-  facts.push(contactGlanceFact(data));
-  const tgNote = tgGlanceNote(data);
-  if (tgNote) {
-    kids.push(tgNote);
-  } else if (c.added_by_hand && !lines.length) {
-    // v12: not a questionnaire — somebody at the counter put this person on file.
-    kids.push(el("p", { class: "muted glance-note",
-      text: tr("Added by the team: a prospect until Colibri brings a purchase.") + (c.how_met ? " " + tr("How we met") + ": " + tr(c.how_met) + "." : "") }));
-  } else if (c.record_type === "prospect" || !lines.length) {
-    kids.push(el("p", { class: "muted glance-note", text: tr("A prospect: filled in the questionnaire, no purchase in Colibri yet.") }));
-  } else {
-    const lastDate = lines[0].sold_at;
-    const same = lines.filter((l) => l.sold_at === lastDate && Number(l.qty) >= 0);
-    const top = same.slice().sort((a, b) => Number(b.net_uzs || 0) - Number(a.net_uzs || 0))[0] || lines[0];
-    const what = [brandLabel(top.brand || "Unassigned"), catLabel(top.category || "Unassigned")].join(" · ") +
-      (same.length > 1 ? " · " + tr("+{n} more", { n: same.length - 1 }) : "");
-    facts.push(fact(tr("Last visit"), fmtDate(lastDate), what));
-    facts.push(fact(tr("Lifetime spend"), fmtUZS(c.lifetime_spend_uzs) + (S.discreet ? "" : " UZS"),
-      pl(Number(c.purchase_occasions || 0), "visit") + (c.rfm_segment ? " · " + trv(c.rfm_segment) : "")));
-    const brands = Object.entries((data.rollup && data.rollup.by_brand) || {})
-      .filter(([b]) => b !== "Unassigned").sort((a, b) => b[1].net - a[1].net);
-    if (brands.length) {
-      facts.push(el("div", { class: "fact wide" }, [el("dt", { text: tr("Brands bought") }), el("dd", { class: "bchips" },
-        brands.slice(0, 6).map(([b, v]) => el("span", { class: "bchip" }, [b, el("span", { class: "n", text: " ×" + v.lines })])))]));
-    }
-  }
-  if (!blank(c.brand_preference_raw)) facts.push(fact(tr("Brand preference"), c.brand_preference_raw));
-  facts.push(...tgGlanceFacts(data), ...personalGlanceFacts(data));
-  kids.push(el("dl", { class: "glance-facts" }, facts));
-  const notes = (data.events || []).filter((e) => e.action === "note" && !blank(e.note)).slice(0, 2);
-  kids.push(el("div", { class: "glance-notes" }, [
-    el("h4", { text: tr("Latest notes") }),
-    notes.length ? el("ul", {}, notes.map((n) => el("li", {}, [
-      el("span", { class: "nt", text: n.note }),
-      el("span", { class: "when", text: who(n.actor) + " · " + fmtDate(n.at) })]))) : el("p", { class: "muted", text: tr("No notes yet.") }),
-  ]));
-  return el("section", { class: "drawer-section glance", "aria-label": tr("At a glance") }, kids);
 }
 
 /* --------------------------------------------------------------- purchases */
