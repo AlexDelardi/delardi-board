@@ -701,6 +701,7 @@ function apiLimit() {
 }
 
 const NO_EDIT = "This account cannot edit Performance.";
+const NO_ACCESS = "This account does not have access to Performance.";
 const NO_MY = "This account does not have access to My performance.";
 function takeRights(p) {
   const t = p.tabs || { view: true };
@@ -713,7 +714,9 @@ async function refreshRights() {
     if (S.locked) return;
     takeRights(p);
     renderAll();
-  } catch (e) { }
+  } catch (e) {
+    if (e.status === 403 && !S.locked) lockDown();
+  }
 }
 
 async function api(action, body) {
@@ -734,7 +737,7 @@ async function api(action, body) {
   }
   if (!res.ok) {
     if (res.status === 401) lockDown();
-    if (res.status === 403 && (data.error === NO_EDIT || data.error === NO_MY)) refreshRights();
+    if (res.status === 403 && action !== "ping" && (data.error === NO_EDIT || data.error === NO_MY || data.error === NO_ACCESS)) refreshRights();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error || "";
@@ -782,33 +785,6 @@ const signed = (n) => signedRaw(inCur(n));
 function apiLimit() {
   const ms = Number(window.__API_TIMEOUT_MS);
   return ms > 0 && ms < 20000 ? ms : 20000;
-}
-
-async function api(action, body) {
-  const payload = Object.assign({ action }, body || {});
-  if (S.token) payload.token = S.token;
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), apiLimit());
-  let res, data = {};
-  try {
-    res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: ctl.signal });
-    try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; }
-  } catch (e) {
-    const err = new Error(ctl.signal.aborted ? tr("The server did not answer. Try again.") : tr("No connection. Check the Wi-Fi and try again."));
-    err.status = 0;
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
-  if (!res.ok) {
-    if (res.status === 401) lockDown();
-    if (res.status === 403 && (data.error === NO_EDIT || data.error === NO_MY)) refreshRights();
-    const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
-    err.status = res.status;
-    err.raw = data.error || "";
-    throw err;
-  }
-  return data;
 }
 
 function modal(id, title, body, foot, cls, ask) {

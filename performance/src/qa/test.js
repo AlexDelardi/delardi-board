@@ -1492,8 +1492,10 @@ async function shot(page, name, full) {
     // the right taken away while the page is open: the answer is shown, and nothing of the tab's figures stays reachable by another request
     mock.revokeMy();
     await page.click("#my-refresh");
-    await page.waitForSelector("#my-err");
-    check("right taken away: the service's sentence is shown", /does not have access to My performance/.test(await myText(page, "#my-err")));
+    await handedOver(page);
+    check("right taken away, my only: nothing is left to show, so the page locks and hands over to the home page (which says why)",
+      (await gates(page)).join() === "performance" && await page.evaluate(() => S.locked && !S.token && !S.my && document.querySelector("#app").children.length === 0 && !sessionStorage.getItem("perf_session"))
+      && callsOf("ping").length === 2, mock.calls.map((c) => c.action).join());
     check("my only: no script errors, nothing asked of another site", errors.length === 0 && foreign.length === 0, errors.concat(foreign).join(" | "));
     await ctx.close();
 
@@ -1547,6 +1549,17 @@ async function shot(page, name, full) {
     check("view + my: the tab is the last one", (await tabsOf(page)) === "Month*,Year,Brands,Incentive,Inputs,My performance", await tabsOf(page));
     await page.click("#tab-my"); await myLoaded(page);
     check("view + my, no edit right: no View as", !(await page.$("#my-as")) && (await myText(page, "#my-none")) === "No target is set for you this month.");
+    // "My performance" is taken away while its tab is open: the tab goes and the month is shown; the page stays open
+    mock.revokeMy();
+    await page.click("#my-refresh");
+    await page.waitForSelector("#screen-month");
+    check("view + my, My performance taken away: the tab goes and the month is shown, nothing handed over", (await tabsOf(page)) === "Month*,Year,Brands,Incentive,Inputs" && !(await page.$("#my-screen")) && (await gates(page)).length === 0, await tabsOf(page));
+    // then Performance itself is taken away: nothing is left, so the page locks and the home page takes over
+    mock.revokeView();
+    await page.click("#tab-year");
+    await handedOver(page);
+    check("Performance taken away while the page is open: the page locks and hands over to the home page", (await gates(page)).join() === "performance" && await page.evaluate(() => S.locked && document.querySelector("#app").children.length === 0));
+    check("rights taken away: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
     // without the right: no tab, and its address falls back to the month
     ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "demo", hash: "#/my" }));

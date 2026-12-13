@@ -223,6 +223,7 @@ function apiLimit() {
 }
 
 const NO_EDIT = "This account cannot edit Performance.";
+const NO_ACCESS = "This account does not have access to Performance.";
 const NO_MY = "This account does not have access to My performance.";
 // What ping says the person may do and see. A service that does not send `tabs` yet: every screen, as before.
 function takeRights(p) {
@@ -230,14 +231,17 @@ function takeRights(p) {
   S.canEdit = p.can_edit === true;
   S.tabs = { view: t.view === true, my: t.my === true, managers: t.managers === true };
 }
-// Reads the person's rights again (ping) and redraws; a failed ping changes nothing.
+// Reads the person's rights again (ping) and redraws. Refused (403: neither right is left): the page is locked and the
+// home page takes over, as in the other tools. Any other failed ping changes nothing.
 async function refreshRights() {
   try {
     const p = await api("ping");
     if (S.locked) return;
     takeRights(p);
     renderAll();
-  } catch (e) { /* the page keeps what it knew */ }
+  } catch (e) {
+    if (e.status === 403 && !S.locked) lockDown();
+  }
 }
 
 async function api(action, body) {
@@ -262,8 +266,9 @@ async function api(action, body) {
   if (!res.ok) {
     // A lost session locks the page and hands over to the home page's sign-in (the filters on screen go with the page).
     if (res.status === 401) lockDown();
-    // The edit right (or "My performance") was taken away while the page was open: ask again who we are, so the controls (or the tab) go.
-    if (res.status === 403 && (data.error === NO_EDIT || data.error === NO_MY)) refreshRights();
+    // A right was taken away while the page was open (edit, "My performance", or Performance itself): ask again who we
+    // are, so the controls or the tabs go; with nothing left the page hands over to the home page (refreshRights).
+    if (res.status === 403 && action !== "ping" && (data.error === NO_EDIT || data.error === NO_MY || data.error === NO_ACCESS)) refreshRights();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error || "";            // the server's sentence as sent, before any translation
@@ -319,38 +324,6 @@ const signed = (n) => signedRaw(inCur(n));
 function apiLimit() {
   const ms = Number(window.__API_TIMEOUT_MS);
   return ms > 0 && ms < 20000 ? ms : 20000;
-}
-
-async function api(action, body) {
-  const payload = Object.assign({ action }, body || {});
-  if (S.token) payload.token = S.token;
-  // A request that hangs is cut after 20 s (window.__API_TIMEOUT_MS: test-only override),
-  // so a busy panel can always be released.
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), apiLimit());
-  let res, data = {};
-  try {
-    res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: ctl.signal });
-    // the timer stays on while the body is read
-    try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; /* empty body */ }
-  } catch (e) {
-    const err = new Error(ctl.signal.aborted ? tr("The server did not answer. Try again.") : tr("No connection. Check the Wi-Fi and try again."));
-    err.status = 0;
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
-  if (!res.ok) {
-    // A lost session locks the page and hands over to the home page's sign-in (the filters on screen go with the page).
-    if (res.status === 401) lockDown();
-    // The edit right (or "My performance") was taken away while the page was open: ask again who we are, so the controls (or the tab) go.
-    if (res.status === 403 && (data.error === NO_EDIT || data.error === NO_MY)) refreshRights();
-    const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
-    err.status = res.status;
-    err.raw = data.error || "";            // the server's sentence as sent, before any translation
-    throw err;
-  }
-  return data;
 }
 
 /* ----------------------------------------------------------------- dialogs
@@ -531,7 +504,7 @@ function renderHeader() {
     .filter(([name]) => routeOpen(name))
     .map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name }));
   // each screen shows the picker for the period it is about
-  // ("My performance" has its own month list on the screen: only the months that person worked)
+  // ("My performance" has its own month list on the screen: only the months that person has a target for)
   const period = r === "my" ? [] : [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
     r === "year" || (r === "brands" && S.brandMode === "year") ? yearPicker() : r === "inputs" ? inMonthPicker() : monthPicker()];
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },

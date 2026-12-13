@@ -330,4 +330,6 @@ module.exports = { handle, signIn, reset, delay, get calls() { return calls; }, 
   // the edit right taken away from everyone signed in, while a page is open
   revokeEdit() { for (const v of sessions.values()) v.edit = false; },
   // "My performance" taken away from everyone signed in, while a page is open
-  revokeMy() { for (const v of sessions.values()) v.my = false; } };
+  revokeMy() { for (const v of sessions.values()) v.my = false; },
+  // "See Performance" taken away from everyone signed in (edit and the managers' right go with it)
+  revokeView() { for (const v of sessions.values()) { v.perf = false; v.edit = false; v.managers = false; } } };
