@@ -1386,6 +1386,29 @@ async function shot(page, name, full) {
     await page.click("#tk-cancel"); await page.waitForTimeout(100);
     check("unsaved: the sheet: Cancel with a note typed closes at once, sends nothing, no question", (await confirms()) === 0 && !(await page.$("#tk-dialog"))
       && callsOf("mark_ticket").length === 0 && (await unloadPrevented()) === false);
+    // Escape closes the sheet like its Close: at once with nothing typed, through the unsaved question otherwise
+    const sheetCalls = callsOf("mark_ticket").length;
+    await page.click('#tickets tr[data-id$="01"] .tk-correct'); await page.waitForSelector("#tk-form");
+    check("escape: the focus goes into the sheet when it opens", await page.evaluate(() => document.activeElement === document.querySelector("#tk-dialog .modal")));
+    await page.keyboard.press("Escape"); await page.waitForTimeout(100);
+    check("escape: with nothing typed the sheet closes at once, asks nothing, sends nothing", !(await page.$("#tk-dialog")) && (await confirms()) === 0 && callsOf("mark_ticket").length === sheetCalls);
+    check("escape: the focus goes back to the Correct button that opened the sheet", await page.evaluate(() => document.activeElement === document.querySelector('#tickets tr[data-id$="01"] .tk-correct')));
+    await page.click('#tickets tr[data-id$="01"] .tk-correct'); await page.waitForSelector("#tk-form");
+    await page.fill("#tk-note", "Zz why");
+    await page.keyboard.press("Escape");
+    check("escape: with a note typed it asks once", kitQ(await q()));
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(CF, { state: "detached" }); await page.waitForTimeout(100);
+    check("escape: Escape in the question means Stay: the sheet and the note are kept, and no second question opens", !!(await page.$("#tk-dialog")) && (await val("#tk-note")) === "Zz why" && (await confirms()) === 0);
+    await page.focus("#tk-basis");
+    await page.keyboard.press("Escape"); await page.waitForTimeout(100);
+    check("escape: on a list of choices the key is the list's: the sheet stays and nothing is asked", !!(await page.$("#tk-dialog")) && (await confirms()) === 0);
+    await page.focus("#tk-note");
+    await page.keyboard.press("Escape"); await q(); await yes();
+    await page.waitForFunction(() => !document.querySelector("#tk-dialog"));
+    check("escape: Leave closes the sheet and sends nothing", callsOf("mark_ticket").length === sheetCalls && (await unloadPrevented()) === false);
+    await page.keyboard.press("Escape"); await page.waitForTimeout(100);
+    check("escape: with no sheet open the key does nothing", (await confirms()) === 0 && (await hash()) === "#/month" && !!(await page.$("#tickets")));
     // Back with the sheet typed in
     await page.click('#tickets tr[data-id$="01"] .tk-correct'); await page.waitForSelector("#tk-form");
     await page.fill("#tk-note", "Zz why"); await page.waitForTimeout(50);

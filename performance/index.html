@@ -519,6 +519,7 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 .modal-wrap { padding: 24px; }
 .modal-scrim { position: fixed; }
 .modal { padding: 0; width: 640px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
+.modal:focus { outline: none; }
 .modal-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 24px; border-bottom: 1px solid var(--mist); }
 .modal-head h3 { flex: 1; min-width: 0; margin: 0; font: normal 21px/1.3 var(--serif); color: var(--navy-deep); }
 .modal-head .close { font-size: 22px; line-height: 1; }
@@ -868,17 +869,32 @@ function apiLimit() {
 function modal(id, title, body, foot, cls, ask) {
   const old = document.getElementById(id);
   if (old) old.remove();
-  const close = () => { const h = document.getElementById(id); if (h) h.remove(); };
+  const opener = document.activeElement, openerId = opener && opener.id ? opener.id : "";
+  const close = () => {
+    document.removeEventListener("keydown", onKey, true);
+    const h = document.getElementById(id);
+    if (!h) return;
+    h.remove();
+    if (!kitDlgOpen()) kitDlgRefocus(opener, openerId);
+  };
   const leave = () => { Promise.resolve(ask ? ask() : true).then((ok) => { if (ok) close(); }); };
+  function onKey(e) {
+    if (!host.isConnected) { document.removeEventListener("keydown", onKey, true); return; }
+    if (e.key !== "Escape" || e.defaultPrevented || kitDlgOpen() || (e.target && e.target.tagName === "SELECT")) return;
+    e.preventDefault();
+    leave();
+  }
   const host = el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") },
     el("div", { class: "modal-scrim", onclick: leave }),
-    el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" },
+    el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title", tabindex: "-1" },
       el("div", { class: "modal-head" },
         el("h3", { id: id + "-title", text: title }),
         el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: leave, text: "×" })),
       el("div", { class: "modal-body" }, body),
       foot ? el("div", { class: "modal-foot" }, foot) : null));
   document.body.appendChild(host);
+  document.addEventListener("keydown", onKey, true);
+  host.querySelector(".modal").focus({ preventScroll: true });
   return { host, close, leave };
 }
 

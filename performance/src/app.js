@@ -332,23 +332,42 @@ function apiLimit() {
 
 /* ----------------------------------------------------------------- dialogs
    modal(id, title, body, foot): a sheet over the page (not inside #app, so a
-   redraw of the page leaves it open). A yes / no question is the kit's kitConfirm()
+   redraw of the page leaves it open). Escape, the scrim and its close button close it. A yes / no question is the kit's kitConfirm()
    (ui/confirm.js). */
 function modal(id, title, body, foot, cls, ask) {
   const old = document.getElementById(id);
   if (old) old.remove();
-  const close = () => { const h = document.getElementById(id); if (h) h.remove(); };
-  // ask (optional): the scrim and the close button ask it first (a Promise of true / false)
+  // what had the focus gets it back when the sheet closes (the kit's dialog pattern, ui/dialog.js)
+  const opener = document.activeElement, openerId = opener && opener.id ? opener.id : "";
+  const close = () => {
+    document.removeEventListener("keydown", onKey, true);
+    const h = document.getElementById(id);
+    if (!h) return;
+    h.remove();
+    if (!kitDlgOpen()) kitDlgRefocus(opener, openerId);
+  };
+  // ask (optional): the scrim, the close button and Escape ask it first (a Promise of true / false)
   const leave = () => { Promise.resolve(ask ? ask() : true).then((ok) => { if (ok) close(); }); };
+  // Escape closes the sheet like its close button: straight out with nothing typed, else after the unsaved question.
+  // While a kit dialog is open over the sheet (that question itself) the key is the dialog's; an open list of choices
+  // keeps the key for itself, as on the Managers form.
+  function onKey(e) {
+    if (!host.isConnected) { document.removeEventListener("keydown", onKey, true); return; }   // the page was locked: the sheet is gone
+    if (e.key !== "Escape" || e.defaultPrevented || kitDlgOpen() || (e.target && e.target.tagName === "SELECT")) return;
+    e.preventDefault();
+    leave();
+  }
   const host = el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") },
     el("div", { class: "modal-scrim", onclick: leave }),
-    el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" },
+    el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title", tabindex: "-1" },
       el("div", { class: "modal-head" },
         el("h3", { id: id + "-title", text: title }),
         el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: leave, text: "×" })),
       el("div", { class: "modal-body" }, body),
       foot ? el("div", { class: "modal-foot" }, foot) : null));
   document.body.appendChild(host);
+  document.addEventListener("keydown", onKey, true);
+  host.querySelector(".modal").focus({ preventScroll: true });   // the focus goes into the sheet, so the keyboard starts there
   return { host, close, leave };
 }
 
