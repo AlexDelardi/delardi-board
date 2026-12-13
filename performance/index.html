@@ -3111,7 +3111,7 @@ function renderIncentive(main) {
         el("tbody", {}, s.programmes.map((p) => { const name = (ru && p.label_ru) || p.label || p.key;
           return el("tr", { "data-key": p.key },
             el("th", { scope: "row", text: name }), el("td", { class: "r", "data-label": tr("From tickets"), text: fmtNum(p.auto) }),
-            edit && eligible
+            edit && (eligible || p.overridden)
               ? el("td", { class: "r", "data-label": tr("Counted") }, el("input", { type: "text", inputmode: "numeric", class: "inc-count", "data-key": p.key, maxlength: "4", autocomplete: "off",
                 "aria-label": tr("Counted for {p}", { p: name }), placeholder: fmtNum(p.auto), value: r.counts[p.key], disabled: r.busy ? true : null, oninput: (e) => { r.counts[p.key] = e.target.value; markInvalid(e.target, false); } }))
               : el("td", { class: "r", "data-label": tr("Counted") }, el("span", {}, fmtNum(p.count), p.overridden ? el("span", { class: "small", text: " (" + tr("typed in") + ")" }) : null)),

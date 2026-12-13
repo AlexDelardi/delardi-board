@@ -937,8 +937,9 @@ async function shot(page, name, full) {
     await reload();
     check("not eligible: the screen says so for that person only", norm(await page.textContent(BEE + ".inc-not-eligible")) === "Not eligible for programmes this month" && !(await page.$(ANN + ".inc-not-eligible")));
     const off = await cells(page, BEE + ".inc-prog tbody tr");
-    check("not eligible: the counts are shown as text, the typed one marked, every amount nil", (await page.$$(BEE + ".inc-count")).length === 0
-      && off.map((r) => r[1] + "|" + r[2] + "|" + r[5]).join(" / ") === "1|1|0 / 1|2 (typed in)|0 / 1|1|0 / 0|0|0" && norm(await page.textContent(BEE + ".inc-prog tfoot")) === "Total0", JSON.stringify(off));
+    check("not eligible: the counts are shown as text, the typed one keeps its box so it can be emptied, every amount nil", (await page.$$(BEE + ".inc-count")).length === 1
+      && (await page.$eval(BEE + '.inc-count[data-key="focus"]', (n) => n.value)) === "2"
+      && off.map((r) => r[1] + "|" + r[2] + "|" + r[5]).join(" / ") === "1|1|0 / 1||0 / 1|1|0 / 0|0|0" && norm(await page.textContent(BEE + ".inc-prog tfoot")) === "Total0", JSON.stringify(off));
     check("not eligible: the table is greyed", await page.evaluate((sel) => { const t = document.querySelector(sel + ".inc-prog"), a = document.querySelector('.inc-person[data-seller="Zz Ann"] .inc-prog');
       return t.classList.contains("inc-off") && !a.classList.contains("inc-off") && getComputedStyle(t.querySelector("tbody td")).color !== getComputedStyle(a.querySelector("tbody td")).color; }, BEE));
     check("not eligible: Paid can still be typed for that person", !!(await page.$(BEE + ".inc-paid")) && !!(await page.$(BEE + ".inc-save")));
@@ -963,12 +964,22 @@ async function shot(page, name, full) {
     await page.evaluate(() => setLang("ru"));
     await page.waitForFunction(() => /Сохранить выплату/.test(document.querySelector(".inc-save").textContent));
     check("payout RU: the notice, the hint, the labels", norm(await page.textContent(BEE + ".inc-not-eligible")) === "В этом месяце не участвует в программах" && norm(await page.textContent("#inc-how")) === "Оставьте количество пустым, чтобы считать по чекам."
-      && /Выплачено, сум/.test(await page.textContent(ANN + ".inc-pay")) && /введено вручную/.test(await page.textContent(BEE + ".inc-prog")), norm(await page.textContent(ANN + ".inc-pay")));
+      && /Выплачено, сум/.test(await page.textContent(ANN + ".inc-pay")) && (await page.$eval(BEE + '.inc-count[data-key="focus"]', (n) => n.value)) === "2", norm(await page.textContent(ANN + ".inc-pay")));
     await page.fill(ANN + '.inc-count[data-key="newc"]', "1");
     await page.click(ANN + ".inc-save");
     q = await confirmInfo(page);
     check("payout RU: the question is in Russian", q.title === "Сохранить выплату для Zz Ann?" && q.ok === "Сохранить" && /^Засчитано: Новый клиент: \d+ \(по чекам\) → 1 \(введено вручную\)$/.test(q.rows.join(" / ")), JSON.stringify(q));
     await confirmCancel(page);
+    await page.evaluate(() => { dropTyping(); setLang("en"); });
+    await reload();
+    // the count typed earlier can be emptied (else the person could never be taken out of the split)
+    await page.fill(BEE + '.inc-count[data-key="focus"]', "");
+    await page.click(BEE + ".inc-save");
+    q = await confirmInfo(page);
+    await confirmOk(page);
+    await page.waitForFunction(() => !document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-count'));
+    { const last = callsOf("save_payout").slice(-1)[0];
+      check("not eligible: the typed count can be emptied", q.rows.length === 1 && /2 \(typed in\)/.test(q.rows[0]) && JSON.stringify(last.programme_counts) === "{}", JSON.stringify([q.rows, last])); }
     check("payout: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
 

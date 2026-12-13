@@ -137,7 +137,8 @@ function renderIncentive(main) {
 
   if (S.canEdit && inc.sellers.some((s) => s.in_split !== false && s.eligible !== false && s.programmes.length)) sec.append(el("p", { class: "small", id: "inc-how", text: tr("Leave a count empty to use the tickets.") }));
   for (const s of inc.sellers) {
-    // counts and "Paid" are typed for a person in the month's split; a person not eligible has nothing to count
+    // counts and "Paid" are typed for a person in the month's split; a person not eligible has nothing to count,
+    // but a count typed earlier keeps its box so it can be emptied (the split refuses to drop a person with typed counts)
     const inSplit = s.in_split !== false, eligible = s.eligible !== false, edit = S.canEdit && inSplit, r = edit ? payRow(s) : null;
     if (!s.programmes.length && !edit) continue;
     const box = el("div", { class: "inc-person", "data-seller": s.seller }, el("h2", { class: "sec-title", text: s.seller + " · " + tr("Programmes") }));
@@ -149,7 +150,7 @@ function renderIncentive(main) {
         el("tbody", {}, s.programmes.map((p) => { const name = (ru && p.label_ru) || p.label || p.key;
           return el("tr", { "data-key": p.key },
             el("th", { scope: "row", text: name }), el("td", { class: "r", "data-label": tr("From tickets"), text: fmtNum(p.auto) }),
-            edit && eligible
+            edit && (eligible || p.overridden)          // a count typed before the person was made not eligible can still be cleared
               ? el("td", { class: "r", "data-label": tr("Counted") }, el("input", { type: "text", inputmode: "numeric", class: "inc-count", "data-key": p.key, maxlength: "4", autocomplete: "off",
                 "aria-label": tr("Counted for {p}", { p: name }), placeholder: fmtNum(p.auto), value: r.counts[p.key], disabled: r.busy ? true : null, oninput: (e) => { r.counts[p.key] = e.target.value; markInvalid(e.target, false); } }))
               : el("td", { class: "r", "data-label": tr("Counted") }, el("span", {}, fmtNum(p.count), p.overridden ? el("span", { class: "small", text: " (" + tr("typed in") + ")" }) : null)),
