@@ -9,8 +9,11 @@
 //      from board_users, in one read, on every call. Viewing alone does not let anyone change targets or mark tickets.
 //      "My performance" (can_view_my_performance) is its own right and opens one action only, `my`: a person who holds
 //      nothing else is refused on every other action. `ping` says which tabs the person may see.
-//   3. Everything is computed by the perf_* database functions (db/migrations/20261120_perf_1_performance.sql and
-//      20261221_perf_w4_1a_target_split.sql).
+//      The managers' scorecards (can_view_manager_kpis, which needs view) open three actions: `managers`,
+//      `save_manager_card` and `delete_manager_card`. Seeing or editing Performance does not open them; the database
+//      checks the same right again (perf_managers and the two saves).
+//   3. Everything is computed by the perf_* database functions (db/migrations/20261120_perf_1_performance.sql,
+//      20261221_perf_w4_1a_target_split.sql, 20261221_perf_w4_1b_rights_my.sql and 20261221_perf_w4_1c_managers.sql).
 //      Their refusals (raise exception, SQLSTATE P0001) come back as 409 with the sentence verbatim, except the edit-right
 //      refusal, which the database makes too (dev_2) and which comes back as 403, like this service's own check.
 //   4. Dec 2026: the service answers browsers only from our own pages (see the shared block).
@@ -72,7 +75,8 @@ const select = (path: string) => db(path);
 // (SQLSTATE P0001) and a sentence meant for the person reading; PostgREST
 // returns it as {code, message, …}, and it goes to the page as 409 with that
 // message verbatim. Anything else is a fault and stays a 500. The one exception: the database's own refusals for a missing
-// right (edit: perf_save_month, perf_save_payout, perf_mark_ticket; "My performance" and "View as": perf_my) are the same
+// right (edit: perf_save_month, perf_save_payout, perf_mark_ticket; "My performance" and "View as": perf_my; the managers'
+// scorecards: perf_managers, perf_save_manager_card, perf_delete_manager_card) are the same
 // sentences as this service's checks and go out the same way, as 403.
 async function rpc(fn: string, args: Record<string, unknown>) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
@@ -179,7 +183,8 @@ const NO_EDIT = "This account cannot edit Performance.";
 const NO_MY = "This account does not have access to My performance.";
 const NO_VIEW_AS = "This account cannot look at another person's figures.";
 // The database's own refusals for a missing right: the same sentences as this service's checks, answered the same way (403).
-const RIGHT_REFUSALS = [NO_EDIT, NO_MY, NO_VIEW_AS];
+const NO_MANAGERS = "This account does not have access to the managers' KPIs.";
+const RIGHT_REFUSALS = [NO_EDIT, NO_MY, NO_VIEW_AS, NO_MANAGERS];
 
 // One read of the person's Performance rights, as they stand now. Edit and the managers' right count only with view (the
 // table checks say the same); "My performance" stands alone.
@@ -200,6 +205,14 @@ async function requirePerf(token: unknown, need?: "edit"): Promise<{ name: strin
   if (!r.view) throw new HttpErr(403, NO_ACCESS);
   if (need === "edit" && !r.edit) throw new HttpErr(403, NO_EDIT);
   return { name: r.name, canEdit: r.edit };
+}
+
+// The managers' scorecards: the person must hold "Managers' KPIs" (which counts only with view). Called first by each of
+// the three actions, so nothing is read or written for anyone else.
+async function requireManagers(token: unknown): Promise<string> {
+  const r = await rightsOf(token);
+  if (!r.managers) throw new HttpErr(403, NO_MANAGERS);
+  return r.name;
 }
 
 // "2026-10" or "2026-10-01" → the first day of that month.
@@ -230,6 +243,60 @@ function shareIn(v: unknown): number {
   return v;
 }
 
+// A day written as 2026-11-16, or null when left empty.
+function dayIn(v: unknown, field: string): string | null {
+  if (v === null || v === undefined || v === "") return null;
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new HttpErr(400, `${field} must be a date, as YYYY-MM-DD.`);
+  return v;
+}
+
+// A number, zero or more, or null when left empty. The database decides how many decimals each may have.
+function numIn(v: unknown, field: string, max: number): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > max) throw new HttpErr(400, `${field} must be a number, zero or more.`);
+  return v;
+}
+
+// A card's reference: a whole number above zero.
+function cardIdIn(v: unknown): number {
+  if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 1) throw new HttpErr(400, "That is not a valid card reference.");
+  return v;
+}
+
+// One line of a manager's card: its kind, its names and only the settings that kind has. The database checks the rules
+// (bands rising, dates inside the month, a KPI's name and target) and answers with a sentence.
+const LINE_KINDS = ["sellout", "discount", "kpi"];
+const KPI_COUNTS = ["recaptured", "new", "manual"];
+function managerLineIn(x: unknown): Record<string, unknown> {
+  if (x === null || typeof x !== "object" || Array.isArray(x)) throw new HttpErr(400, "A line must be an object.");
+  const o = x as Record<string, unknown>;
+  const kind = str(o.kind, 20) ?? "";
+  if (!LINE_KINDS.includes(kind)) throw new HttpErr(400, "Choose what kind of line it is.");
+  const c = obj(o.config, "config");
+  let config: Record<string, unknown>;
+  if (kind === "sellout") {
+    if (!Array.isArray(c.bands) || c.bands.length > 6) throw new HttpErr(400, "bands must be a list of at most 6.");
+    config = {
+      bands: c.bands.map((b) => {
+        if (b === null || typeof b !== "object" || Array.isArray(b)) throw new HttpErr(400, "A band must be an object.");
+        const bo = b as Record<string, unknown>;
+        return { from: numIn(bo.from, "A band's share of the target", 10), pays: countIn(bo.pays, "What a band pays", 1e12) };
+      }),
+    };
+  } else if (kind === "discount") {
+    config = { amount: countIn(c.amount, "The amount", 1e12), max_pct: numIn(c.max_pct, "The highest discount", 100) };
+  } else {
+    const count = str(c.count, 20) ?? "";
+    if (!KPI_COUNTS.includes(count)) throw new HttpErr(400, "Choose how the KPI is counted.");
+    config = {
+      amount: countIn(c.amount, "The amount", 1e12), target: countIn(c.target, "The target", 1e6), count,
+      from: dayIn(c.from, "The first day"), to: dayIn(c.to, "The last day"),
+      actual_manual: count === "manual" ? countIn(c.actual_manual, "The count typed by hand", 1e6) : null,
+    };
+  }
+  return { kind, label: str(o.label, 80), label_ru: str(o.label_ru, 80), config };
+}
+
 // ------------------------------------------------------------------ actions
 async function handle(body: Record<string, unknown>) {
   const action = str(body.action, 40);
@@ -256,6 +323,40 @@ async function handle(body: Record<string, unknown>) {
     if (hasAs && !r.edit) throw new HttpErr(403, NO_VIEW_AS);
     const month = body.month === undefined || body.month === null || body.month === "" ? null : monthIn(body.month);
     return await rpc("perf_my", { p_actor: r.name, p_month: month, p_as: hasAs ? uuid(body.as, "person") : null });
+  }
+
+  // The managers' scorecards of one month (no month: the current one), computed.
+  if (action === "managers") {
+    const name = await requireManagers(body.token);
+    const month = body.month === undefined || body.month === null || body.month === "" ? null : monthIn(body.month);
+    return await rpc("perf_managers", { p_actor: name, p_month: month });
+  }
+
+  // One manager's card with its lines, created or replaced whole. card_id left out: a new card. → the month's cards.
+  if (action === "save_manager_card") {
+    const name = await requireManagers(body.token);
+    if (body.card === null || typeof body.card !== "object" || Array.isArray(body.card)) throw new HttpErr(400, "card must be an object.");
+    const c = body.card as Record<string, unknown>;
+    if (!Array.isArray(c.lines) || c.lines.length > 8) throw new HttpErr(400, "A card can have at most 8 lines.");
+    const hasStores = c.stores !== undefined && c.stores !== null;
+    if (hasStores && (!Array.isArray(c.stores) || c.stores.length < 1 || c.stores.length > 20)) throw new HttpErr(400, "Choose at least one store.");
+    const rawNote = c.note === null || c.note === undefined ? "" : String(c.note);
+    if (rawNote.trim().length > 500) throw new HttpErr(400, "The note can be at most 500 characters.");
+    const p: Record<string, unknown> = {
+      month: monthIn(c.month), person_id: uuid(c.person_id, "person"),
+      currency: str(c.currency, 8), start_date: dayIn(c.start_date, "The first day counted"), end_date: dayIn(c.end_date, "The last day counted"),
+      note: str(rawNote, 500), paid: countIn(c.paid, "The paid amount", 1e12),
+      lines: c.lines.map(managerLineIn),
+    };
+    if (c.card_id !== undefined && c.card_id !== null) p.card_id = cardIdIn(c.card_id);
+    if (hasStores) p.stores = (c.stores as unknown[]).map((x) => countIn(x, "A store", 32000));
+    return await rpc("perf_save_manager_card", { p, p_actor: name });
+  }
+
+  // One manager's card removed. → the month's cards.
+  if (action === "delete_manager_card") {
+    const name = await requireManagers(body.token);
+    return await rpc("perf_delete_manager_card", { p_card: cardIdIn(body.card_id), p_actor: name });
   }
 
   // The months that have tickets, for the month picker.

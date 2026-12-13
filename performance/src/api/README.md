@@ -1,22 +1,43 @@
 # perf-api
 
 POST JSON `{action, token?, …}` to the `perf-api` edge function (`verify_jwt` off). The session token comes from the single sign-in on the tools page; the function asks the database to check it (`ses_check`, tool `perf`). There is no passcode entrance here any more: `unlock` is an unknown action (400). Browsers are answered only from our own pages (403 otherwise).
-Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no right: `This account does not have access to Performance.`, or for `save_month`, `save_payout` and `mark_ticket` without the edit right `This account cannot edit Performance.`, or for `my` `This account does not have access to My performance.` and, with `as`, `This account cannot look at another person's figures.`, whether this service or the database refuses), 409 (a refusal written for the screen), 500.
+Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no right: `This account does not have access to Performance.`, or for `save_month`, `save_payout` and `mark_ticket` without the edit right `This account cannot edit Performance.`, or for `my` `This account does not have access to My performance.` and, with `as`, `This account cannot look at another person's figures.`, or for the three managers' actions `This account does not have access to the managers' KPIs.`, whether this service or the database refuses), 409 (a refusal written for the screen), 500.
 
 | Action | Body | Answer |
 |---|---|---|
 | `health` | | `{ok}` |
 | `ping` | `token` | `{ok, name, can_edit, tabs: {view, edit, my, managers}}`: `can_edit` is the person's right to change targets and mark tickets; `tabs` says what the person may see (`view`: every Performance screen; `my`: the "My performance" tab; `managers`: the Managers tab). Answered for a holder of `can_view_performance` or `can_view_my_performance` |
 | `my` | `month?` (`YYYY-MM`; left out: the current month), `as?` (a person's id, "View as") | the person's own month, below |
+| `managers` | `month?` (`YYYY-MM`; left out: the current month) | the managers' scorecards of the month, below |
+| `save_manager_card` | `card` | the month's scorecards, recomputed |
+| `delete_manager_card` | `card_id` (number) | the month's scorecards, recomputed |
 | `span` | | `{first, last}`: the first and last month with tickets |
 | `month` | `month` (`YYYY-MM`) | the month document, below |
 | `save_month` | `month`, `inputs` | the month document, recomputed |
 | `save_payout` | `month`, `seller`, `programme_counts: {key: n}`, `paid_uzs` | the month document, recomputed |
 | `mark_ticket` | `month`, `ticket_id`, `mark: {basis?, seller?, client_id?, note?}` | the month document, recomputed |
 
-Rights (`board_users`, read afresh on every call, in one read): `can_view_performance` for every action but `health`, `ping` and `my`; `can_edit_performance` as well for `save_month`, `save_payout` and `mark_ticket`, checked before anything else of the action is read or written. `my` needs `can_view_my_performance` and nothing else; a person who holds only that right is refused (403) on every other action.
+Rights (`board_users`, read afresh on every call, in one read): `can_view_performance` for every action but `health`, `ping`, `my` and the three managers' actions; `can_edit_performance` as well for `save_month`, `save_payout` and `mark_ticket`, checked before anything else of the action is read or written. `my` needs `can_view_my_performance` and nothing else; a person who holds only that right is refused (403) on every other action.
 
 `my` ("My performance", `perf_my`): whose figures come back is decided from the session, never from the page. `as` is accepted only from a holder of the edit right and must be a person of the `view_as` list; anyone else who sends it gets 403. Answer: `{month, this_month, months[], name, preview, estimate, days_left, month_over, state: 'ok' | 'no_target', view_as?: [{person_id, name}]}` and, with `state: 'ok'`, `target_uzs, sold_uzs, to_go_uzs, attainment, fx, target_usd, sold_usd, to_go_usd, commission_applies, commission: {rate, next_at, next_rate, to_next_uzs} | null, store: {attainment, guardrail}, eligible, programmes: [{key, label, label_ru, count, paid_count, max, pays, amount}], programmes_total, person_cap`. It never carries another person's figures, tickets, clients, "Paid", a commission amount, or any amount of the store.
+
+The managers' scorecards (`managers`, `save_manager_card`, `delete_manager_card`; database: `perf_managers`,
+`perf_save_manager_card`, `perf_delete_manager_card`) need `can_view_manager_kpis`, which counts only with
+`can_view_performance`. Seeing or editing Performance without it: 403, here and again in the database.
+Answer: `{month, this_month, month_over, people: [{person_id, name}], stores: [{store_id, name}], cards[]}`. A card:
+`{card_id, person_id, name, month, currency, start_date, end_date, stores[], note, placeholder, lines[], subtotal,
+proration: {from, to, days, days_in_month, factor}, total, paid, difference, updated_by, updated_at}`; a line:
+`{pos, kind, label, label_ru, config, amount, actual, target, attainment, result, payout}` (`kind` `sellout`: result
+`band | not | no_target`, with `band` and `stores_counted`; `discount`: `met | not | no_data`, actual and target in %;
+`kpi`: `met | not | pending`, with `from` and `to`). `placeholder: true` is a card with no lines ("KPIs not yet
+confirmed"). Total = subtotal × days counted ÷ days in the month, rounded to a whole amount of the card's currency.
+`card` for `save_manager_card`: `{month, person_id, card_id?, currency?, start_date?, end_date?, stores?, note?, paid?,
+lines: [{kind, label?, label_ru?, config}]}`; the card and its lines are replaced whole. `card_id` left out makes a new
+card (409 `This person already has a card for this month.` if there is one). `config` by kind: `sellout`
+`{bands: [{from (a ratio), pays}]}`; `discount` `{amount, max_pct}`; `kpi` `{amount, target, count: recaptured | new |
+manual, from?, to?, actual_manual?}` (the line's label is the KPI's name). Amounts are whole numbers. What the database
+refuses comes back as 409 with its sentence. Both changes are logged (`perf_input_log`, what `manager_card` and
+`manager_card_delete`).
 
 `inputs`: `{plan_uzs, plan_tickets, plan_large_tickets, plan_large_uzs, visits, visits_appointment, fx, note,
 sellers?: [{person_id, share_pct, commission, eligible}]}`. The month's own figures are replaced by what is sent; an
