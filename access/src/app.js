@@ -153,7 +153,7 @@ const RU = {
   "Cancel a posted ticket.": "Отменять проведённый чек.",
   "Change targets and mark tickets.": "Менять цели и отмечать чеки.",
   "Managers' KPIs": "KPI руководителей", "See and edit the managers' scorecards.": "Видеть и менять карточки KPI руководителей.",
-  "My performance": "Мои результаты", "See own target, sales and programmes.": "Видеть свою цель, продажи и программы.",
+  "My performance": "Мои результаты", "See own target, sales and programmes.": "Видеть свой план, продажи и программы.",
   "Switch Training and Live, clear test sales.": "Переключать обучение и боевой режим, очищать тестовые продажи.",
   "Pieces list, piece card, review queue.": "Список изделий, карточка изделия, очередь проверок.",
   "Reserve, book out, corrections, reviews, import.": "Резерв, выдача, исправления, проверки, импорт.",
