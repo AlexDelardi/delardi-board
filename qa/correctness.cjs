@@ -143,7 +143,7 @@ module.exports=async function run(){
   const load=crm.slice(crm.indexOf('let listSeq = 0;'),crm.indexOf('// After a write:'));
   for(const rejectOld of [false,true]){
     const d=deferred();const S={locked:false,session:{token:'old'},rows:['placeholder']};
-    const context=vm.createContext({S,call:()=>d.promise,listParams:()=>({}),renderListHost:()=>{},renderScoreboard:()=>{},refreshWalk:()=>{}});
+    const context=vm.createContext({S,call:()=>d.promise,listParams:()=>({}),renderListHost:()=>{},renderScoreboard:()=>{}});
     vm.runInContext(load,context);const running=vm.runInContext('loadList()',context);
     S.locked=true;
     if(rejectOld)d.reject(new Error('old failure'));else d.resolve({rows:['private old data'],total:1});
@@ -152,7 +152,7 @@ module.exports=async function run(){
   }
   {
     const d=deferred();const S={locked:false,session:{token:'old'},rows:[]};
-    const context=vm.createContext({S,call:()=>d.promise,listParams:()=>({}),renderListHost:()=>{},renderScoreboard:()=>{},refreshWalk:()=>{}});
+    const context=vm.createContext({S,call:()=>d.promise,listParams:()=>({}),renderListHost:()=>{},renderScoreboard:()=>{}});
     vm.runInContext(load,context);const running=vm.runInContext('loadList()',context);
     S.session={token:'new'};d.resolve({rows:['old session data'],total:1});await running;
     ok(S.rows.length===0,'CRM ignores response after session replacement');

@@ -181,6 +181,9 @@ async function cfInfo(page) {
     return { n: document.querySelectorAll(".kit-confirm").length, title: t(d.querySelector(".kit-dlg-title")), ok: t(ok), cancel: t(c), focus: document.activeElement === c };
   });
 }
+// The reason form on the Details tab: Delete… for a record without purchases, Set aside… for one with (3.4-4). Both open
+// the same form (#state-reason), and a reason typed in either is unsaved.
+const REASON_BTN = '#drawer .review [data-act="delete"], #drawer .review [data-act="set-aside"]';
 const kitQ = (i) => i.n === 1 && i.title === "Leave without saving?" && i.ok === "Leave" && i.cancel === "Stay" && i.focus;
 // Unsaved typing (ui/unsaved.js) in the CRM: a card field changed from its saved value, a reason typed in the delete
 // form, the add form with anything filled. Each way out asks once; Stay keeps the text and the place; Leave drops it.
@@ -214,9 +217,8 @@ async function unsavedSuite(browser, phone) {
   await page.focus("#fe-other");
   const at = await here();
   const ways = [
-    ["the card's Close", () => tap("#drawer .drawer-head .close")],
+    ["the page's Back", () => tap("#card-back")],
     ["Escape", async () => { await page.focus("#fe-other"); await page.keyboard.press("Escape"); }],
-    ["the card's scrim", () => tap("#scrim")],
     ["a card tab", () => tap('#drawer .card-tab[data-tab="overview"]')],
     ["another client", () => page.evaluate((id) => { openCard(id); }, ids[1])],
     ["the wordmark", () => tap("header.kit-head .kit-brand")],
@@ -244,12 +246,12 @@ async function unsavedSuite(browser, phone) {
   const afterStay = await here();
   check(P + "Stay on Back keeps the address, the history, the overlays and the text", same(afterStay, at) && (await page.inputValue("#fe-other")) === "Zz typed", { at, afterStay });
   check(P + "after Stay on Back it is still unsaved", (await unloadPrevented()) === true);
-  // a Back while another way out's question is open (Close): held, no second question; that question decides
-  await tap("#drawer .drawer-head .close");
+  // a Back while another way out's question is open (the page's Back button): held, no second question; that question decides
+  await tap("#card-back");
   await cfInfo(page);
   await page.goBack().catch(() => {});
   await page.waitForTimeout(150);
-  check(P + "a Back while Close is asked adds no question and does not move", (await confirms()) === 1 && (await here()).url === at.url);
+  check(P + "a Back while the page's Back is asked adds no question and does not move", (await confirms()) === 1 && (await here()).url === at.url);
   await no(page); await page.waitForTimeout(150);
   check(P + "Stay then keeps the address, the history and the text", same(await here(), at) && (await page.inputValue("#fe-other")) === "Zz typed", await here());
   await page.goBack().catch(() => {});
@@ -270,13 +272,13 @@ async function unsavedSuite(browser, phone) {
   check(P + "after a choice alone, Back asks once", kitQ(await cfInfo(page)));
   await no(page); await page.waitForTimeout(150);
   check(P + "Stay on Back after a choice keeps the address, the history and the choice", same(await here(), atG) && (await page.inputValue("#fe-other")) !== g0);
-  // Leave on the card's Close: the card closes, nothing is saved, nothing asks again
-  await tap("#drawer .drawer-head .close");
+  // Leave on the page's Back: the page closes, nothing is saved, nothing asks again
+  await tap("#card-back");
   await cfInfo(page); await yes(page);
   await page.waitForFunction(() => !S.cardId);
   await page.waitForTimeout(150);
   const closed = await here();
-  check(P + "Leave on Close closes the card and saves nothing", closed.depth === 0 && closed.ov === "" && !/#/.test(closed.url) && (await confirms()) === 0
+  check(P + "Leave on the page's Back goes to the list and saves nothing", closed.depth === 0 && closed.ov === "" && !/#/.test(closed.url) && (await confirms()) === 0
     && !calls.some((c) => c.action === "resolve_field") && (await unloadPrevented()) === false, closed);
   // Leave on another client: that client opens, the typing is gone
   await openCardOf(ids[0]); await editField("name"); await page.fill("#fe-other", "Zz typed");
@@ -321,19 +323,19 @@ async function unsavedSuite(browser, phone) {
   await page.click("#drawer form.editor button[type=submit]");
   await page.waitForSelector("#drawer .form-err");
   check(P + "after a failed save the field is still unsaved", (await unloadPrevented()) === true && (await page.inputValue("#fe-other")) === failed);
-  await tap("#drawer .drawer-head .close");
-  check(P + "after a failed save Close still asks", kitQ(await cfInfo(page)));
+  await tap("#card-back");
+  check(P + "after a failed save Back still asks", kitQ(await cfInfo(page)));
   await no(page);
   await page.click("#drawer form.editor button[type=submit]");
   await page.waitForFunction(() => !document.querySelector("#fe-other"));
   check(P + "after a save nothing is unsaved", (await unloadPrevented()) === false);
-  await tap("#drawer .drawer-head .close"); await page.waitForTimeout(150);
-  check(P + "after a save Close goes at once", (await confirms()) === 0 && !(await page.evaluate(() => S.cardId)));
+  await tap("#card-back"); await page.waitForTimeout(150);
+  check(P + "after a save Back goes at once", (await confirms()) === 0 && !(await page.evaluate(() => S.cardId)));
   await page.waitForFunction(() => !S.ov.length);
 
   // ---- the delete form's reason
   await openCardOf(ids[0]); await cardTab(page, "cleanup");
-  await page.click("#drawer .review .danger-text");
+  await page.click(REASON_BTN);
   await page.waitForSelector("#state-reason");
   check(P + "the delete form with no reason is not unsaved", (await unloadPrevented()) === false);
   await page.fill("#state-reason", "Zz test entry");
@@ -438,18 +440,18 @@ async function unsavedMoreSuite(browser, size, touch) {
   await page.click(`#list-host [data-id="${ids[0]}"]`); await drawerIdle(page);
   const editField = async (f) => { await cardTab(page, "cleanup"); await page.click(`#drawer button[data-field="${f}"]`); await page.waitForSelector("#fe-other"); };
 
-  // ---- the open card's own row (iPad split view): nothing to ask, nothing lost
+  // ---- the iPad: the client is a page of its own, the list is not beside it (the split view went with the side sheet)
   if (touch) {
+    check(P + "no list beside the client's page", await page.evaluate(() => !document.body.classList.contains("split")
+      && !document.querySelector("#list-host").getClientRects().length && document.querySelector("#drawer").getBoundingClientRect().width === innerWidth));
+    // the same client asked again (its address set once more) with typing: nothing to ask, nothing lost
     await editField("name");
     await page.fill("#fe-other", "Zz typed"); await page.focus("#fe-other");
     const at = await here();
-    check(P + "the split view is on", await page.evaluate(() => document.body.classList.contains("split")));
-    await page.tap(`table.clients tr[data-id="${ids[0]}"]`);
-    await page.waitForTimeout(400);
-    const now = await here();
-    check(P + "a tap on the open card's own row asks nothing", (await confirms()) === 0);
-    check(P + "a tap on the open card's own row keeps the form, the text and the place", (await page.inputValue("#fe-other").catch(() => null)) === "Zz typed"
-      && same(now, at) && (await unloadPrevented()) === true && ((await edit()) || {}).field === "name", JSON.stringify({ at, now }));
+    await page.evaluate((id) => openCard(id), ids[0]);
+    await page.waitForTimeout(300);
+    check(P + "the open client asked again asks nothing and keeps the form, the text and the place", (await confirms()) === 0
+      && (await page.inputValue("#fe-other").catch(() => null)) === "Zz typed" && same(await here(), at) && ((await edit()) || {}).field === "name");
     if (await confirms()) await no(page);
     await page.evaluate(() => { S.edit = null; popOverlay("edit"); renderDrawer(); });
     await page.waitForFunction(() => S.ov.join() === "card");
@@ -467,7 +469,7 @@ async function unsavedMoreSuite(browser, size, touch) {
     if (!q) { await page.waitForTimeout(150); return; }
     await no(page); await page.waitForTimeout(100);
     check(P + name + ": Stay keeps the form, the text, the focus and the place", (await page.inputValue(typedSel).catch(() => null)) === typed
-      && (await focusId()) === typedSel.slice(1) && ((await edit()) || {}).kind === kindWas && same(await here(), at), JSON.stringify({ at, now: await here() }));
+      && (await focusId()) === typedSel.slice(1) && [].concat(kindWas).includes(((await edit()) || {}).kind) && same(await here(), at), JSON.stringify({ at, now: await here() }));
     await openNew();
     const q2 = await asked();
     if (!q2) { check(P + name + ": Leave opens the new form clean", false, "no question the second time"); return; }
@@ -481,10 +483,10 @@ async function unsavedMoreSuite(browser, size, touch) {
   await page.evaluate(() => { S.edit = null; popOverlay("edit"); renderDrawer(); });
   await page.waitForFunction(() => S.ov.join() === "card");
   await second("a field → Delete…", async () => { await editField("name"); await page.fill("#fe-other", "Zz typed"); await page.focus("#fe-other"); },
-    "#fe-other", "Zz typed", "field", () => page.click("#drawer .review .danger-text"), (e) => e && e.kind === "delete");
+    "#fe-other", "Zz typed", "field", () => page.click(REASON_BTN), (e) => e && (e.kind === "delete" || e.kind === "park"));
   check(P + "a field → Delete…: the reason starts empty", (await page.inputValue("#state-reason").catch(() => null)) === "");
   await second("a reason → a field's Edit", async () => { await page.waitForSelector("#state-reason"); await page.fill("#state-reason", "Zz reason"); await page.focus("#state-reason"); },
-    "#state-reason", "Zz reason", "delete", () => page.click(`#drawer button[data-field="name"]`), (e) => e && e.kind === "field" && e.field === "name");
+    "#state-reason", "Zz reason", ["delete", "park"], () => page.click(`#drawer button[data-field="name"]`), (e) => e && e.kind === "field" && e.field === "name");
 
   // ---- a card typed into the address bar (a new hash): asks once; Stay puts the address back and adds no step of its own
   if (!touch) {
@@ -510,6 +512,556 @@ async function unsavedMoreSuite(browser, size, touch) {
   }
   check(P + "no console errors", errors.length === 0, errors.join(" | "));
   await ctx.close();
+}
+
+// The client's page (slice 3.4, 12 Dec 2026): the address #DLD-0003 / #PRS-343 opens the client as a page of its own,
+// full width on every size; Back (the page's and the browser's) goes to the list as it was left (filters, scroll), or to
+// the list when the page came from a link, a refresh or another tool; the unsaved question covers the note, the contact
+// log and the merge's note.
+async function pageSuite(browser) {
+  const P = "page: ";
+  const unloadPrevented = (page) => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+  const confirms = (page) => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
+  const asked = (page) => page.waitForSelector(CF, { timeout: 1500 }).then(() => cfInfo(page)).catch(() => null);
+  const shape = (page) => page.evaluate(() => {
+    const d = document.querySelector("#drawer"), back = document.querySelector("#card-back"), tabs = [...document.querySelectorAll("#drawer .card-tab")];
+    const r = d.getBoundingClientRect(), b = back ? back.getBoundingClientRect() : { width: 0, height: 0 };
+    const t = document.querySelector("#drawer-title"), cs = t ? getComputedStyle(t) : null;
+    return { open: d.classList.contains("open"), left: Math.round(r.left), width: Math.round(r.width), vw: innerWidth,
+      listShown: !!document.querySelector("#list-host") && document.querySelector("#list-host").getClientRects().length > 0,
+      back: [Math.round(b.width), Math.round(b.height)], tabs: tabs.map((n) => n.textContent.replace(/\d+/g, "").trim()),
+      tabH: Math.min(...tabs.map((n) => n.getBoundingClientRect().height)), serif: cs ? /Palatino/.test(cs.fontFamily) && Number(cs.fontWeight) < 600 : false,
+      radius: back ? getComputedStyle(back).borderRadius : "", shadow: back ? getComputedStyle(back).boxShadow : "", hscroll: document.documentElement.scrollWidth > innerWidth + 1 };
+  });
+
+  // ---- full width at 1280, 1024 (iPad, touch) and 390 (phone, Russian); a direct link (the other tools' form) opens it
+  for (const [w, h, touch, ru] of [[1280, 800, false, false], [1024, 768, true, false], [390, 844, true, true]]) {
+    const { ctx, page, errors } = await setup(browser, { width: w, height: h }, touch ? { touch: true } : {});
+    await settled(page);
+    if (ru) await page.evaluate(() => setLang("ru"));
+    await page.goto(PAGE_URL + "?season=off#DLD-0003");          // as ../crm/#DLD-0003 from the Registry, Inventory, Catalogue or Tasks
+    await drawerIdle(page);
+    const sh = await shape(page);
+    const tabsWant = ru ? ["Обзор", "Покупки", "Данные клиента", "История"] : ["Overview", "Purchases", "Details", "History"];
+    check(P + w + "px: a link to #DLD-0003 opens the client's page", sh.open && (await page.evaluate(() => S.cardId)) === "DLD-0003" && /#DLD-0003$/.test(page.url()), JSON.stringify(sh));
+    check(P + w + "px: the page takes the full width, the list is hidden", sh.left === 0 && sh.width === sh.vw && !sh.listShown && !sh.hscroll, JSON.stringify(sh));
+    check(P + w + "px: Back and the tabs are at least 44 px; the four tabs are there", sh.back[0] >= 44 && sh.back[1] >= 44 && sh.tabH >= 44
+      && JSON.stringify(sh.tabs) === JSON.stringify(tabsWant), JSON.stringify(sh));
+    check(P + w + "px: square, no shadow, serif title not bold", sh.radius === "0px" && sh.shadow === "none" && sh.serif, JSON.stringify(sh));
+    if (touch) {
+      const m = await measure(page, "#drawer");
+      check(P + w + "px: every control on the page is at least 44 px", m.small.length === 0, m.small.join(", "));
+      // the status chips under the name are labels, not buttons: they keep their own small height on touch
+      const chipH = await page.$$eval("#drawer .drawer-head .chip", (ns) => ns.map((n) => Math.round(n.getBoundingClientRect().height)));
+      check(P + w + "px: the status chips under the name are labels, not 44 px buttons", chipH.length > 0 && chipH.every((h) => h < 36), chipH.join());
+    }
+    // all four tabs are seen whole, with nothing cut off at the right edge (Russian on a phone included)
+    const fit = await page.evaluate(() => { const row = document.querySelector("#drawer .card-tabs");
+      return { sw: row.scrollWidth, cw: row.clientWidth, out: [...row.querySelectorAll(".card-tab")].filter((t) => { const r = t.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 0.5; }).map((t) => t.textContent) }; });
+    check(P + w + "px: the four tabs fit the width, none cut off", fit.sw <= fit.cw + 1 && fit.out.length === 0, JSON.stringify(fit));
+    check(P + w + "px: the kit's bar stays above the page", await page.isVisible("header.kit-head .kit-burger"));
+    // scrolled down, the bar stays at the top and the tabs pin right under it
+    await page.evaluate(() => window.scrollTo(0, 400)); await page.waitForTimeout(100);
+    const pin = await page.evaluate(() => ({ y: Math.round(scrollY), bar: Math.round(document.querySelector("header.kit-head").getBoundingClientRect().top),
+      barB: Math.round(document.querySelector(".top").getBoundingClientRect().bottom), tabs: Math.round(document.querySelector("#drawer .card-tabs").getBoundingClientRect().top) }));
+    check(P + w + "px: scrolled, the bar stays at the top and the tabs pin under it", pin.y > 0 && pin.bar === 0 && Math.abs(pin.tabs - pin.barB) <= 1, JSON.stringify(pin));
+    await page.evaluate(() => window.scrollTo(0, 0));
+    // Back from a page opened by a link: to the list
+    await page.click("#card-back");
+    await page.waitForFunction(() => !S.cardId);
+    await settled(page);
+    check(P + w + "px: Back from a linked page goes to the list", !/#/.test(page.url()) && (await page.isVisible("#list-host")) && (await page.evaluate(() => S.ov.length)) === 0, page.url());
+    check(P + w + "px: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+
+  const { ctx, page, calls, errors } = await setup(browser, { width: 1280, height: 600 });
+  await settled(page);
+  // ---- from the list: filters and scroll come back, by the page's Back and by the browser's
+  await setColumnFilter(page, "abc", ["A", "B"]);
+  await settled(page);
+  const before = await page.evaluate(() => ({ f: JSON.stringify(S.f), url: location.href, rows: document.querySelectorAll("#list-host tbody tr").length }));
+  const rowSel = "#list-host tbody tr:nth-last-child(2)";
+  await page.$eval(rowSel, (r) => r.scrollIntoView({ block: "center" }));
+  const y0 = await page.evaluate(() => Math.round(scrollY));
+  const rowId = await page.getAttribute(rowSel, "data-id");
+  await page.click(rowSel); await drawerIdle(page);
+  check(P + "a row opens the page at the client's address, at its top", page.url().endsWith("#" + rowId) && (await page.evaluate(() => scrollY)) === 0 && y0 > 0, String(y0));
+  await page.click("#card-back");
+  await page.waitForFunction(() => !S.cardId); await page.waitForTimeout(100);
+  const after = await page.evaluate(() => ({ f: JSON.stringify(S.f), url: location.href, rows: document.querySelectorAll("#list-host tbody tr").length, y: Math.round(scrollY),
+    focus: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : null }));
+  check(P + "Back returns to the list with its filters", after.f === before.f && after.url === before.url && after.rows === before.rows, JSON.stringify({ before, after }));
+  check(P + "Back returns to the list at its scroll, on the row it opened", Math.abs(after.y - y0) <= 2 && after.focus === rowId, JSON.stringify({ y0, after }));
+  await page.click(rowSel); await drawerIdle(page);
+  await page.goBack();
+  await page.waitForFunction(() => !S.cardId); await page.waitForTimeout(100);
+  check(P + "the browser's Back does the same", (await page.evaluate(() => Math.round(scrollY))) === after.y && (await page.evaluate(() => JSON.stringify(S.f))) === before.f && page.url() === before.url);
+  // ---- refresh: the same client
+  await page.click(rowSel); await drawerIdle(page);
+  await page.reload();
+  await page.waitForFunction(() => typeof S !== "undefined" && !S.locked);
+  await drawerIdle(page);
+  check(P + "a refresh opens the same client", (await page.evaluate(() => S.cardId)) === rowId && page.url().endsWith("#" + rowId));
+  await page.click("#card-back"); await page.waitForFunction(() => !S.cardId); await settled(page);
+  check(P + "Back after a refresh goes to the list", !/#/.test(page.url()) && (await page.isVisible("#list-host")));
+  // ---- a prospect's address, #PRS-…
+  const prs = await page.evaluate(async () => (await call("client_add", { name: "Zz Page Prospect", owner: "Shared (store)", force: true })).client.client_id);
+  await page.evaluate((id) => { location.hash = "#" + id; }, prs);
+  await drawerIdle(page);
+  check(P + "an address #PRS-… opens that prospect's page", /^PRS-\d{3,4}$/.test(prs) && (await page.evaluate(() => S.cardId)) === prs && (await page.textContent("#drawer-title")).includes("Zz Page Prospect"), prs);
+  await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.ov.length);
+
+  // ---- unsaved: a note
+  await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+  await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector("#note-text");
+  check(P + "an empty note is not unsaved", (await unloadPrevented(page)) === false);
+  await page.click("#card-back"); await page.waitForTimeout(200);
+  check(P + "Back with an empty note goes at once", (await confirms(page)) === 0 && !(await page.evaluate(() => S.cardId)));
+  await page.waitForFunction(() => !S.ov.length);
+  await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+  await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector("#note-text");
+  await page.fill("#note-text", "Zz a note not saved");
+  check(P + "a typed note is unsaved", (await unloadPrevented(page)) === true);
+  await page.click("#card-back");
+  let q = await asked(page);
+  check(P + "a typed note: Back asks once, with the kit's question", !!q && kitQ(q), JSON.stringify(q));
+  if (q) await no(page);
+  check(P + "a typed note: Stay keeps the page and the note", (await page.evaluate(() => S.cardId)) === "DLD-0001" && (await page.inputValue("#note-text")) === "Zz a note not saved");
+  await page.goBack().catch(() => {});
+  q = await asked(page);
+  check(P + "a typed note: the browser's Back asks", !!q && kitQ(q), JSON.stringify(q));
+  if (q) await no(page);
+  await page.waitForTimeout(100);
+  await page.evaluate(() => { location.hash = "#DLD-0002"; });
+  q = await asked(page);
+  check(P + "a typed note: another client's address asks", !!q && kitQ(q), JSON.stringify(q));
+  if (q) await no(page);
+  await page.waitForTimeout(100);
+  check(P + "a typed note: Stay keeps it after both", (await page.evaluate(() => S.cardId)) === "DLD-0001" && (await page.inputValue("#note-text")) === "Zz a note not saved");
+  await page.click("#card-back");
+  if (await asked(page)) await yes(page);
+  await page.waitForFunction(() => !S.cardId && !S.ov.length); await page.waitForTimeout(100);
+  check(P + "a typed note: Leave goes to the list, saves nothing, nothing unsaved", !calls.some((c) => c.action === "add_note") && (await unloadPrevented(page)) === false && !/#/.test(page.url()));
+
+  // ---- unsaved: the contact log (a note, or a choice alone)
+  await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+  await page.click("#drawer .drawer-foot .log-contact"); await page.waitForSelector("#ct-note");
+  check(P + "a contact form as it opened is not unsaved", (await unloadPrevented(page)) === false);
+  await page.check('#drawer input[name="ct-ch"][value="call"]');
+  check(P + "a contact: how it was made, chosen alone, is unsaved", (await unloadPrevented(page)) === true);
+  await page.fill("#ct-note", "Zz will call back");
+  await page.click("header.kit-head .kit-burger"); await page.waitForSelector("#kit-menu");
+  await page.click('#kit-menu [data-kit-key="sec:1"]');
+  q = await asked(page);
+  check(P + "a contact: a section in the menu asks once", !!q && kitQ(q), JSON.stringify(q));
+  if (q) await no(page);
+  await page.waitForTimeout(100);
+  check(P + "a contact: Stay keeps the page, the view and the note", (await page.evaluate(() => [S.cardId, S.view].join())) === "DLD-0001,clients" && (await page.inputValue("#ct-note")) === "Zz will call back");
+  await page.click('.view-tab[data-view="clients"]');
+  q = await asked(page);
+  check(P + "a contact: the list's own tab asks once", !!q && kitQ(q), JSON.stringify(q));
+  if (q) await yes(page);
+  await page.waitForFunction(() => !S.cardId && !S.ov.length); await settled(page);
+  check(P + "a contact: Leave on the list's tab goes to the list and logs nothing", !calls.some((c) => c.action === "contact_add") && (await page.isVisible("#list-host")) && (await unloadPrevented(page)) === false);
+
+  // ---- unsaved: the merge's note; a client opened from a client's page, and Back to it
+  await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+  await cardTab(page, "cleanup");
+  await page.click('#drawer .dups button:has-text("Merge with another record")');
+  await page.fill("#lookup-ref", "DLD-0002");
+  await page.click("#drawer .dups form.editor button[type=submit]");
+  await page.waitForSelector("#merge-reason");
+  check(P + "a merge form as it opened is not unsaved", (await unloadPrevented(page)) === false);
+  await page.fill("#merge-reason", "Zz same person");
+  check(P + "a merge note is unsaved", (await unloadPrevented(page)) === true);
+  await page.click('#drawer .dup-card a[href="#DLD-0002"]');
+  q = await asked(page);
+  check(P + "a merge note: opening the other client asks once", !!q && kitQ(q), JSON.stringify(q));
+  if (q) await no(page);
+  check(P + "a merge note: Stay keeps it", (await page.evaluate(() => S.cardId)) === "DLD-0001" && (await page.inputValue("#merge-reason")) === "Zz same person");
+  await page.click('#drawer .dup-card a[href="#DLD-0002"]');
+  if (await asked(page)) await yes(page);
+  await page.waitForFunction(() => S.cardId === "DLD-0002"); await drawerIdle(page);
+  check(P + "a merge note: Leave opens the other client's page, nothing merged", page.url().endsWith("#DLD-0002") && !calls.some((c) => c.action === "merge") && (await unloadPrevented(page)) === false);
+  await page.click("#card-back");
+  await page.waitForFunction(() => S.cardId === "DLD-0001"); await drawerIdle(page);
+  check(P + "Back from a client opened on another's page returns to that page", page.url().endsWith("#DLD-0001"));
+  await page.click("#card-back");
+  await page.waitForFunction(() => !S.cardId && !S.ov.length); await settled(page);
+  check(P + "and Back once more to the list", !/#/.test(page.url()) && (await page.isVisible("#list-host")));
+  // ---- a client opened from another's page, with an empty form open on it: Back lands on the client before
+  await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+  await page.evaluate(() => openCard("DLD-0003", "push")); await page.waitForFunction(() => S.cardId === "DLD-0003"); await drawerIdle(page);
+  await cardTab(page, "overview");
+  await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector("#note-text");
+  const stack = await page.evaluate(() => S.ov.join());
+  await page.click("#card-back");
+  await page.waitForFunction(() => S.cardId === "DLD-0001", null, { timeout: 3000 }).catch(() => {});
+  if (await page.evaluate(() => !!S.cardId)) await drawerIdle(page);
+  await page.waitForTimeout(150);
+  check(P + "an empty note on a client opened from another: Back goes to the client before, not the list",
+    stack === "card,card,edit" && (await page.evaluate(() => [S.cardId, S.ov.join(), !!S.edit].join())) === "DLD-0001,card,false" && page.url().endsWith("#DLD-0001") && (await confirms(page)) === 0,
+    JSON.stringify({ stack, now: await page.evaluate(() => [S.cardId, S.ov.join(), location.hash]) }));
+  await page.evaluate(() => { if (S.cardId) cardBack(); }); await page.waitForFunction(() => !S.cardId && !S.ov.length); await settled(page);
+  check(P + "no console errors", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+}
+
+// Task 3.4-4: the delete rule on the page, the kit's confirm for merge, removals and the Telegram link (in English and
+// Russian), the role wording, no first name, and the menu's view leaving a client's page without opening it again.
+async function actionSuite(browser) {
+  const P = "actions: ";
+  const cf = async (page) => { const i = await cfInfo(page); const d = await page.evaluate(() => { const b = document.querySelector(".kit-confirm [data-kit-ok]"); return { danger: b.classList.contains("danger"), body: document.querySelector(".kit-confirm").textContent.replace(/\s+/g, " ") }; }); return { ...i, ...d }; };
+  // ---- the built page names no one: "the administrator", and the role wording
+  check(P + "no first name of the administrator anywhere in the page", !/Alex|Алекс/.test(BUILT), (BUILT.match(/.{40}(Alex|Алекс).{40}/) || [""])[0]);
+  const { ctx, page, calls, errors } = await setup(browser, { width: 1280, height: 800 });
+  await settled(page);
+  const words = await page.evaluate(() => ["This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.",
+    "This client has purchases, so the record cannot be deleted. Merge it into the right record.",
+    "Merge {drop} into {keep}?", "Stays", "Closes", "Purchases move", "Remove contact", "Remove date", "Link chat",
+    "The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here: if a merge was wrong, ask the administrator.",
+    "Tick it only when the file needs the numbers. Leave them out when it is going to a brand, an agency or a meeting.",
+    "The file carries your name and today's date. The download is logged, and the administrator is told.",
+    "Your account can view client records but not change them.", "Set aside…", "Set aside by {by}, {d}", "Restore", "Restored."].filter((k) => !Object.prototype.hasOwnProperty.call(RU, k)));
+  check(P + "every new text has its Russian", words.length === 0, words.join(" | "));
+  check(P + "the Russian says \"the administrator\"", await page.evaluate(() => /администратор/.test(RU["The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here: if a merge was wrong, ask the administrator."])
+    && /администратор/.test(RU["The file carries your name and today's date. The download is logged, and the administrator is told."])));
+
+  // ---- a client with purchases: no Delete; why, and Set aside instead
+  await page.click('#list-host [data-id="DLD-0003"]'); await drawerIdle(page);
+  await cardTab(page, "cleanup");
+  const lines = await page.evaluate(() => S.card.transactions.length);
+  check(P + "a client with purchases is not offered Delete", lines > 0 && !(await page.$('#drawer .review [data-act="delete"]')) && !(await page.$("#drawer .review .danger-text")), String(lines));
+  check(P + "it says why, and points to merge or set aside", (await page.textContent("#drawer .review .no-delete")).includes("cannot be deleted. Merge it into the right record, or set it aside.")
+    && (await page.isVisible('#drawer .review [data-act="set-aside"]')) && (await page.isVisible('#drawer .dups button:has-text("Merge with another record")')));
+  await page.click('#drawer .review [data-act="set-aside"]');
+  await page.fill("#state-reason", "Zz not reachable");
+  await page.click("#drawer .review form.editor button[type=submit]");
+  await page.waitForSelector('#drawer .review [data-act="restore"]');
+  check(P + "Set aside: done, said with the reason, and Restore is offered", calls.some((c) => c.action === "set_state" && c.state === "parked" && c.id === "DLD-0003")
+    && /Set aside by Tester, .*Zz not reachable/.test(norm(await page.textContent("#drawer .review"))) && !(await page.$('#drawer .review [data-act="set-aside"]')));
+  check(P + "already set aside: why, and only the merge (not \"or set it aside\")",
+    (await page.textContent("#drawer .review .no-delete")) === "This client has purchases, so the record cannot be deleted. Merge it into the right record.",
+    await page.textContent("#drawer .review .no-delete"));
+  await page.evaluate(() => setLang("ru"));
+  check(P + "already set aside, in Russian: without «или отложите»",
+    (await page.textContent("#drawer .review .no-delete")) === "У клиента есть покупки, поэтому запись нельзя удалить. Объедините её с верной записью.",
+    await page.textContent("#drawer .review .no-delete"));
+  await page.evaluate(() => setLang("en"));
+  await page.waitForSelector('#drawer .review [data-act="restore"]');
+  await page.click('#drawer .review [data-act="restore"]');
+  await page.waitForSelector('#drawer .review [data-act="set-aside"]');
+  check(P + "Restore puts it back", calls.some((c) => c.action === "set_state" && c.state === "open" && c.id === "DLD-0003") && !/Set aside by/.test(await page.textContent("#drawer .review")));
+  // the database's refusal, should it come (a page left open from before): in Russian too
+  await page.evaluate(() => setLang("ru"));
+  await page.evaluate(() => act("set_state", { state: "deleted", reason: "Zz" }));
+  await page.waitForSelector("#drawer .review .form-err");
+  check(P + "the database's refusal reads in Russian", (await page.textContent("#drawer .review .form-err")) === "У клиента есть покупки, поэтому запись нельзя удалить. Объедините её с верной записью или отложите.");
+  check(P + "in Russian: why, and «Отложить…»", (await page.textContent("#drawer .review .no-delete")).startsWith("У клиента есть покупки") && (await page.textContent('#drawer .review [data-act="set-aside"]')) === "Отложить…");
+  await page.evaluate(() => setLang("en"));
+  // a record without purchases keeps Delete
+  const prs = await page.evaluate(async () => (await call("client_add", { name: "Zz Action Prospect", owner: "Shared (store)", force: true })).client.client_id);
+  await page.evaluate((id) => openCard(id), prs); await page.waitForFunction((id) => S.cardId === id, prs); await drawerIdle(page);
+  await cardTab(page, "cleanup");
+  check(P + "a record without purchases is still offered Delete", (await page.isVisible('#drawer .review [data-act="delete"]')) && !(await page.$("#drawer .review .no-delete")));
+  {   // Guideline v3: no red button on the page itself; a deleted record can be restored (3.4-4 review)
+    const red = (sel) => page.$eval(sel, (n) => { const cs = getComputedStyle(n); return [cs.color, cs.backgroundColor, cs.borderTopColor].some((c) => /rgb\(140, 47, 47\)|rgb\(172, 52, 52\)/.test(c)) || n.classList.contains("danger") || n.classList.contains("danger-text"); });
+    const crit = await page.evaluate(() => { const d = document.createElement("i"); d.style.color = "var(--critical)"; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; });
+    const isCrit = (sel) => page.$eval(sel, (n, c) => { const cs = getComputedStyle(n); return [cs.color, cs.backgroundColor, cs.borderTopColor].includes(c); }, crit);
+    check(P + "Delete… on the page is not red", !(await red('#drawer .review [data-act="delete"]')) && !(await isCrit('#drawer .review [data-act="delete"]')));
+    await page.click('#drawer .review [data-act="delete"]');
+    await page.waitForSelector("#drawer .review form.editor button[type=submit]");
+    const sub = "#drawer .review form.editor button[type=submit]";
+    check(P + "the delete form's button is the primary navy one, not red", (await page.$eval(sub, (n) => n.classList.contains("primary") && !n.classList.contains("danger")))
+      && !(await red(sub)) && !(await isCrit(sub)) && (await page.textContent(sub)) === "Delete");
+    await page.click("#drawer .review form.editor .btn.subtle");
+    await page.waitForFunction(() => !S.edit);
+  }
+  await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.ov.length);
+
+  // ---- merge: the form's button, then one kit confirm (EN), Cancel merges nothing, the verb merges
+  const merge = async () => {
+    await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+    await cardTab(page, "cleanup");
+    await page.click('#drawer .dups button:has-text("Merge with another record")');
+    await page.fill("#lookup-ref", "DLD-0002");
+    await page.click("#drawer .dups form.editor button[type=submit]");
+    await page.waitForSelector("#merge-reason");
+  };
+  await merge();
+  check(P + "merge: the form's own button is not the red one (red lives in the confirm)", !(await page.$("#drawer form.merge .btn.danger")) && (await page.textContent("#drawer form.merge button[type=submit]")) === "Merge…");
+  check(P + "merge: the form names the administrator, not a person", (await page.textContent("#drawer form.merge")).includes("if a merge was wrong, ask the administrator."));
+  await page.click("#drawer form.merge button[type=submit]");
+  let q = await cf(page);
+  check(P + "merge: the kit's confirm asks once, names the action, the verb, Cancel focused, red verb", q.n === 1 && /^Merge DLD-000[12] into DLD-000[12]\?$/.test(q.title) && q.ok === "Merge" && q.cancel === "Cancel" && q.focus && q.danger
+    && /Stays/.test(q.body) && /Closes/.test(q.body) && /Purchases move/.test(q.body) && /This cannot be undone here\./.test(q.body), JSON.stringify(q));
+  check(P + "merge: no second question in the page", !(await page.$("#drawer .confirm-box")) && !(await page.$("#merge-yes")));
+  await no(page);
+  check(P + "merge: Cancel merges nothing and keeps the form and its note", !calls.some((c) => c.action === "merge") && !!(await page.$("#merge-reason")));
+  await page.fill("#merge-reason", "Zz same person");
+  await page.click("#drawer form.merge button[type=submit]");
+  await yes(page);
+  await page.waitForFunction(() => !document.querySelector("#merge-reason"));
+  const mc = calls.find((c) => c.action === "merge");
+  check(P + "merge: the verb merges, once, with the note", !!mc && calls.filter((c) => c.action === "merge").length === 1 && mc.reason === "Zz same person", JSON.stringify(mc));
+  await page.waitForTimeout(150);
+  await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.ov.length); await settled(page);
+
+  // ---- a contact and a date removed, and a Telegram chat linked: each through the kit's confirm
+  mock.CONTACTS.push({ id: 501, client_id: "DLD-0003", contacted_on: "2026-11-02", by: "Tester", channel: "call", note: "Zz removable", logged_by: "Tester", can_remove: true });
+  mock.SUGGESTED["DLD-0003"] = [{ ref: 77, display_name: "Zz Chat Person", match_basis: "pos_name", messages_from_client: 2, messages_from_boutique: 1 }];
+  await page.click('#list-host [data-id="DLD-0003"]'); await drawerIdle(page);
+  await cardTab(page, "overview");
+  await page.click('#drawer .contact-log [data-act="ct-remove"]');
+  q = await cf(page);
+  check(P + "contact: Remove asks with the kit's confirm, naming the contact", q.n === 1 && q.title === "Remove this contact?" && q.ok === "Remove contact" && q.focus && q.danger && /Phone call/.test(q.body), JSON.stringify(q));
+  check(P + "contact: no inline \"Yes, remove\" any more", !(await page.$('#drawer [data-act="ct-yes"]')));
+  await no(page);
+  check(P + "contact: Cancel removes nothing", !calls.some((c) => c.action === "contact_remove"));
+  await page.click('#drawer .contact-log [data-act="ct-remove"]'); await yes(page);
+  await page.waitForFunction(() => !document.querySelector('#drawer .contact-log [data-act="ct-remove"]'));
+  check(P + "contact: the verb removes it", calls.some((c) => c.action === "contact_remove" && c.contact === 501));
+  // Telegram (the Details tab)
+  await cardTab(page, "cleanup");
+  await page.click('#drawer [data-act="tg-link"]');
+  q = await cf(page);
+  check(P + "Telegram: link asks with the kit's confirm, primary verb", q.n === 1 && q.title === "Link this chat to DLD-0003?" && q.ok === "Link chat" && q.focus && !q.danger && /Zz Chat Person/.test(q.body), JSON.stringify(q));
+  await no(page);
+  check(P + "Telegram: Cancel links nothing", !calls.some((c) => c.action === "telegram_link") && !(await page.$('#drawer [data-act="tg-yes"]')));
+  await page.click('#drawer [data-act="tg-link"]'); await yes(page);
+  await page.waitForFunction(() => !document.querySelector('#drawer [data-act="tg-link"]'));
+  check(P + "Telegram: the verb links it", calls.some((c) => c.action === "telegram_link" && c.chat === 77));
+  await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.ov.length); await settled(page);
+  // ---- Back while a kit confirm is open over the client's page: the confirm goes as Cancel with the page (3.4-4 review)
+  {
+    await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+    await cardTab(page, "overview");
+    const before = calls.filter((c) => c.action === "date_remove").length;
+    await page.click('#drawer [data-act="dt-remove"]');
+    await page.waitForSelector(CF);
+    await page.goBack();
+    await page.waitForFunction(() => !S.cardId && !S.ov.length, null, { timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(150);
+    check(P + "Back with a confirm open: the client's page and the confirm both go, nothing removed",
+      !(await page.$(CF)) && (await page.evaluate(() => !S.cardId && !S.ov.length && !kitDlgOpen())) && (await page.isVisible("#list-host"))
+      && calls.filter((c) => c.action === "date_remove").length === before, JSON.stringify(await page.evaluate(() => [S.cardId, S.ov.join(), kitDlgOpen()])));
+    await settled(page);
+  }
+  // ---- offline: what pins under the bar moves down with it, under the network banner (3.4-4 review)
+  {
+    const tops = () => page.evaluate(() => {
+      const px = (v) => parseFloat(v) || 0, rs = getComputedStyle(document.documentElement);
+      const net = px(getComputedStyle(document.body).getPropertyValue("--net")), topH = px(rs.getPropertyValue("--top-h")), barH = px(rs.getPropertyValue("--bar-h"));
+      const q = (sel) => { const n = document.querySelector(sel); return n ? px(getComputedStyle(n).top) : null; };
+      return { net, topH, barH, tabs: q("#drawer .card-tabs"), toolbar: q(".toolbar"), th: q("table.clients thead th") };
+    });
+    await page.evaluate(() => document.body.classList.add("offline"));
+    const l = await tops();
+    check(P + "offline: the list's filter bar and column headings sit under the banner too", l.net === 36 && l.toolbar === l.topH + l.net && l.th === l.topH + l.barH + l.net, JSON.stringify(l));
+    await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+    const t = await tops();
+    check(P + "offline: the client's tabs pin under the bar and the banner", t.net === 36 && t.tabs === t.topH + t.net, JSON.stringify(t));
+    await page.evaluate(() => document.body.classList.remove("offline"));
+    await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.ov.length); await settled(page);
+  }
+  // a date, in Russian
+  await page.evaluate(() => setLang("ru"));
+  await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+  await cardTab(page, "overview");
+  const nDates = await page.$$eval('#drawer [data-act="dt-remove"]', (ns) => ns.length);
+  await page.click('#drawer [data-act="dt-remove"]');
+  q = await cf(page);
+  check(P + "date (ru): the kit's confirm in Russian", q.n === 1 && q.title === "Удалить эту дату?" && q.ok === "Удалить дату" && q.cancel === "Отмена" && q.focus && q.danger, JSON.stringify(q));
+  await yes(page);
+  await page.waitForFunction((n) => document.querySelectorAll('#drawer [data-act="dt-remove"]').length === n - 1, nDates);
+  check(P + "date (ru): the verb removes it", calls.some((c) => c.action === "date_remove"));
+  await cardTab(page, "cleanup");
+  await page.click('#drawer .dups button:has-text("Объединить с другой записью")');
+  await page.fill("#lookup-ref", "DLD-0004");
+  await page.click("#drawer .dups form.editor button[type=submit]");
+  await page.waitForSelector("#merge-reason");
+  await page.click("#drawer form.merge button[type=submit]");
+  q = await cf(page);
+  check(P + "merge (ru): the kit's confirm in Russian", q.n === 1 && /^Объединить DLD-000[14] в DLD-000[14]\?$/.test(q.title) && q.ok === "Объединить" && q.cancel === "Отмена" && /Остаётся/.test(q.body) && /Покупки переходят/.test(q.body), JSON.stringify(q));
+  {   // the title keeps the direction: the record that closes, «в» the one that stays (3.4-4 review)
+    const t = /^Объединить (DLD-\d{4}) в (DLD-\d{4})\?$/.exec(q.title) || [];
+    check(P + "merge (ru): the title reads «Объединить {closes} в {stays}?»", !!t[1] && new RegExp("Остаётся\\s*" + t[2]).test(q.body) && new RegExp("Закрывается\\s*" + t[1]).test(q.body), q.title + " | " + q.body);
+  }
+  await no(page);
+  check(P + "merge (ru): the form names «администратор»", (await page.textContent("#drawer form.merge")).includes("обратитесь к администратору"));
+  await page.evaluate(() => { S.edit = null; popOverlay("edit"); renderDrawer(); });
+  await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.ov.length); await settled(page);
+  await page.evaluate(() => setLang("en"));
+  check(P + "no console errors", errors.length === 0, errors.join(" | "));
+  await ctx.close();
+
+  // ---- a viewer: the role wording, as in the other tools
+  {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { pass: "viewer" });
+    await settled(page);
+    await page.click('#list-host [data-id="DLD-0003"]'); await drawerIdle(page);
+    await cardTab(page, "cleanup");
+    check(P + "viewer: the role wording, no name", (await page.textContent("#drawer .readonly-note")) === "Your account can view client records but not change them.");
+    // a set-aside record: the viewer is told so, with the reason, and is not offered Restore (3.4-4 review)
+    mock.handle({ action: "set_state", token: mock.signIn("demo").token, id: "DLD-0003", state: "parked", reason: "Zz away for the winter" });
+    await page.evaluate(() => openCard("DLD-0003", "none")); await page.waitForFunction(() => S.card && S.card.client.record_state === "parked"); await drawerIdle(page);
+    await cardTab(page, "cleanup");
+    check(P + "viewer: a set-aside record says so, with the reason", /Set aside by Tester, .*Zz away for the winter/.test(norm(await page.textContent("#drawer .review .banner")))
+      && !(await page.$('#drawer .review [data-act="restore"]')) && (await page.isVisible("#drawer .readonly-note")), norm(await page.textContent("#drawer .review")));
+    mock.handle({ action: "set_state", token: mock.signIn("demo").token, id: "DLD-0003", state: "open" });
+    await page.evaluate(() => openCard("DLD-0003", "none")); await page.waitForFunction(() => S.card && S.card.client.record_state === "open"); await drawerIdle(page);
+    await page.evaluate(() => setLang("ru"));
+    check(P + "viewer (ru): the role wording", (await page.textContent("#drawer .readonly-note")) === "Ваша учётная запись может просматривать данные клиентов, но не изменять их.");
+    check(P + "viewer: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+
+  // ---- a phone: a view chosen in the page's own menu while a client's page is open closes it and does not open it again
+  {
+    const { ctx, page, calls, errors } = await setup(browser, { width: 390, height: 844 }, { touch: true });
+    await settled(page);
+    await page.click('#list-host [data-id="DLD-0003"]'); await drawerIdle(page);
+    await page.evaluate(() => { window.__opens = []; const o = openCard; openCard = function (id, how) { window.__opens.push(id + ":" + how); return o.apply(this, arguments); }; });
+    const c0 = calls.filter((c) => c.action === "client").length;
+    await page.evaluate(() => openNav());
+    await page.waitForSelector("#nav.open .nav-row");
+    await page.click('#nav .nav-row:has-text("Insights")');
+    await page.waitForFunction(() => S.view === "insights" && !S.cardId && !S.ov.length);
+    await page.waitForTimeout(300);
+    const opens = await page.evaluate(() => window.__opens);
+    check(P + "phone menu: a view closes the client's page and does not open it again", opens.length === 0 && calls.filter((c) => c.action === "client").length === c0 && !/#/.test(page.url()), JSON.stringify(opens));
+    // with a typed note: the question once, then the view
+    await page.evaluate(() => setView("clients")); await settled(page);
+    await page.click('#list-host [data-id="DLD-0003"]'); await drawerIdle(page);
+    await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector("#note-text");
+    await page.fill("#note-text", "Zz typed");
+    await page.evaluate(() => openNav());
+    await page.waitForSelector("#nav.open .nav-row");
+    await page.click('#nav .nav-row:has-text("Insights")');
+    q = await cfInfo(page);
+    check(P + "phone menu with a typed note: asks once", kitQ(q), JSON.stringify(q));
+    await yes(page);
+    await page.waitForFunction(() => S.view === "insights" && !S.cardId && !S.ov.length);
+    await page.waitForTimeout(300);
+    check(P + "phone menu: Leave goes to the view, no second question", (await page.evaluate(() => document.querySelectorAll(".kit-confirm").length)) === 0 && !calls.some((c) => c.action === "add_note"));
+    // the kit's menu: the section for the view in use, from a client's page with typing, asks once and leads to the list
+    await page.evaluate(() => setView("clients")); await settled(page);
+    await page.click('#list-host [data-id="DLD-0003"]'); await drawerIdle(page);
+    await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector("#note-text");
+    await page.fill("#note-text", "Zz typed");
+    await page.evaluate(() => document.querySelector("header.kit-head .kit-burger").click()); await page.waitForSelector("#kit-menu");
+    await page.evaluate(() => document.querySelector('#kit-menu [data-kit-key="sec:0"]').click());
+    q = await cfInfo(page);
+    check(P + "kit menu, the view in use, with a typed note: asks once", kitQ(q), JSON.stringify(q));
+    await yes(page);
+    await page.waitForFunction(() => S.view === "clients" && !S.cardId && !S.ov.length); await page.waitForTimeout(300);
+    check(P + "kit menu: Leave goes to the list, no second question", (await page.evaluate(() => document.querySelectorAll(".kit-confirm").length)) === 0 && (await page.isVisible("#list-host")));
+    // a panel from the bottom sits above the client page's bar and tabs (Codex, PR 93): its title and Close are on top
+    await page.evaluate(() => setView("clients")); await settled(page);
+    await page.click('#list-host [data-id="DLD-0003"]'); await drawerIdle(page);
+    await page.click("#drawer .drawer-foot .add-note"); await page.waitForSelector(".sheet .sheet-head .close");
+    const onTop = await page.evaluate(() => {
+      const hit = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); const t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!t && !!t.closest(".sheet"); };
+      const sh = getComputedStyle(document.querySelector(".sheet"));
+      return { close: hit(".sheet .sheet-head .close"), title: hit("#sheet-title"), square: sh.borderTopLeftRadius === "0px", shadow: sh.boxShadow };
+    });
+    check(P + "phone panel: title and Close above the bar and tabs, square, no shadow", onTop.close && onTop.title && onTop.square && onTop.shadow === "none", JSON.stringify(onTop));
+    check(P + "phone menu: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+}
+
+// 3.4-2: the brand from the Catalogue at read time, and the ticket button. The stand-in gives the lines as crm_lines
+// does: DLD-0001's watch is stored as "Zz Old Label" and the Catalogue says Bulgari; its bracelet was sold through
+// ticket ZZ-T-101; the other two lines have no ticket.
+const TICKET_HREF = "../registry/#/ticket/0e0e0e0e-1111-4222-8333-444455556666";
+// the page on the shared sign-in (ui/hub.js on), with the given tools map; every other address is refused
+async function hubPage(browser, tools) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-GB" });
+  const page = await ctx.newPage();
+  const exp = new Date(Date.now() + 8 * 3600e3).toISOString();
+  await ctx.addInitScript(([t, tl, e]) => { localStorage.setItem("delardi_session", JSON.stringify({ token: t, name: "Zz Rep A.", expires_at: e, tools: tl })); }, ["m".repeat(64), tools, exp]);
+  await ctx.route(/.*/, (r) => r.abort());
+  await ctx.route(PAGE_URL + "**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: BUILT }));
+  await ctx.route("https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/**", async (route) => {
+    const req = route.request();
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: "ok" });
+    const body = JSON.parse(req.postData() || "{}"), fn = req.url().split("/").pop();
+    const json = (status, data) => route.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
+    if (fn === "hub-api") return json(200, { ok: true, allowed: true, name: "Zz Rep A.", expires_at: exp, tools });
+    const [status, data] = mock.handle(body);
+    return json(status, data);
+  });
+  await page.goto(PAGE_URL + "?season=off");
+  await settled(page);
+  await page.evaluate(() => { location.hash = "#DLD-0001"; });
+  await page.waitForSelector("#drawer .card-tabs");
+  await cardTab(page, "purchases");
+  await page.waitForSelector("#drawer .lines li");
+  return { ctx, page };
+}
+async function brandTicketSuite(browser) {
+  const P = "3.4-2: ";
+  {
+    const { ctx, page, calls, errors } = await setup(browser, { width: 1280, height: 800 });
+    await ctx.route(/.*/, (r) => r.abort());   // nothing else leaves the page (the page's own routes come first)
+    await settled(page);
+    await page.evaluate(() => { location.hash = "#DLD-0001"; });
+    await page.waitForSelector("#drawer .card-tabs");
+    await cardTab(page, "overview");
+    const chips = await page.$$eval("#drawer .bchips .bchip", (ns) => ns.map((n) => n.textContent.trim()));
+    check(P + "the overview's brand chips count the Catalogue's brand", chips.some((c) => /^Bulgari ×1$/.test(c)) && !chips.some((c) => /Zz Old Label/.test(c)), chips.join("|"));
+    await cardTab(page, "purchases");
+    const rollup = await page.$$eval("#drawer .rollups .rb tbody td:first-child", (ns) => ns.map((n) => n.textContent.trim()));
+    check(P + "the brand totals are by the Catalogue's brand", rollup.includes("Bulgari") && rollup.includes("Messika") && !rollup.includes("Zz Old Label"), rollup.join("|"));
+    const pchips = await page.$$eval("#drawer .pchips .qchip", (ns) => ns.map((n) => n.textContent.trim()));
+    check(P + "the purchase chips too", pchips.includes("Bulgari · 1") && !pchips.some((c) => /Zz Old Label/.test(c)), pchips.join("|"));
+    const watch = await page.$("#drawer .lines li:nth-child(2) .l1 b");
+    check(P + "the line shows the Catalogue's brand, Colibri's label as its tooltip", (await watch.textContent()) === "Bulgari" && (await watch.getAttribute("title")) === "Colibri: Zz Old Label");
+    check(P + "a line whose label agrees has no such tooltip", (await page.getAttribute("#drawer .lines li:first-child .l1 b", "title")) === null);
+    // the chip filters the lines by the brand shown
+    await page.click('#drawer .pchips .qchip:has-text("Bulgari")');
+    check(P + "the Bulgari chip shows the watch", (await page.$$("#drawer .lines li")).length === 1 && /SERPENTI/.test(await page.textContent("#drawer .lines li")));
+    await page.click('#drawer .pchips .qchip:has-text("All")');
+    // the ticket button
+    const tickets = await page.$$eval("#drawer .lines li", (ls) => ls.map((l) => { const a = l.querySelector("a.ticket-link"); return a ? [a.getAttribute("href"), a.textContent, a.getAttribute("aria-label"), a.getAttribute("target")] : null; }));
+    check(P + "the line sold through a ticket has a button opening it in the Registry", JSON.stringify(tickets[0]) === JSON.stringify([TICKET_HREF, "Ticket", "Open ticket ZZ-T-101 in the Cash Registry", null]), JSON.stringify(tickets));
+    check(P + "the lines without a ticket have none", tickets.length === 3 && tickets[1] === null && tickets[2] === null, JSON.stringify(tickets));
+    const box = await page.$eval("#drawer a.ticket-link", (a) => { const r = a.getBoundingClientRect(), cs = getComputedStyle(a);
+      return { w: r.width, h: r.height, radius: cs.borderTopLeftRadius, shadow: cs.boxShadow, color: cs.color, border: cs.borderTopColor, bg: cs.backgroundColor }; });
+    check(P + "the button: 44 px at least, square, no shadow, navy on the tint", box.h >= 44 && box.w >= 44 && box.radius === "0px" && box.shadow === "none"
+      && box.color === "rgb(8, 41, 102)" && box.border === "rgb(8, 41, 102)" && box.bg === "rgb(238, 241, 247)", JSON.stringify(box));
+    const pair = await page.$eval("#drawer .lines li:first-child .line-acts", (d) => { const c = d.querySelector(".cat-link").getBoundingClientRect(), t = d.querySelector(".ticket-link").getBoundingClientRect();
+      return { ch: c.height, th: t.height, ctop: c.top, ttop: t.top, ctarget: d.querySelector(".cat-link").getAttribute("target") }; });
+    check(P + "the catalogue's link beside it: 44 px, as tall and on the same line, the same tab", pair.ch >= 44 && Math.abs(pair.ch - pair.th) < 1
+      && Math.abs(pair.ctop - pair.ttop) < 1 && pair.ctarget === null, JSON.stringify(pair));
+    check(P + "the button in Russian", await page.evaluate(() => RU["Ticket"] === "Чек" && /^Открыть чек \{n\}/.test(RU["Open ticket {n} in the Cash Registry"])));
+    // "bought brand X" from the insights: the list asks for the brand shown, and the old label finds nobody
+    await page.evaluate(() => closeCard()); await page.waitForFunction(() => !S.cardId && !S.ov.length);
+    await page.evaluate(() => drill({ brand: "Bulgari" }, "Bought Bulgari"));
+    await settled(page);
+    const n1 = await page.$$eval("table.clients tbody tr[data-id]", (rs) => rs.map((r) => r.dataset.id));
+    check(P + "bought Bulgari: the list asks for the Catalogue's brand and finds its buyers", calls.filter((c) => c.action === "clients").pop().brand === "Bulgari" && n1.includes("DLD-0001"), n1.length);
+    await page.evaluate(() => drill({ brand: "Zz Old Label" }, "Bought Zz Old Label"));
+    await settled(page);
+    check(P + "bought the old label: nobody", (await page.$$("table.clients tbody tr[data-id]")).length === 0);
+    check(P + "no page errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+  // who may use the Registry (the shared sign-in's tools map, as the kit's menu greys a tool)
+  {
+    const { ctx, page } = await hubPage(browser, { crm: true, crm_edit: true, registry: true });
+    const hrefs = await page.$$eval("#drawer a.ticket-link", (as) => as.map((a) => a.getAttribute("href")));
+    check(P + "with the Registry right: the button", hrefs.length === 1 && hrefs[0] === TICKET_HREF, hrefs.join("|"));
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await hubPage(browser, { crm: true, crm_edit: true, registry: false });
+    check(P + "without the Registry right: no button, the lines and the catalogue link stay", (await page.$$("#drawer a.ticket-link")).length === 0
+      && (await page.$$("#drawer .lines li")).length === 3 && (await page.$$("#drawer .lines .cat-link")).length === 2);
+    await ctx.close();
+  }
 }
 
 (async () => {
@@ -652,7 +1204,8 @@ async function unsavedMoreSuite(browser, size, touch) {
     check("card: personal data", card.includes("Ring size") && card.includes("Wedding anniversary"));
     await cardTab(page, "purchases");
     const links = await page.$$eval("#drawer .lines .cat-link", (ns) => ns.map((n) => [n.getAttribute("href"), n.getAttribute("target")]));
-    check("purchases: a line in the catalogue links to its model in the colour sold", links.some(([h, t]) => h === "../catalogue/#/model/Q0006?v=Q0006-WG" && t === "_blank"), JSON.stringify(links));
+    check("purchases: a line in the catalogue links to its model in the colour sold", links.some(([h, t]) => h === "../catalogue/#/model/Q0006?v=Q0006-WG" && t === null), JSON.stringify(links));
+    check("purchases: the catalogue's link opens in the same tab, as the ticket's button does", links.every(([, t]) => t === null), JSON.stringify(links));
     check("purchases: a model without a colour links to the model", links.some(([h]) => h === "../catalogue/#/model/Q0010"), JSON.stringify(links));
     const firstLine = await page.textContent("#drawer .lines li:first-child");
     check("purchases: a catalogue line shows the catalogue's name", firstLine.includes("Aurelle Rivière bracelet, white gold"), firstLine);
@@ -666,7 +1219,7 @@ async function unsavedMoreSuite(browser, size, touch) {
       (await page.$$eval("#drawer table.compare tbody tr", (rs) => rs.map((r) => r.dataset.row).join(","))) === "name,phone,gender,dob"
       && !(await page.$("#drawer table.compare thead")) && !/Colibri|Questionnaire|differ|to confirm/.test(det), det);
     check("card: the tab is Details and the clean-up steps are gone", (await page.textContent('#drawer .card-tab[data-tab="cleanup"]')).trim() === "Details"
-      && !/Mark as checked|Set aside|Accept single-source|Possible duplicate|Different people/.test(await page.textContent("#drawer")));
+      && !/Mark as checked|Accept single-source|Possible duplicate|Different people/.test(await page.textContent("#drawer")));   // "Set aside…" is back for a client with purchases (3.4-4)
     await page.click('#drawer table.compare button[data-field="name"]');
     await page.waitForSelector("#fe-other");
     check("card: a field is edited in place, starting from what is there", (await page.inputValue("#fe-other")).length > 0 && !(await page.$('input[name="fe-src"]'))
@@ -746,7 +1299,7 @@ async function unsavedMoreSuite(browser, size, touch) {
       await page.evaluate((x) => { location.hash = "#" + x; }, id);
       await page.waitForTimeout(150);
     }
-    await page.keyboard.press("Escape");
+    await page.evaluate(() => closeCard());   // the page is left by Back: straight to the list
     await settled(page);
     check("recent: no band of its own on a desktop", !(await page.$(".quick .recent")));
     await page.click(".toolbar input[type=search]");
@@ -860,7 +1413,7 @@ async function unsavedMoreSuite(browser, size, touch) {
       && (await page.textContent("#drawer table.compare")).includes("Zz-Новый Клиент Тестовый"), await page.textContent("#drawer .review"));
     await cardTab(page, "history");
     check("add: the history says it was added by hand", (await page.textContent("#drawer .events")).includes("Added to the file by hand"));
-    await page.keyboard.press("Escape");
+    await page.click("#card-back");
     await settled(page);
     await page.click('.qchip:has-text("Added by the team")');
     await settled(page);
@@ -886,7 +1439,9 @@ async function unsavedMoreSuite(browser, size, touch) {
     const dlg = await page.textContent("#expwrap");
     check("export: the dialog counts what will leave", dlg.includes(shown + " records will be downloaded"), dlg.slice(0, 220));
     check("export: the dialog names the filters in force", dlg.includes("class A"), dlg.slice(0, 220));
-    check("export: it says the download is logged", dlg.includes("the download is logged"));
+    check("export: it says the download is logged and the administrator is told", dlg.includes("The download is logged, and the administrator is told."));
+    check("export: phone numbers are off until ticked", (await page.isChecked("#expwrap input[type=checkbox]")) === false);
+    await page.check("#expwrap input[type=checkbox]");
 
     calls.length = 0;
     const got = await grabDownload(page, () => page.click("#expwrap button[type=submit]"));
@@ -932,13 +1487,15 @@ async function unsavedMoreSuite(browser, size, touch) {
       about.includes("class A") && about.includes("Tester") && about.includes("Included")
       && about.includes("Do not forward outside the company"), about.slice(0, 200));
 
-    // without the numbers
+    // without the numbers: as it opens, untouched
     await page.click('.toolbar [data-act="export"]');
     await page.waitForSelector("#expwrap .expbox");
-    await page.uncheck("#expwrap input[type=checkbox]");
+    check("export: opened again, the numbers are off again", (await page.isChecked("#expwrap input[type=checkbox]")) === false);
+    calls.length = 0;
     const plain = await grabDownload(page, () => page.click("#expwrap button[type=submit]"));
     const rowsP = sheetRows(partOf(plain.file, "xl/worksheets/sheet1.xml"));
-    check("export: unticking the box drops both number columns",
+    check("export: untouched, the request asks for no numbers", (calls.find((c) => c.action === "export") || {}).phones === false);
+    check("export: without the tick both number columns are left out",
       rowsP[0].length === 21 && !rowsP[0].includes("Phone") && !rowsP[0].includes("Other numbers"), rowsP[0].join("|"));
     check("export: and no number is anywhere in the file",
       !sheetRows(partOf(plain.file, "xl/worksheets/sheet1.xml")).some((r) => r.some((c) => /\+998/.test(c))));
@@ -950,6 +1507,7 @@ async function unsavedMoreSuite(browser, size, touch) {
     await settled(page);
     await page.click('.toolbar [data-act="export"]');
     await page.waitForSelector("#expwrap .expbox");
+    await page.check("#expwrap input[type=checkbox]");     // the columns below count the two number columns
     const all = await grabDownload(page, () => page.click("#expwrap button[type=submit]"));
     const rowsA = sheetRows(partOf(all.file, "xl/worksheets/sheet1.xml"));
     const dnc = rowsA.find((r) => r[19] === "Yes");
@@ -964,7 +1522,7 @@ async function unsavedMoreSuite(browser, size, touch) {
       kind: "birthdays", count: 3, name: "december",
       title: "Birthdays in December",
       params: { birth_month: 12, do_not_contact: "exclude", status: "all", related: "exclude" },
-    })).then(() => page.click("#expwrap button[type=submit]")));
+    })).then(() => page.check("#expwrap input[type=checkbox]")).then(() => page.click("#expwrap button[type=submit]")));
     check("export: the birthday file is named for the month", /^Delardi_birthdays_december_/.test(bd.name), bd.name);
     const rowsB = sheetRows(partOf(bd.file, "xl/worksheets/sheet1.xml")).slice(1);
     const months = [...new Set(rowsB.map((r) => r[4].split(".")[1]))];
@@ -991,6 +1549,7 @@ async function unsavedMoreSuite(browser, size, touch) {
     const bdFile = await grabDownload(page, async () => {
       await page.click('[data-act="export-birthdays"]');
       await page.waitForSelector("#expwrap .expbox");
+      await page.check("#expwrap input[type=checkbox]");
       return page.click("#expwrap button[type=submit]");
     });
     check("birthdays: the month downloads from the block", /^Delardi_birthdays_/.test(bdFile.name), bdFile.name);
@@ -1113,7 +1672,7 @@ async function unsavedMoreSuite(browser, size, touch) {
     await page.click("#ck-contact tbody tr:first-child");
     await page.waitForSelector("#drawer[aria-busy='false']");
     check("cockpit: a row opens the client's card", calls.some((c) => c.action === "client"));
-    await page.keyboard.press("Escape");
+    await page.click("#card-back");
     await page.waitForFunction(() => !document.querySelector("#drawer.open"));
     await page.click("#ck-clients-all");
     await settled(page);
@@ -1343,6 +1902,12 @@ async function unsavedMoreSuite(browser, size, touch) {
   // the iPad split view (touch) and a desktop: the open card's own row, a second form, a typed address
   await unsavedMoreSuite(browser, { width: 1180, height: 820 }, true);
   await unsavedMoreSuite(browser, { width: 1440, height: 900 }, false);
+  // the client's page: address, full width, Back, refresh, the unsaved question on notes, contacts and the merge's note
+  await pageSuite(browser);
+  // 3.4-4: delete with purchases, the kit's confirms, the role wording, the menu leaving a client's page
+  await actionSuite(browser);
+  // 3.4-2: the Catalogue's brand on the card and in the filter; the ticket button and who sees it
+  await brandTicketSuite(browser);
 
   await browser.close();
   console.log(results.join("\n"));

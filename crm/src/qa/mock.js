@@ -105,6 +105,8 @@ const DATES = [
   { id: 1, client_id: "DLD-0001", kind: "anniversary", label: null, month: 10, day: 11, year: 2014, added_by: REP_A },
   { id: 2, client_id: "DLD-0001", kind: "child_birthday", label: "daughter Laylo", month: 12, day: 3, year: 2016, added_by: REP_A },
 ];
+// Telegram chats suggested for a record (none unless a test puts one here: mock.SUGGESTED).
+const SUGGESTED = Object.create(null);
 const EVENTS = Object.assign(Object.create(null), {
   "DLD-0001": [
     { id: 9, client_id: "DLD-0001", at: "2026-09-29T15:10:00Z", actor: REP_A, action: "contact_logged", field: null, old_value: null, new_value: "call", note: "2026-09-29" },
@@ -114,12 +116,19 @@ const EVENTS = Object.assign(Object.create(null), {
     { id: 5, client_id: "DLD-0001", at: "2026-09-18T10:40:00Z", actor: "Zz Rep A.", action: "field_resolved", field: "name", old_value: null, new_value: "Соколова Мария Андреевна", note: "client:colibri" },
   ],
 });
+// The lines as crm-api gives them from the view crm_lines (wave 3.4): `brand` is the Catalogue's where the line is
+// matched, `brand_stored` the label Colibri stored; `ticket_id` / `ticket_no` the Cash Registry ticket, when there is one.
+// Invented: the bracelet was sold through ticket ZZ-T-101; the watch is stored as "Zz Old Label" but the Catalogue
+// says Bulgari; the 2023 earrings have no ticket.
+const TICKET_1 = "0e0e0e0e-1111-4222-8333-444455556666";
 const transactions = (id) => {
   const i = DB.findIndex((c) => c.client_id === id);
   const base = [
-    { id: 3, client_id: id, sold_at: "2026-07-09", brand: "Messika", category: "Bracelet", item: "Браслет MOVE UNO из белого золота с бриллиантами", qty: 1, gross_uzs: 59250000, discount_pct: 0.07, net_uzs: 55103000, advisor: REP_A, article: "Q-0006-WG", cat_model_id: "Q0006", cat_variant_id: "Q0006-WG", cat_name_ru: "Браслет Aurelle Rivière, белое золото", cat_name_en: "Aurelle Rivière bracelet, white gold", cat_thumb_url: "https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/Q0006/Q0006-WG/1-400.webp" },
-    { id: 2, client_id: id, sold_at: "2025-03-21", brand: "Bulgari", category: "Watch", item: "Часы SERPENTI TUBOGAS", qty: 1, gross_uzs: 87500000, discount_pct: 0, net_uzs: 87500000, advisor: REP_B, article: "Q-0010", cat_model_id: "Q0010", cat_variant_id: null },
-    { id: 1, client_id: id, sold_at: "2023-12-14", brand: "Messika", category: "Earrings", item: "Серьги MOVE CLASSIQUE", qty: 1, gross_uzs: 31200000, discount_pct: 0.05, net_uzs: 29640000, advisor: REP_A },
+    { id: 3, client_id: id, sold_at: "2026-07-09", brand: "Messika", category: "Bracelet", item: "Браслет MOVE UNO из белого золота с бриллиантами", qty: 1, gross_uzs: 59250000, discount_pct: 0.07, net_uzs: 55103000, advisor: REP_A, article: "Q-0006-WG", cat_model_id: "Q0006", cat_variant_id: "Q0006-WG", cat_name_ru: "Браслет Aurelle Rivière, белое золото", cat_name_en: "Aurelle Rivière bracelet, white gold", cat_thumb_url: "https://hugduzqwyqwryicfzipu.supabase.co/storage/v1/object/public/catalogue-photos/Q0006/Q0006-WG/1-400.webp",
+      brand_stored: "Messika", ticket_line_id: "0e0e0e0e-aaaa-4bbb-8ccc-ddddeeeeffff", ticket_id: TICKET_1, ticket_no: "ZZ-T-101" },
+    { id: 2, client_id: id, sold_at: "2025-03-21", brand: "Bulgari", category: "Watch", item: "Часы SERPENTI TUBOGAS", qty: 1, gross_uzs: 87500000, discount_pct: 0, net_uzs: 87500000, advisor: REP_B, article: "Q-0010", cat_model_id: "Q0010", cat_variant_id: null,
+      brand_stored: "Zz Old Label", ticket_line_id: null, ticket_id: null, ticket_no: null },
+    { id: 1, client_id: id, sold_at: "2023-12-14", brand: "Messika", category: "Earrings", item: "Серьги MOVE CLASSIQUE", qty: 1, gross_uzs: 31200000, discount_pct: 0.05, net_uzs: 29640000, advisor: REP_A, brand_stored: "Messika", ticket_line_id: null, ticket_id: null, ticket_no: null },
   ];
   const c = DB[i];
   // A record the team typed in has no Colibri history until the refresh brings one.
@@ -167,7 +176,7 @@ function card(id) {
     contacts: CONTACTS.filter((x) => x.client_id === id).sort((a, b) => (a.contacted_on < b.contacted_on ? 1 : -1)),
     personal: PERSONAL[id] || null,
     important_dates: DATES.filter((d) => d.client_id === id),
-    telegram: { chats: [], suggested: [], missed: [] },
+    telegram: { chats: [], suggested: SUGGESTED[id] || [], missed: [] },
     events: EVENTS[id] || [],
     field_meta: (EVENTS[id] || []).filter((e) => e.action === "field_resolved")
       .reduce((a, e) => { a[e.field] = { by: e.actor, at: e.at, basis: "client", source: "colibri" }; return a; }, {}),
@@ -194,6 +203,8 @@ function listRows(body, except) {
   if (body.not_contacted) rows = rows.filter((r) => !r.last_contact_on);
   if (body.added === "only") rows = rows.filter((r) => r.added_by_hand);
   if (body.added === "exclude") rows = rows.filter((r) => !r.added_by_hand);
+  // "bought brand X": the brand as crm_lines gives it (the Catalogue's for a matched line), as crm-api asks it
+  if (body.brand) rows = rows.filter((r) => transactions(r.client_id).some((l) => l.brand === body.brand));
   if (body.do_not_contact === "exclude") rows = rows.filter((r) => !find(r.client_id).do_not_contact);
   if (body.related === "exclude") rows = rows.filter((r) => !find(r.client_id).related_party);
   if (body.birth_month) {
@@ -324,7 +335,11 @@ function handle(body) {
   if (a === "set_state" || a === "assign_owner") {
     if (!editor) return [403, { error: "Your account can view client records but not change them." }];
     const c = find(body.id);
-    if (a === "set_state") c.record_state = body.state;
+    // the database's guard (3.4-3): a record with purchases is never deleted
+    if (a === "set_state" && body.state === "deleted" && transactions(body.id).length) {
+      return [409, { error: "This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside." }];
+    }
+    if (a === "set_state") { c.record_state = body.state; c.state_by = actor; c.state_at = new Date().toISOString(); c.state_reason = body.reason || null; }
     else { c.client_owner = c.assigned_owner = body.owner; c.assigned_by = actor; }
     return [200, card(body.id)];
   }
@@ -446,6 +461,15 @@ function handle(body) {
     return [200, { column: body.column, values: Object.entries(counts).map(([value, count]) => ({ value, count })).sort((x, y) => y.count - x.count) }];
   }
   if (a === "peek") return [200, { record: queueRow(find(body.id)) }];
+  // the card's own removals and links, enough for the kit's confirms (3.4-4)
+  if (a === "merge" || a === "contact_remove" || a === "date_remove" || a === "telegram_link") {
+    if (!editor) return [403, { error: "Your account can view client records but not change them." }];
+    if (a === "merge") { find(body.drop).record_state = "merged"; return [200, card(body.keep)]; }
+    if (a === "contact_remove") { const i = CONTACTS.findIndex((x) => x.id === body.contact); if (i >= 0) CONTACTS.splice(i, 1); }
+    if (a === "date_remove") { const i = DATES.findIndex((x) => x.id === body.date); if (i >= 0) DATES.splice(i, 1); }
+    if (a === "telegram_link") { const l = SUGGESTED[body.id] || []; SUGGESTED[body.id] = l.filter((x) => x.ref !== body.chat); }
+    return [200, card(body.id)];
+  }
   return [400, { error: "Unknown action: " + a }];
 }
-module.exports = { handle, signIn };
+module.exports = { handle, signIn, CONTACTS, DATES, SUGGESTED };

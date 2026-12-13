@@ -248,21 +248,11 @@ table.clients .src { font-size: 11.5px; color: var(--muted); margin-top: 1px; wh
 .abc[data-c="A"] { background: var(--navy); color: #fff; border-color: var(--navy); }
 .abc[data-c="B"] { background: color-mix(in srgb, var(--navy-2) 16%, var(--surface)); color: var(--ink); }
 
-.scrim { position: fixed; inset: 0; background: rgba(11,11,11,.35); z-index: 60; opacity: 0; pointer-events: none; transition: opacity .16s; }
-.scrim.open { opacity: 1; pointer-events: auto; }
-.drawer {
-  position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 100%);
-  background: var(--surface); z-index: 70; box-shadow: var(--shadow);
-  transform: translateX(100%); transition: transform .2s ease;
-  display: flex; flex-direction: column; border-left: 1px solid var(--border);
-  visibility: hidden;
-}
-.drawer.open { transform: none; visibility: visible; }
-.drawer-head { padding: 16px 18px 13px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; gap: 12px; }
-.drawer-head .eyebrow { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
-.drawer-head h2 { margin: 5px 0 8px; font-family: var(--serif); font-size: 22px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+.drawer { display: none; background: var(--surface); }
+.drawer.open { display: block; }
+.drawer-head .eyebrow { text-transform: uppercase; }
+.drawer-head h2 { overflow-wrap: anywhere; }
 .drawer-head .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.drawer-body { overflow-y: auto; padding: 16px 18px 50px; flex: 1; }
 .drawer-section { margin-bottom: 26px; }
 .drawer-section > h3 {
   font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em;
@@ -303,10 +293,19 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 .lines li.has-thumb .l1, .lines li.has-thumb .item, .lines li.has-thumb .cat-link { grid-column: 2; }
 .lines li.has-thumb .amt { grid-column: 3; }
 .lines .item.cat { font-weight: 500; }
-.lines .cat-link { grid-column: 1 / 2; justify-self: start; font-size: 12px; color: var(--ink-2); text-decoration: none; border: 1px solid var(--line);
-  border-radius: 12px; padding: 2px 10px; margin-top: 4px; display: inline-flex; align-items: center; min-height: 26px; }
+.lines .cat-link { grid-column: 1 / 2; justify-self: start; font-size: 13px; color: var(--ink-2); text-decoration: none; border: 1px solid var(--line);
+  border-radius: 0; padding: 0 16px; margin-top: 4px; display: inline-flex; align-items: center; justify-content: center;
+  min-height: var(--tap, 44px); min-width: var(--tap, 44px); box-sizing: border-box; }
 .lines .cat-link:hover { color: var(--ink); border-color: var(--ink-2); }
-@media (pointer: coarse) { .lines .cat-link { min-height: 32px; padding: 4px 12px; } }
+.lines .cat-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.lines .line-acts { grid-column: 1 / 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.lines .line-acts .cat-link { margin-top: 0; }
+.lines li.has-thumb .line-acts { grid-column: 2; }
+.lines .ticket-link { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap, 44px); min-width: var(--tap, 44px);
+  padding: 0 16px; border: 1px solid var(--navy); background: var(--card, #EEF1F7); color: var(--navy); font-size: 13px; font-weight: 600;
+  text-decoration: none; border-radius: 0; box-shadow: none; box-sizing: border-box; }
+.lines .ticket-link:hover { background: var(--mist, #D3DCE9); }
+.lines .ticket-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .events { list-style: none; margin: 0; padding: 0; }
 .events li { padding: 9px 0; border-top: 1px solid var(--grid); font-size: 13.5px; }
 .events .when { font-size: 11.5px; color: var(--muted); display: block; }
@@ -315,8 +314,7 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
   margin-top: 8px; padding: 11px 13px; border: 1px dashed var(--line); border-radius: 6px;
   font-size: 12.5px; color: var(--ink-2); background: var(--surface-2);
 }
-.drawer .close { font-size: 22px; line-height: 1; padding: 4px 10px; }
-.drawer-loading { padding: 40px 18px; color: var(--muted); }
+.drawer-loading { color: var(--muted); }
 
 #app.gated { filter: blur(9px) saturate(.9); pointer-events: none; user-select: none; }
 
@@ -346,9 +344,6 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 .drawer-section.review { padding: 13px 14px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); }
 .meta-line { margin: -6px 0 10px; font-size: 12.5px; color: var(--ink-2); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-.btn.danger { background: var(--critical); color: #fff; border-color: var(--critical); }
-.btn.danger:hover { opacity: .9; }
-.btn.danger-text { color: var(--critical); }
 .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .banner {
   padding: 9px 12px; border-radius: 6px; margin-bottom: 10px; font-size: 13.5px;
@@ -376,7 +371,6 @@ table.mini .num { text-align: right; font-variant-numeric: tabular-nums; white-s
 .editor .hint, .dup .hint { font-size: 12px; color: var(--ink-2); margin: 0; line-height: 1.45; }
 .form-err { margin: 0; color: var(--critical); font-size: 13px; font-weight: 500; }
 .form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
-.reset-field { align-self: flex-start; }
 .editor-row > td { padding-top: 0 !important; border-top: 0 !important; }
 .confirmed-row > td { padding-top: 0 !important; border-top: 0 !important; font-size: 13px; }
 table.compare td.st .by, table.compare .st-inline .by { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
@@ -609,82 +603,11 @@ ol.pairs li b { font-weight: 600; font-variant-numeric: tabular-nums; white-spac
 .sbar.big .seg { font-size: 12.5px; }
 .sbar .seg:first-child { border-radius: 4px 0 0 4px; }
 .sbar .seg:only-child { border-radius: 4px; }
-.trend-wrap { margin-top: 12px; }
-.axis-ends { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ink-2); margin-top: -12px; }
-.dat .cols .xaxis { min-height: 14px; }
-.trend-wrap { padding: 8px 12px 26px 40px; }
-.trend-plot { position: relative; height: 150px; }
-svg.trend { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
-svg.trend .gl { stroke: var(--grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
-svg.trend .ln { fill: none; stroke: var(--viz-1); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.trend-plot .ax { position: absolute; font-size: 12px; color: var(--ink-2); white-space: nowrap; line-height: 1; }
-.trend-plot .ax.y { left: -40px; width: 34px; text-align: right; transform: translateY(-50%); }
-.trend-plot .ax.x { bottom: -20px; }
-.trend-plot .ax.x.first { left: 0; }
-.trend-plot .ax.x.last { right: 0; }
-.trend-plot .dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%;
-  background: var(--viz-1); box-shadow: 0 0 0 1.5px var(--surface); cursor: default; }
-.trend-plot .dot.sm { width: 6px; height: 6px; margin: -3px 0 0 -3px; }
-.trend-plot .dot:focus { outline: none; box-shadow: 0 0 0 2px var(--ink); }
-.at-list { margin-top: 10px; display: flex; flex-direction: column; }
-.at-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%;
-  text-align: left; border: 0; border-top: 1px solid var(--grid); background: transparent; color: var(--ink); padding: 10px 6px; }
-.at-row:first-child { border-top: 0; }
-button.at-row { cursor: pointer; }
-button.at-row:hover { background: var(--row-hover); }
-.at-row .tone { width: 8px; height: 8px; border-radius: 50%; }
-.at-row .tone.blank { border: 1.5px solid var(--line); box-sizing: border-box; }
-.at-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.at-main b { font-size: 13.5px; font-weight: 600; }
-.at-help { font-size: 12.5px; color: var(--ink-2); }
-.at-n { display: flex; flex-direction: column; align-items: flex-end; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.at-spend { font-size: 12px; font-weight: 400; color: var(--ink-2); }
-.at-row.none .at-main b, .at-row.none .at-n { color: var(--muted); font-weight: 500; }
-ul.files { list-style: none; margin: 10px 0 0; padding: 0; font-size: 12.5px; color: var(--ink-2); display: flex; flex-direction: column; gap: 3px; }
-ul.files li { overflow-wrap: anywhere; }
-ul.files b { color: var(--ink); font-weight: 600; }
-ol.pairs li.t-serious b { color: var(--serious); }
-ol.pairs li.t-warning b { color: var(--ink); }
-ol.pairs li.t-warning span::after { content: " ●"; color: var(--warning); font-size: 9px; vertical-align: 2px; }
 ol.pairs li b { text-align: right; }
-.batch-card ol.pairs li { flex-wrap: wrap; }
-.batch-card ol.pairs li b { white-space: normal; margin-left: auto; }
-.batch-card .actions { margin-top: 14px; align-items: center; }
-.batch-card .actions .form-err { margin-left: 4px; }
-.confirm-row { margin-top: 14px; padding: 12px 13px; border: 1px solid color-mix(in srgb, var(--warning) 55%, transparent); border-radius: 6px;
-  background: color-mix(in srgb, var(--warning) 8%, var(--surface)); }
-.confirm-row p { margin: 0 0 10px; font-size: 13.5px; color: var(--ink); line-height: 1.45; }
-.confirm-row .actions { margin-top: 0; }
-.decide { border-top: 1px solid var(--grid); padding: 12px 0 4px; margin-top: 10px; }
-.decide:first-of-type { border-top: 0; }
-.d-head { font-size: 13.5px; }
 .opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.dopt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-width: 0; max-width: 100%;
-  border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 6px; padding: 8px 11px; cursor: pointer; }
-.dopt:hover { background: var(--row-hover); }
-.dopt[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--surface-2); }
-.dopt[aria-pressed="true"] .o-name::before { content: "✓ "; }
-.dopt.alt { justify-content: center; }
-.dopt .o-ref { font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.dopt .o-name { font-size: 13.5px; font-weight: 600; }
-.dopt .o-meta { font-size: 12px; color: var(--ink-2); }
-ul.batches { list-style: none; margin: 10px 0 0; padding: 0; }
-ul.batches li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--grid); font-size: 13px; }
-ul.batches li:first-child { border-top: 0; }
-ul.batches li.cur { font-weight: 600; }
-ul.batches .b-id { color: var(--ink-2); font-variant-numeric: tabular-nums; }
-ul.batches .b-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-ul.batches .b-main .muted { font-weight: 400; font-size: 12px; }
 .icard a.ref { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .icard table.mini td { vertical-align: top; }
-#dat-batch:focus { outline: none; }
-@media (max-width: 720px) {
-  ul.batches li { grid-template-columns: auto minmax(0, 1fr) auto; }
-  ul.batches li .chip { grid-column: 2; grid-row: 2; justify-self: start; }
-  .at-row { grid-template-columns: 10px minmax(0, 1fr); }
-  .at-n { grid-column: 2; flex-direction: row; gap: 8px; align-items: baseline; }
-  .dopt { width: 100%; }
-}
+
 
 
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; }
@@ -763,10 +686,7 @@ table.clients tbody tr.sel { background: var(--surface-2); box-shadow: inset 3px
 .card-tab:focus-visible { outline-offset: -3px; }
 .card-tab .badge { font-size: 12px; font-weight: 600; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--border); }
 .card-tab .badge.todo { background: color-mix(in srgb, var(--warning) 18%, var(--surface)); border-color: color-mix(in srgb, var(--warning) 55%, transparent); color: var(--ink); }
-.drawer-foot {
-  border-top: 1px solid var(--border); background: var(--surface);
-  padding: 10px 18px calc(10px + env(safe-area-inset-bottom)); display: flex; justify-content: flex-end;
-}
+.drawer-foot { display: flex; justify-content: flex-end; }
 .drawer-foot .add-note span { font-size: 18px; line-height: 1; margin-right: 2px; }
 .glance .dnc-banner { margin-bottom: 12px; }
 dl.glance-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 18px; margin: 0; }
@@ -793,16 +713,11 @@ dl.glance-facts dd .muted { font-weight: 400; }
 .rollups { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; margin-bottom: 14px; }
 .pchips { margin: 4px 0 8px; }
 
-body.split { --split-w: min(46vw, 580px); }
-body.split .scrim { display: none; }
-body.split .drawer { width: var(--split-w); box-shadow: none; transition: none; }
-body.split #app { margin-right: var(--split-w); }
-body.split .toast { left: calc((100vw - var(--split-w)) / 2); }
 
 @media (max-width: 720px), (pointer: coarse) {
   .btn, a.btn, .btn.sm { min-height: 44px; }
   .btn.sm { padding: 9px 12px; font-size: 13.5px; }
-  .icon-btn, .drawer .close { min-width: 44px; justify-content: center; }
+  .icon-btn { min-width: 44px; justify-content: center; }
   input[type=text], input[type=search], input[type=password], input[type=date], input[type=tel], select, textarea { min-height: 44px; font-size: 16px; }
   .view-tab, .card-tab, .seg-ctl button, .qchip, .rchip { min-height: 44px; }
   .linkish { min-height: 44px; padding: 0 4px; }
@@ -818,13 +733,9 @@ body.split .toast { left: calc((100vw - var(--split-w)) / 2); }
   .pager .btn { min-width: 44px; }
   .sbar { height: 44px; }
   .hbar { min-height: 44px; }
-  .at-row { min-height: 56px; }
-  .trend-plot .dot { width: 14px; height: 14px; margin: -7px 0 0 -7px; }
-  .trend-plot .dot.sm { width: 10px; height: 10px; margin: -5px 0 0 -5px; }
   .heat { min-height: 50px; }
   .card-tab { font-size: 14px; }
   .sbar.big { height: 44px; }
-  .dopt { min-height: 44px; }
   .cell { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: flex-end; margin: -8px -7px; }
   .cell.name { justify-content: flex-start; }
 }
@@ -833,24 +744,6 @@ body.split .toast { left: calc((100vw - var(--split-w)) / 2); }
   .scoreboard.in-main { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 12px 22px 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
   .progress { padding-top: 14px; }
 }
-body.split .top { position: static; }
-body.split .scoreboard.in-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-body.split .panel:has(table.clients) { background: transparent; border: 0; box-shadow: none; overflow: visible; }
-body.split table.clients thead { display: none; }
-body.split table.clients, body.split table.clients tbody, body.split table.clients td { display: block; }
-body.split table.clients tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-body.split table.clients tr {
-  display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 12px 14px; min-width: 0;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
-}
-body.split table.clients td { padding: 0; border: 0; }
-body.split table.clients td.col-ref { grid-column: 1; min-width: 0; }
-body.split table.clients td.col-spend { grid-column: 2; grid-row: 1; text-align: right; font-weight: 600; }
-body.split table.clients td.col-review { grid-column: 1 / -1; }
-body.split table.clients td.col-meta { grid-column: 1 / -1; display: flex !important; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--ink-2); }
-body.split table.clients td.col-abc, body.split table.clients td.col-seg, body.split table.clients td.col-life,
-body.split table.clients td.col-owner, body.split table.clients td.col-last { display: none; }
-body.split table.clients tbody tr.sel { box-shadow: inset 3px 0 0 var(--ink); }
 
 @media (min-width: 721px) and (orientation: portrait) and (pointer: coarse) {
   .panel:has(table.clients) { background: transparent; border: 0; box-shadow: none; overflow: visible; }
@@ -882,20 +775,11 @@ body.split table.clients tbody tr.sel { box-shadow: inset 3px 0 0 var(--ink); }
 .loading { padding: 60px 20px; text-align: center; color: var(--muted); }
 .watermark { position: fixed; right: 22px; bottom: 16px; width: 34px; opacity: .10; pointer-events: none; z-index: 1; }
 
-.drawer-foot.walk { justify-content: space-between; align-items: center; gap: 8px; }
-.drawer-foot.walk .walk-prev { min-width: 44px; justify-content: center; font-size: 22px; line-height: 1; padding-left: 8px; padding-right: 8px; }
-.drawer-foot.walk .walk-next { gap: 6px; }
-.drawer-foot.walk .chev { font-size: 20px; line-height: 1; }
-.drawer-foot.walk .walk-pos { flex: 1; text-align: center; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.drawer-foot.walk .walk-check { flex: 1; justify-content: center; }
-.confirm-box { margin-top: 4px; padding: 11px 12px; border: 1px solid color-mix(in srgb, var(--critical) 45%, transparent); border-radius: 6px;
-  background: color-mix(in srgb, var(--critical) 7%, var(--surface)); display: flex; flex-direction: column; gap: 10px; }
-.confirm-box p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink); font-weight: 500; }
-.sheet-scrim { position: fixed; inset: 0; background: rgba(0,8,24,.45); z-index: 5; }
+.sheet-scrim { position: fixed; inset: 0; background: rgba(0,8,24,.45); z-index: 72; }
 .sheet {
-  position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 6;
+  position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 73;
   max-height: calc(100% - 56px - var(--kb, 0px)); display: flex; flex-direction: column;
-  background: var(--surface); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 30px rgba(0,26,74,.22);
+  background: var(--surface); border-radius: 0; box-shadow: none; border-top: 1px solid var(--mist);
   padding-bottom: env(safe-area-inset-bottom); animation: sheet-in .18s ease-out;
 }
 .sheet.full { top: 0; max-height: none; border-radius: 0; box-shadow: none; animation: none; }
@@ -911,17 +795,14 @@ body.split table.clients tbody tr.sel { box-shadow: inset 3px 0 0 var(--ink); }
 .sheet .dup { gap: 12px; }
 .drawer .sheet form.editor { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; gap: 12px; font-size: 15px; }
 .drawer .sheet .editor legend, .drawer .sheet .editor .lbl { font-size: 13px; }
-.drawer .sheet .editor .form-actions, .drawer .sheet .confirm-box .form-actions {
+.drawer .sheet .editor .form-actions {
   position: sticky; bottom: 0; z-index: 1; margin: 4px -16px 0; padding: 10px 16px 12px;
   background: var(--surface); border-top: 1px solid var(--grid); }
-.drawer .sheet .confirm-box .form-actions { margin: 0 -12px -11px; padding: 10px 12px 11px; background: inherit; }
 .drawer .sheet .form-actions .btn { flex: 1; justify-content: center; }
-.drawer .sheet .reset-field { align-self: stretch; justify-content: center; }
 .sheet.full .sheet-body { display: flex; flex-direction: column; }
 .sheet.full .sheet-body > .dup, .sheet.full .sheet-body > form.editor { flex: 1 0 auto; }
 .sheet.full .sheet-body > .dup > form.editor { flex: 1 0 auto; }
-.sheet.full form.editor > .form-actions, .sheet.full form.editor > .confirm-box { margin-top: auto; }
-.drawer .sheet.full form.editor > .confirm-box { margin-bottom: 12px; }
+.sheet.full form.editor > .form-actions { margin-top: auto; }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
 .net-banner { display: none; }
 body.offline { --net: 36px; padding-top: var(--net); }
@@ -931,7 +812,7 @@ body.offline .net-banner {
   border-bottom: 2px solid var(--warning); font-size: 13px; font-weight: 600; text-align: center; line-height: 1.2;
 }
 body.offline .top { top: var(--net); }
-body.offline .drawer, body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
+body.offline .nav-drawer, body.offline .sheet.full { top: var(--net); }
 
 .imp-bar { grid-column: 1 / -1; }
 @media (max-width: 720px) {
@@ -993,10 +874,6 @@ body.offline .drawer, body.offline .nav-drawer, body.offline .sheet.full { top: 
   table.clients td.col-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; color: var(--ink-2); }
   table.clients td.col-abc, table.clients td.col-seg, table.clients td.col-life,
   table.clients td.col-owner, table.clients td.col-last { display: none; }
-  .drawer { width: 100%; border-left: 0; }
-  .drawer-head { padding: 14px 15px 12px; }
-  .drawer-head h2 { font-size: 19px; }
-  .drawer-body { padding: 14px 15px 80px; }
   dl.kv { grid-template-columns: 1fr 1fr; }
   table.compare th.st, table.compare td.st { display: none; }
   table.compare td.f { width: 38%; }
@@ -1057,28 +934,24 @@ body.offline .drawer, body.offline .nav-drawer, body.offline .sheet.full { top: 
   .card-tabs { padding: 0 6px; }
   .card-tab { padding: 10px 4px 9px; gap: 4px; }
   .card-tab .badge { min-width: 18px; padding: 1px 5px; }
-  .drawer-foot { padding-left: 15px; padding-right: 15px; }
   .drawer-foot .add-note { flex: 1; justify-content: center; }
   .drawer-head .head-btns .discreet { padding: 8px 10px; }
-  .drawer-body { padding-bottom: 28px; }
   .drawer .editor .form-actions { position: sticky; bottom: -28px; background: var(--surface); padding: 10px 0 12px; margin: 0 -11px -11px; padding-left: 11px; padding-right: 11px;
     border-top: 1px solid var(--grid); z-index: 1; }
   .stat .label, .stat .sub, .toolbar .field > span, table.clients th, table.clients .src, table.clients .ref .id, .left-mark,
-  .chip, .drawer-head .eyebrow, .drawer-section > h3, .drawer-section .review-head h3, table.compare th, dl.kv dt, dl.kv dd .mapped,
-  table.mini th, .lines .amt .d, .events .when, .progress-title, table.compare .by,
-  .icard .ih4, .heat-scale, .cols .xaxis span, .sbar .seg, .axis-ends, .dopt .o-ref, .cols .col .cap, .legend,
-  .note, .editor legend, .editor .lbl, .viztip, .ins-meta, .isub, .at-help, .at-spend,
-  table.heatgrid th, table.heatgrid tbody th, table.heatgrid tfoot th, .heat span, .tot span, ul.batches .b-main .muted,
-  .listbar, .progress-head, .recent-l, .rchip .ri, .card-tab .badge, .nav-section > h3, .chip .glyph,
-  .icard table th, table.mini th { font-size: 12px; }
+  .chip, .drawer-head .eyebrow, .drawer-section > h3, .drawer-section .review-head h3, table.compare th, dl.kv dt,
+  dl.kv dd .mapped, table.mini th, .lines .amt .d, .events .when, .progress-title, table.compare .by, .icard .ih4, .heat-scale,
+  .cols .xaxis span, .sbar .seg, .cols .col .cap, .legend, .note, .editor legend, .editor .lbl, .viztip, .ins-meta, .isub,
+  table.heatgrid th, table.heatgrid tbody th, table.heatgrid tfoot th, .heat span, .tot span, .listbar, .progress-head,
+  .recent-l, .rchip .ri, .card-tab .badge, .nav-section > h3, .chip .glyph, .icard table th, table.mini th { font-size: 12px; }
   .stat .label { white-space: normal; line-height: 1.25; align-items: flex-start; }
   .stat .label .tone { margin-top: 3px; }
   table.heatgrid th { letter-spacing: 0; padding: 4px 0; white-space: normal; line-height: 1.15; }
   .heat span, .tot span { letter-spacing: -.01em; }
 }
 @media (min-width: 721px) { table.clients td.col-meta { display: none; } }
-@media (prefers-reduced-motion: reduce) { .drawer, .scrim, .toast { transition: none; } }
-@media print { .top, .toolbar, .drawer, .scrim, .pager { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+@media print { .top, .toolbar, .pager { display: none !important; } }
 
 dl.glance-facts .fact.phones dd { font-weight: 400; }
 .ph-row + .ph-row { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--grid); }
@@ -1096,8 +969,6 @@ table.compare td.ph-cell { font-variant-numeric: tabular-nums; }
 .clog .cmeta { font-size: 12px; margin-top: 2px; }
 .clog .actions { margin-top: 6px; }
 .contact-log .show-all { margin-top: 6px; font-size: 13px; }
-.confirm-row { align-items: center; }
-.confirm-row > span { font-size: 13px; font-weight: 600; }
 .pgroup + .pgroup { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--grid); }
 .pg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .pg-head h4 { font-size: 14px; color: var(--ink); font-weight: 600; margin: 0; }
@@ -1167,7 +1038,6 @@ th.sorted .th-sort .arr { opacity: 1; }
   .editor .when-row input { flex: 1 1 130px; }
 }
 @media (min-width: 721px) and (orientation: portrait) and (pointer: coarse) { table.clients td.col-contact { display: none; } }
-body.split table.clients td.col-contact { display: none; }
 
 .btn.add-client { white-space: nowrap; }
 .find .btn.add-client { flex: none; }
@@ -1211,6 +1081,7 @@ body.split table.clients td.col-contact { display: none; }
     min-height: 44px;
   }
   .icon-btn, .hbtn, .lang button { min-width: 44px; }
+  .drawer-head .chip { min-height: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -1367,7 +1238,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .view-tab { min-height: 48px; padding: 0; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--slate); font: 15px/1.5 var(--sans); }
 .view-tab:hover { color: var(--navy); background: transparent; }
 .view-tab[aria-current="page"] { color: var(--navy); font-weight: 700; border-bottom-color: var(--navy); }
-.drawer { border-left: 1px solid var(--mist); border-top: 2px solid var(--navy); }
 .icard, .stat, .toolbar, .list-wrap { border-color: var(--mist); }
 h1, h2, h3, .ins-h2, #drawer-title { font-family: var(--serif); font-weight: 400; color: var(--navy); }
 table.compare.details th, table.compare.details td { vertical-align: middle; padding: 10px 8px; border-bottom: 1px solid var(--mist); }
@@ -1376,6 +1246,53 @@ table.compare.details td.st { text-align: right; white-space: nowrap; }
 table.compare.details .btn { min-height: var(--tap); }
 table.compare.details td.st { display: table-cell !important; width: auto; text-align: right; white-space: nowrap; }
 table.compare.details td.st .btn { display: inline-flex; margin-top: 0; min-height: 44px; min-width: 44px; align-items: center; justify-content: center; }
+body.card-open #app main, body.card-open .top .scoreboard, body.card-open .watermark { display: none; }
+body.card-open #app { position: sticky; top: 0; z-index: 40; }
+body.offline.card-open #app { top: var(--net); }
+body.offline.card-open #app .top { top: 0; }
+.drawer-head { padding: 12px 32px 16px; border-bottom: 1px solid var(--mist); }
+.drawer-head .head-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.drawer-head .head-btns { display: flex; gap: 8px; }
+.card-back { min-height: var(--tap); padding: 0 16px 0 12px; border: 1px solid var(--navy); color: var(--navy); background: var(--white); font: 15px/1.5 var(--sans); gap: 8px; }
+.card-back:hover { background: var(--card); }
+.drawer-head .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--slate); }
+.drawer-head h2, #drawer-title { margin: 4px 0 8px; font-size: 28px; line-height: 1.25; font-weight: 400; color: var(--navy); }
+#drawer-title:focus { outline: none; }
+.card-tabs { position: sticky; top: var(--top-h, 0px); z-index: 30; justify-content: flex-start; gap: 28px; padding: 0 32px; background: var(--white); border-bottom: 1px solid var(--mist); overflow-x: auto; scrollbar-width: none; }
+.card-tabs::-webkit-scrollbar { display: none; }
+body.offline .card-tabs { top: calc(var(--top-h, 0px) + var(--net)); }
+@media (min-width: 721px) {
+  body.offline .toolbar { top: calc(var(--top-h, 0px) + var(--net)); }
+  body.offline table.clients thead th { top: calc(var(--top-h, 0px) + var(--bar-h, 0px) + var(--net)); }
+}
+.card-tab { flex: 0 0 auto; min-height: 48px; padding: 0; margin-bottom: -1px; border-bottom: 2px solid transparent; font: 15px/1.5 var(--sans); color: var(--slate); }
+.card-tab:hover { background: transparent; color: var(--navy); }
+.card-tab[aria-selected="true"] { color: var(--navy); font-weight: 700; border-bottom-color: var(--navy); }
+.card-tab .badge { border-radius: 0; background: var(--card); border-color: var(--mist); color: var(--navy); font-weight: 400; }
+.drawer-body { overflow: visible; padding: 24px 32px 48px; }
+.drawer-foot { position: sticky; bottom: 0; z-index: 20; padding: 10px 32px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--mist); background: var(--white); }
+.drawer-loading { padding: 40px 0; }
+@media (min-width: 600px) { .drawer-head .in-card { display: none; } }
+@media (min-width: 1100px) {
+  dl.glance-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .drawer-body form.editor { max-width: 720px; }
+}
+@media (min-width: 600px) and (max-width: 1099px) {
+  .drawer-head { padding: 12px 24px 16px; }
+  .card-tabs { padding: 0 24px; }
+  .drawer-body { padding: 24px 24px 48px; }
+  .drawer-foot { padding-left: 24px; padding-right: 24px; }
+  dl.glance-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 600px) and (max-width: 900px) { dl.glance-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 599px) {
+  .drawer-head { padding: 8px 16px 12px; }
+  .drawer-head h2, #drawer-title { font-size: 24px; }
+  .card-tabs { gap: 12px; padding: 0 12px; justify-content: space-between; overflow-x: visible; }
+  .card-tab { flex: 0 1 auto; min-width: 0; white-space: normal; text-align: center; line-height: 1.2; padding: 4px 0; }
+  .drawer-body { padding: 16px 16px 28px; }
+  .drawer-foot { padding-left: 16px; padding-right: 16px; }
+}
 .views .season-mark { margin-left: auto; align-self: center; display: inline-flex; align-items: flex-start; gap: 4px; pointer-events: none; user-select: none; }
 .views .season-mark img { display: block; pointer-events: none; }
 .views .season-mark img[data-k="mini"] { margin-top: 12px; }
@@ -1384,8 +1301,7 @@ table.compare.details td.st .btn { display: inline-flex; margin-top: 0; min-heig
 </head>
 <body>
 <div id="app"><div class="loading">Loading the instrument…</div></div>
-<div class="scrim" id="scrim"></div>
-<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true"></aside>
+<section class="drawer" id="drawer" aria-labelledby="drawer-title" aria-hidden="true"></section>
 <div class="nav-scrim" id="nav-scrim"></div>
 <nav class="nav-drawer" id="nav" aria-label="Menu" aria-hidden="true"></nav>
 <img class="watermark" alt="" src="data:image/png;base64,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">
@@ -1435,6 +1351,10 @@ const RU = {
   "Write the note first.": "Сначала напишите заметку.",
   "Keep a note under 1,000 characters.": "Заметка — не длиннее 1000 символов.",
   "Choose two different records.": "Выберите две разные записи.",
+  "This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.":
+    "У клиента есть покупки, поэтому запись нельзя удалить. Объедините её с верной записью или отложите.",
+  "This client has purchases, so the record cannot be deleted. Merge it into the right record.":
+    "У клиента есть покупки, поэтому запись нельзя удалить. Объедините её с верной записью.",
   "Request failed ({n})": "Ошибка запроса ({n})",
   "Needs a decision": "Нужно решение",
   "Needs confirming": "Нужно подтвердить",
@@ -1561,7 +1481,6 @@ const RU = {
   "Confirm": "Подтвердить",
   "This record was merged into {id}.": "Эта запись объединена с {id}.",
   "Open {id}": "Открыть {id}",
-  "View only. Ask Alex if you need to change records.": "Только просмотр. Если нужно менять записи, обратитесь к Алексу.",
   "Identity — Colibri against the questionnaire": "Личные данные — Colibri и анкета",
   "Field": "Поле",
   "Questionnaire": "Анкета",
@@ -1612,8 +1531,12 @@ const RU = {
   "Which record should stay?": "Какую запись оставить?",
   "This one ({id})": "Эту ({id})",
   "The other one ({id})": "Другую ({id})",
-  "The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here — ask Alex if a merge was wrong.":
-    "Оставшаяся запись получит покупки другой и заполнит свои пустые поля. Вторая запись закроется и будет ссылаться на оставшуюся. Отменить здесь нельзя — если ошиблись, обратитесь к Алексу.",
+  "The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here: if a merge was wrong, ask the administrator.":
+    "Оставшаяся запись получит покупки другой и заполнит свои пустые поля. Вторая запись закроется и будет ссылаться на оставшуюся. Отменить здесь нельзя: если ошиблись, обратитесь к администратору.",
+  "Merge {drop} into {keep}?": "Объединить {drop} в {keep}?",
+  "Stays": "Остаётся",
+  "Closes": "Закрывается",
+  "Purchases move": "Покупки переходят",
   "Merge": "Объединить",
   "Merged. {id} now holds both records.": "Объединено. Теперь всё в {id}.",
   "Note (optional)": "Заметка (необязательно)",
@@ -1790,7 +1713,7 @@ const MAPPED = {
   awareness_source_raw: "awareness_source", online_interest_raw: "online_interest",
   brand_preference_raw: "brand_preference",
 };
-const READ_ACTIONS = ["reference", "stats", "clients", "client", "ping", "peek", "insights", "data_health", "facets", "cockpit"];
+const READ_ACTIONS = ["reference", "stats", "clients", "client", "ping", "peek", "insights", "facets", "cockpit"];
 
 const blankFilters = () => ({
   q: "", status: "", owner: "", type: "", abc_class: "", lifecycle_status: "", sort: "spend", offset: 0,
@@ -1812,8 +1735,6 @@ const S = {
   formError: null,
   view: "clients",
   ins: null, insBasis: "retail", insLoading: false, insError: null,
-  dh: null, dhLoading: false, dhError: null,
-  imports: null, imp: null, impId: null, impError: null, confirm: null,
 };
 const canEdit = () => !!(S.session && S.session.can_edit && S.ref && S.ref.can_edit);
 
@@ -1960,7 +1881,6 @@ async function loadList() {
   S.loading = false;
   renderListHost();
   renderScoreboard();
-  refreshWalk();
 }
 async function refreshBehind() {
   try {
@@ -1974,7 +1894,6 @@ async function refreshBehind() {
 }
 function setFilter(patch) {
   patch = multiPatch(patch);
-  if (Object.keys(patch).some((k) => k !== "offset")) S.walkId = null;
   Object.assign(S.f, patch, { offset: "offset" in patch ? patch.offset : 0 });
   renderToolbarValues();
   loadList();
@@ -2170,7 +2089,7 @@ function renderToolbarValues() {
   syncSticky();
 }
 function resetFilters() {
-  S.f = blankFilters(); S.walkId = null;
+  S.f = blankFilters();
   const q = $("#toolbar input[type=search]");
   if (q) q.value = "";
   const fq = $("#find-q");
@@ -2306,7 +2225,7 @@ async function openCard(id, how) {
     if (S.locked || id === S.cardId) return;
   }
   const wasOpen = !!S.cardId;
-  if (!wasOpen) S.lastFocus = document.activeElement;
+  if (!wasOpen) { S.lastFocus = document.activeElement; S.listY = window.scrollY; }
   if (!S.cardTab) S.cardTab = defaultCardTab();
   const mode = how || (wasOpen ? "replace" : "push");
   const url = baseUrl() + "#" + id;
@@ -2314,6 +2233,7 @@ async function openCard(id, how) {
   else if (mode === "replace" && location.hash !== "#" + id) { try { history.replaceState(history.state, "", url); } catch (e) { } }
   S.cardId = id; S.card = null; S.cardError = null; S.edit = null; S.formError = null; S.purBrand = "";
   renderDrawer();
+  window.scrollTo(0, 0);
   try {
     const data = await call("client", { id });
     if (S.cardId !== id) return;
@@ -2325,24 +2245,34 @@ async function openCard(id, how) {
   }
   renderDrawer();
 }
-function closeCard(fromHistory) {
-  if (!S.cardId) return;
+function closeCard(fromHistory, then) {
+  if (!S.cardId) { if (then) then(); return; }
   const closedId = S.cardId;
   S.cardId = null; S.card = null; S.cardError = null; S.edit = null; S.formError = null;
   const d = $("#drawer");
   d.classList.remove("open"); d.setAttribute("aria-hidden", "true");
-  $("#scrim").classList.remove("open");
-  if (!fromHistory && !popOverlay("card") && location.hash) {
-    try { history.replaceState(history.state, "", baseUrl()); } catch (e) { }
+  d.innerHTML = "";
+  if (fromHistory) { if (then) then(); }
+  else if (!popOverlay("card", then)) {
+    if (location.hash) { try { history.replaceState(history.state, "", baseUrl()); } catch (e) { } }
+    if (then) then();
   }
-  syncSplit();
+  syncCardPage();
   loadRecent();
   let back = S.lastFocus && document.contains(S.lastFocus) ? S.lastFocus : null;
   if (!back && S.lastFocus && S.lastFocus.dataset && S.lastFocus.dataset.id) {
     back = document.querySelector('table.clients tr[data-id="' + S.lastFocus.dataset.id + '"]');
   }
   if (!back) back = document.querySelector('table.clients tr[data-id="' + closedId + '"]') || document.querySelector('[data-id="' + closedId + '"]');
-  if (back) back.focus();
+  if (back) back.focus({ preventScroll: true });
+  window.scrollTo(0, S.listY || 0);
+}
+function cardBack() {
+  askThen(() => {
+    if (!S.cardId) return;
+    if (S.ov.indexOf("card") !== S.ov.lastIndexOf("card")) { popOverlay("card", null, true); return; }
+    closeCard();
+  });
 }
 function bestName(c) {
   return c.name_confirmed || c.name_colibri || c.name_marketing || c.name_telegram || tr("Unnamed record");
@@ -2375,7 +2305,7 @@ async function act(action, payload, okMsg) {
   S.busy = false;
   renderDrawer();
   const h = $("#drawer-title");
-  if (h && !S.edit) h.focus();
+  if (h && !S.edit) h.focus({ preventScroll: true });
 }
 const EDIT_TAB = { field: "cleanup", park: "cleanup", delete: "cleanup", merge: "cleanup", lookup: "cleanup",
   owner: "overview", contact: "overview", note: "history" };
@@ -2394,13 +2324,12 @@ function startEditNow(edit) {
 }
 function cancelEdit() { S.edit = null; S.formError = null; popOverlay("edit"); renderDrawer(); }
 function closeEditAsk() { askThen(() => { if (S.edit) cancelEdit(); }); }
-function closeCardAsk() { askThen(() => closeCard()); }
 function formError() {
   return S.formError ? el("p", { class: "form-err", role: "alert", text: S.formError }) : null;
 }
-function formButtons(saveLabel, onSave, danger) {
+function formButtons(saveLabel) {
   return el("div", { class: "form-actions" }, [
-    el("button", { class: "btn " + (danger ? "danger" : "primary"), type: "submit", disabled: S.busy ? true : null,
+    el("button", { class: "btn primary", type: "submit", disabled: S.busy ? true : null,
       text: S.busy ? tr("Saving…") : saveLabel }),
     el("button", { class: "btn subtle", type: "button", onclick: cancelEdit, disabled: S.busy ? true : null, text: tr("Cancel") }),
   ]);
@@ -2436,13 +2365,32 @@ function sectionReview(data) {
   kids.push(el("div", { class: "review-head" }, [el("h3", { text: tr("Record") })]));
   if (q.review_status === "lead") kids.push(el("p", { class: "summary-line", text:
     tr("A Telegram lead. If it is someone already in the file, merge it with their record; if it is not a client, delete it.") }));
+  if (c.record_state === "parked") {
+    kids.push(el("div", { class: "banner" }, [
+      el("b", { text: tr("Set aside by {by}, {d}", { by: who(c.state_by) || "—", d: fmtDate(c.state_at) }) }),
+      c.state_reason ? el("span", { text: " — " + c.state_reason }) : null,
+    ]));
+  }
   if (!canEdit()) {
-    kids.push(el("p", { class: "readonly-note", text: tr("View only. Ask Alex if you need to change records.") }));
+    kids.push(el("p", { class: "readonly-note", text: tr("Your account can view client records but not change them.") }));
     return el("section", { class: "drawer-section review" }, kids);
   }
-  kids.push(el("div", { class: "actions" }, [el("button", { class: "btn subtle danger-text", type: "button", disabled: S.busy ? true : null,
-    onclick: () => startEdit({ kind: "delete", reason: "" }), text: tr("Delete…") })]));
-  if (S.edit && S.edit.kind === "delete") {
+  const bought = (data.transactions || []).length > 0;
+  const btns = [];
+  if (c.record_state === "parked") btns.push(el("button", { class: "btn", type: "button", "data-act": "restore", disabled: S.busy ? true : null,
+    onclick: () => act("set_state", { state: "open" }, tr("Restored.")), text: tr("Restore") }));
+  if (bought) {
+    kids.push(el("p", { class: "summary-line no-delete", text: c.record_state === "parked"
+      ? tr("This client has purchases, so the record cannot be deleted. Merge it into the right record.")
+      : tr("This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.") }));
+    if (c.record_state !== "parked") btns.push(el("button", { class: "btn subtle", type: "button", "data-act": "set-aside", disabled: S.busy ? true : null,
+      onclick: () => startEdit({ kind: "park", reason: "" }), text: tr("Set aside…") }));
+  } else {
+    btns.push(el("button", { class: "btn subtle", type: "button", "data-act": "delete", disabled: S.busy ? true : null,
+      onclick: () => startEdit({ kind: "delete", reason: "" }), text: tr("Delete…") }));
+  }
+  kids.push(el("div", { class: "actions" }, btns));
+  if (S.edit && (S.edit.kind === "delete" || S.edit.kind === "park")) {
     if (!sheetMode()) kids.push(stateForm(c));
   } else if (!S.edit) {
     kids.push(formError());
@@ -2459,7 +2407,7 @@ function stateForm(c) {
     el("label", { for: "state-reason", class: "lbl", text: tr("Reason") }), input,
     del ? el("p", { class: "hint", text: tr("Deleted records drop out of every list and figure. They can be restored.") }) : null,
     formError(),
-    formButtons(tr(del ? "Delete…" : "Set aside…").replace("…", ""), null, del),
+    formButtons(tr(del ? "Delete…" : "Set aside…").replace("…", "")),
   ]);
 }
 
@@ -2586,22 +2534,24 @@ function sectionCompare(data) {
 
 function mergeForm(c, other) {
   const e = S.edit;
-  if (!e.keep) e.keep = Number(other.lifetime_spend_uzs || 0) > Number(c.lifetime_spend_uzs || 0) ? "other" : "this";
+  if (!e.keep) e.keep = e.keepWas = Number(other.lifetime_spend_uzs || 0) > Number(c.lifetime_spend_uzs || 0) ? "other" : "this";
   const keepId = e.keep === "this" ? c.client_id : other.client_id;
   const dropId = e.keep === "this" ? other.client_id : c.client_id;
   const reason = el("input", { type: "text", id: "merge-reason", maxlength: "300", value: e.reason || "",
     oninput: (ev) => { e.reason = ev.target.value; } });
-  const pick = (v) => { e.keep = v; e.confirming = false; renderDrawer(); };
-  const confirmBox = e.confirming ? el("div", { class: "confirm-box", role: "alert" }, [
-    el("p", { text: tr("{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.", { keep: keepId, drop: dropId }) }),
-    el("div", { class: "form-actions" }, [
-      el("button", { class: "btn danger", type: "submit", id: "merge-yes", disabled: S.busy ? true : null, text: S.busy ? tr("Saving…") : tr("Yes, merge") }),
-      el("button", { class: "btn subtle", type: "button", disabled: S.busy ? true : null, onclick: () => { e.confirming = false; renderDrawer(); }, text: tr("Back") }),
-    ]),
-  ]) : null;
-  return el("form", { class: "editor merge", onsubmit: (ev) => { ev.preventDefault();
-    if (!e.confirming) { e.confirming = true; renderDrawer(); const y = $("#merge-yes"); if (y) y.focus(); return; }
-    act("merge", { keep: keepId, drop: dropId, reason: e.reason }, tr("Merged. {id} now holds both records.", { id: keepId })); } }, [
+  const pick = (v) => { e.keep = v; renderDrawer(); };
+  const ask = async () => {
+    if (S.busy || e.asking) return;
+    e.asking = true;
+    const ok = await kitConfirm({ title: tr("Merge {drop} into {keep}?", { keep: keepId, drop: dropId }),
+      body: tr("{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.", { keep: keepId, drop: dropId }),
+      changes: [{ label: tr("Stays"), becomes: keepId }, { label: tr("Closes"), becomes: dropId }, { label: tr("Purchases move"), was: dropId, becomes: keepId }],
+      ok: tr("Merge"), cancel: tr("Cancel"), danger: true, lang: LANG });
+    e.asking = false;
+    if (!ok || S.locked || S.edit !== e) return;
+    act("merge", { keep: keepId, drop: dropId, reason: e.reason }, tr("Merged. {id} now holds both records.", { id: keepId }));
+  };
+  return el("form", { class: "editor merge", onsubmit: (ev) => { ev.preventDefault(); ask(); } }, [
     sheetMode() ? null : el("h4", { text: tr("Merge two records") }),
     el("fieldset", {}, [el("legend", { text: tr("Which record should stay?") }),
       radio("merge-keep", "this", e.keep === "this", tr("This one ({id})", { id: c.client_id }), pick,
@@ -2610,9 +2560,9 @@ function mergeForm(c, other) {
         el("span", { class: "muted", text: " · " + (other.display_name || "") + " · " + fmtUZS(other.lifetime_spend_uzs) })),
     ]),
     el("label", { for: "merge-reason", class: "lbl", text: tr("Note (optional)") }), reason,
-    el("p", { class: "hint", text: tr("The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here — ask Alex if a merge was wrong.") }),
+    el("p", { class: "hint", text: tr("The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here: if a merge was wrong, ask the administrator.") }),
     formError(),
-    confirmBox || formButtons(tr("Merge…"), null, true),
+    formButtons(tr("Merge…")),
   ]);
 }
 function dupCard(d) {
@@ -2901,17 +2851,18 @@ function noteForm(e) {
 
 function renderDrawer() {
   const d = $("#drawer");
-  const scrim = $("#scrim");
   if (!S.cardId) return;
   if (!S.cardTab) S.cardTab = defaultCardTab();
-  const old = d.querySelector(".drawer-body");
-  const keepScroll = old && d.dataset.tab === S.cardTab && d.dataset.id === S.cardId ? old.scrollTop : 0;
+  const keepScroll = d.dataset.tab === S.cardTab && d.dataset.id === S.cardId ? window.scrollY : null;
+  d.style.minHeight = d.offsetHeight + "px";
   d.innerHTML = "";
-  const close = el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), onclick: closeCardAsk, text: "×" });
+  const back = el("button", { class: "btn card-back", type: "button", id: "card-back", onclick: cardBack },
+    [el("span", { "aria-hidden": "true", text: "←" }), tr("Back")]);
   const data = S.card, c = data && data.client;
   const q = data && data.queue;
   const head = el("div", { class: "drawer-head" }, [
-    el("div", { style: "flex:1;min-width:0" }, [
+    el("div", { class: "head-bar" }, [back, el("div", { class: "head-btns" }, [discreetBtn("btn subtle icon-btn in-card")])]),
+    el("div", { class: "head-main" }, [
       el("div", { class: "eyebrow", text: eyebrowText(c) }),
       el("h2", { id: "drawer-title", tabindex: "-1", text: c ? bestName(c) : (S.cardError ? tr("Could not open this record") : tr("Loading…")) }),
       c ? el("div", { class: "chips" }, [
@@ -2922,7 +2873,6 @@ function renderDrawer() {
         c.do_not_contact ? dncChip() : null,
       ]) : null,
     ]),
-    el("div", { class: "head-btns" }, [discreetBtn("btn subtle icon-btn in-card"), close]),
   ]);
   const body = el("div", { class: "drawer-body" + (S.busy ? " busy" : ""), id: "card-panel", role: data ? "tabpanel" : null });
   let foot = null;
@@ -2954,26 +2904,24 @@ function renderDrawer() {
   d.append(body);
   if (foot) d.append(foot);
   if (data && sheetMode()) d.append(...renderSheet(data));
-  body.scrollTop = keepScroll;
   d.dataset.tab = S.cardTab; d.dataset.id = S.cardId;
   d.classList.add("open"); d.setAttribute("aria-hidden", "false");
   d.setAttribute("aria-busy", S.busy ? "true" : "false");
-  scrim.classList.add("open");
-  syncSplit();
+  syncCardPage();
+  d.style.minHeight = "";
+  if (keepScroll !== null) window.scrollTo(0, keepScroll);
   const sheet = d.querySelector(".sheet");
   if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio], .close"); if (f) f.focus(); } }
-  else if (!d.contains(document.activeElement)) close.focus();
+  else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("header.kit-head, .top"))) {
+    const h = $("#drawer-title"); if (h) h.focus({ preventScroll: true });
+  }
 }
 document.addEventListener("keydown", (e) => {
   if (document.querySelector("#kit-menu") || kitDlgOpen()) return;
   if (e.key === "Escape" && S.navOpen) { e.preventDefault(); closeNav(); return; }
-  if (e.key === "Escape" && S.cardId) {
-    e.preventDefault();
-    if (S.edit && !S.busy) { closeEditAsk(); return; }
-    closeCardAsk(); return;
-  }
+  if (e.key === "Escape" && S.cardId && S.edit && !S.busy) { e.preventDefault(); closeEditAsk(); return; }
   if (e.key !== "Tab" || !S.cardId) return;
-  const d = $("#drawer .sheet") || (document.body.classList.contains("split") ? null : $("#drawer"));
+  const d = $("#drawer .sheet");
   if (!d) return;
   const focusables = [...d.querySelectorAll("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])")]
     .filter((n) => !n.disabled && n.offsetParent !== null);
@@ -4462,12 +4410,12 @@ function viewOf(href) {
 function viewInPlace(href) {
   const v = viewOf(href);
   if (!v) { forgetTyping(editTyped(), addTyped()); return true; }
-  dropTyping().then(() => setView(v));
+  dropTyping().then(() => closeCard(false, () => setView(v)));
   return false;
 }
 function viewGo(v) {
-  if (S.view === v) return;
-  askThen(() => setView(v));
+  if (S.view === v && !S.cardId) return;
+  askThen(() => closeCard(false, () => setView(v)));
 }
 function renderViews() {
   return el("nav", { class: "views", "aria-label": tr("Views") },
@@ -5203,32 +5151,8 @@ function renderCockpit() {
 }
 
 Object.assign(RU, {
-  "Data": "Данные",
-  "Loading the data health…": "Загружаем состояние данных…",
-  "Could not load the data health.": "Не удалось загрузить состояние данных.",
-  "As of {d} · a point is added to the trend every night": "На {d} · точка на графике добавляется каждую ночь",
-  "Records to decide": "Нужно решение",
-  "sources disagree on a field": "источники расходятся",
-  "Records to confirm": "Нужно подтвердить",
-  "held by one source only": "есть только в одном источнике",
-  "Done": "Готово",
-  "{pct} of {n} records": "{pct} из {n} записей",
   "Set aside": "Отложено",
-  "parked for later": "отложены на потом",
-  "Colibri refresh": "Обновление из Colibri",
-  "waiting for your review": "ждёт вашей проверки",
-  "Waiting": "Ждёт",
-  "last applied {d}": "последнее применено {d}",
-  "None yet": "Пока нет",
-  "monthly, from the Colibri exports": "ежемесячно, из выгрузок Colibri",
-  "Review progress": "Ход проверки",
-  "Where the review stands": "Где сейчас проверка",
-  "Every record in the file, by what it still needs. Click a part to open those records.": "Все записи в базе по тому, что ещё нужно сделать. Нажмите на часть, чтобы открыть эти записи.",
-  "To decide": "Решить",
   "To confirm": "Подтвердить",
-  "Progress over time": "Прогресс по дням",
-  "Share of records done, one point a night.": "Доля готовых записей, одна точка за ночь.",
-  "The line starts on {d}. A point is added every night, so the trend shows from tomorrow.": "Линия начинается с {d} — точка добавляется каждую ночь, так что динамика появится с завтрашнего дня.",
   "Created by the Colibri refresh": "Создан обновлением из Colibri",
   "Purchase lines added by the Colibri refresh: {n}": "Строк покупок добавлено обновлением из Colibri: {n}",
   "First purchase in Colibri: now a client": "Первая покупка в Colibri: теперь клиент",
@@ -5236,138 +5160,24 @@ Object.assign(RU, {
   "{field} changed in Colibri": "{field}: изменено в Colibri",
   "A Colibri refresh was undone; this record is back as it was": "Обновление из Colibri откачено; запись вернулась к прежнему виду",
   "Exports for {a} – {b}.": "Выгрузки за период {a} – {b}",
-  "{pct} done": "{pct} готово",
-  "{done} of {n} records done · {togo} to go": "Готово {done} из {n} · осталось {togo}",
-  "Review work per day": "Проверка по дням",
-  "Records worked on each day, last 30 days.": "Записи, с которыми работали, по дням за 30 дней.",
-  "No review work recorded in the last 30 days yet.": "За последние 30 дней работы с записями пока нет.",
-  "{n} worked on": "{n} в работе",
-  "Field status": "Состояние полей",
-  "How settled each field is": "Насколько заполнено каждое поле",
-  "Across all {n} records. “Settled” means both sources agree or a person has confirmed the value.": "По всем {n} записям. «Готово» — источники совпадают или значение подтвердил сотрудник.",
-  "Settled": "Готово",
   "One source only": "Один источник",
-  "Sources disagree": "Расходятся",
   "Not on file": "Нет данных",
   "Needs attention": "Требует внимания",
-  "What needs a person": "Что требует человека",
-  "Click an item to open the records behind it.": "Нажмите на пункт, чтобы открыть эти записи.",
-  "Nothing": "Нет",
-  "Possible duplicates": "Возможные дубликаты",
-  "Flagged as maybe the same person. Merge them, or mark them as different people.": "Возможно, один и тот же человек. Объедините записи или отметьте, что это разные люди.",
-  "Colibri changed after a check": "Colibri изменился после проверки",
-  "A value someone confirmed has since changed in Colibri. Look again.": "Подтверждённое значение с тех пор изменилось в Colibri. Проверьте ещё раз.",
-  "New from the last refresh": "Новые из последнего обновления",
-  "Clients the last Colibri refresh created, still to review.": "Клиенты, созданные последним обновлением из Colibri, ещё не проверены.",
-  "Active clients with no owner": "Активные клиенты без владельца",
-  "Active or at-risk retail clients on the shared list or with a rep who has left.": "Активные или под угрозой розничные клиенты в общем списке или у ушедшего продавца.",
-  "No phone number anywhere": "Нет телефона ни в одном источнике",
-  "Neither Colibri nor the questionnaire has a number.": "Номера нет ни в Colibri, ни в анкете.",
-  "No date of birth anywhere": "Нет даты рождения ни в одном источнике",
-  "No birthday on file in either source, so no birthday contact.": "Дня рождения нет ни в одном источнике, поздравить не получится.",
-  "Name is initials only": "Вместо имени инициалы",
-  "The record carries initials, not a name.": "В записи инициалы, а не имя.",
-  "Purchases with no brand": "Покупки без бренда",
-  "Clients with at least one purchase line whose brand is not identified.": "Клиенты, у которых хотя бы в одной строке покупки бренд не определён.",
-  "{n} lines, {spend}": "{n} строк, {spend}",
-  "Purchase lines with no seller: {n} of {total}. Mostly older sales; each refresh fills what the daily sales report knows.": "Строк покупок без продавца: {n} из {total}. В основном старые продажи; каждое обновление заполняет то, что знает дневной отчёт.",
-  "Questionnaire answers with no translation: {n}.": "Ответов анкеты без перевода: {n}.",
-  "The monthly Colibri refresh": "Ежемесячное обновление из Colibri",
-  "No refresh is waiting for review.": "Нет обновлений, ожидающих проверки.",
-  "Each month, export the three Colibri reports (client purchases, daily sales, client cards) into the “12. CRM / Source files” folder and ask Claude to run the refresh. It will appear here for you to review before anything changes.": "Каждый месяц выгрузите три отчёта Colibri (покупки клиентов, дневной отчёт по продажам, карточки клиентов) в папку «12. CRM / Source files» и попросите Claude запустить обновление. Оно появится здесь, и вы проверите его до того, как что-то изменится.",
-  "Refresh waiting for review": "Обновление ждёт проверки",
-  "Colibri exports of {d} · purchases {a} – {b}": "Выгрузки Colibri от {d} · покупки {a} – {b}",
-  "Client purchases": "Покупки клиентов",
-  "Daily sales report": "Дневной отчёт по продажам",
-  "Client cards": "Карточки клиентов",
-  "What this refresh would do": "Что сделает это обновление",
-  "Purchase lines in the export": "Строк покупок в выгрузке",
-  "already in the file: {n}": "уже в базе: {n}",
-  "Added to existing clients": "Добавится существующим клиентам",
-  "{lines} · {spend} · {clients}": "{lines} · {spend} · {clients}",
   "New clients": "Новые клиенты",
-  "Names to decide": "Имена на решение",
-  "Changes from the client cards": "Изменения из карточек клиентов",
   "none": "нет",
-  "Filled on earlier lines": "Дополнено в прежних строках",
-  "brand on {n}": "бренд в {n}",
-  "seller on {n}": "продавец в {n}",
-  "In the file but not in this export": "В базе, но нет в выгрузке",
-  "New lines with no brand identified": "Новые строки без бренда",
-  "New sellers": "Новые продавцы",
-  "{n} — each is added as “Sales rep N” until someone gives the name, and can be given clients once activated": "{n} — каждый добавлен как «Продавец N», пока ему не дадут имя; вести клиентов сможет после активации",
-  "Apply the refresh": "Применить обновление",
-  "Discard": "Отменить",
-  "Decide the names below first.": "Сначала решите по именам ниже.",
-  "Apply this refresh? It adds {lines} and {clients}. You can undo it until the next refresh is applied.": "Применить обновление? Будет добавлено: {lines}, новых клиентов: {clients}. Его можно отменить, пока не применено следующее.",
-  "Yes, apply": "Да, применить",
-  "Discard this refresh? Nothing in the client file changes; Claude can stage it again from the same exports.": "Отменить это обновление? В базе ничего не изменится; Claude может загрузить его снова из тех же выгрузок.",
-  "Yes, discard": "Да, отменить",
-  "Refresh applied.": "Обновление применено.",
-  "Refresh discarded.": "Обновление отменено.",
-  "Refresh undone.": "Обновление откачено.",
-  "Decision saved.": "Решение сохранено.",
-  "Decide who these purchases belong to": "Решите, чьи это покупки",
-  "The export name matches one record and the phone another, or the name matches several. Choose one.": "Имя из выгрузки совпадает с одной записью, а телефон — с другой, или имя совпадает с несколькими. Выберите одну.",
-  "same name": "то же имя",
-  "same phone": "тот же телефон",
-  "last purchase {d}": "последняя покупка {d}",
-  "A new client": "Новый клиент",
-  "Leave out of this refresh": "Не включать в это обновление",
-  "Change the decision": "Изменить решение",
-  "Chosen": "Выбрано",
-  "Clients this refresh would create": "Клиенты, которых создаст обновление",
   "Name": "Имя",
   "Lines": "Строки",
-  "Spend": "Сумма",
   "First purchase": "Первая покупка",
-  "Seller": "Продавец",
-  "From the card": "Из карточки",
-  "new seller": "новый продавец",
   "birthday": "день рождения",
   "phone": "телефон",
-  "no card": "нет карточки",
-  "Found by phone, under another name": "Найдены по телефону, под другим именем",
   "Client": "Клиент",
   "In the file": "В базе",
-  "In the export": "В выгрузке",
-  "Purchases added to existing clients": "Покупки, добавленные существующим клиентам",
   "Last purchase": "Последняя покупка",
   "Show all {n}": "Показать все ({n})",
-  "Field": "Поле",
-  "Now": "Сейчас",
-  "Becomes": "Станет",
-  "Number changed (not shown)": "Номер изменился (не показывается)",
-  "The refresh deletes nothing. Check in Colibri whether these were returned or corrected.": "Обновление ничего не удаляет. Проверьте в Colibri, не было ли это возвратом или исправлением.",
   "Date": "Дата",
-  "Item": "Изделие",
   "Brand": "Бренд",
   "Net": "Сумма",
-  "Refreshes": "Обновления",
   "History": "История",
-  "Staged": "Ждёт проверки",
-  "Applied": "Применено",
-  "Discarded": "Отменено",
-  "Undone": "Откачено",
-  "{lines} added · {clients} new": "добавлено {lines} · новых {clients}",
-  "View": "Открыть",
-  "Viewing": "Открыто",
-  "Undo": "Откатить",
-  "Undo this refresh? Its purchase lines and the clients it created are removed, and the values it changed go back — unless someone has changed them since.": "Откатить это обновление? Его строки покупок и созданные клиенты будут удалены, изменённые значения вернутся — если их с тех пор никто не менял.",
-  "Yes, undo": "Да, откатить",
-  "Refresh #{id}": "Обновление №{id}",
-  "applied {d} by {who}": "применено {d}, {who}",
-  "undone {d} by {who}": "откачено {d}, {who}",
-  "discarded {d} by {who}": "отменено {d}, {who}",
-  "Clients it created": "Созданные клиенты",
-  "Purchases it added": "Добавленные покупки",
-  "Values it changed": "Изменённые значения",
-  "Earlier lines it completed: {n}": "Дополнено прежних строк: {n}",
-  "Values kept on undo because someone had changed them since: {n}": "Значений оставлено при откате, потому что их с тех пор изменили: {n}",
-  "Record type": "Тип записи",
-  "In Colibri": "В Colibri",
-  "Open the card": "Открыть карточку",
-  "Nothing is waiting. The last refresh is below.": "Ничего не ожидает. Последнее обновление ниже.",
 });
 
 Object.assign(RU, {
@@ -5427,10 +5237,8 @@ Object.assign(PL, {
 
 const MQ_PHONE = window.matchMedia("(max-width: 720px)");
 const MQ_TOUCH = window.matchMedia("(pointer: coarse)");
-const MQ_SPLIT = window.matchMedia("(min-width: 1000px) and (pointer: coarse)");
 const isPhone = () => MQ_PHONE.matches;
 const isTouch = () => MQ_TOUCH.matches;
-const isSplit = () => MQ_SPLIT.matches;
 function pref(key, val) {
   try {
     if (val === undefined) return localStorage.getItem(key);
@@ -5455,30 +5263,35 @@ Object.assign(S, {
 
 const baseUrl = () => location.pathname + location.search;
 function pushOverlay(name, url) {
-  S.ov.push(name);
+  S.ov.push(name); S.popping = false;
   try { history.pushState({ crm: name, depth: S.ov.length }, "", url || location.href); } catch (e) { }
   noteHere();
 }
-function popOverlay(name, then) {
-  const i = S.ov.indexOf(name);
+function popOverlay(name, then, fromLast) {
+  const i = fromLast ? S.ov.lastIndexOf(name) : S.ov.indexOf(name);
   if (i < 0) { if (then) then(); return false; }
   const n = S.ov.length - i;
   S.ov.length = i;
   S.afterPop = then || null;
+  S.popping = true;
   history.go(-n);
   return true;
 }
 function syncFromHistory() {
-  if (S.locked) { S.ov = []; noteHere(); return; }
+  if (S.locked) { S.ov = []; S.popping = false; noteHere(); return; }
   const depth = (history.state && history.state.depth) || 0;
+  if (S.popping && depth > S.ov.length) { history.go(S.ov.length - depth); return; }
+  S.popping = false;
   const closing = S.ov.slice(depth);
   if (holdBack(closing)) return;
+  const hm = /^#((?:DLD|PRS)-\d{3,4})$/.exec(location.hash);
+  if (closing.length || (hm ? hm[1] !== S.cardId : !!S.cardId)) kitConfirmCancel();
   if (S.ov.length > depth) S.ov.length = depth;
   if (closing.includes("add") && S.add) closeAddClient(true);
   if (closing.includes("export") && S.exp) closeExport(true);
   if (closing.includes("edit") && S.edit) { S.edit = null; S.formError = null; if (S.cardId) renderDrawer(); }
   if (closing.includes("menu") && S.navOpen) closeNav(true);
-  if (S.afterPop) { const f = S.afterPop; S.afterPop = null; f(); }
+  if (S.afterPop) { const f = S.afterPop; S.afterPop = null; f(); if (S.popping) return; }
   const m = /^#((?:DLD|PRS)-\d{3,4})$/.exec(location.hash);
   if (m && m[1] !== S.cardId) openCard(m[1], "none");
   else if (!m && S.cardId) closeCard(true);
@@ -5510,6 +5323,9 @@ function editTyped() {
   if (S.locked || !e || e.dropped || !S.cardId) return false;
   if (e.kind === "field") return e.orig !== undefined && fieldKey(e) !== e.orig;
   if (e.kind === "park" || e.kind === "delete") return !blank(e.reason);
+  if (e.kind === "note") return !blank(e.note);
+  if (e.kind === "logcontact") return !blank(e.note) || !!e.channel || (e.by || "me") !== "me" || (e.textWas !== undefined && e.text !== e.textWas);
+  if (e.kind === "merge") return !blank(e.reason) || (!!e.keepWas && e.keep !== e.keepWas);
   return false;
 }
 function addTyped() {
@@ -5815,8 +5631,8 @@ function setCardTabNow(t, focus) {
   S.cardTab = t; S.purBrand = "";
   pref("crm_card_tab", t);
   renderDrawer();
-  const b = $("#drawer .drawer-body"); if (b) b.scrollTop = 0;
-  if (focus !== false) { const tab = $('#drawer .card-tab[data-tab="' + t + '"]'); if (tab) tab.focus(); }
+  cardToTabs();
+  if (focus !== false) { const tab = $('#drawer .card-tab[data-tab="' + t + '"]'); if (tab) tab.focus({ preventScroll: true }); }
 }
 function cardTabs(data) {
   const c = data && data.client;
@@ -5840,8 +5656,15 @@ function cardTabs(data) {
 function addNoteFromFoot() {
   if (S.cardTab !== "history") S.cardTab = "history";
   startEdit({ kind: "note", note: "" });
-  const b = $("#drawer .drawer-body"); if (b) b.scrollTop = 0;
-  const t = $("#note-text"); if (t) t.focus();
+  cardToTabs();
+  const t = $("#note-text"); if (t) t.focus({ preventScroll: true });
+}
+function cardToTabs() {
+  const tabs = $("#drawer .card-tabs");
+  if (!tabs) return;
+  const head = $(".top"), pinned = head && getComputedStyle(head).position === "sticky" ? head.getBoundingClientRect().height : 0;
+  const y = window.scrollY + tabs.getBoundingClientRect().top - pinned;
+  if (window.scrollY > y) window.scrollTo(0, Math.max(0, y));
 }
 
 function nextBirthday(iso) {
@@ -5924,8 +5747,16 @@ Object.assign(RU, { "Open in the catalogue": "Открыть в каталоге
 function catalogueLink(l) {
   if (!l.cat_model_id) return null;
   const href = "../catalogue/#/model/" + encodeURIComponent(l.cat_model_id) + (l.cat_variant_id ? "?v=" + encodeURIComponent(l.cat_variant_id) : "");
-  return el("a", { class: "cat-link", href, target: "_blank", rel: "noopener", title: tr("Open in the catalogue"),
-    "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id) }, [tr("Catalogue"), el("span", { "aria-hidden": "true", text: " ↗" })]);
+  return el("a", { class: "cat-link", href, title: tr("Open in the catalogue"),
+    "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id), text: tr("Catalogue") });
+}
+Object.assign(RU, { "Ticket": "Чек", "Open ticket {n} in the Cash Registry": "Открыть чек {n} в кассе", "Open the ticket in the Cash Registry": "Открыть чек в кассе" });
+function ticketLink(l) {
+  if (blank(l.ticket_id) || typeof kitHubAllowed !== "function" || !kitHubAllowed("registry")) return null;
+  const href = kitToolHref("registry", "#/ticket/" + encodeURIComponent(l.ticket_id));
+  if (!href) return null;
+  const label = blank(l.ticket_no) ? tr("Open the ticket in the Cash Registry") : tr("Open ticket {n} in the Cash Registry", { n: l.ticket_no });
+  return el("a", { class: "ticket-link", href, title: label, "aria-label": label, text: tr("Ticket") });
 }
 function sectionPurchasesFloor(data) {
   const lines = data.transactions || [];
@@ -5966,31 +5797,30 @@ function sectionPurchasesFloor(data) {
       const itemText = catName || (blank(l.item) ? tr("No description in Colibri") : l.item);
       return el("li", { class: l.cat_thumb_url ? "has-thumb" : null }, [
         l.cat_thumb_url ? el("img", { class: "thumb", src: l.cat_thumb_url, alt: "", loading: "lazy", decoding: "async" }) : null,
-        el("div", { class: "l1" }, [fmtDate(l.sold_at), " · ", el("b", { text: brandLabel(l.brand || "Unassigned") }), " · ", catLabel(l.category || "Unassigned"),
+        el("div", { class: "l1" }, [fmtDate(l.sold_at), " · ", el("b", { text: brandLabel(l.brand || "Unassigned"),
+            title: !blank(l.brand_stored) && l.brand_stored !== l.brand ? "Colibri: " + brandLabel(l.brand_stored) : null }), " · ", catLabel(l.category || "Unassigned"),
           l.advisor ? " · " + who(l.advisor) : ""]),
         el("div", { class: "amt" + (ret ? " ret" : ""), title: fullUZS(l.net_uzs) }, [
           fmtUZS(l.net_uzs),
           el("span", { class: "d", text: ret ? tr("Return") : disc > 0 ? "−" + Math.round(disc * 1000) / 10 + "%" : tr("Full price") }),
         ]),
         el("div", { class: "item" + (catName ? " cat" : ""), title: catName && !blank(l.item) ? "Colibri: " + l.item : null, text: itemText }),
-        catalogueLink(l),
+        (() => { const acts = [catalogueLink(l), ticketLink(l)].filter(Boolean);
+          return acts.length ? el("div", { class: "line-acts" }, acts) : null; })(),
       ]);
     })),
   ]);
 }
 
-function syncSplit() {
-  const on = !!S.cardId && isSplit();
-  document.body.classList.toggle("split", on);
-  const d = $("#drawer");
-  if (d) d.setAttribute("aria-modal", on ? "false" : "true");
+function syncCardPage() {
+  document.body.classList.toggle("card-open", !!S.cardId);
+  syncSticky();
   document.querySelectorAll("table.clients tr.sel").forEach((r) => r.classList.remove("sel"));
   if (S.cardId) {
     const r = document.querySelector('table.clients tr[data-id="' + S.cardId + '"]');
     if (r) r.classList.add("sel");
   }
 }
-MQ_SPLIT.addEventListener("change", syncSplit);
 MQ_PHONE.addEventListener("change", () => { if (S.navOpen) closeNav(); renderAll(); if (S.cardId) renderDrawer(); });
 $("#nav-scrim").addEventListener("click", () => closeNav());
 
@@ -6004,17 +5834,9 @@ Object.assign(RU, {
   "Delete {id}?": "Удалить {id}?",
   "Merge with another record": "Объединить с другой записью",
   "Merge…": "Объединить…",
-  "Yes, merge": "Да, объединить",
   "Back": "Назад",
   "{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.":
     "{drop} будет закрыта, а её покупки перейдут в {keep}. Здесь это отменить нельзя.",
-  "Previous record": "Предыдущая запись",
-  "Next record": "Следующая запись",
-  "Next": "Далее",
-  "Mark checked": "Проверено",
-  "{n} of {total}": "{n} из {total}",
-  "Done · {n} left": "Готово · осталось {n}",
-  "Last in this list": "Последняя в списке",
   "Decide the names above first.": "Сначала решите по именам выше.",
   "No connection — what you see may be out of date.": "Нет связи — данные могут быть устаревшими.",
   "No connection. Check the Wi-Fi or mobile data and try again.": "Нет связи. Проверьте Wi-Fi или мобильный интернет и попробуйте ещё раз.",
@@ -6071,79 +5893,12 @@ function renderSheet(data) {
   ];
 }
 
-Object.assign(S, { walkIdx: null, walkId: null });
-function walkInfo() {
-  if (!S.cardId || !S.rows || (!S.rows.length && !S.total)) return null;
-  const i = S.rows.findIndex((r) => r.client_id === S.cardId);
-  if (i >= 0) { S.walkIdx = S.f.offset + i; S.walkId = S.cardId; return { idx: S.walkIdx, here: true }; }
-  if (S.walkId === S.cardId && S.walkIdx !== null) {
-    const onPage = S.walkIdx >= S.f.offset && S.walkIdx < S.f.offset + S.rows.length;
-    return { idx: S.walkIdx, here: !onPage };
-  }
-  return null;
-}
-function walkTargets(w) {
-  return { prev: w.idx - 1, next: w.here ? w.idx + 1 : w.idx };
-}
-async function walkTo(dir) {
-  if (S.busy || S.edit) return;
-  const w = walkInfo(); if (!w) return;
-  const t = dir < 0 ? walkTargets(w).prev : walkTargets(w).next;
-  if (t < 0 || t >= S.total) return;
-  if (t < S.f.offset || t >= S.f.offset + S.rows.length) {
-    S.f.offset = Math.floor(t / PAGE) * PAGE;
-    await loadList();
-  }
-  const r = S.rows[t - S.f.offset];
-  if (!r) return;
-  S.walkIdx = t; S.walkId = r.client_id;
-  await openCard(r.client_id, "replace");
-  const same = $(dir > 0 ? "#drawer .walk-next" : "#drawer .walk-prev");
-  const other = $(dir > 0 ? "#drawer .walk-prev" : "#drawer .walk-next");
-  const f = same && !same.disabled ? same : other && !other.disabled ? other : null;
-  if (f) f.focus();
-}
-function walkEyebrow() {
-  if (S.cardTab !== "cleanup") return "";
-  const w = walkInfo();
-  return w && w.here ? " · " + tr("{n} of {total}", { n: w.idx + 1, total: S.total }) : "";
-}
 function eyebrowText(c) {
-  return S.cardId + (c ? " · " + (c.record_type === "prospect" ? tr("Prospect") : tr("Client")) : "") + walkEyebrow();
+  return S.cardId + (c ? " · " + (c.record_type === "prospect" ? tr("Prospect") : tr("Client")) : "");
 }
-function refreshWalk() {
-  const d = $("#drawer");
-  if (!d || !S.cardId || !S.card || S.edit) return;
-  const old = d.querySelector(".drawer-foot");
-  const focusCls = old && old.contains(document.activeElement) ? [...document.activeElement.classList].find((k) => k.startsWith("walk-") || k === "add-note") : null;
-  const nf = cardFoot(S.card);
-  if (old && nf) old.replaceWith(nf); else if (old) old.remove();
-  else if (nf) { const body = d.querySelector(".drawer-body"); if (body) body.after(nf); }
-  const eb = d.querySelector(".drawer-head .eyebrow"); if (eb) eb.textContent = eyebrowText(S.card.client);
-  if (focusCls) { const f = d.querySelector(".drawer-foot ." + focusCls + ":not([disabled])") || d.querySelector(".drawer-foot .walk-next:not([disabled])"); if (f) f.focus(); }
-}
-const chev = (d) => el("span", { "aria-hidden": "true", class: "chev", text: d < 0 ? "‹" : "›" });
 function cardFoot(data) {
   const c = data.client;
   if (S.edit) return null;
-  const w = S.cardTab === "cleanup" ? walkInfo() : null;
-  if (w) {
-    const t = walkTargets(w);
-    const nConf = ["name", "phone", "gender", "dob"].filter((f) => c[f + "_flag"] === "conflict").length;
-    const canCheck = isTouch() && editable(c) && c.record_state === "open" && nConf === 0;
-    const pos = w.here ? tr("{n} of {total}", { n: w.idx + 1, total: S.total }) : tr("Done · {n} left", { n: S.total });
-    const noNext = t.next >= S.total;
-    return el("div", { class: "drawer-foot walk" }, [
-      el("button", { class: "btn subtle walk-prev", type: "button", "aria-label": tr("Previous record"), title: tr("Previous record") + " (K)",
-        disabled: S.busy || t.prev < 0 ? true : null, onclick: () => walkTo(-1) }, [chev(-1)]),
-      canCheck
-        ? el("button", { class: "btn primary walk-check", type: "button", disabled: S.busy ? true : null,
-            onclick: () => act("set_state", { state: "confirmed" }, tr("Marked as checked.")) }, [el("span", { "aria-hidden": "true", text: "✓ " }), tr("Mark checked")])
-        : el("span", { class: "walk-pos", "aria-live": "polite", text: noNext && w.here ? pos + " · " + tr("Last in this list") : pos }),
-      el("button", { class: "btn walk-next" + (canCheck ? "" : " primary"), type: "button", "aria-label": tr("Next record"), title: tr("Next record") + " (J)",
-        disabled: S.busy || noNext ? true : null, onclick: () => walkTo(1) }, [el("span", { class: "wl", text: tr("Next") }), chev(1)]),
-    ]);
-  }
   const canNote = editable(c) || (canEdit() && c.record_state !== "merged");
   if (!canNote) return null;
   return el("div", { class: "drawer-foot" }, [
@@ -6153,13 +5908,6 @@ function cardFoot(data) {
       el("span", { "aria-hidden": "true", text: "+" }), tr("Add note")]),
   ]);
 }
-document.addEventListener("keydown", (e) => {
-  if (e.altKey || e.ctrlKey || e.metaKey || !S.cardId || S.edit || S.cardTab !== "cleanup") return;
-  const t = e.target;
-  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-  if (e.key === "j" || e.key === "J" || e.key === "о" || e.key === "О") { e.preventDefault(); walkTo(1); }
-  else if (e.key === "k" || e.key === "K" || e.key === "л" || e.key === "Л") { e.preventDefault(); walkTo(-1); }
-});
 
 (function keyboardLift() {
   const vv = window.visualViewport;
@@ -6338,7 +6086,7 @@ Object.assign(RU, {
   "Same client — link": "Тот же клиент — связать",
   "Not this client": "Не этот клиент",
   "Link this chat to {id}?": "Связать этот чат с {id}?",
-  "Yes, link": "Да, связать",
+  "Link chat": "Связать чат",
   "Cancel": "Отмена",
   "Telegram chat linked.": "Чат Telegram связан.",
   "Marked as not this client.": "Отмечено: не этот клиент.",
@@ -6518,6 +6266,17 @@ function tgBasisText(s) {
   if (s.match_basis === "pos_name") return tr("Same name as a buyer at the till.");
   return tr("A similar name in Telegram.");
 }
+let tgAsking = false;
+async function tgLinkAsk(c, s) {
+  if (S.busy || tgAsking) return;
+  tgAsking = true;
+  const id = S.cardId;
+  const ok = await kitConfirm({ title: tr("Link this chat to {id}?", { id: c.client_id }),
+    body: [tgName(s) + " · Telegram", tr("The boutique's Telegram has a chat that may be this client. Link it only if you are sure: the chat's details and requests then join this record.")],
+    ok: tr("Link chat"), cancel: tr("Cancel"), lang: LANG });
+  tgAsking = false;
+  if (ok && !S.locked && S.cardId === id) act("telegram_link", { chat: s.ref }, tr("Telegram chat linked."));
+}
 function sectionTgSuggest(data) {
   const c = data.client, sugg = tgData(data).suggested;
   if (!sugg.length || recordClosed(c)) return null;
@@ -6534,7 +6293,6 @@ function sectionTgSuggest(data) {
       s.missed_requests ? tr("{n} would move to this record.", { n: pl(s.missed_requests, "request") }) : null,
       s.phone && !hasPhone ? tr("Brings a phone number: {p}.", { p: fmtPhone(s.phone) }) : s.phone ? tr("Phone number in the chat: {p}", { p: fmtPhone(s.phone) }) : null,
     ].filter(Boolean);
-    const confirming = S.tgConfirm === s.ref;
     kids.push(el("div", { class: "dup", "data-chat": String(s.ref) }, [
       el("p", { class: "hint", text: tgBasisText(s) }),
       el("div", { class: "dup-card" }, [
@@ -6542,17 +6300,10 @@ function sectionTgSuggest(data) {
         ...lines.map((l) => el("div", { class: "muted", text: l })),
         !blank(s.last_client_excerpt) ? el("div", { class: "tg-quote" }, [el("q", { text: s.last_client_excerpt })]) : null,
       ]),
-      !editable(c) ? null : confirming
-        ? el("div", { class: "actions confirm-row" }, [
-            el("span", { text: tr("Link this chat to {id}?", { id: c.client_id }) }),
-            el("button", { class: "btn sm", type: "button", disabled: S.busy ? true : null, "data-act": "tg-yes",
-              onclick: () => { S.tgConfirm = null; act("telegram_link", { chat: s.ref }, tr("Telegram chat linked.")); }, text: tr("Yes, link") }),
-            el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null,
-              onclick: () => { S.tgConfirm = null; renderDrawer(); }, text: tr("Cancel") }),
-          ])
+      !editable(c) ? null
         : el("div", { class: "actions" }, [
             el("button", { class: "btn sm", type: "button", disabled: S.busy ? true : null, "data-act": "tg-link",
-              onclick: () => { S.tgConfirm = s.ref; renderDrawer(); const y = $('#drawer [data-act="tg-yes"]'); if (y) y.focus(); }, text: tr("Same client — link") }),
+              onclick: () => tgLinkAsk(c, s), text: tr("Same client — link") }),
             el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null, "data-act": "tg-reject",
               onclick: () => act("telegram_reject", { chat: s.ref }, tr("Marked as not this client.")), text: tr("Not this client") }),
           ]),
@@ -6714,7 +6465,8 @@ Object.assign(RU, {
   "Contact removed.": "Контакт удалён.",
   "Remove": "Удалить",
   "Remove this contact?": "Удалить этот контакт?",
-  "Yes, remove": "Да, удалить",
+  "Remove contact": "Удалить контакт",
+  "Remove date": "Удалить дату",
   "logged by {by}": "отметил(а) {by}",
   "Show all {n}": "Показать все ({n})",
   "Show fewer": "Свернуть",
@@ -6934,7 +6686,22 @@ const channelLabel = (ch) => tr((CONTACT_CHANNELS.find((x) => x[0] === ch) || ["
 const todayIso = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
 const isoMinusDays = (iso, n) => new Date(Date.parse(iso + "T00:00:00Z") - n * 86400e3).toISOString().slice(0, 10);
 const cardContacts = (data) => (data && data.contacts) || [];
-Object.assign(S, { ctConfirm: null, ctAll: false, dtConfirm: null });
+Object.assign(S, { ctAll: false });
+let personalAsking = false;
+async function removeAsk(title, line, ok, run) {
+  if (S.busy || personalAsking) return;
+  personalAsking = true;
+  const id = S.cardId;
+  const yes = await kitConfirm({ title, body: line, ok, cancel: tr("Cancel"), danger: true, lang: LANG });
+  personalAsking = false;
+  if (yes && !S.locked && S.cardId === id) run();
+}
+function removeContactAsk(x) {
+  removeAsk(tr("Remove this contact?"), contactLine(x), tr("Remove contact"), () => act("contact_remove", { contact: x.id }, tr("Contact removed.")));
+}
+function removeDateAsk(d) {
+  removeAsk(tr("Remove this date?"), dateWhat(d) + " · " + dateText(d), tr("Remove date"), () => act("date_remove", { date: d.id }, tr("Date removed.")));
+}
 
 function contactLine(x) {
   return tr("{d} · {how} · {by}", { d: fmtDate(x.contacted_on), how: channelLabel(x.channel), by: who(x.by) || "—" });
@@ -6945,7 +6712,8 @@ function contactGlanceFact(data) {
   return fact(tr("Last contact"), fmtDate(x.contacted_on), channelLabel(x.channel) + " · " + (who(x.by) || "—"));
 }
 function startLogContact() {
-  startEdit({ kind: "logcontact", text: isoToDmy(todayIso()), on: todayIso(), channel: "", by: "me", note: "" });
+  const today = isoToDmy(todayIso());
+  startEdit({ kind: "logcontact", text: today, textWas: today, on: todayIso(), channel: "", by: "me", note: "" });
 }
 function logContactFromFoot() {
   if (S.cardTab !== "overview") S.cardTab = "overview";
@@ -6967,20 +6735,12 @@ function sectionContactLog(data) {
   }
   const shown = S.ctAll ? list : list.slice(0, 3);
   kids.push(el("ul", { class: "clog" }, shown.map((x) => {
-    const confirming = S.ctConfirm === x.id;
     return el("li", { "data-contact": String(x.id) }, [
       el("div", { class: "cl1" }, [el("b", { text: fmtDate(x.contacted_on) }), " · " + channelLabel(x.channel) + " · " + (who(x.by) || "—")]),
       !blank(x.note) ? el("div", { class: "cnote", text: x.note }) : null,
       x.logged_by && x.logged_by !== x.by ? el("div", { class: "cmeta muted", text: tr("logged by {by}", { by: who(x.logged_by) }) }) : null,
-      x.can_remove && editable(c) ? (confirming
-        ? el("div", { class: "actions confirm-row" }, [
-            el("span", { text: tr("Remove this contact?") }),
-            el("button", { class: "btn sm danger", type: "button", "data-act": "ct-yes", disabled: S.busy ? true : null,
-              onclick: () => { S.ctConfirm = null; act("contact_remove", { contact: x.id }, tr("Contact removed.")); }, text: tr("Yes, remove") }),
-            el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null,
-              onclick: () => { S.ctConfirm = null; renderDrawer(); }, text: tr("Cancel") })])
-        : el("div", { class: "actions" }, [el("button", { class: "btn sm subtle", type: "button", "data-act": "ct-remove", disabled: S.busy ? true : null,
-            onclick: () => { S.ctConfirm = x.id; renderDrawer(); const y = $('#drawer [data-act="ct-yes"]'); if (y) y.focus(); }, text: tr("Remove") })])) : null,
+      x.can_remove && editable(c) ? el("div", { class: "actions" }, [el("button", { class: "btn sm subtle", type: "button", "data-act": "ct-remove", disabled: S.busy ? true : null,
+        onclick: () => removeContactAsk(x), text: tr("Remove") })]) : null,
     ]);
   })));
   if (list.length > 3) {
@@ -7111,17 +6871,10 @@ function sectionPersonal(data) {
   const dl = datesOf(data);
   const dates = dl.length ? [el("ul", { class: "pdates" }, dl.map((d) => {
     const n = daysUntil(d), soon = n !== null && n <= 60 ? soonText(n) : "";
-    const confirming = S.dtConfirm === d.id;
     return el("li", { "data-date": String(d.id) }, [
       el("div", { class: "pd1" }, [el("b", { text: dateWhat(d) }), " · " + dateText(d), soon ? el("span", { class: "soon", text: " · " + soon }) : null]),
-      editable(c) ? (confirming
-        ? el("div", { class: "actions confirm-row" }, [el("span", { text: tr("Remove this date?") }),
-            el("button", { class: "btn sm danger", type: "button", "data-act": "dt-yes", disabled: S.busy ? true : null,
-              onclick: () => { S.dtConfirm = null; act("date_remove", { date: d.id }, tr("Date removed.")); }, text: tr("Yes, remove") }),
-            el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null, onclick: () => { S.dtConfirm = null; renderDrawer(); }, text: tr("Cancel") })])
-        : el("button", { class: "btn sm subtle icon-btn dt-x", type: "button", "data-act": "dt-remove", "aria-label": tr("Remove") + ": " + dateWhat(d),
-            title: tr("Remove"), disabled: S.busy ? true : null,
-            onclick: () => { S.dtConfirm = d.id; renderDrawer(); const y = $('#drawer [data-act="dt-yes"]'); if (y) y.focus(); }, text: "×" })) : null,
+      editable(c) ? el("button", { class: "btn sm subtle icon-btn dt-x", type: "button", "data-act": "dt-remove", "aria-label": tr("Remove") + ": " + dateWhat(d),
+        title: tr("Remove"), disabled: S.busy ? true : null, onclick: () => removeDateAsk(d), text: "×" }) : null,
     ]);
   }))] : [el("p", { class: "muted", text: tr("No dates yet.") })];
   const text = (v, by, at) => (blank(v) ? empty() : [el("p", { class: "ptext", text: v })]).concat([metaBy(by, at)]);
@@ -7900,10 +7653,10 @@ Object.assign(RU, {
   "Download the month": "Скачать месяц",
   "{n} records will be downloaded": "Будет скачано записей: {n}",
   "Include phone numbers": "Включить номера телефонов",
-  "Leave the numbers out when the file is going to a brand, an agency or a meeting.":
-    "Снимите галочку, если файл уходит бренду, агентству или на встречу.",
-  "The file carries your name and today's date, and the download is logged.":
-    "В файле будут ваше имя и дата, а сама выгрузка записывается в журнал.",
+  "Tick it only when the file needs the numbers. Leave them out when it is going to a brand, an agency or a meeting.":
+    "Отмечайте, только если номера нужны в файле. Не включайте их, если файл уходит бренду, агентству или на встречу.",
+  "The file carries your name and today's date. The download is logged, and the administrator is told.":
+    "В файле ваше имя и сегодняшняя дата. Выгрузка записывается, администратор получает уведомление.",
   "Preparing the file…": "Готовим файл…",
   "Saved: {name}": "Сохранено: {name}",
   "Nothing to download: no record matches these filters.": "Скачивать нечего: под фильтры не подходит ни одна запись.",
@@ -8209,7 +7962,7 @@ function openExport(opts) {
     title: o.title || null,
     name: o.name || null,
     count: typeof o.count === "number" ? o.count : (o.params ? null : S.total),
-    phones: true, busy: false, err: null,
+    phones: false, busy: false, err: null,
   };
   pushOverlay("export");
   renderExport();
@@ -8297,8 +8050,8 @@ function renderExport() {
           onchange: (ev) => { e.phones = ev.target.checked; } }),
         el("span", { text: tr("Include phone numbers") }),
       ]),
-      el("p", { class: "hint", text: tr("Leave the numbers out when the file is going to a brand, an agency or a meeting.") }),
-      el("p", { class: "hint", text: tr("The file carries your name and today's date, and the download is logged.") }),
+      el("p", { class: "hint", text: tr("Tick it only when the file needs the numbers. Leave them out when it is going to a brand, an agency or a meeting.") }),
+      el("p", { class: "hint", text: tr("The file carries your name and today's date. The download is logged, and the administrator is told.") }),
       e.err ? el("p", { class: "form-err", role: "alert", text: e.err }) : null,
       el("div", { class: "form-actions" }, [
         el("button", { class: "btn primary", type: "submit", disabled: e.busy ? true : null,
@@ -8380,7 +8133,7 @@ function renderAll() {
     syncSticky();
   }
   if (S.navOpen) renderNav();
-  syncSplit();
+  syncCardPage();
   renderGate();
 }
 function restoreSession() {
@@ -8392,7 +8145,6 @@ function restoreSession() {
     if (s && s.token && new Date(s.expires_at).getTime() > Date.now()) S.session = s;
   } catch (e) { }
 }
-$("#scrim").addEventListener("click", () => { if (!S.busy) closeCardAsk(); });
 
 (async function boot() {
   document.documentElement.lang = LANG;

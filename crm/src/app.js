@@ -62,6 +62,10 @@ const RU = {
   "Write the note first.": "Сначала напишите заметку.",
   "Keep a note under 1,000 characters.": "Заметка — не длиннее 1000 символов.",
   "Choose two different records.": "Выберите две разные записи.",
+  "This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.":
+    "У клиента есть покупки, поэтому запись нельзя удалить. Объедините её с верной записью или отложите.",
+  "This client has purchases, so the record cannot be deleted. Merge it into the right record.":
+    "У клиента есть покупки, поэтому запись нельзя удалить. Объедините её с верной записью.",
   "Request failed ({n})": "Ошибка запроса ({n})",
   // tiles, progress
   "Needs a decision": "Нужно решение",
@@ -192,7 +196,6 @@ const RU = {
   "Confirm": "Подтвердить",
   "This record was merged into {id}.": "Эта запись объединена с {id}.",
   "Open {id}": "Открыть {id}",
-  "View only. Ask Alex if you need to change records.": "Только просмотр. Если нужно менять записи, обратитесь к Алексу.",
   // identity
   "Identity — Colibri against the questionnaire": "Личные данные — Colibri и анкета",
   "Field": "Поле",
@@ -245,8 +248,12 @@ const RU = {
   "Which record should stay?": "Какую запись оставить?",
   "This one ({id})": "Эту ({id})",
   "The other one ({id})": "Другую ({id})",
-  "The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here — ask Alex if a merge was wrong.":
-    "Оставшаяся запись получит покупки другой и заполнит свои пустые поля. Вторая запись закроется и будет ссылаться на оставшуюся. Отменить здесь нельзя — если ошиблись, обратитесь к Алексу.",
+  "The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here: if a merge was wrong, ask the administrator.":
+    "Оставшаяся запись получит покупки другой и заполнит свои пустые поля. Вторая запись закроется и будет ссылаться на оставшуюся. Отменить здесь нельзя: если ошиблись, обратитесь к администратору.",
+  "Merge {drop} into {keep}?": "Объединить {drop} в {keep}?",
+  "Stays": "Остаётся",
+  "Closes": "Закрывается",
+  "Purchases move": "Покупки переходят",
   "Merge": "Объединить",
   "Merged. {id} now holds both records.": "Объединено. Теперь всё в {id}.",
   "Note (optional)": "Заметка (необязательно)",
@@ -438,7 +445,7 @@ const MAPPED = {
   awareness_source_raw: "awareness_source", online_interest_raw: "online_interest",
   brand_preference_raw: "brand_preference",
 };
-const READ_ACTIONS = ["reference", "stats", "clients", "client", "ping", "peek", "insights", "data_health", "facets", "cockpit"];
+const READ_ACTIONS = ["reference", "stats", "clients", "client", "ping", "peek", "insights", "facets", "cockpit"];
 
 /* ------------------------------------------------------------------- state */
 const blankFilters = () => ({
@@ -461,8 +468,6 @@ const S = {
   formError: null,
   view: "clients",     // "clients" | "cockpit" | "insights"
   ins: null, insBasis: "retail", insLoading: false, insError: null,
-  dh: null, dhLoading: false, dhError: null,          // data health
-  imports: null, imp: null, impId: null, impError: null, confirm: null,   // Colibri refresh
 };
 const canEdit = () => !!(S.session && S.session.can_edit && S.ref && S.ref.can_edit);
 
@@ -616,7 +621,6 @@ async function loadList() {
   S.loading = false;
   renderListHost();
   renderScoreboard();
-  refreshWalk();
 }
 // After a write: the counts and the list move, quietly, behind the open card.
 async function refreshBehind() {
@@ -631,7 +635,6 @@ async function refreshBehind() {
 }
 function setFilter(patch) {
   patch = multiPatch(patch);
-  if (Object.keys(patch).some((k) => k !== "offset")) S.walkId = null;   // a different list: the card's place in it is unknown
   Object.assign(S.f, patch, { offset: "offset" in patch ? patch.offset : 0 });
   renderToolbarValues();
   loadList();
@@ -853,7 +856,7 @@ function renderToolbarValues() {
   syncSticky();
 }
 function resetFilters() {
-  S.f = blankFilters(); S.walkId = null;
+  S.f = blankFilters();
   const q = $("#toolbar input[type=search]");
   if (q) q.value = "";
   const fq = $("#find-q");
@@ -986,10 +989,14 @@ function describeFilters() {
   return parts.length ? "· " + parts.join(" · ") : "";
 }
 
-/* ------------------------------------------------------------------ drawer */
+/* ------------------------------------------------------------- client page */
+// The client opens as a page of its own, full width on every size, at the client's number (#DLD-0003, #PRS-343; the
+// other tools link ../crm/#<number>). The list stays drawn underneath, hidden, with its filters; its scroll is kept in
+// S.listY and given back when the page closes. Back (the page's button and the browser's) is one step back in the
+// history: to the list, or to the client before when one client was opened from another's page. A page opened by a
+// link, a refresh or another tool has the list as the step before it (openFromHash).
 // how: "push" adds a history step (back closes the card), "replace" swaps the
-// card in the current step (another row while a card is open), "none" is the
-// history itself moving.
+// card in the current step, "none" is the history itself moving.
 async function openCard(id, how) {
   if (S.locked) return;
   // this card again (its own row in the iPad split view), with typing on it: it is already open; nothing to ask, nothing lost
@@ -1001,7 +1008,7 @@ async function openCard(id, how) {
     if (S.locked || id === S.cardId) return;
   }
   const wasOpen = !!S.cardId;
-  if (!wasOpen) S.lastFocus = document.activeElement;
+  if (!wasOpen) { S.lastFocus = document.activeElement; S.listY = window.scrollY; }
   if (!S.cardTab) S.cardTab = defaultCardTab();
   const mode = how || (wasOpen ? "replace" : "push");
   const url = baseUrl() + "#" + id;
@@ -1009,6 +1016,7 @@ async function openCard(id, how) {
   else if (mode === "replace" && location.hash !== "#" + id) { try { history.replaceState(history.state, "", url); } catch (e) { /* ignore */ } }
   S.cardId = id; S.card = null; S.cardError = null; S.edit = null; S.formError = null; S.purBrand = "";
   renderDrawer();
+  window.scrollTo(0, 0);                            // a page opens at its top
   try {
     const data = await call("client", { id });
     if (S.cardId !== id) return;
@@ -1020,17 +1028,20 @@ async function openCard(id, how) {
   }
   renderDrawer();
 }
-function closeCard(fromHistory) {
-  if (!S.cardId) return;
+// then: runs once the history has stepped back over the page (a view chosen while the page was open).
+function closeCard(fromHistory, then) {
+  if (!S.cardId) { if (then) then(); return; }
   const closedId = S.cardId;
   S.cardId = null; S.card = null; S.cardError = null; S.edit = null; S.formError = null;
   const d = $("#drawer");
   d.classList.remove("open"); d.setAttribute("aria-hidden", "true");
-  $("#scrim").classList.remove("open");
-  if (!fromHistory && !popOverlay("card") && location.hash) {
-    try { history.replaceState(history.state, "", baseUrl()); } catch (e) { /* ignore */ }
+  d.innerHTML = "";
+  if (fromHistory) { if (then) then(); }
+  else if (!popOverlay("card", then)) {
+    if (location.hash) { try { history.replaceState(history.state, "", baseUrl()); } catch (e) { /* ignore */ } }
+    if (then) then();
   }
-  syncSplit();
+  syncCardPage();
   loadRecent();
   // The list may have been redrawn while the card was open (after a save), so
   // fall back to the row for this record, then to the list itself.
@@ -1039,7 +1050,18 @@ function closeCard(fromHistory) {
     back = document.querySelector('table.clients tr[data-id="' + S.lastFocus.dataset.id + '"]');
   }
   if (!back) back = document.querySelector('table.clients tr[data-id="' + closedId + '"]') || document.querySelector('[data-id="' + closedId + '"]');
-  if (back) back.focus();
+  if (back) back.focus({ preventScroll: true });
+  window.scrollTo(0, S.listY || 0);                 // the list where it was left
+}
+// Back (the page's button): one step back, as the browser's Back. With typing in a form, the question first.
+function cardBack() {
+  askThen(() => {
+    if (!S.cardId) return;
+    // the client before, when this one was opened from another's page: decided on the last "card" step, so an empty
+    // form open on this page (card, card, edit) is stepped back over with it
+    if (S.ov.indexOf("card") !== S.ov.lastIndexOf("card")) { popOverlay("card", null, true); return; }
+    closeCard();
+  });
 }
 function bestName(c) {
   return c.name_confirmed || c.name_colibri || c.name_marketing || c.name_telegram || tr("Unnamed record");
@@ -1075,7 +1097,7 @@ async function act(action, payload, okMsg) {
   S.busy = false;
   renderDrawer();
   const h = $("#drawer-title");
-  if (h && !S.edit) h.focus();
+  if (h && !S.edit) h.focus({ preventScroll: true });
 }
 // Which card tab each form lives on.
 const EDIT_TAB = { field: "cleanup", park: "cleanup", delete: "cleanup", merge: "cleanup", lookup: "cleanup",
@@ -1096,16 +1118,15 @@ function startEditNow(edit) {
   if (first) first.focus();
 }
 function cancelEdit() { S.edit = null; S.formError = null; popOverlay("edit"); renderDrawer(); }
-// Closing the form or the card by Close, Escape or the scrim: with typing in it, the question first (the form's own
-// Cancel button drops it as before).
+// Closing the form by Close, Escape or the panel's scrim: with typing in it, the question first (the form's own Cancel
+// button drops it as before).
 function closeEditAsk() { askThen(() => { if (S.edit) cancelEdit(); }); }
-function closeCardAsk() { askThen(() => closeCard()); }
 function formError() {
   return S.formError ? el("p", { class: "form-err", role: "alert", text: S.formError }) : null;
 }
-function formButtons(saveLabel, onSave, danger) {
+function formButtons(saveLabel) {
   return el("div", { class: "form-actions" }, [
-    el("button", { class: "btn " + (danger ? "danger" : "primary"), type: "submit", disabled: S.busy ? true : null,
+    el("button", { class: "btn primary", type: "submit", disabled: S.busy ? true : null,
       text: S.busy ? tr("Saving…") : saveLabel }),
     el("button", { class: "btn subtle", type: "button", onclick: cancelEdit, disabled: S.busy ? true : null, text: tr("Cancel") }),
   ]);
@@ -1144,13 +1165,35 @@ function sectionReview(data) {
   kids.push(el("div", { class: "review-head" }, [el("h3", { text: tr("Record") })]));
   if (q.review_status === "lead") kids.push(el("p", { class: "summary-line", text:
     tr("A Telegram lead. If it is someone already in the file, merge it with their record; if it is not a client, delete it.") }));
+  // Set aside: said so, with the reason, to everyone; Restore (below) takes it back for those who can edit.
+  if (c.record_state === "parked") {
+    kids.push(el("div", { class: "banner" }, [
+      el("b", { text: tr("Set aside by {by}, {d}", { by: who(c.state_by) || "—", d: fmtDate(c.state_at) }) }),
+      c.state_reason ? el("span", { text: " — " + c.state_reason }) : null,
+    ]));
+  }
   if (!canEdit()) {
-    kids.push(el("p", { class: "readonly-note", text: tr("View only. Ask Alex if you need to change records.") }));
+    kids.push(el("p", { class: "readonly-note", text: tr("Your account can view client records but not change them.") }));
     return el("section", { class: "drawer-section review" }, kids);
   }
-  kids.push(el("div", { class: "actions" }, [el("button", { class: "btn subtle danger-text", type: "button", disabled: S.busy ? true : null,
-    onclick: () => startEdit({ kind: "delete", reason: "" }), text: tr("Delete…") })]));
-  if (S.edit && S.edit.kind === "delete") {
+  // A record with purchases cannot be deleted (the database refuses it, 3.4-3): the page does not offer it, says why,
+  // and points to the merge below or to setting it aside (only the merge once it is already set aside).
+  const bought = (data.transactions || []).length > 0;
+  const btns = [];
+  if (c.record_state === "parked") btns.push(el("button", { class: "btn", type: "button", "data-act": "restore", disabled: S.busy ? true : null,
+    onclick: () => act("set_state", { state: "open" }, tr("Restored.")), text: tr("Restore") }));
+  if (bought) {
+    kids.push(el("p", { class: "summary-line no-delete", text: c.record_state === "parked"
+      ? tr("This client has purchases, so the record cannot be deleted. Merge it into the right record.")
+      : tr("This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.") }));
+    if (c.record_state !== "parked") btns.push(el("button", { class: "btn subtle", type: "button", "data-act": "set-aside", disabled: S.busy ? true : null,
+      onclick: () => startEdit({ kind: "park", reason: "" }), text: tr("Set aside…") }));
+  } else {
+    btns.push(el("button", { class: "btn subtle", type: "button", "data-act": "delete", disabled: S.busy ? true : null,
+      onclick: () => startEdit({ kind: "delete", reason: "" }), text: tr("Delete…") }));
+  }
+  kids.push(el("div", { class: "actions" }, btns));
+  if (S.edit && (S.edit.kind === "delete" || S.edit.kind === "park")) {
     if (!sheetMode()) kids.push(stateForm(c));      // on a phone it opens as a panel instead
   } else if (!S.edit) {
     kids.push(formError());
@@ -1168,7 +1211,7 @@ function stateForm(c) {
     el("label", { for: "state-reason", class: "lbl", text: tr("Reason") }), input,
     del ? el("p", { class: "hint", text: tr("Deleted records drop out of every list and figure. They can be restored.") }) : null,
     formError(),
-    formButtons(tr(del ? "Delete…" : "Set aside…").replace("…", ""), null, del),
+    formButtons(tr(del ? "Delete…" : "Set aside…").replace("…", "")),
   ]);
 }
 
@@ -1306,24 +1349,26 @@ function sectionCompare(data) {
 /* -------------------------------------------------------- card: duplicates */
 function mergeForm(c, other) {
   const e = S.edit;
-  if (!e.keep) e.keep = Number(other.lifetime_spend_uzs || 0) > Number(c.lifetime_spend_uzs || 0) ? "other" : "this";
+  if (!e.keep) e.keep = e.keepWas = Number(other.lifetime_spend_uzs || 0) > Number(c.lifetime_spend_uzs || 0) ? "other" : "this";
   const keepId = e.keep === "this" ? c.client_id : other.client_id;
   const dropId = e.keep === "this" ? other.client_id : c.client_id;
   const reason = el("input", { type: "text", id: "merge-reason", maxlength: "300", value: e.reason || "",
     oninput: (ev) => { e.reason = ev.target.value; } });
-  const pick = (v) => { e.keep = v; e.confirming = false; renderDrawer(); };
-  // A merge cannot be undone from the page, so it asks twice: the second time
-  // in plain words, naming what closes and where the purchases go.
-  const confirmBox = e.confirming ? el("div", { class: "confirm-box", role: "alert" }, [
-    el("p", { text: tr("{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.", { keep: keepId, drop: dropId }) }),
-    el("div", { class: "form-actions" }, [
-      el("button", { class: "btn danger", type: "submit", id: "merge-yes", disabled: S.busy ? true : null, text: S.busy ? tr("Saving…") : tr("Yes, merge") }),
-      el("button", { class: "btn subtle", type: "button", disabled: S.busy ? true : null, onclick: () => { e.confirming = false; renderDrawer(); }, text: tr("Back") }),
-    ]),
-  ]) : null;
-  return el("form", { class: "editor merge", onsubmit: (ev) => { ev.preventDefault();
-    if (!e.confirming) { e.confirming = true; renderDrawer(); const y = $("#merge-yes"); if (y) y.focus(); return; }
-    act("merge", { keep: keepId, drop: dropId, reason: e.reason }, tr("Merged. {id} now holds both records.", { id: keepId })); } }, [
+  const pick = (v) => { e.keep = v; renderDrawer(); };
+  // A merge cannot be undone from the page: the kit's confirm names what stays, what closes and where the purchases go
+  // (Guideline v3, section 7). Its verb button is the muted red, as for anything that cannot be taken back.
+  const ask = async () => {
+    if (S.busy || e.asking) return;
+    e.asking = true;
+    const ok = await kitConfirm({ title: tr("Merge {drop} into {keep}?", { keep: keepId, drop: dropId }),
+      body: tr("{drop} will be closed and its purchases moved to {keep}. This cannot be undone here.", { keep: keepId, drop: dropId }),
+      changes: [{ label: tr("Stays"), becomes: keepId }, { label: tr("Closes"), becomes: dropId }, { label: tr("Purchases move"), was: dropId, becomes: keepId }],
+      ok: tr("Merge"), cancel: tr("Cancel"), danger: true, lang: LANG });
+    e.asking = false;
+    if (!ok || S.locked || S.edit !== e) return;
+    act("merge", { keep: keepId, drop: dropId, reason: e.reason }, tr("Merged. {id} now holds both records.", { id: keepId }));
+  };
+  return el("form", { class: "editor merge", onsubmit: (ev) => { ev.preventDefault(); ask(); } }, [
     sheetMode() ? null : el("h4", { text: tr("Merge two records") }),
     el("fieldset", {}, [el("legend", { text: tr("Which record should stay?") }),
       radio("merge-keep", "this", e.keep === "this", tr("This one ({id})", { id: c.client_id }), pick,
@@ -1332,9 +1377,9 @@ function mergeForm(c, other) {
         el("span", { class: "muted", text: " · " + (other.display_name || "") + " · " + fmtUZS(other.lifetime_spend_uzs) })),
     ]),
     el("label", { for: "merge-reason", class: "lbl", text: tr("Note (optional)") }), reason,
-    el("p", { class: "hint", text: tr("The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here — ask Alex if a merge was wrong.") }),
+    el("p", { class: "hint", text: tr("The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here: if a merge was wrong, ask the administrator.") }),
     formError(),
-    confirmBox || formButtons(tr("Merge…"), null, true),
+    formButtons(tr("Merge…")),
   ]);
 }
 function dupCard(d) {
@@ -1634,17 +1679,19 @@ function noteForm(e) {
 
 function renderDrawer() {
   const d = $("#drawer");
-  const scrim = $("#scrim");
   if (!S.cardId) return;
   if (!S.cardTab) S.cardTab = defaultCardTab();
-  const old = d.querySelector(".drawer-body");
-  const keepScroll = old && d.dataset.tab === S.cardTab && d.dataset.id === S.cardId ? old.scrollTop : 0;
+  // the page scrolls with the window: a redraw of the same tab keeps the place
+  const keepScroll = d.dataset.tab === S.cardTab && d.dataset.id === S.cardId ? window.scrollY : null;
+  d.style.minHeight = d.offsetHeight + "px";        // no jump while it is redrawn
   d.innerHTML = "";
-  const close = el("button", { class: "btn subtle close", type: "button", "aria-label": tr("Close"), onclick: closeCardAsk, text: "×" });
+  const back = el("button", { class: "btn card-back", type: "button", id: "card-back", onclick: cardBack },
+    [el("span", { "aria-hidden": "true", text: "←" }), tr("Back")]);
   const data = S.card, c = data && data.client;
   const q = data && data.queue;
   const head = el("div", { class: "drawer-head" }, [
-    el("div", { style: "flex:1;min-width:0" }, [
+    el("div", { class: "head-bar" }, [back, el("div", { class: "head-btns" }, [discreetBtn("btn subtle icon-btn in-card")])]),
+    el("div", { class: "head-main" }, [
       el("div", { class: "eyebrow", text: eyebrowText(c) }),
       el("h2", { id: "drawer-title", tabindex: "-1", text: c ? bestName(c) : (S.cardError ? tr("Could not open this record") : tr("Loading…")) }),
       c ? el("div", { class: "chips" }, [
@@ -1655,7 +1702,6 @@ function renderDrawer() {
         c.do_not_contact ? dncChip() : null,
       ]) : null,
     ]),
-    el("div", { class: "head-btns" }, [discreetBtn("btn subtle icon-btn in-card"), close]),
   ]);
   const body = el("div", { class: "drawer-body" + (S.busy ? " busy" : ""), id: "card-panel", role: data ? "tabpanel" : null });
   let foot = null;
@@ -1680,34 +1726,33 @@ function renderDrawer() {
       body.appendChild(e || el("section", { class: "drawer-section" }, [el("h3", { text: tr("Notes and history") }),
         el("p", { class: "muted", text: tr("No notes yet.") })]));
     }
-    foot = cardFoot(data);                          // Add note, or Previous / Next on the clean-up
+    foot = cardFoot(data);                          // Log contact and Add note
   }
   d.append(head);
   if (data) d.append(cardTabs(data));
   d.append(body);
   if (foot) d.append(foot);
   if (data && sheetMode()) d.append(...renderSheet(data));   // a phone's forms open as a panel from the bottom
-  body.scrollTop = keepScroll;
   d.dataset.tab = S.cardTab; d.dataset.id = S.cardId;
   d.classList.add("open"); d.setAttribute("aria-hidden", "false");
   d.setAttribute("aria-busy", S.busy ? "true" : "false");
-  scrim.classList.add("open");
-  syncSplit();
+  syncCardPage();
+  d.style.minHeight = "";
+  if (keepScroll !== null) window.scrollTo(0, keepScroll);
   const sheet = d.querySelector(".sheet");
   if (sheet) { if (!sheet.contains(document.activeElement)) { const f = sheet.querySelector("input:not([type=radio]):not([disabled]), textarea, select, input[type=radio], .close"); if (f) f.focus(); } }
-  else if (!d.contains(document.activeElement)) close.focus();
+  else if (!d.contains(document.activeElement) && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("header.kit-head, .top"))) {
+    const h = $("#drawer-title"); if (h) h.focus({ preventScroll: true });   // a page just opened: its title has the focus
+  }
 }
-// Keep keyboard focus inside the open card.
+// Escape closes a form open on the client's page (the page itself is left by Back). Keyboard focus stays inside a
+// phone's panel while one is open.
 document.addEventListener("keydown", (e) => {
   if (document.querySelector("#kit-menu") || kitDlgOpen()) return;   // the kit's menu or a question is open over it: its keys are its own
   if (e.key === "Escape" && S.navOpen) { e.preventDefault(); closeNav(); return; }
-  if (e.key === "Escape" && S.cardId) {
-    e.preventDefault();
-    if (S.edit && !S.busy) { closeEditAsk(); return; }
-    closeCardAsk(); return;
-  }
+  if (e.key === "Escape" && S.cardId && S.edit && !S.busy) { e.preventDefault(); closeEditAsk(); return; }
   if (e.key !== "Tab" || !S.cardId) return;
-  const d = $("#drawer .sheet") || (document.body.classList.contains("split") ? null : $("#drawer"));
+  const d = $("#drawer .sheet");
   if (!d) return;
   const focusables = [...d.querySelectorAll("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])")]
     .filter((n) => !n.disabled && n.offsetParent !== null);
@@ -1811,7 +1856,7 @@ function renderAll() {
     syncSticky();
   }
   if (S.navOpen) renderNav();
-  syncSplit();
+  syncCardPage();
   renderGate();
 }
 function restoreSession() {
@@ -1823,7 +1868,6 @@ function restoreSession() {
     if (s && s.token && new Date(s.expires_at).getTime() > Date.now()) S.session = s;
   } catch (e) { /* ignore */ }
 }
-$("#scrim").addEventListener("click", () => { if (!S.busy) closeCardAsk(); });
 
 (async function boot() {
   document.documentElement.lang = LANG;

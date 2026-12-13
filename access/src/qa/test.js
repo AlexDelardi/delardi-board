@@ -680,7 +680,12 @@ async function shot(page, name, full) {
     await page.selectOption("#n-kind", "device_forgotten");
     await page.waitForFunction(() => document.querySelectorAll("#notices > li").length === 1);
     check("notices: the kind filter asks the service for that kind", callsOf("notices").slice(-1)[0].kind === "device_forgotten" && /Device forgotten/.test(await page.textContent("#notices")));
-    check("notices: the filter offers every kind in words", JSON.stringify(await page.$$eval("#n-kind option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["All kinds", "Sign-in paused (one address)", "Sign-in paused (unknown senders)", "Sign-in paused (one device)", "Sign-in paused (one person's new devices)", "New device", "Device forgotten", "Administrator recovery", "Pause cleared"]));
+    check("notices: the filter offers every kind in words", JSON.stringify(await page.$$eval("#n-kind option", (os) => os.map((o) => o.textContent))) === JSON.stringify(["All kinds", "Sign-in paused (one address)", "Sign-in paused (unknown senders)", "Sign-in paused (one device)", "Sign-in paused (one person's new devices)", "New device", "Device forgotten", "Administrator recovery", "Pause cleared", "CRM export"]));
+    // a CRM download leaves a notice of its own kind (crm_export_record, wave 3.4): it reads in words, in both languages
+    check("notices: a CRM export reads as such, in English and in Russian", await page.evaluate(() => {
+      const en = kindLabel("crm_export"); setLang("ru"); const ru = kindLabel("crm_export"); setLang("en");
+      return en === "CRM export" && ru === "Выгрузка CRM";
+    }));
     await page.selectOption("#n-kind", "new_device");
     await page.waitForFunction(() => /A new device signed in/.test(document.querySelector("#notices").textContent));
     await page.selectOption("#n-kind", "signin_pause_device");

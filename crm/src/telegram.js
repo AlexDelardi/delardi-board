@@ -88,7 +88,7 @@ Object.assign(RU, {
   "Same client — link": "Тот же клиент — связать",
   "Not this client": "Не этот клиент",
   "Link this chat to {id}?": "Связать этот чат с {id}?",
-  "Yes, link": "Да, связать",
+  "Link chat": "Связать чат",
   "Cancel": "Отмена",
   "Telegram chat linked.": "Чат Telegram связан.",
   "Marked as not this client.": "Отмечено: не этот клиент.",
@@ -278,6 +278,19 @@ function tgBasisText(s) {
   if (s.match_basis === "pos_name") return tr("Same name as a buyer at the till.");
   return tr("A similar name in Telegram.");
 }
+// Linking a suggested chat moves its details and requests onto this record, and other people rely on that: the kit's
+// confirm asks first (Guideline v3, section 7), with a primary button: nothing is destroyed by it.
+let tgAsking = false;
+async function tgLinkAsk(c, s) {
+  if (S.busy || tgAsking) return;
+  tgAsking = true;
+  const id = S.cardId;
+  const ok = await kitConfirm({ title: tr("Link this chat to {id}?", { id: c.client_id }),
+    body: [tgName(s) + " · Telegram", tr("The boutique's Telegram has a chat that may be this client. Link it only if you are sure: the chat's details and requests then join this record.")],
+    ok: tr("Link chat"), cancel: tr("Cancel"), lang: LANG });
+  tgAsking = false;
+  if (ok && !S.locked && S.cardId === id) act("telegram_link", { chat: s.ref }, tr("Telegram chat linked."));
+}
 function sectionTgSuggest(data) {
   const c = data.client, sugg = tgData(data).suggested;
   if (!sugg.length || recordClosed(c)) return null;
@@ -294,7 +307,6 @@ function sectionTgSuggest(data) {
       s.missed_requests ? tr("{n} would move to this record.", { n: pl(s.missed_requests, "request") }) : null,
       s.phone && !hasPhone ? tr("Brings a phone number: {p}.", { p: fmtPhone(s.phone) }) : s.phone ? tr("Phone number in the chat: {p}", { p: fmtPhone(s.phone) }) : null,
     ].filter(Boolean);
-    const confirming = S.tgConfirm === s.ref;
     kids.push(el("div", { class: "dup", "data-chat": String(s.ref) }, [
       el("p", { class: "hint", text: tgBasisText(s) }),
       el("div", { class: "dup-card" }, [
@@ -302,17 +314,10 @@ function sectionTgSuggest(data) {
         ...lines.map((l) => el("div", { class: "muted", text: l })),
         !blank(s.last_client_excerpt) ? el("div", { class: "tg-quote" }, [el("q", { text: s.last_client_excerpt })]) : null,
       ]),
-      !editable(c) ? null : confirming
-        ? el("div", { class: "actions confirm-row" }, [
-            el("span", { text: tr("Link this chat to {id}?", { id: c.client_id }) }),
-            el("button", { class: "btn sm", type: "button", disabled: S.busy ? true : null, "data-act": "tg-yes",
-              onclick: () => { S.tgConfirm = null; act("telegram_link", { chat: s.ref }, tr("Telegram chat linked.")); }, text: tr("Yes, link") }),
-            el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null,
-              onclick: () => { S.tgConfirm = null; renderDrawer(); }, text: tr("Cancel") }),
-          ])
+      !editable(c) ? null
         : el("div", { class: "actions" }, [
             el("button", { class: "btn sm", type: "button", disabled: S.busy ? true : null, "data-act": "tg-link",
-              onclick: () => { S.tgConfirm = s.ref; renderDrawer(); const y = $('#drawer [data-act="tg-yes"]'); if (y) y.focus(); }, text: tr("Same client — link") }),
+              onclick: () => tgLinkAsk(c, s), text: tr("Same client — link") }),
             el("button", { class: "btn sm subtle", type: "button", disabled: S.busy ? true : null, "data-act": "tg-reject",
               onclick: () => act("telegram_reject", { chat: s.ref }, tr("Marked as not this client.")), text: tr("Not this client") }),
           ]),

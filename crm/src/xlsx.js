@@ -21,10 +21,10 @@ Object.assign(RU, {
   "Download the month": "Скачать месяц",
   "{n} records will be downloaded": "Будет скачано записей: {n}",
   "Include phone numbers": "Включить номера телефонов",
-  "Leave the numbers out when the file is going to a brand, an agency or a meeting.":
-    "Снимите галочку, если файл уходит бренду, агентству или на встречу.",
-  "The file carries your name and today's date, and the download is logged.":
-    "В файле будут ваше имя и дата, а сама выгрузка записывается в журнал.",
+  "Tick it only when the file needs the numbers. Leave them out when it is going to a brand, an agency or a meeting.":
+    "Отмечайте, только если номера нужны в файле. Не включайте их, если файл уходит бренду, агентству или на встречу.",
+  "The file carries your name and today's date. The download is logged, and the administrator is told.":
+    "В файле ваше имя и сегодняшняя дата. Выгрузка записывается, администратор получает уведомление.",
   "Preparing the file…": "Готовим файл…",
   "Saved: {name}": "Сохранено: {name}",
   "Nothing to download: no record matches these filters.": "Скачивать нечего: под фильтры не подходит ни одна запись.",
