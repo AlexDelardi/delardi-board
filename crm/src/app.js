@@ -1027,6 +1027,9 @@ async function openCard(id, how) {
     S.cardError = e.message;
   }
   renderDrawer();
+  // the page comes back where it was left for another tool's page (openFromHash)
+  if (S.cardY && S.cardY.id === id && S.cardY.y > 0) window.scrollTo(0, S.cardY.y);
+  S.cardY = null;
 }
 // then: runs once the history has stepped back over the page (a view chosen while the page was open).
 function closeCard(fromHistory, then) {
@@ -1057,6 +1060,8 @@ function closeCard(fromHistory, then) {
 function cardBack() {
   askThen(() => {
     if (!S.cardId) return;
+    // opened from another tool's page: back to it (ui/back.js), over this page's own steps
+    if (kitBackHere()) { kitBackGo(LANG); return; }
     // the client before, when this one was opened from another's page: decided on the last "card" step, so an empty
     // form open on this page (card, card, edit) is stepped back over with it
     if (S.ov.indexOf("card") !== S.ov.lastIndexOf("card")) { popOverlay("card", null, true); return; }
@@ -1112,7 +1117,9 @@ function startEditNow(edit) {
   if (!S.edit && S.cardId) pushOverlay("edit");
   S.edit = edit; S.formError = null;
   if (edit.kind === "field") edit.orig = fieldKey(edit);      // what it opened with: a change from it is unsaved typing
-  if (EDIT_TAB[edit.kind] && S.cardTab !== EDIT_TAB[edit.kind]) S.cardTab = EDIT_TAB[edit.kind];
+  // a note opens where the person is, on the Overview or on History; every other form has one tab
+  const home = edit.kind === "note" && S.cardTab === "overview" ? "overview" : EDIT_TAB[edit.kind];
+  if (home && S.cardTab !== home) S.cardTab = home;
   renderDrawer();
   const first = $("#drawer .editor input:not([type=radio]), #drawer .editor textarea, #drawer .editor select, #drawer .editor input[type=radio]");
   if (first) first.focus();
@@ -1686,22 +1693,30 @@ function renderDrawer() {
   d.style.minHeight = d.offsetHeight + "px";        // no jump while it is redrawn
   d.innerHTML = "";
   const back = el("button", { class: "btn card-back", type: "button", id: "card-back", onclick: cardBack },
-    [el("span", { "aria-hidden": "true", text: "←" }), tr("Back")]);
+    [el("span", { "aria-hidden": "true", text: "←" }), kitBackHere() ? kitBackLabel(LANG) : tr("Back")]);
   const data = S.card, c = data && data.client;
   const q = data && data.queue;
+  // the head is one band: Back and the number with the actions, then the name and its chips beside the figures
+  const acts = data ? headActions(data) : null;
   const head = el("div", { class: "drawer-head" }, [
-    el("div", { class: "head-bar" }, [back, el("div", { class: "head-btns" }, [discreetBtn("btn subtle icon-btn in-card")])]),
-    el("div", { class: "head-main" }, [
+    el("div", { class: "head-bar" + (kitBackHere() ? " xt" : "") }, [back,
       el("div", { class: "eyebrow", text: eyebrowText(c) }),
-      el("h2", { id: "drawer-title", tabindex: "-1", text: c ? bestName(c) : (S.cardError ? tr("Could not open this record") : tr("Loading…")) }),
-      c ? el("div", { class: "chips" }, [
-        q && ["lead", "merged", "deleted"].includes(q.review_status) ? statusChip(q) : null,
-        c.abc_class ? chip({ glyph: "▪", tone: "" }, tr("Class {c}", { c: c.abc_class })) : null,
-        c.lifecycle_status ? chip({ glyph: "•", tone: "" }, tr(c.lifecycle_status)) : null,
-        c.related_party ? chip({ glyph: "◇", tone: "" }, tr("Related party"), "dashed") : null,
-        c.do_not_contact ? dncChip() : null,
-      ]) : null,
+      isPhone() ? null : acts,
+      el("div", { class: "head-btns" }, [discreetBtn("btn subtle icon-btn in-card")])]),
+    el("div", { class: "head-main" }, [
+      el("div", { class: "head-id" }, [
+        el("h2", { id: "drawer-title", tabindex: "-1", text: c ? bestName(c) : (S.cardError ? tr("Could not open this record") : tr("Loading…")) }),
+        c ? el("div", { class: "chips" }, [
+          q && ["lead", "merged", "deleted"].includes(q.review_status) ? statusChip(q) : null,
+          c.abc_class ? chip({ glyph: "▪", tone: "" }, tr("Class {c}", { c: c.abc_class })) : null,
+          c.lifecycle_status ? chip({ glyph: "•", tone: "" }, tr(c.lifecycle_status)) : null,
+          c.related_party ? chip({ glyph: "◇", tone: "" }, tr("Related party"), "dashed") : null,
+          c.do_not_contact ? dncChip() : null,
+        ]) : null,
+      ]),
+      data ? headFigures(data) : null,
     ]),
+    isPhone() ? acts : null,
   ]);
   const body = el("div", { class: "drawer-body" + (S.busy ? " busy" : ""), id: "card-panel", role: data ? "tabpanel" : null });
   let foot = null;
@@ -1710,9 +1725,7 @@ function renderDrawer() {
   else {
     const t = S.cardTab;
     if (t === "overview") {
-      body.append(sectionGlance(data), sectionContactLog(data), sectionPersonal(data));
-      const tgs = sectionTelegram(data); if (tgs) body.append(tgs);
-      body.append(sectionCommercial(c), sectionContact(c), sectionQuestionnaire(c));
+      body.append(...sectionOverview(data));        // overview.js
     } else if (t === "purchases") {
       body.append(sectionPurchasesFloor(data));
       const ms = sectionMissed(data); if (ms) body.append(ms);
@@ -1726,7 +1739,7 @@ function renderDrawer() {
       body.appendChild(e || el("section", { class: "drawer-section" }, [el("h3", { text: tr("Notes and history") }),
         el("p", { class: "muted", text: tr("No notes yet.") })]));
     }
-    foot = cardFoot(data);                          // Log contact and Add note
+    foot = cardFoot(data);                          // a phone's bar: Log contact and Add note
   }
   d.append(head);
   if (data) d.append(cardTabs(data));
@@ -1870,6 +1883,8 @@ function restoreSession() {
 }
 
 (async function boot() {
+  kitBackHere();   // ui/back.js: opened from another tool's page? Read before anything changes the address or the history
+  S.cameBack = kitBackReturned();   // Back from a page of another tool that a client's page opened (openFromHash)
   document.documentElement.lang = LANG;
   kitUnsaved(typingDirty);                          // ui/unsaved.js: the browser warns on close; every way out asks
   S.view = viewFromUrl();

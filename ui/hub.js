@@ -171,6 +171,8 @@ function kitHubHomePage(opts) {
 function kitHubHome(query) {
   if (kitHubLeaving) return;
   kitHubLeaving = true;
+  // the way back to another tool's page (ui/back.js) is kept for the page that returns here after the sign-in
+  if (typeof kitBackKeep === 'function') kitBackKeep();
   location.replace('../' + (query ? '?' + query : ''));
 }
 // Nothing of the tool stays readable or usable while the page is on its way to the home page.

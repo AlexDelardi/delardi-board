@@ -571,6 +571,7 @@ function restoreSession() {
 }
 
 (async function boot() {
+  kitBackHere();   // ui/back.js: opened from another tool's page? Read before anything changes the address or the history
   document.documentElement.lang = LANG;
   kitUnsaved(editorDirty);
   kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });

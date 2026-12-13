@@ -122,7 +122,9 @@ function kitUnsavedBack(opts) {
   // on: switched on; onGuard: the page is on the guard step, whose address is guardHref; held: a Back is being asked
   let on = true, onGuard = isGuard(history.state), guardHref = onGuard ? location.href : null, held = false;
   function guard() {
-    try { history.pushState({ kitUnsavedGuard: 1 }, '', location.href); } catch (e) { return false; }
+    // the way back to another tool's page (ui/back.js) is carried one step further, so the page's Back still finds it
+    const st = typeof kitBackState === 'function' ? kitBackState({ kitUnsavedGuard: 1 }, kitBackHere(), 1) : { kitUnsavedGuard: 1 };
+    try { history.pushState(st, '', location.href); } catch (e) { return false; }
     onGuard = true;
     guardHref = location.href;
     return true;

@@ -4414,6 +4414,56 @@ function sinkProxy() {
     await ctx.close();
   });
 
+  // ------------------------------------------- links from a piece's page to another tool's page (ui/back.js)
+  await run("cross-tool", async () => {
+    const CRM = ROOT + "crm/", REG = ROOT + "registry/";
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { touch: true });
+    // the other tools are a blank page under the same made-up address (the tab's sessionStorage is shared with it)
+    for (const u of [CRM, REG]) await page.route(u + "**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>other tool</title>" }));
+    const markNow = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("delardi_back") || "null"));
+    const sp = pieceOf("sold");
+    const reopened = () => page.waitForFunction((i) => typeof S !== "undefined" && S.pc && S.pc.id === i && S.pc.d && document.querySelector("#piece-page #pc-title"), sp.piece_id);
+    await openId(page, sp.piece_id);
+    await page.waitForSelector("#pc-buyer-list a.b-client");
+    let len = await page.evaluate(() => history.length);
+    const clientHref = await page.$eval("#pc-buyer-list a.b-client", (a) => a.href);
+    await page.click("#pc-buyer-list a.b-client"); await page.waitForURL(clientHref);
+    let mark = await markNow();
+    check("cross-tool: a buyer's link opens the CRM in the same tab and writes the mark (a piece)", clientHref.startsWith(CRM + "#") && !!mark && mark.from === "inventory" && mark.thing === "piece" && mark.to === clientHref && mark.len === len + 1, JSON.stringify(mark));
+    await page.goBack(); await reopened();
+    check("cross-tool: Back from the CRM shows the piece again", await page.evaluate((i) => location.hash === "#/piece/" + i, sp.piece_id));
+    // the same link again: the step ahead is replaced, the history is no longer, and the mark still fits what the other page will see
+    await page.click("#pc-buyer-list a.b-client"); await page.waitForURL(clientHref);
+    mark = await markNow();
+    const there = await page.evaluate(() => [history.length, document.referrer]);
+    check("cross-tool: the same link a second time: the mark fits the page it opens (history no longer than it says, the page left named)", !!mark && mark.to === clientHref && there[0] === len + 1 && there[0] <= mark.len
+      && mark.ref.endsWith("#/piece/" + sp.piece_id) && (!there[1] || there[1] === mark.ref.split("#")[0]), JSON.stringify([mark, there]));
+    await page.goBack(); await reopened();
+    len = await page.evaluate(() => history.length);
+    const tkHref = await page.$eval("#pc-history li a.ev-ticket", (a) => a.href);
+    await page.click("#pc-history li a.ev-ticket"); await page.waitForURL(tkHref);
+    mark = await markNow();
+    check("cross-tool: a ticket's link opens the Registry and writes the mark", tkHref.startsWith(REG + "#/ticket/") && !!mark && mark.thing === "piece" && mark.to === tkHref && mark.len === len + 1, JSON.stringify(mark));
+    await page.goBack(); await reopened();
+    // the piece's own Back is as before: nothing links to a piece from another tool
+    check("cross-tool: the piece's own Back is the normal one", norm(await page.textContent("#piece-back")) === "←Back" || norm(await page.textContent("#piece-back")) === "← Back", await page.textContent("#piece-back"));
+    // Editor mode with something typed: the question first; Stay keeps the piece and writes no mark
+    await page.evaluate(() => sessionStorage.removeItem("delardi_back"));
+    await page.click("#pc-editor-switch"); await page.waitForSelector("#pe-size");
+    await page.fill("#pe-size", "Zz 9"); await page.waitForTimeout(50);
+    await page.waitForSelector("#pc-history li a.ev-ticket");
+    await page.click("#pc-history li a.ev-ticket");
+    const q = await cfInfo(page);
+    check("cross-tool: typing in Editor mode: the link asks the kit's question", q.title === "Leave without saving?", JSON.stringify(q));
+    await no(page);
+    check("cross-tool: Stay keeps the piece and the typing, with no mark", (await page.inputValue("#pe-size")) === "Zz 9" && (await markNow()) === null && await page.evaluate((i) => location.hash === "#/piece/" + i, sp.piece_id));
+    await page.click("#pc-history li a.ev-ticket"); await cfInfo(page); await yes(page);
+    await page.waitForURL(tkHref);
+    check("cross-tool: Leave follows the link with the mark", ((await markNow()) || {}).to === tkHref);
+    check("cross-tool: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await browser.close();
   if (leaks.length) console.log("network: the local proxy refused " + leaks.length + " connection(s) (speculative preconnects): " + [...new Set(leaks)].join(", "));
   check("network: every call to the API host was answered by the mock, none went to the network", unrouted.length === 0, unrouted.slice(0, 5).join(" | ") + " (" + unrouted.length + ")");

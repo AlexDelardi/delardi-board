@@ -88,17 +88,13 @@ function renderSheet(data) {
 function eyebrowText(c) {
   return S.cardId + (c ? " · " + (c.record_type === "prospect" ? tr("Prospect") : tr("Client")) : "");
 }
+// A phone's bar at the bottom: Log contact and Add note. From 721 px the same two buttons are in the page's head
+// (overview.js, headActions), and there is no bar.
 function cardFoot(data) {
   const c = data.client;
-  if (S.edit) return null;                          // one action at a time: an open form hides the foot
-  const canNote = editable(c) || (canEdit() && c.record_state !== "merged");
-  if (!canNote) return null;
-  return el("div", { class: "drawer-foot" }, [
-    editable(c) ? el("button", { class: "btn log-contact", type: "button", disabled: S.busy ? true : null, onclick: logContactFromFoot }, [
-      el("span", { "aria-hidden": "true", text: "+" }), tr("Log contact")]) : null,
-    el("button", { class: "btn primary add-note", type: "button", disabled: S.busy ? true : null, onclick: addNoteFromFoot }, [
-      el("span", { "aria-hidden": "true", text: "+" }), tr("Add note")]),
-  ]);
+  if (S.edit || !isPhone()) return null;            // one action at a time: an open form hides the foot
+  const btns = noteButtons(c).filter(Boolean);
+  return btns.length ? el("div", { class: "drawer-foot" }, btns) : null;
 }
 
 // iPhone keyboards cover a fixed panel rather than resizing the page, so the

@@ -8,9 +8,9 @@
      phone the CRM's own ☰ menu (Filters, or a swipe in from the edge) holds
      the views, the filters and the settings; the counts fold away until
      asked for.
-   - The client card opens on an "at a glance" overview on touch screens,
-     with Overview · Purchases · Clean-up · History tabs and "Add note"
-     pinned at the bottom. Amounts can be hidden with one tap.
+   - The client card opens on its Overview (overview.js, 13 Dec 2026), with
+     Overview · Purchases · Details · History tabs; on a phone "Log contact"
+     and "Add note" are pinned at the bottom. Amounts can be hidden with one tap.
    - Finding a client: search first, shortcuts (birthdays this week, cannot
      lose, shared list, do-not-contact left out) and the clients recently
      opened on this device (kept as references only; names are fetched).
@@ -108,9 +108,15 @@ Object.assign(S, {
 // Each overlay (card, edit form, menu) pushes one history step. Closing it
 // from the page steps back; the back button steps back and the page follows.
 const baseUrl = () => location.pathname + location.search;
+// The way back to another tool's page (ui/back.js) lives in the history entry the page was opened on. The client's page
+// opened from that address is a step of its own (openFromHash), and so is a form over it: the way back is carried into
+// those steps, one step longer each. A client opened from the list or from another client's page carries none, so its
+// Back is the normal one.
 function pushOverlay(name, url) {
   S.ov.push(name); S.popping = false;
-  try { history.pushState({ crm: name, depth: S.ov.length }, "", url || location.href); } catch (e) { /* ignore */ }
+  const from = name === "card" ? S.cardFrom : kitBackHere();
+  if (name === "card") S.cardFrom = null;
+  try { history.pushState(kitBackState({ crm: name, depth: S.ov.length }, from, 1), "", url || location.href); } catch (e) { /* ignore */ }
   noteHere();
 }
 // Close `name` and everything opened after it. `then` runs once the history
@@ -173,8 +179,15 @@ document.addEventListener("click", (e) => {
 function openFromHash() {
   const m = /^#((?:DLD|PRS)-\d{3,4})$/.exec(location.hash);
   if (!m || S.locked || m[1] === S.cardId) return;
-  try { history.replaceState(null, "", baseUrl()); } catch (e) { /* ignore */ }
+  // opened from another tool's page (a ticket, a piece, a model, a task): the client's page carries the way back
+  const from = kitBackHere();
+  // Back from a page of another tool that this client's page opened: the same tab, at the same place
+  const r = S.cameBack; S.cameBack = null;
+  if (r && r.id === m[1] && CARD_TABS.some((x) => x[0] === r.tab)) { S.cardTab = r.tab; S.cardY = { id: r.id, y: Number(r.y) || 0 }; }
+  try { history.replaceState(kitBackState(null, from, 0), "", baseUrl()); } catch (e) { /* ignore */ }
+  S.cardFrom = from;
   openCard(m[1], "push");
+  S.cardFrom = null;
 }
 
 /* ---------------------------------------------------------- unsaved typing */
@@ -556,10 +569,13 @@ function cardTabs(data) {
   }));
 }
 function addNoteFromFoot() {
-  if (S.cardTab !== "history") S.cardTab = "history";     // not remembered: only a tab the person picks is
+  // on the Overview the note opens in "Notes and contacts"; from any other tab, on History (not remembered: only a tab
+  // the person picks is)
+  if (S.cardTab !== "overview" && S.cardTab !== "history") S.cardTab = "history";
   startEdit({ kind: "note", note: "" });
-  cardToTabs();
-  const t = $("#note-text"); if (t) t.focus({ preventScroll: true });
+  if (S.cardTab === "history") cardToTabs();
+  const t = $("#note-text");
+  if (t) { if (S.cardTab === "overview" && t.scrollIntoView) t.closest("form").scrollIntoView({ block: "nearest" }); t.focus({ preventScroll: true }); }
 }
 // Another tab: the page goes back up to its tabs, if it was scrolled past them.
 function cardToTabs() {
@@ -571,6 +587,7 @@ function cardToTabs() {
 }
 
 /* ------------------------------------------------------------- at a glance */
+// (the Overview itself is in overview.js)
 function nextBirthday(iso) {
   if (!iso) return null;
   const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number);
@@ -582,71 +599,6 @@ function nextBirthday(iso) {
   if (t < today) t = at(++yr);
   return Math.round((t - today) / 86400000);
 }
-function birthdayLine(c) {
-  const conf = c.dob_confirmed;
-  const val = conf || c.dob_colibri || c.dob_marketing;
-  if (!val) return el("span", { class: "muted", text: tr("not on file") });
-  const d = new Date(String(val).slice(0, 10) + "T00:00:00Z");
-  const day = d.toLocaleDateString(LOC(), { day: "numeric", month: "long", timeZone: "UTC" });
-  const n = nextBirthday(val);
-  const when = n === 0 ? tr("today") : n === 1 ? tr("tomorrow") : n !== null && n <= 60 ? tr("in {n} days", { n }) : "";
-  return el("span", {}, [day, when ? el("b", { class: "soon", text: " · " + when }) : null,
-    conf ? null : el("span", { class: "muted", text: " · " + tr("not confirmed") })]);
-}
-function fact(label, value, sub) {
-  return el("div", { class: "fact" }, [el("dt", { text: label }), el("dd", {}, [
-    typeof value === "string" ? el("span", { text: blank(value) ? "—" : value }) : value,
-    sub ? el("span", { class: "fsub", text: sub }) : null])]);
-}
-function sectionGlance(data) {
-  const c = data.client, lines = data.transactions || [];
-  const kids = [];
-  if (c.do_not_contact) {
-    kids.push(el("div", { class: "banner critical dnc-banner", role: "note" }, [
-      el("b", { text: tr("Do not contact") }), c.contact_note ? el("span", { text: " — " + c.contact_note }) : null]));
-  }
-  const facts = [phoneFact(data)];
-  const owner = blank(c.client_owner) ? "—" : who(c.client_owner) + (ownerHasLeft(c.client_owner, c.owner_active) ? " (" + tr("has left") + ")" : "");
-  facts.push(fact(tr("Owner"), owner));
-  facts.push(fact(tr("Birthday"), birthdayLine(c)));
-  facts.push(contactGlanceFact(data));
-  const tgNote = tgGlanceNote(data);
-  if (tgNote) {
-    kids.push(tgNote);
-  } else if (c.added_by_hand && !lines.length) {
-    // v12: not a questionnaire — somebody at the counter put this person on file.
-    kids.push(el("p", { class: "muted glance-note",
-      text: tr("Added by the team: a prospect until Colibri brings a purchase.") + (c.how_met ? " " + tr("How we met") + ": " + tr(c.how_met) + "." : "") }));
-  } else if (c.record_type === "prospect" || !lines.length) {
-    kids.push(el("p", { class: "muted glance-note", text: tr("A prospect: filled in the questionnaire, no purchase in Colibri yet.") }));
-  } else {
-    const lastDate = lines[0].sold_at;
-    const same = lines.filter((l) => l.sold_at === lastDate && Number(l.qty) >= 0);
-    const top = same.slice().sort((a, b) => Number(b.net_uzs || 0) - Number(a.net_uzs || 0))[0] || lines[0];
-    const what = [brandLabel(top.brand || "Unassigned"), catLabel(top.category || "Unassigned")].join(" · ") +
-      (same.length > 1 ? " · " + tr("+{n} more", { n: same.length - 1 }) : "");
-    facts.push(fact(tr("Last visit"), fmtDate(lastDate), what));
-    facts.push(fact(tr("Lifetime spend"), fmtUZS(c.lifetime_spend_uzs) + (S.discreet ? "" : " UZS"),
-      pl(Number(c.purchase_occasions || 0), "visit") + (c.rfm_segment ? " · " + trv(c.rfm_segment) : "")));
-    const brands = Object.entries((data.rollup && data.rollup.by_brand) || {})
-      .filter(([b]) => b !== "Unassigned").sort((a, b) => b[1].net - a[1].net);
-    if (brands.length) {
-      facts.push(el("div", { class: "fact wide" }, [el("dt", { text: tr("Brands bought") }), el("dd", { class: "bchips" },
-        brands.slice(0, 6).map(([b, v]) => el("span", { class: "bchip" }, [b, el("span", { class: "n", text: " ×" + v.lines })])))]));
-    }
-  }
-  if (!blank(c.brand_preference_raw)) facts.push(fact(tr("Brand preference"), c.brand_preference_raw));
-  facts.push(...tgGlanceFacts(data), ...personalGlanceFacts(data));
-  kids.push(el("dl", { class: "glance-facts" }, facts));
-  const notes = (data.events || []).filter((e) => e.action === "note" && !blank(e.note)).slice(0, 2);
-  kids.push(el("div", { class: "glance-notes" }, [
-    el("h4", { text: tr("Latest notes") }),
-    notes.length ? el("ul", {}, notes.map((n) => el("li", {}, [
-      el("span", { class: "nt", text: n.note }),
-      el("span", { class: "when", text: who(n.actor) + " · " + fmtDate(n.at) })]))) : el("p", { class: "muted", text: tr("No notes yet.") }),
-  ]));
-  return el("section", { class: "drawer-section glance", "aria-label": tr("At a glance") }, kids);
-}
 
 /* --------------------------------------------------------------- purchases */
 // v15 (25 Oct 2026): a purchase line whose article is in the Delardi Catalogue
@@ -655,11 +607,17 @@ function sectionGlance(data) {
 // database (crm_transactions.cat_model_id / cat_variant_id); the catalogue opens only for a person who is signed
 // in on the home page and has the catalogue right, so the link opens nothing it should not.
 Object.assign(RU, { "Open in the catalogue": "Открыть в каталоге", "Catalogue": "Каталог" });
+// A link from the client's page to another tool's page (the model in the Catalogue, the ticket in the Cash Registry):
+// the page it opens offers "Back to client" (ui/back.js), and Back opens this client's page on the same tab, at the
+// same place (openFromHash reads what keep() put aside). Typing that is not saved asks first; on Leave it no longer counts.
+const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "client", lang: () => LANG,
+  before: () => { forgetTyping(true, true); return true; },
+  keep: () => (S.cardId ? { id: S.cardId, tab: S.cardTab, y: Math.round(window.scrollY) } : null) });
 function catalogueLink(l) {
   if (!l.cat_model_id) return null;
   const href = "../catalogue/#/model/" + encodeURIComponent(l.cat_model_id) + (l.cat_variant_id ? "?v=" + encodeURIComponent(l.cat_variant_id) : "");
-  return el("a", { class: "cat-link", href, title: tr("Open in the catalogue"),
-    "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id), text: tr("Catalogue") });
+  return xtLink(el("a", { class: "cat-link", href, title: tr("Open in the catalogue"),
+    "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id), text: tr("Catalogue") }));
 }
 // Wave 3.4 (12 Dec 2026): a line sold through the Cash Registry (ticket_line_id; the server gives its ticket_id) has a
 // button that opens the ticket there, for a person who may use the Registry (the tools map of the shared sign-in, as
@@ -672,7 +630,7 @@ function ticketLink(l) {
   const href = kitToolHref("registry", "#/ticket/" + encodeURIComponent(l.ticket_id));
   if (!href) return null;
   const label = blank(l.ticket_no) ? tr("Open the ticket in the Cash Registry") : tr("Open ticket {n} in the Cash Registry", { n: l.ticket_no });
-  return el("a", { class: "ticket-link", href, title: label, "aria-label": label, text: tr("Ticket") });
+  return xtLink(el("a", { class: "ticket-link", href, title: label, "aria-label": label, text: tr("Ticket") }));
 }
 function sectionPurchasesFloor(data) {
   const lines = data.transactions || [];

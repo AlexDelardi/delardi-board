@@ -24,6 +24,7 @@ just before the `/* ---- init */` marker in `app.js`:
 | `mobile.js` | the forms that open as panels from the bottom on a phone, the card's foot (Log contact, Add note), the tables that fold into cards, the idle lock and the "no connection" banner (walking the list from the card and "Mark checked" were removed on 12 Dec 2026) |
 | `telegram.js` | chats, leads and missed requests |
 | `personal.js` | phone numbers, the contact log and personal data |
+| `overview.js` | the client's page as recomposed on 13 Dec 2026: the head (figures and actions), the Overview in columns, the row of add buttons, "Full record" |
 | `listx.js` | sorting and the column checklists |
 | `addclient.js` | adding a client by hand (v12, 12 Oct 2026) |
 | `xlsx.js` | the workbook writer: a stored zip and the sheet XML, written by hand so the page still loads nothing from anywhere (v13) |
@@ -39,6 +40,19 @@ the sticky offsets are measured by `syncSticky()` into `--top-h` / `--bar-h`
   bar, on every size; the element is still `#drawer`. Back returns to the list with its filters and scroll, or to the
   client or tool before; refresh and sent links open the same client. The links from the Registry, Inventory, the
   Catalogue and Tasks are unchanged. Tabs: Overview, Purchases, Details (key `cleanup`), History.
+- **The head and the Overview (13 Dec 2026, `overview.js`).** The page of 12 Dec was the old sheet at full width, one long
+  column (4.2 screens at 1280 x 800 for a record with everything filled in). Now the head is one band: Back and the number,
+  the name and its chips, four figures in the display face (lifetime spend, visits and segment, last visit, birthday; for a
+  prospect: on file since, last contact, birthday) and the actions (Call, Telegram, WhatsApp for the first number; Log
+  contact, Add note). From 721 px there is no bar at the bottom; a phone keeps it. The Overview is three columns from
+  1100 px (Client with Telegram in brief · Purchases: brands ranked and sized by net amount with a bar each (by number
+  of lines while the eye hides amounts), the latest five lines · Notes and contacts as one line of time) with Personal
+  data as a band under them; two columns from 721 px (Client and Personal data · Purchases and the notes); one on a
+  phone. A client marked do-not-contact has no Call / Telegram / WhatsApp on the page (`mayReachOut` in `overview.js`).
+  Personal groups that are empty are one row of "+" buttons, never a section each. The commercial figures, the contact
+  preferences, the questionnaire and the Telegram summary in full are behind "Full record" (a button beside the Client
+  block's heading), closed until asked for. A note typed from the Overview opens there; from another tab, on History. The same
+  record is now about 1.3 screens.
 - **Brand at read time.** A purchase line matched to the Catalogue shows and counts the Catalogue's brand everywhere
   (lines, brand totals, chips, the "bought brand X" filter, the queue, Insights); the stored Colibri label stays in the
   database and shows as the line's tooltip when it differs. `crm-api` reads the lines from the view `crm_lines`.
@@ -74,8 +88,8 @@ no edit right, a sales rep who edits but cannot download, the Russian page and
 the phone layout, including tap targets and sideways scroll. The downloaded
 workbook is opened back up with Python's own zipfile and, where it is installed,
 with openpyxl — a file that only opens in the thing that wrote it is not a file.
-500 checks as of 12 December 2026 (122 on 16 October), also covering the client's
-page and Back, unsaved typing, the brand at read time and the ticket button, the
+588 checks as of 13 December 2026 (500 on 12 December, 122 on 16 October), also covering the client's
+page and Back, its head and Overview at 1440, 1280, 1024, 768 and 390 px (the mock's richest record, `DLD-0901`, and its barest, `DLD-0902`), unsaved typing, the brand at read time and the ticket button, the
 delete rule, the kit's confirms in English and Russian, and the offline offsets.
 The suite the earlier phases had was lost with its workspace in October 2026; this
 one replaces it.
