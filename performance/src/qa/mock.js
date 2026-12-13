@@ -10,7 +10,7 @@ const PASSCODES = { demo: { name: "Demo Director", perf: true, edit: true }, bos
   ann: { name: "Zz Person Ann", my: true, person: "20000000-0000-4000-8000-00000000000a" }, bee: { name: "Zz Person Bee", my: true, person: "20000000-0000-4000-8000-00000000000b" },
   plain: { name: "Zz Plain", my: true } };
 const delay = {};
-let sessions, calls, failNext, inputs, marks, expired, people, mgrCards, mgrNextId;
+let sessions, calls, failNext, inputs, marks, expired, people, mgrCards, mgrNextId, rules;
 // The people who can be given a target (perf_sellers): person, sales-rep name, and the name the tickets carry.
 const PEOPLE = [{ person_id: "20000000-0000-4000-8000-00000000000a", name: "Zz Person Ann", label: "Zz Ann", seller: "Zz Ann" },
   { person_id: "20000000-0000-4000-8000-00000000000b", name: "Zz Person Bee", label: "Zz Bee", seller: "Zz Bee" },
@@ -43,8 +43,34 @@ const AUTO = { "Zz Ann": { two_piece: 0, focus: 0, recaptured: 0, newc: 1 }, "Zz
 const blankInputs = () => ({ plan_uzs: null, plan_tickets: null, plan_large_tickets: null, plan_large_uzs: null, visits: null, visits_appointment: null, fx: null, note: null,
   updated_by: null, updated_at: null, sellers: [] });
 
+// "Whose sale it is" (perf_rules): the rules that leave a sale out of retail or give it to another person. The tickets of the
+// scenario take their basis and seller from them, as perf_tickets does: a hand correction first, a client rule before a
+// note rule, then the oldest rule.
+const CLIENT_NAMES = { "DLD-9101": "Zztest One", "DLD-9102": "Zztest Two", "DLD-9103": "Zztest Founder", "DLD-9104": "Zztest Four" };
+const hasWords = (t, r) => !!t.note && t.note.toLowerCase().includes(r.pattern.toLowerCase());
+function basisRuleOf(t, k) {
+  const client = k && k.client_id ? k.client_id : t.client_id;
+  return rules.basis.filter((r) => (r.kind === "client" ? r.pattern === client : hasWords(t, r))).sort((a, b) => (a.kind === b.kind ? a.id - b.id : a.kind === "client" ? -1 : 1))[0] || null;
+}
+const sellerRuleOf = (t) => rules.seller.filter((r) => hasWords(t, r)).sort((a, b) => a.id - b.id)[0] || null;
+function rulesDoc(s) {
+  const nb = {}, ns = {};
+  TICKETS.forEach((t) => { const k = marks[t.ticket_id] || {};
+    if (!k.basis) { const r = basisRuleOf(t, k); if (r) nb[r.id] = (nb[r.id] || 0) + 1; }
+    if (!k.seller) { const r = sellerRuleOf(t); if (r) ns[r.id] = (ns[r.id] || 0) + 1; } });
+  return { since: "2030-10-17", can_edit: s.perf && s.edit, people: people.map((p) => Object.assign({}, p)), marks: Object.keys(marks).length, marks_recent: Object.keys(marks).length,
+    basis: rules.basis.slice().sort((a, b) => (a.kind === b.kind ? a.id - b.id : a.kind === "client" ? -1 : 1)).map((r) => ({ id: r.id, kind: r.kind, pattern: r.pattern, basis: r.basis, note: r.note,
+      client_name: r.kind === "client" ? CLIENT_NAMES[r.pattern] || null : null, added_by: r.added_by, added_at: r.added_at, tickets: nb[r.id] || 0 })),
+    seller: rules.seller.map((r) => { const p = people.find((x) => x.seller === r.seller);
+      return { id: r.id, pattern: r.pattern, seller: r.seller, seller_name: p ? p.label : r.seller, on_list: !!p, added_by: r.added_by, added_at: r.added_at, tickets: ns[r.id] || 0 }; }) };
+}
 function reset() {
   sessions = new Map(); calls = []; failNext = null; marks = {}; expired = false; mgrStores = [{ store_id: 1, name: "Zz Boutique" }];
+  rules = { nextId: 10,
+    basis: [{ id: 1, kind: "client", pattern: "DLD-9103", basis: "founder", note: null, added_by: null, added_at: null },
+      { id: 2, kind: "note", pattern: "zzstaff", basis: "staff", note: "Zz staff price", added_by: "Demo Director", added_at: "2031-09-14T06:00:00Z" }],
+    seller: [{ id: 1, pattern: "zzsold bee", seller: "Zz Bee", added_by: null, added_at: null },
+      { id: 2, pattern: "zzsold old", seller: "Zz Old Hand", added_by: null, added_at: null }] };
   for (const k of Object.keys(delay)) delete delay[k];
   inputs = { "2031-10": Object.assign(blankInputs(), { plan_uzs: 200000000, plan_tickets: 5, plan_large_tickets: 1, plan_large_uzs: 100000000, visits: 16, visits_appointment: 4,
     note: "first plan", updated_by: "Demo Director", updated_at: "2031-11-01T06:00:00Z",
@@ -182,9 +208,9 @@ function monthIn(v) {
 function monthDoc(ym) {
   const inp = inputs[ym] || blankInputs(), fx = inp.fx || 12000, isOct = ym === "2031-10";
   const tickets = isOct ? TICKETS.map((t) => {
-    const k = marks[t.ticket_id];
-    const basis = k && k.basis ? k.basis : t.basis;
-    return Object.assign({}, t, { own_seller: undefined, basis, basis_by: k && k.basis ? "mark" : "rule", seller: k && k.seller ? k.seller : t.seller,
+    const k = marks[t.ticket_id], br = basisRuleOf(t, k), sr = sellerRuleOf(t);
+    const basis = k && k.basis ? k.basis : br ? br.basis : "retail";
+    return Object.assign({}, t, { own_seller: undefined, basis, basis_by: k && k.basis ? "mark" : "rule", seller: k && k.seller ? k.seller : sr ? sr.seller : t.own_seller,
       client_id: k && k.client_id ? k.client_id : t.client_id, lifecycle: basis === "retail" ? (t.lifecycle || (t.net > 0 ? "no_record" : null)) : null,
       marked: !!k, mark: k ? { basis: k.basis || null, seller: k.seller || null, client_id: k.client_id || null, note: k.note || null } : null });
   }) : [];
@@ -281,6 +307,7 @@ function brandsDoc(body) {
     brands, arrival_years: [{ year: 2030, units: 3, rrp_usd: 30000, sold_units: 3, left_units: 0 }, { year: 2031, units: 18, rrp_usd: 168000, sold_units: 4, left_units: 14 }],
     arrival_months: Array.from({ length: 12 }, (_, i) => { const m = y + "-" + String(i + 1).padStart(2, "0"), hit = m === "2031-10" ? [18, 168000, 4, 14] : m === "2030-05" ? [3, 30000, 3, 0] : [0, 0, 0, 0];
       return { month: m + "-01", units: hit[0], rrp_usd: hit[1], sold_units: hit[2], left_units: hit[3] }; }),
+    arrival_cover: { source: "register", first_month: "2030-03-01", undated_units: 7, undated_sold_units: 4, undated_left_units: 3 },
     on_hand_by_arrival: { unknown: 3, years: [{ year: 2030, units: 4 }, { year: 2031, units: 14 }] } };
 }
 const count = (v, f, max) => {
@@ -401,9 +428,47 @@ function handle(body) {
       if (!t) fail(409, "No ticket with that reference.");
       if (m.basis && !["retail", "founder", "trade", "staff", "cost_transfer", "other"].includes(m.basis)) fail(409, "That is not a basis.");
       if (m.client_id && !/^DLD-91\d\d$/i.test(m.client_id)) fail(409, "No client with that reference.");
+      // the seller is a known name: a person of the list, a name a ticket carries, or the one already on this correction
+      if (m.seller && !people.some((p) => p.seller === m.seller) && !TICKETS.some((x) => x.own_seller === m.seller) && !(marks[t.ticket_id] && marks[t.ticket_id].seller === m.seller)) fail(409, "Choose the seller from the list.");
       if (!m.basis && !m.seller && !m.client_id) delete marks[t.ticket_id];
       else marks[t.ticket_id] = { basis: m.basis || null, seller: m.seller || null, client_id: m.client_id ? m.client_id.toUpperCase() : null, note: m.note || null };
       return [200, monthDoc(ym)];
+    }
+    // "Whose sale it is": read with See Performance; adding and removing need the edit right (perf_rule_add, perf_rule_remove)
+    if (action === "rules") return [200, rulesDoc(s)];
+    if (action === "rule_add") {
+      needEdit(s);
+      const r = body.rule;
+      if (!r || typeof r !== "object" || Array.isArray(r) || !["client", "note", "seller"].includes(r.kind)) fail(400, "Choose what kind of rule it is.");
+      let pattern = String(r.pattern || "").trim();
+      if (r.kind === "client") {
+        pattern = pattern.toUpperCase();
+        if (!pattern) fail(409, "Type the client's reference.");
+        if (!CLIENT_NAMES[pattern]) fail(409, "No client with that reference.");
+      } else {
+        if (pattern.length < 3) fail(409, "The words must be at least 3 characters long.");
+        if (/[%_\\]/.test(pattern)) fail(409, "The words cannot contain %, _ or \\.");
+      }
+      if (r.kind === "seller") {
+        if (!/^[0-9a-f-]{36}$/i.test(String(r.person_id || ""))) fail(400, "That is not a valid person reference.");
+        const p = people.find((x) => x.person_id === String(r.person_id).toLowerCase());
+        if (!p) fail(409, "Choose the person from the list.");
+        if (rules.seller.some((x) => x.pattern.toLowerCase() === pattern.toLowerCase())) fail(409, "There is already a rule for that.");
+        rules.seller.push({ id: rules.nextId++, pattern, seller: p.seller, added_by: s.name, added_at: "2031-10-17T06:00:00Z" });
+      } else {
+        if (!["founder", "trade", "staff", "cost_transfer", "other"].includes(r.basis)) fail(409, "Choose why the sale is left out of retail.");
+        if (rules.basis.some((x) => x.kind === r.kind && x.pattern.toLowerCase() === pattern.toLowerCase())) fail(409, "There is already a rule for that.");
+        rules.basis.push({ id: rules.nextId++, kind: r.kind, pattern, basis: r.basis, note: (r.note || "").trim() || null, added_by: s.name, added_at: "2031-10-17T06:00:00Z" });
+      }
+      return [200, rulesDoc(s)];
+    }
+    if (action === "rule_remove") {
+      needEdit(s);
+      if (!["basis", "seller"].includes(body.list)) fail(400, "Choose what kind of rule it is.");
+      if (typeof body.id !== "number") fail(400, "That is not a valid rule reference.");
+      if (!rules[body.list].some((x) => x.id === body.id)) fail(409, "That rule was not found. Open the list again.");
+      rules[body.list] = rules[body.list].filter((x) => x.id !== body.id);
+      return [200, rulesDoc(s)];
     }
     fail(400, `Unknown action: ${action}`);
   } catch (e) {
@@ -413,7 +478,7 @@ function handle(body) {
 }
 reset();
 module.exports = { handle, signIn, reset, delay, get calls() { return calls; }, get failNext() { return failNext; }, set failNext(v) { failNext = v; },
-  get inputs() { return inputs; }, get marks() { return marks; }, expire() { expired = true; }, seedLegacy, PEOPLE,
+  get inputs() { return inputs; }, get marks() { return marks; }, get rules() { return rules; }, expire() { expired = true; }, seedLegacy, PEOPLE,
   // a person leaves the list of salespeople (switched off in Access, or their rep entry closed)
   dropPerson(id) { people = people.filter((p) => p.person_id !== id); },
   // the edit right taken away from everyone signed in, while a page is open

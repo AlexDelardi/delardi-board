@@ -23,7 +23,7 @@ t = t.replace('/*__KIT_CSS__*/', (KIT / 'kit.css').read_text(encoding='utf-8'))
 # the tool list (ui/registry.json) goes in as ui/registry.js, after hub.js
 sys.path.insert(0, str(KIT))
 from inline_registry import registry_js
-MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/season.js', 'charts.js', 'month.js', 'year.js', 'brands.js', 'incentive.js', 'inputs.js', 'my.js', 'managers.js']
+MODULES = ['../../ui/hub.js', '../../ui/registry.js', '../../ui/dialog.js', '../../ui/confirm.js', '../../ui/undo.js', '../../ui/unsaved.js', '../../ui/back.js', '../../ui/shell.js', '../../ui/season.js', 'charts.js', 'month.js', 'year.js', 'brands.js', 'incentive.js', 'inputs.js', 'my.js', 'managers.js', 'rules.js']
 parts = []
 for m in MODULES:
     if m == '../../ui/registry.js':

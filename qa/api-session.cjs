@@ -428,6 +428,58 @@ function sessionChecks(s, js) {
         [st, d] = await w.post({ token: TOKEN, action: "delete_manager_card", card_id: bad });
         check(n + "delete_manager_card refuses the reference " + JSON.stringify(bad) + " with 400 and deletes nothing", st === 400 && dbCalls(w).length === 0, [st, d]);
       }
+
+      // ---- "Whose sale it is" (wave 4.1): the rules are read with See Performance and changed only with Edit Performance
+      const RULE = { kind: "note", pattern: "  zzwords  ", basis: " staff ", note: " Zz why ", person_id: PID, zz_extra: 1 };
+      const SRULE = { kind: "seller", pattern: "zzsold bee", person_id: PID.toUpperCase(), basis: "founder", note: "Zz", seller: "Zz Typed" };
+      const ruleActions = [[{ action: "rules" }, "rpc/perf_rules", false], [{ action: "rule_add", rule: RULE }, "rpc/perf_rule_add", true], [{ action: "rule_remove", list: "basis", id: 7 }, "rpc/perf_rule_remove", true]];
+      for (const [body, fn, needsEdit] of ruleActions) {
+        for (const [user, why] of [[MY_ONLY, "has My performance alone"], [{ can_view_performance: false, can_edit_performance: true }, "has the edit right stored without view"], [{ can_view_performance: false, can_edit_performance: false }, "has no right at all"]]) {
+          w = world(js); w.user = user;
+          [st, d] = await w.post(Object.assign({ token: TOKEN }, body));
+          check(n + body.action + " is refused with the no-access sentence for a person who " + why + ", and no database function runs", st === 403 && d.error === "This account does not have access to Performance." && dbCalls(w).length === 0, [st, d, dbCalls(w)]);
+        }
+        w = world(js); w.user = { can_edit_performance: false };
+        [st, d] = await w.post(Object.assign({ token: TOKEN }, body));
+        if (needsEdit) check(n + body.action + " without the edit right: 403 with the sentence, and no database function runs", st === 403 && d.error === "This account cannot edit Performance." && dbCalls(w).length === 0, [st, d, dbCalls(w)]);
+        else check(n + body.action + " with See Performance alone: answered", st === 200 && dbCalls(w).join() === fn, [st, d, dbCalls(w)]);
+        w = world(js);
+        [st, d] = await w.post(Object.assign({ token: TOKEN, p_actor: "Zz Other", actor: "Zz Other" }, body));
+        pj = sent(w, fn);
+        check(n + body.action + " with the right reaches " + fn + " as the signed-in person", st === 200 && pj && pj.p_actor === "Zz Person" && dbCalls(w).join() === fn, [st, d, dbCalls(w)]);
+        w = world(js); w.errors = { [fn]: { code: "P0001", message: "This account cannot edit Performance." } };
+        [st, d] = await w.post(Object.assign({ token: TOKEN }, body));
+        check(n + body.action + " refused by the database for the edit right: 403 with the same sentence", st === 403 && d.error === "This account cannot edit Performance.", [st, d]);
+        w = world(js); w.errors = { [fn]: { code: "P0001", message: "There is already a rule for that." } };
+        [st, d] = await w.post(Object.assign({ token: TOKEN }, body));
+        check(n + body.action + ": another database refusal stays 409 with its sentence", st === 409 && d.error === "There is already a rule for that.", [st, d]);
+      }
+      w = world(js);
+      await w.post({ token: TOKEN, action: "rules", month: "2026-10", store_id: 2 });
+      check(n + "rules passes nothing but the person", JSON.stringify(sent(w, "rpc/perf_rules")) === JSON.stringify({ p_actor: "Zz Person" }), sent(w, "rpc/perf_rules"));
+      w = world(js);
+      await w.post({ token: TOKEN, action: "rule_add", rule: RULE });
+      pj = sent(w, "rpc/perf_rule_add");
+      check(n + "rule_add (words in the note) passes kind, words, basis and reason, trimmed, and nothing else", pj && JSON.stringify(pj.p) === JSON.stringify({ kind: "note", pattern: "zzwords", basis: "staff", note: "Zz why" }), pj && pj.p);
+      w = world(js);
+      await w.post({ token: TOKEN, action: "rule_add", rule: SRULE });
+      pj = sent(w, "rpc/perf_rule_add");
+      check(n + "rule_add (seller) passes the words and the person's id, never a seller name the page typed", pj && JSON.stringify(pj.p) === JSON.stringify({ kind: "seller", pattern: "zzsold bee", person_id: PID }), pj && pj.p);
+      for (const [rule, why] of [[null, "no rule"], [[RULE], "a rule that is not an object"], [Object.assign({}, RULE, { kind: "gift" }), "an unknown kind"], [Object.assign({}, RULE, { kind: null }), "no kind"],
+        [Object.assign({}, RULE, { pattern: "z".repeat(81) }), "words that are too long"], [Object.assign({}, RULE, { note: "z".repeat(201) }), "a reason that is too long"],
+        [Object.assign({}, SRULE, { person_id: "Zz Bee" }), "a seller that is a name, not a person's id"], [Object.assign({}, SRULE, { person_id: null }), "a seller rule without a person"]]) {
+        w = world(js);
+        [st, d] = await w.post({ token: TOKEN, action: "rule_add", rule });
+        check(n + "rule_add refuses " + why + " with 400 and writes nothing", st === 400 && dbCalls(w).length === 0, [st, d, dbCalls(w)]);
+      }
+      w = world(js);
+      await w.post({ token: TOKEN, action: "rule_remove", list: "seller", id: 7, kind: "basis" });
+      check(n + "rule_remove passes the list and the rule's reference", JSON.stringify(sent(w, "rpc/perf_rule_remove")) === JSON.stringify({ p_kind: "seller", p_id: 7, p_actor: "Zz Person" }), sent(w, "rpc/perf_rule_remove"));
+      for (const [list, id, why] of [["note", 7, "an unknown list"], [null, 7, "no list"], ["basis", "7", "a reference as text"], ["basis", 0, "a reference of zero"], ["basis", 1.5, "a reference that is not whole"], ["basis", null, "no reference"]]) {
+        w = world(js);
+        [st, d] = await w.post({ token: TOKEN, action: "rule_remove", list, id });
+        check(n + "rule_remove refuses " + why + " with 400 and removes nothing", st === 400 && dbCalls(w).length === 0, [st, d]);
+      }
     }
 
     w = world(js);

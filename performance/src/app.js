@@ -1,6 +1,6 @@
 /* ===========================================================================
    Delardi Performance — the page shell: language, hand-over to the sign-in, header, month
-   picker and routes. The screens are month.js, year.js, brands.js, incentive.js, inputs.js, my.js and managers.js,
+   picker and routes. The screens are month.js, year.js, brands.js, incentive.js, inputs.js, my.js, managers.js and rules.js,
    inlined by build.py ahead of the init marker. The page talks to perf-api only.
    Nothing is kept once the page is locked (the home page's sign-in takes over): the month's document is dropped.
    ========================================================================= */
@@ -8,7 +8,7 @@ const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/perf-api";
 // Seasonal decoration (ui/season.js): a fir sprig on the month, a snowflake pair on the year, the brands and the
 // incentive, nothing on Inputs; on a phone the sprig steps aside for the snowflakes.
 function seasonMark(routeName) {
-  if (routeName === "inputs" || routeName === "my" || routeName === "managers") return null;
+  if (routeName === "inputs" || routeName === "my" || routeName === "managers" || routeName === "rules") return null;
   return seasonMarkEl(routeName === "month" && !window.matchMedia("(max-width: 599px)").matches ? "sprig" : "flake");
 }
 const SESSION_KEY = "perf_session";       // sessionStorage: gone when the tab closes
@@ -104,6 +104,7 @@ const S = {
   brandMode: "month",                // Brands: "month" or "year"
   inMonth: null,                     // Inputs has its own month: it opens on the month ahead
   yearDoc: null, brandDoc: null, inDoc: null,   // { key, doc, err }: one document per screen, see need()
+  rulesDoc: null, ruleForm: null,    // rules.js: the "Whose sale it is" rules, and the rule being typed
 };
 
 /* ----------------------------------------------------------------- helpers */
@@ -352,7 +353,8 @@ function modal(id, title, body, foot, cls, ask) {
 }
 
 /* ------------------------------------------------------------------ routes
-   #/month (default)  #/year  #/brands  #/incentive  #/inputs  #/my  #/managers
+   #/month (default)  #/year  #/brands  #/incentive  #/inputs  #/my  #/managers  #/rules
+   #/rules ("Whose sale it is") has no tab of its own: it is reached from the foot of Inputs, and Inputs stays the tab in use.
    A person sees only the screens their rights open (S.tabs): with "My performance" alone there is one screen, and
    every other address falls back to it; #/managers is there only for a holder of the managers' right. The service
    refuses the rest whatever the page does. */
@@ -364,6 +366,7 @@ const ROUTES = {
   year: (main) => renderYear(main),                // year.js
   brands: (main) => renderBrands(main),            // brands.js
   managers: (main) => renderManagers(main),        // managers.js
+  rules: (main) => renderRules(main),              // rules.js
 };
 const routeOpen = (name) => (name === "my" ? S.tabs.my : name === "managers" ? S.tabs.managers : S.tabs.view);
 function route() {
@@ -371,18 +374,19 @@ function route() {
   const name = m && ROUTES[m[1]] && routeOpen(m[1]) ? m[1] : S.tabs.view ? "month" : "my";
   return { name };
 }
-window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; S.pay = null; if (S.mgr) S.mgr.form = null; if (route().name === "my") myOpen(); if (route().name === "managers") mgrOpen(); renderAll(); } });
+window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; S.pay = null; S.ruleForm = null; if (S.mgr) S.mgr.form = null; if (route().name === "my") myOpen(); if (route().name === "managers") mgrOpen(); renderAll(); } });
 
 /* ------------------------------------------------------- unsaved typing
    Typed and not saved (ui/unsaved.js asks before every way out while it is): the month's inputs with a figure changed
    from what was loaded (inputs.js inputsDirty), the Correct ticket sheet with a field changed (month.js tkSheet), or a
-   manager's card being edited (managers.js mgrDirty). */
-const typingDirty = () => !S.locked && (inputsDirty() || payDirty() || mgrDirty() || (!!tkSheet && tkSheet.dirty()));
+   manager's card being edited (managers.js mgrDirty), or a rule being typed (rules.js rulesDirty). */
+const typingDirty = () => !S.locked && (inputsDirty() || payDirty() || mgrDirty() || rulesDirty() || (!!tkSheet && tkSheet.dirty()));
 // Leave was said: the typing is dropped (the form is built again from the month on file; the sheet closes).
 function dropTyping() {
   if (inputsDirty()) { S.form = null; renderAll(); }
   if (payDirty()) { S.pay = null; renderAll(); }            // incentive.js: counts and "Paid" typed and not saved
   if (mgrDirty()) { S.mgr.form = null; renderAll(); }       // managers.js: the card being edited
+  if (rulesDirty()) { S.ruleForm = null; renderAll(); }     // rules.js: the rule being typed
   if (tkSheet && tkSheet.dirty()) tkSheet.drop();
 }
 // A way out inside the tool (a tab, a month switch): straight on with nothing typed, else after the unsaved question,
@@ -444,7 +448,7 @@ function need(slot, action, params, key) {
 function pending(sec, st, loadingText) {
   if (st.err) {
     sec.append(el("p", { class: "notice", role: "alert", id: "doc-err" }, st.err + " ",
-      el("button", { type: "button", class: "btn", onclick: () => { for (const k of ["yearDoc", "brandDoc", "inDoc"]) if (S[k] === st) S[k] = null; renderAll(); }, text: tr("Try again") })));
+      el("button", { type: "button", class: "btn", onclick: () => { for (const k of ["yearDoc", "brandDoc", "inDoc", "rulesDoc"]) if (S[k] === st) S[k] = null; renderAll(); }, text: tr("Try again") })));
     return true;
   }
   if (!st.doc) { sec.append(el("p", { class: "small", role: "status", id: "doc-loading", text: tr(loadingText) })); return true; }
@@ -509,17 +513,17 @@ function renderHeader() {
   const r = route().name, phone = isPhone();
   const tabs = [["month", "Month"], ["year", "Year"], ["brands", "Brands"], ["incentive", "Incentive"], ["inputs", "Inputs"], ["managers", "Managers"], ["my", "My performance"]]
     .filter(([name]) => routeOpen(name))
-    .map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name }));
+    .map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name || (name === "inputs" && r === "rules") }));
   // each screen shows the picker for the period it is about
   // ("My performance" has its own month list on the screen: only the months that person has a target for)
-  const period = r === "my" ? [] : r === "managers" ? [mgrMonthPicker()] : [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
+  const period = r === "my" || r === "rules" ? [] : r === "managers" ? [mgrMonthPicker()] : [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
     r === "year" || (r === "brands" && S.brandMode === "year") ? yearPicker() : r === "inputs" ? inMonthPicker() : monthPicker()];
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
     tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label })),
     phone ? null : [el("span", { class: "kit-spacer" }), period]);
   const top = el("div", { class: "top" + (phone ? " phone" : "") },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
-      switches: () => [r === "inputs" || r === "my" || r === "managers" ? null : curSwitch()].filter(Boolean),   // the inputs are always in so'm; "My performance" shows both; a manager's card has its own currency
+      switches: () => [r === "inputs" || r === "my" || r === "managers" || r === "rules" ? null : curSwitch()].filter(Boolean),   // the inputs are always in so'm; "My performance" shows both; a manager's card has its own currency; the rules show no money
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     nav);
   const bar = phone && period.some(Boolean) ? el("div", { class: "period-bar", id: "period-bar" }, period) : null;
@@ -555,7 +559,7 @@ async function afterUnlock() {
     S.brandMode = sstore(BRAND_MODE_KEY) === "year" ? "year" : "month";
     S.inMonth = inputsLast();
   }
-  S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
+  S.yearDoc = null; S.brandDoc = null; S.inDoc = null; S.rulesDoc = null; S.ruleForm = null;
   if (S.month) loadMonth(); else renderAll();
 }
 function renderGate() {
@@ -570,7 +574,7 @@ function lockDown() {
   S.locked = true; S.canEdit = false; S.tabs = { view: false, my: false, managers: false };
   monthSeq++; mySeq++; S.my = null; mgrSeq++; S.mgr = null;
   S.doc = null; S.span = null; S.form = null; S.pay = null; S.busy = false; S.err = null;
-  S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
+  S.yearDoc = null; S.brandDoc = null; S.inDoc = null; S.rulesDoc = null; S.ruleForm = null;
   kitMenuClose();
   document.querySelectorAll(".modal-wrap, .chart-tip").forEach((n) => n.remove());
   $("#app").innerHTML = "";

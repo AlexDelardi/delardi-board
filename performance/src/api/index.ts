@@ -76,7 +76,7 @@ const select = (path: string) => db(path);
 // returns it as {code, message, …}, and it goes to the page as 409 with that
 // message verbatim. Anything else is a fault and stays a 500. The one exception: the database's own refusals for a missing
 // right (edit: perf_save_month, perf_save_payout, perf_mark_ticket; "My performance" and "View as": perf_my; the managers'
-// scorecards: perf_managers, perf_save_manager_card, perf_delete_manager_card) are the same
+// scorecards: perf_managers, perf_save_manager_card, perf_delete_manager_card; the rules: perf_rule_add, perf_rule_remove) are the same
 // sentences as this service's checks and go out the same way, as 403.
 async function rpc(fn: string, args: Record<string, unknown>) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
@@ -297,6 +297,10 @@ function managerLineIn(x: unknown): Record<string, unknown> {
   return { kind, label: str(o.label, 80), label_ru: str(o.label_ru, 80), config };
 }
 
+// "Whose sale it is": the kinds of rule that can be added, and the two lists a rule is removed from.
+const RULE_KINDS = ["client", "note", "seller"];
+const RULE_LISTS = ["basis", "seller"];
+
 // ------------------------------------------------------------------ actions
 async function handle(body: Record<string, unknown>) {
   const action = str(body.action, 40);
@@ -453,6 +457,41 @@ async function handle(body: Record<string, unknown>) {
       p_ticket: id, p: { basis: str(m.basis, 20), seller: str(m.seller, 80), client_id: str(m.client_id, 20), note: str(rawNote, 300) }, p_actor: name,
     });
     return await rpc("perf_month", { p_month: monthIn(body.month) });
+  }
+
+  // "Whose sale it is": the rules that take a sale out of the retail basis or give it to another seller, each with the
+  // tickets of the last 12 months it decides, and the number of tickets corrected by hand.
+  if (action === "rules") {
+    const { name } = await requirePerf(body.token);
+    return await rpc("perf_rules", { p_actor: name });
+  }
+
+  // One rule added. kind "client" (a client reference) or "note" (words in the note) with a basis; kind "seller" (words in
+  // the note) with the person it gives the sale to. The database checks the rule itself and answers with a sentence. → the rules.
+  if (action === "rule_add") {
+    const { name } = await requirePerf(body.token, "edit");
+    const r = obj(body.rule, "rule");
+    const kind = str(r.kind, 20) ?? "";
+    if (!RULE_KINDS.includes(kind)) throw new HttpErr(400, "Choose what kind of rule it is.");
+    const rawPattern = r.pattern === null || r.pattern === undefined ? "" : String(r.pattern);
+    if (rawPattern.trim().length > 80) throw new HttpErr(400, "The words can be at most 80 characters.");
+    const p: Record<string, unknown> = { kind, pattern: str(rawPattern, 80) };
+    if (kind === "seller") p.person_id = uuid(r.person_id, "person");
+    else {
+      const rawNote = r.note === null || r.note === undefined ? "" : String(r.note);
+      if (rawNote.trim().length > 200) throw new HttpErr(400, "The reason can be at most 200 characters.");
+      p.basis = str(r.basis, 20); p.note = str(rawNote, 200);
+    }
+    return await rpc("perf_rule_add", { p, p_actor: name });
+  }
+
+  // One rule removed. list: "basis" (a rule that leaves a sale out of retail) or "seller". → the rules.
+  if (action === "rule_remove") {
+    const { name } = await requirePerf(body.token, "edit");
+    const list = str(body.list, 20) ?? "";
+    if (!RULE_LISTS.includes(list)) throw new HttpErr(400, "Choose what kind of rule it is.");
+    if (typeof body.id !== "number" || !Number.isSafeInteger(body.id) || body.id < 1) throw new HttpErr(400, "That is not a valid rule reference.");
+    return await rpc("perf_rule_remove", { p_kind: list, p_id: body.id, p_actor: name });
   }
 
   throw new HttpErr(400, `Unknown action: ${action}`);

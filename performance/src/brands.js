@@ -1,6 +1,7 @@
 /* Delardi Performance — brands.js
    Brands for the month on screen or for the year: sales, share, last year, what is on hand, and what arrived.
-   Arrivals come from Colibri's arrival report, by the date of arrival. One document per period (perf_brands). */
+   Arrivals come from the Inventory register, by the date each piece arrived; a piece with no arrival date on record is
+   in no month, and the note over the charts says how many there are. One document per period (perf_brands). */
 Object.assign(RU, {
   "Brands": "Бренды", "Brands, {p}": "Бренды, {p}", "Loading the brands…": "Загружаем бренды…", "Period": "Период",
   "Net sales by brand": "Чистые продажи по брендам", "Brand": "Бренд", "Share": "Доля", "Units": "Штук", "Average item": "Средняя цена изделия",
@@ -8,9 +9,11 @@ Object.assign(RU, {
   "All brands": "Все бренды", "Arrivals": "Поступления", "Arrived in {p}, units": "Поступило за {p}, шт.", "Arrivals by month, {y}, units": "Поступления по месяцам, {y}, шт.", "Nothing arrived in this period.": "За этот период поступлений не было.", "Arrived, retail value, USD": "Поступило, по розничной цене, USD",
   "Sold from them": "Из них продано", "Still on hand from them": "Из них в наличии", "Sold from them, %": "Продано из них, %",
   "Arrivals by year, units": "Поступления по годам, шт.", "Arrived": "Поступило", "Sold from them, units": "Из них продано, шт.",
-  "From Colibri's arrival report, by date of arrival. Values are retail prices in USD as Colibri holds them. Sold from them counts sales up to the day the report was taken.":
-    "По отчёту Colibri о поступлениях, по дате прихода. Суммы — розничные цены в USD, как в Colibri. «Из них продано» — продажи на дату отчёта.",
-  "No arrival figures are loaded yet.": "Данные о поступлениях ещё не загружены.",
+  "From the Inventory register, by the date each piece arrived. Values are today's retail prices, in USD at the rate of the month of arrival. Sold from them counts what is sold to date.":
+    "По реестру «Склад», по дате поступления каждого изделия. Суммы — сегодняшние розничные цены в USD по курсу месяца поступления. «Из них продано» — продано на сегодня.",
+  "{n} pieces in the register have no arrival date: they are in no month and no year here ({s} sold, {l} still on hand).":
+    "Изделий в реестре без даты поступления: {n}. Они не попали ни в один месяц и год ({s} продано, {l} в наличии).",
+  "No piece in the register has an arrival date yet.": "В реестре пока нет изделий с датой поступления.",
   "What is on hand today, by year of arrival": "Что в наличии сегодня, по году поступления", "Arrival date not known": "Дата поступления неизвестна", "Year of arrival": "Год поступления",
   "Top brand": "Первый бренд", "{p} of sales": "{p} продаж", "Brands sold": "Брендов с продажами", "of {n} on hand": "из {n} в наличии", "retail value {v}": "по розничной цене: {v}",
   "On hand today": "В наличии сегодня", "and {n} on the way": "и ещё в пути: {n}",
@@ -61,12 +64,16 @@ function renderBrands(main) {
 
   // arrivals
   sec.append(el("h2", { class: "section", text: tr("Arrivals") }));
-  if (!d.arrival_years.length) { sec.append(el("p", { class: "small", id: "arr-none", text: tr("No arrival figures are loaded yet.") })); }
+  // what the figures cover: the register, and the pieces it holds without an arrival date (they are in no month)
+  const cover = d.arrival_cover || {};
+  sec.append(el("p", { class: "small", id: "arr-note", text: tr("From the Inventory register, by the date each piece arrived. Values are today's retail prices, in USD at the rate of the month of arrival. Sold from them counts what is sold to date.")
+    + (num(cover.undated_units) > 0 ? " " + tr("{n} pieces in the register have no arrival date: they are in no month and no year here ({s} sold, {l} still on hand).",
+      { n: fmtNum(cover.undated_units), s: fmtNum(cover.undated_sold_units), l: fmtNum(cover.undated_left_units) }) : "") }));
+  if (!d.arrival_years.length) { sec.append(el("p", { class: "small", id: "arr-none", text: tr("No piece in the register has an arrival date yet.") })); }
   else {
     const tipOf = (name, y) => [name, tr("Arrived") + ": " + fmtNum(y.units), tr("Sold from them") + ": " + fmtNum(y.sold_units), tr("Still on hand from them") + ": " + fmtNum(y.left_units),
       tr("Arrived, retail value, USD") + ": $" + fmtUZS(y.rrp_usd)];
-    sec.append(el("p", { class: "small", id: "arr-note", text: tr("From Colibri's arrival report, by date of arrival. Values are retail prices in USD as Colibri holds them. Sold from them counts sales up to the day the report was taken.") }),
-      el("div", { class: "chart-pair" },
+    sec.append(el("div", { class: "chart-pair" },
         barChart({ id: "arr-chart-months", title: tr("Arrivals by month, {y}, units", { y: year }), legend: [tr("Arrived"), tr("Sold from them, units")], height: 220, width: 480,
           rows: (d.arrival_months || []).map((m) => ({ key: String(m.month).slice(0, 7), label: monthName(m.month, true).split(" ")[0], v: num(m.units) || 0, v2: num(m.sold_units) || 0, tip: tipOf(monthName(m.month), m) })) }),
         barChart({ id: "arr-chart", title: tr("Arrivals by year, units"), legend: [tr("Arrived"), tr("Sold from them, units")], height: 220, width: 480,

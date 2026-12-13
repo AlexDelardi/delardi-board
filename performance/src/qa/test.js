@@ -294,7 +294,7 @@ async function shot(page, name, full) {
     await page.waitForSelector("#tk-form");
     check("correct: opens with what was corrected", (await page.$eval("#tk-basis", (s) => s.value)) === "trade" && (await page.$eval("#tk-note", (s) => s.value)) === "wholesale");
     await page.selectOption("#tk-basis", "retail");
-    await page.fill("#tk-seller", "Zz Bee");
+    await page.selectOption("#tk-seller", "Zz Bee");
     await page.fill("#tk-client", "nope");
     await page.click("#tk-save");
     await page.waitForFunction(() => !document.querySelector("#tk-err").hidden);
@@ -307,7 +307,7 @@ async function shot(page, name, full) {
     await page.click('#tickets tr[data-id$="06"] .tk-correct');
     await page.waitForSelector("#tk-form");
     await page.selectOption("#tk-basis", "");
-    await page.fill("#tk-seller", ""); await page.fill("#tk-client", ""); await page.fill("#tk-note", "");
+    await page.selectOption("#tk-seller", ""); await page.fill("#tk-client", ""); await page.fill("#tk-note", "");
     await page.click("#tk-save");
     await page.waitForFunction(() => !document.querySelector("#tk-dialog"));
     check("correct: all empty takes the correction back", Object.keys(mock.marks).length === 0 && await page.evaluate(() => !document.querySelector(".mark-note")));
@@ -1100,7 +1100,7 @@ async function shot(page, name, full) {
     await page.hover('#br-chart g.bar[data-key="Zz Brand"]');
     check("brands: tooltip", norm(await page.textContent(".chart-tip")) === "Zz BrandNet sales: 40 000 000 so'mLast year: 190 000 000 so'mShare: 19.1%", norm(await page.textContent(".chart-tip")));
     await page.mouse.move(5, 5);
-    check("arrivals: by month through the year and by year, with what sold from them", /by date of arrival/.test(await page.textContent("#arr-note")) && (await page.$$eval("#arr-chart g.bar", (gs) => gs.map((g) => g.dataset.key))).join() === "2030,2031"
+    check("arrivals: by month through the year and by year, with what sold from them", /by the date each piece arrived/.test(await page.textContent("#arr-note")) && (await page.$$eval("#arr-chart g.bar", (gs) => gs.map((g) => g.dataset.key))).join() === "2030,2031"
       && (await page.$$("#arr-chart-months g.bar")).length === 12 && await page.evaluate(() => !!document.querySelector('#arr-chart-months g.bar[data-key="2031-10"] .mark') && !document.querySelector('#arr-chart-months g.bar[data-key="2031-09"] .mark')));
     await page.hover('#arr-chart-months g.bar[data-key="2031-10"]');
     check("arrivals: a month's tooltip", norm(await page.textContent(".chart-tip")) === "October 2031Arrived: 18Sold from them: 4Still on hand from them: 14Arrived, retail value, USD: $168 000", norm(await page.textContent(".chart-tip")));
@@ -1109,6 +1109,8 @@ async function shot(page, name, full) {
       && (await cells(page, "#arr-table tbody tr")).map((r) => r.join("|")).join(" / ") === "Zz Brand|12|120 000|2|17%|10 / Zz Other|6|48 000|2|33%|4" && (await cells(page, "#arr-total"))[0].slice(0, 3).join("|") === "All brands|18|168 000",
       (await cells(page, "#arr-table tbody tr")).map((r) => r.join("|")).join(" / "));
     check("on hand by year of arrival, with the unknown ones named", (await cells(page, "#onhand-table tbody tr")).map((r) => r.join("|")).join(" / ") === "2030|4 / 2031|14 / Arrival date not known|3");
+    check("brands: one line says what the arrival figures cover: the register, and the pieces without an arrival date", norm(await page.textContent("#arr-note"))
+      === "From the Inventory register, by the date each piece arrived. Values are today's retail prices, in USD at the rate of the month of arrival. Sold from them counts what is sold to date. 7 pieces in the register have no arrival date: they are in no month and no year here (4 sold, 3 still on hand).", norm(await page.textContent("#arr-note")));
     check("brands 1024: no sideways scroll", await noHScroll(page));
     await shot(page, "p06-brands", true);
     // a month with no arrivals says so
@@ -1131,7 +1133,7 @@ async function shot(page, name, full) {
     check("brands: the period choice survives a reload", (await pressed()) === "Month:false|Year:true");
     await chooseLang(page, "ru");
     await page.waitForFunction(() => /Бренды, 2030/.test(document.querySelector("#screen-brands .title").textContent));
-    check("brands RU", /Поступления/.test(await page.textContent("#screen-brands")) && /по дате прихода/.test(await page.textContent("#arr-note")) && (await page.$$eval("#brand-mode button", (b) => b.map((x) => x.textContent.trim()))).join() === "Месяц,Год");
+    check("brands RU", /Поступления/.test(await page.textContent("#screen-brands")) && /По реестру «Склад», по дате поступления каждого изделия/.test(await page.textContent("#arr-note")) && /Изделий в реестре без даты поступления: 7\. .*\(4 продано, 3 в наличии\)/.test(norm(await page.textContent("#arr-note"))) && (await page.$$eval("#brand-mode button", (b) => b.map((x) => x.textContent.trim()))).join() === "Месяц,Год");
     check("brands: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -1914,6 +1916,221 @@ async function shot(page, name, full) {
       if (SHOTS && w === 1280) await page.screenshot({ path: path.join(SHOTS, "managers-form-1280.png"), fullPage: true });
       await ctx.close();
     }
+  });
+
+  // ---- "Whose sale it is" (wave 4.1): the rules as sentences, add, remove after a Confirm, read-only without the edit right;
+  // the seller of "Correct ticket" is chosen from the list
+  await run("whose sale it is", async () => {
+    let { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/inputs" });
+    const items = (sel) => page.$$eval(sel + " li", (ls) => ls.map((l) => [l.querySelector(".ws-what").textContent, l.querySelector(".ws-meta").textContent, l.querySelector(".ws-remove") ? "remove" : "-"].map((x) => x.replace(/\s+/g, " ").trim()).join(" | ")));
+    const toastText = async () => norm(await page.textContent("#toast"));
+    // every line of the open Confirm's text, joined
+    const confirmLines = (pg) => pg.$$eval(".kit-confirm .kit-calm", (ns) => ns.map((n) => n.textContent.replace(/\s+/g, " ").trim()).join(" "));
+    await page.waitForSelector("#in-rules-go");
+    check("rules: the way in is at the foot of Inputs, not a tab", norm(await page.textContent("#in-rules")) === "Some sales are left out of retail, or counted for another person, by rule. Whose sale it is"
+      && !(await page.$("#tab-rules")) && (await page.$$eval(".kit-tabs .kit-tab", (ts) => ts.map((t) => t.textContent.trim()))).join() === "Month,Year,Brands,Incentive,Inputs");
+    await page.click("#in-rules-go");
+    await page.waitForSelector("#ws-basis-list");
+    check("rules: its own address; Inputs stays the tab in use; no period picker and no currency switch", (await page.evaluate(() => location.hash)) === "#/rules"
+      && (await page.$eval('.kit-tabs [aria-current="page"]', (a) => a.id)) === "tab-inputs" && !(await page.$("#month-select")) && !(await page.$("#in-month-select")) && !(await page.$("header.kit-head .kit-cur"))
+      && norm(await page.textContent("#screen-rules .title")) === "Whose sale it is" && callsOf("rules").length === 1);
+    let b = await items("#ws-basis-list"), sl = await items("#ws-seller-list");
+    check("rules: each rule that leaves a sale out of retail is a sentence, with what it decides and who added it when that is known", b.length === 2
+      && b[0] === "Sales to client DLD-9103 (Zztest Founder) are left out of retail (founder). | It decides 1 ticket in the last 12 months. | remove"
+      && b[1] === "A note containing «zzstaff» leaves the sale out of retail (staff). | It decides 1 ticket in the last 12 months. Reason: Zz staff price Added by Demo Director, 14 Sep 2031. | remove", b.join(" / "));
+    check("rules: each rule that gives a sale to another person, by the person's name; a seller no longer on the list is said", sl.length === 2
+      && sl[0] === "A note containing «zzsold bee» gives the sale to Zz Bee. | It decides 1 ticket in the last 12 months. | remove"
+      && sl[1] === "A note containing «zzsold old» gives the sale to Zz Old Hand. | It decides no ticket in the last 12 months. This person is no longer on the list of salespeople. | remove", sl.join(" / "));
+    check("rules: hand corrections are counted and point to the Month screen", norm(await page.textContent("#ws-marks")) === "No ticket is corrected by hand." && (await page.getAttribute("#ws-to-month", "href")) === "#/month");
+    await shot(page, "rules-1280", true);
+
+    // ---- add: the form asks only for what the chosen kind needs
+    check("add: the form starts with the kind alone", (await page.$$eval("#ws-form select, #ws-form input", (ns) => ns.map((n) => n.id))).join() === "ws-kind"
+      && (await page.$$eval("#ws-kind option", (ns) => ns.map((n) => n.textContent.trim()))).join("|") === "Choose…|Leaves a client's sales out of retail|Leaves a sale out of retail by words in its note|Gives a sale to another person by words in its note");
+    await page.click("#ws-add");
+    check("add: without a kind nothing is sent and the form says why", norm(await page.textContent("#ws-err")) === "Choose what the rule does." && callsOf("rule_add").length === 0);
+    await page.selectOption("#ws-kind", "client");
+    check("add, a client: reference, why, reason", (await page.$$eval("#ws-form select, #ws-form input", (ns) => ns.map((n) => n.id))).join() === "ws-kind,ws-pattern,ws-basis,ws-note"
+      && (await page.$$eval("#ws-basis option", (ns) => ns.map((n) => n.textContent.trim()))).join("|") === "Choose…|Founder|Trade|Staff|Cost-price transfer|Other" && (await page.$eval("#ws-err", (n) => n.hidden)));
+    await page.selectOption("#ws-kind", "seller");
+    check("add, a seller: words and the person, chosen from the people list by name", (await page.$$eval("#ws-form select, #ws-form input", (ns) => ns.map((n) => n.id))).join() === "ws-kind,ws-pattern,ws-person"
+      && (await page.$$eval("#ws-person option", (ns) => ns.map((n) => n.textContent.trim() + "=" + n.value.slice(-1)))).join("|") === "Choose…=|Zz Ann=a|Zz Bee=b|Zz Cee=c");
+    await page.selectOption("#ws-kind", "note");
+    for (const [words, basis, msg] of [["zz", "trade", "The words must be at least 3 characters long."], ["zz%x", "trade", "The words cannot contain %, _ or \\."], ["card", "", "Choose why the sale is left out of retail."]]) {
+      await page.fill("#ws-pattern", words); await page.selectOption("#ws-basis", basis);
+      await page.click("#ws-add");
+      check("add: \"" + words + "\" with " + (basis || "no reason chosen") + " is refused in the form, nothing sent", norm(await page.textContent("#ws-err")) === msg && callsOf("rule_add").length === 0 && (await page.inputValue("#ws-pattern")) === words, await page.textContent("#ws-err"));
+    }
+    // a refusal of the server is shown in the same place and keeps what was typed
+    await page.fill("#ws-pattern", "ZZSTAFF"); await page.selectOption("#ws-basis", "trade");
+    await page.click("#ws-add");
+    await page.waitForFunction(() => /already a rule/.test(document.querySelector("#ws-err").textContent));
+    check("add: the same rule twice is refused by the server, the form keeps the words", (await page.inputValue("#ws-pattern")) === "ZZSTAFF" && (await items("#ws-basis-list")).length === 2 && !(await page.$eval("#ws-add", (x) => x.disabled)));
+    const net0 = await page.evaluate(() => S.doc.cur.net), months0 = callsOf("month").length;
+    await page.fill("#ws-pattern", " card "); await page.fill("#ws-note", " Zz card sales ");
+    await page.click("#ws-add");
+    await page.waitForFunction(() => document.querySelectorAll("#ws-basis-list li").length === 3 && S.doc && !S.busy);
+    b = await items("#ws-basis-list");
+    check("add: the rule is sent trimmed, joins the list with what it decides, and the form is empty again", JSON.stringify(callsOf("rule_add").pop().rule) === JSON.stringify({ kind: "note", pattern: "card", basis: "trade", note: "Zz card sales" })
+      && b[2] === "A note containing «card» leaves the sale out of retail (trade). | It decides 1 ticket in the last 12 months. Reason: Zz card sales Added by Demo Director, 17 Oct 2031. | remove"
+      && (await page.$$eval("#ws-form select, #ws-form input", (ns) => ns.map((n) => n.id + "=" + n.value))).join() === "ws-kind=", b[2]);
+    check("add: the toast says what the rule decides, and the month is worked out again", (await toastText()) === "The rule is added. It decides 1 ticket in the last 12 months."
+      && callsOf("month").length === months0 + 1 && (await page.evaluate(() => S.doc.cur.net)) === net0 - 50000000, await toastText());
+    // a seller rule: the person's id is sent, the list shows the name
+    await page.selectOption("#ws-kind", "seller");
+    await page.click("#ws-add");
+    check("add, a seller: without words nothing is sent", norm(await page.textContent("#ws-err")) === "The words must be at least 3 characters long." && callsOf("rule_add").length === 2);
+    await page.fill("#ws-pattern", "zzstaff");
+    await page.click("#ws-add");
+    check("add, a seller: without a person nothing is sent", norm(await page.textContent("#ws-err")) === "Choose the person from the list." && callsOf("rule_add").length === 2);
+    await page.selectOption("#ws-person", mock.PEOPLE[2].person_id);
+    await page.click("#ws-add");
+    await page.waitForFunction(() => document.querySelectorAll("#ws-seller-list li").length === 3);
+    sl = await items("#ws-seller-list");
+    check("add, a seller: the person's id goes out, never a name; the list names the person", JSON.stringify(callsOf("rule_add").pop().rule) === JSON.stringify({ kind: "seller", pattern: "zzstaff", person_id: mock.PEOPLE[2].person_id })
+      && sl[2] === "A note containing «zzstaff» gives the sale to Zz Cee. | It decides 1 ticket in the last 12 months. Added by Demo Director, 17 Oct 2031. | remove" && mock.rules.seller[2].seller === "Zz Cee", sl[2]);
+
+    // ---- remove: a Confirm that says how many recent tickets change
+    await page.click('#ws-basis-list li[data-id="1"] .ws-remove');
+    let c = await confirmInfo(page);
+    check("remove: the Confirm names the rule and says how many recent tickets change", c.title === "Remove this rule?" && c.ok === "Remove rule"
+      && (await confirmLines(page)) === "Sales to client DLD-9103 (Zztest Founder) are left out of retail (founder). It decides 1 ticket of the last 12 months. They are counted again without it, at once.", await confirmLines(page));
+    await confirmCancel(page);
+    check("remove: Cancel removes nothing", callsOf("rule_remove").length === 0 && (await items("#ws-basis-list")).length === 3);
+    const net1 = await page.evaluate(() => S.doc.cur.net);
+    await page.click('#ws-basis-list li[data-id="1"] .ws-remove');
+    await confirmOk(page);
+    await page.waitForFunction(() => document.querySelectorAll("#ws-basis-list li").length === 2 && S.doc && !S.busy);
+    check("remove: the rule goes, the toast says so, and the month counts the ticket again", JSON.stringify(Object.assign({}, callsOf("rule_remove").pop(), { token: undefined })) === JSON.stringify({ action: "rule_remove", list: "basis", id: 1 })
+      && (await toastText()) === "The rule is removed." && !(await items("#ws-basis-list")).some((x) => /DLD-9103/.test(x)) && (await page.evaluate(() => S.doc.cur.net)) === net1 + 5000000);
+    await page.click('#ws-seller-list li[data-id="2"] .ws-remove');
+    c = await confirmInfo(page);
+    check("remove: a rule that decides nothing says no recent figure changes", /It decides no ticket of the last 12 months, so no recent figure changes\.$/.test(await confirmLines(page)), await confirmLines(page));
+    await confirmOk(page);
+    await page.waitForFunction(() => document.querySelectorAll("#ws-seller-list li").length === 2);
+    check("remove: a seller rule is removed from its own list", JSON.stringify(Object.assign({}, callsOf("rule_remove").pop(), { token: undefined })) === JSON.stringify({ action: "rule_remove", list: "seller", id: 2 }));
+    // removed by somebody else meanwhile: the refusal is said and the list is read again
+    mock.rules.basis = mock.rules.basis.filter((x) => x.id !== 2);
+    const reads = callsOf("rules").length;
+    await page.click('#ws-basis-list li[data-id="2"] .ws-remove');
+    await confirmOk(page);
+    await page.waitForFunction(() => document.querySelectorAll("#ws-basis-list li").length === 1);
+    check("remove: a rule already gone is said, and the list is read again", (await toastText()) === "That rule was not found. Open the list again." && callsOf("rules").length === reads + 1);
+
+    // ---- typed and not added: the ways out ask
+    await page.selectOption("#ws-kind", "note"); await page.fill("#ws-pattern", "Zz half typed");
+    await page.click("#ws-back");
+    c = await confirmInfo(page);
+    check("unsaved: words typed and not added: Back to Inputs asks", c.title === "Leave without saving?", JSON.stringify(c));
+    await confirmCancel(page);
+    check("unsaved: Stay keeps the screen and the words", (await page.evaluate(() => location.hash)) === "#/rules" && (await page.inputValue("#ws-pattern")) === "Zz half typed");
+    await page.click("#ws-back");
+    await confirmOk(page);
+    await page.waitForSelector("#screen-inputs");
+    check("unsaved: Leave goes back to Inputs and sends nothing", (await page.evaluate(() => location.hash)) === "#/inputs" && callsOf("rule_add").length === 3);
+    await page.click("#in-rules-go"); await page.waitForSelector("#ws-form");
+    check("unsaved: back on the screen the form is empty", (await page.$eval("#ws-kind", (n) => n.value)) === "" && !(await page.$("#ws-pattern")));
+
+    // ---- the edit right taken away while the screen is open
+    await page.selectOption("#ws-kind", "note"); await page.fill("#ws-pattern", "zzlate"); await page.selectOption("#ws-basis", "other");
+    mock.revokeEdit();
+    await page.click("#ws-add");
+    await page.waitForFunction(() => S.canEdit === false && !document.querySelector("#ws-form") && !document.querySelector(".ws-remove"));
+    check("revoked: the form and every Remove go, and the screen says it is read-only", /You can look at the rules/.test(await page.textContent("#ws-readonly")) && !mock.rules.basis.some((x) => x.pattern === "zzlate"));
+    check("rules: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // ---- read-only: See Performance without the edit right
+    ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "viewer", hash: "#/inputs" }));
+    await page.waitForSelector("#in-rules-go");
+    await page.click("#in-rules-go"); await page.waitForSelector("#ws-basis-list");
+    check("viewer: the rules are listed, with no Remove and no form, and a line says why", (await items("#ws-basis-list")).length === 2 && (await items("#ws-seller-list")).length === 2 && (await page.$$(".ws-remove")).length === 0
+      && !(await page.$("#ws-form")) && norm(await page.textContent("#ws-readonly")) === "You can look at the rules. Changing them needs the right to edit Performance. Ask the administrator."
+      && callsOf("rule_add").length === 0 && callsOf("rule_remove").length === 0);
+    const refused = mock.handle({ action: "rule_add", token: callsOf("rules").pop().token, rule: { kind: "note", pattern: "zzview", basis: "other" } });
+    check("viewer: the service refuses an add whatever the page does", refused[0] === 403 && refused[1].error === "This account cannot edit Performance.");
+    await page.goto(PAGE_URL + "?season=off#/month"); await page.reload(); await loaded(page);
+    await page.waitForSelector("#mo-rules-go");
+    check("month: a link to the rules sits under what was left out", norm(await page.textContent("#mo-rules-go")) === "See the rules" && (await page.getAttribute("#mo-rules-go", "href")) === "#/rules");
+    check("viewer: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // ---- a person with "My performance" alone never reaches the screen
+    ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "ann", hash: "#/rules", wait: myLoaded }));
+    check("My performance alone: #/rules falls back to their own screen and the rules are never asked for", !(await page.$("#screen-rules")) && callsOf("rules").length === 0
+      && mock.handle({ action: "rules", token: callsOf("my").pop().token })[0] === 403);
+    await ctx.close();
+
+    // ---- Correct ticket: the seller is chosen from the people list
+    mock.reset();
+    ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }));
+    await page.click('#tickets tr[data-id$="06"] .tk-correct'); await page.waitForSelector("#tk-form");
+    check("correct: the seller is a list: as on the ticket, then the people by name", (await page.$eval("#tk-seller", (n) => n.tagName)) === "SELECT"
+      && (await page.$$eval("#tk-seller option", (ns) => ns.map((n) => n.textContent.trim() + "=" + n.value))).join("|") === "As on the ticket=|Zz Ann=Zz Ann|Zz Bee=Zz Bee|Zz Cee=Zz Cee" && (await page.$eval("#tk-seller", (n) => n.value)) === "");
+    await page.selectOption("#tk-seller", "Zz Cee");
+    await page.click("#tk-save");
+    await page.waitForFunction(() => !document.querySelector("#tk-dialog"));
+    check("correct: the name the tickets carry is what is sent, and the ticket shows it", callsOf("mark_ticket").pop().mark.seller === "Zz Cee"
+      && (await cells(page, '#tickets tr[data-id$="06"]'))[0][3] === "Zz Cee");
+    // a seller typed by hand before the list was used stays readable, and another field can be saved with it
+    mock.marks["10000000-0000-4000-8000-000000000003"] = { basis: null, seller: "Zz Typed Freely", client_id: null, note: null };
+    await page.reload(); await loaded(page);
+    await page.click('#tickets tr[data-id$="03"] .tk-correct'); await page.waitForSelector("#tk-form");
+    check("correct: a seller typed before the list stays there as typed, and is the one chosen", (await page.$$eval("#tk-seller option", (ns) => ns.map((n) => n.textContent.trim()))).join("|") === "As on the ticket|Zz Typed Freely|Zz Ann|Zz Bee|Zz Cee"
+      && (await page.$eval("#tk-seller", (n) => n.value)) === "Zz Typed Freely");
+    await page.fill("#tk-note", "Zz kept");
+    await page.click("#tk-save");
+    await page.waitForFunction(() => !document.querySelector("#tk-dialog"));
+    check("correct: saving another field keeps that seller", JSON.stringify(mock.marks["10000000-0000-4000-8000-000000000003"]) === JSON.stringify({ basis: null, seller: "Zz Typed Freely", client_id: null, note: "Zz kept" }));
+    const no = mock.handle({ action: "mark_ticket", token: callsOf("month").pop().token, month: "2031-10", ticket_id: "10000000-0000-4000-8000-000000000002", mark: { seller: "Zz Nobody Sells" } });
+    check("correct: a name nobody carries is refused by the service", no[0] === 409 && no[1].error === "Choose the seller from the list.");
+    check("correct: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // ---- every width, English and Russian: nothing scrolls sideways, every control is a 44 px target
+    const targets = (pg) => pg.evaluate(() => [...document.querySelectorAll("#screen-rules .btn, #screen-rules select, #screen-rules input, #in-rules .btn, #mo-rules .btn")]
+      .filter((n) => n.getClientRects().length).every((n) => n.getBoundingClientRect().height >= 43.5));
+    for (const w of [360, 390, 768, 1024, 1280]) {
+      ({ ctx, page, errors } = await setup(browser, { width: w, height: 800 }, { hash: "#/rules", wait: (pg) => pg.waitForSelector("#ws-basis-list") }));
+      await page.selectOption("#ws-kind", "note");
+      await page.fill("#ws-pattern", "Zz words that run rather long for a narrow phone screen");
+      const en = (await noHScroll(page)) && (await targets(page));
+      if (w === 360) {
+        check("360 px: the tabs stay on one row with Inputs in use, and Remove sits under its sentence", (await page.$eval('.kit-tabs [aria-current="page"]', (a) => a.id)) === "tab-inputs"
+          && (await page.evaluate(() => { const li = document.querySelector("#ws-basis-list li"), a = li.querySelector(".ws-text").getBoundingClientRect(), b = li.querySelector(".ws-remove").getBoundingClientRect(); return b.top >= a.bottom - 1 && b.width >= a.width - 2; })));
+        await shot(page, "rules-360", true);
+      }
+      await page.evaluate(() => { S.ruleForm = null; setLang("ru"); });
+      await page.waitForFunction(() => /Чья это продажа/.test(document.querySelector("#screen-rules .title").textContent));
+      if (w === 360) {
+        const ru = await items("#ws-basis-list"), rs = await items("#ws-seller-list");
+        check("RU: the rules read in Russian", norm(await page.textContent("#screen-rules .title")) === "Чья это продажа"
+          && ru[0] === "Продажи клиенту DLD-9103 (Zztest Founder) не входят в розницу (учредитель). | Определяет 1 чек за последние 12 месяцев. | remove"
+          && ru[1] === "Примечание со словами «zzstaff» исключает продажу из розницы (сотрудник). | Определяет 1 чек за последние 12 месяцев. Причина: Zz staff price Добавил(а): Demo Director, 14 сен 2031. | remove"
+          && rs[0] === "Примечание со словами «zzsold bee» записывает продажу на: Zz Bee. | Определяет 1 чек за последние 12 месяцев. | remove" && norm(await page.textContent("#ws-basis-list .ws-remove")) === "Убрать"
+          && norm(await page.textContent("#ws-marks")) === "Вручную не исправлен ни один чек." && norm(await page.textContent("#ws-add")) === "Добавить правило", ru.concat(rs).join(" / "));
+        await page.click('#ws-basis-list li[data-id="2"] .ws-remove');
+        const c = await confirmInfo(page);
+        check("RU: the Confirm reads in Russian", c.title === "Убрать это правило?" && c.ok === "Убрать правило" && /Оно определяет 1 чек за последние 12 месяцев\. Они сразу будут пересчитаны без него\.$/.test(await confirmLines(page)), await confirmLines(page));
+        await confirmCancel(page);
+        await shot(page, "rules-360-ru", true);
+      }
+      await page.selectOption("#ws-kind", "seller");
+      const ru = (await noHScroll(page)) && (await targets(page));
+      check("rules at " + w + " px: nothing scrolls sideways and every control is a 44 px target, English and Russian", en && ru && errors.length === 0, [en, ru, errors.join(" | ")].join());
+      await page.evaluate(() => setLang("en"));
+      await ctx.close();
+    }
+    // the way in on a phone, on Inputs and on the Month screen
+    ({ ctx, page, errors } = await setup(browser, { width: 360, height: 800 }, { hash: "#/inputs" }));
+    await page.waitForSelector("#in-rules-go");
+    const foot = [await noHScroll(page), await targets(page)];
+    await shot(page, "rules-foot-inputs-360", true);
+    await page.click("#tab-month"); await page.waitForSelector("#mo-rules-go");
+    // (the Month screen's own tables may scroll inside their box on a phone: here only the page and the new line are looked at)
+    foot.push(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.querySelector("#mo-rules").getBoundingClientRect().right <= window.innerWidth), await targets(page));
+    check("360 px: the way in on Inputs and on the Month screen fits and is a 44 px target", foot.every(Boolean), foot.join());
+    await ctx.close();
   });
 
   await browser.close();

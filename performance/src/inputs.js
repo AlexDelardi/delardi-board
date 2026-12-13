@@ -313,7 +313,7 @@ function renderInputs(main) {
   if (pending(sec, st, "Loading the month…")) return;
   sec.append(el("p", { class: "small", id: "inputs-cur", text: tr("Inputs are always typed in so'm.") }));
   // Without the edit right the figures are plain text: no field, no Save, nothing to add or remove.
-  if (!S.canEdit) { sec.append(...readOnlyInputs(st.doc)); return; }
+  if (!S.canEdit) { sec.append(...readOnlyInputs(st.doc), rulesLink("in-rules")); return; }
   if (!S.form || S.form.month !== S.inMonth) { S.form = inputsForm(); S.form.orig = inputsKey(S.form); }
   const f = S.form, d = st.doc, sp = f.split, people = inPeople(), prev = d.inputs.prev_sellers || [];
   const rules = d.incentive ? d.incentive.scheme.rules : null;
@@ -388,7 +388,7 @@ function renderInputs(main) {
     schemeBlock(d));
   // the next edit takes the confirmation away
   form.addEventListener("input", () => showSaved(null));
-  sec.append(form);
+  sec.append(form, rulesLink("in-rules"));          // rules.js: the way to "Whose sale it is"
 }
 
 // The month's inputs as values only, for a person who can look but not change. A refusal that arrived while the form was

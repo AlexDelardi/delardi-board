@@ -382,6 +382,23 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 .in-saved-note { color: var(--ink); font-weight: 400; }
 .in-tick { color: var(--navy); font-weight: 700; }
 #tk-form { display: flex; flex-direction: column; gap: 12px; }
+.ws-back { margin: 0 0 12px; }
+.ws-intro { max-width: 720px; margin: 0 0 12px; }
+.ws-list { list-style: none; margin: 0; padding: 0; max-width: 900px; border-top: 1px solid var(--mist); }
+.ws-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
+.ws-text { min-width: 0; overflow-wrap: anywhere; }
+.ws-text p { margin: 0; }
+.ws-what { color: var(--navy); }
+.ws-list .btn { flex: 0 0 auto; }
+.ws-form { max-width: 900px; }
+.ws-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.ws-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 32px 0 0; padding-top: 16px; border-top: 1px solid var(--mist); }
+#mo-rules { margin-top: 12px; padding-top: 0; border-top: 0; }
+@media (max-width: 599px) {
+  .ws-fields { grid-template-columns: minmax(0, 1fr); }
+  .ws-list li { flex-wrap: wrap; }
+  .ws-list .btn, .ws-form .btn, .ws-foot .btn { flex: 1 1 100%; justify-content: center; }
+}
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 900px) {
   .hl-row, .bridges { grid-template-columns: minmax(0, 1fr); }
@@ -562,7 +579,7 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/perf-api";
 function seasonMark(routeName) {
-  if (routeName === "inputs" || routeName === "my" || routeName === "managers") return null;
+  if (routeName === "inputs" || routeName === "my" || routeName === "managers" || routeName === "rules") return null;
   return seasonMarkEl(routeName === "month" && !window.matchMedia("(max-width: 599px)").matches ? "sprig" : "flake");
 }
 const SESSION_KEY = "perf_session";
@@ -654,6 +671,7 @@ const S = {
   brandMode: "month",
   inMonth: null,
   yearDoc: null, brandDoc: null, inDoc: null,
+  rulesDoc: null, ruleForm: null,
 };
 
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -872,6 +890,7 @@ const ROUTES = {
   year: (main) => renderYear(main),
   brands: (main) => renderBrands(main),
   managers: (main) => renderManagers(main),
+  rules: (main) => renderRules(main),
 };
 const routeOpen = (name) => (name === "my" ? S.tabs.my : name === "managers" ? S.tabs.managers : S.tabs.view);
 function route() {
@@ -879,13 +898,14 @@ function route() {
   const name = m && ROUTES[m[1]] && routeOpen(m[1]) ? m[1] : S.tabs.view ? "month" : "my";
   return { name };
 }
-window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; S.pay = null; if (S.mgr) S.mgr.form = null; if (route().name === "my") myOpen(); if (route().name === "managers") mgrOpen(); renderAll(); } });
+window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; S.pay = null; S.ruleForm = null; if (S.mgr) S.mgr.form = null; if (route().name === "my") myOpen(); if (route().name === "managers") mgrOpen(); renderAll(); } });
 
-const typingDirty = () => !S.locked && (inputsDirty() || payDirty() || mgrDirty() || (!!tkSheet && tkSheet.dirty()));
+const typingDirty = () => !S.locked && (inputsDirty() || payDirty() || mgrDirty() || rulesDirty() || (!!tkSheet && tkSheet.dirty()));
 function dropTyping() {
   if (inputsDirty()) { S.form = null; renderAll(); }
   if (payDirty()) { S.pay = null; renderAll(); }
   if (mgrDirty()) { S.mgr.form = null; renderAll(); }
+  if (rulesDirty()) { S.ruleForm = null; renderAll(); }
   if (tkSheet && tkSheet.dirty()) tkSheet.drop();
 }
 function leaveThen(go) {
@@ -936,7 +956,7 @@ function need(slot, action, params, key) {
 function pending(sec, st, loadingText) {
   if (st.err) {
     sec.append(el("p", { class: "notice", role: "alert", id: "doc-err" }, st.err + " ",
-      el("button", { type: "button", class: "btn", onclick: () => { for (const k of ["yearDoc", "brandDoc", "inDoc"]) if (S[k] === st) S[k] = null; renderAll(); }, text: tr("Try again") })));
+      el("button", { type: "button", class: "btn", onclick: () => { for (const k of ["yearDoc", "brandDoc", "inDoc", "rulesDoc"]) if (S[k] === st) S[k] = null; renderAll(); }, text: tr("Try again") })));
     return true;
   }
   if (!st.doc) { sec.append(el("p", { class: "small", role: "status", id: "doc-loading", text: tr(loadingText) })); return true; }
@@ -992,15 +1012,15 @@ function renderHeader() {
   const r = route().name, phone = isPhone();
   const tabs = [["month", "Month"], ["year", "Year"], ["brands", "Brands"], ["incentive", "Incentive"], ["inputs", "Inputs"], ["managers", "Managers"], ["my", "My performance"]]
     .filter(([name]) => routeOpen(name))
-    .map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name }));
-  const period = r === "my" ? [] : r === "managers" ? [mgrMonthPicker()] : [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
+    .map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name || (name === "inputs" && r === "rules") }));
+  const period = r === "my" || r === "rules" ? [] : r === "managers" ? [mgrMonthPicker()] : [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
     r === "year" || (r === "brands" && S.brandMode === "year") ? yearPicker() : r === "inputs" ? inMonthPicker() : monthPicker()];
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
     tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label })),
     phone ? null : [el("span", { class: "kit-spacer" }), period]);
   const top = el("div", { class: "top" + (phone ? " phone" : "") },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
-      switches: () => [r === "inputs" || r === "my" || r === "managers" ? null : curSwitch()].filter(Boolean),
+      switches: () => [r === "inputs" || r === "my" || r === "managers" || r === "rules" ? null : curSwitch()].filter(Boolean),
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     nav);
   const bar = phone && period.some(Boolean) ? el("div", { class: "period-bar", id: "period-bar" }, period) : null;
@@ -1032,7 +1052,7 @@ async function afterUnlock() {
     S.brandMode = sstore(BRAND_MODE_KEY) === "year" ? "year" : "month";
     S.inMonth = inputsLast();
   }
-  S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
+  S.yearDoc = null; S.brandDoc = null; S.inDoc = null; S.rulesDoc = null; S.ruleForm = null;
   if (S.month) loadMonth(); else renderAll();
 }
 function renderGate() {
@@ -1046,7 +1066,7 @@ function lockDown() {
   S.locked = true; S.canEdit = false; S.tabs = { view: false, my: false, managers: false };
   monthSeq++; mySeq++; S.my = null; mgrSeq++; S.mgr = null;
   S.doc = null; S.span = null; S.form = null; S.pay = null; S.busy = false; S.err = null;
-  S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
+  S.yearDoc = null; S.brandDoc = null; S.inDoc = null; S.rulesDoc = null; S.ruleForm = null;
   kitMenuClose();
   document.querySelectorAll(".modal-wrap, .chart-tip").forEach((n) => n.remove());
   $("#app").innerHTML = "";
@@ -2563,7 +2583,7 @@ Object.assign(RU, {
   "No tickets this month.": "В этом месяце чеков нет.",
   "Correct ticket {n}": "Исправить чек {n}",
   "As the rules say": "По правилам",
-  "Seller (leave empty for the ticket's own)": "Продавец (пусто — как в чеке)",
+  "As on the ticket": "Как в чеке", "Choose the seller from the list.": "Выберите продавца из списка.",
   "Client reference (leave empty for the ticket's own)": "Код клиента (пусто — как в чеке)",
   "Why": "Причина",
   "Save": "Сохранить",
@@ -2647,7 +2667,8 @@ function renderMonth(main) {
       el("thead", {}, el("tr", {}, el("th", { scope: "col" }), el("th", { scope: "col", class: "r", text: tr("Tickets") }), el("th", { scope: "col", class: "r", text: tr("Value") }))),
       el("tbody", {}, d.excluded.map((x) => el("tr", {}, el("th", { scope: "row", text: basisWord(x.basis) }),
         el("td", { class: "r", text: fmtNum(x.tickets) }), el("td", { class: "r", text: fmtAmt(x.net) }))))))
-      : el("p", { class: "small", id: "excluded-none", text: tr("Nothing was left out this month.") }));
+      : el("p", { class: "small", id: "excluded-none", text: tr("Nothing was left out this month.") }),
+    rulesLink("mo-rules"));
 
   sec.append(el("h2", { class: "sec-title", text: tr("Tickets of the month") }),
     d.tickets.length ? el("div", { class: "table-wrap" }, el("table", { class: "tbl tickets", id: "tickets" },
@@ -2731,7 +2752,11 @@ function correctTicket(t) {
   const k = t.mark || {};
   const basis = el("select", { id: "tk-basis" }, el("option", { value: "", text: tr("As the rules say") }),
     Object.keys(BASIS_WORD).map((b) => el("option", { value: b, selected: k.basis === b ? true : null, text: basisWord(b) })));
-  const seller = el("input", { type: "text", id: "tk-seller", maxlength: "80", autocomplete: "off", value: k.seller || "" });
+  const names = [];
+  for (const p of (S.doc && S.doc.inputs && S.doc.inputs.people) || []) if (!blank(p.seller) && !names.some((x) => x.value === p.seller)) names.push({ value: p.seller, label: p.label || p.seller });
+  if (!blank(k.seller) && !names.some((x) => x.value === k.seller)) names.unshift({ value: k.seller, label: k.seller });
+  const seller = el("select", { id: "tk-seller" }, el("option", { value: "", text: tr("As on the ticket") }),
+    names.map((x) => el("option", { value: x.value, selected: k.seller === x.value ? true : null, text: x.label })));
   const client = el("input", { type: "text", id: "tk-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: k.client_id || "" });
   const note = el("input", { type: "text", id: "tk-note", maxlength: "300", autocomplete: "off", value: k.note || "" });
   const err = el("p", { class: "form-err", id: "tk-err", role: "alert", hidden: true });
@@ -2743,7 +2768,7 @@ function correctTicket(t) {
     if (save.disabled) return;
     save.disabled = true; err.hidden = true;
     try {
-      const d = await api("mark_ticket", { month, ticket_id: t.ticket_id, mark: { basis: basis.value || null, seller: seller.value.trim() || null, client_id: client.value.trim() || null, note: note.value.trim() || null } });
+      const d = await api("mark_ticket", { month, ticket_id: t.ticket_id, mark: { basis: basis.value || null, seller: seller.value || null, client_id: client.value.trim() || null, note: note.value.trim() || null } });
       if (S.locked || S.month !== month) return;
       takeDoc(d);
       m.close();
@@ -2754,7 +2779,7 @@ function correctTicket(t) {
       err.textContent = e.message; err.hidden = false;
       if (e.raw === NO_EDIT) save.remove(); else save.disabled = false;
     }
-  } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller (leave empty for the ticket's own)", seller),
+  } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller", seller),
     field("tk-client", "Client reference (leave empty for the ticket's own)", client), field("tk-note", "Why", note), err);
   const start = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
   const was = start();
@@ -2858,9 +2883,11 @@ Object.assign(RU, {
   "All brands": "Все бренды", "Arrivals": "Поступления", "Arrived in {p}, units": "Поступило за {p}, шт.", "Arrivals by month, {y}, units": "Поступления по месяцам, {y}, шт.", "Nothing arrived in this period.": "За этот период поступлений не было.", "Arrived, retail value, USD": "Поступило, по розничной цене, USD",
   "Sold from them": "Из них продано", "Still on hand from them": "Из них в наличии", "Sold from them, %": "Продано из них, %",
   "Arrivals by year, units": "Поступления по годам, шт.", "Arrived": "Поступило", "Sold from them, units": "Из них продано, шт.",
-  "From Colibri's arrival report, by date of arrival. Values are retail prices in USD as Colibri holds them. Sold from them counts sales up to the day the report was taken.":
-    "По отчёту Colibri о поступлениях, по дате прихода. Суммы — розничные цены в USD, как в Colibri. «Из них продано» — продажи на дату отчёта.",
-  "No arrival figures are loaded yet.": "Данные о поступлениях ещё не загружены.",
+  "From the Inventory register, by the date each piece arrived. Values are today's retail prices, in USD at the rate of the month of arrival. Sold from them counts what is sold to date.":
+    "По реестру «Склад», по дате поступления каждого изделия. Суммы — сегодняшние розничные цены в USD по курсу месяца поступления. «Из них продано» — продано на сегодня.",
+  "{n} pieces in the register have no arrival date: they are in no month and no year here ({s} sold, {l} still on hand).":
+    "Изделий в реестре без даты поступления: {n}. Они не попали ни в один месяц и год ({s} продано, {l} в наличии).",
+  "No piece in the register has an arrival date yet.": "В реестре пока нет изделий с датой поступления.",
   "What is on hand today, by year of arrival": "Что в наличии сегодня, по году поступления", "Arrival date not known": "Дата поступления неизвестна", "Year of arrival": "Год поступления",
   "Top brand": "Первый бренд", "{p} of sales": "{p} продаж", "Brands sold": "Брендов с продажами", "of {n} on hand": "из {n} в наличии", "retail value {v}": "по розничной цене: {v}",
   "On hand today": "В наличии сегодня", "and {n} on the way": "и ещё в пути: {n}",
@@ -2907,12 +2934,15 @@ function renderBrands(main) {
       cell(num(t.ly_net) ? fmtChange(t.net, t.ly_net) : "—"), cell(fmtNum(t.units)), cell("—"), cell("—"), cell(fmtNum(t.stock_units)), cell(fmtAmt(t.stock_value)))))));
 
   sec.append(el("h2", { class: "section", text: tr("Arrivals") }));
-  if (!d.arrival_years.length) { sec.append(el("p", { class: "small", id: "arr-none", text: tr("No arrival figures are loaded yet.") })); }
+  const cover = d.arrival_cover || {};
+  sec.append(el("p", { class: "small", id: "arr-note", text: tr("From the Inventory register, by the date each piece arrived. Values are today's retail prices, in USD at the rate of the month of arrival. Sold from them counts what is sold to date.")
+    + (num(cover.undated_units) > 0 ? " " + tr("{n} pieces in the register have no arrival date: they are in no month and no year here ({s} sold, {l} still on hand).",
+      { n: fmtNum(cover.undated_units), s: fmtNum(cover.undated_sold_units), l: fmtNum(cover.undated_left_units) }) : "") }));
+  if (!d.arrival_years.length) { sec.append(el("p", { class: "small", id: "arr-none", text: tr("No piece in the register has an arrival date yet.") })); }
   else {
     const tipOf = (name, y) => [name, tr("Arrived") + ": " + fmtNum(y.units), tr("Sold from them") + ": " + fmtNum(y.sold_units), tr("Still on hand from them") + ": " + fmtNum(y.left_units),
       tr("Arrived, retail value, USD") + ": $" + fmtUZS(y.rrp_usd)];
-    sec.append(el("p", { class: "small", id: "arr-note", text: tr("From Colibri's arrival report, by date of arrival. Values are retail prices in USD as Colibri holds them. Sold from them counts sales up to the day the report was taken.") }),
-      el("div", { class: "chart-pair" },
+    sec.append(el("div", { class: "chart-pair" },
         barChart({ id: "arr-chart-months", title: tr("Arrivals by month, {y}, units", { y: year }), legend: [tr("Arrived"), tr("Sold from them, units")], height: 220, width: 480,
           rows: (d.arrival_months || []).map((m) => ({ key: String(m.month).slice(0, 7), label: monthName(m.month, true).split(" ")[0], v: num(m.units) || 0, v2: num(m.sold_units) || 0, tip: tipOf(monthName(m.month), m) })) }),
         barChart({ id: "arr-chart", title: tr("Arrivals by year, units"), legend: [tr("Arrived"), tr("Sold from them, units")], height: 220, width: 480,
@@ -3356,7 +3386,7 @@ function renderInputs(main) {
   const st = need("inDoc", "month", { month: S.inMonth }, S.inMonth);
   if (pending(sec, st, "Loading the month…")) return;
   sec.append(el("p", { class: "small", id: "inputs-cur", text: tr("Inputs are always typed in so'm.") }));
-  if (!S.canEdit) { sec.append(...readOnlyInputs(st.doc)); return; }
+  if (!S.canEdit) { sec.append(...readOnlyInputs(st.doc), rulesLink("in-rules")); return; }
   if (!S.form || S.form.month !== S.inMonth) { S.form = inputsForm(); S.form.orig = inputsKey(S.form); }
   const f = S.form, d = st.doc, sp = f.split, people = inPeople(), prev = d.inputs.prev_sellers || [];
   const rules = d.incentive ? d.incentive.scheme.rules : null;
@@ -3426,7 +3456,7 @@ function renderInputs(main) {
       el("span", { class: "in-saved-note", id: "in-saved-note", role: "status" }, savedMonth === f.month ? savedFill() : null)),
     schemeBlock(d));
   form.addEventListener("input", () => showSaved(null));
-  sec.append(form);
+  sec.append(form, rulesLink("in-rules"));
 }
 
 function readOnlyInputs(d) {
@@ -4176,6 +4206,189 @@ function renderManagers(main) {
     el("button", { type: "submit", class: "btn", id: "mgr-add", disabled: st.busy || !free.length ? true : null, text: tr("Add a card") }),
     free.length ? null : el("span", { class: "small", text: tr("Everyone has a card this month.") })));
   who.addEventListener("change", () => markInvalid(who, false));
+}
+
+Object.assign(RU, {
+  "Whose sale it is": "Чья это продажа",
+  "Back to Inputs": "Назад во «Вводные»",
+  "Loading the rules…": "Загружаю правила…",
+  "These rules decide how a ticket is counted: whether it is a retail sale, and who sold it. A rule works on every ticket at once, old and new.":
+    "Эти правила определяют, как учитывается чек: розничная ли это продажа и кто её сделал. Правило сразу действует на все чеки, старые и новые.",
+  "You can look at the rules. Changing them needs the right to edit Performance. Ask the administrator.":
+    "Вы можете смотреть правила. Чтобы менять их, нужно право изменять показатели. Обратитесь к администратору.",
+  "Left out of retail": "Не входит в розницу",
+  "Given to another person": "Продажа записывается на другого",
+  "No rule leaves a sale out of retail.": "Правил, исключающих продажу из розницы, нет.",
+  "No rule gives a sale to another person.": "Правил, передающих продажу другому человеку, нет.",
+  "Sales to client {code} are left out of retail ({why}).": "Продажи клиенту {code} не входят в розницу ({why}).",
+  "Sales to client {code} ({name}) are left out of retail ({why}).": "Продажи клиенту {code} ({name}) не входят в розницу ({why}).",
+  "A note containing «{words}» leaves the sale out of retail ({why}).": "Примечание со словами «{words}» исключает продажу из розницы ({why}).",
+  "A note containing «{words}» gives the sale to {person}.": "Примечание со словами «{words}» записывает продажу на: {person}.",
+  "It decides {n} in the last 12 months.": "Определяет {n} за последние 12 месяцев.",
+  "It decides no ticket in the last 12 months.": "За последние 12 месяцев не определило ни одного чека.",
+  "Added by {who}, {when}.": "Добавил(а): {who}, {when}.",
+  "Reason: {t}": "Причина: {t}",
+  "This person is no longer on the list of salespeople.": "Этого человека больше нет в списке продавцов.",
+  "Remove rule": "Убрать правило",
+  "Remove this rule?": "Убрать это правило?",
+  "It decides {n} of the last 12 months. They are counted again without it, at once.": "Оно определяет {n} за последние 12 месяцев. Они сразу будут пересчитаны без него.",
+  "It decides no ticket of the last 12 months, so no recent figure changes.": "За последние 12 месяцев оно не определило ни одного чека: недавние цифры не изменятся.",
+  "The rule is removed.": "Правило убрано.",
+  "Corrected by hand": "Исправлено вручную",
+  "{n} corrected by hand, {m} of them sold in the last 12 months. A correction goes before any rule.": "Исправлено вручную: {n}, из них продано за последние 12 месяцев: {m}. Исправление важнее любого правила.",
+  "No ticket is corrected by hand.": "Вручную не исправлен ни один чек.",
+  "One ticket is corrected with Correct, in the ticket list of the Month screen.": "Один чек исправляется кнопкой «Исправить» в списке чеков на экране «Месяц».",
+  "Open the Month screen": "Открыть экран «Месяц»",
+  "Add a rule": "Добавить правило",
+  "What the rule does": "Что делает правило",
+  "Leaves a client's sales out of retail": "Исключает продажи клиенту из розницы",
+  "Leaves a sale out of retail by words in its note": "Исключает продажу из розницы по словам в примечании",
+  "Gives a sale to another person by words in its note": "Записывает продажу на другого по словам в примечании",
+  "Client reference": "Код клиента",
+  "Words in the note": "Слова в примечании",
+  "At least 3 characters. Capital and small letters count as the same.": "Не меньше 3 знаков. Заглавные и строчные буквы не различаются.",
+  "Why it is left out": "Почему не входит в розницу",
+  "Who sold it": "Кто продал",
+  "Reason (optional)": "Причина (необязательно)",
+  "Add rule": "Добавить правило",
+  "Adding…": "Добавляю…",
+  "Choose what the rule does.": "Выберите, что делает правило.",
+  "Type the client's reference.": "Введите код клиента.",
+  "The words must be at least 3 characters long.": "Слов должно быть не меньше 3 знаков.",
+  "The words cannot contain %, _ or \\.": "В словах не должно быть знаков %, _ и \\.",
+  "The words can be at most 80 characters.": "Слов может быть не больше 80 знаков.",
+  "The reason can be at most 200 characters.": "Причина может быть не длиннее 200 знаков.",
+  "Choose why the sale is left out of retail.": "Выберите, почему продажа не входит в розницу.",
+  "Choose the person from the list.": "Выберите человека из списка.",
+  "Choose what kind of rule it is.": "Выберите вид правила.",
+  "There is already a rule for that.": "Такое правило уже есть.",
+  "That rule was not found. Open the list again.": "Правило не найдено. Откройте список ещё раз.",
+  "The rule is added. It decides {n} in the last 12 months.": "Правило добавлено. Оно определяет {n} за последние 12 месяцев.",
+  "The rule is added. It decides no ticket in the last 12 months.": "Правило добавлено. За последние 12 месяцев оно не определяет ни одного чека.",
+  "Nobody can be named yet. A person needs a sales-rep name in Access that matches an active sales rep. Ask the administrator.":
+    "Пока некого выбрать. Человеку нужно имя продавца в «Доступе», совпадающее с действующим продавцом. Обратитесь к администратору.",
+  "Some sales are left out of retail, or counted for another person, by rule.": "Некоторые продажи по правилам не входят в розницу или записываются на другого человека.",
+  "See the rules": "Посмотреть правила",
+});
+
+const WS_BASES = ["founder", "trade", "staff", "cost_transfer", "other"];
+const wsBlankForm = () => ({ kind: "", pattern: "", basis: "", person: "", note: "", err: null, busy: false });
+function rulesDirty() {
+  const f = S.ruleForm;
+  return !!f && !f.busy && route().name === "rules" && (f.pattern.trim() !== "" || f.note.trim() !== "");
+}
+function wsSentence(list, r) {
+  if (list === "seller") return tr("A note containing «{words}» gives the sale to {person}.", { words: r.pattern, person: r.seller_name || r.seller });
+  const why = basisWord(r.basis).toLowerCase();
+  if (r.kind === "client") return blank(r.client_name) ? tr("Sales to client {code} are left out of retail ({why}).", { code: r.pattern, why })
+    : tr("Sales to client {code} ({name}) are left out of retail ({why}).", { code: r.pattern, name: r.client_name, why });
+  return tr("A note containing «{words}» leaves the sale out of retail ({why}).", { words: r.pattern, why });
+}
+const wsDecides = (n) => (num(n) > 0 ? tr("It decides {n} in the last 12 months.", { n: pl(num(n), "ticket") }) : tr("It decides no ticket in the last 12 months."));
+function wsTake(d) {
+  S.rulesDoc = { key: "rules", doc: d, err: null };
+  S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
+  if (S.month) loadMonth(); else renderAll();
+}
+async function wsRemove(list, r) {
+  const yes = await kitConfirm({ title: tr("Remove this rule?"),
+    body: [wsSentence(list, r), num(r.tickets) > 0 ? tr("It decides {n} of the last 12 months. They are counted again without it, at once.", { n: pl(num(r.tickets), "ticket") })
+      : tr("It decides no ticket of the last 12 months, so no recent figure changes.")],
+    ok: tr("Remove rule"), danger: true, lang: LANG });
+  if (!yes || S.locked) return;
+  try {
+    const d = await api("rule_remove", { list, id: r.id });
+    if (S.locked) return;
+    if (S.ruleForm) S.ruleForm.err = null;
+    wsTake(d);
+    toast(tr("The rule is removed."));
+  } catch (e) {
+    if (S.locked) return;
+    toast(e.message, true);
+    if (e.status === 409) { S.rulesDoc = null; renderAll(); }
+  }
+}
+async function wsAdd() {
+  const f = S.ruleForm;
+  if (!f || f.busy) return;
+  const words = f.pattern.trim(), fail = (m) => { f.err = m; renderAll(); const n = $("#ws-err"); if (n) n.scrollIntoView({ block: "nearest" }); };
+  if (!f.kind) return fail("Choose what the rule does.");
+  if (f.kind === "client" && !words) return fail("Type the client's reference.");
+  if (f.kind !== "client" && words.length < 3) return fail("The words must be at least 3 characters long.");
+  if (f.kind !== "client" && /[%_\\]/.test(words)) return fail("The words cannot contain %, _ or \\.");
+  if (f.kind !== "seller" && !f.basis) return fail("Choose why the sale is left out of retail.");
+  if (f.kind === "seller" && !f.person) return fail("Choose the person from the list.");
+  const rule = f.kind === "seller" ? { kind: f.kind, pattern: words, person_id: f.person } : { kind: f.kind, pattern: words, basis: f.basis, note: f.note.trim() || null };
+  f.busy = true; f.err = null; renderAll();
+  try {
+    const d = await api("rule_add", { rule });
+    if (S.locked) return;
+    const made = (f.kind === "seller" ? d.seller : d.basis.filter((x) => x.kind === f.kind)).find((x) => String(x.pattern).toLowerCase() === words.toLowerCase());
+    S.ruleForm = wsBlankForm();
+    wsTake(d);
+    toast(made && num(made.tickets) > 0 ? tr("The rule is added. It decides {n} in the last 12 months.", { n: pl(num(made.tickets), "ticket") }) : tr("The rule is added. It decides no ticket in the last 12 months."));
+  } catch (e) {
+    if (S.locked) return;
+    f.busy = false; f.err = e.raw || e.message;
+    renderAll();
+  }
+}
+function wsList(id, list, rows, emptyText, canEdit) {
+  if (!rows.length) return el("p", { class: "small", id: id + "-none", text: tr(emptyText) });
+  return el("ul", { class: "ws-list", id }, rows.map((r) => el("li", { "data-id": String(r.id), "data-kind": list === "seller" ? "seller" : r.kind },
+    el("div", { class: "ws-text" },
+      el("p", { class: "ws-what", text: wsSentence(list, r) }),
+      el("p", { class: "small ws-meta" }, wsDecides(r.tickets),
+        blank(r.note) ? null : " " + tr("Reason: {t}", { t: r.note }),
+        blank(r.added_by) ? null : " " + tr("Added by {who}, {when}.", { who: r.added_by, when: fmtDate(r.added_at) }),
+        list === "seller" && r.on_list === false ? " " + tr("This person is no longer on the list of salespeople.") : null)),
+    canEdit ? el("button", { type: "button", class: "btn ws-remove", "aria-label": tr("Remove rule") + ": " + wsSentence(list, r), onclick: () => wsRemove(list, r), text: tr("Remove") }) : null)));
+}
+function wsForm(d) {
+  if (!S.ruleForm) S.ruleForm = wsBlankForm();
+  const f = S.ruleForm, people = d.people || [];
+  const keep = (key, redraw) => (e) => { f[key] = e.target.value; if (redraw) { f.err = null; renderAll(); const n = document.getElementById(e.target.id); if (n) n.focus(); } };
+  const field = (id, label, node, hint) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), node, hint ? el("span", { class: "small", text: tr(hint) }) : null);
+  const kinds = [["client", "Leaves a client's sales out of retail"], ["note", "Leaves a sale out of retail by words in its note"], ["seller", "Gives a sale to another person by words in its note"]];
+  const pick = (id, key, opts) => el("select", { id, onchange: keep(key) }, el("option", { value: "", text: tr("Choose…") }), opts.map(([v, label]) => el("option", { value: v, selected: f[key] === v ? true : null, text: label })));
+  const words = () => el("input", { type: "text", id: "ws-pattern", maxlength: "80", autocomplete: "off", spellcheck: "false", value: f.pattern, oninput: keep("pattern") });
+  return el("form", { id: "ws-form", class: "ws-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); wsAdd(); } },
+    el("div", { class: "ws-fields" },
+      field("ws-kind", "What the rule does", el("select", { id: "ws-kind", onchange: keep("kind", true) }, el("option", { value: "", text: tr("Choose…") }),
+        kinds.map(([v, label]) => el("option", { value: v, selected: f.kind === v ? true : null, text: tr(label) })))),
+      f.kind === "client" ? field("ws-pattern", "Client reference", el("input", { type: "text", id: "ws-pattern", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.pattern, oninput: keep("pattern") })) : null,
+      f.kind === "note" || f.kind === "seller" ? field("ws-pattern", "Words in the note", words(), "At least 3 characters. Capital and small letters count as the same.") : null,
+      f.kind === "client" || f.kind === "note" ? field("ws-basis", "Why it is left out", pick("ws-basis", "basis", WS_BASES.map((b) => [b, basisWord(b)]))) : null,
+      f.kind === "seller" ? field("ws-person", "Who sold it", pick("ws-person", "person", people.map((p) => [p.person_id, p.label]))) : null,
+      f.kind === "client" || f.kind === "note" ? field("ws-note", "Reason (optional)", el("input", { type: "text", id: "ws-note", maxlength: "200", autocomplete: "off", value: f.note, oninput: keep("note") })) : null),
+    f.kind === "seller" && !people.length ? el("p", { class: "notice", id: "ws-nobody", text: tr("Nobody can be named yet. A person needs a sales-rep name in Access that matches an active sales rep. Ask the administrator.") }) : null,
+    el("p", { class: "form-err", id: "ws-err", role: "alert", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
+    el("p", { class: "in-save-row" }, el("button", { type: "submit", class: "btn primary", id: "ws-add", disabled: f.busy ? true : null, text: f.busy ? tr("Adding…") : tr("Add rule") })));
+}
+function renderRules(main) {
+  const sec = el("section", { class: "screen", id: "screen-rules" },
+    el("p", { class: "ws-back" }, el("a", { class: "btn", id: "ws-back", href: "#/inputs", onclick: tabGo, text: "‹ " + tr("Back to Inputs") })),
+    el("h1", { class: "title", text: tr("Whose sale it is") }));
+  main.append(sec);
+  const st = need("rulesDoc", "rules", {}, "rules");
+  if (pending(sec, st, "Loading the rules…")) return;
+  const d = st.doc, canEdit = S.canEdit;
+  sec.append(...[el("p", { class: "ws-intro", id: "ws-intro", text: tr("These rules decide how a ticket is counted: whether it is a retail sale, and who sold it. A rule works on every ticket at once, old and new.") }),
+    canEdit ? null : el("p", { class: "notice", id: "ws-readonly", text: tr("You can look at the rules. Changing them needs the right to edit Performance. Ask the administrator.") }),
+    el("h2", { class: "sec-title", text: tr("Left out of retail") }),
+    wsList("ws-basis-list", "basis", d.basis || [], "No rule leaves a sale out of retail.", canEdit),
+    el("h2", { class: "sec-title", text: tr("Given to another person") }),
+    wsList("ws-seller-list", "seller", d.seller || [], "No rule gives a sale to another person.", canEdit),
+    el("h2", { class: "sec-title", text: tr("Corrected by hand") }),
+    el("p", { id: "ws-marks", text: num(d.marks) > 0 ? tr("{n} corrected by hand, {m} of them sold in the last 12 months. A correction goes before any rule.", { n: pl(num(d.marks), "ticket"), m: fmtNum(d.marks_recent) })
+      : tr("No ticket is corrected by hand.") }),
+    el("p", { class: "small" }, tr("One ticket is corrected with Correct, in the ticket list of the Month screen.") + " ",
+      el("a", { href: "#/month", id: "ws-to-month", onclick: tabGo, text: tr("Open the Month screen") })),
+    canEdit ? [el("h2", { class: "sec-title", text: tr("Add a rule") }), wsForm(d)] : null].flat().filter(Boolean));
+}
+function rulesLink(id) {
+  return el("p", { class: "ws-foot", id }, el("span", { class: "small", text: tr("Some sales are left out of retail, or counted for another person, by rule.") }), " ",
+    el("a", { class: "btn", id: id + "-go", href: "#/rules", onclick: tabGo, text: id === "in-rules" ? tr("Whose sale it is") : tr("See the rules") }));
 }
 
 function renderAll() {

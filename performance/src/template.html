@@ -191,6 +191,24 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 .in-saved-note { color: var(--ink); font-weight: 400; }
 .in-tick { color: var(--navy); font-weight: 700; }
 #tk-form { display: flex; flex-direction: column; gap: 12px; }
+/* "Whose sale it is": the rules as sentences, one to a line, with Remove beside each */
+.ws-back { margin: 0 0 12px; }
+.ws-intro { max-width: 720px; margin: 0 0 12px; }
+.ws-list { list-style: none; margin: 0; padding: 0; max-width: 900px; border-top: 1px solid var(--mist); }
+.ws-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
+.ws-text { min-width: 0; overflow-wrap: anywhere; }
+.ws-text p { margin: 0; }
+.ws-what { color: var(--navy); }
+.ws-list .btn { flex: 0 0 auto; }
+.ws-form { max-width: 900px; }
+.ws-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.ws-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 32px 0 0; padding-top: 16px; border-top: 1px solid var(--mist); }
+#mo-rules { margin-top: 12px; padding-top: 0; border-top: 0; }
+@media (max-width: 599px) {
+  .ws-fields { grid-template-columns: minmax(0, 1fr); }
+  .ws-list li { flex-wrap: wrap; }
+  .ws-list .btn, .ws-form .btn, .ws-foot .btn { flex: 1 1 100%; justify-content: center; }
+}
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 900px) {
   .hl-row, .bridges { grid-template-columns: minmax(0, 1fr); }

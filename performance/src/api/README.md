@@ -1,7 +1,7 @@
 # perf-api
 
 POST JSON `{action, token?, …}` to the `perf-api` edge function (`verify_jwt` off). The session token comes from the single sign-in on the tools page; the function asks the database to check it (`ses_check`, tool `perf`). There is no passcode entrance here any more: `unlock` is an unknown action (400). Browsers are answered only from our own pages (403 otherwise).
-Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no right: `This account does not have access to Performance.`, or for `save_month`, `save_payout` and `mark_ticket` without the edit right `This account cannot edit Performance.`, or for `my` `This account does not have access to My performance.` and, with `as`, `This account cannot look at another person's figures.`, or for the three managers' actions `This account does not have access to the managers' KPIs.`, whether this service or the database refuses), 409 (a refusal written for the screen), 500.
+Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no right: `This account does not have access to Performance.`, or for `save_month`, `save_payout`, `mark_ticket`, `rule_add` and `rule_remove` without the edit right `This account cannot edit Performance.`, or for `my` `This account does not have access to My performance.` and, with `as`, `This account cannot look at another person's figures.`, or for the three managers' actions `This account does not have access to the managers' KPIs.`, whether this service or the database refuses), 409 (a refusal written for the screen), 500.
 
 | Action | Body | Answer |
 |---|---|---|
@@ -16,10 +16,25 @@ Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no righ
 | `save_month` | `month`, `inputs` | the month document, recomputed |
 | `save_payout` | `month`, `seller`, `programme_counts: {key: n}`, `paid_uzs` | the month document, recomputed |
 | `mark_ticket` | `month`, `ticket_id`, `mark: {basis?, seller?, client_id?, note?}` | the month document, recomputed |
+| `rules` | | the "Whose sale it is" rules, below |
+| `rule_add` | `rule: {kind: 'client' \| 'note', pattern, basis, note?}` or `rule: {kind: 'seller', pattern, person_id}` | the rules, read again |
+| `rule_remove` | `list` (`basis` or `seller`), `id` (number) | the rules, read again |
 
-Rights (`board_users`, read afresh on every call, in one read): `can_view_performance` for every action but `health`, `ping`, `my` and the three managers' actions; `can_edit_performance` as well for `save_month`, `save_payout` and `mark_ticket`, checked before anything else of the action is read or written. `my` needs `can_view_my_performance` and nothing else; a person who holds only that right is refused (403) on every other action.
+Rights (`board_users`, read afresh on every call, in one read): `can_view_performance` for every action but `health`, `ping`, `my` and the three managers' actions; `can_edit_performance` as well for `save_month`, `save_payout`, `mark_ticket`, `rule_add` and `rule_remove`, checked before anything else of the action is read or written. `my` needs `can_view_my_performance` and nothing else; a person who holds only that right is refused (403) on every other action.
 
 `my` ("My performance", `perf_my`): whose figures come back is decided from the session, never from the page. `as` is accepted only from a holder of the edit right and must be a person of the `view_as` list; anyone else who sends it gets 403. Answer: `{month, this_month, months[], name, preview, estimate, days_left, month_over, state: 'ok' | 'no_target', view_as?: [{person_id, name}]}` and, with `state: 'ok'`, `target_uzs, sold_uzs, to_go_uzs, attainment, fx, target_usd, sold_usd, to_go_usd, commission_applies, commission: {rate, next_at, next_rate, to_next_uzs} | null, store: {attainment, guardrail}, eligible, programmes: [{key, label, label_ru, count, paid_count, max, pays, amount}], programmes_total, person_cap`. It never carries another person's figures, tickets, clients, "Paid", a commission amount, or any amount of the store.
+
+The rules (`rules`, `rule_add`, `rule_remove`; database: `perf_rules`, `perf_rule_add`, `perf_rule_remove`). Answer:
+`{since, can_edit, people: [{person_id, name, label, seller}], marks, marks_recent, basis: [{id, kind, pattern, basis, note,
+client_name, added_by, added_at, tickets}], seller: [{id, pattern, seller, seller_name, on_list, added_by, added_at, tickets}]}`.
+`tickets`: the posted tickets sold since `since` (12 months back) that the rule decides today. `basis` rules leave a sale out
+of the retail basis (`kind` `client`: `pattern` is a client reference; `note`: words in the ticket's note); `seller` rules give
+a sale to the person whose tickets carry the name `seller`. The answer holds client references and names: it goes only to
+holders of `can_view_performance`, like the ticket list. `mark_ticket`: the seller must be a name the tool knows (a person of
+`people`, a name a ticket carries, or the one already saved on that ticket), else 409 `Choose the seller from the list.`
+
+`brands`: arrivals come from the Inventory register (`perf_brands`); `arrival_cover: {source: 'register', first_month,
+undated_units, undated_sold_units, undated_left_units}` says what they cover (pieces without an arrival date are in no month).
 
 The managers' scorecards (`managers`, `save_manager_card`, `delete_manager_card`; database: `perf_managers`,
 `perf_save_manager_card`, `perf_delete_manager_card`) need `can_view_manager_kpis`, which counts only with
