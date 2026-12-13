@@ -30,11 +30,12 @@ client_name, added_by, added_at, tickets}], seller: [{id, pattern, seller, selle
 `tickets`: the posted tickets sold since `since` (12 months back) that the rule decides today. `basis` rules leave a sale out
 of the retail basis (`kind` `client`: `pattern` is a client reference; `note`: words in the ticket's note); `seller` rules give
 a sale to the person whose tickets carry the name `seller`. The answer holds client references and names: it goes only to
-holders of `can_view_performance`, like the ticket list. `mark_ticket`: the seller must be a name the tool knows (a person of
-`people`, a name a ticket carries, or the one already saved on that ticket), else 409 `Choose the seller from the list.`
-
-`brands`: arrivals come from the Inventory register (`perf_brands`); `arrival_cover: {source: 'register', first_month,
-undated_units, undated_sold_units, undated_left_units}` says what they cover (pieces without an arrival date are in no month).
+holders of `can_view_performance`, like the ticket list. Each rule also carries `tickets_all` (the tickets of all time it
+decides) and `paid_months` (in how many months of those tickets a payout is already typed as paid): a rule added or removed
+changes how every ticket is counted from the next read, past months and paid months included.
+`mark_ticket`: the seller must be a name the tool knows (a person of `inputs.people`, by ticket name or sales-rep name in
+any case; a name of `earlier_sellers`; any name a ticket carries; or the one already saved on that ticket), else 409
+`Choose the seller from the list.`
 
 The managers' scorecards (`managers`, `save_manager_card`, `delete_manager_card`; database: `perf_managers`,
 `perf_save_manager_card`, `perf_delete_manager_card`) need `can_view_manager_kpis`, which counts only with
@@ -81,6 +82,9 @@ lifecycle{new,returning,recaptured,no_record → {tickets,net}}, excluded{ticket
 `bridge{ly,plan}` (each `{from,to,tickets,mix,size}` or null; the three parts add up to `to − from`),
 `excluded[]{basis,tickets,net}`, `tickets[]` (every ticket of the month with `basis, basis_by, seller, client_id, lifecycle,
 days_since, net, units, large, marked`), `incentive|null` (`scheme, store, sellers[], total`).
+`earlier_sellers[]`: `{seller, name}`, added by this service to every answer that is the month document (`month`,
+`save_month`, `save_payout`, `mark_ticket`; `perf_earlier_sellers`): the names the store's tickets of the last 24 months
+carry that are not a person of `inputs.people` today, for the "Earlier sellers" group of the seller list in "Correct ticket".
 
 `inputs.sellers[]`: `{seller, name, person_id, share_pct, share_derived, plan_uzs, commission, eligible,
 programme_counts, paid_uzs}` in the order of the split. A row saved before the split has no `person_id`, and its

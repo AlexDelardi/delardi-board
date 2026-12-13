@@ -301,6 +301,19 @@ function managerLineIn(x: unknown): Record<string, unknown> {
 const RULE_KINDS = ["client", "note", "seller"];
 const RULE_LISTS = ["basis", "seller"];
 
+// The month document as the Month screen reads it: perf_month, plus the sellers who are no longer a person of the list
+// (perf_earlier_sellers: the names on the tickets of the last 24 months), for the "Earlier sellers" group of the seller
+// list in "Correct ticket". Called only after the See Performance check, like the ticket list it sits beside.
+// Every answer that is the month document carries it (month, save_month, save_payout, mark_ticket).
+async function monthDoc(month: string) {
+  const [doc, earlier] = await Promise.all([rpc("perf_month", { p_month: month }), rpc("perf_earlier_sellers", {})]);
+  return { ...(doc as Record<string, unknown>), earlier_sellers: Array.isArray(earlier) ? earlier : [] };
+}
+async function withEarlier(doc: unknown) {
+  const earlier = await rpc("perf_earlier_sellers", {});
+  return { ...(doc as Record<string, unknown>), earlier_sellers: Array.isArray(earlier) ? earlier : [] };
+}
+
 // ------------------------------------------------------------------ actions
 async function handle(body: Record<string, unknown>) {
   const action = str(body.action, 40);
@@ -372,7 +385,7 @@ async function handle(body: Record<string, unknown>) {
   // Everything the month screen shows.
   if (action === "month") {
     await requirePerf(body.token);
-    return await rpc("perf_month", { p_month: monthIn(body.month) });
+    return await monthDoc(monthIn(body.month));
   }
 
   // The year month by month, to date against last year and plan.
@@ -412,7 +425,7 @@ async function handle(body: Record<string, unknown>) {
     });
     const rawNote = inp.note === null || inp.note === undefined ? "" : String(inp.note);
     if (rawNote.trim().length > 500) throw new HttpErr(400, "The note can be at most 500 characters.");
-    return await rpc("perf_save_month", {
+    return await withEarlier(await rpc("perf_save_month", {
       p: {
         month: monthIn(body.month),
         plan_uzs: countIn(inp.plan_uzs, "plan_uzs", 1e15), plan_tickets: countIn(inp.plan_tickets, "plan_tickets", 100000),
@@ -421,7 +434,7 @@ async function handle(body: Record<string, unknown>) {
         fx, note: str(rawNote, 500), ...(hasSplit ? { sellers } : {}),
       },
       p_actor: name,
-    });
+    }));
   }
 
   // One person's programme counts typed over the tickets, and what was paid. A count left empty goes back to the tickets.
@@ -443,7 +456,7 @@ async function handle(body: Record<string, unknown>) {
       p.programme_counts = clean;
     }
     if (body.paid_uzs !== undefined) p.paid_uzs = countIn(body.paid_uzs, "paid_uzs", 1e15);
-    return await rpc("perf_save_payout", { p, p_actor: name });
+    return await withEarlier(await rpc("perf_save_payout", { p, p_actor: name }));
   }
 
   // Correct how one ticket is counted (basis, seller, client); all empty takes the correction back. → the month, recomputed.
@@ -456,7 +469,7 @@ async function handle(body: Record<string, unknown>) {
     await rpc("perf_mark_ticket", {
       p_ticket: id, p: { basis: str(m.basis, 20), seller: str(m.seller, 80), client_id: str(m.client_id, 20), note: str(rawNote, 300) }, p_actor: name,
     });
-    return await rpc("perf_month", { p_month: monthIn(body.month) });
+    return await monthDoc(monthIn(body.month));
   }
 
   // "Whose sale it is": the rules that take a sale out of the retail basis or give it to another seller, each with the

@@ -480,6 +480,29 @@ function sessionChecks(s, js) {
         [st, d] = await w.post({ token: TOKEN, action: "rule_remove", list, id });
         check(n + "rule_remove refuses " + why + " with 400 and removes nothing", st === 400 && dbCalls(w).length === 0, [st, d]);
       }
+
+      // ---- "Correct ticket" (wave 4.1): the month document carries the earlier sellers (perf_earlier_sellers) for the seller list
+      const EARLIER = [{ seller: "Zz Left Lately", name: "Zz Left Lately" }];
+      const monthActions = [[{ action: "month", month: "2026-10" }, "rpc/perf_month"], [{ action: "mark_ticket", month: "2026-10", ticket_id: "00000000-0000-4000-8000-000000000000", mark: { seller: "Zz Left Lately" } }, "rpc/perf_mark_ticket"],
+        [{ action: "save_month", month: "2026-10", inputs: {} }, "rpc/perf_save_month"], [{ action: "save_payout", month: "2026-10", seller: "Zz Ann", paid_uzs: null }, "rpc/perf_save_payout"]];
+      for (const [body, fn] of monthActions) {
+        w = world(js); w.answers["rpc/perf_earlier_sellers"] = EARLIER; w.answers["rpc/perf_month"] = { month: "2026-10-01", tickets: [] }; w.answers["rpc/perf_save_month"] = { month: "2026-10-01", tickets: [] }; w.answers["rpc/perf_save_payout"] = { month: "2026-10-01", tickets: [] };
+        [st, d] = await w.post(Object.assign({ token: TOKEN }, body));
+        check(n + body.action + ": the month document carries the earlier sellers, read with no actor and no store from the page", st === 200 && d.month === "2026-10-01" && JSON.stringify(d.earlier_sellers) === JSON.stringify(EARLIER)
+          && dbCalls(w).includes(fn) && JSON.stringify(sent(w, "rpc/perf_earlier_sellers")) === "{}", [st, d, dbCalls(w)]);
+        w = world(js); w.user = MY_ONLY;
+        [st, d] = await w.post(Object.assign({ token: TOKEN }, body));
+        check(n + body.action + ": a holder of My performance alone gets 403 and no earlier seller is read", st === 403 && dbCalls(w).length === 0, [st, d, dbCalls(w)]);
+      }
+      w = world(js); w.answers["rpc/perf_earlier_sellers"] = null;
+      [st, d] = await w.post({ token: TOKEN, action: "month", month: "2026-10" });
+      check(n + "month: no earlier seller is an empty list", st === 200 && Array.isArray(d.earlier_sellers) && d.earlier_sellers.length === 0, [st, d]);
+      w = world(js); w.errors = { "rpc/perf_mark_ticket": { code: "P0001", message: "Choose the seller from the list." } };
+      [st, d] = await w.post(Object.assign({ token: TOKEN }, monthActions[1][0]));
+      check(n + "mark_ticket: a seller the database does not know is 409 with its sentence, and the month is not read", st === 409 && d.error === "Choose the seller from the list." && !dbCalls(w).includes("rpc/perf_month"), [st, d, dbCalls(w)]);
+      w = world(js);
+      await w.post({ token: TOKEN, action: "mark_ticket", month: "2026-10", ticket_id: "00000000-0000-4000-8000-000000000000", mark: { seller: "  Zz Left Lately  " } });
+      check(n + "mark_ticket passes the seller trimmed, as chosen", sent(w, "rpc/perf_mark_ticket").p.seller === "Zz Left Lately", sent(w, "rpc/perf_mark_ticket"));
     }
 
     w = world(js);
