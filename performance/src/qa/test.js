@@ -605,7 +605,7 @@ async function shot(page, name, full) {
     await page.click("#in-add");
     check("split: a third: two decimals, the last row takes the remainder, shares and targets still add up", (await col(".in-p-share")).join() === "33.33,33.33,33.34"
       && (await col(".in-p-target")).join("|") === "33 330 000|33 330 000|33 340 001" && (await sum()) === "Shares add up to 100%.", (await col(".in-p-target")).join("|"));
-    check("split: with everyone in the split, Add a person is off and says why", (await page.$eval("#in-add", (b) => b.disabled)) === false || norm(await page.textContent("#in-full")) === "Everyone on the list is already in the split.");
+    check("split: a row for every person, the last still empty: Add a person is off, and the screen does not claim everyone is in", (await page.$eval("#in-add", (b) => b.disabled)) === true && !(await page.$("#in-full")));
     await page.selectOption(row(3) + ".in-p-person", C);
     check("split: everyone is in: Add a person is off, with the reason", (await page.$eval("#in-add", (b) => b.disabled)) && norm(await page.textContent("#in-full")) === "Everyone on the list is already in the split.");
     await page.click(row(3) + ".in-p-remove");
@@ -822,7 +822,7 @@ async function shot(page, name, full) {
     await page.click(BEE + ".inc-save");
     let q = await confirmInfo(page);
     check("payout: the question names the person and lists each change", q.title === "Save the payout for Zz Bee?" && q.ok === "Save"
-      && q.rows.join(" / ") === "Counted: New client: 0 (from tickets) → 2 (typed in) / Paid, so'm: — → 1 000 000", JSON.stringify(q));
+      && q.rows.join(" / ") === "Counted: New client: 0 (from tickets) → 2 (typed in) / Paid: — → 1 000 000 so'm", JSON.stringify(q));
     await confirmCancel(page);
     check("payout: Cancel sends nothing and keeps what was typed", callsOf("save_payout").length === 0 && (await vals(BEE)).join() === ",,,2" && (await page.$eval(BEE + ".inc-paid", (n) => n.value)) === "1 000 000");
     // typed for another person too: saving one keeps the other's typing
@@ -851,7 +851,7 @@ async function shot(page, name, full) {
     await page.fill(BEE + ".inc-paid", "");
     await page.click(BEE + ".inc-save");
     q = await confirmInfo(page);
-    check("payout: an emptied count goes back to the tickets, and the question says so", q.rows.join(" / ") === "Counted: New client: 2 (typed in) → 0 (from tickets) / Paid, so'm: 1 000 000 → —", JSON.stringify(q.rows));
+    check("payout: an emptied count goes back to the tickets, and the question says so", q.rows.join(" / ") === "Counted: New client: 2 (typed in) → 0 (from tickets) / Paid: 1 000 000 so'm → —", JSON.stringify(q.rows));
     await confirmOk(page);
     await page.waitForFunction(() => !document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-save').disabled && document.querySelector('.inc-person[data-seller="Zz Bee"] .inc-prog tfoot').textContent.includes("(1 340 000)"));
     check("payout: sent with no count and no Paid", JSON.stringify(callsOf("save_payout")[1].programme_counts) === "{}" && callsOf("save_payout")[1].paid_uzs === null && mock.inputs["2031-10"].sellers[1].paid_uzs === null);
@@ -887,7 +887,7 @@ async function shot(page, name, full) {
     q = await confirmInfo(page);
     await confirmOk(page);
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Saved.");
-    check("not eligible: saving Paid keeps the count typed earlier", q.rows.join() === "Paid, so'm: — → 70 000" && JSON.stringify(callsOf("save_payout")[0].programme_counts) === '{"focus":2}' && callsOf("save_payout")[0].paid_uzs === 70000, JSON.stringify(callsOf("save_payout")[0]));
+    check("not eligible: saving Paid keeps the count typed earlier", q.rows.join() === "Paid: — → 70 000 so'm" && JSON.stringify(callsOf("save_payout")[0].programme_counts) === '{"focus":2}' && callsOf("save_payout")[0].paid_uzs === 70000, JSON.stringify(callsOf("save_payout")[0]));
     // every width, both languages: nothing scrolls sideways, every control is a 44 px target
     for (const w of [360, 390, 768, 1024, 1280]) {
       await page.setViewportSize({ width: w, height: 800 });
@@ -920,6 +920,43 @@ async function shot(page, name, full) {
     check("viewer: a count typed over the tickets is marked", (await cells(page, BEE + ".inc-prog tbody tr"))[3].slice(1, 3).join("|") === "0|1 (typed in)", JSON.stringify(await cells(page, BEE + ".inc-prog tbody tr")));
     check("viewer: Paid is still readable in the table", /1 400 000/.test(norm(await page.textContent('#inc-sellers tbody tr[data-seller="Zz Ann"]'))) && (await noHScroll(page)));
     check("viewer: nothing was sent, no script errors", callsOf("save_payout").length === 0 && errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  /* A plan save on Inputs never carries the counts or "Paid", and they are still there after it. */
+  await run("plan save keeps payout", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/incentive" });
+    const BEE = '.inc-person[data-seller="Zz Bee"] ', row = (k) => "#in-split tbody tr:nth-child(" + k + ") ";
+    await page.fill(BEE + '.inc-count[data-key="newc"]', "2");
+    await page.fill(BEE + ".inc-paid", "1 000 000");
+    await page.click(BEE + ".inc-save");
+    await confirmOk(page);
+    await page.waitForFunction(() => document.querySelector("#toast").textContent === "Saved.");
+    const held = () => { const r = mock.inputs["2031-10"].sellers.find((x) => x.seller === "Zz Bee"); return JSON.stringify(r.programme_counts) + " " + r.paid_uzs + " " + r.share_pct + " " + r.plan_uzs; };
+    const before = held();
+    await page.click("#tab-inputs");
+    await page.waitForSelector("#in-plan");
+    await page.evaluate(() => setInMonth("2031-10"));
+    await page.waitForFunction(() => S.inMonth === "2031-10" && document.querySelectorAll("#in-split tbody tr").length === 2);
+    const shares = await page.$$eval("#in-split .in-p-share", (ns) => ns.map((n) => n.value));
+    // the store target and both shares change
+    await page.fill("#in-plan", "300 000 000");
+    await page.fill(row(1) + ".in-p-share", "55");
+    await page.fill(row(2) + ".in-p-share", "45");
+    await page.click("#in-save");
+    const q = await confirmInfo(page);
+    await confirmOk(page);
+    await page.waitForFunction(() => { const n = document.querySelector("#in-saved-note"); return n && /Saved\./.test(n.textContent); });
+    const sent = callsOf("save_month")[0] || { inputs: {} };
+    check("plan save: the question lists the target and the shares, nothing about counts or Paid", q.rows.length === 3 && /^Store target: /.test(q.rows[0]) && !/Paid|Counted/.test(q.rows.join(" ")), JSON.stringify(q.rows));
+    check("plan save: a row is sent as person, share and the two ticks only", callsOf("save_month").length === 1 && (sent.inputs.sellers || []).length === 2
+      && sent.inputs.sellers.every((x) => Object.keys(x).sort().join() === "commission,eligible,person_id,share_pct") && shares.join() !== "55,45", JSON.stringify(sent.inputs.sellers));
+    check("plan save: the target changed, the count and Paid on file did not", before.startsWith('{"newc":2} 1000000 ') && held().startsWith('{"newc":2} 1000000 ') && held() !== before, before + " / " + held());
+    await page.click("#tab-incentive");
+    await page.waitForSelector(BEE + ".inc-paid");
+    check("plan save: Incentive still shows the typed count and Paid", (await page.$eval(BEE + '.inc-count[data-key="newc"]', (n) => n.value)) === "2" && (await page.$eval(BEE + ".inc-paid", (n) => n.value)).replace(/\s/g, "") === "1000000"
+      && /1 000 000/.test(norm(await page.textContent('#inc-sellers tbody tr[data-seller="Zz Bee"]'))));
+    check("plan save: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 

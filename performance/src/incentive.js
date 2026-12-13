@@ -74,7 +74,9 @@ async function savePayout(seller) {
   const paid = readAmount(r.paid);
   if (bad.length) { fail(tr("A count is a whole number up to 9999."), bad.concat(paid.invalid ? [".inc-paid"] : [])); return; }
   if (paid.invalid) { fail(tr("Check the figures marked."), [".inc-paid"]); return; }
-  if (num(s.paid) !== paid.value) changes.push({ label: tr("Paid, so'm"), was: num(s.paid) === null ? "—" : fmtUZS(s.paid), becomes: paid.value === null ? "—" : fmtUZS(paid.value) });
+  // the amounts carry their unit: the question is read on its own, away from the labelled box
+  const soms = (v) => (v === null ? "—" : fmtUZS(v) + " " + tr("so'm"));
+  if (num(s.paid) !== paid.value) changes.push({ label: tr("Paid"), was: soms(num(s.paid)), becomes: soms(paid.value) });
   if (!changes.length) { r.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
   // money: the kit's confirm lists what changes before anything is sent
   const month = S.month;

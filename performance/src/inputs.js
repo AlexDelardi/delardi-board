@@ -87,7 +87,7 @@ Object.assign(RU, {
 });
 
 /* ------------------------------------------------------------ shares
-   A share is held as hundredths of a percent (71.39% = 7139), so sums are exact. */
+   A share is held as hundredths of a percent (62.25% = 6225), so sums are exact. */
 // Typed text → { value: hundredths | null (empty), invalid }. A comma or a dot; above 0, up to 100, two decimals at most.
 function readShare(raw) {
   const t = String(raw === null || raw === undefined ? "" : raw).trim().replace(/\s/g, "").replace(/%$/, "").replace(",", ".");
@@ -96,7 +96,7 @@ function readShare(raw) {
   const v = Math.round(Number(t) * 100);
   return v > 0 && v <= 10000 ? { value: v, invalid: false } : { value: null, invalid: true };
 }
-// 7139 → "71.39" ("71,39" in Russian); 5000 → "50"
+// 6225 → "62.25" ("62,25" in Russian); 5000 → "50"
 const shareText = (v100) => (v100 === null || v100 === undefined ? "" : String(v100 / 100).replace(".", LANG === "ru" ? "," : "."));
 const sharePct = (v100) => shareText(v100) + "%";
 // store target × share, to whole so'm (half up), as the database does it
@@ -347,7 +347,8 @@ function renderInputs(main) {
           onchange: () => refreshSplit() })),
         tick(r, "commission", "in-p-comm", "Commission applies"), tick(r, "eligible", "in-p-elig", "Eligible for programmes"),
         el("td", { class: "r c-remove" }, el("button", { type: "button", class: "btn in-p-remove", "aria-label": tr("Remove") + (personName(r) ? ": " + personName(r) : ""), onclick: () => { sp.rows.splice(k, 1); renderAll(); }, text: tr("Remove") }))); }))));
-  const full = people.length > 0 && sp.rows.length >= people.length;
+  // no more rows than people; the reason is given only when everyone is really chosen (an empty row speaks for itself)
+  const full = people.length > 0 && sp.rows.length >= people.length, allIn = full && people.every((p) => sp.rows.some((r) => r.person_id === p.person_id));
   const form = el("form", { id: "inputs-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); saveInputs(); } },
     el("p", { class: "small", id: "inputs-saved", text: d.inputs.updated_by ? tr("Last saved by {who}, {when}.", { who: d.inputs.updated_by, when: fmtDate(d.inputs.updated_at) + " " + fmtTime(d.inputs.updated_at) })
       : tr("Nothing typed in for this month yet.") }),
@@ -370,7 +371,7 @@ function renderInputs(main) {
       el("p", { class: "in-actions" },
         el("button", { type: "button", class: "btn", id: "in-add", disabled: !people.length || full ? true : null, onclick: addPerson, text: tr("Add a person") }),
         prev.length ? el("button", { type: "button", class: "btn", id: "in-copy", onclick: () => fillSplit(prev), text: tr("Copy last month") }) : null,
-        full ? el("span", { class: "small", id: "in-full", text: tr("Everyone on the list is already in the split.") }) : null),
+        allIn ? el("span", { class: "small", id: "in-full", text: tr("Everyone on the list is already in the split.") }) : null),
       sp.rows.length ? el("p", { class: "small", text: tr("The personal target follows the share, to two decimals. The last person takes the rounding, so the targets add up to the store target.") }) : null,
       splitPreview(formPeople(c), rules, c.store),
     ] : [
