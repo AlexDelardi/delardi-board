@@ -426,8 +426,13 @@ function renderModel() {
   trail.push({ text: m.article });
   // Back to the list exactly as it was (scroll and filters). Falls back to the brand's
   // list when the page was opened cold from a shared link.
-  const back = el("button", { class: "mp-back", type: "button", "aria-label": tr("Back to list"),
-    onclick: () => goBack(listHash({ brands: [m.brand] })) }, [svg(["M10 19l-7-7 7-7", "M3 12h18"]), tr("Back")]);
+  // Opened from another tool's page (a client's purchase in the CRM, a piece in the Inventory): Back returns there and
+  // says so (ui/back.js); with no way back left it is the normal Back.
+  const xt = xtBack();
+  const toList = () => goBack(listHash({ brands: [m.brand] }));
+  const back = xt
+    ? el("button", { class: "mp-back xt", type: "button", onclick: () => { kitBackGo(LANG).then((went) => { if (!went && !kitBackHere()) toList(); }); } }, [svg(["M10 19l-7-7 7-7", "M3 12h18"]), kitBackLabel(LANG)])
+    : el("button", { class: "mp-back", type: "button", "aria-label": tr("Back to list"), onclick: toList }, [svg(["M10 19l-7-7 7-7", "M3 12h18"]), tr("Back")]);
   return [back, crumbs(trail), top, el("div", { class: "mp-body" }, [el("div", { class: "col" }, [advisor, description].filter(Boolean)), el("div", { class: "col" }, [specs])]), buyersBlock(M.data, variants, v), ...match, owner].filter(Boolean);
 }
 /* v6 (25 Oct 2026): the gallery. The colour on screen shows its own photos and
@@ -496,7 +501,7 @@ function buyersBlock(d, variants, v) {
     return el("li", { class: "buyer" + (here ? " here" : "") + (b.refund ? " refund" : "") }, [
       el("div", { class: "b-main" }, [
         el("span", { class: "b-date", text: date(b.sold_at) }),
-        b.client_id ? el("a", { class: "b-client", href: "../crm/#" + encodeURIComponent(b.client_id), text: b.client_name || b.client_id }) : el("span", { class: "b-client", text: b.client_name || tr("Unknown client") }),
+        b.client_id ? xtLink(el("a", { class: "b-client", href: "../crm/#" + encodeURIComponent(b.client_id), text: b.client_name || b.client_id })) : el("span", { class: "b-client", text: b.client_name || tr("Unknown client") }),
         b.related_party ? el("span", { class: "chip-here b-rel", title: tr("Related party"), text: tr("Related party") }) : null,
         b.refund ? el("span", { class: "chip-here b-ret", text: tr("Return") }) : null,
         here ? el("span", { class: "chip-here", text: tr("This colour") }) : null,
@@ -504,7 +509,7 @@ function buyersBlock(d, variants, v) {
       bits.length ? el("div", { class: "b-meta muted", text: bits.join(" · ") }) : null,
       el("div", { class: "b-side" }, [
         price ? el("span", { class: "b-price", text: qty + price }) : (qty ? el("span", { text: qty }) : null),
-        b.ticket_id ? el("a", { class: "b-ticket", href: kitToolHref("registry", "#/ticket/" + encodeURIComponent(b.ticket_id)), text: tr("Ticket {n}", { n: b.ticket_no || "" }).trim() }) : null,
+        b.ticket_id ? xtLink(el("a", { class: "b-ticket", href: kitToolHref("registry", "#/ticket/" + encodeURIComponent(b.ticket_id)), text: tr("Ticket {n}", { n: b.ticket_no || "" }).trim() })) : null,
       ]),
     ]);
   };

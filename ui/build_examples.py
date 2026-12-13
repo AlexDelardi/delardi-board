@@ -360,7 +360,7 @@ ACTIONS = r'''
 '''
 
 # the kit, in the order every build inlines it
-KIT = ['hub.js', 'registry.js', 'dialog.js', 'confirm.js', 'undo.js', 'unsaved.js', 'shell.js']
+KIT = ['hub.js', 'registry.js', 'dialog.js', 'confirm.js', 'undo.js', 'unsaved.js', 'back.js', 'shell.js']
 
 PAGES = {
     'shell.html': ('Delardi kit: bar, menu and dialog', SHELL_BODY, DEMO, KIT, ''),

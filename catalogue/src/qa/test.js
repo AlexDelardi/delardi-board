@@ -2188,6 +2188,83 @@ async function openMenu(page) {
     await ctx.close();
   }
 
+  // ------------------------------------------- opened from another tool's page, and links to another tool (ui/back.js)
+  {
+    const ring = MODELS.find((x) => x.retail_category === "ring" && x.colours && x.in_stock);
+    const OTHER = new URL("../crm/", PAGE).href, REG = new URL("../registry/", PAGE).href;
+    const { ctx, page, errors } = await open(browser);
+    // the other tools are a blank page under the same made-up address (the tab's sessionStorage is shared with it)
+    for (const u of [OTHER, REG]) await ctx.route(u + "**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>other tool</title>" }));
+    await unlock(page);
+    // arriving: from the other tool's page, with the mark a click there writes
+    const arrive = async (to, thing, lang) => {
+      await page.goto(OTHER + "#DLD-0003");
+      await page.evaluate(([to, thing, lang]) => {
+        localStorage.setItem("delardi_lang", lang);
+        if (thing) sessionStorage.setItem("delardi_back", JSON.stringify({ from: thing === "task" ? "tasks" : "crm", thing, steps: 1, to, len: history.length + 1, at: Date.now() }));
+        else sessionStorage.removeItem("delardi_back");
+        location.assign(to);
+      }, [to, thing, lang || "en"]);
+      await page.waitForURL(to);
+    };
+    const MODEL = PAGE + "#/model/" + ring.model_id;
+    await arrive(MODEL, "client"); await page.waitForSelector(".mp-top");
+    ok((await page.textContent(".mp-back")).trim() === "Back to client" && await count(page, ".mp-back.xt") === 1, "opened from a client's page: the model's Back says Back to client", await page.textContent(".mp-back"));
+    const box = await page.$eval(".mp-back", (b) => b.getBoundingClientRect().height);
+    ok(box >= 44, "Back to client is 44 px high", box);
+    ok(await page.evaluate(() => sessionStorage.getItem("delardi_back")) === null, "the mark is used up");
+    // a refresh keeps it: the page before is still the client's
+    await page.reload(); await page.waitForSelector(".mp-top");
+    ok((await page.textContent(".mp-back")).trim() === "Back to client", "after a refresh the way back is still there");
+    // another colour of the same model stays on the same step
+    // one step further inside the catalogue: the normal Back; back on the model: Back to client again
+    await page.click(".crumbs a >> nth=1"); await page.waitForSelector(".cards .card");
+    ok(await count(page, "#xt-back") === 0, "a list opened from the model has no Back to client");
+    await page.click(".cards .card >> nth=0"); await page.waitForSelector(".mp-top");
+    ok((await page.textContent(".mp-back")).trim() === "Back" && await count(page, ".mp-back.xt") === 0, "a model opened from that list has the normal Back");
+    await page.click(".mp-back"); await page.waitForSelector(".cards .card");
+    await page.goBack(); await page.waitForSelector(".mp-top");
+    ok((await page.textContent(".mp-back")).trim() === "Back to client", "back on the model opened from the client: Back to client again");
+    // client view: the client is not taken out of the catalogue
+    await page.evaluate(() => setClient(true)); await settle(page);
+    ok(await count(page, ".mp-back.xt") === 0, "client view: no Back to client");
+    await page.evaluate(() => setClient(false)); await settle(page); await page.waitForSelector(".mp-top");
+    ok((await page.textContent(".mp-back")).trim() === "Back to client", "client view left: Back to client is back");
+    await page.click(".mp-back"); await page.waitForURL(OTHER + "#DLD-0003");
+    ok(page.url() === OTHER + "#DLD-0003", "Back to client returns to the client's page", page.url());
+    // Russian, and the other things
+    await arrive(MODEL, "piece", "ru"); await page.waitForSelector(".mp-top");
+    ok((await page.textContent(".mp-back")).trim() === "Назад к изделию", "Russian: «Назад к изделию»", await page.textContent(".mp-back"));
+    // the list a task opens: it has no Back of its own, so it gets one
+    const LIST = PAGE + "#/list?q=" + encodeURIComponent(ring.article);
+    await arrive(LIST, "task", "ru"); await page.waitForSelector(".listbar");
+    ok((await page.textContent("#xt-back")).trim() === "Назад к задаче", "a list opened from a task: «Назад к задаче»", await count(page, "#xt-back"));
+    await page.click("#xt-back"); await page.waitForURL(OTHER + "#DLD-0003");
+    ok(page.url() === OTHER + "#DLD-0003", "it returns to the page left");
+    // no mark: a link, a bookmark, a typed address
+    await arrive(MODEL, null); await page.waitForSelector(".mp-top");
+    ok((await page.textContent(".mp-back")).trim() === "Back" && await count(page, ".mp-back.xt") === 0, "opened with no mark: the normal Back");
+    await page.click(".mp-back"); await page.waitForSelector(".cards .card");
+    ok(page.url().startsWith(PAGE + "#/list"), "the normal Back goes to the list", page.url());
+    // a mark that does not fit this address is thrown away
+    await page.goto(OTHER + "#DLD-0003");
+    await page.evaluate(([to, wrong]) => { sessionStorage.setItem("delardi_back", JSON.stringify({ from: "crm", thing: "client", steps: 1, to: wrong, len: history.length + 1, at: Date.now() })); location.assign(to); }, [MODEL, PAGE + "#/model/zz-other"]);
+    await page.waitForURL(MODEL); await page.waitForSelector(".mp-top");
+    ok((await page.textContent(".mp-back")).trim() === "Back" && await page.evaluate(() => sessionStorage.getItem("delardi_back")) === null, "a mark for another address: the normal Back, and the mark is gone");
+    // leaving: a buyer's client and ticket write the mark for the page they open
+    await page.waitForSelector(".buyers .buyer");
+    const len = await page.evaluate(() => history.length);
+    await page.click(".buyer >> nth=1 >> a.b-client"); await page.waitForURL(OTHER + "#CL-TEST-1");
+    let mark = await page.evaluate(() => JSON.parse(sessionStorage.getItem("delardi_back")));
+    ok(mark && mark.from === "catalogue" && mark.thing === "model" && mark.to === OTHER + "#CL-TEST-1" && mark.len === len + 1, "the client's link leaves in the same tab and writes the mark", mark);
+    await page.goBack(); await page.waitForSelector(".buyers .buyer");
+    await page.click(".buyer >> nth=1 >> a.b-ticket"); await page.waitForURL(REG + "#/ticket/00000000-0000-4000-8000-000000000001");
+    mark = await page.evaluate(() => JSON.parse(sessionStorage.getItem("delardi_back")));
+    ok(mark && mark.from === "catalogue" && mark.thing === "model" && mark.to === REG + "#/ticket/00000000-0000-4000-8000-000000000001", "the ticket's link writes the mark", mark);
+    ok(errors.length === 0, "cross-tool Back: no script errors", errors);
+    await ctx.close();
+  }
+
   await browser.close();
   console.log(`${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

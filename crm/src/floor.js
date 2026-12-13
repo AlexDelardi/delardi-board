@@ -108,9 +108,15 @@ Object.assign(S, {
 // Each overlay (card, edit form, menu) pushes one history step. Closing it
 // from the page steps back; the back button steps back and the page follows.
 const baseUrl = () => location.pathname + location.search;
+// The way back to another tool's page (ui/back.js) lives in the history entry the page was opened on. The client's page
+// opened from that address is a step of its own (openFromHash), and so is a form over it: the way back is carried into
+// those steps, one step longer each. A client opened from the list or from another client's page carries none, so its
+// Back is the normal one.
 function pushOverlay(name, url) {
   S.ov.push(name); S.popping = false;
-  try { history.pushState({ crm: name, depth: S.ov.length }, "", url || location.href); } catch (e) { /* ignore */ }
+  const from = name === "card" ? S.cardFrom : kitBackHere();
+  if (name === "card") S.cardFrom = null;
+  try { history.pushState(kitBackState({ crm: name, depth: S.ov.length }, from, 1), "", url || location.href); } catch (e) { /* ignore */ }
   noteHere();
 }
 // Close `name` and everything opened after it. `then` runs once the history
@@ -173,8 +179,15 @@ document.addEventListener("click", (e) => {
 function openFromHash() {
   const m = /^#((?:DLD|PRS)-\d{3,4})$/.exec(location.hash);
   if (!m || S.locked || m[1] === S.cardId) return;
-  try { history.replaceState(null, "", baseUrl()); } catch (e) { /* ignore */ }
+  // opened from another tool's page (a ticket, a piece, a model, a task): the client's page carries the way back
+  const from = kitBackHere();
+  // Back from a page of another tool that this client's page opened: the same tab, at the same place
+  const r = S.cameBack; S.cameBack = null;
+  if (r && r.id === m[1] && CARD_TABS.some((x) => x[0] === r.tab)) { S.cardTab = r.tab; S.cardY = { id: r.id, y: Number(r.y) || 0 }; }
+  try { history.replaceState(kitBackState(null, from, 0), "", baseUrl()); } catch (e) { /* ignore */ }
+  S.cardFrom = from;
   openCard(m[1], "push");
+  S.cardFrom = null;
 }
 
 /* ---------------------------------------------------------- unsaved typing */
@@ -594,11 +607,17 @@ function nextBirthday(iso) {
 // database (crm_transactions.cat_model_id / cat_variant_id); the catalogue opens only for a person who is signed
 // in on the home page and has the catalogue right, so the link opens nothing it should not.
 Object.assign(RU, { "Open in the catalogue": "Открыть в каталоге", "Catalogue": "Каталог" });
+// A link from the client's page to another tool's page (the model in the Catalogue, the ticket in the Cash Registry):
+// the page it opens offers "Back to client" (ui/back.js), and Back opens this client's page on the same tab, at the
+// same place (openFromHash reads what keep() put aside). Typing that is not saved asks first; on Leave it no longer counts.
+const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "client", lang: () => LANG,
+  before: () => { forgetTyping(true, true); return true; },
+  keep: () => (S.cardId ? { id: S.cardId, tab: S.cardTab, y: Math.round(window.scrollY) } : null) });
 function catalogueLink(l) {
   if (!l.cat_model_id) return null;
   const href = "../catalogue/#/model/" + encodeURIComponent(l.cat_model_id) + (l.cat_variant_id ? "?v=" + encodeURIComponent(l.cat_variant_id) : "");
-  return el("a", { class: "cat-link", href, title: tr("Open in the catalogue"),
-    "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id), text: tr("Catalogue") });
+  return xtLink(el("a", { class: "cat-link", href, title: tr("Open in the catalogue"),
+    "aria-label": tr("Open in the catalogue") + ": " + (l.article || l.cat_model_id), text: tr("Catalogue") }));
 }
 // Wave 3.4 (12 Dec 2026): a line sold through the Cash Registry (ticket_line_id; the server gives its ticket_id) has a
 // button that opens the ticket there, for a person who may use the Registry (the tools map of the shared sign-in, as
@@ -611,7 +630,7 @@ function ticketLink(l) {
   const href = kitToolHref("registry", "#/ticket/" + encodeURIComponent(l.ticket_id));
   if (!href) return null;
   const label = blank(l.ticket_no) ? tr("Open the ticket in the Cash Registry") : tr("Open ticket {n} in the Cash Registry", { n: l.ticket_no });
-  return el("a", { class: "ticket-link", href, title: label, "aria-label": label, text: tr("Ticket") });
+  return xtLink(el("a", { class: "ticket-link", href, title: label, "aria-label": label, text: tr("Ticket") }));
 }
 function sectionPurchasesFloor(data) {
   const lines = data.transactions || [];

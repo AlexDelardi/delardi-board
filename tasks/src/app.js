@@ -587,6 +587,9 @@ function panelDirty() {
 function dropTyping() {
   if (panelDirty()) closePanel(true);
 }
+// A link from a task's panel to another tool's page (the client's page in the CRM, the Catalogue): the page it opens
+// offers "Back to task" (ui/back.js), and Back opens this task again (boot: kitBackReturned). Typing in the panel asks first.
+const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "task", lang: () => LANG, keep: () => (S.panel && S.panel.id ? { task: String(S.panel.id) } : null) });
 async function openTask(id) {
   if (S.panel && !(await kitUnsavedAsk(LANG))) return;
   if (!id) { const form = blankForm(); S.panel = { task: null, form, orig: formKey(form), busy: false, err: null, dirty: false, found: null }; renderPanel(); return; }
@@ -643,7 +646,7 @@ function renderPanel() {
       el("button", { type: "button", class: "btn", "data-v": v, "aria-pressed": v === value ? "true" : "false", onclick: () => { on(v); touch(); renderPanel(); }, text }))));
   const notes = el("textarea", { id: "t-notes", rows: "4", maxlength: "8000", oninput: (e) => { f.notes = e.target.value; touch(); } }); notes.value = f.notes;
   const piece = el("input", { type: "text", id: "t-piece", maxlength: "80", value: f.piece_ref, placeholder: tr("Catalogue reference (optional)"), oninput: (e) => { f.piece_ref = e.target.value; touch(); } });
-  const pieceLink = t && t.piece_ref ? el("a", { class: "small link", id: "t-piece-link", href: "../catalogue/#/list?q=" + encodeURIComponent(t.piece_ref), text: tr("Open in the Catalogue") }) : null;
+  const pieceLink = t && t.piece_ref ? xtLink(el("a", { class: "small link", id: "t-piece-link", href: "../catalogue/#/list?q=" + encodeURIComponent(t.piece_ref), text: tr("Open in the Catalogue") })) : null;
 
   // checklist: a saved step ticks at once; steps added or removed here go with Save
   const stepRow = (c, i) => {
@@ -692,7 +695,7 @@ function renderPanel() {
       } });
     clients = el("div", { class: "field", id: "t-clients" }, el("span", { class: "lbl", text: tr("Clients") }),
       f.clients.length ? el("ul", { class: "chips" }, f.clients.map((c, i) => el("li", { class: "chip" },
-        c.client_id ? el("a", { href: "../crm/#" + encodeURIComponent(c.client_id), title: tr("Open the client's card"), text: c.name || c.client_id }) : el("span", { text: tr("Client attached") }),
+        c.client_id ? xtLink(el("a", { href: "../crm/#" + encodeURIComponent(c.client_id), title: tr("Open the client's card"), text: c.name || c.client_id })) : el("span", { text: tr("Client attached") }),
         ro ? null : el("button", { type: "button", class: "btn subtle chip-x", "aria-label": tr("Remove the client") + ": " + (c.name || c.client_id), onclick: () => { f.clients.splice(i, 1); touch(); renderPanel(); }, text: "×" })))) : null,
       ro ? null : find, ro ? null : res);
     drawFound();
@@ -908,6 +911,8 @@ function restoreSession() {
 }
 
 (async function boot() {
+  kitBackHere();   // ui/back.js: opened from another tool's page? Read before anything changes the address or the history
+  const cameBack = kitBackReturned();   // Back from a page of another tool that a task's link opened: that task opens again
   document.documentElement.lang = LANG;
   kitUnsaved(panelDirty);
   kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
@@ -919,4 +924,5 @@ function restoreSession() {
   if (S.locked) $("#app").innerHTML = "";
   renderAll();
   renderGate();
+  if (!S.locked && cameBack && typeof cameBack.task === "string" && /^[0-9a-zA-Z-]{1,64}$/.test(cameBack.task)) openTask(cameBack.task);
 })();

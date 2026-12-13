@@ -424,6 +424,17 @@ window.addEventListener("hashchange", () => {
   if (clientMark() && !(history.state && history.state.catClient)) { try { history.replaceState(clientMark(), "", location.href); } catch (e) { /* ignore */ } }
   route();
 });
+// Opened from another tool's page (ui/back.js): the way back to it, for the Back button of the page the person landed
+// on. None in client view (the client is not taken out of the catalogue) and none once the person has moved on inside
+// the catalogue: that step has its own history entry, and the normal Back applies.
+const xtBack = () => (S.client || S.locked ? null : kitBackHere());
+// A link to another tool's page from a model's page: the page it opens offers "Back to model".
+const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "model", lang: () => LANG });
+// The Back button of a page that was opened from another tool and has none of its own (the list); null otherwise.
+function xtBackButton() {
+  if (!xtBack()) return null;
+  return el("button", { class: "mp-back xt", type: "button", id: "xt-back", onclick: () => { kitBackGo(LANG); } }, [svg(["M10 19l-7-7 7-7", "M3 12h18"]), kitBackLabel(LANG)]);
+}
 // The model page's Back button: step back through the in-app history when there is
 // any (so the list comes back exactly as it was), otherwise fall back to a sensible list.
 function goBack(fallbackHash) {
@@ -556,7 +567,7 @@ function render() {
   else if (r.view === "cat") main.append(...renderCatSub(r.arg));
   else if (r.view === "types") main.append(...renderCategories());   // the old "Retail category" way in: Category opens the same kinds
   else if (r.view === "collections") main.append(...renderCollections(r.params.get("brand")));
-  else if (r.view === "list") main.append(...renderList());
+  else if (r.view === "list") main.append(...renderList().filter(Boolean));
   else if (r.view === "model") main.append(...renderModel());
   else if (r.view === "reports") main.append(...renderReports());
   else if (r.view === "selection") main.append(...renderSelection());
@@ -900,6 +911,7 @@ function renderList() {
   ]);
   const pills = el("div", { class: "pills" }, pillsForV2(f, set));
   const out = [
+    xtBackButton(),
     crumbs([{ text: tr("Home"), href: "#/" }, { text: title }]),
     el("h1", { class: "page", text: title }),
     bar,
@@ -1248,6 +1260,7 @@ function renderSheetV2() {
 
 /* -------------------------------------------------------------------- init */
 (async function boot() {
+  kitBackHere();   // ui/back.js: opened from another tool's page? Read before anything changes the address or the history
   applyTheme();
   document.documentElement.lang = LANG;
   S.hide = store(HIDE_KEY) === "1";

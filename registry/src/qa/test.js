@@ -2209,6 +2209,74 @@ async function shot(page, name) {
     await ctx.close();
   });
 
+  // ------------------------------------------- opened from another tool's page, and the link to the client (ui/back.js)
+  await run("cross-tool", async () => {
+    const CRM = ROOT + "crm/", T4 = "#/ticket/30000000-0000-4000-8000-000000000004", TO = PAGE_URL + T4, FROM = CRM + "#DLD-9001";
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { touch: true });
+    // the other tool is a blank page under the same made-up address (the tab's sessionStorage is shared with it)
+    await page.route(CRM + "**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>other tool</title>" }));
+    const arrive = async (thing) => {
+      await page.goto(FROM);
+      await page.evaluate(([to, thing]) => {
+        if (thing) sessionStorage.setItem("delardi_back", JSON.stringify({ from: "crm", thing, steps: 1, to, len: history.length + 1, at: Date.now() }));
+        else sessionStorage.removeItem("delardi_back");
+        location.assign(to);
+      }, [TO, thing]);
+      await page.waitForURL(TO);
+      await page.waitForSelector("#screen-ticket .tk-meta");
+    };
+    const aside = async () => norm(await page.textContent("#screen-ticket .sheet-head .aside"));
+    await arrive("client");
+    check("cross-tool: a ticket opened from a client's page: Back to client", (await aside()) === "← Back to client" && !!(await page.$("#tk-back")), await aside());
+    const box = await page.$eval("#tk-back", (b) => { const r = b.getBoundingClientRect(), cs = getComputedStyle(b); return [r.height, cs.borderRadius, cs.boxShadow]; });
+    check("cross-tool: the button is 44 px, square, no shadow", box[0] >= 44 && box[1] === "0px" && box[2] === "none", JSON.stringify(box));
+    await chooseLang(page, "ru"); await page.waitForSelector("#screen-ticket .tk-meta");
+    check("cross-tool: Russian: «Назад к клиенту»", (await aside()) === "← Назад к клиенту", await aside());
+    await chooseLang(page, "en"); await page.waitForSelector("#screen-ticket .tk-meta");
+    await page.reload(); await page.waitForSelector("#screen-ticket .tk-meta");
+    check("cross-tool: after a refresh the way back is still there", (await aside()) === "← Back to client", await aside());
+    // further inside the till: the list of tickets, then a ticket: the normal way out
+    await page.evaluate(() => { location.hash = "#/tickets"; }); await page.waitForSelector("#tk-list .tk-row");
+    await page.evaluate((h) => { location.hash = h; }, T4); await page.waitForSelector("#screen-ticket .tk-meta");
+    check("cross-tool: a ticket opened inside the till has ← Tickets", (await aside()) === "← Tickets" && !(await page.$("#tk-back")), await aside());
+    await page.goBack(); await page.goBack(); await page.waitForSelector("#tk-back");
+    await page.click("#tk-back"); await page.waitForURL(FROM);
+    check("cross-tool: Back to client returns to the client's page", page.url() === FROM, page.url());
+    // no mark, and a mark that does not fit
+    await arrive(null);
+    check("cross-tool: opened with no mark: ← Tickets", (await aside()) === "← Tickets", await aside());
+    await page.goto(FROM);
+    await page.evaluate((to) => { sessionStorage.setItem("delardi_back", JSON.stringify({ from: "crm", thing: "client", steps: 1, to, len: history.length + 5, at: Date.now() })); location.assign(to); }, TO);
+    await page.waitForURL(TO); await page.waitForSelector("#screen-ticket .tk-meta");
+    check("cross-tool: a mark that does not fit: ← Tickets, and the mark is gone", (await aside()) === "← Tickets" && (await page.evaluate(() => sessionStorage.getItem("delardi_back"))) === null, await aside());
+    // leaving: the ticket's client opens the client's page in the CRM, in the same tab, with the mark
+    const link = await page.$eval(".tk-meta a.tk-client-link", (a) => { const r = a.getBoundingClientRect(); return [a.getAttribute("href"), a.getAttribute("target"), r.height, a.textContent]; });
+    check("cross-tool: the ticket's client is a link to the CRM, 44 px high, same tab", link[0] === "../crm/#DLD-9001" && link[1] === null && link[2] >= 44 && /DLD-9001/.test(link[3]), JSON.stringify(link));
+    const len = await page.evaluate(() => history.length);
+    await page.click(".tk-meta a.tk-client-link"); await page.waitForURL(FROM);
+    const mark = await page.evaluate(() => JSON.parse(sessionStorage.getItem("delardi_back") || "null"));
+    check("cross-tool: the link writes the mark (from the till, a ticket)", !!mark && mark.from === "registry" && mark.thing === "ticket" && mark.to === FROM && mark.len === len + 1, JSON.stringify(mark));
+    await page.goBack(); await page.waitForSelector("#screen-ticket .tk-meta");
+    check("cross-tool: Back from the CRM shows the ticket again", /#\/ticket\/30000000-0000-4000-8000-000000000004$/.test(page.url()));
+    // with a sale on screen the till asks before it is left
+    await page.evaluate(() => { location.hash = "#/sale"; }); await page.waitForSelector("#q");
+    await addLine(page, "2000000000031");
+    await page.evaluate((h) => { location.hash = h; }, T4); await page.waitForSelector(".tk-meta a.tk-client-link");
+    await page.evaluate(() => sessionStorage.removeItem("delardi_back"));
+    await page.click(".tk-meta a.tk-client-link");
+    await page.waitForFunction(() => { const t = document.querySelector(".kit-confirm .kit-dlg-title"); return t && /Leave the till\?/.test(t.textContent); });
+    await no(page);
+    check("cross-tool: with a sale on screen the link asks Leave the till?; Stay stays, with no mark", /#\/ticket\//.test(page.url()) && (await page.evaluate(() => sessionStorage.getItem("delardi_back"))) === null
+      && (await page.evaluate(() => S.sale.lines.length)) === 1);
+    check("cross-tool: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+    // a person without the CRM right: the client stays plain text
+    const b = await setup(browser, { width: 1024, height: 768 }, { login: false, hash: T4 });
+    await login(b.page, "nocrm"); await b.page.waitForSelector("#screen-ticket .tk-meta");
+    check("cross-tool: without the CRM right the client is not a link", !(await b.page.$(".tk-meta a.tk-client-link")));
+    await b.ctx.close();
+  });
+
   await browser.close();
   console.log(results.join("\n"));
   console.log(`\n${pass} passed, ${fail} failed`);

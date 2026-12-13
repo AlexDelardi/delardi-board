@@ -1069,6 +1069,118 @@ async function brandTicketSuite(browser) {
 // The client's page recomposed (13 Dec 2026, overview.js): the head as one band with the figures and the actions, the
 // Overview in columns, the empty personal groups as one row of buttons, a phone's bar at the bottom. The mock's richest
 // record (RICH: purchases over four brands, notes, contacts, Telegram, personal data in full) and its barest (BARE).
+// ---- links to another tool's page and the way back (ui/back.js): the two halves, each against a blank stand-in for the other tool
+async function crossToolSuite(browser) {
+  const P = "cross-tool: ";
+  const CAT = ROOT + "catalogue/", REG = ROOT + "registry/";
+  const others = async (page) => { for (const u of [CAT, REG]) await page.route(u + "**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>other tool</title>" })); };
+  const markNow = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem("delardi_back") || "null"));
+  const backText = async (page) => norm(await page.textContent("#card-back"));
+  // leaving: the Catalogue and Ticket links of a purchase line
+  {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    await others(page);
+    await settled(page);
+    await page.evaluate(() => { location.hash = "#DLD-0001"; });
+    await page.waitForSelector("#drawer .card-tabs");
+    await cardTab(page, "purchases");
+    await page.waitForSelector("#drawer .lines .cat-link");
+    await page.evaluate(() => pref("crm_card_tab", "overview"));     // the remembered tab is another: the return must not lean on it
+    const len = await page.evaluate(() => history.length);
+    const catHref = await page.$eval("#drawer .lines .cat-link", (a) => a.href);
+    await page.click("#drawer .lines .cat-link"); await page.waitForURL(catHref);
+    let mark = await markNow(page);
+    check(P + "the Catalogue link opens in the same tab and writes the mark", !!mark && mark.from === "crm" && mark.thing === "client" && mark.to === catHref && mark.len === len + 1 && mark.steps === 1, JSON.stringify(mark));
+    const left = await page.evaluate(() => JSON.parse(sessionStorage.getItem("delardi_back_left") || "null"));
+    check(P + "the client and its tab are put aside for the return", !!left && left.keep.id === "DLD-0001" && left.keep.tab === "purchases" && /#DLD-0001$/.test(left.href), JSON.stringify(left));
+    await page.goBack();
+    await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.cardId === "DLD-0001");
+    await page.waitForSelector("#drawer .lines .cat-link");
+    check(P + "Back from the Catalogue: the same client, on Purchases", (await page.evaluate(() => S.cardTab)) === "purchases" && /#DLD-0001$/.test(page.url())
+      && (await page.getAttribute("#drawer .card-tab[data-tab=purchases]", "aria-selected")) === "true", page.url());
+    check(P + "the returned page's own Back is the normal one", (await backText(page)) === "←Back" || (await backText(page)) === "← Back", await backText(page));
+    // a refresh of the client's page after that: the remembered tab again (what was put aside is used once)
+    check(P + "what was put aside is used once", (await page.evaluate(() => sessionStorage.getItem("delardi_back_left"))) === null);
+    // the ticket button, with a note typed: the question first
+    await page.click("#drawer .add-note"); await page.waitForSelector("#note-text");
+    await page.fill("#note-text", "Zz a note not saved");
+    await cardTab(page, "purchases");                                // the note stays open beside the tabs
+    await page.waitForSelector("#drawer .lines .ticket-link");
+    const tkHref = await page.$eval("#drawer .lines .ticket-link", (a) => a.href);
+    await page.evaluate(() => sessionStorage.removeItem("delardi_back"));
+    await page.click("#drawer .lines .ticket-link");
+    let q = await cfInfo(page).catch(() => null);
+    check(P + "typing not saved: the Ticket button asks first", !!q && kitQ(q), JSON.stringify(q));
+    if (q) await no(page);
+    check(P + "Stay keeps the page and the note, and writes no mark", (await page.evaluate(() => S.cardId)) === "DLD-0001" && (await page.evaluate(() => S.edit && S.edit.note)) === "Zz a note not saved" && (await markNow(page)) === null);
+    await page.click("#drawer .lines .ticket-link");
+    q = await cfInfo(page).catch(() => null);
+    if (q) await yes(page);
+    await page.waitForURL(tkHref);
+    mark = await markNow(page);
+    check(P + "Leave follows the Ticket button with the mark", !!mark && mark.thing === "client" && mark.to === tkHref, JSON.stringify(mark));
+    check(P + "leaving: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+  // arriving: from a ticket, a piece, a model or a task
+  {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    await others(page);
+    await settled(page);
+    const TO = PAGE_URL + "?season=off#DLD-0003", FROM = REG + "#/ticket/zz";
+    const arrive = async (thing) => {
+      await page.goto(FROM);
+      await page.evaluate(([to, thing]) => {
+        if (thing) sessionStorage.setItem("delardi_back", JSON.stringify({ from: "registry", thing, steps: 1, to, len: history.length + 1, at: Date.now() }));
+        else sessionStorage.removeItem("delardi_back");
+        location.assign(to);
+      }, [TO, thing]);
+      await page.waitForURL(TO);
+      await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.cardId === "DLD-0003");
+      await drawerIdle(page);
+    };
+    await arrive("ticket");
+    check(P + "opened from a ticket: Back says Back to ticket", /Back to ticket$/.test(await backText(page)), await backText(page));
+    const box = await page.$eval("#card-back", (b) => { const r = b.getBoundingClientRect(); return [r.width, r.height, getComputedStyle(b).borderRadius, getComputedStyle(b).boxShadow]; });
+    check(P + "the button is 44 px, square, no shadow", box[1] >= 44 && box[2] === "0px" && box[3] === "none", JSON.stringify(box));
+    await page.evaluate(() => setLang("ru")); await drawerIdle(page);
+    check(P + "Russian: «Назад к чеку»", /Назад к чеку$/.test(await backText(page)), await backText(page));
+    await page.evaluate(() => setLang("en")); await drawerIdle(page);
+    // another tab, and an empty form over the page: still the way back
+    await cardTab(page, "history");
+    check(P + "another tab of the same page keeps it", /Back to ticket$/.test(await backText(page)));
+    await page.click("#drawer .add-note"); await page.waitForSelector("#note-text");
+    await page.click("#card-back"); await page.waitForURL(FROM);
+    check(P + "Back to ticket returns to the ticket, over the page's own steps", page.url() === FROM, page.url());
+    // a refresh of the client's page: the ticket is still the page before
+    await arrive("ticket");
+    await page.reload();
+    await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.cardId === "DLD-0003"); await drawerIdle(page);
+    check(P + "after a refresh the way back is still there", /Back to ticket$/.test(await backText(page)), await backText(page));
+    await page.click("#card-back"); await page.waitForURL(FROM);
+    check(P + "and it still returns to the ticket", page.url() === FROM, page.url());
+    // further inside the CRM: the list, then another client: the normal Back
+    await arrive("piece");
+    check(P + "opened from a piece: Back to piece", /Back to piece$/.test(await backText(page)), await backText(page));
+    await page.goBack(); await page.waitForFunction(() => !S.cardId); await settled(page);
+    await page.click('#list-host [data-id="DLD-0001"]'); await drawerIdle(page);
+    check(P + "another client opened from the list has the normal Back", /^←\s?Back$/.test(await backText(page)), await backText(page));
+    await page.click("#card-back"); await page.waitForFunction(() => !S.cardId);
+    check(P + "which goes to the list", new URL(page.url()).pathname.endsWith("/crm/") && !/#/.test(page.url()), page.url());
+    // no mark: a link, a bookmark
+    await arrive(null);
+    check(P + "opened with no mark: the normal Back", /^←\s?Back$/.test(await backText(page)), await backText(page));
+    await page.click("#card-back"); await page.waitForFunction(() => !S.cardId);
+    check(P + "the normal Back goes to the list, not out of the CRM", new URL(page.url()).pathname.endsWith("/crm/"), page.url());
+    // a mark that does not fit (another client) is thrown away
+    await page.goto(FROM);
+    await page.evaluate((to) => { sessionStorage.setItem("delardi_back", JSON.stringify({ from: "registry", thing: "ticket", steps: 1, to: to.replace("DLD-0003", "DLD-0001"), len: history.length + 1, at: Date.now() })); location.assign(to); }, TO);
+    await page.waitForURL(TO); await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.cardId === "DLD-0003"); await drawerIdle(page);
+    check(P + "a mark for another client: the normal Back, and the mark is gone", /^←\s?Back$/.test(await backText(page)) && (await markNow(page)) === null, await backText(page));
+    check(P + "arriving: no console errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  }
+}
 async function overviewSuite(browser) {
   const P = "overview: ", RICH = mock.RICH_ID, BARE = mock.BARE_ID;
   const open = async (page, id) => { await page.goto(PAGE_URL + "?season=off#" + id); await drawerIdle(page); await cardTab(page, "overview"); };
@@ -2114,6 +2226,7 @@ async function overviewSuite(browser) {
   await brandTicketSuite(browser);
   // the redesign of 13 Dec: the head, the columns, the add row, the phone's bar, Russian
   await overviewSuite(browser);
+  await crossToolSuite(browser);
 
   await browser.close();
   console.log(results.join("\n"));

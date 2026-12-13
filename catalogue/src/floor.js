@@ -101,7 +101,8 @@ function layerOpened() {
   // a sheet's foot buttons sit where the undo bar does: an Undo still on offer ends when a sheet opens
   kitUndoClear();
   if (S.layerPushed) return;
-  try { history.pushState({ catLayer: 1, ...clientMark() }, "", location.href); S.layerPushed = true; } catch (e) { /* ignore */ }
+  // a panel's step carries the way back to another tool's page (ui/back.js), so a page drawn again under it keeps its Back
+  try { history.pushState(kitBackState({ catLayer: 1, ...clientMark() }, kitBackHere(), 1), "", location.href); S.layerPushed = true; } catch (e) { /* ignore */ }
 }
 function layerClosed(navHash) {
   if (S.layerPushed) {
@@ -125,6 +126,10 @@ window.addEventListener("resize", syncSticky);
 window.addEventListener("popstate", () => {
   if (S.layerPushed) { S.layerPushed = false; closeAllLayers(); return; }
   clientHold();                             // else our own history.back(), or an ordinary step back
+  // a step at the same address draws nothing (no hashchange): the Back button follows the step the page is now on
+  // (client view left: its guard goes, and the way back to another tool's page is there again)
+  // (after the hashchange of a step to another address, which draws the page itself)
+  setTimeout(() => { if (!S.locked && !!document.querySelector(".mp-back.xt") !== !!xtBack()) render(); }, 0);
 });
 
 /* ------------------------------------------------------- report an error */

@@ -146,6 +146,9 @@ function reasonWord(r) {
 }
 const keyWords = (keys) => (keys || []).map((k) => tr(humanKey(k))).join(", ");
 const ticketHref = (id) => kitToolHref("registry", "#/ticket/" + encodeURIComponent(id));
+// A link from the piece's page to another tool's page (a ticket in the Cash Registry, a client in the CRM): the page it
+// opens offers "Back to piece" (ui/back.js). Editor mode with something typed asks first, as every way out does.
+const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "piece", lang: () => LANG });
 
 /* ------------------------------------------------------------ open, close */
 let pcSeq = 0;
@@ -268,11 +271,11 @@ function historyItem(e) {
     blank(e.actor) ? null : el("span", { class: "ev-actor small", text: e.actor }),
     blank(e.note) ? null : el("span", { class: "ev-note", text: e.note }),
     !blank(e.ticket_no) && !blank(e.ticket_id)
-      ? el("a", { class: "ev-ticket", href: ticketHref(e.ticket_id), text: tr("Ticket {n}", { n: e.ticket_no }) }) : null);
+      ? xtLink(el("a", { class: "ev-ticket", href: ticketHref(e.ticket_id), text: tr("Ticket {n}", { n: e.ticket_no }) })) : null);
 }
 function saleItem(s) {
   return el("li", { class: "pc-sale" },
-    !blank(s.ticket_id) ? el("a", { class: "ev-ticket", href: ticketHref(s.ticket_id), text: blank(s.ticket_no) ? "—" : s.ticket_no })
+    !blank(s.ticket_id) ? xtLink(el("a", { class: "ev-ticket", href: ticketHref(s.ticket_id), text: blank(s.ticket_no) ? "—" : s.ticket_no }))
       : el("span", { text: blank(s.ticket_no) ? "—" : s.ticket_no }),
     el("span", { class: "num", text: fmtDate(s.sold_at) }),
     // refund lines are stored with a positive net (ops_ticket_lines.kind = 'refund'): show them as money going back
@@ -303,14 +306,14 @@ function buyersBlock(pc, d, p) {
     const meta = [blank(b.size) ? null : tr("size {s}", { s: b.size }), blank(b.serial) ? null : b.serial, blank(b.seller) ? null : b.seller].filter(Boolean).join(" · ");
     return el("li", { class: "pc-buyer" + (mine ? " mine" : "") + (b.refund ? " refund" : "") },
       el("span", { class: "num", text: fmtDate(b.sold_at) }),
-      b.client_id ? el("a", { class: "b-client", href: "../crm/#" + encodeURIComponent(b.client_id), text: blank(b.client_name) ? b.client_id : b.client_name })
+      b.client_id ? xtLink(el("a", { class: "b-client", href: "../crm/#" + encodeURIComponent(b.client_id), text: blank(b.client_name) ? b.client_id : b.client_name }))
         : el("span", { class: "b-client", text: blank(b.client_name) ? tr("Unknown client") : b.client_name }),
       b.refund ? el("span", { class: "tag info", text: tr("Return") }) : null,
       b.related_party ? el("span", { class: "tag", text: tr("Related party") }) : null,
       mine ? el("span", { class: "tag done", text: tr("This piece") }) : null,
       meta ? el("span", { class: "small", text: meta }) : null,
       el("span", { class: "num", text: (n > 1 ? tr("{n} pcs", { n }) + " · " : "") + fmtMoney(b.net_uzs) }),
-      !blank(b.ticket_id) ? el("a", { class: "ev-ticket", href: ticketHref(b.ticket_id), text: tr("Ticket {n}", { n: blank(b.ticket_no) ? "" : b.ticket_no }).trim() }) : null);
+      !blank(b.ticket_id) ? xtLink(el("a", { class: "ev-ticket", href: ticketHref(b.ticket_id), text: tr("Ticket {n}", { n: blank(b.ticket_no) ? "" : b.ticket_no }).trim() })) : null);
   };
   return el("section", { class: "pc-sec", id: "pc-buyers" },
     head(el("span", { class: "small", text: pcs ? tr(pcs === 1 ? "Sold once" : "Sold {n} times", { n: pcs }) + " · " + tr("this design, all colours") : "" })),

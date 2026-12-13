@@ -22,7 +22,7 @@ ins = '\n'.join((HERE / m).read_text(encoding='utf-8') for m in MODULES)
 # dialog.js, confirm.js, undo.js, unsaved.js (the confirm, the undo bar, unsaved typing), shell.js
 UI = HERE.parent.parent / 'ui'
 kit = lambda f: (UI / f).read_text(encoding='utf-8')
-ins = '\n'.join([kit('hub.js'), registry_js(), kit('dialog.js'), kit('confirm.js'), kit('undo.js'), kit('unsaved.js'), kit('shell.js'), kit('season.js'), ins])
+ins = '\n'.join([kit('hub.js'), registry_js(), kit('dialog.js'), kit('confirm.js'), kit('undo.js'), kit('unsaved.js'), kit('back.js'), kit('shell.js'), kit('season.js'), ins])
 MARK = '/* -------------------------------------------------------------------- init */'
 assert js.count(MARK) == 1
 js = js.replace(MARK, ins + '\n' + MARK)

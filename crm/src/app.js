@@ -1027,6 +1027,9 @@ async function openCard(id, how) {
     S.cardError = e.message;
   }
   renderDrawer();
+  // the page comes back where it was left for another tool's page (openFromHash)
+  if (S.cardY && S.cardY.id === id && S.cardY.y > 0) window.scrollTo(0, S.cardY.y);
+  S.cardY = null;
 }
 // then: runs once the history has stepped back over the page (a view chosen while the page was open).
 function closeCard(fromHistory, then) {
@@ -1057,6 +1060,8 @@ function closeCard(fromHistory, then) {
 function cardBack() {
   askThen(() => {
     if (!S.cardId) return;
+    // opened from another tool's page: back to it (ui/back.js), over this page's own steps
+    if (kitBackHere()) { kitBackGo(LANG); return; }
     // the client before, when this one was opened from another's page: decided on the last "card" step, so an empty
     // form open on this page (card, card, edit) is stepped back over with it
     if (S.ov.indexOf("card") !== S.ov.lastIndexOf("card")) { popOverlay("card", null, true); return; }
@@ -1688,13 +1693,13 @@ function renderDrawer() {
   d.style.minHeight = d.offsetHeight + "px";        // no jump while it is redrawn
   d.innerHTML = "";
   const back = el("button", { class: "btn card-back", type: "button", id: "card-back", onclick: cardBack },
-    [el("span", { "aria-hidden": "true", text: "←" }), tr("Back")]);
+    [el("span", { "aria-hidden": "true", text: "←" }), kitBackHere() ? kitBackLabel(LANG) : tr("Back")]);
   const data = S.card, c = data && data.client;
   const q = data && data.queue;
   // the head is one band: Back and the number with the actions, then the name and its chips beside the figures
   const acts = data ? headActions(data) : null;
   const head = el("div", { class: "drawer-head" }, [
-    el("div", { class: "head-bar" }, [back,
+    el("div", { class: "head-bar" + (kitBackHere() ? " xt" : "") }, [back,
       el("div", { class: "eyebrow", text: eyebrowText(c) }),
       isPhone() ? null : acts,
       el("div", { class: "head-btns" }, [discreetBtn("btn subtle icon-btn in-card")])]),
@@ -1878,6 +1883,8 @@ function restoreSession() {
 }
 
 (async function boot() {
+  kitBackHere();   // ui/back.js: opened from another tool's page? Read before anything changes the address or the history
+  S.cameBack = kitBackReturned();   // Back from a page of another tool that a client's page opened (openFromHash)
   document.documentElement.lang = LANG;
   kitUnsaved(typingDirty);                          // ui/unsaved.js: the browser warns on close; every way out asks
   S.view = viewFromUrl();

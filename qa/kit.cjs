@@ -214,6 +214,164 @@ const sandbox = world();
 ok(sandbox.run('typeof kitToolsMenu') === 'undefined' && sandbox.run('typeof kitPhoneMenu') === 'undefined' && sandbox.run('typeof kitCloseMenus') === 'undefined', 'kitToolsMenu, kitPhoneMenu and kitCloseMenus are gone');
 ok(!/\.kit-menu\b|\.kit-tool-wrap|data-kit-menu|\.head-panel|\.head-menu|\.head-scrim|\.head-close|\.menu-btn/.test(read('ui/kit.css')), 'ui/kit.css has none of their styles (.kit-menu, .kit-tool-wrap, .head-panel, .head-menu, .menu-btn)');
 ok(/\.kit-shell-panel \{[^}]*right: 0;[^}]*\}/.test(read('ui/kit.css')) && /@keyframes head-panel-in/.test(read('ui/kit.css')) && /\.menu-bars \{/.test(read('ui/kit.css')), 'the kit\'s menu is a panel on the right edge, sliding in; the burger has its lines');
+// ---- the way back to another tool's page (ui/back.js): the two halves, on a small history of its own
+// A tab: a list of history entries ({ href, state }) and a place in it, the tab's sessionStorage, and how the page on
+// screen was opened. page(type) starts a page there (a new script world, as a load does), with ui/hub.js, unsaved.js and back.js.
+function backTab() {
+  const tab = { entries: [{ href: 'https://t.example/crm/#DLD-0003', state: null }], at: 0, ss: {}, went: [], assigned: [] };
+  tab.page = (type, extra) => {
+    const here = () => tab.entries[tab.at];
+    const box = {
+      console, setTimeout, clearTimeout,
+      sessionStorage: { getItem: k => (k in tab.ss ? tab.ss[k] : null), setItem: (k, v) => { tab.ss[k] = String(v); }, removeItem: k => { delete tab.ss[k]; } },
+      localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+      performance: { getEntriesByType: () => [{ type: type || 'navigate' }] },
+      history: {
+        get length() { return tab.entries.length; },
+        get state() { return here().state; },
+        replaceState(st, t, href) { tab.entries[tab.at] = { href: href || here().href, state: st === undefined ? null : JSON.parse(JSON.stringify(st)) }; },
+        pushState(st, t, href) { tab.entries.length = tab.at + 1; tab.entries.push({ href: href || here().href, state: JSON.parse(JSON.stringify(st)) }); tab.at++; },
+        go(n) { tab.went.push(n); },
+        back() { tab.went.push(-1); },
+      },
+      location: { get href() { return here().href; }, get hash() { const i = here().href.indexOf('#'); return i < 0 ? '' : here().href.slice(i); },
+        assign(to) { tab.assigned.push(to); tab.entries.length = tab.at + 1; tab.entries.push({ href: to, state: null }); tab.at++; },
+        replace(to) { tab.replaced = to; } },
+      window: { matchMedia: () => ({ matches: false }), addEventListener() {} },
+      document: { addEventListener() {}, removeEventListener() {}, activeElement: null },
+      fetch: () => Promise.reject(new Error('no network')),
+    };
+    vm.createContext(box);
+    vm.runInContext(read('ui/hub.js') + '\n' + read('ui/unsaved.js') + '\n' + read('ui/back.js') + '\n' + (extra || ''), box);
+    box.run = code => vm.runInContext(code, box);
+    return box;
+  };
+  // a link element, as far as kitBackLink reads it
+  tab.link = (box, href, target) => {
+    const a = { href, on: null, getAttribute: k => (k === 'target' ? target || null : null), addEventListener(t, f) { this.on = f; } };
+    box.a = a;
+    a.click = mod => { const e = Object.assign({ button: 0, defaultPrevented: false, prevented: false, preventDefault() { this.prevented = true; } }, mod); a.on(e); return e; };
+    return a;
+  };
+  return tab;
+}
+const tick = () => new Promise(r => setTimeout(r, 0));
+(async () => {
+  const CAT = 'https://t.example/catalogue/#/model/zz-1?v=zz-1a';
+  ok(exists('ui/back.js'), 'ui/back.js exists');
+  for (const t of ['access', 'catalogue', 'crm', 'inventory', 'performance', 'registry', 'tasks', 'home']) {
+    const b = read(t + '/src/build.py');
+    ok(b.split('\n').some(l => l.indexOf("unsaved.js'") >= 0 && l.indexOf("unsaved.js'") < l.indexOf("back.js'") && l.indexOf("back.js'") < l.indexOf("shell.js'")), t + '/src/build.py inlines ui/back.js after unsaved.js and before shell.js');
+  }
+  // the departure: a plain click writes the mark and follows the link in the same tab
+  let tab = backTab(), src = tab.page();
+  let a = tab.link(src, CAT);
+  src.run("kitBackLink(a, { from: 'crm', thing: 'client', lang: 'en', keep: () => ({ id: 'DLD-0003', tab: 'purchases' }) })");
+  let e = a.click();
+  await tick(); await tick(); await tick();
+  let mark = JSON.parse(tab.ss.delardi_back || 'null');
+  ok(e.prevented && tab.assigned.join() === CAT, 'kitBackLink: a plain click follows the link in the same tab');
+  ok(mark && mark.from === 'crm' && mark.thing === 'client' && mark.to === CAT && mark.len === 2 && mark.steps === 1 && typeof mark.at === 'number', 'kitBackLink: the mark names the tool, the thing, the address and the history length there');
+  ok(JSON.parse(tab.ss.delardi_back_left).keep.tab === 'purchases', 'kitBackLink: what keep() gives is put aside for the return');
+  // the arrival: the page that opens reads the mark once and writes the way back into its own history entry
+  let dst = tab.page('navigate');
+  ok(dst.run('JSON.stringify(kitBackHere())') === '{"from":"crm","thing":"client","steps":1}', 'arrival with the mark: the way back is found');
+  ok(!('delardi_back' in tab.ss) && tab.entries[1].state.kitBack.thing === 'client', 'arrival: the mark is used up and the way back is in the history entry');
+  ok(dst.run("kitBackLabel('en')") === 'Back to client' && dst.run("kitBackLabel('ru')") === 'Назад к клиенту', 'arrival: "Back to client" / «Назад к клиенту»');
+  ok((await dst.run("kitBackGo('en')")) === true && tab.went.join() === '-1', 'kitBackGo: one step back in the history');
+  // a refresh of that entry: the page before it is still the one left, so the way back is still true
+  dst = tab.page('reload');
+  ok(dst.run('kitBackHere()') !== null && dst.run("kitBackLabel('ru')") === 'Назад к клиенту', 'a refresh of the entry opened from the link keeps its way back');
+  // one step further inside the tool: a new entry, the normal Back
+  dst.run("history.pushState(null, '', 'https://t.example/catalogue/#/list')");
+  ok(dst.run('kitBackHere()') === null && dst.run("kitBackLabel('en')") === 'Back', 'a step further inside the tool: no way back, plain "Back"');
+  ok((await dst.run("kitBackGo('en')")) === false && tab.went.join() === '-1', 'kitBackGo with no way back does nothing and says so');
+  tab.at = 1;
+  ok(dst.run('kitBackHere()') !== null, 'back on the entry opened from the link: its way back again');
+  // the steps a tool or the unsaved guard pushes over the entry carry it, one step longer
+  dst.run("history.pushState(kitBackState({ crm: 'card', depth: 1 }, kitBackHere(), 1), '', location.href)");
+  ok(dst.run('JSON.stringify(history.state)') === '{"crm":"card","depth":1,"kitBack":{"from":"crm","thing":"client","steps":2}}', 'kitBackState carries the way back one step further');
+  tab.went.length = 0;
+  ok((await dst.run("kitBackGo('en')")) === true && tab.went.join() === '-2', 'kitBackGo from a carried step: two steps back');
+  ok(dst.run("JSON.stringify(kitBackState({ a: 1 }, null, 1))") === '{"a":1}', 'kitBackState with no way back leaves the state as it is');
+  tab.at = 1; tab.entries.length = 2;
+  dst = tab.page('reload', "kitUnsaved(() => true); kitUnsavedBack({ lang: 'en' });");
+  await new Promise(r => setTimeout(r, 20));
+  ok(tab.entries.length === 3 && tab.entries[2].state.kitUnsavedGuard === 1 && tab.entries[2].state.kitBack.steps === 2, 'the unsaved guard step carries the way back (two steps)');
+  // no mark, or a mark that does not fit: never a false "Back to client"
+  const cold = (what, set, type) => {
+    const t = backTab();
+    t.entries.push({ href: CAT, state: null }); t.at = 1;
+    t.ss.delardi_back = JSON.stringify(Object.assign({ from: 'crm', thing: 'client', steps: 1, to: CAT, len: 2, at: Date.now() }, set));
+    if (set === null) delete t.ss.delardi_back;
+    const p = t.page(type || 'navigate');
+    ok(p.run('kitBackHere()') === null && p.run("kitBackLabel('en')") === 'Back' && !('delardi_back' in t.ss) && t.entries[1].state === null, what + ': no way back, and the mark is thrown away');
+  };
+  cold('a direct link (no mark)', null);
+  cold('a mark for another address', { to: CAT + 'x' });
+  cold('a mark for another history length', { len: 3 });
+  cold('an old mark', { at: Date.now() - 11 * 60 * 1000 });
+  cold('a mark with no time', { at: undefined });
+  cold('a refresh with a mark left over', {}, 'reload');
+  cold('Back or Forward onto the address with a mark left over', {}, 'back_forward');
+  cold('a mark that names no tool', { from: '../x' });
+  cold('a mark with more steps than the history has', { steps: 2 });
+  cold('a mark at the 50-step limit', { len: 50 });
+  // an unknown thing is the plain word; a broken history entry is no way back
+  tab = backTab(); tab.entries.push({ href: CAT, state: null }); tab.at = 1;
+  tab.ss.delardi_back = JSON.stringify({ from: 'zz', thing: '<b>', steps: 1, to: CAT, len: 2, at: Date.now() });
+  dst = tab.page();
+  ok(dst.run('kitBackHere().thing') === 'back' && dst.run("kitBackLabel('en')") === 'Back' && dst.run("kitBackLabel('ru')") === 'Назад', 'an unknown thing: the way back with the plain "Back" / «Назад»');
+  for (const [thing, en, ru] of [['piece', 'Back to piece', 'Назад к изделию'], ['model', 'Back to model', 'Назад к модели'], ['ticket', 'Back to ticket', 'Назад к чеку'], ['task', 'Back to task', 'Назад к задаче']]) {
+    ok(dst.run("kitBackLabel('en', { from: 'zz', thing: '" + thing + "' })") === en && dst.run("kitBackLabel('ru', { from: 'zz', thing: '" + thing + "' })") === ru, 'label: ' + en + ' / ' + ru);
+  }
+  tab.entries[1].state = { kitBack: { from: 'crm', thing: 'client', steps: 7 } };
+  ok(dst.run('kitBackHere()') === null, 'a history entry that asks for more steps than there are: no way back');
+  tab.entries[1].state = { kitBack: 'client' };
+  ok(dst.run('kitBackHere()') === null, 'a history entry with a malformed way back: none');
+  // a modified click and a link with a target are the browser's: no mark
+  tab = backTab(); src = tab.page(); a = tab.link(src, CAT);
+  src.run("kitBackLink(a, { from: 'crm', thing: 'client', lang: 'en' })");
+  e = a.click({ ctrlKey: true }); await tick(); await tick();
+  ok(!e.prevented && !tab.assigned.length && !('delardi_back' in tab.ss), 'a Ctrl-click is left to the browser, with no mark');
+  a = tab.link(src, CAT, '_blank'); src.run("kitBackLink(a, { from: 'crm', thing: 'client', lang: 'en' })");
+  e = a.click(); await tick(); await tick();
+  ok(!e.prevented && !tab.assigned.length && !('delardi_back' in tab.ss), 'a link with target="_blank" is left to the browser, with no mark');
+  // before() can refuse; unsaved typing asks first
+  a = tab.link(src, CAT); src.run("kitBackLink(a, { from: 'crm', thing: 'client', lang: 'en', before: () => false })");
+  a.click(); await tick(); await tick(); await tick();
+  ok(!tab.assigned.length && !('delardi_back' in tab.ss), 'before() says no: the page stays, with no mark');
+  src.run("var asked = 0; kitUnsavedAsk = function (lang) { asked++; return Promise.resolve(false); };");
+  a = tab.link(src, CAT); src.run("kitBackLink(a, { from: 'crm', thing: 'client', lang: 'ru' })");
+  a.click(); await tick(); await tick(); await tick();
+  ok(src.run('asked') === 1 && !tab.assigned.length && !('delardi_back' in tab.ss), 'unsaved typing: the question is asked, Stay keeps the page and writes no mark');
+  // the sign-in: the entry is replaced on the way out and on the return; the way back is kept for the returning page
+  tab = backTab(); tab.entries.push({ href: CAT, state: { kitBack: { from: 'crm', thing: 'client', steps: 1 } } }); tab.at = 1;
+  dst = tab.page('reload');
+  dst.run("kitHubHome('next=catalogue')");
+  ok(tab.replaced === '../?next=catalogue' && JSON.parse(tab.ss.delardi_back).kept === 1 && JSON.parse(tab.ss.delardi_back).to === CAT, 'the sign-in takes the page away: the way back is kept in the mark');
+  tab.entries[1] = { href: CAT, state: null };
+  dst = tab.page('navigate');
+  ok(dst.run("kitBackLabel('ru')") === 'Назад к клиенту' && dst.run('kitBackHere().steps') === 1, 'the page that returns from the sign-in has its way back again');
+  tab = backTab(); tab.entries.push({ href: CAT, state: { kitBack: { from: 'crm', thing: 'client', steps: 1 } } }); tab.at = 1;
+  dst = tab.page('reload');
+  dst.run("kitHubNoPlace(); kitHubHome('next=catalogue')");
+  ok(!('delardi_back' in tab.ss), 'Lock (no place carried): no way back is kept');
+  // the return: what keep() put aside is given once, only to the page opened by Back at the address left
+  const ret = (type, href) => {
+    const t = backTab();
+    t.ss.delardi_back_left = JSON.stringify({ href: href || t.entries[0].href, keep: { id: 'DLD-0003', tab: 'purchases' } });
+    const p = t.page(type);
+    const first = p.run('JSON.stringify(kitBackReturned())'), second = p.run('JSON.stringify(kitBackReturned())');
+    return [first, second, 'delardi_back_left' in t.ss];
+  };
+  let r = ret('back_forward');
+  ok(r[0] === '{"id":"DLD-0003","tab":"purchases"}' && r[1] === 'null' && r[2] === false, 'kitBackReturned: after Back, what was put aside, once');
+  ok(ret('navigate')[0] === 'null' && ret('reload')[0] === 'null' && ret('navigate')[2] === false, 'kitBackReturned: a link or a refresh gets nothing, and it is dropped');
+  ok(ret('back_forward', 'https://t.example/crm/#DLD-0004')[0] === 'null', 'kitBackReturned: another address gets nothing');
+  finish();
+})().catch(err => { console.error('FAIL: ' + (err && err.stack || err)); process.exit(1); });
+function finish() {
 if (!process.env.KIT_ONLY) {
   for (const page of KIT_PAGES) {
     ok(exists(page), page + ' exists');
@@ -221,3 +379,4 @@ if (!process.env.KIT_ONLY) {
   }
 }
 console.log(checks + ' kit checks passed');
+}

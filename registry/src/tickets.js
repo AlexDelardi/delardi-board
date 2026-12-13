@@ -190,6 +190,23 @@ function renderTkList() {
 }
 
 /* ------------------------------------------------------------- one ticket */
+// The ticket's way out. Opened from another tool's page (a client's purchase in the CRM, a piece in the Inventory, a
+// model in the Catalogue): Back returns there and says so (ui/back.js). Otherwise, and once the person has moved on
+// inside the till, the list of tickets.
+function ticketBack() {
+  if (!kitBackHere()) return el("a", { class: "btn", href: "#/tickets", text: tr("← Tickets") });
+  return el("button", { type: "button", class: "btn", id: "tk-back", onclick: () => { kitBackGo(LANG).then((went) => { if (!went && !kitBackHere()) go("#/tickets"); }); } },
+    "← " + kitBackLabel(LANG));
+}
+// The client of a ticket, as a link to the client's page in the CRM for a person who may open it; that page's Back
+// returns to the ticket.
+function ticketClient(t, text) {
+  if (blank(text) || blank(t.client_id) || !S.rights.crm || typeof kitHubAllowed !== "function" || !kitHubAllowed("crm")) return text;
+  const href = kitToolHref("crm", "#" + encodeURIComponent(t.client_id));
+  if (!href) return text;
+  return kitBackLink(el("a", { class: "tk-client-link", href, title: tr("Opens the client's card in the Client Instrument") }, text),
+    { from: TOOL_ID, thing: "ticket", lang: () => LANG, before: beforeLeave });
+}
 async function renderTicket(main, id) {
   if (!S.rights.view) { main.append(el("div", { class: "notice", text: tr("Your account cannot look up sales.") })); return; }
   const wrap = el("section", { class: "sheet", id: "screen-ticket" }, el("p", { class: "loading", text: tr("Loading…") }));
@@ -201,7 +218,7 @@ async function renderTicket(main, id) {
     if (!wrap.isConnected) return;
     wrap.innerHTML = "";
     wrap.append(el("div", { class: "sheet-head" }, el("h1", { text: tr("Ticket") }),
-      el("div", { class: "aside" }, el("a", { class: "btn", href: "#/tickets", text: tr("← Tickets") }))),
+      el("div", { class: "aside" }, ticketBack())),
       el("p", { class: "form-err tk-pad", role: "alert", text: e.status === 404 ? tr("No ticket with that reference.") : e.message }));
     return;
   }
@@ -265,13 +282,13 @@ function drawTicket(wrap, doc, ui) {
     el("div", { class: "sheet-head" },
       el("h1", { text: shownNo(t) }),
       el("span", { class: "tk-status" }, tkStatus(t.status, t.source)),
-      el("div", { class: "aside" }, el("a", { class: "btn", href: "#/tickets", text: tr("← Tickets") }))),
+      el("div", { class: "aside" }, ticketBack())),
     t.source === "training" ? el("p", { class: "tk-train-note", text: tr("Test sales are listed apart: nothing in them is real.") }) : null,
     el("dl", { class: "tk-meta" },
       kv("Date", tkWhen(t.sold_at, t.source)),
       kv("Source", tr(SOURCE_LABEL[t.source] || t.source)),
       kv("Seller", t.seller),
-      kv("Client", client),
+      kv("Client", ticketClient(t, client)),
       kv("Entered by", t.entered_by ? who(t.entered_by) : null),
       t.source === "delardi" || t.source === "training" ? kv("Till ticket no.", t.ticket_no) : null,
       kv("Colibri receipt no.", t.colibri_no),

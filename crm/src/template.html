@@ -1237,6 +1237,11 @@ body.offline .card-tabs { top: calc(var(--top-h, 0px) + var(--net)); }
 .drawer-head .head-bar { justify-content: flex-start; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; }
 .drawer-head .head-bar .eyebrow { margin-right: auto; }
 .drawer-head .head-btns:empty { display: none; }
+/* Back to another tool's page (ui/back.js) is a longer word: on a phone the number moves under it, the eye stays on its row */
+@media (max-width: 720px) {
+  .drawer-head .head-bar.xt .head-btns { order: 2; margin-left: auto; }
+  .drawer-head .head-bar.xt .eyebrow { order: 3; flex: 1 1 100%; margin-right: 0; }
+}
 .head-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
 .head-acts .ph-acts, .head-acts .note-acts { display: flex; flex-wrap: nowrap; margin: 0; gap: 8px; }
 .head-acts .btn, .drawer-foot .btn { min-height: var(--tap); padding: 0 16px; font: 15px/1.5 var(--sans); text-decoration: none; justify-content: center; }
