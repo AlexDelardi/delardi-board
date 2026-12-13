@@ -31,7 +31,7 @@ const EXPIRED = "Your session has expired. Enter your passcode again.";
 const SERVICES = [
   { name: "access", file: "access/src/api/index.ts", tool: "access", probe: { action: "snapshot" }, reaches: "rpc/acc_snapshot", notValid: NOT_VALID, expired: EXPIRED, decides: "db", actorKey: "p_actor", noAccess: "This account does not have access to the Access tool." },
   { name: "tasks", file: "tasks/src/api/index.ts", tool: "tasks", probe: { action: "snapshot" }, reaches: "rpc/tsk_snapshot", notValid: NOT_VALID, expired: EXPIRED, decides: "db", actorKey: "p_user", noAccess: "This account does not have access to the task tracker." },
-  { name: "perf", file: "performance/src/api/index.ts", tool: "performance", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, rights: [{ body: { action: "save_month", month: "2026-10", inputs: {} }, user: { can_edit_performance: false }, error: /cannot edit Performance/, ok: "rpc/perf_save_month" }, { body: { action: "mark_ticket", month: "2026-10", ticket_id: "00000000-0000-4000-8000-000000000000", mark: {} }, user: { can_edit_performance: false }, error: /cannot edit Performance/, ok: "rpc/perf_mark_ticket" }] },
+  { name: "perf", file: "performance/src/api/index.ts", tool: "performance", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, rights: [{ body: { action: "save_month", month: "2026-10", inputs: {} }, user: { can_edit_performance: false }, error: /cannot edit Performance/, ok: "rpc/perf_save_month" }, { body: { action: "mark_ticket", month: "2026-10", ticket_id: "00000000-0000-4000-8000-000000000000", mark: {} }, user: { can_edit_performance: false }, error: /cannot edit Performance/, ok: "rpc/perf_mark_ticket" }, { body: { action: "save_payout", month: "2026-10", seller: "Zz Ann", programme_counts: {}, paid_uzs: null }, user: { can_edit_performance: false }, error: /cannot edit Performance/, ok: "rpc/perf_save_payout" }] },
   { name: "crm-cockpit", file: "crm/src/api-cockpit/index.ts", tool: "crm", probe: { action: "cockpit" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED },
   { name: "crm-import", file: "crm/src/import-api/index.ts", originOnly: true },
   { name: "sales", file: "registry/src/api/index.ts", tool: "registry", probe: { action: "ping" }, reaches: "board_users", notValid: NOT_VALID, expired: EXPIRED, rights: [{ body: { action: "void", ticket_id: "00000000-0000-4000-8000-000000000000", reason: "Zz" }, user: { can_void_sales: false }, error: /cannot void sales/, ok: "rpc/pos_void_ticket" }, { body: { action: "set_mode", mode: "training" }, user: { can_manage_till: false }, error: /cannot manage the till/, ok: "rpc/pos_set_mode" }] },
@@ -212,7 +212,7 @@ function sessionChecks(s, js) {
 
     if (s.name === "perf") {
       // The edit right: refused before any database call of the action (no write, no read of targets); view alone does not give it.
-      for (const body of [{ action: "save_month", month: "2026-10", inputs: {} }, { action: "mark_ticket", month: "2026-10", ticket_id: "00000000-0000-4000-8000-000000000000", mark: {} }]) {
+      for (const body of [{ action: "save_month", month: "2026-10", inputs: {} }, { action: "mark_ticket", month: "2026-10", ticket_id: "00000000-0000-4000-8000-000000000000", mark: {} }, { action: "save_payout", month: "2026-10", seller: "Zz Ann", programme_counts: { zz: 1 }, paid_uzs: 5 }]) {
         w = world(js); w.user = { can_edit_performance: false };
         [st, d] = await w.post(Object.assign({ token: TOKEN }, body));
         check(n + body.action + " without the edit right: 403 with the sentence, and no call after the rights read", st === 403 && d.error === "This account cannot edit Performance." && w.reqs.every((q) => q.p === "rpc/ses_check" || q.p.startsWith("board_users")), [st, d, w.reqs.map((q) => q.p)]);
@@ -221,7 +221,7 @@ function sessionChecks(s, js) {
         check(n + body.action + " with the edit right but no view: the no-access sentence", st === 403 && /does not have access to Performance/.test(d.error), [st, d]);
       }
       // The database refuses too (the right taken away between the service's read and the write): the same sentence and 403.
-      for (const [body, fn] of [[{ action: "save_month", month: "2026-10", inputs: {} }, "rpc/perf_save_month"], [{ action: "mark_ticket", month: "2026-10", ticket_id: "00000000-0000-4000-8000-000000000000", mark: {} }, "rpc/perf_mark_ticket"]]) {
+      for (const [body, fn] of [[{ action: "save_month", month: "2026-10", inputs: {} }, "rpc/perf_save_month"], [{ action: "mark_ticket", month: "2026-10", ticket_id: "00000000-0000-4000-8000-000000000000", mark: {} }, "rpc/perf_mark_ticket"], [{ action: "save_payout", month: "2026-10", seller: "Zz Ann" }, "rpc/perf_save_payout"]]) {
         w = world(js); w.errors = { [fn]: { code: "P0001", message: "This account cannot edit Performance." } };
         [st, d] = await w.post(Object.assign({ token: TOKEN }, body));
         check(n + body.action + " refused by the database for the edit right: 403 with the same sentence", st === 403 && d.error === "This account cannot edit Performance.", [st, d]);
@@ -229,6 +229,43 @@ function sessionChecks(s, js) {
       w = world(js); w.errors = { "rpc/perf_save_month": { code: "P0001", message: "A figure cannot be below zero." } };
       [st, d] = await w.post({ token: TOKEN, action: "save_month", month: "2026-10", inputs: {} });
       check(n + "other database refusals stay 409 with their sentence", st === 409 && d.error === "A figure cannot be below zero.", [st, d]);
+      // The target split (wave 4.1): rows are {person_id, share_pct, commission, eligible}; left out, the key is not sent at all.
+      const PID = "00000000-0000-4000-8000-00000000000a", PID2 = "00000000-0000-4000-8000-00000000000b";
+      const sent = (w2, fn) => { const q = w2.reqs.filter((x) => x.p === fn).pop(); return q ? (typeof q.body === "string" ? JSON.parse(q.body) : q.body) : null; };
+      w = world(js);
+      [st, d] = await w.post({ token: TOKEN, action: "save_month", month: "2026-10", inputs: { plan_uzs: 100, sellers: [{ person_id: PID.toUpperCase(), share_pct: 71.39, commission: false, seller: "Zz typed", plan_uzs: 5, paid_uzs: 9, programme_counts: { zz: 1 } }, { person_id: PID2, share_pct: 28.61 }] } });
+      let pj = sent(w, "rpc/perf_save_month");
+      check(n + "save_month passes the split as person, share and the two ticks, and nothing else of a row", st === 200 && pj && pj.p_actor === "Zz Person"
+        && JSON.stringify(pj.p.sellers) === JSON.stringify([{ person_id: PID, share_pct: 71.39, commission: false, eligible: true }, { person_id: PID2, share_pct: 28.61, commission: true, eligible: true }]), [st, d, pj]);
+      w = world(js);
+      await w.post({ token: TOKEN, action: "save_month", month: "2026-10", inputs: { plan_uzs: 100 } });
+      pj = sent(w, "rpc/perf_save_month");
+      check(n + "save_month without a split sends no sellers key (the split on file stays)", pj && !("sellers" in pj.p) && pj.p.plan_uzs === 100, pj);
+      w = world(js);
+      await w.post({ token: TOKEN, action: "save_month", month: "2026-10", inputs: { plan_uzs: 100, sellers: [] } });
+      pj = sent(w, "rpc/perf_save_month");
+      check(n + "save_month with an empty split sends an empty list", pj && Array.isArray(pj.p.sellers) && pj.p.sellers.length === 0, pj);
+      for (const [row, why] of [[{ seller: "Zz Ann", plan_uzs: 5 }, "the old row shape"], [{ person_id: "nope", share_pct: 50 }, "a person that is not a reference"], [{ person_id: PID, share_pct: 0 }, "a zero share"],
+        [{ person_id: PID, share_pct: 100.5 }, "a share above 100"], [{ person_id: PID, share_pct: 33.333 }, "three decimals"], [{ person_id: PID, share_pct: "50" }, "a share as text"], [{ person_id: PID }, "no share"], ["Zz Ann", "a row that is not an object"]]) {
+        w = world(js);
+        [st, d] = await w.post({ token: TOKEN, action: "save_month", month: "2026-10", inputs: { plan_uzs: 100, sellers: [row] } });
+        check(n + "save_month refuses " + why + " with 400 and writes nothing", st === 400 && !w.reqs.some((q) => q.p === "rpc/perf_save_month"), [st, d]);
+      }
+      w = world(js); w.errors = { "rpc/perf_save_month": { code: "P0001", message: "Shares must add up to 100%." } };
+      [st, d] = await w.post({ token: TOKEN, action: "save_month", month: "2026-10", inputs: { plan_uzs: 100, sellers: [{ person_id: PID, share_pct: 80 }] } });
+      check(n + "the database's refusal of a split under 100% comes back as 409 with its sentence", st === 409 && d.error === "Shares must add up to 100%.", [st, d]);
+      // save_payout: one person's counts and "Paid"
+      w = world(js);
+      [st, d] = await w.post({ token: TOKEN, action: "save_payout", month: "2026-10", seller: " Zz Ann ", programme_counts: { focus: 2, newc: null, two: "" }, paid_uzs: 700000 });
+      pj = sent(w, "rpc/perf_save_payout");
+      check(n + "save_payout passes month, seller, the typed counts and the paid amount", st === 200 && pj && pj.p_actor === "Zz Person"
+        && JSON.stringify(pj.p) === JSON.stringify({ month: "2026-10-01", seller: "Zz Ann", programme_counts: { focus: 2 }, paid_uzs: 700000 }), [st, d, pj]);
+      for (const [extra, why] of [[{ seller: "" }, "no seller"], [{ paid_uzs: -1 }, "a negative amount"], [{ paid_uzs: "5" }, "an amount as text"], [{ programme_counts: { focus: 1.5 } }, "a count that is not whole"],
+        [{ programme_counts: { focus: 10000 } }, "a count too large"], [{ programme_counts: [1] }, "counts that are not an object"], [{ month: "soon" }, "a bad month"]]) {
+        w = world(js);
+        [st, d] = await w.post(Object.assign({ token: TOKEN, action: "save_payout", month: "2026-10", seller: "Zz Ann", programme_counts: {}, paid_uzs: null }, extra));
+        check(n + "save_payout refuses " + why + " with 400 and writes nothing", st === 400 && !w.reqs.some((q) => q.p === "rpc/perf_save_payout"), [st, d]);
+      }
       w = world(js);
       await w.post({ action: "ping", token: TOKEN });
       const reads = w.reqs.filter((q) => q.p.startsWith("board_users"));

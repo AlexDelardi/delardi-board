@@ -5,9 +5,10 @@
 //
 //   1. The session check is the database's (ses_check, through the shared sign-in block below). This service no longer
 //      takes a passcode of its own: the old unlock action and its wrong-try bookkeeping are gone.
-//   2. The rights (board_users.can_view_performance, and can_edit_performance for save_month and mark_ticket) are re-read
+//   2. The rights (board_users.can_view_performance, and can_edit_performance for save_month, save_payout and mark_ticket) are re-read
 //      from board_users, in one read, on every call. Viewing alone does not let anyone change targets or mark tickets.
-//   3. Everything is computed by the perf_* database functions (db/migrations/20261120_perf_1_performance.sql).
+//   3. Everything is computed by the perf_* database functions (db/migrations/20261120_perf_1_performance.sql and
+//      20261221_perf_w4_1a_target_split.sql).
 //      Their refusals (raise exception, SQLSTATE P0001) come back as 409 with the sentence verbatim, except the edit-right
 //      refusal, which the database makes too (dev_2) and which comes back as 403, like this service's own check.
 //   4. Dec 2026: the service answers browsers only from our own pages (see the shared block).
@@ -69,7 +70,7 @@ const select = (path: string) => db(path);
 // (SQLSTATE P0001) and a sentence meant for the person reading; PostgREST
 // returns it as {code, message, …}, and it goes to the page as 409 with that
 // message verbatim. Anything else is a fault and stays a 500. The one exception: the database's own edit-right refusal
-// (perf_save_month, perf_mark_ticket) is the same sentence as this service's check and goes out the same way, as 403.
+// (perf_save_month, perf_save_payout, perf_mark_ticket) is the same sentence as this service's check and goes out the same way, as 403.
 async function rpc(fn: string, args: Record<string, unknown>) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: "POST",
@@ -204,6 +205,14 @@ function countIn(v: unknown, field: string, max: number): number | null {
   return v;
 }
 
+// A share of the store target, in %: above 0, up to 100, at most two decimals.
+function shareIn(v: unknown): number {
+  if (typeof v !== "number" || !Number.isFinite(v) || v <= 0 || v > 100 || Math.round(v * 100) / 100 !== v) {
+    throw new HttpErr(400, "A share must be a number above 0 and up to 100, with at most two decimals.");
+  }
+  return v;
+}
+
 // ------------------------------------------------------------------ actions
 async function handle(body: Record<string, unknown>) {
   const action = str(body.action, 40);
@@ -255,21 +264,16 @@ async function handle(body: Record<string, unknown>) {
     const inp = obj(body.inputs, "inputs");
     const fx = inp.fx === null || inp.fx === undefined || inp.fx === "" ? null : inp.fx;
     if (fx !== null && (typeof fx !== "number" || !Number.isFinite(fx) || fx <= 0 || fx > 1_000_000)) throw new HttpErr(400, "fx must be a number above zero.");
-    if (inp.sellers !== undefined && inp.sellers !== null && (!Array.isArray(inp.sellers) || inp.sellers.length > 40)) throw new HttpErr(400, "sellers must be a list.");
+    // The target split: one row per person with a share of the store target. Left out (or null), the split on file is not
+    // touched: that is how a month saved before the split keeps its typed plans. The database checks the rules again
+    // (the person is on the list, once, and the shares total exactly 100).
+    const hasSplit = inp.sellers !== undefined && inp.sellers !== null;
+    if (hasSplit && (!Array.isArray(inp.sellers) || inp.sellers.length > 40)) throw new HttpErr(400, "sellers must be a list.");
     const sellers = ((inp.sellers as unknown[]) ?? []).map((x) => {
-      const o = obj(x, "seller");
-      const counts = obj(o.programme_counts, "programme_counts");
-      const clean: Record<string, number> = {};
-      for (const [k, v] of Object.entries(counts)) {
-        if (v === null || v === undefined || v === "") continue;
-        if (k.length > 40) throw new HttpErr(400, "A programme key is too long.");
-        clean[k] = countIn(v, "A programme count", 9999) as number;
-      }
-      return {
-        seller: str(o.seller, 80), plan_uzs: countIn(o.plan_uzs, "plan_uzs", 1e15), commission: o.commission !== false,
-        programme_counts: clean, paid_uzs: countIn(o.paid_uzs, "paid_uzs", 1e15),
-      };
-    }).filter((x) => x.seller !== null);
+      if (x === null || typeof x !== "object" || Array.isArray(x)) throw new HttpErr(400, "seller must be an object.");
+      const o = x as Record<string, unknown>;
+      return { person_id: uuid(o.person_id, "person"), share_pct: shareIn(o.share_pct), commission: o.commission !== false, eligible: o.eligible !== false };
+    });
     const rawNote = inp.note === null || inp.note === undefined ? "" : String(inp.note);
     if (rawNote.trim().length > 500) throw new HttpErr(400, "The note can be at most 500 characters.");
     return await rpc("perf_save_month", {
@@ -278,8 +282,27 @@ async function handle(body: Record<string, unknown>) {
         plan_uzs: countIn(inp.plan_uzs, "plan_uzs", 1e15), plan_tickets: countIn(inp.plan_tickets, "plan_tickets", 100000),
         plan_large_tickets: countIn(inp.plan_large_tickets, "plan_large_tickets", 100000), plan_large_uzs: countIn(inp.plan_large_uzs, "plan_large_uzs", 1e15),
         visits: countIn(inp.visits, "visits", 1000000), visits_appointment: countIn(inp.visits_appointment, "visits_appointment", 1000000),
-        fx, note: str(rawNote, 500), sellers,
+        fx, note: str(rawNote, 500), ...(hasSplit ? { sellers } : {}),
       },
+      p_actor: name,
+    });
+  }
+
+  // One person's programme counts typed over the tickets, and what was paid. A count left empty goes back to the tickets.
+  // The plan save does not touch these. → the month, recomputed.
+  if (action === "save_payout") {
+    const { name } = await requirePerf(body.token, "edit");
+    const seller = str(body.seller, 80);
+    if (!seller) throw new HttpErr(400, "Say whose payout it is.");
+    const counts = obj(body.programme_counts, "programme_counts");
+    const clean: Record<string, number> = {};
+    for (const [k, v] of Object.entries(counts)) {
+      if (v === null || v === undefined || v === "") continue;
+      if (k.length > 40) throw new HttpErr(400, "A programme key is too long.");
+      clean[k] = countIn(v, "A programme count", 9999) as number;
+    }
+    return await rpc("perf_save_payout", {
+      p: { month: monthIn(body.month), seller, programme_counts: clean, paid_uzs: countIn(body.paid_uzs, "paid_uzs", 1e15) },
       p_actor: name,
     });
   }
