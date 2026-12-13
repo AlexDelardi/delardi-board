@@ -80,7 +80,7 @@ function mgrCardOut(c) {
     if (l.kind === "sellout") {
       const att = plan && f.net !== undefined ? f.net / plan : null, band = att === null ? null : k.bands.filter((b) => b.from <= att).pop() || null;
       pay = band ? band.pays : 0;
-      Object.assign(o, { actual: f.net === undefined ? 0 : f.net, target: plan, attainment: att === null ? null : Math.round(att * 10000) / 10000, result: att === null ? "no_target" : band ? "band" : "not", band, stores_counted: plan ? [1] : [] });
+      Object.assign(o, { actual: f.net === undefined ? 0 : f.net, target: plan, attainment: att === null ? null : Math.floor(att * 10000) / 10000, result: att === null ? "no_target" : band ? "band" : "not", band, stores_counted: plan ? [1] : [] });
     } else if (l.kind === "discount") {
       const d = f.discount === undefined ? null : f.discount, res = d === null ? "no_data" : d <= k.max_pct ? "met" : "not";
       if (res === "met") pay = k.amount;

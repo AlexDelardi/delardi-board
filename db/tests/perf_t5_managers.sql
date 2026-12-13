@@ -117,8 +117,9 @@ begin
   base := base || jsonb_build_object('card_id', v_card);
 
   -- ---- sell-out: the band edges, by moving the plan
-  for r in select * from (values (200000001, 'band', 240, 1.0000), (235294117, 'band', 240, 0.8500), (235294118, 'band', 110, 0.8500), (250000000, 'band', 110, 0.8000),
-                                 (285714285, 'band', 110, 0.7000), (285714286, 'not', 0, 0.7000), (150000000, 'band', 410, 1.3333)) v(plan, res, pay, att) loop
+  -- the attainment sent for the screen is cut, not rounded: just under a band never reads as that band's threshold
+  for r in select * from (values (200000001, 'band', 240, 0.9999), (235294117, 'band', 240, 0.8500), (235294118, 'band', 110, 0.8499), (250000000, 'band', 110, 0.8000),
+                                 (285714285, 'band', 110, 0.7000), (285714286, 'not', 0, 0.6999), (150000000, 'band', 410, 1.3333)) v(plan, res, pay, att) loop
     update perf_months set plan_uzs = r.plan where store_id = 1 and month = '2036-03-01';
     l := perf_manager_card_json(v_card, 'Zz Chief')->'lines'->0;
     assert l->>'result' = r.res and (l->>'payout')::numeric = r.pay and (l->>'attainment')::numeric = r.att, format('plan %s: %s', r.plan, l);
@@ -247,6 +248,12 @@ begin
     ('{"lines":[{"kind":"sellout","config":{"bands":[{"from":11,"pays":5}]}}]}', 'Line 1: a band''s share of the target is too large.'),
     ('{"lines":[{"kind":"sellout","config":{"bands":[{"from":0.6,"pays":5},{"from":0.4,"pays":9}]}}]}', 'Line 1: the bands must go up, each starting higher than the one before.'),
     ('{"lines":[{"kind":"sellout","config":{"bands":[{"from":0.6,"pays":5},{"from":0.6,"pays":9}]}}]}', 'Line 1: the bands must go up, each starting higher than the one before.'),
+    ('{"lines":[{"kind":"sellout","config":{"bands":[{"from":0.6,"pays":9},{"from":0.7,"pays":5}]}}]}', 'Line 1: a band cannot pay less than the band under it.'),
+    ('{"lines":[{"kind":"discount","label":{"zz":1},"config":{"amount":5,"max_pct":3}}]}', 'Line 1: the name must be text.'),
+    ('{"lines":[{"kind":"discount","label_ru":["zz"],"config":{"amount":5,"max_pct":3}}]}', 'Line 1: the name must be text.'),
+    ('{"currency":{"zz":1}}', 'The currency and the note must be text.'),
+    ('{"note":["zz"]}', 'The currency and the note must be text.'),
+    ('{"currency":7}', 'The currency and the note must be text.'),
     ('{"lines":[{"kind":"sellout","config":{"bands":[{"from":0.1,"pays":1},{"from":0.2,"pays":1},{"from":0.3,"pays":1},{"from":0.4,"pays":1},{"from":0.5,"pays":1},{"from":0.6,"pays":1},{"from":0.7,"pays":1}]}}]}', 'Line 1: at most 6 bands.'),
     ('{"lines":[{"kind":"kpi","config":{"amount":1,"target":1,"count":"new"}}]}', 'Line 1: give the KPI a name.'),
     ('{"lines":[{"kind":"kpi","label":"Zz","config":{"amount":1,"target":1,"count":"tickets"}}]}', 'Line 1: choose how the KPI is counted.'),

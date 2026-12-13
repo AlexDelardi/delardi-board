@@ -41,6 +41,11 @@ Object.assign(RU, {
   "Delete the card of {name} for {month}?": "Удалить карточку: {name}, {month}?",
   "The card and its lines are removed.": "Карточка и её строки будут удалены.",
   "Card deleted.": "Карточка удалена.",
+  // the database's own sentences a person can meet (two people editing at once)
+  "This person already has a card for this month.": "У этого сотрудника уже есть карточка на этот месяц.",
+  "This card has changed since the page was opened. Open the month again.": "Карточка изменилась с момента открытия страницы. Откройте месяц заново.",
+  "That card was not found. Open the month again.": "Карточка не найдена. Откройте месяц заново.",
+  "That person is switched off.": "Этот сотрудник отключён.",
   // the form
   "Edit card: {name}": "Карточка: {name}", "New card: {name}": "Новая карточка: {name}",
   "The card": "Карточка",
@@ -257,11 +262,13 @@ function mgrRead(f, month) {
     const p = "mgr-l" + i + "-", label = l.label.trim() || null, label_ru = l.label_ru.trim() || null;
     let config;
     if (l.kind === "sellout") {
-      let last = 0;
+      let last = 0, paysLast = 0;
       config = { bands: l.bands.map((b, j) => {
         const from = need(p + "b" + j + "-from", mgrReadNum(b.from, 2, 1000), true), pays = need(p + "b" + j + "-pays", readAmount(b.pays), true);
         if (from !== null && from <= last) bad.push(p + "b" + j + "-from");          // above 0, and each band higher than the one before
         if (from !== null) last = from;
+        if (pays !== null && pays < paysLast) bad.push(p + "b" + j + "-pays");       // a band never pays less than the band under it
+        if (pays !== null) paysLast = pays;
         return { from: from === null ? null : Math.round(from * 100) / 10000, pays };
       }) };
     } else if (l.kind === "discount") {
@@ -384,7 +391,7 @@ function mgrFormEl(st) {
     const kind = el("select", { id: p + "kind", disabled: off, onchange: () => { l.kind = kind.value; mgrRedraw(p + "kind"); } },
       [["sellout", "Sell-out against the store target"], ["discount", "Discount ratio under a ceiling"], ["kpi", "KPI of the month, yes or no"]].map(([v, t]) => el("option", { value: v, selected: l.kind === v ? true : null, text: tr(t) })));
     const parts = [el("div", { class: "mgr-grid" },
-      el("label", { class: "field mgr-wide", for: p + "kind" }, el("span", { class: "lbl", text: tr("Kind of line") }), kind),
+      el("label", { class: "field", for: p + "kind" }, el("span", { class: "lbl", text: tr("Kind of line") }), kind),
       box(p + "label", l.kind === "kpi" ? "Name of the KPI" : "Name", l, "label", { maxlength: "80", placeholder: l.kind === "kpi" ? null : tr(MGR_KIND[l.kind]) }, l.kind === "kpi" ? null : "Optional."),
       box(p + "label-ru", "Name in Russian", l, "label_ru", { maxlength: "80" }, "Optional."))];
     if (l.kind === "sellout") {
@@ -458,7 +465,7 @@ function mgrCardEl(c, st) {
     let what, actual, target, result;
     if (l.kind === "sellout") {
       what = tr("Net retail sales against the store target, whole month");
-      actual = l.result === "no_target" ? two(fmtUZS(l.actual) + " " + tr("so'm")) : two(tr("{p} of target", { p: fmtPct(l.attainment) }), tr("{a} of {b}", { a: fmtUZS(l.actual), b: fmtUZS(l.target) + " " + tr("so'm") }));
+      actual = l.result === "no_target" ? two(fmtUZS(l.actual) + " " + tr("so'm")) : two(tr("{p} of target", { p: mgrRatio(l.attainment) }), tr("{a} of {b}", { a: fmtUZS(l.actual), b: fmtUZS(l.target) + " " + tr("so'm") }));
       target = (k.bands || []).map((b) => el("span", { class: "mgr-bandline num", text: tr("from {p}: {v}", { p: mgrRatio(b.from), v: mgrMoney(b.pays, cur) }) }));
       result = l.result === "band" ? tr("Band from {p}", { p: mgrRatio(l.band && l.band.from) }) : l.result === "not" ? tr("Under the first band") : tr("No store target set");
     } else if (l.kind === "discount") {

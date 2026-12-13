@@ -18,12 +18,17 @@ set local lock_timeout = '5s';
 --                 Attainment = sum of net sales ÷ sum of plans over the card's stores that have a plan that month, so
 --                 each store weighs by its share of the combined plan. It pays the "pays" of the highest band whose
 --                 "from" (a ratio: 0.85 is 85%) is at or under the attainment, nothing under the lowest band. The
---                 attainment is compared as computed, not as rounded for the screen (as the commission bands are).
+--                 attainment is compared as computed, not as rounded for the screen (as the commission bands are);
+--                 the figure sent for the screen is cut, not rounded, to four decimals (89.996% is shown as 89.99%),
+--                 so the card never shows a band's threshold as reached when it was not. A band never pays less
+--                 than the band under it.
 --                 "amount" is not typed: the save stores the highest "pays" there, as the line's full amount.
 --       discount  config {amount, max_pct}. The month's retail discount, the Month screen's figure (perf_period:
 --                 (list − paid) ÷ list over the retail tickets, to four decimals), over the card's stores. It pays
 --                 the amount when that figure, in %, is at or under max_pct; nothing above. The figure compared is
---                 the one shown (two decimals of a per cent).
+--                 the one the card shows, two decimals of a per cent, rounded as perf_period rounds it: 8.004% is
+--                 8.00% and pays under a ceiling of 8; 8.005% is 8.01% and does not. The Month screen prints the
+--                 same figure with ONE decimal, so it can read 8.0% for a month the card shows, and judges, as 8.04%.
 --       kpi       config {amount, target, count, from, to, actual_manual}. Yes or no: the amount when the count
 --                 reaches the target, else nothing. count 'recaptured' / 'new': DISTINCT CLIENTS with a retail
 --                 ticket the tool marks recaptured / new (perf_tickets.lifecycle, the rule the incentive programmes
@@ -147,7 +152,7 @@ revoke execute on function public.perf_manager_card_stored(bigint, text) from pu
 --     placeholder (no lines: "KPIs not yet confirmed"; then no figures below but lines: []),
 --     lines[]: { pos, kind, label, label_ru, config, amount (the line's full amount), actual, target, attainment,
 --                result, payout }
---        sellout   actual = net retail sales, target = the plans, attainment = actual ÷ target (four decimals),
+--        sellout   actual = net retail sales, target = the plans, attainment = actual ÷ target (four decimals, cut),
 --                  result 'band' (band: the {from, pays} reached) | 'not' (under the lowest band) | 'no_target'
 --                  (no store of the card has a plan), stores_counted[]
 --        discount  actual = the discount in % (two decimals), target = max_pct, result 'met' | 'not' | 'no_data'
@@ -203,7 +208,7 @@ begin
       v_res := case when v_att is null then 'no_target' when v_band is null then 'not' else 'band' end;
       v_pay := coalesce((v_band->>'pays')::numeric, 0);
       v_line := v_line || jsonb_build_object('actual', case when v_plan > 0 then v_plan_net else v_net end, 'target', nullif(v_plan, 0),
-                  'attainment', round(v_att, 4), 'result', v_res, 'band', v_band, 'stores_counted', v_counted);
+                  'attainment', trunc(v_att, 4), 'result', v_res, 'band', v_band, 'stores_counted', v_counted);
     elsif l.kind = 'discount' then
       v_disc := case when v_gross > 0 then round((v_gross - v_net) / v_gross, 4) * 100 end;
       v_res := case when v_disc is null then 'no_data' when v_disc <= (l.config->>'max_pct')::numeric then 'met' else 'not' end;
@@ -272,7 +277,10 @@ revoke execute on function public.perf_managers(text, date) from public, anon, a
 --     switched off. card_id sent: it must be that person's card of that month (else the page is out of date).
 --   * Dates lie inside the month; the first day counted is not after the last.
 --   * At most 8 lines. Each kind's own fields are checked (see the top of the file); anything else in config is
---     dropped. Bands: 1 to 6, "from" above 0 and rising, "pays" a whole amount.
+--     dropped. Bands: 1 to 6, "from" above 0 and rising, "pays" a whole amount that never goes down.
+--   * The currency, the note and a line's names are text (or left out): a list or an object there is refused.
+--   * Two saves of a new card for one person and month at the same moment: the second waits and is told the person
+--     already has a card.
 -- → the month, as perf_managers gives it.
 create or replace function public.perf_save_manager_card(p jsonb, p_actor text) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
@@ -294,6 +302,9 @@ begin
   select * into u from board_users where id = v_person;
   if not found then raise exception 'That person was not found.'; end if;
 
+  if jsonb_typeof(p->'currency') not in ('string', 'null') or jsonb_typeof(p->'note') not in ('string', 'null') then raise exception 'The currency and the note must be text.'; end if;
+  -- one save at a time per person and month, so two new cards sent together do not both pass the check below
+  perform pg_advisory_xact_lock(hashtextextended('perf_manager_card ' || v_person::text || ' ' || v_month::text, 0));
   select * into cur from perf_manager_cards where person_id = v_person and month = v_month for update;
   v_has := found;
   v_given := perf_manager_num(p->'card_id', 'The card reference', 0, 9000000000000000);
@@ -329,6 +340,7 @@ begin
     v_kind := ln->>'kind';
     if v_kind is null or v_kind not in ('sellout', 'discount', 'kpi') then raise exception 'Line %: choose what kind of line it is.', v_pos; end if;
     v_what := 'Line ' || v_pos || ': ';
+    if jsonb_typeof(ln->'label') not in ('string', 'null') or jsonb_typeof(ln->'label_ru') not in ('string', 'null') then raise exception 'Line %: the name must be text.', v_pos; end if;
     v_label := nullif(btrim(coalesce(ln->>'label', '')), '');
     v_label_ru := nullif(btrim(coalesce(ln->>'label_ru', '')), '');
     if length(v_label) > 80 or length(v_label_ru) > 80 then raise exception 'Line %: the name can be at most 80 characters.', v_pos; end if;
@@ -346,6 +358,7 @@ begin
         if v_from is null or v_from <= 0 then raise exception 'Line %: each band starts above 0%% of the target.', v_pos; end if;
         if v_pays is null then raise exception 'Line %: say what each band pays.', v_pos; end if;
         if v_prev is not null and v_from <= v_prev then raise exception 'Line %: the bands must go up, each starting higher than the one before.', v_pos; end if;
+        if v_pays < v_top then raise exception 'Line %: a band cannot pay less than the band under it.', v_pos; end if;
         v_prev := v_from; v_top := greatest(v_top, v_pays);
         v_bands := v_bands || jsonb_build_array(jsonb_build_object('from', v_from, 'pays', v_pays));
       end loop;
