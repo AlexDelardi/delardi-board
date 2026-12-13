@@ -22,6 +22,19 @@ Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no righ
 
 Rights (`board_users`, read afresh on every call, in one read): `can_view_performance` for every action but `health`, `ping`, `my` and the three managers' actions; `can_edit_performance` as well for `save_month`, `save_payout`, `mark_ticket`, `rule_add` and `rule_remove`, checked before anything else of the action is read or written. `my` needs `can_view_my_performance` and nothing else; a person who holds only that right is refused (403) on every other action.
 
+Every action and the right it needs (a column of `board_users`; "session" means a valid session token for an active person):
+
+| Action | Needs |
+|---|---|
+| `health` | nothing |
+| `ping` | session, and `can_view_performance` or `can_view_my_performance` |
+| `my` | `can_view_my_performance`; with `as`, also `can_view_performance` and `can_edit_performance` |
+| `span`, `month`, `year`, `brands`, `rules` | `can_view_performance` |
+| `save_month`, `save_payout`, `mark_ticket`, `rule_add`, `rule_remove` | `can_view_performance` and `can_edit_performance` |
+| `managers`, `save_manager_card`, `delete_manager_card` | `can_view_performance` and `can_view_manager_kpis` |
+
+The database functions behind `my`, the saves, the rules and the managers' actions check the same rights again.
+
 `my` ("My performance", `perf_my`): whose figures come back is decided from the session, never from the page. `as` is accepted only from a holder of the edit right and must be a person of the `view_as` list; anyone else who sends it gets 403. Answer: `{month, this_month, months[], name, preview, estimate, days_left, month_over, state: 'ok' | 'no_target', view_as?: [{person_id, name}]}` and, with `state: 'ok'`, `target_uzs, sold_uzs, to_go_uzs, attainment, fx, target_usd, sold_usd, to_go_usd, commission_applies, commission: {rate, next_at, next_rate, to_next_uzs} | null, store: {attainment, guardrail}, eligible, programmes: [{key, label, label_ru, count, paid_count, max, pays, amount}], programmes_total, person_cap`. It never carries another person's figures, tickets, clients, "Paid", a commission amount, or any amount of the store.
 
 The rules (`rules`, `rule_add`, `rule_remove`; database: `perf_rules`, `perf_rule_add`, `perf_rule_remove`). Answer:

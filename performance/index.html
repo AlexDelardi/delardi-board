@@ -4381,7 +4381,7 @@ function wsList(id, list, rows, emptyText, canEdit) {
     el("div", { class: "ws-text" },
       el("p", { class: "ws-what", text: wsSentence(list, r) }),
       el("p", { class: "small ws-meta" }, wsDecides(r.tickets),
-        blank(r.note) ? null : " " + tr("Reason: {t}", { t: r.note }),
+        blank(r.note) ? null : " " + tr("Reason: {t}", { t: r.note }) + (/[.!?…]$/.test(String(r.note).trim()) ? "" : "."),
         blank(r.added_by) ? null : " " + tr("Added by {who}, {when}.", { who: r.added_by, when: fmtDate(r.added_at) }),
         list === "seller" && r.on_list === false ? " " + tr("This person is no longer on the list of salespeople.") : null)),
     canEdit ? el("button", { type: "button", class: "btn ws-remove", "aria-label": tr("Remove rule") + ": " + wsSentence(list, r), onclick: () => wsRemove(list, r), text: tr("Remove") }) : null)));

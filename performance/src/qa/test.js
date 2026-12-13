@@ -2018,7 +2018,7 @@ async function shot(page, name, full) {
     let b = await items("#ws-basis-list"), sl = await items("#ws-seller-list");
     check("rules: each rule that leaves a sale out of retail is a sentence, with what it decides and who added it when that is known", b.length === 2
       && b[0] === "Sales to client DLD-9103 (Zztest Founder) are left out of retail (founder). | It decides 1 ticket in the last 12 months. | remove"
-      && b[1] === "A note containing «zzstaff» leaves the sale out of retail (staff). | It decides 1 ticket in the last 12 months. Reason: Zz staff price Added by Demo Director, 14 Sep 2031. | remove", b.join(" / "));
+      && b[1] === "A note containing «zzstaff» leaves the sale out of retail (staff). | It decides 1 ticket in the last 12 months. Reason: Zz staff price. Added by Demo Director, 14 Sep 2031. | remove", b.join(" / "));
     check("rules: each rule that gives a sale to another person, by the person's name; a seller no longer on the list is said", sl.length === 2
       && sl[0] === "A note containing «zzsold bee» gives the sale to Zz Bee. | It decides 1 ticket in the last 12 months. | remove"
       && sl[1] === "A note containing «zzsold old» gives the sale to Zz Old Hand. | It decides no ticket in the last 12 months. This person is no longer on the list of salespeople. | remove", sl.join(" / "));
@@ -2053,7 +2053,7 @@ async function shot(page, name, full) {
     await page.waitForFunction(() => document.querySelectorAll("#ws-basis-list li").length === 3 && S.doc && !S.busy);
     b = await items("#ws-basis-list");
     check("add: the rule is sent trimmed, joins the list with what it decides, and the form is empty again", JSON.stringify(callsOf("rule_add").pop().rule) === JSON.stringify({ kind: "note", pattern: "card", basis: "trade", note: "Zz card sales" })
-      && b[2] === "A note containing «card» leaves the sale out of retail (trade). | It decides 1 ticket in the last 12 months. Reason: Zz card sales Added by Demo Director, 17 Oct 2031. | remove"
+      && b[2] === "A note containing «card» leaves the sale out of retail (trade). | It decides 1 ticket in the last 12 months. Reason: Zz card sales. Added by Demo Director, 17 Oct 2031. | remove"
       && (await page.$$eval("#ws-form select, #ws-form input", (ns) => ns.map((n) => n.id + "=" + n.value))).join() === "ws-kind=", b[2]);
     check("add: the toast says what the rule decides, and the month is worked out again", (await toastText()) === "The rule is added. It changes 1 ticket of the last 12 months, past months included, at once."
       && callsOf("month").length === months0 + 1 && (await page.evaluate(() => S.doc.cur.net)) === net0 - 50000000, await toastText());
@@ -2203,7 +2203,7 @@ async function shot(page, name, full) {
         const ru = await items("#ws-basis-list"), rs = await items("#ws-seller-list");
         check("RU: the rules read in Russian", norm(await page.textContent("#screen-rules .title")) === "Чья это продажа"
           && ru[0] === "Продажи клиенту DLD-9103 (Zztest Founder) не входят в розницу (учредитель). | Определяет 1 чек за последние 12 месяцев. | remove"
-          && ru[1] === "Примечание со словами «zzstaff» исключает продажу из розницы (сотрудник). | Определяет 1 чек за последние 12 месяцев. Причина: Zz staff price Добавил(а): Demo Director, 14 сен 2031. | remove"
+          && ru[1] === "Примечание со словами «zzstaff» исключает продажу из розницы (сотрудник). | Определяет 1 чек за последние 12 месяцев. Причина: Zz staff price. Добавил(а): Demo Director, 14 сен 2031. | remove"
           && rs[0] === "Примечание со словами «zzsold bee» записывает продажу на: Zz Bee. | Определяет 1 чек за последние 12 месяцев. | remove" && norm(await page.textContent("#ws-basis-list .ws-remove")) === "Убрать"
           && norm(await page.textContent("#ws-marks")) === "Вручную не исправлен ни один чек." && norm(await page.textContent("#ws-add")) === "Добавить правило", ru.concat(rs).join(" / "));
         await page.click('#ws-basis-list li[data-id="2"] .ws-remove');
