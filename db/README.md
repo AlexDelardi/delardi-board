@@ -298,6 +298,32 @@ Tests: `tests/crm_t3_brand_ticket.sql` (a line stored as Palmiero, Cyrus or Unas
 
 Rollback: `rollback/crm_w3_4_guard_numbers_notice_rollback.sql` restores the eight functions and `crm_queue` exactly as they were (the tests compare their `md5` with the "before" column) and drops `crm_lines`, `crm_next_client_id` and the two sequences. Deploy the previous `crm-api` before it (the new one reads `crm_lines`). It changes no data: notices already written stay, numbers already given stay, and "highest + 1" carries on above them. Reload the REST schema after it.
 
+## Performance, wave 4 slice 1: the go-live in one place (December 2026)
+
+Four migrations, in this order. Each needs the one before it. The four sections under this one say what each does, its tests and its rollback.
+
+1. `20261221_perf_w4_1a_target_split.sql`
+2. `20261221_perf_w4_1b_rights_my.sql`
+3. `20261221_perf_w4_1c_managers.sql`
+4. `20261221_perf_w4_1d_rules.sql`
+
+The steps, in one sitting, each on the owner's yes:
+
+1. **The database.** The four files, in order, as one transaction (`begin;` the four files `commit;`), then `notify pgrst, 'reload schema';`. Each file is safe to run twice, and so is the whole paste. Then the read-only check (columns, functions, the tool's row, who holds the two new rights, nothing open to `anon` or `authenticated`).
+2. **The merge** (the pages).
+3. **`perf-api`**, straight after the merge: `py deploy/deploy.py perf-api` (it deploys what is merged, so it cannot go before step 2). It is the only service to deploy: `access-api` and `hub-api` are unchanged. The new `perf-api` reads the two new columns and calls the new functions, so it never goes before step 1.
+4. Open pages are reloaded (see the last window below), and the four file names are added to `qa/applied-migrations.txt`.
+
+What is degraded in each window. Nothing is lost in any of them.
+
+| Window | Live | Degraded |
+|---|---|---|
+| After 1, before 2 | old page, old service | Inputs cannot save a month that has seller rows: the database answers "Choose each person from the list." and nothing is changed (a month without seller rows saves as before). "Correct ticket": the seller typed must be a name the tool knows (see the rules section below). Access: the old page does not show the two new rights yet. Every screen reads as before. |
+| After 2, before 3 | new page, old service | The page sees the old service (its `ping` has no `tabs`): Inputs sends nothing on Save and says "The tool is being updated. Nothing was saved. Try again in a few minutes." (the old service would pass on an empty list of people, which the database reads as "empty the split"). Incentive cannot save counts or "Paid" and "Whose sale it is" does not open (the old service does not know the actions; Try again works after the deploy). No "My performance" and no Managers tab; no "Earlier sellers" group in "Correct ticket". Every other screen reads as before. Access shows the two new rights and can already switch them. |
+| After 3 | new page, new service | Nothing. A Performance page left open from before the merge must be reloaded before anything is saved on it: on a month it shows without people, its Save sends an empty list, and the new service would empty a split saved since (refused if a count or "Paid" is on file; logged in `perf_input_log`). |
+
+Rollback, newest first, each after reverting the pages and deploying the previous `perf-api`: `rollback/perf_w4_1d_rules_rollback.sql`, `rollback/perf_w4_1c_managers_rollback.sql`, `rollback/perf_w4_1b_rights_my_rollback.sql`, `rollback/perf_w4_1a_target_split_rollback.sql`; then reload the REST schema. The columns and the two tables stay.
+
 ## Performance: the target split, eligibility, a separate save for counts and "Paid" (December 2026)
 
 One migration, `20261221_perf_w4_1a_target_split.sql`, pasted as one transaction (`begin; … commit;`), then `notify pgrst, 'reload schema';` (two functions are new). It starts with `set local lock_timeout = '5s'`, is safe to run twice, changes no data, and leaves everything closed to `anon`, `authenticated` and `PUBLIC`.
@@ -308,7 +334,7 @@ One migration, `20261221_perf_w4_1a_target_split.sql`, pasted as one transaction
 - `perf_save_payout(p, p_actor)`: one person's programme counts typed over the tickets and "Paid". Needs Edit Performance; logged.
 - `perf_incentive` pays nothing on the programmes to a person who is not eligible (the counts stay in the answer); `perf_month` carries the split's new fields, the people list and last month's split.
 
-Order: the database, then the merge (pages), then `perf-api`. Between the database step and the `perf-api` deploy, the old Inputs page cannot save a month that has seller rows (the database answers "Choose each person from the list."); looking at every screen works. Keep the three steps in one sitting.
+Order and what is degraded in between: see "the go-live in one place" above.
 
 Tests: `tests/perf_t2_target_split.sql` (the list of people; every refusal of a split; rounding to the exact store plan; the split left out; counts and "Paid" kept by a plan save and refused to vanish; eligibility; caps per person; months saved the old way; "Copy last month"; rights; the rollback and applying again) and `tests/perf_t1_performance.sql`.
 
@@ -324,7 +350,7 @@ One migration, `20261221_perf_w4_1b_rights_my.sql`, after `20261221_perf_w4_1a_t
 - The tool table: the Performance row opens with either `can_view_performance` or `can_view_my_performance`, so `hub_tools`, `hub_open`, the sign-in log and the usage report treat a holder of "My performance" alone as someone who may open the tool. No function changed for this; `hub-api` and `access-api` are not redeployed. What the person then sees is decided by `perf-api`, action by action.
 - `perf_my(p_actor, p_month, p_as, p_store)`: one person's own month, for the "My performance" tab. Refused without `can_view_my_performance`. Whose figures: the signed-in person (their sales-rep name in Access → the name the tickets carry, as `perf_sellers()` does), or the person in `p_as` ("View as") for a holder of Edit Performance only; anyone else who sends `p_as` is refused. A row saved before the split (tied to nobody) is read by the seller name, and only while one active person carries that sales-rep name: two people sharing a name read no old month. It picks one row of `perf_incentive()` and answers: the month, the months the person has a row for (read from `perf_seller_months` only, no pass over the tickets) and the current one, their name, target, sold, to go (so'm and USD), attainment, the commission band and the next step (if commission applies), the store as a ratio and the guardrail factor, the eligibility mark, the programmes (counted, cap, pays, earned), their total and the per-person cap, days left (Tashkent time), and that it is an estimate. Never: another person's row, tickets, clients, "Paid", the commission amount, the share of the store target, the store's plan or sales, the scheme's cost. A person with no target that month gets `state: 'no_target'` and no figures.
 
-Order: the database, then the merge (pages), then `perf-api` (the only service to deploy). The new `perf-api` reads the two columns, so it must not be deployed before the database step.
+Order and what is degraded in between: see "the go-live in one place" above.
 
 Tests: `tests/perf_t3_rights_my.sql` (the two columns and the table check; the Access list, switching, the cascade and its log lines, copying; the tool opening and being logged for a holder of "My performance" alone; `perf_my` refused without the right; a seller's answer holding exactly the listed keys and nothing of anybody else, the store, the clients or "Paid"; not eligible; "View as" refused for every non-editor and working for an editor; a person who sells nothing; no target; a month saved the old way; a row tied to somebody else; the months to choose from; two people with one sales-rep name; days left; the top band and no commission tick; rights) and `tests/perf_t4_rights_backfill.sql` (who gets the two rights when the columns are first added, and that a second run gives nothing back).
 
@@ -340,7 +366,7 @@ One migration, `20261221_perf_w4_1c_managers.sql`, after `20261221_perf_w4_1b_ri
 - A card with no lines is allowed: a manager whose KPIs are not agreed yet ("KPIs not yet confirmed").
 - `perf_managers(p_actor, p_month)`, `perf_save_manager_card(p, p_actor)`, `perf_delete_manager_card(p_card, p_actor)`, and the helpers they use. Each checks inside the database that the actor is active and holds `can_view_performance` and `can_view_manager_kpis`; Edit Performance alone is refused. A save replaces the card and its lines whole and is logged in `perf_input_log` (`manager_card`, with the card before and after); a delete is logged too (`manager_card_delete`).
 
-Order: the database, then the merge (pages), then `perf-api`. The new `perf-api` calls the three functions, so it must not be deployed before the database step.
+Order and what is degraded in between: see "the go-live in one place" above.
 
 Tests: `tests/perf_t5_managers.sql` (refused without the right, also for an Edit Performance holder; a placeholder card; each kind's payout with the band edges, the discount exactly on the ceiling, the KPI by clients, by dates and by hand; part-month arithmetic and rounding; two stores; every refusal of a save; the log; delete; rights; the rollback and applying again).
 
@@ -357,7 +383,7 @@ One migration, `20261221_perf_w4_1d_rules.sql`, after `20261221_perf_w4_1c_manag
 
 The go-live window. Between this migration and the merge the old page (a free-text seller in "Correct ticket") and the old `perf-api` are live. What was typed there keeps working when it is a person's sales-rep name or ticket name (any case), or exactly a name some ticket carries, or the name already on that ticket. Refused in that window, with `Choose the seller from the list.` under the field: a name no ticket carries and no person of the list has (a typo, a nickname, a person's Access account name, the sales-rep name of a closed sales rep); a former seller's ticket name typed in other capital or small letters (only a person of the list is matched in any case); a name that matches, in any case, two people of the list with different ticket names. Type the name exactly as the tickets carry it, or wait for the new page. Between the merge and the `perf-api` deploy the new page meets the old service: the rules screen says the service does not know the action (Try again works after the deploy), and the seller list has no "Earlier sellers" group yet.
 
-Order: the database, then the merge (pages), then `perf-api`. The new `perf-api` calls the four new functions, so it must not be deployed before the database step.
+Order and what is degraded in between: see "the go-live in one place" above.
 
 Tests: `tests/perf_t6_rules.sql` (rights of the functions; every refusal of an add; what each rule decides, with two rules on one ticket, hand corrections, a ticket older than twelve months, a training ticket and months already paid; the effect of adding and removing on `perf_tickets`; the log; the seller check of "Correct ticket", what the old free-text page would send included; the earlier sellers; `perf_brands` untouched; closed to the outside roles; the rollback and applying again).
 
