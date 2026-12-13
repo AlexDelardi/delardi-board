@@ -10,7 +10,7 @@ const PASSCODES = { demo: { name: "Demo Director", perf: true, edit: true }, bos
   ann: { name: "Zz Person Ann", my: true, person: "20000000-0000-4000-8000-00000000000a" }, bee: { name: "Zz Person Bee", my: true, person: "20000000-0000-4000-8000-00000000000b" },
   plain: { name: "Zz Plain", my: true } };
 const delay = {};
-let sessions, calls, failNext, inputs, marks, expired, people;
+let sessions, calls, failNext, inputs, marks, expired, people, mgrCards, mgrNextId;
 // The people who can be given a target (perf_sellers): person, sales-rep name, and the name the tickets carry.
 const PEOPLE = [{ person_id: "20000000-0000-4000-8000-00000000000a", name: "Zz Person Ann", label: "Zz Ann", seller: "Zz Ann" },
   { person_id: "20000000-0000-4000-8000-00000000000b", name: "Zz Person Bee", label: "Zz Bee", seller: "Zz Bee" },
@@ -44,14 +44,67 @@ const blankInputs = () => ({ plan_uzs: null, plan_tickets: null, plan_large_tick
   updated_by: null, updated_at: null, sellers: [] });
 
 function reset() {
-  sessions = new Map(); calls = []; failNext = null; marks = {}; expired = false;
+  sessions = new Map(); calls = []; failNext = null; marks = {}; expired = false; mgrStores = [{ store_id: 1, name: "Zz Boutique" }];
   for (const k of Object.keys(delay)) delete delay[k];
   inputs = { "2031-10": Object.assign(blankInputs(), { plan_uzs: 200000000, plan_tickets: 5, plan_large_tickets: 1, plan_large_uzs: 100000000, visits: 16, visits_appointment: 4,
     note: "first plan", updated_by: "Demo Director", updated_at: "2031-11-01T06:00:00Z",
     sellers: [{ seller: "Zz Ann", person_id: PEOPLE[0].person_id, share_pct: 75, plan_uzs: 150000000, commission: true, eligible: true, programme_counts: {}, paid_uzs: 1400000 },
       { seller: "Zz Bee", person_id: PEOPLE[1].person_id, share_pct: 25, plan_uzs: 50000000, commission: false, eligible: true, programme_counts: {}, paid_uzs: null }] }) };
   people = PEOPLE.map((p) => Object.assign({}, p));
+  // the managers' scorecards as stored (perf_manager_cards and their lines): invented people, amounts and thresholds
+  mgrNextId = 40;
+  mgrCards = [
+    { card_id: 31, person_id: MGR_PEOPLE[0].person_id, month: "2031-10", currency: "USD", start_date: "2031-10-12", end_date: null, stores: [1], note: null, paid: 300,
+      lines: [{ kind: "sellout", label: null, label_ru: null, config: { amount: 410, bands: [{ from: 0.7, pays: 110 }, { from: 0.85, pays: 240 }, { from: 1, pays: 410 }] } },
+        { kind: "discount", label: null, label_ru: null, config: { amount: 130, max_pct: 6.5 } },
+        { kind: "kpi", label: "Zz clients back", label_ru: "Зз клиенты вернулись", config: { amount: 170, target: 2, count: "recaptured", from: "2031-10-12", to: null, actual_manual: null } }] },
+    { card_id: 32, person_id: MGR_PEOPLE[1].person_id, month: "2031-10", currency: "USD", start_date: null, end_date: null, stores: [1], note: null, paid: null, lines: [] },
+    { card_id: 21, person_id: MGR_PEOPLE[0].person_id, month: "2031-09", currency: "EUR", start_date: "2031-09-10", end_date: null, stores: [1], note: "Zz first month", paid: 430,
+      lines: [{ kind: "sellout", label: "Zz sell-out", label_ru: null, config: { amount: 380, bands: [{ from: 0.75, pays: 190 }, { from: 0.95, pays: 380 }] } },
+        { kind: "kpi", label: "Zz visits", label_ru: null, config: { amount: 95, target: 3, count: "manual", from: "2031-09-05", to: "2031-09-30", actual_manual: 4 } }] }];
 }
+// The managers' scorecards (perf_managers), with the least arithmetic the page needs: the real rules are the database's
+// (db/tests/perf_t5_managers.sql). What the tickets give per month is fixed here.
+const NO_MGR = "This account does not have access to the managers' KPIs.";
+const MGR_PEOPLE = [{ person_id: "30000000-0000-4000-8000-00000000000d", name: "Zz Manager Dee" }, { person_id: "30000000-0000-4000-8000-00000000000e", name: "Boss Zz" },
+  { person_id: "30000000-0000-4000-8000-00000000000f", name: "Zz Manager Eff" }];
+const MGR_FACTS = { "2031-10": { net: 210000000, discount: 5.25, recaptured: 1, new: 1 }, "2031-09": { net: 90000000, plan: 120000000, discount: 7.1, recaptured: 2, new: 0 } };
+const daysIn = (ym) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate();
+function mgrCardOut(c) {
+  const f = MGR_FACTS[c.month] || {}, plan = f.plan || ((inputs[c.month] || {}).plan_uzs) || null, dim = daysIn(c.month), last = c.month + "-" + String(dim).padStart(2, "0");
+  const from = c.start_date || c.month + "-01", to = c.end_date || last, days = Number(to.slice(8)) - Number(from.slice(8)) + 1;
+  let sub = 0;
+  const lines = c.lines.map((l, i) => {
+    const k = l.config, o = { pos: i + 1, kind: l.kind, label: l.label, label_ru: l.label_ru, config: JSON.parse(JSON.stringify(k)), amount: k.amount };
+    let pay = 0;
+    if (l.kind === "sellout") {
+      const att = plan && f.net !== undefined ? f.net / plan : null, band = att === null ? null : k.bands.filter((b) => b.from <= att).pop() || null;
+      pay = band ? band.pays : 0;
+      Object.assign(o, { actual: f.net === undefined ? 0 : f.net, target: plan, attainment: att === null ? null : Math.round(att * 10000) / 10000, result: att === null ? "no_target" : band ? "band" : "not", band, stores_counted: plan ? [1] : [] });
+    } else if (l.kind === "discount") {
+      const d = f.discount === undefined ? null : f.discount, res = d === null ? "no_data" : d <= k.max_pct ? "met" : "not";
+      if (res === "met") pay = k.amount;
+      Object.assign(o, { actual: d, target: k.max_pct, attainment: null, result: res });
+    } else {
+      const n = k.count === "manual" ? k.actual_manual : (f[k.count] === undefined ? 0 : f[k.count]), res = n === null || n === undefined ? "pending" : n >= k.target ? "met" : "not";
+      if (res === "met") pay = k.amount;
+      Object.assign(o, { actual: n === undefined ? null : n, target: k.target, attainment: n === null || n === undefined ? null : Math.round(n / k.target * 10000) / 10000, result: res, from: k.from || c.month + "-01", to: k.to || last });
+    }
+    sub += pay; o.payout = pay;
+    return o;
+  });
+  const total = Math.round(sub * days / dim);
+  return { card_id: c.card_id, person_id: c.person_id, name: (MGR_PEOPLE.find((p) => p.person_id === c.person_id) || {}).name, month: c.month + "-01", currency: c.currency,
+    start_date: c.start_date, end_date: c.end_date, stores: c.stores.slice(), note: c.note, updated_by: "Boss Zz", updated_at: "2031-10-02T06:00:00Z",
+    placeholder: !lines.length, lines, subtotal: sub, proration: { from, to, days, days_in_month: dim, factor: Math.round(days / dim * 10000) / 10000 },
+    total, paid: c.paid, difference: c.paid === null ? null : c.paid - total };
+}
+function mgrDoc(ym) {
+  return { month: ym + "-01", this_month: "2031-10-01", month_over: ym < "2031-10",
+    people: MGR_PEOPLE.map((p) => Object.assign({}, p)).sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1), stores: mgrStores.map((x) => Object.assign({}, x)),
+    cards: mgrCards.filter((c) => c.month === ym).map(mgrCardOut).sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1) };
+}
+let mgrStores = [{ store_id: 1, name: "Zz Boutique" }];
 // A month saved before the split by share: typed targets, no share, no person. One of its names is not on the list.
 function seedLegacy(ym) {
   inputs[ym] = Object.assign(blankInputs(), { plan_uzs: 100000000, visits: 8, updated_by: "Demo Director", updated_at: "2031-10-01T06:00:00Z",
@@ -247,6 +300,42 @@ function handle(body) {
       return [200, { ok: true, name: s.name, can_edit: s.perf && s.edit, tabs: { view: s.perf, edit: s.perf && s.edit, my: s.my, managers: s.perf && s.managers } }];
     }
     if (action === "my") return [200, myDoc(s, body)];
+    // the managers' scorecards: their own right, whatever else the person holds
+    if (action === "managers" || action === "save_manager_card" || action === "delete_manager_card") {
+      if (!(s.perf && s.managers)) fail(403, NO_MGR);
+      if (action === "managers") return [200, mgrDoc(body.month ? monthIn(body.month) : "2031-10")];
+      if (action === "delete_manager_card") {
+        const c = mgrCards.find((x) => x.card_id === body.card_id);
+        if (!c) fail(409, "That card was not found. Open the month again.");
+        mgrCards = mgrCards.filter((x) => x !== c);
+        return [200, mgrDoc(c.month)];
+      }
+      const c = body.card;
+      if (!c || typeof c !== "object" || Array.isArray(c) || !Array.isArray(c.lines)) fail(400, "card must be an object.");
+      const ym = monthIn(c.month), old = mgrCards.find((x) => x.month === ym && x.person_id === c.person_id);
+      if (!MGR_PEOPLE.some((p) => p.person_id === c.person_id)) fail(409, "That person was not found.");
+      if (c.card_id !== undefined && c.card_id !== null) { if (!old || old.card_id !== c.card_id) fail(409, "This card has changed since the page was opened. Open the month again."); }
+      else if (old) fail(409, "This person already has a card for this month.");
+      if (c.lines.length > 8) fail(400, "A card can have at most 8 lines.");
+      const lines = c.lines.map((l, i) => {
+        const k = l.config || {};
+        if (l.kind === "sellout") {
+          if (!Array.isArray(k.bands) || !k.bands.length) fail(409, `Line ${i + 1}: add at least one band.`);
+          k.bands.forEach((b, j) => { if (typeof b.from !== "number" || typeof b.pays !== "number") fail(400, "A band's share of the target must be a number, zero or more.");
+            if (j && b.from <= k.bands[j - 1].from) fail(409, `Line ${i + 1}: the bands must go up, each starting higher than the one before.`); });
+          return { kind: l.kind, label: l.label || null, label_ru: l.label_ru || null, config: { amount: Math.max(...k.bands.map((b) => b.pays)), bands: k.bands.map((b) => ({ from: b.from, pays: b.pays })) } };
+        }
+        if (typeof k.amount !== "number") fail(409, `Line ${i + 1}: say what the line pays.`);
+        if (l.kind === "discount") return { kind: l.kind, label: l.label || null, label_ru: l.label_ru || null, config: { amount: k.amount, max_pct: k.max_pct } };
+        if (l.kind !== "kpi") fail(400, "Choose what kind of line it is.");
+        if (!l.label) fail(409, `Line ${i + 1}: give the KPI a name.`);
+        return { kind: l.kind, label: l.label, label_ru: l.label_ru || null, config: { amount: k.amount, target: k.target, count: k.count, from: k.from || null, to: k.to || null, actual_manual: k.count === "manual" && k.actual_manual !== undefined ? k.actual_manual : null } };
+      });
+      const row = { card_id: old ? old.card_id : mgrNextId++, person_id: c.person_id, month: ym, currency: c.currency || "USD", start_date: c.start_date || null, end_date: c.end_date || null,
+        stores: c.stores || [1], note: c.note || null, paid: count(c.paid, "The paid amount", 1e12), lines };
+      mgrCards = mgrCards.filter((x) => x !== old).concat(row);
+      return [200, mgrDoc(ym)];
+    }
     needView(s);
     if (action === "span") return [200, { first: "2030-10-01", last: "2031-10-01" }];
     if (action === "month") return [200, monthDoc(monthIn(body.month))];
@@ -331,5 +420,10 @@ module.exports = { handle, signIn, reset, delay, get calls() { return calls; }, 
   revokeEdit() { for (const v of sessions.values()) v.edit = false; },
   // "My performance" taken away from everyone signed in, while a page is open
   revokeMy() { for (const v of sessions.values()) v.my = false; },
+  // the managers' right taken away from everyone signed in, while a page is open
+  revokeManagers() { for (const v of sessions.values()) v.managers = false; },
+  get mgrCards() { return mgrCards; }, MGR_PEOPLE,
+  // a second store, so the form shows which stores a card is measured on
+  addStore() { mgrStores = mgrStores.concat({ store_id: 2, name: "Zz Second Store" }); },
   // "See Performance" taken away from everyone signed in (edit and the managers' right go with it)
   revokeView() { for (const v of sessions.values()) { v.perf = false; v.edit = false; v.managers = false; } } };

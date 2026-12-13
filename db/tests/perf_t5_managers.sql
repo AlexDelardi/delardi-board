@@ -9,7 +9,7 @@ declare
   base jsonb; lines jsonb; v_n int;
   sell jsonb := '{"kind":"sellout","config":{"bands":[{"from":0.7,"pays":110},{"from":0.85,"pays":240},{"from":1,"pays":410}]}}';
   disc jsonb := '{"kind":"discount","config":{"amount":130,"max_pct":4.76}}';
-  kpi  jsonb := '{"kind":"kpi","label":"Zz clients back","label_ru":"Зз клиенты","config":{"amount":170,"target":3,"count":"recaptured"}}';
+  kpi  jsonb := '{"kind":"kpi","label":"Zz clients back","label_ru":"Зз клиенты","config":{"amount":170,"target":2,"count":"recaptured"}}';
   fn text;
 begin
   -- ================================================================ fixtures
@@ -99,7 +99,7 @@ begin
      and (l->>'target')::numeric = 4.76 and l->>'result' = 'met' and (l->>'payout')::numeric = 130, 'discount exactly on the ceiling pays: ' || l::text;
   -- the KPI: three clients back (one of them with two tickets on the day), the trade ticket and the no-client ticket not counted
   l := c->'lines'->2;
-  assert (l->>'actual')::numeric = 3 and (l->>'target')::numeric = 3 and l->>'result' = 'met' and (l->>'payout')::numeric = 170 and (l->>'attainment')::numeric = 1
+  assert (l->>'actual')::numeric = 3 and (l->>'target')::numeric = 2 and l->>'result' = 'met' and (l->>'payout')::numeric = 170 and (l->>'attainment')::numeric = 1.5
      and l->>'from' = '2036-03-01' and l->>'to' = '2036-03-31' and l->>'label' = 'Zz clients back' and l->>'label_ru' = 'Зз клиенты', 'the KPI counts clients, not tickets: ' || l::text;
   assert (select count(*) from perf_tickets('2036-03-01', '2036-04-01', 1::smallint) where lifecycle = 'recaptured') = 4, 'while the tickets are four';
   assert (c->>'subtotal')::numeric = 710 and (c->>'total')::numeric = 710
@@ -145,7 +145,7 @@ begin
 
   -- ---- the KPI: its own dates, new clients, by hand
   lines := jsonb_build_array(
-    jsonb_set(kpi, '{config}', kpi->'config' || '{"from":"2036-03-05"}'),                                  -- 5 to 31 March: two back
+    jsonb_set(kpi, '{config}', kpi->'config' || '{"from":"2036-03-05","target":4}'),                       -- 5 to 31 March: two back
     jsonb_set(kpi, '{config}', kpi->'config' || '{"from":"2036-03-04","to":"2036-03-12","target":2}'),     -- both ends count: two back
     jsonb_set(kpi, '{config}', kpi->'config' || '{"count":"new","target":1,"amount":60}'),                 -- one new (the trade client is out)
     jsonb_set(kpi, '{config}', kpi->'config' || '{"count":"new","target":2}'),
@@ -159,7 +159,7 @@ begin
        = '["not:2:0", "met:2:170", "met:1:60", "not:1:0", "pending:-:0", "met:5:90", "not:4:0", "met:3:170"]'::jsonb, 'the KPI lines: ' || (c->'lines')::text;
   assert c->'lines'->0->>'from' = '2036-03-05' and c->'lines'->0->>'to' = '2036-03-31' and c->'lines'->1->>'to' = '2036-03-12', 'the dates counted are told';
   assert (c->'lines'->6->>'attainment')::numeric = 0.8 and c->'lines'->4->'attainment' = 'null'::jsonb, 'attainment of a count';
-  assert c->'lines'->7->'config' = '{"amount":170,"target":3,"count":"recaptured","from":null,"to":null,"actual_manual":null}'::jsonb,
+  assert c->'lines'->7->'config' = '{"amount":170,"target":2,"count":"recaptured","from":null,"to":null,"actual_manual":null}'::jsonb,
     'a count typed by hand is kept only for a KPI counted by hand; unknown settings are dropped: ' || (c->'lines'->7->'config')::text;
   assert (c->>'subtotal')::numeric = 490, 'eight lines add up';
 
@@ -245,8 +245,8 @@ begin
     ('{"lines":[{"kind":"sellout","config":{"bands":[{"from":0.5}]}}]}', 'Line 1: say what each band pays.'),
     ('{"lines":[{"kind":"sellout","config":{"bands":[{"from":0.5,"pays":-5}]}}]}', 'Line 1: what a band pays cannot be below zero.'),
     ('{"lines":[{"kind":"sellout","config":{"bands":[{"from":11,"pays":5}]}}]}', 'Line 1: a band''s share of the target is too large.'),
-    ('{"lines":[{"kind":"sellout","config":{"bands":[{"from":0.9,"pays":5},{"from":0.8,"pays":9}]}}]}', 'Line 1: the bands must go up, each starting higher than the one before.'),
-    ('{"lines":[{"kind":"sellout","config":{"bands":[{"from":0.9,"pays":5},{"from":0.9,"pays":9}]}}]}', 'Line 1: the bands must go up, each starting higher than the one before.'),
+    ('{"lines":[{"kind":"sellout","config":{"bands":[{"from":0.6,"pays":5},{"from":0.4,"pays":9}]}}]}', 'Line 1: the bands must go up, each starting higher than the one before.'),
+    ('{"lines":[{"kind":"sellout","config":{"bands":[{"from":0.6,"pays":5},{"from":0.6,"pays":9}]}}]}', 'Line 1: the bands must go up, each starting higher than the one before.'),
     ('{"lines":[{"kind":"sellout","config":{"bands":[{"from":0.1,"pays":1},{"from":0.2,"pays":1},{"from":0.3,"pays":1},{"from":0.4,"pays":1},{"from":0.5,"pays":1},{"from":0.6,"pays":1},{"from":0.7,"pays":1}]}}]}', 'Line 1: at most 6 bands.'),
     ('{"lines":[{"kind":"kpi","config":{"amount":1,"target":1,"count":"new"}}]}', 'Line 1: give the KPI a name.'),
     ('{"lines":[{"kind":"kpi","label":"Zz","config":{"amount":1,"target":1,"count":"tickets"}}]}', 'Line 1: choose how the KPI is counted.'),
