@@ -259,6 +259,30 @@ begin
   assert perf_month('2033-01-01')->'inputs'->'prev_sellers' = '[]'::jsonb and perf_month('2033-01-01')->'inputs'->'sellers' = '[]'::jsonb
      and perf_month('2033-01-01')->'incentive'->'scheme'->'rules'->'programmes'->1->>'key' = 'newc', 'a month with nothing typed: empty lists, and still the scheme''s rules';
 
+  -- ---- the key of a row is the name the tickets carry, from the till and from Colibri alike
+  -- A rep whose label (what the till and Access show) differs from the source name (what the tickets store), with a
+  -- Colibri spelling mapped to it. The till turns the label into the source name (pos_post_sale, same lookup as
+  -- pos_rep_source); the Colibri loader turns the mapped spelling into the source name. The split row carries it too.
+  insert into crm_sales_reps(source_name, label, active) values ('Zz Dee Longname', 'Dee', true);
+  insert into crm_rep_aliases(alias, source_name) values ('ZZ DEE L.', 'Zz Dee Longname');
+  insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Dee', 'zz-hash-ts-h', true, 'Dee') returning id into p_none;
+  assert (select x->>'seller' from jsonb_array_elements(perf_sellers()) x where (x->>'person_id')::uuid = p_none) = 'Zz Dee Longname'
+     and pos_rep_source('Dee') = 'Zz Dee Longname', 'the list and the till agree on the name a ticket carries';
+  update pos_settings set go_live_date = null;
+  d := ops_load_tickets(jsonb_build_object('tickets', jsonb_build_array(jsonb_build_object('ticket_no', 'TS-K1', 'sold_at', '2033-10-05',
+         'seller_raw', 'zz dee l.', 'client_raw', null, 'note', null, 'source_file', 'ZZ-split.xlsx', 'payments', '[]'::jsonb,
+         'lines', jsonb_build_array(jsonb_build_object('line_no', 1, 'kind', 'sale', 'item_name', 'Zz', 'qty', 1, 'net', 4000000, 'brand_raw', 'Zz Brand'))))), 'Zz Editor');
+  assert (select seller from ops_tickets where ticket_no = 'TS-K1') = 'Zz Dee Longname', 'a Colibri ticket carries the source name: ' || d::text;
+  -- a till sale is stored the same way (the till's own posting is tested in pos_t3; here the row it writes)
+  insert into ops_tickets(store_id, source, ticket_no, sold_at, status, seller) values (1, 'delardi', 'TS-K2', '2033-10-06', 'posted', pos_rep_source('Dee')) returning ticket_id into t;
+  insert into ops_ticket_lines(ticket_id, line_no, kind, item_name, qty, price_current, net, brand_raw) values (t, 1, 'sale', 'Zz', 1, 6000000, 6000000, 'Zz Brand');
+  d := perf_save_month(('{"month":"2033-10-01","plan_uzs":20000000,"sellers":[{"person_id":"' || p_none || '","share_pct":100}]}')::jsonb, 'Zz Editor');
+  assert jsonb_array_length(d->'incentive'->'sellers') = 1, 'one person, one line: the target and both tickets meet: ' || (d->'incentive'->'sellers')::text;
+  s := d->'incentive'->'sellers'->0;
+  assert s->>'seller' = 'Zz Dee Longname' and (s->>'in_split')::boolean and (s->>'person_id')::uuid = p_none and (s->>'tickets')::int = 2
+     and (s->>'net')::numeric = 10000000 and (s->>'plan')::numeric = 20000000 and (s->>'attainment')::numeric = 0.5, 'the person''s target joins their sales from both sources: ' || s::text;
+  assert d->'inputs'->'sellers'->0->>'name' = 'Dee', 'and the screen shows the label';
+
   -- ---- same security settings as the rest: security definer, fixed search path, closed to the page
   foreach f in array array['perf_save_month(jsonb,text)', 'perf_save_payout(jsonb,text)', 'perf_sellers()', 'perf_incentive(date,smallint)', 'perf_month(date,smallint)'] loop
     assert (select p.prosecdef and p.proconfig @> array['search_path=public, pg_temp'] from pg_proc p where p.oid = ('public.' || f)::regprocedure), f || ': security definer with search_path';

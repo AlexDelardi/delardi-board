@@ -158,6 +158,9 @@ begin
                   'commission', coalesce((x->>'commission')::boolean, true), 'eligible', coalesce((x->>'eligible')::boolean, true)));
     end loop;
     if n > 0 and v_sum <> 100 then raise exception 'Shares must add up to 100%%.'; end if;
+    -- the month's rows are locked first, so a payout saved at the same moment (perf_save_payout locks its row) is either
+    -- seen by the check below or waits and then finds its row gone: a paid amount is never deleted unseen
+    perform 1 from perf_seller_months s where s.store_id = v_store and s.month = v_month for update;
     -- a row that is not sent goes, unless it holds counts typed over the tickets or a paid amount
     if exists (select 1 from perf_seller_months s where s.store_id = v_store and s.month = v_month and not (s.seller = any (v_keys))
                   and (s.paid_uzs is not null or s.programme_counts <> '{}'::jsonb)) then
