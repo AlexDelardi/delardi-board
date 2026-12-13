@@ -31,7 +31,7 @@ split. Clear them on the Incentive screen first.` The old row shape (`{seller, p
 
 `save_payout`: for one row of the month's split (`seller` as the month document names it), the programme counts typed
 over the tickets (`{key: whole number}`; a key left out or null goes back to the tickets) and `paid_uzs` (null clears
-it). A plan save never changes these. A name outside the split: 409 `That person is not in this month's target split.
+it). Each of the two is optional: one that is not sent stays as it is on file. A plan save never changes these. A name outside the split: 409 `That person is not in this month's target split.
 Add them on the Inputs screen first.` Logged (`perf_input_log`, what `payout`).
 
 ## The month document (`perf_month`)

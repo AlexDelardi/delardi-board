@@ -233,10 +233,10 @@ function sessionChecks(s, js) {
       const PID = "00000000-0000-4000-8000-00000000000a", PID2 = "00000000-0000-4000-8000-00000000000b";
       const sent = (w2, fn) => { const q = w2.reqs.filter((x) => x.p === fn).pop(); return q ? (typeof q.body === "string" ? JSON.parse(q.body) : q.body) : null; };
       w = world(js);
-      [st, d] = await w.post({ token: TOKEN, action: "save_month", month: "2026-10", inputs: { plan_uzs: 100, sellers: [{ person_id: PID.toUpperCase(), share_pct: 71.39, commission: false, seller: "Zz typed", plan_uzs: 5, paid_uzs: 9, programme_counts: { zz: 1 } }, { person_id: PID2, share_pct: 28.61 }] } });
+      [st, d] = await w.post({ token: TOKEN, action: "save_month", month: "2026-10", inputs: { plan_uzs: 100, sellers: [{ person_id: PID.toUpperCase(), share_pct: 62.25, commission: false, seller: "Zz typed", plan_uzs: 5, paid_uzs: 9, programme_counts: { zz: 1 } }, { person_id: PID2, share_pct: 37.75 }] } });
       let pj = sent(w, "rpc/perf_save_month");
       check(n + "save_month passes the split as person, share and the two ticks, and nothing else of a row", st === 200 && pj && pj.p_actor === "Zz Person"
-        && JSON.stringify(pj.p.sellers) === JSON.stringify([{ person_id: PID, share_pct: 71.39, commission: false, eligible: true }, { person_id: PID2, share_pct: 28.61, commission: true, eligible: true }]), [st, d, pj]);
+        && JSON.stringify(pj.p.sellers) === JSON.stringify([{ person_id: PID, share_pct: 62.25, commission: false, eligible: true }, { person_id: PID2, share_pct: 37.75, commission: true, eligible: true }]), [st, d, pj]);
       w = world(js);
       await w.post({ token: TOKEN, action: "save_month", month: "2026-10", inputs: { plan_uzs: 100 } });
       pj = sent(w, "rpc/perf_save_month");
@@ -260,6 +260,14 @@ function sessionChecks(s, js) {
       pj = sent(w, "rpc/perf_save_payout");
       check(n + "save_payout passes month, seller, the typed counts and the paid amount", st === 200 && pj && pj.p_actor === "Zz Person"
         && JSON.stringify(pj.p) === JSON.stringify({ month: "2026-10-01", seller: "Zz Ann", programme_counts: { focus: 2 }, paid_uzs: 700000 }), [st, d, pj]);
+      w = world(js);
+      [st, d] = await w.post({ token: TOKEN, action: "save_payout", month: "2026-10", seller: "Zz Ann", paid_uzs: 5 });
+      pj = sent(w, "rpc/perf_save_payout");
+      check(n + "save_payout with only the paid amount passes no counts (the counts on file stay)", st === 200 && pj && JSON.stringify(pj.p) === JSON.stringify({ month: "2026-10-01", seller: "Zz Ann", paid_uzs: 5 }), [st, d, pj]);
+      w = world(js);
+      [st, d] = await w.post({ token: TOKEN, action: "save_payout", month: "2026-10", seller: "Zz Ann", programme_counts: { focus: 1 } });
+      pj = sent(w, "rpc/perf_save_payout");
+      check(n + "save_payout with only counts passes no paid amount (the amount on file stays)", st === 200 && pj && JSON.stringify(pj.p) === JSON.stringify({ month: "2026-10-01", seller: "Zz Ann", programme_counts: { focus: 1 } }), [st, d, pj]);
       for (const [extra, why] of [[{ seller: "" }, "no seller"], [{ paid_uzs: -1 }, "a negative amount"], [{ paid_uzs: "5" }, "an amount as text"], [{ programme_counts: { focus: 1.5 } }, "a count that is not whole"],
         [{ programme_counts: { focus: 10000 } }, "a count too large"], [{ programme_counts: [1] }, "counts that are not an object"], [{ month: "soon" }, "a bad month"]]) {
         w = world(js);

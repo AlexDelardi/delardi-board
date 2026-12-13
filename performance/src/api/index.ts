@@ -294,17 +294,20 @@ async function handle(body: Record<string, unknown>) {
     const { name } = await requirePerf(body.token, "edit");
     const seller = str(body.seller, 80);
     if (!seller) throw new HttpErr(400, "Say whose payout it is.");
-    const counts = obj(body.programme_counts, "programme_counts");
-    const clean: Record<string, number> = {};
-    for (const [k, v] of Object.entries(counts)) {
-      if (v === null || v === undefined || v === "") continue;
-      if (k.length > 40) throw new HttpErr(400, "A programme key is too long.");
-      clean[k] = countIn(v, "A programme count", 9999) as number;
+    // A key that is not sent is not passed on, so the database leaves that part as it is (only "Paid" sent: the counts stay).
+    const p: Record<string, unknown> = { month: monthIn(body.month), seller };
+    if (body.programme_counts !== undefined) {
+      const counts = obj(body.programme_counts, "programme_counts");
+      const clean: Record<string, number> = {};
+      for (const [k, v] of Object.entries(counts)) {
+        if (v === null || v === undefined || v === "") continue;
+        if (k.length > 40) throw new HttpErr(400, "A programme key is too long.");
+        clean[k] = countIn(v, "A programme count", 9999) as number;
+      }
+      p.programme_counts = clean;
     }
-    return await rpc("perf_save_payout", {
-      p: { month: monthIn(body.month), seller, programme_counts: clean, paid_uzs: countIn(body.paid_uzs, "paid_uzs", 1e15) },
-      p_actor: name,
-    });
+    if (body.paid_uzs !== undefined) p.paid_uzs = countIn(body.paid_uzs, "paid_uzs", 1e15);
+    return await rpc("perf_save_payout", { p, p_actor: name });
   }
 
   // Correct how one ticket is counted (basis, seller, client); all empty takes the correction back. → the month, recomputed.
