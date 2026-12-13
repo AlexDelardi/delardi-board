@@ -1376,6 +1376,15 @@ async function overviewSuite(browser) {
     check(P + "viewer: the contact buttons stay; no Log contact, no Add note, no Edit, no add row, no bar", (await page.$$("#drawer .head-acts a")).length === 3 && !(await page.$("#drawer .log-contact")) && !(await page.$("#drawer .add-note"))
       && !(await page.$("#drawer .row-edit")) && !(await page.$("#drawer .ov-add")) && !(await page.$("#drawer .dt-x")) && !(await page.$("#drawer .drawer-foot")));
     check(P + "viewer: the figures and the columns are there", (await page.$$("#drawer .head-figs .fig")).length === 4 && (await cols(page)) === 3 && (await page.$$("#drawer .personal .pgroup")).length === 5);
+    // a long "About the client" is cut with "Show all" under it, which a viewer can press too (Codex, PR 94)
+    check(P + "viewer: a text that fits has no Show all", (await page.$$("#drawer .pt-more:not([hidden])")).length === 0);
+    await page.addStyleTag({ content: ".pgrid .ptext:not(.open){-webkit-line-clamp:1 !important}" });
+    await open(page, "DLD-0902"); await open(page, RICH);
+    await page.waitForSelector('#drawer .pt-more[data-more="about"]:not([hidden])');
+    const cut = await page.evaluate(() => { const t = document.querySelector('#drawer .pt-more[data-more="about"]').previousElementSibling; return t.scrollHeight > t.clientHeight + 1; });
+    await page.click('#drawer .pt-more[data-more="about"]');
+    const whole = await page.evaluate(() => { const b = document.querySelector('#drawer .pt-more[data-more="about"]'), t = b.previousElementSibling; return { all: t.scrollHeight <= t.clientHeight + 1, exp: b.getAttribute("aria-expanded"), txt: b.textContent, h: b.getBoundingClientRect().height }; });
+    check(P + "viewer: a cut text opens whole with Show all, 44 px", cut && whole.all && whole.exp === "true" && whole.txt === "Show fewer" && whole.h >= 44, JSON.stringify(whole));
     await open(page, "DLD-0008");
     check(P + "viewer: the related-party chip stays in the head", /Related party/.test(await page.textContent("#drawer .drawer-head .chips")));
     await open(page, "DLD-0006");

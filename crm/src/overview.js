@@ -206,8 +206,8 @@ function personalCells(data) {
         title: tr("Remove"), disabled: S.busy ? true : null, onclick: () => removeDateAsk(d), text: "×" }) : null,
     ]);
   }))];
-  if (!blank(p.address)) out.address = [line(p.address, "pv ptext")];
-  if (!blank(p.about)) out.about = [line(p.about, "pv ptext")];
+  if (!blank(p.address)) out.address = longText(p.address, "address");
+  if (!blank(p.about)) out.about = longText(p.about, "about");
   return out;
 }
 const PERSONAL_ADD = { sizes: "Sizes", prefs: "Preferences", dates: "Important date", address: "Address", about: "About the client" };
@@ -381,4 +381,17 @@ function sectionOverview(data) {
     n === 1 ? el("div", { class: "ov-more" }, [more]) : null,
     ovMoreBody(data),
   ].filter(Boolean);
+}
+
+// A long address or "About the client" shows four lines and a "Show all" under it (everyone can read the rest, a viewer
+// too); which ones are open is kept for the client on screen. The button appears only when the text is cut.
+function longText(text, key) {
+  S.ptOpen = S.ptOpen && S.ptOpen.id === S.cardId ? S.ptOpen : { id: S.cardId, keys: {} };
+  const open = !!S.ptOpen.keys[key];
+  const body = el("span", { class: "pv ptext" + (open ? " open" : ""), text });
+  const btn = el("button", { class: "btn sm subtle pt-more", type: "button", "data-more": key, "aria-expanded": open ? "true" : "false",
+    hidden: open ? null : true, text: open ? tr("Show fewer") : tr("Show all"),
+    onclick: () => { S.ptOpen.keys[key] = !open; renderDrawer(); const b = document.querySelector('.pt-more[data-more="' + key + '"]'); if (b) b.focus(); } });
+  if (!open) requestAnimationFrame(() => { if (body.scrollHeight > body.clientHeight + 1) btn.hidden = false; });
+  return [body, btn];
 }

@@ -402,7 +402,10 @@ const tick = () => new Promise(r => setTimeout(r, 0));
   let r = ret('back_forward');
   ok(r[0] === '{"id":"DLD-0003","tab":"purchases"}' && r[1] === 'null' && r[2] === false, 'kitBackReturned: after Back, what was put aside, once');
   ok(ret('navigate')[0] === 'null' && ret('reload')[0] === 'null' && ret('navigate')[2] === false, 'kitBackReturned: a link or a refresh gets nothing, and it is dropped');
-  ok(ret('back_forward', 'https://t.example/crm/#DLD-0004')[0] === 'null', 'kitBackReturned: another address gets nothing');
+  r = ret('back_forward', 'https://t.example/crm/#DLD-0004');
+  ok(r[0] === 'null' && r[2] === true, 'kitBackReturned: another address gets nothing, and what that page put aside stays for it');
+  r = ret('navigate', 'https://t.example/tasks/#/task/7');
+  ok(r[0] === 'null' && r[2] === true, 'kitBackReturned: the page a link opened leaves the source page\'s record alone');
   finish();
 })().catch(err => { console.error('FAIL: ' + (err && err.stack || err)); process.exit(1); });
 function finish() {

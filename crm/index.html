@@ -1331,6 +1331,10 @@ dl.pgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin:
 .pgrid .pgroup dd { margin: 4px 0 0; font: 15px/1.5 var(--sans); color: var(--navy-deep); overflow-wrap: anywhere; }
 .pgrid .pv { display: block; }
 .pgrid .ptext { font: inherit; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.pgrid .ptext.open { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.pgrid .pt-more { min-height: var(--tap); margin: 0 0 -8px -8px; padding: 0 8px; font-size: 13px; color: var(--navy); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--mist); }
+.pgrid .pt-more[hidden] { display: none; }
+.pgrid .pt-more:hover { background: transparent; text-decoration-color: var(--navy); }
 .row-edit { flex: none; min-height: var(--tap); min-width: var(--tap); margin: -12px -8px -12px 0; padding: 0 8px; justify-content: center; font-size: 13px; color: var(--navy); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--mist); }
 .row-edit:hover { background: transparent; text-decoration-color: var(--navy); }
 .ov-block .pdates li { padding: 0; flex-wrap: nowrap; align-items: flex-start; font: inherit; }
@@ -3987,8 +3991,9 @@ function kitBackKeep() {
 function kitBackReturned() {
   const l = kitBackStore(undefined, KIT_BACK_LEFT);
   if (l === null) return null;
+  if (l && typeof l === 'object' && typeof l.href === 'string' && l.href !== location.href) return null;
   kitBackStore(null, KIT_BACK_LEFT);
-  if (!l || typeof l !== 'object' || l.href !== location.href || kitBackOpening() !== 'back_forward') return null;
+  if (!l || typeof l !== 'object' || kitBackOpening() !== 'back_forward') return null;
   return l.keep === undefined ? null : l.keep;
 }
 function kitBackLink(a, opts) {
@@ -6688,6 +6693,7 @@ Object.assign(RU, {
   "logged by {by}": "отметил(а) {by}",
   "Show all {n}": "Показать все ({n})",
   "Show fewer": "Свернуть",
+  "Show all": "Показать всё",
   "{d} · {how} · {by}": "{d} · {how} · {by}",
   "Contact logged: {how}, {d}.": "Контакт: {how}, {d}.",
   "Contact removed: {how}, {d}.": "Контакт удалён: {how}, {d}.",
@@ -7321,8 +7327,8 @@ function personalCells(data) {
         title: tr("Remove"), disabled: S.busy ? true : null, onclick: () => removeDateAsk(d), text: "×" }) : null,
     ]);
   }))];
-  if (!blank(p.address)) out.address = [line(p.address, "pv ptext")];
-  if (!blank(p.about)) out.about = [line(p.about, "pv ptext")];
+  if (!blank(p.address)) out.address = longText(p.address, "address");
+  if (!blank(p.about)) out.about = longText(p.about, "about");
   return out;
 }
 const PERSONAL_ADD = { sizes: "Sizes", prefs: "Preferences", dates: "Important date", address: "Address", about: "About the client" };
@@ -7485,6 +7491,17 @@ function sectionOverview(data) {
     n === 1 ? el("div", { class: "ov-more" }, [more]) : null,
     ovMoreBody(data),
   ].filter(Boolean);
+}
+
+function longText(text, key) {
+  S.ptOpen = S.ptOpen && S.ptOpen.id === S.cardId ? S.ptOpen : { id: S.cardId, keys: {} };
+  const open = !!S.ptOpen.keys[key];
+  const body = el("span", { class: "pv ptext" + (open ? " open" : ""), text });
+  const btn = el("button", { class: "btn sm subtle pt-more", type: "button", "data-more": key, "aria-expanded": open ? "true" : "false",
+    hidden: open ? null : true, text: open ? tr("Show fewer") : tr("Show all"),
+    onclick: () => { S.ptOpen.keys[key] = !open; renderDrawer(); const b = document.querySelector('.pt-more[data-more="' + key + '"]'); if (b) b.focus(); } });
+  if (!open) requestAnimationFrame(() => { if (body.scrollHeight > body.clientHeight + 1) btn.hidden = false; });
+  return [body, btn];
 }
 
 Object.assign(RU, {

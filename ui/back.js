@@ -142,8 +142,10 @@ function kitBackKeep() {
 function kitBackReturned() {
   const l = kitBackStore(undefined, KIT_BACK_LEFT);
   if (l === null) return null;
+  // what another page put aside is that page's: the page a link opened boots first and must leave it (Codex, PR 94)
+  if (l && typeof l === 'object' && typeof l.href === 'string' && l.href !== location.href) return null;
   kitBackStore(null, KIT_BACK_LEFT);
-  if (!l || typeof l !== 'object' || l.href !== location.href || kitBackOpening() !== 'back_forward') return null;
+  if (!l || typeof l !== 'object' || kitBackOpening() !== 'back_forward') return null;
   return l.keep === undefined ? null : l.keep;
 }
 function kitBackLink(a, opts) {

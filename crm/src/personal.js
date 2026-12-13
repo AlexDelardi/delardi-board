@@ -67,6 +67,7 @@ Object.assign(RU, {
   "logged by {by}": "отметил(а) {by}",
   "Show all {n}": "Показать все ({n})",
   "Show fewer": "Свернуть",
+  "Show all": "Показать всё",
   "{d} · {how} · {by}": "{d} · {how} · {by}",
   "Contact logged: {how}, {d}.": "Контакт: {how}, {d}.",
   "Contact removed: {how}, {d}.": "Контакт удалён: {how}, {d}.",
