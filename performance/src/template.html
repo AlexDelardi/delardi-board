@@ -106,6 +106,31 @@ main { padding: 24px 24px 96px; }
   #br-table th:nth-child(7), #br-table td:nth-child(7), #br-table th:nth-child(8), #br-table td:nth-child(8), #br-table th:nth-child(10), #br-table td:nth-child(10) { display: none; }
   #yr-months th, #yr-months td, #br-table th, #br-table td, #arr-table th, #arr-table td { padding-left: 4px; padding-right: 4px; font-size: 12px; }
 }
+/* ------------------------------------------------------------ my performance
+   One column, phone first: the same narrow column on an iPad or a desktop. Blue scale only, square. */
+.screen.my { max-width: 560px; }
+.my-as { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 16px; border: 1px solid var(--mist); }
+.my-as.on { border: 2px solid var(--navy); background: var(--card); }
+.my-preview { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--navy); font: 15px/1.5 var(--sans); }
+.screen.my > .title.my-name { margin: 0 0 12px; overflow-wrap: anywhere; }
+.my-bar-top { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
+.my-bar-top select { flex: 1 1 auto; min-width: 0; min-height: var(--tap); }
+.my-bar-top .btn { flex: 0 0 auto; min-height: var(--tap); }
+.my-hero { display: flex; flex-direction: column; gap: 6px; padding: 20px 16px; background: var(--card); }
+.my-big { font: 400 clamp(32px, 10vw, 48px)/1.1 var(--serif); color: var(--navy); white-space: normal; overflow-wrap: anywhere; }
+.my-unit { font: 400 18px/1 var(--sans); color: var(--slate); }
+.my-bar { height: 16px; margin-top: 10px; background: var(--mist); }
+.my-fill { height: 100%; background: var(--navy); }
+.my-done { font: 700 15px/1.4 var(--sans); color: var(--navy); }
+.my-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
+.my-val { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; color: var(--ink); font: 400 17px/1.3 var(--sans); }
+.my-lines { margin-top: 12px; }
+.my-line { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--mist); color: var(--ink); font: 15px/1.5 var(--sans); }
+.my-prog { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--mist); font: 15px/1.4 var(--sans); color: var(--ink); }
+.my-prog-l { min-width: 0; overflow-wrap: anywhere; }
+.my-prog-n { margin-left: 4px; font-weight: 700; color: var(--navy); }
+.my-prog.total { border-bottom: 0; border-top: 2px solid var(--navy); font-weight: 700; color: var(--navy); }
+.my-foot { margin-top: 24px; }
 .plan-key { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .plan-mark { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--ink); }
 .chart-tip { position: absolute; z-index: 60; width: 200px; transform: translateY(-100%); background: var(--navy-deep); color: var(--white); padding: 8px 10px; font: 13px/1.45 var(--sans);

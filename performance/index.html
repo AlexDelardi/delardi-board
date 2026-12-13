@@ -305,6 +305,29 @@ main { padding: 24px 24px 96px; }
   #br-table th:nth-child(7), #br-table td:nth-child(7), #br-table th:nth-child(8), #br-table td:nth-child(8), #br-table th:nth-child(10), #br-table td:nth-child(10) { display: none; }
   #yr-months th, #yr-months td, #br-table th, #br-table td, #arr-table th, #arr-table td { padding-left: 4px; padding-right: 4px; font-size: 12px; }
 }
+.screen.my { max-width: 560px; }
+.my-as { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 16px; border: 1px solid var(--mist); }
+.my-as.on { border: 2px solid var(--navy); background: var(--card); }
+.my-preview { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--navy); font: 15px/1.5 var(--sans); }
+.screen.my > .title.my-name { margin: 0 0 12px; overflow-wrap: anywhere; }
+.my-bar-top { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
+.my-bar-top select { flex: 1 1 auto; min-width: 0; min-height: var(--tap); }
+.my-bar-top .btn { flex: 0 0 auto; min-height: var(--tap); }
+.my-hero { display: flex; flex-direction: column; gap: 6px; padding: 20px 16px; background: var(--card); }
+.my-big { font: 400 clamp(32px, 10vw, 48px)/1.1 var(--serif); color: var(--navy); white-space: normal; overflow-wrap: anywhere; }
+.my-unit { font: 400 18px/1 var(--sans); color: var(--slate); }
+.my-bar { height: 16px; margin-top: 10px; background: var(--mist); }
+.my-fill { height: 100%; background: var(--navy); }
+.my-done { font: 700 15px/1.4 var(--sans); color: var(--navy); }
+.my-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
+.my-val { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; color: var(--ink); font: 400 17px/1.3 var(--sans); }
+.my-lines { margin-top: 12px; }
+.my-line { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--mist); color: var(--ink); font: 15px/1.5 var(--sans); }
+.my-prog { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--mist); font: 15px/1.4 var(--sans); color: var(--ink); }
+.my-prog-l { min-width: 0; overflow-wrap: anywhere; }
+.my-prog-n { margin-left: 4px; font-weight: 700; color: var(--navy); }
+.my-prog.total { border-bottom: 0; border-top: 2px solid var(--navy); font-weight: 700; color: var(--navy); }
+.my-foot { margin-top: 24px; }
 .plan-key { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .plan-mark { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--ink); }
 .chart-tip { position: absolute; z-index: 60; width: 200px; transform: translateY(-100%); background: var(--navy-deep); color: var(--white); padding: 8px 10px; font: 13px/1.45 var(--sans);
@@ -482,7 +505,7 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/perf-api";
 function seasonMark(routeName) {
-  if (routeName === "inputs") return null;
+  if (routeName === "inputs" || routeName === "my") return null;
   return seasonMarkEl(routeName === "month" && !window.matchMedia("(max-width: 599px)").matches ? "sprig" : "flake");
 }
 const SESSION_KEY = "perf_session";
@@ -509,13 +532,14 @@ const RU = {
   "Request failed ({n})": "Ошибка запроса ({n})",
   "so'm": "сум",
   "Yes": "Да", "Cancel": "Отмена", "Close": "Закрыть",
-  "Month": "Месяц", "Incentive": "Мотивация", "Inputs": "Вводные",
+  "Month": "Месяц", "Incentive": "Мотивация", "Inputs": "Вводные", "My performance": "Мои результаты",
   "Previous month": "Предыдущий месяц", "Next month": "Следующий месяц", "Previous year": "Предыдущий год", "Next year": "Следующий год",
   "Loading the month…": "Загружаю месяц…",
   "Try again": "Повторить",
 };
 const PL = {
   ticket: { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] },
+  day: { en: ["day", "days"], ru: ["день", "дня", "дней"] },
 };
 function initialCur() {
   try { if (localStorage.getItem(CUR_KEY) === "usd") return "usd"; } catch (e) { }
@@ -560,6 +584,8 @@ function setLang(l) {
 const S = {
   token: null, name: null, expires_at: null,
   canEdit: false,
+  tabs: { view: false, my: false, managers: false },
+  my: null,
   locked: true,
   span: null,
   month: null,
@@ -675,11 +701,17 @@ function apiLimit() {
 }
 
 const NO_EDIT = "This account cannot edit Performance.";
+const NO_MY = "This account does not have access to My performance.";
+function takeRights(p) {
+  const t = p.tabs || { view: true };
+  S.canEdit = p.can_edit === true;
+  S.tabs = { view: t.view === true, my: t.my === true, managers: t.managers === true };
+}
 async function refreshRights() {
   try {
     const p = await api("ping");
     if (S.locked) return;
-    S.canEdit = p.can_edit === true;
+    takeRights(p);
     renderAll();
   } catch (e) { }
 }
@@ -702,7 +734,7 @@ async function api(action, body) {
   }
   if (!res.ok) {
     if (res.status === 401) lockDown();
-    if (res.status === 403 && data.error === NO_EDIT) refreshRights();
+    if (res.status === 403 && (data.error === NO_EDIT || data.error === NO_MY)) refreshRights();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error || "";
@@ -770,7 +802,7 @@ async function api(action, body) {
   }
   if (!res.ok) {
     if (res.status === 401) lockDown();
-    if (res.status === 403 && data.error === NO_EDIT) refreshRights();
+    if (res.status === 403 && (data.error === NO_EDIT || data.error === NO_MY)) refreshRights();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error || "";
@@ -797,17 +829,20 @@ function modal(id, title, body, foot, cls, ask) {
 }
 
 const ROUTES = {
+  my: (main) => renderMy(main),
   month: (main) => renderMonth(main),
   incentive: (main) => renderIncentive(main),
   inputs: (main) => renderInputs(main),
   year: (main) => renderYear(main),
   brands: (main) => renderBrands(main),
 };
+const routeOpen = (name) => (name === "my" ? S.tabs.my : S.tabs.view);
 function route() {
   const m = /^#\/([a-z]+)/.exec(location.hash || "");
-  return { name: m && ROUTES[m[1]] ? m[1] : "month" };
+  const name = m && ROUTES[m[1]] && routeOpen(m[1]) ? m[1] : S.tabs.view ? "month" : "my";
+  return { name };
 }
-window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; S.pay = null; renderAll(); } });
+window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; S.pay = null; if (route().name === "my") myOpen(); renderAll(); } });
 
 const typingDirty = () => !S.locked && (inputsDirty() || payDirty() || (!!tkSheet && tkSheet.dirty()));
 function dropTyping() {
@@ -917,16 +952,17 @@ PHONE_MQ.addEventListener("change", () => { if (!S.locked) renderAll(); });
 const chartW = (wide) => (isPhone() ? 340 : wide);
 function renderHeader() {
   const r = route().name, phone = isPhone();
-  const tabs = [["month", "Month"], ["year", "Year"], ["brands", "Brands"], ["incentive", "Incentive"], ["inputs", "Inputs"]]
+  const tabs = [["month", "Month"], ["year", "Year"], ["brands", "Brands"], ["incentive", "Incentive"], ["inputs", "Inputs"], ["my", "My performance"]]
+    .filter(([name]) => routeOpen(name))
     .map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name }));
-  const period = [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
+  const period = r === "my" ? [] : [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
     r === "year" || (r === "brands" && S.brandMode === "year") ? yearPicker() : r === "inputs" ? inMonthPicker() : monthPicker()];
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
     tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label })),
     phone ? null : [el("span", { class: "kit-spacer" }), period]);
   const top = el("div", { class: "top" + (phone ? " phone" : "") },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
-      switches: () => [r === "inputs" ? null : curSwitch()].filter(Boolean),
+      switches: () => [r === "inputs" || r === "my" ? null : curSwitch()].filter(Boolean),
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     nav);
   const bar = phone && period.some(Boolean) ? el("div", { class: "period-bar", id: "period-bar" }, period) : null;
@@ -944,7 +980,9 @@ function monthPending(sec) {
 }
 
 async function afterUnlock() {
-  S.span = null;
+  S.span = null; S.my = null;
+  if (!S.tabs.view) { myOpen(); renderAll(); return; }
+  if (route().name === "my") myOpen();
   const sp = await api("span");
   const ym = (d) => String(d || "").slice(0, 7);
   S.span = sp && sp.first ? { first: ym(sp.first), last: ym(sp.last) } : null;
@@ -967,8 +1005,8 @@ function lockDown() {
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
-  S.locked = true; S.canEdit = false;
-  monthSeq++;
+  S.locked = true; S.canEdit = false; S.tabs = { view: false, my: false, managers: false };
+  monthSeq++; mySeq++; S.my = null;
   S.doc = null; S.span = null; S.form = null; S.pay = null; S.busy = false; S.err = null;
   S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
   kitMenuClose();
@@ -3465,6 +3503,140 @@ async function saveInputs() {
   }
 }
 
+Object.assign(RU, {
+  "View as": "Смотреть как", "Myself": "Я",
+  "Preview": "Предпросмотр", "This is what {name} sees.": "Так эту вкладку видит {name}.",
+  "Refresh": "Обновить", "Refreshing…": "Обновляю…", "Loading…": "Загрузка…",
+  "To go": "Осталось продать", "Target reached": "Цель выполнена",
+  "Sold so far": "Продано", "Target": "Цель", "Done": "Выполнено",
+  "{p} of the target done": "Выполнено {p} цели",
+  "{v} more reaches {p} of your target: the next commission step.": "Ещё {v} — и будет {p} цели: следующая ступень комиссии.",
+  "You are on the top commission step.": "Вы на верхней ступени комиссии.",
+  "Store: {p} of target": "Магазин: {p} от цели",
+  "{days} left in the month": "До конца месяца: {days}", "Last day of the month": "Последний день месяца", "This month has ended.": "Этот месяц закончился.",
+  "Motivation programmes": "Программы мотивации",
+  "{n} of {max}": "{n} из {max}",
+  "Maximum per person: {v}": "Максимум на человека: {v}",
+  "You are not in the motivation programmes this month.": "В этом месяце вы не участвуете в программах мотивации.",
+  "{name} is not in the motivation programmes this month.": "В этом месяце {name} не участвует в программах мотивации.",
+  "No target is set for you this month.": "На этот месяц цель для вас не задана.",
+  "No target is set for {name} this month.": "На этот месяц цель не задана: {name}.",
+  "Choose a person under View as to see their tab.": "Выберите сотрудника в списке «Смотреть как», чтобы увидеть его вкладку.",
+  "An estimate from the tickets. Final figures after the month is checked.": "Оценка по чекам. Итоговые цифры — после проверки месяца.",
+  "This account does not have access to My performance.": "У этой учётной записи нет доступа к разделу «Мои результаты».",
+  "This account cannot look at another person's figures.": "Эта учётная запись не может смотреть результаты другого сотрудника.",
+});
+
+let mySeq = 0;
+function myState() {
+  if (!S.my) S.my = { month: null, as: "", doc: null, err: null, busy: false };
+  return S.my;
+}
+async function myLoad() {
+  if (S.locked || !S.tabs.my) return;
+  const st = myState(), seq = ++mySeq;
+  st.busy = true; st.err = null;
+  if (route().name === "my") renderAll();
+  try {
+    const body = {};
+    if (st.month) body.month = st.month;
+    if (st.as) body.as = st.as;
+    const d = await api("my", body);
+    if (seq !== mySeq || S.locked) return;
+    st.doc = d;
+  } catch (e) {
+    if (seq !== mySeq || S.locked) return;
+    if (st.as && (e.status === 403 || e.status === 409)) { st.as = ""; st.doc = null; }
+    st.err = e.message;
+  }
+  st.busy = false;
+  if (route().name === "my") renderAll();
+}
+function myOpen() { myLoad(); }
+function mySetMonth(m) { const st = myState(); if (st.busy && st.month === m) return; st.month = m; myLoad(); }
+function mySetAs(id) { const st = myState(); st.as = id || ""; st.month = null; st.doc = null; myLoad(); }
+
+const myMoney = (n) => fmtUZS(n) + " " + tr("so'm");
+const myUsd = (n) => "$" + fmtUZS(n);
+const myPct = (v) => fmtPct(v, 0);
+
+function renderMy(main) {
+  const st = myState(), d = st.doc;
+  const sec = el("section", { class: "screen my", id: "my-screen" });
+  main.append(sec);
+  if (!d && !st.busy && !st.err) { st.busy = true; queueMicrotask(myLoad); }
+
+  const people = d && Array.isArray(d.view_as) ? d.view_as : null;
+  if (people && people.length) {
+    const sel = el("select", { id: "my-as", onchange: () => mySetAs(sel.value) },
+      el("option", { value: "", selected: !st.as ? true : null, text: tr("Myself") }),
+      people.map((p) => el("option", { value: p.person_id, selected: st.as === p.person_id ? true : null, text: p.name })));
+    sec.append(el("div", { class: "my-as" + (d.preview ? " on" : "") },
+      el("label", { class: "field", for: "my-as" }, el("span", { class: "lbl", text: tr("View as") }), sel),
+      d.preview ? el("p", { class: "my-preview", id: "my-preview" }, el("span", { class: "tag act", text: tr("Preview") }), " ", tr("This is what {name} sees.", { name: d.name })) : null));
+  }
+
+  if (st.err) {
+    sec.append(el("p", { class: "notice", role: "alert", id: "my-err" }, st.err + " ",
+      el("button", { type: "button", class: "btn", id: "my-retry", onclick: myLoad, text: tr("Try again") })));
+    if (!d) return;
+  }
+  if (!d) { sec.append(el("p", { class: "small", role: "status", id: "my-loading", text: tr("Loading…") })); return; }
+
+  const cur = String(d.month).slice(0, 7);
+  const months = [...new Set((d.months || []).map((m) => String(m).slice(0, 7)).concat(cur))].sort().reverse();
+  const msel = el("select", { id: "my-month", "aria-label": tr("Month"), onchange: () => mySetMonth(msel.value) },
+    months.map((m) => el("option", { value: m, selected: m === cur ? true : null, text: monthName(m) })));
+  sec.append(el("h1", { class: "title my-name", id: "my-name", text: d.name }),
+    el("div", { class: "my-bar-top" }, msel,
+      el("button", { type: "button", class: "btn", id: "my-refresh", disabled: st.busy ? true : null, onclick: myLoad, text: tr(st.busy ? "Refreshing…" : "Refresh") })));
+
+  if (d.state !== "ok") {
+    sec.append(el("p", { class: "notice", id: "my-none", text: d.preview ? tr("No target is set for {name} this month.", { name: d.name }) : tr("No target is set for you this month.") }),
+      people && people.length && !d.preview ? el("p", { class: "small", id: "my-hint", text: tr("Choose a person under View as to see their tab.") }) : null);
+    return;
+  }
+
+  const att = num(d.attainment) || 0, reached = Number(d.to_go_uzs) <= 0, fill = Math.max(0, Math.min(att, 1)) * 100;
+  sec.append(el("div", { class: "my-hero" },
+    el("span", { class: "lbl", text: tr("To go") }),
+    reached ? el("span", { class: "my-big", id: "my-togo", text: tr("Target reached") })
+      : el("span", { class: "my-big num", id: "my-togo" }, fmtUZS(d.to_go_uzs), " ", el("span", { class: "my-unit", text: tr("so'm") })),
+    reached ? null : el("span", { class: "small num", id: "my-togo-usd", text: myUsd(d.to_go_usd) }),
+    el("div", { class: "my-bar", id: "my-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(fill)),
+      "aria-label": tr("{p} of the target done", { p: myPct(att) }) }, el("div", { class: "my-fill", style: "width:" + fill.toFixed(1) + "%" })),
+    el("span", { class: "my-done num", id: "my-done", text: tr("{p} of the target done", { p: myPct(att) }) })));
+  const row = (id, label, value, sub) => el("div", { class: "my-row", id }, el("span", { class: "lbl", text: tr(label) }),
+    el("span", { class: "my-val" }, el("span", { class: "num", text: value }), sub ? el("span", { class: "small num", text: sub }) : null));
+  sec.append(el("div", { class: "my-rows" },
+    row("my-sold", "Sold so far", myMoney(d.sold_uzs), myUsd(d.sold_usd)),
+    row("my-target", "Target", myMoney(d.target_uzs), myUsd(d.target_usd))));
+
+  const lines = [];
+  if (d.commission_applies && d.commission) {
+    lines.push(el("p", { class: "my-line", id: "my-next", text: num(d.commission.next_at) === null ? tr("You are on the top commission step.")
+      : tr("{v} more reaches {p} of your target: the next commission step.", { v: myMoney(d.commission.to_next_uzs), p: myPct(d.commission.next_at) }) }));
+  }
+  if (d.store && num(d.store.attainment) !== null) lines.push(el("p", { class: "my-line", id: "my-store", text: tr("Store: {p} of target", { p: myPct(d.store.attainment) }) }));
+  lines.push(el("p", { class: "my-line", id: "my-days", text: d.month_over ? tr("This month has ended.") : Number(d.days_left) === 0 ? tr("Last day of the month")
+    : tr("{days} left in the month", { days: pl(Number(d.days_left), "day") }) }));
+  sec.append(el("div", { class: "my-lines" }, lines));
+
+  sec.append(el("h2", { class: "sec-title", text: tr("Motivation programmes") }));
+  if (!d.eligible) {
+    sec.append(el("p", { class: "notice", id: "my-noelig", text: d.preview ? tr("{name} is not in the motivation programmes this month.", { name: d.name }) : tr("You are not in the motivation programmes this month.") }));
+  } else {
+    sec.append(el("div", { class: "my-progs", id: "my-progs" },
+      (d.programmes || []).map((p) => el("div", { class: "my-prog", "data-key": p.key },
+        el("span", { class: "my-prog-l" }, el("span", { class: "my-prog-name", text: LANG === "ru" && p.label_ru ? p.label_ru : p.label }), " ",
+          el("span", { class: "my-prog-n num", text: tr("{n} of {max}", { n: Math.min(Number(p.count), Number(p.max)), max: p.max }) })),
+        el("span", { class: "num my-prog-amt", text: myMoney(p.amount) }))),
+      el("div", { class: "my-prog total", id: "my-total" }, el("span", { class: "my-prog-l", text: tr("Total") }), el("span", { class: "num my-prog-amt", text: myMoney(d.programmes_total) }))),
+      num(d.person_cap) !== null ? el("p", { class: "small", id: "my-cap", text: tr("Maximum per person: {v}", { v: myMoney(d.person_cap) }) }) : null);
+  }
+  sec.append(el("p", { class: "small my-foot", id: "my-foot", text: tr("An estimate from the tickets. Final figures after the month is checked.") }));
+}
+
 function renderAll() {
   const app = $("#app");
   document.documentElement.lang = LANG;
@@ -3499,7 +3671,7 @@ function restoreSession() {
   if (restoreSession()) {
     try {
       const p = await api("ping");
-      S.name = p.name; S.canEdit = p.can_edit === true; S.locked = false; activeNow();
+      S.name = p.name; takeRights(p); S.locked = false; activeNow();
       await afterUnlock();
     } catch (e) {
       S.locked = true;

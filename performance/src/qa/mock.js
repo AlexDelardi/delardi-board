@@ -2,7 +2,13 @@
 // sentences of performance/src/api/README.md. Invented figures only (the scenario of db/tests/perf_t1_performance.sql).
 // The arithmetic here is the least the page needs to redraw after a save or a correction; the real figures are the
 // database's (perf_month) and are tested there.
-const PASSCODES = { demo: { name: "Demo Director", perf: true, edit: true }, viewer: { name: "Viewer Zz", perf: true, edit: false }, floor: { name: "Floor Seller", perf: false, edit: false } };
+// demo: sees and edits. boss: sees, edits, has "My performance" and the managers' right. viewer: sees only. viewmy: sees and has
+// "My performance", cannot edit. ann, bee: "My performance" alone, each tied to a person of the split. plain: "My performance"
+// alone and no sales-rep name.
+const PASSCODES = { demo: { name: "Demo Director", perf: true, edit: true }, boss: { name: "Boss Zz", perf: true, edit: true, my: true, managers: true }, viewer: { name: "Viewer Zz", perf: true, edit: false },
+  viewmy: { name: "Viewer My Zz", perf: true, edit: false, my: true }, floor: { name: "Floor Seller", perf: false, edit: false },
+  ann: { name: "Zz Person Ann", my: true, person: "20000000-0000-4000-8000-00000000000a" }, bee: { name: "Zz Person Bee", my: true, person: "20000000-0000-4000-8000-00000000000b" },
+  plain: { name: "Zz Plain", my: true } };
 const delay = {};
 let sessions, calls, failNext, inputs, marks, expired, people;
 // The people who can be given a target (perf_sellers): person, sales-rep name, and the name the tickets carry.
@@ -77,7 +83,7 @@ const fail = (s, m) => { throw new Fail(s, m); };
 function signIn(pass, at) {
   const u = PASSCODES[pass];
   const token = "tok-" + Math.random().toString(16).slice(2).padEnd(28, "0");
-  sessions.set(token, { name: u.name, perf: u.perf, edit: u.edit });
+  sessions.set(token, { name: u.name, perf: !!u.perf, edit: !!u.edit, my: !!u.my, managers: !!u.managers, person: u.person || null });
   return { token, name: u.name, expires_at: new Date((at ? new Date(at).getTime() : Date.now()) + 8 * 3600000).toISOString() };
 }
 function session(token) {
@@ -85,8 +91,33 @@ function session(token) {
   const s = sessions.get(token);
   if (!s) fail(401, "That session is not valid. Enter your passcode again.");
   if (expired) fail(401, "Your session has expired. Enter your passcode again.");
-  if (!s.perf) fail(403, "This account does not have access to Performance.");
   return s;
+}
+// Every action but ping and my needs the right to see Performance; "My performance" alone does not give it.
+function needView(s) { if (!s.perf) fail(403, "This account does not have access to Performance."); }
+// "My performance" (perf_my): one person's own month, picked from the session; `as` only for a holder of the edit right.
+// The current month here is October 2031 (the scenario); the person also "worked" June 2031, a month with no target.
+const MY_THIS = "2031-10";
+function myDoc(s, body) {
+  if (!s.my) fail(403, "This account does not have access to My performance.");
+  const hasAs = body.as !== undefined && body.as !== null && body.as !== "";
+  if (hasAs && !(s.perf && s.edit)) fail(403, "This account cannot look at another person's figures.");
+  if (hasAs && !people.some((p) => p.person_id === body.as)) fail(409, "That person is not on the list of salespeople.");
+  const ym = body.month === undefined || body.month === null || body.month === "" ? MY_THIS : monthIn(body.month);
+  const who = people.find((p) => p.person_id === (hasAs ? body.as : s.person)) || null;
+  const doc = { month: ym + "-01", this_month: MY_THIS + "-01", months: who ? [MY_THIS + "-01", "2031-06-01"] : [MY_THIS + "-01"], name: who ? who.label : s.name, preview: hasAs,
+    estimate: true, month_over: ym < MY_THIS, days_left: ym < MY_THIS ? 0 : ym > MY_THIS ? 30 : 12, state: "no_target" };
+  if (s.perf && s.edit) doc.view_as = people.map((p) => ({ person_id: p.person_id, name: p.label }));
+  const m = monthDoc(ym), r = who && m.incentive ? m.incentive.sellers.find((x) => x.seller === who.seller) : null;
+  if (!r || !(r.plan > 0)) return doc;
+  const fx = m.fx, next = r.commission_applies ? RULES.bands.filter((b) => b.from > r.net / r.plan).sort((a, b) => a.from - b.from)[0] || null : null;
+  return Object.assign(doc, { state: "ok", target_uzs: r.plan, sold_uzs: r.net, to_go_uzs: Math.max(r.plan - r.net, 0), attainment: r.attainment, fx,
+    target_usd: Math.round(r.plan / fx), sold_usd: Math.round(r.net / fx), to_go_usd: Math.round(Math.max(r.plan - r.net, 0) / fx),
+    commission_applies: r.commission_applies,
+    commission: r.commission_applies ? { rate: r.rate, next_at: next ? next.from : null, next_rate: next ? next.rate : null, to_next_uzs: next ? Math.max(Math.ceil(next.from * r.plan - r.net), 0) : null } : null,
+    store: { attainment: m.incentive.store.attainment, guardrail: m.incentive.store.guardrail }, eligible: r.eligible,
+    programmes: r.eligible ? r.programmes.map((p) => ({ key: p.key, label: p.label, label_ru: p.label_ru, count: p.count, paid_count: p.paid_count, max: p.max, pays: p.pays, amount: p.amount })) : [],
+    programmes_total: r.programmes_total, person_cap: RULES.person_cap });
 }
 // The two actions that change something need the edit right, read afresh from the session's person, before anything else.
 function needEdit(s) { if (!s.edit) fail(403, "This account cannot edit Performance."); }
@@ -211,7 +242,12 @@ function handle(body) {
     if (failNext && failNext === action) { failNext = null; return [500, { error: "Something went wrong on the server." }]; }
     if (action === "health") return [200, { ok: true }];
     const s = session(body.token);
-    if (action === "ping") return [200, { ok: true, name: s.name, can_edit: !!s.edit }];
+    if (action === "ping") {
+      if (!s.perf && !s.my) fail(403, "This account does not have access to Performance.");
+      return [200, { ok: true, name: s.name, can_edit: s.perf && s.edit, tabs: { view: s.perf, edit: s.perf && s.edit, my: s.my, managers: s.perf && s.managers } }];
+    }
+    if (action === "my") return [200, myDoc(s, body)];
+    needView(s);
     if (action === "span") return [200, { first: "2030-10-01", last: "2031-10-01" }];
     if (action === "month") return [200, monthDoc(monthIn(body.month))];
     if (action === "year") {
@@ -292,4 +328,6 @@ module.exports = { handle, signIn, reset, delay, get calls() { return calls; }, 
   // a person leaves the list of salespeople (switched off in Access, or their rep entry closed)
   dropPerson(id) { people = people.filter((p) => p.person_id !== id); },
   // the edit right taken away from everyone signed in, while a page is open
-  revokeEdit() { for (const v of sessions.values()) v.edit = false; } };
+  revokeEdit() { for (const v of sessions.values()) v.edit = false; },
+  // "My performance" taken away from everyone signed in, while a page is open
+  revokeMy() { for (const v of sessions.values()) v.my = false; } };

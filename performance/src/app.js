@@ -1,6 +1,6 @@
 /* ===========================================================================
    Delardi Performance — the page shell: language, hand-over to the sign-in, header, month
-   picker and routes. The screens are month.js, incentive.js and inputs.js,
+   picker and routes. The screens are month.js, year.js, brands.js, incentive.js, inputs.js and my.js,
    inlined by build.py ahead of the init marker. The page talks to perf-api only.
    Nothing is kept once the page is locked (the home page's sign-in takes over): the month's document is dropped.
    ========================================================================= */
@@ -8,7 +8,7 @@ const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/perf-api";
 // Seasonal decoration (ui/season.js): a fir sprig on the month, a snowflake pair on the year, the brands and the
 // incentive, nothing on Inputs; on a phone the sprig steps aside for the snowflakes.
 function seasonMark(routeName) {
-  if (routeName === "inputs") return null;
+  if (routeName === "inputs" || routeName === "my") return null;
   return seasonMarkEl(routeName === "month" && !window.matchMedia("(max-width: 599px)").matches ? "sprig" : "flake");
 }
 const SESSION_KEY = "perf_session";       // sessionStorage: gone when the tab closes
@@ -38,13 +38,14 @@ const RU = {
   "Request failed ({n})": "Ошибка запроса ({n})",
   "so'm": "сум",
   "Yes": "Да", "Cancel": "Отмена", "Close": "Закрыть",
-  "Month": "Месяц", "Incentive": "Мотивация", "Inputs": "Вводные",
+  "Month": "Месяц", "Incentive": "Мотивация", "Inputs": "Вводные", "My performance": "Мои результаты",
   "Previous month": "Предыдущий месяц", "Next month": "Следующий месяц", "Previous year": "Предыдущий год", "Next year": "Следующий год",
   "Loading the month…": "Загружаю месяц…",
   "Try again": "Повторить",
 };
 const PL = {
   ticket: { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] },
+  day: { en: ["day", "days"], ru: ["день", "дня", "дней"] },
 };
 function initialCur() {
   try { if (localStorage.getItem(CUR_KEY) === "usd") return "usd"; } catch (e) { /* storage blocked */ }
@@ -90,6 +91,8 @@ function setLang(l) {
 const S = {
   token: null, name: null, expires_at: null,
   canEdit: false,                    // the right to save a month's targets and mark tickets (ping.can_edit); without it those controls are not drawn
+  tabs: { view: false, my: false, managers: false },   // what the person may see (ping.tabs): every screen, "My performance", the Managers tab
+  my: null,                          // my.js: the "My performance" document and what is chosen on it
   locked: true,
   span: null,                        // { first, last }: months that have tickets
   month: null,                       // "YYYY-MM" on screen
@@ -220,12 +223,19 @@ function apiLimit() {
 }
 
 const NO_EDIT = "This account cannot edit Performance.";
+const NO_MY = "This account does not have access to My performance.";
+// What ping says the person may do and see. A service that does not send `tabs` yet: every screen, as before.
+function takeRights(p) {
+  const t = p.tabs || { view: true };
+  S.canEdit = p.can_edit === true;
+  S.tabs = { view: t.view === true, my: t.my === true, managers: t.managers === true };
+}
 // Reads the person's rights again (ping) and redraws; a failed ping changes nothing.
 async function refreshRights() {
   try {
     const p = await api("ping");
     if (S.locked) return;
-    S.canEdit = p.can_edit === true;
+    takeRights(p);
     renderAll();
   } catch (e) { /* the page keeps what it knew */ }
 }
@@ -252,8 +262,8 @@ async function api(action, body) {
   if (!res.ok) {
     // A lost session locks the page and hands over to the home page's sign-in (the filters on screen go with the page).
     if (res.status === 401) lockDown();
-    // The edit right was taken away while the page was open: ask again who we are, so the controls go.
-    if (res.status === 403 && data.error === NO_EDIT) refreshRights();
+    // The edit right (or "My performance") was taken away while the page was open: ask again who we are, so the controls (or the tab) go.
+    if (res.status === 403 && (data.error === NO_EDIT || data.error === NO_MY)) refreshRights();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error || "";            // the server's sentence as sent, before any translation
@@ -333,8 +343,8 @@ async function api(action, body) {
   if (!res.ok) {
     // A lost session locks the page and hands over to the home page's sign-in (the filters on screen go with the page).
     if (res.status === 401) lockDown();
-    // The edit right was taken away while the page was open: ask again who we are, so the controls go.
-    if (res.status === 403 && data.error === NO_EDIT) refreshRights();
+    // The edit right (or "My performance") was taken away while the page was open: ask again who we are, so the controls (or the tab) go.
+    if (res.status === 403 && (data.error === NO_EDIT || data.error === NO_MY)) refreshRights();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error || "";            // the server's sentence as sent, before any translation
@@ -366,19 +376,24 @@ function modal(id, title, body, foot, cls, ask) {
 }
 
 /* ------------------------------------------------------------------ routes
-   #/month (default)  #/year  #/brands  #/incentive  #/inputs */
+   #/month (default)  #/year  #/brands  #/incentive  #/inputs  #/my
+   A person sees only the screens their rights open (S.tabs): with "My performance" alone there is one screen, and
+   every other address falls back to it. The service refuses the rest whatever the page does. */
 const ROUTES = {
+  my: (main) => renderMy(main),                    // my.js
   month: (main) => renderMonth(main),              // month.js
   incentive: (main) => renderIncentive(main),      // incentive.js
   inputs: (main) => renderInputs(main),            // inputs.js
   year: (main) => renderYear(main),                // year.js
   brands: (main) => renderBrands(main),            // brands.js
 };
+const routeOpen = (name) => (name === "my" ? S.tabs.my : S.tabs.view);
 function route() {
   const m = /^#\/([a-z]+)/.exec(location.hash || "");
-  return { name: m && ROUTES[m[1]] ? m[1] : "month" };
+  const name = m && ROUTES[m[1]] && routeOpen(m[1]) ? m[1] : S.tabs.view ? "month" : "my";
+  return { name };
 }
-window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; S.pay = null; renderAll(); } });
+window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; S.pay = null; if (route().name === "my") myOpen(); renderAll(); } });
 
 /* ------------------------------------------------------- unsaved typing
    Typed and not saved (ui/unsaved.js asks before every way out while it is): the month's inputs with a figure changed
@@ -512,17 +527,19 @@ PHONE_MQ.addEventListener("change", () => { if (!S.locked) renderAll(); });
 const chartW = (wide) => (isPhone() ? 340 : wide);
 function renderHeader() {
   const r = route().name, phone = isPhone();
-  const tabs = [["month", "Month"], ["year", "Year"], ["brands", "Brands"], ["incentive", "Incentive"], ["inputs", "Inputs"]]
+  const tabs = [["month", "Month"], ["year", "Year"], ["brands", "Brands"], ["incentive", "Incentive"], ["inputs", "Inputs"], ["my", "My performance"]]
+    .filter(([name]) => routeOpen(name))
     .map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name }));
   // each screen shows the picker for the period it is about
-  const period = [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
+  // ("My performance" has its own month list on the screen: only the months that person worked)
+  const period = r === "my" ? [] : [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
     r === "year" || (r === "brands" && S.brandMode === "year") ? yearPicker() : r === "inputs" ? inMonthPicker() : monthPicker()];
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
     tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label })),
     phone ? null : [el("span", { class: "kit-spacer" }), period]);
   const top = el("div", { class: "top" + (phone ? " phone" : "") },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
-      switches: () => [r === "inputs" ? null : curSwitch()].filter(Boolean),   // the inputs are always in so'm
+      switches: () => [r === "inputs" || r === "my" ? null : curSwitch()].filter(Boolean),   // the inputs are always in so'm; "My performance" shows both
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     nav);
   const bar = phone && period.some(Boolean) ? el("div", { class: "period-bar", id: "period-bar" }, period) : null;
@@ -543,7 +560,10 @@ function monthPending(sec) {
 
 /* -------------------------------------------------------------------- gate */
 async function afterUnlock() {
-  S.span = null;
+  S.span = null; S.my = null;
+  // "My performance" alone: nothing of the other screens is asked for (the service would refuse it)
+  if (!S.tabs.view) { myOpen(); renderAll(); return; }
+  if (route().name === "my") myOpen();
   const sp = await api("span");
   const ym = (d) => String(d || "").slice(0, 7);
   S.span = sp && sp.first ? { first: ym(sp.first), last: ym(sp.last) } : null;
@@ -567,8 +587,8 @@ function lockDown() {
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
-  S.locked = true; S.canEdit = false;
-  monthSeq++;
+  S.locked = true; S.canEdit = false; S.tabs = { view: false, my: false, managers: false };
+  monthSeq++; mySeq++; S.my = null;
   S.doc = null; S.span = null; S.form = null; S.pay = null; S.busy = false; S.err = null;
   S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
   kitMenuClose();
@@ -636,7 +656,7 @@ function restoreSession() {
   if (restoreSession()) {
     try {
       const p = await api("ping");
-      S.name = p.name; S.canEdit = p.can_edit === true; S.locked = false; activeNow();
+      S.name = p.name; takeRights(p); S.locked = false; activeNow();
       await afterUnlock();
     } catch (e) {
       S.locked = true;
