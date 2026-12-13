@@ -96,6 +96,13 @@ async function chooseLang(page, l) {
   await page.waitForFunction((l) => document.documentElement.lang === l, l);
   await closeMenu(page);
 }
+// The kit's confirm: what it says (title, the rows of what changes, the confirming verb), and pressing either button.
+// The confirming button ignores a click for its first 300 ms.
+const confirmInfo = async (page) => { await page.waitForSelector(".kit-confirm"); return page.evaluate(() => { const d = document.querySelector(".kit-confirm"), t = (n) => (n ? n.textContent : "").replace(/\s+/g, " ").trim();
+  return { title: t(d.querySelector(".kit-dlg-title")), ok: t(d.querySelector("[data-kit-ok]")), body: t(d.querySelector(".kit-calm")),
+    rows: [...d.querySelectorAll(".kit-change")].map((r) => t(r.querySelector(".kit-change-lbl")) + ": " + (r.querySelector(".kit-change-was") ? t(r.querySelector(".kit-change-was")) + " → " : "") + t(r.querySelector(".kit-change-new"))) }; }); };
+const confirmOk = async (page) => { await page.waitForSelector(".kit-confirm [data-kit-ok]"); await page.waitForTimeout(350); await page.click(".kit-confirm [data-kit-ok]"); await page.waitForSelector(".kit-confirm", { state: "detached" }); };
+const confirmCancel = async (page) => { await page.waitForSelector(".kit-confirm [data-kit-cancel]"); await page.click(".kit-confirm [data-kit-cancel]"); await page.waitForSelector(".kit-confirm", { state: "detached" }); };
 async function shot(page, name, full) {
   if (!SHOTS) return;
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -351,12 +358,12 @@ async function shot(page, name, full) {
       (await page.$$("#screen-inputs input, #screen-inputs button, #screen-inputs form, #screen-inputs select, #screen-inputs textarea")).length === 0 && !(await page.$("#in-save")));
     const txt = norm(await page.textContent("#screen-inputs"));
     check("viewer: the typed figures are still readable", /200000000|200 000 000/.test(txt) && /first plan/.test(txt) && /Zz Ann/.test(txt) && /Zz Bee/.test(txt) && /16/.test(txt), txt.slice(0, 300));
-    const labelsOf = () => page.$$eval("#in-sellers tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.getAttribute("data-label") || "")));
+    const labelsOf = () => page.$$eval("#in-split tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.getAttribute("data-label") || "")));
     const viewerLabels = await labelsOf();
-    check("viewer: every seller cell carries its column label (narrow screens hide the header)", viewerLabels.length === 2 && viewerLabels.every((r) => r.length >= 8 && r.every((l) => l !== "")), JSON.stringify(viewerLabels));
+    check("viewer: every cell of a person's row carries its column label (narrow screens hide the header)", viewerLabels.length === 2 && viewerLabels.every((r) => r.length === 5 && r.slice(1).every((l) => l !== "")), JSON.stringify(viewerLabels));
     await page.evaluate(() => setLang("ru")); await page.waitForFunction(() => /Вводные за/.test(document.querySelector("#screen-inputs .title").textContent));
     const viewerRu = await labelsOf();
-    check("viewer RU: the labels are in Russian", viewerRu.every((r) => r.every((l) => l !== "")) && viewerRu[0][0] === "Продавец" && viewerRu[0][1] === "План, сум", JSON.stringify(viewerRu[0]));
+    check("viewer RU: the labels are in Russian", viewerRu.every((r) => r.slice(1).every((l) => l !== "")) && viewerRu[0][1] === "Доля" && viewerRu[0][2] === "Личный план, сум" && viewerRu[0][4] === "Участвует в программах", JSON.stringify(viewerRu[0]));
     await page.evaluate(() => setLang("en"));
     check("viewer: no script errors", errors.length === 0, errors.join(" | "));
     check("viewer: nothing was sent that changes anything", callsOf("save_month").length === 0 && callsOf("mark_ticket").length === 0);
@@ -367,9 +374,9 @@ async function shot(page, name, full) {
     check("editor: ping told the page it can edit", await page.evaluate(() => S.canEdit === true));
     check("editor: a Correct control on every ticket", (await page.$$(".tk-correct")).length === 7 && (await page.$$("#tickets thead th")).length === 8);
     await page.click("#tab-inputs"); await page.waitForSelector("#in-save");
-    await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#in-sellers tbody tr");
-    const edLabels = await page.$$eval("#in-sellers tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.getAttribute("data-label") || "")));
-    check("viewer: the labels equal the editable table's, column by column", JSON.stringify(viewerLabels[0]) === JSON.stringify(edLabels[0].slice(0, viewerLabels[0].length)), JSON.stringify([viewerLabels[0], edLabels[0]]));
+    await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#in-split tbody tr");
+    const edLabels = await page.$$eval("#in-split tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.getAttribute("data-label") || "")));
+    check("viewer: the labels equal the editable table's for the target and the two ticks", JSON.stringify(viewerLabels[0].slice(2, 5)) === JSON.stringify(edLabels[0].slice(2, 5)) && edLabels[0][0] === "Person" && edLabels[0][1] === "Share, %", JSON.stringify([viewerLabels[0], edLabels[0]]));
     check("editor: Inputs has its fields and Save", !!(await page.$("#in-plan")) && !!(await page.$("#in-save")) && !!(await page.$("#in-add")));
     await ctx.close();
 
@@ -425,12 +432,12 @@ async function shot(page, name, full) {
     await page.evaluate(() => setLang("en"));
     await page.waitForFunction(() => /Inputs for/.test(document.querySelector("#screen-inputs .title").textContent));
     // a changed figure saved in the default month says it too
-    await page.fill("#in-plan", "230 000 000"); await page.click("#in-save");
+    await page.fill("#in-plan", "230 000 000"); await page.click("#in-save"); await confirmOk(page);   // a changed store target is confirmed
     await page.waitForFunction(() => document.querySelector("#in-saved-note") && document.querySelector("#in-saved-note").textContent.trim() === "✓ Saved." && S.doc.inputs !== undefined);
     await page.waitForTimeout(300);
     check("inputs saved: a changed figure in the default month says Saved., also after the month was read again", (await note()).text === "✓ Saved." && (await page.inputValue("#in-plan")) === "230000000", await note());
     // the same month as the other screens
-    await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#in-sellers tbody tr");
+    await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#in-split tbody tr");
     await page.click("#in-save");
     await page.waitForFunction(() => document.querySelector("#in-saved-note") && document.querySelector("#in-saved-note").textContent.trim() === "✓ Saved.");
     check("inputs saved: the month open on the other screens says it too", (await note()).text === "✓ Saved.");
@@ -438,7 +445,7 @@ async function shot(page, name, full) {
     await page.fill("#in-plan", "210 000 000");
     check("inputs saved: the next edit clears it", (await note()).text === "", await note());
     // after 4 seconds
-    await page.click("#in-save");
+    await page.click("#in-save"); await confirmOk(page);
     await page.waitForFunction(() => document.querySelector("#in-saved-note").textContent.trim() === "✓ Saved.");
     await page.waitForTimeout(3300);
     check("inputs saved: still there before 4 seconds", (await note()).text === "✓ Saved.");
@@ -495,62 +502,291 @@ async function shot(page, name, full) {
     check("inputs: opens on the month after the last month with sales, with its own picker", (await page.textContent("#screen-inputs .title")).trim() === "Inputs for November 2031"
       && (await page.$eval("#in-month-select", (n2) => n2.value)) === "2031-11" && await page.$eval("#in-month-next", (b) => b.disabled) && !(await page.$("#month-select")) && !(await page.$(".kit-cur"))
       && (await val("#in-plan")) === "" && callsOf("month").map((c) => c.month).sort().join() === "2031-10,2031-11");
-    check("inputs: the month ahead already offers the scheme's programmes", (await page.$$("#in-sellers thead th")).length >= 4);
+    check("inputs: the month ahead already lists the scheme's programmes, and has no split yet", (await page.$$("#in-programmes tbody tr")).length === 4 && !(await page.$("#in-split"))
+      && norm(await page.textContent("#in-sum")) === "Nobody has a target this month yet.");
     await page.click("#in-month-prev");
     await page.waitForFunction(() => S.inMonth === "2031-10" && S.inDoc && S.inDoc.doc && document.querySelector("#in-plan") && document.querySelector("#in-plan").value !== "");
     const loads = () => callsOf("month").length, loads0 = loads();
+    const col = (cls, prop) => page.$$eval("#in-split " + cls, (ns, p) => ns.map((n) => String(n[p])), prop || "value");
+    const [A, B, C] = mock.PEOPLE.map((p) => p.person_id);
     check("inputs: the form opens with what is on file", (await val("#in-plan")) === "200000000" && (await val("#in-plan-tickets")) === "5" && (await val("#in-visits")) === "16" && (await val("#in-fx")) === ""
       && (await val("#in-note")) === "first plan" && /Last saved by Demo Director/.test(await page.textContent("#inputs-saved")));
-    check("inputs: a row per seller with plan, commission, programme counts and paid", (await page.$$("#in-sellers tbody tr")).length === 2
-      && (await page.$$eval("#in-sellers .in-seller", (ns) => ns.map((n) => n.value))).join() === "Zz Ann,Zz Bee" && (await page.$$eval("#in-sellers .in-s-comm", (ns) => ns.map((n) => n.checked))).join() === "true,false"
-      && (await page.$$("#in-sellers tbody tr:first-child .in-s-count")).length === 4 && (await page.$eval("#in-sellers tbody tr:first-child .in-s-paid", (n) => n.value)) === "1400000");
+    check("inputs: the store target is one figure, labelled so", norm(await page.textContent('label[for="in-plan"] .lbl')) === "Store target, so'm");
+    check("inputs: a row per person with share, personal target and the two ticks", (await page.$$("#in-split tbody tr")).length === 2
+      && (await col(".in-p-person")).join() === A + "," + B && (await col(".in-p-share")).join() === "75,25" && (await col(".in-p-target")).join("|") === "150 000 000|50 000 000"
+      && (await col(".in-p-comm", "checked")).join() === "true,false" && (await col(".in-p-elig", "checked")).join() === "true,true", JSON.stringify([await col(".in-p-share"), await col(".in-p-target")]));
+    check("inputs: programme counts and Paid are no longer on this screen", (await page.$$("#screen-inputs .in-s-count, #screen-inputs .in-s-paid, #screen-inputs .inc-count")).length === 0 && !/Paid/.test(await page.textContent("#inputs-form")));
+    check("inputs: a person's list offers only people not used in another row", (await page.$$eval("#in-split tbody tr:nth-child(1) .in-p-person option", (os) => os.map((o) => o.textContent))).join("|") === "Choose…|Zz Ann|Zz Cee");
     // a bad figure is marked and nothing is sent
     await page.fill("#in-plan", "abc");
     await page.click("#in-save");
     check("inputs: letters in a figure are marked and nothing is sent", (await page.getAttribute("#in-plan", "aria-invalid")) === "true" && callsOf("save_month").length === 0 && (await page.textContent("#in-err")).trim() === "Check the figures marked.");
-    // a save: grouped digits are read, an override is sent as a number, an empty one is left out
+    // the store target changes: every personal target follows its share at once
     await page.fill("#in-plan", "250 000 000");
+    check("inputs: a new store target recomputes the personal targets from the shares", (await col(".in-p-target")).join("|") === "187 500 000|62 500 000", (await col(".in-p-target")).join("|"));
     await page.fill("#in-fx", "12 500,5");
-    await page.fill('#in-sellers tbody tr:nth-child(2) .in-s-count[data-key="focus"]', "0");
     await page.click("#in-add");
-    check("inputs: Add a seller gives an empty row with the keyboard in it", (await page.$$("#in-sellers tbody tr")).length === 3 && await page.evaluate(() => document.activeElement.classList.contains("in-seller")));
-    await page.keyboard.type("Zz Cee");
-    await page.fill("#in-sellers tbody tr:nth-child(3) .in-s-plan", "30.000.000");
+    check("inputs: Add a person gives an empty row with the keyboard in its list", (await page.$$("#in-split tbody tr")).length === 3 && await page.evaluate(() => document.activeElement.classList.contains("in-p-person"))
+      && (await col(".in-p-share")).join() === "75,25,", (await col(".in-p-share")).join());
+    await page.selectOption("#in-split tbody tr:nth-child(3) .in-p-person", C);
+    await page.fill("#in-split tbody tr:nth-child(3) .in-p-share", "10");
+    check("inputs: over 100% the line says by how much and Save is off, with the reason beside it", norm(await page.textContent("#in-sum")) === "Shares add up to 110%. That is 10% more than the store target."
+      && (await page.$eval("#in-save", (b2) => b2.disabled)) && norm(await page.textContent("#in-save-why")) === "Save is off until the shares add up to exactly 100%.", norm(await page.textContent("#in-sum")));
+    await page.fill("#in-split tbody tr:nth-child(1) .in-p-share", "65");
+    check("inputs: at exactly 100% the line says so and Save is on", norm(await page.textContent("#in-sum")) === "Shares add up to 100%." && !(await page.$eval("#in-save", (b2) => b2.disabled))
+      && (await page.$eval("#in-save-why", (n) => n.hidden)) && (await col(".in-p-target")).join("|") === "162 500 000|62 500 000|25 000 000", (await col(".in-p-target")).join("|"));
     await page.click("#in-save");
+    const cf = await confirmInfo(page);
+    check("inputs: Save asks first, listing what changes", cf.title === "Save the targets for October 2031?" && cf.ok === "Save"
+      && cf.rows.join(" | ") === "Store target: 200 000 000 → 250 000 000 | Target split: Zz Ann: 75% → 65% | Target split: Zz Cee: 10%, 25 000 000 so'm" && callsOf("save_month").length === 0, JSON.stringify(cf));
+    await confirmCancel(page);
+    check("inputs: Cancel on the confirm sends nothing and keeps what was typed", callsOf("save_month").length === 0 && (await val("#in-plan")) === "250 000 000" && (await col(".in-p-share")).join() === "65,25,10");
+    await page.click("#in-save"); await confirmOk(page);
     await page.waitForFunction(() => S.doc.inputs.plan_uzs === 250000000 && !S.busy && document.querySelector("#in-save") && !document.querySelector("#in-save").disabled);
     const c = callsOf("save_month").pop();
-    check("inputs: the whole month is sent", c.month === "2031-10" && c.inputs.plan_uzs === 250000000 && c.inputs.plan_tickets === 5 && c.inputs.fx === 12500.5 && c.inputs.note === "first plan"
-      && c.inputs.sellers.length === 3 && JSON.stringify(c.inputs.sellers[1]) === '{"seller":"Zz Bee","plan_uzs":50000000,"commission":false,"programme_counts":{"focus":0},"paid_uzs":null}'
-      && c.inputs.sellers[2].plan_uzs === 30000000, JSON.stringify(c.inputs));
+    check("inputs: the whole month is sent, the split as person, share and the two ticks", c.month === "2031-10" && c.inputs.plan_uzs === 250000000 && c.inputs.plan_tickets === 5 && c.inputs.fx === 12500.5 && c.inputs.note === "first plan"
+      && JSON.stringify(c.inputs.sellers) === JSON.stringify([{ person_id: A, share_pct: 65, commission: true, eligible: true }, { person_id: B, share_pct: 25, commission: false, eligible: true }, { person_id: C, share_pct: 10, commission: true, eligible: true }]), JSON.stringify(c.inputs));
     check("inputs: saved, and the form is rebuilt from the answer", (await val("#in-plan")) === "250000000" && (await val("#in-fx")) === "12500.5"
-      && (await page.$eval('#in-sellers tbody tr:nth-child(2) .in-s-count[data-key="focus"]', (n) => n.value)) === "0" && loads() === loads0);
+      && (await col(".in-p-target")).join("|") === "162 500 000|62 500 000|25 000 000" && loads() === loads0);
+    check("inputs: the plan save kept what was paid", mock.inputs["2031-10"].sellers[0].paid_uzs === 1400000);
     // the other screens follow without another request
     await page.click("#tab-month");
     await page.waitForSelector("#hl-plan");
     check("inputs: the month screen shows the new plan", norm(await page.textContent("#hl-plan")).includes("plan 250 000 000 so'm") && loads() === loads0);
-    await page.click("#tab-incentive");
-    await page.waitForSelector("#inc-sellers");
-    check("inputs: the typed count is marked on the incentive screen", /0 \(typed in\)/.test(norm(await page.textContent('.inc-prog[data-seller="Zz Bee"] tr[data-key="focus"]'))));
-    // a refusal from the server stays on the form with what was typed
+    // a refusal from the server stays on the form with what was typed (no target changed: no confirm)
     await page.click("#tab-inputs");
     await page.waitForSelector("#in-plan-large");
     await page.fill("#in-plan-large", "9");
     await page.click("#in-save");
     await page.waitForFunction(() => !document.querySelector("#in-err").hidden && !document.querySelector("#in-save").disabled);
     check("inputs: a refusal is shown and the typed value is kept", (await page.textContent("#in-err")).trim() === "Planned large tickets cannot be more than planned tickets." && (await val("#in-plan-large")) === "9");
-    // typed values survive a language switch; removing a seller
+    // typed values survive a language switch; removing a person
     await chooseLang(page, "ru");
     await page.waitForFunction(() => /Вводные за/.test(document.querySelector("#screen-inputs .title").textContent));
-    check("inputs RU: what was typed is still there, labels in Russian", (await val("#in-plan-large")) === "9" && /План, сум/.test(await page.textContent("#screen-inputs")) && /Фокус на часы/.test(await page.textContent("#in-sellers thead")));
+    check("inputs RU: what was typed is still there, labels in Russian", (await val("#in-plan-large")) === "9" && /План магазина, сум/.test(await page.textContent("#screen-inputs")) && /Фокус на часы/.test(await page.textContent("#in-programmes"))
+      && /Распределение плана/.test(await page.textContent("#screen-inputs")) && norm(await page.textContent("#in-sum")) === "Доли в сумме дают 100%.");
     await page.fill("#in-plan-large", "1");
-    await page.click("#in-sellers tbody tr:nth-child(3) .in-s-remove");
+    await page.click("#in-split tbody tr:nth-child(3) .in-p-remove");
+    check("inputs: Remove takes the row at once, with no question; under 100% Save is off", (await page.$$("#in-split tbody tr")).length === 2 && !(await page.$(".kit-confirm"))
+      && norm(await page.textContent("#in-sum")) === "Доли в сумме дают 90%. 10% плана магазина никому не назначено." && (await page.$eval("#in-save", (b2) => b2.disabled)), norm(await page.textContent("#in-sum")));
+    await page.fill("#in-split tbody tr:nth-child(1) .in-p-share", "75");
     await page.click("#in-save");
+    const cfRu = await confirmInfo(page);
+    check("inputs RU: the confirm is in Russian and names the person who leaves", cfRu.title === "Сохранить планы за Октябрь 2031?" && cfRu.ok === "Сохранить"
+      && cfRu.rows.join(" | ") === "Распределение: Zz Ann: 65% → 75% | Распределение: Zz Cee: 10% → убран из распределения", JSON.stringify(cfRu));
+    await confirmOk(page);
     await page.waitForFunction(() => S.doc.inputs.sellers.length === 2 && !S.busy);
-    check("inputs: a removed seller is not sent", callsOf("save_month").pop().inputs.sellers.map((s) => s.seller).join() === "Zz Ann,Zz Bee");
+    check("inputs: a removed person is not sent", callsOf("save_month").pop().inputs.sellers.map((x) => x.person_id).join() === A + "," + B);
     check("inputs 1024: no sideways scroll", await noHScroll(page));
     await shot(page, "p03-inputs-ru", true);
     check("inputs: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
+  });
+
+  // ---- the target split (wave 4.1): shares of the store target by person, the programmes under it
+  await run("target split", async () => {
+    let { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/inputs" });
+    const [A, B, C] = mock.PEOPLE.map((p) => p.person_id);
+    const col = (cls, prop) => page.$$eval("#in-split " + cls, (ns, p) => ns.map((n) => String(n[p])), prop || "value");
+    const sum = async () => norm(await page.textContent("#in-sum"));
+    const saveOff = () => page.$eval("#in-save", (b) => b.disabled);
+    const row = (k) => "#in-split tbody tr:nth-child(" + k + ") ";
+    await page.waitForSelector("#in-plan");
+    // a month with nothing typed: equal shares while no share was typed by hand
+    check("split: a month with no split says so, and Save is on", (await sum()) === "Nobody has a target this month yet." && !(await saveOff()) && !!(await page.$("#in-add")) && !!(await page.$("#in-copy")));
+    await page.fill("#in-plan", "100 000 001");
+    await page.click("#in-add");
+    check("split: the first person starts with the whole store target", (await col(".in-p-share")).join() === "100" && (await col(".in-p-target")).join() === "100 000 001");
+    await page.selectOption(row(1) + ".in-p-person", A);
+    await page.click("#in-add");
+    check("split: a second person: shares are spread equally", (await col(".in-p-share")).join() === "50,50" && (await col(".in-p-target")).join("|") === "50 000 001|50 000 000", (await col(".in-p-target")).join("|"));
+    await page.selectOption(row(2) + ".in-p-person", B);
+    await page.click("#in-add");
+    check("split: a third: two decimals, the last row takes the remainder, shares and targets still add up", (await col(".in-p-share")).join() === "33.33,33.33,33.34"
+      && (await col(".in-p-target")).join("|") === "33 330 000|33 330 000|33 340 001" && (await sum()) === "Shares add up to 100%.", (await col(".in-p-target")).join("|"));
+    check("split: with everyone in the split, Add a person is off and says why", (await page.$eval("#in-add", (b) => b.disabled)) === false || norm(await page.textContent("#in-full")) === "Everyone on the list is already in the split.");
+    await page.selectOption(row(3) + ".in-p-person", C);
+    check("split: everyone is in: Add a person is off, with the reason", (await page.$eval("#in-add", (b) => b.disabled)) && norm(await page.textContent("#in-full")) === "Everyone on the list is already in the split.");
+    await page.click(row(3) + ".in-p-remove");
+    // typing either box fills the other
+    await page.fill("#in-plan", "1 000 000 000");
+    await page.fill(row(1) + ".in-p-share", "62,5");
+    check("split: a typed share fills the personal target from the store target", (await col(".in-p-target")).join("|") === "625 000 000|333 300 000" && (await col(".in-p-share")).join("|") === "62,5|33.33", (await col(".in-p-target")).join("|"));
+    check("split: under 100% the line says how much is not given to anyone, and Save is off", (await sum()) === "Shares add up to 95.83%. 4.17% of the store target is not given to anyone." && (await saveOff())
+      && norm(await page.textContent("#in-save-why")) === "Save is off until the shares add up to exactly 100%.", await sum());
+    await page.fill(row(2) + ".in-p-target", "250 000 000");
+    check("split: a typed personal target fills the share", (await col(".in-p-share")).join("|") === "62,5|25" && (await page.$eval(row(2) + ".in-p-target", (n) => n.value)) === "250 000 000"
+      && (await sum()) === "Shares add up to 87.5%. 12.5% of the store target is not given to anyone.", JSON.stringify([await col(".in-p-share"), await sum()]));
+    await page.fill(row(2) + ".in-p-target", "333 333 333");
+    check("split: the share from a typed target is kept to two decimals", (await col(".in-p-share"))[1] === "33.33" && (await page.$eval(row(2) + ".in-p-target", (n) => n.value)) === "333 333 333");
+    await page.press(row(2) + ".in-p-target", "Tab");
+    check("split: leaving the box shows the target that share gives", (await page.$eval(row(2) + ".in-p-target", (n) => n.value)) === "333 300 000");
+    // once a share was typed, a new row starts empty
+    await page.click("#in-add");
+    check("split: after a share was typed by hand, a new row starts empty and the others stay", (await col(".in-p-share")).join("|") === "62,5|33.33|" && (await col(".in-p-target"))[2] === "");
+    // refused until exactly 100%: in the page, and by the server
+    await page.evaluate(() => { saveInputs(); });
+    check("split: a save under 100% is refused in the page, nothing is sent", norm(await page.textContent("#in-err")) === "Shares must add up to 100%." && callsOf("save_month").length === 0 && !(await page.$(".kit-confirm")), norm(await page.textContent("#in-err")));
+    const srv = await page.evaluate(async (a) => { try { await api("save_month", { month: "2031-11", inputs: { plan_uzs: 100, sellers: [{ person_id: a, share_pct: 80 }] } }); return "saved"; } catch (e) { return e.status + " " + e.message; } }, A);
+    check("split: the server refuses a split under 100% too", srv === "409 Shares must add up to 100%." && !mock.inputs["2031-11"], srv);
+    await page.fill(row(2) + ".in-p-share", "37.5");
+    await page.evaluate(() => { saveInputs(); });
+    const cfe = await confirmInfo(page);
+    check("split: at 100% an added row left untouched is not part of the split: Save asks, listing the two people", (await sum()) === "Shares add up to 100%."
+      && cfe.rows.join(" | ") === "Store target: — → 1 000 000 000 | Target split: Zz Ann: 62.5%, 625 000 000 so'm | Target split: Zz Bee: 37.5%, 375 000 000 so'm" && (await page.$$("#in-split tbody tr")).length === 2, JSON.stringify(cfe.rows));
+    await confirmCancel(page);
+    check("split: nothing was sent", callsOf("save_month").length === 1 && !mock.inputs["2031-11"]);
+    await ctx.close();
+
+    // a share without a person, and a split without a store target
+    ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/inputs" }));
+    await page.waitForSelector("#in-plan");
+    await page.click("#in-add");
+    await page.evaluate(() => { saveInputs(); });
+    check("split: a row with a share and no person: the person is asked for", norm(await page.textContent("#in-err")) === "Choose a person in every row." && (await page.getAttribute(row(1) + ".in-p-person", "aria-invalid")) === "true" && callsOf("save_month").length === 0);
+    await page.selectOption(row(1) + ".in-p-person", A);
+    await page.evaluate(() => { saveInputs(); });
+    check("split: a split without a store target is refused", norm(await page.textContent("#in-err")) === "Set the store target before splitting it between people." && callsOf("save_month").length === 0);
+    // the unsaved-typing guard covers the split's fields
+    const unloadPrevented = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+    await page.evaluate(() => setInMonth("2031-10")); await confirmOk(page); await page.waitForSelector("#in-split tbody tr");
+    check("split: a month just opened is not dirty", (await unloadPrevented()) === false);
+    await page.click(row(2) + ".in-p-elig");
+    check("split: a tick changed is unsaved typing", (await unloadPrevented()) === true);
+    await page.click(row(2) + ".in-p-elig");
+    check("split: ticked back: not dirty", (await unloadPrevented()) === false);
+    await page.fill(row(1) + ".in-p-share", "70");
+    check("split: a share changed is unsaved typing", (await unloadPrevented()) === true);
+    await page.fill(row(1) + ".in-p-share", "75");
+    // the preview: sales needed and commission at 80 / 100 / 120% of the personal target, and the scheme's cost at plan
+    const pv = () => cells(page, '.in-preview[data-person="Zz Ann"] tbody tr');
+    check("preview: sales needed and commission at 80, 100 and 120% for a person with commission", JSON.stringify(await pv()) === JSON.stringify([["80%", "120 000 000", "0"], ["100%", "150 000 000", "600 000"], ["120%", "180 000 000", "1 260 000"]]), JSON.stringify(await pv()));
+    check("preview: no table for a person without commission", (await page.$$(".in-preview")).length === 1);
+    const cost = async () => norm(await page.textContent("#in-cost"));
+    check("preview: the scheme's cost at plan: commission, the programmes ceiling, and the total as a share of the store target",
+      (await cost()) === "Commission at plan600 000Programmes, at most2 200 0002 eligible × 1 100 000Total, at most2 800 0001.40% of the store target", await cost());
+    await page.click(row(2) + ".in-p-elig");
+    check("preview: a person not eligible leaves the programmes ceiling at once", /Programmes, at most1 100 0001 eligible/.test(await cost()) && /Total, at most1 700 0000\.85%/.test(await cost()), await cost());
+    await page.click(row(2) + ".in-p-comm");
+    check("preview: commission ticked for the second person adds their table", (await page.$$(".in-preview")).length === 2 && /Commission at plan800 000/.test(await cost()), await cost());
+    await page.click("#in-save");
+    const cf = await confirmInfo(page);
+    check("split: the confirm names each tick that changes, with the person", cf.rows.join(" | ") === "Commission applies: Zz Bee: no → yes | Eligible for programmes: Zz Bee: yes → no", JSON.stringify(cf.rows));
+    await confirmOk(page);
+    await page.waitForFunction(() => S.inDoc && S.inDoc.doc && S.inDoc.doc.inputs.sellers[1] && S.inDoc.doc.inputs.sellers[1].eligible === false && document.querySelector("#in-save") && !document.querySelector("#in-save").disabled);
+    check("split: the ticks are sent and come back", JSON.stringify(callsOf("save_month").pop().inputs.sellers[1]) === JSON.stringify({ person_id: B, share_pct: 25, commission: true, eligible: false })
+      && (await col(".in-p-elig", "checked")).join() === "true,false");
+    check("split: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // "Copy last month": people, shares and both ticks; a person no longer on the list is left out with a note; nothing saved
+    ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs" }));
+    await page.waitForSelector("#in-copy");
+    mock.inputs["2031-10"].sellers[1].eligible = false;
+    await page.evaluate(() => { S.inDoc = null; S.form = null; renderAll(); });          // the month is read again, with last month as it now is
+    await page.waitForFunction(() => S.inDoc && S.inDoc.doc && document.querySelector("#in-copy"));
+    await page.fill("#in-plan", "400 000 000");
+    await page.click("#in-copy");
+    check("copy: people, shares and both ticks come from last month", (await col(".in-p-person")).join() === A + "," + B && (await col(".in-p-share")).join() === "75,25" && (await col(".in-p-target")).join("|") === "300 000 000|100 000 000"
+      && (await col(".in-p-comm", "checked")).join() === "true,false" && (await col(".in-p-elig", "checked")).join() === "true,false" && !(await page.$("#in-skipped")), JSON.stringify([await col(".in-p-share"), await col(".in-p-elig", "checked")]));
+    check("copy: nothing is saved until Save, and no question is asked", callsOf("save_month").length === 0 && !(await page.$(".kit-confirm")) && !mock.inputs["2031-11"]);
+    await page.click("#in-save");
+    const cfc = await confirmInfo(page);
+    check("copy: Save then lists the new people", cfc.rows.join(" | ") === "Store target: — → 400 000 000 | Target split: Zz Ann: 75%, 300 000 000 so'm | Target split: Zz Bee: 25%, 100 000 000 so'm | Commission applies: Zz Bee: yes → no | Eligible for programmes: Zz Bee: yes → no", JSON.stringify(cfc.rows));
+    await confirmOk(page);
+    await page.waitForFunction(() => S.inDoc && S.inDoc.doc && S.inDoc.doc.inputs.sellers.length === 2 && document.querySelector("#in-save") && !document.querySelector("#in-save").disabled);
+    check("copy: saved as typed", mock.inputs["2031-11"].sellers.map((x) => x.seller + ":" + x.plan_uzs + ":" + x.eligible).join() === "Zz Ann:300000000:true,Zz Bee:100000000:false");
+    await ctx.close();
+    ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/inputs" }));
+    await page.waitForSelector("#in-copy");
+    mock.dropPerson(B);
+    await page.evaluate(() => { S.inDoc = null; S.form = null; renderAll(); });
+    await page.waitForFunction(() => S.inDoc && S.inDoc.doc && document.querySelector("#in-copy"));
+    await page.click("#in-copy");
+    check("copy: a person no longer on the list is left out, with one line saying so", (await col(".in-p-person")).join() === A && norm(await page.textContent("#in-skipped")) === "Left out, not on the list of salespeople: Zz Bee."
+      && (await sum()) === "Shares add up to 75%. 25% of the store target is not given to anyone." && (await saveOff()), norm(await page.textContent("#screen-inputs")).slice(0, 300));
+    await chooseLang(page, "ru");
+    await page.waitForFunction(() => /Вводные за/.test(document.querySelector("#screen-inputs .title").textContent));
+    check("copy RU: the note, the line and the reason by Save are in Russian", norm(await page.textContent("#in-skipped")) === "Не перенесены, нет в списке продавцов: Zz Bee."
+      && (await sum()) === "Доли в сумме дают 75%. 25% плана магазина никому не назначено." && norm(await page.textContent("#in-save-why")) === "Сохранить нельзя, пока доли не дадут ровно 100%."
+      && (await page.$eval("#in-add", (b) => b.textContent)) === "Добавить сотрудника" && (await page.$eval("#in-copy", (b) => b.textContent)) === "Скопировать прошлый месяц", norm(await page.textContent("#in-save-why")));
+    await ctx.close();
+
+    // the programmes of the scheme in force, read-only, under the split
+    ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { hash: "#/inputs" }));
+    await page.waitForSelector("#in-programmes");
+    check("programmes: the line on caps stands above the list", norm(await page.textContent("#in-caps")) === "Every cap is per person. If two people each sell two watches, both are paid for two."
+      && await page.evaluate(() => !!(document.querySelector("#in-caps").compareDocumentPosition(document.querySelector("#in-programmes")) & Node.DOCUMENT_POSITION_FOLLOWING)));
+    const progs = await cells(page, "#in-programmes tbody tr");
+    check("programmes: one row each with what it pays, its cap and its condition in plain words", JSON.stringify(progs) === JSON.stringify([
+      ["Two-piece ticket", "270 000", "2", "Two or more items on one receipt"], ["Watch focus", "640 000", "3", "Any watch, except Zz Skip"],
+      ["Client recaptured", "430 000", "2", "A client with no purchase for more than 250 days who buys again"], ["New client", "220 000", "2", "First purchase of a new client"]]), JSON.stringify(progs));
+    check("programmes: the other kinds of condition read plainly too", (await page.evaluate(() => [progCondition({ rule: { kind: "brand", brands: ["Zz One", "Zz Two"] } }), progCondition({ rule: { kind: "category", category: "jewellery" } }),
+      progCondition({ rule: { kind: "category", category: "zzbags", exclude_brands: ["Zz One"] } }), progCondition({})].join(" | "))) === "Each piece of Zz One, Zz Two | Any piece of jewellery | Any piece in the category zzbags, except Zz One | —");
+    check("programmes: the most one person can earn stands at the foot", norm(await page.textContent("#in-person-cap")) === "Most one person can earn on programmes in a month: 1 100 000 so'm.");
+    check("programmes: the commission bands and the store guardrail are beside it", JSON.stringify(await cells(page, "#in-bands tbody tr")) === JSON.stringify([["below 85%", "0.00%"], ["from 85%", "0.40%"], ["from 105%", "0.70%"], ["from 125%", "1.20%"]])
+      && JSON.stringify(await cells(page, "#in-guard tbody tr")) === JSON.stringify([["from 0%", "×0.83"], ["from 82%", "×0.91"], ["from 92%", "×0.96"], ["from 102%", "×1.00"]]), JSON.stringify([await cells(page, "#in-bands tbody tr"), await cells(page, "#in-guard tbody tr")]));
+    check("programmes: nothing in the block can be typed or pressed", (await page.$$("#in-programmes input, #in-programmes button, #in-bands input, #in-guard input, .in-two button")).length === 0);
+    check("programmes: the scheme is named", /^Scheme: Zz scheme, in force from October 2031\.$/.test(norm(await page.textContent("#in-scheme"))), norm(await page.textContent("#in-scheme")));
+    await chooseLang(page, "ru");
+    await page.waitForFunction(() => /Вводные за/.test(document.querySelector("#screen-inputs .title").textContent));
+    const ruTxt = norm(await page.textContent("#inputs-form"));
+    check("programmes RU: the block is in Russian", norm(await page.textContent("#in-caps")) === "Каждый лимит считается на одного человека. Если двое продали по двое часов, каждому платят за двое."
+      && /Программы мотивации/.test(ruTxt) && /Любые часы, кроме Zz Skip/.test(ruTxt) && /Два и более изделия в одном чеке/.test(ruTxt) && /Первая покупка нового клиента/.test(ruTxt)
+      && /Клиент без покупок более 250 дней, который покупает снова/.test(ruTxt) && /Максимум по программам на одного человека в месяц: 1 100 000 сум\./.test(ruTxt) && /Ставки комиссии/.test(ruTxt) && /Коэффициент магазина/.test(ruTxt)
+      && /от 85%/.test(ruTxt) && /0,40%/.test(ruTxt), ruTxt.slice(-600));
+    await chooseLang(page, "en");
+    // a month before any scheme: one line
+    mock.seedLegacy("2031-09");
+    await page.evaluate(() => setInMonth("2031-09")); await page.waitForSelector("#in-noscheme");
+    check("programmes: a month with no scheme in force says so in one line", norm(await page.textContent("#in-noscheme")) === "No incentive scheme is on file for this month." && !(await page.$("#in-programmes")) && !(await page.$("#in-caps")));
+    // that month was saved with typed targets: shown as they are, with the share they amount to
+    check("old month: typed targets are shown as text with the share worked out, and a line saying so", JSON.stringify(await cells(page, "#in-split tbody tr")) === JSON.stringify([["Zz Ann", "60%", "60 000 000", "Yes", "Yes"], ["Zz Old Hand", "40%", "40 000 000", "No", "Yes"]])
+      && norm(await page.textContent("#in-legacy")) === "This month was saved with typed targets. The shares shown are worked out from them." && (await page.$$("#in-split input, #in-split select")).length === 0
+      && !!(await page.$("#in-convert")) && !(await saveOff()), JSON.stringify(await cells(page, "#in-split tbody tr")));
+    await page.fill("#in-visits", "9");
+    await page.click("#in-save");
+    await page.waitForFunction(() => S.inDoc && S.inDoc.doc && S.inDoc.doc.inputs.visits === 9 && document.querySelector("#in-save") && !document.querySelector("#in-save").disabled);
+    const cOld = callsOf("save_month").pop();
+    check("old month: correcting the visits sends no split, asks nothing, and the typed targets stay", !("sellers" in cOld.inputs) && cOld.inputs.visits === 9
+      && mock.inputs["2031-09"].sellers.map((x) => x.seller + ":" + x.plan_uzs + ":" + x.share_pct).join() === "Zz Ann:60000000:null,Zz Old Hand:40000000:null", JSON.stringify(cOld.inputs));
+    await page.click("#in-convert");
+    check("old month: Change the split makes rows of the people still on the list and names the others", (await col(".in-p-person")).join() === A && (await col(".in-p-share")).join() === "60"
+      && norm(await page.textContent("#in-skipped")) === "Left out, not on the list of salespeople: Zz Old Hand." && (await saveOff()) && callsOf("save_month").length === 1);
+    check("programmes: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // without the edit right: the same information as text
+    ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "viewer", hash: "#/inputs" }));
+    await page.waitForSelector("#inputs-saved");
+    await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#in-split tbody tr");
+    check("read-only: the split as text, with its sum line", JSON.stringify(await cells(page, "#in-split tbody tr")) === JSON.stringify([["Zz Ann", "75%", "150 000 000", "Yes", "Yes"], ["Zz Bee", "25%", "50 000 000", "No", "Yes"]])
+      && (await sum()) === "Shares add up to 100%.", JSON.stringify(await cells(page, "#in-split tbody tr")));
+    check("read-only: the preview, the programmes, the bands and the guardrail are there too", (await page.$$('.in-preview[data-person="Zz Ann"] tbody tr')).length === 3 && (await page.$$("#in-programmes tbody tr")).length === 4
+      && !!(await page.$("#in-caps")) && !!(await page.$("#in-person-cap")) && (await page.$$("#in-bands tbody tr")).length === 4 && (await page.$$("#in-guard tbody tr")).length === 4);
+    check("read-only: nothing to type, press or choose", (await page.$$("#screen-inputs input, #screen-inputs button, #screen-inputs select, #screen-inputs form")).length === 0);
+    check("read-only: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // every width: nothing scrolls sideways, in both languages, with a row being edited; controls are 44 px targets
+    for (const w of [360, 390, 768, 1024, 1280]) {
+      ({ ctx, page, errors } = await setup(browser, { width: w, height: 800 }, { hash: "#/inputs" }));
+      await page.waitForSelector("#in-plan");
+      await page.evaluate(() => setInMonth("2031-10")); await page.waitForSelector("#in-split tbody tr");
+      await page.click("#in-add");
+      const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && [...document.querySelectorAll(".table-wrap")].every((x) => x.scrollWidth <= x.clientWidth + 1));
+      const en = await fits();
+      const tall = await page.evaluate(() => [...document.querySelectorAll("#in-split select, #in-split input[type=text], #in-split .in-tickbox, #in-split .btn, #in-add, #in-copy, #in-save")].every((n) => n.getBoundingClientRect().height >= 44));
+      const seen = await page.evaluate(() => [...document.querySelectorAll("#in-split .in-p-target, #in-split .in-p-share, #in-split .in-p-person")].every((n) => { const r = n.getBoundingClientRect(); return r.width >= 60 && r.left >= 0 && r.right <= window.innerWidth; }));
+      await page.evaluate(() => setLang("ru"));
+      await page.waitForFunction(() => /Вводные за/.test(document.querySelector("#screen-inputs .title").textContent));
+      check("split " + w + ": nothing scrolls sideways in English or Russian", en && (await fits()));
+      check("split " + w + ": every control of the split is a 44 px target and is on screen", tall && seen);
+      await shot(page, "w4-inputs-ru-" + w, true);
+      await page.evaluate(() => setLang("en"));
+      await shot(page, "w4-inputs-en-" + w, true);
+      await ctx.close();
+    }
   });
 
   await run("russian, portrait, lock", async () => {
@@ -940,13 +1176,13 @@ async function shot(page, name, full) {
     await page.waitForFunction(() => S.inMonth === "2031-10" && document.querySelector("#in-plan").value !== "");
     await page.fill("#in-plan", "210 000 000");
     mock.failNext = "save_month";
-    await page.click("#in-save");
+    await page.click("#in-save"); await confirmOk(page);          // the store target changed: Save is confirmed first
     await page.waitForFunction(() => !document.querySelector("#in-err").hidden && !document.querySelector("#in-save").disabled);
     check("unsaved: after a failed save it is still dirty", (await unloadPrevented()) === true);
     await tap("#tab-month");
     check("unsaved: after a failed save a tab still asks", kitQ(await q()));
     await no();
-    await page.click("#in-save");
+    await page.click("#in-save"); await confirmOk(page);
     await page.waitForFunction(() => S.doc.inputs.plan_uzs === 210000000 && document.querySelector("#in-save") && !document.querySelector("#in-save").disabled);
     check("unsaved: after a save nothing is dirty", (await unloadPrevented()) === false);
     await tap("#tab-month"); await page.waitForTimeout(150);
@@ -997,10 +1233,10 @@ async function shot(page, name, full) {
     const saves0 = callsOf("save_month").length;
     await page.click("#tab-inputs"); await page.waitForSelector("#in-plan");
     await page.waitForFunction(() => S.inMonth === "2031-10" && document.querySelector("#in-plan").value !== "");
-    const sellers = () => page.evaluate(() => document.querySelectorAll("#in-sellers .in-s-remove").length);
+    const sellers = () => page.evaluate(() => document.querySelectorAll("#in-split .in-p-remove").length);
     const n0 = await sellers();
-    await page.click("#in-sellers .in-s-remove");
-    await page.waitForFunction((n) => document.querySelectorAll("#in-sellers .in-s-remove").length === n - 1, n0);
+    await page.click("#in-split .in-p-remove");
+    await page.waitForFunction((n) => document.querySelectorAll("#in-split .in-p-remove").length === n - 1, n0);
     check("unsaved: Remove a seller (a click alone) makes the inputs dirty", n0 > 0 && (await unloadPrevented()) === true, String(n0));
     // the guard step is added a moment after the click (a timer); wait for it, as a person would be slower than that
     await page.waitForFunction(() => !!(history.state && history.state.kitUnsavedGuard));

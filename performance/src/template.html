@@ -133,12 +133,33 @@ main { padding: 24px 24px 96px; }
 /* inputs */
 .in-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.field input, .field select, .in-sellers input[type=text] { min-height: var(--tap); width: 100%; min-width: 0; }
-.in-sellers input.in-s-count { width: 64px; }
-.in-sellers input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--navy); }
-.in-sellers td { vertical-align: middle; }
-.in-sellers .in-seller { min-width: 140px; }
-.in-sellers .in-s-plan, .in-sellers .in-s-paid { min-width: 130px; }
+.field input, .field select, .in-split input[type=text], .in-split select { min-height: var(--tap); width: 100%; min-width: 0; }
+/* the target split: a row per person; on an iPad and a phone each row is a block with every field under its own label */
+.in-split td { vertical-align: middle; }
+.in-split .c-person { min-width: 180px; }
+.in-split .c-share { width: 120px; }
+.in-split .c-target { width: 210px; }
+.in-split input.in-p-share, .in-split input.in-p-target { text-align: right; font-variant-numeric: tabular-nums; }
+.in-tickbox { display: inline-flex; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); cursor: pointer; }
+.in-tickbox input { width: 22px; height: 22px; accent-color: var(--navy); cursor: pointer; }
+.tbl.in-cards thead th, .tbl.in-preview thead th, .tbl.in-rules thead th, .tbl.in-rules td { white-space: normal; }
+.in-sum { margin: 12px 0; color: var(--navy); }
+.in-sum.off { color: var(--ink); font-weight: 700; }
+.in-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; }
+.in-sub { margin: 24px 0 8px; color: var(--slate); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.in-preview, .in-rules { max-width: 640px; }
+.in-preview caption { caption-side: top; text-align: left; padding: 8px 0 6px; color: var(--navy); font-weight: 700; }
+.in-cost { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 900px; }
+.in-caps { margin: 8px 0 12px; padding: 12px 16px; background: var(--card); border-left: 3px solid var(--navy); color: var(--navy); }
+.in-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; align-items: start; }
+#in-save-why { color: var(--ink); }
+/* incentive: counts and "Paid" typed per person */
+.inc-prog input.inc-count { width: 72px; min-height: var(--tap); text-align: right; }
+.inc-pay { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 12px 0 4px; }
+.inc-pay .field { flex: 0 1 220px; }
+.inc-pay .field input { text-align: right; }
+.inc-off td, .inc-off tbody th { color: var(--slate); }
+.inc-note { margin: 8px 0; }
 input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(--alert); }
 .form-err { color: var(--alert); margin: 8px 0; }
 .in-save-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -151,7 +172,15 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
   .facts, .in-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hl-big { font-size: 26px; }
   /* six figure columns and long Russian headers: let the headers wrap and tighten the cells, so nothing scrolls sideways */
-  .tbl.kpi th.r, .tbl.trend th.r, .tbl.inc th.r, .in-sellers th { white-space: normal; }
+  .tbl.kpi th.r, .tbl.trend th.r, .tbl.inc th.r { white-space: normal; }
+  .in-two { grid-template-columns: minmax(0, 1fr); }
+  /* the programmes: one block per programme, each figure beside its name */
+  #in-programmes, #in-programmes tbody, #in-programmes tr { display: block; }
+  #in-programmes thead { display: none; }
+  #in-programmes tr { height: auto; padding: 10px 0; border-bottom: 1px solid var(--mist); }
+  #in-programmes tbody th { display: block; border: 0; padding: 4px 6px; font-weight: 700; text-align: left; }
+  #in-programmes td { display: flex; justify-content: space-between; gap: 16px; border: 0; padding: 4px 6px; text-align: right; }
+  #in-programmes td::before { content: attr(data-label); color: var(--slate); font-weight: 400; text-align: left; flex: 0 0 auto; }
   .tbl.kpi th, .tbl.kpi td, .tbl.trend th, .tbl.trend td, .tbl.inc th, .tbl.inc td, .tbl.tickets th, .tbl.tickets td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
   .tbl.tickets th, .tbl.tickets td { padding-left: 4px; padding-right: 4px; }
   .tbl.tickets .btn { padding: 0 8px; }
@@ -171,17 +200,18 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 }
 /* an iPad in either position: the seller rows and the ten-column incentive table do not fit as plain rows */
 @media (max-width: 1100px) {
-  /* sellers: one block per seller, each field under its own label, instead of a nine-column row */
-  .in-sellers, .in-sellers tbody { display: block; }
-  .in-sellers thead { display: none; }
-  .in-sellers tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; height: auto; padding: 12px 0; border-bottom: 1px solid var(--mist); align-items: end; }
-  .in-sellers tbody tr:hover { background: none; }
-  .in-sellers td { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; min-width: 0; }
-  .in-sellers td::before { content: attr(data-label); font-size: 12px; color: var(--slate); }
-  .in-sellers td.c-seller, .in-sellers td.c-money { grid-column: span 2; }
-  .in-sellers td.c-remove { grid-column: 4; align-items: flex-end; }
-  .in-sellers td.c-remove::before { content: none; }
-  .in-sellers input.in-s-count, .in-sellers .in-seller, .in-sellers .in-s-plan, .in-sellers .in-s-paid { width: 100%; min-width: 0; }
+  /* the split: one block per person, each field under its own label, instead of a six-column row */
+  .in-split, .in-split tbody { display: block; }
+  .in-split thead { display: none; }
+  .in-split tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; height: auto; padding: 12px 0; border-bottom: 1px solid var(--mist); align-items: end; }
+  .in-split tbody tr:hover { background: none; }
+  .in-split td, .in-split tbody th { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; min-width: 0; width: auto; text-align: left; }
+  .in-split td::before { content: attr(data-label); font-size: 12px; color: var(--slate); }
+  .in-split .c-person, .in-split .c-share, .in-split .c-target { width: auto; min-width: 0; }
+  .in-split td.c-person, .in-split tbody th { grid-column: span 2; }
+  .in-split tbody th { align-self: center; font-weight: 700; }
+  .in-split td.c-remove { grid-column: 4; align-items: flex-end; }
+  .in-split td.c-remove::before { content: none; }
   .tbl.inc th, .tbl.inc td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
   .tbl.inc th.r { white-space: normal; }
 }
@@ -236,10 +266,20 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
   .title { font-size: 24px; }
   .facts, .in-grid { grid-template-columns: minmax(0, 1fr); }
   .tbl.tickets .btn { min-height: var(--tap); }
+  /* the split on a phone: the person on a line of their own, then share and target, the two ticks, Remove */
+  .in-split tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .in-split td.c-remove { grid-column: span 2; }
+  .in-preview th, .in-preview td, .in-rules th, .in-rules td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
+  .tbl.in-preview thead th, .tbl.in-rules thead th { font-size: 11px; letter-spacing: .04em; }
+  .inc-pay .field { flex: 1 1 100%; }
   /* a wide table scrolls inside its own box and its first column stays put */
   .table-wrap { max-width: 100%; }
   .table-wrap .tbl th:first-child, .table-wrap .tbl td:first-child { position: sticky; left: 0; z-index: 1; background: var(--white); min-width: 104px; max-width: 132px; white-space: normal; overflow-wrap: break-word; }
   .table-wrap .tbl thead th:first-child { background: var(--card); }
+  /* tables that are drawn as blocks, or have two or three short columns, need no pinned first column */
+  .table-wrap .tbl.in-cards th:first-child, .table-wrap .tbl.in-cards td:first-child, .table-wrap .tbl.in-preview th:first-child, .table-wrap .tbl.in-rules td:first-child,
+  .table-wrap .tbl.in-rules th:first-child { position: static; min-width: 0; max-width: none; background: none; }
+  .table-wrap .tbl.in-preview thead th:first-child, .table-wrap .tbl.in-rules thead th:first-child { background: var(--card); }
   .chart { padding: 10px 8px 4px; }
   .chart-tip { width: 180px; }
 }

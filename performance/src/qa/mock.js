@@ -4,7 +4,11 @@
 // database's (perf_month) and are tested there.
 const PASSCODES = { demo: { name: "Demo Director", perf: true, edit: true }, viewer: { name: "Viewer Zz", perf: true, edit: false }, floor: { name: "Floor Seller", perf: false, edit: false } };
 const delay = {};
-let sessions, calls, failNext, inputs, marks, expired;
+let sessions, calls, failNext, inputs, marks, expired, people;
+// The people who can be given a target (perf_sellers): person, sales-rep name, and the name the tickets carry.
+const PEOPLE = [{ person_id: "20000000-0000-4000-8000-00000000000a", name: "Zz Person Ann", label: "Zz Ann", seller: "Zz Ann" },
+  { person_id: "20000000-0000-4000-8000-00000000000b", name: "Zz Person Bee", label: "Zz Bee", seller: "Zz Bee" },
+  { person_id: "20000000-0000-4000-8000-00000000000c", name: "Zz Person Cee", label: "Zz Cee", seller: "Zz Cee" }];
 
 const PERIOD = (net, gross, tickets, units, large, largeNet, life) => ({
   net, gross, net_usd: Math.round(net / 12000 * 100) / 100, discount_pct: gross > 0 ? Math.round((gross - net) / gross * 10000) / 10000 : null,
@@ -25,8 +29,10 @@ const TICKETS = [
 ];
 const RULES = { bands: [{ from: 0.85, rate: 0.004 }, { from: 1.05, rate: 0.007 }, { from: 1.25, rate: 0.012 }],
   guardrail: [{ from: 1.02, factor: 1 }, { from: 0.92, factor: 0.96 }, { from: 0.82, factor: 0.91 }, { from: 0, factor: 0.83 }], person_cap: 1100000,
-  programmes: [{ key: "two_piece", label: "Two-piece ticket", label_ru: "Чек из двух изделий", pays: 270000, max: 2 }, { key: "focus", label: "Watch focus", label_ru: "Фокус на часы", pays: 640000, max: 3 },
-    { key: "recaptured", label: "Client recaptured", label_ru: "Возвращённый клиент", pays: 430000, max: 2 }, { key: "newc", label: "New client", label_ru: "Новый клиент", pays: 220000, max: 2 }] };
+  programmes: [{ key: "two_piece", label: "Two-piece ticket", label_ru: "Чек из двух изделий", pays: 270000, max: 2, rule: { kind: "multi_item" } },
+    { key: "focus", label: "Watch focus", label_ru: "Фокус на часы", pays: 640000, max: 3, rule: { kind: "category", category: "watch", exclude_brands: ["Zz Skip"] } },
+    { key: "recaptured", label: "Client recaptured", label_ru: "Возвращённый клиент", pays: 430000, max: 2, rule: { kind: "lifecycle", value: "recaptured" } },
+    { key: "newc", label: "New client", label_ru: "Новый клиент", pays: 220000, max: 2, rule: { kind: "lifecycle", value: "new" } }] };
 const AUTO = { "Zz Ann": { two_piece: 0, focus: 0, recaptured: 0, newc: 1 }, "Zz Bee": { two_piece: 1, focus: 1, recaptured: 1, newc: 0 } };
 const blankInputs = () => ({ plan_uzs: null, plan_tickets: null, plan_large_tickets: null, plan_large_uzs: null, visits: null, visits_appointment: null, fx: null, note: null,
   updated_by: null, updated_at: null, sellers: [] });
@@ -36,7 +42,34 @@ function reset() {
   for (const k of Object.keys(delay)) delete delay[k];
   inputs = { "2031-10": Object.assign(blankInputs(), { plan_uzs: 200000000, plan_tickets: 5, plan_large_tickets: 1, plan_large_uzs: 100000000, visits: 16, visits_appointment: 4,
     note: "first plan", updated_by: "Demo Director", updated_at: "2031-11-01T06:00:00Z",
-    sellers: [{ seller: "Zz Ann", plan_uzs: 150000000, commission: true, programme_counts: {}, paid_uzs: 1400000 }, { seller: "Zz Bee", plan_uzs: 50000000, commission: false, programme_counts: {}, paid_uzs: null }] }) };
+    sellers: [{ seller: "Zz Ann", person_id: PEOPLE[0].person_id, share_pct: 75, plan_uzs: 150000000, commission: true, eligible: true, programme_counts: {}, paid_uzs: 1400000 },
+      { seller: "Zz Bee", person_id: PEOPLE[1].person_id, share_pct: 25, plan_uzs: 50000000, commission: false, eligible: true, programme_counts: {}, paid_uzs: null }] }) };
+  people = PEOPLE.map((p) => Object.assign({}, p));
+}
+// A month saved before the split by share: typed targets, no share, no person. One of its names is not on the list.
+function seedLegacy(ym) {
+  inputs[ym] = Object.assign(blankInputs(), { plan_uzs: 100000000, visits: 8, updated_by: "Demo Director", updated_at: "2031-10-01T06:00:00Z",
+    sellers: [{ seller: "Zz Ann", person_id: null, share_pct: null, plan_uzs: 60000000, commission: true, eligible: true, programme_counts: {}, paid_uzs: null },
+      { seller: "Zz Old Hand", person_id: null, share_pct: null, plan_uzs: 40000000, commission: false, eligible: true, programme_counts: {}, paid_uzs: null }] });
+}
+const prevOf = (ym) => { const d = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 2, 1)); return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0"); };
+const derived = (s, plan) => (s.share_pct !== null && s.share_pct !== undefined ? s.share_pct : plan > 0 && s.plan_uzs !== null ? Math.round(s.plan_uzs / plan * 10000) / 100 : null);
+// inputs as perf_month gives them: the split's rows with name and share (worked out for a row with a typed target), the
+// people who can be chosen, and last month's split.
+function inputsOut(ym) {
+  const inp = inputs[ym] || blankInputs(), out = JSON.parse(JSON.stringify(inp)), prev = inputs[prevOf(ym)];
+  out.sellers = inp.sellers.map((s) => ({ seller: s.seller, name: (people.find((p) => p.person_id === s.person_id) || {}).label || s.seller, person_id: s.person_id || null,
+    share_pct: derived(s, inp.plan_uzs), share_derived: s.share_pct === null || s.share_pct === undefined, plan_uzs: s.plan_uzs, commission: s.commission !== false, eligible: s.eligible !== false,
+    programme_counts: Object.assign({}, s.programme_counts || {}), paid_uzs: s.paid_uzs === undefined ? null : s.paid_uzs }));
+  out.people = people.map((p) => Object.assign({}, p));
+  out.prev_sellers = prev ? prev.sellers.map((s) => { const pid = s.person_id || (people.find((p) => p.seller === s.seller) || {}).person_id || null;
+    return { seller: s.seller, person_id: pid, on_list: !!pid && people.some((p) => p.person_id === pid), share_pct: derived(s, prev.plan_uzs), commission: s.commission !== false, eligible: s.eligible !== false }; }) : [];
+  return out;
+}
+// plan × share, the last row taking the rounding (perf_save_month)
+function spread(rows, plan) {
+  let left = plan;
+  rows.forEach((r, k) => { r.plan_uzs = k < rows.length - 1 ? Math.round(plan * Math.round(r.share_pct * 100) / 10000) : left; left -= r.plan_uzs; });
 }
 class Fail { constructor(status, message) { this.status = status; this.message = message; } }
 const fail = (s, m) => { throw new Fail(s, m); };
@@ -97,16 +130,18 @@ function monthDoc(ym) {
     const names = [...new Set(retail.map((t) => t.seller).concat(inp.sellers.map((s) => s.seller)))];
     const sellers = names.map((name) => {
       const sm = inp.sellers.find((s) => s.seller === name) || {}, sNet = retail.filter((t) => t.seller === name).reduce((a, t) => a + t.net, 0);
-      const att = sm.plan_uzs ? sNet / sm.plan_uzs : null, applies = sm.commission !== false;
+      const att = sm.plan_uzs ? sNet / sm.plan_uzs : null, applies = sm.commission !== false, eligible = sm.eligible !== false;
       const rate = applies && att !== null ? (RULES.bands.filter((b) => att >= b.from).sort((a, b) => b.from - a.from)[0] || { rate: 0 }).rate : 0;
       const programmes = RULES.programmes.map((p) => {
         const auto = (AUTO[name] || {})[p.key] || 0, over = (sm.programme_counts || {})[p.key], count = over === undefined ? auto : over;
-        return { key: p.key, label: p.label, label_ru: p.label_ru, pays: p.pays, max: p.max, auto, count, overridden: over !== undefined, paid_count: Math.min(count, p.max), amount: Math.min(count, p.max) * p.pays };
+        const paidCount = eligible ? Math.min(count, p.max) : 0;
+        return { key: p.key, label: p.label, label_ru: p.label_ru, pays: p.pays, max: p.max, auto, count, overridden: over !== undefined, paid_count: paidCount, amount: paidCount * p.pays };
       });
       const before = programmes.reduce((a, p) => a + p.amount, 0), commission = Math.round(Math.max(sNet, 0) * rate * guard);
       return { seller: name, net: sNet, tickets: retail.filter((t) => t.seller === name && t.net > 0).length, plan: sm.plan_uzs === undefined ? null : sm.plan_uzs,
         attainment: att === null ? null : Math.round(att * 10000) / 10000, commission_applies: applies, rate, guardrail: guard, commission, programmes,
-        programmes_before_cap: before, programmes_total: Math.min(before, RULES.person_cap), total: commission + Math.min(before, RULES.person_cap), paid: sm.paid_uzs === undefined ? null : sm.paid_uzs };
+        programmes_before_cap: before, programmes_total: Math.min(before, RULES.person_cap), total: commission + Math.min(before, RULES.person_cap), paid: sm.paid_uzs === undefined ? null : sm.paid_uzs,
+        eligible, in_split: sm.seller !== undefined, person_id: sm.person_id || null, share_pct: sm.share_pct === undefined ? null : sm.share_pct };
     }).sort((a, b) => b.net - a.net);
     const tc = sellers.reduce((a, s) => a + s.commission, 0), tp = sellers.reduce((a, s) => a + s.programmes_total, 0);
     const paid = inp.sellers.some((s) => s.paid_uzs !== null && s.paid_uzs !== undefined) ? inp.sellers.reduce((a, s) => a + (s.paid_uzs || 0), 0) : null;
@@ -115,7 +150,7 @@ function monthDoc(ym) {
   }
   const by = {};
   off.forEach((t) => { by[t.basis] = by[t.basis] || { basis: t.basis, tickets: 0, net: 0 }; by[t.basis].tickets++; by[t.basis].net += t.net; });
-  return { month: ym + "-01", store_id: 1, fx, large_from_uzs: 10000 * fx, inputs: JSON.parse(JSON.stringify(inp)), cur, ly,
+  return { month: ym + "-01", store_id: 1, fx, large_from_uzs: 10000 * fx, inputs: inputsOut(ym), cur, ly,
     ytd: PERIOD(net + (isOct ? 20000000 : 0), net + 25000000, sale.length + (isOct ? 1 : 0), 5, large.length, 130000000, LIFE0), ytd_ly: PERIOD(200000000, 200000000, 3, 3, 1, 150000000, LIFE0),
     plan: inp.plan_uzs ? { plan: inp.plan_uzs, attainment: Math.round(net / inp.plan_uzs * 10000) / 10000, gap: net - inp.plan_uzs } : null,
     funnel: { visits: inp.visits, visits_appointment: inp.visits_appointment, conversion: inp.visits ? Math.round(sale.length / inp.visits * 10000) / 10000 : null },
@@ -194,9 +229,45 @@ function handle(body) {
       if ((n.plan_large_tickets || 0) > (n.plan_tickets || 0)) fail(409, "Planned large tickets cannot be more than planned tickets.");
       if ((n.plan_large_uzs || 0) > (n.plan_uzs || 0)) fail(409, "The planned value of large tickets cannot be more than the plan.");
       if ((n.visits_appointment || 0) > (n.visits || 0)) fail(409, "Appointments cannot be more than visits.");
-      inputs[ym] = Object.assign(n, { fx: i.fx || null, note: (i.note || "").trim() || null, updated_by: s.name, updated_at: new Date().toISOString(),
-        sellers: (i.sellers || []).filter((x) => x && String(x.seller || "").trim()).map((x) => ({ seller: String(x.seller).trim(), plan_uzs: count(x.plan_uzs, "plan_uzs", 1e15),
-          commission: x.commission !== false, programme_counts: Object.assign({}, x.programme_counts || {}), paid_uzs: count(x.paid_uzs, "paid_uzs", 1e15) })).sort((a, b) => (a.seller < b.seller ? -1 : 1)) });
+      // the split (wave 4.1): rows of {person_id, share_pct, commission, eligible}; left out, the rows on file stay
+      const old = (inputs[ym] || blankInputs()).sellers;
+      let rows = old.map((x) => Object.assign({}, x));
+      if (i.sellers !== undefined && i.sellers !== null) {
+        if (!Array.isArray(i.sellers)) fail(400, "sellers must be a list.");
+        const sent = i.sellers.map((x) => {
+          if (!x || typeof x !== "object" || !/^[0-9a-f-]{36}$/i.test(String(x.person_id || ""))) fail(400, "That is not a valid person reference.");
+          if (typeof x.share_pct !== "number" || !(x.share_pct > 0) || x.share_pct > 100 || Math.round(x.share_pct * 100) / 100 !== x.share_pct) fail(400, "A share must be a number above 0 and up to 100, with at most two decimals.");
+          return x;
+        });
+        if (sent.length && !(n.plan_uzs > 0)) fail(409, "Set the store target before splitting it between people.");
+        rows = sent.map((x) => {
+          const was = old.find((o) => o.person_id === x.person_id), p = people.find((q) => q.person_id === x.person_id);
+          if (!was && !p) fail(409, "That person is not on the list of salespeople.");
+          const seller = was ? was.seller : p.seller, kept = old.find((o) => o.seller === seller) || {};
+          return { seller, person_id: x.person_id, share_pct: x.share_pct, plan_uzs: null, commission: x.commission !== false, eligible: x.eligible !== false,
+            programme_counts: Object.assign({}, kept.programme_counts || {}), paid_uzs: kept.paid_uzs === undefined ? null : kept.paid_uzs };
+        });
+        if (new Set(rows.map((r) => r.seller)).size !== rows.length) fail(409, "A person can be in the split only once.");
+        if (rows.length && rows.reduce((a, r) => a + Math.round(r.share_pct * 100), 0) !== 10000) fail(409, "Shares must add up to 100%.");
+        if (old.some((o) => !rows.some((r) => r.seller === o.seller) && ((o.paid_uzs !== null && o.paid_uzs !== undefined) || Object.keys(o.programme_counts || {}).length)))
+          fail(409, "A person with programme counts or a paid amount saved for this month cannot leave the split. Clear them on the Incentive screen first.");
+        spread(rows, n.plan_uzs);
+      } else if (rows.some((r) => r.share_pct !== null && r.share_pct !== undefined)) {
+        if (!(n.plan_uzs > 0)) fail(409, "The store target cannot be cleared while it is split between people.");
+        spread(rows, n.plan_uzs);
+      }
+      inputs[ym] = Object.assign(n, { fx: i.fx || null, note: (i.note || "").trim() || null, updated_by: s.name, updated_at: new Date().toISOString(), sellers: rows });
+      return [200, monthDoc(ym)];
+    }
+    // one person's programme counts typed over the tickets, and "Paid" (perf_save_payout)
+    if (action === "save_payout") {
+      needEdit(s);
+      const ym = monthIn(body.month), row = ((inputs[ym] || {}).sellers || []).find((x) => x.seller === String(body.seller || "").trim());
+      if (!String(body.seller || "").trim()) fail(400, "Say whose payout it is.");
+      const paid = count(body.paid_uzs, "paid_uzs", 1e15), counts = {};
+      for (const [k, v] of Object.entries(body.programme_counts || {})) { if (v === null || v === undefined || v === "") continue; counts[k] = count(v, "A programme count", 9999); }
+      if (!row) fail(409, "That person is not in this month's target split. Add them on the Inputs screen first.");
+      row.programme_counts = counts; row.paid_uzs = paid;
       return [200, monthDoc(ym)];
     }
     if (action === "mark_ticket") {
@@ -217,6 +288,8 @@ function handle(body) {
 }
 reset();
 module.exports = { handle, signIn, reset, delay, get calls() { return calls; }, get failNext() { return failNext; }, set failNext(v) { failNext = v; },
-  get inputs() { return inputs; }, get marks() { return marks; }, expire() { expired = true; },
+  get inputs() { return inputs; }, get marks() { return marks; }, expire() { expired = true; }, seedLegacy, PEOPLE,
+  // a person leaves the list of salespeople (switched off in Access, or their rep entry closed)
+  dropPerson(id) { people = people.filter((p) => p.person_id !== id); },
   // the edit right taken away from everyone signed in, while a page is open
   revokeEdit() { for (const v of sessions.values()) v.edit = false; } };
