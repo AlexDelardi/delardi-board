@@ -219,19 +219,18 @@ begin
      and (select sum((x2->>'net')::numeric) from jsonb_array_elements(b->'brands') x2) = (b->'total'->>'net')::numeric, 'brands add up to the month: ' || (b->'total')::text;
   assert b->'brands'->0->>'brand' = 'Zz Other' and (select (x2->>'ly_net')::numeric from jsonb_array_elements(b->'brands') x2 where x2->>'brand' = 'Zz Brand') = 190000000, 'largest brand first, last year beside it: ' || (b->'brands'->0)::text;
   assert (select round(sum((x2->>'share')::numeric), 2) from jsonb_array_elements(b->'brands') x2 where (x2->>'net')::numeric <> 0) = 1.00, 'shares add up';
-  -- arrivals: loaded whole, summed by brand and year, shown for the year of the period
+  -- the old arrivals load: still there, loaded whole, summed by month and brand
   insert into board_users(name, signin_hash) values ('Zz Outsider', 'not-a-real-hash-zz');
   begin perform perf_load_arrivals('{"rows":[{"month":"2031-10","brand":"Zz Brand","units":1}]}', 'Zz Outsider'); assert false, 'not reached';
   exception when raise_exception then assert sqlerrm = 'Your account cannot open Performance.', sqlerrm; end;
   assert perf_load_arrivals('{"source":"zz.xlsx","rows":[{"month":"2031-10","brand":"Zz Brand","units":3,"rrp_usd":9000,"sold_units":1,"left_units":2},{"month":"2031-10","brand":"zz brand ","units":2,"rrp_usd":1000,"sold_units":2,"left_units":0},{"month":"2031-03","brand":"Zz Focus","units":7,"rrp_usd":700,"sold_units":0,"left_units":7},{"month":"2030-05","brand":"Zz Other","units":4,"rrp_usd":500,"sold_units":0,"left_units":4}]}', 'Alex') = 3, 'rows are summed by month and brand';
+  -- from 20261221_perf_w4_1d_rules_brands.sql on the load is kept but no longer read: arrivals come from the Inventory
+  -- register (db/tests/perf_t6_rules_brands.sql), so the rows loaded above show nowhere
   b := perf_brands('2031-10-01', '2031-11-01');
-  assert (select x2->>'arr_units' from jsonb_array_elements(b->'brands') x2 where x2->>'brand' = 'Zz Brand') = '5'
-     and (select (x2->>'arr_rrp_usd')::numeric from jsonb_array_elements(b->'brands') x2 where x2->>'brand' = 'Zz Brand') = 10000
-     and (select x2->>'arr_units' from jsonb_array_elements(b->'brands') x2 where x2->>'brand' = 'Zz Other') is null
-     and (select x2->>'arr_units' from jsonb_array_elements(b->'brands') x2 where x2->>'brand' = 'Zz Focus') is null, 'arrivals of the month on screen only, matched to the brand whatever its spelling';
-  assert jsonb_array_length(b->'arrival_years') = 2 and (b->'arrival_years'->0->>'year')::int = 2030 and (b->'arrival_years'->1->>'units')::int = 12 and (b->'total'->>'arr_units')::int = 5, 'arrivals by year';
-  assert jsonb_array_length(b->'arrival_months') = 12 and (b->'arrival_months'->2->>'units')::int = 7 and (b->'arrival_months'->9->>'units')::int = 5 and (b->'arrival_months'->0->>'units')::int = 0, 'arrivals month by month through the year';
-  assert (select (x2->>'arr_units')::int from jsonb_array_elements(perf_brands('2031-01-01', '2032-01-01')->'brands') x2 where x2->>'brand' = 'Zz Focus') = 7, 'the year takes every month of it';
+  assert b->'arrival_cover'->>'source' = 'register'
+     and (select x2->>'arr_units' from jsonb_array_elements(b->'brands') x2 where x2->>'brand' = 'Zz Brand') is null
+     and (select x2->>'arr_units' from jsonb_array_elements(perf_brands('2031-01-01', '2032-01-01')->'brands') x2 where x2->>'brand' = 'Zz Focus') is null
+     and jsonb_array_length(b->'arrival_months') = 12, 'the old arrivals load is not read any more: ' || (b->'arrival_cover')::text;
   assert (b->'on_hand_by_arrival'->>'unknown') is not null and jsonb_typeof(b->'on_hand_by_arrival'->'years') = 'array', 'what is on hand, by arrival year';
 
   -- last year beside this year covers the same months: 2031 has sales to October, so December 2030 stays out
