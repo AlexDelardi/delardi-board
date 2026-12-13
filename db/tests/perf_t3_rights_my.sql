@@ -191,10 +191,25 @@ begin
   insert into perf_seller_months(store_id, month, seller, plan_uzs, person_id, share_pct, pos) values (1, '2034-08-01', 'Zz Ann', 70000000, pc, 100, 1);
   assert perf_my('Zz Person Ann', '2034-08-01')->>'state' = 'no_target', 'a row tied to another person is never read';
 
-  -- ---- the months she worked: a row or a retail sale of hers, and the current month; newest first
+  -- ---- the months to choose from: a row of hers (tied to her, or saved the old way under her name) and the current
+  -- month; newest first. A month with a sale and no target (March) is not offered, nor a row tied to somebody else (August).
   d := perf_my('Zz Person Ann', '2034-05-01');
-  assert d->'months' = (select jsonb_agg(m order by m desc) from (select unnest(array['2034-02-01', '2034-03-01', '2034-05-01']::date[]) m union select v_this) x),
+  assert d->'months' = (select jsonb_agg(m order by m desc) from (select unnest(array['2034-02-01', '2034-05-01']::date[]) m union select v_this) x),
     'months: ' || (d->'months')::text;
+
+  -- ---- two active people with one sales-rep name: neither reads a month saved the old way, and a month of the split
+  -- is read only by the person its row is tied to
+  insert into board_users(name, signin_hash, active, crm_rep_label, can_view_my_performance) values ('Zz Person Twin', 'zz-hash-my-t', true, 'Bee Zz', true);
+  d := perf_my('Zz Person Twin', '2034-02-01');
+  assert d->>'state' = 'no_target' and d->'months' = jsonb_build_array(v_this) and position('41000000' in d::text) = 0, 'a shared name, an old month: nothing for the twin: ' || d::text;
+  d := perf_my('Zz Person Twin', '2034-05-01');
+  assert d->>'state' = 'no_target' and position('180000000' in d::text) = 0 and position('46913578' in d::text) = 0, 'a shared name, a month of the split: not the twin''s row: ' || d::text;
+  d := perf_my('Zz Person Bee', '2034-05-01');
+  assert d->>'state' = 'ok' and (d->>'target_uzs')::numeric = 180000000 and d->'months' = (select jsonb_agg(m order by m desc) from (select '2034-05-01'::date m union select v_this) x),
+    'the person the row is tied to still reads it; the old month is closed to both: ' || d::text;
+  assert perf_my('Zz Person Bee', '2034-02-01')->>'state' = 'no_target', 'the old month is closed to both';
+  delete from board_users where name = 'Zz Person Twin';
+  assert perf_my('Zz Person Bee', '2034-02-01')->>'state' = 'ok', 'and open again once the name is one person''s';
   assert d->>'this_month' = v_this::text and perf_my('Zz Person Ann')->>'month' = v_this::text and perf_my('Zz Person Ann', null)->>'state' = 'no_target', 'no month given: the current one';
 
   -- ---- days left, Tashkent time

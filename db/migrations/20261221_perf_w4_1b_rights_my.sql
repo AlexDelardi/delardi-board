@@ -188,10 +188,12 @@ update public.app_tools set open_rights = array_append(open_rights, 'can_view_my
 --            perf_sellers() list. Anyone else who sends it is refused (never silently shown their own figures).
 -- Whose figures: the person (board_users) → their sales-rep name → the name the tickets carry, as perf_sellers() does.
 -- A month's own row of the split wins (a row tied to the person keeps its seller name), and a row tied to somebody
--- else is never read, whatever the seller name says.
+-- else is never read, whatever the seller name says. A row saved the old way (tied to nobody) is theirs only by
+-- today's name, and only while they are the one active person with that name: if two people share a sales-rep
+-- name, neither reads the old months.
 -- The figures are one row of perf_incentive(), not a second calculation.
--- → { month, this_month, months[] (every month with a row or a retail sale of theirs, and the current one, newest
---     first), name, preview, estimate (always true: the tickets, before the month is checked), days_left, month_over,
+-- → { month, this_month, months[] (every month with a row of theirs, and the current one, newest first),
+--     name, preview, estimate (always true: the tickets, before the month is checked), days_left, month_over,
 --     state: 'ok' | 'no_target',
 --     view_as[]: {person_id, name}                       only for a holder of Edit Performance
 --     and with state 'ok':
@@ -210,7 +212,7 @@ declare
   v_this  date := date_trunc('month', (now() at time zone 'Asia/Tashkent'))::date;
   v_month date; v_end date;
   v_people jsonb := perf_sellers();
-  v_editor boolean; v_pid uuid; v_name text; v_key text; v_keys text[]; v_first date; v_last date;
+  v_editor boolean; v_pid uuid; v_name text; v_key text; v_mine text;
   v_months jsonb; doc jsonb; inc jsonb; r jsonb; v_rules jsonb;
   v_plan numeric; v_net numeric; v_fx numeric; v_next jsonb; v_comm jsonb;
 begin
@@ -230,25 +232,21 @@ begin
     v_name := coalesce((select e->>'label' from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = me.id), me.name);
   end if;
 
-  -- every name the tickets have carried for this person: today's, and the one on each row tied to them
-  v_keys := array(select s.seller from perf_seller_months s where s.store_id = p_store and s.person_id = v_pid
-                  union select e->>'seller' from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = v_pid);
+  -- today's name on the tickets for this person, counted only when no other active person maps to the same name
+  -- (two people sharing a sales-rep name must never read each other's months)
+  select e->>'seller' into v_mine from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = v_pid
+     and (select count(*) from jsonb_array_elements(v_people) o where o->>'seller' = e->>'seller') = 1;
+  -- the name their row of this month carries; else today's
   v_key := coalesce(
     (select s.seller from perf_seller_months s where s.store_id = p_store and s.month = v_month and s.person_id = v_pid),
-    (select e->>'seller' from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = v_pid),
-    (select s.seller from perf_seller_months s where s.store_id = p_store and s.person_id = v_pid order by s.month desc limit 1));
+    v_mine);
 
-  -- the months they worked: a row of a split, or a retail sale counted as theirs; and always the current month
-  if cardinality(v_keys) > 0 then
-    select date_trunc('month', min(o.sold_at))::date, (date_trunc('month', max(o.sold_at)) + interval '1 month')::date into v_first, v_last
-      from ops_tickets o where o.store_id = p_store and o.status = 'posted' and o.source <> 'training';
-  end if;
+  -- the months to choose from: a row of a split tied to them, a row saved the old way under their name, and always
+  -- the current month. Read from the split's own table only: no pass over the tickets (a month with sales and no
+  -- target has nothing to show).
   select coalesce(jsonb_agg(x.m order by x.m desc), '[]'::jsonb) into v_months from (
     select s.month as m from perf_seller_months s
-     where s.store_id = p_store and (s.person_id = v_pid or (s.person_id is null and s.seller = any (v_keys)))
-    union
-    select t.month from perf_tickets(v_first, v_last, p_store) t
-     where v_first is not null and t.basis = 'retail' and t.seller = any (v_keys)
+     where s.store_id = p_store and (s.person_id = v_pid or (s.person_id is null and s.seller = v_mine))
     union
     select v_this) x;
 
@@ -265,7 +263,7 @@ begin
   if v_key is not null then
     inc := perf_incentive(v_month, p_store);
     select x into r from jsonb_array_elements(coalesce(inc->'sellers', '[]'::jsonb)) x
-     where x->>'seller' = v_key and (x->>'person_id' is null or (x->>'person_id')::uuid = v_pid) limit 1;
+     where x->>'seller' = v_key and ((x->>'person_id')::uuid = v_pid or (x->>'person_id' is null and v_key = v_mine)) limit 1;
   end if;
   v_plan := (r->>'plan')::numeric;
   if r is null or v_plan is null or v_plan <= 0 then return doc; end if;

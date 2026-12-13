@@ -5,6 +5,9 @@
 -- It drops no column and changes nobody's rights: can_view_my_performance, can_view_manager_kpis and the table check
 -- stay on board_users, so the ticks given before the rollback come back with the migration. While rolled back nobody
 -- can see or switch them, and nothing reads them.
+-- One thing to know while rolled back: the table check stays, and the old acc_set_right does not clear "Managers' KPIs",
+-- so "See Performance" cannot be switched off for a holder of "Managers' KPIs" (the database refuses) until the
+-- migration is back.
 -- Order of going back: revert the merge (pages); deploy the previous perf-api; run this file; then
 -- notify pgrst, 'reload schema';  The service of this slice reads the two columns (kept) and calls perf_my (dropped).
 begin;
