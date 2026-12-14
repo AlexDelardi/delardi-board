@@ -89,14 +89,15 @@ function reset() {
   // the managers' scorecards as stored (perf_manager_cards and their lines): invented people, amounts and thresholds
   mgrNextId = 40;
   mgrCards = [
-    { card_id: 31, person_id: MGR_PEOPLE[0].person_id, month: "2031-10", currency: "USD", start_date: "2031-10-12", end_date: null, stores: [1], note: null, paid: 300,
-      lines: [{ kind: "sellout", label: null, label_ru: null, config: { amount: 410, bands: [{ from: 0.7, pays: 110 }, { from: 0.85, pays: 240 }, { from: 1, pays: 410 }] } },
-        { kind: "discount", label: null, label_ru: null, config: { amount: 130, max_pct: 6.5 } },
-        { kind: "kpi", label: "Zz clients back", label_ru: "Зз клиенты вернулись", config: { amount: 170, target: 2, count: "recaptured", from: "2031-10-12", to: null, actual_manual: null } }] },
-    { card_id: 32, person_id: MGR_PEOPLE[1].person_id, month: "2031-10", currency: "USD", start_date: null, end_date: null, stores: [1], note: null, paid: null, lines: [] },
-    { card_id: 21, person_id: MGR_PEOPLE[0].person_id, month: "2031-09", currency: "EUR", start_date: "2031-09-10", end_date: null, stores: [1], note: "Zz first month", paid: 430,
-      lines: [{ kind: "sellout", label: "Zz sell-out", label_ru: null, config: { amount: 380, bands: [{ from: 0.75, pays: 190 }, { from: 0.95, pays: 380 }] } },
-        { kind: "kpi", label: "Zz visits", label_ru: null, config: { amount: 95, target: 3, count: "manual", from: "2031-09-05", to: "2031-09-30", actual_manual: 4 } }] }];
+    { card_id: 31, person_id: MGR_PEOPLE[0].person_id, month: "2031-10", currency: "USD", bonus: 1000, start_date: "2031-10-12", end_date: null, stores: [1], note: null, paid: 300,
+      lines: [{ kind: "store_target", label: null, label_ru: null, weight_pct: 40, config: { steps: [{ from_pct: 80, pays_pct: 50 }, { from_pct: 100, pays_pct: 100 }] } },
+        { kind: "discount", label: null, label_ru: null, weight_pct: 25, config: { max_pct: 6.5 } },
+        { kind: "recaptured", label: "Zz clients back", label_ru: "Зз клиенты вернулись", weight_pct: 20, config: { target: 2, from: "2031-10-12", to: null } },
+        { kind: "manual", label: "Zz visits", label_ru: null, weight_pct: 15, config: { target: 3, actual_manual: null } }] },
+    { card_id: 32, person_id: MGR_PEOPLE[1].person_id, month: "2031-10", currency: "USD", bonus: null, start_date: null, end_date: null, stores: [1], note: null, paid: null, lines: [] },
+    { card_id: 21, person_id: MGR_PEOPLE[0].person_id, month: "2031-09", currency: "EUR", bonus: 600, start_date: "2031-09-10", end_date: null, stores: [1], note: "Zz first month", paid: 430,
+      lines: [{ kind: "store_target", label: "Zz store goal", label_ru: null, weight_pct: 70, config: { steps: [{ from_pct: 75, pays_pct: 50 }, { from_pct: 95, pays_pct: 100 }] } },
+        { kind: "manual", label: "Zz visits", label_ru: "Зз визиты", weight_pct: 30, config: { target: 3, actual_manual: 4 } }] }];
 }
 // The managers' scorecards (perf_managers), with the least arithmetic the page needs: the real rules are the database's
 // (db/tests/perf_t5_managers.sql). What the tickets give per month is fixed here.
@@ -110,29 +111,35 @@ function mgrCardOut(c) {
   const from = c.start_date || c.month + "-01", to = c.end_date || last, days = Number(to.slice(8)) - Number(from.slice(8)) + 1;
   let sub = 0;
   const lines = c.lines.map((l, i) => {
-    const k = l.config, o = { pos: i + 1, kind: l.kind, label: l.label, label_ru: l.label_ru, config: JSON.parse(JSON.stringify(k)), amount: k.amount };
+    const k = l.config, share = c.bonus * l.weight_pct / 100;
+    const o = { pos: i + 1, kind: l.kind, label: l.label, label_ru: l.label_ru, weight_pct: l.weight_pct, config: JSON.parse(JSON.stringify(k)), share: Math.round(share) };
     let pay = 0;
-    if (l.kind === "sellout") {
-      const att = plan && f.net !== undefined ? f.net / plan : null, band = att === null ? null : k.bands.filter((b) => b.from <= att).pop() || null;
-      pay = band ? band.pays : 0;
-      Object.assign(o, { actual: f.net === undefined ? 0 : f.net, target: plan, attainment: att === null ? null : Math.floor(att * 10000) / 10000, result: att === null ? "no_target" : band ? "band" : "not", band, stores_counted: plan ? [1] : [] });
+    if (l.kind === "store_target") {
+      const att = plan && f.net !== undefined ? f.net / plan : null;
+      const n = att === null ? -1 : k.steps.reduce((a, b, j) => (b.from_pct / 100 <= att ? j : a), -1), step = n < 0 ? null : Object.assign({ n: n + 1 }, k.steps[n]);
+      if (step) pay = share * step.pays_pct / 100;
+      Object.assign(o, { actual: f.net === undefined ? 0 : f.net, target: plan, attainment: att === null ? null : Math.floor(att * 10000) / 10000, result: att === null ? "no_target" : step ? "step" : "not", step, stores_counted: plan ? [1] : [] });
     } else if (l.kind === "discount") {
       const d = f.discount === undefined ? null : f.discount, res = d === null ? "no_data" : d <= k.max_pct ? "met" : "not";
-      if (res === "met") pay = k.amount;
+      if (res === "met") pay = share;
       Object.assign(o, { actual: d, target: k.max_pct, attainment: null, result: res });
+    } else if (l.kind === "manual") {
+      const n = k.actual_manual, res = n === null || n === undefined ? "pending" : n >= k.target ? "met" : "not";
+      if (res === "met") pay = share;
+      Object.assign(o, { actual: n === undefined ? null : n, target: k.target, attainment: n === null || n === undefined ? null : Math.round(n / k.target * 10000) / 10000, result: res });
     } else {
-      const n = k.count === "manual" ? k.actual_manual : (f[k.count] === undefined ? 0 : f[k.count]), res = n === null || n === undefined ? "pending" : n >= k.target ? "met" : "not";
-      if (res === "met") pay = k.amount;
-      Object.assign(o, { actual: n === undefined ? null : n, target: k.target, attainment: n === null || n === undefined ? null : Math.round(n / k.target * 10000) / 10000, result: res, from: k.from || c.month + "-01", to: k.to || last });
+      const n = f[l.kind === "recaptured" ? "recaptured" : "new"] || 0, res = n >= k.target ? "met" : "not";
+      if (res === "met") pay = share;
+      Object.assign(o, { actual: n, target: k.target, attainment: Math.round(n / k.target * 10000) / 10000, result: res, from: k.from || c.month + "-01", to: k.to || last });
     }
-    sub += pay; o.payout = pay;
+    pay = Math.round(pay); sub += pay; o.payout = pay;
     return o;
   });
   const total = Math.round(sub * days / dim);
   return { card_id: c.card_id, person_id: c.person_id, name: (MGR_PEOPLE.find((p) => p.person_id === c.person_id) || {}).name, month: c.month + "-01", currency: c.currency,
-    start_date: c.start_date, end_date: c.end_date, stores: c.stores.slice(), note: c.note, updated_by: "Boss Zz", updated_at: "2031-10-02T06:00:00Z",
+    start_date: c.start_date, end_date: c.end_date, stores: c.stores.slice(), note: c.note, bonus: c.bonus, updated_by: "Boss Zz", updated_at: "2031-10-02T06:00:00Z",
     placeholder: !lines.length, lines, subtotal: sub, proration: { from, to, days, days_in_month: dim, factor: Math.round(days / dim * 10000) / 10000 },
-    total, paid: c.paid, difference: c.paid === null ? null : c.paid - total };
+    total, max_total: c.bonus === null ? null : Math.round(c.bonus * days / dim), paid: c.paid, difference: c.paid === null ? null : c.paid - total };
 }
 function mgrDoc(ym) {
   return { month: ym + "-01", this_month: "2031-10-01", month_over: ym < "2031-10",
@@ -353,22 +360,30 @@ function handle(body) {
       if (c.card_id !== undefined && c.card_id !== null) { if (!old || old.card_id !== c.card_id) fail(409, "This card has changed since the page was opened. Open the month again."); }
       else if (old) fail(409, "This person already has a card for this month.");
       if (c.lines.length > 8) fail(400, "A card can have at most 8 lines.");
+      let wsum = 0;
       const lines = c.lines.map((l, i) => {
-        const k = l.config || {};
-        if (l.kind === "sellout") {
-          if (!Array.isArray(k.bands) || !k.bands.length) fail(409, `Line ${i + 1}: add at least one band.`);
-          k.bands.forEach((b, j) => { if (typeof b.from !== "number" || typeof b.pays !== "number") fail(400, "A band's share of the target must be a number, zero or more.");
-            if (j && b.from <= k.bands[j - 1].from) fail(409, `Line ${i + 1}: the bands must go up, each starting higher than the one before.`); });
-          return { kind: l.kind, label: l.label || null, label_ru: l.label_ru || null, config: { amount: Math.max(...k.bands.map((b) => b.pays)), bands: k.bands.map((b) => ({ from: b.from, pays: b.pays })) } };
+        const k = l.config || {}, base = { kind: l.kind, label: l.label || null, label_ru: l.label_ru || null, weight_pct: l.weight_pct };
+        if (typeof l.weight_pct !== "number" || l.weight_pct <= 0) fail(409, `Line ${i + 1}: give the line a weight above 0%.`);
+        wsum += Math.round(l.weight_pct * 100);
+        if (l.kind === "store_target") {
+          if (!Array.isArray(k.steps) || !k.steps.length) fail(409, `Line ${i + 1}: add at least one step.`);
+          k.steps.forEach((b, j) => { if (typeof b.from_pct !== "number" || typeof b.pays_pct !== "number") fail(400, "A step's % of the plan must be a number, zero or more.");
+            if (j && b.from_pct <= k.steps[j - 1].from_pct) fail(409, `Line ${i + 1}: the steps must go up, each starting higher than the one before.`); });
+          return Object.assign(base, { config: { steps: k.steps.map((b) => ({ from_pct: b.from_pct, pays_pct: b.pays_pct })) } });
         }
-        if (typeof k.amount !== "number") fail(409, `Line ${i + 1}: say what the line pays.`);
-        if (l.kind === "discount") return { kind: l.kind, label: l.label || null, label_ru: l.label_ru || null, config: { amount: k.amount, max_pct: k.max_pct } };
-        if (l.kind !== "kpi") fail(400, "Choose what kind of line it is.");
-        if (!l.label) fail(409, `Line ${i + 1}: give the KPI a name.`);
-        return { kind: l.kind, label: l.label, label_ru: l.label_ru || null, config: { amount: k.amount, target: k.target, count: k.count, from: k.from || null, to: k.to || null, actual_manual: k.count === "manual" && k.actual_manual !== undefined ? k.actual_manual : null } };
+        if (l.kind === "discount") return Object.assign(base, { config: { max_pct: k.max_pct } });
+        if (l.kind === "manual") {
+          if (!l.label) fail(409, `Line ${i + 1}: give the manual KPI a name.`);
+          return Object.assign(base, { config: { target: k.target, actual_manual: k.actual_manual === undefined ? null : k.actual_manual } });
+        }
+        if (l.kind !== "recaptured" && l.kind !== "new_clients") fail(400, "Choose a rule for each line.");
+        return Object.assign(base, { config: { target: k.target, from: k.from || null, to: k.to || null } });
       });
+      if (lines.length && wsum !== 10000) fail(409, `The weights must add up to 100%. Now they add up to ${wsum / 100}%.`);
+      const bonus = count(c.bonus, "The bonus", 1e12);
+      if (lines.length && bonus === null) fail(409, "Type the bonus: the full amount if every KPI is met.");
       const row = { card_id: old ? old.card_id : mgrNextId++, person_id: c.person_id, month: ym, currency: c.currency || "USD", start_date: c.start_date || null, end_date: c.end_date || null,
-        stores: c.stores || [1], note: c.note || null, paid: count(c.paid, "The paid amount", 1e12), lines };
+        stores: c.stores || [1], note: c.note || null, bonus, paid: count(c.paid, "The paid amount", 1e12), lines };
       mgrCards = mgrCards.filter((x) => x !== old).concat(row);
       return [200, mgrDoc(ym)];
     }
