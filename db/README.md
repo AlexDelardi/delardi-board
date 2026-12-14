@@ -403,3 +403,92 @@ Order: database, then the merge (pages), then `perf-api`. Between the database a
 Tests: `tests/perf_t5_managers.sql`, rewritten (the right; a placeholder with and without a bonus; each rule, a step reached exactly at its threshold and one unit under it, three steps, no plan; the discount ceiling; counts by clients and dates; the manual result; rounding per line; the weights refused off 100; part-month arithmetic; two stores; every refusal; the log; delete; rights; the rollback, the migration stopping on a 1c line, and applying again).
 
 Rollback: `rollback/perf_w4_1e_manager_rules_rollback.sql` writes each card that has lines to `perf_input_log` (`manager_card_rollback`, the card as stored), DELETES all lines (a 1e line cannot be read the 1c way), drops the two columns and puts back the 1c kinds and functions. The cards stay, as "KPIs not yet confirmed". Revert the pages and deploy the previous `perf-api` before it. Reload the REST schema after it.
+
+## Cash Registry, wave 4 slice 2, part A: the till's guardrails (December 2026)
+
+One migration, `20261223_reg_w4_2a_guardrails.sql`, after `20261222_perf_w4_1e_manager_rules.sql`, **not applied to production yet** (so it is not in `qa/applied-migrations.txt`). Paste it as one transaction (`begin;` the file `commit;`), then `notify pgrst, 'reload schema';` (no function is new; a precaution). It starts with `set local lock_timeout = '5s'`, is safe to run twice, and leaves everything closed to `anon`, `authenticated` and `PUBLIC`.
+
+- `ops_tickets.discount_reason` and `pos_drafts.discount_reason` (new, text): the one reason a sale gives for a discount above 10%. On a ticket it is kept only when a line is above 10%. It is not on the receipt text.
+- `pos_post_sale(p, actor)` (latest body, changes marked "wave 4.2a"):
+  - **price lock**: each line's `price_uzs` must equal the piece's `ops_pieces.price_uzs`, the column the till's search (`pos_search_pieces`) shows and the ticket line's `price_list` takes, read under the piece lock. Otherwise "The price of piece ZZ.00.30001 is 31 500 000 so'm in Inventory. Remove the piece and add it again."; a piece with no price: "Piece … has no price in Inventory. It cannot be sold until it has one."
+  - **above 10%** (any line, strictly above) without `p.discount_reason`: "A discount above 10% needs a reason. Write why on the sale."; a reason above 500 characters is refused.
+  - **above 40%** (strictly above) from a person without the "Manage the till" right (`ops_has_right(actor, 'manage_till')`, new, reads `board_users.can_manage_till` of an active person): "Only the administrator can post a discount above 40%. Suspend the sale, or lower the discount."
+  - training follows the same three rules.
+  - **the notice**: a LIVE sale with a line above 10% writes one row in `sec_notices` (kind `discount`, person = who posted, no address), e.g. "Discount above 10% by Ann on ticket D-000123: highest 25.5%. Reason: birthday of a regular client. Lines: ZZ.00.30001 15%, ZZ.00.30002 25.5%." The ticket is the number the sale goes by (its Colibri number while Colibri numbers are the main ones). Training writes none. Access lists it under "Discount above 10%".
+- `pos_suspend(p, actor)`: a price, when given, must be the Inventory price (same sentences); an empty price is still allowed; the reason is kept with the suspended sale. The 10% and 40% rules are NOT checked here: anyone with the post right may suspend, resume and edit such a sale.
+- `pos_drafts_list(mode)`: carries `discount_reason`; each line's `price_uzs` is now the piece's Inventory price, and its "Set total" amount (`net_uzs`) only while that price is the one the sale was suspended with (a repriced piece comes back at the new price).
+- `ops_has_right(actor, right)`: one new right name, `manage_till`. Nothing else changes.
+- `sales-api` (deployed after the merge) passes `discount_reason` on, refuses above 40% without `manage` (403, the same sentence) and above 10% without a reason (400), and returns `ticket.discount_reason`.
+
+The check (read-only). Before applying the four rows must equal the "before" column; after, the "after" column (the local database gives both).
+
+```sql
+select p.oid::regprocedure, md5(replace(p.prosrc, E'\r', '')), length(replace(p.prosrc, E'\r', ''))
+  from pg_proc p
+ where p.pronamespace = 'public'::regnamespace and p.proname in ('pos_post_sale', 'pos_suspend', 'pos_drafts_list', 'ops_has_right')
+ order by 1;
+select count(*) from information_schema.columns
+ where table_schema = 'public' and column_name = 'discount_reason' and table_name in ('ops_tickets', 'pos_drafts');   -- before 0, after 2
+```
+
+| Function | Before: `md5`, length | After: `md5`, length |
+|---|---|---|
+| `ops_has_right(text,text)` | `35b43b259d7f0f3d87bd955902ca3868`, 608 | `724993ed1e1ae2152d7156fc6e3c3769`, 729 |
+| `pos_drafts_list(text)` | `e9bc5c355362a758f1189edd6238ced5`, 1273 | `d83ee67f7abc93794b4f1608eba529bc`, 1399 |
+| `pos_post_sale(jsonb,text)` | `a5d02c716c9f9cfcc21e6852f0caabda`, 12821 | `c86c58ad79ec67c9f8d3b123e7d1f69a`, 15388 |
+| `pos_suspend(jsonb,text)` | `35629b33429763021882f3ad7f244d44`, 5783 | `0c2175f4a470cf4cef6ed659f490e9ea`, 6579 |
+
+Go-live order: the database, then the merge (the till page and Access), then `sales-api` (`py deploy/deploy.py sales-api`), close together. Nothing is lost in any window; the till never posts a wrong price or an unexplained discount, it refuses with a sentence.
+
+| Window | Live | Degraded |
+|---|---|---|
+| After the database, before the merge | old page, old service | The old page still has the price box: a typed price that differs from Inventory is refused ("The price of piece … in Inventory …"); the Inventory price as shown posts as before. The old page has no reason box, so **any sale with a line above 10% cannot be posted** ("A discount above 10% needs a reason …"): post it at 10% or less, or suspend it (suspending works) until the new page is out. Above 40% only a person with "Manage the till" posts (refused for others). No review screen yet. Access shows the new notices under the raw kind name `discount`. |
+| After the merge, before `sales-api` | new page, old service | The old service drops `discount_reason`, so **a sale above 10% is still refused** by the database with the same sentence (the page shows it on the review; nothing is posted). Up to 10% everything works, with the review. The ticket view shows no reason yet (the old service does not return it). The 40% rule is checked by the database only. |
+| After `sales-api` | new page, new service | Nothing. A till page left open from before the merge must be reloaded (it still has the price box and no reason box). |
+
+Tests: `tests/reg_t7_guardrails.sql` (the search's price is the one posted; a lower, a higher, an outdated price and no price refused; exactly 10% needs no reason and keeps none; 10.0001% without a reason, with a blank one and with 501 characters refused; one line of several above 10% needs it; the reason trimmed, on the ticket and its detail, not on the receipt; a reason under 10% not kept; 40.0001% refused for a seller and for a switched-off administrator, 40% exactly allowed, the administrator posts above 40%; a seller suspends, lists and edits a 45% sale, a refused post keeps it, the administrator posts it; a repriced suspended piece is listed at the new price without its old "Set total" amount; no notice in training or at 10%; one notice for a live sale with two lines above 10%, its exact text and person; the Colibri number in the notice; rights unchanged). `tests/pos_t3_post.sql` and `tests/pos_t4_drafts_void.sql` were changed where they posted or suspended a price other than the piece's (the rounding case now uses a priced piece at 10%).
+
+Rollback: `rollback/reg_w4_2a_guardrails_rollback.sql` (after part B's rollback; it stops, changing nothing, while part B is still applied) puts back the four functions as they were (the "before" column) and DROPS the two `discount_reason` columns (the reasons typed are lost; the `discount` notices stay in `sec_notices`). Revert the pages and deploy the previous `sales-api` before it. Reload the REST schema after it.
+
+## Cash Registry, wave 4 slice 2, part B: five suspended sales, the new client saved on post (December 2026)
+
+One migration, `20261223_reg_w4_2b_drafts_clients.sql`, after `20261223_reg_w4_2a_guardrails.sql` (part A, which it needs), **not applied to production yet** (so it is not in `qa/applied-migrations.txt`). Paste it as one transaction (`begin;` the file `commit;`), then `notify pgrst, 'reload schema';` (**needed**: `pos_drafts_view` is new and the new `sales-api` calls it). It starts with `set local lock_timeout = '5s'`, is safe to run twice, and leaves everything closed to `anon`, `authenticated` and `PUBLIC`.
+
+- **Up to five suspended sales per mode.** The unique index `pos_drafts_one_per_mode` is dropped. `pos_suspend` takes `pg_advisory_xact_lock(hashtext('pos_drafts:<mode>'))` before it counts the mode's suspended sales, the last lock it takes (after the pieces and the draft row, the order `pos_post_sale` uses), so two iPads suspending at the same moment are counted one after the other; the sixth: "Five sales are already suspended. Resume or cancel one of them first." Re-suspending a resumed sale is not counted. A piece still sits in one suspended sale only (`pos_draft_lines` unique `(mode, piece_id)` and the checks, as before).
+- `pos_post_sale` no longer refuses "another sale is suspended": another suspended sale waiting does not block a post; a piece held by one does ("piece … is in suspended sale …"). Posting a resumed sale deletes only that one (`draft_id`, with the same checks: gone, other mode).
+- **A new client is made only by the post.** `p.new_client` (`name`, `phone`, `gender`, `dob`, `owner`, `how_met`, `note`, `force`; cleaned by `pos_new_client_in`, new) is one of the three ways to name the sale's client (with `client_id` and `walk_in`). It needs the CRM edit right (`board_users.can_view_crm` and `can_edit_crm` of an active person): "Your account cannot add clients. Choose a client on file, or Walk-in." After every other check of the sale and before the ticket number is drawn, `pos_post_sale` calls the CRM's own `crm_client_add` (the same checks and sentences: name, date of birth, phone, owner, duplicates by phone and by name). A record on file: "Already on file: PRS-012. Choose that client for this sale, or say it is a different person." (`force` = a different person, as in the CRM). Live: the record is the sale's client (a prospect becomes a client with this first purchase, as before), with one more CRM event `created_at_till` ("Added at the till with ticket D-000123."); the answer carries `new_client_id`. **Training never makes a record**: `crm_client_add` runs and is undone at once (same refusals), the ticket is a Walk-in with the typed name in `client_raw`; a PRS number drawn for it is not reused (numbers may have gaps, as `crm_next_client_id` says).
+- `pos_drafts.new_client` (jsonb, new): the form held with a suspended sale. `pos_suspend` keeps it (not with a client on file or Walk-in); no record is made by suspending. Storing a new or changed form needs the CRM edit right too (`pos_can_add_client`, new, the same check `pos_post_sale` now calls): "Your account cannot add clients. Choose a client on file, or Walk-in." Re-suspending a resumed sale (`draft_id`) with no client on file, not Walk-in and **no `new_client` key** keeps the stored form unchanged, with no right needed (a till person without the right sees "New client held: saved when the sale is posted by someone who can add clients." and the page sends no form); a client on file, Walk-in or `new_client: null` clears it.
+- `pos_drafts_view(mode, with_clients)` (new): the till's list: as `pos_drafts_list` plus `updated_at`, `pieces`, `total`, `has_new_client`, and only when `with_clients` (the person's CRM view right, decided by `sales-api` on every call) `client_name` and `new_client`. `pos_drafts_list(mode)` is unchanged (the `sales-api` before this slice calls it).
+- `sales-api`: `drafts` calls `pos_drafts_view`; `post` / `suspend` pass `new_client` on (`403` only when the body carries a form and the person lacks `crm_edit`; a `suspend` body with no `new_client` key goes on without it, so the stored form is kept); `ticket` and `ticket_by_line` open with the post right alone (backlog 17: the CRM's "Ticket" button); a ticket's `note` only with the CRM view right; `rights.crm_edit`.
+- How a till-made prospect is recognised: before this slice, not on the record (the till's "+ New client" and the CRM's "+ Add client" both called `crm_client_add`: `added_by_hand`, a `created_by_hand` event). The read-only count by month (`wave4-slice2/prospects_added_at_till.sql`, kept outside the repository) infers it from the login log (`usage_logins`: the last tool the person opened before the event). From this slice on, a till-made client has the `created_at_till` event and always has a sale.
+
+The check (read-only). Before applying, the two rows must equal the "before" column and the three new functions must be missing; after, the "after" column.
+
+```sql
+select p.oid::regprocedure, md5(replace(p.prosrc, E'\r', '')), length(replace(p.prosrc, E'\r', ''))
+  from pg_proc p
+ where p.pronamespace = 'public'::regnamespace and p.proname in ('pos_post_sale', 'pos_suspend', 'pos_drafts_view', 'pos_new_client_in', 'pos_can_add_client')
+ order by 1;
+select count(*) from pg_indexes where schemaname = 'public' and indexname = 'pos_drafts_one_per_mode';   -- before 1, after 0
+select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'pos_drafts' and column_name = 'new_client';   -- before 0, after 1
+```
+
+| Function | Before: `md5`, length | After: `md5`, length |
+|---|---|---|
+| `pos_post_sale(jsonb,text)` | `c86c58ad79ec67c9f8d3b123e7d1f69a`, 15388 | `9363031e1243491802766ab3f48201dd`, 17775 |
+| `pos_suspend(jsonb,text)` | `0c2175f4a470cf4cef6ed659f490e9ea`, 6579 | `9e139fd5124dca2b82e8ee1b80bc6ea1`, 7677 |
+| `pos_new_client_in(jsonb)` | missing | `9ad9734cac98866bfd53ebb1569abd73`, 777 |
+| `pos_can_add_client(text)` | missing | `b147fe74e3e9d3eb4a7eb7a579dfbfbc`, 121 |
+| `pos_drafts_view(text,boolean)` | missing | `ed27e1993af421034ee97150e1ee1939`, 2300 |
+
+Go-live order: part A's database file, then this one (both before the merge), then the merge (the till page), then `sales-api` (`py deploy/deploy.py sales-api`), close together. Nothing is posted wrongly in any window; what cannot be done is refused with a sentence.
+
+| Window | Live | Degraded |
+|---|---|---|
+| After the database, before the merge | old page, old service | Mostly better: up to five sales can be suspended and the old page lists them all (its list already shows several); a post is no longer blocked by another suspended sale. The sixth suspend is refused with the new sentence as a plain message (the old page's "another sale is suspended" pop-up no longer appears). The old page's "+ New client" still makes the CRM record at once (as today) through crm-api. A person with the post right alone still cannot open a ticket, and ticket notes still reach till people without the Clients right (both need the new `sales-api`). |
+| After the merge, before `sales-api` | new page, old service | **A new client cannot be added at the till**: the page offers "+ New client" only when `sales-api` says `rights.crm_edit`, which the old service does not, so the button is not there (the old service would drop the held form). Use Walk-in, or add the client in the CRM first and find them. (Were a form sent anyway, the database refuses the post, "choose a client or walk-in"; nothing is posted.) The list of suspended sales shows client references, not names (the old service calls `pos_drafts_list`). The post-right-alone ticket stays refused ("Your account cannot look up sales."). Ticket notes are hidden on the page for people without the Clients right but still in the old service's answer. No form is held in this window, and any held from before stays: the old service sends no `new_client` key, so re-suspending keeps it. |
+| After `sales-api` | new page, new service | Nothing. A till page left open from before the merge must be reloaded (its "+ New client" would still save the client at once). |
+
+Tests: `tests/reg_t8_drafts_clients.sql` (five suspended sales; the sixth refused and leaving nothing; re-suspending one is not a sixth; the other mode apart; a piece of one refused in another and in a post; a post beside five; posting a resumed one deletes only it; room again after a post and a cancel; the draft_id checks kept; the mode's advisory lock held by a suspend so another session cannot take it (dblink); a new client in training: no record, no event, a Walk-in ticket with the name, the duplicate refused all the same; in live: one of client / Walk-in / new client; the CRM edit right; the CRM's own refusals (name, phone, owner, date of birth); duplicates by phone and by name refused with nothing left and no ticket number drawn; the record made by the post with its events, purchase and ticket; `force`; a suspended sale keeps only the form's fields and makes no record; the held form kept on re-suspend without the `new_client` key, by the CRM viewer and the post-only person and with the right; an unchanged form kept without the right, a changed one and a new sale's form refused without it; cleared by Walk-in and by `new_client` null; `pos_drafts_view` with and without clients; posting the resumed one makes the record; `pos_drafts_list` unchanged; rights). `tests/pos_t3_post.sql`, `tests/pos_t4_drafts_void.sql` and `tests/pos_t7_search_receipt.sql` were changed where they expected "another sale is suspended" or the one-per-mode index.
+
+Rollback: `rollback/reg_w4_2b_drafts_clients_rollback.sql` STOPS while a mode has more than one suspended sale (resume and post, or cancel, until each has at most one). Otherwise it puts back `pos_post_sale` and `pos_suspend` as part A left them (the "before" column), drops `pos_drafts_view`, `pos_new_client_in`, `pos_can_add_client` and the column `pos_drafts.new_client` (a form held with a suspended sale is lost) and recreates `pos_drafts_one_per_mode`. Clients already made by posted sales stay. Revert the page and deploy the previous `sales-api` before it. Reload the REST schema after it.

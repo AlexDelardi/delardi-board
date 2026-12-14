@@ -8,13 +8,15 @@
 // 404 unknown ticket, 409 the database refused (message verbatim).
 
 const PASSCODES = {
-  demo: { name: "Till Manager", rights: { view: true, post: true, void: true, manage: true, crm: true } },
-  rep: { name: "Zz Rep A.", rights: { view: true, post: true, void: false, manage: false, crm: true } },
-  look: { name: "Viewer", rights: { view: true, post: false, void: false, manage: false, crm: false } },
-  none: { name: "Nobody", rights: { view: false, post: false, void: false, manage: false, crm: false } },
+  demo: { name: "Till Manager", rights: { view: true, post: true, void: true, manage: true, crm: true, crm_edit: true } },
+  rep: { name: "Zz Rep A.", rights: { view: true, post: true, void: false, manage: false, crm: true, crm_edit: true } },
+  look: { name: "Viewer", rights: { view: true, post: false, void: false, manage: false, crm: false, crm_edit: false } },
+  none: { name: "Nobody", rights: { view: false, post: false, void: false, manage: false, crm: false, crm_edit: false } },
   // Sales rights but no CRM view right: crm-api answers 403, the till offers Walk-in only,
   // and sales-api shows clients by reference only (no name, no raw client text)
-  nocrm: { name: "Counter Seller", rights: { view: true, post: true, void: false, manage: false, crm: false } },
+  nocrm: { name: "Counter Seller", rights: { view: true, post: true, void: false, manage: false, crm: false, crm_edit: false } },
+  // wave 4.2b (backlog 17): the post right alone (no ticket list), with the CRM view right but not its edit right
+  poster: { name: "Zz Poster", rights: { view: false, post: true, void: false, manage: false, crm: true, crm_edit: false } },
 };
 const SELLERS = ["Zz Rep A.", "Zz Rep B.", "Shared (store)"];
 const CASH_NOTICE = 170000000;
@@ -93,7 +95,7 @@ function seedTickets(pieces) {
       [{ payment_id: 3, method: "cash", amount: 24600000, raw: null, card_type: null }]),
     t({ ticket_id: "30000000-0000-4000-8000-000000000004", source: "delardi", ticket_no: "D-000002", sold_at: tkDate(2), colibri_no: "C-104240",
       colibri_check: "differs", colibri_note: "total: till 13 500 000, Colibri 13 600 000",
-      seller: "Zz Rep B.", client_id: "DLD-9001", entered_by: "Zz Rep B.",
+      seller: "Zz Rep B.", client_id: "DLD-9001", entered_by: "Zz Rep B.", note: "Zz gift for her sister, wrapped",
       receipt_text: "DELARDI\nTashkent, 1 Example Street\nTicket D-000002\nSeller: Zz Rep B.\nClient: Zz Соколова Мария Андреевна\nChimento Armillas Ring · ZZ.00.12002\n15 000 000 −10% = 13 500 000\nTotal 13 500 000\nHumo 13 500 000" },
       [{ line_id: LINE_D2, article: "ZZ-CH-1202", item_name: "Armillas Ring", brand_raw: "Chimento",
         serial_raw: "ZZ.00.12002", price_list: 15000000, price_current: 15000000, discount_pct: 10, discount_amt: 1500000, net: 13500000 }],
@@ -111,7 +113,7 @@ function reset() {
   const pieces = freshPieces();
   st = {
     mode: "training", go_live_date: null, main_no: "till", pieces, sessions: new Map(), tickets: seedTickets(pieces), seq: { training: 0, live: 2 },
-    calls: [], nextTicket: 1, drafts: [], nextDraft: 8,
+    calls: [], nextTicket: 1, drafts: [], nextDraft: 8, notices: [],
   };
   crmReset();
 }
@@ -145,6 +147,7 @@ function session(body, need) {
   if (!s.rights.view && !s.rights.post) return err(403, "This account does not have access to Sales.");
   if (need === "post" && !s.rights.post) return err(403, "Your account cannot make sales.");
   if (need === "view" && !s.rights.view) return err(403, "Your account cannot look up sales.");
+  if (need === "view|post" && !s.rights.view && !s.rights.post) return err(403, "Your account cannot look up sales.");
   if (need === "manage" && !s.rights.manage) return err(403, "Your account cannot manage the till.");
   if (need === "void" && !s.rights.void) return err(403, "Your account cannot void sales.");
   return null;
@@ -165,11 +168,15 @@ function search(q) {
     .slice(0, 20);
 }
 
-function post(sale, actor) {
+function post(sale, actor, rights) {
   if (!sale || typeof sale !== "object" || Array.isArray(sale)) return err(400, "sale must be an object.");
   if (!Array.isArray(sale.lines) || !sale.lines.length) return err(400, "Add at least one piece.");
-  const walk = !!sale.walk_in, client = sale.client_id || null;
-  if (walk === !!client) return err(409, "choose a client or walk-in");
+  let walk = !!sale.walk_in, client = sale.client_id || null;
+  const nc = sale.new_client || null;
+  // wave 4.2b: one of a client, Walk-in or a new client; a new client needs the CRM view and edit rights
+  if ((walk ? 1 : 0) + (client ? 1 : 0) + (nc ? 1 : 0) !== 1) return err(409, "choose a client or walk-in");
+  if (nc && !(rights && rights.crm && rights.crm_edit)) return err(403, NO_ADD);
+  if (nc && !(typeof nc.name === "string" && nc.name.trim())) return err(400, "Write the client's name.");
   if (!SELLERS.includes(sale.seller)) return err(409, "seller " + (sale.seller || "") + " is not a current sales rep");
   let total = 0;
   const lines = [];
@@ -183,6 +190,9 @@ function post(sale, actor) {
     const held = p.held || heldBy(p.piece_id, sale.draft_id);
     if (held) return err(409, "piece " + p.serial + " is in suspended sale " + held.draft_id);
     if (!Number.isInteger(l.price_uzs) || l.price_uzs <= 0) return err(409, "price of " + p.serial + " must be a whole positive number");
+    // wave 4.2a: the price is the piece's Inventory price, as pos_post_sale checks it
+    if (p.price_uzs === null || p.price_uzs === undefined) return err(409, "Piece " + p.serial + " has no price in Inventory. It cannot be sold until it has one.");
+    if (l.price_uzs !== p.price_uzs) return err(409, "The price of piece " + p.serial + " is " + fmt(p.price_uzs) + " so'm in Inventory. Remove the piece and add it again.");
     const d = l.discount_pct === undefined || l.discount_pct === null ? 0 : l.discount_pct;
     if (typeof d !== "number" || d < 0 || d > 99.9999) return err(409, "discount of " + p.serial + " must be between 0 and 99.9999");
     if (l.seller && !SELLERS.includes(l.seller)) return err(409, "seller " + l.seller + " is not a current sales rep");
@@ -197,6 +207,12 @@ function post(sale, actor) {
     total += net;
     lines.push({ p, price: l.price_uzs, d, net, seller: l.seller || null });
   }
+  // wave 4.2a: above 10% a reason (one per sale); above 40% only "Manage the till" (sales-api answers 403, the database 409)
+  const maxPct = lines.reduce((m, l) => Math.max(m, l.d), 0);
+  const reason = typeof sale.discount_reason === "string" && sale.discount_reason.trim() ? sale.discount_reason.trim() : null;
+  if (reason && reason.length > 500) return err(400, "The discount reason is too long: at most 500 characters.");
+  if (maxPct > 40 && !(rights && rights.manage)) return err(403, "Only the administrator can post a discount above 40%. Suspend the sale, or lower the discount.");
+  if (maxPct > 10 && !reason) return err(400, "A discount above 10% needs a reason. Write why on the sale.");
   const pays = Array.isArray(sale.payments) ? sale.payments : [];
   let paid = 0, cash = 0;
   for (const x of pays) {
@@ -211,7 +227,6 @@ function post(sale, actor) {
     if (!d) return err(409, "suspended sale " + sale.draft_id + " no longer exists");
     if (d.mode !== st.mode) return err(409, "suspended sale " + sale.draft_id + " belongs to the other mode");
   }
-  if (st.drafts.some((d) => d.mode === st.mode && d.draft_id !== sale.draft_id)) return err(409, "another sale is suspended");
   if (paid !== total) return err(409, "payments " + paid + " do not match total " + total);
   // the Colibri receipt number, as pos_post_sale takes it
   const cno = typeof sale.colibri_no === "string" && sale.colibri_no.trim() ? sale.colibri_no.trim() : null;
@@ -223,6 +238,32 @@ function post(sale, actor) {
       return err(409, "Colibri receipt " + cno + " is already in the register, loaded from Colibri");
   }
   const display_no = st.main_no === "colibri" ? cno : null;
+  // wave 4.2b: the new client, as pos_post_sale makes it with crm_client_add: a record on file (same name, or the same
+  // phone) refuses unless "a different person"; live makes a PRS record (a client now: it has its first purchase);
+  // training makes none and keeps the name on a Walk-in ticket
+  let newId = null, clientRaw = null;
+  if (nc) {
+    const name = nc.name.trim();
+    if (name.length < 3) return err(409, "Write the client's name.");
+    const digits = String(nc.phone || "").replace(/\D/g, "");
+    if (nc.phone && digits.length < 7) return err(409, "That is not a phone number.");
+    if (!nc.force) {
+      const key = (x) => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
+      const hits = crm.clients.filter((c) => key(crmDisplay(c)) === key(name) || (digits.length >= 7 && String(c.phone_marketing || "").replace(/\D/g, "").includes(digits)))
+        .map((c) => c.client_id);
+      if (hits.length) return err(409, "Already on file: " + hits.join(", ") + ". Choose that client for this sale, or say it is a different person.");
+    }
+    if (st.mode === "live") {
+      newId = "PRS-" + crm.nextPrs++;
+      crm.clients.push(crmClient({ client_id: newId, record_type: "client", in_colibri: false, name_marketing: name,
+        abc_class: null, rfm_segment: null, lifecycle_status: null, client_owner: nc.owner || "Shared (store)",
+        lifetime_spend_uzs: null, added_by_hand: true, how_met: nc.how_met || null, phone_marketing: nc.phone || null }));
+      crm.made.push({ client_id: newId, by: actor, form: nc });
+      client = newId;
+    } else { walk = true; clientRaw = name; }
+  }
+  // a live sale above 10% leaves one notice for the administrator (sec_notices, kind 'discount'); the stand-in keeps them here
+  if (st.mode === "live" && maxPct > 10) st.notices.push({ kind: "discount", person: actor, reason, max: maxPct });
   if (sale.draft_id) st.drafts = st.drafts.filter((d) => d.draft_id !== sale.draft_id);
 
   const mode = st.mode;
@@ -251,9 +292,9 @@ function post(sale, actor) {
   st.tickets.push({
     ticket: {
       ticket_id, store_id: 1, source: mode === "training" ? "training" : "delardi", ticket_no, sold_at: tkDate(0),
-      seller: sale.seller, client_id: client, client_raw: null, walk_in: walk, entered_by: actor, note: null,
+      seller: sale.seller, client_id: client, client_raw: clientRaw, walk_in: walk, entered_by: actor, note: null,
       fiscal_ref: sale.fiscal_ref || null, colibri_no: cno, display_no, colibri_check: null, colibri_note: null,
-      status: "posted", receipt_text: text.join("\n"), void_reason: null,
+      status: "posted", receipt_text: text.join("\n"), void_reason: null, discount_reason: maxPct > 10 ? reason : null,
       voided_by: null, voided_at: null, loaded_at: now.toISOString(), updated_at: now.toISOString(),
     },
     lines: lines.map((l, i) => ({
@@ -265,7 +306,7 @@ function post(sale, actor) {
     payments: pays.map((x, i) => ({ payment_id: 500 + i, method: x.method, amount: x.amount, raw: null, card_type: x.card_type || null })),
     client_name: walk ? null : (crmName(client) || "Zz Invented Client"),
   });
-  return [200, { ticket_id, ticket_no, display_no: display_no || ticket_no, colibri_no: cno, mode, total, cash_notice: cash > CASH_NOTICE }];
+  return [200, { ticket_id, ticket_no, display_no: display_no || ticket_no, colibri_no: cno, mode, total, cash_notice: cash > CASH_NOTICE, new_client_id: newId }];
 }
 
 // The suspended sale (of the current mode) holding a piece, other than `except`.
@@ -273,9 +314,17 @@ function heldBy(piece_id, except) {
   const d = st.drafts.find((x) => x.mode === st.mode && x.draft_id !== except && x.lines.some((l) => l.piece_id === piece_id));
   return d ? { draft_id: d.draft_id } : null;
 }
-function suspend(sale, actor) {
+const NO_ADD = "Your account cannot add clients. Choose a client on file, or Walk-in.";
+function suspend(sale, actor, rights) {
   if (!sale || typeof sale !== "object" || Array.isArray(sale)) return err(400, "sale must be an object.");
+  let nc = sale.new_client || null;
+  // sales-api refuses only a body that carries a form; pos_suspend checks the right again for a new or changed one
+  if (nc && !(rights && rights.crm && rights.crm_edit)) return err(403, NO_ADD);
+  if (nc && (sale.walk_in || sale.client_id)) return err(409, "choose a client or walk-in");
   if (!Array.isArray(sale.lines) || !sale.lines.length) return err(400, "Add at least one piece.");
+  // wave 4.2b: a resumed sale sent with no client, not Walk-in and no new_client key keeps the form it holds
+  const kept = sale.draft_id ? st.drafts.find((d) => d.draft_id === sale.draft_id && d.mode === st.mode) : null;
+  if (kept && !sale.client_id && !sale.walk_in && !("new_client" in sale)) nc = kept.new_client || null;
   if (sale.draft_id && !st.drafts.some((d) => d.draft_id === sale.draft_id && d.mode === st.mode))
     return err(409, "suspended sale " + sale.draft_id + " not found");
   for (const l of sale.lines) {
@@ -284,13 +333,18 @@ function suspend(sale, actor) {
     if (p.state !== "in_stock") return err(409, "piece " + p.serial + " is not in stock");
     const held = p.held || heldBy(p.piece_id, sale.draft_id);
     if (held) return err(409, "piece " + p.serial + " is in suspended sale " + held.draft_id);
+    if (l.price_uzs !== undefined && l.price_uzs !== null && l.price_uzs !== p.price_uzs)
+      return err(409, "The price of piece " + p.serial + " is " + fmt(p.price_uzs) + " so'm in Inventory. Remove the piece and add it again.");
   }
-  if (!sale.draft_id && st.drafts.some((d) => d.mode === st.mode)) return err(409, "another sale is suspended");
+  // wave 4.2b: at most five per mode
+  if (!sale.draft_id && st.drafts.filter((d) => d.mode === st.mode).length >= 5) return err(409, "Five sales are already suspended. Resume or cancel one of them first.");
   const lines = sale.lines.map((l) => ({ piece_id: l.piece_id, price_uzs: l.price_uzs === undefined ? null : l.price_uzs,
     discount_pct: l.discount_pct || 0, net_uzs: l.net_uzs || null, seller: l.seller || null }));
   let d = sale.draft_id ? st.drafts.find((x) => x.draft_id === sale.draft_id) : null;
   if (!d) { d = { draft_id: st.nextDraft++, mode: st.mode, created_by: actor, created_at: new Date().toISOString() }; st.drafts.push(d); }
-  Object.assign(d, { client_id: sale.client_id || null, walk_in: !!sale.walk_in, seller: sale.seller || null, lines });
+  Object.assign(d, { client_id: sale.client_id || null, walk_in: !!sale.walk_in, seller: sale.seller || null, lines, new_client: nc,
+    updated_at: sale.draft_id ? new Date().toISOString() : null,
+    discount_reason: typeof sale.discount_reason === "string" && sale.discount_reason.trim() ? sale.discount_reason.trim() : null });
   return [200, { draft_id: d.draft_id }];
 }
 function ticketRow(x) {
@@ -341,10 +395,11 @@ function receiptRu(text) {
     [/^S\/N /, "С/Н "], [/^Total /, "Итого "], [/^Cash /, "Наличные "], [/^Transfer /, "Перевод "]];
   return text.split("\n").map((l) => words.reduce((x, [re, to]) => x.replace(re, to), l)).join("\n");
 }
-// Without the CRM view right: clients by reference only.
+// Without the CRM view right: clients by reference only, and no ticket note (wave 4.2b).
 function withoutClientData(x) {
   const t = { ...x.ticket };
   delete t.client_raw;
+  delete t.note;
   if (t.receipt_text && t.client_id) t.receipt_text = t.receipt_text.replace(/^(Client|Клиент): .*$/m, (_m, k) => k + ": " + t.client_id);
   return { ticket: t, lines: x.lines, payments: x.payments };
 }
@@ -355,7 +410,7 @@ function handle(body) {
   const a = body.action;
   if (a === "health") return [200, { ok: true }];
   const need = { search: "post", post: "post", suspend: "post", drafts: "post", cancel_draft: "post",
-    tickets: "view", ticket: "view", ticket_by_line: "view", void: "void", set_mode: "manage", set_main_no: "manage", clear_training: "manage",
+    tickets: "view", ticket: "view|post", ticket_by_line: "view|post", void: "void", set_mode: "manage", set_main_no: "manage", clear_training: "manage",
     ping: null, reference: null }[a];
   if (need === undefined) return err(400, "Unknown action.");
   const bad = session(body, need);
@@ -368,13 +423,21 @@ function handle(body) {
     case "search":
       if (body.q !== undefined && typeof body.q !== "string") return err(400, "q must be text.");
       return [200, { mode: st.mode, pieces: search(body.q) }];
-    case "post": return saleGuard(body, u) || post(body.sale, u.name);
+    case "post": return saleGuard(body, u) || post(body.sale, u.name, u.rights);
     case "drafts": return [200, { mode: st.mode, drafts: st.drafts.filter((d) => d.mode === st.mode).sort((a, b) => b.draft_id - a.draft_id)
-      .map((d) => ({ draft_id: d.draft_id, created_by: d.created_by, created_at: d.created_at, client_id: d.client_id, walk_in: d.walk_in,
-        seller: d.seller, lines: d.lines.map((l) => { const p = st.pieces.find((x) => x.piece_id === l.piece_id);
-          return { piece_id: l.piece_id, serial: p.serial, brand: p.brand, model_name: p.model_name, price_uzs: l.price_uzs,
-            discount_pct: l.discount_pct, net_uzs: l.net_uzs || null, image: p.image || null, seller: l.seller }; }) })) }];
-    case "suspend": return saleGuard(body, u) || suspend(body.sale, u.name);
+      .map((d) => {
+        const lines = d.lines.map((l) => { const p = st.pieces.find((x) => x.piece_id === l.piece_id);
+          // wave 4.2a: the piece's Inventory price now; a "Set total" amount only while that price is unchanged
+          return { piece_id: l.piece_id, serial: p.serial, brand: p.brand, model_name: p.model_name, price_uzs: p.price_uzs,
+            discount_pct: l.discount_pct, net_uzs: l.price_uzs === p.price_uzs ? (l.net_uzs || null) : null, image: p.image || null, seller: l.seller }; });
+        // wave 4.2b (pos_drafts_view): who and when, pieces and total; the client's name and the held form with the Clients right only
+        const out = { draft_id: d.draft_id, created_by: d.created_by, created_at: d.created_at, updated_at: d.updated_at || null, client_id: d.client_id,
+          walk_in: d.walk_in, has_new_client: !!d.new_client, seller: d.seller, discount_reason: d.discount_reason || null, lines,
+          pieces: lines.length, total: lines.reduce((a, l) => a + (l.price_uzs ? (l.net_uzs || netOf(l.price_uzs, l.discount_pct)) : 0), 0) };
+        if (u.rights.crm) { out.client_name = d.client_id ? crmName(d.client_id) : null; out.new_client = d.new_client || null; }
+        return out;
+      }) }];
+    case "suspend": return saleGuard(body, u) || suspend(body.sale, u.name, u.rights);
     case "cancel_draft": {
       const d = st.drafts.find((x) => x.draft_id === body.draft_id && x.mode === st.mode);
       if (!d) return err(409, "suspended sale " + body.draft_id + " not found");
@@ -444,7 +507,8 @@ const CRM_REPS = [
   { label: "Zz Former 1", active: false }, { label: "Zz Rep A.", active: true }, { label: "Zz Rep B.", active: true },
   { label: "Shared (store)", active: true },
 ];
-const CRM_USERS = { demo: { name: "Till Manager", can_edit: true, rep: null }, rep: { name: "Zz Rep A.", can_edit: true, rep: "Zz Rep A." } };
+const CRM_USERS = { demo: { name: "Till Manager", can_edit: true, rep: null }, rep: { name: "Zz Rep A.", can_edit: true, rep: "Zz Rep A." },
+  poster: { name: "Zz Poster", can_edit: false, rep: null } };
 let crm;
 function crmClient(o) {
   return Object.assign({
@@ -456,7 +520,7 @@ function crmClient(o) {
 }
 function crmReset() {
   crm = {
-    sessions: new Map(), calls: [], nextPrs: 9001,
+    sessions: new Map(), calls: [], nextPrs: 9001, made: [],
     clients: [
       crmClient({ client_id: "DLD-9001", name_colibri: "Zz Соколова Мария Андреевна", abc_class: "A", rfm_segment: "Champion",
         client_owner: "Zz Rep A.", lifetime_spend_uzs: 54700000, last_purchase_at: tkDate(2), phone_marketing: "+998901110001" }),
@@ -562,6 +626,8 @@ module.exports = {
   get state() { return st; },
   // another till sells the piece behind the page's back
   sellBehind(serial) { const p = st.pieces.find((x) => x.serial === serial); p.state = "sold"; },
+  // the piece is repriced in Inventory while it is on a sale
+  repriceBehind(serial, price) { const p = st.pieces.find((x) => x.serial === serial); p.price_uzs = price; },
   // the manager switches the till on another device
   switchModeBehind(mode) { st.mode = mode; if (mode === "live" && !st.go_live_date) st.go_live_date = tkDate(0); },
 };

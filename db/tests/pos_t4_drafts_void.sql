@@ -21,6 +21,21 @@ begin
   end;
   raise exception 'expected "%", but it went through: %', p_prefix, p_sql;
 end $$;
+-- wave 4.2b: expects p_sql to go through; what it did is undone at once (the test goes on as if it had not run)
+-- (the ticket number sequences are put back too: a sequence is not rolled back)
+create function pg_temp.t4_goes(p_sql text) returns void language plpgsql as $$
+declare l1 bigint; c1 boolean; l2 bigint; c2 boolean;
+begin
+  select last_value, is_called into l1, c1 from pos_ticket_no_seq;
+  select last_value, is_called into l2, c2 from pos_training_no_seq;
+  begin
+    execute p_sql;
+    raise exception using errcode = 'ZZUND', message = 'undo';
+  exception when sqlstate 'ZZUND' then null;
+  end;
+  perform setval('pos_ticket_no_seq', l1, c1);
+  perform setval('pos_training_no_seq', l2, c2);
+end $$;
 
 do $$
 declare
@@ -83,11 +98,11 @@ begin
   assert res::text not like '%S3T Source%', 'no Colibri names in the list';
   assert pos_drafts_list('training') = '[]'::jsonb, 'training list empty';
 
-  -- another sale cannot be posted while a live sale is suspended
+  -- wave 4.2b: another sale CAN be posted while a live sale is suspended (up to five may wait)
   sale := jsonb_build_object('walk_in', true, 'seller', 'S3T Rep',
             'lines', jsonb_build_array(jsonb_build_object('piece_id', p2, 'price_uzs', 20000000, 'discount_pct', 0)),
             'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 20000000)));
-  perform pg_temp.t4_refused(format('select pos_post_sale(%L::jsonb, %L)', sale, 'pos t4'), 'another sale is suspended');
+  perform pg_temp.t4_goes(format('select pos_post_sale(%L::jsonb, %L)', sale, 'pos t4'));
 
   -- posting the suspended sale itself goes through and removes the draft
   res := pos_post_sale(jsonb_build_object('draft_id', d1, 'client_id', 'DLD-9001', 'walk_in', false, 'seller', 'S3T Rep',
@@ -153,24 +168,25 @@ begin
             'lines', jsonb_build_array(jsonb_build_object('piece_id', p2), jsonb_build_object('piece_id', p3))), 'pos t4'),
          'piece ZZ.00.30003 is in suspended sale ' || d2);
   assert (select count(*) from pos_drafts where mode = 'live') = 1, 'refused suspend left no draft';
-  -- one till: a second new suspended sale in the same mode is refused (after the holds, above)
-  perform pg_temp.t4_refused(format('select pos_suspend(%L::jsonb, %L)', jsonb_build_object('walk_in', true,
-            'lines', jsonb_build_array(jsonb_build_object('piece_id', p2))), 'pos t4'), 'another sale is suspended');
+  -- wave 4.2b: a second suspended sale in the same mode is accepted (at most five: db/tests/reg_t8_drafts_clients.sql)
+  perform pg_temp.t4_goes(format('select pos_suspend(%L::jsonb, %L)', jsonb_build_object('walk_in', true,
+            'lines', jsonb_build_array(jsonb_build_object('piece_id', p2))), 'pos t4'));
   assert (select count(*) from pos_drafts where mode = 'live') = 1, 'second suspend left no draft';
 
   -- replacing a draft's lines: its own piece is not held against it; an empty price is kept as empty
+  -- (wave 4.2a: a price given is the piece's Inventory price; the list shows the piece's current price)
   res := pos_suspend(jsonb_build_object('draft_id', d2, 'walk_in', true,
            'lines', jsonb_build_array(jsonb_build_object('piece_id', p5),
-                                      jsonb_build_object('piece_id', p3, 'price_uzs', 9000000, 'discount_pct', 2.5))), 'pos t4');
+                                      jsonb_build_object('piece_id', p3, 'price_uzs', 9990000, 'discount_pct', 2.5))), 'pos t4');
   assert (res->>'draft_id')::bigint = d2, 'same draft';
   assert (select count(*) from pos_drafts where mode = 'live') = 1, 'still one live draft';
   assert (select array_agg(o.serial || '/' || coalesce(l.price_uzs::text, '-') || '/' || trim_scale(l.discount_pct) || '/' || l.mode
                            order by l.line_no)
             from pos_draft_lines l join ops_pieces o using (piece_id) where l.draft_id = d2)
-         = array['ZZ.00.30005/-/0/live', 'ZZ.00.30003/9000000/2.5/live'], 'lines replaced';
+         = array['ZZ.00.30005/-/0/live', 'ZZ.00.30003/9990000/2.5/live'], 'lines replaced';
   assert (select seller is null and walk_in and updated_at is not null from pos_drafts where draft_id = d2), 'header replaced';
   res := pos_drafts_list('live');
-  assert res->0->'lines'->0->'price_uzs' = 'null'::jsonb and res->0->>'seller' is null, 'empty price listed ' || res::text;
+  assert (res->0->'lines'->0->>'price_uzs')::bigint = 5000000 and res->0->>'seller' is null, 'empty price listed as the Inventory price ' || res::text;
   assert (select (e->>'sellable')::boolean = false and e->'held' = jsonb_build_object('draft_id', d2)
             from jsonb_array_elements(pos_search_pieces('ZZ.00.30005', 'live')) e), 'search shows the hold';
 
@@ -295,8 +311,8 @@ begin
   ---------------- a training draft does not block a live suspend
   d_tr := (pos_suspend(jsonb_build_object('walk_in', true,
             'lines', jsonb_build_array(jsonb_build_object('piece_id', p2))), 'pos t4')->>'draft_id')::bigint;
-  perform pg_temp.t4_refused(format('select pos_suspend(%L::jsonb, %L)', jsonb_build_object('walk_in', true,
-            'lines', jsonb_build_array(jsonb_build_object('piece_id', p5))), 'pos t4'), 'another sale is suspended');
+  perform pg_temp.t4_goes(format('select pos_suspend(%L::jsonb, %L)', jsonb_build_object('walk_in', true,
+            'lines', jsonb_build_array(jsonb_build_object('piece_id', p5))), 'pos t4'));   -- wave 4.2b: a second one too
   perform pos_set_mode('live', 'pos t4');
   perform pos_cancel_draft(d_live, 'pos t4');
   d3 := (pos_suspend(jsonb_build_object('walk_in', true,

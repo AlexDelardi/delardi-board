@@ -20,10 +20,10 @@ deploy (`verify_jwt false`, like crm-api), and the two are kept identical.
 |---|---|
 | `400` | The request is malformed: unknown action, a missing or wrongly typed field (including a `post` / `suspend` without `expect_mode`: "Reload the page: it did not say which mode it shows."), a bad date, a seller label that is no rep's label in a ticket filter. |
 | `401` | No token, an unknown token, an expired session. |
-| `403` | There is one shared session for all tools, so the session itself never decides this: the person's own `board_users` row does. The login is no longer active (or has no row), or it lacks the right the action needs. Also `post` / `suspend` naming a client from a login without the CRM view right: "Your account cannot attach clients — use Walk-in." |
+| `403` | There is one shared session for all tools, so the session itself never decides this: the person's own `board_users` row does. The login is no longer active (or has no row), or it lacks the right the action needs. Also `post` / `suspend` naming a client from a login without the CRM view right: "Your account cannot attach clients — use Walk-in."; `post` / `suspend` carrying a `new_client` form from a login without the CRM view and edit rights: "Your account cannot add clients. Choose a client on file, or Walk-in." |
 | `404` | `ticket` / `ticket_by_line` with an id that matches nothing. |
 | `405` | Not `POST`. |
-| `409` | The database refused the request: every `raise exception` from a `pos_*` function comes back here with its message **verbatim** (the messages are written for the screen, e.g. `piece ZZ.00.30001 is not in stock`, `payments 29925000 do not match total 29925001`, `another sale is suspended`, `already void`). Among them: `the till was switched to live — reload` (or `training`) when `expect_mode` is not the till's mode, `suspended sale 5 no longer exists`, `suspended sale 5 belongs to the other mode`. Also: cancelling a suspended sale that is not in the current mode, and asking for test tickets while the till is Live. |
+| `409` | The database refused the request: every `raise exception` from a `pos_*` function comes back here with its message **verbatim** (the messages are written for the screen, e.g. `piece ZZ.00.30001 is not in stock`, `payments 29925000 do not match total 29925001`, `Five sales are already suspended. Resume or cancel one of them first.`, `already void`). Among them: `the till was switched to live — reload` (or `training`) when `expect_mode` is not the till's mode, `suspended sale 5 no longer exists`, `suspended sale 5 belongs to the other mode`. Also: cancelling a suspended sale that is not in the current mode, and asking for test tickets while the till is Live. |
 | `500` | Anything else. The body is `{ error: "Something went wrong on the server." }`; the detail goes to the function log only. |
 
 ## Sessions and rights
@@ -36,13 +36,16 @@ deploy (`verify_jwt false`, like crm-api), and the two are kept identical.
 | Right in the response | `board_users` column | Opens |
 |---|---|---|
 | `view` | `can_view_sales` | `tickets`, `ticket`, `ticket_by_line` |
-| `post` | `can_post_sales` | `search`, `post`, `suspend`, `drafts`, `cancel_draft` |
+| `post` | `can_post_sales` | `search`, `post`, `suspend`, `drafts`, `cancel_draft`; also `ticket` and `ticket_by_line` (wave 4.2b: the CRM's "Ticket" button and the till's receipt open a ticket for a seller who cannot search the tickets) |
 | `void` | `can_void_sales` | `void` |
 | `manage` | `can_manage_till` | `set_mode`, `clear_training` |
-| `crm` | `can_view_crm` | Client data in this tool: client names, Colibri's raw client text, the client's name on a receipt; naming a client on `post` / `suspend`. Without it, clients are shown by `client_id` only and sales are Walk-in only. |
+| `crm` | `can_view_crm` | Client data in this tool: client names, Colibri's raw client text, the client's name on a receipt; naming a client on `post` / `suspend`. Without it, clients are shown by `client_id` only and sales are Walk-in only, and a ticket's `note` and a suspended sale's client name and held new-client form are left out. |
+| `crm_edit` | `can_view_crm` and `can_edit_crm` | A new client on `post` / `suspend` (`sale.new_client`, wave 4.2b): the CRM's own edit right. `pos_post_sale` checks it again. |
+
+- `post` with any line's `discount_pct` above 40 also needs `manage` (wave 4.2a): without it `403` "Only the administrator can post a discount above 40%. Suspend the sale, or lower the discount." `pos_post_sale` checks the same right again (`409`, same sentence). `suspend` is not limited.
 
 - A person needs at least `view` or `post` to use the till; `ping` and `reference` need only that (no further right).
-- `rights` is always `{ view, post, void, manage, crm }`, all booleans.
+- `rights` is always `{ view, post, void, manage, crm, crm_edit }`, all booleans.
 - The actor recorded on posts, suspends, voids, cancels and mode changes is the
   login's name (`board_users.name`). The page never sends it.
 
@@ -94,9 +97,11 @@ reloads `reference` and shows the message.
 
 `sale`:
 ```
-{ client_id?: "DLD-…"|"PRS-…", walk_in?: bool,     // exactly one of the two
+{ client_id?: "DLD-…"|"PRS-…", walk_in?: bool,     // exactly one of the three, with new_client
+  new_client?: { name, phone?, gender?: "M"|"F", dob?: "YYYY-MM-DD", owner?: "<rep label>", how_met?, note?, force?: true },
   seller: "<label>", fiscal_ref?: "<Era receipt no.>", draft_id?: int,
-  lines: [ { piece_id: uuid, price_uzs: int, discount_pct?: number, seller?: "<label>" } ],   // 1–50
+  discount_reason?: "<text>",                      // ≤ 500 characters; required when a line is above 10%
+  lines: [ { piece_id: uuid, price_uzs: int, discount_pct?: number, net_uzs?: int, seller?: "<label>" } ],   // 1–50
   payments: [ { method: "cash"|"card"|"transfer", card_type?: "uzcard"|"humo"|"visa", amount: int } ] }  // ≤ 10
 ```
 Posted in the till's current mode, all or nothing. `client_id` needs the `crm`
@@ -106,20 +111,50 @@ right (`403` otherwise). `draft_id` (resuming a suspended sale) is locked by
 `suspended sale <id> belongs to the other mode` (both `409`). Its lines may
 have been edited since it was suspended. A posted draft is removed and logged in
 `pos_settings_log` (`field 'draft_posted'`, `new_value '<draft_id> → <ticket_no>'`).
-→ `{ ticket_id, ticket_no, mode, total, cash_notice }` — `ticket_no` is
+→ `{ ticket_id, ticket_no, mode, total, cash_notice, new_client_id }` — `ticket_no` is
 `D-000001…` (live) or `T-000001…` (training); `cash_notice` is true when the
 cash paid is above `cash_notice_uzs`. The receipt is read with `ticket`.
 
+Wave 4.2a:
+- `price_uzs` must be the piece's Inventory price (`ops_pieces.price_uzs`, the `price_uzs` that `search` gives);
+  any other price, or a piece without one, is refused by the database (`409`: "The price of piece ZZ.00.30001 is
+  31 500 000 so'm in Inventory. Remove the piece and add it again." / "Piece … has no price in Inventory. …").
+- A line above 10% needs `discount_reason` (one per sale): `400` from the service, `409` from the database, both
+  "A discount above 10% needs a reason. Write why on the sale."; above 500 characters `400`. The reason is stored on
+  the ticket (`ticket.discount_reason`) only when a line is above 10%; it is not on the receipt.
+- Above 40%: the `manage` right (see the rights table).
+- A live sale with a line above 10% leaves one notice in Access (`sec_notices`, kind `discount`).
+
+Wave 4.2b:
+- Another suspended sale no longer blocks a post (up to five may wait); a piece held by another suspended sale still
+  does (`409` "piece … is in suspended sale …").
+- `new_client`: the till's "+ New client" form, held with the sale. The service keeps only the fields above, as text
+  (`400` without a name, with a field that is not text or too long, or a `dob` not as YYYY-MM-DD; `403` without
+  `crm_edit`). `pos_post_sale` makes the CRM record with the CRM's own `crm_client_add` (the same checks and
+  sentences, e.g. "That is not a phone number.") only after every check of the sale, attaches it to the sale and
+  answers its reference in `new_client_id`. A record already on file: `409` "Already on file: PRS-012. Choose that
+  client for this sale, or say it is a different person." (`force: true` = "a different person", as in the CRM).
+  In training no record is made (`new_client_id` null): the ticket is a Walk-in with the typed name in `client_raw`.
+
 ### `suspend {token, expect_mode, sale}` — post
 Same `expect_mode` and `sale` as `post` without `payments`; client, walk-in,
-seller and prices may still be empty (`client_id` needs the `crm` right). With
-`draft_id` it replaces that suspended sale's lines.
+seller and prices may still be empty (`client_id` needs the `crm` right); a price given must be the Inventory
+price, and `discount_reason` is kept with the suspended sale (no 10% or 40% check here). With
+`draft_id` it replaces that suspended sale's lines. Wave 4.2b: at most five suspended sales per mode (the sixth `409`
+"Five sales are already suspended. Resume or cancel one of them first."); `new_client` (needs `crm_edit`) is held with
+the suspended sale, no CRM record is made. With `draft_id`, no `client_id`, no `walk_in` and **no `new_client` key**, the
+form the suspended sale holds is kept as it is (the service passes the sale on without the key; no right needed): the
+till of a person without `crm_edit` never gets the form back and sends no key. `new_client: null` clears it, as a
+client on file or Walk-in does. `pos_suspend` checks the CRM edit right again for a new or changed form.
 → `{ draft_id }`
 
 ### `drafts {token}` — post
-The suspended sales of the current mode, newest first.
-→ `{ mode, drafts: [ { draft_id, created_by, created_at, client_id, walk_in,
-seller, lines: [ { piece_id, serial, brand, model_name, price_uzs, discount_pct, seller } ] } ] }`
+The suspended sales of the current mode (at most five), newest first, whoever suspended them (`pos_drafts_view`).
+→ `{ mode, drafts: [ { draft_id, created_by, created_at, updated_at, client_id, client_name, walk_in, has_new_client,
+new_client, seller, discount_reason, pieces, total, lines: [ { piece_id, serial, brand, model_name, price_uzs, discount_pct, net_uzs, image, seller } ] } ] }`
+- `client_name` and `new_client` (the held form) only with the `crm` right; without it they are left out.
+- `price_uzs` is the piece's Inventory price now; `net_uzs` (a "Set total" amount) only while that price is the one
+  the sale was suspended with.
 
 ### `cancel_draft {token, draft_id}` — post
 Only a suspended sale of the current mode; otherwise `409`.
@@ -140,22 +175,23 @@ items, lines, net } ] }`
   `net_total`: posted tickets only, refunds negative.
 - Without the `crm` right a row carries no `client_name` (only `client_id`).
 
-### `ticket {token, ticket_id}` — view
+### `ticket {token, ticket_id}` — view or post
 → `{ ticket: {…}, lines: [ … ], payments: [ … ], client_name }`
 - `ticket`: `ticket_id, store_id, source, ticket_no, sold_at, seller (label),
   client_id, client_raw, walk_in, entered_by, note, fiscal_ref, status,
-  receipt_text, void_reason, voided_by, voided_at, loaded_at, updated_at`.
+  receipt_text, void_reason, voided_by, voided_at, loaded_at, updated_at, discount_reason` (the reason typed for a
+  discount above 10%, else null).
 - `lines[]`: `line_id, line_no, kind, article, colour, item_name, brand_raw, size,
   model_id, variant_id, piece_id, serial_raw, qty, price_list, price_current,
   discount_pct, discount_amt, net, seller` — `seller` is the line's own seller
   label, `null` when it is the ticket's seller.
 - `payments[]`: `payment_id, method, amount, raw, card_type`.
-- Without the `crm` right: no `client_name` in the answer, no `client_raw` on
+- Without the `crm` right: no `client_name` in the answer, no `client_raw` and no `note` on
   the ticket, and `receipt_text`'s `Client: <name>` line reads
   `Client: <client_id>` (`Client: Walk-in` is unchanged).
 - Unknown id → `404`.
 
-### `ticket_by_line {token, line_id}` — view
+### `ticket_by_line {token, line_id}` — view or post
 The ticket a sale line belongs to (the client panel's purchase rows).
 → `{ ticket_id }`; unknown line → `404`.
 

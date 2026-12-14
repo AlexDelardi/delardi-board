@@ -75,6 +75,8 @@ function crmDrop() { S.crm = null; crmStore(null); }
 // Walk-in only, and says so once.
 async function call(action, payload = {}) {
   if (!S.crm) throw new Error(tr("No CRM access — Walk-in only"));
+  // wave 4.2b: a new client is made only by posting the sale (pos_post_sale); the till never adds one through the CRM
+  if (action === "client_add") throw new Error(tr("Saved in the CRM only when the sale is posted. Nothing is saved before that."));
   const body = Object.assign({ action }, payload, { token: S.crm.token });
   let res;
   try {
@@ -97,7 +99,9 @@ async function call(action, payload = {}) {
   }
   return data;
 }
-function canEdit() { return !!(S.crm && S.crm.can_edit); }
+// "+ New client" (addclient.js canAdd): the CRM's edit right, and sales-api's own word on it (rights.crm_edit, wave 4.2b).
+// A sales-api from before 4.2b does not say crm_edit and would drop the held client: then the form is not offered.
+function canEdit() { return !!(S.crm && S.crm.can_edit && S.rights && S.rights.crm_edit === true); }
 const SHARED = "Shared (store)";
 const isShared = (o) => o === SHARED || o === "Unassigned";
 // Owners and reps: labels translate, names don't (as the CRM shows them).
@@ -134,12 +138,13 @@ function popOverlay(name, then) { if (then) then(); return false; }
 // till's unsaved typing is its own (the total sheet), so here the form closes as it always has.
 function askThen(go) { go(); }
 // "Open the card": on the till that means the client goes on the sale.
-// Called after the form adds a client, or when the seller picks the record
-// the form found already on file. The form is already closed by then.
+// Called when the seller picks the record the form found already on file (the
+// form no longer adds one here: client.js holds it with the sale, wave 4.2b).
+// The form is already closed by then.
 async function openCard(id) {
   if (!id) return;
   const s = S.sale;
-  s.client_id = id; s.client_name = null; s.walk_in = false;
+  s.client_id = id; s.client_name = null; s.walk_in = false; s.new_client = null; s.held_new = null;
   if (typeof closeClientPanel === "function") closeClientPanel();
   renderAll();
   try {

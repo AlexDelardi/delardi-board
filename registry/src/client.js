@@ -6,6 +6,14 @@
    Without CRM access (no CRM rights for this passcode) only Walk-in is offered.
    "View in CRM ↗" opens ../crm/#<id>: the form the CRM page reads to open a
    card (crm/src/floor.js), relative so it works under the site's sub-path.
+   Wave 4.2b: in the same tab, with the CRM page's Back (ui/back.js); the sale on
+   screen is set aside in this tab for the trip (keepSale) and comes back on return.
+   Wave 4.2b: "+ New client" no longer saves anything. The CRM's form
+   (crm/src/addclient.js, built in unchanged) is filled as in the CRM, and the till
+   holds what was typed with the sale (S.sale.new_client; with a suspended sale
+   too). The CRM record is made only when the sale is posted, by the database,
+   with the CRM's own checks. The till replaces the form's submit (addSubmit) for
+   that, so the page never calls the CRM's client_add during a sale.
    ========================================================================= */
 Object.assign(RU, {
   "Find client": "Найти клиента",
@@ -34,6 +42,23 @@ Object.assign(RU, {
   "+ New client": "+ Новый клиент",
   "Client on this sale: {n}": "Клиент продажи: {n}",
   "The ticket for this purchase is not in the till.": "Чека этой покупки в кассе нет.",
+  // wave 4.2b: the new client held with the sale
+  "New client": "Новый клиент",
+  "new": "новый",
+  "Saved in the CRM when the sale is posted.": "Сохранится в клиентской базе, когда продажа будет проведена.",
+  "Saved in the CRM only when the sale is posted. Nothing is saved before that.":
+    "Клиент сохранится в клиентской базе только при проведении продажи. До этого ничего не сохраняется.",
+  "Use for this sale": "Указать в продаже",
+  "Edit": "Изменить",
+  "Edit the new client": "Изменить нового клиента",
+  "New client on this sale: {n}. Saved in the CRM when the sale is posted.":
+    "Новый клиент в продаже: {n}. Сохранится в клиентской базе при проведении продажи.",
+  "New client held: {n}. Saved when the sale is posted by someone who can add clients.":
+    "В продаже новый клиент: {n}. Он сохранится, когда продажу проведёт сотрудник, который может добавлять клиентов.",
+  "New client held: saved when the sale is posted by someone who can add clients.":
+    "В продаже новый клиент. Он сохранится, когда продажу проведёт сотрудник, который может добавлять клиентов.",
+  "Opens the client's card in the CRM, in this tab. The sale stays here; use Back to return.":
+    "Открывает карточку клиента в базе в этой вкладке. Продажа сохранится; вернитесь кнопкой «Назад».",
 });
 PL.purchase = { en: ["purchase", "purchases"], ru: ["покупка", "покупки", "покупок"] };
 // addclient.js gives RU "Walk-in" its own CRM meaning ("how we met"), so the
@@ -42,27 +67,49 @@ const walkInText = () => (LANG === "ru" ? "Без карты клиента" : "
 const CLIENT_DATE_KINDS = { anniversary: "Wedding anniversary", partner_birthday: "Partner's birthday", child_birthday: "Child's birthday", other: "Other" };
 
 /* -------------------------------------------------------- the slot on a sale */
+// The client on the sale as words: a client on file, the held new client, Walk-in, or "—".
+function saleClientText(s) {
+  if (s.walk_in) return walkInText();
+  if (s.client_id) return s.client_name ? s.client_name + " · " + s.client_id : s.client_id;
+  if (s.new_client) return s.new_client.name + " · " + tr("New client");
+  if (s.held_new) return (s.held_new.name ? s.held_new.name + " · " : "") + tr("New client");
+  return "—";
+}
 function renderClientSlot(container) {
   const s = S.sale;
   const walk = el("button", { class: "btn", type: "button", id: "walk-in", "aria-pressed": s.walk_in ? "true" : "false",
     onclick: () => setWalkIn(!s.walk_in) }, walkInText());
+  const nc = s.new_client;
+  const heldNew = !s.walk_in && !s.client_id && !nc ? s.held_new : null;
   container.append(el("div", { class: "client-slot" },
     el("span", { class: "lbl", text: tr("Client") + ":" }),
     s.client_id ? el("span", { class: "client-chip", id: "client-chip" },
       el("b", { text: s.client_name || s.client_id }), s.client_name ? el("span", { class: "cid", text: " · " + s.client_id }) : null) : null,
+    // wave 4.2b: the new client typed at the till, held until the sale is posted
+    nc ? el("span", { class: "client-chip new-client", id: "client-chip", title: tr("Saved in the CRM when the sale is posted.") },
+      el("b", { text: nc.name }), el("span", { class: "cid", text: " · " + tr("new") })) : null,
+    nc && canAdd() ? el("button", { class: "btn", type: "button", id: "edit-new-client", "aria-label": tr("Edit the new client"), onclick: editNewClient }, tr("Edit")) : null,
     walk,
-    S.crm ? el("button", { class: "btn", type: "button", id: "find-client", onclick: openClientPanel }, tr(s.client_id ? "Change" : "Find client"))
-      : el("span", { class: "no-crm", text: tr("No CRM access — Walk-in only") })));
+    S.crm ? el("button", { class: "btn", type: "button", id: "find-client", onclick: openClientPanel }, tr(s.client_id || nc ? "Change" : "Find client"))
+      : el("span", { class: "no-crm", text: tr("No CRM access — Walk-in only") }),
+    nc ? el("span", { class: "hint new-client-hint", id: "new-client-hint", text: tr("Saved in the CRM when the sale is posted.") }) : null,
+    // wave 4.2b: a resumed sale holding a new client this person cannot add; suspending again keeps it
+    heldNew ? el("span", { class: "hint new-client-hint", id: "held-new-client", text: heldNewText(heldNew) }) : null));
+}
+// The line for a held new client the person on the till cannot add.
+function heldNewText(h) {
+  return h.name ? tr("New client held: {n}. Saved when the sale is posted by someone who can add clients.", { n: h.name })
+    : tr("New client held: saved when the sale is posted by someone who can add clients.");
 }
 function setWalkIn(on) {
   const s = S.sale;
   s.walk_in = on;
-  if (on) { s.client_id = null; s.client_name = null; }
+  if (on) { s.client_id = null; s.client_name = null; s.new_client = null; s.held_new = null; }
   renderAll();
 }
 function useClient(id, name) {
   const s = S.sale;
-  s.client_id = id; s.client_name = name || null; s.walk_in = false;
+  s.client_id = id; s.client_name = name || null; s.walk_in = false; s.new_client = null; s.held_new = null;
   closeClientPanel();
   renderAll();
   toast(tr("Client on this sale: {n}", { n: name || id }));
@@ -130,7 +177,7 @@ function clientCard(card) {
   const id = c.client_id, name = cardName(card) || tr("Unnamed record");
   const tx = card.transactions || [];
   const last = c.last_purchase_at || (tx[0] && tx[0].sold_at) || null;
-  const canOpen = !!S.rights.view;
+  const canOpen = !!(S.rights.view || S.rights.post);   // wave 4.2b (backlog 17): the post right opens a ticket too
   const purchase = (t) => {
     const kids = [
       el("span", { class: "pu-date", text: fmtDate(t.sold_at) }),
@@ -147,8 +194,7 @@ function clientCard(card) {
   return el("div", { class: "client-card", id: "client-card" },
     el("div", { class: "cc-head" },
       el("h3", { class: "cc-name" }, name, el("span", { class: "cid", text: " · " + id })),
-      el("a", { class: "cc-crm", href: "../crm/#" + encodeURIComponent(id), target: "_blank", rel: "noopener",
-        title: tr("Opens the client's card in the Client Instrument"), text: tr("View in CRM ↗") })),
+      crmLink(id)),
     el("div", { class: "cc-owner" }, el("span", { class: "k", text: tr("Owner") + ": " }), el("b", { text: blank(c.client_owner) ? "—" : who(c.client_owner) })),
     el("div", { class: "cc-facts" },
       el("span", {}, pl(roll.lines || 0, "purchase")),
@@ -167,6 +213,62 @@ function clientCard(card) {
         return el("li", {}, el("span", { text: what }), el("span", { class: "money", text: when }));
       }))) : null);
 }
+// "View in CRM ↗": the client's card in the CRM, in this tab (wave 4.2b). The CRM page offers Back (ui/back.js); the
+// sale on screen is set aside in this tab for the trip (keepSale, app.js) and is put back when the till opens again.
+function crmLink(id) {
+  const href = (typeof kitToolHref === "function" && kitToolHref("crm", "#" + encodeURIComponent(id))) || "../crm/#" + encodeURIComponent(id);
+  return kitBackLink(el("a", { class: "cc-crm", href, title: tr("Opens the client's card in the CRM, in this tab. The sale stays here; use Back to return."),
+    text: tr("View in CRM ↗") }), { from: TOOL_ID, thing: "sale", lang: () => LANG,
+    before: () => { keepSale(); closeClientPanel(); return true; } });
+}
+
+/* ------------------------------------------------- the new client, held with the sale (wave 4.2b)
+   addclient.js's form, as the CRM draws it; its submit is the till's: the form's checks as the CRM page makes them, then
+   the typed details go on the sale. Nothing reaches the CRM until the sale is posted (pos_post_sale makes the record). */
+function holdNewClient(force) {
+  const e = S.add;
+  if (!e || S.addBusy) return;
+  if (blank(e.name) || e.name.trim().length < 3) { S.addErr = tr("Write the client's name."); renderAddClient(); return; }
+  if (!blank(e.dobText) && !e.dob) { S.addErr = tr("Enter the date as dd.mm.yyyy, for example 14.03.1988."); renderAddClient(); return; }
+  if (!blank(e.phone) && String(e.phone).replace(/\D/g, "").length < 7) {
+    S.addErr = tr("Enter the phone number, for example +998 90 123 45 67."); renderAddClient(); return;
+  }
+  const nc = { name: e.name.trim(), phone: blank(e.phone) ? null : e.phone.trim(), gender: e.gender || null, dob: e.dob || null,
+    dobText: e.dobText || "", owner: e.owner || null, how_met: e.how || null, note: blank(e.note) ? null : e.note.trim() };
+  if (force === true || (S.sale.new_client && S.sale.new_client.force && S.sale.new_client.name === nc.name)) nc.force = true;
+  const s = S.sale;
+  s.new_client = nc; s.held_new = null; s.client_id = null; s.client_name = null; s.walk_in = false;
+  closeAddClient(false, () => { closeClientPanel(); renderAll(); });
+  toast(tr("New client on this sale: {n}. Saved in the CRM when the sale is posted.", { n: nc.name }));
+}
+// The form again, filled with what the sale holds.
+function editNewClient() {
+  const nc = S.sale.new_client;
+  if (!nc || !canAdd()) return;
+  openAddClient();
+  if (!S.add) return;
+  Object.assign(S.add, { name: nc.name || "", phone: nc.phone || "", gender: nc.gender || "", dobText: nc.dobText || "", dob: nc.dob || "",
+    owner: nc.owner || S.add.owner, how: nc.how_met || "", note: nc.note || "" });
+  renderAddClient();
+}
+// The till's submit for the CRM's form (crm/src/addclient.js calls addSubmit by name), and the form's words for the till:
+// the button says the client goes on the sale, and the hint says when the record is saved.
+addSubmit = holdNewClient;
+const crmRenderAddClient = renderAddClient;
+renderAddClient = function () {
+  crmRenderAddClient();
+  const box = $("#addwrap");
+  if (!box) return;
+  const go = box.querySelector("form button[type=submit]");
+  if (go && !S.addBusy) go.textContent = tr("Use for this sale");
+  for (const p of box.querySelectorAll("p.hint")) {
+    if (p.textContent === tr("A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.")) {
+      p.textContent = tr("Saved in the CRM only when the sale is posted. Nothing is saved before that.");
+      p.id = "add-when";
+    }
+  }
+};
+
 function renderClientPanel() {
   const cp = S.cp;
   if (!cp || S.locked) return;

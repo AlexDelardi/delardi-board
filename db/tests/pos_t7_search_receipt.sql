@@ -86,16 +86,14 @@ begin
                   and note like '%' || (r->>'ticket_no') || '%'), 'became_client event names the ticket';
 end $$;
 
--- Codex (PR #5): one suspended sale per mode, enforced by the database (not only by a check two devices can both pass)
+-- Codex (PR #5) one suspended sale per mode was a unique index; wave 4.2b replaced it with at most five per mode,
+-- counted by pos_suspend under an advisory lock (db/tests/reg_t8_drafts_clients.sql). The index is gone.
 do $$
 begin
+  assert not exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'pos_drafts_one_per_mode'), 'index gone';
   insert into pos_drafts(mode, walk_in, created_by) values ('training', true, 'pos t7');
-  begin
-    insert into pos_drafts(mode, walk_in, created_by) values ('training', true, 'pos t7');
-    raise exception 'a second training draft was accepted';
-  exception when unique_violation then null;
-  end;
-  insert into pos_drafts(mode, walk_in, created_by) values ('live', true, 'pos t7');  -- the other mode is separate
+  insert into pos_drafts(mode, walk_in, created_by) values ('training', true, 'pos t7');
+  insert into pos_drafts(mode, walk_in, created_by) values ('live', true, 'pos t7');
 end $$;
 
 select 'pos_t7 ok' as result;

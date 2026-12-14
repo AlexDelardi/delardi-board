@@ -99,7 +99,11 @@ function setLang(l) {
 
 /* -------------------------------------------------------------------- state */
 function newSale() {
-  return { draft_id: null, client_id: null, client_name: null, walk_in: false, seller: "", lines: [], payments: [], fiscal_ref: "", colibri_no: "" };
+  // discount_reason: one text per sale, needed when a line is above 10% (wave 4.2a)
+  // new_client: the "+ New client" form held with the sale until it is posted (wave 4.2b), or null
+  // held_new: a resumed sale holds a new client this person cannot add ({ name } or { name: null }): the page does not
+  // have the form and never sends it; the database keeps it with the suspended sale (wave 4.2b)
+  return { draft_id: null, client_id: null, client_name: null, walk_in: false, new_client: null, held_new: null, seller: "", lines: [], payments: [], fiscal_ref: "", colibri_no: "", discount_reason: "" };
 }
 const S = {
   token: null, name: null, expires_at: null, rights: { view: false, post: false, void: false, manage: false, crm: false },
@@ -303,11 +307,12 @@ function modal(id, title, body, foot, cls, ask) {
 }
 
 /* ------------------------------------------------------------------ routes
-   #/sale  #/pay  #/receipt/<ticket_id>  #/tickets  #/ticket/<ticket_id>  #/admin
+   #/sale  #/pay  #/review  #/receipt/<ticket_id>  #/tickets  #/ticket/<ticket_id>  #/admin
    Each name maps to a function (main, arg) that fills <main>. */
 const ROUTES = {
   sale: (main) => renderSale(main),
   pay: (main) => renderPay(main),
+  review: (main) => renderReview(main),            // pay.js: the review before Post (wave 4.2a)
   receipt: (main, id) => renderReceipt(main, id),
   tickets: (main) => renderTickets(main),          // tickets.js
   ticket: (main, id) => renderTicket(main, id),     // tickets.js
@@ -374,7 +379,7 @@ function renderHeader() {
   const r = route().name;
   const tabs = [["sale", "#/sale", "New sale", S.rights.post], ["tickets", "#/tickets", "Tickets", S.rights.view], ["admin", "#/admin", "Admin", S.rights.manage]]
     .filter((t) => t[3]).map(([name, href, label]) => ({ href, label: tr(label),
-      current: r === name || (name === "sale" && (r === "pay" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
+      current: r === name || (name === "sale" && (r === "pay" || r === "review" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
   return el("div", { class: "top" + (isPhone() ? " phone" : "") },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs,
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave }),
@@ -386,10 +391,12 @@ function renderHeader() {
 
 /* ------------------------------------------------------ the sale across a sign-in
    With the single sign-in the page leaves for the home page when it locks (Lock, 15 idle minutes, the 8 hours) and
-   comes back after signing in. The sale on screen is set aside in this tab for that trip and is put back once the till is open again in the same mode. */
+   comes back after signing in. The sale on screen is set aside in this tab for that trip and is put back once the till is open again in the same mode.
+   The same for "View in CRM" during a sale (wave 4.2b, client.js crmLink): the CRM's card opens in this tab, and Back
+   (or any way back to the till in this tab) brings the sale back. */
 const KEPT_KEY = "sales_kept_sale";       // sessionStorage: this tab only, gone when it closes
 function keepSale() {
-  if (!S.sale.lines.length && !S.sale.payments.length) return;
+  if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client && !S.sale.held_new) return;
   sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, sale: S.sale, lastPct: S.lastPct }));
 }
 function takeKeptSale() {
@@ -455,7 +462,9 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { if (!S.locked) sstore(ACTIVE_KEY, lastActive); return; }
   idleCheck();
 });
-window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
+// A page brought back whole from the browser's cache (Back from the CRM's card) still has its sale: what was set aside for
+// the trip is dropped, so a later reload cannot bring back a sale that was posted or changed since.
+window.addEventListener("pageshow", (e) => { if (e.persisted) { sstore(KEPT_KEY, null); idleCheck(); } });
 
 async function loadReference() {
   const r = await api("reference");

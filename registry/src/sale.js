@@ -56,6 +56,14 @@ Object.assign(RU, {
   "Total": "Итого",
   "Payment →": "К оплате →",
   "Every piece needs a price.": "У каждого изделия должна быть цена.",
+  // wave 4.2a: the price from Inventory, the reason above 10%, the administrator above 40%
+  "The price comes from Inventory and cannot be changed here.": "Цена берётся со Склада, здесь её изменить нельзя.",
+  "This piece has no price in Inventory. It cannot be sold until it has one.": "У этого изделия нет цены на Складе. Его нельзя продать, пока цены нет.",
+  "Why is the discount above 10%?": "Почему скидка больше 10%?",
+  "A discount above 10% needs a reason. The administrator sees it.": "Для скидки больше 10% нужна причина. Её увидит администратор.",
+  "Write why the discount is above 10%.": "Напишите, почему скидка больше 10%.",
+  "A discount above 40% can be posted only by the administrator. You can still suspend this sale.":
+    "Скидку больше 40% может провести только администратор. Эту продажу можно отложить.",
   "size {s}": "размер {s}",
   "so'm": "сум",
   // suspended sales
@@ -80,12 +88,15 @@ Object.assign(RU, {
   "Keep it": "Оставить",
   "Suspended sale #{n} cancelled.": "Отложенная продажа №{n} отменена.",
   "Suspended sale #{n} resumed.": "Отложенная продажа №{n} продолжена.",
-  "Another sale is suspended": "Уже есть отложенная продажа",
-  "The till keeps one suspended sale at a time, and nothing else can be suspended or posted until it is resumed or cancelled.":
-    "Касса держит только одну отложенную продажу: пока её не продолжат или не отменят, ничего другого нельзя ни отложить, ни провести.",
-  "Resume it (the sale on screen is cleared), or cancel it and carry on with this one.":
-    "Продолжите её (продажа на экране будет очищена) или отмените её и продолжайте эту.",
-  "Resume it": "Продолжить её",
+  // wave 4.2b: up to five suspended sales, on every iPad
+  "Five sales are already suspended. Resume or cancel one of them first.":
+    "Уже отложено пять продаж. Сначала продолжите или отмените одну из них.",
+  "Up to five sales can be suspended. Every iPad sees them all.": "Можно отложить до пяти продаж. Их видно на каждом iPad.",
+  "Suspended by {who}, {when}": "Отложил(а) {who}, {when}",
+  "Client: {c}": "Клиент: {c}",
+  "New client: {n}": "Новый клиент: {n}",
+  "Total {x} so'm": "Итого {x} сум",
+  "Show the pieces": "Показать изделия",
   "Resumed suspended sale #{n}. Post it, or suspend it again.": "Продолжена отложенная продажа №{n}. Проведите её или снова отложите.",
 });
 
@@ -162,7 +173,7 @@ let setTotalSheet = null;
 const setTotalDirty = () => !S.locked && !!setTotalSheet && setTotalSheet.dirty();
 function openSetTotal() {
   const s = S.sale;
-  if (s.lines.some((l) => !(l.price_uzs > 0) || l.priceBad)) { toast(tr("Every piece needs a price first.")); return; }
+  if (s.lines.some((l) => !(l.price_uzs > 0))) { toast(tr("This piece has no price in Inventory. It cannot be sold until it has one.")); return; }
   const sum = s.lines.reduce((a, l) => a + l.price_uzs, 0);
   const input = el("input", { type: "text", id: "set-total-in", inputmode: "numeric", autocomplete: "off", "aria-label": tr("Total to pay, so'm"),
     value: fmtUZS(saleTotal()), onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); apply(); } } });
@@ -345,30 +356,63 @@ function refreshNumbers() {
   S.sale.lines.forEach((l, i) => {
     const n = document.querySelector(`[data-net="${i}"]`);
     if (n) n.lastChild.textContent = fmtUZS(lineNet(l));
-    const w = document.querySelector(`[data-was="${i}"]`);
-    if (w) w.textContent = l.list_price !== null && l.list_price !== undefined && l.price_uzs !== l.list_price ? tr("list {p}", { p: fmtUZS(l.list_price) }) : "";
   });
   const t = $("#total");
   if (t) t.firstChild.textContent = fmtUZS(saleTotal());
+  // the reason box and the 40% message follow the discounts as they are typed (no redraw: the focus stays)
+  const rb = $("#reason-box");
+  if (rb) rb.hidden = !needsReason();
+  const m40 = $("#over40");
+  if (m40) m40.hidden = !over40Blocked();
   const b = $("#to-pay");
   if (b) b.disabled = !saleReady();
+  const w = $("#sale-why");
+  if (w) w.textContent = saleBlocker() || "";
 }
-const saleReady = () => S.sale.lines.length > 0 && S.sale.lines.every((l) => l.price_uzs > 0 && !l.priceBad && !l.discBad);
+/* Wave 4.2a. The price is the piece's Inventory price (the search's price_uzs), never typed: the database refuses any
+   other. Above 10% (any line) the sale needs one reason; above 40% only a person with "Manage the till" (S.rights.manage)
+   may post it. Anyone may still suspend, resume and edit such a sale. */
+const REASON_ABOVE = 10, ADMIN_ABOVE = 40, MAX_REASON = 500;
+const maxPct = (sale) => (sale || S.sale).lines.reduce((m, l) => Math.max(m, Number(l.discount_pct) || 0), 0);
+const needsReason = (sale) => maxPct(sale) > REASON_ABOVE;
+const reasonMissing = (sale) => needsReason(sale) && blank((sale || S.sale).discount_reason);
+const over40Blocked = (sale) => maxPct(sale) > ADMIN_ABOVE && !S.rights.manage;
+// Why the sale cannot go on to payment yet, in words (the first reason only).
+function saleBlocker() {
+  const s = S.sale;
+  if (!s.lines.length) return null;
+  if (s.lines.some((l) => !(l.price_uzs > 0))) return tr("This piece has no price in Inventory. It cannot be sold until it has one.");
+  if (s.lines.some((l) => l.discBad)) return null;
+  if (reasonMissing()) return tr("Write why the discount is above 10%.");
+  return null;
+}
+const saleReady = () => S.sale.lines.length > 0 && S.sale.lines.every((l) => l.price_uzs > 0 && !l.discBad) && !reasonMissing();
+// The reason box: one per sale, shown while a line is above 10%. Typing redraws nothing, so the focus stays.
+function reasonBox() {
+  const s = S.sale;
+  const area = el("textarea", { id: "discount-reason", rows: "2", maxlength: String(MAX_REASON), autocomplete: "off",
+    "aria-describedby": "reason-hint", "aria-required": "true",
+    oninput: (ev) => { s.discount_reason = ev.target.value; refreshNumbers(); } });
+  area.value = s.discount_reason || "";
+  return el("div", { class: "reason-box", id: "reason-box", hidden: needsReason() ? null : true },
+    el("label", { class: "lbl", for: "discount-reason", text: tr("Why is the discount above 10%?") }),
+    area,
+    el("p", { class: "hint", id: "reason-hint", text: tr("A discount above 10% needs a reason. The administrator sees it.") }));
+}
+// The plain message for a person without "Manage the till" when a line is above 40%. The sale screen keeps it (hidden)
+// to show while a discount is typed; the payment and the review draw it only when it applies (live: true).
+function over40Note(live) {
+  if (!live && !over40Blocked()) return null;
+  return el("p", { class: "notice over40", id: "over40", role: "note", hidden: over40Blocked() ? null : true,
+    text: tr("A discount above 40% can be posted only by the administrator. You can still suspend this sale.") });
+}
 function renderLine(l, i) {
-  // a text that is not accepted stays on screen, marked, and holds the sale back (l.priceBad / l.discBad)
-  const takePrice = (input) => {
-    const r = readAmount(input.value);
-    l.priceBad = r.invalid ? input.value : null;
-    l.price_uzs = r.invalid ? null : r.value;
-    l.net_uzs = null;
-    markInvalid(input, r.invalid);
-    return r;
-  };
-  const price = el("input", { type: "text", class: "l-price", inputmode: "numeric", autocomplete: "off",
-    value: l.priceBad ? l.priceBad : l.price_uzs === null || l.price_uzs === undefined ? "" : fmtUZS(l.price_uzs),
-    "aria-label": tr("Price") + " " + l.serial, "aria-invalid": l.priceBad ? "true" : null,
-    oninput: (ev) => { takePrice(ev.target); refreshNumbers(); },
-    onchange: (ev) => { if (!takePrice(ev.target).invalid) ev.target.value = l.price_uzs === null ? "" : fmtUZS(l.price_uzs); refreshNumbers(); } });
+  // the price is Inventory's and is shown, not typed (wave 4.2a); a discount text that is not accepted stays on
+  // screen, marked, and holds the sale back (l.discBad)
+  const noPrice = !(l.price_uzs > 0);
+  const price = el("div", { class: "l-price-v money" + (noPrice ? " no-price" : ""), "data-price": i,
+    title: tr("The price comes from Inventory and cannot be changed here."),
+    text: noPrice ? tr("no price") : fmtUZS(l.price_uzs) });
   const takePct = (input) => {
     const r = parsePct(input.value);
     l.discBad = r.invalid ? input.value : null;
@@ -398,14 +442,12 @@ function renderLine(l, i) {
     sellerBox.append(el("button", { type: "button", class: "linkish l-seller",
       onclick: () => { l.sellerOpen = true; renderAll(); } }, l.seller ? tr("Seller: {s}", { s: l.seller }) : tr("seller")));
   }
-  const showWas = l.list_price !== null && l.list_price !== undefined && l.price_uzs !== l.list_price;
   return el("li", { class: "line" },
     el("div", { class: "l-info" }, thumb(l.image), el("div", { class: "l-tx" },
       el("div", { class: "l-title" }, l.brand || "", el("span", { class: "dot", "aria-hidden": "true", text: "·" }), pieceName(l)),
       el("div", { class: "l-spec", text: pieceSpec(l) }),
       el("div", { class: "l-meta" }, el("span", { class: "l-serial", text: l.serial }), sellerBox))),
-    el("label", { class: "l-cell l-price" }, el("span", { text: tr("Price") }), price,
-      el("span", { class: "was", "data-was": i, text: showWas ? tr("list {p}", { p: fmtUZS(l.list_price) }) : "" })),
+    el("div", { class: "l-cell l-price" }, el("span", { text: tr("Price") }), price),
     el("label", { class: "l-cell l-disc pct" }, el("span", { text: tr("Discount") }), disc),
     el("div", { class: "l-net", "data-net": i }, el("span", { class: "eq", text: "=" }), fmtUZS(lineNet(l))),
     el("button", { type: "button", class: "btn subtle l-x", "aria-label": tr("Remove {s}", { s: l.serial }), title: tr("Remove {s}", { s: l.serial }),
@@ -434,8 +476,8 @@ function renderSale(main) {
     el("div", { class: "total" },
       el("div", { class: "t-l", text: tr("Total") }),
       el("div", { class: "keynum", id: "total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") }))),
+    el("span", { class: "why", id: "sale-why", "aria-live": "polite", text: saleBlocker() || "" }),
     el("button", { type: "button", class: "btn primary big", id: "to-pay", disabled: saleReady() ? null : true,
-      title: s.lines.some((l) => !(l.price_uzs > 0)) ? tr("Every piece needs a price.") : null,
       onclick: () => go("#/pay") }, tr("Payment →")));
   main.append(el("section", { class: "sheet", id: "screen-sale" },
     el("div", { class: "sale-head" }, el("h1", { class: "title", text: tr("New sale") }),
@@ -455,15 +497,18 @@ function renderSale(main) {
           renderAll();
         } }, tr("Same % for all lines")) : null,
       el("button", { type: "button", class: "btn", id: "set-total", onclick: openSetTotal }, tr("Set total"))) : null,
+    s.lines.length ? reasonBox() : null,
+    s.lines.length ? over40Note(true) : null,
     foot));
   renderSugg();
 }
 
 /* ========================================================= suspended sales
-   One suspended sale per mode (the database refuses a second, and refuses
-   any post while one is waiting, with "another sale is suspended"). Its
-   pieces are held for it. Resume puts it back on the screen, keeping its
-   draft_id, so posting it (or suspending it again) is that same sale. */
+   Wave 4.2b: up to five suspended sales per mode (the database refuses a sixth: "Five sales are already suspended.
+   …"), each holding only its own pieces (a piece of one cannot be put in another, or posted, until it is released).
+   Every iPad sees them all: "Suspended (n)" lists who suspended each one and when, its pieces, total and client.
+   Resume puts one back on the screen, keeping its draft_id, so posting it (or suspending it again) is that same
+   sale; posting deletes only that one. Cancel asks first (the kit's confirm). Resume and suspend are not asked. */
 S.drafts = null;
 async function loadDrafts() {
   if (!S.rights.post || !S.token) { S.drafts = []; refreshSuspended(); return S.drafts; }
@@ -480,21 +525,42 @@ function refreshSuspended() {
 }
 function suspendTools() {
   return [
-    el("button", { type: "button", class: "btn", id: "suspended", onclick: openDrafts }, tr("Suspended ({n})", { n: (S.drafts || []).length })),
+    el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, tr("Suspended ({n})", { n: (S.drafts || []).length })),
     el("button", { type: "button", class: "btn", id: "suspend", disabled: S.sale.lines.length ? null : true,
       title: tr("Sets this sale aside; its pieces are held for it until it is resumed or cancelled."), onclick: suspendSale }, tr("Suspend")),
   ];
+}
+const LIMIT_RE = /^Five sales are already suspended|another sale is suspended/;   // the second: the database before 4.2b
+// What a suspended sale is sent as: the sale on screen without payments; a held new client goes with it (wave 4.2b).
+function suspendBody(s) {
+  const sale = {
+    seller: s.seller || null, fiscal_ref: blank(s.fiscal_ref) ? null : s.fiscal_ref.trim(), draft_id: s.draft_id || null,
+    discount_reason: blank(s.discount_reason) ? null : s.discount_reason.trim(),
+    lines: s.lines.map((l) => ({ piece_id: l.piece_id, price_uzs: l.price_uzs > 0 ? l.price_uzs : null, discount_pct: l.discount_pct || 0,
+      net_uzs: l.price_uzs > 0 && l.net_uzs ? l.net_uzs : null, seller: l.seller || null })),
+  };
+  if (s.walk_in) sale.walk_in = true; else if (s.client_id) sale.client_id = s.client_id;
+  else if (s.new_client && mayHoldNew()) sale.new_client = newClientBody(s.new_client);
+  // A resumed sale whose new client was taken off the page (no client, no Walk-in, no form, nothing held) clears the
+  // stored form; otherwise no new_client key, so a held form (s.held_new) stays as the database keeps it.
+  else if (s.draft_id && !s.new_client && !s.held_new) sale.new_client = null;
+  return sale;
+}
+// May this person hold a new client's form on a sale: sales-api's Clients edit right (rights.crm_edit). Without it the
+// form of a resumed sale is not brought back and not sent (the database keeps it with the suspended sale).
+const mayHoldNew = () => !!(S.rights && S.rights.crm_edit === true);
+// The held form as the service takes it (the date as typed stays on the page only).
+function newClientBody(nc) {
+  const o = { name: nc.name, phone: nc.phone || null, gender: nc.gender || null, dob: nc.dob || null, owner: nc.owner || null,
+    how_met: nc.how_met || null, note: nc.note || null };
+  if (nc.force) o.force = true;
+  return o;
 }
 let suspending = false;
 async function suspendSale() {
   const s = S.sale;
   if (suspending || !s.lines.length) return;
-  const sale = {
-    seller: s.seller || null, fiscal_ref: blank(s.fiscal_ref) ? null : s.fiscal_ref.trim(), draft_id: s.draft_id || null,
-    lines: s.lines.map((l) => ({ piece_id: l.piece_id, price_uzs: l.price_uzs > 0 ? l.price_uzs : null, discount_pct: l.discount_pct || 0,
-      net_uzs: l.price_uzs > 0 && l.net_uzs ? l.net_uzs : null, seller: l.seller || null })),
-  };
-  if (s.walk_in) sale.walk_in = true; else if (s.client_id) sale.client_id = s.client_id;
+  const sale = suspendBody(s);
   suspending = true;
   try {
     const r = await api("suspend", { sale, expect_mode: S.mode });
@@ -503,30 +569,48 @@ async function suspendSale() {
     await loadDrafts();
     go("#/sale");
   } catch (e) {
-    if (/another sale is suspended/.test(e.raw || "")) openSuspendConflict();
+    if (LIMIT_RE.test(e.raw || "")) openDrafts(tr("Five sales are already suspended. Resume or cancel one of them first."));
     else if (e.status !== 401) toast(e.message);
   } finally { suspending = false; }
 }
+// The client of a suspended sale in words: the name (with the Clients right), the reference, the new client or Walk-in.
+function draftClient(d) {
+  if (d.walk_in) return walkInText();
+  if (d.client_id) return d.client_name ? d.client_name + " · " + d.client_id : d.client_id;
+  if (d.new_client && d.new_client.name) return tr("New client: {n}", { n: d.new_client.name });
+  if (d.has_new_client) return tr("New client");
+  return tr("no client yet");
+}
+const draftTotal = (d) => d.lines.reduce((t, l) => t + (lineNet(l) || 0), 0);
 function draftSummary(d) {
-  const total = d.lines.reduce((t, l) => t + (lineNet(l) || 0), 0);
-  const when = new Date(d.created_at);
-  const stamp = isNaN(when) ? "" : fmtDate(d.created_at) + " " + fmtTime(d.created_at);
+  const stamp = isNaN(new Date(d.created_at)) ? "" : fmtDate(d.created_at) + " " + fmtTime(d.created_at);
   return [
     el("div", { class: "draft-t" }, el("b", { text: tr("Suspended sale #{n}", { n: d.draft_id }) }),
-      el("span", { class: "small", text: " · " + tr("{who}, {when}", { who: who(d.created_by), when: stamp }) })),
+      el("span", { class: "small draft-who", text: " · " + tr("Suspended by {who}, {when}", { who: who(d.created_by), when: stamp }) })),
+    el("div", { class: "draft-m" },
+      el("span", { class: "draft-client", text: tr("Client: {c}", { c: draftClient(d) }) }),
+      el("span", { class: "draft-n", text: pl(d.lines.length, "piece") }),
+      el("b", { class: "draft-total money", text: tr("Total {x} so'm", { x: fmtUZS(draftTotal(d)) }) })),
     el("ul", { class: "draft-lines" }, d.lines.map((l) => el("li", {},
       el("span", {}, [l.brand, l.model_name].filter(Boolean).join(" · ") + " · " + l.serial),
       el("span", { class: "money", text: l.price_uzs ? fmtUZS(lineNet(l)) : tr("no price") })))),
-    el("div", { class: "draft-m small" }, [
-      d.walk_in ? walkInText() : d.client_id || tr("no client yet"),
-      d.seller || tr("no seller yet"),
-      tr("Total") + " " + fmtUZS(total),
-    ].join(" · ")),
+    el("div", { class: "draft-s small", text: d.seller ? tr("Seller: {s}", { s: d.seller }) : tr("no seller yet") }),
   ];
 }
 function draftToSale(d) {
   const s = newSale();
-  Object.assign(s, { draft_id: d.draft_id, client_id: d.client_id || null, walk_in: !!d.walk_in, seller: d.seller || "" });
+  Object.assign(s, { draft_id: d.draft_id, client_id: d.client_id || null, client_name: d.client_name || null, walk_in: !!d.walk_in,
+    seller: d.seller || "", discount_reason: d.discount_reason || "" });
+  // wave 4.2b: the new client held with it, as a form only with the Clients edit right; without it the page only says a
+  // new client is held (s.held_new) and never sends the form, so suspending again keeps it
+  if (!s.client_id && !s.walk_in && (d.has_new_client || d.new_client) && !(mayHoldNew() && d.new_client && d.new_client.name)) {
+    s.held_new = { name: (d.new_client && d.new_client.name) || null };
+  } else if (!s.client_id && !s.walk_in && d.new_client && d.new_client.name) {
+    const nc = d.new_client;
+    s.new_client = { name: nc.name, phone: nc.phone || null, gender: nc.gender || null, dob: nc.dob || null,
+      dobText: nc.dob ? nc.dob.split("-").reverse().join(".") : "", owner: nc.owner || null, how_met: nc.how_met || null,
+      note: nc.note || null, force: nc.force === true ? true : undefined };
+  }
   s.lines = d.lines.map((l) => ({
     piece_id: l.piece_id, serial: l.serial, barcode: null, brand: l.brand, article: null, collection: null, model_name: l.model_name,
     colour: null, size: null, metal_keys: [], stone_keys: [], list_price: l.price_uzs, price_uzs: l.price_uzs,
@@ -541,11 +625,12 @@ async function resumeDraft(d, ask) {
     const yes = await kitConfirm({ title: tr("Resume suspended sale #{n}?", { n: d.draft_id }), body: tr("The sale on screen will be cleared."), ok: tr("Resume"), lang: LANG });
     if (!yes) return;
   }
-  ["drafts-panel", "conflict"].forEach((id) => { const h = document.getElementById(id); if (h) h.remove(); });
+  const h = document.getElementById("drafts-panel");
+  if (h) h.remove();
   S.sale = draftToSale(d); S.lastPct = null;
   toast(tr("Suspended sale #{n} resumed.", { n: d.draft_id }));
   go("#/sale");
-  if (S.sale.client_id && S.crm) {
+  if (S.sale.client_id && !S.sale.client_name && S.crm) {
     const id = S.sale.client_id;
     try { const c = await call("client", { id }); if (S.sale.client_id === id) { S.sale.client_name = cardName(c); renderAll(); } } catch (e) { /* the reference will do */ }
   }
@@ -562,32 +647,21 @@ async function cancelDraft(d) {
   await loadDrafts();
   return true;
 }
-async function openDrafts() {
-  const render = () => {
+// The list of suspended sales, read fresh each time it opens. note: a message above the list (the limit reached).
+async function openDrafts(note) {
+  const render = (loading) => {
     const list = S.drafts || [];
     modal("drafts-panel", tr("Suspended sales"), el("div", { id: "drafts" },
-      list.length ? list.map((d) => el("div", { class: "draft" }, draftSummary(d),
-        el("div", { class: "draft-act" },
-          el("button", { type: "button", class: "btn primary draft-resume", onclick: () => resumeDraft(d, true) }, tr("Resume")),
-          el("button", { type: "button", class: "btn draft-cancel", onclick: async () => { if (await cancelDraft(d)) render(); } }, tr("Cancel it")))))
-        : el("p", { class: "small", text: tr("No sale is suspended.") })));
+      note ? el("p", { class: "notice drafts-note", id: "drafts-note", role: "alert", text: note }) : null,
+      el("p", { class: "small drafts-hint", text: tr("Up to five sales can be suspended. Every iPad sees them all.") }),
+      loading && !list.length ? el("p", { class: "small", text: tr("Loading…") })
+        : list.length ? list.map((d) => el("div", { class: "draft", "data-draft": d.draft_id }, draftSummary(d),
+          el("div", { class: "draft-act" },
+            el("button", { type: "button", class: "btn primary draft-resume", onclick: () => resumeDraft(d, true) }, tr("Resume")),
+            el("button", { type: "button", class: "btn draft-cancel", onclick: async () => { if (await cancelDraft(d)) render(false); } }, tr("Cancel it")))))
+          : el("p", { class: "small", text: tr("No sale is suspended.") })), null, "drafts");
   };
-  render();
+  render(true);
   await loadDrafts();
-  if ($("#drafts-panel")) render();
-}
-// "another sale is suspended", from Suspend or from Post: show that sale and
-// offer to resume it or cancel it.
-async function openSuspendConflict() {
-  await loadDrafts();
-  const d = (S.drafts || [])[0];
-  if (!d) { toast(tr("Another sale is suspended")); return; }
-  const m = modal("conflict", tr("Another sale is suspended"), [
-    el("p", { text: tr("The till keeps one suspended sale at a time, and nothing else can be suspended or posted until it is resumed or cancelled.") }),
-    el("div", { class: "draft" }, draftSummary(d)),
-    el("p", { class: "small", text: tr("Resume it (the sale on screen is cleared), or cancel it and carry on with this one.") }),
-  ], [
-    el("button", { type: "button", class: "btn primary", id: "conflict-resume", onclick: () => resumeDraft(d, false) }, tr("Resume it")),
-    el("button", { type: "button", class: "btn", id: "conflict-cancel", onclick: async () => { if (await cancelDraft(d)) m.close(); } }, tr("Cancel it")),
-  ]);
+  if ($("#drafts-panel")) render(false);
 }
