@@ -96,3 +96,4 @@
 20261221_perf_w4_1b_rights_my.sql
 20261221_perf_w4_1c_managers.sql
 20261221_perf_w4_1d_rules.sql
+20261222_perf_w4_1e_manager_rules.sql
