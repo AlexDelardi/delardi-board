@@ -8,6 +8,15 @@
 begin;
 set local lock_timeout = '5s';
 
+-- part B (20261223_reg_w4_2b_drafts_clients.sql) is built on this part: roll it back first (its file), or this stops
+do $$
+begin
+  if to_regprocedure('public.pos_drafts_view(text,boolean)') is not null
+     or exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'pos_drafts' and column_name = 'new_client') then
+    raise exception 'Part B (reg_w4_2b) is still applied. Run rollback/reg_w4_2b_drafts_clients_rollback.sql first, then this.';
+  end if;
+end $$;
+
 CREATE OR REPLACE FUNCTION public.ops_has_right(p_actor text, p_right text)
  RETURNS boolean
  LANGUAGE sql
