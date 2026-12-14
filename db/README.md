@@ -398,7 +398,7 @@ One migration, `20261222_perf_w4_1e_manager_rules.sql`, after `20261221_perf_w4_
 - Money: share = bonus × weight ÷ 100; each line's payout rounded to whole units; total = round(sum × days counted ÷ days in the month); `max_total` = round(bonus × days counted ÷ days in the month).
 - `perf_save_manager_card`, `perf_manager_card_json` and `perf_manager_card_stored` are rewritten with the same arguments, gate, lock, log and grants. `perf-api` passes `bonus` and each line's `weight_pct` and rule settings; no new action.
 
-Order: database, then the merge (pages), then `perf-api`. Between the database and the `perf-api` deploy the old service drops `bonus` and `weight_pct`, so a save of a card with lines is refused (the weights do not add up) and the old page cannot build a valid card; reading works. Do the three steps close together.
+Order: database, then the merge (pages), then `perf-api`. Between the database and the `perf-api` deploy a card with lines cannot be saved: the old page sends the 1c kinds (the database refuses them) and the old service refuses the new rules (400) and does not pass the bonus. A card with no lines can be saved, and reading works throughout (the old page shows no bonus or weights). Do the three steps close together.
 
 Tests: `tests/perf_t5_managers.sql`, rewritten (the right; a placeholder with and without a bonus; each rule, a step reached exactly at its threshold and one unit under it, three steps, no plan; the discount ceiling; counts by clients and dates; the manual result; rounding per line; the weights refused off 100; part-month arithmetic; two stores; every refusal; the log; delete; rights; the rollback, the migration stopping on a 1c line, and applying again).
 
