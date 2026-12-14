@@ -184,6 +184,7 @@ async function postSale() {
     S.lastPosted = r;
     S.sale = newSale();                 // posted: nothing left to post twice
     S.lastPct = null;
+    sstore(KEPT_KEY, null);             // nor a copy set aside for a trip (View in CRM, a sign-in) that a reload would bring back
     if (sale.draft_id) loadDrafts();    // a resumed suspended sale is gone once posted
     go("#/receipt/" + encodeURIComponent(r.ticket_id));
     if (r.new_client_id) toast(tr("New client {id} saved in the CRM.", { id: r.new_client_id }));

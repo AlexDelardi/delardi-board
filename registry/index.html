@@ -3276,6 +3276,7 @@ async function postSale() {
     S.lastPosted = r;
     S.sale = newSale();
     S.lastPct = null;
+    sstore(KEPT_KEY, null);
     if (sale.draft_id) loadDrafts();
     go("#/receipt/" + encodeURIComponent(r.ticket_id));
     if (r.new_client_id) toast(tr("New client {id} saved in the CRM.", { id: r.new_client_id }));

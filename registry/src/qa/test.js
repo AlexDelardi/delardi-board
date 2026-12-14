@@ -937,8 +937,11 @@ async function shot(page, name) {
       norm(await page.textContent("#review-new-client")) === "New client, saved in the CRM when you press Post sale.", norm(await page.textContent("#screen-review")));
     check("new client: still nothing in the CRM before Post", mock.crm.made.length === 0 && !mock.crm.calls.some((c) => c.action === "client_add"));
     mock.state.calls.length = 0;
+    // a copy of the sale set aside for a trip that never came back (View in CRM, a sign-in): the post drops it
+    await page.evaluate(() => sessionStorage.setItem("sales_kept_sale", JSON.stringify({ mode: S.mode, sale: S.sale, lastPct: null })));
     await page.click("#post");
     await page.waitForSelector("#screen-receipt .receipt");
+    check("new client: a posted sale leaves no copy in the tab for a reload to bring back", await page.evaluate(() => sessionStorage.getItem("sales_kept_sale") === null));
     const sent = mock.state.calls.find((c) => c.action === "post");
     check("new client: the post carries the form, not a client or Walk-in", sent && sent.sale.new_client && sent.sale.new_client.name === "Zz Юсупова Камола" &&
       sent.sale.new_client.phone === "+998 90 444 55 66" && !sent.sale.client_id && !sent.sale.walk_in && !("dobText" in sent.sale.new_client), JSON.stringify(sent && sent.sale));
