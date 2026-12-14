@@ -144,7 +144,7 @@ function askThen(go) { go(); }
 async function openCard(id) {
   if (!id) return;
   const s = S.sale;
-  s.client_id = id; s.client_name = null; s.walk_in = false; s.new_client = null;
+  s.client_id = id; s.client_name = null; s.walk_in = false; s.new_client = null; s.held_new = null;
   if (typeof closeClientPanel === "function") closeClientPanel();
   renderAll();
   try {

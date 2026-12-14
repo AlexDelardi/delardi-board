@@ -540,9 +540,13 @@ function suspendBody(s) {
       net_uzs: l.price_uzs > 0 && l.net_uzs ? l.net_uzs : null, seller: l.seller || null })),
   };
   if (s.walk_in) sale.walk_in = true; else if (s.client_id) sale.client_id = s.client_id;
-  else if (s.new_client) sale.new_client = newClientBody(s.new_client);
+  else if (s.new_client && mayHoldNew()) sale.new_client = newClientBody(s.new_client);
+  // otherwise no new_client key: a resumed sale's held form (s.held_new) stays as the database keeps it
   return sale;
 }
+// May this person hold a new client's form on a sale: sales-api's Clients edit right (rights.crm_edit). Without it the
+// form of a resumed sale is not brought back and not sent (the database keeps it with the suspended sale).
+const mayHoldNew = () => !!(S.rights && S.rights.crm_edit === true);
 // The held form as the service takes it (the date as typed stays on the page only).
 function newClientBody(nc) {
   const o = { name: nc.name, phone: nc.phone || null, gender: nc.gender || null, dob: nc.dob || null, owner: nc.owner || null,
@@ -595,9 +599,11 @@ function draftToSale(d) {
   const s = newSale();
   Object.assign(s, { draft_id: d.draft_id, client_id: d.client_id || null, client_name: d.client_name || null, walk_in: !!d.walk_in,
     seller: d.seller || "", discount_reason: d.discount_reason || "" });
-  // wave 4.2b: the new client held with it (the form only comes with the Clients right; without it the sale comes back
-  // with no client chosen)
-  if (!s.client_id && !s.walk_in && d.new_client && d.new_client.name) {
+  // wave 4.2b: the new client held with it, as a form only with the Clients edit right; without it the page only says a
+  // new client is held (s.held_new) and never sends the form, so suspending again keeps it
+  if (!s.client_id && !s.walk_in && (d.has_new_client || d.new_client) && !(mayHoldNew() && d.new_client && d.new_client.name)) {
+    s.held_new = { name: (d.new_client && d.new_client.name) || null };
+  } else if (!s.client_id && !s.walk_in && d.new_client && d.new_client.name) {
     const nc = d.new_client;
     s.new_client = { name: nc.name, phone: nc.phone || null, gender: nc.gender || null, dob: nc.dob || null,
       dobText: nc.dob ? nc.dob.split("-").reverse().join(".") : "", owner: nc.owner || null, how_met: nc.how_met || null,

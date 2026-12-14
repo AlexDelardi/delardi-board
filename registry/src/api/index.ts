@@ -286,8 +286,10 @@ function newClientIn(v: unknown): Record<string, unknown> | null {
   return out;
 }
 const MSG_NO_ADD = "Your account cannot add clients. Choose a client on file, or Walk-in.";
+// Refused only when the body carries a new client's form. A re-suspended sale sent without one (a person without the
+// right) keeps the form it holds: pos_suspend leaves it as stored.
 function requireAddUnlessNone(sess: Session, sale: Record<string, unknown>) {
-  if (sale.new_client !== null && !(sess.rights.crm && sess.rights.crm_edit)) throw new HttpErr(403, MSG_NO_ADD);
+  if (sale.new_client != null && !(sess.rights.crm && sess.rights.crm_edit)) throw new HttpErr(403, MSG_NO_ADD);
 }
 
 // Above 40% only a person with "Manage the till" may post (wave 4.2a). Suspending is not limited.
@@ -533,6 +535,9 @@ async function handle(body: Record<string, unknown>) {
   if (action === "suspend") {
     const sess = await requireSales(body.token, "post");
     const sale = saleIn(body.sale, false);
+    // wave 4.2b: no new_client key in the page's sale = keep what the suspended sale holds (pos_suspend reads the key's
+    // absence); null = no new client; a form = this one
+    if (!("new_client" in obj(body.sale, "sale"))) delete sale.new_client;
     sale.expect_mode = expectMode(body.expect_mode);
     requireWalkInUnlessCrm(sess, sale);
     requireAddUnlessNone(sess, sale);

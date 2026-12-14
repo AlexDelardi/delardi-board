@@ -20,7 +20,7 @@ deploy (`verify_jwt false`, like crm-api), and the two are kept identical.
 |---|---|
 | `400` | The request is malformed: unknown action, a missing or wrongly typed field (including a `post` / `suspend` without `expect_mode`: "Reload the page: it did not say which mode it shows."), a bad date, a seller label that is no rep's label in a ticket filter. |
 | `401` | No token, an unknown token, an expired session. |
-| `403` | There is one shared session for all tools, so the session itself never decides this: the person's own `board_users` row does. The login is no longer active (or has no row), or it lacks the right the action needs. Also `post` / `suspend` naming a client from a login without the CRM view right: "Your account cannot attach clients — use Walk-in."; `post` / `suspend` with a `new_client` from a login without the CRM view and edit rights: "Your account cannot add clients. Choose a client on file, or Walk-in." |
+| `403` | There is one shared session for all tools, so the session itself never decides this: the person's own `board_users` row does. The login is no longer active (or has no row), or it lacks the right the action needs. Also `post` / `suspend` naming a client from a login without the CRM view right: "Your account cannot attach clients — use Walk-in."; `post` / `suspend` carrying a `new_client` form from a login without the CRM view and edit rights: "Your account cannot add clients. Choose a client on file, or Walk-in." |
 | `404` | `ticket` / `ticket_by_line` with an id that matches nothing. |
 | `405` | Not `POST`. |
 | `409` | The database refused the request: every `raise exception` from a `pos_*` function comes back here with its message **verbatim** (the messages are written for the screen, e.g. `piece ZZ.00.30001 is not in stock`, `payments 29925000 do not match total 29925001`, `Five sales are already suspended. Resume or cancel one of them first.`, `already void`). Among them: `the till was switched to live — reload` (or `training`) when `expect_mode` is not the till's mode, `suspended sale 5 no longer exists`, `suspended sale 5 belongs to the other mode`. Also: cancelling a suspended sale that is not in the current mode, and asking for test tickets while the till is Live. |
@@ -142,7 +142,10 @@ seller and prices may still be empty (`client_id` needs the `crm` right); a pric
 price, and `discount_reason` is kept with the suspended sale (no 10% or 40% check here). With
 `draft_id` it replaces that suspended sale's lines. Wave 4.2b: at most five suspended sales per mode (the sixth `409`
 "Five sales are already suspended. Resume or cancel one of them first."); `new_client` (needs `crm_edit`) is held with
-the suspended sale, no CRM record is made.
+the suspended sale, no CRM record is made. With `draft_id`, no `client_id`, no `walk_in` and **no `new_client` key**, the
+form the suspended sale holds is kept as it is (the service passes the sale on without the key; no right needed): the
+till of a person without `crm_edit` never gets the form back and sends no key. `new_client: null` clears it, as a
+client on file or Walk-in does. `pos_suspend` checks the CRM edit right again for a new or changed form.
 → `{ draft_id }`
 
 ### `drafts {token}` — post

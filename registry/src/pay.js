@@ -76,6 +76,8 @@ Object.assign(RU, {
   "It is a different person": "Это другой человек",
   "Then press Post sale again.": "Затем снова нажмите «Провести продажу».",
   "New client {id} saved in the CRM.": "Новый клиент {id} сохранён в клиентской базе.",
+  "Only someone who can add clients can post this sale with its new client. You can suspend it for them.":
+    "Провести продажу с новым клиентом может только сотрудник, который может добавлять клиентов. Вы можете отложить её для него.",
   "Your account cannot add clients. Choose a client on file, or Walk-in.":
     "Ваша учётная запись не может добавлять клиентов. Выберите клиента из базы или «Без карты клиента».",
   "Write the client's name.": "Напишите имя клиента.",
@@ -99,6 +101,8 @@ function payBlocker() {
   if (!s.lines.length) return tr("Add at least one piece.");
   if (!saleReady()) return saleBlocker() || tr("Every piece needs a price.");
   if (!s.seller) return tr("Choose the seller.");
+  // wave 4.2b: a held new client this person cannot add: posted by someone who can, or another choice
+  if (!s.walk_in && !s.client_id && !s.new_client && s.held_new) return tr("Only someone who can add clients can post this sale with its new client. You can suspend it for them.");
   if (!s.walk_in && !s.client_id && !s.new_client) return tr("Choose a client or Walk-in.");
   if (colibriMain() && blank(s.colibri_no)) return tr("Type the Colibri receipt number.");
   if (!s.payments.length) return tr("Add a payment.");
@@ -210,7 +214,7 @@ function openOnFile(refs) {
       onclick: async () => {
         m.close();
         const s = S.sale;
-        s.client_id = id; s.client_name = null; s.new_client = null; s.walk_in = false;
+        s.client_id = id; s.client_name = null; s.new_client = null; s.held_new = null; s.walk_in = false;
         renderAll();
         if (S.crm) {
           try { const c = await call("client", { id }); if (S.sale.client_id === id) { S.sale.client_name = cardName(c); renderAll(); } } catch (x) { /* the reference will do */ }
@@ -243,7 +247,7 @@ function renderPay(main) {
     payMenuOpen ? el("div", { class: "card-menu", role: "group", "aria-label": tr("Card type") },
       ["uzcard", "humo", "visa"].map((c) => el("button", { type: "button", class: "btn", "data-card": c,
         onclick: () => addPayment("card", c) }, CARD_LABEL[c]))) : null);
-  const clientText = s.walk_in ? walkInText() : s.client_id ? (s.client_name || s.client_id) : s.new_client ? s.new_client.name + " · " + tr("New client") : "—";
+  const clientText = s.walk_in ? walkInText() : s.client_id ? (s.client_name || s.client_id) : s.new_client ? s.new_client.name + " · " + tr("New client") : s.held_new ? saleClientText(s) : "—";
   main.append(el("section", { class: "sheet", id: "screen-pay" },
     el("div", { class: "pay-layout" },
       el("div", { class: "pay-main" },

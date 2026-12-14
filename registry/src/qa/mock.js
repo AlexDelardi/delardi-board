@@ -317,10 +317,14 @@ function heldBy(piece_id, except) {
 const NO_ADD = "Your account cannot add clients. Choose a client on file, or Walk-in.";
 function suspend(sale, actor, rights) {
   if (!sale || typeof sale !== "object" || Array.isArray(sale)) return err(400, "sale must be an object.");
-  const nc = sale.new_client || null;
+  let nc = sale.new_client || null;
+  // sales-api refuses only a body that carries a form; pos_suspend checks the right again for a new or changed one
   if (nc && !(rights && rights.crm && rights.crm_edit)) return err(403, NO_ADD);
   if (nc && (sale.walk_in || sale.client_id)) return err(409, "choose a client or walk-in");
   if (!Array.isArray(sale.lines) || !sale.lines.length) return err(400, "Add at least one piece.");
+  // wave 4.2b: a resumed sale sent with no client, not Walk-in and no new_client key keeps the form it holds
+  const kept = sale.draft_id ? st.drafts.find((d) => d.draft_id === sale.draft_id && d.mode === st.mode) : null;
+  if (kept && !sale.client_id && !sale.walk_in && !("new_client" in sale)) nc = kept.new_client || null;
   if (sale.draft_id && !st.drafts.some((d) => d.draft_id === sale.draft_id && d.mode === st.mode))
     return err(409, "suspended sale " + sale.draft_id + " not found");
   for (const l of sale.lines) {

@@ -1038,6 +1038,91 @@ async function shot(page, name) {
     await ctx.close();
   });
 
+  // a resumed sale holding a new client, on the till of someone without the Clients edit right (wave 4.2b): the form is
+  // not brought back, a plain line says a new client is held, suspending again keeps it, and Post waits for someone who can
+  for (const who of ["poster", "nocrm"]) {
+    await run(`held new client without the edit right (${who})`, async () => {
+      const N = who + ": ";
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: who, mode: "live" });
+      await page.waitForSelector("#screen-sale");
+      const form = { name: "Zz Held Person", phone: "+998 90 000 11 22" };
+      mock.state.drafts.push({ draft_id: 31, mode: "live", created_by: "Zz Rep A.", created_at: "2026-11-15T09:05:00Z", client_id: null, walk_in: false,
+        seller: "Zz Rep A.", new_client: Object.assign({}, form),
+        lines: [{ piece_id: mock.state.pieces.find((x) => x.serial === "ZZ.00.30001").piece_id, price_uzs: 31500000, discount_pct: 0, net_uzs: null, seller: null }] });
+      await page.click("#suspended");
+      await page.waitForSelector("#drafts .draft");
+      await page.click("#drafts .draft-resume");
+      await page.waitForFunction(() => S.sale.draft_id === 31);
+      await page.waitForSelector("#held-new-client");
+      const slot = norm(await page.textContent("#screen-sale .client-slot"));
+      check(N + "the form is not on the sale, the held line says so", await page.evaluate(() => !S.sale.new_client && !!S.sale.held_new) &&
+        /saved when the sale is posted by someone who can add clients/i.test(slot) && !(await page.$("#edit-new-client")), slot);
+      check(N + "the name shows only with the Clients view right", who === "poster" ? /Zz Held Person/.test(slot) : !/Zz Held Person/.test(slot), slot);
+      // Payment: Review waits, with a plain sentence
+      await page.click("#to-pay"); await page.waitForSelector("#screen-pay");
+      await addPay(page, "cash", "31 500 000");
+      const why = norm(await page.textContent("#why"));
+      check(N + "Review waits for someone who can add clients", (await page.$eval("#to-review", (b) => b.disabled)) &&
+        why === "Only someone who can add clients can post this sale with its new client. You can suspend it for them.", why);
+      await page.click("#back");
+      await page.waitForSelector("#screen-sale");
+      // suspend again: no new_client key is sent, the database (mock) keeps the form
+      await page.click("#suspend");
+      await page.waitForFunction(() => S.sale.draft_id === null);
+      const sus = mock.state.calls.filter((c) => c.action === "suspend").pop();
+      check(N + "suspend again: sent without new_client, the form is kept", sus && sus.sale.draft_id === 31 && !("new_client" in sus.sale) &&
+        !sus.sale.walk_in && !sus.sale.client_id && mock.state.drafts.find((d) => d.draft_id === 31).new_client.name === "Zz Held Person", JSON.stringify(sus && sus.sale));
+      // Walk-in instead: the held client goes (the person chose so)
+      await page.click("#suspended");
+      await page.waitForSelector("#drafts .draft");
+      await page.click("#drafts .draft-resume");
+      await page.waitForFunction(() => S.sale.draft_id === 31);
+      await page.click("#walk-in");
+      check(N + "Walk-in replaces the held line", await page.evaluate(() => !S.sale.held_new) && !(await page.$("#held-new-client")));
+      await page.click("#suspend");
+      await page.waitForFunction(() => S.sale.draft_id === null);
+      check(N + "suspended as Walk-in: the held form is cleared", mock.state.drafts.find((d) => d.draft_id === 31).new_client === null);
+      check(N + "no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
+  // the same in Russian: the held line
+  await run("held new client line in Russian", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { pass: "poster", mode: "live" });
+    await page.waitForSelector("#screen-sale");
+    await chooseLang(page, "ru");
+    mock.state.drafts.push({ draft_id: 32, mode: "live", created_by: "Zz Rep A.", created_at: "2026-11-15T09:05:00Z", client_id: null, walk_in: false,
+      seller: null, new_client: { name: "Zz Held Person" },
+      lines: [{ piece_id: mock.state.pieces.find((x) => x.serial === "ZZ.00.30001").piece_id, price_uzs: 31500000, discount_pct: 0, net_uzs: null, seller: null }] });
+    await page.click("#suspended");
+    await page.waitForSelector("#drafts .draft");
+    await page.click("#drafts .draft-resume");
+    await page.waitForFunction(() => S.sale.draft_id === 32);
+    const line = norm(await page.textContent("#held-new-client"));
+    check("ru: the held line", line === "В продаже новый клиент: Zz Held Person. Он сохранится, когда продажу проведёт сотрудник, который может добавлять клиентов.", line);
+    check("ru: no sideways scroll", await noHScroll(page));
+    check("ru: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  // with the edit right, a resumed sale suspended again without change still sends its form (and keeps it)
+  await run("held new client with the edit right", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live" });
+    mock.state.drafts.push({ draft_id: 33, mode: "live", created_by: "Zz Rep A.", created_at: "2026-11-15T09:05:00Z", client_id: null, walk_in: false,
+      seller: null, new_client: { name: "Zz Held Person" },
+      lines: [{ piece_id: mock.state.pieces.find((x) => x.serial === "ZZ.00.30001").piece_id, price_uzs: 31500000, discount_pct: 0, net_uzs: null, seller: null }] });
+    await page.click("#suspended");
+    await page.waitForSelector("#drafts .draft");
+    await page.click("#drafts .draft-resume");
+    await page.waitForFunction(() => S.sale.draft_id === 33);
+    check("edit right: the form is back, no held line", await page.evaluate(() => S.sale.new_client && S.sale.new_client.name === "Zz Held Person" && !S.sale.held_new) && !(await page.$("#held-new-client")));
+    await page.click("#suspend");
+    await page.waitForFunction(() => S.sale.draft_id === null);
+    const sus = mock.state.calls.filter((c) => c.action === "suspend").pop();
+    check("edit right: the form is sent again", sus && sus.sale.new_client && sus.sale.new_client.name === "Zz Held Person", JSON.stringify(sus && sus.sale));
+    check("edit right: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   // --------------------------------------------------------- no crm access
   await run("no crm access", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { login: false });

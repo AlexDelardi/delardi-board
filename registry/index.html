@@ -818,7 +818,7 @@ function setLang(l) {
 }
 
 function newSale() {
-  return { draft_id: null, client_id: null, client_name: null, walk_in: false, new_client: null, seller: "", lines: [], payments: [], fiscal_ref: "", colibri_no: "", discount_reason: "" };
+  return { draft_id: null, client_id: null, client_name: null, walk_in: false, new_client: null, held_new: null, seller: "", lines: [], payments: [], fiscal_ref: "", colibri_no: "", discount_reason: "" };
 }
 const S = {
   token: null, name: null, expires_at: null, rights: { view: false, post: false, void: false, manage: false, crm: false },
@@ -1055,7 +1055,7 @@ function renderHeader() {
 
 const KEPT_KEY = "sales_kept_sale";
 function keepSale() {
-  if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client) return;
+  if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client && !S.sale.held_new) return;
   sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, sale: S.sale, lastPct: S.lastPct }));
 }
 function takeKeptSale() {
@@ -2990,9 +2990,10 @@ function suspendBody(s) {
       net_uzs: l.price_uzs > 0 && l.net_uzs ? l.net_uzs : null, seller: l.seller || null })),
   };
   if (s.walk_in) sale.walk_in = true; else if (s.client_id) sale.client_id = s.client_id;
-  else if (s.new_client) sale.new_client = newClientBody(s.new_client);
+  else if (s.new_client && mayHoldNew()) sale.new_client = newClientBody(s.new_client);
   return sale;
 }
+const mayHoldNew = () => !!(S.rights && S.rights.crm_edit === true);
 function newClientBody(nc) {
   const o = { name: nc.name, phone: nc.phone || null, gender: nc.gender || null, dob: nc.dob || null, owner: nc.owner || null,
     how_met: nc.how_met || null, note: nc.note || null };
@@ -3043,7 +3044,9 @@ function draftToSale(d) {
   const s = newSale();
   Object.assign(s, { draft_id: d.draft_id, client_id: d.client_id || null, client_name: d.client_name || null, walk_in: !!d.walk_in,
     seller: d.seller || "", discount_reason: d.discount_reason || "" });
-  if (!s.client_id && !s.walk_in && d.new_client && d.new_client.name) {
+  if (!s.client_id && !s.walk_in && (d.has_new_client || d.new_client) && !(mayHoldNew() && d.new_client && d.new_client.name)) {
+    s.held_new = { name: (d.new_client && d.new_client.name) || null };
+  } else if (!s.client_id && !s.walk_in && d.new_client && d.new_client.name) {
     const nc = d.new_client;
     s.new_client = { name: nc.name, phone: nc.phone || null, gender: nc.gender || null, dob: nc.dob || null,
       dobText: nc.dob ? nc.dob.split("-").reverse().join(".") : "", owner: nc.owner || null, how_met: nc.how_met || null,
@@ -3172,6 +3175,8 @@ Object.assign(RU, {
   "It is a different person": "Это другой человек",
   "Then press Post sale again.": "Затем снова нажмите «Провести продажу».",
   "New client {id} saved in the CRM.": "Новый клиент {id} сохранён в клиентской базе.",
+  "Only someone who can add clients can post this sale with its new client. You can suspend it for them.":
+    "Провести продажу с новым клиентом может только сотрудник, который может добавлять клиентов. Вы можете отложить её для него.",
   "Your account cannot add clients. Choose a client on file, or Walk-in.":
     "Ваша учётная запись не может добавлять клиентов. Выберите клиента из базы или «Без карты клиента».",
   "Write the client's name.": "Напишите имя клиента.",
@@ -3193,6 +3198,7 @@ function payBlocker() {
   if (!s.lines.length) return tr("Add at least one piece.");
   if (!saleReady()) return saleBlocker() || tr("Every piece needs a price.");
   if (!s.seller) return tr("Choose the seller.");
+  if (!s.walk_in && !s.client_id && !s.new_client && s.held_new) return tr("Only someone who can add clients can post this sale with its new client. You can suspend it for them.");
   if (!s.walk_in && !s.client_id && !s.new_client) return tr("Choose a client or Walk-in.");
   if (colibriMain() && blank(s.colibri_no)) return tr("Type the Colibri receipt number.");
   if (!s.payments.length) return tr("Add a payment.");
@@ -3298,7 +3304,7 @@ function openOnFile(refs) {
       onclick: async () => {
         m.close();
         const s = S.sale;
-        s.client_id = id; s.client_name = null; s.new_client = null; s.walk_in = false;
+        s.client_id = id; s.client_name = null; s.new_client = null; s.held_new = null; s.walk_in = false;
         renderAll();
         if (S.crm) {
           try { const c = await call("client", { id }); if (S.sale.client_id === id) { S.sale.client_name = cardName(c); renderAll(); } } catch (x) { }
@@ -3331,7 +3337,7 @@ function renderPay(main) {
     payMenuOpen ? el("div", { class: "card-menu", role: "group", "aria-label": tr("Card type") },
       ["uzcard", "humo", "visa"].map((c) => el("button", { type: "button", class: "btn", "data-card": c,
         onclick: () => addPayment("card", c) }, CARD_LABEL[c]))) : null);
-  const clientText = s.walk_in ? walkInText() : s.client_id ? (s.client_name || s.client_id) : s.new_client ? s.new_client.name + " · " + tr("New client") : "—";
+  const clientText = s.walk_in ? walkInText() : s.client_id ? (s.client_name || s.client_id) : s.new_client ? s.new_client.name + " · " + tr("New client") : s.held_new ? saleClientText(s) : "—";
   main.append(el("section", { class: "sheet", id: "screen-pay" },
     el("div", { class: "pay-layout" },
       el("div", { class: "pay-main" },
@@ -3602,7 +3608,7 @@ function askThen(go) { go(); }
 async function openCard(id) {
   if (!id) return;
   const s = S.sale;
-  s.client_id = id; s.client_name = null; s.walk_in = false; s.new_client = null;
+  s.client_id = id; s.client_name = null; s.walk_in = false; s.new_client = null; s.held_new = null;
   if (typeof closeClientPanel === "function") closeClientPanel();
   renderAll();
   try {
@@ -3857,6 +3863,10 @@ Object.assign(RU, {
   "Edit the new client": "Изменить нового клиента",
   "New client on this sale: {n}. Saved in the CRM when the sale is posted.":
     "Новый клиент в продаже: {n}. Сохранится в клиентской базе при проведении продажи.",
+  "New client held: {n}. Saved when the sale is posted by someone who can add clients.":
+    "В продаже новый клиент: {n}. Он сохранится, когда продажу проведёт сотрудник, который может добавлять клиентов.",
+  "New client held: saved when the sale is posted by someone who can add clients.":
+    "В продаже новый клиент. Он сохранится, когда продажу проведёт сотрудник, который может добавлять клиентов.",
   "Opens the client's card in the CRM, in this tab. The sale stays here; use Back to return.":
     "Открывает карточку клиента в базе в этой вкладке. Продажа сохранится; вернитесь кнопкой «Назад».",
 });
@@ -3868,6 +3878,7 @@ function saleClientText(s) {
   if (s.walk_in) return walkInText();
   if (s.client_id) return s.client_name ? s.client_name + " · " + s.client_id : s.client_id;
   if (s.new_client) return s.new_client.name + " · " + tr("New client");
+  if (s.held_new) return (s.held_new.name ? s.held_new.name + " · " : "") + tr("New client");
   return "—";
 }
 function renderClientSlot(container) {
@@ -3875,6 +3886,7 @@ function renderClientSlot(container) {
   const walk = el("button", { class: "btn", type: "button", id: "walk-in", "aria-pressed": s.walk_in ? "true" : "false",
     onclick: () => setWalkIn(!s.walk_in) }, walkInText());
   const nc = s.new_client;
+  const heldNew = !s.walk_in && !s.client_id && !nc ? s.held_new : null;
   container.append(el("div", { class: "client-slot" },
     el("span", { class: "lbl", text: tr("Client") + ":" }),
     s.client_id ? el("span", { class: "client-chip", id: "client-chip" },
@@ -3885,17 +3897,22 @@ function renderClientSlot(container) {
     walk,
     S.crm ? el("button", { class: "btn", type: "button", id: "find-client", onclick: openClientPanel }, tr(s.client_id || nc ? "Change" : "Find client"))
       : el("span", { class: "no-crm", text: tr("No CRM access — Walk-in only") }),
-    nc ? el("span", { class: "hint new-client-hint", id: "new-client-hint", text: tr("Saved in the CRM when the sale is posted.") }) : null));
+    nc ? el("span", { class: "hint new-client-hint", id: "new-client-hint", text: tr("Saved in the CRM when the sale is posted.") }) : null,
+    heldNew ? el("span", { class: "hint new-client-hint", id: "held-new-client", text: heldNewText(heldNew) }) : null));
+}
+function heldNewText(h) {
+  return h.name ? tr("New client held: {n}. Saved when the sale is posted by someone who can add clients.", { n: h.name })
+    : tr("New client held: saved when the sale is posted by someone who can add clients.");
 }
 function setWalkIn(on) {
   const s = S.sale;
   s.walk_in = on;
-  if (on) { s.client_id = null; s.client_name = null; s.new_client = null; }
+  if (on) { s.client_id = null; s.client_name = null; s.new_client = null; s.held_new = null; }
   renderAll();
 }
 function useClient(id, name) {
   const s = S.sale;
-  s.client_id = id; s.client_name = name || null; s.walk_in = false; s.new_client = null;
+  s.client_id = id; s.client_name = name || null; s.walk_in = false; s.new_client = null; s.held_new = null;
   closeClientPanel();
   renderAll();
   toast(tr("Client on this sale: {n}", { n: name || id }));
@@ -4017,7 +4034,7 @@ function holdNewClient(force) {
     dobText: e.dobText || "", owner: e.owner || null, how_met: e.how || null, note: blank(e.note) ? null : e.note.trim() };
   if (force === true || (S.sale.new_client && S.sale.new_client.force && S.sale.new_client.name === nc.name)) nc.force = true;
   const s = S.sale;
-  s.new_client = nc; s.client_id = null; s.client_name = null; s.walk_in = false;
+  s.new_client = nc; s.held_new = null; s.client_id = null; s.client_name = null; s.walk_in = false;
   closeAddClient(false, () => { closeClientPanel(); renderAll(); });
   toast(tr("New client on this sale: {n}. Saved in the CRM when the sale is posted.", { n: nc.name }));
 }

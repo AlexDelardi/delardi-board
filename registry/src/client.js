@@ -53,6 +53,10 @@ Object.assign(RU, {
   "Edit the new client": "Изменить нового клиента",
   "New client on this sale: {n}. Saved in the CRM when the sale is posted.":
     "Новый клиент в продаже: {n}. Сохранится в клиентской базе при проведении продажи.",
+  "New client held: {n}. Saved when the sale is posted by someone who can add clients.":
+    "В продаже новый клиент: {n}. Он сохранится, когда продажу проведёт сотрудник, который может добавлять клиентов.",
+  "New client held: saved when the sale is posted by someone who can add clients.":
+    "В продаже новый клиент. Он сохранится, когда продажу проведёт сотрудник, который может добавлять клиентов.",
   "Opens the client's card in the CRM, in this tab. The sale stays here; use Back to return.":
     "Открывает карточку клиента в базе в этой вкладке. Продажа сохранится; вернитесь кнопкой «Назад».",
 });
@@ -68,6 +72,7 @@ function saleClientText(s) {
   if (s.walk_in) return walkInText();
   if (s.client_id) return s.client_name ? s.client_name + " · " + s.client_id : s.client_id;
   if (s.new_client) return s.new_client.name + " · " + tr("New client");
+  if (s.held_new) return (s.held_new.name ? s.held_new.name + " · " : "") + tr("New client");
   return "—";
 }
 function renderClientSlot(container) {
@@ -75,6 +80,7 @@ function renderClientSlot(container) {
   const walk = el("button", { class: "btn", type: "button", id: "walk-in", "aria-pressed": s.walk_in ? "true" : "false",
     onclick: () => setWalkIn(!s.walk_in) }, walkInText());
   const nc = s.new_client;
+  const heldNew = !s.walk_in && !s.client_id && !nc ? s.held_new : null;
   container.append(el("div", { class: "client-slot" },
     el("span", { class: "lbl", text: tr("Client") + ":" }),
     s.client_id ? el("span", { class: "client-chip", id: "client-chip" },
@@ -86,17 +92,24 @@ function renderClientSlot(container) {
     walk,
     S.crm ? el("button", { class: "btn", type: "button", id: "find-client", onclick: openClientPanel }, tr(s.client_id || nc ? "Change" : "Find client"))
       : el("span", { class: "no-crm", text: tr("No CRM access — Walk-in only") }),
-    nc ? el("span", { class: "hint new-client-hint", id: "new-client-hint", text: tr("Saved in the CRM when the sale is posted.") }) : null));
+    nc ? el("span", { class: "hint new-client-hint", id: "new-client-hint", text: tr("Saved in the CRM when the sale is posted.") }) : null,
+    // wave 4.2b: a resumed sale holding a new client this person cannot add; suspending again keeps it
+    heldNew ? el("span", { class: "hint new-client-hint", id: "held-new-client", text: heldNewText(heldNew) }) : null));
+}
+// The line for a held new client the person on the till cannot add.
+function heldNewText(h) {
+  return h.name ? tr("New client held: {n}. Saved when the sale is posted by someone who can add clients.", { n: h.name })
+    : tr("New client held: saved when the sale is posted by someone who can add clients.");
 }
 function setWalkIn(on) {
   const s = S.sale;
   s.walk_in = on;
-  if (on) { s.client_id = null; s.client_name = null; s.new_client = null; }
+  if (on) { s.client_id = null; s.client_name = null; s.new_client = null; s.held_new = null; }
   renderAll();
 }
 function useClient(id, name) {
   const s = S.sale;
-  s.client_id = id; s.client_name = name || null; s.walk_in = false; s.new_client = null;
+  s.client_id = id; s.client_name = name || null; s.walk_in = false; s.new_client = null; s.held_new = null;
   closeClientPanel();
   renderAll();
   toast(tr("Client on this sale: {n}", { n: name || id }));
@@ -224,7 +237,7 @@ function holdNewClient(force) {
     dobText: e.dobText || "", owner: e.owner || null, how_met: e.how || null, note: blank(e.note) ? null : e.note.trim() };
   if (force === true || (S.sale.new_client && S.sale.new_client.force && S.sale.new_client.name === nc.name)) nc.force = true;
   const s = S.sale;
-  s.new_client = nc; s.client_id = null; s.client_name = null; s.walk_in = false;
+  s.new_client = nc; s.held_new = null; s.client_id = null; s.client_name = null; s.walk_in = false;
   closeAddClient(false, () => { closeClientPanel(); renderAll(); });
   toast(tr("New client on this sale: {n}. Saved in the CRM when the sale is posted.", { n: nc.name }));
 }

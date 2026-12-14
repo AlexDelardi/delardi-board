@@ -258,6 +258,20 @@ function sessionChecks(s, js) {
       w = world(js);
       [st, d] = await w.post({ token: TOKEN, action: "suspend", expect_mode: "training", sale: withNew() });
       check(n + "suspend keeps the new client's form", st === 200 && w.reqs.some((q) => q.p === "rpc/pos_suspend" && q.body.p.new_client && q.body.p.new_client.name === "Zz New Person"), [st, d]);
+      // a resumed sale suspended again with no client and no new_client key (a person without the right never gets the
+      // form back): passed on WITHOUT the key, so pos_suspend keeps the form it holds; new_client null is passed as null
+      for (const [user, what] of [[{ can_edit_crm: false }, "without the CRM edit right"], [{ can_view_crm: false }, "without the CRM view right"]]) {
+        w = world(js); w.user = user;
+        const resumed = Object.assign(sale(0, null), { walk_in: false, draft_id: 7 });
+        delete resumed.new_client;
+        [st, d] = await w.post({ token: TOKEN, action: "suspend", expect_mode: "training", sale: resumed });
+        const q = w.reqs.find((x) => x.p === "rpc/pos_suspend");
+        check(n + "re-suspend with no new_client key " + what + ": passed on without the key", st === 200 && q && !("new_client" in q.body.p) && q.body.p.draft_id === 7, [st, d, q && q.body.p]);
+        w = world(js); w.user = user;
+        [st, d] = await w.post({ token: TOKEN, action: "suspend", expect_mode: "training", sale: Object.assign(sale(0, null), { walk_in: false, draft_id: 7, new_client: null }) });
+        const q2 = w.reqs.find((x) => x.p === "rpc/pos_suspend");
+        check(n + "re-suspend with new_client null " + what + ": passed on as null", st === 200 && q2 && q2.body.p.new_client === null, [st, d]);
+      }
       w = world(js);
       [st, d] = await w.post({ token: TOKEN, action: "post", expect_mode: "training", sale: withNew({ new_client: { phone: "+998" } }) });
       check(n + "a new client without a name: 400", st === 400 && /Write the client's name/.test(d.error) && posted().length === 0, [st, d]);

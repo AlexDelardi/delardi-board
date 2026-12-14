@@ -101,7 +101,9 @@ function setLang(l) {
 function newSale() {
   // discount_reason: one text per sale, needed when a line is above 10% (wave 4.2a)
   // new_client: the "+ New client" form held with the sale until it is posted (wave 4.2b), or null
-  return { draft_id: null, client_id: null, client_name: null, walk_in: false, new_client: null, seller: "", lines: [], payments: [], fiscal_ref: "", colibri_no: "", discount_reason: "" };
+  // held_new: a resumed sale holds a new client this person cannot add ({ name } or { name: null }): the page does not
+  // have the form and never sends it; the database keeps it with the suspended sale (wave 4.2b)
+  return { draft_id: null, client_id: null, client_name: null, walk_in: false, new_client: null, held_new: null, seller: "", lines: [], payments: [], fiscal_ref: "", colibri_no: "", discount_reason: "" };
 }
 const S = {
   token: null, name: null, expires_at: null, rights: { view: false, post: false, void: false, manage: false, crm: false },
@@ -394,7 +396,7 @@ function renderHeader() {
    (or any way back to the till in this tab) brings the sale back. */
 const KEPT_KEY = "sales_kept_sale";       // sessionStorage: this tab only, gone when it closes
 function keepSale() {
-  if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client) return;
+  if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client && !S.sale.held_new) return;
   sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, sale: S.sale, lastPct: S.lastPct }));
 }
 function takeKeptSale() {
