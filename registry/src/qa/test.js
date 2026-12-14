@@ -904,6 +904,11 @@ async function shot(page, name) {
     await page.click("#walk-in");
     check("add client: Walk-in replaces the new client", await page.evaluate(() => S.sale.walk_in && !S.sale.new_client));
     check("add client: still nothing in the CRM", !mock.crm.calls.some((c) => c.action === "client_add") && mock.crm.clients.length === n0);
+    // a sales-api from before 4.2b (no crm_edit in its rights) would drop the held client: the form is not offered then
+    await page.evaluate(() => { delete S.rights.crm_edit; });
+    await openClientPanel(page);
+    check("add client: with the service before 4.2b, no + New client", !(await page.$("#new-client")));
+    await page.click("#client-close");
     check("add client: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });

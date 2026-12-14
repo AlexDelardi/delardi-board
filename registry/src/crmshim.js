@@ -99,7 +99,9 @@ async function call(action, payload = {}) {
   }
   return data;
 }
-function canEdit() { return !!(S.crm && S.crm.can_edit); }
+// "+ New client" (addclient.js canAdd): the CRM's edit right, and sales-api's own word on it (rights.crm_edit, wave 4.2b).
+// A sales-api from before 4.2b does not say crm_edit and would drop the held client: then the form is not offered.
+function canEdit() { return !!(S.crm && S.crm.can_edit && S.rights && S.rights.crm_edit === true); }
 const SHARED = "Shared (store)";
 const isShared = (o) => o === SHARED || o === "Unassigned";
 // Owners and reps: labels translate, names don't (as the CRM shows them).
