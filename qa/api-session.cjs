@@ -238,6 +238,73 @@ function sessionChecks(s, js) {
       w = world(js); w.answers["rpc/pos_ticket_detail"] = { ticket: { ticket_id: PIECE, discount_reason: "Zz why", receipt_text: "Zz" }, lines: [], payments: [] };
       [st, d] = await w.post({ token: TOKEN, action: "ticket", ticket_id: PIECE });
       check(n + "a ticket carries its discount reason", st === 200 && d.ticket.discount_reason === "Zz why", [st, d]);
+
+      // Wave 4.2b: the new client is held with the sale and made by the post; it needs the CRM view and edit rights.
+      const nc = { name: "  Zz New Person ", phone: "+998 90 000 00 01", gender: "F", owner: "Zz Rep", how_met: "Walk-in", note: "Zz", colour: "no", force: true };
+      const withNew = (extra) => Object.assign(sale(0, null), { walk_in: false, new_client: nc }, extra || {});
+      for (const [user, what] of [[{ can_edit_crm: false }, "without the CRM edit right"], [{ can_view_crm: false }, "without the CRM view right"]]) {
+        w = world(js); w.user = user;
+        [st, d] = await w.post({ token: TOKEN, action: "post", expect_mode: "training", sale: withNew() });
+        check(n + "post with a new client " + what + ": 403, the database is not asked", st === 403 && /cannot add clients/.test(d.error) && posted().length === 0, [st, d]);
+        w = world(js); w.user = user;
+        [st, d] = await w.post({ token: TOKEN, action: "suspend", expect_mode: "training", sale: withNew() });
+        check(n + "suspend with a new client " + what + ": 403, the database is not asked", st === 403 && /cannot add clients/.test(d.error) && !w.reqs.some((q) => q.p === "rpc/pos_suspend"), [st, d]);
+      }
+      w = world(js);
+      [st, d] = await w.post({ token: TOKEN, action: "post", expect_mode: "training", sale: withNew() });
+      const pn = posted()[0] && posted()[0].body.p.new_client;
+      check(n + "post with a new client and both rights: passed on with only the form's fields, trimmed, force kept",
+        st === 200 && JSON.stringify(pn) === JSON.stringify({ name: "Zz New Person", phone: "+998 90 000 00 01", gender: "F", owner: "Zz Rep", how_met: "Walk-in", note: "Zz", force: true }), [st, pn]);
+      w = world(js);
+      [st, d] = await w.post({ token: TOKEN, action: "suspend", expect_mode: "training", sale: withNew() });
+      check(n + "suspend keeps the new client's form", st === 200 && w.reqs.some((q) => q.p === "rpc/pos_suspend" && q.body.p.new_client && q.body.p.new_client.name === "Zz New Person"), [st, d]);
+      w = world(js);
+      [st, d] = await w.post({ token: TOKEN, action: "post", expect_mode: "training", sale: withNew({ new_client: { phone: "+998" } }) });
+      check(n + "a new client without a name: 400", st === 400 && /Write the client's name/.test(d.error) && posted().length === 0, [st, d]);
+      w = world(js);
+      [st, d] = await w.post({ token: TOKEN, action: "post", expect_mode: "training", sale: withNew({ new_client: { name: "Zz Abc", dob: "14.03.1988" } }) });
+      check(n + "a new client's date not as YYYY-MM-DD: 400", st === 400 && /YYYY-MM-DD/.test(d.error), [st, d]);
+      w = world(js);
+      [st, d] = await w.post({ token: TOKEN, action: "post", expect_mode: "training", sale: withNew({ new_client: "Zz" }) });
+      check(n + "a new client that is not an object: 400", st === 400 && /new_client must be an object/.test(d.error), [st, d]);
+      w = world(js);
+      [st, d] = await w.post({ token: TOKEN, action: "post", expect_mode: "training", sale: sale(0, null) });
+      check(n + "a sale with no new client sends new_client null", st === 200 && posted()[0].body.p.new_client === null, [st, d]);
+      w = world(js); w.user = { can_edit_crm: false };
+      [st, d] = await w.post({ token: TOKEN, action: "ping" });
+      check(n + "ping says crm_edit", st === 200 && d.rights.crm_edit === false && d.rights.crm === true, [st, d]);
+
+      // The list of suspended sales: pos_drafts_view, told the CRM view right as read now; without it no name, no form.
+      const drow = { draft_id: 1, created_by: "Zz Person", client_id: "DLD-0001", client_name: "Zz Name", new_client: { name: "Zz Form" }, has_new_client: true, lines: [] };
+      for (const crm of [false, true]) {
+        w = world(js); w.user = { can_view_crm: crm }; w.answers["rpc/pos_drafts_view"] = [drow];
+        [st, d] = await w.post({ token: TOKEN, action: "drafts", p_with_clients: true });
+        const c = w.reqs.filter((q) => q.p === "rpc/pos_drafts_view");
+        check(n + "drafts " + (crm ? "with" : "without") + " the CRM right: pos_drafts_view with p_with_clients " + crm + ", whatever the body says",
+          st === 200 && c.length === 1 && c[0].body.p_with_clients === crm && c[0].body.p_mode === "training" && !w.reqs.some((q) => q.p === "rpc/pos_drafts_list"), [st, c.map((q) => q.body)]);
+        check(n + "drafts " + (crm ? "with" : "without") + " the CRM right: " + (crm ? "name and form come out" : "no name and no form, even if the database sent them"),
+          crm ? d.drafts[0].client_name === "Zz Name" && d.drafts[0].new_client.name === "Zz Form"
+            : !("client_name" in d.drafts[0]) && !("new_client" in d.drafts[0]) && d.drafts[0].has_new_client === true && !/Zz Name|Zz Form/.test(JSON.stringify(d)), [st, d]);
+      }
+
+      // Backlog 17: the ticket opens with the post right alone (the CRM's "Ticket" button); not with neither right.
+      const doc = { ticket: { ticket_id: PIECE, client_id: "DLD-0001", note: "Zz sale of a regular", receipt_text: "Client: Zz Name" }, lines: [], payments: [], client_name: "Zz Name" };
+      w = world(js); w.user = { can_view_sales: false, can_post_sales: true, can_view_crm: true }; w.answers["rpc/pos_ticket_detail"] = doc;
+      [st, d] = await w.post({ token: TOKEN, action: "ticket", ticket_id: PIECE });
+      check(n + "ticket with the post right alone: opens", st === 200 && d.ticket.ticket_id === PIECE, [st, d]);
+      w = world(js); w.user = { can_view_sales: false, can_post_sales: true }; w.answers["rpc/pos_ticket_by_line"] = PIECE;
+      [st, d] = await w.post({ token: TOKEN, action: "ticket_by_line", line_id: PIECE });
+      check(n + "ticket_by_line with the post right alone: answers", st === 200 && d.ticket_id === PIECE, [st, d]);
+      w = world(js); w.user = { can_view_sales: false, can_post_sales: false, can_void_sales: true }; w.answers["rpc/pos_ticket_detail"] = doc;
+      [st, d] = await w.post({ token: TOKEN, action: "ticket", ticket_id: PIECE });
+      check(n + "ticket with neither the view nor the post right: 403", st === 403 && !w.reqs.some((q) => q.p === "rpc/pos_ticket_detail"), [st, d]);
+      // A ticket's note only with the CRM view right
+      for (const crm of [false, true]) {
+        w = world(js); w.user = { can_view_crm: crm }; w.answers["rpc/pos_ticket_detail"] = JSON.parse(JSON.stringify(doc));
+        [st, d] = await w.post({ token: TOKEN, action: "ticket", ticket_id: PIECE });
+        check(n + "ticket " + (crm ? "with" : "without") + " the CRM right: " + (crm ? "the note comes out" : "no note"),
+          st === 200 && (crm ? d.ticket.note === "Zz sale of a regular" : !("note" in d.ticket) && !/regular/.test(JSON.stringify(d))), [st, d]);
+      }
     }
 
     if (s.name === "perf") {

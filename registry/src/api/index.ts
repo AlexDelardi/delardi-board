@@ -7,10 +7,11 @@
 //   1. The session check is the database's (ses_check, through the shared sign-in block below). This service no longer
 //      takes a passcode of its own: the old unlock action and its wrong-try bookkeeping are gone. The session proves
 //      who the person is; it carries no rights.
-//   2. Rights (view, post, void, manage the till, and the CRM view right) are
+//   2. Rights (view, post, void, manage the till, and the CRM view and edit rights) are
 //      re-read from board_users on every call. Without the CRM view right a
 //      login sees clients by reference only (no name, no raw Colibri client
-//      text, no name on a receipt) and can post or suspend Walk-in sales only.
+//      text, no name on a receipt, no ticket note) and can post or suspend Walk-in sales only.
+//      A new client (held with the sale until it is posted) needs the CRM edit right too.
 //   3. The work is done by the pos_* database functions; their refusals
 //      (raise exception, SQLSTATE P0001) come back as 409 with the sentence
 //      verbatim, because they are written for the screen.
@@ -265,6 +266,30 @@ function reasonIn(v: unknown): string | null {
 const maxDiscount = (sale: Record<string, unknown>): number =>
   Math.max(0, ...(sale.lines as Array<{ discount_pct: number | null }>).map((l) => Number(l.discount_pct) || 0));
 
+// Wave 4.2b: the till's "+ New client" form, held with the sale (and with a suspended sale) until the sale is posted;
+// pos_post_sale makes the CRM record then, with the CRM's own crm_client_add and its checks (never in training). Only
+// the form's fields go through, as text; the database checks them as the CRM does.
+const NEW_CLIENT_TEXT: Array<[string, number]> = [["name", 120], ["phone", 40], ["gender", 1], ["dob", 10], ["owner", 80], ["how_met", 80], ["note", 500]];
+function newClientIn(v: unknown): Record<string, unknown> | null {
+  if (v === null || v === undefined) return null;
+  const o = obj(v, "new_client");
+  const out: Record<string, unknown> = {};
+  for (const [k, max] of NEW_CLIENT_TEXT) {
+    if (o[k] !== undefined && o[k] !== null && typeof o[k] !== "string") throw new HttpErr(400, `The new client's ${k.replace("_", " ")} must be text.`);
+    const s = str(o[k], 1000);
+    if (s !== null && s.length > max) throw new HttpErr(400, `The new client's ${k.replace("_", " ")} is too long.`);
+    if (s !== null) out[k] = s;
+  }
+  if (!out.name) throw new HttpErr(400, "Write the client's name.");
+  if (out.dob && !/^\d{4}-\d{2}-\d{2}$/.test(out.dob as string)) throw new HttpErr(400, "Give the date of birth as YYYY-MM-DD.");
+  if (o.force === true) out.force = true;
+  return out;
+}
+const MSG_NO_ADD = "Your account cannot add clients. Choose a client on file, or Walk-in.";
+function requireAddUnlessNone(sess: Session, sale: Record<string, unknown>) {
+  if (sale.new_client !== null && !(sess.rights.crm && sess.rights.crm_edit)) throw new HttpErr(403, MSG_NO_ADD);
+}
+
 // Above 40% only a person with "Manage the till" may post (wave 4.2a). Suspending is not limited.
 const MSG_ABOVE_40 = "Only the administrator can post a discount above 40%. Suspend the sale, or lower the discount.";
 function requireManagerAbove40(sess: Session, sale: Record<string, unknown>) {
@@ -297,6 +322,8 @@ function saleIn(v: unknown, withPayments: boolean): Record<string, unknown> {
     draft_id: s.draft_id === null || s.draft_id === undefined || s.draft_id === "" ? null : posInt(s.draft_id, "suspended sale"),
     // why a line is discounted above 10%: one text per sale (wave 4.2a); the database requires it and checks its length
     discount_reason: reasonIn(s.discount_reason),
+    // wave 4.2b: the new client's form, made into a CRM record only by the post
+    new_client: newClientIn(s.new_client),
     lines,
   };
   if (withPayments) {
@@ -354,7 +381,7 @@ function labelToRep(m: RepMap, label: string): string {
 }
 
 // --------------------------------------------------------------- session mgmt
-interface Rights { view: boolean; post: boolean; void: boolean; manage: boolean; crm: boolean }
+interface Rights { view: boolean; post: boolean; void: boolean; manage: boolean; crm: boolean; crm_edit: boolean }
 type Need = keyof Rights;
 
 interface Session {
@@ -362,7 +389,7 @@ interface Session {
   rights: Rights;
 }
 
-const RIGHT_COLUMNS = "can_view_sales,can_post_sales,can_void_sales,can_manage_till,can_view_crm";
+const RIGHT_COLUMNS = "can_view_sales,can_post_sales,can_void_sales,can_manage_till,can_view_crm,can_edit_crm";
 const NO_ACCESS = "This account does not have access to Sales.";
 const NEED_MESSAGES: Record<Need, string> = {
   view: "Your account cannot look up sales.",
@@ -370,6 +397,7 @@ const NEED_MESSAGES: Record<Need, string> = {
   void: "Your account cannot void sales.",
   manage: "Your account cannot manage the till.",
   crm: "Your account cannot attach clients — use Walk-in.",
+  crm_edit: MSG_NO_ADD,
 };
 
 function rightsOf(u: Record<string, unknown>): Rights {
@@ -379,10 +407,12 @@ function rightsOf(u: Record<string, unknown>): Rights {
     void: !!u.can_void_sales,
     manage: !!u.can_manage_till,
     crm: !!u.can_view_crm,
+    crm_edit: !!u.can_view_crm && !!u.can_edit_crm,   // wave 4.2b: a new client at the till, as the CRM's own edit right
   };
 }
 
-async function requireSales(token: unknown, need?: Need): Promise<Session> {
+// need: one right, or a list of rights of which any one will do (the first one's sentence when none is held).
+async function requireSales(token: unknown, need?: Need | Need[]): Promise<Session> {
   const s = await sessionOf(token, "registry");
   // Rights as they stand now, not as they stood at sign-in.
   const name = s.name;
@@ -393,7 +423,8 @@ async function requireSales(token: unknown, need?: Need): Promise<Session> {
   if (!user) throw new HttpErr(403, NO_ACCESS);
   const rights = rightsOf(user);
   if (!rights.view && !rights.post) throw new HttpErr(403, NO_ACCESS);
-  if (need && !rights[need]) throw new HttpErr(403, NEED_MESSAGES[need]);
+  const needs = need === undefined ? [] : Array.isArray(need) ? need : [need];
+  if (needs.length && !needs.some((n) => rights[n])) throw new HttpErr(403, NEED_MESSAGES[needs[0]]);
   return { name, rights };
 }
 
@@ -491,6 +522,7 @@ async function handle(body: Record<string, unknown>) {
     const sale = saleIn(body.sale, true);
     sale.expect_mode = expectMode(body.expect_mode);
     requireWalkInUnlessCrm(sess, sale);
+    requireAddUnlessNone(sess, sale);
     requireManagerAbove40(sess, sale);
     if (maxDiscount(sale) > REASON_ABOVE_PCT && !sale.discount_reason) {
       throw new HttpErr(400, "A discount above 10% needs a reason. Write why on the sale.");
@@ -503,15 +535,25 @@ async function handle(body: Record<string, unknown>) {
     const sale = saleIn(body.sale, false);
     sale.expect_mode = expectMode(body.expect_mode);
     requireWalkInUnlessCrm(sess, sale);
+    requireAddUnlessNone(sess, sale);
     return await rpc("pos_suspend", { p: sale, p_actor: sess.name });
   }
 
   if (action === "drafts") {
-    await requireSales(body.token, "post");
+    const sess = await requireSales(body.token, "post");
     const [s, reps] = await Promise.all([settings(), repMap()]);
-    const drafts = ((await rpc("pos_drafts_list", { p_mode: s.mode })) ?? []) as Array<Record<string, unknown>>;
-    // Sellers already come out of pos_drafts_list as labels; who suspended it is a login name.
-    return { mode: s.mode, drafts: drafts.map((d) => ({ ...d, created_by: actorLabel(reps, d.created_by) })) };
+    // Wave 4.2b: every suspended sale of the mode (up to five), for every device. The client's name and a held new
+    // client's form come out only with the CRM view right, read just now (the database leaves them out otherwise).
+    const drafts = ((await rpc("pos_drafts_view", { p_mode: s.mode, p_with_clients: sess.rights.crm })) ?? []) as Array<Record<string, unknown>>;
+    // Sellers already come out of pos_drafts_view as labels; who suspended it is a login name.
+    return {
+      mode: s.mode,
+      drafts: drafts.map((d) => {
+        const out: Record<string, unknown> = { ...d, created_by: actorLabel(reps, d.created_by) };
+        if (!sess.rights.crm) { delete out.client_name; delete out.new_client; }
+        return out;
+      }),
+    };
   }
 
   if (action === "cancel_draft") {
@@ -558,8 +600,10 @@ async function handle(body: Record<string, unknown>) {
     };
   }
 
+  // The ticket: with the view right, or with the post right alone (wave 4.2b, backlog 17: the CRM's "Ticket" button and
+  // the till's own receipt open it for a seller who cannot search the tickets).
   if (action === "ticket") {
-    const sess = await requireSales(body.token, "view");
+    const sess = await requireSales(body.token, ["view", "post"]);
     const id = uuid(body.ticket_id, "sale");
     const [doc, reps] = await Promise.all([rpc("pos_ticket_detail", { p_ticket: id }), repMap()]);
     if (!doc?.ticket) throw new HttpErr(404, "No sale with that reference.");
@@ -580,6 +624,7 @@ async function handle(body: Record<string, unknown>) {
     const payments = ((doc.payments ?? []) as Array<Record<string, unknown>>).map((y) => pick(y, PAYMENT_KEYS));
     if (!sess.rights.crm) {
       delete t.client_raw;
+      delete t.note;          // wave 4.2b: a ticket's note can name a client (Colibri's notes do): Clients right only
       t.receipt_text = receiptWithoutName(t.receipt_text, t.client_id);
       return { ticket: t, lines, payments };
     }
@@ -587,7 +632,7 @@ async function handle(body: Record<string, unknown>) {
   }
 
   if (action === "ticket_by_line") {
-    await requireSales(body.token, "view");
+    await requireSales(body.token, ["view", "post"]);
     const line = uuid(body.line_id, "sale line");
     const ticketId = await rpc("pos_ticket_by_line", { p_line: line });
     if (!ticketId) throw new HttpErr(404, "No sale with that line.");
