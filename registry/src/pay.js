@@ -238,7 +238,7 @@ function refreshReview() {
   const b = $("#post");
   if (b) { b.disabled = !!why || posting; if (!posting) b.textContent = tr("Post sale"); }
   const w = $("#review-why");
-  if (w) w.textContent = why || "";
+  if (w) w.textContent = payBlocker() || "";     // the 40% rule has its own message (#over40) just above
 }
 function renderReview(main) {
   const s = S.sale;

@@ -22,6 +22,7 @@ function check(name, ok, detail) {
   results.push((ok ? "PASS " : "FAIL ") + name + (detail !== undefined && !ok ? "  → " + detail : ""));
 }
 const norm = (s) => String(s || "").replace(/[\s  ]+/g, " ").trim();
+const fmtN = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");   // 31500000 -> "31 500 000", as the page groups so'm
 // The kit's confirm (ui/confirm.js): the box is .kit-confirm, Cancel [data-kit-cancel], the confirming button [data-kit-ok].
 // The confirming button ignores a click for its first 300 ms (a double tap does nothing), so a yes waits past that.
 const CF = ".kit-confirm";
@@ -2301,6 +2302,186 @@ async function shot(page, name) {
     check("cross-tool: without the CRM right the client is not a link", !(await b.page.$(".tk-meta a.tk-client-link")));
     await b.ctx.close();
   });
+
+  // ---------------------------------------------- wave 4.2a: price, reason, 40%, review
+  // GUARD_SHOTS: a folder for the slice's screenshots (sale with a line above 10%, the review; 1280 EN and 390 RU).
+  const GUARD_SHOTS = process.env.GUARD_SHOTS || "";
+  // the whole screen in one picture: the viewport is made as tall as the page for the shot (the bar and the sale's foot
+  // are sticky, so a full-page capture of a shorter viewport would draw them over the middle), then put back
+  const gshot = async (page, name) => {
+    if (!GUARD_SHOTS) return;
+    fs.mkdirSync(GUARD_SHOTS, { recursive: true });
+    const vp = page.viewportSize(), hh = await page.evaluate(() => document.documentElement.scrollHeight);
+    if (hh > vp.height) { await page.setViewportSize({ width: vp.width, height: hh }); await page.waitForTimeout(100); }
+    await page.screenshot({ path: path.join(GUARD_SHOTS, name + ".png") });
+    if (hh > vp.height) await page.setViewportSize(vp);
+  };
+  const appText = (page) => page.evaluate(() => document.querySelector("#app").innerText);
+  const stray = (txt) => /\bnull\b|\bundefined\b|NaN|\[object/.test(txt);
+  const discOn = async (page, i, pct) => { const s = `#lines .line:nth-child(${i}) input.l-disc`; await page.fill(s, pct); await page.dispatchEvent(s, "change"); };
+  await run("guardrails: a seller without Manage the till", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { pass: "rep" });
+    await addLine(page, "2000000000031");
+    await addLine(page, "ZZ.00.20001");
+    check("guard: the line shows the Inventory price; there is nothing to type it in", norm(await lineText(page, 2, ".l-price-v")) === "18 400 000" &&
+      (await page.$$("#lines input")).length === 2 && /Inventory/.test(await page.getAttribute("#lines .line:nth-child(1) .l-price-v", "title")));
+    check("guard: at 0% no reason box and no 40% message", !(await page.isVisible("#discount-reason")) && !(await page.isVisible("#over40")));
+    await discOn(page, 1, "15");
+    check("guard: above 10% the reason box shows, Payment waits, the line under the total says why",
+      await page.isVisible("#discount-reason") && (await page.$eval("#to-pay", (b) => b.disabled)) && norm(await page.textContent("#sale-why")) === "Write why the discount is above 10%.");
+    check("guard: the box says the administrator sees it", /administrator sees it/.test(await page.textContent("#reason-box")));
+    await page.fill("#discount-reason", "Zz birthday of a regular client");
+    check("guard: with a reason, Payment is free", !(await page.$eval("#to-pay", (b) => b.disabled)));
+    await discOn(page, 2, "45");
+    check("guard: above 40% the plain message shows for a person without the right, Payment stays open",
+      await page.isVisible("#over40") && norm(await page.textContent("#over40")) === "A discount above 40% can be posted only by the administrator. You can still suspend this sale." &&
+      !(await page.$eval("#to-pay", (b) => b.disabled)));
+    check("guard: no stray null or undefined on the sale", !stray(await appText(page)), await appText(page));
+    await page.selectOption("#seller", "Zz Rep A.");
+    await page.click("#walk-in");
+    // payment and the review: Post is held, with the same message
+    await page.click("#to-pay"); await page.waitForSelector("#screen-pay");
+    const total = await page.evaluate(() => saleTotal());
+    check("guard: the total is the Inventory prices less the discounts", total === mock.netOf(31500000, "15") + mock.netOf(18400000, "45"), String(total));
+    await addPay(page, "cash", String(total));
+    check("guard: the payment shows the 40% message too", await page.isVisible("#screen-pay #over40"));
+    await toReview(page);
+    const rv = norm(await page.textContent("#screen-review"));
+    check("review: pieces, list prices, discounts, nets, the reason, total, seller, client, payment",
+      (await page.$$("#review-lines tbody tr")).length === 2 && /Messika · Move Uno Pavé Ring/.test(rv) && /ZZ\.00\.30001/.test(rv) && /31 500 000/.test(rv) && /18 400 000/.test(rv) &&
+      /15%/.test(rv) && /45%/.test(rv) && rv.includes(fmtN(mock.netOf(31500000, "15"))) && rv.includes(fmtN(mock.netOf(18400000, "45"))) &&
+      norm(await page.textContent("#review-reason dd")) === "Zz birthday of a regular client" && norm(await page.textContent("#review-total")).startsWith(fmtN(total)) &&
+      norm(await page.textContent("#review-seller dd")) === "Zz Rep A." && norm(await page.textContent("#review-client dd")) === "Walk-in" &&
+      /Cash/.test(await page.textContent("#review-pays")) && norm(await page.textContent("#review-pays")).includes(fmtN(total)), rv);
+    check("review: Post is disabled for a person without Manage the till, saying why",
+      (await page.$eval("#post", (b) => b.disabled)) && /can be posted only by the administrator/.test(await page.textContent("#screen-review #over40")) &&
+      (await page.$$("#screen-review #over40")).length === 1 && norm(await page.textContent("#review-why")) === "");
+    check("review: no stray null or undefined", !stray(await appText(page)), await appText(page));
+    await gshot(page, "review-over-40pct-no-right-1280-en");
+    // Back keeps everything
+    await page.click("#back"); await page.waitForSelector("#screen-sale");
+    check("review: Back returns to the sale with everything kept",
+      (await page.$$("#lines .line")).length === 2 && (await valOf(page, "#lines .line:nth-child(1) input.l-disc")) === "15" && (await valOf(page, "#lines .line:nth-child(2) input.l-disc")) === "45" &&
+      (await valOf(page, "#discount-reason")) === "Zz birthday of a regular client" && (await valOf(page, "#seller")) === "Zz Rep A." &&
+      (await page.getAttribute("#walk-in", "aria-pressed")) === "true" && (await page.evaluate(() => S.sale.payments.length)) === 1);
+    // a person without the right can still suspend, resume and edit such a sale
+    mock.state.calls.length = 0;
+    await page.click("#suspend");
+    await page.waitForFunction(() => S.sale.lines.length === 0);
+    const susp = mock.state.calls.find((c) => c.action === "suspend");
+    check("guard: Suspend works above 40%, with the reason and the Inventory prices", !!susp && susp.sale.discount_reason === "Zz birthday of a regular client" &&
+      susp.sale.lines[0].price_uzs === 31500000 && susp.sale.lines[1].discount_pct === 45, JSON.stringify(susp && susp.sale));
+    await page.click("#suspended"); await page.waitForSelector(".draft-resume");
+    await page.click(".draft-resume"); await page.waitForFunction(() => S.sale.lines.length === 2);
+    await page.waitForSelector("#discount-reason");
+    check("guard: Resume brings back the reason and the discounts", (await valOf(page, "#discount-reason")) === "Zz birthday of a regular client" &&
+      (await valOf(page, "#lines .line:nth-child(2) input.l-disc")) === "45" && await page.isVisible("#over40"));
+    await discOn(page, 2, "30");
+    check("guard: at 40% or under the message goes", !(await page.isVisible("#over40")));
+    await page.click("#to-pay"); await page.waitForSelector("#screen-pay");
+    await page.evaluate(() => { S.sale.payments = [{ method: "cash", card_type: null, amount: saleTotal() }]; renderAll(); });
+    mock.state.calls.length = 0;
+    await post(page);
+    await page.waitForSelector("#screen-receipt .receipt");
+    const sent = mock.state.calls.find((c) => c.action === "post");
+    check("guard: the post carries the reason once, the Inventory prices and the draft", !!sent && sent.sale.discount_reason === "Zz birthday of a regular client" &&
+      sent.sale.lines.every((l, i) => l.price_uzs === [31500000, 18400000][i]) && sent.sale.draft_id > 0, JSON.stringify(sent && sent.sale));
+    check("guard: the reason is not on the receipt", !/birthday/.test(await page.textContent("#screen-receipt")));
+    const tid = mock.state.tickets[mock.state.tickets.length - 1].ticket.ticket_id;
+    await page.evaluate((id) => { location.hash = "#/ticket/" + id; }, tid);
+    await page.waitForSelector("#screen-ticket .tk-meta");
+    check("guard: the ticket view shows the reason", /Discount reason\s*Zz birthday of a regular client/.test(norm(await page.textContent("#screen-ticket .tk-meta"))), norm(await page.textContent("#screen-ticket .tk-meta")));
+    check("guard: the receipt text has no reason", !/birthday/.test(mock.state.tickets[mock.state.tickets.length - 1].ticket.receipt_text));
+    check("guard (rep): no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("guardrails: the administrator, a changed price, no price", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    await addLine(page, "2000000000031");
+    await discOn(page, 1, "50");
+    check("guard: with Manage the till no 40% message", !(await page.isVisible("#over40")));
+    await page.fill("#discount-reason", "Zz display piece");
+    await toPay(page);
+    await addPay(page, "cash", String(mock.netOf(31500000, "50")));
+    await toReview(page);
+    check("review: Post is open for the administrator", !(await page.$eval("#post", (b) => b.disabled)) && norm(await page.textContent("#review-why")) === "");
+    await page.click("#post"); await page.waitForSelector("#screen-receipt .receipt");
+    check("guard: the administrator posts above 40%", mock.state.tickets.some((x) => x.ticket.discount_reason === "Zz display piece"));
+    // the price changed in Inventory while the piece was on the sale: refused, saying so, the sale kept
+    await page.click("#new-sale"); await page.waitForSelector("#screen-sale");
+    await addLine(page, "ZZ.00.20001");
+    mock.repriceBehind("ZZ.00.20001", 19000000);
+    await toPay(page);
+    await addPay(page, "cash", "18 400 000");
+    await post(page);
+    await page.waitForFunction(() => /in Inventory/.test(document.querySelector("#toast").textContent));
+    check("guard: a price changed in Inventory is refused with a plain sentence, the review kept",
+      norm(await page.textContent("#toast")) === "The price of piece ZZ.00.20001 is 19 000 000 so'm in Inventory. Remove the piece and add it again." && !!(await page.$("#screen-review")));
+    // a piece without a price cannot go on
+    await page.click("#back"); await page.waitForSelector("#screen-sale");
+    await page.click("#lines .line:nth-child(1) .l-x");
+    await addLine(page, "ZZ.00.70001");
+    check("guard: a piece without a price says so and holds Payment back", norm(await lineText(page, 1, ".l-price-v")) === "no price" &&
+      (await page.$eval("#to-pay", (b) => b.disabled)) && /no price in Inventory/.test(await page.textContent("#sale-why")));
+    check("guard (admin): no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  await run("guardrails: contract", async () => {
+    mock.reset();
+    const tok = mock.signIn("rep").token, p = mock.state.pieces.find((x) => x.serial === "ZZ.00.30001");
+    const sale = (pct, reason, price) => ({ walk_in: true, seller: "Zz Rep A.", discount_reason: reason, lines: [{ piece_id: p.piece_id, price_uzs: price || 31500000, discount_pct: pct }],
+      payments: [{ method: "cash", amount: mock.netOf(price || 31500000, String(pct)) }] });
+    let [s, b] = mock.handle({ action: "post", token: tok, expect_mode: "training", sale: sale(12) });
+    check("contract: above 10% without a reason is refused", s === 400 && /needs a reason/.test(b.error), JSON.stringify(b));
+    [s, b] = mock.handle({ action: "post", token: tok, expect_mode: "training", sale: sale(41, "Zz") });
+    check("contract: above 40% without Manage the till is refused", s === 403 && /Only the administrator/.test(b.error), JSON.stringify(b));
+    [s, b] = mock.handle({ action: "post", token: tok, expect_mode: "training", sale: sale(0, null, 30000000) });
+    check("contract: a typed price is refused", s === 409 && /in Inventory/.test(b.error), JSON.stringify(b));
+    [s, b] = mock.handle({ action: "post", token: tok, expect_mode: "training", sale: sale(40, "Zz") });
+    check("contract: 40% exactly with a reason posts for anyone", s === 200, JSON.stringify(b));
+  });
+  // every width, English and Russian: the sale with a line above 10% (and above 40%, no right) and the review
+  for (const [w, h] of [[360, 740], [390, 844], [768, 1024], [1024, 768], [1280, 800]]) {
+    for (const lang of ["en", "ru"]) {
+      await run(`guardrails layout ${w} ${lang}`, async () => {
+        const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { pass: "rep" });
+        if (lang === "ru") await chooseLang(page, "ru");
+        await addLine(page, "2000000000031");
+        await addLine(page, "ZZ.00.20001");
+        await discOn(page, 1, "15");
+        await discOn(page, 2, "45");
+        await page.fill("#discount-reason", lang === "ru" ? "Zz день рождения постоянного клиента" : "Zz birthday of a regular client");
+        await page.selectOption("#seller", "Zz Rep A.");
+        await page.click("#walk-in");
+        const L = `${w} ${lang}: `;
+        const label = norm(await page.textContent("#reason-box .lbl"));
+        check(L + "the reason box and the 40% message, in the screen's language", await page.isVisible("#discount-reason") && await page.isVisible("#over40") &&
+          (lang === "ru" ? label === "Почему скидка больше 10%?" && /только администратор/.test(await page.textContent("#over40")) : label === "Why is the discount above 10%?"), label);
+        check(L + "sale: no sideways scroll", await noHScroll(page));
+        check(L + "sale: buttons at least 44 px", (await smallButtons(page)).length === 0, (await smallButtons(page)).join(", "));
+        check(L + "sale: the reason box is at least 44 px high", await page.$eval("#discount-reason", (n) => n.getBoundingClientRect().height >= 44));
+        check(L + "sale: no stray null or undefined", !stray(await appText(page)), await appText(page));
+        if ((w === 1280 && lang === "en") || (w === 390 && lang === "ru")) await gshot(page, `sale-over-10pct-${w}-${lang}`);
+        await page.click("#to-pay"); await page.waitForSelector("#screen-pay");
+        await page.evaluate(() => { S.sale.payments = [{ method: "card", card_type: "humo", amount: saleTotal() }]; renderAll(); });
+        await toReview(page);
+        const head = norm(await page.textContent("#screen-review h1"));
+        check(L + "review: the heading in the screen's language", head === (lang === "ru" ? "Проверьте продажу" : "Review the sale"), head);
+        check(L + "review: Post in the screen's language, held back by the 40% rule", norm(await page.textContent("#post")) === (lang === "ru" ? "Провести продажу" : "Post sale") &&
+          (await page.$eval("#post", (b) => b.disabled)));
+        check(L + "review: no sideways scroll", await noHScroll(page));
+        check(L + "review: buttons at least 44 px", (await smallButtons(page)).length === 0, (await smallButtons(page)).join(", "));
+        check(L + "review: no stray null or undefined", !stray(await appText(page)), await appText(page));
+        check(L + "review: every line's list price, discount and net are on screen", await page.$$eval("#review-lines tbody tr", (rs) => rs.every((r) => {
+          const tds = [...r.querySelectorAll("td")], rr = r.getBoundingClientRect();
+          return tds.length === 4 && tds.every((d) => { const b = d.getBoundingClientRect(); return b.width > 0 && b.right <= window.innerWidth + 1 && b.top >= rr.top - 1 && b.bottom <= rr.bottom + 1; }); })));
+        check(L + "review: the lines do not overlap one another", await page.$$eval("#review-lines tbody tr", (rs) => rs.every((r, i) => i === 0 || r.getBoundingClientRect().top >= rs[i - 1].getBoundingClientRect().bottom - 1)));
+        if ((w === 1280 && lang === "en") || (w === 390 && lang === "ru")) await gshot(page, `review-${w}-${lang}`);
+        check(L + "no script errors", errors.length === 0, errors.join(" | "));
+        await ctx.close();
+      });
+    }
+  }
 
   await browser.close();
   console.log(results.join("\n"));

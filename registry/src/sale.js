@@ -407,7 +407,7 @@ function renderLine(l, i) {
   // the price is Inventory's and is shown, not typed (wave 4.2a); a discount text that is not accepted stays on
   // screen, marked, and holds the sale back (l.discBad)
   const noPrice = !(l.price_uzs > 0);
-  const price = el("span", { class: "l-price-v money" + (noPrice ? " no-price" : ""), "data-price": i,
+  const price = el("div", { class: "l-price-v money" + (noPrice ? " no-price" : ""), "data-price": i,
     title: tr("The price comes from Inventory and cannot be changed here."),
     text: noPrice ? tr("no price") : fmtUZS(l.price_uzs) });
   const takePct = (input) => {

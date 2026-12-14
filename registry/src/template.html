@@ -159,6 +159,7 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .rv-pct.high { font-weight: 700; color: var(--navy-deep); }
 .rv-net { font-weight: 700; color: var(--navy-deep); white-space: nowrap; }
 .rv-main .tk-meta { padding: 0; }
+#review-reason { grid-column: 1 / -1; }
 #review-reason dd { white-space: pre-wrap; overflow-wrap: anywhere; }
 .rv-side .over40 { margin: 0; }
 .rv-side #back, .rv-side #back-pay { width: 100%; }
@@ -516,7 +517,7 @@ a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
   /* the review's lines as cards: the piece on top, then list price, discount and net side by side */
   .rv-lines thead { display: none; }
   .rv-lines, .rv-lines tbody { display: block; }
-  .rv-lines tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
+  .rv-lines tbody tr { height: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
   .rv-lines td { border: 0; padding: 0; }
   .rv-lines td.rv-piece { grid-column: 1 / -1; }
   .rv-lines td.r { text-align: left; }
