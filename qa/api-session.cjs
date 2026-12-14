@@ -359,11 +359,12 @@ function sessionChecks(s, js) {
       // ---- The managers' scorecards (wave 4.1): their own right; seeing or editing Performance does not open them
       const NO_MGR = "This account does not have access to the managers' KPIs.";
       const MGR = { can_view_manager_kpis: true };
-      const CARD = { month: "2026-10", person_id: PID.toUpperCase(), card_id: 12, currency: " EUR ", start_date: "2026-10-09", end_date: null, stores: [1, 2], note: " Zz note ", paid: 300, zz_extra: 1,
-        lines: [{ kind: "sellout", label: " Zz sell ", config: { amount: 999, zz: 1, bands: [{ from: 0.75, pays: 120, zz: 1 }, { from: 1, pays: 260 }] } },
-          { kind: "discount", config: { amount: 140, max_pct: 6.5, target: 9 } },
-          { kind: "kpi", label: "Zz KPI", label_ru: "Зз", config: { amount: 95, target: 4, count: "recaptured", from: "2026-10-09", to: "", actual_manual: 7 } },
-          { kind: "kpi", label: "Zz hand", config: { amount: 60, target: 2, count: "manual", actual_manual: 1 } }] };
+      const CARD = { month: "2026-10", person_id: PID.toUpperCase(), card_id: 12, currency: " EUR ", start_date: "2026-10-09", end_date: null, stores: [1, 2], note: " Zz note ", bonus: 700, paid: 300, zz_extra: 1,
+        lines: [{ kind: "store_target", label: " Zz store ", weight_pct: 40, config: { amount: 999, zz: 1, steps: [{ from_pct: 80, pays_pct: 50, zz: 1 }, { from_pct: 100, pays_pct: 100 }] } },
+          { kind: "discount", weight_pct: 20, config: { amount: 140, max_pct: 6.5, target: 9 } },
+          { kind: "recaptured", label: "Zz back", label_ru: "Зз", weight_pct: 15, config: { amount: 95, target: 4, count: "new", from: "2026-10-09", to: "", actual_manual: 7 } },
+          { kind: "new_clients", weight_pct: 15, config: { target: 3 } },
+          { kind: "manual", label: "Zz hand", weight_pct: 10, config: { amount: 60, target: 2, from: "2026-10-09", actual_manual: 1 } }] };
       const mgrActions = [[{ action: "managers", month: "2026-10" }, "rpc/perf_managers"], [{ action: "save_manager_card", card: CARD }, "rpc/perf_save_manager_card"], [{ action: "delete_manager_card", card_id: 12 }, "rpc/perf_delete_manager_card"]];
       for (const [body, fn] of mgrActions) {
         for (const [user, why] of [[{ can_view_manager_kpis: false }, "sees and edits Performance but has no Managers' KPIs"], [MY_ONLY, "has My performance alone"],
@@ -395,27 +396,34 @@ function sessionChecks(s, js) {
       w = world(js); w.user = MGR;
       await w.post({ token: TOKEN, action: "save_manager_card", card: CARD });
       pj = sent(w, "rpc/perf_save_manager_card");
-      check(n + "save_manager_card passes the card, each line with only the settings of its kind", pj && JSON.stringify(pj.p) === JSON.stringify({
-        month: "2026-10-01", person_id: PID, currency: "EUR", start_date: "2026-10-09", end_date: null, note: "Zz note", paid: 300,
-        lines: [{ kind: "sellout", label: "Zz sell", label_ru: null, config: { bands: [{ from: 0.75, pays: 120 }, { from: 1, pays: 260 }] } },
-          { kind: "discount", label: null, label_ru: null, config: { amount: 140, max_pct: 6.5 } },
-          { kind: "kpi", label: "Zz KPI", label_ru: "Зз", config: { amount: 95, target: 4, count: "recaptured", from: "2026-10-09", to: null, actual_manual: null } },
-          { kind: "kpi", label: "Zz hand", label_ru: null, config: { amount: 60, target: 2, count: "manual", from: null, to: null, actual_manual: 1 } }],
+      check(n + "save_manager_card passes the card with its bonus, each line with its weight and only the settings of its rule", pj && JSON.stringify(pj.p) === JSON.stringify({
+        month: "2026-10-01", person_id: PID, currency: "EUR", start_date: "2026-10-09", end_date: null, note: "Zz note", bonus: 700, paid: 300,
+        lines: [{ kind: "store_target", label: "Zz store", label_ru: null, weight_pct: 40, config: { steps: [{ from_pct: 80, pays_pct: 50 }, { from_pct: 100, pays_pct: 100 }] } },
+          { kind: "discount", label: null, label_ru: null, weight_pct: 20, config: { max_pct: 6.5 } },
+          { kind: "recaptured", label: "Zz back", label_ru: "Зз", weight_pct: 15, config: { target: 4, from: "2026-10-09", to: null } },
+          { kind: "new_clients", label: null, label_ru: null, weight_pct: 15, config: { target: 3, from: null, to: null } },
+          { kind: "manual", label: "Zz hand", label_ru: null, weight_pct: 10, config: { target: 2, actual_manual: 1 } }],
         card_id: 12, stores: [1, 2] }), pj && pj.p);
       w = world(js); w.user = MGR;
       await w.post({ token: TOKEN, action: "save_manager_card", card: { month: "2026-10", person_id: PID, lines: [] } });
       pj = sent(w, "rpc/perf_save_manager_card");
-      check(n + "save_manager_card for a new card with no lines sends no card_id and no stores", pj && !("card_id" in pj.p) && !("stores" in pj.p) && Array.isArray(pj.p.lines) && pj.p.lines.length === 0 && pj.p.paid === null, pj && pj.p);
+      check(n + "save_manager_card for a new card with no lines sends no card_id and no stores", pj && !("card_id" in pj.p) && !("stores" in pj.p) && Array.isArray(pj.p.lines) && pj.p.lines.length === 0 && pj.p.paid === null && pj.p.bonus === null, pj && pj.p);
       const line = (o) => Object.assign({}, CARD, { lines: [o] });
       for (const [card, why] of [[null, "no card"], [[CARD], "a card that is not an object"], [Object.assign({}, CARD, { person_id: "Zz Ann" }), "a person that is not a reference"], [Object.assign({}, CARD, { month: "soon" }), "a bad month"],
         [Object.assign({}, CARD, { card_id: "12" }), "a card reference as text"], [Object.assign({}, CARD, { card_id: 0 }), "a card reference of zero"], [Object.assign({}, CARD, { lines: null }), "no lines"],
         [Object.assign({}, CARD, { lines: Array(9).fill(CARD.lines[1]) }), "nine lines"], [Object.assign({}, CARD, { start_date: "9 Oct" }), "a first day that is not a date"],
         [Object.assign({}, CARD, { stores: [] }), "no store"], [Object.assign({}, CARD, { stores: ["1"] }), "a store as text"], [Object.assign({}, CARD, { paid: -1 }), "a negative paid amount"], [Object.assign({}, CARD, { paid: "300" }), "a paid amount as text"],
-        [Object.assign({}, CARD, { note: "z".repeat(501) }), "a note that is too long"], [line("Zz"), "a line that is not an object"], [line({ kind: "bonus", config: {} }), "an unknown kind"],
-        [line({ kind: "sellout", config: {} }), "a sell-out line without bands"], [line({ kind: "sellout", config: { bands: [{ from: "0.8", pays: 1 }] } }), "a band as text"], [line({ kind: "sellout", config: { bands: [{ from: 0.8, pays: 1.5 }] } }), "a band paying a fraction"],
-        [line({ kind: "discount", config: { amount: -5, max_pct: 5 } }), "a negative amount"], [line({ kind: "discount", config: { amount: 5, max_pct: 101 } }), "a discount above 100"], [line({ kind: "discount", config: [] }), "settings that are not an object"],
-        [line({ kind: "kpi", label: "Zz", config: { amount: 5, target: 1, count: "tickets" } }), "an unknown way of counting"], [line({ kind: "kpi", label: "Zz", config: { amount: 5, target: 1, count: "new", from: "soon" } }), "a KPI date that is not a date"],
-        [line({ kind: "kpi", label: "Zz", config: { amount: 5, target: 1.5, count: "new" } }), "a target that is not whole"]]) {
+        [Object.assign({}, CARD, { note: "z".repeat(501) }), "a note that is too long"], [line("Zz"), "a line that is not an object"], [line({ kind: "bonus", weight_pct: 100, config: {} }), "an unknown rule"],
+        [line({ kind: "sellout", weight_pct: 100, config: { bands: [{ from: 0.8, pays: 1 }] } }), "the old sell-out kind"], [line({ kind: "kpi", label: "Zz", weight_pct: 100, config: { amount: 5, target: 1, count: "new" } }), "the old KPI kind"],
+        [line({ kind: "store_target", weight_pct: 100, config: {} }), "a store target without steps"], [line({ kind: "store_target", weight_pct: 100, config: { steps: [{ from_pct: "80", pays_pct: 50 }] } }), "a step as text"],
+        [line({ kind: "store_target", weight_pct: 100, config: { steps: [{ from_pct: 80, pays_pct: 101 }] } }), "a step paying above 100%"],
+        [line({ kind: "store_target", weight_pct: 100, config: { steps: [{ from_pct: 70, pays_pct: 10 }, { from_pct: 80, pays_pct: 20 }, { from_pct: 90, pays_pct: 30 }, { from_pct: 100, pays_pct: 40 }] } }), "four steps"],
+        [line({ kind: "discount", weight_pct: 100, config: { max_pct: 101 } }), "a discount above 100"], [line({ kind: "discount", weight_pct: 100, config: [] }), "settings that are not an object"],
+        [line({ kind: "discount", weight_pct: 101, config: { max_pct: 5 } }), "a weight above 100"], [line({ kind: "discount", weight_pct: "50", config: { max_pct: 5 } }), "a weight as text"],
+        [line({ kind: "discount", weight_pct: -1, config: { max_pct: 5 } }), "a negative weight"], [Object.assign({}, CARD, { bonus: -1 }), "a negative bonus"], [Object.assign({}, CARD, { bonus: 10.5 }), "a bonus that is not whole"],
+        [Object.assign({}, CARD, { bonus: "700" }), "a bonus as text"],
+        [line({ kind: "new_clients", weight_pct: 100, config: { target: 1, from: "soon" } }), "a date that is not a date"],
+        [line({ kind: "recaptured", weight_pct: 100, config: { target: 1.5 } }), "a target that is not whole"], [line({ kind: "manual", label: "Zz", weight_pct: 100, config: { target: 1, actual_manual: -1 } }), "a negative result typed"]]) {
         w = world(js); w.user = MGR;
         [st, d] = await w.post({ token: TOKEN, action: "save_manager_card", card });
         check(n + "save_manager_card refuses " + why + " with 400 and writes nothing", st === 400 && dbCalls(w).length === 0, [st, d, dbCalls(w)]);

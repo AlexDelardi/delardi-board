@@ -54,17 +54,23 @@ The managers' scorecards (`managers`, `save_manager_card`, `delete_manager_card`
 `perf_save_manager_card`, `perf_delete_manager_card`) need `can_view_manager_kpis`, which counts only with
 `can_view_performance`. Seeing or editing Performance without it: 403, here and again in the database.
 Answer: `{month, this_month, month_over, people: [{person_id, name}], stores: [{store_id, name}], cards[]}`. A card:
-`{card_id, person_id, name, month, currency, start_date, end_date, stores[], note, placeholder, lines[], subtotal,
-proration: {from, to, days, days_in_month, factor}, total, paid, difference, updated_by, updated_at}`; a line:
-`{pos, kind, label, label_ru, config, amount, actual, target, attainment, result, payout}` (`kind` `sellout`: result
-`band | not | no_target`, with `band` and `stores_counted`; `discount`: `met | not | no_data`, actual and target in %;
-`kpi`: `met | not | pending`, with `from` and `to`). `placeholder: true` is a card with no lines ("KPIs not yet
-confirmed"). Total = subtotal × days counted ÷ days in the month, rounded to a whole amount of the card's currency.
-`card` for `save_manager_card`: `{month, person_id, card_id?, currency?, start_date?, end_date?, stores?, note?, paid?,
-lines: [{kind, label?, label_ru?, config}]}`; the card and its lines are replaced whole. `card_id` left out makes a new
-card (409 `This person already has a card for this month.` if there is one). `config` by kind: `sellout`
-`{bands: [{from (a ratio), pays}]}`; `discount` `{amount, max_pct}`; `kpi` `{amount, target, count: recaptured | new |
-manual, from?, to?, actual_manual?}` (the line's label is the KPI's name). Amounts are whole numbers. What the database
+`{card_id, person_id, name, month, currency, start_date, end_date, stores[], note, bonus, placeholder, lines[], subtotal,
+proration: {from, to, days, days_in_month, factor}, total, max_total, paid, difference, updated_by, updated_at}`; a line:
+`{pos, kind, label, label_ru, weight_pct, config, share, actual, target, attainment, result, payout}` (`kind`
+`store_target`: result `step | not | no_target`, with `step` `{n, from_pct, pays_pct}` and `stores_counted`;
+`discount`: `met | not | no_data`, actual and target in %; `recaptured`, `new_clients`: `met | not`, with `from` and
+`to`; `manual`: `met | not | pending`). `placeholder: true` is a card with no lines ("KPIs not yet confirmed").
+Money (since 4.1b): a line's share = bonus × weight_pct ÷ 100 (`share` is it rounded, for the screen); its payout =
+the share × the step's `pays_pct` ÷ 100 (store target), or the whole share when met (the other rules), or 0, each
+rounded to a whole amount; subtotal = their sum; total = subtotal × days counted ÷ days in the month, rounded;
+`max_total` = bonus × days counted ÷ days in the month, rounded (what the card pays when every line is met).
+`card` for `save_manager_card`: `{month, person_id, card_id?, currency?, start_date?, end_date?, stores?, note?, bonus?,
+paid?, lines: [{kind, label?, label_ru?, weight_pct, config}]}`; the card and its lines are replaced whole. `card_id`
+left out makes a new card (409 `This person already has a card for this month.` if there is one). With lines, the
+weights add up to exactly 100 and the bonus is required. `config` by rule (anything else is dropped): `store_target`
+`{steps: [{from_pct, pays_pct}]}` (1 to 3 steps; % of the plan, % of the line's share); `discount` `{max_pct}`;
+`recaptured`, `new_clients` `{target, from?, to?}`; `manual` `{target, actual_manual?}` (a manual line needs a
+label). Amounts are whole numbers. What the database
 refuses comes back as 409 with its sentence. Both changes are logged (`perf_input_log`, what `manager_card` and
 `manager_card_delete`).
 

@@ -479,10 +479,13 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 .mgr-stores legend { padding: 0; }
 .mgr-tick { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); cursor: pointer; }
 .mgr-tick input { width: 22px; height: 22px; min-height: 0; padding: 0; accent-color: var(--navy); }
-.mgr-save-row { margin-top: 16px; }
+.mgr-save-row { margin-top: 16px; align-items: center; }
+#mgr-save-why { color: var(--ink); font-weight: 700; }
+.mgr-bonus { margin: 0 0 12px; }
 .mgr-lines .tag { white-space: normal; line-height: 1.3; padding: 4px 8px; text-align: left; }
 @media (max-width: 900px) {
   .mgr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mgr-gap { display: none; }
   .tbl.mgr-lines th, .tbl.mgr-lines td { padding-left: 6px; padding-right: 6px; }
   .tbl.mgr-lines tbody th { min-width: 120px; }
 }
@@ -3751,23 +3754,28 @@ Object.assign(RU, {
   "Everyone has a card this month.": "В этом месяце карточка есть у всех.",
   "Edit card": "Изменить карточку", "Delete card": "Удалить карточку",
   "KPIs not yet confirmed.": "KPI пока не согласованы.",
-  "Line": "Показатель", "Actual": "Факт", "Result": "Результат", "Payout": "Выплата",
+  "Line": "Показатель", "Actual": "Факт", "Result": "Результат",
+  "Share of the bonus": "Доля бонуса", "Estimate": "Оценка",
+  "{w} of the bonus": "{w} бонуса",
   "Subtotal": "Сумма по строкам",
+  "Estimate so far": "Оценка на сегодня",
+  "If every line is met": "Если всё выполнено",
   "The whole month is counted.": "Засчитан весь месяц.",
   "Counted from {from}: {days} of {n} days": "Засчитано с {from}: {days} из {n} дн.",
   "Counted to {to}: {days} of {n} days": "Засчитано по {to}: {days} из {n} дн.",
   "Counted from {from} to {to}: {days} of {n} days": "Засчитано с {from} по {to}: {days} из {n} дн.",
-  "Sell-out": "Выполнение плана продаж", "Discount ratio": "Доля скидок", "KPI of the month": "KPI месяца",
-  "Net retail sales against the store target, whole month": "Чистые розничные продажи к плану магазина, за весь месяц",
+  "Store target completion": "Выполнение плана магазина", "Discount ratio": "Доля скидки", "Recaptured clients": "Возвращённые клиенты",
+  "New buying clients": "Новые покупатели", "Manual KPI": "KPI вручную",
+  "Net retail sales against the store plan, whole month": "Чистые розничные продажи к плану магазина, за весь месяц",
   "The month's retail discount, whole month": "Розничная скидка за месяц, за весь месяц",
-  "Clients won back, from the tickets": "Возвращённые клиенты, по чекам",
-  "New clients, from the tickets": "Новые клиенты, по чекам",
+  "Clients back after more than 250 days": "Клиенты, вернувшиеся после 250+ дней",
+  "Clients on their first ticket": "Клиенты с первым чеком",
   "Typed by hand": "Вводится вручную",
-  "{p} of target": "{p} от плана", "{a} of {b}": "{a} из {b}",
-  "from {p}: {v}": "от {p}: {v}", "up to {p}": "не выше {p}",
-  "Band from {p}": "Ступень от {p}", "Under the first band": "Ниже первой ступени", "No store target set": "План магазина не задан",
+  "{p} of plan": "{p} от плана", "{a} of {b}": "{a} из {b}",
+  "from {p}: pays {q}": "от {p}: выплата {q}", "up to {p}": "не выше {p}",
+  "Reached {p}: pays {q}": "Достигнуто {p}: выплата {q}", "Under the first bracket": "Ниже первой ступени", "No store target set": "План магазина не задан",
   "Met": "Выполнено", "Not met": "Не выполнено", "No sales yet": "Продаж пока нет", "Not typed yet": "Пока не введено",
-  "Note": "Примечание",
+  "Note": "Примечание", "Bonus": "Бонус",
   "Delete the card of {name} for {month}?": "Удалить карточку: {name}, {month}?",
   "The card and its lines are removed.": "Карточка и её строки будут удалены.",
   "Card deleted.": "Карточка удалена.",
@@ -3778,6 +3786,7 @@ Object.assign(RU, {
   "Edit card: {name}": "Карточка: {name}", "New card: {name}": "Новая карточка: {name}",
   "The card": "Карточка",
   "Currency of the amounts": "Валюта сумм", "For example USD.": "Например, USD.",
+  "The full amount if every KPI is met.": "Полная сумма, если выполнены все KPI.",
   "First day counted": "Первый засчитанный день", "Last day counted": "Последний засчитанный день",
   "Leave empty to count from the 1st. A later day scales the total by days.": "Оставьте пустым, чтобы считать с 1-го числа. При более поздней дате итог уменьшается по дням.",
   "Leave empty to count to the end of the month.": "Оставьте пустым, чтобы считать до конца месяца.",
@@ -3785,17 +3794,19 @@ Object.assign(RU, {
   "Stores measured": "Магазины в расчёте",
   "Lines": "Строки",
   "A card saved with no lines shows \"KPIs not yet confirmed\".": "Карточка без строк показывается как «KPI пока не согласованы».",
-  "Line {n}": "Строка {n}", "Kind of line": "Вид строки",
-  "Sell-out against the store target": "Выполнение плана магазина", "Discount ratio under a ceiling": "Доля скидок не выше порога", "KPI of the month, yes or no": "KPI месяца, да или нет",
+  "Line {n}": "Строка {n}", "Rule": "Правило", "Weight, % of the bonus": "Вес, % бонуса",
   "Name": "Название", "Name in Russian": "Название по-русски", "Optional.": "Необязательно.", "Name of the KPI": "Название KPI",
-  "Pays the amount of the highest band reached. Measured on the whole month.": "Выплачивается сумма самой высокой достигнутой ступени. Считается за весь месяц.",
-  "From, % of target": "От, % плана", "Pays": "Выплата", "Add a band": "Добавить ступень", "Remove band": "Убрать ступень", "Band {n}": "Ступень {n}",
-  "Amount paid": "Сумма выплаты",
-  "Highest discount, %": "Скидка не выше, %", "Pays in full at this discount or under it. Nothing above.": "Выплачивается полностью при этой скидке или ниже. Выше — ничего.",
-  "Pays in full when the count reaches the target. Otherwise nothing.": "Выплачивается полностью, когда количество достигает цели. Иначе — ничего.",
-  "How it is counted": "Как считается",
+  "The highest bracket reached pays its % of this line. Measured on the whole month against the store plan.": "Самая высокая достигнутая ступень платит свой % от этой строки. Считается за весь месяц к плану магазина.",
+  "From, % of plan": "От, % плана", "Pays, % of this line": "Выплата, % строки", "Add a bracket": "Добавить ступень", "Remove bracket": "Убрать ступень", "Bracket {n}": "Ступень {n}",
+  "Highest discount, %": "Скидка не выше, %", "Pays this line in full at this discount or under it. Nothing above.": "Строка выплачивается полностью при этой скидке или ниже. Выше — ничего.",
+  "Target, clients": "Цель, клиентов",
+  "Clients back after more than 250 days without a ticket. Pays this line in full when the count reaches the target.": "Клиенты, вернувшиеся после более чем 250 дней без чека. Строка выплачивается полностью, когда количество достигает цели.",
+  "Clients on their first ticket. Pays this line in full when the count reaches the target.": "Клиенты с первым чеком. Строка выплачивается полностью, когда количество достигает цели.",
+  "Type the result yourself. Pays this line in full when it reaches the target.": "Введите результат сами. Строка выплачивается полностью, когда он достигает цели.",
   "From": "С", "To": "По", "Leave empty for the whole month.": "Оставьте пустым — весь месяц.",
-  "Count so far": "Количество на сегодня", "Type the count yourself. Empty: not known yet.": "Введите количество сами. Пусто — пока неизвестно.",
+  "Result so far": "Результат на сегодня", "Empty: not known yet.": "Пусто — пока неизвестно.",
+  "Weights add up to {p}.": "Веса в сумме дают {p}.",
+  "Save is off until the weights add up to exactly 100%.": "Сохранить нельзя, пока веса не дадут ровно 100%.",
   "Remove line": "Убрать строку", "Add a line": "Добавить строку", "A card can have at most 8 lines.": "В карточке не больше 8 строк.",
   "Save card": "Сохранить карточку",
   "{name} has no card last month.": "В прошлом месяце карточки не было: {name}.",
@@ -3804,11 +3815,11 @@ Object.assign(RU, {
   "Save the card of {name}?": "Сохранить карточку: {name}?", "Add a card for {name}?": "Добавить карточку: {name}?",
   "The payout is worked out again at once.": "Выплата пересчитается сразу.",
   "Card": "Карточка", "removed": "убрана", "start of the month": "начало месяца", "end of the month": "конец месяца",
-  "{v} when {p} or under": "{v} при {p} или ниже", "{v} for {n}": "{v} за {n}", "counted so far: {n}": "на сегодня: {n}",
+  "pays at {p} or under": "выплата при {p} или ниже", "target {n}": "цель {n}", "result typed: {n}": "введено: {n}",
   "whole month": "весь месяц",
 });
 
-const MGR_MAX_LINES = 8, MGR_MAX_BANDS = 6;
+const MGR_MAX_LINES = 8, MGR_MAX_STEPS = 3;
 
 let mgrSeq = 0;
 function mgrToday() { const t = tashkentDay(new Date().toISOString()); return t.y + "-" + String(t.m).padStart(2, "0"); }
@@ -3864,36 +3875,48 @@ const mgrDec = (s) => (LANG === "ru" ? String(s).replace(".", ",") : String(s));
 const mgrMoney = (n, cur) => (num(n) === null ? "—" : cur + " " + fmtUZS(n));
 const mgrPct = (p) => (num(p) === null ? "—" : mgrDec(Math.round(Number(p) * 100) / 100) + "%");
 const mgrRatio = (r) => (num(r) === null ? "—" : mgrPct(Number(r) * 100));
-const MGR_KIND = { sellout: "Sell-out", discount: "Discount ratio", kpi: "KPI of the month" };
-const MGR_COUNT = { recaptured: "Clients won back, from the tickets", new: "New clients, from the tickets", manual: "Typed by hand" };
-function mgrLineName(l) { return (LANG === "ru" && l.label_ru) || l.label || tr(MGR_KIND[l.kind] || "Line"); }
-function mgrLineSummary(l, cur) {
-  const c = l.config || {}, name = l.label && l.label_ru ? l.label + " / " + l.label_ru : mgrLineName(l);
-  if (l.kind === "sellout") return name + ": " + (c.bands || []).map((b) => tr("from {p}: {v}", { p: mgrRatio(b.from), v: mgrMoney(b.pays, cur) })).join("; ");
-  if (l.kind === "discount") return name + ": " + tr("{v} when {p} or under", { v: mgrMoney(c.amount, cur), p: mgrPct(c.max_pct) });
-  return name + ": " + tr("{v} for {n}", { v: mgrMoney(c.amount, cur), n: fmtNum(c.target) }) + " · " + tr(MGR_COUNT[c.count] || "")
-    + " · " + (c.from || c.to ? (c.from ? fmtDate(c.from) : tr("start of the month")) + " – " + (c.to ? fmtDate(c.to) : tr("end of the month")) : tr("whole month"))
-    + (c.count === "manual" && num(c.actual_manual) !== null ? " · " + tr("counted so far: {n}", { n: fmtNum(c.actual_manual) }) : "");
+const MGR_RULES = [["store_target", "Store target completion"], ["discount", "Discount ratio"], ["recaptured", "Recaptured clients"], ["new_clients", "New buying clients"], ["manual", "Manual KPI"]];
+const MGR_RULE = Object.fromEntries(MGR_RULES);
+const MGR_WHAT = { store_target: "Net retail sales against the store plan, whole month", discount: "The month's retail discount, whole month",
+  recaptured: "Clients back after more than 250 days", new_clients: "Clients on their first ticket", manual: "Typed by hand" };
+function mgrLineName(l) { return (LANG === "ru" && l.label_ru) || l.label || tr(MGR_RULE[l.kind] || "Line"); }
+const mgrDays = (c) => (c.from || c.to ? (c.from ? fmtDate(c.from) : tr("start of the month")) + " – " + (c.to ? fmtDate(c.to) : tr("end of the month")) : tr("whole month"));
+function mgrLineSummary(l) {
+  const c = l.config || {}, name = (l.label && l.label_ru ? l.label + " / " + l.label_ru : mgrLineName(l)) + " · " + tr("{w} of the bonus", { w: mgrPct(l.weight_pct) });
+  if (l.kind === "store_target") return name + ": " + (c.steps || []).map((b) => tr("from {p}: pays {q}", { p: mgrPct(b.from_pct), q: mgrPct(b.pays_pct) })).join("; ");
+  if (l.kind === "discount") return name + ": " + tr("pays at {p} or under", { p: mgrPct(c.max_pct) });
+  if (l.kind === "manual") return name + ": " + tr("target {n}", { n: fmtNum(c.target) }) + (num(c.actual_manual) !== null ? " · " + tr("result typed: {n}", { n: fmtNum(c.actual_manual) }) : "");
+  return name + ": " + tr("target {n}", { n: fmtNum(c.target) }) + " · " + mgrDays(c);
 }
 
 const mgrText = (v) => (v === null || v === undefined ? "" : String(v));
-const mgrBlankLine = (kind) => ({ kind, label: "", label_ru: "", amount: "", max_pct: "", bands: [{ from: "", pays: "" }], target: "", count: "recaptured", from: "", to: "", actual: "" });
+const mgrBlankLine = (kind) => ({ kind, label: "", label_ru: "", weight: "", steps: [{ from: "100", pays: "100" }], max_pct: "", target: "", from: "", to: "", actual: "" });
 function mgrLineForm(l) {
   const c = l.config || {}, f = mgrBlankLine(l.kind);
-  f.label = mgrText(l.label); f.label_ru = mgrText(l.label_ru);
-  if (l.kind === "sellout") f.bands = (c.bands || []).map((b) => ({ from: mgrText(Math.round(Number(b.from) * 10000) / 100), pays: mgrText(b.pays) }));
-  else f.amount = mgrText(c.amount);
-  if (l.kind === "discount") f.max_pct = mgrText(c.max_pct);
-  if (l.kind === "kpi") { f.target = mgrText(c.target); f.count = c.count || "recaptured"; f.from = mgrText(c.from); f.to = mgrText(c.to); f.actual = mgrText(c.actual_manual); }
+  f.label = mgrText(l.label); f.label_ru = mgrText(l.label_ru); f.weight = mgrDec(mgrText(num(l.weight_pct)));
+  if (l.kind === "store_target") f.steps = (c.steps || []).map((b) => ({ from: mgrDec(mgrText(num(b.from_pct))), pays: mgrDec(mgrText(num(b.pays_pct))) }));
+  if (l.kind === "discount") f.max_pct = mgrDec(mgrText(num(c.max_pct)));
+  if (l.kind !== "store_target" && l.kind !== "discount") f.target = mgrText(c.target);
+  if (l.kind === "recaptured" || l.kind === "new_clients") { f.from = mgrText(c.from); f.to = mgrText(c.to); }
+  if (l.kind === "manual") f.actual = mgrText(c.actual_manual);
   return f;
 }
-const mgrKey = (f) => JSON.stringify([f.currency, f.start, f.end, f.stores, f.note, f.paid, f.lines]);
+function mgrSpread(lines) {
+  const n = lines.length, each = Math.floor(10000 / n);
+  lines.forEach((l, k) => { l.weight = mgrDec(String((k < n - 1 ? each : 10000 - each * (n - 1)) / 100)); });
+}
+function mgrWeightSum(f) {
+  return f.lines.reduce((a, l) => { const r = mgrReadNum(l.weight, 2, 100); return a + (r.value === null ? 0 : Math.round(r.value * 100)); }, 0);
+}
+const mgrKey = (f) => JSON.stringify([f.currency, f.bonus, f.start, f.end, f.stores, f.note, f.paid, f.lines]);
 function mgrFormOf(card, person) {
   const st = mgrState(), one = st.doc && st.doc.stores && st.doc.stores.length ? [st.doc.stores[0].store_id] : [1];
+  const whole = (v) => (num(v) === null ? "" : String(Math.round(num(v))));
   const f = card
-    ? { card_id: card.card_id, person_id: card.person_id, name: card.name, currency: card.currency || "USD", start: mgrText(card.start_date), end: mgrText(card.end_date),
-        stores: (card.stores || one).slice(), note: mgrText(card.note), paid: num(card.paid) === null ? "" : String(Math.round(num(card.paid))), lines: (card.lines || []).map(mgrLineForm) }
-    : { card_id: null, person_id: person.person_id, name: person.name, currency: "USD", start: "", end: "", stores: one, note: "", paid: "", lines: [] };
+    ? { card_id: card.card_id, person_id: card.person_id, name: card.name, currency: card.currency || "USD", bonus: whole(card.bonus), start: mgrText(card.start_date), end: mgrText(card.end_date),
+        stores: (card.stores || one).slice(), note: mgrText(card.note), paid: whole(card.paid), lines: (card.lines || []).map(mgrLineForm) }
+    : { card_id: null, person_id: person.person_id, name: person.name, currency: "USD", bonus: "", start: "", end: "", stores: one, note: "", paid: "", lines: [] };
+  f.hand = f.lines.length > 0;
   f.was = mgrKey(f); f.busy = false; f.err = null; f.said = null; f.fresh = !card;
   return f;
 }
@@ -3923,6 +3946,20 @@ function mgrCancel() {
   kitUnsavedAsk(LANG).then((ok) => { if (ok && S.mgr && S.mgr.form === f) mgrCloseForm(); });
 }
 function mgrRedraw(focusId) { const f = S.mgr && S.mgr.form; if (f) { f.err = null; f.said = null; } renderAll(); if (focusId) mgrFocus(focusId); }
+const mgrBlock = (f) => (f.lines.length && mgrWeightSum(f) !== 10000 ? "Save is off until the weights add up to exactly 100%." : null);
+function mgrSumLine(f) {
+  const sum = mgrWeightSum(f);
+  return el("p", { class: "in-sum" + (sum !== 10000 ? " off" : ""), id: "mgr-wsum", "aria-live": "polite", hidden: f.lines.length ? null : true,
+    text: tr("Weights add up to {p}.", { p: mgrDec(String(sum / 100)) + "%" }) });
+}
+function mgrRefreshWeights() {
+  const f = S.mgr && S.mgr.form;
+  if (!f) return;
+  const old = $("#mgr-wsum"); if (old) old.replaceWith(mgrSumLine(f));
+  const why = mgrBlock(f), btn = $("#mgr-save"), note = $("#mgr-save-why");
+  if (btn) btn.disabled = f.busy || !!why;
+  if (note) { note.textContent = why ? tr(why) : ""; note.hidden = !why; }
+}
 
 async function mgrCopyPrev() {
   const st = mgrState(), f = st.form;
@@ -3937,9 +3974,11 @@ async function mgrCopyPrev() {
     const card = (d.cards || []).find((c) => c.person_id === f.person_id);
     if (!card) { f.err = tr("{name} has no card last month.", { name: f.name }); renderAll(); mgrFocus("mgr-copy"); return; }
     f.currency = card.currency || f.currency;
+    if (num(card.bonus) !== null) f.bonus = String(Math.round(num(card.bonus)));
     const known = (st.doc.stores || []).map((s) => s.store_id), stores = (card.stores || []).filter((s) => known.includes(s));
     if (stores.length) f.stores = stores;
     f.lines = (card.lines || []).map((l) => { const x = mgrLineForm(l); x.from = ""; x.to = ""; x.actual = ""; return x; });
+    f.hand = f.lines.length > 0;
     f.start = ""; f.end = ""; f.paid = "";
     f.said = tr("Copied from {m}. Check the dates, then save.", { m: monthName(prev) });
     renderAll();
@@ -3961,7 +4000,8 @@ function mgrRead(f, month) {
   const bad = [], need = (id, r, required) => { if (r.invalid || (required && r.value === null)) bad.push(id); return r.value; };
   const inMonth = (d) => !d || (/^\d{4}-\d{2}-\d{2}$/.test(d) && d.slice(0, 7) === month);
   const card = { month, person_id: f.person_id, currency: f.currency.trim() || "USD", start_date: f.start || null, end_date: f.end || null,
-    stores: f.stores.slice().sort((a, b) => a - b), note: f.note.trim() || null, paid: need("mgr-f-paid", readAmount(f.paid)), lines: [] };
+    stores: f.stores.slice().sort((a, b) => a - b), note: f.note.trim() || null, bonus: need("mgr-f-bonus", readAmount(f.bonus), f.lines.length > 0),
+    paid: need("mgr-f-paid", readAmount(f.paid)), lines: [] };
   if (f.card_id) card.card_id = f.card_id;
   if (card.currency.length > 8) bad.push("mgr-f-currency");
   if (!inMonth(f.start)) bad.push("mgr-f-start");
@@ -3969,54 +4009,61 @@ function mgrRead(f, month) {
   if (f.start && f.end && f.start > f.end) bad.push("mgr-f-start", "mgr-f-end");
   f.lines.forEach((l, i) => {
     const p = "mgr-l" + i + "-", label = l.label.trim() || null, label_ru = l.label_ru.trim() || null;
+    const weight = need(p + "weight", mgrReadNum(l.weight, 2, 100), true);
+    if (weight === 0) bad.push(p + "weight");
     let config;
-    if (l.kind === "sellout") {
+    if (l.kind === "store_target") {
       let last = 0, paysLast = 0;
-      config = { bands: l.bands.map((b, j) => {
-        const from = need(p + "b" + j + "-from", mgrReadNum(b.from, 2, 1000), true), pays = need(p + "b" + j + "-pays", readAmount(b.pays), true);
-        if (from !== null && from <= last) bad.push(p + "b" + j + "-from");
+      config = { steps: l.steps.map((b, j) => {
+        const from = need(p + "s" + j + "-from", mgrReadNum(b.from, 2, 1000), true), pays = need(p + "s" + j + "-pays", mgrReadNum(b.pays, 2, 100), true);
+        if (from !== null && from <= last) bad.push(p + "s" + j + "-from");
         if (from !== null) last = from;
-        if (pays !== null && pays < paysLast) bad.push(p + "b" + j + "-pays");
+        if (pays !== null && (pays === 0 || pays < paysLast)) bad.push(p + "s" + j + "-pays");
         if (pays !== null) paysLast = pays;
-        return { from: from === null ? null : Math.round(from * 100) / 10000, pays };
+        return { from_pct: from, pays_pct: pays };
       }) };
     } else if (l.kind === "discount") {
-      config = { amount: need(p + "amount", readAmount(l.amount), true), max_pct: need(p + "max", mgrReadNum(l.max_pct, 2, 100), true) };
+      config = { max_pct: need(p + "max", mgrReadNum(l.max_pct, 2, 100), true) };
     } else {
-      if (!label) bad.push(p + "label");
       const target = need(p + "target", mgrReadNum(l.target, 0, 1000000), true);
       if (target !== null && target < 1) bad.push(p + "target");
-      if (!inMonth(l.from)) bad.push(p + "from");
-      if (!inMonth(l.to)) bad.push(p + "to");
-      if (l.from && l.to && l.from > l.to) bad.push(p + "from", p + "to");
-      config = { amount: need(p + "amount", readAmount(l.amount), true), target, count: l.count, from: l.from || null, to: l.to || null,
-        actual_manual: l.count === "manual" ? need(p + "actual", mgrReadNum(l.actual, 0, 1000000)) : null };
+      if (l.kind === "manual") {
+        if (!label) bad.push(p + "label");
+        config = { target, actual_manual: need(p + "actual", mgrReadNum(l.actual, 0, 1000000)) };
+      } else {
+        if (!inMonth(l.from)) bad.push(p + "from");
+        if (!inMonth(l.to)) bad.push(p + "to");
+        if (l.from && l.to && l.from > l.to) bad.push(p + "from", p + "to");
+        config = { target, from: l.from || null, to: l.to || null };
+      }
     }
-    card.lines.push({ kind: l.kind, label, label_ru, config });
+    card.lines.push({ kind: l.kind, label, label_ru, weight_pct: weight, config });
   });
   return { card, bad };
 }
 function mgrStored(c) {
   return { currency: c.currency, start_date: c.start_date || null, end_date: c.end_date || null, stores: (c.stores || []).slice().sort((a, b) => a - b), note: c.note || null,
-    paid: num(c.paid), lines: (c.lines || []).map((l) => { const k = l.config || {};
-      return { kind: l.kind, label: l.label || null, label_ru: l.label_ru || null,
-        config: l.kind === "sellout" ? { bands: (k.bands || []).map((b) => ({ from: Number(b.from), pays: Number(b.pays) })) }
-          : l.kind === "discount" ? { amount: Number(k.amount), max_pct: Number(k.max_pct) }
-          : { amount: Number(k.amount), target: Number(k.target), count: k.count, from: k.from || null, to: k.to || null, actual_manual: k.count === "manual" ? num(k.actual_manual) : null } }; }) };
+    bonus: num(c.bonus), paid: num(c.paid), lines: (c.lines || []).map((l) => { const k = l.config || {};
+      return { kind: l.kind, label: l.label || null, label_ru: l.label_ru || null, weight_pct: num(l.weight_pct),
+        config: l.kind === "store_target" ? { steps: (k.steps || []).map((b) => ({ from_pct: num(b.from_pct), pays_pct: num(b.pays_pct) })) }
+          : l.kind === "discount" ? { max_pct: num(k.max_pct) }
+          : l.kind === "manual" ? { target: num(k.target), actual_manual: num(k.actual_manual) }
+          : { target: num(k.target), from: k.from || null, to: k.to || null } }; }) };
 }
 function mgrChanges(old, card, doc) {
   const rows = [], cur = card.currency, day = (d, none) => (d ? fmtDate(d) : tr(none));
   const storeNames = (ids) => ids.map((id) => ((doc.stores || []).find((s) => s.store_id === id) || {}).name || String(id)).join(", ");
   if (!old) rows.push({ label: tr("Card"), becomes: card.lines.length ? monthName(card.month) : tr("KPIs not yet confirmed.") });
-  const o = old || { currency: "USD", start_date: null, end_date: null, stores: card.stores, note: null, paid: null, lines: [] };
+  const o = old || { currency: "USD", start_date: null, end_date: null, stores: card.stores, note: null, bonus: null, paid: null, lines: [] };
   if (o.currency !== cur) rows.push({ label: tr("Currency of the amounts"), was: old ? o.currency : "", becomes: cur });
+  if (o.bonus !== card.bonus) rows.push({ label: tr("Bonus"), was: old ? mgrMoney(o.bonus, o.currency) : "", becomes: mgrMoney(card.bonus, cur) });
   if (o.start_date !== card.start_date) rows.push({ label: tr("First day counted"), was: day(o.start_date, "start of the month"), becomes: day(card.start_date, "start of the month") });
   if (o.end_date !== card.end_date) rows.push({ label: tr("Last day counted"), was: day(o.end_date, "end of the month"), becomes: day(card.end_date, "end of the month") });
   if (JSON.stringify(o.stores) !== JSON.stringify(card.stores)) rows.push({ label: tr("Stores measured"), was: storeNames(o.stores), becomes: storeNames(card.stores) });
   for (let i = 0; i < Math.max(o.lines.length, card.lines.length); i++) {
     const a = o.lines[i], b = card.lines[i];
     if (JSON.stringify(a || null) === JSON.stringify(b || null)) continue;
-    rows.push({ label: tr("Line {n}", { n: i + 1 }), was: a ? mgrLineSummary(a, o.currency) : "", becomes: b ? mgrLineSummary(b, cur) : tr("removed") });
+    rows.push({ label: tr("Line {n}", { n: i + 1 }), was: a ? mgrLineSummary(a) : "", becomes: b ? mgrLineSummary(b) : tr("removed") });
   }
   if (o.paid !== card.paid) rows.push({ label: tr("Paid"), was: old ? mgrMoney(o.paid, o.currency) : "", becomes: mgrMoney(card.paid, cur) });
   if (o.note !== card.note) rows.push({ label: tr("Note"), was: o.note || (old ? "—" : ""), becomes: card.note || "—" });
@@ -4025,6 +4072,8 @@ function mgrChanges(old, card, doc) {
 async function mgrSave() {
   const st = mgrState(), f = st.form, month = st.month;
   if (!f || f.busy || S.locked || !st.doc) return;
+  const why = mgrBlock(f);
+  if (why) { f.err = tr(why); f.said = null; renderAll(); return; }
   const { card, bad } = mgrRead(f, month);
   if (bad.length) {
     f.err = tr("Check the fields marked."); f.said = null;
@@ -4080,9 +4129,9 @@ async function mgrDelete(card) {
 function mgrFormEl(st) {
   const f = st.form, off = f.busy ? true : null, first = st.month + "-01", lastDay = st.month + "-" + String(new Date(Date.UTC(Number(st.month.slice(0, 4)), Number(st.month.slice(5, 7)), 0)).getUTCDate()).padStart(2, "0");
   const hint = (id, text) => el("span", { class: "small mgr-hint", id, text: tr(text) });
-  const box = (id, label, obj, key, attrs, hintText, cls) => el("label", { class: "field" + (cls ? " " + cls : ""), for: id }, el("span", { class: "lbl", text: tr(label) }),
+  const box = (id, label, obj, key, attrs, hintText, cls, after) => el("label", { class: "field" + (cls ? " " + cls : ""), for: id }, el("span", { class: "lbl", text: tr(label) }),
     el("input", Object.assign({ type: "text", id, autocomplete: "off", value: obj[key], disabled: off, "aria-describedby": hintText ? id + "-hint" : null,
-      oninput: (e) => { obj[key] = e.target.value; markInvalid(e.target, false); } }, attrs || {})),
+      oninput: (e) => { obj[key] = e.target.value; markInvalid(e.target, false); if (after) after(); } }, attrs || {})),
     hintText ? hint(id + "-hint", hintText) : null);
   const amount = { inputmode: "numeric", class: "mgr-num", maxlength: "16" }, pct = { inputmode: "decimal", class: "mgr-num", maxlength: "7" }, whole = { inputmode: "numeric", class: "mgr-num", maxlength: "7" };
   const date = { type: "date", min: first, max: lastDay };
@@ -4090,105 +4139,118 @@ function mgrFormEl(st) {
     st.doc.stores.map((s) => el("label", { class: "mgr-tick" }, el("input", { type: "checkbox", value: String(s.store_id), checked: f.stores.includes(s.store_id) ? true : null, disabled: off,
       onchange: (e) => { f.stores = e.target.checked ? f.stores.concat(s.store_id) : f.stores.filter((x) => x !== s.store_id);
         if (!f.stores.length) { f.stores = [s.store_id]; e.target.checked = true; } } }), " ", s.name))) : null;
+  const weightTyped = () => { f.hand = true; mgrRefreshWeights(); };
 
   const lineEl = (l, i) => {
     const p = "mgr-l" + i + "-";
-    const kind = el("select", { id: p + "kind", disabled: off, onchange: () => { l.kind = kind.value; mgrRedraw(p + "kind"); } },
-      [["sellout", "Sell-out against the store target"], ["discount", "Discount ratio under a ceiling"], ["kpi", "KPI of the month, yes or no"]].map(([v, t]) => el("option", { value: v, selected: l.kind === v ? true : null, text: tr(t) })));
+    const kind = el("select", { id: p + "kind", disabled: off, onchange: () => { l.kind = kind.value; if (!l.steps.length) l.steps = [{ from: "100", pays: "100" }]; mgrRedraw(p + "kind"); } },
+      MGR_RULES.map(([v, t]) => el("option", { value: v, selected: l.kind === v ? true : null, text: tr(t) })));
+    const manual = l.kind === "manual";
     const parts = [el("div", { class: "mgr-grid" },
-      el("label", { class: "field", for: p + "kind" }, el("span", { class: "lbl", text: tr("Kind of line") }), kind),
-      box(p + "label", l.kind === "kpi" ? "Name of the KPI" : "Name", l, "label", { maxlength: "80", placeholder: l.kind === "kpi" ? null : tr(MGR_KIND[l.kind]) }, l.kind === "kpi" ? null : "Optional."),
+      el("label", { class: "field", for: p + "kind" }, el("span", { class: "lbl", text: tr("Rule") }), kind),
+      box(p + "weight", "Weight, % of the bonus", l, "weight", pct, null, null, weightTyped),
+      el("span", { class: "mgr-gap" }),
+      box(p + "label", manual ? "Name of the KPI" : "Name", l, "label", { maxlength: "80", placeholder: manual ? null : tr(MGR_RULE[l.kind]) }, manual ? null : "Optional."),
       box(p + "label-ru", "Name in Russian", l, "label_ru", { maxlength: "80" }, "Optional."))];
-    if (l.kind === "sellout") {
-      parts.push(el("p", { class: "small mgr-how", text: tr("Pays the amount of the highest band reached. Measured on the whole month.") }),
-        el("div", { class: "mgr-bands" }, l.bands.map((b, j) => el("div", { class: "mgr-band", role: "group", "aria-label": tr("Band {n}", { n: j + 1 }) },
-          box(p + "b" + j + "-from", "From, % of target", b, "from", pct), box(p + "b" + j + "-pays", "Pays", b, "pays", amount),
-          el("button", { type: "button", class: "btn mgr-band-remove", "aria-label": tr("Remove band") + " " + (j + 1), disabled: off || l.bands.length < 2 ? true : null,
-            onclick: () => { l.bands.splice(j, 1); mgrRedraw(p + "band-add"); }, text: tr("Remove") })))),
-        el("button", { type: "button", class: "btn", id: p + "band-add", disabled: off || l.bands.length >= MGR_MAX_BANDS ? true : null,
-          onclick: () => { l.bands.push({ from: "", pays: "" }); mgrRedraw(p + "b" + (l.bands.length - 1) + "-from"); }, text: tr("Add a band") }));
+    if (l.kind === "store_target") {
+      parts.push(el("p", { class: "small mgr-how", text: tr("The highest bracket reached pays its % of this line. Measured on the whole month against the store plan.") }),
+        el("div", { class: "mgr-bands" }, l.steps.map((b, j) => el("div", { class: "mgr-band", role: "group", "aria-label": tr("Bracket {n}", { n: j + 1 }) },
+          box(p + "s" + j + "-from", "From, % of plan", b, "from", pct), box(p + "s" + j + "-pays", "Pays, % of this line", b, "pays", pct),
+          el("button", { type: "button", class: "btn mgr-band-remove", "aria-label": tr("Remove bracket") + " " + (j + 1), disabled: off || l.steps.length < 2 ? true : null,
+            onclick: () => { l.steps.splice(j, 1); mgrRedraw(p + "step-add"); }, text: tr("Remove") })))),
+        el("button", { type: "button", class: "btn", id: p + "step-add", disabled: off || l.steps.length >= MGR_MAX_STEPS ? true : null,
+          onclick: () => { l.steps.push({ from: "", pays: "" }); mgrRedraw(p + "s" + (l.steps.length - 1) + "-from"); }, text: tr("Add a bracket") }));
     } else if (l.kind === "discount") {
-      parts.push(el("div", { class: "mgr-grid" }, box(p + "amount", "Amount paid", l, "amount", amount),
-        box(p + "max", "Highest discount, %", l, "max_pct", pct, "Pays in full at this discount or under it. Nothing above.")));
+      parts.push(el("div", { class: "mgr-grid" }, box(p + "max", "Highest discount, %", l, "max_pct", pct, "Pays this line in full at this discount or under it. Nothing above.")));
+    } else if (manual) {
+      parts.push(el("div", { class: "mgr-grid" },
+        box(p + "target", "Target", l, "target", whole, "Type the result yourself. Pays this line in full when it reaches the target."),
+        box(p + "actual", "Result so far", l, "actual", whole, "Empty: not known yet.")));
     } else {
-      const count = el("select", { id: p + "count", disabled: off, onchange: () => { l.count = count.value; mgrRedraw(p + "count"); } },
-        Object.keys(MGR_COUNT).map((v) => el("option", { value: v, selected: l.count === v ? true : null, text: tr(MGR_COUNT[v]) })));
-      parts.push(el("div", { class: "mgr-grid" }, box(p + "amount", "Amount paid", l, "amount", amount),
-        box(p + "target", "Target", l, "target", whole, "Pays in full when the count reaches the target. Otherwise nothing."),
-        el("label", { class: "field", for: p + "count" }, el("span", { class: "lbl", text: tr("How it is counted") }), count),
-        l.count === "manual" ? box(p + "actual", "Count so far", l, "actual", whole, "Type the count yourself. Empty: not known yet.") : null,
+      parts.push(el("div", { class: "mgr-grid" },
+        box(p + "target", "Target, clients", l, "target", whole, l.kind === "recaptured" ? "Clients back after more than 250 days without a ticket. Pays this line in full when the count reaches the target."
+          : "Clients on their first ticket. Pays this line in full when the count reaches the target."),
         box(p + "from", "From", l, "from", date, "Leave empty for the whole month."), box(p + "to", "To", l, "to", date, "Leave empty for the whole month.")));
     }
     parts.push(el("button", { type: "button", class: "btn mgr-line-remove", id: p + "remove", "aria-label": tr("Remove line") + " " + (i + 1), disabled: off,
-      onclick: () => { f.lines.splice(i, 1); mgrRedraw("mgr-line-add"); }, text: tr("Remove line") }));
+      onclick: () => { f.lines.splice(i, 1); if (!f.hand && f.lines.length) mgrSpread(f.lines); mgrRedraw("mgr-line-add"); }, text: tr("Remove line") }));
     return el("fieldset", { class: "mgr-line", "data-line": String(i) }, el("legend", { class: "in-sub", text: tr("Line {n}", { n: i + 1 }) }), parts);
   };
+  const addLine = () => {
+    const kind = (MGR_RULES.find(([k]) => k !== "manual" && !f.lines.some((x) => x.kind === k)) || ["manual"])[0], l = mgrBlankLine(kind);
+    const left = 10000 - mgrWeightSum(f);
+    f.lines.push(l);
+    if (!f.hand) mgrSpread(f.lines); else if (left > 0) l.weight = mgrDec(String(left / 100));
+    mgrRedraw("mgr-l" + (f.lines.length - 1) + "-kind");
+  };
 
-  const full = f.lines.length >= MGR_MAX_LINES;
+  const full = f.lines.length >= MGR_MAX_LINES, why = mgrBlock(f);
   return el("form", { id: "mgr-form", class: "mgr-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); mgrSave(); },
     onkeydown: (ev) => { if (ev.key === "Escape" && !ev.defaultPrevented && ev.target.tagName !== "SELECT") { ev.preventDefault(); mgrCancel(); } } },
     el("h2", { class: "sec-title", text: tr("The card") }),
     el("div", { class: "mgr-grid" },
       box("mgr-f-currency", "Currency of the amounts", f, "currency", { maxlength: "8", spellcheck: "false", autocapitalize: "characters" }, "For example USD."),
+      box("mgr-f-bonus", "Bonus", f, "bonus", amount, "The full amount if every KPI is met."),
+      box("mgr-f-paid", "Paid", f, "paid", amount, "What was paid for this month. Leave empty until it is paid."),
       box("mgr-f-start", "First day counted", f, "start", date, "Leave empty to count from the 1st. A later day scales the total by days."),
       box("mgr-f-end", "Last day counted", f, "end", date, "Leave empty to count to the end of the month."),
-      box("mgr-f-paid", "Paid", f, "paid", amount, "What was paid for this month. Leave empty until it is paid."),
       box("mgr-f-note", "Note", f, "note", { maxlength: "500" }, null, "mgr-wide")),
     stores,
     el("h2", { class: "sec-title", text: tr("Lines") }),
     el("p", { class: "small", id: "mgr-lines-how", text: tr("A card saved with no lines shows \"KPIs not yet confirmed\".") }),
     f.lines.map(lineEl),
+    mgrSumLine(f),
     el("div", { class: "in-actions" },
-      el("button", { type: "button", class: "btn", id: "mgr-line-add", disabled: off || full ? true : null,
-        onclick: () => { f.lines.push(mgrBlankLine(f.lines.some((x) => x.kind === "sellout") ? (f.lines.some((x) => x.kind === "discount") ? "kpi" : "discount") : "sellout")); mgrRedraw("mgr-l" + (f.lines.length - 1) + "-kind"); }, text: tr("Add a line") }),
+      el("button", { type: "button", class: "btn", id: "mgr-line-add", disabled: off || full ? true : null, onclick: addLine, text: tr("Add a line") }),
       el("button", { type: "button", class: "btn", id: "mgr-copy", disabled: off, onclick: mgrCopyPrev, text: tr("Copy last month") }),
       full ? el("span", { class: "small", text: tr("A card can have at most 8 lines.") }) : null),
     el("p", { class: "small", id: "mgr-said", role: "status", hidden: f.said ? null : true, text: f.said || "" }),
     el("p", { class: "form-err", id: "mgr-err", role: "alert", hidden: f.err ? null : true, text: f.err || "" }),
     el("div", { class: "in-actions mgr-save-row" },
-      el("button", { type: "submit", class: "btn primary", id: "mgr-save", disabled: off, text: f.busy ? tr("Saving…") : tr("Save card") }),
-      el("button", { type: "button", class: "btn", id: "mgr-cancel", disabled: off, onclick: mgrCancel, text: tr("Cancel") })));
+      el("button", { type: "submit", class: "btn primary", id: "mgr-save", disabled: off || why ? true : null, text: f.busy ? tr("Saving…") : tr("Save card") }),
+      el("button", { type: "button", class: "btn", id: "mgr-cancel", disabled: off, onclick: mgrCancel, text: tr("Cancel") }),
+      el("span", { class: "small", id: "mgr-save-why", hidden: why ? null : true, text: why ? tr(why) : "" })));
 }
 
 function mgrCardEl(c, st) {
-  const cur = c.currency, off = st.busy ? true : null;
+  const cur = c.currency, off = st.busy ? true : null, over = !!(st.doc && st.doc.month_over);
   const box = el("article", { class: "mgr-card", id: "mgr-card-" + c.card_id, "data-person": c.person_id }, el("h2", { class: "sec-title", text: c.name }));
   const actions = el("div", { class: "in-actions" },
     el("button", { type: "button", class: "btn", id: "mgr-edit-" + c.card_id, "aria-label": tr("Edit card") + ": " + c.name, disabled: off, onclick: () => mgrEdit(c), text: tr("Edit card") }),
     el("button", { type: "button", class: "btn", id: "mgr-delete-" + c.card_id, "aria-label": tr("Delete card") + ": " + c.name, disabled: off, onclick: () => mgrDelete(c), text: tr("Delete card") }));
   if (c.placeholder) {
     box.append(el("p", { class: "notice mgr-none", text: tr("KPIs not yet confirmed.") }));
+    if (num(c.bonus) !== null) box.append(el("p", { class: "small mgr-bonus", text: tr("Bonus") + ": " + mgrMoney(c.bonus, cur) }));
     if (c.note) box.append(el("p", { class: "small mgr-note", text: tr("Note") + ": " + c.note }));
     box.append(actions);
     return box;
   }
   const two = (main, sub) => [el("span", { class: "num", text: main }), sub ? el("span", { class: "small mgr-sub", text: sub }) : null];
   const row = (l) => {
-    const k = l.config || {};
-    let what, actual, target, result;
-    if (l.kind === "sellout") {
-      what = tr("Net retail sales against the store target, whole month");
-      actual = l.result === "no_target" ? two(fmtUZS(l.actual) + " " + tr("so'm")) : two(tr("{p} of target", { p: mgrRatio(l.attainment) }), tr("{a} of {b}", { a: fmtUZS(l.actual), b: fmtUZS(l.target) + " " + tr("so'm") }));
-      target = (k.bands || []).map((b) => el("span", { class: "mgr-bandline num", text: tr("from {p}: {v}", { p: mgrRatio(b.from), v: mgrMoney(b.pays, cur) }) }));
-      result = l.result === "band" ? tr("Band from {p}", { p: mgrRatio(l.band && l.band.from) }) : l.result === "not" ? tr("Under the first band") : tr("No store target set");
+    let what = tr(MGR_WHAT[l.kind] || ""), actual, target, result;
+    if (l.kind === "store_target") {
+      actual = l.result === "no_target" ? two(fmtUZS(l.actual) + " " + tr("so'm")) : two(tr("{p} of plan", { p: mgrRatio(l.attainment) }), tr("{a} of {b}", { a: fmtUZS(l.actual), b: fmtUZS(l.target) + " " + tr("so'm") }));
+      target = ((l.config || {}).steps || []).map((b) => el("span", { class: "mgr-bandline num", text: tr("from {p}: pays {q}", { p: mgrPct(b.from_pct), q: mgrPct(b.pays_pct) }) }));
+      result = l.result === "step" ? tr("Reached {p}: pays {q}", { p: mgrPct(l.step && l.step.from_pct), q: mgrPct(l.step && l.step.pays_pct) })
+        : l.result === "not" ? tr("Under the first bracket") : tr("No store target set");
     } else if (l.kind === "discount") {
-      what = tr("The month's retail discount, whole month");
       actual = two(num(l.actual) === null ? "—" : mgrDec(Number(l.actual).toFixed(2)) + "%");
       target = two(tr("up to {p}", { p: mgrPct(l.target) }));
       result = l.result === "met" ? tr("Met") : l.result === "not" ? tr("Not met") : tr("No sales yet");
     } else {
-      what = tr(MGR_COUNT[k.count] || "") + " · " + fmtDate(l.from) + " – " + fmtDate(l.to);
+      if (l.kind !== "manual") what += " · " + fmtDate(l.from) + " – " + fmtDate(l.to);
       actual = two(num(l.actual) === null ? "—" : fmtNum(l.actual));
       target = two(fmtNum(l.target));
       result = l.result === "met" ? tr("Met") : l.result === "not" ? tr("Not met") : tr("Not typed yet");
     }
-    const good = l.result === "met" || l.result === "band";
+    const good = l.result === "met" || l.result === "step";
     return el("tr", { "data-kind": l.kind, "data-result": l.result },
       el("th", { scope: "row" }, el("span", { class: "mgr-name", text: mgrLineName(l) }), el("span", { class: "small mgr-sub", text: what })),
-      el("td", { class: "r", "data-label": tr("Actual") }, el("span", { class: "mgr-cell" }, actual)),
       el("td", { class: "r", "data-label": tr("Target") }, el("span", { class: "mgr-cell" }, target)),
+      el("td", { class: "r", "data-label": tr("Actual") }, el("span", { class: "mgr-cell" }, actual)),
       el("td", { "data-label": tr("Result") }, el("span", { class: "tag" + (good ? " act" : ""), text: result })),
-      el("td", { class: "r num", "data-label": tr("Payout"), text: mgrMoney(l.payout, cur) }));
+      el("td", { class: "r", "data-label": tr("Share of the bonus") }, el("span", { class: "mgr-cell" }, two(mgrMoney(l.share, cur), tr("{w} of the bonus", { w: mgrPct(l.weight_pct) })))),
+      el("td", { class: "r num", "data-label": tr("Estimate"), text: mgrMoney(l.payout, cur) }));
   };
   const p = c.proration || {}, part = Number(p.days) < Number(p.days_in_month);
   const vars = { from: fmtDate(p.from), to: fmtDate(p.to), days: p.days, n: p.days_in_month };
@@ -4198,13 +4260,14 @@ function mgrCardEl(c, st) {
   const sum = (cls, label, value) => el("div", { class: "mgr-sumrow " + cls }, el("span", { class: "lbl", text: tr(label) }), el("span", { class: "num", text: value }));
   box.append(
     el("div", { class: "table-wrap" }, el("table", { class: "tbl mgr-lines" },
-      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Line") }), el("th", { scope: "col", class: "r", text: tr("Actual") }), el("th", { scope: "col", class: "r", text: tr("Target") }),
-        el("th", { scope: "col", text: tr("Result") }), el("th", { scope: "col", class: "r", text: tr("Payout") }))),
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Line") }), el("th", { scope: "col", class: "r", text: tr("Target") }), el("th", { scope: "col", class: "r", text: tr("Actual") }),
+        el("th", { scope: "col", text: tr("Result") }), el("th", { scope: "col", class: "r", text: tr("Share of the bonus") }), el("th", { scope: "col", class: "r", text: tr("Estimate") }))),
       el("tbody", {}, c.lines.map(row)))),
     el("div", { class: "mgr-sum" },
       sum("mgr-subtotal", "Subtotal", mgrMoney(c.subtotal, cur)),
       el("p", { class: "mgr-counted" + (part ? " part" : ""), text: counted }),
-      sum("mgr-total", "Total", mgrMoney(c.total, cur)),
+      sum("mgr-total", over ? "Total" : "Estimate so far", mgrMoney(c.total, cur)),
+      sum("mgr-max", "If every line is met", mgrMoney(c.max_total, cur)),
       sum("mgr-paid", "Paid", mgrMoney(c.paid, cur)),
       sum("mgr-diff", "Difference", num(c.difference) === null ? "—" : cur + " " + signedRaw(Number(c.difference)))),
     ...(c.note ? [el("p", { class: "small mgr-note", text: tr("Note") + ": " + c.note })] : []),

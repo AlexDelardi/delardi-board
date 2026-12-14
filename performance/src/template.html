@@ -296,10 +296,13 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 .mgr-stores legend { padding: 0; }
 .mgr-tick { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); cursor: pointer; }
 .mgr-tick input { width: 22px; height: 22px; min-height: 0; padding: 0; accent-color: var(--navy); }
-.mgr-save-row { margin-top: 16px; }
+.mgr-save-row { margin-top: 16px; align-items: center; }
+#mgr-save-why { color: var(--ink); font-weight: 700; }
+.mgr-bonus { margin: 0 0 12px; }
 .mgr-lines .tag { white-space: normal; line-height: 1.3; padding: 4px 8px; text-align: left; }
 @media (max-width: 900px) {
   .mgr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mgr-gap { display: none; }
   .tbl.mgr-lines th, .tbl.mgr-lines td { padding-left: 6px; padding-right: 6px; }
   .tbl.mgr-lines tbody th { min-width: 120px; }
 }
