@@ -188,6 +188,7 @@ const RU = {
   "Sign-in paused (one person's new devices)": "Вход приостановлен (новые устройства одного человека)",
   "New device": "Новое устройство", "Device forgotten": "Устройство забыто", "Administrator recovery": "Восстановление администратора", "Pause cleared": "Пауза снята",
   "CRM export": "Выгрузка CRM",
+  "Discount above 10%": "Скидка больше 10%",
   "Address {ip}": "Адрес {ip}",
   // logins
   "Last {n} days": "Последние {n} дней", "Period": "Период", "Sign-ins by person and tool": "Входы по людям и инструментам", "Last sign-in": "Последний вход", "Total": "Всего",
@@ -1036,11 +1037,12 @@ function renderDevices(main) {
    Security notices written by the database, newest first. The text is plain text and goes onto the page as text.
    A notice is marked read when it is opened; "Mark these as read" does the rest. */
 // admin_recovery and signin_pause_cleared are written by hand during a recovery procedure, not by a function in this repository: keep them listed.
-const NOTICE_KINDS = ["signin_pause_address", "signin_pause_outside", "signin_pause_device", "signin_pause_person", "new_device", "device_forgotten", "admin_recovery", "signin_pause_cleared", "crm_export"];
+const NOTICE_KINDS = ["signin_pause_address", "signin_pause_outside", "signin_pause_device", "signin_pause_person", "new_device", "device_forgotten", "admin_recovery", "signin_pause_cleared", "crm_export", "discount"];
 const NOTICE_LABEL = {
   signin_pause_address: "Sign-in paused (one address)", signin_pause_outside: "Sign-in paused (unknown senders)", signin_pause_device: "Sign-in paused (one device)",
   signin_pause_person: "Sign-in paused (one person's new devices)", new_device: "New device", device_forgotten: "Device forgotten", admin_recovery: "Administrator recovery", signin_pause_cleared: "Pause cleared",
   crm_export: "CRM export",                      // a list downloaded from the CRM (crm_export_record, wave 3.4)
+  discount: "Discount above 10%",                // a live till sale with a line above 10% (pos_post_sale, wave 4.2a)
 };
 const NOTICE_PAGE = 100, NOTICE_MAX = 200;       // rows asked for, and the most the database gives
 async function loadNotices(kind, quiet, limit) {
