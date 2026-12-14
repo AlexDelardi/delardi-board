@@ -263,38 +263,34 @@ function cardIdIn(v: unknown): number {
   return v;
 }
 
-// One line of a manager's card: its kind, its names and only the settings that kind has. The database checks the rules
-// (bands rising, dates inside the month, a KPI's name and target) and answers with a sentence.
-const LINE_KINDS = ["sellout", "discount", "kpi"];
-const KPI_COUNTS = ["recaptured", "new", "manual"];
+// One line of a manager's card: its rule, its names, its weight and only the settings that rule has. The database
+// checks the rules (steps rising, weights adding up to 100, dates inside the month, a manual KPI's name and target)
+// and answers with a sentence.
+const LINE_KINDS = ["store_target", "discount", "recaptured", "new_clients", "manual"];
 function managerLineIn(x: unknown): Record<string, unknown> {
   if (x === null || typeof x !== "object" || Array.isArray(x)) throw new HttpErr(400, "A line must be an object.");
   const o = x as Record<string, unknown>;
   const kind = str(o.kind, 20) ?? "";
-  if (!LINE_KINDS.includes(kind)) throw new HttpErr(400, "Choose what kind of line it is.");
+  if (!LINE_KINDS.includes(kind)) throw new HttpErr(400, "Choose a rule for each line.");
   const c = obj(o.config, "config");
   let config: Record<string, unknown>;
-  if (kind === "sellout") {
-    if (!Array.isArray(c.bands) || c.bands.length > 6) throw new HttpErr(400, "bands must be a list of at most 6.");
+  if (kind === "store_target") {
+    if (!Array.isArray(c.steps) || c.steps.length > 3) throw new HttpErr(400, "steps must be a list of at most 3.");
     config = {
-      bands: c.bands.map((b) => {
-        if (b === null || typeof b !== "object" || Array.isArray(b)) throw new HttpErr(400, "A band must be an object.");
+      steps: c.steps.map((b) => {
+        if (b === null || typeof b !== "object" || Array.isArray(b)) throw new HttpErr(400, "A step must be an object.");
         const bo = b as Record<string, unknown>;
-        return { from: numIn(bo.from, "A band's share of the target", 10), pays: countIn(bo.pays, "What a band pays", 1e12) };
+        return { from_pct: numIn(bo.from_pct, "A step's % of the plan", 1000), pays_pct: numIn(bo.pays_pct, "What a step pays", 100) };
       }),
     };
   } else if (kind === "discount") {
-    config = { amount: countIn(c.amount, "The amount", 1e12), max_pct: numIn(c.max_pct, "The highest discount", 100) };
+    config = { max_pct: numIn(c.max_pct, "The highest discount", 100) };
+  } else if (kind === "manual") {
+    config = { target: countIn(c.target, "The target", 1e6), actual_manual: countIn(c.actual_manual, "The result typed", 1e6) };
   } else {
-    const count = str(c.count, 20) ?? "";
-    if (!KPI_COUNTS.includes(count)) throw new HttpErr(400, "Choose how the KPI is counted.");
-    config = {
-      amount: countIn(c.amount, "The amount", 1e12), target: countIn(c.target, "The target", 1e6), count,
-      from: dayIn(c.from, "The first day"), to: dayIn(c.to, "The last day"),
-      actual_manual: count === "manual" ? countIn(c.actual_manual, "The count typed by hand", 1e6) : null,
-    };
+    config = { target: countIn(c.target, "The target", 1e6), from: dayIn(c.from, "The first day"), to: dayIn(c.to, "The last day") };
   }
-  return { kind, label: str(o.label, 80), label_ru: str(o.label_ru, 80), config };
+  return { kind, label: str(o.label, 80), label_ru: str(o.label_ru, 80), weight_pct: numIn(o.weight_pct, "The weight", 100), config };
 }
 
 // "Whose sale it is": the kinds of rule that can be added, and the two lists a rule is removed from.
@@ -362,7 +358,7 @@ async function handle(body: Record<string, unknown>) {
     const p: Record<string, unknown> = {
       month: monthIn(c.month), person_id: uuid(c.person_id, "person"),
       currency: str(c.currency, 8), start_date: dayIn(c.start_date, "The first day counted"), end_date: dayIn(c.end_date, "The last day counted"),
-      note: str(rawNote, 500), paid: countIn(c.paid, "The paid amount", 1e12),
+      note: str(rawNote, 500), bonus: countIn(c.bonus, "The bonus", 1e12), paid: countIn(c.paid, "The paid amount", 1e12),
       lines: c.lines.map(managerLineIn),
     };
     if (c.card_id !== undefined && c.card_id !== null) p.card_id = cardIdIn(c.card_id);
