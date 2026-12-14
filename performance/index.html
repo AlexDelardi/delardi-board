@@ -305,6 +305,29 @@ main { padding: 24px 24px 96px; }
   #br-table th:nth-child(7), #br-table td:nth-child(7), #br-table th:nth-child(8), #br-table td:nth-child(8), #br-table th:nth-child(10), #br-table td:nth-child(10) { display: none; }
   #yr-months th, #yr-months td, #br-table th, #br-table td, #arr-table th, #arr-table td { padding-left: 4px; padding-right: 4px; font-size: 12px; }
 }
+.screen.my { max-width: 560px; }
+.my-as { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 16px; border: 1px solid var(--mist); }
+.my-as.on { border: 2px solid var(--navy); background: var(--card); }
+.my-preview { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--navy); font: 15px/1.5 var(--sans); }
+.screen.my > .title.my-name { margin: 0 0 12px; overflow-wrap: anywhere; }
+.my-bar-top { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
+.my-bar-top select { flex: 1 1 auto; min-width: 0; min-height: var(--tap); }
+.my-bar-top .btn { flex: 0 0 auto; min-height: var(--tap); }
+.my-hero { display: flex; flex-direction: column; gap: 6px; padding: 20px 16px; background: var(--card); }
+.my-big { font: 400 clamp(32px, 10vw, 48px)/1.1 var(--serif); color: var(--navy); white-space: normal; overflow-wrap: anywhere; }
+.my-unit { font: 400 18px/1 var(--sans); color: var(--slate); }
+.my-bar { height: 16px; margin-top: 10px; background: var(--mist); }
+.my-fill { height: 100%; background: var(--navy); }
+.my-done { font: 700 15px/1.4 var(--sans); color: var(--navy); }
+.my-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
+.my-val { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; color: var(--ink); font: 400 17px/1.3 var(--sans); }
+.my-lines { margin-top: 12px; }
+.my-line { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--mist); color: var(--ink); font: 15px/1.5 var(--sans); }
+.my-prog { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--mist); font: 15px/1.4 var(--sans); color: var(--ink); }
+.my-prog-l { min-width: 0; overflow-wrap: anywhere; }
+.my-prog-n { margin-left: 4px; font-weight: 700; color: var(--navy); }
+.my-prog.total { border-bottom: 0; border-top: 2px solid var(--navy); font-weight: 700; color: var(--navy); }
+.my-foot { margin-top: 24px; }
 .plan-key { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .plan-mark { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--ink); }
 .chart-tip { position: absolute; z-index: 60; width: 200px; transform: translateY(-100%); background: var(--navy-deep); color: var(--white); padding: 8px 10px; font: 13px/1.45 var(--sans);
@@ -328,24 +351,67 @@ main { padding: 24px 24px 96px; }
 .fact .num { font: 400 20px/1.3 var(--serif); color: var(--navy); white-space: normal; overflow-wrap: anywhere; }
 .in-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.field input, .field select, .in-sellers input[type=text] { min-height: var(--tap); width: 100%; min-width: 0; }
-.in-sellers input.in-s-count { width: 64px; }
-.in-sellers input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--navy); }
-.in-sellers td { vertical-align: middle; }
-.in-sellers .in-seller { min-width: 140px; }
-.in-sellers .in-s-plan, .in-sellers .in-s-paid { min-width: 130px; }
+.field input, .field select, .in-split input[type=text], .in-split select { min-height: var(--tap); width: 100%; min-width: 0; }
+.in-split td { vertical-align: middle; }
+.in-split .c-person { min-width: 180px; }
+.in-split .c-share { width: 120px; }
+.in-split .c-target { width: 210px; }
+.in-split input.in-p-share, .in-split input.in-p-target { text-align: right; font-variant-numeric: tabular-nums; }
+.in-tickbox { display: inline-flex; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); cursor: pointer; }
+.in-tickbox input { width: 22px; height: 22px; accent-color: var(--navy); cursor: pointer; }
+.tbl.in-cards thead th, .tbl.in-preview thead th, .tbl.in-rules thead th, .tbl.in-rules td { white-space: normal; }
+.in-sum { margin: 12px 0; color: var(--navy); }
+.in-sum.off { color: var(--ink); font-weight: 700; }
+.in-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; }
+.in-sub { margin: 24px 0 8px; color: var(--slate); font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.in-preview, .in-rules { max-width: 640px; }
+.in-preview caption { caption-side: top; text-align: left; padding: 8px 0 6px; color: var(--navy); font-weight: 700; }
+.in-cost { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 900px; }
+.in-caps { margin: 8px 0 12px; padding: 12px 16px; background: var(--card); border-left: 3px solid var(--navy); color: var(--navy); }
+.in-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; align-items: start; }
+#in-save-why { color: var(--ink); }
+.inc-prog input.inc-count { width: 72px; min-height: var(--tap); text-align: right; }
+.inc-pay { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 12px 0 4px; }
+.inc-pay .field { flex: 0 1 220px; }
+.inc-pay .field input { text-align: right; }
+.inc-off td, .inc-off tbody th { color: var(--slate); }
+.inc-note { margin: 8px 0; }
 input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(--alert); }
 .form-err { color: var(--alert); margin: 8px 0; }
 .in-save-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .in-saved-note { color: var(--ink); font-weight: 400; }
 .in-tick { color: var(--navy); font-weight: 700; }
 #tk-form { display: flex; flex-direction: column; gap: 12px; }
+.ws-back { margin: 0 0 12px; }
+.ws-intro { max-width: 720px; margin: 0 0 12px; }
+.ws-list { list-style: none; margin: 0; padding: 0; max-width: 900px; border-top: 1px solid var(--mist); }
+.ws-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
+.ws-text { min-width: 0; overflow-wrap: anywhere; }
+.ws-text p { margin: 0; }
+.ws-what { color: var(--navy); }
+.ws-list .btn { flex: 0 0 auto; }
+.ws-form { max-width: 900px; }
+.ws-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.ws-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 32px 0 0; padding-top: 16px; border-top: 1px solid var(--mist); }
+#mo-rules { margin-top: 12px; padding-top: 0; border-top: 0; }
+@media (max-width: 599px) {
+  .ws-fields { grid-template-columns: minmax(0, 1fr); }
+  .ws-list li { flex-wrap: wrap; }
+  .ws-list .btn, .ws-form .btn, .ws-foot .btn { flex: 1 1 100%; justify-content: center; }
+}
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 900px) {
   .hl-row, .bridges { grid-template-columns: minmax(0, 1fr); }
   .facts, .in-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hl-big { font-size: 26px; }
-  .tbl.kpi th.r, .tbl.trend th.r, .tbl.inc th.r, .in-sellers th { white-space: normal; }
+  .tbl.kpi th.r, .tbl.trend th.r, .tbl.inc th.r { white-space: normal; }
+  .in-two { grid-template-columns: minmax(0, 1fr); }
+  #in-programmes, #in-programmes tbody, #in-programmes tr { display: block; }
+  #in-programmes thead { display: none; }
+  #in-programmes tr { height: auto; padding: 10px 0; border-bottom: 1px solid var(--mist); }
+  #in-programmes tbody th { display: block; border: 0; padding: 4px 6px; font-weight: 700; text-align: left; }
+  #in-programmes td { display: flex; justify-content: space-between; gap: 16px; border: 0; padding: 4px 6px; text-align: right; }
+  #in-programmes td::before { content: attr(data-label); color: var(--slate); font-weight: 400; text-align: left; flex: 0 0 auto; }
   .tbl.kpi th, .tbl.kpi td, .tbl.trend th, .tbl.trend td, .tbl.inc th, .tbl.inc td, .tbl.tickets th, .tbl.tickets td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
   .tbl.tickets th, .tbl.tickets td { padding-left: 4px; padding-right: 4px; }
   .tbl.tickets .btn { padding: 0 8px; }
@@ -362,23 +428,98 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
   #inc-sellers td:empty { display: none; }
 }
 @media (max-width: 1100px) {
-  .in-sellers, .in-sellers tbody { display: block; }
-  .in-sellers thead { display: none; }
-  .in-sellers tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; height: auto; padding: 12px 0; border-bottom: 1px solid var(--mist); align-items: end; }
-  .in-sellers tbody tr:hover { background: none; }
-  .in-sellers td { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; min-width: 0; }
-  .in-sellers td::before { content: attr(data-label); font-size: 12px; color: var(--slate); }
-  .in-sellers td.c-seller, .in-sellers td.c-money { grid-column: span 2; }
-  .in-sellers td.c-remove { grid-column: 4; align-items: flex-end; }
-  .in-sellers td.c-remove::before { content: none; }
-  .in-sellers input.in-s-count, .in-sellers .in-seller, .in-sellers .in-s-plan, .in-sellers .in-s-paid { width: 100%; min-width: 0; }
+  .in-split, .in-split tbody { display: block; }
+  .in-split thead { display: none; }
+  .in-split tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; height: auto; padding: 12px 0; border-bottom: 1px solid var(--mist); align-items: end; }
+  .in-split tbody tr:hover { background: none; }
+  .in-split td, .in-split tbody th { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; min-width: 0; width: auto; text-align: left; }
+  .in-split td::before { content: attr(data-label); font-size: 12px; color: var(--slate); }
+  .in-split .c-person, .in-split .c-share, .in-split .c-target { width: auto; min-width: 0; }
+  .in-split td.c-person, .in-split tbody th { grid-column: span 2; }
+  .in-split tbody th { align-self: center; font-weight: 700; }
+  .in-split td.c-remove { grid-column: 4; align-items: flex-end; }
+  .in-split td.c-remove::before { content: none; }
   .tbl.inc th, .tbl.inc td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
   .tbl.inc th.r { white-space: normal; }
+  #inc-sellers th, #inc-sellers td { padding-left: 4px; padding-right: 4px; }
+  .tbl.inc-prog th, .tbl.inc-prog td { padding-left: 6px; padding-right: 6px; }
+  .tbl.inc-prog thead th { white-space: normal; }
+}
+.screen.mgr { max-width: 960px; }
+.mgr-card { margin: 0 0 32px; padding-bottom: 8px; border-bottom: 1px solid var(--mist); }
+.mgr-card .sec-title { margin-top: 24px; overflow-wrap: anywhere; }
+.tbl.mgr-lines th, .tbl.mgr-lines td { vertical-align: top; white-space: normal; }
+.tbl.mgr-lines tbody th { min-width: 180px; }
+.mgr-name { display: block; font-weight: 700; color: var(--navy); overflow-wrap: anywhere; }
+.mgr-sub { display: block; }
+.mgr-cell { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.mgr-bandline { display: block; }
+.mgr-sum { max-width: 420px; margin: 12px 0 12px auto; }
+.mgr-sumrow { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--mist); color: var(--ink); }
+.mgr-sumrow .lbl { margin: 0; }
+.mgr-sumrow.mgr-total { border-top: 2px solid var(--navy); border-bottom: 0; font-weight: 700; color: var(--navy); }
+.mgr-sumrow.mgr-total .num { font: 400 22px/1.2 var(--serif); }
+.mgr-counted { margin: 0; padding: 8px 0; color: var(--slate); font: 13px/1.45 var(--sans); text-align: right; }
+.mgr-counted.part { color: var(--navy); font-weight: 700; }
+.mgr-note { margin: 8px 0; overflow-wrap: anywhere; }
+.mgr-none { margin: 8px 0 12px; }
+.mgr-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 8px 0 24px; }
+.mgr-add .field { flex: 0 1 320px; }
+.mgr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; align-items: start; margin: 0 0 12px; }
+.mgr-grid .mgr-wide { grid-column: 1 / -1; }
+.mgr-hint { display: block; }
+.mgr-num { text-align: right; font-variant-numeric: tabular-nums; }
+.mgr-line { margin: 0 0 16px; padding: 4px 16px 16px; border: 1px solid var(--mist); min-width: 0; }
+.mgr-line legend { margin: 0; padding: 0 8px; }
+.mgr-how { margin: 0 0 8px; }
+.mgr-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px 16px; align-items: end; margin: 0 0 12px; max-width: 640px; }
+.mgr-line-remove { display: flex; margin-top: 12px; }
+.tbl.mgr-lines td.num { white-space: nowrap; }
+.mgr-stores { margin: 0 0 12px; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.mgr-stores legend { padding: 0; }
+.mgr-tick { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); cursor: pointer; }
+.mgr-tick input { width: 22px; height: 22px; min-height: 0; padding: 0; accent-color: var(--navy); }
+.mgr-save-row { margin-top: 16px; }
+.mgr-lines .tag { white-space: normal; line-height: 1.3; padding: 4px 8px; text-align: left; }
+@media (max-width: 900px) {
+  .mgr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tbl.mgr-lines th, .tbl.mgr-lines td { padding-left: 6px; padding-right: 6px; }
+  .tbl.mgr-lines tbody th { min-width: 120px; }
+}
+@media (max-width: 700px) {
+  .tbl.mgr-lines, .tbl.mgr-lines tbody, .tbl.mgr-lines tr { display: block; }
+  .tbl.mgr-lines thead { display: none; }
+  .tbl.mgr-lines tbody tr { height: auto; padding: 10px 0; border-bottom: 1px solid var(--mist); }
+  .tbl.mgr-lines tbody th { display: block; border: 0; padding: 4px 6px; min-width: 0; }
+  .tbl.mgr-lines td { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; border: 0; padding: 4px 6px; text-align: right; }
+  .tbl.mgr-lines td::before { content: attr(data-label); color: var(--slate); font-weight: 400; text-align: left; flex: 0 0 auto; }
+  .tbl.mgr-lines td .num, .mgr-bandline { white-space: normal; }
+  .mgr-sum { max-width: none; margin-left: 0; }
+  .mgr-counted { text-align: left; }
+  .mgr-grid { grid-template-columns: minmax(0, 1fr); }
+  .mgr-band { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .mgr-band .btn { grid-column: 1 / -1; }
+  .mgr-line { padding: 4px 12px 12px; }
+  .mgr-add .field, .mgr-add .btn, .mgr-save-row .btn { flex: 1 1 100%; }
+}
+@media (max-width: 700px) {
+  .tbl.inc-prog, .tbl.inc-prog tbody, .tbl.inc-prog tfoot, .tbl.inc-prog tr { display: block; }
+  .tbl.inc-prog thead { display: none; }
+  .tbl.inc-prog tbody tr, .tbl.inc-prog tfoot tr { height: auto; padding: 10px 0; border-bottom: 1px solid var(--mist); }
+  .tbl.inc-prog tbody th { display: block; border: 0; padding: 4px 6px; font-weight: 700; text-align: left; }
+  .tbl.inc-prog td { display: flex; justify-content: space-between; align-items: center; gap: 16px; border: 0; padding: 4px 6px; text-align: right; }
+  .tbl.inc-prog td::before { content: attr(data-label); color: var(--slate); font-weight: 400; text-align: left; }
+  .tbl.inc-prog tfoot tr { display: flex; justify-content: space-between; gap: 16px; border-top: 2px solid var(--navy); border-bottom: 0; }
+  .tbl.inc-prog tfoot th, .tbl.inc-prog tfoot td { border: 0; padding: 4px 6px; }
+  .tbl.inc-prog tfoot td::before { content: none; }
+  .tbl.inc-prog td:empty { display: none; }
+  .inc-pay .btn { flex: 1 1 100%; }
 }
 
 .modal-wrap { padding: 24px; }
 .modal-scrim { position: fixed; }
 .modal { padding: 0; width: 640px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
+.modal:focus { outline: none; }
 .modal-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 24px; border-bottom: 1px solid var(--mist); }
 .modal-head h3 { flex: 1; min-width: 0; margin: 0; font: normal 21px/1.3 var(--serif); color: var(--navy-deep); }
 .modal-head .close { font-size: 22px; line-height: 1; }
@@ -417,9 +558,17 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
   .title { font-size: 24px; }
   .facts, .in-grid { grid-template-columns: minmax(0, 1fr); }
   .tbl.tickets .btn { min-height: var(--tap); }
+  .in-split tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .in-split td.c-remove { grid-column: span 2; }
+  .in-preview th, .in-preview td, .in-rules th, .in-rules td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
+  .tbl.in-preview thead th, .tbl.in-rules thead th { font-size: 11px; letter-spacing: .04em; }
+  .inc-pay .field { flex: 1 1 100%; }
   .table-wrap { max-width: 100%; }
   .table-wrap .tbl th:first-child, .table-wrap .tbl td:first-child { position: sticky; left: 0; z-index: 1; background: var(--white); min-width: 104px; max-width: 132px; white-space: normal; overflow-wrap: break-word; }
   .table-wrap .tbl thead th:first-child { background: var(--card); }
+  .table-wrap .tbl.in-cards th:first-child, .table-wrap .tbl.in-cards td:first-child, .table-wrap .tbl.in-preview th:first-child, .table-wrap .tbl.in-rules td:first-child,
+  .table-wrap .tbl.in-rules th:first-child, .table-wrap .tbl.inc-prog th:first-child, .table-wrap .tbl.inc-prog td:first-child, .table-wrap .tbl.mgr-lines th:first-child { position: static; min-width: 0; max-width: none; background: none; }
+  .table-wrap .tbl.in-preview thead th:first-child, .table-wrap .tbl.in-rules thead th:first-child { background: var(--card); }
   .chart { padding: 10px 8px 4px; }
   .chart-tip { width: 180px; }
 }
@@ -431,7 +580,7 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>const API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/perf-api";
 function seasonMark(routeName) {
-  if (routeName === "inputs") return null;
+  if (routeName === "inputs" || routeName === "my" || routeName === "managers" || routeName === "rules") return null;
   return seasonMarkEl(routeName === "month" && !window.matchMedia("(max-width: 599px)").matches ? "sprig" : "flake");
 }
 const SESSION_KEY = "perf_session";
@@ -458,13 +607,15 @@ const RU = {
   "Request failed ({n})": "Ошибка запроса ({n})",
   "so'm": "сум",
   "Yes": "Да", "Cancel": "Отмена", "Close": "Закрыть",
-  "Month": "Месяц", "Incentive": "Мотивация", "Inputs": "Вводные",
+  "Month": "Месяц", "Incentive": "Мотивация", "Inputs": "Вводные", "My performance": "Мои результаты",
   "Previous month": "Предыдущий месяц", "Next month": "Следующий месяц", "Previous year": "Предыдущий год", "Next year": "Следующий год",
   "Loading the month…": "Загружаю месяц…",
   "Try again": "Повторить",
 };
 const PL = {
   ticket: { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"] },
+  day: { en: ["day", "days"], ru: ["день", "дня", "дней"] },
+  month: { en: ["month", "months"], ru: ["месяц", "месяца", "месяцев"] },
 };
 function initialCur() {
   try { if (localStorage.getItem(CUR_KEY) === "usd") return "usd"; } catch (e) { }
@@ -509,15 +660,21 @@ function setLang(l) {
 const S = {
   token: null, name: null, expires_at: null,
   canEdit: false,
+  oldService: false,
+  tabs: { view: false, my: false, managers: false },
+  my: null,
+  mgr: null,
   locked: true,
   span: null,
   month: null,
   doc: null, busy: false, err: null,
   form: null,
+  pay: null,
   year: null,
   brandMode: "month",
   inMonth: null,
   yearDoc: null, brandDoc: null, inDoc: null,
+  rulesDoc: null, ruleForm: null,
 };
 
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -623,13 +780,25 @@ function apiLimit() {
 }
 
 const NO_EDIT = "This account cannot edit Performance.";
+const NO_ACCESS = "This account does not have access to Performance.";
+const NO_MY = "This account does not have access to My performance.";
+const NO_MANAGERS = "This account does not have access to the managers' KPIs.";
+function takeRights(p) {
+  const t = p.tabs || { view: true };
+  S.oldService = !p.tabs;
+  S.canEdit = p.can_edit === true;
+  S.tabs = { view: t.view === true, my: t.my === true, managers: t.managers === true };
+  if (!S.tabs.managers) { mgrSeq++; S.mgr = null; }
+}
 async function refreshRights() {
   try {
     const p = await api("ping");
     if (S.locked) return;
-    S.canEdit = p.can_edit === true;
+    takeRights(p);
     renderAll();
-  } catch (e) { }
+  } catch (e) {
+    if (e.status === 403 && !S.locked) lockDown();
+  }
 }
 
 async function api(action, body) {
@@ -650,7 +819,7 @@ async function api(action, body) {
   }
   if (!res.ok) {
     if (res.status === 401) lockDown();
-    if (res.status === 403 && data.error === NO_EDIT) refreshRights();
+    if (res.status === 403 && action !== "ping" && (data.error === NO_EDIT || data.error === NO_MY || data.error === NO_MANAGERS || data.error === NO_ACCESS)) refreshRights();
     const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
     err.status = res.status;
     err.raw = data.error || "";
@@ -700,66 +869,62 @@ function apiLimit() {
   return ms > 0 && ms < 20000 ? ms : 20000;
 }
 
-async function api(action, body) {
-  const payload = Object.assign({ action }, body || {});
-  if (S.token) payload.token = S.token;
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), apiLimit());
-  let res, data = {};
-  try {
-    res = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: ctl.signal });
-    try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; }
-  } catch (e) {
-    const err = new Error(ctl.signal.aborted ? tr("The server did not answer. Try again.") : tr("No connection. Check the Wi-Fi and try again."));
-    err.status = 0;
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
-  if (!res.ok) {
-    if (res.status === 401) lockDown();
-    if (res.status === 403 && data.error === NO_EDIT) refreshRights();
-    const err = new Error(data.error ? tr(data.error) : tr("Request failed ({n})", { n: res.status }));
-    err.status = res.status;
-    err.raw = data.error || "";
-    throw err;
-  }
-  return data;
-}
-
 function modal(id, title, body, foot, cls, ask) {
   const old = document.getElementById(id);
   if (old) old.remove();
-  const close = () => { const h = document.getElementById(id); if (h) h.remove(); };
+  const opener = document.activeElement, openerId = opener && opener.id ? opener.id : "";
+  const close = () => {
+    document.removeEventListener("keydown", onKey, true);
+    const h = document.getElementById(id);
+    if (!h) return;
+    h.remove();
+    if (!kitDlgOpen()) kitDlgRefocus(opener, openerId);
+  };
   const leave = () => { Promise.resolve(ask ? ask() : true).then((ok) => { if (ok) close(); }); };
+  function onKey(e) {
+    if (!host.isConnected) { document.removeEventListener("keydown", onKey, true); return; }
+    if (e.key !== "Escape" || e.defaultPrevented || kitDlgOpen() || (e.target && e.target.tagName === "SELECT")) return;
+    e.preventDefault();
+    leave();
+  }
   const host = el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") },
     el("div", { class: "modal-scrim", onclick: leave }),
-    el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" },
+    el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title", tabindex: "-1" },
       el("div", { class: "modal-head" },
         el("h3", { id: id + "-title", text: title }),
         el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: leave, text: "×" })),
       el("div", { class: "modal-body" }, body),
       foot ? el("div", { class: "modal-foot" }, foot) : null));
   document.body.appendChild(host);
+  document.addEventListener("keydown", onKey, true);
+  host.querySelector(".modal").focus({ preventScroll: true });
   return { host, close, leave };
 }
 
 const ROUTES = {
+  my: (main) => renderMy(main),
   month: (main) => renderMonth(main),
   incentive: (main) => renderIncentive(main),
   inputs: (main) => renderInputs(main),
   year: (main) => renderYear(main),
   brands: (main) => renderBrands(main),
+  managers: (main) => renderManagers(main),
+  rules: (main) => renderRules(main),
 };
+const routeOpen = (name) => (name === "my" ? S.tabs.my : name === "managers" ? S.tabs.managers : S.tabs.view);
 function route() {
   const m = /^#\/([a-z]+)/.exec(location.hash || "");
-  return { name: m && ROUTES[m[1]] ? m[1] : "month" };
+  const name = m && ROUTES[m[1]] && routeOpen(m[1]) ? m[1] : S.tabs.view ? "month" : "my";
+  return { name };
 }
-window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; renderAll(); } });
+window.addEventListener("hashchange", () => { if (!S.locked) { S.form = null; S.pay = null; S.ruleForm = null; if (S.mgr) S.mgr.form = null; if (route().name === "my") myOpen(); if (route().name === "managers") mgrOpen(); renderAll(); } });
 
-const typingDirty = () => !S.locked && (inputsDirty() || (!!tkSheet && tkSheet.dirty()));
+const typingDirty = () => !S.locked && (inputsDirty() || payDirty() || mgrDirty() || rulesDirty() || (!!tkSheet && tkSheet.dirty()));
 function dropTyping() {
   if (inputsDirty()) { S.form = null; renderAll(); }
+  if (payDirty()) { S.pay = null; renderAll(); }
+  if (mgrDirty()) { S.mgr.form = null; renderAll(); }
+  if (rulesDirty()) { S.ruleForm = null; renderAll(); }
   if (tkSheet && tkSheet.dirty()) tkSheet.drop();
 }
 function leaveThen(go) {
@@ -810,7 +975,7 @@ function need(slot, action, params, key) {
 function pending(sec, st, loadingText) {
   if (st.err) {
     sec.append(el("p", { class: "notice", role: "alert", id: "doc-err" }, st.err + " ",
-      el("button", { type: "button", class: "btn", onclick: () => { for (const k of ["yearDoc", "brandDoc", "inDoc"]) if (S[k] === st) S[k] = null; renderAll(); }, text: tr("Try again") })));
+      el("button", { type: "button", class: "btn", onclick: () => { for (const k of ["yearDoc", "brandDoc", "inDoc", "rulesDoc"]) if (S[k] === st) S[k] = null; renderAll(); }, text: tr("Try again") })));
     return true;
   }
   if (!st.doc) { sec.append(el("p", { class: "small", role: "status", id: "doc-loading", text: tr(loadingText) })); return true; }
@@ -864,16 +1029,17 @@ PHONE_MQ.addEventListener("change", () => { if (!S.locked) renderAll(); });
 const chartW = (wide) => (isPhone() ? 340 : wide);
 function renderHeader() {
   const r = route().name, phone = isPhone();
-  const tabs = [["month", "Month"], ["year", "Year"], ["brands", "Brands"], ["incentive", "Incentive"], ["inputs", "Inputs"]]
-    .map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name }));
-  const period = [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
+  const tabs = [["month", "Month"], ["year", "Year"], ["brands", "Brands"], ["incentive", "Incentive"], ["inputs", "Inputs"], ["managers", "Managers"], ["my", "My performance"]]
+    .filter(([name]) => routeOpen(name))
+    .map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name || (name === "inputs" && r === "rules") }));
+  const period = r === "my" || r === "rules" ? [] : r === "managers" ? [mgrMonthPicker()] : [r === "brands" && S.token && S.span ? brandModeSwitch() : null,
     r === "year" || (r === "brands" && S.brandMode === "year") ? yearPicker() : r === "inputs" ? inMonthPicker() : monthPicker()];
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
     tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label })),
     phone ? null : [el("span", { class: "kit-spacer" }), period]);
   const top = el("div", { class: "top" + (phone ? " phone" : "") },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
-      switches: () => [r === "inputs" ? null : curSwitch()].filter(Boolean),
+      switches: () => [r === "inputs" || r === "my" || r === "managers" || r === "rules" ? null : curSwitch()].filter(Boolean),
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     nav);
   const bar = phone && period.some(Boolean) ? el("div", { class: "period-bar", id: "period-bar" }, period) : null;
@@ -891,7 +1057,9 @@ function monthPending(sec) {
 }
 
 async function afterUnlock() {
-  S.span = null;
+  S.span = null; S.my = null;
+  if (!S.tabs.view) { myOpen(); renderAll(); return; }
+  if (route().name === "my") myOpen();
   const sp = await api("span");
   const ym = (d) => String(d || "").slice(0, 7);
   S.span = sp && sp.first ? { first: ym(sp.first), last: ym(sp.last) } : null;
@@ -903,7 +1071,7 @@ async function afterUnlock() {
     S.brandMode = sstore(BRAND_MODE_KEY) === "year" ? "year" : "month";
     S.inMonth = inputsLast();
   }
-  S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
+  S.yearDoc = null; S.brandDoc = null; S.inDoc = null; S.rulesDoc = null; S.ruleForm = null;
   if (S.month) loadMonth(); else renderAll();
 }
 function renderGate() {
@@ -914,10 +1082,10 @@ function lockDown() {
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
-  S.locked = true; S.canEdit = false;
-  monthSeq++;
-  S.doc = null; S.span = null; S.form = null; S.busy = false; S.err = null;
-  S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
+  S.locked = true; S.canEdit = false; S.tabs = { view: false, my: false, managers: false };
+  monthSeq++; mySeq++; S.my = null; mgrSeq++; S.mgr = null;
+  S.doc = null; S.span = null; S.form = null; S.pay = null; S.busy = false; S.err = null;
+  S.yearDoc = null; S.brandDoc = null; S.inDoc = null; S.rulesDoc = null; S.ruleForm = null;
   kitMenuClose();
   document.querySelectorAll(".modal-wrap, .chart-tip").forEach((n) => n.remove());
   $("#app").innerHTML = "";
@@ -2434,7 +2602,7 @@ Object.assign(RU, {
   "No tickets this month.": "В этом месяце чеков нет.",
   "Correct ticket {n}": "Исправить чек {n}",
   "As the rules say": "По правилам",
-  "Seller (leave empty for the ticket's own)": "Продавец (пусто — как в чеке)",
+  "As on the ticket": "Как в чеке", "Earlier sellers": "Прежние продавцы", "Choose the seller from the list.": "Выберите продавца из списка.",
   "Client reference (leave empty for the ticket's own)": "Код клиента (пусто — как в чеке)",
   "Why": "Причина",
   "Save": "Сохранить",
@@ -2518,7 +2686,8 @@ function renderMonth(main) {
       el("thead", {}, el("tr", {}, el("th", { scope: "col" }), el("th", { scope: "col", class: "r", text: tr("Tickets") }), el("th", { scope: "col", class: "r", text: tr("Value") }))),
       el("tbody", {}, d.excluded.map((x) => el("tr", {}, el("th", { scope: "row", text: basisWord(x.basis) }),
         el("td", { class: "r", text: fmtNum(x.tickets) }), el("td", { class: "r", text: fmtAmt(x.net) }))))))
-      : el("p", { class: "small", id: "excluded-none", text: tr("Nothing was left out this month.") }));
+      : el("p", { class: "small", id: "excluded-none", text: tr("Nothing was left out this month.") }),
+    rulesLink("mo-rules"));
 
   sec.append(el("h2", { class: "sec-title", text: tr("Tickets of the month") }),
     d.tickets.length ? el("div", { class: "table-wrap" }, el("table", { class: "tbl tickets", id: "tickets" },
@@ -2602,7 +2771,13 @@ function correctTicket(t) {
   const k = t.mark || {};
   const basis = el("select", { id: "tk-basis" }, el("option", { value: "", text: tr("As the rules say") }),
     Object.keys(BASIS_WORD).map((b) => el("option", { value: b, selected: k.basis === b ? true : null, text: basisWord(b) })));
-  const seller = el("input", { type: "text", id: "tk-seller", maxlength: "80", autocomplete: "off", value: k.seller || "" });
+  const names = [], earlier = [], known = (v) => names.some((x) => x.value === v) || earlier.some((x) => x.value === v);
+  for (const p of (S.doc && S.doc.inputs && S.doc.inputs.people) || []) if (!blank(p.seller) && !known(p.seller)) names.push({ value: p.seller, label: p.label || p.seller });
+  for (const x of (S.doc && S.doc.earlier_sellers) || []) if (!blank(x.seller) && !known(x.seller)) earlier.push({ value: x.seller, label: x.name || x.seller });
+  if (!blank(k.seller) && !known(k.seller)) names.unshift({ value: k.seller, label: k.seller });
+  const opt = (x) => el("option", { value: x.value, selected: k.seller === x.value ? true : null, text: x.label });
+  const seller = el("select", { id: "tk-seller" }, el("option", { value: "", text: tr("As on the ticket") }), names.map(opt),
+    earlier.length ? el("optgroup", { id: "tk-earlier", label: tr("Earlier sellers") }, earlier.map(opt)) : null);
   const client = el("input", { type: "text", id: "tk-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: k.client_id || "" });
   const note = el("input", { type: "text", id: "tk-note", maxlength: "300", autocomplete: "off", value: k.note || "" });
   const err = el("p", { class: "form-err", id: "tk-err", role: "alert", hidden: true });
@@ -2614,7 +2789,7 @@ function correctTicket(t) {
     if (save.disabled) return;
     save.disabled = true; err.hidden = true;
     try {
-      const d = await api("mark_ticket", { month, ticket_id: t.ticket_id, mark: { basis: basis.value || null, seller: seller.value.trim() || null, client_id: client.value.trim() || null, note: note.value.trim() || null } });
+      const d = await api("mark_ticket", { month, ticket_id: t.ticket_id, mark: { basis: basis.value || null, seller: seller.value || null, client_id: client.value.trim() || null, note: note.value.trim() || null } });
       if (S.locked || S.month !== month) return;
       takeDoc(d);
       m.close();
@@ -2625,7 +2800,7 @@ function correctTicket(t) {
       err.textContent = e.message; err.hidden = false;
       if (e.raw === NO_EDIT) save.remove(); else save.disabled = false;
     }
-  } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller (leave empty for the ticket's own)", seller),
+  } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller", seller),
     field("tk-client", "Client reference (leave empty for the ticket's own)", client), field("tk-note", "Why", note), err);
   const start = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
   const was = start();
@@ -2817,7 +2992,77 @@ Object.assign(RU, {
   "Cost of the scheme: {p} of retail sales.": "Стоимость схемы: {p} от розничных продаж.",
   "An estimate from the tickets. Check each programme count before paying.": "Оценка по чекам. Перед выплатой проверьте количество по каждой программе.",
   "All sellers": "Все продавцы",
+  "Not eligible for programmes this month": "В этом месяце не участвует в программах",
+  "Leave a count empty to use the tickets.": "Оставьте количество пустым, чтобы считать по чекам.",
+  "Counted: {p}": "Засчитано: {p}", "Counted for {p}": "Засчитано по программе «{p}»",
+  "{n} (from tickets)": "{n} (по чекам)", "{n} (typed in)": "{n} (введено вручную)",
+  "Save the payout": "Сохранить выплату", "Save the payout for {name}?": "Сохранить выплату для {name}?",
+  "The incentive estimate follows at once.": "Оценка мотивации пересчитается сразу.",
+  "Nothing has changed.": "Ничего не изменилось.",
+  "Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.": "Нет в распределении плана за этот месяц, поэтому количество и выплату ввести нельзя. Сначала добавьте сотрудника на экране «Вводные».",
+  "That person is not in this month's target split. Add them on the Inputs screen first.": "Этого сотрудника нет в распределении плана за этот месяц. Сначала добавьте его на экране «Вводные».",
+  "A count is a whole number up to 9999.": "Количество — целое число до 9999.",
 });
+
+function payOf(s) {
+  const counts = {};
+  s.programmes.forEach((p) => { counts[p.key] = p.overridden ? String(p.count) : ""; });
+  return { counts, paid: num(s.paid) === null ? "" : String(Math.round(num(s.paid))), busy: false, err: null };
+}
+function payRow(s) {
+  if (!S.pay || S.pay.month !== S.month) S.pay = { month: S.month, rows: {} };
+  if (!S.pay.rows[s.seller]) S.pay.rows[s.seller] = payOf(s);
+  return S.pay.rows[s.seller];
+}
+const payKey = (r) => JSON.stringify([Object.keys(r.counts).sort().map((k) => [k, String(r.counts[k]).trim()]), String(r.paid).replace(/\s/g, "")]);
+function payDirty() {
+  if (!S.pay || !S.canEdit || !S.doc || !S.doc.incentive || S.pay.month !== S.month || route().name !== "incentive") return false;
+  return S.doc.incentive.sellers.some((s) => S.pay.rows[s.seller] && payKey(S.pay.rows[s.seller]) !== payKey(payOf(s)));
+}
+async function savePayout(seller) {
+  const s = S.doc && S.doc.incentive ? S.doc.incentive.sellers.find((x) => x.seller === seller) : null, r = s && S.pay ? S.pay.rows[seller] : null;
+  if (!s || !r || r.busy || S.locked || !S.canEdit) return;
+  const ru = LANG === "ru";
+  const fail = (msg, sels) => { r.err = msg; renderAll();
+    const again = document.querySelector('.inc-person[data-seller="' + CSS.escape(seller) + '"]');
+    sels.forEach((q, k) => { const n = again && again.querySelector(q); markInvalid(n, true); if (n && !k) n.focus(); }); };
+  const bad = [];
+  const counts = {}, changes = [];
+  for (const p of s.programmes) {
+    const raw = String(r.counts[p.key]).trim();
+    const ok = raw === "" || /^\d{1,4}$/.test(raw);
+    if (!ok) { bad.push('.inc-count[data-key="' + p.key + '"]'); continue; }
+    if (raw !== "") counts[p.key] = Number(raw);
+    const was = p.overridden ? Number(p.count) : null, now = raw === "" ? null : Number(raw);
+    if (was !== now) changes.push({ label: tr("Counted: {p}", { p: (ru && p.label_ru) || p.label || p.key }),
+      was: was === null ? tr("{n} (from tickets)", { n: fmtNum(p.auto) }) : tr("{n} (typed in)", { n: fmtNum(was) }),
+      becomes: now === null ? tr("{n} (from tickets)", { n: fmtNum(p.auto) }) : tr("{n} (typed in)", { n: fmtNum(now) }) });
+  }
+  const paid = readAmount(r.paid);
+  if (bad.length) { fail(tr("A count is a whole number up to 9999."), bad.concat(paid.invalid ? [".inc-paid"] : [])); return; }
+  if (paid.invalid) { fail(tr("Check the figures marked."), [".inc-paid"]); return; }
+  const soms = (v) => (v === null ? "—" : fmtUZS(v) + " " + tr("so'm"));
+  if (num(s.paid) !== paid.value) changes.push({ label: tr("Paid"), was: soms(num(s.paid)), becomes: soms(paid.value) });
+  if (!changes.length) { r.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
+  const month = S.month;
+  const yes = await kitConfirm({ title: tr("Save the payout for {name}?", { name: seller }), body: tr("The incentive estimate follows at once."), changes, ok: tr("Save"), lang: LANG });
+  if (!yes || S.locked || !S.canEdit || S.month !== month || !S.pay || S.pay.rows[seller] !== r || r.busy) return;
+  r.busy = true; r.err = null;
+  renderAll();
+  try {
+    const d = await api("save_payout", { month, seller, programme_counts: counts, paid_uzs: paid.value });
+    if (S.locked || S.month !== month) return;
+    if (S.pay && S.pay.month === month) delete S.pay.rows[seller];
+    takeDoc(d);
+    if (S.inDoc && S.inDoc.key === month) S.inDoc = null;
+    renderAll();
+    toast(tr("Saved."));
+  } catch (e) {
+    if (S.locked || !S.pay || S.pay.rows[seller] !== r) return;
+    r.busy = false; r.err = e.message;
+    renderAll();
+  }
+}
 
 function renderIncentive(main) {
   const sec = el("section", { class: "screen", id: "screen-incentive" }, el("h1", { class: "title", text: tr("Incentive estimate") + (S.month ? " · " + monthName(S.month) : "") }));
@@ -2853,33 +3098,53 @@ function renderIncentive(main) {
   const heads = [...sec.querySelectorAll("#inc-sellers thead th")].map((h) => h.textContent);
   sec.querySelectorAll("#inc-sellers tbody tr, #inc-sellers tfoot tr").forEach((r) => [...r.children].forEach((c, k) => { if (k) c.setAttribute("data-label", heads[k]); }));
 
+  if (S.canEdit && inc.sellers.some((s) => s.in_split !== false && s.eligible !== false && s.programmes.length)) sec.append(el("p", { class: "small", id: "inc-how", text: tr("Leave a count empty to use the tickets.") }));
   for (const s of inc.sellers) {
-    if (!s.programmes.length) continue;
-    sec.append(el("h2", { class: "sec-title", text: s.seller + " · " + tr("Programmes") }),
-      el("div", { class: "table-wrap" }, el("table", { class: "tbl inc-prog", "data-seller": s.seller },
+    const inSplit = s.in_split !== false, eligible = s.eligible !== false, edit = S.canEdit && inSplit, r = edit ? payRow(s) : null;
+    if (!s.programmes.length && !edit) continue;
+    const box = el("div", { class: "inc-person", "data-seller": s.seller }, el("h2", { class: "sec-title", text: s.seller + " · " + tr("Programmes") }));
+    if (!eligible) box.append(el("p", { class: "notice inc-note inc-not-eligible", text: tr("Not eligible for programmes this month") }));
+    if (s.programmes.length) box.append(
+      el("div", { class: "table-wrap" }, el("table", { class: "tbl inc-prog" + (eligible ? "" : " inc-off"), "data-seller": s.seller },
         el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Programme") }),
           ["From tickets", "Counted", "Cap", "Pays", "Amount"].map((h) => el("th", { scope: "col", class: "r", text: tr(h) })))),
-        el("tbody", {}, s.programmes.map((p) => el("tr", { "data-key": p.key },
-          el("th", { scope: "row", text: (ru && p.label_ru) || p.label || p.key }), el("td", { class: "r", text: fmtNum(p.auto) }),
-          el("td", { class: "r" }, fmtNum(p.count), p.overridden ? el("span", { class: "small", text: " (" + tr("typed in") + ")" }) : null),
-          el("td", { class: "r", text: fmtNum(p.max) }), el("td", { class: "r", text: fmtAmt(p.pays) }), el("td", { class: "r", text: fmtAmt(p.amount) })))),
+        el("tbody", {}, s.programmes.map((p) => { const name = (ru && p.label_ru) || p.label || p.key;
+          return el("tr", { "data-key": p.key },
+            el("th", { scope: "row", text: name }), el("td", { class: "r", "data-label": tr("From tickets"), text: fmtNum(p.auto) }),
+            edit && (eligible || p.overridden)
+              ? el("td", { class: "r", "data-label": tr("Counted") }, el("input", { type: "text", inputmode: "numeric", class: "inc-count", "data-key": p.key, maxlength: "4", autocomplete: "off",
+                "aria-label": tr("Counted for {p}", { p: name }), placeholder: fmtNum(p.auto), value: r.counts[p.key], disabled: r.busy ? true : null, oninput: (e) => { r.counts[p.key] = e.target.value; markInvalid(e.target, false); } }))
+              : el("td", { class: "r", "data-label": tr("Counted") }, el("span", {}, fmtNum(p.count), p.overridden ? el("span", { class: "small", text: " (" + tr("typed in") + ")" }) : null)),
+            el("td", { class: "r", "data-label": tr("Cap"), text: fmtNum(p.max) }), el("td", { class: "r", "data-label": tr("Pays"), text: fmtAmt(p.pays) }), el("td", { class: "r", "data-label": tr("Amount"), text: fmtAmt(p.amount) })); })),
         el("tfoot", {}, el("tr", {}, el("th", { scope: "row", text: tr("Total") }), el("td", {}), el("td", {}), el("td", {}), el("td", {}),
           el("td", { class: "r", text: fmtAmt(s.programmes_total) + (num(s.programmes_before_cap) > num(s.programmes_total) ? " (" + fmtAmt(s.programmes_before_cap) + ")" : "") }))))));
+    if (edit) {
+      const id = "inc-paid-" + inc.sellers.indexOf(s);
+      box.append(el("form", { class: "inc-pay", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePayout(s.seller); } },
+        el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr("Paid, so'm") }),
+          el("input", { type: "text", inputmode: "numeric", id, class: "inc-paid", autocomplete: "off", value: r.paid, disabled: r.busy ? true : null, oninput: (e) => { r.paid = e.target.value; markInvalid(e.target, false); } })),
+        el("button", { type: "submit", class: "btn primary inc-save", disabled: r.busy ? true : null, "aria-label": tr("Save the payout") + ": " + s.seller, text: r.busy ? tr("Saving…") : tr("Save the payout") })),
+        el("p", { class: "form-err inc-err", role: "alert", hidden: r.err ? null : true, text: r.err || "" }));
+    } else if (S.canEdit && !inSplit) {
+      box.append(el("p", { class: "small inc-outside", text: tr("Not in this month's target split, so counts and Paid cannot be typed. Add them on Inputs first.") }));
+    }
+    sec.append(box);
   }
 }
 
 Object.assign(RU, {
   "Inputs for {m}": "Вводные за {m}", "Inputs are always typed in so'm.": "Вводные всегда вводятся в сумах.",
-  "Plan, so'm": "План, сум", "Planned tickets": "Плановое число чеков", "of which large tickets": "из них крупных", "Planned value of large tickets, so'm": "Плановая сумма крупных чеков, сум",
+  "Plan, so'm": "План, сум", "Store target, so'm": "План магазина, сум", "Planned tickets": "Плановое число чеков", "of which large tickets": "из них крупных", "Planned value of large tickets, so'm": "Плановая сумма крупных чеков, сум",
   "Visits to the boutique": "Визиты в бутик", "USD rate for the month": "Курс USD на месяц", "Note": "Примечание",
   "empty = 12 000": "пусто = 12 000",
   "Planned tickets are needed for the bridge from plan.": "Плановое число чеков нужно для разбора отклонения от плана.",
-  "Sellers": "Продавцы",
   "Seller": "Продавец", "Commission applies": "Комиссия начисляется", "Paid, so'm": "Выплачено, сум",
-  "Add a seller": "Добавить продавца", "Remove": "Убрать",
-  "Programme counts typed here replace the count from tickets. Leave empty to use the tickets.": "Количество, введённое здесь, заменяет подсчёт по чекам. Оставьте пустым, чтобы считать по чекам.",
+  "Remove": "Убрать",
   "Saved.": "Сохранено.",
   "Check the figures marked.": "Проверьте отмеченные значения.",
+  "{name} removed from the split.": "{name}: убрано из распределения.", "Row removed from the split.": "Строка убрана из распределения.",
+  "The split has changed since. Add the person again.": "Распределение с тех пор изменилось. Добавьте сотрудника заново.",
+  "The tool is being updated. Nothing was saved. Try again in a few minutes.": "Инструмент обновляется. Ничего не сохранено. Повторите через несколько минут.",
   "Last saved by {who}, {when}.": "Последнее сохранение: {who}, {when}.",
   "Nothing typed in for this month yet.": "За этот месяц пока ничего не введено.",
   "Saving…": "Сохраняю…", "No": "Нет",
@@ -2888,34 +3153,259 @@ Object.assign(RU, {
   "Planned large tickets cannot be more than planned tickets.": "Крупных чеков в плане не может быть больше, чем чеков всего.",
   "The planned value of large tickets cannot be more than the plan.": "Плановая сумма крупных чеков не может превышать план.",
   "Appointments cannot be more than visits.": "Визитов по записи не может быть больше, чем визитов всего.",
+  "Target split": "Распределение плана",
+  "The store target is shared out between people. Type a share or a personal target: the other one follows.": "План магазина делится между сотрудниками. Введите долю или личный план: второе значение посчитается само.",
+  "Person": "Сотрудник", "Share, %": "Доля, %", "Share": "Доля", "Personal target, so'm": "Личный план, сум", "Eligible for programmes": "Участвует в программах",
+  "Choose…": "Выберите…",
+  "Add a person": "Добавить сотрудника", "Copy last month": "Скопировать прошлый месяц", "Change the split": "Изменить распределение",
+  "Nobody has a target this month yet.": "В этом месяце план пока никому не назначен.",
+  "Shares add up to {p}.": "Доли в сумме дают {p}.",
+  "Shares add up to {p}. {q} of the store target is not given to anyone.": "Доли в сумме дают {p}. {q} плана магазина никому не назначено.",
+  "Shares add up to {p}. That is {q} more than the store target.": "Доли в сумме дают {p}. Это на {q} больше плана магазина.",
+  "Save is off until the shares add up to exactly 100%.": "Сохранить нельзя, пока доли не дадут ровно 100%.",
+  "Shares must add up to 100%.": "Доли должны давать в сумме 100%.",
+  "Choose a person in every row.": "Выберите сотрудника в каждой строке.",
+  "Set the store target before splitting it between people.": "Сначала введите план магазина, затем делите его между сотрудниками.",
+  "The store target cannot be cleared while it is split between people.": "Нельзя убрать план магазина, пока он распределён между сотрудниками.",
+  "The store target is too small to split this way.": "План магазина слишком мал для такого распределения.",
+  "Choose each person from the list.": "Выберите каждого сотрудника из списка.",
+  "A share is a number above 0 and up to 100, with at most two decimals.": "Доля — число больше 0 и не больше 100, не более двух знаков после запятой.",
+  "A person can be in the split only once.": "Сотрудник может быть в распределении только один раз.",
+  "That person is not on the list of salespeople.": "Этого сотрудника нет в списке продавцов.",
+  "A person with programme counts or a paid amount saved for this month cannot leave the split. Clear them on the Incentive screen first.":
+    "Сотрудника с введённым количеством по программам или выплатой за этот месяц нельзя убрать из распределения. Сначала очистите их на экране «Мотивация».",
+  "Everyone on the list is already in the split.": "Все сотрудники из списка уже в распределении.",
+  "Nobody can be given a target yet. A person needs a sales-rep name in Access that matches an active sales rep. Ask the administrator.":
+    "Назначить план пока некому. Сотруднику нужно имя продавца в «Доступе», совпадающее с действующим продавцом. Обратитесь к администратору.",
+  "Left out, not on the list of salespeople: {names}.": "Не перенесены, нет в списке продавцов: {names}.",
+  "This month was saved with typed targets. The shares shown are worked out from them.": "Этот месяц сохранён с планами, введёнными вручную. Показанные доли посчитаны по ним.",
+  "worked out from the typed target": "посчитано по введённому плану",
+  "The personal target follows the share, to two decimals. The last person takes the rounding, so the targets add up to the store target.":
+    "Личный план считается по доле с точностью до двух знаков. Округление достаётся последнему сотруднику, чтобы планы в сумме давали план магазина.",
+  "What this split means": "Что означает это распределение",
+  "Of target": "От плана", "Sales needed, so'm": "Нужные продажи, сум", "Commission, so'm": "Комиссия, сум",
+  "Cost of the scheme at plan": "Стоимость схемы при выполнении плана",
+  "Commission at plan": "Комиссия при 100% плана", "Programmes, at most": "Программы, не более", "Total, at most": "Итого, не более",
+  "{n} eligible × {v}": "{n} участв. × {v}", "{p} of the store target": "{p} от плана магазина",
+  "Before the store guardrail. Programmes are shown at their ceiling: what they pay depends on the tickets.": "Без учёта коэффициента магазина. Программы показаны по максимуму: фактическая выплата зависит от чеков.",
+  "Commission does not apply to anyone in this split.": "В этом распределении комиссия никому не начисляется.",
+  "Motivation programmes": "Программы мотивации",
+  "Every cap is per person. If two people each sell two watches, both are paid for two.": "Каждый лимит считается на одного человека. Если двое продали по двое часов, каждому платят за двое.",
+  "Pays, so'm": "Выплата, сум", "Cap per month": "Лимит в месяц", "Condition": "Условие",
+  "Most one person can earn on programmes in a month: {v}.": "Максимум по программам на одного человека в месяц: {v}.",
+  "Any watch": "Любые часы", "Any piece of jewellery": "Любое украшение", "Any piece in the category {c}": "Любое изделие категории {c}", ", except {b}": ", кроме {b}",
+  "Each piece of {b}": "Каждое изделие {b}", "Two or more items on one receipt": "Два и более изделия в одном чеке",
+  "First purchase of a new client": "Первая покупка нового клиента",
+  "A client with no purchase for more than 250 days who buys again": "Клиент без покупок более 250 дней, который покупает снова",
+  "Commission bands": "Ставки комиссии", "Personal target reached": "Выполнение личного плана", "Commission on own sales": "Комиссия с собственных продаж",
+  "from {p}": "от {p}", "below {p}": "ниже {p}",
+  "Store guardrail": "Коэффициент магазина", "Store target reached": "Выполнение плана магазина", "Commission is multiplied by": "Комиссия умножается на",
+  "The guardrail changes commission only, never the programmes.": "Коэффициент магазина меняет только комиссию, программы не затрагивает.",
+  "This scheme has no programmes.": "В этой схеме нет программ.",
+  "Save the targets for {m}?": "Сохранить планы за {m}?",
+  "The personal targets and the incentive estimate follow at once.": "Личные планы и оценка мотивации пересчитаются сразу.",
+  "Store target": "План магазина", "removed from the split": "убран из распределения", "yes": "да", "no": "нет",
+  "Commission applies: {name}": "Комиссия начисляется: {name}", "Eligible for programmes: {name}": "Участвует в программах: {name}",
+  "Target split: {name}": "Распределение: {name}",
 });
+
+function readShare(raw) {
+  const t = String(raw === null || raw === undefined ? "" : raw).trim().replace(/\s/g, "").replace(/%$/, "").replace(",", ".");
+  if (!t) return { value: null, invalid: false };
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(t)) return { value: null, invalid: true };
+  const v = Math.round(Number(t) * 100);
+  return v > 0 && v <= 10000 ? { value: v, invalid: false } : { value: null, invalid: true };
+}
+const shareText = (v100) => (v100 === null || v100 === undefined ? "" : String(v100 / 100).replace(".", LANG === "ru" ? "," : "."));
+const sharePct = (v100) => shareText(v100) + "%";
+const shareTarget = (store, v100) => Number((BigInt(Math.round(store)) * BigInt(v100) + 5000n) / 10000n);
+const equalShares = (n) => Array.from({ length: n }, (_, k) => (k < n - 1 ? Math.floor(10000 / n) : 10000 - Math.floor(10000 / n) * (n - 1)));
+
+function splitCalc(f) {
+  const store = readAmount(f.v.plan_uzs).value;
+  const rows = f.split.rows.map((r) => { const s = readShare(r.share); return { r, s100: s.value, bad: s.invalid, target: null }; });
+  const sum = rows.reduce((a, x) => a + (x.s100 || 0), 0);
+  if (store !== null && store > 0) {
+    const whole = rows.length > 0 && sum === 10000 && rows.every((x) => x.s100 !== null);
+    let left = store;
+    rows.forEach((x, k) => { if (x.s100 === null) return; x.target = whole && k === rows.length - 1 ? left : shareTarget(store, x.s100); left -= x.target; });
+  }
+  return { store, rows, sum };
+}
+const splitBlock = (f, c) => (f.split.edit && c.rows.length && c.sum !== 10000 ? "Save is off until the shares add up to exactly 100%." : null);
+
+const inPeople = () => (S.inDoc && S.inDoc.doc && S.inDoc.doc.inputs.people) || [];
+function personName(row) {
+  const p = inPeople().find((x) => x.person_id === row.person_id);
+  return p ? p.label : (row.name || "");
+}
 
 function inputsForm() {
   const d = S.inDoc.doc, i = d.inputs, txt = (v) => (num(v) === null ? "" : String(Math.round(num(v))));
-  const progs = d.incentive ? d.incentive.scheme.rules.programmes || [] : [];
-  const names = new Set(i.sellers.map((s) => s.seller));
-  if (d.incentive) d.incentive.sellers.forEach((s) => names.add(s.seller));
-  d.tickets.forEach((t) => { if (t.basis === "retail" && !blank(t.seller)) names.add(t.seller); });
+  const legacy = i.sellers.length > 0 && i.sellers.some((s) => s.share_derived);
+  const rowOf = (s) => ({ person_id: s.person_id || "", name: s.name || s.seller, share: shareText(num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100)),
+    target: num(s.plan_uzs) === null ? "" : fmtUZS(num(s.plan_uzs)), commission: s.commission !== false, eligible: s.eligible !== false });
   return {
     month: S.inMonth, busy: false, err: null,
     v: { plan_uzs: txt(i.plan_uzs), plan_tickets: txt(i.plan_tickets), plan_large_tickets: txt(i.plan_large_tickets), plan_large_uzs: txt(i.plan_large_uzs),
       visits: txt(i.visits), visits_appointment: txt(i.visits_appointment), fx: num(i.fx) === null ? "" : String(num(i.fx)), note: i.note || "" },
-    sellers: [...names].sort().map((n) => {
-      const s = i.sellers.find((x) => x.seller === n) || {};
-      const counts = {};
-      progs.forEach((p) => { const c = (s.programme_counts || {})[p.key]; counts[p.key] = c === undefined || c === null ? "" : String(c); });
-      return { seller: n, plan_uzs: txt(s.plan_uzs), commission: s.commission !== false, paid_uzs: txt(s.paid_uzs), counts };
-    }),
+    split: { legacy, edit: !legacy, rows: legacy ? [] : i.sellers.map(rowOf), hand: i.sellers.length > 0, skipped: [] },
   };
 }
 
 function inputsKey(f) {
-  const empty = (s) => !s.seller.trim() && blank(s.plan_uzs) && blank(s.paid_uzs) && s.commission && Object.values(s.counts).every(blank);
-  return JSON.stringify([f.v, f.sellers.filter((s) => !empty(s))]);
+  const rows = f.split.edit ? f.split.rows.filter((r) => r.person_id || !blank(r.share)).map((r) => { const s = readShare(r.share); return [r.person_id, s.invalid ? "?" + r.share : s.value, r.commission, r.eligible]; }) : null;
+  return JSON.stringify([f.v, rows]);
 }
 function inputsDirty() {
   const f = S.form;
   return !!f && S.canEdit && route().name === "inputs" && f.month === S.inMonth && inputsKey(f) !== f.orig;
+}
+
+function sumLine(c) {
+  const p = sharePct(c.sum), d = Math.abs(10000 - c.sum);
+  const text = !c.rows.length ? tr("Nobody has a target this month yet.")
+    : c.sum === 10000 ? tr("Shares add up to {p}.", { p })
+      : c.sum < 10000 ? tr("Shares add up to {p}. {q} of the store target is not given to anyone.", { p, q: sharePct(d) })
+        : tr("Shares add up to {p}. That is {q} more than the store target.", { p, q: sharePct(d) });
+  return el("p", { class: "in-sum" + (c.rows.length && c.sum !== 10000 ? " off" : ""), id: "in-sum", "aria-live": "polite", text });
+}
+function bandRate(rules, att) {
+  const b = (rules.bands || []).filter((x) => att >= num(x.from)).sort((x, y) => num(y.from) - num(x.from))[0];
+  return b ? num(b.rate) : 0;
+}
+function splitPreview(people, rules, store) {
+  const box = el("div", { id: "in-preview" });
+  if (!rules || !people.length) return box;
+  box.append(el("h3", { class: "in-sub", text: tr("What this split means") }));
+  const paid = people.filter((p) => p.commission);
+  if (!paid.length) box.append(el("p", { class: "small", text: tr("Commission does not apply to anyone in this split.") }));
+  for (const p of paid) {
+    box.append(el("div", { class: "table-wrap" }, el("table", { class: "tbl in-preview", "data-person": p.name },
+      el("caption", { text: p.name }),
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Of target") }), el("th", { scope: "col", class: "r", text: tr("Sales needed, so'm") }), el("th", { scope: "col", class: "r", text: tr("Commission, so'm") }))),
+      el("tbody", {}, [0.8, 1, 1.2].map((a) => { const sales = Math.round(p.target * a);
+        return el("tr", { "data-at": String(Math.round(a * 100)) }, el("th", { scope: "row", text: fmtPct(a, 0) }), el("td", { class: "r", text: fmtUZS(sales) }), el("td", { class: "r", text: fmtUZS(Math.round(sales * bandRate(rules, a))) })); })))));
+  }
+  if (store) {
+    const comm = paid.reduce((a, p) => a + Math.round(p.target * bandRate(rules, 1)), 0), elig = people.filter((p) => p.eligible).length;
+    const progs = rules.programmes || [];
+    const cap = num(rules.person_cap) !== null ? num(rules.person_cap) : progs.reduce((a, g) => a + num(g.pays) * num(g.max), 0);
+    const line = (label, value, extra) => el("div", { class: "fact" }, el("span", { class: "lbl", text: tr(label) }), el("span", { class: "num", text: value }), extra ? el("span", { class: "small", text: extra }) : null);
+    box.append(el("h3", { class: "in-sub", text: tr("Cost of the scheme at plan") }),
+      el("div", { class: "facts in-cost", id: "in-cost" },
+        line("Commission at plan", fmtUZS(comm)),
+        line("Programmes, at most", fmtUZS(cap * elig), tr("{n} eligible × {v}", { n: elig, v: fmtUZS(cap) })),
+        line("Total, at most", fmtUZS(comm + cap * elig), tr("{p} of the store target", { p: fmtPct((comm + cap * elig) / store, 2) }))),
+      el("p", { class: "small", text: tr("Before the store guardrail. Programmes are shown at their ceiling: what they pay depends on the tickets.") }));
+  }
+  return box;
+}
+function progCondition(p) {
+  const r = p.rule || {}, list = (a) => (a || []).join(", ");
+  if (r.kind === "multi_item") return tr("Two or more items on one receipt");
+  if (r.kind === "lifecycle" && r.value === "new") return tr("First purchase of a new client");
+  if (r.kind === "lifecycle" && r.value === "recaptured") return tr("A client with no purchase for more than 250 days who buys again");
+  if (r.kind === "brand" && (r.brands || []).length) return tr("Each piece of {b}", { b: list(r.brands) });
+  if (r.kind === "category") {
+    const what = r.category === "watch" ? tr("Any watch") : r.category === "jewellery" ? tr("Any piece of jewellery") : tr("Any piece in the category {c}", { c: r.category || "" });
+    return what + ((r.exclude_brands || []).length ? tr(", except {b}", { b: list(r.exclude_brands) }) : "");
+  }
+  return "—";
+}
+function schemeBlock(d) {
+  const out = [el("h2", { class: "sec-title", text: tr("Motivation programmes") })];
+  if (!d.incentive) { out.push(el("p", { class: "notice", id: "in-noscheme", text: tr("No incentive scheme is on file for this month.") })); return out; }
+  const sc = d.incentive.scheme, rules = sc.rules || {}, progs = rules.programmes || [], ru = LANG === "ru";
+  const cell = (label, cls, text) => el("td", { class: cls, "data-label": tr(label), text });
+  out.push(el("p", { class: "small", id: "in-scheme", text: tr("Scheme") + ": " + sc.name + ", " + tr("in force from {m}", { m: monthName(sc.valid_from) }) + "." }));
+  if (progs.length) {
+    out.push(el("p", { class: "in-caps", id: "in-caps", text: tr("Every cap is per person. If two people each sell two watches, both are paid for two.") }),
+      el("div", { class: "table-wrap" }, el("table", { class: "tbl in-cards", id: "in-programmes" },
+        el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Programme") }), el("th", { scope: "col", class: "r", text: tr("Pays, so'm") }), el("th", { scope: "col", class: "r", text: tr("Cap per month") }), el("th", { scope: "col", text: tr("Condition") }))),
+        el("tbody", {}, progs.map((p) => el("tr", { "data-key": p.key }, el("th", { scope: "row", text: (ru && p.label_ru) || p.label || p.key }),
+          cell("Pays, so'm", "r", fmtUZS(p.pays)), cell("Cap per month", "r", fmtNum(p.max)), cell("Condition", "c-cond", progCondition(p))))))));
+    if (num(rules.person_cap) !== null) out.push(el("p", { id: "in-person-cap", text: tr("Most one person can earn on programmes in a month: {v}.", { v: fmtUZS(rules.person_cap) + " " + tr("so'm") }) }));
+  } else out.push(el("p", { class: "small", text: tr("This scheme has no programmes.") }));
+  const two = [];
+  const bands = (rules.bands || []).slice().sort((a, b) => num(a.from) - num(b.from));
+  if (bands.length) {
+    two.push(el("div", {}, el("h3", { class: "in-sub", text: tr("Commission bands") }), el("div", { class: "table-wrap" }, el("table", { class: "tbl in-rules", id: "in-bands" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Personal target reached") }), el("th", { scope: "col", class: "r", text: tr("Commission on own sales") }))),
+      el("tbody", {}, num(bands[0].from) > 0 ? el("tr", {}, el("td", { text: tr("below {p}", { p: fmtPct(bands[0].from, 0) }) }), el("td", { class: "r", text: fmtPct(0, 2) })) : null,
+        bands.map((b) => el("tr", {}, el("td", { text: tr("from {p}", { p: fmtPct(b.from, 0) }) }), el("td", { class: "r", text: fmtPct(b.rate, 2) }))))))));
+  }
+  const guard = Array.isArray(rules.guardrail) ? rules.guardrail.slice().sort((a, b) => num(a.from) - num(b.from)) : [];
+  if (guard.length) {
+    two.push(el("div", {}, el("h3", { class: "in-sub", text: tr("Store guardrail") }), el("div", { class: "table-wrap" }, el("table", { class: "tbl in-rules", id: "in-guard" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Store target reached") }), el("th", { scope: "col", class: "r", text: tr("Commission is multiplied by") }))),
+      el("tbody", {}, guard.map((g) => el("tr", {}, el("td", { text: tr("from {p}", { p: fmtPct(g.from, 0) }) }), el("td", { class: "r", text: "×" + fmtNum(g.factor, 2) })))))),
+    el("p", { class: "small", text: tr("The guardrail changes commission only, never the programmes.") })));
+  }
+  if (two.length) out.push(el("div", { class: "in-two" }, two));
+  return out;
+}
+function splitText(d) {
+  const i = d.inputs, yes = (v) => (v !== false ? tr("Yes") : tr("No")), legacy = i.sellers.some((s) => s.share_derived);
+  if (!i.sellers.length) return [el("p", { class: "small", id: "in-sum", text: tr("Nobody has a target this month yet.") })];
+  const sum = i.sellers.reduce((a, s) => a + (num(s.share_pct) === null ? 0 : Math.round(num(s.share_pct) * 100)), 0);
+  return [
+    legacy ? el("p", { class: "small", id: "in-legacy", text: tr("This month was saved with typed targets. The shares shown are worked out from them.") }) : null,
+    el("div", { class: "table-wrap" }, el("table", { class: "tbl in-cards in-split", id: "in-split" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Person") }), el("th", { scope: "col", class: "r", text: tr("Share") }), el("th", { scope: "col", class: "r", text: tr("Personal target, so'm") }),
+        el("th", { scope: "col", text: tr("Commission applies") }), el("th", { scope: "col", text: tr("Eligible for programmes") }))),
+      el("tbody", {}, i.sellers.map((s) => el("tr", {}, el("th", { scope: "row", text: s.name || s.seller }),
+        el("td", { class: "r", "data-label": tr("Share"), text: num(s.share_pct) === null ? "—" : sharePct(Math.round(num(s.share_pct) * 100)) }),
+        el("td", { class: "r", "data-label": tr("Personal target, so'm"), text: num(s.plan_uzs) === null ? "—" : fmtUZS(s.plan_uzs) }),
+        el("td", { "data-label": tr("Commission applies"), text: yes(s.commission) }), el("td", { "data-label": tr("Eligible for programmes"), text: yes(s.eligible) })))))),
+    legacy ? null : sumLine({ rows: i.sellers, sum }),
+  ];
+}
+const savedPeople = (d) => d.inputs.sellers.filter((s) => num(s.plan_uzs) !== null).map((s) => ({ name: s.name || s.seller, target: num(s.plan_uzs), commission: s.commission !== false, eligible: s.eligible !== false }));
+const formPeople = (c) => c.rows.filter((x) => x.r.person_id && x.target !== null).map((x) => ({ name: personName(x.r), target: x.target, commission: !!x.r.commission, eligible: !!x.r.eligible }));
+
+function refreshSplit(skip) {
+  const f = S.form;
+  if (!f || !f.split.edit || !$("#in-split")) return;
+  const c = splitCalc(f), trs = document.querySelectorAll("#in-split tbody tr");
+  c.rows.forEach((x, k) => {
+    const row = trs[k]; if (!row) return;
+    const sh = row.querySelector(".in-p-share"), tg = row.querySelector(".in-p-target");
+    if (sh !== document.activeElement && sh.value !== x.r.share) sh.value = x.r.share;
+    if (tg !== skip) { x.r.target = x.target === null ? "" : fmtUZS(x.target); if (tg.value !== x.r.target) tg.value = x.r.target; }
+  });
+  const sum = $("#in-sum"); if (sum) sum.replaceWith(sumLine(c));
+  const pv = $("#in-preview"), d = S.inDoc.doc;
+  if (pv) pv.replaceWith(splitPreview(formPeople(c), d.incentive ? d.incentive.scheme.rules : null, c.store));
+  const why = splitBlock(f, c), btn = $("#in-save"), note = $("#in-save-why");
+  if (btn) btn.disabled = f.busy || !!why;
+  if (note) { note.textContent = why ? tr(why) : ""; note.hidden = !why; }
+}
+function removeSplitRow(k) {
+  const f = S.form, sp = f.split, gone = sp.rows.splice(k, 1)[0], name = personName(gone);
+  renderAll();
+  kitUndo({ text: name ? tr("{name} removed from the split.", { name }) : tr("Row removed from the split."), lang: LANG, undo: () => {
+    if (S.form !== f || f.busy || (gone.person_id && sp.rows.some((r) => r.person_id === gone.person_id))) throw new Error(tr("The split has changed since. Add the person again."));
+    sp.rows.splice(Math.min(k, sp.rows.length), 0, gone);
+    renderAll();
+  } });
+}
+
+function addPerson() {
+  const f = S.form;
+  f.split.rows.push({ person_id: "", name: "", share: "", target: "", commission: true, eligible: true });
+  if (!f.split.hand) equalShares(f.split.rows.length).forEach((v, k) => { f.split.rows[k].share = shareText(v); });
+  renderAll();
+  const sel = document.querySelectorAll("#in-split .in-p-person"); if (sel.length) sel[sel.length - 1].focus();
+}
+function fillSplit(from) {
+  const f = S.form, people = inPeople();
+  const found = from.map((s) => ({ s, p: people.find((x) => (s.person_id && x.person_id === s.person_id) || (!s.person_id && x.seller === s.seller)) }));
+  f.split.rows = found.filter((x) => x.p).map(({ s, p }) => ({ person_id: p.person_id, name: p.label, share: shareText(num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100)),
+    target: "", commission: s.commission !== false, eligible: s.eligible !== false }));
+  f.split.skipped = found.filter((x) => !x.p).map((x) => x.s.name || x.s.seller);
+  f.split.edit = true; f.split.hand = true;
+  renderAll();
 }
 
 function renderInputs(main) {
@@ -2925,19 +3415,43 @@ function renderInputs(main) {
   const st = need("inDoc", "month", { month: S.inMonth }, S.inMonth);
   if (pending(sec, st, "Loading the month…")) return;
   sec.append(el("p", { class: "small", id: "inputs-cur", text: tr("Inputs are always typed in so'm.") }));
-  if (!S.canEdit) { sec.append(...readOnlyInputs(st.doc)); return; }
+  if (!S.canEdit) { sec.append(...readOnlyInputs(st.doc), rulesLink("in-rules")); return; }
   if (!S.form || S.form.month !== S.inMonth) { S.form = inputsForm(); S.form.orig = inputsKey(S.form); }
-  const f = S.form, d = st.doc;
-  const progs = d.incentive ? d.incentive.scheme.rules.programmes || [] : [];
-  const ru = LANG === "ru";
+  const f = S.form, d = st.doc, sp = f.split, people = inPeople(), prev = d.inputs.prev_sellers || [];
+  const rules = d.incentive ? d.incentive.scheme.rules : null;
   const keep = (obj, key) => (e) => { obj[key] = e.target.type === "checkbox" ? e.target.checked : e.target.value; };
   const input = (id, obj, key, attrs) => el("input", Object.assign({ type: "text", inputmode: "numeric", id, autocomplete: "off", value: obj[key], oninput: keep(obj, key) }, attrs || {}));
   const field = (id, label, node, hint) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), node, hint ? el("span", { class: "small", text: tr(hint) }) : null);
+  const c = splitCalc(f);
+  c.rows.forEach((x) => { x.r.target = x.target === null ? "" : fmtUZS(x.target); });
+  const why = splitBlock(f, c);
+  const used = (k) => new Set(sp.rows.filter((_, j) => j !== k).map((r) => r.person_id).filter(Boolean));
+  const tick = (r, key, cls, label) => el("td", { class: "c-tick", "data-label": tr(label) }, el("label", { class: "in-tickbox" }, el("input", { type: "checkbox", class: cls, "aria-label": tr(label), checked: r[key] ? true : null,
+    onchange: (e) => { r[key] = e.target.checked; refreshSplit(); } })));
+  const splitRows = () => el("div", { class: "table-wrap" }, el("table", { class: "tbl in-cards in-split", id: "in-split" },
+    el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Person") }), el("th", { scope: "col", text: tr("Share, %") }), el("th", { scope: "col", text: tr("Personal target, so'm") }),
+      el("th", { scope: "col", text: tr("Commission applies") }), el("th", { scope: "col", text: tr("Eligible for programmes") }), el("th", { scope: "col" }, el("span", { class: "sr-only", text: tr("Remove") })))),
+    el("tbody", {}, sp.rows.map((r, k) => { const taken = used(k);
+      const opts = people.filter((p) => !taken.has(p.person_id)).map((p) => ({ id: p.person_id, label: p.label }));
+      if (r.person_id && !opts.some((o) => o.id === r.person_id)) opts.unshift({ id: r.person_id, label: r.name || "—" });
+      return el("tr", { "data-row": String(k) },
+        el("td", { class: "c-person", "data-label": tr("Person") }, el("select", { class: "in-p-person", "aria-label": tr("Person"), onchange: (e) => { r.person_id = e.target.value; r.name = personName(r); renderAll(); } },
+          el("option", { value: "", text: tr("Choose…") }), opts.map((o) => el("option", { value: o.id, selected: o.id === r.person_id ? true : null, text: o.label })))),
+        el("td", { class: "c-share", "data-label": tr("Share, %") }, el("input", { type: "text", inputmode: "decimal", class: "in-p-share", autocomplete: "off", maxlength: "7", "aria-label": tr("Share, %"), value: r.share,
+          oninput: (e) => { r.share = e.target.value; sp.hand = true; markInvalid(e.target, false); refreshSplit(); } })),
+        el("td", { class: "c-target", "data-label": tr("Personal target, so'm") }, el("input", { type: "text", inputmode: "numeric", class: "in-p-target", autocomplete: "off", "aria-label": tr("Personal target, so'm"), value: r.target,
+          oninput: (e) => { const t = readAmount(e.target.value).value, store = readAmount(f.v.plan_uzs).value;
+            if (t !== null && store) { r.share = shareText(Math.round(t / store * 10000)); sp.hand = true; } else if (String(e.target.value).trim() === "") r.share = "";
+            refreshSplit(e.target); },
+          onchange: () => refreshSplit() })),
+        tick(r, "commission", "in-p-comm", "Commission applies"), tick(r, "eligible", "in-p-elig", "Eligible for programmes"),
+        el("td", { class: "r c-remove" }, el("button", { type: "button", class: "btn in-p-remove", "aria-label": tr("Remove") + (personName(r) ? ": " + personName(r) : ""), onclick: () => removeSplitRow(k), text: tr("Remove") }))); }))));
+  const full = people.length > 0 && sp.rows.length >= people.length, allIn = full && people.every((p) => sp.rows.some((r) => r.person_id === p.person_id));
   const form = el("form", { id: "inputs-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); saveInputs(); } },
     el("p", { class: "small", id: "inputs-saved", text: d.inputs.updated_by ? tr("Last saved by {who}, {when}.", { who: d.inputs.updated_by, when: fmtDate(d.inputs.updated_at) + " " + fmtTime(d.inputs.updated_at) })
       : tr("Nothing typed in for this month yet.") }),
     el("div", { class: "in-grid" },
-      field("in-plan", "Plan, so'm", input("in-plan", f.v, "plan_uzs")),
+      field("in-plan", "Store target, so'm", input("in-plan", f.v, "plan_uzs", { oninput: (e) => { f.v.plan_uzs = e.target.value; refreshSplit(); } })),
       field("in-plan-tickets", "Planned tickets", input("in-plan-tickets", f.v, "plan_tickets"), "Planned tickets are needed for the bridge from plan."),
       field("in-plan-large", "of which large tickets", input("in-plan-large", f.v, "plan_large_tickets")),
       field("in-plan-large-uzs", "Planned value of large tickets, so'm", input("in-plan-large-uzs", f.v, "plan_large_uzs")),
@@ -2945,33 +3459,37 @@ function renderInputs(main) {
       field("in-appt", "of which by appointment", input("in-appt", f.v, "visits_appointment")),
       field("in-fx", "USD rate for the month", input("in-fx", f.v, "fx", { inputmode: "decimal", placeholder: tr("empty = 12 000") })),
       field("in-note", "Note", el("input", { type: "text", id: "in-note", maxlength: "500", autocomplete: "off", value: f.v.note, oninput: keep(f.v, "note") }))),
-    el("h2", { class: "sec-title", text: tr("Sellers") }),
-    progs.length ? el("p", { class: "small", text: tr("Programme counts typed here replace the count from tickets. Leave empty to use the tickets.") }) : null,
-    el("div", { class: "table-wrap" }, el("table", { class: "tbl in-sellers", id: "in-sellers" },
-      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Seller") }), el("th", { scope: "col", text: tr("Plan, so'm") }), el("th", { scope: "col", text: tr("Commission applies") }),
-        progs.map((p) => el("th", { scope: "col", text: (ru && p.label_ru) || p.label || p.key })), el("th", { scope: "col", text: tr("Paid, so'm") }),
-        el("th", { scope: "col" }, el("span", { class: "sr-only", text: tr("Remove") })))),
-      el("tbody", {}, f.sellers.map((s, k) => el("tr", { "data-row": String(k) },
-        el("td", { class: "c-seller", "data-label": tr("Seller") }, el("input", { type: "text", class: "in-seller", maxlength: "80", autocomplete: "off", "aria-label": tr("Seller"), value: s.seller, oninput: keep(s, "seller") })),
-        el("td", { class: "c-money", "data-label": tr("Plan, so'm") }, input(null, s, "plan_uzs", { class: "in-s-plan", "aria-label": tr("Plan, so'm") })),
-        el("td", { class: "c-comm", "data-label": tr("Commission applies") }, el("input", { type: "checkbox", class: "in-s-comm", "aria-label": tr("Commission applies"), checked: s.commission ? true : null, onchange: keep(s, "commission") })),
-        progs.map((p) => el("td", { "data-label": (ru && p.label_ru) || p.label || p.key }, input(null, s.counts, p.key, { class: "in-s-count", "data-key": p.key, "aria-label": (ru && p.label_ru) || p.label || p.key, maxlength: "4" }))),
-        el("td", { class: "c-money", "data-label": tr("Paid, so'm") }, input(null, s, "paid_uzs", { class: "in-s-paid", "aria-label": tr("Paid, so'm") })),
-        el("td", { class: "r c-remove" }, el("button", { type: "button", class: "btn in-s-remove", onclick: () => { f.sellers.splice(k, 1); renderAll(); }, text: tr("Remove") }))))))),
-    el("p", {}, el("button", { type: "button", class: "btn", id: "in-add", onclick: () => {
-      const counts = {}; progs.forEach((p) => { counts[p.key] = ""; });
-      f.sellers.push({ seller: "", plan_uzs: "", commission: true, paid_uzs: "", counts }); renderAll();
-      const rows = document.querySelectorAll("#in-sellers .in-seller"); if (rows.length) rows[rows.length - 1].focus();
-    }, text: tr("Add a seller") })),
+    el("h2", { class: "sec-title", text: tr("Target split") }),
+    sp.edit ? [
+      el("p", { class: "small", id: "in-split-how", text: tr("The store target is shared out between people. Type a share or a personal target: the other one follows.") }),
+      people.length ? null : el("p", { class: "notice", id: "in-nobody", text: tr("Nobody can be given a target yet. A person needs a sales-rep name in Access that matches an active sales rep. Ask the administrator.") }),
+      sp.rows.length ? splitRows() : null,
+      sumLine(c),
+      sp.skipped.length ? el("p", { class: "small", id: "in-skipped", text: tr("Left out, not on the list of salespeople: {names}.", { names: sp.skipped.join(", ") }) }) : null,
+      el("p", { class: "in-actions" },
+        el("button", { type: "button", class: "btn", id: "in-add", disabled: !people.length || full ? true : null, onclick: addPerson, text: tr("Add a person") }),
+        prev.length ? el("button", { type: "button", class: "btn", id: "in-copy", onclick: () => fillSplit(prev), text: tr("Copy last month") }) : null,
+        allIn ? el("span", { class: "small", id: "in-full", text: tr("Everyone on the list is already in the split.") }) : null),
+      sp.rows.length ? el("p", { class: "small", text: tr("The personal target follows the share, to two decimals. The last person takes the rounding, so the targets add up to the store target.") }) : null,
+      splitPreview(formPeople(c), rules, c.store),
+    ] : [
+      splitText(d),
+      el("p", { class: "in-actions" },
+        el("button", { type: "button", class: "btn", id: "in-convert", onclick: () => fillSplit(d.inputs.sellers), text: tr("Change the split") }),
+        prev.length ? el("button", { type: "button", class: "btn", id: "in-copy", onclick: () => fillSplit(prev), text: tr("Copy last month") }) : null),
+      splitPreview(savedPeople(d), rules, num(d.inputs.plan_uzs)),
+    ],
     el("p", { class: "form-err", id: "in-err", role: "alert", hidden: f.err ? null : true, text: f.err || "" }),
-    el("p", { class: "in-save-row" }, el("button", { type: "submit", class: "btn primary", id: "in-save", disabled: f.busy ? true : null, text: f.busy ? tr("Saving…") : tr("Save") }),
-      el("span", { class: "in-saved-note", id: "in-saved-note", role: "status" }, savedMonth === f.month ? savedFill() : null)));
+    el("p", { class: "in-save-row" }, el("button", { type: "submit", class: "btn primary", id: "in-save", disabled: f.busy || why ? true : null, text: f.busy ? tr("Saving…") : tr("Save") }),
+      el("span", { class: "small", id: "in-save-why", hidden: why ? null : true, text: why ? tr(why) : "" }),
+      el("span", { class: "in-saved-note", id: "in-saved-note", role: "status" }, savedMonth === f.month ? savedFill() : null)),
+    schemeBlock(d));
   form.addEventListener("input", () => showSaved(null));
-  sec.append(form);
+  sec.append(form, rulesLink("in-rules"));
 }
 
 function readOnlyInputs(d) {
-  const f = inputsForm(), i = d.inputs, progs = d.incentive ? d.incentive.scheme.rules.programmes || [] : [], ru = LANG === "ru";
+  const f = inputsForm(), i = d.inputs;
   const shown = (v) => (blank(v) ? "—" : fmtUZS(num(v) === null ? 0 : num(v)));
   const plain = (label, value) => el("div", { class: "field" }, el("span", { class: "lbl", text: tr(label) }), el("span", { class: "in-value", text: value }));
   const count = (v) => (blank(v) ? "—" : String(v));
@@ -2979,19 +3497,14 @@ function readOnlyInputs(d) {
   return [
     el("p", { class: "small", id: "inputs-saved", text: i.updated_by ? tr("Last saved by {who}, {when}.", { who: i.updated_by, when: fmtDate(i.updated_at) + " " + fmtTime(i.updated_at) }) : tr("Nothing typed in for this month yet.") }),
     el("div", { class: "in-grid", id: "inputs-values" },
-      plain("Plan, so'm", shown(f.v.plan_uzs)), plain("Planned tickets", count(f.v.plan_tickets)), plain("of which large tickets", count(f.v.plan_large_tickets)),
+      plain("Store target, so'm", shown(f.v.plan_uzs)), plain("Planned tickets", count(f.v.plan_tickets)), plain("of which large tickets", count(f.v.plan_large_tickets)),
       plain("Planned value of large tickets, so'm", shown(f.v.plan_large_uzs)), plain("Visits to the boutique", count(f.v.visits)), plain("of which by appointment", count(f.v.visits_appointment)),
       plain("USD rate for the month", f.v.fx === "" ? "—" : f.v.fx), plain("Note", f.v.note || "—")),
-    el("h2", { class: "sec-title", text: tr("Sellers") }),
-    el("div", { class: "table-wrap" }, el("table", { class: "tbl in-sellers", id: "in-sellers" },
-      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Seller") }), el("th", { scope: "col", class: "r", text: tr("Plan, so'm") }), el("th", { scope: "col", text: tr("Commission applies") }),
-        progs.map((p) => el("th", { scope: "col", class: "r", text: (ru && p.label_ru) || p.label || p.key })), el("th", { scope: "col", class: "r", text: tr("Paid, so'm") }))),
-      el("tbody", {}, f.sellers.map((s) => el("tr", {},
-        el("td", { class: "c-seller", "data-label": tr("Seller"), text: s.seller }), el("td", { class: "r c-money", "data-label": tr("Plan, so'm"), text: shown(s.plan_uzs) }),
-        el("td", { class: "c-comm", "data-label": tr("Commission applies"), text: s.commission ? tr("Yes") : tr("No") }),
-        progs.map((p) => el("td", { class: "r", "data-label": (ru && p.label_ru) || p.label || p.key, text: count(s.counts[p.key]) })),
-        el("td", { class: "r c-money", "data-label": tr("Paid, so'm"), text: shown(s.paid_uzs) })))))),
+    el("h2", { class: "sec-title", text: tr("Target split") }),
+    ...splitText(d),
+    splitPreview(savedPeople(d), d.incentive ? d.incentive.scheme.rules : null, num(i.plan_uzs)),
     el("p", { class: "form-err", id: "in-err", role: "alert", hidden: err ? null : true, text: err ? tr(err) : "" }),
+    ...schemeBlock(d),
   ];
 }
 
@@ -3005,33 +3518,74 @@ function showSaved(month) {
   if (month) savedTimer = setTimeout(() => showSaved(null), 4000);
 }
 
+function targetChanges(f, d, inputs) {
+  const i = d.inputs, rows = [], shown = (v) => (num(v) === null ? "—" : fmtUZS(v)), yn = (v) => (v ? tr("yes") : tr("no"));
+  if (num(i.plan_uzs) !== inputs.plan_uzs) rows.push({ label: tr("Store target"), was: shown(i.plan_uzs), becomes: shown(inputs.plan_uzs) });
+  if (!inputs.sellers) return rows;
+  const c = splitCalc(f), before = i.sellers, s100 = (s) => (num(s.share_pct) === null ? null : Math.round(num(s.share_pct) * 100));
+  const same = (s, x) => (s.person_id ? s.person_id === x.r.person_id : (inPeople().find((p) => p.person_id === x.r.person_id) || {}).seller === s.seller);
+  c.rows.forEach((x) => {
+    const name = personName(x.r), old = before.find((s) => same(s, x));
+    if (!old) { rows.push({ label: tr("Target split: {name}", { name }), becomes: sharePct(x.s100) + (x.target === null ? "" : ", " + fmtUZS(x.target) + " " + tr("so'm")) }); }
+    else if (s100(old) !== x.s100) rows.push({ label: tr("Target split: {name}", { name }), was: s100(old) === null ? "—" : sharePct(s100(old)), becomes: sharePct(x.s100) });
+    const oc = old ? old.commission !== false : true, oe = old ? old.eligible !== false : true;
+    if (oc !== !!x.r.commission) rows.push({ label: tr("Commission applies: {name}", { name }), was: yn(oc), becomes: yn(x.r.commission) });
+    if (oe !== !!x.r.eligible) rows.push({ label: tr("Eligible for programmes: {name}", { name }), was: yn(oe), becomes: yn(x.r.eligible) });
+  });
+  before.filter((s) => !c.rows.some((x) => same(s, x))).forEach((s) => rows.push({ label: tr("Target split: {name}", { name: s.name || s.seller }),
+    was: s100(s) === null ? "—" : sharePct(s100(s)), becomes: tr("removed from the split") }));
+  return rows;
+}
+
 async function saveInputs() {
   const f = S.form;
   if (!f || f.busy || S.locked || !S.canEdit) return;
+  const fail = (msg) => { f.err = tr(msg); const e = $("#in-err"); e.textContent = f.err; e.hidden = false; };
+  if (S.oldService) {
+    await refreshRights();
+    if (S.form !== f || f.busy || S.locked || !S.canEdit) return;
+    if (S.oldService) { fail("The tool is being updated. Nothing was saved. Try again in a few minutes."); return; }
+  }
   let bad = false;
   const amount = (sel, raw) => { const r = readAmount(raw); markInvalid(typeof sel === "string" ? $(sel) : sel, r.invalid); if (r.invalid) bad = true; return r.value; };
   const v = f.v;
   const inputs = {
     plan_uzs: amount("#in-plan", v.plan_uzs), plan_tickets: amount("#in-plan-tickets", v.plan_tickets), plan_large_tickets: amount("#in-plan-large", v.plan_large_tickets),
     plan_large_uzs: amount("#in-plan-large-uzs", v.plan_large_uzs), visits: amount("#in-visits", v.visits), visits_appointment: amount("#in-appt", v.visits_appointment),
-    note: v.note.trim() || null, fx: null, sellers: [],
+    note: v.note.trim() || null, fx: null,
   };
   const fxText = String(v.fx).trim().replace(/\s/g, "").replace(",", ".");
   if (fxText) {
     const n = Number(fxText);
     if (!/^\d+(\.\d{1,2})?$/.test(fxText) || !(n > 0)) { markInvalid($("#in-fx"), true); bad = true; } else { markInvalid($("#in-fx"), false); inputs.fx = n; }
   } else markInvalid($("#in-fx"), false);
-  const rows = document.querySelectorAll("#in-sellers tbody tr");
-  f.sellers.forEach((s, k) => {
-    const row = rows[k];
-    if (!s.seller.trim()) return;
-    const counts = {};
-    for (const [key, raw] of Object.entries(s.counts)) { const c = amount(row && row.querySelector('.in-s-count[data-key="' + key + '"]'), raw); if (c !== null) counts[key] = c; }
-    inputs.sellers.push({ seller: s.seller.trim(), plan_uzs: amount(row && row.querySelector(".in-s-plan"), s.plan_uzs), commission: !!s.commission,
-      programme_counts: counts, paid_uzs: amount(row && row.querySelector(".in-s-paid"), s.paid_uzs) });
-  });
-  if (bad) { f.err = tr("Check the figures marked."); const e = $("#in-err"); e.textContent = f.err; e.hidden = false; return; }
+  let noPerson = false;
+  if (f.split.edit) {
+    f.split.rows = f.split.rows.filter((r) => r.person_id || !blank(r.share));
+    const c = splitCalc(f), trs = document.querySelectorAll("#in-split tbody tr");
+    if (trs.length !== c.rows.length) { renderAll(); return saveInputs(); }
+    c.rows.forEach((x, k) => {
+      const row = trs[k];
+      markInvalid(row && row.querySelector(".in-p-share"), x.s100 === null);
+      markInvalid(row && row.querySelector(".in-p-person"), !x.r.person_id);
+      if (x.s100 === null) bad = true;
+      if (!x.r.person_id) noPerson = true;
+    });
+    inputs.sellers = c.rows.map((x) => ({ person_id: x.r.person_id, share_pct: x.s100 === null ? null : x.s100 / 100, commission: !!x.r.commission, eligible: !!x.r.eligible }));
+    if (!bad && !noPerson && c.rows.length) {
+      if (!(inputs.plan_uzs > 0)) { markInvalid($("#in-plan"), true); fail("Set the store target before splitting it between people."); return; }
+      if (c.sum !== 10000) { fail("Shares must add up to 100%."); return; }
+    }
+  }
+  if (bad) { fail("Check the figures marked."); return; }
+  if (noPerson) { fail("Choose a person in every row."); return; }
   const month = f.month;
+  const changes = targetChanges(f, S.inDoc.doc, inputs);
+  if (changes.length) {
+    const yes = await kitConfirm({ title: tr("Save the targets for {m}?", { m: monthName(month) }), body: tr("The personal targets and the incentive estimate follow at once."),
+      changes, ok: tr("Save"), lang: LANG });
+    if (!yes || S.form !== f || f.busy || S.locked || !S.canEdit) return;
+  }
   f.busy = true; f.err = null;
   showSaved(null);
   renderAll();
@@ -3041,6 +3595,7 @@ async function saveInputs() {
     S.inDoc = { key: month, doc: d, err: null };
     S.yearDoc = null; S.brandDoc = null;
     S.form = null;
+    kitUndoClear();
     showSaved(month);
     if (S.month === month) takeDoc(d); else { loadMonth(); renderAll(); return; }
     renderAll();
@@ -3049,6 +3604,833 @@ async function saveInputs() {
     f.busy = false; f.err = e.message;
     renderAll();
   }
+}
+
+Object.assign(RU, {
+  "View as": "Смотреть как", "Myself": "Я",
+  "Preview": "Предпросмотр", "This is what {name} sees.": "Так эту вкладку видит {name}.",
+  "Refresh": "Обновить", "Refreshing…": "Обновляю…", "Loading…": "Загрузка…",
+  "To go": "Осталось продать", "Target reached": "План выполнен",
+  "Sold so far": "Продано", "Personal target": "Личный план", "Done": "Выполнено",
+  "{p} of the target done": "Выполнено {p} плана",
+  "{v} more reaches {p} of your target: the next commission step.": "Ещё {v} — и будет {p} плана: следующая ступень комиссии.",
+  "You are on the top commission step.": "Вы на верхней ступени комиссии.",
+  "Store: {p} of target": "Магазин: {p} от плана",
+  "{days} left in the month": "До конца месяца: {days}", "Last day of the month": "Последний день месяца", "This month has ended.": "Этот месяц закончился.",
+  "Motivation programmes": "Программы мотивации",
+  "{n} of {max}": "{n} из {max}",
+  "Maximum per person: {v}": "Максимум на человека: {v}",
+  "You are not in the motivation programmes this month.": "В этом месяце вы не участвуете в программах мотивации.",
+  "{name} is not in the motivation programmes this month.": "В этом месяце {name} не участвует в программах мотивации.",
+  "No target is set for you this month.": "На этот месяц план для вас не задан.",
+  "No target is set for {name} this month.": "На этот месяц план не задан: {name}.",
+  "Choose a person under View as to see their tab.": "Выберите сотрудника в списке «Смотреть как», чтобы увидеть его вкладку.",
+  "An estimate from the tickets. Final figures after the month is checked.": "Оценка по чекам. Итоговые цифры — после проверки месяца.",
+  "This account does not have access to My performance.": "У этой учётной записи нет доступа к разделу «Мои результаты».",
+  "This account cannot look at another person's figures.": "Эта учётная запись не может смотреть результаты другого сотрудника.",
+});
+
+let mySeq = 0;
+function myState() {
+  if (!S.my) S.my = { month: null, as: "", doc: null, err: null, busy: false };
+  return S.my;
+}
+async function myLoad() {
+  if (S.locked || !S.tabs.my) return;
+  const st = myState(), seq = ++mySeq;
+  st.busy = true; st.err = null;
+  if (route().name === "my") renderAll();
+  try {
+    const body = {};
+    if (st.month) body.month = st.month;
+    if (st.as) body.as = st.as;
+    const d = await api("my", body);
+    if (seq !== mySeq || S.locked) return;
+    st.doc = d;
+  } catch (e) {
+    if (seq !== mySeq || S.locked) return;
+    if (st.as && (e.status === 403 || e.status === 409)) { st.as = ""; st.doc = null; }
+    st.err = e.message;
+  }
+  st.busy = false;
+  if (route().name === "my") renderAll();
+}
+function myOpen() { myLoad(); }
+function mySetMonth(m) { const st = myState(); if (st.busy && st.month === m) return; st.month = m; myLoad(); }
+function mySetAs(id) { const st = myState(); st.as = id || ""; st.month = null; st.doc = null; myLoad(); }
+
+const myMoney = (n) => fmtUZS(n) + " " + tr("so'm");
+const myUsd = (n) => "$" + fmtUZS(n);
+const myPct = (v) => fmtPct(v, 0);
+
+function renderMy(main) {
+  const st = myState(), d = st.doc;
+  const sec = el("section", { class: "screen my", id: "my-screen" });
+  main.append(sec);
+  if (!d && !st.busy && !st.err) { st.busy = true; queueMicrotask(myLoad); }
+
+  const people = d && Array.isArray(d.view_as) ? d.view_as : null;
+  if (people && people.length) {
+    const sel = el("select", { id: "my-as", onchange: () => mySetAs(sel.value) },
+      el("option", { value: "", selected: !st.as ? true : null, text: tr("Myself") }),
+      people.map((p) => el("option", { value: p.person_id, selected: st.as === p.person_id ? true : null, text: p.name })));
+    sec.append(el("div", { class: "my-as" + (d.preview ? " on" : "") },
+      el("label", { class: "field", for: "my-as" }, el("span", { class: "lbl", text: tr("View as") }), sel),
+      d.preview ? el("p", { class: "my-preview", id: "my-preview" }, el("span", { class: "tag act", text: tr("Preview") }), " ", tr("This is what {name} sees.", { name: d.name })) : null));
+  }
+
+  if (st.err) {
+    sec.append(el("p", { class: "notice", role: "alert", id: "my-err" }, st.err + " ",
+      el("button", { type: "button", class: "btn", id: "my-retry", onclick: myLoad, text: tr("Try again") })));
+    if (!d) return;
+  }
+  if (!d) { sec.append(el("p", { class: "small", role: "status", id: "my-loading", text: tr("Loading…") })); return; }
+
+  const cur = String(d.month).slice(0, 7);
+  const months = [...new Set((d.months || []).map((m) => String(m).slice(0, 7)).concat(cur))].sort().reverse();
+  const msel = el("select", { id: "my-month", "aria-label": tr("Month"), onchange: () => mySetMonth(msel.value) },
+    months.map((m) => el("option", { value: m, selected: m === cur ? true : null, text: monthName(m) })));
+  sec.append(el("h1", { class: "title my-name", id: "my-name", text: d.name }),
+    el("div", { class: "my-bar-top" }, msel,
+      el("button", { type: "button", class: "btn", id: "my-refresh", disabled: st.busy ? true : null, onclick: myLoad, text: tr(st.busy ? "Refreshing…" : "Refresh") })));
+
+  if (d.state !== "ok") {
+    sec.append(el("p", { class: "notice", id: "my-none", text: d.preview ? tr("No target is set for {name} this month.", { name: d.name }) : tr("No target is set for you this month.") }),
+      people && people.length && !d.preview ? el("p", { class: "small", id: "my-hint", text: tr("Choose a person under View as to see their tab.") }) : null);
+    return;
+  }
+
+  const att = num(d.attainment) || 0, reached = Number(d.to_go_uzs) <= 0, fill = Math.max(0, Math.min(att, 1)) * 100;
+  sec.append(el("div", { class: "my-hero" },
+    el("span", { class: "lbl", text: tr("To go") }),
+    reached ? el("span", { class: "my-big", id: "my-togo", text: tr("Target reached") })
+      : el("span", { class: "my-big num", id: "my-togo" }, fmtUZS(d.to_go_uzs), " ", el("span", { class: "my-unit", text: tr("so'm") })),
+    reached ? null : el("span", { class: "small num", id: "my-togo-usd", text: myUsd(d.to_go_usd) }),
+    el("div", { class: "my-bar", id: "my-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(fill)),
+      "aria-label": tr("{p} of the target done", { p: myPct(att) }) }, el("div", { class: "my-fill", style: "width:" + fill.toFixed(1) + "%" })),
+    el("span", { class: "my-done num", id: "my-done", text: tr("{p} of the target done", { p: myPct(att) }) })));
+  const row = (id, label, value, sub) => el("div", { class: "my-row", id }, el("span", { class: "lbl", text: tr(label) }),
+    el("span", { class: "my-val" }, el("span", { class: "num", text: value }), sub ? el("span", { class: "small num", text: sub }) : null));
+  sec.append(el("div", { class: "my-rows" },
+    row("my-sold", "Sold so far", myMoney(d.sold_uzs), myUsd(d.sold_usd)),
+    row("my-target", "Personal target", myMoney(d.target_uzs), myUsd(d.target_usd))));
+
+  const lines = [];
+  if (d.commission_applies && d.commission) {
+    lines.push(el("p", { class: "my-line", id: "my-next", text: num(d.commission.next_at) === null ? tr("You are on the top commission step.")
+      : tr("{v} more reaches {p} of your target: the next commission step.", { v: myMoney(d.commission.to_next_uzs), p: myPct(d.commission.next_at) }) }));
+  }
+  if (d.store && num(d.store.attainment) !== null) lines.push(el("p", { class: "my-line", id: "my-store", text: tr("Store: {p} of target", { p: myPct(d.store.attainment) }) }));
+  lines.push(el("p", { class: "my-line", id: "my-days", text: d.month_over ? tr("This month has ended.") : Number(d.days_left) === 0 ? tr("Last day of the month")
+    : tr("{days} left in the month", { days: pl(Number(d.days_left), "day") }) }));
+  sec.append(el("div", { class: "my-lines" }, lines));
+
+  sec.append(el("h2", { class: "sec-title", text: tr("Motivation programmes") }));
+  if (!d.eligible) {
+    sec.append(el("p", { class: "notice", id: "my-noelig", text: d.preview ? tr("{name} is not in the motivation programmes this month.", { name: d.name }) : tr("You are not in the motivation programmes this month.") }));
+  } else {
+    sec.append(el("div", { class: "my-progs", id: "my-progs" },
+      (d.programmes || []).map((p) => el("div", { class: "my-prog", "data-key": p.key },
+        el("span", { class: "my-prog-l" }, el("span", { class: "my-prog-name", text: LANG === "ru" && p.label_ru ? p.label_ru : p.label }), " ",
+          el("span", { class: "my-prog-n num", text: tr("{n} of {max}", { n: Math.min(Number(p.count), Number(p.max)), max: p.max }) })),
+        el("span", { class: "num my-prog-amt", text: myMoney(p.amount) }))),
+      el("div", { class: "my-prog total", id: "my-total" }, el("span", { class: "my-prog-l", text: tr("Total") }), el("span", { class: "num my-prog-amt", text: myMoney(d.programmes_total) }))),
+      num(d.person_cap) !== null ? el("p", { class: "small", id: "my-cap", text: tr("Maximum per person: {v}", { v: myMoney(d.person_cap) }) }) : null);
+  }
+  sec.append(el("p", { class: "small my-foot", id: "my-foot", text: tr("An estimate from the tickets. Final figures after the month is checked.") }));
+}
+
+Object.assign(RU, {
+  "Target": "Цель",
+  "Managers": "Руководители",
+  "This account does not have access to the managers' KPIs.": "У этой учётной записи нет доступа к KPI руководителей.",
+  "Loading the cards…": "Загружаю карточки…",
+  "No cards for this month yet.": "На этот месяц карточек пока нет.",
+  "This month is still running. The figures are so far.": "Месяц ещё идёт. Цифры — на сегодня.",
+  "Add a card": "Добавить карточку", "Person": "Сотрудник", "Choose a person": "Выберите сотрудника",
+  "Everyone has a card this month.": "В этом месяце карточка есть у всех.",
+  "Edit card": "Изменить карточку", "Delete card": "Удалить карточку",
+  "KPIs not yet confirmed.": "KPI пока не согласованы.",
+  "Line": "Показатель", "Actual": "Факт", "Result": "Результат", "Payout": "Выплата",
+  "Subtotal": "Сумма по строкам",
+  "The whole month is counted.": "Засчитан весь месяц.",
+  "Counted from {from}: {days} of {n} days": "Засчитано с {from}: {days} из {n} дн.",
+  "Counted to {to}: {days} of {n} days": "Засчитано по {to}: {days} из {n} дн.",
+  "Counted from {from} to {to}: {days} of {n} days": "Засчитано с {from} по {to}: {days} из {n} дн.",
+  "Sell-out": "Выполнение плана продаж", "Discount ratio": "Доля скидок", "KPI of the month": "KPI месяца",
+  "Net retail sales against the store target, whole month": "Чистые розничные продажи к плану магазина, за весь месяц",
+  "The month's retail discount, whole month": "Розничная скидка за месяц, за весь месяц",
+  "Clients won back, from the tickets": "Возвращённые клиенты, по чекам",
+  "New clients, from the tickets": "Новые клиенты, по чекам",
+  "Typed by hand": "Вводится вручную",
+  "{p} of target": "{p} от плана", "{a} of {b}": "{a} из {b}",
+  "from {p}: {v}": "от {p}: {v}", "up to {p}": "не выше {p}",
+  "Band from {p}": "Ступень от {p}", "Under the first band": "Ниже первой ступени", "No store target set": "План магазина не задан",
+  "Met": "Выполнено", "Not met": "Не выполнено", "No sales yet": "Продаж пока нет", "Not typed yet": "Пока не введено",
+  "Note": "Примечание",
+  "Delete the card of {name} for {month}?": "Удалить карточку: {name}, {month}?",
+  "The card and its lines are removed.": "Карточка и её строки будут удалены.",
+  "Card deleted.": "Карточка удалена.",
+  "This person already has a card for this month.": "У этого сотрудника уже есть карточка на этот месяц.",
+  "This card has changed since the page was opened. Open the month again.": "Карточка изменилась с момента открытия страницы. Откройте месяц заново.",
+  "That card was not found. Open the month again.": "Карточка не найдена. Откройте месяц заново.",
+  "That person is switched off.": "Этот сотрудник отключён.",
+  "Edit card: {name}": "Карточка: {name}", "New card: {name}": "Новая карточка: {name}",
+  "The card": "Карточка",
+  "Currency of the amounts": "Валюта сумм", "For example USD.": "Например, USD.",
+  "First day counted": "Первый засчитанный день", "Last day counted": "Последний засчитанный день",
+  "Leave empty to count from the 1st. A later day scales the total by days.": "Оставьте пустым, чтобы считать с 1-го числа. При более поздней дате итог уменьшается по дням.",
+  "Leave empty to count to the end of the month.": "Оставьте пустым, чтобы считать до конца месяца.",
+  "Paid": "Выплачено", "What was paid for this month. Leave empty until it is paid.": "Сколько выплачено за этот месяц. Оставьте пустым до выплаты.",
+  "Stores measured": "Магазины в расчёте",
+  "Lines": "Строки",
+  "A card saved with no lines shows \"KPIs not yet confirmed\".": "Карточка без строк показывается как «KPI пока не согласованы».",
+  "Line {n}": "Строка {n}", "Kind of line": "Вид строки",
+  "Sell-out against the store target": "Выполнение плана магазина", "Discount ratio under a ceiling": "Доля скидок не выше порога", "KPI of the month, yes or no": "KPI месяца, да или нет",
+  "Name": "Название", "Name in Russian": "Название по-русски", "Optional.": "Необязательно.", "Name of the KPI": "Название KPI",
+  "Pays the amount of the highest band reached. Measured on the whole month.": "Выплачивается сумма самой высокой достигнутой ступени. Считается за весь месяц.",
+  "From, % of target": "От, % плана", "Pays": "Выплата", "Add a band": "Добавить ступень", "Remove band": "Убрать ступень", "Band {n}": "Ступень {n}",
+  "Amount paid": "Сумма выплаты",
+  "Highest discount, %": "Скидка не выше, %", "Pays in full at this discount or under it. Nothing above.": "Выплачивается полностью при этой скидке или ниже. Выше — ничего.",
+  "Pays in full when the count reaches the target. Otherwise nothing.": "Выплачивается полностью, когда количество достигает цели. Иначе — ничего.",
+  "How it is counted": "Как считается",
+  "From": "С", "To": "По", "Leave empty for the whole month.": "Оставьте пустым — весь месяц.",
+  "Count so far": "Количество на сегодня", "Type the count yourself. Empty: not known yet.": "Введите количество сами. Пусто — пока неизвестно.",
+  "Remove line": "Убрать строку", "Add a line": "Добавить строку", "A card can have at most 8 lines.": "В карточке не больше 8 строк.",
+  "Save card": "Сохранить карточку",
+  "{name} has no card last month.": "В прошлом месяце карточки не было: {name}.",
+  "Copied from {m}. Check the dates, then save.": "Скопировано из месяца {m}. Проверьте даты и сохраните.",
+  "Check the fields marked.": "Проверьте отмеченные поля.",
+  "Save the card of {name}?": "Сохранить карточку: {name}?", "Add a card for {name}?": "Добавить карточку: {name}?",
+  "The payout is worked out again at once.": "Выплата пересчитается сразу.",
+  "Card": "Карточка", "removed": "убрана", "start of the month": "начало месяца", "end of the month": "конец месяца",
+  "{v} when {p} or under": "{v} при {p} или ниже", "{v} for {n}": "{v} за {n}", "counted so far: {n}": "на сегодня: {n}",
+  "whole month": "весь месяц",
+});
+
+const MGR_MAX_LINES = 8, MGR_MAX_BANDS = 6;
+
+let mgrSeq = 0;
+function mgrToday() { const t = tashkentDay(new Date().toISOString()); return t.y + "-" + String(t.m).padStart(2, "0"); }
+function mgrRange() {
+  const now = mgrToday();
+  if (!S.span) return { first: now, last: addMonths(now, 1) };
+  return { first: S.span.first < now ? S.span.first : now, last: inputsLast() };
+}
+function mgrState() {
+  if (!S.mgr) {
+    const r = mgrRange(), now = mgrToday();
+    S.mgr = { month: now >= r.first && now <= r.last ? now : (S.span ? S.span.last : now), doc: null, err: null, busy: false, form: null };
+  }
+  return S.mgr;
+}
+async function mgrLoad() {
+  if (S.locked || !S.tabs.managers) return;
+  const st = mgrState(), seq = ++mgrSeq, m = st.month;
+  st.busy = true; st.err = null;
+  if (route().name === "managers") renderAll();
+  try {
+    const d = await api("managers", { month: m });
+    if (seq !== mgrSeq || S.locked || S.mgr !== st) return;
+    st.doc = d;
+  } catch (e) {
+    if (seq !== mgrSeq || S.locked || S.mgr !== st) return;
+    st.err = e.message; st.doc = null;
+  }
+  st.busy = false;
+  if (route().name === "managers") renderAll();
+}
+function mgrOpen() { if (S.tabs.managers) { mgrState().form = null; mgrLoad(); } }
+function mgrSetMonth(m) {
+  const st = mgrState(), r = mgrRange();
+  if (S.locked || !m || m === st.month || m < r.first || m > r.last) return;
+  if (typingDirty()) { leaveThen(() => mgrSetMonth(m)); const s = $("#mgr-month-select"); if (s) s.value = st.month; return; }
+  st.month = m; st.doc = null; st.form = null;
+  mgrLoad();
+}
+function mgrMonthPicker() {
+  if (!S.tabs.managers) return null;
+  const st = mgrState(), r = mgrRange(), months = [];
+  for (let m = r.last; m >= r.first; m = addMonths(m, -1)) months.push(m);
+  const sel = el("select", { id: "mgr-month-select", "aria-label": tr("Month"), onchange: () => mgrSetMonth(sel.value) },
+    months.map((m) => el("option", { value: m, selected: m === st.month ? true : null, text: monthName(m) })));
+  return el("div", { class: "month-picker" },
+    el("button", { type: "button", class: "btn", id: "mgr-month-prev", "aria-label": tr("Previous month"), disabled: st.month <= r.first ? true : null, onclick: () => mgrSetMonth(addMonths(st.month, -1)), text: "‹" }),
+    sel,
+    el("button", { type: "button", class: "btn", id: "mgr-month-next", "aria-label": tr("Next month"), disabled: st.month >= r.last ? true : null, onclick: () => mgrSetMonth(addMonths(st.month, 1)), text: "›" }));
+}
+
+const mgrDec = (s) => (LANG === "ru" ? String(s).replace(".", ",") : String(s));
+const mgrMoney = (n, cur) => (num(n) === null ? "—" : cur + " " + fmtUZS(n));
+const mgrPct = (p) => (num(p) === null ? "—" : mgrDec(Math.round(Number(p) * 100) / 100) + "%");
+const mgrRatio = (r) => (num(r) === null ? "—" : mgrPct(Number(r) * 100));
+const MGR_KIND = { sellout: "Sell-out", discount: "Discount ratio", kpi: "KPI of the month" };
+const MGR_COUNT = { recaptured: "Clients won back, from the tickets", new: "New clients, from the tickets", manual: "Typed by hand" };
+function mgrLineName(l) { return (LANG === "ru" && l.label_ru) || l.label || tr(MGR_KIND[l.kind] || "Line"); }
+function mgrLineSummary(l, cur) {
+  const c = l.config || {}, name = l.label && l.label_ru ? l.label + " / " + l.label_ru : mgrLineName(l);
+  if (l.kind === "sellout") return name + ": " + (c.bands || []).map((b) => tr("from {p}: {v}", { p: mgrRatio(b.from), v: mgrMoney(b.pays, cur) })).join("; ");
+  if (l.kind === "discount") return name + ": " + tr("{v} when {p} or under", { v: mgrMoney(c.amount, cur), p: mgrPct(c.max_pct) });
+  return name + ": " + tr("{v} for {n}", { v: mgrMoney(c.amount, cur), n: fmtNum(c.target) }) + " · " + tr(MGR_COUNT[c.count] || "")
+    + " · " + (c.from || c.to ? (c.from ? fmtDate(c.from) : tr("start of the month")) + " – " + (c.to ? fmtDate(c.to) : tr("end of the month")) : tr("whole month"))
+    + (c.count === "manual" && num(c.actual_manual) !== null ? " · " + tr("counted so far: {n}", { n: fmtNum(c.actual_manual) }) : "");
+}
+
+const mgrText = (v) => (v === null || v === undefined ? "" : String(v));
+const mgrBlankLine = (kind) => ({ kind, label: "", label_ru: "", amount: "", max_pct: "", bands: [{ from: "", pays: "" }], target: "", count: "recaptured", from: "", to: "", actual: "" });
+function mgrLineForm(l) {
+  const c = l.config || {}, f = mgrBlankLine(l.kind);
+  f.label = mgrText(l.label); f.label_ru = mgrText(l.label_ru);
+  if (l.kind === "sellout") f.bands = (c.bands || []).map((b) => ({ from: mgrText(Math.round(Number(b.from) * 10000) / 100), pays: mgrText(b.pays) }));
+  else f.amount = mgrText(c.amount);
+  if (l.kind === "discount") f.max_pct = mgrText(c.max_pct);
+  if (l.kind === "kpi") { f.target = mgrText(c.target); f.count = c.count || "recaptured"; f.from = mgrText(c.from); f.to = mgrText(c.to); f.actual = mgrText(c.actual_manual); }
+  return f;
+}
+const mgrKey = (f) => JSON.stringify([f.currency, f.start, f.end, f.stores, f.note, f.paid, f.lines]);
+function mgrFormOf(card, person) {
+  const st = mgrState(), one = st.doc && st.doc.stores && st.doc.stores.length ? [st.doc.stores[0].store_id] : [1];
+  const f = card
+    ? { card_id: card.card_id, person_id: card.person_id, name: card.name, currency: card.currency || "USD", start: mgrText(card.start_date), end: mgrText(card.end_date),
+        stores: (card.stores || one).slice(), note: mgrText(card.note), paid: num(card.paid) === null ? "" : String(Math.round(num(card.paid))), lines: (card.lines || []).map(mgrLineForm) }
+    : { card_id: null, person_id: person.person_id, name: person.name, currency: "USD", start: "", end: "", stores: one, note: "", paid: "", lines: [] };
+  f.was = mgrKey(f); f.busy = false; f.err = null; f.said = null; f.fresh = !card;
+  return f;
+}
+function mgrDirty() {
+  const f = S.mgr && S.mgr.form;
+  return !!f && S.tabs.managers && route().name === "managers" && mgrKey(f) !== f.was;
+}
+function mgrFocus(id) { const n = document.getElementById(id); if (n) n.focus(); }
+function mgrEdit(card, person) {
+  const st = mgrState();
+  if (st.busy || S.locked) return;
+  st.form = mgrFormOf(card, person);
+  renderAll();
+  mgrFocus("mgr-f-currency");
+}
+function mgrCloseForm() {
+  const st = mgrState(), f = st.form;
+  if (!f) return;
+  st.form = null;
+  renderAll();
+  mgrFocus(f.card_id ? "mgr-edit-" + f.card_id : "mgr-add");
+}
+function mgrCancel() {
+  const f = S.mgr && S.mgr.form;
+  if (!f || f.busy) return;
+  if (!mgrDirty()) { mgrCloseForm(); return; }
+  kitUnsavedAsk(LANG).then((ok) => { if (ok && S.mgr && S.mgr.form === f) mgrCloseForm(); });
+}
+function mgrRedraw(focusId) { const f = S.mgr && S.mgr.form; if (f) { f.err = null; f.said = null; } renderAll(); if (focusId) mgrFocus(focusId); }
+
+async function mgrCopyPrev() {
+  const st = mgrState(), f = st.form;
+  if (!f || f.busy || S.locked) return;
+  const prev = addMonths(st.month, -1);
+  f.busy = true; f.err = null; f.said = null;
+  renderAll();
+  try {
+    const d = await api("managers", { month: prev });
+    if (S.locked || !S.mgr || S.mgr.form !== f) return;
+    f.busy = false;
+    const card = (d.cards || []).find((c) => c.person_id === f.person_id);
+    if (!card) { f.err = tr("{name} has no card last month.", { name: f.name }); renderAll(); mgrFocus("mgr-copy"); return; }
+    f.currency = card.currency || f.currency;
+    const known = (st.doc.stores || []).map((s) => s.store_id), stores = (card.stores || []).filter((s) => known.includes(s));
+    if (stores.length) f.stores = stores;
+    f.lines = (card.lines || []).map((l) => { const x = mgrLineForm(l); x.from = ""; x.to = ""; x.actual = ""; return x; });
+    f.start = ""; f.end = ""; f.paid = "";
+    f.said = tr("Copied from {m}. Check the dates, then save.", { m: monthName(prev) });
+    renderAll();
+    mgrFocus("mgr-copy");
+  } catch (e) {
+    if (S.locked || !S.mgr || S.mgr.form !== f) return;
+    f.busy = false; f.err = e.message;
+    renderAll();
+  }
+}
+
+function mgrReadNum(s, decimals, max) {
+  const t = String(s === null || s === undefined ? "" : s).trim().replace(",", ".");
+  if (!t) return { value: null, invalid: false };
+  if (!new RegExp("^\\d{1,13}" + (decimals ? "(\\.\\d{1," + decimals + "})?" : "") + "$").test(t) || Number(t) > max) return { value: null, invalid: true };
+  return { value: Number(t), invalid: false };
+}
+function mgrRead(f, month) {
+  const bad = [], need = (id, r, required) => { if (r.invalid || (required && r.value === null)) bad.push(id); return r.value; };
+  const inMonth = (d) => !d || (/^\d{4}-\d{2}-\d{2}$/.test(d) && d.slice(0, 7) === month);
+  const card = { month, person_id: f.person_id, currency: f.currency.trim() || "USD", start_date: f.start || null, end_date: f.end || null,
+    stores: f.stores.slice().sort((a, b) => a - b), note: f.note.trim() || null, paid: need("mgr-f-paid", readAmount(f.paid)), lines: [] };
+  if (f.card_id) card.card_id = f.card_id;
+  if (card.currency.length > 8) bad.push("mgr-f-currency");
+  if (!inMonth(f.start)) bad.push("mgr-f-start");
+  if (!inMonth(f.end)) bad.push("mgr-f-end");
+  if (f.start && f.end && f.start > f.end) bad.push("mgr-f-start", "mgr-f-end");
+  f.lines.forEach((l, i) => {
+    const p = "mgr-l" + i + "-", label = l.label.trim() || null, label_ru = l.label_ru.trim() || null;
+    let config;
+    if (l.kind === "sellout") {
+      let last = 0, paysLast = 0;
+      config = { bands: l.bands.map((b, j) => {
+        const from = need(p + "b" + j + "-from", mgrReadNum(b.from, 2, 1000), true), pays = need(p + "b" + j + "-pays", readAmount(b.pays), true);
+        if (from !== null && from <= last) bad.push(p + "b" + j + "-from");
+        if (from !== null) last = from;
+        if (pays !== null && pays < paysLast) bad.push(p + "b" + j + "-pays");
+        if (pays !== null) paysLast = pays;
+        return { from: from === null ? null : Math.round(from * 100) / 10000, pays };
+      }) };
+    } else if (l.kind === "discount") {
+      config = { amount: need(p + "amount", readAmount(l.amount), true), max_pct: need(p + "max", mgrReadNum(l.max_pct, 2, 100), true) };
+    } else {
+      if (!label) bad.push(p + "label");
+      const target = need(p + "target", mgrReadNum(l.target, 0, 1000000), true);
+      if (target !== null && target < 1) bad.push(p + "target");
+      if (!inMonth(l.from)) bad.push(p + "from");
+      if (!inMonth(l.to)) bad.push(p + "to");
+      if (l.from && l.to && l.from > l.to) bad.push(p + "from", p + "to");
+      config = { amount: need(p + "amount", readAmount(l.amount), true), target, count: l.count, from: l.from || null, to: l.to || null,
+        actual_manual: l.count === "manual" ? need(p + "actual", mgrReadNum(l.actual, 0, 1000000)) : null };
+    }
+    card.lines.push({ kind: l.kind, label, label_ru, config });
+  });
+  return { card, bad };
+}
+function mgrStored(c) {
+  return { currency: c.currency, start_date: c.start_date || null, end_date: c.end_date || null, stores: (c.stores || []).slice().sort((a, b) => a - b), note: c.note || null,
+    paid: num(c.paid), lines: (c.lines || []).map((l) => { const k = l.config || {};
+      return { kind: l.kind, label: l.label || null, label_ru: l.label_ru || null,
+        config: l.kind === "sellout" ? { bands: (k.bands || []).map((b) => ({ from: Number(b.from), pays: Number(b.pays) })) }
+          : l.kind === "discount" ? { amount: Number(k.amount), max_pct: Number(k.max_pct) }
+          : { amount: Number(k.amount), target: Number(k.target), count: k.count, from: k.from || null, to: k.to || null, actual_manual: k.count === "manual" ? num(k.actual_manual) : null } }; }) };
+}
+function mgrChanges(old, card, doc) {
+  const rows = [], cur = card.currency, day = (d, none) => (d ? fmtDate(d) : tr(none));
+  const storeNames = (ids) => ids.map((id) => ((doc.stores || []).find((s) => s.store_id === id) || {}).name || String(id)).join(", ");
+  if (!old) rows.push({ label: tr("Card"), becomes: card.lines.length ? monthName(card.month) : tr("KPIs not yet confirmed.") });
+  const o = old || { currency: "USD", start_date: null, end_date: null, stores: card.stores, note: null, paid: null, lines: [] };
+  if (o.currency !== cur) rows.push({ label: tr("Currency of the amounts"), was: old ? o.currency : "", becomes: cur });
+  if (o.start_date !== card.start_date) rows.push({ label: tr("First day counted"), was: day(o.start_date, "start of the month"), becomes: day(card.start_date, "start of the month") });
+  if (o.end_date !== card.end_date) rows.push({ label: tr("Last day counted"), was: day(o.end_date, "end of the month"), becomes: day(card.end_date, "end of the month") });
+  if (JSON.stringify(o.stores) !== JSON.stringify(card.stores)) rows.push({ label: tr("Stores measured"), was: storeNames(o.stores), becomes: storeNames(card.stores) });
+  for (let i = 0; i < Math.max(o.lines.length, card.lines.length); i++) {
+    const a = o.lines[i], b = card.lines[i];
+    if (JSON.stringify(a || null) === JSON.stringify(b || null)) continue;
+    rows.push({ label: tr("Line {n}", { n: i + 1 }), was: a ? mgrLineSummary(a, o.currency) : "", becomes: b ? mgrLineSummary(b, cur) : tr("removed") });
+  }
+  if (o.paid !== card.paid) rows.push({ label: tr("Paid"), was: old ? mgrMoney(o.paid, o.currency) : "", becomes: mgrMoney(card.paid, cur) });
+  if (o.note !== card.note) rows.push({ label: tr("Note"), was: o.note || (old ? "—" : ""), becomes: card.note || "—" });
+  return rows;
+}
+async function mgrSave() {
+  const st = mgrState(), f = st.form, month = st.month;
+  if (!f || f.busy || S.locked || !st.doc) return;
+  const { card, bad } = mgrRead(f, month);
+  if (bad.length) {
+    f.err = tr("Check the fields marked."); f.said = null;
+    renderAll();
+    bad.forEach((id, k) => { const n = document.getElementById(id); markInvalid(n, true); if (n && !k) n.focus(); });
+    return;
+  }
+  const onFile = f.card_id ? (st.doc.cards || []).find((c) => c.card_id === f.card_id) : null;
+  const changes = mgrChanges(onFile ? mgrStored(onFile) : null, card, st.doc);
+  if (!changes.length) { f.err = null; renderAll(); toast(tr("Nothing has changed.")); return; }
+  const yes = await kitConfirm({ title: tr(onFile ? "Save the card of {name}?" : "Add a card for {name}?", { name: f.name }), body: tr("The payout is worked out again at once."),
+    changes, ok: tr("Save card"), lang: LANG });
+  if (!yes || S.locked || !S.tabs.managers || !S.mgr || S.mgr.form !== f || f.busy || st.month !== month) return;
+  f.busy = true; f.err = null; f.said = null;
+  renderAll();
+  try {
+    const d = await api("save_manager_card", { card });
+    if (S.locked || S.mgr !== st || st.form !== f) return;
+    mgrSeq++; st.doc = d; st.busy = false; st.err = null; st.form = null;
+    renderAll();
+    const saved = (d.cards || []).find((c) => c.person_id === f.person_id);
+    mgrFocus(saved ? "mgr-edit-" + saved.card_id : "mgr-add");
+    toast(tr("Saved."));
+  } catch (e) {
+    if (S.locked || S.mgr !== st || st.form !== f) return;
+    f.busy = false; f.err = e.message;
+    renderAll();
+  }
+}
+async function mgrDelete(card) {
+  const st = mgrState(), month = st.month;
+  if (st.busy || S.locked) return;
+  const yes = await kitConfirm({ title: tr("Delete the card of {name} for {month}?", { name: card.name, month: monthName(month) }), body: tr("The card and its lines are removed."),
+    ok: tr("Delete card"), danger: true, lang: LANG });
+  if (!yes || S.locked || !S.tabs.managers || S.mgr !== st || st.month !== month || st.busy || st.form) return;
+  st.busy = true;
+  renderAll();
+  try {
+    const d = await api("delete_manager_card", { card_id: card.card_id });
+    if (S.locked || S.mgr !== st) return;
+    mgrSeq++; st.doc = d; st.busy = false; st.err = null;
+    renderAll();
+    mgrFocus("mgr-add-person");
+    toast(tr("Card deleted."));
+  } catch (e) {
+    if (S.locked || S.mgr !== st) return;
+    st.busy = false;
+    renderAll();
+    toast(e.message, true);
+  }
+}
+
+function mgrFormEl(st) {
+  const f = st.form, off = f.busy ? true : null, first = st.month + "-01", lastDay = st.month + "-" + String(new Date(Date.UTC(Number(st.month.slice(0, 4)), Number(st.month.slice(5, 7)), 0)).getUTCDate()).padStart(2, "0");
+  const hint = (id, text) => el("span", { class: "small mgr-hint", id, text: tr(text) });
+  const box = (id, label, obj, key, attrs, hintText, cls) => el("label", { class: "field" + (cls ? " " + cls : ""), for: id }, el("span", { class: "lbl", text: tr(label) }),
+    el("input", Object.assign({ type: "text", id, autocomplete: "off", value: obj[key], disabled: off, "aria-describedby": hintText ? id + "-hint" : null,
+      oninput: (e) => { obj[key] = e.target.value; markInvalid(e.target, false); } }, attrs || {})),
+    hintText ? hint(id + "-hint", hintText) : null);
+  const amount = { inputmode: "numeric", class: "mgr-num", maxlength: "16" }, pct = { inputmode: "decimal", class: "mgr-num", maxlength: "7" }, whole = { inputmode: "numeric", class: "mgr-num", maxlength: "7" };
+  const date = { type: "date", min: first, max: lastDay };
+  const stores = (st.doc.stores || []).length > 1 ? el("fieldset", { class: "mgr-stores", id: "mgr-f-stores" }, el("legend", { class: "lbl", text: tr("Stores measured") }),
+    st.doc.stores.map((s) => el("label", { class: "mgr-tick" }, el("input", { type: "checkbox", value: String(s.store_id), checked: f.stores.includes(s.store_id) ? true : null, disabled: off,
+      onchange: (e) => { f.stores = e.target.checked ? f.stores.concat(s.store_id) : f.stores.filter((x) => x !== s.store_id);
+        if (!f.stores.length) { f.stores = [s.store_id]; e.target.checked = true; } } }), " ", s.name))) : null;
+
+  const lineEl = (l, i) => {
+    const p = "mgr-l" + i + "-";
+    const kind = el("select", { id: p + "kind", disabled: off, onchange: () => { l.kind = kind.value; mgrRedraw(p + "kind"); } },
+      [["sellout", "Sell-out against the store target"], ["discount", "Discount ratio under a ceiling"], ["kpi", "KPI of the month, yes or no"]].map(([v, t]) => el("option", { value: v, selected: l.kind === v ? true : null, text: tr(t) })));
+    const parts = [el("div", { class: "mgr-grid" },
+      el("label", { class: "field", for: p + "kind" }, el("span", { class: "lbl", text: tr("Kind of line") }), kind),
+      box(p + "label", l.kind === "kpi" ? "Name of the KPI" : "Name", l, "label", { maxlength: "80", placeholder: l.kind === "kpi" ? null : tr(MGR_KIND[l.kind]) }, l.kind === "kpi" ? null : "Optional."),
+      box(p + "label-ru", "Name in Russian", l, "label_ru", { maxlength: "80" }, "Optional."))];
+    if (l.kind === "sellout") {
+      parts.push(el("p", { class: "small mgr-how", text: tr("Pays the amount of the highest band reached. Measured on the whole month.") }),
+        el("div", { class: "mgr-bands" }, l.bands.map((b, j) => el("div", { class: "mgr-band", role: "group", "aria-label": tr("Band {n}", { n: j + 1 }) },
+          box(p + "b" + j + "-from", "From, % of target", b, "from", pct), box(p + "b" + j + "-pays", "Pays", b, "pays", amount),
+          el("button", { type: "button", class: "btn mgr-band-remove", "aria-label": tr("Remove band") + " " + (j + 1), disabled: off || l.bands.length < 2 ? true : null,
+            onclick: () => { l.bands.splice(j, 1); mgrRedraw(p + "band-add"); }, text: tr("Remove") })))),
+        el("button", { type: "button", class: "btn", id: p + "band-add", disabled: off || l.bands.length >= MGR_MAX_BANDS ? true : null,
+          onclick: () => { l.bands.push({ from: "", pays: "" }); mgrRedraw(p + "b" + (l.bands.length - 1) + "-from"); }, text: tr("Add a band") }));
+    } else if (l.kind === "discount") {
+      parts.push(el("div", { class: "mgr-grid" }, box(p + "amount", "Amount paid", l, "amount", amount),
+        box(p + "max", "Highest discount, %", l, "max_pct", pct, "Pays in full at this discount or under it. Nothing above.")));
+    } else {
+      const count = el("select", { id: p + "count", disabled: off, onchange: () => { l.count = count.value; mgrRedraw(p + "count"); } },
+        Object.keys(MGR_COUNT).map((v) => el("option", { value: v, selected: l.count === v ? true : null, text: tr(MGR_COUNT[v]) })));
+      parts.push(el("div", { class: "mgr-grid" }, box(p + "amount", "Amount paid", l, "amount", amount),
+        box(p + "target", "Target", l, "target", whole, "Pays in full when the count reaches the target. Otherwise nothing."),
+        el("label", { class: "field", for: p + "count" }, el("span", { class: "lbl", text: tr("How it is counted") }), count),
+        l.count === "manual" ? box(p + "actual", "Count so far", l, "actual", whole, "Type the count yourself. Empty: not known yet.") : null,
+        box(p + "from", "From", l, "from", date, "Leave empty for the whole month."), box(p + "to", "To", l, "to", date, "Leave empty for the whole month.")));
+    }
+    parts.push(el("button", { type: "button", class: "btn mgr-line-remove", id: p + "remove", "aria-label": tr("Remove line") + " " + (i + 1), disabled: off,
+      onclick: () => { f.lines.splice(i, 1); mgrRedraw("mgr-line-add"); }, text: tr("Remove line") }));
+    return el("fieldset", { class: "mgr-line", "data-line": String(i) }, el("legend", { class: "in-sub", text: tr("Line {n}", { n: i + 1 }) }), parts);
+  };
+
+  const full = f.lines.length >= MGR_MAX_LINES;
+  return el("form", { id: "mgr-form", class: "mgr-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); mgrSave(); },
+    onkeydown: (ev) => { if (ev.key === "Escape" && !ev.defaultPrevented && ev.target.tagName !== "SELECT") { ev.preventDefault(); mgrCancel(); } } },
+    el("h2", { class: "sec-title", text: tr("The card") }),
+    el("div", { class: "mgr-grid" },
+      box("mgr-f-currency", "Currency of the amounts", f, "currency", { maxlength: "8", spellcheck: "false", autocapitalize: "characters" }, "For example USD."),
+      box("mgr-f-start", "First day counted", f, "start", date, "Leave empty to count from the 1st. A later day scales the total by days."),
+      box("mgr-f-end", "Last day counted", f, "end", date, "Leave empty to count to the end of the month."),
+      box("mgr-f-paid", "Paid", f, "paid", amount, "What was paid for this month. Leave empty until it is paid."),
+      box("mgr-f-note", "Note", f, "note", { maxlength: "500" }, null, "mgr-wide")),
+    stores,
+    el("h2", { class: "sec-title", text: tr("Lines") }),
+    el("p", { class: "small", id: "mgr-lines-how", text: tr("A card saved with no lines shows \"KPIs not yet confirmed\".") }),
+    f.lines.map(lineEl),
+    el("div", { class: "in-actions" },
+      el("button", { type: "button", class: "btn", id: "mgr-line-add", disabled: off || full ? true : null,
+        onclick: () => { f.lines.push(mgrBlankLine(f.lines.some((x) => x.kind === "sellout") ? (f.lines.some((x) => x.kind === "discount") ? "kpi" : "discount") : "sellout")); mgrRedraw("mgr-l" + (f.lines.length - 1) + "-kind"); }, text: tr("Add a line") }),
+      el("button", { type: "button", class: "btn", id: "mgr-copy", disabled: off, onclick: mgrCopyPrev, text: tr("Copy last month") }),
+      full ? el("span", { class: "small", text: tr("A card can have at most 8 lines.") }) : null),
+    el("p", { class: "small", id: "mgr-said", role: "status", hidden: f.said ? null : true, text: f.said || "" }),
+    el("p", { class: "form-err", id: "mgr-err", role: "alert", hidden: f.err ? null : true, text: f.err || "" }),
+    el("div", { class: "in-actions mgr-save-row" },
+      el("button", { type: "submit", class: "btn primary", id: "mgr-save", disabled: off, text: f.busy ? tr("Saving…") : tr("Save card") }),
+      el("button", { type: "button", class: "btn", id: "mgr-cancel", disabled: off, onclick: mgrCancel, text: tr("Cancel") })));
+}
+
+function mgrCardEl(c, st) {
+  const cur = c.currency, off = st.busy ? true : null;
+  const box = el("article", { class: "mgr-card", id: "mgr-card-" + c.card_id, "data-person": c.person_id }, el("h2", { class: "sec-title", text: c.name }));
+  const actions = el("div", { class: "in-actions" },
+    el("button", { type: "button", class: "btn", id: "mgr-edit-" + c.card_id, "aria-label": tr("Edit card") + ": " + c.name, disabled: off, onclick: () => mgrEdit(c), text: tr("Edit card") }),
+    el("button", { type: "button", class: "btn", id: "mgr-delete-" + c.card_id, "aria-label": tr("Delete card") + ": " + c.name, disabled: off, onclick: () => mgrDelete(c), text: tr("Delete card") }));
+  if (c.placeholder) {
+    box.append(el("p", { class: "notice mgr-none", text: tr("KPIs not yet confirmed.") }));
+    if (c.note) box.append(el("p", { class: "small mgr-note", text: tr("Note") + ": " + c.note }));
+    box.append(actions);
+    return box;
+  }
+  const two = (main, sub) => [el("span", { class: "num", text: main }), sub ? el("span", { class: "small mgr-sub", text: sub }) : null];
+  const row = (l) => {
+    const k = l.config || {};
+    let what, actual, target, result;
+    if (l.kind === "sellout") {
+      what = tr("Net retail sales against the store target, whole month");
+      actual = l.result === "no_target" ? two(fmtUZS(l.actual) + " " + tr("so'm")) : two(tr("{p} of target", { p: mgrRatio(l.attainment) }), tr("{a} of {b}", { a: fmtUZS(l.actual), b: fmtUZS(l.target) + " " + tr("so'm") }));
+      target = (k.bands || []).map((b) => el("span", { class: "mgr-bandline num", text: tr("from {p}: {v}", { p: mgrRatio(b.from), v: mgrMoney(b.pays, cur) }) }));
+      result = l.result === "band" ? tr("Band from {p}", { p: mgrRatio(l.band && l.band.from) }) : l.result === "not" ? tr("Under the first band") : tr("No store target set");
+    } else if (l.kind === "discount") {
+      what = tr("The month's retail discount, whole month");
+      actual = two(num(l.actual) === null ? "—" : mgrDec(Number(l.actual).toFixed(2)) + "%");
+      target = two(tr("up to {p}", { p: mgrPct(l.target) }));
+      result = l.result === "met" ? tr("Met") : l.result === "not" ? tr("Not met") : tr("No sales yet");
+    } else {
+      what = tr(MGR_COUNT[k.count] || "") + " · " + fmtDate(l.from) + " – " + fmtDate(l.to);
+      actual = two(num(l.actual) === null ? "—" : fmtNum(l.actual));
+      target = two(fmtNum(l.target));
+      result = l.result === "met" ? tr("Met") : l.result === "not" ? tr("Not met") : tr("Not typed yet");
+    }
+    const good = l.result === "met" || l.result === "band";
+    return el("tr", { "data-kind": l.kind, "data-result": l.result },
+      el("th", { scope: "row" }, el("span", { class: "mgr-name", text: mgrLineName(l) }), el("span", { class: "small mgr-sub", text: what })),
+      el("td", { class: "r", "data-label": tr("Actual") }, el("span", { class: "mgr-cell" }, actual)),
+      el("td", { class: "r", "data-label": tr("Target") }, el("span", { class: "mgr-cell" }, target)),
+      el("td", { "data-label": tr("Result") }, el("span", { class: "tag" + (good ? " act" : ""), text: result })),
+      el("td", { class: "r num", "data-label": tr("Payout"), text: mgrMoney(l.payout, cur) }));
+  };
+  const p = c.proration || {}, part = Number(p.days) < Number(p.days_in_month);
+  const vars = { from: fmtDate(p.from), to: fmtDate(p.to), days: p.days, n: p.days_in_month };
+  const counted = !part ? tr("The whole month is counted.")
+    : c.start_date && c.end_date ? tr("Counted from {from} to {to}: {days} of {n} days", vars)
+    : c.end_date ? tr("Counted to {to}: {days} of {n} days", vars) : tr("Counted from {from}: {days} of {n} days", vars);
+  const sum = (cls, label, value) => el("div", { class: "mgr-sumrow " + cls }, el("span", { class: "lbl", text: tr(label) }), el("span", { class: "num", text: value }));
+  box.append(
+    el("div", { class: "table-wrap" }, el("table", { class: "tbl mgr-lines" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("Line") }), el("th", { scope: "col", class: "r", text: tr("Actual") }), el("th", { scope: "col", class: "r", text: tr("Target") }),
+        el("th", { scope: "col", text: tr("Result") }), el("th", { scope: "col", class: "r", text: tr("Payout") }))),
+      el("tbody", {}, c.lines.map(row)))),
+    el("div", { class: "mgr-sum" },
+      sum("mgr-subtotal", "Subtotal", mgrMoney(c.subtotal, cur)),
+      el("p", { class: "mgr-counted" + (part ? " part" : ""), text: counted }),
+      sum("mgr-total", "Total", mgrMoney(c.total, cur)),
+      sum("mgr-paid", "Paid", mgrMoney(c.paid, cur)),
+      sum("mgr-diff", "Difference", num(c.difference) === null ? "—" : cur + " " + signedRaw(Number(c.difference)))),
+    ...(c.note ? [el("p", { class: "small mgr-note", text: tr("Note") + ": " + c.note })] : []),
+    actions);
+  return box;
+}
+
+function renderManagers(main) {
+  const st = mgrState(), d = st.doc;
+  const sec = el("section", { class: "screen mgr", id: "screen-managers" },
+    el("h1", { class: "title", id: "mgr-title", text: (st.form ? tr(st.form.card_id ? "Edit card: {name}" : "New card: {name}", { name: st.form.name }) : tr("Managers")) + " · " + monthName(st.month) }));
+  main.append(sec);
+  if (!d && !st.busy && !st.err) { st.busy = true; queueMicrotask(mgrLoad); }
+  if (st.err) {
+    sec.append(el("p", { class: "notice", role: "alert", id: "mgr-load-err" }, st.err + " ",
+      el("button", { type: "button", class: "btn", id: "mgr-retry", onclick: mgrLoad, text: tr("Try again") })));
+    return;
+  }
+  if (!d) { sec.append(el("p", { class: "small", role: "status", id: "mgr-loading", text: tr("Loading the cards…") })); return; }
+  if (st.form) { sec.append(mgrFormEl(st)); return; }
+
+  if (!d.month_over) sec.append(el("p", { class: "small", id: "mgr-running", text: tr("This month is still running. The figures are so far.") }));
+  const cards = d.cards || [];
+  if (!cards.length) sec.append(el("p", { class: "notice", id: "mgr-empty", text: tr("No cards for this month yet.") }));
+  sec.append(el("div", { class: "mgr-cards", id: "mgr-cards" }, cards.map((c) => mgrCardEl(c, st))));
+
+  const free = (d.people || []).filter((p) => !cards.some((c) => c.person_id === p.person_id));
+  const who = el("select", { id: "mgr-add-person", disabled: st.busy || !free.length ? true : null },
+    el("option", { value: "", text: tr("Choose a person") }), free.map((p) => el("option", { value: p.person_id, text: p.name })));
+  sec.append(el("form", { class: "mgr-add", id: "mgr-add-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault();
+      const p = free.find((x) => x.person_id === who.value);
+      if (!p) { markInvalid(who, true); who.focus(); return; }
+      mgrEdit(null, p); } },
+    el("label", { class: "field", for: "mgr-add-person" }, el("span", { class: "lbl", text: tr("Person") }), who),
+    el("button", { type: "submit", class: "btn", id: "mgr-add", disabled: st.busy || !free.length ? true : null, text: tr("Add a card") }),
+    free.length ? null : el("span", { class: "small", text: tr("Everyone has a card this month.") })));
+  who.addEventListener("change", () => markInvalid(who, false));
+}
+
+Object.assign(RU, {
+  "Whose sale it is": "Чья это продажа",
+  "Back to Inputs": "Назад во «Вводные»",
+  "Loading the rules…": "Загружаю правила…",
+  "These rules decide how a ticket is counted: whether it is a retail sale, and who sold it. A rule works on every ticket at once, old and new.":
+    "Эти правила определяют, как учитывается чек: розничная ли это продажа и кто её сделал. Правило сразу действует на все чеки, старые и новые.",
+  "You can look at the rules. Changing them needs the right to edit Performance. Ask the administrator.":
+    "Вы можете смотреть правила. Чтобы менять их, нужно право изменять показатели. Обратитесь к администратору.",
+  "Left out of retail": "Не входит в розницу",
+  "Given to another person": "Продажа записывается на другого",
+  "No rule leaves a sale out of retail.": "Правил, исключающих продажу из розницы, нет.",
+  "No rule gives a sale to another person.": "Правил, передающих продажу другому человеку, нет.",
+  "Sales to client {code} are left out of retail ({why}).": "Продажи клиенту {code} не входят в розницу ({why}).",
+  "Sales to client {code} ({name}) are left out of retail ({why}).": "Продажи клиенту {code} ({name}) не входят в розницу ({why}).",
+  "A note containing «{words}» leaves the sale out of retail ({why}).": "Примечание со словами «{words}» исключает продажу из розницы ({why}).",
+  "A note containing «{words}» gives the sale to {person}.": "Примечание со словами «{words}» записывает продажу на: {person}.",
+  "It decides {n} in the last 12 months.": "Определяет {n} за последние 12 месяцев.",
+  "It decides no ticket in the last 12 months.": "За последние 12 месяцев не определило ни одного чека.",
+  "Added by {who}, {when}.": "Добавил(а): {who}, {when}.",
+  "Reason: {t}": "Причина: {t}",
+  "This person is no longer on the list of salespeople.": "Этого человека больше нет в списке продавцов.",
+  "Remove rule": "Убрать правило",
+  "Remove this rule?": "Убрать это правило?",
+  "Removing it changes {n} of the last 12 months: each is counted without it.": "Если его убрать, изменится учёт чеков за последние 12 месяцев: {n}. Каждый будет учитываться без него.",
+  "Removing it changes no ticket of the last 12 months.": "Если его убрать, ни один чек за последние 12 месяцев не изменится.",
+  "The change is at once and reaches past months too, not only the current one.": "Изменение действует сразу и касается и прошлых месяцев, не только текущего.",
+  "It also reaches months with a payout already marked as paid: {m}. Their figures change; the amounts paid stay as typed.": "Оно касается и месяцев с уже отмеченной выплатой: {m}. Их цифры изменятся; выплаченные суммы останутся как введены.",
+  "The rule is removed.": "Правило убрано.",
+  "Corrected by hand": "Исправлено вручную",
+  "{n} corrected by hand, {m} of them sold in the last 12 months. A correction goes before any rule.": "Исправлено вручную: {n}, из них продано за последние 12 месяцев: {m}. Исправление важнее любого правила.",
+  "No ticket is corrected by hand.": "Вручную не исправлен ни один чек.",
+  "One ticket is corrected with Correct, in the ticket list of the Month screen.": "Один чек исправляется кнопкой «Исправить» в списке чеков на экране «Месяц».",
+  "Open the Month screen": "Открыть экран «Месяц»",
+  "Add a rule": "Добавить правило",
+  "What the rule does": "Что делает правило",
+  "Leaves a client's sales out of retail": "Исключает продажи клиенту из розницы",
+  "Leaves a sale out of retail by words in its note": "Исключает продажу из розницы по словам в примечании",
+  "Gives a sale to another person by words in its note": "Записывает продажу на другого по словам в примечании",
+  "Client reference": "Код клиента",
+  "Words in the note": "Слова в примечании",
+  "At least 3 characters. Capital and small letters count as the same.": "Не меньше 3 знаков. Заглавные и строчные буквы не различаются.",
+  "Why it is left out": "Почему не входит в розницу",
+  "Who sold it": "Кто продал",
+  "Reason (optional)": "Причина (необязательно)",
+  "Add rule": "Добавить правило",
+  "Adding…": "Добавляю…",
+  "Choose what the rule does.": "Выберите, что делает правило.",
+  "Type the client's reference.": "Введите код клиента.",
+  "The words must be at least 3 characters long.": "Слов должно быть не меньше 3 знаков.",
+  "The words cannot contain %, _ or \\.": "В словах не должно быть знаков %, _ и \\.",
+  "The words can be at most 80 characters.": "Слов может быть не больше 80 знаков.",
+  "The reason can be at most 200 characters.": "Причина может быть не длиннее 200 знаков.",
+  "Choose why the sale is left out of retail.": "Выберите, почему продажа не входит в розницу.",
+  "Choose the person from the list.": "Выберите человека из списка.",
+  "Choose what kind of rule it is.": "Выберите вид правила.",
+  "There is already a rule for that.": "Такое правило уже есть.",
+  "That rule was not found. Open the list again.": "Правило не найдено. Откройте список ещё раз.",
+  "The rule is added. It changes {n} of the last 12 months, past months included, at once.": "Правило добавлено. Оно сразу меняет {n} за последние 12 месяцев, в том числе в прошлых месяцах.",
+  "The rule is added. It changes no ticket of the last 12 months; it counts every matching ticket from now on, old ones too.": "Правило добавлено. За последние 12 месяцев оно не меняет ни одного чека; теперь оно учитывает каждый подходящий чек, и старые тоже.",
+  "Nobody can be named yet. A person needs a sales-rep name in Access that matches an active sales rep. Ask the administrator.":
+    "Пока некого выбрать. Человеку нужно имя продавца в «Доступе», совпадающее с действующим продавцом. Обратитесь к администратору.",
+  "Some sales are left out of retail, or counted for another person, by rule.": "Некоторые продажи по правилам не входят в розницу или записываются на другого человека.",
+  "See the rules": "Посмотреть правила",
+});
+
+const WS_BASES = ["founder", "trade", "staff", "cost_transfer", "other"];
+const wsBlankForm = () => ({ kind: "", pattern: "", basis: "", person: "", note: "", err: null, busy: false });
+function rulesDirty() {
+  const f = S.ruleForm;
+  return !!f && !f.busy && route().name === "rules" && (f.pattern.trim() !== "" || f.note.trim() !== "");
+}
+function wsSentence(list, r) {
+  if (list === "seller") return tr("A note containing «{words}» gives the sale to {person}.", { words: r.pattern, person: r.seller_name || r.seller });
+  const why = basisWord(r.basis).toLowerCase();
+  if (r.kind === "client") return blank(r.client_name) ? tr("Sales to client {code} are left out of retail ({why}).", { code: r.pattern, why })
+    : tr("Sales to client {code} ({name}) are left out of retail ({why}).", { code: r.pattern, name: r.client_name, why });
+  return tr("A note containing «{words}» leaves the sale out of retail ({why}).", { words: r.pattern, why });
+}
+const wsDecides = (n) => (num(n) > 0 ? tr("It decides {n} in the last 12 months.", { n: pl(num(n), "ticket") }) : tr("It decides no ticket in the last 12 months."));
+function wsTake(d) {
+  S.rulesDoc = { key: "rules", doc: d, err: null };
+  S.yearDoc = null; S.brandDoc = null; S.inDoc = null;
+  if (S.month) loadMonth(); else renderAll();
+}
+async function wsRemove(list, r) {
+  const paid = num(r.paid_months);
+  const yes = await kitConfirm({ title: tr("Remove this rule?"),
+    body: [wsSentence(list, r), num(r.tickets) > 0 ? tr("Removing it changes {n} of the last 12 months: each is counted without it.", { n: pl(num(r.tickets), "ticket") })
+      : tr("Removing it changes no ticket of the last 12 months."),
+      tr("The change is at once and reaches past months too, not only the current one."),
+      paid > 0 ? tr("It also reaches months with a payout already marked as paid: {m}. Their figures change; the amounts paid stay as typed.", { m: pl(paid, "month") }) : null].filter(Boolean),
+    ok: tr("Remove rule"), danger: true, lang: LANG });
+  if (!yes || S.locked) return;
+  try {
+    const d = await api("rule_remove", { list, id: r.id });
+    if (S.locked) return;
+    if (S.ruleForm) S.ruleForm.err = null;
+    wsTake(d);
+    toast(tr("The rule is removed."));
+  } catch (e) {
+    if (S.locked) return;
+    toast(e.message, true);
+    if (e.status === 409) { S.rulesDoc = null; renderAll(); }
+  }
+}
+async function wsAdd() {
+  const f = S.ruleForm;
+  if (!f || f.busy) return;
+  const words = f.pattern.trim(), fail = (m) => { f.err = m; renderAll(); const n = $("#ws-err"); if (n) n.scrollIntoView({ block: "nearest" }); };
+  if (!f.kind) return fail("Choose what the rule does.");
+  if (f.kind === "client" && !words) return fail("Type the client's reference.");
+  if (f.kind !== "client" && words.length < 3) return fail("The words must be at least 3 characters long.");
+  if (f.kind !== "client" && /[%_\\]/.test(words)) return fail("The words cannot contain %, _ or \\.");
+  if (f.kind !== "seller" && !f.basis) return fail("Choose why the sale is left out of retail.");
+  if (f.kind === "seller" && !f.person) return fail("Choose the person from the list.");
+  const rule = f.kind === "seller" ? { kind: f.kind, pattern: words, person_id: f.person } : { kind: f.kind, pattern: words, basis: f.basis, note: f.note.trim() || null };
+  f.busy = true; f.err = null; renderAll();
+  try {
+    const d = await api("rule_add", { rule });
+    if (S.locked) return;
+    const made = (f.kind === "seller" ? d.seller : d.basis.filter((x) => x.kind === f.kind)).find((x) => String(x.pattern).toLowerCase() === words.toLowerCase());
+    S.ruleForm = wsBlankForm();
+    wsTake(d);
+    toast(made && num(made.tickets) > 0 ? tr("The rule is added. It changes {n} of the last 12 months, past months included, at once.", { n: pl(num(made.tickets), "ticket") })
+      : tr("The rule is added. It changes no ticket of the last 12 months; it counts every matching ticket from now on, old ones too."));
+  } catch (e) {
+    if (S.locked) return;
+    f.busy = false; f.err = e.raw || e.message;
+    renderAll();
+  }
+}
+function wsList(id, list, rows, emptyText, canEdit) {
+  if (!rows.length) return el("p", { class: "small", id: id + "-none", text: tr(emptyText) });
+  return el("ul", { class: "ws-list", id }, rows.map((r) => el("li", { "data-id": String(r.id), "data-kind": list === "seller" ? "seller" : r.kind },
+    el("div", { class: "ws-text" },
+      el("p", { class: "ws-what", text: wsSentence(list, r) }),
+      el("p", { class: "small ws-meta" }, wsDecides(r.tickets),
+        blank(r.note) ? null : " " + tr("Reason: {t}", { t: r.note }) + (/[.!?…]$/.test(String(r.note).trim()) ? "" : "."),
+        blank(r.added_by) ? null : " " + tr("Added by {who}, {when}.", { who: r.added_by, when: fmtDate(r.added_at) }),
+        list === "seller" && r.on_list === false ? " " + tr("This person is no longer on the list of salespeople.") : null)),
+    canEdit ? el("button", { type: "button", class: "btn ws-remove", "aria-label": tr("Remove rule") + ": " + wsSentence(list, r), onclick: () => wsRemove(list, r), text: tr("Remove") }) : null)));
+}
+function wsForm(d) {
+  if (!S.ruleForm) S.ruleForm = wsBlankForm();
+  const f = S.ruleForm, people = d.people || [];
+  const keep = (key, redraw) => (e) => { f[key] = e.target.value; if (redraw) { f.err = null; renderAll(); const n = document.getElementById(e.target.id); if (n) n.focus(); } };
+  const field = (id, label, node, hint) => el("label", { class: "field", for: id }, el("span", { class: "lbl", text: tr(label) }), node, hint ? el("span", { class: "small", text: tr(hint) }) : null);
+  const kinds = [["client", "Leaves a client's sales out of retail"], ["note", "Leaves a sale out of retail by words in its note"], ["seller", "Gives a sale to another person by words in its note"]];
+  const pick = (id, key, opts) => el("select", { id, onchange: keep(key) }, el("option", { value: "", text: tr("Choose…") }), opts.map(([v, label]) => el("option", { value: v, selected: f[key] === v ? true : null, text: label })));
+  const words = () => el("input", { type: "text", id: "ws-pattern", maxlength: "80", autocomplete: "off", spellcheck: "false", value: f.pattern, oninput: keep("pattern") });
+  return el("form", { id: "ws-form", class: "ws-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); wsAdd(); } },
+    el("div", { class: "ws-fields" },
+      field("ws-kind", "What the rule does", el("select", { id: "ws-kind", onchange: keep("kind", true) }, el("option", { value: "", text: tr("Choose…") }),
+        kinds.map(([v, label]) => el("option", { value: v, selected: f.kind === v ? true : null, text: tr(label) })))),
+      f.kind === "client" ? field("ws-pattern", "Client reference", el("input", { type: "text", id: "ws-pattern", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: f.pattern, oninput: keep("pattern") })) : null,
+      f.kind === "note" || f.kind === "seller" ? field("ws-pattern", "Words in the note", words(), "At least 3 characters. Capital and small letters count as the same.") : null,
+      f.kind === "client" || f.kind === "note" ? field("ws-basis", "Why it is left out", pick("ws-basis", "basis", WS_BASES.map((b) => [b, basisWord(b)]))) : null,
+      f.kind === "seller" ? field("ws-person", "Who sold it", pick("ws-person", "person", people.map((p) => [p.person_id, p.label]))) : null,
+      f.kind === "client" || f.kind === "note" ? field("ws-note", "Reason (optional)", el("input", { type: "text", id: "ws-note", maxlength: "200", autocomplete: "off", value: f.note, oninput: keep("note") })) : null),
+    f.kind === "seller" && !people.length ? el("p", { class: "notice", id: "ws-nobody", text: tr("Nobody can be named yet. A person needs a sales-rep name in Access that matches an active sales rep. Ask the administrator.") }) : null,
+    el("p", { class: "form-err", id: "ws-err", role: "alert", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
+    el("p", { class: "in-save-row" }, el("button", { type: "submit", class: "btn primary", id: "ws-add", disabled: f.busy ? true : null, text: f.busy ? tr("Adding…") : tr("Add rule") })));
+}
+function renderRules(main) {
+  const sec = el("section", { class: "screen", id: "screen-rules" },
+    el("p", { class: "ws-back" }, el("a", { class: "btn", id: "ws-back", href: "#/inputs", onclick: tabGo, text: "‹ " + tr("Back to Inputs") })),
+    el("h1", { class: "title", text: tr("Whose sale it is") }));
+  main.append(sec);
+  const st = need("rulesDoc", "rules", {}, "rules");
+  if (pending(sec, st, "Loading the rules…")) return;
+  const d = st.doc, canEdit = S.canEdit;
+  sec.append(...[el("p", { class: "ws-intro", id: "ws-intro", text: tr("These rules decide how a ticket is counted: whether it is a retail sale, and who sold it. A rule works on every ticket at once, old and new.") }),
+    canEdit ? null : el("p", { class: "notice", id: "ws-readonly", text: tr("You can look at the rules. Changing them needs the right to edit Performance. Ask the administrator.") }),
+    el("h2", { class: "sec-title", text: tr("Left out of retail") }),
+    wsList("ws-basis-list", "basis", d.basis || [], "No rule leaves a sale out of retail.", canEdit),
+    el("h2", { class: "sec-title", text: tr("Given to another person") }),
+    wsList("ws-seller-list", "seller", d.seller || [], "No rule gives a sale to another person.", canEdit),
+    el("h2", { class: "sec-title", text: tr("Corrected by hand") }),
+    el("p", { id: "ws-marks", text: num(d.marks) > 0 ? tr("{n} corrected by hand, {m} of them sold in the last 12 months. A correction goes before any rule.", { n: pl(num(d.marks), "ticket"), m: fmtNum(d.marks_recent) })
+      : tr("No ticket is corrected by hand.") }),
+    el("p", { class: "small" }, tr("One ticket is corrected with Correct, in the ticket list of the Month screen.") + " ",
+      el("a", { href: "#/month", id: "ws-to-month", onclick: tabGo, text: tr("Open the Month screen") })),
+    canEdit ? [el("h2", { class: "sec-title", text: tr("Add a rule") }), wsForm(d)] : null].flat().filter(Boolean));
+}
+function rulesLink(id) {
+  return el("p", { class: "ws-foot", id }, el("span", { class: "small", text: tr("Some sales are left out of retail, or counted for another person, by rule.") }), " ",
+    el("a", { class: "btn", id: id + "-go", href: "#/rules", onclick: tabGo, text: id === "in-rules" ? tr("Whose sale it is") : tr("See the rules") }));
 }
 
 function renderAll() {
@@ -3085,7 +4467,7 @@ function restoreSession() {
   if (restoreSession()) {
     try {
       const p = await api("ping");
-      S.name = p.name; S.canEdit = p.can_edit === true; S.locked = false; activeNow();
+      S.name = p.name; takeRights(p); S.locked = false; activeNow();
       await afterUnlock();
     } catch (e) {
       S.locked = true;

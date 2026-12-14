@@ -42,7 +42,7 @@ Object.assign(RU, {
   "No tickets this month.": "В этом месяце чеков нет.",
   "Correct ticket {n}": "Исправить чек {n}",
   "As the rules say": "По правилам",
-  "Seller (leave empty for the ticket's own)": "Продавец (пусто — как в чеке)",
+  "As on the ticket": "Как в чеке", "Earlier sellers": "Прежние продавцы", "Choose the seller from the list.": "Выберите продавца из списка.",
   "Client reference (leave empty for the ticket's own)": "Код клиента (пусто — как в чеке)",
   "Why": "Причина",
   "Save": "Сохранить",
@@ -132,7 +132,8 @@ function renderMonth(main) {
       el("thead", {}, el("tr", {}, el("th", { scope: "col" }), el("th", { scope: "col", class: "r", text: tr("Tickets") }), el("th", { scope: "col", class: "r", text: tr("Value") }))),
       el("tbody", {}, d.excluded.map((x) => el("tr", {}, el("th", { scope: "row", text: basisWord(x.basis) }),
         el("td", { class: "r", text: fmtNum(x.tickets) }), el("td", { class: "r", text: fmtAmt(x.net) }))))))
-      : el("p", { class: "small", id: "excluded-none", text: tr("Nothing was left out this month.") }));
+      : el("p", { class: "small", id: "excluded-none", text: tr("Nothing was left out this month.") }),
+    rulesLink("mo-rules"));                         // rules.js: the rules that leave a sale out or give it to another person
 
   /* tickets */
   sec.append(el("h2", { class: "sec-title", text: tr("Tickets of the month") }),
@@ -226,7 +227,17 @@ function correctTicket(t) {
   const k = t.mark || {};
   const basis = el("select", { id: "tk-basis" }, el("option", { value: "", text: tr("As the rules say") }),
     Object.keys(BASIS_WORD).map((b) => el("option", { value: b, selected: k.basis === b ? true : null, text: basisWord(b) })));
-  const seller = el("input", { type: "text", id: "tk-seller", maxlength: "80", autocomplete: "off", value: k.seller || "" });
+  // the seller is chosen from the people who can be given a target (the name their tickets carry is what is stored),
+  // then, in a group of their own, the earlier sellers: names on the tickets of the last 24 months that are no longer a
+  // person of the list (perf_earlier_sellers), by the name the tickets carry. A name saved before the list was used
+  // stays there, as it was typed.
+  const names = [], earlier = [], known = (v) => names.some((x) => x.value === v) || earlier.some((x) => x.value === v);
+  for (const p of (S.doc && S.doc.inputs && S.doc.inputs.people) || []) if (!blank(p.seller) && !known(p.seller)) names.push({ value: p.seller, label: p.label || p.seller });
+  for (const x of (S.doc && S.doc.earlier_sellers) || []) if (!blank(x.seller) && !known(x.seller)) earlier.push({ value: x.seller, label: x.name || x.seller });
+  if (!blank(k.seller) && !known(k.seller)) names.unshift({ value: k.seller, label: k.seller });
+  const opt = (x) => el("option", { value: x.value, selected: k.seller === x.value ? true : null, text: x.label });
+  const seller = el("select", { id: "tk-seller" }, el("option", { value: "", text: tr("As on the ticket") }), names.map(opt),
+    earlier.length ? el("optgroup", { id: "tk-earlier", label: tr("Earlier sellers") }, earlier.map(opt)) : null);
   const client = el("input", { type: "text", id: "tk-client", maxlength: "20", autocomplete: "off", spellcheck: "false", placeholder: "DLD-…", value: k.client_id || "" });
   const note = el("input", { type: "text", id: "tk-note", maxlength: "300", autocomplete: "off", value: k.note || "" });
   const err = el("p", { class: "form-err", id: "tk-err", role: "alert", hidden: true });
@@ -238,7 +249,7 @@ function correctTicket(t) {
     if (save.disabled) return;
     save.disabled = true; err.hidden = true;
     try {
-      const d = await api("mark_ticket", { month, ticket_id: t.ticket_id, mark: { basis: basis.value || null, seller: seller.value.trim() || null, client_id: client.value.trim() || null, note: note.value.trim() || null } });
+      const d = await api("mark_ticket", { month, ticket_id: t.ticket_id, mark: { basis: basis.value || null, seller: seller.value || null, client_id: client.value.trim() || null, note: note.value.trim() || null } });
       if (S.locked || S.month !== month) return;
       takeDoc(d);
       m.close();
@@ -249,7 +260,7 @@ function correctTicket(t) {
       err.textContent = e.message; err.hidden = false;
       if (e.raw === NO_EDIT) save.remove(); else save.disabled = false;   // no right any more: nothing left to press
     }
-  } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller (leave empty for the ticket's own)", seller),
+  } }, field("tk-basis", "Counted as", basis), field("tk-seller", "Seller", seller),
     field("tk-client", "Client reference (leave empty for the ticket's own)", client), field("tk-note", "Why", note), err);
   const start = () => JSON.stringify([basis.value, seller.value, client.value, note.value]);
   const was = start();

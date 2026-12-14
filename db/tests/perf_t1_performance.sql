@@ -5,10 +5,11 @@ do $$
 declare
   d jsonb; c jsonb; x jsonb; b jsonb; i jsonb; s jsonb; f text;
   a1 uuid; a2 uuid; a3 uuid; a4 uuid; a5 uuid; a6 uuid; a7 uuid; t uuid;
+  pa uuid; pb uuid; sj text; head text := '{"month":"2031-10-01","plan_uzs":200000000,"plan_tickets":5,"plan_large_tickets":1,"plan_large_uzs":100000000,"visits":16,"visits_appointment":4';
   function_list text[] := array['perf_fx(smallint,date)', 'perf_tickets(date,date,smallint)', 'perf_period(date,date,smallint)',
     'perf_bridge(numeric,numeric,numeric,numeric,numeric,numeric,numeric,numeric)', 'perf_incentive(date,smallint)', 'perf_month(date,smallint)',
     'perf_span(smallint)', 'perf_save_month(jsonb,text)', 'perf_mark_ticket(uuid,jsonb,text)', 'perf_year(integer,smallint)', 'perf_brands(date,date,smallint)',
-    'perf_load_arrivals(jsonb,text)'];
+    'perf_load_arrivals(jsonb,text)', 'perf_save_payout(jsonb,text)', 'perf_sellers()'];
 begin
   -- rights: Alex only
   assert (select can_view_performance from board_users where name = 'Alex') and (select count(*) from board_users where can_view_performance) = 1, 'only Alex opens Performance';
@@ -22,6 +23,11 @@ begin
   insert into cat_models(model_id, article, brand, category, retail_category) values ('ZZ-PERF-W1', 'ZZ-PERF-W1', 'Zz Focus', 'watch', 'Watches'), ('ZZ-PERF-J1', 'ZZ-PERF-J1', 'Zz Brand', 'jewellery', 'Rings');
   insert into perf_basis_rules(kind, pattern, basis) values ('client', 'DLD-9103', 'founder'), ('note', 'zzstaff', 'staff');
   insert into perf_seller_rules(pattern, seller) values ('zzsold bee', 'Zz Bee');
+  -- since wave 4.1 a target is given to a person: two people whose sales-rep name is an active rep, whose tickets carry 'Zz Ann' and 'Zz Bee'
+  insert into crm_sales_reps(source_name, label, active) values ('Zz Ann', 'Ann Zz', true), ('Zz Bee', 'Bee Zz', true);
+  insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Ann', 'zz-hash-pf-a', true, 'Ann Zz') returning id into pa;
+  insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Bee', 'zz-hash-pf-b', true, 'Bee Zz') returning id into pb;
+  sj := format(',"sellers":[{"person_id":"%s","share_pct":75},{"person_id":"%s","share_pct":25,"commission":false}]}', pa, pb);
 
   -- history and last year
   insert into ops_tickets(store_id, source, ticket_no, sold_at, status, seller, client_id) values (1, 'colibri', 'PF-H1', '2030-01-10', 'posted', 'Zz Ann', 'DLD-9101') returning ticket_id into t;
@@ -95,25 +101,24 @@ begin
   begin perform perf_save_month('{"month":"2031-10-01","plan_uzs":100,"plan_tickets":2,"plan_large_tickets":3}', 'Alex'); assert false, 'more large tickets than tickets'; exception when raise_exception then null; end;
   begin perform perf_save_month('{"month":"2031-10-01","visits":3,"visits_appointment":4}', 'Alex'); assert false, 'more appointments than visits'; exception when raise_exception then null; end;
   begin perform perf_save_month('{"month":"2031-10-01","fx":0}', 'Alex'); assert false, 'a zero rate'; exception when raise_exception then null; end;
-  d := perf_save_month('{"month":"2031-10-09","plan_uzs":200000000,"plan_tickets":5,"plan_large_tickets":1,"plan_large_uzs":100000000,"visits":16,"visits_appointment":4,"note":"  first plan ",
-    "sellers":[{"seller":"Zz Ann","plan_uzs":150000000,"paid_uzs":1400000},{"seller":" Zz Bee ","plan_uzs":50000000,"commission":false},{"seller":"  "}]}', 'Alex');
+  -- (wave 4.1: the sellers are people with a share, 75% and 25% of 200m; "Paid" has its own save, after the plan's)
+  d := perf_save_month((replace(head, '2031-10-01', '2031-10-09') || ',"note":"  first plan "' || sj)::jsonb, 'Alex');
   assert d->'plan' = '{"plan":200000000,"attainment":1.0500,"gap":10000000}'::jsonb, 'plan: ' || (d->'plan')::text;
   assert d->'funnel' = '{"visits":16,"visits_appointment":4,"conversion":0.2500}'::jsonb, 'funnel: ' || (d->'funnel')::text;
   assert d->'inputs'->>'note' = 'first plan' and d->'inputs'->>'updated_by' = 'Alex' and jsonb_array_length(d->'inputs'->'sellers') = 2
-     and d->'inputs'->'sellers'->1->>'seller' = 'Zz Bee' and not (d->'inputs'->'sellers'->1->>'commission')::boolean, 'inputs come back: ' || (d->'inputs')::text;
+     and d->'inputs'->'sellers'->1->>'seller' = 'Zz Bee' and not (d->'inputs'->'sellers'->1->>'commission')::boolean
+     and (d->'inputs'->'sellers'->0->>'plan_uzs')::numeric = 150000000 and (d->'inputs'->'sellers'->1->>'plan_uzs')::numeric = 50000000, 'inputs come back: ' || (d->'inputs')::text;
   assert (d->'trend'->12->>'plan')::numeric = 200000000 and (d->'trend'->12->>'conversion')::numeric = 0.25, 'trend carries plan and conversion';
   b := d->'bridge'->'plan';
   assert b = '{"from":200000000,"to":210000000,"tickets":-40000000,"mix":15000000,"size":35000000}'::jsonb, 'bridge from plan: ' || b::text;
   assert (select count(*) from perf_input_log where what = 'month' and ref = '2031-10-01' and actor = 'Alex' and old is null) = 1, 'the save is logged';
-  perform perf_save_month('{"month":"2031-10-09","plan_uzs":200000000,"plan_tickets":5,"plan_large_tickets":1,"plan_large_uzs":100000000,"visits":16,"visits_appointment":4,"note":"first plan",
-    "sellers":[{"seller":"Zz Ann","plan_uzs":150000000,"paid_uzs":1400000},{"seller":"Zz Bee","plan_uzs":50000000,"commission":false}]}', 'Alex');
+  perform perf_save_payout('{"month":"2031-10-01","seller":"Zz Ann","paid_uzs":1400000}', 'Alex');
+  perform perf_save_month((replace(head, '2031-10-01', '2031-10-09') || ',"note":"first plan"' || sj)::jsonb, 'Alex');
   assert (select count(*) from perf_input_log where what = 'month') = 1, 'saving the same again logs nothing';
   -- a typed rate moves the large-ticket line and the USD figure
-  d := perf_save_month('{"month":"2031-10-01","plan_uzs":200000000,"plan_tickets":5,"plan_large_tickets":1,"plan_large_uzs":100000000,"visits":16,"visits_appointment":4,"fx":13500,
-    "sellers":[{"seller":"Zz Ann","plan_uzs":150000000,"paid_uzs":1400000},{"seller":"Zz Bee","plan_uzs":50000000,"commission":false}]}', 'Alex');
+  d := perf_save_month((head || ',"fx":13500' || sj)::jsonb, 'Alex');
   assert (d->>'fx')::numeric = 13500 and (d->>'large_from_uzs')::numeric = 135000000 and (d->'cur'->'large'->>'tickets')::int = 0 and (d->'cur'->>'net_usd')::numeric = 15555.56, 'rate: ' || (d->'cur')::text;
-  d := perf_save_month('{"month":"2031-10-01","plan_uzs":200000000,"plan_tickets":5,"plan_large_tickets":1,"plan_large_uzs":100000000,"visits":16,"visits_appointment":4,
-    "sellers":[{"seller":"Zz Ann","plan_uzs":150000000,"paid_uzs":1400000},{"seller":"Zz Bee","plan_uzs":50000000,"commission":false}]}', 'Alex');
+  d := perf_save_month((head || sj)::jsonb, 'Alex');
   assert (d->>'fx')::numeric = 12000 and d->'inputs'->'fx' = 'null'::jsonb, 'clearing the rate goes back to the internal one';
 
   -- incentive: the scheme in force from the month on
@@ -138,13 +143,14 @@ begin
        = '["two_piece:1:270000","focus:1:640000","brandx:1:330000","recaptured:1:430000","newc:0:0"]'::jsonb, 'programme counts: ' || (s->'programmes')::text;
   assert i->'total' = '{"commission":1120000,"programmes":1320000,"total":2440000,"pct_of_sales":0.0116,"paid":1400000}'::jsonb, 'incentive total: ' || (i->'total')::text;
   -- a count typed by hand replaces the automatic one; the cap on pieces still holds
-  d := perf_save_month('{"month":"2031-10-01","plan_uzs":200000000,"plan_tickets":5,"plan_large_tickets":1,"plan_large_uzs":100000000,"visits":16,"visits_appointment":4,
-    "sellers":[{"seller":"Zz Ann","plan_uzs":150000000},{"seller":"Zz Bee","plan_uzs":50000000,"commission":false,"programme_counts":{"focus":0,"brandx":5,"newc":null,"bad":"x"}}]}', 'Alex');
+  -- (wave 4.1: typed on the Incentive screen, saved by perf_save_payout; the plan save no longer carries it)
+  d := perf_save_payout('{"month":"2031-10-01","seller":"Zz Bee","programme_counts":{"focus":0,"brandx":5,"newc":null,"bad":"x"}}', 'Alex');
   s := d->'incentive'->'sellers'->1;
   assert (s->>'programmes_before_cap')::numeric = 1360000 and (s->'programmes'->1->>'count')::int = 0 and (s->'programmes'->1->>'overridden')::boolean
      and (s->'programmes'->2->>'paid_count')::int = 2 and not (s->'programmes'->4->>'overridden')::boolean, 'override: ' || s::text;
   -- the store below plan cuts commission, never programmes; a seller below 85% of plan earns none
-  d := perf_save_month('{"month":"2031-10-01","plan_uzs":250000000,"sellers":[{"seller":"Zz Ann","plan_uzs":150000000},{"seller":"Zz Bee","plan_uzs":70000000}]}', 'Alex');
+  -- (wave 4.1: 60% and 40% of 250m, so 150m and 100m)
+  d := perf_save_month(format('{"month":"2031-10-01","plan_uzs":250000000,"sellers":[{"person_id":"%s","share_pct":60},{"person_id":"%s","share_pct":40}]}', pa, pb)::jsonb, 'Alex');
   i := d->'incentive';
   assert (i->'store'->>'guardrail')::numeric = 0.91 and (i->'sellers'->0->>'commission')::numeric = 1019200 and (i->'sellers'->0->>'programmes_total')::numeric = 220000
      and (i->'sellers'->1->>'rate')::numeric = 0 and (i->'sellers'->1->>'commission')::numeric = 0, 'guardrail and bands: ' || i::text;

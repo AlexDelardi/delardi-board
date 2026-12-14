@@ -1,22 +1,91 @@
 # perf-api
 
 POST JSON `{action, token?, …}` to the `perf-api` edge function (`verify_jwt` off). The session token comes from the single sign-in on the tools page; the function asks the database to check it (`ses_check`, tool `perf`). There is no passcode entrance here any more: `unlock` is an unknown action (400). Browsers are answered only from our own pages (403 otherwise).
-Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no right: `This account does not have access to Performance.`, or for `save_month` and `mark_ticket` without the edit right `This account cannot edit Performance.`, whether this service or the database refuses), 409 (a refusal written for the screen), 500.
+Errors: `{error}` with 400 (bad request), 401 (no or lost session), 403 (no right: `This account does not have access to Performance.`, or for `save_month`, `save_payout`, `mark_ticket`, `rule_add` and `rule_remove` without the edit right `This account cannot edit Performance.`, or for `my` `This account does not have access to My performance.` and, with `as`, `This account cannot look at another person's figures.`, or for the three managers' actions `This account does not have access to the managers' KPIs.`, whether this service or the database refuses), 409 (a refusal written for the screen), 500.
 
 | Action | Body | Answer |
 |---|---|---|
 | `health` | | `{ok}` |
-| `ping` | `token` | `{ok, name, can_edit}`: `can_edit` is the person's right to change targets and mark tickets |
+| `ping` | `token` | `{ok, name, can_edit, tabs: {view, edit, my, managers}}`: `can_edit` is the person's right to change targets and mark tickets; `tabs` says what the person may see (`view`: every Performance screen; `my`: the "My performance" tab; `managers`: the Managers tab). Answered for a holder of `can_view_performance` or `can_view_my_performance` |
+| `my` | `month?` (`YYYY-MM`; left out: the current month), `as?` (a person's id, "View as") | the person's own month, below |
+| `managers` | `month?` (`YYYY-MM`; left out: the current month) | the managers' scorecards of the month, below |
+| `save_manager_card` | `card` | the month's scorecards, recomputed |
+| `delete_manager_card` | `card_id` (number) | the month's scorecards, recomputed |
 | `span` | | `{first, last}`: the first and last month with tickets |
 | `month` | `month` (`YYYY-MM`) | the month document, below |
 | `save_month` | `month`, `inputs` | the month document, recomputed |
+| `save_payout` | `month`, `seller`, `programme_counts: {key: n}`, `paid_uzs` | the month document, recomputed |
 | `mark_ticket` | `month`, `ticket_id`, `mark: {basis?, seller?, client_id?, note?}` | the month document, recomputed |
+| `rules` | | the "Whose sale it is" rules, below |
+| `rule_add` | `rule: {kind: 'client' \| 'note', pattern, basis, note?}` or `rule: {kind: 'seller', pattern, person_id}` | the rules, read again |
+| `rule_remove` | `list` (`basis` or `seller`), `id` (number) | the rules, read again |
 
-Rights (`board_users`, read afresh on every call, in one read): `can_view_performance` for every action but `health`; `can_edit_performance` as well for `save_month` and `mark_ticket`, checked before anything else of the action is read or written.
+Rights (`board_users`, read afresh on every call, in one read): `can_view_performance` for every action but `health`, `ping`, `my` and the three managers' actions; `can_edit_performance` as well for `save_month`, `save_payout`, `mark_ticket`, `rule_add` and `rule_remove`, checked before anything else of the action is read or written. `my` needs `can_view_my_performance` and nothing else; a person who holds only that right is refused (403) on every other action.
+
+Every action and the right it needs (a column of `board_users`; "session" means a valid session token for an active person):
+
+| Action | Needs |
+|---|---|
+| `health` | nothing |
+| `ping` | session, and `can_view_performance` or `can_view_my_performance` |
+| `my` | `can_view_my_performance`; with `as`, also `can_view_performance` and `can_edit_performance` |
+| `span`, `month`, `year`, `brands`, `rules` | `can_view_performance` |
+| `save_month`, `save_payout`, `mark_ticket`, `rule_add`, `rule_remove` | `can_view_performance` and `can_edit_performance` |
+| `managers`, `save_manager_card`, `delete_manager_card` | `can_view_performance` and `can_view_manager_kpis` |
+
+The database functions behind `my`, the saves, the rules and the managers' actions check the same rights again.
+
+`my` ("My performance", `perf_my`): whose figures come back is decided from the session, never from the page. `as` is accepted only from a holder of the edit right and must be a person of the `view_as` list; anyone else who sends it gets 403. Answer: `{month, this_month, months[], name, preview, estimate, days_left, month_over, state: 'ok' | 'no_target', view_as?: [{person_id, name}]}` and, with `state: 'ok'`, `target_uzs, sold_uzs, to_go_uzs, attainment, fx, target_usd, sold_usd, to_go_usd, commission_applies, commission: {rate, next_at, next_rate, to_next_uzs} | null, store: {attainment, guardrail}, eligible, programmes: [{key, label, label_ru, count, paid_count, max, pays, amount}], programmes_total, person_cap`. It never carries another person's figures, tickets, clients, "Paid", a commission amount, or any amount of the store.
+
+The rules (`rules`, `rule_add`, `rule_remove`; database: `perf_rules`, `perf_rule_add`, `perf_rule_remove`). Answer:
+`{since, can_edit, people: [{person_id, name, label, seller}], marks, marks_recent, basis: [{id, kind, pattern, basis, note,
+client_name, added_by, added_at, tickets}], seller: [{id, pattern, seller, seller_name, on_list, added_by, added_at, tickets}]}`.
+`tickets`: the posted tickets sold since `since` (12 months back) that the rule decides today. `basis` rules leave a sale out
+of the retail basis (`kind` `client`: `pattern` is a client reference; `note`: words in the ticket's note); `seller` rules give
+a sale to the person whose tickets carry the name `seller`. The answer holds client references and names: it goes only to
+holders of `can_view_performance`, like the ticket list. Each rule also carries `tickets_all` (the tickets of all time it
+decides) and `paid_months` (in how many months of those tickets a payout is already typed as paid): a rule added or removed
+changes how every ticket is counted from the next read, past months and paid months included.
+`mark_ticket`: the seller must be a name the tool knows (a person of `inputs.people`, by ticket name or sales-rep name in
+any case; a name of `earlier_sellers`; any name a ticket carries; or the one already saved on that ticket), else 409
+`Choose the seller from the list.`
+
+The managers' scorecards (`managers`, `save_manager_card`, `delete_manager_card`; database: `perf_managers`,
+`perf_save_manager_card`, `perf_delete_manager_card`) need `can_view_manager_kpis`, which counts only with
+`can_view_performance`. Seeing or editing Performance without it: 403, here and again in the database.
+Answer: `{month, this_month, month_over, people: [{person_id, name}], stores: [{store_id, name}], cards[]}`. A card:
+`{card_id, person_id, name, month, currency, start_date, end_date, stores[], note, placeholder, lines[], subtotal,
+proration: {from, to, days, days_in_month, factor}, total, paid, difference, updated_by, updated_at}`; a line:
+`{pos, kind, label, label_ru, config, amount, actual, target, attainment, result, payout}` (`kind` `sellout`: result
+`band | not | no_target`, with `band` and `stores_counted`; `discount`: `met | not | no_data`, actual and target in %;
+`kpi`: `met | not | pending`, with `from` and `to`). `placeholder: true` is a card with no lines ("KPIs not yet
+confirmed"). Total = subtotal × days counted ÷ days in the month, rounded to a whole amount of the card's currency.
+`card` for `save_manager_card`: `{month, person_id, card_id?, currency?, start_date?, end_date?, stores?, note?, paid?,
+lines: [{kind, label?, label_ru?, config}]}`; the card and its lines are replaced whole. `card_id` left out makes a new
+card (409 `This person already has a card for this month.` if there is one). `config` by kind: `sellout`
+`{bands: [{from (a ratio), pays}]}`; `discount` `{amount, max_pct}`; `kpi` `{amount, target, count: recaptured | new |
+manual, from?, to?, actual_manual?}` (the line's label is the KPI's name). Amounts are whole numbers. What the database
+refuses comes back as 409 with its sentence. Both changes are logged (`perf_input_log`, what `manager_card` and
+`manager_card_delete`).
 
 `inputs`: `{plan_uzs, plan_tickets, plan_large_tickets, plan_large_uzs, visits, visits_appointment, fx, note,
-sellers: [{seller, plan_uzs, commission, programme_counts: {key: n}, paid_uzs}]}`. What is sent replaces what was
-there; an empty value clears it; a seller not sent is removed. Every change is logged (`perf_input_log`).
+sellers?: [{person_id, share_pct, commission, eligible}]}`. The month's own figures are replaced by what is sent; an
+empty value clears it. Every change is logged (`perf_input_log`).
+
+The target split (`sellers`, since wave 4.1): one row per person, in the order of the screen. `person_id` is one of
+`inputs.people` in the month document; `share_pct` is above 0 and up to 100 with at most two decimals. With at least
+one row the store plan must be set and the shares must total exactly 100, else 409 `Shares must add up to 100%.`.
+A person appears once (`A person can be in the split only once.`) and must be on the list
+(`That person is not on the list of salespeople.`). The personal target is worked out by the database (store plan ×
+share, the last row takes the rounding). `sellers` left out or null leaves the split on file untouched (a month saved
+before the split keeps its typed plans); `[]` empties it. A row that is not sent is removed, unless it holds programme
+counts or a paid amount: 409 `A person with programme counts or a paid amount saved for this month cannot leave the
+split. Clear them on the Incentive screen first.` The old row shape (`{seller, plan_uzs}`) is refused with 400.
+
+`save_payout`: for one row of the month's split (`seller` as the month document names it), the programme counts typed
+over the tickets (`{key: whole number}`; a key left out or null goes back to the tickets) and `paid_uzs` (null clears
+it). Each of the two is optional: one that is not sent stays as it is on file. A plan save never changes these. A name outside the split: 409 `That person is not in this month's target split.
+Add them on the Inputs screen first.` Logged (`perf_input_log`, what `payout`).
 
 ## The month document (`perf_month`)
 `month`, `fx`, `large_from_uzs`, `inputs`, `cur`, `ly`, `ytd`, `ytd_ly` (each a period: `net, gross, net_usd, discount_pct,
@@ -26,6 +95,18 @@ lifecycle{new,returning,recaptured,no_record → {tickets,net}}, excluded{ticket
 `bridge{ly,plan}` (each `{from,to,tickets,mix,size}` or null; the three parts add up to `to − from`),
 `excluded[]{basis,tickets,net}`, `tickets[]` (every ticket of the month with `basis, basis_by, seller, client_id, lifecycle,
 days_since, net, units, large, marked`), `incentive|null` (`scheme, store, sellers[], total`).
+`earlier_sellers[]`: `{seller, name}`, added by this service to every answer that is the month document (`month`,
+`save_month`, `save_payout`, `mark_ticket`; `perf_earlier_sellers`): the names the store's tickets of the last 24 months
+carry that are not a person of `inputs.people` today, for the "Earlier sellers" group of the seller list in "Correct ticket".
+
+`inputs.sellers[]`: `{seller, name, person_id, share_pct, share_derived, plan_uzs, commission, eligible,
+programme_counts, paid_uzs}` in the order of the split. A row saved before the split has no `person_id`, and its
+`share_pct` is worked out from its typed plan (`share_derived: true`). `inputs.people[]`: `{person_id, name, label,
+seller}`, the people who can be given a target (active people whose sales-rep name in Access is an active sales rep).
+`inputs.prev_sellers[]`: the split of the month before, `{seller, person_id, on_list, share_pct, commission, eligible}`,
+for "Copy last month". `incentive.sellers[]` also carry `eligible` (false: the programmes pay nothing, the counts stay),
+`in_split`, `person_id` and `share_pct`. `incentive.scheme.rules` holds the programmes (`key, label, label_ru, pays, max,
+rule`), `person_cap`, `bands` and `guardrail`.
 
 All money is whole so'm. No cost or margin.
 

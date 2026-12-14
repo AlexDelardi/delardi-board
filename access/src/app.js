@@ -36,7 +36,9 @@ const GROUPS = [
     ["can_view_cost", "See cost and margin", "Invoice price, landed cost, margin. Never for the floor."]]],
   ["performance", [
     ["can_view_performance", "See Performance", "Monthly figures, plan, incentive estimate."],
-    ["can_edit_performance", "Edit Performance", "Change targets and mark tickets."]]],
+    ["can_edit_performance", "Edit Performance", "Change targets and mark tickets."],
+    ["can_view_manager_kpis", "Managers' KPIs", "See and edit the managers' scorecards."],
+    ["can_view_my_performance", "My performance", "See own target, sales and programmes."]]],
   ["tasks", [
     ["can_use_floor_tasks", "Shop floor tasks", "See and work the Shop floor ribbon."],
     ["can_use_backoffice_tasks", "Backoffice tasks", "See and work the Backoffice ribbon."],
@@ -47,7 +49,9 @@ const GROUPS = [
     ["can_view_logins", "See the login log", "Who signed in to what, in this tool."]]],
 ];
 // Rights that open sensitive things: switching one asks first, naming the person and the right.
-const GUARDED = new Set(["can_manage_access", "can_view_cost", "can_export_crm", "can_void_sales", "can_edit_performance"]);
+const GUARDED = new Set(["can_manage_access", "can_view_cost", "can_export_crm", "can_void_sales", "can_edit_performance", "can_view_manager_kpis", "can_view_my_performance"]);
+// Rights that need "See Performance" and go off with it.
+const NEEDS_PERF = ["can_edit_performance", "can_view_manager_kpis"];
 const RIGHT_LABEL = Object.fromEntries(GROUPS.flatMap(([, rs]) => rs.map(([k, l]) => [k, l])));
 // "Suggestions inbox" (can_view_email_suggestions) opens nothing since the Tasks inbox was removed, so it has no row
 // here: not in the matrix, the lists or the counts, and it cannot be switched. The database and the service still know
@@ -148,6 +152,8 @@ const RU = {
   "Post a sale, suspend and resume.": "Проводить продажу, откладывать и возобновлять.",
   "Cancel a posted ticket.": "Отменять проведённый чек.",
   "Change targets and mark tickets.": "Менять цели и отмечать чеки.",
+  "Managers' KPIs": "KPI руководителей", "See and edit the managers' scorecards.": "Видеть и менять карточки KPI руководителей.",
+  "My performance": "Мои результаты", "See own target, sales and programmes.": "Видеть свой план, продажи и программы.",
   "Switch Training and Live, clear test sales.": "Переключать обучение и боевой режим, очищать тестовые продажи.",
   "Pieces list, piece card, review queue.": "Список изделий, карточка изделия, очередь проверок.",
   "Reserve, book out, corrections, reviews, import.": "Резерв, выдача, исправления, проверки, импорт.",
@@ -166,6 +172,8 @@ const RU = {
   "Give the right to see Performance first.": "Сначала дайте право видеть показатели.",
   'Take "{right}" from {name}? "{also}" goes too.': "Забрать право «{right}»: {name}? Право «{also}» уйдёт тоже.",
   '"{also}" needs "{right}".': "Право «{also}» требует права «{right}».", "Take both away": "Забрать оба",
+  'Take "{right}" from {name}? "{also}" and "{also2}" go too.': "Забрать право «{right}»: {name}? Права «{also}» и «{also2}» уйдут тоже.",
+  '"{also}" and "{also2}" need "{right}".': "Права «{also}» и «{also2}» требуют права «{right}».", "Take all three away": "Забрать все три",
   // devices
   "Devices": "Устройства", "What the browser says": "Что сообщает браузер", "First signed in by": "Первый вход сделал", "First seen": "Впервые замечено", "Last used": "Последнее использование",
   "Forget": "Забыть", "Edit": "Изменить", "Not named": "Без названия", "Name this device": "Название устройства", "Forget {name}?": "Забыть: {name}?", "The number the notices use": "Номер, который указывают уведомления",
@@ -799,12 +807,15 @@ NARROW_MQ.addEventListener("change", () => { if (!S.locked && route().name === "
 async function setRight(p, key, on) {
   const id = p.person_id + "|" + key;
   if (S.busy[id]) return;
-  if (key === "can_view_performance" && !on && p.rights.can_edit_performance) {
-    // "Edit Performance" needs "See Performance" and goes off with it (a guarded right): say so and ask first.
-    const vars = { name: p.name, right: tr(RIGHT_LABEL.can_view_performance), also: tr(RIGHT_LABEL.can_edit_performance) };
-    const yes = await kitConfirm({ title: tr('Take "{right}" from {name}? "{also}" goes too.', vars), body: tr('"{also}" needs "{right}".', vars),
-      changes: [{ label: vars.right, was: tr("On"), becomes: tr("Off") }, { label: vars.also, was: tr("On"), becomes: tr("Off") }],
-      ok: tr("Take both away"), danger: true, lang: LANG });
+  const also = key === "can_view_performance" && !on ? NEEDS_PERF.filter((k) => p.rights[k]) : [];
+  if (also.length) {
+    // "Edit Performance" and "Managers' KPIs" need "See Performance" and go off with it (guarded rights): say so and ask first.
+    const vars = { name: p.name, right: tr(RIGHT_LABEL.can_view_performance), also: tr(RIGHT_LABEL[also[0]]), also2: also[1] ? tr(RIGHT_LABEL[also[1]]) : "" };
+    const two = also.length > 1;
+    const yes = await kitConfirm({ title: tr(two ? 'Take "{right}" from {name}? "{also}" and "{also2}" go too.' : 'Take "{right}" from {name}? "{also}" goes too.', vars),
+      body: tr(two ? '"{also}" and "{also2}" need "{right}".' : '"{also}" needs "{right}".', vars),
+      changes: [{ label: vars.right, was: tr("On"), becomes: tr("Off") }].concat(also.map((k) => ({ label: tr(RIGHT_LABEL[k]), was: tr("On"), becomes: tr("Off") }))),
+      ok: tr(two ? "Take all three away" : "Take both away"), danger: true, lang: LANG });
     if (!yes || S.locked || S.busy[id]) return;
   } else if (GUARDED.has(key)) {
     // A sensitive right is asked about first. Cancel changes nothing: the switch shows what the data says, as before.

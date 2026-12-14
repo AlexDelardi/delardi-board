@@ -2,9 +2,26 @@
 // sentences of performance/src/api/README.md. Invented figures only (the scenario of db/tests/perf_t1_performance.sql).
 // The arithmetic here is the least the page needs to redraw after a save or a correction; the real figures are the
 // database's (perf_month) and are tested there.
-const PASSCODES = { demo: { name: "Demo Director", perf: true, edit: true }, viewer: { name: "Viewer Zz", perf: true, edit: false }, floor: { name: "Floor Seller", perf: false, edit: false } };
+// demo: sees and edits. boss: sees, edits, has "My performance" and the managers' right. viewer: sees only. viewmy: sees and has
+// "My performance", cannot edit. ann, bee: "My performance" alone, each tied to a person of the split. plain: "My performance"
+// alone and no sales-rep name.
+const PASSCODES = { demo: { name: "Demo Director", perf: true, edit: true }, boss: { name: "Boss Zz", perf: true, edit: true, my: true, managers: true }, viewer: { name: "Viewer Zz", perf: true, edit: false },
+  viewmy: { name: "Viewer My Zz", perf: true, edit: false, my: true }, floor: { name: "Floor Seller", perf: false, edit: false },
+  ann: { name: "Zz Person Ann", my: true, person: "20000000-0000-4000-8000-00000000000a" }, bee: { name: "Zz Person Bee", my: true, person: "20000000-0000-4000-8000-00000000000b" },
+  plain: { name: "Zz Plain", my: true } };
 const delay = {};
-let sessions, calls, failNext, inputs, marks, expired;
+let sessions, calls, failNext, inputs, marks, expired, people, mgrCards, mgrNextId, rules;
+let oldService = false;   // ping answers as the service from before the target split did: no `tabs`
+// The people who can be given a target (perf_sellers): person, sales-rep name, and the name the tickets carry.
+const PEOPLE = [{ person_id: "20000000-0000-4000-8000-00000000000a", name: "Zz Person Ann", label: "Zz Ann", seller: "Zz Ann" },
+  { person_id: "20000000-0000-4000-8000-00000000000b", name: "Zz Person Bee", label: "Zz Bee", seller: "Zz Bee" },
+  { person_id: "20000000-0000-4000-8000-00000000000c", name: "Zz Person Cee", label: "Zz Cee", seller: "Zz Cee" }];
+
+// A seller who has left: the name is on tickets of the last 24 months (perf_earlier_sellers), not on the people list.
+const EARLIER_NAMES = ["Zz Dee Left"];
+// perf_earlier_sellers: the ticket names that are not a person of the list today, in alphabetical order
+const earlierSellers = () => [...new Set(EARLIER_NAMES.concat(TICKETS.map((t) => t.own_seller)))].filter((n) => !people.some((p) => p.seller === n))
+  .sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1)).map((n) => ({ seller: n, name: n }));
 
 const PERIOD = (net, gross, tickets, units, large, largeNet, life) => ({
   net, gross, net_usd: Math.round(net / 12000 * 100) / 100, discount_pct: gross > 0 ? Math.round((gross - net) / gross * 10000) / 10000 : null,
@@ -25,18 +42,128 @@ const TICKETS = [
 ];
 const RULES = { bands: [{ from: 0.85, rate: 0.004 }, { from: 1.05, rate: 0.007 }, { from: 1.25, rate: 0.012 }],
   guardrail: [{ from: 1.02, factor: 1 }, { from: 0.92, factor: 0.96 }, { from: 0.82, factor: 0.91 }, { from: 0, factor: 0.83 }], person_cap: 1100000,
-  programmes: [{ key: "two_piece", label: "Two-piece ticket", label_ru: "Чек из двух изделий", pays: 270000, max: 2 }, { key: "focus", label: "Watch focus", label_ru: "Фокус на часы", pays: 640000, max: 3 },
-    { key: "recaptured", label: "Client recaptured", label_ru: "Возвращённый клиент", pays: 430000, max: 2 }, { key: "newc", label: "New client", label_ru: "Новый клиент", pays: 220000, max: 2 }] };
+  programmes: [{ key: "two_piece", label: "Two-piece ticket", label_ru: "Чек из двух изделий", pays: 270000, max: 2, rule: { kind: "multi_item" } },
+    { key: "focus", label: "Watch focus", label_ru: "Фокус на часы", pays: 640000, max: 3, rule: { kind: "category", category: "watch", exclude_brands: ["Zz Skip"] } },
+    { key: "recaptured", label: "Client recaptured", label_ru: "Возвращённый клиент", pays: 430000, max: 2, rule: { kind: "lifecycle", value: "recaptured" } },
+    { key: "newc", label: "New client", label_ru: "Новый клиент", pays: 220000, max: 2, rule: { kind: "lifecycle", value: "new" } }] };
 const AUTO = { "Zz Ann": { two_piece: 0, focus: 0, recaptured: 0, newc: 1 }, "Zz Bee": { two_piece: 1, focus: 1, recaptured: 1, newc: 0 } };
 const blankInputs = () => ({ plan_uzs: null, plan_tickets: null, plan_large_tickets: null, plan_large_uzs: null, visits: null, visits_appointment: null, fx: null, note: null,
   updated_by: null, updated_at: null, sellers: [] });
 
+// "Whose sale it is" (perf_rules): the rules that leave a sale out of retail or give it to another person. The tickets of the
+// scenario take their basis and seller from them, as perf_tickets does: a hand correction first, a client rule before a
+// note rule, then the oldest rule.
+const CLIENT_NAMES = { "DLD-9101": "Zztest One", "DLD-9102": "Zztest Two", "DLD-9103": "Zztest Founder", "DLD-9104": "Zztest Four" };
+const hasWords = (t, r) => !!t.note && t.note.toLowerCase().includes(r.pattern.toLowerCase());
+function basisRuleOf(t, k) {
+  const client = k && k.client_id ? k.client_id : t.client_id;
+  return rules.basis.filter((r) => (r.kind === "client" ? r.pattern === client : hasWords(t, r))).sort((a, b) => (a.kind === b.kind ? a.id - b.id : a.kind === "client" ? -1 : 1))[0] || null;
+}
+const sellerRuleOf = (t) => rules.seller.filter((r) => hasWords(t, r)).sort((a, b) => a.id - b.id)[0] || null;
+function rulesDoc(s) {
+  const nb = {}, ns = {};
+  TICKETS.forEach((t) => { const k = marks[t.ticket_id] || {};
+    if (!k.basis) { const r = basisRuleOf(t, k); if (r) nb[r.id] = (nb[r.id] || 0) + 1; }
+    if (!k.seller) { const r = sellerRuleOf(t); if (r) ns[r.id] = (ns[r.id] || 0) + 1; } });
+  // every mock ticket is of October 2031: a rule that decides one reaches one month, paid when a payout of it is typed
+  const paid = ((inputs["2031-10"] || {}).sellers || []).some((x) => x.paid_uzs !== null && x.paid_uzs !== undefined), pm = (n) => (n && paid ? 1 : 0);
+  return { since: "2030-10-17", can_edit: s.perf && s.edit, people: people.map((p) => Object.assign({}, p)), marks: Object.keys(marks).length, marks_recent: Object.keys(marks).length,
+    basis: rules.basis.slice().sort((a, b) => (a.kind === b.kind ? a.id - b.id : a.kind === "client" ? -1 : 1)).map((r) => ({ id: r.id, kind: r.kind, pattern: r.pattern, basis: r.basis, note: r.note,
+      client_name: r.kind === "client" ? CLIENT_NAMES[r.pattern] || null : null, added_by: r.added_by, added_at: r.added_at, tickets: nb[r.id] || 0, tickets_all: nb[r.id] || 0, paid_months: pm(nb[r.id]) })),
+    seller: rules.seller.map((r) => { const p = people.find((x) => x.seller === r.seller);
+      return { id: r.id, pattern: r.pattern, seller: r.seller, seller_name: p ? p.label : r.seller, on_list: !!p, added_by: r.added_by, added_at: r.added_at, tickets: ns[r.id] || 0, tickets_all: ns[r.id] || 0, paid_months: pm(ns[r.id]) }; }) };
+}
 function reset() {
-  sessions = new Map(); calls = []; failNext = null; marks = {}; expired = false;
+  sessions = new Map(); calls = []; failNext = null; marks = {}; expired = false; oldService = false; mgrStores = [{ store_id: 1, name: "Zz Boutique" }];
+  rules = { nextId: 10,
+    basis: [{ id: 1, kind: "client", pattern: "DLD-9103", basis: "founder", note: null, added_by: null, added_at: null },
+      { id: 2, kind: "note", pattern: "zzstaff", basis: "staff", note: "Zz staff price", added_by: "Demo Director", added_at: "2031-09-14T06:00:00Z" }],
+    seller: [{ id: 1, pattern: "zzsold bee", seller: "Zz Bee", added_by: null, added_at: null },
+      { id: 2, pattern: "zzsold old", seller: "Zz Old Hand", added_by: null, added_at: null }] };
   for (const k of Object.keys(delay)) delete delay[k];
   inputs = { "2031-10": Object.assign(blankInputs(), { plan_uzs: 200000000, plan_tickets: 5, plan_large_tickets: 1, plan_large_uzs: 100000000, visits: 16, visits_appointment: 4,
     note: "first plan", updated_by: "Demo Director", updated_at: "2031-11-01T06:00:00Z",
-    sellers: [{ seller: "Zz Ann", plan_uzs: 150000000, commission: true, programme_counts: {}, paid_uzs: 1400000 }, { seller: "Zz Bee", plan_uzs: 50000000, commission: false, programme_counts: {}, paid_uzs: null }] }) };
+    sellers: [{ seller: "Zz Ann", person_id: PEOPLE[0].person_id, share_pct: 75, plan_uzs: 150000000, commission: true, eligible: true, programme_counts: {}, paid_uzs: 1400000 },
+      { seller: "Zz Bee", person_id: PEOPLE[1].person_id, share_pct: 25, plan_uzs: 50000000, commission: false, eligible: true, programme_counts: {}, paid_uzs: null }] }) };
+  people = PEOPLE.map((p) => Object.assign({}, p));
+  // the managers' scorecards as stored (perf_manager_cards and their lines): invented people, amounts and thresholds
+  mgrNextId = 40;
+  mgrCards = [
+    { card_id: 31, person_id: MGR_PEOPLE[0].person_id, month: "2031-10", currency: "USD", start_date: "2031-10-12", end_date: null, stores: [1], note: null, paid: 300,
+      lines: [{ kind: "sellout", label: null, label_ru: null, config: { amount: 410, bands: [{ from: 0.7, pays: 110 }, { from: 0.85, pays: 240 }, { from: 1, pays: 410 }] } },
+        { kind: "discount", label: null, label_ru: null, config: { amount: 130, max_pct: 6.5 } },
+        { kind: "kpi", label: "Zz clients back", label_ru: "Зз клиенты вернулись", config: { amount: 170, target: 2, count: "recaptured", from: "2031-10-12", to: null, actual_manual: null } }] },
+    { card_id: 32, person_id: MGR_PEOPLE[1].person_id, month: "2031-10", currency: "USD", start_date: null, end_date: null, stores: [1], note: null, paid: null, lines: [] },
+    { card_id: 21, person_id: MGR_PEOPLE[0].person_id, month: "2031-09", currency: "EUR", start_date: "2031-09-10", end_date: null, stores: [1], note: "Zz first month", paid: 430,
+      lines: [{ kind: "sellout", label: "Zz sell-out", label_ru: null, config: { amount: 380, bands: [{ from: 0.75, pays: 190 }, { from: 0.95, pays: 380 }] } },
+        { kind: "kpi", label: "Zz visits", label_ru: null, config: { amount: 95, target: 3, count: "manual", from: "2031-09-05", to: "2031-09-30", actual_manual: 4 } }] }];
+}
+// The managers' scorecards (perf_managers), with the least arithmetic the page needs: the real rules are the database's
+// (db/tests/perf_t5_managers.sql). What the tickets give per month is fixed here.
+const NO_MGR = "This account does not have access to the managers' KPIs.";
+const MGR_PEOPLE = [{ person_id: "30000000-0000-4000-8000-00000000000d", name: "Zz Manager Dee" }, { person_id: "30000000-0000-4000-8000-00000000000e", name: "Boss Zz" },
+  { person_id: "30000000-0000-4000-8000-00000000000f", name: "Zz Manager Eff" }];
+const MGR_FACTS = { "2031-10": { net: 210000000, discount: 5.25, recaptured: 1, new: 1 }, "2031-09": { net: 90000000, plan: 120000000, discount: 7.1, recaptured: 2, new: 0 } };
+const daysIn = (ym) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate();
+function mgrCardOut(c) {
+  const f = MGR_FACTS[c.month] || {}, plan = f.plan || ((inputs[c.month] || {}).plan_uzs) || null, dim = daysIn(c.month), last = c.month + "-" + String(dim).padStart(2, "0");
+  const from = c.start_date || c.month + "-01", to = c.end_date || last, days = Number(to.slice(8)) - Number(from.slice(8)) + 1;
+  let sub = 0;
+  const lines = c.lines.map((l, i) => {
+    const k = l.config, o = { pos: i + 1, kind: l.kind, label: l.label, label_ru: l.label_ru, config: JSON.parse(JSON.stringify(k)), amount: k.amount };
+    let pay = 0;
+    if (l.kind === "sellout") {
+      const att = plan && f.net !== undefined ? f.net / plan : null, band = att === null ? null : k.bands.filter((b) => b.from <= att).pop() || null;
+      pay = band ? band.pays : 0;
+      Object.assign(o, { actual: f.net === undefined ? 0 : f.net, target: plan, attainment: att === null ? null : Math.floor(att * 10000) / 10000, result: att === null ? "no_target" : band ? "band" : "not", band, stores_counted: plan ? [1] : [] });
+    } else if (l.kind === "discount") {
+      const d = f.discount === undefined ? null : f.discount, res = d === null ? "no_data" : d <= k.max_pct ? "met" : "not";
+      if (res === "met") pay = k.amount;
+      Object.assign(o, { actual: d, target: k.max_pct, attainment: null, result: res });
+    } else {
+      const n = k.count === "manual" ? k.actual_manual : (f[k.count] === undefined ? 0 : f[k.count]), res = n === null || n === undefined ? "pending" : n >= k.target ? "met" : "not";
+      if (res === "met") pay = k.amount;
+      Object.assign(o, { actual: n === undefined ? null : n, target: k.target, attainment: n === null || n === undefined ? null : Math.round(n / k.target * 10000) / 10000, result: res, from: k.from || c.month + "-01", to: k.to || last });
+    }
+    sub += pay; o.payout = pay;
+    return o;
+  });
+  const total = Math.round(sub * days / dim);
+  return { card_id: c.card_id, person_id: c.person_id, name: (MGR_PEOPLE.find((p) => p.person_id === c.person_id) || {}).name, month: c.month + "-01", currency: c.currency,
+    start_date: c.start_date, end_date: c.end_date, stores: c.stores.slice(), note: c.note, updated_by: "Boss Zz", updated_at: "2031-10-02T06:00:00Z",
+    placeholder: !lines.length, lines, subtotal: sub, proration: { from, to, days, days_in_month: dim, factor: Math.round(days / dim * 10000) / 10000 },
+    total, paid: c.paid, difference: c.paid === null ? null : c.paid - total };
+}
+function mgrDoc(ym) {
+  return { month: ym + "-01", this_month: "2031-10-01", month_over: ym < "2031-10",
+    people: MGR_PEOPLE.map((p) => Object.assign({}, p)).sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1), stores: mgrStores.map((x) => Object.assign({}, x)),
+    cards: mgrCards.filter((c) => c.month === ym).map(mgrCardOut).sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1) };
+}
+let mgrStores = [{ store_id: 1, name: "Zz Boutique" }];
+// A month saved before the split by share: typed targets, no share, no person. One of its names is not on the list.
+function seedLegacy(ym) {
+  inputs[ym] = Object.assign(blankInputs(), { plan_uzs: 100000000, visits: 8, updated_by: "Demo Director", updated_at: "2031-10-01T06:00:00Z",
+    sellers: [{ seller: "Zz Ann", person_id: null, share_pct: null, plan_uzs: 60000000, commission: true, eligible: true, programme_counts: {}, paid_uzs: null },
+      { seller: "Zz Old Hand", person_id: null, share_pct: null, plan_uzs: 40000000, commission: false, eligible: true, programme_counts: {}, paid_uzs: null }] });
+}
+const prevOf = (ym) => { const d = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 2, 1)); return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0"); };
+const derived = (s, plan) => (s.share_pct !== null && s.share_pct !== undefined ? s.share_pct : plan > 0 && s.plan_uzs !== null ? Math.round(s.plan_uzs / plan * 10000) / 100 : null);
+// inputs as perf_month gives them: the split's rows with name and share (worked out for a row with a typed target), the
+// people who can be chosen, and last month's split.
+function inputsOut(ym) {
+  const inp = inputs[ym] || blankInputs(), out = JSON.parse(JSON.stringify(inp)), prev = inputs[prevOf(ym)];
+  out.sellers = inp.sellers.map((s) => ({ seller: s.seller, name: (people.find((p) => p.person_id === s.person_id) || {}).label || s.seller, person_id: s.person_id || null,
+    share_pct: derived(s, inp.plan_uzs), share_derived: s.share_pct === null || s.share_pct === undefined, plan_uzs: s.plan_uzs, commission: s.commission !== false, eligible: s.eligible !== false,
+    programme_counts: Object.assign({}, s.programme_counts || {}), paid_uzs: s.paid_uzs === undefined ? null : s.paid_uzs }));
+  out.people = people.map((p) => Object.assign({}, p));
+  out.prev_sellers = prev ? prev.sellers.map((s) => { const pid = s.person_id || (people.find((p) => p.seller === s.seller) || {}).person_id || null;
+    return { seller: s.seller, person_id: pid, on_list: !!pid && people.some((p) => p.person_id === pid), share_pct: derived(s, prev.plan_uzs), commission: s.commission !== false, eligible: s.eligible !== false }; }) : [];
+  return out;
+}
+// plan × share, the last row taking the rounding (perf_save_month)
+function spread(rows, plan) {
+  let left = plan;
+  rows.forEach((r, k) => { r.plan_uzs = k < rows.length - 1 ? Math.round(plan * Math.round(r.share_pct * 100) / 10000) : left; left -= r.plan_uzs; });
 }
 class Fail { constructor(status, message) { this.status = status; this.message = message; } }
 const fail = (s, m) => { throw new Fail(s, m); };
@@ -44,7 +171,7 @@ const fail = (s, m) => { throw new Fail(s, m); };
 function signIn(pass, at) {
   const u = PASSCODES[pass];
   const token = "tok-" + Math.random().toString(16).slice(2).padEnd(28, "0");
-  sessions.set(token, { name: u.name, perf: u.perf, edit: u.edit });
+  sessions.set(token, { name: u.name, perf: !!u.perf, edit: !!u.edit, my: !!u.my, managers: !!u.managers, person: u.person || null });
   return { token, name: u.name, expires_at: new Date((at ? new Date(at).getTime() : Date.now()) + 8 * 3600000).toISOString() };
 }
 function session(token) {
@@ -52,8 +179,33 @@ function session(token) {
   const s = sessions.get(token);
   if (!s) fail(401, "That session is not valid. Enter your passcode again.");
   if (expired) fail(401, "Your session has expired. Enter your passcode again.");
-  if (!s.perf) fail(403, "This account does not have access to Performance.");
   return s;
+}
+// Every action but ping and my needs the right to see Performance; "My performance" alone does not give it.
+function needView(s) { if (!s.perf) fail(403, "This account does not have access to Performance."); }
+// "My performance" (perf_my): one person's own month, picked from the session; `as` only for a holder of the edit right.
+// The current month here is October 2031 (the scenario); the person also "worked" June 2031, a month with no target.
+const MY_THIS = "2031-10";
+function myDoc(s, body) {
+  if (!s.my) fail(403, "This account does not have access to My performance.");
+  const hasAs = body.as !== undefined && body.as !== null && body.as !== "";
+  if (hasAs && !(s.perf && s.edit)) fail(403, "This account cannot look at another person's figures.");
+  if (hasAs && !people.some((p) => p.person_id === body.as)) fail(409, "That person is not on the list of salespeople.");
+  const ym = body.month === undefined || body.month === null || body.month === "" ? MY_THIS : monthIn(body.month);
+  const who = people.find((p) => p.person_id === (hasAs ? body.as : s.person)) || null;
+  const doc = { month: ym + "-01", this_month: MY_THIS + "-01", months: who ? [MY_THIS + "-01", "2031-06-01"] : [MY_THIS + "-01"], name: who ? who.label : s.name, preview: hasAs,
+    estimate: true, month_over: ym < MY_THIS, days_left: ym < MY_THIS ? 0 : ym > MY_THIS ? 30 : 12, state: "no_target" };
+  if (s.perf && s.edit) doc.view_as = people.map((p) => ({ person_id: p.person_id, name: p.label }));
+  const m = monthDoc(ym), r = who && m.incentive ? m.incentive.sellers.find((x) => x.seller === who.seller) : null;
+  if (!r || !(r.plan > 0)) return doc;
+  const fx = m.fx, next = r.commission_applies ? RULES.bands.filter((b) => b.from > r.net / r.plan).sort((a, b) => a.from - b.from)[0] || null : null;
+  return Object.assign(doc, { state: "ok", target_uzs: r.plan, sold_uzs: r.net, to_go_uzs: Math.max(r.plan - r.net, 0), attainment: r.attainment, fx,
+    target_usd: Math.round(r.plan / fx), sold_usd: Math.round(r.net / fx), to_go_usd: Math.round(Math.max(r.plan - r.net, 0) / fx),
+    commission_applies: r.commission_applies,
+    commission: r.commission_applies ? { rate: r.rate, next_at: next ? next.from : null, next_rate: next ? next.rate : null, to_next_uzs: next ? Math.max(Math.ceil(next.from * r.plan - r.net), 0) : null } : null,
+    store: { attainment: m.incentive.store.attainment, guardrail: m.incentive.store.guardrail }, eligible: r.eligible,
+    programmes: r.eligible ? r.programmes.map((p) => ({ key: p.key, label: p.label, label_ru: p.label_ru, count: p.count, paid_count: p.paid_count, max: p.max, pays: p.pays, amount: p.amount })) : [],
+    programmes_total: r.programmes_total, person_cap: RULES.person_cap });
 }
 // The two actions that change something need the edit right, read afresh from the session's person, before anything else.
 function needEdit(s) { if (!s.edit) fail(403, "This account cannot edit Performance."); }
@@ -65,9 +217,9 @@ function monthIn(v) {
 function monthDoc(ym) {
   const inp = inputs[ym] || blankInputs(), fx = inp.fx || 12000, isOct = ym === "2031-10";
   const tickets = isOct ? TICKETS.map((t) => {
-    const k = marks[t.ticket_id];
-    const basis = k && k.basis ? k.basis : t.basis;
-    return Object.assign({}, t, { own_seller: undefined, basis, basis_by: k && k.basis ? "mark" : "rule", seller: k && k.seller ? k.seller : t.seller,
+    const k = marks[t.ticket_id], br = basisRuleOf(t, k), sr = sellerRuleOf(t);
+    const basis = k && k.basis ? k.basis : br ? br.basis : "retail";
+    return Object.assign({}, t, { own_seller: undefined, basis, basis_by: k && k.basis ? "mark" : "rule", seller: k && k.seller ? k.seller : sr ? sr.seller : t.own_seller,
       client_id: k && k.client_id ? k.client_id : t.client_id, lifecycle: basis === "retail" ? (t.lifecycle || (t.net > 0 ? "no_record" : null)) : null,
       marked: !!k, mark: k ? { basis: k.basis || null, seller: k.seller || null, client_id: k.client_id || null, note: k.note || null } : null });
   }) : [];
@@ -97,16 +249,18 @@ function monthDoc(ym) {
     const names = [...new Set(retail.map((t) => t.seller).concat(inp.sellers.map((s) => s.seller)))];
     const sellers = names.map((name) => {
       const sm = inp.sellers.find((s) => s.seller === name) || {}, sNet = retail.filter((t) => t.seller === name).reduce((a, t) => a + t.net, 0);
-      const att = sm.plan_uzs ? sNet / sm.plan_uzs : null, applies = sm.commission !== false;
+      const att = sm.plan_uzs ? sNet / sm.plan_uzs : null, applies = sm.commission !== false, eligible = sm.eligible !== false;
       const rate = applies && att !== null ? (RULES.bands.filter((b) => att >= b.from).sort((a, b) => b.from - a.from)[0] || { rate: 0 }).rate : 0;
       const programmes = RULES.programmes.map((p) => {
         const auto = (AUTO[name] || {})[p.key] || 0, over = (sm.programme_counts || {})[p.key], count = over === undefined ? auto : over;
-        return { key: p.key, label: p.label, label_ru: p.label_ru, pays: p.pays, max: p.max, auto, count, overridden: over !== undefined, paid_count: Math.min(count, p.max), amount: Math.min(count, p.max) * p.pays };
+        const paidCount = eligible ? Math.min(count, p.max) : 0;
+        return { key: p.key, label: p.label, label_ru: p.label_ru, pays: p.pays, max: p.max, auto, count, overridden: over !== undefined, paid_count: paidCount, amount: paidCount * p.pays };
       });
       const before = programmes.reduce((a, p) => a + p.amount, 0), commission = Math.round(Math.max(sNet, 0) * rate * guard);
       return { seller: name, net: sNet, tickets: retail.filter((t) => t.seller === name && t.net > 0).length, plan: sm.plan_uzs === undefined ? null : sm.plan_uzs,
         attainment: att === null ? null : Math.round(att * 10000) / 10000, commission_applies: applies, rate, guardrail: guard, commission, programmes,
-        programmes_before_cap: before, programmes_total: Math.min(before, RULES.person_cap), total: commission + Math.min(before, RULES.person_cap), paid: sm.paid_uzs === undefined ? null : sm.paid_uzs };
+        programmes_before_cap: before, programmes_total: Math.min(before, RULES.person_cap), total: commission + Math.min(before, RULES.person_cap), paid: sm.paid_uzs === undefined ? null : sm.paid_uzs,
+        eligible, in_split: sm.seller !== undefined, person_id: sm.person_id || null, share_pct: sm.share_pct === undefined ? null : sm.share_pct };
     }).sort((a, b) => b.net - a.net);
     const tc = sellers.reduce((a, s) => a + s.commission, 0), tp = sellers.reduce((a, s) => a + s.programmes_total, 0);
     const paid = inp.sellers.some((s) => s.paid_uzs !== null && s.paid_uzs !== undefined) ? inp.sellers.reduce((a, s) => a + (s.paid_uzs || 0), 0) : null;
@@ -115,12 +269,12 @@ function monthDoc(ym) {
   }
   const by = {};
   off.forEach((t) => { by[t.basis] = by[t.basis] || { basis: t.basis, tickets: 0, net: 0 }; by[t.basis].tickets++; by[t.basis].net += t.net; });
-  return { month: ym + "-01", store_id: 1, fx, large_from_uzs: 10000 * fx, inputs: JSON.parse(JSON.stringify(inp)), cur, ly,
+  return { month: ym + "-01", store_id: 1, fx, large_from_uzs: 10000 * fx, inputs: inputsOut(ym), cur, ly,
     ytd: PERIOD(net + (isOct ? 20000000 : 0), net + 25000000, sale.length + (isOct ? 1 : 0), 5, large.length, 130000000, LIFE0), ytd_ly: PERIOD(200000000, 200000000, 3, 3, 1, 150000000, LIFE0),
     plan: inp.plan_uzs ? { plan: inp.plan_uzs, attainment: Math.round(net / inp.plan_uzs * 10000) / 10000, gap: net - inp.plan_uzs } : null,
     funnel: { visits: inp.visits, visits_appointment: inp.visits_appointment, conversion: inp.visits ? Math.round(sale.length / inp.visits * 10000) / 10000 : null },
     trend, bridge: { ly: bridge(ly.tickets, ly.net, "ly"), plan: inp.plan_uzs && inp.plan_tickets ? bridge(inp.plan_tickets, inp.plan_uzs, "plan") : null },
-    excluded: Object.values(by).sort((a, b) => (a.basis < b.basis ? -1 : 1)), tickets, incentive };
+    excluded: Object.values(by).sort((a, b) => (a.basis < b.basis ? -1 : 1)), tickets, incentive, earlier_sellers: earlierSellers() };
 }
 // The year: 2031 has June (20m) and October (the scenario); 2030 has October (190m).
 function yearDoc(y) {
@@ -176,7 +330,49 @@ function handle(body) {
     if (failNext && failNext === action) { failNext = null; return [500, { error: "Something went wrong on the server." }]; }
     if (action === "health") return [200, { ok: true }];
     const s = session(body.token);
-    if (action === "ping") return [200, { ok: true, name: s.name, can_edit: !!s.edit }];
+    if (action === "ping") {
+      if (!s.perf && !s.my) fail(403, "This account does not have access to Performance.");
+      if (oldService) return [200, { ok: true, name: s.name, can_edit: s.perf && s.edit }];
+      return [200, { ok: true, name: s.name, can_edit: s.perf && s.edit, tabs: { view: s.perf, edit: s.perf && s.edit, my: s.my, managers: s.perf && s.managers } }];
+    }
+    if (action === "my") return [200, myDoc(s, body)];
+    // the managers' scorecards: their own right, whatever else the person holds
+    if (action === "managers" || action === "save_manager_card" || action === "delete_manager_card") {
+      if (!(s.perf && s.managers)) fail(403, NO_MGR);
+      if (action === "managers") return [200, mgrDoc(body.month ? monthIn(body.month) : "2031-10")];
+      if (action === "delete_manager_card") {
+        const c = mgrCards.find((x) => x.card_id === body.card_id);
+        if (!c) fail(409, "That card was not found. Open the month again.");
+        mgrCards = mgrCards.filter((x) => x !== c);
+        return [200, mgrDoc(c.month)];
+      }
+      const c = body.card;
+      if (!c || typeof c !== "object" || Array.isArray(c) || !Array.isArray(c.lines)) fail(400, "card must be an object.");
+      const ym = monthIn(c.month), old = mgrCards.find((x) => x.month === ym && x.person_id === c.person_id);
+      if (!MGR_PEOPLE.some((p) => p.person_id === c.person_id)) fail(409, "That person was not found.");
+      if (c.card_id !== undefined && c.card_id !== null) { if (!old || old.card_id !== c.card_id) fail(409, "This card has changed since the page was opened. Open the month again."); }
+      else if (old) fail(409, "This person already has a card for this month.");
+      if (c.lines.length > 8) fail(400, "A card can have at most 8 lines.");
+      const lines = c.lines.map((l, i) => {
+        const k = l.config || {};
+        if (l.kind === "sellout") {
+          if (!Array.isArray(k.bands) || !k.bands.length) fail(409, `Line ${i + 1}: add at least one band.`);
+          k.bands.forEach((b, j) => { if (typeof b.from !== "number" || typeof b.pays !== "number") fail(400, "A band's share of the target must be a number, zero or more.");
+            if (j && b.from <= k.bands[j - 1].from) fail(409, `Line ${i + 1}: the bands must go up, each starting higher than the one before.`); });
+          return { kind: l.kind, label: l.label || null, label_ru: l.label_ru || null, config: { amount: Math.max(...k.bands.map((b) => b.pays)), bands: k.bands.map((b) => ({ from: b.from, pays: b.pays })) } };
+        }
+        if (typeof k.amount !== "number") fail(409, `Line ${i + 1}: say what the line pays.`);
+        if (l.kind === "discount") return { kind: l.kind, label: l.label || null, label_ru: l.label_ru || null, config: { amount: k.amount, max_pct: k.max_pct } };
+        if (l.kind !== "kpi") fail(400, "Choose what kind of line it is.");
+        if (!l.label) fail(409, `Line ${i + 1}: give the KPI a name.`);
+        return { kind: l.kind, label: l.label, label_ru: l.label_ru || null, config: { amount: k.amount, target: k.target, count: k.count, from: k.from || null, to: k.to || null, actual_manual: k.count === "manual" && k.actual_manual !== undefined ? k.actual_manual : null } };
+      });
+      const row = { card_id: old ? old.card_id : mgrNextId++, person_id: c.person_id, month: ym, currency: c.currency || "USD", start_date: c.start_date || null, end_date: c.end_date || null,
+        stores: c.stores || [1], note: c.note || null, paid: count(c.paid, "The paid amount", 1e12), lines };
+      mgrCards = mgrCards.filter((x) => x !== old).concat(row);
+      return [200, mgrDoc(ym)];
+    }
+    needView(s);
     if (action === "span") return [200, { first: "2030-10-01", last: "2031-10-01" }];
     if (action === "month") return [200, monthDoc(monthIn(body.month))];
     if (action === "year") {
@@ -194,9 +390,45 @@ function handle(body) {
       if ((n.plan_large_tickets || 0) > (n.plan_tickets || 0)) fail(409, "Planned large tickets cannot be more than planned tickets.");
       if ((n.plan_large_uzs || 0) > (n.plan_uzs || 0)) fail(409, "The planned value of large tickets cannot be more than the plan.");
       if ((n.visits_appointment || 0) > (n.visits || 0)) fail(409, "Appointments cannot be more than visits.");
-      inputs[ym] = Object.assign(n, { fx: i.fx || null, note: (i.note || "").trim() || null, updated_by: s.name, updated_at: new Date().toISOString(),
-        sellers: (i.sellers || []).filter((x) => x && String(x.seller || "").trim()).map((x) => ({ seller: String(x.seller).trim(), plan_uzs: count(x.plan_uzs, "plan_uzs", 1e15),
-          commission: x.commission !== false, programme_counts: Object.assign({}, x.programme_counts || {}), paid_uzs: count(x.paid_uzs, "paid_uzs", 1e15) })).sort((a, b) => (a.seller < b.seller ? -1 : 1)) });
+      // the split (wave 4.1): rows of {person_id, share_pct, commission, eligible}; left out, the rows on file stay
+      const old = (inputs[ym] || blankInputs()).sellers;
+      let rows = old.map((x) => Object.assign({}, x));
+      if (i.sellers !== undefined && i.sellers !== null) {
+        if (!Array.isArray(i.sellers)) fail(400, "sellers must be a list.");
+        const sent = i.sellers.map((x) => {
+          if (!x || typeof x !== "object" || !/^[0-9a-f-]{36}$/i.test(String(x.person_id || ""))) fail(400, "That is not a valid person reference.");
+          if (typeof x.share_pct !== "number" || !(x.share_pct > 0) || x.share_pct > 100 || Math.round(x.share_pct * 100) / 100 !== x.share_pct) fail(400, "A share must be a number above 0 and up to 100, with at most two decimals.");
+          return x;
+        });
+        if (sent.length && !(n.plan_uzs > 0)) fail(409, "Set the store target before splitting it between people.");
+        rows = sent.map((x) => {
+          const was = old.find((o) => o.person_id === x.person_id), p = people.find((q) => q.person_id === x.person_id);
+          if (!was && !p) fail(409, "That person is not on the list of salespeople.");
+          const seller = was ? was.seller : p.seller, kept = old.find((o) => o.seller === seller) || {};
+          return { seller, person_id: x.person_id, share_pct: x.share_pct, plan_uzs: null, commission: x.commission !== false, eligible: x.eligible !== false,
+            programme_counts: Object.assign({}, kept.programme_counts || {}), paid_uzs: kept.paid_uzs === undefined ? null : kept.paid_uzs };
+        });
+        if (new Set(rows.map((r) => r.seller)).size !== rows.length) fail(409, "A person can be in the split only once.");
+        if (rows.length && rows.reduce((a, r) => a + Math.round(r.share_pct * 100), 0) !== 10000) fail(409, "Shares must add up to 100%.");
+        if (old.some((o) => !rows.some((r) => r.seller === o.seller) && ((o.paid_uzs !== null && o.paid_uzs !== undefined) || Object.keys(o.programme_counts || {}).length)))
+          fail(409, "A person with programme counts or a paid amount saved for this month cannot leave the split. Clear them on the Incentive screen first.");
+        spread(rows, n.plan_uzs);
+      } else if (rows.some((r) => r.share_pct !== null && r.share_pct !== undefined)) {
+        if (!(n.plan_uzs > 0)) fail(409, "The store target cannot be cleared while it is split between people.");
+        spread(rows, n.plan_uzs);
+      }
+      inputs[ym] = Object.assign(n, { fx: i.fx || null, note: (i.note || "").trim() || null, updated_by: s.name, updated_at: new Date().toISOString(), sellers: rows });
+      return [200, monthDoc(ym)];
+    }
+    // one person's programme counts typed over the tickets, and "Paid" (perf_save_payout)
+    if (action === "save_payout") {
+      needEdit(s);
+      const ym = monthIn(body.month), row = ((inputs[ym] || {}).sellers || []).find((x) => x.seller === String(body.seller || "").trim());
+      if (!String(body.seller || "").trim()) fail(400, "Say whose payout it is.");
+      const paid = count(body.paid_uzs, "paid_uzs", 1e15), counts = {};
+      for (const [k, v] of Object.entries(body.programme_counts || {})) { if (v === null || v === undefined || v === "") continue; counts[k] = count(v, "A programme count", 9999); }
+      if (!row) fail(409, "That person is not in this month's target split. Add them on the Inputs screen first.");
+      row.programme_counts = counts; row.paid_uzs = paid;
       return [200, monthDoc(ym)];
     }
     if (action === "mark_ticket") {
@@ -205,9 +437,49 @@ function handle(body) {
       if (!t) fail(409, "No ticket with that reference.");
       if (m.basis && !["retail", "founder", "trade", "staff", "cost_transfer", "other"].includes(m.basis)) fail(409, "That is not a basis.");
       if (m.client_id && !/^DLD-91\d\d$/i.test(m.client_id)) fail(409, "No client with that reference.");
+      // the seller is a known name: a person of the list, a name a ticket carries (an earlier seller too), or the one
+      // already on this correction
+      if (m.seller && !people.some((p) => p.seller === m.seller) && !TICKETS.some((x) => x.own_seller === m.seller) && !EARLIER_NAMES.includes(m.seller)
+        && !(marks[t.ticket_id] && marks[t.ticket_id].seller === m.seller)) fail(409, "Choose the seller from the list.");
       if (!m.basis && !m.seller && !m.client_id) delete marks[t.ticket_id];
       else marks[t.ticket_id] = { basis: m.basis || null, seller: m.seller || null, client_id: m.client_id ? m.client_id.toUpperCase() : null, note: m.note || null };
       return [200, monthDoc(ym)];
+    }
+    // "Whose sale it is": read with See Performance; adding and removing need the edit right (perf_rule_add, perf_rule_remove)
+    if (action === "rules") return [200, rulesDoc(s)];
+    if (action === "rule_add") {
+      needEdit(s);
+      const r = body.rule;
+      if (!r || typeof r !== "object" || Array.isArray(r) || !["client", "note", "seller"].includes(r.kind)) fail(400, "Choose what kind of rule it is.");
+      let pattern = String(r.pattern || "").trim();
+      if (r.kind === "client") {
+        pattern = pattern.toUpperCase();
+        if (!pattern) fail(409, "Type the client's reference.");
+        if (!CLIENT_NAMES[pattern]) fail(409, "No client with that reference.");
+      } else {
+        if (pattern.length < 3) fail(409, "The words must be at least 3 characters long.");
+        if (/[%_\\]/.test(pattern)) fail(409, "The words cannot contain %, _ or \\.");
+      }
+      if (r.kind === "seller") {
+        if (!/^[0-9a-f-]{36}$/i.test(String(r.person_id || ""))) fail(400, "That is not a valid person reference.");
+        const p = people.find((x) => x.person_id === String(r.person_id).toLowerCase());
+        if (!p) fail(409, "Choose the person from the list.");
+        if (rules.seller.some((x) => x.pattern.toLowerCase() === pattern.toLowerCase())) fail(409, "There is already a rule for that.");
+        rules.seller.push({ id: rules.nextId++, pattern, seller: p.seller, added_by: s.name, added_at: "2031-10-17T06:00:00Z" });
+      } else {
+        if (!["founder", "trade", "staff", "cost_transfer", "other"].includes(r.basis)) fail(409, "Choose why the sale is left out of retail.");
+        if (rules.basis.some((x) => x.kind === r.kind && x.pattern.toLowerCase() === pattern.toLowerCase())) fail(409, "There is already a rule for that.");
+        rules.basis.push({ id: rules.nextId++, kind: r.kind, pattern, basis: r.basis, note: (r.note || "").trim() || null, added_by: s.name, added_at: "2031-10-17T06:00:00Z" });
+      }
+      return [200, rulesDoc(s)];
+    }
+    if (action === "rule_remove") {
+      needEdit(s);
+      if (!["basis", "seller"].includes(body.list)) fail(400, "Choose what kind of rule it is.");
+      if (typeof body.id !== "number") fail(400, "That is not a valid rule reference.");
+      if (!rules[body.list].some((x) => x.id === body.id)) fail(409, "That rule was not found. Open the list again.");
+      rules[body.list] = rules[body.list].filter((x) => x.id !== body.id);
+      return [200, rulesDoc(s)];
     }
     fail(400, `Unknown action: ${action}`);
   } catch (e) {
@@ -217,6 +489,19 @@ function handle(body) {
 }
 reset();
 module.exports = { handle, signIn, reset, delay, get calls() { return calls; }, get failNext() { return failNext; }, set failNext(v) { failNext = v; },
-  get inputs() { return inputs; }, get marks() { return marks; }, expire() { expired = true; },
+  get inputs() { return inputs; }, get marks() { return marks; }, get rules() { return rules; }, expire() { expired = true; }, seedLegacy, PEOPLE,
+  // a person leaves the list of salespeople (switched off in Access, or their rep entry closed)
+  dropPerson(id) { people = people.filter((p) => p.person_id !== id); },
+  // the service from before the target split answers (the page was merged before the service was deployed), or the new one again
+  set oldService(v) { oldService = !!v; },
   // the edit right taken away from everyone signed in, while a page is open
-  revokeEdit() { for (const v of sessions.values()) v.edit = false; } };
+  revokeEdit() { for (const v of sessions.values()) v.edit = false; },
+  // "My performance" taken away from everyone signed in, while a page is open
+  revokeMy() { for (const v of sessions.values()) v.my = false; },
+  // the managers' right taken away from everyone signed in, while a page is open
+  revokeManagers() { for (const v of sessions.values()) v.managers = false; },
+  get mgrCards() { return mgrCards; }, MGR_PEOPLE,
+  // a second store, so the form shows which stores a card is measured on
+  addStore() { mgrStores = mgrStores.concat({ store_id: 2, name: "Zz Second Store" }); },
+  // "See Performance" taken away from everyone signed in (edit and the managers' right go with it)
+  revokeView() { for (const v of sessions.values()) { v.perf = false; v.edit = false; v.managers = false; } } };
