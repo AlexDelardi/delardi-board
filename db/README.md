@@ -403,3 +403,49 @@ Order: database, then the merge (pages), then `perf-api`. Between the database a
 Tests: `tests/perf_t5_managers.sql`, rewritten (the right; a placeholder with and without a bonus; each rule, a step reached exactly at its threshold and one unit under it, three steps, no plan; the discount ceiling; counts by clients and dates; the manual result; rounding per line; the weights refused off 100; part-month arithmetic; two stores; every refusal; the log; delete; rights; the rollback, the migration stopping on a 1c line, and applying again).
 
 Rollback: `rollback/perf_w4_1e_manager_rules_rollback.sql` writes each card that has lines to `perf_input_log` (`manager_card_rollback`, the card as stored), DELETES all lines (a 1e line cannot be read the 1c way), drops the two columns and puts back the 1c kinds and functions. The cards stay, as "KPIs not yet confirmed". Revert the pages and deploy the previous `perf-api` before it. Reload the REST schema after it.
+
+## Cash Registry, wave 4 slice 2, part A: the till's guardrails (December 2026)
+
+One migration, `20261223_reg_w4_2a_guardrails.sql`, after `20261222_perf_w4_1e_manager_rules.sql`, **not applied to production yet** (so it is not in `qa/applied-migrations.txt`). Paste it as one transaction (`begin;` the file `commit;`), then `notify pgrst, 'reload schema';` (no function is new; a precaution). It starts with `set local lock_timeout = '5s'`, is safe to run twice, and leaves everything closed to `anon`, `authenticated` and `PUBLIC`.
+
+- `ops_tickets.discount_reason` and `pos_drafts.discount_reason` (new, text): the one reason a sale gives for a discount above 10%. On a ticket it is kept only when a line is above 10%. It is not on the receipt text.
+- `pos_post_sale(p, actor)` (latest body, changes marked "wave 4.2a"):
+  - **price lock**: each line's `price_uzs` must equal the piece's `ops_pieces.price_uzs`, the column the till's search (`pos_search_pieces`) shows and the ticket line's `price_list` takes, read under the piece lock. Otherwise "The price of piece ZZ.00.30001 is 31 500 000 so'm in Inventory. Remove the piece and add it again."; a piece with no price: "Piece … has no price in Inventory. It cannot be sold until it has one."
+  - **above 10%** (any line, strictly above) without `p.discount_reason`: "A discount above 10% needs a reason. Write why on the sale."; a reason above 500 characters is refused.
+  - **above 40%** (strictly above) from a person without the "Manage the till" right (`ops_has_right(actor, 'manage_till')`, new, reads `board_users.can_manage_till` of an active person): "Only the administrator can post a discount above 40%. Suspend the sale, or lower the discount."
+  - training follows the same three rules.
+  - **the notice**: a LIVE sale with a line above 10% writes one row in `sec_notices` (kind `discount`, person = who posted, no address), e.g. "Discount above 10% by Ann on ticket D-000123: highest 25.5%. Reason: birthday of a regular client. Lines: ZZ.00.30001 15%, ZZ.00.30002 25.5%." The ticket is the number the sale goes by (its Colibri number while Colibri numbers are the main ones). Training writes none. Access lists it under "Discount above 10%".
+- `pos_suspend(p, actor)`: a price, when given, must be the Inventory price (same sentences); an empty price is still allowed; the reason is kept with the suspended sale. The 10% and 40% rules are NOT checked here: anyone with the post right may suspend, resume and edit such a sale.
+- `pos_drafts_list(mode)`: carries `discount_reason`; each line's `price_uzs` is now the piece's Inventory price, and its "Set total" amount (`net_uzs`) only while that price is the one the sale was suspended with (a repriced piece comes back at the new price).
+- `ops_has_right(actor, right)`: one new right name, `manage_till`. Nothing else changes.
+- `sales-api` (deployed after the merge) passes `discount_reason` on, refuses above 40% without `manage` (403, the same sentence) and above 10% without a reason (400), and returns `ticket.discount_reason`.
+
+The check (read-only). Before applying the four rows must equal the "before" column; after, the "after" column (the local database gives both).
+
+```sql
+select p.oid::regprocedure, md5(replace(p.prosrc, E'\r', '')), length(replace(p.prosrc, E'\r', ''))
+  from pg_proc p
+ where p.pronamespace = 'public'::regnamespace and p.proname in ('pos_post_sale', 'pos_suspend', 'pos_drafts_list', 'ops_has_right')
+ order by 1;
+select count(*) from information_schema.columns
+ where table_schema = 'public' and column_name = 'discount_reason' and table_name in ('ops_tickets', 'pos_drafts');   -- before 0, after 2
+```
+
+| Function | Before: `md5`, length | After: `md5`, length |
+|---|---|---|
+| `ops_has_right(text,text)` | `35b43b259d7f0f3d87bd955902ca3868`, 608 | `724993ed1e1ae2152d7156fc6e3c3769`, 729 |
+| `pos_drafts_list(text)` | `e9bc5c355362a758f1189edd6238ced5`, 1273 | `d83ee67f7abc93794b4f1608eba529bc`, 1399 |
+| `pos_post_sale(jsonb,text)` | `a5d02c716c9f9cfcc21e6852f0caabda`, 12821 | `c86c58ad79ec67c9f8d3b123e7d1f69a`, 15388 |
+| `pos_suspend(jsonb,text)` | `35629b33429763021882f3ad7f244d44`, 5783 | `0c2175f4a470cf4cef6ed659f490e9ea`, 6579 |
+
+Go-live order: the database, then the merge (the till page and Access), then `sales-api` (`py deploy/deploy.py sales-api`), close together. Nothing is lost in any window; the till never posts a wrong price or an unexplained discount, it refuses with a sentence.
+
+| Window | Live | Degraded |
+|---|---|---|
+| After the database, before the merge | old page, old service | The old page still has the price box: a typed price that differs from Inventory is refused ("The price of piece … in Inventory …"); the Inventory price as shown posts as before. The old page has no reason box, so **any sale with a line above 10% cannot be posted** ("A discount above 10% needs a reason …"): post it at 10% or less, or suspend it (suspending works) until the new page is out. Above 40% only a person with "Manage the till" posts (refused for others). No review screen yet. Access shows the new notices under the raw kind name `discount`. |
+| After the merge, before `sales-api` | new page, old service | The old service drops `discount_reason`, so **a sale above 10% is still refused** by the database with the same sentence (the page shows it on the review; nothing is posted). Up to 10% everything works, with the review. The ticket view shows no reason yet (the old service does not return it). The 40% rule is checked by the database only. |
+| After `sales-api` | new page, new service | Nothing. A till page left open from before the merge must be reloaded (it still has the price box and no reason box). |
+
+Tests: `tests/reg_t7_guardrails.sql` (the search's price is the one posted; a lower, a higher, an outdated price and no price refused; exactly 10% needs no reason and keeps none; 10.0001% without a reason, with a blank one and with 501 characters refused; one line of several above 10% needs it; the reason trimmed, on the ticket and its detail, not on the receipt; a reason under 10% not kept; 40.0001% refused for a seller and for a switched-off administrator, 40% exactly allowed, the administrator posts above 40%; a seller suspends, lists and edits a 45% sale, a refused post keeps it, the administrator posts it; a repriced suspended piece is listed at the new price without its old "Set total" amount; no notice in training or at 10%; one notice for a live sale with two lines above 10%, its exact text and person; the Colibri number in the notice; rights unchanged). `tests/pos_t3_post.sql` and `tests/pos_t4_drafts_void.sql` were changed where they posted or suspended a price other than the piece's (the rounding case now uses a priced piece at 10%).
+
+Rollback: `rollback/reg_w4_2a_guardrails_rollback.sql` puts back the four functions as they were (the "before" column) and DROPS the two `discount_reason` columns (the reasons typed are lost; the `discount` notices stay in `sec_notices`). Revert the pages and deploy the previous `sales-api` before it. Reload the REST schema after it.

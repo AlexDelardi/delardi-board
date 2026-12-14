@@ -19,7 +19,7 @@ python3 build.py        # writes ../index.html
 |---|---|
 | `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`), `el()`, `toast()`, `modal()` (a sheet; yes / no questions are the kit's `kitConfirm`), routes and `go()`, the hand-over to the home page's sign-in, the idle lock, the header and the TRAINING band, and the init block at the end |
 | `sale.js` | the sale screen: search and scan, the lines, discounts, sellers, the total; suspended sales (Suspend, the "Suspended (n)" list, Resume, Cancel, the "another sale is suspended" pop-up) |
-| `pay.js` | the payment screen, posting, and the receipt |
+| `pay.js` | the payment screen, the review before Post (`#/review`), posting, and the receipt |
 | `crmshim.js` | the CRM session (crm-api `unlock` with the same passcode) and the free names `crm/src/addclient.js` needs |
 | `../../crm/src/addclient.js` | the CRM's own add-client form, **unchanged** |
 | `client.js` | the client on a sale: the slot, the search and the client panel |
@@ -50,7 +50,7 @@ The brand marks (`brand/`) are substituted as data URIs.
 - **Leaving the till:** the Tools switcher and the wordmark ask "Leave the till?"
   («Уйти из кассы?») when the sale on screen has lines — Leave / Stay. With no
   lines they just go. While locked, `#app` is `inert`.
-- **Routes:** `#/sale`, `#/pay`, `#/receipt/<ticket_id>`, `#/tickets`,
+- **Routes:** `#/sale`, `#/pay`, `#/review`, `#/receipt/<ticket_id>`, `#/tickets`,
   `#/ticket/<ticket_id>`, `#/admin` (shown only with the manage right).
 - **The client:** at login the page sends the same passcode to crm-api
   `unlock` and keeps that CRM session for the tab. If crm-api answers 401 or
@@ -87,10 +87,32 @@ The brand marks (`brand/`) are substituted as data URIs.
   from zero, computed in integers (BigInt) exactly as the database rounds; the
   total is the sum of the nets. A discount is 0–99.9999 % with at most four
   decimals (`numeric(6,4)`); more is capped, with a message.
-- **Post** is offered only when the payments equal the total to the so'm, a
-  seller is set and a client or Walk-in is chosen; the line beside it says
-  what is missing. The server checks it all again. A refusal (409) is shown
-  as sent, and the screen stays as it was.
+- **The price is Inventory's** (wave 4.2a): each line shows the piece's price as
+  the search gives it (`price_uzs`, the piece's `ops_pieces.price_uzs`); there is
+  no box to type it. A piece without a price says "no price" and holds Payment
+  back. "Set total" still works, by a discount spread over the lines. The
+  database refuses any other price, so a price changed in Inventory while the
+  piece is on the sale is refused at Post with "The price of piece … is … so'm in
+  Inventory. Remove the piece and add it again."
+- **A discount above 10%** (any line, strictly above) opens one box under the
+  lines, "Why is the discount above 10%?", one reason for the whole sale (at most
+  500 characters). Payment waits for it, and the line under the total says so.
+  The reason is kept with a suspended sale, sent with the post, shown on the
+  ticket ("Discount reason") and never printed on the receipt. A live sale with
+  a line above 10% leaves one notice for the administrator in Access.
+- **A discount above 40%** (strictly above) is posted only by a person with the
+  "Manage the till" right. Anyone else sees "A discount above 40% can be posted
+  only by the administrator. You can still suspend this sale." on the sale, the
+  payment and the review, and Post stays disabled; Suspend, Resume and editing
+  work as usual. The service and the database check it again.
+- **Review →** on the payment screen is offered only when the payments equal the
+  total to the so'm, a seller is set and a client or Walk-in is chosen; the line
+  beside it says what is missing. It opens **the review**: the pieces with list
+  price, discount, net and the reason, the total, the seller, the client or
+  Walk-in, the payments and the receipt numbers. **Post sale** is pressed there:
+  the review is the confirm for Post (no second question). "Back to the sale"
+  and "Change the payment" keep everything. The server checks it all again. A
+  refusal (409) is shown as sent, and the review stays as it was.
 - Sellers are the labels from `reference.sellers`, sent as they are.
 
 ## Checking it
