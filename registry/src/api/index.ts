@@ -48,6 +48,11 @@ const DB_HEADERS: Record<string, string> = KEY_KIND === "secret"
 const TICKET_PAGE_SIZE = 50; // fixed in pos_ticket_list
 const MAX_LINES = 50;
 const MAX_PAYMENTS = 10;
+// Wave 4.2a: above this discount (%) a sale needs a reason; above the second only "Manage the till" may post it.
+// The database checks both again (pos_post_sale), with the same sentences.
+const REASON_ABOVE_PCT = 10;
+const MANAGER_ABOVE_PCT = 40;
+const MAX_REASON = 500;
 const MODES = ["training", "live"];
 const TICKET_SOURCES = ["colibri", "delardi"];
 const TICKET_STATUSES = ["posted", "void"];
@@ -59,6 +64,7 @@ const TICKET_KEYS = [
   "ticket_id", "store_id", "source", "ticket_no", "sold_at", "seller", "client_id", "client_raw", "walk_in",
   "entered_by", "note", "fiscal_ref", "status", "receipt_text", "void_reason", "voided_by", "voided_at",
   "loaded_at", "updated_at", "colibri_no", "display_no", "colibri_check", "colibri_note", "colibri_seen_at",
+  "discount_reason",
 ];
 const LINE_KEYS = [
   "line_id", "line_no", "kind", "article", "colour", "item_name", "brand_raw", "size", "model_id", "variant_id",
@@ -247,6 +253,24 @@ function pick(row: Record<string, unknown>, keys: string[]): Record<string, unkn
   return out;
 }
 
+// The discount reason: free text, at most MAX_REASON characters (a longer one is refused, not cut).
+function reasonIn(v: unknown): string | null {
+  if (v === null || v === undefined) return null;
+  if (typeof v !== "string") throw new HttpErr(400, "The discount reason must be text.");
+  const s = v.replace(NUL_RE, "").trim();
+  if (s.length > MAX_REASON) throw new HttpErr(400, `The discount reason is too long: at most ${MAX_REASON} characters.`);
+  return s || null;
+}
+
+const maxDiscount = (sale: Record<string, unknown>): number =>
+  Math.max(0, ...(sale.lines as Array<{ discount_pct: number | null }>).map((l) => Number(l.discount_pct) || 0));
+
+// Above 40% only a person with "Manage the till" may post (wave 4.2a). Suspending is not limited.
+const MSG_ABOVE_40 = "Only the administrator can post a discount above 40%. Suspend the sale, or lower the discount.";
+function requireManagerAbove40(sess: Session, sale: Record<string, unknown>) {
+  if (maxDiscount(sale) > MANAGER_ABOVE_PCT && !sess.rights.manage) throw new HttpErr(403, MSG_ABOVE_40);
+}
+
 // A sale as the page sends it, rebuilt with only the fields the pos_* functions
 // read. Sellers stay labels: pos_post_sale and pos_suspend map them themselves.
 function saleIn(v: unknown, withPayments: boolean): Record<string, unknown> {
@@ -271,6 +295,8 @@ function saleIn(v: unknown, withPayments: boolean): Record<string, unknown> {
     fiscal_ref: str(s.fiscal_ref, 60),
     colibri_no: str(s.colibri_no, 40),          // the number of the same sale's Colibri receipt
     draft_id: s.draft_id === null || s.draft_id === undefined || s.draft_id === "" ? null : posInt(s.draft_id, "suspended sale"),
+    // why a line is discounted above 10%: one text per sale (wave 4.2a); the database requires it and checks its length
+    discount_reason: reasonIn(s.discount_reason),
     lines,
   };
   if (withPayments) {
@@ -465,6 +491,10 @@ async function handle(body: Record<string, unknown>) {
     const sale = saleIn(body.sale, true);
     sale.expect_mode = expectMode(body.expect_mode);
     requireWalkInUnlessCrm(sess, sale);
+    requireManagerAbove40(sess, sale);
+    if (maxDiscount(sale) > REASON_ABOVE_PCT && !sale.discount_reason) {
+      throw new HttpErr(400, "A discount above 10% needs a reason. Write why on the sale.");
+    }
     return await rpc("pos_post_sale", { p: sale, p_actor: sess.name });
   }
 

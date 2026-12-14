@@ -41,6 +41,8 @@ deploy (`verify_jwt false`, like crm-api), and the two are kept identical.
 | `manage` | `can_manage_till` | `set_mode`, `clear_training` |
 | `crm` | `can_view_crm` | Client data in this tool: client names, Colibri's raw client text, the client's name on a receipt; naming a client on `post` / `suspend`. Without it, clients are shown by `client_id` only and sales are Walk-in only. |
 
+- `post` with any line's `discount_pct` above 40 also needs `manage` (wave 4.2a): without it `403` "Only the administrator can post a discount above 40%. Suspend the sale, or lower the discount." `pos_post_sale` checks the same right again (`409`, same sentence). `suspend` is not limited.
+
 - A person needs at least `view` or `post` to use the till; `ping` and `reference` need only that (no further right).
 - `rights` is always `{ view, post, void, manage, crm }`, all booleans.
 - The actor recorded on posts, suspends, voids, cancels and mode changes is the
@@ -96,7 +98,8 @@ reloads `reference` and shows the message.
 ```
 { client_id?: "DLD-…"|"PRS-…", walk_in?: bool,     // exactly one of the two
   seller: "<label>", fiscal_ref?: "<Era receipt no.>", draft_id?: int,
-  lines: [ { piece_id: uuid, price_uzs: int, discount_pct?: number, seller?: "<label>" } ],   // 1–50
+  discount_reason?: "<text>",                      // ≤ 500 characters; required when a line is above 10%
+  lines: [ { piece_id: uuid, price_uzs: int, discount_pct?: number, net_uzs?: int, seller?: "<label>" } ],   // 1–50
   payments: [ { method: "cash"|"card"|"transfer", card_type?: "uzcard"|"humo"|"visa", amount: int } ] }  // ≤ 10
 ```
 Posted in the till's current mode, all or nothing. `client_id` needs the `crm`
@@ -110,16 +113,29 @@ have been edited since it was suspended. A posted draft is removed and logged in
 `D-000001…` (live) or `T-000001…` (training); `cash_notice` is true when the
 cash paid is above `cash_notice_uzs`. The receipt is read with `ticket`.
 
+Wave 4.2a:
+- `price_uzs` must be the piece's Inventory price (`ops_pieces.price_uzs`, the `price_uzs` that `search` gives);
+  any other price, or a piece without one, is refused by the database (`409`: "The price of piece ZZ.00.30001 is
+  31 500 000 so'm in Inventory. Remove the piece and add it again." / "Piece … has no price in Inventory. …").
+- A line above 10% needs `discount_reason` (one per sale): `400` from the service, `409` from the database, both
+  "A discount above 10% needs a reason. Write why on the sale."; above 500 characters `400`. The reason is stored on
+  the ticket (`ticket.discount_reason`) only when a line is above 10%; it is not on the receipt.
+- Above 40%: the `manage` right (see the rights table).
+- A live sale with a line above 10% leaves one notice in Access (`sec_notices`, kind `discount`).
+
 ### `suspend {token, expect_mode, sale}` — post
 Same `expect_mode` and `sale` as `post` without `payments`; client, walk-in,
-seller and prices may still be empty (`client_id` needs the `crm` right). With
+seller and prices may still be empty (`client_id` needs the `crm` right); a price given must be the Inventory
+price, and `discount_reason` is kept with the suspended sale (no 10% or 40% check here). With
 `draft_id` it replaces that suspended sale's lines.
 → `{ draft_id }`
 
 ### `drafts {token}` — post
 The suspended sales of the current mode, newest first.
 → `{ mode, drafts: [ { draft_id, created_by, created_at, client_id, walk_in,
-seller, lines: [ { piece_id, serial, brand, model_name, price_uzs, discount_pct, seller } ] } ] }`
+seller, discount_reason, lines: [ { piece_id, serial, brand, model_name, price_uzs, discount_pct, net_uzs, image, seller } ] } ] }`
+- `price_uzs` is the piece's Inventory price now; `net_uzs` (a "Set total" amount) only while that price is the one
+  the sale was suspended with.
 
 ### `cancel_draft {token, draft_id}` — post
 Only a suspended sale of the current mode; otherwise `409`.
@@ -144,7 +160,8 @@ items, lines, net } ] }`
 → `{ ticket: {…}, lines: [ … ], payments: [ … ], client_name }`
 - `ticket`: `ticket_id, store_id, source, ticket_no, sold_at, seller (label),
   client_id, client_raw, walk_in, entered_by, note, fiscal_ref, status,
-  receipt_text, void_reason, voided_by, voided_at, loaded_at, updated_at`.
+  receipt_text, void_reason, voided_by, voided_at, loaded_at, updated_at, discount_reason` (the reason typed for a
+  discount above 10%, else null).
 - `lines[]`: `line_id, line_no, kind, article, colour, item_name, brand_raw, size,
   model_id, variant_id, piece_id, serial_raw, qty, price_list, price_current,
   discount_pct, discount_amt, net, seller` — `seller` is the line's own seller

@@ -208,6 +208,36 @@ function sessionChecks(s, js) {
       w = world(js); w.user = { can_view_sales: false };
       [st, d] = await w.post({ token: TOKEN, action: "tickets", filters: { q: "Zz" } });
       check(n + "tickets without the view right: refused as before, no ticket search", st === 403 && /cannot look up sales/.test(d.error) && !w.reqs.some(call), [st, d]);
+
+      // Wave 4.2a: above 40% only "Manage the till" posts (suspend is not limited); above 10% a reason, passed on to the database.
+      const PIECE = "00000000-0000-4000-8000-0000000000a1";
+      const sale = (pct, reason) => ({ walk_in: true, seller: "Zz Rep", discount_reason: reason, lines: [{ piece_id: PIECE, price_uzs: 1000, discount_pct: pct }],
+        payments: [{ method: "cash", amount: 1000 }] });
+      const posted = () => w.reqs.filter((q) => q.p === "rpc/pos_post_sale");
+      w = world(js); w.user = { can_manage_till: false };
+      [st, d] = await w.post({ token: TOKEN, action: "post", expect_mode: "training", sale: sale(40.0001, "Zz why") });
+      check(n + "post above 40% without Manage the till: 403 with the sentence, the database is not asked", st === 403 && /Only the administrator can post a discount above 40%/.test(d.error) && posted().length === 0, [st, d]);
+      w = world(js); w.user = { can_manage_till: false };
+      [st, d] = await w.post({ token: TOKEN, action: "post", expect_mode: "training", sale: sale(40, "Zz why") });
+      check(n + "post at exactly 40% without Manage the till: passed on, with the reason", st === 200 && posted().length === 1 && posted()[0].body.p.discount_reason === "Zz why", [st, d]);
+      w = world(js);
+      [st, d] = await w.post({ token: TOKEN, action: "post", expect_mode: "training", sale: sale(55, "  Zz why  ") });
+      check(n + "post above 40% with Manage the till: passed on, the reason trimmed, the price as sent", st === 200 && posted().length === 1 && posted()[0].body.p.discount_reason === "Zz why" && posted()[0].body.p.lines[0].price_uzs === 1000, [st, d]);
+      w = world(js); w.user = { can_manage_till: false };
+      [st, d] = await w.post({ token: TOKEN, action: "suspend", expect_mode: "training", sale: sale(55, "Zz why") });
+      check(n + "suspend above 40% without Manage the till: allowed, the reason kept", st === 200 && w.reqs.some((q) => q.p === "rpc/pos_suspend" && q.body.p.discount_reason === "Zz why"), [st, d]);
+      w = world(js);
+      [st, d] = await w.post({ token: TOKEN, action: "post", expect_mode: "training", sale: sale(10.5, "   ") });
+      check(n + "post above 10% with no reason: 400 with the sentence, the database is not asked", st === 400 && /needs a reason/.test(d.error) && posted().length === 0, [st, d]);
+      w = world(js);
+      [st, d] = await w.post({ token: TOKEN, action: "post", expect_mode: "training", sale: sale(12, "z".repeat(501)) });
+      check(n + "a reason above 500 characters: 400", st === 400 && /too long/.test(d.error) && posted().length === 0, [st, d]);
+      w = world(js);
+      [st, d] = await w.post({ token: TOKEN, action: "post", expect_mode: "training", sale: sale(12, 5) });
+      check(n + "a reason that is not text: 400", st === 400 && /must be text/.test(d.error), [st, d]);
+      w = world(js); w.answers["rpc/pos_ticket_detail"] = { ticket: { ticket_id: PIECE, discount_reason: "Zz why", receipt_text: "Zz" }, lines: [], payments: [] };
+      [st, d] = await w.post({ token: TOKEN, action: "ticket", ticket_id: PIECE });
+      check(n + "a ticket carries its discount reason", st === 200 && d.ticket.discount_reason === "Zz why", [st, d]);
     }
 
     if (s.name === "perf") {
