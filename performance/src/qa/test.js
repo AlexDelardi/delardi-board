@@ -1635,7 +1635,7 @@ async function shot(page, name, full) {
 
     // ---- a person with the right and no sales-rep name: one plain line
     ({ ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { pass: "plain", wait: myLoaded }));
-    check("no target: a person who is not a salesperson gets the one line, under their own name", (await myText(page, "#my-name")) === "Zz Plain" && (await myText(page, "#my-none")) === "No target is set for you this month." && !(await page.$("#my-as")) && !(await page.$("#my-hint")) && !(await page.$("#my-togo")));
+    check("no target: a person who is not a salesperson gets the one line, under their own name", (await myText(page, "#my-name")) === "Zz Plain" && (await myText(page, "#my-none")) === "No target is set for you this month." && !/\bnull\b|\bundefined\b/.test(await page.textContent("#my-screen")) && !(await page.$("#my-as")) && !(await page.$("#my-hint")) && !(await page.$("#my-togo")));
     await ctx.close();
 
     // ---- someone who sees Performance and has "My performance" but cannot edit: the tab, no View as
@@ -1681,7 +1681,7 @@ async function shot(page, name, full) {
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "my-1280-viewas.png"), fullPage: true });
     // a month of that person with no target; then a person not eligible
     await page.selectOption("#my-month", "2031-06"); await page.waitForSelector("#my-none");
-    check("view as: no target says whose", (await myText(page, "#my-none")) === "No target is set for Zz Ann this month." && callsOf("my").pop().as === mock.PEOPLE[0].person_id && callsOf("my").pop().month === "2031-06");
+    check("view as: no target says whose, and no stray word under it", (await myText(page, "#my-none")) === "No target is set for Zz Ann this month." && !/\bnull\b|\bundefined\b/.test(await page.textContent("#my-screen")) && callsOf("my").pop().as === mock.PEOPLE[0].person_id && callsOf("my").pop().month === "2031-06");
     mock.inputs["2031-10"].sellers[1].eligible = false;
     await page.selectOption("#my-as", mock.PEOPLE[1].person_id); await page.waitForSelector("#my-noelig");
     check("view as: another person starts on the current month; not eligible says whose", (await myText(page, "#my-noelig")) === "Zz Bee is not in the motivation programmes this month." && !("month" in callsOf("my").pop()) && (await page.$eval("#my-month", (s) => s.value)) === "2031-10");

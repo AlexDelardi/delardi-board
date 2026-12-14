@@ -104,8 +104,9 @@ function renderMy(main) {
       el("button", { type: "button", class: "btn", id: "my-refresh", disabled: st.busy ? true : null, onclick: myLoad, text: tr(st.busy ? "Refreshing…" : "Refresh") })));
 
   if (d.state !== "ok") {
-    sec.append(el("p", { class: "notice", id: "my-none", text: d.preview ? tr("No target is set for {name} this month.", { name: d.name }) : tr("No target is set for you this month.") }),
-      people && people.length && !d.preview ? el("p", { class: "small", id: "my-hint", text: tr("Choose a person under View as to see their tab.") }) : null);
+    sec.append(el("p", { class: "notice", id: "my-none", text: d.preview ? tr("No target is set for {name} this month.", { name: d.name }) : tr("No target is set for you this month.") }));
+    // the hint only when there is one: the DOM's own append writes a null out as the word "null"
+    if (people && people.length && !d.preview) sec.append(el("p", { class: "small", id: "my-hint", text: tr("Choose a person under View as to see their tab.") }));
     return;
   }
 
