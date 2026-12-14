@@ -145,7 +145,16 @@ async function addPay(page, kind, amount) {
   await page.fill(input, amount);
   await page.dispatchEvent(input, "change");
 }
-const postEnabled = (page) => page.$eval("#post", (b) => !b.disabled);
+// The payment's way on is "Review →" (wave 4.2a); Post is pressed on the review screen, which is its confirm.
+const postEnabled = (page) => page.$eval("#to-review", (b) => !b.disabled);
+async function toReview(page) {
+  await page.click("#to-review");
+  await page.waitForSelector("#screen-review");
+}
+async function post(page) {
+  if (await page.$("#screen-pay")) await toReview(page);
+  await page.click("#post");
+}
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const smallButtons = (page) => page.evaluate(() => {
   const vis = (n) => { const r = n.getBoundingClientRect(); const cs = getComputedStyle(n);
@@ -213,7 +222,8 @@ async function shot(page, name) {
     check("scan adds one: brand and name", /Messika/.test(title) && /Move Uno/.test(title), title);
     check("scan adds one: the spec line (metal, size, stones)", spec === "White gold, size 52, Diamonds", spec);
     check("scan adds one: serial", /ZZ\.00\.30001/.test(await lineText(page, 1, ".l-serial")));
-    check("scan adds one: price 31 500 000", norm(await valOf(page, "#lines .line:nth-child(1) input.l-price")) === "31 500 000");
+    check("scan adds one: price 31 500 000, Inventory's, shown and not typed (wave 4.2a)", norm(await lineText(page, 1, ".l-price-v")) === "31 500 000" &&
+      !(await page.$("#lines input.l-price")) && !(await page.$("#lines .l-price input")));
     check("scan adds one: the box is cleared for the next scan", (await valOf(page, "#q")) === "");
     // the same piece again is refused
     await scan(page, "2000000000031");
@@ -294,12 +304,17 @@ async function shot(page, name) {
       (await valOf(page, "#lines .line:nth-child(2) input.l-disc")) === "5" && /17 480 000/.test(norm(await lineText(page, 2, ".l-net"))),
       await valOf(page, "#lines .line:nth-child(2) input.l-disc"));
     check("discount: the total is the sum of nets", /47 405 000/.test(norm(await page.textContent("#total"))), norm(await page.textContent("#total")));
-    // rounding as the database does: half away from zero, whole so'm
-    await page.fill("#lines .line:nth-child(2) input.l-price", "1 000 001");
-    await page.fill("#lines .line:nth-child(2) input.l-disc", "12.5");
-    const want = mock.netOf(1000001, "12.5");           // 875000.875 -> 875 001
-    check("discount: rounding matches the server (half away from zero)", norm(await lineText(page, 2, ".l-net")).includes("875 001") && want === 875001,
-      norm(await lineText(page, 2, ".l-net")));
+    // rounding as the database does: half away from zero, whole so'm (the price is Inventory's: the discount makes the half)
+    await page.fill("#lines .line:nth-child(1) input.l-disc", "12.3457");
+    const want = mock.netOf(31500000, "12.3457");       // 27 611 104.5 -> 27 611 105
+    check("discount: rounding matches the server (half away from zero)", norm(await lineText(page, 1, ".l-net")).includes("27 611 105") && want === 27611105,
+      norm(await lineText(page, 1, ".l-net")));
+    check("reason: a line above 10% shows the reason box, and Payment waits for it", await page.isVisible("#discount-reason") &&
+      (await page.$eval("#to-pay", (b) => b.disabled)) && /Write why the discount is above 10%/.test(await page.textContent("#sale-why")));
+    await page.fill("#discount-reason", "Zz regular client");
+    check("reason: typed, Payment is free again", !(await page.$eval("#to-pay", (b) => b.disabled)) && norm(await page.textContent("#sale-why")) === "");
+    await page.fill("#lines .line:nth-child(1) input.l-disc", "5");
+    check("reason: back at 10% or under, the box goes", !(await page.isVisible("#discount-reason")));
     await page.fill("#lines .line:nth-child(2) input.l-disc", "150");
     await page.dispatchEvent("#lines .line:nth-child(2) input.l-disc", "change");
     check("discount: capped at 99.9999", (await valOf(page, "#lines .line:nth-child(2) input.l-disc")) === "99.9999",
@@ -347,7 +362,7 @@ async function shot(page, name) {
 
     // post
     mock.state.calls.length = 0;
-    await page.click("#post");
+    await post(page);
     await page.waitForSelector("#screen-receipt .receipt");
     const sent = mock.state.calls.find((c) => c.action === "post");
     const rc = norm(await page.textContent("#screen-receipt"));
@@ -490,13 +505,13 @@ async function shot(page, name) {
     await toPay(page);
     await addPay(page, "cash", "31 500 000");
     mock.sellBehind("ZZ.00.30001");
-    await page.click("#post");
+    await post(page);
     await page.waitForFunction(() => /not in stock/.test(document.querySelector("#toast").textContent) &&
       document.querySelector("#toast").classList.contains("show"));
     const t = norm(await page.textContent("#toast"));
     check("409 shown: the toast names the piece", t === "piece ZZ.00.30001 is not in stock", t);
-    check("409 shown: still on the payment screen", !!(await page.$("#screen-pay")) && /#\/pay/.test(page.url()));
-    check("409 shown: the sale is kept", (await page.$$(".pay-row")).length === 1);
+    check("409 shown: still on the review screen", !!(await page.$("#screen-review")) && /#\/review/.test(page.url()));
+    check("409 shown: the sale is kept", (await page.$$("#review-pays li")).length === 1 && (await page.evaluate(() => S.sale.payments.length)) === 1);
     check("409: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -514,7 +529,7 @@ async function shot(page, name) {
     check("cash notice: says it should go by card", /card/i.test(n), n);
     await addPay(page, "humo", "106 499 999");
     check("cash notice: Post still enabled when balanced", await postEnabled(page));
-    await page.click("#post");
+    await post(page);
     await page.waitForSelector("#screen-receipt .receipt");
     check("cash notice: posts", /T-000001/.test(await page.textContent("#screen-receipt")));
     check("cash notice: no script errors", errors.length === 0, errors.join(" | "));
@@ -607,7 +622,7 @@ async function shot(page, name) {
       await page.click("[data-card=visa]");
       await page.fill(".pay-row:nth-child(2) input.amt", "176 500 000");
       await page.dispatchEvent(".pay-row:nth-child(2) input.amt", "change");
-      await page.click("#post");
+      await post(page);
       await page.waitForSelector("#screen-receipt .receipt");
       check(`ipad ${tag}: receipt — no sideways scroll`, await noHScroll(page));
       small = await smallButtons(page);
@@ -782,7 +797,7 @@ async function shot(page, name) {
     await addPay(page, "cash", "31 500 000");
     check("client use: Post enabled with a client and no Walk-in", await postEnabled(page));
     mock.state.calls.length = 0;
-    await page.click("#post");
+    await post(page);
     await page.waitForSelector("#screen-receipt .receipt");
     const sent = mock.state.calls.find((c) => c.action === "post");
     check("client use: the post carries client_id DLD-9001 and no walk_in", sent && sent.sale.client_id === "DLD-9001" && !sent.sale.walk_in,
@@ -923,7 +938,7 @@ async function shot(page, name) {
     // post is refused → the pop-up, Resume restores the lines
     await toPay(page);
     await addPay(page, "cash", "245 000 000");
-    await page.click("#post");
+    await post(page);
     await page.waitForSelector("#conflict");
     check("post blocked: the pop-up offers Resume and Cancel", !!(await page.$("#conflict-resume")) && !!(await page.$("#conflict-cancel")));
     await shot(page, "conflict-1024x768");
@@ -937,7 +952,7 @@ async function shot(page, name) {
     await toPay(page);
     await addPay(page, "cash", "31 500 000");
     mock.state.calls.length = 0;
-    await page.click("#post");
+    await post(page);
     await page.waitForSelector("#screen-receipt .receipt");
     const sent = mock.state.calls.find((c) => c.action === "post");
     check("resume: the post carries draft_id 8", sent && sent.sale.draft_id === 8, JSON.stringify(sent && sent.sale));
@@ -1234,7 +1249,7 @@ async function shot(page, name) {
       await page.click("[data-card=visa]");
       await page.fill(".pay-row:nth-child(2) input.amt", "176 500 000");
       await page.dispatchEvent(".pay-row:nth-child(2) input.amt", "change");
-      await page.click("#post");
+      await post(page);
       await page.waitForSelector("#screen-receipt .receipt");
       check(`screens ${tag}: receipt — no sideways scroll`, await noHScroll(page));
       if (vp.land) { await calm(); await shot(page, "04-receipt"); }
@@ -1261,7 +1276,7 @@ async function shot(page, name) {
     const n0 = mock.state.tickets.length;
     mock.switchModeBehind("live");                       // the administrator goes Live on the PC
     mock.state.calls.length = 0;
-    await page.click("#post");
+    await post(page);
     await page.waitForFunction(() => /switched to live/.test(document.querySelector("#toast").textContent) &&
       document.querySelector("#toast").classList.contains("show"));
     const first = mock.state.calls.find((c) => c.action === "post");
@@ -1272,9 +1287,9 @@ async function shot(page, name) {
     await page.waitForSelector(".training-band", { state: "detached" });
     check("stale mode: the TRAINING banner goes", !(await page.$(".training-band")));
     check("stale mode: the reference is reloaded", mock.state.calls.some((c) => c.action === "reference"));
-    check("stale mode: still on the payment screen, sale kept", !!(await page.$("#screen-pay")) && (await page.$$(".pay-row")).length === 1);
+    check("stale mode: still on the review screen, sale kept", !!(await page.$("#screen-review")) && (await page.evaluate(() => S.sale.payments.length)) === 1);
     mock.state.calls.length = 0;
-    await page.click("#post");
+    await post(page);
     await page.waitForSelector("#screen-receipt .receipt");
     const again = mock.state.calls.find((c) => c.action === "post");
     check("stale mode: posting again (now knowingly Live) goes through as D-", /D-000003/.test(await page.textContent("#screen-receipt")) &&
@@ -1353,7 +1368,7 @@ async function shot(page, name) {
     await addLine(page, "2000000000031");
     await toPay(page);
     await addPay(page, "cash", "31 500 000");
-    await page.click("#post");
+    await post(page);
     await page.waitForSelector("#screen-receipt .receipt");
     check("sales only: a Walk-in sale posts", /T-000001/.test(await page.textContent("#screen-receipt")));
     check("sales only: no script errors", errors.length === 0, errors.join(" | "));
@@ -1364,19 +1379,18 @@ async function shot(page, name) {
   await run("amount input", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await addLine(page, "2000000000031");
-    const price = "#lines .line:nth-child(1) input.l-price";
-    const priceIs = () => page.evaluate(() => S.sale.lines[0].price_uzs);
+    // the price is no longer typed (wave 4.2a): the amounts that are typed (payments, Set total) read the same way
     const inv = (sel) => page.$eval(sel, (n) => n.getAttribute("aria-invalid") === "true");
+    const read = (s) => page.evaluate((s) => readAmount(s), s);
     for (const [typed, want] of [["31500000.00", 31500000], ["31 500 000,00", 31500000], ["31.500.000", 31500000],
       ["31 500 000", 31500000], ["31\u00a0500\u00a0000", 31500000], ["31500000.5", 31500000]]) {
-      await page.fill(price, typed);
-      check(`amount: "${typed}" → ${want}`, (await priceIs()) === want && !(await inv(price)), String(await priceIs()));
+      const r = await read(typed);
+      check(`amount: "${typed}" → ${want}`, r.value === want && !r.invalid, JSON.stringify(r));
     }
-    await page.fill(price, "-5");
-    check("amount: a minus sign is refused (invalid, no price)", (await priceIs()) === null && (await inv(price)) &&
-      (await page.$eval("#to-pay", (b) => b.disabled)), String(await priceIs()));
-    await page.fill(price, "31500000");
-    check("amount: a good value clears the invalid mark", !(await inv(price)) && (await priceIs()) === 31500000);
+    const minus = await read("-5");
+    check("amount: a minus sign is refused (invalid, no amount)", minus.invalid && (minus.value === null || minus.value === undefined), JSON.stringify(minus));
+    check("amount: the line's price is Inventory's and cannot be typed", !(await page.$("#lines .line:nth-child(1) input.l-price")) &&
+      (await page.evaluate(() => S.sale.lines[0].price_uzs)) === 31500000);
     // discount
     const disc = "#lines .line:nth-child(1) input.l-disc";
     const pctIs = () => page.evaluate(() => S.sale.lines[0].discount_pct);
@@ -1415,8 +1429,8 @@ async function shot(page, name) {
     check("pay: two columns at 1024 — methods left, summary right", sd.l > m.l + 100 && Math.abs(sd.t - m.t) <= 4, JSON.stringify([m, sd]));
     check("pay: the summary column is on the card ground", await page.$eval(".pay-side", (n) => getComputedStyle(n).backgroundColor) === "rgb(238, 241, 247)");
     const side = norm(await page.textContent(".pay-side"));
-    check("pay: summary shows To pay, Paid, Left to pay and Post sale", /To pay/.test(side) && /Paid/.test(side) && /Left to pay/.test(side) && /Post sale/.test(side) &&
-      await page.$eval("#post", (b) => b.matches(".btn.primary") && !!b.closest(".pay-side")), side);
+    check("pay: summary shows To pay, Paid, Left to pay and Review → (Post is on the review)", /To pay/.test(side) && /Paid/.test(side) && /Left to pay/.test(side) && /Review →/.test(side) &&
+      !/Post sale/.test(side) && !(await page.$("#post")) && await page.$eval("#to-review", (b) => b.matches(".btn.primary") && !!b.closest(".pay-side")), side);
     check("pay: the summary lists the lines and the To pay amount is a key number",
       (await page.$$(".pay-side .ps-line")).length === 2 && await page.$eval(".pay-side .keynum", (k) => { const n = (t) => Number(t.replace(/\D/g, "")); return n(k.textContent) === [...document.querySelectorAll(".ps-line .money")].reduce((x, m) => x + n(m.textContent), 0) && n(k.textContent) > 0; }));
     check("pay: Back to the sale sits in the summary", /Back to the sale/.test(norm(await page.textContent("#back"))) && await page.$eval("#back", (b) => !!b.closest(".pay-side")));
@@ -1451,7 +1465,7 @@ async function shot(page, name) {
       await addLine(page, "2000000000031");
       await toPay(page);
       await addPay(page, "cash", "31 500 000");
-      await page.click("#post");
+      await post(page);
       await page.waitForSelector("#screen-receipt .receipt");
       const r = await geo(page, "#screen-receipt .receipt"), sv = await geo(page, ".saved-panel");
       check(`receipt ${mode}: preview on the left, Sale saved panel on the right`, sv.l > r.l + r.w - 1 && /Sale saved/.test(await page.textContent(".saved-panel")), JSON.stringify([r, sv]));
@@ -1488,7 +1502,7 @@ async function shot(page, name) {
     await toPay(page);
     const due = norm(await page.textContent("#total")).replace(/\s*so'm$/, "");
     await addPay(page, "cash", due);
-    await page.click("#post");
+    await post(page);
     await page.waitForSelector("#screen-receipt .receipt");
     const tk = mock.state.tickets[mock.state.tickets.length - 1];
     tk.lines.forEach((l) => { l.net = String(l.net); });          // numerics arrive as strings from the API
@@ -1524,7 +1538,7 @@ async function shot(page, name) {
     await toPay(page);
     const due = norm(await page.textContent("#total")).replace(/\s*сум$/, "");
     await addPay(page, "cash", due);
-    await page.click("#post");
+    await post(page);
     await page.waitForSelector("#screen-receipt .receipt .rc-ticket");
     const last = () => mock.state.calls.filter((c) => c.action === "ticket").pop();
     check("receipt language: follows the screen — asks for Russian", last() && last().lang === "ru", JSON.stringify(last()));
@@ -1921,7 +1935,7 @@ async function shot(page, name) {
     await toPay(page);
     await addPay(page, "cash", "46 999 999");
     mock.state.calls.length = 0;
-    await page.click("#post");
+    await post(page);
     await page.waitForSelector("#new-sale");
     const sent = mock.state.calls.find((c) => c.action === "post");
     check("set total: the sale posts at the typed total, with the exact line totals sent",
@@ -1951,7 +1965,7 @@ async function shot(page, name) {
     check("pay: with till numbers main the sale can be posted without it", await postEnabled(page));
     await page.fill("#colibri-no", " c-200001 ");
     mock.state.calls.length = 0;
-    await page.click("#post"); await page.waitForSelector("#new-sale");
+    await post(page); await page.waitForSelector("#new-sale");
     const sent = mock.state.calls.find((c) => c.action === "post");
     check("pay: the number is sent trimmed", !!sent && sent.sale.colibri_no === "c-200001", JSON.stringify(sent && sent.sale.colibri_no));
     check("receipt: under till numbers the till number is shown", /D-000003/.test(await page.textContent("#screen-receipt")), norm(await page.textContent("#screen-receipt")).slice(0, 160));
@@ -1992,11 +2006,12 @@ async function shot(page, name) {
       && !/optional/.test(await page.textContent('label[for="colibri-no"]')), await page.textContent("#why"));
     await page.fill("#colibri-no", "C-200001");
     check("pay: typing it frees Post", await postEnabled(page));
-    await page.click("#post");
+    await post(page);
     await page.waitForFunction(() => /already on sale D-000003/.test(document.querySelector("#toast").textContent));
-    check("pay: a number already on another sale is refused, saying which", !!(await page.$("#screen-pay")));
+    check("pay: a number already on another sale is refused, saying which", !!(await page.$("#screen-review")));
+    await page.click("#back-pay"); await page.waitForSelector("#screen-pay");
     await page.fill("#colibri-no", "C-200002");
-    await page.click("#post"); await page.waitForSelector("#new-sale");
+    await post(page); await page.waitForSelector("#new-sale");
     const rc = norm(await page.textContent("#screen-receipt"));
     check("receipt: under Colibri numbers the Colibri number is shown and printed", /Ticket C-200002/.test(rc) && !/Ticket D-0000/.test(rc), rc.slice(0, 200));
     await page.click('a[href="#/tickets"]'); await page.waitForSelector("#tk-q");

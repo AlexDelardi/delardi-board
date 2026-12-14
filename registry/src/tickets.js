@@ -40,6 +40,7 @@ Object.assign(RU, {
   "From Colibri — read-only.": "Из Colibri — только просмотр.",
   "Entered by": "Провёл(а)",
   "Era receipt no.": "Номер чека Era",
+  "Discount reason": "Причина скидки",
   "Colibri receipt no.": "Номер чека Colibri",
   "Till ticket no.": "Номер чека кассы",
   "Colibri export": "Выгрузка Colibri",
@@ -293,6 +294,7 @@ function drawTicket(wrap, doc, ui) {
       t.source === "delardi" || t.source === "training" ? kv("Till ticket no.", t.ticket_no) : null,
       kv("Colibri receipt no.", t.colibri_no),
       kv("Era receipt no.", t.fiscal_ref),
+      kv("Discount reason", t.discount_reason),        // typed for a discount above 10% (wave 4.2a); not on the receipt
       t.colibri_check ? kv("Colibri export", t.colibri_check === "matched" ? tr("Same pieces and total as in Colibri")
         : tr("Differs from Colibri") + (t.colibri_note ? ": " + t.colibri_note : "")) : null,
       voided ? kv("Void reason", t.void_reason) : null,

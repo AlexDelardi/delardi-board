@@ -132,6 +132,36 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .l-cell > span { font: 700 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: var(--slate); }
 .l-cell input { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
 .l-cell .was { font-size: 12px; color: var(--slate); text-align: right; white-space: nowrap; }
+/* the price is Inventory's, shown, not typed (wave 4.2a) */
+.l-price-v { display: flex; align-items: center; justify-content: flex-end; min-height: var(--tap); font-size: 17px; color: var(--navy-deep); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.l-price-v.no-price { color: var(--slate); font-size: 13px; }
+/* the reason for a discount above 10%, and the 40% message */
+.reason-box { display: flex; flex-direction: column; gap: 6px; padding: 0 24px 12px; }
+.reason-box[hidden], .over40[hidden] { display: none; }
+.reason-box .lbl { margin: 0; }
+.reason-box textarea { width: 100%; min-height: 64px; font: inherit; font-size: 15px; resize: vertical; }
+.reason-box .hint { font-size: 13px; color: var(--slate); margin: 0; }
+#screen-sale > .over40 { margin: 0 24px 12px; }
+.foot .why { font-size: 13px; color: var(--slate); flex: 1 1 100%; text-align: right; }
+.foot .why:empty { display: none; }
+/* the review before Post (wave 4.2a) */
+.rv-note { padding: 0 24px; margin: 0 0 12px; }
+#screen-review > .tk-train-note { margin: 0 24px 12px; }
+.rv-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; border-top: 1px solid var(--mist); }
+.rv-main { padding: 16px 24px 24px; min-width: 0; display: flex; flex-direction: column; gap: 16px; border-right: 1px solid var(--mist); }
+.rv-lines { width: 100%; border-collapse: collapse; }
+.rv-lines th { font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); text-align: left; padding: 0 8px 8px 0; border-bottom: 1px solid var(--mist); }
+.rv-lines th.r, .rv-lines td.r { text-align: right; }
+.rv-lines td { padding: 12px 8px 12px 0; border-bottom: 1px solid var(--mist); vertical-align: top; font-variant-numeric: tabular-nums; }
+.rv-lines td:last-child, .rv-lines th:last-child { padding-right: 0; }
+.rv-t { font: normal 17px/1.35 var(--serif); color: var(--navy); overflow-wrap: anywhere; }
+.rv-s { font-size: 13px; color: var(--slate); overflow-wrap: anywhere; }
+.rv-pct.high { font-weight: 700; color: var(--navy-deep); }
+.rv-net { font-weight: 700; color: var(--navy-deep); white-space: nowrap; }
+.rv-main .tk-meta { padding: 0; }
+#review-reason dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-side .over40 { margin: 0; }
+.rv-side #back, .rv-side #back-pay { width: 100%; }
 .pct { position: relative; }
 .pct input { padding-right: 28px; }
 .pct::after { content: "%"; position: absolute; right: 12px; bottom: 12px; color: var(--slate); font-size: 15px; pointer-events: none; }
@@ -427,8 +457,8 @@ a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------------------------------------------------- narrower: portrait iPad */
 @media (max-width: 900px) {
-  .pay-layout, .receipt-wrap { grid-template-columns: minmax(0, 1fr); }
-  .pay-main { border-right: 0; }
+  .pay-layout, .receipt-wrap, .rv-layout { grid-template-columns: minmax(0, 1fr); }
+  .pay-main, .rv-main { border-right: 0; }
   .saved-actions { margin-top: 0; }
   .lines-head { display: none; }
   .sg-head, .sg { grid-template-columns: minmax(0, 1fr) 130px 120px; gap: 12px; }
@@ -477,6 +507,20 @@ a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
   .tk-list td.tk-seller, .tk-list td.tk-client, .tk-list td.tk-items { overflow: hidden; text-overflow: ellipsis; }
   .tk-list td.tk-items { white-space: normal; }
   .tk-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px 16px; }
+  .reason-box { padding: 0 16px 12px; }
+  #screen-sale > .over40 { margin: 0 16px 12px; }
+  .foot .why { text-align: left; }
+  .rv-note { padding: 0 16px; }
+  #screen-review > .tk-train-note { margin: 0 16px 12px; }
+  .rv-main { padding: 12px 16px 16px; }
+  /* the review's lines as cards: the piece on top, then list price, discount and net side by side */
+  .rv-lines thead { display: none; }
+  .rv-lines, .rv-lines tbody { display: block; }
+  .rv-lines tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
+  .rv-lines td { border: 0; padding: 0; }
+  .rv-lines td.rv-piece { grid-column: 1 / -1; }
+  .rv-lines td.r { text-align: left; }
+  .rv-lines td.r::before { content: attr(data-label); display: block; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); }
 }
 @media (max-width: 480px) {
   .lines > .line { grid-template-columns: minmax(0, 1fr) 80px var(--tap); grid-template-areas: "info info x" "price disc disc" "net net net"; }

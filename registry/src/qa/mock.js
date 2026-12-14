@@ -111,7 +111,7 @@ function reset() {
   const pieces = freshPieces();
   st = {
     mode: "training", go_live_date: null, main_no: "till", pieces, sessions: new Map(), tickets: seedTickets(pieces), seq: { training: 0, live: 2 },
-    calls: [], nextTicket: 1, drafts: [], nextDraft: 8,
+    calls: [], nextTicket: 1, drafts: [], nextDraft: 8, notices: [],
   };
   crmReset();
 }
@@ -165,7 +165,7 @@ function search(q) {
     .slice(0, 20);
 }
 
-function post(sale, actor) {
+function post(sale, actor, rights) {
   if (!sale || typeof sale !== "object" || Array.isArray(sale)) return err(400, "sale must be an object.");
   if (!Array.isArray(sale.lines) || !sale.lines.length) return err(400, "Add at least one piece.");
   const walk = !!sale.walk_in, client = sale.client_id || null;
@@ -183,6 +183,9 @@ function post(sale, actor) {
     const held = p.held || heldBy(p.piece_id, sale.draft_id);
     if (held) return err(409, "piece " + p.serial + " is in suspended sale " + held.draft_id);
     if (!Number.isInteger(l.price_uzs) || l.price_uzs <= 0) return err(409, "price of " + p.serial + " must be a whole positive number");
+    // wave 4.2a: the price is the piece's Inventory price, as pos_post_sale checks it
+    if (p.price_uzs === null || p.price_uzs === undefined) return err(409, "Piece " + p.serial + " has no price in Inventory. It cannot be sold until it has one.");
+    if (l.price_uzs !== p.price_uzs) return err(409, "The price of piece " + p.serial + " is " + fmt(p.price_uzs) + " so'm in Inventory. Remove the piece and add it again.");
     const d = l.discount_pct === undefined || l.discount_pct === null ? 0 : l.discount_pct;
     if (typeof d !== "number" || d < 0 || d > 99.9999) return err(409, "discount of " + p.serial + " must be between 0 and 99.9999");
     if (l.seller && !SELLERS.includes(l.seller)) return err(409, "seller " + l.seller + " is not a current sales rep");
@@ -197,6 +200,12 @@ function post(sale, actor) {
     total += net;
     lines.push({ p, price: l.price_uzs, d, net, seller: l.seller || null });
   }
+  // wave 4.2a: above 10% a reason (one per sale); above 40% only "Manage the till" (sales-api answers 403, the database 409)
+  const maxPct = lines.reduce((m, l) => Math.max(m, l.d), 0);
+  const reason = typeof sale.discount_reason === "string" && sale.discount_reason.trim() ? sale.discount_reason.trim() : null;
+  if (reason && reason.length > 500) return err(400, "The discount reason is too long: at most 500 characters.");
+  if (maxPct > 40 && !(rights && rights.manage)) return err(403, "Only the administrator can post a discount above 40%. Suspend the sale, or lower the discount.");
+  if (maxPct > 10 && !reason) return err(400, "A discount above 10% needs a reason. Write why on the sale.");
   const pays = Array.isArray(sale.payments) ? sale.payments : [];
   let paid = 0, cash = 0;
   for (const x of pays) {
@@ -223,6 +232,8 @@ function post(sale, actor) {
       return err(409, "Colibri receipt " + cno + " is already in the register, loaded from Colibri");
   }
   const display_no = st.main_no === "colibri" ? cno : null;
+  // a live sale above 10% leaves one notice for the administrator (sec_notices, kind 'discount'); the stand-in keeps them here
+  if (st.mode === "live" && maxPct > 10) st.notices.push({ kind: "discount", person: actor, reason, max: maxPct });
   if (sale.draft_id) st.drafts = st.drafts.filter((d) => d.draft_id !== sale.draft_id);
 
   const mode = st.mode;
@@ -253,7 +264,7 @@ function post(sale, actor) {
       ticket_id, store_id: 1, source: mode === "training" ? "training" : "delardi", ticket_no, sold_at: tkDate(0),
       seller: sale.seller, client_id: client, client_raw: null, walk_in: walk, entered_by: actor, note: null,
       fiscal_ref: sale.fiscal_ref || null, colibri_no: cno, display_no, colibri_check: null, colibri_note: null,
-      status: "posted", receipt_text: text.join("\n"), void_reason: null,
+      status: "posted", receipt_text: text.join("\n"), void_reason: null, discount_reason: maxPct > 10 ? reason : null,
       voided_by: null, voided_at: null, loaded_at: now.toISOString(), updated_at: now.toISOString(),
     },
     lines: lines.map((l, i) => ({
@@ -284,13 +295,16 @@ function suspend(sale, actor) {
     if (p.state !== "in_stock") return err(409, "piece " + p.serial + " is not in stock");
     const held = p.held || heldBy(p.piece_id, sale.draft_id);
     if (held) return err(409, "piece " + p.serial + " is in suspended sale " + held.draft_id);
+    if (l.price_uzs !== undefined && l.price_uzs !== null && l.price_uzs !== p.price_uzs)
+      return err(409, "The price of piece " + p.serial + " is " + fmt(p.price_uzs) + " so'm in Inventory. Remove the piece and add it again.");
   }
   if (!sale.draft_id && st.drafts.some((d) => d.mode === st.mode)) return err(409, "another sale is suspended");
   const lines = sale.lines.map((l) => ({ piece_id: l.piece_id, price_uzs: l.price_uzs === undefined ? null : l.price_uzs,
     discount_pct: l.discount_pct || 0, net_uzs: l.net_uzs || null, seller: l.seller || null }));
   let d = sale.draft_id ? st.drafts.find((x) => x.draft_id === sale.draft_id) : null;
   if (!d) { d = { draft_id: st.nextDraft++, mode: st.mode, created_by: actor, created_at: new Date().toISOString() }; st.drafts.push(d); }
-  Object.assign(d, { client_id: sale.client_id || null, walk_in: !!sale.walk_in, seller: sale.seller || null, lines });
+  Object.assign(d, { client_id: sale.client_id || null, walk_in: !!sale.walk_in, seller: sale.seller || null, lines,
+    discount_reason: typeof sale.discount_reason === "string" && sale.discount_reason.trim() ? sale.discount_reason.trim() : null });
   return [200, { draft_id: d.draft_id }];
 }
 function ticketRow(x) {
@@ -368,12 +382,13 @@ function handle(body) {
     case "search":
       if (body.q !== undefined && typeof body.q !== "string") return err(400, "q must be text.");
       return [200, { mode: st.mode, pieces: search(body.q) }];
-    case "post": return saleGuard(body, u) || post(body.sale, u.name);
+    case "post": return saleGuard(body, u) || post(body.sale, u.name, u.rights);
     case "drafts": return [200, { mode: st.mode, drafts: st.drafts.filter((d) => d.mode === st.mode).sort((a, b) => b.draft_id - a.draft_id)
       .map((d) => ({ draft_id: d.draft_id, created_by: d.created_by, created_at: d.created_at, client_id: d.client_id, walk_in: d.walk_in,
-        seller: d.seller, lines: d.lines.map((l) => { const p = st.pieces.find((x) => x.piece_id === l.piece_id);
-          return { piece_id: l.piece_id, serial: p.serial, brand: p.brand, model_name: p.model_name, price_uzs: l.price_uzs,
-            discount_pct: l.discount_pct, net_uzs: l.net_uzs || null, image: p.image || null, seller: l.seller }; }) })) }];
+        seller: d.seller, discount_reason: d.discount_reason || null, lines: d.lines.map((l) => { const p = st.pieces.find((x) => x.piece_id === l.piece_id);
+          // wave 4.2a: the piece's Inventory price now; a "Set total" amount only while that price is unchanged
+          return { piece_id: l.piece_id, serial: p.serial, brand: p.brand, model_name: p.model_name, price_uzs: p.price_uzs,
+            discount_pct: l.discount_pct, net_uzs: l.price_uzs === p.price_uzs ? (l.net_uzs || null) : null, image: p.image || null, seller: l.seller }; }) })) }];
     case "suspend": return saleGuard(body, u) || suspend(body.sale, u.name);
     case "cancel_draft": {
       const d = st.drafts.find((x) => x.draft_id === body.draft_id && x.mode === st.mode);
@@ -562,6 +577,8 @@ module.exports = {
   get state() { return st; },
   // another till sells the piece behind the page's back
   sellBehind(serial) { const p = st.pieces.find((x) => x.serial === serial); p.state = "sold"; },
+  // the piece is repriced in Inventory while it is on a sale
+  repriceBehind(serial, price) { const p = st.pieces.find((x) => x.serial === serial); p.price_uzs = price; },
   // the manager switches the till on another device
   switchModeBehind(mode) { st.mode = mode; if (mode === "live" && !st.go_live_date) st.go_live_date = tkDate(0); },
 };

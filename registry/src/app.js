@@ -99,7 +99,8 @@ function setLang(l) {
 
 /* -------------------------------------------------------------------- state */
 function newSale() {
-  return { draft_id: null, client_id: null, client_name: null, walk_in: false, seller: "", lines: [], payments: [], fiscal_ref: "", colibri_no: "" };
+  // discount_reason: one text per sale, needed when a line is above 10% (wave 4.2a)
+  return { draft_id: null, client_id: null, client_name: null, walk_in: false, seller: "", lines: [], payments: [], fiscal_ref: "", colibri_no: "", discount_reason: "" };
 }
 const S = {
   token: null, name: null, expires_at: null, rights: { view: false, post: false, void: false, manage: false, crm: false },
@@ -303,11 +304,12 @@ function modal(id, title, body, foot, cls, ask) {
 }
 
 /* ------------------------------------------------------------------ routes
-   #/sale  #/pay  #/receipt/<ticket_id>  #/tickets  #/ticket/<ticket_id>  #/admin
+   #/sale  #/pay  #/review  #/receipt/<ticket_id>  #/tickets  #/ticket/<ticket_id>  #/admin
    Each name maps to a function (main, arg) that fills <main>. */
 const ROUTES = {
   sale: (main) => renderSale(main),
   pay: (main) => renderPay(main),
+  review: (main) => renderReview(main),            // pay.js: the review before Post (wave 4.2a)
   receipt: (main, id) => renderReceipt(main, id),
   tickets: (main) => renderTickets(main),          // tickets.js
   ticket: (main, id) => renderTicket(main, id),     // tickets.js
@@ -374,7 +376,7 @@ function renderHeader() {
   const r = route().name;
   const tabs = [["sale", "#/sale", "New sale", S.rights.post], ["tickets", "#/tickets", "Tickets", S.rights.view], ["admin", "#/admin", "Admin", S.rights.manage]]
     .filter((t) => t[3]).map(([name, href, label]) => ({ href, label: tr(label),
-      current: r === name || (name === "sale" && (r === "pay" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
+      current: r === name || (name === "sale" && (r === "pay" || r === "review" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
   return el("div", { class: "top" + (isPhone() ? " phone" : "") },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs,
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave }),

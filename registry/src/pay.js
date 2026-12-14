@@ -55,6 +55,15 @@ Object.assign(RU, {
   "Ticket {n} · {t}": "Чек {n} · {t}",
   "The pieces are now marked as sold.": "Изделия отмечены как проданные.",
   "Training ticket — it will not appear in reports and is cleared before go-live.": "Тренировочный чек — в отчёты не попадёт и будет удалён перед запуском.",
+  // the review before Post (wave 4.2a)
+  "Review →": "Проверить →",
+  "Review the sale": "Проверьте продажу",
+  "Check everything. Posting cannot be undone here: a mistake needs a void.": "Проверьте всё. Проведённую продажу здесь не отменить: ошибку исправляет аннулирование.",
+  "List price": "Цена по прайсу",
+  "Net": "К оплате",
+  "Payments": "Оплаты",
+  "Change the payment": "Изменить оплату",
+  "Test sale: nothing real changes.": "Тестовая продажа: ничего реального не меняется.",
 });
 const METHOD_LABEL = { cash: "Cash", card: "Card", transfer: "Transfer" };
 const CARD_LABEL = { uzcard: "Uzcard", humo: "Humo", visa: "Visa" };
@@ -63,10 +72,14 @@ let payMenuOpen = false, posting = false;
 function cashPaid() { return S.sale.payments.filter((p) => p.method === "cash").reduce((t, p) => t + (p.amount || 0), 0); }
 function cashNoticeAt() { return (S.ref && S.ref.cash_notice_uzs) || 170000000; }
 // Why Post is not offered yet — the first reason only, said in words.
+// payBlocker: what keeps the sale from the review; postBlocker adds the 40% rule, which only Post itself is held by.
 function postBlocker() {
+  return payBlocker() || (over40Blocked() ? tr("A discount above 40% can be posted only by the administrator. You can still suspend this sale.") : null);
+}
+function payBlocker() {
   const s = S.sale, rem = saleTotal() - paidTotal();
   if (!s.lines.length) return tr("Add at least one piece.");
-  if (!saleReady()) return tr("Every piece needs a price.");
+  if (!saleReady()) return saleBlocker() || tr("Every piece needs a price.");
   if (!s.seller) return tr("Choose the seller.");
   if (!s.walk_in && !s.client_id) return tr("Choose a client or Walk-in.");
   if (colibriMain() && blank(s.colibri_no)) return tr("Type the Colibri receipt number.");
@@ -101,9 +114,9 @@ function refreshPay() {
   }
   const notice = $(".cash-notice");
   if (notice) notice.hidden = !(cashPaid() > cashNoticeAt());
-  const why = postBlocker();
-  const b = $("#post");
-  if (b) { b.disabled = !!why || posting; }
+  const why = payBlocker();
+  const b = $("#to-review");
+  if (b) { b.disabled = !!why; }
   const w = $("#why");
   if (w) w.textContent = why || "";
 }
@@ -136,6 +149,8 @@ async function postSale() {
     fiscal_ref: blank(s.fiscal_ref) ? null : s.fiscal_ref.trim(),
     colibri_no: blank(s.colibri_no) ? null : s.colibri_no.trim(),
     draft_id: s.draft_id || null,
+    // one reason for the sale, sent only when a line is above 10% (the database keeps it only then)
+    discount_reason: needsReason() && !blank(s.discount_reason) ? s.discount_reason.trim() : null,
     lines: s.lines.map((l) => ({ piece_id: l.piece_id, price_uzs: l.price_uzs, discount_pct: l.discount_pct || 0, net_uzs: l.net_uzs || null, seller: l.seller || null })),
     payments: s.payments.map((p) => ({ method: p.method, card_type: p.card_type || null, amount: p.amount })),
   };
@@ -157,7 +172,7 @@ async function postSale() {
     // one suspended sale blocks every post until it is resumed or cancelled
     if (/another sale is suspended/.test(e.raw || "")) openSuspendConflict();
     else if (e.status !== 401) toast(e.message);     // a 401 is handled in api(): the page locks and goes to the home page, so no message here
-    refreshPay();
+    refreshReview();
   }
 }
 function renderPay(main) {
@@ -207,10 +222,67 @@ function renderPay(main) {
           el("span", { class: "lbl", text: tr("To pay") }),
           el("div", { class: "keynum", id: "total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") })),
           el("div", { class: "ps-sum", id: "pay-sum", "aria-live": "polite" })),
+        over40Note(),
         el("span", { class: "why", id: "why" }),
-        el("button", { type: "button", class: "btn primary big", id: "post", disabled: true, onclick: postSale }, tr("Post sale")),
+        el("button", { type: "button", class: "btn primary big", id: "to-review", disabled: true, onclick: () => { if (!payBlocker()) go("#/review"); } }, tr("Review →")),
         el("button", { type: "button", class: "btn", id: "back", onclick: () => go("#/sale") }, tr("Back to the sale"))))));
   refreshPay();
+}
+
+/* ------------------------------------------------------------------ review
+   Wave 4.2a: one screen with everything that will be posted, where "Post sale" is pressed. It is the confirm for Post
+   (Tools_Design_Guideline_v3: the review step replaces the kit's confirm). Back returns to the sale, or to the
+   payment, with everything kept. Reached only from a payment that balances; otherwise it sends the person back. */
+function refreshReview() {
+  const why = postBlocker();
+  const b = $("#post");
+  if (b) { b.disabled = !!why || posting; if (!posting) b.textContent = tr("Post sale"); }
+  const w = $("#review-why");
+  if (w) w.textContent = why || "";
+}
+function renderReview(main) {
+  const s = S.sale;
+  if (!S.rights.post) { main.append(el("div", { class: "notice", text: tr("Your account cannot make sales.") })); return; }
+  if (!s.lines.length) { go("#/sale"); return; }
+  if (payBlocker()) { go("#/pay"); return; }
+  const money = (n) => el("span", { class: "money", text: fmtUZS(n) });
+  const head = el("tr", {}, [["Piece", ""], ["List price", "r"], ["Discount", "r"], ["Net", "r"]]
+    .map(([h, c]) => el("th", { scope: "col", class: c || null, text: tr(h) })));
+  const rows = s.lines.map((l) => el("tr", { class: "rv-line" },
+    el("td", { class: "rv-piece" },
+      el("div", { class: "rv-t", text: [l.brand, pieceName(l)].filter(Boolean).join(" · ") }),
+      el("div", { class: "rv-s", text: [l.serial, l.seller ? tr("Seller: {s}", { s: l.seller }) : null].filter(Boolean).join(" · ") })),
+    el("td", { class: "r", "data-label": tr("List price") }, money(l.price_uzs)),
+    el("td", { class: "r rv-pct" + (Number(l.discount_pct) > 10 ? " high" : ""), "data-label": tr("Discount"),
+      text: Number(l.discount_pct) ? pctText(l.discount_pct) + "%" : "—" }),
+    el("td", { class: "r rv-net", "data-label": tr("Net") }, money(lineNet(l)))));
+  const kv = (k, v, id) => el("div", { class: "kv", id: id || null }, el("dt", { text: tr(k) }), el("dd", { text: v }));
+  const clientText = s.walk_in ? walkInText() : s.client_id ? (s.client_name ? s.client_name + " · " + s.client_id : s.client_id) : "—";
+  const pays = s.payments.map((p) => el("li", { class: "ps-row" },
+    el("span", { text: tr(METHOD_LABEL[p.method]) + (p.card_type ? " · " + CARD_LABEL[p.card_type] : "") }), el("b", { text: fmtUZS(p.amount) })));
+  main.append(el("section", { class: "sheet", id: "screen-review" },
+    el("div", { class: "sheet-head" }, el("h1", { text: tr("Review the sale") })),
+    el("p", { class: "rv-note small", text: tr("Check everything. Posting cannot be undone here: a mistake needs a void.") }),
+    S.mode === "training" ? el("p", { class: "tk-train-note", text: tr("Test sale: nothing real changes.") }) : null,
+    el("div", { class: "rv-layout" },
+      el("div", { class: "rv-main" },
+        el("table", { class: "tbl rv-lines", id: "review-lines", "aria-label": tr("Review the sale") }, el("thead", {}, head), el("tbody", {}, rows)),
+        needsReason() ? el("dl", { class: "tk-meta rv-reason" }, kv("Discount reason", s.discount_reason.trim(), "review-reason")) : null,
+        el("dl", { class: "tk-meta rv-meta" },
+          kv("Seller", s.seller || "—", "review-seller"),
+          kv("Client", clientText, "review-client"),
+          blank(s.colibri_no) ? null : kv("Colibri receipt no.", s.colibri_no.trim()),
+          blank(s.fiscal_ref) ? null : kv("Era receipt no.", s.fiscal_ref.trim()))),
+      el("aside", { class: "pay-side rv-side", "aria-label": tr("Summary") },
+        el("span", { class: "lbl", text: tr("Total") }),
+        el("div", { class: "keynum", id: "review-total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") })),
+        el("div", { class: "ps-block" }, el("span", { class: "lbl", text: tr("Payments") }), el("ul", { class: "ps-lines", id: "review-pays" }, pays)),
+        over40Note(),
+        el("span", { class: "why", id: "review-why" }),
+        el("button", { type: "button", class: "btn primary big", id: "post", disabled: true, onclick: postSale }, tr("Post sale")),
+        el("button", { type: "button", class: "btn", id: "back", onclick: () => go("#/sale") }, tr("Back to the sale")),
+        el("button", { type: "button", class: "btn", id: "back-pay", onclick: () => go("#/pay") }, tr("Change the payment"))))));
+  refreshReview();
 }
 
 /* ----------------------------------------------------------------- receipt

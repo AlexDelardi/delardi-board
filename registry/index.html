@@ -333,6 +333,33 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .l-cell > span { font: 700 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .1em; color: var(--slate); }
 .l-cell input { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
 .l-cell .was { font-size: 12px; color: var(--slate); text-align: right; white-space: nowrap; }
+.l-price-v { display: flex; align-items: center; justify-content: flex-end; min-height: var(--tap); font-size: 17px; color: var(--navy-deep); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.l-price-v.no-price { color: var(--slate); font-size: 13px; }
+.reason-box { display: flex; flex-direction: column; gap: 6px; padding: 0 24px 12px; }
+.reason-box[hidden], .over40[hidden] { display: none; }
+.reason-box .lbl { margin: 0; }
+.reason-box textarea { width: 100%; min-height: 64px; font: inherit; font-size: 15px; resize: vertical; }
+.reason-box .hint { font-size: 13px; color: var(--slate); margin: 0; }
+#screen-sale > .over40 { margin: 0 24px 12px; }
+.foot .why { font-size: 13px; color: var(--slate); flex: 1 1 100%; text-align: right; }
+.foot .why:empty { display: none; }
+.rv-note { padding: 0 24px; margin: 0 0 12px; }
+#screen-review > .tk-train-note { margin: 0 24px 12px; }
+.rv-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; border-top: 1px solid var(--mist); }
+.rv-main { padding: 16px 24px 24px; min-width: 0; display: flex; flex-direction: column; gap: 16px; border-right: 1px solid var(--mist); }
+.rv-lines { width: 100%; border-collapse: collapse; }
+.rv-lines th { font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); text-align: left; padding: 0 8px 8px 0; border-bottom: 1px solid var(--mist); }
+.rv-lines th.r, .rv-lines td.r { text-align: right; }
+.rv-lines td { padding: 12px 8px 12px 0; border-bottom: 1px solid var(--mist); vertical-align: top; font-variant-numeric: tabular-nums; }
+.rv-lines td:last-child, .rv-lines th:last-child { padding-right: 0; }
+.rv-t { font: normal 17px/1.35 var(--serif); color: var(--navy); overflow-wrap: anywhere; }
+.rv-s { font-size: 13px; color: var(--slate); overflow-wrap: anywhere; }
+.rv-pct.high { font-weight: 700; color: var(--navy-deep); }
+.rv-net { font-weight: 700; color: var(--navy-deep); white-space: nowrap; }
+.rv-main .tk-meta { padding: 0; }
+#review-reason dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-side .over40 { margin: 0; }
+.rv-side #back, .rv-side #back-pay { width: 100%; }
 .pct { position: relative; }
 .pct input { padding-right: 28px; }
 .pct::after { content: "%"; position: absolute; right: 12px; bottom: 12px; color: var(--slate); font-size: 15px; pointer-events: none; }
@@ -614,8 +641,8 @@ a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
 .loading { padding: 48px 24px; text-align: center; color: var(--slate); }
 
 @media (max-width: 900px) {
-  .pay-layout, .receipt-wrap { grid-template-columns: minmax(0, 1fr); }
-  .pay-main { border-right: 0; }
+  .pay-layout, .receipt-wrap, .rv-layout { grid-template-columns: minmax(0, 1fr); }
+  .pay-main, .rv-main { border-right: 0; }
   .saved-actions { margin-top: 0; }
   .lines-head { display: none; }
   .sg-head, .sg { grid-template-columns: minmax(0, 1fr) 130px 120px; gap: 12px; }
@@ -661,6 +688,19 @@ a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
   .tk-list td.tk-seller, .tk-list td.tk-client, .tk-list td.tk-items { overflow: hidden; text-overflow: ellipsis; }
   .tk-list td.tk-items { white-space: normal; }
   .tk-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px 16px; }
+  .reason-box { padding: 0 16px 12px; }
+  #screen-sale > .over40 { margin: 0 16px 12px; }
+  .foot .why { text-align: left; }
+  .rv-note { padding: 0 16px; }
+  #screen-review > .tk-train-note { margin: 0 16px 12px; }
+  .rv-main { padding: 12px 16px 16px; }
+  .rv-lines thead { display: none; }
+  .rv-lines, .rv-lines tbody { display: block; }
+  .rv-lines tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; padding: 12px 0; border-bottom: 1px solid var(--mist); }
+  .rv-lines td { border: 0; padding: 0; }
+  .rv-lines td.rv-piece { grid-column: 1 / -1; }
+  .rv-lines td.r { text-align: left; }
+  .rv-lines td.r::before { content: attr(data-label); display: block; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--slate); }
 }
 @media (max-width: 480px) {
   .lines > .line { grid-template-columns: minmax(0, 1fr) 80px var(--tap); grid-template-areas: "info info x" "price disc disc" "net net net"; }
@@ -766,7 +806,7 @@ function setLang(l) {
 }
 
 function newSale() {
-  return { draft_id: null, client_id: null, client_name: null, walk_in: false, seller: "", lines: [], payments: [], fiscal_ref: "", colibri_no: "" };
+  return { draft_id: null, client_id: null, client_name: null, walk_in: false, seller: "", lines: [], payments: [], fiscal_ref: "", colibri_no: "", discount_reason: "" };
 }
 const S = {
   token: null, name: null, expires_at: null, rights: { view: false, post: false, void: false, manage: false, crm: false },
@@ -940,6 +980,7 @@ function modal(id, title, body, foot, cls, ask) {
 const ROUTES = {
   sale: (main) => renderSale(main),
   pay: (main) => renderPay(main),
+  review: (main) => renderReview(main),
   receipt: (main, id) => renderReceipt(main, id),
   tickets: (main) => renderTickets(main),
   ticket: (main, id) => renderTicket(main, id),
@@ -990,7 +1031,7 @@ function renderHeader() {
   const r = route().name;
   const tabs = [["sale", "#/sale", "New sale", S.rights.post], ["tickets", "#/tickets", "Tickets", S.rights.view], ["admin", "#/admin", "Admin", S.rights.manage]]
     .filter((t) => t[3]).map(([name, href, label]) => ({ href, label: tr(label),
-      current: r === name || (name === "sale" && (r === "pay" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
+      current: r === name || (name === "sale" && (r === "pay" || r === "review" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
   return el("div", { class: "top" + (isPhone() ? " phone" : "") },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs,
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave }),
@@ -2498,6 +2539,13 @@ Object.assign(RU, {
   "Total": "Итого",
   "Payment →": "К оплате →",
   "Every piece needs a price.": "У каждого изделия должна быть цена.",
+  "The price comes from Inventory and cannot be changed here.": "Цена берётся со Склада, здесь её изменить нельзя.",
+  "This piece has no price in Inventory. It cannot be sold until it has one.": "У этого изделия нет цены на Складе. Его нельзя продать, пока цены нет.",
+  "Why is the discount above 10%?": "Почему скидка больше 10%?",
+  "A discount above 10% needs a reason. The administrator sees it.": "Для скидки больше 10% нужна причина. Её увидит администратор.",
+  "Write why the discount is above 10%.": "Напишите, почему скидка больше 10%.",
+  "A discount above 40% can be posted only by the administrator. You can still suspend this sale.":
+    "Скидку больше 40% может провести только администратор. Эту продажу можно отложить.",
   "size {s}": "размер {s}",
   "so'm": "сум",
   "Suspended ({n})": "Отложенные ({n})",
@@ -2593,7 +2641,7 @@ let setTotalSheet = null;
 const setTotalDirty = () => !S.locked && !!setTotalSheet && setTotalSheet.dirty();
 function openSetTotal() {
   const s = S.sale;
-  if (s.lines.some((l) => !(l.price_uzs > 0) || l.priceBad)) { toast(tr("Every piece needs a price first.")); return; }
+  if (s.lines.some((l) => !(l.price_uzs > 0))) { toast(tr("This piece has no price in Inventory. It cannot be sold until it has one.")); return; }
   const sum = s.lines.reduce((a, l) => a + l.price_uzs, 0);
   const input = el("input", { type: "text", id: "set-total-in", inputmode: "numeric", autocomplete: "off", "aria-label": tr("Total to pay, so'm"),
     value: fmtUZS(saleTotal()), onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); apply(); } } });
@@ -2762,29 +2810,53 @@ function refreshNumbers() {
   S.sale.lines.forEach((l, i) => {
     const n = document.querySelector(`[data-net="${i}"]`);
     if (n) n.lastChild.textContent = fmtUZS(lineNet(l));
-    const w = document.querySelector(`[data-was="${i}"]`);
-    if (w) w.textContent = l.list_price !== null && l.list_price !== undefined && l.price_uzs !== l.list_price ? tr("list {p}", { p: fmtUZS(l.list_price) }) : "";
   });
   const t = $("#total");
   if (t) t.firstChild.textContent = fmtUZS(saleTotal());
+  const rb = $("#reason-box");
+  if (rb) rb.hidden = !needsReason();
+  const m40 = $("#over40");
+  if (m40) m40.hidden = !over40Blocked();
   const b = $("#to-pay");
   if (b) b.disabled = !saleReady();
+  const w = $("#sale-why");
+  if (w) w.textContent = saleBlocker() || "";
 }
-const saleReady = () => S.sale.lines.length > 0 && S.sale.lines.every((l) => l.price_uzs > 0 && !l.priceBad && !l.discBad);
+const REASON_ABOVE = 10, ADMIN_ABOVE = 40, MAX_REASON = 500;
+const maxPct = (sale) => (sale || S.sale).lines.reduce((m, l) => Math.max(m, Number(l.discount_pct) || 0), 0);
+const needsReason = (sale) => maxPct(sale) > REASON_ABOVE;
+const reasonMissing = (sale) => needsReason(sale) && blank((sale || S.sale).discount_reason);
+const over40Blocked = (sale) => maxPct(sale) > ADMIN_ABOVE && !S.rights.manage;
+function saleBlocker() {
+  const s = S.sale;
+  if (!s.lines.length) return null;
+  if (s.lines.some((l) => !(l.price_uzs > 0))) return tr("This piece has no price in Inventory. It cannot be sold until it has one.");
+  if (s.lines.some((l) => l.discBad)) return null;
+  if (reasonMissing()) return tr("Write why the discount is above 10%.");
+  return null;
+}
+const saleReady = () => S.sale.lines.length > 0 && S.sale.lines.every((l) => l.price_uzs > 0 && !l.discBad) && !reasonMissing();
+function reasonBox() {
+  const s = S.sale;
+  const area = el("textarea", { id: "discount-reason", rows: "2", maxlength: String(MAX_REASON), autocomplete: "off",
+    "aria-describedby": "reason-hint", "aria-required": "true",
+    oninput: (ev) => { s.discount_reason = ev.target.value; refreshNumbers(); } });
+  area.value = s.discount_reason || "";
+  return el("div", { class: "reason-box", id: "reason-box", hidden: needsReason() ? null : true },
+    el("label", { class: "lbl", for: "discount-reason", text: tr("Why is the discount above 10%?") }),
+    area,
+    el("p", { class: "hint", id: "reason-hint", text: tr("A discount above 10% needs a reason. The administrator sees it.") }));
+}
+function over40Note(live) {
+  if (!live && !over40Blocked()) return null;
+  return el("p", { class: "notice over40", id: "over40", role: "note", hidden: over40Blocked() ? null : true,
+    text: tr("A discount above 40% can be posted only by the administrator. You can still suspend this sale.") });
+}
 function renderLine(l, i) {
-  const takePrice = (input) => {
-    const r = readAmount(input.value);
-    l.priceBad = r.invalid ? input.value : null;
-    l.price_uzs = r.invalid ? null : r.value;
-    l.net_uzs = null;
-    markInvalid(input, r.invalid);
-    return r;
-  };
-  const price = el("input", { type: "text", class: "l-price", inputmode: "numeric", autocomplete: "off",
-    value: l.priceBad ? l.priceBad : l.price_uzs === null || l.price_uzs === undefined ? "" : fmtUZS(l.price_uzs),
-    "aria-label": tr("Price") + " " + l.serial, "aria-invalid": l.priceBad ? "true" : null,
-    oninput: (ev) => { takePrice(ev.target); refreshNumbers(); },
-    onchange: (ev) => { if (!takePrice(ev.target).invalid) ev.target.value = l.price_uzs === null ? "" : fmtUZS(l.price_uzs); refreshNumbers(); } });
+  const noPrice = !(l.price_uzs > 0);
+  const price = el("span", { class: "l-price-v money" + (noPrice ? " no-price" : ""), "data-price": i,
+    title: tr("The price comes from Inventory and cannot be changed here."),
+    text: noPrice ? tr("no price") : fmtUZS(l.price_uzs) });
   const takePct = (input) => {
     const r = parsePct(input.value);
     l.discBad = r.invalid ? input.value : null;
@@ -2814,14 +2886,12 @@ function renderLine(l, i) {
     sellerBox.append(el("button", { type: "button", class: "linkish l-seller",
       onclick: () => { l.sellerOpen = true; renderAll(); } }, l.seller ? tr("Seller: {s}", { s: l.seller }) : tr("seller")));
   }
-  const showWas = l.list_price !== null && l.list_price !== undefined && l.price_uzs !== l.list_price;
   return el("li", { class: "line" },
     el("div", { class: "l-info" }, thumb(l.image), el("div", { class: "l-tx" },
       el("div", { class: "l-title" }, l.brand || "", el("span", { class: "dot", "aria-hidden": "true", text: "·" }), pieceName(l)),
       el("div", { class: "l-spec", text: pieceSpec(l) }),
       el("div", { class: "l-meta" }, el("span", { class: "l-serial", text: l.serial }), sellerBox))),
-    el("label", { class: "l-cell l-price" }, el("span", { text: tr("Price") }), price,
-      el("span", { class: "was", "data-was": i, text: showWas ? tr("list {p}", { p: fmtUZS(l.list_price) }) : "" })),
+    el("div", { class: "l-cell l-price" }, el("span", { text: tr("Price") }), price),
     el("label", { class: "l-cell l-disc pct" }, el("span", { text: tr("Discount") }), disc),
     el("div", { class: "l-net", "data-net": i }, el("span", { class: "eq", text: "=" }), fmtUZS(lineNet(l))),
     el("button", { type: "button", class: "btn subtle l-x", "aria-label": tr("Remove {s}", { s: l.serial }), title: tr("Remove {s}", { s: l.serial }),
@@ -2849,8 +2919,8 @@ function renderSale(main) {
     el("div", { class: "total" },
       el("div", { class: "t-l", text: tr("Total") }),
       el("div", { class: "keynum", id: "total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") }))),
+    el("span", { class: "why", id: "sale-why", "aria-live": "polite", text: saleBlocker() || "" }),
     el("button", { type: "button", class: "btn primary big", id: "to-pay", disabled: saleReady() ? null : true,
-      title: s.lines.some((l) => !(l.price_uzs > 0)) ? tr("Every piece needs a price.") : null,
       onclick: () => go("#/pay") }, tr("Payment →")));
   main.append(el("section", { class: "sheet", id: "screen-sale" },
     el("div", { class: "sale-head" }, el("h1", { class: "title", text: tr("New sale") }),
@@ -2870,6 +2940,8 @@ function renderSale(main) {
           renderAll();
         } }, tr("Same % for all lines")) : null,
       el("button", { type: "button", class: "btn", id: "set-total", onclick: openSetTotal }, tr("Set total"))) : null,
+    s.lines.length ? reasonBox() : null,
+    s.lines.length ? over40Note(true) : null,
     foot));
   renderSugg();
 }
@@ -2901,6 +2973,7 @@ async function suspendSale() {
   if (suspending || !s.lines.length) return;
   const sale = {
     seller: s.seller || null, fiscal_ref: blank(s.fiscal_ref) ? null : s.fiscal_ref.trim(), draft_id: s.draft_id || null,
+    discount_reason: blank(s.discount_reason) ? null : s.discount_reason.trim(),
     lines: s.lines.map((l) => ({ piece_id: l.piece_id, price_uzs: l.price_uzs > 0 ? l.price_uzs : null, discount_pct: l.discount_pct || 0,
       net_uzs: l.price_uzs > 0 && l.net_uzs ? l.net_uzs : null, seller: l.seller || null })),
   };
@@ -2936,7 +3009,8 @@ function draftSummary(d) {
 }
 function draftToSale(d) {
   const s = newSale();
-  Object.assign(s, { draft_id: d.draft_id, client_id: d.client_id || null, walk_in: !!d.walk_in, seller: d.seller || "" });
+  Object.assign(s, { draft_id: d.draft_id, client_id: d.client_id || null, walk_in: !!d.walk_in, seller: d.seller || "",
+    discount_reason: d.discount_reason || "" });
   s.lines = d.lines.map((l) => ({
     piece_id: l.piece_id, serial: l.serial, barcode: null, brand: l.brand, article: null, collection: null, model_name: l.model_name,
     colour: null, size: null, metal_keys: [], stone_keys: [], list_price: l.price_uzs, price_uzs: l.price_uzs,
@@ -3050,6 +3124,14 @@ Object.assign(RU, {
   "Ticket {n} · {t}": "Чек {n} · {t}",
   "The pieces are now marked as sold.": "Изделия отмечены как проданные.",
   "Training ticket — it will not appear in reports and is cleared before go-live.": "Тренировочный чек — в отчёты не попадёт и будет удалён перед запуском.",
+  "Review →": "Проверить →",
+  "Review the sale": "Проверьте продажу",
+  "Check everything. Posting cannot be undone here: a mistake needs a void.": "Проверьте всё. Проведённую продажу здесь не отменить: ошибку исправляет аннулирование.",
+  "List price": "Цена по прайсу",
+  "Net": "К оплате",
+  "Payments": "Оплаты",
+  "Change the payment": "Изменить оплату",
+  "Test sale: nothing real changes.": "Тестовая продажа: ничего реального не меняется.",
 });
 const METHOD_LABEL = { cash: "Cash", card: "Card", transfer: "Transfer" };
 const CARD_LABEL = { uzcard: "Uzcard", humo: "Humo", visa: "Visa" };
@@ -3058,9 +3140,12 @@ let payMenuOpen = false, posting = false;
 function cashPaid() { return S.sale.payments.filter((p) => p.method === "cash").reduce((t, p) => t + (p.amount || 0), 0); }
 function cashNoticeAt() { return (S.ref && S.ref.cash_notice_uzs) || 170000000; }
 function postBlocker() {
+  return payBlocker() || (over40Blocked() ? tr("A discount above 40% can be posted only by the administrator. You can still suspend this sale.") : null);
+}
+function payBlocker() {
   const s = S.sale, rem = saleTotal() - paidTotal();
   if (!s.lines.length) return tr("Add at least one piece.");
-  if (!saleReady()) return tr("Every piece needs a price.");
+  if (!saleReady()) return saleBlocker() || tr("Every piece needs a price.");
   if (!s.seller) return tr("Choose the seller.");
   if (!s.walk_in && !s.client_id) return tr("Choose a client or Walk-in.");
   if (colibriMain() && blank(s.colibri_no)) return tr("Type the Colibri receipt number.");
@@ -3095,9 +3180,9 @@ function refreshPay() {
   }
   const notice = $(".cash-notice");
   if (notice) notice.hidden = !(cashPaid() > cashNoticeAt());
-  const why = postBlocker();
-  const b = $("#post");
-  if (b) { b.disabled = !!why || posting; }
+  const why = payBlocker();
+  const b = $("#to-review");
+  if (b) { b.disabled = !!why; }
   const w = $("#why");
   if (w) w.textContent = why || "";
 }
@@ -3129,6 +3214,7 @@ async function postSale() {
     fiscal_ref: blank(s.fiscal_ref) ? null : s.fiscal_ref.trim(),
     colibri_no: blank(s.colibri_no) ? null : s.colibri_no.trim(),
     draft_id: s.draft_id || null,
+    discount_reason: needsReason() && !blank(s.discount_reason) ? s.discount_reason.trim() : null,
     lines: s.lines.map((l) => ({ piece_id: l.piece_id, price_uzs: l.price_uzs, discount_pct: l.discount_pct || 0, net_uzs: l.net_uzs || null, seller: l.seller || null })),
     payments: s.payments.map((p) => ({ method: p.method, card_type: p.card_type || null, amount: p.amount })),
   };
@@ -3149,7 +3235,7 @@ async function postSale() {
     if (b) b.textContent = tr("Post sale");
     if (/another sale is suspended/.test(e.raw || "")) openSuspendConflict();
     else if (e.status !== 401) toast(e.message);
-    refreshPay();
+    refreshReview();
   }
 }
 function renderPay(main) {
@@ -3199,10 +3285,63 @@ function renderPay(main) {
           el("span", { class: "lbl", text: tr("To pay") }),
           el("div", { class: "keynum", id: "total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") })),
           el("div", { class: "ps-sum", id: "pay-sum", "aria-live": "polite" })),
+        over40Note(),
         el("span", { class: "why", id: "why" }),
-        el("button", { type: "button", class: "btn primary big", id: "post", disabled: true, onclick: postSale }, tr("Post sale")),
+        el("button", { type: "button", class: "btn primary big", id: "to-review", disabled: true, onclick: () => { if (!payBlocker()) go("#/review"); } }, tr("Review →")),
         el("button", { type: "button", class: "btn", id: "back", onclick: () => go("#/sale") }, tr("Back to the sale"))))));
   refreshPay();
+}
+
+function refreshReview() {
+  const why = postBlocker();
+  const b = $("#post");
+  if (b) { b.disabled = !!why || posting; if (!posting) b.textContent = tr("Post sale"); }
+  const w = $("#review-why");
+  if (w) w.textContent = why || "";
+}
+function renderReview(main) {
+  const s = S.sale;
+  if (!S.rights.post) { main.append(el("div", { class: "notice", text: tr("Your account cannot make sales.") })); return; }
+  if (!s.lines.length) { go("#/sale"); return; }
+  if (payBlocker()) { go("#/pay"); return; }
+  const money = (n) => el("span", { class: "money", text: fmtUZS(n) });
+  const head = el("tr", {}, [["Piece", ""], ["List price", "r"], ["Discount", "r"], ["Net", "r"]]
+    .map(([h, c]) => el("th", { scope: "col", class: c || null, text: tr(h) })));
+  const rows = s.lines.map((l) => el("tr", { class: "rv-line" },
+    el("td", { class: "rv-piece" },
+      el("div", { class: "rv-t", text: [l.brand, pieceName(l)].filter(Boolean).join(" · ") }),
+      el("div", { class: "rv-s", text: [l.serial, l.seller ? tr("Seller: {s}", { s: l.seller }) : null].filter(Boolean).join(" · ") })),
+    el("td", { class: "r", "data-label": tr("List price") }, money(l.price_uzs)),
+    el("td", { class: "r rv-pct" + (Number(l.discount_pct) > 10 ? " high" : ""), "data-label": tr("Discount"),
+      text: Number(l.discount_pct) ? pctText(l.discount_pct) + "%" : "—" }),
+    el("td", { class: "r rv-net", "data-label": tr("Net") }, money(lineNet(l)))));
+  const kv = (k, v, id) => el("div", { class: "kv", id: id || null }, el("dt", { text: tr(k) }), el("dd", { text: v }));
+  const clientText = s.walk_in ? walkInText() : s.client_id ? (s.client_name ? s.client_name + " · " + s.client_id : s.client_id) : "—";
+  const pays = s.payments.map((p) => el("li", { class: "ps-row" },
+    el("span", { text: tr(METHOD_LABEL[p.method]) + (p.card_type ? " · " + CARD_LABEL[p.card_type] : "") }), el("b", { text: fmtUZS(p.amount) })));
+  main.append(el("section", { class: "sheet", id: "screen-review" },
+    el("div", { class: "sheet-head" }, el("h1", { text: tr("Review the sale") })),
+    el("p", { class: "rv-note small", text: tr("Check everything. Posting cannot be undone here: a mistake needs a void.") }),
+    S.mode === "training" ? el("p", { class: "tk-train-note", text: tr("Test sale: nothing real changes.") }) : null,
+    el("div", { class: "rv-layout" },
+      el("div", { class: "rv-main" },
+        el("table", { class: "tbl rv-lines", id: "review-lines", "aria-label": tr("Review the sale") }, el("thead", {}, head), el("tbody", {}, rows)),
+        needsReason() ? el("dl", { class: "tk-meta rv-reason" }, kv("Discount reason", s.discount_reason.trim(), "review-reason")) : null,
+        el("dl", { class: "tk-meta rv-meta" },
+          kv("Seller", s.seller || "—", "review-seller"),
+          kv("Client", clientText, "review-client"),
+          blank(s.colibri_no) ? null : kv("Colibri receipt no.", s.colibri_no.trim()),
+          blank(s.fiscal_ref) ? null : kv("Era receipt no.", s.fiscal_ref.trim()))),
+      el("aside", { class: "pay-side rv-side", "aria-label": tr("Summary") },
+        el("span", { class: "lbl", text: tr("Total") }),
+        el("div", { class: "keynum", id: "review-total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") })),
+        el("div", { class: "ps-block" }, el("span", { class: "lbl", text: tr("Payments") }), el("ul", { class: "ps-lines", id: "review-pays" }, pays)),
+        over40Note(),
+        el("span", { class: "why", id: "review-why" }),
+        el("button", { type: "button", class: "btn primary big", id: "post", disabled: true, onclick: postSale }, tr("Post sale")),
+        el("button", { type: "button", class: "btn", id: "back", onclick: () => go("#/sale") }, tr("Back to the sale")),
+        el("button", { type: "button", class: "btn", id: "back-pay", onclick: () => go("#/pay") }, tr("Change the payment"))))));
+  refreshReview();
 }
 
 function receiptLines(text) {
@@ -3842,6 +3981,7 @@ Object.assign(RU, {
   "From Colibri — read-only.": "Из Colibri — только просмотр.",
   "Entered by": "Провёл(а)",
   "Era receipt no.": "Номер чека Era",
+  "Discount reason": "Причина скидки",
   "Colibri receipt no.": "Номер чека Colibri",
   "Till ticket no.": "Номер чека кассы",
   "Colibri export": "Выгрузка Colibri",
@@ -4082,6 +4222,7 @@ function drawTicket(wrap, doc, ui) {
       t.source === "delardi" || t.source === "training" ? kv("Till ticket no.", t.ticket_no) : null,
       kv("Colibri receipt no.", t.colibri_no),
       kv("Era receipt no.", t.fiscal_ref),
+      kv("Discount reason", t.discount_reason),
       t.colibri_check ? kv("Colibri export", t.colibri_check === "matched" ? tr("Same pieces and total as in Colibri")
         : tr("Differs from Colibri") + (t.colibri_note ? ": " + t.colibri_note : "")) : null,
       voided ? kv("Void reason", t.void_reason) : null,

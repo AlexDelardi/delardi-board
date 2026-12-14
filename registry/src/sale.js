@@ -56,6 +56,14 @@ Object.assign(RU, {
   "Total": "Итого",
   "Payment →": "К оплате →",
   "Every piece needs a price.": "У каждого изделия должна быть цена.",
+  // wave 4.2a: the price from Inventory, the reason above 10%, the administrator above 40%
+  "The price comes from Inventory and cannot be changed here.": "Цена берётся со Склада, здесь её изменить нельзя.",
+  "This piece has no price in Inventory. It cannot be sold until it has one.": "У этого изделия нет цены на Складе. Его нельзя продать, пока цены нет.",
+  "Why is the discount above 10%?": "Почему скидка больше 10%?",
+  "A discount above 10% needs a reason. The administrator sees it.": "Для скидки больше 10% нужна причина. Её увидит администратор.",
+  "Write why the discount is above 10%.": "Напишите, почему скидка больше 10%.",
+  "A discount above 40% can be posted only by the administrator. You can still suspend this sale.":
+    "Скидку больше 40% может провести только администратор. Эту продажу можно отложить.",
   "size {s}": "размер {s}",
   "so'm": "сум",
   // suspended sales
@@ -162,7 +170,7 @@ let setTotalSheet = null;
 const setTotalDirty = () => !S.locked && !!setTotalSheet && setTotalSheet.dirty();
 function openSetTotal() {
   const s = S.sale;
-  if (s.lines.some((l) => !(l.price_uzs > 0) || l.priceBad)) { toast(tr("Every piece needs a price first.")); return; }
+  if (s.lines.some((l) => !(l.price_uzs > 0))) { toast(tr("This piece has no price in Inventory. It cannot be sold until it has one.")); return; }
   const sum = s.lines.reduce((a, l) => a + l.price_uzs, 0);
   const input = el("input", { type: "text", id: "set-total-in", inputmode: "numeric", autocomplete: "off", "aria-label": tr("Total to pay, so'm"),
     value: fmtUZS(saleTotal()), onkeydown: (ev) => { if (ev.key === "Enter") { ev.preventDefault(); apply(); } } });
@@ -345,30 +353,63 @@ function refreshNumbers() {
   S.sale.lines.forEach((l, i) => {
     const n = document.querySelector(`[data-net="${i}"]`);
     if (n) n.lastChild.textContent = fmtUZS(lineNet(l));
-    const w = document.querySelector(`[data-was="${i}"]`);
-    if (w) w.textContent = l.list_price !== null && l.list_price !== undefined && l.price_uzs !== l.list_price ? tr("list {p}", { p: fmtUZS(l.list_price) }) : "";
   });
   const t = $("#total");
   if (t) t.firstChild.textContent = fmtUZS(saleTotal());
+  // the reason box and the 40% message follow the discounts as they are typed (no redraw: the focus stays)
+  const rb = $("#reason-box");
+  if (rb) rb.hidden = !needsReason();
+  const m40 = $("#over40");
+  if (m40) m40.hidden = !over40Blocked();
   const b = $("#to-pay");
   if (b) b.disabled = !saleReady();
+  const w = $("#sale-why");
+  if (w) w.textContent = saleBlocker() || "";
 }
-const saleReady = () => S.sale.lines.length > 0 && S.sale.lines.every((l) => l.price_uzs > 0 && !l.priceBad && !l.discBad);
+/* Wave 4.2a. The price is the piece's Inventory price (the search's price_uzs), never typed: the database refuses any
+   other. Above 10% (any line) the sale needs one reason; above 40% only a person with "Manage the till" (S.rights.manage)
+   may post it. Anyone may still suspend, resume and edit such a sale. */
+const REASON_ABOVE = 10, ADMIN_ABOVE = 40, MAX_REASON = 500;
+const maxPct = (sale) => (sale || S.sale).lines.reduce((m, l) => Math.max(m, Number(l.discount_pct) || 0), 0);
+const needsReason = (sale) => maxPct(sale) > REASON_ABOVE;
+const reasonMissing = (sale) => needsReason(sale) && blank((sale || S.sale).discount_reason);
+const over40Blocked = (sale) => maxPct(sale) > ADMIN_ABOVE && !S.rights.manage;
+// Why the sale cannot go on to payment yet, in words (the first reason only).
+function saleBlocker() {
+  const s = S.sale;
+  if (!s.lines.length) return null;
+  if (s.lines.some((l) => !(l.price_uzs > 0))) return tr("This piece has no price in Inventory. It cannot be sold until it has one.");
+  if (s.lines.some((l) => l.discBad)) return null;
+  if (reasonMissing()) return tr("Write why the discount is above 10%.");
+  return null;
+}
+const saleReady = () => S.sale.lines.length > 0 && S.sale.lines.every((l) => l.price_uzs > 0 && !l.discBad) && !reasonMissing();
+// The reason box: one per sale, shown while a line is above 10%. Typing redraws nothing, so the focus stays.
+function reasonBox() {
+  const s = S.sale;
+  const area = el("textarea", { id: "discount-reason", rows: "2", maxlength: String(MAX_REASON), autocomplete: "off",
+    "aria-describedby": "reason-hint", "aria-required": "true",
+    oninput: (ev) => { s.discount_reason = ev.target.value; refreshNumbers(); } });
+  area.value = s.discount_reason || "";
+  return el("div", { class: "reason-box", id: "reason-box", hidden: needsReason() ? null : true },
+    el("label", { class: "lbl", for: "discount-reason", text: tr("Why is the discount above 10%?") }),
+    area,
+    el("p", { class: "hint", id: "reason-hint", text: tr("A discount above 10% needs a reason. The administrator sees it.") }));
+}
+// The plain message for a person without "Manage the till" when a line is above 40%. The sale screen keeps it (hidden)
+// to show while a discount is typed; the payment and the review draw it only when it applies (live: true).
+function over40Note(live) {
+  if (!live && !over40Blocked()) return null;
+  return el("p", { class: "notice over40", id: "over40", role: "note", hidden: over40Blocked() ? null : true,
+    text: tr("A discount above 40% can be posted only by the administrator. You can still suspend this sale.") });
+}
 function renderLine(l, i) {
-  // a text that is not accepted stays on screen, marked, and holds the sale back (l.priceBad / l.discBad)
-  const takePrice = (input) => {
-    const r = readAmount(input.value);
-    l.priceBad = r.invalid ? input.value : null;
-    l.price_uzs = r.invalid ? null : r.value;
-    l.net_uzs = null;
-    markInvalid(input, r.invalid);
-    return r;
-  };
-  const price = el("input", { type: "text", class: "l-price", inputmode: "numeric", autocomplete: "off",
-    value: l.priceBad ? l.priceBad : l.price_uzs === null || l.price_uzs === undefined ? "" : fmtUZS(l.price_uzs),
-    "aria-label": tr("Price") + " " + l.serial, "aria-invalid": l.priceBad ? "true" : null,
-    oninput: (ev) => { takePrice(ev.target); refreshNumbers(); },
-    onchange: (ev) => { if (!takePrice(ev.target).invalid) ev.target.value = l.price_uzs === null ? "" : fmtUZS(l.price_uzs); refreshNumbers(); } });
+  // the price is Inventory's and is shown, not typed (wave 4.2a); a discount text that is not accepted stays on
+  // screen, marked, and holds the sale back (l.discBad)
+  const noPrice = !(l.price_uzs > 0);
+  const price = el("span", { class: "l-price-v money" + (noPrice ? " no-price" : ""), "data-price": i,
+    title: tr("The price comes from Inventory and cannot be changed here."),
+    text: noPrice ? tr("no price") : fmtUZS(l.price_uzs) });
   const takePct = (input) => {
     const r = parsePct(input.value);
     l.discBad = r.invalid ? input.value : null;
@@ -398,14 +439,12 @@ function renderLine(l, i) {
     sellerBox.append(el("button", { type: "button", class: "linkish l-seller",
       onclick: () => { l.sellerOpen = true; renderAll(); } }, l.seller ? tr("Seller: {s}", { s: l.seller }) : tr("seller")));
   }
-  const showWas = l.list_price !== null && l.list_price !== undefined && l.price_uzs !== l.list_price;
   return el("li", { class: "line" },
     el("div", { class: "l-info" }, thumb(l.image), el("div", { class: "l-tx" },
       el("div", { class: "l-title" }, l.brand || "", el("span", { class: "dot", "aria-hidden": "true", text: "·" }), pieceName(l)),
       el("div", { class: "l-spec", text: pieceSpec(l) }),
       el("div", { class: "l-meta" }, el("span", { class: "l-serial", text: l.serial }), sellerBox))),
-    el("label", { class: "l-cell l-price" }, el("span", { text: tr("Price") }), price,
-      el("span", { class: "was", "data-was": i, text: showWas ? tr("list {p}", { p: fmtUZS(l.list_price) }) : "" })),
+    el("div", { class: "l-cell l-price" }, el("span", { text: tr("Price") }), price),
     el("label", { class: "l-cell l-disc pct" }, el("span", { text: tr("Discount") }), disc),
     el("div", { class: "l-net", "data-net": i }, el("span", { class: "eq", text: "=" }), fmtUZS(lineNet(l))),
     el("button", { type: "button", class: "btn subtle l-x", "aria-label": tr("Remove {s}", { s: l.serial }), title: tr("Remove {s}", { s: l.serial }),
@@ -434,8 +473,8 @@ function renderSale(main) {
     el("div", { class: "total" },
       el("div", { class: "t-l", text: tr("Total") }),
       el("div", { class: "keynum", id: "total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") }))),
+    el("span", { class: "why", id: "sale-why", "aria-live": "polite", text: saleBlocker() || "" }),
     el("button", { type: "button", class: "btn primary big", id: "to-pay", disabled: saleReady() ? null : true,
-      title: s.lines.some((l) => !(l.price_uzs > 0)) ? tr("Every piece needs a price.") : null,
       onclick: () => go("#/pay") }, tr("Payment →")));
   main.append(el("section", { class: "sheet", id: "screen-sale" },
     el("div", { class: "sale-head" }, el("h1", { class: "title", text: tr("New sale") }),
@@ -455,6 +494,8 @@ function renderSale(main) {
           renderAll();
         } }, tr("Same % for all lines")) : null,
       el("button", { type: "button", class: "btn", id: "set-total", onclick: openSetTotal }, tr("Set total"))) : null,
+    s.lines.length ? reasonBox() : null,
+    s.lines.length ? over40Note(true) : null,
     foot));
   renderSugg();
 }
@@ -491,6 +532,7 @@ async function suspendSale() {
   if (suspending || !s.lines.length) return;
   const sale = {
     seller: s.seller || null, fiscal_ref: blank(s.fiscal_ref) ? null : s.fiscal_ref.trim(), draft_id: s.draft_id || null,
+    discount_reason: blank(s.discount_reason) ? null : s.discount_reason.trim(),
     lines: s.lines.map((l) => ({ piece_id: l.piece_id, price_uzs: l.price_uzs > 0 ? l.price_uzs : null, discount_pct: l.discount_pct || 0,
       net_uzs: l.price_uzs > 0 && l.net_uzs ? l.net_uzs : null, seller: l.seller || null })),
   };
@@ -526,7 +568,8 @@ function draftSummary(d) {
 }
 function draftToSale(d) {
   const s = newSale();
-  Object.assign(s, { draft_id: d.draft_id, client_id: d.client_id || null, walk_in: !!d.walk_in, seller: d.seller || "" });
+  Object.assign(s, { draft_id: d.draft_id, client_id: d.client_id || null, walk_in: !!d.walk_in, seller: d.seller || "",
+    discount_reason: d.discount_reason || "" });
   s.lines = d.lines.map((l) => ({
     piece_id: l.piece_id, serial: l.serial, barcode: null, brand: l.brand, article: null, collection: null, model_name: l.model_name,
     colour: null, size: null, metal_keys: [], stone_keys: [], list_price: l.price_uzs, price_uzs: l.price_uzs,
