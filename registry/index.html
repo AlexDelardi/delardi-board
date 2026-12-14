@@ -2991,6 +2991,7 @@ function suspendBody(s) {
   };
   if (s.walk_in) sale.walk_in = true; else if (s.client_id) sale.client_id = s.client_id;
   else if (s.new_client && mayHoldNew()) sale.new_client = newClientBody(s.new_client);
+  else if (s.draft_id && !s.new_client && !s.held_new) sale.new_client = null;
   return sale;
 }
 const mayHoldNew = () => !!(S.rights && S.rights.crm_edit === true);

@@ -541,7 +541,9 @@ function suspendBody(s) {
   };
   if (s.walk_in) sale.walk_in = true; else if (s.client_id) sale.client_id = s.client_id;
   else if (s.new_client && mayHoldNew()) sale.new_client = newClientBody(s.new_client);
-  // otherwise no new_client key: a resumed sale's held form (s.held_new) stays as the database keeps it
+  // A resumed sale whose new client was taken off the page (no client, no Walk-in, no form, nothing held) clears the
+  // stored form; otherwise no new_client key, so a held form (s.held_new) stays as the database keeps it.
+  else if (s.draft_id && !s.new_client && !s.held_new) sale.new_client = null;
   return sale;
 }
 // May this person hold a new client's form on a sale: sales-api's Clients edit right (rights.crm_edit). Without it the

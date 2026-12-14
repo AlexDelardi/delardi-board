@@ -1082,6 +1082,22 @@ async function shot(page, name) {
       await page.click("#suspend");
       await page.waitForFunction(() => S.sale.draft_id === null);
       check(N + "suspended as Walk-in: the held form is cleared", mock.state.drafts.find((d) => d.draft_id === 31).new_client === null);
+      // Walk-in on, then off again: the held client was taken off, so suspending sends new_client: null and clears it
+      mock.state.drafts.find((d) => d.draft_id === 31).new_client = Object.assign({}, form);
+      mock.state.drafts.find((d) => d.draft_id === 31).walk_in = false;
+      await page.click("#suspended");
+      await page.waitForSelector("#drafts .draft");
+      await page.click("#drafts .draft-resume");
+      await page.waitForFunction(() => S.sale.draft_id === 31);
+      await page.waitForSelector("#held-new-client");
+      await page.click("#walk-in");
+      await page.click("#walk-in");
+      check(N + "Walk-in off again: no client and nothing held", await page.evaluate(() => !S.sale.walk_in && !S.sale.held_new && !S.sale.new_client));
+      await page.click("#suspend");
+      await page.waitForFunction(() => S.sale.draft_id === null);
+      const sus2 = mock.state.calls.filter((c) => c.action === "suspend").pop();
+      check(N + "taken off: sent new_client null, the stored form is cleared", sus2 && sus2.sale.new_client === null &&
+        mock.state.drafts.find((d) => d.draft_id === 31).new_client === null, JSON.stringify(mock.state.drafts.find((d) => d.draft_id === 31)));
       check(N + "no script errors", errors.length === 0, errors.join(" | "));
       await ctx.close();
     });
