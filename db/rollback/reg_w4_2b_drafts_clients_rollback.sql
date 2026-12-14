@@ -1,6 +1,7 @@
 -- Rollback of 20261223_reg_w4_2b_drafts_clients: back to one suspended sale per mode, and a new client made by the
 -- page at once (the page before this slice does that itself, through crm-api). pos_post_sale and pos_suspend go back to
--- their bodies of 20261223_reg_w4_2a_guardrails.sql (copied below); pos_drafts_view and pos_new_client_in are dropped;
+-- their bodies of 20261223_reg_w4_2a_guardrails.sql (copied below); pos_drafts_view, pos_new_client_in and
+-- pos_can_add_client are dropped;
 -- the column pos_drafts.new_client is DROPPED (a new-client form held with a suspended sale is lost: that suspended
 -- sale comes back with no client chosen); the unique index pos_drafts_one_per_mode comes back.
 -- It STOPS, changing nothing, while a mode has more than one suspended sale: resume and post, or cancel, until each mode
@@ -421,6 +422,7 @@ revoke execute on function public.pos_suspend(jsonb, text) from public, anon, au
 
 drop function if exists public.pos_drafts_view(text, boolean);
 drop function if exists public.pos_new_client_in(jsonb);
+drop function if exists public.pos_can_add_client(text);
 alter table public.pos_drafts drop column if exists new_client;
 create unique index if not exists pos_drafts_one_per_mode on public.pos_drafts (mode);
 

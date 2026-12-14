@@ -65,6 +65,15 @@ begin
 end $$;
 revoke execute on function public.pos_new_client_in(jsonb) from public, anon, authenticated;
 
+-- pos_can_add_client (NEW): may this person make a new client at the till: the CRM edit right of an active person
+-- (board_users.can_view_crm and can_edit_crm), as in the CRM. Used by pos_post_sale (making the record) and pos_suspend
+-- (storing a new or changed form), so the two read the right the same way.
+create or replace function public.pos_can_add_client(p_actor text) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (select 1 from board_users u where u.name = p_actor and u.active and u.can_view_crm and u.can_edit_crm)
+$$;
+revoke execute on function public.pos_can_add_client(text) from public, anon, authenticated;
+
 -- ---------------------------------------------------------------- 2. posting
 -- pos_post_sale: latest body (20261223_reg_w4_2a_guardrails.sql). Changed, each marked "wave 4.2b": the new client
 -- (p.new_client: one of client, Walk-in or new client; the CRM edit right; crm_client_add before the ticket number,
@@ -137,8 +146,7 @@ begin
   end if;
   -- wave 4.2b: a new client is a CRM record: only a person with the CRM edit right may make one (as in the CRM),
   -- in live and in training alike
-  if v_new is not null and not exists (select 1 from board_users u where u.name = p_actor and u.active
-                                                                     and u.can_view_crm and u.can_edit_crm) then
+  if v_new is not null and not pos_can_add_client(p_actor) then
     raise exception 'Your account cannot add clients. Choose a client on file, or Walk-in.';
   end if;
 
@@ -386,7 +394,10 @@ revoke execute on function public.pos_post_sale(jsonb, text) from public, anon, 
 -- pos_suspend: latest body (20261223_reg_w4_2a_guardrails.sql). Changed, each marked "wave 4.2b": up to five suspended
 -- sales per mode, counted under an advisory lock of the mode (instead of one, held by the unique index); the held
 -- new-client form (p.new_client, not with a client on file or Walk-in) kept with the suspended sale. No CRM record is
--- made here, and the CRM's checks are not run: they run when the sale is posted.
+-- made here, and the CRM's checks are not run: they run when the sale is posted. Storing a new or changed form needs
+-- the CRM edit right (pos_can_add_client, as pos_post_sale). Re-suspending a resumed sale (draft_id) with no client on
+-- file, not Walk-in and NO new_client key keeps the stored form as it is (no right needed): a person without the right
+-- never gets the form back and so cannot send it. A client on file, Walk-in or new_client null clears it.
 CREATE OR REPLACE FUNCTION public.pos_suspend(p jsonb, p_actor text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -410,6 +421,7 @@ declare
   v_reason text := nullif(btrim(p->>'discount_reason'), '');   -- wave 4.2a
   v_new    jsonb := pos_new_client_in(case when jsonb_typeof(p->'new_client') = 'object' then p->'new_client' end);   -- wave 4.2b
   v_count  int;
+  v_old    jsonb;   -- wave 4.2b: the form the resumed sale holds
 begin
   -- shape
   if jsonb_array_length(v_lines) = 0 then raise exception 'no lines'; end if;
@@ -459,8 +471,14 @@ begin
    where piece_id in (select (e->>'piece_id')::uuid from jsonb_array_elements(v_lines) e)
    order by piece_id for update;
   if v_draft is not null then
-    perform 1 from pos_drafts where draft_id = v_draft and mode = v_mode for update;
+    select new_client into v_old from pos_drafts where draft_id = v_draft and mode = v_mode for update;
     if not found then raise exception 'suspended sale % not found', v_draft; end if;
+    -- wave 4.2b: no client on file, not Walk-in, no new_client key: the held form stays as stored
+    if v_client is null and not v_walk and not (p ? 'new_client') then v_new := v_old; end if;
+  end if;
+  -- wave 4.2b: storing a new or changed form needs the CRM edit right; keeping the stored one needs none
+  if v_new is not null and v_new is distinct from v_old and not pos_can_add_client(p_actor) then
+    raise exception 'Your account cannot add clients. Choose a client on file, or Walk-in.';
   end if;
   for pc in select o.piece_id, o.serial, o.state, o.price_uzs cur_price, (e->>'price_uzs')::numeric line_price
               from jsonb_array_elements(v_lines) e

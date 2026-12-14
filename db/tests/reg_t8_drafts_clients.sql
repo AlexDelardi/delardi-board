@@ -140,7 +140,7 @@ end $$;
 
 ---------------------------------------------------------------- 3. a new client is saved only when the sale is posted
 do $$
-declare p uuid[] := '{}'; i int; res jsonb; v_id text; nc jsonb; d bigint; v jsonb; n0 bigint;
+declare p uuid[] := '{}'; i int; res jsonb; v_id text; nc jsonb; d bigint; v jsonb; n0 bigint; f jsonb; d2 bigint;
 begin
   for i in 1..9 loop p := p || pg_temp.t8_piece('ZZ.08.0020' || i, 2000000); end loop;
   nc := jsonb_build_object('name', '  Zz Rahimova Nigora  ', 'phone', '+998 90 777 12 34', 'gender', 'F', 'owner', 'T8 Rep',
@@ -252,6 +252,36 @@ begin
   -- and back to the form; posting the resumed sale makes the record and deletes only that suspended sale
   perform pos_suspend(jsonb_build_object('draft_id', d, 'new_client', jsonb_build_object('name', 'Zz Saidova Malika', 'phone', '+998 93 123 45 00'),
             'lines', jsonb_build_array(jsonb_build_object('piece_id', p[4]))), 'Zz Clerk');
+  -- re-suspended by someone without the Clients edit right, who never gets the form back: sent with no client and no
+  -- new_client key, the held form stays as it was (no right needed to keep it); by the CRM viewer and by the post-only person
+  f := (select new_client from pos_drafts where draft_id = d);
+  perform pos_suspend(jsonb_build_object('draft_id', d, 'seller', 'T8 Rep', 'lines', jsonb_build_array(jsonb_build_object('piece_id', p[4]))), 'Zz Poster');
+  assert (select new_client = f and client_id is null and not walk_in from pos_drafts where draft_id = d), 'kept on re-suspend without the right';
+  perform pos_suspend(jsonb_build_object('draft_id', d, 'lines', jsonb_build_array(jsonb_build_object('piece_id', p[4]))), 'Zz Viewer');
+  assert (select new_client = f from pos_drafts where draft_id = d), 'kept on re-suspend by the CRM viewer';
+  -- and with the right too, when no key is sent
+  perform pos_suspend(jsonb_build_object('draft_id', d, 'lines', jsonb_build_array(jsonb_build_object('piece_id', p[4]))), 'Zz Clerk');
+  assert (select new_client = f from pos_drafts where draft_id = d), 'kept on re-suspend without the key';
+  -- the same form sent back unchanged needs no right; a changed one does, and a new sale's form does
+  perform pos_suspend(jsonb_build_object('draft_id', d, 'new_client', f, 'lines', jsonb_build_array(jsonb_build_object('piece_id', p[4]))), 'Zz Viewer');
+  assert (select new_client = f from pos_drafts where draft_id = d), 'unchanged form kept by the CRM viewer';
+  perform pg_temp.t8_refused(format('select pos_suspend(%L::jsonb, %L)', jsonb_build_object('draft_id', d,
+            'new_client', f || '{"phone": "+998 93 000 00 00"}'::jsonb, 'lines', jsonb_build_array(jsonb_build_object('piece_id', p[4]))), 'Zz Viewer'),
+         'Your account cannot add clients.');
+  assert (select new_client = f from pos_drafts where draft_id = d), 'a refused change leaves the form';
+  perform pg_temp.t8_refused(format('select pos_suspend(%L::jsonb, %L)', jsonb_build_object(
+            'new_client', jsonb_build_object('name', 'Zz New Person'), 'lines', jsonb_build_array(jsonb_build_object('piece_id', p[5]))), 'Zz Poster'),
+         'Your account cannot add clients.');
+  -- Walk-in or new_client null clears it, with or without the right
+  d2 := (pos_suspend(jsonb_build_object('new_client', jsonb_build_object('name', 'Zz Second Person'),
+           'lines', jsonb_build_array(jsonb_build_object('piece_id', p[5]))), 'Zz Clerk')->>'draft_id')::bigint;
+  perform pos_suspend(jsonb_build_object('draft_id', d2, 'walk_in', true, 'lines', jsonb_build_array(jsonb_build_object('piece_id', p[5]))), 'Zz Poster');
+  assert (select new_client is null and walk_in from pos_drafts where draft_id = d2), 'cleared with Walk-in';
+  perform pos_suspend(jsonb_build_object('draft_id', d2, 'new_client', jsonb_build_object('name', 'Zz Second Person'),
+            'lines', jsonb_build_array(jsonb_build_object('piece_id', p[5]))), 'Zz Clerk');
+  perform pos_suspend(jsonb_build_object('draft_id', d2, 'new_client', null, 'lines', jsonb_build_array(jsonb_build_object('piece_id', p[5]))), 'Zz Viewer');
+  assert (select new_client is null and not walk_in and client_id is null from pos_drafts where draft_id = d2), 'cleared with new_client null';
+  perform pos_cancel_draft(d2, 'Zz Clerk');
   perform pos_suspend(jsonb_build_object('walk_in', true, 'lines', jsonb_build_array(jsonb_build_object('piece_id', p[6]))), 'Zz Clerk');
   res := pos_post_sale(pg_temp.t8_sale(p[4], 2000000) || jsonb_build_object('draft_id', d,
            'new_client', (select new_client from pos_drafts where draft_id = d)), 'Zz Clerk');
@@ -269,6 +299,8 @@ begin
      and not has_function_privilege('authenticated', 'public.pos_drafts_view(text, boolean)', 'execute')
      and not has_function_privilege('anon', 'public.pos_new_client_in(jsonb)', 'execute')
      and not has_function_privilege('authenticated', 'public.pos_new_client_in(jsonb)', 'execute')
+     and not has_function_privilege('anon', 'public.pos_can_add_client(text)', 'execute')
+     and not has_function_privilege('authenticated', 'public.pos_can_add_client(text)', 'execute')
      and not has_function_privilege('anon', 'public.pos_post_sale(jsonb, text)', 'execute')
      and not has_function_privilege('authenticated', 'public.pos_suspend(jsonb, text)', 'execute')
      and has_function_privilege('service_role', 'public.pos_drafts_view(text, boolean)', 'execute'), 'rights';
