@@ -159,18 +159,19 @@ begin
   assert (select count(*) from pos_drafts where mode = 'live') = 1, 'second suspend left no draft';
 
   -- replacing a draft's lines: its own piece is not held against it; an empty price is kept as empty
+  -- (wave 4.2a: a price given is the piece's Inventory price; the list shows the piece's current price)
   res := pos_suspend(jsonb_build_object('draft_id', d2, 'walk_in', true,
            'lines', jsonb_build_array(jsonb_build_object('piece_id', p5),
-                                      jsonb_build_object('piece_id', p3, 'price_uzs', 9000000, 'discount_pct', 2.5))), 'pos t4');
+                                      jsonb_build_object('piece_id', p3, 'price_uzs', 9990000, 'discount_pct', 2.5))), 'pos t4');
   assert (res->>'draft_id')::bigint = d2, 'same draft';
   assert (select count(*) from pos_drafts where mode = 'live') = 1, 'still one live draft';
   assert (select array_agg(o.serial || '/' || coalesce(l.price_uzs::text, '-') || '/' || trim_scale(l.discount_pct) || '/' || l.mode
                            order by l.line_no)
             from pos_draft_lines l join ops_pieces o using (piece_id) where l.draft_id = d2)
-         = array['ZZ.00.30005/-/0/live', 'ZZ.00.30003/9000000/2.5/live'], 'lines replaced';
+         = array['ZZ.00.30005/-/0/live', 'ZZ.00.30003/9990000/2.5/live'], 'lines replaced';
   assert (select seller is null and walk_in and updated_at is not null from pos_drafts where draft_id = d2), 'header replaced';
   res := pos_drafts_list('live');
-  assert res->0->'lines'->0->'price_uzs' = 'null'::jsonb and res->0->>'seller' is null, 'empty price listed ' || res::text;
+  assert (res->0->'lines'->0->>'price_uzs')::bigint = 5000000 and res->0->>'seller' is null, 'empty price listed as the Inventory price ' || res::text;
   assert (select (e->>'sellable')::boolean = false and e->'held' = jsonb_build_object('draft_id', d2)
             from jsonb_array_elements(pos_search_pieces('ZZ.00.30005', 'live')) e), 'search shows the hold';
 
