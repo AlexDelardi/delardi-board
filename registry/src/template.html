@@ -357,8 +357,20 @@ main > .notice { max-width: 640px; margin: 24px auto; }
 .draft + .draft { margin-top: 12px; }
 .draft-lines { list-style: none; margin: 0; padding: 0; font-size: 15px; }
 .draft-lines li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; overflow-wrap: anywhere; }
-.draft-m { font-size: 13px; }
+.draft-m { font-size: 15px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; overflow-wrap: anywhere; }
+.draft-m .draft-total { margin-left: auto; }
+.draft-s { color: var(--slate); }
+.draft-who { color: var(--slate); }
 .draft-act { display: flex; flex-wrap: wrap; gap: 8px; }
+.draft-act .btn { min-height: 44px; }
+.drafts-note { margin: 0 0 12px; }
+.drafts-hint { margin: 0 0 12px; color: var(--slate); }
+/* wave 4.2b: a new client held with the sale until it is posted */
+.client-chip.new-client { border: 1px dashed var(--mist); padding: 4px 8px; }
+.new-client-hint { flex: 1 1 100%; margin: 0; font-size: 13px; color: var(--slate); }
+.rv-new-client { margin: 12px 0 0; }
+.on-file-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.on-file-list .btn { min-height: 44px; }
 
 /* ---------------------------------------------------------------- tickets */
 .tk-pad { padding: 12px 24px; margin: 0; }

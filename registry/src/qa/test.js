@@ -870,6 +870,7 @@ async function shot(page, name) {
   });
 
   // ------------------------------------------------------------ add client
+  // Wave 4.2b: the CRM's form fills a new client that is HELD with the sale; nothing reaches the CRM until the post.
   await run("add client", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await addLine(page, "2000000000031");
@@ -879,16 +880,153 @@ async function shot(page, name) {
     check("add client: the CRM add-client form opens", /Add a client/.test(await page.textContent("#addwrap")));
     const owners = await page.$$eval("#add-owner option", (os) => os.map((o) => o.value));
     check("add client: the owner choice lists the CRM reps", owners.includes("Zz Rep A.") && owners.includes("Shared (store)") && !owners.includes("Zz Former 1"), owners.join(","));
+    check("add client: the form says the client is saved only when the sale is posted", norm(await page.textContent("#add-when")) === "Saved in the CRM only when the sale is posted. Nothing is saved before that." &&
+      norm(await page.textContent("#addwrap form button[type=submit]")) === "Use for this sale");
+    const n0 = mock.crm.clients.length;
     await page.fill("#add-name", "Zz Новикова Елена Петровна");
+    await page.fill("#add-phone", "+998 90 321 00 77");
     await page.click("#addwrap form button[type=submit]");
     await page.waitForSelector("#addwrap", { state: "detached" });
-    await page.waitForFunction(() => /PRS-9001/.test(document.querySelector("#screen-sale .client-slot").textContent));
+    await page.waitForSelector("#client-panel", { state: "detached" });
     const slot = norm(await page.textContent("#screen-sale .client-slot"));
-    check("add client: the new PRS- client is on the sale", /PRS-9001/.test(slot) && /Zz Новикова Елена Петровна/.test(slot), slot);
-    check("add client: the panel is closed", !(await page.$("#client-panel")));
-    const add = mock.crm.calls.find((c) => c.action === "client_add");
-    check("add client: sent to crm-api with the CRM token", !!add && mock.crm.sessions.has(add.token) && add.name === "Zz Новикова Елена Петровна");
+    check("add client: the new client is on the sale, marked new, with when it is saved", /Zz Новикова Елена Петровна · new/.test(slot) && /Saved in the CRM when the sale is posted\./.test(slot), slot);
+    check("add client: nothing was sent to the CRM: no client_add, no record", !mock.crm.calls.some((c) => c.action === "client_add") && mock.crm.clients.length === n0);
+    check("add client: the sale holds the form", await page.evaluate(() => S.sale.new_client && S.sale.new_client.name === "Zz Новикова Елена Петровна" && S.sale.new_client.phone === "+998 90 321 00 77" && !S.sale.client_id && !S.sale.walk_in));
+    // Edit opens the form again, filled in
+    await page.click("#edit-new-client");
+    await page.waitForSelector("#addwrap #add-name");
+    check("add client: Edit opens the form with what was typed", (await valOf(page, "#add-name")) === "Zz Новикова Елена Петровна" && (await valOf(page, "#add-phone")) === "+998 90 321 00 77");
+    await page.fill("#add-name", "Zz Новикова Елена");
+    await page.click("#addwrap form button[type=submit]");
+    await page.waitForSelector("#addwrap", { state: "detached" });
+    check("add client: the change is held", /Zz Новикова Елена · new/.test(norm(await page.textContent("#screen-sale .client-slot"))));
+    // Walk-in drops it; walking away leaves nothing behind
+    await page.click("#walk-in");
+    check("add client: Walk-in replaces the new client", await page.evaluate(() => S.sale.walk_in && !S.sale.new_client));
+    check("add client: still nothing in the CRM", !mock.crm.calls.some((c) => c.action === "client_add") && mock.crm.clients.length === n0);
     check("add client: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // A new client is made only by the post: live makes the record (the CRM's checks); training never does
+  const holdNew = async (page, name, phone) => {
+    await openClientPanel(page);
+    await page.click("#new-client");
+    await page.waitForSelector("#addwrap #add-name");
+    await page.fill("#add-name", name);
+    if (phone) await page.fill("#add-phone", phone);
+    await page.click("#addwrap form button[type=submit]");
+    await page.waitForSelector("#addwrap", { state: "detached" });
+  };
+  await run("new client on post", async () => {
+    let { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { mode: "live" });
+    await addLine(page, "2000000000031");
+    await holdNew(page, "Zz Юсупова Камола", "+998 90 444 55 66");
+    await toPay(page, { walkIn: false });
+    await addPay(page, "cash", "31 500 000");
+    check("new client: Review is offered with a new client", await postEnabled(page));
+    check("new client: the payment screen names the new client", /Zz Юсупова Камола · New client/.test(norm(await page.textContent("#screen-pay .ps-block"))));
+    await toReview(page);
+    check("new client: the review names the client, the phone, and says the record is made on Post",
+      norm(await page.textContent("#review-client dd")) === "Zz Юсупова Камола · New client" && norm(await page.textContent("#review-client-phone dd")) === "+998 90 444 55 66" &&
+      norm(await page.textContent("#review-new-client")) === "New client, saved in the CRM when you press Post sale.", norm(await page.textContent("#screen-review")));
+    check("new client: still nothing in the CRM before Post", mock.crm.made.length === 0 && !mock.crm.calls.some((c) => c.action === "client_add"));
+    mock.state.calls.length = 0;
+    await page.click("#post");
+    await page.waitForSelector("#screen-receipt .receipt");
+    const sent = mock.state.calls.find((c) => c.action === "post");
+    check("new client: the post carries the form, not a client or Walk-in", sent && sent.sale.new_client && sent.sale.new_client.name === "Zz Юсупова Камола" &&
+      sent.sale.new_client.phone === "+998 90 444 55 66" && !sent.sale.client_id && !sent.sale.walk_in && !("dobText" in sent.sale.new_client), JSON.stringify(sent && sent.sale));
+    check("new client: the post made one record, PRS-9001, the sale's client", mock.crm.made.length === 1 && mock.crm.made[0].client_id === "PRS-9001" &&
+      mock.state.tickets[mock.state.tickets.length - 1].ticket.client_id === "PRS-9001");
+    check("new client: the page never called the CRM's client_add", !mock.crm.calls.some((c) => c.action === "client_add"));
+    check("new client: the toast names the new record", /New client PRS-9001 saved in the CRM\./.test(await page.textContent("#toast")));
+    check("new client: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // already on file: nothing posted; the seller uses the record on file, then posts
+    ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { mode: "live" }));
+    await addLine(page, "2000000000031");
+    await holdNew(page, "Zz Соколова Мария Андреевна");
+    await toPay(page, { walkIn: false });
+    await addPay(page, "cash", "31 500 000");
+    await post(page);
+    await page.waitForSelector("#on-file");
+    const of = norm(await page.textContent("#on-file"));
+    check("on file: the post is refused and says so plainly, nothing posted", /This client may already be in the CRM\. Nothing was posted\./.test(of) &&
+      !mock.state.tickets.some((x) => x.ticket.source === "delardi" && x.ticket.ticket_no === "D-000003") && mock.crm.made.length === 0, of);
+    check("on file: the record found is offered for this sale", /Use DLD-9001 for this sale/.test(of) && !!(await page.$("#on-file-other")));
+    await page.click("#on-file .on-file-use");
+    await page.waitForSelector("#on-file", { state: "detached" });
+    await page.waitForFunction(() => S.sale.client_id === "DLD-9001" && S.sale.client_name);
+    check("on file: the record on file is now the sale's client, the new one dropped", await page.evaluate(() => !S.sale.new_client && !S.sale.walk_in));
+    mock.state.calls.length = 0;
+    await page.click("#post");
+    await page.waitForSelector("#screen-receipt .receipt");
+    const s2 = mock.state.calls.find((c) => c.action === "post");
+    check("on file: posted with DLD-9001 and no new client", s2 && s2.sale.client_id === "DLD-9001" && !s2.sale.new_client && mock.crm.made.length === 0, JSON.stringify(s2 && s2.sale));
+    await ctx.close();
+
+    // "It is a different person": the CRM's own choice, then Post again makes the record
+    ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { mode: "live" }));
+    await addLine(page, "2000000000031");
+    await holdNew(page, "Zz Соколова Мария Андреевна");
+    await toPay(page, { walkIn: false });
+    await addPay(page, "cash", "31 500 000");
+    await post(page);
+    await page.waitForSelector("#on-file");
+    await page.click("#on-file-other");
+    await page.waitForSelector("#on-file", { state: "detached" });
+    mock.state.calls.length = 0;
+    await page.click("#post");
+    await page.waitForSelector("#screen-receipt .receipt");
+    const s3 = mock.state.calls.find((c) => c.action === "post");
+    check("different person: the post says force, a new record is made", s3 && s3.sale.new_client.force === true && mock.crm.made.length === 1, JSON.stringify(s3 && s3.sale));
+    check("different person: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+
+    // training: no record, the ticket is a Walk-in that keeps the name
+    ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }));
+    await addLine(page, "2000000000031");
+    await holdNew(page, "Zz Training Person");
+    await toPay(page, { walkIn: false });
+    await addPay(page, "cash", "31 500 000");
+    await toReview(page);
+    check("training: the review says the new client is not saved", norm(await page.textContent("#review-new-client")) === "Training: the new client is not saved in the CRM. The test ticket keeps the name only.");
+    await page.click("#post");
+    await page.waitForSelector("#screen-receipt .receipt");
+    const tk = mock.state.tickets[mock.state.tickets.length - 1].ticket;
+    check("training: no CRM record, a Walk-in ticket with the name", mock.crm.made.length === 0 && tk.walk_in && !tk.client_id && tk.client_raw === "Zz Training Person");
+    await page.goto(PAGE_URL + "#/ticket/" + tk.ticket_id);
+    await page.waitForSelector("#screen-ticket .tk-meta");
+    check("training: the ticket shows Walk-in with the name", /Walk-in · Zz Training Person/.test(norm(await page.textContent("#screen-ticket .tk-meta"))));
+    check("training: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // a suspended sale keeps the new client's form
+  await run("suspended sale keeps the new client", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { mode: "live" });
+    await addLine(page, "2000000000031");
+    await page.selectOption("#seller", "Zz Rep A.");
+    await holdNew(page, "Zz Ахмедова Дилноза", "+998 93 111 22 33");
+    await page.click("#suspend");
+    await page.waitForFunction(() => /Suspended \(1\)/.test(document.querySelector("#suspended")?.textContent));
+    const d = mock.state.drafts[0];
+    check("suspend: the form went with the suspended sale, no record made", d.new_client && d.new_client.name === "Zz Ахмедова Дилноза" && d.new_client.phone === "+998 93 111 22 33" && mock.crm.made.length === 0, JSON.stringify(d));
+    await page.click("#suspended");
+    await page.waitForSelector("#drafts .draft");
+    check("suspend: the list says New client and the name", /Client: New client: Zz Ахмедова Дилноза/.test(norm(await page.textContent("#drafts .draft"))));
+    await page.click("#drafts .draft-resume");
+    await page.waitForFunction(() => S.sale.draft_id !== null);
+    check("resume: the new client is back on the sale", /Zz Ахмедова Дилноза · new/.test(norm(await page.textContent("#screen-sale .client-slot"))) &&
+      await page.evaluate(() => S.sale.new_client.phone === "+998 93 111 22 33"));
+    await toPay(page, { seller: null, walkIn: false });
+    await addPay(page, "cash", "31 500 000");
+    await post(page);
+    await page.waitForSelector("#screen-receipt .receipt");
+    check("resume: posting it makes the record and deletes that suspended sale", mock.crm.made.length === 1 && mock.crm.made[0].form.name === "Zz Ахмедова Дилноза" && mock.state.drafts.length === 0);
+    check("suspend new client: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 
@@ -908,95 +1046,95 @@ async function shot(page, name) {
     await ctx.close();
   });
 
-  // ------------------------------------------------------ suspend and block
-  await run("suspend and block", async () => {
+  // ------------------------------------------------------ suspend: up to five (wave 4.2b)
+  await run("suspend: up to five", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     check("suspend: 'Suspended (0)' at first", /Suspended \(0\)/.test(await page.textContent("#suspended")));
+    const suspendOne = async (code, n) => {
+      await addLine(page, code);
+      await page.click("#suspend");
+      await page.waitForFunction((n) => new RegExp("Suspended \\(" + n + "\\)").test(document.querySelector("#suspended")?.textContent), n);
+    };
     await addLine(page, "2000000000031");
     await page.selectOption("#seller", "Zz Rep A.");
     await page.click("#suspend");
     await page.waitForFunction(() => /Suspended \(1\)/.test(document.querySelector("#suspended")?.textContent));
-    check("suspend: 'Suspended (1)'", true);
     check("suspend: the screen is cleared", (await page.$$("#lines .line")).length === 0 && (await valOf(page, "#seller")) === "");
     const sus = mock.state.calls.find((c) => c.action === "suspend");
-    check("suspend: sent the lines and the seller", sus && sus.sale.lines.length === 1 && sus.sale.seller === "Zz Rep A." && !sus.sale.payments,
-      JSON.stringify(sus && sus.sale));
-    // the list
+    check("suspend: sent the lines and the seller", sus && sus.sale.lines.length === 1 && sus.sale.seller === "Zz Rep A." && !sus.sale.payments, JSON.stringify(sus && sus.sale));
+    await suspendOne("ZZ.00.20001", 2);
+    await suspendOne("ZZ.00.20002", 3);
+    // a suspended sale made on another iPad, by someone else, is listed too
+    mock.state.drafts.push({ draft_id: 20, mode: "training", created_by: "Zz Rep B.", created_at: "2026-11-15T09:05:00Z", client_id: "DLD-9002", walk_in: false,
+      seller: "Zz Rep B.", new_client: null, lines: [{ piece_id: mock.state.pieces.find((p) => p.serial === "ZZ.00.40001").piece_id, price_uzs: 245000000, discount_pct: 10, net_uzs: null, seller: null }] });
+    // a post goes through beside four suspended sales (no longer blocked)
+    await addLine(page, "ZZ.00.80001");
+    await toPay(page);
+    await addPay(page, "cash", "99 000 000");
+    await post(page);
+    await page.waitForSelector("#screen-receipt .receipt");
+    check("post: a sale posts beside four suspended ones; they all stay", mock.state.drafts.length === 4);
+    await page.click("#new-sale");
+    await page.waitForSelector("#screen-sale");
+    await suspendOne("ZZ.00.80001", 5);      // the count read again after a suspend includes the other iPad's
+    // the list: who, when, pieces, total, client
     await page.click("#suspended");
     await page.waitForSelector("#drafts .draft");
-    const d = norm(await page.textContent("#drafts"));
-    check("suspended list: the draft with its piece and seller", /ZZ\.00\.30001/.test(d) && /Zz Rep A\./.test(d) && /#8/.test(d), d);
-    await shot(page, "suspended-1024x768");
+    const rows = await page.$$eval("#drafts .draft", (ns) => ns.map((n) => n.innerText.replace(/\s+/g, " ")));
+    check("list: all five, newest first", rows.length === 5, rows.join(" | "));
+    const other = rows.find((r) => /#20/.test(r)) || "";
+    check("list: another iPad's sale shows who suspended it and when", /Suspended by Zz Rep B\., 15 Nov 2026 14:05/.test(other), other);
+    check("list: its client by name (Clients right), its pieces and its total", /Client: Zz Соколов Игорь Петрович · DLD-9002/.test(other) && /1 piece/.test(other) && /Total 220 500 000 so'm/.test(other), other);
+    const first = rows.find((r) => /#8\b/.test(r)) || "";
+    check("list: a Walk-in-less sale says no client yet, its seller", /Client: no client yet/.test(first) && /Seller: Zz Rep A\./.test(first), first);
+    check("list: every row offers Resume and Cancel", (await page.$$("#drafts .draft-resume")).length === 5 && (await page.$$("#drafts .draft-cancel")).length === 5);
+    check("list: buttons at least 44 px", (await smallButtons(page)).length === 0, (await smallButtons(page)).join(", "));
     await page.click("#drafts-panel-close");
-    // a second suspend is refused → the pop-up
-    await addLine(page, "2000000000048");
+    // the sixth is refused: the list opens with the reason, the sale on screen is kept
+    await addLine(page, "2000000000079");
     await page.click("#suspend");
-    await page.waitForSelector("#conflict");
-    check("suspend: a second suspend opens the pop-up", /another sale is suspended/i.test(await page.textContent("#conflict")));
-    check("suspend: the pop-up names the suspended sale", /ZZ\.00\.30001/.test(await page.textContent("#conflict")));
-    await page.click("#conflict-close");
-    check("suspend: the sale on screen is kept", (await page.$$("#lines .line")).length === 1);
-    // post is refused → the pop-up, Resume restores the lines
+    await page.waitForSelector("#drafts-note");
+    check("sixth: refused, the list says why", norm(await page.textContent("#drafts-note")) === "Five sales are already suspended. Resume or cancel one of them first." &&
+      (await page.$$("#drafts .draft")).length === 5 && mock.state.drafts.length === 5);
+    await page.click("#drafts-panel-close");
+    check("sixth: the sale on screen is kept", (await page.$$("#lines .line")).length === 1);
+    // cancel asks first (the kit's confirm)
+    await page.click("#suspended");
+    await page.waitForSelector("#drafts .draft");
+    await page.click("#drafts [data-draft='20'] .draft-cancel");
+    const ci = await cfInfo(page);
+    check("cancel: the kit's confirm, same words, the verb on a danger button, Cancel focused, no list", ci.n === 1 && ci.title === "Cancel suspended sale #20?" &&
+      ci.text.includes("Its pieces are released and nothing of it is kept.") && ci.ok === "Cancel the suspended sale" && ci.danger && ci.cancel === "Cancel" && ci.focus && ci.rows.length === 0, JSON.stringify(ci));
+    await no(page);
+    check("cancel: saying no keeps it", !mock.state.calls.some((c) => c.action === "cancel_draft") && mock.state.drafts.length === 5);
+    await page.click("#drafts [data-draft='20'] .draft-cancel");
+    await yes(page);
+    await page.waitForFunction(() => /Suspended \(4\)/.test(document.querySelector("#suspended")?.textContent));
+    check("cancel: confirmed → only that one goes", mock.state.drafts.length === 4 && !mock.state.drafts.some((d) => d.draft_id === 20));
+    // Resume from the list while another sale is on screen asks first
+    await page.waitForSelector("#drafts .draft");
+    await page.click("#drafts [data-draft='9'] .draft-resume");
+    const ri = await cfInfo(page);
+    check("resume: asks on the kit's confirm, same words, Resume on a primary button, Cancel focused", ri.n === 1 && ri.title === "Resume suspended sale #9?" &&
+      ri.text.includes("The sale on screen will be cleared.") && ri.ok === "Resume" && ri.primary && !ri.danger && ri.focus && ri.rows.length === 0, JSON.stringify(ri));
+    await no(page);
+    check("resume: Cancel keeps the sale on screen", /ZZ\.00\.70001/.test(await lineText(page, 1, ".l-serial")) && await page.evaluate(() => S.sale.draft_id === null));
+    await page.click("#drafts [data-draft='9'] .draft-resume");
+    await yes(page);
+    await page.waitForFunction(() => S.sale.draft_id === 9);
+    check("resume: that sale is back, with its draft_id", /ZZ\.00\.20001/.test(await lineText(page, 1, ".l-serial")));
     await toPay(page);
-    await addPay(page, "cash", "245 000 000");
-    await post(page);
-    await page.waitForSelector("#conflict");
-    check("post blocked: the pop-up offers Resume and Cancel", !!(await page.$("#conflict-resume")) && !!(await page.$("#conflict-cancel")));
-    await shot(page, "conflict-1024x768");
-    await page.click("#conflict-resume");
-    await page.waitForSelector("#screen-sale");
-    await page.waitForFunction(() => document.querySelectorAll("#lines .line").length === 1);
-    check("resume: the suspended lines are back", /ZZ\.00\.30001/.test(await lineText(page, 1, ".l-serial")));
-    check("resume: the seller is back", (await valOf(page, "#seller")) === "Zz Rep A.");
-    check("resume: draft_id is kept", await page.evaluate(() => S.sale.draft_id === 8));
-    // post the resumed sale: the draft goes
-    await toPay(page);
-    await addPay(page, "cash", "31 500 000");
+    await addPay(page, "cash", "18 400 000");
     mock.state.calls.length = 0;
     await post(page);
     await page.waitForSelector("#screen-receipt .receipt");
     const sent = mock.state.calls.find((c) => c.action === "post");
-    check("resume: the post carries draft_id 8", sent && sent.sale.draft_id === 8, JSON.stringify(sent && sent.sale));
+    check("resume: the post carries draft_id 9; only that one goes", sent && sent.sale.draft_id === 9 && mock.state.drafts.length === 3 && !mock.state.drafts.some((d) => d.draft_id === 9), JSON.stringify(sent && sent.sale));
+    // a piece of a suspended sale cannot go on another sale
     await page.click("#new-sale");
-    await page.waitForFunction(() => /Suspended \(0\)/.test(document.querySelector("#suspended")?.textContent));
-    check("resume: after posting, 'Suspended (0)'", true);
-    // cancel asks first
-    await addLine(page, "2000000000048");
-    await page.click("#suspend");
-    await page.waitForFunction(() => /Suspended \(1\)/.test(document.querySelector("#suspended")?.textContent));
-    await page.click("#suspended");
-    await page.waitForSelector("#drafts .draft");
-    await page.click("#drafts .draft-cancel");
-    const ci = await cfInfo(page);
-    check("cancel: the kit's confirm, same words, the verb on a danger button, Cancel focused, no list", ci.n === 1 && /^Cancel suspended sale #\d+\?$/.test(ci.title) &&
-      ci.text.includes("Its pieces are released and nothing of it is kept.") && ci.ok === "Cancel the suspended sale" && ci.danger && ci.cancel === "Cancel" && ci.focus && ci.rows.length === 0, JSON.stringify(ci));
-    await no(page);
-    check("cancel: saying no keeps it", !mock.state.calls.some((c) => c.action === "cancel_draft") && mock.state.drafts.length === 1);
-    await page.click("#drafts .draft-cancel");
-    await yes(page);
-    await page.waitForFunction(() => /Suspended \(0\)/.test(document.querySelector("#suspended")?.textContent));
-    check("cancel: confirmed → cancel_draft, 'Suspended (0)'", mock.state.drafts.length === 0);
-    // Resume from the list while another sale is on screen asks first
-    await page.waitForSelector(".modal-wrap", { state: "detached" }).catch(() => {});
-    if (await page.$("#drafts-panel-close")) await page.click("#drafts-panel-close");
-    await addLine(page, "2000000000031");
-    await page.click("#suspend");
-    await page.waitForFunction(() => /Suspended \(1\)/.test(document.querySelector("#suspended")?.textContent));
-    await addLine(page, "2000000000048");
-    const onScreen = await lineText(page, 1, ".l-serial");
-    await page.click("#suspended");
-    await page.waitForSelector("#drafts .draft");
-    await page.click("#drafts .draft-resume");
-    const ri = await cfInfo(page);
-    check("resume: asks on the kit's confirm, same words, Resume on a primary button, Cancel focused", ri.n === 1 && /^Resume suspended sale #\d+\?$/.test(ri.title) &&
-      ri.text.includes("The sale on screen will be cleared.") && ri.ok === "Resume" && ri.primary && !ri.danger && ri.focus && ri.rows.length === 0, JSON.stringify(ri));
-    await no(page);
-    check("resume: Cancel keeps the sale on screen and the suspended one", (await lineText(page, 1, ".l-serial")) === onScreen && mock.state.drafts.length === 1 &&
-      await page.evaluate(() => S.sale.draft_id === null && S.sale.lines.length === 1));
-    await page.click("#drafts .draft-resume");
-    await yes(page);
-    await page.waitForFunction(() => S.sale.draft_id !== null);
-    check("resume: Resume brings the suspended sale back", /ZZ\.00\.30001/.test(await lineText(page, 1, ".l-serial")));
+    await page.fill("#q", "ZZ.00.30001");
+    await page.waitForSelector("#sugg .sg");
+    check("held: a piece of a suspended sale shows which one, and cannot be added", /in suspended sale #8/.test(await page.textContent("#sugg")) && !(await page.$("#sugg button.sg")));
     check("suspend: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -2477,6 +2615,136 @@ async function shot(page, name) {
           return tds.length === 4 && tds.every((d) => { const b = d.getBoundingClientRect(); return b.width > 0 && b.right <= window.innerWidth + 1 && b.top >= rr.top - 1 && b.bottom <= rr.bottom + 1; }); })));
         check(L + "review: the lines do not overlap one another", await page.$$eval("#review-lines tbody tr", (rs) => rs.every((r, i) => i === 0 || r.getBoundingClientRect().top >= rs[i - 1].getBoundingClientRect().bottom - 1)));
         if ((w === 1280 && lang === "en") || (w === 390 && lang === "ru")) await gshot(page, `review-${w}-${lang}`);
+        check(L + "no script errors", errors.length === 0, errors.join(" | "));
+        await ctx.close();
+      });
+    }
+  }
+
+  // ---------------------------------------------- wave 4.2b: View in CRM keeps the sale; the post right opens a ticket; notes
+  await run("view in CRM keeps the sale", async () => {
+    const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 });
+    // the CRM's page, as a stand-in: its own Back steps back in the history (ui/back.js kitBackGo)
+    await page.route(ROOT + "crm/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<!DOCTYPE html><title>crm</title><p id=crm>CRM</p>" }));
+    await addLine(page, "2000000000031");
+    await addLine(page, "ZZ.00.20001");
+    await page.selectOption("#seller", "Zz Rep B.");
+    await openSokolova(page);
+    const a = await page.$("#client-card a.cc-crm");
+    check("view in CRM: opens in the same tab (no target), at the CRM's card", (await a.getAttribute("target")) === null && /^\.\.\/crm\/#DLD-9001$/.test(await a.getAttribute("href")));
+    await page.click("#client-card .cc-crm");
+    await page.waitForURL(ROOT + "crm/#DLD-9001");
+    const kept = await page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_kept_sale") || "null"));
+    const mark = await page.evaluate(() => JSON.parse(sessionStorage.getItem("delardi_back") || "null"));
+    check("view in CRM: the sale was set aside in this tab", kept && kept.sale.lines.length === 2 && kept.sale.seller === "Zz Rep B.", JSON.stringify(kept));
+    check("view in CRM: the way back was marked for the CRM page (from the till)", mark && mark.from === "registry" && /crm\/#DLD-9001$/.test(mark.to), JSON.stringify(mark));
+    await page.goBack();
+    await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.ref && document.querySelectorAll("#lines .line").length === 2);
+    check("view in CRM: back in the till, the sale is as it was", await page.evaluate(() => S.sale.lines.map((l) => l.serial).join() === "ZZ.00.30001,ZZ.00.20001" && S.sale.seller === "Zz Rep B."));
+    check("view in CRM: what was set aside is used once", await page.evaluate(() => sessionStorage.getItem("sales_kept_sale") === null));
+    // with a client chosen and a new client held, both come back too
+    await holdNew(page, "Zz Round Trip");
+    await openSokolova(page);
+    await page.click("#client-card .cc-crm");
+    await page.waitForURL(ROOT + "crm/#DLD-9001");
+    await page.goBack();
+    await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.ref && document.querySelectorAll("#lines .line").length === 2);
+    check("view in CRM: a held new client comes back with the sale", await page.evaluate(() => S.sale.new_client && S.sale.new_client.name === "Zz Round Trip"));
+    check("view in CRM: only the page, the APIs and the CRM page are asked", foreign.length === 0, foreign.join(" "));
+    check("view in CRM: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("post right alone opens a ticket", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "poster", hash: "#/ticket/30000000-0000-4000-8000-000000000004" });
+    await page.waitForSelector("#screen-ticket .tk-meta");
+    const txt = norm(await page.textContent("#screen-ticket"));
+    check("poster: the ticket the CRM's Ticket button points to opens (D-000002)", /D-000002/.test(txt) && !/cannot look up sales/.test(txt), txt);
+    check("poster: no Tickets tab; the way out is the sale", !(await page.$('.kit-tabs a[href="#/tickets"]')) && norm(await page.textContent("#screen-ticket .aside")) === "← New sale");
+    check("poster: the note shows with the Clients right", /Note Zz gift for her sister, wrapped/i.test(norm(await page.innerText("#screen-ticket .tk-meta"))));
+    // the client panel's purchase opens it as well
+    await page.goto(PAGE_URL + "#/sale");
+    await page.waitForSelector("#screen-sale");
+    await addLine(page, "2000000000031");
+    await openSokolova(page);
+    check("poster: the purchase with a ticket is a link", (await page.$$("#client-card .purchase.link")).length === 1);
+    check("poster: no + New client without the CRM edit right", !(await page.$("#new-client")));
+    check("poster: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+    // neither view nor post: still refused
+    const t2 = await setup(browser, { width: 1024, height: 768 }, { login: false });
+    const [st] = mock.handle({ action: "ticket", token: mock.signIn("none").token, ticket_id: "30000000-0000-4000-8000-000000000004" });
+    check("nobody: the ticket stays closed without view and post", st === 403);
+    await t2.ctx.close();
+  });
+
+  await run("ticket notes for the Clients right only", async () => {
+    let { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { hash: "#/ticket/30000000-0000-4000-8000-000000000004" });
+    await page.waitForSelector("#screen-ticket .tk-meta");
+    check("notes: with the Clients right the note shows", /Note Zz gift for her sister, wrapped/i.test(norm(await page.innerText("#screen-ticket .tk-meta"))), norm(await page.innerText("#screen-ticket .tk-meta")));
+    await ctx.close();
+    ({ ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "nocrm", hash: "#/ticket/30000000-0000-4000-8000-000000000004" }));
+    const answers = [];
+    page.on("response", async (r) => { if (r.url() === API) { try { answers.push(await r.text()); } catch (e) { /* ignore */ } } });
+    await page.reload();
+    await page.waitForSelector("#screen-ticket .tk-meta");
+    check("notes: without the Clients right no note on the page", !/Zz gift|\bnote\b/i.test(norm(await page.innerText("#screen-ticket"))));
+    check("notes: and none in the service's answer", answers.some((x) => /"ticket_no":"D-000002"/.test(x)) && !answers.some((x) => /Zz gift/.test(x)), answers.length);
+    check("notes: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // The new screens at every width, EN and RU; the slice's screenshots (W42B_SHOTS: the resume list and the review with a new client)
+  const W42B_SHOTS = process.env.W42B_SHOTS || "";
+  const bshot = async (page, name) => {
+    if (!W42B_SHOTS) return;
+    fs.mkdirSync(W42B_SHOTS, { recursive: true });
+    await page.evaluate(() => document.querySelector("#toast").classList.remove("show"));   // the toast is not part of the screen
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(W42B_SHOTS, name + ".png") });
+  };
+  for (const w of [360, 390, 768, 1024, 1280]) {
+    for (const lang of ["en", "ru"]) {
+      await run(`4.2b screens ${w} ${lang}`, async () => {
+        const L = `${w} ${lang}: `;
+        const { ctx, page, errors } = await setup(browser, { width: w, height: w < 600 ? 844 : 800 }, { mode: "live" });
+        if (lang === "ru") await chooseLang(page, "ru");
+        // two suspended sales, one by another person with a client on file, one with a new client
+        await addLine(page, "2000000000031");
+        await page.selectOption("#seller", "Zz Rep A.");
+        await holdNew(page, "Zz Ахмедова Дилноза", "+998 93 111 22 33");
+        await page.click("#suspend");
+        await page.waitForFunction(() => S.drafts && S.drafts.length === 1);
+        mock.state.drafts.push({ draft_id: 20, mode: "live", created_by: "Zz Rep B.", created_at: "2026-11-15T09:05:00Z", client_id: "DLD-9002", walk_in: false,
+          seller: "Zz Rep B.", new_client: null, lines: [{ piece_id: mock.state.pieces.find((p) => p.serial === "ZZ.00.40001").piece_id, price_uzs: 245000000, discount_pct: 10, net_uzs: null, seller: null },
+            { piece_id: mock.state.pieces.find((p) => p.serial === "ZZ.00.80001").piece_id, price_uzs: 99000000, discount_pct: 0, net_uzs: null, seller: null }] });
+        await page.click("#suspended");
+        await page.waitForFunction(() => document.querySelectorAll("#drafts .draft").length === 2);
+        const list = norm(await page.innerText("#drafts"));
+        check(L + "list: in the screen's language", lang === "ru" ? /Отложил\(а\) Zz Rep B\./.test(list) && /Новый клиент: Zz Ахмедова Дилноза/.test(list) && /2 изделия/.test(list)
+          : /Suspended by Zz Rep B\./.test(list) && /New client: Zz Ахмедова Дилноза/.test(list) && /2 pieces/.test(list), list);
+        check(L + "list: no sideways scroll", await noHScroll(page));
+        check(L + "list: buttons at least 44 px", (await smallButtons(page)).length === 0, (await smallButtons(page)).join(", "));
+        check(L + "list: no stray null or undefined", !/\bnull\b|\bundefined\b|NaN/.test(list), list);
+        if ((w === 1280 && lang === "en") || (w === 390 && lang === "ru")) await bshot(page, `resume-list-${w}-${lang}`);
+        // resume the one with the new client, and review it
+        await page.click(`#drafts .draft:not([data-draft="20"]) .draft-resume`);
+        await page.waitForFunction(() => S.sale.draft_id !== null && S.sale.new_client);
+        await page.click("#to-pay"); await page.waitForSelector("#screen-pay");
+        await page.evaluate(() => { S.sale.payments = [{ method: "card", card_type: "humo", amount: saleTotal() }]; renderAll(); });
+        await toReview(page);
+        const rv = norm(await page.innerText("#screen-review"));
+        check(L + "review: the new client and when it is saved, in the screen's language", lang === "ru"
+          ? /Zz Ахмедова Дилноза · Новый клиент/.test(rv) && /сохранится в клиентской базе, когда вы нажмёте «Провести продажу»/.test(rv)
+          : /Zz Ахмедова Дилноза · New client/.test(rv) && /New client, saved in the CRM when you press Post sale\./.test(rv), rv);
+        check(L + "review: no sideways scroll", await noHScroll(page));
+        check(L + "review: buttons at least 44 px", (await smallButtons(page)).length === 0, (await smallButtons(page)).join(", "));
+        if ((w === 1280 && lang === "en") || (w === 390 && lang === "ru")) {
+          const vp = page.viewportSize(), hh = await page.evaluate(() => document.documentElement.scrollHeight);
+          if (hh > vp.height) await page.setViewportSize({ width: vp.width, height: hh });
+          await bshot(page, `review-new-client-${w}-${lang}`);
+          await page.setViewportSize(vp);
+        }
         check(L + "no script errors", errors.length === 0, errors.join(" | "));
         await ctx.close();
       });

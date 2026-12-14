@@ -547,8 +547,19 @@ main > .notice { max-width: 640px; margin: 24px auto; }
 .draft + .draft { margin-top: 12px; }
 .draft-lines { list-style: none; margin: 0; padding: 0; font-size: 15px; }
 .draft-lines li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; overflow-wrap: anywhere; }
-.draft-m { font-size: 13px; }
+.draft-m { font-size: 15px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; overflow-wrap: anywhere; }
+.draft-m .draft-total { margin-left: auto; }
+.draft-s { color: var(--slate); }
+.draft-who { color: var(--slate); }
 .draft-act { display: flex; flex-wrap: wrap; gap: 8px; }
+.draft-act .btn { min-height: 44px; }
+.drafts-note { margin: 0 0 12px; }
+.drafts-hint { margin: 0 0 12px; color: var(--slate); }
+.client-chip.new-client { border: 1px dashed var(--mist); padding: 4px 8px; }
+.new-client-hint { flex: 1 1 100%; margin: 0; font-size: 13px; color: var(--slate); }
+.rv-new-client { margin: 12px 0 0; }
+.on-file-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.on-file-list .btn { min-height: 44px; }
 
 .tk-pad { padding: 12px 24px; margin: 0; }
 .tk-filters { display: grid; grid-template-columns: 165px 165px repeat(3, minmax(0, 1fr)); gap: 12px; padding: 16px 24px 8px; align-items: end; }
@@ -807,7 +818,7 @@ function setLang(l) {
 }
 
 function newSale() {
-  return { draft_id: null, client_id: null, client_name: null, walk_in: false, seller: "", lines: [], payments: [], fiscal_ref: "", colibri_no: "", discount_reason: "" };
+  return { draft_id: null, client_id: null, client_name: null, walk_in: false, new_client: null, seller: "", lines: [], payments: [], fiscal_ref: "", colibri_no: "", discount_reason: "" };
 }
 const S = {
   token: null, name: null, expires_at: null, rights: { view: false, post: false, void: false, manage: false, crm: false },
@@ -1044,7 +1055,7 @@ function renderHeader() {
 
 const KEPT_KEY = "sales_kept_sale";
 function keepSale() {
-  if (!S.sale.lines.length && !S.sale.payments.length) return;
+  if (!S.sale.lines.length && !S.sale.payments.length && !S.sale.client_id && !S.sale.new_client) return;
   sstore(KEPT_KEY, JSON.stringify({ mode: S.mode, sale: S.sale, lastPct: S.lastPct }));
 }
 function takeKeptSale() {
@@ -1099,7 +1110,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { if (!S.locked) sstore(ACTIVE_KEY, lastActive); return; }
   idleCheck();
 });
-window.addEventListener("pageshow", (e) => { if (e.persisted) idleCheck(); });
+window.addEventListener("pageshow", (e) => { if (e.persisted) { sstore(KEPT_KEY, null); idleCheck(); } });
 
 async function loadReference() {
   const r = await api("reference");
@@ -2570,12 +2581,14 @@ Object.assign(RU, {
   "Keep it": "Оставить",
   "Suspended sale #{n} cancelled.": "Отложенная продажа №{n} отменена.",
   "Suspended sale #{n} resumed.": "Отложенная продажа №{n} продолжена.",
-  "Another sale is suspended": "Уже есть отложенная продажа",
-  "The till keeps one suspended sale at a time, and nothing else can be suspended or posted until it is resumed or cancelled.":
-    "Касса держит только одну отложенную продажу: пока её не продолжат или не отменят, ничего другого нельзя ни отложить, ни провести.",
-  "Resume it (the sale on screen is cleared), or cancel it and carry on with this one.":
-    "Продолжите её (продажа на экране будет очищена) или отмените её и продолжайте эту.",
-  "Resume it": "Продолжить её",
+  "Five sales are already suspended. Resume or cancel one of them first.":
+    "Уже отложено пять продаж. Сначала продолжите или отмените одну из них.",
+  "Up to five sales can be suspended. Every iPad sees them all.": "Можно отложить до пяти продаж. Их видно на каждом iPad.",
+  "Suspended by {who}, {when}": "Отложил(а) {who}, {when}",
+  "Client: {c}": "Клиент: {c}",
+  "New client: {n}": "Новый клиент: {n}",
+  "Total {x} so'm": "Итого {x} сум",
+  "Show the pieces": "Показать изделия",
   "Resumed suspended sale #{n}. Post it, or suspend it again.": "Продолжена отложенная продажа №{n}. Проведите её или снова отложите.",
 });
 
@@ -2963,15 +2976,13 @@ function refreshSuspended() {
 }
 function suspendTools() {
   return [
-    el("button", { type: "button", class: "btn", id: "suspended", onclick: openDrafts }, tr("Suspended ({n})", { n: (S.drafts || []).length })),
+    el("button", { type: "button", class: "btn", id: "suspended", onclick: () => openDrafts() }, tr("Suspended ({n})", { n: (S.drafts || []).length })),
     el("button", { type: "button", class: "btn", id: "suspend", disabled: S.sale.lines.length ? null : true,
       title: tr("Sets this sale aside; its pieces are held for it until it is resumed or cancelled."), onclick: suspendSale }, tr("Suspend")),
   ];
 }
-let suspending = false;
-async function suspendSale() {
-  const s = S.sale;
-  if (suspending || !s.lines.length) return;
+const LIMIT_RE = /^Five sales are already suspended|another sale is suspended/;
+function suspendBody(s) {
   const sale = {
     seller: s.seller || null, fiscal_ref: blank(s.fiscal_ref) ? null : s.fiscal_ref.trim(), draft_id: s.draft_id || null,
     discount_reason: blank(s.discount_reason) ? null : s.discount_reason.trim(),
@@ -2979,6 +2990,20 @@ async function suspendSale() {
       net_uzs: l.price_uzs > 0 && l.net_uzs ? l.net_uzs : null, seller: l.seller || null })),
   };
   if (s.walk_in) sale.walk_in = true; else if (s.client_id) sale.client_id = s.client_id;
+  else if (s.new_client) sale.new_client = newClientBody(s.new_client);
+  return sale;
+}
+function newClientBody(nc) {
+  const o = { name: nc.name, phone: nc.phone || null, gender: nc.gender || null, dob: nc.dob || null, owner: nc.owner || null,
+    how_met: nc.how_met || null, note: nc.note || null };
+  if (nc.force) o.force = true;
+  return o;
+}
+let suspending = false;
+async function suspendSale() {
+  const s = S.sale;
+  if (suspending || !s.lines.length) return;
+  const sale = suspendBody(s);
   suspending = true;
   try {
     const r = await api("suspend", { sale, expect_mode: S.mode });
@@ -2987,31 +3012,43 @@ async function suspendSale() {
     await loadDrafts();
     go("#/sale");
   } catch (e) {
-    if (/another sale is suspended/.test(e.raw || "")) openSuspendConflict();
+    if (LIMIT_RE.test(e.raw || "")) openDrafts(tr("Five sales are already suspended. Resume or cancel one of them first."));
     else if (e.status !== 401) toast(e.message);
   } finally { suspending = false; }
 }
+function draftClient(d) {
+  if (d.walk_in) return walkInText();
+  if (d.client_id) return d.client_name ? d.client_name + " · " + d.client_id : d.client_id;
+  if (d.new_client && d.new_client.name) return tr("New client: {n}", { n: d.new_client.name });
+  if (d.has_new_client) return tr("New client");
+  return tr("no client yet");
+}
+const draftTotal = (d) => d.lines.reduce((t, l) => t + (lineNet(l) || 0), 0);
 function draftSummary(d) {
-  const total = d.lines.reduce((t, l) => t + (lineNet(l) || 0), 0);
-  const when = new Date(d.created_at);
-  const stamp = isNaN(when) ? "" : fmtDate(d.created_at) + " " + fmtTime(d.created_at);
+  const stamp = isNaN(new Date(d.created_at)) ? "" : fmtDate(d.created_at) + " " + fmtTime(d.created_at);
   return [
     el("div", { class: "draft-t" }, el("b", { text: tr("Suspended sale #{n}", { n: d.draft_id }) }),
-      el("span", { class: "small", text: " · " + tr("{who}, {when}", { who: who(d.created_by), when: stamp }) })),
+      el("span", { class: "small draft-who", text: " · " + tr("Suspended by {who}, {when}", { who: who(d.created_by), when: stamp }) })),
+    el("div", { class: "draft-m" },
+      el("span", { class: "draft-client", text: tr("Client: {c}", { c: draftClient(d) }) }),
+      el("span", { class: "draft-n", text: pl(d.lines.length, "piece") }),
+      el("b", { class: "draft-total money", text: tr("Total {x} so'm", { x: fmtUZS(draftTotal(d)) }) })),
     el("ul", { class: "draft-lines" }, d.lines.map((l) => el("li", {},
       el("span", {}, [l.brand, l.model_name].filter(Boolean).join(" · ") + " · " + l.serial),
       el("span", { class: "money", text: l.price_uzs ? fmtUZS(lineNet(l)) : tr("no price") })))),
-    el("div", { class: "draft-m small" }, [
-      d.walk_in ? walkInText() : d.client_id || tr("no client yet"),
-      d.seller || tr("no seller yet"),
-      tr("Total") + " " + fmtUZS(total),
-    ].join(" · ")),
+    el("div", { class: "draft-s small", text: d.seller ? tr("Seller: {s}", { s: d.seller }) : tr("no seller yet") }),
   ];
 }
 function draftToSale(d) {
   const s = newSale();
-  Object.assign(s, { draft_id: d.draft_id, client_id: d.client_id || null, walk_in: !!d.walk_in, seller: d.seller || "",
-    discount_reason: d.discount_reason || "" });
+  Object.assign(s, { draft_id: d.draft_id, client_id: d.client_id || null, client_name: d.client_name || null, walk_in: !!d.walk_in,
+    seller: d.seller || "", discount_reason: d.discount_reason || "" });
+  if (!s.client_id && !s.walk_in && d.new_client && d.new_client.name) {
+    const nc = d.new_client;
+    s.new_client = { name: nc.name, phone: nc.phone || null, gender: nc.gender || null, dob: nc.dob || null,
+      dobText: nc.dob ? nc.dob.split("-").reverse().join(".") : "", owner: nc.owner || null, how_met: nc.how_met || null,
+      note: nc.note || null, force: nc.force === true ? true : undefined };
+  }
   s.lines = d.lines.map((l) => ({
     piece_id: l.piece_id, serial: l.serial, barcode: null, brand: l.brand, article: null, collection: null, model_name: l.model_name,
     colour: null, size: null, metal_keys: [], stone_keys: [], list_price: l.price_uzs, price_uzs: l.price_uzs,
@@ -3026,11 +3063,12 @@ async function resumeDraft(d, ask) {
     const yes = await kitConfirm({ title: tr("Resume suspended sale #{n}?", { n: d.draft_id }), body: tr("The sale on screen will be cleared."), ok: tr("Resume"), lang: LANG });
     if (!yes) return;
   }
-  ["drafts-panel", "conflict"].forEach((id) => { const h = document.getElementById(id); if (h) h.remove(); });
+  const h = document.getElementById("drafts-panel");
+  if (h) h.remove();
   S.sale = draftToSale(d); S.lastPct = null;
   toast(tr("Suspended sale #{n} resumed.", { n: d.draft_id }));
   go("#/sale");
-  if (S.sale.client_id && S.crm) {
+  if (S.sale.client_id && !S.sale.client_name && S.crm) {
     const id = S.sale.client_id;
     try { const c = await call("client", { id }); if (S.sale.client_id === id) { S.sale.client_name = cardName(c); renderAll(); } } catch (e) { }
   }
@@ -3047,32 +3085,22 @@ async function cancelDraft(d) {
   await loadDrafts();
   return true;
 }
-async function openDrafts() {
-  const render = () => {
+async function openDrafts(note) {
+  const render = (loading) => {
     const list = S.drafts || [];
     modal("drafts-panel", tr("Suspended sales"), el("div", { id: "drafts" },
-      list.length ? list.map((d) => el("div", { class: "draft" }, draftSummary(d),
-        el("div", { class: "draft-act" },
-          el("button", { type: "button", class: "btn primary draft-resume", onclick: () => resumeDraft(d, true) }, tr("Resume")),
-          el("button", { type: "button", class: "btn draft-cancel", onclick: async () => { if (await cancelDraft(d)) render(); } }, tr("Cancel it")))))
-        : el("p", { class: "small", text: tr("No sale is suspended.") })));
+      note ? el("p", { class: "notice drafts-note", id: "drafts-note", role: "alert", text: note }) : null,
+      el("p", { class: "small drafts-hint", text: tr("Up to five sales can be suspended. Every iPad sees them all.") }),
+      loading && !list.length ? el("p", { class: "small", text: tr("Loading…") })
+        : list.length ? list.map((d) => el("div", { class: "draft", "data-draft": d.draft_id }, draftSummary(d),
+          el("div", { class: "draft-act" },
+            el("button", { type: "button", class: "btn primary draft-resume", onclick: () => resumeDraft(d, true) }, tr("Resume")),
+            el("button", { type: "button", class: "btn draft-cancel", onclick: async () => { if (await cancelDraft(d)) render(false); } }, tr("Cancel it")))))
+          : el("p", { class: "small", text: tr("No sale is suspended.") })), null, "drafts");
   };
-  render();
+  render(true);
   await loadDrafts();
-  if ($("#drafts-panel")) render();
-}
-async function openSuspendConflict() {
-  await loadDrafts();
-  const d = (S.drafts || [])[0];
-  if (!d) { toast(tr("Another sale is suspended")); return; }
-  const m = modal("conflict", tr("Another sale is suspended"), [
-    el("p", { text: tr("The till keeps one suspended sale at a time, and nothing else can be suspended or posted until it is resumed or cancelled.") }),
-    el("div", { class: "draft" }, draftSummary(d)),
-    el("p", { class: "small", text: tr("Resume it (the sale on screen is cleared), or cancel it and carry on with this one.") }),
-  ], [
-    el("button", { type: "button", class: "btn primary", id: "conflict-resume", onclick: () => resumeDraft(d, false) }, tr("Resume it")),
-    el("button", { type: "button", class: "btn", id: "conflict-cancel", onclick: async () => { if (await cancelDraft(d)) m.close(); } }, tr("Cancel it")),
-  ]);
+  if ($("#drafts-panel")) render(false);
 }
 
 Object.assign(RU, {
@@ -3133,6 +3161,23 @@ Object.assign(RU, {
   "Payments": "Оплаты",
   "Change the payment": "Изменить оплату",
   "Test sale: nothing real changes.": "Тестовая продажа: ничего реального не меняется.",
+  "New client": "Новый клиент",
+  "New client, saved in the CRM when you press Post sale.": "Новый клиент: сохранится в клиентской базе, когда вы нажмёте «Провести продажу».",
+  "Training: the new client is not saved in the CRM. The test ticket keeps the name only.":
+    "Обучение: новый клиент не сохраняется в клиентской базе. Тестовый чек хранит только имя.",
+  "Phone": "Телефон",
+  "Already on file": "Уже есть в базе",
+  "This client may already be in the CRM. Nothing was posted.": "Похоже, этот клиент уже есть в базе. Продажа не проведена.",
+  "Use {id} for this sale": "Указать {id} в продаже",
+  "It is a different person": "Это другой человек",
+  "Then press Post sale again.": "Затем снова нажмите «Провести продажу».",
+  "New client {id} saved in the CRM.": "Новый клиент {id} сохранён в клиентской базе.",
+  "Your account cannot add clients. Choose a client on file, or Walk-in.":
+    "Ваша учётная запись не может добавлять клиентов. Выберите клиента из базы или «Без карты клиента».",
+  "Write the client's name.": "Напишите имя клиента.",
+  "That is not a phone number.": "Это не номер телефона.",
+  "That date of birth is outside the plausible range.": "Такая дата рождения невозможна.",
+  "Choose a current sales rep or the shared list.": "Выберите действующего продавца или общий список.",
 });
 const METHOD_LABEL = { cash: "Cash", card: "Card", transfer: "Transfer" };
 const CARD_LABEL = { uzcard: "Uzcard", humo: "Humo", visa: "Visa" };
@@ -3148,7 +3193,7 @@ function payBlocker() {
   if (!s.lines.length) return tr("Add at least one piece.");
   if (!saleReady()) return saleBlocker() || tr("Every piece needs a price.");
   if (!s.seller) return tr("Choose the seller.");
-  if (!s.walk_in && !s.client_id) return tr("Choose a client or Walk-in.");
+  if (!s.walk_in && !s.client_id && !s.new_client) return tr("Choose a client or Walk-in.");
   if (colibriMain() && blank(s.colibri_no)) return tr("Type the Colibri receipt number.");
   if (!s.payments.length) return tr("Add a payment.");
   if (s.payments.some((p) => !(p.amount > 0))) return tr("Every payment needs an amount.");
@@ -3219,7 +3264,9 @@ async function postSale() {
     lines: s.lines.map((l) => ({ piece_id: l.piece_id, price_uzs: l.price_uzs, discount_pct: l.discount_pct || 0, net_uzs: l.net_uzs || null, seller: l.seller || null })),
     payments: s.payments.map((p) => ({ method: p.method, card_type: p.card_type || null, amount: p.amount })),
   };
-  if (s.walk_in) sale.walk_in = true; else sale.client_id = s.client_id;
+  if (s.walk_in) sale.walk_in = true;
+  else if (s.client_id) sale.client_id = s.client_id;
+  else if (s.new_client) sale.new_client = newClientBody(s.new_client);
   posting = true;
   const b = $("#post");
   if (b) { b.disabled = true; b.textContent = tr("Posting…"); }
@@ -3231,13 +3278,37 @@ async function postSale() {
     S.lastPct = null;
     if (sale.draft_id) loadDrafts();
     go("#/receipt/" + encodeURIComponent(r.ticket_id));
+    if (r.new_client_id) toast(tr("New client {id} saved in the CRM.", { id: r.new_client_id }));
   } catch (e) {
     posting = false;
     if (b) b.textContent = tr("Post sale");
-    if (/another sale is suspended/.test(e.raw || "")) openSuspendConflict();
+    const refs = /^Already on file: /.test(e.raw || "") ? (e.raw.match(/\b(?:DLD|PRS)-\d{3,}\b/g) || []) : [];
+    if (refs.length && S.sale.new_client) openOnFile(refs);
     else if (e.status !== 401) toast(e.message);
     refreshReview();
   }
+}
+function openOnFile(refs) {
+  const nc = S.sale.new_client;
+  const m = modal("on-file", tr("Already on file"), [
+    el("p", { text: tr("This client may already be in the CRM. Nothing was posted.") }),
+    el("p", { class: "small", text: nc.name + (nc.phone ? " · " + nc.phone : "") }),
+    el("div", { class: "on-file-list" }, [...new Set(refs)].map((id) => el("button", { type: "button", class: "btn primary on-file-use", "data-id": id,
+      onclick: async () => {
+        m.close();
+        const s = S.sale;
+        s.client_id = id; s.client_name = null; s.new_client = null; s.walk_in = false;
+        renderAll();
+        if (S.crm) {
+          try { const c = await call("client", { id }); if (S.sale.client_id === id) { S.sale.client_name = cardName(c); renderAll(); } } catch (x) { }
+        }
+      } }, tr("Use {id} for this sale", { id })))),
+    el("p", { class: "small", text: tr("Then press Post sale again.") }),
+  ], [
+    el("button", { type: "button", class: "btn", id: "on-file-other", onclick: () => { if (S.sale.new_client) S.sale.new_client.force = true; m.close(); renderAll(); } },
+      tr("It is a different person")),
+    el("button", { type: "button", class: "btn subtle", onclick: () => m.close() }, tr("Cancel")),
+  ]);
 }
 function renderPay(main) {
   const s = S.sale;
@@ -3259,7 +3330,7 @@ function renderPay(main) {
     payMenuOpen ? el("div", { class: "card-menu", role: "group", "aria-label": tr("Card type") },
       ["uzcard", "humo", "visa"].map((c) => el("button", { type: "button", class: "btn", "data-card": c,
         onclick: () => addPayment("card", c) }, CARD_LABEL[c]))) : null);
-  const clientText = s.walk_in ? walkInText() : s.client_id ? (s.client_name || s.client_id) : "—";
+  const clientText = s.walk_in ? walkInText() : s.client_id ? (s.client_name || s.client_id) : s.new_client ? s.new_client.name + " · " + tr("New client") : "—";
   main.append(el("section", { class: "sheet", id: "screen-pay" },
     el("div", { class: "pay-layout" },
       el("div", { class: "pay-main" },
@@ -3317,7 +3388,8 @@ function renderReview(main) {
       text: Number(l.discount_pct) ? pctText(l.discount_pct) + "%" : "—" }),
     el("td", { class: "r rv-net", "data-label": tr("Net") }, money(lineNet(l)))));
   const kv = (k, v, id) => el("div", { class: "kv", id: id || null }, el("dt", { text: tr(k) }), el("dd", { text: v }));
-  const clientText = s.walk_in ? walkInText() : s.client_id ? (s.client_name ? s.client_name + " · " + s.client_id : s.client_id) : "—";
+  const clientText = saleClientText(s);
+  const nc = s.new_client;
   const pays = s.payments.map((p) => el("li", { class: "ps-row" },
     el("span", { text: tr(METHOD_LABEL[p.method]) + (p.card_type ? " · " + CARD_LABEL[p.card_type] : "") }), el("b", { text: fmtUZS(p.amount) })));
   main.append(el("section", { class: "sheet", id: "screen-review" },
@@ -3331,8 +3403,12 @@ function renderReview(main) {
         el("dl", { class: "tk-meta rv-meta" },
           kv("Seller", s.seller || "—", "review-seller"),
           kv("Client", clientText, "review-client"),
+          nc && !blank(nc.phone) ? kv("Phone", nc.phone, "review-client-phone") : null,
           blank(s.colibri_no) ? null : kv("Colibri receipt no.", s.colibri_no.trim()),
-          blank(s.fiscal_ref) ? null : kv("Era receipt no.", s.fiscal_ref.trim()))),
+          blank(s.fiscal_ref) ? null : kv("Era receipt no.", s.fiscal_ref.trim())),
+        nc ? el("p", { class: "notice rv-new-client", id: "review-new-client", role: "note",
+          text: S.mode === "training" ? tr("Training: the new client is not saved in the CRM. The test ticket keeps the name only.")
+            : tr("New client, saved in the CRM when you press Post sale.") }) : null),
       el("aside", { class: "pay-side rv-side", "aria-label": tr("Summary") },
         el("span", { class: "lbl", text: tr("Total") }),
         el("div", { class: "keynum", id: "review-total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") })),
@@ -3469,6 +3545,7 @@ function crmDrop() { S.crm = null; crmStore(null); }
 
 async function call(action, payload = {}) {
   if (!S.crm) throw new Error(tr("No CRM access — Walk-in only"));
+  if (action === "client_add") throw new Error(tr("Saved in the CRM only when the sale is posted. Nothing is saved before that."));
   const body = Object.assign({ action }, payload, { token: S.crm.token });
   let res;
   try {
@@ -3524,7 +3601,7 @@ function askThen(go) { go(); }
 async function openCard(id) {
   if (!id) return;
   const s = S.sale;
-  s.client_id = id; s.client_name = null; s.walk_in = false;
+  s.client_id = id; s.client_name = null; s.walk_in = false; s.new_client = null;
   if (typeof closeClientPanel === "function") closeClientPanel();
   renderAll();
   try {
@@ -3769,32 +3846,55 @@ Object.assign(RU, {
   "+ New client": "+ Новый клиент",
   "Client on this sale: {n}": "Клиент продажи: {n}",
   "The ticket for this purchase is not in the till.": "Чека этой покупки в кассе нет.",
+  "New client": "Новый клиент",
+  "new": "новый",
+  "Saved in the CRM when the sale is posted.": "Сохранится в клиентской базе, когда продажа будет проведена.",
+  "Saved in the CRM only when the sale is posted. Nothing is saved before that.":
+    "Клиент сохранится в клиентской базе только при проведении продажи. До этого ничего не сохраняется.",
+  "Use for this sale": "Указать в продаже",
+  "Edit": "Изменить",
+  "Edit the new client": "Изменить нового клиента",
+  "New client on this sale: {n}. Saved in the CRM when the sale is posted.":
+    "Новый клиент в продаже: {n}. Сохранится в клиентской базе при проведении продажи.",
+  "Opens the client's card in the CRM, in this tab. The sale stays here; use Back to return.":
+    "Открывает карточку клиента в базе в этой вкладке. Продажа сохранится; вернитесь кнопкой «Назад».",
 });
 PL.purchase = { en: ["purchase", "purchases"], ru: ["покупка", "покупки", "покупок"] };
 const walkInText = () => (LANG === "ru" ? "Без карты клиента" : "Walk-in");
 const CLIENT_DATE_KINDS = { anniversary: "Wedding anniversary", partner_birthday: "Partner's birthday", child_birthday: "Child's birthday", other: "Other" };
 
+function saleClientText(s) {
+  if (s.walk_in) return walkInText();
+  if (s.client_id) return s.client_name ? s.client_name + " · " + s.client_id : s.client_id;
+  if (s.new_client) return s.new_client.name + " · " + tr("New client");
+  return "—";
+}
 function renderClientSlot(container) {
   const s = S.sale;
   const walk = el("button", { class: "btn", type: "button", id: "walk-in", "aria-pressed": s.walk_in ? "true" : "false",
     onclick: () => setWalkIn(!s.walk_in) }, walkInText());
+  const nc = s.new_client;
   container.append(el("div", { class: "client-slot" },
     el("span", { class: "lbl", text: tr("Client") + ":" }),
     s.client_id ? el("span", { class: "client-chip", id: "client-chip" },
       el("b", { text: s.client_name || s.client_id }), s.client_name ? el("span", { class: "cid", text: " · " + s.client_id }) : null) : null,
+    nc ? el("span", { class: "client-chip new-client", id: "client-chip", title: tr("Saved in the CRM when the sale is posted.") },
+      el("b", { text: nc.name }), el("span", { class: "cid", text: " · " + tr("new") })) : null,
+    nc && canAdd() ? el("button", { class: "btn", type: "button", id: "edit-new-client", "aria-label": tr("Edit the new client"), onclick: editNewClient }, tr("Edit")) : null,
     walk,
-    S.crm ? el("button", { class: "btn", type: "button", id: "find-client", onclick: openClientPanel }, tr(s.client_id ? "Change" : "Find client"))
-      : el("span", { class: "no-crm", text: tr("No CRM access — Walk-in only") })));
+    S.crm ? el("button", { class: "btn", type: "button", id: "find-client", onclick: openClientPanel }, tr(s.client_id || nc ? "Change" : "Find client"))
+      : el("span", { class: "no-crm", text: tr("No CRM access — Walk-in only") }),
+    nc ? el("span", { class: "hint new-client-hint", id: "new-client-hint", text: tr("Saved in the CRM when the sale is posted.") }) : null));
 }
 function setWalkIn(on) {
   const s = S.sale;
   s.walk_in = on;
-  if (on) { s.client_id = null; s.client_name = null; }
+  if (on) { s.client_id = null; s.client_name = null; s.new_client = null; }
   renderAll();
 }
 function useClient(id, name) {
   const s = S.sale;
-  s.client_id = id; s.client_name = name || null; s.walk_in = false;
+  s.client_id = id; s.client_name = name || null; s.walk_in = false; s.new_client = null;
   closeClientPanel();
   renderAll();
   toast(tr("Client on this sale: {n}", { n: name || id }));
@@ -3861,7 +3961,7 @@ function clientCard(card) {
   const id = c.client_id, name = cardName(card) || tr("Unnamed record");
   const tx = card.transactions || [];
   const last = c.last_purchase_at || (tx[0] && tx[0].sold_at) || null;
-  const canOpen = !!S.rights.view;
+  const canOpen = !!(S.rights.view || S.rights.post);
   const purchase = (t) => {
     const kids = [
       el("span", { class: "pu-date", text: fmtDate(t.sold_at) }),
@@ -3878,8 +3978,7 @@ function clientCard(card) {
   return el("div", { class: "client-card", id: "client-card" },
     el("div", { class: "cc-head" },
       el("h3", { class: "cc-name" }, name, el("span", { class: "cid", text: " · " + id })),
-      el("a", { class: "cc-crm", href: "../crm/#" + encodeURIComponent(id), target: "_blank", rel: "noopener",
-        title: tr("Opens the client's card in the Client Instrument"), text: tr("View in CRM ↗") })),
+      crmLink(id)),
     el("div", { class: "cc-owner" }, el("span", { class: "k", text: tr("Owner") + ": " }), el("b", { text: blank(c.client_owner) ? "—" : who(c.client_owner) })),
     el("div", { class: "cc-facts" },
       el("span", {}, pl(roll.lines || 0, "purchase")),
@@ -3898,6 +3997,54 @@ function clientCard(card) {
         return el("li", {}, el("span", { text: what }), el("span", { class: "money", text: when }));
       }))) : null);
 }
+function crmLink(id) {
+  const href = (typeof kitToolHref === "function" && kitToolHref("crm", "#" + encodeURIComponent(id))) || "../crm/#" + encodeURIComponent(id);
+  return kitBackLink(el("a", { class: "cc-crm", href, title: tr("Opens the client's card in the CRM, in this tab. The sale stays here; use Back to return."),
+    text: tr("View in CRM ↗") }), { from: TOOL_ID, thing: "sale", lang: () => LANG,
+    before: () => { keepSale(); closeClientPanel(); return true; } });
+}
+
+function holdNewClient(force) {
+  const e = S.add;
+  if (!e || S.addBusy) return;
+  if (blank(e.name) || e.name.trim().length < 3) { S.addErr = tr("Write the client's name."); renderAddClient(); return; }
+  if (!blank(e.dobText) && !e.dob) { S.addErr = tr("Enter the date as dd.mm.yyyy, for example 14.03.1988."); renderAddClient(); return; }
+  if (!blank(e.phone) && String(e.phone).replace(/\D/g, "").length < 7) {
+    S.addErr = tr("Enter the phone number, for example +998 90 123 45 67."); renderAddClient(); return;
+  }
+  const nc = { name: e.name.trim(), phone: blank(e.phone) ? null : e.phone.trim(), gender: e.gender || null, dob: e.dob || null,
+    dobText: e.dobText || "", owner: e.owner || null, how_met: e.how || null, note: blank(e.note) ? null : e.note.trim() };
+  if (force === true || (S.sale.new_client && S.sale.new_client.force && S.sale.new_client.name === nc.name)) nc.force = true;
+  const s = S.sale;
+  s.new_client = nc; s.client_id = null; s.client_name = null; s.walk_in = false;
+  closeAddClient(false, () => { closeClientPanel(); renderAll(); });
+  toast(tr("New client on this sale: {n}. Saved in the CRM when the sale is posted.", { n: nc.name }));
+}
+function editNewClient() {
+  const nc = S.sale.new_client;
+  if (!nc || !canAdd()) return;
+  openAddClient();
+  if (!S.add) return;
+  Object.assign(S.add, { name: nc.name || "", phone: nc.phone || "", gender: nc.gender || "", dobText: nc.dobText || "", dob: nc.dob || "",
+    owner: nc.owner || S.add.owner, how: nc.how_met || "", note: nc.note || "" });
+  renderAddClient();
+}
+addSubmit = holdNewClient;
+const crmRenderAddClient = renderAddClient;
+renderAddClient = function () {
+  crmRenderAddClient();
+  const box = $("#addwrap");
+  if (!box) return;
+  const go = box.querySelector("form button[type=submit]");
+  if (go && !S.addBusy) go.textContent = tr("Use for this sale");
+  for (const p of box.querySelectorAll("p.hint")) {
+    if (p.textContent === tr("A new record is a prospect until a first purchase is recorded. You can fill in the rest on the client card.")) {
+      p.textContent = tr("Saved in the CRM only when the sale is posted. Nothing is saved before that.");
+      p.id = "add-when";
+    }
+  }
+};
+
 function renderClientPanel() {
   const cp = S.cp;
   if (!cp || S.locked) return;
@@ -3991,6 +4138,8 @@ Object.assign(RU, {
   "Colibri {n}": "Colibri {n}",
   "Till {n}": "Касса {n}",
   "Void reason": "Причина аннулирования",
+  "Note": "Заметка",
+  "← New sale": "← Новая продажа",
   "Voided by": "Аннулировал(а)",
   "Refund": "Возврат",
   "Payments": "Оплата",
@@ -4128,8 +4277,9 @@ function renderTkList() {
 }
 
 function ticketBack() {
-  if (!kitBackHere()) return el("a", { class: "btn", href: "#/tickets", text: tr("← Tickets") });
-  return el("button", { type: "button", class: "btn", id: "tk-back", onclick: () => { kitBackGo(LANG).then((went) => { if (!went && !kitBackHere()) go("#/tickets"); }); } },
+  const home = S.rights.view ? "#/tickets" : "#/sale";
+  if (!kitBackHere()) return el("a", { class: "btn", href: home, text: tr(S.rights.view ? "← Tickets" : "← New sale") });
+  return el("button", { type: "button", class: "btn", id: "tk-back", onclick: () => { kitBackGo(LANG).then((went) => { if (!went && !kitBackHere()) go(home); }); } },
     "← " + kitBackLabel(LANG));
 }
 function ticketClient(t, text) {
@@ -4140,7 +4290,7 @@ function ticketClient(t, text) {
     { from: TOOL_ID, thing: "ticket", lang: () => LANG, before: beforeLeave });
 }
 async function renderTicket(main, id) {
-  if (!S.rights.view) { main.append(el("div", { class: "notice", text: tr("Your account cannot look up sales.") })); return; }
+  if (!S.rights.view && !S.rights.post) { main.append(el("div", { class: "notice", text: tr("Your account cannot look up sales.") })); return; }
   const wrap = el("section", { class: "sheet", id: "screen-ticket" }, el("p", { class: "loading", text: tr("Loading…") }));
   main.append(wrap);
   S.rcLang = null;
@@ -4165,7 +4315,8 @@ function drawTicket(wrap, doc, ui) {
   const total = docTotal(lines);
   const redraw = () => { wrap.innerHTML = ""; drawTicket(wrap, doc, ui); };
   const kv = (k, v) => blank(v) ? null : el("div", { class: "kv" }, el("dt", { text: tr(k) }), el("dd", {}, v));
-  const client = doc.client_name ? doc.client_name + (t.client_id ? " · " + t.client_id : "") : t.walk_in ? walkInText() : (t.client_id || t.client_raw || null);
+  const client = doc.client_name ? doc.client_name + (t.client_id ? " · " + t.client_id : "")
+    : t.walk_in ? walkInText() + (t.source === "training" && !blank(t.client_raw) ? " · " + t.client_raw : "") : (t.client_id || t.client_raw || null);
   const lineRow = (l) => {
     const refund = l.kind === "refund";
     const sign = (n) => (n === null || n === undefined || n === "") ? null : (refund ? -Math.abs(Number(n)) : Number(n));
@@ -4224,6 +4375,7 @@ function drawTicket(wrap, doc, ui) {
       kv("Colibri receipt no.", t.colibri_no),
       kv("Era receipt no.", t.fiscal_ref),
       kv("Discount reason", t.discount_reason),
+      S.rights.crm ? kv("Note", t.note) : null,
       t.colibri_check ? kv("Colibri export", t.colibri_check === "matched" ? tr("Same pieces and total as in Colibri")
         : tr("Differs from Colibri") + (t.colibri_note ? ": " + t.colibri_note : "")) : null,
       voided ? kv("Void reason", t.void_reason) : null,

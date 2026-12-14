@@ -64,6 +64,24 @@ Object.assign(RU, {
   "Payments": "Оплаты",
   "Change the payment": "Изменить оплату",
   "Test sale: nothing real changes.": "Тестовая продажа: ничего реального не меняется.",
+  // wave 4.2b: the new client, saved by the post
+  "New client": "Новый клиент",
+  "New client, saved in the CRM when you press Post sale.": "Новый клиент: сохранится в клиентской базе, когда вы нажмёте «Провести продажу».",
+  "Training: the new client is not saved in the CRM. The test ticket keeps the name only.":
+    "Обучение: новый клиент не сохраняется в клиентской базе. Тестовый чек хранит только имя.",
+  "Phone": "Телефон",
+  "Already on file": "Уже есть в базе",
+  "This client may already be in the CRM. Nothing was posted.": "Похоже, этот клиент уже есть в базе. Продажа не проведена.",
+  "Use {id} for this sale": "Указать {id} в продаже",
+  "It is a different person": "Это другой человек",
+  "Then press Post sale again.": "Затем снова нажмите «Провести продажу».",
+  "New client {id} saved in the CRM.": "Новый клиент {id} сохранён в клиентской базе.",
+  "Your account cannot add clients. Choose a client on file, or Walk-in.":
+    "Ваша учётная запись не может добавлять клиентов. Выберите клиента из базы или «Без карты клиента».",
+  "Write the client's name.": "Напишите имя клиента.",
+  "That is not a phone number.": "Это не номер телефона.",
+  "That date of birth is outside the plausible range.": "Такая дата рождения невозможна.",
+  "Choose a current sales rep or the shared list.": "Выберите действующего продавца или общий список.",
 });
 const METHOD_LABEL = { cash: "Cash", card: "Card", transfer: "Transfer" };
 const CARD_LABEL = { uzcard: "Uzcard", humo: "Humo", visa: "Visa" };
@@ -81,7 +99,7 @@ function payBlocker() {
   if (!s.lines.length) return tr("Add at least one piece.");
   if (!saleReady()) return saleBlocker() || tr("Every piece needs a price.");
   if (!s.seller) return tr("Choose the seller.");
-  if (!s.walk_in && !s.client_id) return tr("Choose a client or Walk-in.");
+  if (!s.walk_in && !s.client_id && !s.new_client) return tr("Choose a client or Walk-in.");
   if (colibriMain() && blank(s.colibri_no)) return tr("Type the Colibri receipt number.");
   if (!s.payments.length) return tr("Add a payment.");
   if (s.payments.some((p) => !(p.amount > 0))) return tr("Every payment needs an amount.");
@@ -154,7 +172,9 @@ async function postSale() {
     lines: s.lines.map((l) => ({ piece_id: l.piece_id, price_uzs: l.price_uzs, discount_pct: l.discount_pct || 0, net_uzs: l.net_uzs || null, seller: l.seller || null })),
     payments: s.payments.map((p) => ({ method: p.method, card_type: p.card_type || null, amount: p.amount })),
   };
-  if (s.walk_in) sale.walk_in = true; else sale.client_id = s.client_id;
+  if (s.walk_in) sale.walk_in = true;
+  else if (s.client_id) sale.client_id = s.client_id;
+  else if (s.new_client) sale.new_client = newClientBody(s.new_client);   // wave 4.2b: made in the CRM by the post
   posting = true;
   const b = $("#post");
   if (b) { b.disabled = true; b.textContent = tr("Posting…"); }
@@ -166,14 +186,41 @@ async function postSale() {
     S.lastPct = null;
     if (sale.draft_id) loadDrafts();    // a resumed suspended sale is gone once posted
     go("#/receipt/" + encodeURIComponent(r.ticket_id));
+    if (r.new_client_id) toast(tr("New client {id} saved in the CRM.", { id: r.new_client_id }));
   } catch (e) {
     posting = false;
     if (b) b.textContent = tr("Post sale");
-    // one suspended sale blocks every post until it is resumed or cancelled
-    if (/another sale is suspended/.test(e.raw || "")) openSuspendConflict();
+    // wave 4.2b: the new client is already on file: nothing was posted; the seller picks the record, or says it is
+    // someone else (then presses Post sale again)
+    const refs = /^Already on file: /.test(e.raw || "") ? (e.raw.match(/\b(?:DLD|PRS)-\d{3,}\b/g) || []) : [];
+    if (refs.length && S.sale.new_client) openOnFile(refs);
     else if (e.status !== 401) toast(e.message);     // a 401 is handled in api(): the page locks and goes to the home page, so no message here
     refreshReview();
   }
+}
+// "Already on file", when the sale is posted with a new client: the records found, each to use for this sale, or "a
+// different person" (the CRM's own choice, kept with the sale).
+function openOnFile(refs) {
+  const nc = S.sale.new_client;
+  const m = modal("on-file", tr("Already on file"), [
+    el("p", { text: tr("This client may already be in the CRM. Nothing was posted.") }),
+    el("p", { class: "small", text: nc.name + (nc.phone ? " · " + nc.phone : "") }),
+    el("div", { class: "on-file-list" }, [...new Set(refs)].map((id) => el("button", { type: "button", class: "btn primary on-file-use", "data-id": id,
+      onclick: async () => {
+        m.close();
+        const s = S.sale;
+        s.client_id = id; s.client_name = null; s.new_client = null; s.walk_in = false;
+        renderAll();
+        if (S.crm) {
+          try { const c = await call("client", { id }); if (S.sale.client_id === id) { S.sale.client_name = cardName(c); renderAll(); } } catch (x) { /* the reference will do */ }
+        }
+      } }, tr("Use {id} for this sale", { id })))),
+    el("p", { class: "small", text: tr("Then press Post sale again.") }),
+  ], [
+    el("button", { type: "button", class: "btn", id: "on-file-other", onclick: () => { if (S.sale.new_client) S.sale.new_client.force = true; m.close(); renderAll(); } },
+      tr("It is a different person")),
+    el("button", { type: "button", class: "btn subtle", onclick: () => m.close() }, tr("Cancel")),
+  ]);
 }
 function renderPay(main) {
   const s = S.sale;
@@ -195,7 +242,7 @@ function renderPay(main) {
     payMenuOpen ? el("div", { class: "card-menu", role: "group", "aria-label": tr("Card type") },
       ["uzcard", "humo", "visa"].map((c) => el("button", { type: "button", class: "btn", "data-card": c,
         onclick: () => addPayment("card", c) }, CARD_LABEL[c]))) : null);
-  const clientText = s.walk_in ? walkInText() : s.client_id ? (s.client_name || s.client_id) : "—";
+  const clientText = s.walk_in ? walkInText() : s.client_id ? (s.client_name || s.client_id) : s.new_client ? s.new_client.name + " · " + tr("New client") : "—";
   main.append(el("section", { class: "sheet", id: "screen-pay" },
     el("div", { class: "pay-layout" },
       el("div", { class: "pay-main" },
@@ -257,7 +304,8 @@ function renderReview(main) {
       text: Number(l.discount_pct) ? pctText(l.discount_pct) + "%" : "—" }),
     el("td", { class: "r rv-net", "data-label": tr("Net") }, money(lineNet(l)))));
   const kv = (k, v, id) => el("div", { class: "kv", id: id || null }, el("dt", { text: tr(k) }), el("dd", { text: v }));
-  const clientText = s.walk_in ? walkInText() : s.client_id ? (s.client_name ? s.client_name + " · " + s.client_id : s.client_id) : "—";
+  const clientText = saleClientText(s);
+  const nc = s.new_client;
   const pays = s.payments.map((p) => el("li", { class: "ps-row" },
     el("span", { text: tr(METHOD_LABEL[p.method]) + (p.card_type ? " · " + CARD_LABEL[p.card_type] : "") }), el("b", { text: fmtUZS(p.amount) })));
   main.append(el("section", { class: "sheet", id: "screen-review" },
@@ -271,8 +319,13 @@ function renderReview(main) {
         el("dl", { class: "tk-meta rv-meta" },
           kv("Seller", s.seller || "—", "review-seller"),
           kv("Client", clientText, "review-client"),
+          // wave 4.2b: what will be saved in the CRM, and when (never in training)
+          nc && !blank(nc.phone) ? kv("Phone", nc.phone, "review-client-phone") : null,
           blank(s.colibri_no) ? null : kv("Colibri receipt no.", s.colibri_no.trim()),
-          blank(s.fiscal_ref) ? null : kv("Era receipt no.", s.fiscal_ref.trim()))),
+          blank(s.fiscal_ref) ? null : kv("Era receipt no.", s.fiscal_ref.trim())),
+        nc ? el("p", { class: "notice rv-new-client", id: "review-new-client", role: "note",
+          text: S.mode === "training" ? tr("Training: the new client is not saved in the CRM. The test ticket keeps the name only.")
+            : tr("New client, saved in the CRM when you press Post sale.") }) : null),
       el("aside", { class: "pay-side rv-side", "aria-label": tr("Summary") },
         el("span", { class: "lbl", text: tr("Total") }),
         el("div", { class: "keynum", id: "review-total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") })),

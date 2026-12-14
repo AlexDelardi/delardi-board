@@ -75,6 +75,8 @@ function crmDrop() { S.crm = null; crmStore(null); }
 // Walk-in only, and says so once.
 async function call(action, payload = {}) {
   if (!S.crm) throw new Error(tr("No CRM access — Walk-in only"));
+  // wave 4.2b: a new client is made only by posting the sale (pos_post_sale); the till never adds one through the CRM
+  if (action === "client_add") throw new Error(tr("Saved in the CRM only when the sale is posted. Nothing is saved before that."));
   const body = Object.assign({ action }, payload, { token: S.crm.token });
   let res;
   try {
@@ -134,12 +136,13 @@ function popOverlay(name, then) { if (then) then(); return false; }
 // till's unsaved typing is its own (the total sheet), so here the form closes as it always has.
 function askThen(go) { go(); }
 // "Open the card": on the till that means the client goes on the sale.
-// Called after the form adds a client, or when the seller picks the record
-// the form found already on file. The form is already closed by then.
+// Called when the seller picks the record the form found already on file (the
+// form no longer adds one here: client.js holds it with the sale, wave 4.2b).
+// The form is already closed by then.
 async function openCard(id) {
   if (!id) return;
   const s = S.sale;
-  s.client_id = id; s.client_name = null; s.walk_in = false;
+  s.client_id = id; s.client_name = null; s.walk_in = false; s.new_client = null;
   if (typeof closeClientPanel === "function") closeClientPanel();
   renderAll();
   try {
