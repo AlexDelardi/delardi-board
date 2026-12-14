@@ -305,18 +305,21 @@ begin
                   and note like '%D-000001%'), 'R4: ticket_conflict names D-000001';
 end $$;
 
--- "another sale is suspended": a live draft on another piece blocks a post that is not that draft
+-- wave 4.2b (up to five suspended sales): a live draft on another piece no longer blocks a post that is not that draft;
+-- the draft stays as it was
 do $$
-declare p uuid; v_d bigint;
+declare p uuid; v_d bigint; r jsonb;
 begin
   insert into ops_pieces(store_id, brand, serial, state) values (1, 'S3T Brand', 'ZZ.00.30010', 'in_stock') returning piece_id into p;
   insert into ops_pieces(store_id, brand, serial, state, price_uzs) values (1, 'S3T Brand', 'ZZ.00.30011', 'in_stock', 1000);   -- priced (wave 4.2a)
   insert into pos_drafts(mode, walk_in, created_by) values ('live', true, 'pos t3') returning draft_id into v_d;
   insert into pos_draft_lines(draft_id, line_no, piece_id, price_uzs, mode) values (v_d, 1, p, 1000, 'live');
-  perform pg_temp.t3_refused(jsonb_build_object('walk_in', true, 'seller', 'S3T Rep',
+  r := pos_post_sale(jsonb_build_object('walk_in', true, 'seller', 'S3T Rep',
            'lines', jsonb_build_array(jsonb_build_object('piece_id', (select piece_id from ops_pieces where serial = 'ZZ.00.30011'),
                                                          'price_uzs', 1000, 'discount_pct', 0)),
-           'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 1000))), 'another sale is suspended');
+           'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 1000))), 'pos t3');
+  assert r->>'ticket_no' like 'D-%', 'posted beside a suspended sale';
+  assert exists (select 1 from pos_draft_lines where draft_id = v_d and piece_id = p), 'the other suspended sale is untouched';
 end $$;
 
 select 'pos_t3 ok' as result;
