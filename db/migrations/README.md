@@ -1,7 +1,8 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. Right now there is none: the last two
+and the ones gone live since the baseline was last refreshed. Right now there is one, waiting for its go-live:
+`20261227_ops_w5_02b1_finish_reading.sql` ("Sales: the new reading finished" below). The two before it
 ("Incoming shipments" and "Sales side by side" below) went live on 18 Dec 2026 and are in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
@@ -79,6 +80,42 @@ switched in a later slice (5.2b), once the comparison on production is clean or 
 decision. The three views read with the caller's rights and, like the two functions, are open to `service_role`
 only. Test: `db/tests/ops_t1_sales_side_by_side.sql`. Undo:
 `db/rollback/ops_w5_02a_sales_side_by_side_rollback.sql` (drops the five objects).
+Step 1 of 5.2b (the last section) changes what `crm_lines_next` reads and the kinds the comparison names; the
+test follows the views as they are now, and the undo of that step leads back to what is described here.
 
 Went live 18 Dec 2026: the database, the drift check and its record (`db/checks/drift.production` equals
 `db/checks/drift.expected`), then the merge. No service was deployed and no page changed.
+
+## Sales: the new reading finished (slice 5.2b, step 1)
+
+`20261227_ops_w5_02b1_finish_reading.sql`, not live yet. Nothing switches: every screen still reads the CRM's copy
+(`crm_lines`) and the till still writes it. What changes under them:
+
+- **One number for a purchase.** `ops_ticket_lines.purchase_no` is the number the CRM knows a purchase by, on the
+  ticket line itself: unique, never empty. A line that has a line in the copy took that line's id; every other
+  line, and every new line, takes the next number of the copy's own sequence (`crm_transactions_id_seq`), so a
+  number is never used twice between the two. The copy's number is no longer its own: the till (`pos_post_sale`)
+  writes the copy's line under the number of its ticket line, and the Colibri link step (`ops_link_crm_tickets`)
+  gives a line it links the number of its line in the copy. A voided sale's numbers are not used again.
+- **The seller Colibri recorded per line** on its tickets 500 and 580, which it split between two sellers: the
+  line whose seller in the copy is not the ticket's gets it as the line's own seller (`extra.seller`). The
+  Colibri loader (`ops_load_tickets`) keeps a line's own seller when it loads the ticket again.
+- `ops_sale_lines` gains `purchase_no` as its last column; `ops_tickets` gains an index on the client.
+- `crm_lines_next` reads more from the tickets and the Catalogue and less from the copy (same 28 columns): the
+  `id` is the ticket line's purchase number; the `category` is the Catalogue's type of the design
+  (`cat_models.retail_category`), else the copy's, else the design's broad category; the colour, the two names and
+  the picture are worked out when read (`cat_match_article`, `cat_txn_display`), so they follow the Catalogue. A
+  line of history takes its design from what its article names today. Still from the copy until it is frozen:
+  the item's and the article's wording, the stored brand, the import batch.
+- `ops_sales_compare_detail()` compares what the screens will show: the kinds `line.category`, `line.colour`,
+  `line.name_ru`, `line.name_en` and `line.picture` set the copy's stored value against the Catalogue's. The
+  kind `category_broad` stays (expected: the copy holds the till's broad word where the new reading shows the
+  type); `colour_kept_only` of 5.2a is gone. `line.only_in_tickets` is a counted ticket line
+  with a client whose number no line of the copy has, and names that number.
+
+Tests: `db/tests/ops_t1_sales_side_by_side.sql` (the views and the comparison as they are now) and
+`db/tests/ops_t2_finish_reading.sql` (the number, the till, the link step, the loader, the seller on tickets 500
+and 580, the rollback file and the migration run again). Undo:
+`db/rollback/ops_w5_02b1_finish_reading_rollback.sql` (back to 5.2a: the three views, the four functions, the
+seller off the lines of Colibri's tickets 500 and 580, the index and the column dropped; the numbers taken from
+the sequence stay used).
