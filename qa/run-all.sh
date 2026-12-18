@@ -73,6 +73,9 @@ sql_all() {
 run "sql ($(ls db/tests/*.sql | wc -l | tr -d ' ') files)" sql_all
 # the kit's built-in tool list must equal what the (just rebuilt) local database returns
 run "qa/registry-parity.sh" qa/registry-parity.sh
+# the same database must still give the saved fingerprint line: a migration that changes the schema and forgets to
+# refresh db/checks/drift.expected fails here (the line names the columns that differ)
+OKLINE='^drift: equal to ' run "qa/drift.sh --expect db/checks/drift.expected" qa/drift.sh --expect db/checks/drift.expected
 
 # The tools are found from their build scripts (<tool>/src/build.py), so a new tool is never forgotten.
 for b in */src/build.py; do

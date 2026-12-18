@@ -256,7 +256,8 @@ each tool's `src/README.md`. The forwarding pages in `sales/`, `stock/` and `per
 ## Running the checks
 
 One command runs everything: `qa/run-all.sh`, from any folder. It restarts the local test database, runs every SQL test
-file (the prefixes are found from the file names), each tool's build and page suite, every script in `qa/`, the home and
+file (the prefixes are found from the file names), the drift check (`qa/drift.sh --expect db/checks/drift.expected`: the
+database built from the repository must still give the saved fingerprint line), each tool's build and page suite, every script in `qa/`, the home and
 Access API tests, the build-match and public-repository checks (set `PRIVATE_WORDS` to a file of words to refuse as well),
 and the Python unit tests. It prints one line per suite and a summary, and exits non-zero if any suite fails, crashes, or
 leaves the working tree changed. "Known" counts findings written down in a script and waiting for a decision (see

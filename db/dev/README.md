@@ -50,7 +50,11 @@ failed or if no file matches (`no tests match db/tests/<pattern>*.sql`).
 
 Before loading `schema.sql`, `start` creates the schema `extensions` with the
 extension `pg_trgm` in it, as on Supabase, so the catalogue's search index
-(`cat_models_search`) is built here too. The cluster is UTF-8, like production.
+(`cat_models_search`) is built here too. The cluster is UTF-8 with the locale
+`C.UTF-8`, so letters outside English behave as in production: `lower()` and
+`upper()` change Cyrillic, and `ilike` matches it whatever the case. Sorting
+of texts is byte by byte here; production sorts by its own language rules, so
+a test must not depend on the order of texts.
 
 Loading `schema.sql` reports two harmless errors, and `start` whitelists
 exactly these: `transaction_timeout`, `schema "public" already exists`. Any
@@ -62,15 +66,34 @@ check fails it prints `schema_load.err` too.
 ## Is the repository still equal to production?
 
 `db/checks/drift.sql` is one read-only query that returns one row: for each
-kind of thing in schema `public` (tables and their columns, constraints,
-indexes, triggers, views, sequences, policies, the text, settings and rights
-of functions, the rights on tables and sequences) a count and a short
-fingerprint. Run on production (paste it into the Supabase SQL Editor) and
-on this database, the two rows must be equal. `qa/drift.sh` runs it here and
-prints the row as one line; `qa/drift.sh --expect db/checks/drift.expected`
-compares it with the saved line and names the columns that differ. When a
-column differs, run `db/checks/drift_detail.sql` on both sides (one row per
-object) and compare the two outputs to find the object.
+kind of thing in schema `public` a count and a short fingerprint. The kinds:
+tables and views (columns, owner, storage options), constraints, indexes,
+triggers, the views' queries, sequences, policies, the text, settings and
+rights of functions, the rights on tables and sequences, the rights on the
+schema itself, the default rights a new object gets when the role `postgres`
+creates it, and the hand-made types (domains, composite types, enums). Run on
+production (paste it into the Supabase SQL Editor) and on this database, the
+two rows must be equal. `qa/drift.sh` runs it here and prints the row as one
+line; `qa/drift.sh --expect db/checks/drift.expected` compares it with the
+saved line and names the columns that differ. `qa/run-all.sh` runs that
+comparison after the SQL tests, so a schema change that forgets to refresh
+the saved line fails.
+
+When a column differs, two more files find the cause. Both return one row
+with one cell, because the SQL Editor shows only the first 100 rows of an
+answer:
+
+- `db/checks/drift_detail.sql`: every object as a line
+  `kind|name|fingerprint`. Run it on both sides, save the two texts and
+  compare them: a line on one side only, or with another fingerprint, is the
+  object that differs.
+- `db/checks/drift_body.sql` (optional): the full text behind the
+  fingerprints of the four small kinds `views`, `defaults`, `schema_rights`
+  and `types`. It shows, for one, whether a view differs or is only printed
+  differently by PostgreSQL 16 and 17.
+
+The three files share one text for what they look at (between the two
+"shared part" marker lines); `qa/drift.sh` refuses to run if they differ.
 
 After a migration that changes the schema, the saved line changes: print the
 new one with `qa/drift.sh`, save it in `db/checks/drift.expected`, and

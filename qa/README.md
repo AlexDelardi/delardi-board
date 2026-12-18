@@ -33,6 +33,17 @@ Browser execution has not been verified in this environment. Local-file browser 
 
 Supabase source edits are **not deployed** by any of this; deployment needs a separate review and a smoke check on the proper target.
 
+## The database checks
+
+`qa/run-all.sh` runs these three first, in this order, on the local test database (`db/dev/README.md`):
+
+- the SQL tests in `db/tests/` (`db/dev/run_sql_tests.sh <prefix>` for every prefix);
+- `qa/registry-parity.sh`: the kit's built-in tool list equals what the database returns;
+- `qa/drift.sh --expect db/checks/drift.expected`: the database built from the repository still gives the saved
+  fingerprint line of `db/checks/drift.sql`. A migration that changes the schema changes the line, so it fails until
+  the new line is saved in `db/checks/drift.expected` (print it with `qa/drift.sh`). The script also fails if
+  `drift.sql`, `drift_detail.sql` and `drift_body.sql` no longer share one text for what they look at.
+
 ## Keeping the repository public-safe
 
 - `python3 qa/public-check.py` fails (exit 1, file:line and kind only) on a public IPv4 address, a secret-looking string, or an e-mail address that is not an example one. Set `PRIVATE_WORDS` to a file of words (kept outside the repository) to also fail on those words; migrations already applied to production are exempt from the word check.

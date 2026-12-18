@@ -37,8 +37,11 @@ start_cluster() {
   mkdir -p "$PGDIR"
   chown "$PGUSER_OS" "$PGDIR"
   chmod 700 "$PGDIR"
-  # UTF-8 like production, so a length or a fingerprint of a text with Cyrillic in it is the same here as there
-  as_pgdev "$PGBIN/initdb" -D "$PGDIR" -U postgres -A trust -E UTF8 >/dev/null
+  # UTF-8 like production, so a length or a fingerprint of a text with Cyrillic in it is the same here as there.
+  # The locale C.UTF-8 makes letters outside English behave as letters, as in production: lower() and upper() change
+  # Cyrillic, and "ilike" matches it whatever the case. (With the plain locale C only a-z would change case.) Sorting
+  # stays byte by byte; production sorts by its own language rules, so a test must not depend on the order of texts.
+  as_pgdev "$PGBIN/initdb" -D "$PGDIR" -U postgres -A trust -E UTF8 --locale=C.UTF-8 >/dev/null
   as_pgdev "$PGBIN/pg_ctl" -D "$PGDIR" -o "-p $PGPORT -k $PGDIR" \
     -l "$PGDIR/server.log" -w start >/dev/null
 

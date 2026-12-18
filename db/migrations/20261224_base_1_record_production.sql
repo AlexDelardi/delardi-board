@@ -2,7 +2,7 @@
 -- THIS FILE CHANGES NOTHING IN PRODUCTION. Production already has exactly these three functions, with exactly this
 -- text and these rights. The file exists so that the repository equals production: a database built from the
 -- repository (db/dev/local_db.sh) then gives the same answer to db/checks/drift.sql as production does.
--- Needs 20261207_ord_5_upload_speed.sql (the stk_import_row it re-creates) and the login log (usage_logins) and the
+-- Needs 20261118_stk_7_import_fixes.sql (the stk_import_row it re-creates) and the login log (usage_logins) and the
 -- "can view ..." columns of board_users that perf_usage reads; all are in production.
 -- Like every migration here, this file has no "begin" and "commit" of its own. If it is ever run in the Supabase SQL
 -- Editor (a new project, for one), run it in one go as:  begin;  <this whole file>  commit;  then
@@ -13,7 +13,7 @@ set local lock_timeout = '5s';
 --   * perf_usage(p_days): a report of who opened which tool, written for a Performance tab that was never
 --     published. It was created in production directly and was never in a migration (20261124_usage_1_logins.sql
 --     and 20261125_acc_1_access.sql say so). No tool calls it. Below is production's text, character for character.
---   * stk_import_row(p_piece, r, p_file, p_apply): production's text is the repository's (20261207_ord_5_upload_speed.sql)
+--   * stk_import_row(p_piece, r, p_file, p_apply): production's text is the repository's (20261118_stk_7_import_fixes.sql)
 --     without six comment lines. Nothing it does differs. Below is production's text; the six comments are kept
 --     here, above the function, so the explanation is not lost.
 --   * perf_bridge(...): production's text lacks one end-of-line note; see the end of this file.

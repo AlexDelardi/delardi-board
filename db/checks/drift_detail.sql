@@ -1,13 +1,16 @@
--- The long form of drift.sql: one row per object in schema public (kind, name, fingerprint) instead of one row in
--- all. Read-only; paste it as it is into the Supabase SQL Editor, or run it on the local test database:
+-- The long form of drift.sql: every object in schema public as one line "kind|name|fingerprint". Read-only.
+-- It returns ONE row with ONE cell holding all the lines (about 1,700 of them), on purpose: the Supabase SQL Editor
+-- shows only the first 100 rows of an answer, so one row per object would be cut short without a word; one cell is
+-- never cut. In the SQL Editor: paste the file as it is, run it, copy the cell (or use the export / download
+-- button) and save it as production.txt. On the local test database:
 --   psql -h /tmp/delardi-pg -p 5544 -U postgres -d postgres -X -At -f db/checks/drift_detail.sql > local.txt
--- Save both outputs and compare them (diff): a row on one side only, or with another fingerprint, is the object
--- that differs. The kinds and what each fingerprint covers are described at the top of drift.sql.
--- >>> shared part: the same text, line for line, in drift.sql and drift_detail.sql (qa/drift.sh checks it)
+-- Compare the two files (diff): a line on one side only, or with another fingerprint, is the object that differs.
+-- The kinds and what each fingerprint covers are described at the top of drift.sql.
+-- >>> shared part: the same text, line for line, in drift.sql, drift_detail.sql and drift_body.sql (qa/drift.sh checks it)
 with
 -- every relation of schema public that is a table, a partitioned table, a view or a stored view
 rel as (
-  select c.oid, c.relname::text as name, c.relkind, c.relrowsecurity, c.relforcerowsecurity
+  select c.oid, c.relname::text as name, c.relkind, c.relrowsecurity, c.relforcerowsecurity, c.reloptions, c.relowner
     from pg_catalog.pg_class c
    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm')),
 seq as (
@@ -16,7 +19,7 @@ seq as (
    where c.relnamespace = 'public'::regnamespace and c.relkind = 'S'),
 fn as (
   select p.oid, p.oid::regprocedure::text as sig, p.prosrc, p.prosecdef, p.provolatile, p.proconfig,
-         p.prolang, p.proowner, p.proacl
+         p.prolang, p.proowner, p.proacl, p.proisstrict, p.proparallel, p.prokind
     from pg_catalog.pg_proc p
    where p.pronamespace = 'public'::regnamespace),
 -- the three roles the tools and the outside world come in as
@@ -26,9 +29,13 @@ who as (
    where r.rolname in ('anon', 'authenticated', 'service_role')),
 -- one line per object: its kind, its name, and everything about it that must not differ, as one text
 raw as (
-  -- a table or view: kind, row security, then every column in order with type, "not null", default
+  -- a table or view: kind, row security, owner, storage options (sorted), then every column in order with type,
+  -- "not null", default
   select 'relations' as kind, r.name,
-         r.relkind::text || ' rls=' || r.relrowsecurity::text || ' forced=' || r.relforcerowsecurity::text || E'\n'
+         r.relkind::text || ' rls=' || r.relrowsecurity::text || ' forced=' || r.relforcerowsecurity::text
+         || ' owner=' || pg_catalog.pg_get_userbyid(r.relowner)::text
+         || ' options=' || coalesce((select string_agg(o.opt, ',' order by o.opt collate "C")
+                                       from unnest(r.reloptions) as o(opt)), '') || E'\n'
          || coalesce((
               select string_agg(
                        a.attname::text || ' ' || pg_catalog.format_type(a.atttypid, a.atttypmod)
@@ -58,7 +65,7 @@ raw as (
    where not t.tgisinternal
   union all
   -- the view's query, with every run of spaces and line breaks made one space
-  select 'views', r.name, regexp_replace(pg_catalog.pg_get_viewdef(r.oid), '\s+', ' ', 'g')
+  select 'views', r.name, regexp_replace(pg_catalog.pg_get_viewdef(r.oid) collate "C", '\s+', ' ', 'g')
     from rel r where r.relkind in ('v', 'm')
   union all
   select 'sequences', s.name, ''
@@ -77,10 +84,15 @@ raw as (
   select 'function_text', f.sig, md5(replace(f.prosrc, E'\r', ''))
     from fn f
   union all
+  -- everything about the function that is not its text. "args" is the full list as written: names, defaults and
+  -- the OUT ones (the signature in the name has the IN types only). kind: f function, p procedure, a aggregate,
+  -- w window. parallel: u unsafe, r restricted, s safe.
   select 'function_settings', f.sig,
-         'definer=' || f.prosecdef::text || ' volatile=' || f.provolatile::text
+         'kind=' || f.prokind::text || ' definer=' || f.prosecdef::text || ' volatile=' || f.provolatile::text
+         || ' strict=' || f.proisstrict::text || ' parallel=' || f.proparallel::text
          || ' config=' || coalesce(array_to_string(f.proconfig, ';'), '')
          || ' language=' || l.lanname::text
+         || ' args=(' || coalesce(pg_catalog.pg_get_function_arguments(f.oid), '') || ')'
          || ' returns=' || coalesce(pg_catalog.pg_get_function_result(f.oid), '')
          || ' owner=' || pg_catalog.pg_get_userbyid(f.proowner)::text
     from fn f join pg_catalog.pg_language l on l.oid = f.prolang
@@ -94,13 +106,23 @@ raw as (
                  then ' +PUBLIC' else '' end
     from fn f
   union all
-  -- per table or view and per role: s(elect) i(nsert) u(pdate) d(elete), a dash where the role may not
+  -- per table or view and per role, what the role may really do, whichever way the right reaches it:
+  -- s(elect) i(nsert) u(pdate) d(elete) t(runcate) r(eferences: point a foreign key at it) g (trigger: add one).
+  -- A small letter is the whole table; a capital S, I, U or R is "some columns only" (a right given on single
+  -- columns); a dash is "may not".
   select 'table_rights', r.name,
          (select string_agg(w.role || ':'
-                   || case when pg_catalog.has_table_privilege(w.oid, r.oid, 'select') then 's' else '-' end
-                   || case when pg_catalog.has_table_privilege(w.oid, r.oid, 'insert') then 'i' else '-' end
-                   || case when pg_catalog.has_table_privilege(w.oid, r.oid, 'update') then 'u' else '-' end
-                   || case when pg_catalog.has_table_privilege(w.oid, r.oid, 'delete') then 'd' else '-' end,
+                   || case when pg_catalog.has_table_privilege(w.oid, r.oid, 'select') then 's'
+                           when pg_catalog.has_any_column_privilege(w.oid, r.oid, 'select') then 'S' else '-' end
+                   || case when pg_catalog.has_table_privilege(w.oid, r.oid, 'insert') then 'i'
+                           when pg_catalog.has_any_column_privilege(w.oid, r.oid, 'insert') then 'I' else '-' end
+                   || case when pg_catalog.has_table_privilege(w.oid, r.oid, 'update') then 'u'
+                           when pg_catalog.has_any_column_privilege(w.oid, r.oid, 'update') then 'U' else '-' end
+                   || case when pg_catalog.has_table_privilege(w.oid, r.oid, 'delete') then 'd' else '-' end
+                   || case when pg_catalog.has_table_privilege(w.oid, r.oid, 'truncate') then 't' else '-' end
+                   || case when pg_catalog.has_table_privilege(w.oid, r.oid, 'references') then 'r'
+                           when pg_catalog.has_any_column_privilege(w.oid, r.oid, 'references') then 'R' else '-' end
+                   || case when pg_catalog.has_table_privilege(w.oid, r.oid, 'trigger') then 'g' else '-' end,
                    ' ' order by w.role collate "C")
             from who w)
     from rel r
@@ -113,16 +135,71 @@ raw as (
                    || case when pg_catalog.has_sequence_privilege(w.oid, s.oid, 'update') then 'w' else '-' end,
                    ' ' order by w.role collate "C")
             from who w)
-    from seq s),
+    from seq s
+  union all
+  -- the schema itself, per role: u(se what is in it) c(reate new things in it)
+  select 'schema_rights', 'public',
+         (select string_agg(w.role || ':'
+                   || case when pg_catalog.has_schema_privilege(w.oid, 'public'::regnamespace, 'usage') then 'u' else '-' end
+                   || case when pg_catalog.has_schema_privilege(w.oid, 'public'::regnamespace, 'create') then 'c' else '-' end,
+                   ' ' order by w.role collate "C")
+            from who w)
+  union all
+  -- What a NEW table, sequence, function or type gets on the day the role postgres creates it (the migrations run
+  -- as postgres): the default rights for schema public, and the ones for every schema ("global"). One line per
+  -- stored default; the body is every "who=RIGHT" it holds, sorted. A * after the right: may pass it on.
+  -- Left out on purpose, so that the local database and production can give the same text:
+  --   * other roles' defaults (supabase_admin's exist only on Supabase, and nothing here is created as that role);
+  --   * what postgres gives to itself: an owner holds every right on what it creates, with or without that entry;
+  --   * MAINTAIN, a table right that exists only from PostgreSQL 17.
+  -- "global functions" with an empty body is the lock: without that row everyone (PUBLIC) could run a new function.
+  select 'defaults',
+         case when d.defaclnamespace = 0 then 'global' else 'public' end || ' '
+         || case d.defaclobjtype when 'r' then 'tables' when 'S' then 'sequences' when 'f' then 'functions'
+                                 when 'T' then 'types' when 'n' then 'schemas' else d.defaclobjtype::text end,
+         coalesce((select string_agg(x.line, ',' order by x.line collate "C")
+                     from (select case when a.grantee = 0 then 'PUBLIC' else pg_catalog.pg_get_userbyid(a.grantee)::text end
+                                  || '=' || a.privilege_type || case when a.is_grantable then '*' else '' end as line
+                             from aclexplode(d.defaclacl) a
+                            where a.grantee <> d.defaclrole and a.privilege_type <> 'MAINTAIN') x), '')
+    from pg_catalog.pg_default_acl d
+   where d.defaclrole = (select r.oid from pg_catalog.pg_roles r where r.rolname = 'postgres')
+     and (d.defaclnamespace = 0 or d.defaclnamespace = 'public'::regnamespace)
+  union all
+  -- types made by hand in schema public (a table's or view's own row type is not one of them):
+  -- a domain (its base type, "not null", default and checks), a composite type (its fields in order),
+  -- an enum (its labels in order)
+  select 'types', t.typname::text,
+         case t.typtype
+           when 'd' then 'domain ' || pg_catalog.format_type(t.typbasetype, t.typtypmod)
+                || case when t.typnotnull then ' not null' else '' end
+                || coalesce(' default ' || t.typdefault, '')
+                || coalesce((select string_agg(E'\n' || c.conname::text || ' ' || pg_catalog.pg_get_constraintdef(c.oid), ''
+                                               order by c.conname::text collate "C")
+                               from pg_catalog.pg_constraint c where c.contypid = t.oid), '')
+           when 'c' then 'composite' || coalesce((
+                  select string_agg(E'\n' || a.attname::text || ' ' || pg_catalog.format_type(a.atttypid, a.atttypmod), ''
+                                    order by a.attnum)
+                    from pg_catalog.pg_attribute a
+                   where a.attrelid = t.typrelid and a.attnum > 0 and not a.attisdropped), '')
+           else 'enum' || coalesce((select string_agg(E'\n' || e.enumlabel::text, '' order by e.enumsortorder)
+                                      from pg_catalog.pg_enum e where e.enumtypid = t.oid), '')
+         end
+    from pg_catalog.pg_type t
+   where t.typnamespace = 'public'::regnamespace
+     and (t.typtype in ('d', 'e')
+          or (t.typtype = 'c' and exists (select 1 from pg_catalog.pg_class c where c.oid = t.typrelid and c.relkind = 'c')))),
 -- The same object is written "public.x" or "x", "extensions.gin_trgm_ops" or "gin_trgm_ops", depending on the
 -- search path of whoever asks (the SQL Editor's differs from psql's). Both prefixes are removed everywhere, so the
--- answer does not depend on it. Then each object gets its 8-character fingerprint.
+-- answer does not depend on it. The text is read byte by byte (collate "C"), so "start of a word" means the same in
+-- every database, whatever language it was created with. Then each object gets its 8-character fingerprint.
 item as (
-  select kind,
-         regexp_replace(name, '\m(public|extensions)\.', '', 'g') as name,
-         left(md5(regexp_replace(coalesce(body, ''), '\m(public|extensions)\.', '', 'g')), 8) as fp
-    from raw)
+  select n.kind, n.name, n.body, left(md5(n.body), 8) as fp
+    from (select kind,
+                 regexp_replace(name collate "C", '\m(public|extensions)\.', '', 'g') as name,
+                 regexp_replace(coalesce(body, '') collate "C", '\m(public|extensions)\.', '', 'g') as body
+            from raw) n)
 -- <<< shared part
-select kind, name, fp as fingerprint
-  from item
- order by kind collate "C", name collate "C";
+select coalesce(string_agg(kind || '|' || name || '|' || fp, E'\n'
+                           order by kind collate "C", name collate "C"), '') as detail
+  from item;
