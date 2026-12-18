@@ -1,7 +1,9 @@
--- Sales side by side (slices 5.2a and 5.2b step 1): where the CRM's copy of the sales (crm_lines) and the reading
--- from the tickets and the Catalogue (crm_lines_next) differ. Read-only: it changes nothing and may be run on
--- production at any time (as the owner in the Supabase SQL Editor; the functions are open to the owner and
--- service_role only). One row, one cell: the size of both readings and the number of differences of each kind; a
+-- Sales side by side (slices 5.2a and 5.2b steps 1 and 2): where the CRM's copy of the sales (crm_lines_copy) and the
+-- reading from the tickets and the Catalogue (crm_lines_next) differ. Since 5.2b step 2 the screens read the new
+-- reading (crm_lines is the first 22 columns of crm_lines_next), and the copy's reading, which crm_lines was until
+-- then, is kept as crm_lines_copy for this comparison; the till still writes the copy. Read-only: it changes
+-- nothing and may be run on production at any time (as the owner in the Supabase SQL Editor; the functions are
+-- open to the owner and service_role only). One row, one cell: the size of both readings and the number of differences of each kind; a
 -- kind with no difference is not named. No name and no amount is returned.
 select public.ops_sales_compare();
 
@@ -10,13 +12,17 @@ select public.ops_sales_compare();
 --   line.client, .date, .brand, .qty, .gross, .discount, .discount_empty_or_zero, .net, .seller, .model
 --                                                                               the sale's facts
 --   line.category, .colour, .name_ru, .name_en, .picture     what the screens show beside them: the copy's stored
---       value against the Catalogue's, read now. The Catalogue's type wins for the category, so line.category is
---       the wording the CRM will change to.
+--       value against the Catalogue's, read now. The new reading gives the category in the CRM's words
+--       (crm_category_word: the Catalogue's type first, e.g. 'Ring', 'Necklace / pendant'), and the two are
+--       compared trimmed and in small letters, so line.category is a real change of word (what the screens show
+--       now in place of the copy's).
 --   line.category_broad     expected, no fault: the copy holds the design's broad category (jewellery, watch), as
 --       the till writes it, where the new reading shows the type (ring, necklace). (5.2a's 'colour_kept_only' is
 --       gone: it is line.colour now.)
 --   line.item, .article                                      the copy's wording against the ticket line's
 --   client.spend, .visits, .items, .first, .last, .sellers_seen, .sellers_seen_empty_or_zero, .stored_without_lines
+--       the six figures a client record stores against the new reading's count. Since 5.2b step 2 they are stored
+--       from the new reading (crm_recompute_purchases), so a difference here is a record not counted again yet
 --   day.lines, .net, .qty; brand.lines, .net
 -- A line is named by its purchase number (id): the number of the ticket line (ops_ticket_lines.purchase_no), which
 -- its line of the copy shares.
