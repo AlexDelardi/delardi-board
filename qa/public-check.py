@@ -13,7 +13,10 @@ It fails (exit 1) and lists file:line and the kind of finding, never the text it
     migrations already applied to production, which are never edited: every file in
     db/migrations/archive/ (contained in db/schema.sql, so applied by definition) and the files
     of db/migrations/ named in qa/applied-migrations.txt. A migration in db/migrations/ that is
-    not on that list is checked, whatever its date says.
+    not on that list is checked, whatever its date says. Exempting the whole archive rests on
+    db/migrations/archive/MANIFEST: it records the sha256 of every archived file and is written
+    only by db/dev/refresh_baseline.sh, and qa/test_public_check.py fails when a file there is
+    new, changed or sorts after db/schema.version. So nothing gets into the archive unchecked.
   - a token shape: sbp_, ghp_, github_pat_, sk-ant-
   - an IPv6 address other than ::1, :: and the documentation range 2001:db8::/32
 A file that is not UTF-8 text is reported as a warning line and does not fail the check.

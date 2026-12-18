@@ -35,7 +35,9 @@ Supabase source edits are **not deployed** by any of this; deployment needs a se
 
 ## The database checks
 
-`qa/run-all.sh` runs these four first, in this order, on the local test database (`db/dev/README.md`):
+`qa/run-all.sh` runs these first, in this order, on the local test database (`db/dev/README.md`). It builds the
+database before the SQL tests and again after them: the tests leave it changed (rows, and a few run an archived
+migration again and keep the result), and the checks after them judge what the repository builds.
 
 - the SQL tests in `db/tests/` (`db/dev/run_sql_tests.sh <prefix>` for every prefix);
 - `qa/registry-parity.sh`: the kit's built-in tool list equals what the database returns;
@@ -43,15 +45,19 @@ Supabase source edits are **not deployed** by any of this; deployment needs a se
   fingerprint line of `db/checks/drift.sql`. A migration that changes the schema changes the line, so it fails until
   the new line is saved in `db/checks/drift.expected` (print it with `qa/drift.sh`). The script also fails if
   `drift.sql`, `drift_detail.sql` and `drift_body.sql` no longer share one text for what they look at.
+- `qa/drift.sh --production`: the same line equals the row production itself gave, saved by hand in
+  `db/checks/drift.production` with the day it was read. It runs only when no migration waits for its go-live
+  (every file in `db/migrations/` is named in `qa/applied-migrations.txt`); otherwise production rightly differs
+  and the line reads `skipped: N migrations wait for go-live`, which counts as passed.
 - `qa/functions.sh`: `db/functions/` holds one file per function of schema `public`, and each file is true. It
   fails, naming the function, when a function has no file, a file has no function, loading all the files (in a
   transaction that is rolled back) changes any function's text, settings or rights, or a file is not byte for byte
   what `db/dev/export_functions.sh` writes. "The migration and the file disagree" means: change the file, then build
-  the migration from it (`db/functions/README.md`). It also tests `db/dev/make_paste.sh` and the include lines on a
-  made-up migration in a temporary folder. Last line: `N passed, M failed` (one check per function, then the
+  the migration from it (`db/functions/README.md`). It also tests `db/dev/make_paste.sh` (which the local database
+  is built through) and the include lines on a made-up migration in a temporary folder. Last line: `N passed, M failed` (one check per function, then the
   paste checks).
 
 ## Keeping the repository public-safe
 
-- `python3 qa/public-check.py` fails (exit 1, file:line and kind only) on a public IPv4 address, a secret-looking string, or an e-mail address that is not an example one. Set `PRIVATE_WORDS` to a file of words (kept outside the repository) to also fail on those words; migrations already applied to production are exempt from the word check: every file in `db/migrations/archive/`, and the files of `db/migrations/` named in `qa/applied-migrations.txt` (add a name when its migration has gone live; `db/dev/refresh_baseline.sh` takes it off when it moves the file to the archive).
+- `python3 qa/public-check.py` fails (exit 1, file:line and kind only) on a public IPv4 address, a secret-looking string, or an e-mail address that is not an example one. Set `PRIVATE_WORDS` to a file of words (kept outside the repository) to also fail on those words; migrations already applied to production are exempt from the word check: every file in `db/migrations/archive/`, and the files of `db/migrations/` named in `qa/applied-migrations.txt` (add a name when its migration has gone live; `db/dev/refresh_baseline.sh` takes it off when it moves the file to the archive). The archive is exempt as a whole because `db/migrations/archive/MANIFEST` records the sha256 of every file in it, and `qa/test_public_check.py` fails when a file there is not listed, has changed, or sorts after `db/schema.version`.
 - `python3 -m unittest qa/test_public_check.py qa/test_strip_comments.py` tests the check and the comment stripper that every build runs on its page (`ui/strip_comments.py`).

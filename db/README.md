@@ -13,9 +13,9 @@ go into this repository.
 | `schema.version` | One line: the name of the last migration `schema.sql` contains. |
 | `functions/` | The current text of every function, one file each. A function is read and changed here (`functions/README.md`). |
 | `migrations/` | The migrations newer than `schema.sql`: changes being prepared or gone live since the last refresh. None right now. |
-| `migrations/archive/` | The migrations `schema.sql` already contains, kept for the record, with the history of November and December 2026 in its `README.md`. Nothing runs them any more. |
+| `migrations/archive/` | The migrations `schema.sql` already contains, kept for the record, with the history of November and December 2026 in its `README.md`. Nothing runs them any more, and none is ever edited: `MANIFEST` there records each file's sha256, and a test fails when a file no longer matches. |
 | `rollback/` | An emergency undo for a migration, where one was written. |
-| `checks/` | Read-only queries that compare production with this repository: `drift.sql`, its saved answer `drift.expected`, and two helpers that find what differs. |
+| `checks/` | Read-only queries that compare production with this repository: `drift.sql`, the answer this repository gives (`drift.expected`), the answer production gave when it was last read, with the date (`drift.production`), and two helpers that find what differs. |
 | `tests/` | The SQL tests. Each runs on the local test database and ends with a row `... ok`. |
 | `dev/` | The local test database and the scripts around it (`dev/README.md`). |
 
@@ -27,8 +27,10 @@ changes it. `qa/functions.sh` fails when the two disagree.
 
 `db/dev/local_db.sh start` (as root) builds a throw-away PostgreSQL 16 database in a few seconds: it loads
 `schema.sql`, then `dev/baseline_rows.sql` (the few rows a fresh database needs: settings, the list of tools, an
-invented person), then every file in `migrations/` in name order. It never holds real data. The SQL tests, the
-drift check and the function check all run on it; `qa/run-all.sh` runs them all. Details: `dev/README.md`.
+invented person), then every file in `migrations/` in name order. A migration is run there the way production
+will get it: the very transaction `db/dev/make_paste.sh` makes for the paste, in one go, with function bodies
+checked. It never holds real data. The SQL tests, the drift check and the function check all run on it;
+`qa/run-all.sh` runs them all. Details: `dev/README.md`.
 
 ## How the database changes
 
@@ -42,20 +44,25 @@ Two rules:
 The steps:
 
 1. Write the change. For a function, change its file in `functions/` (or write a new file). Add a migration in
-   `migrations/` with a name that sorts after every other one: the include lines, and whatever else the change
-   needs (a column, a row, a right). No `begin;` or `commit;` in it. Start it with
+   `migrations/` with a name that sorts after every other one (`migrations/README.md` has the naming rule): the
+   include lines, and whatever else the change needs (a column, a row, a right). No `begin;`, `commit;` or other
+   transaction statement in it. Start it with
    `set local lock_timeout = '5s';`, so that it stops on a lock with nothing changed, and write it so that
    running it twice is safe.
 2. Write its test in `tests/`, and an undo in `rollback/` when the change cannot be undone by hand in a minute.
+   When the change is to a function, look for a test that runs an archived migration again
+   (`grep -l migrations/archive db/tests/*.sql`): if that migration holds the same function, running it puts the
+   old text back. Such a test is retired or rewritten in the same change.
 3. Rebuild and check: `db/dev/local_db.sh stop; db/dev/local_db.sh start`, then `db/dev/export_functions.sh`
    (it puts a new or changed function's file in the standard form; `functions/README.md` has the cases), then
    `qa/run-all.sh`. The drift check fails once, on purpose: the structure changed. Print the new line with
    `qa/drift.sh`, save it in `checks/drift.expected`, and run again.
 4. Make the paste: `db/dev/make_paste.sh -o <file outside the repository> db/migrations/<migration>.sql`. It is
    the one text production is given: `begin;`, the migration with every include line replaced by its file,
-   `commit;`, and the line that reloads the REST schema. Its header lists the fingerprint of every function in
-   it, and its last lines hold a query that prints the same on production. Keep the paste with the owner's
-   records.
+   `commit;`, and the line that reloads the REST schema. From `begin;` to `commit;` it is the text the local
+   database ran in step 3. Its header names the commit it was made from (make it from a committed state, so the
+   header does not say "+ uncommitted changes") and lists the fingerprint of every function in it, and its last
+   lines hold a query that prints the same on production. Keep the paste with the owner's records.
 
 ## Going live
 
@@ -63,24 +70,43 @@ Always in this order, and each step only on the owner's yes:
 
 1. **The database.** Paste the text from `make_paste.sh` into the Supabase SQL Editor and run it. Compare the
    function fingerprints its last query prints with the paste's header.
-2. **The drift check**, straight after: run `checks/drift.sql` in the SQL Editor. Its one row must equal the line
-   saved in `checks/drift.expected`. If a column differs, `checks/drift_detail.sql` run on both sides names the
-   object (`dev/README.md`, "Is the repository still equal to production?"). Do not go on until the row is equal.
-3. **The merge.** The pages go live with it.
-4. **The services.** `deploy/deploy.py <name>` for each edge function whose source changed (`deploy/README.md`).
-5. Add the migration's file name to `qa/applied-migrations.txt`.
+2. **The drift check**, straight after: the owner (or the read-only connector) runs `checks/drift.sql` on
+   production. Its one row must equal the line saved in `checks/drift.expected`. If a column differs,
+   `checks/drift_detail.sql` run on both sides names the object (`dev/README.md`, "Is the repository still equal
+   to production?"). Do not go on until the row is equal.
+3. **The record of that row.** Save the row production gave in `checks/drift.production`, as its one data line,
+   and put the day in its line `# read: YYYY-MM-DD`. Add the migration's file name to
+   `qa/applied-migrations.txt`. Commit both. The file holds only what production answered: it is never filled
+   from the local line. `qa/drift.sh --production` then says equal.
+4. **The merge**, only then. The pages go live with it.
+5. **The services.** `deploy/deploy.py <name>` for each edge function whose source changed (`deploy/README.md`).
+6. **The baseline.** Run `db/dev/refresh_baseline.sh` (next section) and commit what it wrote, after every
+   go-live, so that no applied migration stays in `migrations/`.
 
 A migration is written so that the old pages and services keep working after step 1, because the steps are
 minutes apart.
 
+While a migration waits for its go-live, `checks/drift.expected` (what the repository builds) and
+`checks/drift.production` (what production last answered) differ, as they should; `qa/run-all.sh` leaves the
+comparison with production out and says how many migrations wait. Once nothing waits, it compares again.
+
 ## Refreshing the baseline
 
-After a while `migrations/` holds a row of migrations that are all live. One command folds them into the
-baseline: `db/dev/refresh_baseline.sh` (as root). It refuses unless every migration in `migrations/` is named in
-`qa/applied-migrations.txt` and the local database gives the line in `checks/drift.expected`. Then it writes
-`schema.sql` and `dev/baseline_rows.sql` again, moves the migrations to `migrations/archive/`, sets
-`schema.version`, and proves the result by building the database from the new files alone and comparing it with
-the one before. It commits nothing. Run twice in a row, the second run changes nothing.
+After every go-live the migrations that are now live are folded into the baseline, with one command:
+`db/dev/refresh_baseline.sh` (as root). Why every time: a migration left in `migrations/` is run again at each
+local build, and its include lines then stand for today's function files, not for the text it was written with
+(`functions/README.md`, "An include always takes the current file"). Folded into the baseline, it is no longer
+run.
+
+The command refuses unless everything under `db/` and `qa/` is committed, every migration in `migrations/` is
+named in `qa/applied-migrations.txt`, the archive is as its `MANIFEST` records it, the row in
+`checks/drift.production` equals the line in `checks/drift.expected` (it prints both when they differ), and the
+local database gives that line too. It does not read production itself: `checks/drift.production`, with its
+date, is what it knows of it, and the header of `schema.sql` names that date. Then it writes `schema.sql` and
+`dev/baseline_rows.sql` again, moves the migrations to `migrations/archive/`, records them in
+`migrations/archive/MANIFEST`, sets `schema.version`, and proves the result by building the database from the
+new files alone and comparing it with the one before. It commits nothing. Run twice in a row, the second run
+changes nothing.
 
 ## The lock
 

@@ -1,7 +1,10 @@
 -- The structure of the database (schema public) as it is now: tables, views, functions, sequences, triggers,
--- indexes, and who may use what. Written by db/dev/refresh_baseline.sh from the local test database after it was
--- checked equal to production (db/checks/drift.expected). Do not edit by hand: a change is a migration in
--- db/migrations/, and a function's text is changed in its file in db/functions/ (db/README.md).
+-- indexes, and who may use what. Written by db/dev/refresh_baseline.sh from the local test database. What was
+-- checked when it was written: the fingerprint line of that database (qa/drift.sh) equalled
+-- db/checks/drift.expected, and that line equalled the row production gave to db/checks/drift.sql when it was
+-- last read, on 2026-12-18 (db/checks/drift.production). Production itself was not read by the script.
+-- Do not edit by hand: a change is a migration in db/migrations/, and a function's text is changed in its file
+-- in db/functions/ (db/README.md).
 -- The schema "extensions" with pg_trgm, and the roles named here, must exist before this file is loaded
 -- (db/dev/local_db.sh makes them).
 

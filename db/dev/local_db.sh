@@ -25,7 +25,7 @@ stop_cluster() {
 start_cluster() {
   # db/schema.version names the last migration db/schema.sql already contains. That file lives in the archive;
   # db/migrations/ holds only what is newer. Anything else is a mistake, and the start stops before building.
-  local base f name
+  local base f name day after
   base=$(tr -d '[:space:]' < "$ROOT/db/schema.version")
   if [ -z "$base" ] || [ ! -f "$ROOT/db/migrations/archive/$base" ]; then
     echo "db/schema.version names '$base', which is not a file in db/migrations/archive/" >&2
@@ -39,8 +39,15 @@ start_cluster() {
       exit 1
     fi
     if [[ ! "$name" > "$base" ]]; then
-      echo "db/migrations/$name does not sort after $base (db/schema.version), the last migration in db/schema.sql:" >&2
-      echo "a new migration must have a later name, or it would not be applied in order" >&2
+      # An example that does sort after it: the day after the baseline's date, or today when that is later.
+      day="$(date +%Y%m%d)"
+      if [[ "$base" =~ ^([0-9]{8})_ ]]; then
+        after="$(date -d "${BASH_REMATCH[1]} + 1 day" +%Y%m%d 2>/dev/null || true)"
+        if [ -n "$after" ] && [[ "$after" > "$day" ]]; then day="$after"; fi
+      fi
+      echo "db/migrations/$name: the name must sort after $base" >&2
+      echo "  (the last migration db/schema.sql contains, named in db/schema.version); names are compared byte by byte." >&2
+      echo "  A name that does: ${day}_<tool>_01_<what>.sql. Rename the file; see db/migrations/README.md." >&2
       exit 1
     fi
   done
@@ -75,20 +82,18 @@ SQL
   "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -q -f "$ROOT/db/schema.sql" >/dev/null
   "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -q -f "$ROOT/db/dev/baseline_rows.sql" >/dev/null
 
-  # Migrations newer than the baseline (all of db/migrations/*.sql, checked above), in name order.
+  # Migrations newer than the baseline (all of db/migrations/*.sql, checked above), in name order. Each one is run
+  # as production will get it: the transaction db/dev/make_paste.sh makes ("begin;", the lock timeout, the
+  # migration with every include line replaced by its file, "commit;"), in one go, with function bodies checked.
+  # So a migration that would stop in production stops here, and one that fails leaves nothing of itself behind.
   for f in "$ROOT"/db/migrations/*.sql; do
     [ -e "$f" ] || continue
     echo "applying ${f#"$ROOT"/}"
-    # A line "-- include: db/functions/<file>.sql" stands for that file's current content (db/functions/README.md).
-    # A migration without one is run from its own file, so an error names the file and the line as before.
-    "$ROOT/db/dev/expand_includes.sh" "$f" > "$PGDIR/migration_expanded.sql"
-    if cmp -s "$f" "$PGDIR/migration_expanded.sql"; then
-      "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -q -f "$f" >/dev/null
-    else
-      echo "  with includes: $("$ROOT/db/dev/expand_includes.sh" --list "$f" | paste -sd' ' -)"
-      # The included text is today's, which may use a column a later migration adds: bodies are not checked
-      # against the tables here. qa/functions.sh loads every file again at the end, with the check on.
-      PGOPTIONS="-c check_function_bodies=off" "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -q -f "$PGDIR/migration_expanded.sql" >/dev/null
+    "$ROOT/db/dev/make_paste.sh" --body "$f" > "$PGDIR/migration_paste.sql"
+    if ! "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -q -f "$PGDIR/migration_paste.sql" >/dev/null; then
+      echo "${f#"$ROOT"/} did not apply; nothing of it was kept (one transaction)." >&2
+      echo "  The line numbers above are those of the text that was run: $PGDIR/migration_paste.sql" >&2
+      exit 1
     fi
   done
 

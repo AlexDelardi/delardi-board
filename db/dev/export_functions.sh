@@ -8,6 +8,7 @@
 #   db/dev/export_functions.sh --names      only print "file name<TAB>signature" for every function, write nothing
 # A name that exists more than once (the same function name with other arguments) gets, for EVERY one of them, the
 # file <name>__<argument types joined with _>.sql; "noargs" when it takes none, "[]" written as "_array".
+# A procedure gets a file like a function. An aggregate is refused in one line that names it, and nothing is written.
 # Each file: a three-line header, the function exactly as pg_get_functiondef() prints it and a ";", then its rights
 # as revoke and grant lines made from the function's own list of rights, and "alter function ... owner to" only
 # when the owner is not postgres.
@@ -53,11 +54,12 @@ count="$(grep -c . <<<"$list" || true)"
 # An empty answer would remove every file: refuse.
 if [ "$count" -eq 0 ]; then echo "export_functions: the database has no function in schema public; nothing written, nothing removed" >&2; exit 1; fi
 
-# Refuse what cannot become a safe, unique file name, or cannot be printed.
-bad="$(awk -F'\t' '$2 !~ /^[a-z0-9_]+$/ { print "  " $3 ": the name does not fit a file name (a-z, 0-9, _ only)" }
-                   $4 == "a" { print "  " $3 ": an aggregate; pg_get_functiondef cannot print it" }' <<<"$list")"
-dup="$(cut -f2 <<<"$list" | sort | uniq -d | sed 's/^/  two functions would share the file /; s/$/.sql/')"
-if [ -n "$bad$dup" ]; then echo "export_functions: refused, nothing written:" >&2; printf '%s\n' "$bad" "$dup" | grep . >&2; exit 1; fi
+# Refuse what cannot become a safe, unique file name, or cannot be printed: one line for each, naming it. A
+# procedure is written like a function ("create or replace procedure"); an aggregate cannot be.
+bad="$(awk -F'\t' '$2 !~ /^[a-z0-9_]+$/ { print "export_functions: refused, nothing written: the name of " $3 " does not fit a file name (a-z, 0-9, _ only)" }
+                   $4 == "a" { print "export_functions: refused, nothing written: " $3 " is an aggregate, and an aggregate cannot be written as a file here (pg_get_functiondef does not print one). Drop it, or keep it outside schema public" }' <<<"$list")"
+dup="$(cut -f2 <<<"$list" | sort | uniq -d | sed 's/^/export_functions: refused, nothing written: two functions would share the file /; s/$/.sql/')"
+if [ -n "$bad$dup" ]; then printf '%s\n' "$bad" "$dup" | grep . >&2; exit 1; fi
 
 if [ "$names_only" -eq 1 ]; then awk -F'\t' '{ print $2 ".sql\t" $3 }' <<<"$list"; exit 0; fi
 

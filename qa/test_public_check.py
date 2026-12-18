@@ -1,6 +1,8 @@
 """Tests for qa/public-check.py, run on throw-away directories with invented words."""
+import hashlib
 import importlib.util
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -129,6 +131,27 @@ class PublicCheck(unittest.TestCase):
         base = (HERE.parent / 'db' / 'schema.version').read_text(encoding='utf-8').strip()
         self.assertIn(base, archived)
         self.assertTrue(all(n > base for n in new))
+
+    def test_archive_is_what_its_manifest_records(self):
+        # The word check exempts db/migrations/archive/ wholesale, so nothing may get in there or change there
+        # unseen. db/migrations/archive/MANIFEST (written only by db/dev/refresh_baseline.sh) holds one line per
+        # archived migration, "sha256  name", sorted by name. A file that is not listed, a listed file that is
+        # gone, another checksum, or a name that sorts after db/schema.version, fails here.
+        folder = HERE.parent / 'db' / 'migrations' / 'archive'
+        base = (HERE.parent / 'db' / 'schema.version').read_text(encoding='utf-8').strip()
+        lines = (folder / 'MANIFEST').read_text(encoding='utf-8').splitlines()
+        recorded = {}
+        for line in lines:
+            m = re.fullmatch(r'([0-9a-f]{64})  ([A-Za-z0-9_.-]+\.sql)', line)
+            self.assertIsNotNone(m, 'not of the form "sha256  name.sql": %r' % line[:80])
+            self.assertNotIn(m.group(2), recorded, 'listed twice')
+            recorded[m.group(2)] = m.group(1)
+        self.assertEqual(list(recorded), sorted(recorded), 'the lines are not sorted by file name')
+        actual = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in folder.glob('*.sql')}
+        self.assertEqual(sorted(set(actual) - set(recorded)), [], 'in the archive but not in MANIFEST')
+        self.assertEqual(sorted(set(recorded) - set(actual)), [], 'in MANIFEST but not in the archive')
+        self.assertEqual(sorted(n for n in actual if actual[n] != recorded[n]), [], 'changed since it was archived')
+        self.assertEqual(sorted(n for n in actual if n > base), [], 'sorts after db/schema.version (%s)' % base)
 
     def test_cyrillic_spelling_and_case_endings(self):
         w = self.words_file('zorbak\nquillon\n')

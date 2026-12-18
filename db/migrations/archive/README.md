@@ -3,7 +3,10 @@
 Every migration in this folder is already applied to production and is contained in `db/schema.sql`, the
 baseline (the last one is named in `db/schema.version`). They are kept for the record: nothing runs them any
 more, except a few tests in `db/tests/` that read one of them again to prove it is safe to run twice. An archived
-migration is never edited. To see the database as it is now, read `db/schema.sql` and `db/functions/`; how a new
+migration is never edited: `MANIFEST` in this folder holds the sha256 of every file here (one line each, as
+`sha256sum` prints it, sorted by name), it is written only by `db/dev/refresh_baseline.sh`, and
+`qa/test_public_check.py` fails when a file here is not listed, has changed, or sorts after `db/schema.version`.
+To see the database as it is now, read `db/schema.sql` and `db/functions/`; how a new
 change is made is in `db/README.md`.
 
 What follows is the history of November and December 2026 as it was written at the time, one section per piece

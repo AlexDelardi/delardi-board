@@ -10,8 +10,9 @@
 #       rights and nothing else.
 # A difference names the function. For (b) it means the migrations and the file disagree: change the file, then
 # build the migration from it (an include line; see db/functions/README.md).
-# Then it tests db/dev/make_paste.sh and the include lines (db/dev/expand_includes.sh, which db/dev/local_db.sh
-# uses too) on a migration made up in a temporary folder.
+# Then it tests db/dev/make_paste.sh and the include lines (db/dev/expand_includes.sh) on a migration made up in a
+# temporary folder. db/dev/local_db.sh applies a migration by running what make_paste.sh --body prints, so these
+# checks are also checks of how the local database is built.
 # Prints "N passed, M failed" as its last line. Changes nothing in the repository or in the database.
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2
 . db/dev/env.sh
@@ -111,9 +112,17 @@ cat > "$work/m.sql" <<SQL
 SET LOCAL lock_timeout = '5s';
 comment on schema public is null;
 -- include: db/functions/$first
+-- a do block has a begin and an end of its own, and a comment may say commit; neither is a transaction statement
+do \$\$
+begin
+  perform 1;
+end;
+\$\$;
+-- commit;
+-- include: db/functions/$second
 SQL
 paste="$work/paste.sql"
-if db/dev/make_paste.sh -o "$paste" "$work/m.sql" "db/functions/$second" >"$work/out" 2>"$work/err"; then
+if db/dev/make_paste.sh -o "$paste" "$work/m.sql" >"$work/out" 2>"$work/err"; then
   good
   # the frame: a header, then begin and the one lock_timeout, and commit and the reload at the end
   [ "$(grep -v '^--' "$paste" | sed -n 1,2p | paste -sd' ' -)" = "begin; set local lock_timeout = '5s';" ] && t ok || t no "the paste does not start with begin; and set local lock_timeout = '5s';"
@@ -122,7 +131,12 @@ if db/dev/make_paste.sh -o "$paste" "$work/m.sql" "db/functions/$second" >"$work
   [ "$(grep -cE '^(begin|commit);$' "$paste")" = 2 ] && t ok || t no "more than one begin or commit"
   grep -q '^comment on schema public is null;$' "$paste" && t ok || t no "the migration's own statement is missing"
   ! grep -q '^-- include:' "$paste" && t ok || t no "an include line was left in the paste"
-  # both function files are there whole, in order: the included one, then the one named on the command line
+  # the header names the commit the paste was made from
+  grep -qE '^-- Made at commit: ([0-9a-f]{4,}( \+ uncommitted changes)?|unknown \(not a git checkout\))$' "$paste" && t ok || t no "the header does not name the commit"
+  # --body prints the transaction alone, and it is the paste's own text from begin; to commit;
+  db/dev/make_paste.sh --body "$work/m.sql" 2>/dev/null > "$work/body.sql"
+  sed -n '/^begin;$/,/^commit;$/p' "$paste" | cmp -s - "$work/body.sql" && [ -s "$work/body.sql" ] && t ok || t no "--body is not the paste's text from begin; to commit;"
+  # both function files are there whole, in the order of their include lines
   python3 - "$paste" "db/functions/$first" "db/functions/$second" <<'PY' && t ok || t no "the two function files are not in the paste whole and in order"
 import sys
 paste, a, b = (open(p, encoding='utf-8', newline='').read() for p in sys.argv[1:4])
@@ -141,26 +155,41 @@ PY
   sed -n '/^-- select p.oid::regprocedure/,$p' "$paste" | sed 's/^-- //' > "$work/check.sql"
   [ "$("${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -At -f "$work/check.sql" 2>/dev/null | wc -l | tr -d ' ')" = 2 ] && t ok || t no "the check query at the end of the paste does not give two rows"
   # made twice, the same text
-  db/dev/make_paste.sh "$work/m.sql" "db/functions/$second" 2>/dev/null | cmp -s - "$paste" && t ok || t no "made twice, the paste differs"
+  db/dev/make_paste.sh "$work/m.sql" 2>/dev/null | cmp -s - "$paste" && t ok || t no "made twice, the paste differs"
 else
   bad "make_paste: failed on a plain migration: $(head -c 300 "$work/err")"
 fi
-# the expansion local_db.sh uses: the include line becomes the file, every other line stays
+# the expansion: the include line becomes the file, every other line stays
 if db/dev/expand_includes.sh "$work/m.sql" > "$work/expanded.sql" 2>/dev/null \
-   && { sed -n 1,3p "$work/m.sql"; cat "db/functions/$first"; } | cmp -s - "$work/expanded.sql"; then t ok; else t no "expand_includes.sh does not replace the include line by the file"; fi
-[ "$(db/dev/expand_includes.sh --list "$work/m.sql" 2>/dev/null)" = "db/functions/$first" ] && t ok || t no "expand_includes.sh --list does not name the included file"
-grep -q 'expand_includes.sh' db/dev/local_db.sh && t ok || t no "db/dev/local_db.sh no longer expands include lines"
-# refused: a begin or commit of its own, a missing file, a misspelt include line, a file from another folder
+   && { sed -n 1,3p "$work/m.sql"; cat "db/functions/$first"; sed -n 5,11p "$work/m.sql"; cat "db/functions/$second"; } | cmp -s - "$work/expanded.sql"; then t ok; else t no "expand_includes.sh does not replace the include line by the file"; fi
+[ "$(db/dev/expand_includes.sh --list "$work/m.sql" 2>/dev/null | paste -sd' ' -)" = "db/functions/$first db/functions/$second" ] && t ok || t no "expand_includes.sh --list does not name the included files"
+# the local database is built through the same text, with nothing that switches the checking of function bodies off
+grep -q 'make_paste.sh" --body' db/dev/local_db.sh && t ok || t no "db/dev/local_db.sh no longer applies a migration through make_paste.sh --body"
+! grep -q 'check_function_bodies' db/dev/local_db.sh && t ok || t no "db/dev/local_db.sh switches the checking of function bodies off"
+# refused: a transaction statement of its own in any spelling, a missing file, a misspelt include line, a file
+# from another folder
 printf '%s\n' "begin;" "select 1;" > "$work/bad1.sql"
 printf '%s\n' "select 1;" "COMMIT ;" > "$work/bad2.sql"
 printf '%s\n' "-- include: db/functions/no_such_function_file.sql" > "$work/bad3.sql"
 printf '%s\n' "--include: db/functions/$first" > "$work/bad4.sql"
 printf '%s\n' "-- include: db/migrations/x.sql" > "$work/bad5.sql"
-for n in 1 2 3 4 5; do
-  if db/dev/make_paste.sh "$work/bad$n.sql" >"$work/out" 2>/dev/null || [ -s "$work/out" ]; then t no "bad$n.sql ($(head -1 "$work/bad$n.sql")) was not refused"; else t ok; fi
+printf '%s\n' "Begin  Transaction;" "select 1;" > "$work/bad6.sql"
+printf '%s\n' "begin work;" "select 1;" > "$work/bad7.sql"
+printf '%s\n' "START" "  TRANSACTION;" "select 1;" > "$work/bad8.sql"
+printf '%s\n' "select 1;" "end;" > "$work/bad9.sql"
+printf '%s\n' "select 1;" "Abort;" > "$work/bad10.sql"
+printf '%s\n' "select 1; rollback;" > "$work/bad11.sql"
+printf '%s\n' "/* a comment */ commit" > "$work/bad12.sql"
+for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  for mode in "" --body; do
+    if db/dev/make_paste.sh $mode "$work/bad$n.sql" >"$work/out" 2>/dev/null || [ -s "$work/out" ]; then t no "bad$n.sql ($(head -1 "$work/bad$n.sql")) was not refused${mode:+ with $mode}"; else t ok; fi
+  done
 done
-if db/dev/make_paste.sh "$work/m.sql" qa/drift.sh >"$work/out" 2>/dev/null || [ -s "$work/out" ]; then t no "a file outside db/functions/ was taken as a function file"; else t ok; fi
-if db/dev/make_paste.sh "$work/m.sql" "db/functions/$first" >"$work/out" 2>/dev/null || [ -s "$work/out" ]; then t no "the same function file twice was not refused"; else t ok; fi
+# a function file is taken only through an include line: one named on the command line is refused, whatever it is
+if db/dev/make_paste.sh "$work/m.sql" "db/functions/$first" >"$work/out" 2>/dev/null || [ -s "$work/out" ]; then t no "a function file named on the command line was not refused"; else t ok; fi
+if db/dev/make_paste.sh "$work/m.sql" qa/drift.sh >"$work/out" 2>/dev/null || [ -s "$work/out" ]; then t no "a second file on the command line was not refused"; else t ok; fi
+printf '%s\n' "-- include: db/functions/$first" "-- include: db/functions/$first" > "$work/twice.sql"
+if db/dev/make_paste.sh "$work/twice.sql" >"$work/out" 2>/dev/null || [ -s "$work/out" ]; then t no "the same function file included twice was not refused"; else t ok; fi
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
