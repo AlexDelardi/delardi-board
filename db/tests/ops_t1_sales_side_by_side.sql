@@ -416,7 +416,8 @@ begin
     array['line.brand:Zz L3', 'brand.lines:Zz Other', 'brand.net:Zz Other'],
     $c$ (select count(*) = 1 and bool_and(id = pg_temp.zz_copy('Zz L3') and ticket_line_id = pg_temp.zz_line('Zz L3'))
            from ops_sales_compare_detail() where what = 'line' and field = 'brand' and client_id like 'ZZS-%')
-        and (select o.brand is null and n.brand = 'Zz Other' from crm_lines o join crm_lines_next n using (id) where o.id = pg_temp.zz_copy('Zz L3')) $c$);
+        and (select o.brand is null and n.brand = 'Zz Other' and o.brand_stored is null and n.brand_stored is null
+               from crm_lines o join crm_lines_next n using (id) where o.id = pg_temp.zz_copy('Zz L3')) $c$);
   -- quantity, price, discount, net, seller: changed on the ticket line
   perform pg_temp.zz_plant('qty',
     $p$ update ops_ticket_lines set qty = 3 where line_id = pg_temp.zz_line('Zz L2') $p$,
@@ -462,6 +463,12 @@ begin
     $p$ update crm_transactions set category = 'Bracelet' where id = pg_temp.zz_copy('Zz L1') $p$,
     array['line.category:Zz L1'],
     $c$ (select count(*) = 1 and bool_and(id = pg_temp.zz_copy('Zz L1')) from ops_sales_compare_detail() where field = 'category' and client_id like 'ZZS-%') $c$);
+  -- the till's way: the copy holds the design's broad category, the Catalogue also knows the type. Its own kind.
+  perform pg_temp.zz_plant('category, broad',
+    $p$ update crm_transactions set category = (select category from cat_models where model_id = 'ZZ-SS-A') where id = pg_temp.zz_copy('Zz L1') $p$,
+    array['line.category_broad:Zz L1'],
+    $c$ (select count(*) = 1 and bool_and(id = pg_temp.zz_copy('Zz L1')) from ops_sales_compare_detail() where field = 'category_broad' and client_id like 'ZZS-%')
+        and not exists (select 1 from ops_sales_compare_detail() where field = 'category' and client_id like 'ZZS-%') $c$);
   perform pg_temp.zz_plant('item',
     $p$ update crm_transactions set item = 'Zz other wording' where id = pg_temp.zz_copy('Zz L1');
         update crm_transactions set cat_model_id = 'ZZ-SS-A', cat_variant_id = 'ZZ-SS-A-WG', cat_name_ru = 'Zz имя', cat_name_en = 'Zz name', cat_thumb_url = 'zz/thumb.jpg'

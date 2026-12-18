@@ -20,7 +20,10 @@ set local lock_timeout = '5s';
 -- Rules (design v2, section 4):
 --   * Nothing is stored. The link from a line of the copy to its ticket line is read from the copy
 --     (crm_transactions.ticket_line_id), so a purchase keeps the id it has today.
---   * A line of the copy with no ticket line is kept as it is: 'history' when sold before 2023 (before ticket
+--   * A line of the copy whose ticket line is on a ticket that does not count (void, training) or that names no
+--     client is in neither part of crm_lines_next. The comparison lists it as 'only_in_copy'; nothing is dropped
+--     from the copy.
+--   * A line of the copy with no ticket line is kept (only its client follows a merge): 'history' when sold before 2023 (before ticket
 --     history starts), 'unlinked' otherwise. No ticket, payment, seller or serial is invented for it.
 --   * The ticket is never changed to fix a reading. A ticket of a client record that was merged into another shows
 --     under the surviving record at read time (crm_clients.merged_into, followed up to two steps).
@@ -82,8 +85,9 @@ grant all on public.ops_sale_lines to service_role;
 -- 2. The client's purchase list. The first 22 columns are those of crm_lines, same names, types and order.
 --    Part one: every ticket line that counts and has a client. The id is the one its line of the copy has; a line
 --    the copy lacks has no id yet (the comparison counts it).
---    Part two: the lines of the copy with no ticket line, as they are.
---    brand: as in crm_lines. The Catalogue's brand for a matched line (in the CRM's spelling), else the line's own.
+--    Part two: the lines of the copy with no ticket line, as they are but for the client, which follows a merge.
+--    brand: as in crm_lines. The Catalogue's brand for a matched line (in the CRM's spelling), else the copy's,
+--    else the ticket line's. brand_stored: the copy's as it is, empty too; the ticket line's when the copy has no line.
 --    category, item, article, colour (cat_variant_id): the copy's value as it is, empty too, when the line has a
 --    line of the copy; the ticket's (for the category: the Catalogue's, as the till writes it) only when it has none.
 create or replace view public.crm_lines_next with (security_invoker = true) as
@@ -109,7 +113,7 @@ select t.id,
        t.cat_name_en,
        t.cat_thumb_url,
        s.line_id                                                         as ticket_line_id,
-       coalesce(t.brand, s.brand_raw)                                    as brand_stored,
+       case when t.id is not null then t.brand else s.brand_raw end      as brand_stored,
        s.ticket_id,
        s.ticket_no,
        'ticket'::text                                                    as origin,

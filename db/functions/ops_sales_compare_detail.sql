@@ -16,14 +16,14 @@ AS $function$
                     o.client_id o_client, o.sold_at o_sold, n.sold_at n_sold, o.brand o_brand, n.brand n_brand,
                     o.qty o_qty, n.qty n_qty, o.gross_uzs o_gross, n.gross_uzs n_gross,
                     o.discount_pct o_disc, n.discount_pct n_disc, o.net_uzs o_net, n.net_uzs n_net,
-                    o.advisor o_adv, n.advisor n_adv, o.cat_model_id o_model, n.cat_model_id n_model,
-                    o.ticket_id o_ticket, n.ticket_id n_ticket
+                    o.advisor o_adv, n.advisor n_adv, o.cat_model_id o_model, n.cat_model_id n_model
                from o join n on n.id = o.id),
        -- the CRM's own categories in the Catalogue's words, to compare the two
        side as (select n.id, n.ticket_line_id, n.client_id, n.origin, n.cat_model_id,
                        case lower(btrim(n.category)) when 'necklace / pendant' then 'necklace'
                             else lower(btrim(n.category)) end cat_kept,
                        lower(btrim(n.category_catalogue)) cat_cat,
+                       (select lower(btrim(m.category)) from cat_models m where m.model_id = n.cat_model_id) cat_broad,
                        n.item, n.item_ticket, n.article, n.article_ticket, n.cat_variant_id, n.variant_ticket
                   from n),
        od as (select sold_at, count(*) lines, sum(net_uzs) net, sum(qty) qty from o group by 1),
@@ -54,14 +54,18 @@ AS $function$
            ('discount_empty_or_zero', j.o_disc is distinct from j.n_disc and coalesce(j.o_disc, 0) = coalesce(j.n_disc, 0)),
            ('net',      j.o_net    is distinct from j.n_net),
            ('seller',   nullif(btrim(j.o_adv), '') is distinct from nullif(btrim(j.n_adv), '')),
-           ('model',    j.o_model  is distinct from j.n_model),
-           ('ticket',   j.o_ticket is distinct from j.n_ticket)) f(field, differs)
+           ('model',    j.o_model  is distinct from j.n_model)) f(field, differs)
    where f.differs
   -- what only the copy holds, beside the ticket's or the Catalogue's value
   union all
   select 'line', f.field, s.id, s.ticket_line_id, s.client_id, null, null
     from side s cross join lateral (values
-           ('category', s.id is not null and s.cat_model_id is not null and s.cat_kept is distinct from s.cat_cat),
+           -- category_broad: the copy holds the design's broad category (watch, jewellery, accessory), as the till
+           -- writes it, where the Catalogue also knows the type (ring, necklace ...). Not a disagreement: less detail.
+           ('category', s.id is not null and s.cat_model_id is not null and s.cat_kept is distinct from s.cat_cat
+                        and s.cat_kept is distinct from s.cat_broad),
+           ('category_broad', s.id is not null and s.cat_model_id is not null and s.cat_kept is distinct from s.cat_cat
+                        and s.cat_kept is not distinct from s.cat_broad),
            ('item',     s.origin = 'ticket' and nullif(btrim(s.item), '') is distinct from nullif(btrim(s.item_ticket), '')),
            ('article',  s.origin = 'ticket' and upper(btrim(s.article)) is distinct from upper(btrim(s.article_ticket))),
            ('colour',   s.origin = 'ticket' and s.id is not null and s.variant_ticket is not null

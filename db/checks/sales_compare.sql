@@ -1,6 +1,7 @@
 -- Sales side by side (slice 5.2a): where the CRM's copy of the sales (crm_lines) and the reading from the tickets
 -- (crm_lines_next) differ. Read-only: it changes nothing and may be run on production at any time (as the owner in
--- the Supabase SQL Editor, or through the read-only connector). One row, one cell: the size of both readings and
+-- the Supabase SQL Editor; the functions are open to the owner and service_role only). One row, one cell: the size
+-- of both readings and
 -- the number of differences of each kind; a kind with no difference is not named. No name and no amount is returned.
 select public.ops_sales_compare();
 
