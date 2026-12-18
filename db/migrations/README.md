@@ -1,9 +1,9 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. Right now there is one, waiting for its go-live:
-`20261227_ops_w5_02b1_finish_reading.sql` ("Sales: the new reading finished" below). The two before it
-("Incoming shipments" and "Sales side by side" below) went live on 18 Dec 2026 and are in `archive/`.
+and the ones gone live since the baseline was last refreshed. Right now there is none: the last three
+("Incoming shipments", "Sales side by side" and "Sales: the new reading finished" below) went live on 18 Dec 2026
+and are in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -88,7 +88,7 @@ Went live 18 Dec 2026: the database, the drift check and its record (`db/checks/
 
 ## Sales: the new reading finished (slice 5.2b, step 1)
 
-`20261227_ops_w5_02b1_finish_reading.sql`, not live yet. Nothing switches: every screen still reads the CRM's copy
+`archive/20261227_ops_w5_02b1_finish_reading.sql`, live since 18 Dec 2026. Nothing switches: every screen still reads the CRM's copy
 (`crm_lines`) and the till still writes it. What changes under them:
 
 - **One number for a purchase.** `ops_ticket_lines.purchase_no` is the number the CRM knows a purchase by, on the
