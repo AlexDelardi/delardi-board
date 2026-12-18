@@ -6096,6 +6096,140 @@ end $$;
 
 
 --
+-- Name: ops_sales_compare(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ops_sales_compare() RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  -- One answer of counts: the size of both readings, and how many differences of each kind
+  -- ops_sales_compare_detail() lists. A kind with no difference is not named. Read-only.
+  select jsonb_build_object(
+    'copy_lines',      (select count(*) from crm_lines),
+    'next_lines',      (select count(*) from crm_lines_next),
+    'next_from_tickets', (select count(*) from crm_lines_next where origin = 'ticket'),
+    'next_history',    (select count(*) from crm_lines_next where origin = 'history'),
+    'ticket_lines_counted', (select count(*) from ops_sale_lines where counts),
+    'ticket_lines_no_client', (select count(*) from ops_sale_lines where counts and not has_client),
+    'tickets_of_merged_clients', (select count(distinct ticket_id) from ops_sale_lines where client_merged),
+    'clients_with_lines', (select count(*) from crm_client_totals_next),
+    'differences', coalesce((select jsonb_object_agg(k, n order by k)
+                               from (select what || '.' || field k, count(*) n
+                                       from ops_sales_compare_detail() group by 1) d), '{}'::jsonb))
+$$;
+
+
+--
+-- Name: ops_sales_compare_detail(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ops_sales_compare_detail() RETURNS TABLE(what text, field text, id bigint, ticket_line_id uuid, client_id text, day date, brand text)
+    LANGUAGE sql STABLE
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  -- Where the CRM's copy of the sales (crm_lines) and the reading from the tickets (crm_lines_next) differ.
+  -- One row per difference: what it is about (line, client, day, brand), the field, and the ids to find it.
+  -- No name and no amount is returned. Read-only. The counts of these rows are ops_sales_compare().
+  with o as (select * from crm_lines),
+       n as (select * from crm_lines_next),
+       j as (select o.id, n.ticket_line_id, n.client_id, n.origin,
+                    o.client_id o_client, o.sold_at o_sold, n.sold_at n_sold, o.brand o_brand, n.brand n_brand,
+                    o.qty o_qty, n.qty n_qty, o.gross_uzs o_gross, n.gross_uzs n_gross,
+                    o.discount_pct o_disc, n.discount_pct n_disc, o.net_uzs o_net, n.net_uzs n_net,
+                    o.advisor o_adv, n.advisor n_adv, o.cat_model_id o_model, n.cat_model_id n_model
+               from o join n on n.id = o.id),
+       -- the CRM's own categories in the Catalogue's words, to compare the two
+       side as (select n.id, n.ticket_line_id, n.client_id, n.origin, n.cat_model_id,
+                       case lower(btrim(n.category)) when 'necklace / pendant' then 'necklace'
+                            else lower(btrim(n.category)) end cat_kept,
+                       lower(btrim(n.category_catalogue)) cat_cat,
+                       (select lower(btrim(m.category)) from cat_models m where m.model_id = n.cat_model_id) cat_broad,
+                       n.item, n.item_ticket, n.article, n.article_ticket, n.cat_variant_id, n.variant_ticket
+                  from n),
+       od as (select sold_at, count(*) lines, sum(net_uzs) net, sum(qty) qty from o group by 1),
+       nd as (select sold_at, count(*) lines, sum(net_uzs) net, sum(qty) qty from n group by 1),
+       ob as (select coalesce(o.brand, '') brand, count(*) lines, sum(net_uzs) net from o group by 1),
+       nb as (select coalesce(n.brand, '') brand, count(*) lines, sum(net_uzs) net from n group by 1)
+  -- lines the two do not share
+  select 'line', 'only_in_copy', o.id, o.ticket_line_id, o.client_id, null::date, null::text
+    from o where not exists (select 1 from n where n.id = o.id)
+  union all
+  select 'line', 'only_in_tickets', null, n.ticket_line_id, n.client_id, null, null from n where n.id is null
+  union all
+  select 'line', 'copy_twice', n.id, n.ticket_line_id, n.client_id, null, null
+    from n where n.ticket_line_id in (select x.ticket_line_id from n x where x.ticket_line_id is not null
+                                       group by 1 having count(*) > 1)
+  union all
+  select 'line', 'unlinked', n.id, null, n.client_id, null, null from n where n.origin = 'unlinked'
+  -- the sale's facts, line by line
+  union all
+  select 'line', f.field, j.id, j.ticket_line_id, j.client_id, null, null
+    from j cross join lateral (values
+           ('client',   j.o_client is distinct from j.client_id),
+           ('date',     j.o_sold   is distinct from j.n_sold),
+           ('brand',    j.o_brand  is distinct from j.n_brand),
+           ('qty',      j.o_qty    is distinct from j.n_qty),
+           ('gross',    j.o_gross  is distinct from j.n_gross),
+           ('discount', coalesce(j.o_disc, 0) <> coalesce(j.n_disc, 0)),
+           ('discount_empty_or_zero', j.o_disc is distinct from j.n_disc and coalesce(j.o_disc, 0) = coalesce(j.n_disc, 0)),
+           ('net',      j.o_net    is distinct from j.n_net),
+           ('seller',   nullif(btrim(j.o_adv), '') is distinct from nullif(btrim(j.n_adv), '')),
+           ('model',    j.o_model  is distinct from j.n_model)) f(field, differs)
+   where f.differs
+  -- what only the copy holds, beside the ticket's or the Catalogue's value
+  union all
+  select 'line', f.field, s.id, s.ticket_line_id, s.client_id, null, null
+    from side s cross join lateral (values
+           -- category_broad: the copy holds the design's broad category (watch, jewellery, accessory), as the till
+           -- writes it, where the Catalogue also knows the type (ring, necklace ...). Not a disagreement: less detail.
+           ('category', s.id is not null and s.cat_model_id is not null and s.cat_kept is distinct from s.cat_cat
+                        and s.cat_kept is distinct from s.cat_broad),
+           ('category_broad', s.id is not null and s.cat_model_id is not null and s.cat_kept is distinct from s.cat_cat
+                        and s.cat_kept is not distinct from s.cat_broad),
+           ('item',     s.origin = 'ticket' and nullif(btrim(s.item), '') is distinct from nullif(btrim(s.item_ticket), '')),
+           ('article',  s.origin = 'ticket' and upper(btrim(s.article)) is distinct from upper(btrim(s.article_ticket))),
+           ('colour',   s.origin = 'ticket' and s.id is not null and s.variant_ticket is not null
+                        and s.cat_variant_id is distinct from s.variant_ticket),
+           ('colour_kept_only', s.origin = 'ticket' and s.variant_ticket is null and s.cat_variant_id is not null)) f(field, differs)
+   where f.differs
+  -- the six stored figures of a client record against a fresh count
+  union all
+  select 'client', f.field, null, null, c.client_id, null, null
+    from crm_clients c join crm_client_totals_next t on t.client_id = c.client_id
+    cross join lateral (values
+           ('spend',        c.lifetime_spend_uzs is distinct from t.lifetime_spend_uzs),
+           ('visits',       c.purchase_occasions is distinct from t.purchase_occasions),
+           ('items',        c.items_bought       is distinct from t.items_bought),
+           ('first',        c.first_purchase_at  is distinct from t.first_purchase_at),
+           ('last',         c.last_purchase_at   is distinct from t.last_purchase_at),
+           ('sellers_seen', coalesce(c.advisors_seen, 0) <> coalesce(t.advisors_seen, 0)),
+           ('sellers_seen_empty_or_zero', c.advisors_seen is distinct from t.advisors_seen
+                                          and coalesce(c.advisors_seen, 0) = coalesce(t.advisors_seen, 0))) f(field, differs)
+   where f.differs
+  union all
+  select 'client', 'stored_without_lines', null, null, c.client_id, null, null
+    from crm_clients c
+   where c.record_state is distinct from 'merged'
+     and (coalesce(c.lifetime_spend_uzs, 0) <> 0 or coalesce(c.purchase_occasions, 0) <> 0 or coalesce(c.items_bought, 0) <> 0
+          or c.first_purchase_at is not null or c.last_purchase_at is not null or coalesce(c.advisors_seen, 0) <> 0)
+     and not exists (select 1 from crm_client_totals_next t where t.client_id = c.client_id)
+  -- day by day and brand by brand
+  union all
+  select 'day', f.field, null, null, null, coalesce(od.sold_at, nd.sold_at), null
+    from od full join nd using (sold_at)
+    cross join lateral (values ('lines', od.lines is distinct from nd.lines), ('net', od.net is distinct from nd.net),
+                               ('qty', od.qty is distinct from nd.qty)) f(field, differs)
+   where f.differs
+  union all
+  select 'brand', f.field, null, null, null, null, nullif(brand, '')
+    from ob full join nb using (brand)
+    cross join lateral (values ('lines', ob.lines is distinct from nb.lines), ('net', ob.net is distinct from nb.net)) f(field, differs)
+   where f.differs
+$$;
+
+
+--
 -- Name: ops_set_state(uuid, text, text, text, text, date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -12451,17 +12585,20 @@ COMMENT ON COLUMN public.ops_pieces.temp_serial IS 'The temporary number (T-…)
 --
 
 CREATE VIEW public.cat_live_incoming WITH (security_invoker='true') AS
- SELECT serial,
-    variant_id,
-    model_id,
-    size,
-    shipped_on,
-    ( SELECT i.shipment
-           FROM public.cat_incoming i
-          WHERE (upper(btrim(i.serial)) = upper(btrim(o.serial)))
-         LIMIT 1) AS shipment
-   FROM public.ops_pieces o
-  WHERE ((state = 'in_transit'::text) AND (variant_id IS NOT NULL));
+ SELECT o.serial,
+    o.variant_id,
+    o.model_id,
+    o.size,
+    COALESCE(o.shipped_on, i.shipped_on) AS shipped_on,
+    COALESCE(NULLIF(btrim(o.shipment), ''::text), i.shipment) AS shipment
+   FROM (public.ops_pieces o
+     LEFT JOIN LATERAL ( SELECT c.shipment,
+            c.shipped_on
+           FROM public.cat_incoming c
+          WHERE (upper(btrim(c.serial)) = upper(btrim(o.serial)))
+          ORDER BY (c.serial COLLATE "C")
+         LIMIT 1) i ON (true))
+  WHERE ((o.state = 'in_transit'::text) AND (o.variant_id IS NOT NULL));
 
 
 --
@@ -12904,6 +13041,286 @@ CREATE SEQUENCE public.crm_client_prs_seq
 
 
 --
+-- Name: crm_transactions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.crm_transactions (
+    id bigint NOT NULL,
+    client_id text NOT NULL,
+    sold_at date NOT NULL,
+    brand text,
+    category text,
+    item text,
+    qty integer,
+    gross_uzs numeric(14,0),
+    discount_pct numeric(6,4),
+    net_uzs numeric(14,0),
+    advisor text,
+    article text,
+    import_batch bigint,
+    cat_model_id text,
+    cat_variant_id text,
+    cat_name_ru text,
+    cat_name_en text,
+    cat_thumb_url text,
+    ticket_line_id uuid
+);
+
+
+--
+-- Name: ops_ticket_lines; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ops_ticket_lines (
+    line_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    ticket_id uuid NOT NULL,
+    line_no integer NOT NULL,
+    kind text DEFAULT 'sale'::text NOT NULL,
+    article text,
+    item_name text,
+    size text,
+    model_id text,
+    variant_id text,
+    piece_id uuid,
+    serial_raw text,
+    qty integer DEFAULT 1 NOT NULL,
+    price_list numeric(14,0),
+    price_current numeric(14,0),
+    discount_pct numeric(6,4),
+    discount_amt numeric(14,0),
+    net numeric(14,0),
+    brand_raw text,
+    colour text,
+    extra jsonb,
+    CONSTRAINT ops_ticket_lines_kind_check CHECK ((kind = ANY (ARRAY['sale'::text, 'refund'::text])))
+);
+
+
+--
+-- Name: ops_tickets; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ops_tickets (
+    ticket_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    store_id smallint NOT NULL,
+    source text NOT NULL,
+    ticket_no text NOT NULL,
+    sold_at date NOT NULL,
+    seller text,
+    seller_raw text,
+    client_id text,
+    card_no text,
+    entered_by text,
+    note text,
+    fiscal_ref text,
+    status text DEFAULT 'posted'::text NOT NULL,
+    source_file text,
+    loaded_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    client_raw text,
+    receipt_text text,
+    walk_in boolean DEFAULT false NOT NULL,
+    void_reason text,
+    voided_by text,
+    voided_at timestamp with time zone,
+    colibri_no text,
+    display_no text,
+    colibri_check text,
+    colibri_note text,
+    colibri_seen_at timestamp with time zone,
+    discount_reason text,
+    CONSTRAINT ops_tickets_colibri_check_check CHECK ((colibri_check = ANY (ARRAY['matched'::text, 'differs'::text]))),
+    CONSTRAINT ops_tickets_source_check CHECK ((source = ANY (ARRAY['colibri'::text, 'delardi'::text, 'training'::text]))),
+    CONSTRAINT ops_tickets_status_check CHECK ((status = ANY (ARRAY['posted'::text, 'void'::text])))
+);
+
+
+--
+-- Name: COLUMN ops_tickets.discount_reason; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.ops_tickets.discount_reason IS 'Till sale: why a line was discounted above 10% (typed once per sale). Shown in the till''s ticket view, never on the receipt.';
+
+
+--
+-- Name: ops_sale_lines; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.ops_sale_lines WITH (security_invoker='true') AS
+ SELECT l.line_id,
+    l.ticket_id,
+    l.line_no,
+    k.store_id,
+    k.source,
+    k.status,
+    k.ticket_no,
+    k.display_no,
+    k.sold_at AS sold_on,
+    l.kind,
+        CASE
+            WHEN (l.kind = 'refund'::text) THEN (- l.qty)
+            ELSE l.qty
+        END AS qty,
+    l.price_list,
+    (
+        CASE
+            WHEN (l.kind = 'refund'::text) THEN (- l.price_current)
+            ELSE l.price_current
+        END)::numeric(14,0) AS gross_uzs,
+    l.discount_pct,
+    (
+        CASE
+            WHEN (l.kind = 'refund'::text) THEN (- l.discount_amt)
+            ELSE l.discount_amt
+        END)::numeric(14,0) AS discount_amt,
+    (
+        CASE
+            WHEN (l.kind = 'refund'::text) THEN (- l.net)
+            ELSE l.net
+        END)::numeric(14,0) AS net_uzs,
+    COALESCE(NULLIF(btrim((l.extra ->> 'seller'::text)), ''::text), k.seller) AS seller,
+    k.seller AS ticket_seller,
+    k.client_id,
+    COALESCE(NULLIF(c2.merged_into, ''::text), NULLIF(c.merged_into, ''::text), k.client_id) AS client_now,
+    l.model_id,
+    l.variant_id,
+    l.piece_id,
+    l.serial_raw AS serial,
+    l.article,
+    l.colour,
+    l.item_name,
+    l.size,
+    l.brand_raw,
+    ((k.status = 'posted'::text) AND (k.source <> 'training'::text)) AS counts,
+    (k.client_id IS NOT NULL) AS has_client,
+    (NULLIF(c.merged_into, ''::text) IS NOT NULL) AS client_merged
+   FROM (((public.ops_ticket_lines l
+     JOIN public.ops_tickets k ON ((k.ticket_id = l.ticket_id)))
+     LEFT JOIN public.crm_clients c ON ((c.client_id = k.client_id)))
+     LEFT JOIN public.crm_clients c2 ON ((c2.client_id = NULLIF(c.merged_into, ''::text))));
+
+
+--
+-- Name: crm_lines_next; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.crm_lines_next WITH (security_invoker='true') AS
+ SELECT t.id,
+    s.client_now AS client_id,
+    s.sold_on AS sold_at,
+    COALESCE(
+        CASE
+            WHEN ((COALESCE(btrim(m.brand), ''::text) = ''::text) OR (lower(btrim(m.brand)) = 'unassigned'::text)) THEN NULL::text
+            WHEN (m.brand = COALESCE(t.brand, s.brand_raw)) THEN m.brand
+            ELSE public.crm_brand_canon(m.brand)
+        END, t.brand, s.brand_raw) AS brand,
+        CASE
+            WHEN (t.id IS NOT NULL) THEN t.category
+            ELSE m.category
+        END AS category,
+        CASE
+            WHEN (t.id IS NOT NULL) THEN t.item
+            ELSE s.item_name
+        END AS item,
+    s.qty,
+    s.gross_uzs,
+    s.discount_pct,
+    s.net_uzs,
+    s.seller AS advisor,
+        CASE
+            WHEN (t.id IS NOT NULL) THEN t.article
+            ELSE s.article
+        END AS article,
+    t.import_batch,
+    s.model_id AS cat_model_id,
+        CASE
+            WHEN (t.id IS NOT NULL) THEN t.cat_variant_id
+            ELSE s.variant_id
+        END AS cat_variant_id,
+    t.cat_name_ru,
+    t.cat_name_en,
+    t.cat_thumb_url,
+    s.line_id AS ticket_line_id,
+        CASE
+            WHEN (t.id IS NOT NULL) THEN t.brand
+            ELSE s.brand_raw
+        END AS brand_stored,
+    s.ticket_id,
+    s.ticket_no,
+    'ticket'::text AS origin,
+    s.client_id AS client_on_ticket,
+    m.retail_category AS category_catalogue,
+    s.item_name AS item_ticket,
+    s.article AS article_ticket,
+    s.variant_id AS variant_ticket
+   FROM ((public.ops_sale_lines s
+     LEFT JOIN public.crm_transactions t ON ((t.ticket_line_id = s.line_id)))
+     LEFT JOIN public.cat_models m ON ((m.model_id = s.model_id)))
+  WHERE (s.counts AND s.has_client)
+UNION ALL
+ SELECT t.id,
+    COALESCE(NULLIF(c2.merged_into, ''::text), NULLIF(c.merged_into, ''::text), t.client_id) AS client_id,
+    t.sold_at,
+    COALESCE(
+        CASE
+            WHEN ((COALESCE(btrim(m.brand), ''::text) = ''::text) OR (lower(btrim(m.brand)) = 'unassigned'::text)) THEN NULL::text
+            WHEN (m.brand = t.brand) THEN t.brand
+            ELSE public.crm_brand_canon(m.brand)
+        END, t.brand) AS brand,
+    t.category,
+    t.item,
+    t.qty,
+    t.gross_uzs,
+    t.discount_pct,
+    t.net_uzs,
+    t.advisor,
+    t.article,
+    t.import_batch,
+    t.cat_model_id,
+    t.cat_variant_id,
+    t.cat_name_ru,
+    t.cat_name_en,
+    t.cat_thumb_url,
+    t.ticket_line_id,
+    t.brand AS brand_stored,
+    NULL::uuid AS ticket_id,
+    NULL::text AS ticket_no,
+        CASE
+            WHEN (t.sold_at < '2023-01-01'::date) THEN 'history'::text
+            ELSE 'unlinked'::text
+        END AS origin,
+    NULL::text AS client_on_ticket,
+    m.retail_category AS category_catalogue,
+    NULL::text AS item_ticket,
+    NULL::text AS article_ticket,
+    NULL::text AS variant_ticket
+   FROM (((public.crm_transactions t
+     LEFT JOIN public.cat_models m ON ((m.model_id = t.cat_model_id)))
+     LEFT JOIN public.crm_clients c ON ((c.client_id = t.client_id)))
+     LEFT JOIN public.crm_clients c2 ON ((c2.client_id = NULLIF(c.merged_into, ''::text))))
+  WHERE (t.ticket_line_id IS NULL);
+
+
+--
+-- Name: crm_client_totals_next; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.crm_client_totals_next WITH (security_invoker='true') AS
+ SELECT client_id,
+    sum(net_uzs) AS lifetime_spend_uzs,
+    (NULLIF(count(DISTINCT sold_at), 0))::integer AS purchase_occasions,
+    (sum(qty))::integer AS items_bought,
+    min(sold_at) AS first_purchase_at,
+    max(sold_at) AS last_purchase_at,
+    (NULLIF(count(DISTINCT advisor), 0))::integer AS advisors_seen,
+    (count(*))::integer AS lines,
+    (count(*) FILTER (WHERE (origin <> 'ticket'::text)))::integer AS history_lines,
+    sum(net_uzs) FILTER (WHERE (origin <> 'ticket'::text)) AS history_net_uzs
+   FROM public.crm_lines_next n
+  GROUP BY client_id;
+
+
+--
 -- Name: crm_contacts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -13264,108 +13681,6 @@ CREATE SEQUENCE public.crm_important_dates_id_seq
 --
 
 ALTER SEQUENCE public.crm_important_dates_id_seq OWNED BY public.crm_important_dates.id;
-
-
---
--- Name: crm_transactions; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.crm_transactions (
-    id bigint NOT NULL,
-    client_id text NOT NULL,
-    sold_at date NOT NULL,
-    brand text,
-    category text,
-    item text,
-    qty integer,
-    gross_uzs numeric(14,0),
-    discount_pct numeric(6,4),
-    net_uzs numeric(14,0),
-    advisor text,
-    article text,
-    import_batch bigint,
-    cat_model_id text,
-    cat_variant_id text,
-    cat_name_ru text,
-    cat_name_en text,
-    cat_thumb_url text,
-    ticket_line_id uuid
-);
-
-
---
--- Name: ops_ticket_lines; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ops_ticket_lines (
-    line_id uuid DEFAULT gen_random_uuid() NOT NULL,
-    ticket_id uuid NOT NULL,
-    line_no integer NOT NULL,
-    kind text DEFAULT 'sale'::text NOT NULL,
-    article text,
-    item_name text,
-    size text,
-    model_id text,
-    variant_id text,
-    piece_id uuid,
-    serial_raw text,
-    qty integer DEFAULT 1 NOT NULL,
-    price_list numeric(14,0),
-    price_current numeric(14,0),
-    discount_pct numeric(6,4),
-    discount_amt numeric(14,0),
-    net numeric(14,0),
-    brand_raw text,
-    colour text,
-    extra jsonb,
-    CONSTRAINT ops_ticket_lines_kind_check CHECK ((kind = ANY (ARRAY['sale'::text, 'refund'::text])))
-);
-
-
---
--- Name: ops_tickets; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.ops_tickets (
-    ticket_id uuid DEFAULT gen_random_uuid() NOT NULL,
-    store_id smallint NOT NULL,
-    source text NOT NULL,
-    ticket_no text NOT NULL,
-    sold_at date NOT NULL,
-    seller text,
-    seller_raw text,
-    client_id text,
-    card_no text,
-    entered_by text,
-    note text,
-    fiscal_ref text,
-    status text DEFAULT 'posted'::text NOT NULL,
-    source_file text,
-    loaded_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    client_raw text,
-    receipt_text text,
-    walk_in boolean DEFAULT false NOT NULL,
-    void_reason text,
-    voided_by text,
-    voided_at timestamp with time zone,
-    colibri_no text,
-    display_no text,
-    colibri_check text,
-    colibri_note text,
-    colibri_seen_at timestamp with time zone,
-    discount_reason text,
-    CONSTRAINT ops_tickets_colibri_check_check CHECK ((colibri_check = ANY (ARRAY['matched'::text, 'differs'::text]))),
-    CONSTRAINT ops_tickets_source_check CHECK ((source = ANY (ARRAY['colibri'::text, 'delardi'::text, 'training'::text]))),
-    CONSTRAINT ops_tickets_status_check CHECK ((status = ANY (ARRAY['posted'::text, 'void'::text])))
-);
-
-
---
--- Name: COLUMN ops_tickets.discount_reason; Type: COMMENT; Schema: public; Owner: -
---
-
-COMMENT ON COLUMN public.ops_tickets.discount_reason IS 'Till sale: why a line was discounted above 10% (typed once per sale). Shown in the till''s ticket view, never on the receipt.';
 
 
 --
@@ -19607,6 +19922,22 @@ GRANT ALL ON FUNCTION public.ops_resolve_review(p_review bigint, p_resolution te
 
 
 --
+-- Name: FUNCTION ops_sales_compare(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ops_sales_compare() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ops_sales_compare() TO service_role;
+
+
+--
+-- Name: FUNCTION ops_sales_compare_detail(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ops_sales_compare_detail() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ops_sales_compare_detail() TO service_role;
+
+
+--
 -- Name: FUNCTION ops_set_state(p_piece uuid, p_state text, p_actor text, p_note text, p_client text, p_until date); Type: ACL; Schema: public; Owner: -
 --
 
@@ -20990,6 +21321,48 @@ GRANT ALL ON SEQUENCE public.crm_client_prs_seq TO service_role;
 
 
 --
+-- Name: TABLE crm_transactions; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.crm_transactions TO service_role;
+
+
+--
+-- Name: TABLE ops_ticket_lines; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.ops_ticket_lines TO service_role;
+
+
+--
+-- Name: TABLE ops_tickets; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.ops_tickets TO service_role;
+
+
+--
+-- Name: TABLE ops_sale_lines; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.ops_sale_lines TO service_role;
+
+
+--
+-- Name: TABLE crm_lines_next; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.crm_lines_next TO service_role;
+
+
+--
+-- Name: TABLE crm_client_totals_next; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.crm_client_totals_next TO service_role;
+
+
+--
 -- Name: TABLE crm_contacts; Type: ACL; Schema: public; Owner: -
 --
 
@@ -21113,27 +21486,6 @@ GRANT ALL ON TABLE public.crm_important_dates TO service_role;
 --
 
 GRANT ALL ON SEQUENCE public.crm_important_dates_id_seq TO service_role;
-
-
---
--- Name: TABLE crm_transactions; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.crm_transactions TO service_role;
-
-
---
--- Name: TABLE ops_ticket_lines; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.ops_ticket_lines TO service_role;
-
-
---
--- Name: TABLE ops_tickets; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.ops_tickets TO service_role;
 
 
 --
