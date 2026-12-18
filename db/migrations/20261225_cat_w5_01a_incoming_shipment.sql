@@ -17,8 +17,11 @@ set local lock_timeout = '5s';
 --     The row of the older list is found as before, by the serial with capitals and outer spaces ignored. When two
 --     rows there differ only in that, the one whose serial sorts first byte by byte is taken, always the same one
 --     (before, it was whichever the database met first).
--- What the Catalogue shows: before, "in transit" lines without a shipment for those pieces; after, each line with
--- the shipment Inventory holds. A piece that had its shipment from the older list keeps it.
+-- What people see: nothing new today. The Catalogue page shows "N in transit", the sizes and the date shipped; it
+-- does not print the shipment. The service's answer now carries the shipment for every piece that has one in
+-- Inventory, so whatever reads it later (labels, the website) gets one truth. The only visible change possible: a
+-- "Shipped dd.mm" date for a piece whose date is in the older list only. A piece that had its shipment from the
+-- older list keeps it.
 -- What does not change: no data, no table, no function, no right. The view keeps its six columns, their order and
 -- types, its option security_invoker, its owner and its rights (service_role only; closed to anon and
 -- authenticated), so the functions that read it (the filters and counts) and the catalogue service work unchanged:

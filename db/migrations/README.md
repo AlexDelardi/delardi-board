@@ -43,7 +43,8 @@ The steps from writing a migration to its go-live are in `db/README.md`.
 `20261225_cat_w5_01a_incoming_shipment.sql` waits for its go-live. It rewrites one view, `cat_live_incoming` (the
 Catalogue's pieces in transit): the shipment and the date shipped come from the Inventory register (`ops_pieces`)
 first, and from the older list `cat_incoming` only when the register has none. Before, the shipment came from the
-older list alone, so a piece uploaded through Inventory showed no shipment in the Catalogue. No data, no function
+older list alone, so the service answered without a shipment for a piece uploaded through Inventory. The Catalogue page
+does not print the shipment (only the count, sizes and date shipped), so nobody sees a difference today. No data, no function
 and no right changes; the view keeps its columns, its option and its rights. Test: `db/tests/cat_t6_incoming_shipment.sql`.
 Undo: `db/rollback/cat_w5_01a_incoming_shipment_rollback.sql`.
 
