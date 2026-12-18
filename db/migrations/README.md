@@ -1,7 +1,8 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. Right now there are none.
+and the ones gone live since the baseline was last refreshed. Right now there is one, waiting for its go-live
+("Incoming shipments" below).
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -36,3 +37,15 @@ Names are compared byte by byte, as plain text, not as dates or numbers.
   number.
 
 The steps from writing a migration to its go-live are in `db/README.md`.
+
+## Incoming shipments (slice 5.1a)
+
+`20261225_cat_w5_01a_incoming_shipment.sql` waits for its go-live. It rewrites one view, `cat_live_incoming` (the
+Catalogue's pieces in transit): the shipment and the date shipped come from the Inventory register (`ops_pieces`)
+first, and from the older list `cat_incoming` only when the register has none. Before, the shipment came from the
+older list alone, so a piece uploaded through Inventory showed no shipment in the Catalogue. No data, no function
+and no right changes; the view keeps its columns, its option and its rights. Test: `db/tests/cat_t6_incoming_shipment.sql`.
+Undo: `db/rollback/cat_w5_01a_incoming_shipment_rollback.sql`.
+
+Go-live: the database (the paste), the drift check and its record, then the merge. No service is deployed and no
+page changes. Until then `db/checks/drift.expected` and `db/checks/drift.production` differ in `views` only.

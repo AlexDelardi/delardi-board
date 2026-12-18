@@ -12,7 +12,7 @@ go into this repository.
 | `schema.sql` | The structure as it is now, in one file: tables, views, functions, sequences, triggers, indexes and who may use what. Read it to see the database. It is written by a script, never by hand. |
 | `schema.version` | One line: the name of the last migration `schema.sql` contains. |
 | `functions/` | The current text of every function, one file each. A function is read and changed here (`functions/README.md`). |
-| `migrations/` | The migrations newer than `schema.sql`: changes being prepared or gone live since the last refresh. None right now. |
+| `migrations/` | The migrations newer than `schema.sql`: changes being prepared or gone live since the last refresh. One waits for its go-live (`migrations/README.md`, "Incoming shipments"). |
 | `migrations/archive/` | The migrations `schema.sql` already contains, kept for the record, with the history of November and December 2026 in its `README.md`. Nothing runs them any more, and none is ever edited: `MANIFEST` there records each file's sha256, and a test fails when a file no longer matches. |
 | `rollback/` | An emergency undo for a migration, where one was written. |
 | `checks/` | Read-only queries that compare production with this repository: `drift.sql`, the answer this repository gives (`drift.expected`), the answer production gave when it was last read, with the date (`drift.production`), and two helpers that find what differs. |
