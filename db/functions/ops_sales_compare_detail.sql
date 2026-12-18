@@ -90,7 +90,8 @@ AS $function$
   select 'client', 'stored_without_lines', null, null, c.client_id, null, null
     from crm_clients c
    where c.record_state is distinct from 'merged'
-     and (coalesce(c.lifetime_spend_uzs, 0) <> 0 or coalesce(c.purchase_occasions, 0) <> 0 or coalesce(c.items_bought, 0) <> 0)
+     and (coalesce(c.lifetime_spend_uzs, 0) <> 0 or coalesce(c.purchase_occasions, 0) <> 0 or coalesce(c.items_bought, 0) <> 0
+          or c.first_purchase_at is not null or c.last_purchase_at is not null or coalesce(c.advisors_seen, 0) <> 0)
      and not exists (select 1 from crm_client_totals_next t where t.client_id = c.client_id)
   -- day by day and brand by brand
   union all

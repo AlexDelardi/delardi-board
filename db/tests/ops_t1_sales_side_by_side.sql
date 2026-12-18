@@ -524,8 +524,13 @@ begin
   perform pg_temp.zz_plant('zeros stored and no line',
     $p$ insert into crm_clients(client_id, record_type, lifetime_spend_uzs, purchase_occasions, items_bought) values ('ZZS-D', 'client', 0, 0, 0) $p$,
     array[]::text[]);
-  -- the field "ticket" (the copy's line and the reading name two tickets) cannot be planted: both read the ticket
-  -- through the same ticket line. It is never listed for the fixtures in any of the plants above.
+  -- a date or a count of sellers stored for a client with no line is listed too
+  perform pg_temp.zz_plant('a last purchase date stored and no line',
+    $p$ insert into crm_clients(client_id, record_type, last_purchase_at) values ('ZZS-D', 'client', date '2033-03-01') $p$,
+    array['client.stored_without_lines:ZZS-D']);
+  perform pg_temp.zz_plant('sellers seen stored and no line',
+    $p$ insert into crm_clients(client_id, record_type, advisors_seen) values ('ZZS-D', 'client', 1) $p$,
+    array['client.stored_without_lines:ZZS-D']);
 
   -- every plant is undone: the fixtures agree again
   v_a := pg_temp.zz_diffs();
