@@ -1,4 +1,4 @@
 # Production's own answer to db/checks/drift.sql, with the day it was read. Written only after the query was run on
 # production (SQL Editor or the read-only connector); db/dev/refresh_baseline.sh requires it to equal drift.expected.
 # read: 2026-12-18
-relations=110:9db02574 constraints=316:20a99139 indexes=208:e4bd5a13 triggers=18:e9625afa views=5:89ad2f9e sequences=48:98338bfa policies=0:d41d8cd9 function_text=285:4155277f function_settings=285:3d9ca881 function_rights=285:3eaedcd2 table_rights=110:bfd03d46 sequence_rights=48:35b2ab13 schema_rights=1:4257d5a7 defaults=4:043d54df types=2:27e92b36
+relations=110:9db02574 constraints=316:20a99139 indexes=208:e4bd5a13 triggers=18:e9625afa views=5:4678fe48 sequences=48:98338bfa policies=0:d41d8cd9 function_text=285:4155277f function_settings=285:3d9ca881 function_rights=285:3eaedcd2 table_rights=110:bfd03d46 sequence_rights=48:35b2ab13 schema_rights=1:4257d5a7 defaults=4:043d54df types=2:27e92b36

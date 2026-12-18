@@ -64,8 +64,8 @@ raw as (
     from pg_catalog.pg_trigger t join rel r on r.oid = t.tgrelid
    where not t.tgisinternal
   union all
-  -- the view's query, with every run of spaces and line breaks made one space
-  select 'views', r.name, regexp_replace(pg_catalog.pg_get_viewdef(r.oid) collate "C", '\s+', ' ', 'g')
+  -- the view's query, exactly as the database prints it
+  select 'views', r.name, pg_catalog.pg_get_viewdef(r.oid)
     from rel r where r.relkind in ('v', 'm')
   union all
   select 'sequences', s.name, ''
@@ -125,6 +125,19 @@ raw as (
                    || case when pg_catalog.has_table_privilege(w.oid, r.oid, 'trigger') then 'g' else '-' end,
                    ' ' order by w.role collate "C")
             from who w)
+         -- a right given on single columns: which column, which role, which right (nothing is added when there is none)
+         || coalesce((select ' columns: ' || string_agg(a.attname::text || '/' || w2.role || '/'
+                                || case when pg_catalog.has_column_privilege(w2.oid, r.oid, a.attnum, 'select') then 's' else '-' end
+                                || case when pg_catalog.has_column_privilege(w2.oid, r.oid, a.attnum, 'insert') then 'i' else '-' end
+                                || case when pg_catalog.has_column_privilege(w2.oid, r.oid, a.attnum, 'update') then 'u' else '-' end
+                                || case when pg_catalog.has_column_privilege(w2.oid, r.oid, a.attnum, 'references') then 'r' else '-' end,
+                                ' ' order by (a.attname::text || '/' || w2.role) collate "C")
+                        from pg_catalog.pg_attribute a cross join who w2
+                       where a.attrelid = r.oid and a.attnum > 0 and not a.attisdropped
+                         and (   (pg_catalog.has_column_privilege(w2.oid, r.oid, a.attnum, 'select') and not pg_catalog.has_table_privilege(w2.oid, r.oid, 'select'))
+                              or (pg_catalog.has_column_privilege(w2.oid, r.oid, a.attnum, 'insert') and not pg_catalog.has_table_privilege(w2.oid, r.oid, 'insert'))
+                              or (pg_catalog.has_column_privilege(w2.oid, r.oid, a.attnum, 'update') and not pg_catalog.has_table_privilege(w2.oid, r.oid, 'update'))
+                              or (pg_catalog.has_column_privilege(w2.oid, r.oid, a.attnum, 'references') and not pg_catalog.has_table_privilege(w2.oid, r.oid, 'references')))), '')
     from rel r
   union all
   -- per sequence and per role: u(sage) s(elect, read the value) w(rite: update, set the value)
