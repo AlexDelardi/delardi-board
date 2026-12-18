@@ -76,6 +76,9 @@ run "qa/registry-parity.sh" qa/registry-parity.sh
 # the same database must still give the saved fingerprint line: a migration that changes the schema and forgets to
 # refresh db/checks/drift.expected fails here (the line names the columns that differ)
 OKLINE='^drift: equal to ' run "qa/drift.sh --expect db/checks/drift.expected" qa/drift.sh --expect db/checks/drift.expected
+# db/functions/ holds each function's current text, one file per function: every file must load to exactly the
+# function that database has (text, settings, rights), with no function without a file and no file without a function
+run "qa/functions.sh" qa/functions.sh
 
 # The tools are found from their build scripts (<tool>/src/build.py), so a new tool is never forgotten.
 for b in */src/build.py; do

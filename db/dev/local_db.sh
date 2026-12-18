@@ -90,7 +90,17 @@ SQL
     [ -e "$f" ] || continue
     [[ "$(basename "$f")" > "$base" ]] || continue
     echo "applying ${f#"$ROOT"/}"
-    "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -q -f "$f" >/dev/null
+    # A line "-- include: db/functions/<file>.sql" stands for that file's current content (db/functions/README.md).
+    # A migration without one is run from its own file, so an error names the file and the line as before.
+    "$ROOT/db/dev/expand_includes.sh" "$f" > "$PGDIR/migration_expanded.sql"
+    if cmp -s "$f" "$PGDIR/migration_expanded.sql"; then
+      "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -q -f "$f" >/dev/null
+    else
+      echo "  with includes: $("$ROOT/db/dev/expand_includes.sh" --list "$f" | paste -sd' ' -)"
+      # The included text is today's, which may use a column a later migration adds: bodies are not checked
+      # against the tables here. qa/functions.sh loads every file again at the end, with the check on.
+      PGOPTIONS="-c check_function_bodies=off" "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -q -f "$PGDIR/migration_expanded.sql" >/dev/null
+    fi
   done
 
   echo "PSQL=\"${PSQL_CMD[*]}\""

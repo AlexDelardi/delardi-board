@@ -39,6 +39,8 @@ catalogue), so every test in `db/tests/` passes on this database.
 db/dev/local_db.sh start            # (re)create the cluster, load snapshot + newer migrations
 db/dev/local_db.sh stop             # stop it
 db/dev/run_sql_tests.sh [pattern]   # run db/tests/<pattern>*.sql (default: s3_)
+db/dev/export_functions.sh          # write db/functions/: one file per function, from this database
+db/dev/make_paste.sh FILE           # print the text to paste into the Supabase SQL Editor for a migration
 ```
 
 `start` prints the connection command:
@@ -98,3 +100,29 @@ The three files share one text for what they look at (between the two
 After a migration that changes the schema, the saved line changes: print the
 new one with `qa/drift.sh`, save it in `db/checks/drift.expected`, and
 confirm it against production once the migration is applied there.
+
+## One file per function
+
+`db/functions/` holds the current text of every function of schema `public`, one file each
+(`db/functions/README.md` has the rule and the steps for changing a function). Three scripts here serve it:
+
+- `db/dev/export_functions.sh` writes the files from this database: a short header, the function exactly as
+  `pg_get_functiondef()` prints it, its rights as `revoke` and `grant` lines made from the function's own list of
+  rights, and `alter function ... owner to` only when the owner is not `postgres`. Running it twice changes
+  nothing. It prints every file it adds, changes or removes (a file whose function is gone is removed). A file
+  that differs from the database and has changes git has not saved is not touched: it prints `KEPT` and exits 1;
+  `--force` replaces it. `-d DIR` writes into another folder; `--names` only lists `file name<TAB>signature`.
+- `db/dev/expand_includes.sh FILE` prints a migration with every line `-- include: db/functions/<file>.sql`
+  replaced by that file as it is now. `start` applies every migration through it, so a migration that changes a
+  function holds only the include line. A misspelt include line, or one that names a missing file, stops `start`.
+  A migration with include lines is loaded without checking function bodies against the tables, because the
+  included text is today's and may use a column a later migration adds; `qa/functions.sh` checks every file at
+  the end.
+- `db/dev/make_paste.sh [-o FILE] <migration file> [db/functions/<file>.sql ...]` makes the one text to paste into
+  the Supabase SQL Editor: a header, `begin;`, `set local lock_timeout = '5s';`, the migration with its includes
+  expanded (its own first `set local lock_timeout = '5s';` left out), the function files named after it,
+  `commit;` and `notify pgrst, 'reload schema';`. It refuses a migration with a `begin;` or `commit;` of its own.
+  With this database running, the header lists the fingerprint (md5 of the stored text) of every included
+  function, and the last lines hold a query that prints the same on production, to compare after pasting.
+
+`qa/functions.sh` (run by `qa/run-all.sh` after the drift check) fails when a file and the database disagree.

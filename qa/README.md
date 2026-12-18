@@ -35,7 +35,7 @@ Supabase source edits are **not deployed** by any of this; deployment needs a se
 
 ## The database checks
 
-`qa/run-all.sh` runs these three first, in this order, on the local test database (`db/dev/README.md`):
+`qa/run-all.sh` runs these four first, in this order, on the local test database (`db/dev/README.md`):
 
 - the SQL tests in `db/tests/` (`db/dev/run_sql_tests.sh <prefix>` for every prefix);
 - `qa/registry-parity.sh`: the kit's built-in tool list equals what the database returns;
@@ -43,6 +43,13 @@ Supabase source edits are **not deployed** by any of this; deployment needs a se
   fingerprint line of `db/checks/drift.sql`. A migration that changes the schema changes the line, so it fails until
   the new line is saved in `db/checks/drift.expected` (print it with `qa/drift.sh`). The script also fails if
   `drift.sql`, `drift_detail.sql` and `drift_body.sql` no longer share one text for what they look at.
+- `qa/functions.sh`: `db/functions/` holds one file per function of schema `public`, and each file is true. It
+  fails, naming the function, when a function has no file, a file has no function, loading all the files (in a
+  transaction that is rolled back) changes any function's text, settings or rights, or a file is not byte for byte
+  what `db/dev/export_functions.sh` writes. "The migration and the file disagree" means: change the file, then build
+  the migration from it (`db/functions/README.md`). It also tests `db/dev/make_paste.sh` and the include lines on a
+  made-up migration in a temporary folder. Last line: `N passed, M failed` (one check per function, then the
+  paste checks).
 
 ## Keeping the repository public-safe
 
