@@ -314,7 +314,7 @@ SELECT pg_catalog.setval('public.crm_telegram_chats_id_seq', 1, false);
 -- Name: crm_transactions_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.crm_transactions_id_seq', 1, false);
+SELECT pg_catalog.setval('public.crm_transactions_id_seq', 1, true);
 
 
 --
