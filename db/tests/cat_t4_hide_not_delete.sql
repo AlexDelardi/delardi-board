@@ -224,8 +224,8 @@ select string_agg(md5(p.prosrc), ' ' order by p.proname) as fn_1 from pg_proc p
  where p.oid in ('public.cat_load(jsonb,text)'::regprocedure, 'public.cat_refresh_hidden(text[])'::regprocedure, 'public.stk_row_design(text,text,jsonb)'::regprocedure,
                  'public.cat_match_article(text)'::regprocedure, 'public.cat_apply_incoming()'::regprocedure) \gset
 select set_config('zz.fn_1', :'fn_1', true) \gset zz_
-\i db/migrations/20261217_cat_w3_1_hide_not_delete.sql
-\i db/migrations/20261217_cat_w3_1_hide_not_delete.sql
+\i db/migrations/archive/20261217_cat_w3_1_hide_not_delete.sql
+\i db/migrations/archive/20261217_cat_w3_1_hide_not_delete.sql
 do $$
 declare v_t text;
 begin
@@ -259,7 +259,7 @@ select (select count(*) from lock_open_objects()) as rb_open,
        (select count(*) from cat_models where gone_since is not null) as rb_dates,
        (select not hidden and gone_since is null from cat_models where model_id = 'ZZ-GON-RB') as rb_shown \gset
 begin;
-\i db/migrations/20261217_cat_w3_1_hide_not_delete.sql
+\i db/migrations/archive/20261217_cat_w3_1_hide_not_delete.sql
 commit;
 select string_agg(md5(p.prosrc), ' ' order by p.proname) = :'fn_1' as fn_again from pg_proc p
  where p.oid in ('public.cat_load(jsonb,text)'::regprocedure, 'public.cat_refresh_hidden(text[])'::regprocedure, 'public.stk_row_design(text,text,jsonb)'::regprocedure,

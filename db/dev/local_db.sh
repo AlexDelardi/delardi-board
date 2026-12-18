@@ -23,13 +23,27 @@ stop_cluster() {
 }
 
 start_cluster() {
-  # the last migration in the snapshot; must be a real migration file, else every newer one is misjudged
-  local base
+  # db/schema.version names the last migration db/schema.sql already contains. That file lives in the archive;
+  # db/migrations/ holds only what is newer. Anything else is a mistake, and the start stops before building.
+  local base f name
   base=$(tr -d '[:space:]' < "$ROOT/db/schema.version")
-  if [ -z "$base" ] || [ ! -f "$ROOT/db/migrations/$base" ]; then
-    echo "db/schema.version names '$base', which is not a file in db/migrations/" >&2
+  if [ -z "$base" ] || [ ! -f "$ROOT/db/migrations/archive/$base" ]; then
+    echo "db/schema.version names '$base', which is not a file in db/migrations/archive/" >&2
     exit 1
   fi
+  for f in "$ROOT"/db/migrations/*.sql; do
+    [ -e "$f" ] || continue
+    name=$(basename "$f")
+    if [ -e "$ROOT/db/migrations/archive/$name" ]; then
+      echo "db/migrations/$name is also in db/migrations/archive/: db/schema.sql already contains it, remove the copy" >&2
+      exit 1
+    fi
+    if [[ ! "$name" > "$base" ]]; then
+      echo "db/migrations/$name does not sort after $base (db/schema.version), the last migration in db/schema.sql:" >&2
+      echo "a new migration must have a later name, or it would not be applied in order" >&2
+      exit 1
+    fi
+  done
 
   id "$PGUSER_OS" >/dev/null 2>&1 || useradd -m "$PGUSER_OS"
   stop_cluster
@@ -51,44 +65,19 @@ create role authenticated nologin;
 create role service_role nologin bypassrls;
 create role supabase_admin superuser nologin;
 -- As on Supabase: the text-search helper pg_trgm lives in a schema of its own, "extensions". db/schema.sql needs
--- it for the index cat_models_search.
+-- it for the index cat_models_search, and does not create that schema itself.
 create schema extensions;
 create extension pg_trgm schema extensions;
 SQL
 
-  # schema.sql: drop psql meta-commands (lines starting with a backslash).
-  # Two harmless errors are expected (see whitelist below), so no ON_ERROR_STOP.
-  grep -v '^\\' "$ROOT/db/schema.sql" | "${PSQL_CMD[@]}" -q -f - >/dev/null 2>"$PGDIR/schema_load.err" || true
+  # The baseline: the structure with its rights (db/schema.sql), then the rows a fresh database holds
+  # (db/dev/baseline_rows.sql). Both are written by db/dev/refresh_baseline.sh and load without a single error.
+  "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -q -f "$ROOT/db/schema.sql" >/dev/null
+  "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -q -f "$ROOT/db/dev/baseline_rows.sql" >/dev/null
 
-  local unexpected
-  unexpected=$(grep 'ERROR:' "$PGDIR/schema_load.err" \
-    | grep -v -e 'transaction_timeout' -e 'schema "public" already exists' || true)
-  if [ -n "$unexpected" ]; then
-    echo "schema load had unexpected errors:" >&2
-    echo "$unexpected" >&2
-    exit 1
-  fi
-
-  local tables fn1 fn2 idx
-  tables=$("${PSQL_CMD[@]}" -Atc "select count(*) from pg_tables where schemaname='public'")
-  fn1=$("${PSQL_CMD[@]}" -Atc "select to_regprocedure('public.ops_load_tickets(jsonb,text)') is not null")
-  fn2=$("${PSQL_CMD[@]}" -Atc "select to_regprocedure('public.ops_link_crm_tickets(text)') is not null")
-  idx=$("${PSQL_CMD[@]}" -Atc "select to_regclass('public.cat_models_search') is not null")
-  if [ "$tables" -lt 61 ] || [ "$fn1" != "t" ] || [ "$fn2" != "t" ] || [ "$idx" != "t" ]; then
-    echo "schema load check failed: tables=$tables ops_load_tickets=$fn1 ops_link_crm_tickets=$fn2 cat_models_search=$idx" >&2
-    echo "schema_load.err:" >&2
-    cat "$PGDIR/schema_load.err" >&2
-    exit 1
-  fi
-
-  # The snapshot has no rows and no privileges; restore the fake seed the tests need.
-  "${PSQL_CMD[@]}" -v ON_ERROR_STOP=1 -q -f "$ROOT/db/dev/snapshot_fixup.sql" >/dev/null
-
-  # Migrations newer than the snapshot named in db/schema.version, in name order.
-  local f
+  # Migrations newer than the baseline (all of db/migrations/*.sql, checked above), in name order.
   for f in "$ROOT"/db/migrations/*.sql; do
     [ -e "$f" ] || continue
-    [[ "$(basename "$f")" > "$base" ]] || continue
     echo "applying ${f#"$ROOT"/}"
     # A line "-- include: db/functions/<file>.sql" stands for that file's current content (db/functions/README.md).
     # A migration without one is run from its own file, so an error names the file and the line as before.

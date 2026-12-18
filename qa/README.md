@@ -53,5 +53,5 @@ Supabase source edits are **not deployed** by any of this; deployment needs a se
 
 ## Keeping the repository public-safe
 
-- `python3 qa/public-check.py` fails (exit 1, file:line and kind only) on a public IPv4 address, a secret-looking string, or an e-mail address that is not an example one. Set `PRIVATE_WORDS` to a file of words (kept outside the repository) to also fail on those words; migrations already applied to production are exempt from the word check.
+- `python3 qa/public-check.py` fails (exit 1, file:line and kind only) on a public IPv4 address, a secret-looking string, or an e-mail address that is not an example one. Set `PRIVATE_WORDS` to a file of words (kept outside the repository) to also fail on those words; migrations already applied to production are exempt from the word check: every file in `db/migrations/archive/`, and the files of `db/migrations/` named in `qa/applied-migrations.txt` (add a name when its migration has gone live; `db/dev/refresh_baseline.sh` takes it off when it moves the file to the archive).
 - `python3 -m unittest qa/test_public_check.py qa/test_strip_comments.py` tests the check and the comment stripper that every build runs on its page (`ui/strip_comments.py`).

@@ -1,46 +1,72 @@
 # Local test database
 
 A throw-away PostgreSQL 16 cluster for running the SQL tests in `db/tests/`
-without touching production. It never holds real data: it is built from
-`db/schema.sql` (a snapshot of production) plus any migration newer than that
-snapshot, and is deleted and recreated on every start.
+without touching production. It never holds real data: it is built from the
+baseline (`db/schema.sql` and `db/dev/baseline_rows.sql`) plus the migrations
+in `db/migrations/`, and is deleted and recreated on every start.
 
 Needs PostgreSQL 16 server binaries in `/usr/lib/postgresql/16/bin`. PostgreSQL
 refuses to run as root, so the cluster runs as the OS user `pgdev` (created
 on first start), so the scripts must be run as root (`local_db.sh` exits 2
 otherwise). It lives in `/tmp/delardi-pg`, port 5544, trust auth.
 
-## Snapshot and `db/schema.version`
+## The baseline and `db/schema.version`
 
-`db/schema.sql` already contains the migrations up to a certain point.
-`db/schema.version` holds the one-line file name of the last migration included
-in the snapshot. `start` loads `db/schema.sql`, then applies every
-`db/migrations/*.sql` whose file name sorts after that name, in name order
-(with `ON_ERROR_STOP=1`, byte order: `env.sh` sets `LC_ALL=C`). `start` fails
-at once if `db/schema.version` does not name a file in `db/migrations/`. After refreshing `db/schema.sql`, set
-`db/schema.version` to the last migration it contains; otherwise `start` fails
-re-applying migrations the snapshot already has.
+The baseline is two files, both written by `db/dev/refresh_baseline.sh` and never by hand:
 
-`db/schema.sql` is schema-only (no rows, no GRANT/REVOKE), so `start` also runs
-`db/dev/snapshot_fixup.sql` before the migrations: it adds fake seed rows (the
-store, Alex with the manage-stock right), sets Supabase-style default
-privileges (every table, sequence and function a migration creates in
-`public` is granted to `anon`, `authenticated` and `service_role`, as on
-Supabase), and revokes from `anon`/`authenticated` every table and sequence
-already in the snapshot and execute on its `ops_*` functions. So a migration
-that forgets a revoke leaves the object granted here too, and the rights
-assertions in `db/tests/` catch it. The `s2_t2`-`s2_t5` tests include
-`db/tests/fixtures/s2_seed.sql` (invented catalogue, stock and CRM rows, added only to an empty
-catalogue), so every test in `db/tests/` passes on this database.
+- `db/schema.sql`: the structure of schema `public` as it is now, with its rights (who may use each table,
+  sequence and function, and what a new object gets by default). It is a `pg_dump --schema-only` of this
+  database, taken when it was checked equal to production.
+- `db/dev/baseline_rows.sql`: the rows a freshly built database holds before any test runs, as `INSERT` lines
+  in the order of each table's primary key, and the position of every sequence. They are settings rows, the list
+  of tools, the task scopes, the training set, one invented person (with the rights the tests use) and the one
+  store. Every row comes from a migration in this repository or from the old test seed; none is copied from
+  production. Triggers are off while the file loads, so each row is stored exactly as written.
+
+`db/schema.version` holds one line: the file name of the last migration the baseline contains. That file is in
+`db/migrations/archive/`, with every other migration the baseline contains; nothing runs those any more.
+
+`start` loads the two baseline files, each with `ON_ERROR_STOP=1` (a single error stops the start), then applies
+every `db/migrations/*.sql` in name order (byte order: `env.sh` sets `LC_ALL=C`), also with `ON_ERROR_STOP=1`.
+It stops before building anything, and says why, when
+
+- `db/schema.version` does not name a file in `db/migrations/archive/`;
+- a file in `db/migrations/` has a name that does not sort after it (it would not be applied in order);
+- a file is in both `db/migrations/` and `db/migrations/archive/`.
+
+The rights are production's: the outside roles (`anon`, `authenticated`, `PUBLIC`) hold nothing, the service
+role holds everything, and what a migration creates starts the same way (`db/README.md`, "The lock"). So a
+migration is tested against the defaults it will meet in production. The `s2_t2`-`s2_t5` tests include
+`db/tests/fixtures/s2_seed.sql` (invented catalogue, stock and CRM rows, added only to an empty catalogue), so
+every test in `db/tests/` passes on this database.
+
+## Refreshing the baseline
+
+`db/dev/refresh_baseline.sh` (as root, no arguments) folds the migrations in `db/migrations/` into the baseline:
+
+1. It refuses if one of them is not named in `qa/applied-migrations.txt`: the baseline must never run ahead of
+   production.
+2. It rebuilds this database and refuses unless `qa/drift.sh --expect db/checks/drift.expected` says equal.
+3. It writes `db/schema.sql` and `db/dev/baseline_rows.sql` from this database.
+4. It moves the migrations to `db/migrations/archive/` (with `git mv`, so their history stays), writes the last
+   one's name in `db/schema.version`, and takes the moved names off `qa/applied-migrations.txt`.
+5. It rebuilds this database from the new files alone and checks that nothing was lost: the drift line is still
+   equal, and the structure and the rows, dumped again, are the same text as in step 3, byte for byte.
+
+It commits nothing. Run twice in a row, the second run changes no file. The two files do not depend on the day
+or the machine: the lines of `pg_dump` that name its version, and its two `\restrict` lines with a random key,
+are left out. The dates inside `baseline_rows.sql` are the moment the rows were first made and stay as they are
+from then on; no test depends on them.
 
 ## Commands
 
 ```
-db/dev/local_db.sh start            # (re)create the cluster, load snapshot + newer migrations
+db/dev/local_db.sh start            # (re)create the cluster, load the baseline + db/migrations/
 db/dev/local_db.sh stop             # stop it
 db/dev/run_sql_tests.sh [pattern]   # run db/tests/<pattern>*.sql (default: s3_)
 db/dev/export_functions.sh          # write db/functions/: one file per function, from this database
 db/dev/make_paste.sh FILE           # print the text to paste into the Supabase SQL Editor for a migration
+db/dev/refresh_baseline.sh          # write the baseline again and archive the migrations it now contains
 ```
 
 `start` prints the connection command:
@@ -50,20 +76,14 @@ db/dev/make_paste.sh FILE           # print the text to paste into the Supabase 
 result row, otherwise `FAIL <file>` with the error. It exits 1 if any test
 failed or if no file matches (`no tests match db/tests/<pattern>*.sql`).
 
-Before loading `schema.sql`, `start` creates the schema `extensions` with the
-extension `pg_trgm` in it, as on Supabase, so the catalogue's search index
-(`cat_models_search`) is built here too. The cluster is UTF-8 with the locale
+Before loading `schema.sql`, `start` creates the roles Supabase has
+(`anon`, `authenticated`, `service_role`, and `supabase_admin` for the tests) and the schema
+`extensions` with the extension `pg_trgm` in it, as on Supabase, so the
+catalogue's search index (`cat_models_search`) is built here too. The cluster is UTF-8 with the locale
 `C.UTF-8`, so letters outside English behave as in production: `lower()` and
 `upper()` change Cyrillic, and `ilike` matches it whatever the case. Sorting
 of texts is byte by byte here; production sorts by its own language rules, so
 a test must not depend on the order of texts.
-
-Loading `schema.sql` reports two harmless errors, and `start` whitelists
-exactly these: `transaction_timeout`, `schema "public" already exists`. Any
-other `ERROR:` line in `schema_load.err` fails the start. It also checks at
-least 61 public tables and that `ops_load_tickets(jsonb,text)`,
-`ops_link_crm_tickets(text)` and the index `cat_models_search` exist; if that
-check fails it prints `schema_load.err` too.
 
 ## Is the repository still equal to production?
 

@@ -305,7 +305,7 @@ select (select count(*) from lock_open_objects()) as rb_open,
        (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'perf_seller_months'
            and column_name in ('share_pct', 'eligible', 'person_id', 'pos')) as rb_cols \gset
 begin;
-\i db/migrations/20261221_perf_w4_1a_target_split.sql
+\i db/migrations/archive/20261221_perf_w4_1a_target_split.sql
 commit;
 select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) as fn_again from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('perf_save_month', 'perf_incentive', 'perf_month', 'perf_save_payout', 'perf_sellers') \gset

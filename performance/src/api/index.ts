@@ -12,7 +12,7 @@
 //      The managers' scorecards (can_view_manager_kpis, which needs view) open three actions: `managers`,
 //      `save_manager_card` and `delete_manager_card`. Seeing or editing Performance does not open them; the database
 //      checks the same right again (perf_managers and the two saves).
-//   3. Everything is computed by the perf_* database functions (db/migrations/20261120_perf_1_performance.sql,
+//   3. Everything is computed by the perf_* database functions (db/migrations/archive/20261120_perf_1_performance.sql,
 //      20261221_perf_w4_1a_target_split.sql, 20261221_perf_w4_1b_rights_my.sql and 20261221_perf_w4_1c_managers.sql).
 //      Their refusals (raise exception, SQLSTATE P0001) come back as 409 with the sentence verbatim, except the edit-right
 //      refusal, which the database makes too (dev_2) and which comes back as 403, like this service's own check.

@@ -57,7 +57,7 @@ The page never keeps a passcode in its state: it lives in the dialog or the pane
 | `qa/mock.js`, `qa/test.js` | a stand-in for the API and the page's checks: `node qa/test.js` (`ONLY=`, `SHOTS=`) |
 | `qa/api.test.cjs` | `access-api` itself, compiled and run in Node against a stand-in database: `node qa/api.test.cjs` |
 
-The rules live in the database: `db/migrations/20261125_acc_1_access.sql`, `20261125_acc_2_session.sql` and, for the hand-over of open tasks, `20261218_tsk_w3_2_archive_handover.sql`, checked by `db/tests/acc_t1_access.sql` (`db/dev/run_sql_tests.sh acc_`).
+The rules live in the database: `db/migrations/archive/20261125_acc_1_access.sql`, `20261125_acc_2_session.sql` and, for the hand-over of open tasks, `20261218_tsk_w3_2_archive_handover.sql`, checked by `db/tests/acc_t1_access.sql` (`db/dev/run_sql_tests.sh acc_`).
 
 ## Going live
 

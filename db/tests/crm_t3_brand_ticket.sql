@@ -133,7 +133,7 @@ select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), 
 select md5(pg_get_viewdef('public.crm_queue'::regclass)) || ' ' || length(pg_get_viewdef('public.crm_queue'::regclass)) as q_rb,
        (select count(*) from pg_class where relname = 'crm_lines') as rb_view, (select count(*) from lock_open_objects()) as rb_open \gset
 begin;
-\i db/migrations/20261220_crm_w3_4_guard_numbers_notice.sql
+\i db/migrations/archive/20261220_crm_w3_4_guard_numbers_notice.sql
 commit;
 select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) as fn_again from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('crm_insights', 'crm_health', 'crm_attention_ids') \gset

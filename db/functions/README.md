@@ -14,7 +14,8 @@ text: it holds one line,
 
 and the local test database (`db/dev/local_db.sh start`) and the paste for production (`db/dev/make_paste.sh`)
 both put the file's content in place of that line. The line must be written exactly so, from the first column.
-The migrations written before this folder existed keep their own copies of the functions and are not changed.
+The migrations written before this folder existed (all in `db/migrations/archive/` now) keep their own copies of
+the functions and are not changed.
 
 `qa/functions.sh` (part of `qa/run-all.sh`) keeps the files true: it fails when a function has no file, a file has
 no function, or a file would load to anything other than what the database built from the repository has (text,

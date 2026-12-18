@@ -7,7 +7,7 @@
 -- roles) is outside the rule: the migration must finish, leave it, and name it in a warning. Warnings cannot be read
 -- from SQL, so this runs the migration in a second session, in its own transaction that is rolled back, and keeps
 -- what it printed. It runs before this test's transaction starts, so the two sessions never wait on each other.
-\set other_schema_run `(echo "begin;"; echo "create schema zz_lock_scratch;"; echo "alter default privileges in schema zz_lock_scratch grant select on tables to anon, authenticated;"; cat db/migrations/20261213_lock_1_defaults.sql; echo "select 'zz-lock-finished';"; echo "select count(*) || ' scratch rows' from pg_default_acl where defaclnamespace = 'zz_lock_scratch'::regnamespace;"; echo "rollback;") | psql -X -q -h :HOST -p :PORT -U :USER -d :DBNAME -v ON_ERROR_STOP=1 -At 2>&1 | tr '\n' ' '`
+\set other_schema_run `(echo "begin;"; echo "create schema zz_lock_scratch;"; echo "alter default privileges in schema zz_lock_scratch grant select on tables to anon, authenticated;"; cat db/migrations/archive/20261213_lock_1_defaults.sql; echo "select 'zz-lock-finished';"; echo "select count(*) || ' scratch rows' from pg_default_acl where defaclnamespace = 'zz_lock_scratch'::regnamespace;"; echo "rollback;") | psql -X -q -h :HOST -p :PORT -U :USER -d :DBNAME -v ON_ERROR_STOP=1 -At 2>&1 | tr '\n' ' '`
 begin;
 select set_config('zz.other_schema_run', :'other_schema_run', true);
 do $$
@@ -79,7 +79,7 @@ begin
 end $$;
 
 -- (c) the migration runs again cleanly on a closed database (safe twice, and its end check passes).
-\ir ../migrations/20261213_lock_1_defaults.sql
+\ir ../migrations/archive/20261213_lock_1_defaults.sql
 
 -- (d) objects created now, by the migration role, with no grant or revoke of their own.
 create function public.zz_lock_fn() returns int language sql as 'select 1';
@@ -142,7 +142,7 @@ alter table public.zz_lock_member enable row level security;
 grant select on public.zz_lock_member to zz_lock_reader;
 \set ON_ERROR_STOP 0
 \set LAST_ERROR_MESSAGE ''
-\ir ../migrations/20261213_lock_1_defaults.sql
+\ir ../migrations/archive/20261213_lock_1_defaults.sql
 \set ON_ERROR_STOP 1
 rollback to savepoint before_raise;
 select set_config('zz.err1', :'LAST_ERROR_MESSAGE', true);
@@ -153,7 +153,7 @@ savepoint before_raise2;
 alter default privileges grant select on tables to public;
 \set ON_ERROR_STOP 0
 \set LAST_ERROR_MESSAGE ''
-\ir ../migrations/20261213_lock_1_defaults.sql
+\ir ../migrations/archive/20261213_lock_1_defaults.sql
 \set ON_ERROR_STOP 1
 rollback to savepoint before_raise2;
 select set_config('zz.err2', :'LAST_ERROR_MESSAGE', true);
@@ -163,7 +163,7 @@ savepoint before_raise3;
 alter default privileges in schema public grant usage on sequences to public;
 \set ON_ERROR_STOP 0
 \set LAST_ERROR_MESSAGE ''
-\ir ../migrations/20261213_lock_1_defaults.sql
+\ir ../migrations/archive/20261213_lock_1_defaults.sql
 \set ON_ERROR_STOP 1
 rollback to savepoint before_raise3;
 select set_config('zz.err3', :'LAST_ERROR_MESSAGE', true);
@@ -193,7 +193,7 @@ begin
 end $$;
 \set ON_ERROR_STOP 0
 \set LAST_ERROR_MESSAGE ''
-\ir ../migrations/20261213_lock_1_defaults.sql
+\ir ../migrations/archive/20261213_lock_1_defaults.sql
 \set ON_ERROR_STOP 1
 rollback to savepoint before_raise4;
 select set_config('zz.err4', :'LAST_ERROR_MESSAGE', true);
@@ -233,7 +233,7 @@ alter table public.zz_lock_foreign enable row level security;
 grant select on public.zz_lock_foreign to anon;
 reset role;
 set role zz_lock_mig;
-\ir ../migrations/20261213_lock_1_defaults.sql
+\ir ../migrations/archive/20261213_lock_1_defaults.sql
 reset role;
 do $$
 begin

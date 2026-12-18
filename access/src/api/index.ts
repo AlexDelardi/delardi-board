@@ -7,7 +7,7 @@
 //      takes a passcode of its own: the old unlock action and its wrong-try bookkeeping are gone.
 //   2. The session gives a name, and nothing more is trusted from it: every acc_* database function re-reads that
 //      person's rights as they stand at that moment and decides.
-//   3. The rules live in the database (db/migrations/20261125_acc_1_access.sql). Their refusals (raise exception,
+//   3. The rules live in the database (db/migrations/archive/20261125_acc_1_access.sql). Their refusals (raise exception,
 //      SQLSTATE P0001) come back as 409 with the sentence verbatim.
 //   4. Dec 2026: the service answers browsers only from our own pages (see the shared block).
 //

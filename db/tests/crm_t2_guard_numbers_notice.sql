@@ -15,7 +15,7 @@ insert into crm_clients(client_id, record_type, name_colibri) values
 -- the sequences as they are just after being created (an earlier test may have drawn from them; put back at the end)
 select setval('public.crm_client_dld_seq', 1, false) as dld_fresh, setval('public.crm_client_prs_seq', 1, false) as prs_fresh \gset
 -- the migration run again (as it would be on production) sets the sequences from these
-\i db/migrations/20261220_crm_w3_4_guard_numbers_notice.sql
+\i db/migrations/archive/20261220_crm_w3_4_guard_numbers_notice.sql
 
 do $$
 declare
@@ -130,7 +130,7 @@ end $$;
 
 -- run once more, the migration never lowers a sequence: it keeps a number already drawn (PRS-1000 above), even
 -- though the highest on file is lower
-\i db/migrations/20261220_crm_w3_4_guard_numbers_notice.sql
+\i db/migrations/archive/20261220_crm_w3_4_guard_numbers_notice.sql
 do $$ begin
   assert crm_next_client_id('PRS') = 'PRS-1001' and crm_next_client_id('DLD') = 'DLD-10001', 'run again: not lowered';
 end $$;
@@ -181,7 +181,7 @@ select (select count(*) from pg_class where relname in ('crm_client_dld_seq', 'c
        (select string_agg(p.proname || ' ' || l.lanname, ', ' order by p.proname) from pg_proc p join pg_language l on l.oid = p.prolang
          where p.pronamespace = 'public'::regnamespace and p.proname in ('crm_set_state', 'crm_client_add', 'crm_import_apply', 'crm_export_record')) as rb_lang \gset
 begin;
-\i db/migrations/20261220_crm_w3_4_guard_numbers_notice.sql
+\i db/migrations/archive/20261220_crm_w3_4_guard_numbers_notice.sql
 commit;
 select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) as fn_again from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('crm_set_state', 'crm_client_add', 'crm_import_apply', 'crm_export_record', 'crm_next_client_id', 'crm_telegram_load') \gset

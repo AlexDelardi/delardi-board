@@ -99,13 +99,36 @@ class PublicCheck(unittest.TestCase):
         got = self.kinds(w, applied={'20261001_listed.sql'})
         self.assertEqual(got, [('db/migrations/20261001_new_one.sql', 1, 'word 1'), ('db/migrations/20261213_later.sql', 1, 'word 1')])
 
-    def test_applied_list_in_the_repository_matches_the_old_dates(self):
-        # Every migration before 20261213 is applied; later ones join the list as each goes live. Each name listed exists.
-        listed = set((HERE / 'applied-migrations.txt').read_text(encoding='utf-8').split())
-        all_on_disk = {p.name for p in (HERE.parent / 'db' / 'migrations').iterdir()}
-        old = {n for n in all_on_disk if n[:8] < '20261213'}
-        self.assertLessEqual(old, listed)
-        self.assertLessEqual(listed, all_on_disk)
+    def test_archived_migrations_are_exempt_for_words_only(self):
+        # db/migrations/archive/ is contained in db/schema.sql, so applied by definition: no list is needed. Only
+        # .sql files straight in that folder are exempt, and only from the word check.
+        w = self.words_file('zorbak\n')
+        self.put('db/migrations/archive/20261001_old.sql', 'zorbak 8.8.4.4\n')
+        self.put('db/migrations/archive/README.md', 'zorbak\n')
+        self.put('db/migrations/archive/deeper/20261001_x.sql', 'zorbak\n')
+        self.put('db/migrations/20261230_new.sql', 'zorbak\n')
+        self.put('db/other/archive/20261001_old.sql', 'zorbak\n')
+        got = self.kinds(w, applied=set())
+        self.assertEqual(got, [('db/migrations/20261230_new.sql', 1, 'word 1'),
+                               ('db/migrations/archive/20261001_old.sql', 1, 'address'),
+                               ('db/migrations/archive/README.md', 1, 'word 1'),
+                               ('db/migrations/archive/deeper/20261001_x.sql', 1, 'word 1'),
+                               ('db/other/archive/20261001_old.sql', 1, 'word 1')])
+
+    def test_applied_list_in_the_repository_names_only_new_migrations(self):
+        # The list is for db/migrations/ only: each name listed is a file there, and none is in the archive (the
+        # refresh of the baseline takes a name off when it moves the file). Comment lines start with #.
+        listed = pc._load_applied()
+        self.assertFalse(any(n.startswith('#') for n in listed))
+        folder = HERE.parent / 'db' / 'migrations'
+        new = {p.name for p in folder.glob('*.sql')}
+        archived = {p.name for p in (folder / 'archive').glob('*.sql')}
+        self.assertLessEqual(listed, new)
+        self.assertEqual(new & archived, set())
+        # db/schema.version names the last migration the baseline contains, and that file is in the archive
+        base = (HERE.parent / 'db' / 'schema.version').read_text(encoding='utf-8').strip()
+        self.assertIn(base, archived)
+        self.assertTrue(all(n > base for n in new))
 
     def test_cyrillic_spelling_and_case_endings(self):
         w = self.words_file('zorbak\nquillon\n')
