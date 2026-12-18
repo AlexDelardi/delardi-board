@@ -19,14 +19,14 @@
 // person has not seen (news_unseen).
 //
 // Dec 2026: the session check, the wrong-try limit and the page-origin rule now come from the database rules
-// ses_check / ses_gate / ses_record (db/migrations/20261209_ses_1_session_check.sql, 20261209_ses_2_tries.sql), and the
+// ses_check / ses_gate / ses_record (db/migrations/archive/20261209_ses_1_session_check.sql, 20261209_ses_2_tries.sql), and the
 // service answers browsers only from our own pages.
 //
 // Dec 2026 (devices): at a first right sign-in on a browser the service hands it a random device marker (the page keeps
-// it); only the marker's SHA-256 goes to the database (ses_gate(p_ip, p_device) / ses_settle, db/migrations/
+// it); only the marker's SHA-256 goes to the database (ses_gate(p_ip, p_device) / ses_settle, db/migrations/archive/
 // 20261212_dev_1_devices.sql). "me" and the sign-in answer also carry the person's unread notices (ntc_unread).
 //
-// The database side is db/migrations/20261125_hub_1_single_login.sql. The source lives in the repository at
+// The database side is db/migrations/archive/20261125_hub_1_single_login.sql. The source lives in the repository at
 // home/api/index.ts.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";

@@ -1,0 +1,90 @@
+-- public.perf_incentive(p_month date, p_store smallint)
+-- Generated from the database by db/dev/export_functions.sh. Change the function here, then make the migration
+-- with db/dev/make_paste.sh — see db/functions/README.md
+CREATE OR REPLACE FUNCTION public.perf_incentive(p_month date, p_store smallint DEFAULT 1)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_month date := date_trunc('month', p_month)::date;
+  v_to    date := (date_trunc('month', p_month) + interval '1 month')::date;
+  sc perf_schemes%rowtype; v_rules jsonb; v_store_net numeric; v_store_plan numeric; v_store_att numeric; v_guard numeric := 1;
+  v_sellers jsonb := '[]'::jsonb; s record; pr jsonb; v_auto int; v_cnt int; v_prog jsonb; v_prog_sum numeric; v_cap numeric;
+  v_att numeric; v_rate numeric; v_comm numeric; v_total_comm numeric := 0; v_total_prog numeric := 0;
+  v_paid_cnt int;                                                                                    -- wave 4.1
+begin
+  select * into sc from perf_schemes where valid_from <= v_month order by valid_from desc limit 1;
+  if not found then return null; end if;
+  v_rules := sc.rules;
+  v_cap := nullif(v_rules->>'person_cap', '')::numeric;
+  select coalesce(sum(net), 0) into v_store_net from perf_tickets(v_month, v_to, p_store) where basis = 'retail';
+  select plan_uzs into v_store_plan from perf_months where store_id = p_store and month = v_month;
+  v_store_att := case when v_store_plan > 0 then v_store_net / v_store_plan end;
+  if jsonb_typeof(v_rules->'guardrail') = 'array' and v_store_att is not null then
+    select coalesce((select (g->>'factor')::numeric from jsonb_array_elements(v_rules->'guardrail') g
+                      where v_store_att >= (g->>'from')::numeric order by (g->>'from')::numeric desc limit 1), 1) into v_guard;
+  end if;
+
+  for s in
+    select x.seller, coalesce(t.net, 0) net, coalesce(t.tickets, 0) tickets, m.plan_uzs, coalesce(m.commission, true) commission,
+           coalesce(m.programme_counts, '{}'::jsonb) overrides, m.paid_uzs,
+           coalesce(m.eligible, true) eligible, m.seller is not null in_split, m.person_id, m.share_pct     -- wave 4.1
+      from (select seller from perf_tickets(v_month, v_to, p_store) where basis = 'retail' and seller is not null
+            union select seller from perf_seller_months where store_id = p_store and month = v_month) x
+      left join (select seller, sum(net) net, count(*) filter (where has_sale) tickets
+                   from perf_tickets(v_month, v_to, p_store) where basis = 'retail' group by seller) t on t.seller = x.seller
+      left join perf_seller_months m on m.store_id = p_store and m.month = v_month and m.seller = x.seller
+     order by coalesce(t.net, 0) desc, x.seller
+  loop
+    v_att := case when s.plan_uzs > 0 then s.net / s.plan_uzs end;
+    v_rate := 0;
+    if s.commission and v_att is not null and jsonb_typeof(v_rules->'bands') = 'array' then
+      select coalesce((select (b->>'rate')::numeric from jsonb_array_elements(v_rules->'bands') b
+                        where v_att >= (b->>'from')::numeric order by (b->>'from')::numeric desc limit 1), 0) into v_rate;
+    end if;
+    v_comm := round(greatest(s.net, 0) * v_rate * v_guard);
+    v_prog := '[]'::jsonb; v_prog_sum := 0;
+    for pr in select * from jsonb_array_elements(coalesce(v_rules->'programmes', '[]'::jsonb)) loop
+      -- piece-based programmes count pieces sold less pieces returned in the month, as the sales figures do
+      select case pr->'rule'->>'kind'
+        when 'multi_item' then (select count(*) from perf_tickets(v_month, v_to, p_store) t
+                                 where t.basis = 'retail' and t.seller = s.seller and t.has_sale and t.units >= 2)
+        when 'lifecycle' then (select count(*) from perf_tickets(v_month, v_to, p_store) t
+                                where t.basis = 'retail' and t.seller = s.seller and t.lifecycle = pr->'rule'->>'value')
+        when 'brand' then (select greatest(coalesce(sum(coalesce(l.qty, 1) * case l.kind when 'refund' then -1 else 1 end), 0), 0) from perf_tickets(v_month, v_to, p_store) t
+                             join ops_ticket_lines l on l.ticket_id = t.ticket_id and l.kind in ('sale', 'refund')
+                            where t.basis = 'retail' and t.seller = s.seller
+                              and lower(btrim(l.brand_raw)) in (select lower(btrim(b)) from jsonb_array_elements_text(pr->'rule'->'brands') b))
+        when 'category' then (select greatest(coalesce(sum(coalesce(l.qty, 1) * case l.kind when 'refund' then -1 else 1 end), 0), 0) from perf_tickets(v_month, v_to, p_store) t
+                                join ops_ticket_lines l on l.ticket_id = t.ticket_id and l.kind in ('sale', 'refund')
+                                join cat_models m on m.model_id = l.model_id
+                               where t.basis = 'retail' and t.seller = s.seller and m.category = pr->'rule'->>'category'
+                                 and lower(btrim(coalesce(l.brand_raw, ''))) not in
+                                     (select lower(btrim(b)) from jsonb_array_elements_text(coalesce(pr->'rule'->'exclude_brands', '[]'::jsonb)) b))
+        else 0 end into v_auto;
+      v_cnt := coalesce((s.overrides->>(pr->>'key'))::int, v_auto);
+      v_paid_cnt := case when s.eligible then least(v_cnt, (pr->>'max')::int) else 0 end;               -- wave 4.1: not eligible, nothing paid
+      v_prog := v_prog || jsonb_build_array(jsonb_build_object('key', pr->>'key', 'label', pr->>'label', 'label_ru', pr->>'label_ru',
+                  'pays', (pr->>'pays')::numeric, 'max', (pr->>'max')::int, 'auto', v_auto, 'count', v_cnt, 'overridden', s.overrides ? (pr->>'key'),
+                  'paid_count', v_paid_cnt, 'amount', v_paid_cnt * (pr->>'pays')::numeric));
+      v_prog_sum := v_prog_sum + v_paid_cnt * (pr->>'pays')::numeric;
+    end loop;
+    v_sellers := v_sellers || jsonb_build_array(jsonb_build_object('seller', s.seller, 'net', s.net, 'tickets', s.tickets, 'plan', s.plan_uzs,
+                  'attainment', round(v_att, 4), 'commission_applies', s.commission, 'rate', v_rate, 'guardrail', v_guard, 'commission', v_comm,
+                  'programmes', v_prog, 'programmes_before_cap', v_prog_sum, 'programmes_total', least(v_prog_sum, coalesce(v_cap, v_prog_sum)),
+                  'total', v_comm + least(v_prog_sum, coalesce(v_cap, v_prog_sum)), 'paid', s.paid_uzs)
+                  || jsonb_build_object('eligible', s.eligible, 'in_split', s.in_split, 'person_id', s.person_id, 'share_pct', s.share_pct));   -- wave 4.1
+    v_total_comm := v_total_comm + v_comm;
+    v_total_prog := v_total_prog + least(v_prog_sum, coalesce(v_cap, v_prog_sum));
+  end loop;
+  return jsonb_build_object('scheme', jsonb_build_object('name', sc.name, 'valid_from', sc.valid_from, 'rules', v_rules),
+    'store', jsonb_build_object('net', v_store_net, 'plan', v_store_plan, 'attainment', round(v_store_att, 4), 'guardrail', v_guard),
+    'sellers', v_sellers,
+    'total', jsonb_build_object('commission', v_total_comm, 'programmes', v_total_prog, 'total', v_total_comm + v_total_prog,
+               'pct_of_sales', case when v_store_net > 0 then round((v_total_comm + v_total_prog) / v_store_net, 4) end,
+               'paid', (select sum(paid_uzs) from perf_seller_months where store_id = p_store and month = v_month)));
+end $function$;
+revoke execute on function public.perf_incentive(date, smallint) from public, anon, authenticated;
+grant execute on function public.perf_incentive(date, smallint) to service_role;

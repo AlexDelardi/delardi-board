@@ -1,5 +1,5 @@
 // A stand-in for tasks-api, for the page's checks. It keeps the same rules as the database functions
-// (db/migrations/20261124_tsk_1_tasks.sql, 20261218_tsk_w3_2_archive_handover.sql) closely enough for the page: ribbons,
+// (db/migrations/archive/20261124_tsk_1_tasks.sql, 20261218_tsk_w3_2_archive_handover.sql) closely enough for the page: ribbons,
 // the manage right, sensitive, client names with the CRM right only, the archive for managers. Everything here is invented.
 class Fail extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const fail = (s, m) => { throw new Fail(s, m); };

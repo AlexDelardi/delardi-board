@@ -407,10 +407,10 @@ select perf_save_manager_card(jsonb_build_object('month', '2037-06-01', 'person_
          'card_id', (select card_id from perf_manager_cards where month = '2037-06-01'),
          'lines', '[{"kind":"discount","config":{"amount":55,"max_pct":3.5}}]'::jsonb), 'Zz Chief Keep')->'cards'->0->'lines'->0->>'amount' as rb_amount \gset
 -- the migration stops while that 1c line is stored (in a second session, rolled back)
-\set guard_run `(echo "begin;"; cat db/migrations/20261222_perf_w4_1e_manager_rules.sql; echo "rollback;") | psql -X -q -h :HOST -p :PORT -U :USER -d :DBNAME -v ON_ERROR_STOP=1 -At 2>&1 | tr '\n' ' '`
+\set guard_run `(echo "begin;"; cat db/migrations/archive/20261222_perf_w4_1e_manager_rules.sql; echo "rollback;") | psql -X -q -h :HOST -p :PORT -U :USER -d :DBNAME -v ON_ERROR_STOP=1 -At 2>&1 | tr '\n' ' '`
 delete from perf_manager_lines where card_id = (select card_id from perf_manager_cards where month = '2037-06-01');
 begin;
-\i db/migrations/20261222_perf_w4_1e_manager_rules.sql
+\i db/migrations/archive/20261222_perf_w4_1e_manager_rules.sql
 commit;
 select string_agg(p.proname || ' ' || md5(p.prosrc), ', ' order by p.proname) as fn_again from pg_proc p
  where p.pronamespace = 'public'::regnamespace and (p.proname like 'perf\_manager%' or p.proname in ('perf_save_manager_card', 'perf_delete_manager_card')) \gset

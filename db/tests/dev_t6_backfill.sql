@@ -1,5 +1,5 @@
 -- The Edit Performance backfill, run as the migration really runs it: the column is taken away inside this transaction,
--- invented people are added, and db/migrations/20261212_dev_2_access.sql is read in whole (\i, from the repository root,
+-- invented people are added, and db/migrations/archive/20261212_dev_2_access.sql is read in whole (\i, from the repository root,
 -- where run_sql_tests.sh runs). Then: who got Edit, that View was never given, that the backfill function is gone, and
 -- that running the file again gives back nothing. Invented fixtures only (Zz names). Rolled back.
 begin;
@@ -10,7 +10,7 @@ insert into board_users(name, signin_hash, active, can_manage_access, can_view_p
   ('Zz Mgr Off',    'zz-hash-bf-3', false, true,  true),
   ('Zz Plain View', 'zz-hash-bf-4', true,  false, true);
 \set QUIET on
-\i db/migrations/20261212_dev_2_access.sql
+\i db/migrations/archive/20261212_dev_2_access.sql
 \set QUIET off
 do $$
 begin
@@ -25,7 +25,7 @@ begin
   update board_users set can_edit_performance = false where name = 'Zz Mgr View';
 end $$;
 \set QUIET on
-\i db/migrations/20261212_dev_2_access.sql
+\i db/migrations/archive/20261212_dev_2_access.sql
 \set QUIET off
 do $$
 begin

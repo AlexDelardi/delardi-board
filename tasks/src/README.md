@@ -21,7 +21,7 @@ Two ribbons, each with its scopes:
 | `api/index.ts` | `tasks-api`, the only route to the data; thin: a session gives a name, the database decides |
 | `qa/mock.js`, `qa/test.js` | a stand-in for the API and the page's checks: `node qa/test.js` (`ONLY=`, `SHOTS=`) |
 
-The rules live in the database: `db/migrations/20261124_tsk_1_tasks.sql` and `20261218_tsk_w3_2_archive_handover.sql`, checked by the `db/tests/tsk_t*` files (`db/dev/run_sql_tests.sh tsk_`).
+The rules live in the database: `db/migrations/archive/20261124_tsk_1_tasks.sql` and `20261218_tsk_w3_2_archive_handover.sql`, checked by the `db/tests/tsk_t*` files (`db/dev/run_sql_tests.sh tsk_`).
 
 ## The Archive
 

@@ -49,7 +49,7 @@ The Evolventa font is not embedded; the stack falls back to Segoe UI on Windows 
 
 ## The single sign-in (`hub.js`)
 
-One passcode on the home page gives one session that every tool's API accepts (`home/api/index.ts`, deployed as `hub-api`; database side `db/migrations/20261125_hub_1_single_login.sql`). `ui/hub.js` is inlined into every tool, first, and into the home page (built by `python3 home/src/build.py`, like the tools).
+One passcode on the home page gives one session that every tool's API accepts (`home/api/index.ts`, deployed as `hub-api`; database side `db/migrations/archive/20261125_hub_1_single_login.sql`). `ui/hub.js` is inlined into every tool, first, and into the home page (built by `python3 home/src/build.py`, like the tools).
 
 - A tool calls `kitHubAdopt(tool, SESSION_KEY, opts)` where it restores its session, and `kitHubGate(tool)` where the tool is locked. With no shared session the page goes to the home page (`../?next=<tool>#at=<address hash>`: the place travels in the fragment, never in the query, because the web host logs query strings and the hash can hold a client id) and comes back to that place after the sign-in (the home page follows `at` only when it starts with `#` and is under 200 characters). A tool calls `kitHubNoPlace()` where its Lock button is pressed: a deliberate Lock carries no place.
 - While the person works, `kitHubActive()` sends hub-api `touch` ("still here") at most once every 5 minutes per browser (the last time is in memory and in `localStorage`, `delardi_last_touch`). Only a 401 ends the session; no connection, 400 (an older service), 403, 429 and 5xx change nothing.

@@ -121,7 +121,7 @@ set client_min_messages = warning;
 select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) as fn_1 from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('tsk_me', 'tsk_snapshot', 'tsk_archived', 'acc_tasks_of', 'acc_switch_off') \gset
 begin;
-\i db/migrations/20261218_tsk_w3_2_archive_handover.sql
+\i db/migrations/archive/20261218_tsk_w3_2_archive_handover.sql
 commit;
 select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) = :'fn_1' as fn_twice from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('tsk_me', 'tsk_snapshot', 'tsk_archived', 'acc_tasks_of', 'acc_switch_off') \gset
@@ -141,7 +141,7 @@ select (select count(*) from lock_open_objects()) as rb_open,
        (select string_agg(p.proname || ' ' || p.provolatile::text, ', ' order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace
            and p.proname in ('tsk_me', 'tsk_snapshot', 'tsk_inbox', 'tsk_inbox_decide', 'tsk_suggestion_visible')) as rb_kind \gset
 begin;
-\i db/migrations/20261218_tsk_w3_2_archive_handover.sql
+\i db/migrations/archive/20261218_tsk_w3_2_archive_handover.sql
 commit;
 select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) = :'fn_1' as fn_again from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('tsk_me', 'tsk_snapshot', 'tsk_archived', 'acc_tasks_of', 'acc_switch_off') \gset

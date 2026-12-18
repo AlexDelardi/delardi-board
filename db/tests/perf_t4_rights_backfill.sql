@@ -1,5 +1,5 @@
 -- The first grant of "My performance" and "Managers' KPIs", run as the migration really runs it: the two columns are
--- taken away inside this transaction, invented people are added, and db/migrations/20261221_perf_w4_1b_rights_my.sql is
+-- taken away inside this transaction, invented people are added, and db/migrations/archive/20261221_perf_w4_1b_rights_my.sql is
 -- read in whole (\i, from the repository root, where run_sql_tests.sh runs). Then: who got them, that "See Performance"
 -- was never given, and that running the file again gives nothing back. Invented fixtures only (Zz names). Rolled back.
 begin;
@@ -13,7 +13,7 @@ insert into board_users(name, signin_hash, active, can_manage_access, can_view_p
   ('Zz Plain Edit', 'zz-hash-b4-4', true,  false, true,  true),
   ('Zz Plain',      'zz-hash-b4-5', true,  false, false, false);
 \set QUIET on
-\i db/migrations/20261221_perf_w4_1b_rights_my.sql
+\i db/migrations/archive/20261221_perf_w4_1b_rights_my.sql
 \set QUIET off
 do $$
 begin
@@ -27,7 +27,7 @@ begin
   update board_users set can_view_my_performance = false, can_view_manager_kpis = false where name = 'Zz Mgr View';
 end $$;
 \set QUIET on
-\i db/migrations/20261221_perf_w4_1b_rights_my.sql
+\i db/migrations/archive/20261221_perf_w4_1b_rights_my.sql
 \set QUIET off
 do $$
 begin

@@ -60,9 +60,12 @@ run() {
   fi
 }
 
-# The local database, restarted the way the SQL suite needs it (stop and start in one command).
+# The local database, built again from the repository (stop and start in one command).
+rebuild_db() {
+  (db/dev/local_db.sh stop; db/dev/local_db.sh start) >"$LOG/db.log" 2>&1 || { echo "the local database does not build:"; tail -15 "$LOG/db.log"; return 1; }
+}
 sql_all() {
-  (db/dev/local_db.sh stop; db/dev/local_db.sh start) >"$LOG/db.log" 2>&1 || { tail -15 "$LOG/db.log"; return 1; }
+  rebuild_db || return 1
   # Every prefix is found from the file names, so a new prefix is never forgotten: db/tests/<prefix>_t1_x.sql -> <prefix>_
   local rc=0 p
   for p in $(ls db/tests/*.sql | sed -E 's#^db/tests/([A-Za-z0-9]+_).*#\1#' | sort -u); do
@@ -71,8 +74,32 @@ sql_all() {
   return $rc
 }
 run "sql ($(ls db/tests/*.sql | wc -l | tr -d ' ') files)" sql_all
-# the kit's built-in tool list must equal what the (just rebuilt) local database returns
-run "qa/registry-parity.sh" qa/registry-parity.sh
+# The SQL tests leave the database changed: they add rows, and some run an archived migration again and keep the
+# result. The three checks below judge what the repository builds, so the database is built again first; they
+# only read it, so one rebuild serves all of them.
+fresh() { rebuild_db || return 1; "$@"; }
+# the kit's built-in tool list must equal what the just rebuilt local database returns
+run "qa/registry-parity.sh" fresh qa/registry-parity.sh
+# the same database must give the saved fingerprint line: a migration that changes the schema and forgets to
+# refresh db/checks/drift.expected fails here (the line names the columns that differ)
+OKLINE='^drift: equal to ' run "qa/drift.sh --expect db/checks/drift.expected" qa/drift.sh --expect db/checks/drift.expected
+# and the row production itself gave (db/checks/drift.production, saved by hand with the day it was read). Only
+# when nothing waits for its go-live: a migration in db/migrations/ that qa/applied-migrations.txt does not name is
+# not in production yet, so production rightly differs, and the comparison is left out and said so.
+waiting=0
+for m in db/migrations/*.sql; do
+  [ -e "$m" ] || continue
+  grep -qxF -- "$(basename "$m")" qa/applied-migrations.txt || waiting=$((waiting + 1))
+done
+drift_production() {
+  if [ "$waiting" -eq 1 ]; then echo "skipped: 1 migration waits for go-live"
+  elif [ "$waiting" -gt 1 ]; then echo "skipped: $waiting migrations wait for go-live"
+  else qa/drift.sh --production; fi
+}
+OKLINE='^(drift: equal to |skipped: [0-9]+ migrations? waits? for go-live$)' run "qa/drift.sh --production$([ "$waiting" -eq 0 ] || echo " (skipped: $waiting waiting for go-live)")" drift_production
+# db/functions/ holds each function's current text, one file per function: every file must load to exactly the
+# function that database has (text, settings, rights), with no function without a file and no file without a function
+run "qa/functions.sh" qa/functions.sh
 
 # The tools are found from their build scripts (<tool>/src/build.py), so a new tool is never forgotten.
 for b in */src/build.py; do

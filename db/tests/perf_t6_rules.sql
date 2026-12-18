@@ -267,7 +267,7 @@ select (select count(*) from pg_proc p where p.pronamespace = 'public'::regnames
        (select (md5(pg_get_functiondef('public.perf_brands(date,date,smallint)'::regprocedure)) = :'brands_before')::int) as rb_brands_old,
        (select (pg_get_functiondef('public.perf_mark_ticket(uuid,jsonb,text)'::regprocedure) not like '%Choose the seller%')::int) as rb_mark_old \gset
 begin;
-\i db/migrations/20261221_perf_w4_1d_rules.sql
+\i db/migrations/archive/20261221_perf_w4_1d_rules.sql
 commit;
 select string_agg(p.proname || ' ' || md5(p.prosrc), ', ' order by p.proname) as fn_again from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('perf_rules', 'perf_rule_add', 'perf_rule_remove', 'perf_mark_ticket', 'perf_earlier_sellers') \gset

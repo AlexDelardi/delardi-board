@@ -224,8 +224,8 @@ select string_agg(md5(p.prosrc), ' ' order by p.proname) as fn_1 from pg_proc p
  where p.oid in ('public.cat_load(jsonb,text)'::regprocedure, 'public.cat_refresh_hidden(text[])'::regprocedure, 'public.stk_row_design(text,text,jsonb)'::regprocedure,
                  'public.cat_match_article(text)'::regprocedure, 'public.cat_apply_incoming()'::regprocedure) \gset
 select set_config('zz.fn_1', :'fn_1', true) \gset zz_
-\i db/migrations/20261217_cat_w3_1_hide_not_delete.sql
-\i db/migrations/20261217_cat_w3_1_hide_not_delete.sql
+\i db/migrations/archive/20261217_cat_w3_1_hide_not_delete.sql
+\i db/migrations/archive/20261217_cat_w3_1_hide_not_delete.sql
 do $$
 declare v_t text;
 begin
@@ -259,7 +259,7 @@ select (select count(*) from lock_open_objects()) as rb_open,
        (select count(*) from cat_models where gone_since is not null) as rb_dates,
        (select not hidden and gone_since is null from cat_models where model_id = 'ZZ-GON-RB') as rb_shown \gset
 begin;
-\i db/migrations/20261217_cat_w3_1_hide_not_delete.sql
+\i db/migrations/archive/20261217_cat_w3_1_hide_not_delete.sql
 commit;
 select string_agg(md5(p.prosrc), ' ' order by p.proname) = :'fn_1' as fn_again from pg_proc p
  where p.oid in ('public.cat_load(jsonb,text)'::regprocedure, 'public.cat_refresh_hidden(text[])'::regprocedure, 'public.stk_row_design(text,text,jsonb)'::regprocedure,
@@ -276,7 +276,7 @@ update cat_facet_revision set dirty = :'dirty_0' where singleton and dirty is di
 -- migrations before this one; compare them with production's before applying)
 select case when :'rb_fn' = 'cat_apply_incoming ac54f4a44946655b1efd69b254285300 3882, cat_load e9532c7e4158735565634c8892221e9e 8297, '
                          || 'cat_match_article 2a3cb9d0c12379e7cca2d0f296e667fe 600, cat_refresh_hidden c989bb0016a235e8588112cdbaea3dba 519, '
-                         || 'stk_row_design 902ab02592a08cfa9b1ab0108c4605ce 2862'
+                         || 'stk_row_design 902ab02592a08cfa9b1ab0108c4605ce 2831'
              and :rb_open = 0 and :'rb_column' = 't' and :'fn_again' = 't'
              and :rb_dates = 0 and :'rb_shown' = 't'
              and :re_hidden = :hidden_0 and :re_dates = 0 and :'re_shown' = 't'

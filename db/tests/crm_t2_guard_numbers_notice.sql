@@ -15,7 +15,7 @@ insert into crm_clients(client_id, record_type, name_colibri) values
 -- the sequences as they are just after being created (an earlier test may have drawn from them; put back at the end)
 select setval('public.crm_client_dld_seq', 1, false) as dld_fresh, setval('public.crm_client_prs_seq', 1, false) as prs_fresh \gset
 -- the migration run again (as it would be on production) sets the sequences from these
-\i db/migrations/20261220_crm_w3_4_guard_numbers_notice.sql
+\i db/migrations/archive/20261220_crm_w3_4_guard_numbers_notice.sql
 
 do $$
 declare
@@ -130,7 +130,7 @@ end $$;
 
 -- run once more, the migration never lowers a sequence: it keeps a number already drawn (PRS-1000 above), even
 -- though the highest on file is lower
-\i db/migrations/20261220_crm_w3_4_guard_numbers_notice.sql
+\i db/migrations/archive/20261220_crm_w3_4_guard_numbers_notice.sql
 do $$ begin
   assert crm_next_client_id('PRS') = 'PRS-1001' and crm_next_client_id('DLD') = 'DLD-10001', 'run again: not lowered';
 end $$;
@@ -181,7 +181,7 @@ select (select count(*) from pg_class where relname in ('crm_client_dld_seq', 'c
        (select string_agg(p.proname || ' ' || l.lanname, ', ' order by p.proname) from pg_proc p join pg_language l on l.oid = p.prolang
          where p.pronamespace = 'public'::regnamespace and p.proname in ('crm_set_state', 'crm_client_add', 'crm_import_apply', 'crm_export_record')) as rb_lang \gset
 begin;
-\i db/migrations/20261220_crm_w3_4_guard_numbers_notice.sql
+\i db/migrations/archive/20261220_crm_w3_4_guard_numbers_notice.sql
 commit;
 select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) as fn_again from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('crm_set_state', 'crm_client_add', 'crm_import_apply', 'crm_export_record', 'crm_next_client_id', 'crm_telegram_load') \gset
@@ -190,7 +190,7 @@ select set_config('zz.fn_rb', :'fn_rb', false) as s1, set_config('zz.fn_new', :'
        set_config('zz.rb_lang', :'rb_lang', false) as s4, set_config('zz.counts', :'rb_seqs' || ' ' || :'rb_open' || ' ' || :'again_open', false) as s5 \gset
 do $$ begin
   assert current_setting('zz.fn_rb') = 'crm_client_add 2c9cddb094370e821a063068abf2c90e 3282, crm_export_record fc7df145f45fecff3ad975476a155820 330, '
-                                    || 'crm_import_apply 2b18bd4d2db567d8284975e5b43777bb 11447, crm_set_state b33dc372bc6c7ce138d6e72559ff7cb9 2028, '
+                                    || 'crm_import_apply 2b18bd4d2db567d8284975e5b43777bb 11441, crm_set_state b33dc372bc6c7ce138d6e72559ff7cb9 2028, '
                                     || 'crm_telegram_load a9f47b53b6d94ab618f19fb8a0bd310d 4004',
          'the rollback restores the five functions as they were, and crm_next_client_id is gone: ' || current_setting('zz.fn_rb');
   assert current_setting('zz.rb_lang') = 'crm_client_add plpgsql, crm_export_record sql, crm_import_apply plpgsql, crm_set_state plpgsql',

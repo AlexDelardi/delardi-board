@@ -1,0 +1,77 @@
+-- public.acc_save_person(p_actor text, p_person jsonb, p_hash text, p_enc text)
+-- Generated from the database by db/dev/export_functions.sh. Change the function here, then make the migration
+-- with db/dev/make_paste.sh — see db/functions/README.md
+CREATE OR REPLACE FUNCTION public.acc_save_person(p_actor text, p_person jsonb, p_hash text DEFAULT NULL::text, p_enc text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  me jsonb := acc_me(p_actor); u board_users%rowtype; v_id uuid; v_name text; v_txt text; v_on boolean; src board_users%rowtype; k text; v_new boolean := false;
+begin
+  if p_person is null or jsonb_typeof(p_person) <> 'object' then raise exception 'person must be an object.'; end if;
+  if not (p_person ? 'person_id') or p_person->>'person_id' is null then
+    v_name := btrim(coalesce(p_person->>'name', ''));
+    if v_name = '' then raise exception 'Give the person a name.'; end if;
+    if length(v_name) > 60 then raise exception 'That name is too long.'; end if;
+    if exists (select 1 from board_users where lower(name) = lower(v_name)) then raise exception 'There is already a person with that name.'; end if;
+    if coalesce(p_hash, '') = '' or coalesce(p_enc, '') = '' then raise exception 'A new person needs a passcode.'; end if;
+    if exists (select 1 from board_users where signin_hash = p_hash) then raise exception 'That passcode is already in use. Generate another.'; end if;
+    -- every switch off, whatever the column defaults are: a new person has only what is given here
+    insert into board_users(name, signin_hash, passcode_enc, passcode_set_at, active, role) values (v_name, p_hash, p_enc, now(), true, nullif(btrim(coalesce(p_person->>'role', '')), ''))
+      returning id into v_id;
+    foreach k in array acc_right_keys() loop execute format('update board_users set %I = false where id = $1', k) using v_id; end loop;
+    insert into acc_log(actor, person_id, person, action, field, new_value) values (p_actor, v_id, v_name, 'add', 'role', nullif(btrim(coalesce(p_person->>'role', '')), ''));
+    v_new := true;
+    if p_person ? 'copy_from' and p_person->>'copy_from' is not null then
+      select * into src from board_users where id = (p_person->>'copy_from')::uuid;
+      if not found then raise exception 'The person to copy rights from was not found.'; end if;
+      foreach k in array acc_right_keys() loop
+        -- access to this tool and the managers' scorecards are given by hand, never copied
+        if k not in ('can_manage_access', 'can_view_manager_kpis') and coalesce((to_jsonb(src)->>k)::boolean, false)
+           and not (k = 'can_edit_stock' and not coalesce(src.can_manage_stock, false)) then
+          execute format('update board_users set %I = true where id = $1', k) using v_id;
+          insert into acc_log(actor, person_id, person, action, field, old_value, new_value) values (p_actor, v_id, v_name, 'right', k, 'false', 'true');
+        end if;
+      end loop;
+    end if;
+  else
+    v_id := (p_person->>'person_id')::uuid;
+  end if;
+
+  -- the fields below are handled the same way for a person just added and for one being changed
+  select * into u from board_users where id = v_id for update;
+  if not found then raise exception 'That person was not found.'; end if;
+  if not v_new and p_person ? 'name' and btrim(coalesce(p_person->>'name', '')) is distinct from u.name then
+    raise exception 'A name cannot be changed: it is on this person''s tickets, tasks and notes. Switch the person off and add a new one.';
+  end if;
+  if p_person ? 'role' then
+    v_txt := nullif(btrim(coalesce(p_person->>'role', '')), '');
+    if length(v_txt) > 80 then raise exception 'That role is too long.'; end if;
+    if v_txt is distinct from u.role then
+      update board_users set role = v_txt where id = u.id;
+      insert into acc_log(actor, person_id, person, action, field, old_value, new_value) values (p_actor, u.id, u.name, 'profile', 'role', u.role, v_txt);
+    end if;
+  end if;
+  if p_person ? 'rep' then
+    v_txt := nullif(btrim(coalesce(p_person->>'rep', '')), '');
+    if length(v_txt) > 40 then raise exception 'That sales rep name is too long.'; end if;
+    if v_txt is distinct from u.crm_rep_label then
+      update board_users set crm_rep_label = v_txt where id = u.id;
+      insert into acc_log(actor, person_id, person, action, field, old_value, new_value) values (p_actor, u.id, u.name, 'profile', 'rep', u.crm_rep_label, v_txt);
+    end if;
+  end if;
+  if p_person ? 'active' then
+    v_on := coalesce((p_person->>'active')::boolean, false);
+    if not v_on and u.id = (me->>'person_id')::uuid then raise exception 'You cannot switch yourself off.'; end if;
+    if v_on is distinct from u.active then
+      update board_users set active = v_on where id = u.id;
+      if not v_on then delete from editor_sessions where display_name = u.name; end if;
+      insert into acc_log(actor, person_id, person, action, field, old_value, new_value) values (p_actor, u.id, u.name, 'active', 'active', u.active::text, v_on::text);
+    end if;
+  end if;
+  return acc_person_json(u.id);
+end $function$;
+revoke execute on function public.acc_save_person(text, jsonb, text, text) from public, anon, authenticated;
+grant execute on function public.acc_save_person(text, jsonb, text, text) to service_role;
