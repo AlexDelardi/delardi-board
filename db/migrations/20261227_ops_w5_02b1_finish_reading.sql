@@ -18,6 +18,8 @@ set local lock_timeout = '5s';
 --    of those two tickets whose seller in the copy differs from the ticket's gets it as the line's own seller
 --    (extra.seller, the field the till already writes for such a line). The ticket's seller stays. No name is
 --    written here: the value is read from the copy.
+--    The Colibri loader (ops_load_tickets) keeps a line's own seller when it loads the ticket again: before, it
+--    would have taken the line for changed and written the export's fields over it.
 -- 3. An index to find a client's tickets (ops_tickets.client_id).
 -- 4. ops_sale_lines gains the column purchase_no, at the end.
 -- 5. crm_lines_next reads more from the tickets and the Catalogue and less from the copy. Same 28 columns.
@@ -34,6 +36,7 @@ set local lock_timeout = '5s';
 --    batch. The sale's facts come from the ticket, as before.
 -- 6. The comparison (ops_sales_compare_detail) compares what the screens will show: the copy's line against the
 --    new reading's, field by field, names, picture, colour and category too.
+--    'only_in_tickets' is now: a counted ticket line with a client whose number no line of the copy has.
 -- Safe to run twice. Undo: db/rollback/ops_w5_02b1_finish_reading_rollback.sql.
 
 -- ---------------------------------------------------------------------------------------------------------------
@@ -48,6 +51,14 @@ alter table public.ops_ticket_lines add column if not exists purchase_no bigint;
 update public.ops_ticket_lines l set purchase_no = t.id
   from public.crm_transactions t
  where t.ticket_line_id = l.line_id and l.purchase_no is null;
+-- the sequence is past every number of the copy (it is, unless a line of the copy was once written with a number
+-- of its own choosing): made sure here, so that a fresh number can never be one the copy already uses
+do $$
+begin
+  if (select max(id) from public.crm_transactions) > (select last_value from public.crm_transactions_id_seq) then
+    perform setval('public.crm_transactions_id_seq', (select max(id) from public.crm_transactions));
+  end if;
+end $$;
 update public.ops_ticket_lines set purchase_no = nextval('public.crm_transactions_id_seq') where purchase_no is null;
 alter table public.ops_ticket_lines
   alter column purchase_no set default nextval('public.crm_transactions_id_seq'),
@@ -72,6 +83,10 @@ update public.ops_ticket_lines l
    and nullif(btrim(l.extra ->> 'seller'), '') is null
    and nullif(btrim(t.advisor), '') is not null
    and btrim(t.advisor) is distinct from btrim(k.seller);
+
+-- the Colibri loader keeps a line's own seller: the export does not hold it, so it is neither a change of the
+-- ticket nor overwritten when the ticket is loaded again
+-- include: db/functions/ops_load_tickets.sql
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- 3. A client's tickets

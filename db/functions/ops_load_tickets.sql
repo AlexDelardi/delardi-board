@@ -91,7 +91,9 @@ begin
                        select 1 from ops_ticket_lines o
                         where o.ticket_id = v_tid and o.line_no = n.line_no
                           and ((o.kind, o.article, o.colour, o.item_name, o.size, o.qty, o.price_list, o.price_current,
-                                o.discount_pct, o.discount_amt, o.net, o.brand_raw, o.serial_raw, o.extra)
+                                o.discount_pct, o.discount_amt, o.net, o.brand_raw, o.serial_raw,
+                                -- the line's own seller (extra.seller) is not from the export: left out here, kept below
+                                case when jsonb_typeof(o.extra) = 'object' then o.extra - 'seller' else o.extra end)
                                is not distinct from
                                (n.kind, n.article, n.colour, n.item_name, n.size, n.qty, n.price_list, n.price_current,
                                 n.discount_pct, n.discount_amt, n.net, n.brand_raw, n.serial_raw, n.extra)
@@ -212,7 +214,7 @@ begin
           n_lines := n_lines + 1;
         elsif (v_old.kind, v_old.article, v_old.colour, v_old.item_name, v_old.size, v_old.qty, v_old.price_list,
                v_old.price_current, v_old.discount_pct, v_old.discount_amt, v_old.net, v_old.brand_raw, v_old.serial_raw,
-               v_old.extra)
+               case when jsonb_typeof(v_old.extra) = 'object' then v_old.extra - 'seller' else v_old.extra end)
               is distinct from
               (v_new.kind, v_new.article, v_new.colour, v_new.item_name, v_new.size, v_new.qty, v_new.price_list,
                v_new.price_current, v_new.discount_pct, v_new.discount_amt, v_new.net, v_new.brand_raw, v_new.serial_raw,
@@ -232,7 +234,10 @@ begin
                    size = v_new.size, model_id = v_model, variant_id = v_variant, serial_raw = v_new.serial_raw,
                    brand_raw = v_new.brand_raw, qty = v_new.qty, price_list = v_new.price_list,
                    price_current = v_new.price_current, discount_pct = v_new.discount_pct,
-                   discount_amt = v_new.discount_amt, net = v_new.net, extra = v_new.extra
+                   discount_amt = v_new.discount_amt, net = v_new.net,
+                   extra = case when jsonb_typeof(v_old.extra) = 'object' and v_old.extra ? 'seller'
+                                then v_new.extra || jsonb_build_object('seller', v_old.extra -> 'seller')
+                                else v_new.extra end
              where line_id = v_old.line_id;
             n_lines := n_lines + 1;
           end if;
