@@ -121,7 +121,8 @@ select l.purchase_no                                                     as id,
        l.item_name                                                       as item_ticket,
        l.article                                                         as article_ticket,
        l.variant_id                                                      as variant_ticket,
-       coalesce(l.variant_id, t.cat_variant_id)                          as variant_known
+       -- the colour: the ticket line's own; else the one the copy matched, when the copy's design is the line's
+       coalesce(l.variant_id, case when t.cat_model_id = l.model_id then t.cat_variant_id end) as variant_known
   from public.crm_client_now cm
   join public.ops_tickets k on k.client_id = cm.client_id
   join public.ops_ticket_lines l on l.ticket_id = k.ticket_id
