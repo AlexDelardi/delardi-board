@@ -38,7 +38,9 @@ AS $function$
   select 'line', 'only_in_copy', o.id, o.ticket_line_id, o.client_id, null::date, null::text
     from o where not exists (select 1 from n where n.id = o.id)
   union all
-  select 'line', 'only_in_tickets', null, n.ticket_line_id, n.client_id, null, null from n where n.id is null
+  -- (a ticket line always has a number now, so "the copy lacks it" is: no line of the copy with that number)
+  select 'line', 'only_in_tickets', n.id, n.ticket_line_id, n.client_id, null, null
+    from n where n.origin = 'ticket' and not exists (select 1 from o where o.id = n.id)
   union all
   select 'line', 'copy_twice', n.id, n.ticket_line_id, n.client_id, null, null
     from n where n.ticket_line_id in (select x.ticket_line_id from n x where x.ticket_line_id is not null
