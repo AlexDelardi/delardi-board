@@ -3,5 +3,3 @@
 # db/dev/refresh_baseline.sh moves a migration there only when it is named here, and takes the name off.
 # What reads this list: qa/public-check.py (a listed or archived migration is never edited, so it is exempt from
 # the private-word check) and db/dev/refresh_baseline.sh.
-20261225_cat_w5_01a_incoming_shipment.sql
-20261226_ops_w5_02a_sales_side_by_side.sql

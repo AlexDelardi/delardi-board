@@ -1,8 +1,8 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. Right now there are two, each waiting for its
-go-live ("Incoming shipments" and "Sales side by side" below).
+and the ones gone live since the baseline was last refreshed. Right now there is none: the last two
+("Incoming shipments" and "Sales side by side" below) went live on 18 Dec 2026 and are in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -40,7 +40,7 @@ The steps from writing a migration to its go-live are in `db/README.md`.
 
 ## Incoming shipments (slice 5.1a)
 
-`20261225_cat_w5_01a_incoming_shipment.sql` waits for its go-live. It rewrites one view, `cat_live_incoming` (the
+`archive/20261225_cat_w5_01a_incoming_shipment.sql`, live since 18 Dec 2026. It rewrites one view, `cat_live_incoming` (the
 Catalogue's pieces in transit): the shipment and the date shipped come from the Inventory register (`ops_pieces`)
 first, and from the older list `cat_incoming` only when the register has none. Before, the shipment came from the
 older list alone, so the service answered without a shipment for a piece uploaded through Inventory. The Catalogue page
@@ -48,13 +48,12 @@ does not print the shipment (only the count, sizes and date shipped), so nobody 
 and no right changes; the view keeps its columns, its option and its rights. Test: `db/tests/cat_t6_incoming_shipment.sql`.
 Undo: `db/rollback/cat_w5_01a_incoming_shipment_rollback.sql`.
 
-Go-live: the database (the paste), the drift check and its record, then the merge. No service is deployed and no
-page changes. With this migration alone, `db/checks/drift.expected` and `db/checks/drift.production` would differ in
-`views` only; the next section's migration adds its own columns.
+Went live with the next section's migration: the database, the drift check and its record, then the merge. No
+service was deployed and no page changed.
 
 ## Sales side by side (slice 5.2a)
 
-`20261226_ops_w5_02a_sales_side_by_side.sql` waits for its go-live. Today a sale is written twice: on the ticket
+`archive/20261226_ops_w5_02a_sales_side_by_side.sql`, live since 18 Dec 2026. Today a sale is written twice: on the ticket
 (`ops_tickets`, `ops_ticket_lines`) and, when the ticket has a client, as a copy in the CRM's purchase list
 (`crm_transactions`, read through the view `crm_lines`). The migration adds a second way to read the same sales, from
 the tickets, and a comparison of the two. It adds five objects and changes nothing that exists:
@@ -81,6 +80,5 @@ decision. The three views read with the caller's rights and, like the two functi
 only. Test: `db/tests/ops_t1_sales_side_by_side.sql`. Undo:
 `db/rollback/ops_w5_02a_sales_side_by_side_rollback.sql` (drops the five objects).
 
-Go-live: the database (the paste), the drift check and its record, then the merge. No service is deployed and no
-page changes. After the two waiting migrations `db/checks/drift.expected` and `db/checks/drift.production` differ in
-`relations`, `views`, `function_text`, `function_settings`, `function_rights` and `table_rights`.
+Went live 18 Dec 2026: the database, the drift check and its record (`db/checks/drift.production` equals
+`db/checks/drift.expected`), then the merge. No service was deployed and no page changed.
