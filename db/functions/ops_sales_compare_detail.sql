@@ -7,10 +7,11 @@ CREATE OR REPLACE FUNCTION public.ops_sales_compare_detail()
  STABLE
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-  -- Where the CRM's copy of the sales (crm_lines) and the reading from the tickets (crm_lines_next) differ.
+  -- Where the CRM's copy of the sales (crm_lines_copy, the view the screens read until slice 5.2b step 2) and the
+  -- reading from the tickets (crm_lines_next, which the screens read now through crm_lines) differ.
   -- One row per difference: what it is about (line, client, day, brand), the field, and the ids to find it.
   -- No name and no amount is returned. Read-only. The counts of these rows are ops_sales_compare().
-  with o as (select * from crm_lines),
+  with o as (select * from crm_lines_copy),
        n as (select * from crm_lines_next),
        j as (select o.id, n.ticket_line_id, n.client_id, n.origin,
                     o.client_id o_client, o.sold_at o_sold, n.sold_at n_sold, o.brand o_brand, n.brand n_brand,

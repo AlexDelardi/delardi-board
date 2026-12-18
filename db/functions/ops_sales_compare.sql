@@ -10,7 +10,7 @@ AS $function$
   -- One answer of counts: the size of both readings, and how many differences of each kind
   -- ops_sales_compare_detail() lists. A kind with no difference is not named. Read-only.
   select jsonb_build_object(
-    'copy_lines',      (select count(*) from crm_lines),
+    'copy_lines',      (select count(*) from crm_lines_copy),
     'next_lines',      (select count(*) from crm_lines_next),
     'next_from_tickets', (select count(*) from crm_lines_next where origin = 'ticket'),
     'next_history',    (select count(*) from crm_lines_next where origin = 'history'),

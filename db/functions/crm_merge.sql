@@ -84,14 +84,6 @@ begin
     abc_class        = least(k.abc_class, d.abc_class)
   where client_id = p_keep;
 
-  update crm_clients c set
-    lifetime_spend_uzs = a.net, purchase_occasions = a.occ, items_bought = a.items,
-    first_purchase_at = a.f, last_purchase_at = a.l, advisors_seen = a.adv
-  from (select sum(net_uzs) as net, count(distinct sold_at)::int as occ, sum(qty)::int as items,
-               min(sold_at) as f, max(sold_at) as l, count(distinct advisor)::int as adv
-        from crm_transactions where client_id = p_keep) a
-  where c.client_id = p_keep and a.occ > 0;
-
   update crm_clients set
     name_flag   = case when name_flag   = 'rule' then 'none' else name_flag end,
     phone_flag  = case when phone_flag  = 'rule' then 'none' else phone_flag end,
@@ -103,6 +95,10 @@ begin
   update crm_clients set record_state = 'merged', merged_into = p_keep,
     state_reason = v_reason, state_by = p_actor, state_at = now()
   where client_id = p_drop;
+  -- The purchase figures, once the merged record points at its survivor: from then on its tickets read under the
+  -- survivor (crm_lines follows merged_into), so the survivor's six figures hold both records' purchases and the
+  -- merged record's are empty. Before the classes are counted again below.
+  perform crm_recompute_purchases(array[p_keep, p_drop]);
 
   insert into crm_events (client_id, actor, action, new_value, note) values
     (p_drop, p_actor, 'merged_into', p_keep, coalesce(v_reason, 'Same person as ' || p_keep || '.')),

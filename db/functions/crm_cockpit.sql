@@ -37,7 +37,7 @@ begin
   ), buys as (
     select t.client_id, t.sold_at, sum(coalesce(t.qty, 1)) items, sum(coalesce(t.net_uzs, 0)) net,
            row_number() over (partition by t.client_id order by t.sold_at desc) rn
-      from crm_transactions t join mine m on m.client_id = t.client_id
+      from crm_lines t join mine m on m.client_id = t.client_id   -- the sales as the screens read them (the tickets and the history)
      where t.sold_at between p_today - 75 and p_today - 2 group by t.client_id, t.sold_at
   ), follow as (
     select b.client_id, m.display_name, b.sold_at, (p_today - b.sold_at) days_since, b.items, b.net,
