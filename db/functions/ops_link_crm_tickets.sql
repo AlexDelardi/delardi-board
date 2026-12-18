@@ -36,6 +36,10 @@ begin
     get diagnostics v_n = row_count;
     n_linked := n_linked + v_n;
   end loop;
+  -- a ticket line just linked takes the number of its line in the copy (one purchase, one number)
+  update ops_ticket_lines l set purchase_no = c.id
+    from crm_transactions c
+   where c.ticket_line_id = l.line_id and l.purchase_no <> c.id;
 
   -- client recompute for every Colibri ticket with linked lines (crm_transactions.client_id is not null)
   with u as (

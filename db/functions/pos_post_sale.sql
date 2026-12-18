@@ -248,9 +248,10 @@ begin
         raise exception 'piece % could not be marked sold', pc.serial;
       end if;
       if v_client is not null then
-        insert into crm_transactions(client_id, sold_at, brand, category, item, qty, gross_uzs, discount_pct, net_uzs,
+        -- the copy's line takes the number of its ticket line (ops_ticket_lines.purchase_no)
+        insert into crm_transactions(id, client_id, sold_at, brand, category, item, qty, gross_uzs, discount_pct, net_uzs,
                                      advisor, article, cat_model_id, cat_variant_id, ticket_line_id)
-        values (v_client, (now() at time zone 'Asia/Tashkent')::date, pc.brand, pc.category, pc.model_name, 1,
+        values ((select purchase_no from ops_ticket_lines where line_id = v_line), v_client, (now() at time zone 'Asia/Tashkent')::date, pc.brand, pc.category, pc.model_name, 1,
                 v_price, v_disc, v_net, v_line_src[i], pc.article, pc.model_id, pc.variant_id, v_line)
         returning id into v_txn;
         -- the insert trigger links by article; the till knows the exact model and variant, so they win

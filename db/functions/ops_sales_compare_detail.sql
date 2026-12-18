@@ -18,14 +18,18 @@ AS $function$
                     o.discount_pct o_disc, n.discount_pct n_disc, o.net_uzs o_net, n.net_uzs n_net,
                     o.advisor o_adv, n.advisor n_adv, o.cat_model_id o_model, n.cat_model_id n_model
                from o join n on n.id = o.id),
-       -- the CRM's own categories in the Catalogue's words, to compare the two
-       side as (select n.id, n.ticket_line_id, n.client_id, n.origin, n.cat_model_id,
-                       case lower(btrim(n.category)) when 'necklace / pendant' then 'necklace'
-                            else lower(btrim(n.category)) end cat_kept,
-                       lower(btrim(n.category_catalogue)) cat_cat,
-                       (select lower(btrim(m.category)) from cat_models m where m.model_id = n.cat_model_id) cat_broad,
-                       n.item, n.item_ticket, n.article, n.article_ticket, n.cat_variant_id, n.variant_ticket
-                  from n),
+       -- what the screens show beside the sale's facts: the copy's stored value against the new reading's.
+       -- The CRM's own category is put in the Catalogue's words first ('Necklace / Pendant' is 'necklace').
+       shown as (select o.id, n.ticket_line_id, n.client_id,
+                        case lower(btrim(o.category)) when 'necklace / pendant' then 'necklace'
+                             else lower(btrim(o.category)) end o_cat, lower(btrim(n.category)) n_cat,
+                        o.cat_variant_id o_var, n.cat_variant_id n_var,
+                        o.cat_name_ru o_ru, n.cat_name_ru n_ru, o.cat_name_en o_en, n.cat_name_en n_en,
+                        o.cat_thumb_url o_pic, n.cat_thumb_url n_pic
+                   from o join n on n.id = o.id),
+       -- what a ticket line holds beside what the copy holds (the copy's wording is shown until it is frozen)
+       side as (select n.id, n.ticket_line_id, n.client_id, n.item, n.item_ticket, n.article, n.article_ticket
+                  from n where n.origin = 'ticket'),
        od as (select sold_at, count(*) lines, sum(net_uzs) net, sum(qty) qty from o group by 1),
        nd as (select sold_at, count(*) lines, sum(net_uzs) net, sum(qty) qty from n group by 1),
        ob as (select coalesce(o.brand, '') brand, count(*) lines, sum(net_uzs) net from o group by 1),
@@ -56,21 +60,23 @@ AS $function$
            ('seller',   nullif(btrim(j.o_adv), '') is distinct from nullif(btrim(j.n_adv), '')),
            ('model',    j.o_model  is distinct from j.n_model)) f(field, differs)
    where f.differs
-  -- what only the copy holds, beside the ticket's or the Catalogue's value
+  -- what the screens show: category (the Catalogue's type wins, owner's decision 18 Dec 2026, so a difference
+  -- here is the wording the CRM will change to), colour, the two names and the picture
+  union all
+  select 'line', f.field, s.id, s.ticket_line_id, s.client_id, null, null
+    from shown s cross join lateral (values
+           ('category', s.o_cat is distinct from s.n_cat),
+           ('colour',   s.o_var is distinct from s.n_var),
+           ('name_ru',  nullif(btrim(s.o_ru), '') is distinct from nullif(btrim(s.n_ru), '')),
+           ('name_en',  nullif(btrim(s.o_en), '') is distinct from nullif(btrim(s.n_en), '')),
+           ('picture',  nullif(btrim(s.o_pic), '') is distinct from nullif(btrim(s.n_pic), ''))) f(field, differs)
+   where f.differs
+  -- the wording the ticket holds beside the copy's
   union all
   select 'line', f.field, s.id, s.ticket_line_id, s.client_id, null, null
     from side s cross join lateral (values
-           -- category_broad: the copy holds the design's broad category (watch, jewellery, accessory), as the till
-           -- writes it, where the Catalogue also knows the type (ring, necklace ...). Not a disagreement: less detail.
-           ('category', s.id is not null and s.cat_model_id is not null and s.cat_kept is distinct from s.cat_cat
-                        and s.cat_kept is distinct from s.cat_broad),
-           ('category_broad', s.id is not null and s.cat_model_id is not null and s.cat_kept is distinct from s.cat_cat
-                        and s.cat_kept is not distinct from s.cat_broad),
-           ('item',     s.origin = 'ticket' and nullif(btrim(s.item), '') is distinct from nullif(btrim(s.item_ticket), '')),
-           ('article',  s.origin = 'ticket' and upper(btrim(s.article)) is distinct from upper(btrim(s.article_ticket))),
-           ('colour',   s.origin = 'ticket' and s.id is not null and s.variant_ticket is not null
-                        and s.cat_variant_id is distinct from s.variant_ticket),
-           ('colour_kept_only', s.origin = 'ticket' and s.variant_ticket is null and s.cat_variant_id is not null)) f(field, differs)
+           ('item',     nullif(btrim(s.item), '') is distinct from nullif(btrim(s.item_ticket), '')),
+           ('article',  upper(btrim(s.article)) is distinct from upper(btrim(s.article_ticket)))) f(field, differs)
    where f.differs
   -- the six stored figures of a client record against a fresh count
   union all
