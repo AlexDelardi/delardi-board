@@ -37,7 +37,8 @@ start_cluster() {
   mkdir -p "$PGDIR"
   chown "$PGUSER_OS" "$PGDIR"
   chmod 700 "$PGDIR"
-  as_pgdev "$PGBIN/initdb" -D "$PGDIR" -U postgres -A trust >/dev/null
+  # UTF-8 like production, so a length or a fingerprint of a text with Cyrillic in it is the same here as there
+  as_pgdev "$PGBIN/initdb" -D "$PGDIR" -U postgres -A trust -E UTF8 >/dev/null
   as_pgdev "$PGBIN/pg_ctl" -D "$PGDIR" -o "-p $PGPORT -k $PGDIR" \
     -l "$PGDIR/server.log" -w start >/dev/null
 
@@ -46,28 +47,32 @@ create role anon nologin;
 create role authenticated nologin;
 create role service_role nologin bypassrls;
 create role supabase_admin superuser nologin;
+-- As on Supabase: the text-search helper pg_trgm lives in a schema of its own, "extensions". db/schema.sql needs
+-- it for the index cat_models_search.
+create schema extensions;
+create extension pg_trgm schema extensions;
 SQL
 
   # schema.sql: drop psql meta-commands (lines starting with a backslash).
-  # Three harmless errors are expected (see whitelist below), so no ON_ERROR_STOP.
+  # Two harmless errors are expected (see whitelist below), so no ON_ERROR_STOP.
   grep -v '^\\' "$ROOT/db/schema.sql" | "${PSQL_CMD[@]}" -q -f - >/dev/null 2>"$PGDIR/schema_load.err" || true
 
   local unexpected
   unexpected=$(grep 'ERROR:' "$PGDIR/schema_load.err" \
-    | grep -v -e 'transaction_timeout' -e 'schema "public" already exists' \
-              -e 'schema "extensions" does not exist' || true)
+    | grep -v -e 'transaction_timeout' -e 'schema "public" already exists' || true)
   if [ -n "$unexpected" ]; then
     echo "schema load had unexpected errors:" >&2
     echo "$unexpected" >&2
     exit 1
   fi
 
-  local tables fn1 fn2
+  local tables fn1 fn2 idx
   tables=$("${PSQL_CMD[@]}" -Atc "select count(*) from pg_tables where schemaname='public'")
   fn1=$("${PSQL_CMD[@]}" -Atc "select to_regprocedure('public.ops_load_tickets(jsonb,text)') is not null")
   fn2=$("${PSQL_CMD[@]}" -Atc "select to_regprocedure('public.ops_link_crm_tickets(text)') is not null")
-  if [ "$tables" -lt 61 ] || [ "$fn1" != "t" ] || [ "$fn2" != "t" ]; then
-    echo "schema load check failed: tables=$tables ops_load_tickets=$fn1 ops_link_crm_tickets=$fn2" >&2
+  idx=$("${PSQL_CMD[@]}" -Atc "select to_regclass('public.cat_models_search') is not null")
+  if [ "$tables" -lt 61 ] || [ "$fn1" != "t" ] || [ "$fn2" != "t" ] || [ "$idx" != "t" ]; then
+    echo "schema load check failed: tables=$tables ops_load_tickets=$fn1 ops_link_crm_tickets=$fn2 cat_models_search=$idx" >&2
     echo "schema_load.err:" >&2
     cat "$PGDIR/schema_load.err" >&2
     exit 1

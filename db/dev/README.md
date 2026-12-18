@@ -48,9 +48,30 @@ db/dev/run_sql_tests.sh [pattern]   # run db/tests/<pattern>*.sql (default: s3_)
 result row, otherwise `FAIL <file>` with the error. It exits 1 if any test
 failed or if no file matches (`no tests match db/tests/<pattern>*.sql`).
 
-Loading `schema.sql` reports three harmless errors, and `start` whitelists
-exactly these: `transaction_timeout`, `schema "public" already exists`,
-`schema "extensions" does not exist`. Any other `ERROR:` line in
-`schema_load.err` fails the start. It also checks at least 61 public tables and
-that `ops_load_tickets(jsonb,text)` and `ops_link_crm_tickets(text)` exist; if
-that check fails it prints `schema_load.err` too.
+Before loading `schema.sql`, `start` creates the schema `extensions` with the
+extension `pg_trgm` in it, as on Supabase, so the catalogue's search index
+(`cat_models_search`) is built here too. The cluster is UTF-8, like production.
+
+Loading `schema.sql` reports two harmless errors, and `start` whitelists
+exactly these: `transaction_timeout`, `schema "public" already exists`. Any
+other `ERROR:` line in `schema_load.err` fails the start. It also checks at
+least 61 public tables and that `ops_load_tickets(jsonb,text)`,
+`ops_link_crm_tickets(text)` and the index `cat_models_search` exist; if that
+check fails it prints `schema_load.err` too.
+
+## Is the repository still equal to production?
+
+`db/checks/drift.sql` is one read-only query that returns one row: for each
+kind of thing in schema `public` (tables and their columns, constraints,
+indexes, triggers, views, sequences, policies, the text, settings and rights
+of functions, the rights on tables and sequences) a count and a short
+fingerprint. Run on production (paste it into the Supabase SQL Editor) and
+on this database, the two rows must be equal. `qa/drift.sh` runs it here and
+prints the row as one line; `qa/drift.sh --expect db/checks/drift.expected`
+compares it with the saved line and names the columns that differ. When a
+column differs, run `db/checks/drift_detail.sql` on both sides (one row per
+object) and compare the two outputs to find the object.
+
+After a migration that changes the schema, the saved line changes: print the
+new one with `qa/drift.sh`, save it in `db/checks/drift.expected`, and
+confirm it against production once the migration is applied there.

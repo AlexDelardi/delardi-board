@@ -190,7 +190,7 @@ select set_config('zz.fn_rb', :'fn_rb', false) as s1, set_config('zz.fn_new', :'
        set_config('zz.rb_lang', :'rb_lang', false) as s4, set_config('zz.counts', :'rb_seqs' || ' ' || :'rb_open' || ' ' || :'again_open', false) as s5 \gset
 do $$ begin
   assert current_setting('zz.fn_rb') = 'crm_client_add 2c9cddb094370e821a063068abf2c90e 3282, crm_export_record fc7df145f45fecff3ad975476a155820 330, '
-                                    || 'crm_import_apply 2b18bd4d2db567d8284975e5b43777bb 11447, crm_set_state b33dc372bc6c7ce138d6e72559ff7cb9 2028, '
+                                    || 'crm_import_apply 2b18bd4d2db567d8284975e5b43777bb 11441, crm_set_state b33dc372bc6c7ce138d6e72559ff7cb9 2028, '
                                     || 'crm_telegram_load a9f47b53b6d94ab618f19fb8a0bd310d 4004',
          'the rollback restores the five functions as they were, and crm_next_client_id is gone: ' || current_setting('zz.fn_rb');
   assert current_setting('zz.rb_lang') = 'crm_client_add plpgsql, crm_export_record sql, crm_import_apply plpgsql, crm_set_state plpgsql',

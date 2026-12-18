@@ -145,7 +145,7 @@ do $$ begin
   assert current_setting('zz.fn_rb') = 'crm_attention_ids eafafc815aa85f67ca77db6f27d23da4 2906, crm_health 89c2f4c4ff80a73b335d1a97af271066 4953, '
                                     || 'crm_insights 2528a66dd8b243449a240c33cea107b8 10107',
          'the rollback restores the three functions as they were: ' || current_setting('zz.fn_rb');
-  assert split_part(current_setting('zz.q'), '|', 1) = '73908e3542b2fa16c7c69dfb20934e36 7647', 'and crm_queue as it was: ' || current_setting('zz.q');
+  assert split_part(current_setting('zz.q'), '|', 1) = '73908e3542b2fa16c7c69dfb20934e36 7645', 'and crm_queue as it was: ' || current_setting('zz.q');
   assert split_part(current_setting('zz.q'), '|', 2) = split_part(current_setting('zz.q'), '|', 3), 'applied again, crm_queue is the same';
   assert current_setting('zz.counts') = '0 0 0', 'crm_lines left after the rollback, open objects after it and after applying again: ' || current_setting('zz.counts');
   assert current_setting('zz.fn_again') = current_setting('zz.fn_new'), 'applied again, the functions are the same';

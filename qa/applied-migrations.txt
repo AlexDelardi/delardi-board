@@ -99,3 +99,4 @@
 20261222_perf_w4_1e_manager_rules.sql
 20261223_reg_w4_2a_guardrails.sql
 20261223_reg_w4_2b_drafts_clients.sql
+20261224_base_1_record_production.sql

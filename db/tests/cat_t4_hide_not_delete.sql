@@ -276,7 +276,7 @@ update cat_facet_revision set dirty = :'dirty_0' where singleton and dirty is di
 -- migrations before this one; compare them with production's before applying)
 select case when :'rb_fn' = 'cat_apply_incoming ac54f4a44946655b1efd69b254285300 3882, cat_load e9532c7e4158735565634c8892221e9e 8297, '
                          || 'cat_match_article 2a3cb9d0c12379e7cca2d0f296e667fe 600, cat_refresh_hidden c989bb0016a235e8588112cdbaea3dba 519, '
-                         || 'stk_row_design 902ab02592a08cfa9b1ab0108c4605ce 2862'
+                         || 'stk_row_design 902ab02592a08cfa9b1ab0108c4605ce 2831'
              and :rb_open = 0 and :'rb_column' = 't' and :'fn_again' = 't'
              and :rb_dates = 0 and :'rb_shown' = 't'
              and :re_hidden = :hidden_0 and :re_dates = 0 and :'re_shown' = 't'
