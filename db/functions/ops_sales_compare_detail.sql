@@ -1,9 +1,12 @@
-create or replace function public.ops_sales_compare_detail()
- returns table(what text, field text, id bigint, ticket_line_id uuid, client_id text, day date, brand text)
- language sql
- stable
- set search_path to 'public', 'pg_temp'
-as $function$
+-- public.ops_sales_compare_detail()
+-- Generated from the database by db/dev/export_functions.sh. Change the function here, then make the migration
+-- with db/dev/make_paste.sh — see db/functions/README.md
+CREATE OR REPLACE FUNCTION public.ops_sales_compare_detail()
+ RETURNS TABLE(what text, field text, id bigint, ticket_line_id uuid, client_id text, day date, brand text)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
   -- Where the CRM's copy of the sales (crm_lines) and the reading from the tickets (crm_lines_next) differ.
   -- One row per difference: what it is about (line, client, day, brand), the field, and the ids to find it.
   -- No name and no amount is returned. Read-only. The counts of these rows are ops_sales_compare().
@@ -58,9 +61,11 @@ as $function$
   union all
   select 'line', f.field, s.id, s.ticket_line_id, s.client_id, null, null
     from side s cross join lateral (values
-           ('category', s.cat_model_id is not null and s.cat_kept is distinct from s.cat_cat),
+           ('category', s.id is not null and s.cat_model_id is not null and s.cat_kept is distinct from s.cat_cat),
            ('item',     s.origin = 'ticket' and nullif(btrim(s.item), '') is distinct from nullif(btrim(s.item_ticket), '')),
            ('article',  s.origin = 'ticket' and upper(btrim(s.article)) is distinct from upper(btrim(s.article_ticket))),
+           ('colour',   s.origin = 'ticket' and s.id is not null and s.variant_ticket is not null
+                        and s.cat_variant_id is distinct from s.variant_ticket),
            ('colour_kept_only', s.origin = 'ticket' and s.variant_ticket is null and s.cat_variant_id is not null)) f(field, differs)
    where f.differs
   -- the six stored figures of a client record against a fresh count

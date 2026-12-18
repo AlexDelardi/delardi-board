@@ -84,6 +84,8 @@ grant all on public.ops_sale_lines to service_role;
 --    the copy lacks has no id yet (the comparison counts it).
 --    Part two: the lines of the copy with no ticket line, as they are.
 --    brand: as in crm_lines. The Catalogue's brand for a matched line (in the CRM's spelling), else the line's own.
+--    category, item, article, colour (cat_variant_id): the copy's value as it is, empty too, when the line has a
+--    line of the copy; the ticket's (for the category: the Catalogue's, as the till writes it) only when it has none.
 create or replace view public.crm_lines_next with (security_invoker = true) as
 select t.id,
        s.client_now                                                      as client_id,
@@ -92,17 +94,17 @@ select t.id,
                      when m.brand = coalesce(t.brand, s.brand_raw) then m.brand
                      else public.crm_brand_canon(m.brand) end,
                 t.brand, s.brand_raw)                                    as brand,
-       coalesce(t.category, m.category)                                  as category,
-       coalesce(t.item, s.item_name)                                     as item,
+       case when t.id is not null then t.category else m.category end    as category,
+       case when t.id is not null then t.item else s.item_name end       as item,
        s.qty,
        s.gross_uzs,
        s.discount_pct,
        s.net_uzs,
        s.seller                                                          as advisor,
-       coalesce(t.article, s.article)                                    as article,
+       case when t.id is not null then t.article else s.article end      as article,
        t.import_batch,
        s.model_id                                                        as cat_model_id,
-       coalesce(s.variant_id, t.cat_variant_id)                          as cat_variant_id,
+       case when t.id is not null then t.cat_variant_id else s.variant_id end as cat_variant_id,
        t.cat_name_ru,
        t.cat_name_en,
        t.cat_thumb_url,

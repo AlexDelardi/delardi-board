@@ -1,9 +1,12 @@
-create or replace function public.ops_sales_compare()
- returns jsonb
- language sql
- stable
- set search_path to 'public', 'pg_temp'
-as $function$
+-- public.ops_sales_compare()
+-- Generated from the database by db/dev/export_functions.sh. Change the function here, then make the migration
+-- with db/dev/make_paste.sh — see db/functions/README.md
+CREATE OR REPLACE FUNCTION public.ops_sales_compare()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
   -- One answer of counts: the size of both readings, and how many differences of each kind
   -- ops_sales_compare_detail() lists. A kind with no difference is not named. Read-only.
   select jsonb_build_object(

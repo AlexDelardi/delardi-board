@@ -1,6 +1,6 @@
 # The database
 
-Everything here describes one Supabase database, schema `public`: 105 tables, 5 views, 285 functions,
+Everything here describes one Supabase database, schema `public`: 105 tables, 8 views, 287 functions,
 48 sequences and 18 triggers. This folder holds its structure as it is now, the way a change reaches it, and the
 checks that keep this folder and production equal. **No data and no keys**: backups hold client data and never
 go into this repository.
@@ -12,10 +12,10 @@ go into this repository.
 | `schema.sql` | The structure as it is now, in one file: tables, views, functions, sequences, triggers, indexes and who may use what. Read it to see the database. It is written by a script, never by hand. |
 | `schema.version` | One line: the name of the last migration `schema.sql` contains. |
 | `functions/` | The current text of every function, one file each. A function is read and changed here (`functions/README.md`). |
-| `migrations/` | The migrations newer than `schema.sql`: changes being prepared or gone live since the last refresh. One waits for its go-live (`migrations/README.md`, "Incoming shipments"). |
+| `migrations/` | The migrations newer than `schema.sql`: changes being prepared or gone live since the last refresh. Two wait for their go-live (`migrations/README.md`, "Incoming shipments" and "Sales side by side"). |
 | `migrations/archive/` | The migrations `schema.sql` already contains, kept for the record, with the history of November and December 2026 in its `README.md`. Nothing runs them any more, and none is ever edited: `MANIFEST` there records each file's sha256, and a test fails when a file no longer matches. |
 | `rollback/` | An emergency undo for a migration, where one was written. |
-| `checks/` | Read-only queries that compare production with this repository: `drift.sql`, the answer this repository gives (`drift.expected`), the answer production gave when it was last read, with the date (`drift.production`), and two helpers that find what differs. |
+| `checks/` | Read-only queries that compare production with this repository: `drift.sql`, the answer this repository gives (`drift.expected`), the answer production gave when it was last read, with the date (`drift.production`), and two helpers that find what differs. Also `sales_compare.sql`: where the CRM's copy of the sales and the reading from the tickets differ (`migrations/README.md`, "Sales side by side"), and `reg_parity.sql`. |
 | `tests/` | The SQL tests. Each runs on the local test database and ends with a row `... ok`. |
 | `dev/` | The local test database and the scripts around it (`dev/README.md`). |
 
