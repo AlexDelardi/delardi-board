@@ -13,8 +13,8 @@
 --     crm_attention_ids, crm_brand_canon, ops_sales_compare_detail and ops_sales_compare go back to their texts
 --     before this slice (copied below from db/functions/ at commit 3f903e7), with their rights.
 --   * DROPPED, the readers first: the views crm_sale_facts, crm_client_now and crm_lines_copy; the function
---     crm_category_word; the four indexes cat_variants_article_key, cat_article_alias_upper,
---     ops_ticket_lines_brand_lower and crm_transactions_brand_lower.
+--     crm_category_word; the five indexes cat_variants_article_key, cat_article_alias_upper,
+--     ops_ticket_lines_brand_lower, crm_transactions_brand_lower and crm_clients_merged_into.
 --   * Every client's six stored figures are counted again from the copy (crm_recompute_purchases as it was).
 -- Not undone, and harmless:
 --   * a merge made while the slice was live left the merged record with empty figures; the count above gives it
@@ -1101,6 +1101,7 @@ drop index if exists public.cat_variants_article_key;
 drop index if exists public.cat_article_alias_upper;
 drop index if exists public.ops_ticket_lines_brand_lower;
 drop index if exists public.crm_transactions_brand_lower;
+drop index if exists public.crm_clients_merged_into;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- 5. The stored figures, counted from the copy again
@@ -1119,7 +1120,7 @@ begin
     raise exception 'crm_category_word: still there';
   end if;
   foreach v in array array['cat_variants_article_key', 'cat_article_alias_upper', 'ops_ticket_lines_brand_lower',
-                           'crm_transactions_brand_lower'] loop
+                           'crm_transactions_brand_lower', 'crm_clients_merged_into'] loop
     if to_regclass('public.' || v) is not null then raise exception 'index %: still there', v; end if;
   end loop;
   foreach v in array array['crm_lines', 'crm_lines_next', 'crm_client_totals_next', 'crm_queue'] loop

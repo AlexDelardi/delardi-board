@@ -23,7 +23,8 @@ set local lock_timeout = '5s';
 --    the stored totals (crm_recompute_purchases, also after a merge), the delete guard, the brand helper,
 --    the insights, the health page and the attention lists. The comparison compares crm_lines_copy with the new
 --    reading.
--- 8. Indexes for the Catalogue's article match (cat_match_article) and the brand helper (crm_brand_canon).
+-- 8. Indexes for the Catalogue's article match (cat_match_article), the brand helper (crm_brand_canon) and the
+--    records merged into a client (crm_client_now).
 -- 9. Every client's six stored figures are counted again from the new reading.
 -- Safe to run twice. Undo: db/rollback/ops_w5_02b2_switch_readers_rollback.sql.
 
@@ -35,6 +36,8 @@ create index if not exists cat_article_alias_upper on public.cat_article_alias (
 -- copy: one index each (the ticket lines before the copy, the order in which the till writes them)
 create index if not exists ops_ticket_lines_brand_lower on public.ops_ticket_lines ((lower(brand_raw)));
 create index if not exists crm_transactions_brand_lower on public.crm_transactions ((lower(brand)));
+-- whose purchases a record's are (crm_client_now): the records merged into a given one
+create index if not exists crm_clients_merged_into on public.crm_clients (merged_into);
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- 1. The copy's reading, under its own name
@@ -79,15 +82,23 @@ grant all on public.crm_lines_copy to service_role;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- 3. Whose purchases a client record's are now
+-- Three parts, so that a filter on client_now reaches a column with an index in each: the record itself (its key);
+-- a record merged once, into one that is not merged itself (c.merged_into); a record merged twice (c2.merged_into,
+-- then c.merged_into = c2.client_id). The same answer as coalesce(nullif(c2.merged_into, ''), c.merged_into).
 create or replace view public.crm_client_now with (security_invoker = true) as
 select c.client_id, c.client_id as client_now
   from public.crm_clients c
  where coalesce(c.merged_into, '') = ''
 union all
-select c.client_id, coalesce(nullif(c2.merged_into, ''), c.merged_into)
+select c.client_id, c.merged_into
   from public.crm_clients c
   left join public.crm_clients c2 on c2.client_id = c.merged_into
- where coalesce(c.merged_into, '') <> '';
+ where coalesce(c.merged_into, '') <> '' and coalesce(c2.merged_into, '') = ''
+union all
+select c.client_id, c2.merged_into
+  from public.crm_clients c
+  join public.crm_clients c2 on c2.client_id = c.merged_into
+ where coalesce(c.merged_into, '') <> '' and coalesce(c2.merged_into, '') <> '';
 revoke all on public.crm_client_now from public, anon, authenticated;
 grant all on public.crm_client_now to service_role;
 

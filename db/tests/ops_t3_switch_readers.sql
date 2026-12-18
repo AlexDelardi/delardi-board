@@ -25,7 +25,7 @@ create function pg_temp.zz_line(p text) returns uuid language sql as $$
   select l.line_id from ops_ticket_lines l join ops_tickets k using (ticket_id) where k.ticket_no like 'ZZX-T%' and l.item_name = p
 $$;
 -- what the slice makes or changes, as one text: each view's query, option and rights; each function's text,
--- settings and rights; the four indexes
+-- settings and rights; the five indexes
 create function pg_temp.zz_objects() returns text language sql as $$
   select string_agg(x, E'\n' order by x) from (
     select 'view ' || c.relname || ' ' || md5(pg_get_viewdef(c.oid)) || ' ' || coalesce(array_to_string(c.reloptions, ','), '-')
@@ -40,7 +40,7 @@ create function pg_temp.zz_objects() returns text language sql as $$
     union all
     select 'index ' || i.indexname || ' ' || i.indexdef from pg_indexes i
      where i.schemaname = 'public' and i.indexname in ('cat_variants_article_key', 'cat_article_alias_upper', 'ops_ticket_lines_brand_lower',
-                                                       'crm_transactions_brand_lower')) o
+                                                       'crm_transactions_brand_lower', 'crm_clients_merged_into')) o
 $$;
 -- the first 22 columns of a view: name and type
 create function pg_temp.zz_cols22(p text) returns text language sql as $$
@@ -282,8 +282,8 @@ begin
          'rollback: the three views are gone';
   assert to_regprocedure('public.crm_category_word(text,text,text)') is null, 'rollback: crm_category_word is gone';
   assert to_regclass('public.cat_variants_article_key') is null and to_regclass('public.cat_article_alias_upper') is null
-     and to_regclass('public.ops_ticket_lines_brand_lower') is null and to_regclass('public.crm_transactions_brand_lower') is null,
-         'rollback: the four indexes are gone';
+     and to_regclass('public.ops_ticket_lines_brand_lower') is null and to_regclass('public.crm_transactions_brand_lower') is null
+     and to_regclass('public.crm_clients_merged_into') is null, 'rollback: the five indexes are gone';
   -- the figures are counted from the copy again: K holds its history and D's and E's (the merge moved them), not the tickets
   assert (select lifetime_spend_uzs = 60 and items_bought = 3 from crm_clients where client_id = 'ZZX-K'), 'rollback: the figures from the copy';
   assert (select lifetime_spend_uzs = 880 from crm_clients where client_id = 'ZZX-A'), 'rollback: A from the copy (two linked lines and the history)';
