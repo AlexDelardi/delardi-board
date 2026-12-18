@@ -286,6 +286,9 @@ begin
     end if;
   end loop;
 
+  -- the client figures read the tickets: recount every client after a load (only records whose figures change are written)
+  perform crm_recompute_purchases(array(select client_id from crm_clients));
+
   return jsonb_build_object(
     'tickets_new', n_new, 'tickets_changed', n_changed, 'tickets_same', n_same,
     'lines', n_lines, 'payments', n_pay, 'pieces_sold', n_sold,

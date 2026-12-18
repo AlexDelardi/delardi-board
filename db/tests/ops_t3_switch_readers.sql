@@ -15,7 +15,7 @@
 \set migration_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261228_ops_w5_02b2_switch_readers.sql db/migrations/archive/20261228_ops_w5_02b2_switch_readers.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 -- what step 1 left, from the repository at commit 3f903e7 (the baseline once step 1 was live): the twelve function
 -- files the slice changes, and the views crm_queue, crm_lines_next and crm_client_totals_next as db/schema.sql had them
-\set files_3f9 `for f in crm_recompute_purchases crm_merge crm_set_state crm_cockpit cat_model_buyers crm_insights crm_health crm_attention_ids crm_brand_canon ops_sales_compare_detail ops_sales_compare pos_void_ticket; do git show 3f903e7:db/functions/$f.sql; done`
+\set files_3f9 `for f in crm_recompute_purchases crm_merge crm_set_state crm_cockpit cat_model_buyers crm_insights crm_health crm_attention_ids crm_brand_canon ops_sales_compare_detail ops_sales_compare pos_void_ticket ops_load_tickets ops_link_crm_tickets; do git show 3f903e7:db/functions/$f.sql; done`
 \set views_3f9 `git show 3f903e7:db/schema.sql | sed -n -E '/^CREATE VIEW public[.](crm_queue|crm_lines_next|crm_client_totals_next) /,/;$/p'`
 begin;
 select set_config('zz.files_3f9', :'files_3f9', true) as a, set_config('zz.views_3f9', :'views_3f9', true) as b \gset zz_
@@ -269,14 +269,16 @@ begin
   select string_agg(p.proname, ', ' order by p.proname) into v from pg_proc p
    where p.pronamespace = 'public'::regnamespace
      and p.proname in ('crm_recompute_purchases', 'crm_merge', 'crm_set_state', 'crm_cockpit', 'cat_model_buyers', 'crm_insights', 'crm_health',
-                       'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare', 'pos_void_ticket')
+                       'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare', 'pos_void_ticket',
+                       'ops_load_tickets', 'ops_link_crm_tickets')
      and (strpos(current_setting('zz.files_3f9'), rtrim(pg_get_functiondef(p.oid), E'\n') || E';\n') = 0
           or not has_function_privilege('service_role', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute')
           or has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('public', p.oid, 'execute'));
-  assert v is null, format('rollback: the twelve functions are their texts of commit 3f903e7, for service_role only; not: %s', v);
+  assert v is null, format('rollback: the fourteen functions are their texts of commit 3f903e7, for service_role only; not: %s', v);
   assert (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
             and p.proname in ('crm_recompute_purchases', 'crm_merge', 'crm_set_state', 'crm_cockpit', 'cat_model_buyers', 'crm_insights', 'crm_health',
-                              'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare', 'pos_void_ticket')) = 12, 'rollback: the twelve functions, once each';
+                              'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare', 'pos_void_ticket',
+                       'ops_load_tickets', 'ops_link_crm_tickets')) = 14, 'rollback: the fourteen functions, once each';
   -- what the slice added is gone
   assert to_regclass('public.crm_sale_facts') is null and to_regclass('public.crm_client_now') is null and to_regclass('public.crm_lines_copy') is null,
          'rollback: the three views are gone';
@@ -366,6 +368,14 @@ begin
   update crm_clients set lifetime_spend_uzs = 1 where client_id = 'ZZX-K';
   perform crm_recompute_purchases(array['ZZX-E']);
   assert (select lifetime_spend_uzs = 2460 from crm_clients where client_id = 'ZZX-K'), 'a merged record named: its survivor is counted';
+  -- a Colibri load or a link run recounts the clients (Codex P2 on PR 104: a load can correct a ticket's amount)
+  update crm_clients set lifetime_spend_uzs = 1 where client_id in ('ZZX-A', 'ZZX-K');
+  perform ops_load_tickets(jsonb_build_object('tickets', '[]'::jsonb), 'ops t3');
+  assert (select count(*) from crm_clients where client_id in ('ZZX-A', 'ZZX-K') and lifetime_spend_uzs = 1) = 0,
+         'a ticket load recounts the clients';
+  update crm_clients set lifetime_spend_uzs = 1 where client_id = 'ZZX-A';
+  perform ops_link_crm_tickets('ops t3');
+  assert (select lifetime_spend_uzs = 2080 from crm_clients where client_id = 'ZZX-A'), 'a link run recounts the clients';
 end $$;
 \set QUIET off
 select 'ops_t3 ok' as result;

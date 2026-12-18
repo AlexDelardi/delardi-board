@@ -438,6 +438,8 @@ ELSE 'clean'::text
 -- include: db/functions/crm_attention_ids.sql
 -- include: db/functions/ops_sales_compare.sql
 -- include: db/functions/ops_sales_compare_detail.sql
+-- include: db/functions/ops_load_tickets.sql
+-- include: db/functions/ops_link_crm_tickets.sql
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- 9. The stored figures, counted again

@@ -52,6 +52,9 @@ begin
     returning t.ticket_no)
   select count(*), coalesce(jsonb_agg(ticket_no order by ticket_no), '[]'::jsonb) into n_changed, v_changed from u;
 
+  -- the client figures read the tickets: recount every client after a load (only records whose figures change are written)
+  perform crm_recompute_purchases(array(select client_id from crm_clients));
+
   v_result := jsonb_build_object(
     'linked', n_linked,
     'tickets_client_changed', n_changed,
