@@ -171,6 +171,19 @@ select setval('public.crm_client_prs_seq', :prs_last, :'prs_called'::boolean) as
 -- The rollback restores the five functions byte for byte (the values are those of the functions before this
 -- migration, as db/schema.sql has them; compare with production's before applying, with \r stripped) and drops the
 -- new function and the sequences. It commits, so it runs outside the block above; the migration is then applied again.
+-- Slice 5.2b step 2 (20261228_ops_w5_02b2_switch_readers.sql) changed functions and views this migration holds: run
+-- again on today's database, this migration would put their old texts back. So that slice's rollback file runs first
+-- (back to the state this migration's rollback expects), and its migration runs again at the end: the database is
+-- then again the one the repository builds (the tests after this one read it), which the last check below asserts.
+\set later_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261228_ops_w5_02b2_switch_readers.sql db/migrations/archive/20261228_ops_w5_02b2_switch_readers.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+select string_agg(x, ', ' order by x) as later_start from (
+  select p.proname || ' ' || md5(p.prosrc) x from pg_proc p where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('crm_recompute_purchases', 'crm_merge', 'crm_set_state', 'crm_cockpit', 'cat_model_buyers', 'crm_insights', 'crm_health',
+                       'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare', 'crm_category_word')
+  union all
+  select c.relname || ' ' || md5(pg_get_viewdef(c.oid)) from pg_class c where c.relnamespace = 'public'::regnamespace
+     and c.relname in ('crm_lines', 'crm_lines_copy', 'crm_lines_next', 'crm_sale_facts', 'crm_client_now', 'crm_client_totals_next', 'crm_queue')) f \gset
+\i db/rollback/ops_w5_02b2_switch_readers_rollback.sql
 select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) as fn_new from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('crm_set_state', 'crm_client_add', 'crm_import_apply', 'crm_export_record', 'crm_next_client_id', 'crm_telegram_load') \gset
 \i db/rollback/crm_w3_4_guard_numbers_notice_rollback.sql
@@ -198,5 +211,22 @@ do $$ begin
   assert current_setting('zz.counts') = '0 0 0', 'sequences left after the rollback, open objects after it and after applying again: ' || current_setting('zz.counts');
   assert current_setting('zz.fn_again') = current_setting('zz.fn_new'), 'applied again, the functions are the same';
   assert crm_next_client_id('PRS') = 'PRS-001' and crm_next_client_id('DLD') = 'DLD-0001', 'and the new sequences start from the highest on file (none here)';
+end $$;
+-- the later slice's migration again: the database as the repository builds it
+begin;
+:later_body
+;
+commit;
+select string_agg(x, ', ' order by x) as later_end from (
+  select p.proname || ' ' || md5(p.prosrc) x from pg_proc p where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('crm_recompute_purchases', 'crm_merge', 'crm_set_state', 'crm_cockpit', 'cat_model_buyers', 'crm_insights', 'crm_health',
+                       'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare', 'crm_category_word')
+  union all
+  select c.relname || ' ' || md5(pg_get_viewdef(c.oid)) from pg_class c where c.relnamespace = 'public'::regnamespace
+     and c.relname in ('crm_lines', 'crm_lines_copy', 'crm_lines_next', 'crm_sale_facts', 'crm_client_now', 'crm_client_totals_next', 'crm_queue')) f \gset
+select set_config('zz.later', :'later_start' || '|' || :'later_end', false) as s9 \gset
+do $$ begin
+  assert split_part(current_setting('zz.later'), '|', 1) = split_part(current_setting('zz.later'), '|', 2),
+         'the later slice applied again: its functions and views are as they were: ' || current_setting('zz.later');
 end $$;
 select 'crm_t2 ok' as result;
