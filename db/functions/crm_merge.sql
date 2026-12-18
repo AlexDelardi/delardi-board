@@ -92,6 +92,9 @@ begin
   where client_id = p_keep;
   perform crm_recompute_flags(p_keep);
 
+  -- records merged into the one merged now follow it to the survivor, so a merge chain never grows (the sales of
+  -- a merged record read under the record it points at; crm_client_now follows two steps)
+  update crm_clients set merged_into = p_keep where merged_into = p_drop;
   update crm_clients set record_state = 'merged', merged_into = p_keep,
     state_reason = v_reason, state_by = p_actor, state_at = now()
   where client_id = p_drop;

@@ -13,9 +13,9 @@
 -- (db/migrations/, or the archive after a baseline refresh)
 \set rollback_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/ops_w5_02b2_switch_readers_rollback.sql`
 \set migration_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261228_ops_w5_02b2_switch_readers.sql db/migrations/archive/20261228_ops_w5_02b2_switch_readers.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
--- what step 1 left, from the repository at commit 3f903e7 (the baseline once step 1 was live): the eleven function
+-- what step 1 left, from the repository at commit 3f903e7 (the baseline once step 1 was live): the twelve function
 -- files the slice changes, and the views crm_queue, crm_lines_next and crm_client_totals_next as db/schema.sql had them
-\set files_3f9 `for f in crm_recompute_purchases crm_merge crm_set_state crm_cockpit cat_model_buyers crm_insights crm_health crm_attention_ids crm_brand_canon ops_sales_compare_detail ops_sales_compare; do git show 3f903e7:db/functions/$f.sql; done`
+\set files_3f9 `for f in crm_recompute_purchases crm_merge crm_set_state crm_cockpit cat_model_buyers crm_insights crm_health crm_attention_ids crm_brand_canon ops_sales_compare_detail ops_sales_compare pos_void_ticket; do git show 3f903e7:db/functions/$f.sql; done`
 \set views_3f9 `git show 3f903e7:db/schema.sql | sed -n -E '/^CREATE VIEW public[.](crm_queue|crm_lines_next|crm_client_totals_next) /,/;$/p'`
 begin;
 select set_config('zz.files_3f9', :'files_3f9', true) as a, set_config('zz.views_3f9', :'views_3f9', true) as b \gset zz_
@@ -269,21 +269,22 @@ begin
   select string_agg(p.proname, ', ' order by p.proname) into v from pg_proc p
    where p.pronamespace = 'public'::regnamespace
      and p.proname in ('crm_recompute_purchases', 'crm_merge', 'crm_set_state', 'crm_cockpit', 'cat_model_buyers', 'crm_insights', 'crm_health',
-                       'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare')
+                       'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare', 'pos_void_ticket')
      and (strpos(current_setting('zz.files_3f9'), rtrim(pg_get_functiondef(p.oid), E'\n') || E';\n') = 0
           or not has_function_privilege('service_role', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute')
           or has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('public', p.oid, 'execute'));
-  assert v is null, format('rollback: the eleven functions are their texts of commit 3f903e7, for service_role only; not: %s', v);
+  assert v is null, format('rollback: the twelve functions are their texts of commit 3f903e7, for service_role only; not: %s', v);
   assert (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
             and p.proname in ('crm_recompute_purchases', 'crm_merge', 'crm_set_state', 'crm_cockpit', 'cat_model_buyers', 'crm_insights', 'crm_health',
-                              'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare')) = 11, 'rollback: the eleven functions, once each';
+                              'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare', 'pos_void_ticket')) = 12, 'rollback: the twelve functions, once each';
   -- what the slice added is gone
   assert to_regclass('public.crm_sale_facts') is null and to_regclass('public.crm_client_now') is null and to_regclass('public.crm_lines_copy') is null,
          'rollback: the three views are gone';
   assert to_regprocedure('public.crm_category_word(text,text,text)') is null, 'rollback: crm_category_word is gone';
-  assert to_regclass('public.cat_variants_article_key') is null and to_regclass('public.cat_article_alias_upper') is null
-     and to_regclass('public.ops_ticket_lines_brand_lower') is null and to_regclass('public.crm_transactions_brand_lower') is null
-     and to_regclass('public.crm_clients_merged_into') is null, 'rollback: the five indexes are gone';
+  -- the five indexes stay (dropping one would lock the till's tables)
+  assert to_regclass('public.cat_variants_article_key') is not null and to_regclass('public.cat_article_alias_upper') is not null
+     and to_regclass('public.ops_ticket_lines_brand_lower') is not null and to_regclass('public.crm_transactions_brand_lower') is not null
+     and to_regclass('public.crm_clients_merged_into') is not null, 'rollback: the five indexes stay';
   -- the figures are counted from the copy again: K holds its history and D's and E's (the merge moved them), not the tickets
   assert (select lifetime_spend_uzs = 60 and items_bought = 3 from crm_clients where client_id = 'ZZX-K'), 'rollback: the figures from the copy';
   assert (select lifetime_spend_uzs = 880 from crm_clients where client_id = 'ZZX-A'), 'rollback: A from the copy (two linked lines and the history)';
@@ -294,7 +295,7 @@ end $$;
 :rollback_body
 ;
 
--- the migration stops, changing nothing, while the new reading and the copy do not hold the same number of lines
+-- the migration stops, changing nothing, while the new reading and the copy do not hold the same lines
 -- (here: the fixtures' sales only on a ticket)
 select set_config('zz.body', :'migration_body', true) as a \gset zz_
 do $$
@@ -303,7 +304,7 @@ begin
     execute current_setting('zz.body');
     raise exception 'the migration went through';
   exception when raise_exception then
-    assert sqlerrm = 'the new reading and the copy do not hold the same number of lines', format('the migration said: %s', sqlerrm);
+    assert sqlerrm = 'the new reading and the copy do not hold the same lines: see db/checks/sales_compare.sql', format('the migration said: %s', sqlerrm);
   end;
   assert to_regclass('public.crm_sale_facts') is null, 'it changed nothing';
   -- the lines the till would have written in the copy for them, under the ticket line's number
@@ -336,6 +337,35 @@ begin
   assert (select brands_bought from crm_queue where client_id = 'ZZX-A') = 3, 'run again: brands_bought';
   assert ops_sales_compare() ? 'differences', 'run again: the comparison answers';
   assert (select count(*) from lock_open_objects()) = 0, 'run again: nothing open';
+end $$;
+-- review fixes: a merge chain never grows; a record's "last changed" survives a recount that changes nothing; the
+-- migration does not write a record whose figures stay; a void refreshes the ticket's client
+do $$
+declare v_at timestamptz;
+begin
+  -- after the two merges above, E points at K (the survivor), not at D
+  assert (select merged_into from crm_clients where client_id = 'ZZX-E') = 'ZZX-K', 'a merge chain never grows: E points at K';
+  -- a recount with nothing to change writes nothing (the date is set with the triggers off, here
+  -- in the test only)
+  set local session_replication_role = replica;
+  update crm_clients set updated_at = timestamptz '2030-01-01 00:00+00' where client_id = 'ZZX-A';
+  set local session_replication_role = origin;
+  perform crm_recompute_purchases(array['ZZX-A']);
+  assert (select updated_at from crm_clients where client_id = 'ZZX-A') = timestamptz '2030-01-01 00:00+00',
+         'a recount that changes nothing leaves the record as it was';
+  -- the migration's own recount: a system recount, the record's last change kept even where figures change
+  set local session_replication_role = replica;
+  update crm_clients set lifetime_spend_uzs = 1, updated_at = timestamptz '2030-01-01 00:00+00' where client_id = 'ZZX-A';
+  set local session_replication_role = origin;
+  perform set_config('crm.system_recompute', 'on', true);
+  perform crm_recompute_purchases(array(select client_id from crm_clients));
+  perform set_config('crm.system_recompute', 'off', true);
+  assert (select lifetime_spend_uzs = 2080 and updated_at = timestamptz '2030-01-01 00:00+00' from crm_clients where client_id = 'ZZX-A'),
+         'the migration''s recount sets the figures and keeps the record''s last change';
+  -- naming a merged record brings its survivor along
+  update crm_clients set lifetime_spend_uzs = 1 where client_id = 'ZZX-K';
+  perform crm_recompute_purchases(array['ZZX-E']);
+  assert (select lifetime_spend_uzs = 2460 from crm_clients where client_id = 'ZZX-K'), 'a merged record named: its survivor is counted';
 end $$;
 \set QUIET off
 select 'ops_t3 ok' as result;

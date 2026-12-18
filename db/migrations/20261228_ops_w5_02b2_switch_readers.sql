@@ -29,7 +29,9 @@ set local lock_timeout = '5s';
 -- Safe to run twice. Undo: db/rollback/ops_w5_02b2_switch_readers_rollback.sql.
 
 -- ---------------------------------------------------------------------------------------------------------------
--- 8 first: indexes
+-- 8 first: indexes. On production they are made BEFORE this file, each in a transaction of its own
+--    (db/checks/ops_w5_02b2_indexes_first.sql, one statement at a time), so that this file takes no lock that
+--    the till waits on while it runs. Here they are "if not exists" and cost nothing.
 create index if not exists cat_variants_article_key on public.cat_variants ((upper(regexp_replace(variant_id, '[\s\-]+', '', 'g'))));
 create index if not exists cat_article_alias_upper on public.cat_article_alias ((upper(article)));
 -- the brand helper (crm_brand_canon) looks a brand up by its lower-case spelling, in the ticket lines and in the
@@ -121,7 +123,7 @@ select l.purchase_no                                                     as id,
        coalesce(nullif(btrim(l.extra ->> 'seller'), ''), k.seller)       as advisor,
        case when t.id is not null then t.article else l.article end      as article,
        t.import_batch,
-       l.model_id                                                        as cat_model_id,
+       coalesce(l.model_id, t.cat_model_id)                              as cat_model_id,
        l.line_id                                                         as ticket_line_id,
        case when t.id is not null then t.brand else l.brand_raw end      as brand_stored,
        k.ticket_id,
@@ -133,12 +135,12 @@ select l.purchase_no                                                     as id,
        l.article                                                         as article_ticket,
        l.variant_id                                                      as variant_ticket,
        -- the colour: the ticket line's own; else the one the copy matched, when the copy's design is the line's
-       coalesce(l.variant_id, case when t.cat_model_id = l.model_id then t.cat_variant_id end) as variant_known
+       coalesce(l.variant_id, case when t.cat_model_id = coalesce(l.model_id, t.cat_model_id) then t.cat_variant_id end) as variant_known
   from public.crm_client_now cm
   join public.ops_tickets k on k.client_id = cm.client_id
   join public.ops_ticket_lines l on l.ticket_id = k.ticket_id
   left join public.crm_transactions t on t.ticket_line_id = l.line_id
-  left join public.cat_models m on m.model_id = l.model_id
+  left join public.cat_models m on m.model_id = coalesce(l.model_id, t.cat_model_id)
  where k.status = 'posted' and k.source <> 'training'
 union all
 select t.id,
@@ -428,6 +430,7 @@ ELSE 'clean'::text
 -- include: db/functions/cat_model_buyers.sql
 -- include: db/functions/crm_recompute_purchases.sql
 -- include: db/functions/crm_merge.sql
+-- include: db/functions/pos_void_ticket.sql
 -- include: db/functions/crm_set_state.sql
 -- include: db/functions/crm_brand_canon.sql
 -- include: db/functions/crm_insights.sql
@@ -438,7 +441,13 @@ ELSE 'clean'::text
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- 9. The stored figures, counted again
+-- (as the nightly recount does: a system recount does not count as a change of the record, so the records'
+-- "last changed" stays as it is; and only records whose figures change are written)
+select set_config('crm.system_recompute', 'on', true);
 select public.crm_recompute_purchases(array(select client_id from public.crm_clients));
+select set_config('crm.system_recompute', 'off', true);
+-- the classes that follow from the figures (ABC, RFM, lifecycle), as the nightly run counts them
+select public.crm_recompute_segments('daily', 'Sales read from the tickets (wave 5, slice 5.2b step 2).');
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- End check
@@ -470,8 +479,14 @@ begin
       raise exception '%: its first 22 columns are not the columns of crm_lines', v;
     end if;
   end loop;
-  if (select count(*) from public.crm_lines) <> (select count(*) from public.crm_lines_copy) then
-    raise exception 'the new reading and the copy do not hold the same number of lines';
+  -- the same lines on both sides: none only in the copy, none only in the tickets, none read twice
+  if exists (select 1 from public.ops_sales_compare_detail() d
+              where d.what = 'line' and d.field in ('only_in_copy', 'only_in_tickets', 'copy_twice')) then
+    raise exception 'the new reading and the copy do not hold the same lines: see db/checks/sales_compare.sql';
   end if;
-  if not public.ops_sales_compare() ? 'differences' then raise exception 'the comparison does not answer'; end if;
+  -- a merge chain is followed two steps (crm_client_now): none may be longer
+  if exists (select 1 from public.crm_clients a join public.crm_clients b on b.client_id = a.merged_into
+               join public.crm_clients c on c.client_id = b.merged_into where c.merged_into is not null) then
+    raise exception 'a client record is merged three deep: crm_client_now would not follow it';
+  end if;
 end $$;

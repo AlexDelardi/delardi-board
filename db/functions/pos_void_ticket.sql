@@ -48,7 +48,9 @@ begin
        where ticket_line_id in (select line_id from ops_ticket_lines where ticket_id = p_ticket)
       returning client_id)
     select array_agg(distinct client_id) into v_ids from del;
-    if v_ids is not null then perform crm_recompute_purchases(v_ids); end if;
+    -- the ticket's client too: the sale leaves the new reading whether or not the copy held it
+    v_ids := array_remove(coalesce(v_ids, '{}') || t.client_id, null);
+    if cardinality(v_ids) > 0 then perform crm_recompute_purchases(v_ids); end if;
   end if;
 
   return jsonb_build_object('ticket_no', t.ticket_no, 'pieces_returned', n);

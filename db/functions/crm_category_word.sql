@@ -18,6 +18,9 @@ AS $function$
     case lower(btrim(p_crm))
       when '' then null when 'unassigned' then null
       when 'jewellery' then 'Jewellery – other' when 'watch' then 'Watch' when 'accessory' then 'Accessory'
+      when 'ring' then 'Ring' when 'necklace / pendant' then 'Necklace / pendant' when 'earrings' then 'Earrings'
+      when 'bracelet' then 'Bracelet' when 'brooch / other' then 'Brooch / other'
+      when 'jewellery – other' then 'Jewellery – other'
       else btrim(p_crm) end,
     case lower(btrim(p_broad))
       when 'jewellery' then 'Jewellery – other' when 'watch' then 'Watch' when 'accessory' then 'Accessory' end,
