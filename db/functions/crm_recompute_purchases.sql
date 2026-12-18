@@ -7,7 +7,7 @@ CREATE OR REPLACE FUNCTION public.crm_recompute_purchases(p_ids text[])
  SET search_path TO 'public', 'pg_temp'
 AS $function$
   -- The six purchase figures a client record stores, counted from the sales as the screens read them
-  -- (crm_client_totals_next: the tickets, and the lines of history that have no ticket). One definition: this
+  -- (crm_client_totals_next, from crm_sale_facts: the tickets, and the lines of history that have no ticket). One definition: this
   -- function stores what that view counts. A client with no line gets six empty figures.
   update crm_clients c set
     lifetime_spend_uzs = a.lifetime_spend_uzs, purchase_occasions = a.purchase_occasions, items_bought = a.items_bought,

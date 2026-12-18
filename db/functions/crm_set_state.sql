@@ -17,7 +17,7 @@ begin
   -- into the right record or set it aside instead. The purchases are the ones the screens read (crm_lines: the
   -- tickets, and the lines of history). The row lock above and the foreign key of a ticket's client (and of a line
   -- of history) keep a purchase from arriving between this check and the update.
-  if p_state = 'deleted' and exists (select 1 from crm_lines t where t.client_id = p_id) then
+  if p_state = 'deleted' and exists (select 1 from crm_sale_facts t where t.client_id = p_id) then
     perform crm_fail('This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.');
   end if;
   if r.record_state in ('deleted','to_delete') and p_state <> 'open' then

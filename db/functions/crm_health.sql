@@ -66,7 +66,7 @@ AS $function$
         'total', count(*), 'no_brand', count(*) filter (where brand = 'Unassigned'),
         'no_brand_spend', coalesce(sum(net_uzs) filter (where brand = 'Unassigned'), 0),
         'no_category', count(*) filter (where category is null or category = 'Unassigned'),
-        'no_seller', count(*) filter (where advisor is null)) from crm_lines),   -- wave 3.4: the brand as the CRM shows it
+        'no_seller', count(*) filter (where advisor is null)) from crm_sale_facts),   -- wave 5.2b-2: the sales as the screens read them; wave 3.4: the brand as the CRM shows it
     'unmapped', (select count(distinct (f, v)) from raw
                  where v is not null and not exists (select 1 from crm_value_mappings m where m.field = raw.f and m.raw_value = raw.v)),
     'refresh', jsonb_build_object(

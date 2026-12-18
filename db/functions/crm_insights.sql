@@ -45,7 +45,7 @@ tx as (
          coalesce(nullif(t.category, ''), 'Unassigned') as category,
          t.qty, t.net_uzs, cl.first_year
   -- wave 3.4: the brand as crm_lines gives it (the Catalogue's for a matched line)
-  from crm_lines t join cl on cl.client_id = t.client_id
+  from crm_sale_facts t join cl on cl.client_id = t.client_id
 ),
 per_client_brands as (
   select client_id, count(distinct brand) filter (where brand <> 'Unassigned') as nb
