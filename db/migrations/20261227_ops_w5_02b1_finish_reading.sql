@@ -40,6 +40,12 @@ set local lock_timeout = '5s';
 -- Safe to run twice. Undo: db/rollback/ops_w5_02b1_finish_reading_rollback.sql.
 
 -- ---------------------------------------------------------------------------------------------------------------
+-- 3 comes first. A client's tickets. It is made before anything touches the ticket lines, so that this file takes
+-- the two tables in the order the till does (ticket, then lines) and a sale posted meanwhile waits a moment in
+-- place of failing.
+create index if not exists ops_tickets_client on public.ops_tickets (client_id) where client_id is not null;
+
+-- ---------------------------------------------------------------------------------------------------------------
 -- 1. The purchase number
 do $$
 begin
@@ -53,12 +59,9 @@ update public.ops_ticket_lines l set purchase_no = t.id
  where t.ticket_line_id = l.line_id and l.purchase_no is null;
 -- the sequence is past every number of the copy (it is, unless a line of the copy was once written with a number
 -- of its own choosing): made sure here, so that a fresh number can never be one the copy already uses
-do $$
-begin
-  if (select max(id) from public.crm_transactions) > (select last_value from public.crm_transactions_id_seq) then
-    perform setval('public.crm_transactions_id_seq', (select max(id) from public.crm_transactions));
-  end if;
-end $$;
+select setval('public.crm_transactions_id_seq',
+              greatest((select coalesce(max(id), 1) from public.crm_transactions),
+                       (select last_value from public.crm_transactions_id_seq)), true);
 update public.ops_ticket_lines set purchase_no = nextval('public.crm_transactions_id_seq') where purchase_no is null;
 alter table public.ops_ticket_lines
   alter column purchase_no set default nextval('public.crm_transactions_id_seq'),
@@ -74,23 +77,26 @@ comment on column public.ops_ticket_lines.purchase_no is
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- 2. Colibri's seller on the lines of tickets 500 and 580 where it is not the ticket's
-update public.ops_ticket_lines l
-   set extra = coalesce(l.extra, '{}'::jsonb) || jsonb_build_object('seller', btrim(t.advisor))
-  from public.ops_tickets k, public.crm_transactions t
- where k.ticket_id = l.ticket_id and t.ticket_line_id = l.line_id
-   and k.source = 'colibri' and k.ticket_no in ('500', '580')
-   and (l.extra is null or jsonb_typeof(l.extra) = 'object')
-   and nullif(btrim(l.extra ->> 'seller'), '') is null
-   and nullif(btrim(t.advisor), '') is not null
-   and btrim(t.advisor) is distinct from btrim(k.seller);
+do $$
+declare n int;
+begin
+  update public.ops_ticket_lines l
+     set extra = coalesce(l.extra, '{}'::jsonb) || jsonb_build_object('seller', btrim(t.advisor))
+    from public.ops_tickets k, public.crm_transactions t
+   where k.ticket_id = l.ticket_id and t.ticket_line_id = l.line_id
+     and k.source = 'colibri' and k.ticket_no in ('500', '580')
+     and (l.extra is null or jsonb_typeof(l.extra) = 'object')
+     and nullif(btrim(l.extra ->> 'seller'), '') is null
+     and nullif(btrim(t.advisor), '') is not null
+     and btrim(t.advisor) is distinct from btrim(k.seller);
+  get diagnostics n = row_count;
+  -- two lines are known (one on each ticket); more would mean the data is not what was checked
+  if n > 2 then raise exception 'the seller fix would write % lines, 2 were expected: nothing is changed', n; end if;
+end $$;
 
 -- the Colibri loader keeps a line's own seller: the export does not hold it, so it is neither a change of the
 -- ticket nor overwritten when the ticket is loaded again
 -- include: db/functions/ops_load_tickets.sql
-
--- ---------------------------------------------------------------------------------------------------------------
--- 3. A client's tickets
-create index if not exists ops_tickets_client on public.ops_tickets (client_id) where client_id is not null;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- 4. One row per ticket line, with its purchase number (the new column comes last)

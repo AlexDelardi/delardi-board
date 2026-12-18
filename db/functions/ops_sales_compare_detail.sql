@@ -25,7 +25,8 @@ AS $function$
                              else lower(btrim(o.category)) end o_cat, lower(btrim(n.category)) n_cat,
                         o.cat_variant_id o_var, n.cat_variant_id n_var,
                         o.cat_name_ru o_ru, n.cat_name_ru n_ru, o.cat_name_en o_en, n.cat_name_en n_en,
-                        o.cat_thumb_url o_pic, n.cat_thumb_url n_pic
+                        o.cat_thumb_url o_pic, n.cat_thumb_url n_pic,
+                        (select lower(btrim(m.category)) from cat_models m where m.model_id = n.cat_model_id) broad
                    from o join n on n.id = o.id),
        -- what a ticket line holds beside what the copy holds (the copy's wording is shown until it is frozen)
        side as (select n.id, n.ticket_line_id, n.client_id, n.item, n.item_ticket, n.article, n.article_ticket
@@ -67,7 +68,10 @@ AS $function$
   union all
   select 'line', f.field, s.id, s.ticket_line_id, s.client_id, null, null
     from shown s cross join lateral (values
-           ('category', s.o_cat is distinct from s.n_cat),
+           -- category_broad: the copy holds the design's broad category (watch, jewellery, accessory), as the till
+           -- writes it, where the new reading shows the type (ring, necklace ...). Expected: more detail, no fault.
+           ('category', s.o_cat is distinct from s.n_cat and s.o_cat is distinct from s.broad),
+           ('category_broad', s.o_cat is distinct from s.n_cat and s.o_cat is not distinct from s.broad),
            ('colour',   s.o_var is distinct from s.n_var),
            ('name_ru',  nullif(btrim(s.o_ru), '') is distinct from nullif(btrim(s.n_ru), '')),
            ('name_en',  nullif(btrim(s.o_en), '') is distinct from nullif(btrim(s.n_en), '')),

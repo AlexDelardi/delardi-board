@@ -109,7 +109,8 @@ Went live 18 Dec 2026: the database, the drift check and its record (`db/checks/
   the item's and the article's wording, the stored brand, the import batch.
 - `ops_sales_compare_detail()` compares what the screens will show: the kinds `line.category`, `line.colour`,
   `line.name_ru`, `line.name_en` and `line.picture` set the copy's stored value against the Catalogue's. The
-  kinds `category_broad` and `colour_kept_only` of 5.2a are gone. `line.only_in_tickets` is a counted ticket line
+  kind `category_broad` stays (expected: the copy holds the till's broad word where the new reading shows the
+  type); `colour_kept_only` of 5.2a is gone. `line.only_in_tickets` is a counted ticket line
   with a client whose number no line of the copy has, and names that number.
 
 Tests: `db/tests/ops_t1_sales_side_by_side.sql` (the views and the comparison as they are now) and

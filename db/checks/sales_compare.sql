@@ -11,8 +11,10 @@ select public.ops_sales_compare();
 --                                                                               the sale's facts
 --   line.category, .colour, .name_ru, .name_en, .picture     what the screens show beside them: the copy's stored
 --       value against the Catalogue's, read now. The Catalogue's type wins for the category, so line.category is
---       the wording the CRM will change to. (5.2a named 'category_broad' and 'colour_kept_only' apart; both kinds
---       are gone: they are line.category and line.colour now.)
+--       the wording the CRM will change to.
+--   line.category_broad     expected, no fault: the copy holds the design's broad category (jewellery, watch), as
+--       the till writes it, where the new reading shows the type (ring, necklace). (5.2a's 'colour_kept_only' is
+--       gone: it is line.colour now.)
 --   line.item, .article                                      the copy's wording against the ticket line's
 --   client.spend, .visits, .items, .first, .last, .sellers_seen, .sellers_seen_empty_or_zero, .stored_without_lines
 --   day.lines, .net, .qty; brand.lines, .net

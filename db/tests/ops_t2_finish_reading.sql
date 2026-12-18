@@ -191,8 +191,8 @@ begin
            where l.ticket_id = v_tid and n.origin = 'ticket') = 2, 'the sale reads under the same numbers in the copy and in the new reading';
   -- what the till stores in the copy is what the new reading works out from the Catalogue: no difference on the sale
   assert not exists (select 1 from ops_sales_compare_detail() d where d.what = 'line' and d.ticket_line_id in (select line_id from ops_ticket_lines where ticket_id = v_tid)
-                        and d.field <> 'category'),
-         format('a sale just posted differs in nothing but the category''s wording: %s',
+                        and d.field <> 'category_broad'),
+         format('a sale just posted differs in nothing but the broad category the till writes: %s',
                 (select string_agg(d.field, ',') from ops_sales_compare_detail() d where d.what = 'line' and d.ticket_line_id in (select line_id from ops_ticket_lines where ticket_id = v_tid)));
 
   -- ---- a voided sale, then a new one: the new lines take new numbers, never the voided lines'

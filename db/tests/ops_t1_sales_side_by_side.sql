@@ -528,12 +528,13 @@ begin
     array['line.category:Zz L1'],
     $c$ (select count(*) = 1 and bool_and(id = pg_temp.zz_copy('Zz L1')) from ops_sales_compare_detail() where field = 'category' and client_id like 'ZZS-%')
         and (select o.category = 'Bracelet' and n.category = 'ring' from crm_lines o join crm_lines_next n using (id) where o.id = pg_temp.zz_copy('Zz L1')) $c$);
-  -- the till's way: the copy holds the design's broad category, the Catalogue knows the type. The same kind
-  -- (5.2a named it apart; that kind is gone).
+  -- the till's way: the copy holds the design's broad category, the Catalogue knows the type. A kind of its own:
+  -- expected, more detail and no fault.
   perform pg_temp.zz_plant('category, broad in the copy',
     $p$ update crm_transactions set category = (select category from cat_models where model_id = 'ZZ-SS-A') where id = pg_temp.zz_copy('Zz L1') $p$,
-    array['line.category:Zz L1'],
-    $c$ not exists (select 1 from ops_sales_compare_detail() where field in ('category_broad', 'colour_kept_only')) $c$);
+    array['line.category_broad:Zz L1'],
+    $c$ (select count(*) = 1 and bool_and(id = pg_temp.zz_copy('Zz L1')) from ops_sales_compare_detail() where field = 'category_broad' and client_id like 'ZZS-%')
+        and not exists (select 1 from ops_sales_compare_detail() where field in ('category', 'colour_kept_only') and client_id like 'ZZS-%') $c$);
   -- the same word in another case, and the CRM's 'Necklace / Pendant' for the Catalogue's 'necklace', are no difference
   perform pg_temp.zz_plant('category, the same word',
     $p$ update crm_transactions set category = ' RING ' where id = pg_temp.zz_copy('Zz L1') $p$,
