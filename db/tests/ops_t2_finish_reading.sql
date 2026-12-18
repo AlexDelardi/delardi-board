@@ -255,6 +255,12 @@ begin
       ('training', '580', 1, 'Zz F T580-1', '{"seller": "Zz Bella"}')
     ) as x(source, ticket_no, line_no, item_name, extra)
     join ops_tickets k on k.store_id = 9077 and k.source = x.source and k.ticket_no = x.ticket_no;
+  -- the copy's lines the migration read those sellers from; 500-3 has a seller of its own that is not the copy's
+  -- (it was there before the slice): the rollback must leave it
+  update ops_ticket_lines set extra = '{"seller": "Zz Eve"}' where line_id = pg_temp.zz_line('Zz F 500-3');
+  insert into crm_transactions(client_id, sold_at, item, qty, net_uzs, advisor, ticket_line_id)
+  select 'ZZF-A', date '2034-02-03', x.item, 1, 1000, x.advisor, pg_temp.zz_line(x.item)
+    from (values ('Zz F 500-2', ' Zz Bella '), ('Zz F 580-1', 'Zz Cara'), ('Zz F 500-3', 'Zz Bella')) as x(item, advisor);
 end $$;
 select pg_temp.zz_objects() as objects_new \gset
 select set_config('zz.objects_new', :'objects_new', true) as a \gset zz_
@@ -306,7 +312,12 @@ begin
   assert (select extra = '{"sk": "1", "vip": null}' from ops_ticket_lines where line_id = pg_temp.zz_line('Zz F 500-2')), 'rollback: Colibri 500: the seller is off, the rest stays';
   assert (select extra = '{}' from ops_ticket_lines where line_id = pg_temp.zz_line('Zz F 580-1')), 'rollback: Colibri 580: the seller is off';
   assert (select extra = '{"sk": "1", "vip": null}' from ops_ticket_lines where line_id = pg_temp.zz_line('Zz F 500-1'))
-     and (select extra is null from ops_ticket_lines where line_id = pg_temp.zz_line('Zz F 500-3')), 'rollback: lines with no seller are as they were';
+     , 'rollback: lines with no seller are as they were';
+  assert (select extra = '{"seller": "Zz Eve"}' from ops_ticket_lines where line_id = pg_temp.zz_line('Zz F 500-3')),
+         'rollback: a seller the migration did not write (not the copy''s) stays';
+  -- back to bare lines for what follows
+  delete from crm_transactions where ticket_line_id in (pg_temp.zz_line('Zz F 500-2'), pg_temp.zz_line('Zz F 580-1'), pg_temp.zz_line('Zz F 500-3'));
+  update ops_ticket_lines set extra = null where line_id = pg_temp.zz_line('Zz F 500-3');
   assert (select extra = '{"seller": "Zz Bella"}' from ops_ticket_lines where line_id = pg_temp.zz_line('Zz F 777-1')), 'rollback: a Colibri ticket with another number is not touched';
   assert (select extra = '{"seller": "Zz Bella"}' from ops_ticket_lines where line_id = pg_temp.zz_line('Zz F D500-1')), 'rollback: the till''s own ticket 500 is not touched';
   assert (select extra = '{"seller": "Zz Bella"}' from ops_ticket_lines where line_id = pg_temp.zz_line('Zz F T580-1')), 'rollback: a training ticket 580 is not touched';

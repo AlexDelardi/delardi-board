@@ -25,12 +25,15 @@ set local lock_timeout = '5s';
 -- ---------------------------------------------------------------------------------------------------------------
 -- 1. The seller on the lines of Colibri's tickets 500 and 580: off again. Before the new loader goes, so that the
 --    old one finds the lines as it wrote them.
+--    Only a seller the migration can have written: the one the copy's line holds. A line that had another seller
+--    of its own before keeps it.
 update public.ops_ticket_lines l
    set extra = l.extra - 'seller'
-  from public.ops_tickets k
- where k.ticket_id = l.ticket_id
+  from public.ops_tickets k, public.crm_transactions t
+ where k.ticket_id = l.ticket_id and t.ticket_line_id = l.line_id
    and k.source = 'colibri' and k.ticket_no in ('500', '580')
-   and jsonb_typeof(l.extra) = 'object' and l.extra ? 'seller';
+   and jsonb_typeof(l.extra) = 'object' and l.extra ? 'seller'
+   and l.extra ->> 'seller' = btrim(t.advisor);
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- 2. The three views of 5.2a (the text of 20261226_ops_w5_02a_sales_side_by_side.sql)
