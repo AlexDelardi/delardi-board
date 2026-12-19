@@ -7,7 +7,7 @@ CREATE OR REPLACE FUNCTION public.acc_rep_person(p_source text, p_label text)
  STABLE SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-  -- The person a row of the seller list (crm_sales_reps) stands for (wave 5, slice 5.3a): the person whose seller
+  -- The person a row of the seller list (crm_rep_names) stands for (wave 5, slice 5.3a): the person whose seller
   -- label (board_users.crm_rep_label) is the row's label, without case and outer spaces; a switched-on person before
   -- a switched-off one. No one (null) for 'Unassigned' ("Shared (store)", the store as a whole), for an empty label,
   -- when no person has the label, and when two people have it (among the switched-on, or, with none switched on,

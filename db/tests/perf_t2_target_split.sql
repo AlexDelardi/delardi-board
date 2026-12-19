@@ -10,24 +10,26 @@ declare
 begin
   insert into board_users(name, signin_hash, active, can_view_performance, can_edit_performance) values
     ('Zz Editor', 'zz-hash-ts-1', true, true, true), ('Zz Viewer', 'zz-hash-ts-2', true, true, false), ('Zz Nobody', 'zz-hash-ts-3', true, false, false);
-  -- the tickets carry the rep's source name; the people are tied to the rep's label
+  -- the tickets carry the rep's source name; the people are tied to the rep's label. Since 5.3b the sellers' names are
+  -- their source names (as in production, pre-check P4) and the screens show them by label
   insert into crm_sales_reps(source_name, label, active) values
     ('Zz Ann', 'Ann Zz', true), ('Zz Bee', 'Bee Zz', true), ('Zz Cee', 'Cee Zz', true), ('Zz Off', 'Off Zz', true),
     ('Zz Shared', 'Zz Shared (store)', true), ('Zz Dead', 'Dead Zz', false);
-  insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Ann', 'zz-hash-ts-a', true, 'Ann Zz') returning id into pa;
-  insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Bee', 'zz-hash-ts-b', true, ' Bee Zz ') returning id into pb;
-  insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Cee', 'zz-hash-ts-c', true, 'Cee Zz') returning id into pc;
-  insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Off', 'zz-hash-ts-d', false, 'Off Zz') returning id into p_off;
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('Zz Ann', 'zz-hash-ts-a', true, true, 'Ann Zz') returning id into pa;
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('Zz Bee', 'zz-hash-ts-b', true, true, ' Bee Zz ') returning id into pb;
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('Zz Cee', 'zz-hash-ts-c', true, true, 'Cee Zz') returning id into pc;
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('Zz Off', 'zz-hash-ts-d', false, true, 'Off Zz') returning id into p_off;
   insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Norep', 'zz-hash-ts-e', true, 'Nobody Zz') returning id into p_norep;
   insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Deadrep', 'zz-hash-ts-f', true, 'Dead Zz') returning id into p_deadrep;
   insert into board_users(name, signin_hash, active) values ('Zz Person None', 'zz-hash-ts-g', true) returning id into p_none;
 
-  -- ---- who can be given a target: an active person whose sales-rep name is an active rep
+  -- ---- who can be given a target: since 5.3b, a switched-on person with the Sells tick (Norep, Deadrep and None do not
+  -- sell; Off sells and is switched off), shown and keyed by label
   d := perf_sellers();
   assert (select jsonb_agg(x->>'label' order by x->>'label') from jsonb_array_elements(d) x where x->>'label' like '%Zz%') = '["Ann Zz","Bee Zz","Cee Zz"]'::jsonb,
-    'the list: three people; not the shared entry, a switched-off person, an unknown or inactive rep, a person with no rep: ' || d::text;
-  assert (select x->>'seller' from jsonb_array_elements(d) x where (x->>'person_id')::uuid = pb) = 'Zz Bee'
-     and (select x->>'name' from jsonb_array_elements(d) x where (x->>'person_id')::uuid = pb) = 'Zz Person Bee', 'each person comes with the name the tickets carry';
+    'the list: three people; not the shared entry, a switched-off seller, people without the Sells tick: ' || d::text;
+  assert (select x->>'seller' from jsonb_array_elements(d) x where (x->>'person_id')::uuid = pb) = 'Bee Zz'
+     and (select x->>'name' from jsonb_array_elements(d) x where (x->>'person_id')::uuid = pb) = 'Zz Bee', 'each person comes with their label (since 5.3b)';
   assert not exists (select 1 from jsonb_array_elements(d) x where x->>'label' like '%Shared%'), 'the shared store entry is not a person';
 
   -- ---- the split is refused unless it is whole and clean; a refusal writes nothing
@@ -158,6 +160,7 @@ begin
     "programmes":[{"key":"two_piece","label":"Two-piece ticket","pays":100000,"max":2,"rule":{"kind":"multi_item"}},
       {"key":"newc","label":"New client","pays":150000,"max":5,"rule":{"kind":"lifecycle","value":"new"}}]}');
   -- May 2033. Ann and Bee: three two-piece tickets each, each to a new client. Cee: two two-piece tickets, no client record.
+  -- (since 5.3b the estimate shows each person by label)
   n := 0;
   for who, k in select * from (values ('Zz Ann', 3), ('Zz Bee', 3), ('Zz Cee', 2)) v(a, b) loop
     for j in 1..k loop
@@ -174,7 +177,7 @@ begin
   i := d->'incentive';
   assert i->'scheme'->'rules'->'programmes'->0->>'key' = 'two_piece' and (i->'scheme'->'rules'->>'person_cap')::numeric = 400000
      and jsonb_array_length(i->'scheme'->'rules'->'bands') = 1 and jsonb_array_length(i->'scheme'->'rules'->'guardrail') = 1, 'the month carries the scheme''s rules';
-  for who in select unnest(array['Zz Ann', 'Zz Bee']) loop
+  for who in select unnest(array['Ann Zz', 'Bee Zz']) loop
     select x into s from jsonb_array_elements(i->'sellers') x where x->>'seller' = who;
     assert (s->'programmes'->0->>'auto')::int = 3 and (s->'programmes'->0->>'paid_count')::int = 2 and (s->'programmes'->0->>'amount')::numeric = 200000,
       who || ': the cap of a programme is her own, she is paid for two: ' || (s->'programmes')::text;
@@ -182,7 +185,7 @@ begin
       who || ': the cap per person applies to her alone: ' || s::text;
     assert (s->>'eligible')::boolean and (s->>'in_split')::boolean and (s->>'share_pct')::numeric = 37.5 and (s->>'commission')::numeric = 300000, who || ': flags and commission: ' || s::text;
   end loop;
-  select x into s from jsonb_array_elements(i->'sellers') x where x->>'seller' = 'Zz Cee';
+  select x into s from jsonb_array_elements(i->'sellers') x where x->>'seller' = 'Cee Zz';
   assert (s->'programmes'->0->>'paid_count')::int = 2 and (s->>'programmes_total')::numeric = 200000 and (s->>'person_id')::uuid = pc, 'a third person hits the same programme cap and is paid in full too: ' || s::text;
   assert (i->'total'->>'programmes')::numeric = 1000000, 'three people, three full payouts (400 000 + 400 000 + 200 000): ' || (i->'total')::text;
 
@@ -190,16 +193,16 @@ begin
   d := perf_save_month(('{"month":"2033-05-01","plan_uzs":80000000,"sellers":[{"person_id":"' || pa || '","share_pct":37.5},{"person_id":"' || pb
     || '","share_pct":37.5,"eligible":false},{"person_id":"' || pc || '","share_pct":25}]}')::jsonb, 'Zz Editor');
   i := d->'incentive';
-  select x into s from jsonb_array_elements(i->'sellers') x where x->>'seller' = 'Zz Bee';
+  select x into s from jsonb_array_elements(i->'sellers') x where x->>'seller' = 'Bee Zz';
   assert not (s->>'eligible')::boolean and (s->>'programmes_total')::numeric = 0 and (s->>'programmes_before_cap')::numeric = 0 and (s->>'total')::numeric = 300000
      and (s->>'commission')::numeric = 300000, 'not eligible: programmes nil, commission as before: ' || s::text;
   assert (select jsonb_agg((x->>'key') || ':' || (x->>'auto') || ':' || (x->>'count') || ':' || (x->>'paid_count') || ':' || (x->>'amount')) from jsonb_array_elements(s->'programmes') x)
        = '["two_piece:3:3:0:0","newc:3:3:0:0"]'::jsonb, 'not eligible: the counts stay, nothing is paid: ' || (s->'programmes')::text;
-  select x into s from jsonb_array_elements(i->'sellers') x where x->>'seller' = 'Zz Ann';
+  select x into s from jsonb_array_elements(i->'sellers') x where x->>'seller' = 'Ann Zz';
   assert (s->>'programmes_total')::numeric = 400000 and (i->'total'->>'programmes')::numeric = 600000, 'the others are paid as before: ' || (i->'total')::text;
   -- a typed count for a person who is not eligible still pays nothing
   perform perf_save_payout('{"month":"2033-05-01","seller":"Zz Bee","programme_counts":{"two_piece":1}}', 'Zz Editor');
-  select x into s from jsonb_array_elements(perf_incentive('2033-05-01')->'sellers') x where x->>'seller' = 'Zz Bee';
+  select x into s from jsonb_array_elements(perf_incentive('2033-05-01')->'sellers') x where x->>'seller' = 'Bee Zz';
   assert (s->'programmes'->0->>'count')::int = 1 and (s->'programmes'->0->>'overridden')::boolean and (s->>'programmes_total')::numeric = 0, 'a typed count does not make a person eligible';
   -- someone with sales and no row in the split: counted as before, marked as outside the split
   insert into ops_tickets(store_id, source, ticket_no, sold_at, status, seller) values (1, 'colibri', 'TS-X', '2033-05-11', 'posted', 'Zz Walk') returning ticket_id into t;
@@ -216,17 +219,18 @@ begin
   d := perf_month('2033-06-01');
   s := d->'inputs'->'sellers';
   assert (select jsonb_agg((x->>'seller') || ':' || (x->>'plan_uzs') || ':' || (x->>'share_pct') || ':' || (x->>'share_derived') || ':' || (x->>'eligible') || ':' || coalesce(x->>'person_id', '-'))
-            from jsonb_array_elements(s) x) = '["Zz Ann:40000000:66.67:true:true:-","Zz Bee:15000000:25.00:true:true:-","Zz Old Hand:5000000:8.33:true:true:-"]'::jsonb,
-    'old rows: the typed plan, a derived share marked as such, eligible, no person: ' || s::text;
-  select x into s from jsonb_array_elements(d->'incentive'->'sellers') x where x->>'seller' = 'Zz Ann';
+            from jsonb_array_elements(s) x) = jsonb_build_array('Zz Ann:40000000:66.67:true:true:' || pa, 'Zz Bee:15000000:25.00:true:true:' || pb, 'Zz Old Hand:5000000:8.33:true:true:-'),
+    -- since 5.3b1 a row saved the old way is linked from its seller name (a name that is no one stays unlinked)
+    'old rows: the typed plan, a derived share marked as such, eligible, the person of the name: ' || s::text;
+  select x into s from jsonb_array_elements(d->'incentive'->'sellers') x where x->>'seller' = 'Ann Zz';
   assert (s->>'plan')::numeric = 40000000 and (s->>'attainment')::numeric = 0.9 and (s->>'commission')::numeric = 360000 and (s->'programmes'->0->>'count')::int = 1
      and (s->>'programmes_total')::numeric = 100000 and (s->>'paid')::numeric = 250000 and (s->>'eligible')::boolean and (s->>'in_split')::boolean, 'old rows compute as before: ' || s::text;
   -- correcting the visits without sending the split leaves the old rows as they are
   d := perf_save_month('{"month":"2033-06-01","plan_uzs":60000000,"visits":12}', 'Zz Editor');
   assert (select jsonb_agg(to_jsonb(m) - 'store_id' - 'month' order by m.seller) from perf_seller_months m where m.month = '2033-06-01')
-       = '[{"seller":"Zz Ann","plan_uzs":40000000,"commission":true,"programme_counts":{"two_piece":1},"paid_uzs":250000,"share_pct":null,"eligible":true,"person_id":null,"pos":null},
-           {"seller":"Zz Bee","plan_uzs":15000000,"commission":false,"programme_counts":{},"paid_uzs":null,"share_pct":null,"eligible":true,"person_id":null,"pos":null},
-           {"seller":"Zz Old Hand","plan_uzs":5000000,"commission":true,"programme_counts":{},"paid_uzs":null,"share_pct":null,"eligible":true,"person_id":null,"pos":null}]'::jsonb
+       = replace(replace('[{"seller":"Zz Ann","plan_uzs":40000000,"commission":true,"programme_counts":{"two_piece":1},"paid_uzs":250000,"share_pct":null,"eligible":true,"person_id":"PA","pos":null},
+           {"seller":"Zz Bee","plan_uzs":15000000,"commission":false,"programme_counts":{},"paid_uzs":null,"share_pct":null,"eligible":true,"person_id":"PB","pos":null},
+           {"seller":"Zz Old Hand","plan_uzs":5000000,"commission":true,"programme_counts":{},"paid_uzs":null,"share_pct":null,"eligible":true,"person_id":null,"pos":null}]', 'PA', pa::text), 'PB', pb::text)::jsonb
      and (d->'inputs'->>'visits')::int = 12, 'an old month keeps its rows when the split is not sent';
   -- a changed store plan does not touch typed plans (there is no share to follow)
   perform perf_save_month('{"month":"2033-06-01","plan_uzs":70000000,"visits":12}', 'Zz Editor');
@@ -253,7 +257,7 @@ begin
   s := perf_month('2033-06-01')->'inputs'->'prev_sellers';
   assert (select jsonb_agg((x->>'seller') || ':' || (x->>'share_pct') || ':' || (x->>'eligible') || ':' || (x->>'on_list')) from jsonb_array_elements(s) x)
        = '["Zz Ann:37.50:true:true","Zz Bee:37.50:false:true","Zz Cee:25.00:true:true"]'::jsonb, 'last month, saved as a split, in its order: ' || s::text;
-  update board_users set crm_rep_label = null where id = pc;
+  update board_users set sells = false where id = pc;   -- (since 5.3b the list is the Sells tick)
   s := perf_month('2033-06-01')->'inputs'->'prev_sellers';
   assert (s->2->>'person_id')::uuid = pc and not (s->2->>'on_list')::boolean, 'a person no longer on the list is marked: ' || s::text;
   assert perf_month('2033-01-01')->'inputs'->'prev_sellers' = '[]'::jsonb and perf_month('2033-01-01')->'inputs'->'sellers' = '[]'::jsonb
@@ -265,9 +269,13 @@ begin
   -- pos_rep_source); the Colibri loader turns the mapped spelling into the source name. The split row carries it too.
   insert into crm_sales_reps(source_name, label, active) values ('Zz Dee Longname', 'Dee', true);
   insert into crm_rep_aliases(alias, source_name) values ('ZZ DEE L.', 'Zz Dee Longname');
-  insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Dee', 'zz-hash-ts-h', true, 'Dee') returning id into p_none;
-  assert (select x->>'seller' from jsonb_array_elements(perf_sellers()) x where (x->>'person_id')::uuid = p_none) = 'Zz Dee Longname'
-     and pos_rep_source('Dee') = 'Zz Dee Longname', 'the list and the till agree on the name a ticket carries';
+  -- since wave 5, slice 5.3b the till stores the person's name and picks only a person who sells: the person is named
+  -- by the Colibri spelling, as every switched-on seller is in production (pre-check P4)
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('Zz Dee Longname', 'zz-hash-ts-h', true, true, 'Dee') returning id into p_none;
+  -- The till and the Performance list agree only since 5.3b3: both name the seller by label ('Dee') and tie the sale to the
+  -- person; the ticket stores the person's name beside the link
+  assert (select x->>'seller' from jsonb_array_elements(perf_sellers()) x where (x->>'person_id')::uuid = p_none) = 'Dee'
+     and pos_rep_source('Dee') = 'Zz Dee Longname', 'the list shows the label the till picks; the ticket carries the person''s name';
   update pos_settings set go_live_date = null;
   d := ops_load_tickets(jsonb_build_object('tickets', jsonb_build_array(jsonb_build_object('ticket_no', 'TS-K1', 'sold_at', '2033-10-05',
          'seller_raw', 'zz dee l.', 'client_raw', null, 'note', null, 'source_file', 'ZZ-split.xlsx', 'payments', '[]'::jsonb,
@@ -279,7 +287,7 @@ begin
   d := perf_save_month(('{"month":"2033-10-01","plan_uzs":20000000,"sellers":[{"person_id":"' || p_none || '","share_pct":100}]}')::jsonb, 'Zz Editor');
   assert jsonb_array_length(d->'incentive'->'sellers') = 1, 'one person, one line: the target and both tickets meet: ' || (d->'incentive'->'sellers')::text;
   s := d->'incentive'->'sellers'->0;
-  assert s->>'seller' = 'Zz Dee Longname' and (s->>'in_split')::boolean and (s->>'person_id')::uuid = p_none and (s->>'tickets')::int = 2
+  assert s->>'seller' = 'Dee' and (s->>'in_split')::boolean and (s->>'person_id')::uuid = p_none and (s->>'tickets')::int = 2
      and (s->>'net')::numeric = 10000000 and (s->>'plan')::numeric = 20000000 and (s->>'attainment')::numeric = 0.5, 'the person''s target joins their sales from both sources: ' || s::text;
   assert d->'inputs'->'sellers'->0->>'name' = 'Dee', 'and the screen shows the label';
 
@@ -295,7 +303,8 @@ rollback;
 -- ---------------------------------------------------------------- the rollback file, then the migration again
 -- The rollback puts back perf_save_month (as in 20261212_dev_2_access.sql), perf_incentive and perf_month (as in
 -- 20261120_perf_1_performance.sql) byte for byte, and drops the two new functions; the four columns stay. It commits,
--- so it runs outside the block above; the migration is then applied again and must give the same functions.
+-- so it runs outside the block above; the migration is then applied again, then 5.3b3 on top (see below), and must
+-- give the same functions.
 select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) as fn_new from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('perf_save_month', 'perf_incentive', 'perf_month', 'perf_save_payout', 'perf_sellers') \gset
 \i db/rollback/perf_w4_1a_target_split_rollback.sql
@@ -307,6 +316,13 @@ select (select count(*) from lock_open_objects()) as rb_open,
 begin;
 \i db/migrations/archive/20261221_perf_w4_1a_target_split.sql
 commit;
+-- The archived migration holds the functions as wave 4.1 wrote them; since 5.3b3 (20261230_acc_w5_03b3_perf.sql)
+-- they read the person links. That step is applied again on top (as production got it: db/dev/make_paste.sh --body), so
+-- the database is the built one again and the functions must be the same as before the rollback.
+\set b3_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b3_perf.sql db/migrations/archive/20261230_acc_w5_03b3_perf.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+begin;
+:b3_body
+commit;
 select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) as fn_again from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('perf_save_month', 'perf_incentive', 'perf_month', 'perf_save_payout', 'perf_sellers') \gset
 select (select count(*) from lock_open_objects()) as again_open \gset
@@ -317,6 +333,6 @@ do $$ begin
                                     || 'perf_save_month e6a6d42a02090d968f50ea43997dc200 4291',
          'the rollback restores the three functions as they were, and the two new ones are gone: ' || current_setting('zz.fn_rb');
   assert current_setting('zz.counts') = '0 4 0', 'open objects after the rollback, columns kept, open objects after applying again: ' || current_setting('zz.counts');
-  assert current_setting('zz.fn_again') = current_setting('zz.fn_new'), 'applied again, the functions are the same';
+  assert current_setting('zz.fn_again') = current_setting('zz.fn_new'), 'applied again with 5.3b3 on top, the functions are the same';
 end $$;
 select ' ok' as result;

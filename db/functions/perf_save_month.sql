@@ -13,7 +13,7 @@ declare
   v_old jsonb; v_new jsonb; x jsonb; num text;
   v_plan numeric := (p->>'plan_uzs')::numeric;
   v_people jsonb; v_rows jsonb := '[]'::jsonb; n int; i int := 0; v_sum numeric := 0; v_left numeric; v_amt numeric;
-  v_pid uuid; v_seller text; v_share numeric; v_ids uuid[] := '{}'; v_keys text[] := '{}'; r record;
+  v_pid uuid; v_seller text; v_share numeric; v_ids uuid[] := '{}'; r record;
 begin
   if not ops_has_right(p_actor, 'view_performance') then raise exception 'Your account cannot open Performance.'; end if;
   if not exists (select 1 from board_users u where u.name = p_actor and u.active and u.can_edit_performance) then
@@ -58,14 +58,17 @@ begin
         raise exception 'A share is a number above 0 and up to 100, with at most two decimals.';
       end if;
       v_share := (x->>'share_pct')::numeric;
-      -- a person already in this month's split keeps the seller name of their row; a new one takes it from the list
+      -- wave 5, slice 5.3b: a row is the person's (perf_seller_months.person_id), whatever name it was saved under. A
+      -- person already in this month's split keeps their row and its name; a new one must be a seller of the list and
+      -- gets their own name as the row's name
       select s.seller into v_seller from perf_seller_months s where s.store_id = v_store and s.month = v_month and s.person_id = v_pid;
       if v_seller is null then
-        select e->>'seller' into v_seller from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = v_pid;
+        select u.name into v_seller from board_users u
+         where u.id = v_pid and exists (select 1 from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = v_pid);
       end if;
       if v_seller is null then raise exception 'That person is not on the list of salespeople.'; end if;
-      if v_pid = any (v_ids) or v_seller = any (v_keys) then raise exception 'A person can be in the split only once.'; end if;
-      v_ids := v_ids || v_pid; v_keys := v_keys || v_seller; v_sum := v_sum + v_share;
+      if v_pid = any (v_ids) then raise exception 'A person can be in the split only once.'; end if;
+      v_ids := v_ids || v_pid; v_sum := v_sum + v_share;
       v_rows := v_rows || jsonb_build_array(jsonb_build_object('person_id', v_pid, 'seller', v_seller, 'share_pct', v_share,
                   'commission', coalesce((x->>'commission')::boolean, true), 'eligible', coalesce((x->>'eligible')::boolean, true)));
     end loop;
@@ -73,22 +76,29 @@ begin
     -- the month's rows are locked first, so a payout saved at the same moment (perf_save_payout locks its row) is either
     -- seen by the check below or waits and then finds its row gone: a paid amount is never deleted unseen
     perform 1 from perf_seller_months s where s.store_id = v_store and s.month = v_month for update;
-    -- a row that is not sent goes, unless it holds counts typed over the tickets or a paid amount
-    if exists (select 1 from perf_seller_months s where s.store_id = v_store and s.month = v_month and not (s.seller = any (v_keys))
+    -- a row that is not sent goes, unless it holds counts typed over the tickets or a paid amount. A row with no person
+    -- (a name that is no one) is never sent, so it goes as before
+    if exists (select 1 from perf_seller_months s where s.store_id = v_store and s.month = v_month
+                  and (s.person_id is null or not (s.person_id = any (v_ids)))
                   and (s.paid_uzs is not null or s.programme_counts <> '{}'::jsonb)) then
       raise exception 'A person with programme counts or a paid amount saved for this month cannot leave the split. Clear them on the Incentive screen first.';
     end if;
-    delete from perf_seller_months s where s.store_id = v_store and s.month = v_month and not (s.seller = any (v_keys));
+    delete from perf_seller_months s where s.store_id = v_store and s.month = v_month
+       and (s.person_id is null or not (s.person_id = any (v_ids)));
     v_left := v_plan;
     for x in select t.value from jsonb_array_elements(v_rows) with ordinality t(value, ord) order by t.ord loop
       i := i + 1;
       v_amt := case when i < n then round(v_plan * (x->>'share_pct')::numeric / 100) else v_left end;
       v_left := v_left - v_amt;
       if v_amt < 0 then raise exception 'The store target is too small to split this way.'; end if;
-      insert into perf_seller_months(store_id, month, seller, plan_uzs, commission, share_pct, eligible, person_id, pos)
-      values (v_store, v_month, x->>'seller', v_amt, (x->>'commission')::boolean, (x->>'share_pct')::numeric, (x->>'eligible')::boolean, (x->>'person_id')::uuid, i)
-      on conflict (store_id, month, seller) do update set plan_uzs = excluded.plan_uzs, commission = excluded.commission,
-        share_pct = excluded.share_pct, eligible = excluded.eligible, person_id = excluded.person_id, pos = excluded.pos;
+      -- keyed by the person: the link trigger writes the person's name over a new row's name, so the name is no key
+      update perf_seller_months s set plan_uzs = v_amt, commission = (x->>'commission')::boolean, share_pct = (x->>'share_pct')::numeric,
+             eligible = (x->>'eligible')::boolean, pos = i
+       where s.store_id = v_store and s.month = v_month and s.person_id = (x->>'person_id')::uuid;
+      if not found then
+        insert into perf_seller_months(store_id, month, seller, plan_uzs, commission, share_pct, eligible, person_id, pos)
+        values (v_store, v_month, x->>'seller', v_amt, (x->>'commission')::boolean, (x->>'share_pct')::numeric, (x->>'eligible')::boolean, (x->>'person_id')::uuid, i);
+      end if;
     end loop;
   elsif exists (select 1 from perf_seller_months s where s.store_id = v_store and s.month = v_month and s.share_pct is not null) then
     -- wave 4.1: the split was not sent, so it stays; its personal targets follow the store plan

@@ -88,6 +88,10 @@ const RU = {
   "Passcode can be looked up": "Код можно посмотреть", "Passcode set earlier": "Код задан ранее", "No passcode": "Нет кода",
   "Name": "Имя", "Role": "Роль", "Sales rep name": "Имя продавца", "Sales rep name in the CRM": "Имя продавца в CRM",
   "The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.": "Имя, под которым человек значится продавцом и ответственным за клиентов в CRM. Оставьте пустым, если он не продавец.",
+  // Sells (wave 5 slice 5.3b): the one list of sellers
+  "Sells": "Продаёт", "They are on the lists where a seller is chosen: the till, client owners, targets.": "Человек есть в списках, где выбирают продавца: касса, ответственные за клиентов, планы.",
+  "Someone else already has that sales rep name.": "Такое имя продавца уже есть у кого-то другого.",
+  "That sales rep name is the store's. A seller needs a name of their own.": "Это имя магазина. Продавцу нужно своё имя.",
   "Start with the rights of": "Взять права как у", "Nobody: no rights": "Ни у кого: без прав",
   "Add a person": "Добавить человека", "Add": "Добавить", "Adding…": "Добавляю…", "A passcode is generated for them.": "Код доступа будет создан автоматически.",
   "The name cannot be changed later: it goes on this person's tickets, tasks and notes.": "Имя нельзя будет изменить: оно остаётся на чеках, задачах и заметках этого человека.",
@@ -480,9 +484,9 @@ async function openPerson(id) {
   if (id) {
     const p = allPeople().find((x) => x.person_id === id);
     if (!p) return;
-    S.panel = { person: p, form: { role: p.role || "", rep: p.rep || "" }, busy: false, err: null, dirty: false };
+    S.panel = { person: p, form: { role: p.role || "", rep: p.rep || "", sells: !!p.sells }, busy: false, err: null, dirty: false };
   } else {
-    S.panel = { person: null, form: { name: "", role: "", rep: "", copy_from: "" }, busy: false, err: null, dirty: false };
+    S.panel = { person: null, form: { name: "", role: "", rep: "", sells: false, copy_from: "" }, busy: false, err: null, dirty: false };
   }
   S.panel.orig = JSON.stringify(S.panel.form);
   renderPanel();
@@ -553,6 +557,12 @@ function renderPanel() {
   const field = (label, input, hint) => el("label", { class: "field" }, el("span", { class: "lbl", text: label }), input, hint ? el("span", { class: "small hint", text: hint }) : null);
   const role = el("input", { type: "text", id: "p-role", maxlength: "80", value: f.role, autocomplete: "off", oninput: (e) => { f.role = e.target.value; touch(); } });
   const rep = el("input", { type: "text", id: "p-rep", maxlength: "40", value: f.rep, autocomplete: "off", oninput: (e) => { f.rep = e.target.value; touch(); } });
+  // "Sells": a tick in the look of a right (a row with On / Off), part of the form, saved with Save or Add
+  const sellsTag = el("span", { class: "tag " + (f.sells ? "act" : "line"), text: tr(f.sells ? "On" : "Off") });
+  const sells = el("button", { type: "button", class: "cell row sells-row", id: "p-sells", "aria-pressed": f.sells ? "true" : "false",
+    onclick: (e) => { f.sells = !f.sells; touch(); e.currentTarget.setAttribute("aria-pressed", f.sells ? "true" : "false"); sellsTag.className = "tag " + (f.sells ? "act" : "line"); sellsTag.textContent = tr(f.sells ? "On" : "Off"); } },
+    el("span", { class: "row-l" }, el("span", { class: "row-name", text: tr("Sells") }), el("span", { class: "small row-what", text: tr("They are on the lists where a seller is chosen: the till, client owners, targets.") })),
+    sellsTag);
   const err = el("p", { class: "form-err", id: "panel-err", role: "alert", hidden: P.err ? null : true, text: P.err || "" });
   let body;
   if (adding) {
@@ -563,6 +573,7 @@ function renderPanel() {
       field(tr("Name"), name, tr("The name cannot be changed later: it goes on this person's tickets, tasks and notes.")),
       field(tr("Role"), role),
       field(tr("Sales rep name in the CRM"), rep, tr("The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.")),
+      sells,
       field(tr("Start with the rights of"), copy),
       el("p", { class: "small", text: tr("A passcode is generated for them.") }),
       err,
@@ -587,6 +598,7 @@ function renderPanel() {
       el("form", { class: "person-form", id: "person-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); savePerson(); } },
         field(tr("Role"), role),
         field(tr("Sales rep name in the CRM"), rep, tr("The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.")),
+        sells,
         err,
         el("div", { class: "form-foot" },
           el("button", { type: "submit", class: "btn primary", id: "panel-save", disabled: P.busy || !P.dirty ? true : null, text: tr(P.busy ? "Saving…" : "Save") }),
@@ -614,10 +626,10 @@ async function savePerson() {
   if (!P || !P.person || P.busy) return;
   P.busy = true; P.err = null; renderPanel();
   try {
-    const r = await api("save_person", { person: { person_id: P.person.person_id, role: P.form.role, rep: P.form.rep } });
+    const r = await api("save_person", { person: { person_id: P.person.person_id, role: P.form.role, rep: P.form.rep, sells: P.form.sells } });
     putPerson(r.person);
     toast(tr("Saved."));
-    if (S.panel === P) { P.busy = false; P.dirty = false; P.person = r.person; P.form = { role: r.person.role || "", rep: r.person.rep || "" }; P.orig = JSON.stringify(P.form); renderPanel(); }
+    if (S.panel === P) { P.busy = false; P.dirty = false; P.person = r.person; P.form = { role: r.person.role || "", rep: r.person.rep || "", sells: !!r.person.sells }; P.orig = JSON.stringify(P.form); renderPanel(); }
     loadDoc(true);
   } catch (e) { panelFail(P, e); }
 }
@@ -627,7 +639,7 @@ async function addPerson() {
   if (blank(P.form.name)) { P.err = tr("Give the person a name."); renderPanel(); markInvalid($("#p-name"), true); const n = $("#p-name"); if (n) n.focus(); return; }
   P.busy = true; P.err = null; renderPanel();
   try {
-    const person = { name: P.form.name, role: P.form.role, rep: P.form.rep };
+    const person = { name: P.form.name, role: P.form.role, rep: P.form.rep, sells: P.form.sells };
     if (P.form.copy_from) person.copy_from = P.form.copy_from;
     const tok = S.token;
     const r = await api("save_person", { person });
@@ -893,6 +905,7 @@ function historyLine(h) {
   const v = (x) => (blank(x) ? tr("empty") : x);
   let what;
   if (h.action === "right") what = tr(RIGHT_LABEL[h.field] || h.field) + ": " + tr(h.new_value === "true" ? "On" : "Off").toLowerCase();
+  else if (h.action === "profile" && h.field === "sells") what = tr("Sells") + ": " + tr(h.new_value === "true" ? "On" : "Off").toLowerCase();
   else if (h.action === "profile") what = tr(h.field === "rep" ? "Sales rep name" : "Role") + ": " + v(h.old_value) + " → " + v(h.new_value);
   else if (h.action === "active") what = tr(h.new_value === "true" ? "switched on" : "switched off");
   else if (h.action === "add") what = tr("added");

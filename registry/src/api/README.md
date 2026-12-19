@@ -18,7 +18,7 @@ deploy (`verify_jwt false`, like crm-api), and the two are kept identical.
 
 | Status | When |
 |---|---|
-| `400` | The request is malformed: unknown action, a missing or wrongly typed field (including a `post` / `suspend` without `expect_mode`: "Reload the page: it did not say which mode it shows."), a bad date, a seller label that is no rep's label in a ticket filter. |
+| `400` | The request is malformed: unknown action, a missing or wrongly typed field (including a `post` / `suspend` without `expect_mode`: "Reload the page: it did not say which mode it shows."), a bad date. |
 | `401` | No token, an unknown token, an expired session. |
 | `403` | There is one shared session for all tools, so the session itself never decides this: the person's own `board_users` row does. The login is no longer active (or has no row), or it lacks the right the action needs. Also `post` / `suspend` naming a client from a login without the CRM view right: "Your account cannot attach clients — use Walk-in."; `post` / `suspend` carrying a `new_client` form from a login without the CRM view and edit rights: "Your account cannot add clients. Choose a client on file, or Walk-in." |
 | `404` | `ticket` / `ticket_by_line` with an id that matches nothing. |
@@ -51,16 +51,19 @@ deploy (`verify_jwt false`, like crm-api), and the two are kept identical.
 
 ## Seller names
 
-- Sellers go **in** as `crm_sales_reps.label` and come **out** as a label. Colibri
-  source names never reach the page, and neither does `seller_raw`.
-- `post` / `suspend` pass labels straight to the database, which maps them (a
-  label must match exactly one current rep, or the refusal is a `409`).
-- In a ticket filter, the label is mapped here to the rep it names; a label
-  that is no rep's is a `400`.
-- Every outgoing seller is a label; a seller that is no rep is `"Unassigned"`;
-  an empty seller stays `null`.
-- `entered_by`, `voided_by` and `created_by` show a rep's label when that
-  login name is a rep, and the login name otherwise.
+- Wave 5, slice 5.3b: a seller is a person who sells (Access's Sells tick); the label is their sales rep name
+  (`acc_sellers.label`). The store as a whole is the fixed label `"Shared (store)"` (no person). Sellers go **in**
+  as labels and come **out** as labels. Colibri source names never reach the page, and neither does `seller_raw`.
+- `post` / `suspend` pass labels straight to the database, which picks the person (`acc_seller_pick`: a
+  switched-on seller, or the store; otherwise the refusal is a `409`, "choose a seller: <label> is not a current
+  sales rep") and stores the link with the person's name beside it.
+- A ticket filter passes the label straight to the database, which finds the person's tickets by the link
+  (`"Shared (store)"`: the tickets with no seller link). A label that is no one's finds no ticket.
+- Every outgoing seller is the label the database answers beside it (`seller_label`, which itself never goes
+  out); a seller with no label is `"Unassigned"`; an empty seller stays `null`. The suspended sales come out of
+  `pos_drafts_view` with labels already.
+- `entered_by`, `voided_by` and `created_by` show a seller's label when that login name is one of the seller's
+  spellings (`acc_seller_names`), and the login name otherwise.
 
 ## Never returned
 
@@ -79,7 +82,8 @@ never carries `seller_raw`, `card_no`, `source_file` or a line's raw `extra`.
 → `{ mode, go_live_date, vat_pct, cash_notice_uzs, shop_address, sellers, rights }`
 - `go_live_date`: `"YYYY-MM-DD"` or `null` (set the first time the till goes Live).
 - `vat_pct`: number (0); `cash_notice_uzs`: number (170000000).
-- `sellers`: the labels of the current reps, sorted, each once.
+- `sellers`: the labels of the switched-on sellers and `"Shared (store)"`, sorted (in the database's order),
+  each once.
 
 ### `search {token, q}` — post
 Looks the text up in the current mode (`pos_search_pieces(q, mode)`): an exact

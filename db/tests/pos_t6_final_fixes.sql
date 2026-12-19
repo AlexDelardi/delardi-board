@@ -31,7 +31,9 @@ declare
 begin
   insert into ops_stores(store_id, code, name)
   select 1, 'POS-STORE', 'POS store' where not exists (select 1 from ops_stores where store_id = 1);
-  insert into crm_sales_reps(source_name, label) values ('S3T Source', 'S3T Rep');
+  -- wave 5, slice 5.3b: a seller is a person who sells, the sales rep name their label, and on the seller list
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('ZZP S3T Source', 'zzp-hash-pos-t6-1', true, true, 'S3T Rep');
+  insert into crm_sales_reps(source_name, label) values ('ZZP S3T Source', 'S3T Rep');
 
   pl := jsonb_build_object('built', 'pos t6',
     'models', jsonb_build_array(jsonb_build_object('model_id', 'ZZ-M6', 'article', 'ZZ-ART-6', 'brand', 'S3T Brand',

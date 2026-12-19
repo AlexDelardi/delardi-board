@@ -46,9 +46,10 @@ a sale to the person whose tickets carry the name `seller`. The answer holds cli
 holders of `can_view_performance`, like the ticket list. Each rule also carries `tickets_all` (the tickets of all time it
 decides) and `paid_months` (in how many months of those tickets a payout is already typed as paid): a rule added or removed
 changes how every ticket is counted from the next read, past months and paid months included.
-`mark_ticket`: the seller must be a name the tool knows (a person of `inputs.people`, by ticket name or sales-rep name in
-any case; a name of `earlier_sellers`; any name a ticket carries; or the one already saved on that ticket), else 409
-`Choose the seller from the list.`
+`mark_ticket`: the seller must be a person with the Sells tick in Access, switched on or a former seller (sent by
+label, sales-rep name, name or Colibri spelling, in any case; the correction stores the person's link and name), else
+a name a ticket carries that is no one, or the one already saved on that ticket (stored unlinked, as before); anything
+else is 409 `Choose the seller from the list.` (Wave 5, slice 5.3b.)
 
 The managers' scorecards (`managers`, `save_manager_card`, `delete_manager_card`; database: `perf_managers`,
 `perf_save_manager_card`, `perf_delete_manager_card`) need `can_view_manager_kpis`, which counts only with
@@ -102,13 +103,17 @@ lifecycle{new,returning,recaptured,no_record → {tickets,net}}, excluded{ticket
 `excluded[]{basis,tickets,net}`, `tickets[]` (every ticket of the month with `basis, basis_by, seller, client_id, lifecycle,
 days_since, net, units, large, marked`), `incentive|null` (`scheme, store, sellers[], total`).
 `earlier_sellers[]`: `{seller, name}`, added by this service to every answer that is the month document (`month`,
-`save_month`, `save_payout`, `mark_ticket`; `perf_earlier_sellers`): the names the store's tickets of the last 24 months
-carry that are not a person of `inputs.people` today, for the "Earlier sellers" group of the seller list in "Correct ticket".
+`save_month`, `save_payout`, `mark_ticket`; `perf_earlier_sellers`): the former sellers (the Sells tick in Access, switched
+off) linked to a posted ticket of the store's last 24 months, once each, by label (`seller` and `name` are both the
+label), for the "Earlier sellers" group of the seller list in "Correct ticket". (Wave 5, slice 5.3b; before, the names
+the tickets carried that were not a person of `inputs.people`.)
 
 `inputs.sellers[]`: `{seller, name, person_id, share_pct, share_derived, plan_uzs, commission, eligible,
 programme_counts, paid_uzs}` in the order of the split. A row saved before the split has no `person_id`, and its
 `share_pct` is worked out from its typed plan (`share_derived: true`). `inputs.people[]`: `{person_id, name, label,
-seller}`, the people who can be given a target (active people whose sales-rep name in Access is an active sales rep).
+seller}`, the people who can be given a target: the switched-on people with the Sells tick in Access, `seller` and
+`label` their sales-rep name, else their name (wave 5, slice 5.3b; before, active people whose sales-rep name was an active
+sales rep of the old seller list).
 `inputs.prev_sellers[]`: the split of the month before, `{seller, person_id, on_list, share_pct, commission, eligible}`,
 for "Copy last month". `incentive.sellers[]` also carry `eligible` (false: the programmes pay nothing, the counts stay),
 `in_split`, `person_id` and `share_pct`. `incentive.scheme.rules` holds the programmes (`key, label, label_ru, pays, max,

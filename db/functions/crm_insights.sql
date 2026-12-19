@@ -9,10 +9,10 @@ CREATE OR REPLACE FUNCTION public.crm_insights(p_include_related boolean DEFAULT
 AS $function$
 with
 asof as (select (now() at time zone 'Asia/Tashkent')::date as d),
-reps as (select source_name, label, active from crm_sales_reps),
+-- wave 5.3b: the owner as crm_queue reads it from the person link (owner_label; owner_kind named, store or left)
 live as (
-  select c.*, coalesce(c.assigned_owner, c.client_owner) as owner_src
-  from crm_clients c
+  select c.*, coalesce(c.assigned_owner, c.client_owner) as owner_src, q.owner_label as q_owner_label, q.owner_kind as q_owner_kind
+  from crm_clients c join crm_queue q on q.client_id = c.client_id
   where c.record_state not in ('merged','deleted','to_delete')
     and (p_include_related or not c.related_party)
 ),
@@ -23,8 +23,8 @@ bd as (
          (l.dob_confirmed is not null) as bd_confirmed,
          crm_next_birthday(coalesce(l.dob_confirmed, l.dob_colibri, l.dob_marketing), (select d from asof)) as next_bd,
          l.abc_class, l.lifecycle_status, l.rfm_segment, l.lifetime_spend_uzs as spend,
-         case when l.owner_src is null then null else coalesce(r.label, 'Unassigned') end as owner_label
-  from live l left join reps r on r.source_name = l.owner_src
+         case when l.owner_src is null then null else coalesce(l.q_owner_label, 'Unassigned') end as owner_label
+  from live l
   where coalesce(l.dob_confirmed, l.dob_colibri, l.dob_marketing) is not null and not coalesce(l.do_not_contact, false)
 ),
 cl as (
@@ -32,11 +32,10 @@ cl as (
          l.lifetime_spend_uzs as spend, l.purchase_occasions as occ,
          l.first_purchase_at, l.last_purchase_at, l.do_not_contact,
          extract(year from l.first_purchase_at)::int as first_year,
-         case when l.owner_src is null then null else coalesce(r.label, 'Unassigned') end as owner_label,
-         case when l.owner_src is null or l.owner_src = 'Unassigned' then 'shared'
-              when coalesce(r.active, false) then 'named' else 'left' end as owner_kind,
+         case when l.owner_src is null then null else coalesce(l.q_owner_label, 'Unassigned') end as owner_label,
+         case l.q_owner_kind when 'store' then 'shared' else l.q_owner_kind end as owner_kind,
          l.client_id in (select client_id from bd where next_bd - (select d from asof) between 0 and 30) as bday30
-  from live l left join reps r on r.source_name = l.owner_src
+  from live l
   where l.record_type = 'client' and coalesce(l.purchase_occasions, 0) > 0
 ),
 tx as (

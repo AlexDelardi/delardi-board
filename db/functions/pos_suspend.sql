@@ -14,7 +14,10 @@ declare
   v_walk   boolean := coalesce((p->>'walk_in')::boolean, false);
   v_draft  bigint := nullif(btrim(p->>'draft_id'), '')::bigint;
   v_seller text;
+  v_sid    uuid;
   v_srcs   text[] := '{}';
+  v_ids    uuid[] := '{}';
+  v_lid    uuid;
   l        jsonb;
   v_price  numeric;
   v_disc   numeric;
@@ -42,10 +45,21 @@ begin
     raise exception 'choose a client or walk-in: client % not found', v_client;
   end if;
 
-  -- sellers (optional while suspended)
-  if nullif(btrim(p->>'seller'), '') is not null then v_seller := pos_rep_source(p->>'seller'); end if;
+  -- sellers (optional while suspended). Wave 5, slice 5.3b: as pos_post_sale, a label (or a Colibri spelling) picks
+  -- a switched-on seller or the store; the link is stored with the person's name, the store as 'Unassigned', no link
+  if nullif(btrim(p->>'seller'), '') is not null then
+    v_sid := acc_seller_pick(p->>'seller', format('choose a seller: %s is not a current sales rep', btrim(p->>'seller')));
+    v_seller := coalesce((select u.name from board_users u where u.id = v_sid), 'Unassigned');
+  end if;
   for l in select e from jsonb_array_elements(v_lines) e loop
-    v_srcs := v_srcs || case when nullif(btrim(l->>'seller'), '') is not null then pos_rep_source(l->>'seller') end;
+    v_lid := null;
+    if nullif(btrim(l->>'seller'), '') is not null then
+      v_lid := acc_seller_pick(l->>'seller', format('choose a seller: %s is not a current sales rep', btrim(l->>'seller')));
+      v_srcs := v_srcs || coalesce((select u.name from board_users u where u.id = v_lid), 'Unassigned');
+    else
+      v_srcs := v_srcs || null::text;
+    end if;
+    v_ids := v_ids || v_lid;
   end loop;
 
   -- prices (optional) and discounts, as pos_post_sale checks them
@@ -108,13 +122,13 @@ begin
     if v_count >= 5 then
       raise exception 'Five sales are already suspended. Resume or cancel one of them first.';
     end if;
-    insert into pos_drafts(mode, client_id, walk_in, seller, fiscal_ref, created_by, discount_reason, new_client)
-    values (v_mode, v_client, v_walk, v_seller, nullif(btrim(p->>'fiscal_ref'), ''),
+    insert into pos_drafts(mode, client_id, walk_in, seller, seller_id, fiscal_ref, created_by, discount_reason, new_client)
+    values (v_mode, v_client, v_walk, v_seller, v_sid, nullif(btrim(p->>'fiscal_ref'), ''),
             coalesce(nullif(btrim(p_actor), ''), 'unknown'), v_reason, v_new)
     returning draft_id into v_draft;
   else
     update pos_drafts
-       set client_id = v_client, walk_in = v_walk, seller = v_seller, fiscal_ref = nullif(btrim(p->>'fiscal_ref'), ''),
+       set client_id = v_client, walk_in = v_walk, seller = v_seller, seller_id = v_sid, fiscal_ref = nullif(btrim(p->>'fiscal_ref'), ''),
            discount_reason = v_reason, new_client = v_new, updated_at = now()
      where draft_id = v_draft;
     delete from pos_draft_lines where draft_id = v_draft;
@@ -123,11 +137,11 @@ begin
   i := 0;
   for l in select e from jsonb_array_elements(v_lines) e loop
     i := i + 1;
-    insert into pos_draft_lines(draft_id, line_no, piece_id, price_uzs, discount_pct, net_uzs, seller, mode)
+    insert into pos_draft_lines(draft_id, line_no, piece_id, price_uzs, discount_pct, net_uzs, seller, seller_id, mode)
     values (v_draft, i, (l->>'piece_id')::uuid, (l->>'price_uzs')::bigint, coalesce((l->>'discount_pct')::numeric, 0),
             case when l->>'price_uzs' is not null and l->>'net_uzs' is not null
                  then pos_line_net((l->>'price_uzs')::numeric, coalesce((l->>'discount_pct')::numeric, 0), (l->>'net_uzs')::numeric)::bigint end,
-            v_srcs[i], v_mode);
+            v_srcs[i], v_ids[i], v_mode);
   end loop;
 
   return jsonb_build_object('draft_id', v_draft);

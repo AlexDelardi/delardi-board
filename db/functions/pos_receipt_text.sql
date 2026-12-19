@@ -20,7 +20,7 @@ begin
   v := array_append(v, format(case when ru then 'Чек %s · %s' else 'Ticket %s · %s' end, coalesce(t.display_no, t.ticket_no),
                               to_char(t.loaded_at at time zone 'Asia/Tashkent', 'DD.MM.YYYY HH24:MI')));
   v := array_append(v, (case when ru then 'Продавец: ' else 'Seller: ' end)
-                       || coalesce((select label from crm_sales_reps where source_name = t.seller), ''));
+                       || coalesce(pos_seller_label(t.seller_id, t.seller), ''));   -- wave 5, slice 5.3b: by the link
   v := array_append(v, (case when ru then 'Клиент: ' else 'Client: ' end)
                        || case when t.client_id is null then (case when ru then 'Без карты клиента' else 'Walk-in' end)
                                else coalesce((select display_name from crm_queue where client_id = t.client_id), t.client_id) end);

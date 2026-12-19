@@ -7,7 +7,9 @@ begin
   insert into ops_stores(store_id, code, name)
   select 1, 'POS-STORE', 'POS store' where not exists (select 1 from ops_stores where store_id = 1);
   update pos_settings set mode = 'training', shop_address = 'Zz street 1, Tashkent';
-  insert into crm_sales_reps(source_name, label) values ('Upl4 Source', 'Upl4 Rep');
+  -- wave 5, slice 5.3b: a seller is a person who sells, the sales rep name their label, and on the seller list
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('ZZP Upl4 Source', 'zzp-hash-upl-t4-1', true, true, 'Upl4 Rep');
+  insert into crm_sales_reps(source_name, label) values ('ZZP Upl4 Source', 'Upl4 Rep');
   insert into cat_models(model_id, article, brand, category, retail_category, in_stock, model_name)
     values ('ZZ-TILL-A', 'ZZ-TILL-A', 'Zz Till', 'jewellery', 'ring', true, 'Zz Till ring');
   insert into ops_pieces(store_id, brand, serial, barcode, model_id, state, price_uzs) values

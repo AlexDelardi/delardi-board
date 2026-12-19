@@ -8,6 +8,13 @@
 -- in the pick lists. Part 3 checks that the migration stops on a label that is already a person's name. Part 4
 -- runs the rollback file (twice) and checks the state before the step is back with the other data kept, then the
 -- migration twice (it is safe to run again).
+-- Since 5.3b1 (20261230_acc_w5_03b1_foundation.sql) the built database is 5.3a and 5.3b1, and since 5.3b2
+-- (20261230_acc_w5_03b2_till.sql) 5.3b2 on top, and since 5.3b3 (20261230_acc_w5_03b3_perf.sql) 5.3b3, and since 5.3b4
+-- (20261230_acc_w5_03b4_crm.sql) 5.3b4, and since 5.3b5 (20261230_acc_w5_03b5_tasks_list.sql) 5.3b5: Part 1 undoes
+-- 5.3b5, 5.3b4, 5.3b3, 5.3b2, then 5.3b1 first (their rollbacks, as production would), Part 2 checks 5.3a alone, and
+-- Part 4 ends with 5.3b1, 5.3b2, 5.3b3, 5.3b4, then 5.3b5, each run twice on top, which must give the built database
+-- again. The 5.3a migration includes today's function files, so in Part 2 the link triggers run 5.3b1's
+-- acc_fill_person_links (a link the writer sets brings the person's name with it) on 5.3a's triggers.
 -- Invented fixtures only: people and sellers 'ZZP ...', clients ZZP-*, tickets ZZP-T*, rule pattern ZZP-*, months
 -- in 2035. Everything is rolled back: nothing here commits.
 \set QUIET on
@@ -15,7 +22,21 @@
 -- "begin;" and "commit;", so that they run inside this test's transaction; the migration from wherever it is now
 -- (db/migrations/, or the archive after a baseline refresh)
 \set rollback_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03a_people_links_rollback.sql`
-\set migration_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261229_acc_w5_03a_people_links.sql db/migrations/archive/20261229_acc_w5_03a_people_links.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+\set rollback_b1_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b1_foundation_rollback.sql`
+\set rollback_b2_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b2_till_rollback.sql`
+\set rollback_b3_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b3_perf_rollback.sql`
+\set rollback_b4_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b4_crm_rollback.sql`
+\set rollback_b5_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b5_tasks_list_rollback.sql`
+\set b5_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b5_tasks_list.sql db/migrations/archive/20261230_acc_w5_03b5_tasks_list.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+\set b4_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b4_crm.sql db/migrations/archive/20261230_acc_w5_03b4_crm.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+\set b3_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b3_perf.sql db/migrations/archive/20261230_acc_w5_03b3_perf.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+\set b2_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b2_till.sql db/migrations/archive/20261230_acc_w5_03b2_till.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+\set b1_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b1_foundation.sql db/migrations/archive/20261230_acc_w5_03b1_foundation.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+-- Since 5.3b2 the 5.3a migration is run with pos_ticket_detail as 5.3a gave it (db/functions/ at commit 382b54c): today's
+-- file reads the line link and pos_seller_label, which 5.3a's state does not have. Since 5.3b5 also with
+-- acc_rep_person and acc_fill_seller_list_links as they were before 5.3b5 (commit 6f0f276): today's work on
+-- crm_rep_names, which 5.3a's state does not have
+\set migration_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261229_acc_w5_03a_people_links.sql db/migrations/archive/20261229_acc_w5_03a_people_links.sql 2>/dev/null | head -1)" | python3 -c 'import sys, subprocess; s = sys.stdin.read(); old = lambda c, f: subprocess.check_output(["git", "show", c + ":db/functions/" + f + ".sql"], text=True); pairs = [(open("db/functions/" + f + ".sql").read(), old(c, f)) for c, f in (("382b54c", "pos_ticket_detail"), ("6f0f276", "acc_rep_person"), ("6f0f276", "acc_fill_seller_list_links"))]; assert all(s.count(a) == 1 for a, b in pairs); [s := s.replace(a, b) for a, b in pairs]; sys.stdout.write(s)' | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 set local client_min_messages = warning;
 
@@ -61,8 +82,19 @@ select pg_temp.zz_objects() as objects_new \gset
 select set_config('zz.objects_new', :'objects_new', true) as a \gset zz_
 
 -- ======================================================================================================
--- Part 1: the state before the step, and the fixtures
+-- Part 1: the state before the step, and the fixtures (5.3b5, 5.3b4, 5.3b3, 5.3b2, then 5.3b1 undone first, as their
+-- rollbacks say)
 -- ======================================================================================================
+:rollback_b5_body
+;
+:rollback_b4_body
+;
+:rollback_b3_body
+;
+:rollback_b2_body
+;
+:rollback_b1_body
+;
 :rollback_body
 ;
 select pg_temp.zz_objects() as objects_old \gset
@@ -156,7 +188,7 @@ declare a uuid := pg_temp.zz_id('ZZP Seller A'); b uuid; c uuid; p uuid := pg_te
   kp uuid := pg_temp.zz_id('ZZP Kay'); kf uuid; s uuid := pg_temp.zz_id('ZZP Starter');
   v_t uuid; v_d bigint; v_r bigint; n int; v_j jsonb;
 begin
-  assert pg_temp.zz_objects() = current_setting('zz.objects_new'), 'the migration makes what the built database has';
+  -- (what the built database has is compared in Part 4, once 5.3b1 has run on top)
   -- ---- the former sellers: made from the seller list, switched off, no rights, no sign-in
   b := pg_temp.zz_id('ZZP Bee F.'); c := pg_temp.zz_id('ZZP Cee F.'); kf := pg_temp.zz_id('ZZP Kay K.');
   assert b is not null and c is not null and kf is not null, 'the three former sellers are people, under their label';
@@ -244,6 +276,7 @@ begin
   assert (select seller_id from ops_tickets where ticket_id = v_t) is null, 'ticket: the store is no one';
   update ops_tickets set seller = 'ZZP Nobody', seller_id = b where ticket_id = v_t;
   assert (select seller_id from ops_tickets where ticket_id = v_t) = b, 'ticket: a link the writer sets stays';
+  assert (select seller from ops_tickets where ticket_id = v_t) = 'ZZP Bee F.', 'ticket: ... and brings its person''s name (5.3b1)';
   insert into ops_tickets(store_id, source, ticket_no, sold_at, seller, seller_id, status, walk_in) values (1, 'delardi', 'ZZP-T8', date '2035-11-01', 'ZZP Plain', a, 'posted', true);
   assert (select seller_id from ops_tickets where ticket_no = 'ZZP-T8') = a, 'ticket: a link given on insert stays';
 
@@ -263,7 +296,13 @@ begin
   -- perf_save_month's own upsert: the link it gives stays
   insert into perf_seller_months(store_id, month, seller, share_pct, person_id) values (1, date '2035-11-01', 'ZZP Former Bee Full', 100, c)
   on conflict (store_id, month, seller) do update set person_id = excluded.person_id;
-  assert (select person_id from perf_seller_months where month = date '2035-11-01' and seller = 'ZZP Former Bee Full') = c, 'split: an upsert''s link stays';
+  -- since 5.3b1 a link given with a name that is another person's brings the linked person's name: a new row
+  assert (select person_id from perf_seller_months where month = date '2035-11-01' and seller = 'ZZP Cee F.') = c, 'split: an upsert''s link stays, under its person''s name';
+  assert (select person_id from perf_seller_months where month = date '2035-11-01' and seller = 'ZZP Former Bee Full') = b, 'split: the other row is untouched';
+  -- a link given with a name that is already that person's keeps the name as written
+  insert into perf_seller_months(store_id, month, seller, share_pct, person_id) values (1, date '2035-11-01', 'ZZP A-alt', 50, a)
+  on conflict (store_id, month, seller) do update set person_id = excluded.person_id;
+  assert (select person_id from perf_seller_months where month = date '2035-11-01' and seller = 'ZZP A-alt') = a, 'split: a name that is the person''s stays as written';
 
   insert into perf_seller_rules(pattern, seller) values ('ZZP-PAT2', 'ZZP Seller A') returning rule_id into v_r;
   assert (select person_id from perf_seller_rules where rule_id = v_r) = a, 'seller rule: a new row';
@@ -433,7 +472,7 @@ end $$;
 delete from acc_log where actor = 'ZZP test';
 delete from board_users where name = 'ZZP Bee F.';
 
--- ---- the migration, twice
+-- ---- the migration, twice, then 5.3b1, 5.3b2, 5.3b3, 5.3b4 and 5.3b5, each twice, on top: the built database again
 :migration_body
 ;
 select string_agg(id::text || signin_hash, ',' order by name) as former_ids from board_users where role = 'Former sales executive' \gset
@@ -441,9 +480,30 @@ select set_config('zz.former_ids', :'former_ids', true) as a \gset zz_
 update board_users set sells = false where name = 'ZZP Starter';
 :migration_body
 ;
+:b1_body
+;
+:b1_body
+;
+:b2_body
+;
+:b2_body
+;
+:b3_body
+;
+:b3_body
+;
+:b4_body
+;
+:b4_body
+;
+:b5_body
+;
+:b5_body
+;
 do $$
 begin
-  assert pg_temp.zz_objects() = current_setting('zz.objects_new'), 'run again: the objects are as before';
+  assert pg_temp.zz_objects() = current_setting('zz.objects_new'),
+         format(E'run again, with 5.3b1, 5.3b2, 5.3b3, 5.3b4 and 5.3b5: the objects are the built database''s:\n%s\nand not\n%s', pg_temp.zz_objects(), current_setting('zz.objects_new'));
   assert (select string_agg(id::text || signin_hash, ',' order by name) from board_users where role = 'Former sales executive') = current_setting('zz.former_ids'),
          'run again: the same former sellers, no new ones';
   assert (select count(*) from board_users) = current_setting('zz.people_old')::int + 3, 'run again: three people added in all';

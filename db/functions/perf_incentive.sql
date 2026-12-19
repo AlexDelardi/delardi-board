@@ -27,16 +27,22 @@ begin
                       where v_store_att >= (g->>'from')::numeric order by (g->>'from')::numeric desc limit 1), 1) into v_guard;
   end if;
 
+  -- wave 5, slice 5.3b: one line per person (the link: perf_tickets.seller_id, perf_seller_months.person_id), whatever
+  -- spelling their tickets carry; a name with no person is a line of its own. seller is the person's label.
   for s in
-    select x.seller, coalesce(t.net, 0) net, coalesce(t.tickets, 0) tickets, m.plan_uzs, coalesce(m.commission, true) commission,
-           coalesce(m.programme_counts, '{}'::jsonb) overrides, m.paid_uzs,
-           coalesce(m.eligible, true) eligible, m.seller is not null in_split, m.person_id, m.share_pct     -- wave 4.1
-      from (select seller from perf_tickets(v_month, v_to, p_store) where basis = 'retail' and seller is not null
-            union select seller from perf_seller_months where store_id = p_store and month = v_month) x
-      left join (select seller, sum(net) net, count(*) filter (where has_sale) tickets
-                   from perf_tickets(v_month, v_to, p_store) where basis = 'retail' group by seller) t on t.seller = x.seller
-      left join perf_seller_months m on m.store_id = p_store and m.month = v_month and m.seller = x.seller
-     order by coalesce(t.net, 0) desc, x.seller
+    select coalesce(acc_seller_label(x.pid), x.name) as seller, x.k, coalesce(t.net, 0) net, coalesce(t.tickets, 0) tickets, m.plan_uzs,
+           coalesce(m.commission, true) commission, coalesce(m.programme_counts, '{}'::jsonb) overrides, m.paid_uzs,
+           coalesce(m.eligible, true) eligible, m.seller is not null in_split, coalesce(m.person_id, x.pid) person_id, m.share_pct     -- wave 4.1
+      from (select u.k, (min(u.pid::text))::uuid pid, min(u.name) name
+              from (select coalesce(seller_id::text, seller) k, seller_id pid, seller name from perf_tickets(v_month, v_to, p_store)
+                     where basis = 'retail' and seller is not null
+                    union all
+                    select coalesce(person_id::text, seller), person_id, seller from perf_seller_months where store_id = p_store and month = v_month) u
+             group by u.k) x
+      left join (select coalesce(seller_id::text, seller) k, sum(net) net, count(*) filter (where has_sale) tickets
+                   from perf_tickets(v_month, v_to, p_store) where basis = 'retail' group by 1) t on t.k = x.k
+      left join perf_seller_months m on m.store_id = p_store and m.month = v_month and coalesce(m.person_id::text, m.seller) = x.k
+     order by coalesce(t.net, 0) desc, 1
   loop
     v_att := case when s.plan_uzs > 0 then s.net / s.plan_uzs end;
     v_rate := 0;
@@ -50,17 +56,17 @@ begin
       -- piece-based programmes count pieces sold less pieces returned in the month, as the sales figures do
       select case pr->'rule'->>'kind'
         when 'multi_item' then (select count(*) from perf_tickets(v_month, v_to, p_store) t
-                                 where t.basis = 'retail' and t.seller = s.seller and t.has_sale and t.units >= 2)
+                                 where t.basis = 'retail' and coalesce(t.seller_id::text, t.seller) = s.k and t.has_sale and t.units >= 2)
         when 'lifecycle' then (select count(*) from perf_tickets(v_month, v_to, p_store) t
-                                where t.basis = 'retail' and t.seller = s.seller and t.lifecycle = pr->'rule'->>'value')
+                                where t.basis = 'retail' and coalesce(t.seller_id::text, t.seller) = s.k and t.lifecycle = pr->'rule'->>'value')
         when 'brand' then (select greatest(coalesce(sum(coalesce(l.qty, 1) * case l.kind when 'refund' then -1 else 1 end), 0), 0) from perf_tickets(v_month, v_to, p_store) t
                              join ops_ticket_lines l on l.ticket_id = t.ticket_id and l.kind in ('sale', 'refund')
-                            where t.basis = 'retail' and t.seller = s.seller
+                            where t.basis = 'retail' and coalesce(t.seller_id::text, t.seller) = s.k
                               and lower(btrim(l.brand_raw)) in (select lower(btrim(b)) from jsonb_array_elements_text(pr->'rule'->'brands') b))
         when 'category' then (select greatest(coalesce(sum(coalesce(l.qty, 1) * case l.kind when 'refund' then -1 else 1 end), 0), 0) from perf_tickets(v_month, v_to, p_store) t
                                 join ops_ticket_lines l on l.ticket_id = t.ticket_id and l.kind in ('sale', 'refund')
                                 join cat_models m on m.model_id = l.model_id
-                               where t.basis = 'retail' and t.seller = s.seller and m.category = pr->'rule'->>'category'
+                               where t.basis = 'retail' and coalesce(t.seller_id::text, t.seller) = s.k and m.category = pr->'rule'->>'category'
                                  and lower(btrim(coalesce(l.brand_raw, ''))) not in
                                      (select lower(btrim(b)) from jsonb_array_elements_text(coalesce(pr->'rule'->'exclude_brands', '[]'::jsonb)) b))
         else 0 end into v_auto;

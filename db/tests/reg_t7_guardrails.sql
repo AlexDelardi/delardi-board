@@ -38,7 +38,9 @@ begin
   insert into ops_stores(store_id, code, name)
   select 1, 'POS-STORE', 'POS store' where not exists (select 1 from ops_stores where store_id = 1);
   update pos_settings set mode = 'training', main_ticket_no = 'till', cash_notice_uzs = 170000000;
-  insert into crm_sales_reps(source_name, label) values ('G7 Source', 'G7 Rep');
+  -- wave 5, slice 5.3b: a seller is a person who sells, the sales rep name their label, and on the seller list
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('ZZP G7 Source', 'zzp-hash-reg-t7-1', true, true, 'G7 Rep');
+  insert into crm_sales_reps(source_name, label) values ('ZZP G7 Source', 'G7 Rep');
   insert into board_users(name, signin_hash, active, can_view_sales, can_post_sales, can_manage_till) values
     ('Zz Seller', 'zz-hash-g7-1', true, true, true, false),
     ('Zz Admin',  'zz-hash-g7-2', true, true, true, true),

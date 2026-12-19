@@ -13,7 +13,7 @@ declare
   v_this  date := date_trunc('month', (now() at time zone 'Asia/Tashkent'))::date;
   v_month date; v_end date;
   v_people jsonb := perf_sellers();
-  v_editor boolean; v_pid uuid; v_name text; v_key text; v_mine text;
+  v_editor boolean; v_pid uuid; v_name text;
   v_months jsonb; doc jsonb; inc jsonb; r jsonb; v_rules jsonb;
   v_plan numeric; v_net numeric; v_fx numeric; v_next jsonb; v_comm jsonb;
 begin
@@ -33,21 +33,10 @@ begin
     v_name := coalesce((select e->>'label' from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = me.id), me.name);
   end if;
 
-  -- today's name on the tickets for this person, counted only when no other active person maps to the same name
-  -- (two people sharing a sales-rep name must never read each other's months)
-  select e->>'seller' into v_mine from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = v_pid
-     and (select count(*) from jsonb_array_elements(v_people) o where o->>'seller' = e->>'seller') = 1;
-  -- the name their row of this month carries; else today's
-  v_key := coalesce(
-    (select s.seller from perf_seller_months s where s.store_id = p_store and s.month = v_month and s.person_id = v_pid),
-    v_mine);
-
-  -- the months to choose from: a row of a split tied to them, a row saved the old way under their name, and always
-  -- the current month. Read from the split's own table only: no pass over the tickets (a month with sales and no
-  -- target has nothing to show).
+  -- wave 5, slice 5.3b: the person only. Their months are the rows tied to them (perf_seller_months.person_id; the
+  -- months saved the old way are linked since 5.3b1), and their line of the estimate is the one of their link.
   select coalesce(jsonb_agg(x.m order by x.m desc), '[]'::jsonb) into v_months from (
-    select s.month as m from perf_seller_months s
-     where s.store_id = p_store and (s.person_id = v_pid or (s.person_id is null and s.seller = v_mine))
+    select s.month as m from perf_seller_months s where s.store_id = p_store and s.person_id = v_pid
     union
     select v_this) x;
 
@@ -61,10 +50,10 @@ begin
   end if;
 
   -- the person's one row of the month's estimate; a row tied to somebody else is not theirs
-  if v_key is not null then
+  if exists (select 1 from perf_seller_months s where s.store_id = p_store and s.month = v_month and s.person_id = v_pid) then
     inc := perf_incentive(v_month, p_store);
     select x into r from jsonb_array_elements(coalesce(inc->'sellers', '[]'::jsonb)) x
-     where x->>'seller' = v_key and ((x->>'person_id')::uuid = v_pid or (x->>'person_id' is null and v_key = v_mine)) limit 1;
+     where (x->>'person_id')::uuid = v_pid and (x->>'in_split')::boolean limit 1;
   end if;
   v_plan := (r->>'plan')::numeric;
   if r is null or v_plan is null or v_plan <= 0 then return doc; end if;

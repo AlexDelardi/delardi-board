@@ -4,7 +4,7 @@
 // database's (perf_month) and are tested there.
 // demo: sees and edits. boss: sees, edits, has "My performance" and the managers' right. viewer: sees only. viewmy: sees and has
 // "My performance", cannot edit. ann, bee: "My performance" alone, each tied to a person of the split. plain: "My performance"
-// alone and no sales-rep name.
+// alone and not a seller (no Sells tick in Access).
 const PASSCODES = { demo: { name: "Demo Director", perf: true, edit: true }, boss: { name: "Boss Zz", perf: true, edit: true, my: true, managers: true }, viewer: { name: "Viewer Zz", perf: true, edit: false },
   viewmy: { name: "Viewer My Zz", perf: true, edit: false, my: true }, floor: { name: "Floor Seller", perf: false, edit: false },
   ann: { name: "Zz Person Ann", my: true, person: "20000000-0000-4000-8000-00000000000a" }, bee: { name: "Zz Person Bee", my: true, person: "20000000-0000-4000-8000-00000000000b" },
@@ -12,14 +12,17 @@ const PASSCODES = { demo: { name: "Demo Director", perf: true, edit: true }, bos
 const delay = {};
 let sessions, calls, failNext, inputs, marks, expired, people, mgrCards, mgrNextId, rules;
 let oldService = false;   // ping answers as the service from before the target split did: no `tabs`
-// The people who can be given a target (perf_sellers): person, sales-rep name, and the name the tickets carry.
+// The people who can be given a target (perf_sellers): the switched-on sellers (the Sells tick in Access): person, name,
+// label, and seller (since 5.3b the label; the rows are tied to the person).
 const PEOPLE = [{ person_id: "20000000-0000-4000-8000-00000000000a", name: "Zz Person Ann", label: "Zz Ann", seller: "Zz Ann" },
   { person_id: "20000000-0000-4000-8000-00000000000b", name: "Zz Person Bee", label: "Zz Bee", seller: "Zz Bee" },
   { person_id: "20000000-0000-4000-8000-00000000000c", name: "Zz Person Cee", label: "Zz Cee", seller: "Zz Cee" }];
 
-// A seller who has left: the name is on tickets of the last 24 months (perf_earlier_sellers), not on the people list.
+// A seller who has left: a former seller (Sells, switched off) seen on tickets of the last 24 months (perf_earlier_sellers),
+// by label, not on the people list.
 const EARLIER_NAMES = ["Zz Dee Left"];
-// perf_earlier_sellers: the ticket names that are not a person of the list today, in alphabetical order
+// perf_earlier_sellers: the former sellers seen on the tickets, by label, in alphabetical order (here: the ticket names
+// that are not a person of the list today)
 const earlierSellers = () => [...new Set(EARLIER_NAMES.concat(TICKETS.map((t) => t.own_seller)))].filter((n) => !people.some((p) => p.seller === n))
   .sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1)).map((n) => ({ seller: n, name: n }));
 

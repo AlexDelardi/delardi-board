@@ -9,6 +9,8 @@ begin
     ('ZZB-001', 'client', 'Zara Buyer', false), ('ZZB-002', 'client', 'Founder Zed', true),
     ('ZZB-003', 'client', 'Old Record', false), ('ZZB-004', 'client', 'Kept Record', false);
   update crm_clients set merged_into = 'ZZB-004', record_state = 'merged' where client_id = 'ZZB-003';
+  -- since wave 5, slice 5.3b the seller is shown by the label of her person (Sells tick, tied to the seller list by label)
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('ZZP Zoe', 'zzp-hash-cb-1', true, true, 'Zoe S.');
   insert into crm_sales_reps(source_name, label, active) values ('ZZ SELLER FULL', 'Zoe S.', true);
   insert into ops_tickets(store_id, source, ticket_no, sold_at, status, client_id, seller) values (1, 'colibri', 'ZZ-T1', '2026-05-02', 'posted', 'ZZB-001', 'ZZ SELLER FULL') returning ticket_id into v_t;
   insert into ops_ticket_lines(ticket_id, line_no, article, size, serial_raw, qty, net, model_id, variant_id) values (v_t, 1, 'ZZ-ART', '54', 'ZZ.SER.1', 1, 25000000, 'ZZ-MODEL', 'ZZ-MODEL-WG') returning line_id into v_l;

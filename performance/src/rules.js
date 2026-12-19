@@ -64,8 +64,8 @@ Object.assign(RU, {
   "That rule was not found. Open the list again.": "Правило не найдено. Откройте список ещё раз.",
   "The rule is added. It changes {n} of the last 12 months, past months included, at once.": "Правило добавлено. Оно сразу меняет {n} за последние 12 месяцев, в том числе в прошлых месяцах.",
   "The rule is added. It changes no ticket of the last 12 months; it counts every matching ticket from now on, old ones too.": "Правило добавлено. За последние 12 месяцев оно не меняет ни одного чека; теперь оно учитывает каждый подходящий чек, и старые тоже.",
-  "Nobody can be named yet. A person needs a sales-rep name in Access that matches an active sales rep. Ask the administrator.":
-    "Пока некого выбрать. Человеку нужно имя продавца в «Доступе», совпадающее с действующим продавцом. Обратитесь к администратору.",
+  "Nobody can be named yet. A person needs the Sells tick in Access. Ask the administrator.":
+    "Пока некого выбрать. Человеку нужна отметка «Продаёт» в «Доступе». Обратитесь к администратору.",
   "Some sales are left out of retail, or counted for another person, by rule.": "Некоторые продажи по правилам не входят в розницу или записываются на другого человека.",
   "See the rules": "Посмотреть правила",
 });
@@ -170,7 +170,7 @@ function wsForm(d) {
       f.kind === "client" || f.kind === "note" ? field("ws-basis", "Why it is left out", pick("ws-basis", "basis", WS_BASES.map((b) => [b, basisWord(b)]))) : null,
       f.kind === "seller" ? field("ws-person", "Who sold it", pick("ws-person", "person", people.map((p) => [p.person_id, p.label]))) : null,
       f.kind === "client" || f.kind === "note" ? field("ws-note", "Reason (optional)", el("input", { type: "text", id: "ws-note", maxlength: "200", autocomplete: "off", value: f.note, oninput: keep("note") })) : null),
-    f.kind === "seller" && !people.length ? el("p", { class: "notice", id: "ws-nobody", text: tr("Nobody can be named yet. A person needs a sales-rep name in Access that matches an active sales rep. Ask the administrator.") }) : null,
+    f.kind === "seller" && !people.length ? el("p", { class: "notice", id: "ws-nobody", text: tr("Nobody can be named yet. A person needs the Sells tick in Access. Ask the administrator.") }) : null,
     el("p", { class: "form-err", id: "ws-err", role: "alert", hidden: f.err ? null : true, text: f.err ? tr(f.err) : "" }),
     el("p", { class: "in-save-row" }, el("button", { type: "submit", class: "btn primary", id: "ws-add", disabled: f.busy ? true : null, text: f.busy ? tr("Adding…") : tr("Add rule") })));
 }
