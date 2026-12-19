@@ -1,5 +1,7 @@
 -- Rollback of 20261229_acc_w5_03a_people_links: back to before wave 5, slice 5.3a. One transaction. Then
 -- notify pgrst, 'reload schema';
+-- Once 5.3b is live, this file runs only after the 5.3b rollbacks (03b5 down to 03b1,
+-- db/rollback/acc_w5_03b1_foundation_rollback.sql last): alone it stops, because 5.3b's views stand on "Sells".
 -- Nothing read the links yet, so no screen, service or page goes back with it (crm-api v15 leaves the two client
 -- links out of the card; with the columns gone there is nothing to leave out, so it can stay as it is).
 --   * DROPPED: the seven link triggers (*_person_links), the four seller list triggers (crm_sales_reps_person_link,

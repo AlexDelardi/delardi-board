@@ -7,7 +7,7 @@ CREATE OR REPLACE FUNCTION public.acc_person_json(p_person uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-  select jsonb_build_object('person_id', u.id, 'name', u.name, 'active', u.active, 'role', u.role, 'rep', u.crm_rep_label,
+  select jsonb_build_object('person_id', u.id, 'name', u.name, 'active', u.active, 'role', u.role, 'rep', u.crm_rep_label, 'sells', u.sells,
     'test', u.name ilike 'Claude%' or u.name ilike 'QA %',
     'passcode', case when u.signin_hash like 'none:%' then 'none' when u.passcode_enc is not null then 'viewable' else 'earlier' end, 'passcode_set_at', u.passcode_set_at,
     'last_login', (select max(l.at) from usage_logins l where l.who = u.name),

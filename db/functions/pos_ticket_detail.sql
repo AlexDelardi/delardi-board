@@ -13,7 +13,8 @@ begin
   if not found then return null; end if;
   return jsonb_build_object(
     'ticket', to_jsonb(t) - 'seller_raw' - 'card_no' - 'source_file' - 'seller_id',
-    'lines', coalesce((select jsonb_agg((to_jsonb(l) - 'extra' - 'ticket_id')
+    -- a line's seller link (ops_ticket_lines.seller_id, wave 5 slice 5.3b) stays out, as the ticket's does
+    'lines', coalesce((select jsonb_agg((to_jsonb(l) - 'extra' - 'ticket_id' - 'seller_id')
                                         || jsonb_build_object('seller', l.extra->>'seller') order by l.line_no)
                          from ops_ticket_lines l where l.ticket_id = t.ticket_id), '[]'::jsonb),
     'payments', coalesce((select jsonb_agg(to_jsonb(y) - 'ticket_id' order by y.payment_id)

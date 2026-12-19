@@ -9,6 +9,7 @@ CREATE OR REPLACE FUNCTION public.acc_save_person(p_actor text, p_person jsonb, 
 AS $function$
 declare
   me jsonb := acc_me(p_actor); u board_users%rowtype; v_id uuid; v_name text; v_txt text; v_on boolean; src board_users%rowtype; k text; v_new boolean := false;
+  v_rep text; v_sells boolean; v_label text;
 begin
   if p_person is null or jsonb_typeof(p_person) <> 'object' then raise exception 'person must be an object.'; end if;
   if not (p_person ? 'person_id') or p_person->>'person_id' is null then
@@ -46,6 +47,21 @@ begin
   if not v_new and p_person ? 'name' and btrim(coalesce(p_person->>'name', '')) is distinct from u.name then
     raise exception 'A name cannot be changed: it is on this person''s tickets, tasks and notes. Switch the person off and add a new one.';
   end if;
+  -- Sells (wave 5 slice 5.3b): a seller is told apart by the name the sales lists show (the sales rep name, else the
+  -- person's name). While the person sells, that name is not the store's and no other seller has it, switched on or
+  -- off. Checked when Sells or the sales rep name changes, before anything is written.
+  v_rep := case when p_person ? 'rep' then nullif(btrim(coalesce(p_person->>'rep', '')), '') else u.crm_rep_label end;
+  v_sells := case when p_person ? 'sells' then coalesce(p_person->'sells' = 'true'::jsonb, false) else u.sells end;
+  if v_sells and (v_sells is distinct from u.sells or v_rep is distinct from u.crm_rep_label) then
+    v_label := lower(btrim(coalesce(nullif(btrim(v_rep), ''), u.name)));
+    if v_label in ('shared (store)', 'unassigned') then
+      raise exception 'That sales rep name is the store''s. A seller needs a name of their own.';
+    end if;
+    if exists (select 1 from board_users o where o.id <> u.id and o.sells
+                and lower(btrim(coalesce(nullif(btrim(o.crm_rep_label), ''), o.name))) = v_label) then
+      raise exception 'Another seller already has that sales rep name.';
+    end if;
+  end if;
   if p_person ? 'role' then
     v_txt := nullif(btrim(coalesce(p_person->>'role', '')), '');
     if length(v_txt) > 80 then raise exception 'That role is too long.'; end if;
@@ -61,6 +77,10 @@ begin
       update board_users set crm_rep_label = v_txt where id = u.id;
       insert into acc_log(actor, person_id, person, action, field, old_value, new_value) values (p_actor, u.id, u.name, 'profile', 'rep', u.crm_rep_label, v_txt);
     end if;
+  end if;
+  if p_person ? 'sells' and v_sells is distinct from u.sells then
+    update board_users set sells = v_sells where id = u.id;
+    insert into acc_log(actor, person_id, person, action, field, old_value, new_value) values (p_actor, u.id, u.name, 'profile', 'sells', u.sells::text, v_sells::text);
   end if;
   if p_person ? 'active' then
     v_on := coalesce((p_person->>'active')::boolean, false);

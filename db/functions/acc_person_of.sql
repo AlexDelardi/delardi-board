@@ -14,8 +14,10 @@ AS $function$
 --     1. a seller's source name (crm_sales_reps.source_name) -> that row's person;
 --     2. an old spelling (crm_rep_aliases.alias) -> its person, or else the person of the seller it names;
 --     3. a seller's label (crm_sales_reps.label) -> that row's person;
+--     3b. (since 5.3b) the sales rep name of a person who sells (board_users.crm_rep_label where sells), for a seller
+--        not on the seller list yet;
 --     4. a person's own name (board_users.name).
---   'person' (tsk_tasks.owner, written from the list of people): a person's own name first, then 1, 2 and 3.
+--   'person' (tsk_tasks.owner, written from the list of people): a person's own name first, then 1, 2, 3 and 3b.
 -- The first step that finds the name decides, even when its answer is no one (a seller with no person): a seller's
 -- name is never taken for someone else's. No person (null): an empty name, 'Unassigned' and 'Shared (store)' (the
 -- store as a whole), a name no step finds, and a step that finds two different people (it never guesses).
@@ -51,6 +53,10 @@ begin
   select count(*) > 0, array_agg(distinct r.person_id) filter (where r.person_id is not null) into hit, v
     from crm_sales_reps r where lower(btrim(r.label)) = k;
   if hit then
+    return case when cardinality(v) = 1 then v[1] end;
+  end if;
+  select array_agg(u.id) into v from board_users u where u.sells and lower(btrim(u.crm_rep_label)) = k;
+  if v is not null then
     return case when cardinality(v) = 1 then v[1] end;
   end if;
   if p_kind = 'seller' then
