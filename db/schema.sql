@@ -69,6 +69,100 @@ CREATE TYPE public.stk_row AS (
 
 
 --
+-- Name: acc_fill_person_links(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.acc_fill_person_links() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- Keeps a person link filled from the name beside it (wave 5, slice 5.3a), so that every writer that stores only the
+-- name keeps working unchanged. A BEFORE INSERT OR UPDATE OF <name columns> trigger. Its first argument is the kind of
+-- name, as acc_person_of takes it ('seller' or 'person'); the others come in pairs: the name column, then its link
+-- column (for example 'seller', 'seller', 'seller_id').
+--   * a new row whose link is empty takes the person of its name (acc_person_of);
+--   * a changed name takes the person of the new name, unless the same statement also set the link itself.
+-- It touches nothing else in the row (no "last changed" date).
+declare
+  n jsonb := to_jsonb(new);
+  o jsonb;
+  v_set jsonb := '{}'::jsonb;
+  i integer := 1;
+begin
+  if tg_op = 'UPDATE' then
+    o := to_jsonb(old);
+  end if;
+  while i + 1 < tg_nargs loop
+    if tg_op = 'INSERT' then
+      if n -> tg_argv[i + 1] is null or n -> tg_argv[i + 1] = 'null'::jsonb then
+        v_set := v_set || jsonb_build_object(tg_argv[i + 1], acc_person_of(n ->> tg_argv[i], tg_argv[0]));
+      end if;
+    elsif n -> tg_argv[i] is distinct from o -> tg_argv[i]
+          and n -> tg_argv[i + 1] is not distinct from o -> tg_argv[i + 1] then
+      v_set := v_set || jsonb_build_object(tg_argv[i + 1], acc_person_of(n ->> tg_argv[i], tg_argv[0]));
+    end if;
+    i := i + 2;
+  end loop;
+  if v_set <> '{}'::jsonb then
+    new := jsonb_populate_record(new, v_set);
+  end if;
+  return new;
+end $$;
+
+
+--
+-- Name: acc_fill_seller_list_links(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.acc_fill_seller_list_links() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- Keeps the seller list's person links current (wave 5, slice 5.3a). One function for four triggers:
+--   * crm_sales_reps, before an insert or an update of source_name or label: the row's person is the person whose
+--     seller label is its label (acc_rep_person), unless the same statement sets person_id itself;
+--   * crm_sales_reps, after an update that changed person_id: every old spelling of that seller takes the new person;
+--   * crm_rep_aliases, before an insert or an update of source_name: the old spelling's person is its seller's
+--     person, unless the same statement sets person_id itself;
+--   * board_users, after an insert, a delete, or an update of crm_rep_label or active: the seller list rows whose
+--     label is the old or the new label are worked out again (a switched-on person comes before a switched-off one).
+-- No "last changed" date is written (these tables have none, and board_users is not written).
+declare
+  v_labels text[];
+begin
+  if tg_table_name = 'crm_sales_reps' and tg_when = 'BEFORE' then
+    if tg_op = 'INSERT' and new.person_id is not null then return new; end if;
+    if tg_op = 'UPDATE' and new.person_id is distinct from old.person_id then return new; end if;
+    new.person_id := acc_rep_person(new.source_name, new.label);
+    return new;
+  elsif tg_table_name = 'crm_sales_reps' then
+    update crm_rep_aliases a set person_id = new.person_id
+     where a.source_name = new.source_name and a.person_id is distinct from new.person_id;
+    return null;
+  elsif tg_table_name = 'crm_rep_aliases' then
+    if tg_op = 'INSERT' and new.person_id is not null then return new; end if;
+    if tg_op = 'UPDATE' and new.person_id is distinct from old.person_id then return new; end if;
+    new.person_id := (select r.person_id from crm_sales_reps r where r.source_name = new.source_name);
+    return new;
+  elsif tg_table_name = 'board_users' then
+    if tg_op <> 'DELETE' then v_labels := array[lower(btrim(new.crm_rep_label))]; else v_labels := '{}'; end if;
+    if tg_op <> 'INSERT' then
+      if tg_op = 'UPDATE' and lower(btrim(new.crm_rep_label)) is not distinct from lower(btrim(old.crm_rep_label))
+         and new.active is not distinct from old.active then
+        return null;
+      end if;
+      v_labels := v_labels || lower(btrim(old.crm_rep_label));
+    end if;
+    update crm_sales_reps r set person_id = acc_rep_person(r.source_name, r.label)
+     where lower(btrim(r.label)) = any (v_labels)
+       and r.person_id is distinct from acc_rep_person(r.source_name, r.label);
+    return null;
+  end if;
+  raise exception 'acc_fill_seller_list_links: not made for %', tg_table_name;
+end $$;
+
+
+--
 -- Name: acc_keep_last_admin(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -148,10 +242,97 @@ CREATE FUNCTION public.acc_person_json(p_person uuid) RETURNS jsonb
     AS $$
   select jsonb_build_object('person_id', u.id, 'name', u.name, 'active', u.active, 'role', u.role, 'rep', u.crm_rep_label,
     'test', u.name ilike 'Claude%' or u.name ilike 'QA %',
-    'passcode', case when u.passcode_enc is not null then 'viewable' else 'earlier' end, 'passcode_set_at', u.passcode_set_at,
+    'passcode', case when u.signin_hash like 'none:%' then 'none' when u.passcode_enc is not null then 'viewable' else 'earlier' end, 'passcode_set_at', u.passcode_set_at,
     'last_login', (select max(l.at) from usage_logins l where l.who = u.name),
     'rights', (select jsonb_object_agg(k, coalesce((to_jsonb(u)->>k)::boolean, false)) from unnest(acc_right_keys()) k))
   from board_users u where u.id = p_person
+$$;
+
+
+--
+-- Name: acc_person_of(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.acc_person_of(p_name text, p_kind text DEFAULT 'person'::text) RETURNS uuid
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- The person (board_users.id) a name stored as text stands for (wave 5, slice 5.3a). Compared without case and
+-- without spaces around it. p_kind says what kind of column the name comes from:
+--   'seller' (a seller or a client owner: ops_tickets, pos_drafts, perf_seller_months, perf_seller_rules,
+--   perf_ticket_marks, crm_clients) reads the seller list first, because those names were written from it:
+--     1. a seller's source name (crm_sales_reps.source_name) -> that row's person;
+--     2. an old spelling (crm_rep_aliases.alias) -> its person, or else the person of the seller it names;
+--     3. a seller's label (crm_sales_reps.label) -> that row's person;
+--     4. a person's own name (board_users.name).
+--   'person' (tsk_tasks.owner, written from the list of people): a person's own name first, then 1, 2 and 3.
+-- The first step that finds the name decides, even when its answer is no one (a seller with no person): a seller's
+-- name is never taken for someone else's. No person (null): an empty name, 'Unassigned' and 'Shared (store)' (the
+-- store as a whole), a name no step finds, and a step that finds two different people (it never guesses).
+declare
+  k text := lower(btrim(coalesce(p_name, '')));
+  v uuid[];
+  hit boolean;
+begin
+  if p_kind is null or p_kind not in ('seller', 'person') then
+    raise exception 'acc_person_of: the kind is seller or person';
+  end if;
+  if k in ('', 'unassigned', 'shared (store)') then
+    return null;
+  end if;
+  if p_kind = 'person' then
+    select array_agg(u.id) into v from board_users u where lower(btrim(u.name)) = k;
+    if v is not null then
+      return case when cardinality(v) = 1 then v[1] end;
+    end if;
+  end if;
+  select count(*) > 0, array_agg(distinct r.person_id) filter (where r.person_id is not null) into hit, v
+    from crm_sales_reps r where lower(btrim(r.source_name)) = k;
+  if hit then
+    return case when cardinality(v) = 1 then v[1] end;
+  end if;
+  select count(*) > 0, array_agg(distinct coalesce(a.person_id, r.person_id)) filter (where coalesce(a.person_id, r.person_id) is not null)
+    into hit, v
+    from crm_rep_aliases a left join crm_sales_reps r on r.source_name = a.source_name
+   where lower(btrim(a.alias)) = k;
+  if hit then
+    return case when cardinality(v) = 1 then v[1] end;
+  end if;
+  select count(*) > 0, array_agg(distinct r.person_id) filter (where r.person_id is not null) into hit, v
+    from crm_sales_reps r where lower(btrim(r.label)) = k;
+  if hit then
+    return case when cardinality(v) = 1 then v[1] end;
+  end if;
+  if p_kind = 'seller' then
+    select array_agg(u.id) into v from board_users u where lower(btrim(u.name)) = k;
+    if v is not null then
+      return case when cardinality(v) = 1 then v[1] end;
+    end if;
+  end if;
+  return null;
+end $$;
+
+
+--
+-- Name: acc_rep_person(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.acc_rep_person(p_source text, p_label text) RETURNS uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  -- The person a row of the seller list (crm_sales_reps) stands for (wave 5, slice 5.3a): the person whose seller
+  -- label (board_users.crm_rep_label) is the row's label, without case and outer spaces; a switched-on person before
+  -- a switched-off one. No one (null) for 'Unassigned' ("Shared (store)", the store as a whole), for an empty label,
+  -- when no person has the label, and when two people have it (among the switched-on, or, with none switched on,
+  -- among the switched-off): it never guesses.
+  select case when count(*) = 1 then (array_agg(x.id))[1] end
+    from (select u.id, u.active, bool_or(u.active) over () as any_on
+            from board_users u
+           where lower(btrim(coalesce(p_source, ''))) <> 'unassigned'
+             and lower(btrim(coalesce(p_label, ''))) not in ('', 'shared (store)')
+             and lower(btrim(u.crm_rep_label)) = lower(btrim(p_label))) x
+   where x.active = x.any_on
 $$;
 
 
@@ -240,6 +421,8 @@ begin
   if p_person ? 'active' then
     v_on := coalesce((p_person->>'active')::boolean, false);
     if not v_on and u.id = (me->>'person_id')::uuid then raise exception 'You cannot switch yourself off.'; end if;
+    -- a person made without a passcode (a former seller, wave 5 slice 5.3a: sign-in value 'none:...') gets one first
+    if v_on and not u.active and u.signin_hash like 'none:%' then raise exception 'Issue a passcode first.'; end if;
     if v_on is distinct from u.active then
       update board_users set active = v_on where id = u.id;
       if not v_on then delete from editor_sessions where display_name = u.name; end if;
@@ -4121,6 +4304,8 @@ CREATE TABLE public.crm_clients (
     phone_telegram text,
     added_by_hand boolean DEFAULT false NOT NULL,
     how_met text,
+    client_owner_id uuid,
+    assigned_owner_id uuid,
     CONSTRAINT crm_clients_record_state_check CHECK ((record_state = ANY (ARRAY['open'::text, 'confirmed'::text, 'parked'::text, 'merged'::text, 'to_delete'::text, 'deleted'::text]))),
     CONSTRAINT crm_clients_record_type_check CHECK ((record_type = ANY (ARRAY['client'::text, 'prospect'::text])))
 );
@@ -8922,7 +9107,7 @@ begin
   select * into t from ops_tickets where ticket_id = p_ticket;
   if not found then return null; end if;
   return jsonb_build_object(
-    'ticket', to_jsonb(t) - 'seller_raw' - 'card_no' - 'source_file',
+    'ticket', to_jsonb(t) - 'seller_raw' - 'card_no' - 'source_file' - 'seller_id',
     'lines', coalesce((select jsonb_agg((to_jsonb(l) - 'extra' - 'ticket_id')
                                         || jsonb_build_object('seller', l.extra->>'seller') order by l.line_no)
                          from ops_ticket_lines l where l.ticket_id = t.ticket_id), '[]'::jsonb),
@@ -12291,6 +12476,7 @@ CREATE TABLE public.board_users (
     can_edit_performance boolean DEFAULT false NOT NULL,
     can_view_my_performance boolean DEFAULT false NOT NULL,
     can_view_manager_kpis boolean DEFAULT false NOT NULL,
+    sells boolean DEFAULT false NOT NULL,
     CONSTRAINT board_users_edit_perf_needs_view CHECK (((NOT can_edit_performance) OR can_view_performance)),
     CONSTRAINT board_users_manager_kpis_needs_view CHECK (((NOT can_view_manager_kpis) OR can_view_performance)),
     CONSTRAINT board_users_role_check CHECK (((role IS NULL) OR (length(role) <= 80)))
@@ -13251,6 +13437,7 @@ CREATE TABLE public.ops_tickets (
     colibri_note text,
     colibri_seen_at timestamp with time zone,
     discount_reason text,
+    seller_id uuid,
     CONSTRAINT ops_tickets_colibri_check_check CHECK ((colibri_check = ANY (ARRAY['matched'::text, 'differs'::text]))),
     CONSTRAINT ops_tickets_source_check CHECK ((source = ANY (ARRAY['colibri'::text, 'delardi'::text, 'training'::text]))),
     CONSTRAINT ops_tickets_status_check CHECK ((status = ANY (ARRAY['posted'::text, 'void'::text])))
@@ -14032,7 +14219,8 @@ CREATE TABLE public.crm_sales_reps (
     id integer NOT NULL,
     source_name text NOT NULL,
     label text NOT NULL,
-    active boolean DEFAULT true NOT NULL
+    active boolean DEFAULT true NOT NULL,
+    person_id uuid
 );
 
 
@@ -14261,7 +14449,8 @@ CREATE TABLE public.crm_rep_aliases (
     alias text NOT NULL,
     source_name text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    note text
+    note text,
+    person_id uuid
 );
 
 
@@ -15138,6 +15327,7 @@ CREATE TABLE public.perf_seller_rules (
     seller text NOT NULL,
     added_by text,
     added_at timestamp with time zone,
+    person_id uuid,
     CONSTRAINT perf_seller_rules_pattern_check CHECK ((btrim(pattern) <> ''::text)),
     CONSTRAINT perf_seller_rules_seller_check CHECK ((btrim(seller) <> ''::text))
 );
@@ -15169,6 +15359,7 @@ CREATE TABLE public.perf_ticket_marks (
     note text,
     updated_by text NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    person_id uuid,
     CONSTRAINT perf_ticket_marks_basis_check CHECK ((basis = ANY (ARRAY['retail'::text, 'founder'::text, 'trade'::text, 'staff'::text, 'cost_transfer'::text, 'other'::text])))
 );
 
@@ -15218,6 +15409,7 @@ CREATE TABLE public.pos_drafts (
     updated_at timestamp with time zone,
     discount_reason text,
     new_client jsonb,
+    seller_id uuid,
     CONSTRAINT pos_drafts_mode_check CHECK ((mode = ANY (ARRAY['training'::text, 'live'::text])))
 );
 
@@ -15743,6 +15935,7 @@ CREATE TABLE public.tsk_tasks (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     done_at timestamp with time zone,
+    owner_id uuid,
     CONSTRAINT tsk_tasks_notes_check CHECK (((notes IS NULL) OR (length(notes) <= 8000))),
     CONSTRAINT tsk_tasks_piece_ref_check CHECK (((piece_ref IS NULL) OR (length(piece_ref) <= 80))),
     CONSTRAINT tsk_tasks_priority_check CHECK ((priority = ANY (ARRAY['normal'::text, 'high'::text]))),
@@ -17246,6 +17439,20 @@ CREATE INDEX cat_variants_model ON public.cat_variants USING btree (model_id);
 
 
 --
+-- Name: crm_clients_assigned_owner_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX crm_clients_assigned_owner_id ON public.crm_clients USING btree (assigned_owner_id) WHERE (assigned_owner_id IS NOT NULL);
+
+
+--
+-- Name: crm_clients_client_owner_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX crm_clients_client_owner_id ON public.crm_clients USING btree (client_owner_id) WHERE (client_owner_id IS NOT NULL);
+
+
+--
 -- Name: crm_clients_flags_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17512,6 +17719,13 @@ CREATE UNIQUE INDEX ops_tickets_colibri_no_key ON public.ops_tickets USING btree
 
 
 --
+-- Name: ops_tickets_seller_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ops_tickets_seller_id ON public.ops_tickets USING btree (seller_id) WHERE (seller_id IS NOT NULL);
+
+
+--
 -- Name: perf_manager_cards_month; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17617,6 +17831,13 @@ CREATE INDEX tsk_tasks_open ON public.tsk_tasks USING btree (scope_id) WHERE (NO
 
 
 --
+-- Name: tsk_tasks_owner_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX tsk_tasks_owner_id ON public.tsk_tasks USING btree (owner_id) WHERE (owner_id IS NOT NULL);
+
+
+--
 -- Name: usage_logins_at; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17649,6 +17870,13 @@ CREATE TRIGGER app_tools_check BEFORE INSERT OR UPDATE ON public.app_tools FOR E
 --
 
 CREATE TRIGGER board_users_keep_last_admin AFTER DELETE OR UPDATE ON public.board_users FOR EACH ROW EXECUTE FUNCTION public.acc_keep_last_admin();
+
+
+--
+-- Name: board_users board_users_seller_list_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER board_users_seller_list_links AFTER INSERT OR DELETE OR UPDATE OF crm_rep_label, active ON public.board_users FOR EACH ROW EXECUTE FUNCTION public.acc_fill_seller_list_links();
 
 
 --
@@ -17687,10 +17915,38 @@ CREATE TRIGGER cat_variants_to_order_default BEFORE INSERT ON public.cat_variant
 
 
 --
+-- Name: crm_clients crm_clients_person_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER crm_clients_person_links BEFORE INSERT OR UPDATE OF client_owner, assigned_owner ON public.crm_clients FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'client_owner', 'client_owner_id', 'assigned_owner', 'assigned_owner_id');
+
+
+--
 -- Name: crm_clients crm_clients_touch; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER crm_clients_touch BEFORE UPDATE ON public.crm_clients FOR EACH ROW EXECUTE FUNCTION public.crm_touch_updated_at();
+
+
+--
+-- Name: crm_rep_aliases crm_rep_aliases_person_link; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER crm_rep_aliases_person_link BEFORE INSERT OR UPDATE OF source_name ON public.crm_rep_aliases FOR EACH ROW EXECUTE FUNCTION public.acc_fill_seller_list_links();
+
+
+--
+-- Name: crm_sales_reps crm_sales_reps_alias_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER crm_sales_reps_alias_links AFTER UPDATE ON public.crm_sales_reps FOR EACH ROW WHEN ((old.person_id IS DISTINCT FROM new.person_id)) EXECUTE FUNCTION public.acc_fill_seller_list_links();
+
+
+--
+-- Name: crm_sales_reps crm_sales_reps_person_link; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER crm_sales_reps_person_link BEFORE INSERT OR UPDATE OF source_name, label ON public.crm_sales_reps FOR EACH ROW EXECUTE FUNCTION public.acc_fill_seller_list_links();
 
 
 --
@@ -17743,10 +17999,52 @@ CREATE TRIGGER ops_receipts_arrival AFTER INSERT OR UPDATE ON public.ops_receipt
 
 
 --
+-- Name: ops_tickets ops_tickets_person_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ops_tickets_person_links BEFORE INSERT OR UPDATE OF seller ON public.ops_tickets FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'seller_id');
+
+
+--
+-- Name: perf_seller_months perf_seller_months_person_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER perf_seller_months_person_links BEFORE INSERT OR UPDATE OF seller ON public.perf_seller_months FOR EACH ROW WHEN ((new.share_pct IS NOT NULL)) EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'person_id');
+
+
+--
+-- Name: perf_seller_rules perf_seller_rules_person_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER perf_seller_rules_person_links BEFORE INSERT OR UPDATE OF seller ON public.perf_seller_rules FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'person_id');
+
+
+--
+-- Name: perf_ticket_marks perf_ticket_marks_person_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER perf_ticket_marks_person_links BEFORE INSERT OR UPDATE OF seller ON public.perf_ticket_marks FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'person_id');
+
+
+--
+-- Name: pos_drafts pos_drafts_person_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER pos_drafts_person_links BEFORE INSERT OR UPDATE OF seller ON public.pos_drafts FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'seller_id');
+
+
+--
 -- Name: topics topics_touch; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER topics_touch BEFORE UPDATE ON public.topics FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
+
+
+--
+-- Name: tsk_tasks tsk_tasks_person_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tsk_tasks_person_links BEFORE INSERT OR UPDATE OF owner ON public.tsk_tasks FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('person', 'owner', 'owner_id');
 
 
 --
@@ -17909,6 +18207,22 @@ ALTER TABLE ONLY public.cat_variants
 
 
 --
+-- Name: crm_clients crm_clients_assigned_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.crm_clients
+    ADD CONSTRAINT crm_clients_assigned_owner_id_fkey FOREIGN KEY (assigned_owner_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: crm_clients crm_clients_client_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.crm_clients
+    ADD CONSTRAINT crm_clients_client_owner_id_fkey FOREIGN KEY (client_owner_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: crm_clients crm_clients_merged_into_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -17986,6 +18300,22 @@ ALTER TABLE ONLY public.crm_missed_demand
 
 ALTER TABLE ONLY public.crm_personal
     ADD CONSTRAINT crm_personal_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.crm_clients(client_id);
+
+
+--
+-- Name: crm_rep_aliases crm_rep_aliases_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.crm_rep_aliases
+    ADD CONSTRAINT crm_rep_aliases_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: crm_sales_reps crm_sales_reps_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.crm_sales_reps
+    ADD CONSTRAINT crm_sales_reps_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
 
 
 --
@@ -18149,6 +18479,14 @@ ALTER TABLE ONLY public.ops_tickets
 
 
 --
+-- Name: ops_tickets ops_tickets_seller_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ops_tickets
+    ADD CONSTRAINT ops_tickets_seller_id_fkey FOREIGN KEY (seller_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: ops_tickets ops_tickets_store_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18197,6 +18535,22 @@ ALTER TABLE ONLY public.perf_seller_months
 
 
 --
+-- Name: perf_seller_rules perf_seller_rules_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.perf_seller_rules
+    ADD CONSTRAINT perf_seller_rules_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: perf_ticket_marks perf_ticket_marks_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.perf_ticket_marks
+    ADD CONSTRAINT perf_ticket_marks_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: perf_ticket_marks perf_ticket_marks_ticket_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18226,6 +18580,14 @@ ALTER TABLE ONLY public.pos_draft_lines
 
 ALTER TABLE ONLY public.pos_drafts
     ADD CONSTRAINT pos_drafts_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.crm_clients(client_id);
+
+
+--
+-- Name: pos_drafts pos_drafts_seller_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pos_drafts
+    ADD CONSTRAINT pos_drafts_seller_id_fkey FOREIGN KEY (seller_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
 
 
 --
@@ -18346,6 +18708,14 @@ ALTER TABLE ONLY public.tsk_task_clients
 
 ALTER TABLE ONLY public.tsk_task_clients
     ADD CONSTRAINT tsk_task_clients_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.tsk_tasks(task_id) ON DELETE CASCADE;
+
+
+--
+-- Name: tsk_tasks tsk_tasks_owner_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tsk_tasks
+    ADD CONSTRAINT tsk_tasks_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
 
 
 --
@@ -18995,6 +19365,22 @@ ALTER TABLE public.weeks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.write_log ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: FUNCTION acc_fill_person_links(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.acc_fill_person_links() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.acc_fill_person_links() TO service_role;
+
+
+--
+-- Name: FUNCTION acc_fill_seller_list_links(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.acc_fill_seller_list_links() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.acc_fill_seller_list_links() TO service_role;
+
+
+--
 -- Name: FUNCTION acc_keep_last_admin(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -19032,6 +19418,22 @@ GRANT ALL ON FUNCTION public.acc_passcode(p_actor text, p_person uuid) TO servic
 
 REVOKE ALL ON FUNCTION public.acc_person_json(p_person uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.acc_person_json(p_person uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION acc_person_of(p_name text, p_kind text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.acc_person_of(p_name text, p_kind text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.acc_person_of(p_name text, p_kind text) TO service_role;
+
+
+--
+-- Name: FUNCTION acc_rep_person(p_source text, p_label text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.acc_rep_person(p_source text, p_label text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.acc_rep_person(p_source text, p_label text) TO service_role;
 
 
 --
