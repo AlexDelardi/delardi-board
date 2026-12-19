@@ -7,10 +7,11 @@ CREATE OR REPLACE FUNCTION public.ops_sales_compare_detail()
  STABLE
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-  -- Where the CRM's copy of the sales (crm_lines) and the reading from the tickets (crm_lines_next) differ.
+  -- Where the CRM's copy of the sales (crm_lines_copy, the view the screens read until slice 5.2b step 2) and the
+  -- reading from the tickets (crm_lines_next, which the screens read now through crm_lines) differ.
   -- One row per difference: what it is about (line, client, day, brand), the field, and the ids to find it.
   -- No name and no amount is returned. Read-only. The counts of these rows are ops_sales_compare().
-  with o as (select * from crm_lines),
+  with o as (select * from crm_lines_copy),
        n as (select * from crm_lines_next),
        j as (select o.id, n.ticket_line_id, n.client_id, n.origin,
                     o.client_id o_client, o.sold_at o_sold, n.sold_at n_sold, o.brand o_brand, n.brand n_brand,
@@ -19,10 +20,9 @@ AS $function$
                     o.advisor o_adv, n.advisor n_adv, o.cat_model_id o_model, n.cat_model_id n_model
                from o join n on n.id = o.id),
        -- what the screens show beside the sale's facts: the copy's stored value against the new reading's.
-       -- The CRM's own category is put in the Catalogue's words first ('Necklace / Pendant' is 'necklace').
+       -- The new reading gives the category in the CRM's words (crm_category_word), so the two compare as they are.
        shown as (select o.id, n.ticket_line_id, n.client_id,
-                        case lower(btrim(o.category)) when 'necklace / pendant' then 'necklace'
-                             else lower(btrim(o.category)) end o_cat, lower(btrim(n.category)) n_cat,
+                        lower(btrim(o.category)) o_cat, lower(btrim(n.category)) n_cat,
                         o.cat_variant_id o_var, n.cat_variant_id n_var,
                         o.cat_name_ru o_ru, n.cat_name_ru n_ru, o.cat_name_en o_en, n.cat_name_en n_en,
                         o.cat_thumb_url o_pic, n.cat_thumb_url n_pic,

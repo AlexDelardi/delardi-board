@@ -727,6 +727,17 @@ async function actionSuite(browser) {
     "The file carries your name and today's date. The download is logged, and the administrator is told.",
     "Your account can view client records but not change them.", "Set aside…", "Set aside by {by}, {d}", "Restore", "Restored."].filter((k) => !Object.prototype.hasOwnProperty.call(RU, k)));
   check(P + "every new text has its Russian", words.length === 0, words.join(" | "));
+  // every category word the database gives a purchase line (crm_category_word, slice 5.2b step 2) has its Russian,
+  // and catLabel (insights, the floor's list, the overview) uses it
+  const catWords = await page.evaluate(() => {
+    const want = { "Ring": "Кольцо", "Necklace / pendant": "Колье / подвеска", "Earrings": "Серьги", "Bracelet": "Браслет", "Watch": "Часы",
+      "Strap": "Ремешок", "Clasp": "Застёжка", "Bracelet element": "Элемент браслета", "Cufflinks": "Запонки",
+      "Jewellery – other": "Украшения — другое", "Accessory": "Аксессуар" };
+    const bad = Object.keys(want).filter((k) => RU[k] !== want[k]);
+    setLang("ru"); const shown = Object.keys(want).filter((k) => catLabel(k) !== want[k]); setLang("en");
+    return bad.concat(shown.map((k) => "catLabel: " + k));
+  });
+  check(P + "every category word has its Russian", catWords.length === 0, catWords.join(" | "));
   check(P + "the Russian says \"the administrator\"", await page.evaluate(() => /администратор/.test(RU["The kept record takes the other's purchases and fills its blanks from it. The other record is closed and points to the kept one. This cannot be undone here: if a merge was wrong, ask the administrator."])
     && /администратор/.test(RU["The file carries your name and today's date. The download is logged, and the administrator is told."])));
 

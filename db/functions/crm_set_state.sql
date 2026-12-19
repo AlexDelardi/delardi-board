@@ -14,9 +14,10 @@ begin
   if p_state not in ('open','confirmed','parked','deleted') then perform crm_fail('Unknown record state.'); end if;
   if p_state = r.record_state then perform crm_fail('The record is already in that state.'); end if;
   -- wave 3.4: a record with purchases is never deleted (the purchases would vanish from the totals with it); merge it
-  -- into the right record or set it aside instead. The row lock above and the purchase lines' foreign key keep a
-  -- purchase from arriving between this check and the update.
-  if p_state = 'deleted' and exists (select 1 from crm_transactions t where t.client_id = p_id) then
+  -- into the right record or set it aside instead. The purchases are the ones the screens read (crm_lines: the
+  -- tickets, and the lines of history). The row lock above and the foreign key of a ticket's client (and of a line
+  -- of history) keep a purchase from arriving between this check and the update.
+  if p_state = 'deleted' and exists (select 1 from crm_sale_facts t where t.client_id = p_id) then
     perform crm_fail('This client has purchases, so the record cannot be deleted. Merge it into the right record, or set it aside.');
   end if;
   if r.record_state in ('deleted','to_delete') and p_state <> 'open' then

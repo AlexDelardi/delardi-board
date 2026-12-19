@@ -2,7 +2,8 @@
 -- line, the till and the Colibri link writing under it, the seller Colibri recorded on the lines of its tickets 500
 -- and 580, the loader keeping it, and the rollback file. The views and the comparison themselves are tested in
 -- ops_t1_sales_side_by_side.sql.
--- Part 1 tests the database as it is. Part 2 runs the rollback file, checks what it leaves, builds the state from
+-- Part 1 tests the database as it is. Part 2 runs the rollback file of step 2, then this step's rollback file, checks
+-- what it leaves, builds the state from
 -- before the slice by hand (lines of the copy under numbers of their own), runs the migration twice and checks what
 -- it does to that state.
 -- Invented fixtures (clients ZZF-*; tickets ZZF-* and, in a store of this test's own, 9077, tickets 500, 580 and 777;
@@ -10,10 +11,17 @@
 -- sequence does not go back with a rollback: the numbers this test takes are gone, as with every test that sells.)
 \set QUIET on
 -- the rollback file without its own "begin;" and "commit;", so that it runs inside this test's transaction; and the
--- migration as production gets it (db/dev/make_paste.sh --body: every include line replaced by its function file),
--- without its "begin;" and "commit;", from wherever it is now (db/migrations/, or the archive after a baseline refresh)
+-- migration as production got it (every include line replaced by its function file, see below), from wherever it
+-- is now (db/migrations/, or the archive after a baseline refresh)
 \set rollback_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/ops_w5_02b1_finish_reading_rollback.sql`
-\set migration_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261227_ops_w5_02b1_finish_reading.sql db/migrations/archive/20261227_ops_w5_02b1_finish_reading.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+-- step 2 of 5.2b (20261228_ops_w5_02b2_switch_readers.sql) builds on this step: crm_lines reads crm_lines_next, and
+-- the readers moved to crm_sale_facts. Its rollback file runs first (here inside the transaction too), so that part 2
+-- starts from the state this step left, as production would undo the two: step 2 first, then step 1.
+\set rollback2_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/ops_w5_02b2_switch_readers_rollback.sql`
+-- The migration's include lines stand for the function files as they were when this step went live (commit 3f903e7,
+-- the baseline after it): today's ops_sales_compare_detail reads crm_lines_copy, which step 2 makes and its rollback
+-- drops, so today's file could not load here.
+\set migration_body `perl -pe 's{^-- include: (db/functions/[a-z0-9_]+[.]sql)[ ]*$}{qx(git show 3f903e7:$1)}e' "$(ls db/migrations/20261227_ops_w5_02b1_finish_reading.sql db/migrations/archive/20261227_ops_w5_02b1_finish_reading.sql 2>/dev/null | head -1)"`
 begin;
 
 -- ---- helpers
@@ -262,6 +270,9 @@ begin
   select 'ZZF-A', date '2034-02-03', x.item, 1, 1000, x.advisor, pg_temp.zz_line(x.item)
     from (values ('Zz F 500-2', ' Zz Bella '), ('Zz F 580-1', 'Zz Cara'), ('Zz F 500-3', 'Zz Bella')) as x(item, advisor);
 end $$;
+-- ---- step 2 undone first (its own rollback file); what follows is about this step
+:rollback2_body
+;
 select pg_temp.zz_objects() as objects_new \gset
 select set_config('zz.objects_new', :'objects_new', true) as a \gset zz_
 

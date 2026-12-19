@@ -1,4 +1,6 @@
 -- "Who bought it": cat_model_buyers. Invented fixtures only. Rolled back.
+-- Since 5.2b step 2 it reads the sales as the screens do (crm_lines_next): a sale through a ticket is read from the
+-- ticket (its client, its seller, its line's design); a line of history with no ticket keeps the copy's design.
 begin;
 do $$
 declare r jsonb; v_t uuid; v_t2 uuid; v_l uuid; v_l2 uuid; ok boolean;
@@ -8,10 +10,10 @@ begin
     ('ZZB-003', 'client', 'Old Record', false), ('ZZB-004', 'client', 'Kept Record', false);
   update crm_clients set merged_into = 'ZZB-004', record_state = 'merged' where client_id = 'ZZB-003';
   insert into crm_sales_reps(source_name, label, active) values ('ZZ SELLER FULL', 'Zoe S.', true);
-  insert into ops_tickets(store_id, source, ticket_no, sold_at, status) values (1, 'colibri', 'ZZ-T1', '2026-05-02', 'posted') returning ticket_id into v_t;
-  insert into ops_ticket_lines(ticket_id, line_no, article, size, serial_raw, qty, net) values (v_t, 1, 'ZZ-ART', '54', 'ZZ.SER.1', 1, 100) returning line_id into v_l;
-  insert into ops_tickets(store_id, source, ticket_no, sold_at, status) values (1, 'colibri', 'ZZ-T2', '2026-06-02', 'void') returning ticket_id into v_t2;
-  insert into ops_ticket_lines(ticket_id, line_no, article, qty, net) values (v_t2, 1, 'ZZ-ART', 1, 100) returning line_id into v_l2;
+  insert into ops_tickets(store_id, source, ticket_no, sold_at, status, client_id, seller) values (1, 'colibri', 'ZZ-T1', '2026-05-02', 'posted', 'ZZB-001', 'ZZ SELLER FULL') returning ticket_id into v_t;
+  insert into ops_ticket_lines(ticket_id, line_no, article, size, serial_raw, qty, net, model_id, variant_id) values (v_t, 1, 'ZZ-ART', '54', 'ZZ.SER.1', 1, 25000000, 'ZZ-MODEL', 'ZZ-MODEL-WG') returning line_id into v_l;
+  insert into ops_tickets(store_id, source, ticket_no, sold_at, status, client_id, seller) values (1, 'colibri', 'ZZ-T2', '2026-06-02', 'void', 'ZZB-001', 'ZZ SELLER FULL') returning ticket_id into v_t2;
+  insert into ops_ticket_lines(ticket_id, line_no, article, qty, net, model_id) values (v_t2, 1, 'ZZ-ART', 1, 25000000, 'ZZ-MODEL') returning line_id into v_l2;
   insert into crm_transactions(client_id, sold_at, qty, net_uzs, advisor, cat_model_id, cat_variant_id, ticket_line_id) values
     ('ZZB-001', '2026-05-02', 1, 25000000, 'ZZ SELLER FULL', 'ZZ-MODEL', 'ZZ-MODEL-WG', v_l),
     ('ZZB-002', '2024-01-10', 1, 9000000, 'Someone Unlisted', 'ZZ-MODEL', 'ZZ-MODEL-YG', null),
@@ -39,7 +41,8 @@ begin
   assert not (r->0->>'refund')::boolean and not (r->1->>'refund')::boolean, 'a sale is not a return';
 
   -- a return: a refund line on a posted ticket, negative quantity
-  insert into ops_ticket_lines(ticket_id, line_no, article, kind, qty, net) values (v_t, 2, 'ZZ-ART', 'refund', -1, -100) returning line_id into v_l2;
+  -- (a ticket's refund line holds a positive quantity and amount; the reading turns them negative)
+  insert into ops_ticket_lines(ticket_id, line_no, article, kind, qty, net, model_id) values (v_t, 2, 'ZZ-ART', 'refund', 1, 25000000, 'ZZ-MODEL') returning line_id into v_l2;
   insert into crm_transactions(client_id, sold_at, qty, net_uzs, ticket_line_id) values ('ZZB-001', '2026-05-09', -1, -25000000, v_l2);
   update crm_transactions set cat_model_id = 'ZZ-MODEL' where ticket_line_id = v_l2;
   r := cat_model_buyers('ZZ-MODEL');

@@ -18,7 +18,11 @@ AS $function$
     when k in ('dinh van') then 'Dinh Van'
     when k in ('gerald charles') then 'Gerald Charles'
     when k in ('fabio collection', 'fabio') then 'Fabio Collection'
-    else coalesce((select brand from crm_transactions where lower(brand) = k and brand <> 'Unassigned' limit 1), initcap(btrim(p)))
+    -- a brand spelled as the sales already spell it: the stored label of the CRM's copy first, then a ticket line's.
+    -- Read from the two tables themselves: crm_lines calls this function, so it cannot read crm_lines.
+    else coalesce((select brand from crm_transactions where lower(brand) = k and brand <> 'Unassigned' limit 1),
+                  (select brand_raw from ops_ticket_lines where lower(brand_raw) = k and brand_raw <> 'Unassigned' limit 1),
+                  initcap(btrim(p)))
   end
   from (select nullif(lower(btrim(regexp_replace(coalesce(p, ''), '\s+', ' ', 'g'))), '') as k) x
 $function$;

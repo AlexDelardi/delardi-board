@@ -16,15 +16,17 @@ begin
     ('ZZL-M1', 'ZZL-A1', 'Fabio Collection', 'jewellery', 'Rings'),
     ('ZZL-M2', 'ZZL-A2', 'Messika', 'jewellery', 'Rings'),
     ('ZZL-M3', 'ZZL-A3', 'GIRARD-PERREGAUX', 'watch', 'Watches');
-  insert into ops_tickets(store_id, source, ticket_no, sold_at, status) values (1, 'delardi', 'ZZL-T1', '2030-04-02', 'posted') returning ticket_id into v_t;
-  insert into ops_ticket_lines(ticket_id, line_no, article, qty, net) values (v_t, 1, 'ZZL-A1', 1, 100) returning line_id into v_l;
-  insert into ops_tickets(store_id, source, ticket_no, sold_at, status) values (1, 'delardi', 'ZZL-T2', '2030-04-03', 'posted') returning ticket_id into v_t2;
-  insert into ops_ticket_lines(ticket_id, line_no, article, qty, net) values (v_t2, 1, 'ZZL-A2', 1, 100) returning line_id into v_l2;
 
   insert into crm_clients(client_id, record_type, name_colibri, purchase_occasions, first_purchase_at, last_purchase_at, lifetime_spend_uzs) values
     ('ZZL-1', 'client', 'Zz Lines One', 3, '2022-03-01', '2030-04-03', 6000000),
     ('ZZL-2', 'client', 'Zz Lines Two', 1, '2030-04-03', '2030-04-03', 2000000),
     ('ZZL-3', 'client', 'Zz Lines Three', 1, '2022-05-01', '2022-05-01', 500000);
+  -- the two sales through the till: since 5.2b step 2 the screens read them from the ticket (its client, its line's
+  -- design and amount), the copy's line beside it as the till writes it
+  insert into ops_tickets(store_id, source, ticket_no, sold_at, status, client_id) values (1, 'delardi', 'ZZL-T1', '2030-04-02', 'posted', 'ZZL-1') returning ticket_id into v_t;
+  insert into ops_ticket_lines(ticket_id, line_no, article, qty, net, model_id) values (v_t, 1, 'ZZL-A1', 1, 3000000, 'ZZL-M1') returning line_id into v_l;
+  insert into ops_tickets(store_id, source, ticket_no, sold_at, status, client_id) values (1, 'delardi', 'ZZL-T2', '2030-04-03', 'posted', 'ZZL-2') returning ticket_id into v_t2;
+  insert into ops_ticket_lines(ticket_id, line_no, article, qty, net, model_id) values (v_t2, 1, 'ZZL-A2', 1, 2000000, 'ZZL-M2') returning line_id into v_l2;
   insert into crm_transactions(client_id, sold_at, brand, category, item, qty, net_uzs, article, ticket_line_id) values
     -- stored Palmiero, the Catalogue says Fabio Collection; with a ticket
     ('ZZL-1', '2030-04-02', 'Palmiero', 'Rings', 'Zz ring', 1, 3000000, 'ZZL-A1', v_l),
@@ -96,6 +98,7 @@ begin
   update cat_models set brand = 'Palmiero' where model_id = 'ZZL-M1';
   assert (select brand from crm_lines where client_id = 'ZZL-1' and article = 'ZZL-A1') = 'Palmiero', 'the same label as stored';
   update crm_transactions set cat_model_id = 'ZZL-GONE' where client_id = 'ZZL-2';
+  update ops_ticket_lines set model_id = 'ZZL-GONE' where line_id = v_l2;      -- a sale through the till: its line's design
   assert (select brand from crm_lines where client_id = 'ZZL-2') = 'Unassigned', 'a design not on file: the stored label';
 
   -- ---------------------------------------------------------------- rights
@@ -124,6 +127,19 @@ rollback;
 -- ---------------------------------------------------------------- the rollback file, then the migration again
 -- The rollback restores crm_queue (as pg_get_viewdef gave it before) and the three functions byte for byte (as in
 -- db/schema.sql), and drops crm_lines. It commits, so it runs outside the block above; the migration is then applied again.
+-- Slice 5.2b step 2 (20261228_ops_w5_02b2_switch_readers.sql) changed functions and views this migration holds: run
+-- again on today's database, this migration would put their old texts back. So that slice's rollback file runs first
+-- (back to the state this migration's rollback expects), and its migration runs again at the end: the database is
+-- then again the one the repository builds (the tests after this one read it), which the last check below asserts.
+\set later_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261228_ops_w5_02b2_switch_readers.sql db/migrations/archive/20261228_ops_w5_02b2_switch_readers.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+select string_agg(x, ', ' order by x) as later_start from (
+  select p.proname || ' ' || md5(p.prosrc) x from pg_proc p where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('crm_recompute_purchases', 'crm_merge', 'crm_set_state', 'crm_cockpit', 'cat_model_buyers', 'crm_insights', 'crm_health',
+                       'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare', 'crm_category_word')
+  union all
+  select c.relname || ' ' || md5(pg_get_viewdef(c.oid)) from pg_class c where c.relnamespace = 'public'::regnamespace
+     and c.relname in ('crm_lines', 'crm_lines_copy', 'crm_lines_next', 'crm_sale_facts', 'crm_client_now', 'crm_client_totals_next', 'crm_queue')) f \gset
+\i db/rollback/ops_w5_02b2_switch_readers_rollback.sql
 select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) as fn_new from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('crm_insights', 'crm_health', 'crm_attention_ids') \gset
 select md5(pg_get_viewdef('public.crm_queue'::regclass)) as q_new \gset
@@ -149,5 +165,22 @@ do $$ begin
   assert split_part(current_setting('zz.q'), '|', 2) = split_part(current_setting('zz.q'), '|', 3), 'applied again, crm_queue is the same';
   assert current_setting('zz.counts') = '0 0 0', 'crm_lines left after the rollback, open objects after it and after applying again: ' || current_setting('zz.counts');
   assert current_setting('zz.fn_again') = current_setting('zz.fn_new'), 'applied again, the functions are the same';
+end $$;
+-- the later slice's migration again: the database as the repository builds it
+begin;
+:later_body
+;
+commit;
+select string_agg(x, ', ' order by x) as later_end from (
+  select p.proname || ' ' || md5(p.prosrc) x from pg_proc p where p.pronamespace = 'public'::regnamespace
+     and p.proname in ('crm_recompute_purchases', 'crm_merge', 'crm_set_state', 'crm_cockpit', 'cat_model_buyers', 'crm_insights', 'crm_health',
+                       'crm_attention_ids', 'crm_brand_canon', 'ops_sales_compare_detail', 'ops_sales_compare', 'crm_category_word')
+  union all
+  select c.relname || ' ' || md5(pg_get_viewdef(c.oid)) from pg_class c where c.relnamespace = 'public'::regnamespace
+     and c.relname in ('crm_lines', 'crm_lines_copy', 'crm_lines_next', 'crm_sale_facts', 'crm_client_now', 'crm_client_totals_next', 'crm_queue')) f \gset
+select set_config('zz.later', :'later_start' || '|' || :'later_end', false) as s9 \gset
+do $$ begin
+  assert split_part(current_setting('zz.later'), '|', 1) = split_part(current_setting('zz.later'), '|', 2),
+         'the later slice applied again: its functions and views are as they were: ' || current_setting('zz.later');
 end $$;
 select 'crm_t3 ok' as result;

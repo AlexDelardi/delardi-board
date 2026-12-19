@@ -51,7 +51,7 @@ AS $function$
     select q.client_id from q
     where p_key = 'initials_only' and q.review_status <> 'lead' and coalesce(q.display_name, '') !~ '[[:alpha:]]{3,}'
     union all
-    select distinct t.client_id from crm_lines t join q using (client_id)   -- wave 3.4: the brand as the CRM shows it
+    select distinct t.client_id from crm_sale_facts t join q using (client_id)   -- wave 3.4: the brand as the CRM shows it
     where p_key = 'brand_unassigned' and t.brand = 'Unassigned'
     union all
     select s.id from crm_telegram_chats ch, unnest(ch.suggested_ids) s(id)

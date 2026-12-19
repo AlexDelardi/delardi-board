@@ -66,6 +66,9 @@ begin
   insert into crm_transactions(client_id, sold_at, brand, item, qty, gross_uzs, discount_pct, net_uzs, advisor, ticket_line_id, cat_model_id)
   select 'DLD-9909', current_date, 'T9 Brand', 'T9 piece', 1, 20000000, 0.05, 19000000, 'T9 Source', l.line_id, 'T9-MODEL' from ops_ticket_lines l where l.ticket_id = t2;
   update crm_transactions set cat_model_id = 'T9-MODEL' where client_id = 'DLD-9909';      -- the link trigger clears it on insert
+  -- "Who bought it" reads the sale from the ticket (5.2b step 2): the ticket names the client, its line the design
+  update ops_tickets set client_id = 'DLD-9909', walk_in = false where ticket_id = t2;
+  update ops_ticket_lines set model_id = 'T9-MODEL' where ticket_id = t2;
   assert cat_model_buyers('T9-MODEL')::text like '%"ticket_no": "K-1002"%', 'Who bought it: ' || cat_model_buyers('T9-MODEL')::text;
 
   -- the list carries both numbers and finds a sale by either

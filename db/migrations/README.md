@@ -1,8 +1,9 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. Right now there is none: the last three
-("Incoming shipments", "Sales side by side" and "Sales: the new reading finished" below) went live on 18 Dec 2026
+and the ones gone live since the baseline was last refreshed. Right now one waits for its go-live:
+`20261228_ops_w5_02b2_switch_readers.sql` ("Sales: the screens read the tickets", the last section below). The three
+before it ("Incoming shipments", "Sales side by side" and "Sales: the new reading finished") went live on 18 Dec 2026
 and are in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
@@ -119,3 +120,49 @@ and 580, the rollback file and the migration run again). Undo:
 `db/rollback/ops_w5_02b1_finish_reading_rollback.sql` (back to 5.2a: the three views, the four functions, the
 seller off the lines of Colibri's tickets 500 and 580, the index and the column dropped; the numbers taken from
 the sequence stay used).
+
+## Sales: the screens read the tickets (slice 5.2b, step 2)
+
+`20261228_ops_w5_02b2_switch_readers.sql`, waiting for its go-live. The CRM's purchase lists, totals, filters,
+follow-ups and "who bought this" are read from the till's tickets, and, for the lines that have no ticket (the
+history), from the CRM's copy. The till still writes the copy (`crm_transactions`), so going back is one paste. No
+service and no page change is needed: crm-api reads `crm_lines` with the same 22 columns. The CRM page has Russian
+words for the new category words.
+
+- `crm_lines_copy` (view): the copy's reading under its own name, the text `crm_lines` had. The comparison
+  (`ops_sales_compare`, `ops_sales_compare_detail`, `db/checks/sales_compare.sql`) reads it.
+- `crm_category_word(type, crm, broad)`: the category in the CRM's words. The Catalogue's type of the design wins
+  (ring → 'Ring', necklace → 'Necklace / pendant', strap → 'Strap', bracelet_element → 'Bracelet element' ...);
+  else the copy's own word (the till's broad 'jewellery' → 'Jewellery – other'); else the design's broad category;
+  'Unassigned' stays.
+- `crm_client_now` (view): each client record and the record its purchases belong to now (one or two merges on).
+  Three parts, so that a filter on one client reaches an index in each (with the new index on
+  `crm_clients.merged_into`).
+- `crm_sale_facts` (view): one row per purchase line, the sale's facts only, no Catalogue name or picture: the lines
+  of posted, non-training tickets with a client, and the copy's lines with no ticket line (the history keeps the
+  design and colour the copy stored). A ticket line takes the copy's colour only when the copy's design is the
+  line's. Lists, totals and filters read this.
+- `crm_lines_next` = the facts with the colour, names and picture worked out from the Catalogue (same 28 columns);
+  `crm_lines` = its first 22 columns; `crm_client_totals_next` counts the facts.
+- Readers moved to the facts: `crm_queue` (brands_bought), `crm_cockpit` (follow-ups), `crm_set_state` (no delete
+  with purchases), `crm_insights`, `crm_health`, `crm_attention_ids`; `crm_recompute_purchases` stores what
+  `crm_client_totals_next` counts; `crm_merge` counts both records after the merge; `cat_model_buyers` reads
+  `crm_lines_next`; `crm_brand_canon` also looks a brand up in the ticket lines.
+- Five indexes (the Catalogue's article match, the brand helper, the merged records) and every client's six stored
+  figures counted again. The migration stops, changing nothing, while `crm_lines` and `crm_lines_copy` do not hold
+  the same number of lines (a counted ticket line with a client and no line in the copy, or the other way round):
+  run `db/checks/sales_compare.sql` first.
+
+What staff see: a sale shows as the ticket holds it (the price before discount, the line's seller, the ticket's
+design); the category in the Catalogue's words; a merged record's sales under the record it was merged into, and
+the merged record with empty figures; "who bought this" by the ticket's design, the history by the design the copy
+stored. Speed, on synthetic volume (`db/tests/ops_t4_switch_speed.sql`, 2,000 clients, 8,000 tickets, 1,000 lines
+of history): one client's list under 10 ms, the brand count of every client about 0.2 s, every client's figures
+about 20 ms.
+
+Tests: `db/tests/ops_t3_switch_readers.sql` (the readers, the merge, the guard, the words, the rights, the rollback
+file and the migration twice), `db/tests/ops_t4_switch_speed.sql`; `ops_t1` compares `crm_lines_copy` with the new
+reading; `ops_t2`, `crm_t2` and `crm_t3` run this step's rollback before the older ones (and `crm_t2`, `crm_t3`
+this migration again after them). Undo: `db/rollback/ops_w5_02b2_switch_readers_rollback.sql` (back to step 1:
+`crm_lines` reads the copy again, the views and eleven functions as they were, the new views, function and indexes
+dropped, the figures counted from the copy again).
