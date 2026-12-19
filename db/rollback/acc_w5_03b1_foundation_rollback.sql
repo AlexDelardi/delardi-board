@@ -4,11 +4,14 @@
 -- if 5.3a is to go too, db/rollback/acc_w5_03a_people_links_rollback.sql. The 5.3a rollback alone no longer works once
 -- 5.3b is live (the views below stand on board_users.sells, and the later steps' functions read the links).
 --   * DROPPED: the views acc_seller_names and acc_sellers, the functions acc_seller_pick and acc_seller_label, the
---     columns ops_ticket_lines.seller_id and pos_draft_lines.seller_id (with their references).
+--     columns ops_ticket_lines.seller_id and pos_draft_lines.seller_id (with their references and indexes).
 --   * acc_person_of, acc_fill_person_links, acc_person_json, acc_save_person and pos_ticket_detail go back to their 5.3a texts
 --     (copied below from db/functions/ at commit 382b54c), with their rights; the seven link triggers back to 5.3a's
 --     (on the name columns only; perf_seller_months' only for the split's rows, share_pct is not null).
---   * The months saved the old way (perf_seller_months, share_pct null) lose their links again, as 5.3a left them.
+--   * The months saved the old way (perf_seller_months, share_pct null) lose their links again: their person_id is
+--     set to null, as 5.3a left them. That is fine: 5.3a never filled the link on those rows (its trigger skips them),
+--     its Performance readers read an empty link by the seller name (perf_month, perf_my), and the name itself is not
+--     touched, so Performance shows these months as it did before 5.3b.
 --   * Kept: "Sells" as set in Access since (the column is 5.3a's; the history keeps its 'sells' lines, which the
 --     page then shows as a field it does not know), the names the triggers wrote beside a link a writer set (each
 --     is the linked person's name), and any link filled through acc_person_of's new step (a selling person's sales
@@ -29,6 +32,8 @@ drop function if exists public.acc_seller_pick(text, text);
 drop function if exists public.acc_seller_label(uuid);
 
 -- 2. The line links
+drop index if exists public.ops_ticket_lines_seller_id_idx;
+drop index if exists public.pos_draft_lines_seller_id_idx;
 alter table public.ops_ticket_lines drop column if exists seller_id;
 alter table public.pos_draft_lines  drop column if exists seller_id;
 

@@ -4,7 +4,8 @@
 -- label, by source name, by old spelling, the store, a former seller, Sells off, empty), the triggers both ways on
 -- each kind of table (a link the writer sets brings the person's name; a name alone fills the link; the store or no
 -- one leaves the name), the perf_seller_months trigger on a month saved the old way, and Access (Sells read, saved,
--- logged; a seller's label that is the store's or another seller's refused). Part 2 empties the links the backfill
+-- logged; a seller's label that is the store's refused; a sales rep name that is someone else's name, label or
+-- seller list spelling refused, selling or not; a seller's own name allowed). Part 2 empties the links the backfill
 -- fills, runs the migration twice and checks the backfill (lines and old months linked, no name changed), then runs
 -- the rollback (twice) and checks that 5.3a's state is back.
 -- Invented fixtures only: people and sellers 'ZZP ...', clients ZZP-*, tickets ZZP-T*, months in 2036. Nothing commits.
@@ -187,22 +188,45 @@ begin
   -- a seller's label: not another seller's (switched on or off), not the store's
   update board_users set crm_rep_label = 'ZZP One L.' where id = ns;
   v_s := pg_temp.zz_save(jsonb_build_object('person_id', ns, 'sells', true));
-  assert v_s = 'Another seller already has that sales rep name.', 'Access: a label another seller has: refused';
+  assert v_s = 'Someone else already has that sales rep name.', 'Access: a label another seller has: refused';
   assert not (select sells from board_users where id = ns), 'Access: ... and nothing saved';
   v_s := pg_temp.zz_save(jsonb_build_object('person_id', ns, 'sells', true, 'rep', ' zzp former l. '));
-  assert v_s = 'Another seller already has that sales rep name.', 'Access: a former seller''s label: refused';
+  assert v_s = 'Someone else already has that sales rep name.', 'Access: a former seller''s label: refused';
   v_s := pg_temp.zz_save(jsonb_build_object('person_id', ns, 'sells', true, 'rep', 'ZZP Sel Two'));
-  assert v_s = 'Another seller already has that sales rep name.', 'Access: a seller''s name (no label): refused';
+  assert v_s = 'Someone else already has that sales rep name.', 'Access: a seller''s name (no label): refused';
   v_s := pg_temp.zz_save(jsonb_build_object('person_id', ns, 'sells', true, 'rep', 'shared (STORE)'));
   assert v_s = 'That sales rep name is the store''s. A seller needs a name of their own.', 'Access: the store''s label: refused';
   v_s := pg_temp.zz_save(jsonb_build_object('person_id', ns, 'sells', true, 'rep', 'Unassigned'));
   assert v_s = 'That sales rep name is the store''s. A seller needs a name of their own.', 'Access: Unassigned: refused';
   v_s := pg_temp.zz_save(jsonb_build_object('person_id', two, 'rep', 'ZZP One L.'));
-  assert v_s = 'Another seller already has that sales rep name.', 'Access: a seller given another seller''s label: refused';
+  assert v_s = 'Someone else already has that sales rep name.', 'Access: a seller given another seller''s label: refused';
   v_s := pg_temp.zz_save(jsonb_build_object('person_id', ns, 'sells', false, 'rep', 'Shared (store)'));
   assert v_s = 'saved', 'Access: not selling, any label is the person''s own business';
   v_s := pg_temp.zz_save(jsonb_build_object('person_id', ns, 'sells', true, 'rep', 'ZZP NoSell L.'));
   assert v_s = 'saved' and (select sells from board_users where id = ns), 'Access: a label of their own: saved';
+  -- (ns has its own label again, so One's seller list row is One's)
+  assert (select person_id from crm_sales_reps where source_name = 'ZZP One Colibri') = one, 'fixture: One''s row linked again';
+  -- a seller's label is not another seller's Colibri spelling or old spelling (acc_seller_pick would read the other seller)
+  v_s := pg_temp.zz_save(jsonb_build_object('person_id', two, 'rep', ' zzp one COLIBRI'));
+  assert v_s = 'Someone else already has that sales rep name.', 'Access: another seller''s source name: refused';
+  v_s := pg_temp.zz_save(jsonb_build_object('person_id', two, 'rep', 'ZZP One Old'));
+  assert v_s = 'Someone else already has that sales rep name.', 'Access: another seller''s old spelling: refused';
+  -- nor another person's own name, when that person has a different label (their name would read the new one)
+  v_s := pg_temp.zz_save(jsonb_build_object('person_id', two, 'rep', 'zzp sel one'));
+  assert v_s = 'Someone else already has that sales rep name.', 'Access: another person''s name (they have a label): refused';
+  assert (select crm_rep_label from board_users where id = two) is null and acc_person_of('ZZP Sel One', 'seller') = one, '... and nothing saved';
+  -- not selling: a seller's label is still someone else's (it would unlink the seller's row of the seller list)
+  v_s := pg_temp.zz_save(jsonb_build_object('person_id', ad, 'rep', 'ZZP One L.'));
+  assert v_s = 'Someone else already has that sales rep name.', 'Access: a non-seller given a seller''s label: refused';
+  assert (select crm_rep_label from board_users where id = ad) is null
+     and (select person_id from crm_sales_reps where source_name = 'ZZP One Colibri') = one, '... and the seller''s row stays linked';
+  -- the person's own name as their label: theirs, saved
+  v_s := pg_temp.zz_save(jsonb_build_object('person_id', two, 'rep', 'ZZP Sel Two'));
+  assert v_s = 'saved' and (select crm_rep_label from board_users where id = two) = 'ZZP Sel Two'
+     and acc_person_of('ZZP Sel Two', 'seller') = two, 'Access: a seller''s own name as the label: saved';
+  -- a person saved unchanged is never refused
+  v_s := pg_temp.zz_save(jsonb_build_object('person_id', one, 'sells', true, 'rep', 'ZZP One L.', 'role', 'Sales executive'));
+  assert v_s = 'saved', 'Access: a seller saved unchanged: saved';
   -- a new person who sells
   v_j := acc_save_person('ZZP Admin', jsonb_build_object('name', 'ZZP Newcomer', 'sells', true, 'rep', 'ZZP New L.'), 'zzp3-hash-new', 'zzp-enc');
   assert (v_j->>'sells')::boolean and v_j->>'rep' = 'ZZP New L.' and (select string_agg(action || ':' || coalesce(field, '-'), ',' order by log_id) from acc_log where person_id = (v_j->>'person_id')::uuid)
@@ -216,7 +240,7 @@ begin
     perform acc_save_person('ZZP Admin', jsonb_build_object('name', 'ZZP Newcomer 2', 'sells', true, 'rep', 'ZZP New L.'), 'zzp3-hash-new2', 'zzp-enc');
     raise exception 'zz: no refusal';
   exception when raise_exception then
-    assert sqlerrm = 'Another seller already has that sales rep name.', sqlerrm;
+    assert sqlerrm = 'Someone else already has that sales rep name.', sqlerrm;
   end;
   assert pg_temp.zz_id('ZZP Newcomer 2') is null, 'Access: a new person with a taken label: not added';
 

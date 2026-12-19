@@ -118,14 +118,15 @@ function handle(body) {
     if (action === "save_person") {
       const o = body.person || {};
       let p, passcode;
-      // a seller's label (the sales rep name, else the name) is not the store's and no other seller's (acc_save_person),
-      // checked when Sells or the sales rep name changes, before anything is written
+      // a seller's label (the sales rep name, else the name) is not the store's, and a sales rep name is no one
+      // else's name or sales rep name (acc_save_person), checked when Sells is switched on or the sales rep name
+      // changes, before anything is written
       const was = o.person_id ? find(o.person_id) : { name: String(o.name || "").trim(), rep: null, sells: false };
       const rep2 = "rep" in o ? String(o.rep || "").trim() || null : was.rep, sells2 = "sells" in o ? o.sells === true : was.sells;
-      if (sells2 && (sells2 !== was.sells || rep2 !== was.rep)) {
-        const lab = String(rep2 || was.name).trim().toLowerCase();
-        if (lab === "shared (store)" || lab === "unassigned") fail(409, "That sales rep name is the store's. A seller needs a name of their own.");
-        if (people.some((x) => x.person_id !== was.person_id && x.sells && String(x.rep || x.name).trim().toLowerCase() === lab)) fail(409, "Another seller already has that sales rep name.");
+      if ((sells2 && sells2 !== was.sells) || rep2 !== was.rep) {
+        const lab = rep2 || sells2 ? String(rep2 || was.name).trim().toLowerCase() : null;
+        if (sells2 && (lab === "shared (store)" || lab === "unassigned")) fail(409, "That sales rep name is the store's. A seller needs a name of their own.");
+        if (lab && people.some((x) => x.person_id !== was.person_id && [x.name, x.rep].some((n) => String(n || "").trim().toLowerCase() === lab))) fail(409, "Someone else already has that sales rep name.");
       }
       if (!o.person_id) {
         const name = String(o.name || "").trim();

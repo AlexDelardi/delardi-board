@@ -29,11 +29,17 @@ lock table public.crm_clients, public.ops_tickets, public.ops_ticket_lines, publ
 --    statement that writes only the name gets the link filled from it, as before. The seven link triggers fire on the
 --    link columns too, and the one on perf_seller_months no longer skips the months saved the old way (no share).
 -- 6. ops_ticket_lines.seller_id and pos_draft_lines.seller_id: the line's own seller (empty: the ticket's or the
---    suspended sale's seller), filled from the line's name (extra.seller, seller). No trigger: the till writes them
---    (5.3b2). pos_ticket_detail leaves the line's link out, as it leaves the ticket's.
+--    suspended sale's seller), filled from the line's name (extra.seller, seller), each with an index on the rows
+--    that have one. No trigger: the till writes them (5.3b2). pos_ticket_detail leaves the line's link out, as it
+--    leaves the ticket's.
 -- 7. The months saved the old way (perf_seller_months, share_pct null) are linked from their seller name.
 -- 8. Access: acc_person_json says sells, acc_save_person saves it (written to Access's history as field 'sells') and
---    refuses a seller's sales rep name that is the store's or another seller's.
+--    refuses a seller's sales rep name that is the store's, and anyone's sales rep name that is someone else's (a
+--    person's name or sales rep name, or a seller list spelling of another person).
+--
+-- WHEN TO RUN: board_users is locked with the rest (access exclusive), so sign-ins and every page that reads the
+-- people wait until the backfill is done: run it in a quiet minute. And T3 (Performance's readers, 03b3) goes live in
+-- the same sitting: from 7 on, the months saved the old way carry a person link, which only the new readers expect.
 -- Safe to run twice. Undo: db/rollback/acc_w5_03b1_foundation_rollback.sql.
 
 -- ---------------------------------------------------------------------------------------------------------------
@@ -77,6 +83,8 @@ select set_config('crm.system_recompute', 'off', true);
 -- 6. A line's own seller, linked
 alter table public.ops_ticket_lines add column if not exists seller_id uuid references public.board_users(id) on delete set null;
 alter table public.pos_draft_lines  add column if not exists seller_id uuid references public.board_users(id) on delete set null;
+create index if not exists ops_ticket_lines_seller_id_idx on public.ops_ticket_lines(seller_id) where seller_id is not null;
+create index if not exists pos_draft_lines_seller_id_idx on public.pos_draft_lines(seller_id) where seller_id is not null;
 update public.ops_ticket_lines l set seller_id = public.acc_person_of(l.extra->>'seller', 'seller')
  where l.seller_id is distinct from public.acc_person_of(l.extra->>'seller', 'seller');
 update public.pos_draft_lines l set seller_id = public.acc_person_of(l.seller, 'seller')

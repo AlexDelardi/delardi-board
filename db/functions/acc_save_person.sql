@@ -9,7 +9,7 @@ CREATE OR REPLACE FUNCTION public.acc_save_person(p_actor text, p_person jsonb, 
 AS $function$
 declare
   me jsonb := acc_me(p_actor); u board_users%rowtype; v_id uuid; v_name text; v_txt text; v_on boolean; src board_users%rowtype; k text; v_new boolean := false;
-  v_rep text; v_sells boolean; v_label text;
+  v_rep text; v_sells boolean; v_label text; v_check boolean;
 begin
   if p_person is null or jsonb_typeof(p_person) <> 'object' then raise exception 'person must be an object.'; end if;
   if not (p_person ? 'person_id') or p_person->>'person_id' is null then
@@ -48,18 +48,33 @@ begin
     raise exception 'A name cannot be changed: it is on this person''s tickets, tasks and notes. Switch the person off and add a new one.';
   end if;
   -- Sells (wave 5 slice 5.3b): a seller is told apart by the name the sales lists show (the sales rep name, else the
-  -- person's name). While the person sells, that name is not the store's and no other seller has it, switched on or
-  -- off. Checked when Sells or the sales rep name changes, before anything is written.
+  -- person's name). Checked when Sells is switched on or the sales rep name changes, before anything is written (an
+  -- unchanged person is never refused):
+  --   * while the person sells, that name is not the store's (its source name, label or an old spelling of it);
+  --   * a sales rep name (of anyone, selling or not) is no one else's: not another person's name or sales rep name,
+  --     switched on or off, selling or not, and not a seller list source name, label or old spelling that is
+  --     another person's. (A seller list row that is no one's yet is linked to this person by the seller list
+  --     trigger.) The same person's own name and own seller list row are fine.
   v_rep := case when p_person ? 'rep' then nullif(btrim(coalesce(p_person->>'rep', '')), '') else u.crm_rep_label end;
   v_sells := case when p_person ? 'sells' then coalesce(p_person->'sells' = 'true'::jsonb, false) else u.sells end;
-  if v_sells and (v_sells is distinct from u.sells or v_rep is distinct from u.crm_rep_label) then
-    v_label := lower(btrim(coalesce(nullif(btrim(v_rep), ''), u.name)));
-    if v_label in ('shared (store)', 'unassigned') then
+  v_check := (v_sells and v_sells is distinct from u.sells) or (v_rep is distinct from nullif(btrim(u.crm_rep_label), ''));
+  if v_check then
+    v_label := lower(btrim(coalesce(nullif(btrim(v_rep), ''), case when v_sells then u.name end)));
+    if v_sells and (v_label in ('shared (store)', 'unassigned')
+                    or exists (select 1 from crm_sales_reps r where lower(btrim(r.source_name)) = 'unassigned'
+                                 and v_label in (lower(btrim(r.source_name)), lower(btrim(r.label))))
+                    or exists (select 1 from crm_rep_aliases a where lower(btrim(a.source_name)) = 'unassigned'
+                                 and lower(btrim(a.alias)) = v_label)) then
       raise exception 'That sales rep name is the store''s. A seller needs a name of their own.';
     end if;
-    if exists (select 1 from board_users o where o.id <> u.id and o.sells
-                and lower(btrim(coalesce(nullif(btrim(o.crm_rep_label), ''), o.name))) = v_label) then
-      raise exception 'Another seller already has that sales rep name.';
+    if v_label is not null
+       and (exists (select 1 from board_users o where o.id <> u.id
+                      and (lower(btrim(o.name)) = v_label or lower(btrim(o.crm_rep_label)) = v_label))
+            or exists (select 1 from crm_sales_reps r where r.person_id <> u.id
+                         and v_label in (lower(btrim(r.source_name)), lower(btrim(r.label))))
+            or exists (select 1 from crm_rep_aliases a left join crm_sales_reps r on r.source_name = a.source_name
+                        where coalesce(a.person_id, r.person_id) <> u.id and lower(btrim(a.alias)) = v_label)) then
+      raise exception 'Someone else already has that sales rep name.';
     end if;
   end if;
   if p_person ? 'role' then
@@ -81,6 +96,13 @@ begin
   if p_person ? 'sells' and v_sells is distinct from u.sells then
     update board_users set sells = v_sells where id = u.id;
     insert into acc_log(actor, person_id, person, action, field, old_value, new_value) values (p_actor, u.id, u.name, 'profile', 'sells', u.sells::text, v_sells::text);
+  end if;
+  -- after the write: a seller is read back as themselves, by their sales rep name and by their name (else the
+  -- refusal, and nothing of the save is kept)
+  if v_check and v_sells
+     and (acc_person_of(coalesce(nullif(btrim(v_rep), ''), u.name), 'seller') is distinct from u.id
+          or acc_person_of(u.name, 'seller') is distinct from u.id) then
+    raise exception 'Someone else already has that sales rep name.';
   end if;
   if p_person ? 'active' then
     v_on := coalesce((p_person->>'active')::boolean, false);

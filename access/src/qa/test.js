@@ -1605,7 +1605,7 @@ async function shot(page, name, full) {
       await page.fill("#p-rep", "zz rita r.");
       await page.click("#panel-save");
       await page.waitForSelector("#panel-err:not([hidden])");
-      check(lang + " sells: another seller's sales rep name is refused, in words", (await page.textContent("#panel-err")) === (ru ? "Такое имя продавца уже есть у другого продавца." : "Another seller already has that sales rep name.") && person("Zz Nina New").rep === null);
+      check(lang + " sells: another seller's sales rep name is refused, in words", (await page.textContent("#panel-err")) === (ru ? "Такое имя продавца уже есть у кого-то другого." : "Someone else already has that sales rep name.") && person("Zz Nina New").rep === null);
       await page.fill("#p-rep", "Shared (store)");
       await page.click("#panel-save");
       await page.waitForFunction((w) => document.querySelector("#panel-err").textContent === w, ru ? "Это имя магазина. Продавцу нужно своё имя." : "That sales rep name is the store's. A seller needs a name of their own.");

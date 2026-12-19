@@ -90,7 +90,7 @@ const RU = {
   "The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.": "Имя, под которым человек значится продавцом и ответственным за клиентов в CRM. Оставьте пустым, если он не продавец.",
   // Sells (wave 5 slice 5.3b): the one list of sellers
   "Sells": "Продаёт", "They are on the lists where a seller is chosen: the till, client owners, targets.": "Человек есть в списках, где выбирают продавца: касса, ответственные за клиентов, планы.",
-  "Another seller already has that sales rep name.": "Такое имя продавца уже есть у другого продавца.",
+  "Someone else already has that sales rep name.": "Такое имя продавца уже есть у кого-то другого.",
   "That sales rep name is the store's. A seller needs a name of their own.": "Это имя магазина. Продавцу нужно своё имя.",
   "Start with the rights of": "Взять права как у", "Nobody: no rights": "Ни у кого: без прав",
   "Add a person": "Добавить человека", "Add": "Добавить", "Adding…": "Добавляю…", "A passcode is generated for them.": "Код доступа будет создан автоматически.",
