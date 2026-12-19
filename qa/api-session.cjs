@@ -98,6 +98,15 @@ function world(js) {
     if (p === "crm_import_tokens" || p.startsWith("cat_import_runs") || p.startsWith("crm_clients") || p.startsWith("cat_reports")) return res(200, []);
     if (p.startsWith("crm_queue")) return res(200, [{ client_id: "DLD-0001" }]);
     if (p === "crm_sales_reps") return res(200, []);
+    // wave 5, slice 5.3b: the one list of sellers and every spelling of a seller (sales-api); w.sellers holds the rows
+    // of acc_sellers as { label, active }; a label=lt.<x> filter is honoured (byte order is enough for the invented labels)
+    if (p === "acc_sellers") {
+      let rows = (w.sellers || []).filter((r) => u.searchParams.get("active") !== "is.true" || r.active);
+      const lt = u.searchParams.get("label");
+      if (lt && lt.startsWith("lt.")) rows = rows.filter((r) => r.label < lt.slice(3));
+      return res(200, rows.map((r) => ({ label: r.label })).sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0)));
+    }
+    if (p === "acc_seller_names") return res(200, w.sellerNames || []);
     if (p.startsWith("pos_settings")) return res(200, [{ mode: "training", go_live_date: null, vat_pct: 12, cash_notice_uzs: 0, shop_address: "", main_ticket_no: "till" }]);
     return res(404, { message: "unexpected path " + p });
   };
@@ -300,6 +309,32 @@ function sessionChecks(s, js) {
           crm ? d.drafts[0].client_name === "Zz Name" && d.drafts[0].new_client.name === "Zz Form"
             : !("client_name" in d.drafts[0]) && !("new_client" in d.drafts[0]) && d.drafts[0].has_new_client === true && !/Zz Name|Zz Form/.test(JSON.stringify(d)), [st, d]);
       }
+
+      // Wave 5, slice 5.3b: the sellers from acc_sellers (switched on) with the store in its sorted place; the labels the
+      // database answers (seller_label) go out, a name with no label is "Unassigned"; the ticket filter passes the label on;
+      // who entered a sale shows by the label acc_seller_names gives that spelling.
+      w = world(js); w.sellers = [{ label: "Zz Ann", active: true }, { label: "Zz Tom", active: true }, { label: "Zz Off", active: false }];
+      [st, d] = await w.post({ token: TOKEN, action: "reference" });
+      check(n + "reference: the switched-on sellers and the store, sorted, no read of crm_sales_reps",
+        st === 200 && JSON.stringify(d.sellers) === JSON.stringify(["Shared (store)", "Zz Ann", "Zz Tom"]) && !w.reqs.some((q) => q.p === "crm_sales_reps"), [st, d]);
+      w = world(js); w.sellers = [{ label: "Sa", active: true }, { label: "Sz", active: true }];
+      [st, d] = await w.post({ token: TOKEN, action: "reference" });
+      check(n + "reference: the store between the labels the database sorts around it", st === 200 && JSON.stringify(d.sellers) === JSON.stringify(["Sa", "Shared (store)", "Sz"]), [st, d]);
+      w = world(js); w.answers["rpc/pos_ticket_find"] = { count: 3, rows: [
+        { ticket_id: PIECE, seller: "Zz Ann Full", seller_label: "Zz Ann" }, { ticket_id: PIECE, seller: "Unassigned", seller_label: "Shared (store)" },
+        { ticket_id: PIECE, seller: "Zz Gone", seller_label: null }] };
+      [st, d] = await w.post({ token: TOKEN, action: "tickets", filters: { seller: "Zz Ann" } });
+      const tf = w.reqs.find((q) => q.p === "rpc/pos_ticket_find");
+      check(n + "tickets: the seller filter passes the label on; rows show the database's label, no seller_label key",
+        st === 200 && tf && tf.body.p.seller === "Zz Ann" && d.rows.map((r) => r.seller).join("|") === "Zz Ann|Shared (store)|Unassigned"
+          && d.rows.every((r) => !("seller_label" in r)) && !w.reqs.some((q) => q.p === "crm_sales_reps"), [st, d, tf && tf.body]);
+      w = world(js); w.sellerNames = [{ spelling: "zz person", label: "Zz P" }];
+      w.answers["rpc/pos_ticket_detail"] = { ticket: { ticket_id: PIECE, seller: "Zz Ann Full", seller_label: "Zz Ann", entered_by: "Zz Person", receipt_text: "Zz" },
+        lines: [{ line_id: PIECE, seller: null, seller_label: null }, { line_id: PIECE, seller: "Zz Bee Full", seller_label: "Zz Bee" }], payments: [] };
+      [st, d] = await w.post({ token: TOKEN, action: "ticket", ticket_id: PIECE });
+      check(n + "ticket: the labels the database answers, the actor by acc_seller_names, no seller_label key",
+        st === 200 && d.ticket.seller === "Zz Ann" && d.ticket.entered_by === "Zz P" && d.lines[0].seller === null && d.lines[1].seller === "Zz Bee"
+          && !("seller_label" in d.ticket) && !("seller_label" in d.lines[1]), [st, d]);
 
       // Backlog 17: the ticket opens with the post right alone (the CRM's "Ticket" button); not with neither right.
       const doc = { ticket: { ticket_id: PIECE, client_id: "DLD-0001", note: "Zz sale of a regular", receipt_text: "Client: Zz Name" }, lines: [], payments: [], client_name: "Zz Name" };
