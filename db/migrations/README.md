@@ -274,16 +274,31 @@ owner filter leaves out empty "Sales rep N (left)" entries. In the minutes betwe
 an old service may show "Shared (store)" or a raw name for a new ticket: deploy straight after the merge.
 
 **Go-live**, in one sitting, each step on the owner's yes: the five pastes in order (`_03b1` to `_03b5`, each made by
-`db/dev/make_paste.sh` from the same commit; `_03b1` locks `board_users`, so run it in a quiet minute), then the drift
-check and its record, the merge, and the deploys: sales-api, crm-api (v16), crm-cockpit, access-api. perf-api and
-tasks-api did not change and are not deployed. Then `db/checks/people_links.sql` (every count 0).
+`db/dev/make_paste.sh` from the same commit; `_03b1` and `_03b5` both lock `board_users`, so run each of them in a quiet
+minute), then the drift check and its record, the merge, and the deploys: sales-api, crm-api (v16), crm-cockpit,
+access-api. perf-api and tasks-api did not change and are not deployed. Then `db/checks/people_links.sql` (every count
+0). A step does not take its locks in the till's order (a post picks its seller, reading the seller list and the
+people, before it locks the suspended sale), so a sale posted at that moment can meet the step: a deadlock or
+lock-timeout error aborts only that step: run the same step again. Each paste is one transaction and safe to run
+twice, so nothing of the aborted run is kept. The database works after each step on its own, with the services of
+before the deploys (`db/tests/acc_t5_step_by_step.sql`): no step includes a function file whose text needs a later
+step (so `pos_ticket_detail` changes in `_03b2`, not `_03b1`; until then a ticket's lines carry `seller_id`, which
+the sales-api of before 5.3b leaves out, `LINE_KEYS`).
 
 **Undo**, in reverse order: `db/rollback/acc_w5_03b5_tasks_list_rollback.sql`, `_03b4_crm_rollback.sql`,
 `_03b3_perf_rollback.sql`, `_03b2_till_rollback.sql`, `_03b1_foundation_rollback.sql` (and only then, if 5.3a is to go
 too, `acc_w5_03a_people_links_rollback.sql`). After the 03b4 undo deploy crm-api v15 and the crm-cockpit of before
-it; after the 03b2 undo, the sales-api of before it.
+it; after the 03b2 undo, the sales-api of before it. After the 03b1 undo, Access works but loses the Sells tick: the
+new access-api and page send `sells`, which 5.3a's `acc_save_person` ignores, and 5.3a's `acc_person_json` sends no
+`sells`, so the tick shows unticked and a click on it saves nothing. Either redeploy the access-api and the Access page
+of before 5.3b (`access/` at commit `382b54c`), or accept the unticked box until 5.3b goes live again.
+`db/checks/people_links.sql` names `crm_rep_names`, so it runs only while 03b5 is live (after the 03b5 undo, use its
+text from before 5.3b5 in git history).
+
+The view `crm_sales_reps` shows a linked row with its person's label and "active". An UPDATE of `label` or `active`
+through the view on a linked row is stored in `crm_rep_names` but not shown (the view keeps showing the person's).
 
 Tests: `db/tests/acc_t3_sells_foundation.sql`, `pos_t10_people.sql`, `perf_t7_people.sql`, `crm_t4_owner_links.sql`,
-`tsk_t4_owner_link.sql`, `acc_t4_seller_list_view.sql`; `acc_t2`, `acc_t3`, `crm_t2`, `crm_t3`, `ops_t2`, `ops_t3` and
+`tsk_t4_owner_link.sql`, `acc_t4_seller_list_view.sql`, `acc_t5_step_by_step.sql` (each step alone, with the services of before); `acc_t2`, `acc_t3`, `crm_t2`, `crm_t3`, `ops_t2`, `ops_t3` and
 `tsk_t2` undo the later steps first and apply them again. Read-only check at any time after the go-live:
 `db/checks/people_links.sql` (every count 0).

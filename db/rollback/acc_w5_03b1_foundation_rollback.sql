@@ -5,8 +5,9 @@
 -- 5.3b is live (the views below stand on board_users.sells, and the later steps' functions read the links).
 --   * DROPPED: the views acc_seller_names and acc_sellers, the functions acc_seller_pick and acc_seller_label, the
 --     columns ops_ticket_lines.seller_id and pos_draft_lines.seller_id (with their references and indexes).
---   * acc_person_of, acc_fill_person_links, acc_person_json, acc_save_person and pos_ticket_detail go back to their 5.3a texts
---     (copied below from db/functions/ at commit 382b54c), with their rights; the seven link triggers back to 5.3a's
+--   * acc_person_of, acc_fill_person_links, acc_person_json and acc_save_person go back to their 5.3a texts (copied
+--     below from db/functions/ at commit 382b54c), with their rights, and so does pos_ticket_detail (which this step no
+--     longer changes and the 03b2 undo already put back: written again, the same text); the seven link triggers back to 5.3a's
 --     (on the name columns only; perf_seller_months' only for the split's rows, share_pct is not null).
 --   * The months saved the old way (perf_seller_months, share_pct null) lose their links again: their person_id is
 --     set to null, as 5.3a left them. That is fine: 5.3a never filled the link on those rows (its trigger skips them),
@@ -16,7 +17,9 @@
 --     page then shows as a field it does not know), the names the triggers wrote beside a link a writer set (each
 --     is the linked person's name), and any link filled through acc_person_of's new step (a selling person's sales
 --     rep name not on the old seller list; it names the right person, and db/checks/people_links.sql shows it).
---   * access-api and the Access page can stay: an older database ignores "sells" in what it is sent.
+--   * access-api and the Access page can stay: an older database ignores "sells" in what it is sent, but sends no
+--     "sells" back, so the page shows the Sells tick unticked and a click saves nothing. To avoid that, deploy the
+--     access-api and the Access page of before 5.3b (access/ at commit 382b54c) (db/migrations/README.md, 5.3b undo).
 -- Safe to run twice.
 begin;
 set local lock_timeout = '5s';

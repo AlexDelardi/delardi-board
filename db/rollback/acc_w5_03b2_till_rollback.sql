@@ -6,7 +6,8 @@
 -- seller_label, which the old functions do not send (it would then show every seller as 'Unassigned').
 --   * The nine till functions go back to their texts after 03b1 (copied below from db/functions/ at commit b1962db),
 --     with their rights: pos_rep_source, pos_post_sale, pos_suspend, pos_drafts_list, pos_drafts_view,
---     pos_receipt_text, pos_ticket_detail, pos_ticket_find, pos_ticket_list.
+--     pos_receipt_text, pos_ticket_detail, pos_ticket_find, pos_ticket_list. pos_ticket_detail goes back to its 5.3a
+--     text (db/functions/ at commit 382b54c), which 03b1 leaves in place.
 --   * DROPPED: pos_seller_label.
 --   * Kept: the links the new till wrote (ops_tickets.seller_id, pos_drafts.seller_id, the line links; the 03b1 undo
 --     drops the line columns) and the names it stored (the person's name, which for every switched-on seller is the
@@ -615,8 +616,7 @@ begin
   if not found then return null; end if;
   return jsonb_build_object(
     'ticket', to_jsonb(t) - 'seller_raw' - 'card_no' - 'source_file' - 'seller_id',
-    -- a line's seller link (ops_ticket_lines.seller_id, wave 5 slice 5.3b) stays out, as the ticket's does
-    'lines', coalesce((select jsonb_agg((to_jsonb(l) - 'extra' - 'ticket_id' - 'seller_id')
+    'lines', coalesce((select jsonb_agg((to_jsonb(l) - 'extra' - 'ticket_id')
                                         || jsonb_build_object('seller', l.extra->>'seller') order by l.line_no)
                          from ops_ticket_lines l where l.ticket_id = t.ticket_id), '[]'::jsonb),
     'payments', coalesce((select jsonb_agg(to_jsonb(y) - 'ticket_id' order by y.payment_id)

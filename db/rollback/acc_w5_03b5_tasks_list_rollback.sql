@@ -9,7 +9,8 @@
 --   * The five functions go back to their texts after 03b4 (copied below from db/functions/ at commit 6f0f276), with
 --     their rights: tsk_save, acc_tasks_of, acc_switch_off (by name again), acc_rep_person and
 --     acc_fill_seller_list_links (which again works a row's link out anew when a person's label or "active" changes).
---     acc_person_of, acc_seller_pick and acc_save_person read crm_sales_reps by name: the table again.
+--     acc_person_of and acc_save_person read the stored labels from crm_rep_names while it exists, else from the table
+--     crm_sales_reps: the table again, with the same rows. acc_seller_pick reads crm_sales_reps by name: the table again.
 --   * Kept: the task owner links the new functions wrote (the same the link trigger fills from the name), and the line
 --     links filled again. A sales rep name changed in Access since 03b5 left the list's stored label as it was: the
 --     old trigger then unlinks such a row at the person's next change in Access (db/checks/people_links.sql, as it
@@ -20,7 +21,18 @@ set local lock_timeout = '5s';
 -- the same tables, in the same order, as the migration takes them
 lock table public.pos_drafts, public.pos_draft_lines, public.ops_tickets, public.ops_ticket_lines, public.tsk_tasks, public.board_users
   in exclusive mode;
-lock table public.crm_sales_reps, public.crm_rep_aliases in access exclusive mode;
+-- the seller list: its stored rows (crm_rep_names, behind the view crm_sales_reps; a second run finds them as the
+-- table crm_sales_reps again; a LOCK on the view would lock what it reads, board_users included, in access exclusive
+-- mode), then the old spellings
+do $$
+begin
+  if to_regclass('public.crm_rep_names') is null then
+    lock table public.crm_sales_reps in access exclusive mode;
+  else
+    lock table public.crm_rep_names in access exclusive mode;
+  end if;
+end $$;
+lock table public.crm_rep_aliases in access exclusive mode;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- The view goes, and the table takes its name back (once: a second run finds the table under the old name)
@@ -359,8 +371,10 @@ begin
    where not t.tgisinternal and t.tgfoid = 'public.acc_fill_seller_list_links()'::regprocedure
      and t.tgrelid in ('public.crm_sales_reps'::regclass, 'public.crm_rep_aliases'::regclass, 'public.board_users'::regclass);
   if n <> 4 then raise exception 'the seller list triggers: % of 4', n; end if;
-  -- no function names crm_rep_names
-  select count(*) into n from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc like '%crm_rep_names%';
+  -- no function reads crm_rep_names, but where it first asks whether the table is there (acc_person_of and
+  -- acc_save_person read the stored labels from it while it exists, else from crm_sales_reps)
+  select count(*) into n from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc like '%crm_rep_names%'
+     and p.prosrc not like '%to_regclass(''public.crm_rep_names'') is null then%';
   if n > 0 then raise exception '% function(s) still read crm_rep_names', n; end if;
   -- the rights: the table and the functions service_role only; nothing open to the outside roles
   if not has_table_privilege('service_role', 'public.crm_sales_reps', 'select') or has_table_privilege('anon', 'public.crm_sales_reps', 'select')

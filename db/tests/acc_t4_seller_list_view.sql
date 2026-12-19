@@ -106,6 +106,25 @@ begin
   assert (select label = 'Zz Anna' and person_id = ann from crm_sales_reps where source_name = 'ZZP Ann Src'), 'the view shows the new label, the link stays';
   assert (select label = 'Zz Ann' and person_id = ann from crm_rep_names where source_name = 'ZZP Ann Src'), 'the stored label is as it was';
   assert (select person_id from crm_rep_aliases where alias = 'ZZP Ann Old') = ann, 'the old spelling keeps her';
+  -- her old label is still the stored label of her row: it still reads as her, and no one else may take it
+  assert acc_person_of('Zz Ann', 'seller') = ann and acc_person_of(' zz ann ', 'person') = ann and acc_person_of('Zz Anna', 'seller') = ann,
+         'renamed: the old label (stored on her row) and the new one read as her';
+  assert acc_seller_pick('Zz Ann', 'zz') = ann, 'renamed: picking by the old label is her';
+  begin
+    perform acc_save_person('ZZP Admin', jsonb_build_object('person_id', bob, 'rep', 'Zz Ann'));
+    assert false, 'not reached';
+  exception when raise_exception then
+    assert sqlerrm = 'Someone else already has that sales rep name.', 'renamed: her old label is refused for Bob: ' || sqlerrm;
+  end;
+  assert (select crm_rep_label from board_users where id = bob) = 'Zz Bob', '... and Bob keeps his';
+  -- the same for a person who does not sell (checked before the write: no read-back for a non-seller)
+  begin
+    perform acc_save_person('ZZP Admin', jsonb_build_object('person_id', pg_temp.zz_id('ZZP Admin'), 'rep', 'zz ann'));
+    assert false, 'not reached';
+  exception when raise_exception then
+    assert sqlerrm = 'Someone else already has that sales rep name.', 'renamed: her old label is refused for a non-seller: ' || sqlerrm;
+  end;
+  assert (select crm_rep_label from board_users where name = 'ZZP Admin') is null, '... and nothing saved';
   -- a row with her new label and no person is linked to her; a row already someone's is never moved
   insert into crm_sales_reps(source_name, label, active) values ('ZZP Anna Two', 'Zz Anna', false);
   assert (select person_id from crm_rep_names where source_name = 'ZZP Anna Two') = ann, 'a new row with her label: hers';

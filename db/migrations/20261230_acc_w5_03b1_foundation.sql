@@ -30,8 +30,10 @@ lock table public.crm_clients, public.ops_tickets, public.ops_ticket_lines, publ
 --    link columns too, and the one on perf_seller_months no longer skips the months saved the old way (no share).
 -- 6. ops_ticket_lines.seller_id and pos_draft_lines.seller_id: the line's own seller (empty: the ticket's or the
 --    suspended sale's seller), filled from the line's name (extra.seller, seller), each with an index on the rows
---    that have one. No trigger: the till writes them (5.3b2). pos_ticket_detail leaves the line's link out, as it
---    leaves the ticket's.
+--    that have one. No trigger: the till writes them (5.3b2). pos_ticket_detail is not changed here (03b2 gives it
+--    its new text, which calls pos_seller_label from 03b2): until then a ticket's detail carries the line's seller_id,
+--    and the sales-api of before 5.3b passes only the line keys it names (LINE_KEYS, without seller_id), so no screen
+--    gets it. A step includes no function file whose text needs a later step (db/tests/acc_t5_step_by_step.sql).
 -- 7. The months saved the old way (perf_seller_months, share_pct null) are linked from their seller name.
 -- 8. Access: acc_person_json says sells, acc_save_person saves it (written to Access's history as field 'sells') and
 --    refuses a seller's sales rep name that is the store's, and anyone's sales rep name that is someone else's (a
@@ -156,10 +158,9 @@ revoke all on public.acc_seller_names from public, anon, authenticated;
 grant all on public.acc_seller_names to service_role;
 
 -- ---------------------------------------------------------------------------------------------------------------
--- 8. Access: Sells read and saved; a ticket's detail leaves the line's link out
+-- 8. Access: Sells read and saved
 -- include: db/functions/acc_person_json.sql
 -- include: db/functions/acc_save_person.sql
--- include: db/functions/pos_ticket_detail.sql
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- End check (counts only; no name is printed)
@@ -209,7 +210,7 @@ begin
   end if;
   -- the new functions and views: service_role only
   foreach v in array array['public.acc_seller_pick(text, text)', 'public.acc_seller_label(uuid)', 'public.acc_fill_person_links()',
-                           'public.acc_person_json(uuid)', 'public.acc_save_person(text, jsonb, text, text)', 'public.pos_ticket_detail(uuid)'] loop
+                           'public.acc_person_json(uuid)', 'public.acc_save_person(text, jsonb, text, text)'] loop
     if not has_function_privilege('service_role', v, 'execute') or has_function_privilege('anon', v, 'execute')
        or has_function_privilege('authenticated', v, 'execute') or has_function_privilege('public', v, 'execute') then
       raise exception '%: the rights are not service_role only', v;

@@ -4,13 +4,27 @@
 -- _03b5_tasks_list), each with its undo in db/rollback/; they are undone in reverse order (this one first, 03b1 last).
 -- This step's undo is db/rollback/acc_w5_03b5_tasks_list_rollback.sql, run before the undo of 03b4.
 set local lock_timeout = '5s';
--- The tables the step changes or fills are locked up front, in the order the till takes them (the suspended sale and
--- its lines, the ticket and its lines: the line links are filled again at the end), then the tasks, the people and the
--- seller list (renamed: access exclusive). A writer that reads the seller list (acc_person_of, through the till, the
--- CRM or Performance) waits a moment and then reads the renamed table.
+-- The tables the step changes or fills are locked up front: the suspended sale and its lines, the ticket and its lines
+-- (the line links are filled again at the end), the tasks, the people, then the seller list (renamed: access
+-- exclusive). This is NOT the till's order: pos_post_sale and pos_suspend first pick the seller (acc_seller_pick reads
+-- crm_sales_reps, crm_rep_aliases and board_users) and only then lock the suspended sale and write the ticket. A post
+-- that has picked its seller when this step starts can therefore deadlock with it: PostgreSQL then stops one of the two
+-- (or the step's lock_timeout of 5s stops it). A stopped post is refused and sold again; a stopped step changes nothing
+-- and is run again (db/migrations/README.md, 5.3b go-live). A writer that only reads the seller list (acc_person_of,
+-- through the till, the CRM or Performance) waits a moment and then reads the renamed table.
 lock table public.pos_drafts, public.pos_draft_lines, public.ops_tickets, public.ops_ticket_lines, public.tsk_tasks, public.board_users
   in exclusive mode;
-lock table public.crm_sales_reps, public.crm_rep_aliases in access exclusive mode;
+-- the seller list: its stored rows (a second run finds them as crm_rep_names, behind the view crm_sales_reps; a LOCK
+-- on the view would lock what it reads, board_users included, in access exclusive mode), then the old spellings
+do $$
+begin
+  if to_regclass('public.crm_rep_names') is null then
+    lock table public.crm_sales_reps in access exclusive mode;
+  else
+    lock table public.crm_rep_names in access exclusive mode;
+  end if;
+end $$;
+lock table public.crm_rep_aliases in access exclusive mode;
 
 -- What changes for people: nothing that shows. Tasks counts and hands over a person's tasks by the link; the old
 -- seller list shows the label and "active" of the linked person (in production the same values today: pre-checks P2,
@@ -34,9 +48,12 @@ lock table public.crm_sales_reps, public.crm_rep_aliases in access exclusive mod
 --    person added, switched on or given another sales rep name in Access only links the rows that have no person yet,
 --    and never clears or moves a link (the link is the truth: a sales rep name changed in Access renames the seller in
 --    the view). A row of the list keeps its person when its label is changed.
---    acc_person_of, acc_seller_pick and acc_save_person are not changed (03b1 includes them, so their text must work
---    before this step too): they read crm_sales_reps by name, from now on the view, so a seller's label is read as
---    the person's label (the same as the stored one for every linked row today: a row is linked by its label).
+--    acc_person_of, acc_seller_pick and acc_save_person are not changed (03b1 includes them, so their text works
+--    before and after this step): they read a seller's source name, link and old spellings through crm_sales_reps (the
+--    same in the view as in the table), and a label as stored on the row: from crm_rep_names once it exists (this
+--    step), else from the table crm_sales_reps. So a label a person was known by keeps reading as that person after
+--    their sales rep name changes in Access, and no one else may take it; the new name reads as them too (a seller's
+--    sales rep name, acc_person_of's step 3b). acc_seller_pick reads only the store's row, which keeps its own label.
 -- 4. Nothing else reads the old list: the Colibri loaders (ops_load_tickets, crm_import_*, crm_rep_source) read the
 --    view by its old name; no service reads it (qa/test_seller_list_readers.py keeps it so).
 -- 5. The line links filled again (5.3b2's backfill: a line with its own seller and no link, if a post started under the

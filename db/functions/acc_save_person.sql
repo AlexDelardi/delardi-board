@@ -9,7 +9,7 @@ CREATE OR REPLACE FUNCTION public.acc_save_person(p_actor text, p_person jsonb, 
 AS $function$
 declare
   me jsonb := acc_me(p_actor); u board_users%rowtype; v_id uuid; v_name text; v_txt text; v_on boolean; src board_users%rowtype; k text; v_new boolean := false;
-  v_rep text; v_sells boolean; v_label text; v_check boolean;
+  v_rep text; v_sells boolean; v_label text; v_check boolean; v_taken boolean;
 begin
   if p_person is null or jsonb_typeof(p_person) <> 'object' then raise exception 'person must be an object.'; end if;
   if not (p_person ? 'person_id') or p_person->>'person_id' is null then
@@ -54,7 +54,9 @@ begin
   --   * a sales rep name (of anyone, selling or not) is no one else's: not another person's name or sales rep name,
   --     switched on or off, selling or not, and not a seller list source name, label or old spelling that is
   --     another person's. (A seller list row that is no one's yet is linked to this person by the seller list
-  --     trigger.) The same person's own name and own seller list row are fine.
+  --     trigger.) The same person's own name and own seller list row are fine. A seller list label is read as stored
+  --     on the row (since 5.3b5 crm_rep_names, behind the view crm_sales_reps that shows the person's current label),
+  --     so a label a person was known by before a rename stays theirs.
   v_rep := case when p_person ? 'rep' then nullif(btrim(coalesce(p_person->>'rep', '')), '') else u.crm_rep_label end;
   v_sells := case when p_person ? 'sells' then coalesce(p_person->'sells' = 'true'::jsonb, false) else u.sells end;
   v_check := (v_sells and v_sells is distinct from u.sells) or (v_rep is distinct from nullif(btrim(u.crm_rep_label), ''));
@@ -67,11 +69,17 @@ begin
                                  and lower(btrim(a.alias)) = v_label)) then
       raise exception 'That sales rep name is the store''s. A seller needs a name of their own.';
     end if;
+    if to_regclass('public.crm_rep_names') is null then
+      v_taken := exists (select 1 from crm_sales_reps r where r.person_id <> u.id
+                           and v_label in (lower(btrim(r.source_name)), lower(btrim(r.label))));
+    else
+      v_taken := exists (select 1 from crm_rep_names r where r.person_id <> u.id
+                           and v_label in (lower(btrim(r.source_name)), lower(btrim(r.label))));
+    end if;
     if v_label is not null
-       and (exists (select 1 from board_users o where o.id <> u.id
-                      and (lower(btrim(o.name)) = v_label or lower(btrim(o.crm_rep_label)) = v_label))
-            or exists (select 1 from crm_sales_reps r where r.person_id <> u.id
-                         and v_label in (lower(btrim(r.source_name)), lower(btrim(r.label))))
+       and (v_taken
+            or exists (select 1 from board_users o where o.id <> u.id
+                         and (lower(btrim(o.name)) = v_label or lower(btrim(o.crm_rep_label)) = v_label))
             or exists (select 1 from crm_rep_aliases a left join crm_sales_reps r on r.source_name = a.source_name
                         where coalesce(a.person_id, r.person_id) <> u.id and lower(btrim(a.alias)) = v_label)) then
       raise exception 'Someone else already has that sales rep name.';
