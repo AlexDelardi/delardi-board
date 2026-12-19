@@ -43,9 +43,9 @@ begin
     -- view; it is put back on the table first, so the view can go)
     create or replace view public.acc_seller_names with (security_invoker = true) as
     with s(spelling) as (
-      select lower(btrim(u.name)) from public.board_users u where u.sells
+      select lower(btrim(u.name)) from public.board_users u
       union
-      select lower(btrim(u.crm_rep_label)) from public.board_users u where u.sells
+      select lower(btrim(u.crm_rep_label)) from public.board_users u
       union
       select lower(btrim(r.source_name)) from public.crm_rep_names r where r.person_id is not null
       union
@@ -53,8 +53,16 @@ begin
       union
       select lower(btrim(a.alias)) from public.crm_rep_aliases a where a.person_id is not null
     ), k as (
-      select s.spelling, public.acc_person_of(s.spelling, 'seller') as person_id
-        from s where coalesce(s.spelling, '') <> ''
+      select s.spelling,
+             coalesce(public.acc_person_of(s.spelling, 'seller'),
+                      (select case when count(*) = 1 then (array_agg(u.id))[1] end
+                         from public.board_users u
+                        where lower(btrim(u.crm_rep_label)) = s.spelling
+                          and not exists (select 1 from public.crm_rep_names r
+                                           where s.spelling in (lower(btrim(r.source_name)), lower(btrim(r.label))))
+                          and not exists (select 1 from public.crm_rep_aliases a where lower(btrim(a.alias)) = s.spelling))
+             ) as person_id
+        from s where coalesce(s.spelling, '') not in ('', 'unassigned', 'shared (store)')
     )
     select k.spelling,
            k.person_id,

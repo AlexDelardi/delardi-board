@@ -32,7 +32,8 @@
 // "by") are shown through acc_seller_names; a contact made by the person signed in is stored
 // under the person's name; an owner is assigned by label (the database picks the person).
 // The old seller list (and its old spellings) is no longer read. owner_id and advisor_id are
-// withheld too.
+// withheld too. The login's own rep (my_rep) is the person's label in acc_sellers (by person,
+// while they sell and are switched on), so a seller with no sales rep name goes by their name.
 // Same answer shapes.
 //
 // v15 — the client card leaves out the person links beside the owner names (client_owner_id,
@@ -463,7 +464,15 @@ interface Session {
   canEdit: boolean;
   canImport: boolean;
   canExport: boolean;
-  repLabel: string | null;   // the sales rep this login is, if any ("My clients")
+  personId: string;          // the person (board_users.id)
+}
+
+// The sales rep this login is, if any ("My clients"): the person's own label in acc_sellers (the sales rep name, else
+// the name), only while the person sells and is switched on. Not board_users.crm_rep_label alone: a seller with no
+// sales rep name goes by their name.
+async function ownLabel(sess: Session): Promise<string | null> {
+  const rows = await select(`acc_sellers?person_id=eq.${encodeURIComponent(sess.personId)}&active=is.true&select=label`);
+  return str(rows?.[0]?.label, 40);
 }
 
 async function requireSession(token: unknown): Promise<Session> {
@@ -471,7 +480,7 @@ async function requireSession(token: unknown): Promise<Session> {
   // Rights as they stand now, not as they stood at sign-in. The session carries no rights.
   const name = s.name;
   const users = await select(
-    `board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=can_view_crm,can_edit_crm,can_import_crm,can_export_crm,crm_rep_label`,
+    `board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=id,can_view_crm,can_edit_crm,can_import_crm,can_export_crm`,
   );
   const user = users?.[0];
   if (!user || !user.can_view_crm) throw new HttpErr(403, "This account does not have access to the CRM.");
@@ -486,7 +495,7 @@ async function requireSession(token: unknown): Promise<Session> {
     // Taking data out is its own right. It does not follow from editing, and
     // a viewer does not get it by being able to read the same rows on screen.
     canExport: !!user.can_export_crm,
-    repLabel: str(user.crm_rep_label, 40),
+    personId: String(user.id),
   };
 }
 
@@ -872,7 +881,7 @@ async function handle(body: Record<string, unknown>) {
   if (action === "ping") {
     const sess = await requireSession(body.token);
     return { ok: true, name: sess.name, can_edit: sess.canEdit, can_import: sess.canImport,
-      can_export: sess.canExport, my_rep: sess.repLabel };
+      can_export: sess.canExport, my_rep: await ownLabel(sess) };
   }
 
   // Everything the page needs once, at open: the rep labels, the value
@@ -882,11 +891,12 @@ async function handle(body: Record<string, unknown>) {
     // v16: the sellers (acc_sellers, switched on or not) in the database's order, and the
     // store in the place that order gives it (the labels that sort before it, counted by the
     // database too).
-    const [sellers, before, mappings, queue] = await Promise.all([
+    const [sellers, before, mappings, queue, myRep] = await Promise.all([
       select("acc_sellers?select=label,active&order=label"),
       select("acc_sellers?select=label&label=lt." + encodeURIComponent(STORE_LABEL)),
       select("crm_value_mappings?select=field,raw_value,db_value,extra&order=field,raw_value"),
       select("crm_queue?select=review_status,record_type,conflict_fields,gap_fields,lifetime_spend_uzs"),
+      ownLabel(sess),
     ]);
     const since = new Date(Date.now() - 7 * 86400_000).toISOString();
     // Review work done this week and today, counted as records touched.
@@ -913,7 +923,7 @@ async function handle(body: Record<string, unknown>) {
       can_edit: sess.canEdit,
       can_import: sess.canImport,
       can_export: sess.canExport,
-      my_rep: sess.repLabel,
+      my_rep: myRep,
       sales_reps: reps,
       value_mappings: mappings,
       totals: {

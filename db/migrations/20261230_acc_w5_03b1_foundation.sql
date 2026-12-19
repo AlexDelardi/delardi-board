@@ -18,10 +18,12 @@ lock table public.crm_clients, public.ops_tickets, public.ops_ticket_lines, publ
 -- 0. acc_person_of also reads the sales rep name of a person who sells (for a seller not on the old seller list).
 -- 1. acc_sellers (view): the one list of sellers, board_users where sells: person_id, name, label (the sales rep name,
 --    else the name), active. Pick lists take the active ones; the store is not in it (it has no person).
--- 2. acc_seller_names (view): every spelling a seller is known by (a seller's name and label, the seller list's source
---    names and labels and the old spellings that have a person), lowercased and trimmed, with the person
---    acc_person_of(spelling, 'seller') reads and that person's label. One row per spelling; a spelling that is no one
---    (the store, or two people) is left out, as acc_person_of leaves it.
+-- 2. acc_seller_names (view): every spelling a seller is known by (a person's own name and sales rep name, selling now
+--    or not, so a seller whose Sells tick is taken away keeps their past sales; the seller list's source names and
+--    labels and the old spellings that have a person), lowercased and trimmed, with the person
+--    acc_person_of(spelling, 'seller') reads (or, for the sales rep name of someone who does not sell now, that person)
+--    and that person's label. One row per spelling; a spelling that is no one (the store, or two people) is left out,
+--    as acc_person_of leaves it.
 -- 3. acc_seller_label(person): the label the lists show for a person link.
 -- 4. acc_seller_pick(who, msg): the link a writer stores for the seller picked: no one for the store, else the
 --    switched-on seller acc_person_of reads, else the writer's own refusal.
@@ -133,12 +135,18 @@ revoke all on public.acc_sellers from public, anon, authenticated;
 grant all on public.acc_sellers to service_role;
 
 -- 2. Every spelling a seller is known by -> the person and the label (a bridge for free text with no link, like
---    acc_person_of; read by services that print names written as text)
+--    acc_person_of; read by services that print names written as text). A person's own name and sales rep name are
+--    listed whether or not the person sells now, so a seller whose Sells tick is taken away (one never on the seller
+--    list included) is still known by both on their past sales. Each spelling is the person acc_person_of reads, with
+--    one more step for a sales rep name of someone who does not sell now (acc_person_of reads it only while they sell):
+--    it is theirs when exactly one person has it and no seller list name, label or old spelling is that spelling
+--    (where acc_person_of's earlier steps would decide). Names are unique, and a sales rep name is unique against
+--    everyone's names and sales rep names (acc_save_person), so no spelling is taken from someone else.
 create or replace view public.acc_seller_names with (security_invoker = true) as
 with s(spelling) as (
-  select lower(btrim(u.name)) from public.board_users u where u.sells
+  select lower(btrim(u.name)) from public.board_users u
   union
-  select lower(btrim(u.crm_rep_label)) from public.board_users u where u.sells
+  select lower(btrim(u.crm_rep_label)) from public.board_users u
   union
   select lower(btrim(r.source_name)) from public.crm_sales_reps r where r.person_id is not null
   union
@@ -146,8 +154,16 @@ with s(spelling) as (
   union
   select lower(btrim(a.alias)) from public.crm_rep_aliases a where a.person_id is not null
 ), k as (
-  select s.spelling, public.acc_person_of(s.spelling, 'seller') as person_id
-    from s where coalesce(s.spelling, '') <> ''
+  select s.spelling,
+         coalesce(public.acc_person_of(s.spelling, 'seller'),
+                  (select case when count(*) = 1 then (array_agg(u.id))[1] end
+                     from public.board_users u
+                    where lower(btrim(u.crm_rep_label)) = s.spelling
+                      and not exists (select 1 from public.crm_sales_reps r
+                                       where s.spelling in (lower(btrim(r.source_name)), lower(btrim(r.label))))
+                      and not exists (select 1 from public.crm_rep_aliases a where lower(btrim(a.alias)) = s.spelling))
+         ) as person_id
+    from s where coalesce(s.spelling, '') not in ('', 'unassigned', 'shared (store)')
 )
 select k.spelling,
        k.person_id,
@@ -204,8 +220,13 @@ begin
   if exists (select 1 from public.acc_seller_names group by spelling having count(*) > 1) then
     raise exception 'acc_seller_names: a spelling is listed twice';
   end if;
-  if exists (select 1 from public.acc_seller_names x where x.person_id is distinct from public.acc_person_of(x.spelling, 'seller')
-                                                       or x.label is distinct from public.acc_seller_label(x.person_id)) then
+  if exists (select 1 from public.acc_seller_names x
+              where (x.person_id is distinct from public.acc_person_of(x.spelling, 'seller')
+                     -- or the sales rep name of someone who does not sell now (acc_person_of reads it only while they do)
+                     and not (public.acc_person_of(x.spelling, 'seller') is null
+                              and exists (select 1 from public.board_users u where u.id = x.person_id and not u.sells
+                                                                               and lower(btrim(u.crm_rep_label)) = x.spelling)))
+                 or x.label is distinct from public.acc_seller_label(x.person_id)) then
     raise exception 'acc_seller_names: a spelling is not its person''s';
   end if;
   -- the new functions and views: service_role only

@@ -241,7 +241,8 @@ link is the truth. The store has no person: its name is stored as 'Unassigned' w
 
 1. **Foundation** (`_03b1`): the Sells tick in Access (read, saved, written to Access's history; a seller's sales rep
    name may not be the store's or anyone else's); the views `acc_sellers` (the sellers, by label, switched on or not)
-   and `acc_seller_names` (every spelling of a seller, with the person and label); `acc_seller_label`,
+   and `acc_seller_names` (every spelling of a seller, with the person and label; a person's own name and sales rep
+   name whether or not they sell now, so a seller whose Sells tick is taken away keeps their past sales); `acc_seller_label`,
    `acc_seller_pick` (the link a writer stores: no one for the store, else a switched-on seller, else the writer's own
    refusal); the link triggers both ways (a link the writer sets brings the person's name); the line links
    `ops_ticket_lines.seller_id` and `pos_draft_lines.seller_id`, filled; the months saved the old way linked.

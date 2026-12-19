@@ -70,7 +70,7 @@ const RIGHTS_ALL = { can_view_crm: true, can_view_performance: true, can_edit_pe
   can_view_sales: true, can_post_sales: true, can_void_sales: true, can_manage_till: true, can_view_stock: true, can_manage_stock: true, can_edit_stock: true, can_view_cost: true,
   can_view_catalogue: true, can_manage_catalogue: true, can_edit_crm: true, can_import_crm: true, can_export_crm: true };
 const RIGHTS_NONE = Object.fromEntries(Object.keys(RIGHTS_ALL).map((k) => [k, k === "crm_rep_label" ? "Zz" : false]));
-const personRow = (name, over, base) => Object.assign({ name, active: true }, base || RIGHTS_ALL, over);
+const personRow = (name, over, base) => Object.assign({ id: "00000000-0000-4000-8000-" + Buffer.from(name).toString("hex").padEnd(12, "0").slice(0, 12), name, active: true }, base || RIGHTS_ALL, over);
 function world(js) {
   const w = { reqs: [], check: null, user: null, handler: null, noAccess: "Zz: no access", people: null,
     answers: { "rpc/crm_export_rows": [] } };
@@ -104,6 +104,8 @@ function world(js) {
     // answered; an active=is.true and a label=lt.<x> filter are honoured (byte order is enough for the invented labels)
     if (p === "acc_sellers") {
       let rows = (w.sellers || []).filter((r) => u.searchParams.get("active") !== "is.true" || r.active);
+      const pid = u.searchParams.get("person_id");
+      if (pid && pid.startsWith("eq.")) rows = rows.filter((r) => r.person_id === pid.slice(3));
       const lt = u.searchParams.get("label");
       if (lt && lt.startsWith("lt.")) rows = rows.filter((r) => r.label < lt.slice(3));
       const cols = (u.searchParams.get("select") || "label").split(",");
@@ -411,6 +413,17 @@ function sessionChecks(s, js) {
       check(n + "export: the owners by crm_queue's label (a name with none: Unassigned), the actor by label, no source name",
         st === 200 && d.rows.map((r) => String(r.client_owner)).join("|") === "Zz Ann|Shared (store)|Unassigned|null" && d.rows[0].last_contact_by === "Zz Ann"
           && !/Colibri/.test(JSON.stringify(d.rows)) && /select=client_id,client_owner,owner_label,owner_kind/.test(w.reqs.find((q) => q.p === "crm_queue").query) && noOldList(w), [st, d.rows]);
+      // "My clients": the login's own label in acc_sellers (by person; the name when there is no sales rep name), only
+      // while it sells and is switched on; board_users.crm_rep_label alone makes no one a rep.
+      const me = personRow("Zz Person").id;
+      for (const action of ["ping", "reference"]) {
+        w = world(js); w.user = { crm_rep_label: null }; w.sellers = [{ person_id: me, name: "Zz Person", label: "Zz Person", active: true }];
+        [st, d] = await w.post({ token: TOKEN, action });
+        check(n + action + ": a seller with no sales rep name is their own rep, by their name", st === 200 && d.my_rep === "Zz Person", [st, d.my_rep]);
+        w = world(js); w.user = { crm_rep_label: "Zz Label" }; w.sellers = [{ person_id: me, name: "Zz Person", label: "Zz Label", active: false }];
+        [st, d] = await w.post({ token: TOKEN, action });
+        check(n + action + ": a sales rep name with no Sells (not a switched-on seller) is no rep", st === 200 && d.my_rep === null, [st, d.my_rep]);
+      }
     }
     if (s.name === "crm-cockpit") {
       // Wave 5, slice 5.3b: the reps to pick from are the switched-on sellers (acc_sellers) and the store, sorted.
@@ -419,6 +432,23 @@ function sessionChecks(s, js) {
       [st, d] = await w.post({ token: TOKEN, action: "cockpit" });
       check(n + "the picker: the switched-on sellers and the store, sorted, no read of the old list",
         st === 200 && JSON.stringify(d.reps) === JSON.stringify(["Sa", "Shared (store)", "Zz Ann"]) && !w.reqs.some((q) => q.p === "crm_sales_reps"), [st, d]);
+      // The rep a login is: its own label in acc_sellers (by person; the name when there is no sales rep name), only while
+      // it sells and is switched on; board_users.crm_rep_label alone makes no one a rep.
+      const me = personRow("Zz Person").id;
+      const cockpitRep = (w) => { const c = w.reqs.find((q) => q.p === "rpc/crm_cockpit"); return c ? c.body.p_rep : undefined; };
+      w = world(js); w.user = { crm_rep_label: null }; w.sellers = [{ person_id: me, name: "Zz Person", label: "Zz Person", active: true }];
+      [st, d] = await w.post({ token: TOKEN, action: "cockpit" });
+      check(n + "a seller with no sales rep name opens their own cockpit, by their name",
+        st === 200 && d.own === "Zz Person" && cockpitRep(w) === "Zz Person" && w.reqs.some((q) => q.p === "acc_sellers" && q.query.includes("person_id=eq." + me)), [st, d, cockpitRep(w)]);
+      w = world(js); w.user = { crm_rep_label: null }; w.sellers = [{ person_id: me, name: "Zz Person", label: "Zz Person", active: true }];
+      [st, d] = await w.post({ token: TOKEN, action: "cockpit", rep: "zz person" });
+      check(n + "a seller with no sales rep name may ask for their own cockpit by name", st === 200 && d.own === "Zz Person" && cockpitRep(w) === "Zz Person", [st, d]);
+      w = world(js); w.user = { crm_rep_label: "Zz Label" }; w.sellers = [{ person_id: me, name: "Zz Person", label: "Zz Label", active: false }];
+      [st, d] = await w.post({ token: TOKEN, action: "cockpit" });
+      check(n + "a sales rep name with no Sells (not a switched-on seller): no cockpit", st === 200 && d.rep === null && d.own === null && cockpitRep(w) === undefined, [st, d]);
+      w = world(js); w.user = { crm_rep_label: "Zz Label" }; w.sellers = [];
+      [st, d] = await w.post({ token: TOKEN, action: "cockpit", rep: "Zz Label" });
+      check(n + "a sales rep name with no Sells: asking for it is refused", st === 409 && cockpitRep(w) === undefined, [st, d]);
     }
     if (s.name === "perf") {
       // The edit right: refused before any database call of the action (no write, no read of targets); view alone does not give it.

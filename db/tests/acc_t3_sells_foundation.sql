@@ -78,15 +78,18 @@ begin
   assert (select person_id from acc_sellers where name = 'ZZP Sel One') = one, 'acc_sellers: the person';
   -- ---- every spelling
   assert (select string_agg(spelling || '=' || label, ',' order by spelling) from acc_seller_names where spelling like 'zzp%')
-       = 'zzp former l.=ZZP Former L.,zzp former src=ZZP Former L.,zzp nosell l.=ZZP NoSell L.,zzp nosell src=ZZP NoSell L.,'
+       = 'zzp admin=ZZP Admin,zzp former l.=ZZP Former L.,zzp former src=ZZP Former L.,zzp nosell=ZZP NoSell L.,zzp nosell l.=ZZP NoSell L.,zzp nosell src=ZZP NoSell L.,'
          'zzp one colibri=ZZP One L.,zzp one l.=ZZP One L.,zzp one old=ZZP One L.,zzp sel former=ZZP Former L.,zzp sel one=ZZP One L.,zzp sel two=ZZP Sel Two',
-         'acc_seller_names: each spelling, lowercased and trimmed, with its label: '
+         'acc_seller_names: each spelling (every person''s own name and label, selling or not), lowercased and trimmed, with its label: '
          || (select string_agg(spelling || '=' || label, ',' order by spelling) from acc_seller_names where spelling like 'zzp%');
   assert (select person_id from acc_seller_names where spelling = 'zzp one old') = one
      and (select person_id from acc_seller_names where spelling = 'zzp former src') = fo, 'acc_seller_names: the person';
   assert not exists (select 1 from acc_seller_names where spelling in ('unassigned', 'shared (store)', 'zzp store old')), 'acc_seller_names: the store is no one';
   assert not exists (select 1 from acc_seller_names group by spelling having count(*) > 1), 'acc_seller_names: one row per spelling';
-  assert not exists (select 1 from acc_seller_names x where x.person_id is distinct from acc_person_of(x.spelling, 'seller')), 'acc_seller_names: as acc_person_of reads';
+  assert not exists (select 1 from acc_seller_names x where x.person_id is distinct from acc_person_of(x.spelling, 'seller')
+                       and not (acc_person_of(x.spelling, 'seller') is null
+                                and exists (select 1 from board_users u where u.id = x.person_id and not u.sells and lower(btrim(u.crm_rep_label)) = x.spelling))),
+         'acc_seller_names: as acc_person_of reads (and a non-seller''s own sales rep name)';
   -- a spelling two people answer to is no one, in the view as in acc_person_of
   insert into crm_sales_reps(source_name, label, active, person_id) values ('ZZP Twin 1', 'ZZP Twin', false, one), ('ZZP Twin 2', 'ZZP Twin', false, two);
   assert acc_person_of('ZZP Twin', 'seller') is null and not exists (select 1 from acc_seller_names where spelling = 'zzp twin')
@@ -244,6 +247,21 @@ begin
   assert (select person_id from acc_seller_names where spelling = 'zzp new l.') = (v_j->>'person_id')::uuid, 'acc_seller_names: a label not on the old list';
   insert into ops_tickets(store_id, source, ticket_no, sold_at, seller, status, walk_in) values (1, 'delardi', 'ZZP-T4', date '2036-01-06', 'zzp new l.', 'posted', true);
   assert (select seller_id from ops_tickets where ticket_no = 'ZZP-T4') = (v_j->>'person_id')::uuid, 'and a ticket written with it is linked';
+  -- the Sells tick taken away from a seller never on the old seller list: still known by name and label on past sales
+  -- (acc_seller_names), but no longer a seller (acc_sellers, acc_seller_pick) and acc_person_of unchanged
+  v_s := pg_temp.zz_save(jsonb_build_object('person_id', v_j->>'person_id', 'sells', false));
+  assert v_s = 'saved' and not (select sells from board_users where id = (v_j->>'person_id')::uuid), 'Access: Sells taken away';
+  assert (select string_agg(spelling || '=' || label || '=' || (person_id = (v_j->>'person_id')::uuid), ',' order by spelling)
+            from acc_seller_names where spelling in ('zzp newcomer', 'zzp new l.')) = 'zzp new l.=ZZP New L.=true,zzp newcomer=ZZP New L.=true',
+         'acc_seller_names: a former seller with no old seller list row keeps their name and label: '
+         || coalesce((select string_agg(spelling || '=' || label, ',' order by spelling) from acc_seller_names where spelling in ('zzp newcomer', 'zzp new l.')), 'none');
+  assert not exists (select 1 from acc_sellers where person_id = (v_j->>'person_id')::uuid), 'acc_sellers: no longer a seller';
+  assert pg_temp.zz_pick('ZZP New L.', m) = 'refused: ' || m and pg_temp.zz_pick('ZZP Newcomer', m) = 'refused: ' || m, 'acc_seller_pick: a former seller is refused';
+  assert acc_person_of('ZZP New L.', 'seller') is null and acc_person_of('ZZP Newcomer', 'seller') = (v_j->>'person_id')::uuid,
+         'acc_person_of: unchanged (a sales rep name reads only while the person sells; the name always)';
+  assert not exists (select 1 from acc_seller_names group by spelling having count(*) > 1), 'acc_seller_names: one row per spelling';
+  v_s := pg_temp.zz_save(jsonb_build_object('person_id', v_j->>'person_id', 'sells', true));
+  assert v_s = 'saved' and (select person_id from acc_seller_names where spelling = 'zzp new l.') = (v_j->>'person_id')::uuid, 'Access: Sells given back';
   begin
     perform acc_save_person('ZZP Admin', jsonb_build_object('name', 'ZZP Newcomer 2', 'sells', true, 'rep', 'ZZP New L.'), 'zzp3-hash-new2', 'zzp-enc');
     raise exception 'zz: no refusal';

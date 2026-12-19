@@ -139,11 +139,15 @@ const STORE_LABEL = "Shared (store)";
 async function requireSession(token: unknown): Promise<{ name: string; repLabel: string | null; canPick: boolean }> {
   const s = await sessionOf(token, "crm");
   const name = s.name;
-  const users = await db(`board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=can_view_crm,crm_rep_label,can_view_all_cockpits`);
+  const users = await db(`board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=id,can_view_crm,can_view_all_cockpits`);
   const user = users?.[0];
   if (!user || !user.can_view_crm) throw new HttpErr(403, "This account does not have access to the CRM.");
+  // The rep this login is: the person's own label in acc_sellers (the sales rep name, else the name), only while the
+  // person sells and is switched on; none otherwise. Not board_users.crm_rep_label alone: a seller with no sales rep
+  // name goes by their name.
+  const own = await db(`acc_sellers?person_id=eq.${encodeURIComponent(String(user.id))}&active=is.true&select=label`);
   // canPick: may choose whose cockpit to look at (board_users.can_view_all_cockpits)
-  return { name, repLabel: str(user.crm_rep_label, 40), canPick: !!user.can_view_all_cockpits };
+  return { name, repLabel: str(own?.[0]?.label, 40), canPick: !!user.can_view_all_cockpits };
 }
 
 async function handle(body: Record<string, unknown>) {
