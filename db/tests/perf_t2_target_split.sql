@@ -216,17 +216,18 @@ begin
   d := perf_month('2033-06-01');
   s := d->'inputs'->'sellers';
   assert (select jsonb_agg((x->>'seller') || ':' || (x->>'plan_uzs') || ':' || (x->>'share_pct') || ':' || (x->>'share_derived') || ':' || (x->>'eligible') || ':' || coalesce(x->>'person_id', '-'))
-            from jsonb_array_elements(s) x) = '["Zz Ann:40000000:66.67:true:true:-","Zz Bee:15000000:25.00:true:true:-","Zz Old Hand:5000000:8.33:true:true:-"]'::jsonb,
-    'old rows: the typed plan, a derived share marked as such, eligible, no person: ' || s::text;
+            from jsonb_array_elements(s) x) = jsonb_build_array('Zz Ann:40000000:66.67:true:true:' || pa, 'Zz Bee:15000000:25.00:true:true:' || pb, 'Zz Old Hand:5000000:8.33:true:true:-'),
+    -- since 5.3b1 a row saved the old way is linked from its seller name (a name that is no one stays unlinked)
+    'old rows: the typed plan, a derived share marked as such, eligible, the person of the name: ' || s::text;
   select x into s from jsonb_array_elements(d->'incentive'->'sellers') x where x->>'seller' = 'Zz Ann';
   assert (s->>'plan')::numeric = 40000000 and (s->>'attainment')::numeric = 0.9 and (s->>'commission')::numeric = 360000 and (s->'programmes'->0->>'count')::int = 1
      and (s->>'programmes_total')::numeric = 100000 and (s->>'paid')::numeric = 250000 and (s->>'eligible')::boolean and (s->>'in_split')::boolean, 'old rows compute as before: ' || s::text;
   -- correcting the visits without sending the split leaves the old rows as they are
   d := perf_save_month('{"month":"2033-06-01","plan_uzs":60000000,"visits":12}', 'Zz Editor');
   assert (select jsonb_agg(to_jsonb(m) - 'store_id' - 'month' order by m.seller) from perf_seller_months m where m.month = '2033-06-01')
-       = '[{"seller":"Zz Ann","plan_uzs":40000000,"commission":true,"programme_counts":{"two_piece":1},"paid_uzs":250000,"share_pct":null,"eligible":true,"person_id":null,"pos":null},
-           {"seller":"Zz Bee","plan_uzs":15000000,"commission":false,"programme_counts":{},"paid_uzs":null,"share_pct":null,"eligible":true,"person_id":null,"pos":null},
-           {"seller":"Zz Old Hand","plan_uzs":5000000,"commission":true,"programme_counts":{},"paid_uzs":null,"share_pct":null,"eligible":true,"person_id":null,"pos":null}]'::jsonb
+       = replace(replace('[{"seller":"Zz Ann","plan_uzs":40000000,"commission":true,"programme_counts":{"two_piece":1},"paid_uzs":250000,"share_pct":null,"eligible":true,"person_id":"PA","pos":null},
+           {"seller":"Zz Bee","plan_uzs":15000000,"commission":false,"programme_counts":{},"paid_uzs":null,"share_pct":null,"eligible":true,"person_id":"PB","pos":null},
+           {"seller":"Zz Old Hand","plan_uzs":5000000,"commission":true,"programme_counts":{},"paid_uzs":null,"share_pct":null,"eligible":true,"person_id":null,"pos":null}]', 'PA', pa::text), 'PB', pb::text)::jsonb
      and (d->'inputs'->>'visits')::int = 12, 'an old month keeps its rows when the split is not sent';
   -- a changed store plan does not touch typed plans (there is no share to follow)
   perform perf_save_month('{"month":"2033-06-01","plan_uzs":70000000,"visits":12}', 'Zz Editor');

@@ -205,9 +205,12 @@ begin
   d := perf_my('Zz Person Twin', '2034-05-01');
   assert d->>'state' = 'no_target' and position('180000000' in d::text) = 0 and position('46913578' in d::text) = 0, 'a shared name, a month of the split: not the twin''s row: ' || d::text;
   d := perf_my('Zz Person Bee', '2034-05-01');
-  assert d->>'state' = 'ok' and (d->>'target_uzs')::numeric = 180000000 and d->'months' = (select jsonb_agg(m order by m desc) from (select '2034-05-01'::date m union select v_this) x),
-    'the person the row is tied to still reads it; the old month is closed to both: ' || d::text;
-  assert perf_my('Zz Person Bee', '2034-02-01')->>'state' = 'no_target', 'the old month is closed to both';
+  -- since 5.3b1 a month saved the old way is linked from its seller name when written (here before the twin came):
+  -- it is read by that person, as a month of the split is, and never by the twin
+  assert d->>'state' = 'ok' and (d->>'target_uzs')::numeric = 180000000
+     and d->'months' = (select jsonb_agg(m order by m desc) from (select unnest(array['2034-02-01', '2034-05-01']::date[]) m union select v_this) x),
+    'the person the row is tied to still reads it, and the old month linked to them: ' || d::text;
+  assert perf_my('Zz Person Bee', '2034-02-01')->>'state' = 'ok', 'the old month: open to the person it is linked to';
   delete from board_users where name = 'Zz Person Twin';
   assert perf_my('Zz Person Bee', '2034-02-01')->>'state' = 'ok', 'and open again once the name is one person''s';
   assert d->>'this_month' = v_this::text and perf_my('Zz Person Ann')->>'month' = v_this::text and perf_my('Zz Person Ann', null)->>'state' = 'no_target', 'no month given: the current one';
