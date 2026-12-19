@@ -36,8 +36,14 @@ lock table public.crm_clients in exclusive mode;
 -- 5. crm_cockpit: the seller sent (a label; or the store) is a person (or the store), and the clients are the ones
 --    crm_queue gives that owner. crm_insights reads the owner from crm_queue (owner_label, owner_kind; the store is
 --    still called 'shared' in its answer). crm_attention_ids: "shared, active" is owner_kind <> 'named'.
--- 6. crm_merge carries the person links with the owner names; crm_export_rows writes the owner's label (same
---    columns); cat_model_buyers names the seller by the label of the line's person, else the name as stored.
+-- 6. crm_merge carries the person links with the owner names; cat_model_buyers names the seller by the label of the
+--    line's person, else the name as stored. crm_export_rows is not changed: it still gives the owner's stored name, so
+--    the crm-api of before this step (v15) labels it from the old list during the deploy minutes; v16 puts crm_queue's
+--    owner_label in its place (same columns and the same file as v15 gives while every seller is linked).
+--
+-- A record with no owner name at all (client_owner and assigned_owner both empty) now counts as the store: it is in
+-- the owner_status=unassigned filter (owner_kind 'store') and in the store's cockpit; before, only 'Unassigned' was.
+-- Production on 19 Dec 2026: 0 such clients, so no list changes today.
 -- No CRM function but the Colibri loaders (crm_import_*, crm_rep_source, crm_owner_cleanup_*) reads the old seller
 -- list (crm_sales_reps, crm_rep_aliases) any more; ops_sale_lines, crm_lines, crm_lines_next, crm_lines_copy,
 -- crm_client_now and ops_sales_compare* are not changed (the 5.2b comparison).
@@ -442,7 +448,6 @@ grant all on public.crm_queue to service_role;
 -- include: db/functions/crm_cockpit.sql
 -- include: db/functions/crm_insights.sql
 -- include: db/functions/crm_attention_ids.sql
--- include: db/functions/crm_export_rows.sql
 -- include: db/functions/cat_model_buyers.sql
 
 -- ---------------------------------------------------------------------------------------------------------------
@@ -501,7 +506,7 @@ begin
   -- the functions of the step: service_role only
   foreach v in array array['public.crm_assign_owner(text, text, text, text)', 'public.crm_client_add(jsonb, text)',
                            'public.crm_merge(text, text, text, text)', 'public.crm_cockpit(text, date, integer)',
-                           'public.crm_insights(boolean)', 'public.crm_attention_ids(text)', 'public.crm_export_rows(text[], boolean)',
+                           'public.crm_insights(boolean)', 'public.crm_attention_ids(text)',
                            'public.cat_model_buyers(text)'] loop
     if not has_function_privilege('service_role', v, 'execute') or has_function_privilege('anon', v, 'execute')
        or has_function_privilege('authenticated', v, 'execute') or has_function_privilege('public', v, 'execute') then

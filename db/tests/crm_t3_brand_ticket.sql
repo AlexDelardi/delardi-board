@@ -132,10 +132,10 @@ rollback;
 -- (back to the state this migration's rollback expects), and its migration runs again at the end: the database is
 -- then again the one the repository builds (the tests after this one read it), which the last check below asserts.
 -- Wave 5, slice 5.3b step 4 (20261230_acc_w5_03b4_crm.sql) changed crm_queue, crm_sale_facts, crm_client_totals_next
--- and eight CRM functions again (the person links): its rollback file runs before that slice's, the slice's migration
--- runs again with those eight function files as they were before 5.3b4 (commit 3ad4626: today's read crm_queue's owner
+-- and seven CRM functions again (the person links): its rollback file runs before that slice's, the slice's migration
+-- runs again with those seven function files as they were before 5.3b4 (commit 3ad4626: today's read crm_queue's owner
 -- columns, which are not there yet at that point), and 5.3b4's migration runs again on top.
-\set later_body `perl -pe 's{^-- include: (db/functions/([a-z0-9_]+)[.]sql)[ ]*$}{my ($f, $n) = ($1, $2); ($n =~ /^(?:crm_assign_owner|crm_client_add|crm_merge|crm_cockpit|crm_insights|crm_attention_ids|crm_export_rows|cat_model_buyers)$/) ? qx(git show 3ad4626:$f) : qx(cat $f)}e' "$(ls db/migrations/20261228_ops_w5_02b2_switch_readers.sql db/migrations/archive/20261228_ops_w5_02b2_switch_readers.sql 2>/dev/null | head -1)"`
+\set later_body `perl -pe 's{^-- include: (db/functions/([a-z0-9_]+)[.]sql)[ ]*$}{my ($f, $n) = ($1, $2); ($n =~ /^(?:crm_assign_owner|crm_client_add|crm_merge|crm_cockpit|crm_insights|crm_attention_ids|cat_model_buyers)$/) ? qx(git show 3ad4626:$f) : qx(cat $f)}e' "$(ls db/migrations/20261228_ops_w5_02b2_switch_readers.sql db/migrations/archive/20261228_ops_w5_02b2_switch_readers.sql 2>/dev/null | head -1)"`
 \set b4_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b4_crm.sql db/migrations/archive/20261230_acc_w5_03b4_crm.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 select string_agg(x, ', ' order by x) as later_start from (
   select p.proname || ' ' || md5(p.prosrc) x from pg_proc p where p.pronamespace = 'public'::regnamespace

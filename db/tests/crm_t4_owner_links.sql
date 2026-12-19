@@ -170,12 +170,21 @@ begin
          || (select string_agg(f.item || ':' || f.advisor || ':' || coalesce(f.advisor_id::text, '-'), ', ' order by f.item) from crm_sale_facts f where f.client_id = 'ZZQ-8');
   assert (select advisors_seen from crm_client_totals_next where client_id = 'ZZQ-8') = 3, 'Bob, Ann and the store';
 
-  -- ---- the export: labels, same columns
-  assert (select string_agg(r.client_id || ':' || coalesce(r.client_owner, '-'), ', ' order by r.sort_ord)
-            from crm_export_rows(array['ZZQ-1', 'ZZQ-2', 'ZZQ-4', 'ZZQ-8'], false) r) = 'ZZQ-1:Zz Ann, ZZQ-2:Zz Cat, ZZQ-4:Shared (store), ZZQ-8:Shared (store)',
-         'the export names owners by label: ' || (select string_agg(r.client_id || ':' || coalesce(r.client_owner, '-'), ', ') from crm_export_rows(array['ZZQ-1', 'ZZQ-2', 'ZZQ-4', 'ZZQ-8'], false) r);
+  -- ---- the export: the owner's stored name as before this step (crm-api v15 labels it from the old list, v16 from
+  --      crm_queue.owner_label), and crm_queue's label for the same rows is what v16 puts in its place
+  assert (select string_agg(r.client_id || ':' || coalesce(r.client_owner, '-') || '>' || coalesce(q.owner_label, '-'), ', ' order by r.sort_ord)
+            from crm_export_rows(array['ZZQ-1', 'ZZQ-2', 'ZZQ-4', 'ZZQ-8'], false) r join crm_queue q using (client_id))
+       = 'ZZQ-1:ZZP Ann Src>Zz Ann, ZZQ-2:ZZP Cat Src>Zz Cat, ZZQ-4:Unassigned>Shared (store), ZZQ-8:Unassigned>Shared (store)',
+         'the export gives the owner names, crm_queue their labels: '
+         || (select string_agg(r.client_id || ':' || coalesce(r.client_owner, '-') || '>' || coalesce(q.owner_label, '-'), ', ' order by r.sort_ord)
+               from crm_export_rows(array['ZZQ-1', 'ZZQ-2', 'ZZQ-4', 'ZZQ-8'], false) r join crm_queue q using (client_id));
+  assert (select string_agg(r.client_id, ',') from crm_export_rows(array['ZZQ-1', 'ZZQ-2'], false) r join crm_queue q using (client_id)
+           where r.client_owner is distinct from q.client_owner) is null, 'the export''s owner is crm_queue''s client_owner';
   insert into crm_clients(client_id, record_type, name_confirmed, client_owner) values ('ZZQ-9', 'client', 'Zz Qnine', 'Zz Nobody Src');
-  assert (select client_owner from crm_export_rows(array['ZZQ-9'], false)) = 'Unassigned', 'a name that is no seller: Unassigned, as the service wrote it';
+  assert (select r.client_owner = 'Zz Nobody Src' and q.owner_label is null from crm_export_rows(array['ZZQ-9'], false) r join crm_queue q using (client_id)),
+         'a name that is no seller: the name, no label (v16 writes Unassigned, as v15 did)';
+  assert (select prosrc not like '%owner_label%' from pg_proc where oid = 'public.crm_export_rows(text[],boolean)'::regprocedure),
+         'crm_export_rows is as before 5.3b (names; crm-api labels them)';
   assert (select array_to_string(proargnames, ',') from pg_proc where oid = 'public.crm_export_rows(text[],boolean)'::regprocedure)
        = 'p_ids,p_phones,sort_ord,client_id,display_name,phone_main,phones_other,birth_day,birth_month,birth_year,birth_confirmed,client_owner,record_type,'
       || 'review_status,abc_class,rfm_segment,lifecycle_status,lifetime_spend_uzs,purchase_occasions,first_purchase_at,last_purchase_at,last_contact_on,'

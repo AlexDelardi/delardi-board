@@ -52,9 +52,7 @@ AS $function$
     extract(day from bd.d)::int, extract(month from bd.d)::int,
     case when bd.d is null then null else extract(year from bd.d)::int end,
     bd.conf,
-    -- the owner's label (wave 5, slice 5.3b: crm_queue reads it from the person link); 'Unassigned' for a name that is
-    -- no seller, as the service labelled it before
-    case when s.client_owner is not null then coalesce(s.owner_label, 'Unassigned') end, s.record_type, s.review_status,
+    s.client_owner, s.record_type, s.review_status,
     s.abc_class, s.rfm_segment, s.lifecycle_status,
     s.lifetime_spend_uzs, s.purchase_occasions,
     s.first_purchase_at, s.last_purchase_at,

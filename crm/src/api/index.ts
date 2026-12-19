@@ -985,19 +985,19 @@ async function handle(body: Record<string, unknown>) {
       : (col ? `${col}.${dir}.nullslast,client_id.asc` : (SORTS[str(body.sort, 20) ?? "spend"] ?? SORTS.spend));
 
     const picked = await select(
-      `crm_queue?select=client_id,client_owner,owner_kind&${filters.join("&")}${filters.length ? "&" : ""}order=${order}&limit=${EXPORT_MAX}`,
+      `crm_queue?select=client_id,client_owner,owner_label,owner_kind&${filters.join("&")}${filters.length ? "&" : ""}order=${order}&limit=${EXPORT_MAX}`,
     ) as Array<Record<string, unknown>>;
     const kindOf = new Map((picked ?? []).map((r) => [String(r.client_id), r]));
     const ids = (picked ?? []).map((r) => String(r.client_id));
     if (!ids.length) throw new HttpErr(400, "Nothing to download: no record matches these filters.");
 
     const rows = await rpc("crm_export_rows", { p_ids: ids, p_phones: withPhones }) as Array<Record<string, unknown>>;
-    // v16: the owners come labelled from the database (crm_export_rows reads crm_queue's
-    // owner_label); the person who logged the last contact is labelled here. The page must
-    // never see a source name.
+    // v16: crm_export_rows gives the owner's stored name (as v15 read it); it is labelled here
+    // with crm_queue's owner_label (the person link), and the person who logged the last
+    // contact by actorLabel. The page must never see a source name.
     const labelled = (rows ?? []).map((r) => {
       const q: Record<string, unknown> = kindOf.get(String(r.client_id)) ?? {};
-      const out = withhold({ ...r, last_contact_by: actorLabel(reps, r.last_contact_by) });
+      const out = withhold({ ...r, client_owner: ownerOut(q.owner_label, r.client_owner), last_contact_by: actorLabel(reps, r.last_contact_by) });
       out.owner_active = ownerActive(q.owner_kind, q.client_owner);
       return out;
     });

@@ -366,15 +366,15 @@ function sessionChecks(s, js) {
       // an owner assigned by label; a contact stored under the person's name. The old seller list is never read.
       const ANN = "00000000-0000-4000-8000-0000000000a1", OFF = "00000000-0000-4000-8000-0000000000a2";
       const sellers = [{ person_id: ANN, name: "Zz Ann Full", label: "Zz Ann", active: true }, { person_id: OFF, name: "Zz Off Full", label: "Zz Off", active: false },
-        { person_id: "00000000-0000-4000-8000-0000000000a3", name: "Sz Full", label: "Sz", active: true }];
+        { person_id: "00000000-0000-4000-8000-0000000000a3", name: "Zz Bea Full", label: "Zz Bea", active: true }];
       const names = [{ spelling: "zz ann full", person_id: ANN, label: "Zz Ann" }, { spelling: "zz ann", person_id: ANN, label: "Zz Ann" },
         { spelling: "zz ann colibri", person_id: ANN, label: "Zz Ann" }, { spelling: "zz off", person_id: OFF, label: "Zz Off" }];
       const noOldList = (w) => !w.reqs.some((q) => q.p === "crm_sales_reps" || q.p === "crm_rep_aliases");
       w = world(js); w.sellers = sellers;
       [st, d] = await w.post({ token: TOKEN, action: "reference" });
       check(n + "reference: the sellers (a former one too, marked) and the store in its sorted place, no read of the old list",
-        st === 200 && JSON.stringify(d.sales_reps) === JSON.stringify([{ label: "Shared (store)", active: true }, { label: "Sz", active: true },
-          { label: "Zz Ann", active: true }, { label: "Zz Off", active: false }]) && noOldList(w), [st, d.sales_reps]);
+        st === 200 && JSON.stringify(d.sales_reps) === JSON.stringify([{ label: "Shared (store)", active: true },
+          { label: "Zz Ann", active: true }, { label: "Zz Bea", active: true }, { label: "Zz Off", active: false }]) && noOldList(w), [st, d.sales_reps]);
       w = world(js); w.sellers = sellers; w.sellerNames = names;
       w.queue = [{ client_owner: "Zz Ann Colibri", owner_label: "Zz Ann", owner_kind: "named" }, { client_owner: "Unassigned", owner_label: "Shared (store)", owner_kind: "store" },
         { client_owner: "Zz Gone", owner_label: null, owner_kind: "left" }];
@@ -400,6 +400,17 @@ function sessionChecks(s, js) {
       w = world(js); w.sellers = sellers; w.sellerNames = names;
       [st, d] = await w.post({ token: TOKEN, action: "contact_add", id: "DLD-0001", on: "2026-10-01", channel: "call", by: "Zz Off" });
       check(n + "contact_add by a seller who has left: refused, nothing written", st === 409 && !w.reqs.some((q) => q.p === "rpc/crm_contact_add"), [st, d]);
+      // the export: crm_export_rows gives the owner's stored name (as for v15); v16 labels it with crm_queue's owner_label
+      w = world(js); w.sellers = sellers; w.sellerNames = names;
+      w.queue = [{ client_id: "DLD-0001", client_owner: "Zz Ann Colibri", owner_label: "Zz Ann", owner_kind: "named" },
+        { client_id: "DLD-0002", client_owner: "Unassigned", owner_label: "Shared (store)", owner_kind: "store" },
+        { client_id: "DLD-0003", client_owner: "Zz Gone", owner_label: null, owner_kind: "left" }, { client_id: "DLD-0004", client_owner: null, owner_label: null, owner_kind: "store" }];
+      w.answers["rpc/crm_export_rows"] = [{ client_id: "DLD-0001", client_owner: "Zz Ann Colibri", last_contact_by: "Zz Ann Colibri" },
+        { client_id: "DLD-0002", client_owner: "Unassigned" }, { client_id: "DLD-0003", client_owner: "Zz Gone" }, { client_id: "DLD-0004", client_owner: null }];
+      [st, d] = await w.post({ token: TOKEN, action: "export" });
+      check(n + "export: the owners by crm_queue's label (a name with none: Unassigned), the actor by label, no source name",
+        st === 200 && d.rows.map((r) => String(r.client_owner)).join("|") === "Zz Ann|Shared (store)|Unassigned|null" && d.rows[0].last_contact_by === "Zz Ann"
+          && !/Colibri/.test(JSON.stringify(d.rows)) && /select=client_id,client_owner,owner_label,owner_kind/.test(w.reqs.find((q) => q.p === "crm_queue").query) && noOldList(w), [st, d.rows]);
     }
     if (s.name === "crm-cockpit") {
       // Wave 5, slice 5.3b: the reps to pick from are the switched-on sellers (acc_sellers) and the store, sorted.
