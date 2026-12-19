@@ -7,7 +7,8 @@
 -- name the till stores since 5.3b2) is one line of the estimate; an old-style month is the person's in My performance;
 -- a payout saved by label lands on the person's row; a ticket correction by label stores the person; the earlier
 -- sellers list a former seller once, by label; a seller rule shows the label and is on the list while the person sells
--- and is switched on; a split saved again for a person whose row was saved under another name keeps one row.
+-- and is switched on; a split saved again for a person whose row was saved under another name keeps one row; a person
+-- known only by their sales rep name who lost the Sells tick keeps their correction (saved again by label) and payout.
 -- Invented fixtures only: people and sellers 'ZZP ...', clients none, tickets ZZP7-*, months in 2037 and 2038.
 -- Nothing commits.
 \set QUIET on
@@ -229,6 +230,36 @@ begin
   assert (select jsonb_agg(v->>'seller' order by v->>'seller') from jsonb_array_elements(d) v where v->>'seller' like 'ZZP%') = '["ZZP Ann L.","ZZP Bee L.","ZZP Cee"]'::jsonb
      and (select v->>'name' from jsonb_array_elements(d) v where (v->>'person_id')::uuid = cee) = 'ZZP Cee Person', 'the list: label as seller, name kept: ' || d::text;
   assert not exists (select 1 from jsonb_array_elements(d) v where v->>'name' = 'ZZP Editor'), 'a person who does not sell is not on it';
+
+  -- ---- a person known only by their sales rep name (not on the old seller list) who then loses the Sells tick: the
+  -- correction linked to them can be saved again as the page sends it back (by label), and a payout by label finds
+  -- their row
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('ZZP Fay Person', 'zzp7-hash-f', true, true, 'ZZP Fay');
+  d := perf_save_month(jsonb_build_object('month', '2037-07-01', 'plan_uzs', 10000000, 'sellers', jsonb_build_array(
+         jsonb_build_object('person_id', pg_temp.zz_id('ZZP Fay Person'), 'share_pct', 100))), 'ZZP Editor');
+  t := pg_temp.zz_ticket('ZZP7-F1', '2037-07-02', 'ZZP Ann', 3000000);
+  perform perf_mark_ticket(t, '{"seller":"ZZP Fay","basis":"retail"}', 'ZZP Editor');
+  assert (select person_id = pg_temp.zz_id('ZZP Fay Person') and seller = 'ZZP Fay Person' from perf_ticket_marks where ticket_id = t), 'linked by label';
+  update board_users set sells = false where name = 'ZZP Fay Person';
+  assert acc_person_of('ZZP Fay', 'seller') is null, 'the label no longer reads as anyone';
+  x := (select v->'mark' from jsonb_array_elements(perf_month('2037-07-01')->'tickets') v where (v->>'ticket_id')::uuid = t);
+  assert x->>'seller' = 'ZZP Fay', 'the page shows the correction by label: ' || x::text;
+  perform perf_mark_ticket(t, jsonb_build_object('seller', x->>'seller', 'basis', 'retail', 'note', 'zzp7 note only'), 'ZZP Editor');
+  assert (select person_id = pg_temp.zz_id('ZZP Fay Person') and seller = 'ZZP Fay Person' and note = 'zzp7 note only' from perf_ticket_marks where ticket_id = t),
+         'a note-only save keeps the link and the stored name';
+  perform perf_mark_ticket(t, '{"seller":"  zzp fay ","basis":"retail","note":"zzp7 note again"}', 'ZZP Editor');
+  assert (select person_id = pg_temp.zz_id('ZZP Fay Person') and seller = 'ZZP Fay Person' and note = 'zzp7 note again' from perf_ticket_marks where ticket_id = t),
+         'the label in another case, with spaces';
+  begin perform perf_mark_ticket(t, '{"seller":"ZZP Nobody At All"}', 'ZZP Editor'); e := null; exception when raise_exception then e := sqlerrm; end;
+  assert e = 'Choose the seller from the list.', 'any other name is still refused: ' || coalesce(e, 'no error');
+  t := pg_temp.zz_ticket('ZZP7-F2', '2037-07-03', 'ZZP Ann', 3000000);
+  begin perform perf_mark_ticket(t, '{"seller":"ZZP Fay"}', 'ZZP Editor'); e := null; exception when raise_exception then e := sqlerrm; end;
+  assert e = 'Choose the seller from the list.', 'nor can the label be put on another ticket: ' || coalesce(e, 'no error');
+  perform perf_save_payout('{"month":"2037-07-01","seller":"ZZP Fay","paid_uzs":55000}', 'ZZP Editor');
+  assert (select paid_uzs from perf_seller_months where month = '2037-07-01' and person_id = pg_temp.zz_id('ZZP Fay Person')) = 55000,
+         'a payout by label lands on the row of the person who lost the Sells tick';
+  perform perf_save_payout('{"month":"2037-07-01","seller":" zzp FAY","paid_uzs":56000}', 'ZZP Editor');
+  assert (select paid_uzs from perf_seller_months where month = '2037-07-01' and person_id = pg_temp.zz_id('ZZP Fay Person')) = 56000, 'in another case too';
 
   -- ---- no Performance function reads the old seller list
   select count(*) into n from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'perf\_%'

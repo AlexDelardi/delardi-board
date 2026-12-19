@@ -10,7 +10,9 @@
 --     perf_mark_ticket, perf_rule_add.
 --   * Kept: the links and names the new functions wrote (a correction's or a rule's person and the person's name; a
 --     month row made with the person's name). For every switched-on seller that name is the seller list's source name
---     (pre-check P4), which the old functions read as before.
+--     (pre-check P4), which the old functions read as before. A correction or a rule stored under a former seller's
+--     person name (one picked by label since 03b3) shows under that name, apart from the tickets under their Colibri
+--     spelling: harmless, a former seller has no line in a current month.
 -- Safe to run twice.
 begin;
 set local lock_timeout = '5s';

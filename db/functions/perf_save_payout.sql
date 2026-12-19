@@ -19,13 +19,22 @@ begin
   end if;
   if v_month is null then raise exception 'Say which month.'; end if;
   -- wave 5, slice 5.3b: the row of the person the name sent reads as (a label, or a spelling an older page sends);
-  -- a row with no person by its stored name
+  -- a row with no person by its stored name; a row whose person is shown by that label
   v_pid := acc_person_of(v_seller, 'seller');
   if v_pid is not null then
     select * into cur from perf_seller_months s where s.store_id = v_store and s.month = v_month and s.person_id = v_pid for update;
   end if;
   if cur.seller is null then
     select * into cur from perf_seller_months s where s.store_id = v_store and s.month = v_month and s.seller = v_seller and s.person_id is null for update;
+  end if;
+  -- the label the page shows for a row's person, when the name no longer reads as them (a sales rep name of a person
+  -- who has lost the Sells tick): that row, if exactly one row of the month carries it
+  if cur.seller is null and v_seller <> '' then
+    if (select count(*) from perf_seller_months s where s.store_id = v_store and s.month = v_month and s.person_id is not null
+           and lower(btrim(acc_seller_label(s.person_id))) = lower(v_seller)) = 1 then
+      select * into cur from perf_seller_months s where s.store_id = v_store and s.month = v_month and s.person_id is not null
+         and lower(btrim(acc_seller_label(s.person_id))) = lower(v_seller) for update;
+    end if;
   end if;
   if cur.seller is null then raise exception 'That person is not in this month''s target split. Add them on the Inputs screen first.'; end if;
   v_counts := cur.programme_counts; v_paid := cur.paid_uzs;
