@@ -1,9 +1,9 @@
 -- Rollback of 20261229_acc_w5_03a_people_links: back to before wave 5, slice 5.3a. One transaction. Then
 -- notify pgrst, 'reload schema';
 -- Nothing read the links yet, so no screen, service or page goes back with it.
---   * DROPPED: the seven link triggers (*_person_links), the function acc_fill_person_links, the eight link columns
+--   * DROPPED: the seven link triggers (*_person_links), the function acc_fill_person_links, the seven link columns
 --     (ops_tickets.seller_id, pos_drafts.seller_id, perf_seller_rules.person_id, perf_ticket_marks.person_id,
---     crm_clients.client_owner_id and assigned_owner_id, tsk_tasks.owner_id and helper_id, with their indexes),
+--     crm_clients.client_owner_id and assigned_owner_id, tsk_tasks.owner_id, with their indexes),
 --     crm_sales_reps.person_id and crm_rep_aliases.person_id, the function acc_person_of, and board_users.sells.
 --   * The former sellers this step added are deleted: a person is one of them only when every mark the step gave
 --     is still there (role 'Former sales executive', switched off, the sign-in value 'none:...', no passcode, no
@@ -34,7 +34,6 @@ alter table public.perf_ticket_marks drop column if exists person_id;
 alter table public.crm_clients       drop column if exists client_owner_id;
 alter table public.crm_clients       drop column if exists assigned_owner_id;
 alter table public.tsk_tasks         drop column if exists owner_id;
-alter table public.tsk_tasks         drop column if exists helper_id;
 alter table public.crm_sales_reps    drop column if exists person_id;
 alter table public.crm_rep_aliases   drop column if exists person_id;
 drop function if exists public.acc_person_of(text);
@@ -69,7 +68,7 @@ begin
      and (table_name, column_name) in (('board_users', 'sells'), ('crm_sales_reps', 'person_id'), ('crm_rep_aliases', 'person_id'),
           ('ops_tickets', 'seller_id'), ('pos_drafts', 'seller_id'), ('perf_seller_rules', 'person_id'),
           ('perf_ticket_marks', 'person_id'), ('crm_clients', 'client_owner_id'), ('crm_clients', 'assigned_owner_id'),
-          ('tsk_tasks', 'owner_id'), ('tsk_tasks', 'helper_id'));
+          ('tsk_tasks', 'owner_id'));
   if n > 0 then raise exception '% column(s) of the step still there', n; end if;
   select count(*) into n from pg_trigger where not tgisinternal and tgname like '%\_person\_links';
   if n > 0 then raise exception '% link trigger(s) still there', n; end if;

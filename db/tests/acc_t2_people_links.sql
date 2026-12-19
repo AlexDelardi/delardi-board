@@ -75,7 +75,7 @@ begin
   delete from crm_sales_reps;
   insert into ops_stores(store_id, code, name) select 1, 'POS-STORE', 'POS store' where not exists (select 1 from ops_stores where store_id = 1);
   -- people: a current seller (with a seller row), one who starts later (a label, no seller row), a sales person with no
-  -- label, a task helper, and one whose name a second person will share but for its case (Part 2)
+  -- label, a person named as a task helper, and one whose name a second person will share but for its case (Part 2)
   insert into board_users(name, signin_hash, active, crm_rep_label, can_post_sales, role) values
     ('ZZP Seller A', 'zzp-hash-a', true, 'ZZP Seller A', true, 'Sales executive'),
     ('ZZP Starter',  'zzp-hash-s', true, 'ZZP Starter', false, 'Sales executive'),
@@ -117,7 +117,10 @@ begin
     ('ZZP-C4', 'client', 'ZZP Seller A', null);
   insert into tsk_tasks(scope_id, title, created_by, owner, helper) values
     (1, 'ZZP task 1', 'ZZP test', 'ZZP Plain', 'ZZP Helper'),
-    (1, 'ZZP task 2', 'ZZP test', 'zzp plain', null);
+    (1, 'ZZP task 2', 'ZZP test', 'zzp plain', null),
+    -- helpers as free text: two people in one, and junk (tsk_tasks.helper stays plain text, no link)
+    (1, 'ZZP task 3', 'ZZP test', null, 'ZZP Plain, ZZP Helper'),
+    (1, 'ZZP task 4', 'ZZP test', 'ZZP Plain', 'zzp ?? ask later; ZZP Nobody');
   set local session_replication_role = replica;
   update crm_clients set updated_at = timestamptz '2030-01-01 00:00+00' where client_id like 'ZZP-%';
   update tsk_tasks set updated_at = timestamptz '2030-01-01 00:00+00' where title like 'ZZP%';
@@ -191,8 +194,13 @@ begin
   assert (select string_agg(client_id || '=' || coalesce(client_owner_id::text, '-') || '/' || coalesce(assigned_owner_id::text, '-'), ',' order by client_id)
             from crm_clients where client_id like 'ZZP-%')
        = format('ZZP-C1=%s/%s,ZZP-C2=-/-,ZZP-C3=-/-,ZZP-C4=%s/-', c, a, a), 'clients linked, the store as no one';
-  assert (select string_agg(title || '=' || coalesce(owner_id::text, '-') || '/' || coalesce(helper_id::text, '-'), ',' order by title) from tsk_tasks where title like 'ZZP%')
-       = format('ZZP task 1=%s/%s,ZZP task 2=%s/-', p, h, p), 'tasks linked';
+  assert (select string_agg(title || '=' || coalesce(owner_id::text, '-'), ',' order by title) from tsk_tasks where title like 'ZZP%')
+       = format('ZZP task 1=%s,ZZP task 2=%s,ZZP task 3=-,ZZP task 4=%s', p, p, p), 'tasks linked by owner';
+  -- the helper is free text: several people or junk in it stopped nothing (the migration got here), and it has no link
+  assert not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'tsk_tasks'
+                      and column_name like 'helper%' and column_name <> 'helper'), 'task helper: no link column';
+  assert (select string_agg(title || '=' || helper, ',' order by title) from tsk_tasks where title in ('ZZP task 3', 'ZZP task 4'))
+       = 'ZZP task 3=ZZP Plain, ZZP Helper,ZZP task 4=zzp ?? ask later; ZZP Nobody', 'task helper: the free text kept as it was';
 
   -- ---- the triggers: a new row and a changed name take the person; a link set by the writer stays
   insert into ops_tickets(store_id, source, ticket_no, sold_at, seller, status, walk_in) values (1, 'delardi', 'ZZP-T9', date '2035-11-01', 'ZZP Cee F.', 'posted', true)
@@ -240,13 +248,13 @@ begin
   update crm_clients set client_owner = 'ZZP Seller A', assigned_owner = 'zzp cee f.' where client_id = 'ZZP-C9';
   assert (select client_owner_id = a and assigned_owner_id = c from crm_clients where client_id = 'ZZP-C9'), 'client: both owners changed';
 
-  insert into tsk_tasks(scope_id, title, created_by, owner, helper) values (1, 'ZZP task 9', 'ZZP test', 'ZZP Helper', 'ZZP Plain');
-  assert (select owner_id = h and helper_id = p from tsk_tasks where title = 'ZZP task 9'), 'task: a new row';
-  update tsk_tasks set owner = 'ZZP Plain', helper = null where title = 'ZZP task 9';
-  assert (select owner_id = p and helper_id is null from tsk_tasks where title = 'ZZP task 9'), 'task: owner and helper changed';
+  insert into tsk_tasks(scope_id, title, created_by, owner, helper) values (1, 'ZZP task 9', 'ZZP test', 'ZZP Helper', 'ZZP Plain, ZZP Nobody');
+  assert (select owner_id = h from tsk_tasks where title = 'ZZP task 9'), 'task: a new row (a free-text helper stops nothing)';
+  update tsk_tasks set owner = 'ZZP Plain', helper = 'junk; ZZP Helper' where title = 'ZZP task 9';
+  assert (select owner_id = p from tsk_tasks where title = 'ZZP task 9'), 'task: owner changed';
   update tsk_tasks set updated_at = timestamptz '2031-01-01 00:00+00' where title = 'ZZP task 9';
-  update tsk_tasks set helper = 'ZZP Helper' where title = 'ZZP task 9';
-  assert (select helper_id = h and updated_at = timestamptz '2031-01-01 00:00+00' from tsk_tasks where title = 'ZZP task 9'),
+  update tsk_tasks set owner = 'ZZP Helper' where title = 'ZZP task 9';
+  assert (select owner_id = h and updated_at = timestamptz '2031-01-01 00:00+00' from tsk_tasks where title = 'ZZP task 9'),
          'task: the trigger writes no "last changed" date';
 
   -- ---- who shows where: the former sellers in no pick list and no count of the switched-on

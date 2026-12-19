@@ -19,9 +19,10 @@ set local lock_timeout = '5s';
 --    'Unassigned' ("Shared (store)") has none: the store as a whole.
 -- 4. acc_person_of(name): the person a stored name stands for (db/functions/acc_person_of.sql).
 -- 5. Link columns, each beside its name: ops_tickets.seller_id, pos_drafts.seller_id, perf_seller_rules.person_id,
---    perf_ticket_marks.person_id, crm_clients.client_owner_id and assigned_owner_id, tsk_tasks.owner_id and
---    helper_id; perf_seller_months.person_id exists and its empty rows are filled. A link is cleared if its person
+--    perf_ticket_marks.person_id, crm_clients.client_owner_id and assigned_owner_id, tsk_tasks.owner_id;
+--    perf_seller_months.person_id exists and its empty rows are filled. A link is cleared if its person
 --    is ever deleted (people are switched off, not deleted).
+--    tsk_tasks.helper is free text (often several people, "X, Y") and stays plain text, with no link.
 -- 6. Every existing row is linked from its name. No "last changed" date moves: the client records are written as a
 --    system recount (crm.system_recompute), and the other tables have no trigger that would write one.
 -- 7. A trigger on each of the seven tables keeps the link filled from the name for every row written afterwards
@@ -115,12 +116,10 @@ alter table public.perf_ticket_marks add column if not exists person_id uuid ref
 alter table public.crm_clients       add column if not exists client_owner_id uuid references public.board_users(id) on delete set null;
 alter table public.crm_clients       add column if not exists assigned_owner_id uuid references public.board_users(id) on delete set null;
 alter table public.tsk_tasks         add column if not exists owner_id uuid references public.board_users(id) on delete set null;
-alter table public.tsk_tasks         add column if not exists helper_id uuid references public.board_users(id) on delete set null;
 create index if not exists ops_tickets_seller_id on public.ops_tickets (seller_id) where seller_id is not null;
 create index if not exists crm_clients_client_owner_id on public.crm_clients (client_owner_id) where client_owner_id is not null;
 create index if not exists crm_clients_assigned_owner_id on public.crm_clients (assigned_owner_id) where assigned_owner_id is not null;
 create index if not exists tsk_tasks_owner_id on public.tsk_tasks (owner_id) where owner_id is not null;
-create index if not exists tsk_tasks_helper_id on public.tsk_tasks (helper_id) where helper_id is not null;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- 6. Every existing row linked from its name. Only rows whose link would change are written. No "last changed"
@@ -134,8 +133,8 @@ update public.perf_seller_rules r set person_id = public.acc_person_of(r.seller)
  where r.person_id is distinct from public.acc_person_of(r.seller);
 update public.perf_ticket_marks m set person_id = public.acc_person_of(m.seller)
  where m.person_id is distinct from public.acc_person_of(m.seller);
-update public.tsk_tasks t set owner_id = public.acc_person_of(t.owner), helper_id = public.acc_person_of(t.helper)
- where t.owner_id is distinct from public.acc_person_of(t.owner) or t.helper_id is distinct from public.acc_person_of(t.helper);
+update public.tsk_tasks t set owner_id = public.acc_person_of(t.owner)
+ where t.owner_id is distinct from public.acc_person_of(t.owner);
 -- the target split: its links filled since 1 Dec 2026 stay as they are; only the empty ones are filled
 update public.perf_seller_months s set person_id = public.acc_person_of(s.seller)
  where s.person_id is null and public.acc_person_of(s.seller) is not null;
@@ -168,8 +167,8 @@ drop trigger if exists crm_clients_person_links on public.crm_clients;
 create trigger crm_clients_person_links before insert or update of client_owner, assigned_owner on public.crm_clients
   for each row execute function public.acc_fill_person_links('client_owner', 'client_owner_id', 'assigned_owner', 'assigned_owner_id');
 drop trigger if exists tsk_tasks_person_links on public.tsk_tasks;
-create trigger tsk_tasks_person_links before insert or update of owner, helper on public.tsk_tasks
-  for each row execute function public.acc_fill_person_links('owner', 'owner_id', 'helper', 'helper_id');
+create trigger tsk_tasks_person_links before insert or update of owner on public.tsk_tasks
+  for each row execute function public.acc_fill_person_links('owner', 'owner_id');
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- End check (counts only; no name is printed)
@@ -181,11 +180,10 @@ declare
     ['ops_tickets', 'seller', 'seller_id'], ['pos_drafts', 'seller', 'seller_id'],
     ['perf_seller_months', 'seller', 'person_id'], ['perf_seller_rules', 'seller', 'person_id'],
     ['perf_ticket_marks', 'seller', 'person_id'], ['crm_clients', 'client_owner', 'client_owner_id'],
-    ['crm_clients', 'assigned_owner', 'assigned_owner_id'], ['tsk_tasks', 'owner', 'owner_id'],
-    ['tsk_tasks', 'helper', 'helper_id']];
+    ['crm_clients', 'assigned_owner', 'assigned_owner_id'], ['tsk_tasks', 'owner', 'owner_id']];
   i integer;
 begin
-  -- every name that stands for a person has its link, and it is that person (all nine columns)
+  -- every name that stands for a person has its link, and it is that person (all eight columns)
   for i in 1 .. array_length(links, 1) loop
     execute format('select count(*) from public.%I where lower(btrim(coalesce(%I, ''''))) not in ('''', ''unassigned'', ''shared (store)'')'
                    ' and public.acc_person_of(%I) is null', links[i][1], links[i][2], links[i][2]) into n;

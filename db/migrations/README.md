@@ -186,10 +186,12 @@ function keeps reading and writing the names as today. Only Access lists the for
   label, then an old spelling; without case and outer spaces; '', 'Unassigned' and 'Shared (store)' are no one; when
   a step finds two people, no one.
 - Link columns beside the names: `ops_tickets.seller_id`, `pos_drafts.seller_id`, `perf_seller_rules.person_id`,
-  `perf_ticket_marks.person_id`, `crm_clients.client_owner_id` and `assigned_owner_id`, `tsk_tasks.owner_id` and
-  `helper_id`, each a reference to `board_users` (emptied if the person were deleted), indexed where a later reader
-  will look a person up; `perf_seller_months.person_id` existed and its empty rows are filled. Every row is filled
-  from its name, and no "last changed" date moves (the client records are written as a system recount).
+  `perf_ticket_marks.person_id`, `crm_clients.client_owner_id` and `assigned_owner_id`, `tsk_tasks.owner_id`, each a
+  reference to `board_users` (emptied if the person were deleted), indexed where a later reader will look a person
+  up; `perf_seller_months.person_id` existed and its empty rows are filled. Every row is filled from its name, and no
+  "last changed" date moves (the client records are written as a system recount).
+- `tsk_tasks.helper` is out of this step: it is free text that often lists several people ("X, Y", "X; Y") or holds
+  other words, so it stays plain text with no link (a list of helpers needs its own design later).
 - `acc_fill_person_links()`: one trigger per table (`*_person_links`, before insert or an update of the name) keeps
   the link filled from the name for every row written afterwards; a link the writer sets itself stays.
 - The end check stops the migration while any name that stands for a person is not linked to that person, a seller
