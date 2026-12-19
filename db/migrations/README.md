@@ -169,34 +169,62 @@ dropped, the figures counted from the copy again).
 ## People: one list, and a link beside every seller and owner (slice 5.3a)
 
 `20261229_acc_w5_03a_people_links.sql`, waiting for its go-live. Nobody sees a difference: every screen, service and
-function keeps reading and writing the names as today. Only Access lists the former sellers, under "Switched off"
-(approved 19 Dec 2026).
+function keeps reading and writing the names as today. Only Access lists the former sellers, under "Switched off",
+each marked "No passcode" (approved 19 Dec 2026). Names and labels are compared without case and outer spaces
+throughout. The step locks the ten tables it changes up front, in the till's order (`crm_clients`, `ops_tickets`,
+`pos_drafts`, the three `perf_` tables, `tsk_tasks`, `board_users`, `crm_sales_reps`, `crm_rep_aliases`).
 
 - `board_users.sells` ("Sells"): set, when the column is made, for every person with a seller label
-  (`crm_rep_label`). A run again does not set it again.
+  (`crm_rep_label`) other than the store's own 'Shared (store)'. A run again does not set it again.
 - The former sellers become people, made from the seller list (`crm_sales_reps`), never typed: each switched-off
-  row that is not 'Unassigned' and that no person's label points at becomes a switched-off person named by its label,
-  with the role 'Former sales executive', "Sells", no right, no passcode, and a sign-in value (`none:` and a random
-  uuid) that no passcode can match (sign-in compares the passcode's sha256 in hex, and asks for a switched-on
-  person). The step stops, adding no one, when such a label is empty or already someone's name, when two share a
-  label, or when a switched-on seller has no person.
-- `crm_sales_reps.person_id` and `crm_rep_aliases.person_id`: the person each seller and each old spelling is.
-  'Unassigned' ("Shared (store)") has none: the store as a whole.
-- `acc_person_of(name)`: the person a stored name stands for. A person's own name first, then a seller's name or
-  label, then an old spelling; without case and outer spaces; '', 'Unassigned' and 'Shared (store)' are no one; when
-  a step finds two people, no one.
+  row that is not 'Unassigned' (nor labelled 'Shared (store)'), that no person's label points at, **and whose source
+  name is on at least one ticket (`ops_tickets.seller`) or client (`client_owner` or `assigned_owner`)** becomes a
+  switched-off person named by its label, with the role 'Former sales executive', "Sells", no right, no passcode,
+  and a sign-in value (`none:` and a random uuid) that no passcode can match (sign-in compares the passcode's sha256
+  in hex, and asks for a switched-on person). A row nothing names (the import's empty 'Sales rep N' rows) never
+  becomes a person and keeps no person. The step counts the rows first and stops if it adds another number; it also
+  stops, adding no one, when such a label is empty or already someone's name, when two share a label, or when a
+  switched-on seller has no person.
+- Access (`acc_person_json`) says `passcode: 'none'` for a person whose sign-in value is `none:...`; the page shows
+  "No passcode" / "Нет кода" on the card and says in the panel that one is issued before switching on.
+  `acc_save_person` refuses to switch such a person on: "Issue a passcode first." (the page has the Russian).
+- `crm_sales_reps.person_id` and `crm_rep_aliases.person_id`: the person each seller and each old spelling is
+  (`acc_rep_person(source_name, label)`: the person whose label is the row's label, a switched-on one before a
+  switched-off one; no one when none or two). 'Unassigned' ("Shared (store)") has none: the store as a whole.
+- `acc_person_of(name, kind)`: the person a stored name stands for. For a seller or client owner name
+  (`kind = 'seller'`): the seller list first (source name, then old spelling, then label), and a person's own name
+  last, so that a seller's name is never read as another person who happens to be called so. For a task owner
+  (`kind = 'person'`, the default): a person's own name first, then the same three. The first step that finds the
+  name decides (a seller with no person is no one); '', 'Unassigned' and 'Shared (store)' are no one; when a step
+  finds two people, no one.
 - Link columns beside the names: `ops_tickets.seller_id`, `pos_drafts.seller_id`, `perf_seller_rules.person_id`,
   `perf_ticket_marks.person_id`, `crm_clients.client_owner_id` and `assigned_owner_id`, `tsk_tasks.owner_id`, each a
   reference to `board_users` (emptied if the person were deleted), indexed where a later reader will look a person
-  up; `perf_seller_months.person_id` existed and its empty rows are filled. Every row is filled from its name, and no
-  "last changed" date moves (the client records are written as a system recount).
+  up; `perf_seller_months.person_id` existed and its empty rows of the split are filled. A month saved the old way
+  (no share: `share_pct` is null) stays unlinked, also for rows written later: Performance reads a linked row as a
+  split row (the person's label as its name, the person picked in the form, the months a person sees), so linking
+  them would change what it shows; 5.3b moves those readers first. Every other row is filled from its name, and no
+  "last changed" date moves (the client records are written as a system recount, set for the transaction only).
 - `tsk_tasks.helper` is out of this step: it is free text that often lists several people ("X, Y", "X; Y") or holds
   other words, so it stays plain text with no link (a list of helpers needs its own design later).
-- `acc_fill_person_links()`: one trigger per table (`*_person_links`, before insert or an update of the name) keeps
-  the link filled from the name for every row written afterwards; a link the writer sets itself stays.
-- The end check stops the migration while any name that stands for a person is not linked to that person, a seller
-  or an old spelling is no person, or a former seller could sign in or holds a right.
+- `acc_fill_person_links(kind, name, link, ...)`: one trigger per table (`*_person_links`, before insert or an update
+  of the name) keeps the link filled from the name for every row written afterwards; a link the writer sets itself
+  stays. `acc_fill_seller_list_links()`: four triggers keep the seller list's links current: a seller row added or
+  given another source name or label (`crm_sales_reps_person_link`), its old spellings following a change of its
+  person (`crm_sales_reps_alias_links`), an old spelling added or moved (`crm_rep_aliases_person_link`), and a person
+  added, deleted, switched on or off, or given another label (`board_users_seller_list_links`).
+- The new links stay out of what the screens are sent: `pos_ticket_detail` leaves `ticket.seller_id` out, and
+  crm-api v15 (`crm/src/api/index.ts`) leaves `client_owner_id` and `assigned_owner_id` out of the client card.
+  **crm-api needs a deploy** (`py deploy/deploy.py crm-api`), best before this migration goes live: until it is
+  deployed after the migration, the card's answer carries the two ids (no screen shows them).
+- The end check stops the migration while any name that stands for a person is not linked to that person (names of
+  the store, its label and its old spellings, are no one and rightly so), a row of a month saved the old way has a
+  link, a seller's source name or label or an old
+  spelling reads as anyone but its own person, a seller that is switched on or named on a ticket or client is no
+  person, the store's label marks someone as selling, or a former seller could sign in or holds a right.
 
-The readers and writers move to the links in 5.3b. Test: `db/tests/acc_t2_people_links.sql`. Undo:
-`db/rollback/acc_w5_03a_people_links_rollback.sql` (drops the triggers, the link columns, both functions and
-"Sells"; deletes the former sellers the step added, unless something points at them; the split's other links stay).
+The readers and writers move to the links in 5.3b. Test: `db/tests/acc_t2_people_links.sql`. Read-only check at any
+time: `db/checks/people_links.sql` (every count 0). Undo: `db/rollback/acc_w5_03a_people_links_rollback.sql` (drops
+the eleven triggers, the link columns, the four functions and "Sells"; deletes the former sellers the step added,
+unless something points at them; puts `acc_person_json`, `acc_save_person` and `pos_ticket_detail` back as they were;
+the split's other links stay; crm-api v15 can stay).

@@ -8,8 +8,9 @@ CREATE OR REPLACE FUNCTION public.acc_fill_person_links()
  SET search_path TO 'public', 'pg_temp'
 AS $function$
 -- Keeps a person link filled from the name beside it (wave 5, slice 5.3a), so that every writer that stores only the
--- name keeps working unchanged. A BEFORE INSERT OR UPDATE OF <name columns> trigger; its arguments come in pairs:
--- the name column, then its link column (for example 'seller', 'seller_id').
+-- name keeps working unchanged. A BEFORE INSERT OR UPDATE OF <name columns> trigger. Its first argument is the kind of
+-- name, as acc_person_of takes it ('seller' or 'person'); the others come in pairs: the name column, then its link
+-- column (for example 'seller', 'seller', 'seller_id').
 --   * a new row whose link is empty takes the person of its name (acc_person_of);
 --   * a changed name takes the person of the new name, unless the same statement also set the link itself.
 -- It touches nothing else in the row (no "last changed" date).
@@ -17,7 +18,7 @@ declare
   n jsonb := to_jsonb(new);
   o jsonb;
   v_set jsonb := '{}'::jsonb;
-  i integer := 0;
+  i integer := 1;
 begin
   if tg_op = 'UPDATE' then
     o := to_jsonb(old);
@@ -25,11 +26,11 @@ begin
   while i + 1 < tg_nargs loop
     if tg_op = 'INSERT' then
       if n -> tg_argv[i + 1] is null or n -> tg_argv[i + 1] = 'null'::jsonb then
-        v_set := v_set || jsonb_build_object(tg_argv[i + 1], acc_person_of(n ->> tg_argv[i]));
+        v_set := v_set || jsonb_build_object(tg_argv[i + 1], acc_person_of(n ->> tg_argv[i], tg_argv[0]));
       end if;
     elsif n -> tg_argv[i] is distinct from o -> tg_argv[i]
           and n -> tg_argv[i + 1] is not distinct from o -> tg_argv[i + 1] then
-      v_set := v_set || jsonb_build_object(tg_argv[i + 1], acc_person_of(n ->> tg_argv[i]));
+      v_set := v_set || jsonb_build_object(tg_argv[i + 1], acc_person_of(n ->> tg_argv[i], tg_argv[0]));
     end if;
     i := i + 2;
   end loop;

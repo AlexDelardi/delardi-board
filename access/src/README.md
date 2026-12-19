@@ -23,6 +23,7 @@ Rules worth knowing:
 - A person who is already switched off and still has open tasks in their name gets a quiet "Hand over open tasks" button in their panel (asked for when the panel opens; no button when there is nothing, or when the question fails). It runs the same question under the title "Hand over {name}'s open tasks?" and calls `switch_off`, which for such a person only hands over what is left.
 - Nobody removes their own access to the tool or switches themselves off. Access to the tool is never copied to a new person.
 - Every change is written to `acc_log`, and so is every look at a passcode.
+- A person made without a passcode (the former sellers, added from the old seller list in slice 5.3a) shows "No passcode" on the card and in the panel. They cannot be switched on until a passcode is issued ("New passcode"): the database refuses with "Issue a passcode first."
 
 ## Service actions (`api/index.ts`)
 

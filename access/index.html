@@ -459,7 +459,7 @@ const RU = {
   "Cancel": "Отмена", "Close": "Закрыть", "Save": "Сохранить", "Saving…": "Сохраняю…", "Saved.": "Сохранено.", "Copy": "Копировать", "Copied.": "Скопировано.",
   "+ Add a person": "+ Добавить человека", "Switched off": "Отключены", "Switched off ({n})": "Отключены ({n})", "Active": "Активен", "Test login": "Тестовый вход",
   "No role": "Роль не указана", "Sales rep: {r}": "Продавец: {r}", "Last sign-in {d}": "Последний вход {d}", "No sign-in on record": "Входов не записано",
-  "Passcode can be looked up": "Код можно посмотреть", "Passcode set earlier": "Код задан ранее",
+  "Passcode can be looked up": "Код можно посмотреть", "Passcode set earlier": "Код задан ранее", "No passcode": "Нет кода",
   "Name": "Имя", "Role": "Роль", "Sales rep name": "Имя продавца", "Sales rep name in the CRM": "Имя продавца в CRM",
   "The name this person has as a sales rep and client owner in the CRM. Leave empty if they are not a rep.": "Имя, под которым человек значится продавцом и ответственным за клиентов в CRM. Оставьте пустым, если он не продавец.",
   "Start with the rights of": "Взять права как у", "Nobody: no rights": "Ни у кого: без прав",
@@ -494,6 +494,8 @@ const RU = {
   "Passcodes cannot be issued or shown yet: the passcode key is not set up.": "Коды пока нельзя выдавать и показывать: ключ для кодов не настроен.",
   "This passcode was set earlier and cannot be shown. Issue a new one.": "Этот код задан ранее, показать его нельзя. Выдайте новый.",
   "This passcode can no longer be shown. Issue a new one.": "Этот код больше нельзя показать. Выдайте новый.",
+  "This person has no passcode. Issue one before switching them on.": "У этого человека нет кода. Выдайте код, прежде чем включать его.",
+  "Issue a passcode first.": "Сначала выдайте код.",
   "That passcode is already in use. Generate another.": "Такой код уже используется. Создайте другой.",
   "This is the last administrator. Give the right to someone else first.": "Это последний администратор. Сначала передайте право другому.",
   "Person": "Человек", "Right": "Право", "Tool": "Инструмент", "On": "Вкл", "Off": "Выкл",
@@ -777,6 +779,7 @@ function pending(sec) {
 const noKeyNote = () => (S.doc && S.doc.passcode_key === false
   ? el("p", { class: "notice", id: "no-key", role: "note", text: tr("Passcodes cannot be issued or shown yet: the passcode key is not set up.") }) : null);
 
+const passcodeTag = (p) => (p.passcode === "viewable" ? "Passcode can be looked up" : p.passcode === "none" ? "No passcode" : "Passcode set earlier");
 function personCard(p) {
   const meta = [
     el("span", { class: "meta-bit", text: p.role || tr("No role") }),
@@ -788,7 +791,7 @@ function personCard(p) {
     isMe(p) ? el("span", { class: "tag info", text: tr("This is you.") }) : null,
     p.test ? el("span", { class: "tag line", text: tr("Test login") }) : null,
     !p.active ? el("span", { class: "tag line", text: tr("Switched off") }) : null,
-    el("span", { class: "tag " + (p.passcode === "viewable" ? "info" : "line"), text: tr(p.passcode === "viewable" ? "Passcode can be looked up" : "Passcode set earlier") }),
+    el("span", { class: "tag " + (p.passcode === "viewable" ? "info" : "line"), text: tr(passcodeTag(p)) }),
   ];
   return el("li", { class: "person" + (p.active ? "" : " is-off"), "data-id": p.person_id },
     el("button", { type: "button", class: "person-open", "aria-label": p.name, onclick: () => openPerson(p.person_id) },
@@ -894,6 +897,7 @@ function renderPanel() {
     const pass = el("div", { class: "pass-box", id: "pass-box" },
       el("span", { class: "lbl", text: tr("Passcode") }),
       el("p", { class: "small", id: "pass-state", text: p.passcode === "viewable" ? tr("Set {d}. It can be looked up here; each look is recorded.", { d: fmtDate(p.passcode_set_at) })
+        : p.passcode === "none" ? tr("This person has no passcode. Issue one before switching them on.")
         : tr("This passcode was set before this tool and cannot be shown. A new one can be issued.") }),
       el("div", { id: "pass-shown" }),
       el("div", { class: "pass-act" },

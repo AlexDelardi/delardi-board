@@ -1,42 +1,65 @@
--- public.acc_person_of(p_name text)
+-- public.acc_person_of(p_name text, p_kind text)
 -- Generated from the database by db/dev/export_functions.sh. Change the function here, then make the migration
 -- with db/dev/make_paste.sh — see db/functions/README.md
-CREATE OR REPLACE FUNCTION public.acc_person_of(p_name text)
+CREATE OR REPLACE FUNCTION public.acc_person_of(p_name text, p_kind text DEFAULT 'person'::text)
  RETURNS uuid
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
 -- The person (board_users.id) a name stored as text stands for (wave 5, slice 5.3a). Compared without case and
--- without spaces around it. In this order, and the first step that finds anyone decides:
---   1. a person's own name (board_users.name);
---   2. a seller's name in the old seller list (crm_sales_reps.source_name or its label) -> that row's person;
---   3. an old spelling (crm_rep_aliases.alias) -> its person, or else the person of the seller it names.
--- No person (null): an empty name, 'Unassigned' and 'Shared (store)' (the store as a whole, no single person), and a
--- name that no step finds. It never guesses: when a step finds two different people, the answer is null.
+-- without spaces around it. p_kind says what kind of column the name comes from:
+--   'seller' (a seller or a client owner: ops_tickets, pos_drafts, perf_seller_months, perf_seller_rules,
+--   perf_ticket_marks, crm_clients) reads the seller list first, because those names were written from it:
+--     1. a seller's source name (crm_sales_reps.source_name) -> that row's person;
+--     2. an old spelling (crm_rep_aliases.alias) -> its person, or else the person of the seller it names;
+--     3. a seller's label (crm_sales_reps.label) -> that row's person;
+--     4. a person's own name (board_users.name).
+--   'person' (tsk_tasks.owner, written from the list of people): a person's own name first, then 1, 2 and 3.
+-- The first step that finds the name decides, even when its answer is no one (a seller with no person): a seller's
+-- name is never taken for someone else's. No person (null): an empty name, 'Unassigned' and 'Shared (store)' (the
+-- store as a whole), a name no step finds, and a step that finds two different people (it never guesses).
 declare
   k text := lower(btrim(coalesce(p_name, '')));
   v uuid[];
+  hit boolean;
 begin
+  if p_kind is null or p_kind not in ('seller', 'person') then
+    raise exception 'acc_person_of: the kind is seller or person';
+  end if;
   if k in ('', 'unassigned', 'shared (store)') then
     return null;
   end if;
-  select array_agg(u.id) into v from board_users u where lower(btrim(u.name)) = k;
-  if v is not null then
+  if p_kind = 'person' then
+    select array_agg(u.id) into v from board_users u where lower(btrim(u.name)) = k;
+    if v is not null then
+      return case when cardinality(v) = 1 then v[1] end;
+    end if;
+  end if;
+  select count(*) > 0, array_agg(distinct r.person_id) filter (where r.person_id is not null) into hit, v
+    from crm_sales_reps r where lower(btrim(r.source_name)) = k;
+  if hit then
     return case when cardinality(v) = 1 then v[1] end;
   end if;
-  select array_agg(distinct r.person_id) into v from crm_sales_reps r
-   where r.person_id is not null and (lower(btrim(r.source_name)) = k or lower(btrim(r.label)) = k);
-  if v is not null then
-    return case when cardinality(v) = 1 then v[1] end;
-  end if;
-  select array_agg(distinct coalesce(a.person_id, r.person_id)) into v
+  select count(*) > 0, array_agg(distinct coalesce(a.person_id, r.person_id)) filter (where coalesce(a.person_id, r.person_id) is not null)
+    into hit, v
     from crm_rep_aliases a left join crm_sales_reps r on r.source_name = a.source_name
-   where lower(btrim(a.alias)) = k and coalesce(a.person_id, r.person_id) is not null;
-  if v is not null then
+   where lower(btrim(a.alias)) = k;
+  if hit then
     return case when cardinality(v) = 1 then v[1] end;
+  end if;
+  select count(*) > 0, array_agg(distinct r.person_id) filter (where r.person_id is not null) into hit, v
+    from crm_sales_reps r where lower(btrim(r.label)) = k;
+  if hit then
+    return case when cardinality(v) = 1 then v[1] end;
+  end if;
+  if p_kind = 'seller' then
+    select array_agg(u.id) into v from board_users u where lower(btrim(u.name)) = k;
+    if v is not null then
+      return case when cardinality(v) = 1 then v[1] end;
+    end if;
   end if;
   return null;
 end $function$;
-revoke execute on function public.acc_person_of(text) from public, anon, authenticated;
-grant execute on function public.acc_person_of(text) to service_role;
+revoke execute on function public.acc_person_of(text, text) from public, anon, authenticated;
+grant execute on function public.acc_person_of(text, text) to service_role;

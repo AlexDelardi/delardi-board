@@ -139,6 +139,7 @@ function handle(body) {
       if ("active" in o) {
         const on = o.active === true;
         if (!on && p === u) fail(409, "You cannot switch yourself off.");
+        if (on && !p.active && p.passcode === "none") fail(409, "Issue a passcode first.");
         if (on !== p.active) { log(u.name, p, "active", "active", String(p.active), String(on)); p.active = on; if (!on) for (const [t, n] of sessions) if (n === p.name) sessions.delete(t); }
       }
       return [200, passcode ? { person: clone(p), passcode } : { person: clone(p) }];
