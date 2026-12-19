@@ -57,9 +57,10 @@ begin
                    'paid_months', coalesce(bc.n_paid, 0)) order by (r.kind = 'client') desc, r.rule_id)
                  from perf_basis_rules r left join bc on bc.rule_id = r.rule_id), '[]'::jsonb),
       'seller', coalesce((select jsonb_agg(jsonb_build_object('id', r.rule_id, 'pattern', r.pattern, 'seller', r.seller,
-                   'seller_name', coalesce((select x->>'label' from jsonb_array_elements(v_people) x where x->>'seller' = r.seller limit 1),
-                                           (select min(q.label) from crm_sales_reps q where q.source_name = r.seller), r.seller),
-                   'on_list', exists (select 1 from jsonb_array_elements(v_people) x where x->>'seller' = r.seller),
+                   -- wave 5, slice 5.3b: the rule's person (perf_seller_rules.person_id) by label; on the list while they sell
+                   -- and are switched on
+                   'seller_name', coalesce(acc_seller_label(r.person_id), r.seller),
+                   'on_list', r.person_id is not null and exists (select 1 from jsonb_array_elements(v_people) x where (x->>'person_id')::uuid = r.person_id),
                    'added_by', r.added_by, 'added_at', r.added_at, 'tickets', coalesce(sc.n, 0), 'tickets_all', coalesce(sc.n_all, 0),
                    'paid_months', coalesce(sc.n_paid, 0)) order by r.rule_id)
                  from perf_seller_rules r left join sc on sc.rule_id = r.rule_id), '[]'::jsonb)));

@@ -13,7 +13,7 @@ declare
   v_basis text := btrim(coalesce(p->>'basis', ''));
   v_note text := nullif(btrim(coalesce(p->>'note', '')), '');
   v_person text := lower(btrim(coalesce(p->>'person_id', '')));
-  v_seller text; v_id bigint;
+  v_seller text; v_pid uuid; v_id bigint;
 begin
   if not ops_has_right(p_actor, 'view_performance') then raise exception 'Your account cannot open Performance.'; end if;
   if not exists (select 1 from board_users u where u.name = p_actor and u.active and u.can_edit_performance) then
@@ -44,12 +44,15 @@ begin
     insert into perf_input_log(actor, what, ref, old, new)
       values (p_actor, 'rule_add', 'basis:' || v_id, null, (select to_jsonb(r) from perf_basis_rules r where r.rule_id = v_id));
   else
-    select x->>'seller' into v_seller from jsonb_array_elements(perf_sellers()) x where lower(x->>'person_id') = v_person limit 1;
+    -- wave 5, slice 5.3b: a switched-on seller of the list; the rule stores the link and the person's name beside it
+    select u.name, u.id into v_seller, v_pid from board_users u
+     where exists (select 1 from jsonb_array_elements(perf_sellers()) x where lower(x->>'person_id') = v_person and (x->>'person_id')::uuid = u.id);
     if v_seller is null then raise exception 'Choose the person from the list.'; end if;
     if exists (select 1 from perf_seller_rules r where lower(btrim(r.pattern)) = lower(v_pattern)) then
       raise exception 'There is already a rule for that.';
     end if;
-    insert into perf_seller_rules(pattern, seller, added_by, added_at) values (v_pattern, v_seller, p_actor, now()) returning rule_id into v_id;
+    insert into perf_seller_rules(pattern, seller, person_id, added_by, added_at) values (v_pattern, v_seller, v_pid, p_actor, now())
+      returning rule_id into v_id;
     insert into perf_input_log(actor, what, ref, old, new)
       values (p_actor, 'rule_add', 'seller:' || v_id, null, (select to_jsonb(r) from perf_seller_rules r where r.rule_id = v_id));
   end if;

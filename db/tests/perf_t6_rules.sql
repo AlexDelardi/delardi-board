@@ -20,8 +20,11 @@ begin
   insert into board_users(name, signin_hash, active) values ('Zz Nobody', 'zz-hash-ru-3', true);
   insert into board_users(name, signin_hash, active, can_view_performance, can_edit_performance) values ('Zz Off', 'zz-hash-ru-4', false, true, true);
   insert into crm_sales_reps(source_name, label, active) values ('Zz Ann', 'Ann Zz', true), ('Zz Bee', 'Bee Zz', true), ('Zz Gone', 'Gone Zz', false);
-  insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Ann', 'zz-hash-ru-a', true, 'Ann Zz') returning id into pa;
-  insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Bee', 'zz-hash-ru-b', true, 'Bee Zz') returning id into pb;
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('Zz Ann', 'zz-hash-ru-a', true, true, 'Ann Zz') returning id into pa;
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('Zz Bee', 'zz-hash-ru-b', true, true, 'Bee Zz') returning id into pb;
+  -- since 5.3b the sellers are the people with the Sells tick (a former seller: switched off); their names are their
+  -- Colibri spellings, as in production (pre-check P4), and the screens show them by label
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('Zz Gone', 'zz-hash-ru-g', false, true, 'Gone Zz');
   insert into crm_clients(client_id, record_type, name_colibri) values
     ('DLD-9701', 'client', 'Zztest Owner'), ('DLD-9702', 'client', 'Zztest Plain'), ('DLD-9703', 'client', 'Zztest Other');
   -- tickets of the last twelve months, all sold by Zz Ann
@@ -85,7 +88,7 @@ begin
      and not exists (select 1 from perf_input_log), 'a refused rule writes nothing';
 
   -- ================================================================ before any rule: every ticket is retail, sold by its own seller
-  assert (select count(*) from perf_tickets(today - 500, today + 1) where ticket_no like 'RU-%' and basis = 'retail' and seller = 'Zz Ann') = 7, 'no rule yet';
+  assert (select count(*) from perf_tickets(today - 500, today + 1) where ticket_no like 'RU-%' and basis = 'retail' and seller = 'Ann Zz') = 7, 'no rule yet (since 5.3b the seller is shown by label)';
   -- a rule that was there before the screen: nobody is on record for it
   insert into perf_seller_rules(pattern, seller) values ('zzsold second', 'Zz Gone') returning rule_id into id_old;
   insert into perf_seller_rules(pattern, seller) values ('zzsold first', 'Zz Typed By Hand') returning rule_id into id_first;
@@ -115,7 +118,7 @@ begin
   -- ================================================================ the list, with what each rule decides
   d := perf_rules('Zz Editor');
   assert (d->>'can_edit')::boolean and d->>'since' = (today - interval '12 months')::date::text, 'the editor may change; twelve months back: ' || (d - 'basis' - 'seller' - 'people')::text;
-  assert (select count(*) from jsonb_array_elements(d->'people') p where p->>'seller' in ('Zz Ann', 'Zz Bee')) = 2, 'the people a seller rule can name';
+  assert (select count(*) from jsonb_array_elements(d->'people') p where p->>'seller' in ('Ann Zz', 'Bee Zz')) = 2, 'the people a seller rule can name (by label)';
   select v into x from jsonb_array_elements(d->'basis') v where (v->>'id')::bigint = id_client;
   -- t1 and t3 (the client rule wins over the note rule on t3); the training ticket never counts
   assert x->>'kind' = 'client' and x->>'pattern' = 'DLD-9701' and x->>'basis' = 'founder' and x->>'client_name' = 'Zztest Owner' and x->>'note' = 'Zz owner'
@@ -156,7 +159,7 @@ begin
 
   -- ================================================================ what the rules do to the tickets (perf_tickets is unchanged, it reads the tables)
   assert (select string_agg(ticket_no || ':' || basis || ':' || seller, ' ' order by ticket_no) from perf_tickets(today - 500, today + 1) where ticket_no like 'RU-%')
-       = 'RU-1:founder:Zz Ann RU-2:staff:Zz Ann RU-3:founder:Zz Ann RU-4:staff:Zz Ann RU-5:staff:Zz Ann RU-6:retail:Zz Gone RU-7:retail:Zz Bee',
+       = 'RU-1:founder:Ann Zz RU-2:staff:Ann Zz RU-3:founder:Ann Zz RU-4:staff:Ann Zz RU-5:staff:Ann Zz RU-6:retail:Gone Zz RU-7:retail:Bee Zz',
     'the rules count the tickets: ' || (select string_agg(ticket_no || ':' || basis || ':' || seller, ' ' order by ticket_no) from perf_tickets(today - 500, today + 1) where ticket_no like 'RU-%');
 
   -- ================================================================ a ticket corrected by hand is not the rule's any more
@@ -174,34 +177,41 @@ begin
   perform perf_mark_ticket(t2, '{}', 'Zz Editor'); perform perf_mark_ticket(t4, '{}', 'Zz Editor'); perform perf_mark_ticket(t7, '{}', 'Zz Editor');
 
   -- ================================================================ "Correct ticket": the seller is a known name
+  -- since 5.3b: a person who sells (switched on, or a former seller), by label or by a spelling an older page sends; the
+  -- correction stores the link and the person's name, and the tickets show the label
   perform perf_mark_ticket(t1, '{"seller":"Zz Bee"}', 'Zz Editor');                 -- a person of the list
-  assert (select seller from perf_tickets(today - 30, today + 1) where ticket_id = t1) = 'Zz Bee', 'a person of the list';
+  assert (select seller from perf_tickets(today - 30, today + 1) where ticket_id = t1) = 'Bee Zz', 'a person of the list';
+  assert (select seller = 'Zz Bee' and person_id = pb from perf_ticket_marks where ticket_id = t1), 'the correction stores the person and their name';
   insert into ops_tickets(store_id, source, ticket_no, sold_at, status, seller) values (1, 'colibri', 'RU-OLD', today - 900, 'posted', 'Zz Left Long Ago');
-  perform perf_mark_ticket(t1, '{"seller":" Zz Left Long Ago "}', 'Zz Editor');     -- not on the list, but a name tickets carry
-  assert (select seller from perf_ticket_marks where ticket_id = t1) = 'Zz Left Long Ago', 'a name the tickets carry';
-  foreach e in array array['Zz Nobody Sells', 'Gone Zz', 'Zz Person Bee', 'zz left long ago'] loop   -- nobody; a rep name that is closed; an account name; a ticket name in another case
+  perform perf_mark_ticket(t1, '{"seller":" Zz Left Long Ago "}', 'Zz Editor');     -- no person, but a name tickets carry
+  assert (select seller = 'Zz Left Long Ago' and person_id is null from perf_ticket_marks where ticket_id = t1), 'a name the tickets carry, with no person: kept unlinked';
+  foreach e in array array['Zz Nobody Sells', 'Zz Editor', 'zz left long ago'] loop   -- nobody; a person who does not sell; a ticket name in another case
     begin perform perf_mark_ticket(t1, jsonb_build_object('seller', e), 'Zz Editor'); fn := null; exception when raise_exception then fn := sqlerrm; end;
     assert fn = 'Choose the seller from the list.', format('an unknown seller (%s): %s', e, coalesce(fn, 'no error'));
   end loop;
   assert (select seller from perf_ticket_marks where ticket_id = t1) = 'Zz Left Long Ago', 'a refused correction changes nothing';
-  -- what a person would type in the free-text field of the page before this one: a person of the list by sales-rep name
-  -- or by the name on their tickets, any case. It is stored as the name that person's tickets carry.
+  -- a seller by label or by the name on their tickets, any case: stored as the person (link and name)
   foreach e in array array['Bee Zz', ' bee zz ', 'zz bee', 'ZZ BEE'] loop
     perform perf_mark_ticket(t3, jsonb_build_object('seller', e), 'Zz Editor');
-    assert (select seller from perf_ticket_marks where ticket_id = t3) = 'Zz Bee', format('typed as %s, stored as the name the tickets carry: %s', e, (select seller from perf_ticket_marks where ticket_id = t3));
+    assert (select seller = 'Zz Bee' and person_id = pb from perf_ticket_marks where ticket_id = t3), format('typed as %s, stored as the person: %s', e, (select seller from perf_ticket_marks where ticket_id = t3));
     perform perf_mark_ticket(t3, '{}', 'Zz Editor');
   end loop;
-  -- the earlier sellers the list offers: names on tickets of the last 24 months that are not a person of the list today
+  -- the earlier sellers the list offers: since 5.3b the former sellers (Sells, switched off) whose link is on a posted
+  -- ticket of the last 24 months, once each, by label; a name on a ticket with no person is not offered
   insert into ops_tickets(store_id, source, ticket_no, sold_at, status, seller) values
-    (1, 'colibri', 'RE-1', today - 300, 'posted', ' Zz Left Lately '), (1, 'colibri', 'RE-2', today - 500, 'posted', 'Zz Left Lately'),
+    (1, 'colibri', 'RE-1', today - 300, 'posted', ' Zz Left Lately '), (1, 'colibri', 'RE-2', today - 500, 'posted', 'Zz Gone'),
+    (1, 'colibri', 'RE-6', today - 200, 'posted', 'zz gone'),
     (1, 'colibri', 'RE-3', today - 100, 'void', 'Zz Never Posted'), (1, 'training', 'RE-4', today - 100, 'posted', 'Zz Trainee'), (1, 'colibri', 'RE-5', today - 100, 'posted', '  ');
   d := perf_earlier_sellers();
-  assert (select jsonb_agg(v order by v->>'seller') from jsonb_array_elements(d) v where v->>'seller' like 'Zz %') = '[{"seller":"Zz Left Lately","name":"Zz Left Lately"}]'::jsonb,
-    'earlier sellers: once each, trimmed, without the people of the list (Zz Ann), a name last seen over 24 months ago (Zz Left Long Ago), a void ticket, a training ticket or an empty name: ' || d::text;
+  assert (select jsonb_agg(v order by v->>'seller') from jsonb_array_elements(d) v where v->>'seller' like '%Zz%') = '[{"seller":"Gone Zz","name":"Gone Zz"}]'::jsonb,
+    'earlier sellers: the former seller once, by label, under two spellings; not the people of the list, a name with no person, a void or training ticket, an empty name: ' || d::text;
   assert not exists (select 1 from jsonb_array_elements(d) v where btrim(v->>'seller') = ''), 'no empty name';
   assert perf_earlier_sellers(903::smallint) = '[]'::jsonb, 'another store has its own';
+  perform perf_mark_ticket(t3, '{"seller":"Gone Zz"}', 'Zz Editor');
+  assert (select seller from perf_tickets(today - 90, today + 1) where ticket_id = t3) = 'Gone Zz', 'an earlier seller can be chosen';
+  assert (select seller = 'Zz Gone' and person_id is not null from perf_ticket_marks where ticket_id = t3), 'and is stored as the person';
   perform perf_mark_ticket(t3, '{"seller":"Zz Left Lately"}', 'Zz Editor');
-  assert (select seller from perf_tickets(today - 90, today + 1) where ticket_id = t3) = 'Zz Left Lately', 'an earlier seller can be chosen';
+  assert (select seller from perf_tickets(today - 90, today + 1) where ticket_id = t3) = 'Zz Left Lately', 'a name a ticket carries, with no person, as before';
   perform perf_mark_ticket(t3, '{}', 'Zz Editor');
   -- a correction typed before the check stays readable and can be saved again with another field changed
   update perf_ticket_marks set seller = 'Zz Typed Freely' where ticket_id = t1;
@@ -227,7 +237,7 @@ begin
   perform perf_rule_remove('basis', id_note, 'Zz Editor');
   perform perf_rule_remove('seller', id_sell, 'Zz Editor');
   assert (select string_agg(ticket_no || ':' || basis || ':' || seller, ' ' order by ticket_no) from perf_tickets(today - 500, today + 1) where ticket_no like 'RU-%')
-       = 'RU-1:retail:Zz Ann RU-2:retail:Zz Ann RU-3:retail:Zz Ann RU-4:retail:Zz Ann RU-5:retail:Zz Ann RU-6:retail:Zz Gone RU-7:retail:Zz Ann', 'without the rules the tickets are counted as before';
+       = 'RU-1:retail:Ann Zz RU-2:retail:Ann Zz RU-3:retail:Ann Zz RU-4:retail:Ann Zz RU-5:retail:Ann Zz RU-6:retail:Gone Zz RU-7:retail:Ann Zz', 'without the rules the tickets are counted as before';
   begin perform perf_rule_remove('basis', id_note, 'Zz Editor'); e := null; exception when raise_exception then e := sqlerrm; end;
   assert e like 'That rule was not found%', 'removed twice';
 
@@ -254,7 +264,8 @@ rollback;
 
 -- ---------------------------------------------------------------- the rollback file, then the migration again
 -- The rollback drops the four functions and puts perf_mark_ticket back; perf_brands is the same before, between and
--- after; the rules stay and keep counting. The migration applied again gives the same functions and still lists the rule.
+-- after; the rules stay and keep counting. The migration applied again, with 5.3b3 on top, gives the same functions and
+-- still lists the rule.
 insert into board_users(name, signin_hash, active, can_view_performance, can_edit_performance) values ('Zz Rules Keep', 'zz-hash-ru-keep', true, true, true);
 select perf_rule_add('{"kind":"note","pattern":"zzkeep these words","basis":"other"}', 'Zz Rules Keep') is not null as added \gset
 select string_agg(p.proname || ' ' || md5(p.prosrc), ', ' order by p.proname) as fn_new from pg_proc p
@@ -268,6 +279,13 @@ select (select count(*) from pg_proc p where p.pronamespace = 'public'::regnames
        (select (pg_get_functiondef('public.perf_mark_ticket(uuid,jsonb,text)'::regprocedure) not like '%Choose the seller%')::int) as rb_mark_old \gset
 begin;
 \i db/migrations/archive/20261221_perf_w4_1d_rules.sql
+commit;
+-- The archived migration holds the functions as wave 4.1 wrote them; since 5.3b3 (20261230_acc_w5_03b3_perf.sql)
+-- they read the person links. That step is applied again on top (as production got it: db/dev/make_paste.sh --body), so
+-- the database is the built one again and the functions must be the same as before the rollback.
+\set b3_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b3_perf.sql db/migrations/archive/20261230_acc_w5_03b3_perf.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+begin;
+:b3_body
 commit;
 select string_agg(p.proname || ' ' || md5(p.prosrc), ', ' order by p.proname) as fn_again from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('perf_rules', 'perf_rule_add', 'perf_rule_remove', 'perf_mark_ticket', 'perf_earlier_sellers') \gset
@@ -283,7 +301,7 @@ select set_config('zz.fn_new', :'fn_new', false) as s1, set_config('zz.fn_again'
        set_config('zz.counts', :'rb_fns' || ' ' || :'rb_open' || ' ' || :'rb_rows' || ' ' || :'rb_brands_old' || ' ' || :'rb_mark_old' || ' ' || :'again_open' || ' ' || :'again_rule', false) as s3 \gset
 do $$ begin
   assert current_setting('zz.counts') = '0 0 1 1 1 0 1', 'functions left after the rollback, open objects, the rule kept, brands and the ticket correction as before, open objects after applying again, the rule listed again: ' || current_setting('zz.counts');
-  assert current_setting('zz.fn_again') = current_setting('zz.fn_new'), 'applied again, the functions are the same';
+  assert current_setting('zz.fn_again') = current_setting('zz.fn_new'), 'applied again with 5.3b3 on top, the functions are the same';
   assert current_setting('zz.brands') = 'same', 'perf_brands is the same after the migration is applied again';
   assert not exists (select 1 from board_users where name = 'Zz Rules Keep') and not exists (select 1 from perf_basis_rules where pattern = 'zzkeep these words'), 'tidied up';
 end $$;

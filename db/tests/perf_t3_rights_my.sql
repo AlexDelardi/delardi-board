@@ -16,9 +16,9 @@ begin
   insert into board_users(name, signin_hash, active, can_manage_access, can_view_logins, can_view_performance, can_edit_performance, can_view_manager_kpis, can_view_my_performance, can_view_cost)
     values ('Zz Boss', 'zz-hash-my-0', true, true, true, true, true, true, true, true) returning id into boss;
   insert into crm_sales_reps(source_name, label, active) values ('Zz Ann', 'Ann Zz', true), ('Zz Bee', 'Bee Zz', true), ('Zz Cee', 'Cee Zz', true);
-  insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Ann', 'zz-hash-my-a', true, 'Ann Zz') returning id into pa;
-  insert into board_users(name, signin_hash, active, crm_rep_label, can_view_my_performance) values ('Zz Person Bee', 'zz-hash-my-b', true, 'Bee Zz', true) returning id into pb;
-  insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Cee', 'zz-hash-my-c', true, 'Cee Zz') returning id into pc;
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('Zz Person Ann', 'zz-hash-my-a', true, true, 'Ann Zz') returning id into pa;
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label, can_view_my_performance) values ('Zz Person Bee', 'zz-hash-my-b', true, true, 'Bee Zz', true) returning id into pb;
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('Zz Person Cee', 'zz-hash-my-c', true, true, 'Cee Zz') returning id into pc;
   insert into board_users(name, signin_hash, active, can_view_performance, can_edit_performance, can_view_my_performance) values ('Zz Editor', 'zz-hash-my-d', true, true, true, true) returning id into ped;
   insert into board_users(name, signin_hash, active, can_view_performance, can_view_my_performance) values ('Zz Viewer', 'zz-hash-my-e', true, true, true) returning id into pvw;
   insert into board_users(name, signin_hash, active, can_view_my_performance) values ('Zz Plain', 'zz-hash-my-f', true, true) returning id into ppl;
