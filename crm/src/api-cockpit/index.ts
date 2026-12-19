@@ -9,6 +9,9 @@
 // Dec 2026: the session check is the database's (ses_check, through the shared sign-in block below; tool "crm"), and the
 // service answers browsers only from our own pages.
 //
+// Wave 5, slice 5.3b: the reps to pick from are the people with the Sells tick (acc_sellers) and the store; the old seller
+// list is no longer read. crm_cockpit finds the person (or the store) by label.
+//
 // The source lives in the repository at crm/src/api-cockpit/index.ts.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -129,6 +132,9 @@ async function sessionOf(token: unknown, tool: string): Promise<{ name: string; 
 }
 // ===== END shared sign-in block =====
 
+// The store as a whole: no person, a fixed entry of the pick list (the database reads it as the store's clients).
+const STORE_LABEL = "Shared (store)";
+
 // The same checks as crm-api's requireSession.
 async function requireSession(token: unknown): Promise<{ name: string; repLabel: string | null; canPick: boolean }> {
   const s = await sessionOf(token, "crm");
@@ -148,8 +154,15 @@ async function handle(body: Record<string, unknown>) {
   // A sales rep opens her own cockpit. A login with the right to choose (the director, the store manager, marketing)
   // may name any rep, and starts on its own if it is a rep too. A login with neither has no cockpit.
   const sess = await requireSession(body.token);
-  const reps = (await db("crm_sales_reps?select=label,active&active=is.true&order=label")) as Array<{ label: string }>;
-  const active = sess.canPick ? (reps ?? []).map((r) => r.label).filter((x) => !!x) : [];
+  // The reps to pick from (wave 5, slice 5.3b): the switched-on sellers (acc_sellers: the people with the Sells tick, by
+  // label) and the store, in the database's order (the store where the labels that sort before it put it).
+  const [reps, before] = await Promise.all([
+    db("acc_sellers?select=label&active=is.true&order=label"),
+    db("acc_sellers?select=label&active=is.true&label=lt." + encodeURIComponent(STORE_LABEL)),
+  ]) as [Array<{ label: string }>, unknown[]];
+  const labels = (reps ?? []).map((r) => r.label).filter((x) => !!x && x !== STORE_LABEL);
+  const at = Math.min((before ?? []).length, labels.length);
+  const active = sess.canPick ? [...labels.slice(0, at), STORE_LABEL, ...labels.slice(at)] : [];
   const asked = str(body.rep, 40);
   const mine = sess.repLabel;
   if (asked && !sess.canPick && asked.toLowerCase() !== (mine ?? "").toLowerCase()) {

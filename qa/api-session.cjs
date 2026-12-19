@@ -96,15 +96,19 @@ function world(js) {
       return res(200, rows);
     }
     if (p === "crm_import_tokens" || p.startsWith("cat_import_runs") || p.startsWith("crm_clients") || p.startsWith("cat_reports")) return res(200, []);
-    if (p.startsWith("crm_queue")) return res(200, [{ client_id: "DLD-0001" }]);
+    if (p.startsWith("crm_queue")) return res(200, w.queue || [{ client_id: "DLD-0001" }]);
+    if (p === "crm_value_mappings" || p === "crm_events") return res(200, []);
     if (p === "crm_sales_reps") return res(200, []);
-    // wave 5, slice 5.3b: the one list of sellers and every spelling of a seller (sales-api); w.sellers holds the rows
-    // of acc_sellers as { label, active }; a label=lt.<x> filter is honoured (byte order is enough for the invented labels)
+    // wave 5, slice 5.3b: the one list of sellers and every spelling of a seller (sales-api, crm-api, crm-cockpit);
+    // w.sellers holds the rows of acc_sellers as { person_id, name, label, active }; the columns asked for in select= are
+    // answered; an active=is.true and a label=lt.<x> filter are honoured (byte order is enough for the invented labels)
     if (p === "acc_sellers") {
       let rows = (w.sellers || []).filter((r) => u.searchParams.get("active") !== "is.true" || r.active);
       const lt = u.searchParams.get("label");
       if (lt && lt.startsWith("lt.")) rows = rows.filter((r) => r.label < lt.slice(3));
-      return res(200, rows.map((r) => ({ label: r.label })).sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0)));
+      const cols = (u.searchParams.get("select") || "label").split(",");
+      return res(200, rows.slice().sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0))
+        .map((r) => Object.fromEntries(cols.map((c) => [c, r[c] === undefined ? null : r[c]]))));
     }
     if (p === "acc_seller_names") return res(200, w.sellerNames || []);
     if (p.startsWith("pos_settings")) return res(200, [{ mode: "training", go_live_date: null, vat_pct: 12, cash_notice_uzs: 0, shop_address: "", main_ticket_no: "till" }]);
@@ -356,6 +360,55 @@ function sessionChecks(s, js) {
       }
     }
 
+    if (s.name === "crm") {
+      // Wave 5, slice 5.3b (crm-api v16): the sellers from acc_sellers (switched on or not) with the store in its sorted
+      // place; owners by the labels crm_queue reads from the person links; the owner filters by owner_id and owner_kind;
+      // an owner assigned by label; a contact stored under the person's name. The old seller list is never read.
+      const ANN = "00000000-0000-4000-8000-0000000000a1", OFF = "00000000-0000-4000-8000-0000000000a2";
+      const sellers = [{ person_id: ANN, name: "Zz Ann Full", label: "Zz Ann", active: true }, { person_id: OFF, name: "Zz Off Full", label: "Zz Off", active: false },
+        { person_id: "00000000-0000-4000-8000-0000000000a3", name: "Sz Full", label: "Sz", active: true }];
+      const names = [{ spelling: "zz ann full", person_id: ANN, label: "Zz Ann" }, { spelling: "zz ann", person_id: ANN, label: "Zz Ann" },
+        { spelling: "zz ann colibri", person_id: ANN, label: "Zz Ann" }, { spelling: "zz off", person_id: OFF, label: "Zz Off" }];
+      const noOldList = (w) => !w.reqs.some((q) => q.p === "crm_sales_reps" || q.p === "crm_rep_aliases");
+      w = world(js); w.sellers = sellers;
+      [st, d] = await w.post({ token: TOKEN, action: "reference" });
+      check(n + "reference: the sellers (a former one too, marked) and the store in its sorted place, no read of the old list",
+        st === 200 && JSON.stringify(d.sales_reps) === JSON.stringify([{ label: "Shared (store)", active: true }, { label: "Sz", active: true },
+          { label: "Zz Ann", active: true }, { label: "Zz Off", active: false }]) && noOldList(w), [st, d.sales_reps]);
+      w = world(js); w.sellers = sellers; w.sellerNames = names;
+      w.queue = [{ client_owner: "Zz Ann Colibri", owner_label: "Zz Ann", owner_kind: "named" }, { client_owner: "Unassigned", owner_label: "Shared (store)", owner_kind: "store" },
+        { client_owner: "Zz Gone", owner_label: null, owner_kind: "left" }];
+      [st, d] = await w.post({ token: TOKEN, action: "facets", column: "owner" });
+      const fq = w.reqs.find((q) => q.p === "crm_queue");
+      check(n + "facets: owners by the label crm_queue gives, a name with none is Unassigned",
+        st === 200 && d.values.map((v) => v.value).sort().join("|") === "Shared (store)|Unassigned|Zz Ann" && /select=client_owner,owner_label/.test(fq.query) && noOldList(w), [st, d, fq && fq.query]);
+      w = world(js); w.sellers = sellers; w.sellerNames = names; w.queue = [];
+      [st, d] = await w.post({ token: TOKEN, action: "facets", column: "status", owners: ["zz ann", "Shared (store)", "Zz Nobody"], owner_status: "orphaned" });
+      const oq = w.reqs.find((q) => q.p === "crm_queue");
+      check(n + "the owner filters: the person's link and the store's kind; owner status by kind",
+        st === 200 && oq.query.includes("or=(owner_kind.eq.store,owner_id.in.(" + ANN + "))") && oq.query.includes("owner_kind=eq.left") && !/client_owner=/.test(oq.query), [st, oq && oq.query]);
+      w = world(js); w.sellers = sellers; w.sellerNames = names;
+      [st, d] = await w.post({ token: TOKEN, action: "assign_owner", id: "DLD-0001", owner: "Zz Ann" });
+      const ao = w.reqs.find((q) => q.p === "rpc/crm_assign_owner");
+      check(n + "assign_owner: the label goes to the database, which picks the person", ao && ao.body.p_owner === "Zz Ann" && noOldList(w), [st, d, ao && ao.body]);
+      for (const [by, want] of [["me", "Zz Person"], ["Zz Ann", "Zz Ann Full"]]) {
+        w = world(js); w.sellers = sellers; w.sellerNames = names;
+        [st, d] = await w.post({ token: TOKEN, action: "contact_add", id: "DLD-0001", on: "2026-10-01", channel: "call", by });
+        const ca = w.reqs.find((q) => q.p === "rpc/crm_contact_add");
+        check(n + "contact_add by " + by + ": stored under the person's name", ca && ca.body.p_by === want, [st, d, ca && ca.body]);
+      }
+      w = world(js); w.sellers = sellers; w.sellerNames = names;
+      [st, d] = await w.post({ token: TOKEN, action: "contact_add", id: "DLD-0001", on: "2026-10-01", channel: "call", by: "Zz Off" });
+      check(n + "contact_add by a seller who has left: refused, nothing written", st === 409 && !w.reqs.some((q) => q.p === "rpc/crm_contact_add"), [st, d]);
+    }
+    if (s.name === "crm-cockpit") {
+      // Wave 5, slice 5.3b: the reps to pick from are the switched-on sellers (acc_sellers) and the store, sorted.
+      w = world(js); w.user = { can_view_all_cockpits: true };
+      w.sellers = [{ label: "Zz Ann", active: true }, { label: "Zz Off", active: false }, { label: "Sa", active: true }];
+      [st, d] = await w.post({ token: TOKEN, action: "cockpit" });
+      check(n + "the picker: the switched-on sellers and the store, sorted, no read of the old list",
+        st === 200 && JSON.stringify(d.reps) === JSON.stringify(["Sa", "Shared (store)", "Zz Ann"]) && !w.reqs.some((q) => q.p === "crm_sales_reps"), [st, d]);
+    }
     if (s.name === "perf") {
       // The edit right: refused before any database call of the action (no write, no read of targets); view alone does not give it.
       for (const body of [{ action: "save_month", month: "2026-10", inputs: {} }, { action: "mark_ticket", month: "2026-10", ticket_id: "00000000-0000-4000-8000-000000000000", mark: {} }, { action: "save_payout", month: "2026-10", seller: "Zz Ann", programme_counts: { zz: 1 }, paid_uzs: 5 }]) {
