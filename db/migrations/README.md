@@ -2,9 +2,8 @@
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
 and the ones gone live since the baseline was last refreshed. Right now one waits for its go-live:
-`20261228_ops_w5_02b2_switch_readers.sql` ("Sales: the screens read the tickets", the last section below). The three
-before it ("Incoming shipments", "Sales side by side" and "Sales: the new reading finished") went live on 18 Dec 2026
-and are in `archive/`.
+`20261229_acc_w5_03a_people_links.sql` ("People: one list, and a link beside every seller and owner", the last
+section below). The sections before it describe migrations that are live and in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -123,7 +122,7 @@ the sequence stay used).
 
 ## Sales: the screens read the tickets (slice 5.2b, step 2)
 
-`20261228_ops_w5_02b2_switch_readers.sql`, waiting for its go-live. The CRM's purchase lists, totals, filters,
+`archive/20261228_ops_w5_02b2_switch_readers.sql`, live (the baseline holds it). The CRM's purchase lists, totals, filters,
 follow-ups and "who bought this" are read from the till's tickets, and, for the lines that have no ticket (the
 history), from the CRM's copy. The till still writes the copy (`crm_transactions`), so going back is one paste. No
 service and no page change is needed: crm-api reads `crm_lines` with the same 22 columns. The CRM page has Russian
@@ -166,3 +165,36 @@ reading; `ops_t2`, `crm_t2` and `crm_t3` run this step's rollback before the old
 this migration again after them). Undo: `db/rollback/ops_w5_02b2_switch_readers_rollback.sql` (back to step 1:
 `crm_lines` reads the copy again, the views and eleven functions as they were, the new views, function and indexes
 dropped, the figures counted from the copy again).
+
+## People: one list, and a link beside every seller and owner (slice 5.3a)
+
+`20261229_acc_w5_03a_people_links.sql`, waiting for its go-live. Nobody sees a difference: every screen, service and
+function keeps reading and writing the names as today. Only Access lists the former sellers, under "Switched off"
+(approved 19 Dec 2026).
+
+- `board_users.sells` ("Sells"): set, when the column is made, for every person with a seller label
+  (`crm_rep_label`). A run again does not set it again.
+- The former sellers become people, made from the seller list (`crm_sales_reps`), never typed: each switched-off
+  row that is not 'Unassigned' and that no person's label points at becomes a switched-off person named by its label,
+  with the role 'Former sales executive', "Sells", no right, no passcode, and a sign-in value (`none:` and a random
+  uuid) that no passcode can match (sign-in compares the passcode's sha256 in hex, and asks for a switched-on
+  person). The step stops, adding no one, when such a label is empty or already someone's name, when two share a
+  label, or when a switched-on seller has no person.
+- `crm_sales_reps.person_id` and `crm_rep_aliases.person_id`: the person each seller and each old spelling is.
+  'Unassigned' ("Shared (store)") has none: the store as a whole.
+- `acc_person_of(name)`: the person a stored name stands for. A person's own name first, then a seller's name or
+  label, then an old spelling; without case and outer spaces; '', 'Unassigned' and 'Shared (store)' are no one; when
+  a step finds two people, no one.
+- Link columns beside the names: `ops_tickets.seller_id`, `pos_drafts.seller_id`, `perf_seller_rules.person_id`,
+  `perf_ticket_marks.person_id`, `crm_clients.client_owner_id` and `assigned_owner_id`, `tsk_tasks.owner_id` and
+  `helper_id`, each a reference to `board_users` (emptied if the person were deleted), indexed where a later reader
+  will look a person up; `perf_seller_months.person_id` existed and its empty rows are filled. Every row is filled
+  from its name, and no "last changed" date moves (the client records are written as a system recount).
+- `acc_fill_person_links()`: one trigger per table (`*_person_links`, before insert or an update of the name) keeps
+  the link filled from the name for every row written afterwards; a link the writer sets itself stays.
+- The end check stops the migration while any name that stands for a person is not linked to that person, a seller
+  or an old spelling is no person, or a former seller could sign in or holds a right.
+
+The readers and writers move to the links in 5.3b. Test: `db/tests/acc_t2_people_links.sql`. Undo:
+`db/rollback/acc_w5_03a_people_links_rollback.sql` (drops the triggers, the link columns, both functions and
+"Sells"; deletes the former sellers the step added, unless something points at them; the split's other links stay).
