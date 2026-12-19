@@ -270,6 +270,8 @@ function personIn(v: unknown): Record<string, unknown> {
     if (k in o) out[k] = o[k] === null ? "" : String(o[k]).replace(NUL_RE, "").slice(0, max);
   }
   if ("active" in o) out.active = o.active === true;
+  // "Sells" (wave 5 slice 5.3b): only a real true sells; the database checks the seller's name
+  if ("sells" in o) out.sells = o.sells === true;
   if ("copy_from" in o && o.copy_from !== null && o.copy_from !== "") out.copy_from = uuid(o.copy_from, "person");
   return out;
 }
