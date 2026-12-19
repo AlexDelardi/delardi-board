@@ -17,6 +17,8 @@
 \set rollback_b3_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b3_perf_rollback.sql`
 -- and so does 5.3b4 (the CRM), undone before 5.3b3
 \set rollback_b4_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b4_crm_rollback.sql`
+-- and so does 5.3b5 (Tasks and the seller list as a view), undone first
+\set rollback_b5_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b5_tasks_list_rollback.sql`
 \set b1_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b1_foundation.sql db/migrations/archive/20261230_acc_w5_03b1_foundation.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 set local client_min_messages = warning;
@@ -301,7 +303,9 @@ begin
        = current_setting('zz.months_before'), 'backfill: no name and no figure changed';
   assert (select count(*) from perf_seller_months where person_id is distinct from acc_person_of(seller, 'seller')) = 0, 'every month row: the person of its name';
 end $$;
--- the rollback (twice), 5.3b4's, 5.3b3's and 5.3b2's first: 5.3a's state
+-- the rollback (twice), 5.3b5's, 5.3b4's, 5.3b3's and 5.3b2's first: 5.3a's state
+:rollback_b5_body
+;
 :rollback_b4_body
 ;
 :rollback_b3_body

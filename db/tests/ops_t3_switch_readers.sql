@@ -17,7 +17,10 @@
 -- is run with those seven function files as they were before 5.3b4 (commit 3ad4626: today's read crm_queue's new owner
 -- columns, which do not exist yet at that point), then 5.3b4's migration on top, as production got them.
 \set migration_body `perl -pe 's{^-- include: (db/functions/([a-z0-9_]+)[.]sql)[ ]*$}{my ($f, $n) = ($1, $2); ($n =~ /^(?:crm_assign_owner|crm_client_add|crm_merge|crm_cockpit|crm_insights|crm_attention_ids|cat_model_buyers)$/) ? qx(git show 3ad4626:$f) : qx(cat $f)}e' "$(ls db/migrations/20261228_ops_w5_02b2_switch_readers.sql db/migrations/archive/20261228_ops_w5_02b2_switch_readers.sql 2>/dev/null | head -1)"`
+-- 5.3b5 (the seller list as a view) is undone before 5.3b4, and applied again after it
+\set rollback_b5_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b5_tasks_list_rollback.sql`
 \set rollback_b4_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b4_crm_rollback.sql`
+\set b5_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b5_tasks_list.sql db/migrations/archive/20261230_acc_w5_03b5_tasks_list.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 \set b4_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b4_crm.sql db/migrations/archive/20261230_acc_w5_03b4_crm.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 -- what step 1 left, from the repository at commit 3f903e7 (the baseline once step 1 was live): the twelve function
 -- files the slice changes, and the views crm_queue, crm_lines_next and crm_client_totals_next as db/schema.sql had them
@@ -255,8 +258,10 @@ begin
 end $$;
 
 -- ======================================================================================================
--- Part 2: the rollback file, then the migration twice (5.3b4 undone first, and applied again on top at the end)
+-- Part 2: the rollback file, then the migration twice (5.3b5 and 5.3b4 undone first, and applied again on top at the end)
 -- ======================================================================================================
+:rollback_b5_body
+;
 :rollback_b4_body
 ;
 :rollback_body
@@ -327,12 +332,14 @@ begin
      and not exists (select 1 from crm_transactions t where t.ticket_line_id = l.line_id);
 end $$;
 
--- ---- the migration, twice, then 5.3b4 on top (the built database again)
+-- ---- the migration, twice, then 5.3b4 and 5.3b5 on top (the built database again)
 :migration_body
 ;
 :migration_body
 ;
 :b4_body
+;
+:b5_body
 ;
 do $$
 begin

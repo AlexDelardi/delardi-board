@@ -10,7 +10,7 @@ AS $function$
 declare
   me jsonb := tsk_me(p_user); v_manage boolean := (me->>'manage')::boolean;
   v_id uuid := nullif(p_task->>'task_id', '')::uuid; t tsk_tasks%rowtype; v_new boolean := false;
-  v_ribbon text; v_scope smallint; v_scope_ribbon text; v_owner text; v_status text; v_changed text[] := '{}';
+  v_ribbon text; v_scope smallint; v_scope_ribbon text; v_owner text; v_owner_id uuid; v_status text; v_changed text[] := '{}';
   v_title text; v_item jsonb; v_pos int := 0; v_keep bigint[] := '{}'; v_item_id bigint; v_body text; v_done boolean; v_c text; v_ids text[];
 begin
   if v_id is null then
@@ -21,7 +21,9 @@ begin
     if not coalesce((me->>v_ribbon)::boolean, false) then raise exception 'This account cannot add tasks there.'; end if;
     v_title := btrim(coalesce(p_task->>'title', ''));
     if v_title = '' then raise exception 'Give the task a title.'; end if;
-    insert into tsk_tasks(scope_id, title, owner, created_by) values (v_scope, left(v_title, 200), p_user, p_user) returning * into t;
+    -- the owner is the person saving it (wave 5, slice 5.3b: the link is stored beside the name)
+    select u.id into v_owner_id from board_users u where u.name = p_user;
+    insert into tsk_tasks(scope_id, title, owner, owner_id, created_by) values (v_scope, left(v_title, 200), p_user, v_owner_id, p_user) returning * into t;
     v_changed := array['created'];
   else
     select * into t from tsk_tasks where task_id = v_id for update;
@@ -44,11 +46,15 @@ begin
     v_owner := nullif(btrim(coalesce(p_task->>'owner', '')), '');
     if v_owner is distinct from t.owner then
       if v_owner is distinct from p_user and not v_manage then raise exception 'Only a manager can give a task to someone else.'; end if;
-      if v_owner is not null and not exists (select 1 from board_users u where u.name = v_owner and u.active
-             and case v_ribbon when 'floor' then u.can_use_floor_tasks else u.can_use_backoffice_tasks end) then
-        raise exception 'That person does not use this part of the tracker.';
+      if v_owner is not null then
+        select u.id into v_owner_id from board_users u where u.name = v_owner and u.active
+           and case v_ribbon when 'floor' then u.can_use_floor_tasks else u.can_use_backoffice_tasks end;
+        if v_owner_id is null then
+          raise exception 'That person does not use this part of the tracker.';
+        end if;
       end if;
-      t.owner := v_owner; v_changed := array_append(v_changed, 'owner'::text);
+      -- the link to the person checked here (wave 5, slice 5.3b); no one when the task is given to nobody
+      t.owner := v_owner; t.owner_id := v_owner_id; v_changed := array_append(v_changed, 'owner'::text);
     end if;
   end if;
   if p_task ? 'helper' and nullif(btrim(coalesce(p_task->>'helper', '')), '') is distinct from t.helper then
@@ -78,7 +84,7 @@ begin
     t.piece_ref := left(nullif(btrim(coalesce(p_task->>'piece_ref', '')), ''), 80); v_changed := array_append(v_changed, 'piece'::text);
   end if;
 
-  update tsk_tasks set scope_id = t.scope_id, title = t.title, notes = t.notes, owner = t.owner, helper = t.helper, due_on = t.due_on, priority = t.priority,
+  update tsk_tasks set scope_id = t.scope_id, title = t.title, notes = t.notes, owner = t.owner, owner_id = t.owner_id, helper = t.helper, due_on = t.due_on, priority = t.priority,
          status = t.status, done_at = t.done_at, sensitive = t.sensitive, piece_ref = t.piece_ref, updated_at = now() where task_id = t.task_id;
 
   if p_task ? 'clients' then
