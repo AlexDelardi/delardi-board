@@ -20,7 +20,10 @@ declare
   v_walk     boolean := coalesce((p->>'walk_in')::boolean, false);
   v_draft    bigint := nullif(btrim(p->>'draft_id'), '')::bigint;
   v_seller   text;
+  v_sid      uuid;
   v_label    text;
+  v_lid      uuid;
+  v_line_ids uuid[] := '{}';
   l          jsonb;
   pay        jsonb;
   v_src      text;
@@ -72,19 +75,23 @@ begin
     raise exception 'Your account cannot add clients. Choose a client on file, or Walk-in.';
   end if;
 
-  -- sellers: label → source_name, current reps only
+  -- sellers (wave 5, slice 5.3b): the label the page sent (or a Colibri spelling, from a service of before 5.3b) picks
+  -- a switched-on seller, or the store (no one); the link is stored with the person's name beside it, the store as
+  -- 'Unassigned' with no link. A line's own seller only where it is not the sale's.
   v_label := nullif(btrim(p->>'seller'), '');
   if v_label is null then raise exception 'choose a seller'; end if;
-  select min(source_name), count(*) into v_seller, i from crm_sales_reps where label = v_label and active;
-  if i <> 1 then raise exception 'choose a seller: % is not a current sales rep', v_label; end if;
+  v_sid := acc_seller_pick(v_label, format('choose a seller: %s is not a current sales rep', v_label));
+  v_seller := coalesce((select u.name from board_users u where u.id = v_sid), 'Unassigned');
   for l in select e from jsonb_array_elements(v_lines) e loop
     v_label := nullif(btrim(l->>'seller'), '');
     if v_label is null then
       v_line_src := v_line_src || v_seller;
+      v_line_ids := v_line_ids || v_sid;
     else
-      select min(source_name), count(*) into v_src, i from crm_sales_reps where label = v_label and active;
-      if i <> 1 then raise exception 'choose a seller: % is not a current sales rep', v_label; end if;
+      v_lid := acc_seller_pick(v_label, format('choose a seller: %s is not a current sales rep', v_label));
+      v_src := coalesce((select u.name from board_users u where u.id = v_lid), 'Unassigned');
       v_line_src := v_line_src || v_src;
+      v_line_ids := v_line_ids || v_lid;
     end if;
   end loop;
 
@@ -200,10 +207,10 @@ begin
   -- ticket
   v_tno := case when v_mode = 'live' then 'D-' || lpad(nextval('pos_ticket_no_seq')::text, 6, '0')
                 else 'T-' || lpad(nextval('pos_training_no_seq')::text, 6, '0') end;
-  insert into ops_tickets(store_id, source, ticket_no, sold_at, seller, client_id, walk_in, entered_by, fiscal_ref, status,
+  insert into ops_tickets(store_id, source, ticket_no, sold_at, seller, seller_id, client_id, walk_in, entered_by, fiscal_ref, status,
                           colibri_no, display_no, discount_reason, client_raw)
   values (1, case when v_mode = 'live' then 'delardi' else 'training' end, v_tno,
-          (now() at time zone 'Asia/Tashkent')::date, v_seller, v_client,
+          (now() at time zone 'Asia/Tashkent')::date, v_seller, v_sid, v_client,
           v_walk or (v_new is not null and v_mode <> 'live'),   -- wave 4.2b: a training new client is a Walk-in
           p_actor,
           nullif(btrim(p->>'fiscal_ref'), ''), 'posted',
@@ -235,10 +242,11 @@ begin
      where o.piece_id = (l->>'piece_id')::uuid;
     insert into ops_ticket_lines(ticket_id, line_no, kind, qty, article, colour, item_name, size, model_id, variant_id,
                                  serial_raw, brand_raw, price_list, price_current, discount_pct, discount_amt, net,
-                                 extra, piece_id)
+                                 extra, seller_id, piece_id)
     values (v_tid, i, 'sale', 1, pc.article, pc.colour_code, pc.model_name, pc.size, pc.model_id, pc.variant_id,
             pc.serial, pc.brand, pc.price_list, v_price, v_disc, v_price - v_net, v_net,
             case when v_line_src[i] is distinct from v_seller then jsonb_build_object('seller', v_line_src[i]) end,
+            case when v_line_src[i] is distinct from v_seller then v_line_ids[i] end,
             case when v_mode = 'live' then pc.piece_id end)
     returning line_id into v_line;
 

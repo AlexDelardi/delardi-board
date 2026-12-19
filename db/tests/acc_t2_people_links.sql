@@ -8,9 +8,10 @@
 -- in the pick lists. Part 3 checks that the migration stops on a label that is already a person's name. Part 4
 -- runs the rollback file (twice) and checks the state before the step is back with the other data kept, then the
 -- migration twice (it is safe to run again).
--- Since 5.3b1 (20261230_acc_w5_03b1_foundation.sql) the built database is 5.3a and 5.3b1: Part 1 undoes 5.3b1 first
--- (its rollback, as production would), Part 2 checks 5.3a alone, and Part 4 ends with 5.3b1 run twice on top, which must
--- give the built database again. The 5.3a migration includes today's function files, so in Part 2 the link triggers
+-- Since 5.3b1 (20261230_acc_w5_03b1_foundation.sql) the built database is 5.3a and 5.3b1, and since 5.3b2
+-- (20261230_acc_w5_03b2_till.sql) 5.3b2 on top: Part 1 undoes 5.3b2, then 5.3b1 first (their rollbacks, as production
+-- would), Part 2 checks 5.3a alone, and Part 4 ends with 5.3b1, then 5.3b2, each run twice on top, which must give the
+-- built database again. The 5.3a migration includes today's function files, so in Part 2 the link triggers
 -- run 5.3b1's acc_fill_person_links (a link the writer sets brings the person's name with it) on 5.3a's triggers.
 -- Invented fixtures only: people and sellers 'ZZP ...', clients ZZP-*, tickets ZZP-T*, rule pattern ZZP-*, months
 -- in 2035. Everything is rolled back: nothing here commits.
@@ -20,8 +21,12 @@
 -- (db/migrations/, or the archive after a baseline refresh)
 \set rollback_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03a_people_links_rollback.sql`
 \set rollback_b1_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b1_foundation_rollback.sql`
+\set rollback_b2_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b2_till_rollback.sql`
+\set b2_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b2_till.sql db/migrations/archive/20261230_acc_w5_03b2_till.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 \set b1_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b1_foundation.sql db/migrations/archive/20261230_acc_w5_03b1_foundation.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
-\set migration_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261229_acc_w5_03a_people_links.sql db/migrations/archive/20261229_acc_w5_03a_people_links.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+-- Since 5.3b2 the 5.3a migration is run with pos_ticket_detail as 5.3a gave it (db/functions/ at commit 382b54c): today's
+-- file reads the line link and pos_seller_label, which 5.3a's state does not have
+\set migration_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261229_acc_w5_03a_people_links.sql db/migrations/archive/20261229_acc_w5_03a_people_links.sql 2>/dev/null | head -1)" | python3 -c 'import sys, subprocess; s = sys.stdin.read(); a = open("db/functions/pos_ticket_detail.sql").read(); b = subprocess.check_output(["git", "show", "382b54c:db/functions/pos_ticket_detail.sql"], text=True); assert s.count(a) == 1; sys.stdout.write(s.replace(a, b))' | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 set local client_min_messages = warning;
 
@@ -67,8 +72,10 @@ select pg_temp.zz_objects() as objects_new \gset
 select set_config('zz.objects_new', :'objects_new', true) as a \gset zz_
 
 -- ======================================================================================================
--- Part 1: the state before the step, and the fixtures (5.3b1 undone first, as its rollback says)
+-- Part 1: the state before the step, and the fixtures (5.3b2, then 5.3b1 undone first, as their rollbacks say)
 -- ======================================================================================================
+:rollback_b2_body
+;
 :rollback_b1_body
 ;
 :rollback_body
@@ -460,10 +467,14 @@ update board_users set sells = false where name = 'ZZP Starter';
 ;
 :b1_body
 ;
+:b2_body
+;
+:b2_body
+;
 do $$
 begin
   assert pg_temp.zz_objects() = current_setting('zz.objects_new'),
-         format(E'run again, with 5.3b1: the objects are the built database''s:\n%s\nand not\n%s', pg_temp.zz_objects(), current_setting('zz.objects_new'));
+         format(E'run again, with 5.3b1 and 5.3b2: the objects are the built database''s:\n%s\nand not\n%s', pg_temp.zz_objects(), current_setting('zz.objects_new'));
   assert (select string_agg(id::text || signin_hash, ',' order by name) from board_users where role = 'Former sales executive') = current_setting('zz.former_ids'),
          'run again: the same former sellers, no new ones';
   assert (select count(*) from board_users) = current_setting('zz.people_old')::int + 3, 'run again: three people added in all';

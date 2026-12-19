@@ -48,7 +48,9 @@ begin
   select 1, 'POS-STORE', 'POS store' where not exists (select 1 from ops_stores where store_id = 1);
   insert into crm_clients(client_id, record_type, name_colibri, name_confirmed)
     values ('DLD-9001', 'client', 'Zztest Clientov', 'Zztest Clientov');
-  insert into crm_sales_reps(source_name, label) values ('S3T Source', 'S3T Rep'), ('S3T Source 2', 'S3T Rep 2');
+  -- wave 5, slice 5.3b: a seller is a person who sells, the sales rep name their label, and on the seller list
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('ZZP S3T Source', 'zzp-hash-pos-t4-1', true, true, 'S3T Rep'), ('ZZP S3T Source 2', 'zzp-hash-pos-t4-2', true, true, 'S3T Rep 2');
+  insert into crm_sales_reps(source_name, label) values ('ZZP S3T Source', 'S3T Rep'), ('ZZP S3T Source 2', 'S3T Rep 2');
 
   pl := jsonb_build_object('built', 'pos t4',
     'models', jsonb_build_array(jsonb_build_object('model_id', 'ZZ-M4', 'article', 'ZZ-ART-4', 'brand', 'S3T Brand',
@@ -84,9 +86,9 @@ begin
                                                          'seller', 'S3T Rep 2'))), 'pos t4');
   d1 := (res->>'draft_id')::bigint;
   assert d1 is not null and res = jsonb_build_object('draft_id', d1), 'suspend result ' || res::text;
-  assert (select mode = 'live' and client_id = 'DLD-9001' and not walk_in and seller = 'S3T Source'
+  assert (select mode = 'live' and client_id = 'DLD-9001' and not walk_in and seller = 'ZZP S3T Source'
                  and created_by = 'pos t4' from pos_drafts where draft_id = d1), 'draft row (mode from settings)';
-  assert (select mode = 'live' and line_no = 1 and price_uzs = 31500000 and discount_pct = 5 and seller = 'S3T Source 2'
+  assert (select mode = 'live' and line_no = 1 and price_uzs = 31500000 and discount_pct = 5 and seller = 'ZZP S3T Source 2'
             from pos_draft_lines where draft_id = d1), 'draft line mode equals the draft mode';
   res := pos_drafts_list('live');
   assert jsonb_array_length(res) = 1 and (res->0->>'draft_id')::bigint = d1, 'drafts list has it ' || res::text;
@@ -95,7 +97,7 @@ begin
   assert jsonb_array_length(res->0->'lines') = 1 and res->0->'lines'->0 = jsonb_build_object(
            'piece_id', p1, 'serial', 'ZZ.00.30001', 'brand', 'S3T Brand', 'model_name', 'Zz Ring',
            'price_uzs', 31500000, 'discount_pct', 5, 'net_uzs', null, 'image', null, 'seller', 'S3T Rep 2'), 'draft line ' || res::text;
-  assert res::text not like '%S3T Source%', 'no Colibri names in the list';
+  assert res::text not like '%ZZP S3T Source%', 'no Colibri names in the list';
   assert pos_drafts_list('training') = '[]'::jsonb, 'training list empty';
 
   -- wave 4.2b: another sale CAN be posted while a live sale is suspended (up to five may wait)
@@ -137,7 +139,7 @@ begin
   perform pg_temp.t4_refused(format('select pos_suspend(%L::jsonb, %L)', jsonb_build_object('walk_in', true,
             'lines', jsonb_build_array(jsonb_build_object('piece_id', gen_random_uuid()))), 'pos t4'), 'piece not found');
   perform pg_temp.t4_refused(format('select pos_suspend(%L::jsonb, %L)', jsonb_build_object('walk_in', true,
-            'seller', 'S3T Source', 'lines', jsonb_build_array(jsonb_build_object('piece_id', p3))), 'pos t4'),
+            'seller', 'S3T Source', 'lines', jsonb_build_array(jsonb_build_object('piece_id', p3))), 'pos t4'),   -- no seller's spelling
          'choose a seller');
   perform pg_temp.t4_refused(format('select pos_suspend(%L::jsonb, %L)', jsonb_build_object('walk_in', true,
             'lines', jsonb_build_array(jsonb_build_object('piece_id', p3, 'seller', 'Nobody'))), 'pos t4'), 'choose a seller');
@@ -206,7 +208,7 @@ begin
 
   ---------------- void live
   insert into crm_transactions(client_id, sold_at, brand, item, qty, gross_uzs, discount_pct, net_uzs, advisor)
-    values ('DLD-9001', date '2025-03-10', 'S3T Brand', 'Zz earlier', 1, 5000000, 0, 5000000, 'S3T Source');
+    values ('DLD-9001', date '2025-03-10', 'S3T Brand', 'Zz earlier', 1, 5000000, 0, 5000000, 'ZZP S3T Source');
   perform crm_recompute_purchases(array['DLD-9001']);
   select lifetime_spend_uzs, purchase_occasions, items_bought into v_spend0, v_occ0, v_items0
     from crm_clients where client_id = 'DLD-9001';

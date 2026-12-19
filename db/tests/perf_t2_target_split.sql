@@ -266,7 +266,9 @@ begin
   -- pos_rep_source); the Colibri loader turns the mapped spelling into the source name. The split row carries it too.
   insert into crm_sales_reps(source_name, label, active) values ('Zz Dee Longname', 'Dee', true);
   insert into crm_rep_aliases(alias, source_name) values ('ZZ DEE L.', 'Zz Dee Longname');
-  insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Dee', 'zz-hash-ts-h', true, 'Dee') returning id into p_none;
+  -- since wave 5, slice 5.3b the till stores the person's name and picks only a person who sells: the person is named
+  -- by the Colibri spelling, as every switched-on seller is in production (pre-check P4)
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('Zz Dee Longname', 'zz-hash-ts-h', true, true, 'Dee') returning id into p_none;
   assert (select x->>'seller' from jsonb_array_elements(perf_sellers()) x where (x->>'person_id')::uuid = p_none) = 'Zz Dee Longname'
      and pos_rep_source('Dee') = 'Zz Dee Longname', 'the list and the till agree on the name a ticket carries';
   update pos_settings set go_live_date = null;

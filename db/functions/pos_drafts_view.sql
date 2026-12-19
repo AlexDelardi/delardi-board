@@ -24,13 +24,13 @@ begin
                  'client_name', case when p_with_clients and d.client_id is not null
                                      then (select q.display_name from crm_queue q where q.client_id = d.client_id) end,
                  'new_client', case when p_with_clients then d.new_client end,
-                 'seller', (select r.label from crm_sales_reps r where r.source_name = d.seller),
+                 'seller', pos_seller_label(d.seller_id, d.seller),   -- wave 5, slice 5.3b: the label of the link
                  'lines', coalesce((
                    select jsonb_agg(jsonb_build_object(
                             'piece_id', l.piece_id, 'serial', o.serial, 'brand', o.brand, 'model_name', m.model_name,
                             'price_uzs', o.price_uzs, 'discount_pct', trim_scale(l.discount_pct),
                             'net_uzs', case when l.price_uzs is not distinct from o.price_uzs then l.net_uzs end, 'image', m.image_key,
-                            'seller', (select r.label from crm_sales_reps r where r.source_name = l.seller))
+                            'seller', pos_seller_label(l.seller_id, l.seller))
                           order by l.line_no)
                      from pos_draft_lines l
                      join ops_pieces o on o.piece_id = l.piece_id
