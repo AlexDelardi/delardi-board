@@ -4,9 +4,10 @@
 -- _03b5_tasks_list), each with its undo in db/rollback/; they are undone in reverse order (03b5 first, 03b1 last). This
 -- step's undo is db/rollback/acc_w5_03b2_till_rollback.sql, run after the undo of 03b3 and before the undo of 03b1.
 set local lock_timeout = '5s';
--- The tables the step writes are locked up front, in the order the till takes them (each ticket or suspended sale
--- followed by its lines), so that no sale is posted or suspended between the new functions and the backfill.
-lock table public.ops_tickets, public.ops_ticket_lines, public.pos_drafts, public.pos_draft_lines in exclusive mode;
+-- The tables the step writes are locked up front, in the order pos_post_sale takes them (the suspended sale it
+-- resumes, then the ticket and its lines), so that no sale is posted or suspended between the new functions and the
+-- backfill, and a post running at the same moment waits instead of deadlocking.
+lock table public.pos_drafts, public.pos_draft_lines, public.ops_tickets, public.ops_ticket_lines in exclusive mode;
 
 -- What changes for people: nothing, while the seller list and the people agree (pre-checks P1 and P2). The till
 -- offers the same sellers, shows the same labels and prints the same receipts. What it stores changes:

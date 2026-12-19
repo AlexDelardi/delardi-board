@@ -14,7 +14,7 @@
 -- Safe to run twice.
 begin;
 set local lock_timeout = '5s';
-lock table public.ops_tickets, public.ops_ticket_lines, public.pos_drafts, public.pos_draft_lines in exclusive mode;
+lock table public.pos_drafts, public.pos_draft_lines, public.ops_tickets, public.ops_ticket_lines in exclusive mode;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- The nine functions, as they were after 03b1 (db/functions/ at commit b1962db)
