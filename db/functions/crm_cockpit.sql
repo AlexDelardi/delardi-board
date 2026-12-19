@@ -7,16 +7,29 @@ CREATE OR REPLACE FUNCTION public.crm_cockpit(p_rep text, p_today date DEFAULT C
  STABLE SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-declare v_src text; v_label text; v_days int := greatest(coalesce(p_days, 230), 1); v jsonb;
+declare
+  v_key text := lower(btrim(coalesce(p_rep, ''))); v_store boolean := false; v_person uuid; v_label text;
+  v_days int := greatest(coalesce(p_days, 230), 1); v jsonb;
 begin
-  select source_name, label into v_src, v_label from crm_sales_reps where lower(btrim(label)) = lower(btrim(coalesce(p_rep, ''))) order by active desc, id limit 1;
-  if v_src is null then raise exception 'No sales rep with that name.'; end if;
+  -- Whose clients (wave 5, slice 5.3b): the store's (its label 'Shared (store)', or 'Unassigned'), or a seller's, by
+  -- label (a former seller's too), else by any spelling acc_person_of reads for a person who sells. The clients are
+  -- the ones crm_queue gives that owner (owner_id; the store: owner_kind 'store').
+  if v_key in ('unassigned', 'shared (store)') then
+    v_store := true; v_label := 'Shared (store)';
+  else
+    select s.person_id, s.label into v_person, v_label from acc_sellers s
+     where lower(btrim(s.label)) = v_key order by s.active desc, s.person_id limit 1;
+    if v_person is null and v_key <> '' then
+      select s.person_id, s.label into v_person, v_label from acc_sellers s where s.person_id = acc_person_of(p_rep, 'seller');
+    end if;
+    if v_person is null then raise exception 'No sales rep with that name.'; end if;
+  end if;
   with mine as (
     select q.client_id, q.display_name, q.record_type, q.lifetime_spend_uzs, q.last_purchase_at, q.last_contact_on, q.last_contact_channel,
            q.do_not_contact, q.related_party, q.lifecycle_status, q.abc_class, q.birth_day_any, q.birth_month_any, q.birth_confirmed,
            extract(year from coalesce(k.dob_confirmed, k.dob_colibri, k.dob_marketing))::int birth_year
       from crm_queue q join crm_clients k on k.client_id = q.client_id
-     where q.client_owner = v_src and q.merged_into is null and k.record_state in ('open', 'confirmed', 'parked')   -- live records only
+     where (case when v_store then q.owner_kind = 'store' else q.owner_id = v_person end) and q.merged_into is null and k.record_state in ('open', 'confirmed', 'parked')   -- live records only
   ), raw_dates as (
     select m.client_id, m.display_name, 'birthday'::text kind, null::text label, m.birth_month_any mm, m.birth_day_any dd,
            case when m.birth_confirmed then m.birth_year end yy, m.birth_confirmed confirmed, m.do_not_contact
