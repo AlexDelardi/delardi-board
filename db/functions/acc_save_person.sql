@@ -65,6 +65,8 @@ begin
   if p_person ? 'active' then
     v_on := coalesce((p_person->>'active')::boolean, false);
     if not v_on and u.id = (me->>'person_id')::uuid then raise exception 'You cannot switch yourself off.'; end if;
+    -- a person made without a passcode (a former seller, wave 5 slice 5.3a: sign-in value 'none:...') gets one first
+    if v_on and not u.active and u.signin_hash like 'none:%' then raise exception 'Issue a passcode first.'; end if;
     if v_on is distinct from u.active then
       update board_users set active = v_on where id = u.id;
       if not v_on then delete from editor_sessions where display_name = u.name; end if;

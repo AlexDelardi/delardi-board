@@ -24,6 +24,9 @@
 // Deploying is the only way it reaches Supabase, so the two are kept identical
 // and checked by md5 after every deploy.
 //
+// v15 — the client card leaves out the person links beside the owner names (client_owner_id,
+// assigned_owner_id, added by the people slice 5.3a): nothing else changes.
+//
 // v14 — reads the new secret key when present, falls back to the legacy key.
 //
 // v13 — the filtered list as an Excel sheet. A new `export` action returns the
@@ -151,7 +154,8 @@ const LIST_COLUMNS = [
 ].join(",");
 // Columns that exist in crm_clients but are withheld from every response.
 // v11: phone numbers are served; the matching key and the Telegram ID are not.
-const WITHHELD = ["match_phone", "telegram_id"];
+// The person links beside the owner names (people slice 5.3a) are not served either: the card reads the names.
+const WITHHELD = ["match_phone", "telegram_id", "client_owner_id", "assigned_owner_id"];
 // Chat columns the card reads. telegram_id is read to link, then dropped
 // before the response.
 const CHAT_COLUMNS = [

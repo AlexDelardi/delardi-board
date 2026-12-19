@@ -1279,6 +1279,33 @@ async function shot(page, name, full) {
     await ctx.close();
   });
 
+  // A person made without a passcode (a former seller, slice 5.3a): the card and the panel say so, and switching them
+  // on is refused until a passcode is issued.
+  await run("no passcode", async () => {
+    for (const lang of ["en", "ru"]) {
+      const ru = lang === "ru";
+      mock.reset();
+      const gary = person("Zz Gone Gary");
+      gary.passcode = "none"; gary.passcode_set_at = null;
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { keep: true, lang });
+      await page.click("#people-off summary");
+      const card = await page.textContent('#people-off .person:has(.person-name:text-is("Zz Gone Gary"))');
+      check(lang + " no passcode: the card says so", card.includes(ru ? "Нет кода" : "No passcode") && !card.includes(ru ? "Код задан ранее" : "Passcode set earlier"), card);
+      check(lang + " no passcode: the other cards are as before", (await page.textContent('#people-off .person:has(.person-name:text-is("Claude QA"))')).includes(ru ? "Код задан ранее" : "Passcode set earlier"));
+      await openCard(page, "Zz Gone Gary");
+      const st = await page.textContent("#pass-state");
+      check(lang + " no passcode: the panel says one is issued before switching on, offers New passcode, no Show",
+        st === (ru ? "У этого человека нет кода. Выдайте код, прежде чем включать его." : "This person has no passcode. Issue one before switching them on.") && !!(await page.$("#pass-new")) && !(await page.$("#pass-show")), st);
+      await page.click("#panel-switch");
+      await yes(page);
+      await page.waitForFunction(() => document.querySelector("#toast.show.err"));
+      const t = await page.textContent("#toast");
+      check(lang + " no passcode: switching on is refused with the sentence, and they stay off", t === (ru ? "Сначала выдайте код." : "Issue a passcode first.") && !person("Zz Gone Gary").active && !!(await page.$("#person-panel")), t);
+      check(lang + " no passcode: no script errors", errors.length === 0, errors);
+      await ctx.close();
+    }
+  });
+
   // Open tasks on switch-off: the counts are asked first; with tasks the question also asks who takes them.
   await run("hand-over", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });

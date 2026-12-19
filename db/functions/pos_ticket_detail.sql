@@ -12,7 +12,7 @@ begin
   select * into t from ops_tickets where ticket_id = p_ticket;
   if not found then return null; end if;
   return jsonb_build_object(
-    'ticket', to_jsonb(t) - 'seller_raw' - 'card_no' - 'source_file',
+    'ticket', to_jsonb(t) - 'seller_raw' - 'card_no' - 'source_file' - 'seller_id',
     'lines', coalesce((select jsonb_agg((to_jsonb(l) - 'extra' - 'ticket_id')
                                         || jsonb_build_object('seller', l.extra->>'seller') order by l.line_no)
                          from ops_ticket_lines l where l.ticket_id = t.ticket_id), '[]'::jsonb),
