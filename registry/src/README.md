@@ -111,8 +111,74 @@ The brand marks (`brand/`) are substituted as data URIs.
   price, discount, net and the reason, the total, the seller, the client or
   Walk-in, the payments and the receipt numbers. **Post sale** is pressed there:
   the review is the confirm for Post (no second question). "Back to the sale"
-  and "Change the payment" keep everything. The server checks it all again. A
-  refusal (409) is shown as sent, and the review stays as it was.
+  and "Change the payment" keep everything. The server checks it all again. What
+  happens next is **the posting outcome** (below), in a box beside the total,
+  never in a toast.
+- **The posting outcome** (slice 6.0, U1-1 step A, `pay.js`, from
+  `Usability_U1_Plan_20Dec2026.md`). The rule: the till never posts an uncertain
+  sale a second time, and a search that finds nothing never turns that sale back
+  into a postable one.
+  - **Frozen before it is sent.** Post first keeps a copy of what it sends (lines,
+    nets, discounts, sellers, payments, client, suspended-sale number, mode, total,
+    the signed-in account, the time) in this tab's `sessionStorage`
+    (`sales_post_attempt`), marked "sending", and only then sends. If the tab
+    cannot keep it, the box says so and nothing is sent. From then on the sale
+    cannot be edited, suspended, resumed over or replaced: New sale and Payment
+    lead back to the review, which has no Post; leaving the review for another tab
+    asks first, and so does leaving the till.
+  - **Three outcomes, in `#post-outcome`.** *Posted*: a readable answer with a
+    well-formed ticket id, the same mode and the same total; the sale is cleared
+    and the receipt opens (if the receipt does not load, it stays Posted with "Load
+    the receipt again"; nothing is sent again). *Refused*: one of the refusals the
+    till knows for a post (`POST_REFUSALS`: sales-api's own checks and the
+    `pos_post_sale` / `crm_client_add` texts, as 400 / 403 / 409, and a lost
+    session as 401); the box repeats it and says this attempt was not posted; the
+    sale is editable again (the duplicate-client choice and the price message as
+    before). *Status unknown*: anything else — no answer in 30 seconds, a cut
+    connection, a 408, a 5xx, an answer that cannot be read, an "OK" without a
+    good ticket id or with another total or mode, and a reload or a lock while
+    sending: "Sale status unknown. Do not post it again until Tickets has been
+    checked." / «Статус продажи неизвестен. Не проводите продажу повторно, пока не
+    проверите Чеки.» An answer that comes late counts only for the same attempt,
+    still open, in the same session.
+  - **Check Tickets** (Live) opens the list with fresh filters — from the attempt's
+    own Tashkent day to today, posted, this till — under a band naming the pieces
+    and the total, with Back to the frozen review. The till then reads every page
+    of that list itself and the details of every ticket with the same total. A
+    ticket agrees only if the source and status, pieces, each line's net, discount
+    and seller, the sale's seller, the total, the payments by method and card type,
+    the operator ("Entered by" = the sending account) and the client (by reference;
+    a new client's name only with the Clients right) all agree. Any ticket opened
+    meanwhile has "Compare with this sale", which marks every difference. A page or
+    a detail that fails leaves it unresolved, with Retry. "This is the sale" is
+    offered to the account that sent it only when exactly one ticket agrees; after
+    Yes that ticket is read again (still posted, not void, from the till, same mode,
+    still agreeing) and only then is the sale cleared and its receipt shown.
+  - **Not found in Tickets** (Manage the till, on that person's own sign-in): a
+    confirm naming the pieces and the total moves the frozen sale into a read-only
+    **open case** (`sales_open_cases`, with who handed it off and when) and frees
+    the till. A case is never posted again; its suspended-sale number is kept, and
+    that suspended sale cannot be resumed or cancelled in this tab. A piece of an
+    open case that is refused as not in stock gets "Piece … is not in stock. It may
+    have been sold by the unknown sale or by another sale. Check Tickets." The band
+    "1 sale with unknown status" (Manage the till) offers Check Tickets again and
+    Close the case (a reason: found in Tickets / the sale never happened, the
+    client left / other). Cases do not expire.
+  - **Training** never matches (test sales repeat): Check Tickets to look, and
+    "Discard this test sale" (Manage the till). The mode is part of the attempt: if
+    the till's mode changed since, the box offers only "Switch back to … to check"
+    (Manage the till, Admin's own confirm) or the hand-off.
+  - **The suspended sale behind it** is read afresh before every disposition and
+    by every check; missing or different is reported, and proves nothing.
+  - **Who.** The account that sent it gets the frozen review back after a lock, a
+    reload or a new sign-in (rights read afresh). Another account with Manage the
+    till gets the reconciliation view (read-only; the client only with the Clients
+    right; Check Tickets, Compare, the hand-off; never Post). Anyone else sees "A
+    sale by … has an unknown status" and cannot start a sale. An account without
+    the Tickets right is told to ask a manager.
+  - **Limits.** All of this lives in the tab. A closed tab or another device cannot
+    remind anyone; the team's "What's new" line says to check Tickets before
+    entering a sale again after any connection trouble.
 - Sellers are the labels from `reference.sellers`, sent as they are.
 
 ## Checking it
@@ -131,7 +197,11 @@ ticket and client in it is invented: serials `ZZ.00.xxxxx`, barcodes `200…`,
 clients `DLD-9xxx` / `PRS-9xxx`. The checks run in Chromium through Playwright: login, scan, a shared
 barcode, discounts and rounding, the Post guard, split payments, the cash
 notice, posting and the receipt, a 409, the idle lock (with Playwright's
-clock), Russian, the client panel, adding a client, no CRM access, suspended
+clock), the posting outcome (`u1 …` checks: answers held, delayed, lost, cut,
+5xx, 408, unreadable, without a good ticket id, known refusals, a late answer
+after a reload, a lock or another sign-in, multi-page ticket lists, two agreeing
+tickets, voids, mode switches, training, the hand-off and open cases, drafts,
+storage refused, other accounts, EN / RU at 390 / 768 / 1024 / 1280 px), Russian, the client panel, adding a client, no CRM access, suspended
 sales, the ticket list, void, admin, the landing tile, and the iPad sizes
 (1024×768 and 768×1024: no sideways scroll on every screen — sale, search,
 client, payment, receipt, tickets, lock — and buttons at least 44 px). The run

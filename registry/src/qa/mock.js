@@ -17,6 +17,8 @@ const PASSCODES = {
   nocrm: { name: "Counter Seller", rights: { view: true, post: true, void: false, manage: false, crm: false, crm_edit: false } },
   // wave 4.2b (backlog 17): the post right alone (no ticket list), with the CRM view right but not its edit right
   poster: { name: "Zz Poster", rights: { view: false, post: true, void: false, manage: false, crm: true, crm_edit: false } },
+  // slice 6.0 (U1-1): a manager without the Clients right, for the reconciliation view of another person's sale
+  boss: { name: "Zz Floor Manager", rights: { view: true, post: true, void: true, manage: true, crm: false, crm_edit: false } },
 };
 const SELLERS = ["Zz Rep A.", "Zz Rep B.", "Shared (store)"];
 const CASH_NOTICE = 170000000;
