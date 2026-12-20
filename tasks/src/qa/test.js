@@ -1328,6 +1328,34 @@ async function shot(page, name, full) {
       check("typing: " + label + ": the box is empty, nothing pending: × closes at once", (await page.inputValue("#t-comment")) === "" && !(await page.$("#t-comment-pending")));
       await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });
     }
+    // A step pending, Save held on its way, a comment sent meanwhile that lands first: Save's older answer does not take it away
+    {
+      await openId(t1);
+      const before = await page.$$eval(".comment-list .comment", (n) => n.length);
+      const rowN = () => page.evaluate((i) => S.doc.tasks.find((t) => t.task_id === i).comments, t1);
+      const n0 = await rowN();
+      const s0 = callsOf("comment").length;
+      await page.fill("#t-notes", "Zz notes held save");
+      await page.fill("#t-step", "Zz step held save");
+      mock.delay.save = 700;
+      await page.click("#panel-save");
+      await page.waitForFunction(() => S.panel && S.panel.busy);
+      await page.fill("#t-comment", "Zz sent during held save");
+      await page.click("#t-comment-send");
+      await page.waitForFunction(() => S.panel && S.panel.sending === null && S.panel.busy && document.querySelector("#t-comment").value === "");
+      await page.waitForFunction(() => S.panel && !S.panel.busy);
+      delete mock.delay.save;
+      const shown = await page.$$eval(".comment-list .comment p", (n) => n.map((x) => x.textContent));
+      check("typing: held Save landing after a comment: the panel keeps the comment in its list and count",
+        shown.filter((x) => x === "Zz sent during held save").length === 1 && shown.length === before + 1 && (await page.evaluate(() => S.panel.task.comments)) === before + 1, shown);
+      check("typing: held Save landing after a comment: the comment box stays empty, nothing said pending for it, one request",
+        (await page.inputValue("#t-comment")) === "" && callsOf("comment").length === s0 + 1 && (await page.evaluate(() => !S.panel.told.comment && S.panel.told.step)));
+      check("typing: held Save landing after a comment: the list row's comment count is not lowered", (await rowN()) === n0 + 1
+        && (await page.textContent(".task:has-text('Count the showcase stock') .task-meta")).includes((n0 + 1) + " comment"), [n0, await rowN()]);
+      check("typing: held Save landing after a comment: the task saved", mock.tasks.find((t) => t.task_id === t1).notes === "Zz notes held save" && (await page.evaluate(() => S.panel.task.notes)) === "Zz notes held save");
+      await page.fill("#t-step", "");
+      await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });
+    }
     // Send finishing after switching tasks: nothing lands in the other task, and the comment is not sent twice
     await openId(t0);
     const s2 = callsOf("comment").length;

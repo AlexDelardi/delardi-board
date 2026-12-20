@@ -141,7 +141,8 @@ const S = {
   ribbon: null,                      // "floor" or "backoffice"
   filters: { owner: "", status: "open", high: false, q: "" },   // the Team screen's
   panel: null,                       // { task (as loaded, or null for a new one), form, busy, err, dirty, found, searching,
-                                     //   comment, step (typed, not yet sent or added), sending (the comment text on its way), told (Save said what is pending, per field: { comment, step }), said (those lines were announced) }
+                                     //   comment, step (typed, not yet sent or added), sending (the comment text on its way), told (Save said what is pending, per field: { comment, step }), said (those lines were announced),
+                                     //   heard, heardAt (how many Send answers landed, and the last one's updated_at: a Save answer older than one keeps its comments) }
   archive: null,                     // { list, total, err } once asked for (managers only); archived tasks are not in the snapshot
 };
 
@@ -582,7 +583,7 @@ function formKey(f) {
 }
 // A panel's state. The comment box and the "Add a step" field live here, in memory only, so a redraw puts them back.
 function newPanel(o) {
-  return Object.assign({ task: null, form: null, busy: false, err: null, dirty: false, found: null, comment: "", step: "", sending: null, told: { comment: false, step: false }, said: true }, o);
+  return Object.assign({ task: null, form: null, busy: false, err: null, dirty: false, found: null, comment: "", step: "", sending: null, told: { comment: false, step: false }, said: true, heard: 0, heardAt: "" }, o);
 }
 // Text in the comment box or the "Add a step" field: not sent, not added.
 const pendingComment = (p) => !!p && !blank(p.comment);
@@ -808,6 +809,7 @@ async function sendComment(p) {
   else if (row) row.comments = r.comments;
   if (S.panel !== p) return;
   p.task = newer(p.task) ? Object.assign({}, p.task, { comment_list: r.comment_list, history: r.history, comments: r.comments }) : Object.assign({}, p.task, r);
+  p.heard++; p.heardAt = String(r.updated_at || "");   // a Save on its way meanwhile keeps these comments
   // Only the text that was sent leaves the box: from its start, or, when something was typed in front of it, where it now
   // stands (the first time it appears). If the sent part itself was changed meanwhile the box is kept as it is.
   const now = p.comment;
@@ -836,11 +838,15 @@ async function saveTask() {
   if (me().crm) out.clients = f.clients.map((c) => c.client_id).filter(Boolean);
   if ((t ? t.ribbon : S.ribbon) === "backoffice" && me().sensitive) out.sensitive = f.sensitive;
   p.busy = true; p.err = null;
-  const sentKey = formKey(f);
+  const sentKey = formKey(f), heard = p.heard;
   renderPanel();
   try {
-    const r = await api("save", { task: out });
+    let r = await api("save", { task: out });
     if (S.panel !== p) return;
+    // A comment sent while Save ran may have landed first: Save's answer is then older on comments (it is the task as it
+    // stood when Save arrived), so the panel's comments, their count and the history stay, and the list row keeps that count.
+    if (p.heard !== heard && p.task && (String(r.updated_at || "") < p.heardAt || (r.comments || 0) < (p.task.comments || 0)))
+      r = Object.assign({}, r, { comments: p.task.comments, comment_list: p.task.comment_list, history: p.task.history });
     putTask(r);
     toast(tr(t ? "Saved." : "Task added."));
     if (!pendingComment(p) && !pendingStep(p)) {

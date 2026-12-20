@@ -919,7 +919,7 @@ function formKey(f) {
   return JSON.stringify(Object.assign({}, f, { checklist: f.checklist.map((c) => [c.item_id, c.body, c.item_id ? null : c.done]) }));
 }
 function newPanel(o) {
-  return Object.assign({ task: null, form: null, busy: false, err: null, dirty: false, found: null, comment: "", step: "", sending: null, told: { comment: false, step: false }, said: true }, o);
+  return Object.assign({ task: null, form: null, busy: false, err: null, dirty: false, found: null, comment: "", step: "", sending: null, told: { comment: false, step: false }, said: true, heard: 0, heardAt: "" }, o);
 }
 const pendingComment = (p) => !!p && !blank(p.comment);
 const pendingStep = (p) => !!p && !blank(p.step);
@@ -1125,6 +1125,7 @@ async function sendComment(p) {
   else if (row) row.comments = r.comments;
   if (S.panel !== p) return;
   p.task = newer(p.task) ? Object.assign({}, p.task, { comment_list: r.comment_list, history: r.history, comments: r.comments }) : Object.assign({}, p.task, r);
+  p.heard++; p.heardAt = String(r.updated_at || "");
   const now = p.comment;
   let at = -1, cut = 0;
   if (now.startsWith(sent)) at = 0; else at = now.indexOf(sent);
@@ -1149,11 +1150,13 @@ async function saveTask() {
   if (me().crm) out.clients = f.clients.map((c) => c.client_id).filter(Boolean);
   if ((t ? t.ribbon : S.ribbon) === "backoffice" && me().sensitive) out.sensitive = f.sensitive;
   p.busy = true; p.err = null;
-  const sentKey = formKey(f);
+  const sentKey = formKey(f), heard = p.heard;
   renderPanel();
   try {
-    const r = await api("save", { task: out });
+    let r = await api("save", { task: out });
     if (S.panel !== p) return;
+    if (p.heard !== heard && p.task && (String(r.updated_at || "") < p.heardAt || (r.comments || 0) < (p.task.comments || 0)))
+      r = Object.assign({}, r, { comments: p.task.comments, comment_list: p.task.comment_list, history: p.task.history });
     putTask(r);
     toast(tr(t ? "Saved." : "Task added."));
     if (!pendingComment(p) && !pendingStep(p)) {
