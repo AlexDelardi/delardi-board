@@ -8,8 +8,30 @@
 -- days in March 2033 and November 2011, which no other test uses). Other tests leave rows of their own in this
 -- database, so every answer of the comparison is read for the fixtures only (pg_temp.zz_diffs). Everything is rolled
 -- back: nothing here commits.
+-- Follow-up 5.5 (20270101_ops_w5_05_freeze_copy.sql): the copy is now the frozen purchase history, and the comparison
+-- is quarantined (closed to service_role; it runs here as the owner). The views this file tests are the live reading
+-- and stay. The file rewrites the copy from its first fixture to its last case, to show what each difference looks
+-- like, so the two freeze triggers are off for the whole of it (inside this transaction, which is rolled back). It
+-- calls no function that could write the table; that nothing in production writes it is proved in
+-- ops_t5_freeze_copy.sql, with the triggers on.
 \set QUIET on
 begin;
+\ir fixtures/frozen_history.sql
+select pg_temp.zz_history_open() \gset zz_open_
+-- Until follow-up 5.5 a trigger on the copy (crm_transactions_cat_link, dropped with the freeze) matched a line to the
+-- Catalogue again whenever its article or item was written. Every case below was written under that rule and the rows
+-- production froze were stored under it, so this test puts the same rule on the table for its own transaction.
+create function pg_temp.zz_cat_link() returns trigger language plpgsql set search_path = public as $$
+declare r record; d record;
+begin
+  select * into r from cat_match_article(new.article);
+  select * into d from cat_txn_display(r.model_id, r.variant_id, new.item);
+  new.cat_model_id := r.model_id; new.cat_variant_id := d.variant_id;
+  new.cat_name_ru := d.name_ru; new.cat_name_en := d.name_en; new.cat_thumb_url := d.thumb_url;
+  return new;
+end $$;
+create trigger zz_cat_link before insert or update of article, item on public.crm_purchase_history
+  for each row execute function pg_temp.zz_cat_link();
 
 -- ---- helpers
 -- a fixture's ticket line and its line of the copy, by the wording of the item (every fixture line has its own)
@@ -17,7 +39,7 @@ create function pg_temp.zz_line(p text) returns uuid language sql as $$
   select l.line_id from ops_ticket_lines l join ops_tickets k using (ticket_id) where k.ticket_no like 'ZZS-T%' and l.item_name = p
 $$;
 create function pg_temp.zz_copy(p text) returns bigint language sql as $$
-  select min(t.id) from crm_transactions t where t.client_id like 'ZZS-%' and t.item = p
+  select min(t.id) from crm_purchase_history t where t.client_id like 'ZZS-%' and t.item = p
 $$;
 -- a line of the copy, as the till writes it: under the number of its ticket line (a second line for the same ticket
 -- line, and a line with no ticket line, take a number of the copy's own), then given the Catalogue link the fixture
@@ -29,8 +51,8 @@ create function pg_temp.zz_add_copy(p_client text, p_day date, p_brand text, p_c
 declare v bigint;
 begin
   select l.purchase_no into v from ops_ticket_lines l
-   where l.line_id = p_line and not exists (select 1 from crm_transactions t where t.id = l.purchase_no);
-  insert into crm_transactions(id, client_id, sold_at, brand, category, item, qty, gross_uzs, discount_pct, net_uzs, advisor, article, ticket_line_id)
+   where l.line_id = p_line and not exists (select 1 from crm_purchase_history t where t.id = l.purchase_no);
+  insert into crm_purchase_history(id, client_id, sold_at, brand, category, item, qty, gross_uzs, discount_pct, net_uzs, advisor, article, ticket_line_id)
     values (coalesce(v, nextval('crm_transactions_id_seq')), p_client, p_day, p_brand, p_category, p_item, p_qty, p_gross, p_disc, p_net, p_seller, p_article, p_line)
     returning id into v;
   perform pg_temp.zz_store(v, p_model, p_variant);
@@ -39,9 +61,9 @@ end $$;
 -- the copy's stored Catalogue fields of one line: the design and colour given, and the names and picture the
 -- Catalogue gives for them now
 create function pg_temp.zz_store(p_id bigint, p_model text, p_variant text) returns void language sql as $$
-  update crm_transactions t set cat_model_id = p_model, cat_variant_id = d.variant_id,
+  update crm_purchase_history t set cat_model_id = p_model, cat_variant_id = d.variant_id,
          cat_name_ru = d.name_ru, cat_name_en = d.name_en, cat_thumb_url = d.thumb_url
-    from crm_transactions x cross join lateral cat_txn_display(p_model, p_variant, x.item) d
+    from crm_purchase_history x cross join lateral cat_txn_display(p_model, p_variant, x.item) d
    where t.id = p_id and x.id = p_id
 $$;
 -- the differences the comparison lists for the fixtures, each as "what.field:which", sorted. A line is named by its
@@ -50,7 +72,7 @@ create function pg_temp.zz_diffs() returns text[] language sql as $$
   select coalesce(array_agg(q.x order by q.x), '{}')
     from (select d.what || '.' || d.field || ':' || case d.what
                    when 'line' then coalesce((select l.item_name from ops_ticket_lines l where l.line_id = d.ticket_line_id),
-                                             (select t.item from crm_transactions t where t.id = d.id), '?')
+                                             (select t.item from crm_purchase_history t where t.id = d.id), '?')
                    when 'client' then d.client_id
                    when 'day' then d.day::text
                    else d.brand end as x
@@ -71,12 +93,12 @@ begin
            'ticket_lines_counted', 'ticket_lines_no_client', 'tickets_of_merged_clients'] then
     return 'keys: ' || (select string_agg(k, ',' order by k) from jsonb_object_keys(c) k);
   end if;
-  if (c->>'copy_lines')::bigint <> (select count(*) from crm_transactions) then return 'copy_lines'; end if;
+  if (c->>'copy_lines')::bigint <> (select count(*) from crm_purchase_history) then return 'copy_lines'; end if;
   if (c->>'next_lines')::bigint <> (select count(*) from crm_lines_next) then return 'next_lines'; end if;
   if (c->>'next_from_tickets')::bigint <> (select count(*) from ops_ticket_lines l join ops_tickets k using (ticket_id)
-        left join crm_transactions t on t.ticket_line_id = l.line_id
+        left join crm_purchase_history t on t.ticket_line_id = l.line_id
        where k.status = 'posted' and k.source <> 'training' and k.client_id is not null) then return 'next_from_tickets'; end if;
-  if (c->>'next_history')::bigint <> (select count(*) from crm_transactions where ticket_line_id is null and sold_at < date '2023-01-01') then return 'next_history'; end if;
+  if (c->>'next_history')::bigint <> (select count(*) from crm_purchase_history where ticket_line_id is null and sold_at < date '2023-01-01') then return 'next_history'; end if;
   if (c->>'ticket_lines_counted')::bigint <> (select count(*) from ops_ticket_lines l join ops_tickets k using (ticket_id)
        where k.status = 'posted' and k.source <> 'training') then return 'ticket_lines_counted'; end if;
   if (c->>'ticket_lines_no_client')::bigint <> (select count(*) from ops_ticket_lines l join ops_tickets k using (ticket_id)
@@ -256,7 +278,7 @@ begin
   -- the id of a ticket line is its purchase number, and its line of the copy has the same one
   assert (select count(*) from crm_lines_next n join ops_ticket_lines l on l.line_id = n.ticket_line_id and l.purchase_no = n.id
            where n.client_id like 'ZZS-%' and n.origin = 'ticket') = 6, 'the id of a ticket line is its purchase number';
-  assert (select count(*) from crm_lines_next n join crm_transactions t on t.id = n.id and t.ticket_line_id = n.ticket_line_id
+  assert (select count(*) from crm_lines_next n join crm_purchase_history t on t.id = n.id and t.ticket_line_id = n.ticket_line_id
            where n.client_id like 'ZZS-%' and n.origin = 'ticket') = 6, 'a linked line has the id of its line of the copy';
   assert (select count(*) = count(distinct id) from crm_lines_next where client_id like 'ZZS-%'), 'no id twice';
   -- for the same id, every one of the 22 columns but the category equals crm_lines_copy on the clean fixtures; the
@@ -307,7 +329,7 @@ begin
     update ops_ticket_lines set qty = 3, price_current = 1100, discount_pct = 0.2, discount_amt = 220, net = 880, model_id = 'ZZ-SS-B',
            item_name = 'Zz ticket wording', article = 'ZZ-TICKET-ART', variant_id = null
      where line_id = v_l;
-    update crm_transactions set category = 'Bracelet' where id = pg_temp.zz_copy('Zz L1');
+    update crm_purchase_history set category = 'Bracelet' where id = pg_temp.zz_copy('Zz L1');
     select * into r from crm_lines_next where id = pg_temp.zz_copy('Zz L1');
     assert r.sold_at = date '2033-03-04' and r.qty = 3 and r.gross_uzs = 1100 and r.discount_pct = 0.2 and r.net_uzs = 880
        and r.advisor = 'Zz Dora' and r.cat_model_id = 'ZZ-SS-B' and r.client_id = 'ZZS-A' and r.ticket_no = 'ZZS-T1',
@@ -325,27 +347,27 @@ begin
     assert (select cat_variant_id = 'ZZ-SS-A-YG' and cat_name_ru = 'Кольцо Zz Sale Zz ring, жёлтое золото' from crm_lines_next where id = pg_temp.zz_copy('Zz L1')),
            format('colour: the ticket line''s own: %s', (select to_jsonb(n) from crm_lines_next n where id = pg_temp.zz_copy('Zz L1')));
     update ops_ticket_lines set variant_id = null where line_id = v_l;
-    update crm_transactions set article = 'zz-ss-a-yg' where id = pg_temp.zz_copy('Zz L1');
+    update crm_purchase_history set article = 'zz-ss-a-yg' where id = pg_temp.zz_copy('Zz L1');
     assert (select cat_variant_id = 'ZZ-SS-A-YG' and variant_ticket is null from crm_lines_next where id = pg_temp.zz_copy('Zz L1')),
            'colour: none on the ticket line, the one the article names';
-    update crm_transactions set article = 'ZZ-SS-A' where id = pg_temp.zz_copy('Zz L1');
+    update crm_purchase_history set article = 'ZZ-SS-A' where id = pg_temp.zz_copy('Zz L1');
     assert (select cat_variant_id is null and cat_name_ru = 'Кольцо Zz Sale Zz ring' from crm_lines_next where id = pg_temp.zz_copy('Zz L1')),
            'colour: named nowhere, none; the name without a colour';
     -- the category, in the CRM's words (crm_category_word): the Catalogue's type; a design with no type gives the
     -- copy's; the copy with none, the broad one
     update cat_models set retail_category = '  ' where model_id = 'ZZ-SS-A';
     assert (select category = 'Bracelet' from crm_lines_next where id = pg_temp.zz_copy('Zz L1')), 'category: the design has no type, the copy''s';
-    update crm_transactions set category = null where id = pg_temp.zz_copy('Zz L1');
+    update crm_purchase_history set category = null where id = pg_temp.zz_copy('Zz L1');
     assert (select category = 'Jewellery – other' from crm_lines_next where id = pg_temp.zz_copy('Zz L1')), 'category: nor the copy, the design''s broad category';
     update cat_models set retail_category = 'ring' where model_id = 'ZZ-SS-A';
     assert (select category = 'Ring' from crm_lines_next where id = pg_temp.zz_copy('Zz L1')), 'category: the Catalogue''s type first';
     -- history: the type of the design the copy stored, else the copy's own word
-    update crm_transactions set category = 'Zz own word' where id = pg_temp.zz_copy('Zz H1');
+    update crm_purchase_history set category = 'Zz own word' where id = pg_temp.zz_copy('Zz H1');
     assert (select category = 'Ring' from crm_lines_next where id = pg_temp.zz_copy('Zz H1')), 'history: the Catalogue''s type';
     update cat_models set retail_category = '' where model_id = 'ZZSSH';
     assert (select category = 'Zz own word' from crm_lines_next where id = pg_temp.zz_copy('Zz H1')), 'history: no type, the copy''s';
     -- history: the design is the one the copy stored (5.2b step 2: no match again by the article)
-    update crm_transactions set cat_model_id = 'ZZ-SS-B' where id = pg_temp.zz_copy('Zz H1');
+    update crm_purchase_history set cat_model_id = 'ZZ-SS-B' where id = pg_temp.zz_copy('Zz H1');
     assert (select n.cat_model_id = 'ZZ-SS-B' and o.cat_model_id = 'ZZ-SS-B' and n.category = 'Necklace / pendant'
               from crm_lines_copy o join crm_lines_next n using (id) where o.id = pg_temp.zz_copy('Zz H1')),
            'history: the design the copy stored, and its type';
@@ -416,13 +438,13 @@ begin
   -- a counted ticket line with a client and no line of the copy: in the purchase list under its own number,
   -- which no line of the copy has
   perform pg_temp.zz_plant('only in the tickets',
-    $p$ delete from crm_transactions where id = pg_temp.zz_copy('Zz L1') $p$,
+    $p$ delete from crm_purchase_history where id = pg_temp.zz_copy('Zz L1') $p$,
     array['line.only_in_tickets:Zz L1', 'day.lines:2033-03-01', 'day.net:2033-03-01', 'day.qty:2033-03-01', 'brand.lines:Zz Sale', 'brand.net:Zz Sale'],
     $c$ (select count(*) = 1 and bool_and(id = (select purchase_no from ops_ticket_lines where line_id = pg_temp.zz_line('Zz L1'))
                                           and ticket_line_id = pg_temp.zz_line('Zz L1') and client_id = 'ZZS-A')
            from ops_sales_compare_detail() where field = 'only_in_tickets' and client_id like 'ZZS-%')
         and (select count(*) = 1 and bool_and(id = (select purchase_no from ops_ticket_lines where line_id = pg_temp.zz_line('Zz L1'))
-                    and not exists (select 1 from crm_transactions t where t.id = n.id)
+                    and not exists (select 1 from crm_purchase_history t where t.id = n.id)
                     and origin = 'ticket' and client_id = 'ZZS-A' and item = 'Zz L1' and article = 'ZZ-SS-A'
                     and category = 'Ring' and cat_variant_id = 'ZZ-SS-A-WG' and brand = 'Zz Sale' and brand_stored = 'Zz Sale'
                     and net_uzs = 900 and cat_name_ru = 'Кольцо Zz Sale Zz ring, белое золото' and cat_name_en = 'Zz Sale Zz ring ring, white gold'
@@ -440,7 +462,7 @@ begin
            and bool_and(id = (select purchase_no from ops_ticket_lines where line_id = pg_temp.zz_line('Zz L1')))
            from ops_sales_compare_detail() where field = 'copy_twice' and client_id like 'ZZS-%')
         and (select count(*) = 1 and bool_and(ticket_line_id = pg_temp.zz_line('Zz L1')
-                    and id = (select max(t.id) from crm_transactions t where t.ticket_line_id = pg_temp.zz_line('Zz L1'))
+                    and id = (select max(t.id) from crm_purchase_history t where t.ticket_line_id = pg_temp.zz_line('Zz L1'))
                     and id <> (select purchase_no from ops_ticket_lines where line_id = pg_temp.zz_line('Zz L1')))
                from ops_sales_compare_detail() where field = 'only_in_copy' and client_id like 'ZZS-%')
         and (ops_sales_compare()->'differences'->>'line.copy_twice')::int >= 2
@@ -468,10 +490,10 @@ begin
   -- are counted from the new reading (crm_recompute_purchases, since 5.2b step 2), which reads the ticket's client:
   -- they do not move, and no figure differs
   perform pg_temp.zz_plant('client, on a linked line',
-    $p$ update crm_transactions set client_id = 'ZZS-B' where id = pg_temp.zz_copy('Zz L3');
+    $p$ update crm_purchase_history set client_id = 'ZZS-B' where id = pg_temp.zz_copy('Zz L3');
         select crm_recompute_purchases(array['ZZS-A', 'ZZS-B']) $p$,
     array['line.client:Zz L3'],
-    $c$ (select count(*) = 1 and bool_and(id = (select t.id from crm_transactions t where t.ticket_line_id = pg_temp.zz_line('Zz L3')) and client_id = 'ZZS-A')
+    $c$ (select count(*) = 1 and bool_and(id = (select t.id from crm_purchase_history t where t.ticket_line_id = pg_temp.zz_line('Zz L3')) and client_id = 'ZZS-A')
            from ops_sales_compare_detail() where what = 'line' and field = 'client' and client_id like 'ZZS-%') $c$);
   -- the date: the ticket moves to another day; both days differ, and the client's last purchase
   perform pg_temp.zz_plant('date',
@@ -482,7 +504,7 @@ begin
            from ops_sales_compare_detail() where field = 'date' and client_id like 'ZZS-%') $c$);
   -- the brand: the copy holds none, the ticket line has one
   perform pg_temp.zz_plant('brand',
-    $p$ update crm_transactions set brand = null where id = pg_temp.zz_copy('Zz L3') $p$,
+    $p$ update crm_purchase_history set brand = null where id = pg_temp.zz_copy('Zz L3') $p$,
     array['line.brand:Zz L3', 'brand.lines:Zz Other', 'brand.net:Zz Other'],
     $c$ (select count(*) = 1 and bool_and(id = pg_temp.zz_copy('Zz L3') and ticket_line_id = pg_temp.zz_line('Zz L3'))
            from ops_sales_compare_detail() where what = 'line' and field = 'brand' and client_id like 'ZZS-%')
@@ -518,33 +540,33 @@ begin
     $c$ (select count(*) = 1 and bool_and(id = pg_temp.zz_copy('Zz L2')) from ops_sales_compare_detail() where field = 'seller' and client_id like 'ZZS-%') $c$);
   -- the seller with spaces around in the copy is the same seller
   perform pg_temp.zz_plant('seller, spaces only',
-    $p$ update crm_transactions set advisor = ' Zz Bella ' where id = pg_temp.zz_copy('Zz L2');
+    $p$ update crm_purchase_history set advisor = ' Zz Bella ' where id = pg_temp.zz_copy('Zz L2');
         select crm_recompute_purchases(array['ZZS-A']) $p$,
     array[]::text[]);
   -- the design: the copy names another one than the ticket line
   perform pg_temp.zz_plant('model',
-    $p$ update crm_transactions set cat_model_id = 'ZZ-SS-B' where id = pg_temp.zz_copy('Zz L1') $p$,
+    $p$ update crm_purchase_history set cat_model_id = 'ZZ-SS-B' where id = pg_temp.zz_copy('Zz L1') $p$,
     array['line.model:Zz L1'],
     $c$ (select count(*) = 1 and bool_and(id = pg_temp.zz_copy('Zz L1') and ticket_line_id = pg_temp.zz_line('Zz L1'))
            from ops_sales_compare_detail() where field = 'model' and client_id like 'ZZS-%')
         and (select cat_model_id = 'ZZ-SS-A' from crm_lines_next where id = pg_temp.zz_copy('Zz L1')) $c$);
   -- what the screens show beside the sale's facts: the copy's stored value against the Catalogue's, read now
   perform pg_temp.zz_plant('category',
-    $p$ update crm_transactions set category = 'Bracelet' where id = pg_temp.zz_copy('Zz L1') $p$,
+    $p$ update crm_purchase_history set category = 'Bracelet' where id = pg_temp.zz_copy('Zz L1') $p$,
     array['line.category:Zz L1'],
     $c$ (select count(*) = 1 and bool_and(id = pg_temp.zz_copy('Zz L1')) from ops_sales_compare_detail() where field = 'category' and client_id like 'ZZS-%')
         and (select o.category = 'Bracelet' and n.category = 'Ring' from crm_lines_copy o join crm_lines_next n using (id) where o.id = pg_temp.zz_copy('Zz L1')) $c$);
   -- the till's way: the copy holds the design's broad category, the Catalogue knows the type. A kind of its own:
   -- expected, more detail and no fault.
   perform pg_temp.zz_plant('category, broad in the copy',
-    $p$ update crm_transactions set category = (select category from cat_models where model_id = 'ZZ-SS-A') where id = pg_temp.zz_copy('Zz L1') $p$,
+    $p$ update crm_purchase_history set category = (select category from cat_models where model_id = 'ZZ-SS-A') where id = pg_temp.zz_copy('Zz L1') $p$,
     array['line.category_broad:Zz L1'],
     $c$ (select count(*) = 1 and bool_and(id = pg_temp.zz_copy('Zz L1')) from ops_sales_compare_detail() where field = 'category_broad' and client_id like 'ZZS-%')
         and not exists (select 1 from ops_sales_compare_detail() where field in ('category', 'colour_kept_only') and client_id like 'ZZS-%') $c$);
   -- the same word in another case is no difference: both sides are compared trimmed and in small letters (the new
   -- reading's 'Necklace / pendant' and the copy's 'Necklace / Pendant' are the same word)
   perform pg_temp.zz_plant('category, the same word',
-    $p$ update crm_transactions set category = ' RING ' where id = pg_temp.zz_copy('Zz L1') $p$,
+    $p$ update crm_purchase_history set category = ' RING ' where id = pg_temp.zz_copy('Zz L1') $p$,
     array[]::text[],
     $c$ (select o.category = 'Necklace / Pendant' and n.category = 'Necklace / pendant' from crm_lines_copy o join crm_lines_next n using (id) where o.id = pg_temp.zz_copy('Zz L2')) $c$);
   -- the Catalogue changes after the sale: the new reading follows it at once, the copy holds what it stored.
@@ -588,14 +610,14 @@ begin
                from crm_lines_copy o join crm_lines_next n using (id) where o.id = pg_temp.zz_copy('Zz L2'))
         and (select count(*) = 1 and bool_and(id = pg_temp.zz_copy('Zz L2')) from ops_sales_compare_detail() where field = 'colour' and client_id like 'ZZS-%') $c$);
   perform pg_temp.zz_plant('item',
-    $p$ update crm_transactions set item = 'Zz other wording' where id = pg_temp.zz_copy('Zz L1');
-        select pg_temp.zz_store(t.id, 'ZZ-SS-A', 'ZZ-SS-A-WG') from crm_transactions t where t.ticket_line_id = pg_temp.zz_line('Zz L1') $p$,
+    $p$ update crm_purchase_history set item = 'Zz other wording' where id = pg_temp.zz_copy('Zz L1');
+        select pg_temp.zz_store(t.id, 'ZZ-SS-A', 'ZZ-SS-A-WG') from crm_purchase_history t where t.ticket_line_id = pg_temp.zz_line('Zz L1') $p$,
     array['line.item:Zz L1'],
     $c$ (select count(*) = 1 and bool_and(id = pg_temp.zz_copy('Zz other wording') and ticket_line_id = pg_temp.zz_line('Zz L1'))
            from ops_sales_compare_detail() where field = 'item' and client_id like 'ZZS-%')
         and (select item = 'Zz other wording' and item_ticket = 'Zz L1' from crm_lines_next where ticket_line_id = pg_temp.zz_line('Zz L1')) $c$);
   perform pg_temp.zz_plant('article',
-    $p$ update crm_transactions set article = 'ZZ-SS-OTHER' where id = pg_temp.zz_copy('Zz L1');
+    $p$ update crm_purchase_history set article = 'ZZ-SS-OTHER' where id = pg_temp.zz_copy('Zz L1');
         select pg_temp.zz_store(pg_temp.zz_copy('Zz L1'), 'ZZ-SS-A', 'ZZ-SS-A-WG') $p$,
     array['line.article:Zz L1'],
     $c$ (select count(*) = 1 and bool_and(id = pg_temp.zz_copy('Zz L1')) from ops_sales_compare_detail() where field = 'article' and client_id like 'ZZS-%')
@@ -603,7 +625,7 @@ begin
   -- the colour: the copy and the ticket line name two; and the copy names one where the ticket line and the
   -- Catalogue name none (the same kind: 5.2a named it apart, that kind is gone)
   perform pg_temp.zz_plant('colour',
-    $p$ update crm_transactions set cat_variant_id = 'ZZ-SS-A-YG' where id = pg_temp.zz_copy('Zz L1') $p$,
+    $p$ update crm_purchase_history set cat_variant_id = 'ZZ-SS-A-YG' where id = pg_temp.zz_copy('Zz L1') $p$,
     array['line.colour:Zz L1'],
     $c$ (select count(*) = 1 and bool_and(id = pg_temp.zz_copy('Zz L1')) from ops_sales_compare_detail() where field = 'colour' and client_id like 'ZZS-%')
         and (select o.cat_variant_id = 'ZZ-SS-A-YG' and n.cat_variant_id = 'ZZ-SS-A-WG' and n.variant_ticket = 'ZZ-SS-A-WG'
@@ -612,17 +634,17 @@ begin
   -- colour (when the copy's design is the line's), so the colour is the same; the names it worked out for the
   -- colour are not the ones the copy stored
   perform pg_temp.zz_plant('colour in the copy only',
-    $p$ update crm_transactions set cat_variant_id = 'ZZ-SS-B-RG' where id = pg_temp.zz_copy('Zz L2') $p$,
+    $p$ update crm_purchase_history set cat_variant_id = 'ZZ-SS-B-RG' where id = pg_temp.zz_copy('Zz L2') $p$,
     array['line.name_ru:Zz L2', 'line.name_en:Zz L2'],
     $c$ (select o.cat_variant_id = 'ZZ-SS-B-RG' and n.cat_variant_id = 'ZZ-SS-B-RG' and n.variant_ticket is null
                from crm_lines_copy o join crm_lines_next n using (id) where o.id = pg_temp.zz_copy('Zz L2')) $c$);
   -- a name or a picture stored in the copy that the Catalogue does not give (any more)
   perform pg_temp.zz_plant('name and picture in the copy only',
-    $p$ update crm_transactions set cat_name_ru = 'Zz старое', cat_name_en = 'Zz old', cat_thumb_url = 'zz/old.jpg' where id = pg_temp.zz_copy('Zz L3') $p$,
+    $p$ update crm_purchase_history set cat_name_ru = 'Zz старое', cat_name_en = 'Zz old', cat_thumb_url = 'zz/old.jpg' where id = pg_temp.zz_copy('Zz L3') $p$,
     array['line.name_ru:Zz L3', 'line.name_en:Zz L3', 'line.picture:Zz L3']);
   -- an empty text and no text are the same name
   perform pg_temp.zz_plant('an empty name in the copy',
-    $p$ update crm_transactions set cat_name_ru = ' ', cat_name_en = '', cat_thumb_url = '' where id = pg_temp.zz_copy('Zz L3') $p$,
+    $p$ update crm_purchase_history set cat_name_ru = ' ', cat_name_en = '', cat_thumb_url = '' where id = pg_temp.zz_copy('Zz L3') $p$,
     array[]::text[]);
   -- the six stored figures of a client record, one at a time
   foreach f in array array['spend|lifetime_spend_uzs = lifetime_spend_uzs + 1', 'visits|purchase_occasions = purchase_occasions + 1',
@@ -684,22 +706,35 @@ begin
                           and a.grantee not in ('postgres'::regrole, 'service_role'::regrole)), format('%s: rights for nobody else', v);
   end loop;
   foreach f in array array['public.ops_sales_compare()', 'public.ops_sales_compare_detail()'] loop
-    assert has_function_privilege('service_role', f, 'execute') and not has_function_privilege('anon', f, 'execute')
-       and not has_function_privilege('authenticated', f, 'execute'), format('%s: runs for service_role only', f);
+    -- quarantined by follow-up 5.5: closed to service_role too; the owner still runs them
+    assert not has_function_privilege('service_role', f, 'execute') and not has_function_privilege('anon', f, 'execute')
+       and not has_function_privilege('authenticated', f, 'execute'), format('%s: quarantined, runs for the owner only', f);
     assert (select p.proacl is not null and pg_get_userbyid(p.proowner) = 'postgres' and not p.prosecdef and p.provolatile = 's'
-               and not exists (select 1 from aclexplode(p.proacl) a where a.grantee not in ('postgres'::regrole, 'service_role'::regrole))
-              from pg_proc p where p.oid = f::regprocedure), format('%s: owner postgres, not open to PUBLIC, read-only (stable), the caller''s rights', f);
+               and not exists (select 1 from aclexplode(p.proacl) a where a.grantee <> 'postgres'::regrole)
+              from pg_proc p where p.oid = f::regprocedure), format('%s: owner postgres, open to nobody else, read-only (stable), the caller''s rights', f);
   end loop;
   assert (select count(*) from lock_open_objects()) = 0, 'nothing open to the outside roles';
 end $$;
--- read as service_role, the role the services use: the views and the functions answer; as anon: refused
+-- read as service_role, the role the services use: the views answer, the quarantined comparison is refused; as
+-- anon: everything is refused
 set local role service_role;
 select count(*) as zz_n1 from ops_sale_lines \gset
 select count(*) as zz_n2 from crm_lines_next \gset
 select count(*) as zz_n3 from crm_client_totals_next \gset
-select count(*) as zz_n4 from ops_sales_compare_detail() \gset
-select ops_sales_compare() ? 'differences' as zz_n5 \gset
 reset role;
+do $$
+declare v text;
+begin
+  set local role service_role;
+  foreach v in array array['select ops_sales_compare()', 'select 1 from ops_sales_compare_detail()', 'select 1 from crm_lines_copy'] loop
+    begin
+      execute v;
+      raise exception 'service_role could run: %', v;
+    exception when insufficient_privilege then null;
+    end;
+  end loop;
+  reset role;
+end $$;
 do $$
 declare v text;
 begin

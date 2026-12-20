@@ -4,6 +4,7 @@
 -- Invented fixtures (brand "Zz Rekey"; references ZZ-RV-*, ZZRV*; shipments ZZ-SHIP-RV*; serial ZZ.RV.I1; client
 -- ZZ-RV-C1). Rolled back.
 begin;
+\ir fixtures/frozen_history.sql
 do $$
 declare res jsonb; d jsonb; pl jsonb; v_piece uuid; v_run bigint; v_t text; m record;
   v_past constant timestamptz := timestamptz '2026-01-05 10:00+00';
@@ -97,9 +98,13 @@ begin
   select * into m from cat_match_article('ZZ-RV-1-WG');
   assert m.model_id = 'ZZRV1' and m.variant_id = 'ZZRV1-WG', format('(b) under the old reference too: %s', to_jsonb(m));
   insert into crm_clients(client_id, record_type, name_confirmed) values ('ZZ-RV-C1', 'client', 'Zz Rekey Client');
-  insert into crm_transactions(client_id, sold_at, qty, net_uzs, item, article) values ('ZZ-RV-C1', '2026-02-03', 1, 5000000, 'Zz Rekey ring', 'ZZRV1-WG');
-  perform cat_link_transactions();
-  assert (select cat_model_id = 'ZZRV1' and cat_variant_id = 'ZZRV1-WG' from crm_transactions where client_id = 'ZZ-RV-C1'), '(b) the purchase is linked to the live colour';
+  -- a purchase in the purchase history (frozen since follow-up 5.5: seeded with its triggers off, with the design the
+  -- article names, as the Catalogue matched it until then). The colour is worked out when the line is read.
+  perform pg_temp.zz_history_open();
+  insert into crm_purchase_history(client_id, sold_at, qty, net_uzs, item, article, cat_model_id)
+    values ('ZZ-RV-C1', '2026-02-03', 1, 5000000, 'Zz Rekey ring', 'ZZRV1-WG', (select x.model_id from cat_match_article('ZZRV1-WG') x));
+  perform pg_temp.zz_history_close();
+  assert (select cat_model_id = 'ZZRV1' and cat_variant_id = 'ZZRV1-WG' from crm_lines where client_id = 'ZZ-RV-C1'), '(b) the purchase reads with the live colour';
   -- a gone design with no twin is still the match (an upload row then puts its piece on it, and (a) shows it)
   d := stk_row_design('Zz Rekey', 'ZZ-RV-ONLY', '{"colibri":{"Код цвета":"WG"}}'::jsonb);
   assert d = '{"model_id":"ZZ-RV-ONLY","variant_id":"ZZ-RV-ONLY-WG"}'::jsonb, format('(b) a gone design alone is matched: %s', d);

@@ -7,7 +7,8 @@
 -- roles) is outside the rule: the migration must finish, leave it, and name it in a warning. Warnings cannot be read
 -- from SQL, so this runs the migration in a second session, in its own transaction that is rolled back, and keeps
 -- what it printed. It runs before this test's transaction starts, so the two sessions never wait on each other.
-\set other_schema_run `(echo "begin;"; echo "create schema zz_lock_scratch;"; echo "alter default privileges in schema zz_lock_scratch grant select on tables to anon, authenticated;"; cat db/migrations/archive/20261213_lock_1_defaults.sql; echo "select 'zz-lock-finished';"; echo "select count(*) || ' scratch rows' from pg_default_acl where defaclnamespace = 'zz_lock_scratch'::regnamespace;"; echo "rollback;") | psql -X -q -h :HOST -p :PORT -U :USER -d :DBNAME -v ON_ERROR_STOP=1 -At 2>&1 | tr '\n' ' '`
+-- (Its transaction first gives service_role back what follow-up 5.5 closed to it on purpose: fixtures/quarantine_reopen.sql.)
+\set other_schema_run `(echo "begin;"; cat db/tests/fixtures/quarantine_reopen.sql; echo "create schema zz_lock_scratch;"; echo "alter default privileges in schema zz_lock_scratch grant select on tables to anon, authenticated;"; cat db/migrations/archive/20261213_lock_1_defaults.sql; echo "select 'zz-lock-finished';"; echo "select count(*) || ' scratch rows' from pg_default_acl where defaclnamespace = 'zz_lock_scratch'::regnamespace;"; echo "rollback;") | psql -X -q -h :HOST -p :PORT -U :USER -d :DBNAME -v ON_ERROR_STOP=1 -At 2>&1 | tr '\n' ' '`
 begin;
 select set_config('zz.other_schema_run', :'other_schema_run', true);
 do $$
@@ -45,6 +46,9 @@ select
 
 do $$
 declare r record; s regclass; f regprocedure; p text;
+  v_closed regprocedure[] := array['public.crm_import_prepare(bigint)', 'public.crm_import_apply(bigint,text)', 'public.crm_import_undo(bigint,text)',
+    'public.crm_import_summary(bigint)', 'public.crm_import_detail(bigint)', 'public.crm_import_decide(bigint,text,text,text)',
+    'public.ops_load_tickets(jsonb,text)', 'public.ops_link_crm_tickets(text)', 'public.ops_sales_compare()', 'public.ops_sales_compare_detail()'];
 begin
   -- (a) the database as it stands: nothing open, one public bucket.
   select * into r from lock_check;
@@ -57,7 +61,17 @@ begin
   assert (select array_agg(id) from storage.buckets where public) = array['catalogue-photos'], '(a) the public bucket is catalogue-photos';
 
   -- (b) every existing sequence is closed to both outside roles, privilege by privilege; and the service role holds
-  -- every right it needs on every table, sequence and function, each right checked on its own.
+  -- every right it needs on every table, sequence and function, each right checked on its own. Except what follow-up
+  -- 5.5 closed to it on purpose, named here one by one and checked to be closed: the frozen purchase history is
+  -- read-only, and the quarantined Colibri loaders, the comparison and its view cannot be run or read.
+  assert has_table_privilege('service_role', 'public.crm_purchase_history', 'select'), '(b) service role cannot read the purchase history';
+  foreach p in array array['insert', 'update', 'delete', 'truncate'] loop
+    assert not has_table_privilege('service_role', 'public.crm_purchase_history', p), format('(b) the frozen purchase history: service role holds %s', p);
+  end loop;
+  assert not has_table_privilege('service_role', 'public.crm_lines_copy', 'select'), '(b) quarantined view crm_lines_copy: open to the service role';
+  foreach f in array v_closed loop
+    assert not has_function_privilege('service_role', f, 'execute'), format('(b) quarantined %s: the service role can run it', f);
+  end loop;
   for s in select c.oid::regclass from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'S' loop
     foreach p in array array['usage', 'select', 'update'] loop
       assert not has_sequence_privilege('anon', s, p), format('(b) %s: %s open to anon', s, p);
@@ -65,18 +79,25 @@ begin
       assert has_sequence_privilege('service_role', s, p), format('(b) %s: service role lacks %s', s, p);
     end loop;
   end loop;
-  for s in select c.oid::regclass from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') loop
+  for s in select c.oid::regclass from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+                                                    and c.oid <> 'public.crm_purchase_history'::regclass loop
     foreach p in array array['select', 'insert', 'update', 'delete'] loop
       assert has_table_privilege('service_role', s, p), format('(b) %s: service role lacks %s', s, p);
     end loop;
   end loop;
-  for s in select c.oid::regclass from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'v' loop
+  for s in select c.oid::regclass from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'v'
+                                                    and c.oid <> 'public.crm_lines_copy'::regclass loop
     assert has_table_privilege('service_role', s, 'select'), format('(b) view %s: service role lacks select', s);
   end loop;
-  for f in select pr.oid::regprocedure from pg_proc pr where pr.pronamespace = 'public'::regnamespace loop
+  for f in select pr.oid::regprocedure from pg_proc pr where pr.pronamespace = 'public'::regnamespace and pr.oid <> all (v_closed::oid[]) loop
     assert has_function_privilege('service_role', f, 'execute'), format('(b) %s: service role cannot run it', f);
   end loop;
 end $$;
+
+-- The lock migration of 13 Dec, run again below, stops when service_role lacks a right on anything in public. What
+-- follow-up 5.5 closed on purpose (checked in (b) above) is given back for the rest of this test, inside its
+-- transaction, which is rolled back.
+\ir fixtures/quarantine_reopen.sql
 
 -- (c) the migration runs again cleanly on a closed database (safe twice, and its end check passes).
 \ir ../migrations/archive/20261213_lock_1_defaults.sql

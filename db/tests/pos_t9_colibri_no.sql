@@ -1,6 +1,7 @@
 -- The Colibri receipt number on a till sale, the main-number switch, and the Colibri export as a cross-check.
 -- Invented fixtures. Rolled back.
 begin;
+\ir fixtures/frozen_history.sql
 alter sequence pos_ticket_no_seq restart;
 alter sequence pos_training_no_seq restart;
 do $$
@@ -65,9 +66,11 @@ begin
   assert exists (select 1 from perf_tickets(current_date - 1, current_date + 2, 1::smallint) x where x.ticket_id = t1 and x.ticket_no = 'D-000001'), 'Performance keeps the till number of a sale posted under it';
   assert stk_piece_detail(p2)::text like '%"ticket_no": "K-1002"%' and stk_piece_detail(p2)::text not like '%"ticket_no": "D-000002"%', 'Stock piece page: ' || stk_piece_detail(p2)::text;
   insert into crm_clients(client_id, record_type, name_colibri, name_confirmed) values ('DLD-9909', 'client', 'Zztest Nine', 'Zztest Nine');
-  insert into crm_transactions(client_id, sold_at, brand, item, qty, gross_uzs, discount_pct, net_uzs, advisor, ticket_line_id, cat_model_id)
+  perform pg_temp.zz_history_open();
+  -- (the line an old sale left in the purchase history beside its ticket line; frozen since follow-up 5.5, seeded with its triggers off)
+  insert into crm_purchase_history(client_id, sold_at, brand, item, qty, gross_uzs, discount_pct, net_uzs, advisor, ticket_line_id, cat_model_id)
   select 'DLD-9909', current_date, 'T9 Brand', 'T9 piece', 1, 20000000, 0.05, 19000000, 'ZZP T9 Source', l.line_id, 'T9-MODEL' from ops_ticket_lines l where l.ticket_id = t2;
-  update crm_transactions set cat_model_id = 'T9-MODEL' where client_id = 'DLD-9909';      -- the link trigger clears it on insert
+  perform pg_temp.zz_history_close();
   -- "Who bought it" reads the sale from the ticket (5.2b step 2): the ticket names the client, its line the design
   update ops_tickets set client_id = 'DLD-9909', walk_in = false where ticket_id = t2;
   update ops_ticket_lines set model_id = 'T9-MODEL' where ticket_id = t2;

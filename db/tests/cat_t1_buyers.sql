@@ -2,6 +2,7 @@
 -- Since 5.2b step 2 it reads the sales as the screens do (crm_lines_next): a sale through a ticket is read from the
 -- ticket (its client, its seller, its line's design); a line of history with no ticket keeps the copy's design.
 begin;
+\ir fixtures/frozen_history.sql
 do $$
 declare r jsonb; v_t uuid; v_t2 uuid; v_l uuid; v_l2 uuid; ok boolean;
 begin
@@ -16,16 +17,18 @@ begin
   insert into ops_ticket_lines(ticket_id, line_no, article, size, serial_raw, qty, net, model_id, variant_id) values (v_t, 1, 'ZZ-ART', '54', 'ZZ.SER.1', 1, 25000000, 'ZZ-MODEL', 'ZZ-MODEL-WG') returning line_id into v_l;
   insert into ops_tickets(store_id, source, ticket_no, sold_at, status, client_id, seller) values (1, 'colibri', 'ZZ-T2', '2026-06-02', 'void', 'ZZB-001', 'ZZ SELLER FULL') returning ticket_id into v_t2;
   insert into ops_ticket_lines(ticket_id, line_no, article, qty, net, model_id) values (v_t2, 1, 'ZZ-ART', 1, 25000000, 'ZZ-MODEL') returning line_id into v_l2;
-  insert into crm_transactions(client_id, sold_at, qty, net_uzs, advisor, cat_model_id, cat_variant_id, ticket_line_id) values
+  perform pg_temp.zz_history_open();
+  insert into crm_purchase_history(client_id, sold_at, qty, net_uzs, advisor, cat_model_id, cat_variant_id, ticket_line_id) values
     ('ZZB-001', '2026-05-02', 1, 25000000, 'ZZ SELLER FULL', 'ZZ-MODEL', 'ZZ-MODEL-WG', v_l),
     ('ZZB-002', '2024-01-10', 1, 9000000, 'Someone Unlisted', 'ZZ-MODEL', 'ZZ-MODEL-YG', null),
     ('ZZB-003', '2025-03-03', 2, 18000000, null, 'ZZ-MODEL', null, null),
     ('ZZB-001', '2026-06-02', 1, 25000000, 'ZZ SELLER FULL', 'ZZ-MODEL', 'ZZ-MODEL-WG', v_l2),
     ('ZZB-001', '2026-07-01', 1, 5000000, null, 'ZZ-OTHER', null, null);
-  -- the insert trigger relinks from article/item; set the links the way the linking job does, afterwards
-  update crm_transactions set cat_model_id = 'ZZ-MODEL', cat_variant_id = case when advisor = 'Someone Unlisted' then 'ZZ-MODEL-YG' when advisor is null then null else 'ZZ-MODEL-WG' end
+  -- (until follow-up 5.5 an insert trigger matched the line again from its article; the links are set once more, as then)
+  update crm_purchase_history set cat_model_id = 'ZZ-MODEL', cat_variant_id = case when advisor = 'Someone Unlisted' then 'ZZ-MODEL-YG' when advisor is null then null else 'ZZ-MODEL-WG' end
    where client_id in ('ZZB-001','ZZB-002','ZZB-003') and sold_at <> '2026-07-01';
-  update crm_transactions set cat_model_id = 'ZZ-OTHER' where client_id = 'ZZB-001' and sold_at = '2026-07-01';
+  update crm_purchase_history set cat_model_id = 'ZZ-OTHER' where client_id = 'ZZB-001' and sold_at = '2026-07-01';
+  perform pg_temp.zz_history_close();
 
   assert not has_function_privilege('anon', 'public.cat_model_buyers(text)', 'execute')
      and not has_function_privilege('authenticated', 'public.cat_model_buyers(text)', 'execute'), 'closed to the page';
@@ -45,8 +48,10 @@ begin
   -- a return: a refund line on a posted ticket, negative quantity
   -- (a ticket's refund line holds a positive quantity and amount; the reading turns them negative)
   insert into ops_ticket_lines(ticket_id, line_no, article, kind, qty, net, model_id) values (v_t, 2, 'ZZ-ART', 'refund', 1, 25000000, 'ZZ-MODEL') returning line_id into v_l2;
-  insert into crm_transactions(client_id, sold_at, qty, net_uzs, ticket_line_id) values ('ZZB-001', '2026-05-09', -1, -25000000, v_l2);
-  update crm_transactions set cat_model_id = 'ZZ-MODEL' where ticket_line_id = v_l2;
+  perform pg_temp.zz_history_open();
+  insert into crm_purchase_history(client_id, sold_at, qty, net_uzs, ticket_line_id) values ('ZZB-001', '2026-05-09', -1, -25000000, v_l2);
+  update crm_purchase_history set cat_model_id = 'ZZ-MODEL' where ticket_line_id = v_l2;
+  perform pg_temp.zz_history_close();
   r := cat_model_buyers('ZZ-MODEL');
   assert jsonb_array_length(r) = 4 and (r->0->>'refund')::boolean and (r->0->>'qty')::int = -1, 'a return is listed first, flagged, got ' || (r->0)::text;
   update ops_tickets set status = 'void' where ticket_id = v_t2;

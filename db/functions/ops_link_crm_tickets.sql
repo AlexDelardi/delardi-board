@@ -16,7 +16,7 @@ begin
     with crm as (
       select c.id, c.sold_at::date d, upper(btrim(c.article)) a, c.net_uzs amt,
              row_number() over (partition by c.sold_at::date, upper(btrim(c.article)), c.net_uzs order by c.id) rn
-        from crm_transactions c
+        from crm_purchase_history c
        where c.ticket_line_id is null and c.article is not null and c.net_uzs is not null
     ), lines as (
       select x.line_id, x.d, x.a, x.amt,
@@ -28,9 +28,9 @@ begin
                 from ops_ticket_lines l join ops_tickets t using (ticket_id)
                where t.source = 'colibri' and l.article is not null and l.net is not null
                  and (v_pass = 2 or l.colour is not null)
-                 and not exists (select 1 from crm_transactions u where u.ticket_line_id = l.line_id)) x
+                 and not exists (select 1 from crm_purchase_history u where u.ticket_line_id = l.line_id)) x
     )
-    update crm_transactions c set ticket_line_id = p.line_id
+    update crm_purchase_history c set ticket_line_id = p.line_id
       from (select crm.id, lines.line_id from crm join lines using (d, a, amt, rn)) p
      where c.id = p.id;
     get diagnostics v_n = row_count;
@@ -38,15 +38,15 @@ begin
   end loop;
   -- a ticket line just linked takes the number of its line in the copy (one purchase, one number)
   update ops_ticket_lines l set purchase_no = c.id
-    from crm_transactions c
+    from crm_purchase_history c
    where c.ticket_line_id = l.line_id and l.purchase_no <> c.id;
 
-  -- client recompute for every Colibri ticket with linked lines (crm_transactions.client_id is not null)
+  -- client recompute for every Colibri ticket with linked lines (crm_purchase_history.client_id is not null)
   with u as (
     update ops_tickets t set client_id = k.client_id, updated_at = now()
       from (select l.ticket_id,
                    case when count(distinct c.client_id) = 1 then min(c.client_id) end client_id
-              from crm_transactions c join ops_ticket_lines l on l.line_id = c.ticket_line_id
+              from crm_purchase_history c join ops_ticket_lines l on l.line_id = c.ticket_line_id
              group by l.ticket_id) k
      where t.ticket_id = k.ticket_id and t.source = 'colibri' and t.client_id is distinct from k.client_id
     returning t.ticket_no)
@@ -63,18 +63,17 @@ begin
     'tickets_mixed_clients', (
       select coalesce(jsonb_agg(ticket_no order by ticket_no), '[]'::jsonb)
         from (select t.ticket_no
-                from crm_transactions c join ops_ticket_lines l on l.line_id = c.ticket_line_id
+                from crm_purchase_history c join ops_ticket_lines l on l.line_id = c.ticket_line_id
                 join ops_tickets t using (ticket_id)
                where t.source = 'colibri'
                group by t.ticket_id, t.ticket_no having count(distinct c.client_id) > 1) m),
-    'crm_unlinked_2023plus', (select count(*) from crm_transactions
+    'crm_unlinked_2023plus', (select count(*) from crm_purchase_history
                                where ticket_line_id is null and sold_at >= date '2023-01-01'),
     'lines_unlinked', (select count(*) from ops_ticket_lines l join ops_tickets t using (ticket_id)
                         where t.source = 'colibri'
-                          and not exists (select 1 from crm_transactions c where c.ticket_line_id = l.line_id)));
+                          and not exists (select 1 from crm_purchase_history c where c.ticket_line_id = l.line_id)));
 
   insert into ops_link_runs(actor, result) values (p_actor, v_result);
   return v_result;
 end $function$;
-revoke execute on function public.ops_link_crm_tickets(text) from public, anon, authenticated;
-grant execute on function public.ops_link_crm_tickets(text) to service_role;
+revoke execute on function public.ops_link_crm_tickets(text) from public, anon, authenticated, service_role;

@@ -21,8 +21,6 @@ begin
   insert into ops_piece_changes(piece_id, field, old_value, new_value, source, actor) values (p_piece, 'photo', 'removed', null, 'manual', p_actor);
   perform edt_photo_renumber(g.o_model, r.variant_id);
   perform edt_photo_image_key(g.o_model);
-  -- after image_key: the relink trigger runs on insert/update only, and before image_key moves
-  perform edt_photo_crm_refresh(g.o_model);
   return edt_photo_answer(g.o_model, g.o_variant)
          || jsonb_build_object('removed', jsonb_build_object('path_full', r.path_full, 'path_thumb', r.path_thumb));
 end $function$;

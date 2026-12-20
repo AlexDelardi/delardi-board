@@ -11,7 +11,7 @@ AS $function$
   l as (select * from crm_import_lines where batch_id = p_batch),
   fresh as (select * from l where dup_tx_id is null and coalesce(decision, '') <> 'skip'),
   missing as (
-    select t.* from crm_transactions t, b
+    select t.* from crm_purchase_history t, b
     where t.sold_at between coalesce(b.period_from, b.period_to) and b.period_to
       and not exists (select 1 from l where l.dup_tx_id = t.id)
       and t.import_batch is distinct from p_batch
@@ -54,5 +54,4 @@ AS $function$
     'sales_used', (select count(*) from crm_import_sales where batch_id = p_batch and used)
   )
 $function$;
-revoke execute on function public.crm_import_summary(bigint) from public, anon, authenticated;
-grant execute on function public.crm_import_summary(bigint) to service_role;
+revoke execute on function public.crm_import_summary(bigint) from public, anon, authenticated, service_role;

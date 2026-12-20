@@ -28,7 +28,6 @@ begin
             v_full, v_thumb, (p->>'width')::int, (p->>'height')::int, (p->>'bytes_full')::int, (p->>'bytes_thumb')::int,
             'website', v_file, nullif(p->>'source_slug', ''));
   perform edt_photo_image_key(v_model);
-  perform edt_photo_crm_refresh(v_model);
   return jsonb_build_object('status', 'added');
 end $function$;
 revoke execute on function public.cat_photo_batch(jsonb, boolean) from public, anon, authenticated;

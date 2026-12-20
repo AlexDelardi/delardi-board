@@ -6,13 +6,13 @@
 // whose digest sits in crm_import_tokens (two hours, single use), claimed
 // before the load runs. Nothing here reads or returns CRM data.
 //
-// POST { import_key, source, chats?: [...], missed?: [...], tickets?: {...}, stock?: {...} }
+// POST { import_key, source, chats?: [...], missed?: [...], stock?: {...} }
 //   chats   -> crm_telegram_load(p, p_actor, p_source)  — skips chats already on file
 //   missed  -> crm_missed_load(p, p_source)             — dedupes on telegram_id+asked_at+kind
 //   stock   -> stk_load_enrichment(p, p_source)         — Colibri record, codes, arrival documents, costs per piece;
 //              p is the payload made by tools/stock_enrich_parse.py
-//   tickets -> ops_load_tickets(p, p_actor)             — sales tickets; p is the whole payload
-//              { source_files, tickets: [...], summary } made by tools/colibri_sales_parse.py
+//   tickets -> switched off (follow-up 5.5): sales are posted through the Cash Registry. A request that carries
+//              "tickets" is refused whole with 410, before its key is claimed and before anything is loaded.
 // All three loaders are idempotent, so retrying a half-finished request is safe.
 //
 // Dec 2026: a browser page that is not ours is refused before anything is read. This service has no sessions, so only
@@ -36,7 +36,10 @@ const DB_HEADERS: Record<string, string> = KEY_KIND === "secret"
   : { apikey: KEY, Authorization: "Bearer " + KEY };
 const MAX_IMPORT_BYTES = 20_000_000;
 const MAX_ROWS = 20_000;
-const MAX_TICKETS = 5_000;
+const MAX_TICKETS = 5_000;   // the most pieces, receipts or costs in one stock load
+// Follow-up 5.5: the Colibri ticket load is switched off. Sales are posted through the Cash Registry and the purchase
+// history is frozen; the loader ops_load_tickets is closed to this service in the database as well.
+const TICKETS_OFF = "The ticket load is switched off: sales are posted through the Cash Registry.";
 
 // Only these three pieces of the shared sign-in block (home/api/index.ts, between its BEGIN and END lines) are copied
 // here, byte for byte: this file has no sessions, and the block as a whole needs str(), rpc() and the session
@@ -109,15 +112,6 @@ function rows(v: unknown, what: string): Record<string, unknown>[] | null {
   return v as Record<string, unknown>[];
 }
 
-function ticketPayload(v: unknown): Record<string, unknown> | null {
-  if (v === undefined || v === null) return null;
-  if (typeof v !== "object" || Array.isArray(v)) throw new HttpErr(400, `"tickets" must be an object.`);
-  const list = (v as Record<string, unknown>).tickets;
-  if (!Array.isArray(list)) throw new HttpErr(400, `"tickets.tickets" must be a list of tickets.`);
-  if (list.length > MAX_TICKETS) throw new HttpErr(413, `That is more than ${MAX_TICKETS} tickets.`);
-  return v as Record<string, unknown>;
-}
-
 // The stock-enrichment payload made by tools/stock_enrich_parse.py: { pieces: [...], receipts, costs, ... }.
 function stockPayload(v: unknown): Record<string, unknown> | null {
   if (v === undefined || v === null) return null;
@@ -166,11 +160,11 @@ Deno.serve(async (req: Request) => {
 
     const chats = rows(body.chats, "chats");
     const missed = rows(body.missed, "missed");
-    const tickets = ticketPayload(body.tickets);
-    const ticketCount = (tickets?.tickets as unknown[] | undefined)?.length ?? 0;
+    // A ticket load is refused whole: nothing else in the request runs and its key is not used up.
+    if (body.tickets !== undefined && body.tickets !== null) throw new HttpErr(410, TICKETS_OFF);
     const stock = stockPayload(body.stock);
     const stockCount = (stock?.pieces as unknown[] | undefined)?.length ?? 0;
-    if (!chats?.length && !missed?.length && !ticketCount && !stockCount) throw new HttpErr(400, "Nothing to load.");
+    if (!chats?.length && !missed?.length && !stockCount) throw new HttpErr(400, "Nothing to load.");
     const source = typeof body.source === "string" ? body.source.slice(0, 300) : "unknown";
     const actor = typeof body.actor === "string" ? body.actor.slice(0, 80) : "Claude";
 
@@ -187,8 +181,6 @@ Deno.serve(async (req: Request) => {
     const out: Record<string, unknown> = { ok: true, source };
     if (chats?.length) out.chats = await rpc("crm_telegram_load", { p: chats, p_actor: actor, p_source: source });
     if (missed?.length) out.missed = await rpc("crm_missed_load", { p: missed, p_source: source });
-    if (tickets && ticketCount)
-      out.tickets = await rpc("ops_load_tickets", { p: tickets, p_actor: "import:" + source });
     if (stock && stockCount) out.stock = await rpc("stk_load_enrichment", { p: stock, p_source: source });
     return json(out, 200, cors);
   } catch (e) {

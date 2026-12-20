@@ -7,6 +7,7 @@
 \set QUIET on
 set client_min_messages = warning;
 begin;
+\ir fixtures/frozen_history.sql
 
 -- the owner label as it was read before this step (the seller list's label of the effective owner's name), for the
 -- comparison at the end
@@ -150,7 +151,9 @@ begin
     (1, 'colibri', 'ZZQ-T2', '2037-03-02', 'posted', 'ZZQ-6', 'ZZP Ann Old');
   insert into ops_ticket_lines(ticket_id, line_no, article, qty, net)
   select ticket_id, 1, 'ZZQ-A', 1, 100 from ops_tickets where ticket_no in ('ZZQ-T1', 'ZZQ-T2');
-  insert into crm_transactions(client_id, sold_at, item, qty, net_uzs, advisor) values ('ZZQ-6', '2020-05-05', 'Zz Qold', 1, 50, 'Zz Ann');
+  perform pg_temp.zz_history_open();
+  insert into crm_purchase_history(client_id, sold_at, item, qty, net_uzs, advisor) values ('ZZQ-6', '2020-05-05', 'Zz Qold', 1, 50, 'Zz Ann');
+  perform pg_temp.zz_history_close();
   assert (select count(*) from crm_sale_facts where client_id = 'ZZQ-6' and advisor_id = ann) = 3, 'three lines, each Ann''s: '
          || (select string_agg(coalesce(advisor, '-') || ':' || coalesce(advisor_id::text, '-'), ', ') from crm_sale_facts where client_id = 'ZZQ-6');
   assert (select count(distinct advisor) from crm_sale_facts where client_id = 'ZZQ-6') = 3, 'under three spellings';

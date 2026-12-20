@@ -1,5 +1,6 @@
 -- POS Task 4: suspend, cancel, void, clear training. Invented fixtures. Rolled back.
 begin;
+\ir fixtures/frozen_history.sql
 -- ticket numbers from 1 inside this transaction; ALTER SEQUENCE is transactional, so the rollback
 -- leaves both sequences as they were (nextval alone is not rolled back)
 alter sequence pos_ticket_no_seq restart;
@@ -39,7 +40,7 @@ end $$;
 
 do $$
 declare
-  pl jsonb; r jsonb; res jsonb; p1 uuid; p2 uuid; p3 uuid; p4 uuid; p5 uuid;
+  v_hist text; pl jsonb; r jsonb; res jsonb; p1 uuid; p2 uuid; p3 uuid; p4 uuid; p5 uuid;
   d1 bigint; d2 bigint; d3 bigint; d_live bigint; d_tr bigint; v_tid uuid; v_line uuid; v_col uuid; v_tr uuid;
   v_spend0 numeric; v_occ0 int; v_items0 int; m0 record; m1 record; v_log0 bigint; v_ev0 bigint; v_live0 bigint;
   sale jsonb; ev ops_piece_events%rowtype; tk ops_tickets%rowtype; v_month date := date_trunc('month', (now() at time zone 'Asia/Tashkent')::date)::date;
@@ -207,8 +208,12 @@ begin
   perform pg_temp.t4_refused(format('select pos_cancel_draft(%s, %L)', d3, 'pos t4'), 'suspended sale ' || d3 || ' not found');
 
   ---------------- void live
-  insert into crm_transactions(client_id, sold_at, brand, item, qty, gross_uzs, discount_pct, net_uzs, advisor)
+  perform pg_temp.zz_history_open();
+  insert into crm_purchase_history(client_id, sold_at, brand, item, qty, gross_uzs, discount_pct, net_uzs, advisor)
     values ('DLD-9001', date '2025-03-10', 'S3T Brand', 'Zz earlier', 1, 5000000, 0, 5000000, 'ZZP S3T Source');
+  perform pg_temp.zz_history_close();
+  -- follow-up 5.5: from here on nothing may write the purchase history (the till wrote and deleted its lines until then)
+  v_hist := pg_temp.zz_history_sum();
   perform crm_recompute_purchases(array['DLD-9001']);
   select lifetime_spend_uzs, purchase_occasions, items_bought into v_spend0, v_occ0, v_items0
     from crm_clients where client_id = 'DLD-9001';
@@ -221,7 +226,8 @@ begin
   assert res->>'ticket_no' = 'D-000002', 'live post ' || res::text;
   select line_id into v_line from ops_ticket_lines where ticket_id = v_tid;
   assert (select lifetime_spend_uzs from crm_clients where client_id = 'DLD-9001') = v_spend0 + 12000000, 'spend after post';
-  assert (select count(*) from crm_transactions where ticket_line_id = v_line) = 1, 'crm row after post';
+  assert (select count(*) from crm_lines_next where ticket_line_id = v_line and client_id = 'DLD-9001' and origin = 'ticket') = 1, 'the purchase reads from the ticket after the post';
+  assert pg_temp.zz_history_sum() = v_hist, 'the post left the purchase history as it was';
   select * into m1 from ops_ticket_monthly where month = v_month;
   assert m1.net = m0.net + 12000000 and m1.tickets = m0.tickets + 1, 'month counts the post';
   v_ev0 := (select count(*) from ops_piece_events where piece_id = p4);
@@ -238,10 +244,11 @@ begin
   select * into ev from ops_piece_events where piece_id = p4 order by event_id desc limit 1;
   assert ev.reason = 'void: S3T wrong piece' and ev.from_state = 'sold' and ev.to_state = 'in_stock'
          and ev.ref_kind = 'ticket' and ev.ref_id = 'D-000002' and ev.actor = 'pos t4 voider', 'void event ' || row_to_json(ev)::text;
-  assert not exists (select 1 from crm_transactions where ticket_line_id = v_line), 'crm row removed';
+  assert not exists (select 1 from crm_lines_next where ticket_line_id = v_line), 'the purchase is gone from the reading';
   assert (select lifetime_spend_uzs = v_spend0 and purchase_occasions = v_occ0 and items_bought = v_items0
             from crm_clients where client_id = 'DLD-9001'), 'client figures back';
-  assert (select count(*) from crm_transactions where client_id = 'DLD-9001') = 2, 'other purchases untouched';
+  assert (select count(*) from crm_lines_next where client_id = 'DLD-9001') = 2, 'other purchases untouched';
+  assert pg_temp.zz_history_sum() = v_hist, 'the void left the purchase history as it was';
   -- observed and pinned: a void ticket is left out of ops_ticket_monthly entirely (neither counted nor summed)
   select * into m1 from ops_ticket_monthly where month = v_month;
   assert m1.net = m0.net and m1.tickets = m0.tickets and m1.sale_lines = m0.sale_lines

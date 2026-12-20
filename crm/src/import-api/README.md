@@ -22,11 +22,10 @@ Result under `chats`.
 Up to 20 000 rows. Calls `crm_missed_load`; deduped on telegram_id + asked_at + kind.
 Result under `missed`.
 
-## Sales tickets
-`{ "import_key": "...", "source": "...", "tickets": { "source_files": [...], "tickets": [...], "summary": {...} } }`
-`tickets` is the whole payload produced by `tools/colibri_sales_parse.py`;
-`tickets.tickets` must be a list of at most 5 000 entries (else 400 / 413).
-Calls `ops_load_tickets(p, "import:" + source)`. Result under `tickets`.
+## Sales tickets (switched off)
+Since follow-up 5.5 a request that carries `tickets` is refused whole with 410 "The ticket load is switched off: sales
+are posted through the Cash Registry." The refusal comes before the key is claimed, so the key is not used up, and
+nothing else in the request is loaded. In the database the loader `ops_load_tickets` is closed to this service too.
 
 ## Stock enrichment
 `{ "import_key": "...", "source": "...", "stock": { "pieces": [...], "receipts": [...], "costs": [...] } }`

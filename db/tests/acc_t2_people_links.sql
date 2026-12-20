@@ -37,6 +37,11 @@
 -- acc_rep_person and acc_fill_seller_list_links as they were before 5.3b5 (commit 6f0f276): today's work on
 -- crm_rep_names, which 5.3a's state does not have
 \set migration_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261229_acc_w5_03a_people_links.sql db/migrations/archive/20261229_acc_w5_03a_people_links.sql 2>/dev/null | head -1)" | python3 -c 'import sys, subprocess; s = sys.stdin.read(); old = lambda c, f: subprocess.check_output(["git", "show", c + ":db/functions/" + f + ".sql"], text=True); pairs = [(open("db/functions/" + f + ".sql").read(), old(c, f)) for c, f in (("382b54c", "pos_ticket_detail"), ("6f0f276", "acc_rep_person"), ("6f0f276", "acc_fill_seller_list_links"))]; assert all(s.count(a) == 1 for a, b in pairs); [s := s.replace(a, b) for a, b in pairs]; sys.stdout.write(s)' | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+-- Follow-up 5.5 (20270101_ops_w5_05_freeze_copy.sql) renamed and froze the CRM's copy of the sales, which the older
+-- steps and their rollback files still name (crm_transactions). Its rollback runs before theirs, and its migration
+-- again after they are applied again (as production got them: db/dev/make_paste.sh --body).
+\set rollback_55_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/ops_w5_05_freeze_copy_rollback.sql`
+\set m55_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270101_ops_w5_05_freeze_copy.sql db/migrations/archive/20270101_ops_w5_05_freeze_copy.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 set local client_min_messages = warning;
 
@@ -85,6 +90,9 @@ select set_config('zz.objects_new', :'objects_new', true) as a \gset zz_
 -- Part 1: the state before the step, and the fixtures (5.3b5, 5.3b4, 5.3b3, 5.3b2, then 5.3b1 undone first, as their
 -- rollbacks say)
 -- ======================================================================================================
+-- follow-up 5.5 is undone first (see the top of this file)
+:rollback_55_body
+;
 :rollback_b5_body
 ;
 :rollback_b4_body
@@ -499,6 +507,9 @@ update board_users set sells = false where name = 'ZZP Starter';
 :b5_body
 ;
 :b5_body
+;
+-- follow-up 5.5 again, on top
+:m55_body
 ;
 do $$
 begin

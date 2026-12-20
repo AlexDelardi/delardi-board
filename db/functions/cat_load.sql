@@ -124,7 +124,6 @@ begin
                     and not exists (select 1 from cat_models x where x.model_id = a.article));
   perform cat_apply_incoming();    -- pieces shipped but not in Colibri yet: "in transit"
   perform cat_apply_overlay();     -- brand-catalogue values (brand wins) survive every reload
-  perform cat_link_transactions();   -- CRM purchase lines follow the new catalogue
   v_ops := ops_sync_pieces(run_id);  -- the piece register takes in what this load brings
   -- Both refreshes below end with cat_refresh_hidden for every design, so "hidden" follows gone_since before the
   -- search text, the facets, the v2 filter cache and cat_reference() are rebuilt: a gone design is out of all of

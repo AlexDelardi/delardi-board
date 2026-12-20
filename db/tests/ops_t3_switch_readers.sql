@@ -16,7 +16,10 @@
 -- and seven CRM functions again (the person links). Its rollback runs before 5.2b step 2's, and 5.2b step 2's migration
 -- is run with those seven function files as they were before 5.3b4 (commit 3ad4626: today's read crm_queue's new owner
 -- columns, which do not exist yet at that point), then 5.3b4's migration on top, as production got them.
-\set migration_body `perl -pe 's{^-- include: (db/functions/([a-z0-9_]+)[.]sql)[ ]*$}{my ($f, $n) = ($1, $2); ($n =~ /^(?:crm_assign_owner|crm_client_add|crm_merge|crm_cockpit|crm_insights|crm_attention_ids|cat_model_buyers)$/) ? qx(git show 3ad4626:$f) : qx(cat $f)}e' "$(ls db/migrations/20261228_ops_w5_02b2_switch_readers.sql db/migrations/archive/20261228_ops_w5_02b2_switch_readers.sql 2>/dev/null | head -1)"`
+-- Follow-up 5.5 changed six more of this migration's function files (they name the renamed table, or are closed to
+-- service_role): 5.2b step 2's migration is run with those six as they were before it (commit b62b3c1), on the table
+-- under its old name, and follow-up 5.5's migration is run on top at the very end.
+\set migration_body `perl -pe 's{^-- include: (db/functions/([a-z0-9_]+)[.]sql)[ ]*$}{my ($f, $n) = ($1, $2); ($n =~ /^(?:crm_assign_owner|crm_client_add|crm_merge|crm_cockpit|crm_insights|crm_attention_ids|cat_model_buyers)$/) ? qx(git show 3ad4626:$f) : ($n =~ /^(?:pos_void_ticket|crm_brand_canon|ops_sales_compare|ops_sales_compare_detail|ops_load_tickets|ops_link_crm_tickets)$/) ? qx(git show b62b3c1:$f) : qx(cat $f)}e' "$(ls db/migrations/20261228_ops_w5_02b2_switch_readers.sql db/migrations/archive/20261228_ops_w5_02b2_switch_readers.sql 2>/dev/null | head -1)"`
 -- 5.3b5 (the seller list as a view) is undone before 5.3b4, and applied again after it
 \set rollback_b5_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b5_tasks_list_rollback.sql`
 \set rollback_b4_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b4_crm_rollback.sql`
@@ -26,7 +29,13 @@
 -- files the slice changes, and the views crm_queue, crm_lines_next and crm_client_totals_next as db/schema.sql had them
 \set files_3f9 `for f in crm_recompute_purchases crm_merge crm_set_state crm_cockpit cat_model_buyers crm_insights crm_health crm_attention_ids crm_brand_canon ops_sales_compare_detail ops_sales_compare pos_void_ticket ops_load_tickets ops_link_crm_tickets; do git show 3f903e7:db/functions/$f.sql; done`
 \set views_3f9 `git show 3f903e7:db/schema.sql | sed -n -E '/^CREATE VIEW public[.](crm_queue|crm_lines_next|crm_client_totals_next) /,/;$/p'`
+-- Follow-up 5.5 (20270101_ops_w5_05_freeze_copy.sql) renamed and froze the CRM's copy of the sales, which the older
+-- steps and their rollback files still name (crm_transactions). Its rollback runs before theirs, and its migration
+-- again after they are applied again (as production got them: db/dev/make_paste.sh --body).
+\set rollback_55_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/ops_w5_05_freeze_copy_rollback.sql`
+\set m55_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270101_ops_w5_05_freeze_copy.sql db/migrations/archive/20270101_ops_w5_05_freeze_copy.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
+\ir fixtures/frozen_history.sql
 select set_config('zz.files_3f9', :'files_3f9', true) as a, set_config('zz.views_3f9', :'views_3f9', true) as b \gset zz_
 
 -- ---- helpers
@@ -71,8 +80,6 @@ create function pg_temp.zz_service_only(p text) returns boolean language sql as 
 $$;
 select pg_temp.zz_objects() as objects_new \gset
 select set_config('zz.objects_new', :'objects_new', true) as a \gset zz_
-select pg_get_viewdef('public.crm_lines_copy'::regclass) as copy_def \gset
-select set_config('zz.copy_def', :'copy_def', true) as a \gset zz_
 
 -- ======================================================================================================
 -- Part 1: the database as it is
@@ -125,10 +132,11 @@ begin
 
   -- ---- the copy: the two linked lines as the till writes them (the ticket line's number; the copy's own category),
   -- and the history (no ticket) of A, K, D and E
-  insert into crm_transactions(id, client_id, sold_at, brand, category, item, qty, gross_uzs, net_uzs, advisor, article, ticket_line_id)
+  perform pg_temp.zz_history_open();
+  insert into crm_purchase_history(id, client_id, sold_at, brand, category, item, qty, gross_uzs, net_uzs, advisor, article, ticket_line_id)
   select l.purchase_no, 'ZZX-A', date '2035-05-10', l.brand_raw, 'Bracelet', l.item_name, 1, l.net, l.net, 'Zz Xana', l.article, l.line_id
     from ops_ticket_lines l where l.line_id in (pg_temp.zz_line('Zz X3'), pg_temp.zz_line('Zz X4'));
-  insert into crm_transactions(client_id, sold_at, brand, category, item, qty, gross_uzs, net_uzs, advisor) values
+  insert into crm_purchase_history(client_id, sold_at, brand, category, item, qty, gross_uzs, net_uzs, advisor) values
     ('ZZX-A', date '2021-03-01', 'Zz Xold', 'Earrings',   'Zz XH1',   1, 50, 50, 'Zz Xold'),
     ('ZZX-A', date '2021-03-02', 'Zz Xold', 'Unassigned', 'Zz XH2',   1, 60, 60, 'Zz Xold'),
     ('ZZX-A', date '2021-03-03', 'Zz Xbrand', 'Ring',     'Zz XH3',   1, 70, 70, 'Zz Xold'),
@@ -137,16 +145,22 @@ begin
     ('ZZX-E', date '2021-01-03', 'Zz Xold', 'Ring',       'Zz XEH',   1, 30, 30, 'Zz Xold');
   -- the designs the copy matched (the insert trigger relinks from the article and the item; set them afterwards, as
   -- the linking job does): the linked lines name the ticket's designs; the history line H3 the necklace
-  update crm_transactions set cat_model_id = case item when 'Zz X3' then 'ZZX-M-T' when 'Zz X4' then 'ZZX-M-R' when 'Zz XH3' then 'ZZX-M-N' end,
+  update crm_purchase_history set cat_model_id = case item when 'Zz X3' then 'ZZX-M-T' when 'Zz X4' then 'ZZX-M-R' when 'Zz XH3' then 'ZZX-M-N' end,
          cat_variant_id = null
    where client_id like 'ZZX-%';
+  perform pg_temp.zz_history_close();
 
   -- ---- the 22 columns, the rights
   assert pg_temp.zz_cols22('crm_lines') = pg_temp.zz_cols22('crm_lines_copy') and pg_temp.zz_cols22('crm_lines') = pg_temp.zz_cols22('crm_lines_next')
      and (select count(*) from pg_attribute where attrelid = 'public.crm_lines'::regclass and attnum > 0 and not attisdropped) = 22,
          format('the 22 columns of crm_lines, crm_lines_copy and crm_lines_next are the same: %s', pg_temp.zz_cols22('crm_lines'));
   assert pg_get_viewdef('public.crm_lines'::regclass) like '%FROM crm_lines_next;', 'crm_lines reads crm_lines_next';
-  assert pg_temp.zz_service_only('crm_sale_facts') and pg_temp.zz_service_only('crm_client_now') and pg_temp.zz_service_only('crm_lines_copy')
+  -- (crm_lines_copy, the copy's old reading, is quarantined since follow-up 5.5: closed to service_role too)
+  assert not has_table_privilege('service_role', 'public.crm_lines_copy', 'select') and not has_table_privilege('anon', 'public.crm_lines_copy', 'select')
+     and not has_table_privilege('authenticated', 'public.crm_lines_copy', 'select')
+     and (select c.reloptions @> array['security_invoker=true'] from pg_class c where c.oid = 'public.crm_lines_copy'::regclass),
+         'crm_lines_copy reads with the caller''s rights and is closed to every API role';
+  assert pg_temp.zz_service_only('crm_sale_facts') and pg_temp.zz_service_only('crm_client_now')
      and pg_temp.zz_service_only('crm_queue') and pg_temp.zz_service_only('crm_lines') and pg_temp.zz_service_only('crm_lines_next')
      and pg_temp.zz_service_only('crm_client_totals_next'), 'the views read with the caller''s rights and are service_role''s only';
   assert has_function_privilege('service_role', 'public.crm_category_word(text,text,text)', 'execute')
@@ -157,9 +171,9 @@ begin
   -- ---- crm_lines: the sale only on a ticket is there, read from the ticket; voided and training tickets are not
   assert (select string_agg(item || '|' || id || '|' || coalesce(ticket_no, '-') || '|' || net_uzs || '|' || advisor, E'\n' order by sold_at, item)
             from crm_lines where client_id = 'ZZX-A')
-       = E'Zz XH1|' || (select id from crm_transactions where item = 'Zz XH1') || E'|-|50|Zz Xold\n'
-      || E'Zz XH2|' || (select id from crm_transactions where item = 'Zz XH2') || E'|-|60|Zz Xold\n'
-      || E'Zz XH3|' || (select id from crm_transactions where item = 'Zz XH3') || E'|-|70|Zz Xold\n'
+       = E'Zz XH1|' || (select id from crm_purchase_history where item = 'Zz XH1') || E'|-|50|Zz Xold\n'
+      || E'Zz XH2|' || (select id from crm_purchase_history where item = 'Zz XH2') || E'|-|60|Zz Xold\n'
+      || E'Zz XH3|' || (select id from crm_purchase_history where item = 'Zz XH3') || E'|-|70|Zz Xold\n'
       || E'Zz X1|' || (select purchase_no from ops_ticket_lines where line_id = pg_temp.zz_line('Zz X1')) || E'|ZZX-T1|1000|Zz Xown\n'
       || E'Zz X2|' || (select purchase_no from ops_ticket_lines where line_id = pg_temp.zz_line('Zz X2')) || E'|ZZX-T1|200|Zz Xana\n'
       || E'Zz X3|' || (select purchase_no from ops_ticket_lines where line_id = pg_temp.zz_line('Zz X3')) || E'|ZZX-T1|300|Zz Xana\n'
@@ -225,8 +239,8 @@ begin
   assert (select record_state = 'deleted' from crm_clients where client_id = 'ZZX-V'), 'a record with only a voided ticket can be deleted';
 
   -- ---- a line of the copy with no client: crm_sale_facts reads it (its third part), but the copy holds none, and
-  -- cannot (crm_transactions.client_id is not null), so that part reads nothing today
-  assert (select attnotnull from pg_attribute where attrelid = 'public.crm_transactions'::regclass and attname = 'client_id'),
+  -- cannot (crm_purchase_history.client_id is not null), so that part reads nothing today
+  assert (select attnotnull from pg_attribute where attrelid = 'public.crm_purchase_history'::regclass and attname = 'client_id'),
          'the copy''s client is never empty';
   assert not exists (select 1 from crm_sale_facts where client_id is null), 'no line without a client';
   -- the rest of the database is in step (the migration's end check held when it was built); the fixtures' three
@@ -260,6 +274,12 @@ end $$;
 -- ======================================================================================================
 -- Part 2: the rollback file, then the migration twice (5.3b5 and 5.3b4 undone first, and applied again on top at the end)
 -- ======================================================================================================
+-- follow-up 5.5 is undone first (see the top of this file)
+:rollback_55_body
+;
+-- the copy's reading as step 2 kept it (the table under its old name again): what crm_lines must read after the rollback
+select pg_get_viewdef('public.crm_lines_copy'::regclass) as copy_def \gset
+select set_config('zz.copy_def', :'copy_def', true) as a \gset zz_
 :rollback_b5_body
 ;
 :rollback_b4_body
@@ -302,8 +322,12 @@ begin
   assert to_regclass('public.cat_variants_article_key') is not null and to_regclass('public.cat_article_alias_upper') is not null
      and to_regclass('public.ops_ticket_lines_brand_lower') is not null and to_regclass('public.crm_transactions_brand_lower') is not null
      and to_regclass('public.crm_clients_merged_into') is not null, 'rollback: the five indexes stay';
-  -- the figures are counted from the copy again: K holds its history and D's and E's (the merge moved them), not the tickets
-  assert (select lifetime_spend_uzs = 60 and items_bought = 3 from crm_clients where client_id = 'ZZX-K'), 'rollback: the figures from the copy';
+  -- the figures are counted from the copy again, not from the tickets. The two merges above were made with
+  -- follow-up 5.5 live, so they moved no line of the copy (its rollback file says so): K holds its own line of history,
+  -- and D's and E's lines still name D and E
+  assert (select lifetime_spend_uzs = 10 and items_bought = 1 from crm_clients where client_id = 'ZZX-K'), 'rollback: the figures from the copy';
+  assert (select string_agg(client_id || '=' || lifetime_spend_uzs, ',' order by client_id) from crm_clients where client_id in ('ZZX-D', 'ZZX-E'))
+       = 'ZZX-D=20,ZZX-E=30', 'rollback: the copy''s lines of the merged records still name them';
   assert (select lifetime_spend_uzs = 880 from crm_clients where client_id = 'ZZX-A'), 'rollback: A from the copy (two linked lines and the history)';
   assert ops_sales_compare() ? 'differences', 'rollback: the comparison answers';
   assert (select count(*) from lock_open_objects()) = 0, 'rollback: nothing open';
@@ -340,6 +364,9 @@ end $$;
 :b4_body
 ;
 :b5_body
+;
+-- follow-up 5.5 again, on top
+:m55_body
 ;
 do $$
 begin

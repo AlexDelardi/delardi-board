@@ -171,7 +171,7 @@ begin
                               where (x->>'line_no')::int = o.line_no)
         loop
           if v_old.piece_id is null then
-            select count(*) into v_n from crm_transactions where ticket_line_id = v_old.line_id;
+            select count(*) into v_n from crm_purchase_history where ticket_line_id = v_old.line_id;
             n_crm := n_crm + v_n;
             delete from ops_ticket_lines where line_id = v_old.line_id;
           else
@@ -298,5 +298,4 @@ begin
     'refused_after_go_live', to_jsonb(v_refused),
     'till_matched', to_jsonb(v_till_ok), 'till_differs', to_jsonb(v_till_diff));
 end $function$;
-revoke execute on function public.ops_load_tickets(jsonb, text) from public, anon, authenticated;
-grant execute on function public.ops_load_tickets(jsonb, text) to service_role;
+revoke execute on function public.ops_load_tickets(jsonb, text) from public, anon, authenticated, service_role;

@@ -6,6 +6,7 @@
 -- so the database ends as it began. The review's points (a gone design that gets a piece, a gone twin, a copied
 -- template) are in cat_t5_gone_guards.sql.
 begin;
+\ir fixtures/frozen_history.sql
 do $$
 declare r jsonb; res jsonb; pl_ab jsonb; pl_b jsonb; pl_abd jsonb; v_t text; v_n int; v_photos int; a_before jsonb; a_after jsonb; x jsonb;
   v_past constant timestamptz := timestamptz '2026-01-05 10:00+00';
@@ -76,9 +77,14 @@ begin
   insert into cat_reports(model_id, variant_id, field_key, message, reported_by) values ('ZZ-GON-A', 'ZZ-GON-A-YG', 'metal', 'Zz: the metal looks wrong', 'ZZ Goner');
   insert into cat_overlay(variant_id, key, value, source) values ('ZZ-GON-A-WG', 'collection', 'Zz Gone Collection', 'zz brand catalogue');
   insert into crm_clients(client_id, record_type, name_confirmed) values ('ZZ-GON-C1', 'client', 'Zz Gone Client');
-  insert into crm_transactions(client_id, sold_at, qty, net_uzs, item, article) values ('ZZ-GON-C1', '2026-02-03', 1, 5000000, 'Zz Gone ring', 'ZZ-GON-A-YG');
-  perform cat_link_transactions();
-  assert (select cat_model_id = 'ZZ-GON-A' and cat_variant_id = 'ZZ-GON-A-YG' from crm_transactions where client_id = 'ZZ-GON-C1'), 'fixture: the purchase is matched to A';
+  -- a purchase of A in the purchase history (frozen since follow-up 5.5: seeded with its triggers off, matched to A as
+  -- the Catalogue load matched it until then; a load no longer touches the table)
+  perform pg_temp.zz_history_open();
+  insert into crm_purchase_history(client_id, sold_at, qty, net_uzs, item, article, cat_model_id, cat_variant_id)
+    values ('ZZ-GON-C1', '2026-02-03', 1, 5000000, 'Zz Gone ring', 'ZZ-GON-A-YG', 'ZZ-GON-A', 'ZZ-GON-A-YG');
+  perform pg_temp.zz_history_close();
+  perform set_config('zz.history_sum', pg_temp.zz_history_sum(), true);
+  assert (select cat_model_id = 'ZZ-GON-A' and cat_variant_id = 'ZZ-GON-A-YG' from crm_lines where client_id = 'ZZ-GON-C1'), 'fixture: the purchase reads as A';
   v_photos := (select count(*) from cat_photos where model_id = 'ZZ-GON-A');
   -- A's one piece is sold, so nothing of A is held (a design with a held piece is never gone: see ZZ-GON-HELD)
   update ops_pieces set state = 'sold', state_since = now() where serial = 'ZZ.GON.A1' and brand = 'Zz Gonebrand';
@@ -125,7 +131,8 @@ begin
   assert exists (select 1 from cat_reports where model_id = 'ZZ-GON-A' and variant_id = 'ZZ-GON-A-YG' and status = 'open'), 'load 2: its error report stays, on its colour';
   assert exists (select 1 from cat_overlay where variant_id = 'ZZ-GON-A-WG' and key = 'collection'), 'load 2: its brand-catalogue value stays';
   assert exists (select 1 from cat_attributes where variant_id = 'ZZ-GON-A-WG' and key = 'metal'), 'load 2: its attributes stay';
-  assert (select cat_model_id = 'ZZ-GON-A' and cat_variant_id = 'ZZ-GON-A-YG' from crm_transactions where client_id = 'ZZ-GON-C1'), 'load 2: the purchase still points at it';
+  assert (select cat_model_id = 'ZZ-GON-A' and cat_variant_id = 'ZZ-GON-A-YG' from crm_lines where client_id = 'ZZ-GON-C1'), 'load 2: the purchase still reads as it';
+  assert pg_temp.zz_history_sum() = current_setting('zz.history_sum'), 'load 2: the load left the purchase history as it was';
   assert (select hidden and gone_since is not null from cat_models where model_id = 'ZZ-GON-C') and exists (select 1 from cat_variants where variant_id = 'ZZ-GON-C-WG'),
          'load 2: C (nothing hangs on it) is hidden too, with its colour';
   -- not in the Catalogue: the brand tile, the v2 list, facets, search and cache, the v1 rows
@@ -210,7 +217,8 @@ begin
   assert exists (select 1 from cat_reports where model_id = 'ZZ-GON-A' and variant_id = 'ZZ-GON-A-YG')
      and exists (select 1 from cat_overlay where variant_id = 'ZZ-GON-A-WG' and key = 'collection')
      and (select collection = 'Zz Gone Collection' from cat_models where model_id = 'ZZ-GON-A'), 'load 4: with its report and its brand-catalogue value, applied again';
-  assert (select cat_model_id = 'ZZ-GON-A' from crm_transactions where client_id = 'ZZ-GON-C1'), 'load 4: and its purchase';
+  assert (select cat_model_id = 'ZZ-GON-A' from crm_lines where client_id = 'ZZ-GON-C1'), 'load 4: and its purchase';
+  assert pg_temp.zz_history_sum() = current_setting('zz.history_sum'), 'load 4: no load touched the purchase history';
   assert (select not hidden and gone_since is null and to_order from cat_models where model_id = 'ZZ-GON-C'), 'load 4: C, to order now, is kept by that guard and shown';
   assert (select (b->>'models')::int from jsonb_array_elements(cat_reference()->'brands') b where b->>'brand' = 'Zz Gonebrand') = 6, 'load 4: brand tile counts them again';
   res := cat_filter_v2(jsonb_build_object('action', 'list', 'filters', v2base || '{"brands":[],"q":"zz-gon-a"}', 'sort', 'brand', 'limit', 60, 'offset', 0));
@@ -226,6 +234,11 @@ select string_agg(md5(p.prosrc), ' ' order by p.proname) as fn_1 from pg_proc p
 select set_config('zz.fn_1', :'fn_1', true) \gset zz_
 \i db/migrations/archive/20261217_cat_w3_1_hide_not_delete.sql
 \i db/migrations/archive/20261217_cat_w3_1_hide_not_delete.sql
+-- Since follow-up 5.5 cat_load no longer refreshes the CRM's copy of the sales (20270101_ops_w5_05_freeze_copy.sql). The
+-- archived migration holds cat_load as it was on 17 Dec, which calls the dropped cat_link_transactions(), so today's
+-- function file is loaded on top of it each time, as the later migration did. The other four functions are the
+-- archive's own texts.
+\i db/functions/cat_load.sql
 do $$
 declare v_t text;
 begin
@@ -260,6 +273,8 @@ select (select count(*) from lock_open_objects()) as rb_open,
        (select not hidden and gone_since is null from cat_models where model_id = 'ZZ-GON-RB') as rb_shown \gset
 begin;
 \i db/migrations/archive/20261217_cat_w3_1_hide_not_delete.sql
+-- today's cat_load on top (see above), in the same transaction, so the database is never left with the old one
+\i db/functions/cat_load.sql
 commit;
 select string_agg(md5(p.prosrc), ' ' order by p.proname) = :'fn_1' as fn_again from pg_proc p
  where p.oid in ('public.cat_load(jsonb,text)'::regprocedure, 'public.cat_refresh_hidden(text[])'::regprocedure, 'public.stk_row_design(text,text,jsonb)'::regprocedure,

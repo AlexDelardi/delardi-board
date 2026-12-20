@@ -30,7 +30,6 @@ begin
   delete from cat_photos_removed where model_id = g.o_model and source_file = v_file;
   insert into ops_piece_changes(piece_id, field, old_value, new_value, source, actor) values (p_piece, 'photo', null, 'added', 'manual', p_actor);
   perform edt_photo_image_key(g.o_model);
-  perform edt_photo_crm_refresh(g.o_model);
   return edt_photo_answer(g.o_model, g.o_variant);
 end $function$;
 revoke execute on function public.cat_photo_add(uuid, jsonb, text) from public, anon, authenticated;

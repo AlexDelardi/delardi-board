@@ -72,7 +72,7 @@ begin
   ), t as (
     select id, client_id cid, sold_at, qty, net_uzs net, gross_uzs gross, coalesce(btrim(article), '') art,
            row_number() over (partition by client_id, sold_at, qty, net_uzs, gross_uzs, coalesce(btrim(article), '') order by id) rn
-    from crm_transactions
+    from crm_purchase_history
   ), m as (
     select distinct on (ln.row_no) ln.row_no, ln.cid, t.id
     from ln join t using (cid, sold_at, qty, net, gross, art, rn)
@@ -103,16 +103,16 @@ begin
   update crm_import_lines il set
     fill_brand = case when t.brand = 'Unassigned' and il.brand is not null then il.brand end,
     fill_advisor = case when t.advisor is null then il.advisor end
-  from crm_transactions t
+  from crm_purchase_history t
   where il.batch_id = p_batch and il.dup_tx_id = t.id;
 
   update crm_import_lines il set
     brand = coalesce(
-      (select t.brand from crm_transactions t where btrim(t.article) = btrim(il.article) and t.brand <> 'Unassigned'
+      (select t.brand from crm_purchase_history t where btrim(t.article) = btrim(il.article) and t.brand <> 'Unassigned'
        group by t.brand order by count(*) desc limit 1),
       il.brand, crm_guess_brand(il.item), 'Unassigned'),
     category = coalesce(
-      (select t.category from crm_transactions t where btrim(t.article) = btrim(il.article) and t.category <> 'Unassigned'
+      (select t.category from crm_purchase_history t where btrim(t.article) = btrim(il.article) and t.category <> 'Unassigned'
        group by t.category order by count(*) desc limit 1),
       crm_guess_category(il.item))
   where il.batch_id = p_batch and il.dup_tx_id is null;
@@ -149,5 +149,4 @@ begin
   update crm_import_batches set summary = v_summary where id = p_batch;
   return v_summary;
 end $function$;
-revoke execute on function public.crm_import_prepare(bigint) from public, anon, authenticated;
-grant execute on function public.crm_import_prepare(bigint) to service_role;
+revoke execute on function public.crm_import_prepare(bigint) from public, anon, authenticated, service_role;

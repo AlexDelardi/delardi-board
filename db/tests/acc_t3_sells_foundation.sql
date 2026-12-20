@@ -20,6 +20,11 @@
 -- and so does 5.3b5 (Tasks and the seller list as a view), undone first
 \set rollback_b5_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b5_tasks_list_rollback.sql`
 \set b1_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b1_foundation.sql db/migrations/archive/20261230_acc_w5_03b1_foundation.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+-- Follow-up 5.5 (20270101_ops_w5_05_freeze_copy.sql) renamed and froze the CRM's copy of the sales, which the older
+-- steps and their rollback files still name (crm_transactions). Its rollback runs before theirs, and its migration
+-- again after they are applied again (as production got them: db/dev/make_paste.sh --body), where the test applies them again.
+\set rollback_55_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/ops_w5_05_freeze_copy_rollback.sql`
+\set m55_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270101_ops_w5_05_freeze_copy.sql db/migrations/archive/20270101_ops_w5_05_freeze_copy.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 set local client_min_messages = warning;
 
@@ -322,6 +327,9 @@ begin
   assert (select count(*) from perf_seller_months where person_id is distinct from acc_person_of(seller, 'seller')) = 0, 'every month row: the person of its name';
 end $$;
 -- the rollback (twice), 5.3b5's, 5.3b4's, 5.3b3's and 5.3b2's first: 5.3a's state
+-- follow-up 5.5 is undone first (see the top of this file)
+:rollback_55_body
+;
 :rollback_b5_body
 ;
 :rollback_b4_body
