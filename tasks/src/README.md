@@ -23,6 +23,10 @@ Two ribbons, each with its scopes:
 
 The rules live in the database: `db/migrations/archive/20261124_tsk_1_tasks.sql` and `20261218_tsk_w3_2_archive_handover.sql`, checked by the `db/tests/tsk_t*` files (`db/dev/run_sql_tests.sh tsk_`).
 
+## Typing in the task panel
+
+The comment box and the "Add a step" field are kept in the panel's state (memory only, never browser storage), so a redraw (a tick, a failed check, a Stay) puts the text, focus and caret back, and they count as unsaved typing for every way out (×, scrim, Escape, Back, another task, leaving the page, and Archive, which asks the unsaved question before its own). Save never sends a comment: with a comment or step still pending it saves the task, stays open on it (a new task takes its id, so a second Save makes no other task) and says "Comment not sent yet" / "Step not added yet". Send clears only the text it sent; a failed Send keeps everything; Lock or another sign-in drops the text with the panel.
+
 ## The Archive
 
 A section for managers (`#/archive`; without the manage right there is no tab, and the address goes to My tasks). Archived tasks are not in the snapshot: the section asks the service for them (`archived` → `tsk_archived`) each time it is opened. One list for both ribbons, the newest archive first, at most 200 with a line saying how many there are in all. A row shows the title, ribbon and scope, the owner, who archived it and when, and **Restore**.

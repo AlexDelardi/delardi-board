@@ -1114,6 +1114,226 @@ async function shot(page, name, full) {
     await ctx.close();
   });
 
+  // ------------------------------------------- U1-2: typing in the comment box and the "Add a step" field survives
+  // Both live in the panel's state (memory only): a redraw puts them back with the focus and the caret; they count as
+  // unsaved typing; Save never sends a comment and stays open while one is pending; Send clears only what it sent.
+  await run("typing survives", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "lead" });
+    const t0 = mock.tasks[0].task_id, t1 = mock.tasks.find((t) => t.title === "Count the showcase stock").task_id;
+    const openId = async (id) => { await page.evaluate((i) => openTask(i), id); await page.waitForSelector("#task-form"); await page.waitForSelector("#t-comment"); };
+    const vals = () => page.evaluate(() => [document.querySelector("#t-comment") ? document.querySelector("#t-comment").value : null, document.querySelector("#t-step") ? document.querySelector("#t-step").value : null]);
+    const same = (v, c, s) => v[0] === c && v[1] === s;
+    const unloadPrevented = () => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+    const kitQ = (i) => i.n === 1 && i.title === "Leave without saving?" && i.ok === "Leave" && i.cancel === "Stay";
+    const confirms = () => page.evaluate(() => document.querySelectorAll(".kit-confirm").length);
+    const C = "Zz the client said Friday", ST = "Zz bring the polish";
+    // in both typing orders: the comment then the step, the step then the comment
+    for (const [order, first, second] of [["comment first", ["#t-comment", C], ["#t-step", ST]], ["step first", ["#t-step", ST], ["#t-comment", C]]]) {
+      await openId(t0);
+      if (order === "comment first") {
+        await page.fill("#t-comment", C);
+        // add a step, then remove it: the comment stays
+        await page.fill("#t-step", "Zz extra step"); await page.click("#t-step-add");
+        await page.click(".steps .step:has-text('Zz extra step') .step-x");
+        check("typing: " + order + ": adding and removing a step keeps the comment", same(await vals(), C, ""), await vals());
+        await page.fill("#t-step", ST);
+      } else { await page.fill(...first); await page.fill(...second); }
+      // a redraw from elsewhere (removing a saved step)
+      await page.click(".steps .step >> nth=0 >> .step-x");
+      check("typing: " + order + ": removing a step keeps both texts", same(await vals(), C, ST), await vals());
+      // a tick answered while the person types on: the text, the focus and the caret come back
+      mock.delay.tick = 300;
+      await page.check(".steps .step >> nth=0 >> input");
+      await page.focus("#t-comment");
+      await page.evaluate(() => { const n = document.querySelector("#t-comment"); n.setSelectionRange(3, 5); });
+      await page.waitForFunction(() => S.panel && S.panel.task && S.panel.task.checklist.some((c) => c.done && c.body === "Call"));
+      await page.waitForTimeout(50);
+      delete mock.delay.tick;
+      const fc = await page.evaluate(() => { const a = document.activeElement; return [a && a.id, a && a.selectionStart, a && a.selectionEnd]; });
+      check("typing: " + order + ": a tick answered meanwhile keeps both texts", same(await vals(), C, ST), await vals());
+      check("typing: " + order + ": and puts the focus and the caret back where they were", fc[0] === "t-comment" && fc[1] === 3 && fc[2] === 5, fc);
+      // a failed validation
+      await page.fill("#t-title", ""); await page.click("#panel-save");
+      await page.waitForSelector("#panel-err:not([hidden])");
+      check("typing: " + order + ": a failed validation keeps both texts", same(await vals(), C, ST) && callsOf("save").length === 0, await vals());
+      // cancel closing
+      await page.click("#panel-close"); await cfInfo(page); await no(page);
+      check("typing: " + order + ": Stay on closing keeps both texts", same(await vals(), C, ST), await vals());
+      await page.click("#panel-close"); await cfInfo(page); await yes(page);
+      await page.waitForSelector("#task-panel", { state: "detached" });
+      await openId(t0);
+      check("typing: " + order + ": Leave drops both texts", same(await vals(), "", ""), await vals());
+      await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });
+    }
+    // only a comment, or only a step, counts as unsaved typing: every way out asks
+    for (const [what, sel] of [["a comment", "#t-comment"], ["a step", "#t-step"]]) {
+      await openId(t0);
+      await page.fill(sel, "Zz pending");
+      check("typing: " + what + " alone: beforeunload is prevented", (await unloadPrevented()) === true);
+      for (const [name, how] of [["×", () => page.click("#panel-close")], ["the scrim", () => page.click(".panel-scrim", { position: { x: 10, y: 10 } })],
+        ["Escape", async () => { await page.focus(sel); await page.keyboard.press("Escape"); }],
+        ["opening another task", () => page.evaluate((i) => { openTask(i); }, t1)]]) {
+        await how();
+        const q = await cfInfo(page);
+        check("typing: " + what + " alone: " + name + " asks", kitQ(q) && (await confirms()) === 1, q);
+        await no(page);
+        check("typing: " + what + " alone: Stay on " + name + " keeps it", (await page.inputValue(sel)) === "Zz pending" && (await page.evaluate((id) => S.panel.task.task_id === id, t0)));
+      }
+      await page.waitForFunction(() => !!(history.state && history.state.kitUnsavedGuard));
+      const before = await page.evaluate(() => location.hash);
+      await page.goBack().catch(() => {});
+      check("typing: " + what + " alone: Back asks", kitQ(await cfInfo(page)));
+      await no(page); await page.waitForTimeout(100);
+      check("typing: " + what + " alone: Stay on Back keeps it and the address", (await page.inputValue(sel)) === "Zz pending" && (await page.evaluate(() => location.hash)) === before);
+      await page.click("#panel-close"); await cfInfo(page); await yes(page);
+      await page.waitForSelector("#task-panel", { state: "detached" });
+      check("typing: " + what + " alone: after Leave nothing is dirty", (await unloadPrevented()) === false);
+    }
+    // a failed Send keeps everything
+    await openId(t0);
+    const nComments = () => page.$$eval(".comment-list .comment", (n) => n.length);
+    const c0 = await nComments();
+    await page.fill("#t-comment", "Zz will fail"); await page.fill("#t-step", "Zz step kept");
+    mock.failNext = "comment";
+    await page.click("#t-comment-send");
+    await page.waitForFunction(() => !document.querySelector("#t-comment-send").disabled);
+    check("typing: a failed Send keeps the comment and the step, says why, and Send works again", same(await vals(), "Zz will fail", "Zz step kept") && (await toastText(page)) === "Something went wrong on the server." && (await nComments()) === c0);
+    // typing during Send stays; a redraw meanwhile does not wake Send (one request only)
+    mock.delay.comment = 500; mock.delay.tick = 50;
+    await page.fill("#t-comment", "Zz part one");
+    const sends0 = callsOf("comment").length;
+    await page.click("#t-comment-send");
+    await page.focus("#t-comment"); await page.keyboard.press("End"); await page.keyboard.type(" and part two");
+    await page.check(".steps .step >> nth=1 >> input");
+    await page.waitForTimeout(150);
+    check("typing: while Send runs, Send stays disabled after a redraw", await page.isDisabled("#t-comment-send"));
+    await page.click("#t-comment-send", { force: true }).catch(() => {});
+    await page.waitForFunction((n) => document.querySelectorAll(".comment-list .comment").length === n, c0 + 1);
+    await page.waitForTimeout(100);
+    delete mock.delay.comment; delete mock.delay.tick;
+    check("typing: Send clears only the text it sent; what was typed meanwhile stays", (await page.inputValue("#t-comment")) === "and part two" && (await page.inputValue("#t-step")) === "Zz step kept", await vals());
+    check("typing: one comment request, the comment as sent", callsOf("comment").length === sends0 + 1 && callsOf("comment").slice(-1)[0].body === "Zz part one"
+      && (await page.textContent(".comment-list .comment >> nth=-1")).includes("Zz part one"));
+    await page.click("#panel-close"); await cfInfo(page); await yes(page); await page.waitForSelector("#task-panel", { state: "detached" });
+    // Save with pending text: the task is saved, the panel stays, the lines say what is pending; Save never sends a comment
+    await openId(t0);
+    await page.click("#t-status [data-v=waiting]");
+    await page.fill("#t-comment", "Zz not yet"); await page.fill("#t-step", "Zz half step");
+    const saves0 = callsOf("save").length, sends1 = callsOf("comment").length;
+    await page.click("#panel-save");
+    await page.waitForSelector("#t-comment-pending");
+    check("typing: Save with pending text saves the task and stays open", callsOf("save").length === saves0 + 1 && callsOf("comment").length === sends1 && !!(await page.$("#task-panel"))
+      && mock.tasks[0].status === "waiting" && (await toastText(page)) === "Saved.");
+    check("typing: the lines say 'Comment not sent yet' and 'Step not added yet'", (await page.textContent("#t-comment-pending")) === "Comment not sent yet" && (await page.textContent("#t-step-pending")) === "Step not added yet");
+    check("typing: the texts stay, and the saved form is the new baseline", same(await vals(), "Zz not yet", "Zz half step") && await page.isDisabled("#panel-save")
+      && (await page.evaluate(() => formKey(S.panel.form) === S.panel.orig)));
+    await page.evaluate(() => setLang("ru"));
+    check("typing: the lines in Russian, the texts kept through the language switch", (await page.textContent("#t-comment-pending")) === "Комментарий ещё не отправлен" && (await page.textContent("#t-step-pending")) === "Шаг ещё не добавлен" && same(await vals(), "Zz not yet", "Zz half step"));
+    await page.evaluate(() => setLang("en"));
+    await page.click("#t-step-add");
+    check("typing: adding the step takes its line away", !(await page.$("#t-step-pending")) && !!(await page.$("#t-comment-pending")));
+    await page.click("#t-comment-send");
+    await page.waitForSelector("#t-comment-pending", { state: "detached" });
+    check("typing: sending the comment takes its line away", (await page.inputValue("#t-comment")) === "");
+    await page.click("#panel-save");
+    await page.waitForSelector("#task-panel", { state: "detached" });
+    check("typing: with nothing pending Save closes the panel, and the step is saved", mock.tasks[0].checklist.some((c) => c.body === "Zz half step"));
+    // a new task with a pending step: Save twice makes one task, and the saved steps are not added again
+    await page.click("#new-task"); await page.waitForSelector("#task-form");
+    await page.fill("#t-title", "Zz one task only");
+    await page.fill("#t-step", "Zz saved step"); await page.click("#t-step-add");
+    await page.fill("#t-step", "Zz pending step");
+    mock.delay.save = 200;
+    await page.dblclick("#panel-save");
+    await page.waitForSelector("#t-step-pending");
+    delete mock.delay.save;
+    const made = () => mock.tasks.filter((t) => t.title === "Zz one task only");
+    check("typing: a new task with a pending step: one save, the panel stays on the task now saved", made().length === 1 && (await page.evaluate((id) => S.panel && S.panel.task && S.panel.task.task_id === id, made()[0] && made()[0].task_id))
+      && (await page.inputValue("#t-step")) === "Zz pending step" && (await toastText(page)) === "Task added.");
+    await page.click("#t-priority [data-v=high]");
+    await page.click("#panel-save");
+    await page.waitForFunction(() => document.querySelector("#panel-save") && document.querySelector("#panel-save").disabled && !S.panel.busy);
+    check("typing: a second Save changes that task, it does not make another, and its step is not doubled", made().length === 1 && made()[0].priority === "high"
+      && made()[0].checklist.filter((c) => c.body === "Zz saved step").length === 1 && callsOf("save").slice(-1)[0].task.task_id === made()[0].task_id);
+    await page.click("#t-step-add"); await page.click("#panel-save");
+    await page.waitForSelector("#task-panel", { state: "detached" });
+    check("typing: add the step and save: closed, both steps on the one task", made().length === 1 && made()[0].checklist.map((c) => c.body).join("|") === "Zz saved step|Zz pending step");
+    // Archive asks first when text is pending; cancelling keeps it
+    await openId(t1);
+    await page.fill("#t-comment", "Zz before archive");
+    await page.click("#panel-archive");
+    check("typing: Archive with pending text asks the unsaved question first", kitQ(await cfInfo(page)));
+    await no(page);
+    check("typing: Stay: nothing archived, the text stays", callsOf("archive").length === 0 && (await page.inputValue("#t-comment")) === "Zz before archive");
+    await page.click("#panel-archive"); await cfInfo(page); await yes(page);
+    const aq = await cfInfo(page);
+    check("typing: Leave goes on to the archive question", aq.title === "Archive this task?", aq);
+    await no(page);
+    check("typing: cancelling the archive keeps the text", callsOf("archive").length === 0 && (await page.inputValue("#t-comment")) === "Zz before archive");
+    await page.click("#panel-close"); await cfInfo(page); await yes(page); await page.waitForSelector("#task-panel", { state: "detached" });
+    // Send finishing during Save, in both orders: one comment, the task saved
+    for (const [label, dc, ds] of [["Send ends after Save", 500, 100], ["Send ends before Save", 100, 500]]) {
+      await openId(t1);
+      const before = (await page.$$eval(".comment-list .comment", (n) => n.length));
+      const s0 = callsOf("comment").length;
+      mock.delay.comment = dc; mock.delay.save = ds;
+      await page.fill("#t-notes", "Zz notes " + label);
+      await page.fill("#t-comment", "Zz during save " + label);
+      await page.click("#t-comment-send"); await page.click("#panel-save");
+      await page.waitForTimeout(800);
+      delete mock.delay.comment; delete mock.delay.save;
+      // Send ends first: nothing is pending when Save lands, so the panel closes; it is opened again to look
+      if (dc < ds) { await page.waitForSelector("#task-panel", { state: "detached" }); await openId(t1); }
+      const shown = await page.$$eval(".comment-list .comment p", (n) => n.map((x) => x.textContent));
+      check("typing: " + label + ": one comment request, shown once, the task saved", callsOf("comment").length === s0 + 1 && shown.filter((x) => x === "Zz during save " + label).length === 1
+        && shown.length === before + 1 && mock.tasks.find((t) => t.task_id === t1).notes === "Zz notes " + label, shown);
+      check("typing: " + label + ": the box is empty, nothing pending: × closes at once", (await page.inputValue("#t-comment")) === "" && !(await page.$("#t-comment-pending")));
+      await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });
+    }
+    // Send finishing after switching tasks: nothing lands in the other task, and the comment is not sent twice
+    await openId(t0);
+    const s2 = callsOf("comment").length;
+    mock.delay.comment = 500;
+    await page.fill("#t-comment", "Zz late comment");
+    await page.click("#t-comment-send");
+    await page.evaluate((i) => { openTask(i); }, t1);
+    await cfInfo(page); await yes(page);
+    await page.waitForFunction((i) => S.panel && S.panel.task && S.panel.task.task_id === i, t1);
+    await page.waitForTimeout(700);
+    delete mock.delay.comment;
+    check("typing: Send ending after a switch: the other task shows neither the comment nor the text", (await page.inputValue("#t-comment")) === ""
+      && !(await page.$$eval(".comment-list .comment p", (n) => n.map((x) => x.textContent))).includes("Zz late comment") && (await page.evaluate((i) => S.panel.task.task_id === i, t1)));
+    await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });
+    await openId(t0);
+    check("typing: and the first task has it once, sent once", callsOf("comment").length === s2 + 1 && (await page.$$eval(".comment-list .comment p", (n) => n.filter((x) => x.textContent === "Zz late comment").length)) === 1);
+    await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });
+    check("typing: nothing typed is written to browser storage", await page.evaluate(() => { const all = []; for (const s of [localStorage, sessionStorage]) for (let i = 0; i < s.length; i++) all.push(s.getItem(s.key(i))); return !all.some((v) => /Zz (the client|bring|pending|will fail|part|not yet|half|late|before archive)/.test(v || "")); }));
+    check("typing survives: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  await run("typing and the lock", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "lead" });
+    const t0 = mock.tasks[0].task_id;
+    const tap = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+    await page.evaluate((i) => openTask(i), t0); await page.waitForSelector("#t-comment");
+    await page.fill("#t-comment", "Zz private note"); await page.fill("#t-step", "Zz private step");
+    mock.delay.comment = 500;
+    await page.click("#t-comment-send");
+    await tap("header.kit-head [data-part=lock]"); await cfInfo(page); await yes(page);
+    await handedOver(page);
+    await page.waitForTimeout(600);
+    delete mock.delay.comment;
+    check("lock: the panel and the typing are gone, a late answer shows nothing", !(await page.$("#task-panel")) && (await page.evaluate(() => S.panel === null && !document.body.textContent.includes("Zz private"))));
+    check("lock: nothing typed is in browser storage", await page.evaluate(() => { const all = []; for (const s of [localStorage, sessionStorage]) for (let i = 0; i < s.length; i++) all.push(s.getItem(s.key(i))); return !all.some((v) => /Zz private/.test(v || "")); }));
+    await login(page, "rep");
+    await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.doc);
+    await page.evaluate((i) => openTask(i), t0); await page.waitForSelector("#t-comment");
+    check("lock: another person sees an empty comment box and step field", (await page.inputValue("#t-comment")) === "" && (await page.inputValue("#t-step")) === "" && !(await page.$("#t-comment-pending, #t-step-pending")));
+    check("lock: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
   // ------------------------------------------- links from a task to another tool's page (ui/back.js)
   await run("cross-tool", async () => {
     const ROOT = new URL("../", PAGE_URL).href, CAT = ROOT + "catalogue/", CRM = ROOT + "crm/";

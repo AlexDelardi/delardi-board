@@ -72,6 +72,7 @@ const RU = {
   "Tagging a client needs CRM access.": "Чтобы прикрепить клиента, нужен доступ к CRM.",
   "That person does not use this part of the tracker.": "Этот человек не работает с этим разделом.",
   "Write the comment first.": "Сначала напишите комментарий.",
+  "Comment not sent yet": "Комментарий ещё не отправлен", "Step not added yet": "Шаг ещё не добавлен",
   "This account cannot add tasks there.": "Эта учётная запись не может добавлять сюда задачи.",
   "A task stays on its ribbon: choose one of its scopes.": "Задача остаётся в своём разделе: выберите одно из его направлений.",
   // filters
@@ -139,7 +140,8 @@ const S = {
   doc: null, err: null,              // the snapshot: me, scopes, people, tasks
   ribbon: null,                      // "floor" or "backoffice"
   filters: { owner: "", status: "open", high: false, q: "" },   // the Team screen's
-  panel: null,                       // { task (as loaded, or null for a new one), form, busy, err, dirty, found, searching }
+  panel: null,                       // { task (as loaded, or null for a new one), form, busy, err, dirty, found, searching,
+                                     //   comment, step (typed, not yet sent or added), sending (the comment text on its way), told (Save said what is pending) }
   archive: null,                     // { list, total, err } once asked for (managers only); archived tasks are not in the snapshot
 };
 
@@ -578,10 +580,18 @@ function formOf(t) {
 function formKey(f) {
   return JSON.stringify(Object.assign({}, f, { checklist: f.checklist.map((c) => [c.item_id, c.body, c.item_id ? null : c.done]) }));
 }
-// Typed and not saved: the form differs from what was loaded (ui/unsaved.js asks before every way out while it does).
+// A panel's state. The comment box and the "Add a step" field live here, in memory only, so a redraw puts them back.
+function newPanel(o) {
+  return Object.assign({ task: null, form: null, busy: false, err: null, dirty: false, found: null, comment: "", step: "", sending: null, told: false }, o);
+}
+// Text in the comment box or the "Add a step" field: not sent, not added.
+const pendingComment = (p) => !!p && !blank(p.comment);
+const pendingStep = (p) => !!p && !blank(p.step);
+// Typed and not saved: the form differs from what was loaded, or a comment or a step is still pending
+// (ui/unsaved.js asks before every way out while it does).
 function panelDirty() {
   const p = S.panel;
-  return !S.locked && !!p && !!p.form && formKey(p.form) !== p.orig;
+  return !S.locked && !!p && ((!!p.form && formKey(p.form) !== p.orig) || pendingComment(p) || pendingStep(p));
 }
 // Leave was said: the typing is dropped with the panel.
 function dropTyping() {
@@ -592,8 +602,8 @@ function dropTyping() {
 const xtLink = (a) => kitBackLink(a, { from: TOOL_ID, thing: "task", lang: () => LANG, keep: () => (S.panel && S.panel.id ? { task: String(S.panel.id) } : null) });
 async function openTask(id) {
   if (S.panel && !(await kitUnsavedAsk(LANG))) return;
-  if (!id) { const form = blankForm(); S.panel = { task: null, form, orig: formKey(form), busy: false, err: null, dirty: false, found: null }; renderPanel(); return; }
-  S.panel = { task: null, form: null, busy: true, err: null, dirty: false, found: null, id };
+  if (!id) { const form = blankForm(); S.panel = newPanel({ form, orig: formKey(form) }); renderPanel(); return; }
+  S.panel = newPanel({ busy: true, id });
   renderPanel();
   const p = S.panel;
   try { const t = await api("task", { task_id: id }); if (S.panel !== p) return; p.task = t; p.form = formOf(t); p.orig = formKey(p.form); }
@@ -613,6 +623,10 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel 
 function renderPanel() {
   const old = $("#task-panel");
   const scroll = old ? (old.querySelector(".panel") || {}).scrollTop || 0 : 0;
+  // A field being typed in keeps the focus and the caret through the redraw (a tick or a Send answered meanwhile).
+  const a = document.activeElement;
+  const keep = old && a && old.contains(a) && a.id && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && /^(text|search|date)$/.test(a.type)))
+    ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
   if (old) old.remove();
   const p = S.panel;
   if (!p || S.locked) return;
@@ -662,12 +676,14 @@ function renderPanel() {
     return el("li", { class: "step" + (c.done ? " ticked" : "") }, el("label", { class: "step-l" }, box, el("span", { text: c.body })),
       ro ? null : el("button", { type: "button", class: "btn subtle step-x", "aria-label": tr("Remove the step") + ": " + c.body, onclick: () => { f.checklist.splice(i, 1); touch(); renderPanel(); }, text: "×" }));
   };
-  const stepIn = el("input", { type: "text", id: "t-step", maxlength: "300", placeholder: tr("Add a step"), "aria-label": tr("Add a step") });
-  const addStep = () => { const v = stepIn.value.trim(); if (!v) return; f.checklist.push({ item_id: null, body: v, done: false }); touch(); renderPanel(); const n = $("#t-step"); if (n) n.focus(); };
+  const stepIn = el("input", { type: "text", id: "t-step", maxlength: "300", value: p.step, placeholder: tr("Add a step"), "aria-label": tr("Add a step"),
+    oninput: (e) => { p.step = e.target.value; if (!pendingStep(p)) { const n = $("#t-step-pending"); if (n) n.remove(); } } });
+  const addStep = () => { const v = p.step.trim(); if (!v) return; f.checklist.push({ item_id: null, body: v, done: false }); p.step = ""; touch(); renderPanel(); const n = $("#t-step"); if (n) n.focus(); };
   stepIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addStep(); } });
   const checklist = el("div", { class: "field", id: "t-checklist" }, el("span", { class: "lbl", text: tr("Checklist") }),
     f.checklist.length ? el("ul", { class: "steps" }, f.checklist.map(stepRow)) : null,
-    ro ? null : el("div", { class: "add-row" }, stepIn, el("button", { type: "button", class: "btn", id: "t-step-add", onclick: addStep, text: tr("Add") })));
+    ro ? null : el("div", { class: "add-row" }, stepIn, el("button", { type: "button", class: "btn", id: "t-step-add", onclick: addStep, text: tr("Add") })),
+    !ro && p.told && pendingStep(p) ? el("p", { class: "small", role: "status", id: "t-step-pending", text: tr("Step not added yet") }) : null);
 
   // clients: names and the search only with CRM access
   let clients;
@@ -732,26 +748,64 @@ function renderPanel() {
 
   if (t) {
     if (t.from_board) body.append(el("p", { class: "small from-board", text: tr("From the Weekly Board.") }));
-    const cIn = el("textarea", { id: "t-comment", rows: "2", maxlength: "4000", placeholder: tr("Write a comment…"), "aria-label": tr("Add a comment") });
-    const send = el("button", { type: "button", class: "btn", id: "t-comment-send", text: tr("Send"),
-      onclick: async () => {
-        if (!cIn.value.trim()) { cIn.focus(); return; }
-        send.disabled = true;
-        try { const r = await api("comment", { task_id: t.task_id, body: cIn.value }); if (S.panel !== p) return; p.task = r; putTask(r); renderPanel(); }
-        catch (e2) { toast(e2.message, true); send.disabled = false; }
-      } });
+    const cIn = el("textarea", { id: "t-comment", rows: "2", maxlength: "4000", placeholder: tr("Write a comment…"), "aria-label": tr("Add a comment"),
+      oninput: (e) => { p.comment = e.target.value; if (!pendingComment(p)) { const n = $("#t-comment-pending"); if (n) n.remove(); } } });
+    cIn.value = p.comment;
+    const send = el("button", { type: "button", class: "btn", id: "t-comment-send", disabled: p.sending !== null ? true : null, text: tr("Send"), onclick: () => sendComment(p) });
     body.append(el("div", { class: "comments", id: "t-comments" }, el("h3", { class: "lbl", text: tr("Comments") }),
       (t.comment_list || []).length ? el("ul", { class: "comment-list" }, t.comment_list.map((c) => el("li", { class: "comment" },
         el("div", { class: "small" }, el("b", { text: c.author }), " · " + fmtDate(c.at) + ", " + fmtTime(c.at)), el("p", { text: c.body })))) : el("p", { class: "small", text: tr("No comments yet.") }),
-      ro ? null : el("div", { class: "add-row top" }, cIn, send)));
+      ro ? null : el("div", { class: "add-row top" }, cIn, send),
+      !ro && p.told && pendingComment(p) ? el("p", { class: "small", role: "status", id: "t-comment-pending", text: tr("Comment not sent yet") }) : null));
     body.append(el("details", { class: "history", id: "t-history" }, el("summary", { text: tr("History") }),
       el("p", { class: "small", text: tr("Added by {who}, {when}", { who: t.created_by, when: fmtDate(t.created_at) }) }),
       el("ul", {}, (t.history || []).map((h) => el("li", { class: "small", text: fmtDate(h.at) + ", " + fmtTime(h.at) + " · " + h.actor + " · " + tr(h.action)
         + (h.what && h.what.changed ? ": " + h.what.changed.filter((x) => x !== "created").join(", ") : "") })))));
   }
+  if (keep) {
+    const n = document.getElementById(keep.id);
+    if (n && wrap.contains(n) && !n.disabled) {
+      n.focus({ preventScroll: true });
+      if (keep.s !== null && keep.s !== undefined) { try { n.setSelectionRange(keep.s, keep.e); } catch (e) { /* no caret */ } }
+    }
+  }
   body.scrollTop = scroll;
   if (isNew && !p.dirty && !touchDevice()) setTimeout(() => { const n = $("#t-title"); if (n) n.focus(); }, 30);
 }
+// Send: the comment goes at once, by itself. The text on its way is marked (a redraw keeps Send off), and only that text
+// leaves the box when it lands: what was typed meanwhile stays. A failed Send keeps everything. An answer that lands after
+// the panel was closed, another task opened or the page locked changes nothing on screen.
+async function sendComment(p) {
+  const t = p.task;
+  if (!t || p.sending !== null || S.panel !== p) return;
+  if (blank(p.comment)) { const n = $("#t-comment"); if (n) n.focus(); return; }
+  const sent = p.comment, token = S.token;
+  p.sending = sent;
+  const b = $("#t-comment-send"); if (b) b.disabled = true;
+  let r;
+  try { r = await api("comment", { task_id: t.task_id, body: sent }); }
+  catch (e) {
+    p.sending = null;
+    if (S.panel !== p || S.locked) return;
+    toast(e.message, true);
+    const n = $("#t-comment-send"); if (n) n.disabled = false;
+    return;
+  }
+  p.sending = null;
+  if (S.locked || S.token !== token) return;
+  putTask(r);
+  if (S.panel !== p) return;
+  // the task as it now stands, keeping what a Save meanwhile has not answered yet
+  p.task = Object.assign({}, p.task, r);
+  const now = p.comment;
+  let cut = 0;
+  if (now.startsWith(sent)) { const rest = now.slice(sent.length); cut = sent.length + (rest.length - rest.replace(/^\s+/, "").length); p.comment = now.slice(cut); }
+  const a = document.activeElement, here = a && a.id === "t-comment", s0 = here ? a.selectionStart : 0, e0 = here ? a.selectionEnd : 0;
+  renderPanel();
+  if (here) { const n = $("#t-comment"); if (n) { n.focus({ preventScroll: true }); try { n.setSelectionRange(Math.max(0, s0 - cut), Math.max(0, e0 - cut)); } catch (e) { /* no caret */ } } }
+}
+// Save saves the task, never a comment. With a comment or a step still pending the panel stays open on the task as saved
+// (a new task takes its id and its steps' ids, so a second Save changes it and makes no other) and says what is pending.
 async function saveTask() {
   const p = S.panel;
   if (!p || p.busy) return;
@@ -763,15 +817,37 @@ async function saveTask() {
   if (me().crm) out.clients = f.clients.map((c) => c.client_id).filter(Boolean);
   if ((t ? t.ribbon : S.ribbon) === "backoffice" && me().sensitive) out.sensitive = f.sensitive;
   p.busy = true; p.err = null;
+  const sentKey = formKey(f);
   renderPanel();
   try {
     const r = await api("save", { task: out });
     if (S.panel !== p) return;
     putTask(r);
     toast(tr(t ? "Saved." : "Task added."));
-    S.panel = null;
-    const w = $("#task-panel"); if (w) w.remove();
+    if (!pendingComment(p) && !pendingStep(p)) {
+      S.panel = null;
+      const w = $("#task-panel"); if (w) w.remove();
+      renderAll();
+      return;
+    }
+    // Stay open: what the server now holds is the clean baseline.
+    p.task = Object.assign({}, p.task || {}, r);
+    p.id = r.task_id;
+    const saved = formOf(p.task);
+    if (formKey(p.form) === sentKey) p.form = saved;
+    else {
+      // typed into the form while Save ran: that typing stays; new steps take the ids the server gave them
+      const free = saved.checklist.filter((c) => !p.form.checklist.some((x) => x.item_id === c.item_id));
+      for (const c of p.form.checklist) if (!c.item_id) { const i = free.findIndex((x) => x.body === c.body.trim()); if (i >= 0) { c.item_id = free[i].item_id; free.splice(i, 1); } }
+    }
+    p.orig = formKey(saved);
+    p.dirty = formKey(p.form) !== p.orig;
+    p.busy = false; p.told = true;
     renderAll();
+    renderPanel();
+    const n = $(pendingStep(p) ? "#t-step" : "#t-comment");
+    const act = document.activeElement;
+    if (n && !(act && act.closest && act.closest("#task-panel input, #task-panel textarea, #task-panel select"))) n.focus({ preventScroll: true });
   } catch (e) {
     if (S.panel !== p) return;
     p.busy = false; p.err = e.message;
@@ -781,6 +857,9 @@ async function saveTask() {
 async function archiveTask() {
   const p = S.panel;
   if (!p || !p.task) return;
+  // typing not yet saved, sent or added: the unsaved question first, then the archive's own
+  if (panelDirty() && !(await kitUnsavedAsk(LANG))) return;
+  if (S.panel !== p) return;
   if (!(await kitConfirm({ title: tr("Archive this task?"), body: tr("It leaves every list. It is kept, and a manager can restore it."), ok: tr("Archive"), lang: LANG }))) return;
   try { const r = await api("archive", { task_id: p.task.task_id, on: true }); restored.delete(r.task_id); putTask(r); toast(tr("Archived.")); closePanel(true); }
   catch (e) { toast(e.message, true); }
