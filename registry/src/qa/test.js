@@ -156,8 +156,14 @@ async function post(page) {
   if (await page.$("#screen-pay")) await toReview(page);
   await page.click("#post");
 }
-// U1-1: the outcome of a post is in the box beside the total (#post-outcome), never in a toast.
-const outcomeText = (page) => page.$eval("#post-outcome", (n) => n.textContent).then(norm).catch(() => "");
+// U1-1: the outcome of a post is in the box beside the total (#post-outcome), never in a toast. Its label, the message and
+// the notes are separate elements, which textContent would run together: the text nodes are read one by one, a space
+// between each (as the case is written, not as the label's CSS shows it).
+const outcomeText = (page) => page.$eval("#post-outcome", (n) => {
+  const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT), out = [];
+  while (w.nextNode()) out.push(w.currentNode.nodeValue);
+  return out.join(" ");
+}).then(norm).catch(() => "");
 const waitOutcome = (page, re) => page.waitForFunction((src) => { const n = document.querySelector("#post-outcome"); return !!n && new RegExp(src).test(n.textContent); }, re.source);
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const smallButtons = (page) => page.evaluate(() => {
@@ -3141,6 +3147,10 @@ async function shot(page, name) {
     await page.evaluate(() => suspendSale());
     await page.waitForTimeout(100);
     check("u1 frozen: nothing to suspend", !mock.state.calls.some((c) => c.action === "suspend"));
+    await page.evaluate(() => resumeDraft({ draft_id: 99, mode: S.mode, lines: [], payments: [] }, false));
+    await page.waitForTimeout(100);
+    check("u1 frozen: nothing can be resumed over it", (await page.evaluate(() => S.sale.lines.length + "/" + S.sale.draft_id)) === "0/null" &&
+      (await attemptIn(page)).state === "unknown" && !!(await page.$("#post-outcome.unknown")));
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
     await page.waitForSelector("#post-outcome.unknown");
     check("u1 history: a page restored from history (pageshow) keeps the frozen sale", (await attemptIn(page)).state === "unknown" && !(await page.$("#post")) && tap.n === 1);
@@ -3209,6 +3219,19 @@ async function shot(page, name) {
           !(await page.$('#drafts .draft[data-draft="8"] .draft-resume')) && !(await page.$('#drafts .draft[data-draft="8"] .draft-cancel')) &&
           /Part of a sale with unknown status/.test(await page.textContent('#drafts .draft[data-draft="8"]')));
         check("u1 draft changed: the case keeps the draft id", (await casesIn(page))[0].draft_id === 8);
+        await page.click("#drafts-panel-close");
+        await page.waitForSelector("#drafts", { state: "detached" });
+        const before = mock.state.calls.length;
+        await page.click("#case-close");
+        await page.waitForSelector("#close-case-ok");
+        check("u1 draft changed: Close the case reads the suspended sale afresh first, and says what it found",
+          mock.state.calls.slice(before).some((c) => c.action === "drafts") && /Suspended sale #8 is on file but differs/.test(await page.textContent("#close-case")),
+          await page.textContent("#close-case"));
+        await page.check('#close-case input[value="other"]');
+        await page.click("#close-case-ok");
+        await page.waitForSelector("#case-band", { state: "hidden" });
+        check("u1 draft changed: closing the case never cancels the suspended sale", !mock.state.calls.some((c) => c.action === "cancel_draft") &&
+          mock.state.drafts.some((x) => x.draft_id === 8));
       }
       check(`u1 draft ${kind}: no script errors`, errors.length === 0, errors.join(" | "));
       await ctx.close();
@@ -3240,6 +3263,55 @@ async function shot(page, name) {
     await page.waitForSelector("#post-outcome.unknown");
     check("u1 compare: nothing agrees: no This is the sale", !(await page.$("#oc-match")) && (await attemptIn(page)).state === "unknown");
     check("u1 compare: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 compare: sellers, discounts and the client", async () => {
+    const { ctx, page, errors, sent } = await lostAfterPosting();
+    // the same pieces, nets and payments, but another line seller, another discount and a client instead of Walk-in
+    const other = cloneTicket(sent, { ticket_id: tid(78), ticket_no: "D-000078", display_no: "D-000078", walk_in: false, client_id: "DLD-9001" });
+    other.lines[0].seller = "Zz Rep B."; other.lines[0].discount_pct = 5;
+    const band = await runCheckUI(page);
+    check("u1 compare: a ticket with another line seller, discount or client does not agree; only the sale itself does",
+      /2 with the same total\./.test(band) && /One ticket agrees with this sale: D-000003\./.test(band), band);
+    await page.evaluate((id) => { location.hash = "#/ticket/" + id; }, tid(78));
+    await page.waitForSelector("#compare");
+    await page.click("#compare");
+    await page.waitForSelector("#oc-compare");
+    const keys = await page.$$eval("#oc-compare tr.diff", (rs) => rs.map((r) => r.getAttribute("data-key")).join());
+    check("u1 compare: the line (seller, discount) and the client are marked", keys === "line,client", keys);
+    check("u1 compare: sellers, discounts, client: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 a list page fails", async () => {
+    const { ctx, page, errors } = await lostAfterPosting();
+    let failList = true;
+    await tapAction(page, "tickets", () => (failList ? { status: 503, body: "Service unavailable" } : null));
+    let band = await runCheckUI(page);
+    check("u1 list fails: the check could not finish, with Retry; the sale stays unresolved",
+      /The check could not finish/.test(band) && !!(await page.$("#oc-retry")) && !/agrees/.test(band) && (await attemptIn(page)).state === "unknown", band);
+    await page.click("#oc-back");
+    await page.waitForSelector("#post-outcome.unknown");
+    check("u1 list fails: the box says so too, and offers no This is the sale", /The check could not finish/.test(await outcomeText(page)) && !(await page.$("#oc-match")), await outcomeText(page));
+    failList = false;
+    await page.click("#oc-retry");
+    await page.waitForSelector("#oc-match");
+    check("u1 list fails: Retry reads every page again and finds the one that agrees", /One ticket agrees with this sale: D-000003\./.test(await outcomeText(page)), await outcomeText(page));
+    check("u1 list fails: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 refused: a missing right", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    const tap = await postTap(page, { status: 403, body: JSON.stringify({ error: "Your account cannot make sales." }) });
+    await readyToPost(page);
+    await page.click("#post");
+    await page.waitForSelector("#post-outcome.refused");
+    const t = await outcomeText(page);
+    check("u1 refused (403): the box repeats the refusal and says this attempt was not posted; the sale is editable again",
+      /Your account cannot make sales\./.test(t) && /This attempt was not posted\./.test(t) && (await attemptIn(page)) === null && !!(await page.$("#back")) && tap.n === 1, t);
+    check("u1 refused (403): no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 
@@ -3379,6 +3451,37 @@ async function shot(page, name) {
       (await ids(page, "#post-outcome .oc-acts .btn")) === "oc-switch,oc-handoff" && /Switch back to Training to check/.test(await page.textContent("#oc-switch")) &&
       (await attemptIn(page)).mode === "training", await ids(page, "#post-outcome .oc-acts .btn"));
     check("u1 mode (Training case): no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 mode switched: a resumed sale handed off", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await postTap(page, "abort");
+    await addLine(page, "2000000000031");
+    await page.selectOption("#seller", "Zz Rep A.");
+    await page.click("#suspend");
+    await page.waitForFunction(() => S.drafts && S.drafts.length === 1 && !S.sale.lines.length);
+    await page.click("#suspended");
+    await page.click("#drafts .draft-resume");
+    await page.waitForFunction(() => S.sale.draft_id === 8);
+    await toPay(page, { seller: null });
+    await addPay(page, "cash", "31 500 000");
+    await toReview(page);
+    await page.click("#post");
+    await unknownNow(page);
+    mock.switchModeBehind("live");
+    await page.evaluate(() => api("ping"));
+    await page.waitForSelector("#oc-handoff");
+    await page.click("#oc-handoff");
+    await yes(page);
+    await page.waitForSelector("#screen-sale #case-band");
+    const cb = norm(await page.textContent("#case-band"));
+    check("u1 mode + draft: the hand-off goes ahead; the suspended sale is said to be readable only in its own mode, and kept",
+      /Suspended sale #8 belongs to Training: it can be read only in that mode\./.test(cb) && (await casesIn(page))[0].draft_id === 8 && (await casesIn(page))[0].mode === "training", cb);
+    check("u1 mode + draft: in the other mode the case can only wait (no Check, no Close: its suspended sale cannot be read here)",
+      (await ids(page, "#case-band .btn")) === "", await ids(page, "#case-band .btn"));
+    check("u1 mode + draft: nothing cancelled", !mock.state.calls.some((c) => c.action === "cancel_draft"));
+    check("u1 mode + draft: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 

@@ -168,8 +168,12 @@ The brand marks (`brand/`) are substituted as data URIs.
     "Discard this test sale" (Manage the till). The mode is part of the attempt: if
     the till's mode changed since, the box offers only "Switch back to … to check"
     (Manage the till, Admin's own confirm) or the hand-off.
-  - **The suspended sale behind it** is read afresh before every disposition and
-    by every check; missing or different is reported, and proves nothing.
+  - **The suspended sale behind it** is read afresh before every disposition
+    (match, discard, hand-off, closing a case) and by every check; missing or
+    different is reported, and proves nothing. It is never re-created, cancelled or
+    dropped from the case. Its list is per mode: a sale sent in the other mode is
+    handed off with a note that its suspended sale can be read only in that mode,
+    and such a case is closed only from that mode.
   - **Who.** The account that sent it gets the frozen review back after a lock, a
     reload or a new sign-in (rights read afresh). Another account with Manage the
     till gets the reconciliation view (read-only; the client only with the Clients
@@ -177,8 +181,13 @@ The brand marks (`brand/`) are substituted as data URIs.
     sale by … has an unknown status" and cannot start a sale. An account without
     the Tickets right is told to ask a manager.
   - **Limits.** All of this lives in the tab. A closed tab or another device cannot
-    remind anyone; the team's "What's new" line says to check Tickets before
-    entering a sale again after any connection trouble.
+    remind anyone. The team is told in "What's new" (a hub news row, added at
+    go-live outside this page; not part of the page change): "Till: after any
+    connection trouble while posting, check Tickets before entering the sale
+    again. A sale with unknown status is kept only in the tab it was sent from." /
+    «Касса: после любых проблем со связью при проведении проверьте Чеки, прежде
+    чем вводить продажу снова. Продажа с неизвестным статусом хранится только во
+    вкладке, из которой её отправили.»
 - Sellers are the labels from `reference.sellers`, sent as they are.
 
 ## Checking it
@@ -199,7 +208,9 @@ barcode, discounts and rounding, the Post guard, split payments, the cash
 notice, posting and the receipt, a 409, the idle lock (with Playwright's
 clock), the posting outcome (`u1 …` checks: answers held, delayed, lost, cut,
 5xx, 408, unreadable, without a good ticket id, known refusals, a late answer
-after a reload, a lock or another sign-in, multi-page ticket lists, two agreeing
+after a reload, a lock or another sign-in, multi-page ticket lists, a list page
+or a detail that fails, other payments / operator / line seller / discount /
+client, two agreeing
 tickets, voids, mode switches, training, the hand-off and open cases, drafts,
 storage refused, other accounts, EN / RU at 390 / 768 / 1024 / 1280 px), Russian, the client panel, adding a client, no CRM access, suspended
 sales, the ticket list, void, admin, the landing tile, and the iPad sizes

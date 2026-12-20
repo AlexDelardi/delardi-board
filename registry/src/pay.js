@@ -509,6 +509,7 @@ Object.assign(RU, {
     "Отложенной продажи №{n} больше нет. Это не доказывает, что продажа проведена.",
   "Suspended sale #{n} is on file but differs from this sale. That does not prove anything about this sale.":
     "Отложенная продажа №{n} есть, но отличается от этой продажи. Это ничего не доказывает.",
+  "Suspended sale #{n} belongs to {mode}: it can be read only in that mode.": "Отложенная продажа №{n} относится к режиму «{mode}»: прочитать её можно только в этом режиме.",
   "Suspended sale #{n} is still on file, as it was sent.": "Отложенная продажа №{n} на месте, как при отправке.",
   "Suspended sale #{n} is kept with this sale; it is not re-created or cancelled.": "Отложенная продажа №{n} хранится с этой продажей; она не создаётся заново и не отменяется.",
   "Not found in Tickets?": "В Чеках не найдено?",
@@ -952,9 +953,15 @@ function checkBand() {
 /* ----------------------------------------------------------- dispositions */
 function setDraftNote(subj, text, failed) { S.draftNote = { id: subj.id, text, failed: !!failed }; redrawOutcome(); }
 // Point 6: the suspended sale behind it, read afresh. It proves nothing either way; false when it could not be read.
+// A sale sent in the other mode: its suspended sale is listed only in that mode. The hand-off still goes ahead (it keeps
+// everything); closing the case waits for that mode (caseBand).
 async function readDraft(subj) {
   const id = subj.draft_id;
   if (!id) return true;
+  if (S.mode !== subj.mode) {
+    setDraftNote(subj, tr("Suspended sale #{n} belongs to {mode}: it can be read only in that mode.", { n: id, mode: modeName(subj.mode) }), false);
+    return true;
+  }
   let r;
   try { r = await api("drafts"); } catch (e) {
     if (e.status !== 401) setDraftNote(subj, tr("Suspended sale #{n} could not be read: {e}", { n: id, e: e.message }), true);
@@ -1025,7 +1032,9 @@ async function handOff() {
     return;
   }
   S.cases = cases;
+  const note = S.draftNote;
   endAttempt();
+  S.draftNote = note;                         // what was found of its suspended sale goes on with the case (same id)
   S.sale = newSale(); S.lastPct = null;
   go("#/sale");
 }
@@ -1059,15 +1068,19 @@ function caseBand() {
       S.mode !== c.mode ? el("p", { class: "small", text: tr("Sent in {mode}: it can be checked only in that mode.", { mode: modeName(c.mode) }) }) : null,
       el("div", { class: "oc-acts" },
         S.rights.view && S.mode === c.mode ? btn("case-check", tr("Check Tickets again"), () => checkTickets(c)) : null,
-        btn("case-close", tr("Close the case"), () => closeCase(c))))));
+        c.draft_id && S.mode !== c.mode ? null : btn("case-close", tr("Close the case"), () => closeCase(c))))));
 }
 const CLOSE_REASONS = [["found", "Found in Tickets"], ["never", "The sale never happened, the client left"], ["other", "Other"]];
-function closeCase(c) {
+// Point 6: the suspended sale behind the case is read afresh before it is closed, and what was found is in the confirm.
+async function closeCase(c) {
   if (!S.rights.manage) return;
+  if (c.draft_id && (S.mode !== c.mode || !(await readDraft(c)))) return;   // not read: said in the band; the case stays
+  if (!S.cases.some((x) => x.id === c.id)) return;
   let reason = null;
   const err = el("p", { class: "form-err", id: "close-case-err", role: "alert", hidden: true });
   const m = modal("close-case", tr("Close the case?"), [
     el("p", { text: tr("{pieces} · total {x} so'm", { pieces: piecesText(c.sale), x: fmtUZS(c.total) }) }),
+    c.draft_id && S.draftNote && S.draftNote.id === c.id ? el("p", { class: "small", id: "close-case-draft", text: S.draftNote.text }) : null,
     el("fieldset", { class: "oc-reasons" }, el("legend", { class: "lbl", text: tr("Why is it closed?") }),
       CLOSE_REASONS.map(([v, t]) => el("label", { class: "opt" },
         el("input", { type: "radio", name: "case-reason", value: v, onchange: () => { reason = v; err.hidden = true; } }), el("span", { text: tr(t) })))),
