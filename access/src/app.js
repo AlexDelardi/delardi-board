@@ -122,8 +122,8 @@ const RU = {
   "Issue it": "Выдать",
   "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box.": "Ваш текущий код сразу перестанет работать, и вы выйдете из системы везде. Запишите новый код, прежде чем закрыть следующее окно.",
   "I have noted it. Back to sign-in": "Код записан. Вернуться ко входу",
-  "The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps.": "Изменение могло пройти. Ваш прежний код может больше не работать. Если не получается войти, воспользуйтесь шагами восстановления администратора.",
-  "The change may have gone through. Look at their card before you issue another.": "Изменение могло пройти. Проверьте карточку, прежде чем выдавать новый код.", "Passcode for {name}": "Код доступа: {name}", "New passcode for {name}": "Новый код доступа: {name}",
+  "The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps.": "Код мог уже смениться. Ваш прежний код может больше не работать. Если не получается войти, воспользуйтесь шагами восстановления администратора.",
+  "The change may have gone through. Look at their card before you issue another.": "Код мог уже смениться. Проверьте карточку, прежде чем выдавать новый код.", "Passcode for {name}": "Код доступа: {name}", "New passcode for {name}": "Новый код доступа: {name}",
   "Give it to them now. You can look it up again on their card.": "Передайте его сейчас. Позже код можно посмотреть в карточке человека.",
   "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again.": "Это ваш собственный код доступа, и вы уже вышли из системы. Запишите его до закрытия окна: он понадобится для входа.",
   "{name} is added.": "{name}: добавлен.",
@@ -254,6 +254,8 @@ const S = {
   panel: null,                       // { person (null: adding), form, busy, err, dirty }
   who: null,                         // the Rights screen on a narrow screen: whose rights are listed
   busy: {},                          // "person|right" → true while that switch is being saved
+  passBusyFor: {},                   // person_id → a mark while a new passcode for them is being asked or issued (page-wide: a
+                                     // card closed and opened again still has New passcode off)
   logins: null,                      // { days, data, err } once asked for
   devices: null,                     // { rows, err, busy, editing } once asked for
   notices: null,                     // { kind, data, err, busy } once asked for
@@ -380,7 +382,7 @@ function modal(id, title, body, foot, cls, fixed) {
   if (old) old.remove();
   const close = () => { const h = document.getElementById(id); if (h) h.remove(); };
   const host = el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") },
-    el("div", { class: "modal-scrim", onclick: fixed ? null : close }),
+    el("div", { class: "modal-scrim", onclick: fixed ? null : close, onmousedown: fixed ? (e) => e.preventDefault() : null }),   // fixed: a tap leaves focus where it is
     el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" },
       el("div", { class: "modal-head" },
         el("h3", { id: id + "-title", text: title }),
@@ -592,7 +594,7 @@ function renderPanel() {
       el("div", { id: "pass-shown" }),
       el("div", { class: "pass-act" },
         p.passcode === "viewable" ? el("button", { type: "button", class: "btn", id: "pass-show", onclick: showPasscode, text: tr("Show passcode") }) : null,
-        el("button", { type: "button", class: "btn", id: "pass-new", onclick: newPasscode, disabled: P.passBusy ? true : null, text: tr("New passcode") })));
+        el("button", { type: "button", class: "btn", id: "pass-new", onclick: newPasscode, disabled: S.passBusyFor[p.person_id] ? true : null, text: tr("New passcode") })));
     body = [
       el("div", { class: "person-meta panel-tags" },
         el("span", { class: "tag " + (p.active ? "info" : "line"), id: "p-state", text: tr(p.active ? "Active" : "Switched off") }),
@@ -780,7 +782,14 @@ function showCode(title, code, own) {
   const { host } = modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) })], [ok], "confirm", own);
   if (!own) return;
   host.dataset.own = "1";
-  const app = $("#app");
+  // everything else on the page is out of reach (as ui/dialog.js does): inert and hidden from screen readers; what was
+  // already so is left as it was. #app is always taken, and given back only if no kit dialog is open and the page is not locked.
+  const app = $("#app"), changed = [];
+  for (const n of [...document.body.children]) {
+    if (n === host || n === app || ["SCRIPT", "STYLE", "TEMPLATE"].includes(n.tagName) || n.inert) continue;
+    changed.push([n, n.getAttribute("aria-hidden")]);
+    n.inert = true; n.setAttribute("aria-hidden", "true");
+  }
   app.inert = true; app.setAttribute("aria-hidden", "true");
   // Tab and Shift+Tab go round the box's own buttons; Escape is swallowed here, before the page's own Escape handlers
   host.addEventListener("keydown", (e) => {
@@ -800,7 +809,8 @@ function showCode(title, code, own) {
     if (host.isConnected) return;
     seen.disconnect();
     document.removeEventListener("focusin", keepIn);
-    if (!kitDlgOpen()) { app.inert = false; app.setAttribute("aria-hidden", "false"); }
+    for (const [n, was] of changed) { n.inert = false; if (was === null) n.removeAttribute("aria-hidden"); else n.setAttribute("aria-hidden", was); }
+    if (!kitDlgOpen() && !S.locked) { app.inert = false; app.setAttribute("aria-hidden", "false"); }
     if (!S.locked) lockDown("passcode");
   });
   seen.observe(document.body, { childList: true });
@@ -829,48 +839,56 @@ async function showPasscode() {
   } catch (e) { toast(e.message, true); }
   const b = $("#pass-show"); if (b) b.disabled = false;
 }
-// New passcode is off from the press until the whole flow has ended (the question, the call). An answer that is lost
-// (no connection, no answer in time) or cannot be read is said, never asked again by itself: the change may have gone
-// through. For one's own passcode that means the old one may no longer work.
-function passBusy(P, on) {
-  P.passBusy = on;
-  const b = S.panel === P ? $("#pass-new") : null;
-  if (b) b.disabled = on;
+// New passcode is off from the press until the whole flow has ended (the question, the call), for that person on the
+// whole page: closing the card and opening it again does not free it. An answer that is lost (no connection, no answer
+// in time) or cannot be read is said, never asked again by itself: the change may have gone through. For one's own
+// passcode a server error (5xx, or anything but a 4xx refusal) is taken the same way: the old one may no longer work.
+function passBusy(id, mark) {
+  if (mark) S.passBusyFor[id] = mark;
+  else if (S.passBusyFor[id]) delete S.passBusyFor[id];
+  const P = S.panel, b = P && P.person && P.person.person_id === id ? $("#pass-new") : null;
+  if (b) b.disabled = !!mark;
 }
 async function newPasscode() {
   const P = S.panel;
-  if (!P || !P.person || P.passBusy) return;
-  const p = P.person, own = isMe(p);
-  passBusy(P, true);
-  const yes = await kitConfirm({ title: tr("A new passcode for {name}?", { name: p.name }),
-    body: tr(own ? "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box."
-      : "The current passcode stops working at once and they are signed out everywhere."), ok: tr("Issue it"), lang: LANG });
-  if (!yes || S.panel !== P) { passBusy(P, false); return; }
-  const tok = S.token;
-  let r;
+  if (!P || !P.person || S.passBusyFor[P.person.person_id]) return;
+  const p = P.person, own = isMe(p), id = p.person_id, mark = {};
+  passBusy(id, mark);
+  // freed on every way out, unless the page let go of it meanwhile (a lock) and a new press holds it now
+  const free = () => { if (S.passBusyFor[id] === mark) passBusy(id, null); };
   try {
-    r = await api("new_passcode", { person_id: p.person_id });
-  } catch (e) {
-    if (gone(tok)) return;                         // locked, or signed in afresh: nothing is said to the session that follows
-    passBusy(P, false);
-    if (e.status === 0) return passUnsure(p, own, e.message);
-    toast(e.message, true);
-    return;
-  }
-  if (gone(tok)) return;                           // locked while the answer was on its way: the passcode is not shown
-  passBusy(P, false);
-  if (!r || !r.person || typeof r.passcode !== "string" || !r.passcode) return passUnsure(p, own);
-  putPerson(r.person);
-  if (S.panel === P) { P.person = r.person; renderPanel(); }
-  renderAll();
-  showCode(tr("New passcode for {name}", { name: p.name }), r.passcode, own);
-  if (!own) loadDoc(true);                         // their own session ended with the old passcode: nothing more to ask
+    const yes = await kitConfirm({ title: tr("A new passcode for {name}?", { name: p.name }),
+      body: tr(own ? "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box."
+        : "The current passcode stops working at once and they are signed out everywhere."), ok: tr("Issue it"), lang: LANG });
+    if (!yes || S.panel !== P) return;
+    const tok = S.token;
+    let r;
+    try {
+      r = await api("new_passcode", { person_id: id });
+    } catch (e) {
+      if (gone(tok)) return;                       // locked, or signed in afresh: nothing is said to the session that follows
+      free();
+      if (e.status === 0 || (own && !(e.status >= 400 && e.status < 500))) return passUnsure(p, own, e.message);
+      toast(e.message, true);
+      return;
+    }
+    if (gone(tok)) return;                         // locked while the answer was on its way: the passcode is not shown
+    free();
+    if (!r || !r.person || typeof r.passcode !== "string" || !r.passcode) return passUnsure(p, own);
+    putPerson(r.person);
+    const Q = S.panel;                             // the card open now, if it is theirs (it may have been closed and opened again)
+    if (Q && Q.person && Q.person.person_id === id) { Q.person = r.person; renderPanel(); }
+    renderAll();
+    showCode(tr("New passcode for {name}", { name: p.name }), r.passcode, own);
+    if (!own) loadDoc(true);                       // their own session ended with the old passcode: nothing more to ask
+  } finally { free(); }
 }
 // The answer to a new passcode was lost or could not be read. One's own: a box that says so and stays until it is
 // closed (the session may be over, so nothing is asked of the server). Someone else's: the error, and their card is read again.
 function passUnsure(p, own, msg) {
   if (!own) {
-    toast(msg || tr("The change may have gone through. Look at their card before you issue another."), true);
+    const may = tr("The change may have gone through. Look at their card before you issue another.");
+    toast(msg ? msg + " " + may : may, true);      // a lost answer: the connection first, then what it means
     loadDoc(true);
     return;
   }
@@ -1246,7 +1264,7 @@ function dropAll() {
   sstore(ACTIVE_KEY, null);
   S.locked = true;
   loadSeq++;
-  S.doc = null; S.err = null; S.panel = null; S.logins = null; S.devices = null; S.notices = null; S.who = null; S.busy = {};
+  S.doc = null; S.err = null; S.panel = null; S.logins = null; S.devices = null; S.notices = null; S.who = null; S.busy = {}; S.passBusyFor = {};
   kitMenuClose();
   document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
   $("#app").innerHTML = "";
@@ -1264,7 +1282,7 @@ function markActive() {
   if (!S.locked && lastActive - lastSaved > 20000) { lastSaved = lastActive; sstore(ACTIVE_KEY, lastActive); }
 }
 function activeNow() { lastActive = lastSaved = Date.now(); sstore(ACTIVE_KEY, lastActive); }
-["pointerdown", "keydown", "touchstart", "wheel", "input"].forEach((ev) =>
+["pointerdown", "keydown", "touchstart", "wheel", "input", "scroll"].forEach((ev) =>
   window.addEventListener(ev, markActive, { passive: true, capture: true }));
 function idleCheck() {
   if (S.locked || !S.token || !touchDevice()) return;

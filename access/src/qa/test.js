@@ -71,12 +71,14 @@ async function setup(browser, viewport, opts = {}) {
   if (opts.login !== false) await loaded(page);
   return { ctx, page, errors, foreign };
 }
-// The stand-in's answer, as sent; or, when mock.lost names the action (once), lost on the way (drop) or unreadable (garble).
+// The stand-in's answer, as sent; or, when mock.lost names the action (once), lost on the way (drop), unreadable (garble)
+// or a gateway's 504 after the change was made ("504").
 function answer(r, action, status, data) {
   const how = mock.lost[action];
   if (how) {
     delete mock.lost[action];
     if (how === "drop") return r.abort("connectionreset");
+    if (how === "504") return r.fulfill({ status: 504, contentType: "text/html", headers: { "Access-Control-Allow-Origin": "*" }, body: "<html><body>Gateway timeout</body></html>" });
     return r.fulfill({ status: 200, contentType: "text/html", headers: { "Access-Control-Allow-Origin": "*" }, body: "<html><body>Bad gateway</body></html>" });
   }
   return r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
@@ -382,7 +384,7 @@ async function shot(page, name, full) {
       ru: "Ваш текущий код сразу перестанет работать, и вы выйдете из системы везде. Запишите новый код, прежде чем закрыть следующее окно." };
     const BACK = { en: "I have noted it. Back to sign-in", ru: "Код записан. Вернуться ко входу" };
     const UNSURE = { en: "The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps.",
-      ru: "Изменение могло пройти. Ваш прежний код может больше не работать. Если не получается войти, воспользуйтесь шагами восстановления администратора." };
+      ru: "Код мог уже смениться. Ваш прежний код может больше не работать. Если не получается войти, воспользуйтесь шагами восстановления администратора." };
     const inBox = (page) => page.evaluate(() => { const d = document.querySelector("#code-dialog"); return !!d && d.contains(document.activeElement); });
     const focusId = (page) => page.evaluate(() => document.activeElement && document.activeElement.id);
     // nothing of the code anywhere: the page, the script's state, either storage
@@ -415,8 +417,11 @@ async function shot(page, name, full) {
       check(lang + " own box: focus starts on the button", (await focusId(page)) === "code-ok");
       await page.mouse.click(10, 10);                                 // the scrim
       await page.waitForTimeout(150);
-      check(lang + " own box: a tap on the scrim does nothing", !!(await page.$("#code-dialog")) && !(await gates(page)).length);
-      await page.focus("#code-ok");
+      check(lang + " own box: a tap on the scrim does nothing, focus stays on the button", !!(await page.$("#code-dialog")) && !(await gates(page)).length && (await focusId(page)) === "code-ok", await focusId(page));
+      // the rest of the page is out of reach: every other child of body inert and hidden from screen readers
+      const rest = await page.evaluate(() => [...document.body.children].filter((n) => n.id !== "code-dialog" && !["SCRIPT", "STYLE", "TEMPLATE"].includes(n.tagName))
+        .filter((n) => !n.inert || n.getAttribute("aria-hidden") !== "true").map((n) => n.id || n.className || n.tagName));
+      check(lang + " own box: everything else on the page is inert and hidden", rest.length === 0, rest);
       await page.keyboard.press("Escape");
       await page.waitForTimeout(150);
       check(lang + " own box: Escape does nothing, and the panel behind stays", !!(await page.$("#code-dialog")) && !!(await page.$("#person-panel")) && !(await gates(page)).length);
@@ -444,7 +449,7 @@ async function shot(page, name, full) {
       check(lang + " own box: Space on the button locks too", (await gates(page)).join() === "access" && await traceless(page, code2));
       await ctx.close();
       // a change that went through, its answer lost, then one whose answer cannot be read
-      for (const how of ["drop", "garble"]) {
+      for (const how of ["drop", "garble", "504"]) {
         ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { lang }));
         await openCard(page, "Zz Tessa Boss");
         const before = mock.codes[person("Zz Tessa Boss").person_id];
@@ -492,6 +497,32 @@ async function shot(page, name, full) {
     check("busy: no script errors", errors.length === 0, errors);
     await ctx.close();
 
+    // a second press after the card was closed and opened again while the change is running
+    ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }));
+    await openCard(page, "Zz Lena Lead");
+    mock.delay.new_passcode = 800;
+    await page.click("#pass-new"); await yes(page);
+    await page.waitForTimeout(100);
+    await page.click("#panel-close");
+    await page.waitForFunction(() => !document.querySelector("#person-panel"));
+    await openCard(page, "Zz Lena Lead");
+    check("busy, card reopened: the button is still off", await page.isDisabled("#pass-new"));
+    await page.evaluate(() => { newPasscode(); document.querySelector("#pass-new").click(); });
+    await page.waitForTimeout(150);
+    check("busy, card reopened: a second press asks nothing and sends nothing", !(await page.$(CF)) && callsOf("new_passcode").length === 1);
+    await page.waitForSelector("#code-dialog");
+    delete mock.delay.new_passcode;
+    check("busy, card reopened: one passcode issued, the button is on again", callsOf("new_passcode").length === 1 && await page.isEnabled("#pass-new"));
+    await page.click("#code-dialog-close");
+    // someone else's answer lost on the way: the connection is said, and that the change may have gone through
+    mock.lost.new_passcode = "drop";
+    await page.click("#pass-new"); await yes(page);
+    await page.waitForFunction(() => document.querySelector("#toast.show.err"));
+    const lostSaid = await toastText(page);
+    check("other's answer lost: the connection, and that the change may have gone through", /No connection/.test(lostSaid) && lostSaid.includes("The change may have gone through. Look at their card before you issue another.") && !(await page.$("#code-dialog")) && callsOf("new_passcode").length === 2 && await page.isEnabled("#pass-new"), lostSaid);
+    check("busy, card reopened: no script errors", errors.length === 0, errors);
+    await ctx.close();
+
     // the idle lock while the own box is open (an iPad)
     ({ ctx, page, errors } = await setup(browser, { width: 820, height: 1180 }, { touch: true, now: "2031-03-03T06:00:00Z" }));
     let code = await openOwn(page);
@@ -499,6 +530,9 @@ async function shot(page, name, full) {
     await page.evaluate(() => idleCheck());
     await handedOver(page);
     check("idle: the idle lock closes the own box and hands over", !(await page.$("#code-dialog")) && (await gates(page)).join() === "access" && await traceless(page, code));
+    const after = await page.evaluate(() => ({ app: document.querySelector("#app").inert, others: [...document.body.children].filter((n) => n.id !== "app" && n.inert).map((n) => n.id || n.className || n.tagName) }));
+    check("idle: the locked page stays inert behind, everything else is given back", after.app === true && after.others.length === 0, after);
+    check("idle: a scroll counts as being here", await page.evaluate(() => { lastActive = 0; document.body.dispatchEvent(new Event("scroll")); return lastActive > 0; }));
     await ctx.close();
 
     // a late answer: after a lock, and after another sign-in in the same page
