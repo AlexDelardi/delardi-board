@@ -126,6 +126,8 @@ const RU = {
   "Try fewer words, or take a filter off.": "Попробуйте меньше слов или снимите фильтр.",
   "Clear all": "Сбросить всё",
   "Show {n}": "Показать: {n}",
+  "Updating…": "Обновление…",
+  "Could not count. Retry": "Не удалось посчитать. Повторить",
   "Gender": "Пол",
   "Price, UZS": "Цена, сум",
   "from": "от",
@@ -945,6 +947,8 @@ function renderList() {
 }
 /* ------------------------------------------------------------ filter sheet */
 function closeSheet(silent, navHash) {
+  // closing is an edit too: the token goes up, so an answer still on its way is ignored
+  S.sheetSeq = (S.sheetSeq || 0) + 1; S.sheetState = null; S.sheetEls = null;
   S.sheet = null; S.sheetF = null; clearTimeout(S.sheetT); $("#layer").innerHTML = "";
   layerClosed(navHash);
   if (!silent) { const b = $(".listbar .btn"); if (b) b.focus(); }
@@ -1197,65 +1201,145 @@ function v2Toggle(o, key, value) {
   o[key] = arr.includes(value) ? arr.filter((x) => x !== value) : [...arr, value];
 }
 
-function openSheetV2(f) { S.sheet = toV2(f); S.sheetF = null; S.sheetTotal = null; S.sheetSeq = (S.sheetSeq || 0); layerOpened(); fetchFacets(); renderSheetV2(); }
+// The filter sheet (U1-3, slice 6.0). Every edit (a chip, a price keystroke, the tick, Clear all, opening the sheet)
+// raises the request token at once, so an answer on its way is ignored whether it succeeded or failed; the counts are
+// asked again after one pause, the same for every edit. An answer updates the counts, the chips and the button in place:
+// the price fields, the focus, the caret and the sheet's scroll are never rebuilt. The button is off ("Updating…") from
+// the first keystroke or tap of an edit until the count for that edit is in; after a failed or unreadable count it reads
+// "Could not count. Retry" and a tap asks again without applying.
+const SHEET_DELAY = 300;
+function openSheetV2(f) {
+  S.sheet = toV2(f); S.sheetF = null; S.sheetTotal = null; S.sheetTyped = {};
+  layerOpened(); renderSheetV2(); sheetEdited(true);
+}
+function sheetEdited(now) {
+  if (!S.sheet) return;
+  S.sheetSeq = (S.sheetSeq || 0) + 1; S.sheetState = "busy";
+  clearTimeout(S.sheetT); S.sheetT = setTimeout(fetchFacets, now ? 0 : SHEET_DELAY);
+  syncSheetV2();
+}
 async function fetchFacets() {
   if (!S.sheet) return;
-  const token = ++S.sheetSeq;
-  try {
-    const d = await call("facets", v2Req(S.sheet, { limit: 1, offset: 0 }));
-    if (token !== S.sheetSeq || !S.sheet) return;
-    S.sheetF = d; S.sheetTotal = d.total || 0;
-    for (const fct of d.facets || []) if (fct.key === "sizes") for (const op of fct.options) if (op.metadata && op.metadata.value) S.sizeLabels[op.value] = op.metadata.value;
-    if (d.normalised_filters) {
-      // the server's normal form of the filters; whether the availability was chosen is the page's own to keep
-      const { sort, availSet, availChosen } = S.sheet; const o = emptyV2(); const n = d.normalised_filters;
-      for (const k of Object.keys(o)) if (k in n && n[k] != null) o[k] = n[k];
-      Object.assign(o, { sort, availSet: !!availSet, availChosen: !!availChosen }); S.sheet = o;
+  const token = S.sheetSeq;
+  let d = null;
+  try { d = await call("facets", v2Req(S.sheet, { limit: 1, offset: 0 })); } catch (e) { d = null; }
+  if (token !== S.sheetSeq || !S.sheet) return;   // an edit came after this request: its answer, good or bad, is not the sheet's
+  // An answer that cannot be read is a failed count, never a zero.
+  if (!d || typeof d !== "object" || typeof d.total !== "number" || !Number.isFinite(d.total)) { S.sheetState = "error"; syncSheetV2(); return; }
+  S.sheetF = d; S.sheetTotal = d.total; S.sheetState = "ready";
+  for (const fct of d.facets || []) if (fct.key === "sizes") for (const op of fct.options || []) if (op.metadata && op.metadata.value) S.sizeLabels[op.value] = op.metadata.value;
+  if (d.normalised_filters) {
+    // The server's normal form of the filters, written into the filters in place. Kept as the page's own: the sort,
+    // whether the availability was chosen, and the prices as typed.
+    const o = S.sheet, n = d.normalised_filters, e = emptyV2();
+    for (const k of Object.keys(e)) {
+      if (["sort", "availSet", "availChosen", "price_min_uzs", "price_max_uzs"].includes(k)) continue;
+      o[k] = k in n && n[k] != null ? n[k] : e[k];
     }
-    renderSheetV2();
-  } catch (e) { /* keep the last good facets */ }
+  }
+  syncSheetV2();
 }
-function queueFacets() { renderSheetV2(); clearTimeout(S.sheetT); S.sheetT = setTimeout(fetchFacets, 200); }
+const sheetAmt = (v) => { const n = Number(String(v).replace(/[^\d]/g, "")); return Number.isFinite(n) && n > 0 ? n : null; };
+// Puts the given nodes into the parent in this order, moving only what is out of place (a node left where it is keeps its focus).
+function placeKids(parent, kids) {
+  kids.forEach((k, i) => { if (parent.children[i] !== k) parent.insertBefore(k, parent.children[i] || null); });
+  while (parent.children.length > kids.length) parent.lastChild.remove();
+}
 function renderSheetV2() {
   const o = S.sheet;
   const layer = $("#layer");
-  layer.innerHTML = "";
+  layer.innerHTML = ""; S.sheetEls = null;
   if (!o) return;
   const grp = (label, kids) => el("div", { class: "grp" }, [el("div", { class: "lbl", text: label }), kids]);
-  const chip = (label, on, onclick, cnt, disabled) => el("button", { class: "chip", type: "button", "aria-pressed": on ? "true" : "false", "aria-disabled": disabled ? "true" : null, onclick }, [label, cnt !== undefined ? el("span", { class: "cnt", text: String(cnt) }) : null]);
+  const groups = [];
+  // Sort (phone only), first. Not a filter: it changes no count.
+  const sortRow = el("div", { class: "chiprow" }, sortsShown().map(([k, l]) => {
+    const c = el("button", { class: "chip", type: "button", "aria-pressed": "false", onclick: () => { if (S.sheet) { S.sheet.sort = k; syncSheetV2(); } } }, [tr(l)]);
+    c.dataset.sort = k; return c;
+  }));
+  groups.push(el("div", { class: "phone-only" }, [grp(tr("Sort"), sortRow)]));
+  const facetHost = el("div", { class: "facet-groups" });
+  facetHost._g = new Map();
+  groups.push(facetHost);
+  const typed = S.sheetTyped || (S.sheetTyped = {});
+  const price = (k, ph) => el("input", { type: "text", inputmode: "numeric", placeholder: tr(ph), value: typed[k] != null ? typed[k] : (o[k] || ""), "aria-label": tr("Price, UZS") + " " + tr(ph),
+    oninput: (e) => { if (!S.sheet) return; S.sheetTyped[k] = e.target.value; S.sheet[k] = sheetAmt(e.target.value); sheetEdited(); } });
+  const pmin = price("price_min_uzs", "from"), pmax = price("price_max_uzs", "to");
+  groups.push(grp(tr("Price, UZS"), el("div", { class: "range" }, [pmin, el("span", { text: "–" }), pmax])));
+  let tick = null;
+  if (canManage()) {
+    tick = el("input", { type: "checkbox", checked: o.incomplete ? "checked" : null, onchange: (e) => { if (!S.sheet) return; S.sheet.incomplete = e.target.checked; sheetEdited(); } });
+    groups.push(el("div", { class: "grp" }, [el("label", { class: "check" }, [tick, tr("Only models with key details still TBC")])]));
+  }
+  const clearAll = () => {
+    const c = S.sheet; if (!c) return;
+    S.sheet = { ...emptyV2(), availability: defaultAvail(c.q), q: c.q, sort: c.sort };
+    S.sheetTyped = {}; pmin.value = ""; pmax.value = "";
+    sheetEdited();
+  };
+  const goBtn = el("button", { class: "btn primary", type: "button", onclick: () => {
+    if (!S.sheet) return;
+    if (S.sheetState === "error") { sheetEdited(true); return; }   // Retry: asks again, applies nothing
+    if (S.sheetState !== "ready") return;                           // off while a count runs
+    if (S.sheet.availChosen) chooseAvail(S.sheet.availability);
+    const h = listHashV2(S.sheet); closeSheet(true, h);
+  } });
+  const sheet = el("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": tr("Filters") }, [
+    el("header", {}, [el("h2", { text: tr("Filters") }), el("button", { class: "btn", type: "button", onclick: () => closeSheet(), text: tr("Close") })]),
+    el("div", { class: "scroll" }, groups),
+    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: clearAll, text: tr("Clear all") }), goBtn]),
+  ]);
+  layer.append(el("div", { class: "sheet-scrim", onclick: () => closeSheet() }), sheet);
+  S.sheetEls = { sortRow, facetHost, tick, goBtn };
+  syncSheetV2();
+}
+// Brings the open sheet up to date in place: the facet groups and their chips (kept by option, so a chip in focus stays),
+// the sort, the tick and the button. The price fields are left as typed.
+function syncSheetV2() {
+  const o = S.sheet, els = S.sheetEls;
+  if (!o || !els) return;
+  for (const c of els.sortRow.children) c.setAttribute("aria-pressed", o.sort === c.dataset.sort ? "true" : "false");
+  if (els.tick && els.tick.checked !== !!o.incomplete) els.tick.checked = !!o.incomplete;
   const facets = (S.sheetF && S.sheetF.facets) || [];
   const byKey = {}; for (const f of facets) byKey[f.key] = f;
-  const groups = [];
-  // Sort (phone only), first.
-  groups.push(el("div", { class: "phone-only" }, [grp(tr("Sort"), el("div", { class: "chiprow" }, sortsShown().map(([k, l]) => chip(tr(l), o.sort === k, () => { o.sort = k; renderSheetV2(); }))))]));
+  const host = els.facetHost, want = [];
   for (const key of V2_GROUP_ORDER) {
     const f = byKey[key];
-    if (!f || !f.applicable || !f.options.length) continue;
+    if (!f || !f.applicable || !(f.options || []).length) continue;
     // An option with nothing behind it is not offered, and a group left with none goes with it.
     // A chosen option stays, even at 0, so it can be taken off.
     const shown = f.options.filter((op) => op.count > 0 || v2IsSelected(o, key, op.value));
     if (!shown.length) continue;
-    const row = el("div", { class: "chiprow" }, shown.map((op) => {
+    let g = host._g.get(key);
+    if (!g) {
+      g = el("div", { class: "grp" }, [el("div", { class: "lbl", text: tr(V2_GROUP_LABEL[key] || key) }), el("div", { class: "chiprow" })]);
+      g._c = new Map(); host._g.set(key, g);
+    }
+    const row = g.lastChild;
+    placeKids(row, shown.map((op) => {
+      const id = JSON.stringify(op.value);
+      let c = g._c.get(id);
+      if (!c) {
+        const value = op.value;
+        c = el("button", { class: "chip", type: "button", onclick: () => { if (!S.sheet) return; v2Toggle(S.sheet, key, value); sheetEdited(); } }, [v2FacetLabel(key, op.value, op.metadata), el("span", { class: "cnt" })]);
+        g._c.set(id, c);
+      }
       const on = v2IsSelected(o, key, op.value);
-      return chip(v2FacetLabel(key, op.value, op.metadata), on, () => { v2Toggle(o, key, op.value); queueFacets(); }, op.count, op.disabled && !on);
+      c.setAttribute("aria-pressed", on ? "true" : "false");
+      if (op.disabled && !on) c.setAttribute("aria-disabled", "true"); else c.removeAttribute("aria-disabled");
+      const label = v2FacetLabel(key, op.value, op.metadata);
+      if (c.firstChild.textContent !== label) c.firstChild.textContent = label;
+      if (c.lastChild.textContent !== String(op.count)) c.lastChild.textContent = String(op.count);
+      return c;
     }));
-    groups.push(grp(tr(V2_GROUP_LABEL[key] || key), row));
+    want.push(g);
   }
-  const parseAmt = (v) => { const n = Number(String(v).replace(/[^\d]/g, "")); return Number.isFinite(n) && n > 0 ? n : null; };
-  const pmin = el("input", { type: "text", inputmode: "numeric", placeholder: tr("from"), value: o.price_min_uzs || "", "aria-label": tr("Price, UZS") + " " + tr("from"), oninput: (e) => { o.price_min_uzs = parseAmt(e.target.value); clearTimeout(S.sheetT); S.sheetT = setTimeout(fetchFacets, 350); } });
-  const pmax = el("input", { type: "text", inputmode: "numeric", placeholder: tr("to"), value: o.price_max_uzs || "", "aria-label": tr("Price, UZS") + " " + tr("to"), oninput: (e) => { o.price_max_uzs = parseAmt(e.target.value); clearTimeout(S.sheetT); S.sheetT = setTimeout(fetchFacets, 350); } });
-  groups.push(grp(tr("Price, UZS"), el("div", { class: "range" }, [pmin, el("span", { text: "–" }), pmax])));
-  if (canManage()) groups.push(el("div", { class: "grp" }, [el("label", { class: "check" }, [el("input", { type: "checkbox", checked: o.incomplete ? "checked" : null, onchange: (e) => { o.incomplete = e.target.checked; queueFacets(); } }), tr("Only models with key details still TBC")])]));
-  const doneLabel = S.sheetTotal == null ? tr("Done") : tr("Show {n}", { n: S.sheetTotal });
-  const sheet = el("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": tr("Filters") }, [
-    el("header", {}, [el("h2", { text: tr("Filters") }), el("button", { class: "btn", type: "button", onclick: () => closeSheet(), text: tr("Close") })]),
-    el("div", { class: "scroll" }, groups),
-    el("footer", {}, [
-      el("button", { class: "btn", type: "button", onclick: () => { S.sheet = { ...emptyV2(), availability: defaultAvail(o.q), q: o.q, sort: o.sort }; queueFacets(); }, text: tr("Clear all") }),
-      el("button", { class: "btn primary", type: "button", onclick: () => { if (S.sheet.availChosen) chooseAvail(S.sheet.availability); const h = listHashV2(S.sheet); closeSheet(true, h); }, text: doneLabel }),
-    ]),
-  ]);
-  layer.append(el("div", { class: "sheet-scrim", onclick: () => closeSheet() }), sheet);
+  placeKids(host, want);
+  const b = els.goBtn, st = S.sheetState || "busy";
+  b.dataset.state = st;
+  const text = st === "busy" ? tr("Updating…") : st === "error" ? tr("Could not count. Retry") : tr("Show {n}", { n: S.sheetTotal });
+  if (b.textContent !== text) b.textContent = text;
+  if (st === "busy") b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled");
 }
 
 /* -------------------------------------------------------------------- init */

@@ -3,7 +3,7 @@
 //   cd catalogue/src && python3 build.py && node qa/test.js
 const path = require("path");
 const { chromium } = require("playwright");
-const { handle, signIn, MODELS, setV2, setGone } = require("./mock");
+const { handle, signIn, MODELS, setV2, setGone, holdFacets, facetsWaiting, releaseFacets, failFacets, facetsGate } = require("./mock");
 
 const BUILT = require("fs").readFileSync(path.resolve(__dirname, "..", "..", "index.html"), "utf8");
 const PAGE = "https://alexdelardi.github.io/delardi-board/catalogue/";   // the built page is served under this made-up address
@@ -38,7 +38,13 @@ async function open(browser, opts = {}) {
   await page.route(API, async (route) => {
     const body = JSON.parse(route.request().postData() || "{}");
     const [status, json] = opts.expire && body.action === "list" ? [401, { error: "Your session has expired. Enter your passcode again." }] : handle(body, log);
-    await route.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(json) });
+    const gate = await facetsGate(body);   // the sheet's count answers, held or spoiled by a check (U1-3)
+    const headers = { "Access-Control-Allow-Origin": "*" };
+    if (gate.how === "offline") return route.abort("internetdisconnected").catch(() => {});
+    if (gate.how === "fail") return route.fulfill({ status: 500, contentType: "application/json", headers, body: JSON.stringify({ error: "Something went wrong on the server." }) }).catch(() => {});
+    if (gate.how === "unreadable") return route.fulfill({ status: 200, contentType: "application/json", headers, body: "<html>gateway</html>" }).catch(() => {});
+    if (gate.edit) gate.edit(json);
+    await route.fulfill({ status, contentType: "application/json", headers, body: JSON.stringify(json) }).catch(() => {});
   });
   await page.goto(PAGE + (opts.hash || ""));
   return { ctx, page, log, errors };
@@ -57,7 +63,8 @@ const count = (page, sel) => page.locator(sel).count();
 const settle = (page) => page.waitForTimeout(150);
 // The filters the page last asked the list for: the filtered call (the calls by ids that follow only fetch its cards).
 // The filter sheet takes its groups from the server: it is ready when the first of them is drawn. A chip pressed in it
-// asks for the counts again (200 ms later), so a check waits a moment before it reads the sheet or presses Done.
+// asks for the counts again (300 ms later, one pause for every edit), so a check waits a moment before it reads the sheet.
+// The button is off until the count for the last edit is in, and Playwright waits for it before it clicks.
 async function openFilters(page) { await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet .grp:has-text('Brands') .chip"); }
 async function pickChip(page, group, text) { await page.click(".sheet .grp:has-text('" + group + "') .chip:has-text('" + text + "')"); await page.waitForTimeout(450); }
 const lastF = (log) => { const b = log.filter((x) => x.action === "list" && x.filter_version === 2).at(-1); return b ? { ...b.filters, sort: b.sort, limit: b.limit, offset: b.offset } : {}; };
@@ -799,6 +806,204 @@ async function openMenu(page) {
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     ok(bg === "rgb(243, 241, 236)", "light page background", bg);
     ok(await count(page, "header.kit-head [aria-label='Switch between light and dark']") === 0, "no theme switch in the header");
+    await ctx.close();
+  }
+
+  // ============================================ the filter sheet (U1-3, slice 6.0)
+  // Every edit raises the request token at once; one pause for every edit; an answer updates the counts, the chips and
+  // the button in place; the button is off from the first keystroke, reads "Updating…", applies only the count of the
+  // last edit, says "Could not count. Retry" after a failure and "Show 0" for a true zero. iPad and phone widths.
+  for (const [vw, dev] of [["iPad", { viewport: { width: 1024, height: 768 }, touch: true }], ["phone", { viewport: { width: 390, height: 844 }, touch: true, mobile: true }]]) {
+    const T = (s) => "sheet " + vw + ": " + s;
+    const { ctx, page, log, errors } = await open(browser, dev);
+    await unlock(page);
+    const until = async (f, what, ms = 4000) => { const t0 = Date.now(); while (!(await f())) { if (Date.now() - t0 > ms) throw new Error("timed out: " + what); await page.waitForTimeout(15); } };
+    const waitHeld = (n) => until(async () => facetsWaiting().length >= n, n + " facets call(s) held");
+    const go = () => page.$eval(".sheet footer .btn.primary", (b) => ({ text: b.textContent.trim(), off: b.getAttribute("aria-disabled") === "true", state: b.dataset.state }));
+    const goState = (st) => page.waitForFunction((x) => { const b = document.querySelector(".sheet footer .btn.primary"); return b && b.dataset.state === x; }, st);
+    const tapGo = () => page.$eval(".sheet footer .btn.primary", (b) => b.click());   // a tap that does not wait for the button to be on
+    const pmin = ".sheet .grp:has-text('Price') .range input >> nth=0", pmax = ".sheet .grp:has-text('Price') .range input >> nth=1";
+    const setTotal = (n) => (j) => { j.total = n; };
+    const listN = () => log.filter((r) => r.action === "list" && r.filter_version === 2).length;
+    const fresh = async () => {
+      holdFacets(false);
+      if (await page.$(".sheet")) { await page.keyboard.press("Escape"); await page.waitForSelector(".sheet", { state: "detached" }); }
+      await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
+    };
+    const openHeld = async () => { holdFacets(true); await page.click(".listbar .btn:has-text('Filters')"); await waitHeld(1); };
+    const openReady = async () => { await page.click(".listbar .btn:has-text('Filters')"); await goState("ready"); };
+
+    // opening: off and "Updating…" until the first count is in
+    await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
+    await openHeld();
+    let g = await go();
+    ok(g.off && g.text === "Updating…", T("opening: the button is off and reads Updating… until the count is in"), g);
+    releaseFacets(0); await goState("ready");
+    g = await go();
+    ok(!g.off && g.text === "Show " + MODELS.length, T("the count in: Show N, on"), g);
+
+    // Apply pressed straight after typing: the first keystroke turns the button off; a press then applies nothing
+    await page.click(pmin); await page.keyboard.type("5");
+    g = await go();
+    ok(g.off && g.text === "Updating…" && facetsWaiting().length === 0, T("the first keystroke turns the button off before any request starts"), [g, facetsWaiting().length]);
+    await page.keyboard.type("0000000");
+    const hashBefore = page.url(); const listsBefore = listN();
+    await tapGo();
+    ok(await page.isVisible(".sheet") && page.url() === hashBefore && listN() === listsBefore, T("Apply pressed straight after typing applies nothing while the count runs"));
+    await waitHeld(1);
+    ok(facetsWaiting()[0].filters.price_min_uzs === 50_000_000, T("one request, after the pause, for the whole amount"), facetsWaiting().map((b) => b.filters.price_min_uzs));
+    releaseFacets(0); await goState("ready");
+    await page.click(".sheet footer .btn.primary");
+    await page.waitForFunction(() => location.hash.includes("pmin=50000000"));
+    ok(lastF(log).price_min_uzs === 50_000_000, T("once the count is in, Apply applies the typed amount"), lastF(log));
+
+    // focus, caret, keyboard and scroll unchanged after an answer; the price fields and chips are not rebuilt
+    await fresh(); await openHeld(); releaseFacets(0); await goState("ready");
+    await page.click(pmax); await page.keyboard.type("90000000");
+    await page.evaluate(() => { const i = document.activeElement; i.setSelectionRange(2, 2); window.__f = i; window.__chip = document.querySelector(".sheet .grp .chip"); const s = document.querySelector(".sheet .scroll"); s.scrollTop = 40; window.__st = s.scrollTop; });
+    await waitHeld(1); releaseFacets(0, "ok", setTotal(17)); await goState("ready");
+    const kept = await page.evaluate(() => ({ same: document.activeElement === window.__f, caret: document.activeElement.selectionStart, chip: document.querySelector(".sheet .grp .chip") === window.__chip && window.__chip.isConnected, scroll: document.querySelector(".sheet .scroll").scrollTop === window.__st, value: window.__f.value }));
+    ok(kept.same && kept.caret === 2 && kept.value === "90000000", T("after an answer the price field keeps focus, caret and its typed value"), kept);
+    ok(kept.chip && kept.scroll, T("after an answer the chips are updated in place and the sheet keeps its scroll"), kept);
+    ok((await go()).text === "Show 17", T("the answer updates the button in place"), await go());
+
+    // blur from the price to a chip: the typed amount stays the source after the field loses focus
+    await page.click(".sheet .grp:has-text('Brands') .chip:has-text('Aurelle')");
+    await waitHeld(1);
+    ok(facetsWaiting().length === 1 && facetsWaiting()[0].filters.price_max_uzs === 90_000_000 && (facetsWaiting()[0].filters.brands || []).includes("Aurelle"), T("blur from the price to a chip: one request with both"), facetsWaiting().map((b) => b.filters));
+    releaseFacets(0, "ok", (j) => { j.normalised_filters = { ...j.normalised_filters, price_max_uzs: 91_000_000 }; }); await goState("ready");
+    ok(await page.inputValue(pmax) === "90000000" && await page.evaluate(() => S.sheet.price_max_uzs) === 90_000_000, T("the server's tidied price changes neither the field nor the filter: the typed amount stays"), [await page.inputValue(pmax), await page.evaluate(() => S.sheet.price_max_uzs)]);
+    ok(await page.getAttribute(".sheet .grp:has-text('Brands') .chip:has-text('Aurelle')", "aria-pressed") === "true", T("the chip chosen stays on"));
+
+    // a second edit after the server tidied the filters: the handlers write to the current filters
+    await page.click(".sheet .grp:has-text('Gender') .chip:has-text('Men'):not(:has-text('Women'))");
+    await waitHeld(1);
+    releaseFacets(0, "ok", (j) => { j.normalised_filters = { ...j.normalised_filters, category: "jewellery" }; }); await goState("ready");
+    await page.fill(pmin, "1000000");
+    await waitHeld(1); releaseFacets(0); await goState("ready");
+    const tidy = await page.evaluate(() => ({ ...S.sheet }));
+    ok(tidy.category === "jewellery" && tidy.genders.includes("men") && tidy.brands.includes("Aurelle") && tidy.price_min_uzs === 1_000_000 && tidy.price_max_uzs === 90_000_000, T("a second edit after the server tidied the filters keeps the tidy and the edit"), tidy);
+    await page.click(".sheet footer .btn.primary");
+    await page.waitForFunction(() => !document.querySelector(".sheet"));
+    const tf = lastF(log);
+    ok(tf.category === "jewellery" && (tf.genders || []).includes("men") && tf.price_min_uzs === 1_000_000 && tf.price_max_uzs === 90_000_000, T("and Apply applies all of it"), tf);
+
+    // answers in reverse order: only the answer to the last edit counts
+    await fresh(); await openHeld(); releaseFacets(0); await goState("ready");
+    await page.click(".sheet .grp:has-text('Brands') .chip:has-text('Aurelle')"); await waitHeld(1);
+    await page.click(".sheet .grp:has-text('Brands') .chip:has-text('Orsino')"); await waitHeld(2);
+    releaseFacets(1, "ok", setTotal(222)); await goState("ready");
+    releaseFacets(0, "ok", setTotal(111)); await page.waitForTimeout(150);
+    ok((await go()).text === "Show 222", T("answers in reverse order: the older answer is ignored"), await go());
+    // a stale failure after a newer success
+    await page.click(".sheet .grp:has-text('Brands') .chip:has-text('Montvert')"); await waitHeld(1);
+    await page.click(".sheet .grp:has-text('Brands') .chip:has-text('Montvert')"); await waitHeld(2);
+    releaseFacets(1, "ok", setTotal(33)); await goState("ready");
+    releaseFacets(0, "fail"); await page.waitForTimeout(150);
+    g = await go();
+    ok(g.text === "Show 33" && g.state === "ready", T("a stale failure after a newer success is ignored"), g);
+
+    // an unreadable count against a true zero
+    await page.click(".sheet .grp:has-text('Brands') .chip:has-text('Orsino')"); await waitHeld(1);
+    releaseFacets(0, "unreadable"); await goState("error");
+    g = await go();
+    ok(g.text === "Could not count. Retry" && g.text !== "Show 0", T("an unreadable count is a failed count, not a zero"), g);
+    await page.fill(pmin, "999000000000"); await waitHeld(1);
+    releaseFacets(0); await goState("ready");
+    g = await go();
+    ok(g.text === "Show 0" && !g.off, T("a true zero reads Show 0, and it is on"), g);
+    await page.click(".sheet footer .btn.primary");
+    await page.waitForSelector(".empty");
+    ok(await count(page, ".cards .card") === 0, T("zero matches: Show 0 opens the empty list"));
+
+    // a failed count, then Retry by keyboard and by touch, without applying
+    await fresh(); await openHeld(); releaseFacets(0); await goState("ready");
+    await page.click(".sheet .grp:has-text('Brands') .chip:has-text('Aurelle')"); await waitHeld(1);
+    releaseFacets(0, "fail"); await goState("error");
+    g = await go();
+    ok(g.text === "Could not count. Retry" && !g.off, T("a failed count reads Could not count. Retry"), g);
+    const before = page.url(); const lb = listN();
+    await page.focus(".sheet footer .btn.primary"); await page.keyboard.press("Enter");
+    await waitHeld(1);
+    g = await go();
+    ok(await page.isVisible(".sheet") && page.url() === before && listN() === lb && g.state === "busy", T("Retry by keyboard asks again and applies nothing"), g);
+    ok(await page.evaluate(() => document.activeElement && document.activeElement.matches(".sheet footer .btn.primary")), T("the focus stays on the button while it counts"));
+    await page.keyboard.press("Enter");   // a second press while it counts does nothing
+    ok(await page.isVisible(".sheet") && facetsWaiting().length === 1, T("a press while it counts does nothing"));
+    releaseFacets(0, "offline"); await goState("error");
+    await page.tap(".sheet footer .btn.primary");
+    await waitHeld(1);
+    ok(await page.isVisible(".sheet") && page.url() === before && listN() === lb, T("Retry by touch asks again and applies nothing"));
+    releaseFacets(0); await goState("ready");
+    g = await go();
+    ok(/^Show \d+$/.test(g.text) && !g.off, T("a failed count then a retry: the count is back"), g);
+    ok(await count(page, "#net .netbar") === 0, T("and the no-connection bar is gone again"));
+
+    // a long amount typed with a pause: the count for the first part is not applied
+    await page.click(pmin); await page.keyboard.type("12"); await waitHeld(1);
+    await page.keyboard.type("000000"); await waitHeld(2);
+    ok(facetsWaiting()[1].filters.price_min_uzs === 12_000_000, T("a long amount typed with a pause: the last request carries the whole amount"), facetsWaiting().map((b) => b.filters.price_min_uzs));
+    releaseFacets(1, "ok", setTotal(44)); await goState("ready");
+    releaseFacets(0, "ok", setTotal(55)); await page.waitForTimeout(150);
+    ok((await go()).text === "Show 44" && await page.inputValue(pmin) === "12000000", T("and the count of the first part is ignored"), [await go(), await page.inputValue(pmin)]);
+
+    // a colour changed during typing
+    await page.fill(pmin, ""); await page.click(pmin); await page.keyboard.type("30");
+    await page.click(".sheet .grp:has-text('Metal') .chip:has-text('White gold')");
+    await page.click(pmin); await page.keyboard.press("End"); await page.keyboard.type("000000");
+    await page.waitForTimeout(500);
+    const held = facetsWaiting();
+    const lastReq = held.at(-1).filters;
+    ok(lastReq.price_min_uzs === 30_000_000 && (lastReq.materials || []).includes("white_gold"), T("a colour changed during typing: the last request has both"), lastReq);
+    releaseFacets(held.length - 1); await goState("ready");
+    holdFacets(false);
+    await page.click(".sheet footer .btn.primary");
+    await page.waitForFunction(() => location.hash.includes("pmin=30000000"));
+    ok((lastF(log).materials || []).includes("white_gold") && lastF(log).price_min_uzs === 30_000_000, T("and Apply applies both"), lastF(log));
+
+    // Clear all during a request
+    await fresh(); await openHeld(); releaseFacets(0); await goState("ready");
+    await page.fill(pmax, "70000000");
+    await page.click(".sheet .grp:has-text('Brands') .chip:has-text('Aurelle')"); await waitHeld(1);
+    await page.click(".sheet footer .btn:has-text('Clear all')");
+    g = await go();
+    ok(g.off && g.text === "Updating…" && await page.inputValue(pmax) === "", T("Clear all during a request: off at once, the price fields empty"), g);
+    releaseFacets(0, "ok", setTotal(7)); await page.waitForTimeout(150);
+    ok((await go()).state === "busy", T("the answer from before Clear all is ignored"), await go());
+    await waitHeld(1); releaseFacets(0); await goState("ready");
+    ok((await go()).text === "Show " + inStock && await page.getAttribute(".sheet .grp:has-text('Brands') .chip:has-text('Aurelle')", "aria-pressed") === "false", T("then the count of the cleared filters (In stock, the default)"), await go());
+
+    // close and reopen during a request
+    await page.click(".sheet .grp:has-text('Brands') .chip:has-text('Orsino')"); await waitHeld(1);
+    await page.click(".sheet header .btn:has-text('Close')");
+    await page.click(".listbar .btn:has-text('Filters')"); await waitHeld(2);
+    releaseFacets(0, "ok", setTotal(9)); await page.waitForTimeout(150);
+    g = await go();
+    ok(g.state === "busy" && g.text === "Updating…", T("close and reopen during a request: the earlier answer is ignored"), g);
+    releaseFacets(0); await goState("ready");
+    ok((await go()).text === "Show " + MODELS.length, T("and the reopened sheet counts its own filters"), await go());
+    // a failure that arrives after the sheet closed changes nothing
+    await page.click(".sheet .grp:has-text('Brands') .chip:has-text('Orsino')"); await waitHeld(1);
+    await page.keyboard.press("Escape"); releaseFacets(0, "fail"); await page.waitForTimeout(150);
+    ok(!(await page.$(".sheet")) && errors.length === 0, T("an answer after the sheet closed is ignored"), errors);
+
+    // nothing sideways, and the button fits
+    holdFacets(false); await openReady();
+    const fit = await page.evaluate(() => { const b = document.querySelector(".sheet footer .btn.primary").getBoundingClientRect(); return { sw: document.documentElement.scrollWidth <= innerWidth, h: b.height, r: b.right <= innerWidth + 0.5 }; });
+    ok(fit.sw && fit.r && fit.h >= 44, T("the sheet and its button fit the width"), fit);
+
+    // Russian
+    await page.keyboard.press("Escape"); await page.waitForSelector(".sheet", { state: "detached" });
+    await setLangUI(page, "ru"); await page.waitForSelector(".cards .card");
+    holdFacets(true); await page.click(".listbar .btn:has-text('Фильтры')"); await waitHeld(1);
+    ok((await go()).text === "Обновление…", T("Russian: Обновление…"), await go());
+    releaseFacets(0, "fail"); await goState("error");
+    ok((await go()).text === "Не удалось посчитать. Повторить", T("Russian: Не удалось посчитать. Повторить"), await go());
+    await page.fill(".sheet .range input >> nth=0", "999000000000"); await waitHeld(1); releaseFacets(0); await goState("ready");
+    ok((await go()).text === "Показать: 0", T("Russian: Показать: 0"), await go());
+    holdFacets(false);
+    await page.keyboard.press("Escape"); await setLangUI(page, "en");
+    ok(errors.length === 0, T("no script errors"), errors);
     await ctx.close();
   }
 

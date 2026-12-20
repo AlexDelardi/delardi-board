@@ -5,6 +5,25 @@ let V2 = true;                  // the server's filter engine is on; setV2(false
 function setV2(v) { V2 = !!v; }
 let GONE = [];                 // designs the list by ids no longer returns (hidden after the filter was built)
 function setGone(ids) { GONE = ids || []; }
+// The filter sheet's count answers as the checks direct them (U1-3). Held, each facets call waits until a check lets it
+// go, in any order; it then answers as the server would ("ok"), fails ("fail": a 500), comes back unreadable
+// ("unreadable": 200 with a body that is not JSON) or never comes ("offline"). `edit` changes the answer before it goes
+// (a total to tell answers apart, filters the server tidied). failFacets(n, how) spoils the next n calls without holding.
+const HOLD = { on: false, waiting: [], spoil: [] };
+function holdFacets(on) { HOLD.on = !!on; if (!on) for (const w of HOLD.waiting.splice(0)) w.go({ how: "ok" }); }
+function facetsWaiting() { return HOLD.waiting.map((w) => w.body); }
+function releaseFacets(i, how = "ok", edit) {
+  const w = HOLD.waiting.splice(i, 1)[0];
+  if (!w) throw new Error("releaseFacets: no facets call waiting at " + i);
+  w.go({ how, edit });
+}
+function failFacets(n, how = "fail") { HOLD.spoil = Array(n).fill(how); }
+function facetsGate(body) {
+  if (body.action !== "facets") return Promise.resolve({ how: "ok" });
+  if (HOLD.spoil.length) return Promise.resolve({ how: HOLD.spoil.shift() });
+  if (!HOLD.on) return Promise.resolve({ how: "ok" });
+  return new Promise((go) => HOLD.waiting.push({ body, go }));
+}
 const BRANDS = ["Aurelle", "Castellane", "Montvert", "Orsino", "Valmont & Fils"];
 const COLLS = { Aurelle: ["Étoile", "Rivière"], Castellane: ["Nuit", "Soleil"], Montvert: ["Alpine", "Glacier"], Orsino: ["Corsa"], "Valmont & Fils": ["Héritage", "Atelier"] };
 const TYPES = [["jewellery", "ring"], ["jewellery", "earrings"], ["jewellery", "necklace"], ["jewellery", "bracelet"], ["watch", "watch"], ["accessory", "strap"]];
@@ -355,4 +374,4 @@ function handle(b, log) {
   }
   return [400, { error: "Unknown action: " + b.action }];
 }
-module.exports = { handle, signIn, MODELS, setV2, setGone };
+module.exports = { handle, signIn, MODELS, setV2, setGone, holdFacets, facetsWaiting, releaseFacets, failFacets, facetsGate };
