@@ -7,7 +7,9 @@
 --     crm_purchase_history_frozen are dropped; service_role holds every right on it again; the link to the ticket
 --     line empties itself again when the ticket line is deleted (ON DELETE SET NULL). No row is touched.
 --   * The four refreshers of the copy are back, with their two triggers: cat_link_transactions, edt_photo_crm_refresh,
---     cat_photos_relink (trigger on cat_photos) and crm_transactions_cat_link (trigger on the copy).
+--     cat_photos_relink (trigger on cat_photos) and crm_transactions_cat_link (trigger on the copy). The step's own
+--     cat_link_purchase_history (the Catalogue load's match of the two link columns) is dropped: cat_load calls
+--     cat_link_transactions again, which does the same and refreshes the stored names and picture too.
 --   * pos_post_sale, pos_void_ticket, crm_merge, cat_load, cat_photo_add, cat_photo_remove, cat_photo_main,
 --     cat_photo_batch, crm_brand_canon, the six crm_import_ functions, ops_load_tickets, ops_link_crm_tickets,
 --     ops_sales_compare and ops_sales_compare_detail go back to their texts of before the step (copied below from
@@ -20,30 +22,45 @@
 --     until the copy holds the same lines);
 --   * a merge made while the step was live rewrote no line of the copy: the copy's lines of the merged record still
 --     name it, and read under its survivor (crm_client_now);
---   * the copy's Catalogue columns (cat_model_id, cat_variant_id, the names, the picture) were not refreshed while
---     the step was live: the next Catalogue load refreshes them (cat_link_transactions).
+--   * the copy's stored names and picture (cat_name_ru, cat_name_en, cat_thumb_url) were not refreshed while the
+--     step was live (its two Catalogue link columns, cat_model_id and cat_variant_id, were, by every Catalogue
+--     load): the next Catalogue load refreshes all five columns (cat_link_transactions).
 -- Safe to run twice.
 begin;
 set local lock_timeout = '5s';
 
--- the locks, in the order the step took them, and the old name
+-- The locks, all of them up front and each in the strongest mode this file needs, so that none is taken or raised
+-- later, in the order the step took them, which is the order the till takes them when it posts a sale (the ticket
+-- line, then the copy's line, whose insert trigger reads the Catalogue's photos), and the old name:
+--   ops_ticket_lines   ACCESS EXCLUSIVE: the link from the copy is dropped and made again (ON DELETE SET NULL), and
+--                      dropping it takes this lock on the table the link points at;
+--   the copy           ACCESS EXCLUSIVE: the rename, its triggers, its link;
+--   cat_photos         ACCESS EXCLUSIVE: its trigger cat_photos_relink is made again;
+--   crm_merge_log      SHARE UPDATE EXCLUSIVE: a column comment; it stops no reader and no writer.
+-- Nothing else is locked later in a way a reader or a writer waits for (replacing a function, a grant and a revoke
+-- lock no table; the comment on the view crm_lines_copy takes SHARE UPDATE EXCLUSIVE on that view alone). When the
+-- file gives up (lock timeout or deadlock) it has changed nothing, and is simply run again.
 do $$
 begin
   if to_regclass('public.crm_transactions') is not null and to_regclass('public.crm_purchase_history') is not null then
     raise exception 'both crm_transactions and crm_purchase_history exist: nothing was changed';
   end if;
-  lock table public.cat_photos in access exclusive mode;
-  lock table public.ops_ticket_lines in share row exclusive mode;
+  lock table public.ops_ticket_lines in access exclusive mode;
   if to_regclass('public.crm_purchase_history') is not null then
     lock table public.crm_purchase_history in access exclusive mode;
-    drop trigger if exists crm_purchase_history_frozen on public.crm_purchase_history;
-    drop trigger if exists crm_purchase_history_frozen_truncate on public.crm_purchase_history;
-    alter table public.crm_purchase_history rename to crm_transactions;
   else
     lock table public.crm_transactions in access exclusive mode;
   end if;
+  lock table public.cat_photos in access exclusive mode;
+  lock table public.crm_merge_log in share update exclusive mode;
+  if to_regclass('public.crm_purchase_history') is not null then
+    drop trigger if exists crm_purchase_history_frozen on public.crm_purchase_history;
+    drop trigger if exists crm_purchase_history_frozen_truncate on public.crm_purchase_history;
+    alter table public.crm_purchase_history rename to crm_transactions;
+  end if;
 end $$;
 drop function if exists public.crm_purchase_history_frozen();
+drop function if exists public.cat_link_purchase_history();
 comment on table public.crm_transactions is null;
 comment on column public.ops_ticket_lines.purchase_no is
   'The number the CRM knows this purchase by. From the sequence of the old copy (crm_transactions), so the numbers of old lines are kept.';
@@ -52,7 +69,7 @@ grant all on table public.crm_transactions to service_role;
 grant all on table public.crm_lines_copy to service_role;
 comment on view public.crm_lines_copy is null;
 
--- the link to the ticket line empties itself again
+-- the link to the ticket line empties itself again (both tables are already locked ACCESS EXCLUSIVE: see the top)
 do $$
 begin
   if (select c.confdeltype from pg_constraint c
@@ -140,7 +157,7 @@ create trigger crm_transactions_cat_link before insert or update of article, ite
   for each row execute function public.crm_transactions_cat_link();
 
 -- ---------------------------------------------------------------------------------------------------------------
--- The twenty functions the step changed, as they were (db/functions/ at commit b62b3c1), with their rights
+-- The nineteen functions the step changed, as they were (db/functions/ at commit b62b3c1), with their rights
 -- pos_post_sale: writes the line of the copy again
 CREATE OR REPLACE FUNCTION public.pos_post_sale(p jsonb, p_actor text)
  RETURNS jsonb
@@ -2070,7 +2087,9 @@ comment on function public.ops_sales_compare() is null;
 comment on function public.ops_sales_compare_detail() is null;
 
 -- ---------------------------------------------------------------------------------------------------------------
--- End check: the copy is writable again under its old name, and nothing names the new one
+-- End check: the copy is writable again under its old name, nothing names the new one, and the functions this file
+-- restores are open to service_role (only those: a function of an extension or of the platform in schema public is
+-- not this file's business)
 do $$
 declare v text;
 begin
@@ -2089,9 +2108,21 @@ begin
   select string_agg(p.proname::text, ', ' order by p.proname) into v from pg_proc p
    where p.pronamespace = 'public'::regnamespace and p.prosrc ~ '\mcrm_purchase_history\M';
   if v is not null then raise exception 'function texts still name crm_purchase_history: %', v; end if;
-  select string_agg(p.oid::regprocedure::text, ', ' order by p.proname) into v from pg_proc p
-   where p.pronamespace = 'public'::regnamespace and not has_function_privilege('service_role', p.oid, 'execute');
-  if v is not null then raise exception 'closed to service_role: %', v; end if;
+  if to_regprocedure('public.cat_link_purchase_history()') is not null or to_regprocedure('public.crm_purchase_history_frozen()') is not null then
+    raise exception 'a function of the step is still there';
+  end if;
+  select string_agg(f.sig, ', ' order by f.sig) into v
+    from unnest(array[
+      'public.cat_link_transactions()', 'public.edt_photo_crm_refresh(text)', 'public.cat_photos_relink()', 'public.crm_transactions_cat_link()',
+      'public.pos_post_sale(jsonb,text)', 'public.pos_void_ticket(uuid,text,text)', 'public.crm_merge(text,text,text,text)',
+      'public.cat_load(jsonb,text)', 'public.cat_photo_add(uuid,jsonb,text)', 'public.cat_photo_remove(uuid,bigint,text)',
+      'public.cat_photo_main(uuid,bigint,text)', 'public.cat_photo_batch(jsonb,boolean)', 'public.crm_brand_canon(text)',
+      'public.crm_import_prepare(bigint)', 'public.crm_import_apply(bigint,text)', 'public.crm_import_undo(bigint,text)',
+      'public.crm_import_summary(bigint)', 'public.crm_import_detail(bigint)', 'public.crm_import_decide(bigint,text,text,text)',
+      'public.ops_load_tickets(jsonb,text)', 'public.ops_link_crm_tickets(text)',
+      'public.ops_sales_compare()', 'public.ops_sales_compare_detail()']) f(sig)
+   where to_regprocedure(f.sig) is null or not has_function_privilege('service_role', to_regprocedure(f.sig), 'execute');
+  if v is not null then raise exception 'missing or closed to service_role: %', v; end if;
   if (select count(*) from public.lock_open_objects() o where o.kind <> 'default') > 0 then
     raise exception 'something is open to the outside roles';
   end if;

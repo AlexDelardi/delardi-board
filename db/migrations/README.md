@@ -317,19 +317,31 @@ by the till, and read only for the lines that have no ticket (the history). This
 - **`crm_merge`** no longer moves lines of the copy to the surviving record: `crm_client_now` already reads a merged
   record's purchases under the survivor. `crm_merge_log.moved_tx` (read by nothing) now stores the purchase numbers
   that read under the merged record at the merge, tickets and history alike.
-- **The refreshers are gone**: `cat_link_transactions`, `edt_photo_crm_refresh`, the triggers `cat_photos_relink`
-  (on `cat_photos`) and `crm_transactions_cat_link` (on the copy) with their functions. All four only wrote the
-  copy's stored design, colour, names and picture; the readers work those out from the Catalogue at read time.
-  `cat_load` and the four `cat_photo_*` functions lose their calls. The history's stored design and colour stay as
-  they are on the day of the go-live.
+- **The refreshers are gone, but for one thing**: `cat_link_transactions`, `edt_photo_crm_refresh`, the triggers
+  `cat_photos_relink` (on `cat_photos`) and `crm_transactions_cat_link` (on the copy) with their functions are
+  dropped, and the four `cat_photo_*` functions lose their calls. They wrote the copy's stored design, colour, names
+  and picture. The names and the picture are worked out from the Catalogue at read time (`crm_lines_next`): the
+  three stored columns `cat_name_ru`, `cat_name_en`, `cat_thumb_url` are read by nothing live (only by the
+  quarantined view `crm_lines_copy`) and stay as they are. The design and colour are different: `crm_sale_facts`
+  still reads `cat_model_id` and `cat_variant_id` from the table, for the lines with no ticket and for the older
+  ticket lines that name no design themselves. So the Catalogue load keeps matching them: the new function
+  **`cat_link_purchase_history()`** (definer, `service_role` only) matches every line again from its article, as the
+  old one did, and writes those two columns and nothing else, only where they differ; `cat_load` calls it where it
+  called `cat_link_transactions`. An old purchase therefore still follows a design that is loaded later or comes
+  under another reference. The migration itself does not run the match.
 - **The table is renamed** `crm_transactions` → `crm_purchase_history`: same rows, columns, sequence, indexes and
   constraint names. The views follow the rename by themselves; the function texts that named the table are changed.
-- **Frozen**: a row trigger (insert, update, delete) and a statement trigger (truncate) refuse every write with
-  "crm_purchase_history is frozen", for every role and with no switch; `service_role` keeps `select` only. The link
+- **Frozen**: every row, and in it every column except the two Catalogue link columns (`cat_model_id`,
+  `cat_variant_id`), which only the Catalogue load refreshes. A row trigger (insert, update, delete) and a statement
+  trigger (truncate) refuse every insert, delete and truncate, and every update in which any other column differs
+  (the whole row is compared, the two columns left out), with "crm_purchase_history is frozen", for every role and
+  with no switch. Both triggers are `ENABLE ALWAYS`: they also fire in a session with
+  `session_replication_role = replica`. `service_role` keeps `select` only; the match runs with its owner's rights. The link
   `ticket_line_id` → `ops_ticket_lines` changes from ON DELETE SET NULL to ON DELETE RESTRICT (same name): a ticket
   line that a line of history points at cannot be deleted, so nothing can turn a ticket's sale into "history" behind
   the freeze. Training tickets, the only tickets a live function deletes (`pos_clear_training`), never had a line
-  in the copy.
+  in the copy. The sequence `crm_transactions_id_seq` is still owned by the table's `id` column: the table must not
+  be dropped before the sequence is given another owner (the table's comment says so).
 - **Switched off, kept for review in slice 5.4** (closed to `service_role`, each with a comment that starts
   "QUARANTINED by follow-up 5.5"): the Colibri refresh `crm_import_prepare`, `_decide`, `_apply`, `_undo`, `_summary`,
   `_detail`; the Colibri ticket loader `ops_load_tickets`; the linker `ops_link_crm_tickets`; the comparison
@@ -342,21 +354,40 @@ carries `tickets` is refused with 410 "The ticket load is switched off: sales ar
 before its key is claimed; chats, missed requests and stock enrichment load as before.
 
 The migration stops, changing nothing, unless exactly one of the two table names exists, and at its end unless the
-table's rows are the ones it found (count and checksum), the triggers, rights and link are in place, no function text
-names the old table or a dropped function, and the switched-off functions are closed and marked.
+table's rows are the ones it found (the count and two fingerprints: the frozen columns, and the whole row, since the
+step does not run the match), the triggers (`ENABLE ALWAYS`), rights and link are in place, no function text names the
+old table or a dropped function, the match writes the two link columns only and `cat_load` runs it, and the
+switched-off functions are closed and marked.
 
-**Go-live**, on the owner's yes, after a sale has been posted since step 2: `db/checks/sales_compare.sql` first (no
-unexpected kind), then the paste made by `db/dev/make_paste.sh`, the drift check and its record, the merge, and the
-deploy of crm-import. The step locks `cat_photos`, `ops_ticket_lines` and the table for a moment: run it in a quiet
-minute; a lock-timeout aborts the whole step, run it again.
+**Go-live**, on the owner's yes, after a sale has been posted since step 2, in this order:
+
+1. `db/checks/sales_compare.sql` (no unexpected kind) and the verify query kept with the paste.
+2. **Deploy crm-import first.** Its 410 comes before the request's one-time key is claimed, so from then on a ticket
+   load is refused whole and its key stays unused. With the database step live under the older crm-import, a ticket
+   load would claim its key and only then meet the database's refusal (`ops_load_tickets` is closed to
+   `service_role`): the request fails with its key spent.
+3. The database step: the paste made by `db/dev/make_paste.sh`, the verify query again, the drift check and its record.
+4. The merge.
+
+The step takes all its locks up front, in the order the till takes them when it posts a sale: `ops_ticket_lines`,
+the table, `cat_photos` (all three ACCESS EXCLUSIVE, the strongest it needs, so that none is raised later: changing
+the link drops it, which locks `ops_ticket_lines` that way) and `crm_merge_log` (a comment; it stops nobody). A sale
+in flight is waited for and cannot deadlock with it. A photo being saved in the Catalogue at that very moment takes
+`cat_photos` and the table the other way round and could: run the step in a quiet minute. A lock-timeout or a
+deadlock aborts the whole step, changing nothing; run it again.
 
 **Undo**: `db/rollback/ops_w5_05_freeze_copy_rollback.sql` (the table's old name, the triggers, rights and link as
-before, the four refreshers and the nineteen function texts of before). It does not write the copy for sales posted,
+before, the four refreshers and the nineteen function texts of before; `cat_link_purchase_history` is dropped, the
+load calls `cat_link_transactions` again; the same locks in the same order; its end check looks only at the
+functions it restores). It does not write the copy for sales posted,
 voided or merged while the step was live: those sales read from their tickets and have no line in the copy, which the
 comparison then reports as `line.only_in_tickets`. To load Colibri tickets again also deploy the crm-import of before.
 
 Tests: `db/tests/ops_t5_freeze_copy.sql` (a sale, a void, a void of an older sale and a merge as `service_role` leave
-the table byte for byte as it was while the lists and figures are right; every kind of write is refused; the link
-refuses; the switched-off functions are closed; the migration twice, the rollback back to the previous drift line,
+the table byte for byte as it was while the lists and figures are right; a Catalogue load that adds a design, and one
+that moves a colour under another reference, give a line of history and an older ticket line their design and colour
+in `crm_lines_next` while every other column stays byte for byte; `service_role` cannot write the two link columns
+itself, and an update that changes any other column with them is refused for the owner too; every other kind of
+write is refused, in replica mode as well; the link refuses; the switched-off functions are closed; the migration twice, the rollback back to the previous drift line,
 twice, and the migration again). The older tests seed the history through `db/tests/fixtures/frozen_history.sql`
 (the triggers off only around the seeding); the tests that run older rollbacks run this one first.

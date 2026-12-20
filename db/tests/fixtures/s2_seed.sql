@@ -35,5 +35,5 @@ begin
   -- the purchase history is frozen (follow-up 5.5): its two triggers are off for this one invented row only
   alter table public.crm_purchase_history disable trigger crm_purchase_history_frozen;
   insert into crm_purchase_history(client_id, sold_at, qty, net_uzs, item) values ('ZS-C1','2026-01-03',1,1000,'Seed ring');
-  alter table public.crm_purchase_history enable trigger crm_purchase_history_frozen;
+  alter table public.crm_purchase_history enable always trigger crm_purchase_history_frozen;
 end $$;

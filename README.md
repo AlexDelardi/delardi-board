@@ -203,7 +203,7 @@ It follows the same model as the other tools, with its own API and its own right
   that opens that model, in the colour sold, in a new tab. The match is made in
   the database (then stored in `crm_transactions.cat_model_id` / `cat_variant_id`, kept by a
   trigger for new lines and refreshed after every catalogue load; since wave 5 a sale's design is read
-  from its ticket and the table is the frozen `crm_purchase_history`); 852 of 853
+  from its ticket and the table is the frozen `crm_purchase_history`, whose two link columns the catalogue load still refreshes); 852 of 853
   lines matched on the first run. The catalogue checks the right after the home page's sign-in.
 
 - **Purchase lines read like the catalogue** (25 Oct 2026): a line in the catalogue shows

@@ -1,12 +1,16 @@
 -- Sales, follow-up 5.5 (20270101_ops_w5_05_freeze_copy.sql): the CRM's copy of the sales is no longer written. It is
--- the purchase history now (crm_purchase_history), frozen: a sale, a void, a client merge, a Catalogue load and a
--- photo change leave it as it is, byte for byte, while the purchase lists and the clients' figures stay right; every
--- write to it is refused, for the owner and for service_role; a ticket line that a line of history is linked to
--- cannot be deleted; the Colibri-era loaders and the comparison are closed to service_role.
+-- the purchase history now (crm_purchase_history), frozen: a sale, a void, a client merge and a photo change leave it
+-- as it is, byte for byte, while the purchase lists and the clients' figures stay right; a Catalogue load matches its
+-- two Catalogue link columns again (cat_model_id, cat_variant_id: cat_link_purchase_history) and leaves every other
+-- column byte for byte, so an old purchase follows a design loaded later or moved under another reference; every
+-- other write to it is refused, for the owner and for service_role, under session_replication_role = replica too; a
+-- ticket line that a line of history is linked to cannot be deleted; the Colibri-era loaders and the comparison are
+-- closed to service_role.
 -- Part 1 tests the database as it is. Part 2 runs the migration twice, the rollback file (twice), and the migration
 -- again, and compares the structure each time with db/checks/drift.sql: after the rollback it is the line the
 -- repository gave before this step (db/checks/drift.expected at commit e705505).
--- Invented fixtures (clients ZZH-*; tickets ZZH-*; design ZZH-M; people "ZZP H ..."; days in 2022 and July 2034).
+-- Invented fixtures (clients ZZH-*; tickets ZZH-*; designs ZZH-M, ZZH-N, ZZH-N2; people "ZZP H ..."; days in 2022 and
+-- July 2034).
 -- Everything is rolled back: nothing here commits. (A sequence does not go back with a rollback: the numbers this
 -- test takes are gone, as with every test that sells.)
 \set QUIET on
@@ -81,6 +85,7 @@ declare
   pl jsonb; r jsonb; res jsonb; p1 uuid; p2 uuid; p3 uuid; v text; f regprocedure;
   v_old uuid; v_old_line uuid; v_old_no bigint; v_h_a bigint; v_h_b bigint; v_col uuid; v_col_line uuid;
   v_tid uuid; v_line uuid; v_tid_b uuid; v_no_b bigint; v_sum text; v_tr uuid; n bigint;
+  pl2 jsonb; pl3 jsonb; v_fsum text;
 begin
   -- ---- the structure
   assert to_regclass('public.crm_transactions') is null and to_regclass('public.crm_purchase_history') is not null, 'the table has its new name';
@@ -91,15 +96,21 @@ begin
          'every column stays';
   assert (select string_agg(t.tgname::text || ':' || t.tgenabled::text || ':' || t.tgfoid::regproc::text, ', ' order by t.tgname) from pg_trigger t
            where t.tgrelid = 'public.crm_purchase_history'::regclass and not t.tgisinternal)
-       = 'crm_purchase_history_frozen:O:crm_purchase_history_frozen, crm_purchase_history_frozen_truncate:O:crm_purchase_history_frozen',
-         'the two freeze triggers, on, and no other trigger';
+       = 'crm_purchase_history_frozen:A:crm_purchase_history_frozen, crm_purchase_history_frozen_truncate:A:crm_purchase_history_frozen',
+         'the two freeze triggers, on for every session (ENABLE ALWAYS), and no other trigger';
   assert (select pg_get_triggerdef(t.oid) like '%BEFORE INSERT OR DELETE OR UPDATE ON public.crm_purchase_history FOR EACH ROW%' from pg_trigger t
            where t.tgrelid = 'public.crm_purchase_history'::regclass and t.tgname = 'crm_purchase_history_frozen'), 'before every row written or deleted';
   assert (select pg_get_triggerdef(t.oid) like '%BEFORE TRUNCATE ON public.crm_purchase_history FOR EACH STATEMENT%' from pg_trigger t
            where t.tgrelid = 'public.crm_purchase_history'::regclass and t.tgname = 'crm_purchase_history_frozen_truncate'), 'and before a truncate';
-  -- the freeze has no switch: its function reads no setting and has one statement that matters
-  assert (select p.prosrc !~* 'current_setting|session_user|current_user|\mif\M' from pg_proc p where p.oid = 'public.crm_purchase_history_frozen()'::regprocedure),
-         'the freeze function has no condition and reads no setting';
+  -- the freeze has no switch: its function reads no setting, no role and no argument. Its one condition lets through
+  -- an update in which nothing differs but the two Catalogue link columns.
+  assert (select p.prosrc !~* 'current_setting|session_user|current_user|current_role|tg_argv|pg_has_role'
+            from pg_proc p where p.oid = 'public.crm_purchase_history_frozen()'::regprocedure),
+         'the freeze function reads no setting and no role';
+  assert (select (select count(*) from regexp_matches(p.prosrc, '\mif\M', 'gi')) = 4   -- "if tg_op ... if (...) ... end if; end if;"
+             and p.prosrc ~ $re$if tg_op = 'UPDATE' then\s+if \(to_jsonb\(new\) - 'cat_model_id' - 'cat_variant_id'\) = \(to_jsonb\(old\) - 'cat_model_id' - 'cat_variant_id'\) then\s+return new;$re$
+            from pg_proc p where p.oid = 'public.crm_purchase_history_frozen()'::regprocedure),
+         'the freeze function has one condition: an update of the two Catalogue link columns alone';
   assert (select pg_get_constraintdef(c.oid) from pg_constraint c where c.conrelid = 'public.crm_purchase_history'::regclass and c.conname = 'crm_transactions_ticket_line_id_fkey')
        = 'FOREIGN KEY (ticket_line_id) REFERENCES ops_ticket_lines(line_id) ON DELETE RESTRICT', 'the link to the ticket line no longer empties itself';
   assert (select pg_get_constraintdef(c.oid) from pg_constraint c where c.conrelid = 'public.crm_purchase_history'::regclass and c.conname = 'crm_transactions_client_id_fkey')
@@ -110,6 +121,16 @@ begin
   assert (select pg_get_expr(d.adbin, d.adrelid) from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
            where d.adrelid = 'public.ops_ticket_lines'::regclass and a.attname = 'purchase_no') = 'nextval(''crm_transactions_id_seq''::regclass)',
          'a ticket line still draws its purchase number from the copy''s sequence';
+  -- the Catalogue load's match of the two link columns: a definer function, open to service_role alone
+  assert (select p.prosecdef and p.prorettype = 'integer'::regtype and p.proconfig = array['search_path=public']
+            from pg_proc p where p.oid = 'public.cat_link_purchase_history()'::regprocedure), 'cat_link_purchase_history: definer, integer, search_path public';
+  assert has_function_privilege('service_role', 'public.cat_link_purchase_history()', 'execute')
+     and not has_function_privilege('anon', 'public.cat_link_purchase_history()', 'execute')
+     and not has_function_privilege('authenticated', 'public.cat_link_purchase_history()', 'execute')
+     and not has_function_privilege('public', 'public.cat_link_purchase_history()', 'execute'), 'cat_link_purchase_history: service_role only';
+  assert (select string_agg(p.proname::text, ', ') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc ~ '\mcat_link_purchase_history\s*\(\)') = 'cat_load'
+     and (select p.prosrc ~ '\mperform cat_link_purchase_history\(\)' from pg_proc p where p.oid = 'public.cat_load(jsonb,text)'::regprocedure),
+         'the Catalogue load runs it, and nothing else does';
   -- the refreshers of the copy are gone, with their triggers; no function text names the old table or one of them
   assert to_regprocedure('public.cat_link_transactions()') is null and to_regprocedure('public.cat_photos_relink()') is null
      and to_regprocedure('public.edt_photo_crm_refresh(text)') is null and to_regprocedure('public.crm_transactions_cat_link()') is null,
@@ -120,11 +141,11 @@ begin
    where p.pronamespace = 'public'::regnamespace
      and p.prosrc ~ '\m(crm_transactions|cat_link_transactions|cat_photos_relink|edt_photo_crm_refresh|crm_transactions_cat_link)\M';
   assert v is null, format('function texts still name the old table or a dropped refresher: %s', v);
-  -- the only texts that write the table are the quarantined loaders'
+  -- the only texts that write the table are the quarantined loaders' and the Catalogue load's match
   select string_agg(p.proname::text, ', ' order by p.proname) into v from pg_proc p
    where p.pronamespace = 'public'::regnamespace
      and p.prosrc ~* '(insert\s+into|update|delete\s+from|truncate)\s+(only\s+)?(public\.)?crm_purchase_history\M';
-  assert v = 'crm_import_apply, crm_import_undo, ops_link_crm_tickets', format('the functions whose text writes the table: %s', v);
+  assert v = 'cat_link_purchase_history, crm_import_apply, crm_import_undo, ops_link_crm_tickets', format('the functions whose text writes the table: %s', v);
   -- every view that reads the table followed the rename
   assert (select string_agg(distinct c.relname::text, ', ' order by c.relname::text) from pg_depend d join pg_rewrite w on w.oid = d.objid
             join pg_class c on c.oid = w.ev_class
@@ -165,22 +186,24 @@ begin
   perform pg_temp.zz_history_open();
   insert into crm_purchase_history(id, client_id, sold_at, brand, category, item, qty, gross_uzs, discount_pct, net_uzs, advisor, article, ticket_line_id)
     values (v_old_no, 'ZZH-A', date '2034-07-01', 'Zz H Brand', 'jewellery', 'Zz H old wording', 1, 700000, 0, 700000, 'ZZP H Source', 'ZZH-ART-OLD', v_old_line);
-  insert into crm_purchase_history(client_id, sold_at, brand, category, item, qty, gross_uzs, net_uzs, advisor)
-    values ('ZZH-A', date '2022-03-01', 'Zz H Old', 'Ring', 'Zz H history A', 1, 500000, 500000, 'Zz H Oldseller') returning id into v_h_a;
+  insert into crm_purchase_history(client_id, sold_at, brand, category, item, qty, gross_uzs, net_uzs, advisor, article)
+    values ('ZZH-A', date '2022-03-01', 'Zz H Old', 'Ring', 'Zz H history A', 1, 500000, 500000, 'Zz H Oldseller', 'ZZH-HIST-1') returning id into v_h_a;
   insert into crm_purchase_history(client_id, sold_at, brand, category, item, qty, gross_uzs, net_uzs, advisor)
     values ('ZZH-B', date '2022-04-01', 'Zz H Old', 'Ring', 'Zz H history B', 1, 300000, 300000, 'Zz H Oldseller') returning id into v_h_b;
   perform pg_temp.zz_history_close();
-  assert (select count(*) from pg_trigger t where t.tgrelid = 'public.crm_purchase_history'::regclass and not t.tgisinternal and t.tgenabled = 'O') = 2,
+  assert (select count(*) from pg_trigger t where t.tgrelid = 'public.crm_purchase_history'::regclass and not t.tgisinternal and t.tgenabled = 'A') = 2,
          'fixture: the freeze is on again';
   perform crm_recompute_purchases(array['ZZH-A', 'ZZH-B', 'ZZH-C']);
-  -- from here on not one byte of the purchase history may change
+  -- from here on not one byte of the purchase history may change, except its two Catalogue link columns when a
+  -- Catalogue load brings a design a line's article names (v_fsum: every other column; v_sum: the whole row)
   v_sum := pg_temp.zz_history_sum();
+  v_fsum := pg_temp.zz_history_frozen_sum();
   assert pg_temp.zz_items('ZZH-A') = 'Zz H history A:history:500000, Zz H old wording:ticket:700000',
          format('fixture: A reads its history and its old sale (Colibri''s wording kept): %s', pg_temp.zz_items('ZZH-A'));
   assert pg_temp.zz_stored('ZZH-A') = '1200000|2|2|2022-03-01|2034-07-01|2' and pg_temp.zz_stored('ZZH-A') = pg_temp.zz_counted('ZZH-A'),
          format('fixture: A''s figures: %s', pg_temp.zz_stored('ZZH-A'));
 
-  -- ---- a Catalogue load: the pieces the till will sell. It no longer refreshes the purchase history.
+  -- ---- a Catalogue load: the pieces the till will sell. No line of history names this design: nothing changes.
   pl := jsonb_build_object('built', 'ops t5',
     'models', jsonb_build_array(jsonb_build_object('model_id', 'ZZH-M', 'article', 'ZZH-ART', 'brand', 'Zz H Brand',
                 'brand_raw', jsonb_build_array('Zz H Brand'), 'category', 'jewellery', 'retail_category', 'Jewellery',
@@ -201,12 +224,91 @@ begin
   select piece_id into p2 from ops_pieces where serial = 'ZZ.78.00002';
   select piece_id into p3 from ops_pieces where serial = 'ZZ.78.00003';
   assert p1 is not null and p2 is not null and p3 is not null, 'fixture pieces loaded';
-  assert pg_temp.zz_history_sum() = v_sum, 'a Catalogue load leaves the purchase history as it was';
+  assert pg_temp.zz_history_sum() = v_sum, 'a Catalogue load that brings no design a line names leaves the purchase history as it was';
   -- a photo added, made the main one and removed again: the same
   res := cat_photo_add(p1, '{"path_full":"zz/h/p1-1200.webp","path_thumb":"zz/h/p1-400.webp","source_file":"zz-h-p1"}', 'ZZP H Editor');
   res := cat_photo_main(p1, (select id from cat_photos where source_file = 'zz-h-p1'), 'ZZP H Editor');
   res := cat_photo_remove(p1, (select id from cat_photos where source_file = 'zz-h-p1'), 'ZZP H Editor');
   assert pg_temp.zz_history_sum() = v_sum, 'the photo functions leave the purchase history as it was';
+
+  -- ---- the Catalogue link follows the Catalogue. Two lines name an article no design has yet: a line of history
+  -- with no ticket (ZZH-HIST-1) and the old sale's line, whose ticket line names no design (ZZH-ART-OLD).
+  assert (select cat_model_id is null and cat_variant_id is null from crm_lines_next where id = v_h_a)
+     and (select cat_model_id is null and cat_variant_id is null from crm_lines_next where ticket_line_id = v_old_line),
+         'before the load: neither line reads with a design';
+  -- (a) a load, as the service runs it, that adds the design ZZH-N with these two colours: both lines gain the link
+  pl2 := pl || jsonb_build_object(
+    'models', pl->'models' || jsonb_build_array(jsonb_build_object('model_id', 'ZZH-N', 'article', 'ZZH-N', 'brand', 'Zz H Brand',
+                'brand_raw', jsonb_build_array('Zz H Brand'), 'category', 'jewellery', 'retail_category', 'Jewellery',
+                'collection', 'Zz Collection', 'model_name', 'Zz H later ring', 'in_stock', false, 'qty_stock', 0,
+                'arrival_years', '[]'::jsonb, 'variant_count', 2, 'completeness', 0, 'missing_crucial', '[]'::jsonb,
+                'has_unconfirmed', false, 'metal_keys', '[]'::jsonb, 'stone_keys', '[]'::jsonb, 'size_keys', '[]'::jsonb, 'qty_transit', 0)),
+    'variants', pl->'variants' || jsonb_build_array(
+      jsonb_build_object('variant_id', 'ZZH-HIST-1', 'model_id', 'ZZH-N', 'colour_code', 'WG', 'in_stock', false, 'qty_stock', 0, 'qty_in', 0,
+                'qty_sold', 0, 'arrival_years', '[]'::jsonb, 'found_online', false, 'sources', '[]'::jsonb, 'sort_order', 1, 'qty_transit', 0),
+      jsonb_build_object('variant_id', 'ZZH-ART-OLD', 'model_id', 'ZZH-N', 'colour_code', 'YG', 'in_stock', false, 'qty_stock', 0, 'qty_in', 0,
+                'qty_sold', 0, 'arrival_years', '[]'::jsonb, 'found_online', false, 'sources', '[]'::jsonb, 'sort_order', 2, 'qty_transit', 0)));
+  for v in select c.relname from pg_class c where c.relnamespace = pg_my_temp_schema() and c.relkind = 'r' loop execute format('drop table %I', v); end loop;   -- (a load's temp tables last until the commit)
+  set local role service_role;
+  r := cat_load(pl2, 'ops t5');
+  reset role;
+  assert (select cat_model_id = 'ZZH-N' and cat_variant_id = 'ZZH-HIST-1' and cat_name_en is not null from crm_lines_next where id = v_h_a),
+         format('(a) the line of history gains its design, colour and name: %s', (select to_jsonb(n) from crm_lines_next n where n.id = v_h_a));
+  assert (select cat_model_id = 'ZZH-N' and cat_variant_id = 'ZZH-ART-OLD' and item = 'Zz H old wording' from crm_lines_next where ticket_line_id = v_old_line),
+         format('(a) the old sale''s line gains its design and colour: %s', (select to_jsonb(n) from crm_lines_next n where n.ticket_line_id = v_old_line));
+  assert (select cat_model_id = 'ZZH-N' and cat_variant_id = 'ZZH-HIST-1' from crm_purchase_history where id = v_h_a)
+     and (select cat_model_id = 'ZZH-N' and cat_variant_id = 'ZZH-ART-OLD' from crm_purchase_history where id = v_old_no)
+     and (select cat_model_id is null and cat_variant_id is null from crm_purchase_history where id = v_h_b),
+         '(a) the two link columns are stored; a line with no article stays unmatched';
+  -- (b) and nothing else: every other column of every row byte for byte, the three stored display columns included
+  assert pg_temp.zz_history_frozen_sum() = v_fsum, '(b) the load changed no other column of the purchase history';
+  assert pg_temp.zz_history_sum() <> v_sum, '(b) (the whole-row fingerprint does see the two link columns)';
+  assert (select cat_name_ru is null and cat_name_en is null and cat_thumb_url is null from crm_purchase_history where id = v_h_a),
+         '(b) the stored names and picture are not refreshed: the reading works them out';
+  -- the same load again: nothing differs, nothing is written
+  v_sum := pg_temp.zz_history_sum();
+  for v in select c.relname from pg_class c where c.relnamespace = pg_my_temp_schema() and c.relkind = 'r' loop execute format('drop table %I', v); end loop;   -- (a load's temp tables last until the commit)
+  r := cat_load(pl2, 'ops t5');
+  assert pg_temp.zz_history_sum() = v_sum, 'the same load again leaves the purchase history as it was';
+  -- (a) a load that moves the colour ZZH-HIST-1 under another reference (ZZH-N2): the line of history follows it,
+  -- the old sale's line stays on ZZH-N
+  pl3 := pl2 || jsonb_build_object(
+    'models', pl2->'models' || jsonb_build_array((pl2->'models'->1) || '{"model_id":"ZZH-N2","article":"ZZH-N2","brand":"Zz H Old","brand_raw":["Zz H Old"],"variant_count":1}'::jsonb),
+    'variants', jsonb_build_array(pl2->'variants'->0, (pl2->'variants'->1) || '{"model_id":"ZZH-N2"}'::jsonb, pl2->'variants'->2));
+  for v in select c.relname from pg_class c where c.relnamespace = pg_my_temp_schema() and c.relkind = 'r' loop execute format('drop table %I', v); end loop;   -- (a load's temp tables last until the commit)
+  r := cat_load(pl3, 'ops t5');
+  assert (select cat_model_id = 'ZZH-N2' and cat_variant_id = 'ZZH-HIST-1' from crm_lines_next where id = v_h_a),
+         format('(a) the line of history follows its colour to the new reference: %s', (select to_jsonb(n) from crm_lines_next n where n.id = v_h_a));
+  assert (select cat_model_id = 'ZZH-N' and cat_variant_id = 'ZZH-ART-OLD' from crm_lines_next where ticket_line_id = v_old_line), '(a) the old sale''s line stays where it was';
+  assert pg_temp.zz_history_frozen_sum() = v_fsum, '(b) the second load changed no other column either';
+  -- (c) the two link columns are the Catalogue load's alone. service_role holds no right to write them itself;
+  perform pg_temp.zz_refused(format('update crm_purchase_history set cat_model_id = %L where id = %s', 'ZZH-M', v_h_a), 'denied', 'service_role');
+  perform pg_temp.zz_refused(format('update crm_purchase_history set cat_variant_id = null where id = %s', v_h_a), 'denied', 'service_role');
+  perform pg_temp.zz_refused('update crm_purchase_history set cat_model_id = null, cat_variant_id = null', 'denied', 'service_role');
+  -- an update that changes any other column with them is refused by the freeze, for the owner too;
+  perform pg_temp.zz_refused(format('update crm_purchase_history set cat_model_id = %L, item = %L where id = %s', 'ZZH-M', 'Zz H other', v_h_a), 'frozen');
+  perform pg_temp.zz_refused(format('update crm_purchase_history set cat_variant_id = null, net_uzs = net_uzs + 1 where id = %s', v_h_a), 'frozen');
+  perform pg_temp.zz_refused(format('update crm_purchase_history set cat_model_id = null, cat_name_en = %L where id = %s', 'Zz H name', v_h_a), 'frozen');
+  perform pg_temp.zz_refused(format('update crm_purchase_history set cat_model_id = null, article = null where id = %s', v_h_a), 'frozen');
+  perform pg_temp.zz_refused(format('update crm_purchase_history set cat_model_id = null, id = id + 1000000 where id = %s', v_h_a), 'frozen');
+  -- and the match writes only the rows that differ: with one link emptied by the owner (the one update the freeze
+  -- lets through), it sets that one row again, as the service runs it, and then finds nothing to do
+  v_sum := pg_temp.zz_history_sum();
+  update crm_purchase_history set cat_model_id = null, cat_variant_id = null where id = v_h_a;
+  assert pg_temp.zz_history_sum() <> v_sum and pg_temp.zz_history_frozen_sum() = v_fsum, 'the owner may change the two link columns alone';
+  set local role service_role;
+  n := cat_link_purchase_history();
+  assert n = 1, format('the match wrote %s row(s), not the one that differed', n);
+  n := cat_link_purchase_history();
+  assert n = 0, format('the match run again wrote %s row(s)', n);
+  reset role;
+  assert pg_temp.zz_history_sum() = v_sum, 'the match put the link back, and nothing else';
+  perform pg_temp.zz_refused('select cat_link_purchase_history()', 'denied', 'anon');
+  perform pg_temp.zz_refused('select cat_link_purchase_history()', 'denied', 'authenticated');
+  assert pg_temp.zz_items('ZZH-A') = 'Zz H history A:history:500000, Zz H old wording:ticket:700000',
+         format('A''s purchase list is the same two lines: %s', pg_temp.zz_items('ZZH-A'));
+  assert pg_temp.zz_stored('ZZH-A') = '1200000|2|2|2022-03-01|2034-07-01|2' and pg_temp.zz_stored('ZZH-A') = pg_temp.zz_counted('ZZH-A'),
+         format('and A''s figures: %s', pg_temp.zz_stored('ZZH-A'));
 
   -- ---- a sale posted by the till, as the service runs it (service_role)
   perform pos_set_mode('live', 'ops t5');
@@ -289,7 +391,10 @@ begin
   -- ---- every write to the purchase history is refused: for the owner by the freeze, for service_role for want of
   -- the right (and by the freeze, were the right ever given back)
   perform pg_temp.zz_refused($q$insert into crm_purchase_history(client_id, sold_at, item, qty, net_uzs) values ('ZZH-A', date '2034-07-05', 'Zz H no', 1, 1)$q$, 'frozen');
-  perform pg_temp.zz_refused(format('update crm_purchase_history set net_uzs = net_uzs where id = %s', v_h_a), 'frozen');
+  perform pg_temp.zz_refused(format('update crm_purchase_history set net_uzs = net_uzs + 1 where id = %s', v_h_a), 'frozen');
+  perform pg_temp.zz_refused(format('update crm_purchase_history set discount_pct = 0 where id = %s', v_h_a), 'frozen');   -- from empty to 0
+  perform pg_temp.zz_refused(format('update crm_purchase_history set cat_thumb_url = %L where id = %s', 'zz/h/no.webp', v_h_a), 'frozen');
+  perform pg_temp.zz_refused(format('update crm_purchase_history set item = item || %L', ' '), 'frozen');
   perform pg_temp.zz_refused(format('update crm_purchase_history set client_id = %L where id = %s', 'ZZH-C', v_h_a), 'frozen');
   perform pg_temp.zz_refused(format('update crm_purchase_history set ticket_line_id = null where id = %s', v_old_no), 'frozen');
   perform pg_temp.zz_refused(format('delete from crm_purchase_history where id = %s', v_h_a), 'frozen');
@@ -308,8 +413,22 @@ begin
   -- with the right given back by mistake, the freeze still refuses service_role
   grant insert, update, delete, truncate on table public.crm_purchase_history to service_role;
   perform pg_temp.zz_refused(format('delete from crm_purchase_history where id = %s', v_h_a), 'frozen', 'service_role');
+  perform pg_temp.zz_refused(format('update crm_purchase_history set cat_model_id = null, client_id = %L where id = %s', 'ZZH-C', v_h_a), 'frozen', 'service_role');
   perform pg_temp.zz_refused('truncate crm_purchase_history', 'frozen', 'service_role');
   revoke insert, update, delete, truncate on table public.crm_purchase_history from service_role;
+  -- (an update that sets a column to the value it has changes nothing and is not an error: the row stays byte for byte)
+  update crm_purchase_history set net_uzs = net_uzs, item = item where id = v_h_a;
+  assert pg_temp.zz_history_sum() = v_sum, 'an update that changes no value leaves the row as it was';
+  -- a session in replica mode (session_replication_role = replica: ordinary triggers do not fire there) is refused
+  -- all the same: both triggers are ENABLE ALWAYS
+  set local session_replication_role = replica;
+  perform pg_temp.zz_refused($q$insert into crm_purchase_history(client_id, sold_at, item, qty, net_uzs) values ('ZZH-A', date '2034-07-05', 'Zz H no', 1, 1)$q$, 'frozen');
+  perform pg_temp.zz_refused(format('update crm_purchase_history set client_id = %L where id = %s', 'ZZH-C', v_h_a), 'frozen');
+  perform pg_temp.zz_refused(format('delete from crm_purchase_history where id = %s', v_h_a), 'frozen');
+  perform pg_temp.zz_refused('delete from crm_purchase_history', 'frozen');
+  perform pg_temp.zz_refused('truncate crm_purchase_history', 'frozen');
+  set local session_replication_role = origin;
+  assert current_setting('session_replication_role') = 'origin', 'back in the ordinary mode';
   assert pg_temp.zz_history_sum() = v_sum, 'not one refused write changed anything';
 
   -- ---- a ticket line that a line of history is linked to cannot be deleted (until this step the link emptied
@@ -430,6 +549,10 @@ begin
   select string_agg(p.proname::text, ', ' order by p.proname) into v from pg_proc p
    where p.pronamespace = 'public'::regnamespace and p.prosrc ~ '\mcrm_purchase_history\M';
   assert v is null, format('rollback: function texts still name the new table: %s', v);
+  assert to_regprocedure('public.cat_link_purchase_history()') is null and to_regprocedure('public.crm_purchase_history_frozen()') is null
+     and to_regprocedure('public.cat_link_transactions()') is not null
+     and (select p.prosrc ~ '\mperform cat_link_transactions\(\)' from pg_proc p where p.oid = 'public.cat_load(jsonb,text)'::regprocedure),
+         'rollback: the step''s match is dropped, the load runs the old one again';
   -- the till writes the copy again, as the service runs it, and a void deletes the line again
   set local role service_role;
   res := pos_post_sale(jsonb_build_object('client_id', 'ZZH-C', 'walk_in', false, 'seller', 'Zz H Rep',
@@ -462,7 +585,13 @@ begin
          format(E'applied again: the structure is the built database''s:\n%s\nand not\n%s', pg_temp.zz_drift(), current_setting('zz.drift_built'));
   assert pg_temp.zz_history_sum() = current_setting('zz.sum'), 'applied again: every row of the purchase history as it was';
   perform pg_temp.zz_refused('delete from crm_purchase_history', 'frozen');
+  set local session_replication_role = replica;
+  perform pg_temp.zz_refused('delete from crm_purchase_history', 'frozen');
+  set local session_replication_role = origin;
   perform pg_temp.zz_refused('truncate crm_purchase_history', 'denied', 'service_role');
+  set local role service_role;
+  assert cat_link_purchase_history() = 0, 'applied again: the match runs for the service and finds nothing to do';
+  reset role;
   perform pg_temp.zz_refused($q$select ops_link_crm_tickets('ops t5')$q$, 'denied', 'service_role');
   assert pg_temp.zz_items('ZZH-A') = current_setting('zz.items_a') and pg_temp.zz_stored('ZZH-A') = current_setting('zz.stored_a'), 'applied again: the lists and the figures';
   assert (select count(*) from lock_open_objects()) = 0, 'applied again: nothing open';

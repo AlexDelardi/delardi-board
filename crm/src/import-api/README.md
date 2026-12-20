@@ -26,6 +26,8 @@ Result under `missed`.
 Since follow-up 5.5 a request that carries `tickets` is refused whole with 410 "The ticket load is switched off: sales
 are posted through the Cash Registry." The refusal comes before the key is claimed, so the key is not used up, and
 nothing else in the request is loaded. In the database the loader `ops_load_tickets` is closed to this service too.
+At the go-live this service is deployed before the database step, so that no ticket load claims its key and then
+fails at the database (`db/migrations/README.md`, the section on follow-up 5.5).
 
 ## Stock enrichment
 `{ "import_key": "...", "source": "...", "stock": { "pieces": [...], "receipts": [...], "costs": [...] } }`

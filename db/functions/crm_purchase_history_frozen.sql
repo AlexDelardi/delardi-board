@@ -8,9 +8,18 @@ CREATE OR REPLACE FUNCTION public.crm_purchase_history_frozen()
 AS $function$
 begin
   -- The purchase history (crm_purchase_history: the CRM's copy of the sales until follow-up 5.5) is frozen. No row
-  -- is added, changed or removed, by any role, and there is no setting that lets a write through: a sale is posted
-  -- through the Cash Registry and read from its ticket. Two triggers call this: one before every row written or
-  -- deleted, one before a TRUNCATE.
+  -- is added or removed and no sale is changed, by any role, and there is no setting that lets a write through: a
+  -- sale is posted through the Cash Registry and read from its ticket. Two triggers call this, both ENABLE ALWAYS
+  -- (they fire under session_replication_role = replica too): one before every row written or deleted, one before
+  -- a TRUNCATE.
+  -- One update is let through: a row in which nothing differs but its two Catalogue link columns, cat_model_id and
+  -- cat_variant_id. The Catalogue load matches them again from the line's article (cat_link_purchase_history), so
+  -- an old purchase follows a design loaded later. Every other column must be as it was, compared whole.
+  if tg_op = 'UPDATE' then
+    if (to_jsonb(new) - 'cat_model_id' - 'cat_variant_id') = (to_jsonb(old) - 'cat_model_id' - 'cat_variant_id') then
+      return new;
+    end if;
+  end if;
   raise exception 'crm_purchase_history is frozen: % refused. Sales are posted through the Cash Registry and read from the tickets.', lower(tg_op);
   return null;
 end $function$;
