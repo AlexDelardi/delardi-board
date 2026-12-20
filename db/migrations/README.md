@@ -372,9 +372,9 @@ switched-off functions are closed and marked.
 The step takes all its locks up front, in the order the till takes them when it posts a sale: `ops_ticket_lines`,
 the table, `cat_photos` (all three ACCESS EXCLUSIVE, the strongest it needs, so that none is raised later: changing
 the link drops it, which locks `ops_ticket_lines` that way) and `crm_merge_log` (a comment; it stops nobody). A sale
-in flight is waited for and cannot deadlock with it. A photo being saved in the Catalogue at that very moment takes
-`cat_photos` and the table the other way round and could: run the step in a quiet minute. A lock-timeout or a
-deadlock aborts the whole step, changing nothing; run it again.
+in flight is waited for and cannot deadlock with it. A photo being saved in the Catalogue at that very moment, and a
+Catalogue load, take `cat_photos` and the table the other way round and could: run the step in a quiet minute, with
+no Catalogue load running. A lock-timeout or a deadlock aborts the whole step, changing nothing; run it again.
 
 **Undo**: `db/rollback/ops_w5_05_freeze_copy_rollback.sql` (the table's old name, the triggers, rights and link as
 before, the four refreshers and the nineteen function texts of before; `cat_link_purchase_history` is dropped, the

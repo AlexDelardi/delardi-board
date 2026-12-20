@@ -63,10 +63,12 @@ set local lock_timeout = '5s';
 -- Nothing else is locked later in a way a reader or a writer waits for: replacing a function, a grant and a revoke
 -- lock no table; the comment on the view crm_lines_copy takes SHARE UPDATE EXCLUSIVE on that view alone; the end
 -- checks only read. A sale in flight holds its locks in this same order, so the step waits for it and cannot form a
--- deadlock with it. One writer takes two of them the other way round: a photo saved in the Catalogue at this very
--- moment writes cat_photos and then, through the trigger this step drops, the copy; Postgres would end one of the
--- two as a deadlock. Run the step in a quiet minute. When it gives up (lock timeout or deadlock) it has changed
--- nothing, and is simply run again.
+-- deadlock with it. Two writers take them the other way round: a photo saved in the Catalogue at this very moment
+-- writes cat_photos and then, through the trigger this step drops, the copy; and a Catalogue load (cat_load) can
+-- move a photo when it folds sizes (cat_photos), then matches the copy, then reads the ticket lines. Against one of
+-- these the step either waits its five seconds and gives up, or Postgres ends one of the two as a deadlock. Run
+-- the step in a quiet minute, with no Catalogue load running. When it gives up (lock timeout or deadlock) it has
+-- changed nothing, and is simply run again.
 do $$
 declare v_old boolean := to_regclass('public.crm_transactions') is not null;
         v_new boolean := to_regclass('public.crm_purchase_history') is not null;

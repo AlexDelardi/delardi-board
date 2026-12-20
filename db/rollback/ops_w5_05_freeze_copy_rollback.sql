@@ -38,8 +38,11 @@ set local lock_timeout = '5s';
 --   cat_photos         ACCESS EXCLUSIVE: its trigger cat_photos_relink is made again;
 --   crm_merge_log      SHARE UPDATE EXCLUSIVE: a column comment; it stops no reader and no writer.
 -- Nothing else is locked later in a way a reader or a writer waits for (replacing a function, a grant and a revoke
--- lock no table; the comment on the view crm_lines_copy takes SHARE UPDATE EXCLUSIVE on that view alone). When the
--- file gives up (lock timeout or deadlock) it has changed nothing, and is simply run again.
+-- lock no table; the comment on the view crm_lines_copy takes SHARE UPDATE EXCLUSIVE on that view alone). A sale
+-- in flight holds its locks in this same order. A Catalogue load (cat_load) takes them the other way round (it can
+-- move a photo, then matches the purchase history, then reads the ticket lines): run this file in a quiet minute,
+-- with no Catalogue load running. When it gives up (lock timeout or deadlock) it has changed nothing, and is simply
+-- run again.
 do $$
 begin
   if to_regclass('public.crm_transactions') is not null and to_regclass('public.crm_purchase_history') is not null then
