@@ -205,6 +205,7 @@ function setLang(l) {
   try { localStorage.setItem(LANG_KEY, l); } catch (e) { /* ignore */ }
   document.documentElement.lang = l;
   render();
+  if (S.sheet) renderSheetV2();   // the sheet's words change: the one time an open sheet is drawn again
 }
 
 /* ------------------------------------------------------------------ state */
@@ -574,7 +575,9 @@ function render() {
   else if (r.view === "reports") main.append(...renderReports());
   else if (r.view === "selection") main.append(...renderSelection());
   else main.append(...renderStart());
-  if (S.sheet) renderSheetV2();
+  // the open sheet is brought up to date in place, never drawn again: its focus, caret, keyboard and scroll stay
+  // (a list that arrives after Filters opened, the connection coming back, Show more). The language drawn again only.
+  if (S.sheet) { if (S.sheetEls && S.sheetEls.goBtn.isConnected) syncSheetV2(); else renderSheetV2(); }
   if (S.report) renderReport();
   if (S.selSheet) renderSheetOptions();
   syncSticky();
@@ -1209,7 +1212,8 @@ function v2Toggle(o, key, value) {
 // "Could not count. Retry" and a tap asks again without applying.
 const SHEET_DELAY = 300;
 function openSheetV2(f) {
-  S.sheet = toV2(f); S.sheetF = null; S.sheetTotal = null; S.sheetTyped = {};
+  // busy from the first frame: a sheet closed by the back gesture may have left its last state ("error") behind
+  S.sheet = toV2(f); S.sheetF = null; S.sheetTotal = null; S.sheetTyped = {}; S.sheetState = "busy";
   layerOpened(); renderSheetV2(); sheetEdited(true);
 }
 function sheetEdited(now) {
@@ -1240,10 +1244,20 @@ async function fetchFacets() {
   syncSheetV2();
 }
 const sheetAmt = (v) => { const n = Number(String(v).replace(/[^\d]/g, "")); return Number.isFinite(n) && n > 0 ? n : null; };
-// Puts the given nodes into the parent in this order, moving only what is out of place (a node left where it is keeps its focus).
+// Puts the given nodes into the parent in this order. What goes is taken out first and what is new is put in; a node
+// that stays is not moved (moving a node in focus sends the focus to the page). Should the order itself change, the
+// others are moved around the node holding the focus, never that node.
 function placeKids(parent, kids) {
-  kids.forEach((k, i) => { if (parent.children[i] !== k) parent.insertBefore(k, parent.children[i] || null); });
-  while (parent.children.length > kids.length) parent.lastChild.remove();
+  const want = new Set(kids);
+  for (const c of [...parent.children]) if (!want.has(c)) c.remove();
+  const act = document.activeElement;
+  kids.forEach((k, i) => {
+    const at = parent.children[i];
+    if (at === k) return;
+    if (k.parentNode !== parent) { parent.insertBefore(k, at || null); return; }
+    if (act && k.contains(act)) { while (parent.children[i] !== k) parent.appendChild(parent.children[i]); return; }
+    parent.insertBefore(k, at);
+  });
 }
 function renderSheetV2() {
   const o = S.sheet;
@@ -1284,13 +1298,14 @@ function renderSheetV2() {
     if (S.sheet.availChosen) chooseAvail(S.sheet.availability);
     const h = listHashV2(S.sheet); closeSheet(true, h);
   } });
+  const said = el("span", { class: "sr-only", role: "status", "aria-live": "polite" });   // the button's words, said politely
   const sheet = el("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": tr("Filters") }, [
     el("header", {}, [el("h2", { text: tr("Filters") }), el("button", { class: "btn", type: "button", onclick: () => closeSheet(), text: tr("Close") })]),
     el("div", { class: "scroll" }, groups),
-    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: clearAll, text: tr("Clear all") }), goBtn]),
+    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: clearAll, text: tr("Clear all") }), goBtn, said]),
   ]);
   layer.append(el("div", { class: "sheet-scrim", onclick: () => closeSheet() }), sheet);
-  S.sheetEls = { sortRow, facetHost, tick, goBtn };
+  S.sheetEls = { sortRow, facetHost, tick, goBtn, said };
   syncSheetV2();
 }
 // Brings the open sheet up to date in place: the facet groups and their chips (kept by option, so a chip in focus stays),
@@ -1339,6 +1354,7 @@ function syncSheetV2() {
   b.dataset.state = st;
   const text = st === "busy" ? tr("Updating…") : st === "error" ? tr("Could not count. Retry") : tr("Show {n}", { n: S.sheetTotal });
   if (b.textContent !== text) b.textContent = text;
+  if (els.said.textContent !== text) els.said.textContent = text;
   if (st === "busy") b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled");
 }
 

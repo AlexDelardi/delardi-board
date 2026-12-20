@@ -987,6 +987,46 @@ async function openMenu(page) {
     await page.keyboard.press("Escape"); releaseFacets(0, "fail"); await page.waitForTimeout(150);
     ok(!(await page.$(".sheet")) && errors.length === 0, T("an answer after the sheet closed is ignored"), errors);
 
+    // a chip in focus stays in focus when an answer takes away a group above it (the groups after it are not moved)
+    await fresh(); await openHeld(); releaseFacets(0); await goState("ready");
+    {
+      const men = ".sheet .grp:has-text('Gender') .chip:has-text('Men'):not(:has-text('Women'))";
+      await page.focus(men); await page.evaluate(() => { window.__c = document.activeElement; });
+      await page.keyboard.press("Enter"); await waitHeld(1);
+      releaseFacets(0, "ok", (j) => { j.facets = j.facets.filter((f) => f.key !== "brands"); }); await goState("ready");
+      const f = await page.evaluate(() => ({ same: document.activeElement === window.__c, on: window.__c.isConnected && window.__c.getAttribute("aria-pressed"), brands: !!document.querySelector(".sheet .grp .lbl") && [...document.querySelectorAll(".sheet .grp .lbl")].some((l) => l.textContent === "Brands") }));
+      ok(f.same && f.on === "true" && !f.brands, T("an answer that takes away an earlier group: the chip in focus keeps the focus"), f);
+    }
+
+    // anything that draws the page again while the sheet is open (here the connection coming back) leaves the sheet as it is
+    await fresh(); await openHeld(); releaseFacets(0); await goState("ready");
+    await page.click(pmax); await page.keyboard.type("4500000"); await waitHeld(1); releaseFacets(0); await goState("ready");
+    await page.evaluate(() => { const i = document.activeElement; i.setSelectionRange(3, 3); window.__f = i; window.__sheet = document.querySelector(".sheet"); S.offline = true; window.dispatchEvent(new Event("online")); });
+    await settle(page);
+    {
+      const k = await page.evaluate(() => ({ same: document.activeElement === window.__f && window.__f.isConnected, caret: window.__f.selectionStart, value: window.__f.value, sheet: document.querySelector(".sheet") === window.__sheet }));
+      ok(k.same && k.caret === 3 && k.value === "4500000" && k.sheet, T("the page drawn again (back online) while typing a price: the sheet, the focus, the caret and the value stay"), k);
+      await page.evaluate(() => { S.offline = false; });
+    }
+
+    // the button's words are said by a polite status line (a screen reader hears Updating…, the count, a failed count)
+    {
+      const live = await page.evaluate(() => { const s = document.querySelector(".sheet footer [role=status][aria-live=polite]"); const b = document.querySelector(".sheet footer .btn.primary"); return s && { text: s.textContent, btn: b.textContent, hidden: s.getBoundingClientRect().width <= 1 }; });
+      ok(live && live.text === live.btn && live.hidden, T("a hidden status line in the footer says what the button says"), live);
+    }
+    // a sheet closed by the back gesture after a failed count opens again as Updating…, never Could not count first
+    await page.click(".sheet .grp:has-text('Brands') .chip:has-text('Aurelle')"); await waitHeld(1);
+    releaseFacets(0, "fail"); await goState("error");
+    await page.goBack(); await page.waitForSelector(".sheet", { state: "detached" });
+    await page.evaluate(() => { window.__states = []; new MutationObserver((rs) => { for (const r of rs) window.__states.push(r.oldValue, r.target.dataset.state); }).observe(document.querySelector("#layer"), { subtree: true, attributes: true, attributeFilter: ["data-state"], attributeOldValue: true }); });
+    await page.click(".listbar .btn:has-text('Filters')"); await waitHeld(1);
+    {
+      const seen = await page.evaluate(() => window.__states);
+      ok(!seen.includes("error") && (await go()).state === "busy", T("reopened after a failed count: never shown as Could not count"), seen);
+    }
+    releaseFacets(0); await goState("ready");
+    await page.keyboard.press("Escape"); await page.waitForSelector(".sheet", { state: "detached" });
+
     // nothing sideways, and the button fits
     holdFacets(false); await openReady();
     const fit = await page.evaluate(() => { const b = document.querySelector(".sheet footer .btn.primary").getBoundingClientRect(); return { sw: document.documentElement.scrollWidth <= innerWidth, h: b.height, r: b.right <= innerWidth + 0.5 }; });
@@ -999,6 +1039,10 @@ async function openMenu(page) {
     ok((await go()).text === "Обновление…", T("Russian: Обновление…"), await go());
     releaseFacets(0, "fail"); await goState("error");
     ok((await go()).text === "Не удалось посчитать. Повторить", T("Russian: Не удалось посчитать. Повторить"), await go());
+    {
+      const fit = await page.evaluate(() => { const s = document.querySelector(".sheet").getBoundingClientRect(), b = document.querySelector(".sheet footer .btn.primary").getBoundingClientRect(); return { sw: document.documentElement.scrollWidth <= innerWidth, sheet: s.left >= -0.5 && s.right <= innerWidth + 0.5, r: b.right <= innerWidth + 0.5, h: b.height }; });
+      ok(fit.sw && fit.sheet && fit.r && fit.h >= 44, T("Russian, a failed count: the sheet and its button fit the width"), fit);
+    }
     await page.fill(".sheet .range input >> nth=0", "999000000000"); await waitHeld(1); releaseFacets(0); await goState("ready");
     ok((await go()).text === "Показать: 0", T("Russian: Показать: 0"), await go());
     holdFacets(false);

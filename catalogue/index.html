@@ -391,7 +391,7 @@ select.btn { padding-right: 30px; -webkit-appearance: none; appearance: none;
 .sheet .range { display: flex; gap: 8px; align-items: center; }
 .sheet .range input { width: 100%; height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); padding: 0 10px; color: var(--ink); }
 .sheet footer { display: flex; gap: 10px; padding: 14px 20px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
-.sheet footer .btn { flex: 1; justify-content: center; height: 46px; }
+.sheet footer .btn { flex: 1; min-width: 0; justify-content: center; height: auto; min-height: 46px; padding-top: 6px; padding-bottom: 6px; line-height: 1.2; white-space: normal; text-align: center; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; }
 .check input { width: 20px; height: 20px; }
 
@@ -869,6 +869,7 @@ function setLang(l) {
   try { localStorage.setItem(LANG_KEY, l); } catch (e) { }
   document.documentElement.lang = l;
   render();
+  if (S.sheet) renderSheetV2();
 }
 
 const S = {
@@ -1183,7 +1184,7 @@ function render() {
   else if (r.view === "reports") main.append(...renderReports());
   else if (r.view === "selection") main.append(...renderSelection());
   else main.append(...renderStart());
-  if (S.sheet) renderSheetV2();
+  if (S.sheet) { if (S.sheetEls && S.sheetEls.goBtn.isConnected) syncSheetV2(); else renderSheetV2(); }
   if (S.report) renderReport();
   if (S.selSheet) renderSheetOptions();
   syncSticky();
@@ -1743,7 +1744,7 @@ function v2Toggle(o, key, value) {
 
 const SHEET_DELAY = 300;
 function openSheetV2(f) {
-  S.sheet = toV2(f); S.sheetF = null; S.sheetTotal = null; S.sheetTyped = {};
+  S.sheet = toV2(f); S.sheetF = null; S.sheetTotal = null; S.sheetTyped = {}; S.sheetState = "busy";
   layerOpened(); renderSheetV2(); sheetEdited(true);
 }
 function sheetEdited(now) {
@@ -1772,8 +1773,16 @@ async function fetchFacets() {
 }
 const sheetAmt = (v) => { const n = Number(String(v).replace(/[^\d]/g, "")); return Number.isFinite(n) && n > 0 ? n : null; };
 function placeKids(parent, kids) {
-  kids.forEach((k, i) => { if (parent.children[i] !== k) parent.insertBefore(k, parent.children[i] || null); });
-  while (parent.children.length > kids.length) parent.lastChild.remove();
+  const want = new Set(kids);
+  for (const c of [...parent.children]) if (!want.has(c)) c.remove();
+  const act = document.activeElement;
+  kids.forEach((k, i) => {
+    const at = parent.children[i];
+    if (at === k) return;
+    if (k.parentNode !== parent) { parent.insertBefore(k, at || null); return; }
+    if (act && k.contains(act)) { while (parent.children[i] !== k) parent.appendChild(parent.children[i]); return; }
+    parent.insertBefore(k, at);
+  });
 }
 function renderSheetV2() {
   const o = S.sheet;
@@ -1813,13 +1822,14 @@ function renderSheetV2() {
     if (S.sheet.availChosen) chooseAvail(S.sheet.availability);
     const h = listHashV2(S.sheet); closeSheet(true, h);
   } });
+  const said = el("span", { class: "sr-only", role: "status", "aria-live": "polite" });
   const sheet = el("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": tr("Filters") }, [
     el("header", {}, [el("h2", { text: tr("Filters") }), el("button", { class: "btn", type: "button", onclick: () => closeSheet(), text: tr("Close") })]),
     el("div", { class: "scroll" }, groups),
-    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: clearAll, text: tr("Clear all") }), goBtn]),
+    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: clearAll, text: tr("Clear all") }), goBtn, said]),
   ]);
   layer.append(el("div", { class: "sheet-scrim", onclick: () => closeSheet() }), sheet);
-  S.sheetEls = { sortRow, facetHost, tick, goBtn };
+  S.sheetEls = { sortRow, facetHost, tick, goBtn, said };
   syncSheetV2();
 }
 function syncSheetV2() {
@@ -1864,6 +1874,7 @@ function syncSheetV2() {
   b.dataset.state = st;
   const text = st === "busy" ? tr("Updating…") : st === "error" ? tr("Could not count. Retry") : tr("Show {n}", { n: S.sheetTotal });
   if (b.textContent !== text) b.textContent = text;
+  if (els.said.textContent !== text) els.said.textContent = text;
   if (st === "busy") b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled");
 }
 
