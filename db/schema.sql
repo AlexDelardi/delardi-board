@@ -2,7 +2,7 @@
 -- indexes, and who may use what. Written by db/dev/refresh_baseline.sh from the local test database. What was
 -- checked when it was written: the fingerprint line of that database (qa/drift.sh) equalled
 -- db/checks/drift.expected, and that line equalled the row production gave to db/checks/drift.sql when it was
--- last read, on 2026-12-19 (db/checks/drift.production). Production itself was not read by the script.
+-- last read, on 2026-12-20 (db/checks/drift.production). Production itself was not read by the script.
 -- Do not edit by hand: a change is a migration in db/migrations/, and a function's text is changed in its file
 -- in db/functions/ (db/README.md).
 -- The schema "extensions" with pg_trgm, and the roles named here, must exist before this file is loaded
@@ -76,29 +76,42 @@ CREATE FUNCTION public.acc_fill_person_links() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
--- Keeps a person link filled from the name beside it (wave 5, slice 5.3a), so that every writer that stores only the
--- name keeps working unchanged. A BEFORE INSERT OR UPDATE OF <name columns> trigger. Its first argument is the kind of
--- name, as acc_person_of takes it ('seller' or 'person'); the others come in pairs: the name column, then its link
--- column (for example 'seller', 'seller', 'seller_id').
---   * a new row whose link is empty takes the person of its name (acc_person_of);
---   * a changed name takes the person of the new name, unless the same statement also set the link itself.
+-- Keeps a person link and the name beside it in step (wave 5: slice 5.3a, both directions since 5.3b), so that every
+-- writer that stores only the name keeps working unchanged, and a writer that sets the link gets the person's name
+-- beside it. A BEFORE INSERT OR UPDATE OF <name and link columns> trigger. Its first argument is the kind of name, as
+-- acc_person_of takes it ('seller' or 'person'); the others come in pairs: the name column, then its link column (for
+-- example 'seller', 'seller', 'seller_id').
+--   * the statement sets the link itself (a new row with a link, or a changed link): the name becomes the linked
+--     person's name (board_users.name), unless the name in the row already reads as that person (acc_person_of: a
+--     label or Colibri spelling of theirs stays as written). A link set to no one (null: the store, or nobody)
+--     leaves the name as written;
+--   * otherwise a new row whose link is empty, or a changed name, takes the person of its name (acc_person_of).
 -- It touches nothing else in the row (no "last changed" date).
 declare
   n jsonb := to_jsonb(new);
   o jsonb;
   v_set jsonb := '{}'::jsonb;
+  v_link jsonb;
   i integer := 1;
 begin
   if tg_op = 'UPDATE' then
     o := to_jsonb(old);
   end if;
   while i + 1 < tg_nargs loop
-    if tg_op = 'INSERT' then
-      if n -> tg_argv[i + 1] is null or n -> tg_argv[i + 1] = 'null'::jsonb then
-        v_set := v_set || jsonb_build_object(tg_argv[i + 1], acc_person_of(n ->> tg_argv[i], tg_argv[0]));
+    v_link := n -> tg_argv[i + 1];
+    if v_link = 'null'::jsonb then
+      v_link := null;
+    end if;
+    if (tg_op = 'INSERT' and v_link is not null)
+       or (tg_op = 'UPDATE' and v_link is distinct from nullif(o -> tg_argv[i + 1], 'null'::jsonb)) then
+      -- the link was given: the name follows it, unless the name written is already a spelling of that person (a
+      -- label or a Colibri spelling the writer stores on purpose); a link to no one leaves the name as written
+      if v_link is not null and acc_person_of(n ->> tg_argv[i], tg_argv[0]) is distinct from (v_link #>> '{}')::uuid then
+        v_set := v_set || jsonb_build_object(tg_argv[i],
+          coalesce((select u.name from board_users u where u.id = (v_link #>> '{}')::uuid), n ->> tg_argv[i]));
       end if;
-    elsif n -> tg_argv[i] is distinct from o -> tg_argv[i]
-          and n -> tg_argv[i + 1] is not distinct from o -> tg_argv[i + 1] then
+    elsif tg_op = 'INSERT' or n -> tg_argv[i] is distinct from o -> tg_argv[i] then
+      -- only the name was written: the link follows the name
       v_set := v_set || jsonb_build_object(tg_argv[i + 1], acc_person_of(n ->> tg_argv[i], tg_argv[0]));
     end if;
     i := i + 2;
@@ -118,44 +131,48 @@ CREATE FUNCTION public.acc_fill_seller_list_links() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
--- Keeps the seller list's person links current (wave 5, slice 5.3a). One function for four triggers:
---   * crm_sales_reps, before an insert or an update of source_name or label: the row's person is the person whose
---     seller label is its label (acc_rep_person), unless the same statement sets person_id itself;
---   * crm_sales_reps, after an update that changed person_id: every old spelling of that seller takes the new person;
+-- Keeps the seller list's person links filled (wave 5: slice 5.3a; since 5.3b5 on crm_rep_names, the stored rows behind
+-- the view crm_sales_reps, and a link once set is kept: the link is the truth). One function for four triggers:
+--   * crm_rep_names, before an insert or an update of source_name or label: a row with no person takes the person whose
+--     seller label is its label (acc_rep_person); a link the statement sets, or one the row already has, stays;
+--   * crm_rep_names, after an update that changed person_id: every old spelling of that seller takes the new person;
 --   * crm_rep_aliases, before an insert or an update of source_name: the old spelling's person is its seller's
 --     person, unless the same statement sets person_id itself;
---   * board_users, after an insert, a delete, or an update of crm_rep_label or active: the seller list rows whose
---     label is the old or the new label are worked out again (a switched-on person comes before a switched-off one).
+--   * board_users, after an insert, a delete, or an update of crm_rep_label or active: the seller list rows with no
+--     person whose label is the new label are linked (a switched-on person comes before a switched-off one). A link
+--     is never cleared or moved here: a sales rep name changed in Access renames the seller (the view shows the
+--     person's label), and the row keeps its person. A deleted person's links are emptied by the foreign key.
 -- No "last changed" date is written (these tables have none, and board_users is not written).
 declare
   v_labels text[];
 begin
-  if tg_table_name = 'crm_sales_reps' and tg_when = 'BEFORE' then
-    if tg_op = 'INSERT' and new.person_id is not null then return new; end if;
-    if tg_op = 'UPDATE' and new.person_id is distinct from old.person_id then return new; end if;
+  if tg_table_name = 'crm_rep_names' and tg_when = 'BEFORE' then
+    if tg_op = 'INSERT' then
+      if new.person_id is not null then return new; end if;   -- set by the statement
+    elsif new.person_id is distinct from old.person_id or old.person_id is not null then
+      return new;                                              -- set (or cleared) by the statement, or already linked
+    end if;
     new.person_id := acc_rep_person(new.source_name, new.label);
     return new;
-  elsif tg_table_name = 'crm_sales_reps' then
+  elsif tg_table_name = 'crm_rep_names' then
     update crm_rep_aliases a set person_id = new.person_id
      where a.source_name = new.source_name and a.person_id is distinct from new.person_id;
     return null;
   elsif tg_table_name = 'crm_rep_aliases' then
     if tg_op = 'INSERT' and new.person_id is not null then return new; end if;
     if tg_op = 'UPDATE' and new.person_id is distinct from old.person_id then return new; end if;
-    new.person_id := (select r.person_id from crm_sales_reps r where r.source_name = new.source_name);
+    new.person_id := (select r.person_id from crm_rep_names r where r.source_name = new.source_name);
     return new;
   elsif tg_table_name = 'board_users' then
-    if tg_op <> 'DELETE' then v_labels := array[lower(btrim(new.crm_rep_label))]; else v_labels := '{}'; end if;
-    if tg_op <> 'INSERT' then
-      if tg_op = 'UPDATE' and lower(btrim(new.crm_rep_label)) is not distinct from lower(btrim(old.crm_rep_label))
-         and new.active is not distinct from old.active then
-        return null;
-      end if;
-      v_labels := v_labels || lower(btrim(old.crm_rep_label));
+    if tg_op = 'DELETE' then return null; end if;
+    if tg_op = 'UPDATE' and lower(btrim(new.crm_rep_label)) is not distinct from lower(btrim(old.crm_rep_label))
+       and new.active is not distinct from old.active then
+      return null;
     end if;
-    update crm_sales_reps r set person_id = acc_rep_person(r.source_name, r.label)
-     where lower(btrim(r.label)) = any (v_labels)
-       and r.person_id is distinct from acc_rep_person(r.source_name, r.label);
+    v_labels := array[lower(btrim(new.crm_rep_label))];
+    update crm_rep_names r set person_id = acc_rep_person(r.source_name, r.label)
+     where r.person_id is null and lower(btrim(r.label)) = any (v_labels)
+       and acc_rep_person(r.source_name, r.label) is not null;
     return null;
   end if;
   raise exception 'acc_fill_seller_list_links: not made for %', tg_table_name;
@@ -240,7 +257,7 @@ CREATE FUNCTION public.acc_person_json(p_person uuid) RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-  select jsonb_build_object('person_id', u.id, 'name', u.name, 'active', u.active, 'role', u.role, 'rep', u.crm_rep_label,
+  select jsonb_build_object('person_id', u.id, 'name', u.name, 'active', u.active, 'role', u.role, 'rep', u.crm_rep_label, 'sells', u.sells,
     'test', u.name ilike 'Claude%' or u.name ilike 'QA %',
     'passcode', case when u.signin_hash like 'none:%' then 'none' when u.passcode_enc is not null then 'viewable' else 'earlier' end, 'passcode_set_at', u.passcode_set_at,
     'last_login', (select max(l.at) from usage_logins l where l.who = u.name),
@@ -263,9 +280,13 @@ CREATE FUNCTION public.acc_person_of(p_name text, p_kind text DEFAULT 'person'::
 --   perf_ticket_marks, crm_clients) reads the seller list first, because those names were written from it:
 --     1. a seller's source name (crm_sales_reps.source_name) -> that row's person;
 --     2. an old spelling (crm_rep_aliases.alias) -> its person, or else the person of the seller it names;
---     3. a seller's label (crm_sales_reps.label) -> that row's person;
+--     3. a seller's label as stored on the row -> that row's person (the table crm_sales_reps; since 5.3b5 the
+--        stored rows crm_rep_names, as the view crm_sales_reps shows a linked row by its person's current label: a
+--        label once given keeps reading as its person after the person's sales rep name changes in Access);
+--     3b. (since 5.3b) the sales rep name of a person who sells (board_users.crm_rep_label where sells), for a seller
+--        not on the seller list yet;
 --     4. a person's own name (board_users.name).
---   'person' (tsk_tasks.owner, written from the list of people): a person's own name first, then 1, 2 and 3.
+--   'person' (tsk_tasks.owner, written from the list of people): a person's own name first, then 1, 2, 3 and 3b.
 -- The first step that finds the name decides, even when its answer is no one (a seller with no person): a seller's
 -- name is never taken for someone else's. No person (null): an empty name, 'Unassigned' and 'Shared (store)' (the
 -- store as a whole), a name no step finds, and a step that finds two different people (it never guesses).
@@ -298,9 +319,18 @@ begin
   if hit then
     return case when cardinality(v) = 1 then v[1] end;
   end if;
-  select count(*) > 0, array_agg(distinct r.person_id) filter (where r.person_id is not null) into hit, v
-    from crm_sales_reps r where lower(btrim(r.label)) = k;
+  if to_regclass('public.crm_rep_names') is null then
+    select count(*) > 0, array_agg(distinct r.person_id) filter (where r.person_id is not null) into hit, v
+      from crm_sales_reps r where lower(btrim(r.label)) = k;
+  else
+    select count(*) > 0, array_agg(distinct r.person_id) filter (where r.person_id is not null) into hit, v
+      from crm_rep_names r where lower(btrim(r.label)) = k;
+  end if;
   if hit then
+    return case when cardinality(v) = 1 then v[1] end;
+  end if;
+  select array_agg(u.id) into v from board_users u where u.sells and lower(btrim(u.crm_rep_label)) = k;
+  if v is not null then
     return case when cardinality(v) = 1 then v[1] end;
   end if;
   if p_kind = 'seller' then
@@ -321,7 +351,7 @@ CREATE FUNCTION public.acc_rep_person(p_source text, p_label text) RETURNS uuid
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-  -- The person a row of the seller list (crm_sales_reps) stands for (wave 5, slice 5.3a): the person whose seller
+  -- The person a row of the seller list (crm_rep_names) stands for (wave 5, slice 5.3a): the person whose seller
   -- label (board_users.crm_rep_label) is the row's label, without case and outer spaces; a switched-on person before
   -- a switched-off one. No one (null) for 'Unassigned' ("Shared (store)", the store as a whole), for an empty label,
   -- when no person has the label, and when two people have it (among the switched-on, or, with none switched on,
@@ -365,6 +395,7 @@ CREATE FUNCTION public.acc_save_person(p_actor text, p_person jsonb, p_hash text
     AS $_$
 declare
   me jsonb := acc_me(p_actor); u board_users%rowtype; v_id uuid; v_name text; v_txt text; v_on boolean; src board_users%rowtype; k text; v_new boolean := false;
+  v_rep text; v_sells boolean; v_label text; v_check boolean; v_taken boolean;
 begin
   if p_person is null or jsonb_typeof(p_person) <> 'object' then raise exception 'person must be an object.'; end if;
   if not (p_person ? 'person_id') or p_person->>'person_id' is null then
@@ -402,6 +433,44 @@ begin
   if not v_new and p_person ? 'name' and btrim(coalesce(p_person->>'name', '')) is distinct from u.name then
     raise exception 'A name cannot be changed: it is on this person''s tickets, tasks and notes. Switch the person off and add a new one.';
   end if;
+  -- Sells (wave 5 slice 5.3b): a seller is told apart by the name the sales lists show (the sales rep name, else the
+  -- person's name). Checked when Sells is switched on or the sales rep name changes, before anything is written (an
+  -- unchanged person is never refused):
+  --   * while the person sells, that name is not the store's (its source name, label or an old spelling of it);
+  --   * a sales rep name (of anyone, selling or not) is no one else's: not another person's name or sales rep name,
+  --     switched on or off, selling or not, and not a seller list source name, label or old spelling that is
+  --     another person's. (A seller list row that is no one's yet is linked to this person by the seller list
+  --     trigger.) The same person's own name and own seller list row are fine. A seller list label is read as stored
+  --     on the row (since 5.3b5 crm_rep_names, behind the view crm_sales_reps that shows the person's current label),
+  --     so a label a person was known by before a rename stays theirs.
+  v_rep := case when p_person ? 'rep' then nullif(btrim(coalesce(p_person->>'rep', '')), '') else u.crm_rep_label end;
+  v_sells := case when p_person ? 'sells' then coalesce(p_person->'sells' = 'true'::jsonb, false) else u.sells end;
+  v_check := (v_sells and v_sells is distinct from u.sells) or (v_rep is distinct from nullif(btrim(u.crm_rep_label), ''));
+  if v_check then
+    v_label := lower(btrim(coalesce(nullif(btrim(v_rep), ''), case when v_sells then u.name end)));
+    if v_sells and (v_label in ('shared (store)', 'unassigned')
+                    or exists (select 1 from crm_sales_reps r where lower(btrim(r.source_name)) = 'unassigned'
+                                 and v_label in (lower(btrim(r.source_name)), lower(btrim(r.label))))
+                    or exists (select 1 from crm_rep_aliases a where lower(btrim(a.source_name)) = 'unassigned'
+                                 and lower(btrim(a.alias)) = v_label)) then
+      raise exception 'That sales rep name is the store''s. A seller needs a name of their own.';
+    end if;
+    if to_regclass('public.crm_rep_names') is null then
+      v_taken := exists (select 1 from crm_sales_reps r where r.person_id <> u.id
+                           and v_label in (lower(btrim(r.source_name)), lower(btrim(r.label))));
+    else
+      v_taken := exists (select 1 from crm_rep_names r where r.person_id <> u.id
+                           and v_label in (lower(btrim(r.source_name)), lower(btrim(r.label))));
+    end if;
+    if v_label is not null
+       and (v_taken
+            or exists (select 1 from board_users o where o.id <> u.id
+                         and (lower(btrim(o.name)) = v_label or lower(btrim(o.crm_rep_label)) = v_label))
+            or exists (select 1 from crm_rep_aliases a left join crm_sales_reps r on r.source_name = a.source_name
+                        where coalesce(a.person_id, r.person_id) <> u.id and lower(btrim(a.alias)) = v_label)) then
+      raise exception 'Someone else already has that sales rep name.';
+    end if;
+  end if;
   if p_person ? 'role' then
     v_txt := nullif(btrim(coalesce(p_person->>'role', '')), '');
     if length(v_txt) > 80 then raise exception 'That role is too long.'; end if;
@@ -418,6 +487,17 @@ begin
       insert into acc_log(actor, person_id, person, action, field, old_value, new_value) values (p_actor, u.id, u.name, 'profile', 'rep', u.crm_rep_label, v_txt);
     end if;
   end if;
+  if p_person ? 'sells' and v_sells is distinct from u.sells then
+    update board_users set sells = v_sells where id = u.id;
+    insert into acc_log(actor, person_id, person, action, field, old_value, new_value) values (p_actor, u.id, u.name, 'profile', 'sells', u.sells::text, v_sells::text);
+  end if;
+  -- after the write: a seller is read back as themselves, by their sales rep name and by their name (else the
+  -- refusal, and nothing of the save is kept)
+  if v_check and v_sells
+     and (acc_person_of(coalesce(nullif(btrim(v_rep), ''), u.name), 'seller') is distinct from u.id
+          or acc_person_of(u.name, 'seller') is distinct from u.id) then
+    raise exception 'Someone else already has that sales rep name.';
+  end if;
   if p_person ? 'active' then
     v_on := coalesce((p_person->>'active')::boolean, false);
     if not v_on and u.id = (me->>'person_id')::uuid then raise exception 'You cannot switch yourself off.'; end if;
@@ -431,6 +511,95 @@ begin
   end if;
   return acc_person_json(u.id);
 end $_$;
+
+
+--
+-- Name: acc_seller_label(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.acc_seller_label(p_person uuid) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  -- The name a person is shown by in the sales lists (wave 5, slice 5.3b): their sales rep name (crm_rep_label), else
+  -- their name. No one (null) for no person: the store as a whole, or an empty link. The same as acc_sellers.label.
+  select coalesce(nullif(btrim(u.crm_rep_label), ''), u.name) from board_users u where u.id = p_person
+$$;
+
+
+--
+-- Name: acc_seller_list_write(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.acc_seller_list_write() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- The old seller list as a view (wave 5, slice 5.3b5): crm_sales_reps shows the stored rows (crm_rep_names) with the
+-- label and "active" of the linked person; an INSTEAD OF INSERT, UPDATE or DELETE trigger on the view sends each write
+-- to crm_rep_names, so the Colibri import (crm_import_apply adds a new seller, crm_import_undo takes it away) and
+-- older writers keep working. On an update, the label and "active" are stored only when the statement changes them
+-- (a linked row shows the person's, which are not copied into the stored row); the source name, the link and the id
+-- are stored as written. The row given back (RETURNING) is the view's row after the write.
+declare
+  r crm_rep_names%rowtype;
+begin
+  if tg_op = 'INSERT' then
+    insert into crm_rep_names(id, source_name, label, active, person_id)
+    values (coalesce(new.id, nextval('crm_sales_reps_id_seq'::regclass)), new.source_name, new.label, coalesce(new.active, true), new.person_id)
+    returning * into r;
+  elsif tg_op = 'UPDATE' then
+    update crm_rep_names n
+       set id = new.id,
+           source_name = new.source_name,
+           label = case when new.label is distinct from old.label then new.label else n.label end,
+           active = case when new.active is distinct from old.active then new.active else n.active end,
+           person_id = new.person_id
+     where n.id = old.id
+    returning * into r;
+    if not found then return null; end if;
+  else
+    delete from crm_rep_names n where n.id = old.id returning * into r;
+    if not found then return null; end if;
+    return old;
+  end if;
+  select v.* into new from crm_sales_reps v where v.id = r.id;
+  return new;
+end $$;
+
+
+--
+-- Name: acc_seller_pick(text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.acc_seller_pick(p_who text, p_msg text) RETURNS uuid
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- The seller a writer picked (wave 5, slice 5.3b), as the link to store beside the name. p_who is what the page or
+-- service sent: a label as the pick lists show it, or a Colibri spelling (a seller's source name, an old spelling),
+-- compared without case and outer spaces, so that old and new services are both understood.
+--   * the store ('Unassigned', 'Shared (store)', the store's label in the seller list, or an old spelling of the
+--     store): no one (null). The store has no person;
+--   * else the person acc_person_of(p_who, 'seller') reads, who must be switched on and sell;
+--   * else, and for an empty p_who, the refusal p_msg (the writer's own sentence; the page shows it).
+declare
+  k text := lower(btrim(coalesce(p_who, '')));
+  v uuid;
+begin
+  if k <> '' and (k in ('unassigned', 'shared (store)')
+                  or exists (select 1 from crm_sales_reps r where lower(btrim(r.source_name)) = 'unassigned' and lower(btrim(r.label)) = k)
+                  or exists (select 1 from crm_rep_aliases a where lower(btrim(a.source_name)) = 'unassigned' and lower(btrim(a.alias)) = k)) then
+    return null;
+  end if;
+  if k <> '' then
+    v := acc_person_of(p_who, 'seller');
+  end if;
+  if v is null or not exists (select 1 from board_users u where u.id = v and u.active and u.sells) then
+    raise exception '%', coalesce(nullif(btrim(p_msg), ''), 'Choose a seller from the list.');
+  end if;
+  return v;
+end $$;
 
 
 --
@@ -528,7 +697,7 @@ CREATE FUNCTION public.acc_switch_off(p_actor text, p_person uuid, p_take uuid D
     AS $$
 declare
   me jsonb := acc_me(p_actor); u board_users%rowtype; k board_users%rowtype; v_take text; v_rights jsonb; r record;
-  v_name text; v_owner text; v_helper text; v_changed text[];
+  v_name text; v_owner text; v_owner_id uuid; v_helper text; v_changed text[];
   v_moved integer := 0; v_unassigned integer := 0; v_cleared integer := 0; v_person jsonb;
 begin
   select * into u from board_users where id = p_person for update;
@@ -546,15 +715,18 @@ begin
   end if;
   v_name := lower(btrim(u.name));
 
-  for r in select t.task_id, t.owner, t.helper, t.sensitive, s.ribbon from tsk_tasks t join tsk_scopes s on s.scope_id = t.scope_id
-            where not t.archived and t.status <> 'done' and (lower(btrim(t.owner)) = v_name or lower(btrim(t.helper)) = v_name)
+  -- the tasks the person owns, by the person link (wave 5, slice 5.3b), and the ones they help on, by name (the helper
+  -- is free text, with no link)
+  for r in select t.task_id, t.owner, t.owner_id, t.helper, t.sensitive, s.ribbon from tsk_tasks t join tsk_scopes s on s.scope_id = t.scope_id
+            where not t.archived and t.status <> 'done' and (t.owner_id = u.id or lower(btrim(t.helper)) = v_name)
             order by t.task_id for update of t loop
-    v_owner := r.owner; v_helper := r.helper; v_changed := '{}';
-    if lower(btrim(r.owner)) = v_name then
+    v_owner := r.owner; v_owner_id := r.owner_id; v_helper := r.helper; v_changed := '{}';
+    if r.owner_id = u.id then
+      -- handed over with its link, or left with no owner
       if v_take is not null and tsk_can_see(v_rights, r.ribbon, r.sensitive) then
-        v_owner := v_take; v_moved := v_moved + 1;
+        v_owner := v_take; v_owner_id := k.id; v_moved := v_moved + 1;
       else
-        v_owner := null; v_unassigned := v_unassigned + 1;
+        v_owner := null; v_owner_id := null; v_unassigned := v_unassigned + 1;
       end if;
       v_changed := array_append(v_changed, 'owner'::text);
     end if;
@@ -564,7 +736,7 @@ begin
       -- the taker was helping on this task and now owns it: nobody helps themself
       v_helper := null; v_changed := array_append(v_changed, 'helper'::text);
     end if;
-    update tsk_tasks set owner = v_owner, helper = v_helper, updated_at = now() where task_id = r.task_id;
+    update tsk_tasks set owner = v_owner, owner_id = v_owner_id, helper = v_helper, updated_at = now() where task_id = r.task_id;
     insert into tsk_log(task_id, action, actor, payload) values (r.task_id, 'changed', p_actor, jsonb_build_object('changed', to_jsonb(v_changed)));
   end loop;
 
@@ -585,8 +757,9 @@ declare me jsonb := acc_me(p_actor); k board_users%rowtype; v_name text; v_out j
 begin
   select lower(btrim(name)) into v_name from board_users where id = p_person;
   if not found then raise exception 'That person was not found.'; end if;
+  -- owned: by the person link (wave 5, slice 5.3b); helped: by name (the helper is free text, with no link)
   v_out := jsonb_build_object(
-    'owns',  (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and lower(btrim(t.owner)) = v_name),
+    'owns',  (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and t.owner_id = p_person),
     'helps', (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and lower(btrim(t.helper)) = v_name));
   if p_take is not null then
     if p_take = p_person then raise exception 'A person cannot take their own tasks. Choose someone else.'; end if;
@@ -598,7 +771,7 @@ begin
     end if;
     v_out := v_out || jsonb_build_object('cannot_see',
       (select count(*) from tsk_tasks t join tsk_scopes s on s.scope_id = t.scope_id
-        where not t.archived and t.status <> 'done' and lower(btrim(t.owner)) = v_name
+        where not t.archived and t.status <> 'done' and t.owner_id = p_person
           and not tsk_can_see(tsk_me(k.name), s.ribbon, t.sensitive)));
   end if;
   return v_out;
@@ -1257,7 +1430,9 @@ CREATE FUNCTION public.cat_model_buyers(p_model text) RETURNS jsonb
     AS $$
   -- Who bought a design: the sales as the screens read them (crm_lines_next: the tickets, and the lines of history
   -- that have no ticket). A voided or a training ticket is not in that reading; the client is the record the sale
-  -- belongs to now (a merged record's sales are its survivor's); the seller is the ticket line's.
+  -- belongs to now (a merged record's sales are its survivor's); the seller is the ticket line's: since wave 5, slice
+  -- 5.3b the label of its person (the line's own seller's when the line names one, else the ticket's; for a line of
+  -- history, the person its name reads as), 'Shared (store)' for the store, else the name as stored.
   select coalesce(jsonb_agg(r order by r->>'sold_at' desc, (r->>'id')::bigint desc), '[]'::jsonb)
   from (
     select jsonb_build_object(
@@ -1266,7 +1441,10 @@ CREATE FUNCTION public.cat_model_buyers(p_model text) RETURNS jsonb
       'client_id', t.client_id,
       'client_name', q.display_name,
       'related_party', coalesce(c.related_party, false),
-      'seller', coalesce(rp.label, t.advisor),
+      'seller', coalesce(acc_seller_label(case when l.line_id is null then acc_person_of(t.advisor, 'seller')
+                                               when nullif(btrim(l.extra->>'seller'), '') is not null then l.seller_id
+                                               else k.seller_id end),
+                         case when lower(btrim(t.advisor)) in ('unassigned', 'shared (store)') then 'Shared (store)' end, t.advisor),
       'variant_id', t.cat_variant_id,
       'size', l.size,
       'serial', l.serial_raw,
@@ -1278,7 +1456,6 @@ CREATE FUNCTION public.cat_model_buyers(p_model text) RETURNS jsonb
     from crm_lines_next t
     left join crm_clients c on c.client_id = t.client_id
     left join crm_queue q on q.client_id = t.client_id
-    left join crm_sales_reps rp on rp.source_name = t.advisor
     left join ops_ticket_lines l on l.line_id = t.ticket_line_id
     left join ops_tickets k on k.ticket_id = l.ticket_id
     where t.cat_model_id = p_model
@@ -2384,21 +2561,35 @@ CREATE FUNCTION public.crm_assign_owner(p_id text, p_owner text, p_reason text, 
     LANGUAGE plpgsql
     SET search_path TO 'public', 'pg_temp'
     AS $$
-declare r crm_clients%rowtype; v_old text; v_old_label text; v_new_label text; v_reason text := crm_blank(p_reason);
+declare
+  r crm_clients%rowtype; v_new uuid; v_name text; v_old text; v_old_id uuid; v_old_label text; v_new_label text;
+  v_reason text := crm_blank(p_reason);
 begin
   r := crm_open_record(p_id);
-  select label into v_new_label from crm_sales_reps where source_name = p_owner and active;
-  if v_new_label is null then perform crm_fail('Choose a current sales rep or the shared list.'); end if;
-  v_old := coalesce(r.assigned_owner, r.client_owner);
-  if v_old = p_owner then perform crm_fail('That is already the owner.'); end if;
+  -- The owner picked (wave 5, slice 5.3b): a switched-on seller, by label or by a Colibri spelling (the crm-api of
+  -- before 5.3b sends the seller list's source name), or the store (no one). The record stores the person's name and
+  -- link, the store as 'Unassigned' with no link. The history shows labels.
+  v_new := acc_seller_pick(p_owner, 'Choose a current sales rep or the shared list.');
+  v_name := coalesce((select u.name from board_users u where u.id = v_new), 'Unassigned');
+  v_new_label := coalesce(acc_seller_label(v_new), 'Shared (store)');
+  if r.assigned_owner is not null then
+    v_old := r.assigned_owner; v_old_id := r.assigned_owner_id;
+  else
+    v_old := r.client_owner; v_old_id := r.client_owner_id;
+  end if;
+  if v_old is not null and v_old_id is not distinct from v_new
+     and (v_new is not null or lower(btrim(v_old)) in ('unassigned', 'shared (store)')) then
+    perform crm_fail('That is already the owner.');
+  end if;
   if v_reason is not null and char_length(v_reason) > 300 then perform crm_fail('Keep the reason under 300 characters.'); end if;
-  select label into v_old_label from crm_sales_reps where source_name = v_old;
-  update crm_clients set assigned_owner = p_owner, assigned_by = p_actor, assigned_at = now(),
+  v_old_label := case when v_old is not null then coalesce(acc_seller_label(v_old_id),
+                                                        case when v_old_id is null and lower(btrim(v_old)) in ('unassigned', 'shared (store)') then 'Shared (store)' end,
+                                                        'Former owner') end;
+  update crm_clients set assigned_owner = v_name, assigned_owner_id = v_new, assigned_by = p_actor, assigned_at = now(),
     assignment_reason = 'manual' || coalesce(': ' || v_reason, '')
   where client_id = p_id;
   insert into crm_events (client_id, actor, action, field, old_value, new_value, note)
-  values (p_id, p_actor, 'owner_assigned', 'owner', coalesce(v_old_label, case when v_old is null then null else 'Former owner' end),
-          v_new_label, coalesce(v_reason, 'Reassigned by hand.'));
+  values (p_id, p_actor, 'owner_assigned', 'owner', v_old_label, v_new_label, coalesce(v_reason, 'Reassigned by hand.'));
 end $$;
 
 
@@ -2411,9 +2602,9 @@ CREATE FUNCTION public.crm_attention_ids(p_key text) RETURNS text[]
     SET search_path TO 'public', 'pg_temp'
     AS $$
   -- wave 3.4: only the columns read here, so the queue's per-client brand count (brands_bought) is not computed
-  with q as (select client_id, review_status, record_type, related_party, lifecycle_status, client_owner, display_name
+  -- wave 5.3b: the owner as crm_queue reads it from the person link (owner_kind: named, store or left)
+  with q as (select client_id, review_status, record_type, related_party, lifecycle_status, owner_kind, display_name
              from crm_queue where review_status not in ('merged','deleted')),
-  reps as (select source_name from crm_sales_reps where active),
   dup as (
     select e.client_id, m[1] other
     from crm_events e, regexp_matches(coalesce(e.note, ''), '\m((?:DLD|PRS)-\d{3,4})\M', 'g') m
@@ -2443,7 +2634,7 @@ CREATE FUNCTION public.crm_attention_ids(p_key text) RETURNS text[]
     select q.client_id from q
     where p_key = 'shared_active' and q.record_type = 'client' and not q.related_party
       and q.lifecycle_status in ('Active','At risk')
-      and (q.client_owner is null or q.client_owner = 'Unassigned' or q.client_owner not in (select source_name from reps))
+      and q.owner_kind <> 'named'
     union all
     select q.client_id from q join crm_clients c using (client_id)
     where p_key = 'no_phone' and q.record_type = 'client' and c.phone_flag = 'none' and crm_blank(c.phone_telegram) is null
@@ -2595,6 +2786,7 @@ declare
   v_dob date;
   v_owner text := crm_blank(p->>'owner');
   v_src text;
+  v_person uuid;
   v_how text := crm_blank(p->>'how_met');
   v_note text := crm_blank(p->>'note');
   v_force boolean := coalesce((p->>'force')::boolean, false);
@@ -2618,12 +2810,13 @@ begin
     if v_norm is null or length(regexp_replace(v_norm, '\D', '', 'g')) > 15 then perform crm_fail('That is not a phone number.'); end if;
   end if;
 
-  if v_owner is null then
-    v_src := 'Unassigned';
-  else
-    select source_name into v_src from crm_sales_reps where (label = v_owner or source_name = v_owner) and active limit 1;
-    if v_src is null then perform crm_fail('Choose a current sales rep or the shared list.'); end if;
+  -- The owner (wave 5, slice 5.3b): none sent is the store; else a switched-on seller by label or by a Colibri
+  -- spelling, or the store (acc_seller_pick). The record stores the person's name and link ('Unassigned' and no link
+  -- for the store); the history shows the label.
+  if v_owner is not null then
+    v_person := acc_seller_pick(v_owner, 'Choose a current sales rep or the shared list.');
   end if;
+  v_src := coalesce((select u.name from board_users u where u.id = v_person), 'Unassigned');
 
   if not v_force then
     select array_agg(x order by x) into v_dups from (
@@ -2642,16 +2835,16 @@ begin
 
   insert into crm_clients (client_id, record_type, record_state, in_colibri, in_marketing,
     name_marketing, phone_marketing, gender_marketing, dob_marketing, match_phone,
-    client_owner, assigned_owner, assigned_by, assigned_at, assignment_reason,
+    client_owner, client_owner_id, assigned_owner, assigned_owner_id, assigned_by, assigned_at, assignment_reason,
     added_by_hand, how_met)
   values (v_id, 'prospect', 'open', false, true,
     v_name, v_phone, v_gender, v_dob, v_norm,
-    v_src, v_src, p_actor, now(), 'manual: added by hand',
+    v_src, v_person, v_src, v_person, p_actor, now(), 'manual: added by hand',
     true, v_how);
 
   perform crm_recompute_flags(v_id);
   insert into crm_events (client_id, actor, action, field, new_value, note)
-    values (v_id, p_actor, 'created_by_hand', null, v_src, v_how);
+    values (v_id, p_actor, 'created_by_hand', null, coalesce(acc_seller_label(v_person), 'Shared (store)'), v_how);
   if v_note is not null then perform crm_add_note(v_id, v_note, p_actor); end if;
   return v_id;
 end $$;
@@ -2665,16 +2858,29 @@ CREATE FUNCTION public.crm_cockpit(p_rep text, p_today date DEFAULT CURRENT_DATE
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-declare v_src text; v_label text; v_days int := greatest(coalesce(p_days, 230), 1); v jsonb;
+declare
+  v_key text := lower(btrim(coalesce(p_rep, ''))); v_store boolean := false; v_person uuid; v_label text;
+  v_days int := greatest(coalesce(p_days, 230), 1); v jsonb;
 begin
-  select source_name, label into v_src, v_label from crm_sales_reps where lower(btrim(label)) = lower(btrim(coalesce(p_rep, ''))) order by active desc, id limit 1;
-  if v_src is null then raise exception 'No sales rep with that name.'; end if;
+  -- Whose clients (wave 5, slice 5.3b): the store's (its label 'Shared (store)', or 'Unassigned'), or a seller's, by
+  -- label (a former seller's too), else by any spelling acc_person_of reads for a person who sells. The clients are
+  -- the ones crm_queue gives that owner (owner_id; the store: owner_kind 'store').
+  if v_key in ('unassigned', 'shared (store)') then
+    v_store := true; v_label := 'Shared (store)';
+  else
+    select s.person_id, s.label into v_person, v_label from acc_sellers s
+     where lower(btrim(s.label)) = v_key order by s.active desc, s.person_id limit 1;
+    if v_person is null and v_key <> '' then
+      select s.person_id, s.label into v_person, v_label from acc_sellers s where s.person_id = acc_person_of(p_rep, 'seller');
+    end if;
+    if v_person is null then raise exception 'No sales rep with that name.'; end if;
+  end if;
   with mine as (
     select q.client_id, q.display_name, q.record_type, q.lifetime_spend_uzs, q.last_purchase_at, q.last_contact_on, q.last_contact_channel,
            q.do_not_contact, q.related_party, q.lifecycle_status, q.abc_class, q.birth_day_any, q.birth_month_any, q.birth_confirmed,
            extract(year from coalesce(k.dob_confirmed, k.dob_colibri, k.dob_marketing))::int birth_year
       from crm_queue q join crm_clients k on k.client_id = q.client_id
-     where q.client_owner = v_src and q.merged_into is null and k.record_state in ('open', 'confirmed', 'parked')   -- live records only
+     where (case when v_store then q.owner_kind = 'store' else q.owner_id = v_person end) and q.merged_into is null and k.record_state in ('open', 'confirmed', 'parked')   -- live records only
   ), raw_dates as (
     select m.client_id, m.display_name, 'birthday'::text kind, null::text label, m.birth_month_any mm, m.birth_day_any dd,
            case when m.birth_confirmed then m.birth_year end yy, m.birth_confirmed confirmed, m.do_not_contact
@@ -3843,10 +4049,10 @@ CREATE FUNCTION public.crm_insights(p_include_related boolean DEFAULT false) RET
     AS $$
 with
 asof as (select (now() at time zone 'Asia/Tashkent')::date as d),
-reps as (select source_name, label, active from crm_sales_reps),
+-- wave 5.3b: the owner as crm_queue reads it from the person link (owner_label; owner_kind named, store or left)
 live as (
-  select c.*, coalesce(c.assigned_owner, c.client_owner) as owner_src
-  from crm_clients c
+  select c.*, coalesce(c.assigned_owner, c.client_owner) as owner_src, q.owner_label as q_owner_label, q.owner_kind as q_owner_kind
+  from crm_clients c join crm_queue q on q.client_id = c.client_id
   where c.record_state not in ('merged','deleted','to_delete')
     and (p_include_related or not c.related_party)
 ),
@@ -3857,8 +4063,8 @@ bd as (
          (l.dob_confirmed is not null) as bd_confirmed,
          crm_next_birthday(coalesce(l.dob_confirmed, l.dob_colibri, l.dob_marketing), (select d from asof)) as next_bd,
          l.abc_class, l.lifecycle_status, l.rfm_segment, l.lifetime_spend_uzs as spend,
-         case when l.owner_src is null then null else coalesce(r.label, 'Unassigned') end as owner_label
-  from live l left join reps r on r.source_name = l.owner_src
+         case when l.owner_src is null then null else coalesce(l.q_owner_label, 'Unassigned') end as owner_label
+  from live l
   where coalesce(l.dob_confirmed, l.dob_colibri, l.dob_marketing) is not null and not coalesce(l.do_not_contact, false)
 ),
 cl as (
@@ -3866,11 +4072,10 @@ cl as (
          l.lifetime_spend_uzs as spend, l.purchase_occasions as occ,
          l.first_purchase_at, l.last_purchase_at, l.do_not_contact,
          extract(year from l.first_purchase_at)::int as first_year,
-         case when l.owner_src is null then null else coalesce(r.label, 'Unassigned') end as owner_label,
-         case when l.owner_src is null or l.owner_src = 'Unassigned' then 'shared'
-              when coalesce(r.active, false) then 'named' else 'left' end as owner_kind,
+         case when l.owner_src is null then null else coalesce(l.q_owner_label, 'Unassigned') end as owner_label,
+         case l.q_owner_kind when 'store' then 'shared' else l.q_owner_kind end as owner_kind,
          l.client_id in (select client_id from bd where next_bd - (select d from asof) between 0 and 30) as bday30
-  from live l left join reps r on r.source_name = l.owner_src
+  from live l
   where l.record_type = 'client' and coalesce(l.purchase_occasions, 0) > 0
 ),
 tx as (
@@ -4063,6 +4268,9 @@ begin
     referred_by    = coalesce(k.referred_by, d.referred_by),
     client_owner   = case when coalesce(k.assigned_owner, k.client_owner) is null then d.client_owner else k.client_owner end,
     assigned_owner = case when coalesce(k.assigned_owner, k.client_owner) is null then d.assigned_owner else k.assigned_owner end,
+    -- the person links go with the names (wave 5, slice 5.3b)
+    client_owner_id   = case when coalesce(k.assigned_owner, k.client_owner) is null then d.client_owner_id else k.client_owner_id end,
+    assigned_owner_id = case when coalesce(k.assigned_owner, k.client_owner) is null then d.assigned_owner_id else k.assigned_owner_id end,
     lifecycle_status = case when d.last_purchase_at > coalesce(k.last_purchase_at, date '1900-01-01') then d.lifecycle_status else coalesce(k.lifecycle_status, d.lifecycle_status) end,
     rfm_segment      = case when d.last_purchase_at > coalesce(k.last_purchase_at, date '1900-01-01') then d.rfm_segment else coalesce(k.rfm_segment, d.rfm_segment) end,
     abc_class        = least(k.abc_class, d.abc_class)
@@ -6928,12 +7136,14 @@ CREATE FUNCTION public.perf_earlier_sellers(p_store smallint DEFAULT 1) RETURNS 
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-  select coalesce(jsonb_agg(jsonb_build_object('seller', s.seller, 'name', s.seller) order by lower(s.seller), s.seller), '[]'::jsonb)
-    from (select distinct btrim(o.seller) as seller from ops_tickets o
-           where o.store_id = p_store and o.status = 'posted' and o.source <> 'training'
-             and o.sold_at >= ((now() at time zone 'Asia/Tashkent')::date - interval '24 months')::date
-             and nullif(btrim(o.seller), '') is not null) s
-   where not exists (select 1 from jsonb_array_elements(perf_sellers()) x where x->>'seller' = s.seller);
+  -- The former sellers (wave 5, slice 5.3b): people with the Sells tick who are switched off, and whose link is on a
+  -- posted ticket of the store of the last 24 months. Once each, by label.
+  select coalesce(jsonb_agg(jsonb_build_object('seller', s.label, 'name', s.label) order by lower(s.label), s.label), '[]'::jsonb)
+    from acc_sellers s
+   where not s.active
+     and exists (select 1 from ops_tickets o
+                  where o.seller_id = s.person_id and o.store_id = p_store and o.status = 'posted' and o.source <> 'training'
+                    and o.sold_at >= ((now() at time zone 'Asia/Tashkent')::date - interval '24 months')::date);
 $$;
 
 
@@ -6977,16 +7187,22 @@ begin
                       where v_store_att >= (g->>'from')::numeric order by (g->>'from')::numeric desc limit 1), 1) into v_guard;
   end if;
 
+  -- wave 5, slice 5.3b: one line per person (the link: perf_tickets.seller_id, perf_seller_months.person_id), whatever
+  -- spelling their tickets carry; a name with no person is a line of its own. seller is the person's label.
   for s in
-    select x.seller, coalesce(t.net, 0) net, coalesce(t.tickets, 0) tickets, m.plan_uzs, coalesce(m.commission, true) commission,
-           coalesce(m.programme_counts, '{}'::jsonb) overrides, m.paid_uzs,
-           coalesce(m.eligible, true) eligible, m.seller is not null in_split, m.person_id, m.share_pct     -- wave 4.1
-      from (select seller from perf_tickets(v_month, v_to, p_store) where basis = 'retail' and seller is not null
-            union select seller from perf_seller_months where store_id = p_store and month = v_month) x
-      left join (select seller, sum(net) net, count(*) filter (where has_sale) tickets
-                   from perf_tickets(v_month, v_to, p_store) where basis = 'retail' group by seller) t on t.seller = x.seller
-      left join perf_seller_months m on m.store_id = p_store and m.month = v_month and m.seller = x.seller
-     order by coalesce(t.net, 0) desc, x.seller
+    select coalesce(acc_seller_label(x.pid), x.name) as seller, x.k, coalesce(t.net, 0) net, coalesce(t.tickets, 0) tickets, m.plan_uzs,
+           coalesce(m.commission, true) commission, coalesce(m.programme_counts, '{}'::jsonb) overrides, m.paid_uzs,
+           coalesce(m.eligible, true) eligible, m.seller is not null in_split, coalesce(m.person_id, x.pid) person_id, m.share_pct     -- wave 4.1
+      from (select u.k, (min(u.pid::text))::uuid pid, min(u.name) name
+              from (select coalesce(seller_id::text, seller) k, seller_id pid, seller name from perf_tickets(v_month, v_to, p_store)
+                     where basis = 'retail' and seller is not null
+                    union all
+                    select coalesce(person_id::text, seller), person_id, seller from perf_seller_months where store_id = p_store and month = v_month) u
+             group by u.k) x
+      left join (select coalesce(seller_id::text, seller) k, sum(net) net, count(*) filter (where has_sale) tickets
+                   from perf_tickets(v_month, v_to, p_store) where basis = 'retail' group by 1) t on t.k = x.k
+      left join perf_seller_months m on m.store_id = p_store and m.month = v_month and coalesce(m.person_id::text, m.seller) = x.k
+     order by coalesce(t.net, 0) desc, 1
   loop
     v_att := case when s.plan_uzs > 0 then s.net / s.plan_uzs end;
     v_rate := 0;
@@ -7000,17 +7216,17 @@ begin
       -- piece-based programmes count pieces sold less pieces returned in the month, as the sales figures do
       select case pr->'rule'->>'kind'
         when 'multi_item' then (select count(*) from perf_tickets(v_month, v_to, p_store) t
-                                 where t.basis = 'retail' and t.seller = s.seller and t.has_sale and t.units >= 2)
+                                 where t.basis = 'retail' and coalesce(t.seller_id::text, t.seller) = s.k and t.has_sale and t.units >= 2)
         when 'lifecycle' then (select count(*) from perf_tickets(v_month, v_to, p_store) t
-                                where t.basis = 'retail' and t.seller = s.seller and t.lifecycle = pr->'rule'->>'value')
+                                where t.basis = 'retail' and coalesce(t.seller_id::text, t.seller) = s.k and t.lifecycle = pr->'rule'->>'value')
         when 'brand' then (select greatest(coalesce(sum(coalesce(l.qty, 1) * case l.kind when 'refund' then -1 else 1 end), 0), 0) from perf_tickets(v_month, v_to, p_store) t
                              join ops_ticket_lines l on l.ticket_id = t.ticket_id and l.kind in ('sale', 'refund')
-                            where t.basis = 'retail' and t.seller = s.seller
+                            where t.basis = 'retail' and coalesce(t.seller_id::text, t.seller) = s.k
                               and lower(btrim(l.brand_raw)) in (select lower(btrim(b)) from jsonb_array_elements_text(pr->'rule'->'brands') b))
         when 'category' then (select greatest(coalesce(sum(coalesce(l.qty, 1) * case l.kind when 'refund' then -1 else 1 end), 0), 0) from perf_tickets(v_month, v_to, p_store) t
                                 join ops_ticket_lines l on l.ticket_id = t.ticket_id and l.kind in ('sale', 'refund')
                                 join cat_models m on m.model_id = l.model_id
-                               where t.basis = 'retail' and t.seller = s.seller and m.category = pr->'rule'->>'category'
+                               where t.basis = 'retail' and coalesce(t.seller_id::text, t.seller) = s.k and m.category = pr->'rule'->>'category'
                                  and lower(btrim(coalesce(l.brand_raw, ''))) not in
                                      (select lower(btrim(b)) from jsonb_array_elements_text(coalesce(pr->'rule'->'exclude_brands', '[]'::jsonb)) b))
         else 0 end into v_auto;
@@ -7275,7 +7491,7 @@ declare
   v_basis text := nullif(btrim(coalesce(p->>'basis', '')), '');
   v_seller text := nullif(btrim(coalesce(p->>'seller', '')), '');
   v_client text := nullif(upper(btrim(coalesce(p->>'client_id', ''))), '');
-  v_old jsonb; v_people jsonb; v_key text; v_keys int;
+  v_old jsonb; v_pid uuid; v_name text; v_res uuid; v_kpid uuid; v_kname text;
 begin
   if not ops_has_right(p_actor, 'view_performance') then raise exception 'Your account cannot open Performance.'; end if;
   if not exists (select 1 from board_users u where u.name = p_actor and u.active and u.can_edit_performance) then
@@ -7284,19 +7500,30 @@ begin
   if not exists (select 1 from ops_tickets where ticket_id = p_ticket and source <> 'training') then raise exception 'No ticket with that reference.'; end if;
   if v_basis is not null and v_basis not in ('retail', 'founder', 'trade', 'staff', 'cost_transfer', 'other') then raise exception 'That is not a basis.'; end if;
   if v_client is not null and not exists (select 1 from crm_clients where client_id = v_client) then raise exception 'No client with that reference.'; end if;
+  -- wave 5, slice 5.3b: the seller sent (a label as the list shows it, or a spelling an older page sends) is a person
+  -- who sells, switched on or a former seller: the correction stores the link and the person's name beside it. Or it
+  -- is the person this ticket's correction already links (read by acc_person_of, or the label the page shows for that
+  -- person), even one who has since lost the Sells tick: the link and the stored name stay as they are, so that the
+  -- correction can be saved again from the page (a note changed, say). Else exactly a name some ticket carries that
+  -- is no one (the store), or the name already on this ticket's correction: the name is stored as written, and its
+  -- link is what that name reads as (the BEFORE INSERT trigger fills person_id from the name, on the ON CONFLICT path
+  -- too, since the update takes excluded.person_id)
   if v_seller is not null then
-    v_people := perf_sellers();
-    -- 1. the name a person of the list carries on tickets, or a name some ticket carries: kept as sent
-    if not exists (select 1 from jsonb_array_elements(v_people) x where x->>'seller' = v_seller)
-       and not exists (select 1 from ops_tickets o where btrim(o.seller) = v_seller and o.source <> 'training') then
-      -- 2. a person of the list by sales-rep name or by the name on their tickets, any case (what a person would type
-      --    in the free-text field of the page before this one): stored as the name that person's tickets carry
-      select min(x->>'seller'), count(distinct x->>'seller') into v_key, v_keys from jsonb_array_elements(v_people) x
-       where lower(btrim(x->>'label')) = lower(v_seller) or lower(x->>'seller') = lower(v_seller);
-      if v_keys = 1 then
-        v_seller := v_key;
-      -- 3. the name already on this ticket's correction stays
-      elsif not exists (select 1 from perf_ticket_marks k where k.ticket_id = p_ticket and btrim(k.seller) = v_seller) then
+    v_res := acc_person_of(v_seller, 'seller');
+    select k.person_id, k.seller into v_kpid, v_kname from perf_ticket_marks k where k.ticket_id = p_ticket;
+    select u.name into v_name from board_users u where u.id = v_res and u.sells;
+    if v_name is not null then
+      v_pid := v_res;
+      v_seller := v_name;
+    elsif v_kpid is not null
+          and (v_res = v_kpid or lower(btrim(acc_seller_label(v_kpid))) = lower(v_seller)) then
+      v_pid := v_kpid;
+      v_seller := v_kname;
+    else
+      v_pid := null;
+      if not (v_res is null
+              and exists (select 1 from ops_tickets o where btrim(o.seller) = v_seller and o.source <> 'training'))
+         and not (v_kname is not null and btrim(v_kname) = v_seller) then
         raise exception 'Choose the seller from the list.';
       end if;
     end if;
@@ -7305,10 +7532,10 @@ begin
   if v_basis is null and v_seller is null and v_client is null then
     delete from perf_ticket_marks where ticket_id = p_ticket;
   else
-    insert into perf_ticket_marks(ticket_id, basis, seller, client_id, note, updated_by)
-    values (p_ticket, v_basis, v_seller, v_client, nullif(btrim(coalesce(p->>'note', '')), ''), p_actor)
-    on conflict (ticket_id) do update set basis = excluded.basis, seller = excluded.seller, client_id = excluded.client_id,
-      note = excluded.note, updated_by = excluded.updated_by, updated_at = now();
+    insert into perf_ticket_marks(ticket_id, basis, seller, person_id, client_id, note, updated_by)
+    values (p_ticket, v_basis, v_seller, v_pid, v_client, nullif(btrim(coalesce(p->>'note', '')), ''), p_actor)
+    on conflict (ticket_id) do update set basis = excluded.basis, seller = excluded.seller, person_id = excluded.person_id,
+      client_id = excluded.client_id, note = excluded.note, updated_by = excluded.updated_by, updated_at = now();
   end if;
   insert into perf_input_log(actor, what, ref, old, new)
   values (p_actor, 'ticket', p_ticket::text, v_old, (select to_jsonb(k) - 'updated_at' from perf_ticket_marks k where k.ticket_id = p_ticket));
@@ -7350,23 +7577,23 @@ begin
                 'plan_large_uzs', inp.plan_large_uzs, 'visits', inp.visits, 'visits_appointment', inp.visits_appointment, 'fx', inp.fx, 'note', inp.note,
                 'updated_by', inp.updated_by, 'updated_at', inp.updated_at,
                 -- wave 4.1: the split in its own order; a row saved the old way shows the share its typed plan amounts to
+                -- wave 5, slice 5.3b: every row by its person (the months saved the old way are linked since 5.3b1), shown
+                -- under the person's label (name); seller is the name stored with the row
                 'sellers', coalesce((select jsonb_agg(jsonb_build_object('seller', m.seller, 'plan_uzs', m.plan_uzs, 'commission', m.commission,
                                               'programme_counts', m.programme_counts, 'paid_uzs', m.paid_uzs,
                                               'person_id', m.person_id, 'eligible', m.eligible, 'share_derived', m.share_pct is null,
                                               'share_pct', coalesce(m.share_pct, case when inp.plan_uzs > 0 and m.plan_uzs is not null then round(m.plan_uzs / inp.plan_uzs * 100, 2) end),
-                                              'name', coalesce((select e->>'label' from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = m.person_id), m.seller))
+                                              'name', coalesce(acc_seller_label(m.person_id), m.seller))
                                               order by m.pos nulls last, m.seller)
                                        from perf_seller_months m where m.store_id = p_store and m.month = v_month), '[]'::jsonb),
                 'people', v_people,
-                'prev_sellers', coalesce((select jsonb_agg(jsonb_build_object('seller', m.seller, 'person_id', k.pid, 'on_list', k.pid is not null and k.listed,
+                'prev_sellers', coalesce((select jsonb_agg(jsonb_build_object('seller', m.seller, 'person_id', m.person_id,
+                                              'on_list', m.person_id is not null
+                                                         and exists (select 1 from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = m.person_id),
                                               'commission', m.commission, 'eligible', m.eligible,
                                               'share_pct', coalesce(m.share_pct, case when v_prev_plan > 0 and m.plan_uzs is not null then round(m.plan_uzs / v_prev_plan * 100, 2) end))
                                               order by m.pos nulls last, m.seller)
                                        from perf_seller_months m
-                                       cross join lateral (
-                                         select coalesce(m.person_id, (select (e->>'person_id')::uuid from jsonb_array_elements(v_people) e where e->>'seller' = m.seller limit 1)) as pid) k0
-                                       cross join lateral (
-                                         select k0.pid, exists (select 1 from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = k0.pid) as listed) k
                                       where m.store_id = p_store and m.month = v_prev), '[]'::jsonb)),
     'cur', cur, 'ly', ly,
     'ytd', perf_period(v_year, v_to, p_store),
@@ -7388,7 +7615,7 @@ begin
                            'seller', t.seller, 'client_id', t.client_id, 'client', t.client_raw, 'note', t.note, 'basis', t.basis, 'basis_by', t.basis_by,
                            'net', t.net, 'units', t.units, 'large', t.large, 'lifecycle', t.lifecycle, 'days_since', t.days_since,
                            'marked', exists (select 1 from perf_ticket_marks k where k.ticket_id = t.ticket_id),
-                           'mark', (select jsonb_build_object('basis', k.basis, 'seller', k.seller, 'client_id', k.client_id, 'note', k.note)
+                           'mark', (select jsonb_build_object('basis', k.basis, 'seller', coalesce(acc_seller_label(k.person_id), k.seller), 'client_id', k.client_id, 'note', k.note)
                                       from perf_ticket_marks k where k.ticket_id = t.ticket_id)) order by t.sold_at, t.ticket_no)
                            from perf_tickets(v_month, v_to, p_store) t), '[]'::jsonb),
     'incentive', perf_incentive(v_month, p_store));
@@ -7409,7 +7636,7 @@ declare
   v_this  date := date_trunc('month', (now() at time zone 'Asia/Tashkent'))::date;
   v_month date; v_end date;
   v_people jsonb := perf_sellers();
-  v_editor boolean; v_pid uuid; v_name text; v_key text; v_mine text;
+  v_editor boolean; v_pid uuid; v_name text;
   v_months jsonb; doc jsonb; inc jsonb; r jsonb; v_rules jsonb;
   v_plan numeric; v_net numeric; v_fx numeric; v_next jsonb; v_comm jsonb;
 begin
@@ -7429,21 +7656,10 @@ begin
     v_name := coalesce((select e->>'label' from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = me.id), me.name);
   end if;
 
-  -- today's name on the tickets for this person, counted only when no other active person maps to the same name
-  -- (two people sharing a sales-rep name must never read each other's months)
-  select e->>'seller' into v_mine from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = v_pid
-     and (select count(*) from jsonb_array_elements(v_people) o where o->>'seller' = e->>'seller') = 1;
-  -- the name their row of this month carries; else today's
-  v_key := coalesce(
-    (select s.seller from perf_seller_months s where s.store_id = p_store and s.month = v_month and s.person_id = v_pid),
-    v_mine);
-
-  -- the months to choose from: a row of a split tied to them, a row saved the old way under their name, and always
-  -- the current month. Read from the split's own table only: no pass over the tickets (a month with sales and no
-  -- target has nothing to show).
+  -- wave 5, slice 5.3b: the person only. Their months are the rows tied to them (perf_seller_months.person_id; the
+  -- months saved the old way are linked since 5.3b1), and their line of the estimate is the one of their link.
   select coalesce(jsonb_agg(x.m order by x.m desc), '[]'::jsonb) into v_months from (
-    select s.month as m from perf_seller_months s
-     where s.store_id = p_store and (s.person_id = v_pid or (s.person_id is null and s.seller = v_mine))
+    select s.month as m from perf_seller_months s where s.store_id = p_store and s.person_id = v_pid
     union
     select v_this) x;
 
@@ -7457,10 +7673,10 @@ begin
   end if;
 
   -- the person's one row of the month's estimate; a row tied to somebody else is not theirs
-  if v_key is not null then
+  if exists (select 1 from perf_seller_months s where s.store_id = p_store and s.month = v_month and s.person_id = v_pid) then
     inc := perf_incentive(v_month, p_store);
     select x into r from jsonb_array_elements(coalesce(inc->'sellers', '[]'::jsonb)) x
-     where x->>'seller' = v_key and ((x->>'person_id')::uuid = v_pid or (x->>'person_id' is null and v_key = v_mine)) limit 1;
+     where (x->>'person_id')::uuid = v_pid and (x->>'in_split')::boolean limit 1;
   end if;
   v_plan := (r->>'plan')::numeric;
   if r is null or v_plan is null or v_plan <= 0 then return doc; end if;
@@ -7544,7 +7760,7 @@ declare
   v_basis text := btrim(coalesce(p->>'basis', ''));
   v_note text := nullif(btrim(coalesce(p->>'note', '')), '');
   v_person text := lower(btrim(coalesce(p->>'person_id', '')));
-  v_seller text; v_id bigint;
+  v_seller text; v_pid uuid; v_id bigint;
 begin
   if not ops_has_right(p_actor, 'view_performance') then raise exception 'Your account cannot open Performance.'; end if;
   if not exists (select 1 from board_users u where u.name = p_actor and u.active and u.can_edit_performance) then
@@ -7575,12 +7791,15 @@ begin
     insert into perf_input_log(actor, what, ref, old, new)
       values (p_actor, 'rule_add', 'basis:' || v_id, null, (select to_jsonb(r) from perf_basis_rules r where r.rule_id = v_id));
   else
-    select x->>'seller' into v_seller from jsonb_array_elements(perf_sellers()) x where lower(x->>'person_id') = v_person limit 1;
+    -- wave 5, slice 5.3b: a switched-on seller of the list; the rule stores the link and the person's name beside it
+    select u.name, u.id into v_seller, v_pid from board_users u
+     where exists (select 1 from jsonb_array_elements(perf_sellers()) x where lower(x->>'person_id') = v_person and (x->>'person_id')::uuid = u.id);
     if v_seller is null then raise exception 'Choose the person from the list.'; end if;
     if exists (select 1 from perf_seller_rules r where lower(btrim(r.pattern)) = lower(v_pattern)) then
       raise exception 'There is already a rule for that.';
     end if;
-    insert into perf_seller_rules(pattern, seller, added_by, added_at) values (v_pattern, v_seller, p_actor, now()) returning rule_id into v_id;
+    insert into perf_seller_rules(pattern, seller, person_id, added_by, added_at) values (v_pattern, v_seller, v_pid, p_actor, now())
+      returning rule_id into v_id;
     insert into perf_input_log(actor, what, ref, old, new)
       values (p_actor, 'rule_add', 'seller:' || v_id, null, (select to_jsonb(r) from perf_seller_rules r where r.rule_id = v_id));
   end if;
@@ -7673,9 +7892,10 @@ begin
                    'paid_months', coalesce(bc.n_paid, 0)) order by (r.kind = 'client') desc, r.rule_id)
                  from perf_basis_rules r left join bc on bc.rule_id = r.rule_id), '[]'::jsonb),
       'seller', coalesce((select jsonb_agg(jsonb_build_object('id', r.rule_id, 'pattern', r.pattern, 'seller', r.seller,
-                   'seller_name', coalesce((select x->>'label' from jsonb_array_elements(v_people) x where x->>'seller' = r.seller limit 1),
-                                           (select min(q.label) from crm_sales_reps q where q.source_name = r.seller), r.seller),
-                   'on_list', exists (select 1 from jsonb_array_elements(v_people) x where x->>'seller' = r.seller),
+                   -- wave 5, slice 5.3b: the rule's person (perf_seller_rules.person_id) by label; on the list while they sell
+                   -- and are switched on
+                   'seller_name', coalesce(acc_seller_label(r.person_id), r.seller),
+                   'on_list', r.person_id is not null and exists (select 1 from jsonb_array_elements(v_people) x where (x->>'person_id')::uuid = r.person_id),
                    'added_by', r.added_by, 'added_at', r.added_at, 'tickets', coalesce(sc.n, 0), 'tickets_all', coalesce(sc.n_all, 0),
                    'paid_months', coalesce(sc.n_paid, 0)) order by r.rule_id)
                  from perf_seller_rules r left join sc on sc.rule_id = r.rule_id), '[]'::jsonb)));
@@ -7831,7 +8051,7 @@ declare
   v_old jsonb; v_new jsonb; x jsonb; num text;
   v_plan numeric := (p->>'plan_uzs')::numeric;
   v_people jsonb; v_rows jsonb := '[]'::jsonb; n int; i int := 0; v_sum numeric := 0; v_left numeric; v_amt numeric;
-  v_pid uuid; v_seller text; v_share numeric; v_ids uuid[] := '{}'; v_keys text[] := '{}'; r record;
+  v_pid uuid; v_seller text; v_share numeric; v_ids uuid[] := '{}'; r record;
 begin
   if not ops_has_right(p_actor, 'view_performance') then raise exception 'Your account cannot open Performance.'; end if;
   if not exists (select 1 from board_users u where u.name = p_actor and u.active and u.can_edit_performance) then
@@ -7876,14 +8096,17 @@ begin
         raise exception 'A share is a number above 0 and up to 100, with at most two decimals.';
       end if;
       v_share := (x->>'share_pct')::numeric;
-      -- a person already in this month's split keeps the seller name of their row; a new one takes it from the list
+      -- wave 5, slice 5.3b: a row is the person's (perf_seller_months.person_id), whatever name it was saved under. A
+      -- person already in this month's split keeps their row and its name; a new one must be a seller of the list and
+      -- gets their own name as the row's name
       select s.seller into v_seller from perf_seller_months s where s.store_id = v_store and s.month = v_month and s.person_id = v_pid;
       if v_seller is null then
-        select e->>'seller' into v_seller from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = v_pid;
+        select u.name into v_seller from board_users u
+         where u.id = v_pid and exists (select 1 from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = v_pid);
       end if;
       if v_seller is null then raise exception 'That person is not on the list of salespeople.'; end if;
-      if v_pid = any (v_ids) or v_seller = any (v_keys) then raise exception 'A person can be in the split only once.'; end if;
-      v_ids := v_ids || v_pid; v_keys := v_keys || v_seller; v_sum := v_sum + v_share;
+      if v_pid = any (v_ids) then raise exception 'A person can be in the split only once.'; end if;
+      v_ids := v_ids || v_pid; v_sum := v_sum + v_share;
       v_rows := v_rows || jsonb_build_array(jsonb_build_object('person_id', v_pid, 'seller', v_seller, 'share_pct', v_share,
                   'commission', coalesce((x->>'commission')::boolean, true), 'eligible', coalesce((x->>'eligible')::boolean, true)));
     end loop;
@@ -7891,22 +8114,29 @@ begin
     -- the month's rows are locked first, so a payout saved at the same moment (perf_save_payout locks its row) is either
     -- seen by the check below or waits and then finds its row gone: a paid amount is never deleted unseen
     perform 1 from perf_seller_months s where s.store_id = v_store and s.month = v_month for update;
-    -- a row that is not sent goes, unless it holds counts typed over the tickets or a paid amount
-    if exists (select 1 from perf_seller_months s where s.store_id = v_store and s.month = v_month and not (s.seller = any (v_keys))
+    -- a row that is not sent goes, unless it holds counts typed over the tickets or a paid amount. A row with no person
+    -- (a name that is no one) is never sent, so it goes as before
+    if exists (select 1 from perf_seller_months s where s.store_id = v_store and s.month = v_month
+                  and (s.person_id is null or not (s.person_id = any (v_ids)))
                   and (s.paid_uzs is not null or s.programme_counts <> '{}'::jsonb)) then
       raise exception 'A person with programme counts or a paid amount saved for this month cannot leave the split. Clear them on the Incentive screen first.';
     end if;
-    delete from perf_seller_months s where s.store_id = v_store and s.month = v_month and not (s.seller = any (v_keys));
+    delete from perf_seller_months s where s.store_id = v_store and s.month = v_month
+       and (s.person_id is null or not (s.person_id = any (v_ids)));
     v_left := v_plan;
     for x in select t.value from jsonb_array_elements(v_rows) with ordinality t(value, ord) order by t.ord loop
       i := i + 1;
       v_amt := case when i < n then round(v_plan * (x->>'share_pct')::numeric / 100) else v_left end;
       v_left := v_left - v_amt;
       if v_amt < 0 then raise exception 'The store target is too small to split this way.'; end if;
-      insert into perf_seller_months(store_id, month, seller, plan_uzs, commission, share_pct, eligible, person_id, pos)
-      values (v_store, v_month, x->>'seller', v_amt, (x->>'commission')::boolean, (x->>'share_pct')::numeric, (x->>'eligible')::boolean, (x->>'person_id')::uuid, i)
-      on conflict (store_id, month, seller) do update set plan_uzs = excluded.plan_uzs, commission = excluded.commission,
-        share_pct = excluded.share_pct, eligible = excluded.eligible, person_id = excluded.person_id, pos = excluded.pos;
+      -- keyed by the person: the link trigger writes the person's name over a new row's name, so the name is no key
+      update perf_seller_months s set plan_uzs = v_amt, commission = (x->>'commission')::boolean, share_pct = (x->>'share_pct')::numeric,
+             eligible = (x->>'eligible')::boolean, pos = i
+       where s.store_id = v_store and s.month = v_month and s.person_id = (x->>'person_id')::uuid;
+      if not found then
+        insert into perf_seller_months(store_id, month, seller, plan_uzs, commission, share_pct, eligible, person_id, pos)
+        values (v_store, v_month, x->>'seller', v_amt, (x->>'commission')::boolean, (x->>'share_pct')::numeric, (x->>'eligible')::boolean, (x->>'person_id')::uuid, i);
+      end if;
     end loop;
   elsif exists (select 1 from perf_seller_months s where s.store_id = v_store and s.month = v_month and s.share_pct is not null) then
     -- wave 4.1: the split was not sent, so it stays; its personal targets follow the store plan
@@ -7945,15 +8175,32 @@ declare
   v_store smallint := coalesce((p->>'store_id')::smallint, 1);
   v_month date := date_trunc('month', (p->>'month')::date)::date;
   v_seller text := btrim(coalesce(p->>'seller', ''));
-  cur perf_seller_months%rowtype; v_counts jsonb; v_paid numeric;
+  cur perf_seller_months%rowtype; v_counts jsonb; v_paid numeric; v_pid uuid;
 begin
   if not ops_has_right(p_actor, 'view_performance') then raise exception 'Your account cannot open Performance.'; end if;
   if not exists (select 1 from board_users u where u.name = p_actor and u.active and u.can_edit_performance) then
     raise exception 'This account cannot edit Performance.';
   end if;
   if v_month is null then raise exception 'Say which month.'; end if;
-  select * into cur from perf_seller_months s where s.store_id = v_store and s.month = v_month and s.seller = v_seller for update;
-  if not found then raise exception 'That person is not in this month''s target split. Add them on the Inputs screen first.'; end if;
+  -- wave 5, slice 5.3b: the row of the person the name sent reads as (a label, or a spelling an older page sends);
+  -- a row with no person by its stored name; a row whose person is shown by that label
+  v_pid := acc_person_of(v_seller, 'seller');
+  if v_pid is not null then
+    select * into cur from perf_seller_months s where s.store_id = v_store and s.month = v_month and s.person_id = v_pid for update;
+  end if;
+  if cur.seller is null then
+    select * into cur from perf_seller_months s where s.store_id = v_store and s.month = v_month and s.seller = v_seller and s.person_id is null for update;
+  end if;
+  -- the label the page shows for a row's person, when the name no longer reads as them (a sales rep name of a person
+  -- who has lost the Sells tick): that row, if exactly one row of the month carries it
+  if cur.seller is null and v_seller <> '' then
+    if (select count(*) from perf_seller_months s where s.store_id = v_store and s.month = v_month and s.person_id is not null
+           and lower(btrim(acc_seller_label(s.person_id))) = lower(v_seller)) = 1 then
+      select * into cur from perf_seller_months s where s.store_id = v_store and s.month = v_month and s.person_id is not null
+         and lower(btrim(acc_seller_label(s.person_id))) = lower(v_seller) for update;
+    end if;
+  end if;
+  if cur.seller is null then raise exception 'That person is not in this month''s target split. Add them on the Inputs screen first.'; end if;
   v_counts := cur.programme_counts; v_paid := cur.paid_uzs;
   if p ? 'programme_counts' then
     if jsonb_typeof(p->'programme_counts') not in ('object', 'null') then raise exception 'The programme counts were not understood.'; end if;
@@ -7967,9 +8214,9 @@ begin
   end if;
   if v_counts is distinct from cur.programme_counts or v_paid is distinct from cur.paid_uzs then
     update perf_seller_months s set programme_counts = v_counts, paid_uzs = v_paid
-     where s.store_id = v_store and s.month = v_month and s.seller = v_seller;
+     where s.store_id = v_store and s.month = v_month and s.seller = cur.seller;
     insert into perf_input_log(actor, what, ref, old, new)
-    values (p_actor, 'payout', v_month::text || ' ' || v_seller,
+    values (p_actor, 'payout', v_month::text || ' ' || cur.seller,
             jsonb_build_object('programme_counts', cur.programme_counts, 'paid_uzs', cur.paid_uzs),
             jsonb_build_object('programme_counts', v_counts, 'paid_uzs', v_paid));
   end if;
@@ -7985,12 +8232,13 @@ CREATE FUNCTION public.perf_sellers() RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-  select coalesce(jsonb_agg(jsonb_build_object('person_id', x.id, 'name', x.name, 'label', x.label, 'seller', x.seller) order by x.label, x.name, x.id), '[]'::jsonb)
-    from (select u.id, u.name, btrim(u.crm_rep_label) as label,
-                 (select min(r.source_name) from crm_sales_reps r where r.active and r.label = btrim(u.crm_rep_label)) as seller
-            from board_users u
-           where u.active and nullif(btrim(u.crm_rep_label), '') is not null) x
-   where x.seller is not null;
+  -- The people who can be given a target (wave 5, slice 5.3b): the switched-on sellers of the one list (acc_sellers:
+  -- the Sells tick in Access). seller is the label the screens show (the sales rep name, else the name); the rows are
+  -- tied to the person (person_id), not to a name.
+  select coalesce(jsonb_agg(jsonb_build_object('person_id', s.person_id, 'name', s.name, 'label', s.label, 'seller', s.label)
+                            order by s.label, s.name, s.person_id), '[]'::jsonb)
+    from acc_sellers s
+   where s.active;
 $$;
 
 
@@ -8011,15 +8259,18 @@ $$;
 -- Name: perf_tickets(date, date, smallint); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.perf_tickets(p_from date, p_to date, p_store smallint DEFAULT 1) RETURNS TABLE(ticket_id uuid, ticket_no text, sold_at date, month date, source text, seller text, client_id text, client_raw text, note text, basis text, basis_by text, has_sale boolean, net numeric, gross numeric, units integer, large boolean, lifecycle text, days_since integer)
+CREATE FUNCTION public.perf_tickets(p_from date, p_to date, p_store smallint DEFAULT 1) RETURNS TABLE(ticket_id uuid, ticket_no text, sold_at date, month date, source text, seller text, seller_id uuid, client_id text, client_raw text, note text, basis text, basis_by text, has_sale boolean, net numeric, gross numeric, units integer, large boolean, lifecycle text, days_since integer)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-  with t as (
+  -- wave 5, slice 5.3b: whose sale it is goes by the person link: the correction's (perf_ticket_marks.person_id), else
+  -- the seller rule's (perf_seller_rules.person_id), else the ticket's (ops_tickets.seller_id). seller is that person's
+  -- label (the sales rep name, else the name); a name with no person (the store, a name that is no one) as stored.
+  with t0 as (
     select o.ticket_id, coalesce(o.display_no, o.ticket_no) ticket_no, o.sold_at, date_trunc('month', o.sold_at)::date as month, o.source,
-           coalesce(nullif(btrim(k.seller), ''),
-                    (select r.seller from perf_seller_rules r where o.note ilike '%' || r.pattern || '%' order by r.rule_id limit 1),
-                    o.seller) as seller,
+           o.seller as o_seller, o.seller_id as o_seller_id, nullif(btrim(k.seller), '') as k_seller, k.person_id as k_person_id,
+           case when nullif(btrim(k.seller), '') is null then
+             (select r.rule_id from perf_seller_rules r where o.note ilike '%' || r.pattern || '%' order by r.rule_id limit 1) end as s_rule,
            coalesce(nullif(btrim(k.client_id), ''), o.client_id) as client_id,
            -- a corrected client is shown under its own name, not the name the ticket came with
            case when nullif(btrim(k.client_id), '') is null then o.client_raw
@@ -8035,6 +8286,14 @@ CREATE FUNCTION public.perf_tickets(p_from date, p_to date, p_store smallint DEF
       from ops_tickets o
       left join perf_ticket_marks k on k.ticket_id = o.ticket_id
      where o.store_id = p_store and o.status = 'posted' and o.source <> 'training'
+  ), t1 as (
+    select t0.*,
+           case when t0.k_seller is not null then t0.k_person_id when sr.rule_id is not null then sr.person_id else t0.o_seller_id end as seller_id,
+           case when t0.k_seller is not null then t0.k_seller when sr.rule_id is not null then sr.seller else t0.o_seller end as seller_name
+      from t0 left join perf_seller_rules sr on sr.rule_id = t0.s_rule
+  ), t as (
+    select t1.*, coalesce(nullif(btrim(u.crm_rep_label), ''), u.name, t1.seller_name) as seller
+      from t1 left join board_users u on u.id = t1.seller_id
   ), s as (
     select t.*, coalesce(l.has_sale, false) as has_sale, coalesce(l.net, 0) as net, coalesce(l.gross, 0) as gross, coalesce(l.units, 0)::int as units
       from t
@@ -8049,7 +8308,7 @@ CREATE FUNCTION public.perf_tickets(p_from date, p_to date, p_store smallint DEF
     select s.*, (select max(p.sold_at) from s p where p.client_id = s.client_id and p.basis = 'retail' and p.has_sale and p.sold_at < s.sold_at) as prev_at
       from s
   )
-  select h.ticket_id, h.ticket_no, h.sold_at, h.month, h.source, h.seller, h.client_id, h.client_raw, h.note, h.basis, h.basis_by, h.has_sale,
+  select h.ticket_id, h.ticket_no, h.sold_at, h.month, h.source, h.seller, h.seller_id, h.client_id, h.client_raw, h.note, h.basis, h.basis_by, h.has_sale,
          h.net, h.gross, h.units,
          h.has_sale and h.net >= 10000 * perf_fx(p_store, h.month) as large,
          case when h.basis <> 'retail' or not h.has_sale then null
@@ -8284,13 +8543,13 @@ begin
     select jsonb_agg(jsonb_build_object(
              'draft_id', d.draft_id, 'created_by', d.created_by, 'created_at', d.created_at,
              'client_id', d.client_id, 'walk_in', d.walk_in, 'discount_reason', d.discount_reason,
-             'seller', (select r.label from crm_sales_reps r where r.source_name = d.seller),
+             'seller', pos_seller_label(d.seller_id, d.seller),   -- wave 5, slice 5.3b: the label of the link
              'lines', coalesce((
                select jsonb_agg(jsonb_build_object(
                         'piece_id', l.piece_id, 'serial', o.serial, 'brand', o.brand, 'model_name', m.model_name,
                         'price_uzs', o.price_uzs, 'discount_pct', trim_scale(l.discount_pct),
                         'net_uzs', case when l.price_uzs is not distinct from o.price_uzs then l.net_uzs end, 'image', m.image_key,
-                        'seller', (select r.label from crm_sales_reps r where r.source_name = l.seller))
+                        'seller', pos_seller_label(l.seller_id, l.seller))
                       order by l.line_no)
                  from pos_draft_lines l
                  join ops_pieces o on o.piece_id = l.piece_id
@@ -8326,13 +8585,13 @@ begin
                  'client_name', case when p_with_clients and d.client_id is not null
                                      then (select q.display_name from crm_queue q where q.client_id = d.client_id) end,
                  'new_client', case when p_with_clients then d.new_client end,
-                 'seller', (select r.label from crm_sales_reps r where r.source_name = d.seller),
+                 'seller', pos_seller_label(d.seller_id, d.seller),   -- wave 5, slice 5.3b: the label of the link
                  'lines', coalesce((
                    select jsonb_agg(jsonb_build_object(
                             'piece_id', l.piece_id, 'serial', o.serial, 'brand', o.brand, 'model_name', m.model_name,
                             'price_uzs', o.price_uzs, 'discount_pct', trim_scale(l.discount_pct),
                             'net_uzs', case when l.price_uzs is not distinct from o.price_uzs then l.net_uzs end, 'image', m.image_key,
-                            'seller', (select r.label from crm_sales_reps r where r.source_name = l.seller))
+                            'seller', pos_seller_label(l.seller_id, l.seller))
                           order by l.line_no)
                      from pos_draft_lines l
                      join ops_pieces o on o.piece_id = l.piece_id
@@ -8470,7 +8729,10 @@ declare
   v_walk     boolean := coalesce((p->>'walk_in')::boolean, false);
   v_draft    bigint := nullif(btrim(p->>'draft_id'), '')::bigint;
   v_seller   text;
+  v_sid      uuid;
   v_label    text;
+  v_lid      uuid;
+  v_line_ids uuid[] := '{}';
   l          jsonb;
   pay        jsonb;
   v_src      text;
@@ -8522,19 +8784,23 @@ begin
     raise exception 'Your account cannot add clients. Choose a client on file, or Walk-in.';
   end if;
 
-  -- sellers: label → source_name, current reps only
+  -- sellers (wave 5, slice 5.3b): the label the page sent (or a Colibri spelling, from a service of before 5.3b) picks
+  -- a switched-on seller, or the store (no one); the link is stored with the person's name beside it, the store as
+  -- 'Unassigned' with no link. A line's own seller only where it is not the sale's.
   v_label := nullif(btrim(p->>'seller'), '');
   if v_label is null then raise exception 'choose a seller'; end if;
-  select min(source_name), count(*) into v_seller, i from crm_sales_reps where label = v_label and active;
-  if i <> 1 then raise exception 'choose a seller: % is not a current sales rep', v_label; end if;
+  v_sid := acc_seller_pick(v_label, format('choose a seller: %s is not a current sales rep', v_label));
+  v_seller := coalesce((select u.name from board_users u where u.id = v_sid), 'Unassigned');
   for l in select e from jsonb_array_elements(v_lines) e loop
     v_label := nullif(btrim(l->>'seller'), '');
     if v_label is null then
       v_line_src := v_line_src || v_seller;
+      v_line_ids := v_line_ids || v_sid;
     else
-      select min(source_name), count(*) into v_src, i from crm_sales_reps where label = v_label and active;
-      if i <> 1 then raise exception 'choose a seller: % is not a current sales rep', v_label; end if;
+      v_lid := acc_seller_pick(v_label, format('choose a seller: %s is not a current sales rep', v_label));
+      v_src := coalesce((select u.name from board_users u where u.id = v_lid), 'Unassigned');
       v_line_src := v_line_src || v_src;
+      v_line_ids := v_line_ids || v_lid;
     end if;
   end loop;
 
@@ -8650,10 +8916,10 @@ begin
   -- ticket
   v_tno := case when v_mode = 'live' then 'D-' || lpad(nextval('pos_ticket_no_seq')::text, 6, '0')
                 else 'T-' || lpad(nextval('pos_training_no_seq')::text, 6, '0') end;
-  insert into ops_tickets(store_id, source, ticket_no, sold_at, seller, client_id, walk_in, entered_by, fiscal_ref, status,
+  insert into ops_tickets(store_id, source, ticket_no, sold_at, seller, seller_id, client_id, walk_in, entered_by, fiscal_ref, status,
                           colibri_no, display_no, discount_reason, client_raw)
   values (1, case when v_mode = 'live' then 'delardi' else 'training' end, v_tno,
-          (now() at time zone 'Asia/Tashkent')::date, v_seller, v_client,
+          (now() at time zone 'Asia/Tashkent')::date, v_seller, v_sid, v_client,
           v_walk or (v_new is not null and v_mode <> 'live'),   -- wave 4.2b: a training new client is a Walk-in
           p_actor,
           nullif(btrim(p->>'fiscal_ref'), ''), 'posted',
@@ -8685,10 +8951,11 @@ begin
      where o.piece_id = (l->>'piece_id')::uuid;
     insert into ops_ticket_lines(ticket_id, line_no, kind, qty, article, colour, item_name, size, model_id, variant_id,
                                  serial_raw, brand_raw, price_list, price_current, discount_pct, discount_amt, net,
-                                 extra, piece_id)
+                                 extra, seller_id, piece_id)
     values (v_tid, i, 'sale', 1, pc.article, pc.colour_code, pc.model_name, pc.size, pc.model_id, pc.variant_id,
             pc.serial, pc.brand, pc.price_list, v_price, v_disc, v_price - v_net, v_net,
             case when v_line_src[i] is distinct from v_seller then jsonb_build_object('seller', v_line_src[i]) end,
+            case when v_line_src[i] is distinct from v_seller then v_line_ids[i] end,
             case when v_mode = 'live' then pc.piece_id end)
     returning line_id into v_line;
 
@@ -8784,7 +9051,7 @@ begin
   v := array_append(v, format(case when ru then 'Чек %s · %s' else 'Ticket %s · %s' end, coalesce(t.display_no, t.ticket_no),
                               to_char(t.loaded_at at time zone 'Asia/Tashkent', 'DD.MM.YYYY HH24:MI')));
   v := array_append(v, (case when ru then 'Продавец: ' else 'Seller: ' end)
-                       || coalesce((select label from crm_sales_reps where source_name = t.seller), ''));
+                       || coalesce(pos_seller_label(t.seller_id, t.seller), ''));   -- wave 5, slice 5.3b: by the link
   v := array_append(v, (case when ru then 'Клиент: ' else 'Client: ' end)
                        || case when t.client_id is null then (case when ru then 'Без карты клиента' else 'Walk-in' end)
                                else coalesce((select display_name from crm_queue where client_id = t.client_id), t.client_id) end);
@@ -8825,11 +9092,12 @@ CREATE FUNCTION public.pos_rep_source(p_label text) RETURNS text
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO 'public', 'pg_temp'
     AS $$
-declare v_src text; n int;
+-- The name stored for a seller picked at the till (kept for callers from before wave 5, slice 5.3b; the till itself
+-- calls acc_seller_pick): the picked seller's name, 'Unassigned' for the store, else the till's refusal.
+declare v uuid;
 begin
-  select min(source_name), count(*) into v_src, n from crm_sales_reps where label = btrim(p_label) and active;
-  if n <> 1 then raise exception 'choose a seller: % is not a current sales rep', btrim(p_label); end if;
-  return v_src;
+  v := acc_seller_pick(p_label, format('choose a seller: %s is not a current sales rep', btrim(p_label)));
+  return coalesce((select u.name from board_users u where u.id = v), 'Unassigned');
 end $$;
 
 
@@ -8900,6 +9168,22 @@ end $$;
 
 
 --
+-- Name: pos_seller_label(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.pos_seller_label(p_person uuid, p_name text) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+  -- The seller the till shows for a stored seller (wave 5, slice 5.3b): the label of the linked person
+  -- (acc_seller_label); for no link, 'Shared (store)' when the stored name is the store's ('Unassigned', or the label
+  -- itself), else nothing (null: no seller, or a name that is no seller), as the old list's lookup answered.
+  select coalesce(acc_seller_label(p_person),
+                  case when p_person is null and lower(btrim(p_name)) in ('unassigned', 'shared (store)') then 'Shared (store)' end)
+$$;
+
+
+--
 -- Name: pos_set_main_no(text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -8962,7 +9246,10 @@ declare
   v_walk   boolean := coalesce((p->>'walk_in')::boolean, false);
   v_draft  bigint := nullif(btrim(p->>'draft_id'), '')::bigint;
   v_seller text;
+  v_sid    uuid;
   v_srcs   text[] := '{}';
+  v_ids    uuid[] := '{}';
+  v_lid    uuid;
   l        jsonb;
   v_price  numeric;
   v_disc   numeric;
@@ -8990,10 +9277,21 @@ begin
     raise exception 'choose a client or walk-in: client % not found', v_client;
   end if;
 
-  -- sellers (optional while suspended)
-  if nullif(btrim(p->>'seller'), '') is not null then v_seller := pos_rep_source(p->>'seller'); end if;
+  -- sellers (optional while suspended). Wave 5, slice 5.3b: as pos_post_sale, a label (or a Colibri spelling) picks
+  -- a switched-on seller or the store; the link is stored with the person's name, the store as 'Unassigned', no link
+  if nullif(btrim(p->>'seller'), '') is not null then
+    v_sid := acc_seller_pick(p->>'seller', format('choose a seller: %s is not a current sales rep', btrim(p->>'seller')));
+    v_seller := coalesce((select u.name from board_users u where u.id = v_sid), 'Unassigned');
+  end if;
   for l in select e from jsonb_array_elements(v_lines) e loop
-    v_srcs := v_srcs || case when nullif(btrim(l->>'seller'), '') is not null then pos_rep_source(l->>'seller') end;
+    v_lid := null;
+    if nullif(btrim(l->>'seller'), '') is not null then
+      v_lid := acc_seller_pick(l->>'seller', format('choose a seller: %s is not a current sales rep', btrim(l->>'seller')));
+      v_srcs := v_srcs || coalesce((select u.name from board_users u where u.id = v_lid), 'Unassigned');
+    else
+      v_srcs := v_srcs || null::text;
+    end if;
+    v_ids := v_ids || v_lid;
   end loop;
 
   -- prices (optional) and discounts, as pos_post_sale checks them
@@ -9056,13 +9354,13 @@ begin
     if v_count >= 5 then
       raise exception 'Five sales are already suspended. Resume or cancel one of them first.';
     end if;
-    insert into pos_drafts(mode, client_id, walk_in, seller, fiscal_ref, created_by, discount_reason, new_client)
-    values (v_mode, v_client, v_walk, v_seller, nullif(btrim(p->>'fiscal_ref'), ''),
+    insert into pos_drafts(mode, client_id, walk_in, seller, seller_id, fiscal_ref, created_by, discount_reason, new_client)
+    values (v_mode, v_client, v_walk, v_seller, v_sid, nullif(btrim(p->>'fiscal_ref'), ''),
             coalesce(nullif(btrim(p_actor), ''), 'unknown'), v_reason, v_new)
     returning draft_id into v_draft;
   else
     update pos_drafts
-       set client_id = v_client, walk_in = v_walk, seller = v_seller, fiscal_ref = nullif(btrim(p->>'fiscal_ref'), ''),
+       set client_id = v_client, walk_in = v_walk, seller = v_seller, seller_id = v_sid, fiscal_ref = nullif(btrim(p->>'fiscal_ref'), ''),
            discount_reason = v_reason, new_client = v_new, updated_at = now()
      where draft_id = v_draft;
     delete from pos_draft_lines where draft_id = v_draft;
@@ -9071,11 +9369,11 @@ begin
   i := 0;
   for l in select e from jsonb_array_elements(v_lines) e loop
     i := i + 1;
-    insert into pos_draft_lines(draft_id, line_no, piece_id, price_uzs, discount_pct, net_uzs, seller, mode)
+    insert into pos_draft_lines(draft_id, line_no, piece_id, price_uzs, discount_pct, net_uzs, seller, seller_id, mode)
     values (v_draft, i, (l->>'piece_id')::uuid, (l->>'price_uzs')::bigint, coalesce((l->>'discount_pct')::numeric, 0),
             case when l->>'price_uzs' is not null and l->>'net_uzs' is not null
                  then pos_line_net((l->>'price_uzs')::numeric, coalesce((l->>'discount_pct')::numeric, 0), (l->>'net_uzs')::numeric)::bigint end,
-            v_srcs[i], v_mode);
+            v_srcs[i], v_ids[i], v_mode);
   end loop;
 
   return jsonb_build_object('draft_id', v_draft);
@@ -9107,9 +9405,14 @@ begin
   select * into t from ops_tickets where ticket_id = p_ticket;
   if not found then return null; end if;
   return jsonb_build_object(
-    'ticket', to_jsonb(t) - 'seller_raw' - 'card_no' - 'source_file' - 'seller_id',
-    'lines', coalesce((select jsonb_agg((to_jsonb(l) - 'extra' - 'ticket_id')
-                                        || jsonb_build_object('seller', l.extra->>'seller') order by l.line_no)
+    -- the seller links (ops_tickets.seller_id, ops_ticket_lines.seller_id) stay out; the label the till shows for each
+    -- goes beside the stored name as seller_label (wave 5, slice 5.3b; a line's is null when it has no seller of its own)
+    'ticket', (to_jsonb(t) - 'seller_raw' - 'card_no' - 'source_file' - 'seller_id')
+              || jsonb_build_object('seller_label', pos_seller_label(t.seller_id, t.seller)),
+    'lines', coalesce((select jsonb_agg((to_jsonb(l) - 'extra' - 'ticket_id' - 'seller_id')
+                                        || jsonb_build_object('seller', l.extra->>'seller',
+                                                              'seller_label', pos_seller_label(l.seller_id, l.extra->>'seller'))
+                                        order by l.line_no)
                          from ops_ticket_lines l where l.ticket_id = t.ticket_id), '[]'::jsonb),
     'payments', coalesce((select jsonb_agg(to_jsonb(y) - 'ticket_id' order by y.payment_id)
                             from ops_ticket_payments y where y.ticket_id = t.ticket_id), '[]'::jsonb),
@@ -9132,6 +9435,10 @@ declare
   v_from   date := nullif(btrim(v_p->>'from'), '')::date;
   v_to     date := nullif(btrim(v_p->>'to'), '')::date;
   v_seller text := nullif(btrim(v_p->>'seller'), '');
+  -- wave 5, slice 5.3b: the seller filter by the link. A label (or a Colibri spelling, from a service of before 5.3b)
+  -- names a person; the store's names ('Shared (store)', 'Unassigned') find the tickets with no seller link
+  v_store  boolean := lower(v_seller) in ('unassigned', 'shared (store)');
+  v_sid    uuid := case when v_seller is not null then acc_person_of(v_seller, 'seller') end;
   v_source text := nullif(btrim(v_p->>'source'), '');
   v_status text := nullif(btrim(v_p->>'status'), '');
   v_train  boolean := coalesce((v_p->>'training')::boolean, false);
@@ -9151,7 +9458,7 @@ begin
   if v_q is not null then v_like := '%' || regexp_replace(v_q, '([\\%_])', '\\\1', 'g') || '%'; end if;
 
   with f as (
-    select t.ticket_id, t.ticket_no, t.colibri_no, t.display_no, t.colibri_check, t.source, t.sold_at, t.status, t.seller, t.client_id, t.walk_in, t.loaded_at,
+    select t.ticket_id, t.ticket_no, t.colibri_no, t.display_no, t.colibri_check, t.source, t.sold_at, t.status, t.seller, t.seller_id, t.client_id, t.walk_in, t.loaded_at,
            case when p_match_client then coalesce(cq.display_name, t.client_raw) end client_name,
            (select coalesce(sum(case l.kind when 'refund' then -l.net else l.net end), 0)
               from ops_ticket_lines l where l.ticket_id = t.ticket_id) net,
@@ -9163,7 +9470,7 @@ begin
      where (case when v_train then t.source = 'training' else t.source <> 'training' end)
        and (v_from is null or t.sold_at >= v_from)
        and (v_to is null or t.sold_at <= v_to)
-       and (v_seller is null or t.seller = v_seller)
+       and (v_seller is null or (case when v_store then t.seller_id is null else t.seller_id = v_sid end))
        and (v_source is null or t.source = v_source)
        and (v_status is null or t.status = v_status)
        and (v_q is null
@@ -9182,7 +9489,7 @@ begin
            'page', v_page,
            'rows', coalesce((select jsonb_agg(jsonb_build_object(
                        'ticket_id', x.ticket_id, 'ticket_no', x.ticket_no, 'display_no', coalesce(x.display_no, x.ticket_no), 'colibri_no', x.colibri_no, 'colibri_check', x.colibri_check, 'source', x.source, 'sold_at', x.sold_at,
-                       'status', x.status, 'seller', x.seller, 'client_id', x.client_id, 'client_name', x.client_name,
+                       'status', x.status, 'seller', x.seller, 'seller_label', pos_seller_label(x.seller_id, x.seller), 'client_id', x.client_id, 'client_name', x.client_name,
                        'walk_in', x.walk_in,
                        'items', x.first_item || case when x.n_lines > 1 then ' ×' || x.n_lines else '' end,
                        'lines', x.n_lines, 'net', x.net) order by x.sold_at desc, x.ticket_no desc)
@@ -9208,6 +9515,10 @@ declare
   v_from   date := nullif(btrim(v_p->>'from'), '')::date;
   v_to     date := nullif(btrim(v_p->>'to'), '')::date;
   v_seller text := nullif(btrim(v_p->>'seller'), '');
+  -- wave 5, slice 5.3b: the seller filter by the link. A label (or a Colibri spelling, from a service of before 5.3b)
+  -- names a person; the store's names ('Shared (store)', 'Unassigned') find the tickets with no seller link
+  v_store  boolean := lower(v_seller) in ('unassigned', 'shared (store)');
+  v_sid    uuid := case when v_seller is not null then acc_person_of(v_seller, 'seller') end;
   v_source text := nullif(btrim(v_p->>'source'), '');
   v_status text := nullif(btrim(v_p->>'status'), '');
   v_train  boolean := coalesce((v_p->>'training')::boolean, false);
@@ -9227,7 +9538,7 @@ begin
   if v_q is not null then v_like := '%' || regexp_replace(v_q, '([\\%_])', '\\\1', 'g') || '%'; end if;
 
   with f as (
-    select t.ticket_id, t.ticket_no, t.colibri_no, t.display_no, t.colibri_check, t.source, t.sold_at, t.status, t.seller, t.client_id, t.walk_in, t.loaded_at,
+    select t.ticket_id, t.ticket_no, t.colibri_no, t.display_no, t.colibri_check, t.source, t.sold_at, t.status, t.seller, t.seller_id, t.client_id, t.walk_in, t.loaded_at,
            coalesce(cq.display_name, t.client_raw) client_name,
            (select coalesce(sum(case l.kind when 'refund' then -l.net else l.net end), 0)
               from ops_ticket_lines l where l.ticket_id = t.ticket_id) net,
@@ -9239,7 +9550,7 @@ begin
      where (case when v_train then t.source = 'training' else t.source <> 'training' end)
        and (v_from is null or t.sold_at >= v_from)
        and (v_to is null or t.sold_at <= v_to)
-       and (v_seller is null or t.seller = v_seller)
+       and (v_seller is null or (case when v_store then t.seller_id is null else t.seller_id = v_sid end))
        and (v_source is null or t.source = v_source)
        and (v_status is null or t.status = v_status)
        and (v_q is null
@@ -9258,7 +9569,7 @@ begin
            'page', v_page,
            'rows', coalesce((select jsonb_agg(jsonb_build_object(
                        'ticket_id', x.ticket_id, 'ticket_no', x.ticket_no, 'display_no', coalesce(x.display_no, x.ticket_no), 'colibri_no', x.colibri_no, 'colibri_check', x.colibri_check, 'source', x.source, 'sold_at', x.sold_at,
-                       'status', x.status, 'seller', x.seller, 'client_id', x.client_id, 'client_name', x.client_name,
+                       'status', x.status, 'seller', x.seller, 'seller_label', pos_seller_label(x.seller_id, x.seller), 'client_id', x.client_id, 'client_name', x.client_name,
                        'walk_in', x.walk_in,
                        'items', x.first_item || case when x.n_lines > 1 then ' ×' || x.n_lines else '' end,
                        'lines', x.n_lines, 'net', x.net) order by x.sold_at desc, x.ticket_no desc)
@@ -11961,7 +12272,7 @@ CREATE FUNCTION public.tsk_save(p_user text, p_task jsonb) RETURNS jsonb
 declare
   me jsonb := tsk_me(p_user); v_manage boolean := (me->>'manage')::boolean;
   v_id uuid := nullif(p_task->>'task_id', '')::uuid; t tsk_tasks%rowtype; v_new boolean := false;
-  v_ribbon text; v_scope smallint; v_scope_ribbon text; v_owner text; v_status text; v_changed text[] := '{}';
+  v_ribbon text; v_scope smallint; v_scope_ribbon text; v_owner text; v_owner_id uuid; v_status text; v_changed text[] := '{}';
   v_title text; v_item jsonb; v_pos int := 0; v_keep bigint[] := '{}'; v_item_id bigint; v_body text; v_done boolean; v_c text; v_ids text[];
 begin
   if v_id is null then
@@ -11972,7 +12283,9 @@ begin
     if not coalesce((me->>v_ribbon)::boolean, false) then raise exception 'This account cannot add tasks there.'; end if;
     v_title := btrim(coalesce(p_task->>'title', ''));
     if v_title = '' then raise exception 'Give the task a title.'; end if;
-    insert into tsk_tasks(scope_id, title, owner, created_by) values (v_scope, left(v_title, 200), p_user, p_user) returning * into t;
+    -- the owner is the person saving it (wave 5, slice 5.3b: the link is stored beside the name)
+    select u.id into v_owner_id from board_users u where u.name = p_user;
+    insert into tsk_tasks(scope_id, title, owner, owner_id, created_by) values (v_scope, left(v_title, 200), p_user, v_owner_id, p_user) returning * into t;
     v_changed := array['created'];
   else
     select * into t from tsk_tasks where task_id = v_id for update;
@@ -11995,11 +12308,15 @@ begin
     v_owner := nullif(btrim(coalesce(p_task->>'owner', '')), '');
     if v_owner is distinct from t.owner then
       if v_owner is distinct from p_user and not v_manage then raise exception 'Only a manager can give a task to someone else.'; end if;
-      if v_owner is not null and not exists (select 1 from board_users u where u.name = v_owner and u.active
-             and case v_ribbon when 'floor' then u.can_use_floor_tasks else u.can_use_backoffice_tasks end) then
-        raise exception 'That person does not use this part of the tracker.';
+      if v_owner is not null then
+        select u.id into v_owner_id from board_users u where u.name = v_owner and u.active
+           and case v_ribbon when 'floor' then u.can_use_floor_tasks else u.can_use_backoffice_tasks end;
+        if v_owner_id is null then
+          raise exception 'That person does not use this part of the tracker.';
+        end if;
       end if;
-      t.owner := v_owner; v_changed := array_append(v_changed, 'owner'::text);
+      -- the link to the person checked here (wave 5, slice 5.3b); no one when the task is given to nobody
+      t.owner := v_owner; t.owner_id := v_owner_id; v_changed := array_append(v_changed, 'owner'::text);
     end if;
   end if;
   if p_task ? 'helper' and nullif(btrim(coalesce(p_task->>'helper', '')), '') is distinct from t.helper then
@@ -12029,7 +12346,7 @@ begin
     t.piece_ref := left(nullif(btrim(coalesce(p_task->>'piece_ref', '')), ''), 80); v_changed := array_append(v_changed, 'piece'::text);
   end if;
 
-  update tsk_tasks set scope_id = t.scope_id, title = t.title, notes = t.notes, owner = t.owner, helper = t.helper, due_on = t.due_on, priority = t.priority,
+  update tsk_tasks set scope_id = t.scope_id, title = t.title, notes = t.notes, owner = t.owner, owner_id = t.owner_id, helper = t.helper, due_on = t.due_on, priority = t.priority,
          status = t.status, done_at = t.done_at, sensitive = t.sensitive, piece_ref = t.piece_ref, updated_at = now() where task_id = t.task_id;
 
   if p_task ? 'clients' then
@@ -12338,103 +12655,6 @@ ALTER SEQUENCE public.acc_log_log_id_seq OWNED BY public.acc_log.log_id;
 
 
 --
--- Name: app_news; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.app_news (
-    id bigint NOT NULL,
-    published_at timestamp with time zone DEFAULT now() NOT NULL,
-    title_en text NOT NULL,
-    body_en text NOT NULL,
-    title_ru text DEFAULT ''::text NOT NULL,
-    body_ru text DEFAULT ''::text NOT NULL,
-    tools text[] DEFAULT '{}'::text[] NOT NULL,
-    CONSTRAINT app_news_body_en_check CHECK ((btrim(body_en) <> ''::text)),
-    CONSTRAINT app_news_title_en_check CHECK ((btrim(title_en) <> ''::text))
-);
-
-
---
--- Name: app_news_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-ALTER TABLE public.app_news ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME public.app_news_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
-
-
---
--- Name: app_news_seen; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.app_news_seen (
-    news_id bigint NOT NULL,
-    person_id uuid NOT NULL,
-    seen_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-
---
--- Name: app_tools; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.app_tools (
-    id text NOT NULL,
-    aliases text[] DEFAULT '{}'::text[] NOT NULL,
-    "position" integer NOT NULL,
-    name_en text NOT NULL,
-    short_en text NOT NULL,
-    name_ru text NOT NULL,
-    short_ru text NOT NULL,
-    desc_en text NOT NULL,
-    desc_ru text NOT NULL,
-    art text NOT NULL,
-    open_rights text[] NOT NULL,
-    no_right text NOT NULL,
-    active boolean DEFAULT true NOT NULL,
-    CONSTRAINT app_tools_id_check CHECK ((id ~ '^[a-z]{2,20}$'::text)),
-    CONSTRAINT app_tools_no_right_check CHECK ((no_right = ANY (ARRAY['grey'::text, 'hide'::text])))
-);
-
-
---
--- Name: auth_attempts; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.auth_attempts (
-    id bigint NOT NULL,
-    ip text NOT NULL,
-    ok boolean NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    device_id bigint
-);
-
-
---
--- Name: auth_attempts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.auth_attempts_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: auth_attempts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.auth_attempts_id_seq OWNED BY public.auth_attempts.id;
-
-
---
 -- Name: board_users; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -12586,6 +12806,188 @@ COMMENT ON COLUMN public.board_users.can_view_my_performance IS 'Performance: ma
 --
 
 COMMENT ON COLUMN public.board_users.can_view_manager_kpis IS 'Performance: may see and edit the managers'' scorecards. Needs can_view_performance (a table check and the Access tool keep the two in step).';
+
+
+--
+-- Name: crm_rep_aliases; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.crm_rep_aliases (
+    alias text NOT NULL,
+    source_name text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    note text,
+    person_id uuid
+);
+
+
+--
+-- Name: crm_rep_names; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.crm_rep_names (
+    id integer NOT NULL,
+    source_name text NOT NULL,
+    label text NOT NULL,
+    active boolean DEFAULT true NOT NULL,
+    person_id uuid
+);
+
+
+--
+-- Name: acc_seller_names; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.acc_seller_names WITH (security_invoker='true') AS
+ WITH s(spelling) AS (
+         SELECT lower(btrim(u_1.name)) AS lower
+           FROM public.board_users u_1
+        UNION
+         SELECT lower(btrim(u_1.crm_rep_label)) AS lower
+           FROM public.board_users u_1
+        UNION
+         SELECT lower(btrim(r.source_name)) AS lower
+           FROM public.crm_rep_names r
+          WHERE (r.person_id IS NOT NULL)
+        UNION
+         SELECT lower(btrim(r.label)) AS lower
+           FROM public.crm_rep_names r
+          WHERE (r.person_id IS NOT NULL)
+        UNION
+         SELECT lower(btrim(a.alias)) AS lower
+           FROM public.crm_rep_aliases a
+          WHERE (a.person_id IS NOT NULL)
+        ), k AS (
+         SELECT s.spelling,
+            COALESCE(public.acc_person_of(s.spelling, 'seller'::text), ( SELECT
+                        CASE
+                            WHEN (count(*) = 1) THEN (array_agg(u_1.id))[1]
+                            ELSE NULL::uuid
+                        END AS "case"
+                   FROM public.board_users u_1
+                  WHERE ((lower(btrim(u_1.crm_rep_label)) = s.spelling) AND (NOT (EXISTS ( SELECT 1
+                           FROM public.crm_rep_names r
+                          WHERE ((s.spelling = lower(btrim(r.source_name))) OR (s.spelling = lower(btrim(r.label))))))) AND (NOT (EXISTS ( SELECT 1
+                           FROM public.crm_rep_aliases a
+                          WHERE (lower(btrim(a.alias)) = s.spelling))))))) AS person_id
+           FROM s
+          WHERE (COALESCE(s.spelling, ''::text) <> ALL (ARRAY[''::text, 'unassigned'::text, 'shared (store)'::text]))
+        )
+ SELECT k.spelling,
+    k.person_id,
+    COALESCE(NULLIF(btrim(u.crm_rep_label), ''::text), u.name) AS label
+   FROM (k
+     JOIN public.board_users u ON ((u.id = k.person_id)));
+
+
+--
+-- Name: acc_sellers; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.acc_sellers WITH (security_invoker='true') AS
+ SELECT id AS person_id,
+    name,
+    COALESCE(NULLIF(btrim(crm_rep_label), ''::text), name) AS label,
+    active
+   FROM public.board_users u
+  WHERE sells;
+
+
+--
+-- Name: app_news; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_news (
+    id bigint NOT NULL,
+    published_at timestamp with time zone DEFAULT now() NOT NULL,
+    title_en text NOT NULL,
+    body_en text NOT NULL,
+    title_ru text DEFAULT ''::text NOT NULL,
+    body_ru text DEFAULT ''::text NOT NULL,
+    tools text[] DEFAULT '{}'::text[] NOT NULL,
+    CONSTRAINT app_news_body_en_check CHECK ((btrim(body_en) <> ''::text)),
+    CONSTRAINT app_news_title_en_check CHECK ((btrim(title_en) <> ''::text))
+);
+
+
+--
+-- Name: app_news_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+ALTER TABLE public.app_news ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.app_news_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
+-- Name: app_news_seen; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_news_seen (
+    news_id bigint NOT NULL,
+    person_id uuid NOT NULL,
+    seen_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: app_tools; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.app_tools (
+    id text NOT NULL,
+    aliases text[] DEFAULT '{}'::text[] NOT NULL,
+    "position" integer NOT NULL,
+    name_en text NOT NULL,
+    short_en text NOT NULL,
+    name_ru text NOT NULL,
+    short_ru text NOT NULL,
+    desc_en text NOT NULL,
+    desc_ru text NOT NULL,
+    art text NOT NULL,
+    open_rights text[] NOT NULL,
+    no_right text NOT NULL,
+    active boolean DEFAULT true NOT NULL,
+    CONSTRAINT app_tools_id_check CHECK ((id ~ '^[a-z]{2,20}$'::text)),
+    CONSTRAINT app_tools_no_right_check CHECK ((no_right = ANY (ARRAY['grey'::text, 'hide'::text])))
+);
+
+
+--
+-- Name: auth_attempts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.auth_attempts (
+    id bigint NOT NULL,
+    ip text NOT NULL,
+    ok boolean NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    device_id bigint
+);
+
+
+--
+-- Name: auth_attempts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.auth_attempts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: auth_attempts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.auth_attempts_id_seq OWNED BY public.auth_attempts.id;
 
 
 --
@@ -13393,6 +13795,7 @@ CREATE TABLE public.ops_ticket_lines (
     colour text,
     extra jsonb,
     purchase_no bigint DEFAULT nextval('public.crm_transactions_id_seq'::regclass) NOT NULL,
+    seller_id uuid,
     CONSTRAINT ops_ticket_lines_kind_check CHECK ((kind = ANY (ARRAY['sale'::text, 'refund'::text])))
 );
 
@@ -13509,7 +13912,11 @@ CREATE VIEW public.crm_sale_facts WITH (security_invoker='true') AS
         CASE
             WHEN (t.cat_model_id = COALESCE(l.model_id, t.cat_model_id)) THEN t.cat_variant_id
             ELSE NULL::text
-        END) AS variant_known
+        END) AS variant_known,
+        CASE
+            WHEN (NULLIF(btrim((l.extra ->> 'seller'::text)), ''::text) IS NOT NULL) THEN l.seller_id
+            ELSE k.seller_id
+        END AS advisor_id
    FROM ((((public.crm_client_now cm
      JOIN public.ops_tickets k ON ((k.client_id = cm.client_id)))
      JOIN public.ops_ticket_lines l ON ((l.ticket_id = k.ticket_id)))
@@ -13549,7 +13956,8 @@ UNION ALL
     NULL::text AS item_ticket,
     NULL::text AS article_ticket,
     NULL::text AS variant_ticket,
-    t.cat_variant_id AS variant_known
+    t.cat_variant_id AS variant_known,
+    public.acc_person_of(t.advisor, 'seller'::text) AS advisor_id
    FROM ((public.crm_client_now cm
      JOIN public.crm_transactions t ON ((t.client_id = cm.client_id)))
      LEFT JOIN public.cat_models m ON ((m.model_id = t.cat_model_id)))
@@ -13587,7 +13995,8 @@ UNION ALL
     NULL::text AS item_ticket,
     NULL::text AS article_ticket,
     NULL::text AS variant_ticket,
-    t.cat_variant_id AS variant_known
+    t.cat_variant_id AS variant_known,
+    public.acc_person_of(t.advisor, 'seller'::text) AS advisor_id
    FROM (public.crm_transactions t
      LEFT JOIN public.cat_models m ON ((m.model_id = t.cat_model_id)))
   WHERE ((t.ticket_line_id IS NULL) AND (t.client_id IS NULL));
@@ -13604,7 +14013,7 @@ CREATE VIEW public.crm_client_totals_next WITH (security_invoker='true') AS
     (sum(qty))::integer AS items_bought,
     min(sold_at) AS first_purchase_at,
     max(sold_at) AS last_purchase_at,
-    (NULLIF(count(DISTINCT advisor), 0))::integer AS advisors_seen,
+    (NULLIF(count(DISTINCT COALESCE((advisor_id)::text, lower(btrim(advisor)))), 0))::integer AS advisors_seen,
     (count(*))::integer AS lines,
     (count(*) FILTER (WHERE (origin <> 'ticket'::text)))::integer AS history_lines,
     sum(net_uzs) FILTER (WHERE (origin <> 'ticket'::text)) AS history_net_uzs
@@ -14212,19 +14621,6 @@ CREATE TABLE public.crm_personal (
 
 
 --
--- Name: crm_sales_reps; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.crm_sales_reps (
-    id integer NOT NULL,
-    source_name text NOT NULL,
-    label text NOT NULL,
-    active boolean DEFAULT true NOT NULL,
-    person_id uuid
-);
-
-
---
 -- Name: crm_queue; Type: VIEW; Schema: public; Owner: -
 --
 
@@ -14271,7 +14667,37 @@ CREATE VIEW public.crm_queue WITH (security_invoker='true') AS
     v.how_met,
     (EXTRACT(day FROM COALESCE(k.dob_confirmed, k.dob_colibri, k.dob_marketing)))::integer AS birth_day_any,
     (EXTRACT(month FROM COALESCE(k.dob_confirmed, k.dob_colibri, k.dob_marketing)))::integer AS birth_month_any,
-    (k.dob_confirmed IS NOT NULL) AS birth_confirmed
+    (k.dob_confirmed IS NOT NULL) AS birth_confirmed,
+        CASE
+            WHEN (k.assigned_owner IS NOT NULL) THEN k.assigned_owner_id
+            ELSE k.client_owner_id
+        END AS owner_id,
+        CASE
+            WHEN (
+            CASE
+                WHEN (k.assigned_owner IS NOT NULL) THEN k.assigned_owner_id
+                ELSE k.client_owner_id
+            END IS NOT NULL) THEN
+            CASE
+                WHEN (EXISTS ( SELECT 1
+                   FROM public.board_users u
+                  WHERE ((u.id =
+                        CASE
+                            WHEN (k.assigned_owner IS NOT NULL) THEN k.assigned_owner_id
+                            ELSE k.client_owner_id
+                        END) AND u.active AND u.sells))) THEN 'named'::text
+                ELSE 'left'::text
+            END
+            WHEN (lower(btrim(COALESCE(v.client_owner, ''::text))) = ANY (ARRAY[''::text, 'unassigned'::text, 'shared (store)'::text])) THEN 'store'::text
+            ELSE 'left'::text
+        END AS owner_kind,
+    COALESCE(( SELECT COALESCE(NULLIF(btrim(u.crm_rep_label), ''::text), u.name) AS label
+           FROM public.board_users u
+          WHERE (u.id = k.client_owner_id)),
+        CASE
+            WHEN ((k.client_owner_id IS NULL) AND (lower(btrim(k.client_owner)) = ANY (ARRAY['unassigned'::text, 'shared (store)'::text]))) THEN 'Shared (store)'::text
+            ELSE NULL::text
+        END) AS historic_owner_label
    FROM (( SELECT q.client_id,
             q.record_type,
             q.record_state,
@@ -14371,10 +14797,21 @@ CREATE VIEW public.crm_queue WITH (security_invoker='true') AS
                             WHEN 'Dormant'::text THEN 4
                             ELSE 5
                         END AS lifecycle_rank,
-                    ( SELECT r.label
-                           FROM public.crm_sales_reps r
-                          WHERE (r.source_name = COALESCE(c_1.assigned_owner, c_1.client_owner))
-                         LIMIT 1) AS owner_label
+                    COALESCE(( SELECT COALESCE(NULLIF(btrim(u.crm_rep_label), ''::text), u.name) AS label
+                           FROM public.board_users u
+                          WHERE (u.id =
+                                CASE
+                                    WHEN (c_1.assigned_owner IS NOT NULL) THEN c_1.assigned_owner_id
+                                    ELSE c_1.client_owner_id
+                                END)),
+                        CASE
+                            WHEN ((
+                            CASE
+                                WHEN (c_1.assigned_owner IS NOT NULL) THEN c_1.assigned_owner_id
+                                ELSE c_1.client_owner_id
+                            END IS NULL) AND (lower(btrim(COALESCE(c_1.assigned_owner, c_1.client_owner))) = ANY (ARRAY['unassigned'::text, 'shared (store)'::text]))) THEN 'Shared (store)'::text
+                            ELSE NULL::text
+                        END) AS owner_label
                    FROM (((public.crm_clients c_1
                      CROSS JOIN LATERAL ( SELECT (count(*) FILTER (WHERE ((v_1.f)::text = 'conflict'::text)))::integer AS conflict_fields,
                             (count(*) FILTER (WHERE ((v_1.f)::text = 'gap'::text)))::integer AS gap_fields,
@@ -14442,16 +14879,23 @@ ALTER SEQUENCE public.crm_recompute_runs_id_seq OWNED BY public.crm_recompute_ru
 
 
 --
--- Name: crm_rep_aliases; Type: TABLE; Schema: public; Owner: -
+-- Name: crm_sales_reps; Type: VIEW; Schema: public; Owner: -
 --
 
-CREATE TABLE public.crm_rep_aliases (
-    alias text NOT NULL,
-    source_name text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    note text,
-    person_id uuid
-);
+CREATE VIEW public.crm_sales_reps WITH (security_invoker='true') AS
+ SELECT r.id,
+    r.source_name,
+        CASE
+            WHEN (u.id IS NULL) THEN r.label
+            ELSE COALESCE(NULLIF(btrim(u.crm_rep_label), ''::text), u.name)
+        END AS label,
+        CASE
+            WHEN (u.id IS NULL) THEN r.active
+            ELSE (u.active AND u.sells)
+        END AS active,
+    r.person_id
+   FROM (public.crm_rep_names r
+     LEFT JOIN public.board_users u ON ((u.id = r.person_id)));
 
 
 --
@@ -14471,7 +14915,7 @@ CREATE SEQUENCE public.crm_sales_reps_id_seq
 -- Name: crm_sales_reps_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
-ALTER SEQUENCE public.crm_sales_reps_id_seq OWNED BY public.crm_sales_reps.id;
+ALTER SEQUENCE public.crm_sales_reps_id_seq OWNED BY public.crm_rep_names.id;
 
 
 --
@@ -15389,7 +15833,8 @@ CREATE TABLE public.pos_draft_lines (
     discount_pct numeric(6,4) DEFAULT 0 NOT NULL,
     seller text,
     mode text NOT NULL,
-    net_uzs bigint
+    net_uzs bigint,
+    seller_id uuid
 );
 
 
@@ -16133,10 +16578,24 @@ ALTER TABLE ONLY public.crm_recompute_runs ALTER COLUMN id SET DEFAULT nextval('
 
 
 --
+-- Name: crm_rep_names id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.crm_rep_names ALTER COLUMN id SET DEFAULT nextval('public.crm_sales_reps_id_seq'::regclass);
+
+
+--
 -- Name: crm_sales_reps id; Type: DEFAULT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.crm_sales_reps ALTER COLUMN id SET DEFAULT nextval('public.crm_sales_reps_id_seq'::regclass);
+
+
+--
+-- Name: crm_sales_reps active; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.crm_sales_reps ALTER COLUMN active SET DEFAULT true;
 
 
 --
@@ -16613,18 +17072,18 @@ ALTER TABLE ONLY public.crm_rep_aliases
 
 
 --
--- Name: crm_sales_reps crm_sales_reps_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: crm_rep_names crm_sales_reps_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.crm_sales_reps
+ALTER TABLE ONLY public.crm_rep_names
     ADD CONSTRAINT crm_sales_reps_pkey PRIMARY KEY (id);
 
 
 --
--- Name: crm_sales_reps crm_sales_reps_source_name_key; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: crm_rep_names crm_sales_reps_source_name_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.crm_sales_reps
+ALTER TABLE ONLY public.crm_rep_names
     ADD CONSTRAINT crm_sales_reps_source_name_key UNIQUE (source_name);
 
 
@@ -17698,6 +18157,13 @@ CREATE UNIQUE INDEX ops_ticket_lines_purchase_no_key ON public.ops_ticket_lines 
 
 
 --
+-- Name: ops_ticket_lines_seller_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ops_ticket_lines_seller_id_idx ON public.ops_ticket_lines USING btree (seller_id) WHERE (seller_id IS NOT NULL);
+
+
+--
 -- Name: ops_ticket_lines_serial; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17737,6 +18203,13 @@ CREATE INDEX perf_manager_cards_month ON public.perf_manager_cards USING btree (
 --
 
 CREATE UNIQUE INDEX perf_seller_months_person_key ON public.perf_seller_months USING btree (store_id, month, person_id) WHERE (person_id IS NOT NULL);
+
+
+--
+-- Name: pos_draft_lines_seller_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX pos_draft_lines_seller_id_idx ON public.pos_draft_lines USING btree (seller_id) WHERE (seller_id IS NOT NULL);
 
 
 --
@@ -17918,7 +18391,7 @@ CREATE TRIGGER cat_variants_to_order_default BEFORE INSERT ON public.cat_variant
 -- Name: crm_clients crm_clients_person_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER crm_clients_person_links BEFORE INSERT OR UPDATE OF client_owner, assigned_owner ON public.crm_clients FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'client_owner', 'client_owner_id', 'assigned_owner', 'assigned_owner_id');
+CREATE TRIGGER crm_clients_person_links BEFORE INSERT OR UPDATE OF client_owner, client_owner_id, assigned_owner, assigned_owner_id ON public.crm_clients FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'client_owner', 'client_owner_id', 'assigned_owner', 'assigned_owner_id');
 
 
 --
@@ -17936,17 +18409,24 @@ CREATE TRIGGER crm_rep_aliases_person_link BEFORE INSERT OR UPDATE OF source_nam
 
 
 --
--- Name: crm_sales_reps crm_sales_reps_alias_links; Type: TRIGGER; Schema: public; Owner: -
+-- Name: crm_rep_names crm_rep_names_alias_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER crm_sales_reps_alias_links AFTER UPDATE ON public.crm_sales_reps FOR EACH ROW WHEN ((old.person_id IS DISTINCT FROM new.person_id)) EXECUTE FUNCTION public.acc_fill_seller_list_links();
+CREATE TRIGGER crm_rep_names_alias_links AFTER UPDATE ON public.crm_rep_names FOR EACH ROW WHEN ((old.person_id IS DISTINCT FROM new.person_id)) EXECUTE FUNCTION public.acc_fill_seller_list_links();
 
 
 --
--- Name: crm_sales_reps crm_sales_reps_person_link; Type: TRIGGER; Schema: public; Owner: -
+-- Name: crm_rep_names crm_rep_names_person_link; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER crm_sales_reps_person_link BEFORE INSERT OR UPDATE OF source_name, label ON public.crm_sales_reps FOR EACH ROW EXECUTE FUNCTION public.acc_fill_seller_list_links();
+CREATE TRIGGER crm_rep_names_person_link BEFORE INSERT OR UPDATE OF source_name, label ON public.crm_rep_names FOR EACH ROW EXECUTE FUNCTION public.acc_fill_seller_list_links();
+
+
+--
+-- Name: crm_sales_reps crm_sales_reps_write; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER crm_sales_reps_write INSTEAD OF INSERT OR DELETE OR UPDATE ON public.crm_sales_reps FOR EACH ROW EXECUTE FUNCTION public.acc_seller_list_write();
 
 
 --
@@ -18002,35 +18482,35 @@ CREATE TRIGGER ops_receipts_arrival AFTER INSERT OR UPDATE ON public.ops_receipt
 -- Name: ops_tickets ops_tickets_person_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER ops_tickets_person_links BEFORE INSERT OR UPDATE OF seller ON public.ops_tickets FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'seller_id');
+CREATE TRIGGER ops_tickets_person_links BEFORE INSERT OR UPDATE OF seller, seller_id ON public.ops_tickets FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'seller_id');
 
 
 --
 -- Name: perf_seller_months perf_seller_months_person_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER perf_seller_months_person_links BEFORE INSERT OR UPDATE OF seller ON public.perf_seller_months FOR EACH ROW WHEN ((new.share_pct IS NOT NULL)) EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'person_id');
+CREATE TRIGGER perf_seller_months_person_links BEFORE INSERT OR UPDATE OF seller, person_id ON public.perf_seller_months FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'person_id');
 
 
 --
 -- Name: perf_seller_rules perf_seller_rules_person_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER perf_seller_rules_person_links BEFORE INSERT OR UPDATE OF seller ON public.perf_seller_rules FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'person_id');
+CREATE TRIGGER perf_seller_rules_person_links BEFORE INSERT OR UPDATE OF seller, person_id ON public.perf_seller_rules FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'person_id');
 
 
 --
 -- Name: perf_ticket_marks perf_ticket_marks_person_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER perf_ticket_marks_person_links BEFORE INSERT OR UPDATE OF seller ON public.perf_ticket_marks FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'person_id');
+CREATE TRIGGER perf_ticket_marks_person_links BEFORE INSERT OR UPDATE OF seller, person_id ON public.perf_ticket_marks FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'person_id');
 
 
 --
 -- Name: pos_drafts pos_drafts_person_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER pos_drafts_person_links BEFORE INSERT OR UPDATE OF seller ON public.pos_drafts FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'seller_id');
+CREATE TRIGGER pos_drafts_person_links BEFORE INSERT OR UPDATE OF seller, seller_id ON public.pos_drafts FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'seller_id');
 
 
 --
@@ -18044,7 +18524,7 @@ CREATE TRIGGER topics_touch BEFORE UPDATE ON public.topics FOR EACH ROW EXECUTE 
 -- Name: tsk_tasks tsk_tasks_person_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER tsk_tasks_person_links BEFORE INSERT OR UPDATE OF owner ON public.tsk_tasks FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('person', 'owner', 'owner_id');
+CREATE TRIGGER tsk_tasks_person_links BEFORE INSERT OR UPDATE OF owner, owner_id ON public.tsk_tasks FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('person', 'owner', 'owner_id');
 
 
 --
@@ -18311,10 +18791,10 @@ ALTER TABLE ONLY public.crm_rep_aliases
 
 
 --
--- Name: crm_sales_reps crm_sales_reps_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: crm_rep_names crm_sales_reps_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.crm_sales_reps
+ALTER TABLE ONLY public.crm_rep_names
     ADD CONSTRAINT crm_sales_reps_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
 
 
@@ -18455,6 +18935,14 @@ ALTER TABLE ONLY public.ops_ticket_lines
 
 
 --
+-- Name: ops_ticket_lines ops_ticket_lines_seller_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ops_ticket_lines
+    ADD CONSTRAINT ops_ticket_lines_seller_id_fkey FOREIGN KEY (seller_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: ops_ticket_lines ops_ticket_lines_ticket_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18572,6 +19060,14 @@ ALTER TABLE ONLY public.pos_draft_lines
 
 ALTER TABLE ONLY public.pos_draft_lines
     ADD CONSTRAINT pos_draft_lines_piece_id_fkey FOREIGN KEY (piece_id) REFERENCES public.ops_pieces(piece_id);
+
+
+--
+-- Name: pos_draft_lines pos_draft_lines_seller_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pos_draft_lines
+    ADD CONSTRAINT pos_draft_lines_seller_id_fkey FOREIGN KEY (seller_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
 
 
 --
@@ -19017,10 +19513,10 @@ ALTER TABLE public.crm_recompute_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.crm_rep_aliases ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: crm_sales_reps; Type: ROW SECURITY; Schema: public; Owner: -
+-- Name: crm_rep_names; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
-ALTER TABLE public.crm_sales_reps ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.crm_rep_names ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: crm_telegram_chats; Type: ROW SECURITY; Schema: public; Owner: -
@@ -19450,6 +19946,30 @@ GRANT ALL ON FUNCTION public.acc_right_keys() TO service_role;
 
 REVOKE ALL ON FUNCTION public.acc_save_person(p_actor text, p_person jsonb, p_hash text, p_enc text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.acc_save_person(p_actor text, p_person jsonb, p_hash text, p_enc text) TO service_role;
+
+
+--
+-- Name: FUNCTION acc_seller_label(p_person uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.acc_seller_label(p_person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.acc_seller_label(p_person uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION acc_seller_list_write(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.acc_seller_list_write() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.acc_seller_list_write() TO service_role;
+
+
+--
+-- Name: FUNCTION acc_seller_pick(p_who text, p_msg text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.acc_seller_pick(p_who text, p_msg text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.acc_seller_pick(p_who text, p_msg text) TO service_role;
 
 
 --
@@ -20980,6 +21500,14 @@ GRANT ALL ON FUNCTION public.pos_search_pieces(p_q text, p_mode text) TO service
 
 
 --
+-- Name: FUNCTION pos_seller_label(p_person uuid, p_name text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.pos_seller_label(p_person uuid, p_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.pos_seller_label(p_person uuid, p_name text) TO service_role;
+
+
+--
 -- Name: FUNCTION pos_set_main_no(p_main text, p_actor text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -21729,6 +22257,41 @@ GRANT ALL ON SEQUENCE public.acc_log_log_id_seq TO service_role;
 
 
 --
+-- Name: TABLE board_users; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.board_users TO service_role;
+
+
+--
+-- Name: TABLE crm_rep_aliases; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.crm_rep_aliases TO service_role;
+
+
+--
+-- Name: TABLE crm_rep_names; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.crm_rep_names TO service_role;
+
+
+--
+-- Name: TABLE acc_seller_names; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.acc_seller_names TO service_role;
+
+
+--
+-- Name: TABLE acc_sellers; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.acc_sellers TO service_role;
+
+
+--
 -- Name: TABLE app_news; Type: ACL; Schema: public; Owner: -
 --
 
@@ -21768,13 +22331,6 @@ GRANT ALL ON TABLE public.auth_attempts TO service_role;
 --
 
 GRANT ALL ON SEQUENCE public.auth_attempts_id_seq TO service_role;
-
-
---
--- Name: TABLE board_users; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.board_users TO service_role;
 
 
 --
@@ -22233,13 +22789,6 @@ GRANT ALL ON TABLE public.crm_personal TO service_role;
 
 
 --
--- Name: TABLE crm_sales_reps; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.crm_sales_reps TO service_role;
-
-
---
 -- Name: TABLE crm_queue; Type: ACL; Schema: public; Owner: -
 --
 
@@ -22261,10 +22810,10 @@ GRANT ALL ON SEQUENCE public.crm_recompute_runs_id_seq TO service_role;
 
 
 --
--- Name: TABLE crm_rep_aliases; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE crm_sales_reps; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON TABLE public.crm_rep_aliases TO service_role;
+GRANT ALL ON TABLE public.crm_sales_reps TO service_role;
 
 
 --
