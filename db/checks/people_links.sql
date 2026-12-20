@@ -12,6 +12,9 @@
 --                             the switched-off rows no ticket and no client names (the import's empty 'Sales rep N')
 --   reps_reading_otherwise    sellers whose source name or label reads as another person than their own
 --   aliases_differ            old spellings whose person is not their seller's, or that read as another person
+--   logs_unlinked             rows of the twenty "who did it" columns (the logs and stamps of slice 5.3c) whose name
+--                             is exactly a person's name and whose link is empty. A row written by the system, an
+--                             import or a helper has no person and is not counted
 select
   (select count(*) from public.ops_tickets where seller_id is distinct from public.acc_person_of(seller, 'seller')) as tickets_differ,
   (select count(*) from public.pos_drafts where seller_id is distinct from public.acc_person_of(seller, 'seller')) as drafts_differ,
@@ -33,4 +36,25 @@ select
       and (public.acc_person_of(r.source_name, 'seller') is distinct from r.person_id
            or public.acc_person_of(r.label, 'seller') is distinct from r.person_id)) as reps_reading_otherwise,
   (select count(*) from public.crm_rep_aliases a left join public.crm_rep_names r on r.source_name = a.source_name
-    where a.person_id is distinct from r.person_id or public.acc_person_of(a.alias, 'seller') is distinct from a.person_id) as aliases_differ;
+    where a.person_id is distinct from r.person_id or public.acc_person_of(a.alias, 'seller') is distinct from a.person_id) as aliases_differ,
+  (select sum(x.n) from (
+    select count(*) n from public.crm_events t join public.board_users u on u.name = t.actor where t.actor_id is null
+    union all select count(*) from public.crm_contacts t join public.board_users u on u.name = t.created_by where t.created_by_id is null
+    union all select count(*) from public.crm_export_log t join public.board_users u on u.name = t.actor where t.actor_id is null
+    union all select count(*) from public.crm_merge_log t join public.board_users u on u.name = t.actor where t.actor_id is null
+    union all select count(*) from public.ops_piece_events t join public.board_users u on u.name = t.actor where t.actor_id is null
+    union all select count(*) from public.ops_piece_changes t join public.board_users u on u.name = t.actor where t.actor_id is null
+    union all select count(*) from public.ops_link_runs t join public.board_users u on u.name = t.actor where t.actor_id is null
+    union all select count(*) from public.stk_train_events t join public.board_users u on u.name = t.actor where t.actor_id is null
+    union all select count(*) from public.write_log t join public.board_users u on u.name = t.actor where t.actor_id is null
+    union all select count(*) from public.usage_logins t join public.board_users u on u.name = t.who where t.who_id is null
+    union all select count(*) from public.acc_log t join public.board_users u on u.name = t.actor where t.actor_id is null
+    union all select count(*) from public.tsk_tasks t join public.board_users u on u.name = t.created_by where t.created_by_id is null
+    union all select count(*) from public.tsk_log t join public.board_users u on u.name = t.actor where t.actor_id is null
+    union all select count(*) from public.tsk_comments t join public.board_users u on u.name = t.author where t.author_id is null
+    union all select count(*) from public.tsk_checklist t join public.board_users u on u.name = t.done_by where t.done_by_id is null
+    union all select count(*) from public.perf_input_log t join public.board_users u on u.name = t.actor where t.actor_id is null
+    union all select count(*) from public.pos_settings_log t join public.board_users u on u.name = t.actor where t.actor_id is null
+    union all select count(*) from public.pos_drafts t join public.board_users u on u.name = t.created_by where t.created_by_id is null
+    union all select count(*) from public.ops_tickets t join public.board_users u on u.name = t.entered_by where t.entered_by_id is null
+    union all select count(*) from public.ops_tickets t join public.board_users u on u.name = t.voided_by where t.voided_by_id is null) x) as logs_unlinked;
