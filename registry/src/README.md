@@ -20,6 +20,7 @@ python3 build.py        # writes ../index.html
 | `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`), `el()`, `toast()`, `modal()` (a sheet; yes / no questions are the kit's `kitConfirm`), routes and `go()`, the hand-over to the home page's sign-in, the idle lock, the header and the TRAINING band, and the init block at the end |
 | `sale.js` | the sale screen: search and scan, the lines, discounts, sellers, the total; suspended sales (Suspend, the "Suspended (n)" list, Resume, Cancel, the "another sale is suspended" pop-up) |
 | `pay.js` | the payment screen, the review before Post (`#/review`), posting, and the receipt |
+| `outcome.js` | the posting outcome (U1-1 step A): the frozen attempt, the three outcomes, Check Tickets and Compare, the hand-off and open cases |
 | `crmshim.js` | the CRM session (crm-api `unlock` with the same passcode) and the free names `crm/src/addclient.js` needs |
 | `../../crm/src/addclient.js` | the CRM's own add-client form, **unchanged** |
 | `client.js` | the client on a sale: the slot, the search and the client panel |
@@ -114,7 +115,7 @@ The brand marks (`brand/`) are substituted as data URIs.
   and "Change the payment" keep everything. The server checks it all again. What
   happens next is **the posting outcome** (below), in a box beside the total,
   never in a toast.
-- **The posting outcome** (slice 6.0, U1-1 step A, `pay.js`, from
+- **The posting outcome** (slice 6.0, U1-1 step A, `outcome.js`, from
   `Usability_U1_Plan_20Dec2026.md`). The rule: the till never posts an uncertain
   sale a second time, and a search that finds nothing never turns that sale back
   into a postable one.
@@ -125,7 +126,14 @@ The brand marks (`brand/`) are substituted as data URIs.
     cannot keep it, the box says so and nothing is sent. From then on the sale
     cannot be edited, suspended, resumed over or replaced: New sale and Payment
     lead back to the review, which has no Post; leaving the review for another tab
-    asks first, and so does leaving the till.
+    asks first, and so does leaving the till. Closing or reloading the tab while a
+    sale is sending or unknown gets the browser's own question (a `beforeunload`
+    of its own, not `kitUnsaved`, whose Back guard would ask "Leave without
+    saving?" on a review where Back changes nothing). A second tap on Post finds
+    the attempt already frozen; nothing page-wide blocks Post, so after a hand-off
+    a new sale can be posted while the first request is still on its way. An
+    attempt or case in the tab that cannot be read at load is dropped, and one
+    line on the till says so and to check Tickets.
   - **Three outcomes, in `#post-outcome`.** *Posted*: a readable answer with a
     well-formed ticket id, the same mode and the same total; the sale is cleared
     and the receipt opens (if the receipt does not load, it stays Posted with "Load
@@ -137,24 +145,37 @@ The brand marks (`brand/`) are substituted as data URIs.
     before). *Status unknown*: anything else — no answer in 30 seconds, a cut
     connection, a 408, a 5xx, an answer that cannot be read, an "OK" without a
     good ticket id or with another total or mode, and a reload or a lock while
-    sending: "Sale status unknown. Do not post it again until Tickets has been
+    sending: "**Sale status unknown.** Do not post it again until Tickets has been
     checked." / «Статус продажи неизвестен. Не проводите продажу повторно, пока не
     проверите Чеки.» An answer that comes late counts only for the same attempt,
     still open, in the same session.
   - **Check Tickets** (Live) opens the list with fresh filters — from the attempt's
-    own Tashkent day to today, posted, this till — under a band naming the pieces
+    own Tashkent day through tomorrow (so an iPad clock a little slow near midnight
+    still covers today), posted, this till — under a band naming the pieces
     and the total, with Back to the frozen review. The till then reads every page
     of that list itself and the details of every ticket with the same total. A
     ticket agrees only if the source and status, pieces, each line's net, discount
     and seller, the sale's seller, the total, the payments by method and card type,
-    the operator ("Entered by" = the sending account) and the client (by reference;
-    a new client's name only with the Clients right) all agree. Any ticket opened
+    the operator and the client (by reference; with the Clients right a new
+    client's name must be there and the same) all agree. **The operator**:
+    sales-api gives "Entered by" as the person's seller label where the sign-in
+    name is a seller's (`actorLabel`: `acc_seller_names`, the label being
+    `coalesce(crm_rep_label, name)`). It agrees with the sending account's sign-in
+    name, or with its seller label kept with the attempt at Post (`label`: the CRM
+    session's `my_rep`, for the same person). Without a CRM session the page does
+    not know the label: another name is then marked in Compare ("Not counted",
+    with a note) but left out of the agreement — in Live the pieces themselves
+    tell the sale apart, a piece being sold once. *Step B item*: sales-api should
+    give the account's own seller label in `reference` (or the session) so the
+    operator is always compared strictly. Any ticket opened
     meanwhile has "Compare with this sale", which marks every difference. A page or
     a detail that fails leaves it unresolved, with Retry. "This is the sale" is
     offered to the account that sent it only when exactly one ticket agrees; after
     Yes that ticket is read again (still posted, not void, from the till, same mode,
     still agreeing) and only then is the sale cleared and its receipt shown.
-  - **Not found in Tickets** (Manage the till, on that person's own sign-in): a
+  - **Not found in Tickets** (Manage the till, on that person's own sign-in;
+    in Live only once a check of this attempt has finished or failed with Retry,
+    and at once when the till's mode changed since): a
     confirm naming the pieces and the total moves the frozen sale into a read-only
     **open case** (`sales_open_cases`, with who handed it off and when) and frees
     the till. A case is never posted again; its suspended-sale number is kept, and
@@ -170,7 +191,9 @@ The brand marks (`brand/`) are substituted as data URIs.
     (Manage the till, Admin's own confirm) or the hand-off.
   - **The suspended sale behind it** is read afresh before every disposition
     (match, discard, hand-off, closing a case) and by every check; missing or
-    different is reported, and proves nothing. It is never re-created, cancelled or
+    different is reported, and proves nothing. A manager without the post right
+    cannot read suspended sales: the box says it could not be read, and the
+    disposition goes ahead. It is never re-created, cancelled or
     dropped from the case. Its list is per mode: a sale sent in the other mode is
     handed off with a note that its suspended sale can be read only in that mode,
     and such a case is closed only from that mode.
@@ -210,7 +233,9 @@ clock), the posting outcome (`u1 …` checks: answers held, delayed, lost, cut,
 5xx, 408, unreadable, without a good ticket id, known refusals, a late answer
 after a reload, a lock or another sign-in, multi-page ticket lists, a list page
 or a detail that fails, other payments / operator / line seller / discount /
-client, two agreeing
+client, the operator by seller label (known and not known), a new sale after a
+hand-off while the first request is in flight, the attempt's Tashkent day
+(19:30 UTC), a kept sale that cannot be read, the unload question, two agreeing
 tickets, voids, mode switches, training, the hand-off and open cases, drafts,
 storage refused, other accounts, EN / RU at 390 / 768 / 1024 / 1280 px), Russian, the client panel, adding a client, no CRM access, suspended
 sales, the ticket list, void, admin, the landing tile, and the iPad sizes

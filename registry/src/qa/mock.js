@@ -19,7 +19,15 @@ const PASSCODES = {
   poster: { name: "Zz Poster", rights: { view: false, post: true, void: false, manage: false, crm: true, crm_edit: false } },
   // slice 6.0 (U1-1): a manager without the Clients right, for the reconciliation view of another person's sale
   boss: { name: "Zz Floor Manager", rights: { view: true, post: true, void: true, manage: true, crm: false, crm_edit: false } },
+  // slice 6.0 (U1-1 review): a manager who signs in under a name other than the seller label the API gives the sales they
+  // enter (sales-api actorLabel: acc_seller_names, the label being coalesce(crm_rep_label, name))
+  label: { name: "Zz Login Name", rights: { view: true, post: true, void: true, manage: true, crm: true, crm_edit: true } },
+  // slice 6.0 (U1-1 review): Manage the till without the post right (cannot read suspended sales)
+  keeper: { name: "Zz Keeper", rights: { view: true, post: false, void: true, manage: true, crm: false, crm_edit: false } },
 };
+// Who entered a sale goes out as that person's seller label where the sign-in name is a seller's (sales-api actorLabel).
+const ACTOR_LABEL = { "zz login name": "Zz Rep L." };
+const actorLabel = (name) => ACTOR_LABEL[String(name || "").trim().toLowerCase()] || name;
 const SELLERS = ["Zz Rep A.", "Zz Rep B.", "Shared (store)"];
 const CASH_NOTICE = 170000000;
 
@@ -294,7 +302,7 @@ function post(sale, actor, rights) {
   st.tickets.push({
     ticket: {
       ticket_id, store_id: 1, source: mode === "training" ? "training" : "delardi", ticket_no, sold_at: tkDate(0),
-      seller: sale.seller, client_id: client, client_raw: clientRaw, walk_in: walk, entered_by: actor, note: null,
+      seller: sale.seller, client_id: client, client_raw: clientRaw, walk_in: walk, entered_by: actorLabel(actor), note: null,
       fiscal_ref: sale.fiscal_ref || null, colibri_no: cno, display_no, colibri_check: null, colibri_note: null,
       status: "posted", receipt_text: text.join("\n"), void_reason: null, discount_reason: maxPct > 10 ? reason : null,
       voided_by: null, voided_at: null, loaded_at: now.toISOString(), updated_at: now.toISOString(),
@@ -510,7 +518,7 @@ const CRM_REPS = [
   { label: "Shared (store)", active: true },
 ];
 const CRM_USERS = { demo: { name: "Till Manager", can_edit: true, rep: null }, rep: { name: "Zz Rep A.", can_edit: true, rep: "Zz Rep A." },
-  poster: { name: "Zz Poster", can_edit: false, rep: null } };
+  poster: { name: "Zz Poster", can_edit: false, rep: null }, label: { name: "Zz Login Name", can_edit: true, rep: "Zz Rep L." } };
 let crm;
 function crmClient(o) {
   return Object.assign({

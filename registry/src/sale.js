@@ -458,7 +458,8 @@ function renderLine(l, i) {
 function renderSale(main) {
   if (S.attempt) { go("#/review"); return; }       // a sale sent with its outcome unknown: no new sale until it is resolved (U1-1)
   if (!S.rights.post) {
-    main.append(el("div", { class: "notice", text: tr("Your account cannot make sales.") }));
+    // U1-1: a manager who does not sell still sees the open cases and can check or close them
+    main.append(...[caseBand(), lostLine(), el("div", { class: "notice", text: tr("Your account cannot make sales.") })].filter(Boolean));
     return;
   }
   const s = S.sale;
@@ -482,6 +483,7 @@ function renderSale(main) {
       onclick: () => go("#/pay") }, tr("Payment →")));
   main.append(el("section", { class: "sheet", id: "screen-sale" },
     caseBand(),                                    // U1-1: handed-off sales with unknown status (Manage the till)
+    lostLine(),                                    // U1-1: a kept sale that could not be read at boot
     el("div", { class: "sale-head" }, el("h1", { class: "title", text: tr("New sale") }),
       el("div", { class: "aside" }, sellerSelect(), suspendTools())),
     s.draft_id ? el("p", { class: "resumed", text: tr("Resumed suspended sale #{n}. Post it, or suspend it again.", { n: s.draft_id }) }) : null,

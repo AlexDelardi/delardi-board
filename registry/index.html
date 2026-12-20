@@ -2961,7 +2961,7 @@ function renderLine(l, i) {
 function renderSale(main) {
   if (S.attempt) { go("#/review"); return; }
   if (!S.rights.post) {
-    main.append(el("div", { class: "notice", text: tr("Your account cannot make sales.") }));
+    main.append(...[caseBand(), lostLine(), el("div", { class: "notice", text: tr("Your account cannot make sales.") })].filter(Boolean));
     return;
   }
   const s = S.sale;
@@ -2985,6 +2985,7 @@ function renderSale(main) {
       onclick: () => go("#/pay") }, tr("Payment →")));
   main.append(el("section", { class: "sheet", id: "screen-sale" },
     caseBand(),
+    lostLine(),
     el("div", { class: "sale-head" }, el("h1", { class: "title", text: tr("New sale") }),
       el("div", { class: "aside" }, sellerSelect(), suspendTools())),
     s.draft_id ? el("p", { class: "resumed", text: tr("Resumed suspended sale #{n}. Post it, or suspend it again.", { n: s.draft_id }) }) : null,
@@ -3238,7 +3239,7 @@ Object.assign(RU, {
 });
 const METHOD_LABEL = { cash: "Cash", card: "Card", transfer: "Transfer" };
 const CARD_LABEL = { uzcard: "Uzcard", humo: "Humo", visa: "Visa" };
-let payMenuOpen = false, posting = false;
+let payMenuOpen = false;
 
 function cashPaid() { return S.sale.payments.filter((p) => p.method === "cash").reduce((t, p) => t + (p.amount || 0), 0); }
 function cashNoticeAt() { return (S.ref && S.ref.cash_notice_uzs) || 170000000; }
@@ -3311,7 +3312,7 @@ function renderPayRow(p, i) {
       onclick: () => { S.sale.payments.splice(i, 1); renderAll(); } }, "✕"));
 }
 async function postSale() {
-  if (posting || S.attempt || postBlocker()) return;
+  if (S.attempt || postBlocker()) return;
   const s = S.sale;
   const sale = {
     seller: s.seller,
@@ -3327,13 +3328,13 @@ async function postSale() {
   else if (s.new_client) sale.new_client = newClientBody(s.new_client);
   const a = freezeAttempt(sale);
   if (!a) return;
-  posting = true;
+  postingId = a.id;
   const token = S.token;
   const timer = setTimeout(() => attemptUnknown(a.id, "timeout"), SEND_LIMIT_MS);
   let r = null, fault = null, answered = false;
   try { r = await api("post", { sale, expect_mode: a.mode }); answered = true; } catch (e) { fault = e; }
   clearTimeout(timer);
-  posting = false;
+  if (postingId === a.id) postingId = null;
   if (!answered && fault && fault.status === 401 && knownRefusal(fault)) { if (S.attempt && S.attempt.id === a.id) attemptRefused(a, fault); return; }
   if (!S.attempt || S.attempt.id !== a.id || S.locked || S.token !== token) return;
   if (answered) attemptAnswered(a, r);
@@ -3421,7 +3422,7 @@ function renderPay(main) {
 function refreshReview() {
   const why = postBlocker();
   const b = $("#post");
-  if (b) { b.disabled = !!why || posting; if (!posting) b.textContent = tr("Post sale"); }
+  if (b) { b.disabled = !!why; b.textContent = tr("Post sale"); }
   const w = $("#review-why");
   if (w) w.textContent = payBlocker() || "";
 }
@@ -3556,7 +3557,6 @@ async function renderReceipt(main, id) {
 Object.assign(RU, {
   "Sending": "Отправка",
   "Sending the sale… Do not post it again and do not close this page.": "Отправляем продажу… Не проводите её повторно и не закрывайте страницу.",
-  "Status unknown": "Статус неизвестен",
   "Sale status unknown.": "Статус продажи неизвестен.",
   "Do not post it again until Tickets has been checked.": "Не проводите продажу повторно, пока не проверите Чеки.",
   "Not posted": "Не проведено",
@@ -3585,7 +3585,7 @@ Object.assign(RU, {
   "This sale was sent and cannot be changed until its outcome is known.": "Продажа отправлена, и её нельзя изменить, пока неизвестен результат.",
   "A sale by {name}": "Продажа: {name}",
   "The sale as it was sent, read-only. It is not posted again from here.": "Продажа в том виде, в каком была отправлена, только просмотр. Отсюда она повторно не проводится.",
-  "A sale by {name} has an unknown status.": "Статус продажи, которую провёл(а) {name}, неизвестен.",
+  "A sale by {name} has an unknown status.": "Статус продажи, которую отправил(а) {name}, неизвестен.",
   "A new sale can start once someone with Manage the till has checked Tickets or handed it off.":
     "Новую продажу можно начать, когда сотрудник с правом управления кассой проверит Чеки или передаст её.",
   "Checking Tickets…": "Проверяем Чеки…",
@@ -3593,10 +3593,10 @@ Object.assign(RU, {
   "The list of tickets could not be read.": "Список чеков не удалось прочитать.",
   "The list of tickets changed while it was read.": "Список чеков изменился во время чтения.",
   "Ticket {no} could not be read.": "Чек {no} не удалось прочитать.",
-  "{n} read since {d}; {m} with the same total.": "{n} с {d}; с той же суммой: {m}.",
+  "{n} read since {d}; {m} with the same total.": "Прочитано {n} начиная с {d}; с той же суммой: {m}.",
   "No ticket agrees with this sale.": "Ни один чек не совпадает с этой продажей.",
   "One ticket agrees with this sale: {no}.": "С этой продажей совпадает один чек: {no}.",
-  "{n} tickets agree with this sale, so the till cannot tell which one it is.": "С этой продажей совпадают {n} чека, поэтому касса не может определить, какой из них её.",
+  "{n} agree with this sale, so the till cannot tell which one it is.": "С этой продажей совпадают {n}, поэтому касса не может определить, какой из них её.",
   "agrees": "совпадает",
   "differs": "расходится",
   "This is the sale: {no}": "Это та продажа: {no}",
@@ -3656,6 +3656,12 @@ Object.assign(RU, {
   "A sale with unknown status is kept in this tab. If the tab is closed it is lost: check Tickets before entering it again.":
     "Продажа с неизвестным статусом хранится в этой вкладке. Если закрыть вкладку, она пропадёт: проверьте Чеки, прежде чем вводить её снова.",
   "Load the receipt again": "Загрузить чек ещё раз",
+  "Entered by {name}: this page cannot tell whether that is the seller name of {account}, so it is not counted. In Live the pieces tell the sale apart.":
+    "Внёс(ла) {name}: страница не может определить, имя ли это продавца {account}, поэтому это не учитывается. В боевом режиме продажу отличают изделия.",
+  "Not counted": "Не учитывается",
+  "This account cannot read suspended sales.": "Эта учётная запись не может открывать отложенные продажи.",
+  "A sale kept in this tab could not be read. If a sale was being sent, check Tickets before entering it again.":
+    "Продажу, сохранённую в этой вкладке, не удалось прочитать. Если продажа отправлялась, проверьте Чеки, прежде чем вводить её снова.",
 });
 PL.unknownSale = { en: ["sale with unknown status", "sales with unknown status"],
   ru: ["продажа с неизвестным статусом", "продажи с неизвестным статусом", "продаж с неизвестным статусом"] };
@@ -3668,6 +3674,8 @@ const SEND_LIMIT_MS = 30000;
 const TICKET_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 S.attempt = null; S.cases = []; S.refusal = null; S.check = null; S.checking = null; S.draftNote = null;
 let checkSeq = 0;
+let postingId = null;
+S.lostAttempt = false;
 let pageLeaving = false;
 window.addEventListener("pagehide", () => { pageLeaving = true; });
 
@@ -3679,22 +3687,27 @@ function storeJSON(key, val) {
     return sessionStorage.getItem(key) === t;
   } catch (e) { return false; }
 }
+function storedRaw(key) { try { return sessionStorage.getItem(key); } catch (e) { return null; } }
 function readJSON(key) { try { return JSON.parse(sessionStorage.getItem(key) || "null"); } catch (e) { return null; } }
 const validAttempt = (a) => !!(a && typeof a === "object" && typeof a.id === "string" && a.sale && Array.isArray(a.sale.lines) &&
   Array.isArray(a.sale.payments) && (a.mode === "live" || a.mode === "training") && typeof a.total === "number");
 const modeName = (m) => tr(m === "live" ? "Live" : "Training");
-const stamp = (iso) => fmtDate(iso) + " " + fmtTime(iso);
+const ocStamp = (iso) => fmtDate(iso) + " " + fmtTime(iso);
 const sameName = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase() && !blank(a);
 const piecesText = (s) => s.lines.map((l) => [l.brand, pieceName(l), l.serial].filter(Boolean).join(" ")).join("; ");
 function tkDayOf(iso) {
   const t = tashkentDay(iso);
   return t ? t.y + "-" + String(t.m).padStart(2, "0") + "-" + String(t.d).padStart(2, "0") : tkToday(0);
 }
-function btn(id, text, onclick, cls) { return el("button", { type: "button", class: "btn" + (cls ? " " + cls : ""), id, onclick }, text); }
+function ownSellerLabel() {
+  const c = S.crm;
+  return c && c.ref && !blank(c.ref.my_rep) && sameName(c.name, S.name) ? String(c.ref.my_rep).trim() : null;
+}
+function ocBtn(id, text, onclick, cls) { return el("button", { type: "button", class: "btn" + (cls ? " " + cls : ""), id, onclick }, text); }
 
 function freezeAttempt(sent) {
   const a = { id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10), state: "sending", why: null, status: null,
-    at: new Date().toISOString(), account: S.name || "", mode: S.mode, sale: JSON.parse(JSON.stringify(S.sale)), lastPct: S.lastPct,
+    at: new Date().toISOString(), account: S.name || "", label: ownSellerLabel(), mode: S.mode, sale: JSON.parse(JSON.stringify(S.sale)), lastPct: S.lastPct,
     total: saleTotal(), draft_id: S.sale.draft_id || null, sent };
   S.refusal = null;
   if (!storeJSON(ATTEMPT_KEY, a)) {
@@ -3803,8 +3816,15 @@ function refusalBox() {
 function outcomeBoot(kept) {
   const cases = readJSON(CASES_KEY);
   S.cases = Array.isArray(cases) ? cases.filter(validAttempt) : [];
+  if (storedRaw(CASES_KEY) !== null && (!Array.isArray(cases) || S.cases.length !== cases.length)) {
+    S.lostAttempt = true;
+    storeJSON(CASES_KEY, S.cases.length ? S.cases : null);
+  }
   const a = readJSON(ATTEMPT_KEY);
-  if (!validAttempt(a)) return kept;
+  if (!validAttempt(a)) {
+    if (storedRaw(ATTEMPT_KEY) !== null) { S.lostAttempt = true; storeJSON(ATTEMPT_KEY, null); }
+    return kept;
+  }
   if (a.state !== "unknown") { a.state = "unknown"; a.why = "reloaded"; storeJSON(ATTEMPT_KEY, a); }
   S.attempt = a;
   sstore(KEPT_KEY, null);
@@ -3816,13 +3836,18 @@ window.addEventListener("pageshow", (e) => {
   pageLeaving = false;
   const a = S.attempt || readJSON(ATTEMPT_KEY);
   if (validAttempt(a)) {
-    if (a.state === "sending" && !posting) { a.state = "unknown"; a.why = "reloaded"; }
+    if (a.state === "sending" && postingId !== a.id) { a.state = "unknown"; a.why = "reloaded"; }
     S.attempt = a; S.sale = newSale();
     storeJSON(ATTEMPT_KEY, a);
   }
   const stored = readJSON(CASES_KEY);
   if (Array.isArray(stored)) for (const c of stored.filter(validAttempt)) if (!S.cases.some((x) => x.id === c.id)) S.cases.push(c);
   if (!S.locked) renderAll();
+});
+window.addEventListener("beforeunload", (e) => {
+  if (!S.attempt || S.locked || (typeof kitHubLeaving !== "undefined" && kitHubLeaving)) return;
+  e.preventDefault();
+  e.returnValue = "";
 });
 const ownsAttempt = (a) => !!a && sameName(a.account, S.name);
 const draftHeld = (id) => !!id && ((S.attempt && S.attempt.draft_id === id) || S.cases.some((c) => c.draft_id === id));
@@ -3857,24 +3882,23 @@ function outcomeBox(a) {
   }
   const mine = ownsAttempt(a), live = a.mode === "live", sameMode = S.mode === a.mode;
   const box = el("div", { class: "outcome unknown", id: "post-outcome", role: "alert" },
-    el("span", { class: "lbl", text: tr("Status unknown") }),
     el("p", { class: "oc-main" }, el("b", { text: tr("Sale status unknown.") }), " ", tr("Do not post it again until Tickets has been checked.")),
-    el("p", { class: "small oc-why", text: [whyText(a), tr("Sent by {name}, {when}.", { name: who(a.account) || "—", when: stamp(a.at) })].filter(Boolean).join(" ") }),
+    el("p", { class: "small oc-why", text: [whyText(a), tr("Sent by {name}, {when}.", { name: who(a.account) || "—", when: ocStamp(a.at) })].filter(Boolean).join(" ") }),
     draftLine(a),
     sameMode && live ? checkLine(a) : null);
   const acts = [];
   if (!sameMode) {
     box.append(el("p", { class: "oc-note", id: "oc-mode", text: tr("The till is now in {now}; this sale was sent in {then}. It can be checked only in {then}.",
       { now: modeName(S.mode), then: modeName(a.mode) }) }));
-    if (S.rights.manage) acts.push(btn("oc-switch", tr("Switch back to {mode} to check", { mode: modeName(a.mode) }), () => switchMode(a.mode)));
+    if (S.rights.manage) acts.push(ocBtn("oc-switch", tr("Switch back to {mode} to check", { mode: modeName(a.mode) }), () => switchMode(a.mode)));
   } else {
     const one = live && mine ? agreeing(a) : [];
-    if (S.rights.view) acts.push(btn("oc-check", tr("Check Tickets"), () => checkTickets(a), one.length === 1 ? "" : "primary"));
+    if (S.rights.view) acts.push(ocBtn("oc-check", tr("Check Tickets"), () => checkTickets(a), one.length === 1 ? "" : "primary"));
     else box.append(el("p", { class: "oc-note", id: "oc-noview", text: tr("Your account cannot look up sales. Ask a manager to check Tickets.") }));
-    if (one.length === 1) acts.push(btn("oc-match", tr("This is the sale: {no}", { no: one[0].no }), confirmMatch, "primary"));
-    if (!live && S.rights.manage) acts.push(btn("oc-discard", tr("Discard this test sale"), discardTest));
+    if (one.length === 1) acts.push(ocBtn("oc-match", tr("This is the sale: {no}", { no: one[0].no }), confirmMatch, "primary"));
+    if (!live && S.rights.manage) acts.push(ocBtn("oc-discard", tr("Discard this test sale"), discardTest));
   }
-  if (S.rights.manage && (live || !sameMode)) acts.push(btn("oc-handoff", tr("Not found in Tickets"), handOff));
+  if (S.rights.manage && (!sameMode || (live && checkFinished(a)))) acts.push(ocBtn("oc-handoff", tr("Not found in Tickets"), handOff));
   if (acts.length) box.append(el("div", { class: "oc-acts" }, acts));
   return box;
 }
@@ -3891,7 +3915,7 @@ function checkLine(subj) {
   if (c.state === "running") { wrap.append(el("p", { class: "small", text: tr("Checking Tickets…") })); return wrap; }
   if (c.state === "failed") {
     wrap.append(el("p", { class: "form-err oc-failed", text: tr("The check could not finish: {e}", { e: c.err }) }),
-      btn("oc-retry", tr("Retry"), () => runCheck(subj)));
+      ocBtn("oc-retry", tr("Retry"), () => runCheck(subj)));
     return wrap;
   }
   const agree = c.results.filter((r) => r.agrees);
@@ -3901,10 +3925,11 @@ function checkLine(subj) {
     el("span", { class: "tag " + (r.agrees ? "act" : "done"), text: tr(r.agrees ? "agrees" : "differs") })))));
   wrap.append(el("p", { class: "oc-verdict" + (agree.length === 1 && !c.note ? "" : " form-err"), id: "oc-verdict",
     text: agree.length === 0 ? tr("No ticket agrees with this sale.") : agree.length === 1 ? tr("One ticket agrees with this sale: {no}.", { no: agree[0].no })
-      : tr("{n} tickets agree with this sale, so the till cannot tell which one it is.", { n: agree.length }) }));
+      : tr("{n} agree with this sale, so the till cannot tell which one it is.", { n: pl(agree.length, "tkRead") }) }));
   if (c.note) wrap.append(el("p", { class: "form-err", id: "oc-note", text: c.note }));
   return wrap;
 }
+const checkFinished = (a) => !!S.check && S.check.id === a.id && (S.check.state === "done" || S.check.state === "failed");
 const agreeing = (a) => (a.mode === "live" && S.check && S.check.id === a.id && S.check.state === "done") ? S.check.results.filter((r) => r.agrees) : [];
 function redrawOutcome() {
   const box = $("#post-outcome");
@@ -3922,7 +3947,7 @@ function checkingSubject() {
 }
 function checkTickets(subj) {
   S.checking = subj.id;
-  S.tk = { f: { q: "", from: tkDayOf(subj.at), to: tkToday(0), seller: "", source: subj.mode === "training" ? "training" : "delardi", status: "posted" },
+  S.tk = { f: { q: "", from: tkDayOf(subj.at), to: tkToday(-1), seller: "", source: subj.mode === "training" ? "training" : "delardi", status: "posted" },
     page: 1, data: null, err: null, seq: 0 };
   if (subj.mode === "live" && S.mode === "live") runCheck(subj);
   else if (subj.draft_id) readDraft(subj);
@@ -3932,7 +3957,7 @@ async function runCheck(subj) {
   const seq = ++checkSeq;
   S.check = { id: subj.id, state: "running" };
   redrawOutcome();
-  const f = { from: tkDayOf(subj.at), to: tkToday(0), status: "posted", source: "delardi" };
+  const f = { from: tkDayOf(subj.at), to: tkToday(-1), status: "posted", source: "delardi" };
   try {
     if (subj.draft_id) await readDraft(subj);
     if (seq !== checkSeq) return;
@@ -3953,7 +3978,7 @@ async function runCheck(subj) {
       const d = await api("ticket", { ticket_id: x.ticket_id });
       if (seq !== checkSeq) return;
       if (!d || !d.ticket || !Array.isArray(d.lines)) throw new Error(tr("Ticket {no} could not be read.", { no: shownNo(x) }));
-      results.push({ ticket_id: x.ticket_id, no: shownNo(d.ticket), agrees: compareRows(subj, d).every((r) => r.same) });
+      results.push({ ticket_id: x.ticket_id, no: shownNo(d.ticket), agrees: allAgree(compareRows(subj, d)) });
     }
     S.check = { id: subj.id, state: "done", seen: rows.size, results, from: f.from, note: null };
   } catch (e) {
@@ -3965,7 +3990,7 @@ async function runCheck(subj) {
 function compareRows(subj, doc) {
   const s = subj.sale, t = doc.ticket || {}, lines = (doc.lines || []).filter((l) => l.kind !== "refund"), pays = doc.payments || [];
   const rows = [];
-  const row = (key, label, a, b, same) => rows.push({ key, label, sale: a, ticket: b, same: !!same });
+  const row = (key, label, a, b, same, soft) => rows.push({ key, label, sale: a, ticket: b, same: !!same, soft: !same && !!soft });
   const src = subj.mode === "live" ? "delardi" : "training";
   row("source", tr("Source"), tr(SOURCE_LABEL[src]), tr(SOURCE_LABEL[t.source] || t.source || "—"), t.source === src);
   row("status", tr("Status"), tr("Posted"), tr(t.status === "void" ? "Void" : t.status === "posted" ? "Posted" : String(t.status || "—")), t.status === "posted");
@@ -3986,29 +4011,35 @@ function compareRows(subj, doc) {
   const pk = (p) => (p.method || "") + "|" + (p.card_type || "") + "|" + Number(p.amount);
   const pt = (xs) => xs.map((p) => tr(METHOD_LABEL[p.method] || p.method || "") + (p.card_type ? " · " + (CARD_LABEL[p.card_type] || p.card_type) : "") + " " + fmtUZS(p.amount)).join(", ") || "—";
   row("payments", tr("Payments"), pt(s.payments), pt(pays), s.payments.map(pk).sort().join() === pays.map(pk).sort().join());
-  row("operator", tr("Entered by"), who(subj.account) || "—", t.entered_by ? who(t.entered_by) : "—", sameName(t.entered_by, subj.account));
+  const label = subj.label || null;
+  const opSame = sameName(t.entered_by, subj.account) || (!!label && sameName(t.entered_by, label));
+  row("operator", tr("Entered by"), who(subj.account) + (label && !sameName(label, subj.account) ? " · " + label : "") || "—",
+    t.entered_by ? who(t.entered_by) : "—", opSame, !label && !blank(t.entered_by));
   const crm = !!S.rights.crm, name = doc.client_name || null;
   let want, same;
   if (s.walk_in) { want = walkInText(); same = !!t.walk_in && blank(t.client_id); }
   else if (s.client_id) { want = s.client_id + (crm && s.client_name ? " · " + s.client_name : ""); same = !t.walk_in && t.client_id === s.client_id; }
   else if (s.new_client) {
     want = tr("New client") + (crm ? ": " + s.new_client.name : "");
-    same = !t.walk_in && !blank(t.client_id) && (!crm || !name || sameName(name, s.new_client.name));
+    same = !t.walk_in && !blank(t.client_id) && (!crm || (!!name && sameName(name, s.new_client.name)));
   } else { want = "—"; same = false; }
   const got = t.walk_in ? walkInText() : t.client_id ? t.client_id + (crm && name ? " · " + name : "") : "—";
   row("client", tr("Client"), want, got, same);
   return rows;
 }
+const allAgree = (rows) => rows.every((r) => r.same || r.soft);
 function compareTable(subj, doc) {
-  const rows = compareRows(subj, doc), diffs = rows.filter((r) => !r.same).length;
+  const rows = compareRows(subj, doc), diffs = rows.filter((r) => !r.same && !r.soft).length, soft = rows.find((r) => r.soft);
   return el("div", { class: "oc-compare", id: "oc-compare" },
     el("p", { class: diffs ? "form-err" : "ok-line", id: "oc-compare-verdict",
       text: diffs ? tr("Differs from the sale in {n}.", { n: pl(diffs, "difference") }) : tr("Agrees with the sale in every point.") }),
+    soft ? el("p", { class: "small oc-op-note", id: "oc-op-note", text: tr("Entered by {name}: this page cannot tell whether that is the seller name of {account}, so it is not counted. In Live the pieces tell the sale apart.",
+      { name: soft.ticket, account: soft.sale }) }) : null,
     el("div", { class: "tk-scroll" }, el("table", { class: "tbl oc-cmp", "aria-label": tr("Compare with this sale") },
       el("thead", {}, el("tr", {}, el("th", { scope: "col" }), el("th", { scope: "col", text: tr("This sale") }), el("th", { scope: "col", text: tr("This ticket") }), el("th", { scope: "col" }))),
       el("tbody", {}, rows.map((r) => el("tr", { class: r.same ? "" : "diff", "data-key": r.key },
         el("th", { scope: "row", text: r.label }), el("td", { text: r.sale }), el("td", { text: r.ticket }),
-        el("td", {}, r.same ? null : el("span", { class: "tag alert", text: tr("Differs") }))))))));
+        el("td", {}, r.same ? null : el("span", { class: "tag " + (r.soft ? "done" : "alert"), text: tr(r.soft ? "Not counted" : "Differs") }))))))));
 }
 function checkBand() {
   const subj = checkingSubject();
@@ -4017,7 +4048,7 @@ function checkBand() {
     el("span", { class: "lbl", text: tr("Checking") }),
     el("span", { class: "oc-what", text: tr("{pieces} · total {x} so'm", { pieces: piecesText(subj.sale), x: fmtUZS(subj.total) }) }),
     subj.mode === "live" ? checkLine(subj) : null,
-    el("div", { class: "oc-acts" }, btn("oc-back", tr("Back to the sale"), () => go(subj === S.attempt ? "#/review" : "#/sale"))));
+    el("div", { class: "oc-acts" }, ocBtn("oc-back", tr("Back to the sale"), () => go(subj === S.attempt ? "#/review" : "#/sale"))));
 }
 
 function setDraftNote(subj, text, failed) { S.draftNote = { id: subj.id, text, failed: !!failed }; redrawOutcome(); }
@@ -4028,8 +4059,11 @@ async function readDraft(subj) {
     setDraftNote(subj, tr("Suspended sale #{n} belongs to {mode}: it can be read only in that mode.", { n: id, mode: modeName(subj.mode) }), false);
     return true;
   }
+  const noRight = () => { setDraftNote(subj, tr("Suspended sale #{n} could not be read: {e}", { n: id, e: tr("This account cannot read suspended sales.") }), true); return true; };
+  if (!S.rights.post) return noRight();
   let r;
   try { r = await api("drafts"); } catch (e) {
+    if (e.status === 403) return noRight();
     if (e.status !== 401) setDraftNote(subj, tr("Suspended sale #{n} could not be read: {e}", { n: id, e: e.message }), true);
     return false;
   }
@@ -4072,7 +4106,7 @@ async function confirmMatch() {
   const why = !t || !Array.isArray(d.lines) ? tr("Ticket {no} could not be read again: {e}", { no: c.no, e: tr("The answer could not be read.") })
     : t.status === "void" ? tr("Ticket {no} has been voided. It cannot be this sale.", { no: c.no })
     : t.source !== "delardi" || S.mode !== a.mode ? tr("Ticket {no} is not a till sale of the same mode.", { no: c.no })
-    : !compareRows(a, d).every((r) => r.same) ? tr("Ticket {no} no longer agrees with this sale.", { no: c.no }) : null;
+    : !allAgree(compareRows(a, d)) ? tr("Ticket {no} no longer agrees with this sale.", { no: c.no }) : null;
   if (why) { stillOff(why); return; }
   endAttempt();
   S.lastPosted = { ticket_id: t.ticket_id, ticket_no: t.ticket_no, display_no: shownNo(t), colibri_no: t.colibri_no || null, mode: a.mode, total: a.total };
@@ -4082,6 +4116,7 @@ async function confirmMatch() {
 async function handOff() {
   const a = S.attempt;
   if (!a || a.state !== "unknown" || !S.rights.manage) return;
+  if (S.mode === a.mode && (a.mode !== "live" || !checkFinished(a))) return;
   const yes = await kitConfirm({ title: tr("Not found in Tickets?"),
     body: tr("The sale moves to an open case with unknown status, kept in this tab, and the till is free for a new sale. The case is never posted again."),
     changes: changesOf(a), ok: tr("Hand off the case"), lang: LANG });
@@ -4114,21 +4149,28 @@ async function discardTest() {
   go("#/sale");
 }
 
+function lostLine() {
+  if (!S.lostAttempt) return null;
+  return el("div", { class: "notice oc-notice", id: "oc-lost", role: "alert" },
+    el("p", { text: tr("A sale kept in this tab could not be read. If a sale was being sent, check Tickets before entering it again.") }),
+    ocBtn("oc-lost-ok", tr("Close"), () => { S.lostAttempt = false; const n = $("#oc-lost"); if (n) n.remove(); }));
+}
+
 function caseBand() {
   if (!S.rights.manage || !S.cases.length) return el("div", { id: "case-band", hidden: true });
   return el("section", { class: "band oc-band case-band", id: "case-band", role: "status" },
     el("span", { class: "lbl", text: pl(S.cases.length, "unknownSale") }),
     S.cases.map((c) => el("div", { class: "oc-case", "data-case": c.id },
       el("p", { class: "oc-what", text: tr("{pieces} · total {x} so'm", { pieces: piecesText(c.sale), x: fmtUZS(c.total) }) }),
-      el("p", { class: "small", text: [tr("Sent by {name}, {when}.", { name: who(c.account) || "—", when: stamp(c.at) }),
-        tr("Handed off by {name}, {when}.", { name: who(c.handed_by) || "—", when: stamp(c.handed_at) }), c.mode === "training" ? tr("Test sale.") : null].filter(Boolean).join(" ") }),
+      el("p", { class: "small", text: [tr("Sent by {name}, {when}.", { name: who(c.account) || "—", when: ocStamp(c.at) }),
+        tr("Handed off by {name}, {when}.", { name: who(c.handed_by) || "—", when: ocStamp(c.handed_at) }), c.mode === "training" ? tr("Test sale.") : null].filter(Boolean).join(" ") }),
       c.draft_id ? el("p", { class: "small", text: S.draftNote && S.draftNote.id === c.id ? S.draftNote.text
         : tr("Suspended sale #{n} is kept with this sale; it is not re-created or cancelled.", { n: c.draft_id }) }) : null,
       c.mode === "live" && S.mode === "live" ? checkLine(c) : null,
       S.mode !== c.mode ? el("p", { class: "small", text: tr("Sent in {mode}: it can be checked only in that mode.", { mode: modeName(c.mode) }) }) : null,
       el("div", { class: "oc-acts" },
-        S.rights.view && S.mode === c.mode ? btn("case-check", tr("Check Tickets again"), () => checkTickets(c)) : null,
-        c.draft_id && S.mode !== c.mode ? null : btn("case-close", tr("Close the case"), () => closeCase(c))))));
+        S.rights.view && S.mode === c.mode ? ocBtn("case-check", tr("Check Tickets again"), () => checkTickets(c)) : null,
+        c.draft_id && S.mode !== c.mode ? null : ocBtn("case-close", tr("Close the case"), () => closeCase(c))))));
 }
 const CLOSE_REASONS = [["found", "Found in Tickets"], ["never", "The sale never happened, the client left"], ["other", "Other"]];
 async function closeCase(c) {

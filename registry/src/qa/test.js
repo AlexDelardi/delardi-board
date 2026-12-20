@@ -2940,6 +2940,13 @@ async function shot(page, name) {
     await checkDone(page);
     return bandText(page);
   }
+  // U1-1 review P2-3: in Live, the hand-off is offered only once a check of this attempt has finished
+  async function checkThenBack(page) {
+    await runCheckUI(page);
+    await page.click("#oc-back");
+    await page.waitForSelector("#screen-review #post-outcome.unknown");
+  }
+  const unloadAsks = (page) => page.evaluate(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
 
   await run("u1 refusal stays", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { clock: true });
@@ -2973,6 +2980,7 @@ async function shot(page, name) {
       k.sale.payments.length === 1 && k.sale.walk_in === true && k.sale.seller === "Zz Rep A." && k.account === "Till Manager" && !!k.at && k.draft_id === null, JSON.stringify(k).slice(0, 300));
     await page.evaluate(() => postSale());
     check("u1 sending: no Post button, and another tap sends nothing", !(await page.$("#post")) && tap.n === 1, String(tap.n));
+    check("u1 sending: closing or reloading the tab asks first (P2-4)", (await unloadAsks(page)) === true);
     await page.evaluate(() => { location.hash = "#/sale"; });
     await page.waitForFunction(() => location.hash === "#/review" && !!document.querySelector("#post-outcome"));
     await page.evaluate(() => { location.hash = "#/pay"; });
@@ -2984,11 +2992,15 @@ async function shot(page, name) {
     const t = await outcomeText(page);
     check("u1 31 s: status unknown, in the approved words, saying why", t.includes(UNKNOWN_EN) && /No answer came within 30 seconds\./.test(t), t);
     check("u1 31 s: kept as unknown in the tab", (await attemptIn(page)).state === "unknown");
+    check("u1 31 s: the approved sentence once, no second Status unknown label (P3-13)",
+      !(await page.$("#post-outcome.unknown > .lbl")) && t.split("Sale status unknown").length === 2 && !/Status unknown/.test(t.replace("Sale status unknown", "")), t);
+    check("u1 31 s: status unknown: closing or reloading the tab asks first (P2-4)", (await unloadAsks(page)) === true);
+    check("u1 31 s: no hand-off before a check of this attempt has finished (P2-3)", !(await page.$("#oc-handoff")));
     await page.click("#oc-check");
     await page.waitForSelector("#screen-tickets #check-band");
     const f = await page.evaluate(() => S.tk.f);
     check("u1 check: the list opens with fresh filters: the attempt's day to today, posted, this till",
-      f.from === mock.tkDate(0) && f.to === mock.tkDate(0) && f.status === "posted" && f.source === "delardi" && f.q === "" && f.seller === "", JSON.stringify(f));
+      f.from === mock.tkDate(0) && f.to === mock.tkDate(-1) && f.status === "posted" && f.source === "delardi" && f.q === "" && f.seller === "", JSON.stringify(f));
     const band = await bandText(page);
     check("u1 check: a band names the pieces and the total being checked", /ZZ\.00\.30001/.test(band) && /31 500 000/.test(band), band);
     await checkDone(page);
@@ -3000,6 +3012,7 @@ async function shot(page, name) {
     await page.waitForSelector("#screen-receipt");
     check("u1 late answer: a verified ticket clears the sale and shows its receipt", /D-000003/.test(await page.textContent("#screen-receipt")) && (await attemptIn(page)) === null);
     check("u1 31 s: one post request only", tap.n === 1 && posts() === 1, tap.n + "/" + posts());
+    check("u1 31 s: once posted, nothing asks on unload", (await unloadAsks(page)) === false);
     check("u1 31 s: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -3016,7 +3029,7 @@ async function shot(page, name) {
     const t = await outcomeText(page);
     check("u1 reload: a sale still sending comes back as status unknown", t.includes(UNKNOWN_EN) && /reloaded or locked/.test(t), t);
     check("u1 reload: the frozen sale is shown, with no Post", /ZZ\.00\.30001/.test(await page.textContent("#frozen-sale")) && !(await page.$("#post")));
-    await page.dblclick("#post-outcome .lbl");
+    await page.dblclick("#post-outcome .oc-main");
     await tap.release("answer");          // the first attempt commits after the reload: its answer has nowhere to go
     await page.waitForTimeout(300);
     check("u1 reload: the late answer changes nothing on the reloaded page", !!(await page.$("#post-outcome.unknown")) && !(await page.$("#screen-receipt")));
@@ -3112,6 +3125,7 @@ async function shot(page, name) {
     await page.waitForSelector("#screen-receipt .receipt");
     await page.waitForTimeout(200);
     check("u1 double tap: one post request", tap.n === 1 && posts() === 1, tap.n + "/" + posts());
+    check("u1 outcome.js: no generic globals btn and stamp (P3-12)", await page.evaluate(() => typeof btn === "undefined" && typeof stamp === "undefined" && typeof ocBtn === "function" && typeof ocStamp === "function"));
     check("u1 double tap: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -3239,7 +3253,7 @@ async function shot(page, name) {
   }
 
   await run("u1 compare: other payments, another operator", async () => {
-    const { ctx, page, errors, sent } = await lostAfterPosting();
+    const { ctx, page, errors, sent } = await lostAfterPosting({ pass: "label" });
     sent.payments = [{ payment_id: 900, method: "card", amount: 31500000, raw: null, card_type: "visa" }];
     const other = cloneTicket(sent, { ticket_id: tid(77), ticket_no: "D-000077", display_no: "D-000077", entered_by: "Zz Rep B." });
     other.payments = [{ payment_id: 901, method: "cash", amount: 31500000, raw: null, card_type: null }];
@@ -3407,7 +3421,7 @@ async function shot(page, name) {
     const band = await runCheckUI(page);
     const f = await page.evaluate(() => S.tk.f);
     check("u1 midnight: the search runs from the attempt's own day through today, and finds it",
-      f.from === y && f.to === mock.tkDate(0) && /One ticket agrees with this sale: D-000003\./.test(band), JSON.stringify(f) + " " + band);
+      f.from === y && f.to === mock.tkDate(-1) && /One ticket agrees with this sale: D-000003\./.test(band), JSON.stringify(f) + " " + band);
     check("u1 midnight: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -3550,6 +3564,8 @@ async function shot(page, name) {
     const txt = norm(await page.textContent("#screen-review"));
     check("u1 reconciliation: another manager sees the frozen sale read-only, without the client (no Clients right)",
       /A sale by Zz Rep A\./.test(txt) && /ZZ\.00\.30001/.test(txt) && !/Соколова/.test(txt) && !/DLD-9001/.test(txt) && !(await page.$("#review-client")) && !(await page.$("#post")), txt.slice(0, 300));
+    check("u1 reconciliation: Check Tickets first; no hand-off before the check (P2-3)", (await ids(page, "#post-outcome .oc-acts .btn")) === "oc-check");
+    await checkThenBack(page);
     check("u1 reconciliation: Check Tickets and the hand-off; a manager never posts as the seller", (await ids(page, "#post-outcome .oc-acts .btn")) === "oc-check,oc-handoff");
     await page.click("#oc-handoff");
     await yes(page);
@@ -3579,6 +3595,8 @@ async function shot(page, name) {
     await page.click("#post");
     await page.clock.fastForward(31000);
     await unknownNow(page);
+    check("u1 hand-off: not offered before a check (P2-3)", !(await page.$("#oc-handoff")));
+    await checkThenBack(page);
     await page.click("#oc-handoff");
     const cf = await cfInfo(page);
     check("u1 hand-off: asks, naming the pieces and the total", cf.title === "Not found in Tickets?" && /ZZ\.00\.30001/.test(cf.text) && /31 500 000/.test(cf.text), JSON.stringify(cf));
@@ -3624,6 +3642,7 @@ async function shot(page, name) {
     await readyToPost(page);
     await page.click("#post");
     await unknownNow(page);
+    await checkThenBack(page);
     await page.click("#oc-handoff");
     await yes(page);
     await page.waitForSelector("#screen-sale #case-band");
@@ -3634,6 +3653,180 @@ async function shot(page, name) {
     check("u1 neutral: refused, never saying which sale took the piece",
       /Piece ZZ\.00\.30001 is not in stock\. It may have been sold by the unknown sale or by another sale\. Check Tickets\./.test(await outcomeText(page)), await outcomeText(page));
     check("u1 neutral: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 operator by seller label", async () => {
+    // P1-1: the API names who entered a ticket by that person's seller label, here other than the sign-in name
+    const { ctx, page, errors, sent } = await lostAfterPosting({ pass: "label" });
+    const a = await attemptIn(page);
+    check("u1 label: the account's seller label is kept with the attempt", a.account === "Zz Login Name" && a.label === "Zz Rep L." && sent.ticket.entered_by === "Zz Rep L.", JSON.stringify([a.account, a.label, sent.ticket.entered_by]));
+    cloneTicket(sent, { ticket_id: tid(79), ticket_no: "D-000079", display_no: "D-000079", entered_by: "Zz Rep B." });
+    const band = await runCheckUI(page);
+    check("u1 label: the ticket entered under the seller label agrees; one entered by someone else does not",
+      /2 with the same total\./.test(band) && /One ticket agrees with this sale: D-000003\./.test(band), band);
+    await page.click(`#check-band a[href="#/ticket/${sent.ticket.ticket_id}"]`);
+    await page.waitForSelector("#compare");
+    await page.click("#compare");
+    await page.waitForSelector("#oc-compare");
+    check("u1 label: Compare shows no difference for the operator", (await page.$$("#oc-compare tr.diff")).length === 0 && !(await page.$("#oc-op-note")));
+    check("u1 label: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 operator label not known", async () => {
+    // P1-1: without the CRM session the page cannot tell the account's seller label: another name is marked in Compare
+    // but not counted (in Live the pieces themselves tell the sale apart)
+    const { ctx, page, errors, sent } = await lostAfterPosting();
+    sent.ticket.entered_by = "Zz Rep Q.";
+    check("u1 label unknown: no label kept with the attempt", (await attemptIn(page)).label === null);
+    const band = await runCheckUI(page);
+    check("u1 label unknown: the ticket still agrees", /One ticket agrees with this sale: D-000003\./.test(band), band);
+    await page.click(`#check-band a[href="#/ticket/${sent.ticket.ticket_id}"]`);
+    await page.waitForSelector("#compare");
+    await page.click("#compare");
+    await page.waitForSelector("#oc-compare");
+    const keys = await page.$$eval("#oc-compare tr.diff", (rs) => rs.map((r) => r.getAttribute("data-key")).join());
+    check("u1 label unknown: the operator is marked in Compare, with a note that it is not counted",
+      keys === "operator" && /Zz Rep Q\./.test(await page.textContent("#oc-op-note")), keys + " " + (await page.textContent("#oc-compare")));
+    check("u1 label unknown: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 new sale after a hand-off while the first is in flight", async () => {
+    // P2-2: the first request is still on its way after the hand-off; the new sale can be posted, the first is not sent again
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { clock: true, mode: "live" });
+    const tap = await postTap(page, (b, n) => (n === 1 ? "hold" : "pass"));
+    await readyToPost(page);
+    await page.click("#post");
+    await page.clock.fastForward(31000);
+    await unknownNow(page);
+    await checkThenBack(page);
+    await page.click("#oc-handoff");
+    await yesClock(page);
+    await page.waitForSelector("#screen-sale #case-band");
+    await addLine(page, "2000000000086");
+    await toPay(page);
+    await addPay(page, "cash", "99 000 000");
+    await toReview(page);
+    check("u1 in flight: the new sale's Post is enabled", await page.$eval("#post", (b) => !b.disabled));
+    check("u1 in flight: still exactly one request for the first sale", tap.n === 1, String(tap.n));
+    await page.click("#post");
+    await page.waitForSelector("#screen-receipt");
+    check("u1 in flight: the new sale posts; the first is never sent again", tap.n === 2 && posts() === 1 &&
+      mock.state.calls.filter((c) => c.action === "post" && c.sale.lines[0].price_uzs === 31500000).length === 0, tap.n + "/" + posts());
+    check("u1 in flight: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 manager without the post right", async () => {
+    // P3-5: the suspended sale cannot be read without the post right: the box says so, the hand-off goes ahead
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live", pass: "rep" });
+    await postTap(page, "abort");
+    await addLine(page, "2000000000031");
+    await page.selectOption("#seller", "Zz Rep A.");
+    await page.click("#suspend");
+    await page.waitForFunction(() => S.drafts && S.drafts.length === 1 && !S.sale.lines.length);
+    await page.click("#suspended");
+    await page.click("#drafts .draft-resume");
+    await page.waitForFunction(() => S.sale.draft_id === 8);
+    await toPay(page, { seller: null });
+    await addPay(page, "cash", "31 500 000");
+    await toReview(page);
+    await page.click("#post");
+    await unknownNow(page);
+    await page.evaluate(() => lockDown());
+    await handedOver(page);
+    await login(page, "keeper");
+    await page.waitForSelector("#frozen-sale");
+    await checkThenBack(page);
+    const t = await outcomeText(page);
+    check("u1 no post right: the box says the suspended sale could not be read", /Suspended sale #8 could not be read/.test(t), t);
+    await page.click("#oc-handoff");
+    await yes(page);
+    await page.waitForFunction(() => !S.attempt);
+    const c = await casesIn(page);
+    check("u1 no post right: the hand-off is not blocked; the case keeps the draft id", !!c && c.length === 1 && c[0].draft_id === 8 && (await attemptIn(page)) === null, JSON.stringify(c));
+    check("u1 no post right: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 the attempt's Tashkent day", async () => {
+    // P3-6: 19:30 UTC is already the next day in Tashkent; the search runs from that day through tomorrow
+    const at = Date.parse(mock.tkDate(1) + "T19:30:00Z");
+    const day = (ms) => new Date(ms + 5 * 3600e3).toISOString().slice(0, 10);
+    const { ctx, page, errors } = await lostAfterPosting({ clock: true, clockTime: at });
+    const a = await attemptIn(page);
+    await runCheckUI(page);
+    const f = await page.evaluate(() => S.tk.f);
+    check("u1 Tashkent day: from the attempt's Tashkent day (the next calendar day) through tomorrow",
+      a.at.slice(0, 10) === mock.tkDate(1) && f.from === day(at) && f.from !== mock.tkDate(1) && f.to === day(at + 86400e3), JSON.stringify([a.at, f]));
+    check("u1 Tashkent day: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 client name with the CRM right", async () => {
+    // P3-7: with the Clients right, a new client's name missing from the ticket counts as a difference
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live" });
+    const r = await page.evaluate(() => {
+      const subj = { mode: "live", account: S.name, label: null, total: 0, sale: { lines: [], payments: [], new_client: { name: "Zz New Person" } } };
+      const doc = (name) => ({ ticket: { source: "delardi", status: "posted", client_id: "PRS-1", walk_in: false, entered_by: S.name }, lines: [], payments: [], client_name: name });
+      const same = (d) => compareRows(subj, d).find((x) => x.key === "client").same;
+      return [S.rights.crm, same(doc(null)), same(doc("Zz New Person")), same(doc("Zz Other"))];
+    });
+    check("u1 client: with the Clients right a missing name differs; the same name agrees", JSON.stringify(r) === "[true,false,true,false]", JSON.stringify(r));
+    check("u1 client: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 RU wording", async () => {
+    // P3-10: counted words agree with the number; "sent" rather than "posted"; "read since"
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    const r = await page.evaluate(() => {
+      setLang("ru");
+      const agree = (n) => tr("{n} agree with this sale, so the till cannot tell which one it is.", { n: pl(n, "tkRead") });
+      const out = [agree(2), agree(5), tr("A sale by {name} has an unknown status.", { name: "X" }),
+        tr("{n} read since {d}; {m} with the same total.", { n: pl(5, "tkRead"), d: "20.12.2026", m: 1 })];
+      setLang("en");
+      out.push(agree(2));
+      return out;
+    });
+    check("u1 RU: 2 чека, 5 чеков", /совпадают 2 чека,/.test(r[0]) && /совпадают 5 чеков,/.test(r[1]), r.join(" | "));
+    check("u1 RU: отправил(а), not провёл(а)", /отправил\(а\) X/.test(r[2]) && !/провёл/.test(r[2]), r[2]);
+    check("u1 RU: Прочитано … начиная с", /^Прочитано 5 чеков начиная с 20\.12\.2026; с той же суммой: 1\.$/.test(r[3]), r[3]);
+    check("u1 EN: 2 tickets agree", /^2 tickets agree with this sale, so the till cannot tell which one it is\.$/.test(r[4]), r[4]);
+    check("u1 RU wording: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 a kept sale that cannot be read", async () => {
+    // P3-11: an attempt in the tab that cannot be read is dropped at boot, and the till says so in one line
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    check("u1 unreadable: nothing to say on a clean start", !(await page.$("#oc-lost")));
+    await page.evaluate(() => sessionStorage.setItem("sales_post_attempt", "{broken"));
+    await page.reload();
+    await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.ref);
+    await page.waitForSelector("#screen-sale #oc-lost");
+    const t = norm(await page.textContent("#oc-lost"));
+    check("u1 unreadable: one line says a kept sale could not be read; check Tickets",
+      /A sale kept in this tab could not be read\./.test(t) && /check Tickets/.test(t) && (await attemptIn(page)) === null && !!(await page.$("#q")), t);
+    await page.click("#oc-lost-ok");
+    await page.waitForSelector("#oc-lost", { state: "detached" });
+    check("u1 unreadable: the line can be closed", !(await page.$("#oc-lost")));
+    check("u1 unreadable: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 frozen: unload asks", async () => {
+    // P2-4: closing or reloading the tab while a sale's status is unknown asks first; with nothing sent it does not
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await postTap(page, "abort");
+    await readyToPost(page);
+    check("u1 unload: a sale on screen, nothing sent: no question", (await unloadAsks(page)) === false);
+    await page.click("#post");
+    await unknownNow(page);
+    check("u1 unload: status unknown: the browser asks", (await unloadAsks(page)) === true);
+    check("u1 unload: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 
@@ -3652,6 +3845,7 @@ async function shot(page, name) {
         check(L + "frozen review: no sideways scroll", await noHScroll(page));
         check(L + "frozen review: buttons at least 44 px", (await smallButtons(page)).length === 0, (await smallButtons(page)).join(", "));
         await shot(page, `u1-unknown-${vp.width}-${lang}`);
+        await checkThenBack(page);
         await page.click("#oc-handoff");
         await yes(page);
         await page.waitForSelector("#screen-sale #case-band");
