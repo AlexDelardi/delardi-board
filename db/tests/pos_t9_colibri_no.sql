@@ -9,7 +9,9 @@ declare
   d date := (now() at time zone 'Asia/Tashkent')::date;      -- the till's day (go-live is set in it); current_date is UTC, a day behind from 19:00 UTC
 begin
   insert into ops_stores(store_id, code, name) select 1, 'POS-STORE', 'POS store' where not exists (select 1 from ops_stores where store_id = 1);
-  insert into crm_sales_reps(source_name, label) values ('T9 Source', 'T9 Rep');
+  -- wave 5, slice 5.3b: a seller is a person who sells, the sales rep name their label, and on the seller list
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('ZZP T9 Source', 'zzp-hash-pos-t9-1', true, true, 'T9 Rep');
+  insert into crm_sales_reps(source_name, label) values ('ZZP T9 Source', 'T9 Rep');
   insert into ops_pieces(store_id, brand, serial, state, price_uzs) values (1, 'T9 Brand', 'T9.0001', 'in_stock', 10000000) returning piece_id into p1;
   insert into ops_pieces(store_id, brand, serial, state, price_uzs) values (1, 'T9 Brand', 'T9.0002', 'in_stock', 20000000) returning piece_id into p2;
   insert into ops_pieces(store_id, brand, serial, state, price_uzs) values (1, 'T9 Brand', 'T9.0003', 'in_stock', 5000000) returning piece_id into p3;
@@ -64,7 +66,7 @@ begin
   assert stk_piece_detail(p2)::text like '%"ticket_no": "K-1002"%' and stk_piece_detail(p2)::text not like '%"ticket_no": "D-000002"%', 'Stock piece page: ' || stk_piece_detail(p2)::text;
   insert into crm_clients(client_id, record_type, name_colibri, name_confirmed) values ('DLD-9909', 'client', 'Zztest Nine', 'Zztest Nine');
   insert into crm_transactions(client_id, sold_at, brand, item, qty, gross_uzs, discount_pct, net_uzs, advisor, ticket_line_id, cat_model_id)
-  select 'DLD-9909', current_date, 'T9 Brand', 'T9 piece', 1, 20000000, 0.05, 19000000, 'T9 Source', l.line_id, 'T9-MODEL' from ops_ticket_lines l where l.ticket_id = t2;
+  select 'DLD-9909', current_date, 'T9 Brand', 'T9 piece', 1, 20000000, 0.05, 19000000, 'ZZP T9 Source', l.line_id, 'T9-MODEL' from ops_ticket_lines l where l.ticket_id = t2;
   update crm_transactions set cat_model_id = 'T9-MODEL' where client_id = 'DLD-9909';      -- the link trigger clears it on insert
   -- "Who bought it" reads the sale from the ticket (5.2b step 2): the ticket names the client, its line the design
   update ops_tickets set client_id = 'DLD-9909', walk_in = false where ticket_id = t2;

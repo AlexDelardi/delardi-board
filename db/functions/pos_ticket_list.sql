@@ -14,6 +14,10 @@ declare
   v_from   date := nullif(btrim(v_p->>'from'), '')::date;
   v_to     date := nullif(btrim(v_p->>'to'), '')::date;
   v_seller text := nullif(btrim(v_p->>'seller'), '');
+  -- wave 5, slice 5.3b: the seller filter by the link. A label (or a Colibri spelling, from a service of before 5.3b)
+  -- names a person; the store's names ('Shared (store)', 'Unassigned') find the tickets with no seller link
+  v_store  boolean := lower(v_seller) in ('unassigned', 'shared (store)');
+  v_sid    uuid := case when v_seller is not null then acc_person_of(v_seller, 'seller') end;
   v_source text := nullif(btrim(v_p->>'source'), '');
   v_status text := nullif(btrim(v_p->>'status'), '');
   v_train  boolean := coalesce((v_p->>'training')::boolean, false);
@@ -33,7 +37,7 @@ begin
   if v_q is not null then v_like := '%' || regexp_replace(v_q, '([\\%_])', '\\\1', 'g') || '%'; end if;
 
   with f as (
-    select t.ticket_id, t.ticket_no, t.colibri_no, t.display_no, t.colibri_check, t.source, t.sold_at, t.status, t.seller, t.client_id, t.walk_in, t.loaded_at,
+    select t.ticket_id, t.ticket_no, t.colibri_no, t.display_no, t.colibri_check, t.source, t.sold_at, t.status, t.seller, t.seller_id, t.client_id, t.walk_in, t.loaded_at,
            coalesce(cq.display_name, t.client_raw) client_name,
            (select coalesce(sum(case l.kind when 'refund' then -l.net else l.net end), 0)
               from ops_ticket_lines l where l.ticket_id = t.ticket_id) net,
@@ -45,7 +49,7 @@ begin
      where (case when v_train then t.source = 'training' else t.source <> 'training' end)
        and (v_from is null or t.sold_at >= v_from)
        and (v_to is null or t.sold_at <= v_to)
-       and (v_seller is null or t.seller = v_seller)
+       and (v_seller is null or (case when v_store then t.seller_id is null else t.seller_id = v_sid end))
        and (v_source is null or t.source = v_source)
        and (v_status is null or t.status = v_status)
        and (v_q is null
@@ -64,7 +68,7 @@ begin
            'page', v_page,
            'rows', coalesce((select jsonb_agg(jsonb_build_object(
                        'ticket_id', x.ticket_id, 'ticket_no', x.ticket_no, 'display_no', coalesce(x.display_no, x.ticket_no), 'colibri_no', x.colibri_no, 'colibri_check', x.colibri_check, 'source', x.source, 'sold_at', x.sold_at,
-                       'status', x.status, 'seller', x.seller, 'client_id', x.client_id, 'client_name', x.client_name,
+                       'status', x.status, 'seller', x.seller, 'seller_label', pos_seller_label(x.seller_id, x.seller), 'client_id', x.client_id, 'client_name', x.client_name,
                        'walk_in', x.walk_in,
                        'items', x.first_item || case when x.n_lines > 1 then ' ×' || x.n_lines else '' end,
                        'lines', x.n_lines, 'net', x.net) order by x.sold_at desc, x.ticket_no desc)

@@ -9,6 +9,9 @@
 // Dec 2026: the session check is the database's (ses_check, through the shared sign-in block below; tool "crm"), and the
 // service answers browsers only from our own pages.
 //
+// Wave 5, slice 5.3b: the reps to pick from are the people with the Sells tick (acc_sellers) and the store; the old seller
+// list is no longer read. crm_cockpit finds the person (or the store) by label.
+//
 // The source lives in the repository at crm/src/api-cockpit/index.ts.
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -129,15 +132,22 @@ async function sessionOf(token: unknown, tool: string): Promise<{ name: string; 
 }
 // ===== END shared sign-in block =====
 
+// The store as a whole: no person, a fixed entry of the pick list (the database reads it as the store's clients).
+const STORE_LABEL = "Shared (store)";
+
 // The same checks as crm-api's requireSession.
 async function requireSession(token: unknown): Promise<{ name: string; repLabel: string | null; canPick: boolean }> {
   const s = await sessionOf(token, "crm");
   const name = s.name;
-  const users = await db(`board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=can_view_crm,crm_rep_label,can_view_all_cockpits`);
+  const users = await db(`board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=id,can_view_crm,can_view_all_cockpits`);
   const user = users?.[0];
   if (!user || !user.can_view_crm) throw new HttpErr(403, "This account does not have access to the CRM.");
+  // The rep this login is: the person's own label in acc_sellers (the sales rep name, else the name), only while the
+  // person sells and is switched on; none otherwise. Not board_users.crm_rep_label alone: a seller with no sales rep
+  // name goes by their name.
+  const own = await db(`acc_sellers?person_id=eq.${encodeURIComponent(String(user.id))}&active=is.true&select=label`);
   // canPick: may choose whose cockpit to look at (board_users.can_view_all_cockpits)
-  return { name, repLabel: str(user.crm_rep_label, 40), canPick: !!user.can_view_all_cockpits };
+  return { name, repLabel: str(own?.[0]?.label, 40), canPick: !!user.can_view_all_cockpits };
 }
 
 async function handle(body: Record<string, unknown>) {
@@ -148,8 +158,15 @@ async function handle(body: Record<string, unknown>) {
   // A sales rep opens her own cockpit. A login with the right to choose (the director, the store manager, marketing)
   // may name any rep, and starts on its own if it is a rep too. A login with neither has no cockpit.
   const sess = await requireSession(body.token);
-  const reps = (await db("crm_sales_reps?select=label,active&active=is.true&order=label")) as Array<{ label: string }>;
-  const active = sess.canPick ? (reps ?? []).map((r) => r.label).filter((x) => !!x) : [];
+  // The reps to pick from (wave 5, slice 5.3b): the switched-on sellers (acc_sellers: the people with the Sells tick, by
+  // label) and the store, in the database's order (the store where the labels that sort before it put it).
+  const [reps, before] = await Promise.all([
+    db("acc_sellers?select=label&active=is.true&order=label"),
+    db("acc_sellers?select=label&active=is.true&label=lt." + encodeURIComponent(STORE_LABEL)),
+  ]) as [Array<{ label: string }>, unknown[]];
+  const labels = (reps ?? []).map((r) => r.label).filter((x) => !!x && x !== STORE_LABEL);
+  const at = Math.min((before ?? []).length, labels.length);
+  const active = sess.canPick ? [...labels.slice(0, at), STORE_LABEL, ...labels.slice(at)] : [];
   const asked = str(body.rep, 40);
   const mine = sess.repLabel;
   if (asked && !sess.canPick && asked.toLowerCase() !== (mine ?? "").toLowerCase()) {

@@ -8,9 +8,9 @@ CREATE OR REPLACE FUNCTION public.crm_attention_ids(p_key text)
  SET search_path TO 'public', 'pg_temp'
 AS $function$
   -- wave 3.4: only the columns read here, so the queue's per-client brand count (brands_bought) is not computed
-  with q as (select client_id, review_status, record_type, related_party, lifecycle_status, client_owner, display_name
+  -- wave 5.3b: the owner as crm_queue reads it from the person link (owner_kind: named, store or left)
+  with q as (select client_id, review_status, record_type, related_party, lifecycle_status, owner_kind, display_name
              from crm_queue where review_status not in ('merged','deleted')),
-  reps as (select source_name from crm_sales_reps where active),
   dup as (
     select e.client_id, m[1] other
     from crm_events e, regexp_matches(coalesce(e.note, ''), '\m((?:DLD|PRS)-\d{3,4})\M', 'g') m
@@ -40,7 +40,7 @@ AS $function$
     select q.client_id from q
     where p_key = 'shared_active' and q.record_type = 'client' and not q.related_party
       and q.lifecycle_status in ('Active','At risk')
-      and (q.client_owner is null or q.client_owner = 'Unassigned' or q.client_owner not in (select source_name from reps))
+      and q.owner_kind <> 'named'
     union all
     select q.client_id from q join crm_clients c using (client_id)
     where p_key = 'no_phone' and q.record_type = 'client' and c.phone_flag = 'none' and crm_blank(c.phone_telegram) is null

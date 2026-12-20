@@ -95,6 +95,19 @@ const UID = "11111111-2222-4333-8444-555555555555";
   const sent = w.rpc.at(-1).args;
   check("save_person (change): only the known keys go through, no passcode is made", st === 200 && d.passcode === undefined && JSON.stringify(Object.keys(sent.p_person).sort()) === JSON.stringify(["active", "name", "person_id", "rep", "role"])
     && sent.p_person.active === false && sent.p_person.rep === "" && sent.p_hash === undefined, sent);
+  // "Sells": passed through as a boolean, only a real true is true; absent stays absent
+  for (const [given, want] of [[true, true], [false, false], ["true", false], [1, false], [null, false]]) {
+    [st, d] = await w.post({ action: "save_person", token, person: { person_id: UID, sells: given } });
+    check("save_person: sells " + JSON.stringify(given) + " goes through as " + want, st === 200 && w.rpc.at(-1).args.p_person.sells === want
+      && JSON.stringify(Object.keys(w.rpc.at(-1).args.p_person).sort()) === JSON.stringify(["person_id", "sells"]), w.rpc.at(-1));
+  }
+  check("save_person: no sells sent, none passed on", !("sells" in sent.p_person), sent);
+  [st, d] = await w.post({ action: "save_person", token, person: { name: "Zz Seller", sells: true, rep: "Zz S." } });
+  check("save_person (add): sells goes through with the new person", st === 200 && w.rpc.at(-1).args.p_person.sells === true && typeof w.rpc.at(-1).args.p_hash === "string", w.rpc.at(-1).args.p_person);
+  w.script.acc_save_person = { __refuse: "Someone else already has that sales rep name." };
+  [st, d] = await w.post({ action: "save_person", token, person: { person_id: UID, sells: true } });
+  check("save_person: the database's refusal of a seller's name comes back as 409 with its sentence", st === 409 && d.error === "Someone else already has that sales rep name.", d);
+  w.script.acc_save_person = (a) => ({ person_id: a.p_person.person_id || UID, got: a });
   [st, d] = await w.post({ action: "save_person", token, person: [1, 2] });
   check("save_person: person must be an object", st === 400, d);
 

@@ -34,23 +34,23 @@ begin
                 'plan_large_uzs', inp.plan_large_uzs, 'visits', inp.visits, 'visits_appointment', inp.visits_appointment, 'fx', inp.fx, 'note', inp.note,
                 'updated_by', inp.updated_by, 'updated_at', inp.updated_at,
                 -- wave 4.1: the split in its own order; a row saved the old way shows the share its typed plan amounts to
+                -- wave 5, slice 5.3b: every row by its person (the months saved the old way are linked since 5.3b1), shown
+                -- under the person's label (name); seller is the name stored with the row
                 'sellers', coalesce((select jsonb_agg(jsonb_build_object('seller', m.seller, 'plan_uzs', m.plan_uzs, 'commission', m.commission,
                                               'programme_counts', m.programme_counts, 'paid_uzs', m.paid_uzs,
                                               'person_id', m.person_id, 'eligible', m.eligible, 'share_derived', m.share_pct is null,
                                               'share_pct', coalesce(m.share_pct, case when inp.plan_uzs > 0 and m.plan_uzs is not null then round(m.plan_uzs / inp.plan_uzs * 100, 2) end),
-                                              'name', coalesce((select e->>'label' from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = m.person_id), m.seller))
+                                              'name', coalesce(acc_seller_label(m.person_id), m.seller))
                                               order by m.pos nulls last, m.seller)
                                        from perf_seller_months m where m.store_id = p_store and m.month = v_month), '[]'::jsonb),
                 'people', v_people,
-                'prev_sellers', coalesce((select jsonb_agg(jsonb_build_object('seller', m.seller, 'person_id', k.pid, 'on_list', k.pid is not null and k.listed,
+                'prev_sellers', coalesce((select jsonb_agg(jsonb_build_object('seller', m.seller, 'person_id', m.person_id,
+                                              'on_list', m.person_id is not null
+                                                         and exists (select 1 from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = m.person_id),
                                               'commission', m.commission, 'eligible', m.eligible,
                                               'share_pct', coalesce(m.share_pct, case when v_prev_plan > 0 and m.plan_uzs is not null then round(m.plan_uzs / v_prev_plan * 100, 2) end))
                                               order by m.pos nulls last, m.seller)
                                        from perf_seller_months m
-                                       cross join lateral (
-                                         select coalesce(m.person_id, (select (e->>'person_id')::uuid from jsonb_array_elements(v_people) e where e->>'seller' = m.seller limit 1)) as pid) k0
-                                       cross join lateral (
-                                         select k0.pid, exists (select 1 from jsonb_array_elements(v_people) e where (e->>'person_id')::uuid = k0.pid) as listed) k
                                       where m.store_id = p_store and m.month = v_prev), '[]'::jsonb)),
     'cur', cur, 'ly', ly,
     'ytd', perf_period(v_year, v_to, p_store),
@@ -72,7 +72,7 @@ begin
                            'seller', t.seller, 'client_id', t.client_id, 'client', t.client_raw, 'note', t.note, 'basis', t.basis, 'basis_by', t.basis_by,
                            'net', t.net, 'units', t.units, 'large', t.large, 'lifecycle', t.lifecycle, 'days_since', t.days_since,
                            'marked', exists (select 1 from perf_ticket_marks k where k.ticket_id = t.ticket_id),
-                           'mark', (select jsonb_build_object('basis', k.basis, 'seller', k.seller, 'client_id', k.client_id, 'note', k.note)
+                           'mark', (select jsonb_build_object('basis', k.basis, 'seller', coalesce(acc_seller_label(k.person_id), k.seller), 'client_id', k.client_id, 'note', k.note)
                                       from perf_ticket_marks k where k.ticket_id = t.ticket_id)) order by t.sold_at, t.ticket_no)
                            from perf_tickets(v_month, v_to, p_store) t), '[]'::jsonb),
     'incentive', perf_incentive(v_month, p_store));

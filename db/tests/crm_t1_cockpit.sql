@@ -5,6 +5,9 @@ do $$
 declare
   d jsonb; t date := date '2031-06-15'; x jsonb;
 begin
+  -- since wave 5, slice 5.3b the cockpit's sellers are people with the Sells tick, tied to the seller list by label
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values
+    ('ZZP Ann', 'zzp-hash-ck-1', true, true, 'Zz Ann'), ('ZZP Bob', 'zzp-hash-ck-2', true, true, 'Zz Bob');
   insert into crm_sales_reps(id, source_name, label, active) values (9901, 'ZZ ANN SRC', 'Zz Ann', true), (9902, 'ZZ BOB SRC', 'Zz Bob', true);
   insert into crm_clients(client_id, record_type, name_confirmed, client_owner, assigned_owner, lifetime_spend_uzs, dob_confirmed, dob_colibri, do_not_contact, last_purchase_at) values
     ('ZZC-1', 'client', 'Zz One',   'ZZ ANN SRC', null,         50000000, date '1990-06-20', null, false, t - 3),

@@ -18,6 +18,14 @@
 -- the readers moved to crm_sale_facts. Its rollback file runs first (here inside the transaction too), so that part 2
 -- starts from the state this step left, as production would undo the two: step 2 first, then step 1.
 \set rollback2_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/ops_w5_02b2_switch_readers_rollback.sql`
+-- Wave 5, slice 5.3b step 2 (20261230_acc_w5_03b2_till.sql) changed pos_post_sale again (the seller links); its
+-- rollback runs before step 2's, so that the till is the one this step gave it (the text of commit 3f903e7)
+\set rollback_till_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b2_till_rollback.sql`
+-- Wave 5, slice 5.3b step 4 (20261230_acc_w5_03b4_crm.sql) gave crm_sale_facts and crm_queue columns of their own (the
+-- person links) that step 2's rollback cannot take back in place: its rollback runs first of all
+\set rollback_crm_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b4_crm_rollback.sql`
+-- and 5.3b5 (20261230_acc_w5_03b5_tasks_list.sql, the seller list as a view) is undone before it, as production would
+\set rollback_b5_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b5_tasks_list_rollback.sql`
 -- The migration's include lines stand for the function files as they were when this step went live (commit 3f903e7,
 -- the baseline after it): today's ops_sales_compare_detail reads crm_lines_copy, which step 2 makes and its rollback
 -- drops, so today's file could not load here.
@@ -86,7 +94,9 @@ begin
   insert into ops_stores(store_id, code, name)
   select 1, 'POS-STORE', 'POS store' where not exists (select 1 from ops_stores where store_id = 1);
   insert into crm_clients(client_id, record_type, name_colibri, name_confirmed) values ('ZZF-A', 'client', 'Zz Fclient', 'Zz Fclient');
-  insert into crm_sales_reps(source_name, label) values ('Zz F Source', 'Zz F Rep');
+  -- wave 5, slice 5.3b: a seller is a person who sells, the sales rep name their label, and on the seller list
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('ZZP F Source', 'zzp-hash-ops-t2-1', true, true, 'Zz F Rep');
+  insert into crm_sales_reps(source_name, label) values ('ZZP F Source', 'Zz F Rep');
 
   -- ---- a new ticket line takes a number by itself: the next of the copy's sequence, which no line of the copy has
   insert into ops_tickets(store_id, source, ticket_no, sold_at, seller, client_id, status, walk_in)
@@ -270,7 +280,14 @@ begin
   select 'ZZF-A', date '2034-02-03', x.item, 1, 1000, x.advisor, pg_temp.zz_line(x.item)
     from (values ('Zz F 500-2', ' Zz Bella '), ('Zz F 580-1', 'Zz Cara'), ('Zz F 500-3', 'Zz Bella')) as x(item, advisor);
 end $$;
--- ---- step 2 undone first (its own rollback file); what follows is about this step
+-- ---- 5.3b5 (Tasks and the seller list), 5.3b4 (the CRM), 5.3b2 (the till) and step 2 undone first (their own
+-- rollback files); what follows is about this step
+:rollback_b5_body
+;
+:rollback_crm_body
+;
+:rollback_till_body
+;
 :rollback2_body
 ;
 select pg_temp.zz_objects() as objects_new \gset

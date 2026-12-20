@@ -7,11 +7,12 @@ CREATE OR REPLACE FUNCTION public.pos_rep_source(p_label text)
  STABLE SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-declare v_src text; n int;
+-- The name stored for a seller picked at the till (kept for callers from before wave 5, slice 5.3b; the till itself
+-- calls acc_seller_pick): the picked seller's name, 'Unassigned' for the store, else the till's refusal.
+declare v uuid;
 begin
-  select min(source_name), count(*) into v_src, n from crm_sales_reps where label = btrim(p_label) and active;
-  if n <> 1 then raise exception 'choose a seller: % is not a current sales rep', btrim(p_label); end if;
-  return v_src;
+  v := acc_seller_pick(p_label, format('choose a seller: %s is not a current sales rep', btrim(p_label)));
+  return coalesce((select u.name from board_users u where u.id = v), 'Unassigned');
 end $function$;
 revoke execute on function public.pos_rep_source(text) from public, anon, authenticated;
 grant execute on function public.pos_rep_source(text) to service_role;

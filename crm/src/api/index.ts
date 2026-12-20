@@ -14,15 +14,27 @@
 // v5 — read surface: the clients list, the client card, reference data and the
 // dashboard figures. Writes arrived in v6 (see below).
 //
-// Sales people reach the page only as the label crm_sales_reps holds for them,
-// applied here on the way out — never as the name Colibri writes. Until 12 Oct
-// 2026 those labels were "Sales rep 1…8"; they are now the team's own names
-// (Alex's decision), so changing a label is the only change needed to rename
-// someone everywhere, and the Colibri source names still never leave the server.
+// Sales people reach the page only as their label (since v16, wave 5 slice 5.3b: the sales
+// rep name of the person with the Sells tick in Access, acc_sellers.label), applied on the
+// way out — never as the name Colibri writes. Until 12 Oct 2026 those labels were "Sales rep
+// 1…8"; they are now the team's own names (Alex's decision), so changing a label is the only
+// change needed to rename someone everywhere, and the Colibri source names still never leave
+// the server.
 //
 // The source of this function lives in the repository at crm/src/api/index.ts.
 // Deploying is the only way it reaches Supabase, so the two are kept identical
 // and checked by md5 after every deploy.
+//
+// v16 — the people slice 5.3b: owners and sellers through the person links. The owner of a
+// record is crm_queue's (owner_label, owner_kind: named, store or left; historic_owner_label);
+// the owner filters go by owner_id and owner_kind; the seller list (reference.sales_reps) is
+// acc_sellers plus the store; names written as text (actors, a sale's advisor, a contact's
+// "by") are shown through acc_seller_names; a contact made by the person signed in is stored
+// under the person's name; an owner is assigned by label (the database picks the person).
+// The old seller list (and its old spellings) is no longer read. owner_id and advisor_id are
+// withheld too. The login's own rep (my_rep) is the person's label in acc_sellers (by person,
+// while they sell and are switched on), so a seller with no sales rep name goes by their name.
+// Same answer shapes.
 //
 // v15 — the client card leaves out the person links beside the owner names (client_owner_id,
 // assigned_owner_id, added by the people slice 5.3a): nothing else changes.
@@ -38,7 +50,7 @@
 // stop being invisible (Alex's decision, 15 Oct 2026).
 //
 // v12 — people by name, and a client added by hand. Sales people are shown by
-// their own name instead of "Sales rep N" (the label in crm_sales_reps is the
+// their own name instead of "Sales rep N" (the label in the old seller list is the
 // only thing that changed; source names are untouched). `client_add` creates a
 // record from the counter: a prospect with a PRS reference, its values on the
 // "entered by the team" side, refused when the number or the name is already on
@@ -128,7 +140,7 @@ const ORDER_COLUMNS: Record<string, string> = {
 };
 // The columns a checklist filter can count, and the view column behind each.
 const FACET_COLUMNS: Record<string, string> = {
-  status: "review_status", abc: "abc_class", segment: "rfm_segment", lifecycle: "lifecycle_status", owner: "client_owner",
+  status: "review_status", abc: "abc_class", segment: "rfm_segment", lifecycle: "lifecycle_status", owner: "client_owner,owner_label",
 };
 const FACET_STATUSES = ["decision", "confirm", "clean", "checked", "set_aside", "lead", "deleted", "merged"];
 const BASES = ["client", "delardi"];
@@ -151,11 +163,18 @@ const LIST_COLUMNS = [
   "settled_fields", "queue_class", "reviewed_by", "reviewed_at", "updated_at", "related_party", "historic_owner",
   "review_status", "display_name", "do_not_contact", "merged_into", "state_reason", "in_telegram",
   "last_contact_on", "last_contact_by", "last_contact_channel", "added_by_hand", "how_met",
+  // v16: the owner as crm_queue reads it from the person link; used here, not sent (see labelOwners)
+  "owner_label", "owner_kind", "historic_owner_label",
 ].join(",");
 // Columns that exist in crm_clients but are withheld from every response.
 // v11: phone numbers are served; the matching key and the Telegram ID are not.
 // The person links beside the owner names (people slice 5.3a) are not served either: the card reads the names.
-const WITHHELD = ["match_phone", "telegram_id", "client_owner_id", "assigned_owner_id"];
+// v16: nor the effective owner's link (crm_queue.owner_id) or a sale's seller link (crm_sale_facts.advisor_id).
+const WITHHELD = ["match_phone", "telegram_id", "client_owner_id", "assigned_owner_id", "owner_id", "advisor_id"];
+const withhold = <T extends Record<string, unknown>>(row: T): T => {
+  for (const k of WITHHELD) delete row[k];
+  return row;
+};
 // Chat columns the card reads. telegram_id is read to link, then dropped
 // before the response.
 const CHAT_COLUMNS = [
@@ -344,49 +363,98 @@ function searchTerm(v: unknown): string | null {
 }
 
 // ------------------------------------------------------------- sales rep names
-// Colibri holds real staff names; the instrument speaks in labels. One lookup
-// per request, both ways, so a filter can arrive as either and leave as a label.
+// Colibri holds real staff names; the instrument speaks in labels. Since v16 the sellers are
+// the people with the Sells tick (acc_sellers: person, name, label, switched on or not), and
+// every spelling a seller is known by (their name and label, the Colibri spellings) is in
+// acc_seller_names, lower-cased and trimmed, with the person and the label. One lookup per
+// request. The store as a whole has no person: it is stored as "Unassigned" and shown as
+// "Shared (store)".
+const STORE_LABEL = "Shared (store)";
+const STORE_NAMES = new Set(["unassigned", "shared (store)"]);
+const keyOf = (s: string) => s.trim().toLowerCase();
 interface RepMap {
-  toLabel: Map<string, string>;
-  toSource: Map<string, string>;
-  active: Set<string>; // source names that can currently be assigned
+  labelOf: Map<string, string>;    // spelling → label
+  personOf: Map<string, string>;   // spelling → person_id
+  labelById: Map<string, string>;  // person_id → label
+  current: Map<string, string>;    // person_id → name, for the switched-on sellers
 }
 
 async function repMap(): Promise<RepMap> {
-  const rows = (await select("crm_sales_reps?select=source_name,label,active")) as
-    Array<{ source_name: string; label: string; active: boolean }>;
-  const toLabel = new Map<string, string>();
-  const toSource = new Map<string, string>();
-  const active = new Set<string>();
-  for (const r of rows ?? []) {
-    toLabel.set(r.source_name, r.label);
-    toSource.set(r.label.toLowerCase(), r.source_name);
-    if (r.active) active.add(r.source_name);
+  const [names, sellers] = await Promise.all([
+    select("acc_seller_names?select=spelling,person_id,label"),
+    select("acc_sellers?select=person_id,name,label,active"),
+  ]) as [Array<{ spelling: string; person_id: string; label: string }>, Array<{ person_id: string; name: string; label: string; active: boolean }>];
+  const labelOf = new Map<string, string>();
+  const personOf = new Map<string, string>();
+  const labelById = new Map<string, string>();
+  const current = new Map<string, string>();
+  for (const r of names ?? []) {
+    labelOf.set(keyOf(r.spelling), r.label);
+    personOf.set(keyOf(r.spelling), r.person_id);
+    labelById.set(r.person_id, r.label);
   }
-  return { toLabel, toSource, active };
+  for (const r of sellers ?? []) {
+    labelById.set(r.person_id, r.label);
+    if (r.active) current.set(r.person_id, r.name);
+  }
+  return { labelOf, personOf, labelById, current };
 }
 
+// A seller's name stored as text going out (a sale's advisor): the seller's label, the
+// store's label for the store, "Unassigned" for a name that is no seller (as before v16).
 const asLabel = (m: RepMap, name: unknown): string | null => {
   const s = str(name, 80);
-  return s === null ? null : (m.toLabel.get(s) ?? "Unassigned");
+  if (s === null) return null;
+  const k = keyOf(s);
+  return m.labelOf.get(k) ?? (STORE_NAMES.has(k) ? STORE_LABEL : "Unassigned");
 };
 
 // Who made a change. The team signs in under their own names; where that name
-// is also a sales rep in the Colibri data, it goes out as the rep's label.
+// is also a seller's spelling, it goes out as the seller's label.
 const actorLabel = (m: RepMap, name: unknown): string | null => {
   const s = str(name, 80);
-  return s === null ? null : (m.toLabel.get(s) ?? s);
+  return s === null ? null : (m.labelOf.get(keyOf(s)) ?? s);
 };
 const ACTOR_FIELDS = ["reviewed_by", "assigned_by", "state_by", "last_contact_by"];
 
-// Any column that can hold a Colibri staff name.
-const OWNER_FIELDS = ["client_owner", "assigned_owner", "historic_owner"];
-function labelOwners(m: RepMap, row: Record<string, unknown>, effectiveSource: unknown) {
+// An owner going out: the label crm_queue read from the person (owner_label,
+// historic_owner_label), "Unassigned" for a name with no label, none for no name.
+const ownerOut = (label: unknown, name: unknown): string | null =>
+  str(name, 80) === null ? null : (str(label, 80) ?? "Unassigned");
+// The owner can be given clients: a switched-on seller, or the store (as before v16, a
+// record with no owner at all is not).
+const ownerActive = (kind: unknown, name: unknown): boolean =>
+  kind === "named" || (kind === "store" && str(name, 80) !== null);
+
+// A crm_queue row (or one shaped like it) going out: the owners by label, the actors by
+// label, owner_active; the helper columns and the links stay here.
+function labelOwners(m: RepMap, row: Record<string, unknown>) {
   const out: Record<string, unknown> = { ...row };
-  for (const k of OWNER_FIELDS) if (k in out) out[k] = asLabel(m, out[k]);
+  if ("client_owner" in out) out.client_owner = ownerOut(row.owner_label, row.client_owner);
+  if ("historic_owner" in out) out.historic_owner = ownerOut(row.historic_owner_label, row.historic_owner);
   for (const k of ACTOR_FIELDS) if (k in out) out[k] = actorLabel(m, out[k]);
-  out.owner_active = m.active.has(String(effectiveSource ?? ""));
-  return out;
+  out.owner_active = ownerActive(row.owner_kind, row.client_owner);
+  delete out.owner_label;
+  delete out.owner_kind;
+  delete out.historic_owner_label;
+  return withhold(out);
+}
+
+// The owner filters: labels (or any spelling of a seller, so that a link or a saved view
+// built from a source name still resolves) → the people, and the store's names → the store.
+function ownerFilter(m: RepMap, names: string[], fallback: string | null): string {
+  const ids = new Set<string>();
+  let store = false;
+  for (const n of names) {
+    const k = keyOf(n);
+    if (STORE_NAMES.has(k)) store = true;
+    else if (m.personOf.has(k)) ids.add(m.personOf.get(k)!);
+  }
+  const list = [...ids].join(",");
+  if (store && list) return `or=${encodeURIComponent(`(owner_kind.eq.store,owner_id.in.(${list}))`)}`;
+  if (store) return "owner_kind=eq.store";
+  if (list) return `owner_id=in.(${list})`;
+  return fallback === null ? "client_id=eq.__none__" : `client_owner=eq.${encodeURIComponent(fallback)}`;
 }
 
 // --------------------------------------------------------------- session mgmt
@@ -396,7 +464,15 @@ interface Session {
   canEdit: boolean;
   canImport: boolean;
   canExport: boolean;
-  repLabel: string | null;   // the sales rep this login is, if any ("My clients")
+  personId: string;          // the person (board_users.id)
+}
+
+// The sales rep this login is, if any ("My clients"): the person's own label in acc_sellers (the sales rep name, else
+// the name), only while the person sells and is switched on. Not board_users.crm_rep_label alone: a seller with no
+// sales rep name goes by their name.
+async function ownLabel(sess: Session): Promise<string | null> {
+  const rows = await select(`acc_sellers?person_id=eq.${encodeURIComponent(sess.personId)}&active=is.true&select=label`);
+  return str(rows?.[0]?.label, 40);
 }
 
 async function requireSession(token: unknown): Promise<Session> {
@@ -404,7 +480,7 @@ async function requireSession(token: unknown): Promise<Session> {
   // Rights as they stand now, not as they stood at sign-in. The session carries no rights.
   const name = s.name;
   const users = await select(
-    `board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=can_view_crm,can_edit_crm,can_import_crm,can_export_crm,crm_rep_label`,
+    `board_users?name=eq.${encodeURIComponent(name)}&active=is.true&select=id,can_view_crm,can_edit_crm,can_import_crm,can_export_crm`,
   );
   const user = users?.[0];
   if (!user || !user.can_view_crm) throw new HttpErr(403, "This account does not have access to the CRM.");
@@ -419,7 +495,7 @@ async function requireSession(token: unknown): Promise<Session> {
     // Taking data out is its own right. It does not follow from editing, and
     // a viewer does not get it by being able to read the same rows on screen.
     canExport: !!user.can_export_crm,
-    repLabel: str(user.crm_rep_label, 40),
+    personId: String(user.id),
   };
 }
 
@@ -453,7 +529,7 @@ async function cardFor(id: string, sess?: Session) {
   ]);
   if (!clients?.length) throw new HttpErr(404, "No record with that reference.");
 
-  const lines = ((tx ?? []) as Array<Record<string, unknown>>).map((l) => ({
+  const lines = ((tx ?? []) as Array<Record<string, unknown>>).map((l) => withhold({
     ...l,
     advisor: asLabel(reps, l.advisor),
   }));
@@ -472,7 +548,15 @@ async function cardFor(id: string, sess?: Session) {
 
   const raw = clients[0] as Record<string, unknown>;
   const effective = raw.assigned_owner ?? raw.client_owner;
-  const record = labelOwners(reps, { ...raw, historic_owner: raw.client_owner, client_owner: effective }, effective);
+  // The owners as crm_queue reads them from the person links; the store's decision, if any, by its link too.
+  const q0: Record<string, unknown> = ((queue ?? []) as Array<Record<string, unknown>>)[0] ?? {};
+  const assignedId = str(raw.assigned_owner_id, 40);
+  const record = labelOwners(reps, {
+    ...raw, historic_owner: raw.client_owner, client_owner: effective,
+    owner_label: q0.owner_label, owner_kind: q0.owner_kind, historic_owner_label: q0.historic_owner_label,
+  });
+  record.assigned_owner = str(raw.assigned_owner, 80) === null ? null
+    : ((assignedId && reps.labelById.get(assignedId)) || asLabel(reps, raw.assigned_owner));
   // Which sources hold a number. Since v11 the numbers come with the record too.
   record.phone_in_colibri = !!str(raw.phone_colibri, 40);
   record.phone_in_marketing = !!str(raw.phone_marketing, 40);
@@ -509,7 +593,7 @@ async function cardFor(id: string, sess?: Session) {
     const rows = await select(`crm_queue?client_id=in.(${encodeURIComponent(list)})&select=${LIST_COLUMNS}`);
     duplicates = ((rows ?? []) as Array<Record<string, unknown>>)
       .filter((r) => r.review_status !== "merged" && r.review_status !== "deleted")
-      .map((r) => labelOwners(reps, r, r.client_owner));
+      .map((r) => labelOwners(reps, r));
   }
 
   const telegram = await telegramFor(id, reps, (chats ?? []) as Array<Record<string, unknown>>,
@@ -537,7 +621,7 @@ async function cardFor(id: string, sess?: Session) {
     contacts: contactRows,
     personal: personalOut,
     important_dates: dateRows,
-    queue: queue?.[0] ? labelOwners(reps, queue[0], queue[0].client_owner) : null,
+    queue: queue?.[0] ? labelOwners(reps, queue[0]) : null,
     transactions: lines,
     events: evs,
     field_meta: fieldMeta,
@@ -667,13 +751,9 @@ async function listFilters(body: Record<string, unknown>, reps: RepMap, except?:
     const ownerLabels = Array.isArray(body.owners)
       ? (body.owners as unknown[]).map((x) => str(x, 80)).filter((x): x is string => !!x).slice(0, 20) : [];
     if (except !== "owner") {
-      if (ownerLabels.length) {
-        const sources = ownerLabels.map((l) => reps.toSource.get(l.toLowerCase())).filter((x): x is string => !!x);
-        filters.push(sources.length ? inList("client_owner", sources) : "client_owner=eq.__none__");
-      } else if (owner) {
-        const source = reps.toSource.get(owner.toLowerCase()) ?? owner;
-        filters.push(`client_owner=eq.${encodeURIComponent(source)}`);
-      }
+      // v16: by the person (crm_queue.owner_id) or the store (owner_kind)
+      if (ownerLabels.length) filters.push(ownerFilter(reps, ownerLabels, null));
+      else if (owner) filters.push(ownerFilter(reps, [owner], owner));
     }
 
     // v12: records the team typed in at the counter.
@@ -686,23 +766,11 @@ async function listFilters(body: Record<string, unknown>, reps: RepMap, except?:
     if (related === "exclude") filters.push("related_party=is.false");
     if (related === "only") filters.push("related_party=is.true");
 
-    // Owner status is resolved against crm_sales_reps at request time, so it
-    // follows the roster rather than a list baked into the page.
+    // Owner status follows the people as they stand (v16: crm_queue.owner_kind, from the
+    // person link: named = a switched-on seller, store, left = anyone else).
     const ownerStatus = enumOrNull(body.owner_status, OWNER_STATUSES, "owner_status");
     if (ownerStatus) {
-      const activeNamed = [...reps.active].filter((n) => n !== "Unassigned");
-      const quoted = activeNamed.map((n) => `"${n.replace(/"/g, "")}"`).join(",");
-      if (ownerStatus === "unassigned") {
-        filters.push("client_owner=eq.Unassigned");
-      } else if (ownerStatus === "assignable") {
-        filters.push(activeNamed.length
-          ? `client_owner=in.(${encodeURIComponent(quoted)})`
-          : "client_owner=eq.__none__");
-      } else {
-        filters.push("client_owner=neq.Unassigned");
-        filters.push("client_owner=not.is.null");
-        if (activeNamed.length) filters.push(`client_owner=not.in.(${encodeURIComponent(quoted)})`);
-      }
+      filters.push(`owner_kind=eq.${ownerStatus === "unassigned" ? "store" : ownerStatus === "assignable" ? "named" : "left"}`);
     }
 
     // Drill-down from the insights page.
@@ -813,17 +881,22 @@ async function handle(body: Record<string, unknown>) {
   if (action === "ping") {
     const sess = await requireSession(body.token);
     return { ok: true, name: sess.name, can_edit: sess.canEdit, can_import: sess.canImport,
-      can_export: sess.canExport, my_rep: sess.repLabel };
+      can_export: sess.canExport, my_rep: await ownLabel(sess) };
   }
 
   // Everything the page needs once, at open: the rep labels, the value
   // mappings, the owner list and the headline counts.
   if (action === "reference") {
     const sess = await requireSession(body.token);
-    const [reps, mappings, queue] = await Promise.all([
-      select("crm_sales_reps?select=label,active&order=label"),
+    // v16: the sellers (acc_sellers, switched on or not) in the database's order, and the
+    // store in the place that order gives it (the labels that sort before it, counted by the
+    // database too).
+    const [sellers, before, mappings, queue, myRep] = await Promise.all([
+      select("acc_sellers?select=label,active&order=label"),
+      select("acc_sellers?select=label&label=lt." + encodeURIComponent(STORE_LABEL)),
       select("crm_value_mappings?select=field,raw_value,db_value,extra&order=field,raw_value"),
       select("crm_queue?select=review_status,record_type,conflict_fields,gap_fields,lifetime_spend_uzs"),
+      ownLabel(sess),
     ]);
     const since = new Date(Date.now() - 7 * 86400_000).toISOString();
     // Review work done this week and today, counted as records touched.
@@ -831,6 +904,10 @@ async function handle(body: Record<string, unknown>) {
       `crm_events?at=gte.${since}&action=in.(${REVIEW_ACTIONS.join(",")})&actor=neq.system&select=client_id,at`,
     );
 
+    const sellerRows = ((sellers ?? []) as Array<{ label: string; active: boolean }>)
+      .map((r) => ({ label: r.label, active: !!r.active })).filter((r) => r.label !== STORE_LABEL);
+    const at = Math.min(((before ?? []) as unknown[]).length, sellerRows.length);
+    const reps = [...sellerRows.slice(0, at), { label: STORE_LABEL, active: true }, ...sellerRows.slice(at)];
     const all = (queue ?? []) as Array<Record<string, number | string | null>>;
     // Telegram leads sit outside the review and are counted apart.
     const live = all.filter((r) => r.review_status !== "merged" && r.review_status !== "deleted");
@@ -846,7 +923,7 @@ async function handle(body: Record<string, unknown>) {
       can_edit: sess.canEdit,
       can_import: sess.canImport,
       can_export: sess.canExport,
-      my_rep: sess.repLabel,
+      my_rep: myRep,
       sales_reps: reps,
       value_mappings: mappings,
       totals: {
@@ -895,7 +972,7 @@ async function handle(body: Record<string, unknown>) {
     const path = `crm_queue?select=${LIST_COLUMNS}&${filters.join("&")}${filters.length ? "&" : ""}` +
       `order=${order}&limit=${limit}&offset=${offset}`;
     const { rows, total } = await selectWithCount(path);
-    const labelled = (rows as Array<Record<string, unknown>>).map((r) => labelOwners(reps, r, r.client_owner));
+    const labelled = (rows as Array<Record<string, unknown>>).map((r) => labelOwners(reps, r));
     return { rows: labelled, total, limit, offset };
   }
 
@@ -918,15 +995,22 @@ async function handle(body: Record<string, unknown>) {
       : (col ? `${col}.${dir}.nullslast,client_id.asc` : (SORTS[str(body.sort, 20) ?? "spend"] ?? SORTS.spend));
 
     const picked = await select(
-      `crm_queue?select=client_id&${filters.join("&")}${filters.length ? "&" : ""}order=${order}&limit=${EXPORT_MAX}`,
+      `crm_queue?select=client_id,client_owner,owner_label,owner_kind&${filters.join("&")}${filters.length ? "&" : ""}order=${order}&limit=${EXPORT_MAX}`,
     ) as Array<Record<string, unknown>>;
+    const kindOf = new Map((picked ?? []).map((r) => [String(r.client_id), r]));
     const ids = (picked ?? []).map((r) => String(r.client_id));
     if (!ids.length) throw new HttpErr(400, "Nothing to download: no record matches these filters.");
 
     const rows = await rpc("crm_export_rows", { p_ids: ids, p_phones: withPhones }) as Array<Record<string, unknown>>;
-    // Owners and the person who logged the last contact are source names until
-    // this line; the page must never see one.
-    const labelled = (rows ?? []).map((r) => labelOwners(reps, r, r.client_owner));
+    // v16: crm_export_rows gives the owner's stored name (as v15 read it); it is labelled here
+    // with crm_queue's owner_label (the person link), and the person who logged the last
+    // contact by actorLabel. The page must never see a source name.
+    const labelled = (rows ?? []).map((r) => {
+      const q: Record<string, unknown> = kindOf.get(String(r.client_id)) ?? {};
+      const out = withhold({ ...r, client_owner: ownerOut(q.owner_label, r.client_owner), last_contact_by: actorLabel(reps, r.last_contact_by) });
+      out.owner_active = ownerActive(q.owner_kind, q.client_owner);
+      return out;
+    });
 
     const used: Record<string, unknown> = {};
     for (const k of EXPORT_FILTER_KEYS) {
@@ -957,8 +1041,8 @@ async function handle(body: Record<string, unknown>) {
       Array<Record<string, unknown>>;
     const counts = new Map<string, number>();
     for (const r of rows ?? []) {
-      const raw = r[field];
-      const v = column === "owner" ? (asLabel(reps, raw) ?? "") : (raw === null || raw === undefined ? "" : String(raw));
+      const raw = r[field.split(",")[0]];
+      const v = column === "owner" ? (ownerOut(r.owner_label, raw) ?? "") : (raw === null || raw === undefined ? "" : String(raw));
       counts.set(v, (counts.get(v) ?? 0) + 1);
     }
     return { column, values: [...counts.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count) };
@@ -983,7 +1067,7 @@ async function handle(body: Record<string, unknown>) {
     const reps = await repMap();
     const rows = await select(`crm_queue?client_id=eq.${id}&select=${LIST_COLUMNS}`);
     if (!rows?.length) throw new HttpErr(404, "No record with that reference.");
-    return { record: labelOwners(reps, rows[0], rows[0].client_owner) };
+    return { record: labelOwners(reps, rows[0]) };
   }
 
   // ---------------------------------------------------------------- writes
@@ -1013,11 +1097,11 @@ async function handle(body: Record<string, unknown>) {
   if (action === "assign_owner") {
     const sess = await requireEditor(body.token);
     const id = clientId(body.id);
-    const reps = await repMap();
+    // v16: the label goes to the database, which picks the person (or the store) and refuses
+    // anyone else with the same sentence.
     const label = str(body.owner, 80);
-    const source = label ? reps.toSource.get(label.toLowerCase()) : undefined;
-    if (!source) throw new HttpErr(409, "Choose a current sales rep or the shared list.");
-    await rpc("crm_assign_owner", { p_id: id, p_owner: source, p_reason: str(body.reason, 300), p_actor: sess.name });
+    if (!label) throw new HttpErr(409, "Choose a current sales rep or the shared list.");
+    await rpc("crm_assign_owner", { p_id: id, p_owner: label, p_reason: str(body.reason, 300), p_actor: sess.name });
     return await cardFor(id, sess);
   }
 
@@ -1047,8 +1131,8 @@ async function handle(body: Record<string, unknown>) {
     return await cardFor(keep, sess);
   }
 
-  // v11: the contact log. "By" is the person signed in (as their rep label if
-  // they are one), or a current sales rep chosen by label.
+  // v11: the contact log. "By" is the person signed in, or a current sales rep chosen by
+  // label. v16: stored under the person's name (shown by label when the person sells).
   if (action === "contact_add") {
     const sess = await requireEditor(body.token);
     const id = clientId(body.id);
@@ -1060,11 +1144,12 @@ async function handle(body: Record<string, unknown>) {
     const byRaw = str(body.by, 80) ?? "me";
     let by: string;
     if (byRaw === "me") {
-      by = (sess.repLabel && reps.toSource.get(sess.repLabel.toLowerCase())) || sess.name;
+      by = sess.name;
     } else {
-      const source = reps.toSource.get(byRaw.toLowerCase());
-      if (!source || !reps.active.has(source) || source === "Unassigned") throw new HttpErr(409, "Choose yourself or a current sales rep.");
-      by = source;
+      const person = reps.personOf.get(keyOf(byRaw));
+      const name = person ? reps.current.get(person) : undefined;
+      if (!name) throw new HttpErr(409, "Choose yourself or a current sales rep.");
+      by = name;
     }
     await rpc("crm_contact_add", { p_id: id, p_on: on, p_by: by, p_channel: channel, p_note: str(body.note, 500), p_actor: sess.name });
     return await cardFor(id, sess);
@@ -1189,23 +1274,28 @@ async function handle(body: Record<string, unknown>) {
   if (action === "stats") {
     await requireSession(body.token);
     const includeRelated = body.include_related === true;
-    const reps = await repMap();
-    const all = (await select(
-      "crm_clients?record_type=eq.client&record_state=not.in.(merged,deleted,to_delete)&select=abc_class,rfm_segment,lifecycle_status,related_party," +
-        "client_owner,assigned_owner,lifetime_spend_uzs,purchase_occasions,items_bought,last_purchase_at,first_purchase_at",
-    )) as Array<Record<string, string | number | boolean | null>>;
-    // Tally on the effective owner: the store's decision where there is one.
-    for (const r of all) r.client_owner = r.assigned_owner ?? r.client_owner;
+    const live = "record_type=eq.client&record_state=not.in.(merged,deleted,to_delete)";
+    const [all, owners] = await Promise.all([
+      select(`crm_clients?${live}&select=client_id,abc_class,rfm_segment,lifecycle_status,related_party,` +
+        "lifetime_spend_uzs,purchase_occasions,items_bought,last_purchase_at,first_purchase_at"),
+      // v16: the effective owner (the store's decision where there is one) as crm_queue reads it from the person link
+      select(`crm_queue?${live}&select=client_id,client_owner,owner_label,owner_kind`),
+    ]) as [Array<Record<string, string | number | boolean | null>>, Array<Record<string, string | null>>];
+    const ownerOf = new Map((owners ?? []).map((o) => [o.client_id, o]));
+    for (const r of all ?? []) {
+      const o = ownerOf.get(String(r.client_id));
+      r.client_owner = o ? ownerOut(o.owner_label, o.client_owner) : null;
+      r.owner_kind = o ? o.owner_kind : null;
+      delete r.client_id;
+    }
 
     const related = all.filter((r) => r.related_party === true);
     const rows = includeRelated ? all : all.filter((r) => r.related_party !== true);
 
-    const tally = (list: typeof rows, key: string, relabel = false) => {
+    const tally = (list: typeof rows, key: string) => {
       const out: Record<string, { clients: number; spend: number }> = {};
       for (const r of list) {
-        const k = relabel
-          ? (asLabel(reps, r[key]) ?? "Unassigned")
-          : String(r[key] ?? "Unassigned");
+        const k = String(r[key] ?? "Unassigned");
         (out[k] ??= { clients: 0, spend: 0 });
         out[k].clients += 1;
         out[k].spend += Number(r.lifetime_spend_uzs ?? 0);
@@ -1218,12 +1308,9 @@ async function handle(body: Record<string, unknown>) {
     const topTen = spend.slice(0, Math.ceil(spend.length * 0.1)).reduce((a, b) => a + b, 0);
     const occasions = rows.reduce((a, r) => a + Number(r.purchase_occasions ?? 0), 0);
 
-    // Owned by someone who is no longer an assignable rep. "Unassigned" is
+    // Owned by someone who is no longer an assignable rep (owner_kind left). The store is
     // its own bucket, not an orphan: nobody lost it, nobody had it.
-    const orphaned = rows.filter((r) => {
-      const o = String(r.client_owner ?? "Unassigned");
-      return o !== "Unassigned" && !reps.active.has(o);
-    });
+    const orphaned = rows.filter((r) => r.owner_kind === "left");
 
     return {
       basis: includeRelated ? "all clients" : "retail — related parties excluded",
@@ -1251,7 +1338,7 @@ async function handle(body: Record<string, unknown>) {
       by_abc: tally(rows, "abc_class"),
       by_segment: tally(rows, "rfm_segment"),
       by_lifecycle: tally(rows, "lifecycle_status"),
-      by_owner: tally(rows, "client_owner", true),
+      by_owner: tally(rows, "client_owner"),
     };
   }
 

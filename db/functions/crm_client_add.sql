@@ -14,6 +14,7 @@ declare
   v_dob date;
   v_owner text := crm_blank(p->>'owner');
   v_src text;
+  v_person uuid;
   v_how text := crm_blank(p->>'how_met');
   v_note text := crm_blank(p->>'note');
   v_force boolean := coalesce((p->>'force')::boolean, false);
@@ -37,12 +38,13 @@ begin
     if v_norm is null or length(regexp_replace(v_norm, '\D', '', 'g')) > 15 then perform crm_fail('That is not a phone number.'); end if;
   end if;
 
-  if v_owner is null then
-    v_src := 'Unassigned';
-  else
-    select source_name into v_src from crm_sales_reps where (label = v_owner or source_name = v_owner) and active limit 1;
-    if v_src is null then perform crm_fail('Choose a current sales rep or the shared list.'); end if;
+  -- The owner (wave 5, slice 5.3b): none sent is the store; else a switched-on seller by label or by a Colibri
+  -- spelling, or the store (acc_seller_pick). The record stores the person's name and link ('Unassigned' and no link
+  -- for the store); the history shows the label.
+  if v_owner is not null then
+    v_person := acc_seller_pick(v_owner, 'Choose a current sales rep or the shared list.');
   end if;
+  v_src := coalesce((select u.name from board_users u where u.id = v_person), 'Unassigned');
 
   if not v_force then
     select array_agg(x order by x) into v_dups from (
@@ -61,16 +63,16 @@ begin
 
   insert into crm_clients (client_id, record_type, record_state, in_colibri, in_marketing,
     name_marketing, phone_marketing, gender_marketing, dob_marketing, match_phone,
-    client_owner, assigned_owner, assigned_by, assigned_at, assignment_reason,
+    client_owner, client_owner_id, assigned_owner, assigned_owner_id, assigned_by, assigned_at, assignment_reason,
     added_by_hand, how_met)
   values (v_id, 'prospect', 'open', false, true,
     v_name, v_phone, v_gender, v_dob, v_norm,
-    v_src, v_src, p_actor, now(), 'manual: added by hand',
+    v_src, v_person, v_src, v_person, p_actor, now(), 'manual: added by hand',
     true, v_how);
 
   perform crm_recompute_flags(v_id);
   insert into crm_events (client_id, actor, action, field, new_value, note)
-    values (v_id, p_actor, 'created_by_hand', null, v_src, v_how);
+    values (v_id, p_actor, 'created_by_hand', null, coalesce(acc_seller_label(v_person), 'Shared (store)'), v_how);
   if v_note is not null then perform crm_add_note(v_id, v_note, p_actor); end if;
   return v_id;
 end $function$;

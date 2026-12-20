@@ -1,9 +1,9 @@
 # Migrations
 
 This folder holds the migrations that are newer than the baseline (`db/schema.sql`): the changes being prepared,
-and the ones gone live since the baseline was last refreshed. Right now one waits for its go-live:
-`20261229_acc_w5_03a_people_links.sql` ("People: one list, and a link beside every seller and owner", the last
-section below). The sections before it describe migrations that are live and in `archive/`.
+and the ones gone live since the baseline was last refreshed. Right now five wait for their go-live, slice 5.3b:
+`20261230_acc_w5_03b1_foundation.sql` to `20261230_acc_w5_03b5_tasks_list.sql` ("People: the tools read and write the
+person links", the last section below). The sections before it describe migrations that are live and in `archive/`.
 
 - A new migration is a file here named `<date>_<tool>_<n>_<what>.sql`, the date as `YYYYMMDD` and `<n>` with two
   digits: `20270105_crm_01_add_note_kind.sql`. `db/dev/local_db.sh start` applies every file here in name order
@@ -168,7 +168,7 @@ dropped, the figures counted from the copy again).
 
 ## People: one list, and a link beside every seller and owner (slice 5.3a)
 
-`20261229_acc_w5_03a_people_links.sql`, waiting for its go-live. Nobody sees a difference: every screen, service and
+`archive/20261229_acc_w5_03a_people_links.sql`, live since 19 Dec 2026. Nobody sees a difference: every screen, service and
 function keeps reading and writing the names as today. Only Access lists the former sellers, under "Switched off",
 each marked "No passcode" (approved 19 Dec 2026). Names and labels are compared without case and outer spaces
 throughout. The step locks the ten tables it changes up front, in the till's order (`crm_clients`, `ops_tickets`,
@@ -228,3 +228,78 @@ time: `db/checks/people_links.sql` (every count 0). Undo: `db/rollback/acc_w5_03
 the eleven triggers, the link columns, the four functions and "Sells"; deletes the former sellers the step added,
 unless something points at them; puts `acc_person_json`, `acc_save_person` and `pos_ticket_detail` back as they were;
 the split's other links stay; crm-api v15 can stay).
+
+## People: the tools read and write the person links (slice 5.3b)
+
+Five migrations, waiting for their go-live: `20261230_acc_w5_03b1_foundation.sql`, `_03b2_till.sql`,
+`_03b3_perf.sql`, `_03b4_crm.sql` and `_03b5_tasks_list.sql`. The one list of sellers is now the people with the
+**Sells** tick in Access; the till, Performance, the CRM and Tasks read and write the person link beside each name, and
+show a seller by label (the sales rep name, else the person's name). Names stay beside the links as a snapshot; the
+link is the truth. The store has no person: its name is stored as 'Unassigned' with no link and shown as
+"Shared (store)". In production every seller is linked and every label is the old list's (pre-checks P1-P8, 19 Dec
+2026), so the lists, owners, receipts and figures read the same.
+
+1. **Foundation** (`_03b1`): the Sells tick in Access (read, saved, written to Access's history; a seller's sales rep
+   name may not be the store's or anyone else's); the views `acc_sellers` (the sellers, by label, switched on or not)
+   and `acc_seller_names` (every spelling of a seller, with the person and label; a person's own name and sales rep
+   name whether or not they sell now, so a seller whose Sells tick is taken away keeps their past sales); `acc_seller_label`,
+   `acc_seller_pick` (the link a writer stores: no one for the store, else a switched-on seller, else the writer's own
+   refusal); the link triggers both ways (a link the writer sets brings the person's name); the line links
+   `ops_ticket_lines.seller_id` and `pos_draft_lines.seller_id`, filled; the months saved the old way linked.
+2. **The till** (`_03b2`): `pos_post_sale` and `pos_suspend` store the seller's link (and a line's own); the labels the
+   till shows, the receipt's "Seller:" line and the ticket list and search go by the link. The line links are filled
+   again.
+3. **Performance** (`_03b3`): the eleven `perf_*` readers and writers go by the person: the seller lists, the tickets'
+   seller (correction, rule, ticket), Incentive one line per person, the month's split keyed by person.
+4. **The CRM** (`_03b4`): `crm_queue` gains `owner_id`, `owner_kind` (named, store, left) and `historic_owner_label`
+   at the end and reads `owner_label` from the person; `crm_sale_facts` gains `advisor_id`; "Sales people seen"
+   counts people; the owner writers pick with `acc_seller_pick`; the cockpit, insights, attention list, merge and
+   "who bought this" read the links. `crm_export_rows` still gives the owner's stored name, which crm-api labels.
+   A record with no owner name now counts as the store (production 19 Dec: none).
+5. **Tasks and the old list** (`_03b5`): `tsk_save` stores the owner's link with the name; Access's count of a
+   person's tasks (`acc_tasks_of`) and the hand-over on switch-off (`acc_switch_off`) go by `tsk_tasks.owner_id` and
+   store the taker's name and link (the helper stays free text, by name). The table `crm_sales_reps` is renamed
+   `crm_rep_names` and a view `crm_sales_reps` takes its place: the same five columns, the label and "active" of the
+   linked person (a row with no person, the store or an import's 'Sales rep N', keeps its own), service_role only,
+   with an INSTEAD OF trigger (`acc_seller_list_write`) that sends writes to the table, so the Colibri import and its
+   undo keep working. The seller list's link trigger now only fills empty links: a sales rep name changed in Access
+   renames the seller and never relinks or unlinks a row. The line links are filled once more. Nothing new may read
+   the old list: `qa/test_seller_list_readers.py` fails when a function file or a service names `crm_sales_reps`,
+   `crm_rep_names` or `crm_rep_aliases` outside its allow-list (the resolver and its helpers, the link triggers, the
+   Colibri loaders and `crm/src/import-api`).
+
+What staff see: Access's Sells tick ("Продаёт"). Performance shows a seller's label where it printed the ticket's
+spelling (only for the six former sellers, whose label equals today's), and says a person "needs the Sells tick in
+Access". The CRM's "Sales people seen" counts one person once under two spellings (no client changes today); its
+owner filter leaves out empty "Sales rep N (left)" entries. In the minutes between the database steps and the deploys
+an old service may show "Shared (store)" or a raw name for a new ticket: deploy straight after the merge.
+
+**Go-live**, in one sitting, each step on the owner's yes: the five pastes in order (`_03b1` to `_03b5`, each made by
+`db/dev/make_paste.sh` from the same commit; `_03b1` and `_03b5` both lock `board_users`, so run each of them in a quiet
+minute), then the drift check and its record, the merge, and the deploys: sales-api, crm-api (v16), crm-cockpit,
+access-api. perf-api and tasks-api did not change and are not deployed. Then `db/checks/people_links.sql` (every count
+0). A step does not take its locks in the till's order (a post picks its seller, reading the seller list and the
+people, before it locks the suspended sale), so a sale posted at that moment can meet the step: a deadlock or
+lock-timeout error aborts only that step: run the same step again. Each paste is one transaction and safe to run
+twice, so nothing of the aborted run is kept. The database works after each step on its own, with the services of
+before the deploys (`db/tests/acc_t5_step_by_step.sql`): no step includes a function file whose text needs a later
+step (so `pos_ticket_detail` changes in `_03b2`, not `_03b1`; until then a ticket's lines carry `seller_id`, which
+the sales-api of before 5.3b leaves out, `LINE_KEYS`).
+
+**Undo**, in reverse order: `db/rollback/acc_w5_03b5_tasks_list_rollback.sql`, `_03b4_crm_rollback.sql`,
+`_03b3_perf_rollback.sql`, `_03b2_till_rollback.sql`, `_03b1_foundation_rollback.sql` (and only then, if 5.3a is to go
+too, `acc_w5_03a_people_links_rollback.sql`). After the 03b4 undo deploy crm-api v15 and the crm-cockpit of before
+it; after the 03b2 undo, the sales-api of before it. After the 03b1 undo, Access works but loses the Sells tick: the
+new access-api and page send `sells`, which 5.3a's `acc_save_person` ignores, and 5.3a's `acc_person_json` sends no
+`sells`, so the tick shows unticked and a click on it saves nothing. Either redeploy the access-api and the Access page
+of before 5.3b (`access/` at commit `382b54c`), or accept the unticked box until 5.3b goes live again.
+`db/checks/people_links.sql` names `crm_rep_names`, so it runs only while 03b5 is live (after the 03b5 undo, use its
+text from before 5.3b5 in git history).
+
+The view `crm_sales_reps` shows a linked row with its person's label and "active". An UPDATE of `label` or `active`
+through the view on a linked row is stored in `crm_rep_names` but not shown (the view keeps showing the person's).
+
+Tests: `db/tests/acc_t3_sells_foundation.sql`, `pos_t10_people.sql`, `perf_t7_people.sql`, `crm_t4_owner_links.sql`,
+`tsk_t4_owner_link.sql`, `acc_t4_seller_list_view.sql`, `acc_t5_step_by_step.sql` (each step alone, with the services of before); `acc_t2`, `acc_t3`, `crm_t2`, `crm_t3`, `ops_t2`, `ops_t3` and
+`tsk_t2` undo the later steps first and apply them again. Read-only check at any time after the go-live:
+`db/checks/people_links.sql` (every count 0).

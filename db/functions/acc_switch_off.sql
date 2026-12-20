@@ -9,7 +9,7 @@ CREATE OR REPLACE FUNCTION public.acc_switch_off(p_actor text, p_person uuid, p_
 AS $function$
 declare
   me jsonb := acc_me(p_actor); u board_users%rowtype; k board_users%rowtype; v_take text; v_rights jsonb; r record;
-  v_name text; v_owner text; v_helper text; v_changed text[];
+  v_name text; v_owner text; v_owner_id uuid; v_helper text; v_changed text[];
   v_moved integer := 0; v_unassigned integer := 0; v_cleared integer := 0; v_person jsonb;
 begin
   select * into u from board_users where id = p_person for update;
@@ -27,15 +27,18 @@ begin
   end if;
   v_name := lower(btrim(u.name));
 
-  for r in select t.task_id, t.owner, t.helper, t.sensitive, s.ribbon from tsk_tasks t join tsk_scopes s on s.scope_id = t.scope_id
-            where not t.archived and t.status <> 'done' and (lower(btrim(t.owner)) = v_name or lower(btrim(t.helper)) = v_name)
+  -- the tasks the person owns, by the person link (wave 5, slice 5.3b), and the ones they help on, by name (the helper
+  -- is free text, with no link)
+  for r in select t.task_id, t.owner, t.owner_id, t.helper, t.sensitive, s.ribbon from tsk_tasks t join tsk_scopes s on s.scope_id = t.scope_id
+            where not t.archived and t.status <> 'done' and (t.owner_id = u.id or lower(btrim(t.helper)) = v_name)
             order by t.task_id for update of t loop
-    v_owner := r.owner; v_helper := r.helper; v_changed := '{}';
-    if lower(btrim(r.owner)) = v_name then
+    v_owner := r.owner; v_owner_id := r.owner_id; v_helper := r.helper; v_changed := '{}';
+    if r.owner_id = u.id then
+      -- handed over with its link, or left with no owner
       if v_take is not null and tsk_can_see(v_rights, r.ribbon, r.sensitive) then
-        v_owner := v_take; v_moved := v_moved + 1;
+        v_owner := v_take; v_owner_id := k.id; v_moved := v_moved + 1;
       else
-        v_owner := null; v_unassigned := v_unassigned + 1;
+        v_owner := null; v_owner_id := null; v_unassigned := v_unassigned + 1;
       end if;
       v_changed := array_append(v_changed, 'owner'::text);
     end if;
@@ -45,7 +48,7 @@ begin
       -- the taker was helping on this task and now owns it: nobody helps themself
       v_helper := null; v_changed := array_append(v_changed, 'helper'::text);
     end if;
-    update tsk_tasks set owner = v_owner, helper = v_helper, updated_at = now() where task_id = r.task_id;
+    update tsk_tasks set owner = v_owner, owner_id = v_owner_id, helper = v_helper, updated_at = now() where task_id = r.task_id;
     insert into tsk_log(task_id, action, actor, payload) values (r.task_id, 'changed', p_actor, jsonb_build_object('changed', to_jsonb(v_changed)));
   end loop;
 

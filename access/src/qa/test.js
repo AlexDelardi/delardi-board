@@ -161,7 +161,7 @@ async function shot(page, name, full) {
     await page.click("#panel-save");
     await page.waitForFunction(() => document.querySelector("#toast").textContent === "Saved.");
     const sent = callsOf("save_person").slice(-1)[0].person;
-    check("panel: only the role and the rep name are sent", JSON.stringify(Object.keys(sent).sort()) === JSON.stringify(["person_id", "rep", "role"]) && sent.role === "Senior Sales Rep");
+    check("panel: only the role, the rep name and Sells are sent", JSON.stringify(Object.keys(sent).sort()) === JSON.stringify(["person_id", "rep", "role", "sells"]) && sent.role === "Senior Sales Rep" && sent.sells === false);
     check("panel: saved, and the card behind follows", person("Zz Nina New").rep === "Zz Nina N." && /Senior Sales Rep/.test(await page.textContent('.person:has(.person-name:text-is("Zz Nina New"))')) && await page.isDisabled("#panel-save"));
     check("panel: a link goes to this person's rights", /2 of 25 rights/.test(await page.textContent("#panel-rights")));
     // a refusal is shown in the panel
@@ -1577,6 +1577,61 @@ async function shot(page, name, full) {
     check("ru: toast when nothing was left to hand over", (await toastText(rp)) === "Zz Gone Gary: открытых задач не осталось.", await toastText(rp));
     check("ru: no script errors", r.errors.length === 0, r.errors);
     await r.ctx.close();
+  });
+
+  // Sells (wave 5 slice 5.3b): a tick in the person panel, in the look of a right, saved with the form and logged.
+  await run("sells", async () => {
+    for (const lang of ["en", "ru"]) {
+      const ru = lang === "ru";
+      const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { lang });
+      await openCard(page, "Zz Rita Rep");
+      const tick = async () => page.evaluate(() => { const b = document.querySelector("#p-sells"), r = b.getBoundingClientRect(), cs = getComputedStyle(b);
+        return { pressed: b.getAttribute("aria-pressed"), tag: b.querySelector(".tag").textContent, name: b.querySelector(".row-name").textContent, h: r.height, radius: cs.borderRadius, shadow: cs.boxShadow, inForm: !!b.closest("#person-form") }; });
+      let t = await tick();
+      check(lang + " sells: a tick in the panel's form, on for a seller, in the look of a right (44 px, square, no shadow)",
+        t.inForm && t.pressed === "true" && t.tag === (ru ? "Вкл" : "On") && t.name === (ru ? "Продаёт" : "Sells") && t.h >= 44 && /^0px/.test(t.radius) && t.shadow === "none", t);
+      await page.click("#panel-close");
+      await openCard(page, "Zz Nina New");
+      t = await tick();
+      check(lang + " sells: off for a person who does not sell; Save waits", t.pressed === "false" && t.tag === (ru ? "Выкл" : "Off") && await page.isDisabled("#panel-save"), t);
+      await page.click("#p-sells");
+      t = await tick();
+      check(lang + " sells: a tap ticks it and enables Save, nothing sent yet", t.pressed === "true" && t.tag === (ru ? "Вкл" : "On") && await page.isEnabled("#panel-save") && !callsOf("save_person").length, t);
+      await page.click("#panel-save");
+      await page.waitForFunction(() => document.querySelector("#toast").classList.contains("show") && !document.querySelector("#toast").classList.contains("err"));
+      const sent = callsOf("save_person").slice(-1)[0].person;
+      check(lang + " sells: saved as sells with the form", sent.sells === true && sent.person_id === person("Zz Nina New").person_id && person("Zz Nina New").sells === true && (await tick()).pressed === "true" && await page.isDisabled("#panel-save"), sent);
+      // a label another seller has: the database's refusal, in the panel, in the page's language
+      await page.fill("#p-rep", "zz rita r.");
+      await page.click("#panel-save");
+      await page.waitForSelector("#panel-err:not([hidden])");
+      check(lang + " sells: another seller's sales rep name is refused, in words", (await page.textContent("#panel-err")) === (ru ? "Такое имя продавца уже есть у кого-то другого." : "Someone else already has that sales rep name.") && person("Zz Nina New").rep === null);
+      await page.fill("#p-rep", "Shared (store)");
+      await page.click("#panel-save");
+      await page.waitForFunction((w) => document.querySelector("#panel-err").textContent === w, ru ? "Это имя магазина. Продавцу нужно своё имя." : "That sales rep name is the store's. A seller needs a name of their own.");
+      // untick, then the label goes through (not selling: the name is the person's own business)
+      await page.click("#p-sells");
+      await page.click("#panel-save");
+      await page.waitForFunction(() => !document.querySelector("#panel-save").textContent.includes("…") && document.querySelector("#panel-err").hidden);
+      check(lang + " sells: unticked, saved", person("Zz Nina New").sells === false && person("Zz Nina New").rep === "Shared (store)", person("Zz Nina New"));
+      await page.click("#panel-close");
+      // the history says it
+      await go(page, "#/rights"); await page.waitForSelector("#history .h-line");
+      const lines = await page.$$eval('#history .h-line[data-action="profile"] .h-what', (ns) => ns.map((n) => n.textContent));
+      check(lang + " sells: the history lines read sensibly", lines.includes(ru ? "Продаёт: вкл" : "Sells: on") && lines.includes(ru ? "Продаёт: выкл" : "Sells: off"), lines);
+      // a new person who sells
+      await go(page, "#/people"); await page.waitForSelector("#add-person");
+      await page.click("#add-person"); await page.waitForSelector("#p-sells");
+      check(lang + " sells: the add form has the tick, off", (await tick()).pressed === "false");
+      await page.fill("#p-name", "Zz Sam Seller"); await page.click("#p-sells");
+      await page.click("#panel-save");
+      await page.waitForSelector("#code-dialog");
+      check(lang + " sells: added as a seller", callsOf("save_person").slice(-1)[0].person.sells === true && person("Zz Sam Seller").sells === true);
+      await page.click("#code-ok");
+      check(lang + " sells: no script errors", errors.length === 0, errors);
+      await shot(page, "a20-sells-" + lang);
+      await ctx.close();
+    }
   });
 
   await browser.close();

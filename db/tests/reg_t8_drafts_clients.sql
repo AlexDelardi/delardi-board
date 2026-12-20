@@ -41,14 +41,16 @@ begin
   insert into ops_stores(store_id, code, name)
   select 1, 'POS-STORE', 'POS store' where not exists (select 1 from ops_stores where store_id = 1);
   update pos_settings set mode = 'training', main_ticket_no = 'till', cash_notice_uzs = 170000000;
-  insert into crm_sales_reps(source_name, label, active) values ('T8 Source', 'T8 Rep', true);
+  -- wave 5, slice 5.3b: a seller is a person who sells, the sales rep name their label, and on the seller list
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('ZZP T8 Source', 'zzp-hash-reg-t8-1', true, true, 'T8 Rep');
+  insert into crm_sales_reps(source_name, label, active) values ('ZZP T8 Source', 'T8 Rep', true);
   insert into board_users(name, signin_hash, active, can_view_sales, can_post_sales, can_view_crm, can_edit_crm) values
     ('Zz Clerk',  'zz-hash-t8-1', true, true, true, true, true),
     ('Zz Viewer', 'zz-hash-t8-2', true, true, true, true, false),
     ('Zz Poster', 'zz-hash-t8-3', true, true, true, false, false);
   -- a client already on file, with a phone number
   insert into crm_clients(client_id, record_type, record_state, name_colibri, phone_colibri, client_owner)
-  values ('DLD-9801', 'client', 'open', 'Zz Karimova Dilnoza', '+998 90 555 01 02', 'T8 Source');
+  values ('DLD-9801', 'client', 'open', 'Zz Karimova Dilnoza', '+998 90 555 01 02', 'ZZP T8 Source');
 end $$;
 
 ---------------------------------------------------------------- 1. five suspended sales per mode
@@ -203,7 +205,7 @@ begin
   v_id := res->>'new_client_id';
   assert v_id like 'PRS-%' and res->>'ticket_no' = 'D-000001', 'live post makes the record ' || res::text;
   assert (select record_type = 'client' and added_by_hand and name_marketing = 'Zz Rahimova Nigora' and gender_marketing = 'F'
-             and phone_marketing = '+998 90 777 12 34' and client_owner = 'T8 Source' and how_met = 'Walk-in'
+             and phone_marketing = '+998 90 777 12 34' and client_owner = 'ZZP T8 Source' and how_met = 'Walk-in'
             from crm_clients where client_id = v_id), 'the record as the CRM makes it, now a client';
   assert (select client_id = v_id and not walk_in and client_raw is null from ops_tickets where ticket_id = (res->>'ticket_id')::uuid), 'the ticket names it';
   assert (select count(*) from crm_transactions where client_id = v_id and net_uzs = 2000000) = 1, 'its purchase';

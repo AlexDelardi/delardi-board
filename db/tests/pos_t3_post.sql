@@ -32,7 +32,9 @@ begin
   update pos_settings set shop_address = 'Zz street 1, Tashkent', cash_notice_uzs = 170000000;
   insert into crm_clients(client_id, record_type, name_colibri, name_confirmed)
     values ('DLD-9001', 'client', 'Zztest Clientov', 'Zztest Clientov');
-  insert into crm_sales_reps(source_name, label) values ('S3T Source', 'S3T Rep'), ('S3T Source 2', 'S3T Rep 2');
+  -- wave 5, slice 5.3b: a seller is a person who sells, the sales rep name their label, and on the seller list
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('ZZP S3T Source', 'zzp-hash-pos-t3-1', true, true, 'S3T Rep'), ('ZZP S3T Source 2', 'zzp-hash-pos-t3-2', true, true, 'S3T Rep 2');
+  insert into crm_sales_reps(source_name, label) values ('ZZP S3T Source', 'S3T Rep'), ('ZZP S3T Source 2', 'S3T Rep 2');
 
   -- catalogue and pieces through the real stock load
   pl := jsonb_build_object('built', 'pos t3',
@@ -116,7 +118,7 @@ begin
   assert res->>'ticket_no' = 'T-000001' and res->>'mode' = 'training' and (res->>'total')::numeric = 29925000
          and (res->>'cash_notice')::boolean = false, 'training result ' || res::text;
   select * into tk from ops_tickets where ticket_id = (res->>'ticket_id')::uuid;
-  assert tk.source = 'training' and tk.store_id = 1 and tk.seller = 'S3T Source' and tk.client_id = 'DLD-9001'
+  assert tk.source = 'training' and tk.store_id = 1 and tk.seller = 'ZZP S3T Source' and tk.client_id = 'DLD-9001'
          and tk.walk_in = false and tk.entered_by = 'pos t3' and tk.status = 'posted'
          and tk.sold_at = (now() at time zone 'Asia/Tashkent')::date, 'training ticket row';
   select line_id into v_line from ops_ticket_lines where ticket_id = tk.ticket_id;
@@ -139,7 +141,7 @@ begin
   assert v_rt like '%T-000001%' and v_rt like '%29 925 000%' and v_rt like '%Seller: S3T Rep%'
          and v_rt like '%Client: Zztest Clientov%' and v_rt like E'%S3T Brand · Zz Ring\nRef. ZZ-ART-3 · Jewellery%' and v_rt like E'%\nS/N ZZ.00.30001\n%'
          and v_rt like '%31 500 000 −5% = 29 925 000%' and v_rt like '%Total 29 925 000%'
-         and v_rt like '%Uzcard 29 925 000%' and v_rt not like '%S3T Source%', 'training receipt body ' || v_rt;
+         and v_rt like '%Uzcard 29 925 000%' and v_rt not like '%ZZP S3T Source%', 'training receipt body ' || v_rt;
 
   -- rounding (training: the piece is not used up)
   res := pos_post_sale(base || jsonb_build_object(
@@ -199,11 +201,11 @@ begin
            'payments', jsonb_build_array(jsonb_build_object('method', 'transfer', 'amount', 20000000))), 'pos t3');
   assert res->>'ticket_no' = 'D-000002', 'client post ' || res::text;
   select line_id into v_line from ops_ticket_lines where ticket_id = (res->>'ticket_id')::uuid;
-  assert (select extra from ops_ticket_lines where line_id = v_line) = '{"seller": "S3T Source 2"}'::jsonb, 'line seller';
+  assert (select extra from ops_ticket_lines where line_id = v_line) = '{"seller": "ZZP S3T Source 2"}'::jsonb, 'line seller';
   assert (select count(*) from crm_transactions where ticket_line_id = v_line) = 1, 'one crm row';
   assert (select client_id = 'DLD-9001' and brand = 'S3T Brand' and category = 'jewellery' and item = 'Zz Ring'
                  and qty = 1 and gross_uzs = 20000000 and discount_pct = 0 and net_uzs = 20000000
-                 and advisor = 'S3T Source 2' and article = 'ZZ-ART-3' and cat_model_id = 'ZZ-M3'
+                 and advisor = 'ZZP S3T Source 2' and article = 'ZZ-ART-3' and cat_model_id = 'ZZ-M3'
                  and cat_variant_id = 'ZZ-M3-V1' and sold_at = (now() at time zone 'Asia/Tashkent')::date
             from crm_transactions where ticket_line_id = v_line), 'crm row fields';
   assert (select lifetime_spend_uzs = 20000000 and purchase_occasions = 1 and items_bought = 1
@@ -237,6 +239,8 @@ begin
   perform pg_temp.t3_refused(base || '{"client_id": "DLD-9001"}', 'choose a client or walk-in');
   perform pg_temp.t3_refused(base - 'seller', 'choose a seller');
   perform pg_temp.t3_refused(base || '{"seller": " "}', 'choose a seller');
+  -- since wave 5, slice 5.3b a seller's Colibri spelling picks the seller too (a sales-api of before 5.3b); a name
+  -- that is no seller is still refused (pos_t10_people.sql has the spellings and a switched-off seller)
   perform pg_temp.t3_refused(base || '{"seller": "S3T Source"}', 'choose a seller');
   perform pg_temp.t3_refused(base || '{"seller": "Nobody"}', 'choose a seller');
   perform pg_temp.t3_refused(base || jsonb_build_object('lines', jsonb_build_array(jsonb_build_object(

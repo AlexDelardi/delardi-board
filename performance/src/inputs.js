@@ -52,8 +52,8 @@ Object.assign(RU, {
   "A person with programme counts or a paid amount saved for this month cannot leave the split. Clear them on the Incentive screen first.":
     "Сотрудника с введённым количеством по программам или выплатой за этот месяц нельзя убрать из распределения. Сначала очистите их на экране «Мотивация».",
   "Everyone on the list is already in the split.": "Все сотрудники из списка уже в распределении.",
-  "Nobody can be given a target yet. A person needs a sales-rep name in Access that matches an active sales rep. Ask the administrator.":
-    "Назначить план пока некому. Сотруднику нужно имя продавца в «Доступе», совпадающее с действующим продавцом. Обратитесь к администратору.",
+  "Nobody can be given a target yet. A person needs the Sells tick in Access. Ask the administrator.":
+    "Назначить план пока некому. Сотруднику нужна отметка «Продаёт» в «Доступе». Обратитесь к администратору.",
   "Left out, not on the list of salespeople: {names}.": "Не перенесены, нет в списке продавцов: {names}.",
   "This month was saved with typed targets. The shares shown are worked out from them.": "Этот месяц сохранён с планами, введёнными вручную. Показанные доли посчитаны по ним.",
   "worked out from the typed target": "посчитано по введённому плану",
@@ -380,7 +380,7 @@ function renderInputs(main) {
     el("h2", { class: "sec-title", text: tr("Target split") }),
     sp.edit ? [
       el("p", { class: "small", id: "in-split-how", text: tr("The store target is shared out between people. Type a share or a personal target: the other one follows.") }),
-      people.length ? null : el("p", { class: "notice", id: "in-nobody", text: tr("Nobody can be given a target yet. A person needs a sales-rep name in Access that matches an active sales rep. Ask the administrator.") }),
+      people.length ? null : el("p", { class: "notice", id: "in-nobody", text: tr("Nobody can be given a target yet. A person needs the Sells tick in Access. Ask the administrator.") }),
       sp.rows.length ? splitRows() : null,
       sumLine(c),
       sp.skipped.length ? el("p", { class: "small", id: "in-skipped", text: tr("Left out, not on the list of salespeople: {names}.", { names: sp.skipped.join(", ") }) }) : null,

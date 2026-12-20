@@ -10,7 +10,9 @@ begin
   insert into ops_stores(store_id, code, name)
   select 1, 'POS-STORE', 'POS store' where not exists (select 1 from ops_stores where store_id = 1);
   update pos_settings set mode = 'training', shop_address = 'Zz street 1, Tashkent';
-  insert into crm_sales_reps(source_name, label) values ('T7 Source', 'T7 Rep');
+  -- wave 5, slice 5.3b: a seller is a person who sells, the sales rep name their label, and on the seller list
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('ZZP T7 Source', 'zzp-hash-pos-t7-1', true, true, 'T7 Rep');
+  insert into crm_sales_reps(source_name, label) values ('ZZP T7 Source', 'T7 Rep');
 
   pl := jsonb_build_object('built', 'pos t7',
     'models', jsonb_build_array(

@@ -11,8 +11,9 @@ declare me jsonb := acc_me(p_actor); k board_users%rowtype; v_name text; v_out j
 begin
   select lower(btrim(name)) into v_name from board_users where id = p_person;
   if not found then raise exception 'That person was not found.'; end if;
+  -- owned: by the person link (wave 5, slice 5.3b); helped: by name (the helper is free text, with no link)
   v_out := jsonb_build_object(
-    'owns',  (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and lower(btrim(t.owner)) = v_name),
+    'owns',  (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and t.owner_id = p_person),
     'helps', (select count(*) from tsk_tasks t where not t.archived and t.status <> 'done' and lower(btrim(t.helper)) = v_name));
   if p_take is not null then
     if p_take = p_person then raise exception 'A person cannot take their own tasks. Choose someone else.'; end if;
@@ -24,7 +25,7 @@ begin
     end if;
     v_out := v_out || jsonb_build_object('cannot_see',
       (select count(*) from tsk_tasks t join tsk_scopes s on s.scope_id = t.scope_id
-        where not t.archived and t.status <> 'done' and lower(btrim(t.owner)) = v_name
+        where not t.archived and t.status <> 'done' and t.owner_id = p_person
           and not tsk_can_see(tsk_me(k.name), s.ribbon, t.sensitive)));
   end if;
   return v_out;

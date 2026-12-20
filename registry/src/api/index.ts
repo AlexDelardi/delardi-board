@@ -16,10 +16,11 @@
 //      (raise exception, SQLSTATE P0001) come back as 409 with the sentence
 //      verbatim, because they are written for the screen.
 //
-// Sales people reach the page only as the label crm_sales_reps holds for them.
-// The pos_* functions speak Colibri source names; the mapping happens here, on
-// the way out (and, for the ticket list's seller filter, on the way in). Sellers
-// on a sale go in as labels and the database maps them itself.
+// Sales people reach the page only as their label (wave 5, slice 5.3b: the sales rep name
+// of the person who sells, acc_sellers.label). The pos_* functions store a person link
+// beside each seller name and answer the label beside it (seller_label); this service
+// passes that label on. Sellers on a sale, and the ticket list's seller filter, go in
+// as labels and the database picks the person itself.
 //
 // Dec 2026: the service answers browsers only from our own pages (see the shared block).
 //
@@ -341,46 +342,34 @@ function saleIn(v: unknown, withPayments: boolean): Record<string, unknown> {
 }
 
 // ------------------------------------------------------------- sales rep names
-// Colibri holds real staff names; the till speaks in labels. One lookup per
-// request that needs it, both ways.
-interface RepMap {
-  toLabel: Map<string, string>;          // source_name → label
-  sourcesByLabel: Map<string, string[]>;  // lower-cased label → source_names carrying it
-}
+// Colibri holds real staff names; the till speaks in labels. The database answers each
+// stored seller's label (seller_label, from the person link); a name written as text
+// (who entered or voided a sale) is looked up in acc_seller_names, every spelling a
+// seller is known by, lower-cased and trimmed → the label.
+const STORE_LABEL = "Shared (store)";   // the store as a whole: no person, a fixed entry of the pick list
+type RepMap = Map<string, string>;      // spelling → label
 
 async function repMap(): Promise<RepMap> {
-  const rows = (await select("crm_sales_reps?select=source_name,label")) as
-    Array<{ source_name: string; label: string }>;
-  const toLabel = new Map<string, string>();
-  const sourcesByLabel = new Map<string, string[]>();
-  for (const r of rows ?? []) {
-    toLabel.set(r.source_name, r.label);
-    const k = r.label.trim().toLowerCase();
-    sourcesByLabel.set(k, [...(sourcesByLabel.get(k) ?? []), r.source_name]);
-  }
-  return { toLabel, sourcesByLabel };
+  const rows = (await select("acc_seller_names?select=spelling,label")) as
+    Array<{ spelling: string; label: string }>;
+  return new Map((rows ?? []).map((r) => [r.spelling, r.label]));
 }
 
-// A seller going out: a rep's label, "Unassigned" for a name that is no rep,
-// null when there is no seller (a line whose seller is the ticket's).
-const asLabel = (m: RepMap, name: unknown): string | null => {
-  const s = str(name, 80);
-  return s === null ? null : (m.toLabel.get(s) ?? "Unassigned");
+// A seller going out: the label the database answered beside the stored name;
+// "Unassigned" for a name that is no seller; null when there is no seller (a line
+// whose seller is the ticket's).
+const asLabel = (label: unknown, name: unknown): string | null => {
+  const l = str(label, 80);
+  if (l !== null) return l;
+  return str(name, 80) === null ? null : "Unassigned";
 };
 
 // Who did something. The team signs in under their own names; where that name
-// is also a sales rep in the Colibri data, it goes out as the rep's label.
+// is also a seller's, it goes out as the seller's label.
 const actorLabel = (m: RepMap, name: unknown): string | null => {
   const s = str(name, 80);
-  return s === null ? null : (m.toLabel.get(s) ?? s);
+  return s === null ? null : (m.get(s.trim().toLowerCase()) ?? s);
 };
-
-// A seller label coming in (the ticket list filter) → the rep it names.
-function labelToRep(m: RepMap, label: string): string {
-  const reps = m.sourcesByLabel.get(label.trim().toLowerCase()) ?? [];
-  if (reps.length !== 1) throw new HttpErr(400, `No single sales rep is called ${label}.`);
-  return reps[0];
-}
 
 // --------------------------------------------------------------- session mgmt
 interface Rights { view: boolean; post: boolean; void: boolean; manage: boolean; crm: boolean; crm_edit: boolean }
@@ -499,11 +488,16 @@ async function handle(body: Record<string, unknown>) {
 
   if (action === "reference") {
     const sess = await requireSales(body.token);
-    const [s, reps] = await Promise.all([
+    // The switched-on sellers' labels in the database's order, and the store in the place
+    // that order gives it (the labels that sort before it, counted by the database too).
+    const [s, reps, before] = await Promise.all([
       settings(),
-      select("crm_sales_reps?active=is.true&select=label&order=label"),
+      select("acc_sellers?active=is.true&select=label&order=label"),
+      select("acc_sellers?active=is.true&select=label&label=lt." + encodeURIComponent(STORE_LABEL)),
     ]);
-    const sellers = [...new Set(((reps ?? []) as Array<{ label: string }>).map((r) => r.label))];
+    const labels = ((reps ?? []) as Array<{ label: string }>).map((r) => r.label).filter((l) => l !== STORE_LABEL);
+    const at = Math.min(((before ?? []) as unknown[]).length, labels.length);
+    const sellers = [...new Set([...labels.slice(0, at), STORE_LABEL, ...labels.slice(at)])];
     return {
       mode: s.mode, go_live_date: s.go_live_date, vat_pct: s.vat_pct, cash_notice_uzs: s.cash_notice_uzs,
       shop_address: s.shop_address, main_ticket_no: s.main_ticket_no, sellers, rights: sess.rights,
@@ -579,13 +573,11 @@ async function handle(body: Record<string, unknown>) {
       const s = await settings();
       if (s.mode !== "training") throw new HttpErr(409, "Test sales are shown only while the till is in training.");
     }
-    const reps = await repMap();
-    const sellerLabel = str(f.seller, 80);
     const p = {
       q: str(f.q, 80),
       from: dateOrNull(f.from, "from"),
       to: dateOrNull(f.to, "to"),
-      seller: sellerLabel === null ? null : labelToRep(reps, sellerLabel),
+      seller: str(f.seller, 80),   // a label: the database finds the person (the store's label: the tickets with no seller)
       source: enumOrNull(f.source, TICKET_SOURCES, "source"),
       status: enumOrNull(f.status, TICKET_STATUSES, "status"),
       training,
@@ -595,7 +587,7 @@ async function handle(body: Record<string, unknown>) {
     const res = (await rpc("pos_ticket_find", { p, p_match_client: sess.rights.crm })) ?? {};
     const rows = ((res.rows ?? []) as Array<Record<string, unknown>>).map((r) => {
       const out = pick(r, LIST_ROW_KEYS);
-      out.seller = asLabel(reps, out.seller);
+      out.seller = asLabel(r.seller_label, out.seller);
       if (!sess.rights.crm) { delete out.client_name; delete out.client_raw; }
       return out;
     });
@@ -618,12 +610,12 @@ async function handle(body: Record<string, unknown>) {
     if (body.lang === "ru" && typeof t.receipt_text === "string" && t.receipt_text) {
       t.receipt_text = await rpc("pos_receipt_text", { p_ticket: id, p_lang: "ru" });
     }
-    t.seller = asLabel(reps, t.seller);
+    t.seller = asLabel(doc.ticket.seller_label, t.seller);
     t.entered_by = actorLabel(reps, t.entered_by);
     t.voided_by = actorLabel(reps, t.voided_by);
     const lines = ((doc.lines ?? []) as Array<Record<string, unknown>>).map((l) => {
       const out = pick(l, LINE_KEYS);
-      out.seller = asLabel(reps, out.seller);
+      out.seller = asLabel(l.seller_label, out.seller);
       return out;
     });
     const payments = ((doc.payments ?? []) as Array<Record<string, unknown>>).map((y) => pick(y, PAYMENT_KEYS));

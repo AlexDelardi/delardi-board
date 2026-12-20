@@ -79,6 +79,9 @@ begin
     referred_by    = coalesce(k.referred_by, d.referred_by),
     client_owner   = case when coalesce(k.assigned_owner, k.client_owner) is null then d.client_owner else k.client_owner end,
     assigned_owner = case when coalesce(k.assigned_owner, k.client_owner) is null then d.assigned_owner else k.assigned_owner end,
+    -- the person links go with the names (wave 5, slice 5.3b)
+    client_owner_id   = case when coalesce(k.assigned_owner, k.client_owner) is null then d.client_owner_id else k.client_owner_id end,
+    assigned_owner_id = case when coalesce(k.assigned_owner, k.client_owner) is null then d.assigned_owner_id else k.assigned_owner_id end,
     lifecycle_status = case when d.last_purchase_at > coalesce(k.last_purchase_at, date '1900-01-01') then d.lifecycle_status else coalesce(k.lifecycle_status, d.lifecycle_status) end,
     rfm_segment      = case when d.last_purchase_at > coalesce(k.last_purchase_at, date '1900-01-01') then d.rfm_segment else coalesce(k.rfm_segment, d.rfm_segment) end,
     abc_class        = least(k.abc_class, d.abc_class)

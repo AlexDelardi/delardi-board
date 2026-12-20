@@ -22,11 +22,12 @@ begin
     ('DLD-9101', 'client', 'Zztest One'), ('DLD-9102', 'client', 'Zztest Two'), ('DLD-9103', 'client', 'Zztest Founder'), ('DLD-9104', 'client', 'Zztest Four');
   insert into cat_models(model_id, article, brand, category, retail_category) values ('ZZ-PERF-W1', 'ZZ-PERF-W1', 'Zz Focus', 'watch', 'Watches'), ('ZZ-PERF-J1', 'ZZ-PERF-J1', 'Zz Brand', 'jewellery', 'Rings');
   insert into perf_basis_rules(kind, pattern, basis) values ('client', 'DLD-9103', 'founder'), ('note', 'zzstaff', 'staff');
-  insert into perf_seller_rules(pattern, seller) values ('zzsold bee', 'Zz Bee');
-  -- since wave 4.1 a target is given to a person: two people whose sales-rep name is an active rep, whose tickets carry 'Zz Ann' and 'Zz Bee'
+  -- since wave 4.1 a target is given to a person: two sellers (since 5.3b: the Sells tick), whose tickets carry 'Zz Ann' and 'Zz Bee'
+  -- (since 5.3b the screens show them by label, 'Ann Zz' and 'Bee Zz')
   insert into crm_sales_reps(source_name, label, active) values ('Zz Ann', 'Ann Zz', true), ('Zz Bee', 'Bee Zz', true);
-  insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Ann', 'zz-hash-pf-a', true, 'Ann Zz') returning id into pa;
-  insert into board_users(name, signin_hash, active, crm_rep_label) values ('Zz Person Bee', 'zz-hash-pf-b', true, 'Bee Zz') returning id into pb;
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('Zz Person Ann', 'zz-hash-pf-a', true, true, 'Ann Zz') returning id into pa;
+  insert into board_users(name, signin_hash, active, sells, crm_rep_label) values ('Zz Person Bee', 'zz-hash-pf-b', true, true, 'Bee Zz') returning id into pb;
+  insert into perf_seller_rules(pattern, seller) values ('zzsold bee', 'Zz Bee');   -- (after the people: the rule is linked to its person)
   sj := format(',"sellers":[{"person_id":"%s","share_pct":75},{"person_id":"%s","share_pct":25,"commission":false}]}', pa, pb);
 
   -- history and last year
@@ -82,7 +83,7 @@ begin
   -- every ticket of the month is listed with how it was counted; the training and the voided one are not there
   assert jsonb_array_length(d->'tickets') = 7, 'seven tickets listed: ' || jsonb_array_length(d->'tickets');
   x := d->'tickets'->0;
-  assert x->>'ticket_no' = 'PF-A1' and x->>'seller' = 'Zz Bee' and x->>'basis' = 'retail' and x->>'lifecycle' = 'recaptured' and (x->>'days_since')::int = 630
+  assert x->>'ticket_no' = 'PF-A1' and x->>'seller' = 'Bee Zz' and x->>'basis' = 'retail' and x->>'lifecycle' = 'recaptured' and (x->>'days_since')::int = 630
      and (x->>'net')::numeric = 50000000 and (x->>'units')::int = 2 and not (x->>'large')::boolean and not (x->>'marked')::boolean, 'first ticket: ' || x::text;
   assert d->'tickets'->3->>'basis' = 'founder' and d->'tickets'->4->>'basis' = 'staff' and d->'tickets'->3->'lifecycle' = 'null'::jsonb, 'excluded tickets are marked';
   assert (d->'tickets'->6->>'net')::numeric = -10000000 and (d->'tickets'->1->>'large')::boolean and d->'tickets'->1->>'lifecycle' = 'returning', 'refund and large ticket';
@@ -106,7 +107,7 @@ begin
   assert d->'plan' = '{"plan":200000000,"attainment":1.0500,"gap":10000000}'::jsonb, 'plan: ' || (d->'plan')::text;
   assert d->'funnel' = '{"visits":16,"visits_appointment":4,"conversion":0.2500}'::jsonb, 'funnel: ' || (d->'funnel')::text;
   assert d->'inputs'->>'note' = 'first plan' and d->'inputs'->>'updated_by' = 'Alex' and jsonb_array_length(d->'inputs'->'sellers') = 2
-     and d->'inputs'->'sellers'->1->>'seller' = 'Zz Bee' and not (d->'inputs'->'sellers'->1->>'commission')::boolean
+     and d->'inputs'->'sellers'->1->>'name' = 'Bee Zz' and not (d->'inputs'->'sellers'->1->>'commission')::boolean
      and (d->'inputs'->'sellers'->0->>'plan_uzs')::numeric = 150000000 and (d->'inputs'->'sellers'->1->>'plan_uzs')::numeric = 50000000, 'inputs come back: ' || (d->'inputs')::text;
   assert (d->'trend'->12->>'plan')::numeric = 200000000 and (d->'trend'->12->>'conversion')::numeric = 0.25, 'trend carries plan and conversion';
   b := d->'bridge'->'plan';
@@ -134,10 +135,10 @@ begin
   i := perf_incentive('2031-10-01');
   assert i->'scheme'->>'name' = 'Zz scheme' and i->'store' = '{"net":210000000,"plan":200000000,"attainment":1.0500,"guardrail":1}'::jsonb, 'scheme and store: ' || (i->'store')::text;
   s := i->'sellers'->0;
-  assert s->>'seller' = 'Zz Ann' and (s->>'net')::numeric = 160000000 and (s->>'tickets')::int = 3 and (s->>'attainment')::numeric = 1.0667 and (s->>'rate')::numeric = 0.007
+  assert s->>'seller' = 'Ann Zz' and (s->>'net')::numeric = 160000000 and (s->>'tickets')::int = 3 and (s->>'attainment')::numeric = 1.0667 and (s->>'rate')::numeric = 0.007
      and (s->>'commission')::numeric = 1120000 and (s->>'programmes_total')::numeric = 220000 and (s->>'total')::numeric = 1340000 and (s->>'paid')::numeric = 1400000, 'first seller: ' || s::text;
   s := i->'sellers'->1;
-  assert s->>'seller' = 'Zz Bee' and (s->>'net')::numeric = 50000000 and not (s->>'commission_applies')::boolean and (s->>'commission')::numeric = 0
+  assert s->>'seller' = 'Bee Zz' and (s->>'net')::numeric = 50000000 and not (s->>'commission_applies')::boolean and (s->>'commission')::numeric = 0
      and (s->>'programmes_before_cap')::numeric = 1670000 and (s->>'programmes_total')::numeric = 1100000 and (s->>'total')::numeric = 1100000, 'second seller: ' || s::text;
   assert (select jsonb_agg((p->>'key') || ':' || (p->>'auto') || ':' || (p->>'amount')) from jsonb_array_elements(s->'programmes') p)
        = '["two_piece:1:270000","focus:1:640000","brandx:1:330000","recaptured:1:430000","newc:0:0"]'::jsonb, 'programme counts: ' || (s->'programmes')::text;
@@ -162,9 +163,9 @@ begin
     insert into ops_ticket_lines(ticket_id, line_no, kind, item_name, qty, price_current, net, brand_raw, model_id) values
       (t, 1, 'refund', 'Zz', 1, 1, 1, 'Zz Focus', 'ZZ-PERF-W1'), (t, 2, 'refund', 'Zz', 1, 1, 1, 'Zz Focus', 'ZZ-PERF-W1'), (t, 3, 'refund', 'Zz', 5, 1, 1, 'Zz Brand', 'ZZ-PERF-J1');
     i := perf_incentive('2031-10-01');
-    assert (select (pg->>'auto')::int from jsonb_array_elements(i->'sellers') sl, jsonb_array_elements(sl->'programmes') pg where sl->>'seller' = 'Zz Bee' and pg->>'key' = 'focus') = 0,
+    assert (select (pg->>'auto')::int from jsonb_array_elements(i->'sellers') sl, jsonb_array_elements(sl->'programmes') pg where sl->>'seller' = 'Bee Zz' and pg->>'key' = 'focus') = 0,
       'a returned watch is taken off the count, never below zero: ' || (i->'sellers')::text;
-    assert (select (pg->>'auto')::int from jsonb_array_elements(i->'sellers') sl, jsonb_array_elements(sl->'programmes') pg where sl->>'seller' = 'Zz Bee' and pg->>'key' = 'brandx') = 0, 'a returned brand piece is taken off the count';
+    assert (select (pg->>'auto')::int from jsonb_array_elements(i->'sellers') sl, jsonb_array_elements(sl->'programmes') pg where sl->>'seller' = 'Bee Zz' and pg->>'key' = 'brandx') = 0, 'a returned brand piece is taken off the count';
     raise exception 'undo';
   exception when raise_exception then if sqlerrm <> 'undo' then raise; end if; end;
 
@@ -179,7 +180,7 @@ begin
   perform perf_mark_ticket(a4, '{}', 'Alex');
   perform perf_mark_ticket(a6, '{"seller":"Zz Bee","client_id":"dld-9104"}', 'Alex');
   d := perf_month('2031-10-01');
-  assert (d->'cur'->>'net')::numeric = 210000000 and d->'tickets'->5->>'seller' = 'Zz Bee' and d->'tickets'->5->>'client_id' = 'DLD-9104' and d->'tickets'->5->>'lifecycle' = 'returning'
+  assert (d->'cur'->>'net')::numeric = 210000000 and d->'tickets'->5->>'seller' = 'Bee Zz' and d->'tickets'->5->>'client_id' = 'DLD-9104' and d->'tickets'->5->>'lifecycle' = 'returning'
      and (d->'tickets'->5->>'days_since')::int = 8 and (d->'cur'->'lifecycle'->'no_record'->>'tickets')::int = 0, 'seller and client corrected: ' || (d->'tickets'->5)::text;
   assert d->'tickets'->5->>'client' = 'Zztest Four', 'a corrected client shows under the corrected name: ' || (d->'tickets'->5)::text;
   begin perform perf_mark_ticket(a6, '{"client_id":"DLD-0000-NOPE"}', 'Alex'); assert false, 'an unknown client'; exception when raise_exception then null; end;

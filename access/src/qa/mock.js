@@ -10,7 +10,7 @@ let people, history, sessions, calls, failNext, seq, hseq, keyReady, codes, code
 const uid = () => "00000000-0000-4000-8000-" + String(++seq).padStart(12, "0");
 const fail = (status, error) => { const e = new Error(error); e.status = status; throw e; };
 function mk(name, o = {}) {
-  const p = { person_id: uid(), name, active: o.active !== false, role: o.role || null, rep: o.rep || null, test: /^Claude|^QA /.test(name), passcode: o.viewable ? "viewable" : "earlier",
+  const p = { person_id: uid(), name, active: o.active !== false, role: o.role || null, rep: o.rep || null, sells: !!o.sells, test: /^Claude|^QA /.test(name), passcode: o.viewable ? "viewable" : "earlier",
     passcode_set_at: o.viewable ? "2031-03-02T09:00:00Z" : null, last_login: o.last || null, rights: Object.fromEntries(RIGHTS.map((k) => [k, (o.rights || []).includes(k)])) };
   // a person who still holds the retired Board right in the database: the page is sent the value, and must carry on
   if (o.board) p.rights.can_view_board = true;
@@ -38,8 +38,8 @@ function reset() {
   note("future_kind_x", "Something the page does not know yet.");
   for (const k of Object.keys(delay)) delete delay[k];
   mk("Zz Tessa Boss", { role: "Retail Director", rights: RIGHTS, last: "2031-03-03T05:10:00Z" });
-  mk("Zz Lena Lead", { role: "Head of Sales", rep: "Zz Lena L.", rights: ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_view_catalogue", "can_view_sales", "can_view_stock", "can_manage_stock", "can_use_floor_tasks", "can_manage_tasks"], last: "2031-03-02T11:00:00Z" });
-  mk("Zz Rita Rep", { role: "Sales Rep", rep: "Zz Rita R.", viewable: "opal4821", board: true, rights: ["can_view_crm", "can_edit_crm", "can_view_catalogue", "can_use_floor_tasks"], last: "2031-03-01T07:30:00Z" });
+  mk("Zz Lena Lead", { role: "Head of Sales", rep: "Zz Lena L.", sells: true, rights: ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_view_catalogue", "can_view_sales", "can_view_stock", "can_manage_stock", "can_use_floor_tasks", "can_manage_tasks"], last: "2031-03-02T11:00:00Z" });
+  mk("Zz Rita Rep", { role: "Sales Rep", rep: "Zz Rita R.", sells: true, viewable: "opal4821", board: true, rights: ["can_view_crm", "can_edit_crm", "can_view_catalogue", "can_use_floor_tasks"], last: "2031-03-01T07:30:00Z" });
   mk("Zz Nina New", { role: "Sales Rep", rights: ["can_view_catalogue", "can_use_floor_tasks"] });
   mk("Zz Peter Peek", { role: "Managing Partner", rights: ["can_manage_access", "can_view_crm", "can_view_performance"] });
   mk("Zz Gone Gary", { active: false, role: "Junior Consultant" });
@@ -118,6 +118,16 @@ function handle(body) {
     if (action === "save_person") {
       const o = body.person || {};
       let p, passcode;
+      // a seller's label (the sales rep name, else the name) is not the store's, and a sales rep name is no one
+      // else's name or sales rep name (acc_save_person), checked when Sells is switched on or the sales rep name
+      // changes, before anything is written
+      const was = o.person_id ? find(o.person_id) : { name: String(o.name || "").trim(), rep: null, sells: false };
+      const rep2 = "rep" in o ? String(o.rep || "").trim() || null : was.rep, sells2 = "sells" in o ? o.sells === true : was.sells;
+      if ((sells2 && sells2 !== was.sells) || rep2 !== was.rep) {
+        const lab = rep2 || sells2 ? String(rep2 || was.name).trim().toLowerCase() : null;
+        if (sells2 && (lab === "shared (store)" || lab === "unassigned")) fail(409, "That sales rep name is the store's. A seller needs a name of their own.");
+        if (lab && people.some((x) => x.person_id !== was.person_id && [x.name, x.rep].some((n) => String(n || "").trim().toLowerCase() === lab))) fail(409, "Someone else already has that sales rep name.");
+      }
       if (!o.person_id) {
         const name = String(o.name || "").trim();
         if (!name) fail(409, "Give the person a name.");
@@ -136,6 +146,7 @@ function handle(body) {
         const v = String(o[k] || "").trim() || null;
         if (v !== p[field]) { if (o.person_id || k === "rep") log(u.name, p, "profile", k, p[field], v); p[field] = v; }
       }
+      if ("sells" in o && (o.sells === true) !== p.sells) { log(u.name, p, "profile", "sells", String(p.sells), String(o.sells === true)); p.sells = o.sells === true; }
       if ("active" in o) {
         const on = o.active === true;
         if (!on && p === u) fail(409, "You cannot switch yourself off.");

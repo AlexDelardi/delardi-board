@@ -116,8 +116,16 @@ end $$;
 rollback;
 
 -- ---- applying the migration a second time changes nothing
+-- Wave 5, slice 5.3b step 5 (20261230_acc_w5_03b5_tasks_list.sql) changed acc_tasks_of and acc_switch_off again (the
+-- task owner by its person link). Its rollback file runs first (it commits), so that what follows is about this
+-- migration's own texts; 5.3b5's migration runs again at the very end, and the five functions must then be the ones
+-- the repository builds (the tests after this one read them).
 \set QUIET on
 set client_min_messages = warning;
+\set b5_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b5_tasks_list.sql db/migrations/archive/20261230_acc_w5_03b5_tasks_list.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) as fn_built from pg_proc p
+ where p.pronamespace = 'public'::regnamespace and p.proname in ('tsk_me', 'tsk_snapshot', 'tsk_archived', 'acc_tasks_of', 'acc_switch_off', 'tsk_save') \gset
+\i db/rollback/acc_w5_03b5_tasks_list_rollback.sql
 select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) as fn_1 from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname in ('tsk_me', 'tsk_snapshot', 'tsk_archived', 'acc_tasks_of', 'acc_switch_off') \gset
 begin;
@@ -147,6 +155,13 @@ select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), 
  where p.pronamespace = 'public'::regnamespace and p.proname in ('tsk_me', 'tsk_snapshot', 'tsk_archived', 'acc_tasks_of', 'acc_switch_off') \gset
 select (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('tsk_inbox', 'tsk_inbox_decide', 'tsk_suggestion_visible')) as again_old,
        (select count(*) from lock_open_objects()) as again_open \gset
+-- 5.3b5 again on top: the functions the repository builds
+begin;
+:b5_body
+;
+commit;
+select string_agg(p.proname || ' ' || md5(p.prosrc) || ' ' || length(p.prosrc), ', ' order by p.proname) = :'fn_built' as fn_b5 from pg_proc p
+ where p.pronamespace = 'public'::regnamespace and p.proname in ('tsk_me', 'tsk_snapshot', 'tsk_archived', 'acc_tasks_of', 'acc_switch_off', 'tsk_save') \gset
 -- the values are those of the functions as they were before this migration (the local database's, built from the
 -- migrations before this one; compare them with production's before applying, with \r stripped)
 select case when :'rb_fn' = 'tsk_inbox 41ed3af98235db814e7e6185eb8172b2 878, tsk_inbox_decide 936121e9107aea0e367fb1d18d8eea5e 2862, '
@@ -154,8 +169,9 @@ select case when :'rb_fn' = 'tsk_inbox 41ed3af98235db814e7e6185eb8172b2 878, tsk
                          || 'tsk_suggestion_visible c871f39c3f864e6ba236d90a198dee0a 256'
              and :rb_open = 0 and :rb_new = 0 and :'rb_closed' = 't'
              and :'rb_kind' = 'tsk_inbox s, tsk_inbox_decide v, tsk_me s, tsk_snapshot s, tsk_suggestion_visible s'
-             and :'fn_twice' = 't' and :'fn_again' = 't' and :again_old = 0 and :again_open = 0
+             and :'fn_twice' = 't' and :'fn_again' = 't' and :again_old = 0 and :again_open = 0 and :'fn_b5' = 't'
             then 'tsk_t2 ok'
             else 'tsk_t2 FAILED: rollback gave ' || :'rb_fn' || '; open ' || :rb_open::text || ', new functions left ' || :rb_new::text
                  || ', closed ' || :'rb_closed' || ', kinds ' || :'rb_kind' || '; migration run twice the same ' || :'fn_twice'
-                 || ', applied again the same ' || :'fn_again' || ', old functions left ' || :again_old::text || ', open ' || :again_open::text end as result;
+                 || ', applied again the same ' || :'fn_again' || ', old functions left ' || :again_old::text || ', open ' || :again_open::text
+                 || ', 5.3b5 again the built functions ' || :'fn_b5' end as result;
