@@ -13,8 +13,9 @@ begin
   if not found then return null; end if;
   return jsonb_build_object(
     -- the seller links (ops_tickets.seller_id, ops_ticket_lines.seller_id) stay out; the label the till shows for each
-    -- goes beside the stored name as seller_label (wave 5, slice 5.3b; a line's is null when it has no seller of its own)
-    'ticket', (to_jsonb(t) - 'seller_raw' - 'card_no' - 'source_file' - 'seller_id')
+    -- goes beside the stored name as seller_label (wave 5, slice 5.3b; a line's is null when it has no seller of its own).
+    -- The links of who entered and who voided the ticket (slice 5.3c) stay out too
+    'ticket', (to_jsonb(t) - 'seller_raw' - 'card_no' - 'source_file' - 'seller_id' - 'entered_by_id' - 'voided_by_id')
               || jsonb_build_object('seller_label', pos_seller_label(t.seller_id, t.seller)),
     'lines', coalesce((select jsonb_agg((to_jsonb(l) - 'extra' - 'ticket_id' - 'seller_id')
                                         || jsonb_build_object('seller', l.extra->>'seller',
