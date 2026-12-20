@@ -129,7 +129,10 @@ The brand marks (`brand/`) are substituted as data URIs.
     asks first, and so does leaving the till. Closing or reloading the tab while a
     sale is sending or unknown gets the browser's own question (a `beforeunload`
     of its own, not `kitUnsaved`, whose Back guard would ask "Leave without
-    saving?" on a review where Back changes nothing). A second tap on Post finds
+    saving?" on a review where Back changes nothing). The browser's Back button
+    from the frozen review does not ask: the sale stays frozen and comes back
+    under New sale. Leave on the till's own question when going to another tool
+    is the answer: the browser does not ask a second time. A second tap on Post finds
     the attempt already frozen; nothing page-wide blocks Post, so after a hand-off
     a new sale can be posted while the first request is still on its way. An
     attempt or case in the tab that cannot be read at load is dropped, and one

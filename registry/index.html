@@ -1071,7 +1071,7 @@ function beforeLeave(href) {
   if (same) return leavingFrozen(href) ? askLeaveFrozen().then((ok) => (ok ? go() : false)) : Promise.resolve(go());
   if (S.attempt) return kitConfirm({ title: tr("Leave the till?"), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG,
     body: tr("A sale with unknown status is kept in this tab. If the tab is closed it is lost: check Tickets before entering it again.") })
-    .then((ok) => (ok ? go() : false));
+    .then((ok) => { if (!ok) return false; ocLeaveConfirmed(); return go(); });
   return kitConfirm({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG })
     .then((ok) => (ok ? go() : false));
 }
@@ -3181,7 +3181,6 @@ Object.assign(RU, {
   "The number of this sale's receipt in Colibri. It ties the two records together.": "Номер чека этой продажи в Colibri. Он связывает две записи.",
   "← Back": "← Назад",
   "Post sale": "Провести продажу",
-  "Posting…": "Проводим…",
   "Choose the seller.": "Выберите продавца.",
   "Choose a client or Walk-in.": "Выберите клиента или «Без карты клиента».",
   "Add a payment.": "Добавьте оплату.",
@@ -3832,6 +3831,7 @@ function outcomeBoot(kept) {
   return 0;
 }
 window.addEventListener("pageshow", (e) => {
+  ocLeaving = false;
   if (!e.persisted) return;
   pageLeaving = false;
   const a = S.attempt || readJSON(ATTEMPT_KEY);
@@ -3844,8 +3844,14 @@ window.addEventListener("pageshow", (e) => {
   if (Array.isArray(stored)) for (const c of stored.filter(validAttempt)) if (!S.cases.some((x) => x.id === c.id)) S.cases.push(c);
   if (!S.locked) renderAll();
 });
+let ocLeaving = false, ocLeavingTimer = 0;
+function ocLeaveConfirmed() {
+  ocLeaving = true;
+  clearTimeout(ocLeavingTimer);
+  ocLeavingTimer = setTimeout(() => { ocLeaving = false; }, 3000);
+}
 window.addEventListener("beforeunload", (e) => {
-  if (!S.attempt || S.locked || (typeof kitHubLeaving !== "undefined" && kitHubLeaving)) return;
+  if (!S.attempt || S.locked || ocLeaving || (typeof kitHubLeaving !== "undefined" && kitHubLeaving)) return;
   e.preventDefault();
   e.returnValue = "";
 });

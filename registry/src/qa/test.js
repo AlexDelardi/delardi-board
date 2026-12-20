@@ -3830,6 +3830,31 @@ async function shot(page, name) {
     await ctx.close();
   });
 
+  await run("u1 frozen: leaving to another tool asks once", async () => {
+    // review P2: Leave on the till's own question is the answer; the browser's unload question is not asked again
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    await postTap(page, "abort");
+    await readyToPost(page);
+    await page.click("#post");
+    await unknownNow(page);
+    const leaveQ = () => page.waitForFunction(() => { const t = document.querySelector(".kit-confirm .kit-dlg-title"); return t && /Leave the till\?/.test(t.textContent); });
+    await page.click(".kit-head a.kit-brand");
+    await leaveQ();
+    await no(page); await page.waitForTimeout(150);
+    check("u1 leave once: Stay keeps the till, and closing or reloading the tab still asks", page.url().startsWith(PAGE_URL) && (await unloadAsks(page)) === true);
+    // the till's unload question runs first (registered at load); a later listener records what it decided
+    await page.evaluate(() => window.addEventListener("beforeunload", (e) => { sessionStorage.setItem("qa_unload", e.defaultPrevented ? "asked" : "quiet"); }));
+    await page.click(".kit-head a.kit-brand");
+    await leaveQ();
+    await yes(page);
+    let left = true;
+    try { await page.waitForURL(ROOT, { timeout: 4000 }); } catch (e) { left = false; }
+    const rec = await page.evaluate(() => sessionStorage.getItem("qa_unload"));
+    check("u1 leave once: Leave goes to the landing page and the browser does not ask a second time", left && rec === "quiet", page.url() + " " + rec);
+    check("u1 leave once: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   for (const vp of [{ width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1280, height: 800 }]) {
     for (const lang of ["en", "ru"]) {
       const L = `u1 ${vp.width} ${lang}: `;

@@ -326,6 +326,7 @@ function outcomeBoot(kept) {
 // A page brought back from the browser's history keeps its memory: the tab's copy follows it, and one that was sending
 // has lost its answer.
 window.addEventListener("pageshow", (e) => {
+  ocLeaving = false;
   if (!e.persisted) return;
   pageLeaving = false;
   const a = S.attempt || readJSON(ATTEMPT_KEY);
@@ -340,9 +341,17 @@ window.addEventListener("pageshow", (e) => {
 });
 // Closing or reloading the tab while a sale is sending or its status is unknown: the browser asks first (the attempt is
 // kept in this tab only). Not through kitUnsaved: its Back guard would ask "Leave without saving?" on the frozen review,
-// where Back changes nothing. A lock the sign-in code starts (kitHubLeaving) never asks.
+// where Back changes nothing. A lock the sign-in code starts (kitHubLeaving) never asks, and neither does a way out the
+// person has just answered Leave on in the till's own question (app.js beforeLeave: ocLeaveConfirmed), so it is asked
+// once. That answer holds for a few seconds only, or until the page is shown again: a later reload still asks.
+let ocLeaving = false, ocLeavingTimer = 0;
+function ocLeaveConfirmed() {
+  ocLeaving = true;
+  clearTimeout(ocLeavingTimer);
+  ocLeavingTimer = setTimeout(() => { ocLeaving = false; }, 3000);
+}
 window.addEventListener("beforeunload", (e) => {
-  if (!S.attempt || S.locked || (typeof kitHubLeaving !== "undefined" && kitHubLeaving)) return;
+  if (!S.attempt || S.locked || ocLeaving || (typeof kitHubLeaving !== "undefined" && kitHubLeaving)) return;
   e.preventDefault();
   e.returnValue = "";
 });

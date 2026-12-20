@@ -375,7 +375,7 @@ function beforeLeave(href) {
   // U1-1: a sale with unknown status is kept in this tab only
   if (S.attempt) return kitConfirm({ title: tr("Leave the till?"), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG,
     body: tr("A sale with unknown status is kept in this tab. If the tab is closed it is lost: check Tickets before entering it again.") })
-    .then((ok) => (ok ? go() : false));
+    .then((ok) => { if (!ok) return false; ocLeaveConfirmed(); return go(); });
   return kitConfirm({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG })
     .then((ok) => (ok ? go() : false));
 }

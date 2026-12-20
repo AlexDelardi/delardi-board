@@ -27,7 +27,6 @@ Object.assign(RU, {
   "The number of this sale's receipt in Colibri. It ties the two records together.": "Номер чека этой продажи в Colibri. Он связывает две записи.",
   "← Back": "← Назад",
   "Post sale": "Провести продажу",
-  "Posting…": "Проводим…",
   "Choose the seller.": "Выберите продавца.",
   "Choose a client or Walk-in.": "Выберите клиента или «Без карты клиента».",
   "Add a payment.": "Добавьте оплату.",
