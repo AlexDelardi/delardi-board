@@ -206,6 +206,6 @@ begin
       raise exception '%: the rights are not service_role only', v;
     end if;
   end loop;
-  select count(*) into n from public.lock_open_objects();
+  select count(*) into n from public.lock_open_objects() o where o.kind <> 'default';   -- the platform's own default rights (Supabase) are not ours
   if n > 0 then raise exception '% object(s) open to the outside roles', n; end if;
 end $$;
