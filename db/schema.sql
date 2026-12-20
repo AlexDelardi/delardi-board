@@ -69,6 +69,48 @@ CREATE TYPE public.stk_row AS (
 
 
 --
+-- Name: acc_fill_actor_links(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.acc_fill_actor_links() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+-- Fills the link to the person beside a "who did it" name (wave 5, slice 5.3c): the logs, and the stamps of who
+-- entered or voided a ticket, made a task or a suspended sale, wrote a comment or ticked a checklist line. A BEFORE
+-- INSERT OR UPDATE OF <name columns> trigger; its arguments come in pairs: the name column, then its link column
+-- (for example 'actor', 'actor_id').
+--   * a new row whose link is empty, or a row whose name changes while the statement leaves the link alone, takes
+--     the person whose name (board_users.name, which is unique) is exactly the name written: the tools write the
+--     signed-in person's name. A name that is no one's ('system', an import's label, an empty name) gets no link;
+--   * a link the statement sets itself is kept as written.
+-- It never changes a name, never refuses a row, and touches nothing else in the row.
+declare
+  n jsonb := to_jsonb(new);
+  o jsonb;
+  v_set jsonb := '{}'::jsonb;
+  i integer := 0;
+begin
+  if tg_op = 'UPDATE' then
+    o := to_jsonb(old);
+  end if;
+  while i + 1 < tg_nargs loop
+    if (tg_op = 'INSERT' and coalesce(n -> tg_argv[i + 1], 'null'::jsonb) = 'null'::jsonb)
+       or (tg_op = 'UPDATE' and (n ->> tg_argv[i]) is distinct from (o ->> tg_argv[i])
+           and (n -> tg_argv[i + 1]) is not distinct from (o -> tg_argv[i + 1])) then
+      v_set := v_set || jsonb_build_object(tg_argv[i + 1],
+                 (select u.id from board_users u where u.name = (n ->> tg_argv[i])));
+    end if;
+    i := i + 2;
+  end loop;
+  if v_set <> '{}'::jsonb then
+    new := jsonb_populate_record(new, v_set);
+  end if;
+  return new;
+end $$;
+
+
+--
 -- Name: acc_fill_person_links(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6502,6 +6544,15 @@ CREATE FUNCTION public.ops_piece_events_immutable() RETURNS trigger
     SET search_path TO 'public', 'pg_temp'
     AS $$
 begin
+  -- The history of a piece is never changed or deleted. One thing may be written on an existing row: the link to the
+  -- person who did it (actor_id; wave 5, slice 5.3c), and only in two ways: emptied (the person was deleted), or
+  -- filled, when empty, with the person whose name is exactly the row's actor. Every other column must stay as it
+  -- is, and a link is never moved from one person to another.
+  if tg_op = 'UPDATE' and to_jsonb(new) - 'actor_id' = to_jsonb(old) - 'actor_id'
+     and (new.actor_id is null
+          or (old.actor_id is null and new.actor_id = (select u.id from board_users u where u.name = new.actor))) then
+    return new;
+  end if;
   raise exception 'ops_piece_events is append-only';
 end $$;
 
@@ -9406,8 +9457,9 @@ begin
   if not found then return null; end if;
   return jsonb_build_object(
     -- the seller links (ops_tickets.seller_id, ops_ticket_lines.seller_id) stay out; the label the till shows for each
-    -- goes beside the stored name as seller_label (wave 5, slice 5.3b; a line's is null when it has no seller of its own)
-    'ticket', (to_jsonb(t) - 'seller_raw' - 'card_no' - 'source_file' - 'seller_id')
+    -- goes beside the stored name as seller_label (wave 5, slice 5.3b; a line's is null when it has no seller of its own).
+    -- The links of who entered and who voided the ticket (slice 5.3c) stay out too
+    'ticket', (to_jsonb(t) - 'seller_raw' - 'card_no' - 'source_file' - 'seller_id' - 'entered_by_id' - 'voided_by_id')
               || jsonb_build_object('seller_label', pos_seller_label(t.seller_id, t.seller)),
     'lines', coalesce((select jsonb_agg((to_jsonb(l) - 'extra' - 'ticket_id' - 'seller_id')
                                         || jsonb_build_object('seller', l.extra->>'seller',
@@ -12631,6 +12683,7 @@ CREATE TABLE public.acc_log (
     field text,
     old_value text,
     new_value text,
+    actor_id uuid,
     CONSTRAINT acc_log_action_check CHECK ((action = ANY (ARRAY['add'::text, 'profile'::text, 'right'::text, 'active'::text, 'passcode'::text, 'passcode_view'::text])))
 );
 
@@ -13841,6 +13894,8 @@ CREATE TABLE public.ops_tickets (
     colibri_seen_at timestamp with time zone,
     discount_reason text,
     seller_id uuid,
+    entered_by_id uuid,
+    voided_by_id uuid,
     CONSTRAINT ops_tickets_colibri_check_check CHECK ((colibri_check = ANY (ARRAY['matched'::text, 'differs'::text]))),
     CONSTRAINT ops_tickets_source_check CHECK ((source = ANY (ARRAY['colibri'::text, 'delardi'::text, 'training'::text]))),
     CONSTRAINT ops_tickets_status_check CHECK ((status = ANY (ARRAY['posted'::text, 'void'::text])))
@@ -14034,6 +14089,7 @@ CREATE TABLE public.crm_contacts (
     note text,
     created_by text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by_id uuid,
     CONSTRAINT crm_contacts_channel_check CHECK ((channel = ANY (ARRAY['visit'::text, 'call'::text, 'telegram'::text, 'whatsapp'::text, 'email'::text, 'other'::text])))
 );
 
@@ -14070,7 +14126,8 @@ CREATE TABLE public.crm_events (
     field text,
     old_value text,
     new_value text,
-    note text
+    note text,
+    actor_id uuid
 );
 
 
@@ -14104,7 +14161,8 @@ CREATE TABLE public.crm_export_log (
     kind text NOT NULL,
     filters jsonb DEFAULT '{}'::jsonb NOT NULL,
     rows_out integer NOT NULL,
-    with_phones boolean NOT NULL
+    with_phones boolean NOT NULL,
+    actor_id uuid
 );
 
 
@@ -14504,7 +14562,8 @@ CREATE TABLE public.crm_merge_log (
     duplicate_id text NOT NULL,
     survivor_before jsonb NOT NULL,
     duplicate_before jsonb NOT NULL,
-    moved_tx bigint[] DEFAULT '{}'::bigint[] NOT NULL
+    moved_tx bigint[] DEFAULT '{}'::bigint[] NOT NULL,
+    actor_id uuid
 );
 
 
@@ -15083,7 +15142,8 @@ CREATE TABLE public.ops_link_runs (
     run_id bigint NOT NULL,
     run_at timestamp with time zone DEFAULT now() NOT NULL,
     actor text NOT NULL,
-    result jsonb NOT NULL
+    result jsonb NOT NULL,
+    actor_id uuid
 );
 
 
@@ -15114,6 +15174,7 @@ CREATE TABLE public.ops_piece_changes (
     source text NOT NULL,
     actor text NOT NULL,
     at timestamp with time zone DEFAULT now() NOT NULL,
+    actor_id uuid,
     CONSTRAINT ops_piece_changes_source_check CHECK ((source = ANY (ARRAY['colibri_first_load'::text, 'upload'::text, 'colibri_review'::text, 'manual'::text])))
 );
 
@@ -15219,6 +15280,7 @@ CREATE TABLE public.ops_piece_events (
     ref_id text,
     actor text NOT NULL,
     note text,
+    actor_id uuid,
     CONSTRAINT ops_piece_events_reason_check CHECK (((reason = ANY (ARRAY['initial_load'::text, 'arrived'::text, 'sold'::text, 'refunded'::text, 'reserved'::text, 'released'::text, 'booked_out'::text, 'returned_from_loan'::text, 'damaged'::text, 'repaired'::text, 'review_resolved'::text, 'serial_reused'::text, 'shipped'::text, 'manual_correction'::text])) OR (reason ~~ 'void: %'::text))),
     CONSTRAINT ops_piece_events_ref_kind_check CHECK ((ref_kind = ANY (ARRAY['cat_run'::text, 'ticket_line'::text, 'review'::text, 'manual'::text, 'ticket'::text])))
 );
@@ -15545,7 +15607,8 @@ CREATE TABLE public.perf_input_log (
     what text NOT NULL,
     ref text,
     old jsonb,
-    new jsonb
+    new jsonb,
+    actor_id uuid
 );
 
 
@@ -15855,6 +15918,7 @@ CREATE TABLE public.pos_drafts (
     discount_reason text,
     new_client jsonb,
     seller_id uuid,
+    created_by_id uuid,
     CONSTRAINT pos_drafts_mode_check CHECK ((mode = ANY (ARRAY['training'::text, 'live'::text])))
 );
 
@@ -15928,7 +15992,8 @@ CREATE TABLE public.pos_settings_log (
     actor text NOT NULL,
     field text NOT NULL,
     old_value text,
-    new_value text
+    new_value text,
+    actor_id uuid
 );
 
 
@@ -16091,7 +16156,8 @@ CREATE TABLE public.stk_train_events (
     from_store_id smallint,
     to_store_id smallint,
     actor text NOT NULL,
-    note text
+    note text,
+    actor_id uuid
 );
 
 
@@ -16256,6 +16322,7 @@ CREATE TABLE public.tsk_checklist (
     sort_order integer DEFAULT 0 NOT NULL,
     done_by text,
     done_at timestamp with time zone,
+    done_by_id uuid,
     CONSTRAINT tsk_checklist_body_check CHECK (((btrim(body) <> ''::text) AND (length(body) <= 300)))
 );
 
@@ -16284,6 +16351,7 @@ CREATE TABLE public.tsk_comments (
     body text NOT NULL,
     author text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    author_id uuid,
     CONSTRAINT tsk_comments_body_check CHECK (((btrim(body) <> ''::text) AND (length(body) <= 4000)))
 );
 
@@ -16312,7 +16380,8 @@ CREATE TABLE public.tsk_log (
     action text NOT NULL,
     actor text NOT NULL,
     payload jsonb,
-    at timestamp with time zone DEFAULT now() NOT NULL
+    at timestamp with time zone DEFAULT now() NOT NULL,
+    actor_id uuid
 );
 
 
@@ -16381,6 +16450,7 @@ CREATE TABLE public.tsk_tasks (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     done_at timestamp with time zone,
     owner_id uuid,
+    created_by_id uuid,
     CONSTRAINT tsk_tasks_notes_check CHECK (((notes IS NULL) OR (length(notes) <= 8000))),
     CONSTRAINT tsk_tasks_piece_ref_check CHECK (((piece_ref IS NULL) OR (length(piece_ref) <= 80))),
     CONSTRAINT tsk_tasks_priority_check CHECK ((priority = ANY (ARRAY['normal'::text, 'high'::text]))),
@@ -16400,7 +16470,8 @@ CREATE TABLE public.usage_logins (
     tool text NOT NULL,
     ip text,
     is_test boolean DEFAULT false NOT NULL,
-    source text DEFAULT 'live'::text NOT NULL
+    source text DEFAULT 'live'::text NOT NULL,
+    who_id uuid
 );
 
 
@@ -16449,7 +16520,8 @@ CREATE TABLE public.write_log (
     actor text,
     target_id uuid,
     payload jsonb,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    actor_id uuid
 );
 
 
@@ -17688,6 +17760,13 @@ ALTER TABLE ONLY public.write_log
 
 
 --
+-- Name: acc_log_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX acc_log_actor_id_idx ON public.acc_log USING btree (actor_id) WHERE (actor_id IS NOT NULL);
+
+
+--
 -- Name: acc_log_at; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -17947,10 +18026,31 @@ CREATE INDEX crm_contacts_client_idx ON public.crm_contacts USING btree (client_
 
 
 --
+-- Name: crm_contacts_created_by_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX crm_contacts_created_by_id_idx ON public.crm_contacts USING btree (created_by_id) WHERE (created_by_id IS NOT NULL);
+
+
+--
+-- Name: crm_events_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX crm_events_actor_id_idx ON public.crm_events USING btree (actor_id) WHERE (actor_id IS NOT NULL);
+
+
+--
 -- Name: crm_events_client_idx; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX crm_events_client_idx ON public.crm_events USING btree (client_id, at DESC);
+
+
+--
+-- Name: crm_export_log_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX crm_export_log_actor_id_idx ON public.crm_export_log USING btree (actor_id) WHERE (actor_id IS NOT NULL);
 
 
 --
@@ -17972,6 +18072,13 @@ CREATE INDEX crm_import_lines_key ON public.crm_import_lines USING btree (batch_
 --
 
 CREATE INDEX crm_important_dates_client_idx ON public.crm_important_dates USING btree (client_id);
+
+
+--
+-- Name: crm_merge_log_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX crm_merge_log_actor_id_idx ON public.crm_merge_log USING btree (actor_id) WHERE (actor_id IS NOT NULL);
 
 
 --
@@ -18059,6 +18166,20 @@ CREATE INDEX ops_colibri_diffs_piece ON public.ops_colibri_diffs USING btree (pi
 
 
 --
+-- Name: ops_link_runs_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ops_link_runs_actor_id_idx ON public.ops_link_runs USING btree (actor_id) WHERE (actor_id IS NOT NULL);
+
+
+--
+-- Name: ops_piece_changes_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ops_piece_changes_actor_id_idx ON public.ops_piece_changes USING btree (actor_id) WHERE (actor_id IS NOT NULL);
+
+
+--
 -- Name: ops_piece_changes_piece; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18070,6 +18191,13 @@ CREATE INDEX ops_piece_changes_piece ON public.ops_piece_changes USING btree (pi
 --
 
 CREATE INDEX ops_piece_codes_code_idx ON public.ops_piece_codes USING btree (upper(code));
+
+
+--
+-- Name: ops_piece_events_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ops_piece_events_actor_id_idx ON public.ops_piece_events USING btree (actor_id) WHERE (actor_id IS NOT NULL);
 
 
 --
@@ -18185,10 +18313,31 @@ CREATE UNIQUE INDEX ops_tickets_colibri_no_key ON public.ops_tickets USING btree
 
 
 --
+-- Name: ops_tickets_entered_by_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ops_tickets_entered_by_id_idx ON public.ops_tickets USING btree (entered_by_id) WHERE (entered_by_id IS NOT NULL);
+
+
+--
 -- Name: ops_tickets_seller_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ops_tickets_seller_id ON public.ops_tickets USING btree (seller_id) WHERE (seller_id IS NOT NULL);
+
+
+--
+-- Name: ops_tickets_voided_by_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ops_tickets_voided_by_id_idx ON public.ops_tickets USING btree (voided_by_id) WHERE (voided_by_id IS NOT NULL);
+
+
+--
+-- Name: perf_input_log_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX perf_input_log_actor_id_idx ON public.perf_input_log USING btree (actor_id) WHERE (actor_id IS NOT NULL);
 
 
 --
@@ -18213,6 +18362,20 @@ CREATE INDEX pos_draft_lines_seller_id_idx ON public.pos_draft_lines USING btree
 
 
 --
+-- Name: pos_drafts_created_by_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX pos_drafts_created_by_id_idx ON public.pos_drafts USING btree (created_by_id) WHERE (created_by_id IS NOT NULL);
+
+
+--
+-- Name: pos_settings_log_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX pos_settings_log_actor_id_idx ON public.pos_settings_log USING btree (actor_id) WHERE (actor_id IS NOT NULL);
+
+
+--
 -- Name: sec_notices_kind_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18224,6 +18387,13 @@ CREATE INDEX sec_notices_kind_idx ON public.sec_notices USING btree (kind, creat
 --
 
 CREATE INDEX sec_notices_unread_idx ON public.sec_notices USING btree (id) WHERE (read_at IS NULL);
+
+
+--
+-- Name: stk_train_events_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX stk_train_events_actor_id_idx ON public.stk_train_events USING btree (actor_id) WHERE (actor_id IS NOT NULL);
 
 
 --
@@ -18269,6 +18439,13 @@ CREATE INDEX topics_status_idx ON public.topics USING btree (status) WHERE (arch
 
 
 --
+-- Name: tsk_checklist_done_by_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX tsk_checklist_done_by_id_idx ON public.tsk_checklist USING btree (done_by_id) WHERE (done_by_id IS NOT NULL);
+
+
+--
 -- Name: tsk_checklist_task; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -18276,10 +18453,24 @@ CREATE INDEX tsk_checklist_task ON public.tsk_checklist USING btree (task_id);
 
 
 --
+-- Name: tsk_comments_author_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX tsk_comments_author_id_idx ON public.tsk_comments USING btree (author_id) WHERE (author_id IS NOT NULL);
+
+
+--
 -- Name: tsk_comments_task; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX tsk_comments_task ON public.tsk_comments USING btree (task_id);
+
+
+--
+-- Name: tsk_log_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX tsk_log_actor_id_idx ON public.tsk_log USING btree (actor_id) WHERE (actor_id IS NOT NULL);
 
 
 --
@@ -18294,6 +18485,13 @@ CREATE INDEX tsk_log_task ON public.tsk_log USING btree (task_id);
 --
 
 CREATE INDEX tsk_task_clients_client ON public.tsk_task_clients USING btree (client_id);
+
+
+--
+-- Name: tsk_tasks_created_by_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX tsk_tasks_created_by_id_idx ON public.tsk_tasks USING btree (created_by_id) WHERE (created_by_id IS NOT NULL);
 
 
 --
@@ -18322,6 +18520,27 @@ CREATE INDEX usage_logins_at ON public.usage_logins USING btree (at DESC);
 --
 
 CREATE INDEX usage_logins_who ON public.usage_logins USING btree (who, at DESC);
+
+
+--
+-- Name: usage_logins_who_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX usage_logins_who_id_idx ON public.usage_logins USING btree (who_id) WHERE (who_id IS NOT NULL);
+
+
+--
+-- Name: write_log_actor_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX write_log_actor_id_idx ON public.write_log USING btree (actor_id) WHERE (actor_id IS NOT NULL);
+
+
+--
+-- Name: acc_log acc_log_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER acc_log_actor_links BEFORE INSERT OR UPDATE OF actor ON public.acc_log FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('actor', 'actor_id');
 
 
 --
@@ -18402,6 +18621,34 @@ CREATE TRIGGER crm_clients_touch BEFORE UPDATE ON public.crm_clients FOR EACH RO
 
 
 --
+-- Name: crm_contacts crm_contacts_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER crm_contacts_actor_links BEFORE INSERT OR UPDATE OF created_by ON public.crm_contacts FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('created_by', 'created_by_id');
+
+
+--
+-- Name: crm_events crm_events_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER crm_events_actor_links BEFORE INSERT OR UPDATE OF actor ON public.crm_events FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('actor', 'actor_id');
+
+
+--
+-- Name: crm_export_log crm_export_log_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER crm_export_log_actor_links BEFORE INSERT OR UPDATE OF actor ON public.crm_export_log FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('actor', 'actor_id');
+
+
+--
+-- Name: crm_merge_log crm_merge_log_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER crm_merge_log_actor_links BEFORE INSERT OR UPDATE OF actor ON public.crm_merge_log FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('actor', 'actor_id');
+
+
+--
 -- Name: crm_rep_aliases crm_rep_aliases_person_link; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -18434,6 +18681,27 @@ CREATE TRIGGER crm_sales_reps_write INSTEAD OF INSERT OR DELETE OR UPDATE ON pub
 --
 
 CREATE TRIGGER crm_transactions_cat_link BEFORE INSERT OR UPDATE OF article, item ON public.crm_transactions FOR EACH ROW EXECUTE FUNCTION public.crm_transactions_cat_link();
+
+
+--
+-- Name: ops_link_runs ops_link_runs_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ops_link_runs_actor_links BEFORE INSERT OR UPDATE OF actor ON public.ops_link_runs FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('actor', 'actor_id');
+
+
+--
+-- Name: ops_piece_changes ops_piece_changes_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ops_piece_changes_actor_links BEFORE INSERT OR UPDATE OF actor ON public.ops_piece_changes FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('actor', 'actor_id');
+
+
+--
+-- Name: ops_piece_events ops_piece_events_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ops_piece_events_actor_links BEFORE INSERT OR UPDATE OF actor ON public.ops_piece_events FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('actor', 'actor_id');
 
 
 --
@@ -18479,10 +18747,24 @@ CREATE TRIGGER ops_receipts_arrival AFTER INSERT OR UPDATE ON public.ops_receipt
 
 
 --
+-- Name: ops_tickets ops_tickets_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ops_tickets_actor_links BEFORE INSERT OR UPDATE OF entered_by, voided_by ON public.ops_tickets FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('entered_by', 'entered_by_id', 'voided_by', 'voided_by_id');
+
+
+--
 -- Name: ops_tickets ops_tickets_person_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER ops_tickets_person_links BEFORE INSERT OR UPDATE OF seller, seller_id ON public.ops_tickets FOR EACH ROW EXECUTE FUNCTION public.acc_fill_person_links('seller', 'seller', 'seller_id');
+
+
+--
+-- Name: perf_input_log perf_input_log_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER perf_input_log_actor_links BEFORE INSERT OR UPDATE OF actor ON public.perf_input_log FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('actor', 'actor_id');
 
 
 --
@@ -18507,6 +18789,13 @@ CREATE TRIGGER perf_ticket_marks_person_links BEFORE INSERT OR UPDATE OF seller,
 
 
 --
+-- Name: pos_drafts pos_drafts_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER pos_drafts_actor_links BEFORE INSERT OR UPDATE OF created_by ON public.pos_drafts FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('created_by', 'created_by_id');
+
+
+--
 -- Name: pos_drafts pos_drafts_person_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -18514,10 +18803,52 @@ CREATE TRIGGER pos_drafts_person_links BEFORE INSERT OR UPDATE OF seller, seller
 
 
 --
+-- Name: pos_settings_log pos_settings_log_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER pos_settings_log_actor_links BEFORE INSERT OR UPDATE OF actor ON public.pos_settings_log FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('actor', 'actor_id');
+
+
+--
+-- Name: stk_train_events stk_train_events_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER stk_train_events_actor_links BEFORE INSERT OR UPDATE OF actor ON public.stk_train_events FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('actor', 'actor_id');
+
+
+--
 -- Name: topics topics_touch; Type: TRIGGER; Schema: public; Owner: -
 --
 
 CREATE TRIGGER topics_touch BEFORE UPDATE ON public.topics FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
+
+
+--
+-- Name: tsk_checklist tsk_checklist_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tsk_checklist_actor_links BEFORE INSERT OR UPDATE OF done_by ON public.tsk_checklist FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('done_by', 'done_by_id');
+
+
+--
+-- Name: tsk_comments tsk_comments_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tsk_comments_actor_links BEFORE INSERT OR UPDATE OF author ON public.tsk_comments FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('author', 'author_id');
+
+
+--
+-- Name: tsk_log tsk_log_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tsk_log_actor_links BEFORE INSERT OR UPDATE OF actor ON public.tsk_log FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('actor', 'actor_id');
+
+
+--
+-- Name: tsk_tasks tsk_tasks_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER tsk_tasks_actor_links BEFORE INSERT OR UPDATE OF created_by ON public.tsk_tasks FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('created_by', 'created_by_id');
 
 
 --
@@ -18532,6 +18863,28 @@ CREATE TRIGGER tsk_tasks_person_links BEFORE INSERT OR UPDATE OF owner, owner_id
 --
 
 CREATE TRIGGER usage_log_session AFTER INSERT ON public.editor_sessions FOR EACH ROW EXECUTE FUNCTION public.usage_log_session();
+
+
+--
+-- Name: usage_logins usage_logins_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER usage_logins_actor_links BEFORE INSERT OR UPDATE OF who ON public.usage_logins FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('who', 'who_id');
+
+
+--
+-- Name: write_log write_log_actor_links; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER write_log_actor_links BEFORE INSERT OR UPDATE OF actor ON public.write_log FOR EACH ROW EXECUTE FUNCTION public.acc_fill_actor_links('actor', 'actor_id');
+
+
+--
+-- Name: acc_log acc_log_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.acc_log
+    ADD CONSTRAINT acc_log_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
 
 
 --
@@ -18719,6 +19072,30 @@ ALTER TABLE ONLY public.crm_contacts
 
 
 --
+-- Name: crm_contacts crm_contacts_created_by_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.crm_contacts
+    ADD CONSTRAINT crm_contacts_created_by_id_fkey FOREIGN KEY (created_by_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: crm_events crm_events_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.crm_events
+    ADD CONSTRAINT crm_events_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: crm_export_log crm_export_log_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.crm_export_log
+    ADD CONSTRAINT crm_export_log_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: crm_import_buyers crm_import_buyers_batch_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18764,6 +19141,14 @@ ALTER TABLE ONLY public.crm_import_sales
 
 ALTER TABLE ONLY public.crm_important_dates
     ADD CONSTRAINT crm_important_dates_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.crm_clients(client_id);
+
+
+--
+-- Name: crm_merge_log crm_merge_log_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.crm_merge_log
+    ADD CONSTRAINT crm_merge_log_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
 
 
 --
@@ -18839,6 +19224,22 @@ ALTER TABLE ONLY public.ops_colibri_diffs
 
 
 --
+-- Name: ops_link_runs ops_link_runs_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ops_link_runs
+    ADD CONSTRAINT ops_link_runs_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: ops_piece_changes ops_piece_changes_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ops_piece_changes
+    ADD CONSTRAINT ops_piece_changes_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: ops_piece_changes ops_piece_changes_piece_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18868,6 +19269,14 @@ ALTER TABLE ONLY public.ops_piece_colibri
 
 ALTER TABLE ONLY public.ops_piece_costs
     ADD CONSTRAINT ops_piece_costs_piece_id_fkey FOREIGN KEY (piece_id) REFERENCES public.ops_pieces(piece_id) ON DELETE CASCADE;
+
+
+--
+-- Name: ops_piece_events ops_piece_events_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ops_piece_events
+    ADD CONSTRAINT ops_piece_events_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
 
 
 --
@@ -18967,6 +19376,14 @@ ALTER TABLE ONLY public.ops_tickets
 
 
 --
+-- Name: ops_tickets ops_tickets_entered_by_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ops_tickets
+    ADD CONSTRAINT ops_tickets_entered_by_id_fkey FOREIGN KEY (entered_by_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: ops_tickets ops_tickets_seller_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -18980,6 +19397,22 @@ ALTER TABLE ONLY public.ops_tickets
 
 ALTER TABLE ONLY public.ops_tickets
     ADD CONSTRAINT ops_tickets_store_id_fkey FOREIGN KEY (store_id) REFERENCES public.ops_stores(store_id);
+
+
+--
+-- Name: ops_tickets ops_tickets_voided_by_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ops_tickets
+    ADD CONSTRAINT ops_tickets_voided_by_id_fkey FOREIGN KEY (voided_by_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: perf_input_log perf_input_log_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.perf_input_log
+    ADD CONSTRAINT perf_input_log_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
 
 
 --
@@ -19079,6 +19512,14 @@ ALTER TABLE ONLY public.pos_drafts
 
 
 --
+-- Name: pos_drafts pos_drafts_created_by_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pos_drafts
+    ADD CONSTRAINT pos_drafts_created_by_id_fkey FOREIGN KEY (created_by_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: pos_drafts pos_drafts_seller_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19087,11 +19528,27 @@ ALTER TABLE ONLY public.pos_drafts
 
 
 --
+-- Name: pos_settings_log pos_settings_log_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pos_settings_log
+    ADD CONSTRAINT pos_settings_log_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: ses_device_people ses_device_people_device_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.ses_device_people
     ADD CONSTRAINT ses_device_people_device_id_fkey FOREIGN KEY (device_id) REFERENCES public.ses_devices(id) ON DELETE CASCADE;
+
+
+--
+-- Name: stk_train_events stk_train_events_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.stk_train_events
+    ADD CONSTRAINT stk_train_events_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
 
 
 --
@@ -19175,6 +19632,14 @@ ALTER TABLE ONLY public.topics
 
 
 --
+-- Name: tsk_checklist tsk_checklist_done_by_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tsk_checklist
+    ADD CONSTRAINT tsk_checklist_done_by_id_fkey FOREIGN KEY (done_by_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: tsk_checklist tsk_checklist_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -19183,11 +19648,27 @@ ALTER TABLE ONLY public.tsk_checklist
 
 
 --
+-- Name: tsk_comments tsk_comments_author_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tsk_comments
+    ADD CONSTRAINT tsk_comments_author_id_fkey FOREIGN KEY (author_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
 -- Name: tsk_comments tsk_comments_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.tsk_comments
     ADD CONSTRAINT tsk_comments_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.tsk_tasks(task_id) ON DELETE CASCADE;
+
+
+--
+-- Name: tsk_log tsk_log_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tsk_log
+    ADD CONSTRAINT tsk_log_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
 
 
 --
@@ -19204,6 +19685,14 @@ ALTER TABLE ONLY public.tsk_task_clients
 
 ALTER TABLE ONLY public.tsk_task_clients
     ADD CONSTRAINT tsk_task_clients_task_id_fkey FOREIGN KEY (task_id) REFERENCES public.tsk_tasks(task_id) ON DELETE CASCADE;
+
+
+--
+-- Name: tsk_tasks tsk_tasks_created_by_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.tsk_tasks
+    ADD CONSTRAINT tsk_tasks_created_by_id_fkey FOREIGN KEY (created_by_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
 
 
 --
@@ -19228,6 +19717,22 @@ ALTER TABLE ONLY public.tsk_tasks
 
 ALTER TABLE ONLY public.tsk_tasks
     ADD CONSTRAINT tsk_tasks_store_id_fkey FOREIGN KEY (store_id) REFERENCES public.ops_stores(store_id);
+
+
+--
+-- Name: usage_logins usage_logins_who_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.usage_logins
+    ADD CONSTRAINT usage_logins_who_id_fkey FOREIGN KEY (who_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: write_log write_log_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.write_log
+    ADD CONSTRAINT write_log_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.board_users(id) ON DELETE SET NULL;
 
 
 --
@@ -19859,6 +20364,14 @@ ALTER TABLE public.weeks ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.write_log ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: FUNCTION acc_fill_actor_links(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.acc_fill_actor_links() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.acc_fill_actor_links() TO service_role;
+
 
 --
 -- Name: FUNCTION acc_fill_person_links(); Type: ACL; Schema: public; Owner: -
