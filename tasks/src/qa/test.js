@@ -57,6 +57,8 @@ async function setup(browser, viewport, opts = {}) {
     if (u.startsWith(PAGE_URL)) return r.fulfill({ status: 200, contentType: "text/html", body: html });
     if (u === API) {
       const body = JSON.parse(r.request().postData() || "{}");
+      // The server answers at once and the answer is slow on its way: what it says is the task as it stood when the
+      // request arrived, so an answer that lands late may be older than one that landed before it.
       const [status, data] = mock.handle(body);
       if (mock.delay[body.action]) await new Promise((res) => setTimeout(res, mock.delay[body.action]));
       return r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
@@ -1214,6 +1216,22 @@ async function shot(page, name, full) {
     check("typing: Send clears only the text it sent; what was typed meanwhile stays", (await page.inputValue("#t-comment")) === "and part two" && (await page.inputValue("#t-step")) === "Zz step kept", await vals());
     check("typing: one comment request, the comment as sent", callsOf("comment").length === sends0 + 1 && callsOf("comment").slice(-1)[0].body === "Zz part one"
       && (await page.textContent(".comment-list .comment >> nth=-1")).includes("Zz part one"));
+    // typing put in front of the text on its way: only the sent part leaves the box
+    mock.delay.comment = 400;
+    await page.fill("#t-comment", "Zz head");
+    await page.click("#t-comment-send");
+    await page.fill("#t-comment", "Zz before Zz head and after");
+    await page.waitForFunction((n) => document.querySelectorAll(".comment-list .comment").length === n, c0 + 2);
+    await page.waitForTimeout(50);
+    check("typing: text typed before the part on its way stays, the sent part leaves", (await page.inputValue("#t-comment")) === "Zz before and after", await page.inputValue("#t-comment"));
+    // the part on its way was itself changed: the box is kept as it is
+    await page.fill("#t-comment", "Zz edit me");
+    await page.click("#t-comment-send");
+    await page.fill("#t-comment", "Zz edit you");
+    await page.waitForFunction((n) => document.querySelectorAll(".comment-list .comment").length === n, c0 + 3);
+    await page.waitForTimeout(50);
+    delete mock.delay.comment;
+    check("typing: the sent part changed meanwhile: the box is kept", (await page.inputValue("#t-comment")) === "Zz edit you" && callsOf("comment").slice(-1)[0].body === "Zz edit me", await page.inputValue("#t-comment"));
     await page.click("#panel-close"); await cfInfo(page); await yes(page); await page.waitForSelector("#task-panel", { state: "detached" });
     // Save with pending text: the task is saved, the panel stays, the lines say what is pending; Save never sends a comment
     await openId(t0);
@@ -1227,14 +1245,26 @@ async function shot(page, name, full) {
     check("typing: the lines say 'Comment not sent yet' and 'Step not added yet'", (await page.textContent("#t-comment-pending")) === "Comment not sent yet" && (await page.textContent("#t-step-pending")) === "Step not added yet");
     check("typing: the texts stay, and the saved form is the new baseline", same(await vals(), "Zz not yet", "Zz half step") && await page.isDisabled("#panel-save")
       && (await page.evaluate(() => formKey(S.panel.form) === S.panel.orig)));
+    check("typing: the lines are announced once (role=status) when Save says so", (await page.getAttribute("#t-comment-pending", "role")) === "status" && (await page.getAttribute("#t-step-pending", "role")) === "status");
     await page.evaluate(() => setLang("ru"));
     check("typing: the lines in Russian, the texts kept through the language switch", (await page.textContent("#t-comment-pending")) === "Комментарий ещё не отправлен" && (await page.textContent("#t-step-pending")) === "Шаг ещё не добавлен" && same(await vals(), "Zz not yet", "Zz half step"));
     await page.evaluate(() => setLang("en"));
+    await page.check(".steps .step >> nth=0 >> input");
+    await page.waitForFunction(() => S.panel.task.checklist[0].done && document.querySelector("#t-comment-pending"));
+    check("typing: a redraw keeps the lines but does not announce them again", !!(await page.$("#t-comment-pending")) && !!(await page.$("#t-step-pending"))
+      && (await page.getAttribute("#t-comment-pending", "role")) === null && (await page.getAttribute("#t-step-pending", "role")) === null);
     await page.click("#t-step-add");
     check("typing: adding the step takes its line away", !(await page.$("#t-step-pending")) && !!(await page.$("#t-comment-pending")));
     await page.click("#t-comment-send");
     await page.waitForSelector("#t-comment-pending", { state: "detached" });
     check("typing: sending the comment takes its line away", (await page.inputValue("#t-comment")) === "");
+    // both sent: new typing gets no line until another Save
+    await page.fill("#t-comment", "Zz fresh text"); await page.fill("#t-step", "Zz fresh step");
+    await page.uncheck(".steps .step >> nth=0 >> input");
+    await page.waitForFunction(() => !S.panel.task.checklist[0].done);
+    await page.waitForTimeout(50);
+    check("typing: once both are sent or added, new typing shows no 'not sent yet' line", !(await page.$("#t-comment-pending")) && !(await page.$("#t-step-pending")));
+    await page.fill("#t-comment", ""); await page.fill("#t-step", "");
     await page.click("#panel-save");
     await page.waitForSelector("#task-panel", { state: "detached" });
     check("typing: with nothing pending Save closes the panel, and the step is saved", mock.tasks[0].checklist.some((c) => c.body === "Zz half step"));
@@ -1272,15 +1302,23 @@ async function shot(page, name, full) {
     check("typing: cancelling the archive keeps the text", callsOf("archive").length === 0 && (await page.inputValue("#t-comment")) === "Zz before archive");
     await page.click("#panel-close"); await cfInfo(page); await yes(page); await page.waitForSelector("#task-panel", { state: "detached" });
     // Send finishing during Save, in both orders: one comment, the task saved
-    for (const [label, dc, ds] of [["Send ends after Save", 500, 100], ["Send ends before Save", 100, 500]]) {
+    const rowMeta = () => page.textContent(".task:has-text('Count the showcase stock') .task-meta");
+    for (const [label, dc, ds, st, stl] of [["Send ends after Save", 500, 100, "waiting", "Waiting"], ["Send ends before Save", 100, 500, "in_progress", "In progress"]]) {
       await openId(t1);
+      await page.click("#t-status [data-v=" + st + "]");
       const before = (await page.$$eval(".comment-list .comment", (n) => n.length));
       const s0 = callsOf("comment").length;
       mock.delay.comment = dc; mock.delay.save = ds;
       await page.fill("#t-notes", "Zz notes " + label);
       await page.fill("#t-comment", "Zz during save " + label);
       await page.click("#t-comment-send"); await page.click("#panel-save");
+      if (dc > ds) {
+        await page.waitForFunction(() => S.panel && !S.panel.busy && document.querySelector("#t-comment-pending"));
+        check("typing: " + label + ": while the comment is on its way the line says 'Sending…', not 'not sent yet'", (await page.textContent("#t-comment-pending")) === "Sending…", await page.textContent("#t-comment-pending"));
+      }
       await page.waitForTimeout(800);
+      check("typing: " + label + ": the list row shows the status as saved", (await rowMeta()).includes(stl) && (await page.evaluate((a) => S.doc.tasks.find((t) => t.task_id === a[0]).status === a[1], [t1, st])), await rowMeta());
+      if (dc > ds) check("typing: " + label + ": the panel keeps the task as saved", await page.evaluate((st) => S.panel.task.status === st, st));
       delete mock.delay.comment; delete mock.delay.save;
       // Send ends first: nothing is pending when Save lands, so the panel closes; it is opened again to look
       if (dc < ds) { await page.waitForSelector("#task-panel", { state: "detached" }); await openId(t1); }
@@ -1307,6 +1345,23 @@ async function shot(page, name, full) {
     await openId(t0);
     check("typing: and the first task has it once, sent once", callsOf("comment").length === s2 + 1 && (await page.$$eval(".comment-list .comment p", (n) => n.filter((x) => x.textContent === "Zz late comment").length)) === 1);
     await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });
+    // Send still on its way, then Archive: the late answer does not bring the task back
+    await openId(t1);
+    mock.delay.comment = 2500;
+    await page.fill("#t-comment", "Zz late archive");
+    await page.click("#t-comment-send");
+    await page.click("#panel-archive"); await cfInfo(page); await yes(page);
+    await page.waitForFunction(() => { const d = document.querySelector(".kit-confirm .kit-dlg-title"); return d && d.textContent === "Archive this task?"; });
+    await yes(page);
+    await page.waitForSelector("#task-panel", { state: "detached" });
+    await page.waitForTimeout(2600);
+    delete mock.delay.comment;
+    const inMy = (await titles(page, "main")).includes("Count the showcase stock");
+    await go(page, "#/team");
+    const inTeam = (await titles(page, "main")).includes("Count the showcase stock");
+    await go(page, "#/my");
+    check("typing: Send answered after Archive: the task is in neither My tasks nor Team", mock.tasks.find((t) => t.task_id === t1).archived && !inMy && !inTeam
+      && !(await page.evaluate((i) => S.doc.tasks.some((t) => t.task_id === i), t1)), [inMy, inTeam]);
     check("typing: nothing typed is written to browser storage", await page.evaluate(() => { const all = []; for (const s of [localStorage, sessionStorage]) for (let i = 0; i < s.length; i++) all.push(s.getItem(s.key(i))); return !all.some((v) => /Zz (the client|bring|pending|will fail|part|not yet|half|late|before archive)/.test(v || "")); }));
     check("typing survives: no script errors", errors.length === 0, errors);
     await ctx.close();
