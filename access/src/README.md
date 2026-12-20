@@ -48,6 +48,14 @@ Sign-in everywhere checks a SHA-256 of the passcode, as before. A passcode issue
 
 The page never keeps a passcode in its state: it lives in the dialog or the panel that shows it and goes with it.
 
+One's own new passcode (slice 6.0, U1-4): issuing it ends the reader's own session, so the page treats it apart.
+
+- The question before it says "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box." Someone else's keeps "they are signed out everywhere".
+- The box that shows it has no ×; a tap on the scrim and Escape do nothing; focus starts on its one button, "I have noted it. Back to sign-in", and Tab and Shift+Tab stay in the box (the Copy button and that one). The page behind is inert. The button locks the page and hands over to the home page's sign-in, as before.
+- The idle lock, a lock or a new sign-in in another tab, and the single sign-in's own idle check still take the box away, and the code with it (`dropAll`, passed to `kitHubAdopt` as `leaving`). While the box is open the page keeps the shared "server heard from this session" time fresh, so no "still here" call goes out for the ended session: its 401 would otherwise send the page to the sign-in before the code was noted.
+- New passcode is off from the press until the question and the call have ended. If the answer is lost (no connection, no answer in 20 s) or cannot be read, nothing is issued again: for one's own passcode a box says "The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps."; for someone else the error is shown and their card is read again.
+- Someone else's passcode box is as before: ×, the scrim and Close close it.
+
 ## Files
 
 | File | What |
