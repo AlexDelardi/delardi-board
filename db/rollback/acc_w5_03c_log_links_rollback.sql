@@ -5,7 +5,8 @@
 --     was changed, so nothing is lost: running the migration again fills them the same way.
 --   * ops_piece_events_immutable and pos_ticket_detail go back to their texts of before the step (copied below from
 --     db/functions/ at commit b1fbd12), with their rights.
---   * No service was deployed for the step, so none needs to go back.
+--   * crm-api v17 (which leaves crm_events.actor_id out of the client card) can stay: with no such column it
+--     changes nothing.
 -- Safe to run twice.
 begin;
 set local lock_timeout = '5s';

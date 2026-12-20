@@ -7,6 +7,7 @@
 -- Invented fixtures only: people 'ZZP ...', tickets ZZP-T*, pieces ZZP6.*. Everything is rolled back.
 \set QUIET on
 \set rollback_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03c_log_links_rollback.sql`
+\set links_check `grep -v '^--' db/checks/people_links.sql | sed -E 's/;[[:space:]]*$//'`
 \set migration_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261231_acc_w5_03c_log_links.sql db/migrations/archive/20261231_acc_w5_03c_log_links.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 set local client_min_messages = warning;
@@ -38,6 +39,15 @@ select set_config('zz.ticket_old', (select to_jsonb(t)::text from ops_tickets t 
 -- ---- Part 2: the step
 :migration_body
 ;
+-- the read-only check itself (db/checks/people_links.sql), on the filled rows and with one link emptied by hand
+select set_config('zz.unlinked_0', (select x.logs_unlinked::text from (
+:links_check
+) x), true);
+update write_log set actor_id = null where action = 'zzp-old' and actor = 'ZZP Ann';
+select set_config('zz.unlinked_1', (select x.logs_unlinked::text from (
+:links_check
+) x), true);
+update write_log set actor_id = pg_temp.zz_id('ZZP Ann') where action = 'zzp-old' and actor = 'ZZP Ann';
 do $$
 declare v_piece uuid := (select piece_id from ops_pieces where serial = 'ZZP6.1'); v_ev bigint; v_t uuid; j jsonb; v_task uuid; v_item bigint;
 begin
@@ -86,6 +96,11 @@ begin
   exception when raise_exception then null;
   end;
   begin
+    update ops_piece_events set actor_id = pg_temp.zz_id('ZZP Bob') where event_id = v_ev;
+    assert false, 'piece history: a link is never moved to another person';
+  exception when raise_exception then null;
+  end;
+  begin
     delete from ops_piece_events where event_id = v_ev;
     assert false, 'piece history: a delete must be refused';
   exception when raise_exception then null;
@@ -98,7 +113,8 @@ begin
   assert not (j ? 'entered_by_id') and not (j ? 'voided_by_id') and not (j ? 'seller_id'), 'ticket screen: no link is sent';
 
   -- the read-only check
-  assert (select count(*) from write_log t join board_users u on u.name = t.actor where t.actor_id is null) = 0, 'no row of a person without a link';
+  assert current_setting('zz.unlinked_0') = '0', 'db/checks/people_links.sql: no row of a person without a link';
+  assert current_setting('zz.unlinked_1') = '1', 'db/checks/people_links.sql: counts a row of a person whose link is empty';
 
   -- a deleted person: the links are emptied, the names stay, the piece history lets it through
   delete from tsk_checklist where item_id = v_item; delete from tsk_tasks where task_id = v_task;

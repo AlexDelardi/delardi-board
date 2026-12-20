@@ -1,8 +1,11 @@
 -- People, wave 5, slice 3, step 3 (5.3c): a link to the person beside every "who did it" name.
 -- Like every migration here, this file has no "begin" and "commit" of its own (db/dev/make_paste.sh makes the paste).
 set local lock_timeout = '5s';
--- The till's tables first, in the order the till takes them; then the logs. Adding a column needs this lock anyway.
+-- Every table the step changes is locked up front, the till's first, and the people list too (each new reference
+-- to it needs that lock). A writer that holds one of them and waits for another can make this step give up after the
+-- lock timeout or as a deadlock: it then changes nothing, and is simply run again.
 lock table public.pos_drafts, public.ops_tickets in access exclusive mode;
+lock table public.board_users in share row exclusive mode;
 lock table public.crm_events, public.crm_contacts, public.crm_export_log, public.crm_merge_log, public.ops_piece_events,
   public.ops_piece_changes, public.ops_link_runs, public.stk_train_events, public.write_log, public.usage_logins,
   public.acc_log, public.tsk_tasks, public.tsk_log, public.tsk_comments, public.tsk_checklist, public.perf_input_log,
@@ -20,8 +23,9 @@ lock table public.crm_events, public.crm_contacts, public.crm_export_log, public
 --    by an import or by a helper (a name that is no person's) stays without a link. No name and no date is changed.
 -- 4. The history of a piece (ops_piece_events) stays append-only: its guard now lets through an update that changes
 --    the link alone (db/functions/ops_piece_events_immutable.sql), which the fill and the emptied link need.
--- 5. The new links stay out of what the till's ticket screen is sent (db/functions/pos_ticket_detail.sql). Every
---    other reader names its columns.
+-- 5. The new links stay out of what the screens are sent: the till's ticket screen (db/functions/pos_ticket_detail.sql)
+--    and the CRM client card's history (crm/src/api/index.ts v17, which reads every column of crm_events and must be
+--    DEPLOYED BEFORE this step). Every other reader names its columns.
 -- Not in this step: the "last changed by" stamps on records (reviewed in 5.4), the Board's retired tables, the import
 -- staging tables, and the task helper (free text).
 -- Safe to run twice. Undo: db/rollback/acc_w5_03c_log_links_rollback.sql. Read-only check at any later time:
@@ -72,8 +76,6 @@ begin
         execute format('alter table public.%I add constraint %I foreign key (%I) references public.board_users(id) on delete set null',
                        r.tbl, r.tbl || '_' || r.links[i] || '_fkey', r.links[i]);
       end if;
-      execute format('create index if not exists %I on public.%I (%I) where %I is not null',
-                     r.tbl || '_' || r.links[i] || '_idx', r.tbl, r.links[i], r.links[i]);
       v_args := v_args || case when i > 1 then ', ' else '' end || quote_literal(r.names[i]) || ', ' || quote_literal(r.links[i]);
       v_cols := v_cols || case when i > 1 then ', ' else '' end || quote_ident(r.names[i]);
     end loop;
@@ -85,6 +87,8 @@ begin
     for i in 1 .. array_length(r.names, 1) loop
       execute format('update public.%I t set %I = u.id from public.board_users u where t.%I is null and u.name = t.%I',
                      r.tbl, r.links[i], r.links[i], r.names[i]);
+      execute format('create index if not exists %I on public.%I (%I) where %I is not null',
+                     r.tbl || '_' || r.links[i] || '_idx', r.tbl, r.links[i], r.links[i]);
     end loop;
   end loop;
 end $$;

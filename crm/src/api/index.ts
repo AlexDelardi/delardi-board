@@ -25,6 +25,9 @@
 // Deploying is the only way it reaches Supabase, so the two are kept identical
 // and checked by md5 after every deploy.
 //
+// v17 — the people slice 5.3c: the history lines of the client card leave out the link to the
+// person who did each (crm_events.actor_id), as the card leaves out the other person links.
+// Deploy BEFORE the 5.3c database step: the card reads every column of a history line.
 // v16 — the people slice 5.3b: owners and sellers through the person links. The owner of a
 // record is crm_queue's (owner_label, owner_kind: named, store or left; historic_owner_label);
 // the owner filters go by owner_id and owner_kind; the seller list (reference.sales_reps) is
@@ -563,7 +566,11 @@ async function cardFor(id: string, sess?: Session) {
   record.phone_in_telegram = !!str(raw.phone_telegram, 40);
   for (const k of WITHHELD) delete record[k];
 
-  const evs = ((events ?? []) as Array<Record<string, unknown>>).map((e) => ({ ...e, actor: actorLabel(reps, e.actor) }));
+  // v17: the link to the person who did it (crm_events.actor_id, wave 5 slice 5.3c) is not sent
+  const evs = ((events ?? []) as Array<Record<string, unknown>>).map((e) => {
+    const { actor_id: _link, ...rest } = e;
+    return { ...rest, actor: actorLabel(reps, e.actor) };
+  });
 
   // Who settled each identity field, and how: the latest decision per field.
   const fieldMeta: Record<string, unknown> = {};
