@@ -152,6 +152,15 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 /* ------------------------------------------------------------------- toast */
 .toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
 .toast.show { opacity: 1; }
+/* With the task panel open (it stays open after a Save while something is pending) the toast keeps off its fields:
+   beside the panel, over the dimmed page, where there is room; else at the top, over the panel's heading, which stays
+   in place while the panel scrolls (the close button beside it is left clear). */
+body:has(#task-panel) .toast { left: 16px; right: auto; transform: none; max-width: calc(100% - 560px - 32px); }
+@media (max-width: 759px) {
+  /* sticky from the panel's top edge: minus its padding (24 px, 16 px under 600 px) */
+  .panel-head { position: sticky; top: -24px; z-index: 2; background: var(--white); }
+  body:has(#task-panel) .toast { top: 3px; bottom: auto; left: max(16px, calc(100% - 544px)); right: 64px; max-width: none; padding: 8px 16px; }
+}
 
 /* ---------------------------------------------------- narrower: portrait iPad */
 @media (max-width: 900px) {
@@ -197,6 +206,7 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
   .filter { flex: 1 1 140px; min-width: 0; }
   .two { grid-template-columns: minmax(0, 1fr); }
   .panel { padding: 16px; }
+  .panel-head { top: -16px; }
   .seg .btn { padding: 0 10px; }
   #ribbon-bar .ribbon-switch { display: flex; width: 100%; }
   #ribbon-bar .ribbon-switch .btn { flex: 1 1 0; }

@@ -583,7 +583,7 @@ function formKey(f) {
 }
 // A panel's state. The comment box and the "Add a step" field live here, in memory only, so a redraw puts them back.
 function newPanel(o) {
-  return Object.assign({ task: null, form: null, busy: false, err: null, dirty: false, found: null, comment: "", step: "", sending: null, told: { comment: false, step: false }, said: true, heard: 0, heardAt: "" }, o);
+  return Object.assign({ task: null, form: null, busy: false, err: null, dirty: false, found: null, comment: "", step: "", sending: null, sentAt: null, told: { comment: false, step: false }, said: true, heard: 0, heardAt: "" }, o);
 }
 // Text in the comment box or the "Add a step" field: not sent, not added.
 const pendingComment = (p) => !!p && !blank(p.comment);
@@ -755,9 +755,16 @@ function renderPanel() {
 
   if (t) {
     if (t.from_board) body.append(el("p", { class: "small from-board", text: tr("From the Weekly Board.") }));
+    // While a comment is on its way, each edit moves its place in the box (p.sentAt) or, when it falls inside it, drops it.
+    let pre = null;
     const cIn = el("textarea", { id: "t-comment", rows: "2", maxlength: "4000", placeholder: tr("Write a comment…"), "aria-label": tr("Add a comment"),
-      oninput: (e) => { p.comment = e.target.value; if (!pendingComment(p)) { p.told.comment = false; const n = $("#t-comment-pending"); if (n) n.remove(); } } });
+      oninput: (e) => {
+        const was = p.comment, now = e.target.value;
+        if (p.sentAt) p.sentAt = shiftSpan(p.sentAt, editSpan(was, now, pre, e.inputType), now.length - was.length);
+        pre = null;
+        p.comment = now; if (!pendingComment(p)) { p.told.comment = false; const n = $("#t-comment-pending"); if (n) n.remove(); } } });
     cIn.value = p.comment;
+    cIn.addEventListener("beforeinput", (e) => { pre = { v: e.target.value, a: e.target.selectionStart, b: e.target.selectionEnd }; });
     const send = el("button", { type: "button", class: "btn", id: "t-comment-send", disabled: p.sending !== null ? true : null, text: tr("Send"), onclick: () => sendComment(p) });
     body.append(el("div", { class: "comments", id: "t-comments" }, el("h3", { class: "lbl", text: tr("Comments") }),
       (t.comment_list || []).length ? el("ul", { class: "comment-list" }, t.comment_list.map((c) => el("li", { class: "comment" },
@@ -780,26 +787,51 @@ function renderPanel() {
   body.scrollTop = scroll;
   if (isNew && !p.dirty && !touchDevice()) setTimeout(() => { const n = $("#t-title"); if (n) n.focus(); }, 30);
 }
-// Send: the comment goes at once, by itself. The text on its way is marked (a redraw keeps Send off), and only that text
-// leaves the box when it lands: what was typed meanwhile stays. A failed Send keeps everything. An answer that lands after
-// the panel was closed, another task opened or the page locked changes nothing on screen.
+// Where an edit fell in the comment box: [x, y) of the text before it, replaced by what is there now. Taken from the
+// selection before the edit when that fits (a letter typed, a delete, a paste over a selection), else from the longest
+// common start and end (a change made by script).
+function editSpan(was, now, pre, kind) {
+  const d = now.length - was.length;
+  const fits = (x, y) => x >= 0 && y <= was.length && x <= y && y - x + d >= 0 && was.slice(0, x) === now.slice(0, x) && was.slice(y) === now.slice(now.length - (was.length - y));
+  if (pre && pre.v === was && pre.a !== null && pre.a !== undefined) {
+    let x = pre.a, y = pre.b;
+    if (x === y && d < 0) { if (/Backward/.test(kind || "")) x = y + d; else y = x - d; }
+    if (fits(x, y)) return [x, y];
+  }
+  let x = 0; while (x < was.length && x < now.length && was[x] === now[x]) x++;
+  let k = 0; while (k < was.length - x && k < now.length - x && was[was.length - 1 - k] === now[now.length - 1 - k]) k++;
+  return [x, was.length - k];
+}
+// The place of the text on its way after an edit: moved by an edit wholly in front of it (typing at its very start counts),
+// kept by one wholly after it (typing at its very end counts), lost (null) when the edit touches it.
+function shiftSpan(r, span, d) {
+  if (span[1] <= r.s) return { s: r.s + d, e: r.e + d };
+  if (span[0] >= r.e) return r;
+  return null;
+}
+// Send: the comment goes at once, by itself. The text on its way is marked (a redraw keeps Send off) and its place in the
+// box is followed through every edit (p.sentAt), and only that text leaves the box when it lands: what was typed
+// meanwhile stays. If the sent text itself was edited or replaced meanwhile, the box is kept exactly as it is. A failed
+// Send keeps everything. An answer that lands after the panel was closed, another task opened or the page locked changes
+// nothing on screen.
 async function sendComment(p) {
   const t = p.task;
   if (!t || p.sending !== null || S.panel !== p) return;
   if (blank(p.comment)) { const n = $("#t-comment"); if (n) n.focus(); return; }
   const sent = p.comment, token = S.token;
-  p.sending = sent;
+  p.sending = sent; p.sentAt = { s: 0, e: sent.length };
   const b = $("#t-comment-send"); if (b) b.disabled = true;
   let r;
   try { r = await api("comment", { task_id: t.task_id, body: sent }); }
   catch (e) {
-    p.sending = null;
+    p.sending = null; p.sentAt = null;
     if (S.panel !== p || S.locked) return;
     toast(e.message, true);
     const n = $("#t-comment-send"); if (n) n.disabled = false;
     return;
   }
   p.sending = null;
+  const span = p.sentAt; p.sentAt = null;
   if (S.locked || S.token !== token) return;
   // The answer may be older than what a Save or an Archive answered meanwhile (it is the task as it stood when the comment
   // was written): then only its comments are taken. A task no longer in the list (archived meanwhile) is not brought back.
@@ -810,11 +842,11 @@ async function sendComment(p) {
   if (S.panel !== p) return;
   p.task = newer(p.task) ? Object.assign({}, p.task, { comment_list: r.comment_list, history: r.history, comments: r.comments }) : Object.assign({}, p.task, r);
   p.heard++; p.heardAt = String(r.updated_at || "");   // a Save on its way meanwhile keeps these comments
-  // Only the text that was sent leaves the box: from its start, or, when something was typed in front of it, where it now
-  // stands (the first time it appears). If the sent part itself was changed meanwhile the box is kept as it is.
+  // Only the text that was sent leaves the box, from where it now stands (with the blank that followed it). If the sent
+  // part itself was edited or replaced meanwhile the box is kept exactly as it is.
   const now = p.comment;
   let at = -1, cut = 0;
-  if (now.startsWith(sent)) at = 0; else at = now.indexOf(sent);
+  if (span && now.slice(span.s, span.e) === sent) at = span.s;
   if (at >= 0) {
     const rest = now.slice(at + sent.length);
     cut = sent.length + (rest.length - rest.replace(/^\s+/, "").length);
@@ -825,8 +857,9 @@ async function sendComment(p) {
   renderPanel();
   if (here) { const n = $("#t-comment"); if (n) { n.focus({ preventScroll: true }); try { n.setSelectionRange(move(s0), move(e0)); } catch (e) { /* no caret */ } } }
 }
-// Save saves the task, never a comment. With a comment or a step still pending the panel stays open on the task as saved
-// (a new task takes its id and its steps' ids, so a second Save changes it and makes no other) and says what is pending.
+// Save saves the task, never a comment. With a comment or a step still pending, or the form changed while Save ran, the
+// panel stays open on the task as saved (a new task takes its id and its steps' ids, so a second Save changes it and makes
+// no other): the saved task is the clean baseline, what was typed meanwhile stays in the form, and the lines say what is pending.
 async function saveTask() {
   const p = S.panel;
   if (!p || p.busy) return;
@@ -849,7 +882,8 @@ async function saveTask() {
       r = Object.assign({}, r, { comments: p.task.comments, comment_list: p.task.comment_list, history: p.task.history });
     putTask(r);
     toast(tr(t ? "Saved." : "Task added."));
-    if (!pendingComment(p) && !pendingStep(p)) {
+    // Typing in the form while Save ran keeps the panel open too: that typing is not saved yet.
+    if (!pendingComment(p) && !pendingStep(p) && formKey(p.form) === sentKey) {
       S.panel = null;
       const w = $("#task-panel"); if (w) w.remove();
       renderAll();

@@ -1220,7 +1220,7 @@ async function shot(page, name, full) {
     mock.delay.comment = 400;
     await page.fill("#t-comment", "Zz head");
     await page.click("#t-comment-send");
-    await page.fill("#t-comment", "Zz before Zz head and after");
+    await page.focus("#t-comment"); await page.keyboard.press("Home"); await page.keyboard.type("Zz before "); await page.keyboard.press("End"); await page.keyboard.type(" and after");
     await page.waitForFunction((n) => document.querySelectorAll(".comment-list .comment").length === n, c0 + 2);
     await page.waitForTimeout(50);
     check("typing: text typed before the part on its way stays, the sent part leaves", (await page.inputValue("#t-comment")) === "Zz before and after", await page.inputValue("#t-comment"));
@@ -1394,6 +1394,172 @@ async function shot(page, name, full) {
     check("typing survives: no script errors", errors.length === 0, errors);
     await ctx.close();
   });
+
+  // ------------------------------------------- UX-03 (GPT): Send keeps every edit made while it runs; Save keeps typing
+  // made while it runs; the toast stays off the open panel's fields; Archive's two questions keep every draft.
+  await run("ux-03", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "lead" });
+    const t1 = mock.tasks.find((t) => t.title === "Count the showcase stock").task_id;
+    const openId = async (id) => { await page.evaluate((i) => openTask(i), id); await page.waitForSelector("#task-form"); await page.waitForSelector("#t-comment"); };
+    const nC = () => page.$$eval(".comment-list .comment", (n) => n.length);
+    await openId(t1);
+    // F7: the text sent, then edits while it is on its way (keyboard, as a person types); what the box must hold after it lands
+    const key = (k) => async () => { await page.keyboard.press(k); };
+    const type = (s) => async () => { await page.keyboard.type(s); };
+    const fill = (s) => async () => { await page.fill("#t-comment", s); };
+    const cases = [
+      ["GPT's case: the whole text replaced by one holding the sent text", "OK", [fill("BOOK pickup")], "BOOK pickup"],
+      ["the whole text replaced with the keyboard", "OK", [key("Control+A"), type("BOOK pickup")], "BOOK pickup"],
+      ["the same text typed again after it", "OK", [key("End"), type(" OK OK")], "OK OK"],
+      ["the same text typed again in front of it", "OK", [key("Home"), type("OK ")], "OK "],
+      ["a letter typed in front that repeats its first letter", "OK", [key("Home"), type("O")], "O"],
+      ["a letter typed inside the sent text", "OK", [key("Home"), key("ArrowRight"), type("O")], "OOK"],
+      ["the sent text's last letter deleted and typed again", "OK", [key("End"), key("Backspace"), type("K")], "OK"],
+      ["a new line and more text after it", "OK", [key("End"), key("Enter"), type("next")], "next"],
+      ["a space added inside the sent text", "OK OK", [key("Home"), key("ArrowRight"), key("ArrowRight"), type(" ")], "OK  OK"],
+      ["typed in front and after", "head", [key("Home"), type("Zz before "), key("End"), type(" and after")], "Zz before and after"],
+      ["nothing typed", "OK", [], ""],
+    ];
+    for (const [label, sent, edits, want] of cases) {
+      await page.fill("#t-comment", sent);
+      await page.focus("#t-comment");
+      const c0 = await nC();
+      mock.delay.comment = 400;
+      await page.click("#t-comment-send");
+      await page.focus("#t-comment");
+      for (const e of edits) await e();
+      await page.waitForFunction((n) => document.querySelectorAll(".comment-list .comment").length === n, c0 + 1);
+      delete mock.delay.comment;
+      const v = await page.inputValue("#t-comment");
+      check("ux-03 send: " + label + ": the box holds " + JSON.stringify(want), v === want && callsOf("comment").slice(-1)[0].body === sent, v);
+    }
+    // a failed Send: the text is kept exactly, with what was typed meanwhile
+    await page.fill("#t-comment", "OK");
+    mock.delay.comment = 400; mock.failNext = "comment";
+    const c1 = await nC();
+    await page.click("#t-comment-send");
+    await page.focus("#t-comment"); await page.keyboard.press("Home"); await page.keyboard.type("OK ");
+    await page.waitForFunction(() => !document.querySelector("#t-comment-send").disabled);
+    delete mock.delay.comment;
+    check("ux-03 send: a failed Send keeps the text exactly, with what was typed meanwhile", (await page.inputValue("#t-comment")) === "OK OK" && (await nC()) === c1, await page.inputValue("#t-comment"));
+    // after a failed Send, a second Send of the whole text clears it all
+    await page.click("#t-comment-send");
+    await page.waitForFunction((n) => document.querySelectorAll(".comment-list .comment").length === n, c1 + 1);
+    check("ux-03 send: then Send again: the whole text goes and the box is empty", (await page.inputValue("#t-comment")) === "" && callsOf("comment").slice(-1)[0].body === "OK OK");
+    await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });
+
+    // F8: typing into the form while Save runs, with nothing pending: the panel stays, dirty against what was saved
+    await openId(t1);
+    await page.fill("#t-title", "Zz First title");
+    mock.delay.save = 400;
+    await page.click("#panel-save");
+    await page.fill("#t-title", "Zz Unsent title");
+    await page.waitForTimeout(700);
+    delete mock.delay.save;
+    const st = await page.evaluate(() => S.panel && !S.panel.busy ? { title: document.querySelector("#t-title") && document.querySelector("#t-title").value, dirty: panelDirty(),
+      saveOn: !document.querySelector("#panel-save").disabled, base: S.panel.orig === formKey(formOf(S.panel.task)), taskTitle: S.panel.task.title } : null);
+    check("ux-03 save: a title typed while Save runs: the panel stays open with it, Save on", !!st && st.title === "Zz Unsent title" && st.dirty && st.saveOn, st);
+    check("ux-03 save: the saved task is the clean baseline", !!st && st.base && st.taskTitle === "Zz First title" && mock.tasks.find((t) => t.task_id === t1).title === "Zz First title" && (await toastText(page)) === "Saved.", st);
+    await page.click("#panel-close");
+    const q = await cfInfo(page);
+    check("ux-03 save: closing then asks the unsaved question", q.title === "Leave without saving?", q);
+    await no(page);
+    await page.click("#panel-save");
+    await page.waitForSelector("#task-panel", { state: "detached" });
+    check("ux-03 save: a second Save saves the newer title and closes", mock.tasks.find((t) => t.task_id === t1).title === "Zz Unsent title");
+    // a step added to the checklist while Save runs
+    await openId(t1);
+    await page.fill("#t-notes", "Zz notes before the step");
+    mock.delay.save = 400;
+    await page.click("#panel-save");
+    await page.fill("#t-step", "Zz step during save"); await page.click("#t-step-add");
+    await page.waitForTimeout(700);
+    delete mock.delay.save;
+    const st2 = await page.evaluate(() => S.panel && !S.panel.busy ? { steps: S.panel.form.checklist.map((c) => [c.body, c.item_id]), dirty: panelDirty(), shown: !!document.querySelector("#task-panel"),
+      notes: document.querySelector("#t-notes").value } : null);
+    check("ux-03 save: a step added while Save runs: the panel stays with the step, not yet saved", !!st2 && st2.shown && st2.dirty && st2.steps.some((s) => s[0] === "Zz step during save" && s[1] === null)
+      && st2.notes === "Zz notes before the step" && mock.tasks.find((t) => t.task_id === t1).notes === "Zz notes before the step"
+      && !mock.tasks.find((t) => t.task_id === t1).checklist.some((c) => c.body === "Zz step during save"), st2);
+    await page.click("#panel-save");
+    await page.waitForSelector("#task-panel", { state: "detached" });
+    check("ux-03 save: Save again: the step is saved once and the panel closes", mock.tasks.find((t) => t.task_id === t1).checklist.filter((c) => c.body === "Zz step during save").length === 1);
+    // nothing typed while Save runs: it closes as before
+    await openId(t1);
+    await page.fill("#t-notes", "Zz plain save");
+    mock.delay.save = 200;
+    await page.click("#panel-save");
+    await page.waitForSelector("#task-panel", { state: "detached" });
+    delete mock.delay.save;
+    check("ux-03 save: nothing typed while Save runs: the panel closes", mock.tasks.find((t) => t.task_id === t1).notes === "Zz plain save");
+
+    // Archive's two questions: cancelling either keeps every draft (a field, a pending step, a pending comment)
+    await openId(t1);
+    const drafts = () => page.evaluate(() => [document.querySelector("#t-title").value, document.querySelector("#t-step").value, document.querySelector("#t-comment").value]);
+    await page.fill("#t-title", "Zz archive draft title"); await page.fill("#t-step", "Zz archive draft step"); await page.fill("#t-comment", "Zz archive draft comment");
+    const want = JSON.stringify(["Zz archive draft title", "Zz archive draft step", "Zz archive draft comment"]);
+    const a0 = callsOf("archive").length;
+    await page.click("#panel-archive"); await cfInfo(page); await no(page);
+    check("ux-03 archive: Stay on the unsaved question keeps every draft", JSON.stringify(await drafts()) === want && callsOf("archive").length === a0, await drafts());
+    await page.click("#panel-archive"); await cfInfo(page); await yes(page);
+    const aq = await cfInfo(page);
+    await no(page);
+    check("ux-03 archive: Cancel on the archive question keeps every draft", aq.title === "Archive this task?" && JSON.stringify(await drafts()) === want && callsOf("archive").length === a0 && !!(await page.$("#task-panel")), await drafts());
+    await page.click("#panel-close"); await cfInfo(page); await yes(page); await page.waitForSelector("#task-panel", { state: "detached" });
+    check("ux-03: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
+  // The "Saved." toast while the panel stays open: never over the panel's fields (portrait iPad, and a phone)
+  for (const [w, h] of [[768, 1024], [390, 844]]) {
+    await run("ux-03 toast " + w, async () => {
+      const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { pass: "lead" });
+      const t1 = mock.tasks.find((t) => t.title === "Count the showcase stock").task_id;
+      await page.evaluate((i) => openTask(i), t1); await page.waitForSelector("#t-comment");
+      await page.click("#t-status [data-v=waiting]");
+      await page.fill("#t-comment", "Zz not sent");
+      await page.click("#panel-save");
+      await page.waitForSelector("#t-comment-pending");
+      await page.waitForTimeout(300);
+      const r = await page.evaluate(() => {
+        const box = (n) => { const b = n.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; };
+        const hit = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+        const t = document.querySelector("#toast"), tb = box(t);
+        const fields = [...document.querySelectorAll("#task-panel input, #task-panel textarea, #task-panel select, #task-panel button, #t-comment-pending, #t-step-pending")]
+          .filter((n) => n.getClientRects().length && n.id !== "panel-close");
+        const vh = window.innerHeight;
+        return { shown: t.classList.contains("show") && getComputedStyle(t).opacity === "1" && t.textContent === "Saved.",
+          inView: tb.t >= 0 && tb.b <= vh && tb.l >= 0 && tb.r <= window.innerWidth,
+          comment: hit(tb, box(document.querySelector("#t-comment"))) || hit(tb, box(document.querySelector("#t-comment-pending"))),
+          // a field under the toast that is in sight there (not scrolled under the panel's heading)
+          over: fields.filter((n) => { const b = box(n); if (!(b.b > 0 && b.t < vh && hit(tb, b))) return false;
+            const x = (Math.max(b.l, tb.l) + Math.min(b.r, tb.r)) / 2, y = (Math.max(b.t, tb.t) + Math.min(b.b, tb.b)) / 2, top = document.elementFromPoint(x, y);
+            return !!top && (n === top || n.contains(top)); }).map((n) => n.id || n.className || n.tagName),
+          commentInView: box(document.querySelector("#t-comment")).b <= vh, toast: tb };
+      });
+      check("ux-03 toast " + w + ": 'Saved.' is shown, in view", r.shown && r.inView, r);
+      check("ux-03 toast " + w + ": it does not cover the comment box or its 'not sent yet' line", !r.comment, r);
+      check("ux-03 toast " + w + ": it covers none of the panel's fields or buttons", r.over.length === 0, r);
+      // scrolled the other way: still over none of them
+      await page.evaluate(() => { document.querySelector("#task-panel .panel").scrollTop = 0; });
+      await page.waitForTimeout(50);
+      const r2 = await page.evaluate(() => {
+        const box = (n) => n.getBoundingClientRect();
+        const tb = box(document.querySelector("#toast")), vh = window.innerHeight;
+        return [...document.querySelectorAll("#task-panel input, #task-panel textarea, #task-panel select, #task-panel button")].filter((n) => n.getClientRects().length && n.id !== "panel-close")
+          .filter((n) => { const b = box(n); if (!(b.bottom > 0 && b.top < vh && tb.left < b.right && b.left < tb.right && tb.top < b.bottom && b.top < tb.bottom)) return false;
+            const top = document.elementFromPoint((Math.max(b.left, tb.left) + Math.min(b.right, tb.right)) / 2, (Math.max(b.top, tb.top) + Math.min(b.bottom, tb.bottom)) / 2);
+            return !!top && (n === top || n.contains(top)); }).map((n) => n.id || n.tagName);
+      });
+      check("ux-03 toast " + w + ": with the panel scrolled to the top, still over none of them", r2.length === 0, r2);
+      // with no panel open the toast is where the kit puts it: centred at the bottom
+      await page.click("#panel-close"); await cfInfo(page); await yes(page); await page.waitForSelector("#task-panel", { state: "detached" });
+      await page.evaluate(() => toast("Zz plain"));
+      const c = await page.evaluate(() => { const b = document.querySelector("#toast").getBoundingClientRect(); return [Math.abs((b.left + b.right) / 2 - window.innerWidth / 2) < 2, Math.abs(window.innerHeight - b.bottom - 24) < 2]; });
+      check("ux-03 toast " + w + ": with no panel, the kit's place: centred at the bottom", c[0] && c[1], c);
+      check("ux-03 toast " + w + ": no script errors", errors.length === 0, errors);
+      await ctx.close();
+    });
+  }
 
   await run("typing and the lock", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "lead" });

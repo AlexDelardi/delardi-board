@@ -347,6 +347,11 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 
 .toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
 .toast.show { opacity: 1; }
+body:has(#task-panel) .toast { left: 16px; right: auto; transform: none; max-width: calc(100% - 560px - 32px); }
+@media (max-width: 759px) {
+  .panel-head { position: sticky; top: -24px; z-index: 2; background: var(--white); }
+  body:has(#task-panel) .toast { top: 3px; bottom: auto; left: max(16px, calc(100% - 544px)); right: 64px; max-width: none; padding: 8px 16px; }
+}
 
 @media (max-width: 900px) {
   main { padding: 16px 16px 96px; }
@@ -385,6 +390,7 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
   .filter { flex: 1 1 140px; min-width: 0; }
   .two { grid-template-columns: minmax(0, 1fr); }
   .panel { padding: 16px; }
+  .panel-head { top: -16px; }
   .seg .btn { padding: 0 10px; }
   #ribbon-bar .ribbon-switch { display: flex; width: 100%; }
   #ribbon-bar .ribbon-switch .btn { flex: 1 1 0; }
@@ -919,7 +925,7 @@ function formKey(f) {
   return JSON.stringify(Object.assign({}, f, { checklist: f.checklist.map((c) => [c.item_id, c.body, c.item_id ? null : c.done]) }));
 }
 function newPanel(o) {
-  return Object.assign({ task: null, form: null, busy: false, err: null, dirty: false, found: null, comment: "", step: "", sending: null, told: { comment: false, step: false }, said: true, heard: 0, heardAt: "" }, o);
+  return Object.assign({ task: null, form: null, busy: false, err: null, dirty: false, found: null, comment: "", step: "", sending: null, sentAt: null, told: { comment: false, step: false }, said: true, heard: 0, heardAt: "" }, o);
 }
 const pendingComment = (p) => !!p && !blank(p.comment);
 const pendingStep = (p) => !!p && !blank(p.step);
@@ -1077,9 +1083,15 @@ function renderPanel() {
 
   if (t) {
     if (t.from_board) body.append(el("p", { class: "small from-board", text: tr("From the Weekly Board.") }));
+    let pre = null;
     const cIn = el("textarea", { id: "t-comment", rows: "2", maxlength: "4000", placeholder: tr("Write a comment…"), "aria-label": tr("Add a comment"),
-      oninput: (e) => { p.comment = e.target.value; if (!pendingComment(p)) { p.told.comment = false; const n = $("#t-comment-pending"); if (n) n.remove(); } } });
+      oninput: (e) => {
+        const was = p.comment, now = e.target.value;
+        if (p.sentAt) p.sentAt = shiftSpan(p.sentAt, editSpan(was, now, pre, e.inputType), now.length - was.length);
+        pre = null;
+        p.comment = now; if (!pendingComment(p)) { p.told.comment = false; const n = $("#t-comment-pending"); if (n) n.remove(); } } });
     cIn.value = p.comment;
+    cIn.addEventListener("beforeinput", (e) => { pre = { v: e.target.value, a: e.target.selectionStart, b: e.target.selectionEnd }; });
     const send = el("button", { type: "button", class: "btn", id: "t-comment-send", disabled: p.sending !== null ? true : null, text: tr("Send"), onclick: () => sendComment(p) });
     body.append(el("div", { class: "comments", id: "t-comments" }, el("h3", { class: "lbl", text: tr("Comments") }),
       (t.comment_list || []).length ? el("ul", { class: "comment-list" }, t.comment_list.map((c) => el("li", { class: "comment" },
@@ -1101,23 +1113,41 @@ function renderPanel() {
   body.scrollTop = scroll;
   if (isNew && !p.dirty && !touchDevice()) setTimeout(() => { const n = $("#t-title"); if (n) n.focus(); }, 30);
 }
+function editSpan(was, now, pre, kind) {
+  const d = now.length - was.length;
+  const fits = (x, y) => x >= 0 && y <= was.length && x <= y && y - x + d >= 0 && was.slice(0, x) === now.slice(0, x) && was.slice(y) === now.slice(now.length - (was.length - y));
+  if (pre && pre.v === was && pre.a !== null && pre.a !== undefined) {
+    let x = pre.a, y = pre.b;
+    if (x === y && d < 0) { if (/Backward/.test(kind || "")) x = y + d; else y = x - d; }
+    if (fits(x, y)) return [x, y];
+  }
+  let x = 0; while (x < was.length && x < now.length && was[x] === now[x]) x++;
+  let k = 0; while (k < was.length - x && k < now.length - x && was[was.length - 1 - k] === now[now.length - 1 - k]) k++;
+  return [x, was.length - k];
+}
+function shiftSpan(r, span, d) {
+  if (span[1] <= r.s) return { s: r.s + d, e: r.e + d };
+  if (span[0] >= r.e) return r;
+  return null;
+}
 async function sendComment(p) {
   const t = p.task;
   if (!t || p.sending !== null || S.panel !== p) return;
   if (blank(p.comment)) { const n = $("#t-comment"); if (n) n.focus(); return; }
   const sent = p.comment, token = S.token;
-  p.sending = sent;
+  p.sending = sent; p.sentAt = { s: 0, e: sent.length };
   const b = $("#t-comment-send"); if (b) b.disabled = true;
   let r;
   try { r = await api("comment", { task_id: t.task_id, body: sent }); }
   catch (e) {
-    p.sending = null;
+    p.sending = null; p.sentAt = null;
     if (S.panel !== p || S.locked) return;
     toast(e.message, true);
     const n = $("#t-comment-send"); if (n) n.disabled = false;
     return;
   }
   p.sending = null;
+  const span = p.sentAt; p.sentAt = null;
   if (S.locked || S.token !== token) return;
   const row = S.doc ? S.doc.tasks.find((x) => x.task_id === r.task_id) : null;
   const newer = (x) => !!x && String(x.updated_at || "") > String(r.updated_at || "");
@@ -1128,7 +1158,7 @@ async function sendComment(p) {
   p.heard++; p.heardAt = String(r.updated_at || "");
   const now = p.comment;
   let at = -1, cut = 0;
-  if (now.startsWith(sent)) at = 0; else at = now.indexOf(sent);
+  if (span && now.slice(span.s, span.e) === sent) at = span.s;
   if (at >= 0) {
     const rest = now.slice(at + sent.length);
     cut = sent.length + (rest.length - rest.replace(/^\s+/, "").length);
@@ -1159,7 +1189,7 @@ async function saveTask() {
       r = Object.assign({}, r, { comments: p.task.comments, comment_list: p.task.comment_list, history: p.task.history });
     putTask(r);
     toast(tr(t ? "Saved." : "Task added."));
-    if (!pendingComment(p) && !pendingStep(p)) {
+    if (!pendingComment(p) && !pendingStep(p) && formKey(p.form) === sentKey) {
       S.panel = null;
       const w = $("#task-panel"); if (w) w.remove();
       renderAll();
