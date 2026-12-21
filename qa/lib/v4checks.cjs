@@ -1087,7 +1087,9 @@ async function catalogueColumns(page, exp) {
     if (!items.length) return { n: 0 };
     const top = Math.min(...items.map(r => r.top));
     const lefts = new Set(items.filter(r => Math.abs(r.top - top) < 4).map(r => Math.round(r.left)));
-    const tracks = getComputedStyle(grid).gridTemplateColumns.split(/\s+/).filter(Boolean).length;
+    // Tracks are read only from a CSS grid; for any other layout (e.g. flex in the live tool at V2) the drawn columns count alone.
+    const cs = getComputedStyle(grid);
+    const tracks = /grid/.test(cs.display) ? cs.gridTemplateColumns.split(/\s+/).filter(Boolean).length : lefts.size;
     return { n: items.length, cols: lefts.size, tracks };
   }, [c.grid, c.item]);
   if (!g) return [f(c.grid, 'gallery not found or not drawn')];
@@ -1205,13 +1207,19 @@ function toolSet(name, opts) {
   return set;
 }
 // Runs a set's proved assertions (opts.only: their ids) and returns { findings, notProved: [ids] }; refuses an off set.
+// Once its step is on, an assertion that is not proved yet is itself a finding, so a step cannot pass half-checked;
+// only a proof on fixtures (opts.allowNotProved) may leave them out.
 async function runToolSet(name, page, exp, opts) {
   const set = toolSet(name, opts);
   const only = (opts && opts.only) || null;
   const findings = [], notProved = [];
   for (const a of set.assertions) {
     if (only && !only.includes(a.id)) continue;
-    if (!a.run) { notProved.push(a.id); continue; }
+    if (!a.run) {
+      notProved.push(a.id);
+      if (!(opts && opts.allowNotProved)) findings.push({ check: name + '.' + a.id, selector: '-', detail: 'not proved yet; it must be proved in step ' + set.step });
+      continue;
+    }
     (await a.run(page, exp)).forEach(x => findings.push(Object.assign(x, { check: name + '.' + a.id })));
   }
   return { findings, notProved };

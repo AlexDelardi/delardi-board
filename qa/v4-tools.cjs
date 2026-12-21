@@ -70,6 +70,7 @@ async function main() {
   delete process.env.V4_STEP;
   for (const [name, set] of Object.entries(V4.TOOL_SETS)) {
     const refused = (opts) => { try { V4.toolSet(name, opts); return false; } catch (e) { return /switched off/.test(e.message); } };
+    if (set.step === 'V0') { line(false, 'set ' + name + ': step V0 cannot be switched off'); continue; }
     const before = V4.STEPS[V4.STEPS.indexOf(set.step) - 1];
     let runs = false; try { runs = V4.toolSet(name, { step: set.step }) === set; } catch (e) { runs = false; }
     let asyncRefused = false; try { await V4.runToolSet(name, null, {}, {}); } catch (e) { asyncRefused = /switched off/.test(e.message); }
@@ -116,7 +117,7 @@ async function main() {
         await page.goto(S.BASE + j.c.page + (j.lang === 'ru' ? '?lang=ru' : ''));
         await page.waitForSelector('main *');
         // the step flag, given explicitly: this is the proof on a fixture, not a live tool
-        j.res = await V4.runToolSet(j.c.set, page, j.c.exp, { step: V4.TOOL_SETS[j.c.set].step });
+        j.res = await V4.runToolSet(j.c.set, page, j.c.exp, { step: V4.TOOL_SETS[j.c.set].step, allowNotProved: true });
       } catch (e) { j.res = { findings: [{ check: j.c.set, selector: '-', detail: 'did not run to the end: ' + e.message.split('\n')[0] }], notProved: [] }; }
       j.errors = errors;
       await ctx.close();
@@ -138,7 +139,7 @@ async function main() {
     // each broken copy: its own assertion fails in every view, no other assertion of the set fails, no page errors
     for (const b of c.broken) {
       const vs = done.filter(j => j.b === b);
-      if (!vs.length) continue;
+      if (!vs.length) { line(false, c.set + ' broken copy, ' + b.fault + ': no views'); continue; }
       const own = c.set + '.' + b.assertion;
       const missed = vs.filter(j => !j.res.findings.some(x => x.check === own)).map(key);
       const others = new Set(), msgs = [];

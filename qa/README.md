@@ -31,6 +31,8 @@ Browser execution has not been verified in this environment. Local-file browser 
 - `qa/api-boundaries.cjs`: the CRM and Catalogue services' request shape, no-store, hidden internal detail, the foreign-page refusal, the session answers and the access checks.
 - `qa/correctness.cjs`: out-of-order Catalogue model/list responses, stale success and failure, lock/session changes, cross-route scroll preservation, CRM pending-list responses and median boundaries. It evaluates real source functions against controlled promise responses; it does not claim browser rendering or database validation.
 - `qa/v4-kit.cjs`: the checks of guideline v4, section 8 (`qa/lib/v4checks.cjs`, one function per shared assertion) on the invented model page `qa/fixtures/v4/kit.html`, at every width of section 8, in four states (plain, menu open, phone detail view, detail panel), EN and RU; `--fast` (or `V4_FAST=1`) runs the 8 main widths only.
+- `qa/v4-proof.cjs`: proves the v4 gate fails. One broken copy of the model page per counted check (made at run time, nothing committed twice); each must fail its own check in every view and no other check.
+- `qa/v4-tools.cjs`: the tool check sets of v4 section 8 (`TOOL_SETS` in `qa/lib/v4checks.cjs`), each switched off until its step (V2 to V5; `V4_STEP` or `{ step }` switches it on, and an assertion not proved yet then fails). Proves now, on invented copies in `qa/fixtures/v4/`, the Catalogue column counts and the Access fold points, each with broken copies.
 
 Supabase source edits are **not deployed** by any of this; deployment needs a separate review and a smoke check on the proper target.
 
