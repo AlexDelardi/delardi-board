@@ -9,7 +9,7 @@ begin
 
   -- T6: a client with purchases cannot be hard-deleted (pick one with no other linked rows, so only
   --     the sales link can block it)
-  select t.client_id into c from crm_transactions t
+  select t.client_id into c from crm_purchase_history t
    where not exists (select 1 from crm_contacts x where x.client_id = t.client_id)
      and not exists (select 1 from crm_personal x where x.client_id = t.client_id)
      and not exists (select 1 from crm_important_dates x where x.client_id = t.client_id)
@@ -24,7 +24,7 @@ begin
   exception when foreign_key_violation then null;
   end;
   assert exists (select 1 from information_schema.columns
-                  where table_name = 'crm_transactions' and column_name = 'ticket_line_id'), 'ticket_line_id column';
+                  where table_name = 'crm_purchase_history' and column_name = 'ticket_line_id'), 'ticket_line_id column';
 
   -- T5: a sale line marks the piece sold, once
   select piece_id, serial into p, s from ops_pieces where state = 'in_stock' order by serial limit 1;

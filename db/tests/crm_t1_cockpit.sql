@@ -1,6 +1,7 @@
 -- CRM cockpit: one rep's dates, people to contact, purchases to follow up and open requests.
 -- Invented fixtures only. Rolled back.
 begin;
+\ir fixtures/frozen_history.sql
 do $$
 declare
   d jsonb; t date := date '2031-06-15'; x jsonb;
@@ -21,8 +22,10 @@ begin
     ('ZZC-2', t - 10, 'Zz Ann', 'call', 'Zz Ann'), ('ZZC-3', t - 300, 'Zz Ann', 'visit', 'Zz Ann'), ('ZZC-7', t - 230, 'Zz Ann', 'call', 'Zz Ann');
   insert into crm_important_dates(client_id, kind, label, month, day, year, created_by) values
     ('ZZC-2', 'anniversary', 'Wedding', 6, 25, 2020, 'Zz Ann'), ('ZZC-3', 'child_birthday', null, 6, 12, null, 'Zz Ann'), ('ZZC-2', 'other', 'Far', 8, 20, null, 'Zz Ann');
-  insert into crm_transactions(client_id, sold_at, brand, item, qty, net_uzs) values
+  perform pg_temp.zz_history_open();
+  insert into crm_purchase_history(client_id, sold_at, brand, item, qty, net_uzs) values
     ('ZZC-1', t - 3, 'Zz', 'Ring', 1, 30000000), ('ZZC-2', t - 20, 'Zz', 'Ring', 1, 40000000), ('ZZC-3', t - 16, 'Zz', 'Ring', 2, 25000000), ('ZZC-3', t - 200, 'Zz', 'Old', 1, 1000000);
+  perform pg_temp.zz_history_close();
   insert into crm_missed_demand(telegram_id, client_id, asked_at, kind, brand, excerpt, status, source) values
     ('zz1', 'ZZC-2', t - 5, 'not_in_stock', 'Zz', 'asked for a ring', 'open', 'zz'), ('zz2', 'ZZC-2', t - 6, 'not_in_stock', 'Zz', 'closed one', 'closed', 'zz'), ('zz3', 'ZZC-5', t - 5, 'awaiting', 'Zz', 'other rep', 'open', 'zz');
 

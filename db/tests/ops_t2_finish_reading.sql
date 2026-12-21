@@ -25,12 +25,14 @@
 -- person links) that step 2's rollback cannot take back in place: its rollback runs first of all
 \set rollback_crm_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b4_crm_rollback.sql`
 -- and 5.3b5 (20261230_acc_w5_03b5_tasks_list.sql, the seller list as a view) is undone before it, as production would
+\set rollback_55_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/ops_w5_05_freeze_copy_rollback.sql`
 \set rollback_b5_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b5_tasks_list_rollback.sql`
 -- The migration's include lines stand for the function files as they were when this step went live (commit 3f903e7,
 -- the baseline after it): today's ops_sales_compare_detail reads crm_lines_copy, which step 2 makes and its rollback
 -- drops, so today's file could not load here.
 \set migration_body `perl -pe 's{^-- include: (db/functions/[a-z0-9_]+[.]sql)[ ]*$}{qx(git show 3f903e7:$1)}e' "$(ls db/migrations/20261227_ops_w5_02b1_finish_reading.sql db/migrations/archive/20261227_ops_w5_02b1_finish_reading.sql 2>/dev/null | head -1)"`
 begin;
+\ir fixtures/frozen_history.sql
 
 -- ---- helpers
 create function pg_temp.zz_view_shape(p text) returns text language sql as $$
@@ -74,7 +76,7 @@ $$;
 do $$
 declare
   pl jsonb; r jsonb; res jsonb; res2 jsonb; l jsonb; tk jsonb; p1 uuid; p2 uuid; p3 uuid;
-  v_tid uuid; v_tid2 uuid; v_line uuid; v_no bigint; v_no2 bigint; v_copy bigint; v_seq bigint; v_n int; v_old bigint[];
+  v_hist text; v_tid uuid; v_tid2 uuid; v_line uuid; v_no bigint; v_no2 bigint; v_copy bigint; v_seq bigint; v_n int; v_old bigint[];
 begin
   -- ---- the column
   assert (select format_type(a.atttypid, a.atttypmod) = 'bigint' and a.attnotnull
@@ -85,7 +87,7 @@ begin
   assert (select i.indisunique from pg_index i where i.indexrelid = 'public.ops_ticket_lines_purchase_no_key'::regclass), 'purchase_no: a unique index';
   assert to_regclass('public.ops_tickets_client') is not null, 'the index on a ticket''s client';
   assert (select count(*) = count(distinct purchase_no) from ops_ticket_lines), 'no number twice';
-  assert not exists (select 1 from ops_ticket_lines l join crm_transactions t on t.ticket_line_id = l.line_id where t.id <> l.purchase_no),
+  assert not exists (select 1 from ops_ticket_lines l join crm_purchase_history t on t.ticket_line_id = l.line_id where t.id <> l.purchase_no),
          'a ticket line and its line of the copy have one number';
   assert (select attname from pg_attribute where attrelid = 'public.ops_sale_lines'::regclass and attnum > 0 order by attnum desc limit 1) = 'purchase_no',
          'ops_sale_lines: purchase_no is the last column';
@@ -105,9 +107,11 @@ begin
   insert into ops_ticket_lines(ticket_id, line_no, item_name, net) values (v_tid, 1, 'Zz F new 1', 100), (v_tid, 2, 'Zz F new 2', 100);
   assert (select array_agg(purchase_no order by line_no) from ops_ticket_lines where ticket_id = v_tid) = array[v_seq + 1, v_seq + 2],
          'a new line takes the next number of the sequence';
-  assert not exists (select 1 from crm_transactions t join ops_ticket_lines l on l.purchase_no = t.id where l.ticket_id = v_tid), 'a number no line of the copy has';
+  assert not exists (select 1 from crm_purchase_history t join ops_ticket_lines l on l.purchase_no = t.id where l.ticket_id = v_tid), 'a number no line of the copy has';
   -- and the next line of the copy takes the number after them, not one of them
-  insert into crm_transactions(client_id, sold_at, item, qty, net_uzs) values ('ZZF-A', date '2034-02-01', 'Zz F copy only', 1, 1) returning id into v_copy;
+  perform pg_temp.zz_history_open();
+  insert into crm_purchase_history(client_id, sold_at, item, qty, net_uzs) values ('ZZF-A', date '2034-02-01', 'Zz F copy only', 1, 1) returning id into v_copy;
+  perform pg_temp.zz_history_close();
   assert v_copy = v_seq + 3, 'the copy''s own next number comes after the lines''';
   -- unique and never empty
   begin
@@ -140,17 +144,23 @@ begin
   select purchase_no into v_no2 from ops_ticket_lines where line_id = pg_temp.zz_line('Zz F not linked');
   assert v_no is not null and v_no2 is not null and v_no <> v_no2, 'the loader''s lines have numbers of their own';
   -- the line of the copy, older than the ticket line: it has a number of its own
-  insert into crm_transactions(client_id, sold_at, item, qty, net_uzs, article) values ('ZZF-A', date '2034-02-10', 'Zz F linked', 1, 123000, 'zzf-art-k')
+  perform pg_temp.zz_history_open();
+  insert into crm_purchase_history(client_id, sold_at, item, qty, net_uzs, article) values ('ZZF-A', date '2034-02-10', 'Zz F linked', 1, 123000, 'zzf-art-k')
     returning id into v_copy;
+  perform pg_temp.zz_history_close();
   assert v_copy <> v_no, 'before the link: two numbers';
+  -- (the link step is quarantined by follow-up 5.5 and refused by the frozen purchase history: it runs here as the
+  -- owner with the freeze off, to show that its kept text still does what step 1 gave it)
+  perform pg_temp.zz_history_open();
   r := ops_link_crm_tickets('ops t2');
-  assert (select ticket_line_id from crm_transactions where id = v_copy) = v_line, 'the link step linked the line: ' || r::text;
+  perform pg_temp.zz_history_close();
+  assert (select ticket_line_id from crm_purchase_history where id = v_copy) = v_line, 'the link step linked the line: ' || r::text;
   assert (select purchase_no from ops_ticket_lines where line_id = v_line) = v_copy, 'the linked line took the number of its line in the copy';
   assert (select purchase_no from ops_ticket_lines where line_id = pg_temp.zz_line('Zz F not linked')) = v_no2, 'a line that was not linked keeps its number';
   assert (select count(*) = 1 and bool_and(n.id = v_copy and n.origin = 'ticket') from crm_lines_next n where n.ticket_line_id = v_line),
          'the purchase keeps the number the CRM knows it by';
   assert not exists (select 1 from crm_lines_next where id = v_no), 'the line''s first number names nothing any more';
-  -- the link step again: nothing moves
+  -- the link step again: nothing moves (so nothing is written, and the freeze can stay on)
   r := ops_link_crm_tickets('ops t2');
   assert (select purchase_no from ops_ticket_lines where line_id = v_line) = v_copy and (r->>'linked')::int = 0, 'the link step again: the same';
 
@@ -193,6 +203,8 @@ begin
   select piece_id into p3 from ops_pieces where serial = 'ZZ.77.00003';
   assert p1 is not null and p2 is not null and p3 is not null, 'fixture pieces loaded';
   perform pos_set_mode('live', 'ops t2');
+  -- follow-up 5.5: from here on the till writes the tickets only; the purchase history must stay as it is, byte for byte
+  v_hist := pg_temp.zz_history_sum();
   res := pos_post_sale(jsonb_build_object('client_id', 'ZZF-A', 'walk_in', false, 'seller', 'Zz F Rep',
            'lines', jsonb_build_array(jsonb_build_object('piece_id', p1, 'price_uzs', 1000000),
                                       jsonb_build_object('piece_id', p2, 'price_uzs', 2000000)),
@@ -201,16 +213,15 @@ begin
   assert res->>'mode' = 'live', 'a live sale: ' || res::text;
   v_tid := (res->>'ticket_id')::uuid;
   assert (select count(*) from ops_ticket_lines where ticket_id = v_tid) = 2, 'the sale has two lines';
-  assert (select count(*) from crm_transactions t join ops_ticket_lines l on l.line_id = t.ticket_line_id where l.ticket_id = v_tid) = 2,
-         'and two lines in the copy';
-  assert (select bool_and(t.id = l.purchase_no) from crm_transactions t join ops_ticket_lines l on l.line_id = t.ticket_line_id where l.ticket_id = v_tid),
-         'the till: the line of the copy has the number of its ticket line';
+  assert not exists (select 1 from crm_purchase_history t join ops_ticket_lines l on l.line_id = t.ticket_line_id or l.purchase_no = t.id where l.ticket_id = v_tid)
+     and pg_temp.zz_history_sum() = v_hist, 'the till: no line in the purchase history, which is as it was';
   assert (select count(*) from crm_lines_next n join crm_lines o on o.id = n.id join ops_ticket_lines l on l.line_id = n.ticket_line_id and l.purchase_no = n.id
-           where l.ticket_id = v_tid and n.origin = 'ticket') = 2, 'the sale reads under the same numbers in the copy and in the new reading';
-  -- what the till stores in the copy is what the new reading works out from the Catalogue: no difference on the sale
-  assert not exists (select 1 from ops_sales_compare_detail() d where d.what = 'line' and d.ticket_line_id in (select line_id from ops_ticket_lines where ticket_id = v_tid)
-                        and d.field <> 'category_broad'),
-         format('a sale just posted differs in nothing but the broad category the till writes: %s',
+           where l.ticket_id = v_tid and n.origin = 'ticket') = 2, 'the sale reads under the numbers of its ticket lines, in crm_lines too';
+  -- the comparison of the copy with the tickets (quarantined) now names every new sale as a line only on a ticket:
+  -- that is all it can say of it, which is why it no longer means anything
+  assert (select count(*) = 2 and bool_and(d.field = 'only_in_tickets') from ops_sales_compare_detail() d
+           where d.what = 'line' and d.ticket_line_id in (select line_id from ops_ticket_lines where ticket_id = v_tid)),
+         format('a sale just posted is, to the old comparison, a line only on a ticket: %s',
                 (select string_agg(d.field, ',') from ops_sales_compare_detail() d where d.what = 'line' and d.ticket_line_id in (select line_id from ops_ticket_lines where ticket_id = v_tid)));
 
   -- ---- a voided sale, then a new one: the new lines take new numbers, never the voided lines'
@@ -218,7 +229,7 @@ begin
   perform pos_void_ticket(v_tid, 'Zz F wrong piece', 'ops t2');
   assert (select array_agg(purchase_no order by purchase_no) from ops_ticket_lines where ticket_id = v_tid) = (select array_agg(x order by x) from unnest(v_old) x),
          'void: the lines keep their numbers';
-  assert not exists (select 1 from crm_transactions where id = any (v_old)), 'void: their lines of the copy are gone';
+  assert pg_temp.zz_history_sum() = v_hist, 'void: the purchase history is as it was';
   assert not exists (select 1 from crm_lines_next where id = any (v_old)), 'void: and they are not in the purchase list';
   res := pos_post_sale(jsonb_build_object('client_id', 'ZZF-A', 'walk_in', false, 'seller', 'Zz F Rep',
            'lines', jsonb_build_array(jsonb_build_object('piece_id', p1, 'price_uzs', 1000000),
@@ -228,18 +239,19 @@ begin
   v_tid2 := (res->>'ticket_id')::uuid;
   assert (select count(*) = 2 and bool_and(purchase_no > all (v_old)) from ops_ticket_lines where ticket_id = v_tid2),
          'after a void: the same piece sold again has a new number';
-  assert (select count(*) = 2 and bool_and(t.id = l.purchase_no) from crm_transactions t join ops_ticket_lines l on l.line_id = t.ticket_line_id where l.ticket_id = v_tid2),
-         'after a void: the new lines of the copy have the new numbers';
+  assert (select count(*) = 2 and bool_and(n.id = l.purchase_no) from crm_lines_next n join ops_ticket_lines l on l.line_id = n.ticket_line_id where l.ticket_id = v_tid2),
+         'after a void: the new sale reads under the new numbers';
+  assert pg_temp.zz_history_sum() = v_hist, 'after a void: the purchase history is still as it was';
   assert (select count(*) = count(distinct purchase_no) from ops_ticket_lines), 'after a void: no number twice';
   assert (select count(*) = count(distinct id) from crm_lines_next where client_id = 'ZZF-A'), 'after a void: no id twice in the purchase list';
-  -- a training sale takes numbers too and writes nothing to the copy
+  -- a training sale takes numbers too and has no line in the purchase history
   perform pos_set_mode('training', 'ops t2');
   res := pos_post_sale(jsonb_build_object('client_id', 'ZZF-A', 'walk_in', false, 'seller', 'Zz F Rep',
            'lines', jsonb_build_array(jsonb_build_object('piece_id', p2, 'price_uzs', 2000000)),
            'payments', jsonb_build_array(jsonb_build_object('method', 'card', 'card_type', 'uzcard', 'amount', 2000000))),
          'ops t2');
   assert res->>'mode' = 'training', 'a training sale: ' || res::text;
-  assert (select count(*) = 1 and bool_and(l.purchase_no is not null and not exists (select 1 from crm_transactions t where t.id = l.purchase_no))
+  assert (select count(*) = 1 and bool_and(l.purchase_no is not null and not exists (select 1 from crm_purchase_history t where t.id = l.purchase_no))
             from ops_ticket_lines l where l.ticket_id = (res->>'ticket_id')::uuid), 'a training line has a number and no line of the copy';
 
 end $$;
@@ -247,6 +259,11 @@ end $$;
 -- ======================================================================================================
 -- Part 2: the rollback file, then the migration again
 -- ======================================================================================================
+-- Follow-up 5.5 (20270101_ops_w5_05_freeze_copy.sql) renamed and froze the CRM's copy of the sales. Everything below
+-- is the world of before it (the copy is crm_transactions, and the till, the link step and the loader write it), so
+-- its rollback file runs first, before the fixtures of this part and the older rollback files.
+:rollback_55_body
+;
 -- Tickets 500 and 580 of Colibri, as the migration left them (one line each carries Colibri's seller), in a store
 -- of this test's own; beside them what the rollback must not touch: a Colibri ticket with another number and the
 -- till's own tickets 500 and 580, each with a line that has a seller of its own.

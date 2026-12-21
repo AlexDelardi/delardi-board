@@ -3,7 +3,8 @@
 Since 5.3b the one list of sellers is the people with the Sells tick in Access (acc_sellers); a seller's spellings are
 read through acc_person_of and acc_seller_names. The old list (crm_sales_reps, a view since 5.3b5 over the stored rows
 crm_rep_names, and the old spellings crm_rep_aliases) stays only for the Colibri loaders and for the resolver behind
-the person links. This test fails when one of those three names appears in a function file (db/functions/*.sql) or a
+the person links. Since follow-up 5.5 the Colibri loaders (ops_load_tickets, the crm_import_* functions that write the
+purchase history) are switched off: closed to the services and kept for review, so they are still on the allow-list. This test fails when one of those three names appears in a function file (db/functions/*.sql) or a
 service (*/src/**/index.ts, */api/**/index.ts) that is not on the allow-list below. A new reader reads the person
 links instead (acc_sellers, acc_seller_names, acc_seller_label, acc_person_of).
 
@@ -26,11 +27,11 @@ ALLOWED_FUNCTIONS = {
     'acc_seller_list_write',       # the view's INSTEAD OF trigger: writes go to crm_rep_names
     'acc_seller_pick',             # the store's spellings (no person) when a writer picks a seller
     'acc_save_person',             # a sales rep name may not be the store's or another seller's spelling
-    'ops_load_tickets',            # the Colibri ticket loader (old spellings -> the source name)
+    'ops_load_tickets',            # the Colibri ticket loader (old spellings -> the source name); switched off in 5.5
     'crm_rep_source',              # the Colibri import's seller -> the source name
 }
-ALLOWED_FUNCTION_PREFIXES = ('crm_import_',)  # the Colibri import: adds a seller, its undo takes it away
-ALLOWED_SERVICES = {'crm/src/import-api/index.ts'}  # the Colibri import's service
+ALLOWED_FUNCTION_PREFIXES = ('crm_import_',)  # the Colibri import: adds a seller, its undo takes it away; switched off in 5.5
+ALLOWED_SERVICES = {'crm/src/import-api/index.ts'}  # the loading service (since 5.5 it refuses a Colibri ticket load)
 
 
 def function_files(root):

@@ -67,7 +67,7 @@ AS $function$
                  from fresh fl where brand = 'Unassigned' and coalesce(decision, '') <> 'skip'),
     'missing', (select coalesce(jsonb_agg(jsonb_build_object('client_id', t.client_id, 'name', q.display_name, 'sold_at', t.sold_at,
                    'item', left(t.item, 90), 'brand', t.brand, 'net', t.net_uzs) order by t.sold_at desc), '[]'::jsonb)
-                from crm_transactions t join q using (client_id), b
+                from crm_purchase_history t join q using (client_id), b
                 where b.status = 'staged'
                   and t.sold_at between coalesce(b.period_from, b.period_to) and b.period_to
                   and not exists (select 1 from l where l.dup_tx_id = t.id)),
@@ -78,7 +78,7 @@ AS $function$
         'added', (select coalesce(jsonb_agg(j order by (j->>'spend')::numeric desc), '[]'::jsonb) from (
                     select jsonb_build_object('client_id', x.client_id, 'name', min(q.display_name), 'lines', count(*),
                       'spend', coalesce(sum(t.net_uzs), 0)) j
-                    from crm_import_changes x left join crm_transactions t on t.id = x.tx_id left join q on q.client_id = x.client_id
+                    from crm_import_changes x left join crm_purchase_history t on t.id = x.tx_id left join q on q.client_id = x.client_id
                     where x.batch_id = p_batch and x.kind = 'tx_added' group by x.client_id) y),
         'fields', (select coalesce(jsonb_agg(jsonb_build_object('client_id', x.client_id, 'name', q.display_name, 'field', x.field,
                       'old', case when x.field like 'phone%' then null else x.old_value end,
@@ -89,5 +89,4 @@ AS $function$
       end
   )
 $function$;
-revoke execute on function public.crm_import_detail(bigint) from public, anon, authenticated;
-grant execute on function public.crm_import_detail(bigint) to service_role;
+revoke execute on function public.crm_import_detail(bigint) from public, anon, authenticated, service_role;

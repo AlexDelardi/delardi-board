@@ -22,5 +22,4 @@ begin
   if n = 0 then perform crm_fail('There is nothing to decide for that name.'); end if;
   return crm_import_prepare(p_batch);
 end $function$;
-revoke execute on function public.crm_import_decide(bigint, text, text, text) from public, anon, authenticated;
-grant execute on function public.crm_import_decide(bigint, text, text, text) to service_role;
+revoke execute on function public.crm_import_decide(bigint, text, text, text) from public, anon, authenticated, service_role;

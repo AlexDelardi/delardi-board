@@ -78,7 +78,7 @@ begin
 
   -- 3. The new lines.
   with ins as (
-    insert into crm_transactions (client_id, sold_at, brand, category, item, qty, gross_uzs, discount_pct, net_uzs, advisor, article, import_batch)
+    insert into crm_purchase_history (client_id, sold_at, brand, category, item, qty, gross_uzs, discount_pct, net_uzs, advisor, article, import_batch)
     select client_id, sold_at, brand, category, item, qty, gross, discount_pct, net, advisor, btrim(article), p_batch
     from crm_import_lines
     where batch_id = p_batch and dup_tx_id is null and client_id is not null and coalesce(decision, '') <> 'skip'
@@ -92,15 +92,15 @@ begin
   -- 4. Known lines: a brand or seller the file lacked.
   insert into crm_import_changes (batch_id, client_id, kind, field, old_value, new_value, tx_id)
   select p_batch, t.client_id, 'tx_field', 'brand', t.brand, l.fill_brand, t.id
-  from crm_import_lines l join crm_transactions t on t.id = l.dup_tx_id
+  from crm_import_lines l join crm_purchase_history t on t.id = l.dup_tx_id
   where l.batch_id = p_batch and l.fill_brand is not null;
   insert into crm_import_changes (batch_id, client_id, kind, field, old_value, new_value, tx_id)
   select p_batch, t.client_id, 'tx_field', 'advisor', t.advisor, l.fill_advisor, t.id
-  from crm_import_lines l join crm_transactions t on t.id = l.dup_tx_id
+  from crm_import_lines l join crm_purchase_history t on t.id = l.dup_tx_id
   where l.batch_id = p_batch and l.fill_advisor is not null;
-  update crm_transactions t set brand = l.fill_brand from crm_import_lines l
+  update crm_purchase_history t set brand = l.fill_brand from crm_import_lines l
   where l.batch_id = p_batch and l.dup_tx_id = t.id and l.fill_brand is not null;
-  update crm_transactions t set advisor = l.fill_advisor from crm_import_lines l
+  update crm_purchase_history t set advisor = l.fill_advisor from crm_import_lines l
   where l.batch_id = p_batch and l.dup_tx_id = t.id and l.fill_advisor is not null;
 
   -- 5. A questionnaire-only person who has now bought becomes a client.
@@ -155,7 +155,7 @@ begin
   insert into crm_events (client_id, actor, action, new_value, note)
   select c.client_id, p_actor, 'purchases_imported', count(*)::text,
          v_note || ' ' || count(*) || ' line(s), ' || to_char(sum(t.net_uzs), 'FM999G999G999G999') || ' UZS.'
-  from crm_import_changes c join crm_transactions t on t.id = c.tx_id
+  from crm_import_changes c join crm_purchase_history t on t.id = c.tx_id
   where c.batch_id = p_batch and c.kind = 'tx_added'
   group by c.client_id;
   perform crm_recompute_segments('import');
@@ -172,5 +172,4 @@ begin
   delete from crm_import_cards where batch_id = p_batch;
   return (select summary from crm_import_batches where id = p_batch);
 end $function$;
-revoke execute on function public.crm_import_apply(bigint, text) from public, anon, authenticated;
-grant execute on function public.crm_import_apply(bigint, text) to service_role;
+revoke execute on function public.crm_import_apply(bigint, text) from public, anon, authenticated, service_role;

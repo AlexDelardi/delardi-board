@@ -118,5 +118,4 @@ AS $function$
     cross join lateral (values ('lines', ob.lines is distinct from nb.lines), ('net', ob.net is distinct from nb.net)) f(field, differs)
    where f.differs
 $function$;
-revoke execute on function public.ops_sales_compare_detail() from public, anon, authenticated;
-grant execute on function public.ops_sales_compare_detail() to service_role;
+revoke execute on function public.ops_sales_compare_detail() from public, anon, authenticated, service_role;

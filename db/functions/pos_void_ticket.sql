@@ -13,7 +13,6 @@ declare
   v_actor  text := coalesce(nullif(btrim(p_actor), ''), 'unknown');
   pc       record;
   n        int := 0;
-  v_ids    text[];
 begin
   select * into t from ops_tickets where ticket_id = p_ticket for update;
   if not found then raise exception 'ticket % not found', p_ticket; end if;
@@ -43,14 +42,11 @@ begin
       n := n + 1;
     end loop;
 
-    with del as (
-      delete from crm_transactions
-       where ticket_line_id in (select line_id from ops_ticket_lines where ticket_id = p_ticket)
-      returning client_id)
-    select array_agg(distinct client_id) into v_ids from del;
-    -- the ticket's client too: the sale leaves the new reading whether or not the copy held it
-    v_ids := array_remove(coalesce(v_ids, '{}') || t.client_id, null);
-    if cardinality(v_ids) > 0 then perform crm_recompute_purchases(v_ids); end if;
+    -- follow-up 5.5: the sale leaves the CRM's reading because its ticket is void (crm_sale_facts reads posted
+    -- tickets only). Nothing is deleted from the purchase history (crm_purchase_history, frozen): a line it holds
+    -- for a sale of before the freeze stays, linked to its ticket line, and is read only through that line, so it no
+    -- longer shows. The ticket's client is counted again (a merged record brings its survivor along).
+    if t.client_id is not null then perform crm_recompute_purchases(array[t.client_id]); end if;
   end if;
 
   return jsonb_build_object('ticket_no', t.ticket_no, 'pieces_returned', n);

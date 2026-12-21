@@ -13,11 +13,14 @@ begin
   else d := crm_open_record(p_drop); k := crm_open_record(p_keep); end if;
   if v_reason is not null and char_length(v_reason) > 300 then perform crm_fail('Keep the reason under 300 characters.'); end if;
 
-  select coalesce(array_agg(id order by id), '{}') into v_tx from crm_transactions where client_id = p_drop;
+  -- follow-up 5.5: a merge rewrites no purchase line. The duplicate's purchases read under the survivor from the
+  -- moment the duplicate points at it (crm_client_now follows merged_into; the tickets and the frozen purchase
+  -- history keep the client they name). The log keeps the numbers of the purchases that change hands: every
+  -- line that reads under the duplicate now (ops_ticket_lines.purchase_no, or the id of a line of history).
+  select coalesce(array_agg(f.id order by f.id), '{}') into v_tx from crm_sale_facts f where f.client_id = p_drop;
   insert into crm_merge_log (actor, survivor_id, duplicate_id, survivor_before, duplicate_before, moved_tx)
   values (p_actor, p_keep, p_drop, to_jsonb(k), to_jsonb(d), v_tx);
 
-  update crm_transactions set client_id = p_keep where client_id = p_drop;
   update crm_telegram_chats set client_id = p_keep where client_id = p_drop;
   update crm_telegram_chats set suggested_ids = array_remove(suggested_ids, p_drop)
                                                || case when p_keep = any(suggested_ids) then '{}'::text[] else array[p_keep] end

@@ -6,6 +6,7 @@
 \set QUIET on
 set client_min_messages = warning;
 begin;
+\ir fixtures/frozen_history.sql
 
 do $$
 declare
@@ -27,7 +28,8 @@ begin
   insert into ops_ticket_lines(ticket_id, line_no, article, qty, net, model_id) values (v_t, 1, 'ZZL-A1', 1, 3000000, 'ZZL-M1') returning line_id into v_l;
   insert into ops_tickets(store_id, source, ticket_no, sold_at, status, client_id) values (1, 'delardi', 'ZZL-T2', '2030-04-03', 'posted', 'ZZL-2') returning ticket_id into v_t2;
   insert into ops_ticket_lines(ticket_id, line_no, article, qty, net, model_id) values (v_t2, 1, 'ZZL-A2', 1, 2000000, 'ZZL-M2') returning line_id into v_l2;
-  insert into crm_transactions(client_id, sold_at, brand, category, item, qty, net_uzs, article, ticket_line_id) values
+  perform pg_temp.zz_history_open();
+  insert into crm_purchase_history(client_id, sold_at, brand, category, item, qty, net_uzs, article, ticket_line_id) values
     -- stored Palmiero, the Catalogue says Fabio Collection; with a ticket
     ('ZZL-1', '2030-04-02', 'Palmiero', 'Rings', 'Zz ring', 1, 3000000, 'ZZL-A1', v_l),
     -- stored Cyrus, the Catalogue says Girard-Perregaux (in capitals); no ticket
@@ -39,8 +41,9 @@ begin
     -- stored Unassigned, not matched: stays Unassigned
     ('ZZL-3', '2022-05-01', 'Unassigned', 'Rings', 'Zz unknown', 1, 500000, null, null);
   -- the links as the linking job sets them (the insert trigger relinks from the article against the real Catalogue)
-  update crm_transactions set cat_model_id = case article when 'ZZL-A1' then 'ZZL-M1' when 'ZZL-A2' then 'ZZL-M2' when 'ZZL-A3' then 'ZZL-M3' end
+  update crm_purchase_history set cat_model_id = case article when 'ZZL-A1' then 'ZZL-M1' when 'ZZL-A2' then 'ZZL-M2' when 'ZZL-A3' then 'ZZL-M3' end
    where client_id like 'ZZL-%';
+  perform pg_temp.zz_history_close();
 
   -- ---------------------------------------------------------------- crm_lines
   assert (select string_agg(client_id || '|' || brand || '|' || brand_stored || '|' || coalesce(ticket_no, '-') || '|' || (ticket_id is not distinct from
@@ -51,11 +54,11 @@ begin
          format('the lines as the CRM reads them: %s', (select string_agg(client_id || '|' || brand || '|' || brand_stored || '|' || coalesce(ticket_no, '-'), ' / ' order by client_id, sold_at)
             from crm_lines where client_id like 'ZZL-%'));
   -- the stored labels are never written
-  assert (select string_agg(brand, ',' order by client_id, sold_at) from crm_transactions where client_id like 'ZZL-%')
+  assert (select string_agg(brand, ',' order by client_id, sold_at) from crm_purchase_history where client_id like 'ZZL-%')
        = 'Zzbrand Kept,Cyrus,Palmiero,Unassigned,Unassigned', 'the stored labels stay as they are';
   -- every column of a line is there, with the stored label, the ticket and its number besides
   assert (select array_agg(attname::text order by attnum) from pg_attribute where attrelid = 'public.crm_lines'::regclass and attnum > 0)
-       = (select array_agg(attname::text order by attnum) from pg_attribute where attrelid = 'public.crm_transactions'::regclass and attnum > 0 and not attisdropped)
+       = (select array_agg(attname::text order by attnum) from pg_attribute where attrelid = 'public.crm_purchase_history'::regclass and attnum > 0 and not attisdropped)
          || array['brand_stored', 'ticket_id', 'ticket_no'], 'crm_lines has the line''s columns, then brand_stored, ticket_id, ticket_no';
   assert (select count(*) from crm_lines where client_id like 'ZZL-%') = 5, 'one row per line (the joins add none)';
 
@@ -97,7 +100,9 @@ begin
   -- the Catalogue's label equal to the stored one is shown as it is (no lookup)
   update cat_models set brand = 'Palmiero' where model_id = 'ZZL-M1';
   assert (select brand from crm_lines where client_id = 'ZZL-1' and article = 'ZZL-A1') = 'Palmiero', 'the same label as stored';
-  update crm_transactions set cat_model_id = 'ZZL-GONE' where client_id = 'ZZL-2';
+  perform pg_temp.zz_history_open();
+  update crm_purchase_history set cat_model_id = 'ZZL-GONE' where client_id = 'ZZL-2';
+  perform pg_temp.zz_history_close();
   update ops_ticket_lines set model_id = 'ZZL-GONE' where line_id = v_l2;      -- a sale through the till: its line's design
   assert (select brand from crm_lines where client_id = 'ZZL-2') = 'Unassigned', 'a design not on file: the stored label';
 
@@ -136,7 +141,12 @@ rollback;
 -- runs again with those seven function files as they were before 5.3b4 (commit 3ad4626: today's read crm_queue's owner
 -- columns, which are not there yet at that point), and 5.3b4's migration runs again on top. 5.3b5 (the seller list as a
 -- view) is undone before 5.3b4 and applied again after it.
-\set later_body `perl -pe 's{^-- include: (db/functions/([a-z0-9_]+)[.]sql)[ ]*$}{my ($f, $n) = ($1, $2); ($n =~ /^(?:crm_assign_owner|crm_client_add|crm_merge|crm_cockpit|crm_insights|crm_attention_ids|cat_model_buyers)$/) ? qx(git show 3ad4626:$f) : qx(cat $f)}e' "$(ls db/migrations/20261228_ops_w5_02b2_switch_readers.sql db/migrations/archive/20261228_ops_w5_02b2_switch_readers.sql 2>/dev/null | head -1)"`
+-- Follow-up 5.5 (20270101_ops_w5_05_freeze_copy.sql) renamed and froze the CRM's copy of the sales and changed six more
+-- of that slice's function files: its rollback file runs first of all (the copy is crm_transactions again, which every
+-- older file here names), the slice's migration runs with those six files as they were before 5.5 (commit b62b3c1),
+-- and 5.5's migration runs again last (as production gets it: db/dev/make_paste.sh --body).
+\set m55_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270101_ops_w5_05_freeze_copy.sql db/migrations/archive/20270101_ops_w5_05_freeze_copy.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+\set later_body `perl -pe 's{^-- include: (db/functions/([a-z0-9_]+)[.]sql)[ ]*$}{my ($f, $n) = ($1, $2); ($n =~ /^(?:crm_assign_owner|crm_client_add|crm_merge|crm_cockpit|crm_insights|crm_attention_ids|cat_model_buyers)$/) ? qx(git show 3ad4626:$f) : ($n =~ /^(?:pos_void_ticket|crm_brand_canon|ops_sales_compare|ops_sales_compare_detail|ops_load_tickets|ops_link_crm_tickets)$/) ? qx(git show b62b3c1:$f) : qx(cat $f)}e' "$(ls db/migrations/20261228_ops_w5_02b2_switch_readers.sql db/migrations/archive/20261228_ops_w5_02b2_switch_readers.sql 2>/dev/null | head -1)"`
 \set b4_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b4_crm.sql db/migrations/archive/20261230_acc_w5_03b4_crm.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 \set b5_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b5_tasks_list.sql db/migrations/archive/20261230_acc_w5_03b5_tasks_list.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 select string_agg(x, ', ' order by x) as later_start from (
@@ -146,6 +156,7 @@ select string_agg(x, ', ' order by x) as later_start from (
   union all
   select c.relname || ' ' || md5(pg_get_viewdef(c.oid)) from pg_class c where c.relnamespace = 'public'::regnamespace
      and c.relname in ('crm_lines', 'crm_lines_copy', 'crm_lines_next', 'crm_sale_facts', 'crm_client_now', 'crm_client_totals_next', 'crm_queue')) f \gset
+\i db/rollback/ops_w5_05_freeze_copy_rollback.sql
 \i db/rollback/acc_w5_03b5_tasks_list_rollback.sql
 \i db/rollback/acc_w5_03b4_crm_rollback.sql
 \i db/rollback/ops_w5_02b2_switch_readers_rollback.sql
@@ -186,6 +197,10 @@ begin;
 commit;
 begin;
 :b5_body
+;
+commit;
+begin;
+:m55_body
 ;
 commit;
 select string_agg(x, ', ' order by x) as later_end from (

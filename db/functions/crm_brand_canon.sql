@@ -18,9 +18,9 @@ AS $function$
     when k in ('dinh van') then 'Dinh Van'
     when k in ('gerald charles') then 'Gerald Charles'
     when k in ('fabio collection', 'fabio') then 'Fabio Collection'
-    -- a brand spelled as the sales already spell it: the stored label of the CRM's copy first, then a ticket line's.
+    -- a brand spelled as the sales already spell it: the stored label of the purchase history (the CRM's copy until follow-up 5.5) first, then a ticket line's.
     -- Read from the two tables themselves: crm_lines calls this function, so it cannot read crm_lines.
-    else coalesce((select brand from crm_transactions where lower(brand) = k and brand <> 'Unassigned' limit 1),
+    else coalesce((select brand from crm_purchase_history where lower(brand) = k and brand <> 'Unassigned' limit 1),
                   (select brand_raw from ops_ticket_lines where lower(brand_raw) = k and brand_raw <> 'Unassigned' limit 1),
                   initcap(btrim(p)))
   end
