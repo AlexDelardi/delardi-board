@@ -857,6 +857,7 @@ const S = {
   token: null, name: null, expires_at: null, rights: { view: false, post: false, void: false, manage: false, crm: false },
   mode: null, ref: null,
   locked: true,
+  refusedWaiting: false,
   sale: newSale(),
   lastPct: null,
   lastPosted: null,
@@ -3848,7 +3849,7 @@ function refusalBox() {
     r.stored === false ? null : el("p", { class: "small", text: tr("This attempt was not posted. The sale can be changed and posted again.") }));
 }
 
-const validRefused = (k) => !!(k && typeof k === "object" && typeof k.account === "string" && k.sale && typeof k.sale === "object" &&
+const validRefused = (k) => !!(k && typeof k === "object" && typeof k.account === "string" && k.account.trim() !== "" && k.sale && typeof k.sale === "object" &&
   Array.isArray(k.sale.lines) && Array.isArray(k.sale.payments) && (k.mode === "live" || k.mode === "training"));
 function readRefused() {
   const v = readJSON(REFUSED_KEY);
@@ -3856,6 +3857,11 @@ function readRefused() {
 }
 function putBackRefused(raw) {
   try { if (raw === null) sessionStorage.removeItem(REFUSED_KEY); else sessionStorage.setItem(REFUSED_KEY, raw); } catch (e) { }
+}
+function keptComesBack() {
+  let k = null;
+  try { k = JSON.parse(sstore(KEPT_KEY) || "null"); } catch (e) { k = null; }
+  return !!(k && k.sale && Array.isArray(k.sale.lines) && k.mode === S.mode);
 }
 function takeRefused() {
   const raw = storedRaw(REFUSED_KEY);
@@ -3869,8 +3875,8 @@ function takeRefused() {
   const i = S.rights.post ? list.findIndex(mine) : -1;
   if (i < 0) return 0;
   const k = list[i];
-  if (k.waiting && sstore(KEPT_KEY) !== null) {
-    toast(tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen."));
+  if (k.waiting && keptComesBack()) {
+    S.refusedWaiting = true;
     return 0;
   }
   const rest = list.filter((x, j) => j !== i);
@@ -5477,7 +5483,10 @@ function restoreSession() {
   if (S.locked) $("#app").innerHTML = "";
   renderAll();
   renderGate();
-  if (kept) toast(tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }));
+  const said = [kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : "",
+    S.refusedWaiting ? tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.") : ""].filter(Boolean);
+  S.refusedWaiting = false;
+  if (said.length) toast(said.join(" "));
 })();
 </script>
 </body>

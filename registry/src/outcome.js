@@ -332,7 +332,7 @@ function refusalBox() {
 }
 
 /* ------------------------------------------------------- boot, history, ownership */
-const validRefused = (k) => !!(k && typeof k === "object" && typeof k.account === "string" && k.sale && typeof k.sale === "object" &&
+const validRefused = (k) => !!(k && typeof k === "object" && typeof k.account === "string" && k.account.trim() !== "" && k.sale && typeof k.sale === "object" &&
   Array.isArray(k.sale.lines) && Array.isArray(k.sale.payments) && (k.mode === "live" || k.mode === "training"));
 // The tab's refused sales, readable ones only, oldest first. An earlier till kept one sale as a single entry: read as a list.
 function readRefused() {
@@ -348,7 +348,13 @@ function putBackRefused(raw) {
 // the tab for them, unseen. Only the entry restored leaves the list; if the tab cannot write the list without it, nothing
 // is taken and every entry stays. The same account refused twice in one mode: the older comes back first and the box
 // says another is waiting; that one comes back at a later sign-in, never over a sale kept on screen at the lock (it
-// waits, and a toast says so). An entry that cannot be read is dropped alone. Returns the number of pieces put back.
+// waits, and boot's toast says so). An entry that cannot be read is dropped alone. Returns the number of pieces put back.
+// The sale kept for the sign-in trip will come back (the same test as app.js takeKeptSale): readable, with lines, same mode.
+function keptComesBack() {
+  let k = null;
+  try { k = JSON.parse(sstore(KEPT_KEY) || "null"); } catch (e) { k = null; }
+  return !!(k && k.sale && Array.isArray(k.sale.lines) && k.mode === S.mode);
+}
 function takeRefused() {
   const raw = storedRaw(REFUSED_KEY);
   if (raw === null) return 0;
@@ -361,8 +367,8 @@ function takeRefused() {
   const i = S.rights.post ? list.findIndex(mine) : -1;
   if (i < 0) return 0;
   const k = list[i];
-  if (k.waiting && sstore(KEPT_KEY) !== null) {   // the sale kept on screen at the lock comes back; this one waits
-    toast(tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen."));
+  if (k.waiting && keptComesBack()) {   // the sale kept on screen at the lock comes back; this one waits
+    S.refusedWaiting = true;             // boot says so in the same toast as the kept sale (app.js)
     return 0;
   }
   const rest = list.filter((x, j) => j !== i);

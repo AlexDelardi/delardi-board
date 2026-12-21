@@ -109,6 +109,7 @@ const S = {
   token: null, name: null, expires_at: null, rights: { view: false, post: false, void: false, manage: false, crm: false },
   mode: null, ref: null,             // ref: the `reference` answer (sellers, cash notice, address)
   locked: true,
+  refusedWaiting: false,          // a refused sale waits behind the kept one (outcome.js takeRefused); boot says so
   sale: newSale(),
   lastPct: null,                     // the discount % last typed on any line
   lastPosted: null,                  // the `post` answer, for the receipt if the ticket cannot be read
@@ -534,5 +535,9 @@ function restoreSession() {
   if (S.locked) $("#app").innerHTML = "";          // nothing behind the gate
   renderAll();
   renderGate();
-  if (kept) toast(tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }));
+  // one toast: the kept sale, and a refused sale that waits behind it (takeRefused), so neither overwrites the other
+  const said = [kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : "",
+    S.refusedWaiting ? tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.") : ""].filter(Boolean);
+  S.refusedWaiting = false;
+  if (said.length) toast(said.join(" "));
 })();

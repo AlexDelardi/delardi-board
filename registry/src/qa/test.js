@@ -4158,6 +4158,24 @@ async function shot(page, name) {
       // [6] with nothing kept on screen, it comes back
       sessionStorage.removeItem("sales_kept_sale");
       out.push([takeRefused(), S.sale.lines[0].serial, sessionStorage.getItem(K)]);
+      // [7] a sale kept in the other mode does not hold the waiting one back (takeKeptSale would not bring it back)
+      S.sale = newSale();
+      const other = S.mode === "live" ? "training" : "live";
+      sessionStorage.setItem(K, JSON.stringify([ent(S.name, "B7", { waiting: true })]));
+      sessionStorage.setItem("sales_kept_sale", JSON.stringify({ mode: other, sale: { lines: [{ serial: "OTHER" }], payments: [] }, lastPct: null }));
+      out.push([takeRefused(), S.sale.lines[0].serial, sessionStorage.getItem(K)]);
+      // [8] nor does a kept value that cannot be read, or one with no lines
+      for (const bad of ["{broken", JSON.stringify({ mode: S.mode, sale: {} })]) {
+        S.sale = newSale();
+        sessionStorage.setItem(K, JSON.stringify([ent(S.name, "B8", { waiting: true })]));
+        sessionStorage.setItem("sales_kept_sale", bad);
+        out.push([takeRefused(), S.sale.lines[0].serial, sessionStorage.getItem(K)]);
+      }
+      // [10] an entry with a blank account is not read: dropped, the good one comes back
+      S.sale = newSale();
+      sessionStorage.removeItem("sales_kept_sale");
+      sessionStorage.setItem(K, JSON.stringify([ent("", "X1"), ent("   ", "X2"), ent(S.name, "B9")]));
+      out.push([takeRefused(), S.sale.lines[0].serial, sessionStorage.getItem(K), validRefused(ent("", "X3"))]);
       return out;
     });
     check("u1 refused list: a write that fails takes nothing and keeps both entries",
@@ -4170,7 +4188,32 @@ async function shot(page, name) {
     check("u1 refused list: the waiting one never comes back over a sale kept on screen",
       JSON.stringify(r[5]) === JSON.stringify([0, "Zz Rep A.:B5", true]), JSON.stringify(r[5]));
     check("u1 refused list: then it comes back, and the tab holds nothing", JSON.stringify(r[6]) === JSON.stringify([1, "B5", null]), JSON.stringify(r[6]));
+    check("u1 refused list: a sale kept in the other mode does not hold the waiting one back",
+      JSON.stringify(r[7]) === JSON.stringify([1, "B7", null]), JSON.stringify(r[7]));
+    check("u1 refused list: a kept value that cannot be read does not hold it back", JSON.stringify(r[8]) === JSON.stringify([1, "B8", null]), JSON.stringify(r[8]));
+    check("u1 refused list: a kept value with no lines does not hold it back", JSON.stringify(r[9]) === JSON.stringify([1, "B8", null]), JSON.stringify(r[9]));
+    check("u1 refused list: an entry with a blank account is dropped", JSON.stringify(r[10]) === JSON.stringify([1, "B9", null, false]), JSON.stringify(r[10]));
     check("u1 refused list: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 refused sale waits: one toast", async () => {
+    // the waiting refused sale is held back by the sale kept on screen: one toast says both, neither overwrites the other
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "repnocrm" });
+    await page.evaluate(() => {
+      sessionStorage.setItem("sales_refused_sale", JSON.stringify([{ account: S.name, mode: S.mode, lastPct: null, waiting: true, text: "refused W1",
+        sale: Object.assign(newSale(), { lines: [{ piece_id: "W1", serial: "W1", price_uzs: 1 }], payments: [] }) }]));
+      sessionStorage.setItem("sales_kept_sale", JSON.stringify({ mode: S.mode, lastPct: null,
+        sale: Object.assign(newSale(), { lines: [{ piece_id: "K1", serial: "K1", price_uzs: 1 }], payments: [] }) }));
+    });
+    await page.reload();
+    await page.waitForFunction(() => typeof S !== "undefined" && !S.locked && S.ref);
+    const t = await page.textContent("#toast");
+    const st = await page.evaluate(() => [S.sale.lines[0].serial, JSON.parse(sessionStorage.getItem("sales_refused_sale")).length]);
+    check("u1 refused waits: the kept sale is back, the refused one still in the tab", JSON.stringify(st) === JSON.stringify(["K1", 1]), JSON.stringify(st));
+    check("u1 refused waits: one toast says the kept sale and the waiting one",
+      /sale in progress is kept: 1 piece/.test(t) && /Another sale refused when the session ended is still kept/.test(t), t);
+    check("u1 refused waits: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 

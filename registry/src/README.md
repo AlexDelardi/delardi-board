@@ -156,8 +156,11 @@ The brand marks (`brand/`) are substituted as data URIs.
     write the list without it nothing is taken; an entry that cannot be read is
     dropped alone. The same account refused twice in one mode gets the older
     first, with a line saying another is kept for it; that one comes back at a
-    later sign-in, but never over a sale kept on screen at the lock (a toast
-    says it is still waiting). A 401 from before a lock or another sign-in is gated
+    later sign-in, but never over a sale kept on screen at the lock in the same
+    mode (the toast that says the kept sale is back also says it is still
+    waiting). An entry with a blank account is not kept. "Duplicate tab" copies
+    `sessionStorage`, so both tabs may hold the same refused sale; a second post
+    of it is refused by the server because the piece is no longer in stock. A 401 from before a lock or another sign-in is gated
     like any late answer (this attempt, this session or none since) and does not
     lock a newer session. *Status unknown*: anything else — no answer in 30 seconds, a cut
     connection, a 408, a 5xx, an answer that cannot be read, an "OK" without a
