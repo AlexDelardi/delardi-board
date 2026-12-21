@@ -28,11 +28,11 @@ begin
   select coalesce(array_agg(distinct client_id), '{}') into v_ids
   from crm_import_changes where batch_id = p_batch and client_id is not null;
 
-  delete from crm_transactions where import_batch = p_batch;
+  delete from crm_purchase_history where import_batch = p_batch;
 
   -- Values the refresh changed go back, unless someone has changed them since.
   for r in select * from crm_import_changes where batch_id = p_batch and kind = 'tx_field' loop
-    execute format('update crm_transactions set %I = $1 where id = $2 and %I is not distinct from $3', r.field, r.field)
+    execute format('update crm_purchase_history set %I = $1 where id = $2 and %I is not distinct from $3', r.field, r.field)
       using r.old_value, r.tx_id, r.new_value;
   end loop;
   -- Each record the refresh touched goes back to how it stood before, field by
@@ -60,7 +60,7 @@ begin
   delete from crm_clients where created_by_batch = p_batch;
   delete from crm_sales_reps s using crm_import_changes c
   where c.batch_id = p_batch and c.kind = 'rep_created' and s.label = c.new_value
-    and not exists (select 1 from crm_transactions t where t.advisor = s.source_name);
+    and not exists (select 1 from crm_purchase_history t where t.advisor = s.source_name);
 
   select coalesce(array_agg(x), '{}') into v_ids from unnest(v_ids) x where exists (select 1 from crm_clients where client_id = x);
   perform crm_recompute_purchases(v_ids);
@@ -74,5 +74,4 @@ begin
   where id = p_batch;
   return (select summary from crm_import_batches where id = p_batch);
 end $function$;
-revoke execute on function public.crm_import_undo(bigint, text) from public, anon, authenticated;
-grant execute on function public.crm_import_undo(bigint, text) to service_role;
+revoke execute on function public.crm_import_undo(bigint, text) from public, anon, authenticated, service_role;

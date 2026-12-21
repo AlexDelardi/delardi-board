@@ -10,6 +10,7 @@
 -- Invented fixtures (clients ZZY-*; tickets ZZY-T*; designs ZZY-M*; brands "Zz Ybrand ..."). Rolled back.
 \set QUIET on
 begin;
+\ir fixtures/frozen_history.sql
 do $$
 declare
   t0 timestamptz; ms numeric; v_max numeric := 0; n bigint; v text; i int;
@@ -44,16 +45,18 @@ begin
          case when x.g % 11 = 0 then '{"seller": "Zz Yother"}'::jsonb end
     from generate_series(1, 8000) x(g) join ops_tickets k on k.ticket_no = 'ZZY-T' || x.g and k.store_id = 1;
   -- the copy: a line for every posted, non-training ticket line (as the till writes it), and 1,000 lines of history
-  insert into crm_transactions(id, client_id, sold_at, brand, category, item, qty, gross_uzs, net_uzs, advisor, article, ticket_line_id)
+  perform pg_temp.zz_history_open();
+  insert into crm_purchase_history(id, client_id, sold_at, brand, category, item, qty, gross_uzs, net_uzs, advisor, article, ticket_line_id)
   select l.purchase_no, k.client_id, k.sold_at, l.brand_raw, 'Jewellery', l.item_name, case when l.kind = 'refund' then -1 else 1 end,
          l.net, case when l.kind = 'refund' then -l.net else l.net end, k.seller, l.article, l.line_id
     from ops_ticket_lines l join ops_tickets k using (ticket_id)
    where k.ticket_no like 'ZZY-T%' and k.status = 'posted' and k.source <> 'training';
-  insert into crm_transactions(client_id, sold_at, brand, category, item, qty, gross_uzs, net_uzs, advisor, article)
+  insert into crm_purchase_history(client_id, sold_at, brand, category, item, qty, gross_uzs, net_uzs, advisor, article)
   select 'ZZY-' || lpad((1 + (g * 7) % 2000)::text, 4, '0'), date '2018-01-01' + (g % 1500), 'Zz Ybrand ' || (g % 20), 'Ring',
          'Zz Yold ' || g, 1, 500000, 500000, 'Zz Yold seller', 'ZZY-A' || (1 + g % 200)
     from generate_series(1, 1000) g;
-  analyze ops_tickets; analyze ops_ticket_lines; analyze crm_transactions; analyze crm_clients; analyze cat_models; analyze cat_variants;
+  perform pg_temp.zz_history_close();
+  analyze ops_tickets; analyze ops_ticket_lines; analyze crm_purchase_history; analyze crm_clients; analyze cat_models; analyze cat_variants;
 
   -- one client's purchase list, as crm-api asks it (crm_lines?client_id=eq.X&select=*&order=sold_at.desc,id.desc):
   -- the slowest of 20 clients, merged-into ones among them

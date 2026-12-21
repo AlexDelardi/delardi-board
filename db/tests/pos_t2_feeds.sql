@@ -1,5 +1,6 @@
 -- POS Task 2: barcode through the stock load; feeds refuse what the sales tool owns after go-live. Invented fixtures. Rolled back.
 begin;
+\ir fixtures/frozen_history.sql
 do $$
 declare
   pl jsonb; r jsonb; p_sold uuid; v_tid uuid; v_line uuid; v_bc text; b bigint; res jsonb; run bigint;
@@ -99,10 +100,14 @@ begin
   insert into crm_import_lines(batch_id, row_no, sold_at, name_raw, name_key, item, article, qty, gross, discount_pct, net) values
     (b, 1, '2030-05-31', 'Zztest Clientov', crm_name_key('Zztest Clientov'), 'ZZ ring', 'ZZ-IMP-1', 1, 500000, 0, 500000),
     (b, 2, '2030-06-01', 'Zztest Clientov', crm_name_key('Zztest Clientov'), 'ZZ ring', 'ZZ-IMP-2', 1, 700000, 0, 700000);
+  -- (quarantined by follow-up 5.5 and refused by the frozen purchase history: run as the owner with the freeze off, to show
+  -- that the kept text still works)
+  perform pg_temp.zz_history_open();
   res := crm_import_apply(b, 'test');
+  perform pg_temp.zz_history_close();
   assert (res->>'refused_after_go_live')::int = 1, 'one CRM line refused ' || res::text;
-  assert (select count(*) from crm_transactions where client_id = 'DLD-9001' and article = 'ZZ-IMP-1') = 1, 'earlier line applied';
-  assert (select count(*) from crm_transactions where client_id = 'DLD-9001' and article = 'ZZ-IMP-2') = 0, 'go-live line not applied';
+  assert (select count(*) from crm_purchase_history where client_id = 'DLD-9001' and article = 'ZZ-IMP-1') = 1, 'earlier line applied';
+  assert (select count(*) from crm_purchase_history where client_id = 'DLD-9001' and article = 'ZZ-IMP-2') = 0, 'go-live line not applied';
 end $$;
 select 'pos_t2 ok' as result;
 rollback;

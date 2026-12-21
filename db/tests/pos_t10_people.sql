@@ -10,6 +10,11 @@
 -- Part 3 runs the rollback (twice) and the migration (twice) again: the built database's functions come back.
 -- Invented fixtures only: people and sellers 'ZZP ...', pieces ZZP10.*. Everything is rolled back: nothing commits.
 \set QUIET on
+-- (Follow-up 5.5, 20270101_ops_w5_05_freeze_copy.sql, changed pos_post_sale after this step: the till no longer writes
+-- the CRM's copy of the sales, now the frozen crm_purchase_history. This step's rollback file holds the till of before
+-- 5.3b, which writes that copy under its old name for a sale with a client; in production 5.5 would be undone before
+-- it. The sales this test posts on the rolled-back till are walk-in sales, which never wrote the copy, so the file
+-- runs on today's database as it is; the migration then puts today's pos_post_sale back, which the test checks.)
 \set rollback_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b2_till_rollback.sql`
 \set migration_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b2_till.sql db/migrations/archive/20261230_acc_w5_03b2_till.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;

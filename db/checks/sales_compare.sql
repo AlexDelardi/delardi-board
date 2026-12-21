@@ -1,7 +1,9 @@
 -- Sales side by side (slices 5.2a and 5.2b steps 1 and 2): where the CRM's copy of the sales (crm_lines_copy) and the
 -- reading from the tickets and the Catalogue (crm_lines_next) differ. Since 5.2b step 2 the screens read the new
 -- reading (crm_lines is the first 22 columns of crm_lines_next), and the copy's reading, which crm_lines was until
--- then, is kept as crm_lines_copy for this comparison; the till still writes the copy. Read-only: it changes
+-- then, is kept as crm_lines_copy for this comparison. Since follow-up 5.5 the till no longer writes the copy (the
+-- table is crm_purchase_history, frozen): every sale posted after that go-live is reported as line.only_in_tickets,
+-- which is then expected, and the functions are closed to service_role (the owner still runs this). Read-only: it changes
 -- nothing and may be run on production at any time (as the owner in the Supabase SQL Editor; the functions are
 -- open to the owner and service_role only). One row, one cell: the size of both readings and the number of differences of each kind; a
 -- kind with no difference is not named. No name and no amount is returned.

@@ -201,8 +201,9 @@ It follows the same model as the other tools, with its own API and its own right
 - **Purchases open the catalogue** (25 Oct 2026): on a client card, every purchase
   line whose article is in the Delardi Catalogue has a small **Catalogue ↗** link
   that opens that model, in the colour sold, in a new tab. The match is made in
-  the database (`crm_transactions.cat_model_id` / `cat_variant_id`), kept by a
-  trigger for new lines and refreshed after every catalogue load; 852 of 853
+  the database (then stored in `crm_transactions.cat_model_id` / `cat_variant_id`, kept by a
+  trigger for new lines and refreshed after every catalogue load; since wave 5 a sale's design is read
+  from its ticket and the table is the frozen `crm_purchase_history`, whose two link columns the catalogue load still refreshes); 852 of 853
   lines matched on the first run. The catalogue checks the right after the home page's sign-in.
 
 - **Purchase lines read like the catalogue** (25 Oct 2026): a line in the catalogue shows
@@ -210,8 +211,8 @@ It follows the same model as the other tools, with its own API and its own right
   Colibri's text kept as the tooltip. The name is the researched name of the colour sold
   (read from Colibri's text when the article does not say it), else a sibling colour's
   with the metal swapped, else type · brand · model; failing all that, Colibri's text.
-  Kept in `crm_transactions.cat_name_ru / cat_name_en / cat_thumb_url`, refreshed with
-  every catalogue load and every new photo. On 25 Oct: 115 lines named, 110 with a photo;
+  Then kept in `crm_transactions.cat_name_ru / cat_name_en / cat_thumb_url`, refreshed with
+  every catalogue load and every new photo (since wave 5 worked out from the Catalogue when the line is read). On 25 Oct: 115 lines named, 110 with a photo;
   the 737 lines of sold-out models keep Colibri's text until those models are researched.
 
 ## The Catalogue (`catalogue/`)

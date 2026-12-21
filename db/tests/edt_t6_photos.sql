@@ -1,8 +1,9 @@
 -- Stock editor mode, task 6: photo functions (cat_photo_add / cat_photo_main / cat_photo_remove, stk_piece_photos).
 -- Invented fixtures (designs ZZ-EDT-A with two colours, ZZ-EDT-B, ZZ-OTH-A; serials ZZ.EDT.*). Rolled back.
 begin;
+\ir fixtures/frozen_history.sql
 do $$
-declare v_a uuid; v_o uuid; v_y uuid; v_b uuid; v_n uuid; v_nv uuid;
+declare v_sum text; v_a uuid; v_o uuid; v_y uuid; v_b uuid; v_n uuid; v_nv uuid;
   res jsonb; r2 jsonb; x jsonb; w1 bigint; w2 bigint; n1 bigint; yg1 bigint; man1 bigint; man2 bigint; foreign_id bigint; pl jsonb; i int; k text;
 begin
   insert into cat_models(model_id, article, brand, category, retail_category, in_stock, model_name, collection)
@@ -184,26 +185,32 @@ begin
   begin perform cat_photo_add(v_y, '{"path_full":"zz/a/yg/z2-1200.webp","path_thumb":"zz/a/yg/z2-400.webp"}', 'ZZ Editor'); assert false, 'no source file';
   exception when raise_exception then assert sqlerrm = 'The photo is missing its file.', sqlerrm; end;
 
-  -- removing a design's last photo relinks the CRM thumbnail (design ZZ-OTH-A, one photo, one sale line)
+  -- removing a design's last photo: the CRM's purchase line no longer shows it (design ZZ-OTH-A, one photo, one sale
+  -- line). Since follow-up 5.5 the picture is worked out when the line is read (crm_lines); the purchase history is
+  -- frozen (seeded here with its triggers off) and no photo function writes it.
   insert into ops_pieces(store_id, brand, serial, article, model_id, variant_id, state)
     values (1, 'Zz Oth', 'ZZ.EDT.0006', 'ZZ-OTH-A', 'ZZ-OTH-A', 'ZZ-OTH-A-WG', 'in_stock') returning piece_id into v_nv;
   insert into cat_photos(model_id, variant_id, ord, path_full, path_thumb, source, source_file)
     values ('ZZ-OTH-A', 'ZZ-OTH-A-WG', 1, 'zz/o/1-1200.webp', 'zz/o/1-400.webp', 'website', 'o-1.jpg') returning id into w2;
   insert into crm_clients(client_id, record_type, name_confirmed, related_party) values ('ZZE-001', 'client', 'Zed Buyer', false);
-  insert into crm_transactions(client_id, sold_at, qty, net_uzs, cat_model_id, cat_variant_id)
+  perform pg_temp.zz_history_open();
+  insert into crm_purchase_history(client_id, sold_at, qty, net_uzs, cat_model_id, cat_variant_id)
     values ('ZZE-001', '2026-05-02', 1, 100, 'ZZ-OTH-A', 'ZZ-OTH-A-WG');
-  -- the insert trigger links by article; link the line to the design by hand
-  update crm_transactions set cat_model_id = 'ZZ-OTH-A', cat_variant_id = 'ZZ-OTH-A-WG', cat_thumb_url = (select thumb_url from cat_txn_display('ZZ-OTH-A', 'ZZ-OTH-A-WG', null)) where client_id = 'ZZE-001';
-  assert (select cat_thumb_url like '%zz/o/1-400.webp' from crm_transactions where client_id = 'ZZE-001'), 'sale linked to the photo';
+  perform pg_temp.zz_history_close();
+  v_sum := pg_temp.zz_history_sum();
+  assert (select cat_thumb_url like '%zz/o/1-400.webp' from crm_lines where client_id = 'ZZE-001'), 'sale linked to the photo';
   perform cat_photo_remove(v_nv, w2, 'ZZ Editor');
   assert (select cat_thumb_url is not distinct from (select thumb_url from cat_txn_display('ZZ-OTH-A', 'ZZ-OTH-A-WG', null))
-            from crm_transactions where client_id = 'ZZE-001'), 'sale thumbnail follows cat_txn_display';
-  assert (select coalesce(cat_thumb_url, '') not like '%zz/o/1-400.webp' from crm_transactions where client_id = 'ZZE-001'), 'no link to the removed file';
+            from crm_lines where client_id = 'ZZE-001'), 'sale thumbnail follows cat_txn_display';
+  assert (select coalesce(cat_thumb_url, '') not like '%zz/o/1-400.webp' from crm_lines where client_id = 'ZZE-001'), 'no link to the removed file';
+  assert pg_temp.zz_history_sum() = v_sum, 'removing a photo left the purchase history as it was';
 
-  -- a Catalogue load and the relink trigger keep manual photos on their design and colour
+  -- a Catalogue load and a rewrite of a photo's row keep manual photos on their design and colour (the trigger
+  -- cat_photos_relink, which refreshed the CRM's copy on such a write, is gone since follow-up 5.5)
   select id into man2 from cat_photos where source_file = 'zz-lim-3';
-  update cat_photos set ord = ord where id = man2;     -- fires cat_photos_relink
-  assert (select model_id = 'ZZ-EDT-A' and variant_id = 'ZZ-EDT-A-WG' and source = 'manual' from cat_photos where id = man2), 'after relink';
+  assert not exists (select 1 from pg_trigger where tgrelid = 'public.cat_photos'::regclass and tgname = 'cat_photos_relink'), 'no relink trigger on cat_photos';
+  update cat_photos set ord = ord where id = man2;
+  assert (select model_id = 'ZZ-EDT-A' and variant_id = 'ZZ-EDT-A-WG' and source = 'manual' from cat_photos where id = man2), 'after a rewrite of the row';
   pl := jsonb_build_object('built', 'edt t6',
     'models', jsonb_build_array(
       jsonb_build_object('model_id', 'ZZ-EDT-A', 'article', 'ZZ-EDT-A', 'brand', 'Zz Edt',

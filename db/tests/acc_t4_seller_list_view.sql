@@ -10,6 +10,7 @@
 \set rollback_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/acc_w5_03b5_tasks_list_rollback.sql`
 \set migration_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b5_tasks_list.sql db/migrations/archive/20261230_acc_w5_03b5_tasks_list.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
+\ir fixtures/frozen_history.sql
 set local client_min_messages = warning;
 
 create function pg_temp.zz_id(p text) returns uuid language sql as $$ select id from board_users where name = p $$;
@@ -167,12 +168,18 @@ begin
   insert into crm_import_sales(batch_id, row_no, sold_at, item, article, qty, seller, gross, net, discount_pct) values
     (v_b, 1, '2037-05-03', 'ZZ ring', 'ZZP4-A', 1, 'ZZP New Colibri', 500000, 500000, 0);
   select coalesce(max(substring(label from 'Sales rep (\d+)')::int), 0) into n from crm_sales_reps;
+  -- (quarantined by follow-up 5.5 and refused by the frozen purchase history: run as the owner with the freeze off, to show
+  -- that the kept text still works)
+  perform pg_temp.zz_history_open();
   perform crm_import_apply(v_b, 'ZZP test');
+  perform pg_temp.zz_history_close();
   assert (select label = 'Sales rep ' || (n + 1) and not active and person_id is null from crm_sales_reps where source_name = 'ZZP New Colibri'),
          'the import added the new seller (next label, not active) through the view: '
          || coalesce((select label || ':' || active from crm_sales_reps where source_name = 'ZZP New Colibri'), 'none');
   assert exists (select 1 from crm_rep_names where source_name = 'ZZP New Colibri'), '... into the table';
+  perform pg_temp.zz_history_open();
   perform crm_import_undo(v_b, 'ZZP test');
+  perform pg_temp.zz_history_close();
   assert not exists (select 1 from crm_rep_names where source_name = 'ZZP New Colibri'), 'the undo took it away again';
   -- a delete through the view
   delete from crm_sales_reps where source_name = 'ZZP Anna Two';

@@ -132,8 +132,9 @@ begin
             from ops_ticket_payments where ticket_id = tk.ticket_id), 'training payment';
   assert (select state from ops_pieces where piece_id = p1) = 'in_stock', 'training leaves the piece in stock';
   assert not exists (select 1 from ops_piece_events where piece_id = p1 and reason = 'sold'), 'no sold event';
-  assert not exists (select 1 from crm_transactions where ticket_line_id = v_line), 'training: no crm row';
-  assert not exists (select 1 from crm_transactions where client_id = 'DLD-9001'), 'training: no crm row at all';
+  assert not exists (select 1 from crm_lines_next where ticket_line_id = v_line), 'training: not a purchase';
+  assert not exists (select 1 from crm_lines_next where client_id = 'DLD-9001'), 'training: no purchase at all';
+  assert not exists (select 1 from crm_purchase_history where client_id = 'DLD-9001'), 'training: nothing in the purchase history';
   assert (select coalesce(sum(net), 0) from ops_ticket_monthly) = v_month, 'training not in monthly';
   v_rt := tk.receipt_text;
   assert split_part(v_rt, E'\n', 1) = 'TRAINING — NOT A SALE' and split_part(v_rt, E'\n', 2) = 'DELARDI'
@@ -186,7 +187,7 @@ begin
   assert (select array_agg(method || '/' || coalesce(card_type, '-') order by payment_id) from ops_ticket_payments
            where ticket_id = tk.ticket_id) = array['cash/-', 'visa/visa'], 'payments cash and visa';
   assert (select raw from ops_ticket_payments where ticket_id = tk.ticket_id and method = 'visa') = 'visa', 'raw label';
-  assert not exists (select 1 from crm_transactions where ticket_line_id = v_line), 'walk-in: no crm row';
+  assert not exists (select 1 from crm_lines_next where ticket_line_id = v_line), 'walk-in: not a client''s purchase';
   assert (select coalesce(sum(net), 0) from ops_ticket_monthly) = v_month + 29925000, 'live in monthly';
   v_rt := tk.receipt_text;
   assert split_part(v_rt, E'\n', 1) = 'DELARDI' and v_rt like '%D-000001%' and v_rt like '%Client: Walk-in%'
@@ -202,12 +203,18 @@ begin
   assert res->>'ticket_no' = 'D-000002', 'client post ' || res::text;
   select line_id into v_line from ops_ticket_lines where ticket_id = (res->>'ticket_id')::uuid;
   assert (select extra from ops_ticket_lines where line_id = v_line) = '{"seller": "ZZP S3T Source 2"}'::jsonb, 'line seller';
-  assert (select count(*) from crm_transactions where ticket_line_id = v_line) = 1, 'one crm row';
-  assert (select client_id = 'DLD-9001' and brand = 'S3T Brand' and category = 'jewellery' and item = 'Zz Ring'
+  -- follow-up 5.5: the sale is on its ticket only. The purchase history (the CRM's copy until then) is frozen and gets
+  -- no line; the CRM reads the purchase from the ticket, under the line's number.
+  assert not exists (select 1 from crm_purchase_history where ticket_line_id = v_line or client_id = 'DLD-9001'), 'no line in the purchase history';
+  assert (select count(*) from crm_lines_next where ticket_line_id = v_line) = 1, 'one purchase line, read from the ticket';
+  assert (select client_id = 'DLD-9001' and brand = 'S3T Brand' and item = 'Zz Ring'
                  and qty = 1 and gross_uzs = 20000000 and discount_pct = 0 and net_uzs = 20000000
                  and advisor = 'ZZP S3T Source 2' and article = 'ZZ-ART-3' and cat_model_id = 'ZZ-M3'
                  and cat_variant_id = 'ZZ-M3-V1' and sold_at = (now() at time zone 'Asia/Tashkent')::date
-            from crm_transactions where ticket_line_id = v_line), 'crm row fields';
+                 and origin = 'ticket' and id = (select purchase_no from ops_ticket_lines where line_id = v_line)
+                 and ticket_id = (res->>'ticket_id')::uuid and ticket_no = 'D-000002'
+            from crm_lines_next where ticket_line_id = v_line),
+         format('the purchase line''s fields: %s', (select to_jsonb(n) from crm_lines_next n where n.ticket_line_id = v_line));
   assert (select lifetime_spend_uzs = 20000000 and purchase_occasions = 1 and items_bought = 1
             from crm_clients where client_id = 'DLD-9001'), 'lifetime spend includes it';
   assert (select payment_ok from (select method = 'transfer' and raw = 'transfer' payment_ok

@@ -41,9 +41,7 @@ declare
   v_tid      uuid;
   v_tno      text;
   v_line     uuid;
-  v_txn      bigint;
   i          int;
-  d          record;
   -- wave 4.2a
   v_reason   text := nullif(btrim(p->>'discount_reason'), '');
   v_max      numeric := 0;
@@ -255,22 +253,9 @@ begin
       if not exists (select 1 from ops_pieces where piece_id = pc.piece_id and state = 'sold' and sold_line_id = v_line) then
         raise exception 'piece % could not be marked sold', pc.serial;
       end if;
-      if v_client is not null then
-        -- the copy's line takes the number of its ticket line (ops_ticket_lines.purchase_no)
-        insert into crm_transactions(id, client_id, sold_at, brand, category, item, qty, gross_uzs, discount_pct, net_uzs,
-                                     advisor, article, cat_model_id, cat_variant_id, ticket_line_id)
-        values ((select purchase_no from ops_ticket_lines where line_id = v_line), v_client, (now() at time zone 'Asia/Tashkent')::date, pc.brand, pc.category, pc.model_name, 1,
-                v_price, v_disc, v_net, v_line_src[i], pc.article, pc.model_id, pc.variant_id, v_line)
-        returning id into v_txn;
-        -- the insert trigger links by article; the till knows the exact model and variant, so they win
-        if pc.model_id is not null then
-          select * into d from cat_txn_display(pc.model_id, pc.variant_id, pc.model_name);
-          update crm_transactions
-             set cat_model_id = pc.model_id, cat_variant_id = coalesce(pc.variant_id, d.variant_id),
-                 cat_name_ru = d.name_ru, cat_name_en = d.name_en, cat_thumb_url = d.thumb_url
-           where id = v_txn;
-        end if;
-      end if;
+      -- follow-up 5.5: the sale is on its ticket and nowhere else. The CRM reads the client's purchases from the
+      -- tickets (crm_sale_facts), under the line's number (ops_ticket_lines.purchase_no); the purchase history
+      -- (crm_purchase_history, the CRM's copy until then) is frozen and gets no line.
     end if;
   end loop;
 
@@ -284,13 +269,14 @@ begin
 
   if v_mode = 'live' and v_client is not null then
     -- a prospect (e.g. added with "+ New" at the till) becomes a client with its first purchase,
-    -- as crm_import_apply does for Colibri sales (which the till replaces after go-live)
+    -- as the Colibri refresh did for Colibri sales (the till replaced it; the refresh is switched off)
     update crm_clients set record_type = 'client' where client_id = v_client and record_type = 'prospect';
     if found then
       insert into crm_events (client_id, actor, action, note)
       values (v_client, coalesce(nullif(btrim(p_actor), ''), 'unknown'), 'became_client',
               'First purchase at the till, ticket ' || v_tno || '.');
     end if;
+    -- the client's stored figures, counted from the tickets (this sale's lines are in them now)
     perform crm_recompute_purchases(array[v_client]);
   end if;
 

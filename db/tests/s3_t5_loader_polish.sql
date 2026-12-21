@@ -2,6 +2,7 @@
 -- date raises a review; a kept sold line reloads quietly while any conflict review is open on its piece; the refund and
 -- sale→refund guards. Synthetic data only. Rolled back.
 begin;
+\ir fixtures/frozen_history.sql
 do $$
 declare
   run bigint; p3 uuid; p4 uuid; p5a uuid; p5b uuid; p6 uuid; p7 uuid; p8 uuid; r jsonb; l jsonb; t jsonb;
@@ -38,21 +39,34 @@ begin
   t := jsonb_build_object('sold_at', '2030-03-10', 'seller_raw', 'S3T Rep', 'client_raw', null, 'note', null,
          'source_file', 'S3T-sales.xlsx', 'payments', '[]'::jsonb);
 
-  -- crm links cleared: an unsold line that vanishes is deleted, and its CRM link is counted
+  -- a line that vanishes from the export and has no piece is deleted; one that a line of the purchase history is linked
+  -- to cannot be (follow-up 5.5: the link no longer empties itself, which would turn the old line into a second,
+  -- ticket-less sale). The loader, quarantined, is stopped there and changes nothing.
   r := ops_load_tickets(jsonb_build_object('tickets', jsonb_build_array(t || jsonb_build_object(
          'ticket_no', 'S3T-P1', 'lines', jsonb_build_array(l, l || jsonb_build_object('line_no', 2))))), 'test');
   assert (r->>'crm_links_cleared')::int = 0, 'crm links: none on a new load ' || r::text;
   select l2.line_id into v_line from ops_ticket_lines l2 join ops_tickets t2 using (ticket_id)
    where t2.ticket_no = 'S3T-P1' and l2.line_no = 2;
-  insert into crm_transactions(client_id, sold_at, article, net_uzs) values ('S3T-C1', '2030-03-10', 'S3T-ART-1', 1000000)
+  perform pg_temp.zz_history_open();
+  insert into crm_purchase_history(client_id, sold_at, article, net_uzs, ticket_line_id) values ('S3T-C1', '2030-03-10', 'S3T-ART-1', 1000000, v_line)
   returning id into v_crm;
-  update crm_transactions set ticket_line_id = v_line where id = v_crm;
+  perform pg_temp.zz_history_close();
+  begin
+    r := ops_load_tickets(jsonb_build_object('tickets', jsonb_build_array(t || jsonb_build_object(
+           'ticket_no', 'S3T-P1', 'lines', jsonb_build_array(l)))), 'test');
+    raise exception 'the loader deleted a ticket line that a line of the purchase history is linked to';
+  exception when foreign_key_violation then
+    assert sqlerrm like '%crm_transactions_ticket_line_id_fkey%', sqlerrm;
+  end;
+  assert (select ticket_line_id from crm_purchase_history where id = v_crm) = v_line, 'crm links: the line of history keeps its link';
+  assert exists (select 1 from ops_ticket_lines where line_id = v_line), 'crm links: the ticket line stays';
+  -- a vanished line with no link is deleted as before (a third line, loaded and dropped again)
   r := ops_load_tickets(jsonb_build_object('tickets', jsonb_build_array(t || jsonb_build_object(
-         'ticket_no', 'S3T-P1', 'lines', jsonb_build_array(l)))), 'test');
-  assert (r->>'tickets_changed')::int = 1, 'crm links: reload is a change ' || r::text;
-  assert (r->>'crm_links_cleared')::int = 1, 'crm links: one link cleared ' || r::text;
-  assert (select ticket_line_id from crm_transactions where id = v_crm) is null, 'crm links: CRM row unlinked';
-  assert not exists (select 1 from ops_ticket_lines where line_id = v_line), 'crm links: line deleted';
+         'ticket_no', 'S3T-P1', 'lines', jsonb_build_array(l, l || jsonb_build_object('line_no', 2), l || jsonb_build_object('line_no', 3))))), 'test');
+  r := ops_load_tickets(jsonb_build_object('tickets', jsonb_build_array(t || jsonb_build_object(
+         'ticket_no', 'S3T-P1', 'lines', jsonb_build_array(l, l || jsonb_build_object('line_no', 2))))), 'test');
+  assert (r->>'tickets_changed')::int = 1 and (r->>'crm_links_cleared')::int = 0, 'crm links: a line with no link goes ' || r::text;
+  assert (select count(*) from ops_ticket_lines l2 join ops_tickets t2 using (ticket_id) where t2.ticket_no = 'S3T-P1') = 2, 'crm links: line 3 deleted';
 
   -- remap: a same-content reload picks up a seller alias added since the first load
   t := t || jsonb_build_object('ticket_no', 'S3T-P2', 'seller_raw', 'S3T Новый',

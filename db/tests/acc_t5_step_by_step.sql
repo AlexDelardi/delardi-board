@@ -20,10 +20,18 @@
 \set b3_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b3_perf.sql db/migrations/archive/20261230_acc_w5_03b3_perf.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 \set b4_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b4_crm.sql db/migrations/archive/20261230_acc_w5_03b4_crm.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 \set b5_body `db/dev/make_paste.sh --body "$(ls db/migrations/20261230_acc_w5_03b5_tasks_list.sql db/migrations/archive/20261230_acc_w5_03b5_tasks_list.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
+-- Follow-up 5.5 (20270101_ops_w5_05_freeze_copy.sql) renamed and froze the CRM's copy of the sales, which the older
+-- steps and their rollback files still name (crm_transactions). Its rollback runs before theirs, and its migration
+-- again after they are applied again (as production got them: db/dev/make_paste.sh --body).
+\set rollback_55_body `sed -E '/^(begin|commit);[[:space:]]*$/d' db/rollback/ops_w5_05_freeze_copy_rollback.sql`
+\set m55_body `db/dev/make_paste.sh --body "$(ls db/migrations/20270101_ops_w5_05_freeze_copy.sql db/migrations/archive/20270101_ops_w5_05_freeze_copy.sql 2>/dev/null | head -1)" | sed -E '/^(begin|commit);[[:space:]]*$/d'`
 begin;
 set local client_min_messages = warning;
 
 -- ---- down to 5.3a's state, as the go-live starts from
+-- follow-up 5.5 is undone first (see the top of this file)
+:rollback_55_body
+;
 :rollback_b5_body
 ;
 :rollback_b4_body
@@ -145,6 +153,9 @@ select pg_temp.zz_check('after 03b3');
 ;
 select pg_temp.zz_check('after 03b4');
 :b5_body
+;
+-- follow-up 5.5 again, on top
+:m55_body
 ;
 select pg_temp.zz_check('after 03b5');
 do $$

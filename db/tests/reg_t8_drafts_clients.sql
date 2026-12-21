@@ -208,7 +208,8 @@ begin
              and phone_marketing = '+998 90 777 12 34' and client_owner = 'ZZP T8 Source' and how_met = 'Walk-in'
             from crm_clients where client_id = v_id), 'the record as the CRM makes it, now a client';
   assert (select client_id = v_id and not walk_in and client_raw is null from ops_tickets where ticket_id = (res->>'ticket_id')::uuid), 'the ticket names it';
-  assert (select count(*) from crm_transactions where client_id = v_id and net_uzs = 2000000) = 1, 'its purchase';
+  assert (select count(*) from crm_lines_next where client_id = v_id and net_uzs = 2000000 and origin = 'ticket') = 1, 'its purchase, read from the ticket';
+  assert not exists (select 1 from crm_purchase_history where client_id = v_id), 'and no line in the frozen purchase history';
   assert (select array_agg(action order by id) from crm_events where client_id = v_id)
          = array['created_by_hand', 'note', 'created_at_till', 'became_client'], 'events ' ||
          (select string_agg(action, ',' order by id) from crm_events where client_id = v_id);

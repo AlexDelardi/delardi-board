@@ -782,6 +782,11 @@ function originOnlyChecks(s, js) {
     w = world(js);
     [st, d] = await w.post({ import_key: "k".repeat(40), source: "x", chats: [{}] }, null);
     check(n + "no origin with an unknown key: 401, the claim was tried", st === 401 && /not valid/.test(d.error) && w.reqs.some((q) => q.p.startsWith("crm_import_tokens")), [st, d]);
+    // Follow-up 5.5: the Colibri ticket load is switched off. The whole request is refused, its key is not claimed.
+    w = world(js);
+    [st, d] = await w.post({ import_key: "k".repeat(40), source: "x", chats: [{}], tickets: { tickets: [{}] } }, null);
+    check(n + "a ticket load is refused with 410, nothing claimed and nothing loaded", st === 410 && /switched off: sales are posted through the Cash Registry/.test(d.error) && w.reqs.length === 0, [st, d, w.reqs.length]);
+    check(n + "the service no longer names the ticket loader as a call", !/rpc\("ops_load_tickets"/.test(read(s.file)), "");
     // The three pieces of the shared block that this file has (it has no str/rpc/messages for the whole block).
     const home = blockOf(HOME.file) || "";
     const own = read(s.file);

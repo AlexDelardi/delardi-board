@@ -19,7 +19,6 @@ begin
     update cat_models set image_key = v_thumb where model_id = g.o_model;
     insert into ops_piece_changes(piece_id, field, old_value, new_value, source, actor) values (p_piece, 'photo', null, 'main', 'manual', p_actor);
   end if;
-  perform edt_photo_crm_refresh(g.o_model);
   return edt_photo_answer(g.o_model, g.o_variant);
 end $function$;
 revoke execute on function public.cat_photo_main(uuid, bigint, text) from public, anon, authenticated;

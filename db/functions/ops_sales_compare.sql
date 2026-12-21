@@ -22,5 +22,4 @@ AS $function$
                                from (select what || '.' || field k, count(*) n
                                        from ops_sales_compare_detail() group by 1) d), '{}'::jsonb))
 $function$;
-revoke execute on function public.ops_sales_compare() from public, anon, authenticated;
-grant execute on function public.ops_sales_compare() to service_role;
+revoke execute on function public.ops_sales_compare() from public, anon, authenticated, service_role;
