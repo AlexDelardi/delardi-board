@@ -1,6 +1,7 @@
 // The proof that the v4 gate fails (wave 6, slice 6.1, task 6.1-4; guideline v4 section 8, "Proof").
-// One deliberately broken copy of the model page (qa/fixtures/v4/kit.html) for each counted check of the sweep (every
-// check in qa/lib/v4checks.cjs CHECKS, and pageErrors), two for contrast and foldPoints. Each copy is made at run time
+// At least one deliberately broken copy of the model page (qa/fixtures/v4/kit.html) for each counted check of the sweep
+// (every check in qa/lib/v4checks.cjs CHECKS, the model page's fixture check and pageErrors), more where a check can
+// miss a fault in more than one way (the VIS-18 copies below are faults an outside review found passing). Each copy is made at run time
 // from kit.html by one small edit (a style put in, or one piece of its script changed) and served under the page's own
 // address; nothing is committed twice. Each copy is opened in a few views where its fault shows (sizes, states,
 // languages) and every check of the sweep's plan is run in each view, exactly as qa/v4-kit.cjs runs them
@@ -120,7 +121,42 @@ const VARIANTS = [
     views: both(1280, 800, 'default') },
   { check: 'keyboard', fault: 'the menu button is named "Open" (a screen reader no longer says Menu)',
     edit: swap("bar.id = 'bar';", "bar.id = 'bar'; bar.querySelector('.kit-burger').setAttribute('aria-label', 'Open');"),
-    views: [view(360, 740, 'default', 'en'), view(1280, 800, 'default', 'ru')] }
+    views: [view(360, 740, 'default', 'en'), view(1280, 800, 'default', 'ru')] },
+  // VIS-18 (outside review): faults the checks passed before
+  { check: 'folded', id: 'folded (hidden field)', fault: 'in the folded split, the share field is hidden (display:none): the block shows the target alone',
+    edit: css('html .tbl.sp td:nth-of-type(1) input.n{display:none}'),
+    views: [view(390, 844, 'tab-split', 'ru'), view(360, 740, 'default', 'en')] },
+  { check: 'contrast', id: 'contrast (cell fill)', fault: 'the cells of every second lines row are painted white over the card row',
+    edit: css('html .tbl.ln tbody tr:nth-child(even)>*{background:#fff}'),
+    views: [view(1280, 800, 'default', 'en'), view(1280, 800, 'tab-lines', 'ru'), view(360, 740, 'tab-lines', 'en')] },
+  { check: 'contrast', id: 'contrast (total hidden)', fault: 'the total row of the lines table is hidden',
+    edit: css('html .tbl.ln tfoot{display:none}'),
+    views: [view(1280, 800, 'default', 'en'), view(360, 740, 'tab-lines', 'ru')] },
+  { check: 'matrix', id: 'matrix (name hidden)', fault: 'the screen-reader words of a cell without the right are hidden (display:none): the cell has no name',
+    edit: css('html .mx .nr .sr-only{display:none}'),
+    views: [view(1280, 800, 'default', 'en'), view(390, 844, 'tab-matrix', 'ru')] },
+  { check: 'mixedFrame', id: 'mixedFrame (second row)', fault: 'a second row of two 180 px areas under Summary and Notes, one framed and one flat',
+    edit: swap("'</p><p class=\"note\">' + t.note + '</p></section></div>';\n    // a table with a total",
+      "'</p><p class=\"note\">' + t.note + '</p></section><section class=\"frame\" style=\"min-height:180px\"><p>' + t.notesText + '</p></section><div style=\"min-height:180px\"><p>' + t.notesText + '</p></div></div>';\n    // a table with a total"),
+    views: both(1280, 800, 'default') },
+  { check: 'phoneTabs', id: 'phoneTabs (split tab)', fault: 'on a phone the tab row scrolls away with the page (seen on the Split tab)',
+    edit: css('@media (max-width:599px){.kit-tabs{position:static}}'),
+    views: both(390, 844, 'tab-split') },
+  { check: 'bottomBar', id: 'bottomBar (undo overlaps)', fault: 'the undo bar sits on the bottom bar (at the very bottom of the window)',
+    edit: css('.kit-undo{bottom:0 !important}'),
+    views: both(390, 844, 'undo') },
+  { check: 'bottomBar', id: 'bottomBar (undo missing)', fault: 'the undo bar does not show after the action',
+    edit: css('.kit-undo{display:none !important}'),
+    views: [view(390, 844, 'undo', 'en'), view(1280, 800, 'undo', 'ru')] },
+  { check: 'bar', id: 'bar (client view)', fault: 'the client-view bar keeps the title on a phone (it should drop it)',
+    edit: css('@media (max-width:599px){html .kit-bar.kit-client .kit-tool{display:flex}}'),
+    views: both(390, 844, 'client') },
+  { check: 'fixture', fault: 'an event is recorded for a cell without the right (Test person B, Delta)',
+    edit: swap("[11, '17:10', 'B', 5]", "[11, '17:10', 'B', 3]"),
+    views: [view(1280, 800, 'default', 'en'), view(390, 844, 'default', 'ru')] },
+  { check: 'fixture', id: 'fixture (latest)', fault: 'Latest entries leaves out the newest event (its rows start at the second newest)',
+    edit: swap('ev.filter(allowed).slice(0, 5)', 'ev.filter(allowed).slice(1, 6)'),
+    views: both(1280, 800, 'default') }
 ];
 
 async function main() {

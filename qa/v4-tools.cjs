@@ -23,7 +23,7 @@ const swap = (from, to) => (html) => {
 };
 // the guideline's numbers, as the library holds them
 const data = (set, id) => V4.TOOL_SETS[set].assertions.find(a => a.id === id).data;
-const LOGINS = data('accessLogins', 'folds'), DEVICES = data('accessDevices', 'folds');
+const LOGINS = data('accessLogins', 'folds');
 
 // The fixtures, what they are expected to hold, the widths they are run at (both sides of each width the set names,
 // and a phone, a tablet and a desktop), and the broken copies: each breaks one assertion at the widths given.
@@ -40,7 +40,7 @@ const CASES = [
     broken: [
       { assertion: 'picker', fault: 'the picker still replaces the list at 720', edit: swap('@media (max-width:719px)', '@media (max-width:720px)'), widths: [720] },
       { assertion: 'picker', fault: 'the list shows at 719 (no picker)', edit: swap('@media (max-width:719px)', '@media (max-width:718px)'), widths: [719] }] },
-  { set: 'accessDevices', page: FIX + 'access-devices.html', exp: { access: { folds: [{ table: '.tbl.dv', frame: '#f-devices', limit: DEVICES.limit }] } },
+  { set: 'accessDevices', page: FIX + 'access-devices.html', exp: { access: { folds: [{ id: 'devices', table: '.tbl.dv', frame: '#f-devices' }] } },
     widths: [360, 768, 1024, 1100, 1280, 1850],
     broken: [
       { assertion: 'folds', fault: 'the devices table folds at 1040 px of frame width (folded at 1001)', edit: swap("foldCss('dv', 1000", "foldCss('dv', 1040"), widths: [1280] },
@@ -48,7 +48,7 @@ const CASES = [
   // the folds assertion is given no `beside` pair here: "the matrix whole while Latest sign-ins is beside it" is the
   // beside assertion's own (section 8, Access Logins), so a matrix that folds beside it fails that one only
   { set: 'accessLogins', page: FIX + 'access-logins.html',
-    exp: { access: { folds: [{ table: '.tbl.us', frame: '#f-logins', limit: LOGINS.matrix }, { table: '.tbl.rc', frame: '#f-latest', limit: LOGINS.latest }],
+    exp: { access: { folds: [{ id: 'matrix', table: '.tbl.us', frame: '#f-logins' }, { id: 'latest', table: '.tbl.rc', frame: '#f-latest', limit: LOGINS.latest }],
       matrixFrame: '#f-logins', matrixTable: '.tbl.us', latest: '#f-latest' } },
     widths: [360, 768, 1024, 1280, 1799, 1800, 1850],
     broken: [
@@ -85,6 +85,19 @@ async function main() {
   try { V4.toolSet('crm'); } catch (e) { envRefuses = /switched off/.test(e.message); }
   line(envRuns && envRefuses, 'the environment flag: V4_STEP=V2 switches on Catalogue (V2) and not CRM (V4a)');
   if (env === undefined) delete process.env.V4_STEP; else process.env.V4_STEP = env;
+
+  // 1b. an empty or incomplete fold configuration never passes on nothing (VIS-18 F7): each expected fold id without
+  // a spec is reported as missing configuration, with the guideline's limit; nothing is measured, so no page is needed
+  for (const [name, cfg, want] of [
+    ['accessDevices', {}, [/missing configuration for fold "devices" \(guideline limit 1000 px\)/]],
+    ['accessLogins', {}, [/missing configuration for fold "matrix" \(guideline limit 900 px\)/, /missing configuration for fold "latest" \(guideline limit 520 px\)/]],
+    ['accessLogins', { access: { folds: [{ id: 'matrix', table: '.tbl.us' }] } }, [/missing configuration for fold "matrix"/, /missing configuration for fold "latest"/]]]) {
+    let res = null, err = null;
+    try { res = await V4.runToolSet(name, null, cfg, { step: 'V5', only: ['folds'] }); } catch (e) { err = e.message.split('\n')[0]; }
+    const got = res ? res.findings.map(x => x.detail) : [];
+    const ok = !err && got.length === want.length && want.every(re => got.some(d => re.test(d))) && res.findings.every(x => x.check === name + '.folds');
+    line(ok, 'set ' + name + ' folds with configuration ' + JSON.stringify(cfg) + ': ' + (err ? 'threw: ' + err : got.length + ' finding(s): ' + got.join(' / ')));
+  }
 
   // 2 and 3, in the browser
   const jobs = [];
@@ -126,6 +139,41 @@ async function main() {
   };
   const done = [];
   await Promise.all(Array.from({ length: Math.min(JOBS, total) }, worker));
+  // a limit configured other than the guideline's is a finding, even where the page folds at that other limit
+  {
+    const ctx = await S.newContext(browser);
+    await S.serveRepo(ctx, (rel, text) => (rel === FIX + 'access-devices.html' ? text.replace("foldCss('dv', 1000", "foldCss('dv', 960") : null));
+    const page = await ctx.newPage();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    let got = [], err = null;
+    try {
+      await page.goto(S.BASE + FIX + 'access-devices.html');
+      await page.waitForSelector('main *');
+      got = (await V4.runToolSet('accessDevices', page, { access: { folds: [{ id: 'devices', table: '.tbl.dv', frame: '#f-devices', limit: 960 }] } }, { step: 'V5', only: ['folds'] })).findings.map(x => x.detail);
+    } catch (e) { err = e.message.split('\n')[0]; }
+    await ctx.close();
+    line(!err && got.some(d => /configured at 960 px; the guideline says 1000/.test(d)),
+      'set accessDevices folds configured at 960 on a copy that folds at 960: ' + (err ? 'threw: ' + err : got.length + ' finding(s): ' + got.slice(0, 3).join(' / ')));
+  }
+  // the bottom bar's rows and height are configuration (section 4, rule 7): a two-row bar of at most 120 px fails the
+  // default (one row, 80 px) and passes { rows: 2, maxH: 120, safeArea: true }, the Cash Registry sale's exception (V3)
+  {
+    const ctx = await S.newContext(browser);
+    await S.serveRepo(ctx, (rel, text) => (rel === S.KIT ? text.replace('</head>', '<style>.v4-bottom{flex-wrap:wrap;padding-top:8px;padding-bottom:8px;row-gap:4px}.v4-bottom .sum{flex:1 1 100%}</style></head>') : null));
+    const page = await ctx.newPage();
+    await page.setViewportSize({ width: 390, height: 844 });
+    let dflt = [], sale = [], err = null;
+    try {
+      await page.goto(S.BASE + S.KIT);
+      await page.waitForSelector('header.kit-head [data-part]');
+      const exp = S.expFor('en', S.state('default'));
+      dflt = (await V4.bottomBar(page, exp)).map(x => x.detail);
+      sale = (await V4.bottomBar(page, Object.assign({}, exp, { bottomBar: Object.assign({}, exp.bottomBar, { rows: 2, maxH: 120, safeArea: true }) }))).map(x => x.detail);
+    } catch (e) { err = e.message.split('\n')[0]; }
+    await ctx.close();
+    line(!err && dflt.some(d => /^not one row/.test(d)) && dflt.some(d => /px high; at most 80$/.test(d)) && !sale.length,
+      'bottomBar configuration: a two-row bar fails the default (' + (err || dflt.map(d => d.slice(0, 40)).join(' / ')) + ') and passes rows 2, maxH 120 with the safe area (' + (sale.length ? sale.join(' / ') : 'clean') + ')');
+  }
   await browser.close();
 
   const key = (j) => j.w + ' ' + j.lang;

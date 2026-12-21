@@ -3,7 +3,7 @@
 // The page is served from the repository under a made-up address, as in qa/shell.cjs; it holds invented data only.
 // Prints one line per check (views passed, views failed) with the first findings under a failing one, then one total
 // line; exits non-zero on any finding. pageErrors counts script errors, responses with status 400 or over and failed
-// requests.
+// requests; fixture checks that the page's invented data agree with each other (qa/lib/v4sweep.cjs).
 // Run from anywhere:  node qa/v4-kit.cjs            the full sweep (qa/run-all.sh runs this)
 //                     node qa/v4-kit.cjs --fast     the 8 main widths only (or V4_FAST=1), for daily building
 // Options: ONLY=name,name runs those checks only (an unknown name stops the run); V4_JOBS=n pages at once (default 4); V4_PAGE=path another page

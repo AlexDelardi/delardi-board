@@ -39,12 +39,14 @@ const DEFAULTS = {
   tables: '.tbl',
   spillIn: '.frame, .card, .btn, button, .kit-tab, .kit-tabs, .kit-head, .kit-shell-panel, .panel, td, th, .v4-bottom',
   areas: null,                            // mixed-frame: restrict to these grids/flex boxes (null: every one)
-  matrix: null,                           // { table, denied, deniedWord, key, dash }
+  matrix: null,                           // { table, denied, deniedName (localized), key, dash }
   folds: [],                              // [{ table, frame, limit, selector?, action?, editable? }]
   beside: [],                             // [{ table: frame of the table, area }]
-  bottomBar: null,                        // { sel, max: 80, upTo?, tabCap? }
+  bottomBar: null,                        // { sel, rows: 1, maxH: 80 (or max), safeArea?, upTo?, tabCap? }
+  undoShown: false,                       // the view shows the undo bar (it must be drawn, above the bottom bar)
   expect: { frames: 1, tables: 1 },       // at least this many frames and tables drawn (contrast, rowHeight, mixedFrame)
   totalRow: null,                         // a total row inside tbody (selector), checked as a total, not striped
+  totals: [],                             // tables (selectors) that must show a total row (contrast)
   currentTab: null,                       // href of the tab that must be marked current (and in the menu's "This tool")
   menuClose: '#kit-menu .kit-p-close',
   undo: '.kit-undo',
@@ -236,28 +238,51 @@ async function spill(page, exp) {
   return out.map(([s, d]) => mk('spill')(s, d));
 }
 
-// 4. G16: areas side by side are framed the same way (both or neither). An area is a child of a grid or flex box,
-// over 200 × 150 px (the R11 audit's measure); framed means a visible top and left border on it or on a child.
+// 4. G16: areas side by side are framed the same way (both or neither). An area is a drawn child of a grid or flex box
+// that is a block of content, not a control and not part of a table: at least AREA_MIN.w × AREA_MIN.h px, not a link,
+// button, field or label. Areas side by side are found explicitly (VIS-18 F4): children of one box whose vertical
+// ranges overlap share a row, and every rendered row is compared, not only the first. Framed means a visible top and
+// left border on the area or on a child of it that is not a control.
+const AREA_MIN = { w: 120, h: 80 };
+const AREA_CONTROL = 'a, button, input, select, textarea, label, summary, [role=button], [role=link], [role=tab]';
 async function mixedFrame(page, exp) {
   const e = cfg(exp);
   await ensure(page);
-  const out = await page.evaluate((areas) => {
+  const out = await page.evaluate(([areas, MIN, CONTROL]) => {
     const V = window.__v4, o = [];
     const boxes = areas ? Array.from(document.querySelectorAll(areas)) : Array.from(document.querySelectorAll('body *'));
     const hb = (k) => { const cs = getComputedStyle(k); return parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' && parseFloat(cs.borderLeftWidth) > 0 && cs.borderLeftStyle !== 'none'; };
     for (const g of boxes) {
       const cs = getComputedStyle(g);
       if (!/grid|flex/.test(cs.display) || !V.drawn(g)) continue;
-      const kids = Array.from(g.children).filter(k => V.drawn(k) && k.getBoundingClientRect().width > 200 && k.getBoundingClientRect().height > 150);
+      if (g.closest('table')) continue;
+      const kids = Array.from(g.children).filter(k => {
+        if (!V.drawn(k) || k.matches(CONTROL)) return false;
+        const r = k.getBoundingClientRect();
+        return r.width >= MIN.w && r.height >= MIN.h;
+      }).map(k => ({ k, r: k.getBoundingClientRect() }));
       if (kids.length < 2) continue;
-      const t = kids[0].getBoundingClientRect().top;
-      const row = kids.filter(k => Math.abs(k.getBoundingClientRect().top - t) < 4);
-      if (row.length < 2) continue;
-      const fr = row.map(k => hb(k) || Array.from(k.children).some(hb));
-      if (fr.some(x => x) && fr.some(x => !x)) o.push([V.desc(g), 'side by side: ' + row.map((k, i) => V.desc(k) + (fr[i] ? ' framed' : ' flat')).join(' | ')]);
+      // rows: areas whose vertical ranges overlap (by more than a pixel), joined transitively
+      const rows = [];
+      kids.sort((a, b) => a.r.top - b.r.top).forEach(x => {
+        const hit = rows.filter(R => R.some(y => x.r.top < y.r.bottom - 1 && y.r.top < x.r.bottom - 1));
+        if (!hit.length) { rows.push([x]); return; }
+        const merged = [x].concat(...hit);
+        hit.forEach(R => rows.splice(rows.indexOf(R), 1));
+        rows.push(merged);
+      });
+      rows.sort((a, b) => Math.min(...a.map(x => x.r.top)) - Math.min(...b.map(x => x.r.top)));
+      rows.forEach((row, ri) => {
+        if (row.length < 2) return;
+        // side by side: at least two of them do not overlap horizontally
+        if (!row.some(a => row.some(b => a !== b && (b.r.left >= a.r.right - 1 || b.r.right <= a.r.left + 1)))) return;
+        row.sort((a, b) => a.r.left - b.r.left);
+        const fr = row.map(({ k }) => hb(k) || Array.from(k.children).some(c => !c.matches(CONTROL) && hb(c)));
+        if (fr.some(x => x) && fr.some(x => !x)) o.push([V.desc(g), 'side by side (row ' + (ri + 1) + ' of the box): ' + row.map(({ k }, i) => V.desc(k) + (fr[i] ? ' framed' : ' flat')).join(' | ')]);
+      });
     }
     return o;
-  }, e.areas);
+  }, [e.areas, AREA_MIN, AREA_CONTROL]);
   return (await shortfall(page, e, 'mixedFrame', ['frames'])).concat(out.map(([s, d]) => mk('mixedFrame')(s, d)));
 }
 
@@ -265,7 +290,9 @@ async function mixedFrame(page, exp) {
 function barList(view, width) {
   if (typeof view === 'function') return view(width);
   if (Array.isArray(view)) return view;
-  if (view === 'signedout') return ['brand', 'rule', 'title', 'lang'];
+  // signed out: wordmark, title and language (the 1 px rule beside the title from 600 px, as in a staff bar; a phone
+  // drops it, as the kit does)
+  if (view === 'signedout') return width <= 599 ? ['brand', 'title', 'lang'] : ['brand', 'rule', 'title', 'lang'];
   if (view === 'client') return width <= 599 ? ['brand', 'lang', 'leave'] : ['brand', 'rule', 'title', 'lang', 'leave'];
   const staff = width <= 599 ? ['brand', 'title', 'burger'] : width <= 899 ? ['brand', 'rule', 'title', 'lock', 'burger'] : ['brand', 'rule', 'title', 'person', 'lock', 'burger'];
   if (view === 'home') return staff.filter(p => p !== 'rule' && p !== 'title');
@@ -501,10 +528,14 @@ async function pinning(page, exp) {
   return o;
 }
 
-// 10. Section 4, rule 7: the bottom bar is one row of at most exp.bottomBar.max px (80; 120 for the till sale), stays at
-// the bottom, and leaves the last content row, the focus and the Undo bar visible; at least one ordinary row (48 px) of
-// content height is left between the pinned top and the bar. With upTo (899 for the till sale, 720 for the CRM client
-// page) it must show to that width and not beyond.
+// 10. Section 4, rule 7: the bottom bar is exp.bottomBar.rows rows (default 1) of at most exp.bottomBar.maxH px (or
+// .max; default 80), stays at the bottom, and leaves the last content row, the focus and the Undo bar visible; at least
+// one ordinary row (48 px) of content height is left between the pinned top and the bar. The Cash Registry sale's
+// exception (V3) is set by configuration: { rows: 2, maxH: 120, safeArea: true } (two rows within 120 px plus the
+// device's safe area, measured as env(safe-area-inset-bottom)). Rows are the bar's drawn children grouped by
+// overlapping vertical ranges. With upTo (899 for the till sale, 720 for the CRM client page) it must show to that
+// width and not beyond. exp.undoShown: the view shows the undo bar; it must be drawn (at every width), and above the
+// bottom bar where that shows.
 // Focus is walked with the real keyboard: from a point just before main, Tab is pressed until focus leaves main (or
 // tabCap presses, default 300); the browser scrolls each control into view itself (scroll padding counts), the scroll
 // is never reset between presses, and each focused control must sit fully between the pinned top and the bar.
@@ -515,41 +546,49 @@ async function bottomBar(page, exp) {
   await ensure(page);
   const { w, y } = await geo(page);
   const shown = await page.evaluate((sel) => { const b = document.querySelector(sel); return !!b && window.__v4.drawn(b); }, e.bottomBar.sel);
+  const pre = [];
+  if (e.undoShown && !(await page.evaluate((sel) => { const u = document.querySelector(sel); return !!u && window.__v4.drawn(u); }, e.undo))) pre.push(f(e.undo, 'the undo bar is not shown in a view that shows it'));
   const upTo = e.bottomBar.upTo;
-  if (upTo !== undefined && shown && w > upTo) return [f(e.bottomBar.sel, 'shown at ' + w + ' px; only up to ' + upTo)];
-  if (upTo !== undefined && !shown && w <= upTo) return [f(e.bottomBar.sel, 'missing at ' + w + ' px; expected up to ' + upTo)];
-  if (!shown) return [];
+  if (upTo !== undefined && shown && w > upTo) return pre.concat([f(e.bottomBar.sel, 'shown at ' + w + ' px; only up to ' + upTo)]);
+  if (upTo !== undefined && !shown && w <= upTo) return pre.concat([f(e.bottomBar.sel, 'missing at ' + w + ' px; expected up to ' + upTo)]);
+  if (!shown) return pre;
   const g = await page.evaluate(([e, MIN]) => {
     const V = window.__v4, bb = document.querySelector(e.bottomBar.sel);
     if (!bb || !V.drawn(bb)) return null;
     const vh = innerHeight;
     const out = [];
     const H = bb.getBoundingClientRect().height;
-    // one row: every drawn child of the bar shares one line (their heights overlap)
-    const kids = Array.from(bb.children).filter(V.drawn).map(k => ({ d: V.desc(k), r: k.getBoundingClientRect() }));
-    if (kids.length > 1) {
-      const lo = Math.max(...kids.map(k => k.r.top)), hi = Math.min(...kids.map(k => k.r.bottom));
-      if (lo >= hi - 0.01) out.push(['not one row: ' + kids.map(k => k.d + ' ' + Math.round(k.r.top) + '..' + Math.round(k.r.bottom)).join(' | ')]);
-    }
+    // rows: the drawn children of the bar grouped by overlapping vertical ranges (joined transitively)
+    const kids = Array.from(bb.children).filter(V.drawn).map(k => ({ d: V.desc(k), r: k.getBoundingClientRect() })).sort((a, b) => a.r.top - b.r.top);
+    const lines = [];
+    for (const k of kids) { const L = lines[lines.length - 1]; if (L && k.r.top < Math.max(...L.map(x => x.r.bottom)) - 0.01) L.push(k); else lines.push([k]); }
+    const rows = e.bottomBar.rows || 1;
+    if (lines.length > rows) out.push([(rows === 1 ? 'not one row' : lines.length + ' rows; at most ' + rows) + ': ' + kids.map(k => k.d + ' ' + Math.round(k.r.top) + '..' + Math.round(k.r.bottom)).join(' | ')]);
+    // the device's safe area at the bottom (0 where there is none)
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;visibility:hidden;height:env(safe-area-inset-bottom,0px)';
+    document.body.appendChild(probe);
+    const safe = probe.getBoundingClientRect().height;
+    probe.remove();
     window.scrollTo(0, 0);
     if (Math.abs(bb.getBoundingClientRect().bottom - vh) > 0.5) out.push(['not at the bottom of the window at the top of the page (ends ' + bb.getBoundingClientRect().bottom + ' of ' + vh + ')']);
     window.scrollTo(0, document.documentElement.scrollHeight);
     const top = bb.getBoundingClientRect().top;
     if (Math.abs(bb.getBoundingClientRect().bottom - vh) > 0.5) out.push(['not at the bottom of the window at the end of the page']);
     const main = document.querySelector(e.main);
-    if (!main) { out.push([e.main + ' not found']); return { H, out }; }
+    if (!main) { out.push([e.main + ' not found']); return { H, out, safe }; }
     const last = Array.from(main.querySelectorAll('*')).filter(V.drawn).reduce((m, n) => Math.max(m, n.getBoundingClientRect().bottom), 0);
     if (last > top + 0.5) out.push(['the last content ends at ' + Math.round(last) + ', under the bar (top ' + Math.round(top) + ')']);
     const left = top - V.pinnedTop(e.tabsRow, e.bar);
     if (left < MIN - 0.01) out.push(['only ' + Math.round(left * 100) / 100 + ' px of content height left between the pinned top and the bar; at least ' + MIN]);
     const u = document.querySelector(e.undo);
     if (u && V.drawn(u) && u.getBoundingClientRect().bottom > bb.getBoundingClientRect().top + 0.5) out.push(['the undo bar overlaps the bottom bar']);
-    return { H, out, controls: V.focusables(main).length };
+    return { H, out, safe, controls: V.focusables(main).length };
   }, [e, BOTTOM_LEFT_MIN]);
-  const o = g ? g.out.map(([d]) => f(e.bottomBar.sel, d)) : [];
+  const o = pre.concat(g ? g.out.map(([d]) => f(e.bottomBar.sel, d)) : []);
   if (g) {
-    const max = e.bottomBar.max || 80;
-    if (g.H > max + EPS) o.push(f(e.bottomBar.sel, 'is ' + g.H + ' px high; at most ' + max));
+    const max = (e.bottomBar.maxH || e.bottomBar.max || 80) + (e.bottomBar.safeArea ? g.safe : 0);
+    if (g.H > max + EPS) o.push(f(e.bottomBar.sel, 'is ' + g.H + ' px high; at most ' + max + (e.bottomBar.safeArea ? ' (with the safe area, ' + g.safe + ' px)' : '')));
     // the keyboard walk
     await page.evaluate((mainSel) => {
       if (document.activeElement) document.activeElement.blur();
@@ -634,6 +673,11 @@ async function textSize(page, exp) {
 // 13. G21: frames have the sky border and the 3 px navy top rule; table heads are on mist; every second body row is on
 // card, counted inside each body (head and total not counted); a total row (tfoot, or exp.totalRow inside tbody) sits
 // over a 2 px navy rule. Fewer frames or tables drawn than exp.expect is a finding.
+// The fill is the one painted (VIS-18 F2): for each drawn cell the first ground found from the cell up to the table
+// (the cell's own, else its row's, its body's, the table's; none is white), so a cell painted white over a card row
+// fails; in a folded block the row's own ground shows around its cells and is checked too. A hatched cell (the
+// matrix's no-right state) is left out: its hatch is the intended fill. exp.totals: tables (selectors) that must show a
+// total row, drawn, over its 2 px navy rule, whether the table is whole or folded (a hidden total fails).
 async function contrast(page, exp) {
   const e = cfg(exp);
   await ensure(page);
@@ -647,20 +691,40 @@ async function contrast(page, exp) {
       for (const s of ['Right', 'Bottom', 'Left']) if (side(s) !== '1px solid ' + C.sky) o.push([V.desc(fr), 'frame ' + s.toLowerCase() + ' is ' + side(s) + '; expected 1px solid sky']);
     }
     const clear = (bg) => bg === 'rgba(0, 0, 0, 0)' || bg === C.white;
+    const none = (bg) => bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent';
+    // the ground painted under n: the first set from n up to the table (inclusive); none set is white
+    const ground = (n, stop) => { for (let a = n; a; a = a.parentElement) { const bg = getComputedStyle(a).backgroundColor; if (!none(bg)) return bg; if (a === stop) break; } return C.white; };
+    const hatched = (n) => /repeating-linear-gradient/.test(getComputedStyle(n).backgroundImage);
+    for (const sel of e.totals || []) {
+      const ts = Array.from(document.querySelectorAll(sel));
+      if (!ts.length) { o.push([sel, 'expected a table with a total row; not found']); continue; }
+      for (const t of ts) {
+        if (!V.drawn(t)) { o.push([sel, 'expected a table with a total row; not drawn']); continue; }
+        const rows = Array.from(t.querySelectorAll(':scope > tfoot > tr')).concat(e.totalRow ? Array.from(t.querySelectorAll(':scope > tbody > tr')).filter(r => r.matches(e.totalRow)) : []);
+        const shown = rows.filter(r => V.drawn(r) && Array.from(r.children).some(V.drawn));
+        if (!shown.length) o.push([sel, rows.length ? 'the total row is not drawn' : 'no total row']);
+      }
+    }
     for (const t of document.querySelectorAll(e.tables)) {
       if (!V.drawn(t)) continue;
       for (const th of t.querySelectorAll('thead th, thead td')) {
         if (!V.drawn(th)) continue;
-        const bg = getComputedStyle(th).backgroundColor;
+        const bg = ground(th, t);
         if (bg !== C.mist) o.push([V.desc(th), 'table head on ' + bg + '; expected mist']);
       }
       const rule = (n) => { const cs = getComputedStyle(n); return cs.borderTopWidth === '2px' && cs.borderTopStyle === 'solid' && cs.borderTopColor === C.navy; };
       const totals = Array.from(t.querySelectorAll(':scope > tfoot > tr')).concat(e.totalRow ? Array.from(t.querySelectorAll(':scope > tbody > tr')).filter(r => r.matches(e.totalRow)) : []);
+      const isFolded = V.folded(t);
       for (const body of t.querySelectorAll(':scope > tbody')) {
         Array.from(body.children).filter(r => r.tagName === 'TR' && V.drawn(r) && !(e.totalRow && r.matches(e.totalRow))).forEach((r, i) => {
-          const bg = getComputedStyle(r).backgroundColor;
-          if (i % 2 === 1 && bg !== C.card) o.push([V.desc(r), 'row ' + (i + 1) + ' of its body is on ' + bg + '; expected card']);
-          if (i % 2 === 0 && !clear(bg)) o.push([V.desc(r), 'row ' + (i + 1) + ' of its body is on ' + bg + '; expected white']);
+          const want = i % 2 === 1 ? 'card' : 'white';
+          const ok = (bg) => (want === 'card' ? bg === C.card : clear(bg));
+          const where = [];
+          if (isFolded) { const bg = ground(r, t); if (!ok(bg)) where.push('the block on ' + bg); }
+          const cells = Array.from(r.children).filter(c => V.drawn(c) && !hatched(c));
+          const off = cells.filter(c => !ok(ground(c, t)));
+          if (off.length) where.push(off.length + ' of ' + cells.length + ' cells on ' + Array.from(new Set(off.map(c => ground(c, t)))).join(', '));
+          if (where.length) o.push([V.desc(r), 'row ' + (i + 1) + ' of its body shows ' + where.join(' and ') + '; expected ' + want]);
         });
       }
       for (const r of totals) {
@@ -689,28 +753,12 @@ async function matrix(page, exp) {
     const folded = V.folded(t);
     const hatched = (n) => { const bi = getComputedStyle(n).backgroundImage; return /repeating-linear-gradient/.test(bi) && bi.includes(C.card) && bi.includes(C.mist); };
     const shown = (n) => { let s = ''; const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const x = w.currentNode; if (x.textContent.trim() && V.drawn(x.parentElement)) s += x.textContent.trim(); } return s; };
-    // what a screen reader may say: every aria-label and aria-labelledby, and every text not hidden from it
-    const heard = (n) => {
-      const parts = [];
-      for (const x of [n].concat(Array.from(n.querySelectorAll('*')))) {
-        if (x.closest('[aria-hidden="true"]')) continue;
-        const al = (x.getAttribute('aria-label') || '').trim();
-        if (al) parts.push('aria-label "' + al + '"');
-        const lb = (x.getAttribute('aria-labelledby') || '').trim();
-        if (lb) parts.push('aria-labelledby ' + lb);
-      }
-      const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
-      while (w.nextNode()) { const x = w.currentNode; if (x.textContent.trim() && !x.parentElement.closest('[aria-hidden="true"]')) parts.push(x.textContent.trim()); }
-      return parts;
-    };
     const denied = Array.from(t.querySelectorAll(m.denied)).filter(V.drawn);
     for (const c of denied) {
       if (!hatched(c)) o.push([V.desc(c), 'no-right cell is not hatched']);
       const s = shown(c);
       if (!folded && s) o.push([V.desc(c), 'no-right cell shows "' + s + '" in the whole table; expected blank']);
       if (folded && !s) o.push([V.desc(c), 'no-right cell carries no words in the folded block']);
-      const h = heard(c);
-      if (h.length !== 1) o.push([V.desc(c), 'no-right cell has ' + h.length + ' accessible labels; expected 1 (' + h.join(' | ') + ')']);
     }
     const dash = m.dash || '\u2014';
     const isDash = (c) => !c.matches(m.denied) && c.textContent.trim() === dash;
@@ -736,7 +784,61 @@ async function matrix(page, exp) {
     }
     return o;
   }, [m, COLORS, SLACK, e.totalRow]);
-  return out.map(([s, d]) => mk('matrix')(s, d));
+  return out.concat(await deniedNames(page, m)).map(([s, d]) => mk('matrix')(s, d));
+}
+
+// The accessible name of each drawn no-right cell, as the browser computes it (VIS-18 F3): Chromium's accessibility
+// tree (DevTools protocol), so text hidden by display:none, visibility:hidden or aria-hidden does not count and a
+// generated label (the folded block's ::before) does. Whole table: the name is exactly m.deniedName (localized, e.g.
+// "no right" / "нет права"); folded: the column's label and m.deniedName, once each, nothing else. Without
+// m.deniedName the name must not be empty and must hold the column label when folded.
+const norm = (x) => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim();
+const count = (hay, needle) => (needle ? hay.split(needle).length - 1 : 0);
+async function deniedNames(page, m) {
+  const cells = await page.evaluate((m) => {
+    const V = window.__v4, t = document.querySelector(m.table);
+    document.querySelectorAll('[data-v4ax]').forEach(x => x.removeAttribute('data-v4ax'));
+    if (!t || !V.drawn(t)) return [];
+    const folded = V.folded(t), heads = Array.from(t.querySelectorAll('thead th, thead td'));
+    return Array.from(t.querySelectorAll(m.denied)).filter(V.drawn).map((c, i) => {
+      c.setAttribute('data-v4ax', String(i));
+      return { d: V.desc(c), folded, label: c.getAttribute('data-label') || (heads[c.cellIndex] ? heads[c.cellIndex].textContent.trim() : '') };
+    });
+  }, m);
+  if (!cells.length) return [];
+  let cdp = null;
+  const names = [];
+  try {
+    cdp = await page.context().newCDPSession(page);
+    const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+    const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '[data-v4ax]' });
+    for (const id of nodeIds) {
+      const r = await cdp.send('Accessibility.getPartialAXTree', { nodeId: id, fetchRelatives: false });
+      const nd = r.nodes[0] || {};
+      names.push(nd.ignored ? null : (nd.name && nd.name.value) || '');
+    }
+  } catch (err) {
+    return [[m.table, 'accessible names could not be read (the check needs Chromium): ' + String(err.message).split('\n')[0]]];
+  } finally {
+    if (cdp) await cdp.detach().catch(() => {});
+    await page.evaluate(() => document.querySelectorAll('[data-v4ax]').forEach(x => x.removeAttribute('data-v4ax')));
+  }
+  const o = [], word = norm(m.deniedName);
+  cells.forEach((c, i) => {
+    const raw = names[i];
+    if (raw === null || raw === undefined) { o.push([c.d, 'no-right cell is hidden from screen readers']); return; }
+    const n = norm(raw), lb = norm(c.label);
+    if (!n) { o.push([c.d, 'no-right cell has no accessible name' + (word ? '; expected "' + m.deniedName + '"' : '')]); return; }
+    if (c.folded && lb && !n.includes(lb)) o.push([c.d, 'folded no-right cell is named "' + raw + '"; expected its column label "' + c.label + '" in it']);
+    if (!word) return;
+    const k = count(n, word);
+    if (k !== 1) o.push([c.d, 'no-right cell is named "' + raw + '": "' + m.deniedName + '" ' + k + ' times; expected once']);
+    else {
+      const rest = c.folded && lb ? n.replace(word, '').replace(lb, '').trim() : n.replace(word, '').trim();
+      if (rest) o.push([c.d, 'no-right cell is named "' + raw + '"; expected ' + (c.folded ? 'its column label and ' : '') + '"' + m.deniedName + '" only']);
+    }
+  });
+  return o;
 }
 
 // 15. Section 2 and section 8: ordinary table body rows are at least 48 px (whole tables; a folded block is not a row).
@@ -762,15 +864,20 @@ async function rowHeight(page, exp) {
 // guideline's own tolerance); the rightmost field ends with the block's full-width selector and with the trailing
 // action; the action comes last in reading order on its own line (right-aligned under editable fields, left-aligned
 // under read-only values); no value runs into its label. Tick boxes are left out of the line comparison.
-// exp.folds: [{ table, frame?, selector (full-width selector in the block), action (the action's cell), editable }]
+// exp.folds: [{ table, frame?, selector (full-width selector in the block), action (the action's cell), editable,
+//   fields: [selectors of the editable fields each body block must show, e.g. share and personal target] }]
 // A spec whose table is not found (inside its frame when one is given) or not drawn is a finding; when folded, each body
-// block that lacks the given action or selector is a finding (a total row is not asked for them).
+// block that lacks the given action, selector or fields is a finding (a total row is not asked for them). The expected
+// controls are asked for first, and must be visible (drawn, not hidden by display, visibility or opacity 0): a field
+// that is hidden is never filtered out of the line comparison silently (VIS-18 F1).
 async function folded(page, exp) {
   const e = cfg(exp);
   if (!e.folds.length) return [];
   await ensure(page);
   const out = await page.evaluate(([folds, totalRow]) => {
     const V = window.__v4, o = [], TOL = 1;
+    // visible: drawn, and neither it nor a box around it is at opacity 0
+    const seen = (n) => { if (!V.drawn(n)) return false; for (let a = n; a; a = a.parentElement) if (parseFloat(getComputedStyle(a).opacity) === 0) return false; return true; };
     for (const sp of folds) {
       const where = sp.frame ? sp.frame + ' ' + sp.table : sp.table;
       const found = Array.from(document.querySelectorAll(where));
@@ -788,6 +895,12 @@ async function folded(page, exp) {
           if (isBody && sp.action && !act) o.push([tag, 'no action (' + sp.action + ') in the block']);
           else if (isBody && act && !actBtn) o.push([tag, 'the action (' + sp.action + ') holds no control']);
           if (isBody && sp.selector && !sel) o.push([tag, 'no full-width selector (' + sp.selector + ') in the block']);
+          else if (isBody && sel && !seen(sel)) o.push([tag, 'the full-width selector (' + sp.selector + ') is not visible']);
+          if (isBody) for (const fs of sp.fields || []) {
+            const n = Array.from(blk.querySelectorAll(fs));
+            if (!n.length) o.push([tag, 'no field ' + fs + ' in the block']);
+            else if (!n.some(seen)) o.push([tag, 'the field ' + fs + ' is not visible']);
+          }
           const fields = Array.from(blk.querySelectorAll('input:not([type=checkbox]):not([type=radio]), select, textarea'))
             .filter(n => V.drawn(n) && n !== sel && !(act && act.contains(n)));
           // visual lines: fields whose heights overlap
@@ -1101,13 +1214,31 @@ async function catalogueColumns(page, exp) {
 }
 
 // Access fold points (section 2, Folding table): fold points on the frame's inner width (the shared foldPoints check
-// at the limit minus one, the limit and the limit plus one, and as the page stands). exp.access.folds: [{ table, frame,
-// limit }], exp.access.beside: [{ table, area }].
+// at the limit minus one, the limit and the limit plus one, and as the page stands). Each set names the folds it
+// expects, by id, with the guideline's limit (data.folds). exp.access.folds: [{ id, table, frame, limit? }]: a spec
+// without a limit takes the guideline's; a limit that differs from the guideline's is a finding; an expected fold id
+// with no spec (or a spec without table or frame) is a finding of missing configuration, so an empty configuration
+// never passes on nothing (VIS-18 F7). exp.access.beside: [{ table, area }].
 const ACCESS_FOLDS = { logins: 900, latest: 520, devices: 1000 };
-async function accessFolds(page, exp) {
-  const a = (exp && exp.access) || {};
-  return (await foldPoints(page, { folds: a.folds || [], beside: a.beside || [] })).map(x => Object.assign(x, { check: 'accessFolds' }));
-}
+const accessFolds = (expected) => async function accessFolds(page, exp) {
+  const a = (exp && exp.access) || {}, f = mk('accessFolds');
+  const given = Array.isArray(a.folds) ? a.folds : [];
+  const o = [], specs = [];
+  for (const x of expected) {
+    const sp = given.find(g => g && g.id === x.id);
+    if (!sp || !sp.table || !sp.frame) {
+      o.push(f('exp.access.folds', 'missing configuration for fold "' + x.id + '" (guideline limit ' + x.limit + ' px): give { id: \'' + x.id + '\', table, frame }'));
+      continue;
+    }
+    if (sp.limit !== undefined && sp.limit !== x.limit) o.push(f(sp.frame, 'fold "' + x.id + '" is configured at ' + sp.limit + ' px; the guideline says ' + x.limit));
+    specs.push(Object.assign({}, sp, { limit: x.limit }));
+  }
+  given.filter(g => !g || !expected.some(x => x.id === g.id)).forEach(g => o.push(f('exp.access.folds', 'fold "' + (g && g.id) + '" is not one this set expects (' + expected.map(x => x.id).join(', ') + ')')));
+  if (!specs.length && !(a.beside || []).length) return o;
+  return o.concat((await foldPoints(page, { folds: specs, beside: a.beside || [] })).map(x => Object.assign(x, { check: 'accessFolds' })));
+};
+const DEVICES_FOLDS = [{ id: 'devices', limit: ACCESS_FOLDS.devices }];
+const LOGINS_FOLDS = [{ id: 'matrix', limit: ACCESS_FOLDS.logins }, { id: 'latest', limit: ACCESS_FOLDS.latest }];
 
 // Access Logins (section 4 and 8): Latest sign-ins sits below the matrix through 1799 px of screen width and beside
 // it from 1800; the matrix stays whole at both (checked from 1799 up). exp.access: { matrixFrame, matrixTable, latest }
@@ -1182,12 +1313,12 @@ const TOOL_SETS = {
   accessPeople: { title: 'Access People and Rights', step: 'V5', screens: ['access'], assertions: [
     { id: 'picker', text: 'Picker below 720, list + one person from 720', status: 'proved', data: { listFrom: PEOPLE_LIST_FROM }, run: accessPeoplePicker }] },
   accessDevices: { title: 'Access Devices', step: 'V5', screens: ['access-devices'], assertions: [
-    { id: 'folds', text: 'Table and folded blocks: folds at 1000 px of frame width', status: 'proved', data: { limit: ACCESS_FOLDS.devices }, run: accessFolds },
+    { id: 'folds', text: 'Table and folded blocks: folds at 1000 px of frame width', status: 'proved', data: { limit: ACCESS_FOLDS.devices, folds: DEVICES_FOLDS }, run: accessFolds(DEVICES_FOLDS) },
     { id: 'rename', text: 'The rename state (the name becomes a field in the row)', status: NOT_PROVED }] },
   accessNotices: { title: 'Access Notices', step: 'V5', screens: ['access-notices'], assertions: [
     { id: 'unreadRow', text: 'Unread tag, fill and rule, one target per row', status: NOT_PROVED }] },
   accessLogins: { title: 'Access Logins', step: 'V5', screens: ['access-logins'], assertions: [
-    { id: 'folds', text: 'Fold points on the frame\'s inner width: matrix 900, Latest sign-ins 520', status: 'proved', data: { matrix: ACCESS_FOLDS.logins, latest: ACCESS_FOLDS.latest }, run: accessFolds },
+    { id: 'folds', text: 'Fold points on the frame\'s inner width: matrix 900, Latest sign-ins 520', status: 'proved', data: { matrix: ACCESS_FOLDS.logins, latest: ACCESS_FOLDS.latest, folds: LOGINS_FOLDS }, run: accessFolds(LOGINS_FOLDS) },
     { id: 'beside', text: 'Latest sign-ins below the matrix through 1799 px of screen width, beside it from 1800; the matrix whole at both', status: 'proved', data: { besideFrom: LOGINS_BESIDE_FROM }, run: accessLoginsBeside },
     { id: 'denied', text: 'Denied state blank and hatched in the table, worded in the fold, one accessible label, both states on one tinted row, key visible (the shared matrix check; proved on the model page, on Access in V5)', status: NOT_PROVED, uses: 'matrix' }] }
 };

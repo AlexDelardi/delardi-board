@@ -13,9 +13,18 @@
   perf-inputs, access-devices).
 
   Address options: ?lang=ru (Russian labels), ?menu=1 (menu open), ?detail=1 (detail panel open),
-  ?open=phone (the phone detail view: one record in place of the lists). The tabs switch the content by the address's
+  ?open=phone (the phone detail view: one record in place of the lists), ?undo=1 (the kit's undo bar shows, as after
+  an action that has a true reverse; its clock is long so it stays for the whole check), ?view=client (the client-view
+  bar: wordmark as an image, title, language, Leave; no menu, no Lock, no tabs) and ?view=signedout (the signed-out
+  bar: wordmark, title, language; the page shows only a lock card). The tabs switch the content by the address's
   hash: #/overview (or none) shows every area; #/lines, #/split, #/matrix, #/devices and #/latest show that tab's own
-  framed table under the tab's heading.
+  framed table under the tab's heading. A tab's view is made long enough to scroll (class v4-long on main), so the
+  pinning, sticky phone tabs and bottom-bar checks scroll for real there (section 8: "on a scrollable fixture").
+
+  The matrix ("Entries by person and tool"), its counts, totals and "Last entry", and the Latest entries table are all
+  worked out from one invented event list (EVENTS below) and the rights (NO_RIGHT), so they agree with each other
+  (section 8, "Fixtures agree with each other"); no event lies in a cell without the right. The list is exposed as
+  window.__v4fixture for the sweep's fixture check (qa/lib/v4sweep.cjs, fixture).
 
   Where R15 and the guideline (Tools_Design_Guideline_v4.md, revision 8) disagree, this page follows the guideline:
    1. Pinning on tablet and desktop. R15: a fixed media query, (min-width:600px) and (max-height:525px), which is right
@@ -57,6 +66,8 @@
 /* the model page's own layout (R15 access-logins, perf-inputs, access-devices) */
 body{min-height:100vh;display:flex;flex-direction:column}
 #main{flex:1 0 auto}
+#main.v4-long{min-height:calc(100vh + 640px)}
+.kit-tabs[hidden],.v4-bottom[hidden]{display:none}
 .pg{padding:0 24px 32px}
 .head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 16px;margin:20px 0 16px}
 .head h1{margin:0;font:normal 28px/1.25 var(--serif);color:var(--navy-deep)}
@@ -120,12 +131,14 @@ body{min-height:100vh;display:flex;flex-direction:column}
 <script src="../../../ui/registry.js"></script>
 <script src="../../../ui/hub.js"></script>
 <script src="../../../ui/dialog.js"></script>
+<script src="../../../ui/undo.js"></script>
 <script src="../../../ui/shell.js"></script>
 <script src="fold.js"></script>
 <script>
 (function () {
   const q = new URLSearchParams(location.search);
-  const S = { lang: q.get('lang') === 'ru' ? 'ru' : 'en', cur: 'som', detail: q.get('detail') === '1', open: q.get('open') === 'phone' };
+  const S = { lang: q.get('lang') === 'ru' ? 'ru' : 'en', cur: 'som', detail: q.get('detail') === '1', open: q.get('open') === 'phone',
+    view: q.get('view') === 'client' || q.get('view') === 'signedout' ? q.get('view') : 'staff', undo: q.get('undo') === '1' };
   const PERSON = 'Test Person Zz';
   const TABS = ['overview', 'lines', 'split', 'matrix', 'devices', 'latest'];
   const T = {
@@ -145,7 +158,8 @@ body{min-height:100vh;display:flex;flex-direction:column}
       bottomTotal: 'Total, so\'m', confirm: 'Confirm', currency: 'Currency', som: 'so\'m',
       back: 'Back', record: 'Record ZZ-001', facts: 'Details', history: 'History', status: 'Status', open: 'Open', owner: 'Owner',
       created: 'Created', changed: 'Changed', event: 'Event', detailH: 'Record ZZ-002', close: 'Close', edit: 'Edit', archive: 'Archive',
-      ev1: 'Created', ev2: 'Amount changed', ev3: 'Checked' },
+      ev1: 'Created', ev2: 'Amount changed', ev3: 'Checked', undone: 'Sample line removed.',
+      leave: 'Leave client view', leaveShort: 'Leave', lockH: 'Signed out', lockText: 'Sign in to see this page. Every figure on it is invented.', signIn: 'Sign in' },
     ru: { overview: 'Обзор', lines: 'Строки', split: 'Доли', matrix: 'Матрица', devices: 'Устройства', latest: 'Последние записи',
       tabs: 'Разделы', title: 'Образцовая страница', period: 'Период', last: n => 'Последние ' + n + ' дней', note: 'Только вымышленные данные',
       summary: 'Сводка', notes: 'Заметки', c1: 'Пробное количество', c2: 'Пробная сумма, сум', c3: 'Пробная доля',
@@ -162,7 +176,8 @@ body{min-height:100vh;display:flex;flex-direction:column}
       bottomTotal: 'Итого, сум', confirm: 'Подтвердить', currency: 'Валюта', som: 'сум',
       back: 'Назад', record: 'Запись ZZ-001', facts: 'Сведения', history: 'История', status: 'Статус', open: 'Открыта', owner: 'Ответственный',
       created: 'Создана', changed: 'Изменена', event: 'Событие', detailH: 'Запись ZZ-002', close: 'Закрыть', edit: 'Изменить', archive: 'В архив',
-      ev1: 'Создана', ev2: 'Изменена сумма', ev3: 'Проверена' }
+      ev1: 'Создана', ev2: 'Изменена сумма', ev3: 'Проверена', undone: 'Пробная строка убрана.',
+      leave: 'Выйти из режима клиента', leaveShort: 'Выйти', lockH: 'Вход не выполнен', lockText: 'Войдите, чтобы увидеть эту страницу. Все цифры на ней вымышлены.', signIn: 'Войти' }
   };
   const MON = { en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], ru: ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'] };
   const day = (d, m) => d + ' ' + MON[S.lang][m - 1] + ' 2026';
@@ -258,15 +273,30 @@ body{min-height:100vh;display:flex;flex-direction:column}
     const TL = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta'];
     const TLR = ['Альфа', 'Бета', 'Гамма', 'Дельта', 'Эпсилон', 'Дзета'];
     const tl = S.lang === 'ru' ? TLR : TL;
-    const M = [['Test person A', day(19, 12), 0, [38, 12, 21, 30, 9, null]], ['Test person B', day(19, 12), 3, [35, 0, 18, null, 11, 4]],
-      ['Test person C', day(18, 12), 1, [22, 6, 9, 17, 5, null]], ['Test person D', day(18, 12), 5, [8, 10, 16, 7, 19, 14]],
-      ['Test person E', day(17, 12), 2, [null, null, 6, 12, 4, null]], ['Test person F', day(16, 12), 4, [3, 9, null, 2, 6, null]]];
+    // one invented event list for the matrix and Latest entries: [day of December 2026, time, person, tool (index)]
+    const EVENTS = [
+      [19, '13:40', 'A', 0], [15, '10:12', 'A', 0], [12, '16:20', 'A', 1], [17, '11:05', 'A', 2], [18, '09:15', 'A', 3], [10, '14:00', 'A', 3], [8, '12:30', 'A', 4],
+      [19, '12:05', 'B', 4], [16, '15:45', 'B', 0], [9, '10:20', 'B', 0], [14, '11:30', 'B', 2], [11, '17:10', 'B', 5],
+      [18, '17:56', 'C', 4], [13, '09:40', 'C', 0], [7, '15:05', 'C', 1], [11, '10:10', 'C', 2], [16, '14:25', 'C', 3],
+      [19, '14:10', 'D', 5], [12, '11:00', 'D', 0], [15, '16:40', 'D', 1], [10, '09:50', 'D', 2], [17, '13:15', 'D', 3], [14, '15:20', 'D', 4], [6, '10:30', 'D', 5],
+      [18, '09:31', 'E', 2], [13, '12:45', 'E', 3], [5, '16:00', 'E', 3], [9, '14:35', 'E', 4],
+      [16, '11:20', 'F', 3], [8, '10:05', 'F', 0], [12, '13:55', 'F', 4]];
+    // the tools each person has no right to (hatched cells)
+    const NO_RIGHT = { A: [5], B: [3], C: [5], D: [], E: [0, 1, 5], F: [2, 5] };
+    const ev = EVENTS.map(e => ({ at: '2026-12-' + String(e[0]).padStart(2, '0') + 'T' + e[1], date: day(e[0], 12), time: e[1], person: 'Test person ' + e[2], who: e[2], tool: e[3] }))
+      .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+    const allowed = (e) => NO_RIGHT[e.who].indexOf(e.tool) < 0;
+    const M = Object.keys(NO_RIGHT).map(w => {
+      const mine = ev.filter(e => e.who === w && allowed(e));
+      return ['Test person ' + w, mine[0], tl.map((x, i) => (NO_RIGHT[w].indexOf(i) >= 0 ? null : mine.filter(e => e.tool === i).length))];
+    });
+    window.__v4fixture = { tools: tl.slice(), events: ev.map(e => ({ at: e.at, date: e.date, time: e.time, person: e.person, tool: tl[e.tool] })) };
     const MH = [[t.person, ''], [t.lastEntry, 'lst']].concat(tl.map(x => [x, 'r']), [[t.total, 'r b']]);
-    const mrows = M.map(p => [p[0], p[1] + ' · ' + tl[p[2]]].concat(p[3].map(v => v === null ? '\u0001' : (v ? String(v) : '\u2014')), [String(p[3].reduce((a, b) => a + (b || 0), 0))]));
+    const mrows = M.map(p => [p[0], p[1] ? p[1].date + ' · ' + tl[p[1].tool] : '\u2014'].concat(p[2].map(v => v === null ? '\u0001' : (v ? String(v) : '\u2014')), [String(p[2].reduce((a, b) => a + (b || 0), 0))]));
     const mx = ftable('mx', MH, mrows).replace('class="tbl ft mx"', 'class="tbl ft mx grid"')
       .replace(/<td class="r" data-label="([^"]*)">\u0001<\/td>/g, (m, l) => '<td class="r nr" data-label="' + l + '"><span class="w" aria-hidden="true">' + t.noRight + '</span><span class="sr-only">' + t.noRightSr + '</span></td>');
-    const LE = [[day(19, 12) + ', 14:10', 'Test person D', 5], [day(19, 12) + ', 13:40', 'Test person A', 0], [day(19, 12) + ', 12:05', 'Test person B', 3],
-      [day(18, 12) + ', 17:56', 'Test person C', 4], [day(18, 12) + ', 09:31', 'Test person E', 2]];
+    // Latest entries: the five newest events (with the right), newest first
+    const LE = ev.filter(allowed).slice(0, 5).map(e => [e.date + ', ' + e.time, e.person, e.tool]);
     A.matrix = '<section class="frame" id="f-matrix"><h2 class="h2">' + t.matrixH + '</h2>' + mx +
       '<p class="mkey" id="mkey"><span class="key"><span class="sw nr" aria-hidden="true"></span>' + t.keyHatch + '</span><span class="key"><b aria-hidden="true">\u2014</b> ' + t.keyDash + '</span></p></section>';
     A.latest = '<section class="frame le-f" id="f-latest"><h2 class="h2">' + t.latestH + '</h2>' + ftable('le', [[t.when, ''], [t.person, ''], [t.tool, '']], LE.map(r => [r[0], r[1], tl[r[2]]])) + '</section>';
@@ -290,6 +320,12 @@ body{min-height:100vh;display:flex;flex-direction:column}
       ftable('hi', [[t.event, ''], [t.date, ''], [t.person, '']], [[t.ev1, day(2, 12), 'Test person A'], [t.ev2, day(4, 12), 'Test person B'], [t.ev3, day(5, 12), 'Test person A'], [t.ev2, day(8, 12), 'Test person C'], [t.ev3, day(9, 12), 'Test person B'], [t.ev2, day(11, 12), 'Test person A'], [t.ev3, day(12, 12), 'Test person D'], [t.ev2, day(15, 12), 'Test person B'], [t.ev3, day(17, 12), 'Test person C'], [t.ev3, day(19, 12), 'Test person A']]) + '</section></div>';
     h += '<section class="frame" id="f-rnotes"><h2 class="h2">' + t.notes + '</h2><p>' + t.notesText + '</p><p class="note">' + t.note + '</p></section>';
     return { html: h, total: money(1200000) };
+  }
+
+  // the signed-out page (?view=signedout): only a lock card
+  function lockCard(t) {
+    return { html: '<div class="head"><h1>' + t.title + '</h1></div><section class="frame" id="f-lock"><h2 class="h2">' + t.lockH + '</h2><p>' + t.lockText +
+      '</p><p><button class="btn primary" type="button">' + t.signIn + '</button></p></section>', total: '' };
   }
 
   function detailPanel(t) {
@@ -328,6 +364,7 @@ body{min-height:100vh;display:flex;flex-direction:column}
     const t = T[S.lang], cur = section();
     const bar = kitHeader({
       tool: 'model', lang: S.lang, person: PERSON, personNote: t.note,
+      mode: S.view === 'staff' ? undefined : S.view, leaveClientLabel: t.leave, leaveClientShort: t.leaveShort, onLeaveClient: () => {},
       sections: TABS.map(s => ({ label: t[s], href: '#/' + s, current: s === cur })),
       onLang: l => { S.lang = l; render(); },
       onLock: () => { kitMenuClose(); }
@@ -336,7 +373,9 @@ body{min-height:100vh;display:flex;flex-direction:column}
     document.getElementById('bar').replaceWith(bar);
     const nav = document.getElementById('tabs');
     nav.setAttribute('aria-label', t.tabs);
-    nav.replaceChildren.apply(nav, TABS.map(s => {
+    // the client view and the signed-out page have no tabs (no links in the bar's place)
+    nav.hidden = S.view !== 'staff';
+    nav.replaceChildren.apply(nav, S.view !== 'staff' ? [] : TABS.map(s => {
       const a = document.createElement('a');
       a.className = 'kit-tab';
       a.href = '#/' + s;
@@ -344,12 +383,18 @@ body{min-height:100vh;display:flex;flex-direction:column}
       if (s === cur) a.setAttribute('aria-current', 'page');
       return a;
     }));
-    const body = S.open ? record(t) : overview(t, cur);
-    document.getElementById('main').innerHTML = body.html;
-    document.getElementById('bottom').innerHTML = '<div class="sum"><span class="lbl">' + t.bottomTotal + '</span><span class="fig">' + body.total + '</span></div><button class="btn primary" type="button">' + t.confirm + '</button>';
+    const body = S.view === 'signedout' ? lockCard(t) : S.open ? record(t) : overview(t, cur);
+    const main = document.getElementById('main');
+    main.innerHTML = body.html;
+    main.classList.toggle('v4-long', S.view === 'staff' && !S.open && cur !== 'overview');
+    const bottom = document.getElementById('bottom');
+    bottom.hidden = S.view === 'signedout';
+    bottom.innerHTML = S.view === 'signedout' ? '' : '<div class="sum"><span class="lbl">' + t.bottomTotal + '</span><span class="fig">' + body.total + '</span></div><button class="btn primary" type="button">' + t.confirm + '</button>';
     detailPanel(t);
     document.documentElement.lang = S.lang;
     pin();
+    // ?undo=1: the kit's undo bar, as after a reversible action (a long clock: it stays while the checks run)
+    if (S.undo) kitUndo({ text: t.undone, undo: () => {}, seconds: 3600, lang: S.lang });
   }
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.detail && !kitShell.open) { S.detail = false; render(); } });
   window.addEventListener('hashchange', render);
