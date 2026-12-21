@@ -126,7 +126,11 @@ async function runView(ctx, { url, w, h, st, lang, only }) {
       try { out[name] = await V4.CHECKS[name](page, exp); } catch (e) { out[name] = [{ check: name, selector: '-', detail: 'did not run to the end: ' + e.message.split('\n')[0] }]; }
     }
   } catch (e) {
-    errors.push('the page did not open: ' + e.message.split('\n')[0]);
+    const why = 'the page did not open: ' + e.message.split('\n')[0];
+    errors.push(why);
+    // A view that cannot open never passes, whatever checks were picked: each picked check fails with the reason too.
+    for (const name of PLAN[st.plan || st.name]) if (keep(name) && !out[name]) out[name] = [{ check: name, selector: 'page', detail: why }];
+    out.pageErrors = errors.map(m => ({ check: 'pageErrors', selector: 'page', detail: m }));
   }
   if (keep('pageErrors')) out.pageErrors = errors.map(m => ({ check: 'pageErrors', selector: 'page', detail: m }));
   await page.close();
