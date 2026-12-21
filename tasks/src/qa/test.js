@@ -1407,6 +1407,8 @@ async function shot(page, name, full) {
     const key = (k) => async () => { await page.keyboard.press(k); };
     const type = (s) => async () => { await page.keyboard.type(s); };
     const fill = (s) => async () => { await page.fill("#t-comment", s); };
+    // a change made by script (undo, autocorrect, an IME commit): no selection to go by, only the text before and after
+    const script = (s) => async () => { await page.evaluate((v) => { const n = document.querySelector("#t-comment"); n.value = v; n.dispatchEvent(new Event("input", { bubbles: true })); }, s); };
     const cases = [
       ["GPT's case: the whole text replaced by one holding the sent text", "OK", [fill("BOOK pickup")], "BOOK pickup"],
       ["the whole text replaced with the keyboard", "OK", [key("Control+A"), type("BOOK pickup")], "BOOK pickup"],
@@ -1419,6 +1421,10 @@ async function shot(page, name, full) {
       ["a space added inside the sent text", "OK OK", [key("Home"), key("ArrowRight"), key("ArrowRight"), type(" ")], "OK  OK"],
       ["typed in front and after", "head", [key("Home"), type("Zz before "), key("End"), type(" and after")], "Zz before and after"],
       ["nothing typed", "OK", [], ""],
+      // P3-1: by script, text added at the sent text's edge cannot be placed for sure: the box is kept exactly
+      ["a change by script from \"a\" to \"a ba\"", "a", [script("a ba")], "a ba"],
+      // P3-2: the blank after the sent text goes only when it stood at the start or after a blank
+      ["a letter typed right in front and a blank and a word after", "OK", [key("Home"), type("x"), key("End"), type(" y")], "x y"],
     ];
     for (const [label, sent, edits, want] of cases) {
       await page.fill("#t-comment", sent);
@@ -1459,6 +1465,11 @@ async function shot(page, name, full) {
     const st = await page.evaluate(() => S.panel && !S.panel.busy ? { title: document.querySelector("#t-title") && document.querySelector("#t-title").value, dirty: panelDirty(),
       saveOn: !document.querySelector("#panel-save").disabled, base: S.panel.orig === formKey(formOf(S.panel.task)), taskTitle: S.panel.task.title } : null);
     check("ux-03 save: a title typed while Save runs: the panel stays open with it, Save on", !!st && st.title === "Zz Unsent title" && st.dirty && st.saveOn, st);
+    check("ux-03 save: a line under Save says the changes made while saving are not saved yet", (await page.textContent("#t-save-pending").catch(() => null)) === "Changes made while saving are not saved yet"
+      && (await page.getAttribute("#t-save-pending", "role").catch(() => null)) === "status");
+    await page.evaluate(() => setLang("ru"));
+    check("ux-03 save: the line in Russian", (await page.textContent("#t-save-pending").catch(() => null)) === "Изменения, сделанные во время сохранения, ещё не сохранены");
+    await page.evaluate(() => setLang("en"));
     check("ux-03 save: the saved task is the clean baseline", !!st && st.base && st.taskTitle === "Zz First title" && mock.tasks.find((t) => t.task_id === t1).title === "Zz First title" && (await toastText(page)) === "Saved.", st);
     await page.click("#panel-close");
     const q = await cfInfo(page);
@@ -1491,6 +1502,14 @@ async function shot(page, name, full) {
     await page.waitForSelector("#task-panel", { state: "detached" });
     delete mock.delay.save;
     check("ux-03 save: nothing typed while Save runs: the panel closes", mock.tasks.find((t) => t.task_id === t1).notes === "Zz plain save");
+    // Save staying open only for a pending comment says nothing about changes made while saving
+    await openId(t1);
+    await page.fill("#t-notes", "Zz save with a comment"); await page.fill("#t-comment", "Zz comment kept");
+    await page.click("#panel-save");
+    await page.waitForSelector("#t-comment-pending");
+    check("ux-03 save: open for a pending comment only: no 'changes made while saving' line", !(await page.$("#t-save-pending")));
+    await page.fill("#t-comment", "");
+    await page.click("#panel-close"); await page.waitForSelector("#task-panel", { state: "detached" });
 
     // Archive's two questions: cancelling either keeps every draft (a field, a pending step, a pending comment)
     await openId(t1);
@@ -1510,7 +1529,7 @@ async function shot(page, name, full) {
   });
 
   // The "Saved." toast while the panel stays open: never over the panel's fields (portrait iPad, and a phone)
-  for (const [w, h] of [[768, 1024], [390, 844]]) {
+  for (const [w, h] of [[768, 1024], [744, 1133], [390, 844]]) {
     await run("ux-03 toast " + w, async () => {
       const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { pass: "lead" });
       const t1 = mock.tasks.find((t) => t.title === "Count the showcase stock").task_id;
@@ -1539,6 +1558,9 @@ async function shot(page, name, full) {
       check("ux-03 toast " + w + ": 'Saved.' is shown, in view", r.shown && r.inView, r);
       check("ux-03 toast " + w + ": it does not cover the comment box or its 'not sent yet' line", !r.comment, r);
       check("ux-03 toast " + w + ": it covers none of the panel's fields or buttons", r.over.length === 0, r);
+      const cl = await page.evaluate(() => { const a = document.querySelector("#toast").getBoundingClientRect(), b = document.querySelector("#panel-close").getBoundingClientRect();
+        return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom ? [a.left, a.right, b.left, b.right] : null; });
+      check("ux-03 toast " + w + ": it does not cover the close button", !cl, cl);
       // scrolled the other way: still over none of them
       await page.evaluate(() => { document.querySelector("#task-panel .panel").scrollTop = 0; });
       await page.waitForTimeout(50);
@@ -1560,6 +1582,29 @@ async function shot(page, name, full) {
       await ctx.close();
     });
   }
+  // A long error in Russian on a phone with the panel open: one line over the heading, never down over the Title field;
+  // the whole text is still there for a reader and in the title. The panel scrolls a field into view below the heading.
+  await run("ux-03 toast long error 390", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { pass: "lead", lang: "ru" });
+    const t1 = mock.tasks.find((t) => t.title === "Count the showcase stock").task_id;
+    await page.evaluate((i) => openTask(i), t1); await page.waitForSelector("#t-title");
+    const long = "Не удалось сохранить задачу: сервер не ответил вовремя. Проверьте соединение с интернетом и попробуйте ещё раз через минуту.";
+    await page.evaluate((m) => toast(m, true), long);
+    await page.waitForTimeout(250);
+    const r = await page.evaluate(() => {
+      const box = (n) => n.getBoundingClientRect(), t = document.querySelector("#toast"), tb = box(t), hb = box(document.querySelector("#task-panel .panel-head"));
+      const ti = box(document.querySelector("#t-title")), cb = box(document.querySelector("#panel-close"));
+      const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      return { text: t.textContent, title: t.getAttribute("title"), h: tb.height, headBottom: hb.bottom, bottom: tb.bottom, overTitle: hit(tb, ti), overClose: hit(tb, cb), ell: getComputedStyle(t).textOverflow };
+    });
+    check("ux-03 toast long error 390: the whole text is kept (text and title)", r.text === long && r.title === long, r);
+    check("ux-03 toast long error 390: one line, within the heading, ellipsis", r.bottom <= r.headBottom + 1 && r.h < 48 && r.ell === "ellipsis", r);
+    check("ux-03 toast long error 390: over neither the Title field nor the close button", !r.overTitle && !r.overClose, r);
+    const sp = await page.evaluate(() => [parseFloat(getComputedStyle(document.querySelector("#task-panel .panel")).scrollPaddingTop) || 0, document.querySelector("#task-panel .panel-head").getBoundingClientRect().height]);
+    check("ux-03 panel 390: scroll-padding-top keeps a focused field clear of the sticky heading", sp[0] >= sp[1] - 1, sp);
+    check("ux-03 toast long error 390: no script errors", errors.length === 0, errors);
+    await ctx.close();
+  });
 
   await run("typing and the lock", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "lead" });

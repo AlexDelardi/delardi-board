@@ -72,7 +72,7 @@ const RU = {
   "Tagging a client needs CRM access.": "Чтобы прикрепить клиента, нужен доступ к CRM.",
   "That person does not use this part of the tracker.": "Этот человек не работает с этим разделом.",
   "Write the comment first.": "Сначала напишите комментарий.",
-  "Comment not sent yet": "Комментарий ещё не отправлен", "Sending…": "Отправка…", "Step not added yet": "Шаг ещё не добавлен",
+  "Comment not sent yet": "Комментарий ещё не отправлен", "Changes made while saving are not saved yet": "Изменения, сделанные во время сохранения, ещё не сохранены", "Sending…": "Отправка…", "Step not added yet": "Шаг ещё не добавлен",
   "This account cannot add tasks there.": "Эта учётная запись не может добавлять сюда задачи.",
   "A task stays on its ribbon: choose one of its scopes.": "Задача остаётся в своём разделе: выберите одно из его направлений.",
   // filters
@@ -206,6 +206,7 @@ function fmtTime(iso) {
 function toast(msg, isErr) {
   const t = $("#toast");
   t.textContent = msg;
+  t.title = msg;   // cut to one line over an open panel's heading on a narrow screen: the whole text stays here
   t.classList.toggle("err", !!isErr);
   t.classList.add("show");
   clearTimeout(toast._t);
@@ -583,7 +584,7 @@ function formKey(f) {
 }
 // A panel's state. The comment box and the "Add a step" field live here, in memory only, so a redraw puts them back.
 function newPanel(o) {
-  return Object.assign({ task: null, form: null, busy: false, err: null, dirty: false, found: null, comment: "", step: "", sending: null, sentAt: null, told: { comment: false, step: false }, said: true, heard: 0, heardAt: "" }, o);
+  return Object.assign({ task: null, form: null, busy: false, err: null, dirty: false, found: null, comment: "", step: "", sending: null, sentAt: null, told: { comment: false, step: false, form: false }, said: true, heard: 0, heardAt: "" }, o);
 }
 // Text in the comment box or the "Add a step" field: not sent, not added.
 const pendingComment = (p) => !!p && !blank(p.comment);
@@ -747,7 +748,9 @@ function renderPanel() {
   // Archived: the same fields inside a disabled group, nothing to save, and Restore above them.
   const form = ro
     ? el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => e.preventDefault() }, el("fieldset", { class: "ro", disabled: true }, fields))
-    : el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } }, fields, err, el("div", { class: "form-foot" }, save, archive));
+    : el("form", { class: "task-form", id: "task-form", novalidate: true, onsubmit: (e) => { e.preventDefault(); saveTask(); } }, fields, err, el("div", { class: "form-foot" }, save, archive),
+      // Save stayed open because the form changed while it ran: that typing is not saved yet
+      p.told.form && p.dirty && !p.busy ? el("p", { class: "small", role: say, id: "t-save-pending", text: tr("Changes made while saving are not saved yet") }) : null);
   // Restore is a manager's: anyone else (an archived task opened from a list not yet refreshed) just reads that it is archived.
   if (ro) body.append(el("div", { class: "notice archived-note", id: "panel-archived" }, el("span", { text: tr(me().manage ? "This task is archived. Restore it to change it." : "This task is archived.") }),
     me().manage ? el("button", { type: "button", class: "btn primary", id: "panel-restore", disabled: restoring.has(t.task_id) ? true : null, onclick: (e) => restoreTask(t.task_id, e.currentTarget), text: tr("Restore") }) : null));
@@ -789,24 +792,27 @@ function renderPanel() {
 }
 // Where an edit fell in the comment box: [x, y) of the text before it, replaced by what is there now. Taken from the
 // selection before the edit when that fits (a letter typed, a delete, a paste over a selection), else from the longest
-// common start and end (a change made by script).
+// common start and end (a change made by script, an undo, an IME commit, an autocorrect): then the third value is true,
+// as text added at an edge of the sent text may as well belong on its other side.
 function editSpan(was, now, pre, kind) {
   const d = now.length - was.length;
   const fits = (x, y) => x >= 0 && y <= was.length && x <= y && y - x + d >= 0 && was.slice(0, x) === now.slice(0, x) && was.slice(y) === now.slice(now.length - (was.length - y));
   if (pre && pre.v === was && pre.a !== null && pre.a !== undefined) {
     let x = pre.a, y = pre.b;
     if (x === y && d < 0) { if (/Backward/.test(kind || "")) x = y + d; else y = x - d; }
-    if (fits(x, y)) return [x, y];
+    if (fits(x, y)) return [x, y, false];
   }
   let x = 0; while (x < was.length && x < now.length && was[x] === now[x]) x++;
   let k = 0; while (k < was.length - x && k < now.length - x && was[was.length - 1 - k] === now[now.length - 1 - k]) k++;
-  return [x, was.length - k];
+  return [x, was.length - k, true];
 }
 // The place of the text on its way after an edit: moved by an edit wholly in front of it (typing at its very start counts),
-// kept by one wholly after it (typing at its very end counts), lost (null) when the edit touches it.
+// kept by one wholly after it (typing at its very end counts), lost (null) when the edit touches it. An edit only guessed
+// from the text (span[2]) that touches an edge of it is lost too: the box is then kept exactly as it is.
 function shiftSpan(r, span, d) {
-  if (span[1] <= r.s) return { s: r.s + d, e: r.e + d };
-  if (span[0] >= r.e) return r;
+  const guess = !!span[2];
+  if (guess ? span[1] < r.s : span[1] <= r.s) return { s: r.s + d, e: r.e + d };
+  if (guess ? span[0] > r.e : span[0] >= r.e) return r;
   return null;
 }
 // Send: the comment goes at once, by itself. The text on its way is marked (a redraw keeps Send off) and its place in the
@@ -842,14 +848,15 @@ async function sendComment(p) {
   if (S.panel !== p) return;
   p.task = newer(p.task) ? Object.assign({}, p.task, { comment_list: r.comment_list, history: r.history, comments: r.comments }) : Object.assign({}, p.task, r);
   p.heard++; p.heardAt = String(r.updated_at || "");   // a Save on its way meanwhile keeps these comments
-  // Only the text that was sent leaves the box, from where it now stands (with the blank that followed it). If the sent
+  // Only the text that was sent leaves the box, from where it now stands (with the blank that followed it, when it stood at
+  // the start or after a blank: "x" + sent + " y" leaves "x y"). If the sent
   // part itself was edited or replaced meanwhile the box is kept exactly as it is.
   const now = p.comment;
   let at = -1, cut = 0;
   if (span && now.slice(span.s, span.e) === sent) at = span.s;
   if (at >= 0) {
     const rest = now.slice(at + sent.length);
-    cut = sent.length + (rest.length - rest.replace(/^\s+/, "").length);
+    cut = sent.length + (at === 0 || /\s/.test(now[at - 1]) ? rest.length - rest.replace(/^\s+/, "").length : 0);
     p.comment = now.slice(0, at) + now.slice(at + cut);
   }
   const a = document.activeElement, here = a && a.id === "t-comment", s0 = here ? a.selectionStart : 0, e0 = here ? a.selectionEnd : 0;
@@ -901,7 +908,7 @@ async function saveTask() {
     }
     p.orig = formKey(saved);
     p.dirty = formKey(p.form) !== p.orig;
-    p.busy = false; p.told = { comment: pendingComment(p), step: pendingStep(p) }; p.said = false;
+    p.busy = false; p.told = { comment: pendingComment(p), step: pendingStep(p), form: formKey(p.form) !== sentKey }; p.said = false;
     renderAll();
     renderPanel();
     const n = $(pendingStep(p) ? "#t-step" : "#t-comment");
