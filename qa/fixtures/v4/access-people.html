@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!--
+  A small invented copy of the R15 Access People screen (vis-r15 access), for the tool assertion "Access People and
+  Rights: picker below 720, list + one person above" of guideline v4 section 8 (wave 6, slice 6.1, task 6.1-5;
+  qa/v4-tools.cjs). Section 4, List + one item: below 720 px a picker replaces the list. Test-only: not a tool, not
+  linked from anywhere. Every name is invented ("Test person A"). The widths are R15's as they are (list 320 px, 240 px
+  to 899, one column with the picker to 719). ?lang=ru gives Russian labels.
+-->
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>v4 fixture: Access People</title>
+<link rel="stylesheet" href="../../../ui/kit.css">
+<link rel="stylesheet" href="v4.css">
+<style>
+.pg{padding:0 24px 32px}
+.head h1{margin:20px 0 16px;font:normal 28px/1.2 var(--serif);color:var(--navy-deep)}
+.split{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;align-items:start}
+.frame{padding:16px 20px 8px;min-width:0}
+.frame>.h2{margin:0 0 4px;padding-bottom:12px;border-bottom:1px solid var(--mist)}
+.people{list-style:none;margin:0;padding:0}
+.person{display:flex;align-items:center;min-height:56px;padding:6px 12px;border-bottom:1px solid var(--mist);border-left:3px solid transparent;color:var(--navy-deep)}
+.person[aria-current=true]{background:var(--card);border-left-color:var(--navy)}
+.pick{display:none}.pick select{width:100%}
+.facts{margin:0}.facts dd{margin:0 0 12px}
+@media (max-width:899px){.split{grid-template-columns:240px minmax(0,1fr)}}
+@media (max-width:719px){.pg{padding:0 16px 24px}.split{grid-template-columns:1fr}.who{display:none}.pick{display:block;margin-bottom:12px}.frame{padding:12px 12px 4px}.head h1{font-size:24px}}
+</style>
+</head>
+<body>
+<main class="pg" id="main"></main>
+<script>
+(function () {
+  const ru = new URLSearchParams(location.search).get('lang') === 'ru';
+  const t = (en, r) => (ru ? r : en);
+  const P = ['Test person A', 'Test person B', 'Test person C', 'Test person D', 'Test person E'];
+  document.documentElement.lang = ru ? 'ru' : 'en';
+  document.getElementById('main').innerHTML = '<div class="head"><h1>' + t('People', 'Люди') + '</h1></div>' +
+    '<label class="pick"><span class="lbl">' + t('Person', 'Сотрудник') + '</span><select>' + P.map((p, i) => '<option' + (i === 1 ? ' selected' : '') + '>' + p + '</option>').join('') + '</select></label>' +
+    '<div class="split"><section class="frame who"><h2 class="h2">' + t('People', 'Люди') + '</h2><ul class="people">' +
+    P.map((p, i) => '<li><a class="person" href="#"' + (i === 1 ? ' aria-current="true"' : '') + '>' + p + '</a></li>').join('') + '</ul></section>' +
+    '<section class="frame one"><h2 class="h2">' + t('Rights of ', 'Права: ') + P[1] + '</h2><dl class="facts"><dt class="lbl">' + t('Role', 'Роль') + '</dt><dd>' +
+    t('Sample role', 'Пробная роль') + '</dd><dt class="lbl">' + t('Rights', 'Права') + '</dt><dd>5</dd></dl></section></div>';
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+/* The v4 shell rules of the model pages under qa/fixtures/v4/ (wave 6, slice 6.1): the R15 kit block
+   (vis-r15/src/kit.css, "MOCKUP SHELL RULES" to the end), with the differences from R15 listed at the top of kit.html.
+   Loaded after ui/kit.css. V1 moves these rules into the kit. Test-only: not linked from any tool. */
+.kit-tabs{flex-wrap:wrap;row-gap:0;align-content:flex-start}
+.top.phone .kit-tabs,.kit-tabs{overflow-x:visible}
+@media (max-width:599px){.kit-tabs{column-gap:20px;padding:0 16px}.kit-tab{min-height:44px}}
+.frame{border:1px solid var(--mist);background:var(--white);padding:20px}
+.frame>.h2:first-child,.frame .phead{padding-bottom:12px;margin:0 0 12px;border-bottom:1px solid var(--mist)}
+.kit-tab{min-width:44px;justify-content:center}
+@media (max-width:599px){.kit-tabs{position:sticky;top:0;z-index:5;background:var(--white)}}
+/* difference 1: pinned from 600 px at the measured bar height; v4-bar-scrolls (set by the script) lets the bar go first */
+@media (min-width:600px){.kit-head{position:sticky;top:0}.kit-tabs{position:sticky;top:var(--v4-bar-h,56px);z-index:5;background:var(--white)}
+  .v4-bar-scrolls .kit-head{position:relative}.v4-bar-scrolls .kit-tabs{top:0}}
+/* G21 contrast */
+html .frame{border:1px solid var(--sky);border-top:3px solid var(--navy)}
+html .tbl thead th{background:var(--mist);color:var(--navy-deep);border-bottom:1px solid var(--sky)}
+html .tbl tbody tr:nth-child(even){background:var(--card)}
+html .tbl tbody tr:hover{background:var(--mist)}
+html .tbl tbody th[scope=row],html .tbl td{border-bottom:1px solid var(--mist)}
+html .tbl tfoot th,html .tbl tfoot td{border-top:2px solid var(--navy)}
+html .tbl.grid td,html .tbl.grid th{border-left:1px solid var(--mist)}html .tbl.grid tr>:first-child{border-left:0}
+html .nr,html .tbl td.nr{background:repeating-linear-gradient(135deg,var(--card) 0 6px,var(--mist) 6px 7px)}
+/* difference 6 */
+html{scroll-padding-top:var(--v4-pin-top,0px);scroll-padding-bottom:var(--v4-pin-bottom,0px)}

@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<!--
+  The v4 model page (wave 6, slice 6.1, task 6.1-2): a test-only page for the checks of guideline v4, section 8.
+  Not a tool, not linked from anywhere, not built: it is opened by qa/v4-kit.cjs from the repository under a made-up
+  address. Every name, label and figure on it is invented ("Test person A", "Tool Alpha", "ZZ-001").
+
+  It uses the live kit as the tools do (ui/kit.css, ui/registry.js, ui/hub.js, ui/dialog.js, ui/shell.js: the bar and
+  the menu are the kit's own), linked relatively instead of inlined, plus the "v4 shell rules" (v4.css, beside this
+  page): the R15 mockups' kit block (vis-r15/src/kit.css, "MOCKUP SHELL RULES" to the end), which V1 will move into
+  the kit. The folding table (foldCss, ftable) is in fold.js, beside this page, shared with the tool fixtures.
+  The parts the kit does not have yet (wrapping and sticky tabs, .frame, the menu's Currency section, the folding
+  table, the tablet pinning) are drawn here, copied from the R15 mockups (perf.js foldCss/ftable, access-logins,
+  perf-inputs, access-devices).
+
+  Address options: ?lang=ru (Russian labels), ?menu=1 (menu open), ?detail=1 (detail panel open),
+  ?open=phone (the phone detail view: one record in place of the lists), ?undo=1 (the kit's undo bar shows, as after
+  an action that has a true reverse; its clock is long so it stays for the whole check), ?view=client (the client-view
+  bar: wordmark as an image, title, language, Leave; no menu, no Lock, no tabs) and ?view=signedout (the signed-out
+  bar: wordmark, title, language; the page shows only a lock card). The tabs switch the content by the address's
+  hash: #/overview (or none) shows every area; #/lines, #/split, #/matrix, #/devices and #/latest show that tab's own
+  framed table under the tab's heading. A tab's view is made long enough to scroll (class v4-long on main), so the
+  pinning, sticky phone tabs and bottom-bar checks scroll for real there (section 8: "on a scrollable fixture").
+
+  The matrix ("Entries by person and tool"), its counts, totals and "Last entry", and the Latest entries table are all
+  worked out from one invented event list (EVENTS below) and the rights (NO_RIGHT), so they agree with each other
+  (section 8, "Fixtures agree with each other"); no event lies in a cell without the right. The list is exposed as
+  window.__v4fixture for the sweep's fixture check (qa/lib/v4sweep.cjs, fixture).
+
+  Where R15 and the guideline (Tools_Design_Guideline_v4.md, revision 8) disagree, this page follows the guideline:
+   1. Pinning on tablet and desktop. R15: a fixed media query, (min-width:600px) and (max-height:525px), which is right
+      only for a 56 px bar and 49 px tabs. Guideline section 4: the rule is worked out from the measured header and tab
+      heights (header plus tabs at or over 20% of the screen height: the header scrolls away first). Here a script
+      measures both and sets the class v4-bar-scrolls; the tabs pin at the measured bar height, not a fixed 56 px.
+   2. Folded labels. R15 foldCss: 11 px. Guideline section 1: field labels use the Label style, 12 px / 1.3, caps.
+   3. The row's name in a folded block. R15 foldCss: 18 px Palatino. Guideline section 1, item name: 17 / 1.35.
+   4. The total row when folded. R15 foldCss takes every cell border off in the fold, so the folded total loses its
+      2 px navy rule. Guideline section 2 (Table, G21): a total row sits over a 2 px navy rule. Here the folded total
+      block carries the rule on the row.
+   5. The menu's Currency. R15 draws its own menu markup; the live kit shows a tool's switches in the bar from 600 px
+      and in the menu on a phone only, with no heading. Guideline G15 and section 5: Currency in the menu at every
+      size, exactly once, under its heading, never in the bar. Here the kit's menu gets a labelled Currency section
+      (data-part "switches") after "This tool", at every width, and the bar gets none.
+   6. Scroll padding. R15 has none, so a control reached with Tab can sit under the pinned tabs or the bottom bar.
+      Guideline section 4, rule 7: focus stays visible above the bottom bar. Here scroll-padding follows the pinned
+      parts.
+   7. Tick boxes in a folded block. R15 perf-inputs pulls the 44 px tick label 11 px out of its cell (margin-left
+      -11px) so the glyph lines up with the label text; the label then leaves its cell. Guideline 5a item 7 and
+      section 8: nothing spills out of its frame, card, button or panel. Here the 44 px label stays in its cell with
+      the glyph at its left edge.
+  Not changed here, though they differ: field borders. Guideline section 2 says a 1 px mist border; the kit and R15
+  draw sky, and the guideline's open item 9 proposes slate for V1. No check of section 8 looks at it, so the kit's
+  sky stays until V1 decides.
+
+  Fonts: Palatino Linotype and Evolventa are not in the container. The kit's own font stacks are kept, so the page
+  falls back as the R15 mockups do (a serif and a sans of the system); the checks allow 2 px on width checks for it.
+-->
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>v4 model page</title>
+<link rel="stylesheet" href="../../../ui/kit.css">
+<link rel="stylesheet" href="v4.css">
+<style id="v4-page">
+/* the model page's own layout (R15 access-logins, perf-inputs, access-devices) */
+body{min-height:100vh;display:flex;flex-direction:column}
+#main{flex:1 0 auto}
+#main.v4-long{min-height:calc(100vh + 640px)}
+.kit-tabs[hidden],.v4-bottom[hidden]{display:none}
+.pg{padding:0 24px 32px}
+.head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 16px;margin:20px 0 16px}
+.head h1{margin:0;font:normal 28px/1.25 var(--serif);color:var(--navy-deep)}
+.filter{display:flex;flex-direction:column;gap:4px}
+.filter select{min-width:200px}
+.frame{container-type:inline-size;margin-bottom:16px;min-width:0}
+.frame>.h2{margin:0 0 4px}
+.two{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-bottom:16px}
+.two>.frame{margin-bottom:0}
+@media (min-width:900px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.cards{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+@container (min-width:600px){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.card{background:var(--card);padding:16px}
+.card .lbl{color:var(--navy);margin:0}
+.card .keynum{margin:8px 0 4px;font-size:28px}
+.note{color:var(--slate);font:13px/1.45 var(--sans);margin:8px 0 0}
+.tbl td,.tbl th{white-space:normal}
+.tbl tbody th[scope=row]{text-align:left;font-weight:400;color:var(--navy-deep);padding:12px}
+.tbl tfoot th,.tbl tfoot td{padding:12px;font-weight:700;color:var(--navy-deep)}.tbl tfoot th[scope=row]{text-align:left}
+.tbl td.r{text-align:right;font-variant-numeric:tabular-nums}
+.tbl thead th{vertical-align:bottom}
+.tbl thead th.act{color:transparent}
+.tbl td.nr{color:var(--slate)}.nr .w{display:none}
+.tbl td.b{font-weight:700}
+.tbl td.act .btn{white-space:nowrap}
+.tick{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-10px 0}
+.tick input{width:22px;height:22px;min-height:0}
+.sp td input.n{text-align:right;font-variant-numeric:tabular-nums;max-width:200px}
+.sp select{min-width:180px}
+.sp td:nth-of-type(1) input{max-width:110px}.sp td:nth-of-type(2) input{min-width:136px}
+.tag{margin-top:4px}
+.mkey{color:var(--slate);font:13px/1.45 var(--sans);margin:12px 0 0}
+.mkey .key{display:inline-flex;align-items:center;gap:6px;margin-right:16px}
+.mkey .sw{display:inline-block;width:28px;height:16px;border:1px solid var(--mist)}
+.beside{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-bottom:16px}
+.beside>.frame{margin-bottom:0}
+.frame.le-f{max-width:760px}
+@media (min-width:1800px){.beside{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);align-items:start}.frame.le-f{max-width:none}}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin:0}
+.facts div{min-width:0}.facts dt{margin:0}.facts dd{margin:0;overflow-wrap:anywhere}
+.back{margin:16px 0 0}
+.v4-bottom{position:sticky;bottom:0;z-index:20;display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--white);border-top:1px solid var(--mist)}
+.v4-bottom .sum{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
+.v4-bottom .sum .lbl{margin:0}
+.v4-bottom .fig{font:normal 20px/1.2 var(--serif);color:var(--navy-deep);font-variant-numeric:tabular-nums;white-space:nowrap}
+.v4-bottom .btn{flex:none}
+@media (min-width:900px){.v4-bottom{display:none}}
+.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--mist)}
+.panel-head .h2{margin:0}
+.panel .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+@media (max-width:719px){.pg{padding:0 16px 24px}.frame{padding:12px 12px 8px}.head h1{font-size:24px}.filter,.filter select{width:100%;min-width:0}}
+</style>
+<style id="v4-fold"></style>
+</head>
+<body>
+<header id="bar" class="kit-head"></header>
+<nav class="kit-tabs" id="tabs"></nav>
+<main class="pg" id="main" tabindex="-1"></main>
+<div class="v4-bottom" id="bottom"></div>
+<div id="detail"></div>
+<script src="../../../ui/registry.js"></script>
+<script src="../../../ui/hub.js"></script>
+<script src="../../../ui/dialog.js"></script>
+<script src="../../../ui/undo.js"></script>
+<script src="../../../ui/shell.js"></script>
+<script src="fold.js"></script>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search);
+  const S = { lang: q.get('lang') === 'ru' ? 'ru' : 'en', cur: 'som', detail: q.get('detail') === '1', open: q.get('open') === 'phone',
+    view: q.get('view') === 'client' || q.get('view') === 'signedout' ? q.get('view') : 'staff', undo: q.get('undo') === '1' };
+  const PERSON = 'Test Person Zz';
+  const TABS = ['overview', 'lines', 'split', 'matrix', 'devices', 'latest'];
+  const T = {
+    en: { overview: 'Overview', lines: 'Lines', split: 'Split', matrix: 'Matrix', devices: 'Devices', latest: 'Latest entries',
+      tabs: 'Sections', title: 'Model page', period: 'Period', last: n => 'Last ' + n + ' days', note: 'Invented data only',
+      summary: 'Summary', notes: 'Notes', c1: 'Sample count', c2: 'Sample amount, so\'m', c3: 'Sample share',
+      c1s: 'Invented figure', c2s: 'Adds up to the lines below', c3s: 'Of an invented target',
+      notesText: 'Two framed areas side by side from 900 px, one above the other below it. Every figure on this page is invented.',
+      linesH: 'Sample lines', item: 'Item', code: 'Code', date: 'Date', qty: 'Qty', amount: 'Amount, so\'m', total: 'Total',
+      splitH: 'Sample split', person: 'Person', share: 'Share, %', target: 'Target, so\'m', counts: 'Counts for the plan', incl: 'Included in programmes',
+      remove: 'Remove', splitNote: 'The shares add up to 100%.',
+      matrixH: 'Entries by person and tool', lastEntry: 'Last entry', noRight: 'No right', noRightSr: 'no right',
+      keyHatch: 'no right to that tool', keyDash: 'has the right, no entry in the period',
+      latestH: 'Latest entries', when: 'When', tool: 'Tool',
+      devicesH: 'Sample devices', device: 'Device', browser: 'Browser', people: 'People', first: 'First seen', lastSeen: 'Last seen',
+      forget: 'Forget', thisDevice: 'This device', action: 'Action',
+      bottomTotal: 'Total, so\'m', confirm: 'Confirm', currency: 'Currency', som: 'so\'m',
+      back: 'Back', record: 'Record ZZ-001', facts: 'Details', history: 'History', status: 'Status', open: 'Open', owner: 'Owner',
+      created: 'Created', changed: 'Changed', event: 'Event', detailH: 'Record ZZ-002', close: 'Close', edit: 'Edit', archive: 'Archive',
+      ev1: 'Created', ev2: 'Amount changed', ev3: 'Checked', undone: 'Sample line removed.',
+      leave: 'Leave client view', leaveShort: 'Leave', lockH: 'Signed out', lockText: 'Sign in to see this page. Every figure on it is invented.', signIn: 'Sign in' },
+    ru: { overview: 'Обзор', lines: 'Строки', split: 'Доли', matrix: 'Матрица', devices: 'Устройства', latest: 'Последние записи',
+      tabs: 'Разделы', title: 'Образцовая страница', period: 'Период', last: n => 'Последние ' + n + ' дней', note: 'Только вымышленные данные',
+      summary: 'Сводка', notes: 'Заметки', c1: 'Пробное количество', c2: 'Пробная сумма, сум', c3: 'Пробная доля',
+      c1s: 'Вымышленная цифра', c2s: 'Сходится со строками ниже', c3s: 'От вымышленного плана',
+      notesText: 'Две области в рамках рядом от 900 px, ниже одна под другой. Все цифры на этой странице вымышлены.',
+      linesH: 'Пробные строки', item: 'Позиция', code: 'Код', date: 'Дата', qty: 'Кол-во', amount: 'Сумма, сум', total: 'Итого',
+      splitH: 'Пробное распределение', person: 'Сотрудник', share: 'Доля, %', target: 'План, сум', counts: 'Учитывается в плане', incl: 'Участвует в программах',
+      remove: 'Убрать', splitNote: 'Доли в сумме дают 100%.',
+      matrixH: 'Записи по людям и инструментам', lastEntry: 'Последняя запись', noRight: 'Нет права', noRightSr: 'нет права',
+      keyHatch: 'нет права на этот инструмент', keyDash: 'право есть, записей за период не было',
+      latestH: 'Последние записи', when: 'Когда', tool: 'Инструмент',
+      devicesH: 'Пробные устройства', device: 'Устройство', browser: 'Браузер', people: 'Сотрудники', first: 'Первый вход', lastSeen: 'Последний вход',
+      forget: 'Забыть', thisDevice: 'Это устройство', action: 'Действие',
+      bottomTotal: 'Итого, сум', confirm: 'Подтвердить', currency: 'Валюта', som: 'сум',
+      back: 'Назад', record: 'Запись ZZ-001', facts: 'Сведения', history: 'История', status: 'Статус', open: 'Открыта', owner: 'Ответственный',
+      created: 'Создана', changed: 'Изменена', event: 'Событие', detailH: 'Запись ZZ-002', close: 'Закрыть', edit: 'Изменить', archive: 'В архив',
+      ev1: 'Создана', ev2: 'Изменена сумма', ev3: 'Проверена', undone: 'Пробная строка убрана.',
+      leave: 'Выйти из режима клиента', leaveShort: 'Выйти', lockH: 'Вход не выполнен', lockText: 'Войдите, чтобы увидеть эту страницу. Все цифры на ней вымышлены.', signIn: 'Войти' }
+  };
+  const MON = { en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], ru: ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'] };
+  const day = (d, m) => d + ' ' + MON[S.lang][m - 1] + ' 2026';
+  const money = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0');
+  const TOOLS = [
+    { id: 'alpha', name: { en: 'Tool Alpha', ru: 'Инструмент Альфа' }, short: { en: 'Alpha', ru: 'Альфа' }, no_right: 'grey' },
+    { id: 'beta', name: { en: 'Tool Beta', ru: 'Инструмент Бета' }, short: { en: 'Beta', ru: 'Бета' }, no_right: 'grey' },
+    { id: 'model', name: { en: 'Model Page Tool', ru: 'Образцовый инструмент' }, short: { en: 'Model', ru: 'Образец' }, no_right: 'grey' },
+    { id: 'gamma', name: { en: 'Tool Gamma', ru: 'Инструмент Гамма' }, short: { en: 'Gamma', ru: 'Гамма' }, no_right: 'grey' }
+  ];
+  // an invented session: Tool Beta has no right (greyed in the menu)
+  try {
+    localStorage.setItem('delardi_session', JSON.stringify({ token: 'zz-model-token', name: PERSON, expires_at: '2099-01-01T00:00:00Z',
+      tools: { alpha: true, beta: false, model: true, gamma: true }, registry: TOOLS }));
+  } catch (e) { /* no storage: every tool counts as allowed */ }
+
+  // The menu's Currency section (difference 5): the kit fills the panel afresh on every open and redraw; the section is
+  // put in after "This tool", before Language.
+  const kitFill = kitShellFill;
+  kitShellFill = function () {
+    kitFill();
+    const panel = kitShell.panel;
+    if (!panel || panel.querySelector('[data-switch="currency"]')) return;
+    const t = T[S.lang];
+    const sec = document.createElement('div');
+    sec.className = 'kit-p-sec v4-cur';
+    sec.setAttribute('data-part', 'switches');
+    const lbl = document.createElement('div');
+    lbl.className = 'kit-p-lbl';
+    lbl.id = 'v4-cur-lbl';
+    lbl.textContent = t.currency;
+    const g = document.createElement('span');
+    g.className = 'kit-lang kit-p-lang';
+    g.setAttribute('role', 'group');
+    g.setAttribute('aria-labelledby', 'v4-cur-lbl');
+    g.setAttribute('data-switch', 'currency');
+    [['som', t.som], ['usd', '$']].forEach(function (c) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'kit-hbtn';
+      b.textContent = c[1];
+      b.setAttribute('data-kit-key', 'cur:' + c[0]);
+      b.setAttribute('aria-pressed', S.cur === c[0] ? 'true' : 'false');
+      b.addEventListener('click', function () { S.cur = c[0]; render(); });
+      g.appendChild(b);
+    });
+    sec.appendChild(lbl);
+    sec.appendChild(g);
+    const lang = panel.querySelector('[data-part="lang"]');
+    panel.insertBefore(sec, lang);
+  };
+
+  document.getElementById('v4-fold').textContent =
+    foldCss('ln', 640) +
+    // the field pair (R15 perf-inputs): two columns, labels in one band with room for two lines, ticks on their own
+    // line, Remove last on its own line, right-aligned
+    foldCss('sp', 800, '.tbl.sp tbody tr{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:start}.tbl.sp td::before{min-height:2.6em;display:flex;align-items:flex-end;padding-bottom:4px}.tbl.sp td input.n,.tbl.sp td:nth-of-type(1) input,.tbl.sp td:nth-of-type(2) input{max-width:none;width:100%;min-width:0}.tbl.sp th[scope=row] select{min-width:0}.tbl.sp .tick{margin:0;justify-content:flex-start}.tbl.sp td.act{grid-column:1 / -1;flex-direction:row;justify-content:flex-end}.tbl.sp td.act::before{display:none}.tbl.sp td.act .btn{min-width:120px}') +
+    // the keyed matrix (R15 access-logins)
+    foldCss('mx', 900, '.tbl.mx th[scope=row]{order:-3}.tbl.mx tbody tr{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}.tbl.mx td.lst{grid-column:span 2;order:-2}.tbl.mx td.b{order:-1}.tbl.mx td.nr{padding:4px 8px}.tbl.mx td.nr .w{display:inline;font-size:13px}.tbl.mx td.r{text-align:left}') +
+    foldCss('le', 520, '.tbl.le tbody tr{grid-template-columns:1fr 1fr}') +
+    // read-only blocks with the action last, left-aligned (R15 access-devices)
+    foldCss('dv', 1000, '.tbl.dv td.act{grid-column:1 / -1;flex-direction:row;justify-content:flex-start}.tbl.dv td.act::before{display:none}') +
+    foldCss('hi', 520, '.tbl.hi tbody tr{grid-template-columns:1fr 1fr}');
+
+  // the overview holds every area; each other tab holds its own framed table only
+  function overview(t, tab) {
+    const head = '<div class="head"><h1>' + (tab === 'overview' ? t.title : t[tab]) + '</h1><label class="filter"><span class="lbl">' + t.period + '</span><select>' +
+      [7, 30, 90].map(n => '<option' + (n === 30 ? ' selected' : '') + '>' + t.last(n) + '</option>').join('') + '</select></label></div>';
+    const A = {};
+    // framed areas side by side
+    const LINES = [['Sample item A', 'ZZ-001', day(3, 12), 2, 1200000], ['Sample item B', 'ZZ-002', day(5, 12), 1, 640000], ['Sample item C', 'ZZ-003', day(9, 12), 3, 900000],
+      ['Sample item D', 'ZZ-004', day(12, 12), 1, 450000], ['Sample item E', 'ZZ-005', day(14, 12), 4, 750000]];
+    const qty = LINES.reduce((a, r) => a + r[3], 0), sum = LINES.reduce((a, r) => a + r[4], 0);
+    A.two = '<div class="two"><section class="frame" id="f-summary"><h2 class="h2">' + t.summary + '</h2><div class="cards">' +
+      [[t.c1, String(qty), t.c1s], [t.c2, money(sum), t.c2s], [t.c3, '42%', t.c3s]].map(c => '<div class="card"><p class="lbl">' + c[0] + '</p><div class="keynum">' + c[1] + '</div><div class="small">' + c[2] + '</div></div>').join('') +
+      '</div></section><section class="frame" id="f-notes"><h2 class="h2">' + t.notes + '</h2><p>' + t.notesText + '</p><p class="note">' + t.note + '</p></section></div>';
+    // a table with a total that folds into named blocks
+    const LH = [[t.item, ''], [t.code, ''], [t.date, ''], [t.qty, 'r'], [t.amount, 'r']];
+    A.lines = '<section class="frame" id="f-lines"><h2 class="h2">' + t.linesH + '</h2>' +
+      ftable('ln', LH, LINES.map(r => [r[0], r[1], r[2], String(r[3]), money(r[4])]), [t.total, '', '', String(qty), money(sum)]) + '</section>';
+    // a pair of editable fields in a folded block, and a folded action (right-aligned under editable fields)
+    const STORE = 600000000, P = [['Test person A', 50], ['Test person B', 30], ['Test person C', 20]];
+    const SH = [[t.person, ''], [t.share, 'r'], [t.target, 'r'], [t.counts, ''], [t.incl, ''], [t.remove, 'act']];
+    const rows = P.map(p => [
+      '<select aria-label="' + t.person + '"><option>' + p[0] + '</option><option>Test person D</option></select>',
+      '<input class="n" inputmode="decimal" aria-label="' + t.share + ': ' + p[0] + '" value="' + p[1] + '">',
+      '<input class="n" inputmode="numeric" aria-label="' + t.target + ': ' + p[0] + '" value="' + money(STORE * p[1] / 100) + '">',
+      '<label class="tick"><input type="checkbox" checked aria-label="' + t.counts + ': ' + p[0] + '"></label>',
+      '<label class="tick"><input type="checkbox" checked aria-label="' + t.incl + ': ' + p[0] + '"></label>',
+      '<button class="btn" type="button" aria-label="' + t.remove + ': ' + p[0] + '">' + t.remove + '</button>']);
+    A.split = '<section class="frame" id="f-split"><h2 class="h2">' + t.splitH + '</h2>' + ftable('sp', SH, rows) + '<p class="note">' + t.splitNote + '</p></section>';
+    // a keyed matrix with both permission states, and an area beside it (below it through 1799 px)
+    const TL = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta'];
+    const TLR = ['Альфа', 'Бета', 'Гамма', 'Дельта', 'Эпсилон', 'Дзета'];
+    const tl = S.lang === 'ru' ? TLR : TL;
+    // one invented event list for the matrix and Latest entries: [day of December 2026, time, person, tool (index)]
+    const EVENTS = [
+      [19, '13:40', 'A', 0], [15, '10:12', 'A', 0], [12, '16:20', 'A', 1], [17, '11:05', 'A', 2], [18, '09:15', 'A', 3], [10, '14:00', 'A', 3], [8, '12:30', 'A', 4],
+      [19, '12:05', 'B', 4], [16, '15:45', 'B', 0], [9, '10:20', 'B', 0], [14, '11:30', 'B', 2], [11, '17:10', 'B', 5],
+      [18, '17:56', 'C', 4], [13, '09:40', 'C', 0], [7, '15:05', 'C', 1], [11, '10:10', 'C', 2], [16, '14:25', 'C', 3],
+      [19, '14:10', 'D', 5], [12, '11:00', 'D', 0], [15, '16:40', 'D', 1], [10, '09:50', 'D', 2], [17, '13:15', 'D', 3], [14, '15:20', 'D', 4], [6, '10:30', 'D', 5],
+      [18, '09:31', 'E', 2], [13, '12:45', 'E', 3], [5, '16:00', 'E', 3], [9, '14:35', 'E', 4],
+      [16, '11:20', 'F', 3], [8, '10:05', 'F', 0], [12, '13:55', 'F', 4]];
+    // the tools each person has no right to (hatched cells)
+    const NO_RIGHT = { A: [5], B: [3], C: [5], D: [], E: [0, 1, 5], F: [2, 5] };
+    const ev = EVENTS.map(e => ({ at: '2026-12-' + String(e[0]).padStart(2, '0') + 'T' + e[1], date: day(e[0], 12), time: e[1], person: 'Test person ' + e[2], who: e[2], tool: e[3] }))
+      .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+    const allowed = (e) => NO_RIGHT[e.who].indexOf(e.tool) < 0;
+    const M = Object.keys(NO_RIGHT).map(w => {
+      const mine = ev.filter(e => e.who === w && allowed(e));
+      return ['Test person ' + w, mine[0], tl.map((x, i) => (NO_RIGHT[w].indexOf(i) >= 0 ? null : mine.filter(e => e.tool === i).length))];
+    });
+    window.__v4fixture = { tools: tl.slice(), events: ev.map(e => ({ at: e.at, date: e.date, time: e.time, person: e.person, tool: tl[e.tool] })) };
+    const MH = [[t.person, ''], [t.lastEntry, 'lst']].concat(tl.map(x => [x, 'r']), [[t.total, 'r b']]);
+    const mrows = M.map(p => [p[0], p[1] ? p[1].date + ' · ' + tl[p[1].tool] : '\u2014'].concat(p[2].map(v => v === null ? '\u0001' : (v ? String(v) : '\u2014')), [String(p[2].reduce((a, b) => a + (b || 0), 0))]));
+    const mx = ftable('mx', MH, mrows).replace('class="tbl ft mx"', 'class="tbl ft mx grid"')
+      .replace(/<td class="r" data-label="([^"]*)">\u0001<\/td>/g, (m, l) => '<td class="r nr" data-label="' + l + '"><span class="w" aria-hidden="true">' + t.noRight + '</span><span class="sr-only">' + t.noRightSr + '</span></td>');
+    // Latest entries: the five newest events (with the right), newest first
+    const LE = ev.filter(allowed).slice(0, 5).map(e => [e.date + ', ' + e.time, e.person, e.tool]);
+    A.matrix = '<section class="frame" id="f-matrix"><h2 class="h2">' + t.matrixH + '</h2>' + mx +
+      '<p class="mkey" id="mkey"><span class="key"><span class="sw nr" aria-hidden="true"></span>' + t.keyHatch + '</span><span class="key"><b aria-hidden="true">\u2014</b> ' + t.keyDash + '</span></p></section>';
+    A.latest = '<section class="frame le-f" id="f-latest"><h2 class="h2">' + t.latestH + '</h2>' + ftable('le', [[t.when, ''], [t.person, ''], [t.tool, '']], LE.map(r => [r[0], r[1], tl[r[2]]])) + '</section>';
+    // read-only blocks with the action last, left-aligned
+    const DV = [['Sample tablet 1', 'Browser X 17', 'Test person A, Test person B', day(2, 10), day(19, 12), true], ['Sample tablet 2', 'Browser X 17', 'Test person C', day(14, 10), day(18, 12)],
+      ['Sample desktop 3', 'Browser Y 120', 'Test person D', day(1, 11), day(17, 12)], ['Sample phone 4', 'Browser Z 18', 'Test person E', day(20, 11), day(16, 12)]];
+    const DH = [[t.device, ''], [t.browser, ''], [t.people, ''], [t.first, ''], [t.lastSeen, ''], [t.action, 'act']];
+    A.devices = '<section class="frame" id="f-devices"><h2 class="h2">' + t.devicesH + '</h2>' +
+      ftable('dv', DH, DV.map(d => [d[0] + (d[5] ? '<br><span class="tag info">' + t.thisDevice + '</span>' : ''), d[1], d[2], d[3], d[4], '<button class="btn" type="button" aria-label="' + t.forget + ': ' + d[0] + '">' + t.forget + '</button>'])) + '</section>';
+    const html = tab === 'overview' ? head + A.two + A.lines + A.split + '<div class="beside">' + A.matrix + A.latest + '</div>' + A.devices : head + A[tab];
+    return { html, total: money(sum) };
+  }
+
+  // the phone detail view (?open=phone): one record in place of the lists
+  function record(t) {
+    let h = '<p class="back"><a class="btn quiet" href="#/overview">' + t.back + '</a></p><div class="head"><h1>' + t.record + '</h1></div>';
+    h += '<div class="two"><section class="frame" id="f-facts"><h2 class="h2">' + t.facts + '</h2><dl class="facts">' +
+      [[t.status, t.open], [t.owner, 'Test person A'], [t.created, day(2, 12)], [t.changed, day(19, 12)], [t.amount, money(1200000)], [t.code, 'ZZ-001']]
+        .map(f => '<div><dt class="lbl">' + f[0] + '</dt><dd>' + f[1] + '</dd></div>').join('') + '</dl></section>';
+    h += '<section class="frame" id="f-history"><h2 class="h2">' + t.history + '</h2>' +
+      ftable('hi', [[t.event, ''], [t.date, ''], [t.person, '']], [[t.ev1, day(2, 12), 'Test person A'], [t.ev2, day(4, 12), 'Test person B'], [t.ev3, day(5, 12), 'Test person A'], [t.ev2, day(8, 12), 'Test person C'], [t.ev3, day(9, 12), 'Test person B'], [t.ev2, day(11, 12), 'Test person A'], [t.ev3, day(12, 12), 'Test person D'], [t.ev2, day(15, 12), 'Test person B'], [t.ev3, day(17, 12), 'Test person C'], [t.ev3, day(19, 12), 'Test person A']]) + '</section></div>';
+    h += '<section class="frame" id="f-rnotes"><h2 class="h2">' + t.notes + '</h2><p>' + t.notesText + '</p><p class="note">' + t.note + '</p></section>';
+    return { html: h, total: money(1200000) };
+  }
+
+  // the signed-out page (?view=signedout): only a lock card
+  function lockCard(t) {
+    return { html: '<div class="head"><h1>' + t.title + '</h1></div><section class="frame" id="f-lock"><h2 class="h2">' + t.lockH + '</h2><p>' + t.lockText +
+      '</p><p><button class="btn primary" type="button">' + t.signIn + '</button></p></section>', total: '' };
+  }
+
+  function detailPanel(t) {
+    const root = document.getElementById('detail');
+    if (!S.detail) { root.replaceChildren(); return; }
+    root.innerHTML = '<div class="panel-wrap"><div class="panel-scrim" id="detail-scrim"></div><aside class="panel" role="dialog" aria-modal="true" aria-labelledby="detail-h">' +
+      '<div class="panel-head"><h2 class="h2" id="detail-h">' + t.detailH + '</h2><button class="btn quiet" type="button" id="detail-close">' + t.close + '</button></div>' +
+      '<dl class="facts">' + [[t.status, t.open], [t.owner, 'Test person B'], [t.created, day(5, 12)], [t.amount, money(640000)]].map(f => '<div><dt class="lbl">' + f[0] + '</dt><dd>' + f[1] + '</dd></div>').join('') + '</dl>' +
+      '<div class="acts"><button class="btn primary" type="button">' + t.edit + '</button><button class="btn" type="button">' + t.archive + '</button></div></aside></div>';
+    const close = () => { S.detail = false; render(); };
+    document.getElementById('detail-close').addEventListener('click', close);
+    document.getElementById('detail-scrim').addEventListener('click', close);
+  }
+
+  function section() {
+    const h = location.hash.replace(/^#\//, '');
+    return TABS.indexOf(h) >= 0 ? h : 'overview';
+  }
+
+  // Pinning (difference 1): from 600 px the bar and the tabs stay; when header plus tabs reach 20% of the screen
+  // height the bar scrolls away first. Measured, never assumed. Scroll padding follows (difference 6).
+  function pin() {
+    const bar = document.getElementById('bar'), tabs = document.getElementById('tabs'), bottom = document.getElementById('bottom');
+    const root = document.documentElement;
+    const H = bar.getBoundingClientRect().height, Tb = tabs.getBoundingClientRect().height;
+    const wide = innerWidth >= 600;
+    const barGoes = wide && (H + Tb) / innerHeight >= 0.2;
+    root.classList.toggle('v4-bar-scrolls', barGoes);
+    root.style.setProperty('--v4-bar-h', H + 'px');
+    root.style.setProperty('--v4-pin-top', ((wide && !barGoes ? H : 0) + Tb + 8) + 'px');
+    const bh = bottom.getClientRects().length ? bottom.getBoundingClientRect().height : 0;
+    root.style.setProperty('--v4-pin-bottom', (bh ? bh + 8 : 0) + 'px');
+  }
+
+  function render() {
+    const t = T[S.lang], cur = section();
+    const bar = kitHeader({
+      tool: 'model', lang: S.lang, person: PERSON, personNote: t.note,
+      mode: S.view === 'staff' ? undefined : S.view, leaveClientLabel: t.leave, leaveClientShort: t.leaveShort, onLeaveClient: () => {},
+      sections: TABS.map(s => ({ label: t[s], href: '#/' + s, current: s === cur })),
+      onLang: l => { S.lang = l; render(); },
+      onLock: () => { kitMenuClose(); }
+    });
+    bar.id = 'bar';
+    document.getElementById('bar').replaceWith(bar);
+    const nav = document.getElementById('tabs');
+    nav.setAttribute('aria-label', t.tabs);
+    // the client view and the signed-out page have no tabs (no links in the bar's place)
+    nav.hidden = S.view !== 'staff';
+    nav.replaceChildren.apply(nav, S.view !== 'staff' ? [] : TABS.map(s => {
+      const a = document.createElement('a');
+      a.className = 'kit-tab';
+      a.href = '#/' + s;
+      a.textContent = t[s];
+      if (s === cur) a.setAttribute('aria-current', 'page');
+      return a;
+    }));
+    const body = S.view === 'signedout' ? lockCard(t) : S.open ? record(t) : overview(t, cur);
+    const main = document.getElementById('main');
+    main.innerHTML = body.html;
+    main.classList.toggle('v4-long', S.view === 'staff' && !S.open && cur !== 'overview');
+    const bottom = document.getElementById('bottom');
+    bottom.hidden = S.view === 'signedout';
+    bottom.innerHTML = S.view === 'signedout' ? '' : '<div class="sum"><span class="lbl">' + t.bottomTotal + '</span><span class="fig">' + body.total + '</span></div><button class="btn primary" type="button">' + t.confirm + '</button>';
+    detailPanel(t);
+    document.documentElement.lang = S.lang;
+    pin();
+    // ?undo=1: the kit's undo bar, as after a reversible action (a long clock: it stays while the checks run)
+    if (S.undo) kitUndo({ text: t.undone, undo: () => {}, seconds: 3600, lang: S.lang });
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.detail && !kitShell.open) { S.detail = false; render(); } });
+  window.addEventListener('hashchange', render);
+  window.addEventListener('resize', pin);
+  render();
+  if (q.get('menu') === '1') { const b = document.querySelector('.kit-burger'); if (b) b.click(); }
+})();
+</script>
+</body>
+</html>
