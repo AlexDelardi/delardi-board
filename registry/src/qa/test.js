@@ -3042,6 +3042,8 @@ async function shot(page, name) {
     await page.click("#oc-handoff");
     const hcf = await cfInfo(page);
     check("u1 hand-off (UX-03 F6): its confirm says one ticket agrees", hcf.title === "Hand off this unresolved sale?" && /One ticket agrees with this sale: D-000003\./.test(hcf.text), JSON.stringify(hcf));
+    check("u1 hand-off: the ticket number in its confirm keeps to one line",
+      await page.evaluate(() => [...document.querySelectorAll(".kit-confirm .oc-no")].some((n) => n.textContent === "D-000003" && getComputedStyle(n).whiteSpace === "nowrap")));
     await no(page);
     await page.click("#oc-match");
     const cf = await cfInfo(page);

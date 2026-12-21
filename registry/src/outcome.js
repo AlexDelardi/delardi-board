@@ -497,6 +497,18 @@ function withNo(text, no) {
   if (i < 0) return [text];
   return [text.slice(0, i), el("span", { class: "oc-no", text: no }), text.slice(i + no.length)];
 }
+// The check's summary as a confirm line, every ticket number in it kept on one line (UX-03 screenshot c, in the confirm too).
+function summaryLine(a) {
+  const text = checkSummary(a);
+  if (!text) return null;
+  const c = S.check && S.check.id === a.id ? S.check : null;
+  let parts = [text];
+  for (const r of (c && c.results) || []) {
+    if (!r.no) continue;
+    parts = parts.flatMap((x) => (typeof x === "string" ? withNo(x, r.no) : [x]));
+  }
+  return el("p", { class: "kit-calm" }, ...parts);
+}
 // What the check of this attempt found, for the hand-off's confirm (UX-03 F6): the button is the same whatever it found.
 function checkSummary(a) {
   if (S.mode !== a.mode) return tr("The till is now in {now}; this sale was sent in {then}. It can be checked only in {then}.", { now: modeName(S.mode), then: modeName(a.mode) });
@@ -783,7 +795,7 @@ async function handOff() {
   if (!a || a.state !== "unknown" || !S.rights.manage) return;
   if (S.mode === a.mode && (a.mode !== "live" || !checkFinished(a))) return;
   const yes = await kitConfirm({ title: tr("Hand off this unresolved sale?"),
-    body: [checkSummary(a), tr("The sale moves to an open case with unknown status, kept in this tab, and the till is free for a new sale. The case is never posted again.")].filter(Boolean),
+    body: [summaryLine(a), tr("The sale moves to an open case with unknown status, kept in this tab, and the till is free for a new sale. The case is never posted again.")].filter(Boolean),
     changes: changesOf(a), ok: tr("Hand off the case"), lang: LANG });
   if (!yes || S.attempt !== a) return;
   if (!(await readDraft(a)) || S.attempt !== a) return;
