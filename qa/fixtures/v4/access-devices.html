@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!--
+  A small invented copy of the R15 Access Devices screen (vis-r15 access-devices), for the tool assertion "Access
+  Devices: table and folded blocks" of guideline v4 section 8 (wave 6, slice 6.1, task 6.1-5; qa/v4-tools.cjs): the
+  table folds into blocks at 1000 px of frame width (section 2). Test-only: not a tool, not linked from anywhere. Every
+  name and date is invented ("Sample tablet 1", "Test person A"). The folding table is the model page's (fold.js).
+  ?lang=ru gives Russian labels.
+-->
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>v4 fixture: Access Devices</title>
+<link rel="stylesheet" href="../../../ui/kit.css">
+<link rel="stylesheet" href="v4.css">
+<style>
+.pg{padding:0 24px 32px}
+.head h1{margin:20px 0 16px;font:normal 28px/1.2 var(--serif);color:var(--navy-deep)}
+.frame{container-type:inline-size;padding:8px 20px 12px;min-width:0}
+.frame>.h2{margin:8px 0 4px;padding-bottom:12px;border-bottom:1px solid var(--mist)}
+.tbl td,.tbl th{white-space:normal;vertical-align:middle}
+.tbl.dv tbody th[scope=row]{text-align:left;font-weight:400;color:var(--navy-deep);padding:12px}
+.tbl.dv td.fg{text-align:right}.dv th.fg{width:1%;color:transparent}
+@media (max-width:719px){.pg{padding:0 16px 24px}.frame{padding:4px 12px 8px}.head h1{font-size:24px}}
+</style>
+<style id="fold"></style>
+</head>
+<body>
+<main class="pg" id="main"></main>
+<script src="fold.js"></script>
+<script>
+(function () {
+  const ru = new URLSearchParams(location.search).get('lang') === 'ru';
+  const t = (en, r) => (ru ? r : en);
+  document.getElementById('fold').textContent = foldCss('dv', 1000, '.tbl.dv tbody tr{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.tbl.dv td.fg{grid-column:1 / -1;flex-direction:row;justify-content:flex-start}.tbl.dv td.fg::before{display:none}.tbl.dv td.fg .btn{min-width:120px}');
+  const day = (d, m) => d + ' ' + (ru ? ['окт', 'ноя', 'дек'] : ['Oct', 'Nov', 'Dec'])[m - 10] + ' 2026';
+  const D = [['Sample tablet 1', 'Browser X 17', 'Test person A, Test person B', day(2, 10), day(19, 12)], ['Sample tablet 2', 'Browser X 17', 'Test person C', day(14, 10), day(18, 12)],
+    ['Sample desktop 3', 'Browser Y 120', 'Test person D', day(1, 11), day(17, 12)], ['Sample phone 4', 'Browser Z 18', 'Test person E', day(20, 11), day(16, 12)]];
+  const H = [[t('Device', 'Устройство'), ''], [t('Browser', 'Браузер'), ''], [t('People', 'Сотрудники'), ''], [t('First seen', 'Первый вход'), ''], [t('Last seen', 'Последний вход'), ''], [t('Action', 'Действие'), 'fg']];
+  const tb = ftable('dv', H, D.map(d => d.concat('<button class="btn" type="button" aria-label="' + t('Forget', 'Забыть') + ': ' + d[0] + '">' + t('Forget', 'Забыть') + '</button>')));
+  document.documentElement.lang = ru ? 'ru' : 'en';
+  document.getElementById('main').innerHTML = '<div class="head"><h1>' + t('Devices', 'Устройства') + '</h1></div>' +
+    '<section class="frame" id="f-devices"><h2 class="h2">' + t('Sample devices', 'Пробные устройства') + '</h2>' + tb + '</section>';
+})();
+</script>
+</body>
+</html>

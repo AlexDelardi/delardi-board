@@ -1054,4 +1054,167 @@ async function keyboard(page, exp) {
 
 const CHECKS = { pageScroll, boxScroll, spill, mixedFrame, bar, tabs, menu, currency, phoneTabs, pinning, bottomBar, targets, textSize, contrast, matrix, rowHeight, folded, foldPoints, keyboard };
 
-module.exports = Object.assign({ CHECKS, DEFAULTS, COLORS, SLACK, barList, ensure }, CHECKS);
+// =====================================================================================================================
+// Tool assertions (section 8, "Tool assertions"; task 6.1-5). One named set per tool page, each tagged with the step
+// that switches it on (section 9: V2 Catalogue and Inventory, V3 Cash Registry, V4a CRM, V4b Performance, V5 Tasks,
+// Access and Home). A set is switched off until its step: runToolSet refuses unless a step flag at or after the set's
+// step is given (opts.step, or the environment's V4_STEP), so it cannot run early by mistake. In this slice (V0) only
+// a proof on invented fixtures passes the flag (qa/v4-tools.cjs).
+// Each assertion is data (the guideline's numbers, under `data`) and, once proved, a function (page, exp) → findings.
+// An assertion without a function is "not proved yet": it is proved and switched on in its own step.
+const STEPS = ['V0', 'V1', 'V2', 'V3', 'V4a', 'V4b', 'V5', 'V6'];
+const NOT_PROVED = 'not proved yet';
+
+// the width the page is laid out for (the media queries' width) and the document's width
+const widths = (page) => page.evaluate(() => ({ w: innerWidth, cw: document.documentElement.clientWidth }));
+// the value for width w in a list of [from, value] steps, sorted by from
+const byWidth = (steps, w) => steps.reduce((v, [from, x]) => (w >= from ? x : v), undefined);
+
+// Catalogue gallery (section 4, component widths): 2 columns below 1000; 3 from 1000; 4 from 1100; 5 from 1500;
+// 6 from 1850. Counted as a person sees it: the cards of the first row (tops within 4 px) at distinct left edges;
+// the grid's own track count must agree. There must be more cards than columns, so a full row shows.
+// exp.catalogue: { grid, item }
+const CATALOGUE_COLUMNS = [[0, 2], [1000, 3], [1100, 4], [1500, 5], [1850, 6]];
+async function catalogueColumns(page, exp) {
+  const c = Object.assign({ grid: '.grid', item: '.grid > .card' }, (exp && exp.catalogue) || {}), f = mk('catalogueColumns');
+  await ensure(page);
+  const { w } = await widths(page);
+  const want = byWidth(CATALOGUE_COLUMNS, w);
+  const g = await page.evaluate(([gs, is]) => {
+    const V = window.__v4, grid = document.querySelector(gs);
+    if (!grid || !V.drawn(grid)) return null;
+    const items = Array.from(document.querySelectorAll(is)).filter(V.drawn).map(n => n.getBoundingClientRect());
+    if (!items.length) return { n: 0 };
+    const top = Math.min(...items.map(r => r.top));
+    const lefts = new Set(items.filter(r => Math.abs(r.top - top) < 4).map(r => Math.round(r.left)));
+    const tracks = getComputedStyle(grid).gridTemplateColumns.split(/\s+/).filter(Boolean).length;
+    return { n: items.length, cols: lefts.size, tracks };
+  }, [c.grid, c.item]);
+  if (!g) return [f(c.grid, 'gallery not found or not drawn')];
+  if (g.n <= want) return [f(c.item, g.n + ' cards drawn: too few to show ' + want + ' columns at ' + w + ' px')];
+  const o = [];
+  if (g.cols !== want) o.push(f(c.grid, g.cols + ' columns at ' + w + ' px; expected ' + want));
+  if (g.tracks !== want) o.push(f(c.grid, 'the grid has ' + g.tracks + ' column tracks at ' + w + ' px; expected ' + want));
+  return o;
+}
+
+// Access fold points (section 2, Folding table): fold points on the frame's inner width (the shared foldPoints check
+// at the limit minus one, the limit and the limit plus one, and as the page stands). exp.access.folds: [{ table, frame,
+// limit }], exp.access.beside: [{ table, area }].
+const ACCESS_FOLDS = { logins: 900, latest: 520, devices: 1000 };
+async function accessFolds(page, exp) {
+  const a = (exp && exp.access) || {};
+  return (await foldPoints(page, { folds: a.folds || [], beside: a.beside || [] })).map(x => Object.assign(x, { check: 'accessFolds' }));
+}
+
+// Access Logins (section 4 and 8): Latest sign-ins sits below the matrix through 1799 px of screen width and beside
+// it from 1800; the matrix stays whole at both (checked from 1799 up). exp.access: { matrixFrame, matrixTable, latest }
+const LOGINS_BESIDE_FROM = 1800;
+async function accessLoginsBeside(page, exp) {
+  const a = Object.assign({ matrixFrame: '#f-logins', matrixTable: '.tbl.us', latest: '#f-latest' }, (exp && exp.access) || {}), f = mk('accessLoginsBeside');
+  await ensure(page);
+  const { w } = await widths(page);
+  const g = await page.evaluate(([mf, mt, ls, SLACK]) => {
+    const V = window.__v4, fr = document.querySelector(mf), l = document.querySelector(ls), t = fr && fr.querySelector(mt);
+    if (!fr || !l || !t || !V.drawn(fr) || !V.drawn(l) || !V.drawn(t)) return null;
+    const r = fr.getBoundingClientRect(), s = l.getBoundingClientRect();
+    return { below: s.top >= r.bottom - SLACK, beside: s.left >= r.right - SLACK && s.top < r.bottom - SLACK && r.top < s.bottom - SLACK, folded: V.folded(t) };
+  }, [a.matrixFrame, a.matrixTable, a.latest, SLACK]);
+  if (!g) return [f(a.matrixFrame + ', ' + a.latest, 'the matrix, its table or Latest sign-ins is not drawn')];
+  const o = [];
+  if (w < LOGINS_BESIDE_FROM && !g.below) o.push(f(a.latest, 'not below the matrix at ' + w + ' px (below through ' + (LOGINS_BESIDE_FROM - 1) + ')'));
+  if (w >= LOGINS_BESIDE_FROM && !g.beside) o.push(f(a.latest, 'not beside the matrix at ' + w + ' px (beside from ' + LOGINS_BESIDE_FROM + ')'));
+  if (w >= LOGINS_BESIDE_FROM - 1 && g.folded) o.push(f(a.matrixTable, 'the matrix is folded at ' + w + ' px; it stays whole on both sides of ' + LOGINS_BESIDE_FROM));
+  return o;
+}
+
+// Access People and Rights (section 4, List + one item, 720): below 720 px a picker replaces the list; from 720 the
+// list and one person side by side. exp.access: { picker, list, detail }
+const PEOPLE_LIST_FROM = 720;
+async function accessPeoplePicker(page, exp) {
+  const a = Object.assign({ picker: '.pick', list: '.who', detail: '.one' }, (exp && exp.access) || {}), f = mk('accessPeoplePicker');
+  await ensure(page);
+  const { w } = await widths(page);
+  const g = await page.evaluate(([p, l, d]) => {
+    const V = window.__v4, q = (s) => document.querySelector(s);
+    const L = q(l), D = q(d);
+    const side = L && D && V.drawn(L) && V.drawn(D) && D.getBoundingClientRect().left >= L.getBoundingClientRect().right - 2;
+    return { picker: V.drawn(q(p)), list: V.drawn(L), detail: V.drawn(D), side: !!side };
+  }, [a.picker, a.list, a.detail]);
+  const o = [];
+  if (!g.detail) o.push(f(a.detail, 'the person is not drawn'));
+  if (w < PEOPLE_LIST_FROM) {
+    if (!g.picker) o.push(f(a.picker, 'no picker at ' + w + ' px (below ' + PEOPLE_LIST_FROM + ')'));
+    if (g.list) o.push(f(a.list, 'the list is drawn at ' + w + ' px; the picker replaces it below ' + PEOPLE_LIST_FROM));
+  } else {
+    if (g.picker) o.push(f(a.picker, 'the picker is drawn at ' + w + ' px; the list is shown from ' + PEOPLE_LIST_FROM));
+    if (!g.list) o.push(f(a.list, 'no list at ' + w + ' px (from ' + PEOPLE_LIST_FROM + ')'));
+    else if (!g.side) o.push(f(a.detail, 'the person is not beside the list at ' + w + ' px'));
+  }
+  return o;
+}
+
+const TOOL_SETS = {
+  home: { title: 'Home', step: 'V5', screens: ['home'], assertions: [
+    { id: 'tiles', text: 'Home tile counts and picture ratios', status: NOT_PROVED, data: { ratio: [[0, '5:2'], [900, '4:1'], [1100, '5:2']], namesWrapTo: 2 } },
+    { id: 'accessBadge', text: 'Access badge (unread notices) only with the right to open Access', status: NOT_PROVED }] },
+  catalogue: { title: 'Catalogue', step: 'V2', screens: ['catalogue', 'catalogue-design'], assertions: [
+    { id: 'columns', text: 'Catalogue column counts: 2 below 1000; 3 from 1000; 4 from 1100; 5 from 1500; 6 from 1850', status: 'proved', data: { columns: CATALOGUE_COLUMNS }, run: catalogueColumns },
+    { id: 'scopeRow', text: 'Scope row under the bar in staff and client view (count, filters; Client view action for staff only)', status: NOT_PROVED },
+    { id: 'clientView', text: 'No brand, reference, piece count or internal state in client view (availability words of section 3 allowed)', status: NOT_PROVED, data: { allowed: ['In stock', 'In transit', 'To order'] } }] },
+  inventory: { title: 'Inventory', step: 'V2', screens: ['inventory', 'inventory-review'], assertions: [
+    { id: 'phoneRowGroups', text: 'Inventory phone row groups', status: NOT_PROVED }] },
+  cashRegistry: { title: 'Cash Registry', step: 'V3', screens: ['registry'], assertions: [
+    { id: 'saleColumns', text: 'Sale columns: about 60/40 from 900 px; one column with the bottom bar to 899', status: NOT_PROVED, data: { twoFrom: 900 } },
+    { id: 'mainAction', text: '52 px main action', status: NOT_PROVED, data: { height: 52 } },
+    { id: 'refusedPanel', text: 'Refused-post panel text', status: NOT_PROVED }] },
+  crm: { title: 'CRM', step: 'V4a', screens: ['crm', 'crm-list'], assertions: [
+    { id: 'columns', text: 'CRM client page column counts: one to 720, two from 721, three from 1024', status: NOT_PROVED, data: { columns: [[0, 1], [721, 2], [1024, 3]] } },
+    { id: 'bottomBar', text: 'Bottom bar to 720', status: NOT_PROVED, data: { upTo: 720 } }] },
+  performance: { title: 'Performance', step: 'V4b', screens: ['performance', 'perf-year', 'perf-brands', 'perf-incentive', 'perf-inputs', 'perf-managers', 'perf-my'], assertions: [
+    { id: 'chartTableParity', text: 'Chart/table parity: every chart value in the table at its width, named omissions only', status: NOT_PROVED },
+    { id: 'managersEstimate', text: 'Managers: Estimate in Bold in the sums box', status: NOT_PROVED }] },
+  tasks: { title: 'Tasks', step: 'V5', screens: ['tasks'], assertions: [
+    { id: 'panelWidths', text: 'Panel widths: full-width view to 900; 480 px from 901; 560 px from 1101', status: NOT_PROVED, data: { width: [[0, 'full'], [901, 480], [1101, 560]] } },
+    { id: 'factsColumns', text: 'Facts columns: two at 1100 and under, four from 1101', status: NOT_PROVED, data: { columns: [[0, 2], [1101, 4]] } }] },
+  accessPeople: { title: 'Access People and Rights', step: 'V5', screens: ['access'], assertions: [
+    { id: 'picker', text: 'Picker below 720, list + one person from 720', status: 'proved', data: { listFrom: PEOPLE_LIST_FROM }, run: accessPeoplePicker }] },
+  accessDevices: { title: 'Access Devices', step: 'V5', screens: ['access-devices'], assertions: [
+    { id: 'folds', text: 'Table and folded blocks: folds at 1000 px of frame width', status: 'proved', data: { limit: ACCESS_FOLDS.devices }, run: accessFolds },
+    { id: 'rename', text: 'The rename state (the name becomes a field in the row)', status: NOT_PROVED }] },
+  accessNotices: { title: 'Access Notices', step: 'V5', screens: ['access-notices'], assertions: [
+    { id: 'unreadRow', text: 'Unread tag, fill and rule, one target per row', status: NOT_PROVED }] },
+  accessLogins: { title: 'Access Logins', step: 'V5', screens: ['access-logins'], assertions: [
+    { id: 'folds', text: 'Fold points on the frame\'s inner width: matrix 900, Latest sign-ins 520', status: 'proved', data: { matrix: ACCESS_FOLDS.logins, latest: ACCESS_FOLDS.latest }, run: accessFolds },
+    { id: 'beside', text: 'Latest sign-ins below the matrix through 1799 px of screen width, beside it from 1800; the matrix whole at both', status: 'proved', data: { besideFrom: LOGINS_BESIDE_FROM }, run: accessLoginsBeside },
+    { id: 'denied', text: 'Denied state blank and hatched in the table, worded in the fold, one accessible label, both states on one tinted row, key visible (the shared matrix check; proved on the model page, on Access in V5)', status: NOT_PROVED, uses: 'matrix' }] }
+};
+
+// The step flag: opts.step, else the environment's V4_STEP. Unset means the slice's own step, V0, where every tool set
+// is off.
+function stepGiven(opts) { return (opts && opts.step) || process.env.V4_STEP || null; }
+// The set, if its step is switched on by the flag; otherwise an error that says why (it never runs early by mistake).
+function toolSet(name, opts) {
+  const set = TOOL_SETS[name];
+  if (!set) throw new Error('unknown tool set ' + name + '; known: ' + Object.keys(TOOL_SETS).join(', '));
+  const given = stepGiven(opts);
+  if (given !== null && !STEPS.includes(given)) throw new Error('unknown step ' + given + '; steps: ' + STEPS.join(', '));
+  if (given === null || STEPS.indexOf(given) < STEPS.indexOf(set.step)) {
+    throw new Error('tool set ' + name + ' is switched off until step ' + set.step + ' (step flag: ' + (given || 'none') + '); give { step: \'' + set.step + '\' } or V4_STEP=' + set.step + ' only when that step is built or for a proof on fixtures');
+  }
+  return set;
+}
+// Runs a set's proved assertions (opts.only: their ids) and returns { findings, notProved: [ids] }; refuses an off set.
+async function runToolSet(name, page, exp, opts) {
+  const set = toolSet(name, opts);
+  const only = (opts && opts.only) || null;
+  const findings = [], notProved = [];
+  for (const a of set.assertions) {
+    if (only && !only.includes(a.id)) continue;
+    if (!a.run) { notProved.push(a.id); continue; }
+    (await a.run(page, exp)).forEach(x => findings.push(Object.assign(x, { check: name + '.' + a.id })));
+  }
+  return { findings, notProved };
+}
+
+module.exports = Object.assign({ CHECKS, DEFAULTS, COLORS, SLACK, barList, ensure, STEPS, TOOL_SETS, toolSet, runToolSet }, CHECKS);

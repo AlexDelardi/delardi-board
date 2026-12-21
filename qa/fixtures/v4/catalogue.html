@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<!--
+  A small invented copy of the R15 Catalogue gallery (vis-r15 catalogue), for the tool assertion "Catalogue column
+  counts" of guideline v4 section 8 (wave 6, slice 6.1, task 6.1-5; qa/v4-tools.cjs). Test-only: not a tool, not
+  linked from anywhere. Every name and figure is invented ("Sample design 01", "ZZ-R-001").
+  The gallery's widths are R15's media queries as they are (2 columns below 1000; 3 from 1000; 4 from 1100; 5 from
+  1500; 6 from 1850). R15 also draws 1 column at 359 px and under, below the guideline's narrowest width (360), so it
+  is left out here. Photos are plain 4:3 boxes. ?lang=ru gives Russian labels.
+-->
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>v4 fixture: Catalogue gallery</title>
+<link rel="stylesheet" href="../../../ui/kit.css">
+<link rel="stylesheet" href="v4.css">
+<style>
+.sub{display:flex;align-items:center;gap:12px;padding:12px 24px;border-bottom:1px solid var(--mist);flex-wrap:wrap}
+.scope{display:inline-flex;align-items:center;min-height:44px;color:var(--navy-deep);font:normal 21px/1.3 var(--serif)}
+.sub .sp{flex:1}
+.sub-count{color:var(--slate);font:13px/1.45 var(--sans);white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:0 32px;padding:8px 24px 48px;list-style:none;margin:0}
+.card{position:relative;padding:24px 0 32px;border-bottom:1px solid var(--mist);text-align:center}
+.ph{display:block;width:100%;aspect-ratio:4/3;background:var(--card)}
+.cmeta{margin-top:12px;font:13px/1.45 var(--sans);color:var(--slate)}
+.cname{margin:4px 0 0;font:normal 21px/1.3 var(--serif);color:var(--navy-deep);overflow-wrap:anywhere}
+.cprice{margin-top:4px;font:15px/1.5 var(--sans);color:var(--slate);font-variant-numeric:tabular-nums}
+.ph-wrap{padding:0 48px}
+@media (min-width:1100px){.grid{grid-template-columns:repeat(4,1fr);gap:0 24px;padding:8px 32px 48px}.ph-wrap{padding:0 24px}.sub{padding:12px 32px}}
+@media (min-width:1500px){.grid{grid-template-columns:repeat(5,1fr)}}
+@media (min-width:1850px){.grid{grid-template-columns:repeat(6,1fr)}}
+@media (max-width:999px){.grid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:599px){.grid{gap:0 16px;padding:0 16px 32px}.sub{padding:8px 16px}.ph-wrap{padding:0 8px}.cname{font-size:17px}.cprice{font-size:13px}.scope{font-size:17px}}
+</style>
+</head>
+<body>
+<main id="main"></main>
+<script>
+(function () {
+  const ru = new URLSearchParams(location.search).get('lang') === 'ru';
+  const t = (en, r) => (ru ? r : en);
+  const money = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0');
+  let h = '<div class="sub"><span class="scope">' + t('All brands · All categories', 'Все бренды · Все категории') + '</span><span class="sp"></span>' +
+    '<span class="sub-count">' + t('14 designs', '14 моделей') + '</span></div><ul class="grid">';
+  for (let i = 1; i <= 14; i++) {
+    const n = (i < 10 ? '0' : '') + i;
+    h += '<li class="card"><div class="ph-wrap"><div class="ph" role="img" aria-label="' + t('Sample design ', 'Пробная модель ') + n + '"></div></div>' +
+      '<div class="cmeta">' + t('Sample brand', 'Пробный бренд') + ' · ZZ-R-0' + n + '</div>' +
+      '<div class="cname">' + t('Sample design ', 'Пробная модель ') + n + '</div>' +
+      '<div class="cprice">' + money(1000000 + i * 250000) + ' ' + t('so\'m', 'сум') + '</div></li>';
+  }
+  document.documentElement.lang = ru ? 'ru' : 'en';
+  document.getElementById('main').innerHTML = h + '</ul>';
+})();
+</script>
+</body>
+</html>
