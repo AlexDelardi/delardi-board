@@ -109,6 +109,7 @@ const S = {
   token: null, name: null, expires_at: null, rights: { view: false, post: false, void: false, manage: false, crm: false },
   mode: null, ref: null,             // ref: the `reference` answer (sellers, cash notice, address)
   locked: true,
+  refusedWaiting: false,          // a refused sale waits behind the kept one (outcome.js takeRefused); boot says so
   sale: newSale(),
   lastPct: null,                     // the discount % last typed on any line
   lastPosted: null,                  // the `post` answer, for the receipt if the ticket cannot be read
@@ -259,8 +260,9 @@ async function api(action, body) {
   let data = {};
   try { data = await res.json(); } catch (e) { /* empty body */ }
   if (!res.ok) {
-    // A lost session locks the page; the sale on screen is kept.
-    if (res.status === 401) lockDown();
+    // A lost session locks the page; the sale on screen is kept. Only for the session this page still holds: a late 401
+    // to a request from before a lock or another sign-in says nothing about the session now (UX-03 F2).
+    if (res.status === 401 && (payload.token || null) === S.token) lockDown();
     // The till was switched on another device: show the mode it is in now, and read the settings again.
     const sw = res.status === 409 && /^the till was switched to (training|live) — reload$/.exec(data.error || "");
     if (sw) {
@@ -282,6 +284,7 @@ function syncMode(mode) {
   if (S.locked) return;
   if (route().name === "admin") { renderAll(); return; }
   redrawHeader();
+  redrawOutcome();                                 // U1-1: a sale with unknown status says what the new mode allows
 }
 
 /* ----------------------------------------------------------------- dialogs
@@ -340,10 +343,22 @@ function dropTyping() {
 }
 // A tab: straight on with nothing typed, else after the question.
 function tabGo(e) {
-  if (!setTotalDirty() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault();
   const href = e.currentTarget.getAttribute("href");
-  kitUnsavedAsk(LANG).then((ok) => { if (ok) { dropTyping(); location.hash = href; } });
+  const frozen = leavingFrozen(href);
+  if ((!setTotalDirty() && !frozen) || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  (frozen ? askLeaveFrozen() : kitUnsavedAsk(LANG)).then((ok) => { if (ok) { dropTyping(); location.hash = href; } });
+}
+// U1-1: leaving the review of a sale whose outcome is unknown asks first (Check Tickets is the way to look; New sale
+// leads back to the same review, so it does not ask).
+function leavingFrozen(href) {
+  if (!S.attempt || S.locked || route().name !== "review" || !href) return false;
+  const h = href.startsWith("#") ? href : (() => { try { const u = new URL(href, location.href); return u.pathname === location.pathname ? u.hash : null; } catch (e) { return null; } })();
+  return h !== null && h !== "" && !/^#\/(review|sale|pay)\b/.test(h);
+}
+function askLeaveFrozen() {
+  return kitConfirm({ title: tr("Leave the review?"), body: tr("This sale's status is unknown. It stays frozen and comes back under New sale."),
+    ok: tr("Leave"), cancel: tr("Stay"), lang: LANG });
 }
 
 /* ------------------------------------------------------------------ header */
@@ -355,10 +370,14 @@ function tabGo(e) {
 // only once the way out goes on, so Stay on the till's own question keeps it.
 function beforeLeave(href) {
   const go = () => { dropTyping(); return true; };
-  if (S.locked || !S.sale.lines.length || !href) return Promise.resolve(go());
+  if (S.locked || !href || (!S.sale.lines.length && !S.attempt)) return Promise.resolve(go());
   let same = false;
   try { same = new URL(href, location.href).pathname === location.pathname; } catch (e) {}
-  if (same) return Promise.resolve(go());
+  if (same) return leavingFrozen(href) ? askLeaveFrozen().then((ok) => (ok ? go() : false)) : Promise.resolve(go());
+  // U1-1: a sale with unknown status is kept in this tab only
+  if (S.attempt) return kitConfirm({ title: tr("Leave the till?"), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG,
+    body: tr("A sale with unknown status is kept in this tab. If the tab is closed it is lost: check Tickets before entering it again.") })
+    .then((ok) => { if (!ok) return false; ocLeaveConfirmed(); return go(); });
   return kitConfirm({ title: tr("Leave the till?"), body: tr("The sale on screen will be lost."), ok: tr("Leave"), cancel: tr("Stay"), lang: LANG })
     .then((ok) => (ok ? go() : false));
 }
@@ -509,11 +528,16 @@ function restoreSession() {
   kitUnsavedBack({ lang: () => LANG, onLeave: dropTyping });
   let kept = 0;
   if (restoreSession()) {
-    try { await loadReference(); S.locked = false; activeNow(); loadDrafts(); kept = takeKeptSale(); }
+    // U1-1: a sale sent and not known (or handed off) comes back from the tab, with the rights just read
+    try { await loadReference(); S.locked = false; activeNow(); loadDrafts(); kept = outcomeBoot(takeKeptSale); }
     catch (e) { if (e.status !== 401) { S.token = null; sstore(SESSION_KEY, null); } }
   }
   if (S.locked) $("#app").innerHTML = "";          // nothing behind the gate
   renderAll();
   renderGate();
-  if (kept) toast(tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }));
+  // one toast: the kept sale, and a refused sale that waits behind it (takeRefused), so neither overwrites the other
+  const said = [kept ? tr("The sale in progress is kept: {n}.", { n: pl(kept, "piece") }) : "",
+    S.refusedWaiting ? tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.") : ""].filter(Boolean);
+  S.refusedWaiting = false;
+  if (said.length) toast(said.join(" "));
 })();

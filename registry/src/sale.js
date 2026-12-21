@@ -456,8 +456,10 @@ function renderLine(l, i) {
 
 /* ------------------------------------------------------------------ screen */
 function renderSale(main) {
+  if (S.attempt) { go("#/review"); return; }       // a sale sent with its outcome unknown: no new sale until it is resolved (U1-1)
   if (!S.rights.post) {
-    main.append(el("div", { class: "notice", text: tr("Your account cannot make sales.") }));
+    // U1-1: a manager who does not sell still sees the open cases and can check or close them
+    main.append(...[caseBand(), lostLine(), el("div", { class: "notice", text: tr("Your account cannot make sales.") })].filter(Boolean));
     return;
   }
   const s = S.sale;
@@ -480,6 +482,8 @@ function renderSale(main) {
     el("button", { type: "button", class: "btn primary big", id: "to-pay", disabled: saleReady() ? null : true,
       onclick: () => go("#/pay") }, tr("Payment →")));
   main.append(el("section", { class: "sheet", id: "screen-sale" },
+    caseBand(),                                    // U1-1: handed-off sales with unknown status (Manage the till)
+    lostLine(),                                    // U1-1: a kept sale that could not be read at boot
     el("div", { class: "sale-head" }, el("h1", { class: "title", text: tr("New sale") }),
       el("div", { class: "aside" }, sellerSelect(), suspendTools())),
     s.draft_id ? el("p", { class: "resumed", text: tr("Resumed suspended sale #{n}. Post it, or suspend it again.", { n: s.draft_id }) }) : null,
@@ -620,6 +624,7 @@ function draftToSale(d) {
   return s;
 }
 async function resumeDraft(d, ask) {
+  if (draftHeld(d.draft_id) || S.attempt) { toast(tr("Part of a sale with unknown status: check Tickets first.")); return; }   // U1-1 point 6
   const s = S.sale;
   if (ask && s.lines.length && s.draft_id !== d.draft_id) {
     const yes = await kitConfirm({ title: tr("Resume suspended sale #{n}?", { n: d.draft_id }), body: tr("The sale on screen will be cleared."), ok: tr("Resume"), lang: LANG });
@@ -636,6 +641,7 @@ async function resumeDraft(d, ask) {
   }
 }
 async function cancelDraft(d) {
+  if (draftHeld(d.draft_id)) { toast(tr("Part of a sale with unknown status: check Tickets first.")); return false; }   // kept with the case
   const yes = await kitConfirm({ title: tr("Cancel suspended sale #{n}?", { n: d.draft_id }), body: tr("Its pieces are released and nothing of it is kept."),
     ok: tr("Cancel the suspended sale"), danger: true, lang: LANG });
   if (!yes) return false;
@@ -656,9 +662,10 @@ async function openDrafts(note) {
       el("p", { class: "small drafts-hint", text: tr("Up to five sales can be suspended. Every iPad sees them all.") }),
       loading && !list.length ? el("p", { class: "small", text: tr("Loading…") })
         : list.length ? list.map((d) => el("div", { class: "draft", "data-draft": d.draft_id }, draftSummary(d),
-          el("div", { class: "draft-act" },
-            el("button", { type: "button", class: "btn primary draft-resume", onclick: () => resumeDraft(d, true) }, tr("Resume")),
-            el("button", { type: "button", class: "btn draft-cancel", onclick: async () => { if (await cancelDraft(d)) render(false); } }, tr("Cancel it")))))
+          draftHeld(d.draft_id) ? el("p", { class: "small draft-held", text: tr("Part of a sale with unknown status: check Tickets first.") })
+            : el("div", { class: "draft-act" },
+              el("button", { type: "button", class: "btn primary draft-resume", onclick: () => resumeDraft(d, true) }, tr("Resume")),
+              el("button", { type: "button", class: "btn draft-cancel", onclick: async () => { if (await cancelDraft(d)) render(false); } }, tr("Cancel it")))))
           : el("p", { class: "small", text: tr("No sale is suspended.") })), null, "drafts");
   };
   render(true);

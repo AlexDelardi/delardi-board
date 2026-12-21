@@ -132,6 +132,7 @@ function renderTickets(main) {
     el("input", { type: "date", id, value: f[key], onchange: (ev) => tkSet({ [key]: ev.target.value }) }));
   main.append(el("section", { class: "sheet", id: "screen-tickets" },
     el("div", { class: "sheet-head" }, el("h1", { text: tr("Tickets") })),
+    checkBand(),                                   // U1-1: the sale with unknown status being checked, and Back to it
     el("div", { class: "tk-filters" },
       el("div", { class: "tk-q" }, q),
       date("tk-from", "From", "from"), date("tk-to", "To", "to"),
@@ -230,7 +231,7 @@ async function renderTicket(main, id) {
   }
   if (!wrap.isConnected) return;
   wrap.innerHTML = "";                            // the "Loading…" line goes
-  drawTicket(wrap, doc, { receipt: false, voidOpen: false, reason: "", err: null });
+  drawTicket(wrap, doc, { receipt: false, voidOpen: false, reason: "", err: null, compare: false });
 }
 function drawTicket(wrap, doc, ui) {
   const t = doc.ticket, lines = doc.lines || [], pays = doc.payments || [];
@@ -255,10 +256,16 @@ function drawTicket(wrap, doc, ui) {
         Number(l.discount_pct) ? el("small", { text: " −" + pctText(l.discount_pct) + "%" }) : null),
       el("div", { class: "tl-net money", text: fmtUZS(sign(l.net)) }));
   };
-  const payText = (p) => tr(METHOD_LABEL[p.method] || p.method || "") + (p.card_type ? " · " + (CARD_LABEL[p.card_type] || p.card_type) : "");
+  const payText = payLabel;                       // a Visa card is stored as method "visa" (UX-03 F3)
   const actions = [];
   if (mine && t.receipt_text) actions.push(el("button", { type: "button", class: "btn", id: "show-receipt", "aria-expanded": ui.receipt ? "true" : "false",
     onclick: () => { ui.receipt = !ui.receipt; redraw(); } }, tr(ui.receipt ? "Hide the receipt" : "Receipt")));
+  // U1-1: while a sale with unknown status is being checked, any ticket can be laid beside it
+  const subj = checkingSubject();
+  if (subj) actions.push(el("button", { type: "button", class: "btn", id: "compare", "aria-expanded": ui.compare ? "true" : "false",
+    onclick: () => { ui.compare = !ui.compare; redraw(); } }, tr(ui.compare ? "Hide the comparison" : "Compare with this sale")));
+  // UX-03 screenshot a: from a ticket opened while checking, straight back to the sale being checked
+  if (subj) actions.push(el("button", { type: "button", class: "btn", id: "tk-back-sale", onclick: () => backToSubject(subj) }, tr("Back to the sale")));
   if (canVoid && !ui.voidOpen) actions.push(el("button", { type: "button", class: "btn danger", id: "void",
     onclick: () => { ui.voidOpen = true; ui.err = null; redraw(); const r = $("#void-reason"); if (r) r.focus(); } }, tr("Void")));
   const submitVoid = async () => {
@@ -325,6 +332,7 @@ function drawTicket(wrap, doc, ui) {
         el("button", { type: "submit", class: "btn danger", id: "void-go" }, tr("Void this sale")),
         el("button", { type: "button", class: "btn subtle", onclick: () => { ui.voidOpen = false; ui.err = null; redraw(); } }, tr("Cancel")))) : null,
     actions.length ? el("div", { class: "tk-actions" }, actions) : null,
+    subj && ui.compare ? compareTable(subj, doc) : null,
     ui.receipt && t.receipt_text ? el("div", { class: "tk-receipt" },
       el("article", { class: "receipt", "aria-label": shownNo(t) },
         el("div", { class: "rc-mast" }, el("img", { src: LOGO_WORDMARK, alt: "Delardi" })),

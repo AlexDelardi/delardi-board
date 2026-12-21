@@ -161,6 +161,7 @@ function handle(body) {
       const t = find(u, body.task_id);
       if (!String(body.body || "").trim()) fail(409, "Write the comment first.");
       (comments[t.task_id] = comments[t.task_id] || []).push({ comment_id: Date.now(), body: String(body.body).trim(), author: u.name, at: new Date().toISOString() });
+      t.updated_at = new Date().toISOString();   // as tsk_comment does
       return [200, detail(u, t)];
     }
     if (action === "archive") {

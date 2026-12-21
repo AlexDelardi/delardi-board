@@ -119,7 +119,11 @@ const RU = {
   "Set {d}. It can be looked up here; each look is recorded.": "Задан {d}. Его можно посмотреть здесь; каждый просмотр записывается.",
   "Show passcode": "Показать код", "New passcode": "Новый код", "Hide": "Скрыть",
   "A new passcode for {name}?": "Новый код для: {name}?", "The current passcode stops working at once and they are signed out everywhere.": "Текущий код сразу перестанет работать, человек выйдет из системы везде.",
-  "Issue it": "Выдать", "Passcode for {name}": "Код доступа: {name}", "New passcode for {name}": "Новый код доступа: {name}",
+  "Issue it": "Выдать",
+  "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box.": "Ваш текущий код сразу перестанет работать, и вы выйдете из системы везде. Запишите новый код, прежде чем закрыть следующее окно.",
+  "I have noted it. Back to sign-in": "Код записан. Вернуться ко входу",
+  "The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps.": "Код мог уже смениться. Ваш прежний код может больше не работать. Если не получается войти, воспользуйтесь шагами восстановления администратора.",
+  "The change may have gone through. Look at their card before you issue another.": "Код мог уже смениться. Проверьте карточку, прежде чем выдавать новый код.", "Passcode for {name}": "Код доступа: {name}", "New passcode for {name}": "Новый код доступа: {name}",
   "Give it to them now. You can look it up again on their card.": "Передайте его сейчас. Позже код можно посмотреть в карточке человека.",
   "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again.": "Это ваш собственный код доступа, и вы уже вышли из системы. Запишите его до закрытия окна: он понадобится для входа.",
   "{name} is added.": "{name}: добавлен.",
@@ -250,6 +254,8 @@ const S = {
   panel: null,                       // { person (null: adding), form, busy, err, dirty }
   who: null,                         // the Rights screen on a narrow screen: whose rights are listed
   busy: {},                          // "person|right" → true while that switch is being saved
+  passBusyFor: {},                   // person_id → a mark while a new passcode for them is being asked or issued (page-wide: a
+                                     // card closed and opened again still has New passcode off)
   logins: null,                      // { days, data, err } once asked for
   devices: null,                     // { rows, err, busy, editing } once asked for
   notices: null,                     // { kind, data, err, busy } once asked for
@@ -370,17 +376,17 @@ async function api(action, body) {
 /* ----------------------------------------------------------------- dialogs
    modal(id, title, body, foot): a sheet over the page (not inside #app, so a
    redraw of the page leaves it open). A yes / no question is the kit's kitConfirm()
-   (ui/confirm.js). */
-function modal(id, title, body, foot, cls) {
+   (ui/confirm.js). fixed: the sheet has no × and a tap on the scrim does nothing (it closes only by its own button). */
+function modal(id, title, body, foot, cls, fixed) {
   const old = document.getElementById(id);
   if (old) old.remove();
   const close = () => { const h = document.getElementById(id); if (h) h.remove(); };
   const host = el("div", { id, class: "modal-wrap" + (cls ? " " + cls : "") },
-    el("div", { class: "modal-scrim", onclick: close }),
+    el("div", { class: "modal-scrim", onclick: fixed ? null : close, onmousedown: fixed ? (e) => e.preventDefault() : null }),   // fixed: a tap leaves focus where it is
     el("section", { class: "modal" + (cls ? " " + cls : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": id + "-title" },
       el("div", { class: "modal-head" },
         el("h3", { id: id + "-title", text: title }),
-        el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: close, text: "×" })),
+        fixed ? null : el("button", { class: "btn subtle close", type: "button", id: id + "-close", "aria-label": tr("Close"), onclick: close, text: "×" })),
       el("div", { class: "modal-body" }, body),
       foot ? el("div", { class: "modal-foot" }, foot) : null));
   document.body.appendChild(host);
@@ -588,7 +594,7 @@ function renderPanel() {
       el("div", { id: "pass-shown" }),
       el("div", { class: "pass-act" },
         p.passcode === "viewable" ? el("button", { type: "button", class: "btn", id: "pass-show", onclick: showPasscode, text: tr("Show passcode") }) : null,
-        el("button", { type: "button", class: "btn", id: "pass-new", onclick: newPasscode, text: tr("New passcode") })));
+        el("button", { type: "button", class: "btn", id: "pass-new", onclick: newPasscode, disabled: S.passBusyFor[p.person_id] ? true : null, text: tr("New passcode") })));
     body = [
       el("div", { class: "person-meta panel-tags" },
         el("span", { class: "tag " + (p.active ? "info" : "line"), id: "p-state", text: tr(p.active ? "Active" : "Switched off") }),
@@ -619,7 +625,7 @@ function renderPanel() {
   document.body.appendChild(host);
   if (adding && !touchDevice()) setTimeout(() => { const n = $("#p-name"); if (n && !n.value) n.focus(); }, 30);
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !document.querySelector(".kit-confirm") && !$("#code-dialog") && !document.querySelector("#kit-menu")) leavePanel(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.panel && !document.querySelector(".kit-confirm") && !$("#code-dialog") && !$("#pass-unknown") && !document.querySelector("#kit-menu")) leavePanel(); });
 function panelFail(P, e) { if (S.panel !== P) return; P.busy = false; P.err = e.message; renderPanel(); }
 async function savePerson() {
   const P = S.panel;
@@ -766,21 +772,54 @@ function handOverSaid(p, already, taker, r) {
 }
 // A passcode on screen: in a dialog of its own, built from the value and dropped with the dialog.
 // own: the passcode is the reader's own, and issuing it ended their session. The page stays as it is while they read
-// it, asks the server for nothing, and hands over to the home page's sign-in when the dialog is closed, whichever way it is closed.
+// it and asks the server for nothing. The box has no ×; the scrim and Escape do nothing; focus starts on its one button
+// and stays in the box. The button ("I have noted it. Back to sign-in") hands over to the home page's sign-in. The idle
+// lock, a lock in another tab and the shared idle check (dropAll) still take the box away, and the code with it.
 function showCode(title, code, own) {
   const note = own ? "This is your own passcode, and you are signed out now. Note it before you close this: you will need it to sign in again."
     : "Give it to them now. You can look it up again on their card.";
-  modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) })],
-    [el("button", { type: "button", class: "btn primary", id: "code-ok", onclick: () => { const h = $("#code-dialog"); if (h) h.remove(); }, text: tr("Close") })], "confirm");
+  const ok = el("button", { type: "button", class: "btn primary", id: "code-ok", onclick: () => { const h = $("#code-dialog"); if (h) h.remove(); }, text: tr(own ? "I have noted it. Back to sign-in" : "Close") });
+  const { host } = modal("code-dialog", title, [codeBox(code, "code-out"), el("p", { class: "small", id: "code-note", text: tr(note) })], [ok], "confirm", own);
   if (!own) return;
-  const host = $("#code-dialog");
+  host.dataset.own = "1";
+  // everything else on the page is out of reach (as ui/dialog.js does): inert and hidden from screen readers; what was
+  // already so is left as it was. #app is always taken, and given back only if no kit dialog is open and the page is not locked.
+  const app = $("#app"), changed = [];
+  for (const n of [...document.body.children]) {
+    if (n === host || n === app || ["SCRIPT", "STYLE", "TEMPLATE"].includes(n.tagName) || n.inert) continue;
+    changed.push([n, n.getAttribute("aria-hidden")]);
+    n.inert = true; n.setAttribute("aria-hidden", "true");
+  }
+  app.inert = true; app.setAttribute("aria-hidden", "true");
+  // Tab and Shift+Tab go round the box's own buttons; Escape is swallowed here, before the page's own Escape handlers
+  host.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return; }
+    if (e.key !== "Tab") return;
+    const f = [...host.querySelectorAll("button:not([disabled])")];
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    e.preventDefault();
+    f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+  });
+  const keepIn = (e) => { if (host.isConnected && !host.contains(e.target)) ok.focus(); };
+  document.addEventListener("focusin", keepIn);
+  ok.focus();
+  ownTouched();
   const seen = new MutationObserver(() => {
     if (host.isConnected) return;
     seen.disconnect();
+    document.removeEventListener("focusin", keepIn);
+    for (const [n, was] of changed) { n.inert = false; if (was === null) n.removeAttribute("aria-hidden"); else n.setAttribute("aria-hidden", was); }
+    if (!kitDlgOpen() && !S.locked) { app.inert = false; app.setAttribute("aria-hidden", "false"); }
     if (!S.locked) lockDown("passcode");
   });
   seen.observe(document.body, { childList: true });
 }
+// Whether one's own new passcode is on show (its session is over).
+const ownCodeOpen = () => !!document.querySelector('#code-dialog[data-own="1"]');
+// While it is: the shared "the server heard from this session" time is kept fresh, so no "still here" call goes out for a
+// session that is over (its 401 would send the page to the sign-in and take the code away before it was noted).
+function ownTouched() { if (ownCodeOpen() && typeof kitHubTouched === "function") kitHubTouched(); }
 // True when the page was locked, or signed in afresh, since the token was read: an answer to a request sent before that
 // belongs to a session that is over.
 const gone = (tok) => S.locked || S.token !== tok;
@@ -800,22 +839,63 @@ async function showPasscode() {
   } catch (e) { toast(e.message, true); }
   const b = $("#pass-show"); if (b) b.disabled = false;
 }
+// New passcode is off from the press until the whole flow has ended (the question, the call), for that person on the
+// whole page: closing the card and opening it again does not free it. An answer that is lost (no connection, no answer
+// in time) or cannot be read is said, never asked again by itself: the change may have gone through. For one's own
+// passcode a server error (5xx, or anything but a 4xx refusal) is taken the same way: the old one may no longer work.
+function passBusy(id, mark) {
+  if (mark) S.passBusyFor[id] = mark;
+  else if (S.passBusyFor[id]) delete S.passBusyFor[id];
+  const P = S.panel, b = P && P.person && P.person.person_id === id ? $("#pass-new") : null;
+  if (b) b.disabled = !!mark;
+}
 async function newPasscode() {
   const P = S.panel;
-  if (!P || !P.person) return;
-  const p = P.person;
-  const yes = await kitConfirm({ title: tr("A new passcode for {name}?", { name: p.name }), body: tr("The current passcode stops working at once and they are signed out everywhere."), ok: tr("Issue it"), lang: LANG });
-  if (!yes || S.panel !== P) return;
+  if (!P || !P.person || S.passBusyFor[P.person.person_id]) return;
+  const p = P.person, own = isMe(p), id = p.person_id, mark = {};
+  passBusy(id, mark);
+  // freed on every way out, unless the page let go of it meanwhile (a lock) and a new press holds it now
+  const free = () => { if (S.passBusyFor[id] === mark) passBusy(id, null); };
   try {
-    const tok = S.token, own = isMe(p);
-    const r = await api("new_passcode", { person_id: p.person_id });
+    const yes = await kitConfirm({ title: tr("A new passcode for {name}?", { name: p.name }),
+      body: tr(own ? "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box."
+        : "The current passcode stops working at once and they are signed out everywhere."), ok: tr("Issue it"), lang: LANG });
+    if (!yes || S.panel !== P) return;
+    const tok = S.token;
+    let r;
+    try {
+      r = await api("new_passcode", { person_id: id });
+    } catch (e) {
+      if (gone(tok)) return;                       // locked, or signed in afresh: nothing is said to the session that follows
+      free();
+      if (e.status === 0 || (own && !(e.status >= 400 && e.status < 500))) return passUnsure(p, own, e.message);
+      toast(e.message, true);
+      return;
+    }
     if (gone(tok)) return;                         // locked while the answer was on its way: the passcode is not shown
+    free();
+    if (!r || !r.person || typeof r.passcode !== "string" || !r.passcode) return passUnsure(p, own);
     putPerson(r.person);
-    if (S.panel === P) { P.person = r.person; renderPanel(); }
+    const Q = S.panel;                             // the card open now, if it is theirs (it may have been closed and opened again)
+    if (Q && Q.person && Q.person.person_id === id) { Q.person = r.person; renderPanel(); }
     renderAll();
     showCode(tr("New passcode for {name}", { name: p.name }), r.passcode, own);
     if (!own) loadDoc(true);                       // their own session ended with the old passcode: nothing more to ask
-  } catch (e) { toast(e.message, true); }
+  } finally { free(); }
+}
+// The answer to a new passcode was lost or could not be read. One's own: a box that says so and stays until it is
+// closed (the session may be over, so nothing is asked of the server). Someone else's: the error, and their card is read again.
+function passUnsure(p, own, msg) {
+  if (!own) {
+    const may = tr("The change may have gone through. Look at their card before you issue another.");
+    toast(msg ? msg + " " + may : may, true);      // a lost answer: the connection first, then what it means
+    loadDoc(true);
+    return;
+  }
+  const ok = el("button", { type: "button", class: "btn primary", id: "pass-unknown-ok", onclick: () => { const h = $("#pass-unknown"); if (h) h.remove(); }, text: tr("Close") });
+  modal("pass-unknown", tr("New passcode for {name}", { name: p.name }),
+    [el("p", { id: "pass-unknown-note", role: "alert", text: tr("The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps.") })], [ok], "confirm");
+  ok.focus();
 }
 
 /* ------------------------------------------------------------------ rights
@@ -1173,16 +1253,21 @@ function renderGate(why) {
 }
 // Drop the token and hand over to the home page's sign-in. Nobody's details, and no passcode, stay in memory or on screen.
 function lockDown(why) {
+  dropAll();
+  renderGate(why);
+}
+// The page lets go of everything: the token, the data, every open box (a passcode on show with it). lockDown hands over
+// after it; the single sign-in calls it on its own (leaving) before it sends the page to the home page itself.
+function dropAll() {
   S.token = null;
   sstore(SESSION_KEY, null);
   sstore(ACTIVE_KEY, null);
   S.locked = true;
   loadSeq++;
-  S.doc = null; S.err = null; S.panel = null; S.logins = null; S.devices = null; S.notices = null; S.who = null; S.busy = {};
+  S.doc = null; S.err = null; S.panel = null; S.logins = null; S.devices = null; S.notices = null; S.who = null; S.busy = {}; S.passBusyFor = {};
   kitMenuClose();
   document.querySelectorAll(".modal-wrap, .panel-wrap").forEach((n) => n.remove());
   $("#app").innerHTML = "";
-  renderGate(why);
 }
 // The person pressed Lock: the hand-over to the home page carries no place (the idle lock and a 401 keep it).
 function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }
@@ -1193,10 +1278,11 @@ function lockNow() { kitHubNoPlace(); lockDown(); toast(tr("Locked.")); }
 let lastActive = Date.now(), lastSaved = 0;
 function markActive() {
   lastActive = Date.now();
+  ownTouched();
   if (!S.locked && lastActive - lastSaved > 20000) { lastSaved = lastActive; sstore(ACTIVE_KEY, lastActive); }
 }
 function activeNow() { lastActive = lastSaved = Date.now(); sstore(ACTIVE_KEY, lastActive); }
-["pointerdown", "keydown", "touchstart", "wheel", "input"].forEach((ev) =>
+["pointerdown", "keydown", "touchstart", "wheel", "input", "scroll"].forEach((ev) =>
   window.addEventListener(ev, markActive, { passive: true, capture: true }));
 function idleCheck() {
   if (S.locked || !S.token || !touchDevice()) return;
@@ -1218,7 +1304,7 @@ function renderAll() {
   const r = route();
   const y = window.scrollY, mx = $("#matrix-wrap") ? $("#matrix-wrap").scrollLeft : 0;
   app.innerHTML = "";
-  if (!kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }   // an open kit dialog keeps the page inert
+  if (!kitDlgOpen() && !ownCodeOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }   // an open kit dialog, or one's own new passcode, keeps the page inert
   const main = el("main", { id: "main" });
   app.append(renderHeader(), main);
   ROUTES[r.name](main);
@@ -1228,7 +1314,8 @@ function renderAll() {
   if (mx && $("#matrix-wrap")) $("#matrix-wrap").scrollLeft = mx;
 }
 function restoreSession() {
-  kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow });          // the home page's sign-in, taken as this tool's own (ui/hub.js)
+  // leaving: another tab locked or signed in afresh, or the shared idle check ended the session: nothing stays behind
+  kitHubAdopt(TOOL_ID, SESSION_KEY, { idleKey: ACTIVE_KEY, active: activeNow, leaving: () => { if (!S.locked) dropAll(); } });          // the home page's sign-in, taken as this tool's own (ui/hub.js)
   try {
     const s = JSON.parse(sstore(SESSION_KEY) || "null");
     if (!s || !s.token || new Date(s.expires_at).getTime() <= Date.now()) return false;

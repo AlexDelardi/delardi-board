@@ -59,7 +59,7 @@ async function setup(browser, viewport, opts = {}) {
       const body = JSON.parse(r.request().postData() || "{}");
       const [status, data] = mock.handle(body);
       if (mock.delay[body.action]) await new Promise((res) => setTimeout(res, mock.delay[body.action]));
-      return r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
+      return answer(r, body.action, status, data);
     }
     foreign.push(u);
     return r.fulfill({ status: 404, body: "" });
@@ -70,6 +70,57 @@ async function setup(browser, viewport, opts = {}) {
   await page.goto(PAGE_URL + (opts.query === undefined ? "?season=off" : opts.query) + (opts.hash || ""));
   if (opts.login !== false) await loaded(page);
   return { ctx, page, errors, foreign };
+}
+// The stand-in's answer, as sent; or, when mock.lost names the action (once), lost on the way (drop), unreadable (garble)
+// or a gateway's 504 after the change was made ("504").
+function answer(r, action, status, data) {
+  const how = mock.lost[action];
+  if (how) {
+    delete mock.lost[action];
+    if (how === "drop") return r.abort("connectionreset");
+    if (how === "504") return r.fulfill({ status: 504, contentType: "text/html", headers: { "Access-Control-Allow-Origin": "*" }, body: "<html><body>Gateway timeout</body></html>" });
+    return r.fulfill({ status: 200, contentType: "text/html", headers: { "Access-Control-Allow-Origin": "*" }, body: "<html><body>Bad gateway</body></html>" });
+  }
+  return r.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(data) });
+}
+// The page with the single sign-in on (ui/hub.js), for the locks that come from it: another tab, and its idle check on
+// every device. The shared session is seeded once; hub-api answers {} (touch: 401, the session is over); the home page
+// answers 204, so the browser stays on this page and what is left of it can be read after the hand-over.
+const HOME = "https://alexdelardi.github.io/delardi-board/";
+const HUB_API = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api";
+async function setupHub(browser, viewport) {
+  mock.reset();
+  const ctx = await browser.newContext({ viewport, locale: "en-GB" });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  const errors = [], hub = [], homes = [];
+  page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
+  const html = recordGates(BUILT);
+  await ctx.route("**/*", async (r) => {
+    const u = r.request().url();
+    if (u.startsWith("data:")) return r.continue();
+    if (u.startsWith(PAGE_URL)) return r.fulfill({ status: 200, contentType: "text/html", body: html });
+    if (u === API) {
+      const body = JSON.parse(r.request().postData() || "{}");
+      const [status, data] = mock.handle(body);
+      if (mock.delay[body.action]) await new Promise((res) => setTimeout(res, mock.delay[body.action]));
+      return answer(r, body.action, status, data);
+    }
+    if (u === HUB_API) {
+      const body = JSON.parse(r.request().postData() || "{}");
+      hub.push(body.action);
+      return r.fulfill({ status: body.action === "touch" ? 401 : 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: "{}" });
+    }
+    if (u === HOME + "blank.html") return r.fulfill({ status: 200, contentType: "text/html", body: "<html><body></body></html>" });
+    if (u.startsWith(HOME)) { homes.push(u); return r.fulfill({ status: 204, body: "" }); }
+    return r.fulfill({ status: 404, body: "" });
+  });
+  const d = mock.signIn("demo");
+  await page.addInitScript((v) => { try { if (!sessionStorage.getItem("__seeded")) { sessionStorage.setItem("__seeded", "1"); localStorage.setItem("delardi_session", v); } } catch (e) { /* ignore */ } },
+    JSON.stringify({ token: d.token, name: d.name, expires_at: d.expires_at, tools: { access: true } }));
+  await page.goto(PAGE_URL + "?season=off");
+  await loaded(page);
+  return { ctx, page, errors, hub, homes };
 }
 // A session for this passcode's person, as the home page would have handed it over: put in the tab once, so a reload
 // after a lock does not bring it back.
@@ -301,15 +352,6 @@ async function shot(page, name, full) {
     check("own passcode: closing hands over to the home page's sign-in", (await gates(page)).join() === "access" && !(await page.content()).includes(own) && (await page.$eval("#app", (a) => a.children.length)) === 0);
     check("own passcode: no errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
-    // closed by the scrim instead of the button
-    ({ ctx, page } = await setup(browser, { width: 1280, height: 800 }));
-    await openCard(page, "Zz Tessa Boss");
-    await page.click("#pass-new"); await yes(page);
-    await page.waitForSelector("#code-dialog");
-    await page.click("#code-dialog-close");
-    await handedOver(page);
-    check("own passcode: the × hands over to the home page too", (await gates(page)).join() === "access");
-    await ctx.close();
     // an answer that arrives after the page was locked
     ({ ctx, page } = await setup(browser, { width: 1280, height: 800 }));
     await openCard(page, "Zz Lena Lead");
@@ -334,6 +376,209 @@ async function shot(page, name, full) {
     const lara = mock.people.find((x) => x.name === "Zz Late Lara");
     check("late answer: a new person's passcode that arrives after Lock is not shown", !!lara && !(await page.$("#code-dialog")) && !(await page.content()).includes(mock.codes[lara.person_id]));
     await ctx.close();
+  });
+
+  // U1-4: one's own new passcode. The box closes only on purpose; a lost or unreadable answer is said, never retried.
+  await run("own passcode box", async () => {
+    const OWN_CF = { en: "Your current passcode stops working at once and you are signed out everywhere. Note the new one before you close the next box.",
+      ru: "Ваш текущий код сразу перестанет работать, и вы выйдете из системы везде. Запишите новый код, прежде чем закрыть следующее окно." };
+    const BACK = { en: "I have noted it. Back to sign-in", ru: "Код записан. Вернуться ко входу" };
+    const UNSURE = { en: "The change may have gone through. Your old passcode may no longer work. If you cannot sign in, use the administrator recovery steps.",
+      ru: "Код мог уже смениться. Ваш прежний код может больше не работать. Если не получается войти, воспользуйтесь шагами восстановления администратора." };
+    const inBox = (page) => page.evaluate(() => { const d = document.querySelector("#code-dialog"); return !!d && d.contains(document.activeElement); });
+    const focusId = (page) => page.evaluate(() => document.activeElement && document.activeElement.id);
+    // nothing of the code anywhere: the page, the script's state, either storage
+    const traceless = (page, code) => page.evaluate((c) => !document.documentElement.outerHTML.includes(c) && !JSON.stringify(typeof S === "undefined" ? {} : S).includes(c)
+      && ![localStorage, sessionStorage].some((st) => Object.keys(st).some((k) => String(st.getItem(k)).includes(c))), code);
+    const openOwn = async (page) => { await openCard(page, "Zz Tessa Boss"); await page.click("#pass-new"); await yes(page); await page.waitForSelector("#code-dialog"); return page.textContent("#code-out"); };
+
+    for (const lang of ["en", "ru"]) {
+      const ru = lang === "ru";
+      let { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { lang });
+      // the confirm before the change, for one's own code
+      await openCard(page, "Zz Tessa Boss");
+      await page.click("#pass-new");
+      let i = await cfInfo(page);
+      check(lang + " own confirm: it says you are signed out and must note the new one", i.text.includes(OWN_CF[lang]) && !i.text.includes(ru ? "человек выйдет" : "they are signed out"), i.text);
+      await no(page);
+      check(lang + " own confirm: Cancel changes nothing and frees the button", callsOf("new_passcode").length === 0 && await page.isEnabled("#pass-new"));
+      await page.click("#panel-close");
+      // someone else's confirm keeps its words
+      await openCard(page, "Zz Lena Lead");
+      await page.click("#pass-new");
+      i = await cfInfo(page);
+      check(lang + " other's confirm: unchanged", i.text.includes(ru ? "Текущий код сразу перестанет работать, человек выйдет из системы везде." : "The current passcode stops working at once and they are signed out everywhere.") && !i.text.includes(OWN_CF[lang]), i.text);
+      await no(page);
+      await page.click("#panel-close");
+      // the own box
+      const code = await openOwn(page);
+      const b = await page.evaluate(() => { const k = document.querySelector("#code-ok"), r = k.getBoundingClientRect(); return { text: k.textContent, h: r.height, w: r.width, fits: r.right <= innerWidth }; });
+      check(lang + " own box: no ×, one button with its words, at least 44 px", !(await page.$("#code-dialog-close")) && b.text === BACK[lang] && b.h >= 44 && b.fits && (await page.$$("#code-dialog .modal-foot button")).length === 1, b);
+      check(lang + " own box: focus starts on the button", (await focusId(page)) === "code-ok");
+      await page.mouse.click(10, 10);                                 // the scrim
+      await page.waitForTimeout(150);
+      check(lang + " own box: a tap on the scrim does nothing, focus stays on the button", !!(await page.$("#code-dialog")) && !(await gates(page)).length && (await focusId(page)) === "code-ok", await focusId(page));
+      // the rest of the page is out of reach: every other child of body inert and hidden from screen readers
+      const rest = await page.evaluate(() => [...document.body.children].filter((n) => n.id !== "code-dialog" && !["SCRIPT", "STYLE", "TEMPLATE"].includes(n.tagName))
+        .filter((n) => !n.inert || n.getAttribute("aria-hidden") !== "true").map((n) => n.id || n.className || n.tagName));
+      check(lang + " own box: everything else on the page is inert and hidden", rest.length === 0, rest);
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(150);
+      check(lang + " own box: Escape does nothing, and the panel behind stays", !!(await page.$("#code-dialog")) && !!(await page.$("#person-panel")) && !(await gates(page)).length);
+      let stays = true;
+      for (let n = 0; n < 5; n++) { await page.keyboard.press("Tab"); stays = stays && await inBox(page); }
+      for (let n = 0; n < 5; n++) { await page.keyboard.press("Shift+Tab"); stays = stays && await inBox(page); }
+      check(lang + " own box: Tab and Shift+Tab stay in the box", stays);
+      await page.evaluate(() => document.querySelector("#p-role") && document.querySelector("#p-role").focus());
+      check(lang + " own box: focus cannot be put behind it", await inBox(page));
+      check(lang + " own box: the page asked the server for nothing more", callsOf("new_passcode").length === 1 && !(await gates(page)).length);
+      await page.focus("#code-ok");
+      await page.keyboard.press("Enter");
+      await handedOver(page);
+      check(lang + " own box: Enter on the button locks and hands over, with the passcode flag", (await gates(page)).join() === "access" && (await page.evaluate(() => window.__whys)).join() === "passcode" && !(await page.$("#code-dialog")));
+      check(lang + " own box: nothing of the code is left on the page or in storage", await traceless(page, code));
+      check(lang + " own box: no script errors", errors.length === 0, errors);
+      await ctx.close();
+      // Space, on a phone
+      ({ ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { lang, touch: true }));
+      const code2 = await openOwn(page);
+      const fits = await page.evaluate(() => { const k = document.querySelector("#code-ok").getBoundingClientRect(); return k.right <= innerWidth && k.height >= 44 && document.documentElement.scrollWidth <= innerWidth + 1; });
+      check(lang + " own box (phone): the button fits and is tall enough", fits);
+      await page.keyboard.press("Space");
+      await handedOver(page);
+      check(lang + " own box: Space on the button locks too", (await gates(page)).join() === "access" && await traceless(page, code2));
+      await ctx.close();
+      // a change that went through, its answer lost, then one whose answer cannot be read
+      for (const how of ["drop", "garble", "504"]) {
+        ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { lang }));
+        await openCard(page, "Zz Tessa Boss");
+        const before = mock.codes[person("Zz Tessa Boss").person_id];
+        mock.lost.new_passcode = how;
+        await page.click("#pass-new"); await yes(page);
+        await page.waitForSelector("#pass-unknown");
+        await page.waitForTimeout(300);
+        const txt = await page.textContent("#pass-unknown");
+        const now = mock.codes[person("Zz Tessa Boss").person_id];
+        check(lang + " own, answer " + how + ": the page says the change may have gone through and what to do", txt.includes(UNSURE[lang]), txt);
+        check(lang + " own, answer " + how + ": no code is shown and none is issued again", !!now && now !== before && callsOf("new_passcode").length === 1 && !(await page.$("#code-dialog")) && !(await page.content()).includes(now));
+        await page.click("#pass-unknown .modal-foot button");
+        await page.waitForTimeout(300);
+        check(lang + " own, answer " + how + ": closing it issues nothing", callsOf("new_passcode").length === 1 && !(await page.$("#pass-unknown")));
+        check(lang + " own, answer " + how + ": no script errors", errors.length === 0, errors);
+        await ctx.close();
+      }
+    }
+
+    // a second press while the change is running
+    let { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 });
+    await openCard(page, "Zz Lena Lead");
+    mock.delay.new_passcode = 600;
+    await page.click("#pass-new"); await yes(page);
+    await page.waitForTimeout(100);
+    check("busy: the button is off while the change is running", await page.isDisabled("#pass-new"));
+    await page.evaluate(() => { newPasscode(); document.querySelector("#pass-new").click(); });
+    await page.waitForTimeout(150);
+    check("busy: a second press asks nothing and sends nothing", !(await page.$(CF)) && callsOf("new_passcode").length === 1);
+    await page.waitForSelector("#code-dialog");
+    delete mock.delay.new_passcode;
+    check("busy: one passcode issued", callsOf("new_passcode").length === 1);
+    // another person's box still closes as today: × here, then the scrim, then Escape
+    await page.click("#code-dialog-close");
+    check("other's box: the × closes it, the page stays", !(await page.$("#code-dialog")) && !(await gates(page)).length && !!(await page.$("#person-panel")) && await page.isEnabled("#pass-new"));
+    await page.click("#pass-new"); await yes(page); await page.waitForSelector("#code-dialog");
+    check("other's box: the button still reads Close", (await page.textContent("#code-ok")) === "Close");
+    await page.click("#code-dialog .modal-scrim", { position: { x: 5, y: 5 } });
+    check("other's box: the scrim closes it, the page stays", !(await page.$("#code-dialog")) && !(await gates(page)).length);
+    // someone else's answer lost: said, the card is read again, nothing issued by itself
+    mock.lost.new_passcode = "garble";
+    await page.click("#pass-new"); await yes(page);
+    await page.waitForFunction(() => document.querySelector("#toast.show.err"));
+    check("other's answer unreadable: said in a toast, no box, nothing issued again", /may have gone through/.test(await toastText(page)) && !(await page.$("#code-dialog")) && callsOf("new_passcode").length === 3 && await page.isEnabled("#pass-new"), await toastText(page));
+    check("busy: no script errors", errors.length === 0, errors);
+    await ctx.close();
+
+    // a second press after the card was closed and opened again while the change is running
+    ({ ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }));
+    await openCard(page, "Zz Lena Lead");
+    mock.delay.new_passcode = 800;
+    await page.click("#pass-new"); await yes(page);
+    await page.waitForTimeout(100);
+    await page.click("#panel-close");
+    await page.waitForFunction(() => !document.querySelector("#person-panel"));
+    await openCard(page, "Zz Lena Lead");
+    check("busy, card reopened: the button is still off", await page.isDisabled("#pass-new"));
+    await page.evaluate(() => { newPasscode(); document.querySelector("#pass-new").click(); });
+    await page.waitForTimeout(150);
+    check("busy, card reopened: a second press asks nothing and sends nothing", !(await page.$(CF)) && callsOf("new_passcode").length === 1);
+    await page.waitForSelector("#code-dialog");
+    delete mock.delay.new_passcode;
+    check("busy, card reopened: one passcode issued, the button is on again", callsOf("new_passcode").length === 1 && await page.isEnabled("#pass-new"));
+    await page.click("#code-dialog-close");
+    // someone else's answer lost on the way: the connection is said, and that the change may have gone through
+    mock.lost.new_passcode = "drop";
+    await page.click("#pass-new"); await yes(page);
+    await page.waitForFunction(() => document.querySelector("#toast.show.err"));
+    const lostSaid = await toastText(page);
+    check("other's answer lost: the connection, and that the change may have gone through", /No connection/.test(lostSaid) && lostSaid.includes("The change may have gone through. Look at their card before you issue another.") && !(await page.$("#code-dialog")) && callsOf("new_passcode").length === 2 && await page.isEnabled("#pass-new"), lostSaid);
+    check("busy, card reopened: no script errors", errors.length === 0, errors);
+    await ctx.close();
+
+    // the idle lock while the own box is open (an iPad)
+    ({ ctx, page, errors } = await setup(browser, { width: 820, height: 1180 }, { touch: true, now: "2031-03-03T06:00:00Z" }));
+    let code = await openOwn(page);
+    await page.clock.setFixedTime(new Date("2031-03-03T06:16:00Z"));
+    await page.evaluate(() => idleCheck());
+    await handedOver(page);
+    check("idle: the idle lock closes the own box and hands over", !(await page.$("#code-dialog")) && (await gates(page)).join() === "access" && await traceless(page, code));
+    const after = await page.evaluate(() => ({ app: document.querySelector("#app").inert, others: [...document.body.children].filter((n) => n.id !== "app" && n.inert).map((n) => n.id || n.className || n.tagName) }));
+    check("idle: the locked page stays inert behind, everything else is given back", after.app === true && after.others.length === 0, after);
+    check("idle: a scroll counts as being here", await page.evaluate(() => { lastActive = 0; document.body.dispatchEvent(new Event("scroll")); return lastActive > 0; }));
+    await ctx.close();
+
+    // a late answer: after a lock, and after another sign-in in the same page
+    ({ ctx, page } = await setup(browser, { width: 1280, height: 800 }));
+    await openCard(page, "Zz Tessa Boss");
+    mock.delay.new_passcode = 500;
+    await page.click("#pass-new"); await yes(page);
+    await page.waitForTimeout(100);
+    await page.evaluate(() => lockNow());
+    await page.waitForTimeout(800);
+    let late = mock.codes[person("Zz Tessa Boss").person_id];
+    check("late own answer after Lock: nothing shown, nothing said, nothing kept", !(await page.$("#code-dialog")) && !(await page.$("#pass-unknown")) && await traceless(page, late));
+    await ctx.close();
+    ({ ctx, page } = await setup(browser, { width: 1280, height: 800 }));
+    await openCard(page, "Zz Tessa Boss");
+    mock.delay.new_passcode = 500;
+    mock.lost.new_passcode = "drop";
+    await page.click("#pass-new"); await yes(page);
+    await page.waitForTimeout(100);
+    await page.evaluate((t) => { S.token = t; }, mock.signIn("nolog").token);   // signed in afresh while the answer was on its way
+    await page.waitForTimeout(800);
+    delete mock.delay.new_passcode;
+    check("late lost answer after another sign-in: not said to the new session", !(await page.$("#pass-unknown")) && !(await page.$("#code-dialog")));
+    await ctx.close();
+
+    // with the single sign-in on: a lock in another tab, and the shared idle check, close the own box
+    let h = await setupHub(browser, { width: 1280, height: 800 });
+    code = await openOwn(h.page);
+    // the dead session is not asked after while the code is on show: a touch would answer 401 and take the box away
+    await h.page.evaluate(() => { localStorage.setItem("delardi_last_touch", String(Date.now() - 6 * 60000)); kitHubTouchAt = 0; kitHubTick = 0; });
+    await h.page.click("#code-dialog .modal-body", { position: { x: 5, y: 5 } });
+    await h.page.waitForTimeout(300);
+    check("hub: a touch of the box does not ask the server after the ended session", !h.hub.includes("touch") && !!(await h.page.$("#code-dialog")), h.hub);
+    const other = await h.ctx.newPage();
+    await other.goto(HOME + "blank.html");
+    await other.evaluate(() => localStorage.removeItem("delardi_session"));     // locked in another tab
+    await h.page.waitForFunction(() => !document.querySelector("#code-dialog"));
+    check("hub: a lock in another tab closes the own box, nothing of the code left", h.homes.length > 0 && await traceless(h.page, code) && await h.page.evaluate(() => S.locked && S.token === null), h.homes);
+    check("hub: no script errors", h.errors.length === 0, h.errors);
+    await h.ctx.close();
+    h = await setupHub(browser, { width: 1280, height: 800 });
+    code = await openOwn(h.page);
+    await h.page.evaluate(() => { localStorage.setItem("delardi_last_active", String(Date.now() - 31 * 60000)); kitHubIdleCheck(); });
+    await h.page.waitForFunction(() => !document.querySelector("#code-dialog"));
+    check("hub: the shared idle lock closes the own box, nothing of the code left", h.homes.some((u) => /why=idle/.test(u)) && await traceless(h.page, code), h.homes);
+    await h.ctx.close();
   });
 
   await run("rights", async () => {

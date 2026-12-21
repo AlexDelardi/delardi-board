@@ -27,7 +27,6 @@ Object.assign(RU, {
   "The number of this sale's receipt in Colibri. It ties the two records together.": "Номер чека этой продажи в Colibri. Он связывает две записи.",
   "← Back": "← Назад",
   "Post sale": "Провести продажу",
-  "Posting…": "Проводим…",
   "Choose the seller.": "Выберите продавца.",
   "Choose a client or Walk-in.": "Выберите клиента или «Без карты клиента».",
   "Add a payment.": "Добавьте оплату.",
@@ -87,7 +86,16 @@ Object.assign(RU, {
 });
 const METHOD_LABEL = { cash: "Cash", card: "Card", transfer: "Transfer" };
 const CARD_LABEL = { uzcard: "Uzcard", humo: "Humo", visa: "Visa" };
-let payMenuOpen = false, posting = false;
+// A payment as the till names it (UX-03 F3). The database keeps a Visa card as method "visa" (pos_post_sale, as Colibri
+// does) while the till sends method "card" with card type "visa": both become { method: "card", card_type: "visa" }, so
+// they compare and read the same. Only a card carries a card type.
+function payNorm(p) {
+  const m = String((p && p.method) || "").trim().toLowerCase(), ct = String((p && p.card_type) || "").trim().toLowerCase() || null;
+  if (m === "visa") return { method: "card", card_type: "visa", amount: Number(p.amount) };
+  return { method: m, card_type: m === "card" ? ct : null, amount: Number(p && p.amount) };
+}
+const payLabel = (p) => { const n = payNorm(p); return tr(METHOD_LABEL[n.method] || n.method || "") + (n.card_type ? " · " + (CARD_LABEL[n.card_type] || n.card_type) : ""); };
+let payMenuOpen = false;
 
 function cashPaid() { return S.sale.payments.filter((p) => p.method === "cash").reduce((t, p) => t + (p.amount || 0), 0); }
 function cashNoticeAt() { return (S.ref && S.ref.cash_notice_uzs) || 170000000; }
@@ -163,8 +171,12 @@ function renderPayRow(p, i) {
     el("button", { type: "button", class: "btn subtle p-x", "aria-label": tr("Remove this payment"), title: tr("Remove this payment"),
       onclick: () => { S.sale.payments.splice(i, 1); renderAll(); } }, "✕"));
 }
+// Post (slice 6.0, U1-1 step A): the sale is frozen and kept in the tab, marked "sending", before the request goes; the
+// answer decides one of three outcomes, shown in the box beside the total (outcome.js). A second tap finds S.attempt set
+// (freezeAttempt runs before the first await), so nothing page-wide is needed to block it: after a hand-off the till
+// takes a new sale while the first request may still be on its way.
 async function postSale() {
-  if (posting || postBlocker()) return;
+  if (S.attempt || postBlocker()) return;
   const s = S.sale;
   const sale = {
     seller: s.seller,
@@ -179,29 +191,32 @@ async function postSale() {
   if (s.walk_in) sale.walk_in = true;
   else if (s.client_id) sale.client_id = s.client_id;
   else if (s.new_client) sale.new_client = newClientBody(s.new_client);   // wave 4.2b: made in the CRM by the post
-  posting = true;
-  const b = $("#post");
-  if (b) { b.disabled = true; b.textContent = tr("Posting…"); }
-  try {
-    const r = await api("post", { sale, expect_mode: S.mode });
-    posting = false;
-    S.lastPosted = r;
-    S.sale = newSale();                 // posted: nothing left to post twice
-    S.lastPct = null;
-    sstore(KEPT_KEY, null);             // nor a copy set aside for a trip (View in CRM, a sign-in) that a reload would bring back
-    if (sale.draft_id) loadDrafts();    // a resumed suspended sale is gone once posted
-    go("#/receipt/" + encodeURIComponent(r.ticket_id));
-    if (r.new_client_id) toast(tr("New client {id} saved in the CRM.", { id: r.new_client_id }));
-  } catch (e) {
-    posting = false;
-    if (b) b.textContent = tr("Post sale");
-    // wave 4.2b: the new client is already on file: nothing was posted; the seller picks the record, or says it is
-    // someone else (then presses Post sale again)
-    const refs = /^Already on file: /.test(e.raw || "") ? (e.raw.match(/\b(?:DLD|PRS)-\d{3,}\b/g) || []) : [];
-    if (refs.length && S.sale.new_client) openOnFile(refs);
-    else if (e.status !== 401) toast(e.message);     // a 401 is handled in api(): the page locks and goes to the home page, so no message here
-    refreshReview();
+  const a = freezeAttempt(sale);
+  if (!a) return;                       // the tab could not keep it: said in the box, nothing sent
+  postingId = a.id;
+  const token = S.token;
+  const timer = setTimeout(() => attemptUnknown(a.id, "timeout"), SEND_LIMIT_MS);
+  let r = null, fault = null, answered = false;
+  try { r = await api("post", { sale, expect_mode: a.mode }); answered = true; } catch (e) { fault = e; }
+  clearTimeout(timer);
+  if (postingId === a.id) postingId = null;
+  // Stale answers are gated before they change anything (UX-03 F2): this attempt, still open, and the session it was
+  // sent from: the same token, or none since (the page locked, here by this very 401, and nobody else signed in).
+  const mine = !!S.attempt && S.attempt.id === a.id && sameName(a.account, S.name);
+  // An answer set aside here still ends the wait (the timer is gone): this attempt, if still open on an unlocked page, is
+  // unknown, never left "sending" (review P3-1). A locked page settles it at the next sign-in (outcomeBoot: "reloaded").
+  const ignored = () => { if (S.attempt && S.attempt.id === a.id && !S.locked) attemptUnknown(a.id, "unexpected", fault && fault.status); };
+  // A 401 is this request's own refusal: nothing was posted. The sale goes back to the account that sent it only.
+  if (!answered && fault && fault.status === 401 && knownRefusal(fault)) {
+    if (mine && (S.token === token || (S.locked && S.token === null))) attemptRefused(a, fault);
+    else ignored();
+    return;
   }
+  // A late answer changes something only for this attempt, still open, in the same session it was sent from.
+  if (!mine || S.locked || S.token !== token) { ignored(); return; }
+  if (answered) attemptAnswered(a, r);
+  else if (knownRefusal(fault)) attemptRefused(a, fault);
+  else attemptUnknown(a.id, pageLeaving ? "reloaded" : faultKind(fault), fault && fault.status);
 }
 // "Already on file", when the sale is posted with a new client: the records found, each to use for this sale, or "a
 // different person" (the CRM's own choice, kept with the sale).
@@ -228,6 +243,7 @@ function openOnFile(refs) {
   ]);
 }
 function renderPay(main) {
+  if (S.attempt) { go("#/review"); return; }       // frozen while its outcome is unknown (U1-1)
   const s = S.sale;
   if (!S.rights.post) { main.append(el("div", { class: "notice", text: tr("Your account cannot make sales.") })); return; }
   if (!s.lines.length) { go("#/sale"); return; }
@@ -274,6 +290,7 @@ function renderPay(main) {
           el("span", { class: "lbl", text: tr("To pay") }),
           el("div", { class: "keynum", id: "total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") })),
           el("div", { class: "ps-sum", id: "pay-sum", "aria-live": "polite" })),
+        refusalBox(),
         over40Note(),
         el("span", { class: "why", id: "why" }),
         el("button", { type: "button", class: "btn primary big", id: "to-review", disabled: true, onclick: () => { if (!payBlocker()) go("#/review"); } }, tr("Review →")),
@@ -288,15 +305,13 @@ function renderPay(main) {
 function refreshReview() {
   const why = postBlocker();
   const b = $("#post");
-  if (b) { b.disabled = !!why || posting; if (!posting) b.textContent = tr("Post sale"); }
+  if (b) { b.disabled = !!why; b.textContent = tr("Post sale"); }
   const w = $("#review-why");
   if (w) w.textContent = payBlocker() || "";     // the 40% rule has its own message (#over40) just above
 }
-function renderReview(main) {
-  const s = S.sale;
-  if (!S.rights.post) { main.append(el("div", { class: "notice", text: tr("Your account cannot make sales.") })); return; }
-  if (!s.lines.length) { go("#/sale"); return; }
-  if (payBlocker()) { go("#/pay"); return; }
+// The sale as it will be (or was) posted: the lines table and the details under it. withClient false: the client is left
+// out (a manager without the Clients right looking at another person's frozen sale, U1-1 point 7).
+function reviewMain(s, withClient) {
   const money = (n) => el("span", { class: "money", text: fmtUZS(n) });
   const head = el("tr", {}, [["Piece", ""], ["List price", "r"], ["Discount", "r"], ["Net", "r"]]
     .map(([h, c]) => el("th", { scope: "col", class: c || null, text: tr(h) })));
@@ -309,32 +324,45 @@ function renderReview(main) {
       text: Number(l.discount_pct) ? pctText(l.discount_pct) + "%" : "—" }),
     el("td", { class: "r rv-net", "data-label": tr("Net") }, money(lineNet(l)))));
   const kv = (k, v, id) => el("div", { class: "kv", id: id || null }, el("dt", { text: tr(k) }), el("dd", { text: v }));
-  const clientText = saleClientText(s);
   const nc = s.new_client;
-  const pays = s.payments.map((p) => el("li", { class: "ps-row" },
-    el("span", { text: tr(METHOD_LABEL[p.method]) + (p.card_type ? " · " + CARD_LABEL[p.card_type] : "") }), el("b", { text: fmtUZS(p.amount) })));
+  return [
+    el("table", { class: "tbl rv-lines", id: "review-lines", "aria-label": tr("Review the sale") }, el("thead", {}, head), el("tbody", {}, rows)),
+    needsReason(s) ? el("dl", { class: "tk-meta rv-reason" }, kv("Discount reason", (s.discount_reason || "").trim(), "review-reason")) : null,
+    el("dl", { class: "tk-meta rv-meta" },
+      kv("Seller", s.seller || "—", "review-seller"),
+      withClient ? kv("Client", saleClientText(s), "review-client") : null,
+      // wave 4.2b: what will be saved in the CRM, and when (never in training)
+      withClient && nc && !blank(nc.phone) ? kv("Phone", nc.phone, "review-client-phone") : null,
+      blank(s.colibri_no) ? null : kv("Colibri receipt no.", s.colibri_no.trim()),
+      blank(s.fiscal_ref) ? null : kv("Era receipt no.", s.fiscal_ref.trim())),
+  ];
+}
+function reviewPays(s) {
+  return el("ul", { class: "ps-lines", id: "review-pays" }, s.payments.map((p) => el("li", { class: "ps-row" },
+    el("span", { text: tr(METHOD_LABEL[p.method]) + (p.card_type ? " · " + CARD_LABEL[p.card_type] : "") }), el("b", { text: fmtUZS(p.amount) }))));
+}
+function renderReview(main) {
+  if (S.attempt) { renderFrozen(main); return; }   // a sale sent and not yet known: frozen (U1-1)
+  const s = S.sale;
+  if (!S.rights.post) { main.append(el("div", { class: "notice", text: tr("Your account cannot make sales.") })); return; }
+  if (!s.lines.length) { go("#/sale"); return; }
+  if (payBlocker()) { go("#/pay"); return; }
+  const nc = s.new_client;
   main.append(el("section", { class: "sheet", id: "screen-review" },
     el("div", { class: "sheet-head" }, el("h1", { text: tr("Review the sale") })),
     el("p", { class: "rv-note small", text: tr("Check everything. Posting cannot be undone here: a mistake needs a void.") }),
     S.mode === "training" ? el("p", { class: "tk-train-note", text: tr("Test sale: nothing real changes.") }) : null,
     el("div", { class: "rv-layout" },
       el("div", { class: "rv-main" },
-        el("table", { class: "tbl rv-lines", id: "review-lines", "aria-label": tr("Review the sale") }, el("thead", {}, head), el("tbody", {}, rows)),
-        needsReason() ? el("dl", { class: "tk-meta rv-reason" }, kv("Discount reason", s.discount_reason.trim(), "review-reason")) : null,
-        el("dl", { class: "tk-meta rv-meta" },
-          kv("Seller", s.seller || "—", "review-seller"),
-          kv("Client", clientText, "review-client"),
-          // wave 4.2b: what will be saved in the CRM, and when (never in training)
-          nc && !blank(nc.phone) ? kv("Phone", nc.phone, "review-client-phone") : null,
-          blank(s.colibri_no) ? null : kv("Colibri receipt no.", s.colibri_no.trim()),
-          blank(s.fiscal_ref) ? null : kv("Era receipt no.", s.fiscal_ref.trim())),
+        reviewMain(s, true),
         nc ? el("p", { class: "notice rv-new-client", id: "review-new-client", role: "note",
           text: S.mode === "training" ? tr("Training: the new client is not saved in the CRM. The test ticket keeps the name only.")
             : tr("New client, saved in the CRM when you press Post sale.") }) : null),
       el("aside", { class: "pay-side rv-side", "aria-label": tr("Summary") },
         el("span", { class: "lbl", text: tr("Total") }),
         el("div", { class: "keynum", id: "review-total" }, fmtUZS(saleTotal()), el("small", { text: tr("so'm") })),
-        el("div", { class: "ps-block" }, el("span", { class: "lbl", text: tr("Payments") }), el("ul", { class: "ps-lines", id: "review-pays" }, pays)),
+        el("div", { class: "ps-block" }, el("span", { class: "lbl", text: tr("Payments") }), reviewPays(s)),
+        refusalBox(),
         over40Note(),
         el("span", { class: "why", id: "review-why" }),
         el("button", { type: "button", class: "btn primary big", id: "post", disabled: true, onclick: postSale }, tr("Post sale")),
@@ -413,6 +441,8 @@ async function renderReceipt(main, id) {
       training ? el("div", { class: "notice", role: "note", text: tr("Training ticket — it will not appear in reports and is cleared before go-live.") }) : null,
       el("div", { class: "saved-actions" },
         t ? rcLangSwitch(id, () => { wrap.remove(); renderReceipt(main, id); }) : null,
+        // posted, the receipt did not load: read it again (nothing is sent again, U1-1)
+        t ? null : el("button", { type: "button", class: "btn", id: "receipt-again", onclick: () => { wrap.remove(); renderReceipt(main, id); } }, tr("Load the receipt again")),
         el("button", { type: "button", class: "btn", id: "print-receipt", onclick: () => window.print() }, tr("Print receipt")),
         el("button", { type: "button", class: "btn primary big", id: "new-sale",
           onclick: () => { S.sale = newSale(); S.lastPct = null; S.rcLang = null; payMenuOpen = false; go("#/sale"); } }, tr("New sale")))));

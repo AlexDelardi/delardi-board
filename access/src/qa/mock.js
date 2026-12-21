@@ -6,6 +6,9 @@ const RIGHTS = ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_ex
 const PASSCODES = { demo: "Zz Tessa Boss", nolog: "Zz Peter Peek", rep: "Zz Rita Rep" };
 const NO_ACCESS = "This account does not have access to the Access tool.";
 const delay = {};
+// An answer that is lost on its way back (drop: the connection is cut) or cannot be read (garble: a 200 whose body is
+// not JSON), once, for the named action. The change itself is made, as a server that did its work would have.
+const lost = {};
 let people, history, sessions, calls, failNext, seq, hseq, keyReady, codes, codeSeq, devices, notices, nseq, tasks;
 const uid = () => "00000000-0000-4000-8000-" + String(++seq).padStart(12, "0");
 const fail = (status, error) => { const e = new Error(error); e.status = status; throw e; };
@@ -37,6 +40,7 @@ function reset() {
   note("signin_pause_cleared", "<b>Pause</b> cleared <img src=x onerror=\"window.__xss=1\">", { ip: "203.0.113.9" });
   note("future_kind_x", "Something the page does not know yet.");
   for (const k of Object.keys(delay)) delete delay[k];
+  for (const k of Object.keys(lost)) delete lost[k];
   mk("Zz Tessa Boss", { role: "Retail Director", rights: RIGHTS, last: "2031-03-03T05:10:00Z" });
   mk("Zz Lena Lead", { role: "Head of Sales", rep: "Zz Lena L.", sells: true, rights: ["can_view_crm", "can_edit_crm", "can_view_all_cockpits", "can_view_catalogue", "can_view_sales", "can_view_stock", "can_manage_stock", "can_use_floor_tasks", "can_manage_tasks"], last: "2031-03-02T11:00:00Z" });
   mk("Zz Rita Rep", { role: "Sales Rep", rep: "Zz Rita R.", sells: true, viewable: "opal4821", board: true, rights: ["can_view_crm", "can_edit_crm", "can_view_catalogue", "can_use_floor_tasks"], last: "2031-03-01T07:30:00Z" });
@@ -223,5 +227,5 @@ function handle(body) {
   }
 }
 reset();
-module.exports = { handle, signIn, reset, delay, RIGHTS, PASSCODES, get calls() { return calls; }, get people() { return people; }, get history() { return history; }, get devices() { return devices; }, get notices() { return notices; }, get codes() { return codes; }, get tasks() { return tasks; },
+module.exports = { handle, signIn, reset, delay, lost, RIGHTS, PASSCODES, get calls() { return calls; }, get people() { return people; }, get history() { return history; }, get devices() { return devices; }, get notices() { return notices; }, get codes() { return codes; }, get tasks() { return tasks; },
   get failNext() { return failNext; }, set failNext(v) { failNext = v; }, set keyReady(v) { keyReady = v; }, expire() { sessions.clear(); } };
