@@ -12,7 +12,9 @@
   perf-inputs, access-devices).
 
   Address options: ?lang=ru (Russian labels), ?menu=1 (menu open), ?detail=1 (detail panel open),
-  ?open=phone (the phone detail view: one record in place of the lists).
+  ?open=phone (the phone detail view: one record in place of the lists). The tabs switch the content by the address's
+  hash: #/overview (or none) shows every area; #/lines, #/split, #/matrix, #/devices and #/latest show that tab's own
+  framed table under the tab's heading.
 
   Where R15 and the guideline (Tools_Design_Guideline_v4.md, revision 8) disagree, this page follows the guideline:
    1. Pinning on tablet and desktop. R15: a fixed media query, (min-width:600px) and (max-height:525px), which is right
@@ -266,19 +268,21 @@ body{min-height:100vh;display:flex;flex-direction:column}
     foldCss('dv', 1000, '.tbl.dv td.act{grid-column:1 / -1;flex-direction:row;justify-content:flex-start}.tbl.dv td.act::before{display:none}') +
     foldCss('hi', 520, '.tbl.hi tbody tr{grid-template-columns:1fr 1fr}');
 
-  function overview(t) {
-    let h = '<div class="head"><h1>' + t.title + '</h1><label class="filter"><span class="lbl">' + t.period + '</span><select>' +
+  // the overview holds every area; each other tab holds its own framed table only
+  function overview(t, tab) {
+    const head = '<div class="head"><h1>' + (tab === 'overview' ? t.title : t[tab]) + '</h1><label class="filter"><span class="lbl">' + t.period + '</span><select>' +
       [7, 30, 90].map(n => '<option' + (n === 30 ? ' selected' : '') + '>' + t.last(n) + '</option>').join('') + '</select></label></div>';
+    const A = {};
     // framed areas side by side
     const LINES = [['Sample item A', 'ZZ-001', day(3, 12), 2, 1200000], ['Sample item B', 'ZZ-002', day(5, 12), 1, 640000], ['Sample item C', 'ZZ-003', day(9, 12), 3, 900000],
       ['Sample item D', 'ZZ-004', day(12, 12), 1, 450000], ['Sample item E', 'ZZ-005', day(14, 12), 4, 750000]];
     const qty = LINES.reduce((a, r) => a + r[3], 0), sum = LINES.reduce((a, r) => a + r[4], 0);
-    h += '<div class="two"><section class="frame" id="f-summary"><h2 class="h2">' + t.summary + '</h2><div class="cards">' +
+    A.two = '<div class="two"><section class="frame" id="f-summary"><h2 class="h2">' + t.summary + '</h2><div class="cards">' +
       [[t.c1, String(qty), t.c1s], [t.c2, money(sum), t.c2s], [t.c3, '42%', t.c3s]].map(c => '<div class="card"><p class="lbl">' + c[0] + '</p><div class="keynum">' + c[1] + '</div><div class="small">' + c[2] + '</div></div>').join('') +
       '</div></section><section class="frame" id="f-notes"><h2 class="h2">' + t.notes + '</h2><p>' + t.notesText + '</p><p class="note">' + t.note + '</p></section></div>';
     // a table with a total that folds into named blocks
     const LH = [[t.item, ''], [t.code, ''], [t.date, ''], [t.qty, 'r'], [t.amount, 'r']];
-    h += '<section class="frame" id="f-lines"><h2 class="h2">' + t.linesH + '</h2>' +
+    A.lines = '<section class="frame" id="f-lines"><h2 class="h2">' + t.linesH + '</h2>' +
       ftable('ln', LH, LINES.map(r => [r[0], r[1], r[2], String(r[3]), money(r[4])]), [t.total, '', '', String(qty), money(sum)]) + '</section>';
     // a pair of editable fields in a folded block, and a folded action (right-aligned under editable fields)
     const STORE = 600000000, P = [['Test person A', 50], ['Test person B', 30], ['Test person C', 20]];
@@ -290,7 +294,7 @@ body{min-height:100vh;display:flex;flex-direction:column}
       '<label class="tick"><input type="checkbox" checked aria-label="' + t.counts + ': ' + p[0] + '"></label>',
       '<label class="tick"><input type="checkbox" checked aria-label="' + t.incl + ': ' + p[0] + '"></label>',
       '<button class="btn" type="button" aria-label="' + t.remove + ': ' + p[0] + '">' + t.remove + '</button>']);
-    h += '<section class="frame" id="f-split"><h2 class="h2">' + t.splitH + '</h2>' + ftable('sp', SH, rows) + '<p class="note">' + t.splitNote + '</p></section>';
+    A.split = '<section class="frame" id="f-split"><h2 class="h2">' + t.splitH + '</h2>' + ftable('sp', SH, rows) + '<p class="note">' + t.splitNote + '</p></section>';
     // a keyed matrix with both permission states, and an area beside it (below it through 1799 px)
     const TL = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta'];
     const TLR = ['Альфа', 'Бета', 'Гамма', 'Дельта', 'Эпсилон', 'Дзета'];
@@ -304,16 +308,17 @@ body{min-height:100vh;display:flex;flex-direction:column}
       .replace(/<td class="r" data-label="([^"]*)">\u0001<\/td>/g, (m, l) => '<td class="r nr" data-label="' + l + '"><span class="w" aria-hidden="true">' + t.noRight + '</span><span class="sr-only">' + t.noRightSr + '</span></td>');
     const LE = [[day(19, 12) + ', 14:10', 'Test person D', 5], [day(19, 12) + ', 13:40', 'Test person A', 0], [day(19, 12) + ', 12:05', 'Test person B', 3],
       [day(18, 12) + ', 17:56', 'Test person C', 4], [day(18, 12) + ', 09:31', 'Test person E', 2]];
-    h += '<div class="beside"><section class="frame" id="f-matrix"><h2 class="h2">' + t.matrixH + '</h2>' + mx +
-      '<p class="mkey" id="mkey"><span class="key"><span class="sw nr" aria-hidden="true"></span>' + t.keyHatch + '</span><span class="key"><b aria-hidden="true">\u2014</b> ' + t.keyDash + '</span></p></section>' +
-      '<section class="frame le-f" id="f-latest"><h2 class="h2">' + t.latestH + '</h2>' + ftable('le', [[t.when, ''], [t.person, ''], [t.tool, '']], LE.map(r => [r[0], r[1], tl[r[2]]])) + '</section></div>';
+    A.matrix = '<section class="frame" id="f-matrix"><h2 class="h2">' + t.matrixH + '</h2>' + mx +
+      '<p class="mkey" id="mkey"><span class="key"><span class="sw nr" aria-hidden="true"></span>' + t.keyHatch + '</span><span class="key"><b aria-hidden="true">\u2014</b> ' + t.keyDash + '</span></p></section>';
+    A.latest = '<section class="frame le-f" id="f-latest"><h2 class="h2">' + t.latestH + '</h2>' + ftable('le', [[t.when, ''], [t.person, ''], [t.tool, '']], LE.map(r => [r[0], r[1], tl[r[2]]])) + '</section>';
     // read-only blocks with the action last, left-aligned
     const DV = [['Sample tablet 1', 'Browser X 17', 'Test person A, Test person B', day(2, 10), day(19, 12), true], ['Sample tablet 2', 'Browser X 17', 'Test person C', day(14, 10), day(18, 12)],
       ['Sample desktop 3', 'Browser Y 120', 'Test person D', day(1, 11), day(17, 12)], ['Sample phone 4', 'Browser Z 18', 'Test person E', day(20, 11), day(16, 12)]];
     const DH = [[t.device, ''], [t.browser, ''], [t.people, ''], [t.first, ''], [t.lastSeen, ''], [t.action, 'act']];
-    h += '<section class="frame" id="f-devices"><h2 class="h2">' + t.devicesH + '</h2>' +
+    A.devices = '<section class="frame" id="f-devices"><h2 class="h2">' + t.devicesH + '</h2>' +
       ftable('dv', DH, DV.map(d => [d[0] + (d[5] ? '<br><span class="tag info">' + t.thisDevice + '</span>' : ''), d[1], d[2], d[3], d[4], '<button class="btn" type="button" aria-label="' + t.forget + ': ' + d[0] + '">' + t.forget + '</button>'])) + '</section>';
-    return { html: h, total: money(sum) };
+    const html = tab === 'overview' ? head + A.two + A.lines + A.split + '<div class="beside">' + A.matrix + A.latest + '</div>' + A.devices : head + A[tab];
+    return { html, total: money(sum) };
   }
 
   // the phone detail view (?open=phone): one record in place of the lists
@@ -380,7 +385,7 @@ body{min-height:100vh;display:flex;flex-direction:column}
       if (s === cur) a.setAttribute('aria-current', 'page');
       return a;
     }));
-    const body = S.open ? record(t) : overview(t);
+    const body = S.open ? record(t) : overview(t, cur);
     document.getElementById('main').innerHTML = body.html;
     document.getElementById('bottom').innerHTML = '<div class="sum"><span class="lbl">' + t.bottomTotal + '</span><span class="fig">' + body.total + '</span></div><button class="btn primary" type="button">' + t.confirm + '</button>';
     detailPanel(t);

@@ -42,7 +42,11 @@ const DEFAULTS = {
   matrix: null,                           // { table, denied, deniedWord, key, dash }
   folds: [],                              // [{ table, frame, limit, selector?, action?, editable? }]
   beside: [],                             // [{ table: frame of the table, area }]
-  bottomBar: null,                        // { sel, max: 80 }
+  bottomBar: null,                        // { sel, max: 80, upTo?, tabCap? }
+  expect: { frames: 1, tables: 1 },       // at least this many frames and tables drawn (contrast, rowHeight, mixedFrame)
+  totalRow: null,                         // a total row inside tbody (selector), checked as a total, not striped
+  currentTab: null,                       // href of the tab that must be marked current (and in the menu's "This tool")
+  menuClose: '#kit-menu .kit-p-close',
   undo: '.kit-undo',
   main: 'main',
   phoneMax: 599,
@@ -50,7 +54,8 @@ const DEFAULTS = {
   target: 44,
   textMin: 11
 };
-const cfg = (exp) => Object.assign({}, DEFAULTS, exp || {}, { currency: Object.assign({}, DEFAULTS.currency, (exp && exp.currency) || {}) });
+const cfg = (exp) => Object.assign({}, DEFAULTS, exp || {}, { currency: Object.assign({}, DEFAULTS.currency, (exp && exp.currency) || {}),
+  expect: Object.assign({}, DEFAULTS.expect, (exp && exp.expect) || {}) });
 
 // ---- helpers inside the page (window.__v4), put in once per document ----
 const HELPERS = String.raw`
@@ -132,7 +137,33 @@ window.__v4 = (function () {
   const focusables = (root) => Array.from(root.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]'))
     .filter(n => !n.disabled && n.tabIndex >= 0 && drawn(n) && !n.closest('[inert]'));
   const folded = (table) => { const h = table.querySelector('thead'); return !h || !h.getClientRects().length; };
-  return { drawn, desc, rect, clipped, spillOut, contentBox, name, focusables, folded, textRect };
+  // something is drawn that a person sees: text, a replaced or form element, a ground, a border, a shadow or a
+  // generated content (a spacer that only takes room is not)
+  const boxPaints = (x) => {
+    const cs = getComputedStyle(x);
+    if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') return true;
+    if (cs.backgroundImage !== 'none' || cs.boxShadow !== 'none') return true;
+    if (['Top', 'Right', 'Bottom', 'Left'].some(s => parseFloat(cs['border' + s + 'Width']) > 0 && cs['border' + s + 'Style'] !== 'none')) return true;
+    return ['::before', '::after'].some(p => { const c = getComputedStyle(x, p).content; return !!c && c !== 'none' && c !== 'normal' && c !== '""'; });
+  };
+  const paints = (el) => {
+    if (!drawn(el)) return false;
+    if (el.textContent.trim()) return true;
+    for (const x of [el].concat(Array.from(el.querySelectorAll('*')))) {
+      if (!drawn(x)) continue;
+      if (/^(img|svg|canvas|video|iframe|input|select|textarea|button|object|embed)$/i.test(x.tagName) || boxPaints(x)) return true;
+    }
+    return false;
+  };
+  // the bottom of what is pinned at the top of the window (the bar and/or the tab row), 0 when nothing is
+  const pinnedTop = (rowSel, barSel) => {
+    const row = document.querySelector(rowSel), bar = document.querySelector(barSel);
+    const r = row ? row.getBoundingClientRect() : null, b = bar ? bar.getBoundingClientRect() : null;
+    const fromRow = r && r.bottom > 0 && r.top <= 1 ? r.bottom : 0;
+    const fromBar = b && b.top <= 0.5 && b.bottom > 0 ? Math.max(b.bottom, r && r.top <= b.bottom + 1 ? r.bottom : 0) : 0;
+    return Math.max(fromRow, fromBar);
+  };
+  return { drawn, desc, rect, clipped, spillOut, contentBox, name, focusables, folded, textRect, paints, pinnedTop };
 })();`;
 
 async function ensure(page) {
@@ -140,6 +171,15 @@ async function ensure(page) {
   if (!has) await page.addScriptTag({ content: HELPERS });
 }
 const mk = (check) => (selector, detail) => ({ check, selector, detail });
+// exp.expect: fewer frames or tables drawn than expected is a finding (a check must not pass because its target is gone)
+async function shortfall(page, e, check, kinds) {
+  const got = await page.evaluate(([fs, ts]) => {
+    const V = window.__v4;
+    return { frames: Array.from(document.querySelectorAll(fs)).filter(V.drawn).length, tables: Array.from(document.querySelectorAll(ts)).filter(V.drawn).length };
+  }, [e.frames, e.tables]);
+  return kinds.filter(k => typeof e.expect[k] === 'number' && got[k] < e.expect[k])
+    .map(k => mk(check)(k === 'frames' ? e.frames : e.tables, got[k] + ' ' + k + ' drawn; expected at least ' + e.expect[k]));
+}
 const geo = (page) => page.evaluate(() => ({ w: document.documentElement.clientWidth, h: innerHeight, y: scrollY }));
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -218,7 +258,7 @@ async function mixedFrame(page, exp) {
     }
     return o;
   }, e.areas);
-  return out.map(([s, d]) => mk('mixedFrame')(s, d));
+  return (await shortfall(page, e, 'mixedFrame', ['frames'])).concat(out.map(([s, d]) => mk('mixedFrame')(s, d)));
 }
 
 // 5. G15, section 5: the bar holds exactly the expected parts for the view, in order, on one 56 px row.
@@ -239,8 +279,11 @@ async function bar(page, exp) {
     if (!h) return null;
     const r = h.getBoundingClientRect();
     const parts = Array.from(h.querySelectorAll(':scope > [data-part]')).filter(n => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden');
-    const other = Array.from(h.children).filter(n => !n.hasAttribute('data-part') && V.drawn(n) && n.textContent.trim()).map(V.desc);
-    return { h: r.height, parts: parts.map(n => n.getAttribute('data-part')), inside: parts.every(n => { const k = n.getBoundingClientRect(); return k.top >= r.top - 0.5 && k.bottom <= r.bottom + 0.5; }), other, w: document.documentElement.clientWidth };
+    // anything drawn that is not a named part (an icon-only button, a badge), and any control outside the named parts
+    const other = Array.from(h.children).filter(n => !n.hasAttribute('data-part') && V.paints(n)).map(V.desc);
+    const named = Array.from(h.querySelectorAll(':scope > [data-part]'));
+    const stray = V.focusables(h).filter(n => !named.some(p => p.contains(n))).map(V.desc);
+    return { h: r.height, parts: parts.map(n => n.getAttribute('data-part')), inside: parts.every(n => { const k = n.getBoundingClientRect(); return k.top >= r.top - 0.5 && k.bottom <= r.bottom + 0.5; }), other, stray, w: document.documentElement.clientWidth };
   }, e.bar);
   if (!g) return [f(e.bar, 'no bar')];
   const want = barList(e.barView, g.w), o = [];
@@ -248,6 +291,7 @@ async function bar(page, exp) {
   if (Math.abs(g.h - 56) > 0.5) o.push(f(e.bar, 'is ' + g.h + ' px high; expected one 56 px row'));
   if (!g.inside) o.push(f(e.bar, 'a part leaves the row (it wraps)'));
   if (g.other.length) o.push(f(e.bar, 'holds unnamed parts: ' + g.other.join(', ')));
+  if (g.stray.length) o.push(f(e.bar, 'controls outside the named parts: ' + g.stray.join(', ')));
   return o;
 }
 
@@ -265,6 +309,7 @@ async function tabs(page, exp) {
     const ts = Array.from(document.querySelectorAll(tabSel)).filter(V.drawn);
     return { wrap: cs.flexWrap, ox: cs.overflowX, top: r.top, barBottom: b ? b.getBoundingClientRect().bottom : 0, n: ts.length,
       current: ts.filter(t => t.getAttribute('aria-current') === 'page').length,
+      currentHref: ts.filter(t => t.getAttribute('aria-current') === 'page').map(t => t.getAttribute('href')),
       out: ts.filter(t => { const k = t.getBoundingClientRect(); return k.left < -0.5 || k.right > cw + 0.5 || k.right > r.right + 0.5 || k.bottom > r.bottom + 0.5; }).map(V.desc) };
   }, [e.tabsRow, e.tab, e.bar]);
   await page.evaluate((y) => window.scrollTo(0, y), y);
@@ -276,6 +321,30 @@ async function tabs(page, exp) {
   if (g.ox === 'auto' || g.ox === 'scroll') o.push(f(e.tabsRow, 'the row can scroll sideways (overflow-x ' + g.ox + ')'));
   if (Math.abs(g.top - g.barBottom) > SLACK) o.push(f(e.tabsRow, 'not under the bar: top ' + g.top + ', bar ends ' + g.barBottom));
   g.out.forEach(t => o.push(f(t, 'tab outside the window or the row')));
+  // exp.currentTab: the expected tab is the current one, and the menu's "This tool" list marks the same one (the
+  // check opens the menu by a script click on the burger when it is closed, and closes it again)
+  if (e.currentTab) {
+    if (JSON.stringify(g.currentHref) !== JSON.stringify([e.currentTab])) o.push(f(e.tab, 'current tab ' + (g.currentHref.join(',') || 'none') + '; expected ' + e.currentTab));
+    const isOpen = () => page.evaluate((sel) => { const p = document.querySelector(sel); return !!p && window.__v4.drawn(p); }, e.menuPanel);
+    const toggle = () => page.evaluate((sel) => { const b = document.querySelector(sel); if (b) b.click(); return !!b; }, e.burger);
+    const wasOpen = await isOpen();
+    if (!wasOpen && !(await toggle())) o.push(f(e.burger, 'no menu button to compare the menu\'s "This tool" list'));
+    else if (!(await isOpen())) o.push(f(e.menuPanel, 'the menu does not open to compare its "This tool" list'));
+    else {
+      const m = await page.evaluate(([panelSel, secSel]) => {
+        const V = window.__v4, p = document.querySelector(panelSel);
+        const secs = Array.from(p.querySelectorAll(secSel)).filter(V.drawn);
+        return { n: secs.length, cur: secs.filter(a => a.getAttribute('aria-current') === 'page').map(a => a.getAttribute('href')) };
+      }, [e.menuPanel, e.menuSections]);
+      if (!m.n) o.push(f(e.menuSections, 'the menu has no "This tool" list'));
+      else if (JSON.stringify(m.cur) !== JSON.stringify([e.currentTab])) o.push(f(e.menuSections, 'the menu\'s "This tool" marks ' + (m.cur.join(',') || 'none') + '; expected ' + e.currentTab));
+      if (!wasOpen) {
+        await toggle();
+        await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
+      }
+    }
+    await page.evaluate((y) => window.scrollTo(0, y), y);
+  }
   return o;
 }
 
@@ -292,7 +361,7 @@ async function menu(page, exp) {
     const order = Array.from(panel.querySelectorAll('[data-part]')).filter(V.drawn).map(n => n.getAttribute('data-part'));
     const tabs = Array.from(document.querySelectorAll(e.tab)).filter(V.drawn).map(t => ({ href: t.getAttribute('href'), label: t.textContent.trim(), cur: t.getAttribute('aria-current') === 'page' }));
     const secs = Array.from(panel.querySelectorAll(e.menuSections)).filter(V.drawn).map(t => ({ href: t.getAttribute('href'), label: t.textContent.trim(), cur: t.getAttribute('aria-current') === 'page' }));
-    const tools = Array.from(panel.querySelectorAll(e.menuTools)).filter(V.drawn).map(t => ({ name: (t.childNodes[0] && t.childNodes[0].textContent || '').trim(), tag: t.tagName, href: t.getAttribute('href'), dis: t.getAttribute('aria-disabled') === 'true', cur: t.getAttribute('aria-current') === 'page', aname: V.name(t) }));
+    const tools = Array.from(panel.querySelectorAll(e.menuTools)).filter(V.drawn).map(t => ({ name: (t.childNodes[0] && t.childNodes[0].textContent || '').trim(), tag: t.tagName, href: t.getAttribute('href'), dis: t.getAttribute('aria-disabled') === 'true', cur: t.getAttribute('aria-current') === 'page', aname: V.name(t), fw: parseFloat(getComputedStyle(t).fontWeight) }));
     return { left: r.left, right: r.right, width: r.width, top: r.top, bottom: r.bottom, cw, vh, bg: getComputedStyle(panel).backgroundColor,
       scrim: s && { left: s.left, top: s.top, right: s.right, bottom: s.bottom, bg: getComputedStyle(scrim).backgroundColor },
       role: wrap && wrap.getAttribute('role'), modal: wrap && wrap.getAttribute('aria-modal'), order, tabs, secs, tools };
@@ -316,6 +385,7 @@ async function menu(page, exp) {
     if (t.dis && (t.tag === 'A' || t.href)) o.push(f(e.menuTools, 'greyed tool ' + t.name + ' is a link'));
     if (t.dis && !/no access|нет доступа/i.test(t.aname)) o.push(f(e.menuTools, 'greyed tool ' + t.name + ' does not say it has no access: "' + t.aname + '"'));
     if (!t.dis && !t.cur && t.tag !== 'A') o.push(f(e.menuTools, 'tool ' + t.name + ' is neither a link nor greyed nor current'));
+    if (t.cur && !(t.fw >= 700)) o.push(f(e.menuTools, 'the tool in use, ' + t.name + ', is not bold (font-weight ' + t.fw + '; at least 700)'));
   }
   if (g.tools.filter(t => t.cur).length !== 1) o.push(f(e.menuTools, g.tools.filter(t => t.cur).length + ' tools marked as the one in use; expected 1'));
   for (const name of e.greyed) {
@@ -432,9 +502,13 @@ async function pinning(page, exp) {
 }
 
 // 10. Section 4, rule 7: the bottom bar is one row of at most exp.bottomBar.max px (80; 120 for the till sale), stays at
-// the bottom, and leaves the last content row, the focus and the Undo bar visible; content height is left between
-// the pinned top and the bar. With upTo (899 for the till sale, 720 for the CRM client page) it must show to that
-// width and not beyond.
+// the bottom, and leaves the last content row, the focus and the Undo bar visible; at least one ordinary row (48 px) of
+// content height is left between the pinned top and the bar. With upTo (899 for the till sale, 720 for the CRM client
+// page) it must show to that width and not beyond.
+// Focus is walked with the real keyboard: from a point just before main, Tab is pressed until focus leaves main (or
+// tabCap presses, default 300); the browser scrolls each control into view itself (scroll padding counts), the scroll
+// is never reset between presses, and each focused control must sit fully between the pinned top and the bar.
+const BOTTOM_LEFT_MIN = 48; // proposed minimum (one ordinary 48 px row), pending Alex's confirmation
 async function bottomBar(page, exp) {
   const e = cfg(exp), f = mk('bottomBar');
   if (!e.bottomBar) return [];
@@ -445,40 +519,65 @@ async function bottomBar(page, exp) {
   if (upTo !== undefined && shown && w > upTo) return [f(e.bottomBar.sel, 'shown at ' + w + ' px; only up to ' + upTo)];
   if (upTo !== undefined && !shown && w <= upTo) return [f(e.bottomBar.sel, 'missing at ' + w + ' px; expected up to ' + upTo)];
   if (!shown) return [];
-  const g = await page.evaluate(([e, phone]) => {
+  const g = await page.evaluate(([e, MIN]) => {
     const V = window.__v4, bb = document.querySelector(e.bottomBar.sel);
     if (!bb || !V.drawn(bb)) return null;
-    const vh = innerHeight, row = document.querySelector(e.tabsRow), bar = document.querySelector(e.bar);
-    const pinnedTop = () => { const r = row.getBoundingClientRect(); const b = bar.getBoundingClientRect(); return Math.max(r.bottom > 0 && r.top <= 1 ? r.bottom : 0, b.top <= 0.5 && b.bottom > 0 ? Math.max(b.bottom, r.top <= b.bottom + 1 ? r.bottom : 0) : 0); };
+    const vh = innerHeight;
     const out = [];
     const H = bb.getBoundingClientRect().height;
+    // one row: every drawn child of the bar shares one line (their heights overlap)
+    const kids = Array.from(bb.children).filter(V.drawn).map(k => ({ d: V.desc(k), r: k.getBoundingClientRect() }));
+    if (kids.length > 1) {
+      const lo = Math.max(...kids.map(k => k.r.top)), hi = Math.min(...kids.map(k => k.r.bottom));
+      if (lo >= hi - 0.01) out.push(['not one row: ' + kids.map(k => k.d + ' ' + Math.round(k.r.top) + '..' + Math.round(k.r.bottom)).join(' | ')]);
+    }
     window.scrollTo(0, 0);
     if (Math.abs(bb.getBoundingClientRect().bottom - vh) > 0.5) out.push(['not at the bottom of the window at the top of the page (ends ' + bb.getBoundingClientRect().bottom + ' of ' + vh + ')']);
     window.scrollTo(0, document.documentElement.scrollHeight);
     const top = bb.getBoundingClientRect().top;
     if (Math.abs(bb.getBoundingClientRect().bottom - vh) > 0.5) out.push(['not at the bottom of the window at the end of the page']);
     const main = document.querySelector(e.main);
+    if (!main) { out.push([e.main + ' not found']); return { H, out }; }
     const last = Array.from(main.querySelectorAll('*')).filter(V.drawn).reduce((m, n) => Math.max(m, n.getBoundingClientRect().bottom), 0);
     if (last > top + 0.5) out.push(['the last content ends at ' + Math.round(last) + ', under the bar (top ' + Math.round(top) + ')']);
-    const left = top - pinnedTop();
-    if (left <= 0) out.push(['no content height left between the pinned top and the bar']);
-    // focus: every control in the content, reached by focus, is fully between the pinned parts
-    for (const n of V.focusables(main)) {
-      window.scrollTo(0, 0);
-      n.focus();
-      const r = n.getBoundingClientRect(), b = bb.getBoundingClientRect(), pt = pinnedTop();
-      if (r.bottom > b.top + 0.5 || r.top < pt - 0.5) out.push(['focus hidden: ' + V.desc(n) + ' at ' + Math.round(r.top) + '..' + Math.round(r.bottom) + ', visible ' + Math.round(pt) + '..' + Math.round(b.top)]);
-    }
-    if (document.activeElement) document.activeElement.blur();
+    const left = top - V.pinnedTop(e.tabsRow, e.bar);
+    if (left < MIN - 0.01) out.push(['only ' + Math.round(left * 100) / 100 + ' px of content height left between the pinned top and the bar; at least ' + MIN]);
     const u = document.querySelector(e.undo);
     if (u && V.drawn(u) && u.getBoundingClientRect().bottom > bb.getBoundingClientRect().top + 0.5) out.push(['the undo bar overlaps the bottom bar']);
-    return { H, out, left };
-  }, [e, w <= e.phoneMax]);
+    return { H, out, controls: V.focusables(main).length };
+  }, [e, BOTTOM_LEFT_MIN]);
+  const o = g ? g.out.map(([d]) => f(e.bottomBar.sel, d)) : [];
+  if (g) {
+    const max = e.bottomBar.max || 80;
+    if (g.H > max + EPS) o.push(f(e.bottomBar.sel, 'is ' + g.H + ' px high; at most ' + max));
+    // the keyboard walk
+    await page.evaluate((mainSel) => {
+      if (document.activeElement) document.activeElement.blur();
+      window.scrollTo(0, 0);
+      const m = document.querySelector(mainSel), s = document.createElement('div');
+      s.tabIndex = -1; s.id = 'v4-bb-start';
+      m.parentNode.insertBefore(s, m);
+      s.focus();
+    }, e.main);
+    const cap = e.bottomBar.tabCap || 300;
+    let reached = 0, left = false;
+    for (let i = 0; i < cap; i++) {
+      await page.keyboard.press('Tab');
+      const r = await page.evaluate(([e]) => {
+        const V = window.__v4, a = document.activeElement, m = document.querySelector(e.main), bb = document.querySelector(e.bottomBar.sel);
+        if (!a || a === document.body || a === m || !m.contains(a)) return null;
+        const k = a.getBoundingClientRect();
+        return { d: V.desc(a), top: k.top, bottom: k.bottom, pt: V.pinnedTop(e.tabsRow, e.bar), bt: bb.getBoundingClientRect().top };
+      }, [e]);
+      if (!r) { left = true; break; }
+      reached++;
+      if (r.bottom > r.bt + 0.5 || r.top < r.pt - 0.5) o.push(f(e.bottomBar.sel, 'focus hidden after Tab ' + (i + 1) + ': ' + r.d + ' at ' + Math.round(r.top) + '..' + Math.round(r.bottom) + ', visible ' + Math.round(r.pt) + '..' + Math.round(r.bt)));
+    }
+    if (!left) o.push(f(e.main, 'focus did not leave ' + e.main + ' after ' + cap + ' presses of Tab'));
+    if (!reached && g.controls) o.push(f(e.main, 'Tab from before ' + e.main + ' reaches none of its ' + g.controls + ' controls'));
+    await page.evaluate(() => { const s = document.getElementById('v4-bb-start'); if (s) s.remove(); if (document.activeElement) document.activeElement.blur(); });
+  }
   await page.evaluate((y) => window.scrollTo(0, y), y);
-  if (!g) return [];
-  const o = g.out.map(([d]) => f(e.bottomBar.sel, d));
-  const max = e.bottomBar.max || 80;
-  if (g.H > max + EPS) o.push(f(e.bottomBar.sel, 'is ' + g.H + ' px high; at most ' + max));
   return o;
 }
 
@@ -533,7 +632,8 @@ async function textSize(page, exp) {
 }
 
 // 13. G21: frames have the sky border and the 3 px navy top rule; table heads are on mist; every second body row is on
-// card, counted inside each body (head and total not counted); a total row sits over a 2 px navy rule.
+// card, counted inside each body (head and total not counted); a total row (tfoot, or exp.totalRow inside tbody) sits
+// over a 2 px navy rule. Fewer frames or tables drawn than exp.expect is a finding.
 async function contrast(page, exp) {
   const e = cfg(exp);
   await ensure(page);
@@ -549,28 +649,29 @@ async function contrast(page, exp) {
     const clear = (bg) => bg === 'rgba(0, 0, 0, 0)' || bg === C.white;
     for (const t of document.querySelectorAll(e.tables)) {
       if (!V.drawn(t)) continue;
-      for (const th of t.querySelectorAll('thead th')) {
+      for (const th of t.querySelectorAll('thead th, thead td')) {
         if (!V.drawn(th)) continue;
         const bg = getComputedStyle(th).backgroundColor;
         if (bg !== C.mist) o.push([V.desc(th), 'table head on ' + bg + '; expected mist']);
       }
+      const rule = (n) => { const cs = getComputedStyle(n); return cs.borderTopWidth === '2px' && cs.borderTopStyle === 'solid' && cs.borderTopColor === C.navy; };
+      const totals = Array.from(t.querySelectorAll(':scope > tfoot > tr')).concat(e.totalRow ? Array.from(t.querySelectorAll(':scope > tbody > tr')).filter(r => r.matches(e.totalRow)) : []);
       for (const body of t.querySelectorAll(':scope > tbody')) {
-        Array.from(body.children).filter(r => r.tagName === 'TR' && V.drawn(r)).forEach((r, i) => {
+        Array.from(body.children).filter(r => r.tagName === 'TR' && V.drawn(r) && !(e.totalRow && r.matches(e.totalRow))).forEach((r, i) => {
           const bg = getComputedStyle(r).backgroundColor;
           if (i % 2 === 1 && bg !== C.card) o.push([V.desc(r), 'row ' + (i + 1) + ' of its body is on ' + bg + '; expected card']);
           if (i % 2 === 0 && !clear(bg)) o.push([V.desc(r), 'row ' + (i + 1) + ' of its body is on ' + bg + '; expected white']);
         });
       }
-      for (const r of t.querySelectorAll(':scope > tfoot > tr')) {
+      for (const r of totals) {
         if (!V.drawn(r)) continue;
-        const rule = (n) => { const cs = getComputedStyle(n); return cs.borderTopWidth === '2px' && cs.borderTopStyle === 'solid' && cs.borderTopColor === C.navy; };
         const cells = Array.from(r.children).filter(V.drawn);
         if (!rule(r) && !(cells.length && cells.every(rule))) o.push([V.desc(r), 'total row has no 2 px navy rule over it']);
       }
     }
     return o;
   }, [e, COLORS]);
-  return out.map(([s, d]) => mk('contrast')(s, d));
+  return (await shortfall(page, e, 'contrast', ['frames', 'tables'])).concat(out.map(([s, d]) => mk('contrast')(s, d)));
 }
 
 // 14. G21 and section 2 (Matrix table): column lines in the whole table; a cell without the right is hatched, blank in
@@ -580,14 +681,28 @@ async function matrix(page, exp) {
   const e = cfg(exp), m = e.matrix;
   if (!m) return [];
   await ensure(page);
-  const out = await page.evaluate(([m, C, SLACK]) => {
+  const out = await page.evaluate(([m, C, SLACK, totalRow]) => {
     const V = window.__v4, o = [];
     const t = document.querySelector(m.table);
-    if (!t || !V.drawn(t)) return o;
+    if (!t) return [[m.table, 'not found']];
+    if (!V.drawn(t)) return [[m.table, 'not drawn']];
     const folded = V.folded(t);
     const hatched = (n) => { const bi = getComputedStyle(n).backgroundImage; return /repeating-linear-gradient/.test(bi) && bi.includes(C.card) && bi.includes(C.mist); };
     const shown = (n) => { let s = ''; const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const x = w.currentNode; if (x.textContent.trim() && V.drawn(x.parentElement)) s += x.textContent.trim(); } return s; };
-    const heard = (n) => { const parts = []; const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const x = w.currentNode; if (x.textContent.trim() && !x.parentElement.closest('[aria-hidden="true"]')) parts.push(x.textContent.trim()); } return parts; };
+    // what a screen reader may say: every aria-label and aria-labelledby, and every text not hidden from it
+    const heard = (n) => {
+      const parts = [];
+      for (const x of [n].concat(Array.from(n.querySelectorAll('*')))) {
+        if (x.closest('[aria-hidden="true"]')) continue;
+        const al = (x.getAttribute('aria-label') || '').trim();
+        if (al) parts.push('aria-label "' + al + '"');
+        const lb = (x.getAttribute('aria-labelledby') || '').trim();
+        if (lb) parts.push('aria-labelledby ' + lb);
+      }
+      const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+      while (w.nextNode()) { const x = w.currentNode; if (x.textContent.trim() && !x.parentElement.closest('[aria-hidden="true"]')) parts.push(x.textContent.trim()); }
+      return parts;
+    };
     const denied = Array.from(t.querySelectorAll(m.denied)).filter(V.drawn);
     for (const c of denied) {
       if (!hatched(c)) o.push([V.desc(c), 'no-right cell is not hatched']);
@@ -602,7 +717,9 @@ async function matrix(page, exp) {
     const rows = Array.from(t.querySelectorAll('tbody > tr')).filter(V.drawn);
     if (!denied.length) o.push([m.table, 'no cell without the right (hatched state) in the matrix']);
     if (!rows.some(r => Array.from(r.cells).some(isDash))) o.push([m.table, 'no dash cell (has the right, nothing happened) in the matrix']);
-    const tinted = rows.filter((r, i) => i % 2 === 1);
+    // the tinted rows: every second row counted inside each body (a total row not counted)
+    const tinted = [];
+    for (const b of t.querySelectorAll(':scope > tbody')) Array.from(b.children).filter(r => r.tagName === 'TR' && V.drawn(r) && !(totalRow && r.matches(totalRow))).forEach((r, i) => { if (i % 2 === 1) tinted.push(r); });
     if (!tinted.some(r => Array.from(r.cells).some(isDash) && Array.from(r.cells).some(c => c.matches(m.denied)))) o.push([m.table, 'no tinted row holds both states']);
     if (!folded) {
       for (const r of rows) Array.from(r.cells).slice(1).forEach(c => {
@@ -618,7 +735,7 @@ async function matrix(page, exp) {
       if (!key.textContent.includes(dash)) o.push([m.key, 'the key shows no dash']);
     }
     return o;
-  }, [m, COLORS, SLACK]);
+  }, [m, COLORS, SLACK, e.totalRow]);
   return out.map(([s, d]) => mk('matrix')(s, d));
 }
 
@@ -626,41 +743,51 @@ async function matrix(page, exp) {
 async function rowHeight(page, exp) {
   const e = cfg(exp);
   await ensure(page);
-  const out = await page.evaluate(([sel, min]) => {
+  const out = await page.evaluate(([sel, min, totalRow]) => {
     const V = window.__v4, o = [];
     for (const t of document.querySelectorAll(sel)) {
       if (!V.drawn(t) || V.folded(t)) continue;
       for (const r of t.querySelectorAll(':scope > tbody > tr')) {
-        if (!V.drawn(r)) continue;
+        if (!V.drawn(r) || (totalRow && r.matches(totalRow))) continue;
         const h = r.getBoundingClientRect().height;
         if (h < min - 0.01) o.push([V.desc(r), h + ' px high; at least ' + min]);
       }
     }
     return o;
-  }, [e.tables, e.rowMin]);
-  return out.map(([s, d]) => mk('rowHeight')(s, d));
+  }, [e.tables, e.rowMin, e.totalRow]);
+  return (await shortfall(page, e, 'rowHeight', ['tables'])).concat(out.map(([s, d]) => mk('rowHeight')(s, d)));
 }
 
 // 16. G22: in each folded block, the editable fields on one visual line start level and are equal in width (1 px, the
 // guideline's own tolerance); the rightmost field ends with the block's full-width selector and with the trailing
 // action; the action comes last in reading order on its own line (right-aligned under editable fields, left-aligned
 // under read-only values); no value runs into its label. Tick boxes are left out of the line comparison.
-// exp.folds: [{ table, selector (full-width selector in the block), action (the action's cell), editable }]
+// exp.folds: [{ table, frame?, selector (full-width selector in the block), action (the action's cell), editable }]
+// A spec whose table is not found (inside its frame when one is given) or not drawn is a finding; when folded, each body
+// block that lacks the given action or selector is a finding (a total row is not asked for them).
 async function folded(page, exp) {
   const e = cfg(exp);
   if (!e.folds.length) return [];
   await ensure(page);
-  const out = await page.evaluate((folds) => {
+  const out = await page.evaluate(([folds, totalRow]) => {
     const V = window.__v4, o = [], TOL = 1;
     for (const sp of folds) {
-      for (const t of document.querySelectorAll(sp.table)) {
+      const where = sp.frame ? sp.frame + ' ' + sp.table : sp.table;
+      const found = Array.from(document.querySelectorAll(where));
+      if (!found.length) { o.push([where, 'not found']); continue; }
+      if (!found.some(V.drawn)) { o.push([where, 'not drawn']); continue; }
+      for (const t of found) {
         if (!V.drawn(t) || !V.folded(t)) continue;
         for (const blk of t.querySelectorAll('tbody > tr, tfoot > tr')) {
           if (!V.drawn(blk)) continue;
           const tag = V.desc(blk);
+          const isBody = blk.parentElement.tagName === 'TBODY' && !(totalRow && blk.matches(totalRow));
           const act = sp.action ? blk.querySelector(sp.action) : null;
           const actBtn = act ? V.focusables(act)[0] : null;
           const sel = sp.selector ? blk.querySelector(sp.selector) : null;
+          if (isBody && sp.action && !act) o.push([tag, 'no action (' + sp.action + ') in the block']);
+          else if (isBody && act && !actBtn) o.push([tag, 'the action (' + sp.action + ') holds no control']);
+          if (isBody && sp.selector && !sel) o.push([tag, 'no full-width selector (' + sp.selector + ') in the block']);
           const fields = Array.from(blk.querySelectorAll('input:not([type=checkbox]):not([type=radio]), select, textarea'))
             .filter(n => V.drawn(n) && n !== sel && !(act && act.contains(n)));
           // visual lines: fields whose heights overlap
@@ -727,7 +854,7 @@ async function folded(page, exp) {
       }
     }
     return o;
-  }, e.folds);
+  }, [e.folds, e.totalRow]);
   return out.map(([s, d]) => mk('folded')(s, d));
 }
 
@@ -752,8 +879,11 @@ async function foldPoints(page, exp) {
       return bad;
     };
     for (const sp of folds) {
+      if (!sp.frame) { o.push([sp.table, 'no frame given for the fold point']); continue; }
       const fr = document.querySelector(sp.frame), t = fr && fr.querySelector(sp.table);
-      if (!fr || !t || !V.drawn(fr)) continue;
+      if (!fr) { o.push([sp.frame, 'frame not found']); continue; }
+      if (!t) { o.push([sp.frame, 'no ' + sp.table + ' in the frame']); continue; }
+      if (!V.drawn(fr) || !V.drawn(t)) { o.push([sp.frame, 'frame or table not drawn']); continue; }
       // as the page stands
       const now = inner(fr), f0 = V.folded(t);
       if (f0 !== (now <= sp.limit)) o.push([sp.frame, 'at ' + now + ' px inside the frame the table is ' + (f0 ? 'folded' : 'whole') + '; limit ' + sp.limit]);
@@ -778,7 +908,8 @@ async function foldPoints(page, exp) {
     }
     for (const b of beside) {
       const fr = document.querySelector(b.table), a = document.querySelector(b.area);
-      if (!fr || !a || !V.drawn(fr) || !V.drawn(a)) continue;
+      if (!fr || !a) { o.push([b.table + ' / ' + b.area, (!fr ? b.table : b.area) + ' not found']); continue; }
+      if (!V.drawn(fr) || !V.drawn(a)) { o.push([b.table + ' / ' + b.area, (!V.drawn(fr) ? b.table : b.area) + ' not drawn']); continue; }
       const t = fr.querySelector('table');
       const r = fr.getBoundingClientRect(), s = a.getBoundingClientRect();
       const side = s.top < r.bottom - SLACK && r.top < s.bottom - SLACK && (s.left >= r.right - SLACK || s.right <= r.left + SLACK);
@@ -792,8 +923,9 @@ async function foldPoints(page, exp) {
 // 18. Section 5 and 5a: keyboard order and screen-reader names. Menu closed: Tab from the top of the page reaches the
 // bar's controls left to right, then the tabs in reading order; every one has a name; the burger says Menu, its
 // state and what it controls. Menu open: focus starts in the panel, Tab walks it top to bottom and wraps (Shift+Tab
-// too), every control has a name, the panel is a named modal dialog; Escape closes it and gives the focus back to the
-// burger (the check opens it again).
+// too), every control has a name, the panel is a named modal dialog; Escape, the close button and a tap on the scrim
+// each close it and give the focus back to the burger (the check opens it again after each). The burger's name says
+// Menu (Меню) and its aria-controls names the menu element (checked open).
 async function keyboard(page, exp) {
   const e = cfg(exp), f = mk('keyboard');
   await ensure(page);
@@ -822,13 +954,27 @@ async function keyboard(page, exp) {
       seen.push(await page.evaluate(() => document.activeElement && document.activeElement.getAttribute('data-v4k')));
     }
     await page.evaluate(() => { const s = document.getElementById('v4-kbd-start'); if (s) s.remove(); document.querySelectorAll('[data-v4k]').forEach(n => n.removeAttribute('data-v4k')); if (document.activeElement) document.activeElement.blur(); window.scrollTo(0, 0); });
+    // aria-controls names the menu element: open it by a script click, look it up, close it again
+    const ctl = plan.burger && plan.burger.ctl ? await page.evaluate(([burgerSel, wrapSel, panelSel]) => {
+      const b = document.querySelector(burgerSel);
+      b.click();
+      const id = b.getAttribute('aria-controls'), byId = document.getElementById(id), wrap = document.querySelector(wrapSel), p = document.querySelector(panelSel);
+      const r = { open: !!p && window.__v4.drawn(p), ok: !!byId && !!wrap && byId === wrap, id };
+      if (r.open) b.click();
+      if (document.activeElement) document.activeElement.blur();
+      window.scrollTo(0, 0);
+      return r;
+    }, [e.burger, e.menuWrap, e.menuPanel]) : null;
     if (JSON.stringify(seen) !== JSON.stringify(plan.order)) o.push(f(e.bar + ', ' + e.tabsRow, 'Tab order ' + seen.join(',') + '; expected the bar left to right then the tabs in reading order ' + plan.order.join(',')));
     plan.names.forEach(n => o.push(f(n, 'no accessible name')));
     if (!plan.burger) o.push(f(e.burger, 'no menu button'));
     else {
       if (!plan.burger.label) o.push(f(e.burger, 'the menu button has no name'));
+      else if (!/menu|меню/i.test(plan.burger.label)) o.push(f(e.burger, 'the menu button is named "' + plan.burger.label + '"; expected Menu (Меню)'));
       if (plan.burger.exp !== 'false') o.push(f(e.burger, 'aria-expanded is ' + plan.burger.exp + ' with the menu closed'));
       if (!plan.burger.ctl) o.push(f(e.burger, 'no aria-controls'));
+      else if (!ctl.open) o.push(f(e.burger, 'the menu does not open from the menu button'));
+      else if (!ctl.ok) o.push(f(e.burger, 'aria-controls "' + ctl.id + '" does not name the menu element ' + e.menuWrap));
     }
     if (plan.nav === null) o.push(f(e.tabsRow, 'the tabs are not in a nav'));
     else if (!plan.nav) o.push(f(e.tabsRow, 'the tab row has no name'));
@@ -841,8 +987,10 @@ async function keyboard(page, exp) {
     const visual = all.slice().sort((a, x) => { const r = a.getBoundingClientRect(), s = x.getBoundingClientRect(); return Math.abs(r.top - s.top) > 4 ? r.top - s.top : r.left - s.left; });
     return { n: all.length, order: visual.map(n => n.getAttribute('data-v4k')), dom: all.map(n => n.getAttribute('data-v4k')), names: all.filter(n => !V.name(n)).map(V.desc),
       inPanel: p.contains(document.activeElement), first: document.activeElement && document.activeElement.getAttribute('data-v4k'),
-      dialog: w ? V.name(w) : '', exp: b && b.getAttribute('aria-expanded') };
+      dialog: w ? V.name(w) : '', exp: b && b.getAttribute('aria-expanded'),
+      ctl: b && b.getAttribute('aria-controls'), ctlOk: !!b && !!w && document.getElementById(b.getAttribute('aria-controls') || '') === w };
   }, [e.menuPanel, e.menuWrap, e.burger]);
+  if (!plan.ctlOk) o.push(f(e.burger, 'aria-controls "' + plan.ctl + '" does not name the open menu ' + e.menuWrap));
   if (JSON.stringify(plan.dom) !== JSON.stringify(plan.order)) o.push(f(e.menuPanel, 'reading order differs from the drawn order'));
   plan.names.forEach(n => o.push(f(n, 'no accessible name')));
   if (!plan.dialog) o.push(f(e.menuWrap, 'the menu dialog has no name'));
@@ -859,14 +1007,43 @@ async function keyboard(page, exp) {
     const back = await page.evaluate(() => document.activeElement && document.activeElement.getAttribute('data-v4k'));
     if (back !== String((start + plan.n - 1) % plan.n)) o.push(f(e.menuPanel, 'Shift+Tab does not step back inside the menu (at ' + back + ')'));
   }
-  await page.keyboard.press('Escape');
-  const after = await page.evaluate(([panelSel, burgerSel]) => {
+  const closedState = () => page.evaluate(([panelSel, burgerSel]) => {
     const p = document.querySelector(panelSel), b = document.querySelector(burgerSel);
-    return { closed: !p || !window.__v4.drawn(p), back: document.activeElement === b, exp: b && b.getAttribute('aria-expanded') };
+    return { closed: !p || !window.__v4.drawn(p), back: !!b && document.activeElement === b, exp: b && b.getAttribute('aria-expanded') };
   }, [e.menuPanel, e.burger]);
-  if (!after.closed) o.push(f(e.menuPanel, 'Escape does not close the menu'));
-  if (!after.back) o.push(f(e.burger, 'focus does not return to the menu button after Escape'));
-  if (after.exp !== 'false') o.push(f(e.burger, 'aria-expanded is ' + after.exp + ' after closing'));
+  const reopen = () => page.evaluate(([panelSel, burgerSel]) => {
+    const p = document.querySelector(panelSel);
+    if (!p || !window.__v4.drawn(p)) { const b = document.querySelector(burgerSel); if (b) b.click(); }
+    const q = document.querySelector(panelSel);
+    return !!q && window.__v4.drawn(q);
+  }, [e.menuPanel, e.burger]);
+  const closedBy = async (how) => {
+    const after = await closedState();
+    if (!after.closed) o.push(f(e.menuPanel, how + ' does not close the menu'));
+    if (!after.back) o.push(f(e.burger, 'focus does not return to the menu button after ' + how));
+    if (after.exp !== 'false') o.push(f(e.burger, 'aria-expanded is ' + after.exp + ' after ' + how));
+  };
+  await page.keyboard.press('Escape');
+  await closedBy('Escape');
+  // the close button, clicked
+  if (!(await reopen())) o.push(f(e.menuPanel, 'the menu does not open again from the menu button'));
+  else if (!(await page.evaluate((sel) => { const c = document.querySelector(sel); return !!c && window.__v4.drawn(c); }, e.menuClose))) o.push(f(e.menuClose, 'no close button in the menu'));
+  else { await page.click(e.menuClose); await closedBy('the close button'); }
+  // a tap on the scrim, beside the panel
+  if (!(await reopen())) o.push(f(e.menuPanel, 'the menu does not open again from the menu button'));
+  else {
+    const pt = await page.evaluate(([panelSel, scrimSel]) => {
+      const p = document.querySelector(panelSel).getBoundingClientRect(), s = document.querySelector(scrimSel);
+      if (!s) return null;
+      const r = s.getBoundingClientRect(), y = Math.round(innerHeight / 2);
+      const x = p.left - r.left > 4 ? Math.round((r.left + p.left) / 2) : (r.right - p.right > 4 ? Math.round((p.right + r.right) / 2) : null);
+      if (x === null) return null;
+      const hit = document.elementFromPoint(x, y);
+      return hit && (hit === s || s.contains(hit)) ? { x, y } : null;
+    }, [e.menuPanel, e.menuScrim]);
+    if (!pt) o.push(f(e.menuScrim, 'no part of the scrim to tap beside the panel'));
+    else { await page.mouse.click(pt.x, pt.y); await closedBy('a tap on the scrim'); }
+  }
   await page.evaluate(([panelSel, burgerSel]) => {
     document.querySelectorAll('[data-v4k]').forEach(n => n.removeAttribute('data-v4k'));
     const p = document.querySelector(panelSel);

@@ -2,10 +2,11 @@
 // on the model page (qa/fixtures/v4/kit.html), at every width of section 8, in every state, in English and Russian.
 // The page is served from the repository under a made-up address, as in qa/shell.cjs; it holds invented data only.
 // Prints one line per check (views passed, views failed) with the first findings under a failing one, then one total
-// line; exits non-zero on any finding.
+// line; exits non-zero on any finding. pageErrors counts script errors, responses with status 400 or over and failed
+// requests.
 // Run from anywhere:  node qa/v4-kit.cjs            the full sweep (qa/run-all.sh runs this)
 //                     node qa/v4-kit.cjs --fast     the 8 main widths only (or V4_FAST=1), for daily building
-// Options: ONLY=name,name runs those checks only; V4_JOBS=n pages at once (default 4); V4_PAGE=path another page
+// Options: ONLY=name,name runs those checks only (an unknown name stops the run); V4_JOBS=n pages at once (default 4); V4_PAGE=path another page
 // (relative to the repository, for a broken copy).
 'use strict';
 const { chromium } = require('playwright');
@@ -27,31 +28,54 @@ const MAIN = [[360, 740], [390, 844], [768, 1024], [810, 1080], [1024, 768], [10
 const EDGES = [599, 600, 719, 720, 721, 899, 900, 901, 999, 1000, 1023, 1099, 1100, 1101, 1499, 1500, 1799, 1800, 1849, 1850];
 const height = (w) => (w <= 599 ? 740 : w <= 899 ? 1024 : 800);
 const SIZES = FAST ? MAIN : MAIN.concat([[768, 525], [768, 526]], EDGES.map(w => [w, height(w)]));
+const TABS = ['overview', 'lines', 'split', 'matrix', 'devices', 'latest'];
 const STATES = [
   { name: 'default', query: '' },
   { name: 'menu', query: 'menu=1' },
   { name: 'phone-view', query: 'open=phone' },
   { name: 'detail', query: 'detail=1' }
-];
+].concat(TABS.map(t => ({ name: 'tab-' + t, query: '', hash: '#/' + t, tab: t, plan: 'tab' })));
 const LANGS = ['en', 'ru'];
 
-// What the model page is expected to hold (the library's defaults are the kit's names).
+// What the model page is expected to hold (the library's defaults are the kit's names), per state: each state names
+// its own tables, fold points and matrix, and how many frames and tables at least are drawn, so a check whose target
+// is gone fails instead of passing on nothing.
 const EXP = {
   barView: 'staff',
   currency: { mode: 'menu' },
-  matrix: { table: '#f-matrix .tbl.mx', denied: 'td.nr', key: '#mkey' },
-  folds: [
-    { table: '.tbl.ln', frame: '#f-lines', limit: 640 },
-    { table: '.tbl.sp', frame: '#f-split', limit: 800, selector: 'th[scope=row] select', action: 'td.act', editable: true },
-    { table: '.tbl.mx', frame: '#f-matrix', limit: 900 },
-    { table: '.tbl.le', frame: '#f-latest', limit: 520 },
-    { table: '.tbl.dv', frame: '#f-devices', limit: 1000, action: 'td.act', editable: false },
-    { table: '.tbl.hi', frame: '#f-history', limit: 520 }
-  ],
-  beside: [{ table: '#f-matrix', area: '#f-latest' }],
   bottomBar: { sel: '.v4-bottom', max: 80, upTo: 899 }
 };
-const expFor = (lang) => Object.assign({}, EXP, { greyed: [lang === 'ru' ? 'Бета' : 'Beta'] });
+const MATRIX = { table: '#f-matrix .tbl.mx', denied: 'td.nr', key: '#mkey' };
+const FOLD = {
+  lines: { table: '.tbl.ln', frame: '#f-lines', limit: 640 },
+  split: { table: '.tbl.sp', frame: '#f-split', limit: 800, selector: 'th[scope=row] select', action: 'td.act', editable: true },
+  matrix: { table: '.tbl.mx', frame: '#f-matrix', limit: 900 },
+  latest: { table: '.tbl.le', frame: '#f-latest', limit: 520 },
+  devices: { table: '.tbl.dv', frame: '#f-devices', limit: 1000, action: 'td.act', editable: false },
+  history: { table: '.tbl.hi', frame: '#f-history', limit: 520 }
+};
+// what each view of the page holds: the overview (also under the menu and the detail panel), the phone record, a tab
+const OVERVIEW = { folds: ['lines', 'split', 'matrix', 'latest', 'devices'], matrix: true, beside: true, frames: 7, tables: 5 };
+const HOLDS = {
+  overview: OVERVIEW,
+  record: { folds: ['history'], matrix: false, beside: false, frames: 3, tables: 1 },
+  lines: { folds: ['lines'], matrix: false, beside: false, frames: 1, tables: 1 },
+  split: { folds: ['split'], matrix: false, beside: false, frames: 1, tables: 1 },
+  matrix: { folds: ['matrix'], matrix: true, beside: false, frames: 1, tables: 1 },
+  devices: { folds: ['devices'], matrix: false, beside: false, frames: 1, tables: 1 },
+  latest: { folds: ['latest'], matrix: false, beside: false, frames: 1, tables: 1 }
+};
+const expFor = (lang, state) => {
+  const h = state.tab ? HOLDS[state.tab] : state.name === 'phone-view' ? HOLDS.record : HOLDS.overview;
+  return Object.assign({}, EXP, {
+    greyed: [lang === 'ru' ? 'Бета' : 'Beta'],
+    folds: h.folds.map(k => FOLD[k]),
+    matrix: h.matrix ? MATRIX : null,
+    beside: h.beside ? [{ table: '#f-matrix', area: '#f-latest' }] : [],
+    expect: { frames: h.frames, tables: h.tables },
+    currentTab: '#/' + (state.tab || 'overview')
+  });
+};
 
 // Which checks run in which state. The scrolling checks need the page itself in front (no menu, no panel).
 const ALL = ['pageScroll', 'boxScroll', 'spill', 'mixedFrame', 'bar', 'tabs', 'currency', 'targets', 'textSize', 'contrast', 'matrix', 'rowHeight', 'folded'];
@@ -59,11 +83,14 @@ const PLAN = {
   default: ALL.concat(['phoneTabs', 'pinning', 'bottomBar', 'foldPoints', 'keyboard']),
   menu: ALL.concat(['menu', 'keyboard']),
   'phone-view': ALL.filter(c => c !== 'matrix').concat(['phoneTabs', 'pinning', 'bottomBar', 'foldPoints']),
-  detail: ALL
+  detail: ALL,
+  tab: ALL
 };
 // Checks that apply only at some widths are not counted elsewhere.
 const APPLIES = { phoneTabs: (w) => w <= 599, pinning: (w) => w >= 600 };
 const ORDER = ['pageErrors'].concat(Object.keys(V4.CHECKS));
+const UNKNOWN = ONLY.filter(n => !ORDER.includes(n));
+if (UNKNOWN.length) { console.error('v4-kit: unknown check name(s) in ONLY: ' + UNKNOWN.join(', ') + '. Known: ' + ORDER.join(', ')); process.exit(1); }
 
 async function main() {
   const t0 = Date.now();
@@ -93,8 +120,10 @@ async function main() {
       page.setDefaultTimeout(5000);
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
+      page.on('response', (r) => { if (r.status() >= 400) errors.push('response ' + r.status() + ' for ' + r.url()); });
+      page.on('requestfailed', (r) => errors.push('request failed (' + ((r.failure() && r.failure().errorText) || '?') + ') for ' + r.url()));
       const q = [j.lang === 'ru' ? 'lang=ru' : '', j.s.query].filter(Boolean).join('&');
-      await page.goto(PAGE + (q ? '?' + q : ''));
+      await page.goto(PAGE + (q ? '?' + q : '') + (j.s.hash || ''));
       await page.waitForSelector('header.kit-head [data-part]');
       await page.mouse.move(0, 0);
       const record = (name, list) => {
@@ -103,10 +132,11 @@ async function main() {
         st.views++;
         if (list.length) { st.failed++; list.forEach(x => st.findings.push(view + '  ' + x.selector + ': ' + x.detail)); }
       };
-      const exp = expFor(j.lang);
-      for (const name of PLAN[j.s.name]) {
+      const exp = expFor(j.lang, j.s);
+      for (const name of PLAN[j.s.plan || j.s.name]) {
         if (ONLY.length && !ONLY.includes(name)) continue;
         if (APPLIES[name] && !APPLIES[name](j.w)) continue;
+        if (name === 'matrix' && !exp.matrix) continue;  // this view holds no matrix (its list says so)
         let list;
         try { list = await V4.CHECKS[name](page, exp); } catch (e) { list = [{ check: name, selector: '-', detail: 'did not run to the end: ' + e.message.split('\n')[0] }]; }
         record(name, list);
