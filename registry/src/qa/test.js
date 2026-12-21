@@ -3802,6 +3802,126 @@ async function shot(page, name) {
     await ctx.close();
   });
 
+  await run("u1 401 refused sale and the Clients right now", async () => {
+    // review P2-1: a sale a 401 refused comes back only with the client fields this account may see now (as draftToSale);
+    // P3-2: it is taken only once the tab has let it go, and a kept sale from another account is dropped with it
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "repnocrm" });
+    const r = await page.evaluate(() => {
+      const line = { piece_id: "p1", serial: "ZZ.00.30001", price_uzs: 1 };
+      const put = (sale) => sessionStorage.setItem("sales_refused_sale", JSON.stringify({ account: S.name, mode: S.mode,
+        sale: Object.assign(newSale(), { lines: [line], payments: [] }, sale), lastPct: null, text: "x" }));
+      const out = [];
+      put({ client_id: "DLD-9001", client_name: "Zz Secret Name" });
+      sessionStorage.setItem("sales_kept_sale", JSON.stringify({ mode: S.mode, sale: { lines: [{ serial: "OTHER" }], payments: [] }, lastPct: null }));
+      out.push([takeRefused(), S.sale.client_id, S.sale.client_name, sessionStorage.getItem("sales_kept_sale")]);
+      put({ new_client: { name: "Zz New Person", phone: "+998901112233" } });
+      takeRefused();
+      out.push([S.sale.new_client || null, S.sale.held_new]);
+      const rights = S.rights;
+      S.rights = Object.assign({}, rights, { crm: true, crm_edit: false });
+      put({ new_client: { name: "Zz New Person", phone: "+998901112233" } });
+      takeRefused();
+      out.push([S.sale.new_client || null, S.sale.held_new]);
+      S.rights = rights;
+      // the tab cannot let it go: it is not taken (it would come back a second time)
+      S.sale = newSale();
+      put({});
+      const orig = storeJSON;
+      window.storeJSON = (k, v) => (k === "sales_refused_sale" && v === null ? false : orig(k, v));
+      out.push([takeRefused(), S.sale.lines.length]);
+      window.storeJSON = orig;
+      sessionStorage.removeItem("sales_refused_sale");
+      return out;
+    });
+    check("u1 401 refused, no Clients right: the client reference comes back, its name does not; the other kept sale is dropped",
+      JSON.stringify(r[0]) === JSON.stringify([1, "DLD-9001", null, null]), JSON.stringify(r[0]));
+    check("u1 401 refused, no Clients right: a new client is only said to be held, with no name and no form",
+      JSON.stringify(r[1]) === JSON.stringify([null, { name: null }]), JSON.stringify(r[1]));
+    check("u1 401 refused, Clients view right only: held with its name, no form",
+      JSON.stringify(r[2]) === JSON.stringify([null, { name: "Zz New Person" }]), JSON.stringify(r[2]));
+    check("u1 401 refused: not taken when the tab cannot clear it", JSON.stringify(r[3]) === JSON.stringify([0, 0]), JSON.stringify(r[3]));
+    check("u1 401 refused and the Clients right: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 401 refused with a client, back to an account without the Clients right", async () => {
+    // review P2-1, end to end: posted with a client by the owner with the Clients right; the 401 locks the page; the owner
+    // signs in again after the right was taken away: the sale comes back with the reference only
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "rep" });
+    const tap = await postTap(page, "hold");
+    await addLine(page, "2000000000031");
+    await page.evaluate(() => { Object.assign(S.sale, { client_id: "DLD-9001", client_name: "Zz Соколова Мария Андреевна", walk_in: false }); });
+    await toPay(page, { walkIn: false });
+    await addPay(page, "cash", "31 500 000");
+    await toReview(page);
+    await page.click("#post");
+    await page.waitForSelector("#post-outcome.sending");
+    await page.evaluate(() => lockDown());
+    await handedOver(page);
+    mock.state.sessions.clear();
+    await tap.release("answer");
+    await page.waitForTimeout(300);
+    await login(page, "repnocrm");
+    await page.waitForFunction(() => S.sale.lines.length === 1);
+    const st = await page.evaluate(() => [S.sale.client_id, S.sale.client_name, !S.attempt]);
+    check("u1 401 refused, right taken away: the sale is back with the reference, without the client's name",
+      JSON.stringify(st) === JSON.stringify(["DLD-9001", null, true]) && !/Соколова/.test(await page.textContent("#app")), JSON.stringify(st));
+    check("u1 401 refused, right taken away: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 draft compared: what could be compared", async () => {
+    // review P3-3: new clients are compared by name where both are known and the Clients right allows; a field that
+    // could not be compared is never said to agree
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live" });
+    const r = await page.evaluate(() => {
+      const l = { piece_id: "p1", serial: "ZZ1", price_uzs: 100, discount_pct: 0, seller: null };
+      const s = (o) => Object.assign(newSale(), { seller: "Zz Rep A.", lines: [l] }, o);
+      const d = (o) => Object.assign({ draft_id: 8, seller: "Zz Rep A.", client_id: null, walk_in: false, lines: [Object.assign({}, l)] }, o);
+      const out = {};
+      out.otherName = draftDiffs(d({ has_new_client: true, new_client: { name: "Zz Other" } }), s({ new_client: { name: "Zz New Person" } }));
+      out.sameName = draftDiffs(d({ has_new_client: true, new_client: { name: " zz new person" } }), s({ new_client: { name: "Zz New Person" } }));
+      const rights = S.rights;
+      S.rights = Object.assign({}, rights, { crm: false, crm_edit: false });
+      out.noRight = draftDiffs(d({ has_new_client: true, new_client: { name: "Zz Other" } }), s({ new_client: { name: "Zz New Person" } }));
+      out.heldNoName = draftDiffs(d({ has_new_client: true }), s({ held_new: { name: null } }));
+      S.rights = rights;
+      out.noPrice = draftDiffs(d({ walk_in: true, lines: [Object.assign({}, l, { price_uzs: null })] }), s({ walk_in: true }));
+      out.textAll = draftNoteText(8, { off: [], unchecked: [] });
+      out.textSome = draftNoteText(8, { off: [], unchecked: ["prices", "client"] });
+      out.textOff = draftNoteText(8, { off: ["discount"], unchecked: ["client"] });
+      return out;
+    });
+    const j = (x) => JSON.stringify(x);
+    check("u1 draft compared: another new client's name differs", j(r.otherName) === j({ off: ["client"], unchecked: [] }), j(r.otherName));
+    check("u1 draft compared: the same new client's name agrees", j(r.sameName) === j({ off: [], unchecked: [] }), j(r.sameName));
+    check("u1 draft compared: without the Clients right a new client cannot be compared by name", j(r.noRight) === j({ off: [], unchecked: ["client"] }) && j(r.heldNoName) === j({ off: [], unchecked: ["client"] }), j(r.noRight) + j(r.heldNoName));
+    check("u1 draft compared: a piece with no price in Inventory: prices not compared", j(r.noPrice) === j({ off: [], unchecked: ["prices"] }), j(r.noPrice));
+    check("u1 draft compared: every field compared: the full sentence",
+      r.textAll === "Suspended sale #8 is still on file and agrees with this sale in pieces, prices, discounts, sellers and client.", r.textAll);
+    check("u1 draft compared: what was not compared is left out of agreement and said",
+      r.textSome === "Suspended sale #8 is still on file and agrees with this sale in pieces, discounts and sellers. Could not be compared: the prices, the client.", r.textSome);
+    check("u1 draft compared: differs, and what could not be compared",
+      r.textOff === "Suspended sale #8 is on file but differs from this sale. That does not prove anything about this sale. Differs in: the discount. Could not be compared: the client.", r.textOff);
+    check("u1 draft compared (what could be): no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 compare: a ticket with no operator", async () => {
+    // review P3-4: a blank "entered by" is a plain difference, never "Operator unverified"
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live" });
+    const r = await page.evaluate(() => {
+      const subj = { mode: "live", account: S.name, label: null, total: 0, sale: { lines: [], payments: [], walk_in: true } };
+      const doc = (by) => ({ ticket: { source: "delardi", status: "posted", walk_in: true, entered_by: by }, lines: [], payments: [] });
+      const op = (d) => { const x = compareRows(subj, d).find((y) => y.key === "operator"); return [x.same, x.unverified]; };
+      return [op(doc(null)), op(doc("  ")), op(doc("Zz Someone Else"))];
+    });
+    check("u1 compare: no operator on the ticket: a plain difference; another name: unverified",
+      JSON.stringify(r) === JSON.stringify([[false, false], [false, false], [false, true]]), JSON.stringify(r));
+    check("u1 compare (no operator): no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await run("u1 RU wording", async () => {
     // P3-10: counted words agree with the number; "sent" rather than "posted"; "read since"
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
@@ -3945,8 +4065,10 @@ async function shot(page, name) {
     await tap.release("answer");
     await page.waitForTimeout(300);
     const st = await page.evaluate(() => [S.locked, S.attempt && S.attempt.state, S.sale.lines.length, sessionStorage.getItem("sales_refused_sale"), sessionStorage.getItem("sales_kept_sale")]);
-    check("u1 stale 401: the new session is not locked, the attempt is untouched, no basket handed on",
-      JSON.stringify(st) === JSON.stringify([false, "sending", 0, null, null]), JSON.stringify(st));
+    check("u1 stale 401: the new session is not locked, the attempt is not ended (status unknown), no basket handed on",
+      JSON.stringify(st) === JSON.stringify([false, "unknown", 0, null, null]), JSON.stringify(st));
+    check("u1 stale 401: the ignored answer leaves the attempt unknown, not stuck sending (review P3-1)",
+      (await page.evaluate(() => S.attempt && S.attempt.why)) === "unexpected");
     check("u1 stale 401: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });

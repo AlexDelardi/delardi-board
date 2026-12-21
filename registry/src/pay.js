@@ -203,13 +203,17 @@ async function postSale() {
   // Stale answers are gated before they change anything (UX-03 F2): this attempt, still open, and the session it was
   // sent from: the same token, or none since (the page locked, here by this very 401, and nobody else signed in).
   const mine = !!S.attempt && S.attempt.id === a.id && sameName(a.account, S.name);
+  // An answer set aside here still ends the wait (the timer is gone): this attempt, if still open on an unlocked page, is
+  // unknown, never left "sending" (review P3-1). A locked page settles it at the next sign-in (outcomeBoot: "reloaded").
+  const ignored = () => { if (S.attempt && S.attempt.id === a.id && !S.locked) attemptUnknown(a.id, "unexpected", fault && fault.status); };
   // A 401 is this request's own refusal: nothing was posted. The sale goes back to the account that sent it only.
   if (!answered && fault && fault.status === 401 && knownRefusal(fault)) {
     if (mine && (S.token === token || (S.locked && S.token === null))) attemptRefused(a, fault);
+    else ignored();
     return;
   }
   // A late answer changes something only for this attempt, still open, in the same session it was sent from.
-  if (!mine || S.locked || S.token !== token) return;
+  if (!mine || S.locked || S.token !== token) { ignored(); return; }
   if (answered) attemptAnswered(a, r);
   else if (knownRefusal(fault)) attemptRefused(a, fault);
   else attemptUnknown(a.id, pageLeaving ? "reloaded" : faultKind(fault), fault && fault.status);

@@ -3342,11 +3342,13 @@ async function postSale() {
   clearTimeout(timer);
   if (postingId === a.id) postingId = null;
   const mine = !!S.attempt && S.attempt.id === a.id && sameName(a.account, S.name);
+  const ignored = () => { if (S.attempt && S.attempt.id === a.id && !S.locked) attemptUnknown(a.id, "unexpected", fault && fault.status); };
   if (!answered && fault && fault.status === 401 && knownRefusal(fault)) {
     if (mine && (S.token === token || (S.locked && S.token === null))) attemptRefused(a, fault);
+    else ignored();
     return;
   }
-  if (!mine || S.locked || S.token !== token) return;
+  if (!mine || S.locked || S.token !== token) { ignored(); return; }
   if (answered) attemptAnswered(a, r);
   else if (knownRefusal(fault)) attemptRefused(a, fault);
   else attemptUnknown(a.id, pageLeaving ? "reloaded" : faultKind(fault), fault && fault.status);
@@ -3673,6 +3675,9 @@ Object.assign(RU, {
     "Отложенная продажа №{n} на месте и совпадает с этой продажей по изделиям, ценам, скидкам, продавцам и клиенту.",
   "Differs in: {what}.": "Расходится: {what}.",
   "the pieces": "изделия", "the prices": "цены", "the discount": "скидка", "the sellers": "продавцы", "the client": "клиент",
+  "Suspended sale #{n} is still on file and agrees with this sale in {what}.": "Отложенная продажа №{n} на месте и совпадает с этой продажей по {what}.",
+  "Suspended sale #{n} is still on file.": "Отложенная продажа №{n} на месте.",
+  "Could not be compared: {what}.": "Не удалось сравнить: {what}.",
   "This account cannot read suspended sales.": "Эта учётная запись не может открывать отложенные продажи.",
   "A sale kept in this tab could not be read. If a sale was being sent, check Tickets before entering it again.":
     "Продажу, сохранённую в этой вкладке, не удалось прочитать. Если продажа отправлялась, проверьте Чеки, прежде чем вводить её снова.",
@@ -3841,8 +3846,15 @@ function takeRefused() {
     return 0;
   }
   if (!sameName(k.account, S.name) || !S.rights.post || k.mode !== S.mode) return 0;
-  storeJSON(REFUSED_KEY, null);
-  S.sale = Object.assign(newSale(), k.sale);
+  if (!storeJSON(REFUSED_KEY, null)) return 0;
+  const s = Object.assign(newSale(), k.sale);
+  if (!S.rights.crm) s.client_name = null;
+  if (s.new_client && !mayHoldNew()) {
+    s.held_new = { name: S.rights.crm ? s.new_client.name || null : null };
+    s.new_client = null;
+  }
+  sstore(KEPT_KEY, null);
+  S.sale = s;
   S.lastPct = k.lastPct === undefined ? null : k.lastPct;
   if (k.text) S.refusal = { text: String(k.text), sale: S.sale };
   return S.sale.lines.length;
@@ -4072,7 +4084,7 @@ function compareRows(subj, doc) {
   const label = subj.label || null;
   const opSame = sameName(t.entered_by, subj.account) || (!!label && sameName(t.entered_by, label));
   row("operator", tr("Entered by"), who(subj.account) + (label && !sameName(label, subj.account) ? " · " + label : "") || "—",
-    t.entered_by ? who(t.entered_by) : "—", opSame, !label);
+    t.entered_by ? who(t.entered_by) : "—", opSame, !label && !blank(t.entered_by));
   const crm = !!S.rights.crm, name = doc.client_name || null, hid = tr("Client not shown (no Clients right)");
   let want, same;
   if (s.walk_in) { want = walkInText(); same = !!t.walk_in && blank(t.client_id); }
@@ -4137,15 +4149,27 @@ async function readDraft(subj) {
   S.drafts = r.drafts; refreshSuspended();
   const d = r.drafts.find((x) => x.draft_id === id);
   if (!d) { setDraftNote(subj, tr("Suspended sale #{n} is no longer on file. That does not prove this sale was posted.", { n: id }), false); return true; }
-  const off = draftDiffs(d, subj.sale);
-  setDraftNote(subj, off.length
-    ? tr("Suspended sale #{n} is on file but differs from this sale. That does not prove anything about this sale.", { n: id }) + " " +
-      tr("Differs in: {what}.", { what: off.map((k) => tr("the " + k)).join(", ") })
-    : tr("Suspended sale #{n} is still on file and agrees with this sale in pieces, prices, discounts, sellers and client.", { n: id }), false);
+  setDraftNote(subj, draftNoteText(id, draftDiffs(d, subj.sale)), false);
   return true;
+}
+const DRAFT_FIELDS = ["pieces", "prices", "discount", "sellers", "client"];
+const DRAFT_IN = { en: { pieces: "pieces", prices: "prices", discount: "discounts", sellers: "sellers", client: "client", and: " and " },
+  ru: { pieces: "изделиям", prices: "ценам", discount: "скидкам", sellers: "продавцам", client: "клиенту", and: " и " } };
+function draftNoteText(id, r) {
+  const the = (ks) => ks.map((k) => tr("the " + k)).join(", ");
+  const notCompared = r.unchecked.length ? " " + tr("Could not be compared: {what}.", { what: the(r.unchecked) }) : "";
+  if (r.off.length)
+    return tr("Suspended sale #{n} is on file but differs from this sale. That does not prove anything about this sale.", { n: id }) + " " +
+      tr("Differs in: {what}.", { what: the(r.off) }) + notCompared;
+  if (!r.unchecked.length) return tr("Suspended sale #{n} is still on file and agrees with this sale in pieces, prices, discounts, sellers and client.", { n: id });
+  const W = DRAFT_IN[LANG === "ru" ? "ru" : "en"], agreed = DRAFT_FIELDS.filter((k) => !r.unchecked.includes(k)).map((k) => W[k]);
+  const list = agreed.length > 1 ? agreed.slice(0, -1).join(", ") + W.and + agreed[agreed.length - 1] : agreed.join("");
+  return (agreed.length ? tr("Suspended sale #{n} is still on file and agrees with this sale in {what}.", { n: id, what: list })
+    : tr("Suspended sale #{n} is still on file.", { n: id })) + notCompared;
 }
 function draftDiffs(d, s) {
   const out = [], add = (k) => { if (!out.includes(k)) out.push(k); };
+  const unchecked = [], skip = (k) => { if (!unchecked.includes(k)) unchecked.push(k); };
   const str = (v) => String(v === null || v === undefined ? "" : v).trim();
   const pct = (v) => Math.round((Number(v) || 0) * 10000);
   const dl = d.lines || [], ids = (xs) => xs.map((x) => x.piece_id).sort().join();
@@ -4155,14 +4179,21 @@ function draftDiffs(d, s) {
     if (!m) continue;
     const otherPct = pct(m.discount_pct) !== pct(l.discount_pct);
     if (otherPct) add("discount");
-    if ((m.price_uzs !== null && m.price_uzs !== undefined && Number(m.price_uzs) !== Number(l.price_uzs)) ||
+    const noPrice = m.price_uzs === null || m.price_uzs === undefined;
+    if ((!noPrice && Number(m.price_uzs) !== Number(l.price_uzs)) ||
       (!otherPct && lineNet(m) !== null && lineNet(m) !== lineNet(l))) add("prices");
+    else if (noPrice) skip("prices");
     if (str(m.seller) !== str(l.seller)) add("sellers");
   }
   if (str(d.seller) !== str(s.seller)) add("sellers");
   const kind = (x, held) => (x.walk_in ? "walk-in" : !blank(x.client_id) ? "id:" + str(x.client_id) : held ? "new" : "none");
   if (kind(d, d.has_new_client || !!d.new_client) !== kind(s, !!(s.new_client || s.held_new))) add("client");
-  return out;
+  else if (kind(s, !!(s.new_client || s.held_new)) === "new") {
+    const dn = d.new_client && d.new_client.name, sn = (s.new_client && s.new_client.name) || (s.held_new && s.held_new.name);
+    if (!S.rights.crm || blank(dn) || blank(sn)) skip("client");
+    else if (!sameName(dn, sn)) add("client");
+  }
+  return { off: out, unchecked: unchecked.filter((k) => !out.includes(k)) };
 }
 const changesOf = (subj) => [{ label: tr("Pieces"), becomes: piecesText(subj.sale) }, { label: tr("Total"), becomes: fmtUZS(subj.total) + " " + tr("so'm") }];
 async function confirmMatch() {
