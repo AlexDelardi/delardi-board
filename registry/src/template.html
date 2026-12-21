@@ -179,6 +179,7 @@ button.sg:hover, button.sg:focus-visible { background: var(--card); border-left-
 .oc-cands { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
 .oc-cands a { color: var(--navy); font-weight: 700; display: inline-block; min-height: var(--tap); line-height: var(--tap); }
 .oc-verdict { font-size: 13px; font-weight: 700; color: var(--navy); }
+.oc-no { white-space: nowrap; }                    /* a ticket number keeps to one line (UX-03: "D-000003" broke at the hyphen) */
 .oc-band { display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--mist); }
 .oc-band .lbl { display: block; color: var(--alert); }
 .oc-band p { margin: 0; }

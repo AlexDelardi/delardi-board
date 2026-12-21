@@ -3037,6 +3037,12 @@ async function shot(page, name) {
     check("u1 reload: the till's own search finds the one ticket that agrees", /One ticket agrees with this sale: D-000003\./.test(band), band);
     await page.click("#oc-back");
     await page.waitForSelector("#oc-match");
+    check("u1 hand-off (UX-03 F6): after one verified match the button reads Hand off unresolved sale, not Not found in Tickets",
+      norm(await page.textContent("#oc-handoff")) === "Hand off unresolved sale", await page.textContent("#oc-handoff"));
+    await page.click("#oc-handoff");
+    const hcf = await cfInfo(page);
+    check("u1 hand-off (UX-03 F6): its confirm says one ticket agrees", hcf.title === "Hand off this unresolved sale?" && /One ticket agrees with this sale: D-000003\./.test(hcf.text), JSON.stringify(hcf));
+    await no(page);
     await page.click("#oc-match");
     const cf = await cfInfo(page);
     check("u1 match: the confirm names the ticket, the pieces and the total", /D-000003/.test(cf.title) && /ZZ\.00\.30001/.test(cf.text) && /31 500 000/.test(cf.text), JSON.stringify(cf));
@@ -3308,10 +3314,15 @@ async function shot(page, name) {
     await page.click("#oc-back");
     await page.waitForSelector("#post-outcome.unknown");
     check("u1 list fails: the box says so too, and offers no This is the sale", /The check could not finish/.test(await outcomeText(page)) && !(await page.$("#oc-match")), await outcomeText(page));
+    await page.click("#oc-handoff");
+    const hcf = await cfInfo(page);
+    check("u1 hand-off (UX-03 F6): after a failed lookup the confirm says the check could not finish",
+      hcf.title === "Hand off this unresolved sale?" && /The check could not finish/.test(hcf.text) && norm(await page.textContent("#oc-handoff")) === "Hand off unresolved sale", JSON.stringify(hcf));
+    await no(page);
     failList = false;
     await page.click("#oc-retry");
     await page.waitForSelector("#oc-match");
-    check("u1 list fails: Retry reads every page again and finds the one that agrees", /One ticket agrees with this sale: D-000003\./.test(await outcomeText(page)), await outcomeText(page));
+    check("u1 list fails: Retry reads every page again and finds the one that agrees", /One ticket agrees with this sale: D-000003 ?\./.test(await outcomeText(page)), await outcomeText(page));
     check("u1 list fails: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -3360,6 +3371,11 @@ async function shot(page, name) {
     await page.click("#oc-back");
     await page.waitForSelector("#post-outcome.unknown");
     check("u1 two agree: no This is the sale; still unresolved", !(await page.$("#oc-match")) && (await attemptIn(page)).state === "unknown");
+    await page.click("#oc-handoff");
+    const hcf = await cfInfo(page);
+    check("u1 hand-off (UX-03 F6): with two candidates the confirm says the till cannot tell which",
+      hcf.title === "Hand off this unresolved sale?" && /2 tickets agree with this sale, so the till cannot tell which one it is\./.test(hcf.text), JSON.stringify(hcf));
+    await no(page);
     check("u1 page two: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -3599,7 +3615,8 @@ async function shot(page, name) {
     await checkThenBack(page);
     await page.click("#oc-handoff");
     const cf = await cfInfo(page);
-    check("u1 hand-off: asks, naming the pieces and the total", cf.title === "Not found in Tickets?" && /ZZ\.00\.30001/.test(cf.text) && /31 500 000/.test(cf.text), JSON.stringify(cf));
+    check("u1 hand-off: asks, naming the pieces and the total", cf.title === "Hand off this unresolved sale?" && /ZZ\.00\.30001/.test(cf.text) && /31 500 000/.test(cf.text), JSON.stringify(cf));
+    check("u1 hand-off (UX-03 F6): the confirm says what the check found", /No ticket agrees with this sale\./.test(cf.text), cf.text);
     await yesClock(page);
     await page.waitForSelector("#screen-sale #case-band");
     const cb = norm(await page.textContent("#case-band"));
@@ -3675,20 +3692,26 @@ async function shot(page, name) {
   });
 
   await run("u1 operator label not known", async () => {
-    // P1-1: without the CRM session the page cannot tell the account's seller label: another name is marked in Compare
-    // but not counted (in Live the pieces themselves tell the sale apart)
+    // UX-03 F1 (replaces P1-1's "not counted"): without the seller label the page cannot tell that another "entered by" is
+    // this account: a different cashier could have sold the same piece. The ticket is not taken as this sale.
     const { ctx, page, errors, sent } = await lostAfterPosting();
     sent.ticket.entered_by = "Zz Rep Q.";
     check("u1 label unknown: no label kept with the attempt", (await attemptIn(page)).label === null);
     const band = await runCheckUI(page);
-    check("u1 label unknown: the ticket still agrees", /One ticket agrees with this sale: D-000003\./.test(band), band);
+    check("u1 label unknown: a ticket entered by another name does not agree; the band says the operator is unverified",
+      /No ticket agrees with this sale\./.test(band) && /Operator unverified/.test(band) && !/One ticket agrees/.test(band), band);
     await page.click(`#check-band a[href="#/ticket/${sent.ticket.ticket_id}"]`);
     await page.waitForSelector("#compare");
     await page.click("#compare");
     await page.waitForSelector("#oc-compare");
     const keys = await page.$$eval("#oc-compare tr.diff", (rs) => rs.map((r) => r.getAttribute("data-key")).join());
-    check("u1 label unknown: the operator is marked in Compare, with a note that it is not counted",
-      keys === "operator" && /Zz Rep Q\./.test(await page.textContent("#oc-op-note")), keys + " " + (await page.textContent("#oc-compare")));
+    const cmp = norm(await page.textContent("#oc-compare"));
+    check("u1 label unknown: Compare marks the operator Operator unverified, with a note, and never says it agrees in every point",
+      keys === "operator" && /Operator unverified/.test(await page.textContent('#oc-compare tr[data-key="operator"]')) &&
+      /Zz Rep Q\./.test(await page.textContent("#oc-op-note")) && !/Agrees with the sale in every point/.test(cmp), keys + " " + cmp);
+    await page.evaluate(() => go("#/review"));
+    await page.waitForSelector("#post-outcome.unknown");
+    check("u1 label unknown: no This is the sale; the manager hand-off stays", !(await page.$("#oc-match")) && !!(await page.$("#oc-handoff")) && (await attemptIn(page)).state === "unknown");
     check("u1 label unknown: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -3852,6 +3875,237 @@ async function shot(page, name) {
     const rec = await page.evaluate(() => sessionStorage.getItem("qa_unload"));
     check("u1 leave once: Leave goes to the landing page and the browser does not ask a second time", left && rec === "quiet", page.url() + " " + rec);
     check("u1 leave once: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  /* ---------------- UX-03 (GPT's review of slice 6.0): F2 to F5 and the screenshot points */
+  await run("u1 401 then another seller signs in", async () => {
+    // F2: the 401 is this request's own refusal; the sale goes back only to the account that sent it
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    const tap = await postTap(page, "pass");
+    await readyToPost(page);
+    mock.state.sessions.clear();
+    await page.click("#post");
+    await handedOver(page);
+    await login(page, "nocrm");                // another seller signs in right after the 401
+    await page.waitForTimeout(300);
+    check("u1 401 other seller: does not inherit the basket and cannot post it",
+      (await page.evaluate(() => S.sale.lines.length)) === 0 && !(await page.$("#post")) && !/ZZ\.00\.30001/.test(await page.textContent("#app")) && tap.n === 1,
+      String(await page.evaluate(() => S.sale.lines.length)));
+    await page.evaluate(() => lockDown());
+    await handedOver(page);
+    await login(page, "demo");                 // the account that sent it
+    await page.waitForFunction(() => S.sale.lines.length === 1);
+    check("u1 401 other seller: the original account still gets its sale back, editable, not posted",
+      (await page.evaluate(() => S.sale.lines[0].serial + "/" + !S.attempt)) === "ZZ.00.30001/true" && tap.n === 1 && posts() === 1);
+    check("u1 401 other seller: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 a late 401 after a lock", async () => {
+    // F2: the page locked while sending; the 401 comes back late. A different seller signs in: nothing of it
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    const tap = await postTap(page, "hold");
+    await readyToPost(page);
+    await page.click("#post");
+    await page.waitForSelector("#post-outcome.sending");
+    await page.evaluate(() => lockDown());
+    await handedOver(page);
+    mock.state.sessions.clear();
+    const late = await tap.release("answer");          // the stand-in answers 401: that session is not valid
+    await page.waitForTimeout(300);
+    const kept = await page.evaluate(() => sessionStorage.getItem("sales_kept_sale"));
+    check("u1 late 401: the answer was a 401, and the ordinary kept-sale slot holds nothing", /session is not valid/.test(JSON.stringify(late)) && kept === null, String(kept));
+    await login(page, "nocrm");
+    await page.waitForTimeout(300);
+    check("u1 late 401: a different seller does not inherit the basket and cannot post it",
+      (await page.evaluate(() => S.sale.lines.length)) === 0 && !(await page.$("#post")) && !/ZZ\.00\.30001/.test(await page.textContent("#app")) && tap.n === 1);
+    await page.evaluate(() => lockDown());
+    await handedOver(page);
+    await login(page, "demo");
+    await page.waitForFunction(() => S.sale.lines.length === 1);
+    check("u1 late 401: the original account gets its sale back, editable (the 401 posted nothing)",
+      (await page.evaluate(() => S.sale.lines[0].serial + "/" + !S.attempt)) === "ZZ.00.30001/true" && tap.n === 1 && posts() === 1);
+    check("u1 late 401: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 a late 401 after another sign-in on the same page", async () => {
+    // F2: the answer to the first session's post comes back after another person signed in on this page: it is stale.
+    // It neither locks the new session nor ends the attempt or hands its basket to anyone.
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    const tap = await postTap(page, "hold");
+    await readyToPost(page);
+    await page.click("#post");
+    await page.waitForSelector("#post-outcome.sending");
+    const first = await page.evaluate(() => S.token);
+    const other = mock.signIn("nocrm");
+    await page.evaluate((o) => { S.token = o.token; S.name = o.name; S.rights = o.rights; }, other);   // as a sign-in in this page would
+    mock.state.sessions.delete(first);
+    await tap.release("answer");
+    await page.waitForTimeout(300);
+    const st = await page.evaluate(() => [S.locked, S.attempt && S.attempt.state, S.sale.lines.length, sessionStorage.getItem("sales_refused_sale"), sessionStorage.getItem("sales_kept_sale")]);
+    check("u1 stale 401: the new session is not locked, the attempt is untouched, no basket handed on",
+      JSON.stringify(st) === JSON.stringify([false, "sending", 0, null, null]), JSON.stringify(st));
+    check("u1 stale 401: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // F3: the database keeps a Visa card as method "visa" (pos_post_sale); the till sent "card" + "visa"
+  async function postPaid(pays, opts = {}) {
+    const s = await setup(browser, opts.vp || { width: 1024, height: 768 }, { mode: "live" });
+    const tap = await postTap(s.page, "commit-abort");
+    await addLine(s.page, "2000000000031");
+    await toPay(s.page);
+    for (const [k, amt] of pays) await addPay(s.page, k, amt);
+    await toReview(s.page);
+    await s.page.click("#post");
+    await unknownNow(s.page);
+    return Object.assign(s, { tap, sent: lastTicket() });
+  }
+  const openCompare = async (page, id) => {
+    await page.evaluate((x) => { location.hash = "#/ticket/" + x; }, id);
+    await page.waitForSelector("#compare");
+    await page.click("#compare");
+    await page.waitForSelector("#oc-compare");
+  };
+  const diffKeys = (page) => page.$$eval("#oc-compare tr.diff", (rs) => rs.map((r) => r.getAttribute("data-key")).join());
+  await run("u1 Visa alone", async () => {
+    const { ctx, page, errors, sent } = await postPaid([["visa", "31 500 000"]]);
+    check("u1 Visa: the stand-in keeps a Visa card as the database does (method visa)", sent.payments.length === 1 && sent.payments[0].method === "visa" && sent.payments[0].card_type === "visa", JSON.stringify(sent.payments));
+    const band = await runCheckUI(page);
+    check("u1 Visa: a real Visa sale agrees", /One ticket agrees with this sale: D-000003\./.test(band), band);
+    await openCompare(page, sent.ticket.ticket_id);
+    const pr = await page.$$eval('#oc-compare tr[data-key="payments"] td', (ts) => ts.map((t) => t.textContent));
+    check("u1 Visa: Compare shows Card · Visa on both sides, no difference", (await diffKeys(page)) === "" && pr[0] === pr[1] && /^Card · Visa 31 500 000$/.test(norm(pr[0])), JSON.stringify(pr));
+    const line = norm(await page.textContent('#oc-compare tr[data-key="line"]'));
+    check("u1 compare (screenshot b): no discount, no −0% in the line", !/0%/.test(line) && !/−/.test(line), line);
+    check("u1 compare (screenshot a): the ticket has Back to the sale while a sale is checked", !!(await page.$("#tk-back-sale")));
+    await page.click("#tk-back-sale");
+    await page.waitForSelector("#screen-review #frozen-sale");
+    check("u1 compare (screenshot a): Back to the sale returns to the frozen review", /#\/review$/.test(page.url()) && !!(await page.$("#oc-match")));
+    check("u1 Visa: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+  for (const order of [["cash", "visa"], ["visa", "cash"]]) {
+    await run("u1 split " + order.join(" + "), async () => {
+      const amts = { cash: "20 000 000", visa: "11 500 000" };
+      const { ctx, page, errors, sent } = await postPaid(order.map((k) => [k, amts[k]]));
+      let band = await runCheckUI(page);
+      check(`u1 split ${order.join(" + ")}: agrees as stored`, /One ticket agrees with this sale: D-000003\./.test(band), band);
+      sent.payments.reverse();                     // the database's order need not be the till's
+      await page.click("#oc-back");
+      await page.waitForSelector("#post-outcome.unknown");
+      band = await runCheckUI(page);
+      check(`u1 split ${order.join(" + ")}: agrees in the other order too`, /One ticket agrees with this sale: D-000003\./.test(band), band);
+      check(`u1 split ${order.join(" + ")}: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
+  await run("u1 another card type", async () => {
+    const { ctx, page, errors, sent } = await postPaid([["visa", "31 500 000"]]);
+    const humo = cloneTicket(sent, { ticket_id: tid(81), ticket_no: "D-000081", display_no: "D-000081" });
+    humo.payments = [{ payment_id: 902, method: "card", amount: 31500000, raw: "card", card_type: "humo" }];
+    sent.payments = [{ payment_id: 903, method: "card", amount: 31500000, raw: "card", card_type: "uzcard" }];
+    const band = await runCheckUI(page);
+    check("u1 card type: a Humo or an Uzcard ticket does not agree with a Visa sale", /No ticket agrees with this sale\./.test(band), band);
+    await openCompare(page, tid(81));
+    check("u1 card type: Compare marks only the payments", (await diffKeys(page)) === "payments", await diffKeys(page));
+    check("u1 card type: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("u1 client hidden without the Clients right", async () => {
+    // F4: the CURRENT Clients right decides every client field, in the frozen review and in Compare, for owner and manager
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live", pass: "rep" });
+    await postTap(page, "commit-abort");
+    await addLine(page, "2000000000031");
+    await page.evaluate(() => { Object.assign(S.sale, { client_id: "DLD-9001", client_name: "Zz Соколова Мария Андреевна", walk_in: false }); });
+    await toPay(page, { walkIn: false });
+    await addPay(page, "cash", "31 500 000");
+    await toReview(page);
+    await page.click("#post");
+    await unknownNow(page);
+    const sent = lastTicket();
+    const hidden = async (who) => {
+      const rv = norm(await page.textContent("#screen-review"));
+      check(`u1 no Clients right (${who}): the frozen review shows no client name or id`, !/DLD-9001/.test(rv) && !/Соколова/.test(rv) && !(await page.$("#review-client")), rv.slice(0, 300));
+      await runCheckUI(page);
+      await openCompare(page, sent.ticket.ticket_id);
+      const cells = await page.$$eval('#oc-compare tr[data-key="client"] td', (ts) => ts.map((t) => t.textContent));
+      const cmp = norm(await page.textContent("#oc-compare"));
+      check(`u1 no Clients right (${who}): Compare shows no client id or name, in the cells or the summary`,
+        !/DLD-9001/.test(cmp) && !/Соколова/.test(cmp) && cells.length >= 2 && cells[0] === cells[1] && /Client not shown/.test(cells[0]), JSON.stringify(cells) + " " + cmp);
+      check(`u1 no Clients right (${who}): the client still counts by reference (no difference)`, !/client/.test(await diffKeys(page)), await diffKeys(page));
+      await page.evaluate(() => go("#/review"));
+      await page.waitForSelector("#post-outcome.unknown");
+    };
+    await page.evaluate(() => lockDown());
+    await handedOver(page);
+    await login(page, "boss");                 // a manager without the Clients right
+    await page.waitForSelector("#frozen-sale");
+    await hidden("manager");
+    await page.evaluate(() => lockDown());
+    await handedOver(page);
+    await login(page, "repnocrm");             // the owner, whose Clients right was taken away before signing in again
+    await page.waitForSelector("#frozen-sale");
+    check("u1 no Clients right (owner): it is the owner's own review", /Review the sale/.test(await page.textContent("#screen-review h1")));
+    await hidden("owner");
+    check("u1 no Clients right: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  for (const kind of ["unchanged", "discount", "client"]) {
+    await run("u1 draft compared: " + kind, async () => {
+      // F5: "as it was sent" only when every field the suspended sale holds agrees; it never proves the sale was posted
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { mode: "live" });
+      await postTap(page, "abort");
+      await addLine(page, "2000000000031");
+      await page.selectOption("#seller", "Zz Rep A.");
+      await page.click("#walk-in");
+      await page.click("#suspend");
+      await page.waitForFunction(() => S.drafts && S.drafts.length === 1 && !S.sale.lines.length);
+      await page.click("#suspended");
+      await page.click("#drafts .draft-resume");
+      await page.waitForFunction(() => S.sale.draft_id === 8);
+      let amount = "31 500 000";
+      if (kind === "discount") { await page.fill("#lines .line:nth-child(1) input.l-disc", "5"); await page.dispatchEvent("#lines .line:nth-child(1) input.l-disc", "change"); amount = "29 925 000"; }
+      if (kind === "client") await page.evaluate(() => { Object.assign(S.sale, { client_id: "DLD-9001", client_name: "Zz Соколова Мария Андреевна", walk_in: false }); renderAll(); });
+      await toPay(page, { seller: null, walkIn: false });
+      await addPay(page, "cash", amount);
+      await toReview(page);
+      await page.click("#post");
+      await unknownNow(page);
+      await runCheckUI(page);
+      await page.click("#oc-back");
+      await page.waitForSelector("#post-outcome.unknown");
+      const t = await outcomeText(page);
+      if (kind === "unchanged") check("u1 draft compared: unchanged: on file and agreeing, saying what was compared",
+        /Suspended sale #8 is still on file and agrees with this sale in pieces, prices, discounts, sellers and client\./.test(t), t);
+      else check(`u1 draft compared: same pieces and seller, other ${kind}: reported as different, proving nothing`,
+        /Suspended sale #8 is on file but differs from this sale\. That does not prove anything about this sale\./.test(t) && new RegExp("Differs in: [^.]*" + (kind === "discount" ? "discount" : "client")).test(t) && !/as it was sent/.test(t), t);
+      check(`u1 draft compared: ${kind}: the draft id is kept`, (await attemptIn(page)).draft_id === 8);
+      check(`u1 draft compared: ${kind}: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
+
+  await run("u1 390 ru: the ticket number on one line", async () => {
+    // screenshot c: at 390 px in Russian the number broke at its hyphen in the check band
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { mode: "live", touch: true });
+    await postTap(page, "commit-abort");
+    await page.evaluate(() => setLang("ru"));
+    await readyToPost(page);
+    await page.click("#post");
+    await unknownNow(page);
+    await runCheckUI(page);
+    const nos = await page.$$eval("#check-band .oc-no", (ns) => ns.map((n) => [n.textContent, getComputedStyle(n).whiteSpace, n.getClientRects().length]));
+    check("u1 390 ru: every ticket number in the check band keeps to one line", nos.length >= 2 && nos.every(([t, ws, n]) => t === "D-000003" && ws === "nowrap" && n === 1), JSON.stringify(nos));
+    check("u1 390 ru: no sideways scroll", await noHScroll(page));
+    check("u1 390 ru: the hand-off reads in Russian", norm(await page.textContent("#check-band").catch(() => "")).length > 0 &&
+      (await page.evaluate(() => go("#/review")), await page.waitForSelector("#oc-handoff"), norm(await page.textContent("#oc-handoff"))) === "Передать нерешённую продажу");
+    await shot(page, "u1-check-390-ru");
+    check("u1 390 ru: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 

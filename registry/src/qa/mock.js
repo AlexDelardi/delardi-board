@@ -22,6 +22,8 @@ const PASSCODES = {
   // slice 6.0 (U1-1 review): a manager who signs in under a name other than the seller label the API gives the sales they
   // enter (sales-api actorLabel: acc_seller_names, the label being coalesce(crm_rep_label, name))
   label: { name: "Zz Login Name", rights: { view: true, post: true, void: true, manage: true, crm: true, crm_edit: true } },
+  // UX-03 F4: Zz Rep A. after the Clients right was taken away (no CRM session either)
+  repnocrm: { name: "Zz Rep A.", rights: { view: true, post: true, void: false, manage: false, crm: false, crm_edit: false } },
   // slice 6.0 (U1-1 review): Manage the till without the post right (cannot read suspended sales)
   keeper: { name: "Zz Keeper", rights: { view: true, post: false, void: true, manage: true, crm: false, crm_edit: false } },
 };
@@ -313,7 +315,11 @@ function post(sale, actor, rights) {
       qty: 1, price_list: l.p.price_uzs, price_current: l.price, discount_pct: l.d, discount_amt: l.price - l.net, net: l.net,
       seller: l.seller,
     })),
-    payments: pays.map((x, i) => ({ payment_id: 500 + i, method: x.method, amount: x.amount, raw: null, card_type: x.card_type || null })),
+    // as pos_post_sale stores them: a Visa card as method "visa" (as Colibri does), the card type kept either way
+    payments: pays.map((x, i) => {
+      const ct = x.method === "card" ? x.card_type : null, m = ct === "visa" ? "visa" : x.method;
+      return { payment_id: 500 + i, method: m, amount: x.amount, raw: m, card_type: ct || null };
+    }),
     client_name: walk ? null : (crmName(client) || "Zz Invented Client"),
   });
   return [200, { ticket_id, ticket_no, display_no: display_no || ticket_no, colibri_no: cno, mode, total, cash_notice: cash > CASH_NOTICE, new_client_id: newId }];

@@ -259,8 +259,9 @@ async function api(action, body) {
   let data = {};
   try { data = await res.json(); } catch (e) { /* empty body */ }
   if (!res.ok) {
-    // A lost session locks the page; the sale on screen is kept.
-    if (res.status === 401) lockDown();
+    // A lost session locks the page; the sale on screen is kept. Only for the session this page still holds: a late 401
+    // to a request from before a lock or another sign-in says nothing about the session now (UX-03 F2).
+    if (res.status === 401 && (payload.token || null) === S.token) lockDown();
     // The till was switched on another device: show the mode it is in now, and read the settings again.
     const sw = res.status === 409 && /^the till was switched to (training|live) — reload$/.exec(data.error || "");
     if (sw) {
@@ -527,7 +528,7 @@ function restoreSession() {
   let kept = 0;
   if (restoreSession()) {
     // U1-1: a sale sent and not known (or handed off) comes back from the tab, with the rights just read
-    try { await loadReference(); S.locked = false; activeNow(); loadDrafts(); kept = outcomeBoot(takeKeptSale()); }
+    try { await loadReference(); S.locked = false; activeNow(); loadDrafts(); kept = outcomeBoot(takeKeptSale); }
     catch (e) { if (e.status !== 401) { S.token = null; sstore(SESSION_KEY, null); } }
   }
   if (S.locked) $("#app").innerHTML = "";          // nothing behind the gate

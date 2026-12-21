@@ -13,8 +13,8 @@
      and every ticket with the same total (runCheck). "This is the sale" is offered only when exactly one ticket agrees in
      every point (compareRows); that ticket is read once more before the sale is cleared. Training never matches: a
      manager discards the test sale instead.
-   - Not found in Tickets (Manage the till) moves the frozen sale to a read-only open case (CASES_KEY) and frees the
-     till. A case is never posted again; a manager closes it with a reason.
+   - Hand off unresolved sale (Manage the till; once "Not found in Tickets", UX-03 F6) moves the frozen sale to a
+     read-only open case (CASES_KEY) and frees the till. A case is never posted again; a manager closes it with a reason.
    Everything is kept in this tab only: a closed tab or another device cannot remind anyone (README).
    ========================================================================= */
 Object.assign(RU, {
@@ -39,7 +39,7 @@ Object.assign(RU, {
   "Check Tickets": "Проверить Чеки",
   "Check Tickets again": "Проверить Чеки ещё раз",
   "Retry": "Повторить",
-  "Not found in Tickets": "В Чеках не найдено",
+  "Hand off unresolved sale": "Передать нерешённую продажу",
   "Discard this test sale": "Удалить эту тестовую продажу",
   "Switch back to {mode} to check": "Вернуть режим «{mode}», чтобы проверить",
   "The till is now in {now}; this sale was sent in {then}. It can be checked only in {then}.":
@@ -79,9 +79,8 @@ Object.assign(RU, {
   "Suspended sale #{n} is on file but differs from this sale. That does not prove anything about this sale.":
     "Отложенная продажа №{n} есть, но отличается от этой продажи. Это ничего не доказывает.",
   "Suspended sale #{n} belongs to {mode}: it can be read only in that mode.": "Отложенная продажа №{n} относится к режиму «{mode}»: прочитать её можно только в этом режиме.",
-  "Suspended sale #{n} is still on file, as it was sent.": "Отложенная продажа №{n} на месте, как при отправке.",
   "Suspended sale #{n} is kept with this sale; it is not re-created or cancelled.": "Отложенная продажа №{n} хранится с этой продажей; она не создаётся заново и не отменяется.",
-  "Not found in Tickets?": "В Чеках не найдено?",
+  "Hand off this unresolved sale?": "Передать эту нерешённую продажу?",
   "The sale moves to an open case with unknown status, kept in this tab, and the till is free for a new sale. The case is never posted again.":
     "Продажа переходит в открытый случай с неизвестным статусом (хранится в этой вкладке), и касса свободна для новой продажи. Случай повторно не проводится.",
   "Hand off the case": "Передать случай",
@@ -120,9 +119,15 @@ Object.assign(RU, {
     "Продажа с неизвестным статусом хранится в этой вкладке. Если закрыть вкладку, она пропадёт: проверьте Чеки, прежде чем вводить её снова.",
   "Load the receipt again": "Загрузить чек ещё раз",
   // review fixes
-  "Entered by {name}: this page cannot tell whether that is the seller name of {account}, so it is not counted. In Live the pieces tell the sale apart.":
-    "Внёс(ла) {name}: страница не может определить, имя ли это продавца {account}, поэтому это не учитывается. В боевом режиме продажу отличают изделия.",
-  "Not counted": "Не учитывается",
+  // UX-03
+  "Entered by {name}: this page cannot confirm that this is {account}. Another cashier may have sold the same piece, so this ticket is not taken as this sale.":
+    "Внёс(ла) {name}: страница не может подтвердить, что это {account}. Это изделие мог продать другой кассир, поэтому этот чек не принимается за эту продажу.",
+  "Operator unverified": "Кассир не подтверждён",
+  "Client not shown (no Clients right)": "Клиент не показан (нет права на клиентов)",
+  "Suspended sale #{n} is still on file and agrees with this sale in pieces, prices, discounts, sellers and client.":
+    "Отложенная продажа №{n} на месте и совпадает с этой продажей по изделиям, ценам, скидкам, продавцам и клиенту.",
+  "Differs in: {what}.": "Расходится: {what}.",
+  "the pieces": "изделия", "the prices": "цены", "the discount": "скидка", "the sellers": "продавцы", "the client": "клиент",
   "This account cannot read suspended sales.": "Эта учётная запись не может открывать отложенные продажи.",
   "A sale kept in this tab could not be read. If a sale was being sent, check Tickets before entering it again.":
     "Продажу, сохранённую в этой вкладке, не удалось прочитать. Если продажа отправлялась, проверьте Чеки, прежде чем вводить её снова.",
@@ -134,6 +139,8 @@ PL.tkRead = { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"
 
 const ATTEMPT_KEY = "sales_post_attempt";   // sessionStorage, this tab only: the sale sent and not yet known
 const CASES_KEY = "sales_open_cases";       // sessionStorage, this tab only: the handed-off sales with unknown status
+// sessionStorage, this tab only: a sale refused with a 401 while the page locked, for the account that sent it (UX-03 F2)
+const REFUSED_KEY = "sales_refused_sale";
 const SEND_LIMIT_MS = 30000;                // no answer after this: status unknown
 const TICKET_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // S.attempt: { id, state: "sending" | "unknown", why, status, at, account, label, mode, sale, lastPct, total, draft_id, sent }
@@ -222,11 +229,20 @@ function attemptAnswered(a, r) {
 }
 // Refused: the sale comes back, editable; the box repeats the refusal. The duplicate client and the price path as before.
 function attemptRefused(a, e) {
+  // A 401: the page is locked. The sale is kept apart, bound to the account that sent it, never in the ordinary
+  // kept-sale slot (which any account signing in next would take) and never on screen behind the lock (UX-03 F2). That
+  // account gets it back after signing in, editable, if it may still make sales in the same mode (takeRefused).
+  if (S.locked) {
+    const kept = storeJSON(REFUSED_KEY, { account: a.account, mode: a.mode, sale: a.sale, lastPct: a.lastPct === undefined ? null : a.lastPct, text: refusalText(e) });
+    if (!kept) return;                        // the tab cannot keep it: the attempt stays (status unknown after sign-in)
+    endAttempt();
+    S.sale = newSale(); S.lastPct = null; S.refusal = null;
+    return;
+  }
   endAttempt();
   S.sale = Object.assign(newSale(), a.sale);
   S.lastPct = a.lastPct === undefined ? null : a.lastPct;
   S.refusal = { text: refusalText(e), sale: S.sale };
-  if (S.locked) { keepSale(); return; }       // a 401: the page is locked; the sale comes back after sign-in, editable
   if (route().name === "review") renderAll(); else go("#/review");
   const refs = /^Already on file: /.test(e.raw || "") ? (e.raw.match(/\b(?:DLD|PRS)-\d{3,}\b/g) || []) : [];
   if (refs.length && S.sale.new_client) openOnFile(refs);
@@ -302,10 +318,27 @@ function refusalBox() {
 }
 
 /* ------------------------------------------------------- boot, history, ownership */
+// The sale a 401 refused while the page locked (attemptRefused): back on screen, editable, with the refusal, only for the
+// verified account that sent it, with the post right as read at this sign-in, in the same mode. Anyone else: it stays
+// in the tab for that account, unseen. Returns the number of pieces put back.
+function takeRefused() {
+  const k = readJSON(REFUSED_KEY);
+  if (!k || typeof k !== "object" || !k.sale || !Array.isArray(k.sale.lines) || !Array.isArray(k.sale.payments)) {
+    if (storedRaw(REFUSED_KEY) !== null) storeJSON(REFUSED_KEY, null);
+    return 0;
+  }
+  if (!sameName(k.account, S.name) || !S.rights.post || k.mode !== S.mode) return 0;
+  storeJSON(REFUSED_KEY, null);
+  S.sale = Object.assign(newSale(), k.sale);
+  S.lastPct = k.lastPct === undefined ? null : k.lastPct;
+  if (k.text) S.refusal = { text: String(k.text), sale: S.sale };
+  return S.sale.lines.length;
+}
 // After a sign-in or a reload: the attempt and the cases come back from the tab. One still "sending" lost its answer
 // with the page: status unknown. The kept sale is not used while an attempt is open (the attempt is the sale).
 // An attempt or a case that is in the tab but cannot be read is dropped, and one line on the till says so (lostLine).
-function outcomeBoot(kept) {
+// takeKept: app.js takeKeptSale. A sale refused with a 401 (takeRefused) comes first, for its own account only.
+function outcomeBoot(takeKept) {
   const cases = readJSON(CASES_KEY);
   S.cases = Array.isArray(cases) ? cases.filter(validAttempt) : [];
   if (storedRaw(CASES_KEY) !== null && (!Array.isArray(cases) || S.cases.length !== cases.length)) {
@@ -315,7 +348,7 @@ function outcomeBoot(kept) {
   const a = readJSON(ATTEMPT_KEY);
   if (!validAttempt(a)) {
     if (storedRaw(ATTEMPT_KEY) !== null) { S.lostAttempt = true; storeJSON(ATTEMPT_KEY, null); }
-    return kept;
+    return takeRefused() || takeKept();
   }
   if (a.state !== "unknown") { a.state = "unknown"; a.why = "reloaded"; storeJSON(ATTEMPT_KEY, a); }
   S.attempt = a;
@@ -377,7 +410,8 @@ function renderFrozen(main) {
       : tr("The sale as it was sent, read-only. It is not posted again from here.") }),
     a.mode === "training" ? el("p", { class: "tk-train-note", text: tr("Test sale: nothing real changes.") }) : null,
     el("div", { class: "rv-layout" },
-      el("div", { class: "rv-main frozen", id: "frozen-sale" }, reviewMain(a.sale, mine || S.rights.crm)),
+      // the client only with the Clients right as it is now, for the owner too (UX-03 F4: rights are read afresh at sign-in)
+      el("div", { class: "rv-main frozen", id: "frozen-sale" }, reviewMain(a.sale, !!S.rights.crm)),
       el("aside", { class: "pay-side rv-side", "aria-label": tr("Summary") },
         el("span", { class: "lbl", text: tr("Total") }),
         el("div", { class: "keynum", id: "review-total" }, fmtUZS(a.total), el("small", { text: tr("so'm") })),
@@ -409,7 +443,7 @@ function outcomeBox(a) {
     if (one.length === 1) acts.push(ocBtn("oc-match", tr("This is the sale: {no}", { no: one[0].no }), confirmMatch, "primary"));
     if (!live && S.rights.manage) acts.push(ocBtn("oc-discard", tr("Discard this test sale"), discardTest));
   }
-  if (S.rights.manage && (!sameMode || (live && checkFinished(a)))) acts.push(ocBtn("oc-handoff", tr("Not found in Tickets"), handOff));
+  if (S.rights.manage && (!sameMode || (live && checkFinished(a)))) acts.push(ocBtn("oc-handoff", tr("Hand off unresolved sale"), handOff));
   if (acts.length) box.append(el("div", { class: "oc-acts" }, acts));
   return box;
 }
@@ -433,16 +467,36 @@ function checkLine(subj) {
   const agree = c.results.filter((r) => r.agrees);
   wrap.append(el("p", { class: "small", text: tr("{n} read since {d}; {m} with the same total.", { n: pl(c.seen, "tkRead"), d: fmtDate(c.from + "T12:00:00+05:00"), m: c.results.length }) }));
   if (c.results.length) wrap.append(el("ul", { class: "oc-cands" }, c.results.map((r) => el("li", {},
-    el("a", { href: "#/ticket/" + encodeURIComponent(r.ticket_id), text: r.no }), " ",
-    el("span", { class: "tag " + (r.agrees ? "act" : "done"), text: tr(r.agrees ? "agrees" : "differs") })))));
-  wrap.append(el("p", { class: "oc-verdict" + (agree.length === 1 && !c.note ? "" : " form-err"), id: "oc-verdict",
-    text: agree.length === 0 ? tr("No ticket agrees with this sale.") : agree.length === 1 ? tr("One ticket agrees with this sale: {no}.", { no: agree[0].no })
-      : tr("{n} agree with this sale, so the till cannot tell which one it is.", { n: pl(agree.length, "tkRead") }) }));
+    el("a", { class: "oc-no", href: "#/ticket/" + encodeURIComponent(r.ticket_id), text: r.no }), " ",
+    el("span", { class: "tag " + (r.agrees ? "act" : "done"), text: tr(r.agrees ? "agrees" : r.unverified ? "Operator unverified" : "differs") })))));
+  wrap.append(el("p", { class: "oc-verdict" + (agree.length === 1 && !c.note ? "" : " form-err"), id: "oc-verdict" },
+    ...withNo(verdictText(c), agree.length === 1 ? agree[0].no : null)));
   if (c.note) wrap.append(el("p", { class: "form-err", id: "oc-note", text: c.note }));
   return wrap;
 }
+// The search's verdict in words (the box, the band, and the hand-off's confirm).
+function verdictText(c) {
+  const agree = c.results.filter((r) => r.agrees);
+  return agree.length === 0 ? tr("No ticket agrees with this sale.") : agree.length === 1 ? tr("One ticket agrees with this sale: {no}.", { no: agree[0].no })
+    : tr("{n} agree with this sale, so the till cannot tell which one it is.", { n: pl(agree.length, "tkRead") });
+}
+// A text with a ticket number in it, the number kept on one line (UX-03 screenshot c: "D-" and "000003" broke apart).
+function withNo(text, no) {
+  const i = no ? text.indexOf(no) : -1;
+  if (i < 0) return [text];
+  return [text.slice(0, i), el("span", { class: "oc-no", text: no }), text.slice(i + no.length)];
+}
+// What the check of this attempt found, for the hand-off's confirm (UX-03 F6): the button is the same whatever it found.
+function checkSummary(a) {
+  if (S.mode !== a.mode) return tr("The till is now in {now}; this sale was sent in {then}. It can be checked only in {then}.", { now: modeName(S.mode), then: modeName(a.mode) });
+  const c = S.check && S.check.id === a.id ? S.check : null;
+  if (!c) return null;
+  if (c.state === "running") return tr("Checking Tickets…");
+  if (c.state === "failed") return tr("The check could not finish: {e}", { e: c.err });
+  return [verdictText(c), c.note].filter(Boolean).join(" ");
+}
 // The till's own search of this attempt has finished, with a result or with a failure (and Retry): only then, in Live and
-// the same mode, is "Not found in Tickets" offered.
+// the same mode, is "Hand off unresolved sale" offered.
 const checkFinished = (a) => !!S.check && S.check.id === a.id && (S.check.state === "done" || S.check.state === "failed");
 const agreeing = (a) => (a.mode === "live" && S.check && S.check.id === a.id && S.check.state === "done") ? S.check.results.filter((r) => r.agrees) : [];
 // Redraw the parts that show an attempt or a case, wherever they are on screen.
@@ -497,7 +551,7 @@ async function runCheck(subj) {
       const d = await api("ticket", { ticket_id: x.ticket_id });
       if (seq !== checkSeq) return;
       if (!d || !d.ticket || !Array.isArray(d.lines)) throw new Error(tr("Ticket {no} could not be read.", { no: shownNo(x) }));
-      results.push({ ticket_id: x.ticket_id, no: shownNo(d.ticket), agrees: allAgree(compareRows(subj, d)) });
+      results.push(Object.assign(candidateOf(subj, d, shownNo(d.ticket)), { ticket_id: x.ticket_id }));
     }
     S.check = { id: subj.id, state: "done", seen: rows.size, results, from: f.from, note: null };
   } catch (e) {
@@ -511,7 +565,9 @@ async function runCheck(subj) {
 function compareRows(subj, doc) {
   const s = subj.sale, t = doc.ticket || {}, lines = (doc.lines || []).filter((l) => l.kind !== "refund"), pays = doc.payments || [];
   const rows = [];
-  const row = (key, label, a, b, same, soft) => rows.push({ key, label, sale: a, ticket: b, same: !!same, soft: !same && !!soft });
+  // unverified: not the same, and this page cannot tell either way (the operator without a known seller label): it
+  // counts as a difference all the same
+  const row = (key, label, a, b, same, unverified) => rows.push({ key, label, sale: a, ticket: b, same: !!same, unverified: !same && !!unverified });
   const src = subj.mode === "live" ? "delardi" : "training";
   row("source", tr("Source"), tr(SOURCE_LABEL[src]), tr(SOURCE_LABEL[t.source] || t.source || "—"), t.source === src);
   row("status", tr("Status"), tr("Posted"), tr(t.status === "void" ? "Void" : t.status === "posted" ? "Posted" : String(t.status || "—")), t.status === "posted");
@@ -519,7 +575,8 @@ function compareRows(subj, doc) {
   row("pieces", tr("Pieces"), s.lines.map((l) => l.serial).sort().join(", "), lines.map((l) => l.serial_raw || "—").sort().join(", "),
     lines.length === s.lines.length && ids(lines) === ids(s.lines));
   const pct = (v) => Math.round((Number(v) || 0) * 10000);
-  const lineText = (net, d, seller) => fmtUZS(net) + " · −" + (pctText(d) || "0") + "% · " + (seller || "—");
+  // no discount, no discount text (UX-03 screenshot b: "−0%")
+  const lineText = (net, d, seller) => [fmtUZS(net), pct(d) ? "−" + pctText(d) + "%" : null, seller || "—"].filter(Boolean).join(" · ");
   for (const l of s.lines) {
     const m = lines.find((x) => x.piece_id === l.piece_id);
     const want = l.seller || s.seller, got = m ? m.seller || t.seller : null;
@@ -529,44 +586,53 @@ function compareRows(subj, doc) {
   row("seller", tr("Seller"), s.seller || "—", t.seller || "—", (t.seller || "") === (s.seller || ""));
   const total = docTotal(doc.lines);
   row("total", tr("Total"), fmtUZS(subj.total), fmtUZS(total), total === subj.total);
-  const pk = (p) => (p.method || "") + "|" + (p.card_type || "") + "|" + Number(p.amount);
-  const pt = (xs) => xs.map((p) => tr(METHOD_LABEL[p.method] || p.method || "") + (p.card_type ? " · " + (CARD_LABEL[p.card_type] || p.card_type) : "") + " " + fmtUZS(p.amount)).join(", ") || "—";
+  // both sides normalised first: the database keeps a Visa card as method "visa" (UX-03 F3, payNorm)
+  const pk = (p) => { const n = payNorm(p); return n.method + "|" + (n.card_type || "") + "|" + n.amount; };
+  const pt = (xs) => xs.map((p) => payLabel(p) + " " + fmtUZS(p.amount)).join(", ") || "—";
   row("payments", tr("Payments"), pt(s.payments), pt(pays), s.payments.map(pk).sort().join() === pays.map(pk).sort().join());
   // The operator: the API names it by the seller label where the account is a seller's (sales-api actorLabel). It agrees
-  // with the sign-in name or with the label kept at Post. With no label known (no CRM session) another name is marked
-  // but not counted: this page cannot tell whether it is this account's label (README, step B).
+  // only with the verified sign-in name or with the label kept at Post (UX-03 F1). With no label known (no CRM session)
+  // another name is "Operator unverified": a different cashier could have sold the same piece, so the ticket is never
+  // taken as this sale (README, step B).
   const label = subj.label || null;
   const opSame = sameName(t.entered_by, subj.account) || (!!label && sameName(t.entered_by, label));
   row("operator", tr("Entered by"), who(subj.account) + (label && !sameName(label, subj.account) ? " · " + label : "") || "—",
-    t.entered_by ? who(t.entered_by) : "—", opSame, !label && !blank(t.entered_by));
-  const crm = !!S.rights.crm, name = doc.client_name || null;
+    t.entered_by ? who(t.entered_by) : "—", opSame, !label);
+  // UX-03 F4: the Clients right as it is now decides every client field shown, the reference included, for the owner and
+  // a manager alike. Without it the reference is still compared, but never printed.
+  const crm = !!S.rights.crm, name = doc.client_name || null, hid = tr("Client not shown (no Clients right)");
   let want, same;
   if (s.walk_in) { want = walkInText(); same = !!t.walk_in && blank(t.client_id); }
-  else if (s.client_id) { want = s.client_id + (crm && s.client_name ? " · " + s.client_name : ""); same = !t.walk_in && t.client_id === s.client_id; }
+  else if (s.client_id) { want = crm ? s.client_id + (s.client_name ? " · " + s.client_name : "") : hid; same = !t.walk_in && t.client_id === s.client_id; }
   else if (s.new_client) {
-    want = tr("New client") + (crm ? ": " + s.new_client.name : "");
+    want = crm ? tr("New client") + ": " + s.new_client.name : hid;
     // with the Clients right the name must be there and the same; without it only the reference can be compared
     same = !t.walk_in && !blank(t.client_id) && (!crm || (!!name && sameName(name, s.new_client.name)));
   } else { want = "—"; same = false; }
-  const got = t.walk_in ? walkInText() : t.client_id ? t.client_id + (crm && name ? " · " + name : "") : "—";
+  const got = t.walk_in ? walkInText() : t.client_id ? (crm ? t.client_id + (name ? " · " + name : "") : hid) : "—";
   row("client", tr("Client"), want, got, same);
   return rows;
 }
-// A ticket agrees when every row does, a row not counted (soft: the operator by an unknown label) aside.
-const allAgree = (rows) => rows.every((r) => r.same || r.soft);
+// A ticket agrees only when every row does: an unverified operator is not agreement (UX-03 F1).
+const allAgree = (rows) => rows.every((r) => r.same);
+// The search's result for one ticket: agrees, or not, and whether the only point against it is an unverified operator.
+function candidateOf(subj, d, no) {
+  const rows = compareRows(subj, d), off = rows.filter((r) => !r.same);
+  return { ticket_id: d.ticket.ticket_id, no, agrees: !off.length, unverified: off.length > 0 && off.every((r) => r.unverified) };
+}
 // "Compare with this sale" on a ticket: the frozen sale beside it, every difference marked.
 function compareTable(subj, doc) {
-  const rows = compareRows(subj, doc), diffs = rows.filter((r) => !r.same && !r.soft).length, soft = rows.find((r) => r.soft);
+  const rows = compareRows(subj, doc), diffs = rows.filter((r) => !r.same).length, unv = rows.find((r) => r.unverified);
   return el("div", { class: "oc-compare", id: "oc-compare" },
     el("p", { class: diffs ? "form-err" : "ok-line", id: "oc-compare-verdict",
       text: diffs ? tr("Differs from the sale in {n}.", { n: pl(diffs, "difference") }) : tr("Agrees with the sale in every point.") }),
-    soft ? el("p", { class: "small oc-op-note", id: "oc-op-note", text: tr("Entered by {name}: this page cannot tell whether that is the seller name of {account}, so it is not counted. In Live the pieces tell the sale apart.",
-      { name: soft.ticket, account: soft.sale }) }) : null,
+    unv ? el("p", { class: "small oc-op-note", id: "oc-op-note", text: tr("Entered by {name}: this page cannot confirm that this is {account}. Another cashier may have sold the same piece, so this ticket is not taken as this sale.",
+      { name: unv.ticket, account: unv.sale }) }) : null,
     el("div", { class: "tk-scroll" }, el("table", { class: "tbl oc-cmp", "aria-label": tr("Compare with this sale") },
       el("thead", {}, el("tr", {}, el("th", { scope: "col" }), el("th", { scope: "col", text: tr("This sale") }), el("th", { scope: "col", text: tr("This ticket") }), el("th", { scope: "col" }))),
       el("tbody", {}, rows.map((r) => el("tr", { class: r.same ? "" : "diff", "data-key": r.key },
         el("th", { scope: "row", text: r.label }), el("td", { text: r.sale }), el("td", { text: r.ticket }),
-        el("td", {}, r.same ? null : el("span", { class: "tag " + (r.soft ? "done" : "alert"), text: tr(r.soft ? "Not counted" : "Differs") }))))))));
+        el("td", {}, r.same ? null : el("span", { class: "tag alert", text: tr(r.unverified ? "Operator unverified" : "Differs") }))))))));
 }
 // The band over the Tickets list while one is being checked: the pieces and the total, the search's result, Back.
 function checkBand() {
@@ -576,8 +642,10 @@ function checkBand() {
     el("span", { class: "lbl", text: tr("Checking") }),
     el("span", { class: "oc-what", text: tr("{pieces} · total {x} so'm", { pieces: piecesText(subj.sale), x: fmtUZS(subj.total) }) }),
     subj.mode === "live" ? checkLine(subj) : null,
-    el("div", { class: "oc-acts" }, ocBtn("oc-back", tr("Back to the sale"), () => go(subj === S.attempt ? "#/review" : "#/sale"))));
+    el("div", { class: "oc-acts" }, ocBtn("oc-back", tr("Back to the sale"), () => backToSubject(subj))));
 }
+// Back to the frozen review (an attempt) or to the till with its case band (a case).
+function backToSubject(subj) { go(subj === S.attempt ? "#/review" : "#/sale"); }
 
 /* ----------------------------------------------------------- dispositions */
 function setDraftNote(subj, text, failed) { S.draftNote = { id: subj.id, text, failed: !!failed }; redrawOutcome(); }
@@ -607,12 +675,37 @@ async function readDraft(subj) {
   }
   S.drafts = r.drafts; refreshSuspended();
   const d = r.drafts.find((x) => x.draft_id === id);
-  const ids = (xs) => (xs || []).map((x) => x.piece_id).sort().join();
-  setDraftNote(subj, !d ? tr("Suspended sale #{n} is no longer on file. That does not prove this sale was posted.", { n: id })
-    : ids(d.lines) !== ids(subj.sale.lines) || (d.seller || "") !== (subj.sale.seller || "")
-      ? tr("Suspended sale #{n} is on file but differs from this sale. That does not prove anything about this sale.", { n: id })
-      : tr("Suspended sale #{n} is still on file, as it was sent.", { n: id }), false);
+  if (!d) { setDraftNote(subj, tr("Suspended sale #{n} is no longer on file. That does not prove this sale was posted.", { n: id }), false); return true; }
+  const off = draftDiffs(d, subj.sale);
+  setDraftNote(subj, off.length
+    ? tr("Suspended sale #{n} is on file but differs from this sale. That does not prove anything about this sale.", { n: id }) + " " +
+      tr("Differs in: {what}.", { what: off.map((k) => tr("the " + k)).join(", ") })
+    : tr("Suspended sale #{n} is still on file and agrees with this sale in pieces, prices, discounts, sellers and client.", { n: id }), false);
   return true;
+}
+// UX-03 F5: every field the suspended sale holds (pos_drafts_view: pieces, each line's price, net, discount and seller,
+// the sale's seller, the client), normalised, against the sale as it was sent. Returns the names of what differs. A
+// suspended sale holds no payments, so they are not compared, and the text says only what was.
+function draftDiffs(d, s) {
+  const out = [], add = (k) => { if (!out.includes(k)) out.push(k); };
+  const str = (v) => String(v === null || v === undefined ? "" : v).trim();
+  const pct = (v) => Math.round((Number(v) || 0) * 10000);
+  const dl = d.lines || [], ids = (xs) => xs.map((x) => x.piece_id).sort().join();
+  if (dl.length !== s.lines.length || ids(dl) !== ids(s.lines)) add("pieces");
+  for (const l of s.lines) {
+    const m = dl.find((x) => x.piece_id === l.piece_id);
+    if (!m) continue;
+    const otherPct = pct(m.discount_pct) !== pct(l.discount_pct);
+    if (otherPct) add("discount");
+    // the price, and the net where it does not follow from the discount (a "Set total" amount)
+    if ((m.price_uzs !== null && m.price_uzs !== undefined && Number(m.price_uzs) !== Number(l.price_uzs)) ||
+      (!otherPct && lineNet(m) !== null && lineNet(m) !== lineNet(l))) add("prices");
+    if (str(m.seller) !== str(l.seller)) add("sellers");
+  }
+  if (str(d.seller) !== str(s.seller)) add("sellers");
+  const kind = (x, held) => (x.walk_in ? "walk-in" : !blank(x.client_id) ? "id:" + str(x.client_id) : held ? "new" : "none");
+  if (kind(d, d.has_new_client || !!d.new_client) !== kind(s, !!(s.new_client || s.held_new))) add("client");
+  return out;
 }
 const changesOf = (subj) => [{ label: tr("Pieces"), becomes: piecesText(subj.sale) }, { label: tr("Total"), becomes: fmtUZS(subj.total) + " " + tr("so'm") }];
 // "This is the sale": exactly one ticket agrees. After Yes the ticket is read once more: still posted, not void, from the
@@ -654,8 +747,8 @@ async function handOff() {
   const a = S.attempt;
   if (!a || a.state !== "unknown" || !S.rights.manage) return;
   if (S.mode === a.mode && (a.mode !== "live" || !checkFinished(a))) return;
-  const yes = await kitConfirm({ title: tr("Not found in Tickets?"),
-    body: tr("The sale moves to an open case with unknown status, kept in this tab, and the till is free for a new sale. The case is never posted again."),
+  const yes = await kitConfirm({ title: tr("Hand off this unresolved sale?"),
+    body: [checkSummary(a), tr("The sale moves to an open case with unknown status, kept in this tab, and the till is free for a new sale. The case is never posted again.")].filter(Boolean),
     changes: changesOf(a), ok: tr("Hand off the case"), lang: LANG });
   if (!yes || S.attempt !== a) return;
   if (!(await readDraft(a)) || S.attempt !== a) return;

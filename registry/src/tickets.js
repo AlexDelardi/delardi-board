@@ -256,7 +256,7 @@ function drawTicket(wrap, doc, ui) {
         Number(l.discount_pct) ? el("small", { text: " −" + pctText(l.discount_pct) + "%" }) : null),
       el("div", { class: "tl-net money", text: fmtUZS(sign(l.net)) }));
   };
-  const payText = (p) => tr(METHOD_LABEL[p.method] || p.method || "") + (p.card_type ? " · " + (CARD_LABEL[p.card_type] || p.card_type) : "");
+  const payText = payLabel;                       // a Visa card is stored as method "visa" (UX-03 F3)
   const actions = [];
   if (mine && t.receipt_text) actions.push(el("button", { type: "button", class: "btn", id: "show-receipt", "aria-expanded": ui.receipt ? "true" : "false",
     onclick: () => { ui.receipt = !ui.receipt; redraw(); } }, tr(ui.receipt ? "Hide the receipt" : "Receipt")));
@@ -264,6 +264,8 @@ function drawTicket(wrap, doc, ui) {
   const subj = checkingSubject();
   if (subj) actions.push(el("button", { type: "button", class: "btn", id: "compare", "aria-expanded": ui.compare ? "true" : "false",
     onclick: () => { ui.compare = !ui.compare; redraw(); } }, tr(ui.compare ? "Hide the comparison" : "Compare with this sale")));
+  // UX-03 screenshot a: from a ticket opened while checking, straight back to the sale being checked
+  if (subj) actions.push(el("button", { type: "button", class: "btn", id: "tk-back-sale", onclick: () => backToSubject(subj) }, tr("Back to the sale")));
   if (canVoid && !ui.voidOpen) actions.push(el("button", { type: "button", class: "btn danger", id: "void",
     onclick: () => { ui.voidOpen = true; ui.err = null; redraw(); const r = $("#void-reason"); if (r) r.focus(); } }, tr("Void")));
   const submitVoid = async () => {

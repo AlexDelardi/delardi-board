@@ -145,7 +145,13 @@ The brand marks (`brand/`) are substituted as data URIs.
     `pos_post_sale` / `crm_client_add` texts, as 400 / 403 / 409, and a lost
     session as 401); the box repeats it and says this attempt was not posted; the
     sale is editable again (the duplicate-client choice and the price message as
-    before). *Status unknown*: anything else — no answer in 30 seconds, a cut
+    before). A 401 locks the page: the refused sale is then kept apart in the tab
+    (`sales_refused_sale`), bound to the account that sent it, and comes back,
+    editable, only when that account signs in again with the post right in the
+    same mode; another account signing in never gets it (it is not in the
+    ordinary kept-sale slot). A 401 from before a lock or another sign-in is gated
+    like any late answer (this attempt, this session or none since) and does not
+    lock a newer session. *Status unknown*: anything else — no answer in 30 seconds, a cut
     connection, a 408, a 5xx, an answer that cannot be read, an "OK" without a
     good ticket id or with another total or mode, and a reload or a lock while
     sending: "**Sale status unknown.** Do not post it again until Tickets has been
@@ -160,26 +166,32 @@ The brand marks (`brand/`) are substituted as data URIs.
     ticket agrees only if the source and status, pieces, each line's net, discount
     and seller, the sale's seller, the total, the payments by method and card type,
     the operator and the client (by reference; with the Clients right a new
-    client's name must be there and the same) all agree. **The operator**:
+    client's name must be there and the same) all agree. Payments are normalised
+    on both sides first: the database keeps a Visa card as method `visa`
+    (`pos_post_sale`), the till sends `card` + `visa`; both read "Card · Visa"
+    (`payNorm`, also on a ticket's own page), in any order. **The operator**:
     sales-api gives "Entered by" as the person's seller label where the sign-in
     name is a seller's (`actorLabel`: `acc_seller_names`, the label being
     `coalesce(crm_rep_label, name)`). It agrees with the sending account's sign-in
     name, or with its seller label kept with the attempt at Post (`label`: the CRM
     session's `my_rep`, for the same person). Without a CRM session the page does
-    not know the label: another name is then marked in Compare ("Not counted",
-    with a note) but left out of the agreement — in Live the pieces themselves
-    tell the sale apart, a piece being sold once. *Step B item*: sales-api should
-    give the account's own seller label in `reference` (or the session) so the
-    operator is always compared strictly. Any ticket opened
-    meanwhile has "Compare with this sale", which marks every difference. A page or
+    not know the label: another name is then "Operator unverified" (in the band
+    and in Compare, with a note) and the ticket does **not** agree — another
+    cashier may have sold the same piece — so there is no "This is the sale" for
+    it; the manager hand-off stays. *Step B item*: sales-api should give the
+    account's own seller label in `reference` (or the session) so the operator
+    can be confirmed without the CRM session. Any ticket opened
+    meanwhile has "Compare with this sale", which marks every difference, and
+    "Back to the sale" to the frozen review (no discount shows no discount text). A page or
     a detail that fails leaves it unresolved, with Retry. "This is the sale" is
     offered to the account that sent it only when exactly one ticket agrees; after
     Yes that ticket is read again (still posted, not void, from the till, same mode,
     still agreeing) and only then is the sale cleared and its receipt shown.
-  - **Not found in Tickets** (Manage the till, on that person's own sign-in;
+  - **Hand off unresolved sale** (Manage the till, on that person's own sign-in;
     in Live only once a check of this attempt has finished or failed with Retry,
-    and at once when the till's mode changed since): a
-    confirm naming the pieces and the total moves the frozen sale into a read-only
+    and at once when the till's mode changed since; it was "Not found in Tickets",
+    which was wrong after a match, several candidates or a failed lookup): a
+    confirm saying what the check found and naming the pieces and the total moves the frozen sale into a read-only
     **open case** (`sales_open_cases`, with who handed it off and when) and frees
     the till. A case is never posted again; its suspended-sale number is kept, and
     that suspended sale cannot be resumed or cancelled in this tab. A piece of an
@@ -194,7 +206,10 @@ The brand marks (`brand/`) are substituted as data URIs.
     (Manage the till, Admin's own confirm) or the hand-off.
   - **The suspended sale behind it** is read afresh before every disposition
     (match, discard, hand-off, closing a case) and by every check; missing or
-    different is reported, and proves nothing. A manager without the post right
+    different is reported, and proves nothing. It is compared field by field
+    (pieces, each line's price, net, discount and seller, the sale's seller, the
+    client; a suspended sale holds no payments): "still on file and agrees … in
+    pieces, prices, discounts, sellers and client", or "differs … Differs in: …". A manager without the post right
     cannot read suspended sales: the box says it could not be read, and the
     disposition goes ahead. It is never re-created, cancelled or
     dropped from the case. Its list is per mode: a sale sent in the other mode is
@@ -202,8 +217,11 @@ The brand marks (`brand/`) are substituted as data URIs.
     and such a case is closed only from that mode.
   - **Who.** The account that sent it gets the frozen review back after a lock, a
     reload or a new sign-in (rights read afresh). Another account with Manage the
-    till gets the reconciliation view (read-only; the client only with the Clients
-    right; Check Tickets, Compare, the hand-off; never Post). Anyone else sees "A
+    till gets the reconciliation view (read-only; Check Tickets, Compare, the
+    hand-off; never Post). The Clients right as read at this sign-in decides every
+    client field shown — name and reference — in the frozen review and in Compare,
+    for the owner and a manager alike; without it Compare still compares the
+    reference but prints "Client not shown (no Clients right)". Anyone else sees "A
     sale by … has an unknown status" and cannot start a sale. An account without
     the Tickets right is told to ask a manager.
   - **Limits.** All of this lives in the tab. A closed tab or another device cannot
@@ -236,7 +254,15 @@ clock), the posting outcome (`u1 …` checks: answers held, delayed, lost, cut,
 5xx, 408, unreadable, without a good ticket id, known refusals, a late answer
 after a reload, a lock or another sign-in, multi-page ticket lists, a list page
 or a detail that fails, other payments / operator / line seller / discount /
-client, the operator by seller label (known and not known), a new sale after a
+client, the operator by seller label (known, and not known: "Operator unverified",
+no match), a 401 then another seller signing in and a late 401 after a lock (the
+basket goes back only to its own account; one after another sign-in on the same
+page neither locks it nor ends the attempt), Visa alone and split tenders in both
+orders against the database's `visa` method and other card types, client fields
+without the Clients right (a manager, and the owner whose right was removed), the
+suspended sale compared field by field (discount, client), the hand-off's name and
+confirm after a match / two candidates / a failed lookup, the ticket number on one
+line at 390 px RU, a new sale after a
 hand-off while the first request is in flight, the attempt's Tashkent day
 (19:30 UTC), a kept sale that cannot be read, the unload question, two agreeing
 tickets, voids, mode switches, training, the hand-off and open cases, drafts,

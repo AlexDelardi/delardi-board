@@ -86,6 +86,15 @@ Object.assign(RU, {
 });
 const METHOD_LABEL = { cash: "Cash", card: "Card", transfer: "Transfer" };
 const CARD_LABEL = { uzcard: "Uzcard", humo: "Humo", visa: "Visa" };
+// A payment as the till names it (UX-03 F3). The database keeps a Visa card as method "visa" (pos_post_sale, as Colibri
+// does) while the till sends method "card" with card type "visa": both become { method: "card", card_type: "visa" }, so
+// they compare and read the same. Only a card carries a card type.
+function payNorm(p) {
+  const m = String((p && p.method) || "").trim().toLowerCase(), ct = String((p && p.card_type) || "").trim().toLowerCase() || null;
+  if (m === "visa") return { method: "card", card_type: "visa", amount: Number(p.amount) };
+  return { method: m, card_type: m === "card" ? ct : null, amount: Number(p && p.amount) };
+}
+const payLabel = (p) => { const n = payNorm(p); return tr(METHOD_LABEL[n.method] || n.method || "") + (n.card_type ? " · " + (CARD_LABEL[n.card_type] || n.card_type) : ""); };
 let payMenuOpen = false;
 
 function cashPaid() { return S.sale.payments.filter((p) => p.method === "cash").reduce((t, p) => t + (p.amount || 0), 0); }
@@ -191,10 +200,16 @@ async function postSale() {
   try { r = await api("post", { sale, expect_mode: a.mode }); answered = true; } catch (e) { fault = e; }
   clearTimeout(timer);
   if (postingId === a.id) postingId = null;
-  // A 401 is this request's own refusal: nothing was posted, whatever happened to the page meanwhile.
-  if (!answered && fault && fault.status === 401 && knownRefusal(fault)) { if (S.attempt && S.attempt.id === a.id) attemptRefused(a, fault); return; }
+  // Stale answers are gated before they change anything (UX-03 F2): this attempt, still open, and the session it was
+  // sent from: the same token, or none since (the page locked, here by this very 401, and nobody else signed in).
+  const mine = !!S.attempt && S.attempt.id === a.id && sameName(a.account, S.name);
+  // A 401 is this request's own refusal: nothing was posted. The sale goes back to the account that sent it only.
+  if (!answered && fault && fault.status === 401 && knownRefusal(fault)) {
+    if (mine && (S.token === token || (S.locked && S.token === null))) attemptRefused(a, fault);
+    return;
+  }
   // A late answer changes something only for this attempt, still open, in the same session it was sent from.
-  if (!S.attempt || S.attempt.id !== a.id || S.locked || S.token !== token) return;
+  if (!mine || S.locked || S.token !== token) return;
   if (answered) attemptAnswered(a, r);
   else if (knownRefusal(fault)) attemptRefused(a, fault);
   else attemptUnknown(a.id, pageLeaving ? "reloaded" : faultKind(fault), fault && fault.status);
