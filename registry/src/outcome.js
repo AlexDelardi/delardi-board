@@ -131,6 +131,10 @@ Object.assign(RU, {
   "Suspended sale #{n} is still on file and agrees with this sale in {what}.": "Отложенная продажа №{n} на месте и совпадает с этой продажей по {what}.",
   "Suspended sale #{n} is still on file.": "Отложенная продажа №{n} на месте.",
   "Could not be compared: {what}.": "Не удалось сравнить: {what}.",
+  "Another sale refused when the session ended is kept in this tab for this account. It comes back at the next sign-in.":
+    "Ещё одна продажа, отклонённая при окончании сеанса, сохранена в этой вкладке для этой учётной записи. Она вернётся при следующем входе.",
+  "Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.":
+    "Ещё одна продажа, отклонённая при окончании сеанса, по-прежнему сохранена в этой вкладке. Она вернётся при входе, когда на экране нет другой продажи.",
   "This account cannot read suspended sales.": "Эта учётная запись не может открывать отложенные продажи.",
   "A sale kept in this tab could not be read. If a sale was being sent, check Tickets before entering it again.":
     "Продажу, сохранённую в этой вкладке, не удалось прочитать. Если продажа отправлялась, проверьте Чеки, прежде чем вводить её снова.",
@@ -142,7 +146,8 @@ PL.tkRead = { en: ["ticket", "tickets"], ru: ["чек", "чека", "чеков"
 
 const ATTEMPT_KEY = "sales_post_attempt";   // sessionStorage, this tab only: the sale sent and not yet known
 const CASES_KEY = "sales_open_cases";       // sessionStorage, this tab only: the handed-off sales with unknown status
-// sessionStorage, this tab only: a sale refused with a 401 while the page locked, for the account that sent it (UX-03 F2)
+// sessionStorage, this tab only: the sales refused with a 401 while the page locked, each for the account that sent it
+// (UX-03 F2), as a list, oldest first: a second refusal never replaces the first (UX-03 F9)
 const REFUSED_KEY = "sales_refused_sale";
 const SEND_LIMIT_MS = 30000;                // no answer after this: status unknown
 const TICKET_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -235,9 +240,15 @@ function attemptRefused(a, e) {
   // A 401: the page is locked. The sale is kept apart, bound to the account that sent it, never in the ordinary
   // kept-sale slot (which any account signing in next would take) and never on screen behind the lock (UX-03 F2). That
   // account gets it back after signing in, editable, if it may still make sales in the same mode (takeRefused).
+  // Each refused sale is added to the tab's list (UX-03 F9): one for another account, or one already waiting, stays.
   if (S.locked) {
-    const kept = storeJSON(REFUSED_KEY, { account: a.account, mode: a.mode, sale: a.sale, lastPct: a.lastPct === undefined ? null : a.lastPct, text: refusalText(e) });
-    if (!kept) return;                        // the tab cannot keep it: the attempt stays (status unknown after sign-in)
+    const before = storedRaw(REFUSED_KEY);
+    const list = readRefused().concat([{ account: a.account, mode: a.mode, sale: a.sale, lastPct: a.lastPct === undefined ? null : a.lastPct,
+      text: refusalText(e), at: new Date().toISOString() }]);
+    if (!storeJSON(REFUSED_KEY, list)) {      // the tab cannot keep it: the attempt stays (status unknown after sign-in)
+      putBackRefused(before);                 // and the sales already kept stay as they were
+      return;
+    }
     endAttempt();
     S.sale = newSale(); S.lastPct = null; S.refusal = null;
     return;
@@ -321,17 +332,47 @@ function refusalBox() {
 }
 
 /* ------------------------------------------------------- boot, history, ownership */
-// The sale a 401 refused while the page locked (attemptRefused): back on screen, editable, with the refusal, only for the
-// verified account that sent it, with the post right as read at this sign-in, in the same mode. Anyone else: it stays
-// in the tab for that account, unseen. Returns the number of pieces put back.
+const validRefused = (k) => !!(k && typeof k === "object" && typeof k.account === "string" && k.sale && typeof k.sale === "object" &&
+  Array.isArray(k.sale.lines) && Array.isArray(k.sale.payments) && (k.mode === "live" || k.mode === "training"));
+// The tab's refused sales, readable ones only, oldest first. An earlier till kept one sale as a single entry: read as a list.
+function readRefused() {
+  const v = readJSON(REFUSED_KEY);
+  return (Array.isArray(v) ? v : v ? [v] : []).filter(validRefused);
+}
+// The list as it was before a write that failed (best effort: storage may be blocked).
+function putBackRefused(raw) {
+  try { if (raw === null) sessionStorage.removeItem(REFUSED_KEY); else sessionStorage.setItem(REFUSED_KEY, raw); } catch (e) { /* as it is */ }
+}
+// The sales a 401 refused while the page locked (attemptRefused): one back on screen, editable, with the refusal, only for
+// the verified account that sent it, with the post right as read at this sign-in, in the same mode. Anyone else's stay in
+// the tab for them, unseen. Only the entry restored leaves the list; if the tab cannot write the list without it, nothing
+// is taken and every entry stays. The same account refused twice in one mode: the older comes back first and the box
+// says another is waiting; that one comes back at a later sign-in, never over a sale kept on screen at the lock (it
+// waits, and a toast says so). An entry that cannot be read is dropped alone. Returns the number of pieces put back.
 function takeRefused() {
-  const k = readJSON(REFUSED_KEY);
-  if (!k || typeof k !== "object" || !k.sale || !Array.isArray(k.sale.lines) || !Array.isArray(k.sale.payments)) {
-    if (storedRaw(REFUSED_KEY) !== null) storeJSON(REFUSED_KEY, null);
+  const raw = storedRaw(REFUSED_KEY);
+  if (raw === null) return 0;
+  const list = readRefused();
+  const all = readJSON(REFUSED_KEY);
+  if (!Array.isArray(all) || all.length !== list.length) {   // unreadable entries, or the earlier single form: tidied
+    if (!storeJSON(REFUSED_KEY, list.length ? list : null)) putBackRefused(raw);
+  }
+  const mine = (k) => sameName(k.account, S.name) && k.mode === S.mode;
+  const i = S.rights.post ? list.findIndex(mine) : -1;
+  if (i < 0) return 0;
+  const k = list[i];
+  if (k.waiting && sstore(KEPT_KEY) !== null) {   // the sale kept on screen at the lock comes back; this one waits
+    toast(tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen."));
     return 0;
   }
-  if (!sameName(k.account, S.name) || !S.rights.post || k.mode !== S.mode) return 0;
-  if (!storeJSON(REFUSED_KEY, null)) return 0;   // not let go by the tab: it would come back a second time
+  const rest = list.filter((x, j) => j !== i);
+  const more = rest.some(mine);
+  const left = rest.map((x) => (mine(x) ? Object.assign({}, x, { waiting: true }) : x));
+  const before = storedRaw(REFUSED_KEY);
+  if (!storeJSON(REFUSED_KEY, left.length ? left : null)) {   // not let go by the tab: it would come back a second time
+    putBackRefused(before);
+    return 0;
+  }
   const s = Object.assign(newSale(), k.sale);
   // the client fields as this account may hold them now (the Clients right may have been taken away), as draftToSale
   if (!S.rights.crm) s.client_name = null;
@@ -342,7 +383,9 @@ function takeRefused() {
   sstore(KEPT_KEY, null);                        // a sale kept for the sign-in trip (maybe another account's) never comes back over it
   S.sale = s;
   S.lastPct = k.lastPct === undefined ? null : k.lastPct;
-  if (k.text) S.refusal = { text: String(k.text), sale: S.sale };
+  const text = [k.text ? String(k.text) : "",
+    more ? tr("Another sale refused when the session ended is kept in this tab for this account. It comes back at the next sign-in.") : ""].filter(Boolean).join(" ");
+  if (text) S.refusal = { text, sale: S.sale };
   return S.sale.lines.length;
 }
 // After a sign-in or a reload: the attempt and the cases come back from the tab. One still "sending" lost its answer

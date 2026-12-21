@@ -149,7 +149,15 @@ The brand marks (`brand/`) are substituted as data URIs.
     (`sales_refused_sale`), bound to the account that sent it, and comes back,
     editable, only when that account signs in again with the post right in the
     same mode; another account signing in never gets it (it is not in the
-    ordinary kept-sale slot). A 401 from before a lock or another sign-in is gated
+    ordinary kept-sale slot). The tab keeps these as a list, oldest first, so a
+    second 401 refusal in the same tab (another account's, or the same one's)
+    never replaces the first (UX-03 F9): each comes back once, to its own
+    account; only the entry put back leaves the list, and if the tab cannot
+    write the list without it nothing is taken; an entry that cannot be read is
+    dropped alone. The same account refused twice in one mode gets the older
+    first, with a line saying another is kept for it; that one comes back at a
+    later sign-in, but never over a sale kept on screen at the lock (a toast
+    says it is still waiting). A 401 from before a lock or another sign-in is gated
     like any late answer (this attempt, this session or none since) and does not
     lock a newer session. *Status unknown*: anything else — no answer in 30 seconds, a cut
     connection, a 408, a 5xx, an answer that cannot be read, an "OK" without a
@@ -257,7 +265,10 @@ or a detail that fails, other payments / operator / line seller / discount /
 client, the operator by seller label (known, and not known: "Operator unverified",
 no match), a 401 then another seller signing in and a late 401 after a lock (the
 basket goes back only to its own account; one after another sign-in on the same
-page neither locks it nor ends the attempt), Visa alone and split tenders in both
+page neither locks it nor ends the attempt), two 401 refusals in one tab (Till
+Manager then Zz Rep A., restored in both orders: each once, to its own account,
+nothing posted) and the refused list itself (a failed write, an unreadable entry,
+the earlier single form, the same account twice), Visa alone and split tenders in both
 orders against the database's `visa` method and other card types, client fields
 without the Clients right (a manager, and the owner whose right was removed), the
 suspended sale compared field by field (discount, client), the hand-off's name and

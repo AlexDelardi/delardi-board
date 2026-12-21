@@ -4075,6 +4075,105 @@ async function shot(page, name) {
     await ctx.close();
   });
 
+  /* UX-03 F9: two 401 refusals in one tab. Each refused sale is kept in the tab for its own account and mode; a second
+     refusal never replaces the first. A: Till Manager (demo), B: Zz Rep A. (rep), with baskets that can be told apart. */
+  for (const order of [["demo", "rep"], ["rep", "demo"]]) {
+    await run("u1 two 401 refusals, restored " + order.join(" then "), async () => {
+      const SER = { demo: "ZZ.00.30001", rep: "ZZ.00.40001" };
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+      const tap = await postTap(page, "pass");
+      const tickets = mock.state.tickets.length;
+      await readyToPost(page);                        // A's basket: ZZ.00.30001
+      mock.state.sessions.clear();
+      await page.click("#post");
+      await handedOver(page);
+      await login(page, "rep");                       // B signs in: the till is empty
+      await page.waitForTimeout(300);
+      const empty = await page.evaluate(() => S.sale.lines.length);
+      await addLine(page, "2000000000048");           // B's basket: ZZ.00.40001
+      await toPay(page);
+      await addPay(page, "transfer", "245 000 000");
+      await toReview(page);
+      mock.state.sessions.clear();
+      await page.click("#post");
+      await page.waitForFunction(() => S.locked && !S.attempt);
+      const kept = await page.evaluate(() => JSON.parse(sessionStorage.getItem("sales_refused_sale") || "null"));
+      check(`u1 two 401 (${order.join(" then ")}): B saw an empty till; both refused sales are kept, each for its own account`,
+        empty === 0 && Array.isArray(kept) && kept.length === 2 &&
+        JSON.stringify(kept.map((k) => [k.account, k.sale.lines.map((l) => l.serial).join()])) === JSON.stringify([["Till Manager", SER.demo], ["Zz Rep A.", SER.rep]]),
+        JSON.stringify(kept && kept.map ? kept.map((k) => [k.account, k.sale.lines.map((l) => l.serial)]) : kept));
+      const got = [];
+      for (const who of order.concat(order)) {        // each account twice: the second time nothing comes back
+        await page.evaluate(() => { if (!S.locked) { S.sale = newSale(); lockDown(); } });
+        await login(page, who);
+        await page.waitForTimeout(300);
+        got.push(await page.evaluate(() => [S.name, S.sale.lines.map((l) => l.serial).join(), !S.attempt, !!(S.refusal && S.refusal.sale === S.sale)]));
+      }
+      const want = order.concat(order).map((who, i) => [who === "demo" ? "Till Manager" : "Zz Rep A.", i < 2 ? SER[who] : "", true, i < 2]);
+      check(`u1 two 401 (${order.join(" then ")}): each sale comes back once, to its own account only, with its refusal`,
+        JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
+      check(`u1 two 401 (${order.join(" then ")}): nothing posted, nothing left in the tab`,
+        tap.n === 2 && mock.state.tickets.length === tickets && (await page.evaluate(() => sessionStorage.getItem("sales_refused_sale"))) === null,
+        JSON.stringify([tap.n, mock.state.tickets.length - tickets]));
+      check(`u1 two 401 (${order.join(" then ")}): no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    });
+  }
+
+  await run("u1 refused sales kept as a list", async () => {
+    // F9: takeRefused takes only the entry it restores; a write that fails leaves every entry; an unreadable entry is
+    // dropped alone; the old single-entry form is still read; the same account refused twice in a mode keeps both
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { pass: "repnocrm" });
+    const r = await page.evaluate(() => {
+      const K = "sales_refused_sale";
+      const ent = (account, serial, extra) => Object.assign({ account, mode: S.mode, lastPct: null, text: "refused " + serial,
+        sale: Object.assign(newSale(), { lines: [{ piece_id: serial, serial, price_uzs: 1 }], payments: [] }) }, extra || {});
+      const list = () => JSON.parse(sessionStorage.getItem(K) || "null");
+      const sers = () => (list() || []).map((k) => k.account + ":" + k.sale.lines[0].serial).join();
+      const out = [];
+      // [0] a write that fails: nothing taken, both entries still there
+      sessionStorage.setItem(K, JSON.stringify([ent("Till Manager", "A1"), ent(S.name, "B1")]));
+      const orig = storeJSON;
+      window.storeJSON = (k, v) => (k === K ? false : orig(k, v));
+      out.push([takeRefused(), S.sale.lines.length, sers()]);
+      window.storeJSON = orig;
+      // [1] taken: only its own entry goes
+      out.push([takeRefused(), S.sale.lines[0].serial, sers()]);
+      // [2] an unreadable entry is dropped, the good ones stay
+      S.sale = newSale();
+      sessionStorage.setItem(K, JSON.stringify([{ account: S.name }, ent("Till Manager", "A1"), ent(S.name, "B2")]));
+      out.push([takeRefused(), S.sale.lines[0].serial, sers()]);
+      // [3] the single entry an earlier till kept (one object, not a list) is still read
+      S.sale = newSale();
+      sessionStorage.setItem(K, JSON.stringify(ent(S.name, "B3")));
+      out.push([takeRefused(), S.sale.lines[0].serial, sessionStorage.getItem(K)]);
+      // [4] the same account and mode refused twice: the older comes back first, and the box says another is waiting
+      S.sale = newSale();
+      sessionStorage.setItem(K, JSON.stringify([ent(S.name, "B4"), ent(S.name, "B5")]));
+      out.push([takeRefused(), S.sale.lines[0].serial, sers(), /Another sale refused/.test(S.refusal.text)]);
+      // [5] the waiting one does not come back over a sale kept on screen at the lock; it stays, and is said to wait
+      S.sale = newSale();
+      sessionStorage.setItem("sales_kept_sale", JSON.stringify({ mode: S.mode, sale: { lines: [{ serial: "ON-SCREEN" }], payments: [] }, lastPct: null }));
+      out.push([takeRefused(), sers(), sessionStorage.getItem("sales_kept_sale") !== null]);
+      // [6] with nothing kept on screen, it comes back
+      sessionStorage.removeItem("sales_kept_sale");
+      out.push([takeRefused(), S.sale.lines[0].serial, sessionStorage.getItem(K)]);
+      return out;
+    });
+    check("u1 refused list: a write that fails takes nothing and keeps both entries",
+      JSON.stringify(r[0]) === JSON.stringify([0, 0, "Till Manager:A1,Zz Rep A.:B1"]), JSON.stringify(r[0]));
+    check("u1 refused list: only the restored entry is taken", JSON.stringify(r[1]) === JSON.stringify([1, "B1", "Till Manager:A1"]), JSON.stringify(r[1]));
+    check("u1 refused list: an unreadable entry is dropped alone", JSON.stringify(r[2]) === JSON.stringify([1, "B2", "Till Manager:A1"]), JSON.stringify(r[2]));
+    check("u1 refused list: the earlier single-entry form is read", JSON.stringify(r[3]) === JSON.stringify([1, "B3", null]), JSON.stringify(r[3]));
+    check("u1 refused list: same account twice, the older first and another said to wait",
+      JSON.stringify(r[4]) === JSON.stringify([1, "B4", "Zz Rep A.:B5", true]), JSON.stringify(r[4]));
+    check("u1 refused list: the waiting one never comes back over a sale kept on screen",
+      JSON.stringify(r[5]) === JSON.stringify([0, "Zz Rep A.:B5", true]), JSON.stringify(r[5]));
+    check("u1 refused list: then it comes back, and the tab holds nothing", JSON.stringify(r[6]) === JSON.stringify([1, "B5", null]), JSON.stringify(r[6]));
+    check("u1 refused list: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   // F3: the database keeps a Visa card as method "visa" (pos_post_sale); the till sent "card" + "visa"
   async function postPaid(pays, opts = {}) {
     const s = await setup(browser, opts.vp || { width: 1024, height: 768 }, { mode: "live" });

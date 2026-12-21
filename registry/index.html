@@ -3678,6 +3678,10 @@ Object.assign(RU, {
   "Suspended sale #{n} is still on file and agrees with this sale in {what}.": "Отложенная продажа №{n} на месте и совпадает с этой продажей по {what}.",
   "Suspended sale #{n} is still on file.": "Отложенная продажа №{n} на месте.",
   "Could not be compared: {what}.": "Не удалось сравнить: {what}.",
+  "Another sale refused when the session ended is kept in this tab for this account. It comes back at the next sign-in.":
+    "Ещё одна продажа, отклонённая при окончании сеанса, сохранена в этой вкладке для этой учётной записи. Она вернётся при следующем входе.",
+  "Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen.":
+    "Ещё одна продажа, отклонённая при окончании сеанса, по-прежнему сохранена в этой вкладке. Она вернётся при входе, когда на экране нет другой продажи.",
   "This account cannot read suspended sales.": "Эта учётная запись не может открывать отложенные продажи.",
   "A sale kept in this tab could not be read. If a sale was being sent, check Tickets before entering it again.":
     "Продажу, сохранённую в этой вкладке, не удалось прочитать. Если продажа отправлялась, проверьте Чеки, прежде чем вводить её снова.",
@@ -3759,8 +3763,13 @@ function attemptAnswered(a, r) {
 }
 function attemptRefused(a, e) {
   if (S.locked) {
-    const kept = storeJSON(REFUSED_KEY, { account: a.account, mode: a.mode, sale: a.sale, lastPct: a.lastPct === undefined ? null : a.lastPct, text: refusalText(e) });
-    if (!kept) return;
+    const before = storedRaw(REFUSED_KEY);
+    const list = readRefused().concat([{ account: a.account, mode: a.mode, sale: a.sale, lastPct: a.lastPct === undefined ? null : a.lastPct,
+      text: refusalText(e), at: new Date().toISOString() }]);
+    if (!storeJSON(REFUSED_KEY, list)) {
+      putBackRefused(before);
+      return;
+    }
     endAttempt();
     S.sale = newSale(); S.lastPct = null; S.refusal = null;
     return;
@@ -3839,14 +3848,39 @@ function refusalBox() {
     r.stored === false ? null : el("p", { class: "small", text: tr("This attempt was not posted. The sale can be changed and posted again.") }));
 }
 
+const validRefused = (k) => !!(k && typeof k === "object" && typeof k.account === "string" && k.sale && typeof k.sale === "object" &&
+  Array.isArray(k.sale.lines) && Array.isArray(k.sale.payments) && (k.mode === "live" || k.mode === "training"));
+function readRefused() {
+  const v = readJSON(REFUSED_KEY);
+  return (Array.isArray(v) ? v : v ? [v] : []).filter(validRefused);
+}
+function putBackRefused(raw) {
+  try { if (raw === null) sessionStorage.removeItem(REFUSED_KEY); else sessionStorage.setItem(REFUSED_KEY, raw); } catch (e) { }
+}
 function takeRefused() {
-  const k = readJSON(REFUSED_KEY);
-  if (!k || typeof k !== "object" || !k.sale || !Array.isArray(k.sale.lines) || !Array.isArray(k.sale.payments)) {
-    if (storedRaw(REFUSED_KEY) !== null) storeJSON(REFUSED_KEY, null);
+  const raw = storedRaw(REFUSED_KEY);
+  if (raw === null) return 0;
+  const list = readRefused();
+  const all = readJSON(REFUSED_KEY);
+  if (!Array.isArray(all) || all.length !== list.length) {
+    if (!storeJSON(REFUSED_KEY, list.length ? list : null)) putBackRefused(raw);
+  }
+  const mine = (k) => sameName(k.account, S.name) && k.mode === S.mode;
+  const i = S.rights.post ? list.findIndex(mine) : -1;
+  if (i < 0) return 0;
+  const k = list[i];
+  if (k.waiting && sstore(KEPT_KEY) !== null) {
+    toast(tr("Another sale refused when the session ended is still kept in this tab. It comes back at a sign-in with no other sale on screen."));
     return 0;
   }
-  if (!sameName(k.account, S.name) || !S.rights.post || k.mode !== S.mode) return 0;
-  if (!storeJSON(REFUSED_KEY, null)) return 0;
+  const rest = list.filter((x, j) => j !== i);
+  const more = rest.some(mine);
+  const left = rest.map((x) => (mine(x) ? Object.assign({}, x, { waiting: true }) : x));
+  const before = storedRaw(REFUSED_KEY);
+  if (!storeJSON(REFUSED_KEY, left.length ? left : null)) {
+    putBackRefused(before);
+    return 0;
+  }
   const s = Object.assign(newSale(), k.sale);
   if (!S.rights.crm) s.client_name = null;
   if (s.new_client && !mayHoldNew()) {
@@ -3856,7 +3890,9 @@ function takeRefused() {
   sstore(KEPT_KEY, null);
   S.sale = s;
   S.lastPct = k.lastPct === undefined ? null : k.lastPct;
-  if (k.text) S.refusal = { text: String(k.text), sale: S.sale };
+  const text = [k.text ? String(k.text) : "",
+    more ? tr("Another sale refused when the session ended is kept in this tab for this account. It comes back at the next sign-in.") : ""].filter(Boolean).join(" ");
+  if (text) S.refusal = { text, sale: S.sale };
   return S.sale.lines.length;
 }
 function outcomeBoot(takeKept) {
