@@ -2,7 +2,7 @@
 -- indexes, and who may use what. Written by db/dev/refresh_baseline.sh from the local test database. What was
 -- checked when it was written: the fingerprint line of that database (qa/drift.sh) equalled
 -- db/checks/drift.expected, and that line equalled the row production gave to db/checks/drift.sql when it was
--- last read, on 2026-12-20 (db/checks/drift.production). Production itself was not read by the script.
+-- last read, on 2026-12-22 (db/checks/drift.production). Production itself was not read by the script.
 -- Do not edit by hand: a change is a migration in db/migrations/, and a function's text is changed in its file
 -- in db/functions/ (db/README.md).
 -- The schema "extensions" with pg_trgm, and the roles named here, must exist before this file is loaded
@@ -1185,21 +1185,28 @@ $$;
 
 
 --
--- Name: cat_link_transactions(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: cat_link_purchase_history(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.cat_link_transactions() RETURNS integer
+CREATE FUNCTION public.cat_link_purchase_history() RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
 declare n integer;
 begin
-  update crm_transactions t set cat_model_id = x.model_id, cat_variant_id = d.variant_id,
-    cat_name_ru = d.name_ru, cat_name_en = d.name_en, cat_thumb_url = d.thumb_url
-  from (select id, item, (cat_match_article(article)).* from crm_transactions) x
-  cross join lateral cat_txn_display(x.model_id, x.variant_id, x.item) d
-  where x.id = t.id and (t.cat_model_id, t.cat_variant_id, t.cat_name_ru, t.cat_name_en, t.cat_thumb_url)
-    is distinct from (x.model_id, d.variant_id, d.name_ru, d.name_en, d.thumb_url);
+  -- The one write the frozen purchase history (crm_purchase_history) still takes: its two Catalogue link columns,
+  -- cat_model_id and cat_variant_id, matched again from each line's article. Run by the Catalogue load (cat_load)
+  -- and by nothing else, so that an old purchase follows a design that is loaded later or comes under another
+  -- reference. The match is the one the load always made: the design and colour the article names
+  -- (cat_match_article), the colour as cat_txn_display settles it (the article's own; else read from Colibri's
+  -- words for the item; else the design's only colour). Only rows whose link differs are written, and no other
+  -- column is: the freeze trigger (crm_purchase_history_frozen) lets exactly this update through and nothing else.
+  -- It runs with its owner's rights: service_role may run it and holds no right to write the table itself.
+  update crm_purchase_history t set cat_model_id = x.model_id, cat_variant_id = d.variant_id
+    from crm_purchase_history h
+    cross join lateral cat_match_article(h.article) x
+    cross join lateral cat_txn_display(x.model_id, x.variant_id, h.item) d
+   where h.id = t.id and (t.cat_model_id, t.cat_variant_id) is distinct from (x.model_id, d.variant_id);
   get diagnostics n = row_count;
   return n;
 end $$;
@@ -1330,7 +1337,7 @@ begin
                     and not exists (select 1 from cat_models x where x.model_id = a.article));
   perform cat_apply_incoming();    -- pieces shipped but not in Colibri yet: "in transit"
   perform cat_apply_overlay();     -- brand-catalogue values (brand wins) survive every reload
-  perform cat_link_transactions();   -- CRM purchase lines follow the new catalogue
+  perform cat_link_purchase_history();   -- the purchase history's Catalogue link follows the new catalogue (its two link columns only)
   v_ops := ops_sync_pieces(run_id);  -- the piece register takes in what this load brings
   -- Both refreshes below end with cat_refresh_hidden for every design, so "hidden" follows gone_since before the
   -- search text, the facets, the v2 filter cache and cat_reference() are rebuilt: a gone design is out of all of
@@ -1568,7 +1575,6 @@ begin
   delete from cat_photos_removed where model_id = g.o_model and source_file = v_file;
   insert into ops_piece_changes(piece_id, field, old_value, new_value, source, actor) values (p_piece, 'photo', null, 'added', 'manual', p_actor);
   perform edt_photo_image_key(g.o_model);
-  perform edt_photo_crm_refresh(g.o_model);
   return edt_photo_answer(g.o_model, g.o_variant);
 end $$;
 
@@ -1602,7 +1608,6 @@ begin
             v_full, v_thumb, (p->>'width')::int, (p->>'height')::int, (p->>'bytes_full')::int, (p->>'bytes_thumb')::int,
             'website', v_file, nullif(p->>'source_slug', ''));
   perform edt_photo_image_key(v_model);
-  perform edt_photo_crm_refresh(v_model);
   return jsonb_build_object('status', 'added');
 end $$;
 
@@ -1627,7 +1632,6 @@ begin
     update cat_models set image_key = v_thumb where model_id = g.o_model;
     insert into ops_piece_changes(piece_id, field, old_value, new_value, source, actor) values (p_piece, 'photo', null, 'main', 'manual', p_actor);
   end if;
-  perform edt_photo_crm_refresh(g.o_model);
   return edt_photo_answer(g.o_model, g.o_variant);
 end $$;
 
@@ -1654,27 +1658,8 @@ begin
   insert into ops_piece_changes(piece_id, field, old_value, new_value, source, actor) values (p_piece, 'photo', 'removed', null, 'manual', p_actor);
   perform edt_photo_renumber(g.o_model, r.variant_id);
   perform edt_photo_image_key(g.o_model);
-  -- after image_key: the relink trigger runs on insert/update only, and before image_key moves
-  perform edt_photo_crm_refresh(g.o_model);
   return edt_photo_answer(g.o_model, g.o_variant)
          || jsonb_build_object('removed', jsonb_build_object('path_full', r.path_full, 'path_thumb', r.path_thumb));
-end $$;
-
-
---
--- Name: cat_photos_relink(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.cat_photos_relink() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-begin
-  update crm_transactions t set cat_variant_id = d.variant_id, cat_name_ru = d.name_ru, cat_name_en = d.name_en, cat_thumb_url = d.thumb_url
-  from (select id, item, cat_model_id, (cat_match_article(article)).variant_id v0 from crm_transactions where cat_model_id = new.model_id) x
-  cross join lateral cat_txn_display(x.cat_model_id, x.v0, x.item) d
-  where t.id = x.id and t.cat_thumb_url is distinct from d.thumb_url;
-  return null;
 end $$;
 
 
@@ -2753,9 +2738,9 @@ CREATE FUNCTION public.crm_brand_canon(p text) RETURNS text
     when k in ('dinh van') then 'Dinh Van'
     when k in ('gerald charles') then 'Gerald Charles'
     when k in ('fabio collection', 'fabio') then 'Fabio Collection'
-    -- a brand spelled as the sales already spell it: the stored label of the CRM's copy first, then a ticket line's.
+    -- a brand spelled as the sales already spell it: the stored label of the purchase history (the CRM's copy until follow-up 5.5) first, then a ticket line's.
     -- Read from the two tables themselves: crm_lines calls this function, so it cannot read crm_lines.
-    else coalesce((select brand from crm_transactions where lower(brand) = k and brand <> 'Unassigned' limit 1),
+    else coalesce((select brand from crm_purchase_history where lower(brand) = k and brand <> 'Unassigned' limit 1),
                   (select brand_raw from ops_ticket_lines where lower(brand_raw) = k and brand_raw <> 'Unassigned' limit 1),
                   initcap(btrim(p)))
   end
@@ -3430,7 +3415,7 @@ begin
 
   -- 3. The new lines.
   with ins as (
-    insert into crm_transactions (client_id, sold_at, brand, category, item, qty, gross_uzs, discount_pct, net_uzs, advisor, article, import_batch)
+    insert into crm_purchase_history (client_id, sold_at, brand, category, item, qty, gross_uzs, discount_pct, net_uzs, advisor, article, import_batch)
     select client_id, sold_at, brand, category, item, qty, gross, discount_pct, net, advisor, btrim(article), p_batch
     from crm_import_lines
     where batch_id = p_batch and dup_tx_id is null and client_id is not null and coalesce(decision, '') <> 'skip'
@@ -3444,15 +3429,15 @@ begin
   -- 4. Known lines: a brand or seller the file lacked.
   insert into crm_import_changes (batch_id, client_id, kind, field, old_value, new_value, tx_id)
   select p_batch, t.client_id, 'tx_field', 'brand', t.brand, l.fill_brand, t.id
-  from crm_import_lines l join crm_transactions t on t.id = l.dup_tx_id
+  from crm_import_lines l join crm_purchase_history t on t.id = l.dup_tx_id
   where l.batch_id = p_batch and l.fill_brand is not null;
   insert into crm_import_changes (batch_id, client_id, kind, field, old_value, new_value, tx_id)
   select p_batch, t.client_id, 'tx_field', 'advisor', t.advisor, l.fill_advisor, t.id
-  from crm_import_lines l join crm_transactions t on t.id = l.dup_tx_id
+  from crm_import_lines l join crm_purchase_history t on t.id = l.dup_tx_id
   where l.batch_id = p_batch and l.fill_advisor is not null;
-  update crm_transactions t set brand = l.fill_brand from crm_import_lines l
+  update crm_purchase_history t set brand = l.fill_brand from crm_import_lines l
   where l.batch_id = p_batch and l.dup_tx_id = t.id and l.fill_brand is not null;
-  update crm_transactions t set advisor = l.fill_advisor from crm_import_lines l
+  update crm_purchase_history t set advisor = l.fill_advisor from crm_import_lines l
   where l.batch_id = p_batch and l.dup_tx_id = t.id and l.fill_advisor is not null;
 
   -- 5. A questionnaire-only person who has now bought becomes a client.
@@ -3507,7 +3492,7 @@ begin
   insert into crm_events (client_id, actor, action, new_value, note)
   select c.client_id, p_actor, 'purchases_imported', count(*)::text,
          v_note || ' ' || count(*) || ' line(s), ' || to_char(sum(t.net_uzs), 'FM999G999G999G999') || ' UZS.'
-  from crm_import_changes c join crm_transactions t on t.id = c.tx_id
+  from crm_import_changes c join crm_purchase_history t on t.id = c.tx_id
   where c.batch_id = p_batch and c.kind = 'tx_added'
   group by c.client_id;
   perform crm_recompute_segments('import');
@@ -3524,6 +3509,13 @@ begin
   delete from crm_import_cards where batch_id = p_batch;
   return (select summary from crm_import_batches where id = p_batch);
 end $$;
+
+
+--
+-- Name: FUNCTION crm_import_apply(p_batch bigint, p_actor text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.crm_import_apply(p_batch bigint, p_actor text) IS 'QUARANTINED by follow-up 5.5 (wave 5): the Colibri purchase refresh is switched off (closed to service_role). It wrote the purchase history (crm_purchase_history), which is frozen: run by anyone, it is refused there. Kept for review in slice 5.4, not deleted.';
 
 
 --
@@ -3603,6 +3595,13 @@ end $$;
 
 
 --
+-- Name: FUNCTION crm_import_decide(p_batch bigint, p_name_key text, p_decision text, p_actor text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.crm_import_decide(p_batch bigint, p_name_key text, p_decision text, p_actor text) IS 'QUARANTINED by follow-up 5.5 (wave 5): part of the Colibri purchase refresh, which is switched off (closed to service_role); it runs crm_import_prepare. Kept for review in slice 5.4, not deleted.';
+
+
+--
 -- Name: crm_import_detail(bigint); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3670,7 +3669,7 @@ CREATE FUNCTION public.crm_import_detail(p_batch bigint) RETURNS jsonb
                  from fresh fl where brand = 'Unassigned' and coalesce(decision, '') <> 'skip'),
     'missing', (select coalesce(jsonb_agg(jsonb_build_object('client_id', t.client_id, 'name', q.display_name, 'sold_at', t.sold_at,
                    'item', left(t.item, 90), 'brand', t.brand, 'net', t.net_uzs) order by t.sold_at desc), '[]'::jsonb)
-                from crm_transactions t join q using (client_id), b
+                from crm_purchase_history t join q using (client_id), b
                 where b.status = 'staged'
                   and t.sold_at between coalesce(b.period_from, b.period_to) and b.period_to
                   and not exists (select 1 from l where l.dup_tx_id = t.id)),
@@ -3681,7 +3680,7 @@ CREATE FUNCTION public.crm_import_detail(p_batch bigint) RETURNS jsonb
         'added', (select coalesce(jsonb_agg(j order by (j->>'spend')::numeric desc), '[]'::jsonb) from (
                     select jsonb_build_object('client_id', x.client_id, 'name', min(q.display_name), 'lines', count(*),
                       'spend', coalesce(sum(t.net_uzs), 0)) j
-                    from crm_import_changes x left join crm_transactions t on t.id = x.tx_id left join q on q.client_id = x.client_id
+                    from crm_import_changes x left join crm_purchase_history t on t.id = x.tx_id left join q on q.client_id = x.client_id
                     where x.batch_id = p_batch and x.kind = 'tx_added' group by x.client_id) y),
         'fields', (select coalesce(jsonb_agg(jsonb_build_object('client_id', x.client_id, 'name', q.display_name, 'field', x.field,
                       'old', case when x.field like 'phone%' then null else x.old_value end,
@@ -3692,6 +3691,13 @@ CREATE FUNCTION public.crm_import_detail(p_batch bigint) RETURNS jsonb
       end
   )
 $$;
+
+
+--
+-- Name: FUNCTION crm_import_detail(p_batch bigint); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.crm_import_detail(p_batch bigint) IS 'QUARANTINED by follow-up 5.5 (wave 5): part of the Colibri purchase refresh, which is switched off (closed to service_role). Read-only. Kept for review in slice 5.4, not deleted.';
 
 
 --
@@ -3809,7 +3815,7 @@ begin
   ), t as (
     select id, client_id cid, sold_at, qty, net_uzs net, gross_uzs gross, coalesce(btrim(article), '') art,
            row_number() over (partition by client_id, sold_at, qty, net_uzs, gross_uzs, coalesce(btrim(article), '') order by id) rn
-    from crm_transactions
+    from crm_purchase_history
   ), m as (
     select distinct on (ln.row_no) ln.row_no, ln.cid, t.id
     from ln join t using (cid, sold_at, qty, net, gross, art, rn)
@@ -3840,16 +3846,16 @@ begin
   update crm_import_lines il set
     fill_brand = case when t.brand = 'Unassigned' and il.brand is not null then il.brand end,
     fill_advisor = case when t.advisor is null then il.advisor end
-  from crm_transactions t
+  from crm_purchase_history t
   where il.batch_id = p_batch and il.dup_tx_id = t.id;
 
   update crm_import_lines il set
     brand = coalesce(
-      (select t.brand from crm_transactions t where btrim(t.article) = btrim(il.article) and t.brand <> 'Unassigned'
+      (select t.brand from crm_purchase_history t where btrim(t.article) = btrim(il.article) and t.brand <> 'Unassigned'
        group by t.brand order by count(*) desc limit 1),
       il.brand, crm_guess_brand(il.item), 'Unassigned'),
     category = coalesce(
-      (select t.category from crm_transactions t where btrim(t.article) = btrim(il.article) and t.category <> 'Unassigned'
+      (select t.category from crm_purchase_history t where btrim(t.article) = btrim(il.article) and t.category <> 'Unassigned'
        group by t.category order by count(*) desc limit 1),
       crm_guess_category(il.item))
   where il.batch_id = p_batch and il.dup_tx_id is null;
@@ -3886,6 +3892,13 @@ begin
   update crm_import_batches set summary = v_summary where id = p_batch;
   return v_summary;
 end $_$;
+
+
+--
+-- Name: FUNCTION crm_import_prepare(p_batch bigint); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.crm_import_prepare(p_batch bigint) IS 'QUARANTINED by follow-up 5.5 (wave 5): the Colibri purchase refresh is switched off (closed to service_role). Sales are posted through the Cash Registry; the purchase history (crm_purchase_history) is frozen. Kept for review in slice 5.4, not deleted.';
 
 
 --
@@ -3958,7 +3971,7 @@ CREATE FUNCTION public.crm_import_summary(p_batch bigint) RETURNS jsonb
   l as (select * from crm_import_lines where batch_id = p_batch),
   fresh as (select * from l where dup_tx_id is null and coalesce(decision, '') <> 'skip'),
   missing as (
-    select t.* from crm_transactions t, b
+    select t.* from crm_purchase_history t, b
     where t.sold_at between coalesce(b.period_from, b.period_to) and b.period_to
       and not exists (select 1 from l where l.dup_tx_id = t.id)
       and t.import_batch is distinct from p_batch
@@ -4004,6 +4017,13 @@ $$;
 
 
 --
+-- Name: FUNCTION crm_import_summary(p_batch bigint); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.crm_import_summary(p_batch bigint) IS 'QUARANTINED by follow-up 5.5 (wave 5): part of the Colibri purchase refresh, which is switched off (closed to service_role). Read-only. Kept for review in slice 5.4, not deleted.';
+
+
+--
 -- Name: crm_import_undo(bigint, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4033,11 +4053,11 @@ begin
   select coalesce(array_agg(distinct client_id), '{}') into v_ids
   from crm_import_changes where batch_id = p_batch and client_id is not null;
 
-  delete from crm_transactions where import_batch = p_batch;
+  delete from crm_purchase_history where import_batch = p_batch;
 
   -- Values the refresh changed go back, unless someone has changed them since.
   for r in select * from crm_import_changes where batch_id = p_batch and kind = 'tx_field' loop
-    execute format('update crm_transactions set %I = $1 where id = $2 and %I is not distinct from $3', r.field, r.field)
+    execute format('update crm_purchase_history set %I = $1 where id = $2 and %I is not distinct from $3', r.field, r.field)
       using r.old_value, r.tx_id, r.new_value;
   end loop;
   -- Each record the refresh touched goes back to how it stood before, field by
@@ -4065,7 +4085,7 @@ begin
   delete from crm_clients where created_by_batch = p_batch;
   delete from crm_sales_reps s using crm_import_changes c
   where c.batch_id = p_batch and c.kind = 'rep_created' and s.label = c.new_value
-    and not exists (select 1 from crm_transactions t where t.advisor = s.source_name);
+    and not exists (select 1 from crm_purchase_history t where t.advisor = s.source_name);
 
   select coalesce(array_agg(x), '{}') into v_ids from unnest(v_ids) x where exists (select 1 from crm_clients where client_id = x);
   perform crm_recompute_purchases(v_ids);
@@ -4079,6 +4099,13 @@ begin
   where id = p_batch;
   return (select summary from crm_import_batches where id = p_batch);
 end $_$;
+
+
+--
+-- Name: FUNCTION crm_import_undo(p_batch bigint, p_actor text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.crm_import_undo(p_batch bigint, p_actor text) IS 'QUARANTINED by follow-up 5.5 (wave 5): the undo of a Colibri purchase refresh is switched off (closed to service_role). It wrote the purchase history (crm_purchase_history), which is frozen: run by anyone, it is refused there. Kept for review in slice 5.4, not deleted.';
 
 
 --
@@ -4244,11 +4271,14 @@ begin
   else d := crm_open_record(p_drop); k := crm_open_record(p_keep); end if;
   if v_reason is not null and char_length(v_reason) > 300 then perform crm_fail('Keep the reason under 300 characters.'); end if;
 
-  select coalesce(array_agg(id order by id), '{}') into v_tx from crm_transactions where client_id = p_drop;
+  -- follow-up 5.5: a merge rewrites no purchase line. The duplicate's purchases read under the survivor from the
+  -- moment the duplicate points at it (crm_client_now follows merged_into; the tickets and the frozen purchase
+  -- history keep the client they name). The log keeps the numbers of the purchases that change hands: every
+  -- line that reads under the duplicate now (ops_ticket_lines.purchase_no, or the id of a line of history).
+  select coalesce(array_agg(f.id order by f.id), '{}') into v_tx from crm_sale_facts f where f.client_id = p_drop;
   insert into crm_merge_log (actor, survivor_id, duplicate_id, survivor_before, duplicate_before, moved_tx)
   values (p_actor, p_keep, p_drop, to_jsonb(k), to_jsonb(d), v_tx);
 
-  update crm_transactions set client_id = p_keep where client_id = p_drop;
   update crm_telegram_chats set client_id = p_keep where client_id = p_drop;
   update crm_telegram_chats set suggested_ids = array_remove(suggested_ids, p_drop)
                                                || case when p_keep = any(suggested_ids) then '{}'::text[] else array[p_keep] end
@@ -4687,6 +4717,33 @@ CREATE FUNCTION public.crm_plausible_dob(p_dob date, p_asof date) RETURNS date
   select case when p_dob is not null and p_dob >= date '1920-01-01'
                    and p_dob <= (p_asof - interval '18 years')::date then p_dob end
 $$;
+
+
+--
+-- Name: crm_purchase_history_frozen(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.crm_purchase_history_frozen() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+begin
+  -- The purchase history (crm_purchase_history: the CRM's copy of the sales until follow-up 5.5) is frozen. No row
+  -- is added or removed and no sale is changed, by any role, and there is no setting that lets a write through: a
+  -- sale is posted through the Cash Registry and read from its ticket. Two triggers call this, both ENABLE ALWAYS
+  -- (they fire under session_replication_role = replica too): one before every row written or deleted, one before
+  -- a TRUNCATE.
+  -- One update is let through: a row in which nothing differs but its two Catalogue link columns, cat_model_id and
+  -- cat_variant_id. The Catalogue load matches them again from the line's article (cat_link_purchase_history), so
+  -- an old purchase follows a design loaded later. Every other column must be as it was, compared whole.
+  if tg_op = 'UPDATE' then
+    if (to_jsonb(new) - 'cat_model_id' - 'cat_variant_id') = (to_jsonb(old) - 'cat_model_id' - 'cat_variant_id') then
+      return new;
+    end if;
+  end if;
+  raise exception 'crm_purchase_history is frozen: % refused. Sales are posted through the Cash Registry and read from the tickets.', lower(tg_op);
+  return null;
+end $$;
 
 
 --
@@ -5313,24 +5370,6 @@ end $$;
 
 
 --
--- Name: crm_transactions_cat_link(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.crm_transactions_cat_link() RETURNS trigger
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-declare r record; d record;
-begin
-  select * into r from cat_match_article(new.article);
-  select * into d from cat_txn_display(r.model_id, r.variant_id, new.item);
-  new.cat_model_id := r.model_id; new.cat_variant_id := d.variant_id;
-  new.cat_name_ru := d.name_ru; new.cat_name_en := d.name_en; new.cat_thumb_url := d.thumb_url;
-  return new;
-end $$;
-
-
---
 -- Name: dev_forget(text, bigint); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5419,21 +5458,6 @@ CREATE FUNCTION public.edt_photo_answer(p_model text, p_variant text) RETURNS js
     AS $$
   select jsonb_build_object('photos', edt_photo_list(p_model, p_variant),
                             'main_thumb', (select image_key from cat_models where model_id = p_model));
-$$;
-
-
---
--- Name: edt_photo_crm_refresh(text); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.edt_photo_crm_refresh(p_model text) RETURNS void
-    LANGUAGE sql SECURITY DEFINER
-    SET search_path TO 'public', 'pg_temp'
-    AS $$
-  update crm_transactions t set cat_variant_id = d.variant_id, cat_name_ru = d.name_ru, cat_name_en = d.name_en, cat_thumb_url = d.thumb_url
-    from (select id, item, cat_model_id, (cat_match_article(article)).variant_id v0 from crm_transactions where cat_model_id = p_model) x
-    cross join lateral cat_txn_display(x.cat_model_id, x.v0, x.item) d
-   where t.id = x.id and t.cat_thumb_url is distinct from d.thumb_url;
 $$;
 
 
@@ -6135,7 +6159,7 @@ begin
     with crm as (
       select c.id, c.sold_at::date d, upper(btrim(c.article)) a, c.net_uzs amt,
              row_number() over (partition by c.sold_at::date, upper(btrim(c.article)), c.net_uzs order by c.id) rn
-        from crm_transactions c
+        from crm_purchase_history c
        where c.ticket_line_id is null and c.article is not null and c.net_uzs is not null
     ), lines as (
       select x.line_id, x.d, x.a, x.amt,
@@ -6147,9 +6171,9 @@ begin
                 from ops_ticket_lines l join ops_tickets t using (ticket_id)
                where t.source = 'colibri' and l.article is not null and l.net is not null
                  and (v_pass = 2 or l.colour is not null)
-                 and not exists (select 1 from crm_transactions u where u.ticket_line_id = l.line_id)) x
+                 and not exists (select 1 from crm_purchase_history u where u.ticket_line_id = l.line_id)) x
     )
-    update crm_transactions c set ticket_line_id = p.line_id
+    update crm_purchase_history c set ticket_line_id = p.line_id
       from (select crm.id, lines.line_id from crm join lines using (d, a, amt, rn)) p
      where c.id = p.id;
     get diagnostics v_n = row_count;
@@ -6157,15 +6181,15 @@ begin
   end loop;
   -- a ticket line just linked takes the number of its line in the copy (one purchase, one number)
   update ops_ticket_lines l set purchase_no = c.id
-    from crm_transactions c
+    from crm_purchase_history c
    where c.ticket_line_id = l.line_id and l.purchase_no <> c.id;
 
-  -- client recompute for every Colibri ticket with linked lines (crm_transactions.client_id is not null)
+  -- client recompute for every Colibri ticket with linked lines (crm_purchase_history.client_id is not null)
   with u as (
     update ops_tickets t set client_id = k.client_id, updated_at = now()
       from (select l.ticket_id,
                    case when count(distinct c.client_id) = 1 then min(c.client_id) end client_id
-              from crm_transactions c join ops_ticket_lines l on l.line_id = c.ticket_line_id
+              from crm_purchase_history c join ops_ticket_lines l on l.line_id = c.ticket_line_id
              group by l.ticket_id) k
      where t.ticket_id = k.ticket_id and t.source = 'colibri' and t.client_id is distinct from k.client_id
     returning t.ticket_no)
@@ -6182,19 +6206,26 @@ begin
     'tickets_mixed_clients', (
       select coalesce(jsonb_agg(ticket_no order by ticket_no), '[]'::jsonb)
         from (select t.ticket_no
-                from crm_transactions c join ops_ticket_lines l on l.line_id = c.ticket_line_id
+                from crm_purchase_history c join ops_ticket_lines l on l.line_id = c.ticket_line_id
                 join ops_tickets t using (ticket_id)
                where t.source = 'colibri'
                group by t.ticket_id, t.ticket_no having count(distinct c.client_id) > 1) m),
-    'crm_unlinked_2023plus', (select count(*) from crm_transactions
+    'crm_unlinked_2023plus', (select count(*) from crm_purchase_history
                                where ticket_line_id is null and sold_at >= date '2023-01-01'),
     'lines_unlinked', (select count(*) from ops_ticket_lines l join ops_tickets t using (ticket_id)
                         where t.source = 'colibri'
-                          and not exists (select 1 from crm_transactions c where c.ticket_line_id = l.line_id)));
+                          and not exists (select 1 from crm_purchase_history c where c.ticket_line_id = l.line_id)));
 
   insert into ops_link_runs(actor, result) values (p_actor, v_result);
   return v_result;
 end $$;
+
+
+--
+-- Name: FUNCTION ops_link_crm_tickets(p_actor text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.ops_link_crm_tickets(p_actor text) IS 'QUARANTINED by follow-up 5.5 (wave 5): the linker between Colibri''s tickets and the CRM''s copy is switched off (closed to service_role). It wrote the purchase history (crm_purchase_history), which is frozen: run by anyone, it is refused there. Kept for review in slice 5.4, not deleted.';
 
 
 --
@@ -6369,7 +6400,7 @@ begin
                               where (x->>'line_no')::int = o.line_no)
         loop
           if v_old.piece_id is null then
-            select count(*) into v_n from crm_transactions where ticket_line_id = v_old.line_id;
+            select count(*) into v_n from crm_purchase_history where ticket_line_id = v_old.line_id;
             n_crm := n_crm + v_n;
             delete from ops_ticket_lines where line_id = v_old.line_id;
           else
@@ -6499,6 +6530,13 @@ end $$;
 
 
 --
+-- Name: FUNCTION ops_load_tickets(p jsonb, p_actor text); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.ops_load_tickets(p jsonb, p_actor text) IS 'QUARANTINED by follow-up 5.5 (wave 5): the Colibri ticket load is switched off (closed to service_role; the service crm-import refuses a ticket load). Sales are posted through the Cash Registry; a Colibri load could write a sale that no till ticket holds. Kept for review in slice 5.4, not deleted.';
+
+
+--
 -- Name: ops_move_state(uuid, text, text, text, text, date, text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6622,6 +6660,13 @@ $$;
 
 
 --
+-- Name: FUNCTION ops_sales_compare(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.ops_sales_compare() IS 'QUARANTINED by follow-up 5.5 (wave 5): the comparison of the CRM''s copy with the tickets (closed to service_role). Since the freeze a new sale exists only as a ticket, so every new line counts as a difference and the answer no longer says anything. Kept for review in slice 5.4, not deleted.';
+
+
+--
 -- Name: ops_sales_compare_detail(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -6740,6 +6785,13 @@ CREATE FUNCTION public.ops_sales_compare_detail() RETURNS TABLE(what text, field
     cross join lateral (values ('lines', ob.lines is distinct from nb.lines), ('net', ob.net is distinct from nb.net)) f(field, differs)
    where f.differs
 $$;
+
+
+--
+-- Name: FUNCTION ops_sales_compare_detail(); Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON FUNCTION public.ops_sales_compare_detail() IS 'QUARANTINED by follow-up 5.5 (wave 5): the comparison of the CRM''s copy with the tickets (closed to service_role). Since the freeze a new sale exists only as a ticket, so every new line counts as a difference and the answer no longer says anything. Kept for review in slice 5.4, not deleted.';
 
 
 --
@@ -8801,9 +8853,7 @@ declare
   v_tid      uuid;
   v_tno      text;
   v_line     uuid;
-  v_txn      bigint;
   i          int;
-  d          record;
   -- wave 4.2a
   v_reason   text := nullif(btrim(p->>'discount_reason'), '');
   v_max      numeric := 0;
@@ -9015,22 +9065,9 @@ begin
       if not exists (select 1 from ops_pieces where piece_id = pc.piece_id and state = 'sold' and sold_line_id = v_line) then
         raise exception 'piece % could not be marked sold', pc.serial;
       end if;
-      if v_client is not null then
-        -- the copy's line takes the number of its ticket line (ops_ticket_lines.purchase_no)
-        insert into crm_transactions(id, client_id, sold_at, brand, category, item, qty, gross_uzs, discount_pct, net_uzs,
-                                     advisor, article, cat_model_id, cat_variant_id, ticket_line_id)
-        values ((select purchase_no from ops_ticket_lines where line_id = v_line), v_client, (now() at time zone 'Asia/Tashkent')::date, pc.brand, pc.category, pc.model_name, 1,
-                v_price, v_disc, v_net, v_line_src[i], pc.article, pc.model_id, pc.variant_id, v_line)
-        returning id into v_txn;
-        -- the insert trigger links by article; the till knows the exact model and variant, so they win
-        if pc.model_id is not null then
-          select * into d from cat_txn_display(pc.model_id, pc.variant_id, pc.model_name);
-          update crm_transactions
-             set cat_model_id = pc.model_id, cat_variant_id = coalesce(pc.variant_id, d.variant_id),
-                 cat_name_ru = d.name_ru, cat_name_en = d.name_en, cat_thumb_url = d.thumb_url
-           where id = v_txn;
-        end if;
-      end if;
+      -- follow-up 5.5: the sale is on its ticket and nowhere else. The CRM reads the client's purchases from the
+      -- tickets (crm_sale_facts), under the line's number (ops_ticket_lines.purchase_no); the purchase history
+      -- (crm_purchase_history, the CRM's copy until then) is frozen and gets no line.
     end if;
   end loop;
 
@@ -9044,13 +9081,14 @@ begin
 
   if v_mode = 'live' and v_client is not null then
     -- a prospect (e.g. added with "+ New" at the till) becomes a client with its first purchase,
-    -- as crm_import_apply does for Colibri sales (which the till replaces after go-live)
+    -- as the Colibri refresh did for Colibri sales (the till replaced it; the refresh is switched off)
     update crm_clients set record_type = 'client' where client_id = v_client and record_type = 'prospect';
     if found then
       insert into crm_events (client_id, actor, action, note)
       values (v_client, coalesce(nullif(btrim(p_actor), ''), 'unknown'), 'became_client',
               'First purchase at the till, ticket ' || v_tno || '.');
     end if;
+    -- the client's stored figures, counted from the tickets (this sale's lines are in them now)
     perform crm_recompute_purchases(array[v_client]);
   end if;
 
@@ -9646,7 +9684,6 @@ declare
   v_actor  text := coalesce(nullif(btrim(p_actor), ''), 'unknown');
   pc       record;
   n        int := 0;
-  v_ids    text[];
 begin
   select * into t from ops_tickets where ticket_id = p_ticket for update;
   if not found then raise exception 'ticket % not found', p_ticket; end if;
@@ -9676,14 +9713,11 @@ begin
       n := n + 1;
     end loop;
 
-    with del as (
-      delete from crm_transactions
-       where ticket_line_id in (select line_id from ops_ticket_lines where ticket_id = p_ticket)
-      returning client_id)
-    select array_agg(distinct client_id) into v_ids from del;
-    -- the ticket's client too: the sale leaves the new reading whether or not the copy held it
-    v_ids := array_remove(coalesce(v_ids, '{}') || t.client_id, null);
-    if cardinality(v_ids) > 0 then perform crm_recompute_purchases(v_ids); end if;
+    -- follow-up 5.5: the sale leaves the CRM's reading because its ticket is void (crm_sale_facts reads posted
+    -- tickets only). Nothing is deleted from the purchase history (crm_purchase_history, frozen): a line it holds
+    -- for a sale of before the freeze stays, linked to its ticket line, and is read only through that line, so it no
+    -- longer shows. The ticket's client is counted again (a merged record brings its survivor along).
+    if t.client_id is not null then perform crm_recompute_purchases(array[t.client_id]); end if;
   end if;
 
   return jsonb_build_object('ticket_no', t.ticket_no, 'pieces_returned', n);
@@ -13777,10 +13811,10 @@ CREATE SEQUENCE public.crm_client_prs_seq
 
 
 --
--- Name: crm_transactions; Type: TABLE; Schema: public; Owner: -
+-- Name: crm_purchase_history; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.crm_transactions (
+CREATE TABLE public.crm_purchase_history (
     id bigint NOT NULL,
     client_id text NOT NULL,
     sold_at date NOT NULL,
@@ -13804,6 +13838,13 @@ CREATE TABLE public.crm_transactions (
 
 
 --
+-- Name: TABLE crm_purchase_history; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.crm_purchase_history IS 'Frozen since follow-up 5.5 (migration 20270101_ops_w5_05_freeze_copy): no row is added or removed, and no column is changed except the two Catalogue link columns, cat_model_id and cat_variant_id, which only the Catalogue load matches again from the line''s article (cat_link_purchase_history, called by cat_load). The CRM''s copy of the sales until then (crm_transactions). Still read for two things: the purchase history of 2022, its lines with no ticket (ticket_line_id is null), and, for the older lines linked to a ticket line, Colibri''s wording of the sale (item, article, brand, category, import batch) and the design it is matched to. Every sale since is on its ticket only (ops_tickets, ops_ticket_lines). The three stored display columns cat_name_ru, cat_name_en and cat_thumb_url are no longer refreshed and are read by nothing live: a line''s names and picture are worked out from the Catalogue when it is read (crm_lines_next); only the quarantined view crm_lines_copy still shows them. Do not drop this table before the sequence crm_transactions_id_seq is given another owner: the sequence is still owned by this table''s id column and numbers every new sale (ops_ticket_lines.purchase_no), and it would be dropped with the table.';
+
+
+--
 -- Name: crm_transactions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -13819,7 +13860,7 @@ CREATE SEQUENCE public.crm_transactions_id_seq
 -- Name: crm_transactions_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
 --
 
-ALTER SEQUENCE public.crm_transactions_id_seq OWNED BY public.crm_transactions.id;
+ALTER SEQUENCE public.crm_transactions_id_seq OWNED BY public.crm_purchase_history.id;
 
 
 --
@@ -13857,7 +13898,7 @@ CREATE TABLE public.ops_ticket_lines (
 -- Name: COLUMN ops_ticket_lines.purchase_no; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.ops_ticket_lines.purchase_no IS 'The number the CRM knows this purchase by. From the sequence of the old copy (crm_transactions), so the numbers of old lines are kept.';
+COMMENT ON COLUMN public.ops_ticket_lines.purchase_no IS 'The number the CRM knows this purchase by. From the sequence the CRM''s old copy numbered its lines with (crm_transactions_id_seq; the copy is now crm_purchase_history, frozen), so the numbers of old lines are kept and none is used twice.';
 
 
 --
@@ -13975,7 +14016,7 @@ CREATE VIEW public.crm_sale_facts WITH (security_invoker='true') AS
    FROM ((((public.crm_client_now cm
      JOIN public.ops_tickets k ON ((k.client_id = cm.client_id)))
      JOIN public.ops_ticket_lines l ON ((l.ticket_id = k.ticket_id)))
-     LEFT JOIN public.crm_transactions t ON ((t.ticket_line_id = l.line_id)))
+     LEFT JOIN public.crm_purchase_history t ON ((t.ticket_line_id = l.line_id)))
      LEFT JOIN public.cat_models m ON ((m.model_id = COALESCE(l.model_id, t.cat_model_id))))
   WHERE ((k.status = 'posted'::text) AND (k.source <> 'training'::text))
 UNION ALL
@@ -14014,7 +14055,7 @@ UNION ALL
     t.cat_variant_id AS variant_known,
     public.acc_person_of(t.advisor, 'seller'::text) AS advisor_id
    FROM ((public.crm_client_now cm
-     JOIN public.crm_transactions t ON ((t.client_id = cm.client_id)))
+     JOIN public.crm_purchase_history t ON ((t.client_id = cm.client_id)))
      LEFT JOIN public.cat_models m ON ((m.model_id = t.cat_model_id)))
   WHERE (t.ticket_line_id IS NULL)
 UNION ALL
@@ -14052,7 +14093,7 @@ UNION ALL
     NULL::text AS variant_ticket,
     t.cat_variant_id AS variant_known,
     public.acc_person_of(t.advisor, 'seller'::text) AS advisor_id
-   FROM (public.crm_transactions t
+   FROM (public.crm_purchase_history t
      LEFT JOIN public.cat_models m ON ((m.model_id = t.cat_model_id)))
   WHERE ((t.ticket_line_id IS NULL) AND (t.client_id IS NULL));
 
@@ -14544,10 +14585,17 @@ CREATE VIEW public.crm_lines_copy WITH (security_invoker='true') AS
     t.brand AS brand_stored,
     tl.ticket_id,
     tk.ticket_no
-   FROM (((public.crm_transactions t
+   FROM (((public.crm_purchase_history t
      LEFT JOIN public.cat_models m ON ((m.model_id = t.cat_model_id)))
      LEFT JOIN public.ops_ticket_lines tl ON ((tl.line_id = t.ticket_line_id)))
      LEFT JOIN public.ops_tickets tk ON ((tk.ticket_id = tl.ticket_id)));
+
+
+--
+-- Name: VIEW crm_lines_copy; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON VIEW public.crm_lines_copy IS 'QUARANTINED by follow-up 5.5 (wave 5): the reading of the CRM''s copy as the screens had it until slice 5.2b step 2, kept for the comparison (ops_sales_compare), which is quarantined too. Closed to service_role. Kept for review in slice 5.4, not deleted.';
 
 
 --
@@ -14572,6 +14620,13 @@ CREATE TABLE public.crm_merge_log (
 --
 
 COMMENT ON TABLE public.crm_merge_log IS 'Archive of every merge: the full before-state of the survivor and the duplicate as jsonb, plus the purchase lines moved. Deliberately holds no foreign keys to crm_clients so an entry survives the removal of the record it describes.';
+
+
+--
+-- Name: COLUMN crm_merge_log.moved_tx; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.crm_merge_log.moved_tx IS 'The numbers of the purchases that read under the duplicate when it was merged (ops_ticket_lines.purchase_no, or the id of a line of crm_purchase_history with no ticket). A record only: nothing reads it back. Until follow-up 5.5 a merge rewrote these lines of the copy; since then no line is rewritten, the survivor reads them through the merge.';
 
 
 --
@@ -16643,6 +16698,13 @@ ALTER TABLE ONLY public.crm_missed_demand ALTER COLUMN id SET DEFAULT nextval('p
 
 
 --
+-- Name: crm_purchase_history id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.crm_purchase_history ALTER COLUMN id SET DEFAULT nextval('public.crm_transactions_id_seq'::regclass);
+
+
+--
 -- Name: crm_recompute_runs id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -16675,13 +16737,6 @@ ALTER TABLE ONLY public.crm_sales_reps ALTER COLUMN active SET DEFAULT true;
 --
 
 ALTER TABLE ONLY public.crm_telegram_chats ALTER COLUMN id SET DEFAULT nextval('public.crm_telegram_chats_id_seq'::regclass);
-
-
---
--- Name: crm_transactions id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.crm_transactions ALTER COLUMN id SET DEFAULT nextval('public.crm_transactions_id_seq'::regclass);
 
 
 --
@@ -17176,10 +17231,10 @@ ALTER TABLE ONLY public.crm_telegram_chats
 
 
 --
--- Name: crm_transactions crm_transactions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: crm_purchase_history crm_transactions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.crm_transactions
+ALTER TABLE ONLY public.crm_purchase_history
     ADD CONSTRAINT crm_transactions_pkey PRIMARY KEY (id);
 
 
@@ -18099,56 +18154,56 @@ CREATE INDEX crm_telegram_chats_client_idx ON public.crm_telegram_chats USING bt
 -- Name: crm_transactions_article_idx; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX crm_transactions_article_idx ON public.crm_transactions USING btree (article);
+CREATE INDEX crm_transactions_article_idx ON public.crm_purchase_history USING btree (article);
 
 
 --
 -- Name: crm_transactions_brand_idx; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX crm_transactions_brand_idx ON public.crm_transactions USING btree (brand);
+CREATE INDEX crm_transactions_brand_idx ON public.crm_purchase_history USING btree (brand);
 
 
 --
 -- Name: crm_transactions_brand_lower; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX crm_transactions_brand_lower ON public.crm_transactions USING btree (lower(brand));
+CREATE INDEX crm_transactions_brand_lower ON public.crm_purchase_history USING btree (lower(brand));
 
 
 --
 -- Name: crm_transactions_category_idx; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX crm_transactions_category_idx ON public.crm_transactions USING btree (category);
+CREATE INDEX crm_transactions_category_idx ON public.crm_purchase_history USING btree (category);
 
 
 --
 -- Name: crm_transactions_client_idx; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX crm_transactions_client_idx ON public.crm_transactions USING btree (client_id);
+CREATE INDEX crm_transactions_client_idx ON public.crm_purchase_history USING btree (client_id);
 
 
 --
 -- Name: crm_transactions_date_idx; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX crm_transactions_date_idx ON public.crm_transactions USING btree (sold_at DESC);
+CREATE INDEX crm_transactions_date_idx ON public.crm_purchase_history USING btree (sold_at DESC);
 
 
 --
 -- Name: crm_transactions_ticket_line; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX crm_transactions_ticket_line ON public.crm_transactions USING btree (ticket_line_id) WHERE (ticket_line_id IS NOT NULL);
+CREATE INDEX crm_transactions_ticket_line ON public.crm_purchase_history USING btree (ticket_line_id) WHERE (ticket_line_id IS NOT NULL);
 
 
 --
 -- Name: crm_tx_client_date_idx; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX crm_tx_client_date_idx ON public.crm_transactions USING btree (client_id, sold_at DESC);
+CREATE INDEX crm_tx_client_date_idx ON public.crm_purchase_history USING btree (client_id, sold_at DESC);
 
 
 --
@@ -18593,13 +18648,6 @@ CREATE TRIGGER cat_models_list_price BEFORE INSERT OR UPDATE OF price_min_uzs, p
 
 
 --
--- Name: cat_photos cat_photos_relink; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER cat_photos_relink AFTER INSERT OR UPDATE ON public.cat_photos FOR EACH ROW EXECUTE FUNCTION public.cat_photos_relink();
-
-
---
 -- Name: cat_variants cat_variants_to_order_default; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -18649,6 +18697,24 @@ CREATE TRIGGER crm_merge_log_actor_links BEFORE INSERT OR UPDATE OF actor ON pub
 
 
 --
+-- Name: crm_purchase_history crm_purchase_history_frozen; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER crm_purchase_history_frozen BEFORE INSERT OR DELETE OR UPDATE ON public.crm_purchase_history FOR EACH ROW EXECUTE FUNCTION public.crm_purchase_history_frozen();
+
+ALTER TABLE public.crm_purchase_history ENABLE ALWAYS TRIGGER crm_purchase_history_frozen;
+
+
+--
+-- Name: crm_purchase_history crm_purchase_history_frozen_truncate; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER crm_purchase_history_frozen_truncate BEFORE TRUNCATE ON public.crm_purchase_history FOR EACH STATEMENT EXECUTE FUNCTION public.crm_purchase_history_frozen();
+
+ALTER TABLE public.crm_purchase_history ENABLE ALWAYS TRIGGER crm_purchase_history_frozen_truncate;
+
+
+--
 -- Name: crm_rep_aliases crm_rep_aliases_person_link; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -18674,13 +18740,6 @@ CREATE TRIGGER crm_rep_names_person_link BEFORE INSERT OR UPDATE OF source_name,
 --
 
 CREATE TRIGGER crm_sales_reps_write INSTEAD OF INSERT OR DELETE OR UPDATE ON public.crm_sales_reps FOR EACH ROW EXECUTE FUNCTION public.acc_seller_list_write();
-
-
---
--- Name: crm_transactions crm_transactions_cat_link; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER crm_transactions_cat_link BEFORE INSERT OR UPDATE OF article, item ON public.crm_transactions FOR EACH ROW EXECUTE FUNCTION public.crm_transactions_cat_link();
 
 
 --
@@ -19192,19 +19251,19 @@ ALTER TABLE ONLY public.crm_telegram_chats
 
 
 --
--- Name: crm_transactions crm_transactions_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: crm_purchase_history crm_transactions_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.crm_transactions
+ALTER TABLE ONLY public.crm_purchase_history
     ADD CONSTRAINT crm_transactions_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.crm_clients(client_id) ON DELETE RESTRICT;
 
 
 --
--- Name: crm_transactions crm_transactions_ticket_line_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: crm_purchase_history crm_transactions_ticket_line_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.crm_transactions
-    ADD CONSTRAINT crm_transactions_ticket_line_id_fkey FOREIGN KEY (ticket_line_id) REFERENCES public.ops_ticket_lines(line_id) ON DELETE SET NULL;
+ALTER TABLE ONLY public.crm_purchase_history
+    ADD CONSTRAINT crm_transactions_ticket_line_id_fkey FOREIGN KEY (ticket_line_id) REFERENCES public.ops_ticket_lines(line_id) ON DELETE RESTRICT;
 
 
 --
@@ -20006,6 +20065,12 @@ ALTER TABLE public.crm_owner_cleanup_20261112 ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.crm_personal ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: crm_purchase_history; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.crm_purchase_history ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: crm_recompute_runs; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -20028,12 +20093,6 @@ ALTER TABLE public.crm_rep_names ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.crm_telegram_chats ENABLE ROW LEVEL SECURITY;
-
---
--- Name: crm_transactions; Type: ROW SECURITY; Schema: public; Owner: -
---
-
-ALTER TABLE public.crm_transactions ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: crm_value_mappings; Type: ROW SECURITY; Schema: public; Owner: -
@@ -20598,11 +20657,11 @@ GRANT ALL ON FUNCTION public.cat_filter_v2(p_request jsonb) TO service_role;
 
 
 --
--- Name: FUNCTION cat_link_transactions(); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION cat_link_purchase_history(); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.cat_link_transactions() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.cat_link_transactions() TO service_role;
+REVOKE ALL ON FUNCTION public.cat_link_purchase_history() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cat_link_purchase_history() TO service_role;
 
 
 --
@@ -20683,14 +20742,6 @@ GRANT ALL ON FUNCTION public.cat_photo_main(p_piece uuid, p_photo bigint, p_acto
 
 REVOKE ALL ON FUNCTION public.cat_photo_remove(p_piece uuid, p_photo bigint, p_actor text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.cat_photo_remove(p_piece uuid, p_photo bigint, p_actor text) TO service_role;
-
-
---
--- Name: FUNCTION cat_photos_relink(); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.cat_photos_relink() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.cat_photos_relink() TO service_role;
 
 
 --
@@ -21034,7 +21085,6 @@ GRANT ALL ON FUNCTION public.crm_health_snapshot() TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.crm_import_apply(p_batch bigint, p_actor text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.crm_import_apply(p_batch bigint, p_actor text) TO service_role;
 
 
 --
@@ -21050,7 +21100,6 @@ GRANT ALL ON FUNCTION public.crm_import_card_changes(p_batch bigint) TO service_
 --
 
 REVOKE ALL ON FUNCTION public.crm_import_decide(p_batch bigint, p_name_key text, p_decision text, p_actor text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.crm_import_decide(p_batch bigint, p_name_key text, p_decision text, p_actor text) TO service_role;
 
 
 --
@@ -21058,7 +21107,6 @@ GRANT ALL ON FUNCTION public.crm_import_decide(p_batch bigint, p_name_key text, 
 --
 
 REVOKE ALL ON FUNCTION public.crm_import_detail(p_batch bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.crm_import_detail(p_batch bigint) TO service_role;
 
 
 --
@@ -21082,7 +21130,6 @@ GRANT ALL ON FUNCTION public.crm_import_list() TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.crm_import_prepare(p_batch bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.crm_import_prepare(p_batch bigint) TO service_role;
 
 
 --
@@ -21098,7 +21145,6 @@ GRANT ALL ON FUNCTION public.crm_import_stage(p_doc jsonb, p_actor text) TO serv
 --
 
 REVOKE ALL ON FUNCTION public.crm_import_summary(p_batch bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.crm_import_summary(p_batch bigint) TO service_role;
 
 
 --
@@ -21106,7 +21152,6 @@ GRANT ALL ON FUNCTION public.crm_import_summary(p_batch bigint) TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.crm_import_undo(p_batch bigint, p_actor text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.crm_import_undo(p_batch bigint, p_actor text) TO service_role;
 
 
 --
@@ -21245,6 +21290,14 @@ GRANT ALL ON FUNCTION public.crm_plausible_dob(p_dob date, p_asof date) TO servi
 
 
 --
+-- Name: FUNCTION crm_purchase_history_frozen(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.crm_purchase_history_frozen() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.crm_purchase_history_frozen() TO service_role;
+
+
+--
 -- Name: FUNCTION crm_recompute_flags(p_id text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -21357,14 +21410,6 @@ GRANT ALL ON FUNCTION public.crm_touch_updated_at() TO service_role;
 
 
 --
--- Name: FUNCTION crm_transactions_cat_link(); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.crm_transactions_cat_link() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.crm_transactions_cat_link() TO service_role;
-
-
---
 -- Name: FUNCTION dev_forget(p_actor text, p_id bigint); Type: ACL; Schema: public; Owner: -
 --
 
@@ -21402,14 +21447,6 @@ GRANT ALL ON FUNCTION public.edt_parse_date(p jsonb) TO service_role;
 
 REVOKE ALL ON FUNCTION public.edt_photo_answer(p_model text, p_variant text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.edt_photo_answer(p_model text, p_variant text) TO service_role;
-
-
---
--- Name: FUNCTION edt_photo_crm_refresh(p_model text); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.edt_photo_crm_refresh(p_model text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.edt_photo_crm_refresh(p_model text) TO service_role;
 
 
 --
@@ -21593,7 +21630,6 @@ GRANT ALL ON FUNCTION public.ops_initial_fill(p_actor text) TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.ops_link_crm_tickets(p_actor text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ops_link_crm_tickets(p_actor text) TO service_role;
 
 
 --
@@ -21601,7 +21637,6 @@ GRANT ALL ON FUNCTION public.ops_link_crm_tickets(p_actor text) TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.ops_load_tickets(p jsonb, p_actor text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ops_load_tickets(p jsonb, p_actor text) TO service_role;
 
 
 --
@@ -21633,7 +21668,6 @@ GRANT ALL ON FUNCTION public.ops_resolve_review(p_review bigint, p_resolution te
 --
 
 REVOKE ALL ON FUNCTION public.ops_sales_compare() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ops_sales_compare() TO service_role;
 
 
 --
@@ -21641,7 +21675,6 @@ GRANT ALL ON FUNCTION public.ops_sales_compare() TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.ops_sales_compare_detail() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.ops_sales_compare_detail() TO service_role;
 
 
 --
@@ -23071,10 +23104,10 @@ GRANT ALL ON SEQUENCE public.crm_client_prs_seq TO service_role;
 
 
 --
--- Name: TABLE crm_transactions; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE crm_purchase_history; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON TABLE public.crm_transactions TO service_role;
+GRANT SELECT ON TABLE public.crm_purchase_history TO service_role;
 
 
 --
@@ -23250,13 +23283,6 @@ GRANT ALL ON TABLE public.crm_lines_next TO service_role;
 --
 
 GRANT ALL ON TABLE public.crm_lines TO service_role;
-
-
---
--- Name: TABLE crm_lines_copy; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.crm_lines_copy TO service_role;
 
 
 --
