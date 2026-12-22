@@ -1,7 +1,7 @@
 // The kit's controller for pop-up panels (ui/layer.js: kitLayer; guideline v4, usability item 6), on a small invented page
 // that loads the kit's own files, with a panel deep in the page as the tools draw theirs, the confirm (ui/confirm.js) over
 // it, the undo bar and the unsaved question. The kit's dialog, which stands on it, is checked by qa/shell.cjs and
-// qa/actions.cjs. Ends with changed copies of the script that must each fail.
+// qa/actions.cjs. Ends with changed copies of the script, each of which must fail the check named beside it.
 // Run from anywhere:  node qa/layer.cjs   (ONLY="text" runs the groups whose name contains it)
 'use strict';
 const { chromium } = require('playwright');
@@ -29,8 +29,9 @@ $('#open').addEventListener('click', () => panel(window.OPTS || {}));
 </script></body></html>`;
 
 let pass = 0, fail = 0, quiet = null;
+const STOP = new Error('the first failing check of a changed copy');
 const check = (name, ok, got) => {
-  if (quiet) { if (!ok) quiet.push(name); return; }
+  if (quiet) { if (!ok) { quiet.push(name); throw STOP; } return; }
   if (ok) pass++; else fail++;
   console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  → ' + JSON.stringify(got)));
 };
@@ -126,6 +127,12 @@ const GROUPS = {
     await page.evaluate(() => { ANSWER = Promise.reject(new Error('zz')); ANSWER.catch(() => {}); });
     await page.keyboard.press('Escape'); await tick(page);
     check('it fails: still open', !!(await page.$('#pw')));
+    const threw = await page.evaluate(async () => { const was = console.error, got = [], ask = window.OPTS.canClose; console.error = (...a) => got.push(String(a[0])); let r; $('#p1').focus();
+      L.close(); window.OPTS = { canClose: () => { throw new Error('zz'); } }; $('#open').focus(); $('#open').click();
+      try { r = await L.leave('close'); } catch (e) { r = 'threw'; } console.error = was; return { r, got }; });
+    await page.keyboard.press('Escape'); await tick(page);
+    check('canClose throws: still open, the error reported, nothing uncaught', threw.r === false && threw.got.length === 1 && /canClose failed/.test(threw.got[0]) && !!(await page.$('#pw')), threw);
+    await page.evaluate(() => { L.close(); log.length = 0; window.OPTS = { canClose: (r) => { asked.push(r); return ANSWER; } }; $('#open').click(); });
     const left = await page.evaluate(() => { ANSWER = false; return L.leave('close'); });
     check('leave() asks and says it stayed', left === false && !!(await page.$('#pw')), left);
     await page.evaluate(() => { ANSWER = Promise.resolve(true); });
@@ -197,6 +204,69 @@ const GROUPS = {
     check('a dialog of the tool\'s own is left to the tool, as before', !!(await page.$('.kit-dlg')));
     await page.keyboard.press('Escape');
   },
+  'redrawn behind': async (page) => {
+    // the tool's own redraw: the page's content made anew, the page freed and a new bar put in (every tool calls kitHeader)
+    const redraw = (how) => page.evaluate((how) => {
+      const app = $('#app'), bar = kitHeader({ title: { en: 'Zz', ru: 'Зз' }, tool: null, lang: 'en', onLang() {}, onLock() {} });
+      if (how === 'free') { app.inert = false; app.setAttribute('aria-hidden', 'false'); $('#list').innerHTML = '<button id="open">Open</button>'; }
+      if (how === 'half') app.inert = false;
+      if (how === 'new') { const n = document.createElement('div'); n.id = 'app2'; n.innerHTML = '<button id="open2">New</button>'; app.after(n); }
+      $('#head').replaceChildren(bar);
+    }, how);
+    const over = () => page.evaluate(() => { $('#open').focus(); const w = document.createElement('div'); w.id = 'pw'; w.innerHTML = '<div class="panel" id="pp"><button id="p1">One</button></div>'; document.body.appendChild(w); window.L = kitLayer(w, { inside: w.firstChild }); });
+    check('kitLayerOpen: no', await page.evaluate(() => kitLayerOpen()) === false);
+    await over();
+    check('kitLayerOpen: yes, for a panel too', await page.evaluate(() => kitLayerOpen() && !kitDlgOpen()));
+    await redraw('free'); await tick(page);
+    let s = await shut(page);
+    check('a redraw that frees the page: it is shut again with the new bar', s.inert === 'app,head,inert-before' && s.hidden.split(',').includes('app'), s);
+    await redraw('new'); await tick(page);
+    s = await shut(page);
+    check('a redraw that puts a new page beside it: that is shut too', s.inert.split(',').includes('app2'), s);
+    await page.evaluate(() => { $('#app2').remove(); $('#app').inert = false; });
+    await page.keyboard.press('Shift');
+    s = await shut(page);
+    check('freed without a new bar: shut again at the next key', s.inert === 'app,head,inert-before', s);
+    await redraw('half');
+    await page.evaluate(() => { const w = document.createElement('div'); w.id = 'w2'; w.innerHTML = '<button id="z1">Z</button>'; document.body.appendChild(w); window.L2 = kitLayer(w, {}); L2.close(); L.close(); });
+    s = await shut(page);
+    check('closed after all that: the page is as it was, aria-hidden too', s.inert === 'inert-before' && await page.evaluate(() => [$('#app'), $('#head')].every((n) => n.getAttribute('aria-hidden') === null)) && await page.evaluate(() => !kitLayerOpen()), [s, await page.evaluate(() => $('#app').getAttribute('aria-hidden'))]);
+  },
+  'no opener': async (page) => {
+    // iPad Safari: a tap on a button does not move the focus to it, so the page itself has it
+    const none = () => page.evaluate(() => document.activeElement.blur());
+    await none();
+    await page.evaluate(() => { panel({}); L.close(); });
+    check('nothing had the focus: the main content gets it', await at(page) === 'main', await at(page));
+    await none();
+    await page.evaluate(() => { panel({ fallback: '#other' }); L.close(); });
+    check('nothing had the focus: the fallback', await at(page) === 'other', await at(page));
+    await none();
+    await page.evaluate(() => { panel({}); L.close(); $('#main').outerHTML = '<main id="main"><button id="open">Open</button><div id="host"></div></main>'; });
+    await tick(page);
+    check('and the page drawn again just after: the new main content', await at(page) === 'main', await at(page));
+    await page.evaluate(() => { panel({}); document.activeElement.blur(); kitConfirm({ title: 'Zz?', ok: 'Do it', lang: 'en' }); });
+    await page.keyboard.press('Escape'); await tick(page);
+    check('a confirm opened by a tap in a panel: the focus goes back into the panel', await at(page) === 'p1', await at(page));
+  },
+  'radios': async (page) => {
+    const G = (n, on, name) => [1, 2, 3].map((i) => '<input type="radio" name="' + (name || n) + '" id="' + n + i + '"' + (i === on ? ' checked' : '') + '>').join('');
+    const round = async (key, n) => { const seen = []; for (let i = 0; i < n; i++) { await page.keyboard.press(key); seen.push(await at(page)); } return seen; };
+    await page.evaluate((h) => { panel({}, h); }, '<button id="p1">One</button>' + G('r', 2));
+    let got = await round('Tab', 3);
+    check('a group at the end: Tab goes from its checked radio round to the first control', same(got, ['r2', 'p1', 'r2']), got);
+    await page.evaluate(() => $('#p1').focus()); got = await round('Shift+Tab', 2);
+    check('Shift+Tab from the first control goes to the checked radio', same(got, ['r2', 'p1']), got);
+    await page.evaluate((h) => { L.close(); panel({}, h); }, G('r', 0) + '<button id="p1">One</button>' + G('q', 0));
+    check('no radio checked: the first one takes the focus', await at(page) === 'r1', await at(page));
+    got = await round('Tab', 3);
+    check('no radio checked: each group is one stop, and the round holds', same(got, ['p1', 'q1', 'r1']), got);
+    await page.evaluate(() => $('#p1').focus()); got = await round('Shift+Tab', 2);
+    check('no radio checked, backwards: from whichever radio the browser stops on, the round holds', /^r\d$/.test(got[0]) && got[1] === 'q1', got);
+    await page.evaluate((h) => { L.close(); panel({}, h); }, '<form>' + G('r', 3, 'zz') + '</form><form>' + G('q', 2, 'zz') + '</form>');
+    got = [await at(page)].concat(await round('Tab', 2));
+    check('the same name in two forms: two groups', same(got, ['r3', 'q2', 'r3']), got);
+  },
   'taken away': async (page) => {
     await open1(page);
     await page.evaluate(() => $('#pw').remove());
@@ -212,33 +282,64 @@ const GROUPS = {
 };
 
 const swap = (a, b) => (t) => { if (t.split(a).length !== 2) throw new Error('the edit expects "' + a + '" once'); return t.replace(a, () => b); };
+// fault, edit, group, the check that must fail. As in qa/v4-proof.cjs a copy proves something only through its own check:
+// every check of the group before it must pass, it must be the first to fail, and a crash (a step that did not run to the
+// end, a script error) is not a proof. The group stops there; what follows would only be the consequence.
 const BROKEN = [
-  ['focus does not go in', swap("(kitLayerFocusables(me.inside)[0] || me.inside).focus();", ';'), 'focus in'],
-  ['Tab leaves the panel', swap("if (e.key !== 'Tab') return;", 'return;'), 'tab'],
-  ['the page behind is not shut', swap("n.inert = true;", ''), 'page behind'],
-  ['only the panel\'s own neighbours are shut', swap('n !== document.body && n.parentElement; n = n.parentElement', 'n === top.el; n = n.parentElement'), 'page behind'],
-  ['focus does not go back', swap("if (take(node)) return;", 'return;'), 'focus back'],
-  ['Escape does not ask', swap("top.leave('escape')", "top.close(true, 'escape')"), 'asks first'],
-  ['Escape closes every layer', swap("top.leave('escape')", "kitLayers.slice().reverse().forEach(l => l.leave('escape'))"), 'nested'],
-  ['the undo bar is shut under a panel', swap("'.kit-undo, .toast'", "'.toast'"), 'undo bar'],
-  ['the lock leaves the panel open', swap("if (!l.dialog) l.close(false, 'page');", ''), 'lock']
+  ['focus does not go in', swap("(kitLayerFocusables(me.inside)[0] || me.inside).focus();", ';'), 'focus in',
+    'focus goes to the first control'],
+  ['Tab leaves the panel', swap("if (e.key !== 'Tab') return;", 'return;'), 'tab',
+    'Tab goes round inside, past the disabled one'],
+  ['the page behind is not shut', swap("n.inert = true;", ''), 'page behind',
+    'everything beside the panel is inert, at every level; what was already inert is left alone'],
+  ['only the panel\'s own neighbours are shut', swap('n !== document.body && n.parentElement; n = n.parentElement', 'n === top.el; n = n.parentElement'), 'page behind',
+    'everything beside the panel is inert, at every level; what was already inert is left alone'],
+  ['focus does not go back', swap("if (take(node)) return;", 'return;'), 'focus back',
+    'the opener was drawn again: the element with its id'],
+  ['Escape does not ask', swap("top.leave('escape')", "top.close(true, 'escape')"), 'asks first',
+    'canClose says false: Escape leaves it open, focus and page as they were'],
+  ['Escape closes every layer', swap("top.leave('escape')", "kitLayers.slice().reverse().forEach(l => l.leave('escape'))"), 'nested',
+    'Escape closes the confirm only'],
+  ['the undo bar is shut under a panel', swap("'.kit-undo, .toast'", "'.toast'"), 'undo bar',
+    'the undo bar stays usable beside a panel'],
+  ['the lock leaves the panel open', swap("if (!l.dialog) l.close(false, 'page');", ';'), 'lock',
+    'kitMenuClose (lock) closes the confirm and the panel without asking, and the page is free'],
+  ['two presses ask twice', swap('if (asking) return asking;', ''), 'asks first',
+    'a Promise: open while it waits, asked once for two presses'],
+  ['a canClose that throws closes the panel', swap("ok = false; console.error('kitLayer: canClose failed', err);", "console.error('kitLayer: canClose failed', err);"), 'asks first',
+    'canClose throws: still open, the error reported, nothing uncaught'],
+  ['aria-hidden is not put back', swap("if (was === null) n.removeAttribute('aria-hidden'); else n.setAttribute('aria-hidden', was);", ''), 'page behind',
+    'Escape closes it, and the page is as it was'],
+  ['what a redraw left is taken for what was there before', swap('if (!kitLayerHid.has(n)) {', '{'), 'redrawn behind',
+    'closed after all that: the page is as it was, aria-hidden too'],
+  ['a redraw is not noticed at the next key', swap('const top = kitLayerCover();\n  if (!top) return;', 'const top = kitLayers[kitLayers.length - 1];\n  if (!top) return;'), 'redrawn behind',
+    'freed without a new bar: shut again at the next key'],
+  ['the page itself counts as what had the focus', swap('if (opener === document.body || opener === document.documentElement) opener = null;', ''), 'no opener',
+    'nothing had the focus: the main content gets it'],
+  ['every radio is a stop of its own', swap('return all.filter(n => kitLayerStop(n, all) === n);', 'return all;'), 'radios',
+    'a group at the end: Tab goes from its checked radio round to the first control']
 ];
 
 (async () => {
   const browser = await chromium.launch();
   const runGroup = async (name, edit) => {
     const o = await open(browser, edit);
-    try { await GROUPS[name](o.page); } catch (e) { check(name + ': did not run to the end', false, e.message.split('\n')[0]); }
-    check(name + ': no script errors', !o.errors.length, o.errors);
+    let crash = '';
+    try { await GROUPS[name](o.page); } catch (e) { if (e !== STOP) crash = e.message.split('\n')[0]; }
+    const errors = o.errors.slice();
     await o.ctx.close();
+    if (quiet) return crash || errors.join();                // a changed copy: said apart from its failed check
+    if (crash) check(name + ': did not run to the end', false, crash);
+    check(name + ': no script errors', !errors.length, errors);
   };
   for (const name of Object.keys(GROUPS)) if (name.includes(ONLY)) await runGroup(name);
-  for (const [fault, edit, group] of BROKEN) {
+  for (const [fault, edit, group, own] of BROKEN) {
     if (!group.includes(ONLY)) continue;
     quiet = [];
-    await runGroup(group, edit);
-    const got = quiet; quiet = null;
-    check('changed copy, ' + fault + ': "' + group + '" fails', got.length > 0, got);
+    let crash;
+    try { crash = await runGroup(group, edit); } catch (e) { crash = e.message; }      // the edit does not find its place
+    const got = quiet[0] || null; quiet = null;
+    check('changed copy, ' + fault + ': fails "' + own + '" and nothing before it', got === own && !crash, { failed: got, crash });
   }
   await browser.close();
   console.log(pass + ' passed, ' + fail + ' failed');

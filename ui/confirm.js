@@ -90,9 +90,10 @@ function kitConfirm(opts) {
       note.hidden = true;
       body.appendChild(note);
     }
-    const me = { d: null };
+    const me = { d: null, off: false };
     let yes = false;
     const opened = performance.now();
+    kitConfirmCur = me;                                   // before the dialog opens: it may be closed, or replaced, while it does
     me.d = kitDialog({
       title: o.title, body: body, lang: o.lang, focus: 'cancel',
       actions: [
@@ -105,7 +106,7 @@ function kitConfirm(opts) {
         resolve(ok && sel ? (sel.value === '' ? true : sel.value) : ok);      // '' would read as cancel: nothing chosen is true
       }
     });
-    kitConfirmCur = me;
+    if (me.off) me.d.close(false);
     const wrap = me.d.el, btns = wrap.querySelectorAll('.kit-dlg-actions button');
     const okBtn = btns[btns.length - 1];
     btns[0].setAttribute('data-kit-cancel', '');
@@ -151,5 +152,6 @@ function kitConfirm(opts) {
 // Lock and a change of person: an open confirm goes as Cancel (false).
 function kitConfirmCancel() {
   const c = kitConfirmCur;
-  if (c && c.d) c.d.close(false);
+  if (!c) return;
+  if (c.d) c.d.close(false); else c.off = true;            // still opening: closed as soon as it is open
 }

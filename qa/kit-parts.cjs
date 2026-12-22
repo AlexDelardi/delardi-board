@@ -94,7 +94,7 @@ const page0 = (css, cls, body, head) => `<!DOCTYPE html><html lang="en" class="$
   // 4. menuSwitches, on a page that loads the kit's own scripts
   const URL = S.BASE + 'zz-parts.html';
   const HTML = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>zz</title><link rel="stylesheet" href="ui/kit.css"></head><body><div id="top"></div><main id="main">zz</main>
-<script src="ui/registry.js"></script><script src="ui/hub.js"></script><script src="ui/layer.js"></script><script src="ui/dialog.js"></script><script src="ui/shell.js"></script><script>
+<script src="ui/registry.js"></script><script src="ui/hub.js"></script><script src="ui/layer.js"></script><script src="ui/dialog.js"></script><script src="ui/confirm.js"></script><script src="ui/unsaved.js"></script><script src="ui/shell.js"></script><script>
 const S = { lang: 'en', cur: 'som', old: false, sections: 1 };
 const btn = (text, on, go) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'kit-hbtn'; b.textContent = text; b.setAttribute('aria-pressed', String(on)); b.addEventListener('click', go); return b; };
 function draw() {
@@ -132,6 +132,26 @@ draw();
     await p.evaluate(() => { S.old = false; S.sections = 0; draw(); });
     s = await state();
     check(w + ' px: without the option there is no section', s.menu === 'person,tools,lang,news,help,lock' && !errors.length, [s.menu, errors]);
+    // links among the menu's switches, one bare and one inside another element: ways out like the rest
+    await p.evaluate(() => {
+      const link = (id, href) => { const a = document.createElement('a'); a.id = id; a.className = 'kit-hbtn'; a.href = href; a.textContent = id; return a; };
+      window.typed = true; window.left = []; kitUnsaved(() => window.typed); kitShellClose(false);
+      const o = { title: { en: 'Zz', ru: 'Зз' }, tool: null, lang: 'en', onLang() {}, onLock() {}, beforeLeave: (h) => { left.push(h.split('#')[1]); return true; },
+        menuSwitches: () => { const box = document.createElement('span'); box.appendChild(link('m2', '#two')); return [{ label: 'Views', nodes: [link('m1', '#one'), box] }]; } };
+      document.getElementById('top').replaceChildren(kitHeader(o));
+    });
+    for (const [id, to] of [['m1', '#one'], ['m2', '#two']]) {
+      await p.click('.kit-burger'); await p.click('#' + id);
+      await p.waitForSelector('.kit-dlg', { timeout: 1500 }).catch(() => {});
+      const q = await p.evaluate(() => ({ hash: location.hash, title: (document.querySelector('.kit-dlg-title') || {}).textContent, menu: !!document.querySelector('#kit-menu') }));
+      check(w + ' px: a link among them (' + id + ') closes the menu and asks the unsaved question before it goes', q.title === 'Leave without saving?' && q.hash === '' && !q.menu, q);
+      if (q.title) { await p.click('[data-kit-cancel]'); }
+      check(w + ' px: Stay stays (' + id + ')', await p.evaluate(() => location.hash === '' && !left.length), await p.evaluate(() => [location.hash, left]));
+      await p.evaluate(() => { typed = false; }); await p.click('.kit-burger'); await p.click('#' + id); await p.waitForTimeout(50);
+      check(w + ' px: with nothing typed it goes, after beforeLeave (' + id + ')', await p.evaluate((to) => location.hash === to && left.join() === to.slice(1), to), await p.evaluate(() => [location.hash, left]));
+      await p.evaluate(() => { typed = true; left.length = 0; history.replaceState(null, '', location.pathname); });
+    }
+    check(w + ' px: no script errors with links among them', !errors.length, errors);
     await c.close();
   }
 

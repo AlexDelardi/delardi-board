@@ -734,6 +734,51 @@ async function main() {
     await ctx.close();
   });
 
+  // ---- closed or replaced while still opening: the focus moves into the dialog at once, and a blur or change handler of
+  // the field being left runs in the middle of it
+  await group("early close", async () => {
+    const { ctx, page, errors } = await open(browser, "lang=en", { width: 1280 });
+    const state = () => page.evaluate(() => {
+      const a = document.activeElement, box = document.querySelector(".kit-dlg"), ok = document.querySelector(".kit-dlg [data-kit-ok]"), r = ok && ok.getBoundingClientRect();
+      return { said: window.__said, dlg: document.querySelectorAll(".kit-dlg-wrap").length, title: box && box.querySelector(".kit-dlg-title").textContent, focusIn: !!box && box.contains(a),
+        onTop: !!ok && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === ok, inert: document.querySelectorAll("[inert]").length, open: kitDlgOpen() };
+    });
+    // the note left with something typed (a real change event), the confirm opened from there; what runs in the middle: how
+    const leave = async (type, how) => {
+      await page.click("#note");
+      await page.keyboard.type("Zz");
+      await page.evaluate(([type, how]) => {
+        window.__said = {};
+        const say = (k) => (v) => { window.__said[k] = v; };
+        const act = { cancel: () => kitConfirmCancel(), menu: () => kitMenuClose(), confirm: () => kitConfirm({ title: "Zz second", ok: "Do it", lang: "en" }).then(say("second")), dialog: () => { kitDialog({ title: "Zz second", lang: "en", onClose: say("second") }); } }[how];
+        document.getElementById("note").addEventListener(type, act, { once: true });
+        try { kitConfirm({ title: "Zz first", ok: "Do it", lang: "en" }).then(say("first"), (e) => say("first")("error: " + e.message)); } catch (e) { window.__said.first = "threw: " + e.message; }
+      }, [type, how]);
+      await page.waitForTimeout(30);
+      return state();
+    };
+    for (const [type, how] of [["blur", "cancel"], ["change", "menu"]]) {
+      const s = await leave(type, how);
+      check("early close: a " + type + " handler that closes the confirm (" + how + "): it is closed, answered false, and the page is free", s.said.first === false && s.dlg === 0 && s.inert === 0 && !s.open, s);
+    }
+    for (const type of ["blur", "change"]) {
+      let s = await leave(type, "confirm");
+      check("early close: a " + type + " handler that opens a second confirm: the first is answered false, the second alone is open, on top and has the focus", s.said.first === false && !("second" in s.said) && s.dlg === 1 && s.title === "Zz second" && s.focusIn && s.onTop && s.open, s);
+      if (type === "blur") { await page.waitForTimeout(GUARD); await page.click(".kit-dlg [data-kit-ok]"); }
+      else await page.evaluate(() => kitConfirmCancel());
+      await page.waitForTimeout(30);
+      s = await state();
+      check("early close: then the second is answered too (" + (type === "blur" ? "its verb: true" : "a lock: false") + ") and the page is free", s.said.second === (type === "blur") && s.dlg === 0 && s.inert === 0 && !s.open, s);
+    }
+    let s = await leave("change", "dialog");
+    check("early close: a plain dialog in place of the confirm", s.said.first === false && s.dlg === 1 && s.title === "Zz second" && s.focusIn, s);
+    await page.keyboard.press("Escape");
+    s = await state();
+    check("early close: it closes as usual", s.said.second === "escape" && s.dlg === 0 && s.inert === 0, s);
+    check("early close: no page errors", errors.length === 0, errors);
+    await ctx.close();
+  });
+
   // ---- unsaved typing: every way out of the kit's bar asks once
   await group("unsaved", async () => {
     for (const [width, lang] of [[390, "ru"], [1280, "en"]]) {

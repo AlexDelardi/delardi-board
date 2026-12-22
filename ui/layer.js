@@ -7,8 +7,10 @@
 //            focus?: Element | selector (where focus goes; the first control when not given or not there),
 //            scrim?: Element (a tap on it leaves, like Escape),
 //            canClose?: fn(reason) → false | Promise (asked by Escape, the scrim and leave(): false, or a Promise of false
-//              or a failed one, keeps the layer open; kitUnsavedAsk fits as it is),
-//            onClose?: fn(reason), opener?: Element (what had the focus when not given),
+//              or a failed one, keeps the layer open; one that throws counts as false and is reported with console.error;
+//              kitUnsavedAsk fits as it is),
+//            onClose?: fn(reason), opener?: Element (what had the focus when not given; the page's body, which has it after a
+//              tap on an iPad, counts as none),
 //            fallback?: Element | selector | fn → either (where focus goes when the opener is gone),
 //            remove?: false (the kit then leaves el in the page and the tool hides it, in onClose at the latest),
 //            keep?: selector (parts of the page that stay usable beside the layer; the undo bar and the toasts when not given) }
@@ -19,18 +21,31 @@
 // console.error; the layer is closed all the same.
 // Afterwards focus goes back to the opener; when it cannot take it (the page was redrawn, the button is disabled), to the
 // element that now has its id, else into the layer underneath, else to the fallback, else to the page's main content.
-// A tool closes its layer; it does not just take the element out of the page (the rest stays inert until the next key).
+// A tool closes its layer; it does not just take the element out of the page (the rest stays inert until the next key or
+// the next kitHeader).
+// kitLayerOpen() says whether anything is open here, the dialog too. A page drawn again behind an open layer is shut again
+// by kitHeader (every tool's redraw calls it) and at the next key.
 const KIT_LAYER_KEEP = '.kit-undo, .toast';
 let kitLayers = [];                    // the open ones, the topmost last
 const kitLayerHid = new Map();         // what the kit made inert: element → its aria-hidden before
 
 function kitLayerFocusables(root) {
-  return Array.from(root.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]'))
+  const all = Array.from(root.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]'))
     .filter(n => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0 && !n.closest('[inert]'));
+  return all.filter(n => kitLayerStop(n, all) === n);
+}
+// A group of radio buttons is one stop of Tab: its checked one, or the first when none is.
+function kitLayerStop(n, all) {
+  if (!n || n.type !== 'radio' || !n.name) return n;
+  const group = all.filter(x => x.type === 'radio' && x.name === n.name && x.form === n.form);
+  return group.find(x => x.checked) || group[0] || n;
 }
 
+function kitLayerOpen() { return kitLayers.some(l => l.el.isConnected); }
+
 // The page beside the topmost layer inert and hidden from screen readers, the rest as it was. What was already inert is
-// left alone. Counted afresh whenever a layer opens or closes, in whatever order they do.
+// left alone. Counted afresh whenever a layer opens or closes, in whatever order they do, when a bar is drawn (kitHeader)
+// and at every key, because a tool's redraw may have freed or replaced what was shut.
 function kitLayerCover() {
   kitLayers = kitLayers.filter(l => l.el.isConnected);
   const top = kitLayers[kitLayers.length - 1], hide = new Set();
@@ -49,8 +64,11 @@ function kitLayerCover() {
     kitLayerHid.delete(n);
   }
   for (const n of hide) {
-    if (n.inert) continue;
-    kitLayerHid.set(n, n.getAttribute('aria-hidden'));
+    // what it was before is noted once: a redraw may have freed the element since, and that is not how it was
+    if (!kitLayerHid.has(n)) {
+      if (n.inert) continue;
+      kitLayerHid.set(n, n.getAttribute('aria-hidden'));
+    }
     n.inert = true;
     n.setAttribute('aria-hidden', 'true');
   }
@@ -61,8 +79,7 @@ function kitLayerCover() {
 
 // One listener for all layers: a key that closes the topmost must not reach the one under it.
 function kitLayerKey(e) {
-  let top = kitLayers[kitLayers.length - 1];
-  if (!top || !top.el.isConnected) top = kitLayerCover();
+  const top = kitLayerCover();
   if (!top) return;
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); top.leave('escape'); return; }
   if (e.key !== 'Tab') return;
@@ -73,13 +90,12 @@ function kitLayerKey(e) {
     all.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   }
   if (!all.length) { e.preventDefault(); top.inside.focus(); return; }
-  const at = document.activeElement, a = all[0], z = all[all.length - 1], inside = top.inside.contains(at) || all.indexOf(at) >= 0;
+  const at = kitLayerStop(document.activeElement, all), a = all[0], z = all[all.length - 1], inside = top.inside.contains(at) || all.indexOf(at) >= 0;
   if (e.shiftKey && (at === a || !inside)) { e.preventDefault(); z.focus(); }
   else if (!e.shiftKey && (at === z || !inside)) { e.preventDefault(); a.focus(); }
 }
 
 function kitLayerRefocus(node, id, fallback) {
-  if (!node || typeof node.focus !== 'function') return;
   const take = n => { if (!n || typeof n.focus !== 'function' || !n.isConnected) return false; n.focus(); return document.activeElement === n; };
   if (take(node)) return;
   if (id && take(document.getElementById(id))) return;
@@ -97,13 +113,16 @@ function kitLayerRefocus(node, id, fallback) {
 
 function kitLayer(el, opts) {
   const o = opts || {};
-  const opener = o.opener || document.activeElement, openerId = opener && opener.id ? opener.id : '';
+  let opener = o.opener || document.activeElement;
+  if (opener === document.body || opener === document.documentElement) opener = null;
+  const openerId = opener && opener.id ? opener.id : '';
   const me = { el: el, inside: o.inside || el, keep: o.keep === undefined ? KIT_LAYER_KEEP : o.keep, dialog: !!o.dialog, leave: leave, close: close };
   let done = false, asking = null;
   function leave(reason) {
     if (done) return Promise.resolve(true);
     if (asking) return asking;
-    const ok = typeof o.canClose === 'function' ? o.canClose(reason) : true;
+    let ok = true;
+    if (typeof o.canClose === 'function') { try { ok = o.canClose(reason); } catch (err) { ok = false; console.error('kitLayer: canClose failed', err); } }
     if (!ok || typeof ok.then !== 'function') {
       if (ok !== false) close(true, reason);
       return Promise.resolve(done);
@@ -128,7 +147,7 @@ function kitLayer(el, opts) {
       if (!same()) return;
       const at = document.activeElement;
       if (at && at !== document.body && at.isConnected) return;
-      if (opener && !opener.isConnected) kitLayerRefocus(opener, openerId, o.fallback);
+      if (!opener || !opener.isConnected) kitLayerRefocus(opener, openerId, o.fallback);
     }, 0);
   }
   if (o.scrim) o.scrim.addEventListener('click', () => { leave('scrim'); });
@@ -137,7 +156,9 @@ function kitLayer(el, opts) {
   if (!me.inside.hasAttribute('tabindex')) me.inside.tabIndex = -1;
   const first = typeof o.focus === 'string' ? el.querySelector(o.focus) : o.focus;
   if (first && first.isConnected) first.focus();
-  if (!first || document.activeElement !== first) (kitLayerFocusables(me.inside)[0] || me.inside).focus();
+  // a blur or change handler of the field being left ran just now: it may have closed this layer or opened another over it
+  const mine = !done && kitLayers[kitLayers.length - 1] === me;
+  if (mine && (!first || document.activeElement !== first)) (kitLayerFocusables(me.inside)[0] || me.inside).focus();
   return { el: el, leave: reason => leave(reason || 'page'), close: (refocus, reason) => close(refocus !== false, reason) };
 }
 

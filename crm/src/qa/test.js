@@ -2231,17 +2231,20 @@ async function overviewSuite(browser) {
     };
     const plain = await look(false), dark = await look(true);
     check("theme: the page looks the same with board_theme = dark stored as with nothing stored", plain.equals(dark));
-    // the page before this change was 571 310 bytes (crm/index.html at ead4d04); since then every page carries the kit's
-    // confirm, undo bar, unsaved-typing question and way back to another tool (back.js), and the controller of its pop-ups (layer.js). They are measured out, not counted in: the scripts as the build
+    // the page before the kit's bar was 571 310 bytes (crm/index.html at ead4d04). The kit's modules that every page carries
+    // are measured out, not counted in: the controller of its pop-ups (layer.js), the dialog, the confirm, the undo bar, the
+    // unsaved-typing question and the way back to another tool (back.js). The scripts are taken out as the build
     // writes them (ui/strip_comments.py) and their CSS rules (.kit-confirm, .kit-change, .kit-undo), so a change to them
-    // never moves this check, and what is left is the CRM's own page
+    // never moves this check, and what is left is the CRM's own page. The limit: until slice 6.2 the dialog counted, and
+    // the page had 4 407 bytes left under 571 310 (at 5a559d2). In 6.2 part of the dialog moved to layer.js; both are out now and
+    // the page measured 565 584, so the limit is that and the same 4 407
     const UI_DIR = path.join(__dirname, "..", "..", "..", "ui");
-    const shared = JSON.parse(execFileSync("python3", ["-c", "import json, pathlib, sys\nsys.path.insert(0, sys.argv[1])\nimport strip_comments as s\nprint(json.dumps([s.strip_js(pathlib.Path(sys.argv[1], f).read_text(encoding='utf-8')) for f in ('layer.js', 'confirm.js', 'undo.js', 'unsaved.js', 'back.js')]))", UI_DIR], { encoding: "utf8" }));
+    const shared = JSON.parse(execFileSync("python3", ["-c", "import json, pathlib, sys\nsys.path.insert(0, sys.argv[1])\nimport strip_comments as s\nprint(json.dumps([s.strip_js(pathlib.Path(sys.argv[1], f).read_text(encoding='utf-8')) for f in ('layer.js', 'dialog.js', 'confirm.js', 'undo.js', 'unsaved.js', 'back.js')]))", UI_DIR], { encoding: "utf8" }));
     let own = BUILT;
     const carried = shared.every((m) => own.includes(m));
     for (const m of shared) own = own.replace(m, "");
     own = own.split("\n").filter((l) => !/\.kit-(confirm|change|undo)\b/.test(l)).join("\n");
-    check("size: the built page is smaller than before (the kit's shared modules aside)", carried && Buffer.byteLength(own, "utf8") < 571310, { carried, own: Buffer.byteLength(own, "utf8"), page: Buffer.byteLength(BUILT, "utf8") });
+    check("size: the built page is smaller than before (the kit's shared modules aside)", carried && Buffer.byteLength(own, "utf8") < 569991, { carried, own: Buffer.byteLength(own, "utf8"), page: Buffer.byteLength(BUILT, "utf8") });
   }
   {
     // the CRM's own menu on a phone keeps its views, filters and settings; the list of tools is the kit's now

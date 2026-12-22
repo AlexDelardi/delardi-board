@@ -310,9 +310,13 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
   main { padding: 12px 16px 96px; }
   main, .screen, .screen > * { min-width: 0; }
   .title { font-size: 24px; }
-  /* the Training switch: a row of its own under the pinned tabs, as Tasks and Performance do */
+  /* the Training switch: a row of its own under the tabs. Off, it scrolls away; on, it is pinned with them (app.js), as one
+     strip across the screen: the row of tabs and the strip are 90 px */
   .train-bar { padding: 4px 16px; border-bottom: 1px solid var(--mist); background: var(--white); }
   .train-bar .train-toggle { width: 100%; font-size: 13px; }
+  .kit-top .train-bar { padding: 0; }
+  .kit-top .train-toggle { display: flex; min-height: var(--tap); }
+  .kit-top .train-toggle:focus-visible { outline-color: var(--white); outline-offset: -5px; }
   #app > .band.training-band { padding: 8px 16px; gap: 6px 12px; }
   #app > .band.training-band .tb-text { flex: 1 1 100%; }
   #app > .band.training-band .btn { min-height: var(--tap); flex: 1 1 auto; }

@@ -53,7 +53,7 @@ function kitDialog(opts) {
       b.textContent = a.label;
       b.addEventListener('click', () => {
         const r = typeof a.onClick === 'function' ? a.onClick() : undefined;
-        if (r !== false) layer.close(true, 'action');
+        if (r !== false) shut(true, 'action');
       });
       if (a.primary && !first) first = b;
       if (a.cancel && !cancel) cancel = b;
@@ -66,15 +66,20 @@ function kitDialog(opts) {
   wrap.appendChild(scrim);
   wrap.appendChild(box);
   document.body.appendChild(wrap);
-  const me = { opener: opener, close: (refocus, reason) => layer.close(refocus, reason) };
+  // Asked to close while it is still opening (the focus moves in at once, and a blur or change handler of the field being
+  // left may close the dialog or open another): held, and done as soon as kitLayer has answered.
+  let layer = null, early = null;
+  const shut = (refocus, reason) => { if (layer) layer.close(refocus, reason); else if (!early) early = [refocus, reason]; };
+  const me = { opener: opener, close: shut };
   kitDlgCurrent = me;
   // over the undo bar and the toasts: nothing beside the dialog stays usable (keep: '')
-  const layer = kitLayer(wrap, {
+  layer = kitLayer(wrap, {
     inside: box, scrim: scrim, focus: first || box, opener: opener, keep: '', dialog: true,
     onClose: reason => {
       if (kitDlgCurrent === me) kitDlgCurrent = null;
       if (typeof o.onClose === 'function') { try { o.onClose(reason); } catch (err) { console.error('kitDialog: onClose failed', err); } }
     }
   });
-  return { el: wrap, close: refocus => layer.close(refocus, 'page') };
+  if (early) layer.close(early[0], early[1]);
+  return { el: wrap, close: refocus => shut(refocus, 'page') };
 }

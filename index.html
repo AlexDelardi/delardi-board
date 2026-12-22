@@ -627,9 +627,17 @@ let kitLayers = [];
 const kitLayerHid = new Map();
 
 function kitLayerFocusables(root) {
-  return Array.from(root.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]'))
+  const all = Array.from(root.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]'))
     .filter(n => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0 && !n.closest('[inert]'));
+  return all.filter(n => kitLayerStop(n, all) === n);
 }
+function kitLayerStop(n, all) {
+  if (!n || n.type !== 'radio' || !n.name) return n;
+  const group = all.filter(x => x.type === 'radio' && x.name === n.name && x.form === n.form);
+  return group.find(x => x.checked) || group[0] || n;
+}
+
+function kitLayerOpen() { return kitLayers.some(l => l.el.isConnected); }
 
 function kitLayerCover() {
   kitLayers = kitLayers.filter(l => l.el.isConnected);
@@ -649,8 +657,10 @@ function kitLayerCover() {
     kitLayerHid.delete(n);
   }
   for (const n of hide) {
-    if (n.inert) continue;
-    kitLayerHid.set(n, n.getAttribute('aria-hidden'));
+    if (!kitLayerHid.has(n)) {
+      if (n.inert) continue;
+      kitLayerHid.set(n, n.getAttribute('aria-hidden'));
+    }
     n.inert = true;
     n.setAttribute('aria-hidden', 'true');
   }
@@ -660,8 +670,7 @@ function kitLayerCover() {
 }
 
 function kitLayerKey(e) {
-  let top = kitLayers[kitLayers.length - 1];
-  if (!top || !top.el.isConnected) top = kitLayerCover();
+  const top = kitLayerCover();
   if (!top) return;
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); top.leave('escape'); return; }
   if (e.key !== 'Tab') return;
@@ -671,13 +680,12 @@ function kitLayerKey(e) {
     all.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   }
   if (!all.length) { e.preventDefault(); top.inside.focus(); return; }
-  const at = document.activeElement, a = all[0], z = all[all.length - 1], inside = top.inside.contains(at) || all.indexOf(at) >= 0;
+  const at = kitLayerStop(document.activeElement, all), a = all[0], z = all[all.length - 1], inside = top.inside.contains(at) || all.indexOf(at) >= 0;
   if (e.shiftKey && (at === a || !inside)) { e.preventDefault(); z.focus(); }
   else if (!e.shiftKey && (at === z || !inside)) { e.preventDefault(); a.focus(); }
 }
 
 function kitLayerRefocus(node, id, fallback) {
-  if (!node || typeof node.focus !== 'function') return;
   const take = n => { if (!n || typeof n.focus !== 'function' || !n.isConnected) return false; n.focus(); return document.activeElement === n; };
   if (take(node)) return;
   if (id && take(document.getElementById(id))) return;
@@ -694,13 +702,16 @@ function kitLayerRefocus(node, id, fallback) {
 
 function kitLayer(el, opts) {
   const o = opts || {};
-  const opener = o.opener || document.activeElement, openerId = opener && opener.id ? opener.id : '';
+  let opener = o.opener || document.activeElement;
+  if (opener === document.body || opener === document.documentElement) opener = null;
+  const openerId = opener && opener.id ? opener.id : '';
   const me = { el: el, inside: o.inside || el, keep: o.keep === undefined ? KIT_LAYER_KEEP : o.keep, dialog: !!o.dialog, leave: leave, close: close };
   let done = false, asking = null;
   function leave(reason) {
     if (done) return Promise.resolve(true);
     if (asking) return asking;
-    const ok = typeof o.canClose === 'function' ? o.canClose(reason) : true;
+    let ok = true;
+    if (typeof o.canClose === 'function') { try { ok = o.canClose(reason); } catch (err) { ok = false; console.error('kitLayer: canClose failed', err); } }
     if (!ok || typeof ok.then !== 'function') {
       if (ok !== false) close(true, reason);
       return Promise.resolve(done);
@@ -722,7 +733,7 @@ function kitLayer(el, opts) {
       if (!same()) return;
       const at = document.activeElement;
       if (at && at !== document.body && at.isConnected) return;
-      if (opener && !opener.isConnected) kitLayerRefocus(opener, openerId, o.fallback);
+      if (!opener || !opener.isConnected) kitLayerRefocus(opener, openerId, o.fallback);
     }, 0);
   }
   if (o.scrim) o.scrim.addEventListener('click', () => { leave('scrim'); });
@@ -731,7 +742,8 @@ function kitLayer(el, opts) {
   if (!me.inside.hasAttribute('tabindex')) me.inside.tabIndex = -1;
   const first = typeof o.focus === 'string' ? el.querySelector(o.focus) : o.focus;
   if (first && first.isConnected) first.focus();
-  if (!first || document.activeElement !== first) (kitLayerFocusables(me.inside)[0] || me.inside).focus();
+  const mine = !done && kitLayers[kitLayers.length - 1] === me;
+  if (mine && (!first || document.activeElement !== first)) (kitLayerFocusables(me.inside)[0] || me.inside).focus();
   return { el: el, leave: reason => leave(reason || 'page'), close: (refocus, reason) => close(refocus !== false, reason) };
 }
 
@@ -779,7 +791,7 @@ function kitDialog(opts) {
       b.textContent = a.label;
       b.addEventListener('click', () => {
         const r = typeof a.onClick === 'function' ? a.onClick() : undefined;
-        if (r !== false) layer.close(true, 'action');
+        if (r !== false) shut(true, 'action');
       });
       if (a.primary && !first) first = b;
       if (a.cancel && !cancel) cancel = b;
@@ -792,16 +804,19 @@ function kitDialog(opts) {
   wrap.appendChild(scrim);
   wrap.appendChild(box);
   document.body.appendChild(wrap);
-  const me = { opener: opener, close: (refocus, reason) => layer.close(refocus, reason) };
+  let layer = null, early = null;
+  const shut = (refocus, reason) => { if (layer) layer.close(refocus, reason); else if (!early) early = [refocus, reason]; };
+  const me = { opener: opener, close: shut };
   kitDlgCurrent = me;
-  const layer = kitLayer(wrap, {
+  layer = kitLayer(wrap, {
     inside: box, scrim: scrim, focus: first || box, opener: opener, keep: '', dialog: true,
     onClose: reason => {
       if (kitDlgCurrent === me) kitDlgCurrent = null;
       if (typeof o.onClose === 'function') { try { o.onClose(reason); } catch (err) { console.error('kitDialog: onClose failed', err); } }
     }
   });
-  return { el: wrap, close: refocus => layer.close(refocus, 'page') };
+  if (early) layer.close(early[0], early[1]);
+  return { el: wrap, close: refocus => shut(refocus, 'page') };
 }
 
 let kitConfirmCur = null;
@@ -875,9 +890,10 @@ function kitConfirm(opts) {
       note.hidden = true;
       body.appendChild(note);
     }
-    const me = { d: null };
+    const me = { d: null, off: false };
     let yes = false;
     const opened = performance.now();
+    kitConfirmCur = me;
     me.d = kitDialog({
       title: o.title, body: body, lang: o.lang, focus: 'cancel',
       actions: [
@@ -890,7 +906,7 @@ function kitConfirm(opts) {
         resolve(ok && sel ? (sel.value === '' ? true : sel.value) : ok);
       }
     });
-    kitConfirmCur = me;
+    if (me.off) me.d.close(false);
     const wrap = me.d.el, btns = wrap.querySelectorAll('.kit-dlg-actions button');
     const okBtn = btns[btns.length - 1];
     btns[0].setAttribute('data-kit-cancel', '');
@@ -932,7 +948,8 @@ function kitConfirm(opts) {
 
 function kitConfirmCancel() {
   const c = kitConfirmCur;
-  if (c && c.d) c.d.close(false);
+  if (!c) return;
+  if (c.d) c.d.close(false); else c.off = true;
 }
 
 const KIT_UNDO_TEXT = {
@@ -1501,6 +1518,7 @@ function kitHeader(opts) {
   const head = kitShellEl('header', 'kit-head kit-bar' + (mode === 'client' ? ' kit-client' : ''));
   const part = (n, name) => { n.setAttribute('data-part', name); head.appendChild(n); return n; };
   kitPinSoon();
+  if (typeof kitLayerOpen === 'function' && kitLayerOpen()) queueMicrotask(kitLayerCover);
 
   let brand;
   if (mode !== 'normal') {
@@ -1750,6 +1768,7 @@ function kitShellFill() {
       if (!n.hasAttribute('data-kit-key')) n.setAttribute('data-kit-key', 'msw:' + gi + ':' + i);
       set.appendChild(n);
     });
+    Array.from(set.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
     s.appendChild(set);
   });
 

@@ -194,6 +194,8 @@ function kitHeader(opts) {
   const head = kitShellEl('header', 'kit-head kit-bar' + (mode === 'client' ? ' kit-client' : ''));
   const part = (n, name) => { n.setAttribute('data-part', name); head.appendChild(n); return n; };
   kitPinSoon();
+  // the page was drawn again: under an open panel or dialog it is shut again, once the tool has put everything in
+  if (typeof kitLayerOpen === 'function' && kitLayerOpen()) queueMicrotask(kitLayerCover);
 
   let brand;
   if (mode !== 'normal') {   // client view and signed out: a plain image, no link
@@ -468,6 +470,8 @@ function kitShellFill() {
       if (!n.hasAttribute('data-kit-key')) n.setAttribute('data-kit-key', 'msw:' + gi + ':' + i);
       set.appendChild(n);
     });
+    // a link among them is a way out like the rest
+    Array.from(set.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
     s.appendChild(set);
   });
 

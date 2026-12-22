@@ -399,7 +399,7 @@ const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function redrawHeader() {
   const h = document.querySelector("#app > .top");
   if (!h || S.locked) return;
-  for (const n of document.querySelectorAll("#app > #train-bar, #app > #train-band")) n.remove();   // on a phone they sit after the header
+  for (const n of document.querySelectorAll("#app > #train-bar, #app > #train-band")) n.remove();   // on a phone they may sit after the header
   keepToggle(() => h.replaceWith(...renderHeader()));
 }
 PHONE_MQ.addEventListener("change", () => redrawHeader());
@@ -415,8 +415,9 @@ function renderHeader() {
   const tabs = [["pieces", "Pieces", 0, true], ["review", "Review", S.reviewCount, !S.training],
     ["colibri", "Colibri", S.diffCount, S.rights.manage && !S.training], ["import", "Import", 0, S.rights.manage && !S.training]]
     .filter((t) => t[3]).map(([name, label, n]) => ({ name, href: "#/" + name, label: tr(label), count: n, current: r === name }));
-  // Training: a band under the tabs. On a phone the switch has a row of its own under the pinned tabs, with the band
-  // after it; both scroll away with the page.
+  // Training: a band under the tabs. On a phone the switch has a row of its own under the tabs: off, it scrolls away with
+  // the page; on, it is pinned with the tabs, so that what stays on screen says it is training. The tabs are one row then
+  // (only Pieces is left), so the two take at most 90 px. The band comes after it and scrolls away.
   const band = S.training ? el("div", { class: "band training-band", id: "train-band", role: "note" },
     el("span", { class: "lbl", text: tr("TRAINING") }),
     el("span", { class: "tb-text", text: tr("made-up pieces in two made-up stores: nothing here touches real stock") }),
@@ -431,7 +432,10 @@ function renderHeader() {
       tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label + (t.count > 0 ? " (" + t.count + ")" : "") })),
       toggle && !phone ? el("span", { class: "kit-tabs-side" }, toggle) : null),
     phone ? null : band);
-  return phone ? [top, toggle && el("div", { class: "train-bar", id: "train-bar" }, toggle), band].filter(Boolean) : [top];
+  if (!phone) return [top];
+  const bar = toggle && el("div", { class: "train-bar", id: "train-bar" }, toggle);
+  if (bar && S.training) { top.append(bar); return [top, band]; }
+  return [top, bar, band].filter(Boolean);
 }
 
 /* ----------------------------------------------------------------- training
