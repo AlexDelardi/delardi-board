@@ -10,6 +10,8 @@ Object.assign(RU, {
   "Price, so'm": "Цена, сум",
   "from": "от",
   "to": "до",
+  "Stone type": "Вид камня",
+  "Unspecified": "Не указано",
   "Only models with key details still TBC": "Только модели, где не хватает ключевых данных",
 });
 

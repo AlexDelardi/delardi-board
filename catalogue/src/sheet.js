@@ -5,8 +5,8 @@
    ========================================================================= */
 Object.assign(RU, {
   "The sheet": "Лист для клиента",
-  "Client's name (optional, not kept)": "Имя клиента (необязательно, не сохраняется)",
-  "Left empty, the sheet says “{d}”.": "Если оставить пустым, на листе будет «{d}».",
+  "Client's name": "Имя клиента",
+  "Optional, not kept. Left empty, the sheet says “{d}”.": "Необязательно, не сохраняется. Если оставить пустым, на листе будет «{d}».",
   "Show prices": "Показывать цены",
   "Preparing…": "Готовим…",
   "Share PDF": "Поделиться PDF",
@@ -132,7 +132,7 @@ function renderSheetOptions() {
   if (!o || o.lang === LANG) return;
   const again = !!o.lang; o.lang = LANG;
   // a change makes the file on hand out of date at once; the new one is made when the typing pauses
-  const who = el("input", { type: "text", id: "sheet-who", maxlength: "80", autocomplete: "off", value: o.who, placeholder: tr("Client's name (optional, not kept)"), oninput: (e) => {
+  const who = el("input", { type: "text", id: "sheet-who", maxlength: "80", autocomplete: "off", value: o.who, placeholder: tr("Client's name"), "aria-describedby": "sheet-who-hint", oninput: (e) => {
     const was = o.who.trim(); o.who = e.target.value;
     if (o.who.trim() === was) return;
     sheetStale(o); o.timer = setTimeout(() => sheetPrepare(o), 400);
@@ -141,7 +141,7 @@ function renderSheetOptions() {
   o.box.replaceChildren(panelHead(tr("The sheet")),
     el("div", { class: "scroll" }, [
       el("div", { class: "grp" }, [el("label", { class: "lbl", for: "sheet-who", text: tr("Prepared for") }), who,
-        el("p", { class: "sel-hint", id: "sheet-who-hint", text: tr("Left empty, the sheet says “{d}”.", { d: tr("Delardi client") }) })]),
+        el("p", { class: "sel-hint", id: "sheet-who-hint", text: tr("Optional, not kept. Left empty, the sheet says “{d}”.", { d: tr("Delardi client") }) })]),
       el("div", { class: "grp" }, [el("label", { class: "check" }, [el("input", { type: "checkbox", id: "sheet-prices", checked: o.prices ? "checked" : null, onchange: (e) => { o.prices = e.target.checked; sheetPrepare(o); } }), tr("Show prices")])]),
       el("p", { class: "sel-hint", id: "sheet-hint", "aria-live": "polite" }),
     ]),

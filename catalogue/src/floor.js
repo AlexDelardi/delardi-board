@@ -205,7 +205,7 @@ function reportFields() {
 }
 async function sendReport(R) {
   if (R.sending) return;
-  if (!R.message.trim()) { R.blank = true; syncReport(R); $("#rep-msg").focus(); return; }
+  if (!R.message.trim()) { R.blank = true; R.error = null; syncReport(R); $("#rep-msg").focus(); return; }
   R.sending = true; R.error = null; syncReport(R);
   let failed = null;
   try { await call("report_create", { model_id: R.model.model_id, variant_id: R.variant ? R.variant.variant_id : null, field_key: R.field || null, message: R.message.trim() }); }
@@ -284,6 +284,7 @@ function renderReports() {
       loadReports(R.status);
     } catch (e) { toast(e.message, true); }
   };
+  // one frame per report: the design, what the report is about, the words, who and when, and what the owner can do with it
   out.push(el("div", { class: "reports" }, R.rows.map((r) => {
     const m = r.model || {};
     const field = r.field_key ? (ATTR[r.field_key] && ATTR[r.field_key].l ? tr(ATTR[r.field_key].l) : { price: tr("The price"), stock: tr("Stock or sizes"), photo: tr("The photo") }[r.field_key] || r.field_key) : tr("Something else");
@@ -291,17 +292,16 @@ function renderReports() {
     return el("article", { class: "frame rep" }, [
       el("div", { class: "rep-h" }, [
         el("a", { href: "#/model/" + encodeURIComponent(r.model_id) + (r.variant_id ? "?v=" + encodeURIComponent(r.variant_id) : ""), class: "rep-model" },
-          [el("span", { class: "brandname", text: m.brand || "" }), " ", m.model_name || m.collection || r.model_id, el("span", { class: "ref", text: " · " + (r.variant_id || r.model_id) })]),
-        el("span", { class: "chip static", text: field }),
+          [el("span", { class: "nm", text: m.model_name || m.collection || r.model_id }), el("span", { class: "ref", text: [m.brand, r.variant_id || r.model_id].filter(Boolean).join(" · ") })]),
       ]),
+      el("p", { class: "lbl", text: field }),
       el("p", { class: "rep-msg", text: r.message }),
       el("div", { class: "rep-f" }, [
-        el("span", { class: "muted", text: tr("by {who}, {when}", { who: r.reported_by, when }) + (r.closed_by ? " · " + tr("closed by {who}", { who: r.closed_by }) : "") }),
-        el("span", { class: "spacer" }),
+        el("span", { class: "rep-by", text: tr("by {who}, {when}", { who: r.reported_by, when }) + (r.closed_by ? " · " + tr("closed by {who}", { who: r.closed_by }) : "") }),
         R.status === "open"
           ? el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => act(r.id, "rejected"), text: tr("Not an error") }),
               el("button", { class: "btn primary", type: "button", onclick: () => act(r.id, "fixed"), text: tr("Fixed") })])
-          : el("button", { class: "btn", type: "button", onclick: () => act(r.id, "open"), text: tr("Reopen") }),
+          : el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => act(r.id, "open"), text: tr("Reopen") })]),
       ]),
     ]);
   })));
