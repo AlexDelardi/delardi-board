@@ -350,6 +350,7 @@ h1.page { margin: 0 0 8px; color: var(--navy-deep); font: 400 28px/1.25 var(--se
 .netbar { padding: 12px 24px 12px 22px; background: var(--white); color: var(--navy-deep); border-left: 2px solid var(--alert); border-bottom: 1px solid var(--mist); font: 13px/1.45 var(--sans); }
 .toast { width: max-content; max-width: min(480px, calc(100vw - 32px)); opacity: 0; transition: opacity .2s; pointer-events: none; overflow-wrap: anywhere; }
 .toast.show { opacity: 1; }
+.toast:empty { transition: none; }
 .toast.err { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 16px; }
 .toast.err.show { pointer-events: auto; }
 .toast.err .toast-text { min-width: 0; padding: 8px 0; overflow-wrap: anywhere; }
@@ -827,6 +828,7 @@ const RU = {
   "Try again": "Повторить",
   "Could not load this page.": "Не удалось загрузить страницу.",
   "With a client": "С клиентом",
+  "Colour {n}": "Цвет {n}",
 };
 const CATS = {
   jewellery: { en: "Jewellery", ru: "Украшения" },
@@ -851,7 +853,8 @@ const COLOUR_NAMES = { WG: ["White gold", "Белое золото"], YG: ["Yell
 const SORTS = [["newest", "Newest arrivals"], ["brand", "Brand A–Z"], ["price_asc", "Price: low to high"], ["price_desc", "Price: high to low"], ["reference", "Reference"], ["completeness", "Least complete first"]];
 
 const canManage = () => !!(S.session && S.session.can_manage) && !S.client;
-const sortsShown = () => SORTS.filter(([k]) => k !== "completeness" || canManage());
+const sortsShown = () => SORTS.filter(([k]) => (k !== "completeness" || canManage()) && !(k === "reference" && S.client));
+const sortFor = (k) => (SORTS.some(([x]) => x === k) && !(S.client && (k === "reference" || k === "completeness")) ? k : "newest");
 
 function initialLang() {
   try { const v = localStorage.getItem(LANG_KEY); if (v === "en" || v === "ru") return v; } catch (e) { }
@@ -864,6 +867,8 @@ function tr(s, vars) {
   if (vars) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
   return out;
 }
+const ONE = { "{n} collections": "{n} collection", "{n} models": "{n} model", "{n} brands": "{n} brand", "{n} pieces": "{n} piece", "{s} in stock · {t} models": "{s} in stock · {t} model" };
+const trN = (s, n, vars) => tr(LANG === "en" && n === 1 && ONE[s] ? ONE[s] : s, { n, ...vars });
 const catName = (c) => (CATS[c] ? CATS[c][LANG] : c);
 const typeName = (t, plural) => (TYPES[t] ? TYPES[t][LANG][plural ? 1 : 0] : t);
 function setLang(l) {
@@ -942,11 +947,12 @@ function toast(msg, isErr) {
   clearTimeout(toast._t); if (!isErr) toast._t = setTimeout(hideToast, TOAST_MS);
 }
 function hideToast() {
-  const t = $("#toast"), x = $(".toast-x", t);
+  const t = $("#toast");
   clearTimeout(toast._t);
   t.classList.remove("show");
-  if (x) x.remove();
+  t.replaceChildren();
 }
+const staffToast = (msg, isErr) => { if (!S.client) toast(msg, isErr); };
 function errorPanel(title, text, retry) {
   return el("div", { class: "err-panel", role: "alert" }, [el("p", { class: "err-h", text: title }), text && text !== title ? el("p", { class: "err-t", text }) : null,
     retry ? el("button", { class: "btn", type: "button", onclick: retry, text: tr("Try again") }) : null]);
@@ -955,14 +961,16 @@ const cap = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) :
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "") return null;
   if (S.hide) return "•••";
-  return Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " so'm");
+  return oneLine(fmtAmt(n));
 }
+const oneLine = (s) => String(s).replace(/(\d) (?=\d|so'm|сум)/g, "$1\u00a0");
 const fmtAmt = (n) => Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " so'm");
 const availOf = (m) => (m.in_stock ? "in" : m.qty_transit > 0 ? "transit" : m.to_order ? "order" : heldState(m) || "out");
 const STOCK_WORD = { in: "In stock", transit: "In transit", order: "To order", damaged: "Damaged", reserved: "Reserved", booked: "Booked out", held: "Held", request: "On request", out: "Sold out" };
 const HELD_COUNTS = [["qty_damaged", "damaged"], ["qty_reserved", "reserved"], ["qty_booked_out", "booked"]];
 const heldOn = () => !!(S.ref && S.ref.capabilities && S.ref.capabilities.held_reasons);
 const isHeld = (m) => !!m.held || HELD_COUNTS.some(([k]) => m[k] > 0);
+const stateShown = (m) => { const a = availOf(m); return S.client && a === "out" ? "request" : a; };
 const heldState = (m) => (!isHeld(m) ? null : S.client ? "request" : (HELD_COUNTS.find(([k]) => m[k] > 0) || [null, "held"])[1]);
 const STOCK_ICON = { reserved: ICON.lock, transit: ICON.truck };
 function stockWord(state) {
@@ -1104,6 +1112,10 @@ function goBack(fallbackHash) {
 
 async function route() {
   if (S.locked) return render();
+  if (S.client && parseHash().view === "reports") {
+    S.reports = null;
+    try { history.replaceState(history.state, "", "#/"); } catch (e) { }
+  }
   const r = parseHash();
   const sess = S.session;
   const live = () => !S.locked && S.session === sess;
@@ -1123,8 +1135,8 @@ async function route() {
         if (!live() || location.hash !== at) return;
         o = t.o;
         if (!t.failed) { try { history.replaceState(history.state, "", listHashV2(o)); } catch (e) { } }
-        else toast(tr("Could not read every filter of the old link. Open it again in a moment."));
-        if (t.lost.length) toast(tr("Not carried over from the old link: {x}", { x: t.lost.join(", ") }));
+        else staffToast(tr("Could not read every filter of the old link. Open it again in a moment."));
+        if (t.lost.length) staffToast(tr("Not carried over from the old link: {x}", { x: t.lost.join(", ") }));
       } else o = filtersFromV2(r.params);
       const key = JSON.stringify(v2Req(o));
       if (!S.list || S.list.key !== key) {
@@ -1133,7 +1145,7 @@ async function route() {
         try {
           const d = await v2List(o, 0, PAGE);
           if (!live() || S.list !== mine) return;
-          mine.rows = d.rows; mine.ids = d.ids; mine.total = d.total; mine.pref = d.pref;
+          mine.rows = d.rows; mine.ids = d.ids; mine.total = d.total; mine.pref = d.pref; mine.soldGone = d.soldGone;
         } catch (e) { if (live() && S.list === mine) mine.error = e.message; }
         if (!live() || S.list !== mine) return;
         mine.loading = false;
@@ -1196,7 +1208,7 @@ const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function render() {
   document.documentElement.lang = LANG;
   document.title = "Delardi " + toolName(true);
-  const app = $("#app");
+  const app = $("#app"), refocus = listFocus();
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
   if (S.locked || !kitLayerOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");
@@ -1216,13 +1228,14 @@ function render() {
   else if (r.view === "collections") main.append(...renderCollections(r.params.get("brand")));
   else if (r.view === "list") main.append(...renderList().filter(Boolean));
   else if (r.view === "model") main.append(...renderModel());
-  else if (r.view === "reports") main.append(...renderReports());
+  else if (r.view === "reports" && !S.client) main.append(...renderReports());
   else if (r.view === "selection") main.append(...renderSelection());
   else main.append(...renderStart());
   if (S.sheet) { if (S.sheetEls && S.sheetEls.goBtn.isConnected) syncSheetV2(); else renderSheetV2(); }
   if (S.report) renderReport();
   if (S.selSheet) renderSheetOptions();
   syncSticky();
+  if (refocus) refocus();
 }
 
 function renderHeader() {
@@ -1275,7 +1288,7 @@ function lockDown() {
   S.locked = true; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
   { const pr = $("#print"); if (pr) pr.innerHTML = ""; }
-  hideToast(); $("#toast").textContent = "";
+  hideToast();
   sheetDrop(S.selSheet);
   S.selSheet = null; S.cartData = {}; S.cartDisc = {};
   kitMenuClose();
@@ -1308,7 +1321,7 @@ function emptyV2() {
 function toV2(f) {
   const o = emptyV2();
   if (!f) return o;
-  o.q = f.q || ""; o.sort = SORTS.some(([k]) => k === f.sort) ? f.sort : "newest";
+  o.q = f.q || ""; o.sort = sortFor(f.sort);
   o.brands = (f.brands || []).slice();
   o.category = CATS[f.category] ? f.category : null;
   o.types = (f.types || []).filter((t) => TYPES[t]);
@@ -1319,7 +1332,7 @@ function toV2(f) {
   o.sizes = (f.sizes || []).filter((s) => SZ_RE.test(s));
   o.case_diameters_mm = (f.case_diameters_mm || []).map(Number).filter((n) => n >= 10 && n <= 70);
   o.case_unspecified = !!f.case_unspecified;
-  o.incomplete = !!f.incomplete;
+  o.incomplete = !!f.incomplete && !S.client;
   o.price_min_uzs = f.price_min_uzs != null ? f.price_min_uzs : null;
   o.price_max_uzs = f.price_max_uzs != null ? f.price_max_uzs : null;
   if (isAvail(f.availability)) o.availability = f.availability;
@@ -1373,8 +1386,8 @@ function filtersFromV2(params) {
   const num = (v) => { const n = Number(String(v || "").replace(/[^\d]/g, "")); return Number.isFinite(n) && n > 0 ? Math.round(n) : null; };
   o.price_min_uzs = num(params.get("pmin")); o.price_max_uzs = num(params.get("pmax"));
   if (o.price_min_uzs && o.price_max_uzs && o.price_min_uzs > o.price_max_uzs) { const t = o.price_min_uzs; o.price_min_uzs = o.price_max_uzs; o.price_max_uzs = t; }
-  o.incomplete = params.get("incomplete") === "1";
-  o.sort = SORTS.some(([k]) => k === params.get("sort")) ? params.get("sort") : "newest";
+  o.incomplete = params.get("incomplete") === "1" && !S.client;
+  o.sort = sortFor(params.get("sort"));
   return o;
 }
 function v2FilterBody(o) {
@@ -1410,7 +1423,9 @@ async function v2List(o, offset, limit) {
   const answers = await Promise.all(batches.map((part) => call("list", { ids: part, limit: part.length, sort: "reference" })));
   for (const h of answers) for (const m of h.rows || []) by.set(m.model_id, m);
   const disp = ids.map((i) => by.get(i)).filter(Boolean);
-  return { rows: disp, ids, total: d.total || 0, pref };
+  const none = (r) => { const a = r.eligible_availability; return !!a && !a.boutique && !a.transit && !a.order; };
+  const soldGone = rows.filter((r) => !by.has(r.model_id) && none(r)).length;
+  return { rows: disp, ids, total: d.total || 0, pref, soldGone };
 }
 const KIT_HUB_API = 'https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api';
 const KIT_HUB_KEY = 'delardi_session';
@@ -3050,7 +3065,10 @@ Object.assign(RU, {
   "See every model": "Показать все модели",
   "Find a piece": "Найти изделие",
   "Search by reference, serial, name, collection, stone, metal…": "Поиск по артикулу, серийному номеру, названию, коллекции, камню, металлу…",
+  "Search by name, collection, stone, metal…": "Поиск по названию, коллекции, камню, металлу…",
   "Search": "Найти",
+  "Search results": "Результаты поиска",
+  "Search text": "Текст поиска",
   "{n} brands": "Брендов: {n}",
   "{n} collections": "Коллекций: {n}",
   "{n} categories": "Категорий: {n}",
@@ -3080,10 +3098,11 @@ Object.assign(RU, {
 });
 
 function searchBox(initial) {
-  const input = el("input", { type: "search", id: "q-start", value: initial || "", placeholder: tr("Search by reference, serial, name, collection, stone, metal…"), "aria-label": tr("Find a piece"), autocomplete: "off", enterkeyhint: "search" });
+  const input = el("input", { type: "search", id: "q-start", value: initial || "", placeholder: tr(S.client ? "Search by name, collection, stone, metal…" : "Search by reference, serial, name, collection, stone, metal…"), "aria-label": tr("Find a piece"), autocomplete: "off", enterkeyhint: "search" });
   const form = el("form", { class: "bigsearch", role: "search", onsubmit: (e) => {
     e.preventDefault();
     const q = input.value.trim();
+    if (S.client) S.clientQ.add(q);
     go(listHash({ q }));
   } }, [svg(ICON.search, "ico"), input, el("button", { class: "btn primary go", type: "submit", text: tr("Search") })]);
   return form;
@@ -3097,9 +3116,9 @@ function renderStart() {
   const inStock = brands.reduce((a, b) => a + b.in_stock, 0);
   const collections = ref.collections || [];
   const entry = el("div", { class: "entry" }, [
-    el("a", { href: "#/brands" }, [el("div", { class: "k", text: tr("Brands") }), el("div", { class: "n", text: tr("{n} brands", { n: brands.filter(brandShown).length }) }), el("div", { class: "c", text: brands.filter(brandShown).slice(0, 4).map((b) => b.brand).join(" · ") + (brands.filter(brandShown).length > 4 ? " …" : "") })]),
+    el("a", { href: "#/brands" }, [el("div", { class: "k", text: tr("Brands") }), el("div", { class: "n", text: trN("{n} brands", brands.filter(brandShown).length) }), el("div", { class: "c", text: brands.filter(brandShown).slice(0, 4).map((b) => b.brand).join(" · ") + (brands.filter(brandShown).length > 4 ? " …" : "") })]),
     el("a", { href: "#/categories" }, [el("div", { class: "k", text: tr("Category") }), el("div", { class: "n", text: tr("{n} categories", { n: Object.values(catCounts()).filter((c) => c.in_stock > 0).length }) }), el("div", { class: "c", text: CAT_ORDER.filter((c) => (catCounts()[c] || {}).in_stock > 0).map(catName).join(" · ") })]),
-    el("a", { href: "#/collections" }, [el("div", { class: "k", text: tr("Collections") }), el("div", { class: "n", text: tr("{n} collections", { n: collections.filter((c) => c.in_stock > 0).length }) }), el("div", { class: "c", text: collections.filter((c) => c.in_stock).slice(0, 3).map((c) => c.collection).join(" · ") + " …" })]),
+    el("a", { href: "#/collections" }, [el("div", { class: "k", text: tr("Collections") }), el("div", { class: "n", text: trN("{n} collections", collections.filter((c) => c.in_stock > 0).length) }), el("div", { class: "c", text: collections.filter((c) => c.in_stock).slice(0, 3).map((c) => c.collection).join(" · ") + " …" })]),
     selectionEntry(),
   ]);
   const out = [
@@ -3135,7 +3154,7 @@ function tile(href, name, meta, opts = {}) {
     logo || count ? el("div", { class: "body" }, [logo ? word() : null, count]) : null,
   ]);
 }
-const stockMeta = (s, t) => tr("{s} in stock · {t} models", { s, t });
+const stockMeta = (s, t) => trN("{s} in stock · {t} models", t, { s, t });
 function tilesOrNone(tiles) {
   return tiles.length ? el("div", { class: "tiles" }, tiles) : el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing in stock here.") }), el("p", {}, [el("a", { class: "btn", href: listHash({ availability: "all" }), text: tr("See every model") })])]);
 }
@@ -3144,7 +3163,7 @@ function brandMeta(b) {
   const parts = [tr("{s} in stock", { s: b.in_stock })];
   if (b.in_transit > 0) parts.push(tr("{n} in transit", { n: b.in_transit }));
   if (b.to_order > 0) parts.push(tr("{n} to order", { n: b.to_order }));
-  parts.push(tr("{n} models", { n: b.models }));
+  parts.push(trN("{n} models", b.models));
   return parts.join(" · ");
 }
 function brandHref(b) {
@@ -3203,25 +3222,25 @@ function renderCollections(brandSel) {
   const chips = el("div", { class: "chiprow" }, [
     el("a", { class: "chip", href: "#/collections", "aria-pressed": brandSel ? "false" : "true", text: tr("All brands") }),
     ...brands.map((b) => el("a", { class: "chip", href: "#/collections?brand=" + encodeURIComponent(b), "aria-pressed": brandSel === b ? "true" : "false" },
-      [b, el("span", { class: "cnt", text: String(all.filter((c) => c.brand === b).length) })])),
+      [b, S.client ? null : el("span", { class: "cnt", text: String(all.filter((c) => c.brand === b).length) })])),
   ]);
   const out = [...pageHead(tr("Collections"), null), chips];
   for (const b of brands) {
     if (brandSel && b !== brandSel) continue;
     const rows = all.filter((c) => c.brand === b).sort((x, y) => x.collection.localeCompare(y.collection));
-    out.push(el("h2", { class: "group-h" }, [b, el("span", { class: "c", text: tr("{n} collections", { n: rows.length }) })]));
+    out.push(el("h2", { class: "group-h" }, [b, S.client ? null : el("span", { class: "c", text: trN("{n} collections", rows.length) })]));
     out.push(el("div", { class: "tiles" }, rows.map((c) => tile(listHash({ brands: [b], collections: [c.collection] }), c.collection, stockMeta(c.in_stock, c.models)))));
   }
   return out;
 }
 
 function card(m) {
-  const avail = availOf(m);
+  const avail = stateShown(m);
   const out = avail === "out";
-  const dots = (m.colours && m.colours.length > 1) ? el("div", { class: "dots", "aria-label": tr("Colours") }, m.colours.map((c) => {
+  const dots = (m.colours && m.colours.length > 1) ? el("div", { class: "dots", "aria-label": tr("Colours") }, m.colours.map((c, i) => {
     const code = (c.colour_code || "").toUpperCase();
-    const name = COLOUR_NAMES[code] ? COLOUR_NAMES[code][LANG === "ru" ? 1 : 0] : (c.colour_code || "");
-    return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (availOf(c) === "out" ? " out" : ""), title: name });
+    const name = COLOUR_NAMES[code] ? COLOUR_NAMES[code][LANG === "ru" ? 1 : 0] : S.client ? tr("Colour {n}", { n: i + 1 }) : (c.colour_code || "");
+    return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (stateShown(c) === "out" ? " out" : ""), title: name });
   })) : null;
   const tbc = !S.client && m.missing_crucial && m.missing_crucial.length;
   const link = el("a", { class: "card" + (out ? " out" : ""), href: "#/model/" + encodeURIComponent(m.model_id) }, [
@@ -3242,7 +3261,7 @@ function card(m) {
   ]);
   return el("div", { class: "card-wrap" }, [link, cartCardButton(m)]);
 }
-const cardName = (m) => (S.client && modelTitle(m) === m.article ? catName(m.category) : modelTitle(m));
+const cardName = (m) => (S.client ? nameShown(modelTitle({ ...m, article: null }) || "", m, m.colours) || catName(m.category) : modelTitle(m));
 function newMark(m) {
   return m && m.is_new && !S.client ? el("span", { class: "tag info newmark", text: tr("New — details incomplete") }) : null;
 }
@@ -3263,13 +3282,13 @@ function listCount(L) {
   if (asked >= L.total) return { shown, total: shown };
   if (!hidesSold(L)) return { shown, total: L.total - (asked - shown) };
   if (L.sold === undefined) return { shown, total: null };
-  return { shown, total: Math.max(shown, L.total - L.sold - (asked - L.rows.length)) };
+  return { shown, total: Math.max(shown, L.total - L.sold - (asked - L.rows.length - (L.soldGone || 0))) };
 }
 async function loadMore(L, limit) {
   const at = L.ids.length;
   const d = await v2List(L.f, at, limit);
   if (L.ids.length !== at) return;
-  L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total; L.pref = Object.assign(L.pref || {}, d.pref);
+  L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total; L.pref = Object.assign(L.pref || {}, d.pref); L.soldGone = (L.soldGone || 0) + d.soldGone;
   if (!d.ids.length) L.total = L.ids.length;
 }
 const V2_LIMIT_MAX = 200;
@@ -3288,17 +3307,32 @@ async function fillForClient(L, want) {
   L.filling = false;
   if (here() && parseHash().view === "list") redrawList();
 }
-function redrawList() {
-  const q = $("#q-list"), at = q && document.activeElement === q ? q.selectionStart : null, y = window.scrollY;
-  render(); window.scrollTo(0, y);
-  if (at !== null) focusSearch(at);
+function redrawList() { const y = window.scrollY; render(); window.scrollTo(0, y); }
+function listFocus() {
+  const n = document.activeElement, main = $("#main");
+  if (!n || !main || !main.contains(n) || !$(".listbar", main)) return null;
+  const key = (x) => { const w = x.closest(".card-wrap"); return x.id ? "#" + x.id : w ? $("a.card", w).getAttribute("href") + x.tagName : x.tagName + (x.getAttribute("aria-label") || x.textContent); };
+  const was = key(n), at = n.id === "q-list" ? [n.selectionStart, n.selectionEnd] : null, cards = n.id === "show-more" ? $(".cards", main).children.length : -1;
+  return () => {
+    const now = $("#main");
+    if (S.locked || document.activeElement !== document.body || !$(".listbar", now)) return;
+    const to = [...now.querySelectorAll("a[href], button, input")].find((x) => key(x) === was) || (cards < 0 ? null : now.querySelectorAll(".cards .card")[cards]);
+    if (!to) return;
+    to.focus({ preventScroll: true });
+    if (at) { try { to.setSelectionRange(...at); } catch (err) { } }
+  };
 }
-function focusSearch(at) {
-  const n = $("#q-list");
-  if (!n || S.sheet) return;
-  n.focus();
-  try { n.setSelectionRange(at, at); } catch (err) { }
+function searchNow() {
+  const mine = renderList._q;
+  clearTimeout(renderList._t); renderList._q = null;
+  if (!mine || parseHash().view !== "list" || S.locked || !S.list) return;
+  if (S.client) S.clientQ.add(mine.text.trim());
+  renderList._raw = mine.text.trim() ? mine.text : "";
+  try { history.replaceState(history.state, "", listHash({ ...S.list.f, q: mine.text.trim() })); } catch (err) { }
+  route();
 }
+S.clientQ = new Set();
+const saysQ = (q) => !S.client || S.clientQ.has(q);
 const PHONE = window.matchMedia("(max-width: 599px)");
 const CHEVRON = ["M6 9.5l6 6 6-6"];
 function placeScope(bar) {
@@ -3309,37 +3343,28 @@ function placeScope(bar) {
 PHONE.addEventListener("change", () => { const bar = $(".listbar"); if (bar && bar._parts) placeScope(bar); });
 function renderList() {
   const L = S.list || { f: emptyV2(), rows: null, ids: [], total: 0 };
-  const f = L.f;
   if (!L.off && L.client !== !!S.client) {
     const was = L.client; L.client = !!S.client;
-    if (was !== undefined && L.key !== JSON.stringify(v2Req(filtersFromV2(parseHash().params)))) { L.rows = null; setTimeout(route, 0); }
+    const now = filtersFromV2(parseHash().params);
+    if (was !== undefined && L.key !== JSON.stringify(v2Req(now))) { L.f = now; L.rows = null; setTimeout(route, 0); }
   }
   if (L.off) {
     return [crumbs([{ text: tr("Home"), href: "#/" }, { text: tr("Catalogue") }]), el("h1", { class: "page", text: tr("Catalogue") }),
       el("div", { class: "empty", id: "list-off", role: "status" }, [el("div", { class: "serif", text: tr("The catalogue list is being updated.") }),
         el("div", { text: tr("Please try again in a few minutes, or tell the administrator.") })])];
   }
+  const f = L.f;
   const title = listTitleV2(f);
   const set = (patch) => {
     if ("availability" in patch) { patch = { ...patch, availSet: true }; chooseAvail(patch.availability); }
     S.list.keepScroll = true; go(listHash({ ...f, ...patch }));
   };
-  const typing = renderList._q, raw = renderList._raw;
-  const q = el("input", { type: "search", value: typing ? typing.text : raw && raw.trim() === f.q ? raw : f.q, placeholder: tr("Search the list"), "aria-label": tr("Search the list"), autocomplete: "off", enterkeyhint: "search",
+  const typing = renderList._q, raw = renderList._raw, asked = saysQ(f.q) ? f.q : "";
+  const q = el("input", { type: "search", value: typing ? typing.text : raw && raw.trim() === asked ? raw : asked, placeholder: tr("Search the list"), "aria-label": tr("Search the list"), autocomplete: "off", enterkeyhint: "search",
     oninput: (e) => {
       clearTimeout(renderList._t);
-      const n = e.target, mine = renderList._q = { text: n.value, at: n.selectionStart };
-      renderList._t = setTimeout(() => {
-        const at = n.selectionStart;
-        if (renderList._q === mine) renderList._q = null;
-        if (parseHash().view !== "list" || S.locked || !S.list) return;
-        renderList._raw = mine.text.trim() ? mine.text : "";
-        const h = listHash({ ...S.list.f, q: mine.text.trim() });
-        try { history.replaceState(history.state, "", h); } catch (err) { }
-        const done = route();
-        focusSearch(at);
-        done.then(() => { if (document.activeElement === document.body) focusSearch(renderList._q ? renderList._q.at : at); });
-      }, 380);
+      renderList._q = { text: e.target.value };
+      renderList._t = setTimeout(searchNow, 380);
     } });
   q.id = "q-list";
   const n = activeFilterCountV2(f);
@@ -3366,7 +3391,8 @@ function renderList() {
   if (L.error) { out.push(loadFailed(L.error)); return out; }
   const c = L.rows ? listCount(L) : { shown: 0, total: null }, fillError = hidesSold(L) && L.fillError;
   if (L.rows && hidesSold(L) && !fillError && (c.total === null || c.shown < Math.min(PAGE, c.total))) setTimeout(() => { if (S.list === L && hidesSold(L)) fillForClient(L, PAGE); }, 0);
-  out.push(el("div", { class: "count-line" }, [el("span", { text: c.total === null ? "…" : tr("{n} models", { n: c.total }) }), pills]));
+  out.push(el("div", { class: "count-line" }, [el("span", { text: c.total === null ? "…" : trN("{n} models", c.total) }),
+    f.sort === "newest" ? null : el("span", { class: "sorted", text: tr(SORTS.find(([k]) => k === f.sort)[1]).replace(": ", ", ") }), pills]));
   if (fillError) out.push(errorPanel(tr("Could not load this page."), fillError, () => { L.fillError = null; render(); }));
   if (!L.rows || (!c.shown && c.total !== 0 && !fillError)) { out.push(el("div", { class: "cards" }, Array.from({ length: 8 }, () => el("div", { class: "skel" })))); return out; }
   if (!c.shown && fillError) return out;
@@ -3377,11 +3403,12 @@ function renderList() {
   }
   out.push(el("div", { class: "cards" }, forView(L.rows).map(card)));
   if (c.total !== null && c.shown < c.total) {
-    const more = el("button", { class: "btn", type: "button", onclick: async () => {
-      more.disabled = true; more.textContent = "…";
+    const more = el("button", { class: "btn", id: "show-more", type: "button", onclick: async () => {
+      if (more.getAttribute("aria-disabled")) return;
+      more.setAttribute("aria-disabled", "true"); more.textContent = "…";
       if (hidesSold(L)) { fillForClient(L, c.shown + PAGE); return; }
       try { await loadMore(L, PAGE); } catch (e) { if (!S.locked) toast(e.message, true); }
-      const y = window.scrollY; render(); window.scrollTo(0, y);
+      if (S.list === L && parseHash().view === "list") redrawList();
     } }, [tr("Show more")]);
     out.push(el("div", { class: "more" }, [el("span", { class: "count-line", text: tr("Showing {a} of {n}", { a: c.shown, n: c.total }) }), more]));
   }
@@ -3398,7 +3425,7 @@ function listTitleV2(o) {
   if (o.brands.length === 1 && !o.types.length && !o.category) return o.brands[0];
   if (o.types.length === 1) return (o.brands.length === 1 ? o.brands[0] + " · " : "") + typeName(o.types[0], true);
   if (o.category) return (o.brands.length === 1 ? o.brands[0] + " · " : "") + catName(o.category);
-  if (o.q) return tr("Search: “{q}”", { q: o.q });
+  if (o.q) return S.client ? tr("Search results") : tr("Search: “{q}”", { q: o.q });
   if (o.availability === "boutique") return tr("Everything in stock");
   if (o.availability === "transit") return tr("In transit");
   if (o.availability === "order") return tr("To order");
@@ -3421,10 +3448,10 @@ function pillsForV2(o, set) {
   o.case_diameters_mm.forEach((n) => pill(n + " " + (LANG === "ru" ? "мм" : "mm"), { case_diameters_mm: o.case_diameters_mm.filter((y) => y !== n) }));
   if (o.case_unspecified) pill(tr("Case size, mm") + ": " + tr("Unspecified"), { case_unspecified: false });
   o.sizes.forEach((s) => pill(tr("Size {s}", { s: sizeLabel(s) }), { sizes: o.sizes.filter((y) => y !== s) }));
-  if (o.price_min_uzs) pill(tr("price from {p}", { p: fmtAmt(o.price_min_uzs) }), { price_min_uzs: null });
-  if (o.price_max_uzs) pill(tr("price to {p}", { p: fmtAmt(o.price_max_uzs) }), { price_max_uzs: null });
+  if (o.price_min_uzs) pill(tr("price from {p}", { p: oneLine(fmtAmt(o.price_min_uzs)) }), { price_min_uzs: null });
+  if (o.price_max_uzs) pill(tr("price to {p}", { p: oneLine(fmtAmt(o.price_max_uzs)) }), { price_max_uzs: null });
   if (o.incomplete) pill(tr("Key details TBC"), { incomplete: false });
-  if (o.q) pill(LANG === "ru" ? "«" + o.q + "»" : "“" + o.q + "”", { q: "" });
+  if (o.q) pill(!saysQ(o.q) ? tr("Search text") : LANG === "ru" ? "«" + o.q + "»" : "“" + o.q + "”", { q: "" });
   return p;
 }
 
@@ -3495,6 +3522,7 @@ function v2Toggle(o, key, value) {
 const SHEET_DELAY = 300;
 const SHEET_GROUP = { brand: "brands", category: "category" };
 function openFilters(group) {
+  searchNow();
   S.sheet = toV2(S.list.f); S.sheetF = null; S.sheetTotal = null; S.sheetTyped = {}; S.sheetState = "busy"; S.sheetAt = SHEET_GROUP[group] || null;
   S.sheetBox = el("div", { class: "panel sheet", role: "dialog", "aria-modal": "true" });
   renderSheetV2();
@@ -3859,17 +3887,77 @@ function valueNode(key, a) {
   return el("span", { class: "val" + (a.inherited && !S.client ? " inh" : ""), title: a.inherited && !S.client ? tr("Taken from another colour of this model") : null }, [withUnit(key, cap(ruA(a))), mark(a)]);
 }
 
-const MARKS = "[\\u0300-\\u036f]*";
-function staffWords(m, variants) {
-  const refs = [m.article, m.model_id, ...(variants || []).map((x) => x.variant_id)].filter((x) => x && String(x).length > 3);
-  const words = [...new Set([m.brand, "Colibri", ...refs].filter(Boolean).map((w) => String(w).normalize("NFD").replace(/[\u0300-\u036f]/g, "")))].sort((a, b) => b.length - a.length);
-  const one = (w) => [...w].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + MARKS).join("");
-  return new RegExp("(?<![\\p{L}\\p{N}\\p{M}])(?:" + words.map(one).join("|") + ")(?![\\p{L}\\p{N}])", "giu");
+const BRAND_SPELT = [["Messika", "Мессика"], ["Fabio", "Fabio", "Фабио", "Фабио Коллекшн"], ["Palmiero", "Пальмиеро"], ["Stephen Webster", "Стивен Вебстер"], ["Chimento", "Кименто"],
+  ["Genius", "Джениус"], ["Leo Pizzo", "Лео Пиццо"], ["Akillis", "Акиллис"], ["Vhernier", "Верньер"], ["Franck Muller", "Франк Мюллер"], ["Girard-Perregaux", "Жирар-Перрего"]];
+const AN = "\\p{L}\\p{N}", GAP = "[^" + AN + "]{0,3}";
+function folded(t) {
+  let s = "", i = 0;
+  const at = [];
+  for (const ch of String(t)) {
+    for (const c of ch.normalize("NFD").toLowerCase()) if (!/[\p{M}\p{Cf}]/u.test(c)) { s += c; for (let k = 0; k < c.length; k++) at.push(i); }
+    i += ch.length;
+  }
+  at.push(i);
+  return { s, at };
 }
-const forClient = (t, m, variants) => (S.client && t && String(t).normalize("NFD").search(staffWords(m, variants)) >= 0 ? null : t);
+const partsOf = (w) => folded(w).s.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const inCases = (w) => (/[бвгджзклмнпрстфхцчшщ]$/.test(w) ? w + "(?:а|у|ом|ем|е|ы|и)?" : /[а-я]а$/.test(w) ? w.slice(0, -1) + "(?:а|и|ы|е|у|ои)" : w);
+const refsOf = (m, variants) => [...new Set([m.article, m.model_id, ...(variants || []).map((x) => x.variant_id)].filter(Boolean).map(String))];
+function staffPatterns(m, variants) {
+  const out = [], brand = partsOf(m.brand || "").join(" ");
+  const names = [...(brand ? [brand] : []), "colibri", ...BRAND_SPELT.filter(([b]) => (brand + " ").startsWith(partsOf(b).join(" ") + " ")).flatMap((x) => x.slice(1))];
+  for (const w of names) out.push(new RegExp("(^|[^" + AN + "])(" + partsOf(w).map(inCases).join(GAP) + "(?:['’ʼ`´]s?)?)(?![" + AN + "])", "gu"));
+  const refs = new Set();
+  for (const r of refsOf(m, variants)) {
+    if (r.length > 3) refs.add(r);
+    for (const p of partsOf(r)) if (p.length > 4 && /\p{N}/u.test(p)) refs.add(p);
+  }
+  for (const r of refs) {
+    const parts = partsOf(r), all = parts.join("");
+    if (!all) continue;
+    let p = "", n = 0;
+    const joins = new Set(parts.map((x) => (n += x.length)));
+    [...all].forEach((c, i) => {
+      const next = all[i + 1];
+      p += c + (next === undefined ? "" : joins.has(i + 1) || /\p{N}/u.test(c) !== /\p{N}/u.test(next) ? GAP : all.length > 5 ? "[^" + AN + "]?" : "");
+    });
+    const side = (c) => (/\p{N}/u.test(c) ? "\\p{N}" : AN);
+    const re = new RegExp("(^|[^" + side(all[0]) + "])(" + p + ")(?![" + side(all[all.length - 1]) + "])", "gu");
+    re.ref = true;
+    out.push(re);
+  }
+  return out;
+}
+function staffSpans(t, m, variants) {
+  const { s, at } = folded(t), found = [];
+  for (const re of staffPatterns(m, variants)) {
+    for (let hit; (hit = re.exec(s));) {
+      let from = hit.index + hit[1].length, to = from + hit[2].length;
+      if (re.ref) {
+        from -= (s.slice(0, from).match(/[\p{L}\p{N}]{1,4}$/u) || [""])[0].length;
+        to += s.slice(to).match(/^[\p{L}\p{N}]*(?:[-\u2010-\u2015\u2212._/]+(?:\p{L}*\p{N}[\p{L}\p{N}]*|\p{L}{1,3}(?![\p{L}\p{N}])))*/u)[0].length;
+      }
+      for (let lead; (lead = s.slice(0, from).match(/(?:^|[^\p{L}\p{N}])((?:by|from|ref|reference|art|article|от|арт|артикул|no|№)[\s.:№#]*)$/u));) from -= lead[1].length;
+      found.push([at[from], at[to]]);
+      re.lastIndex = Math.max(to, hit.index + 1);
+    }
+  }
+  found.sort((a, b) => a[0] - b[0]);
+  const out = [];
+  for (const [a, b] of found) { const last = out[out.length - 1]; if (last && a <= last[1]) last[1] = Math.max(last[1], b); else out.push([a, b]); }
+  return out;
+}
+const forClient = (t, m, variants) => (S.client && t && staffSpans(t, m, variants).length ? null : t);
 function nameShown(t, m, variants) {
-  if (forClient(t, m, variants) === t) return t;
-  return String(t).normalize("NFD").replace(staffWords(m, variants), " ").normalize("NFC").replace(/\s+/g, " ").replace(/^[\s·,–—-]+|[\s·,–—-]+$/g, "") || typeName(m.retail_category);
+  if (!S.client || !t) return t;
+  const text = String(t), own = partsOf(text).join(""), kind = () => typeName(m.retail_category) || catName(m.category);
+  if (refsOf(m, variants).some((r) => partsOf(r).join("") === own)) return kind();
+  const spans = staffSpans(text, m, variants);
+  if (!spans.length) return t;
+  let left = "", i = 0;
+  for (const [a, b] of spans) { left += text.slice(i, a) + " "; i = b; }
+  left = (left + text.slice(i)).replace(/[([{«“"]\s*[)\]}»”"]/g, " ").replace(/\s+/g, " ").replace(/([·,/|\u2010-\u2015-])(?: ?[·,/|\u2010-\u2015-])+/g, "$1").replace(/ ,/g, ",").replace(/^[\s·,;:./|\u2010-\u2015-]+|[\s·,;:/|\u2010-\u2015-]+$/g, "");
+  return /\p{L}/u.test(left) ? left : kind();
 }
 
 const BACK_ARROW = ["M10 19l-7-7 7-7", "M3 12h18"];
@@ -3893,12 +3981,12 @@ function renderModel() {
   const collection = may(m.collection);
   const val = (k) => (A[k] && A[k].value) || null;
 
-  const title = nameShown(modelName || m.collection || typeName(m.retail_category), m, variants);
+  const title = nameShown(modelName || m.collection || typeName(m.retail_category) || catName(m.category), m, variants);
   const sub = [collection && !String(title).toLowerCase().includes(String(collection).toLowerCase()) ? collection : null, typeName(m.retail_category)].filter(Boolean).join(" · ");
   const pieces = v.pieces || [];
   const sizes = [...new Set(pieces.map((p) => p.size).filter(Boolean))];
 
-  const stands = (x) => { const a = availOf(x); return ["in", "transit", "order", "out"].includes(a) ? a : "held"; };
+  const stands = (x) => { const a = stateShown(x); return ["in", "transit", "order", "out"].includes(a) ? a : "held"; };
   const chosen = parseHash().params.get("v") === v.variant_id;
   const priced = chosen ? [v] : variants.filter((x) => stands(x) === stands(v));
   const pricesOf = (x) => {
@@ -3906,7 +3994,7 @@ function renderModel() {
     const own = (x.pieces || []).map((p) => p.price_uzs).filter(Boolean);
     return own.length ? own : [x.price_uzs];
   };
-  const prices = priced.flatMap(pricesOf).filter(Boolean);
+  const prices = pricesOf(v).some(Boolean) ? priced.flatMap(pricesOf).filter(Boolean) : [];
   const lo = prices.length ? Math.min(...prices) : null, hi = prices.length ? Math.max(...prices) : null;
   const price = stands(v) === "order" ? orderPriceLine(lo, hi) : priceLine({ price_min_uzs: lo, price_max_uzs: hi })
     || ((v.transit || []).length && !v.in_stock ? tr("Price when it arrives") : "");
@@ -3914,11 +4002,12 @@ function renderModel() {
   const colourName = (x) => {
     const code = (x.colour_code || "").toUpperCase();
     if (COLOUR_NAMES[code]) return COLOUR_NAMES[code][LANG === "ru" ? 1 : 0];
-    return (LANG === "ru" && x.colour_name_ru) || x.colour_name_en || x.colour_code || x.variant_id;
+    const own = (LANG === "ru" && x.colour_name_ru) || x.colour_name_en;
+    return S.client ? may(own) || tr("Colour {n}", { n: variants.indexOf(x) + 1 }) : own || x.colour_code || x.variant_id;
   };
   const switcher = variants.length > 1 ? el("div", { class: "mp-colours", role: "group", "aria-label": tr("Colours") }, variants.map((x) => {
-    const code = (x.colour_code || "").toUpperCase(), state = availOf(x);
-    const word = state === "in" || (state === "out" && S.client) ? null : el("span", { class: "cnt", text: tr(STOCK_WORD[state]).toLowerCase() });
+    const code = (x.colour_code || "").toUpperCase(), state = stateShown(x);
+    const word = state === "in" ? null : el("span", { class: "cnt", text: tr(STOCK_WORD[state]).toLowerCase() });
     return el("button", { type: "button", class: "chip mp-colour" + (state === "out" ? " out" : ""), "aria-pressed": x === v ? "true" : "false",
       onclick: () => {
         try { history.replaceState(history.state, "", "#/model/" + encodeURIComponent(m.model_id) + "?v=" + encodeURIComponent(x.variant_id)); } catch (err) { }
@@ -3995,7 +4084,7 @@ function renderModel() {
         ? (orderSizes ? ": " + tr("sizes {s}", { s: orderSizes }) : "")
         : ": " + marked.map((x) => colourName(x) + (x.order_sizes ? ", " + tr("sizes {s}", { s: String(x.order_sizes) }) : "")).join("; ")) })
     : null;
-  const rest = heldState(v) || "out";
+  const rest = heldState(v) || stateShown(v);
   const why = rest === "out" || S.client ? [] : HELD_COUNTS.filter(([k]) => v[k] > 0);
   const heldLine = !why.length ? null : el("span", { text: why.length > 1 ? why.map(([k, st]) => tr(STOCK_WORD[st]) + ": " + v[k]).join(" · ")
     : tr(v[why[0][0]] === 1 ? "{n} piece" : "{n} pieces", { n: v[why[0][0]] }) });
@@ -4008,7 +4097,6 @@ function renderModel() {
     : toOrder
     ? el("div", { class: "mp-stock" }, [stockWord("order"),
         orderSizes ? el("span", { class: "mp-order", text: tr("Sizes to order: {s}", { s: orderSizes }) }) : null])
-    : rest === "out" && S.client ? null
     : el("div", { class: "mp-stock" }, [stockWord(rest), heldLine,
         v.arrival_years && v.arrival_years.length && !S.client ? el("span", { text: tr("Arrived") + ": " + v.arrival_years.join(", ") }) : null]);
 
@@ -4098,7 +4186,7 @@ function renderModel() {
 }
 function relCard(x) {
   const hash = "#/model/" + encodeURIComponent(x.model_id);
-  const inside = [photoBox({ ...x, article: null }), el("span", { class: "nm", text: nameShown(modelTitle({ ...x, article: null }), x) }),
+  const inside = [photoBox({ ...x, article: null }), el("span", { class: "nm", text: S.client ? cardName(x) : modelTitle({ ...x, article: null }) }),
     el("span", { class: "pr", text: availOf(x) === "order" ? orderPriceLine(x.order_price_min_uzs, x.order_price_max_uzs) : priceLine(x) })];
   if (!S.client) return el("a", { class: "rel", href: hash }, inside);
   const img = $("img", inside[0]); if (img) img.alt = "";
@@ -4202,14 +4290,14 @@ async function clearNew(m, btn) {
     await call("clear_new", { model_id: m.model_id });
   } catch (e) {
     if (btn) btn.disabled = false;
-    toast(e.message, true);
+    staffToast(e.message, true);
     return;
   }
   const off = (x) => { if (x && x.model_id === m.model_id) x.is_new = false; };
   off(m);
   if (S.model && S.model.data) off(S.model.data.model);
   for (const box of [S.list, S.recent, S.arrivals]) if (box && Array.isArray(box.rows)) box.rows.forEach(off);
-  toast(tr("Marked complete: {m}.", { m: m.article || m.model_id }));
+  staffToast(tr("Marked complete: {m}.", { m: m.article || m.model_id }));
   render();
 }
 
@@ -4258,9 +4346,10 @@ const clientMenuButton = () => clientOn("kit-hbtn");
 const clientViewButton = () => (S.client ? null : clientOn("btn client-on"));
 function setClient(on) {
   const was = !!S.client;
+  if (on && !was) { searchNow(); S.clientQ = new Set(); }
   S.client = !!on;
   store(CLIENT_KEY, S.client ? "1" : null);
-  if (S.client) heldBoxes().forEach(dropReasons);
+  if (S.client) { heldBoxes().forEach(dropReasons); S.reports = null; }
   if (S.client && !was) {
     hideToast();
     S.histDepth = 0;
@@ -4271,7 +4360,7 @@ function setClient(on) {
   }
   const onGuard = !S.client && was && !S.layerPushed && history.state && history.state.guard;
   closeAllLayers();
-  render();
+  if (S.client && parseHash().view === "reports") route(); else render();
   if (onGuard) { try { history.back(); } catch (e) { } }
   if (!S.client && was) heldReasons();
 }
@@ -4423,11 +4512,16 @@ function syncReport(R) {
 const panelHead = (title) => el("header", {}, [el("h2", { text: title }), el("button", { class: "btn", type: "button", onclick: leavePanel, text: tr("Close") })]);
 
 async function loadReports(status) {
+  if (S.client) { S.reports = null; return; }
   S.reports = { status, rows: null };
   render();
   try { const d = await call("reports_list", { status }); if (S.reports && S.reports.status === status) S.reports.rows = d.rows; }
   catch (e) { if (S.reports) S.reports.error = e.message; }
   render();
+}
+const closing = new Set();
+function markClosing() {
+  for (const b of document.querySelectorAll(".rep-actions .btn")) { if (closing.has(b.closest(".rep").dataset.id)) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled"); }
 }
 function renderReports() {
   const R = S.reports || { status: "open", rows: null };
@@ -4438,17 +4532,20 @@ function renderReports() {
   if (!R.rows) { out.push(el("div", { class: "skel", style: "height:160px;margin-top:16px" })); return out; }
   if (!R.rows.length) { out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("No reports here.") })])); return out; }
   const act = async (id, status) => {
+    if (closing.has(String(id))) return;
+    closing.add(String(id)); markClosing();
     try {
       await call("report_close", { id, status });
       if (S.ref) S.ref.open_reports = Math.max(0, (S.ref.open_reports || 0) + (status === "open" ? 1 : -1));
+      closing.delete(String(id));
       loadReports(R.status);
-    } catch (e) { toast(e.message, true); }
+    } catch (e) { closing.delete(String(id)); markClosing(); staffToast(e.message, true); }
   };
   out.push(el("div", { class: "reports" }, R.rows.map((r) => {
     const m = r.model || {};
     const field = r.field_key ? (ATTR[r.field_key] && ATTR[r.field_key].l ? tr(ATTR[r.field_key].l) : { price: tr("The price"), stock: tr("Stock or sizes"), photo: tr("The photo") }[r.field_key] || r.field_key) : tr("Something else");
     const when = new Date(r.created_at).toLocaleString(LOC(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-    return el("article", { class: "frame rep" }, [
+    return el("article", { class: "frame rep", "data-id": String(r.id) }, [
       el("div", { class: "rep-h" }, [
         el("a", { href: "#/model/" + encodeURIComponent(r.model_id) + (r.variant_id ? "?v=" + encodeURIComponent(r.variant_id) : ""), class: "rep-model" },
           [el("span", { class: "nm", text: m.model_name || m.collection || r.model_id }), el("span", { class: "ref", text: [m.brand, r.variant_id || r.model_id].filter(Boolean).join(" · ") })]),
@@ -4625,7 +4722,7 @@ function cartCardButton(m) {
   const on = cartHasModel(m.model_id);
   return el("button", {
     class: "pick" + (on ? " on" : ""), type: "button", "aria-pressed": on ? "true" : "false",
-    title: tr(on ? "Remove from selection" : "Add to selection"), "aria-label": tr(on ? "Remove from selection" : "Add to selection") + ": " + modelTitle(m),
+    title: tr(on ? "Remove from selection" : "Add to selection"), "aria-label": tr(on ? "Remove from selection" : "Add to selection") + ": " + cardName(m),
     onclick: () => {
       if (on) { S.cart = S.cart.filter((x) => x.m !== m.model_id); dropDiscounts(m.model_id); cartSave(); toast(tr("Removed from the selection.")); }
       else cartToggle(m.model_id, null);
@@ -4641,13 +4738,13 @@ function cartPageButton(m, v) {
 }
 function selectionMenuLink() {
   const n = S.cart.length;
-  return el("a", { class: "kit-hbtn sel-btn", href: "#/selection", title: tr("Selection"), "aria-label": tr("Selection") + (n ? ": " + tr("{n} pieces", { n }) : "") },
+  return el("a", { class: "kit-hbtn sel-btn", href: "#/selection", title: tr("Selection"), "aria-label": tr("Selection") + (n ? ": " + trN("{n} pieces", n) : "") },
     [svg(BAG), el("span", { text: tr("Selection") }), n ? el("span", { class: "sel-badge", text: String(n) }) : null]);
 }
 function selectionEntry() {
   const n = S.cart.length;
   return el("a", { href: "#/selection", class: "entry-sel" }, [el("div", { class: "k", text: tr("Selection") }),
-    el("div", { class: "n", text: n ? tr("{n} pieces", { n }) : tr("Nothing chosen yet") }),
+    el("div", { class: "n", text: n ? trN("{n} pieces", n) : tr("Nothing chosen yet") }),
     el("div", { class: "c", text: tr("PDF for the client") + " · " + tr("Copy as a message") })]);
 }
 
@@ -4719,7 +4816,7 @@ function selLine(it) {
 function selShown(L) {
   if (!S.client) return L;
   const may = (t) => forClient(t, L.m, L.variants);
-  return { ...L, title: nameShown(L.title, L.m, L.variants), kind: [may(L.m.collection), typeName(L.m.retail_category)].filter(Boolean).join(" · "), material: may(L.material), stones: may(L.stones), size: may(L.size) };
+  return { ...L, state: stateShown(L.v), title: nameShown(L.title, L.m, L.variants), kind: [may(L.m.collection), typeName(L.m.retail_category)].filter(Boolean).join(" · "), material: may(L.material), stones: may(L.stones), size: may(L.size) };
 }
 S.cartDisc = {};
 const discKey = (it) => (it.link ? "link|" : "") + it.m + "~" + (it.v || "");
@@ -4782,7 +4879,7 @@ function renderSelection() {
       ]),
       el("div", { class: "sel-side" }, [
         el("div", { class: "sel-price", "data-i": String(i) }, selPriceKids(L, showPrices)),
-        S.client && L.state === "out" ? null : stockWord(L.state),
+        stockWord(L.state),
         el("div", { class: "sel-ctl" }, [showPrices && !S.client && L.lo != null ? el("label", { class: "sel-disc" }, [el("span", { text: tr("Discount, %") }),
           el("input", { type: "text", inputmode: "decimal", maxlength: "5", autocomplete: "off", placeholder: "0", "aria-label": tr("Discount on {t}, %", { t: L.title }),
             value: discOf(L) ? String(discOf(L)) : "",
@@ -4800,7 +4897,7 @@ function renderSelection() {
         selFigures(lines, showPrices);
       } })]) : null;
   const total = el("section", { class: "frame sel-total" }, [
-    el("h2", { class: "h2", text: tr("{n} pieces", { n: items.length }) }),
+    el("h2", { class: "h2", text: trN("{n} pieces", items.length) }),
     allBox,
     el("div", { class: "sel-sums", id: "sel-sums" }, selSums(lines, showPrices)),
   ]);
@@ -4826,20 +4923,22 @@ function renderSelection() {
 const SEL_WIDE = window.matchMedia("(min-width: 1024px)");
 function selPlace(body) {
   const { actions, list, total } = body._parts;
-  if (SEL_WIDE.matches) { total.append(actions); body.replaceChildren(list, total); } else body.replaceChildren(actions, list, total);
+  const act = document.activeElement, had = actions.contains(act);
+  if (SEL_WIDE.matches) { placeKids(body, [list, total]); total.append(actions); } else placeKids(body, [actions, list, total]);
+  if (had && document.activeElement !== act) act.focus({ preventScroll: true });
 }
 SEL_WIDE.addEventListener("change", () => { const b = $(".sel-body"); if (b && b._parts) selPlace(b); });
 
 function selPriceKids(L, showPrices) {
   if (!showPrices) return [el("div", { class: "price", text: "•••" })];
   const d = discOf(L);
-  if (!d) return [el("div", { class: "price", text: selPrice(L, true) })];
-  return [el("div", { class: "was" }, [el("s", { text: selPrice(L, true) }), el("span", { class: "pct", text: "−" + pctText(d) })]), el("div", { class: "price", text: selNetPrice(L) })];
+  if (!d) return [el("div", { class: "price", text: oneLine(selPrice(L, true)) })];
+  return [el("div", { class: "was" }, [el("s", { text: oneLine(selPrice(L, true)) }), el("span", { class: "pct", text: "−" + pctText(d) })]), el("div", { class: "price", text: oneLine(selNetPrice(L)) })];
 }
 function selSums(lines, showPrices) {
   const tot = selTotal(lines);
   if (!tot.n) return [];
-  const line = (cls, label, value, id) => el("div", { class: "sum-line " + cls }, [el("span", { class: "lbl", text: label }), el("span", { class: "sum", id: id || null, text: showPrices ? value : "•••" })]);
+  const line = (cls, label, value, id) => el("div", { class: "sum-line " + cls }, [el("span", { class: "lbl", text: label }), el("span", { class: "sum", id: id || null, text: showPrices ? oneLine(value) : "•••" })]);
   if (!tot.off || !showPrices) return [line("net", tr(tot.from ? "Total, from" : "Total"), fmtAmt(tot.sum), "sel-sum")];
   return [line("gross", tr(tot.from ? "Total, from" : "Total"), fmtAmt(tot.sum), "sel-gross"), line("off", tr("Discount"), "− " + fmtAmt(tot.off), "sel-off"),
     line("net", tr(tot.from ? "With the discount, from" : "With the discount"), fmtAmt(tot.net), "sel-sum")];

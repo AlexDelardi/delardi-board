@@ -383,6 +383,7 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 #totals-box { padding: 12px 0 4px; }
 #totals-box .tbl :is(th, td) { padding: 8px; }
 #totals-box td.r { white-space: nowrap; }
+#totals-box thead th { overflow-wrap: normal; }
 #totals-box > .small { margin: 12px 0 0; }
 
 .tbl.pieces thead th { padding-top: 0; padding-bottom: 0; vertical-align: middle; }
@@ -400,7 +401,7 @@ th.r .th-in { justify-content: flex-end; }
 .facet-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
 .facet-pop { position: absolute; width: 304px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow-y: auto; background: var(--white); border-top: 2px solid var(--navy); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .facet-pop:focus { outline: none; }
-.fp-list { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 132px; max-height: 264px; overflow-y: auto; }
+.fp-list { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 132px; max-height: 330px; overflow-y: auto; }
 .fp-row { display: flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 0 6px; cursor: pointer; }
 .fp-row[hidden] { display: none; }
 .fp-row:hover { background: var(--card); }
@@ -421,7 +422,7 @@ th.r .th-in { justify-content: flex-end; }
 .fl-sec { flex: none; min-width: 0; margin: 0; padding: 0; border: 0; }
 .fl-sec legend { padding: 0; }
 .fl-ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); margin: 0 -6px; }
-.fl-ticks.long { max-height: 264px; overflow-y: auto; }
+.fl-ticks.long { max-height: 286px; overflow-y: auto; }
 .fl-sec .fp-q { margin-bottom: 8px; }
 .fl-pair { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .fl-field { min-width: 0; }
@@ -488,6 +489,8 @@ th.r .th-in { justify-content: flex-end; }
   #totals { display: contents; }
   #export-btn { order: 1; }
   #pager .pg-count { flex: 1 0 100%; text-align: center; }
+  #totals-box .tbl :is(th, td) { padding: 8px 6px; }
+  #totals-box thead th { letter-spacing: .04em; }
   .fl-head { padding-left: 16px; }
   .fl-body { padding: 16px; }
   .fl-foot { padding-left: 16px; padding-right: 16px; }
@@ -657,7 +660,7 @@ th.r .th-in { justify-content: flex-end; }
 .phv a:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .phv img, .phv .thumb { display: block; width: 88px; height: 88px; object-fit: cover; background: var(--mist); border: 1px solid var(--mist); }
 .phv .phv-main :is(img, .thumb), .phv .phv-one :is(img, .thumb) { width: 200px; height: 200px; }
-.phv .thumb.none { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--slate); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+.phv .thumb.none { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--navy-deep); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
 
 .pc-list { list-style: none; margin: -12px 0 0; padding: 0; }
 .pc-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--mist); min-width: 0; }
@@ -680,7 +683,7 @@ th.r .th-in { justify-content: flex-end; }
   .pc-form .pc-form-foot .btn { flex: 1 1 auto; }
 }
 
-#screen-import > * { margin-top: 0; margin-bottom: 16px; }
+#screen-import > * { margin-top: 0; margin-bottom: 16px; scroll-margin-top: calc(var(--kit-pin-h, 0px) + 12px); }
 
 .imp-pick { position: relative; display: inline-flex; }
 #imp-file { position: absolute; inset: 0; height: 100%; padding: 0; opacity: 0; pointer-events: none; }
@@ -1042,6 +1045,7 @@ function apiLimit(base = 20000) {
   return ms > 0 && ms < base ? ms : base;
 }
 
+const API_READS = /^(train_)?(ping|facets|facet|list|piece|reviews|diffs|export|origin|cost|photos|edit_options)$/;
 async function api(action, body, opts) {
   const payload = Object.assign({ action }, body || {});
   if (S.token) payload.token = S.token;
@@ -1057,6 +1061,7 @@ async function api(action, body, opts) {
     throw err;
   } finally {
     clearTimeout(timer);
+    if (!API_READS.test(action) && payload.apply !== false && !payload.check_only) stockMoved();
   }
   if (!res.ok) {
     if (res.status === 401) lockDown();
@@ -1116,6 +1121,7 @@ window.addEventListener("hashchange", () => {
 });
 function afterMove() {
   const was = S.routeName;
+  closePanels();
   renderAll();
   if (S.routeName === "piece") { if (was !== "piece" || (S.pc && S.pc.focusHead)) window.scrollTo(0, 0); }
   else if (was === "piece") backFromPiece();
@@ -1243,7 +1249,7 @@ async function resetTraining() {
 
 function closePanels() {
   kitMenuClose();
-  if (typeof closeFacet === "function") closeFacet(true);
+  closeTotals();
 }
 
 function renderGate() {
@@ -1270,6 +1276,7 @@ function lockDown() {
   { const h = $("#df-host"); if (h) h.innerHTML = ""; }
   { const h = $("#rv-host"); if (h) h.innerHTML = ""; if (typeof setReviewTab === "function") setReviewTab(); }
   S.list = null; S.listError = null; S.listBusy = false; S.facets = null;
+  { const h = $("#screen-pieces"); if (h) h.innerHTML = ""; }
   closePanels();
   if (typeof closePiece === "function") closePiece();
   hideToast(); $("#toast").textContent = "";
@@ -3031,8 +3038,9 @@ function listFilters() {
 
 function dropListAnswers() { listSeq++; }
 async function loadList(clamped) {
-  const seq = ++listSeq;
+  const seq = ++listSeq, key = listKey(), moved = stockMoves;
   S.listBusy = true;
+  if (listOld()) { drawChips(); drawFilterFoot(); drawPagerCount(); }
   try {
     const r = await api(act("list"), { filters: listFilters() });
     if (seq !== listSeq) return;
@@ -3042,7 +3050,8 @@ async function loadList(clamped) {
       S.page = Math.max(1, Math.ceil(count / size));
       return loadList(true);
     }
-    r.all = stockCount(r);
+    r.key = key;
+    r.all = stockCount(r, moved === stockMoves);
     S.list = r; S.listError = null;
   } catch (e) {
     if (seq !== listSeq) return;
@@ -3052,10 +3061,14 @@ async function loadList(clamped) {
   S.listBusy = false;
   drawResults();
 }
-function stockCount(r) {
+function listKey() { const f = listFilters(); delete f.page; delete f.sort; return JSON.stringify(f); }
+const listOld = () => !!S.list && S.list.key !== listKey();
+let stockMoves = 0;
+function stockMoved() { stockMoves++; if (S.list) S.list.all = undefined; }
+function stockCount(r, fresh) {
   const f = S.filters;
   if (f.q.trim() || f.brand || f.category || f.store || f.price_min !== null || f.price_max !== null || f.multi.brand.length || f.multi.store.length) return S.list ? S.list.all : undefined;
-  return (r.totals || []).reduce((n, t) => n + Number(t.pieces), 0);
+  return fresh ? (r.totals || []).reduce((n, t) => n + Number(t.pieces), 0) : undefined;
 }
 function filtersChanged() {
   S.page = 1;
@@ -3141,7 +3154,9 @@ function drawResults() {
   drawPager(L);
 }
 
+const hasArrived = (p) => p.state !== "in_transit";
 function arrivedCell(p) {
+  if (!hasArrived(p)) return el("td", { class: "c-since", text: "—" });
   if (p.arrived) return el("td", { class: "c-since", text: fmtDate(p.arrived) });
   if (p.arrived_year) return el("td", { class: "c-since est", title: tr("Estimated: the year this design last arrived. This piece has no arrival document.") }, "≈ " + p.arrived_year, el("span", { class: "meta", text: tr("estimated") }));
   return el("td", { class: "c-since", text: "—" });
@@ -3194,10 +3209,12 @@ function drawTotals(totals) {
     if ((totals || []).length) box.append(el("button", { type: "button", class: "btn quiet", id: "totals-open", "aria-haspopup": "dialog", onclick: openTotals, text: tr("Totals") }));
   });
 }
+S.totals = null;
+function closeTotals() { if (S.totals) S.totals.close(false); }
 function openTotals() {
   const f = S.filters, rows = stateOrder().map((s) => (S.list.totals || []).find((t) => t.state === s)).filter(Boolean);
   const narrowed = !!(f.q || f.brand || f.category || f.store || f.price_min !== null || f.price_max !== null || f.multi.brand.length || f.multi.store.length);
-  kitDialog({ title: tr("Totals by state"), lang: LANG, body: el("div", { id: "totals-box" },
+  const d = S.totals = kitDialog({ title: tr("Totals by state"), lang: LANG, onClose: () => { if (S.totals === d) S.totals = null; }, body: el("div", { id: "totals-box" },
     el("table", { class: "tbl" },
       el("thead", {}, el("tr", {}, el("th", { scope: "col", text: tr("State") }), el("th", { scope: "col", class: "r", text: tr("Pieces") }), el("th", { scope: "col", class: "r", text: tr("Value, so'm") }))),
       el("tbody", {}, rows.map((t) => el("tr", { "data-state": t.state },
@@ -3206,6 +3223,8 @@ function openTotals() {
     narrowed ? el("p", { class: "small", text: tr("Under the filters that are on, except State.") }) : null) });
 }
 
+const pagerCount = (L) => (!L ? "" : listOld() ? "…" : pl(Number(L.count), "piece"));
+function drawPagerCount() { const n = $("#pager .pg-count"); if (n) n.textContent = pagerCount(S.list); }
 function drawPager(L) {
   const box = $("#pager");
   if (!box) return;
@@ -3216,7 +3235,7 @@ function drawPager(L) {
   const page = Math.min(S.page, pages);
   const to = (n) => { S.page = n; loadList(); };
   box.append(
-    el("span", { class: "pg-count", text: L ? pl(count, "piece") : "" }),
+    el("span", { class: "pg-count", text: pagerCount(L) }),
     el("button", { type: "button", class: "btn", id: "pg-prev", disabled: page <= 1 || !L ? true : null, onclick: () => to(page - 1), text: tr("Previous") }),
     el("span", { class: "pg-n", "aria-live": "polite", text: tr("Page {n} of {m}", { n: page, m: pages }) }),
     el("button", { type: "button", class: "btn", id: "pg-next", disabled: page >= pages || !L ? true : null, onclick: () => to(page + 1), text: tr("Next") }));
@@ -3370,7 +3389,10 @@ function drawChips() {
         } }, listIcon("x"))));
     }
     if (chips.length || narrowed) box.append(el("button", { type: "button", class: "btn quiet", id: "f-clear", onclick: clearFilters, text: tr("Clear all") }));
-    if (L && !S.listError) box.append(el("span", { class: "found-n", id: "found-n", text: narrowed && L.all !== undefined ? foundWord(Number(L.count), L.all) : pl(Number(L.count), "piece") }));
+    if (L && !S.listError) {
+      const n = Number(L.count);
+      box.append(el("span", { class: "found-n", id: "found-n", text: listOld() ? "…" : narrowed && L.all >= n ? foundWord(n, L.all) : pl(n, "piece") }));
+    }
   });
 }
 function syncMultiSelects() {
@@ -3543,12 +3565,13 @@ function drawFilterPanel() {
   if (back) back.focus({ preventScroll: true });
 }
 function priceField(field, id, key, label) {
-  const typed = S.fp.typed;
+  const fp = S.fp, typed = fp.typed;
   const input = el("input", { type: "text", inputmode: "numeric", id, class: "price", autocomplete: "off", "aria-describedby": id + "-err",
     value: key in typed ? typed[key] : S.filters[key] === null ? "" : fmtUZS(S.filters[key]) });
   const err = el("span", { class: "form-err", id: id + "-err", hidden: true, text: tr("Write a whole number.") });
   const apply = () => {
     clearTimeout(S.priceTimers[key]);
+    if (fp.typed !== typed) return;
     const r = readAmount(input.value);
     markInvalid(input, r.invalid);
     err.hidden = !r.invalid;
@@ -3563,7 +3586,7 @@ function priceField(field, id, key, label) {
 function drawFilterFoot() {
   const b = $("#fl-show"), L = S.list;
   if (!b) return;
-  b.textContent = L && !S.listError ? tr("Show {n}", { n: pl(Number(L.count), "piece") }) : tr("Show the pieces");
+  b.textContent = L && !S.listError && !listOld() ? tr("Show {n}", { n: pl(Number(L.count), "piece") }) : tr("Show the pieces");
   for (const r of document.querySelectorAll("#fl-state .fp-row")) {
     const t = L && (L.totals || []).find((x) => x.state === r.dataset.value);
     r.querySelector(".fp-n").textContent = L ? String(t ? t.pieces : 0) : "";
@@ -3777,7 +3800,7 @@ function fact(label, value) {
   return el("div", { class: "pc-fact" }, el("dt", { class: "lbl", text: tr(label) }), el("dd", { text: blank(value) ? "—" : value }));
 }
 function arrivedFact(p) {
-  if (p.arrived || !p.arrived_year) return fact("Arrived", p.arrived ? fmtDate(p.arrived) : null);
+  if (!hasArrived(p) || p.arrived || !p.arrived_year) return fact("Arrived", hasArrived(p) && p.arrived ? fmtDate(p.arrived) : null);
   const f = fact("Arrived", "≈ " + p.arrived_year + ", " + tr("estimated"));
   f.lastChild.append(el("span", { class: "small pc-est", text: tr("Estimated: the year this design last arrived. This piece has no arrival document.") }));
   return f;
@@ -4963,7 +4986,7 @@ const pieceButton = (id, name, small) => el("button", { type: "button", class: "
   el("span", { class: "item", text: name }), " ", el("span", { class: "small" }, small));
 
 let rvSeq = 0, rvDraws = 0;
-function rvState() { return S.rv || (S.rv = { items: null, err: null, ans: null }); }
+function rvState() { return S.rv || (S.rv = { items: null, err: null, ans: null, notes: {} }); }
 function setReviewTab() { setTabCount("review", "Review", S.reviewCount); }
 
 async function loadReviews() {
@@ -5066,7 +5089,7 @@ function reviewRow(r, manage, rv) {
 }
 
 function answerForm(r, a) {
-  const keep = (ev) => { a.note = ev.target.value; };
+  const keep = (ev) => { a.note = rvState().notes[a.id] = ev.target.value; };
   return el("tr", { class: "rv-formrow" }, el("td", { colspan: "5" },
     el("form", { class: "rv-form", id: "rv-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); confirmAnswer(); } },
       el("label", { class: "rv-field", for: "rv-note" },
@@ -5076,7 +5099,7 @@ function answerForm(r, a) {
       el("div", { class: "pc-form-foot" },
         el("button", { type: "submit", class: "btn primary", id: "rv-confirm", disabled: a.busy ? true : null, text: tr("Confirm") }),
         el("button", { type: "button", class: "btn", id: "rv-cancel", disabled: a.busy ? true : null,
-          onclick: () => { const x = rvState().ans; rvState().ans = null; drawReviews(); focusAfter(x.id, x.resolution); }, text: tr("Cancel") })))));
+          onclick: () => { const x = rvState().ans; rvState().ans = null; delete rvState().notes[x.id]; drawReviews(); focusAfter(x.id, x.resolution); }, text: tr("Cancel") })))));
 }
 
 function focusAfter(id, resolution, removed) {
@@ -5096,8 +5119,7 @@ function focusAfter(id, resolution, removed) {
 function pickAnswer(id, resolution) {
   const rv = rvState();
   if (rv.ans && (rv.ans.busy || rv.ans.confirming)) return;
-  const same = rv.ans && rv.ans.id === id;
-  rv.ans = { id, resolution, note: same ? rv.ans.note : "", err: null, busy: false, confirming: false };
+  rv.ans = { id, resolution, note: rv.notes[id] || "", err: null, busy: false, confirming: false };
   drawReviews();
   const n = $("#rv-note");
   if (n && !touchDevice()) n.focus();
@@ -5129,7 +5151,7 @@ async function confirmAnswer() {
     const nextItem = rv.items[idx + 1] || rv.items[idx - 1];
     rv.items = rv.items.filter((r) => r.review_id !== a.id);
     S.reviewCount = rv.items.length;
-    rv.ans = null;
+    rv.ans = null; delete rv.notes[a.id];
     setReviewTab(); drawReviews();
     if ($("#rv-host")) focusAfter(a.id, a.resolution, { next: nextItem ? nextItem.review_id : null });
     toast(tr("Review closed."));
@@ -5157,12 +5179,18 @@ Object.assign(RU, {
   "Keep ours: all {n}?": "Оставить наше: все {n}?",
   "Take Colibri's: all {n}?": "Взять из Colibri: все {n}?",
   "All pages, not only the lines on this one.": "Все страницы, а не только строки на этой.",
+  "At most 2 000 lines at once. Choose a brand or a field.": "Не больше 2 000 строк за раз. Выберите бренд или поле.",
+  "Keep ours on {n} lines?": "Оставить наше в {n} строках?",
   "{a}–{b} of {n}": "{a}–{b} из {n}",
   "Take Colibri's value on {n} lines?": "Взять значение Colibri в {n} строках?",
   "The pieces change at once. Their history keeps the old values.": "Изделия изменятся сразу. Прежние значения останутся в истории.",
   "Colibri will not raise these values again.": "Colibri больше не поднимет эти значения.",
   "Kept ours.": "Оставили наше.",
   "Updated from Colibri.": "Обновлено из Colibri.",
+  "Kept ours: {n}.": "Оставили наше: {n}.",
+  "Updated from Colibri: {n}.": "Обновлено из Colibri: {n}.",
+  "Already decided elsewhere.": "Уже решено на другом устройстве.",
+  "Page {n} did not load; page 1 is shown.": "Страница {n} не загрузилась, показана страница 1.",
   "{n} skipped: the piece has left stock.": "Пропущено: {n} (изделие уже не на складе).",
   "No differences. Colibri and Stock agree.": "Расхождений нет. Colibri и Склад совпадают.",
   "Could not load the differences.": "Не удалось загрузить расхождения.",
@@ -5177,8 +5205,9 @@ const DIFF_FIELD = { price: "Price", size: "Size", barcode: "Barcode", design: "
 const diffFieldWord = (f) => tr(DIFF_FIELD[f] || humanKey(f));
 const diffValue = (d, v) => (blank(v) ? "—" : d.field === "price" && /^\d+$/.test(String(v)) ? fmtUZS(Number(v)) : String(v));
 
+const DF_MOST = 2000;
 let dfSeq = 0, dfDraws = 0;
-function dfState() { return S.df || (S.df = { data: null, err: null, filters: { brand: "", field: "" }, shown: {}, page: 1, sel: new Set(), busy: false }); }
+function dfState() { return S.df || (S.df = { data: null, err: null, filters: { brand: "", field: "" }, shown: {}, page: 1, sel: new Set(), busy: false, asking: false, at: null }); }
 function dfFilters(df) { const f = {}; if (df.filters.brand) f.brand = df.filters.brand; if (df.filters.field) f.field = df.filters.field; return f; }
 function setDiffTab() { setTabCount("colibri", "Colibri", S.diffCount); }
 const dfPages = (data) => Math.max(1, Math.ceil(data.total / (data.per_page || 100)));
@@ -5187,40 +5216,50 @@ function dfTake(df, data, asked) {
   df.page = Number(data.page) || 1;
   const shown = new Set(data.rows.map((r) => r.diff_id));
   df.sel = new Set([...df.sel].filter((id) => shown.has(id)));
-  let reset = false;
-  if (df.filters.brand && !data.brands.includes(df.filters.brand)) { df.filters.brand = ""; reset = true; }
-  if (df.filters.field && !data.open_by_field[df.filters.field]) { df.filters.field = ""; reset = true; }
-  if (reset) { df.page = 1; return data.open_all > 0; }
-  if (df.page > dfPages(data)) { df.page = dfPages(data); return true; }
-  return false;
+  let again = false;
+  if (df.filters.brand && !data.brands.includes(df.filters.brand)) { df.filters.brand = ""; again = true; }
+  if (df.filters.field && !data.open_by_field[df.filters.field]) { df.filters.field = ""; again = true; }
+  if (again) { df.page = 1; again = data.open_all > 0; }
+  else if (df.page > dfPages(data)) { df.page = dfPages(data); again = true; }
+  if (again) df.data = null;
+  return again;
 }
 function dfAsk(filters, page) { return api("diffs", { filters: page > 1 ? Object.assign({ page }, filters) : filters }); }
+function dfHold(df) {
+  const host = $("#df-host"), a = document.activeElement;
+  if (!host) return;
+  if (a && a.id && host.contains(a)) df.at = a.id;
+  for (const n of host.querySelectorAll(df.busy ? "button:not(.rv-piece), input, select" : "button:not(.rv-piece), input")) n.disabled = true;
+}
 
 async function loadDiffs(asked) {
   if (S.locked || !S.rights.manage || S.training) return;
   const df = dfState();
+  if (asked === true) { df.asking = true; dfHold(df); }
   const seq = ++dfSeq, filters = dfFilters(df);
   try {
     const data = await dfAsk(filters, df.page);
     if (S.locked || S.df !== df || seq !== dfSeq) return;
+    if (df.asking) df.sel = new Set();
     if (dfTake(df, data, filters)) return loadDiffs(asked);
   } catch (e) {
     if (S.locked || S.df !== df || seq !== dfSeq) return;
     if (!df.data) df.err = e.message;
     else {
       df.filters = { brand: df.shown.brand || "", field: df.shown.field || "" };
-      df.page = Math.min(Number(df.data.page) || 1, dfPages(df.data));
-      if (asked === true) toast(e.message, true);
+      df.page = Number(df.data.page) || 1;
+      if (df.asking) toast(e.message, true);
     }
   }
+  df.asking = false;
   setDiffTab();
   drawDiffs();
 }
 async function dfTurn(page) {
   const df = S.df;
-  if (!df || df.busy) return;
+  if (!df || df.busy || df.asking) return;
   const was = df.data;
-  df.page = page; df.sel = new Set();
+  df.page = page;
   await loadDiffs(true);
   if (S.df !== df || df.data === was || !$("#df-host")) return;
   window.scrollTo(0, 0);
@@ -5239,7 +5278,7 @@ function drawDiffs() {
   const host = $("#df-host");
   if (!host || S.locked) return;
   const df = dfState();
-  const a = document.activeElement, keep = a && host.contains(a) ? a.getAttribute("data-piece") : null;
+  const a = document.activeElement, here = a && host.contains(a), keep = here ? a.getAttribute("data-piece") : null;
   host.innerHTML = "";
   host.setAttribute("data-draws", ++dfDraws);
   if (df.err && !df.data) {
@@ -5250,15 +5289,15 @@ function drawDiffs() {
   const d = df.data;
   if (!d.open_all) { host.append(el("p", { class: "rv-empty", id: "df-empty", text: tr("No differences. Colibri and Stock agree.") })); return; }
 
-  const pickFilter = (key) => (ev) => { df.filters[key] = ev.target.value; df.sel = new Set(); df.page = 1; loadDiffs(true); };
-  const nSel = df.sel.size, off = df.busy ? true : null;
+  const pickFilter = (key) => (ev) => { df.filters[key] = ev.target.value; df.page = 1; loadDiffs(true); };
+  const nSel = df.sel.size, off = df.busy || df.asking ? true : null;
   host.append(el("div", { class: "df-bar" },
     el("label", { class: "df-f" }, el("span", { class: "lbl", text: tr("Brand") }),
-      el("select", { id: "df-brand", onchange: pickFilter("brand"), disabled: off },
+      el("select", { id: "df-brand", onchange: pickFilter("brand"), disabled: df.busy },
         el("option", { value: "", text: tr("All brands") }),
         d.brands.map((b) => el("option", { value: b, selected: df.filters.brand === b ? true : null, text: b })))),
     el("label", { class: "df-f" }, el("span", { class: "lbl", text: tr("Field") }),
-      el("select", { id: "df-field", onchange: pickFilter("field"), disabled: off },
+      el("select", { id: "df-field", onchange: pickFilter("field"), disabled: df.busy },
         el("option", { value: "", text: tr("All fields") }),
         Object.keys(DIFF_FIELD).filter((f) => d.open_by_field[f]).map((f) =>
           el("option", { value: f, selected: df.filters.field === f ? true : null, text: diffFieldWord(f) + " (" + d.open_by_field[f] + ")" })))),
@@ -5300,55 +5339,90 @@ function drawDiffs() {
   const pages = dfPages(d), size = d.per_page || 100, page = Math.min(Number(d.page) || 1, pages);
   if (pages > 1) host.append(el("div", { class: "pager", id: "df-pager" },
     el("span", { class: "pg-count", text: tr("{a}–{b} of {n}", { a: (page - 1) * size + 1, b: Math.min(page * size, d.total), n: d.total }) }),
-    el("button", { type: "button", class: "btn", id: "df-prev", disabled: page <= 1 || df.busy ? true : null, onclick: () => dfTurn(page - 1), text: tr("Previous") }),
+    el("button", { type: "button", class: "btn", id: "df-prev", disabled: page <= 1 || off ? true : null, onclick: () => dfTurn(page - 1), text: tr("Previous") }),
     el("span", { class: "pg-n", text: tr("Page {n} of {m}", { n: page, m: pages }) }),
-    el("button", { type: "button", class: "btn", id: "df-next", disabled: page >= pages || df.busy ? true : null, onclick: () => dfTurn(page + 1), text: tr("Next") })));
+    el("button", { type: "button", class: "btn", id: "df-next", disabled: page >= pages || off ? true : null, onclick: () => dfTurn(page + 1), text: tr("Next") })));
   if (keep) { const n = pieceOpener(keep); if (n) n.focus({ preventScroll: true }); }
+  else if (!off && df.at) {
+    const n = document.getElementById(df.at);
+    df.at = null;
+    if (n && !touchDevice() && (here || a === document.body || !a)) n.focus({ preventScroll: true });
+  }
 }
 
+async function dfCollect(filters) {
+  const ids = new Set();
+  for (let page = 1, pages = 1; page <= pages; page++) {
+    const d = await dfAsk(filters, page);
+    pages = d.total > DF_MOST ? 1 : dfPages(d);
+    if (d.total > DF_MOST) return { over: true };
+    for (const r of d.rows) ids.add(r.diff_id);
+  }
+  return { ids: [...ids], over: ids.size > DF_MOST };
+}
+function dfSaid(take, r, n) {
+  const done = Number(take ? r.taken : r.kept) || 0;
+  const words = !done ? null : n === 1 ? tr(take ? "Updated from Colibri." : "Kept ours.") : tr(take ? "Updated from Colibri: {n}." : "Kept ours: {n}.", { n: done });
+  return [words, r.skipped ? tr("{n} skipped: the piece has left stock.", { n: r.skipped }) : null].filter(Boolean).join(" ") || tr("Already decided elsewhere.");
+}
 async function decideDiffs(take, what) {
   const df = S.df;
-  if (!df || !df.data || df.busy || S.locked) return;
-  const n = what.all ? df.data.total : what.ids.length, shown = df.shown;
-  if (!n) return;
-  if (what.all || (take && n > 1)) {
+  if (!df || !df.data || df.busy || df.asking || S.locked) return;
+  const data = df.data, shown = df.shown, many = !!what.all && data.total > data.rows.length;
+  let ids = what.all ? data.rows.map((r) => r.diff_id) : what.ids;
+  if (!ids.length) return;
+  const gone = () => S.locked || S.df !== df;
+  if (many) {
+    df.busy = true; dfHold(df);
+    let got = null, err = null;
+    try { got = await dfCollect(shown); } catch (e) { err = e.message; }
+    if (gone()) return;
+    df.busy = false; drawDiffs();
+    if (!$("#df-host")) return;
+    if (err || got.over) { toast(err || tr("At most 2 000 lines at once. Choose a brand or a field."), true); return; }
+    ids = got.ids;
+    if (!ids.length) { loadDiffs(); return; }
+  }
+  const n = ids.length;
+  if (what.all || n > 1) {
     const title = what.all ? tr(take ? "Take Colibri's: all {n}?" : "Keep ours: all {n}?", { n })
-      : tr("Take Colibri's value on {n} lines?", { n });
+      : tr(take ? "Take Colibri's value on {n} lines?" : "Keep ours on {n} lines?", { n });
     const body = [take ? tr("The pieces change at once. Their history keeps the old values.") : tr("Colibri will not raise these values again.")];
     if (what.all) {
-      const by = [shown.brand, shown.field ? diffFieldWord(shown.field) : null].filter(Boolean);
-      if (by.length) body.unshift(by.join(" · "));
-      if (n > df.data.rows.length) body.push(tr("All pages, not only the lines on this one."));
+      body.unshift((shown.brand || tr("All brands")) + " · " + (shown.field ? diffFieldWord(shown.field) : tr("All fields")));
+      if (many) body.push(tr("All pages, not only the lines on this one."));
     }
-    const on = what.all ? df.data.rows : what.ids.map((id) => df.data.rows.find((r) => r.diff_id === id));
-    const changes = take && on.length === n && n <= 10 && on.every(Boolean)
+    const on = ids.map((id) => data.rows.find((r) => r.diff_id === id));
+    const changes = take && n <= 10 && on.every(Boolean)
       ? on.map((r) => ({ label: serialSaid(r.serial) + " · " + diffFieldWord(r.field), was: diffValue(r, r.ours), becomes: diffValue(r, r.colibri) })) : null;
     const ok = await kitConfirm({ title, body, changes, ok: tr(take ? "Take Colibri's" : "Keep ours"), cancel: tr("Cancel"), lang: LANG });
-    if (!ok || S.locked || S.df !== df || df.busy) return;
+    if (!ok || gone() || df.busy) return;
   }
-  const page = what.all ? 1 : Number(df.data.page) || 1;
-  dfSeq++;
-  df.filters = { brand: shown.brand || "", field: shown.field || "" }; df.page = page;
+  const was = what.all ? 1 : Number(data.page) || 1;
+  dfSeq++; df.asking = false;
+  df.filters = { brand: shown.brand || "", field: shown.field || "" }; df.page = was;
   df.busy = true; drawDiffs();
-  const req = what.all ? { take, filters: shown } : { take, ids: what.ids, shown };
   try {
-    const r = await api("diff_decide", req);
-    if (S.locked || S.df !== df) return;
-    const list = page > 1 ? await dfAsk(shown, page).catch(() => r.list) : r.list;
-    if (S.locked || S.df !== df) return;
+    const r = await api("diff_decide", { take, ids, shown });
+    if (gone()) return;
+    const page = Math.min(was, dfPages(r.list));
+    let list = r.list, late = false;
+    if (page > 1) { try { list = await dfAsk(shown, page); } catch (e) { late = true; } }
+    if (gone()) return;
+    dfSeq++;
     df.busy = false;
     const again = dfTake(df, list, shown);
     setDiffTab();
     if (again) await loadDiffs(); else drawDiffs();
-    if (S.locked || S.df !== df) return;
-    toast(tr(take && r.taken ? "Updated from Colibri." : "Kept ours.") + (r.skipped ? " " + tr("{n} skipped: the piece has left stock.", { n: r.skipped }) : ""));
-    if (!touchDevice() && $("#df-host")) { const next = $("#df-rows .df-keep") || $("#tab-colibri"); if (next) next.focus(); }
+    if (gone()) return;
+    toast(dfSaid(take, r, n) + (late ? " " + tr("Page {n} did not load; page 1 is shown.", { n: page }) : ""), late);
+    if (!touchDevice() && $("#df-host")) { const next = $("#df-rows .df-keep") || $("#df-host .err-panel .btn") || $("#tab-colibri"); if (next) next.focus(); }
     if (take && r.taken) {
       if (typeof loadList === "function") loadList();
       if (S.pc && typeof loadPiece === "function") loadPiece(S.pc.id);
     }
   } catch (e) {
-    if (S.locked || S.df !== df) return;
+    if (gone()) return;
     df.busy = false;
     toast(e.message, true);
     loadDiffs();
@@ -5730,6 +5804,8 @@ Object.assign(RU, {
   "The file was not loaded.": "Файл не загружен.",
   "Not clear whether the file was loaded.": "Неясно, загрузился ли файл.",
   "If you choose the file again, the pieces already loaded show “No change”.": "Если выбрать файл снова, уже загруженные изделия будут отмечены «Без изменений».",
+  "Too large.": "Файл слишком большой.",
+  "A row of the file has a cell that cannot be read.": "В одной из строк файла есть ячейка, которую не удалось прочитать.",
   "The file has more than 2 000 rows. Split it.": "В файле больше 2 000 строк. Разделите его на несколько.",
   "The file has more than 500 to-order rows. Split it.": "В файле больше 500 строк «Под заказ» и «Снят с заказа». Разделите его на несколько.",
   "Rows with errors: {n}. Stock has changed since the check: choose the file again.": "Строк с ошибками: {n}. Склад изменился после проверки: выберите файл снова.",
@@ -6033,13 +6109,22 @@ function importRedraw() {
   const same = id ? document.getElementById(id) : null, n = same && !same.disabled ? same : here ? $("#imp-file") : null;
   if (n) n.focus({ preventScroll: true });
 }
+function importSay() {
+  importRedraw();
+  if (route().name !== "import" || S.locked) return;
+  const n = $("#imp-err") || $("#imp-busy") || $("#imp-done") || $("#imp-preview"), top = $("#app > .top");
+  if (!n || !top) return;
+  const end = n.id === "imp-preview" ? $("#imp-summary") : n;
+  if (n.getBoundingClientRect().top < top.getBoundingClientRect().bottom || end.getBoundingClientRect().bottom > window.innerHeight) n.scrollIntoView({ block: "start" });
+}
 function importLoadFailed(e) {
-  if (e.status >= 400 && !blank(e.raw)) {
+  if (e.status >= 400 && e.status < 500 && !blank(e.raw)) {
     const rows = /^The file has (\d+) row\(s\) with errors\./.exec(e.raw), design = /^Row (\d+): the design the preview found/.exec(e.raw);
     return { errHead: "The file was not loaded.", err: rows ? tr("Rows with errors: {n}. Stock has changed since the check: choose the file again.", { n: rows[1] })
       : design ? tr("Row {n}: its design is no longer clear. Stock has changed since the check: choose the file again.", { n: design[1] }) : e.message };
   }
-  return { errHead: "Not clear whether the file was loaded.", err: (e.status === undefined ? tr("The server did not answer. Try again.") : e.message) + " "
+  const why = e.status === undefined ? tr("The server did not answer. Try again.") : e.message;
+  return { errHead: "Not clear whether the file was loaded.", err: why + (/[.!?…]$/.test(why) ? " " : ". ")
     + tr("If you choose the file again, the pieces already loaded show “No change”.") };
 }
 
@@ -6048,7 +6133,7 @@ async function importFile(file) {
   const seq = im.seq = (im.seq || 0) + 1;
   const current = () => S.imp === im && im.seq === seq && !S.locked;
   Object.assign(im, { busy: "Reading the file…", err: null, res: null, rows: null, done: null, file: file.name, guide: null });
-  importRedraw();
+  importSay();
   try {
     let sheet;
     try { sheet = await kitXlsxRead(await file.arrayBuffer()); }
@@ -6057,7 +6142,7 @@ async function importFile(file) {
     const parsed = uploadRows(sheet);
     if (parsed.missing.length) throw new Error(tr("These Colibri headings are missing: {h}", { h: parsed.missing.join(", ") }));
     if (!parsed.rows.length) throw new Error(tr("The file has no rows under the headings."));
-    im.busy = "Checking…"; importRedraw();
+    im.busy = "Checking…"; importSay();
     const res = await api("import", { file_name: file.name, rows: parsed.rows, apply: false });
     if (!current()) return;
     Object.assign(im, { busy: null, rows: parsed.rows, res });
@@ -6065,7 +6150,7 @@ async function importFile(file) {
     if (!current()) return;
     Object.assign(im, { busy: null, err: e.message, errHead: "The file was not checked.", res: null, rows: null });
   }
-  importRedraw();
+  importSay();
 }
 const IMPORT_CONFIRM = [["update", "Will update"], ["create", "New pieces"], ["new_designs", "New designs"], ["new_colours", "New colours"],
   ["new_brands", "New brands"], ["to_order", "Marked to order"], ["off_order", "Taken off order"], ["pending", "Waiting for their piece"]];
@@ -6097,7 +6182,7 @@ async function importApply() {
     changes: parts.changes, ok: tr("Load"), cancel: tr("Cancel"), lang: LANG });
   im.confirming = false;
   if (!ok || route().name !== "import" || S.imp !== im || im.seq !== seq || !im.rows || im.busy || S.locked) return;
-  im.busy = "Loading…"; im.err = null; importRedraw();
+  im.busy = "Loading…"; im.err = null; importSay();
   try {
     const res = await api("import", { file_name: im.file, rows: im.rows, apply: true });
     if (S.imp !== im || im.seq !== seq) return;
@@ -6112,7 +6197,7 @@ async function importApply() {
     if (S.imp !== im || im.seq !== seq) return;
     Object.assign(im, { busy: null }, importLoadFailed(e));
   }
-  importRedraw();
+  importSay();
 }
 async function importCheckPending() {
   const im = S.imp;
@@ -6123,7 +6208,7 @@ async function importCheckPending() {
     im.done = !r.applied ? tr("Checked: none of the waiting pieces is in stock yet.")
       : r.waiting ? tr("Applied to {n} pieces. Still waiting: {w}.", { n: r.applied, w: r.waiting }) : tr("Applied to {n} pieces.", { n: r.applied });
   } catch (e) { if (S.imp !== im || S.locked) return; im.err = e.message; im.errHead = "Could not check the waiting rows."; }
-  importRedraw();
+  importSay();
 }
 async function importRemoveWaiting(row) {
   const im = S.imp;
@@ -6136,7 +6221,7 @@ async function importRemoveWaiting(row) {
     im.waiting = r.waiting; im.waitingRows = r.rows || []; im.err = null;
     im.done = tr("Removed the waiting row for {s}.", { s: [row.brand, row.serial].filter((x) => !blank(x)).join(" ") });
   } catch (e) { if (S.imp !== im || S.locked) return; im.err = e.message; im.errHead = "Could not remove the row."; }
-  importRedraw();
+  importSay();
 }
 async function importRefreshWaiting() {
   const im = S.imp;
