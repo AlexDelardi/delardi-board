@@ -582,11 +582,12 @@ function renderHeader() {
     leaveClientLabel: tr("Leave client view"), leaveClientShort: tr("Leave"),
   });
 }
-// The menu's "This tool": the catalogue's ways in, as on the start screen; the reports for the catalogue's owner.
+// The menu's "This tool": the catalogue's ways in, as on the start screen; the reports for the catalogue's owner. The
+// selection is not here: it stands once, with its count, under "With a client" (selectionMenuLink).
 function catSections() {
   const view = parseHash().view;
-  const cur = { start: "", brands: "brands", categories: "categories", cat: "categories", types: "categories", collections: "collections", selection: "selection", reports: "reports" }[view];
-  const list = [["", "Home"], ["brands", "Brands"], ["categories", "Category"], ["collections", "Collections"], ["selection", "Selection"]];
+  const cur = { start: "", brands: "brands", categories: "categories", cat: "categories", types: "categories", collections: "collections", reports: "reports" }[view];
+  const list = [["", "Home"], ["brands", "Brands"], ["categories", "Category"], ["collections", "Collections"]];
   if (S.ref && S.ref.can_manage) list.push(["reports", "Error reports"]);
   return list.map(([k, label]) => ({ label: tr(label), href: "#/" + k, current: cur === k }));
 }
