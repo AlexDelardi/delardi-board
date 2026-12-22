@@ -107,6 +107,7 @@ select.btn { width: auto; padding-right: 32px; -webkit-appearance: none; appeara
 .toast.err .toast-text { min-width: 0; padding: 8px 0; overflow-wrap: anywhere; }
 .toast-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-left: auto; padding: 0; background: transparent; border: 0; color: var(--alert); }
 .toast-x:hover { background: var(--card); }
+body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }   /* a question is open: only its own buttons answer */
 .toast-x svg { width: 20px; height: 20px; }
 /* a locked page is blurred and cannot be used while the home page takes over (ui/hub.js) */
 #app.gated { filter: blur(3px); pointer-events: none; user-select: none; }

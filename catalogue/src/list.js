@@ -321,7 +321,7 @@ function renderList() {
         const d = await v2List(f, L.ids.length, PAGE);
         L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total; L.pref = Object.assign(L.pref || {}, d.pref);
         if (!d.ids.length) L.total = L.ids.length;   // the server has no more: nothing is promised
-      } catch (e) { toast(e.message, true); }
+      } catch (e) { if (!S.locked) toast(e.message, true); }
       const y = window.scrollY; render(); window.scrollTo(0, y);
     } }, [tr("Show more")]);
     out.push(el("div", { class: "more" }, [el("span", { class: "count-line", style: "margin:0 14px 0 0", text: tr("Showing {a} of {n}", { a: L.rows.length, n: shownTotal }) }), more]));

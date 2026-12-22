@@ -100,6 +100,13 @@ module.exports = async (browser) => {
       ok(await page.isDisabled("#sheet-go") && (await page.textContent("#sheet-go")) === "Preparing…" && await page.evaluate(() => S.selSheet.file === null), "pdf: while the file is made the main button waits, disabled");
       ok((await page.textContent("#sheet-hint")) === "The PDF is saved to your downloads.", "pdf: without sharing the panel says the PDF goes to the downloads", await page.textContent("#sheet-hint"));
       await ready(page, "Save PDF");
+      // it cannot be made: the panel says so itself, nothing lies over its buttons; then it can
+      await page.evaluate(() => { window.__sheet = pdfSheet; pdfSheet = () => Promise.reject(new Error("zz")); sheetPrepare(S.selSheet); });
+      await page.waitForFunction(() => { const b = document.querySelector("#sheet-go"); return !b.disabled && b.textContent === "Try again"; });
+      ok((await page.textContent("#sheet-hint")) === "Could not prepare the PDF." && !(await page.$("#toast.show.err")), "pdf: a PDF that cannot be made is said in the panel, not over it");
+      await page.evaluate(() => { pdfSheet = window.__sheet; });
+      await page.click("#sheet-go"); await ready(page, "Save PDF");
+      ok((await page.textContent("#sheet-hint")) === "The PDF is saved to your downloads.", "pdf: made on the second try, the panel no longer says it failed");
       const f1 = await pdfNow(page), w1 = wellMade(f1);
       ok(good(w1, 1), "pdf: one piece makes a well-formed one-page PDF 1.4 (header, %%EOF, startxref at the xref table, every object where the table says, one JPEG a page, A4)", w1);
       ok(f1.isFile && f1.type === "application/pdf" && f1.name === "Delardi_Selection_" + day + ".pdf", "pdf: with no name typed the file is Delardi_Selection_<day>.pdf", f1.name);

@@ -198,6 +198,10 @@ module.exports = async (browser) => {
     await page.evaluate(() => toast("It failed.", true));
     await page.waitForTimeout(3600);
     ok(await page.isVisible("#toast.show.err"), "an error is still there after 3.6 seconds");
+    await page.evaluate(() => { kitConfirm({ title: "Zz?", ok: "Zz it", lang: "en" }); });
+    await page.waitForSelector(".kit-dlg");
+    ok(await page.isHidden("#toast .toast-x") && await page.isVisible("#toast.show.err"), "while a question is open an error stays but shows no button to tap");
+    await page.keyboard.press("Escape"); await page.waitForFunction(() => !document.querySelector(".kit-dlg"));
     await page.click("#toast .toast-x");
     ok(await count(page, "#toast.show") === 0 && await count(page, "#toast button") === 0, "and goes when it is closed");
     // a list that does not load: what failed, and the same thing asked again

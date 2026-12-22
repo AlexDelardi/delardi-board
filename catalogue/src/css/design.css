@@ -52,6 +52,7 @@
 .buyer .b-side { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13px; text-align: right; }
 .buyer .b-price { font-variant-numeric: tabular-nums; }
 .buyer .b-ticket { color: var(--slate); }
+.buyer a.b-client, .buyer a.b-ticket { display: inline-flex; align-items: center; min-height: 44px; }
 .buyer.here .b-client { text-decoration-thickness: 2px; }
 .buyer.refund .b-price { color: var(--slate); }
 .chip-here { font-size: 11px; padding: 1px 6px; border: 1px solid var(--mist); color: var(--slate); }

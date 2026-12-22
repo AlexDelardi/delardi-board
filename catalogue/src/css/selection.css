@@ -46,6 +46,7 @@
 .sel-sheet input[type="text"] { font-size: 16px; }
 .sel-sheet label.lbl { display: block; margin-bottom: 6px; }
 .sel-hint { font-size: 13px; color: var(--slate); margin: 4px 0 0; }
+.sel-hint.err { color: var(--alert); }
 @media (max-width: 599px) {
   .sel-row { grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 12px; align-items: start; }
   .sel-ph { width: 76px; }
@@ -105,3 +106,4 @@
   .ps-small { display: flex; flex-direction: column; gap: 3pt; font-size: 8pt; color: #5B6478; padding-top: 8pt; border-top: .6pt solid #D8D3C7; }
   .ps-by { color: #001A4A; font-size: 9pt; }
 }
+.sel-back { display: inline-flex; align-items: center; min-height: 44px; }

@@ -350,7 +350,7 @@ function renderSelection() {
       } }, [tr("Keep as my selection")])
       : el("button", { class: "linkbtn", type: "button", onclick: cartClear }, [tr("Clear the selection")]),
   ]);
-  const note = shared ? el("p", { class: "page-sub" }, [tr("This list came by link. Yours is untouched."), " ", el("a", { href: "#/selection", text: tr("Back to my selection") })]) : null;
+  const note = shared ? el("p", { class: "page-sub" }, [tr("This list came by link. Yours is untouched."), " ", el("a", { class: "sel-back", href: "#/selection", text: tr("Back to my selection") })]) : null;
   return [...head, note, actions, el("div", { class: "sel-list", id: "sel-list" }, lines.map(row)), total];
 }
 

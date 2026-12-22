@@ -67,6 +67,7 @@ function setClient(on) {
   store(CLIENT_KEY, S.client ? "1" : null);
   if (S.client) heldBoxes().forEach(dropReasons);
   if (S.client && !was) {
+    hideToast();   // a staff error waiting to be closed is not for the client
     S.histDepth = 0;   // the model page's Back button must not step back past the guard
     try {
       if (S.layerPushed) { S.layerPushed = false; history.replaceState({ catClient: 1, guard: 1 }, "", location.href); }

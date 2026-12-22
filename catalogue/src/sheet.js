@@ -63,8 +63,7 @@ function sheetPrepare(o) {
     sheetButton(o);
   }).catch(() => {
     if (S.selSheet !== o || o.job !== job) return;
-    o.failed = true; sheetButton(o);
-    toast(tr("Could not prepare the PDF."), true);
+    o.failed = true; sheetButton(o);   // the panel says so itself: a message over it would lie on its own "Try again"
   });
 }
 // The main button and the line under the options, as things stand: waiting, ready to share or to save, or to try again.
@@ -74,7 +73,8 @@ function sheetButton(o) {
   btn.disabled = !o.file && !o.failed;
   btn.setAttribute("aria-busy", !o.file && !o.failed ? "true" : "false");
   btn.textContent = o.failed ? tr("Try again") : !o.file ? tr("Preparing…") : tr(o.share ? "Share PDF" : "Save PDF");
-  if (hint) hint.textContent = tr(o.share ? "The PDF can be sent straight to Telegram or saved to Files." : "The PDF is saved to your downloads.");
+  if (hint) hint.classList.toggle("err", o.failed);
+  if (hint) hint.textContent = o.failed ? tr("Could not prepare the PDF.") : tr(o.share ? "The PDF can be sent straight to Telegram or saved to Files." : "The PDF is saved to your downloads.");
 }
 // Into the downloads, through a link to the file held in memory. The address is given back when the panel closes
 // (or a minute on): at once would be too soon for a browser still reading the file.

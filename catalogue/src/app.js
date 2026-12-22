@@ -411,6 +411,7 @@ const go = (hash) => { if (location.hash === hash) route(); else location.hash =
 window.addEventListener("hashchange", () => {
   if (S.curView === "list" && S.list) S.list.scrollY = window.scrollY;
   S.histDepth = (S.histDepth || 0) + 1;
+  if ($(".toast-x")) hideToast();   // an error belongs to the page it happened on
   S.layerPushed = false; closeAllLayers();
   if (clientMark() && !(history.state && history.state.catClient)) { try { history.replaceState(clientMark(), "", location.href); } catch (e) { /* ignore */ } }
   route();

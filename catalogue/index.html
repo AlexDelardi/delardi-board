@@ -352,6 +352,7 @@ select.btn { width: auto; padding-right: 32px; -webkit-appearance: none; appeara
 .toast.err .toast-text { min-width: 0; padding: 8px 0; overflow-wrap: anywhere; }
 .toast-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-left: auto; padding: 0; background: transparent; border: 0; color: var(--alert); }
 .toast-x:hover { background: var(--card); }
+body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 .toast-x svg { width: 20px; height: 20px; }
 #app.gated { filter: blur(3px); pointer-events: none; user-select: none; }
 
@@ -407,7 +408,7 @@ select.btn { width: auto; padding-right: 32px; -webkit-appearance: none; appeara
 .card .ph.photo img { width: 100%; height: 100%; object-fit: contain; }
 .card.out .ph.photo img { opacity: .55; }
 .card .b { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
-.card .brandname { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
+.card .brandname { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--slate); font-weight: 600; }
 .card .nm { color: var(--navy-deep); font-family: var(--serif); font-size: 17px; line-height: 1.25; }
 .card .ref { font-size: 12px; color: var(--slate); font-variant-numeric: tabular-nums; }
 .card .mat { font-size: 13px; color: var(--slate); }
@@ -504,6 +505,7 @@ select.btn { width: auto; padding-right: 32px; -webkit-appearance: none; appeara
 .buyer .b-side { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13px; text-align: right; }
 .buyer .b-price { font-variant-numeric: tabular-nums; }
 .buyer .b-ticket { color: var(--slate); }
+.buyer a.b-client, .buyer a.b-ticket { display: inline-flex; align-items: center; min-height: 44px; }
 .buyer.here .b-client { text-decoration-thickness: 2px; }
 .buyer.refund .b-price { color: var(--slate); }
 .chip-here { font-size: 11px; padding: 1px 6px; border: 1px solid var(--mist); color: var(--slate); }
@@ -594,6 +596,7 @@ select.btn { width: auto; padding-right: 32px; -webkit-appearance: none; appeara
 .sel-sheet input[type="text"] { font-size: 16px; }
 .sel-sheet label.lbl { display: block; margin-bottom: 6px; }
 .sel-hint { font-size: 13px; color: var(--slate); margin: 4px 0 0; }
+.sel-hint.err { color: var(--alert); }
 @media (max-width: 599px) {
   .sel-row { grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 12px; align-items: start; }
   .sel-ph { width: 76px; }
@@ -651,6 +654,7 @@ select.btn { width: auto; padding-right: 32px; -webkit-appearance: none; appeara
   .ps-small { display: flex; flex-direction: column; gap: 3pt; font-size: 8pt; color: #5B6478; padding-top: 8pt; border-top: .6pt solid #D8D3C7; }
   .ps-by { color: #001A4A; font-size: 9pt; }
 }
+.sel-back { display: inline-flex; align-items: center; min-height: 44px; }
 
 .sheet-scrim { position: fixed; inset: 0; background: rgba(0, 26, 74, .4); z-index: 60; }
 .sheet {
@@ -1027,6 +1031,7 @@ const go = (hash) => { if (location.hash === hash) route(); else location.hash =
 window.addEventListener("hashchange", () => {
   if (S.curView === "list" && S.list) S.list.scrollY = window.scrollY;
   S.histDepth = (S.histDepth || 0) + 1;
+  if ($(".toast-x")) hideToast();
   S.layerPushed = false; closeAllLayers();
   if (clientMark() && !(history.state && history.state.catClient)) { try { history.replaceState(clientMark(), "", location.href); } catch (e) { } }
   route();
@@ -3266,7 +3271,7 @@ function renderList() {
         const d = await v2List(f, L.ids.length, PAGE);
         L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total; L.pref = Object.assign(L.pref || {}, d.pref);
         if (!d.ids.length) L.total = L.ids.length;
-      } catch (e) { toast(e.message, true); }
+      } catch (e) { if (!S.locked) toast(e.message, true); }
       const y = window.scrollY; render(); window.scrollTo(0, y);
     } }, [tr("Show more")]);
     out.push(el("div", { class: "more" }, [el("span", { class: "count-line", style: "margin:0 14px 0 0", text: tr("Showing {a} of {n}", { a: L.rows.length, n: shownTotal }) }), more]));
@@ -4079,6 +4084,7 @@ function setClient(on) {
   store(CLIENT_KEY, S.client ? "1" : null);
   if (S.client) heldBoxes().forEach(dropReasons);
   if (S.client && !was) {
+    hideToast();
     S.histDepth = 0;
     try {
       if (S.layerPushed) { S.layerPushed = false; history.replaceState({ catClient: 1, guard: 1 }, "", location.href); }
@@ -4597,7 +4603,7 @@ function renderSelection() {
       } }, [tr("Keep as my selection")])
       : el("button", { class: "linkbtn", type: "button", onclick: cartClear }, [tr("Clear the selection")]),
   ]);
-  const note = shared ? el("p", { class: "page-sub" }, [tr("This list came by link. Yours is untouched."), " ", el("a", { href: "#/selection", text: tr("Back to my selection") })]) : null;
+  const note = shared ? el("p", { class: "page-sub" }, [tr("This list came by link. Yours is untouched."), " ", el("a", { class: "sel-back", href: "#/selection", text: tr("Back to my selection") })]) : null;
   return [...head, note, actions, el("div", { class: "sel-list", id: "sel-list" }, lines.map(row)), total];
 }
 
@@ -4770,7 +4776,6 @@ function sheetPrepare(o) {
   }).catch(() => {
     if (S.selSheet !== o || o.job !== job) return;
     o.failed = true; sheetButton(o);
-    toast(tr("Could not prepare the PDF."), true);
   });
 }
 function sheetButton(o) {
@@ -4779,7 +4784,8 @@ function sheetButton(o) {
   btn.disabled = !o.file && !o.failed;
   btn.setAttribute("aria-busy", !o.file && !o.failed ? "true" : "false");
   btn.textContent = o.failed ? tr("Try again") : !o.file ? tr("Preparing…") : tr(o.share ? "Share PDF" : "Save PDF");
-  if (hint) hint.textContent = tr(o.share ? "The PDF can be sent straight to Telegram or saved to Files." : "The PDF is saved to your downloads.");
+  if (hint) hint.classList.toggle("err", o.failed);
+  if (hint) hint.textContent = o.failed ? tr("Could not prepare the PDF.") : tr(o.share ? "The PDF can be sent straight to Telegram or saved to Files." : "The PDF is saved to your downloads.");
 }
 function sheetSave(o) {
   const url = URL.createObjectURL(o.file);
