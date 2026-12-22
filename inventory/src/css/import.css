@@ -3,7 +3,7 @@
    One frame each (ui/kit.css), one under the other; the three tables fold by
    their frame's width (import.js, kitFold), their places are at the end.
    ========================================================================= */
-#screen-import > * { margin-top: 0; margin-bottom: 16px; }
+#screen-import > * { margin-top: 0; margin-bottom: 16px; scroll-margin-top: calc(var(--kit-pin-h, 0px) + 12px); }     /* the last: import.js, importSay, brings what happened under the pinned row */
 
 /* the file box lies over its button, unseen; a tap is the label's, the keyboard's ring is drawn on the label */
 .imp-pick { position: relative; display: inline-flex; }

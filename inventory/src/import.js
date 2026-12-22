@@ -41,6 +41,8 @@ Object.assign(RU, {
   "Not clear whether the file was loaded.": "Неясно, загрузился ли файл.",
   "If you choose the file again, the pieces already loaded show “No change”.": "Если выбрать файл снова, уже загруженные изделия будут отмечены «Без изменений».",
   // the service's refusals of a whole file, which it sends in English
+  "Too large.": "Файл слишком большой.",
+  "A row of the file has a cell that cannot be read.": "В одной из строк файла есть ячейка, которую не удалось прочитать.",
   "The file has more than 2 000 rows. Split it.": "В файле больше 2 000 строк. Разделите его на несколько.",
   "The file has more than 500 to-order rows. Split it.": "В файле больше 500 строк «Под заказ» и «Снят с заказа». Разделите его на несколько.",
   "Rows with errors: {n}. Stock has changed since the check: choose the file again.": "Строк с ошибками: {n}. Склад изменился после проверки: выберите файл снова.",
@@ -361,15 +363,26 @@ function importRedraw() {
   const same = id ? document.getElementById(id) : null, n = same && !same.disabled ? same : here ? $("#imp-file") : null;
   if (n) n.focus({ preventScroll: true });
 }
-// What a load that failed says. The service answered with its own sentence: it refused, and nothing was loaded. No answer,
-// or one that is not the service's (a gateway that gave up waiting): the load may have gone through.
+// The page is drawn anew after something a person started (a file, Load, Check now, Remove): what came of it is brought under
+// the pinned row when it is not on the screen, whole; of a checked file, its name and its counts.
+function importSay() {
+  importRedraw();
+  if (route().name !== "import" || S.locked) return;
+  const n = $("#imp-err") || $("#imp-busy") || $("#imp-done") || $("#imp-preview"), top = $("#app > .top");
+  if (!n || !top) return;
+  const end = n.id === "imp-preview" ? $("#imp-summary") : n;
+  if (n.getBoundingClientRect().top < top.getBoundingClientRect().bottom || end.getBoundingClientRect().bottom > window.innerHeight) n.scrollIntoView({ block: "start" });
+}
+// What a load that failed says. The service refused it (4xx) with its own sentence: nothing was loaded. A fault (500 and
+// above), no answer, or one that is not the service's (a gateway that gave up waiting): the load may have gone through.
 function importLoadFailed(e) {
-  if (e.status >= 400 && !blank(e.raw)) {
+  if (e.status >= 400 && e.status < 500 && !blank(e.raw)) {
     const rows = /^The file has (\d+) row\(s\) with errors\./.exec(e.raw), design = /^Row (\d+): the design the preview found/.exec(e.raw);
     return { errHead: "The file was not loaded.", err: rows ? tr("Rows with errors: {n}. Stock has changed since the check: choose the file again.", { n: rows[1] })
       : design ? tr("Row {n}: its design is no longer clear. Stock has changed since the check: choose the file again.", { n: design[1] }) : e.message };
   }
-  return { errHead: "Not clear whether the file was loaded.", err: (e.status === undefined ? tr("The server did not answer. Try again.") : e.message) + " "
+  const why = e.status === undefined ? tr("The server did not answer. Try again.") : e.message;
+  return { errHead: "Not clear whether the file was loaded.", err: why + (/[.!?…]$/.test(why) ? " " : ". ")
     + tr("If you choose the file again, the pieces already loaded show “No change”.") };
 }
 
@@ -379,7 +392,7 @@ async function importFile(file) {
   const seq = im.seq = (im.seq || 0) + 1;
   const current = () => S.imp === im && im.seq === seq && !S.locked;
   Object.assign(im, { busy: "Reading the file…", err: null, res: null, rows: null, done: null, file: file.name, guide: null });
-  importRedraw();
+  importSay();
   try {
     let sheet;
     try { sheet = await kitXlsxRead(await file.arrayBuffer()); }
@@ -388,7 +401,7 @@ async function importFile(file) {
     const parsed = uploadRows(sheet);
     if (parsed.missing.length) throw new Error(tr("These Colibri headings are missing: {h}", { h: parsed.missing.join(", ") }));
     if (!parsed.rows.length) throw new Error(tr("The file has no rows under the headings."));
-    im.busy = "Checking…"; importRedraw();
+    im.busy = "Checking…"; importSay();
     const res = await api("import", { file_name: file.name, rows: parsed.rows, apply: false });
     if (!current()) return;
     Object.assign(im, { busy: null, rows: parsed.rows, res });
@@ -396,7 +409,7 @@ async function importFile(file) {
     if (!current()) return;
     Object.assign(im, { busy: null, err: e.message, errHead: "The file was not checked.", res: null, rows: null });
   }
-  importRedraw();
+  importSay();
 }
 // What a load does, from the preview's counts: "Will update" first (the summary card's words), then one row per other count
 // above 0, in this order (stk_import's summary keys). On the server a row that arrives or is repriced is also counted in
@@ -436,7 +449,7 @@ async function importApply() {
   im.confirming = false;
   // the person went Back to the list while the question was open: nothing is loaded
   if (!ok || route().name !== "import" || S.imp !== im || im.seq !== seq || !im.rows || im.busy || S.locked) return;
-  im.busy = "Loading…"; im.err = null; importRedraw();
+  im.busy = "Loading…"; im.err = null; importSay();
   try {
     const res = await api("import", { file_name: im.file, rows: im.rows, apply: true });
     if (S.imp !== im || im.seq !== seq) return;
@@ -452,7 +465,7 @@ async function importApply() {
     if (S.imp !== im || im.seq !== seq) return;
     Object.assign(im, { busy: null }, importLoadFailed(e));
   }
-  importRedraw();
+  importSay();
 }
 async function importCheckPending() {
   const im = S.imp;
@@ -463,7 +476,7 @@ async function importCheckPending() {
     im.done = !r.applied ? tr("Checked: none of the waiting pieces is in stock yet.")
       : r.waiting ? tr("Applied to {n} pieces. Still waiting: {w}.", { n: r.applied, w: r.waiting }) : tr("Applied to {n} pieces.", { n: r.applied });
   } catch (e) { if (S.imp !== im || S.locked) return; im.err = e.message; im.errHead = "Could not check the waiting rows."; }
-  importRedraw();
+  importSay();
 }
 // A row loaded by mistake (a test row, a wrong serial) never finds its piece: it can be taken off the waiting list.
 async function importRemoveWaiting(row) {
@@ -477,7 +490,7 @@ async function importRemoveWaiting(row) {
     im.waiting = r.waiting; im.waitingRows = r.rows || []; im.err = null;
     im.done = tr("Removed the waiting row for {s}.", { s: [row.brand, row.serial].filter((x) => !blank(x)).join(" ") });
   } catch (e) { if (S.imp !== im || S.locked) return; im.err = e.message; im.errHead = "Could not remove the row."; }
-  importRedraw();
+  importSay();
 }
 // After a load the list of waiting rows is asked again (the load answers with their number only).
 async function importRefreshWaiting() {

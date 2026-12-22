@@ -187,7 +187,7 @@ module.exports = async (run, browser) => {
     await yes(page);
     await page.waitForSelector("#imp-err");
     check("load failure: the error shows and the preview stays for another try", !!(await page.$("#imp-rows")) && !!(await page.$("#imp-apply")) && !(await page.$("#imp-done")));
-    check("load failure: the service answered with its refusal, so the file was not loaded", (await page.textContent("#imp-err .err-h")) === "The file was not loaded." && (await page.textContent("#imp-err .err-t")) === "Something went wrong on the server.", await page.textContent("#imp-err"));
+    check("load failure: a fault of the service is not a refusal, so it is not clear whether the file was loaded", (await page.textContent("#imp-err .err-h")) === "Not clear whether the file was loaded." && /^Something went wrong on the server\. If you choose the file again/.test(await page.textContent("#imp-err .err-t")), await page.textContent("#imp-err"));
     // Codex on #18: an answer for an earlier file never replaces the current one
     mock.delay.import = 900;
     await page.setInputFiles("#imp-file", FX("upload_errors.xlsx"));
@@ -227,7 +227,8 @@ module.exports = async (run, browser) => {
     await t.ctx.close();
   });
 
-  // A load that failed: "not loaded" only when the service itself said no; without its answer nobody knows.
+  // A load that failed: "not loaded" only when the service itself refused it (4xx, in its own words); after a fault, or without
+  // its answer, nobody knows.
   await run("import: what a failed load says", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { hash: "#/import" });
     await page.waitForSelector("#imp-file", { state: "attached" });
@@ -253,12 +254,15 @@ module.exports = async (run, browser) => {
     const cases = [
       ["no connection", "down", WHO, "No connection. Check the Wi-Fi and try again. " + EN],
       ["no answer in time", "hang", WHO, "The server did not answer. Try again. " + EN],
-      ["a gateway's 504, not the service's answer", [504, "upstream timed out"], WHO, "Request failed (504) " + EN],
+      ["a gateway's 504, not the service's answer", [504, "upstream timed out"], WHO, "Request failed (504). " + EN],
+      ["a gateway's 413, without the service's sentence", [413, "<html>too large</html>"], WHO, "Request failed (413). " + EN],
       ["an answer that cannot be read", [200, "<html>"], WHO, "The server did not answer. Try again. " + EN],
-      ["the service's fault", refusal(500, "Something went wrong on the server."), NOT, "Something went wrong on the server."],
+      ["the service's fault", refusal(500, "Something went wrong on the server."), WHO, "Something went wrong on the server. " + EN],
       ["rows that are in error by now", refusal(409, "The file has 2 row(s) with errors. Nothing was loaded: fix them and upload again."), NOT, "Rows with errors: 2. Stock has changed since the check: choose the file again."],
       ["a design no longer clear", refusal(409, 'Row 7: the design the preview found cannot be told now ({"a": 1}). Nothing was loaded: upload again.'), NOT, "Row 7: its design is no longer clear. Stock has changed since the check: choose the file again."],
-      ["too many rows", refusal(413, "The file has more than 2 000 rows. Split it."), NOT, "The file has more than 2 000 rows. Split it."]];
+      ["too many rows", refusal(413, "The file has more than 2 000 rows. Split it."), NOT, "The file has more than 2 000 rows. Split it."],
+      ["a cell that cannot be read", refusal(400, "A row of the file has a cell that cannot be read."), NOT, "A row of the file has a cell that cannot be read."],
+      ["a file that is too large", refusal(413, "Too large."), NOT, "Too large."]];
     for (const [name, how, head, text] of cases) {
       const t = await said(how, "en");
       check("failed load, " + name + ": " + (head === NOT ? "not loaded" : "not clear") + ", why, and Load still there", t[0] === head && t[1] === text && t[2] && t[3] === 1, JSON.stringify(t));
@@ -267,6 +271,56 @@ module.exports = async (run, browser) => {
     }
     check("failed load: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
+  });
+
+  // What happened is on the screen, under the pinned row: also on a small phone, where the file's own button is far down the page.
+  await run("import: what happened is in sight", async () => {
+    const FX = (n) => path.join(__dirname, "fixtures", n);
+    for (const [w, h, lang] of [[360, 640, "ru"], [390, 664, "ru"], [360, 640, "en"], [1024, 768, "ru"]]) {
+      const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { hash: "#/import" });
+      const L = `in sight ${w} ${lang}`;
+      await page.waitForSelector("#imp-file", { state: "attached" });
+      await page.evaluate((l) => setLang(l), lang);
+      await page.waitForFunction(() => S.imp && S.imp.waiting !== null);
+      // top and bottom of it between the pinned row and the foot of the window
+      const seen = (sel) => page.evaluate((sel) => { const n = document.querySelector(sel); if (!n) return "none"; const r = n.getBoundingClientRect(), p = document.querySelector("#app > .top").getBoundingClientRect().bottom;
+        return r.top >= p - 0.5 && r.bottom <= innerHeight + 0.5 ? "yes" : [Math.round(p), Math.round(r.top), Math.round(r.bottom), innerHeight].join(); }, sel);
+      const at = () => page.evaluate(() => document.activeElement.id);
+      const down = () => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      mock.delay.import = 500;
+      await page.focus("#imp-file");
+      await page.setInputFiles("#imp-file", FX("upload_ok.xlsx"));
+      await page.waitForFunction(() => S.imp.busy === "Checking…"); await page.waitForTimeout(60);
+      check(L + ": Checking…", (await seen("#imp-busy")) === "yes", await seen("#imp-busy"));
+      await page.waitForSelector("#imp-apply"); await page.waitForTimeout(60);
+      check(L + ": the checked file, its name and its counts, the focus where it was", (await seen("#imp-file-name")) === "yes" && (await seen("#imp-summary")) === "yes" && (await at()) === "imp-file", [await seen("#imp-file-name"), await seen("#imp-summary"), await at()].join(" | "));
+      // a load that fails, from its button
+      const load = async () => { await page.$eval("#imp-apply", (n) => n.scrollIntoView({ block: "center" })); await page.click("#imp-apply"); await yes(page); await page.waitForFunction(() => S.imp.busy === "Loading…"); await page.waitForTimeout(60); };
+      mock.failNext = "import";
+      await load();
+      check(L + ": Loading…", (await seen("#imp-busy")) === "yes", await seen("#imp-busy"));
+      await page.waitForSelector("#imp-err"); await page.waitForTimeout(60);
+      check(L + ": the load's error, the focus on this screen's button", (await seen("#imp-err")) === "yes" && (await at()) === "imp-file", [await seen("#imp-err"), await at()].join(" | "));
+      await load();
+      await page.waitForSelector("#imp-done"); await page.waitForTimeout(400);
+      check(L + ": the load's result, also after the waiting rows came", (await seen("#imp-done")) === "yes" && (await at()) === "imp-file", [await seen("#imp-done"), await at()].join(" | "));
+      delete mock.delay.import;
+      await page.setInputFiles("#imp-file", FX("upload_errors.xlsx")); await page.waitForSelector("#imp-blocked"); await page.waitForTimeout(60);
+      check(L + ": a file with errors", (await seen("#imp-summary")) === "yes", await seen("#imp-summary"));
+      await down();
+      await page.setInputFiles("#imp-file", FX("not_a_workbook.xlsx")); await page.waitForSelector("#imp-err"); await page.waitForTimeout(60);
+      check(L + ": a file that cannot be read", (await seen("#imp-err")) === "yes", await seen("#imp-err"));
+      // the rows that wait: Check now, Remove
+      await page.waitForFunction(() => !S.imp.busy);
+      if (await page.$("#imp-waiting")) {
+        await down(); await page.click("#imp-check"); await page.waitForSelector("#imp-done"); await page.waitForTimeout(60);
+        check(L + ": what Check now found", (await seen("#imp-done")) === "yes", await seen("#imp-done"));
+        await down(); await page.click("#imp-waiting-rows tbody tr:last-child .imp-remove"); await yes(page); await page.waitForFunction(() => /Removed|удалена/.test((document.querySelector("#imp-done") || {}).textContent || "")); await page.waitForTimeout(60);
+        check(L + ": what Remove did", (await seen("#imp-done")) === "yes", await seen("#imp-done"));
+      } else check(L + ": rows wait", false);
+      check(L + ": no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
   });
 
   // The keyboard: Choose a file is reached by Tab and shows its ring; a step that redraws the page does not throw the focus away.
