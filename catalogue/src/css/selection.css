@@ -1,62 +1,78 @@
+/* ------------------------------------------------------------ the selection
+   From 1024 px the list and, beside it, one frame with the total and the buttons; narrower, one column (selection.js selPlace). */
 .pick-page.on { background: var(--navy); color: var(--white); border-color: var(--navy); }
-.sel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 16px; }
-.sel-list { background: var(--white); border: 1px solid var(--sky); border-top: 3px solid var(--navy); }
-.sel-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--mist); }
+.sel-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+.sel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sel-actions .linkbtn { justify-content: center; padding: 0 8px; }
+.sel-back { display: inline-flex; align-items: center; min-height: 44px; }
+.sel-empty .btn { margin-top: 8px; }
+
+/* a line: the photo, what it is, the price with the state and the controls. The list's own width decides how it folds */
+.frame.sel-list { padding: 0; }
+.sel-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 16px; align-items: start; padding: 16px 20px; border-top: 1px solid var(--mist); }
 .sel-row:first-child { border-top: 0; }
-.sel-row .skel { grid-column: 1 / -1; height: 84px; }
-.sel-ph { width: 104px; aspect-ratio: 1 / 1; background: var(--card); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.sel-ph { padding: 4px; color: var(--slate); font-size: 12px; line-height: 1.3; text-align: center; text-decoration: none; }
-.sel-ph.photo { padding: 0; background: var(--white); border: 1px solid var(--mist); }
+.sel-row .skel { grid-column: 1 / -1; height: 104px; }
+.sel-ph { display: flex; align-items: center; justify-content: center; width: 104px; aspect-ratio: 1 / 1; padding: 4px; background: var(--card); color: var(--slate); border: 0; font: 13px/1.3 var(--sans); text-align: center; text-decoration: none; }
+.sel-ph.photo { padding: 0; background: var(--white); }
 .sel-ph.photo img { width: 100%; height: 100%; object-fit: contain; }
-.sel-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sel-main .brandname { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--slate); font-weight: 600; }
-.sel-main .nm { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; color: var(--navy-deep); font: 400 19px/1.25 var(--serif); text-decoration: none; }
-.sel-main .nm:hover { text-decoration: underline; text-underline-offset: 3px; }
-.sel-main .mat { font-size: 13px; color: var(--slate); }
-.sel-main .ref { font-size: 12px; color: var(--slate); font-variant-numeric: tabular-nums; }
-.sel-specs { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 6px 0 0; }
-.sel-spec { display: flex; gap: 6px; font-size: 13px; }
+.sel-row.out .sel-ph.photo img { opacity: .55; }
+.sel-main { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.sel-meta { color: var(--slate); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.sel-row .ref { font-variant-numeric: tabular-nums; }
+.sel-main .nm { display: inline-flex; align-items: center; max-width: 100%; min-width: 44px; min-height: 44px; margin: -8px 0; padding: 0; background: none; border: 0; color: var(--navy-deep); font: 400 19px/1.3 var(--serif); text-align: left; text-decoration: none; overflow-wrap: anywhere; }
+.sel-main .nm:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.sel-main .mat, .sel-note { color: var(--slate); font-size: 13px; }
+.sel-specs { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 0; }
+.sel-spec { display: flex; gap: 4px; font-size: 13px; }
 .sel-spec dt { color: var(--slate); }
-.sel-spec dd { margin: 0; }
-.sel-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; text-align: right; }
-.sel-side .price { font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sel-row.out .sel-ph, .sel-row.out .nm, .sel-row.out .price { opacity: .55; }
-.sel-row.gone .sel-note { font-size: 13px; color: var(--slate); }
-.sel-total { display: flex; align-items: baseline; gap: 12px; padding: 16px 16px 4px; }
-.sel-total .lbl { margin: 0; font: 13px/1.45 var(--sans); letter-spacing: 0; text-transform: none; color: var(--slate); }
-.sel-total { align-items: flex-end; flex-wrap: wrap; }
-.sel-sums { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.sum-line { display: flex; align-items: baseline; gap: 12px; }
-.sum-line.gross .sum, .sum-line.off .sum { font-family: var(--sans); font-size: 15px; }
-.sum-line.off .sum, .sum-line.off .lbl { color: var(--slate); }
-.sel-price { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
-.sel-price .was { font-size: 13px; color: var(--slate); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sel-price .was .pct { margin-left: 8px; color: var(--slate); font-weight: 600; }
-.sel-disc { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--slate); white-space: nowrap; }
-.sel-disc input { width: 72px; height: 44px; padding: 0 8px; font-size: 16px; text-align: right; font-variant-numeric: tabular-nums; }
-.sel-disc.all { margin-left: 8px; }
-@media (max-width: 599px) {
-  .sel-side { flex-wrap: wrap; row-gap: 8px; }
-  .sel-price { align-items: flex-start; margin-right: auto; }
-  .sel-disc.all { margin-left: 0; flex: 1 0 100%; order: 3; }
-  .sel-sums { flex: 1 0 100%; }
+.sel-spec dd { margin: 0; color: var(--navy-deep); }
+.sel-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 264px; text-align: right; }
+.sel-price { display: flex; flex-direction: column; align-items: flex-end; color: var(--navy-deep); font-variant-numeric: tabular-nums; }
+.sel-price .price { font-size: 17px; text-wrap: balance; }
+.sel-price .was { color: var(--slate); font-size: 13px; }
+.sel-price .was .pct { margin-left: 8px; font-weight: 700; }
+.sel-ctl { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.sel-ctl .btn { min-width: 44px; padding: 0 0 0 8px; border-right: 0; }
+.sel-disc { display: inline-flex; align-items: center; gap: 8px; color: var(--slate); font-size: 13px; white-space: nowrap; }
+.sel-disc input { width: 72px; font-size: 16px; text-align: right; font-variant-numeric: tabular-nums; }
+@container kit-frame (max-width: 600px) {
+  .sel-row { grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 12px; }
+  .sel-ph { width: 76px; font-size: 12px; }
+  .sel-main .nm { font-size: 17px; }
+  /* under the text: the price and the state on one line, the controls on the next */
+  .sel-side { grid-column: 1 / -1; max-width: none; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 4px 12px; text-align: left; }
+  .sel-price { align-items: flex-start; }
+  .sel-ctl { flex: 1 0 100%; justify-content: space-between; }
+  .sel-ctl .btn { margin-left: auto; }
+  .sel-ctl:not(:has(.sel-disc)) { flex: none; margin-left: auto; }   /* Remove alone: on the first line, while it fits */
 }
-.sel-total .sum { font-family: var(--serif); font-size: 24px; font-variant-numeric: tabular-nums; }
-.sel-empty .btn { margin-top: 6px; }
+
+/* the total: the number of pieces, a discount for all of them, the sums, and beside the list also the buttons */
+.sel-total .h2 { margin: 0 0 12px; }
+.sel-disc.all { display: flex; justify-content: space-between; margin-bottom: 12px; }
+.sel-sums { display: flex; flex-direction: column; gap: 4px; }
+.sum-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.sum-line .lbl { color: var(--slate); font: 13px/1.45 var(--sans); letter-spacing: 0; text-transform: none; }
+.sum-line .sum { margin-left: auto; color: var(--navy-deep); font: 400 24px/1.25 var(--serif); font-variant-numeric: tabular-nums; }
+.sum-line.gross .sum, .sum-line.off .sum { font: 15px/1.5 var(--sans); font-variant-numeric: tabular-nums; }
+.sum-line.off .sum { color: var(--slate); }
+@media (min-width: 1024px) {
+  .sel-body { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+  .sel-total { position: sticky; top: calc(var(--top-h, 56px) + 16px); }
+  .sel-total .sel-actions { flex-direction: column; align-items: stretch; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--mist); }
+}
+/* a phone: the PDF over the whole width, the rest two and two; words wrap, they are never cut */
+@media (max-width: 599px) {
+  .sel-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sel-actions .btn { min-width: 0; padding: 4px 8px; }
+  .sel-actions .btn.primary, .sel-actions > :last-child:nth-child(even) { grid-column: 1 / -1; }
+}
+
+/* the panel behind "PDF for the client" (sheet.js) */
 .sel-sheet input[type="text"] { font-size: 16px; }
 .sel-sheet label.lbl { display: block; margin-bottom: 6px; }
 .sel-hint { font-size: 13px; color: var(--slate); margin: 4px 0 0; }
 .sel-hint.err { color: var(--alert); }
-@media (max-width: 599px) {
-  .sel-row { grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 12px; align-items: start; }
-  .sel-ph { width: 76px; }
-  .sel-side { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; text-align: left; }
-  .sel-side .price { font-size: 15px; margin-right: auto; }
-  .sel-main .nm { font-size: 17px; }
-  .sel-actions .btn { flex: 1 1 auto; justify-content: center; }
-  .sel-actions .spacer { display: none; }
-  .sel-total .sum { font-size: 21px; }
-}
 
 /* ------------------------------------------------- the sheet, on paper only */
 /* out of sight, but in the page: under display:none a browser may put off loading the sheet's pictures */
@@ -106,4 +122,3 @@
   .ps-small { display: flex; flex-direction: column; gap: 3pt; font-size: 8pt; color: #5B6478; padding-top: 8pt; border-top: .6pt solid #D8D3C7; }
   .ps-by { color: #001A4A; font-size: 9pt; }
 }
-.sel-back { display: inline-flex; align-items: center; min-height: 44px; }

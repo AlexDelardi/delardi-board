@@ -306,30 +306,30 @@ function renderSelection() {
   const row = (line, i) => {
     const L = line.loading || line.error ? line : selShown(line);
     if (L.loading) return el("div", { class: "sel-row" }, [el("div", { class: "skel" })]);
-    const remove = shared ? null : el("button", { class: "btn sel-remove", type: "button", "aria-label": tr("Remove") + (L.title ? ": " + L.title : ""),
+    const remove = shared ? null : el("button", { class: "btn quiet sel-remove", type: "button", "aria-label": tr("Remove") + (L.title ? ": " + L.title : ""),
       onclick: () => cartRemoveAt(cartIndex(L.it.m, L.it.v)) }, [tr("Remove")]);
     if (L.error) return el("div", { class: "sel-row gone" }, [el("div", { class: "sel-ph" }, []),
       el("div", { class: "sel-main" }, [S.client ? null : el("div", { class: "ref", text: tr("Ref.") + " " + (L.it.v || L.it.m) }), el("div", { class: "sel-note", text: L.error })]),
       el("div", { class: "sel-side" }, [L.again ? el("button", { class: "btn sel-again", type: "button", onclick: selRetry }, [tr("Try again")]) : null, remove])]);
     const spec = (label, value) => (value ? el("div", { class: "sel-spec" }, [el("dt", { text: label }), el("dd", { text: value })]) : null);
     return el("div", { class: "sel-row" + (L.state === "out" ? " out" : "") }, [
-      opens("sel-ph" + (L.photo ? " photo" : ""), L, [L.photo ? el("img", { src: L.photo, alt: "", loading: "lazy" }) : tr("Photo coming soon")], L.title),
+      opens("sel-ph" + (L.photo ? " photo" : ""), L, [L.photo ? el("img", { src: L.photo, alt: "", loading: "lazy",
+        // a photo that does not come reads as a missing one
+        onerror: (e) => { const box = e.target.parentNode; if (box) { box.classList.remove("photo"); box.textContent = tr("Photo coming soon"); } } }) : tr("Photo coming soon")], L.title),
       el("div", { class: "sel-main" }, [
-        S.client ? null : el("div", { class: "brandname", text: L.brand }),
+        S.client ? null : el("div", { class: "sel-meta" }, [el("span", { class: "brandname", text: L.brand }), " · ", el("span", { class: "ref", text: tr("Ref.") + " " + L.ref })]),
         opens("nm", L, [L.title]),
         el("div", { class: "mat", text: L.kind }),
-        S.client ? null : el("div", { class: "ref", text: tr("Ref.") + " " + L.ref }),
         el("dl", { class: "sel-specs" }, [spec(tr("Material"), L.material), spec(tr("Stones"), L.stones), spec(L.sizeLabel, L.size)]),
       ]),
       el("div", { class: "sel-side" }, [
         el("div", { class: "sel-price", "data-i": String(i) }, selPriceKids(L, showPrices)),
-        showPrices && !S.client && L.lo != null ? el("label", { class: "sel-disc" }, [el("span", { text: tr("Discount, %") }),
-          el("input", { type: "text", inputmode: "decimal", maxlength: "5", autocomplete: "off", placeholder: "0", "aria-label": tr("Discount on {t}, %", { t: L.title }),
-            value: discOf(L) ? String(discOf(L)) : "",
-            oninput: (e) => { const d = parseDisc(e.target.value); if (d) S.cartDisc[discKey(L.it)] = d; else delete S.cartDisc[discKey(L.it)]; selFigures(lines, showPrices); } })]) : null,
         // the client is not told "Sold out": the faded photo is all that differs, as on the design page
         S.client && L.state === "out" ? null : stockWord(L.state),
-        remove,
+        el("div", { class: "sel-ctl" }, [showPrices && !S.client && L.lo != null ? el("label", { class: "sel-disc" }, [el("span", { text: tr("Discount, %") }),
+          el("input", { type: "text", inputmode: "decimal", maxlength: "5", autocomplete: "off", placeholder: "0", "aria-label": tr("Discount on {t}, %", { t: L.title }),
+            value: discOf(L) ? String(discOf(L)) : "",
+            oninput: (e) => { const d = parseDisc(e.target.value); if (d) S.cartDisc[discKey(L.it)] = d; else delete S.cartDisc[discKey(L.it)]; selFigures(lines, showPrices); } })]) : null, remove]),
       ]),
     ]);
   };
@@ -343,10 +343,9 @@ function renderSelection() {
         document.querySelectorAll("#sel-list .sel-disc input").forEach((inp) => { inp.value = d ? String(d) : ""; });
         selFigures(lines, showPrices);
       } })]) : null;
-  const total = el("div", { class: "sel-total" }, [
-    el("span", { class: "count-line", style: "margin:0", text: tr("{n} pieces", { n: items.length }) }),
+  const total = el("section", { class: "frame sel-total" }, [
+    el("h2", { class: "h2", text: tr("{n} pieces", { n: items.length }) }),
     allBox,
-    el("span", { class: "spacer" }),
     el("div", { class: "sel-sums", id: "sel-sums" }, selSums(lines, showPrices)),
   ]);
   const act = (label, icon, onclick, cls) => el("button", { class: "btn " + (cls || ""), type: "button", disabled: ready ? null : "disabled", onclick }, [icon ? svg(icon) : null, label]);
@@ -357,7 +356,6 @@ function renderSelection() {
     S.client ? null : act(tr("Copy the link"), ["M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1", "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
       () => copyText(location.href.split("#")[0] + selectionHash(items), tr("Link copied. It opens for anyone with a catalogue passcode."))),
     S.client ? null : el("button", { class: "btn", type: "button", onclick: () => setClient(true) }, [svg(ICON.person), tr("Show to a client")]),
-    el("span", { class: "spacer" }),
     S.client ? null : shared ? el("button", { class: "btn", type: "button", onclick: () => {
         // it becomes one's own list, at list prices: discounts typed on either list do not carry over
         // (and a piece taken out of the old list a moment ago has no place in this one: its Undo ends)
@@ -367,8 +365,19 @@ function renderSelection() {
       : el("button", { class: "linkbtn", type: "button", onclick: cartClear }, [tr("Clear the selection")]),
   ]);
   const note = shared && !S.client ? el("p", { class: "page-sub" }, [tr("This list came by link. Yours is untouched."), " ", el("a", { class: "sel-back", href: "#/selection", text: tr("Back to my selection") })]) : null;
-  return [...head, note, actions, el("div", { class: "sel-list", id: "sel-list" }, lines.map(row)), total];
+  const body = el("div", { class: "sel-body" });
+  body._parts = { actions, total, list: el("div", { class: "frame sel-list", id: "sel-list" }, lines.map(row)) };
+  selPlace(body);
+  return [...head, note, body];
 }
+// From 1024 px the list stands beside one frame with the total and the buttons; narrower, the buttons come first, then the
+// list, then the total. The parts stand in the page in the order they are seen, so the keyboard goes through them so too.
+const SEL_WIDE = window.matchMedia("(min-width: 1024px)");
+function selPlace(body) {
+  const { actions, list, total } = body._parts;
+  if (SEL_WIDE.matches) { total.append(actions); body.replaceChildren(list, total); } else body.replaceChildren(actions, list, total);
+}
+SEL_WIDE.addEventListener("change", () => { const b = $(".sel-body"); if (b && b._parts) selPlace(b); });
 
 // A line's price: as it is, or the list price struck through, the percentage and what is left.
 function selPriceKids(L, showPrices) {

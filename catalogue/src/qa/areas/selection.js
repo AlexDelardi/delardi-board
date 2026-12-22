@@ -631,6 +631,48 @@ module.exports = async (browser) => {
     await ctx.close();
     setHeld(false);
   }
+  // the page in the house look, at every width and in both languages
+  {
+    const { ctx, page, errors } = await open(browser);
+    await unlock(page);
+    const gone = MODELS.find((m) => /^Q/.test(m.model_id) && !m.in_stock && !m.qty_transit && !m.colours && !m.to_order && m.image_key) || MODELS.find((m) => /^Q/.test(m.model_id) && !m.in_stock && !m.qty_transit && !m.to_order);
+    await page.route("**/catalogue-photos/**", (r) => r.fulfill({ status: 200, contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64") }));
+    const cart = [...MODELS.filter((m) => m.in_stock).slice(0, 2), gone, { model_id: "ZZ0001" }].map((m) => ({ m: m.model_id, v: null }));
+    await page.evaluate((c) => localStorage.setItem("cat_cart", JSON.stringify(c)), cart);
+    await page.goto(PAGE + "#/selection"); await page.reload(); await page.waitForFunction(() => document.querySelector(".sel-row .nm") && !document.querySelector(".sel-row .skel"));
+    await page.fill("#sel-list .sel-row >> nth=0 >> .sel-disc input", "7.5");
+    for (const l of ["en", "ru"]) {
+      await page.evaluate((x) => setLang(x), l); await settle(page);
+      for (const w of [360, 390, 768, 1023, 1024, 1280, 1850]) {
+        await page.setViewportSize({ width: w, height: 900 }); await settle(page);
+        const g = await page.evaluate(() => {
+          const seen = [...document.querySelectorAll("main *")].filter((n) => n.getClientRects().length), at = (q) => document.querySelector(q).getBoundingClientRect();
+          // a word cut in two: its first and last letter are not on one line
+          const cut = [];
+          for (const n of seen) for (const c of n.childNodes) if (c.nodeType === 3) for (const m of c.data.matchAll(/[\p{L}\d]{2,}/gu)) {
+            const r = document.createRange(); r.setStart(c, m.index); r.setEnd(c, m.index + m[0].length);
+            if (new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size > 1) cut.push(m[0]);
+          }
+          const kids = [...document.querySelector(".sel-body").children].map((n) => n.className.split(" ").pop());
+          const list = at("#sel-list"), total = at(".sel-total"), first = at(".sel-row"), out = document.querySelector(".sel-row.out");
+          return { sw: document.documentElement.scrollWidth <= innerWidth, cut, kids: kids.join(), beside: total.left >= list.right && Math.abs(total.top - list.top) < 1,
+            round: seen.filter((n) => getComputedStyle(n).borderRadius !== "0px" || getComputedStyle(n).boxShadow !== "none").length,
+            small: seen.filter((n) => n.matches("a, button, input") && !n.closest(".crumbs, p") && (n.getBoundingClientRect().height < 43.5 || n.getBoundingClientRect().width < 43.5)).map((n) => n.className),
+            spill: seen.filter((n) => n.matches(".sel-row *, .sel-total *, .sel-actions *") && n.getBoundingClientRect().right > n.closest(".sel-row, .sel-total, .sel-actions").getBoundingClientRect().right + 0.5).map((n) => n.className || n.tagName),
+            // the last button in the page is the last one the eye meets too
+            order: seen.filter((n) => n.matches(".sel-actions > *")).map((n) => n.getBoundingClientRect()).every((r, i, a) => !i || r.top > a[i - 1].top - 1),
+            faded: [...out.querySelectorAll("*")].filter((n) => getComputedStyle(n).opacity !== "1").map((n) => n.tagName).join(), rowFade: getComputedStyle(out).opacity, top: first.top - list.top };
+        });
+        const wide = w >= 1024;
+        ok(g.sw && !g.cut.length && !g.spill.length && !g.round && !g.small.length, `selection ${w}, ${l}: nothing sideways or spilled, no word cut in two, square, 44 px`, g);
+        ok(g.kids === (wide ? "sel-list,sel-total" : "sel-actions,sel-list,sel-total") && g.beside === wide && g.order, `selection ${w}, ${l}: ${wide ? "the total and the buttons beside the list" : "the buttons, the list, the total"}`, g);
+        ok(g.rowFade === "1" && g.faded === (gone.image_key ? "IMG" : ""), `selection ${w}, ${l}: a sold-out line is at full strength, but its photo`, g);
+      }
+    }
+    ok(await page.inputValue("#sel-list .sel-row >> nth=0 >> .sel-disc input") === "7.5" && (await page.textContent("#sel-off")).includes("−"), "selection: turning the device keeps the discount typed");
+    ok(errors.length === 0, "selection look: no script errors", errors);
+    await ctx.close();
+  }
   // the selection on a phone and an iPad
   for (const [w, h] of [[390, 780], [820, 1180]]) {
     const { ctx, page, errors } = await open(browser, { viewport: { width: w, height: h }, touch: true, mobile: true });
