@@ -63,7 +63,6 @@ main > .cards + .section-h { margin-top: 32px; }
 @media (min-width: 1280px) { .scope-key { display: inline-flex; } }
 .count-line { font-size: 13px; color: var(--slate); margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; min-height: 44px; }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
-.sort-wide { margin-left: auto; font-weight: 400; }
 
 /* ----------------------------------------------------------------- cards */
 /* guideline v4: 1 column under 360 px, 2 below 1000, then 3, 4 from 1100, 5 from 1500, 6 from 1850 */

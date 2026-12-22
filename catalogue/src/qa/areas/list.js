@@ -3,6 +3,8 @@
 const path = require("path");
 const { ok, open, unlock, count, settle, openFilters, pickChip, lastF, barTitle, setLangUI, PAGE, API, ROOT, total, inStock, transitN, orderN, orderOnlyN, MODELS, setV2, quiet, menuSwitch } = require("../page");
 
+const sorts = (page) => page.$$eval(".sheet [data-sort]", (ns) => ns.map((n) => n.dataset.sort));
+
 module.exports = async (browser) => {
   // ---- start, brands, categories, collections, search, the full list
   {
@@ -84,7 +86,7 @@ module.exports = async (browser) => {
     await page.waitForFunction((n) => document.querySelectorAll(".cards .card").length === Math.min(60, n), inStock);
     ok(await count(page, ".card.out") === 0 && await count(page, ".card .stock.transit") === 0, "In stock is what is in the boutique: the sold-out models and those in transit are left out");
 
-    await page.selectOption("select.btn", "price_asc"); await page.waitForFunction(() => location.hash.includes("sort=price_asc"));
+    await openFilters(page); await page.click(".sheet .chip[data-sort=price_asc]"); await page.click(".sheet footer .btn.primary"); await page.waitForFunction(() => location.hash.includes("sort=price_asc"));
     await settle(page);
     const prices = await page.$$eval(".card .price", (ns) => ns.map((n) => Number(n.textContent.replace(/[^0-9]/g, ""))));
     ok(prices.every((p, i) => i === 0 || p >= prices[i - 1]), "price low to high is in order");
@@ -468,7 +470,7 @@ module.exports = async (browser) => {
         await page.setViewportSize({ width: w, height: 900 }); await settle(page);
         const g = await grid();
         ok(g.cols === cols && g.boxes.length === 1 && g.boxes[0].endsWith("/1.33") && g.tall > 0 && g.sw, `grid ${lang} ${w}: ${cols} columns, every photo box 4:3 and equal`, g);
-        ok((!rows || g.rows === rows) && g.eye && !/[^0]/.test(g.order) && !g.small.length && !g.cut.length && g.keys === (w >= 1280 ? 2 : 0) && g.first.startsWith(w < 600 ? "page,btn scope-filters,q-list" : "page,q-list,"), `row above the grid ${lang} ${w}: in the order it is read, 44 px, nothing cut` + (rows ? ", lines: " + rows : ""), g);
+        ok((!rows || g.rows === rows) && g.eye && !/[^0]/.test(g.order) && !g.small.length && !g.cut.length && g.keys === (w >= 1280 ? 2 : 0) && g.first.startsWith(w < 600 ? "page,scope-filters,q-list" : "page,q-list,"), `row above the grid ${lang} ${w}: in the order it is read, 44 px, nothing cut` + (rows ? ", lines: " + rows : ""), g);
       }
       for (const [w, h] of [[360, 568], [768, 1024], [1280, 800]]) {
         await page.setViewportSize({ width: w, height: h }); await settle(page); await page.evaluate(() => scrollTo(0, 900)); await settle(page);
@@ -543,8 +545,8 @@ module.exports = async (browser) => {
     const { ctx, page } = await open(browser);
     await unlock(page, "5678");
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
-    ok(!(await page.$$eval("select.btn option", (os) => os.map((o) => o.value))).includes("completeness"), "a floor login has no 'least complete first' sort");
     await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet");
+    ok((await sorts(page)).length === 5 && !(await sorts(page)).includes("completeness"), "a floor login has no 'least complete first' sort", await sorts(page));
     ok(await count(page, ".sheet label.check") === 0, "a floor login has no 'details still TBC' filter");
     await page.keyboard.press("Escape");
     const sold = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock);
@@ -557,8 +559,8 @@ module.exports = async (browser) => {
     const { ctx, page } = await open(browser);
     await unlock(page);
     await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
-    ok((await page.$$eval("select.btn option", (os) => os.map((o) => o.value))).includes("completeness"), "the catalogue owner keeps the 'least complete first' sort");
     await page.click(".listbar .btn:has-text('Filters')"); await page.waitForSelector(".sheet");
+    ok((await sorts(page)).includes("completeness"), "the catalogue owner keeps the 'least complete first' sort", await sorts(page));
     ok(await count(page, ".sheet label.check") === 1, "the catalogue owner keeps the 'details still TBC' filter");
     // a reference where one brand, one kind and one collection have nothing in stock
     await page.evaluate(() => {

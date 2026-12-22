@@ -1,6 +1,6 @@
 // The filter panel and what it asks the server.
 //   node qa/test.js filters
-const { ok, open, unlock, count, settle, openFilters, pickChip, lastF, setLangUI, PAGE, API, total, inStock, transitN, orderN, orderOnlyN, MODELS, setGone, holdFacets, facetsWaiting, releaseFacets, quiet } = require("../page");
+const { ok, open, unlock, count, settle, openFilters, pickChip, lastF, setLangUI, PAGE, API, total, inStock, transitN, orderN, orderOnlyN, MODELS, setGone, holdFacets, facetsWaiting, releaseFacets, quiet, leaveClient } = require("../page");
 
 module.exports = async (browser) => {
   // -------------------------------- the panel, the pills, Escape
@@ -25,9 +25,9 @@ module.exports = async (browser) => {
     await page.click(".pills .chip:has-text('Men'):not(:has-text('Women'))"); await page.waitForFunction(() => !location.hash.includes("gender") && document.querySelectorAll(".pills .chip").length === 3);
     ok(await count(page, ".pills .chip") === 3, "a pill takes its filter off");
     await page.click(".listbar .btn:has-text('Filters')");
-    await page.evaluate(() => kitShellOpen()); await page.waitForSelector("#kit-menu");
-    await page.keyboard.press("Escape");
-    ok(!(await page.$("#kit-menu")) && await page.isVisible(".sheet"), "Escape with the kit menu open closes the menu, not the filters");
+    // the bar behind an open panel is shut: the menu cannot open over it (it could before, and Escape had to tell them apart)
+    const at = await page.evaluate(() => { const r = document.querySelector(".kit-burger").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    ok(await page.evaluate(([x, y]) => { document.querySelector(".kit-burger").focus(); return document.querySelector("#app").inert && !document.elementFromPoint(x, y).closest("#app") && !!document.activeElement.closest(".sheet"); }, at), "the page behind the open filters is shut, the menu button too");
     await page.keyboard.press("Escape");
     ok(!(await page.isVisible(".sheet")), "Escape closes the filters");
     quiet(errors, "the filters");
@@ -489,6 +489,128 @@ module.exports = async (browser) => {
     const kept = await page.$$eval(".sheet .chip[aria-pressed='true'] .cnt", (ns) => ns.map((n) => n.textContent.trim()));
     ok(kept.includes("0"), "a chosen option stays on screen at 0 so it can be taken off", kept);
     ok(errors.length === 0, "zeros: no script errors", errors);
+    await ctx.close();
+  }
+
+  // ============================================ every panel stands on the kit's controller: the filters, the client's sheet, an error report
+  for (const [vw, dev] of [["desk", {}], ["phone", { viewport: { width: 390, height: 844 }, touch: true, mobile: true }]]) {
+    const T = (s) => "panels " + vw + ": " + s;
+    const { ctx, page, errors } = await open(browser, dev);
+    await unlock(page);
+    const ring = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock);
+    await page.evaluate((m) => localStorage.setItem("cat_cart", JSON.stringify([{ m, v: null }])), ring.model_id);
+    const PANELS = [["filters", "#/list?avail=all", ".cards .card", "#scope-filters", "header .btn"], ["sheet", "#/selection", ".sel-actions .btn.primary:not([disabled])", ".sel-actions .btn.primary", vw === "desk" ? "#sheet-who" : "header .btn"],
+      ["report", "#/model/" + ring.model_id, ".mp-top", "#report-btn", "#rep-msg"]];
+    const gone = () => page.waitForSelector(".sheet", { state: "detached" });
+    for (const [name, hash, ready, opener, first] of PANELS) {
+      await page.goto(PAGE + "#/"); await page.goto(PAGE + hash); await page.reload(); await page.waitForSelector(ready); await settle(page);
+      const show = async () => { await page.click(opener); await page.waitForSelector(".sheet"); if (name === "filters") await page.waitForSelector(".sheet .chip .cnt"); };
+      const back = () => page.evaluate((o) => document.activeElement === document.querySelector(o) && !document.querySelector("#app").inert && document.querySelector("#app").getAttribute("aria-hidden") === "false", opener);
+      await show();
+      const at = await page.evaluate((f) => { const b = document.querySelector(".sheet"), r = b.getBoundingClientRect(); return { focus: document.activeElement === b.querySelector(f), inert: document.querySelector("#app").inert, name: b.getAttribute("role") + b.getAttribute("aria-modal") + !!b.getAttribute("aria-label"),
+        box: [r.left, r.top, r.width, r.height].map(Math.round).join(), small: [...b.querySelectorAll("button, input:not([type=checkbox]), select, textarea")].filter((n) => n.getClientRects().length && (n.getBoundingClientRect().height < 43.5 || n.getBoundingClientRect().width < 43.5)).map((n) => n.textContent) }; }, first);
+      ok(at.focus && at.inert && at.name === "dialogtruetrue" && !at.small.length, T(name + ": the focus goes in, the page behind is shut, 44 px"), at);
+      ok(at.box === (vw === "desk" ? "720,0,560,900" : "0,0,390,844"), T(name + ": 560 px from the right, the whole screen on a phone"), at.box);
+      const n = await page.evaluate(() => kitLayerFocusables(document.querySelector(".sheet")).length);
+      let out = 0;
+      for (const key of ["Tab", "Shift+Tab"]) for (let i = 0; i < Math.min(n + 2, 90); i++) { await page.keyboard.press(key); if (!(await page.evaluate(() => !!document.activeElement.closest(".sheet")))) out++; }
+      ok(n > 3 && out === 0, T(name + ": Tab and Shift+Tab go round inside"), [n, out]);
+      // a page drawn again behind it
+      await page.evaluate(() => { window.__a = document.activeElement; render(); }); await settle(page);
+      ok(await page.evaluate(() => document.activeElement === window.__a && document.querySelector("#app").inert), T(name + ": the page drawn again behind it: the focus stays, the page stays shut"));
+      await page.keyboard.press("Escape"); await gone(); await settle(page);
+      ok(await back(), T(name + ": Escape closes it, the focus is on its button again"), await page.evaluate(() => document.activeElement.className));
+      if (vw === "desk") { await show(); await page.mouse.click(200, 500); await gone(); await settle(page); ok(await back(), T(name + ": a tap beside it closes it")); }
+      await show(); await page.click(".sheet header .btn"); await gone(); await settle(page);
+      ok(await back(), T(name + ": Close closes it"));
+      const url = page.url(); await show(); await page.goBack(); await gone(); await settle(page);
+      ok(page.url() === url && await page.isVisible(opener) && await back(), T(name + ": Back closes it and stays on the page"));
+      await page.goBack(); await settle(page);
+      ok(page.url() === PAGE + "#/", T(name + ": and the next Back leaves the page: no step is left behind"), page.url());
+      await page.goForward(); await page.waitForSelector(ready); await settle(page);
+      await show(); await page.evaluate(() => lockDown());
+      ok(await page.evaluate(() => S.locked && !document.querySelector("#layer").children.length && !S.panel && !S.sheet && !S.report && !S.selSheet && !kitLayerOpen() && document.querySelector("#app").getAttribute("aria-hidden") === "true"), T(name + ": a lock closes it"));
+      await page.goto(PAGE + "#/"); await unlock(page);
+    }
+    quiet(errors, T("all three"));
+    await ctx.close();
+  }
+
+  // ------------------------------------------- the panel at a group; the sort in it; what each option asks for
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    const until = async (f) => { for (let i = 0; i < 200 && !f(); i++) await page.waitForTimeout(15); };
+    const ready = () => page.waitForFunction(() => { const b = document.querySelector(".sheet footer .btn.primary"); return b && b.dataset.state === "ready"; });
+    const goneP = () => page.waitForSelector(".sheet", { state: "detached" });
+    const at = () => page.evaluate(() => { const s = document.querySelector(".sheet .scroll"), a = document.activeElement, g = a.closest(".grp"); return { group: g && g.querySelector(".lbl").textContent, on: a.getAttribute("aria-pressed"), top: g && Math.round(g.getBoundingClientRect().top - s.getBoundingClientRect().top), scroll: s.scrollTop }; });
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await page.goto(PAGE + "#/list?avail=all&brand=Orsino"); await page.waitForSelector(".cards .card");
+    await page.click("#scope-brand"); await ready();
+    let a = await at();
+    ok(a.group === "Brands" && a.on === "true" && a.top === 0 && a.scroll > 0, "Brand opens the panel at the brands, on the one chosen", a);
+    await page.keyboard.press("Escape"); await goneP(); await settle(page);
+    ok(await page.evaluate(() => document.activeElement.id) === "scope-brand", "and gives the focus back to Brand");
+    await page.click("#scope-category"); await ready(); a = await at();
+    ok(a.group === "Category" && a.on === "false" && a.top === 0, "Category opens it at the categories", a);
+    await page.keyboard.press("Escape"); await goneP();
+    await page.click("#scope-filters"); await ready(); a = await at();
+    ok(a.group === null && a.scroll === 0, "Filters opens it at its top", a);
+    await page.keyboard.press("Escape"); await goneP();
+    // a slow count: what the person began meanwhile is not taken away
+    holdFacets(true); await page.click("#scope-brand"); await until(() => facetsWaiting().length === 1);
+    await page.click(".sheet .range input >> nth=0"); await page.keyboard.type("70"); await until(() => facetsWaiting().length === 2);
+    releaseFacets(1); await ready();
+    ok(await page.evaluate(() => document.activeElement.value === "70" && document.activeElement.selectionStart === 2), "the brands come while a price is typed: the cursor stays in the price");
+    releaseFacets(0); holdFacets(false); await page.keyboard.press("Escape"); await goneP();
+
+    // the sort, first in the panel at every width, asks for what the pick list beside Filters asked for
+    for (const w of [390, 768, 1024, 1280, 1850]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.click("#scope-filters"); await ready();
+      const s = await page.evaluate(() => { const g = document.querySelector(".sheet .grp"); return [g.querySelector(".lbl").textContent, g.getClientRects().length, [...g.querySelectorAll("[aria-pressed=true]")].map((n) => n.dataset.sort).join(), document.querySelectorAll("#app select").length, document.documentElement.scrollWidth <= innerWidth]; });
+      ok(JSON.stringify(s) === '["Sort",1,"newest",0,true]', "the sort is the panel's first group at " + w, s);
+      await page.keyboard.press("Escape"); await goneP();
+    }
+    for (const k of ["brand", "price_asc", "price_desc", "reference", "completeness", "newest"]) {
+      await page.click("#scope-filters"); await ready();
+      const asked = log.filter((b) => b.action === "facets").length;
+      await page.click(`.sheet [data-sort=${k}]`); await page.waitForTimeout(350);
+      ok(log.filter((b) => b.action === "facets").length === asked, "sort " + k + ": no count is asked for: it changes none");
+      await page.click(".sheet footer .btn.primary"); await goneP(); await page.waitForSelector(".cards .card");
+      const r = log.filter((b) => b.action === "list" && b.filter_version === 2).at(-1);
+      ok(JSON.stringify([r.filters, r.sort, r.limit, r.offset]) === JSON.stringify([{ brands: ["Orsino"] }, k, 60, 0]) && page.url().endsWith("#/list?brand=Orsino&avail=all" + (k === "newest" ? "" : "&sort=" + k)), "sort " + k + ": the request and the address", [r, page.url()]);
+    }
+    await page.waitForFunction(() => document.activeElement.id === "scope-filters").catch(() => {});
+    ok(await page.evaluate(() => document.activeElement.id) === "scope-filters", "after Show N the focus is on Filters again");
+    // one option of every group: exactly its filter is asked for
+    const KEYS = { Category: "category", "Retail category": "types", Size: "sizes", Brands: "brands", Collection: "collections", Metal: "materials", Stones: "stone_presence", "Stone type": "stone_types", Movement: "movements", "Case size, mm": "case_diameters_mm", Gender: "genders", Stock: "availability" };
+    const seen = [];
+    for (const [label, key] of Object.entries(KEYS)) {
+      await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
+      await page.click("#scope-filters"); await ready();
+      const value = await page.evaluate(([l, k]) => { const f = S.sheetF.facets.find((x) => x.key === k); if (!f || !f.applicable) return null; const op = f.options.filter((x) => x.count > 0 && x.value !== "all" && x.value !== "unspecified").at(-1);
+        const g = [...document.querySelectorAll(".sheet .grp")].find((n) => n.querySelector(".lbl") && n.querySelector(".lbl").textContent === l); [...g.querySelectorAll(".chip")].find((n) => n.firstChild.textContent === v2FacetLabel(k, op.value, op.metadata)).click(); return op.value; }, [label, key]);
+      await ready(); await page.click(".sheet footer .btn.primary"); await goneP(); await settle(page);
+      const single = ["category", "stone_presence", "availability"].includes(key), want = { [key]: single ? value : [value] };
+      const got = log.filter((b) => b.action === "list" && b.filter_version === 2).at(-1).filters;
+      if (value === null || JSON.stringify(got) !== JSON.stringify(want)) seen.push([label, value, got]);
+    }
+    ok(!seen.length, "every group: its option asks for exactly its own filter", seen);
+
+    // client view: no Sold out, no numbers on the options, and "Show N" is what the list then has
+    await page.evaluate(() => setClient(true));
+    for (const q of ["avail=all", "avail=all&brand=Aurelle", "avail=boutique"]) {
+      await page.goto(PAGE + "#/list?" + q); await page.waitForSelector(".cards .card");
+      await page.waitForFunction(() => /\d/.test(document.querySelector(".count-line span").textContent));
+      const n = Number((await page.textContent(".count-line span")).replace(/\D/g, ""));
+      await page.click("#scope-filters"); await ready();
+      const c = await page.evaluate(() => ({ stock: [...document.querySelectorAll(".sheet .grp")].find((g) => g.querySelector(".lbl").textContent === "Stock").textContent, nums: document.querySelectorAll(".sheet .cnt").length, go: document.querySelector(".sheet footer .btn.primary").textContent }));
+      ok(!c.stock.includes("Sold out") && c.stock.includes("In stock") && c.nums === 0 && c.go === "Show " + n, "client view, " + q + ": no Sold out, no numbers, and Show N is the list's own number", [c, n]);
+      await page.keyboard.press("Escape"); await goneP(); await settle(page);
+    }
+    await leaveClient(page); await page.waitForSelector(".cards .card");
+    quiet(errors, "the panel at a group");
     await ctx.close();
   }
 };

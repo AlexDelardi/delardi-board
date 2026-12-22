@@ -308,14 +308,6 @@ function placeScope(bar) {
   placeKids(bar, phone ? [p.title, p.filters, p.search, p.tools] : [p.title, p.search, p.tools]);
 }
 PHONE.addEventListener("change", () => { const bar = $(".listbar"); if (bar && bar._parts) placeScope(bar); });
-// The filter panel, at one of its groups ("brand", "category") or from its top.
-const filtersAt = (group) => (typeof openFilters === "function" ? openFilters(group) : openSheetV2(S.list.f));
-// The sort is on its way into the filter panel at every width (it is there on a phone). Until then: at the end of the line
-// with the count. When the panel has it, this function, its one use in renderList and .sort-wide in grid.css go.
-function sortSelect(f, set) {
-  return el("select", { class: "btn hide-phone sort-wide", "aria-label": tr("Sort"), onchange: (e) => set({ sort: e.target.value }) },
-    sortsShown().map(([k, label]) => el("option", { value: k, selected: f.sort === k ? "selected" : null, text: tr(label) })));
-}
 function renderList() {
   const L = S.list || { f: emptyV2(), rows: null, ids: [], total: 0 };
   const f = L.f;
@@ -359,12 +351,12 @@ function renderList() {
   const n = activeFilterCountV2(f);
   const seg = el("div", { class: "seg", role: "group", "aria-label": tr("Stock") }, [["boutique", "In stock"], ["all", "All"]].map(([k, label]) =>
     el("button", { type: "button", "aria-pressed": f.availability === k ? "true" : "false", onclick: () => set({ availability: k }), text: tr(label) })));
-  const shortcut = (group, label) => el("button", { class: "scope-key", type: "button", "aria-haspopup": "dialog", onclick: () => filtersAt(group) }, [tr(label), svg(CHEVRON)]);
+  const shortcut = (group, label) => el("button", { class: "scope-key", id: "scope-" + group, type: "button", "aria-haspopup": "dialog", onclick: () => openFilters(group) }, [tr(label), svg(CHEVRON)]);
   const bar = el("div", { class: "listbar" });
   bar._parts = {
     title: el("h1", { class: "page", text: title.replace(" · ", "\u00a0· ") }),   // a line never starts with the dot
     search: el("div", { class: "search" }, [svg(ICON.search), q]),
-    filters: el("button", { class: "btn scope-filters", type: "button", onclick: () => filtersAt() }, [svg(ICON.filter), tr("Filters"), n ? el("span", { class: "badge", text: String(n) }) : null]),
+    filters: el("button", { class: "btn scope-filters", id: "scope-filters", type: "button", "aria-haspopup": "dialog", onclick: () => openFilters() }, [svg(ICON.filter), tr("Filters"), n ? el("span", { class: "badge", text: String(n) }) : null]),
     tools: el("div", { class: "scope-tools" }), seg,
     keys: [shortcut("brand", "Brand"), shortcut("category", "Category")],
     picked: S.cart.length ? el("a", { class: "scope-sel", href: "#/selection", text: tr("{n} selected", { n: S.cart.length }) }) : null,
@@ -382,7 +374,7 @@ function renderList() {
   const c = L.rows ? listCount(L) : { shown: 0, total: null }, fillError = hidesSold(L) && L.fillError;
   // client view: the sold-out designs' number, and enough designs to fill the first page
   if (L.rows && hidesSold(L) && !fillError && (c.total === null || c.shown < Math.min(PAGE, c.total))) setTimeout(() => { if (S.list === L && hidesSold(L)) fillForClient(L, PAGE); }, 0);
-  out.push(el("div", { class: "count-line" }, [el("span", { text: c.total === null ? "…" : tr("{n} models", { n: c.total }) }), pills, sortSelect(f, set)]));
+  out.push(el("div", { class: "count-line" }, [el("span", { text: c.total === null ? "…" : tr("{n} models", { n: c.total }) }), pills]));
   if (fillError) out.push(errorPanel(tr("Could not load this page."), fillError, () => { L.fillError = null; render(); }));
   if (!L.rows || (!c.shown && c.total !== 0 && !fillError)) { out.push(el("div", { class: "cards" }, Array.from({ length: 8 }, () => el("div", { class: "skel" })))); return out; }
   if (!c.shown && fillError) return out;
