@@ -104,7 +104,7 @@ module.exports = async (browser) => {
       ok(good(w1, 1), "pdf: one piece makes a well-formed one-page PDF 1.4 (header, %%EOF, startxref at the xref table, every object where the table says, one JPEG a page, A4)", w1);
       ok(f1.isFile && f1.type === "application/pdf" && f1.name === "Delardi_Selection_" + day + ".pdf", "pdf: with no name typed the file is Delardi_Selection_<day>.pdf", f1.name);
       ok(f1.photos === 1 && slow > 0, "pdf: the piece's photo is fetched and drawn", { photos: f1.photos, slow });
-      ok(f1.text.includes(withPhoto.brand.toUpperCase()) && f1.text.includes("Ref. " + withPhoto.article) && f1.text.some((t) => t.includes("UZS")) && f1.text.includes("Prepared for: Delardi client")
+      ok(f1.text.includes(withPhoto.brand.toUpperCase()) && f1.text.includes("Ref. " + withPhoto.article) && f1.text.some((t) => t.includes("so'm")) && f1.text.includes("Prepared for: Delardi client")
         && f1.text.includes("Prepared by Tester") && f1.text.includes("A selection for you") && f1.text.includes("Bukhara 26, Tashkent") && f1.text.includes("Prices are indicative only and are confirmed at the boutique."),
         "pdf: it says what the printed sheet says: the boutique, the title, who it is for, the piece, its price, who prepared it", f1.text);
       ok(!f1.text.some((t) => /null|undefined/.test(t)) && !f1.text.some((t) => t.includes("Total")), "pdf: no stray null or undefined, and no total for a single piece", f1.text);
@@ -126,12 +126,12 @@ module.exports = async (browser) => {
       const heldBack2 = await page.evaluate(() => { document.querySelector("#sheet-prices").click(); const b = document.querySelector("#sheet-go"); return b.disabled && S.selSheet.file === null; });
       await ready(page, "Save PDF");
       const f3 = await pdfNow(page);
-      ok(heldBack2 && !f3.text.some((t) => /UZS|indicative/.test(t)) && f3.bytes !== f2.bytes && good(wellMade(f3), 1), "pdf: Show prices off makes a new file without a price in it", f3.text);
+      ok(heldBack2 && !f3.text.some((t) => /so'm|indicative/.test(t)) && f3.bytes !== f2.bytes && good(wellMade(f3), 1), "pdf: Show prices off makes a new file without a price in it", f3.text);
       // two quick changes: only the last one counts
       await page.evaluate(() => { document.querySelector("#sheet-prices").click(); const i = document.querySelector("#sheet-who"); i.value = "Зз Тест Клиент"; i.dispatchEvent(new Event("input", { bubbles: true })); });
       await ready(page, "Save PDF");
       const f4 = await pdfNow(page);
-      ok(f4.name === "Delardi_Selection_Зз_Тест_Клиент_" + day + ".pdf" && f4.text.includes("Prepared for: Зз Тест Клиент") && f4.text.some((t) => t.includes("UZS")), "pdf: after two quick changes the file is of the last state; a Cyrillic name is kept", f4.name);
+      ok(f4.name === "Delardi_Selection_Зз_Тест_Клиент_" + day + ".pdf" && f4.text.includes("Prepared for: Зз Тест Клиент") && f4.text.some((t) => t.includes("so'm")), "pdf: after two quick changes the file is of the last state; a Cyrillic name is kept", f4.name);
       const names = await page.evaluate(() => [sheetFileName("  Zz  Test/Client: №1?  "), sheetFileName("Zz-Test_" + "x".repeat(60)), sheetFileName("  "), sheetFileName("../..\\")]);
       ok(names[0] === "Delardi_Selection_Zz_TestClient_1_" + day + ".pdf" && names[1] === "Delardi_Selection_Zz-Test_" + "x".repeat(32) + "_" + day + ".pdf" && names[2] === "Delardi_Selection_" + day + ".pdf" && names[3] === names[2],
         "pdf: the name in the file's name is made safe: letters, digits, - and _ only, spaces as _, 40 characters at most", names);
@@ -168,7 +168,7 @@ module.exports = async (browser) => {
       ok((await page.textContent("#sheet-hint")) === "PDF сохранится в загрузках." && (await page.textContent("#sheet-print")) === "Печать", "pdf: the hint and Print in Russian", await page.textContent("#sheet-hint"));
       await ready(page, "Сохранить PDF");
       const ru = await pdfNow(page);
-      ok(ru.text.includes("Подборка для вас") && ru.text.includes("Для кого: Клиент Delardi") && ru.text.some((t) => t.includes("сум")) && !ru.text.some((t) => /UZS|Prepared|Total/.test(t)), "pdf: the Russian sheet is in Russian", ru.text.slice(0, 8));
+      ok(ru.text.includes("Подборка для вас") && ru.text.includes("Для кого: Клиент Delardi") && ru.text.some((t) => t.includes("сум")) && !ru.text.some((t) => /so'm|UZS|Prepared|Total/.test(t)), "pdf: the Russian sheet is in Russian", ru.text.slice(0, 8));
       ok(errors.length === 0, "pdf: no script errors on the way", errors);
       await ctx.close();
     }

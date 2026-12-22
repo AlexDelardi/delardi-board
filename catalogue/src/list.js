@@ -45,11 +45,11 @@ function searchBox(initial) {
     e.preventDefault();
     const q = input.value.trim();
     go(listHash({ q }));
-  } }, [svg(ICON.search, "ico"), input, el("button", { class: "go", type: "submit", text: tr("Search") })]);
+  } }, [svg(ICON.search, "ico"), input, el("button", { class: "btn primary go", type: "submit", text: tr("Search") })]);
   return form;
 }
 function renderStartShell() {
-  return el("div", { class: "hero" }, [el("img", { class: "mono", src: mono(), alt: "" }), el("h1", { text: tr("Find a piece") })]);
+  return el("div", { class: "hero" }, [el("h1", { text: tr("Find a piece") })]);
 }
 function renderStart() {
   const ref = S.ref || {};
@@ -63,7 +63,7 @@ function renderStart() {
     selectionEntry(),
   ]);
   const out = [
-    el("div", { class: "hero" }, [el("img", { class: "mono", src: mono(), alt: "" }), el("h1", { text: tr("Find a piece") }),
+    el("div", { class: "hero" }, [el("h1", { text: tr("Find a piece") }),
       S.client ? null : el("p", { text: tr("{s} in stock · {t} models", { s: inStock, t: brands.reduce((a, b) => a + b.models, 0) }) }),
       reportsLink() ? el("p", {}, [reportsLink()]) : null]),
     searchBox(""),
@@ -84,7 +84,7 @@ function renderStart() {
 }
 
 /* ------------------------------------------------------------------- tiles */
-// v9 (26 Oct 2026): brand logos, one-colour navy PNGs in catalogue/brands/ (light in the dark theme).
+// v9 (26 Oct 2026): brand logos, one-colour navy PNGs in catalogue/brands/.
 // 3 Dec 2026: Akillis, Franck Muller and Vhernier, made the same way from the brands' own vector logos.
 const BRAND_LOGOS = ["Akillis", "Bulgari", "Chimento", "Chronoswiss", "Cyrus", "Dinh Van", "Fabio Collection", "Franck Muller", "Genius", "Gerald Charles",
   "Girard-Perregaux", "Hublot", "Leo Pizzo", "Messika", "Palmiero", "Stephen Webster", "Vhernier"];
@@ -105,7 +105,7 @@ function tile(href, name, meta, opts = {}) {
     ? [el("img", { class: "catimg", src: opts.img, alt: opts.word || name, loading: "lazy" })]
     : opts.logo
     ? [el("img", { class: "logo", src: opts.logo, alt: opts.word || name, loading: "lazy" })]
-    : opts.word ? [el("div", { class: "word", text: opts.word })] : [el("img", { src: mono(), alt: "" })];
+    : [el("div", { class: "word", text: opts.word || name })];
   return el("a", { class: "tile" + (opts.dim ? " dim" : "") + (opts.logo ? " has-logo" : "") + (opts.img ? " has-img" : ""), href }, [
     el("div", { class: "art" }, art),
     el("div", { class: "body" }, [el("div", { class: "name", text: name }), S.client ? null : el("div", { class: "meta", text: meta })]),
@@ -232,7 +232,7 @@ function card(m) {
         avail === "order"
           ? el("span", { class: "price", "data-order-price": "1", text: orderPriceLine(m.order_price_min_uzs, m.order_price_max_uzs) })
           : el("span", { class: "price", text: priceLine(m) }),
-        el("span", { class: "stock " + avail, text: tr(STOCK_WORD[avail]) }),
+        stockWord(avail),
       ]),
     ]),
   ]);
@@ -251,7 +251,7 @@ function cardMaterial(m) {
 }
 function photoBox(m) {
   const url = photoUrl(m.image_key);
-  if (!url) return el("div", { class: "ph" }, [el("img", { src: mono(), alt: "" }), el("span", { text: tr("Photo coming soon") })]);
+  if (!url) return el("div", { class: "ph" }, [el("span", { text: tr("Photo coming soon") })]);
   return el("div", { class: "ph photo" }, [el("img", { src: url, alt: modelTitle(m), loading: "lazy", decoding: "async" })]);
 }
 function renderList() {
@@ -292,6 +292,7 @@ function renderList() {
     seg,
     el("button", { class: "btn", type: "button", onclick: () => openSheetV2(f) }, [svg(ICON.filter), tr("Filters"), n ? el("span", { class: "badge", text: String(n) }) : null]),
     sort,
+    clientViewButton(),
   ]);
   const pills = el("div", { class: "pills" }, pillsForV2(f, set));
   const out = [
@@ -300,7 +301,7 @@ function renderList() {
     el("h1", { class: "page", text: title }),
     bar,
   ];
-  if (L.error) { out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: L.error }), S.offline ? retryButton() : null])); return out; }
+  if (L.error) { out.push(loadFailed(L.error)); return out; }
   // What is still to load is counted in designs asked for (the ids), not in cards drawn: a design that left the
   // Catalogue after the filter was built has no card, and is taken off the total in both lines rather than promised.
   const asked = L.rows ? L.ids.length : 0;
@@ -320,7 +321,7 @@ function renderList() {
         const d = await v2List(f, L.ids.length, PAGE);
         L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total; L.pref = Object.assign(L.pref || {}, d.pref);
         if (!d.ids.length) L.total = L.ids.length;   // the server has no more: nothing is promised
-      } catch (e) { toast(e.message); }
+      } catch (e) { toast(e.message, true); }
       const y = window.scrollY; render(); window.scrollTo(0, y);
     } }, [tr("Show more")]);
     out.push(el("div", { class: "more" }, [el("span", { class: "count-line", style: "margin:0 14px 0 0", text: tr("Showing {a} of {n}", { a: L.rows.length, n: shownTotal }) }), more]));

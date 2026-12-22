@@ -230,7 +230,7 @@ function pdfLayout(c, good, opts, art) {
   };
   if (S.session && S.session.name) fine(tr("Prepared by {who}", { who: S.session.name }), 9, 400, PDF_INK);
   if (opts.prices) fine(tr(disc ? "Prices and the discount are indicative only and are confirmed at the boutique." : "Prices are indicative only and are confirmed at the boutique."), 9, 600, PDF_INK);
-  if (opts.prices) fine(tr("Prices in UZS, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.", { date: today() }), 8, 400, PDF_SLATE);
+  if (opts.prices) fine(tr("Prices in so'm, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.", { date: today() }), 8, 400, PDF_SLATE);
   if (good.some((L) => L.state === "order")) fine(tr("Items marked To order are made to order and are not in the boutique."), 8, 600, PDF_INK);
   const smallH = small.length ? 8 + small.reduce((a, l) => a + l.lh + (l.gap || 0), 0) : 0;
   if (logosH || smallH) blocks.push({ h: 18 + logosH + smallH, draw: (ctx, y, plain) => {

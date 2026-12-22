@@ -128,4 +128,21 @@ const shipped = MODELS.find((m) => !m.in_stock && m.qty_transit > 0);
 const orderN = MODELS.filter((m) => m.to_order).length;
 const orderOnlyN = MODELS.filter((m) => m.to_order && !m.in_stock && !m.qty_transit).length;
 
-module.exports = { ...mock, ok, quiet, score, open, unlock, gates, handedOver, gated, count, settle, openFilters, pickChip, lastF, barParts, barTitle, barRow, barLook, setLangUI, openMenu, BUILT, PAGE, API, ROOT, total, inStock, transitN, shipped, orderN, orderOnlyN };
+// The tool's own switches are in the menu, at every size (guideline v4, G15): one pressed by its name, the menu closed after.
+async function menuSwitch(page, label) {
+  await openMenu(page);
+  await page.click(`#kit-menu [data-part=switches] [aria-label='${label}']`);
+  if (await page.$("#kit-menu")) { await page.keyboard.press("Escape"); await page.waitForSelector("#kit-menu", { state: "detached" }); }
+}
+// How many pieces the menu says are in the selection; null when it shows no count.
+async function selCount(page) {
+  await openMenu(page);
+  const n = await page.evaluate(() => { const b = document.querySelector("#kit-menu .sel-btn .sel-badge"); return b && b.textContent; });
+  await page.keyboard.press("Escape"); await page.waitForSelector("#kit-menu", { state: "detached" });
+  return n;
+}
+// Client view is on when the kit's client bar is there, with its way out.
+const clientBar = (page) => page.isVisible("header.kit-head.kit-client [data-part=leave]");
+const leaveClient = (page) => page.click("header.kit-head [data-part=leave]");
+
+module.exports = { ...mock, ok, quiet, score, open, unlock, gates, handedOver, gated, count, settle, openFilters, pickChip, lastF, barParts, barTitle, barRow, barLook, setLangUI, openMenu, menuSwitch, selCount, clientBar, leaveClient, BUILT, PAGE, API, ROOT, total, inStock, transitN, shipped, orderN, orderOnlyN };

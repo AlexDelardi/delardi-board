@@ -1,6 +1,6 @@
 // Client view.
 //   node qa/test.js client
-const { ok, open, unlock, count, settle, openMenu, PAGE, shipped, MODELS } = require("../page");
+const { ok, open, unlock, count, settle, openMenu, PAGE, shipped, MODELS, menuSwitch, clientBar, leaveClient } = require("../page");
 
 module.exports = async (browser) => {
   // ------------------------------------------------- client view
@@ -9,14 +9,11 @@ module.exports = async (browser) => {
     await unlock(page);
     const ring = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock);
     // client view
-    await page.click("header.kit-head [data-part=switches] [aria-label='Show to a client']");
-    ok(await page.isVisible(".client-band"), "client view says it is on");
-    const bandContrast = await page.evaluate(() => {
-      const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-      const band = document.querySelector(".client-band"), bg = lum(getComputedStyle(band).backgroundColor);
-      return [band, band.querySelector(".btn")].map((n) => { const f = lum(getComputedStyle(n).color); return (Math.max(f, bg) + 0.05) / (Math.min(f, bg) + 0.05); });
-    });
-    ok(bandContrast.every((c) => c >= 4.5), "client view's line can be read (contrast 4.5 or more)", bandContrast);
+    await menuSwitch(page, "Show to a client");
+    ok(await clientBar(page), "client view says it is on");
+    // the kit's client bar says it, once: the second line under it, with a way out of its own, is gone
+    const under = await page.evaluate(() => ({ h: document.querySelector("#app > .top").offsetHeight, outs: [...document.querySelectorAll("button")].filter((n) => n.getClientRects().length && /leave/i.test(n.getAttribute("aria-label") || n.textContent)).length }));
+    ok(under.h === 56 && under.outs === 1, "client view: one bar, with one way out, and nothing under it", under);
     ok(!(await page.$("header.kit-head .kit-burger")) && !(await page.$("#kit-menu")), "client view: no menu, so no way to the other tools");
     ok(!(await page.$("header.kit-head a")) && !(await page.$$eval("[href]", (ns) => ns.some((n) => /^\.\.\//.test(n.getAttribute("href"))))), "client view: the wordmark is no link, and nothing links to the tools home");
     ok(!(await page.isVisible(".hero p:has-text('in stock')")), "client view hides the stock counts on the start screen");
@@ -35,17 +32,17 @@ module.exports = async (browser) => {
     await page.goto(PAGE + "#/model/" + ring.model_id); await page.waitForSelector(".mp-top");
     ok(await page.isVisible(".advisor .story"), "client view keeps the story");
     await page.reload(); await page.waitForSelector(".mp-top");
-    ok(await page.isVisible(".client-band"), "client view survives a reload");
-    await page.click(".client-band .btn");
-    ok(!(await page.isVisible(".client-band")), "leaving client view");
+    ok(await clientBar(page), "client view survives a reload");
+    await leaveClient(page);
+    ok(!(await clientBar(page)), "leaving client view");
     ok(await count(page, ".tbc") > 0, "TBC is back after client view");
 
     // locking ends client view
-    await page.click("header.kit-head [data-part=switches] [aria-label='Show to a client']");
+    await menuSwitch(page, "Show to a client");
     ok(!(await page.$("header.kit-head [data-part=lock]")), "client view: no Lock in the bar (language and leave only)");
     await page.evaluate(() => lockDown());   // the idle lock
     await unlock(page);
-    ok(!(await page.isVisible(".client-band")), "the next person does not inherit client view");
+    ok(!(await clientBar(page)), "the next person does not inherit client view");
     ok(errors.length === 0, "client view: no script errors", errors);
     await ctx.close();
   }
@@ -66,9 +63,9 @@ module.exports = async (browser) => {
     };
     const back = async () => { await page.evaluate(() => history.back()); await page.waitForTimeout(350); };
     const where = () => page.evaluate(() => typeof S === "undefined" ? { home: true, url: location.href }
-      : { url: location.href, client: !!S.client, band: !!document.querySelector(".client-band"), menu: document.querySelectorAll(".kit-burger, #kit-menu").length,
+      : { url: location.href, client: !!S.client, bar: !!document.querySelector(".kit-client [data-part=leave]"), menu: document.querySelectorAll(".kit-burger, #kit-menu").length,
           out: [...document.querySelectorAll("body [href]")].map((n) => n.getAttribute("href")).filter((x) => !x.startsWith("#")).length, sheet: !!document.querySelector(".sheet") });
-    const inClient = (w) => !w.home && w.url.startsWith(PAGE) && w.client && w.band && w.menu === 0 && w.out === 0;
+    const inClient = (w) => !w.home && w.url.startsWith(PAGE) && w.client && w.bar && w.menu === 0 && w.out === 0;
     await fresh();
     ok(inClient(await where()), "client Back: client view is on", await where());
     const seen = [];
@@ -93,7 +90,7 @@ module.exports = async (browser) => {
     // a reload in client view keeps the hold
     await page.goto(PAGE + "#/"); await page.waitForSelector(".cards .card");
     await openMenu(page); await page.click("#kit-menu [data-part=switches] [aria-label='Show to a client']"); await settle(page);
-    await page.reload(); await page.waitForSelector(".client-band");
+    await page.reload(); await page.waitForSelector(".kit-client");
     const seen3 = [];
     for (let i = 0; i < 3; i++) { await back(); seen3.push(await where()); }
     ok(seen3.every(inClient), "client Back ×3 after a reload: still client view", seen3);

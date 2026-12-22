@@ -1,6 +1,6 @@
 // The frame: the sign-in handed over, Lock, the idle lock, no connection, the bar and the menu, the page's own look.
 //   node qa/test.js shell
-const { ok, open, unlock, gates, handedOver, gated, count, settle, openFilters, barParts, barTitle, barRow, barLook, openMenu, BUILT, PAGE, API, MODELS, handle, quiet } = require("../page");
+const { ok, open, unlock, gates, handedOver, gated, count, settle, openFilters, barParts, barTitle, barRow, barLook, openMenu, BUILT, PAGE, API, MODELS, handle, quiet, clientBar, leaveClient } = require("../page");
 
 module.exports = async (browser) => {
   // ---------------------------------------------------------------- the gate
@@ -120,8 +120,8 @@ module.exports = async (browser) => {
     ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), name + ": nothing scrolls sideways on the list");
     const cols = await page.evaluate(() => getComputedStyle(document.querySelector(".cards")).gridTemplateColumns.split(" ").length);
     ok(cols === (name === "phone" ? 2 : 3), name + ": cards per row", cols);
-    const small = await page.$$eval("header button, header a, .listbar button, .listbar select, .listbar input", (ns) => ns.filter((n) => n.offsetParent).filter((n) => n.getBoundingClientRect().height < 36).map((n) => n.className + ":" + Math.round(n.getBoundingClientRect().height)));
-    ok(small.length === 0, name + ": tap targets at least 36px high", small);
+    const small = await page.$$eval("header button, header a, .listbar button, .listbar select, .listbar input", (ns) => ns.filter((n) => n.offsetParent).filter((n) => n.getBoundingClientRect().height < 44).map((n) => n.className + ":" + Math.round(n.getBoundingClientRect().height)));
+    ok(small.length === 0, name + ": tap targets at least 44px high", small);
     await openFilters(page);
     const sheet = await page.$eval(".sheet", (s) => s.getBoundingClientRect());
     ok(name === "phone" ? sheet.width >= 389 : sheet.width <= 421, name + ": the filters sheet fits", sheet);
@@ -146,8 +146,70 @@ module.exports = async (browser) => {
     await page.reload(); await unlock(page);
     ok(await page.evaluate(() => document.documentElement.getAttribute("data-theme")) === "light", "an old dark choice is ignored: the catalogue is light");
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    ok(bg === "rgb(243, 241, 236)", "light page background", bg);
+    ok(bg === "rgb(255, 255, 255)", "light page background", bg);
     ok(await count(page, "header.kit-head [aria-label='Switch between light and dark']") === 0, "no theme switch in the header");
+    await ctx.close();
+  }
+
+  // ------------------------------------------------- the house look (guideline v4)
+  {
+    const { ctx, page, errors } = await open(browser, { viewport: { width: 1850, height: 1000 } });
+    await unlock(page); await page.waitForSelector(".cards .card");
+    ok(!/UZS\b/.test(BUILT.replace(/\bfmtUZS\b/g, "")), "money is so'm or сум: UZS is nowhere in the built page");
+    // every box and button on screen: no round corner, no shadow, and no colour outside the house's own
+    // (a colour's dot shows the metal itself)
+    const off = () => page.evaluate(() => {
+      const known = ["0, 0, 0", "255, 255, 255", "8, 41, 102", "0, 26, 74", "91, 100, 120", "143, 168, 204", "211, 220, 233", "238, 241, 247", "140, 47, 47"];
+      const bad = new Set();
+      for (const n of document.querySelectorAll("body *")) {
+        if (!n.getClientRects().length || n.closest("svg, #print, .dot")) continue;
+        const c = getComputedStyle(n), who = n.tagName.toLowerCase() + "." + n.className;
+        if (parseFloat(c.borderTopLeftRadius) || parseFloat(c.borderBottomRightRadius)) bad.add(who + " round");
+        if (c.boxShadow !== "none") bad.add(who + " shadow");
+        for (const k of ["color", "backgroundColor", "borderTopColor"]) if ((k !== "borderTopColor" || parseFloat(c.borderTopWidth)) && (k !== "color" || n.textContent.trim()) && !/, 0\)$/.test(c[k]) && !known.some((x) => c[k].startsWith("rgb(" + x) || c[k].startsWith("rgba(" + x))) bad.add(who + " " + k + " " + c[k]);
+      }
+      return [...bad];
+    });
+    const m = MODELS.find((x) => x.in_stock);
+    for (const [where, sel] of [["#/", ".cards .card"], ["#/brands", ".tile"], ["#/list", ".cards .card"], ["#/model/" + m.model_id, ".mp-top"], ["#/selection?p=" + m.model_id, ".sel-row"], ["#/reports", ".frame.rep, .empty"]]) {
+      await page.goto(PAGE + where); await page.waitForSelector(sel); await settle(page);
+      const x = await off();
+      ok(x.length === 0, "look " + where.split("?")[0] + ": square, flat, the house colours only", x);
+      const w = await page.evaluate(() => { const r = document.querySelector("main").getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), document.documentElement.clientWidth]; });
+      ok(w[0] === 0 && w[1] === w[2], "look " + where.split("?")[0] + ": the page takes the whole width at 1850", w);
+    }
+    // client view is one tap above the grid at every width; its words show where there is room
+    for (const [w, words] of [[390, false], [768, false], [1100, true], [1850, true]]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card"); await settle(page);
+      const b = await page.evaluate(() => { const n = document.querySelector(".listbar .client-on"), r = n.getBoundingClientRect(); return { name: n.getAttribute("aria-label"), w: r.width, h: r.height, above: r.bottom <= document.querySelector(".cards").getBoundingClientRect().top }; });
+      ok(b.name === "Show to a client" && b.w >= 44 && b.h >= 44 && b.above && (b.w > 60) === words, `client view ${w}: a 44 px button above the grid`, b);
+    }
+    await page.click(".listbar .client-on"); await settle(page);
+    ok(await clientBar(page) && await count(page, ".client-on") === 0, "one tap turns client view on, and the button goes");
+    await leaveClient(page); await settle(page);
+    // the words of stock: slate (Damaged in the alert red), an icon for Reserved and In transit only
+    const words = await page.evaluate(() => Object.keys(STOCK_WORD).map((k) => { const n = stockWord(k); document.querySelector("main").append(n); const r = [k, n.textContent, !!n.querySelector("svg"), getComputedStyle(n).color]; n.remove(); return r; }));
+    ok(words.every(([k, t, icon, c]) => t && icon === (k === "reserved" || k === "transit") && c === (k === "damaged" ? "rgb(140, 47, 47)" : "rgb(91, 100, 120)")), "stock words are slate, Damaged in the alert red, with an icon for Reserved and In transit only", words);
+    // a notice goes by itself, an error stays until it is closed
+    await page.evaluate(() => toast("Done."));
+    ok(await page.isVisible("#toast.show") && await count(page, "#toast button") === 0, "a notice shows, with nothing to press");
+    await page.waitForSelector("#toast:not(.show)", { state: "attached", timeout: 5000 });
+    await page.evaluate(() => toast("It failed.", true));
+    await page.waitForTimeout(3600);
+    ok(await page.isVisible("#toast.show.err"), "an error is still there after 3.6 seconds");
+    await page.click("#toast .toast-x");
+    ok(await count(page, "#toast.show") === 0 && await count(page, "#toast button") === 0, "and goes when it is closed");
+    // a list that does not load: what failed, and the same thing asked again
+    const down = (route) => (route.request().postData() || "").includes('"reference"') ? route.fallback() : route.fulfill({ status: 500, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ error: "The service is resting." }) });
+    await page.route(API, down);
+    await page.goto(PAGE + "#/list?q=zzz"); await page.waitForSelector(".err-panel");
+    const p = await page.evaluate(() => { const n = document.querySelector(".err-panel"); return { role: n.getAttribute("role"), text: n.textContent, left: getComputedStyle(n).borderLeftColor }; });
+    ok(p.role === "alert" && p.text.includes("Could not load this page.") && p.text.includes("The service is resting.") && p.left === "rgb(140, 47, 47)", "a list that fails: the error panel says what failed", p);
+    await page.unroute(API, down);
+    await page.click(".err-panel .btn"); await page.waitForFunction(() => !document.querySelector(".err-panel") && document.querySelector(".listbar"));
+    ok(true, "and Try again asks for the list again");
+    ok(errors.length === 0, "look: no script errors", errors);
     await ctx.close();
   }
 
@@ -160,7 +222,7 @@ module.exports = async (browser) => {
     ok(h.bars === 1 && h.bg === "rgb(0, 26, 74)" && !h.old.length, "bar: one kit bar, navy-deep, none of the catalogue's own bar left", h);
     ok(!/\.top-row|\.brand \.sub|\.hbtn\b|\.head-panel|\.menu-btn/.test(BUILT), "bar: the catalogue's own bar styles are gone from the built page", (BUILT.match(/.{30}(\.top-row|\.brand \.sub|\.hbtn\b|\.head-panel|\.menu-btn).{30}/) || [""])[0]);
     // staff view
-    for (const [w, want] of [[1024, "brand,rule,title,switches,person,lock,burger"], [768, "brand,rule,title,switches,lock,burger"], [390, "brand,title,burger"]]) {
+    for (const [w, want] of [[1024, "brand,rule,title,person,lock,burger"], [768, "brand,rule,title,lock,burger"], [390, "brand,title,burger"]]) {
       await page.setViewportSize({ width: w, height: 800 }); await settle(page);
       ok((await barParts(page)) === want, `staff ${w}: the bar holds ` + want, await barParts(page));
       const g = await barRow(page);
@@ -169,26 +231,26 @@ module.exports = async (browser) => {
       ok(look.length === 0, `staff ${w}: the bar's controls are 44 px and square, and no rule gives them a radius`, look);
     }
     await page.setViewportSize({ width: 1024, height: 768 }); await settle(page);
-    const sw = await page.$$eval("header.kit-head [data-part=switches] > *", (ns) => ns.map((n) => n.tagName + ":" + (n.getAttribute("aria-label") || "") + ":" + (n.getAttribute("href") || "")));
-    ok(sw.join("|") === "A:Selection:#/selection|BUTTON:Show to a client:|BUTTON:Hide amounts:", "staff: the switches are the selection, client view and hide amounts", sw);
-    ok(!(await page.$("header.kit-head [id]")), "staff: nothing in the bar carries an id (the switches are built twice)");
+    ok(!(await page.$("header.kit-head [id]")), "staff: nothing in the bar carries an id (the bar is built again with every page)");
     ok(await page.textContent("header.kit-head [data-part=person]") === "Tester", "staff 1024: the person is in the bar");
     ok((await page.getAttribute("header.kit-head a[data-part=title]", "href")) === "#/" && (await page.getAttribute("header.kit-head a[data-part=brand]", "href")) === "../", "staff: the wordmark goes to the tools home, the name to the catalogue's start");
     // the menu: the catalogue's sections
     await openMenu(page);
     const secs = () => page.$$eval("#kit-menu [data-part=sections] a", (ns) => ns.map((n) => n.textContent + (n.getAttribute("aria-current") === "page" ? "*" : "")).join());
     ok((await secs()) === "Home*,Brands,Category,Collections,Selection,Error reports", "menu: this tool's sections, the start current", await secs());
-    ok(!(await page.isVisible("#kit-menu [data-part=switches]")), "menu 1024: the switches are not repeated in the menu");
+    const sw = await page.$$eval("#kit-menu [data-part=switches] .kit-hbtn", (ns) => ns.map((n) => n.tagName + ":" + (n.getAttribute("aria-label") || "") + ":" + (n.getAttribute("href") || "") + ":" + n.textContent.trim()));
+    ok(sw.join("|") === "A:Selection:#/selection:Selection|BUTTON:Show to a client::Show to a client|BUTTON:Hide amounts::Hide amounts", "menu 1024: the selection, client view and hide amounts are here, spelled out", sw);
+    ok(await count(page, "#kit-menu [data-part=switches]") === 1, "menu 1024: once, under one heading");
     ok((await barLook(page)).length === 0, "menu 1024: 44 px, square", await barLook(page));
     await page.click("#kit-menu [data-part=sections] a >> text=Brands"); await settle(page);
     ok(!(await page.$("#kit-menu")) && (await page.evaluate(() => location.hash)) === "#/brands" && await count(page, ".tile") > 0, "menu: a section chosen opens it, and the menu closes");
     await openMenu(page);
     ok((await secs()) === "Home,Brands*,Category,Collections,Selection,Error reports", "menu: the section shown is marked", await secs());
     await page.keyboard.press("Escape");
-    // a phone: the three switches are in the menu
+    // a phone: the same menu
     await page.setViewportSize({ width: 390, height: 844 }); await settle(page);
     await openMenu(page);
-    const msw = await page.$$eval("#kit-menu [data-part=switches] > *", (ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.textContent.trim()));
+    const msw = await page.$$eval("#kit-menu [data-part=switches] .kit-hbtn", (ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.textContent.trim()));
     ok(msw.join("|") === "Selection|Show to a client|Hide amounts", "menu 390: the three switches, spelled out", msw);
     ok((await barLook(page)).length === 0, "menu 390: 44 px, square", await barLook(page));
     await page.click("#kit-menu [data-part=switches] [aria-label='Hide amounts']"); await settle(page);
@@ -244,7 +306,7 @@ module.exports = async (browser) => {
     await page.evaluate(() => setLang("en"));
     // one tap leaves
     await page.click("header.kit-head [data-part=leave]"); await settle(page);
-    ok(await page.evaluate(() => !S.client) && !(await page.isVisible(".client-band")) && await count(page, "header.kit-head .kit-burger") === 1, "client: one tap on the leave button leaves client view");
+    ok(await page.evaluate(() => !S.client) && !(await clientBar(page)) && await count(page, "header.kit-head .kit-burger") === 1, "client: one tap on the leave button leaves client view");
     ok(errors.length === 0, "bar: no script errors", errors);
     await ctx.close();
   }

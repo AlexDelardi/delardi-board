@@ -64,7 +64,7 @@ function sheetPrepare(o) {
   }).catch(() => {
     if (S.selSheet !== o || o.job !== job) return;
     o.failed = true; sheetButton(o);
-    toast(tr("Could not prepare the PDF."));
+    toast(tr("Could not prepare the PDF."), true);
   });
 }
 // The main button and the line under the options, as things stand: waiting, ready to share or to save, or to try again.

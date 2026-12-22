@@ -37,7 +37,6 @@ const RECENT_MAX = 12;
    more than one file uses. A word of one file is added in that file
    (Object.assign(RU, …) at its head). */
 const RU = {
-  "Switch between light and dark": "Светлая или тёмная тема",
   "Hide amounts": "Скрыть цены",
   "Show amounts": "Показать цены",
   "Amounts hidden.": "Цены скрыты.",
@@ -55,8 +54,6 @@ const RU = {
   "Retail category": "Тип изделия",
   "Collections": "Коллекции",
   "Collection": "Коллекция",
-  "{n} types": "Типов: {n}",
-  "Rings, earrings, necklaces, watches…": "Кольца, серьги, колье, часы…",
   "See all": "Смотреть все",
   "Home": "Главная",
   "Photo coming soon": "Фото скоро",
@@ -94,12 +91,10 @@ const RU = {
   "Close": "Закрыть",
   "TBC": "Уточняется",
   "Material": "Материал",
-  "Price": "Цена",
-  "Sizes in stock": "Размеры в наличии",
   "Colours": "Цвета",
-  "The full model page — specifications, stones, the advisor's notes and matching pieces — comes in the next part.":
-    "Полная страница модели — характеристики, камни, заметки для консультанта и парные изделия — появится в следующей части.",
-  "pieces": "шт.",
+  "Try again": "Повторить",
+  "Could not load this page.": "Не удалось загрузить страницу.",
+  "With a client": "С клиентом",
 };
 const CATS = {
   jewellery: { en: "Jewellery", ru: "Украшения" },
@@ -193,7 +188,11 @@ const ICON = {
   search: ["M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z", "M20 20l-4-4"],
   eye: ["M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z", "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"],
   eyeOff: ["M3 3l18 18", "M10.6 6.1A10.6 10.6 0 0 1 12 6c6.4 0 10 6 10 6a17 17 0 0 1-3.2 3.9", "M6.6 6.6C3.7 8.4 2 12 2 12s3.6 6 10 6a9.7 9.7 0 0 0 5.4-1.6", "M9.9 9.9a3 3 0 0 0 4.2 4.2"],
-  moon: ["M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"],
+  person: ["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"],
+  close: ["M6 6l12 12", "M18 6L6 18"],
+  // the two stock states with an icon (guideline v4, "Stock state"), as in the Inventory
+  lock: ["M5 11h14v9H5z", "M8.5 11V7.7a3.5 3.5 0 0 1 7 0V11"],
+  truck: ["M2.5 6h12v11h-12z", "M14.5 9.6h4.2l3 3.6V17h-7.2", "M4.7 18.2a1.9 1.9 0 1 0 3.8 0 1.9 1.9 0 1 0-3.8 0z", "M15.5 18.2a1.9 1.9 0 1 0 3.8 0 1.9 1.9 0 1 0-3.8 0z"],
   filter: ["M4 6h16", "M7 12h10", "M10 18h4"],
 };
 function store(key, val) {
@@ -203,22 +202,39 @@ function store(key, val) {
   } catch (e) { return null; }
   return null;
 }
-function toast(msg) {
+// A notice goes by itself after 3 seconds. An error (isErr) stays until it is closed, until the next notice takes its
+// place, or until the page is locked.
+const TOAST_MS = 3000;
+function toast(msg, isErr) {
   const t = $("#toast");
   // the kit's undo bar (ui/undo.js) sits where the toast shows: while it is up, the toast goes above it
   const bar = document.querySelector(".kit-undo");
   t.style.bottom = bar ? Math.ceil(window.innerHeight - bar.getBoundingClientRect().top + 8) + "px" : "";
-  t.textContent = msg; t.classList.add("show");
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2400);
+  t.replaceChildren(el("span", { class: "toast-text", text: msg }));
+  if (isErr) t.append(el("button", { type: "button", class: "toast-x", "aria-label": tr("Close"), onclick: hideToast }, [svg(ICON.close)]));
+  t.classList.toggle("err", !!isErr);
+  t.classList.add("show");
+  clearTimeout(toast._t); if (!isErr) toast._t = setTimeout(hideToast, TOAST_MS);
+}
+function hideToast() {
+  const t = $("#toast"), x = $(".toast-x", t);
+  clearTimeout(toast._t);
+  t.classList.remove("show");
+  if (x) x.remove();   // faded out, not taken out of the page: nothing in it may take the focus
+}
+// The error panel (guideline v4): what failed, what is known about it, and a way on.
+function errorPanel(title, text, retry) {
+  return el("div", { class: "err-panel", role: "alert" }, [el("p", { class: "err-h", text: title }), text && text !== title ? el("p", { class: "err-t", text }) : null,
+    retry ? el("button", { class: "btn", type: "button", onclick: retry, text: tr("Try again") }) : null]);
 }
 const cap = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : s);
 function fmtUZS(n) {
   if (n === null || n === undefined || n === "") return null;
   if (S.hide) return "•••";
-  return Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " UZS");
+  return Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " so'm");
 }
 // Like fmtUZS but always shows the number (for filter pills), ignoring the hide-amounts toggle.
-const fmtAmt = (n) => Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " UZS");
+const fmtAmt = (n) => Number(n).toLocaleString(LOC(), { maximumFractionDigits: 0 }).replace(/,/g, " ") + (LANG === "ru" ? " сум" : " so'm");
 // What a design is on a card and in the page header, first match wins: in stock, in transit, to order (marked, with nothing
 // in stock or on its way), held (its only pieces are damaged, reserved or booked out) or sold out.
 // The same fields come on a colour (variant), so the design page asks it of a colour too.
@@ -232,6 +248,11 @@ const HELD_COUNTS = [["qty_damaged", "damaged"], ["qty_reserved", "reserved"], [
 const heldOn = () => !!(S.ref && S.ref.capabilities && S.ref.capabilities.held_reasons);
 const isHeld = (m) => !!m.held || HELD_COUNTS.some(([k]) => m[k] > 0);
 const heldState = (m) => (!isHeld(m) ? null : S.client ? "request" : (HELD_COUNTS.find(([k]) => m[k] > 0) || [null, "held"])[1]);
+// The word as it is shown: Reserved and In transit with an icon before it, the rest a word alone.
+const STOCK_ICON = { reserved: ICON.lock, transit: ICON.truck };
+function stockWord(state) {
+  return el("span", { class: "stock " + state }, [STOCK_ICON[state] ? svg(STOCK_ICON[state], "stock-ic") : null, el("span", { text: tr(STOCK_WORD[state]) })]);
+}
 // The colour a design opens on: the one asked for, else the first in stock, on its way, to order, held, or the first.
 const colourShown = (variants, want) => variants.find((x) => x.variant_id === want) || variants.find((x) => x.in_stock) || variants.find((x) => x.qty_transit > 0)
   || variants.find((x) => x.to_order) || variants.find(isHeld) || variants[0];
@@ -255,7 +276,6 @@ function priceLine(m) {
   if (m.price_min_uzs === m.price_max_uzs || !m.price_max_uzs) return fmtUZS(m.price_min_uzs || m.price_max_uzs);
   return tr("from {p}", { p: fmtUZS(m.price_min_uzs) });
 }
-const mono = () => MONO_NAVY;
 // The name a model is known by on the floor: its model name, else its collection, else its type.
 function modelTitle(m) {
   return m.model_name || m.collection || typeName(m.retail_category) || m.article;
@@ -467,7 +487,7 @@ async function route() {
       let d = null, err = null;
       try { d = await call("model", { model_id: r.arg }); } catch (e) { err = e; }
       if (!live() || S.model !== mine) return;
-      if (err) mine.error = err.message; else { mine.data = d; rememberModel(r.arg); }
+      if (err) { mine.error = err.message; mine.gone = err.status === 404; } else { mine.data = d; rememberModel(r.arg); }
       if (!stillHere()) return;
     }
   } else if (r.view === "start") {
@@ -523,8 +543,7 @@ function render() {
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
   if (S.locked || !kitDlgOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");   // an open kit dialog keeps it hidden
-  // the kit's bar, and under it the client band; pinned together
-  app.appendChild(el("div", { class: "top" }, [renderHeader(), clientBand()]));
+  app.appendChild(el("div", { class: "top" }, [renderHeader()]));   // the kit's bar, pinned
   document.documentElement.classList.toggle("client", !!S.client && !S.locked);
   const main = el("main", { id: "main" });
   app.appendChild(main);
@@ -551,8 +570,9 @@ function render() {
   syncSticky();
 }
 
-// The kit's top bar and menu (ui/shell.js kitHeader). The switches: the selection, client view and hide amounts (in
-// the bar from 600 px, in the menu on a phone). Client view is the kit's client bar: language and the way out only.
+// The kit's top bar and menu (ui/shell.js kitHeader). The bar holds nothing of the tool's own (guideline v4, G15): the
+// selection, client view and hide amounts are in the menu, at every size. Client view is also one tap away above the grid
+// (renderList). Client view has the kit's client bar: language and the way out only.
 // Locked (or no connection at start): language only.
 function renderHeader() {
   return kitHeader({
@@ -561,7 +581,7 @@ function renderHeader() {
     person: S.session && !S.locked ? S.session.name : null,
     titleHref: "#/",
     sections: S.locked ? [] : catSections(),
-    switches: () => [selectionHeaderButton(), clientButton(), amountsButton()],
+    menuSwitches: () => [{ label: tr("With a client"), nodes: [selectionMenuLink(), clientMenuButton(), amountsButton()] }],
     onLang: (l) => { if (l !== LANG) setLang(l); },
     onLock: lockNow,
     onLeaveClient: () => setClient(false),
@@ -576,13 +596,12 @@ function catSections() {
   if (S.ref && S.ref.can_manage) list.push(["reports", "Error reports"]);
   return list.map(([k, label]) => ({ label: tr(label), href: "#/" + k, current: cur === k }));
 }
-// The switches are asked for twice (bar and menu): each call builds new nodes, with no id. The label shows in the
-// menu, and in the bar from 1100 px (sw-lbl) or never (sw-lbl-menu).
+// The menu asks for its switches each time it is drawn: each call builds new nodes, with no id.
 function amountsButton() {
   const label = tr(S.hide ? "Show amounts" : "Hide amounts");
   return el("button", { class: "kit-hbtn", type: "button", "aria-pressed": S.hide ? "true" : "false", title: label, "aria-label": label,
     onclick: () => { S.hide = !S.hide; store(HIDE_KEY, S.hide ? "1" : null); toast(tr(S.hide ? "Amounts hidden." : "Amounts shown.")); render(); },
-  }, [svg(S.hide ? ICON.eyeOff : ICON.eye), el("span", { class: "sw-lbl-menu", text: label })]);
+  }, [svg(S.hide ? ICON.eyeOff : ICON.eye), el("span", { text: label })]);
 }
 function crumbs(items) {
   const kids = [];
@@ -610,6 +629,7 @@ function lockDown() {
   S.locked = true; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
   { const pr = $("#print"); if (pr) pr.innerHTML = ""; }   // a sheet made and not yet closed must not print from the lock screen
+  hideToast(); $("#toast").textContent = "";              // an error that was waiting to be closed
   sheetDrop(S.selSheet);                                  // a PDF made for the sheet, or still being made, goes with it
   S.selSheet = null; S.cartData = {}; S.cartDisc = {};   // the selection itself stays: it is references only, like "opened recently"
   kitMenuClose();
@@ -625,7 +645,6 @@ async function loadRef() { S.ref = await call("reference"); }
 // One look in every tool: the catalogue is light, whatever the device or an old choice says.
 function applyTheme() {
   document.documentElement.setAttribute("data-theme", "light");
-  document.documentElement.classList.remove("sysdark");
 }
 
 /* ============================================================ the list's filters

@@ -244,7 +244,7 @@ function valueNode(key, a) {
 function renderModel() {
   const M = S.model;
   if (!M || (!M.data && !M.error)) return [el("div", { class: "mp-skel" }, [el("div", { class: "skel" }), el("div", { class: "skel" })])];
-  if (M.error) return [crumbs([{ text: tr("Home"), href: "#/" }]), el("div", { class: "empty" }, [el("div", { class: "serif", text: M.error }), S.offline ? retryButton() : null])];
+  if (M.error) return [crumbs([{ text: tr("Home"), href: "#/" }]), M.gone ? el("div", { class: "empty" }, [el("div", { class: "serif", text: M.error })]) : loadFailed(M.error)];
   const { model: m, variants, expected, linked, reports } = M.data;
   if (!variants.length) return [el("div", { class: "empty", text: tr("TBC") })];
   const v = colourShown(variants, parseHash().params.get("v"));
@@ -352,15 +352,15 @@ function renderModel() {
   const heldLine = !why.length ? null : el("span", { text: why.length > 1 ? why.map(([k, st]) => tr(STOCK_WORD[st]) + ": " + v[k]).join(" · ")
     : tr(v[why[0][0]] === 1 ? "{n} piece" : "{n} pieces", { n: v[why[0][0]] }) });
   const stock = v.in_stock
-    ? el("div", { class: "mp-stock" }, [el("span", { class: "stock in", text: tr("In stock") }),
+    ? el("div", { class: "mp-stock" }, [stockWord("in"),
         S.client ? null : el("span", { text: tr(pieces.length === 1 ? "{n} piece" : "{n} pieces", { n: pieces.length || v.qty_stock }) }),
         sizes.length ? el("span", { text: tr("Sizes") + ": " + sizes.join(", ") }) : null, transitLine, orderLine])
     : transit.length
-    ? el("div", { class: "mp-stock" }, [el("span", { class: "stock transit", text: tr("In transit") }), transitLine, orderLine])
+    ? el("div", { class: "mp-stock" }, [stockWord("transit"), transitLine, orderLine])
     : toOrder
-    ? el("div", { class: "mp-stock" }, [el("span", { class: "stock order", text: tr("To order") }),
+    ? el("div", { class: "mp-stock" }, [stockWord("order"),
         orderSizes ? el("span", { class: "mp-order", text: tr("Sizes to order: {s}", { s: orderSizes }) }) : null])
-    : el("div", { class: "mp-stock" }, [el("span", { class: "stock " + rest, text: tr(STOCK_WORD[rest]) }), heldLine,
+    : el("div", { class: "mp-stock" }, [stockWord(rest), heldLine,
         v.arrival_years && v.arrival_years.length && !S.client ? el("span", { text: tr("Arrived") + ": " + v.arrival_years.join(", ") }) : null]);
 
   const top = el("section", { class: "mp-top" }, [
@@ -389,7 +389,7 @@ function renderModel() {
   if (tags.length) advisorRows.push(el("div", { class: "chiprow" }, tags.map((t) => el("span", { class: "chip static", text: t }))));
   const adv = (label, a) => (a ? el("div", { class: "adv" }, [el("div", { class: "lbl", text: label }), el("div", {}, [ruA(a), mark(a)])]) : null);
   advisorRows.push(adv(tr("Occasion"), A.occasion), adv(tr("Pairs with"), A.matching_pieces), adv(tr("Good to know"), A.extra));
-  const advisor = advisorRows.filter(Boolean).length ? el("section", { class: "panel advisor" }, [el("h2", { text: tr(S.client ? "The story" : "For the advisor") }), ...advisorRows]) : null;
+  const advisor = advisorRows.filter(Boolean).length ? el("section", { class: "frame advisor" }, [el("h2", { class: "h2", text: tr(S.client ? "The story" : "For the advisor") }), ...advisorRows]) : null;
 
   // ---- specifications, section by section
   const exp = (expected || []).filter((e) => !SPEC_SKIP.has(e.key));
@@ -420,15 +420,15 @@ function renderModel() {
   const applExp = exp.filter((e) => rcOK(e.key) && !(noStones && e.section === "stones"));
   const have = applExp.filter((e) => A[e.key] && A[e.key].value).length + (noStones ? 1 : 0);
   const total = applExp.length + (noStones ? 1 : 0);
-  const specs = el("section", { class: "panel specs" }, [
-    el("div", { class: "panel-h" }, [el("h2", { text: tr("Specifications") }), S.client ? null : el("span", { class: "muted", text: tr("{a} of {b} details on file", { a: have, b: total }) })]),
+  const specs = el("section", { class: "frame specs" }, [
+    el("div", { class: "phead" }, [el("h2", { class: "h2", text: tr("Specifications") }), S.client ? null : el("span", { class: "muted", text: tr("{a} of {b} details on file", { a: have, b: total }) })]),
     el("div", { class: "spec-grid" }, specSections),
   ]);
 
   // ---- description: our own words in English, Colibri's text in Russian
   const descEn = A.description_en ? A.description_en.value : v.description_en;
   const desc = LANG === "ru" ? (v.description_ru || descEn) : (descEn || v.description_ru);
-  const description = desc ? el("section", { class: "panel" }, [el("h2", { text: tr("Description") }), el("p", { class: "desc", text: desc })]) : null;
+  const description = desc ? el("section", { class: "frame" }, [el("h2", { class: "h2", text: tr("Description") }), el("p", { class: "desc", text: desc })]) : null;
 
   // ---- matching pieces
   const match = linked && linked.length ? [el("div", { class: "section-h", style: "margin-top:8px" }, [el("h2", { text: tr("Matching pieces") }), el("span", { class: "muted", text: tr("Same collection") })]),
@@ -445,7 +445,7 @@ function renderModel() {
     if (v.conflicts) row(tr("Colibri and the source differ"), el("span", { text: v.conflicts }));
     if (v.notes) row(tr("Notes"), el("span", { text: v.notes }));
     if (reports && reports.length) row(tr("Open reports"), el("span", { text: String(reports.length) }));
-    owner = el("details", { class: "panel owner" }, [el("summary", {}, [el("h2", { text: tr("Data and sources") }), el("span", { class: "muted", text: tr("Only you see this block.") })]), el("dl", {}, rows)]);
+    owner = el("details", { class: "frame owner" }, [el("summary", {}, [el("h2", { class: "h2", text: tr("Data and sources") }), el("span", { class: "muted", text: tr("Only you see this block.") })]), el("dl", {}, rows)]);
   }
 
   const trail = [{ text: tr("Home"), href: "#/" }, { text: m.brand, href: listHash({ brands: [m.brand] }) }];
@@ -468,7 +468,7 @@ function gallery(photos, v, title) {
   let shown = photos.filter((p) => p.variant_id === v.variant_id || !p.variant_id);
   let borrowed = false;
   if (!shown.length && photos.length) { shown = photos; borrowed = true; }
-  if (!shown.length) return el("div", { class: "mp-photo" }, [el("img", { src: mono(), alt: "" }), el("span", { text: tr("Photo coming soon") })]);
+  if (!shown.length) return el("div", { class: "mp-photo" }, [el("span", { text: tr("Photo coming soon") })]);
   const strip = el("div", { class: "g-strip", tabindex: "0", "aria-label": tr("Photos") },
     shown.map((p, i) => el("img", { src: photoUrl(p.path_full), alt: title + (shown.length > 1 ? " — " + (i + 1) : ""), loading: i ? "lazy" : "eager", decoding: "async", width: p.width || null, height: p.height || null })));
   const dots = shown.length > 1 ? el("div", { class: "g-thumbs", role: "group", "aria-label": tr("Photos") }, shown.map((p, i) =>
@@ -507,7 +507,7 @@ function buyersBlock(d, variants, v) {
   if (!Array.isArray(d.buyers)) {
     const n = Number(d.buyers_count) || 0;
     if (!n) return null;
-    return el("section", { class: "panel buyers", "aria-label": tr("Who bought it") }, [
+    return el("section", { class: "frame buyers", "aria-label": tr("Who bought it") }, [
       el("div", { class: "section-h" }, [el("h2", { text: tr("Who bought it") }), el("span", { class: "muted", text: tr(n === 1 ? "Sold once" : "Sold {n} times", { n }) })]),
       el("p", { class: "muted", text: tr("Names are shown to people with access to clients.") })]);
   }
@@ -544,7 +544,7 @@ function buyersBlock(d, variants, v) {
   const shown = open ? all : all.slice(0, BUYERS_SHOWN);
   // Returns stay in the list but are not sales.
   const pcs = all.filter((b) => !b.refund).reduce((n, b) => n + (Number(b.qty) || 1), 0);
-  return el("section", { class: "panel buyers", "aria-label": tr("Who bought it") }, [
+  return el("section", { class: "frame buyers", "aria-label": tr("Who bought it") }, [
     el("div", { class: "section-h" }, [el("h2", { text: tr("Who bought it") }),
       el("span", { class: "muted", text: pcs ? tr(pcs === 1 ? "Sold once" : "Sold {n} times", { n: pcs }) + (many ? " · " + tr("all colours") : "") : "" })]),
     all.length ? el("ul", { class: "buyer-list" }, shown.map(line)) : el("p", { class: "muted", text: tr("No recorded sales yet.") }),
@@ -567,7 +567,7 @@ async function clearNew(m, btn) {
     await call("clear_new", { model_id: m.model_id });
   } catch (e) {
     if (btn) btn.disabled = false;
-    toast(e.message);
+    toast(e.message, true);
     return;
   }
   // every copy of the model the page holds loses the mark

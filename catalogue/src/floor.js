@@ -14,8 +14,6 @@
 Object.assign(RU, {
   "Show to a client": "Показать клиенту",
   "Leave client view": "Выйти из режима клиента",
-  "Client view": "Режим клиента",
-  "Stock counts, TBC and checks are hidden.": "Остатки, «уточняется» и пометки скрыты.",
   "Leave": "Выйти",
   "Report an error": "Сообщить об ошибке",
   "What is wrong?": "Что не так?",
@@ -45,7 +43,6 @@ Object.assign(RU, {
   "No connection": "Нет связи",
   "The catalogue needs the internet to show pieces. Your session is kept — it opens again as soon as the connection is back.":
     "Каталогу нужен интернет. Сеанс сохранён — каталог откроется, как только связь появится.",
-  "Try again": "Повторить",
   "Model page": "Страница модели",
 });
 const IDLE_MIN = 15;
@@ -53,12 +50,12 @@ const IDLE_KEY = "cat_idle";
 const CLIENT_KEY = "cat_client";
 
 /* ---------------------------------------------------------- client view */
-// A switch of the kit's bar and menu (app.js renderHeader), out of client view only: in it the kit's bar has its own
-// way out (onLeaveClient).
-function clientButton() {
-  return el("button", { class: "kit-hbtn", type: "button", title: tr("Show to a client"), "aria-label": tr("Show to a client"), onclick: () => setClient(true) },
-    [svg(["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"]), el("span", { class: "sw-lbl", text: tr("Show to a client") })]);
-}
+// Turned on from the menu on every page (app.js renderHeader) and from the row above the grid (clientViewButton). Out of
+// client view only: in it the kit's bar has its own way out (onLeaveClient), and that is all that says it is on.
+const clientOn = (cls) => el("button", { class: cls, type: "button", title: tr("Show to a client"), "aria-label": tr("Show to a client"), onclick: () => setClient(true) },
+  [svg(ICON.person), el("span", { text: tr("Show to a client") })]);
+const clientMenuButton = () => clientOn("kit-hbtn");
+const clientViewButton = () => (S.client ? null : clientOn("btn client-on"));
 // Client view holds the browser's Back (clientHold): it must not take the client out of the catalogue to the home page,
 // another tool or the menu. Turning it on adds one step to the history, a guard, at the same address (a panel's own
 // step, if one is open, becomes the guard); a Back that lands on a step from before client view puts a guard back.
@@ -114,13 +111,6 @@ function clientHold() {
   if (!S.client || S.locked || (history.state && history.state.catClient)) return;
   try { history.pushState({ catClient: 1, guard: 1 }, "", location.href); } catch (e) { /* ignore */ }
 }
-function clientBand() {
-  if (!S.client || S.locked) return null;
-  return el("div", { class: "client-band", role: "status" }, [
-    el("span", {}, [el("b", { text: tr("Client view") }), " · ", tr("Stock counts, TBC and checks are hidden.")]),
-    el("button", { class: "btn sm", type: "button", onclick: () => setClient(false), text: tr("Leave") }),
-  ]);
-}
 
 /* ----------------------------------------------------- panels and history */
 // Opening a panel adds one step to the history, so the iPad's back gesture
@@ -145,7 +135,7 @@ function closeAllLayers() {
   const l = $("#layer"); if (l) l.innerHTML = "";
   const pr = $("#print"); if (pr) pr.innerHTML = "";
 }
-// The pinned header changes height (client band, phone, iPad); what sticks below it follows.
+// The pinned bar's height (on an iPad it also covers the strip at the top of the screen); what sticks below it follows.
 function syncSticky() {
   const h = document.querySelector("#app > .top");
   if (h) document.documentElement.style.setProperty("--top-h", h.offsetHeight + "px");
@@ -231,7 +221,7 @@ function renderReports() {
   const tabs = el("div", { class: "seg", role: "group", "aria-label": tr("Error reports") }, [["open", "Open"], ["fixed", "Fixed"], ["rejected", "Rejected"]].map(([k, l]) =>
     el("a", { class: "segbtn", href: "#/reports?status=" + k, "aria-pressed": R.status === k ? "true" : "false", text: tr(l) })));
   const out = [...pageHead(tr("Error reports"), null), tabs];
-  if (R.error) { out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: R.error })])); return out; }
+  if (R.error) { out.push(errorPanel(tr("Could not load this page."), R.error, () => loadReports(R.status))); return out; }
   if (!R.rows) { out.push(el("div", { class: "skel", style: "height:160px;margin-top:16px" })); return out; }
   if (!R.rows.length) { out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("No reports here.") })])); return out; }
   const act = async (id, status) => {
@@ -239,13 +229,13 @@ function renderReports() {
       await call("report_close", { id, status });
       if (S.ref) S.ref.open_reports = Math.max(0, (S.ref.open_reports || 0) + (status === "open" ? 1 : -1));
       loadReports(R.status);
-    } catch (e) { toast(e.message); }
+    } catch (e) { toast(e.message, true); }
   };
   out.push(el("div", { class: "reports" }, R.rows.map((r) => {
     const m = r.model || {};
     const field = r.field_key ? (ATTR[r.field_key] && ATTR[r.field_key].l ? tr(ATTR[r.field_key].l) : { price: tr("The price"), stock: tr("Stock or sizes"), photo: tr("The photo") }[r.field_key] || r.field_key) : tr("Something else");
     const when = new Date(r.created_at).toLocaleString(LOC(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-    return el("article", { class: "panel rep" }, [
+    return el("article", { class: "frame rep" }, [
       el("div", { class: "rep-h" }, [
         el("a", { href: "#/model/" + encodeURIComponent(r.model_id) + (r.variant_id ? "?v=" + encodeURIComponent(r.variant_id) : ""), class: "rep-model" },
           [el("span", { class: "brandname", text: m.brand || "" }), " ", m.model_name || m.collection || r.model_id, el("span", { class: "ref", text: " · " + (r.variant_id || r.model_id) })]),
@@ -256,9 +246,9 @@ function renderReports() {
         el("span", { class: "muted", text: tr("by {who}, {when}", { who: r.reported_by, when }) + (r.closed_by ? " · " + tr("closed by {who}", { who: r.closed_by }) : "") }),
         el("span", { class: "spacer" }),
         R.status === "open"
-          ? el("span", { class: "rep-actions" }, [el("button", { class: "btn sm", type: "button", onclick: () => act(r.id, "rejected"), text: tr("Not an error") }),
-              el("button", { class: "btn sm primary", type: "button", onclick: () => act(r.id, "fixed"), text: tr("Fixed") })])
-          : el("button", { class: "btn sm", type: "button", onclick: () => act(r.id, "open"), text: tr("Reopen") }),
+          ? el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => act(r.id, "rejected"), text: tr("Not an error") }),
+              el("button", { class: "btn primary", type: "button", onclick: () => act(r.id, "fixed"), text: tr("Fixed") })])
+          : el("button", { class: "btn", type: "button", onclick: () => act(r.id, "open"), text: tr("Reopen") }),
       ]),
     ]);
   })));
@@ -294,19 +284,15 @@ setInterval(checkIdle, 20000);
 
 /* ---------------------------------------------------------- no connection */
 function renderOffline() {
-  return [el("div", { class: "empty offline" }, [
-    el("img", { class: "mono", src: mono(), alt: "", style: "width:42px;opacity:.6;margin-bottom:12px" }),
-    el("div", { class: "serif", text: tr("No connection") }),
-    el("p", { text: tr("The catalogue needs the internet to show pieces. Your session is kept — it opens again as soon as the connection is back.") }),
-    el("button", { class: "btn primary", type: "button", onclick: retryBoot, text: tr("Try again") }),
-  ])];
+  const p = errorPanel(tr("No connection"), tr("The catalogue needs the internet to show pieces. Your session is kept — it opens again as soon as the connection is back."), retryBoot);
+  p.classList.add("offline");
+  return [p];
 }
 async function retryBoot() {
   if (!S.offlineBoot) return;
   try { await loadRef(); S.offlineBoot = false; S.locked = false; activeNow(); route(); }
-  catch (e) { if (e.status) { S.offlineBoot = false; render(); } else toast(e.message); }
+  catch (e) { if (e.status) { S.offlineBoot = false; render(); } else toast(e.message, true); }
 }
 window.addEventListener("online", () => { if (S.offlineBoot) retryBoot(); });
-function retryButton() {
-  return el("button", { class: "btn", type: "button", onclick: () => { S.list = null; S.model = null; route(); }, text: tr("Try again") });
-}
+// A list or a design page that did not load: what the service said, and the same thing asked again.
+const loadFailed = (text) => errorPanel(tr("Could not load this page."), text, () => { S.list = null; S.model = null; route(); });

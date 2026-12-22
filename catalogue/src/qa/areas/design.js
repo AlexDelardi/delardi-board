@@ -1,6 +1,6 @@
 // The design page: facts, colours, photos, who bought it, to order, the way back.
 //   node qa/test.js design
-const { ok, open, unlock, count, settle, lastF, setLangUI, PAGE, API, shipped, MODELS, quiet } = require("../page");
+const { ok, open, unlock, count, settle, lastF, setLangUI, PAGE, API, shipped, MODELS, quiet, menuSwitch } = require("../page");
 
 module.exports = async (browser) => {
   // ------------------------------------ amounts, the design page
@@ -9,10 +9,10 @@ module.exports = async (browser) => {
     await unlock(page);
     // --------------------------------------------------- amounts, model
     await page.goto(PAGE + "#/list?brand=Montvert"); await page.waitForSelector(".cards .card");
-    await page.click("header.kit-head [data-part=switches] [aria-label='Hide amounts']");
+    await menuSwitch(page, "Hide amounts");
     ok((await page.textContent(".card .price")) === "•••", "the eye hides the prices");
     ok(await page.evaluate(() => localStorage.getItem("cat_hide_amounts") === "1"), "the device remembers hidden amounts");
-    await page.click("header.kit-head [data-part=switches] [aria-label='Show amounts']");
+    await menuSwitch(page, "Show amounts");
     const firstId = await page.$eval(".cards .card", (a) => decodeURIComponent(a.getAttribute("href").split("/").pop()));
     await page.click(".cards .card >> nth=0"); await page.waitForSelector(".mp-top");
     ok(log.at(-1).action === "model" && log.at(-1).model_id === firstId, "a card opens its model", log.at(-1));
@@ -65,9 +65,9 @@ module.exports = async (browser) => {
     ok(await count(page, ".buyer >> nth=2 >> a.b-ticket") === 0, "no ticket link where there was no ticket");
     await page.click(".buyers .linkbtn:has-text('Show all 8')");
     ok(await count(page, ".buyer") === 8, "'Show all' lists every purchase and return");
-    await page.click("header.kit-head [data-part=switches] [aria-label='Hide amounts']");
+    await menuSwitch(page, "Hide amounts");
     ok((await page.textContent(".buyer >> nth=1 >> .b-price")).includes("•••"), "the eye button hides what was paid");
-    await page.click("header.kit-head [data-part=switches] [aria-label='Show amounts']");
+    await menuSwitch(page, "Show amounts");
     ok(!(await page.textContent("main")).includes("SN" + ring.model_id), "serial numbers are not on the page");
     ok(await count(page, ".mp-gallery .g-strip img") === 2, "the colour on screen shows its own photos", await count(page, ".mp-gallery .g-strip img"));
     ok(await count(page, ".g-thumb") === 2, "one thumbnail per photo");
@@ -142,9 +142,9 @@ module.exports = async (browser) => {
     await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(".mp-price")) === "Цена по запросу", "Price on request in Russian");
     await setLangUI(page, "en"); await settle(page);
-    await page.click("header.kit-head [data-part=switches] [aria-label='Hide amounts']");
+    await menuSwitch(page, "Hide amounts");
     ok((await page.textContent(".mp-price")) === "•••", "the eye hides Price on request on the design page");
-    await page.click("header.kit-head [data-part=switches] [aria-label='Show amounts']");
+    await menuSwitch(page, "Show amounts");
     await page.goto(PAGE + "#/model/ZZ0003"); await page.waitForSelector(".mp-top");
     ok(await page.isVisible(".mp-stock .stock.in") && await count(page, ".mp-stock .stock.order") === 0 && (await page.textContent(".mp-price")).includes("20 000 000"), "a marked colour with a piece keeps today's view and the piece price");
     ok((await page.textContent(".mp-order")) === "Can also be ordered: sizes 52-56", "plus the line Can also be ordered with the sizes", await page.textContent(".mp-order"));

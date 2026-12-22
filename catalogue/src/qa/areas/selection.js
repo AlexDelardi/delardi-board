@@ -1,6 +1,6 @@
 // The selection: the page, discounts, a list by link, undo, a phone.
 //   node qa/test.js selection
-const { ok, open, unlock, handedOver, gated, count, settle, setLangUI, PAGE, API, total, MODELS } = require("../page");
+const { openMenu, ok, open, unlock, handedOver, gated, count, settle, setLangUI, PAGE, API, total, MODELS, menuSwitch, selCount, clientBar, leaveClient } = require("../page");
 
 module.exports = async (browser) => {
   // ------------------------------------------------------------ the selection
@@ -9,17 +9,17 @@ module.exports = async (browser) => {
     await ctx.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
     await unlock(page);
     await page.goto(PAGE + "#/selection"); await settle(page);
-    ok((await page.textContent(".sel-empty")).includes("empty") && await count(page, "header.kit-head .sel-btn .sel-badge") === 0, "an empty selection says so, and the header shows no count");
+    ok((await page.textContent(".sel-empty")).includes("empty") && await selCount(page) === null, "an empty selection says so, and the menu shows no count");
     await page.goto(PAGE + "#/list?brand=Aurelle&avail=boutique"); await page.waitForSelector(".cards .card");
     ok(await count(page, ".cards .card-wrap > .pick") === await count(page, ".cards .card") && await count(page, ".cards a.card .pick") === 0, "every card has a pick button beside its link, not inside it");
     const ids = await page.$$eval(".cards a.card", (as) => as.slice(0, 3).map((a) => decodeURIComponent(a.getAttribute("href").split("/").pop())));
     await page.click(".cards .card-wrap >> nth=0 >> .pick"); await page.click(".cards .card-wrap >> nth=1 >> .pick");
     ok(page.url().includes("#/list"), "picking a piece stays on the list");
-    ok((await page.textContent("header.kit-head .sel-btn .sel-badge")) === "2" && await count(page, ".cards .pick[aria-pressed='true']") === 2, "the header counts the picks and the cards show them");
+    ok((await selCount(page)) === "2" && await count(page, ".cards .pick[aria-pressed='true']") === 2, "the menu counts the picks and the cards show them");
     const kept = await page.evaluate(() => localStorage.getItem("cat_cart"));
     ok(kept === JSON.stringify([{ m: ids[0], v: null }, { m: ids[1], v: null }]), "the device keeps references only", kept);
     await page.click(".cards .card-wrap >> nth=1 >> .pick");
-    ok((await page.textContent("header.kit-head .sel-btn .sel-badge")) === "1", "a second tap takes the piece out");
+    ok((await selCount(page)) === "1", "a second tap takes the piece out");
     // from a model page: the colour on screen
     const multi = MODELS.find((m) => m.in_stock && m.colours && m.colours.length > 1 && m.model_id !== ids[0]);
     await page.goto(PAGE + "#/model/" + encodeURIComponent(multi.model_id) + "?v=" + encodeURIComponent(multi.colours[1].variant_id)); await page.waitForSelector(".mp-top");
@@ -28,20 +28,20 @@ module.exports = async (browser) => {
     ok(JSON.parse(await page.evaluate(() => localStorage.getItem("cat_cart")))[1].v === multi.colours[1].variant_id, "the colour is kept with the model");
     // the page
     log.length = 0;
-    await page.click("header.kit-head .sel-btn"); await page.waitForSelector(".sel-row .nm");
+    await openMenu(page); await page.click("#kit-menu .sel-btn"); await page.waitForSelector(".sel-row .nm");
     ok(await count(page, ".sel-row") === 2 && log.filter((r) => r.action === "model").length === 2, "the selection lists both pieces, with one request for each", log.filter((r) => r.action === "model").length);
     const first = MODELS.find((m) => m.model_id === ids[0]);
     const rowText = await page.textContent(".sel-row >> nth=0");
-    ok(rowText.includes(first.brand) && rowText.includes("Ref. " + first.article) && rowText.includes("UZS"), "a line carries the brand, the reference and the price", rowText);
+    ok(rowText.includes(first.brand) && rowText.includes("Ref. " + first.article) && rowText.includes("so'm"), "a line carries the brand, the reference and the price", rowText);
     ok((await page.textContent(".sel-row >> nth=1")).includes(multi.colours[1].variant_id), "a line added from a model page shows its colour's reference");
     ok(!(await page.textContent("#sel-list")).match(/SN[A-Z0-9-]+\d|TBC|\d+ pieces?\b/), "no serial numbers, TBC marks or stock counts on the selection", await page.textContent("#sel-list"));
     const sum = Number((await page.textContent("#sel-sum")).replace(/[^0-9]/g, ""));
     const lineSum = (await page.$$eval(".sel-row .price", (ns) => ns.map((n) => Number(n.textContent.replace(/[^0-9]/g, ""))))).reduce((a, b) => a + b, 0);
     ok(sum === lineSum && sum > 0, "the total is the sum of the lines", { sum, lineSum });
     // the eye
-    await page.click("header.kit-head [data-part=switches] [aria-label='Hide amounts']"); await settle(page);
+    await menuSwitch(page, "Hide amounts"); await settle(page);
     ok((await page.textContent("#sel-sum")) === "•••" && (await page.$$eval(".sel-row .price", (ns) => ns.every((n) => n.textContent === "•••"))), "the eye hides the prices on the selection too");
-    await page.click("header.kit-head [data-part=switches] [aria-label='Show amounts']"); await settle(page);
+    await menuSwitch(page, "Show amounts"); await settle(page);
     // the message
     await page.click(".sel-actions .btn:has-text('Copy as a message')"); await settle(page);
     const msg = await page.evaluate(() => navigator.clipboard.readText()).catch(() => null);
@@ -56,14 +56,14 @@ module.exports = async (browser) => {
     await page.fill("#sheet-who", "A client"); await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 1);
     const printed = await page.evaluate(() => ({ n: window.__printed, text: window.__sheet, logo: window.__logo }));
     ok(printed.n === 1 && printed.logo, "the sheet goes to print once, with the Delardi mark", printed.n);
-    ok(printed.text.includes("A client") && printed.text.includes("Prepared by Tester") && printed.text.includes("Bukhara 26") && printed.text.includes(first.brand) && printed.text.includes("UZS"),
+    ok(printed.text.includes("A client") && printed.text.includes("Prepared by Tester") && printed.text.includes("Bukhara 26") && printed.text.includes(first.brand) && printed.text.includes("so'm"),
       "the sheet names the client, who prepared it, the address, the pieces and the prices", printed.text);
     ok(await page.evaluate(() => getComputedStyle(document.querySelector("#print")).visibility) === "hidden" && await page.evaluate(() => document.querySelector("#print").getBoundingClientRect().right < 0), "the sheet is not on screen");
     await page.emulateMedia({ media: "print" });
     ok(await page.evaluate(() => getComputedStyle(document.querySelector("#print")).visibility === "visible" && getComputedStyle(document.querySelector("#print")).position === "static" && getComputedStyle(document.querySelector("#app")).display === "none"), "on paper the sheet is the only thing");
     await page.emulateMedia({ media: "screen" });
     await page.uncheck("#sheet-prices"); await page.fill("#sheet-who", "   "); await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 2);
-    ok(!(await page.evaluate(() => window.__sheet)).includes("UZS"), "prices can be left off the sheet");
+    ok(!(await page.evaluate(() => window.__sheet)).includes("so'm"), "prices can be left off the sheet");
     ok((await page.evaluate(() => window.__sheet)).includes("Prepared for: Delardi client") && (await page.textContent("#sheet-who-hint")).includes("Delardi client"),
       "with no name typed the sheet says 'Prepared for: Delardi client', and the panel says so beforehand", await page.evaluate(() => window.__sheet));
     ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes("A client"), "the client's name is not kept on the device");
@@ -75,12 +75,12 @@ module.exports = async (browser) => {
     await page.click(".sel-sheet header .btn");
     // client view, remove, lock
     await page.click(".sel-actions .btn:has-text('Show to a client')"); await settle(page);
-    ok(await count(page, ".client-band") === 1 && await count(page, ".sel-row") === 2, "the selection can be turned to the client");
-    await page.click(".client-band .btn");
+    ok(await clientBar(page) && await count(page, ".sel-row") === 2, "the selection can be turned to the client");
+    await leaveClient(page);
     await page.click(".sel-row >> nth=0 >> .sel-remove"); await settle(page);
-    ok(await count(page, ".sel-row") === 1 && (await page.textContent("header.kit-head .sel-btn .sel-badge")) === "1", "a piece can be taken out on the page");
+    ok(await count(page, ".sel-row") === 1 && (await selCount(page)) === "1", "a piece can be taken out on the page");
     await page.click("header.kit-head [data-part=lock]"); await unlock(page);
-    ok((await page.textContent("header.kit-head .sel-btn .sel-badge")) === "1", "the selection outlives a lock, like 'opened recently'");
+    ok((await selCount(page)) === "1", "the selection outlives a lock, like 'opened recently'");
     ok(errors.length === 0, "selection: no script errors", errors);
     await ctx.close();
   }
@@ -102,7 +102,7 @@ module.exports = async (browser) => {
     await setLangUI(page, "en"); await settle(page);
     await page.click(".sel-actions .btn:has-text('Copy as a message')"); await settle(page);
     const msg = await page.evaluate(() => navigator.clipboard.readText()).catch(() => null);
-    if (msg !== null) ok(msg.includes("Ref. ZZ0001 · To order · 8 000 000 UZS (recommended price)") && msg.includes("Ref. ZZ0002 · To order · Price on request"), "selection: the message says To order on the reference line, with the order price or Price on request", msg);
+    if (msg !== null) ok(msg.includes("Ref. ZZ0001 · To order · 8 000 000 so'm (recommended price)") && msg.includes("Ref. ZZ0002 · To order · Price on request"), "selection: the message says To order on the reference line, with the order price or Price on request", msg);
     if (msg !== null) ok(msg.includes("Sizes to order 50-60") && msg.includes("Items marked To order are made to order and are not in the boutique."), "selection: the message gives the sizes to order and says what To order means", msg);
     if (msg !== null) ok(!msg.includes("Ref. " + gone.article + " · To order"), "selection: a sold-out design is not called To order in the message", msg);
     ok((await page.textContent(row("ZZ0001") + " .sel-specs")).includes("Sizes to order") && (await page.textContent(row("ZZ0001") + " .sel-specs")).includes("50-60"), "selection: the row shows the sizes to order where the size would be", await page.textContent(row("ZZ0001") + " .sel-specs"));
@@ -110,7 +110,7 @@ module.exports = async (browser) => {
     await page.click(".sel-actions .btn:has-text('PDF for the client')"); await page.waitForSelector(".sel-sheet");
     await page.click("#sheet-print"); await page.waitForFunction(() => window.__printed === 1);
     const sheet = await page.evaluate(() => window.__sheet);
-    ok(sheet.includes("8 000 000 UZS") && sheet.includes("Price on request"), "selection: the printed sheet carries the order price and Price on request", sheet);
+    ok(sheet.includes("8 000 000 so'm") && sheet.includes("Price on request"), "selection: the printed sheet carries the order price and Price on request", sheet);
     ok(await page.evaluate(() => [...document.querySelectorAll("#print .ps-item")].filter((n) => n.querySelector(".ps-order")).length) === 2
        && (await page.evaluate(() => document.querySelector("#print .ps-item .ps-order").textContent)) === "To order", "selection: the sheet marks each design to order To order next to its reference");
     ok(sheet.includes("Sizes to order 50-60"), "selection: the sheet gives the sizes to order", sheet);
@@ -238,10 +238,10 @@ module.exports = async (browser) => {
     // not the client's to see or to change; not kept
     await page.click(".sel-actions .btn:has-text('Show to a client')"); await settle(page);
     ok(await count(page, ".sel-disc") === 0 && await count(page, "#sel-list .sel-price s") === 2 && await count(page, "#sel-off") === 1, "client view hides the boxes and keeps the discounted prices");
-    await page.click(".client-band .btn");
-    await page.click("header.kit-head [data-part=switches] [aria-label='Hide amounts']"); await settle(page);
+    await leaveClient(page);
+    await menuSwitch(page, "Hide amounts"); await settle(page);
     ok(await count(page, ".sel-disc") === 0 && (await page.textContent("#sel-sum")) === "•••" && await count(page, "#sel-off") === 0, "with the eye closed there are no boxes and no figures");
-    await page.click("header.kit-head [data-part=switches] [aria-label='Show amounts']"); await settle(page);
+    await menuSwitch(page, "Show amounts"); await settle(page);
     ok(!(await page.evaluate(() => JSON.stringify(localStorage))).match(/disc/i), "discounts are not kept on the device");
     await page.click("#sel-list .sel-row >> nth=1 >> .sel-remove"); await settle(page);
     ok(await count(page, "#sel-list .sel-price s") === 1, "taking a piece out takes its discount with it");
@@ -354,7 +354,7 @@ module.exports = async (browser) => {
     ok((await cart()) === [A, B, C, D].join() && (await kept()) === [A, B, C, D].join() && (await rows()) === rows0, "undo: Undo puts the line back at its place, on the page and on the device", { cart: await cart(), rows: await rows(), rows0 });
     ok((await discs()) === disc0 && disc0.includes("10") && await count(page, "#sel-list .sel-row >> nth=1 >> .sel-price s") === 1 && (await page.inputValue("#sel-list .sel-row >> nth=1 >> .sel-disc input")) === "10",
       "undo: its discount is back, in the box and in the price", { now: await discs(), disc0 });
-    ok(u && u.text === "Undone." && u.btn === null && (await page.textContent("header.kit-head .sel-btn .sel-badge")) === "4", "undo: the bar says Undone. and the header counts four again", u);
+    ok(u && u.text === "Undone." && u.btn === null && (await selCount(page)) === "4", "undo: the bar says Undone. and the menu counts four again", u);
 
     // a second Remove replaces the bar; the first stays removed
     await remove(0);
@@ -378,7 +378,7 @@ module.exports = async (browser) => {
     u = await bar();
     ok(u && u.toast === "Added to the selection." && u.toastBottom <= u.box[1] + 0.5, "undo: a toast shows above the bar, not under it", u);
     await undo();
-    ok((await cart()) === [B, C, D, E].join() && (await kept()) === [B, C, D, E].join() && page.url().includes("#/list") && (await page.textContent("header.kit-head .sel-btn .sel-badge")) === "4",
+    ok((await cart()) === [B, C, D, E].join() && (await kept()) === [B, C, D, E].join() && page.url().includes("#/list") && (await selCount(page)) === "4",
       "undo: from the list, after a piece was added, the line returns to its place and the list stays on screen", { cart: await cart(), url: page.url() });
     // the piece was put back by hand in the meantime: Undo adds no second copy
     await page.evaluate(() => kitUndoClear());
@@ -414,9 +414,9 @@ module.exports = async (browser) => {
     await toSelection();
     await remove(0);
     await page.evaluate((id) => { location.hash = "#/model/" + encodeURIComponent(id); }, A); await page.waitForSelector(".mp-top");
-    ok((await page.textContent("header.kit-head .sel-btn .sel-badge")) === "2", "undo: (on a model page the header counts two)");
+    ok((await selCount(page)) === "2", "undo: (on a model page the menu counts two)");
     await undo();
-    ok((await cart()) === [A, B, C].join() && await count(page, ".mp-top") === 1 && (await page.textContent("header.kit-head .sel-btn .sel-badge")) === "3", "undo: from a model page the piece is back, the page stays and the header counts three", await cart());
+    ok((await cart()) === [A, B, C].join() && await count(page, ".mp-top") === 1 && (await selCount(page)) === "3", "undo: from a model page the piece is back, the page stays and the menu counts three", await cart());
 
     // Clear, then Undo: every line and every discount is back
     await seed([A, B, C, D]);
@@ -425,7 +425,7 @@ module.exports = async (browser) => {
     const disc1 = await discs(), rows1 = await rows();
     await page.click(".sel-actions .linkbtn:has-text('Clear the selection')"); await settle(page);
     u = await bar();
-    ok(await count(page, ".sel-empty") === 1 && (await cart()) === "" && (await page.evaluate(() => localStorage.getItem("cat_cart"))) === null && (await discs()) === "[]" && await count(page, "header.kit-head .sel-btn .sel-badge") === 0,
+    ok(await count(page, ".sel-empty") === 1 && (await cart()) === "" && (await page.evaluate(() => localStorage.getItem("cat_cart"))) === null && (await discs()) === "[]" && await selCount(page) === null,
       "undo: Clear empties the selection at once", { cart: await cart() });
     ok(u && u.n === 1 && u.text === "Selection cleared." && u.btn === "Undo" && u.secs === "15 s" && u.toast === "" && (await page.textContent("#toast")) === "", "undo: Clear shows the undo bar, and the old 'cleared' toast is gone", u);
     await undo();
@@ -503,10 +503,10 @@ module.exports = async (browser) => {
     await page.click(".sel-actions .btn:has-text('Show to a client')"); await settle(page);
     await remove(1);
     u = await bar();
-    ok(await count(page, ".client-band") === 1 && u && u.text === "Removed from the selection." && (await cart()) === A, "undo: in client view Remove works the same", u);
+    ok(await clientBar(page) && u && u.text === "Removed from the selection." && (await cart()) === A, "undo: in client view Remove works the same", u);
     await undo();
-    ok((await cart()) === [A, D].join() && await count(page, ".client-band") === 1 && await count(page, "#sel-list .sel-row") === 2, "undo: and Undo too, staying in client view", await cart());
-    await page.click(".client-band .btn"); await settle(page);
+    ok((await cart()) === [A, D].join() && await clientBar(page) && await count(page, "#sel-list .sel-row") === 2, "undo: and Undo too, staying in client view", await cart());
+    await leaveClient(page); await settle(page);
     await remove(0);
     await page.click("header.kit-head [data-part=lock]"); await handedOver(page);
     ok((await bar()) === null, "undo: Lock ends the bar");

@@ -19,7 +19,7 @@ module.exports = async (browser) => {
     await page.waitForFunction(() => location.hash.includes("gender=men"));
     await page.waitForSelector(".cards .card, .empty");
     const fr = lastF(log);
-    ok(fr.category === "watch" && fr.genders[0] === "men" && fr.price_min_uzs === 50_000_000, "the filters reach the API (price in full UZS, grouped entry accepted)", fr);
+    ok(fr.category === "watch" && fr.genders[0] === "men" && fr.price_min_uzs === 50_000_000, "the filters reach the API (price in full so'm, grouped entry accepted)", fr);
     ok((await page.textContent(".listbar .badge")) === "4", "the filter button counts what is on (In stock too)");
     ok(await count(page, ".pills .chip") === 4, "each filter shows as a pill (and In stock, chosen above)");
     await page.click(".pills .chip:has-text('Men'):not(:has-text('Women'))"); await page.waitForFunction(() => !location.hash.includes("gender") && document.querySelectorAll(".pills .chip").length === 3);
@@ -76,7 +76,7 @@ module.exports = async (browser) => {
     ok(await count(page, ".sheet .grp .lbl:text-is('Size')") === 0, "watches use case size, not the size filter");
     await page.keyboard.press("Escape");
 
-    // --------------------------------------- price range (full UZS)
+    // --------------------------------------- price range (full so'm)
     await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
     await openFilters(page);
     // reversed from/to, grouped digits — should still narrow correctly
@@ -86,7 +86,7 @@ module.exports = async (browser) => {
     await page.waitForFunction(() => location.hash.includes("pmin") || location.hash.includes("pmax"));
     await page.waitForSelector(".cards .card, .empty");
     const pf = lastF(log);
-    ok(pf.price_min_uzs === 40_000_000 && pf.price_max_uzs === 120_000_000, "price is full UZS and a reversed from/to is corrected", pf);
+    ok(pf.price_min_uzs === 40_000_000 && pf.price_max_uzs === 120_000_000, "price is full so'm and a reversed from/to is corrected", pf);
     const inBand = MODELS.filter((m) => m.price_max_uzs >= 40_000_000 && m.price_min_uzs <= 120_000_000).length;
     ok(await count(page, ".cards .card") === Math.min(60, inBand) && inBand < total, "the list narrows to the price band", [inBand, await count(page, ".cards .card")]);
     ok(await count(page, ".pills .chip") === 2, "price shows as from/to pills");

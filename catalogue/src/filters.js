@@ -7,7 +7,7 @@ Object.assign(RU, {
   "Show {n}": "Показать: {n}",
   "Updating…": "Обновление…",
   "Could not count. Retry": "Не удалось посчитать. Повторить",
-  "Price, UZS": "Цена, сум",
+  "Price, so'm": "Цена, сум",
   "from": "от",
   "to": "до",
   "Only models with key details still TBC": "Только модели, где не хватает ключевых данных",
@@ -137,10 +137,10 @@ function renderSheetV2() {
   facetHost._g = new Map();
   groups.push(facetHost);
   const typed = S.sheetTyped || (S.sheetTyped = {});
-  const price = (k, ph) => el("input", { type: "text", inputmode: "numeric", placeholder: tr(ph), value: typed[k] != null ? typed[k] : (o[k] || ""), "aria-label": tr("Price, UZS") + " " + tr(ph),
+  const price = (k, ph) => el("input", { type: "text", inputmode: "numeric", placeholder: tr(ph), value: typed[k] != null ? typed[k] : (o[k] || ""), "aria-label": tr("Price, so'm") + " " + tr(ph),
     oninput: (e) => { if (!S.sheet) return; S.sheetTyped[k] = e.target.value; S.sheet[k] = sheetAmt(e.target.value); sheetEdited(); } });
   const pmin = price("price_min_uzs", "from"), pmax = price("price_max_uzs", "to");
-  groups.push(grp(tr("Price, UZS"), el("div", { class: "range" }, [pmin, el("span", { text: "–" }), pmax])));
+  groups.push(grp(tr("Price, so'm"), el("div", { class: "range" }, [pmin, el("span", { text: "–" }), pmax])));
   let tick = null;
   if (canManage()) {
     tick = el("input", { type: "checkbox", checked: o.incomplete ? "checked" : null, onchange: (e) => { if (!S.sheet) return; S.sheet.incomplete = e.target.checked; sheetEdited(); } });

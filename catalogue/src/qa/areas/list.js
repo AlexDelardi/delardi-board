@@ -1,7 +1,7 @@
 // The start screen, the tiles, the list and its cards, old addresses.
 //   node qa/test.js list
 const path = require("path");
-const { ok, open, unlock, count, settle, openFilters, pickChip, lastF, barTitle, setLangUI, PAGE, API, ROOT, total, inStock, transitN, orderN, orderOnlyN, MODELS, setV2, quiet } = require("../page");
+const { ok, open, unlock, count, settle, openFilters, pickChip, lastF, barTitle, setLangUI, PAGE, API, ROOT, total, inStock, transitN, orderN, orderOnlyN, MODELS, setV2, quiet, menuSwitch } = require("../page");
 
 module.exports = async (browser) => {
   // ---- start, brands, categories, collections, search, the full list
@@ -163,9 +163,9 @@ module.exports = async (browser) => {
     ok(/^Recommended price .*8 000 000/.test(await page.textContent(zc("ZZ0001") + " .price[data-order-price]")), "its card shows the order price as a recommended price", await page.textContent(zc("ZZ0001") + " .price"));
     ok((await page.textContent(zc("ZZ0002") + " .price[data-order-price]")) === "Price on request", "without an order price the card says Price on request", await page.textContent(zc("ZZ0002") + " .price"));
     ok((await page.textContent(zc("ZZ0003") + " .stock.in")) === "In stock" && (await page.textContent(zc("ZZ0003") + " .price")).includes("20 000 000") && await count(page, zc("ZZ0003") + " .stock.order") === 0 && await count(page, zc("ZZ0003") + " .price[data-order-price]") === 0, "a marked design with a piece in stock shows In stock and the piece price");
-    await page.click("header.kit-head [data-part=switches] [aria-label='Hide amounts']");
+    await menuSwitch(page, "Hide amounts");
     ok((await page.textContent(zc("ZZ0001") + " .price")) === "•••" && (await page.textContent(zc("ZZ0002") + " .price")) === "•••", "the eye hides the order price and Price on request");
-    await page.click("header.kit-head [data-part=switches] [aria-label='Show amounts']");
+    await menuSwitch(page, "Show amounts");
     await setLangUI(page, "ru"); await settle(page);
     ok((await page.textContent(zc("ZZ0001") + " .stock.order")) === "Под заказ" && (await page.textContent(zc("ZZ0002") + " .price")) === "Цена по запросу", "the card in Russian", await page.textContent(zc("ZZ0002") + " .price"));
     await page.click(".listbar .btn:has-text('Фильтры')"); await page.waitForSelector(".sheet .grp .chip .cnt");

@@ -58,7 +58,7 @@ Object.assign(RU, {
   "Prices are indicative only and are confirmed at the boutique.": "Цены указаны ориентировочно и подтверждаются в бутике.",
   "A selection for you": "Подборка для вас",
   "Prepared by {who}": "Подготовил(а): {who}",
-  "Prices in UZS, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.":
+  "Prices in so'm, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.":
     "Цены в сумах, с НДС, на {date}. Изделия в единственном экземпляре и могут быть проданы.",
   "Size": "Размер",
   "Sizes": "Размеры",
@@ -160,10 +160,11 @@ function cartPageButton(m, v) {
     onclick: () => { cartToggle(m.model_id, v.variant_id); render(); } },
     [svg(on ? ["M5 12.5l4.5 4.5L19 7.5"] : BAG), tr(on ? "In the selection" : "Add to selection")]);
 }
-function selectionHeaderButton() {
+// In the menu (app.js renderHeader): the way to the selection, with how many pieces are in it.
+function selectionMenuLink() {
   const n = S.cart.length;
   return el("a", { class: "kit-hbtn sel-btn", href: "#/selection", title: tr("Selection"), "aria-label": tr("Selection") + (n ? ": " + tr("{n} pieces", { n }) : "") },
-    [svg(BAG), el("span", { class: "sw-lbl", text: tr("Selection") }), n ? el("span", { class: "sel-badge", text: String(n) }) : null]);
+    [svg(BAG), el("span", { text: tr("Selection") }), n ? el("span", { class: "sel-badge", text: String(n) }) : null]);
 }
 function selectionEntry() {
   const n = S.cart.length;
@@ -291,14 +292,14 @@ function renderSelection() {
   const tot = selTotal(lines);
   const row = (L) => {
     if (L.loading) return el("div", { class: "sel-row" }, [el("div", { class: "skel" })]);
-    const remove = shared ? null : el("button", { class: "btn sm sel-remove", type: "button", "aria-label": tr("Remove") + (L.title ? ": " + L.title : ""),
+    const remove = shared ? null : el("button", { class: "btn sel-remove", type: "button", "aria-label": tr("Remove") + (L.title ? ": " + L.title : ""),
       onclick: () => cartRemoveAt(cartIndex(L.it.m, L.it.v)) }, [tr("Remove")]);
-    if (L.error) return el("div", { class: "sel-row gone" }, [el("div", { class: "sel-ph" }, [el("img", { src: mono(), alt: "" })]),
+    if (L.error) return el("div", { class: "sel-row gone" }, [el("div", { class: "sel-ph" }, []),
       el("div", { class: "sel-main" }, [el("div", { class: "ref", text: tr("Ref.") + " " + (L.it.v || L.it.m) }), el("div", { class: "sel-note", text: L.error })]),
-      el("div", { class: "sel-side" }, [L.again ? el("button", { class: "btn sm sel-again", type: "button", onclick: selRetry }, [tr("Try again")]) : null, remove])]);
+      el("div", { class: "sel-side" }, [L.again ? el("button", { class: "btn sel-again", type: "button", onclick: selRetry }, [tr("Try again")]) : null, remove])]);
     const spec = (label, value) => (value ? el("div", { class: "sel-spec" }, [el("dt", { text: label }), el("dd", { text: value })]) : null);
     return el("div", { class: "sel-row" + (L.state === "out" ? " out" : "") }, [
-      el("a", { class: "sel-ph" + (L.photo ? " photo" : ""), href: L.href, "aria-label": L.title }, [el("img", { src: L.photo || mono(), alt: L.photo ? L.title : "", loading: "lazy" })]),
+      el("a", { class: "sel-ph" + (L.photo ? " photo" : ""), href: L.href, "aria-label": L.title }, [L.photo ? el("img", { src: L.photo, alt: L.title, loading: "lazy" }) : tr("Photo coming soon")]),
       el("div", { class: "sel-main" }, [
         el("div", { class: "brandname", text: L.brand }),
         el("a", { class: "nm", href: L.href, text: L.title }),
@@ -312,7 +313,7 @@ function renderSelection() {
           el("input", { type: "text", inputmode: "decimal", maxlength: "5", autocomplete: "off", placeholder: "0", "aria-label": tr("Discount on {t}, %", { t: L.title }),
             value: discOf(L) ? String(discOf(L)) : "",
             oninput: (e) => { const d = parseDisc(e.target.value); if (d) S.cartDisc[discKey(L.it)] = d; else delete S.cartDisc[discKey(L.it)]; selFigures(lines, showPrices); } })]) : null,
-        el("span", { class: "stock " + L.state, text: tr(STOCK_WORD[L.state]) }),
+        stockWord(L.state),
         remove,
       ]),
     ]);
@@ -339,7 +340,7 @@ function renderSelection() {
     act(tr("Copy as a message"), ["M4 5h16v11H9l-5 4z"], () => copyText(selMessage(lines, showPrices), tr("Copied. Paste it into Telegram or WhatsApp."))),
     act(tr("Copy the link"), ["M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1", "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
       () => copyText(location.href.split("#")[0] + selectionHash(items), tr("Link copied. It opens for anyone with a catalogue passcode."))),
-    S.client ? null : el("button", { class: "btn", type: "button", onclick: () => setClient(true) }, [svg(["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21a8 8 0 0 1 16 0"]), tr("Show to a client")]),
+    S.client ? null : el("button", { class: "btn", type: "button", onclick: () => setClient(true) }, [svg(ICON.person), tr("Show to a client")]),
     el("span", { class: "spacer" }),
     shared ? el("button", { class: "btn", type: "button", onclick: () => {
         // it becomes one's own list, at list prices: discounts typed on either list do not carry over
@@ -402,7 +403,7 @@ async function copyText(text, done) {
   ta.select();
   let okay = false; try { okay = document.execCommand("copy"); } catch (e) { okay = false; }
   ta.remove();
-  toast(okay ? done : tr("Could not copy. Select the text and copy it by hand."));
+  toast(okay ? done : tr("Could not copy. Select the text and copy it by hand."), !okay);
 }
 
 /* ------------------------------------------------------ the printed sheet */
@@ -478,7 +479,7 @@ function buildPrintSheet(lines, opts) {
       el("div", { class: "ps-small" }, [
         S.session && S.session.name ? el("span", { class: "ps-by", text: tr("Prepared by {who}", { who: S.session.name }) }) : null,
         opts.prices ? el("span", { class: "ps-indicative", text: tr(disc ? "Prices and the discount are indicative only and are confirmed at the boutique." : "Prices are indicative only and are confirmed at the boutique.") }) : null,
-        opts.prices ? el("span", { text: tr("Prices in UZS, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.", { date: today() }) }) : null,
+        opts.prices ? el("span", { text: tr("Prices in so'm, VAT included, as on {date}. Pieces are single items and may be sold in the meantime.", { date: today() }) }) : null,
         good.some((L) => L.state === "order") ? el("span", { class: "ps-order-note", text: tr("Items marked To order are made to order and are not in the boutique.") }) : null,
       ]),
     ]),
