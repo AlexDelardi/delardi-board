@@ -249,7 +249,7 @@ module.exports = async (run, browser) => {
     await page.check('#df-rows input[data-diff="' + rs[0].id + '"]');
     await page.check('#df-rows input[data-diff="' + rs[1].id + '"]');
     check("colibri: the bar counts the ticked lines and offers the two answers for them", /2 selected/.test(await page.textContent("#df-count")) && !!(await page.$("#df-keep-sel")) && !(await page.$("#df-keep-all")));
-    await afterDraw(() => page.click("#df-keep-sel"));
+    await afterDraw(async () => { await page.click("#df-keep-sel"); await yes(page); });
     const two = mock.calls.filter((c) => c.action === "diff_decide").pop();
     check("colibri: both ticked lines decided in one call with ids", two.ids.length === 2 && two.take === false && !two.filters && (await rows()).length === 1, JSON.stringify(two));
     await ctx.close();
@@ -285,7 +285,7 @@ module.exports = async (run, browser) => {
     await t.page.waitForFunction(() => document.querySelectorAll("#df-rows tr.drow").length === 3 && !document.querySelector("#df-field").value);
     check("colibri: with the filter's last line gone, the list is back to everything open", true);
     const all = mock.calls.filter((c) => c.action === "diff_decide").pop();
-    check("colibri: all shown sends the filters, not ids", all && all.filters && all.filters.field === "price" && all.ids === undefined && all.take === false, JSON.stringify(all));
+    check("colibri: all shown sends the two lines counted, not the filters, and what is shown for the list that comes back", all && all.ids.length === 2 && all.filters === undefined && all.shown.field === "price" && all.take === false, JSON.stringify(all));
     check("colibri: the other three lines are still open", mock.diffs.filter((d) => d.status === "open").length === 3 && mock.diffs.filter((d) => d.status === "kept").length === 2);
     await t.ctx.close();
     check("colibri (all shown): no script errors", t.errors.length === 0, t.errors.join(" | "));
@@ -363,7 +363,7 @@ module.exports = async (run, browser) => {
     await page.click("#df-next"); await onPage(3);
     check("colibri pages: the last page has the rest, Next off", (await serials()).length === 39 && await page.$eval("#df-next", (b) => b.disabled));
     await page.check("#df-all");
-    await page.click("#df-keep-sel"); await onPage(2);
+    await page.click("#df-keep-sel"); await yes(page); await onPage(2);
     check("colibri pages: the last page emptied, the page before it is shown", (await page.textContent("#df-pager .pg-n")) === "Page 2 of 2" && (await serials()).length === 100 && decided().pop().ids.length === 39);
     // a filter starts at page 1; what "all" sends is the filter of the lines on screen
     await page.selectOption("#df-field", "price"); await onPage(1);
@@ -374,16 +374,11 @@ module.exports = async (run, browser) => {
     check("colibri pages: the question says how many, the filter and that it is every page", k.title === "Keep ours: all " + nPrice + "?" && k.text.includes("Price") && k.text.includes("All pages, not only the lines on this one."), JSON.stringify(k));
     await no(page);
     const sizes = () => mock.diffs.filter((d) => d.status === "open" && d.field === "size").length, size0 = sizes();
-    mock.delay.diffs = 700;
-    await page.selectOption("#df-field", "size");
     await page.click("#df-keep-all");
     await yes(page);
-    await page.waitForFunction(() => !S.df.busy && S.df.data.total < 100);
+    await page.waitForFunction(() => !S.df.busy && S.df.data && S.df.data.total < 100);
     const all = decided().pop();
-    delete mock.delay.diffs;
-    check("colibri pages: all pressed before a new filter's answer came decides the lines that were counted", all.filters.field === "price" && mock.diffs.every((d) => d.field !== "price" || d.status === "kept") && sizes() === size0, JSON.stringify(all));
-    await page.waitForTimeout(900);
-    check("colibri pages: the late answer to that filter changes nothing", await page.evaluate(() => S.df.data.open_by_field.price === undefined && document.querySelectorAll("#df-rows tr.drow").length === S.df.data.rows.length));
+    check("colibri pages: all decides the lines of that filter on every page, and no other", all.ids.length === nPrice && all.shown.field === "price" && mock.diffs.every((d) => d.field !== "price" || d.status === "kept") && sizes() === size0, JSON.stringify(all.shown));
     check("colibri pages: one page, no pager", !(await page.$("#df-pager")));
     check("colibri pages: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -405,6 +400,195 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => !document.querySelector("#df-field").value);
     check("colibri pages: nor does a filter: the select goes back to what the lines show", (await page.textContent("#df-keep-all")) === "Keep ours: all 150");
     check("colibri pages (failure): no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------------------------ what is decided, and when (fix round of 6.3)
+  const colibri = async (n, vp) => {
+    const o = await setup(browser, vp || { width: 1280, height: 900 });
+    if (n) manyDiffs(n);
+    await o.page.reload();
+    await settled(o.page);
+    await o.page.click("#tab-colibri");
+    await o.page.waitForSelector("#df-rows tr.drow");
+    await o.page.waitForTimeout(250);                                  // the list asked for by the tab is in
+    return o;
+  };
+  const decidedCalls = () => mock.calls.filter((c) => c.action === "diff_decide");
+  const openNow = () => mock.diffs.filter((d) => d.status === "open").length;
+  const waiting = (page) => page.evaluate(() => { const off = (s) => { const ns = [...document.querySelectorAll(s)]; return ns.length > 0 && ns.every((n) => n.disabled); };
+    return { all: off(".df-acts button"), row: off("#df-rows .rv-answers button"), ticks: off("#df-rows input"), pager: document.querySelector("#df-pager") ? off("#df-pager button") : null }; });
+  const dfReady = (page) => page.waitForFunction(() => S.df && S.df.data && !S.df.busy && !S.df.asking);
+
+  await run("colibri: nothing is decided while an answer is on its way", async () => {
+    const { ctx, page, errors } = await colibri(240);
+    mock.delay.diffs = 600;
+    await page.selectOption("#df-field", "size");
+    let w = await waiting(page);
+    check("colibri waiting: a filter's answer on its way: the bulk, row and page buttons and the ticks wait", w.all && w.row && w.ticks && w.pager, JSON.stringify(w));
+    check("colibri waiting: another filter can still be chosen", !(await page.$eval("#df-brand", (n) => n.disabled)));
+    await page.click("#tab-review"); await page.click("#tab-colibri"); await page.waitForSelector("#df-rows");
+    w = await waiting(page);
+    check("colibri waiting: a trip to another tab does not free them", w.all && w.row && w.pager, JSON.stringify(w));
+    await page.waitForFunction(() => S.df.data.total < 100);
+    w = await waiting(page);
+    check("colibri waiting: the answer is in: they can be used, with its number", !w.all && !w.row && (await page.textContent("#df-keep-all")) === "Keep ours: all " + mock.diffs.filter((d) => d.field === "size").length, JSON.stringify(w));
+    await page.selectOption("#df-field", ""); await dfReady(page);
+    await page.click("#df-next");
+    w = await waiting(page);
+    check("colibri waiting: a page on its way: the same", w.all && w.row && w.ticks && w.pager, JSON.stringify(w));
+    await page.waitForFunction(() => /^Page 2/.test(document.querySelector("#df-pager .pg-n").textContent));
+    w = await waiting(page);
+    check("colibri waiting: and free again on page 2", !w.all && !w.row && !w.ticks && decidedCalls().length === 0, JSON.stringify(w));
+    check("colibri waiting: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("colibri: all is the lines that were counted", async () => {
+    const o = await colibri(0), { page } = o;
+    // one page
+    await page.click("#df-keep-all");
+    let q = await cfInfo(page);
+    check("colibri all: the question names the filters, also when none is on", q.title === "Keep ours: all 5?" && q.text.includes("All brands · All fields"), q.text);
+    manyDiffs(9);                                                      // a load brought four more while the question was open
+    await yes(page); await page.waitForFunction(() => S.df.data.total === 4 && !S.df.busy);
+    let c = decidedCalls().pop();
+    check("colibri all: one page sends its lines, not the filters; what came later stays open", c.ids.length === 5 && !c.filters && openNow() === 4, JSON.stringify(c));
+    check("colibri all: the message says how many", /^Kept ours: 5\.?$/.test(await page.textContent("#toast .toast-text")), await page.textContent("#toast"));
+    await page.selectOption("#df-field", "price"); await dfReady(page);
+    await page.click("#df-keep-all"); q = await cfInfo(page); await no(page);
+    check("colibri all: a field alone is named with every brand", q.text.includes("All brands · Price"), q.text);
+    await page.evaluate(() => setLang("ru"));
+    await page.click("#df-keep-all"); q = await cfInfo(page); await no(page);
+    check("colibri all RU: the filters", q.text.includes("Все бренды · Цена"), q.text);
+    await o.ctx.close();
+    // several pages
+    const t = await colibri(240), p = t.page;
+    manyDiffs(250);                                                    // ten more since the screen was drawn
+    await p.click("#df-keep-all");
+    q = await cfInfo(p);
+    check("colibri all: more than a page is collected first, and the question has the number collected", q.title === "Keep ours: all 250?" && q.text.includes("All pages, not only the lines on this one."), JSON.stringify(q));
+    manyDiffs(265);                                                    // and fifteen more under the question
+    await yes(p); await p.waitForFunction(() => S.df.data.total === 15 && !S.df.busy);
+    c = decidedCalls().pop();
+    check("colibri all: exactly the lines collected are decided, in one call", c.ids.length === 250 && new Set(c.ids).size === 250 && !c.filters && openNow() === 15, String(c.ids && c.ids.length));
+    check("colibri all: the message says 250", /^Kept ours: 250\.?$/.test(await p.textContent("#toast .toast-text")), await p.textContent("#toast"));
+    // a page that cannot be collected: nothing is asked and nothing decided
+    manyDiffs(400);
+    await p.click("#tab-review"); await p.click("#tab-colibri"); await p.waitForFunction(() => S.df.data.total > 100);
+    const n0 = decidedCalls().length;
+    mock.failWhen = (b) => b.action === "diffs" && b.filters.page === 2;
+    await p.click("#df-take-all"); await p.waitForSelector("#toast.err.show");
+    check("colibri all: a page that does not come: the error is said, nothing is asked or decided, the buttons are back", !(await p.$(CF)) && decidedCalls().length === n0 && !(await waiting(p)).all && await p.evaluate(() => document.activeElement.id === "df-take-all"));
+    check("colibri all: no script errors", o.errors.concat(t.errors).length === 0, o.errors.concat(t.errors).join(" | "));
+    await t.ctx.close();
+    // more than the service takes in one call
+    const m = await colibri(2105);
+    await m.page.click("#df-keep-all"); await m.page.waitForSelector("#toast.err.show");
+    check("colibri all: over 2 000 lines it says so and asks to filter", /2 000/.test(norm(await m.page.textContent("#toast"))) && /brand or a field/.test(await m.page.textContent("#toast")) && !(await m.page.$(CF)) && decidedCalls().length === 0, await m.page.textContent("#toast"));
+    await m.ctx.close();
+  });
+
+  await run("colibri: messages of a decision", async () => {
+    const { ctx, page } = await colibri(0);
+    const said = async () => page.textContent("#toast .toast-text");
+    const id = await page.$eval("#df-rows tr.drow", (r) => Number(r.dataset.diff)), d = mock.diffs.find((x) => x.diff_id === id);
+    mock.pieces.find((x) => x.piece_id === d.piece_id).state = "sold";
+    await page.click("#df-rows .df-take"); await page.waitForFunction((i) => !S.df.busy && !document.querySelector('#df-rows [data-diff="' + i + '"]'), id);
+    check("colibri message: the only line skipped does not read as kept", (await said()) === "1 skipped: the piece has left stock.", await said());
+    mock.diffs.filter((x) => x.status === "open").forEach((x) => { x.status = "kept"; });
+    await page.click("#df-rows .df-keep"); await page.waitForSelector("#df-empty");
+    check("colibri message: decided elsewhere meanwhile", (await said()) === "Already decided elsewhere.", await said());
+    await ctx.close();
+  });
+
+  await run("colibri: a list asked for while a decision runs", async () => {
+    const { ctx, page, errors } = await colibri(0);
+    const id = await page.$eval("#df-rows tr.drow", (r) => r.dataset.diff);
+    await page.evaluate(() => { const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o), late = /"action":"diffs"/.test(o.body) ? 900 : /diff_decide/.test(o.body) ? 500 : 0; await new Promise((f) => setTimeout(f, late)); return r; }; });
+    // the mock decides at once: the list the tab asks for must be the one before it, so the lines are put back for that one answer
+    await page.click("#df-rows .df-keep"); await page.waitForFunction(() => S.df.busy); await page.waitForTimeout(100);
+    const d = mock.diffs.find((x) => String(x.diff_id) === id); d.status = "open";
+    await page.click("#tab-review"); await page.click("#tab-colibri"); await page.waitForTimeout(150); d.status = "kept";
+    await page.waitForTimeout(1500);
+    check("colibri: a list older than the decision does not bring its line back", !(await page.$('#df-rows tr[data-diff="' + id + '"]')) && (await page.$$("#df-rows tr.drow")).length === 4);
+    check("colibri (older list): no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("colibri: the last line of the last page, and the list does not come", async () => {
+    for (const [name, when, seen] of [
+      ["the page before it", (b) => b.action === "diffs" && b.filters.page === 2, async (p) => (await p.textContent("#df-pager .pg-n")) === "Page 1 of 2" && (await p.$$("#df-rows tr.drow")).length === 100],
+      ["any page", (b) => b.action === "diffs", async (p) => (await p.textContent("#df-pager .pg-n")) === "Page 1 of 2" && (await p.$$("#df-rows tr.drow")).length === 100]]) {
+      const o = await colibri(201), p = o.page;
+      await p.click("#df-next"); await p.waitForFunction(() => S.df.data.page === 2); await p.click("#df-next"); await p.waitForFunction(() => S.df.data.page === 3);
+      mock.failWhen = when;
+      await p.click("#df-rows .df-keep"); await p.waitForFunction(() => !S.df.busy && document.querySelector("#toast.show"));
+      const t = await p.textContent("#toast");
+      check("colibri last line, " + name + " fails: lines under the right pager, and the error is said", (await seen(p)) && /Kept ours/.test(t) && /did not load/.test(t) && (await p.$("#toast.err")) !== null, t + " / " + (await p.textContent("#df-host")).slice(-60));
+      check("colibri last line, " + name + ": no script errors", o.errors.length === 0, o.errors.join(" | "));
+      await o.ctx.close();
+    }
+    // the filter's last line goes and the whole list cannot be asked for
+    const o = await colibri(0), p = o.page;
+    await p.selectOption("#df-field", "barcode"); await dfReady(p);
+    mock.failWhen = (b) => b.action === "diffs";
+    await p.click("#df-rows .df-keep"); await p.waitForSelector("#df-host .err-panel");
+    check("colibri last line of a filter: an error panel with a way on, no empty table", !(await p.$("#df-table")) && /Could not load the differences\./.test(await p.textContent("#df-host")));
+    mock.failWhen = null;
+    await p.click("#df-host .err-panel .btn"); await p.waitForSelector("#df-rows tr.drow");
+    check("colibri last line of a filter: Try again shows everything open", (await p.$$("#df-rows tr.drow")).length === openNow() && (await p.inputValue("#df-field")) === "");
+    await o.ctx.close();
+  });
+
+  await run("colibri: the ticks and a page or filter that does not come", async () => {
+    const o = await colibri(240), p = o.page;
+    const tick = async () => { for (const i of [0, 1, 2, 3]) await p.evaluate((i) => document.querySelectorAll("#df-rows input")[i].click(), i); };
+    const on = () => p.evaluate(() => [S.df.sel.size, document.querySelectorAll("#df-rows input:checked").length, document.querySelector("#df-count").textContent].join());
+    await tick();
+    mock.failNext = "diffs"; await p.focus("#df-next"); await p.keyboard.press("Enter"); await p.waitForSelector("#toast.err.show");
+    check("colibri ticks: a page that fails leaves them, and the keyboard on its button", (await on()) === "4,4,4 selected" && await p.evaluate(() => document.activeElement.id === "df-next"), await on());
+    await p.evaluate(() => hideToast());
+    mock.failNext = "diffs"; await p.selectOption("#df-field", "price"); await p.waitForSelector("#toast.err.show");
+    check("colibri ticks: so does a filter that fails", (await on()) === "4,4,4 selected" && (await p.inputValue("#df-field")) === "", await on());
+    await p.selectOption("#df-field", "price"); await p.waitForFunction(() => S.df.shown.field === "price");
+    check("colibri ticks: a filter that answers clears them, as a page does", (await p.evaluate(() => S.df.sel.size)) === 0);
+    await tick(); await p.click("#df-next"); await p.waitForFunction(() => S.df.data.page === 2);
+    check("colibri ticks: a page that comes clears them", (await p.evaluate(() => S.df.sel.size)) === 0);
+    // more than one ticked line asks, whichever the answer
+    await tick();
+    const n0 = decidedCalls().length;
+    await p.click("#df-keep-sel");
+    let q = await cfInfo(p);
+    check("colibri ticks: Keep ours for four asks first", q.title === "Keep ours on 4 lines?" && q.ok === "Keep ours" && q.focus && q.text.includes("Colibri will not raise these values again."), JSON.stringify(q));
+    await no(p);
+    check("colibri ticks: Cancel sends nothing and leaves them", decidedCalls().length === n0 && (await on()) === "4,4,4 selected", await on());
+    await p.click("#df-take-sel"); q = await cfInfo(p); await no(p);
+    check("colibri ticks: so does Take Colibri's", q.title === "Take Colibri's value on 4 lines?" && q.rows.length === 4, JSON.stringify(q));
+    await p.click("#df-keep-sel"); await yes(p); await p.waitForFunction(() => !S.df.busy && S.df.sel.size === 0);
+    check("colibri ticks: Yes decides the four", decidedCalls().pop().ids.length === 4 && /^Kept ours: 4\.?$/.test(await p.textContent("#toast .toast-text")));
+    check("colibri ticks: no script errors", o.errors.length === 0, o.errors.join(" | "));
+    await o.ctx.close();
+  });
+
+  await run("review queue: a note stays with its question", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page); await openReview(page);
+    const pick = (id, a) => page.click(`#rv-rows tr.rrow[data-review="${id}"] button[data-answer="${a}"]`), note = () => page.inputValue("#rv-note");
+    await pick(3, "damaged"); await page.fill("#rv-note", "Zz clasp bent");
+    await pick(3, "sold");
+    check("review note: another answer of the same question keeps it", (await note()) === "Zz clasp bent");
+    await pick(1, "damaged");
+    check("review note: another question starts empty", (await note()) === "");
+    await page.fill("#rv-note", "Zz other"); await pick(3, "damaged");
+    check("review note: back at the first its note is there", (await note()) === "Zz clasp bent");
+    await pick(1, "damaged");
+    check("review note: and the other's at the other", (await note()) === "Zz other");
+    await page.click("#rv-confirm"); await yes(page); await page.waitForFunction(() => document.querySelectorAll("#rv-rows tr.rrow").length === 4);
+    check("review note: each question is closed with its own", resolveCalls().pop().note === "Zz other");
+    await pick(3, "damaged"); await page.click("#rv-cancel"); await pick(3, "damaged");
+    check("review note: Cancel drops it, as before", (await note()) === "");
+    check("review note: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 

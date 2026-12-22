@@ -126,7 +126,7 @@ let pieces, events, reviews, sessions, calls, nextReview, diffs;
 let tPieces, tEvents;   // training (stk_train_*)
 const TRAIN_STORES = [{ code: "TRN-A", name: "Training store A" }, { code: "TRN-B", name: "Training store B" }];
 const storeName = (code) => (TRAIN_STORES.find((x) => x.code === code) || {}).name || null;
-let failNext = null;
+let failNext = null, failWhen = null;      // failWhen: a function of the request; true: that call fails, as often as it is asked
 let imported, waitingRows;   // import: pieces already loaded from a file, rows waiting for their piece   // an action name: its next call answers 500 once
 let refundSales = {};
 let tempSerial = 0;   // ops_temp_serial_seq
@@ -218,7 +218,7 @@ function reset() {
   nextReview = 6;
   sessions = {};
   calls = [];
-  failNext = null;
+  failNext = null; failWhen = null;
   imported = new Set(); waitingRows = new Map(); tempSerial = 0; orderMarks = new Map();
   photoSeed();
   trainSeed();
@@ -545,6 +545,7 @@ function handle(body) {
   try {
     if (!body || typeof body !== "object" || Array.isArray(body)) fail(400, "Body must be a JSON object.");
     const action = str(body.action, 40);
+    if (failWhen && failWhen(body)) return [500, { error: "Something went wrong on the server." }];
     if (failNext && failNext === action) { failNext = null; return [500, { error: "Something went wrong on the server." }]; }
     if (action === "health") return [200, { ok: true }];
     if (/^train_/.test(action || "")) return [200, trainHandle(action, body)];
@@ -970,6 +971,7 @@ module.exports = {
   // test helper: the colour of a design gets photos until it has n
   fillPhotos(model, variant, n) { while (photoGroup(model, variant).length < n) photoAddRow(model, variant, "Seed"); },
   get failNext() { return failNext; }, set failNext(v) { failNext = v; },
+  get failWhen() { return failWhen; }, set failWhen(v) { failWhen = v; },
   // test helper: the piece is sold behind the page's back (a till sale)
   sellNow(id) {
     const p = pieces.find((x) => x.piece_id === id);

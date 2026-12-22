@@ -7,7 +7,8 @@
    closes it. The tab label carries the open count (loadReviews on login and
    after every resolve). Every late answer checks S.locked and that S.rv is
    still the object it started with, as piece.js does.
-   S.rv = { items | null, err, ans: { id, resolution, note, err, busy, confirming } | null }
+   S.rv = { items | null, err, ans: { id, resolution, note, err, busy, confirming } | null, notes: { id: what was typed } }
+   A note belongs to its question: an answer tapped in another row leaves it there, and it is back with that row's form.
    ========================================================================= */
 Object.assign(RU, {
   "Kind": "Вид",
@@ -49,7 +50,7 @@ const pieceButton = (id, name, small) => el("button", { type: "button", class: "
   el("span", { class: "item", text: name }), " ", el("span", { class: "small" }, small));
 
 let rvSeq = 0, rvDraws = 0;
-function rvState() { return S.rv || (S.rv = { items: null, err: null, ans: null }); }
+function rvState() { return S.rv || (S.rv = { items: null, err: null, ans: null, notes: {} }); }
 function setReviewTab() { setTabCount("review", "Review", S.reviewCount); }
 
 // Ask for the open items: on login, when the tab opens, after a resolve or a refusal.
@@ -159,7 +160,7 @@ function reviewRow(r, manage, rv) {
 }
 
 function answerForm(r, a) {
-  const keep = (ev) => { a.note = ev.target.value; };
+  const keep = (ev) => { a.note = rvState().notes[a.id] = ev.target.value; };
   return el("tr", { class: "rv-formrow" }, el("td", { colspan: "5" },
     el("form", { class: "rv-form", id: "rv-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); confirmAnswer(); } },
       el("label", { class: "rv-field", for: "rv-note" },
@@ -169,7 +170,7 @@ function answerForm(r, a) {
       el("div", { class: "pc-form-foot" },
         el("button", { type: "submit", class: "btn primary", id: "rv-confirm", disabled: a.busy ? true : null, text: tr("Confirm") }),
         el("button", { type: "button", class: "btn", id: "rv-cancel", disabled: a.busy ? true : null,
-          onclick: () => { const x = rvState().ans; rvState().ans = null; drawReviews(); focusAfter(x.id, x.resolution); }, text: tr("Cancel") })))));
+          onclick: () => { const x = rvState().ans; rvState().ans = null; delete rvState().notes[x.id]; drawReviews(); focusAfter(x.id, x.resolution); }, text: tr("Cancel") })))));
 }
 
 // Keyboard focus after a form closes or a row goes: that row's answer button, else the next
@@ -191,8 +192,7 @@ function focusAfter(id, resolution, removed) {
 function pickAnswer(id, resolution) {
   const rv = rvState();
   if (rv.ans && (rv.ans.busy || rv.ans.confirming)) return;
-  const same = rv.ans && rv.ans.id === id;
-  rv.ans = { id, resolution, note: same ? rv.ans.note : "", err: null, busy: false, confirming: false };
+  rv.ans = { id, resolution, note: rv.notes[id] || "", err: null, busy: false, confirming: false };
   drawReviews();
   const n = $("#rv-note");
   if (n && !touchDevice()) n.focus();
@@ -224,7 +224,7 @@ async function confirmAnswer() {
     const nextItem = rv.items[idx + 1] || rv.items[idx - 1];
     rv.items = rv.items.filter((r) => r.review_id !== a.id);
     S.reviewCount = rv.items.length;
-    rv.ans = null;
+    rv.ans = null; delete rv.notes[a.id];
     setReviewTab(); drawReviews();
     if ($("#rv-host")) focusAfter(a.id, a.resolution, { next: nextItem ? nextItem.review_id : null });
     toast(tr("Review closed."));
