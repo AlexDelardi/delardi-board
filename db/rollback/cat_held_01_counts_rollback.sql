@@ -551,6 +551,7 @@ $function$;
 revoke execute on function public.cat_filter_v2(jsonb) from public, anon, authenticated;
 grant execute on function public.cat_filter_v2(jsonb) to service_role;
 
+lock table public.cat_models, public.cat_variants in access exclusive mode;   -- designs first, as their readers do
 alter table public.cat_variants drop column if exists qty_damaged, drop column if exists qty_reserved, drop column if exists qty_booked_out;
 alter table public.cat_models drop column if exists qty_damaged, drop column if exists qty_reserved, drop column if exists qty_booked_out;
 update public.cat_facet_revision set dirty = true where singleton and not dirty;

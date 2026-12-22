@@ -19,7 +19,8 @@ set local lock_timeout = '5s';
 -- Not changed: what is offered, the prices, the sizes, the order of the lists (avail_rank), who sees a hidden design.
 --
 -- Locks. The register first and for itself (reads go on), then the catalogue writers' lock, then the two catalogue
--- tables: the order of a Catalogue load. A piece being saved at that moment finishes first and cannot deadlock with
+-- tables in one go, designs before colours: the order in which the till search and the Inventory list read them, so a read
+-- that has begun finishes first and cannot deadlock with this step either. A piece being saved at that moment finishes first and cannot deadlock with
 -- this step. The two new-column locks stop readers of the Catalogue until the commit, so nothing slow runs here: the
 -- columns are added without rewriting a row, and only the few colours and designs that hold such a piece are written
 -- (no other column of them, so updated_at stays). The filter tags are NOT rebuilt inside the step, which would keep
@@ -30,6 +31,7 @@ set local lock_timeout = '5s';
 -- cover the new columns). Rollback: rollback/cat_held_01_counts_rollback.sql
 lock table public.ops_pieces in exclusive mode;
 do $$ begin perform pg_advisory_xact_lock(hashtext('cat_refresh_stock')); end $$;
+lock table public.cat_models, public.cat_variants in access exclusive mode;
 
 alter table public.cat_variants
   add column if not exists qty_damaged integer not null default 0,
