@@ -302,4 +302,13 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 :where(.v4) .sums dt, :where(.v4) .sums dd { margin: 0; }
 :where(.v4) .sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
 :where(.v4) .sums > .main { color: #001A4A; font-weight: 700; }
+/* on paper (A4; qa/v4-print.cjs): what is read, without the bar, the tabs, the buttons and whatever lies over the page. A
+   table row stays whole, a table repeats its head on every sheet (a browser does it for a drawn thead). A tool adds its own
+   margins and the parts of its own that are controls (css/print.css). */
+@media print {
+  :where(.v4) :is(.kit-head, .kit-tabs, .kit-shell-menu, .kit-undo, .toast, .panel-wrap, .modal-wrap, .kit-dlg-wrap, .btn) { display: none !important; }
+  :where(.v4) .kit-top { position: static; }   /* a band in it (Training) is read on paper too */
+  :where(.v4) :is(.tbl tr, .sums) { break-inside: avoid; }
+  :where(.v4) :is(.title, .h2, .phead) { break-after: avoid; }
+}
 /* ---- end of the v4 look ---- */

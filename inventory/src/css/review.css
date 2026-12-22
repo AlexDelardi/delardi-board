@@ -39,7 +39,7 @@
   .tbl.reviews .ra { width: 41%; }
 }
 /* below 1100 px a question is a block: what, which piece and when on top, the answers under them */
-@media (max-width: 1099px) {
+@media screen and (max-width: 1099px) {   /* on paper it stays a table (print.css) */
   .tbl.reviews, .tbl.reviews tbody, .tbl.reviews .rv-formrow, .tbl.reviews .rv-formrow td { display: block; }
   .tbl.reviews thead { display: none; }
   .rv-wrap { border-top: 1px solid var(--sky); }

@@ -4,7 +4,7 @@
    (ui/kit.css), which build.py puts before this file; what follows is layout
    only, written with kit tokens: palette colours, square corners, no shadows,
    no dark mode. iPad first: every control is a 44 px target.
-   build.py puts the files in this order: base, list, review, piece, import.
+   build.py puts the files in this order: base, list, review, piece, import, print.
    Each screen's file holds that screen's rules only, its own narrow widths
    included, so a rule of one screen never waits for a rule of another.
    ========================================================================= */

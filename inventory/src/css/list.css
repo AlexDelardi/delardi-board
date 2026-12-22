@@ -119,7 +119,7 @@ th.r .th-in { justify-content: flex-end; }
   .tbl.pieces .c-since { display: none; }
 }
 /* up to 720 px a row is three lines: the name / brand, reference, serial, size / the state at the left, the price at the right */
-@media (max-width: 720px) {
+@media screen and (max-width: 720px) {   /* on paper it stays a table (print.css) */
   .ctl .btn { width: var(--tap); padding: 0; }
   .more-word { display: none; }
   .tbl.pieces, .tbl.pieces tbody { display: block; }
