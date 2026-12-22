@@ -248,17 +248,17 @@ function heldBy(d) {
 function holdBlock(d) {
   const p = d.piece;
   if (p.state === "damaged") {
-    return el("section", { class: "pc-sec", id: "pc-hold" }, el("h3", { class: "lbl", text: tr("Damage") }),
+    return el("section", { class: "pc-sec", id: "pc-hold" }, el("h2", { class: "h2", text: tr("Damage") }),
       el("dl", { class: "pc-facts one" }, fact("Note", p.state_note)));
   }
   if (p.state === "in_transfer") {
-    return el("section", { class: "pc-sec", id: "pc-hold" }, el("h3", { class: "lbl", text: tr("Transfer") }),
+    return el("section", { class: "pc-sec", id: "pc-hold" }, el("h2", { class: "h2", text: tr("Transfer") }),
       el("dl", { class: "pc-facts one" }, fact("From", p.store), fact("To", p.to_store),
         blank(p.state_note) ? null : fact("Note", p.state_note)));
   }
   if (p.state !== "reserved" && p.state !== "booked_out") return null;
   const who = heldBy(d);
-  return el("section", { class: "pc-sec", id: "pc-hold" }, el("h3", { class: "lbl", text: tr("Hold") }),
+  return el("section", { class: "pc-sec", id: "pc-hold" }, el("h2", { class: "h2", text: tr("Hold") }),
     el("dl", { class: "pc-facts one" },
       fact("Client", who),
       blank(p.hold_until) ? null : fact("Until", fmtDate(p.hold_until)),
@@ -295,7 +295,7 @@ function saleItem(s) {
 // Catalogue. The API sends the list only to people with the CRM view right; everyone else gets the count.
 const BUYERS_SHOWN = 5;
 function buyersBlock(pc, d, p) {
-  const head = (extra) => el("div", { class: "pc-buyers-h" }, el("h3", { class: "lbl", text: tr("Who bought it") }), extra);
+  const head = (extra) => el("div", { class: "pc-buyers-h" }, el("h2", { class: "h2", text: tr("Who bought it") }), extra);
   if (!Array.isArray(d.buyers)) {
     const n = Number(d.buyers_count) || 0;
     if (!n) return null;
@@ -325,7 +325,7 @@ function buyersBlock(pc, d, p) {
     head(el("span", { class: "small", text: pcs ? tr(pcs === 1 ? "Sold once" : "Sold {n} times", { n: pcs }) + " · " + tr("this design, all colours") : "" })),
     all.length ? el("ul", { class: "pc-list", id: "pc-buyer-list" }, (open ? all : all.slice(0, BUYERS_SHOWN)).map(line))
       : el("p", { class: "small", text: tr("No recorded sales of this design yet.") }),
-    all.length > BUYERS_SHOWN ? el("button", { type: "button", class: "btn subtle", id: "pc-buyers-more",
+    all.length > BUYERS_SHOWN ? el("button", { type: "button", class: "btn quiet", id: "pc-buyers-more",
       onclick: () => { pc.buyersAll = !open; renderPiece(); },
       text: open ? tr("Show fewer") : tr("Show all {n}", { n: all.length }) }) : null);
 }
@@ -353,8 +353,10 @@ function renderPiece() {
   } else if (!d) {
     body.push(head(tr("Piece")), el("p", { class: "small", text: tr("Loading…") }));
   } else {
-    const title = [p.brand, p.model_name].filter((x) => !blank(x)).join(" · ") || p.serial || "—";
-    body.push(head(title, "pc-title"),
+    // the design's name; without one the brand leads, then the serial. Brand and reference stand small under it
+    const title = [p.model_name, p.brand, p.serial].find((x) => !blank(x)) || "—";
+    const sub = [p.brand, p.article].filter((x) => !blank(x) && x !== title).join(" · ");
+    body.push(el("div", { class: "pc-name" }, head(title, "pc-title"), sub ? el("p", { class: "small", id: "pc-sub", text: sub }) : null),
       el("div", { class: "pc-state" }, stateTag(p.state), el("span", { class: "since small", text: tr("since {d}", { d: fmtDate(p.state_since) }) })));
     if (pc.notice) body.push(errorPanel(tr("The change was not saved."), pc.notice, null, { id: "pc-notice" }));
     if (editing()) body.push(editorBand());                    // editor.js
@@ -383,23 +385,23 @@ function renderPiece() {
         el("button", { type: "button", class: "btn act", "data-act": "arrive", onclick: () => openForm("arrive"), text: tr("Arrived") })));
     }
     if (editing()) main.push(...editorBlocks(pc, d, p), photosBlock(pc, d, p));       // editor.js: Status by hand, Correct details; photos.js: Photos
-    side.push(el("section", { class: "pc-sec", id: hasManualChanges(d) ? "pc-changes" : null }, el("h3", { class: "lbl", text: tr("History") }),
+    side.push(el("section", { class: "pc-sec", id: hasManualChanges(d) ? "pc-changes" : null }, el("h2", { class: "h2", text: tr("History") }),
       el("ul", { class: "pc-list", id: "pc-history" }, historyNodes(d))));
     const open = (d.reviews || []).filter((r) => r.status === "open");
     if (open.length) {
-      side.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Open reviews") }),
+      side.push(el("section", { class: "pc-sec" }, el("h2", { class: "h2", text: tr("Open reviews") }),
         el("ul", { class: "pc-list", id: "pc-reviews" }, open.map((r) => el("li", { class: "pc-ev" },
           el("span", { text: tr(REVIEW_KIND[r.kind] || humanKey(r.kind)) }),
           el("span", { class: "small", text: tr("Raised {d}", { d: fmtDate(r.raised_at) }) }),
           !blank(r.note) ? el("span", { class: "small rv-note", text: r.note }) : null)))));
     }
     if ((d.sales || []).length) {
-      side.push(el("section", { class: "pc-sec" }, el("h3", { class: "lbl", text: tr("Sales") }),
+      side.push(el("section", { class: "pc-sec" }, el("h2", { class: "h2", text: tr("Sales") }),
         el("ul", { class: "pc-list", id: "pc-sales" }, d.sales.map(saleItem))));
     }
     if (!S.training) { const b = buyersBlock(pc, d, p); if (b) side.push(b); }
     cols = el("div", { class: "pc-cols" },
-      el("div", { class: "pc-col pc-main" }, main.filter(Boolean)), el("div", { class: "pc-col pc-side" }, side));
+      el("div", { class: "frame pc-col pc-main" }, main.filter(Boolean)), el("div", { class: "frame pc-col pc-side" }, side));
     }
   }
   host.append(
@@ -453,7 +455,7 @@ function formBlock(pc, p) {
   const field = pfField;
   const noteLabel = st === "booked_out" ? "Who has it and why" : st === "damaged" ? "What is wrong" : "Note";
   const form = el("form", { class: "pc-form", id: "pc-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitForm(); } },
-    el("h3", { class: "lbl", text: tr(ACTION_LABEL[st]) }),
+    el("h2", { class: "h2", text: tr(ACTION_LABEL[st]) }),
     st === "transfer" ? field("pf-store", "Send to",
       el("select", { id: "pf-store", onchange: keep("store") }, otherStores(p).map((x) =>
         el("option", { value: x.code, selected: x.code === f.v.store ? true : null, text: x.name })))) : null,
@@ -473,7 +475,7 @@ function formBlock(pc, p) {
 function arriveBlock(pc, p) {
   const f = pc.form;
   const form = el("form", { class: "pc-form", id: "pc-form", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); submitForm(); } },
-    el("h3", { class: "lbl", text: tr("Arrived") }),
+    el("h2", { class: "h2", text: tr("Arrived") }),
     p.serial_pending
       ? el("label", { class: "pf-field", for: "pf-serial" }, el("span", { class: "lbl", text: tr("Serial number") }),
           el("input", { type: "text", id: "pf-serial", maxlength: "80", autocomplete: "off", spellcheck: "false", value: f.v.serial, "aria-required": "true",

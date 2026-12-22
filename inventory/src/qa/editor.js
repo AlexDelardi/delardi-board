@@ -142,7 +142,7 @@ module.exports = async (run, browser) => {
     await page.click("#pc-editor-switch");
     // Russian
     await page.evaluate(() => setLang("ru"));
-    const ru = await page.evaluate(() => [document.querySelector("#pc-editor-switch").textContent, document.querySelector("#pc-editor-band").textContent, document.querySelector("#pc-edit-fields h3").textContent].join("|"));
+    const ru = await page.evaluate(() => [document.querySelector("#pc-editor-switch").textContent, document.querySelector("#pc-editor-band").textContent, document.querySelector("#pc-edit-fields h2").textContent].join("|"));
     check("editor RU: the switch, the band and the block heading are in Russian", !/[A-Za-z]{4}/.test(ru), ru);
     await page.evaluate(() => setLang("en"));
     const src = fs.readFileSync(path.join(__dirname, "..", "editor.js"), "utf8");

@@ -234,7 +234,7 @@ function photoItem(pc, ph, ed, x, main) {
 }
 function photosBlock(pc, d, p) {
   const ed = edState(pc), ph = phState(ed);
-  const head = [el("h3", { class: "lbl", text: tr("Photos") }),
+  const head = [el("h2", { class: "h2", text: tr("Photos") }),
     el("p", { class: "small", text: tr("Photos belong to the design's colour: they show for every piece of this colour, in Stock, the Catalogue and Sales.") }),
     el("p", { class: "small", text: tr("The main photo is the one the lists show for this design.") })];
   if (!p.model_id || !p.variant_id) return el("section", { class: "pc-sec", id: "pc-photos" }, head, el("p", { class: "small", text: tr("This piece has no design in the Catalogue.") }));
