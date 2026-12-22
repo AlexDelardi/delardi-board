@@ -1,6 +1,6 @@
 // Delardi UI kit: the one top bar and the one menu (kitHeader, kitMenuClose, kitNewsBody), and what stays pinned (kitPin).
 // Needs ui/hub.js (kitHubCall, kitHubAllowed), ui/registry.js (kitTools, kitTool, kitToolName, kitToolHref),
-// ui/dialog.js (kitDialog), ui/confirm.js (kitConfirmCancel), ui/undo.js (kitUndoClear) and ui/unsaved.js (kitUnsavedAsk)
+// ui/layer.js (kitLayerClear), ui/dialog.js (kitDialog), ui/confirm.js (kitConfirmCancel), ui/undo.js (kitUndoClear) and ui/unsaved.js (kitUnsavedAsk)
 // in the same page; inlined after them. Functions only: nothing runs at load.
 // The build puts the wordmark in where __WORDMARK__ stands, as it does for the tool's own code; without it the bar
 // shows the word DELARDI.
@@ -318,6 +318,8 @@ function kitMenuClose() {
   if (d && d.el.isConnected) d.close(false);
   // an open confirm (ui/confirm.js, when the page has it) goes as Cancel
   if (typeof kitConfirmCancel === 'function') kitConfirmCancel();
+  // the tool's own panels that are open on kitLayer (ui/layer.js) go without asking
+  if (typeof kitLayerClear === 'function') kitLayerClear();
   // the chance to undo ends with the session (ui/undo.js)
   if (typeof kitUndoClear === 'function') kitUndoClear();
 }
@@ -428,6 +430,22 @@ function kitShellFill() {
     // a link among them is a way out like a section: the menu closes as it goes
     Array.from(s.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
   }
+
+  // 4b. the switches that belong in the menu at every size (guideline v4, G15), each under its own heading
+  const groups = typeof o.menuSwitches === 'function' ? o.menuSwitches() : null;
+  (Array.isArray(groups) ? groups : []).forEach((g, gi) => {
+    const nodes = g && Array.isArray(g.nodes) ? g.nodes.filter(Boolean) : [];
+    if (!nodes.length) return;
+    const s = sec('switches', g.label);
+    const set = kitShellEl('span', 'kit-lang kit-p-lang');
+    set.setAttribute('role', 'group');
+    if (g.label) set.setAttribute('aria-label', g.label);
+    nodes.forEach((n, i) => {
+      if (!n.hasAttribute('data-kit-key')) n.setAttribute('data-kit-key', 'msw:' + gi + ':' + i);
+      set.appendChild(n);
+    });
+    s.appendChild(set);
+  });
 
   // 5. language
   const ls = sec('lang', t.lang);

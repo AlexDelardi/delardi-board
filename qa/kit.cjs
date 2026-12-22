@@ -72,6 +72,16 @@ const z = sel => Number((rule(sel).match(/z-index:\s*(\d+)/) || [])[1]);
 ok(z('.toast') > z('.modal-wrap') && z('.modal-wrap') > z('.panel-wrap'), '.toast stacks above modals, and modals above panels');
 ok(/\[aria-current=["']?page["']?\]/.test(kc), 'aria-current page style');
 ok(/\[aria-invalid=["']?true["']?\]/.test(kc), 'aria-invalid style');
+// Fields (guideline v4, section 2): the border is seen, at least 3:1 on white; disabled stays mist, invalid alert; the focus
+// ring is the page's own.
+const contrast = hex => { const v = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(x => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 1.05 / (0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] + 0.05); };
+const hexOf = v => (/^#/.test(v) ? v.slice(1) : (kc.match(new RegExp('--' + v.slice(6, -1) + '\\s*:\\s*#([0-9a-fA-F]{6})')) || [])[1]);
+for (const s of ['input, select, textarea', '.kit-choice-sel']) {
+  const line = (rule(s).match(/border:\s*1px solid ([^;]+);/) || [])[1];
+  ok(line && hexOf(line).toUpperCase() === '5B6478' && contrast(hexOf(line)) >= 3, 'the border of ' + s + ' is slate, at least 3:1 on white: ' + line);
+}
+ok(/border-color:\s*var\(--mist\)/.test(rule('input:disabled, select:disabled, textarea:disabled')), 'a disabled field keeps the mist border');
+ok(/input\[aria-invalid="true"\][^{]*{[^}]*border-color:\s*var\(--alert\)/.test(kc), 'an invalid field keeps the alert border');
 ok(!exists('ui/tools.js'), 'ui/tools.js is gone (its one function was unused)');
 // The tool list: ui/registry.json is what hub_registry() returns (qa/registry-parity.sh compares them); the kit reads it.
 const REG = JSON.parse(read('ui/registry.json'));

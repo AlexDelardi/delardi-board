@@ -4,43 +4,37 @@
   Logins in guideline v4 section 8 (wave 6, slice 6.1, task 6.1-5; qa/v4-tools.cjs): the fold points (matrix 900 px,
   Latest sign-ins 520 px, on the frame's inner width) and Latest sign-ins below the matrix through 1799 px, beside it
   from 1800. Test-only: not a tool, not linked from anywhere. Every name and figure is invented ("Test person A").
-  The layout is R15's as it is; the folding table is the model page's (fold.js), as kit.html draws it. ?lang=ru gives
+  The layout is R15's as it is; the look and the folding are the kit's (class="v4", ui/fold.js), as on kit.html. ?lang=ru gives
   Russian labels.
 -->
-<html lang="en" translate="no">
+<html lang="en" translate="no" class="v4">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>v4 fixture: Access Logins</title>
 <link rel="stylesheet" href="../../../ui/kit.css">
-<link rel="stylesheet" href="v4.css">
 <style>
 .pg{padding:0 24px 32px}
 .head h1{margin:20px 0 16px;font:normal 28px/1.2 var(--serif);color:var(--navy-deep)}
-.frame{container-type:inline-size;padding:16px 20px 12px;margin-bottom:16px;min-width:0}
-.frame>.h2{margin:0 0 4px;padding-bottom:12px;border-bottom:1px solid var(--mist)}
-.tbl td,.tbl th{white-space:normal}
-.tbl td.r{text-align:right;font-variant-numeric:tabular-nums}
-.tbl td.nr{color:var(--slate)}.nr .w{display:none}
-.tbl td.b{font-weight:700}.tbl tbody th[scope=row]{text-align:left;font-weight:400;color:var(--navy-deep);padding:12px}
+.frame{margin-bottom:16px}
+.tbl td.b{font-weight:700}
 .frame.rcf{max-width:760px}
 .two{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 @media (min-width:1800px){.two{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);align-items:start}.two .frame{margin-bottom:0}.frame.rcf{max-width:none}}
-@media (max-width:719px){.pg{padding:0 16px 24px}.frame{padding:12px 12px 8px}.head h1{font-size:24px}}
+@media (max-width:719px){.pg{padding:0 16px 24px}.head h1{font-size:24px}}
 </style>
-<style id="fold"></style>
 </head>
 <body>
 <main class="pg" id="main"></main>
-<script src="fold.js"></script>
+<script src="../../../ui/fold.js"></script>
+<script src="ftable.js"></script>
 <script>
 (function () {
   const ru = new URLSearchParams(location.search).get('lang') === 'ru';
   const t = (en, r) => (ru ? r : en);
-  document.getElementById('fold').textContent =
-    foldCss('us', 900, '.tbl.us th[scope=row]{order:-3}.tbl.us tbody tr{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}.tbl.us td.lst{grid-column:span 2;order:-2}.tbl.us td.b{order:-1}.tbl.us td.nr{padding:4px 8px}.tbl.us td.nr .w{display:inline;font-size:13px}.tbl.us td.r{text-align:left}') +
-    foldCss('rc', 520, '.tbl.rc tbody tr{grid-template-columns:1fr 1fr}');
+  kitFold('us', 900, '.tbl.us th[scope=row]{order:-3}.tbl.us tbody tr{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}.tbl.us td.lst{grid-column:span 2;order:-2}.tbl.us td.b{order:-1}');
+  kitFold('rc', 520, '.tbl.rc tbody tr{grid-template-columns:1fr 1fr}');
   const day = d => d + ' ' + t('Dec', 'дек') + ' 2026';
   const TOOLS = ru ? ['Альфа', 'Бета', 'Гамма', 'Дельта', 'Эпсилон', 'Дзета', 'Эта'] : ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta'];
   const P = [['Test person A', 19, 0, [38, 12, 21, 30, 9, 4, null]], ['Test person B', 19, 3, [35, 14, 18, 26, 11, 0, null]],
@@ -48,7 +42,7 @@
     ['Test person E', 19, 3, [null, null, 6, 12, 4, null, null]], ['Test person F', 17, 1, [3, 9, null, 2, 6, null, null]]];
   const H = [[t('Person', 'Сотрудник'), ''], [t('Last sign-in', 'Последний вход'), 'lst']].concat(TOOLS.map(x => [x, 'r']), [[t('Total', 'Всего'), 'r b']]);
   const rows = P.map(p => [p[0], day(p[1]) + ' · ' + TOOLS[p[2]]].concat(p[3].map(v => v === null ? '\u0001' : (v ? String(v) : '\u2014')), [String(p[3].reduce((a, b) => a + (b || 0), 0))]));
-  const us = ftable('us', H, rows).replace('class="tbl ft us"', 'class="tbl ft us grid"')
+  const us = ftable('us tbl-matrix', H, rows)
     .replace(/<td class="r" data-label="([^"]*)">\u0001<\/td>/g, (m, l) => '<td class="r nr" data-label="' + l + '"><span class="w" aria-hidden="true">' + t('No right', 'Нет права') + '</span><span class="sr-only">' + t('no right', 'нет права') + '</span></td>');
   const REC = [[day(19) + ', 14:10', 'Test person D', 5], [day(19) + ', 13:40', 'Test person A', 0], [day(19) + ', 12:05', 'Test person B', 3],
     [day(18) + ', 17:56', 'Test person C', 4], [day(18) + ', 09:31', 'Test person E', 2]];

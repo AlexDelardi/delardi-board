@@ -1,6 +1,6 @@
 # Delardi UI kit
 
-One shared stylesheet (`kit.css`), top bar and menu (`shell.js`), dialog (`dialog.js`), confirm (`confirm.js`), undo bar (`undo.js`), unsaved-typing question (`unsaved.js`) and the way back to another tool (`back.js`) that every in-store tool inlines. Palette only (navy, navy-deep, slate, sky, mist, card, white, alert), radius 0, no shadows, no dark mode. Every tool and the home page are on the kit. Check: `node qa/kit.cjs` (`KIT_ONLY=1` skips the tool pages).
+One shared stylesheet (`kit.css`), top bar and menu (`shell.js`), the controller of everything that opens over the page (`layer.js`), dialog (`dialog.js`), confirm (`confirm.js`), undo bar (`undo.js`), unsaved-typing question (`unsaved.js`) and the way back to another tool (`back.js`) that every in-store tool inlines. Palette only (navy, navy-deep, slate, sky, mist, card, white, alert), radius 0, no shadows, no dark mode. Every tool and the home page are on the kit. Check: `node qa/kit.cjs` (`KIT_ONLY=1` skips the tool pages).
 
 ## Classes
 
@@ -9,7 +9,7 @@ One shared stylesheet (`kit.css`), top bar and menu (`shell.js`), dialog (`dialo
 - `.kit-tabs-side` the tool's own control at the end of the tab row (a switch, a period picker): at the right, and on the next line as a whole when it does not fit beside the tabs.
 - `.kit-top` the block that stays while the page scrolls: `<div class="top kit-top">` with `kitHeader(...)`, `nav.kit-tabs` and, if any, a band; see "What stays pinned" below.
 - `.btn` with `.primary`, `.quiet`, `.danger`, `.big`.
-- `input`, `select`, `textarea` styled by element; `[aria-invalid="true"]` for errors; `.lbl` field label.
+- `input`, `select`, `textarea` styled by element, with a `slate` border (5.9:1 on white; at least 3:1 is checked by `qa/kit.cjs`, and in the tools by `qa/kit-parts.cjs`); disabled: `mist`; `[aria-invalid="true"]` for errors: `alert`; `.lbl` field label. Home keeps its `sky` line in `home.css` until its own step.
 - `.title` page title, `.h2` section title, `.item` item name (Palatino 17/1.35, normal weight, never bold), `.keynum` key number, `.small` small text.
 - `.tbl` table (`thead`, `th`, `td`, `.r` right-aligned); body rows are at least 48 px high (`.tbl tbody tr { height: 48px }`: a row height is a minimum in a table, `td` min-height does nothing).
 - `.tag` with `.act` (navy fill), `.info` (card fill), `.done` (mist border), `.line` (navy outline), `.alert` (alert outline).
@@ -18,6 +18,8 @@ One shared stylesheet (`kit.css`), top bar and menu (`shell.js`), dialog (`dialo
 - `.modal-wrap` / `.modal-scrim` / `.modal` centred dialog (`.confirm` is 480 px).
 - `.toast` (`.err` for errors).
 - `.sr-only` visually hidden text.
+
+- The v4 look (`.frame`, the filled `.tbl`, `.tbl-matrix`, `.tbl-key`, `.sums`, folding tables) is off until a page asks for it: see "The v4 look" below.
 
 Legacy variables `--muted`, `--page`, `--surface-2` (and the other aliases) are kept with literal hex values; `qa/ui-foundations.cjs` reads them.
 
@@ -43,7 +45,7 @@ A real .xlsx (a stored ZIP of six small XML parts, no library), for a tool that 
 
 ## Inlining from a `build.py`
 
-Replace the `/*__KIT_CSS__*/` marker in the template's `<style>` with the contents of `ui/kit.css`, and prepend `ui/hub.js`, then `registry_js()` from `ui/inline_registry.py` (the tool list), to the tool's JS modules; a tool that exports to Excel also inlines `ui/xlsx.js` (required: fail the build if it is missing). A tool on the shared bar also inlines `ui/dialog.js`, `ui/confirm.js`, `ui/undo.js`, `ui/unsaved.js`, `ui/back.js` and `ui/shell.js`, in that order, after the registry (`shell.js` calls the three before it), and replaces `__WORDMARK__` in the script as well as in the template (`shell.js` holds the wordmark as `KIT_WORDMARK = '__WORDMARK__'`; left unreplaced, the bar shows the word instead).
+Replace the `/*__KIT_CSS__*/` marker in the template's `<style>` with the contents of `ui/kit.css`, and prepend `ui/hub.js`, then `registry_js()` from `ui/inline_registry.py` (the tool list), to the tool's JS modules; a tool that exports to Excel also inlines `ui/xlsx.js` (required: fail the build if it is missing). A tool on the shared bar also inlines `ui/layer.js`, `ui/dialog.js`, `ui/confirm.js`, `ui/undo.js`, `ui/unsaved.js`, `ui/back.js` and `ui/shell.js`, in that order, after the registry (`shell.js` calls the three before it), and replaces `__WORDMARK__` in the script as well as in the template (`shell.js` holds the wordmark as `KIT_WORDMARK = '__WORDMARK__'`; left unreplaced, the bar shows the word instead).
 
 ## Not yet
 
@@ -97,6 +99,7 @@ One bar, one burger menu and one dialog for every page, built by the kit; a tool
 - `person`: the person's label (`null` for none); `personNote`: one line under it in the menu (for example "can edit").
 - `sections`: `[{ label, href, current }]`, the same links as the tool's tabs (the tabs stay under the bar).
 - `switches()`: returns the tool's own bar controls (`Node[]`); called once for the bar and once for the menu, so it must build new nodes each time. They show in the bar from 600 px and in the menu on a phone.
+- `menuSwitches()` (optional): the tool's switches that belong in the menu at every size (Currency): `[{ label, nodes }]`, where `label` is the heading in the tool's language ("Currency" / «Валюта») and `nodes` are new buttons each time (`button.kit-hbtn` with `aria-pressed`). Each entry is a section after "This tool", before Language; it is never in the bar. An entry with no nodes is left out. A tool gives a switch here or in `switches`, not in both.
 - `onLang(lang)`: the tool changes its language and draws its bar again. `onLock()`: the tool locks (and calls `kitMenuClose()`).
 - `beforeLeave(href)` (optional): `true` / `false` or a Promise of it, asked before the wordmark, a tool, a section, a link among the switches or Lock (Lock asks with no address). A modified click (a new tab) is left alone. Each of these ways out first asks the unsaved question (`kitUnsavedAsk`, below) when something typed is not saved, then `beforeLeave`: a no from either stays. Two fast taps give one question. A change of language does not ask.
 - `titleHref` (optional): the name beside the wordmark is a link to the tool's own start (the Catalogue: `#/`); in the normal bar only.
@@ -110,11 +113,33 @@ What the bar holds: on a phone (to 599 px) the wordmark, the short name and the 
 - **Focus:** links, buttons and fields in `main` have a scroll margin of the pinned height and 8 px, so one reached by Tab is not left under it. It is not a scroll padding on the page: that also moves the page when focus goes to a control in the pinned part.
 - A page without `.kit-top` (CRM, Catalogue, Home) is left alone.
 
-The menu is a navy panel from the right (320 px or 86% of the width) over a 40% navy scrim, on every size: the person and the note with a close button; Tools (from the registry, short names, the current one marked `aria-current`, no right: greyed and not a link, `no_right: "hide"`: left out); This tool (the sections); the switches (phone only); EN / RU; What's new; Help; Lock. A choice, Escape, the close button and a tap beside the panel close it and return focus to the burger; Tab stays inside. The kit keeps the open state and the panel (`#kit-menu`, in `document.body`), so a tool that draws its bar again while the menu is open (a language change, a timed refresh) keeps one panel, open, at the same scroll position, with focus on the same control: the one with focus, or else the one touched last (a tap in iPad Safari does not move focus to a button). The language buttons and the switches leave the menu open. `kitMenuClose()` closes it (a tool calls it on lock), with the dialogs opened from it; it also closes an open confirm as Cancel and ends the undo bar.
+The menu is a navy panel from the right (320 px or 86% of the width) over a 40% navy scrim, on every size: the person and the note with a close button; Tools (from the registry, short names, the current one marked `aria-current`, no right: greyed and not a link, `no_right: "hide"`: left out); This tool (the sections); the switches (phone only); EN / RU; What's new; Help; Lock. A choice, Escape, the close button and a tap beside the panel close it and return focus to the burger; Tab stays inside. The kit keeps the open state and the panel (`#kit-menu`, in `document.body`), so a tool that draws its bar again while the menu is open (a language change, a timed refresh) keeps one panel, open, at the same scroll position, with focus on the same control: the one with focus, or else the one touched last (a tap in iPad Safari does not move focus to a button). The language buttons and the switches leave the menu open. `kitMenuClose()` closes it (a tool calls it on lock), with the dialogs opened from it; it also closes an open confirm as Cancel, every panel open on `kitLayer` (without asking), and ends the undo bar.
 
 What's new asks hub-api `news` with the session's token and shows the list with `kitNewsBody(items, lang)` (newest first; title, date as `16 Nov 2026` / `16 ноя 2026`, text with its line breaks, text only): an empty list says "Nothing new yet.", a refusal or no answer "Could not load. Try again later.". Help says the questions and answers are being prepared.
 
 **`kitDialog({ title, body, actions, focus, onClose, lang }) → { el, close() }`**: centred, 480 px, a full-width sheet from the bottom at 720 px and under; navy 2 px top rule, 40% navy scrim, Palatino title. `actions`: `[{ label, primary, danger, cancel, onClick }]`; a button closes the dialog after its `onClick` unless that returns `false`; with no `actions`, one primary Close. Focus goes to the primary action (with `focus: 'cancel'`, to the action marked `cancel: true`) and stays inside; `onClose(reason)` gets `'action'`, `'escape'`, `'scrim'` or `'page'` (`close()`, or a second dialog replacing it); Escape and the scrim close; focus returns to what had it (when the page was redrawn behind the dialog and that element is gone: to the element that now has its `id`, else to the page's `<main>` or `role="main"`, which gets `tabindex="-1"` if it has none, so focus is never left on nothing; a button that opens a confirm in a page that redraws itself should therefore carry an `id`); the page behind is `inert` and `aria-hidden`. One at a time: a second dialog closes the first (its `onClose` is called).
+
+## Panels over the page (`layer.js`)
+
+**`kitLayer(el, { inside, focus, scrim, canClose, onClose, opener, fallback, remove, keep }) → { el, close(refocus, reason), leave(reason) }`**: one controller for everything that opens over a page. `kitDialog` (and so the confirm) stands on it; each tool moves its own panels to it in its own step; the menu keeps its own. The tool draws the panel, puts it in the page (anywhere in `body`) and gives it its role and name; the kit keeps the keyboard. Check: `node qa/layer.cjs`.
+
+- **In:** focus goes to `focus` (an element or a selector), else to the first control, else to the box itself. `inside` is the box within `el` when `el` also holds the scrim. Tab and Shift+Tab go round inside.
+- **The page beside it** is `inert` and `aria-hidden`, at every level from the panel up to `body`; what was already so is left alone. The undo bar and a toast stay usable beside a panel and are part of the Tab round (`keep`, a selector; the dialog passes none).
+- **Out:** Escape, a tap on `scrim` and `leave(reason)` (a Close button) first ask `canClose(reason)`: `false`, or a Promise of `false`, keeps it open (`canClose: () => kitUnsavedAsk(lang)`). Escape never reaches a control inside the panel: one that uses it itself (a list of results, a rename in the row) is handled in `canClose('escape')`, which closes the list and answers `false`. `close(refocus, reason)` closes at once and never asks (after a save).
+- **Focus after:** the opener; when it cannot take it (drawn again, disabled), the element that now has its `id`; else the layer underneath, `fallback`, or the main content.
+- **Nested:** only the topmost layer gets the keys, so Escape in a confirm over a panel closes the confirm only.
+- The kit takes `el` out of the page on closing (`remove: false`: the tool hides it in `onClose`). A tool closes a layer; it does not just remove the element: the page would stay shut until the next key. A page drawn again behind an open panel is not shut again by itself.
+
+## The v4 look (`kit.css`, last section, and `fold.js`)
+
+Guideline v4, sections 2 and 4. Off until the tool's own step sets `class="v4"` on `<html>` in its template; no tool does today. Every rule begins with `:where(.v4)`, which adds no weight: the tool's own widths and paddings win as they do over `.tbl`. What a tool must take out in that step are its own table grounds (a white fixed first column, a `card` head). The model page `qa/fixtures/v4/kit.html` shows all of it. Checks: `qa/v4-kit.cjs`, `qa/v4-proof.cjs`, `qa/kit-parts.cjs`.
+
+- `.frame`: `sky` border, 3 px navy top rule, 20 px padding (12 px to 599 px). A first `.h2`, or a `.phead` row with an `.h2` and controls, stands over a mist rule. A frame is a size container (`kit-frame`): it takes the width it is given and never shrinks to its content, so it cannot be an inline or shrink-to-fit box.
+- `.tbl`: filled head, every second row of each `tbody` on `card`, hover `mist`, a `tfoot` total under a 2 px navy rule, rows at least 48 px. Every row counts for the tint, a hidden one too: a row that opens under another needs a `tbody` of its own.
+- `.tbl.tbl-matrix`: column lines. `td.nr` is a cell that does not apply: hatched and blank, its words in `<span class="w" aria-hidden="true">` (shown only when folded) and one `.sr-only` name. The key under it: `<p class="tbl-key"><span><span class="nr"></span>…</span><span>— …</span></p>`.
+- `<dl class="sums"><div><dt><dd></div>…</dl>`: the sums box under a table; the main line is `div.main`.
+- **Folding** (`ui/fold.js`, inlined only by a tool that folds a table, after `shell.js`): `kitFold('lines', 900, extra)` once at the start; every `table.tbl.lines` then turns into one block per row while its frame is 900 px wide or less inside. Each `td` needs `data-label`, each row a `th[scope=row]`. `td.act` is the row's action, last and at the left; `td.act.act-r` at the right, under editable fields; `fields` on the table lines up its fields. `extra` is css for the folded state only. It is a container query, so nothing is measured by script; a browser without them (Safari before 16) keeps the table whole.
+- **The CRM and the Catalogue** take named parts of `kit.css` and do not take this one now. In their step their `build.py` adds `between('/* ---- the v4 look', '/* ---- end of the v4 look ---- */')` to `bar_css`, and `kit('fold.js')` to the scripts if a table folds. The section is complete on its own: it writes its colours out (the CRM's `--navy` is another colour) and needs only `--serif`, `--sans` and `box-sizing: border-box`; `.h2`, `.lbl` and `.btn` are not in it.
 
 ## The way back to another tool (`back.js`)
 

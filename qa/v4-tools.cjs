@@ -43,8 +43,8 @@ const CASES = [
   { set: 'accessDevices', page: FIX + 'access-devices.html', exp: { access: { folds: [{ id: 'devices', table: '.tbl.dv', frame: '#f-devices' }] } },
     widths: [360, 768, 1024, 1100, 1280, 1850],
     broken: [
-      { assertion: 'folds', fault: 'the devices table folds at 1040 px of frame width (folded at 1001)', edit: swap("foldCss('dv', 1000", "foldCss('dv', 1040"), widths: [1280] },
-      { assertion: 'folds', fault: 'the devices table folds at 960 px of frame width (whole at 1000)', edit: swap("foldCss('dv', 1000", "foldCss('dv', 960"), widths: [360] }] },
+      { assertion: 'folds', fault: 'the devices table folds at 1040 px of frame width (folded at 1001)', edit: swap("kitFold('dv', 1000", "kitFold('dv', 1040"), widths: [1280] },
+      { assertion: 'folds', fault: 'the devices table folds at 960 px of frame width (whole at 1000)', edit: swap("kitFold('dv', 1000", "kitFold('dv', 960"), widths: [360] }] },
   // the folds assertion is given no `beside` pair here: "the matrix whole while Latest sign-ins is beside it" is the
   // beside assertion's own (section 8, Access Logins), so a matrix that folds beside it fails that one only
   { set: 'accessLogins', page: FIX + 'access-logins.html',
@@ -52,8 +52,8 @@ const CASES = [
       matrixFrame: '#f-logins', matrixTable: '.tbl.us', latest: '#f-latest' } },
     widths: [360, 768, 1024, 1280, 1799, 1800, 1850],
     broken: [
-      { assertion: 'folds', fault: 'the matrix folds at 880 px of frame width (whole at 900)', edit: swap("foldCss('us', 900", "foldCss('us', 880"), widths: [360, 1280] },
-      { assertion: 'folds', fault: 'Latest sign-ins folds at 560 px of frame width (folded at 521)', edit: swap("foldCss('rc', 520", "foldCss('rc', 560"), widths: [1280] },
+      { assertion: 'folds', fault: 'the matrix folds at 880 px of frame width (whole at 900)', edit: swap("kitFold('us', 900", "kitFold('us', 880"), widths: [360, 1280] },
+      { assertion: 'folds', fault: 'Latest sign-ins folds at 560 px of frame width (folded at 521)', edit: swap("kitFold('rc', 520", "kitFold('rc', 560"), widths: [1280] },
       { assertion: 'beside', fault: 'Latest sign-ins stands beside the matrix from 1700 (beside at 1799)', edit: swap('@media (min-width:1800px)', '@media (min-width:1700px)'), widths: [1799] },
       { assertion: 'beside', fault: 'Latest sign-ins stays below the matrix at 1800', edit: swap('@media (min-width:1800px)', '@media (min-width:1801px)'), widths: [1800] },
       { assertion: 'beside', fault: 'beside from 1800 the matrix gets the narrower column and folds', edit: swap('grid-template-columns:minmax(0,2.2fr) minmax(0,1fr)', 'grid-template-columns:minmax(0,1fr) minmax(0,2.2fr)'), widths: [1800, 1850] }] }
@@ -142,7 +142,7 @@ async function main() {
   // a limit configured other than the guideline's is a finding, even where the page folds at that other limit
   {
     const ctx = await S.newContext(browser);
-    await S.serveRepo(ctx, (rel, text) => (rel === FIX + 'access-devices.html' ? text.replace("foldCss('dv', 1000", "foldCss('dv', 960") : null));
+    await S.serveRepo(ctx, (rel, text) => (rel === FIX + 'access-devices.html' ? text.replace("kitFold('dv', 1000", "kitFold('dv', 960") : null));
     const page = await ctx.newPage();
     await page.setViewportSize({ width: 1280, height: 800 });
     let got = [], err = null;

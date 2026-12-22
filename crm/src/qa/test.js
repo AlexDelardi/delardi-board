@@ -2232,11 +2232,11 @@ async function overviewSuite(browser) {
     const plain = await look(false), dark = await look(true);
     check("theme: the page looks the same with board_theme = dark stored as with nothing stored", plain.equals(dark));
     // the page before this change was 571 310 bytes (crm/index.html at ead4d04); since then every page carries the kit's
-    // confirm, undo bar, unsaved-typing question and way back to another tool (back.js). They are measured out, not counted in: the scripts as the build
+    // confirm, undo bar, unsaved-typing question and way back to another tool (back.js), and the controller of its pop-ups (layer.js). They are measured out, not counted in: the scripts as the build
     // writes them (ui/strip_comments.py) and their CSS rules (.kit-confirm, .kit-change, .kit-undo), so a change to them
     // never moves this check, and what is left is the CRM's own page
     const UI_DIR = path.join(__dirname, "..", "..", "..", "ui");
-    const shared = JSON.parse(execFileSync("python3", ["-c", "import json, pathlib, sys\nsys.path.insert(0, sys.argv[1])\nimport strip_comments as s\nprint(json.dumps([s.strip_js(pathlib.Path(sys.argv[1], f).read_text(encoding='utf-8')) for f in ('confirm.js', 'undo.js', 'unsaved.js', 'back.js')]))", UI_DIR], { encoding: "utf8" }));
+    const shared = JSON.parse(execFileSync("python3", ["-c", "import json, pathlib, sys\nsys.path.insert(0, sys.argv[1])\nimport strip_comments as s\nprint(json.dumps([s.strip_js(pathlib.Path(sys.argv[1], f).read_text(encoding='utf-8')) for f in ('layer.js', 'confirm.js', 'undo.js', 'unsaved.js', 'back.js')]))", UI_DIR], { encoding: "utf8" }));
     let own = BUILT;
     const carried = shared.every((m) => own.includes(m));
     for (const m of shared) own = own.replace(m, "");

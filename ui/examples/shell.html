@@ -71,7 +71,7 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 .btn.big { min-height: 52px; padding: 0 24px; font-size: 17px; }
 .btn:disabled, .btn[aria-disabled="true"] { background: var(--card); color: var(--slate); border-color: var(--mist); cursor: not-allowed; text-decoration: none; }
 
-input, select, textarea { width: 100%; min-height: var(--tap); padding: 8px 12px; background: var(--white); color: var(--navy-deep); border: 1px solid var(--sky); font: 15px/1.5 var(--sans); }
+input, select, textarea { width: 100%; min-height: var(--tap); padding: 8px 12px; background: var(--white); color: var(--navy-deep); border: 1px solid var(--slate); font: 15px/1.5 var(--sans); }
 textarea { min-height: 96px; resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--slate); }
 input:disabled, select:disabled, textarea:disabled { background: var(--card); color: var(--slate); border-color: var(--mist); }
@@ -200,7 +200,7 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 }
 .kit-choice { display: block; margin: 4px 0 12px; }
 .kit-choice-lbl { display: block; margin: 0 0 4px; color: #5B6478; font: 700 12px/1.4 var(--sans); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
-.kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #8FA8CC; border-radius: 0; font: 15px/1.5 var(--sans); }
+.kit-choice-sel { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; background-color: #FFFFFF; color: #001A4A; border: 1px solid #5B6478; border-radius: 0; font: 15px/1.5 var(--sans); }
 .kit-choice-sel:focus-visible { outline: 2px solid #082966; outline-offset: 2px; }
 .kit-confirm .kit-dlg-actions .btn:disabled, .kit-confirm .kit-dlg-actions .btn:disabled:hover { background: #EEF1F7; color: #5B6478; border-color: #D3DCE9; cursor: not-allowed; }
 .kit-confirm-note { padding: 0 0 8px; color: #5B6478; font: 13px/1.45 var(--sans); }
@@ -228,6 +228,33 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 .kit-undo-said { min-height: 60px; padding: 8px 16px; }
 @media (prefers-reduced-motion: reduce) { .kit-undo-rule { transition: none; } }
 @media (max-width: 599px) { .kit-undo { left: 8px; right: 8px; padding-left: 12px; gap: 8px; } }
+
+:where(.v4) .frame { container: kit-frame / inline-size; box-sizing: border-box; min-width: 0; padding: 20px; background: #FFFFFF; border: 1px solid #8FA8CC; border-top: 3px solid #082966; }
+:where(.v4) .frame > .h2:first-child, :where(.v4) .frame .phead { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #D3DCE9; }
+:where(.v4) .frame .phead .h2 { margin: 0; }
+@media (max-width: 599px) { :where(.v4) .frame { padding: 12px; } }
+:where(.v4) .tbl { width: 100%; border-collapse: collapse; font: 15px/1.5 var(--sans); }
+:where(.v4) .tbl thead th { padding: 12px; background: #D3DCE9; color: #001A4A; border-bottom: 1px solid #8FA8CC; text-align: left; vertical-align: bottom; font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+:where(.v4) .tbl tbody tr { height: 48px; }
+:where(.v4) .tbl tbody th[scope="row"], :where(.v4) .tbl td { padding: 12px; border-bottom: 1px solid #D3DCE9; vertical-align: middle; }
+:where(.v4) .tbl tbody th[scope="row"] { color: #001A4A; text-align: left; font-weight: 400; }
+:where(.v4) .tbl tbody tr:nth-child(even) { background: #EEF1F7; }
+:where(.v4) .tbl tbody tr:hover { background: #D3DCE9; }
+:where(.v4) .tbl tfoot th, :where(.v4) .tbl tfoot td { padding: 12px; color: #001A4A; border-top: 2px solid #082966; border-bottom: 0; text-align: left; font-weight: 700; }
+:where(.v4) .tbl th.r, :where(.v4) .tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
+:where(.v4) .tbl-matrix :is(th, td) { border-left: 1px solid #D3DCE9; }
+:where(.v4) .tbl-matrix tr > :first-child { border-left: 0; }
+:where(.v4) .tbl td.nr, :where(.v4) .tbl-key .nr { background: repeating-linear-gradient(135deg, #EEF1F7 0 6px, #D3DCE9 6px 7px); color: #5B6478; }
+:where(.v4) .tbl td.nr .w { display: none; }
+:where(.v4) .tbl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
+:where(.v4) .tbl-key > span { display: inline-flex; align-items: center; gap: 6px; }
+:where(.v4) .tbl-key .nr { flex: none; width: 28px; height: 16px; border: 1px solid #D3DCE9; }
+:where(.v4) .sums { margin: 12px 0 0; padding: 4px 16px; background: #EEF1F7; border-top: 3px solid #082966; }
+:where(.v4) .sums > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid #D3DCE9; color: #5B6478; font: 15px/1.4 var(--sans); }
+:where(.v4) .sums > div:last-child { border-bottom: 0; }
+:where(.v4) .sums dt, :where(.v4) .sums dd { margin: 0; }
+:where(.v4) .sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
+:where(.v4) .sums > .main { color: #001A4A; font-weight: 700; }
 
 .demo { max-width: 960px; margin: 0 auto; padding: 32px 24px; }
 .demo p { max-width: 560px; margin: 0; }
@@ -503,30 +530,132 @@ function kitToolHref(label, rest, base) {
   return (base === undefined || base === null ? '../' : base) + t.id + '/' + (rest || '');
 }
 
-let kitDlgCurrent = null;
-let kitDlgCount = 0;
-function kitDlgOpen() { return !!kitDlgCurrent; }
+const KIT_LAYER_KEEP = '.kit-undo, .toast';
+let kitLayers = [];
+const kitLayerHid = new Map();
 
-function kitDlgRefocus(node, id) {
-  if (!node || typeof node.focus !== 'function') return;
-  if (node.isConnected) { node.focus(); return; }
-  const same = id ? document.getElementById(id) : null;
-  if (same && typeof same.focus === 'function') {
-    same.focus();
-    if (document.activeElement === same) return;
+function kitLayerFocusables(root) {
+  return Array.from(root.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]'))
+    .filter(n => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0 && !n.closest('[inert]'));
+}
+
+function kitLayerCover() {
+  kitLayers = kitLayers.filter(l => l.el.isConnected);
+  const top = kitLayers[kitLayers.length - 1], hide = new Set();
+  if (top) {
+    for (let n = top.el; n !== document.body && n.parentElement; n = n.parentElement) {
+      for (const c of Array.from(n.parentElement.children)) {
+        if (c === n || c.tagName === 'SCRIPT' || c.tagName === 'STYLE' || c.tagName === 'TEMPLATE' || (top.keep && c.matches(top.keep))) continue;
+        hide.add(c);
+      }
+    }
   }
+  for (const [n, was] of Array.from(kitLayerHid)) {
+    if (hide.has(n)) continue;
+    n.inert = false;
+    if (was === null) n.removeAttribute('aria-hidden'); else n.setAttribute('aria-hidden', was);
+    kitLayerHid.delete(n);
+  }
+  for (const n of hide) {
+    if (n.inert) continue;
+    kitLayerHid.set(n, n.getAttribute('aria-hidden'));
+    n.inert = true;
+    n.setAttribute('aria-hidden', 'true');
+  }
+  if (top) document.addEventListener('keydown', kitLayerKey, true);
+  else document.removeEventListener('keydown', kitLayerKey, true);
+  return top || null;
+}
+
+function kitLayerKey(e) {
+  let top = kitLayers[kitLayers.length - 1];
+  if (!top || !top.el.isConnected) top = kitLayerCover();
+  if (!top) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); top.leave('escape'); return; }
+  if (e.key !== 'Tab') return;
+  let all = kitLayerFocusables(top.inside);
+  if (all.length && top.keep) {
+    for (const k of document.querySelectorAll(top.keep)) if (!top.el.contains(k)) all = all.concat(kitLayerFocusables(k));
+    all.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+  }
+  if (!all.length) { e.preventDefault(); top.inside.focus(); return; }
+  const at = document.activeElement, a = all[0], z = all[all.length - 1], inside = top.inside.contains(at) || all.indexOf(at) >= 0;
+  if (e.shiftKey && (at === a || !inside)) { e.preventDefault(); z.focus(); }
+  else if (!e.shiftKey && (at === z || !inside)) { e.preventDefault(); a.focus(); }
+}
+
+function kitLayerRefocus(node, id, fallback) {
+  if (!node || typeof node.focus !== 'function') return;
+  const take = n => { if (!n || typeof n.focus !== 'function' || !n.isConnected) return false; n.focus(); return document.activeElement === n; };
+  if (take(node)) return;
+  if (id && take(document.getElementById(id))) return;
+  const under = kitLayers[kitLayers.length - 1];
+  if (under) { if (!take(kitLayerFocusables(under.inside)[0])) take(under.inside); return; }
+  let f = typeof fallback === 'function' ? fallback() : fallback;
+  if (typeof f === 'string') f = document.querySelector(f);
+  if (take(f)) return;
   const main = document.querySelector('main, [role="main"]');
   if (!main || main.closest('[inert]')) return;
   if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
   main.focus({ preventScroll: true });
 }
 
+function kitLayer(el, opts) {
+  const o = opts || {};
+  const opener = o.opener || document.activeElement, openerId = opener && opener.id ? opener.id : '';
+  const me = { el: el, inside: o.inside || el, keep: o.keep === undefined ? KIT_LAYER_KEEP : o.keep, dialog: !!o.dialog, leave: leave, close: close };
+  let done = false, asking = null;
+  function leave(reason) {
+    if (done) return Promise.resolve(true);
+    if (asking) return asking;
+    const ok = typeof o.canClose === 'function' ? o.canClose(reason) : true;
+    if (!ok || typeof ok.then !== 'function') {
+      if (ok !== false) close(true, reason);
+      return Promise.resolve(done);
+    }
+    asking = ok.then(yes => yes !== false, () => false).then(yes => { asking = null; if (yes) close(true, reason); return done; });
+    return asking;
+  }
+  function close(refocus, reason) {
+    if (done) return;
+    done = true;
+    kitLayers = kitLayers.filter(l => l !== me);
+    if (o.remove !== false && el.parentNode) el.parentNode.removeChild(el);
+    const under = kitLayerCover();
+    if (typeof o.onClose === 'function') { try { o.onClose(reason || 'page'); } catch (err) { console.error('kitLayer: onClose failed', err); } }
+    const same = () => (kitLayers[kitLayers.length - 1] || null) === under;
+    if (refocus === false || !same()) return;
+    kitLayerRefocus(opener, openerId, o.fallback);
+    setTimeout(() => {
+      if (!same()) return;
+      const at = document.activeElement;
+      if (at && at !== document.body && at.isConnected) return;
+      if (opener && !opener.isConnected) kitLayerRefocus(opener, openerId, o.fallback);
+    }, 0);
+  }
+  if (o.scrim) o.scrim.addEventListener('click', () => { leave('scrim'); });
+  kitLayers.push(me);
+  kitLayerCover();
+  if (!me.inside.hasAttribute('tabindex')) me.inside.tabIndex = -1;
+  const first = typeof o.focus === 'string' ? el.querySelector(o.focus) : o.focus;
+  if (first && first.isConnected) first.focus();
+  if (!first || document.activeElement !== first) (kitLayerFocusables(me.inside)[0] || me.inside).focus();
+  return { el: el, leave: reason => leave(reason || 'page'), close: (refocus, reason) => close(refocus !== false, reason) };
+}
+
+function kitLayerClear() {
+  for (const l of kitLayers.slice().reverse()) if (!l.dialog) l.close(false, 'page');
+}
+
+let kitDlgCurrent = null;
+let kitDlgCount = 0;
+function kitDlgOpen() { return !!kitDlgCurrent; }
+
 function kitDialog(opts) {
   const o = opts || {};
   const ru = o.lang === 'ru';
-  let returnTo = document.activeElement;
-  let returnId = returnTo && returnTo.id ? returnTo.id : '';
-  if (kitDlgCurrent) { returnTo = kitDlgCurrent.returnTo; returnId = kitDlgCurrent.returnId; kitDlgCurrent.close(false, 'page'); }
+  let opener = document.activeElement;
+  if (kitDlgCurrent) { opener = kitDlgCurrent.opener; kitDlgCurrent.close(false, 'page'); }
   const wrap = document.createElement('div');
   wrap.className = 'kit-dlg-wrap';
   const scrim = document.createElement('div');
@@ -558,7 +687,7 @@ function kitDialog(opts) {
       b.textContent = a.label;
       b.addEventListener('click', () => {
         const r = typeof a.onClick === 'function' ? a.onClick() : undefined;
-        if (r !== false) close(true, 'action');
+        if (r !== false) layer.close(true, 'action');
       });
       if (a.primary && !first) first = b;
       if (a.cancel && !cancel) cancel = b;
@@ -570,59 +699,17 @@ function kitDialog(opts) {
   }
   wrap.appendChild(scrim);
   wrap.appendChild(box);
-  scrim.addEventListener('click', () => close(true, 'scrim'));
-
-  const changed = [];
-  function hideRest() {
-    for (const n of Array.from(document.body.children)) {
-      if (n === wrap || n.tagName === 'SCRIPT' || n.tagName === 'STYLE' || n.tagName === 'TEMPLATE' || n.inert) continue;
-      changed.push([n, n.getAttribute('aria-hidden')]);
-      n.inert = true;
-      n.setAttribute('aria-hidden', 'true');
-    }
-  }
-  function focusables() {
-    return Array.from(box.querySelectorAll('a[href], button, input, select, textarea, [tabindex]'))
-      .filter(n => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0);
-  }
-  function onKey(e) {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true, 'escape'); return; }
-    if (e.key !== 'Tab') return;
-    const all = focusables();
-    if (!all.length) { e.preventDefault(); box.focus(); return; }
-    const a = all[0], z = all[all.length - 1], inside = box.contains(document.activeElement);
-    if (e.shiftKey && (document.activeElement === a || !inside)) { e.preventDefault(); z.focus(); }
-    else if (!e.shiftKey && (document.activeElement === z || !inside)) { e.preventDefault(); a.focus(); }
-  }
-  let done = false;
-  function close(refocus, reason) {
-    if (done) return;
-    done = true;
-    document.removeEventListener('keydown', onKey, true);
-    if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
-    for (const [n, was] of changed) {
-      n.inert = false;
-      if (was === null) n.removeAttribute('aria-hidden'); else n.setAttribute('aria-hidden', was);
-    }
-    if (kitDlgCurrent === me) kitDlgCurrent = null;
-    if (typeof o.onClose === 'function') { try { o.onClose(reason || 'page'); } catch (err) { console.error('kitDialog: onClose failed', err); } }
-    if (refocus) {
-      kitDlgRefocus(returnTo, returnId);
-      setTimeout(() => {
-        if (kitDlgCurrent) return;
-        const at = document.activeElement;
-        if (at && at !== document.body && at.isConnected) return;
-        if (returnTo && !returnTo.isConnected) kitDlgRefocus(returnTo, returnId);
-      }, 0);
-    }
-  }
-  const me = { returnTo: returnTo, returnId: returnId, close: close };
-  kitDlgCurrent = me;
   document.body.appendChild(wrap);
-  hideRest();
-  document.addEventListener('keydown', onKey, true);
-  (first || box).focus();
-  return { el: wrap, close: (refocus) => close(refocus !== false, 'page') };
+  const me = { opener: opener, close: (refocus, reason) => layer.close(refocus, reason) };
+  kitDlgCurrent = me;
+  const layer = kitLayer(wrap, {
+    inside: box, scrim: scrim, focus: first || box, opener: opener, keep: '', dialog: true,
+    onClose: reason => {
+      if (kitDlgCurrent === me) kitDlgCurrent = null;
+      if (typeof o.onClose === 'function') { try { o.onClose(reason); } catch (err) { console.error('kitDialog: onClose failed', err); } }
+    }
+  });
+  return { el: wrap, close: refocus => layer.close(refocus, 'page') };
 }
 
 let kitConfirmCur = null;
@@ -1437,6 +1524,7 @@ function kitMenuClose() {
   kitShell.dlg = null;
   if (d && d.el.isConnected) d.close(false);
   if (typeof kitConfirmCancel === 'function') kitConfirmCancel();
+  if (typeof kitLayerClear === 'function') kitLayerClear();
   if (typeof kitUndoClear === 'function') kitUndoClear();
 }
 
@@ -1537,6 +1625,21 @@ function kitShellFill() {
     });
     Array.from(s.querySelectorAll('a[href]')).forEach(a => kitShellLink(a, a.getAttribute('href'), o.beforeLeave));
   }
+
+  const groups = typeof o.menuSwitches === 'function' ? o.menuSwitches() : null;
+  (Array.isArray(groups) ? groups : []).forEach((g, gi) => {
+    const nodes = g && Array.isArray(g.nodes) ? g.nodes.filter(Boolean) : [];
+    if (!nodes.length) return;
+    const s = sec('switches', g.label);
+    const set = kitShellEl('span', 'kit-lang kit-p-lang');
+    set.setAttribute('role', 'group');
+    if (g.label) set.setAttribute('aria-label', g.label);
+    nodes.forEach((n, i) => {
+      if (!n.hasAttribute('data-kit-key')) n.setAttribute('data-kit-key', 'msw:' + gi + ':' + i);
+      set.appendChild(n);
+    });
+    s.appendChild(set);
+  });
 
   const ls = sec('lang', t.lang);
   const lsw = kitShellLangSwitch(o, lang, true);

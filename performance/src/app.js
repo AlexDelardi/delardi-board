@@ -349,7 +349,7 @@ function modal(id, title, body, foot, cls, ask) {
     const h = document.getElementById(id);
     if (!h) return;
     h.remove();
-    if (!kitDlgOpen()) kitDlgRefocus(opener, openerId);
+    if (!kitDlgOpen()) kitLayerRefocus(opener, openerId);
   };
   // ask (optional): the scrim, the close button and Escape ask it first (a Promise of true / false)
   const leave = () => { Promise.resolve(ask ? ask() : true).then((ok) => { if (ok) close(); }); };

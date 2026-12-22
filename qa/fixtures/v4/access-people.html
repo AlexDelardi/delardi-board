@@ -6,27 +6,24 @@
   linked from anywhere. Every name is invented ("Test person A"). The widths are R15's as they are (list 320 px, 240 px
   to 899, one column with the picker to 719). ?lang=ru gives Russian labels.
 -->
-<html lang="en" translate="no">
+<html lang="en" translate="no" class="v4">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>v4 fixture: Access People</title>
 <link rel="stylesheet" href="../../../ui/kit.css">
-<link rel="stylesheet" href="v4.css">
 <style>
 .pg{padding:0 24px 32px}
 .head h1{margin:20px 0 16px;font:normal 28px/1.2 var(--serif);color:var(--navy-deep)}
 .split{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;align-items:start}
-.frame{padding:16px 20px 8px;min-width:0}
-.frame>.h2{margin:0 0 4px;padding-bottom:12px;border-bottom:1px solid var(--mist)}
 .people{list-style:none;margin:0;padding:0}
 .person{display:flex;align-items:center;min-height:56px;padding:6px 12px;border-bottom:1px solid var(--mist);border-left:3px solid transparent;color:var(--navy-deep)}
 .person[aria-current=true]{background:var(--card);border-left-color:var(--navy)}
 .pick{display:none}.pick select{width:100%}
 .facts{margin:0}.facts dd{margin:0 0 12px}
 @media (max-width:899px){.split{grid-template-columns:240px minmax(0,1fr)}}
-@media (max-width:719px){.pg{padding:0 16px 24px}.split{grid-template-columns:1fr}.who{display:none}.pick{display:block;margin-bottom:12px}.frame{padding:12px 12px 4px}.head h1{font-size:24px}}
+@media (max-width:719px){.pg{padding:0 16px 24px}.split{grid-template-columns:1fr}.who{display:none}.pick{display:block;margin-bottom:12px}.head h1{font-size:24px}}
 </style>
 </head>
 <body>

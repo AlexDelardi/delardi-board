@@ -25,6 +25,7 @@ main.out { padding-top: 48px; }
 .lock-body { padding: 24px; }
 .lock-body .lbl { margin-bottom: 8px; }
 .lock-body input { font-size: 16px; }
+:where(.lock-body) input { border-color: #8FA8CC; }   /* the kit's fields are slate; this page changes in its own step (V5) */
 .signin-err { margin: 8px 0 0; color: #8C2F2F; font: 13px/1.45 var(--sans); }
 .lock-body .btn { width: 100%; margin-top: 16px; }
 .signin-foot { margin: 16px 0 0; color: #5B6478; font: 13px/1.45 var(--sans); }
