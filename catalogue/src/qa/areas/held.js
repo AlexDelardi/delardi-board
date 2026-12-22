@@ -14,20 +14,20 @@ module.exports = async (browser) => {
     const { ctx, page, log, errors } = await open(browser);
     await unlock(page);
     const hc = (id) => ".card[href='#/model/" + id + "']";
-    const word = (id) => page.textContent(hc(id) + " .stock");
+    const word = (id) => page.$eval(hc(id), (n) => (n.querySelector(".stock") || { textContent: "" }).textContent);   // a card simply in stock carries no word
     const words = async () => { const o = []; for (const id of HD) o.push(await word(id)); return o.join(); };
     const memory = () => page.evaluate(() => JSON.stringify([S.list, S.recent, S.arrivals, S.model, S.cartData, S.sheetF]));
     const dom = () => page.evaluate(() => document.querySelector("#app").outerHTML + document.querySelector("#layer").innerHTML);
 
     // the cards
     await page.goto(PAGE + "#/list?avail=all&q=Held"); await page.waitForSelector(hc("HD0001"));
-    ok(await words() === "Damaged,Reserved,Booked out,Damaged,In stock,To order", "held: each card says its own word, after In stock, In transit and To order", await words());
+    ok(await words() === "Damaged,Reserved,Booked out,Damaged,,To order", "held: each card says its own word, after In stock, In transit and To order", await words());
     ok(await count(page, ".cards .card.out") === 0, "held: a held design is not dimmed as a sold one");
     ok(JSON.stringify(await page.$$eval(hc("HD0004") + " .dot", (n) => n.map((x) => x.classList.contains("out")))) === "[true,false]", "held: of its colours only the one with nothing is dimmed");
     const hyd = log.filter((b) => b.action === "list" && !b.filter_version).at(-1);
     ok(hyd.held_reasons === true && log.filter((b) => b.action === "list" && b.filter_version === 2).every((b) => !("held_reasons" in b)), "held: staff's page asks why for the cards; the filtered list needs no reason", hyd);
     await setLangUI(page, "ru");
-    ok(await words() === "Повреждено,В резерве,Выдано,Повреждено,В наличии,Под заказ", "held: the words in Russian", await words());
+    ok(await words() === "Повреждено,В резерве,Выдано,Повреждено,,Под заказ", "held: the words in Russian", await words());
     await setLangUI(page, "en");
 
     // the filter
@@ -91,7 +91,7 @@ module.exports = async (browser) => {
     ok(await chips() === "Yellow goldsold out/out,White goldon request", "held: the colours in client view", await chips());
     ok(!WHY.test(await dom()), "held: nothing on the design page says why");
     await page.goto(PAGE + "#/list?avail=all&q=Held"); await page.waitForSelector(hc("HD0001"));
-    ok(await words() === "On request,On request,On request,On request,In stock,To order" && !WHY.test(await dom()), "held: the cards in client view", await words());
+    ok(await words() === "On request,On request,On request,On request,,To order" && !WHY.test(await dom()), "held: the cards in client view", await words());
     await openFilters(page);
     ok(!(await dom()).includes("Held (") && await count(page, ".sheet .chip:has-text('On request')") === 0, "held: client view's filter does not offer the choice");
     await page.click(".sheet header .btn"); await settle(page);

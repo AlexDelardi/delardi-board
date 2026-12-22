@@ -98,10 +98,10 @@ module.exports = async (browser) => {
     await unlock(page);
     // ----------------------------------------- sub-category drill-down (1)
     await page.goto(PAGE + "#/categories"); await settle(page);
-    ok(await count(page, ".tiles .tile .catimg") >= 3, "category tiles show an illustration", await count(page, ".tiles .tile .catimg"));
+    ok(await count(page, ".tile img, .tile svg") === 0 && /^Jewellery\d+ in stock · \d+ models$/.test(await page.textContent(".tile:has-text('Jewellery')")), "category tiles are the word and the number of designs, no drawing", await page.textContent(".tile:has-text('Jewellery')"));
     await page.click(".tile .name:text-is('Jewellery')"); await settle(page);
     ok((await page.evaluate(() => location.hash)) === "#/cat/jewellery", "a category with several kinds opens a sub-page", await page.evaluate(() => location.hash));
-    ok(await count(page, ".tiles .tile .catimg") >= 4, "kind tiles show an illustration", await count(page, ".tiles .tile .catimg"));
+    ok(await count(page, ".tile img, .tile svg") === 0 && !require("fs").existsSync(path.join(ROOT, "cat-tiles")), "kind tiles likewise, and the drawings are gone from the folder");
     ok(await count(page, ".tiles .tile") === 4, "the jewellery sub-page shows its kinds of piece", await count(page, ".tiles .tile"));
     await page.click(".tile .name:text-is('Rings')"); await page.waitForSelector(".cards .card");
     const dd = lastF(log);
@@ -162,7 +162,7 @@ module.exports = async (browser) => {
     ok((await page.textContent(zc("ZZ0001") + " .stock.order")) === "To order" && !(await page.getAttribute(zc("ZZ0001"), "class")).includes("out"), "a marked design with nothing in stock reads To order, not greyed");
     ok(/^Recommended price .*8 000 000/.test(await page.textContent(zc("ZZ0001") + " .price[data-order-price]")), "its card shows the order price as a recommended price", await page.textContent(zc("ZZ0001") + " .price"));
     ok((await page.textContent(zc("ZZ0002") + " .price[data-order-price]")) === "Price on request", "without an order price the card says Price on request", await page.textContent(zc("ZZ0002") + " .price"));
-    ok((await page.textContent(zc("ZZ0003") + " .stock.in")) === "In stock" && (await page.textContent(zc("ZZ0003") + " .price")).includes("20 000 000") && await count(page, zc("ZZ0003") + " .stock.order") === 0 && await count(page, zc("ZZ0003") + " .price[data-order-price]") === 0, "a marked design with a piece in stock shows In stock and the piece price");
+    ok(await count(page, zc("ZZ0003") + " .stock") === 0 && (await page.textContent(zc("ZZ0003") + " .price")).includes("20 000 000") && await count(page, zc("ZZ0003") + " .stock.order") === 0 && await count(page, zc("ZZ0003") + " .price[data-order-price]") === 0, "a marked design with a piece in stock shows no stock word, and the piece price");
     await menuSwitch(page, "Hide amounts");
     ok((await page.textContent(zc("ZZ0001") + " .price")) === "•••" && (await page.textContent(zc("ZZ0002") + " .price")) === "•••", "the eye hides the order price and Price on request");
     await menuSwitch(page, "Show amounts");
@@ -220,8 +220,8 @@ module.exports = async (browser) => {
     ok((await page.textContent(".entry a >> nth=0")).includes("Бренды"), "the start screen is in Russian");
     await page.goto(PAGE + "#/cat/jewellery"); await settle(page);
     ok(await page.isVisible(".tile:has-text('Кольца')"), "types are named in Russian");
-    await page.goto(PAGE + "#/list?type=ring"); await page.waitForSelector(".cards .card");
-    ok((await page.textContent(".card .stock")).match(/наличии|Нет/), "stock badges are in Russian");
+    await page.goto(PAGE + "#/list?type=ring&avail=out"); await page.waitForSelector(".cards .card");
+    ok((await page.textContent(".card .stock")) === "Нет в наличии", "the stock word is in Russian");
     await setLangUI(page, "en");
     quiet(errors, "the lists in Russian");
     await ctx.close();
@@ -386,6 +386,156 @@ module.exports = async (browser) => {
       ok(errors.length === 0, "version 1: no script errors", errors);
       await ctx.close();
     } finally { setV2(true); }
+  }
+
+  // ------------------------------------------- client view: sold-out designs are not in the grid (guideline v4)
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    const goneN = MODELS.filter((m) => !m.in_stock && !(m.qty_transit > 0) && !m.to_order).length, kept = total - goneN;
+    const line = () => page.evaluate(() => (document.querySelector(".count-line > span") || {}).textContent);
+    const counted = (n) => page.waitForFunction((x) => (document.querySelector(".count-line > span") || {}).textContent === x + " models", n);
+    const client = (on) => page.evaluate((v) => setClient(v), on);
+    await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
+    ok(goneN > 5 && kept > 60 && (await line()) === total + " models", "client grid: the staff's list counts the sold-out designs", [goneN, kept, await line()]);
+    await client(true); await counted(kept);
+    ok(await count(page, ".cards .card") === 60 && await count(page, ".card.out") === 0, "client grid: a first page of 60, no sold-out design in it", await count(page, ".cards .card"));
+    ok((await page.textContent(".more .count-line")) === `Showing 60 of ${kept}`, "client grid: Show more promises what can be shown", await page.textContent(".more .count-line"));
+    await page.click(".more .btn"); await page.waitForFunction((n) => document.querySelectorAll(".cards .card").length === n, kept);
+    ok(await count(page, ".more") === 0 && await count(page, ".card.out") === 0 && (await line()) === kept + " models", "client grid: and gives exactly that, then stops");
+    await client(false); await settle(page);
+    ok(await count(page, ".card.out") === goneN && (await line()) === total + " models", "client grid: left, the staff's list is whole again", [await count(page, ".card.out"), await line()]);
+    // sold-out designs mixed in with the rest (by brand): the first page is filled all the same
+    await client(true);
+    await page.goto(PAGE + "#/list?avail=all&sort=brand"); await counted(kept);
+    ok(await count(page, ".cards .card") >= 60 && await count(page, ".card.out") === 0, "client grid by brand: a full first page", await count(page, ".cards .card"));
+    const seen = new Set(await page.$$eval(".cards a.card", (n) => n.map((x) => x.getAttribute("href"))));
+    ok(seen.size === await count(page, ".cards .card"), "client grid by brand: no design twice");
+    // the number of sold-out designs does not come: said, and asked again
+    const noOut = async (route) => (route.request().postData() || "").includes('"availability":"out"') ? route.fulfill({ status: 500, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ error: "Busy." }) }) : route.fallback();
+    await page.route(API, noOut);
+    await page.goto(PAGE + "#/list?avail=all&sort=price_asc"); await page.waitForSelector(".err-panel");
+    ok((await line()) === "…" && await count(page, ".more") === 0 && await count(page, ".card.out") === 0, "client grid: with no answer no number is promised", await line());
+    await page.unroute(API, noOut); await page.click(".err-panel .btn"); await counted(kept);
+    ok(await count(page, ".err-panel") === 0, "client grid: Try again asks again");
+    // a search that finds only sold-out designs
+    const sold = MODELS.find((m) => !m.in_stock && !(m.qty_transit > 0) && !m.to_order);
+    await page.goto(PAGE + "#/list?q=" + sold.model_id); await page.waitForSelector(".empty");
+    ok((await line()) === "0 models", "client grid: a search that finds only a sold-out design finds nothing", await line());
+    await client(false); await page.waitForSelector(".cards .card");
+    ok(await count(page, ".card.out") === 1, "client grid: and staff see it");
+    // the staff's Sold out list does not become the client's, by its address or by the session's choice
+    await page.goto(PAGE + "#/list?avail=out"); await page.waitForSelector(".card.out");
+    await client(true); await page.waitForFunction(() => document.querySelectorAll(".cards .card").length > 0 && !document.querySelector(".card.out"));
+    ok(lastF(log).availability === "boutique" && !(await page.textContent("main")).includes("Sold out"), "client grid: over Sold out the client sees what is in the boutique", [lastF(log), await page.textContent("h1.page")]);
+    await client(false); await page.waitForSelector(".card.out");
+    ok(lastF(log).availability === "out" && (await page.textContent(".pills")).includes("Sold out"), "client grid: left, Sold out is back", lastF(log));
+    // opened recently
+    await page.goto(PAGE + "#/model/" + sold.model_id); await page.waitForSelector(".mp-top");
+    await page.goto(PAGE + "#/"); await page.waitForSelector(`.card[href='#/model/${sold.model_id}']`);
+    await client(true); await settle(page);
+    ok(await count(page, `.card[href='#/model/${sold.model_id}']`) === 0, "client start: a sold-out design opened before is not shown");
+    ok(errors.length === 0, "client grid: no script errors", errors);
+    await ctx.close();
+  }
+
+  // ------------------------------------------- the grid and the row above it, by width and language (guideline v4)
+  {
+    const { ctx, page, errors } = await open(browser);
+    // photos of every shape: square, wide, tall
+    let nth = 0;
+    await ctx.route("**/catalogue-photos/**", (r) => { const [w, h] = [[250, 500], [400, 400], [600, 250]][nth++ % 3];
+      return r.fulfill({ status: 200, contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#8FA8CC"/></svg>` }); });
+    await unlock(page);
+    await page.evaluate((ids) => { S.cart = ids.map((m) => ({ m, v: null })); cartSave(); }, MODELS.slice(0, 2).map((m) => m.model_id));
+    const grid = () => page.evaluate(() => {
+      const cards = [...document.querySelectorAll(".cards .card")].map((n) => n.getBoundingClientRect()), top = cards[0].top;
+      const boxes = [...document.querySelectorAll(".card .ph")].map((n) => { const r = n.getBoundingClientRect(); return Math.round(r.height) + "/" + (r.width / r.height).toFixed(2); });
+      const bar = document.querySelector(".listbar"), parts = [...bar.querySelectorAll("h1, input, button, a")].filter((n) => n.getClientRects().length), rs = parts.map((n) => n.getBoundingClientRect());
+      const mid = (r) => (r.top + r.bottom) / 2;
+      let eye = true;
+      rs.forEach((r, i) => { if (!i) return; const p = rs[i - 1]; if (Math.abs(mid(r) - mid(p)) < 20 ? r.left < p.left : r.top < p.top) eye = false; });
+      return { cols: cards.filter((r) => Math.abs(r.top - top) < 4).length, boxes: [...new Set(boxes)], tall: [...document.querySelectorAll(".card .ph img")].filter((n) => n.complete && n.naturalHeight > n.naturalWidth).length, rows: new Set(rs.map((r) => Math.round(mid(r) / 20))).size, eye,
+        order: getComputedStyle(bar).order + [...bar.querySelectorAll("*")].map((n) => getComputedStyle(n).order).join(""),
+        small: parts.filter((n) => n.tagName !== "H1" && (n.offsetWidth < 44 || n.offsetHeight < 44)).map((n) => n.className), keys: parts.filter((n) => n.matches(".scope-key")).length,
+        cut: parts.filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.className || n.id), sw: document.documentElement.scrollWidth <= innerWidth, first: parts.slice(0, 3).map((n) => n.id || n.className).join() };
+    });
+    for (const lang of ["en", "ru"]) {
+      await page.evaluate((l) => setLang(l), lang);
+      await page.goto(PAGE + "#/list?avail=boutique&type=ring"); await page.waitForSelector(".cards .card");
+      await page.waitForFunction(() => [...document.querySelectorAll(".card .ph img")].some((n) => n.complete && n.naturalHeight > n.naturalWidth));
+      for (const [w, cols, rows] of [[340, 1], [360, 2, 3], [390, 2, 3], [599, 2, 3], [600, 2, 2], [768, 2, 2], [999, 2], [1000, 3], [1024, 3, 1], [1099, 3, 1], [1100, 4, 1], [1280, 4, 1], [1499, 4, 1], [1500, 5, 1], [1849, 5, 1], [1850, 6, 1]]) {
+        await page.setViewportSize({ width: w, height: 900 }); await settle(page);
+        const g = await grid();
+        ok(g.cols === cols && g.boxes.length === 1 && g.boxes[0].endsWith("/1.33") && g.tall > 0 && g.sw, `grid ${lang} ${w}: ${cols} columns, every photo box 4:3 and equal`, g);
+        ok((!rows || g.rows === rows) && g.eye && !/[^0]/.test(g.order) && !g.small.length && !g.cut.length && g.keys === (w >= 1280 ? 2 : 0) && g.first.startsWith(w < 600 ? "page,btn scope-filters,q-list" : "page,q-list,"), `row above the grid ${lang} ${w}: in the order it is read, 44 px, nothing cut` + (rows ? ", lines: " + rows : ""), g);
+      }
+      for (const [w, h] of [[360, 568], [768, 1024], [1280, 800]]) {
+        await page.setViewportSize({ width: w, height: h }); await settle(page); await page.evaluate(() => scrollTo(0, 900)); await settle(page);
+        const pinned = await page.evaluate(() => Math.max(...[...document.querySelectorAll("#app *")].filter((n) => ["sticky", "fixed"].includes(getComputedStyle(n).position)).map((n) => n.getBoundingClientRect().bottom)));
+        ok(pinned === 56, `pinned ${lang} ${w}: the bar alone, 56 px`, pinned);
+        await page.evaluate(() => scrollTo(0, 0));
+      }
+    }
+    await page.evaluate(() => setLang("en"));
+    // turning the device while typing: the words and the cursor stay
+    await page.setViewportSize({ width: 390, height: 844 }); await settle(page);
+    await page.click("#q-list"); await page.keyboard.type("gla");
+    await page.setViewportSize({ width: 844, height: 390 });
+    const q = await page.evaluate(() => new Promise((r) => setTimeout(() => { const n = document.querySelector("#q-list"); r([n.value, document.activeElement === n]); }, 50)));
+    ok(q[0] === "gla" && q[1], "the device turned while typing in the search: the letters and the cursor stay", q);
+    await page.waitForFunction(() => location.hash.includes("q=gla")); await page.waitForTimeout(400);
+    // the shortcuts and the count
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
+    ok((await page.$$eval(".listbar .scope-key", (n) => n.map((x) => x.textContent).join())) === "Brand,Category" && (await page.textContent(".scope-sel")) === "2 selected" && (await page.getAttribute(".scope-sel", "href")) === "#/selection", "from 1280: Brand and Category; how many are selected leads to the selection");
+    await page.click(".scope-key:has-text('Brand')"); await page.waitForSelector(".sheet .grp:has-text('Brands') .chip");
+    ok(true, "Brand opens the filter panel");
+    await page.keyboard.press("Escape"); await page.waitForSelector(".sheet", { state: "detached" }); await settle(page);
+    // the card
+    await page.goto(PAGE + "#/list?avail=out"); await page.waitForSelector(".card.out .ph img");
+    const id = await page.$eval(".card.out:has(.ph img)", (n) => n.getAttribute("href").split("/").pop());
+    const c = await page.evaluate((x) => { const n = document.querySelector(`.card[href='#/model/${x}']`), cs = (s) => getComputedStyle(n.querySelector(s));
+      return { text: [...n.querySelector(".b").children].map((k) => k.className).join(), nm: cs(".nm").fontSize + cs(".nm").color, price: cs(".price").fontSize + cs(".price").color, word: n.querySelector(".stock").textContent, img: cs(".ph img").opacity,
+        faded: [...n.querySelectorAll(".b, .b *")].concat(n).some((k) => getComputedStyle(k).opacity !== "1" && !k.matches(".dot")), border: getComputedStyle(n).borderTopWidth, align: getComputedStyle(n).textAlign }; }, id);
+    ok(c.text.startsWith("cmeta,nm") && c.nm === "21pxrgb(0, 26, 74)" && c.price === "15pxrgb(91, 100, 120)" && c.word === "Sold out" && c.img === "0.55" && !c.faded && c.border === "0px" && c.align === "center", "a sold-out card: the photo alone is faded, the words are at full strength", c);
+    await page.goto(PAGE + "#/list?avail=all"); await page.waitForFunction(() => document.querySelectorAll(".cards .card:not(.out)").length > 10);
+    ok((await page.$$eval(".card .stock", (n) => n.map((x) => x.textContent))).every((t) => t !== "In stock"), "no card says In stock");
+    const b = await page.evaluate(() => { const p = [...document.querySelectorAll(".pick")], look = (n) => { const r = n.getBoundingClientRect(), c2 = n.parentElement.getBoundingClientRect(); return [r.width, r.height, Math.round(c2.right - r.right), getComputedStyle(n.querySelector("svg")).fill]; }; return [look(p.find((n) => n.matches(".on"))), look(p.find((n) => !n.matches(".on")))]; });
+    ok(JSON.stringify(b) === '[[44,44,0,"rgb(8, 41, 102)"],[44,44,0,"rgb(255, 255, 255)"]]', "the bookmark: 44 px at the right edge, filled when picked", b);
+    // client view: a card shows no brand, no reference, no internal word
+    await page.evaluate(() => setClient(true)); await settle(page);
+    const brands = [...new Set(MODELS.map((m) => m.brand))], refs = MODELS.map((m) => m.article);
+    for (const where of ["#/list?avail=all", "#/"]) {
+      await page.goto(PAGE + where); await page.waitForSelector(".cards .card"); await page.waitForTimeout(400);
+      // all that is written on a card or said by it; its address needs the design's key
+      const said = await page.evaluate(() => [...document.querySelectorAll(".card-wrap")].flatMap((n) => [n.textContent, ...[...n.querySelectorAll("*")].concat(n).flatMap((x) => [...x.attributes].filter((a) => !["href", "src"].includes(a.name)).map((a) => a.value))]).join("\n"));
+      ok(said.length > 500 && !brands.some((x) => said.includes(x)) && !refs.some((x) => said.replace(/Zed \w+/g, "").includes(x)) && !/Ref\.|TBC|Sold out|incomplete/.test(said), "client view " + where + ": no brand, reference or internal word on a card");
+    }
+    await page.goto(PAGE + "#/categories"); await settle(page);
+    ok(!/\d/.test(await page.textContent(".tiles")), "client view: no numbers on the category tiles", await page.textContent(".tiles"));
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".listbar"); await page.click(".crumbs a"); await page.waitForSelector("#q-start");
+    ok(true, "client view: the list leads back to the start");
+    ok(errors.length === 0, "the grid: no script errors", errors);
+    await ctx.close();
+  }
+
+  // ------------------------------------------- the list's search: what is typed while an answer is on its way stays
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    const slow = async (route) => { await new Promise((r) => setTimeout(r, 700)); return route.fallback(); };
+    await page.route(API, slow);
+    await page.click("#q-list"); await page.keyboard.type("glacier ");
+    await page.waitForTimeout(500);                                   // asked; the answer is on its way
+    await page.keyboard.type("uno");
+    await page.waitForFunction(() => location.hash.includes("glacier+uno")); await page.waitForTimeout(1800);
+    const q = await page.evaluate(() => { const n = document.querySelector("#q-list"); return [n.value, document.activeElement === n, n.selectionStart]; });
+    ok(q[0] === "glacier uno" && q[1] && q[2] === 11 && lastF(log).q === "glacier uno", "search in the list: letters typed during an answer, and the space before them, stay, with the cursor", [q, lastF(log).q]);
+    await page.unroute(API, slow);
+    ok(errors.length === 0, "search in the list: no script errors", errors);
+    await ctx.close();
   }
 
   // ------------------------------------------- owner-only tools, and tiles with nothing in stock

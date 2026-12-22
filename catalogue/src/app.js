@@ -343,7 +343,7 @@ function parseHash() {
 // pill off) holds for the session; a search with text looks in everything, so a reference not in stock is found.
 const AVAIL_KEY = "cat_avail";
 const AVAILS = ["all", "boutique", "transit", "order", "out", "held"];
-const isAvail = (v) => AVAILS.includes(v) && (v !== "held" || heldOn());   // "held": only with a service that knows it
+const isAvail = (v) => AVAILS.includes(v) && (v !== "held" || heldOn()) && !(v === "out" && S.client);   // "held": only with a service that knows it; "out": never the client's list
 // a staff member's "Held" does not become the client's list
 function availPref() { try { const v = sessionStorage.getItem(AVAIL_KEY); return isAvail(v) && !(v === "held" && S.client) ? v : null; } catch (e) { return null; } }
 function chooseAvail(v) { if (!isAvail(v)) return; try { sessionStorage.setItem(AVAIL_KEY, v); } catch (e) { /* private mode: the default stays */ } }
