@@ -216,11 +216,12 @@ function toast(msg, isErr) {
   t.classList.add("show");
   clearTimeout(toast._t); if (!isErr) toast._t = setTimeout(hideToast, TOAST_MS);
 }
+// Emptied, not only faded out: nothing in it can take the focus, or be read by the next person.
 function hideToast() {
-  const t = $("#toast"), x = $(".toast-x", t);
+  const t = $("#toast");
   clearTimeout(toast._t);
   t.classList.remove("show");
-  if (x) x.remove();   // faded out, not taken out of the page: nothing in it may take the focus
+  t.replaceChildren();
 }
 // The error panel (guideline v4): what failed, what is known about it, and a way on.
 function errorPanel(title, text, retry) {
@@ -474,7 +475,7 @@ async function route() {
         try {
           const d = await v2List(o, 0, PAGE);
           if (!live() || S.list !== mine) return;
-          mine.rows = d.rows; mine.ids = d.ids; mine.total = d.total; mine.pref = d.pref;
+          mine.rows = d.rows; mine.ids = d.ids; mine.total = d.total; mine.pref = d.pref; mine.soldGone = d.soldGone;
         } catch (e) { if (live() && S.list === mine) mine.error = e.message; }
         if (!live() || S.list !== mine) return;
         mine.loading = false;
@@ -540,7 +541,7 @@ const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function render() {
   document.documentElement.lang = LANG;
   document.title = "Delardi " + toolName(true);
-  const app = $("#app");
+  const app = $("#app"), refocus = listFocus();
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
   if (S.locked || !kitLayerOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");   // an open panel or kit dialog keeps it hidden
@@ -569,6 +570,7 @@ function render() {
   if (S.report) renderReport();
   if (S.selSheet) renderSheetOptions();
   syncSticky();
+  if (refocus) refocus();
 }
 
 // The kit's top bar and menu (ui/shell.js kitHeader). The bar holds nothing of the tool's own (guideline v4, G15): the
@@ -630,7 +632,7 @@ function lockDown() {
   S.locked = true; S.ref = null; S.list = null; S.model = null; S.recent = null; S.arrivals = null; S.sheet = null;
   S.report = null; S.reports = null; S.client = false; store(CLIENT_KEY, null);
   { const pr = $("#print"); if (pr) pr.innerHTML = ""; }   // a sheet made and not yet closed must not print from the lock screen
-  hideToast(); $("#toast").textContent = "";              // an error that was waiting to be closed
+  hideToast();                                            // an error that was waiting to be closed
   sheetDrop(S.selSheet);                                  // a PDF made for the sheet, or still being made, goes with it
   S.selSheet = null; S.cartData = {}; S.cartDisc = {};   // the selection itself stays: it is references only, like "opened recently"
   kitMenuClose();
@@ -788,7 +790,10 @@ async function v2List(o, offset, limit) {
   const answers = await Promise.all(batches.map((part) => call("list", { ids: part, limit: part.length, sort: "reference" })));
   for (const h of answers) for (const m of h.rows || []) by.set(m.model_id, m);
   const disp = ids.map((i) => by.get(i)).filter(Boolean);
-  return { rows: disp, ids, total: d.total || 0, pref };
+  // sold-out designs the filter still counts but that have left the Catalogue: no card came for them
+  const none = (r) => { const a = r.eligible_availability; return !!a && !a.boutique && !a.transit && !a.order; };
+  const soldGone = rows.filter((r) => !by.has(r.model_id) && none(r)).length;
+  return { rows: disp, ids, total: d.total || 0, pref, soldGone };
 }
 /* -------------------------------------------------------------------- init */
 (async function boot() {

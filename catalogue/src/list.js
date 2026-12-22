@@ -253,19 +253,20 @@ function photoBox(m) {
 const forView = (rows) => (S.client ? rows.filter((m) => availOf(m) !== "out") : rows);
 const hidesSold = (L) => !!S.client && L.f.availability === "all";
 // What is still to load is counted in designs asked for (the ids), not in cards drawn: a design that left the Catalogue
-// after the filter was built has no card, and is taken off the total rather than promised.
+// after the filter was built has no card, and is taken off the total rather than promised. In client view's list of everything
+// a sold-out one of those is in the number of sold-out designs already (L.soldGone, app.js v2List): it is taken off once.
 function listCount(L) {
   const asked = L.ids.length, shown = forView(L.rows).length;
   if (asked >= L.total) return { shown, total: shown };
   if (!hidesSold(L)) return { shown, total: L.total - (asked - shown) };
   if (L.sold === undefined) return { shown, total: null };   // the number of sold-out designs is not in yet
-  return { shown, total: Math.max(shown, L.total - L.sold - (asked - L.rows.length)) };
+  return { shown, total: Math.max(shown, L.total - L.sold - (asked - L.rows.length - (L.soldGone || 0))) };
 }
 async function loadMore(L, limit) {
   const at = L.ids.length;
   const d = await v2List(L.f, at, limit);
   if (L.ids.length !== at) return;   // the same part came by another request
-  L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total; L.pref = Object.assign(L.pref || {}, d.pref);
+  L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total; L.pref = Object.assign(L.pref || {}, d.pref); L.soldGone = (L.soldGone || 0) + d.soldGone;
   if (!d.ids.length) L.total = L.ids.length;   // the server has no more: nothing is promised
 }
 // Client view's list of everything: the number of sold-out designs, then designs until `want` of them can be shown.
@@ -285,17 +286,33 @@ async function fillForClient(L, want) {
   L.filling = false;
   if (here() && parseHash().view === "list") redrawList();
 }
-// Draws the list again under the person's hands: the place on the page and the cursor in the search field stay.
-function redrawList() {
-  const q = $("#q-list"), at = q && document.activeElement === q ? q.selectionStart : null, y = window.scrollY;
-  render(); window.scrollTo(0, y);
-  if (at !== null) focusSearch(at);
+// Draws the list again under the person's hands: the place on the page stays, and the focus (render, listFocus).
+function redrawList() { const y = window.scrollY; render(); window.scrollTo(0, y); }
+// A list drawn again (its answer came, the number of designs, Show more) gives the focus back to the control that had it, and the
+// cursor in the search field. Only if it was still there: a field the person has left does not take the focus back. Show more, when
+// it has brought the last designs and is gone, passes the focus to the first of them. app.js render asks before it draws, and calls the answer after.
+function listFocus() {
+  const n = document.activeElement, main = $("#main");
+  if (!n || !main || !main.contains(n) || !$(".listbar", main)) return null;
+  const key = (x) => { const w = x.closest(".card-wrap"); return x.id ? "#" + x.id : w ? $("a.card", w).getAttribute("href") + x.tagName : x.tagName + (x.getAttribute("aria-label") || x.textContent); };
+  const was = key(n), at = n.id === "q-list" ? [n.selectionStart, n.selectionEnd] : null, cards = n.id === "show-more" ? $(".cards", main).children.length : -1;
+  return () => {
+    const now = $("#main");
+    if (S.locked || document.activeElement !== document.body || !$(".listbar", now)) return;
+    const to = [...now.querySelectorAll("a[href], button, input")].find((x) => key(x) === was) || (cards < 0 ? null : now.querySelectorAll(".cards .card")[cards]);
+    if (!to) return;
+    to.focus({ preventScroll: true });
+    if (at) { try { to.setSelectionRange(...at); } catch (err) { /* ignore */ } }
+  };
 }
-function focusSearch(at) {
-  const n = $("#q-list");
-  if (!n || S.sheet) return;
-  n.focus();
-  try { n.setSelectionRange(at, at); } catch (err) { /* ignore */ }
+// The search typed above the grid, applied: 380 ms after the last key, or at once when something else needs it (the filter panel).
+function searchNow() {
+  const mine = renderList._q;
+  clearTimeout(renderList._t); renderList._q = null;
+  if (!mine || parseHash().view !== "list" || S.locked || !S.list) return;
+  renderList._raw = mine.text.trim() ? mine.text : "";   // a space at its end stays in the field: a next word may follow
+  try { history.replaceState(history.state, "", listHash({ ...S.list.f, q: mine.text.trim() })); } catch (err) { /* ignore */ }
+  route();   // draws the page at once, and again when the answer is there
 }
 // The row above the grid (guideline v4, "Catalogue scope row"). The keyboard goes through it as the eye does, so its parts
 // stand in the page in the order they are seen: on a phone the title and Filters, then the search, then the rest; wider,
@@ -310,12 +327,12 @@ function placeScope(bar) {
 PHONE.addEventListener("change", () => { const bar = $(".listbar"); if (bar && bar._parts) placeScope(bar); });
 function renderList() {
   const L = S.list || { f: emptyV2(), rows: null, ids: [], total: 0 };
-  const f = L.f;
   // Client view turned on or off over a list: a staff member's Sold out (or Held) is not the client's list, so the same
   // address may now name another one.
   if (!L.off && L.client !== !!S.client) {
     const was = L.client; L.client = !!S.client;
-    if (was !== undefined && L.key !== JSON.stringify(v2Req(filtersFromV2(parseHash().params)))) { L.rows = null; setTimeout(route, 0); }
+    const now = filtersFromV2(parseHash().params);
+    if (was !== undefined && L.key !== JSON.stringify(v2Req(now))) { L.f = now; L.rows = null; setTimeout(route, 0); }
   }
   // The server's filter engine is off (filter_version 1): no list, and a plain word on what to do.
   if (L.off) {
@@ -323,6 +340,7 @@ function renderList() {
       el("div", { class: "empty", id: "list-off", role: "status" }, [el("div", { class: "serif", text: tr("The catalogue list is being updated.") }),
         el("div", { text: tr("Please try again in a few minutes, or tell the administrator.") })])];
   }
+  const f = L.f;
   const title = listTitleV2(f);
   const set = (patch) => {
     // a stock choice is the person's: it goes in the address and holds for the session
@@ -334,18 +352,8 @@ function renderList() {
   const q = el("input", { type: "search", value: typing ? typing.text : raw && raw.trim() === f.q ? raw : f.q, placeholder: tr("Search the list"), "aria-label": tr("Search the list"), autocomplete: "off", enterkeyhint: "search",
     oninput: (e) => {
       clearTimeout(renderList._t);
-      const n = e.target, mine = renderList._q = { text: n.value, at: n.selectionStart };
-      renderList._t = setTimeout(() => {
-        const at = n.selectionStart;
-        if (renderList._q === mine) renderList._q = null;
-        if (parseHash().view !== "list" || S.locked || !S.list) return;
-        renderList._raw = mine.text.trim() ? mine.text : "";   // a space at its end stays in the field: a next word may follow
-        const h = listHash({ ...S.list.f, q: mine.text.trim() });
-        try { history.replaceState(history.state, "", h); } catch (err) { /* ignore */ }
-        const done = route();   // draws the page at once, and again when the answer is there
-        focusSearch(at);
-        done.then(() => { if (document.activeElement === document.body) focusSearch(renderList._q ? renderList._q.at : at); });
-      }, 380);
+      renderList._q = { text: e.target.value };
+      renderList._t = setTimeout(searchNow, 380);
     } });
   q.id = "q-list";
   const n = activeFilterCountV2(f);
@@ -385,11 +393,13 @@ function renderList() {
   }
   out.push(el("div", { class: "cards" }, forView(L.rows).map(card)));
   if (c.total !== null && c.shown < c.total) {
-    const more = el("button", { class: "btn", type: "button", onclick: async () => {
-      more.disabled = true; more.textContent = "…";
+    // not disabled while it asks (it would drop the focus): a second press does nothing
+    const more = el("button", { class: "btn", id: "show-more", type: "button", onclick: async () => {
+      if (more.getAttribute("aria-disabled")) return;
+      more.setAttribute("aria-disabled", "true"); more.textContent = "…";
       if (hidesSold(L)) { fillForClient(L, c.shown + PAGE); return; }
       try { await loadMore(L, PAGE); } catch (e) { if (!S.locked) toast(e.message, true); }
-      const y = window.scrollY; render(); window.scrollTo(0, y);
+      if (S.list === L && parseHash().view === "list") redrawList();
     } }, [tr("Show more")]);
     out.push(el("div", { class: "more" }, [el("span", { class: "count-line", text: tr("Showing {a} of {n}", { a: c.shown, n: c.total }) }), more]));
   }

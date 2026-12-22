@@ -613,4 +613,22 @@ module.exports = async (browser) => {
     quiet(errors, "the panel at a group");
     await ctx.close();
   }
+
+  // ------------------------------------------- a search still waiting is applied before the panel opens
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    for (const [way, close] of [["Escape", () => page.keyboard.press("Escape")], ["Close", () => page.click(".sheet header .btn")], ["Show N", () => page.click(".sheet footer .btn.primary")]]) {
+      await page.goto(PAGE + "#/list?avail=all&type=" + { Escape: "ring", Close: "watch", "Show N": "necklace" }[way]); await page.waitForSelector(".cards .card");
+      await page.click("#q-list"); await page.keyboard.type("uno"); await page.click("#scope-filters");
+      ok(await page.evaluate(() => !!S.sheet && S.sheet.q === "uno" && location.hash.includes("q=uno")), `a search still waiting, ${way}: the panel opens on it`, await page.evaluate(() => [S.sheet && S.sheet.q, location.hash]));
+      await page.waitForFunction(() => S.sheetState === "ready"); await page.waitForTimeout(500);
+      ok(await page.evaluate(() => !!document.activeElement.closest(".sheet")), `a search still waiting, ${way}: the focus stays in the panel`);
+      await close(); await page.waitForSelector(".sheet", { state: "detached" }); await page.waitForTimeout(500);
+      ok(lastF(log).q === "uno" && await page.inputValue("#q-list") === "uno" && page.url().includes("q=uno"), `a search still waiting, ${way}: it stays`, [lastF(log).q, page.url()]);
+      ok(await page.evaluate(() => document.activeElement.id) === "scope-filters", `a search still waiting, ${way}: the focus is on Filters`, await page.evaluate(() => document.activeElement.id || document.activeElement.tagName));
+    }
+    ok(errors.length === 0, "a search still waiting: no script errors", errors);
+    await ctx.close();
+  }
 };

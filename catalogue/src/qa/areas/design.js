@@ -404,4 +404,34 @@ module.exports = async (browser) => {
     ok(errors.length === 0, "cross-tool Back: no script errors", errors);
     await ctx.close();
   }
+
+  // -------------------------------- the colour on screen without a price of its own keeps its own words
+  {
+    const { ctx, page, errors } = await open(browser);
+    await unlock(page);
+    const ring = MODELS.find((m) => m.retail_category === "ring" && m.colours && m.in_stock);
+    await page.goto(PAGE + "#/model/" + ring.model_id); await page.waitForSelector(".mp-top");
+    const IN = (...p) => ({ in: 1, p }), T = (vp) => ({ t: 1, vp }), O = (op) => ({ o: 1, op }), OUT = (vp) => ({ vp });
+    // name, the colours, the price before a colour is chosen, then with each chosen
+    const CASES = [
+      ["both priced", [IN(31500000), IN(20000000)], ["from 20 000 000 so'm", "31 500 000 so'm", "20 000 000 so'm"]],
+      ["in stock, white without a price", [IN(null), IN(20000000)], ["", "", "20 000 000 so'm"]],
+      ["in transit, white without a price", [T(), T(20000000)], ["Price when it arrives", "Price when it arrives", "20 000 000 so'm"]],
+      ["to order, white without a price", [O(), O(12000000)], ["Price on request", "Price on request", "Recommended price 12 000 000 so'm"]],
+      ["to order, white with a price", [O(12000000), O()], ["Recommended price 12 000 000 so'm", "Recommended price 12 000 000 so'm", "Price on request"]],
+      ["sold out, two prices", [OUT(20000000), OUT(10000000)], ["from 10 000 000 so'm", "20 000 000 so'm", "10 000 000 so'm"]],
+      ["one of its sizes without a price", [IN(20000000, null)], ["20 000 000 so'm", "20 000 000 so'm"]],
+    ];
+    for (const [name, vs, want] of CASES) {
+      const got = await page.evaluate((list) => {
+        const d = S.model.data, base = window.__v || (window.__v = JSON.stringify(d.variants)), o = JSON.parse(base), id = d.model.model_id;
+        d.variants = list.map((x, i) => ({ ...o[i], in_stock: !!x.in, qty_transit: x.t || 0, transit: x.t ? [{ serial: "T", size: null, shipped_on: null }] : [], to_order: !!x.o, order_price_uzs: x.op || null, price_uzs: x.vp || null, pieces: (x.p || []).map((p, k) => ({ serial: "s" + k, size: String(50 + k), price_uzs: p })) }));
+        const at = (v) => { history.replaceState(history.state, "", "#/model/" + id + (v ? "?v=" + v : "")); render(); const p = document.querySelector(".mp-price"); return p ? p.textContent.replace(/\u00a0/g, " ") : ""; };
+        return [at(null), ...d.variants.map((v) => at(v.variant_id))];
+      }, vs);
+      ok(got.join("|") === want.join("|"), "price of the colour on screen: " + name, got);
+    }
+    ok(errors.length === 0, "price of the colour on screen: no script errors", errors);
+    await ctx.close();
+  }
 };

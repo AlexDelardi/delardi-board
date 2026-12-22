@@ -694,4 +694,25 @@ module.exports = async (browser) => {
     ok(errors.length === 0, w + ": no script errors", errors);
     await ctx.close();
   }
+
+  // turning the iPad across 1024 px while a discount is typed: the field, the cursor and the focus stay
+  {
+    const { ctx, page, errors } = await open(browser, { viewport: { width: 1180, height: 820 } });
+    await unlock(page);
+    await page.evaluate((c) => { S.cart = c; cartSave(); }, MODELS.filter((m) => m.in_stock).slice(0, 3).map((m) => ({ m: m.model_id, v: null })));
+    await page.goto(PAGE + "#/selection"); await page.waitForFunction(() => document.querySelectorAll(".sel-row .nm").length === 3);
+    for (const sel of ["#sel-list .sel-disc input", "#sel-disc-all"]) for (const [from, to] of [[1180, 820], [820, 1180]]) {
+      await page.setViewportSize({ width: from, height: 900 }); await settle(page);
+      await page.click(sel); await page.fill(sel, "15"); await page.evaluate((q) => { const n = document.querySelector(q); n.setSelectionRange(1, 1); window.__f = n; }, sel);
+      await page.setViewportSize({ width: to, height: 900 }); await settle(page);
+      const kept = await page.evaluate(() => [document.activeElement === window.__f, window.__f.selectionStart].join());
+      await page.keyboard.type("2");
+      ok(kept === "true,1" && await page.inputValue(sel) === "125", `turning the device ${from} to ${to}: ${sel} keeps the focus and the cursor`, [kept, await page.inputValue(sel)]);
+      await page.fill(sel, "");
+    }
+    await page.focus(".sel-actions .btn >> nth=1"); await page.evaluate(() => { window.__f = document.activeElement; }); await page.setViewportSize({ width: 820, height: 900 }); await settle(page);
+    ok(await page.evaluate(() => document.activeElement === window.__f), "turning the device: a button keeps the focus too");
+    ok(errors.length === 0, "turning the device: no script errors", errors);
+    await ctx.close();
+  }
 };

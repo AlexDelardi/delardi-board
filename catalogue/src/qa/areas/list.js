@@ -1,7 +1,7 @@
 // The start screen, the tiles, the list and its cards, old addresses.
 //   node qa/test.js list
 const path = require("path");
-const { ok, open, unlock, count, settle, openFilters, pickChip, lastF, barTitle, setLangUI, PAGE, API, ROOT, total, inStock, transitN, orderN, orderOnlyN, MODELS, setV2, quiet, menuSwitch } = require("../page");
+const { ok, open, unlock, count, settle, openFilters, pickChip, lastF, barTitle, setLangUI, PAGE, API, ROOT, total, inStock, transitN, orderN, orderOnlyN, MODELS, setV2, setGone, quiet, menuSwitch } = require("../page");
 
 const sorts = (page) => page.$$eval(".sheet [data-sort]", (ns) => ns.map((n) => n.dataset.sort));
 
@@ -343,7 +343,8 @@ module.exports = async (browser) => {
     {
       const refuse = async (route) => { const b = JSON.parse(route.request().postData() || "{}"); if (b.action === "facets") return route.fulfill({ status: 503, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ error: "Busy." }) }); return route.fallback(); };
       await page.route(API, refuse);
-      await page.goto(PAGE + "#/"); await page.goto(PAGE + "#/list?type=ring&size=54&stock=all"); await page.waitForSelector(".cards .card");
+      await page.goto(PAGE + "#/"); await settle(page);   // the start page first: the list before it has cards of its own
+      await page.goto(PAGE + "#/list?type=ring&size=54&stock=all"); await page.waitForSelector(".cards .card");
       ok(page.url().includes("size=54") && page.url().includes("stock=all") && (await page.textContent("#toast")) === "Could not read every filter of the old link. Open it again in a moment.",
         "old address: when the size lookup fails the address is kept and the page says so", { url: page.url(), toast: await page.textContent("#toast") });
       await page.unroute(API, refuse);
@@ -580,6 +581,72 @@ module.exports = async (browser) => {
     await page.evaluate(() => { for (const b of S.ref.brands) { b.in_stock = 0; b.in_transit = 0; b.to_order = 0; } location.hash = "#/"; }); await settle(page);
     await page.evaluate(() => { location.hash = "#/brands"; }); await settle(page);
     ok(await count(page, ".tile") === 0 && (await page.textContent(".empty")).includes("Nothing in stock"), "with nothing in stock the screen says so, and offers every model");
+    await ctx.close();
+  }
+
+  // ------------------------------------------- the fix round (22 Dec 2026): counts and the focus
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    const client = (on) => page.evaluate((v) => setClient(v), on);
+    const line = () => page.evaluate(() => (document.querySelector(".count-line > span") || {}).textContent);
+    const outs = MODELS.filter((m) => !m.in_stock && !(m.qty_transit > 0) && !m.to_order), kept = total - outs.length, first = [...MODELS].sort((a, b) => a.brand.localeCompare(b.brand) || a.model_id.localeCompare(b.model_id)).slice(0, 60);
+    const focus = () => page.evaluate(() => document.activeElement.id || document.activeElement.className || document.activeElement.tagName);
+    // a design that left the Catalogue while the filter still counts it: sold out, it is in both numbers and taken off once
+    const goneOut = first.find((m) => outs.includes(m)), goneIn = first.find((m) => m.in_stock);
+    // (300 more designs, so that the page still has some to ask for when the number shows)
+    const more = Array.from({ length: 300 }, (_, i) => ({ ...goneIn, model_id: "YY" + String(i).padStart(4, "0"), article: "YY-" + i, brand: "Zz More", colours: null, image_key: null })); MODELS.push(...more);
+    await client(true);
+    for (const [name, ids, want] of [["a sold-out one", [goneOut], kept + 300], ["one in stock", [goneIn], kept + 299], ["one of each", [goneOut, goneIn], kept + 299]]) {
+      setGone(ids.map((m) => m.model_id));
+      await page.goto(PAGE + "#/"); await page.waitForSelector(".entry"); await page.evaluate(() => { S.list = null; });
+      await page.goto(PAGE + "#/list?avail=all&sort=brand"); await page.waitForFunction(() => /^\d+ models/.test((document.querySelector(".count-line > span") || {}).textContent || "") && document.querySelector(".cards .card"));
+      ok((await line()) === want + " models" && await count(page, ".more") === 1, `client count: ${name} gone meanwhile is taken off once`, [await line(), want]);
+      while (await count(page, ".more")) { const n = await count(page, ".cards .card"); await page.click(".more .btn"); await page.waitForFunction((x) => document.querySelectorAll(".cards .card").length > x || !document.querySelector(".more"), n); }
+      ok(await count(page, ".cards .card") === want && (await line()) === want + " models", `client count: ${name} gone meanwhile: Show more ends at that number`, [await count(page, ".cards .card"), await line()]);
+    }
+    setGone([]); MODELS.splice(MODELS.length - 300, 300);
+
+    // the focus: on All when the number comes, on Show more, then on the first design it brought
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card"); await page.evaluate(() => { S.list = null; route(); }); await page.waitForSelector(".cards .card");
+    let free; const gate = new Promise((r) => { free = r; });
+    const slow = async (route) => { if ((route.request().postData() || "").includes('"availability":"out"')) await gate; return route.fallback(); };
+    await page.route(API, slow);
+    await page.goto(PAGE + "#/list?avail=all"); await page.waitForFunction(() => S.list && S.list.rows && document.querySelector(".count-line > span").textContent === "…");
+    await page.focus(".seg button >> nth=1"); free();
+    await page.waitForFunction(() => /^\d+ models/.test(document.querySelector(".count-line > span").textContent)); await settle(page);
+    ok(await page.evaluate(() => document.activeElement.matches(".seg button") && document.activeElement.textContent === "All"), "client All: the number comes, the focus stays on All", await focus());
+    await page.unroute(API, slow);
+    for (const who of ["client", "staff"]) {
+      await client(who === "client"); await page.waitForSelector(".more .btn"); await settle(page);
+      let n = await count(page, ".cards .card"), steps = 0;
+      while (await count(page, ".more")) {
+        n = await count(page, ".cards .card"); await page.focus(".more .btn"); await page.keyboard.press("Enter");
+        await page.waitForFunction((x) => document.querySelectorAll(".cards .card").length > x, n); await settle(page); steps++;
+        const at = await page.evaluate((x) => (document.activeElement.matches(".more .btn") ? "more" : [...document.querySelectorAll(".cards .card")].indexOf(document.activeElement) === x ? "first new" : "lost"), n);
+        ok(at === (await count(page, ".more") ? "more" : "first new"), `${who}: Show more by the keyboard keeps the focus (${steps})`, at);
+      }
+      if (who === "client") { await page.goto(PAGE + "#/list?avail=all&sort=brand"); await client(false); await page.waitForSelector(".more .btn"); }
+    }
+    // the search field left while its answer is on the way does not take the focus back; not left, it keeps it
+    for (const leave of [true, false]) {
+      await page.goto(PAGE + "#/list?avail=all&type=" + (leave ? "ring" : "watch")); await page.waitForSelector(".cards .card");
+      let go; const g = new Promise((r) => { go = r; });
+      const hold = async (route) => { if ((route.request().postData() || "").includes('"q":"duo"')) await g; return route.fallback(); };
+      await page.route(API, hold);
+      await page.click("#q-list"); await page.keyboard.type("duo"); await page.waitForFunction(() => location.hash.includes("q=duo"));
+      ok(await focus() === "q-list", "search: the cursor stays in the field when the search starts");
+      if (leave) await page.evaluate(() => document.activeElement.blur());
+      go(); await page.waitForSelector(".cards .card"); await settle(page);
+      ok(await focus() === (leave ? "BODY" : "q-list"), leave ? "search: a field that was left does not take the focus back" : "search: the field keeps the focus when the answer comes", await focus());
+      await page.unroute(API, hold);
+    }
+    // left before the search even starts
+    await page.goto(PAGE + "#/list?avail=all&type=necklace"); await page.waitForSelector(".cards .card");
+    await page.click("#q-list"); await page.keyboard.type("duo"); await page.evaluate(() => document.activeElement.blur()); await page.waitForTimeout(700);
+    ok(lastF(log).q === "duo" && await focus() === "BODY", "search: a field left at once is searched for, without the focus", [lastF(log).q, await focus()]);
+
+    ok(errors.length === 0, "list, the fix round: no script errors", errors);
     await ctx.close();
   }
 };

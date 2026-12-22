@@ -301,7 +301,7 @@ function renderModel() {
     const own = (x.pieces || []).map((p) => p.price_uzs).filter(Boolean);
     return own.length ? own : [x.price_uzs];
   };
-  const prices = priced.flatMap(pricesOf).filter(Boolean);
+  const prices = pricesOf(v).some(Boolean) ? priced.flatMap(pricesOf).filter(Boolean) : [];
   const lo = prices.length ? Math.min(...prices) : null, hi = prices.length ? Math.max(...prices) : null;
   const price = stands(v) === "order" ? orderPriceLine(lo, hi) : priceLine({ price_min_uzs: lo, price_max_uzs: hi })
     || ((v.transit || []).length && !v.in_stock ? tr("Price when it arrives") : "");

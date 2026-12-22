@@ -375,7 +375,10 @@ function renderSelection() {
 const SEL_WIDE = window.matchMedia("(min-width: 1024px)");
 function selPlace(body) {
   const { actions, list, total } = body._parts;
-  if (SEL_WIDE.matches) { total.append(actions); body.replaceChildren(list, total); } else body.replaceChildren(actions, list, total);
+  // only the buttons change place: a discount being typed keeps its field, its cursor and the focus; so does a button that had it
+  const act = document.activeElement, had = actions.contains(act);
+  if (SEL_WIDE.matches) { placeKids(body, [list, total]); total.append(actions); } else placeKids(body, [actions, list, total]);
+  if (had && document.activeElement !== act) act.focus({ preventScroll: true });
 }
 SEL_WIDE.addEventListener("change", () => { const b = $(".sel-body"); if (b && b._parts) selPlace(b); });
 
