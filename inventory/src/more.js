@@ -14,20 +14,10 @@ Object.assign(RU, {
   "Origin": "Происхождение",
   "TBD": "TBD",
   "Colibri data, as Colibri holds it. Read-only.": "Данные Colibri в том виде, как они хранятся в Colibri. Только чтение.",
-  "File: {f}": "Файл: {f}",
   "No Colibri record has been loaded for this piece yet.": "Запись Colibri для этого изделия ещё не загружена.",
   "Could not load this.": "Не удалось загрузить.",
-  "Try again": "Повторить",
   "Arrival": "Приход",
-  "Supplier": "Поставщик",
-  "Contract": "Договор",
-  "Supplier invoice": "Инвойс поставщика",
-  "Invoice date": "Дата инвойса",
-  "Currency": "Валюта",
   "Arrival date": "Дата прихода",
-  "Customs declaration": "Таможенная декларация",
-  "HS code": "Код ТН ВЭД",
-  "ИКПУ": "ИКПУ",
   "Codes": "Коды",
   "Colibri barcode": "Штрихкод Colibri",
   "Era barcode": "Штрихкод Era",
@@ -48,6 +38,7 @@ Object.assign(RU, {
   "Shelf price": "Цена на полке",
   "Price without VAT ({p}%)": "Цена без НДС ({p}%)",
   "Estimated margin": "Оценочная маржа",
+  "Item details": "Данные изделия",
 });
 
 // The Colibri item columns: the upload template (A–AK) in its order, with the columns only the

@@ -1,0 +1,94 @@
+/* ===========================================================================
+   Delardi Inventory, the styles of the whole tool: the page, its header, and
+   the parts that several screens share. The look is the shared UI kit
+   (ui/kit.css), which build.py puts before this file; what follows is layout
+   only, written with kit tokens: palette colours, square corners, no shadows,
+   no dark mode. iPad first: every control is a 44 px target.
+   build.py puts the files in this order: base, list, review, piece, import.
+   Each screen's file holds that screen's rules only, its own narrow widths
+   included, so a rule of one screen never waits for a rule of another.
+   ========================================================================= */
+body { overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+html { -webkit-tap-highlight-color: transparent; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ------------------------------------------------------------------ header */
+/* the pinned block (.kit-top), the tab row and its wrapping are the kit's (ui/kit.css) */
+
+/* ----------------------------------------------------------------- buttons */
+.btn { min-width: var(--tap); white-space: nowrap; }
+.btn.subtle { background: transparent; color: var(--slate); border-color: transparent; font-weight: 400; }
+.btn.subtle:hover { background: var(--card); color: var(--navy); }
+
+/* ------------------------------------------------------------------ screens */
+main { padding: 24px 24px 96px; }
+.screen { max-width: 1200px; margin: 0 auto; }
+.screen-head { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 16px; }
+.screen-head .title { margin: 0; flex: 1 1 auto; color: var(--navy); }
+.screen-head { justify-content: flex-end; margin-bottom: 8px; }
+.screen-head .aside { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* training: the switch, and a band under the tabs on every screen */
+.kit-tabs .train-toggle { min-height: 36px; padding: 0 14px; font-size: 13px; }
+.btn.train-toggle[aria-pressed="true"] { background: var(--navy); color: var(--white); border-color: var(--navy); }
+.band.training-band { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--mist); }
+.band.training-band .tb-text { flex: 1 1 240px; min-width: 0; }
+.band.training-band .lbl { margin: 0; }
+
+/* a row of cards, one figure each: the totals of the list, the result of an import */
+.totals { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; margin-bottom: 16px; }
+
+/* the box around a table */
+.tbl-wrap { border: 1px solid var(--mist); border-bottom: 0; background: var(--white); }
+
+/* pager */
+.pager { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--mist); }
+.pager .pg-count { color: var(--slate); font-size: 13px; flex: 1 1 auto; }
+.pager .pg-n { color: var(--navy); font-variant-numeric: tabular-nums; }
+
+.loading-line { padding: 24px 0; color: var(--slate); }
+
+/* parts of a form: a hidden file box behind its label, a button that reads as a link, the message, the buttons */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+label.btn { display: inline-flex; align-items: center; cursor: pointer; }
+.linklike { background: none; border: 0; padding: 0; font: inherit; color: var(--navy); text-decoration: underline; cursor: pointer; }
+.pc-form-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+.form-err { margin: 0; color: var(--alert); font-size: 13px; font-weight: 700; }
+.form-err[hidden] { display: none; }
+
+/* ---------------------------------------------------------- lock card */
+
+/* ------------------------------------------------------------------- toast */
+.toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
+.toast.show { opacity: 1; }
+
+/* ---------------------------------------------------- narrower: portrait iPad */
+@media (max-width: 900px) {
+  main { padding: 16px 16px 96px; }
+}
+@media (max-width: 720px) {
+  .hide-sm { display: none !important; }
+}
+/* phone (up to 599 px): the slim header comes from the kit; here Stock's own screens */
+@media (max-width: 599px) {
+  main { padding: 12px 16px 96px; }
+  main, .screen, .screen > * { min-width: 0; }
+  .title { font-size: 24px; }
+  /* the Training switch: a row of its own under the tabs. Off, it scrolls away; on, it is pinned with them (app.js), as one
+     strip across the screen: the row of tabs and the strip are 90 px */
+  .train-bar { padding: 4px 16px; border-bottom: 1px solid var(--mist); background: var(--white); }
+  .train-bar .train-toggle { width: 100%; font-size: 13px; }
+  .kit-top .train-bar { padding: 0; }
+  .kit-top .train-toggle { display: flex; min-height: var(--tap); }
+  .kit-top .train-toggle:focus-visible { outline-color: var(--white); outline-offset: -5px; }
+  #app > .band.training-band { padding: 8px 16px; gap: 6px 12px; }
+  #app > .band.training-band .tb-text { flex: 1 1 100%; }
+  #app > .band.training-band .btn { min-height: var(--tap); flex: 1 1 auto; }
+  .totals { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  /* a table that is too wide scrolls inside its own box */
+  .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .pager { flex-wrap: wrap; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }

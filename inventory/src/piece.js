@@ -10,28 +10,19 @@
    S.pc = { id, d (the detail), err, notice, form: { state, v: {…}, err, busy }, state (its history entry's) }
    ========================================================================= */
 Object.assign(RU, {
-  "Piece": "Изделие",
   "Back": "Назад",
   "This piece was not found.": "Изделие не найдено.",
   "since {d}": "с {d}",
-  "Reference": "Артикул",
-  "Barcode": "Штрихкод",
-  "Collection": "Коллекция",
   "Colour": "Цвет",
-  "Metal": "Металл",
-  "Stones": "Камни",
   "First seen": "Впервые в базе",
   "Hold": "Резерв и выдача",
   "Damage": "Повреждение",
   "Client": "Клиент",
   "Until": "До",
-  "Note": "Заметка",
   "Reserve": "Резервировать",
   "Book out": "Выдать",
-  "Damaged": "Повреждено",
   "Back in stock": "Вернуть в наличие",
   "Client reference": "Номер клиента",
-  "Optional": "необязательно",
   "Hold until": "Держать до",
   "Return date": "Дата возврата",
   "Who has it and why": "У кого и зачем",
@@ -58,7 +49,6 @@ Object.assign(RU, {
   "No recorded sales of this design yet.": "Продаж этой модели пока нет.",
   "Show all {n}": "Показать все {n}",
   "Show fewer": "Свернуть",
-  "Colibri": "Colibri",
   "Till": "Касса",
   "Training": "Учебный",
   "Sale voided": "Продажа аннулирована",
@@ -79,7 +69,6 @@ Object.assign(RU, {
   "Overdue in transit": "Задерживается в пути",
   "Dropped from incoming": "Выпало из поступлений",
   "First load": "Первичная загрузка",
-  "Arrived": "Поступило",
   "White gold": "Белое золото",
   "Yellow gold": "Жёлтое золото",
   "Rose gold": "Розовое золото",
@@ -109,7 +98,6 @@ Object.assign(RU, {
   "{s} is in stock in {t}.": "{s}: в наличии в «{t}».",
   "The transfer of {s} is cancelled.": "{s}: перемещение отменено.",
   // Arrived: a piece in transit is in the boutique (ops_arrive)
-  "No serial yet": "Серийного номера пока нет",
   "Serial number": "Серийный номер",
   "The piece came without its serial number. Enter the one on the piece.": "Изделие пришло без серийного номера. Введите номер, который на изделии.",
   "The piece is in the boutique: it moves to In stock.": "Изделие в бутике: оно переходит в «В наличии».",
@@ -117,6 +105,15 @@ Object.assign(RU, {
   "{s} has arrived and is in stock.": "{s}: поступило, в наличии.",
   "Enter the serial number.": "Введите серийный номер.",
   "This serial number is already on another piece.": "Этот серийный номер уже есть у другого изделия.",
+  // what the server says to a change of the piece
+  "Write who has it and why.": "Напишите, у кого изделие и зачем.",
+  "Write what is wrong.": "Напишите, что не так.",
+  "No store with that code.": "Магазина с таким кодом нет.",
+  "Only a piece that is in stock can be sent to another store.": "Отправить в другой магазин можно только изделие в наличии.",
+  "The piece is already in that store.": "Изделие уже в этом магазине.",
+  "This piece is not in transfer.": "Изделие не находится в перемещении.",
+  "That change is not possible: the piece has moved meanwhile.": "Это изменение невозможно: статус изделия уже изменился.",
+  "Choose the store to send it to.": "Выберите магазин назначения.",
 });
 
 // ops_piece_events.reason → words

@@ -17,6 +17,12 @@ KIT = HERE.parent.parent / 'ui'
 assert (KIT / 'kit.css').exists() and (KIT / 'xlsx.js').exists(), 'ui/kit.css and ui/xlsx.js must exist'
 assert t.count('/*__KIT_CSS__*/') == 1, 'the kit marker must appear exactly once in template.html'
 t = t.replace('/*__KIT_CSS__*/', (KIT / 'kit.css').read_text(encoding='utf-8'))
+# The tool's own styles, after the kit's, one file per screen (css/). In this order: base.css first (the page, its header
+# and what several screens share), then the screens, whose rules do not touch one another.
+STYLES = ['base.css', 'list.css', 'review.css', 'piece.css', 'import.css']
+assert sorted(f.name for f in (HERE / 'css').glob('*.css')) == sorted(STYLES), 'a file in css/ is not named in STYLES, or the other way round'
+assert t.count('/*__TOOL_CSS__*/') == 1, 'the marker of the tool\'s own styles must appear exactly once in template.html'
+t = t.replace('/*__TOOL_CSS__*/', '\n'.join((HERE / 'css' / f).read_text(encoding='utf-8') for f in STYLES))
 # In this order, before the init marker. piece.js (Task 4), review.js (Task 5)
 # and export.js (Task 6) arrive later; whatever is not there yet is skipped.
 # ui/xlsx.js (the kit's workbook writer) goes in just before export.js.

@@ -9,11 +9,9 @@ Object.assign(RU, {
   "Preparing the file…": "Готовим файл…",
   "Saved: {name}": "Сохранено: {name}",
   "Nothing to download: no piece matches these filters.": "Скачивать нечего: под фильтры не подходит ни одно изделие.",
-  "Barcode": "Штрихкод",
-  "Reference": "Артикул",
   "Model": "Модель",
-  "Collection": "Коллекция",
   "Price, so'm": "Цена, сум",
+  "Stock": "Склад",
 });
 
 function exportButton() {

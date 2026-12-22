@@ -6,22 +6,14 @@
    search box keeps its focus.
    ========================================================================= */
 Object.assign(RU, {
-  "Search": "Поиск",
   "Serial, reference, brand, model": "Серийный номер, артикул, бренд, модель",
-  "State": "Статус",
   "All states": "Все статусы",
-  "Brand": "Бренд",
-  "All brands": "Все бренды",
-  "Category": "Категория",
   "All categories": "Все категории",
   "Price from": "Цена от",
   "Price to": "Цена до",
-  "Serial": "Серийный №",
   "Reference / Model": "Артикул / Модель",
-  "Size": "Размер",
   "Since": "С даты",
   "Estimated: the year this design last arrived. This piece has no arrival document.": "Оценка: год последнего поступления этой модели. У изделия нет документа поступления.",
-  "Price": "Цена",
   "{n} without price": "{n} без цены",
   "Totals by state": "Итоги по статусам",
   "Page {n} of {m}": "Страница {n} из {m}",
@@ -29,8 +21,6 @@ Object.assign(RU, {
   "Next": "Далее",
   "No pieces match these filters.": "Нет изделий под эти фильтры.",
   "Could not load the list.": "Не удалось загрузить список.",
-  "Try again": "Повторить",
-  "Store": "Магазин",
   "All stores": "Все магазины",
 });
 

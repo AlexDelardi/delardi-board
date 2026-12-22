@@ -9,7 +9,6 @@
    Only with the manage right.
    ========================================================================= */
 Object.assign(RU, {
-  "Import": "Импорт",
   "Upload file for new arrivals": "Файл загрузки для новых поступлений",
   "The Colibri upload template (columns A–AK, unchanged) with our columns added from AL. Unknown values: leave empty or write TBD.":
     "Шаблон загрузки Colibri (столбцы A–AK без изменений) с нашими столбцами начиная с AL. Неизвестные значения: оставьте пустыми или напишите TBD.",
@@ -20,7 +19,6 @@ Object.assign(RU, {
   "Could not read this file. It must be an .xlsx workbook.": "Не удалось прочитать файл. Нужна книга .xlsx.",
   "The file has no rows under the headings.": "В файле нет строк под заголовками.",
   "These Colibri headings are missing: {h}": "В файле нет заголовков Colibri: {h}",
-  "File: {f}": "Файл: {f}",
   "Will update": "Будет обновлено",
   "No change": "Без изменений",
   "Waiting for the piece": "Ждут изделия",
@@ -38,7 +36,6 @@ Object.assign(RU, {
   "Taken off order": "Снято с заказа",
   "Waiting for their piece": "Ждут своего изделия",
   "Of which: {list}.": "Из них: {list}.",
-  "Loading…": "Загружаем…",
   "Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error.":
     "Исправьте строки с ошибками и загрузите файл снова. Пока есть ошибки, ничего не загружается.",
   "Nothing to load: every row is already on file.": "Загружать нечего: все строки уже в базе.",
@@ -83,13 +80,12 @@ Object.assign(RU, {
   "A row waits until its piece is in Stock (it arrives from Colibri). Remove a row that was loaded by mistake.": "Строка ждёт, пока её изделие не появится на Складе (оно приходит из Colibri). Строку, загруженную по ошибке, можно удалить.",
   "Checked: none of the waiting pieces is in stock yet.": "Проверено: ни одного из ожидаемых изделий на складе пока нет.",
   "Applied to {n} pieces. Still waiting: {w}.": "Применено к изделиям: {n}. Ещё ждут: {w}.",
-  "File": "Файл", "Loaded": "Загружено", "Remove": "Удалить",
+  "File": "Файл", "Loaded": "Загружено",
   "Remove the waiting row for {s}?": "Удалить ожидающую строку для {s}?",
   "The row from {f} will not be applied when the piece arrives. Nothing in stock changes.": "Строка из файла {f} не будет применена, когда изделие появится. На складе ничего не меняется.",
   "Removed the waiting row for {s}.": "Ожидающая строка для {s} удалена.",
-  "Item details": "Данные изделия",
-  "Subcategory": "Подкатегория", "Metal": "Металл", "Metal purity": "Проба", "Metal weight, g": "Вес металла, г",
-  "Stones": "Камни", "Certificate": "Сертификат", "Name (Uzbek)": "Наименование (узб)", "Store": "Магазин",
+  "Subcategory": "Подкатегория", "Metal purity": "Проба", "Metal weight, g": "Вес металла, г",
+  "Certificate": "Сертификат", "Name (Uzbek)": "Наименование (узб)",
   // the status of a row, pieces in transit and new designs (stock upload statuses, release 1)
   "Will be added to Stock, in transit.": "Будет добавлено на Склад, в пути.",
   "No serial number yet: it gets a temporary number until it arrives.": "Серийного номера пока нет: до поступления у изделия будет временный номер.",

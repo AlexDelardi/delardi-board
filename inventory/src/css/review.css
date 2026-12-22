@@ -1,0 +1,73 @@
+/* ===========================================================================
+   Review (review.js) and Colibri differences (diffs.js)
+   ========================================================================= */
+/* the review table */
+.tbl.reviews th, .tbl.reviews td { padding: 8px 10px; vertical-align: top; }
+.tbl.reviews td.rk { min-width: 0; overflow-wrap: break-word; }
+.tbl.reviews td.rk .rv-note { display: block; margin-top: 4px; color: var(--slate); font-weight: 400; }
+.tbl.reviews td.since { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tbl.reviews td.st { white-space: nowrap; }
+.tbl.reviews td.st .tag { white-space: nowrap; }
+.tbl.reviews .rv-piece { display: block; width: 100%; height: auto; padding: 4px 0; text-align: left; text-decoration: none; font-weight: 400; }
+.tbl.reviews .rv-piece .serial { display: block; font-weight: 700; text-decoration: underline; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tbl.reviews .rv-piece .ref-m { display: block; color: var(--slate); margin-top: 2px; overflow-wrap: anywhere; }
+.rv-answers { display: flex; flex-wrap: wrap; gap: 6px; }
+.rv-answers .btn { padding: 0 10px; font-size: 13px; white-space: normal; line-height: 1.2; flex: 0 1 auto; }
+.rv-answers .btn[aria-pressed="true"] { background: var(--navy); color: var(--white); }
+.tbl.reviews tr.rrow.open td { border-bottom-color: transparent; }
+.tbl.reviews tr.rv-formrow { height: auto; }
+.tbl.reviews tr.rv-formrow:hover { background: transparent; }
+.tbl.reviews tr.rv-formrow td { padding: 0 10px 12px; }
+.rv-form { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--card); border: 1px solid var(--mist); }
+.rv-field { display: block; }
+.rv-field textarea { width: 100%; }
+/* Colibri differences: a filter bar, then one line per piece and field with both values side by side */
+.df-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0 0 16px; }
+.df-bar .df-f { display: flex; flex-direction: column; gap: 4px; min-width: 180px; }
+.df-bar .df-count { align-self: center; color: var(--slate); font-variant-numeric: tabular-nums; }
+.tbl.diffs th.dc, .tbl.diffs td.dc { width: 44px; text-align: center; }
+.tbl.diffs td.dc input, .tbl.diffs th.dc input { width: 20px; height: 20px; }
+.tbl.diffs td.df-fld { font-weight: 700; color: var(--navy-deep); white-space: nowrap; }
+.tbl.diffs td.dv { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tbl.diffs td.dv .dv-lbl { display: none; }
+.tbl.diffs td.dv.col .dv-val { font-weight: 700; }
+.tbl.diffs td.da { white-space: nowrap; }
+.rv-empty { margin: 48px 0; text-align: center; color: var(--slate); font: normal 21px/1.4 var(--serif); }
+@media (max-width: 900px) {
+  .tbl.reviews th, .tbl.reviews td { padding: 8px 6px; font-size: 14px; }
+  .tbl.reviews thead th { font-size: 11px; letter-spacing: .06em; }
+}
+
+/* phone (up to 599 px) */
+@media (max-width: 599px) {
+  /* reviews: each one a card — what it is and the piece's state, the piece, when it was raised, the answers */
+  .tbl.reviews, .tbl.reviews tbody { display: block; }
+  .tbl.reviews thead { display: none; }
+  .tbl.reviews tr.rrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "rk st" "rp rp" "since since" "ra ra"; gap: 4px 12px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
+  .tbl.reviews tr.rrow td { padding: 0; border: 0; min-height: 0; }
+  .tbl.reviews td.rk { grid-area: rk; font-weight: 700; color: var(--navy-deep); }
+  .tbl.reviews td.rp { grid-area: rp; }
+  .tbl.reviews td.st { grid-area: st; }
+  .tbl.reviews td.since { grid-area: since; color: var(--slate); font-size: 13px; }
+  .tbl.reviews td.ra { grid-area: ra; padding-top: 4px; }
+  /* Colibri differences: the same card, with the two values labelled */
+  .tbl.diffs tr.drow { display: grid; grid-template-columns: var(--tap) minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "dc dp dp" "dc fld since" "dc ours col" "da da da"; gap: 6px 12px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
+  .tbl.diffs tr.drow td { padding: 0; border: 0; min-height: 0; width: auto; text-align: left; }
+  .tbl.diffs td.dc { grid-area: dc; display: flex; align-items: flex-start; justify-content: center; }
+  .tbl.diffs td.dc input { width: 24px; height: 24px; margin-top: 10px; }
+  .tbl.diffs td.dp { grid-area: dp; }
+  .tbl.diffs td.df-fld { grid-area: fld; }
+  .tbl.diffs td.since { grid-area: since; text-align: right; }
+  .tbl.diffs td.dv.ours { grid-area: ours; }
+  .tbl.diffs td.dv.col { grid-area: col; }
+  .tbl.diffs td.dv .dv-lbl { display: block; }
+  .tbl.diffs td.da { grid-area: da; padding-top: 4px; white-space: normal; }
+  .tbl.diffs td.da .rv-answers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .df-bar .df-f { flex: 1 1 140px; min-width: 0; }
+  .df-bar .btn { flex: 1 1 100%; }
+  .df-bar .kit-spacer { display: none; }
+  .tbl.reviews .rv-piece { min-height: var(--tap); }
+  .rv-answers .btn { flex: 1 1 auto; }
+  .tbl.reviews tr.rv-formrow, .tbl.reviews tr.rv-formrow td { display: block; }
+  .tbl.reviews tr.rv-formrow td { padding: 0 12px 12px; }
+}

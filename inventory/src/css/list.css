@@ -1,0 +1,124 @@
+/* ===========================================================================
+   The pieces list (list.js, listx.js), also in Training
+   ========================================================================= */
+/* filters: one row on a wide screen, two on portrait iPad */
+.filters { display: grid; gap: 12px 12px; grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(120px, 1fr)) repeat(2, minmax(100px, 0.8fr)); align-items: end; margin-bottom: 16px; }
+.filters label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.filters .lbl { margin: 0; }
+.filters input, .filters select { width: 100%; min-width: 0; }
+.filters select { padding-right: 28px; text-overflow: ellipsis; }
+.filters input.price { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 1100px) {                      /* landscape iPad: search on its own row, then five fields */
+  .filters { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .filters .f-q { grid-column: 1 / -1; }
+}
+@media (max-width: 900px) {                       /* portrait iPad: three selects, then the two prices */
+  .filters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .filters .f-state, .filters .f-brand, .filters .f-cat { grid-column: span 2; }
+  .filters .f-min, .filters .f-max { grid-column: span 3; }
+}
+
+/* table tools: headings that sort, the ▾ of a column checklist, and the checklist itself */
+.tbl.pieces thead th { padding-top: 0; padding-bottom: 0; vertical-align: middle; }
+.th-in { display: inline-flex; align-items: center; gap: 2px; }
+th.r .th-in { justify-content: flex-end; }
+.th-sort { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit;
+  text-transform: inherit; letter-spacing: inherit; cursor: pointer; white-space: normal; text-align: left; }
+.th-sort:hover, th.sorted .th-sort { color: var(--navy); }
+.th-sort .arr { opacity: .4; font-size: 11px; letter-spacing: 0; }
+th.sorted .th-sort .arr { opacity: 1; }
+.th-filter { flex: none; min-width: 28px; min-height: var(--tap); background: none; border: 1px solid transparent; padding: 0 4px; color: var(--slate); cursor: pointer; font-size: 12px; line-height: 1; }
+.th-filter:hover { border-color: var(--sky); color: var(--navy); }
+.th-filter.on { background: var(--navy); color: var(--white); border-color: var(--navy); }
+.facet-pop { position: absolute; z-index: 65; width: 280px; max-width: calc(100vw - 16px); background: var(--white); border: 2px solid var(--navy); padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.facet-pop .fp-q { width: 100%; min-height: 36px; }
+.fp-list { display: flex; flex-direction: column; max-height: 264px; overflow-y: auto; }
+.fp-row { display: flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 0 6px; cursor: pointer; }
+.fp-row:hover { background: var(--card); }
+.fp-row input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--navy); }
+.fp-row .fp-l { min-width: 0; overflow-wrap: anywhere; }
+.fp-row .fp-n { margin-left: auto; color: var(--slate); font-variant-numeric: tabular-nums; font-size: 13px; }
+.fp-all { border-bottom: 1px solid var(--mist); font-weight: 700; }
+.fp-actions { display: flex; gap: 8px; margin-top: 4px; }
+.fp-actions .btn { flex: 1 1 0; min-height: 40px; padding: 0 10px; }
+.fp-msg { margin: 6px; }
+#f-clear-box:empty { display: none; }
+#screen-pieces .screen-head .aside { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+
+/* training: one more filter (the store) and one more column */
+.filters.with-store { grid-template-columns: minmax(180px, 2fr) repeat(4, minmax(110px, 1fr)) repeat(2, minmax(96px, 0.8fr)); }
+@media (max-width: 1100px) { .filters.with-store { grid-template-columns: repeat(6, minmax(0, 1fr)); } .filters.with-store .f-q { grid-column: 1 / -1; } }
+@media (max-width: 900px) {
+  .filters.with-store .f-state, .filters.with-store .f-brand, .filters.with-store .f-cat, .filters.with-store .f-store, .filters.with-store .f-min, .filters.with-store .f-max { grid-column: span 3; }
+}
+.tbl.pieces td.store { white-space: normal; }
+@media (max-width: 900px) {   /* eight columns in portrait: tighter cells, and the sort arrow closer to its heading */
+  .screen.training .tbl.pieces th, .screen.training .tbl.pieces td { padding-left: 6px; padding-right: 6px; }
+  .screen.training .th-sort { gap: 2px; }
+  .screen.training th:not(.sorted) .th-sort .arr { display: none; }   /* the arrow shows on the sorted column only */
+  .screen.training .tbl.pieces thead th { letter-spacing: .04em; }
+  .screen.training .tbl.pieces td.store { max-width: 8.5em; }
+  .screen.training .tbl.pieces td.brand { max-width: 7em; }
+  .screen.training .th-filter { min-width: 22px; padding: 0 2px; }
+}
+
+/* totals strip: one card per state */
+.tot {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; align-self: stretch; gap: 4px; min-height: var(--tap); min-width: 0;
+  padding: 12px 14px; background: var(--card); color: var(--navy); border: 1px solid var(--card); text-align: left;
+  outline: 2px solid transparent; outline-offset: -2px;
+}
+.tot:hover { border-color: var(--mist); }
+.tot[aria-pressed="true"] { outline: 2px solid var(--navy); outline-offset: -2px; background: var(--white); }
+.tot:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.tot .lbl { margin: 0; color: var(--slate); }
+.tot .t-n { font-size: 15px; color: var(--navy-deep); }
+.tot .t-v { font-size: 15px; font-weight: 700; color: var(--navy-deep); font-variant-numeric: tabular-nums; }
+.tot .t-amt { white-space: nowrap; }          /* the number never breaks; "so'm" may drop to the next line */
+.tot .small { color: var(--slate); }
+
+/* the pieces table */
+.tbl.pieces { table-layout: auto; }
+.tbl.pieces th, .tbl.pieces td { padding: 10px 10px; }
+.tbl.pieces .serial, .tbl.pieces .since, .tbl.pieces td.r { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tbl.pieces td.since.est { color: var(--slate); }
+/* the design's photo at the start of a row (list.js), or a neutral placeholder of the same size */
+.tbl.pieces .thumb { display: inline-block; width: 32px; height: 32px; margin: -6px 8px -6px 0; vertical-align: middle; object-fit: cover; background: var(--mist); }
+.tbl.pieces td.ref { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.tbl.pieces .ref-a { color: var(--navy-deep); }
+.tbl.pieces .ref-m { display: block; color: var(--slate); margin-top: 2px; }
+.tbl.pieces td.brand { overflow-wrap: break-word; }   /* whole words: a brand never splits mid-word */
+.tbl.pieces td.st { white-space: nowrap; }
+.tbl.pieces td.st .tag { white-space: nowrap; }   /* a state tag is always one line; the Reference column gives way */
+.tbl.pieces tbody tr.prow { cursor: pointer; }
+.tbl.pieces tbody tr.prow:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+.tbl.pieces .empty td { padding: 32px 12px; text-align: center; color: var(--slate); }
+@media (max-width: 900px) {
+  .tbl.pieces th, .tbl.pieces td { padding: 10px 6px; font-size: 14px; }
+  .tbl.pieces thead th { font-size: 11px; letter-spacing: .06em; }
+}
+
+/* phone (up to 599 px) */
+@media (max-width: 599px) {
+  /* filters: search on its own row, the lists in pairs, the two prices side by side */
+  .filters, .filters.with-store { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filters .f-q { grid-column: 1 / -1; }
+  .filters .f-state, .filters .f-brand, .filters .f-cat, .filters .f-min, .filters .f-max,
+  .filters.with-store .f-state, .filters.with-store .f-brand, .filters.with-store .f-cat, .filters.with-store .f-store, .filters.with-store .f-min, .filters.with-store .f-max { grid-column: span 1; }
+  .filters:not(.with-store) .f-cat { grid-column: 1 / -1; }
+  /* totals: one state per row — its name, then pieces and value on the right */
+  .tot { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "lbl n" "lbl v" "s s"; align-items: center; gap: 0 12px; min-height: var(--tap); padding: 2px 12px; text-align: left; }
+  .tot .lbl { grid-area: lbl; }
+  .tot .t-n { grid-area: n; text-align: right; font-size: 13px; }
+  .tot .t-v { grid-area: v; text-align: right; }
+  .tot .small { grid-area: s; text-align: right; }
+  /* the pieces table scrolls inside its own box and its serial column stays put */
+  .tbl.pieces { min-width: 640px; }
+  .tbl.pieces th, .tbl.pieces td { font-size: 13px; }
+  .tbl.pieces th:first-child, .tbl.pieces td:first-child { position: sticky; left: 0; z-index: 1; background: var(--white); border-right: 1px solid var(--mist); }
+  .tbl.pieces thead th:first-child { background: var(--card); }
+  .th-filter, .screen.training .th-filter { min-width: var(--tap); }
+  .th-sort { min-width: var(--tap); }
+  #screen-pieces .screen-head .aside { justify-content: stretch; }
+  #screen-pieces .screen-head .aside .btn { flex: 1 1 auto; }
+}

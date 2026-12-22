@@ -13,8 +13,6 @@ Object.assign(RU, {
   "Kind": "Вид",
   "Raised": "Поднято",
   "Answer": "Ответ",
-  "Sold": "Продано",
-  "Booked out": "Выдано",
   "Still in stock": "Есть в наличии",
   "Still in transit": "Всё ещё в пути",
   "Not delivered": "Не поставлено",

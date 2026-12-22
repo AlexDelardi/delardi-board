@@ -262,7 +262,6 @@ a.kit-p-item:hover, .kit-p-row:hover { background: #082966; }
 :where(.v4) .sums dd { color: #001A4A; text-align: right; font-variant-numeric: tabular-nums; }
 :where(.v4) .sums > .main { color: #001A4A; font-weight: 700; }
 
-
 body { overflow-x: hidden; -webkit-font-smoothing: antialiased; }
 html { -webkit-tap-highlight-color: transparent; }
 button { font: inherit; color: inherit; cursor: pointer; }
@@ -280,6 +279,57 @@ main { padding: 24px 24px 96px; }
 .screen-head .title { margin: 0; flex: 1 1 auto; color: var(--navy); }
 .screen-head { justify-content: flex-end; margin-bottom: 8px; }
 .screen-head .aside { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+.kit-tabs .train-toggle { min-height: 36px; padding: 0 14px; font-size: 13px; }
+.btn.train-toggle[aria-pressed="true"] { background: var(--navy); color: var(--white); border-color: var(--navy); }
+.band.training-band { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--mist); }
+.band.training-band .tb-text { flex: 1 1 240px; min-width: 0; }
+.band.training-band .lbl { margin: 0; }
+
+.totals { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; margin-bottom: 16px; }
+
+.tbl-wrap { border: 1px solid var(--mist); border-bottom: 0; background: var(--white); }
+
+.pager { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--mist); }
+.pager .pg-count { color: var(--slate); font-size: 13px; flex: 1 1 auto; }
+.pager .pg-n { color: var(--navy); font-variant-numeric: tabular-nums; }
+
+.loading-line { padding: 24px 0; color: var(--slate); }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+label.btn { display: inline-flex; align-items: center; cursor: pointer; }
+.linklike { background: none; border: 0; padding: 0; font: inherit; color: var(--navy); text-decoration: underline; cursor: pointer; }
+.pc-form-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+.form-err { margin: 0; color: var(--alert); font-size: 13px; font-weight: 700; }
+.form-err[hidden] { display: none; }
+
+
+.toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
+.toast.show { opacity: 1; }
+
+@media (max-width: 900px) {
+  main { padding: 16px 16px 96px; }
+}
+@media (max-width: 720px) {
+  .hide-sm { display: none !important; }
+}
+@media (max-width: 599px) {
+  main { padding: 12px 16px 96px; }
+  main, .screen, .screen > * { min-width: 0; }
+  .title { font-size: 24px; }
+  .train-bar { padding: 4px 16px; border-bottom: 1px solid var(--mist); background: var(--white); }
+  .train-bar .train-toggle { width: 100%; font-size: 13px; }
+  .kit-top .train-bar { padding: 0; }
+  .kit-top .train-toggle { display: flex; min-height: var(--tap); }
+  .kit-top .train-toggle:focus-visible { outline-color: var(--white); outline-offset: -5px; }
+  #app > .band.training-band { padding: 8px 16px; gap: 6px 12px; }
+  #app > .band.training-band .tb-text { flex: 1 1 100%; }
+  #app > .band.training-band .btn { min-height: var(--tap); flex: 1 1 auto; }
+  .totals { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .pager { flex-wrap: wrap; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 
 .filters { display: grid; gap: 12px 12px; grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(120px, 1fr)) repeat(2, minmax(100px, 0.8fr)); align-items: end; margin-bottom: 16px; }
 .filters label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -323,26 +373,6 @@ th.sorted .th-sort .arr { opacity: 1; }
 #f-clear-box:empty { display: none; }
 #screen-pieces .screen-head .aside { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 
-.imp-waiting p { margin: 0 0 8px; }
-.imp-waiting .table-wrap { overflow-x: auto; background: var(--white); margin-top: 8px; }
-.imp-waiting .tbl td { white-space: normal; overflow-wrap: anywhere; vertical-align: middle; }
-.imp-waiting .tbl td.mono { white-space: nowrap; }
-
-.imp-guide { margin: 16px 0 20px; border: 1px solid var(--mist); background: var(--white); }
-.imp-guide > summary { min-height: var(--tap); display: flex; align-items: center; padding: 0 16px; cursor: pointer; font-weight: 700; color: var(--navy); }
-.imp-guide[open] > summary { border-bottom: 1px solid var(--mist); }
-.imp-guide ol, .imp-guide ul { margin: 14px 16px 0 16px; padding-left: 22px; max-width: 86ch; }
-.imp-guide li { margin: 0 0 8px; line-height: 1.5; }
-.imp-guide .table-wrap { margin: 14px 16px 16px; overflow-x: auto; }
-.imp-guide .tbl td, .imp-guide .tbl th { white-space: normal; vertical-align: top; }
-.imp-guide .tbl td.mono { white-space: nowrap; }
-.imp-guide .tbl td:nth-child(4) { white-space: normal; overflow-wrap: anywhere; }
-
-.kit-tabs .train-toggle { min-height: 36px; padding: 0 14px; font-size: 13px; }
-.btn.train-toggle[aria-pressed="true"] { background: var(--navy); color: var(--white); border-color: var(--navy); }
-.band.training-band { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--mist); }
-.band.training-band .tb-text { flex: 1 1 240px; min-width: 0; }
-.band.training-band .lbl { margin: 0; }
 .filters.with-store { grid-template-columns: minmax(180px, 2fr) repeat(4, minmax(110px, 1fr)) repeat(2, minmax(96px, 0.8fr)); }
 @media (max-width: 1100px) { .filters.with-store { grid-template-columns: repeat(6, minmax(0, 1fr)); } .filters.with-store .f-q { grid-column: 1 / -1; } }
 @media (max-width: 900px) {
@@ -359,7 +389,6 @@ th.sorted .th-sort .arr { opacity: 1; }
   .screen.training .th-filter { min-width: 22px; padding: 0 2px; }
 }
 
-.totals { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; margin-bottom: 16px; }
 .tot {
   display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; align-self: stretch; gap: 4px; min-height: var(--tap); min-width: 0;
   padding: 12px 14px; background: var(--card); color: var(--navy); border: 1px solid var(--card); text-align: left;
@@ -374,7 +403,6 @@ th.sorted .th-sort .arr { opacity: 1; }
 .tot .t-amt { white-space: nowrap; }
 .tot .small { color: var(--slate); }
 
-.tbl-wrap { border: 1px solid var(--mist); border-bottom: 0; background: var(--white); }
 .tbl.pieces { table-layout: auto; }
 .tbl.pieces th, .tbl.pieces td { padding: 10px 10px; }
 .tbl.pieces .serial, .tbl.pieces .since, .tbl.pieces td.r { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -392,6 +420,27 @@ th.sorted .th-sort .arr { opacity: 1; }
 @media (max-width: 900px) {
   .tbl.pieces th, .tbl.pieces td { padding: 10px 6px; font-size: 14px; }
   .tbl.pieces thead th { font-size: 11px; letter-spacing: .06em; }
+}
+
+@media (max-width: 599px) {
+  .filters, .filters.with-store { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filters .f-q { grid-column: 1 / -1; }
+  .filters .f-state, .filters .f-brand, .filters .f-cat, .filters .f-min, .filters .f-max,
+  .filters.with-store .f-state, .filters.with-store .f-brand, .filters.with-store .f-cat, .filters.with-store .f-store, .filters.with-store .f-min, .filters.with-store .f-max { grid-column: span 1; }
+  .filters:not(.with-store) .f-cat { grid-column: 1 / -1; }
+  .tot { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "lbl n" "lbl v" "s s"; align-items: center; gap: 0 12px; min-height: var(--tap); padding: 2px 12px; text-align: left; }
+  .tot .lbl { grid-area: lbl; }
+  .tot .t-n { grid-area: n; text-align: right; font-size: 13px; }
+  .tot .t-v { grid-area: v; text-align: right; }
+  .tot .small { grid-area: s; text-align: right; }
+  .tbl.pieces { min-width: 640px; }
+  .tbl.pieces th, .tbl.pieces td { font-size: 13px; }
+  .tbl.pieces th:first-child, .tbl.pieces td:first-child { position: sticky; left: 0; z-index: 1; background: var(--white); border-right: 1px solid var(--mist); }
+  .tbl.pieces thead th:first-child { background: var(--card); }
+  .th-filter, .screen.training .th-filter { min-width: var(--tap); }
+  .th-sort { min-width: var(--tap); }
+  #screen-pieces .screen-head .aside { justify-content: stretch; }
+  #screen-pieces .screen-head .aside .btn { flex: 1 1 auto; }
 }
 
 .tbl.reviews th, .tbl.reviews td { padding: 8px 10px; vertical-align: top; }
@@ -429,131 +478,7 @@ th.sorted .th-sort .arr { opacity: 1; }
   .tbl.reviews thead th { font-size: 11px; letter-spacing: .06em; }
 }
 
-.pager { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--mist); }
-.pager .pg-count { color: var(--slate); font-size: 13px; flex: 1 1 auto; }
-.pager .pg-n { color: var(--navy); font-variant-numeric: tabular-nums; }
-
-.loading-line { padding: 24px 0; color: var(--slate); }
-
-.piece-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.pc-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--mist); }
-.pc-head .lbl { margin: 0; min-width: 0; overflow-wrap: anywhere; flex: 1 1 auto; }
-.pc-back { padding: 0 16px 0 12px; }
-.pc-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.pc-body > * { min-width: 0; }
-.pc-body .title { margin: 0; overflow-wrap: anywhere; }
-.piece-page h1:focus { outline: none; }
-.pc-cols, .pc-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.pc-col > * { min-width: 0; }
-@media (min-width: 1024px) {
-  .pc-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; align-items: start; }
-}
-.pc-state { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: -8px; }
-.pc-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; padding: 12px 0; border-top: 1px solid var(--mist); border-bottom: 1px solid var(--mist); }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-label.btn { display: inline-flex; align-items: center; cursor: pointer; }
-#imp-file:focus-visible + *, #imp-pick-label:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
-.imp-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: var(--card); border: 1px solid var(--card); }
-.imp-card .lbl { margin: 0; color: var(--slate); }
-.imp-card .tc-n { font-size: 20px; font-weight: 700; color: var(--navy-deep); font-variant-numeric: tabular-nums; }
-.imp-card.bad { background: var(--white); border-color: var(--alert); }
-.imp-card.bad .tc-n { color: var(--alert); }
-.imp-actions { margin: 12px 0; }
-.tbl.imp td { vertical-align: top; padding: 8px 10px; }
-.tbl.imp .imp-res .imp-msg { display: block; margin-top: 4px; color: var(--slate); overflow-wrap: anywhere; }
-.tbl.imp tr.imp-error .imp-msg { color: var(--ink); }
-.linklike { background: none; border: 0; padding: 0; font: inherit; color: var(--navy); text-decoration: underline; cursor: pointer; }
-.pc-tabs { display: flex; flex-wrap: wrap; gap: 0; border-bottom: 1px solid var(--mist); }
-.pc-tab { min-height: var(--tap); padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--slate); font: 700 14px/1.2 var(--sans); cursor: pointer; }
-.pc-tab[aria-selected="true"] { color: var(--navy); border-bottom-color: var(--navy); }
-.pc-tab:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
-#pc-colibri dd, #pc-origin dd, #pc-cost dd { overflow-wrap: anywhere; }
-.pc-facts.one { grid-template-columns: minmax(0, 1fr); border: 0; padding: 0; }
-.pc-fact { min-width: 0; }
-.pc-fact dt { margin: 0 0 2px; }
-.pc-fact dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.pc-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.pc-sec > .lbl { margin: 0; }
-.pc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.pc-actions .btn { flex: 1 1 auto; }
-.pc-form { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--card); border: 1px solid var(--mist); }
-.pc-form > .lbl { margin: 0; color: var(--navy); }
-.pc-form .pf-field { display: block; }
-.pc-form-foot { display: flex; flex-wrap: wrap; gap: 8px; }
-.pc-head #pc-editor-switch { margin-left: auto; min-height: var(--tap); }
-.pc-head #pc-editor-switch[aria-pressed="true"] { background: var(--navy); color: var(--white); }
-@media (max-width: 599px) { .pc-head #pc-label { order: 3; flex-basis: 100%; } .pc-head #pc-label:empty { display: none; } }
-.ed-band { margin: 0; padding: 10px 12px; background: var(--navy); color: var(--white); font-size: 13px; font-weight: 700; }
-.ph-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
-.ph-grid li { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px; background: var(--card); border: 1px solid var(--mist); }
-.ph-grid img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--mist); }
-.ph-tag { color: var(--navy); font-size: 12px; font-weight: 700; }
-.ph-acts { display: flex; flex-wrap: wrap; gap: 6px; }
-.ph-acts .btn { flex: 1 1 auto; padding: 0 8px; font-size: 13px; }
-.ph-add { align-self: flex-start; position: relative; }
-.ph-add:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
-.phv { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 4px 0 0; }
-.phv a { display: block; background: var(--mist); }
-.phv a:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
-.phv img, .phv .thumb { display: block; width: 88px; height: 88px; object-fit: cover; background: var(--mist); }
-.phv .phv-main img, .phv .phv-one img { width: 200px; height: 200px; }
-.phv .thumb.none { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--slate); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
-.pc-design { display: flex; flex-direction: column; gap: 8px; }
-.pc-design-find { display: flex; gap: 8px; }
-.pc-design-find input { flex: 1 1 auto; min-width: 0; }
-.form-err { margin: 0; color: var(--alert); font-size: 13px; font-weight: 700; }
-.form-err[hidden] { display: none; }
-.pc-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--mist); }
-.pc-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--mist); min-width: 0; }
-.pc-ev .ev-when { color: var(--slate); font-size: 13px; flex: 0 0 100%; }
-.pc-ev .ev-move { color: var(--navy-deep); }
-.pc-ev .ev-note { flex: 0 0 100%; overflow-wrap: anywhere; }
-.pc-list a { color: var(--navy); font-weight: 700; overflow-wrap: anywhere; }
-.pc-buyers-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.pc-buyer .b-client { overflow-wrap: anywhere; }
-#pc-buyers-more { margin-top: 8px; min-height: 44px; }
-@media (max-width: 599px) { .pc-facts { grid-template-columns: minmax(0, 1fr); } }
-
-
-.toast { opacity: 0; pointer-events: none; transition: opacity .18s; }
-.toast.show { opacity: 1; }
-
-@media (max-width: 900px) {
-  main { padding: 16px 16px 96px; }
-}
-@media (max-width: 720px) {
-  .hide-sm { display: none !important; }
-}
 @media (max-width: 599px) {
-  main { padding: 12px 16px 96px; }
-  main, .screen, .screen > * { min-width: 0; }
-  .title { font-size: 24px; }
-  .train-bar { padding: 4px 16px; border-bottom: 1px solid var(--mist); background: var(--white); }
-  .train-bar .train-toggle { width: 100%; font-size: 13px; }
-  .kit-top .train-bar { padding: 0; }
-  .kit-top .train-toggle { display: flex; min-height: var(--tap); }
-  .kit-top .train-toggle:focus-visible { outline-color: var(--white); outline-offset: -5px; }
-  #app > .band.training-band { padding: 8px 16px; gap: 6px 12px; }
-  #app > .band.training-band .tb-text { flex: 1 1 100%; }
-  #app > .band.training-band .btn { min-height: var(--tap); flex: 1 1 auto; }
-  .filters, .filters.with-store { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .filters .f-q { grid-column: 1 / -1; }
-  .filters .f-state, .filters .f-brand, .filters .f-cat, .filters .f-min, .filters .f-max,
-  .filters.with-store .f-state, .filters.with-store .f-brand, .filters.with-store .f-cat, .filters.with-store .f-store, .filters.with-store .f-min, .filters.with-store .f-max { grid-column: span 1; }
-  .filters:not(.with-store) .f-cat { grid-column: 1 / -1; }
-  .totals { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .tot { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "lbl n" "lbl v" "s s"; align-items: center; gap: 0 12px; min-height: var(--tap); padding: 2px 12px; text-align: left; }
-  .tot .lbl { grid-area: lbl; }
-  .tot .t-n { grid-area: n; text-align: right; font-size: 13px; }
-  .tot .t-v { grid-area: v; text-align: right; }
-  .tot .small { grid-area: s; text-align: right; }
-  .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .tbl.pieces { min-width: 640px; }
-  .tbl.pieces th, .tbl.pieces td { font-size: 13px; }
-  .tbl.pieces th:first-child, .tbl.pieces td:first-child { position: sticky; left: 0; z-index: 1; background: var(--white); border-right: 1px solid var(--mist); }
-  .tbl.pieces thead th:first-child { background: var(--card); }
-  .th-filter, .screen.training .th-filter { min-width: var(--tap); }
-  .th-sort { min-width: var(--tap); }
   .tbl.reviews, .tbl.reviews tbody { display: block; }
   .tbl.reviews thead { display: none; }
   .tbl.reviews tr.rrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "rk st" "rp rp" "since since" "ra ra"; gap: 4px 12px; height: auto; padding: 12px; border-bottom: 1px solid var(--mist); }
@@ -582,11 +507,97 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
   .rv-answers .btn { flex: 1 1 auto; }
   .tbl.reviews tr.rv-formrow, .tbl.reviews tr.rv-formrow td { display: block; }
   .tbl.reviews tr.rv-formrow td { padding: 0 12px 12px; }
-  .pager { flex-wrap: wrap; justify-content: center; }
-  #screen-pieces .screen-head .aside { justify-content: stretch; }
-  #screen-pieces .screen-head .aside .btn { flex: 1 1 auto; }
 }
-@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+
+.piece-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pc-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--mist); }
+.pc-head .lbl { margin: 0; min-width: 0; overflow-wrap: anywhere; flex: 1 1 auto; }
+.pc-back { padding: 0 16px 0 12px; }
+.pc-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pc-body > * { min-width: 0; }
+.pc-body .title { margin: 0; overflow-wrap: anywhere; }
+.piece-page h1:focus { outline: none; }
+.pc-cols, .pc-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pc-col > * { min-width: 0; }
+@media (min-width: 1024px) {
+  .pc-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; align-items: start; }
+}
+.pc-state { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: -8px; }
+.pc-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; padding: 12px 0; border-top: 1px solid var(--mist); border-bottom: 1px solid var(--mist); }
+.pc-tabs { display: flex; flex-wrap: wrap; gap: 0; border-bottom: 1px solid var(--mist); }
+.pc-tab { min-height: var(--tap); padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--slate); font: 700 14px/1.2 var(--sans); cursor: pointer; }
+.pc-tab[aria-selected="true"] { color: var(--navy); border-bottom-color: var(--navy); }
+.pc-tab:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+#pc-colibri dd, #pc-origin dd, #pc-cost dd { overflow-wrap: anywhere; }
+.pc-facts.one { grid-template-columns: minmax(0, 1fr); border: 0; padding: 0; }
+.pc-fact { min-width: 0; }
+.pc-fact dt { margin: 0 0 2px; }
+.pc-fact dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.pc-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pc-sec > .lbl { margin: 0; }
+.pc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pc-actions .btn { flex: 1 1 auto; }
+.pc-form { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--card); border: 1px solid var(--mist); }
+.pc-form > .lbl { margin: 0; color: var(--navy); }
+.pc-form .pf-field { display: block; }
+.pc-head #pc-editor-switch { margin-left: auto; min-height: var(--tap); }
+.pc-head #pc-editor-switch[aria-pressed="true"] { background: var(--navy); color: var(--white); }
+@media (max-width: 599px) { .pc-head #pc-label { order: 3; flex-basis: 100%; } .pc-head #pc-label:empty { display: none; } }
+.ed-band { margin: 0; padding: 10px 12px; background: var(--navy); color: var(--white); font-size: 13px; font-weight: 700; }
+.ph-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.ph-grid li { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px; background: var(--card); border: 1px solid var(--mist); }
+.ph-grid img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--mist); }
+.ph-tag { color: var(--navy); font-size: 12px; font-weight: 700; }
+.ph-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.ph-acts .btn { flex: 1 1 auto; padding: 0 8px; font-size: 13px; }
+.ph-add { align-self: flex-start; position: relative; }
+.ph-add:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
+.phv { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 4px 0 0; }
+.phv a { display: block; background: var(--mist); }
+.phv a:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.phv img, .phv .thumb { display: block; width: 88px; height: 88px; object-fit: cover; background: var(--mist); }
+.phv .phv-main img, .phv .phv-one img { width: 200px; height: 200px; }
+.phv .thumb.none { display: flex; align-items: center; justify-content: center; text-align: center; color: var(--slate); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+.pc-design { display: flex; flex-direction: column; gap: 8px; }
+.pc-design-find { display: flex; gap: 8px; }
+.pc-design-find input { flex: 1 1 auto; min-width: 0; }
+.pc-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--mist); }
+.pc-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--mist); min-width: 0; }
+.pc-ev .ev-when { color: var(--slate); font-size: 13px; flex: 0 0 100%; }
+.pc-ev .ev-move { color: var(--navy-deep); }
+.pc-ev .ev-note { flex: 0 0 100%; overflow-wrap: anywhere; }
+.pc-list a { color: var(--navy); font-weight: 700; overflow-wrap: anywhere; }
+.pc-buyers-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.pc-buyer .b-client { overflow-wrap: anywhere; }
+#pc-buyers-more { margin-top: 8px; min-height: 44px; }
+@media (max-width: 599px) { .pc-facts { grid-template-columns: minmax(0, 1fr); } }
+
+.imp-waiting p { margin: 0 0 8px; }
+.imp-waiting .table-wrap { overflow-x: auto; background: var(--white); margin-top: 8px; }
+.imp-waiting .tbl td { white-space: normal; overflow-wrap: anywhere; vertical-align: middle; }
+.imp-waiting .tbl td.mono { white-space: nowrap; }
+
+.imp-guide { margin: 16px 0 20px; border: 1px solid var(--mist); background: var(--white); }
+.imp-guide > summary { min-height: var(--tap); display: flex; align-items: center; padding: 0 16px; cursor: pointer; font-weight: 700; color: var(--navy); }
+.imp-guide[open] > summary { border-bottom: 1px solid var(--mist); }
+.imp-guide ol, .imp-guide ul { margin: 14px 16px 0 16px; padding-left: 22px; max-width: 86ch; }
+.imp-guide li { margin: 0 0 8px; line-height: 1.5; }
+.imp-guide .table-wrap { margin: 14px 16px 16px; overflow-x: auto; }
+.imp-guide .tbl td, .imp-guide .tbl th { white-space: normal; vertical-align: top; }
+.imp-guide .tbl td.mono { white-space: nowrap; }
+.imp-guide .tbl td:nth-child(4) { white-space: normal; overflow-wrap: anywhere; }
+
+#imp-file:focus-visible + *, #imp-pick-label:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
+.imp-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: var(--card); border: 1px solid var(--card); }
+.imp-card .lbl { margin: 0; color: var(--slate); }
+.imp-card .tc-n { font-size: 20px; font-weight: 700; color: var(--navy-deep); font-variant-numeric: tabular-nums; }
+.imp-card.bad { background: var(--white); border-color: var(--alert); }
+.imp-card.bad .tc-n { color: var(--alert); }
+.imp-actions { margin: 12px 0; }
+.tbl.imp td { vertical-align: top; padding: 8px 10px; }
+.tbl.imp .imp-res .imp-msg { display: block; margin-top: 4px; color: var(--slate); overflow-wrap: anywhere; }
+.tbl.imp tr.imp-error .imp-msg { color: var(--ink); }
+
 </style>
 </head>
 <body>
@@ -600,11 +611,9 @@ const TRAIN_KEY = "stock_training";
 const IDLE_MIN = 15;
 
 const RU = {
-  "Stock": "Склад",
   "Locked.": "Заблокировано.",
   "Pieces": "Изделия",
   "Review": "Проверка",
-  "Loading…": "Загружаем…",
   "This account does not have access to Stock.": "У этой учётной записи нет доступа к складу.",
   "Your account cannot look up stock.": "Ваша учётная запись не может просматривать склад.",
   "Your account cannot change stock.": "Ваша учётная запись не может менять склад.",
@@ -612,8 +621,6 @@ const RU = {
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",
   "No piece with that reference.": "Изделия с таким номером нет.",
   "No client with that reference.": "Клиента с таким номером нет.",
-  "Write who has it and why.": "Напишите, у кого изделие и зачем.",
-  "Write what is wrong.": "Напишите, что не так.",
   "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
@@ -627,13 +634,44 @@ const RU = {
   "Every training piece goes back to how it started. Real stock is not touched.": "Все учебные изделия вернутся в исходное состояние. Реальный склад не затрагивается.",
   "Reset": "Сбросить",
   "Training data is reset.": "Учебные данные сброшены.",
-  "No store with that code.": "Магазина с таким кодом нет.",
-  "Only a piece that is in stock can be sent to another store.": "Отправить в другой магазин можно только изделие в наличии.",
-  "The piece is already in that store.": "Изделие уже в этом магазине.",
-  "This piece is not in transfer.": "Изделие не находится в перемещении.",
-  "That change is not possible: the piece has moved meanwhile.": "Это изменение невозможно: статус изделия уже изменился.",
-  "Choose the store to send it to.": "Выберите магазин назначения.",
   "Open review items come here.": "Здесь будут открытые вопросы на проверку.",
+  "Loading…": "Загружаем…",
+  "Search": "Поиск",
+  "State": "Статус",
+  "Brand": "Бренд",
+  "All brands": "Все бренды",
+  "Category": "Категория",
+  "Serial": "Серийный №",
+  "Size": "Размер",
+  "Price": "Цена",
+  "Try again": "Повторить",
+  "Store": "Магазин",
+  "Piece": "Изделие",
+  "Reference": "Артикул",
+  "Barcode": "Штрихкод",
+  "Collection": "Коллекция",
+  "Metal": "Металл",
+  "Stones": "Камни",
+  "Note": "Заметка",
+  "Damaged": "Повреждено",
+  "Optional": "необязательно",
+  "Colibri": "Colibri",
+  "Arrived": "Поступило",
+  "No serial yet": "Серийного номера пока нет",
+  "Remove": "Удалить",
+  "File: {f}": "Файл: {f}",
+  "Supplier": "Поставщик",
+  "Contract": "Договор",
+  "Supplier invoice": "Инвойс поставщика",
+  "Invoice date": "Дата инвойса",
+  "Currency": "Валюта",
+  "Customs declaration": "Таможенная декларация",
+  "HS code": "Код ТН ВЭД",
+  "ИКПУ": "ИКПУ",
+  "Sold": "Продано",
+  "Booked out": "Выдано",
+  "Design": "Модель",
+  "Import": "Импорт",
 };
 const PL = {
   piece: { en: ["piece", "pieces"], ru: ["изделие", "изделия", "изделий"] },
@@ -2687,22 +2725,14 @@ function seasonMarkEl(kind) {
 }
 
 Object.assign(RU, {
-  "Search": "Поиск",
   "Serial, reference, brand, model": "Серийный номер, артикул, бренд, модель",
-  "State": "Статус",
   "All states": "Все статусы",
-  "Brand": "Бренд",
-  "All brands": "Все бренды",
-  "Category": "Категория",
   "All categories": "Все категории",
   "Price from": "Цена от",
   "Price to": "Цена до",
-  "Serial": "Серийный №",
   "Reference / Model": "Артикул / Модель",
-  "Size": "Размер",
   "Since": "С даты",
   "Estimated: the year this design last arrived. This piece has no arrival document.": "Оценка: год последнего поступления этой модели. У изделия нет документа поступления.",
-  "Price": "Цена",
   "{n} without price": "{n} без цены",
   "Totals by state": "Итоги по статусам",
   "Page {n} of {m}": "Страница {n} из {m}",
@@ -2710,8 +2740,6 @@ Object.assign(RU, {
   "Next": "Далее",
   "No pieces match these filters.": "Нет изделий под эти фильтры.",
   "Could not load the list.": "Не удалось загрузить список.",
-  "Try again": "Повторить",
-  "Store": "Магазин",
   "All stores": "Все магазины",
 });
 
@@ -3145,28 +3173,19 @@ document.addEventListener("keydown", (e) => {
 window.addEventListener("resize", () => { if (S.facet) closeFacet(true); });
 
 Object.assign(RU, {
-  "Piece": "Изделие",
   "Back": "Назад",
   "This piece was not found.": "Изделие не найдено.",
   "since {d}": "с {d}",
-  "Reference": "Артикул",
-  "Barcode": "Штрихкод",
-  "Collection": "Коллекция",
   "Colour": "Цвет",
-  "Metal": "Металл",
-  "Stones": "Камни",
   "First seen": "Впервые в базе",
   "Hold": "Резерв и выдача",
   "Damage": "Повреждение",
   "Client": "Клиент",
   "Until": "До",
-  "Note": "Заметка",
   "Reserve": "Резервировать",
   "Book out": "Выдать",
-  "Damaged": "Повреждено",
   "Back in stock": "Вернуть в наличие",
   "Client reference": "Номер клиента",
-  "Optional": "необязательно",
   "Hold until": "Держать до",
   "Return date": "Дата возврата",
   "Who has it and why": "У кого и зачем",
@@ -3193,7 +3212,6 @@ Object.assign(RU, {
   "No recorded sales of this design yet.": "Продаж этой модели пока нет.",
   "Show all {n}": "Показать все {n}",
   "Show fewer": "Свернуть",
-  "Colibri": "Colibri",
   "Till": "Касса",
   "Training": "Учебный",
   "Sale voided": "Продажа аннулирована",
@@ -3214,7 +3232,6 @@ Object.assign(RU, {
   "Overdue in transit": "Задерживается в пути",
   "Dropped from incoming": "Выпало из поступлений",
   "First load": "Первичная загрузка",
-  "Arrived": "Поступило",
   "White gold": "Белое золото",
   "Yellow gold": "Жёлтое золото",
   "Rose gold": "Розовое золото",
@@ -3242,7 +3259,6 @@ Object.assign(RU, {
   "{s} is on its way to {t}.": "{s}: отправлено в «{t}».",
   "{s} is in stock in {t}.": "{s}: в наличии в «{t}».",
   "The transfer of {s} is cancelled.": "{s}: перемещение отменено.",
-  "No serial yet": "Серийного номера пока нет",
   "Serial number": "Серийный номер",
   "The piece came without its serial number. Enter the one on the piece.": "Изделие пришло без серийного номера. Введите номер, который на изделии.",
   "The piece is in the boutique: it moves to In stock.": "Изделие в бутике: оно переходит в «В наличии».",
@@ -3250,6 +3266,14 @@ Object.assign(RU, {
   "{s} has arrived and is in stock.": "{s}: поступило, в наличии.",
   "Enter the serial number.": "Введите серийный номер.",
   "This serial number is already on another piece.": "Этот серийный номер уже есть у другого изделия.",
+  "Write who has it and why.": "Напишите, у кого изделие и зачем.",
+  "Write what is wrong.": "Напишите, что не так.",
+  "No store with that code.": "Магазина с таким кодом нет.",
+  "Only a piece that is in stock can be sent to another store.": "Отправить в другой магазин можно только изделие в наличии.",
+  "The piece is already in that store.": "Изделие уже в этом магазине.",
+  "This piece is not in transfer.": "Изделие не находится в перемещении.",
+  "That change is not possible: the piece has moved meanwhile.": "Это изменение невозможно: статус изделия уже изменился.",
+  "Choose the store to send it to.": "Выберите магазин назначения.",
 });
 
 const REASON_WORDS = {
@@ -4099,7 +4123,6 @@ Object.assign(RU, {
   "Main": "Главное",
   "All colours": "Все цвета",
   "Make main": "Сделать главным",
-  "Remove": "Удалить",
   "Remove this photo?": "Удалить это фото?",
   "This cannot be undone.": "Это нельзя отменить.",
   "Shown for every colour of this design.": "Оно показывается для всех цветов этой модели.",
@@ -4361,20 +4384,10 @@ Object.assign(RU, {
   "Origin": "Происхождение",
   "TBD": "TBD",
   "Colibri data, as Colibri holds it. Read-only.": "Данные Colibri в том виде, как они хранятся в Colibri. Только чтение.",
-  "File: {f}": "Файл: {f}",
   "No Colibri record has been loaded for this piece yet.": "Запись Colibri для этого изделия ещё не загружена.",
   "Could not load this.": "Не удалось загрузить.",
-  "Try again": "Повторить",
   "Arrival": "Приход",
-  "Supplier": "Поставщик",
-  "Contract": "Договор",
-  "Supplier invoice": "Инвойс поставщика",
-  "Invoice date": "Дата инвойса",
-  "Currency": "Валюта",
   "Arrival date": "Дата прихода",
-  "Customs declaration": "Таможенная декларация",
-  "HS code": "Код ТН ВЭД",
-  "ИКПУ": "ИКПУ",
   "Codes": "Коды",
   "Colibri barcode": "Штрихкод Colibri",
   "Era barcode": "Штрихкод Era",
@@ -4395,6 +4408,7 @@ Object.assign(RU, {
   "Shelf price": "Цена на полке",
   "Price without VAT ({p}%)": "Цена без НДС ({p}%)",
   "Estimated margin": "Оценочная маржа",
+  "Item details": "Данные изделия",
 });
 
 const COLIBRI_COLUMNS = ["Бренд", "Линия продукции", "Артикул", "Серийный номер", "Наименование товара (рус)",
@@ -4507,8 +4521,6 @@ Object.assign(RU, {
   "Kind": "Вид",
   "Raised": "Поднято",
   "Answer": "Ответ",
-  "Sold": "Продано",
-  "Booked out": "Выдано",
   "Still in stock": "Есть в наличии",
   "Still in transit": "Всё ещё в пути",
   "Not delivered": "Не поставлено",
@@ -4718,10 +4730,7 @@ Object.assign(RU, {
   "Colibri differences": "Расхождения с Colibri",
   "Field": "Поле",
   "Ours": "У нас",
-  "Colibri": "Colibri",
   "Load": "Загрузка",
-  "Design": "Модель",
-  "Barcode": "Штрихкод",
   "All fields": "Все поля",
   "Keep ours": "Оставить наше",
   "Take Colibri's": "Взять из Colibri",
@@ -5069,11 +5078,9 @@ Object.assign(RU, {
   "Preparing the file…": "Готовим файл…",
   "Saved: {name}": "Сохранено: {name}",
   "Nothing to download: no piece matches these filters.": "Скачивать нечего: под фильтры не подходит ни одно изделие.",
-  "Barcode": "Штрихкод",
-  "Reference": "Артикул",
   "Model": "Модель",
-  "Collection": "Коллекция",
   "Price, so'm": "Цена, сум",
+  "Stock": "Склад",
 });
 
 function exportButton() {
@@ -5237,7 +5244,6 @@ const kitXlsxRead = (() => {
 })();
 
 Object.assign(RU, {
-  "Import": "Импорт",
   "Upload file for new arrivals": "Файл загрузки для новых поступлений",
   "The Colibri upload template (columns A–AK, unchanged) with our columns added from AL. Unknown values: leave empty or write TBD.":
     "Шаблон загрузки Colibri (столбцы A–AK без изменений) с нашими столбцами начиная с AL. Неизвестные значения: оставьте пустыми или напишите TBD.",
@@ -5248,7 +5254,6 @@ Object.assign(RU, {
   "Could not read this file. It must be an .xlsx workbook.": "Не удалось прочитать файл. Нужна книга .xlsx.",
   "The file has no rows under the headings.": "В файле нет строк под заголовками.",
   "These Colibri headings are missing: {h}": "В файле нет заголовков Colibri: {h}",
-  "File: {f}": "Файл: {f}",
   "Will update": "Будет обновлено",
   "No change": "Без изменений",
   "Waiting for the piece": "Ждут изделия",
@@ -5266,7 +5271,6 @@ Object.assign(RU, {
   "Taken off order": "Снято с заказа",
   "Waiting for their piece": "Ждут своего изделия",
   "Of which: {list}.": "Из них: {list}.",
-  "Loading…": "Загружаем…",
   "Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error.":
     "Исправьте строки с ошибками и загрузите файл снова. Пока есть ошибки, ничего не загружается.",
   "Nothing to load: every row is already on file.": "Загружать нечего: все строки уже в базе.",
@@ -5311,13 +5315,12 @@ Object.assign(RU, {
   "A row waits until its piece is in Stock (it arrives from Colibri). Remove a row that was loaded by mistake.": "Строка ждёт, пока её изделие не появится на Складе (оно приходит из Colibri). Строку, загруженную по ошибке, можно удалить.",
   "Checked: none of the waiting pieces is in stock yet.": "Проверено: ни одного из ожидаемых изделий на складе пока нет.",
   "Applied to {n} pieces. Still waiting: {w}.": "Применено к изделиям: {n}. Ещё ждут: {w}.",
-  "File": "Файл", "Loaded": "Загружено", "Remove": "Удалить",
+  "File": "Файл", "Loaded": "Загружено",
   "Remove the waiting row for {s}?": "Удалить ожидающую строку для {s}?",
   "The row from {f} will not be applied when the piece arrives. Nothing in stock changes.": "Строка из файла {f} не будет применена, когда изделие появится. На складе ничего не меняется.",
   "Removed the waiting row for {s}.": "Ожидающая строка для {s} удалена.",
-  "Item details": "Данные изделия",
-  "Subcategory": "Подкатегория", "Metal": "Металл", "Metal purity": "Проба", "Metal weight, g": "Вес металла, г",
-  "Stones": "Камни", "Certificate": "Сертификат", "Name (Uzbek)": "Наименование (узб)", "Store": "Магазин",
+  "Subcategory": "Подкатегория", "Metal purity": "Проба", "Metal weight, g": "Вес металла, г",
+  "Certificate": "Сертификат", "Name (Uzbek)": "Наименование (узб)",
   "Will be added to Stock, in transit.": "Будет добавлено на Склад, в пути.",
   "No serial number yet: it gets a temporary number until it arrives.": "Серийного номера пока нет: до поступления у изделия будет временный номер.",
   "New design": "Новая модель",

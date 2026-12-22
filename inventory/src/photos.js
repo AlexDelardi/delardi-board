@@ -19,7 +19,6 @@ Object.assign(RU, {
   "Main": "Главное",
   "All colours": "Все цвета",
   "Make main": "Сделать главным",
-  "Remove": "Удалить",
   "Remove this photo?": "Удалить это фото?",
   "This cannot be undone.": "Это нельзя отменить.",
   "Shown for every colour of this design.": "Оно показывается для всех цветов этой модели.",

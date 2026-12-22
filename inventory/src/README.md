@@ -16,9 +16,27 @@ goes through `stock-api`, whose contract is **`inventory/src/api/README.md`**
 ```
 cd inventory/src
 python3 build.py        # writes ../index.html
-node qa/test.js         # Playwright (Chromium) against qa/mock.js
-SHOTS=/tmp/shots node qa/test.js    # the same, saving screenshots
+node qa/test.js         # Playwright (Chromium) against qa/mock.js: everything, one count at the end
+node qa/test.js review import       # one screen or several: shell, list, review, piece, editor, import
+ONLY="review queue" node qa/test.js # only the groups whose name holds these words
+SHOTS=/tmp/shots node qa/test.js    # everything, saving screenshots
 ```
+
+Each screen has its own files, so that work on one screen stays out of the others:
+
+| Screen | Source | Styles | Checks |
+|---|---|---|---|
+| the shell and what several screens share | `app.js` | `css/base.css` | `qa/shell.js` |
+| the list, its filters, the export | `list.js`, `listx.js`, `export.js` | `css/list.css` | `qa/list.js` |
+| Review and Colibri | `review.js`, `diffs.js` | `css/review.css` | `qa/review.js` |
+| the piece page and Editor mode | `piece.js`, `more.js`, `editor.js`, `photos.js` | `css/piece.css` | `qa/piece.js`, `qa/editor.js` |
+| Import | `import.js` | `css/import.css` | `qa/import.js` |
+
+A Russian word stands in the file of the screen that shows it, and in `app.js` when several screens do. What the checks
+share (opening the page, a session, reading the bar and the list) is `qa/lib.js`.
+
+`qa/states.js` names the screens that take a few steps to reach (an import with errors, waiting rows, an open form, a
+sold piece); `node qa/shots.js <folder> [states] [widths] [languages]` takes pictures of the built page in them.
 
 From the repository root, `node qa/kit.cjs` checks the page against the kit's
 palette rules and `python3 qa/check-builds.py` checks that the committed page
@@ -36,7 +54,7 @@ other request.
 ## Files
 
 `build.py` puts `ui/kit.css` where `template.html` has the `/*__KIT_CSS__*/`
-marker, inlines the brand marks as data URIs (the vector wordmark
+marker and the files of `css/` at `/*__TOOL_CSS__*/` (base first, then the screens), inlines the brand marks as data URIs (the vector wordmark
 `brand/wordmark_white.svg`, the favicon) and drops these modules, in this
 order, just before the `/* ---- init */` marker in `app.js` (a module that is
 not there yet is skipped):

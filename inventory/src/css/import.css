@@ -1,0 +1,31 @@
+/* ===========================================================================
+   Import (import.js)
+   ========================================================================= */
+/* import: rows waiting for their pieces */
+.imp-waiting p { margin: 0 0 8px; }
+.imp-waiting .table-wrap { overflow-x: auto; background: var(--white); margin-top: 8px; }
+.imp-waiting .tbl td { white-space: normal; overflow-wrap: anywhere; vertical-align: middle; }
+.imp-waiting .tbl td.mono { white-space: nowrap; }
+
+/* import: the guide (what to fill and how) */
+.imp-guide { margin: 16px 0 20px; border: 1px solid var(--mist); background: var(--white); }
+.imp-guide > summary { min-height: var(--tap); display: flex; align-items: center; padding: 0 16px; cursor: pointer; font-weight: 700; color: var(--navy); }
+.imp-guide[open] > summary { border-bottom: 1px solid var(--mist); }
+.imp-guide ol, .imp-guide ul { margin: 14px 16px 0 16px; padding-left: 22px; max-width: 86ch; }
+.imp-guide li { margin: 0 0 8px; line-height: 1.5; }
+.imp-guide .table-wrap { margin: 14px 16px 16px; overflow-x: auto; }
+.imp-guide .tbl td, .imp-guide .tbl th { white-space: normal; vertical-align: top; }
+.imp-guide .tbl td.mono { white-space: nowrap; }
+.imp-guide .tbl td:nth-child(4) { white-space: normal; overflow-wrap: anywhere; }
+
+/* the file box, the summary cards, the preview */
+#imp-file:focus-visible + *, #imp-pick-label:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
+.imp-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: var(--card); border: 1px solid var(--card); }
+.imp-card .lbl { margin: 0; color: var(--slate); }
+.imp-card .tc-n { font-size: 20px; font-weight: 700; color: var(--navy-deep); font-variant-numeric: tabular-nums; }
+.imp-card.bad { background: var(--white); border-color: var(--alert); }
+.imp-card.bad .tc-n { color: var(--alert); }
+.imp-actions { margin: 12px 0; }
+.tbl.imp td { vertical-align: top; padding: 8px 10px; }
+.tbl.imp .imp-res .imp-msg { display: block; margin-top: 4px; color: var(--slate); overflow-wrap: anywhere; }
+.tbl.imp tr.imp-error .imp-msg { color: var(--ink); }

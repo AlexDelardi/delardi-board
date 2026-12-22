@@ -20,14 +20,13 @@ const IDLE_MIN = 15;                      // touch devices only, as the till
 
 /* ---------------------------------------------------------------- language
    English is written in the code; Russian comes from this table, keyed by the
-   English. Anything missing from the table simply shows in English. */
+   English. Anything missing from the table simply shows in English. Each source
+   file adds its own words (Object.assign(RU, …) at its top); here are the shell's and those of several screens. */
 const RU = {
   // shell
-  "Stock": "Склад",
   "Locked.": "Заблокировано.",
   "Pieces": "Изделия",
   "Review": "Проверка",
-  "Loading…": "Загружаем…",
   // server messages (inventory/src/api/README.md)
   "This account does not have access to Stock.": "У этой учётной записи нет доступа к складу.",
   "Your account cannot look up stock.": "Ваша учётная запись не может просматривать склад.",
@@ -36,8 +35,6 @@ const RU = {
   "Your session has expired. Enter your passcode again.": "Сеанс истёк. Введите код доступа ещё раз.",
   "No piece with that reference.": "Изделия с таким номером нет.",
   "No client with that reference.": "Клиента с таким номером нет.",
-  "Write who has it and why.": "Напишите, у кого изделие и зачем.",
-  "Write what is wrong.": "Напишите, что не так.",
   "Something went wrong on the server.": "Ошибка на сервере.",
   "No connection. Check the Wi-Fi and try again.": "Нет связи. Проверьте Wi-Fi и попробуйте ещё раз.",
   "The server did not answer. Try again.": "Сервер не ответил. Попробуйте ещё раз.",
@@ -54,14 +51,46 @@ const RU = {
   "Every training piece goes back to how it started. Real stock is not touched.": "Все учебные изделия вернутся в исходное состояние. Реальный склад не затрагивается.",
   "Reset": "Сбросить",
   "Training data is reset.": "Учебные данные сброшены.",
-  "No store with that code.": "Магазина с таким кодом нет.",
-  "Only a piece that is in stock can be sent to another store.": "Отправить в другой магазин можно только изделие в наличии.",
-  "The piece is already in that store.": "Изделие уже в этом магазине.",
-  "This piece is not in transfer.": "Изделие не находится в перемещении.",
-  "That change is not possible: the piece has moved meanwhile.": "Это изменение невозможно: статус изделия уже изменился.",
-  "Choose the store to send it to.": "Выберите магазин назначения.",
   // review placeholder (used only if review.js is not built in)
   "Open review items come here.": "Здесь будут открытые вопросы на проверку.",
+  // on more than one screen: a word that only one screen shows stands in that screen's own file
+  "Loading…": "Загружаем…",
+  "Search": "Поиск",
+  "State": "Статус",
+  "Brand": "Бренд",
+  "All brands": "Все бренды",
+  "Category": "Категория",
+  "Serial": "Серийный №",
+  "Size": "Размер",
+  "Price": "Цена",
+  "Try again": "Повторить",
+  "Store": "Магазин",
+  "Piece": "Изделие",
+  "Reference": "Артикул",
+  "Barcode": "Штрихкод",
+  "Collection": "Коллекция",
+  "Metal": "Металл",
+  "Stones": "Камни",
+  "Note": "Заметка",
+  "Damaged": "Повреждено",
+  "Optional": "необязательно",
+  "Colibri": "Colibri",
+  "Arrived": "Поступило",
+  "No serial yet": "Серийного номера пока нет",
+  "Remove": "Удалить",
+  "File: {f}": "Файл: {f}",
+  "Supplier": "Поставщик",
+  "Contract": "Договор",
+  "Supplier invoice": "Инвойс поставщика",
+  "Invoice date": "Дата инвойса",
+  "Currency": "Валюта",
+  "Customs declaration": "Таможенная декларация",
+  "HS code": "Код ТН ВЭД",
+  "ИКПУ": "ИКПУ",
+  "Sold": "Продано",
+  "Booked out": "Выдано",
+  "Design": "Модель",
+  "Import": "Импорт",
 };
 // Counted nouns: English one/many; Russian one/few/many.
 const PL = {
