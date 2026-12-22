@@ -388,6 +388,75 @@ module.exports = async (browser) => {
     } finally { setV2(true); }
   }
 
+  // ------------------------------------------- client view: sold-out designs are not in the grid (guideline v4)
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    const goneN = MODELS.filter((m) => !m.in_stock && !(m.qty_transit > 0) && !m.to_order).length, kept = total - goneN;
+    const line = () => page.evaluate(() => (document.querySelector(".count-line > span") || {}).textContent);
+    const counted = (n) => page.waitForFunction((x) => (document.querySelector(".count-line > span") || {}).textContent === x + " models", n);
+    const client = (on) => page.evaluate((v) => setClient(v), on);
+    await page.goto(PAGE + "#/list?avail=all"); await page.waitForSelector(".cards .card");
+    ok(goneN > 5 && kept > 60 && (await line()) === total + " models", "client grid: the staff's list counts the sold-out designs", [goneN, kept, await line()]);
+    await client(true); await counted(kept);
+    ok(await count(page, ".cards .card") === 60 && await count(page, ".card.out") === 0, "client grid: a first page of 60, no sold-out design in it", await count(page, ".cards .card"));
+    ok((await page.textContent(".more .count-line")) === `Showing 60 of ${kept}`, "client grid: Show more promises what can be shown", await page.textContent(".more .count-line"));
+    await page.click(".more .btn"); await page.waitForFunction((n) => document.querySelectorAll(".cards .card").length === n, kept);
+    ok(await count(page, ".more") === 0 && await count(page, ".card.out") === 0 && (await line()) === kept + " models", "client grid: and gives exactly that, then stops");
+    await client(false); await settle(page);
+    ok(await count(page, ".card.out") === goneN && (await line()) === total + " models", "client grid: left, the staff's list is whole again", [await count(page, ".card.out"), await line()]);
+    // sold-out designs mixed in with the rest (by brand): the first page is filled all the same
+    await client(true);
+    await page.goto(PAGE + "#/list?avail=all&sort=brand"); await counted(kept);
+    ok(await count(page, ".cards .card") >= 60 && await count(page, ".card.out") === 0, "client grid by brand: a full first page", await count(page, ".cards .card"));
+    const seen = new Set(await page.$$eval(".cards a.card", (n) => n.map((x) => x.getAttribute("href"))));
+    ok(seen.size === await count(page, ".cards .card"), "client grid by brand: no design twice");
+    // the number of sold-out designs does not come: said, and asked again
+    const noOut = async (route) => (route.request().postData() || "").includes('"availability":"out"') ? route.fulfill({ status: 500, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ error: "Busy." }) }) : route.fallback();
+    await page.route(API, noOut);
+    await page.goto(PAGE + "#/list?avail=all&sort=price_asc"); await page.waitForSelector(".err-panel");
+    ok((await line()) === "…" && await count(page, ".more") === 0 && await count(page, ".card.out") === 0, "client grid: with no answer no number is promised", await line());
+    await page.unroute(API, noOut); await page.click(".err-panel .btn"); await counted(kept);
+    ok(await count(page, ".err-panel") === 0, "client grid: Try again asks again");
+    // a search that finds only sold-out designs
+    const sold = MODELS.find((m) => !m.in_stock && !(m.qty_transit > 0) && !m.to_order);
+    await page.goto(PAGE + "#/list?q=" + sold.model_id); await page.waitForSelector(".empty");
+    ok((await line()) === "0 models", "client grid: a search that finds only a sold-out design finds nothing", await line());
+    await client(false); await page.waitForSelector(".cards .card");
+    ok(await count(page, ".card.out") === 1, "client grid: and staff see it");
+    // the staff's Sold out list does not become the client's, by its address or by the session's choice
+    await page.goto(PAGE + "#/list?avail=out"); await page.waitForSelector(".card.out");
+    await client(true); await page.waitForFunction(() => document.querySelectorAll(".cards .card").length > 0 && !document.querySelector(".card.out"));
+    ok(lastF(log).availability === "boutique" && !(await page.textContent("main")).includes("Sold out"), "client grid: over Sold out the client sees what is in the boutique", [lastF(log), await page.textContent("h1.page")]);
+    await client(false); await page.waitForSelector(".card.out");
+    ok(lastF(log).availability === "out" && (await page.textContent(".pills")).includes("Sold out"), "client grid: left, Sold out is back", lastF(log));
+    // opened recently
+    await page.goto(PAGE + "#/model/" + sold.model_id); await page.waitForSelector(".mp-top");
+    await page.goto(PAGE + "#/"); await page.waitForSelector(`.card[href='#/model/${sold.model_id}']`);
+    await client(true); await settle(page);
+    ok(await count(page, `.card[href='#/model/${sold.model_id}']`) === 0, "client start: a sold-out design opened before is not shown");
+    ok(errors.length === 0, "client grid: no script errors", errors);
+    await ctx.close();
+  }
+
+  // ------------------------------------------- the list's search: what is typed while an answer is on its way stays
+  {
+    const { ctx, page, log, errors } = await open(browser);
+    await unlock(page);
+    await page.goto(PAGE + "#/list"); await page.waitForSelector(".cards .card");
+    const slow = async (route) => { await new Promise((r) => setTimeout(r, 700)); return route.fallback(); };
+    await page.route(API, slow);
+    await page.click("#q-list"); await page.keyboard.type("glacier ");
+    await page.waitForTimeout(500);                                   // asked; the answer is on its way
+    await page.keyboard.type("uno");
+    await page.waitForFunction(() => location.hash.includes("glacier+uno")); await page.waitForTimeout(1800);
+    const q = await page.evaluate(() => { const n = document.querySelector("#q-list"); return [n.value, document.activeElement === n, n.selectionStart]; });
+    ok(q[0] === "glacier uno" && q[1] && q[2] === 11 && lastF(log).q === "glacier uno", "search in the list: letters typed during an answer, and the space before them, stay, with the cursor", [q, lastF(log).q]);
+    await page.unroute(API, slow);
+    ok(errors.length === 0, "search in the list: no script errors", errors);
+    await ctx.close();
+  }
+
   // ------------------------------------------- owner-only tools, and tiles with nothing in stock
   {
     const { ctx, page } = await open(browser);

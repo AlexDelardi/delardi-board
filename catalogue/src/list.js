@@ -69,10 +69,10 @@ function renderStart() {
     searchBox(""),
     entry,
   ];
-  if (S.recent && S.recent.rows && S.recent.rows.length) {
+  if (S.recent && S.recent.rows && forView(S.recent.rows).length) {
     out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("Opened recently") }),
       el("button", { class: "linkbtn", type: "button", onclick: () => { store(RECENT_KEY, null); S.recent = null; render(); }, text: tr("Clear") })]));
-    out.push(el("div", { class: "cards", style: "margin-bottom:30px" }, S.recent.rows.slice(0, 8).map(card)));
+    out.push(el("div", { class: "cards", style: "margin-bottom:30px" }, forView(S.recent.rows).slice(0, 8).map(card)));
   }
   // New arrivals are the head of the list; with the list off (filter_version 1) there is nothing to head
   if (v2on()) {
@@ -254,9 +254,65 @@ function photoBox(m) {
   if (!url) return el("div", { class: "ph" }, [el("span", { text: tr("Photo coming soon") })]);
   return el("div", { class: "ph photo" }, [el("img", { src: url, alt: modelTitle(m), loading: "lazy", decoding: "async" })]);
 }
+// In client view a sold-out design is not shown (guideline v4): what we have, expect, can order or hold is. Only a list of
+// everything ("All") holds sold-out designs. The service counts them with the rest, so the page asks for their number and
+// takes it off the total, and reads on until a page of designs that can be shown is there.
+const forView = (rows) => (S.client ? rows.filter((m) => availOf(m) !== "out") : rows);
+const hidesSold = (L) => !!S.client && L.f.availability === "all";
+// What is still to load is counted in designs asked for (the ids), not in cards drawn: a design that left the Catalogue
+// after the filter was built has no card, and is taken off the total rather than promised.
+function listCount(L) {
+  const asked = L.ids.length, shown = forView(L.rows).length;
+  if (asked >= L.total) return { shown, total: shown };
+  if (!hidesSold(L)) return { shown, total: L.total - (asked - shown) };
+  if (L.sold === undefined) return { shown, total: null };   // the number of sold-out designs is not in yet
+  return { shown, total: Math.max(shown, L.total - L.sold - (asked - L.rows.length)) };
+}
+async function loadMore(L, limit) {
+  const at = L.ids.length;
+  const d = await v2List(L.f, at, limit);
+  if (L.ids.length !== at) return;   // the same part came by another request
+  L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total; L.pref = Object.assign(L.pref || {}, d.pref);
+  if (!d.ids.length) L.total = L.ids.length;   // the server has no more: nothing is promised
+}
+// Client view's list of everything: the number of sold-out designs, then designs until `want` of them can be shown.
+const V2_LIMIT_MAX = 200;   // the most ids the filtered list gives in one answer
+async function fillForClient(L, want) {
+  if (L.filling) return;
+  L.filling = true; L.fillError = null;
+  const here = () => S.list === L && S.client && !S.locked;
+  try {
+    if (L.sold === undefined) L.sold = (await call("list", v2Req({ ...L.f, availability: "out" }, { limit: 1, offset: 0 }))).total || 0;
+    for (let limit = PAGE; here(); limit = V2_LIMIT_MAX) {
+      const c = listCount(L);
+      if (c.shown >= Math.min(want, c.total)) break;
+      await loadMore(L, limit);
+    }
+  } catch (e) { if (want > PAGE) { if (here()) toast(e.message, true); } else L.fillError = e.message; }
+  L.filling = false;
+  if (here() && parseHash().view === "list") redrawList();
+}
+// Draws the list again under the person's hands: the place on the page and the cursor in the search field stay.
+function redrawList() {
+  const q = $("#q-list"), at = q && document.activeElement === q ? q.selectionStart : null, y = window.scrollY;
+  render(); window.scrollTo(0, y);
+  if (at !== null) focusSearch(at);
+}
+function focusSearch(at) {
+  const n = $("#q-list");
+  if (!n || S.sheet) return;
+  n.focus();
+  try { n.setSelectionRange(at, at); } catch (err) { /* ignore */ }
+}
 function renderList() {
   const L = S.list || { f: emptyV2(), rows: null, ids: [], total: 0 };
   const f = L.f;
+  // Client view turned on or off over a list: a staff member's Sold out (or Held) is not the client's list, so the same
+  // address may now name another one.
+  if (!L.off && L.client !== !!S.client) {
+    const was = L.client; L.client = !!S.client;
+    if (was !== undefined && L.key !== JSON.stringify(v2Req(filtersFromV2(parseHash().params)))) { L.rows = null; setTimeout(route, 0); }
+  }
   // The server's filter engine is off (filter_version 1): no list, and a plain word on what to do.
   if (L.off) {
     return [crumbs([{ text: tr("Home"), href: "#/" }, { text: tr("Catalogue") }]), el("h1", { class: "page", text: tr("Catalogue") }),
@@ -269,16 +325,22 @@ function renderList() {
     if ("availability" in patch) { patch = { ...patch, availSet: true }; chooseAvail(patch.availability); }
     S.list.keepScroll = true; go(listHash({ ...f, ...patch }));
   };
-  // Search in place: the address follows without filling the history.
-  const q = el("input", { type: "search", value: f.q, placeholder: tr("Search in this list"), "aria-label": tr("Search in this list"), autocomplete: "off", enterkeyhint: "search",
+  // Search in place: the address follows without filling the history. What is typed while an answer is on its way stays.
+  const typing = renderList._q, raw = renderList._raw;
+  const q = el("input", { type: "search", value: typing ? typing.text : raw && raw.trim() === f.q ? raw : f.q, placeholder: tr("Search in this list"), "aria-label": tr("Search in this list"), autocomplete: "off", enterkeyhint: "search",
     oninput: (e) => {
       clearTimeout(renderList._t);
-      const v = e.target.value;
+      const n = e.target, mine = renderList._q = { text: n.value, at: n.selectionStart };
       renderList._t = setTimeout(() => {
-        const h = listHash({ ...f, q: v.trim() });
+        const at = n.selectionStart;
+        if (renderList._q === mine) renderList._q = null;
+        if (parseHash().view !== "list" || S.locked || !S.list) return;
+        renderList._raw = mine.text.trim() ? mine.text : "";   // a space at its end stays in the field: a next word may follow
+        const h = listHash({ ...S.list.f, q: mine.text.trim() });
         try { history.replaceState(history.state, "", h); } catch (err) { /* ignore */ }
-        const pos = e.target.selectionStart;
-        route().then(() => { const n = $("#q-list"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) { /* ignore */ } } });
+        const done = route();   // draws the page at once, and again when the answer is there
+        focusSearch(at);
+        done.then(() => { if (document.activeElement === document.body) focusSearch(renderList._q ? renderList._q.at : at); });
       }, 380);
     } });
   q.id = "q-list";
@@ -302,29 +364,27 @@ function renderList() {
     bar,
   ];
   if (L.error) { out.push(loadFailed(L.error)); return out; }
-  // What is still to load is counted in designs asked for (the ids), not in cards drawn: a design that left the
-  // Catalogue after the filter was built has no card, and is taken off the total in both lines rather than promised.
-  const asked = L.rows ? L.ids.length : 0;
-  const shownTotal = L.rows ? L.total - (asked - L.rows.length) : 0;
-  out.push(el("div", { class: "count-line" }, [L.rows ? el("span", { text: tr("{n} models", { n: shownTotal }) }) : el("span", { text: "…" }), pills]));
-  if (!L.rows) { out.push(el("div", { class: "cards" }, Array.from({ length: 8 }, () => el("div", { class: "skel" })))); return out; }
-  if (!L.rows.length) {
+  const c = L.rows ? listCount(L) : { shown: 0, total: null }, fillError = hidesSold(L) && L.fillError;
+  // client view: the sold-out designs' number, and enough designs to fill the first page
+  if (L.rows && hidesSold(L) && !fillError && (c.total === null || c.shown < Math.min(PAGE, c.total))) setTimeout(() => { if (S.list === L && hidesSold(L)) fillForClient(L, PAGE); }, 0);
+  out.push(el("div", { class: "count-line" }, [el("span", { text: c.total === null ? "…" : tr("{n} models", { n: c.total }) }), pills]));
+  if (fillError) out.push(errorPanel(tr("Could not load this page."), fillError, () => { L.fillError = null; render(); }));
+  if (!L.rows || (!c.shown && c.total !== 0 && !fillError)) { out.push(el("div", { class: "cards" }, Array.from({ length: 8 }, () => el("div", { class: "skel" })))); return out; }
+  if (!c.shown && fillError) return out;
+  if (!c.shown) {
     out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing matches.") }), el("div", { text: tr("Try fewer words, or take a filter off.") }),
       n || f.q ? el("p", {}, [el("a", { class: "btn", href: listHash({ availability: f.availability, availSet: f.availSet }), text: tr("Clear all") })]) : null]));
     return out;
   }
-  out.push(el("div", { class: "cards" }, L.rows.map(card)));
-  if (asked < L.total) {
+  out.push(el("div", { class: "cards" }, forView(L.rows).map(card)));
+  if (c.total !== null && c.shown < c.total) {
     const more = el("button", { class: "btn", type: "button", onclick: async () => {
       more.disabled = true; more.textContent = "…";
-      try {
-        const d = await v2List(f, L.ids.length, PAGE);
-        L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total; L.pref = Object.assign(L.pref || {}, d.pref);
-        if (!d.ids.length) L.total = L.ids.length;   // the server has no more: nothing is promised
-      } catch (e) { if (!S.locked) toast(e.message, true); }
+      if (hidesSold(L)) { fillForClient(L, c.shown + PAGE); return; }
+      try { await loadMore(L, PAGE); } catch (e) { if (!S.locked) toast(e.message, true); }
       const y = window.scrollY; render(); window.scrollTo(0, y);
     } }, [tr("Show more")]);
-    out.push(el("div", { class: "more" }, [el("span", { class: "count-line", style: "margin:0 14px 0 0", text: tr("Showing {a} of {n}", { a: L.rows.length, n: shownTotal }) }), more]));
+    out.push(el("div", { class: "more" }, [el("span", { class: "count-line", style: "margin:0 14px 0 0", text: tr("Showing {a} of {n}", { a: c.shown, n: c.total }) }), more]));
   }
   return out;
 }
