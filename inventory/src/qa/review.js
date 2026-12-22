@@ -73,7 +73,7 @@ module.exports = async (run, browser) => {
     const before = listCalls().length;
     await page.click("#tab-pieces");
     await settled(page);
-    check("review: the list is refreshed after a resolve", listCalls().length > before && /Damaged/.test(await page.textContent("#totals")));
+    check("review: the list is refreshed after a resolve", listCalls().length > before && /damaged/.test(await page.textContent("#totals")));
     // 409 keeps the row
     await openReview(page);
     await page.click('#rv-rows tr.rrow[data-review="1"] button[data-answer="sold"]');

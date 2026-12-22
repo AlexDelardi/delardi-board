@@ -229,7 +229,7 @@ module.exports = async (run, browser) => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const piece = mock.pieces.filter((p) => p.state === "in_stock" && onPage1(p))[0];
-    const cardN = async (s) => { const n = await page.$(`#totals .tot[data-state="${s}"] .t-n`); return n ? Number((await n.textContent()).match(/\d+/)[0]) : 0; };
+    const cardN = async (s) => { const n = await page.$(`#totals .tot[data-state="${s}"]`); return n ? Number((await n.textContent()).match(/\d+/)[0]) : 0; };
     const before = { in_stock: await cardN("in_stock"), reserved: await cardN("reserved"), booked_out: await cardN("booked_out") };
     await openId(page, piece.piece_id);
     // Book out with an empty note is refused on the page
@@ -349,7 +349,7 @@ module.exports = async (run, browser) => {
   await run("piece page: in flight", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
-    const cardN = async (s) => { const n = await page.$(`#totals .tot[data-state="${s}"] .t-n`); return n ? Number((await n.textContent()).match(/\d+/)[0]) : 0; };
+    const cardN = async (s) => { const n = await page.$(`#totals .tot[data-state="${s}"]`); return n ? Number((await n.textContent()).match(/\d+/)[0]) : 0; };
     const waitSent = async (n) => { for (let k = 0; k < 40 && setCalls().length === n; k++) await page.waitForTimeout(50); };
     const pcs = mock.pieces.filter((p) => p.state === "in_stock" && onPage1(p));
     const startReserve = async (piece) => {
@@ -541,7 +541,7 @@ module.exports = async (run, browser) => {
     await page.$eval(`#rows tr.prow:nth-child(${pick})`, (r) => r.scrollIntoView({ block: "center" }));
     const y0 = await page.evaluate(() => Math.round(window.scrollY));
     check("setup: the list is scrolled", y0 > 100 && n >= 12, y0 + " / " + n);
-    await page.click(`#rows tr.prow:nth-child(${pick}) td.brand`);
+    await page.click(`#rows tr.prow:nth-child(${pick}) td.c-piece`);
     await page.waitForFunction((i) => S.pc && S.pc.d && S.pc.id === i, pid);
     check("open: the address is #/piece/<id>", await page.evaluate((i) => location.hash === "#/piece/" + encodeURIComponent(i), pid));
     check("open: the page starts at the top, its heading focused", await page.evaluate(() => window.scrollY === 0 && document.activeElement === document.querySelector("#pc-title")));
@@ -657,7 +657,7 @@ module.exports = async (run, browser) => {
     // list → A → Review → B → Back (to Review) → the browser's Back (to A) → A's Back: one step back, to the list
     const h0 = await page.evaluate(() => location.hash);
     const a = await page.$eval("#rows tr.prow:nth-child(3)", (r) => r.getAttribute("data-piece"));
-    await page.click("#rows tr.prow:nth-child(3) td.brand");
+    await page.click("#rows tr.prow:nth-child(3) td.c-piece");
     await pieceOn(a);
     await page.click("#tab-review");
     await page.waitForSelector("#rv-rows .rv-piece");
@@ -710,7 +710,7 @@ module.exports = async (run, browser) => {
     await settled(page);
     mock.delay.piece = 700;
     const c = await page.$eval("#rows tr.prow:nth-child(4)", (r) => r.getAttribute("data-piece"));
-    await page.click("#rows tr.prow:nth-child(4) td.brand");
+    await page.click("#rows tr.prow:nth-child(4) td.c-piece");
     await page.waitForSelector("#pc-heading");
     check("slow load: the loading heading takes the focus first", await page.evaluate(() => document.activeElement === document.querySelector("#pc-heading")));
     check("slow load: the heading shows no focus ring", await page.evaluate(() => getComputedStyle(document.querySelector("#pc-heading")).outlineStyle === "none"));
@@ -763,9 +763,9 @@ module.exports = async (run, browser) => {
     check("transfer: the page shows from, to and the note", /From\s*Training store A/.test(hold) && /To\s*Training store B/.test(hold) && /For the weekend event/.test(hold), hold);
     check("transfer: in transfer → Receive and Cancel transfer", (await actionLabels(page)).join("|") === "Receive|Cancel transfer", (await actionLabels(page)).join("|"));
     await back(page);
-    await page.waitForFunction(() => !S.listBusy && [...document.querySelectorAll("#rows tr.prow")].some((r) => /→/.test(r.querySelector("td.store").textContent)));
-    check("transfer: the list row shows where it is going", norm(await page.$eval('#rows tr[data-id="' + trainId(1) + '"] td.store', (n) => n.textContent)) === "Training store A → Training store B");
-    check("transfer: a totals card for In transfer", norm(await page.textContent('#totals .tot[data-state="in_transfer"]')).includes("1 piece"));
+    await page.waitForFunction(() => !S.listBusy && [...document.querySelectorAll("#rows tr.prow")].some((r) => /→/.test(r.querySelector("td.c-store").textContent)));
+    check("transfer: the list row shows where it is going", norm(await page.$eval('#rows tr[data-id="' + trainId(1) + '"] td.c-store', (n) => n.textContent)) === "Training store A → Training store B");
+    check("transfer: a totals card for In transfer", norm(await page.textContent('#totals .tot[data-state="in_transfer"]'))=== "1 in transfer");
     await openId(page, trainId(1));
     check("transfer: history says Sent with the stores", /Sent to another store/.test(norm(await page.textContent("#pc-history li"))) && /Training store A → Training store B/.test(norm(await page.textContent("#pc-history li"))), norm(await page.textContent("#pc-history li")));
     await shot(page, "t02-training-transfer");
@@ -828,7 +828,7 @@ module.exports = async (run, browser) => {
     await page.$eval("#train-reset", (b) => b.click());
     await yes(page);
     await page.waitForFunction(() => !document.querySelector("#piece-page") && !S.listBusy && document.querySelectorAll('#totals .tot').length === 1);
-    check("reset: train_reset, page closed, twelve pieces in stock again", callsOf("train_reset").length === 1 && norm(await page.textContent("#totals")).includes("12 pieces")
+    check("reset: train_reset, page closed, twelve pieces in stock again", callsOf("train_reset").length === 1 && norm(await page.textContent("#totals")).includes("12 in stock")
       && mock.trainPieces.every((x) => x.state === "in_stock"));
     check("training actions: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -845,7 +845,7 @@ module.exports = async (run, browser) => {
     // the list: "No serial yet", and the temporary number still finds it
     await page.fill("#f-q", "T-000123");
     await page.waitForFunction(() => S.list && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 1 && /T-000123/.test(JSON.stringify(S.list.rows)));
-    const cell = await page.$eval("#rows tr.prow td.serial", (n) => ({ t: n.textContent.trim(), title: n.title }));
+    const cell = await page.$eval("#rows tr.prow td.c-serial", (n) => ({ t: n.firstChild.textContent.trim(), title: n.querySelector(".meta").textContent }));
     check("list: a piece without its serial shows No serial yet", cell.t === "No serial yet" && cell.title === "T-000123", JSON.stringify(cell));
     await page.fill("#f-q", "");
     await settled(page);
@@ -939,7 +939,7 @@ module.exports = async (run, browser) => {
     await page.waitForFunction((id) => !S.listBusy && !!document.querySelector(`#rows tr[data-id="${id}"] img.thumb`), pA.piece_id);
     const cell = (id) => page.$eval(`#rows tr[data-id="${id}"] td:first-child`, (td) => {
       const i = td.querySelector(".thumb");
-      return i ? { tag: i.tagName, src: i.getAttribute("src"), lazy: i.getAttribute("loading"), alt: i.getAttribute("alt"), first: td.firstElementChild === i, hidden: i.getAttribute("aria-hidden") } : null;
+      return i ? { tag: i.tagName, src: i.getAttribute("src"), lazy: i.getAttribute("loading"), alt: i.getAttribute("alt"), first: td.firstElementChild.firstElementChild === i, hidden: i.getAttribute("aria-hidden") } : null;
     });
     const ownA = mock.photos.filter((x) => x.model_id === pA.model_id && x.variant_id === pA.variant_id).sort((a, b) => a.ord - b.ord);
     const a = await cell(pA.piece_id), b = await cell(pB.piece_id), c = await cell(pC.piece_id);
@@ -953,7 +953,7 @@ module.exports = async (run, browser) => {
     check("list: a photo that does not load gives way to the placeholder", await page.$eval(`#rows tr[data-id="${pB.piece_id}"] td:first-child`, (td) => !td.querySelector("img") && !!td.querySelector("span.thumb.none")));
     check("list: a piece with no photo shows the neutral placeholder, hidden from screen readers", c && c.tag === "SPAN" && c.first && c.hidden === "true" && !c.src, JSON.stringify(c));
     check("list: every row has exactly one thumbnail or placeholder", await page.$$eval("#rows tr.prow", (rs) => rs.every((r) => r.querySelectorAll("td:first-child .thumb").length === 1)));
-    check("list: the serial cell still reads only the serial", (await colText(page, 0)).every((t, i) => t === (page1[i].serial_pending ? "No serial yet" : page1[i].serial)), (await colText(page, 0)).slice(0, 3).join());
+    check("list: the serial cell still reads only the serial", (await colText(page, 2)).every((t, i) => t === (page1[i].serial_pending ? "No serial yet" + page1[i].serial : page1[i].serial)), (await colText(page, 2)).slice(0, 3).join());
     check("list: no photo request is made for the list", calls("photos").length === 0);
 
     // the piece page, for a login that only sees Stock

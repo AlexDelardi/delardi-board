@@ -34,11 +34,13 @@ const onImport = (name, here, act) => ({ name, here, hash: "#/import", tab: "#/i
 
 module.exports = [
   // the list
-  list("pieces-filtered", ["#f-clear", "#rows tr.prow"], async (page) => { await page.selectOption("#f-brand", "Zz Jeweller"); await page.selectOption("#f-state", "in_stock"); await page.waitForFunction(() => !S.listBusy && S.list.rows.every((r) => r.state === "in_stock")); }),
+  list("pieces-filtered", ["#f-clear", "#rows tr.prow"], async (page) => { await page.selectOption("#f-brand", "Zz Jeweller", { force: true }); await page.click('#totals .tot[data-state="in_stock"]'); await page.waitForFunction(() => !S.listBusy && S.list.rows.every((r) => r.state === "in_stock")); }),
   list("pieces-none", "#rows tr.empty", async (page) => { await page.fill("#f-q", "zz nothing like it"); await page.waitForSelector("#rows tr.empty"); }),
   list("pieces-checklist", ["#facet-pop .fp-row", "#facet-pop .fp-actions"], steps(click('.th-filter[data-facet="state"]'), wait("#facet-pop .fp-actions"))),
+  list("pieces-more", ["#filters-panel #fl-show", "#filters-panel #fl-sort"], steps(click("#f-more"), wait("#fl-show"))),
+  list("pieces-totals", "#totals-box tbody tr", steps(click("#totals-open"), wait("#totals-box"))),
   // pieces in transit without their serial: a temporary number each, two alike (the same design and size)
-  list("pieces-no-serial", "#rows tr.prow", async (page) => { await page.selectOption("#f-state", "in_transit"); await page.waitForFunction(() => !S.listBusy && S.list.rows.length > 1 && S.list.rows.every((r) => r.state === "in_transit")); }, { prep: noSerial }),
+  list("pieces-no-serial", "#rows tr.prow", async (page) => { await page.click('#totals .tot[data-state="in_transit"]'); await page.waitForFunction(() => !S.listBusy && S.list.rows.length > 1 && S.list.rows.every((r) => r.state === "in_transit")); }, { prep: noSerial }),
   // Review and Colibri
   { name: "review-answer", here: ["#rv-rows tr.rrow.open", "#rv-form"], hash: "#/review", tab: "#/review", act: steps(click('#rv-rows tr.rrow button[data-answer="damaged"]'), wait("#rv-form")) },
   { name: "review-none", here: "#rv-empty", hash: "#/review", tab: "#/review", prep: (m) => { m.reviews.length = 0; }, act: wait("#rv-empty") },

@@ -109,22 +109,22 @@ module.exports = async (run, browser) => {
     const tabs = await page.$$eval(".kit-tabs .kit-tab", (ns) => ns.map((n) => n.textContent.trim()));
     check("RU: tabs Изделия / Проверка / Импорт", tabs.join() === "Изделия,Проверка 5,Colibri 5,Импорт", tabs.join());
     const heads = await page.$$eval(".tbl thead th", (ns) => ns.map((n) => n.textContent.replace(/[↕↑↓▾]/g, "").trim()));   // without the sort arrow and the checklist ▾
-    check("RU: the column heads", heads.join("|") === "Серийный №|Бренд|Артикул / Модель|Размер|Статус|Поступило|Цена", heads.join("|"));
-    const opts = await page.$$eval("#f-state option", (ns) => ns.map((n) => n.textContent.trim()));
-    check("RU: state words", opts.join() === ["Все статусы"].concat(ORDER.map((s) => WORDS_RU[s])).join(), opts.join());
+    check("RU: the column heads", heads.join("|") === "Изделие|Размер|Серийный №|Статус|Поступило|Цена, сум", heads.join("|"));
+    const lbls = await page.evaluate(() => { openFilters(); const t = (s) => [...document.querySelectorAll("#filters-panel " + s)].map((n) => n.textContent.trim()); const r = [t("#fl-state .fp-l"), t(".lbl")]; S.fp.layer.close(); return r; });
+    const opts = lbls[0];
+    check("RU: state words", opts.join() === ORDER.map((s) => WORDS_RU[s]).join(), opts.join());
     const cats = await page.$$eval("#f-cat option", (ns) => ns.map((n) => n.value + "=" + n.textContent.trim()));
     const RU_CATS = { ring: "Кольцо", watch: "Часы", necklace: "Колье", earrings: "Серьги", bracelet: "Браслет", strap: "Ремешок",
       clasp: "Застёжка", bracelet_element: "Элемент браслета", cufflinks: "Запонки" };
     check("RU: category words", cats[0] === "=Все категории" && cats.slice(1).every((c) => { const [k, w] = c.split("="); return RU_CATS[k] === w; }), cats.join());
     check("RU: the brand filter is kept across the switch", (await page.$eval("#f-brand", (s) => s.value)) === "Zz Atelier" &&
       (await page.$$eval("#f-brand option", (ns) => ns[0].textContent.trim())) === "Все бренды");
-    const card = norm(await page.textContent("#totals .tot[data-state=in_stock]"));
-    check("RU: a totals card in Russian (сум, изделий)", /В наличии/.test(card) && /сум/.test(card) && /издели/.test(card), card);
-    check("RU: dates in Russian months", /^\d{1,2} (янв|фев|мар|апр|мая|июн|июл|авг|сен|окт|ноя|дек) 202\d$/.test((await colText(page, 5))[0]), (await colText(page, 5))[0]);
+    const card = norm(await page.textContent("#totals"));
+    check("RU: the counts in Russian, and the number found", /^\d+ в наличии/.test(card) && /Итоги$/.test(card) && /^\d+ из 60 изделий$/.test(await page.textContent("#found-n")), card);
+    check("RU: dates in Russian months", /^\d{1,2} (янв|фев|мар|апр|мая|июн|июл|авг|сен|окт|ноя|дек) 202\d$/.test((await colText(page, 4))[0]), (await colText(page, 4))[0]);
     check("RU: the pager", /^Страница 1 из 1$/.test(norm(await page.textContent("#pager .pg-n"))) &&
       norm(await page.textContent("#pg-prev")) === "Назад" && norm(await page.textContent("#pg-next")) === "Далее");
-    check("RU: the filter labels", await page.evaluate(() => [...document.querySelectorAll(".filters .lbl")].map((n) => n.textContent.trim()).join()) ===
-      "Поиск,Статус,Бренд,Категория,Цена от,Цена до");
+    check("RU: the filter labels", lbls[1].join() === "Статус,Бренд,Категория,Цена от,Цена до,Сортировка", lbls[1].join());
     check("RU: the title", await page.evaluate(() => document.title === "Delardi Склад"));
     check("RU: fmtDate and money", await page.evaluate(() => fmtDate("2026-11-16T09:05:00Z") === "16 ноя 2026" &&
       fmtDate("2026-11-16T20:30:00Z") === "17 ноя 2026" && fmtMoney(31500000) === "31 500 000 сум"));
@@ -270,6 +270,7 @@ module.exports = async (run, browser) => {
     const n = listCalls().length;
     // typed and locked in the same task, so the debounces are certainly still pending
     await page.evaluate(() => {
+      openFilters();                               // the prices are in More filters
       for (const [id, v] of [["f-min", "20000000"], ["f-q", "ZZ"]]) {
         const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event("input", { bubbles: true }));
       }
@@ -407,7 +408,7 @@ module.exports = async (run, browser) => {
       check("training lock: nothing kept behind the card", await page.evaluate(() => S.list === null && S.facets === null));
       await login(page, "look");
       await page.waitForFunction(() => S.training && S.list && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 12);
-      check("training: after unlocking it is still training", !!(await page.$("#train-band")) && !!(await page.$("#f-store")));
+      check("training: after unlocking it is still training", !!(await page.$("#train-band")) && !!(await page.$("#rows .c-store")));
       // locked, then reloaded before unlocking: the mode is still Training after the passcode
       await page.$eval("header.kit-head [data-part=lock]", (b) => b.click());
       await handedOver(page);
@@ -446,11 +447,11 @@ module.exports = async (run, browser) => {
       await settled(page);
       await trainOn(page);
       mock.delay.train_list = 500;
-      await page.selectOption("#f-store", "TRN-B");
+      await page.evaluate(() => { singleChosen("store", "TRN-B"); filtersChanged(); });
       await page.click("#train-toggle");
       await page.waitForFunction(() => !S.training && S.list && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 50);
       await page.waitForTimeout(700);
-      check("training stale: a late training answer is not drawn over real stock", (await rowCount(page)) === 50 && !(await colText(page, 0)).some((t) => /^TRN-/.test(t)));
+      check("training stale: a late training answer is not drawn over real stock", (await rowCount(page)) === 50 && !(await colText(page, 2)).some((t) => /^TRN-/.test(t)));
       // and a piece page opened in training closes with the switch
       delete mock.delay.train_list;
       await trainOn(page);
@@ -468,7 +469,7 @@ module.exports = async (run, browser) => {
     check("kit: node qa/kit.cjs exits 0", r.status === 0, (r.stderr || r.stdout).trim().split("\n")[0]);
   });
 
-  // Phones (guideline v2, section 4): one slim navy row with a menu button, the tabs pinned, tables that scroll in their own box.
+  // Phones (guideline v2, section 4): one slim navy row with a menu button, the tabs pinned, rows of three lines.
   for (const [w, h] of [[390, 844], [360, 720]]) {
     await run("phone " + w, async () => {
       const L = "phone " + w;
@@ -499,12 +500,9 @@ module.exports = async (run, browser) => {
       check(L + ": nothing on Pieces is cut off at the right", (await cut()).length === 0, (await cut()).join(" | "));
       check(L + ": everything to tap on Pieces is 44 px", (await small(TAPS)).length === 0, (await small(TAPS)).join());
       check(L + ": no text under 11 px on Pieces", (await tiny()).length === 0, (await tiny()).join());
-      check(L + ": the totals are one per row, each with its pieces and value", await page.$$eval("#totals .tot", (ts) => ts.length >= 5 && ts.every((t, i) => i === 0 || t.getBoundingClientRect().top > ts[i - 1].getBoundingClientRect().top + 10) && ts.every((t) => /\d/.test(t.querySelector(".t-n").textContent) && t.querySelector(".t-amt").getBoundingClientRect().width > 0)));
-      check(L + ": the totals take less room than the screen", await page.$eval("#totals", (n) => n.getBoundingClientRect().height < window.innerHeight * 0.62), String(await page.$eval("#totals", (n) => Math.round(n.getBoundingClientRect().height))));
-      check(L + ": the table scrolls sideways inside its own box", await page.$eval(".tbl-wrap", (n) => n.scrollWidth > n.clientWidth + 20 && ["auto", "scroll"].includes(getComputedStyle(n).overflowX)));
-      const stay = await page.evaluate(async () => { const w = document.querySelector(".tbl-wrap"); const c = () => document.querySelector("#rows tr.prow td").getBoundingClientRect().left; const a = c(); w.scrollLeft = 200; await new Promise((r) => requestAnimationFrame(r)); const b = c(); const last = document.querySelector("#rows tr.prow td:last-child").getBoundingClientRect(); const out = [a, b, w.scrollLeft, last.right, w.getBoundingClientRect().right]; w.scrollLeft = 0; return out; });
-      check(L + ": scrolled sideways, the serial column stays in place", stay[2] > 100 && Math.abs(stay[0] - stay[1]) < 1.5, stay.join());
-      check(L + ": the price column can be reached", await page.evaluate(() => { const w = document.querySelector(".tbl-wrap"); w.scrollLeft = 9999; const r = document.querySelector("#rows tr.prow td:last-child").getBoundingClientRect(); const ok = r.right <= w.getBoundingClientRect().right + 1; w.scrollLeft = 0; return ok; }));
+      check(L + ": the counts by state take less room than a third of the screen", await page.$$eval("#totals .tot", (ts) => ts.length >= 5 && ts[ts.length - 1].getBoundingClientRect().bottom - ts[0].getBoundingClientRect().top < window.innerHeight / 3));
+      check(L + ": the rows stand in the page, with no box of their own to scroll", await page.$eval(".tbl-wrap", (n) => n.scrollWidth <= n.clientWidth && getComputedStyle(n).overflowX === "visible"));
+      check(L + ": the price of every row is on the screen", await page.$$eval("#rows .c-price", (ns) => ns.length > 10 && ns.every((n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; })));
       await shot(page, "p01-pieces-" + w);
       // the menu
       await page.fill("#f-q", "ZZ"); await settled(page);
@@ -529,7 +527,7 @@ module.exports = async (run, browser) => {
       const pin = await page.evaluate(() => { window.scrollTo(0, 500); const t = document.querySelector("#app > .top").getBoundingClientRect(); const o = [Math.round(Math.max(0, t.bottom)), window.innerHeight, window.scrollY, document.querySelector(".kit-head").getBoundingClientRect().bottom]; window.scrollTo(0, 0); return o; });
       check(L + ": scrolled, only the tab row stays pinned", pin[2] > 0 && pin[0] >= 44 && pin[0] <= 46 && pin[3] <= 1, pin.join());
       // a piece
-      await page.click("#rows tr.prow td.ref"); await page.waitForSelector("#pc-title");
+      await page.click("#rows tr.prow .item"); await page.waitForSelector("#pc-title");
       // one step, with its own lookup: the page is redrawn when the piece's details arrive, and a handle taken a moment earlier would be measured detached
       const pc = await page.evaluate(() => { const n = document.querySelector("#piece-page"); const r = n.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), window.innerWidth, n.scrollWidth, n.clientWidth, document.documentElement.scrollWidth]; });
       const fit = await pageFits(page);
@@ -640,7 +638,7 @@ module.exports = async (run, browser) => {
     check("state words: EN", ws.map((w) => w.text).join() === "In stock,Reserved,Booked out,In transit,Damaged,Not received,Sold,In transfer", ws.map((w) => w.text).join());
     await chooseLang(page, "ru"); ws = await words();
     check("state words: RU, Reserved is В резерве", ws.map((w) => w.text).join() === "В наличии,В резерве,Выдано,В пути,Повреждено,Не получено,Продано,В перемещении", ws.map((w) => w.text).join());
-    check("state words: the State filter says the same", (await page.$$eval("#f-state option", (ns) => ns.map((n) => n.textContent.trim()))).includes("В резерве"));
+    check("state words: the State filter says the same", (await page.textContent("#totals [data-state=reserved]")).endsWith("в резерве"));
     await chooseLang(page, "en");
 
     // the count of a tab: a number after the word

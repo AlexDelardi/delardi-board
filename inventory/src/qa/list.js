@@ -1,7 +1,18 @@
 // The pieces list (#/pieces): paging, totals, filters, the table tools, the export, and the list in Training.
 // One of the files qa/test.js runs; alone:  node qa/test.js list
-const { fs, path, mock, check, norm, money, setup, handedOver, settled, rowCount, colText, wrappedTags, noHScroll,
+const { fs, path, mock, check, norm, money, setup, handedOver, settled, rowCount, wrappedTags, noHScroll,
   listCalls, openMenu, closeMenu, chooseLang, back, shot, categoryOf, ORDER, WORDS, trainOn, callsOf } = require("./lib");
+
+// A column of the rows by its class (css/list.css), as the table shows it: the brand is the first word of the line under the name.
+const col = (page, c) => page.$$eval("#rows tr.prow", (ns, c) => ns.map((n) => (c === "brand" ? n.querySelector(".at-table span") : c === "name" ? n.querySelector(".item") : c === "price" ? n.querySelector(".c-price").firstChild : n.querySelector(".c-" + c)).textContent.trim()), c);
+// More filters: opened, something done in it, closed with its button.
+const inFilters = async (page, fn) => {
+  await page.click("#f-more"); await page.waitForSelector("#fl-show");
+  await fn(); await settled(page);
+  await page.click("#fl-show"); await page.waitForSelector("#filters-panel", { state: "detached" });
+};
+const tick = (page, column, ...values) => inFilters(page, async () => { for (const v of values) await page.click(`#fl-${column} .fp-row[data-value="${v}"]`); });
+const pressState = (page, s) => page.click(`#totals .tot[data-state="${s}"]`);
 
 module.exports = async (run, browser) => {
   // ------------------------------------------------------------ export to .xlsx
@@ -46,45 +57,43 @@ module.exports = async (run, browser) => {
     const exp = mock.expectList({});
     check("list: 50 rows on page 1", (await rowCount(page)) === 50);
     const heads = await page.$$eval(".tbl thead th", (ns) => ns.map((n) => n.textContent.replace(/[↕↑↓▾]/g, "").trim()));   // without the sort arrow and the checklist ▾
-    check("list: the columns", heads.join("|") === "Serial|Brand|Reference / Model|Size|State|Arrived|Price", heads.join("|"));
+    check("list: the columns", heads.join("|") === "Piece|Size|Serial|State|Arrived|Price, so'm", heads.join("|"));
     check("list: a kit table", await page.evaluate(() => !!document.querySelector("table.tbl #rows")));
-    const serials = await colText(page, 0);
+    const serials = await col(page, "serial");
     check("list: rows in the API's order", serials.join() === exp.rows.map((r) => r.serial).join());
     const first = exp.rows[0];
-    const cells = await page.$$eval("#rows tr.prow:first-child td", (ns) => ns.map((n) => n.textContent.trim()));
-    check("list: reference on line 1, model on line 2 (small)", await page.evaluate(() => {
-      const td = document.querySelector("#rows tr.prow td.ref");
-      return !!td.querySelector(".ref-a") && !!td.querySelector(".ref-m.small");
-    }) && cells[2].startsWith(first.article) && cells[2].endsWith(first.model_name), cells[2]);
-    check("list: price right-aligned, grouped by spaces", cells[6] === money(first.price_uzs) &&
-      await page.$eval("#rows tr.prow td:last-child", (n) => n.classList.contains("r")), cells[6]);
-    check("list: Arrived is the arrival date", await page.evaluate((iso) => fmtDate(iso), first.arrived) === cells[5] &&
-      /^\d{1,2} [A-Z][a-z]{2} 202\d$/.test(cells[5]), cells[5]);
-    const arr = await page.$$eval("#rows tr.prow", (rs) => rs.map((r) => { const c = r.querySelector("td.since"); return [r.querySelector("td").textContent.trim(), c.textContent.trim(), c.className, c.title]; }));
+    const cells = await page.$$eval("#rows tr.prow:first-child td", (ns) => ns.map((n) => n.innerText.trim()));
+    check("list: the name leads in Palatino 17, brand and reference in small under it", cells[0] === first.model_name + "\n" + first.brand + " · " + first.article && await page.$eval("#rows .item", (n) => { const c = getComputedStyle(n), m = getComputedStyle(n.nextElementSibling); return /Palatino/.test(c.fontFamily) && c.fontSize === "17px" && c.fontWeight === "400" && m.fontSize === "13px"; }), cells[0]);
+    check("list: price right-aligned, grouped by spaces, the unit in the heading only", cells[5] === money(first.price_uzs) &&
+      await page.$eval("#rows tr.prow td:last-child", (n) => getComputedStyle(n).textAlign === "right"), cells[5]);
+    check("list: Arrived is the arrival date", await page.evaluate((iso) => fmtDate(iso), first.arrived) === cells[4] &&
+      /^\d{1,2} [A-Z][a-z]{2} 202\d$/.test(cells[4]), cells[4]);
+    const arr = await page.$$eval("#rows tr.prow", (rs) => rs.map((r) => { const c = r.querySelector(".c-since"); return [r.querySelector(".c-serial").textContent, c.innerText.replace(/\s+/g, " ").trim(), c.title]; }));
     const yearOnly = mock.pieces.filter((p) => !p.arrived && p.arrived_year).map((p) => p.serial), none = mock.pieces.filter((p) => !p.arrived && !p.arrived_year).map((p) => p.serial);
-    check("list: without an arrival document the year shows, marked as an estimate",
-      arr.filter((a) => yearOnly.includes(a[0])).length > 0 && arr.filter((a) => yearOnly.includes(a[0])).every((a) => a[1] === "≈ 2025" && /\best\b/.test(a[2]) && /Estimated/.test(a[3])),
+    check("list: without an arrival document the year shows, with the word estimated",
+      arr.filter((a) => yearOnly.includes(a[0])).length > 0 && arr.filter((a) => yearOnly.includes(a[0])).every((a) => a[1] === "≈ 2025 estimated" && /Estimated/.test(a[2])),
       JSON.stringify(arr.filter((a) => yearOnly.includes(a[0])).slice(0, 2)));
     check("list: no arrival at all is a dash", arr.filter((a) => none.includes(a[0])).every((a) => a[1] === "—"), JSON.stringify(arr.filter((a) => none.includes(a[0]))));
-    check("list: the state is a word", await page.$eval("#rows tr.prow td.st .state", (n) => n.textContent.trim()) === WORDS[first.state]);
+    check("list: the state is a word", await page.$eval("#rows tr.prow .c-state .state", (n) => n.textContent.trim()) === WORDS[first.state]);
     check("pager: Page 1 of 2, Previous disabled", norm(await page.textContent("#pager .pg-n")) === "Page 1 of 2" &&
       await page.$eval("#pg-prev", (b) => b.disabled) && !(await page.$eval("#pg-next", (b) => b.disabled)));
     check("pager: the count of pieces", /60 pieces/.test(await page.textContent("#pager")));
     await page.click("#pg-next");
     await page.waitForFunction(() => S.page === 2 && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 10);
     check("pager: page 2 has the other 10", (await rowCount(page)) === 10 &&
-      (await colText(page, 0)).join() === mock.expectList({ page: 2 }).rows.map((r) => r.serial).join());
+      (await col(page, "serial")).join() === mock.expectList({ page: 2 }).rows.map((r) => r.serial).join());
     check("pager: Page 2 of 2, Next disabled", norm(await page.textContent("#pager .pg-n")) === "Page 2 of 2" &&
       await page.$eval("#pg-next", (b) => b.disabled));
     check("pager: page 2 was asked of the API", listCalls().some((c) => c.filters && c.filters.page === 2));
     await page.click("#pg-prev");
     await page.waitForFunction(() => S.page === 1 && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 50);
     check("pager: Previous goes back to page 1", norm(await page.textContent("#pager .pg-n")) === "Page 1 of 2" &&
-      await page.$eval("#pg-prev", (b) => b.disabled) && (await colText(page, 0)).join() === mock.expectList({ page: 1 }).rows.map((r) => r.serial).join());
+      await page.$eval("#pg-prev", (b) => b.disabled) && (await col(page, "serial")).join() === mock.expectList({ page: 1 }).rows.map((r) => r.serial).join());
     // unpriced
     const unpricedSerial = mock.pieces.find((p) => p.price_uzs === null && p.state === "in_stock").serial;
-    const idx = (await colText(page, 0)).indexOf(unpricedSerial);
-    check("list: an unpriced piece shows —", idx >= 0 && (await colText(page, 6))[idx] === "—", String(idx));
+    const idx = (await col(page, "serial")).indexOf(unpricedSerial);
+    check("list: a piece without a price says No price yet", idx >= 0 && (await col(page, "price"))[idx] === "No price yet", String(idx));
+    check("list: the spoken name of a row is the piece, its serial, state and price", (await page.getAttribute("#rows tr.prow", "aria-label")) === [first.model_name, first.brand, first.article, "Serial " + first.serial, "Size " + first.size, "In stock", money(first.price_uzs) + " so'm"].join(", "), await page.getAttribute("#rows tr.prow", "aria-label"));
     // the row opens the piece
     await page.click("#rows tr.prow:nth-child(2)");
     await page.waitForFunction((id) => location.hash === "#/piece/" + id && S.pc && S.pc.id === id, exp.rows[1].piece_id).catch(() => {});
@@ -108,64 +117,58 @@ module.exports = async (run, browser) => {
     await settled(page);
     const exp = mock.expectList({});
     const by = Object.fromEntries(exp.totals.map((t) => [t.state, t]));
-    const cards = await page.$$eval("#totals .tot", (ns) => ns.map((n) => ({ state: n.dataset.state, text: n.textContent.replace(/\s+/g, " ").trim(),
-      pressed: n.getAttribute("aria-pressed") })));
-    check("totals: one card per state, in the set order", cards.map((c) => c.state).join() === ORDER.filter((s) => by[s]).join(),
-      cards.map((c) => c.state).join());
-    let allRight = true, bad = "";
-    for (const c of cards) {
-      const t = by[c.state];
-      const want = [WORDS[c.state], t.pieces + (t.pieces === 1 ? " piece" : " pieces"), money(t.value) + " so'm"];
-      if (!want.every((w) => c.text.includes(w))) { allRight = false; bad = c.text + " ≠ " + want.join(" / "); }
-      if (t.unpriced > 0 !== c.text.includes(t.unpriced + " without price")) { allRight = false; bad = c.text; }
-    }
-    check("totals: each card has the state word, pieces and value in so'm, and N without price", allRight, bad);
-    check("totals: the cards are buttons, none pressed", cards.every((c) => c.pressed === "false") &&
-      await page.$$eval("#totals .tot", (ns) => ns.every((n) => n.tagName === "BUTTON")));
+    const cards = await page.$$eval("#totals .tot", (ns) => ns.map((n) => ({ state: n.dataset.state, text: n.textContent, pressed: n.getAttribute("aria-pressed"), tag: n.tagName, w: n.getBoundingClientRect().width, h: n.getBoundingClientRect().height })));
+    const lower = (w) => w.charAt(0).toLowerCase() + w.slice(1);
+    check("totals: a count for each state with its word, in the set order", cards.map((c) => c.text).join("|") === ORDER.filter((s) => by[s]).map((s) => by[s].pieces + " " + lower(WORDS[s])).join("|"), cards.map((c) => c.text).join("|"));
+    check("totals: each is a button of 44 px, none pressed", cards.every((c) => c.pressed === "false" && c.tag === "BUTTON" && c.h >= 44 && c.w >= 44), JSON.stringify(cards));
+    const unpriced = exp.totals.reduce((n, t) => n + t.unpriced, 0), line = norm(await page.textContent("#totals"));
+    check("totals: how many have no price; no money in the line", line.includes(unpriced + " without price") && !/so'm|\d{3} \d{3}/.test(line), line);
+    // the table with the money
+    await page.click("#totals-open"); await page.waitForSelector("#totals-box");
+    const rows = await page.$$eval("#totals-box tbody tr", (rs) => rs.map((r) => [r.dataset.state, r.querySelector(".state").textContent, (r.querySelector("th .small") || {}).textContent || ""].concat([...r.querySelectorAll("td")].map((c) => c.textContent)).join("|")));
+    check("totals: Totals opens the table: state, without price, pieces, value", rows.join() === ORDER.filter((s) => by[s]).map((s) => [s, WORDS[s], by[s].unpriced ? by[s].unpriced + " without price" : "", by[s].pieces, money(by[s].value)].join("|")).join()
+      && norm(await page.textContent("#totals-box thead")) === "StatePiecesValue, so'm" && !/Under the filters/.test(await page.textContent("#totals-box")), rows.join());
+    await page.keyboard.press("Escape"); await page.waitForSelector("#totals-box", { state: "detached" });
+    check("totals: closed, the focus is on Totals again", await page.evaluate(() => document.activeElement.id === "totals-open"));
     // click a card → that state only
     await page.click("#totals .tot[data-state=reserved]");
     await page.waitForFunction(() => S.filters.state === "reserved" && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 5);
-    const st = await page.$$eval("#rows td.st .state", (ns) => ns.map((n) => n.textContent.trim()));
+    const st = await page.$$eval("#rows .c-state .state", (ns) => ns.map((n) => n.textContent.trim()));
     check("totals: clicking a card filters the list by its state", st.length === 5 && st.every((s) => s === "Reserved"), st.join());
     check("totals: the API was asked for that state", (listCalls().pop().filters || {}).states.join() === "reserved");
-    check("totals: the state select follows the card", (await page.$eval("#f-state", (s) => s.value)) === "reserved");
+    check("totals: a chip says so, with the number found", (await page.$$eval("#f-chips .chip", (ns) => ns.map((n) => n.textContent))).join() === "Reserved" && (await page.textContent("#found-n")) === "5 of 60 pieces");
     const act = await page.$eval("#totals .tot[data-state=reserved]", (n) => { const c = getComputedStyle(n);
-      return { p: n.getAttribute("aria-pressed"), w: c.outlineWidth, s: c.outlineStyle, c: c.outlineColor }; });
-    check("totals: the active card has a 2px navy outline", act.p === "true" && act.w === "2px" && act.s === "solid" && act.c === "rgb(8, 41, 102)", JSON.stringify(act));
+      return { p: n.getAttribute("aria-pressed"), w: c.borderBottomWidth, c: c.borderBottomColor, b: c.fontWeight, f: document.activeElement === n }; });
+    check("totals: the state chosen is bold over a 2 px navy line and keeps the keyboard", act.p === "true" && act.w === "2px" && act.c === "rgb(8, 41, 102)" && act.b === "700" && act.f, JSON.stringify(act));
     check("totals: every card stays (totals ignore the state filter)", (await page.$$("#totals .tot")).length === cards.length);
     check("pager: one page for the filtered set", norm(await page.textContent("#pager .pg-n")) === "Page 1 of 1");
     await page.click("#totals .tot[data-state=reserved]");
     await page.waitForFunction(() => S.filters.state === "" && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 50);
-    check("totals: clicking it again clears the filter", (await page.$eval("#f-state", (s) => s.value)) === "" &&
+    check("totals: clicking it again clears the filter", !(await page.$("#f-chips .chip")) && (await page.textContent("#found-n")) === "60 pieces" &&
       (await page.$eval("#totals .tot[data-state=reserved]", (n) => n.getAttribute("aria-pressed"))) === "false");
-    // the state select
-    await page.selectOption("#f-state", "sold");
-    await page.waitForFunction(() => S.filters.state === "sold" && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 8);
-    check("filters: the state select filters and presses its card",
-      (await page.$eval("#totals .tot[data-state=sold]", (n) => n.getAttribute("aria-pressed"))) === "true");
-    const opts = await page.$$eval("#f-state option", (ns) => ns.map((n) => n.textContent.trim()));
-    check("filters: the state select has All and the seven states", opts.join() === ["All states"].concat(ORDER.map((s) => WORDS[s])).join(), opts.join());
+    // the same from More filters
+    await tick(page, "state", "sold");
+    check("filters: State in More filters filters and presses its count", (await rowCount(page)) === 8 && (await page.$eval("#totals .tot[data-state=sold]", (n) => n.getAttribute("aria-pressed"))) === "true");
+    await page.click("#f-more"); await page.waitForSelector("#fl-state");
+    const opts = await page.$$eval("#fl-state .fp-row", (ns) => ns.map((n) => n.textContent));
+    check("filters: More filters has the seven states, each with its count", opts.join() === ORDER.map((s) => WORDS[s] + (by[s] ? by[s].pieces : 0)).join(), opts.join());
+    await page.keyboard.press("Escape");
     check("totals: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 
   await run("totals: money never breaks inside the number", async () => {
-    for (const vp of [{ width: 1024, height: 768 }, { width: 768, height: 1024 }]) {
-      const { ctx, page, errors } = await setup(browser, vp);
+    for (const [w, h] of [[1024, 768], [360, 720]]) for (const lang of ["en", "ru"]) {
+      const { ctx, page, errors } = await setup(browser, { width: w, height: h });
+      mock.pieces.filter((p) => p.state === "in_stock").forEach((p) => { p.price_uzs = 1234567890; });
       await settled(page);
-      const m = await page.$$eval("#totals .tot", (ns) => ns.map((n) => {
-        const a = n.querySelector(".t-amt"), r = n.getBoundingClientRect(), l = n.querySelector(".lbl").getBoundingClientRect();
-        const lh = parseFloat(getComputedStyle(a).lineHeight) || 0;
-        return { state: n.dataset.state, oneLine: !!a && a.getBoundingClientRect().height <= lh + 1, top: Math.round(l.top - r.top), h: Math.round(r.height), rowTop: Math.round(r.top),
-          noWrapCss: getComputedStyle(a).whiteSpace, text: n.querySelector(".t-v").textContent };
-      }));
-      check(`totals ${vp.width}: every amount sits on one line`, m.length > 0 && m.every((c) => c.oneLine), JSON.stringify(m.filter((c) => !c.oneLine)));
-      check(`totals ${vp.width}: the number never wraps (white-space: nowrap)`, m.every((c) => c.noWrapCss === "nowrap"));
-      check(`totals ${vp.width}: the amount reads "<number> so'm"`, m.every((c) => /^\d{1,3}( \d{3})* so'm$/.test(c.text.replace(/\s+/g, " ").trim())), m.map((c) => c.text).join("|"));
-      const rows = {};
-      for (const c of m) (rows[c.rowTop] = rows[c.rowTop] || []).push(c);
-      check(`totals ${vp.width}: cards in a row have equal height and contents start at the top`, Object.values(rows).every((r) => r.every((c) => c.h === r[0].h && c.top === r[0].top)), JSON.stringify(rows));
-      check(`totals ${vp.width}: no script errors`, errors.length === 0, errors.join(" | "));
+      if (lang === "ru") await chooseLang(page, "ru");
+      await page.evaluate(() => loadList()); await settled(page);
+      await page.click("#totals-open"); await page.waitForSelector("#totals-box");
+      const m = await page.evaluate(() => { const b = document.querySelector("#totals-box"), body = b.closest(".kit-dlg-body"); const lines = (n) => { const r = document.createRange(); r.selectNodeContents(n); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; };
+        return { vals: [...b.querySelectorAll("td:last-child")].map((n) => n.textContent + "/" + lines(n)), in: b.querySelector("table").getBoundingClientRect().right <= b.getBoundingClientRect().right + 1 && body.scrollWidth <= body.clientWidth }; });
+      check(`totals ${w} ${lang}: every amount on one line, whole numbers in groups, the table inside its sheet`, m.vals.length === 7 && m.vals.every((v) => /^\d{1,3}( \d{3})*\/1$/.test(v)) && m.in, JSON.stringify(m));
+      check(`totals ${w} ${lang}: no script errors`, errors.length === 0, errors.join(" | "));
       await ctx.close();
     }
   });
@@ -178,7 +181,7 @@ module.exports = async (run, browser) => {
     const before = listCalls().length;
     await page.type("#f-q", "ZZ.00.10007", { delay: 20 });
     await page.waitForFunction(() => S.filters.q === "ZZ.00.10007" && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 1);
-    check("search: by serial finds one piece", (await colText(page, 0)).join() === "ZZ.00.10007");
+    check("search: by serial finds one piece", (await col(page, "serial")).join() === "ZZ.00.10007");
     check("search: debounced — one request for the whole word", listCalls().length - before === 1, String(listCalls().length - before));
     check("search: the focus stays in the box", await page.evaluate(() => document.activeElement && document.activeElement.id === "f-q"));
     check("search: totals follow the search", (await page.$$("#totals .tot")).length === 1);
@@ -187,7 +190,14 @@ module.exports = async (run, browser) => {
     await page.fill("#f-q", "no such thing anywhere");
     await page.waitForFunction(() => !S.listBusy && S.list.count === 0 && !!document.querySelector("#rows .empty"));
     check("search: no match says so", /No pieces match/.test(await page.textContent("#rows")));
-    check("search: no match leaves no cards and Page 1 of 1", (await page.$$("#totals .tot")).length === 0 &&
+    check("search: no match: a Palatino line, one sentence, Clear all", await page.evaluate(() => { const e = document.querySelector("#rows .empty"), h = getComputedStyle(e.querySelector(".h2")); return /Palatino/.test(h.fontFamily) && h.fontSize === "21px" && /Change the search or take a filter off\./.test(e.textContent) && e.querySelectorAll("button").length === 1; })
+      && (await page.textContent("#rows-clear")) === "Clear all" && (await page.textContent("#found-n")) === "0 of 60 pieces");
+    await page.click("#rows-clear");
+    await page.waitForFunction(() => !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 50);
+    check("search: Clear all empties the search and brings the list back", (await page.inputValue("#f-q")) === "" && await page.evaluate(() => document.activeElement.id === "f-more"));
+    await page.fill("#f-q", "no such thing anywhere");
+    await page.waitForFunction(() => !S.listBusy && S.list.count === 0 && !!document.querySelector("#rows .empty"));
+    check("search: no match leaves no counts and Page 1 of 1", (await page.$$("#totals .tot")).length === 0 &&
       norm(await page.textContent("#pager .pg-n")) === "Page 1 of 1");
     await page.fill("#f-q", "");
     await page.waitForFunction(() => S.filters.q === "" && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 50);
@@ -196,7 +206,7 @@ module.exports = async (run, browser) => {
     check("filters: the brand select lists the facets", brands.join() === "All brands,Zz Atelier,Zz Jeweller,Zz Watchmaker", brands.join());
     await page.selectOption("#f-brand", "Zz Watchmaker");
     await page.waitForFunction(() => S.filters.brand === "Zz Watchmaker" && !S.listBusy);
-    const bcol = await colText(page, 1);
+    const bcol = await col(page, "brand");
     check("filters: brand filters the rows", bcol.length === mock.expectList({ brand: "Zz Watchmaker" }).count && bcol.every((b) => b === "Zz Watchmaker"), bcol.length);
     await page.selectOption("#f-brand", "");
     await page.waitForFunction(() => S.filters.brand === "" && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 50);
@@ -210,23 +220,31 @@ module.exports = async (run, browser) => {
     await page.selectOption("#f-cat", "");
     await page.waitForFunction(() => S.filters.category === "" && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 50);
     // price
+    await page.click("#f-more"); await page.waitForSelector("#f-min");
     await page.fill("#f-min", "20 000 000");
     await page.fill("#f-max", "40000000");
     await page.waitForFunction(() => S.filters.price_min === 20000000 && S.filters.price_max === 40000000 && !S.listBusy);
     const exp = mock.expectList({ price_min: 20000000, price_max: 40000000 });
-    const prices = (await colText(page, 6)).map((p) => Number(p.replace(/\D/g, "")));
+    const prices = (await col(page, "price")).map((p) => Number(p.replace(/\D/g, "")));
     check("filters: price from/to filters the rows", prices.length === Math.min(50, exp.count) && prices.every((p) => p >= 20000000 && p <= 40000000),
       prices.length + " vs " + exp.count);
     const last = listCalls().pop().filters || {};
     check("filters: price bounds go to the API as whole numbers", last.price_min === 20000000 && last.price_max === 40000000, JSON.stringify(last));
     await page.fill("#f-min", "abc");
     await page.waitForTimeout(400);
-    check("filters: a price that is not a number is marked, and nothing is asked", await page.$eval("#f-min", (n) => n.getAttribute("aria-invalid")) === "true" &&
+    await page.click("#fl-show");
+    check("filters: a price that is not a number is marked with a sentence, keeps the panel open, and nothing is asked", await page.$eval("#f-min", (n) => n.getAttribute("aria-invalid")) === "true" && await page.isVisible("#f-min-err") && await page.evaluate(() => document.activeElement.id === "f-min") &&
       (listCalls().pop().filters || {}).price_min === 20000000);
     await page.fill("#f-min", "");
     await page.fill("#f-max", "");
     await page.waitForFunction(() => S.filters.price_min === null && S.filters.price_max === null && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 50);
-    check("filters: clearing the prices clears the filter", await page.$eval("#f-min", (n) => !n.hasAttribute("aria-invalid")));
+    check("filters: clearing the prices clears the filter", await page.$eval("#f-min", (n) => !n.hasAttribute("aria-invalid")) && !(await page.isVisible("#f-min-err")));
+    // the tap on Show does not leave the field on an iPad: what was typed a moment ago still counts
+    await page.evaluate(() => { const i = document.querySelector("#f-max"); i.value = "30000000"; i.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("#fl-show").click(); });
+    await page.waitForFunction(() => !document.querySelector("#filters-panel") && !S.listBusy);
+    check("filters: a price typed just before Show is taken", (listCalls().pop().filters || {}).price_max === 30000000 && (await page.textContent("#f-chips .chip-t")) === "Price to 30 000 000 so'm", await page.textContent("#f-chips"));
+    await page.click('#f-chips [data-chip="price"]');
+    await page.waitForFunction(() => !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 50);
     // a filter change goes back to page 1
     await page.click("#pg-next");
     await page.waitForFunction(() => S.page === 2 && !S.listBusy);
@@ -272,8 +290,8 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => document.querySelectorAll("#rows tr.prow").length === 2 && !S.listBusy);
     const cellsOf = (id) => page.$$eval(`#rows tr[data-id="${id}"] td`, (ns) => ns.map((n) => n.textContent.replace(/\s+/g, " ").trim()));
     const a = await cellsOf(withBrand.piece_id), b = await cellsOf(nothing.piece_id);
-    check("no model: the row shows — for reference, size, price; the serial and the state stay", a[0] === withBrand.serial && a[1] === "Zz Watchmaker" && a[2] === "—" && a[3] === "—" && a[4] === "In stock" && a[6] === "—", a.join("|"));
-    check("no model, no brand: the brand cell shows —", b[0] === nothing.serial && b[1] === "—" && b[2] === "—", b.join("|"));
+    check("no model: the brand leads, the size is —, the price is not there yet; the serial and the state stay", a[0].startsWith("Zz Watchmaker") && a[1] === "—" && a[2] === withBrand.serial && a[3] === "In stock" && a[5] === "No price yet", a.join("|"));
+    check("no model, no brand: a dash leads, the serial stays", b[0].startsWith("—") && b[1] === "—" && b[2] === nothing.serial && !/null|undefined/.test(b.join()), b.join("|"));
     await page.click(`#rows tr[data-id="${withBrand.piece_id}"]`);
     await page.waitForSelector("#pc-title");
     check("no model: the page opens, the title is the brand", norm(await page.textContent("#pc-title")) === "Zz Watchmaker" && (await page.textContent("#pc-facts")).includes(withBrand.serial));
@@ -293,24 +311,21 @@ module.exports = async (run, browser) => {
       const { ctx, page, errors } = await setup(browser, vp);
       await settled(page);
       const ok = await page.evaluate((name) => {
-        const td = [...document.querySelectorAll("#rows td.ref")].find((n) => n.textContent.includes(name));
-        if (!td) return "missing";
-        const m = td.querySelector(".ref-m");
-        const lh = parseFloat(getComputedStyle(m).lineHeight) || 18;
-        return m.getBoundingClientRect().height > lh * 1.5 ? "wraps" : "one line " + m.getBoundingClientRect().height;
+        const n = [...document.querySelectorAll("#rows .item")].find((n) => n.textContent === name);
+        return !n ? "missing" : n.getBoundingClientRect().height > (parseFloat(getComputedStyle(n).lineHeight) || 23) * 1.5 ? "wraps" : "one line";
       }, mock.LONG_NAME);
       check(`widths ${vp.width}×${vp.height}: the 60-character model name wraps`, ok === "wraps", ok);
       check(`widths ${vp.width}×${vp.height}: no sideways scroll`, await noHScroll(page));
       const tagsEvery = async (lang) => {
         const bad = [];
         for (const st of ["", "in_stock", "reserved", "booked_out", "in_transit", "damaged", "not_received", "sold"]) {
-          await page.selectOption("#f-state", st);
+          if (st) await pressState(page, st);
           await page.waitForFunction((x) => S.filters.state === x && !S.listBusy, st);
-          bad.push(...(await wrappedTags(page, "#rows td.st")));
+          bad.push(...(await wrappedTags(page, "#rows .c-state")));
         }
         check(`widths ${vp.width}×${vp.height} ${lang}: state tags in the list stay on one line`, bad.length === 0, bad.join());
         check(`widths ${vp.width}×${vp.height} ${lang}: still no sideways scroll`, await noHScroll(page));
-        await page.selectOption("#f-state", "");
+        await pressState(page, "sold");
         await page.waitForFunction(() => S.filters.state === "" && !S.listBusy);
       };
       await tagsEvery("EN");
@@ -328,6 +343,238 @@ module.exports = async (run, browser) => {
       await ctx.close();
     });
   }
+
+  // The words of every request, as the page before this look (main at 0b110f2) sent them: written down by driving its seven
+  // fields, its headings and its checklists. Here the same choice is made in every place that offers it now.
+  await run("requests as before", async () => {
+    const list = (page, a) => mock.calls.filter((c) => c.action === a).pop();
+    const sent = (a) => JSON.stringify(list(null, a).filters);
+    const head = (c, n) => async (p) => { for (let i = 0; i < n; i++) { await p.click(`.th-sort[data-sort="${c}"]`); await settled(p); } };
+    const sorted = (v) => (p) => inFilters(p, () => p.selectOption("#fl-sort", v));
+    const checklist = (c, ...vs) => async (p) => {
+      await p.click(`.th-filter[data-facet="${c}"]`); await p.waitForSelector("#facet-pop [data-act=fp-apply]");
+      if (!(await p.$eval("#facet-pop .fp-all input", (n) => n.checked))) await p.click("#facet-pop .fp-all input");
+      if (vs.length) await p.click("#facet-pop .fp-all input");
+      for (const v of vs) await p.click(`#facet-pop .fp-row[data-value="${v}"] input`);
+      await p.click("#facet-pop [data-act=fp-apply]"); await p.waitForSelector("#facet-pop", { state: "detached" });
+    };
+    const ticks = (c, ...vs) => (p) => tick(p, c, ...vs);
+    const price = (a, b) => (p) => inFilters(p, async () => { if (a) await p.fill("#f-min", a); if (b) await p.fill("#f-max", b); await p.waitForTimeout(350); });
+    const ALL = ORDER;
+    const same = [
+      ["nothing chosen", '{"page":1}', async () => {}],
+      ["search", '{"page":1,"q":"ZZ.00 atelier"}', (p) => p.fill("#f-q", " ZZ.00 atelier ")],
+      ["one state", '{"page":1,"states":["reserved"]}', (p) => pressState(p, "reserved"), ticks("state", "reserved"), checklist("state", "reserved")],
+      ["three states", '{"page":1,"states":["in_stock","damaged","sold"]}', ticks("state", "sold", "in_stock", "damaged"), checklist("state", "sold", "in_stock", "damaged")],
+      ["all states", '{"page":1}', ticks("state", ...ALL), checklist("state")],
+      ["one brand", '{"page":1,"brand":"Zz Jeweller"}', (p) => p.selectOption("#f-brand", "Zz Jeweller"), ticks("brand", "Zz Jeweller"), checklist("brand", "Zz Jeweller")],
+      ["two brands", '{"page":1,"brands":["Zz Atelier","Zz Watchmaker"]}', ticks("brand", "Zz Watchmaker", "Zz Atelier"), checklist("brand", "Zz Watchmaker", "Zz Atelier")],
+      ["category", '{"page":1,"category":"ring"}', (p) => p.selectOption("#f-cat", "ring"), (p) => inFilters(p, () => p.selectOption("#fl-cat", "ring"))],
+      ["price from and to", '{"page":1,"price_min":20000000,"price_max":40000000}', price("20 000 000", "40.000.000")],
+      ["price from", '{"page":1,"price_min":20000000}', price("20000000")],
+      ["price to", '{"page":1,"price_max":40000000}', price(null, "40000000")],
+      ["everything at once", '{"page":1,"q":"ZZ","category":"ring","price_min":1000,"price_max":900000000,"states":["in_stock","reserved"],"brands":["Zz Atelier","Zz Jeweller"],"sort":"price.desc"}',
+        async (p) => { await tick(p, "state", "reserved", "in_stock"); await tick(p, "brand", "Zz Jeweller", "Zz Atelier"); await p.fill("#f-q", "ZZ"); await p.waitForTimeout(350); await p.selectOption("#f-cat", "ring"); await price("1000", "900000000")(p); await head("price", 1)(p); }],
+    ];
+    for (const [c, first, second] of [["serial", "asc", "desc"], ["brand", "asc", "desc"], ["article", "asc", "desc"], ["state", "asc", "desc"], ["since", "desc", "asc"], ["price", "desc", "asc"]]) {
+      // Reference has no heading of its own any more: its order is in More filters
+      const ways = (dir, n) => (c === "article" ? [] : [head(c, n)]).concat(sorted(c + "." + dir));
+      same.push(["sort by " + c, `{"page":1,"sort":"${c}.${first}"}`, ...ways(first, 1)], ["sort by " + c + ", the other way", `{"page":1,"sort":"${c}.${second}"}`, ...ways(second, 2)]);
+    }
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    await settled(page);
+    for (const [name, want, ...ways] of same) {
+      const bad = [];
+      for (let i = 0; i < ways.length; i++) {
+        await page.evaluate(() => { clearFilters(); }); await settled(page);
+        await ways[i](page); await page.waitForTimeout(350); await settled(page);
+        const l = sent("list");
+        const [dl] = await Promise.all([page.waitForEvent("download").catch(() => null), page.click("#export-btn")]);
+        if (dl) await dl.path();
+        await page.waitForFunction(() => !S.exporting);
+        const e = sent("export"), wantE = want.replace(/^\{"page":1,?/, "{");
+        if (l !== want) bad.push("way " + (i + 1) + " list " + l);
+        if (e !== wantE) bad.push("way " + (i + 1) + " export " + e);
+      }
+      check(`request: ${name}: the list and the download ask word for word as before (${ways.length} way${ways.length > 1 ? "s" : ""})`, bad.length === 0, bad.join(" | "));
+    }
+    check("request: nothing but list, facet and export was asked for it", mock.calls.every((c) => ["ping", "facets", "reviews", "diffs", "list", "facet", "export"].includes(c.action)), [...new Set(mock.calls.map((c) => c.action))].join());
+    check("request: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+    // Training
+    const t = await setup(browser, { width: 1280, height: 900 });
+    await settled(t.page); await trainOn(t.page); await t.page.waitForFunction(() => (S.facets.stores || []).length > 0 && !S.listBusy);
+    for (const [name, want, ...ways] of [
+      ["a state", '{"page":1,"states":["in_transfer"]}', ticks("state", "in_transfer")],
+      ["two states, in the service's order", '{"page":1,"states":["in_transfer","damaged"]}', ticks("state", "damaged", "in_transfer")],
+      ["a brand", '{"page":1,"brand":"Training Jeweller"}', (p) => p.selectOption("#f-brand", "Training Jeweller"), ticks("brand", "Training Jeweller")],
+      ["both brands", '{"page":1}', ticks("brand", "Training Jeweller", "Training Watchmaker"), checklist("brand")],
+      ["a store", '{"page":1,"store":"TRN-B"}', ticks("store", "TRN-B"), checklist("store", "TRN-B")],
+      ["sort by store", '{"page":1,"sort":"store.asc"}', head("store", 1), sorted("store.asc")],
+      ["sort by since", '{"page":1,"sort":"since.desc"}', head("since", 1), sorted("since.desc")],
+      ["price from", '{"page":1,"price_min":5}', price("5")]]) {
+      const bad = [];
+      for (const way of ways) { await t.page.evaluate(() => { clearFilters(); }); await settled(t.page); await way(t.page); await t.page.waitForTimeout(350); await settled(t.page); if (sent("train_list") !== want) bad.push(sent("train_list")); }
+      check(`request in training: ${name}: word for word as before (${ways.length} way${ways.length > 1 ? "s" : ""})`, bad.length === 0, bad.join(" | "));
+    }
+    await t.ctx.close();
+  });
+
+  await run("more filters", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    await page.click("#f-more"); await page.waitForSelector("#fl-show");
+    const st = () => page.evaluate(() => { const w = document.querySelector("#filters-panel"), p = w && w.querySelector(".panel"), r = p && p.getBoundingClientRect(); if (!p) return null;
+      const small = [...p.querySelectorAll("button, select, input:not([type=checkbox]), .fp-row")].filter((n) => { const b = n.getBoundingClientRect(); return b.width < 43.5 || b.height < 43.5 || b.left < r.left - 1 || b.right > r.right + 1; }).map((n) => n.id || n.textContent);
+      return { role: p.getAttribute("role"), name: document.getElementById(p.getAttribute("aria-labelledby")).textContent, w: r.width, right: Math.round(r.right) === innerWidth, small, shut: document.querySelector("#app").inert, side: p.scrollWidth > p.clientWidth || p.querySelector(".fl-body").scrollWidth > p.querySelector(".fl-body").clientWidth,
+        foot: p.querySelector(".fl-foot").getBoundingClientRect().bottom <= innerHeight + 1, show: p.querySelector("#fl-show").textContent, on: [...p.querySelectorAll("input:checked")].map((n) => n.value).join() }; });
+    let s = await st();
+    check("more filters: a dialog of 560 px at the right with its name, the page shut behind it", s.role === "dialog" && s.name === "More filters" && s.w === 560 && s.right && s.shut && s.foot && !s.side, JSON.stringify(s));
+    check("more filters: everything in it is 44 px", s.small.length === 0, s.small.join());
+    check("more filters: the button says how many it shows", s.show === "Show 60 pieces", s.show);
+    await page.click('#fl-state [data-value="in_stock"]'); await page.click('#fl-state [data-value="reserved"]'); await page.click('#fl-brand [data-value="Zz Atelier"]'); await settled(page);
+    s = await st();
+    const want = mock.expectList({ states: ["in_stock", "reserved"], brand: "Zz Atelier" });
+    check("more filters: what is ticked holds at once and the button follows", s.show === "Show " + want.count + " pieces" && s.on === "in_stock,reserved,Zz Atelier" && (await rowCount(page)) === want.count, JSON.stringify(s));
+    await page.fill("#f-min", "1 000"); await page.waitForTimeout(350); await settled(page);
+    const asked = listCalls().length;
+    for (const [w, h] of [[768, 1024], [390, 844], [360, 720], [1024, 768]]) {
+      await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(80);
+      s = await st();
+      check(`more filters: turned to ${w}, still open with its ticks and its price, the whole of a phone's width`, !!s && s.on === "in_stock,reserved,Zz Atelier" && (await page.inputValue("#f-min")) === "1 000" && s.w === (w < 600 ? w : 560) && s.small.length === 0 && s.foot && !s.side, JSON.stringify(s));
+    }
+    check("more filters: turning asks nothing", listCalls().length === asked);
+    for (let i = 0; i < 30; i++) await page.keyboard.press("Tab");
+    check("more filters: Tab stays in it", await page.evaluate(() => !!document.activeElement.closest("#filters-panel")));
+    await page.keyboard.press("Escape");
+    const gone = () => page.evaluate(() => !document.querySelector("#filters-panel") && S.fp === null && !kitLayerOpen() && !document.querySelector("#app").inert && document.activeElement.id === "f-more");
+    check("more filters: Escape closes it, the filters stay, the focus is on its button", (await gone()) && (await page.evaluate(() => S.filters.multi.state.join())) === "in_stock,reserved");
+    // the chips
+    const chips = () => page.$$eval("#f-chips .chip-t", (ns) => ns.map((n) => n.textContent).join("|"));
+    check("chips: one a filter", (await chips()) === "In stock, Reserved|Zz Atelier|Price from 1 000 so'm", await chips());
+    check("chips: each has a button of 44 px that says what it takes off", (await page.$$eval("#f-chips .chip button", (ns) => ns.map((n) => { const r = n.getBoundingClientRect(); return n.getAttribute("aria-label") + (r.width >= 44 && r.height >= 44); }))).join("|") === "Take off: In stock, Reservedtrue|Take off: Zz Ateliertrue|Take off: Price from 1 000 so'mtrue");
+    await page.focus('#f-chips [data-chip="state"]'); await page.keyboard.press("Enter"); await settled(page);
+    check("chips: one taken off, the rest stay and the keyboard is on the next", (await chips()) === "Zz Atelier|Price from 1 000 so'm" && await page.evaluate(() => document.activeElement.dataset.chip === "brand"), await chips());
+    // a tap beside it, then Clear all inside
+    await page.click("#f-more"); await page.waitForSelector("#fl-show");
+    await page.mouse.click(40, 500);
+    check("more filters: a tap beside it closes it", await gone());
+    await page.click("#f-more"); await page.waitForSelector("#fl-show");
+    await page.click("#fl-clear"); await settled(page);
+    s = await st();
+    check("more filters: Clear all empties everything and stays open", s.on === "" && s.show === "Show 60 pieces" && (await page.inputValue("#f-min")) === "" && !(await page.$("#f-chips .chip")) && await page.evaluate(() => document.activeElement.id === "fl-clear"), JSON.stringify(s));
+    for (const v of ORDER) await page.click(`#fl-state [data-value="${v}"]`);
+    await settled(page);
+    check("more filters: every state ticked is no filter; the ticks stay", (await st()).on === ORDER.join() && !("states" in listCalls().pop().filters));
+    // the list cannot be loaded: the button gives no number
+    await page.evaluate(() => { S.listError = "Zz"; drawResults(); });
+    check("more filters: no answer, no number", (await st()).show === "Show the pieces");
+    await page.evaluate(() => lockDown());
+    check("more filters: the lock takes it away", await page.evaluate(() => !document.querySelector("#filters-panel") && S.fp === null));
+    check("more filters: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // renderAll must not free the page under an open panel, not even for the length of the redraw: kitHeader shuts it again a
+  // moment later, so looking afterwards proves nothing. Looked at here while the redraw's own task still runs, with the page's
+  // own panels, and once more with the guard taken out, which must show.
+  await run("a redraw under an open panel", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const redraw = (guard) => page.evaluate((guard) => {
+      const src = renderAll.toString(), open = src.replace("!kitLayerOpen()", "true");
+      if (open === src) throw new Error("the guard is not in renderAll");
+      const draw = guard ? renderAll : (0, eval)("(" + open + ")"), at = document.activeElement;
+      draw();
+      const app = document.querySelector("#app"), during = { inert: app.inert, hidden: app.getAttribute("aria-hidden") };
+      const q = document.querySelector("#f-q"); q.focus(); during.taken = document.activeElement === q; at.focus();
+      return during;
+    }, guard);
+    for (const [name, opener, ready] of [["More filters", "#f-more", "#fl-show"], ["a checklist", "#th-f-state", "#facet-pop [data-act=fp-apply]"]]) {
+      await page.click(opener); await page.waitForSelector(ready);
+      if (name === "More filters") await page.fill("#f-min", "12");
+      const kept = await redraw(true);
+      check(`guard: ${name} open, a redraw never frees the page, and nothing on it can take the focus`, kept.inert === true && kept.hidden === "true" && !kept.taken && (await page.isVisible(ready)) && (name !== "More filters" || (await page.inputValue("#f-min")) === "12"), JSON.stringify(kept));
+      const without = await redraw(false);
+      check(`guard: ${name} open, without the guard the same look finds the page free`, without.inert === false && without.taken, JSON.stringify(without));
+      await page.keyboard.press("Escape"); await settled(page);
+    }
+    check("guard: with nothing open a redraw leaves the page free", (await redraw(true)).inert === false);
+    check("guard: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // Three lines up to 720 px, a table above; Arrived from 901. Nothing is cut off or wider than the window, in both languages, with
+  // long names, prices and a piece without its serial, and in Training with the Store.
+  await run("rows at every width", async () => {
+    const WIDTHS = [360, 390, 599, 600, 660, 720, 721, 768, 900, 901, 1024, 1280, 1850];
+    for (const train of [false, true]) for (const lang of ["en", "ru"]) {
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 800 });
+      const [a, b] = mock.pieces.filter((x) => x.state === "in_transit");
+      Object.assign(a, { serial: "T-000123", serial_pending: true, price_uzs: 1234567890 });
+      Object.assign(b, { article: "ZZLONGREFERENCE-WITHOUT-A-BREAK-00998877665544332211", serial: "ZZ.2026.SERIAL.0099887766" });
+      await settled(page);
+      if (train) await trainOn(page);
+      if (lang === "ru") await chooseLang(page, "ru");
+      await page.evaluate(() => loadList()); await settled(page);
+      if (!train) { await pressState(page, "in_transit"); await settled(page); }
+      const bad = [];
+      for (const w of WIDTHS) {
+        await page.setViewportSize({ width: w, height: 800 });
+        const m = await page.evaluate(() => {
+          const seen = (n) => n && n.getClientRects().length > 0, W = document.documentElement.clientWidth, out = [];
+          for (const n of document.querySelectorAll("#main *")) { const r = n.getBoundingClientRect(); if (r.width && (r.right > W + 0.5 || r.left < -0.5)) out.push((n.className || n.tagName) + " " + Math.round(r.right)); }
+          for (const n of document.querySelectorAll("#main *")) if (n.scrollWidth > n.clientWidth + 1 && n.clientWidth && !/^(INPUT|SELECT|TR|TBODY|THEAD|SPAN)$/.test(n.tagName) && !n.closest(".sr-only")) out.push("spill " + (n.className || n.tagName));
+          const rows = [...document.querySelectorAll("#rows tr.prow")], r = rows[0], mid = (n) => { const b = n.getBoundingClientRect(); return b.top + b.height / 2; }, R = (n) => n.getBoundingClientRect();
+          const name = r.querySelector(".item"), meta = [...r.querySelectorAll(".meta")].find(seen), state = r.querySelector(".c-state .state"), price = r.querySelector(".c-price"), row = R(r);
+          return { page: document.documentElement.scrollWidth <= W, out: [...new Set(out)].slice(0, 4), head: seen(document.querySelector("#list-head")), since: seen(r.querySelector(".c-since")), unit: seen(price.querySelector(".unit")),
+            meta: meta.innerText, lines: R(name).bottom <= R(meta).top + 1 && R(meta).bottom <= R(state).top + 8 && Math.abs(mid(state) - mid(price)) < 3 && R(state).right < R(price).left && Math.round(row.right - R(price).right) <= 12,
+            store: seen(r.querySelector(".c-store")), broken: rows.filter((x) => { const n = x.querySelector(".c-price"), g = document.createRange(); g.selectNodeContents(n); return new Set([...g.getClientRects()].map((q) => Math.round(q.bottom))).size > 1; }).length,
+            small: [...document.querySelectorAll("#main button, #main select, #main input")].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.width < 43.5 || b.height < 43.5); }).map((n) => n.id || n.className),
+            text: r.innerText };
+        });
+        const narrow = w <= 720, why = [];
+        if (!m.page || m.out.length) why.push("cut off: " + m.out.join("; "));
+        if (m.head === narrow || m.unit !== narrow) why.push(narrow ? "still a table" : "no table");
+        if (narrow && !m.lines) why.push("not three lines");
+        if (m.since !== (w > 900)) why.push("the date column");
+        if (m.broken) why.push(m.broken + " prices break");
+        if (m.small.length) why.push("small: " + m.small.join());
+        if (train && (narrow ? !/Training store [AB]/.test(m.meta) : !m.store)) why.push("no store");
+        if (!train && !(await page.innerText("#rows")).includes("T-000123")) why.push("no temporary number");
+        if (why.length) bad.push(w + ": " + why.join(", "));
+      }
+      check(`rows ${train ? "in training " : ""}${lang}: three lines to 720 px, a table above, nothing cut off at ${WIDTHS.join(", ")}`, bad.length === 0, bad.join(" || "));
+      check(`rows ${train ? "in training " : ""}${lang}: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+  });
+
+  await run("a narrow row", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch: true });
+    const p = mock.pieces.find((x) => x.state === "in_transit" && x.size) || mock.pieces.find((x) => x.state === "in_transit");
+    Object.assign(p, { serial: "T-000123", serial_pending: true, size: "52", price_uzs: 48600000 });
+    const q = mock.pieces.find((x) => x.state === "in_stock"); q.price_uzs = null;
+    await settled(page);
+    await page.fill("#f-q", "T-000123"); await page.waitForFunction(() => !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 1);
+    const words = () => page.$eval("#rows tr.prow", (n) => n.innerText.split(/\n+/).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).join("|"));
+    check("narrow row: name / brand, reference, temporary number, size / state, price with its unit", (await words()) === [p.model_name, `${p.brand} · ${p.article} · No serial yet, T-000123 · 52`, "In transit", "48 600 000 so'm"].join("|"), await words());
+    check("narrow row: said as a temporary number, not as a serial", (await page.getAttribute("#rows tr.prow", "aria-label")) === [p.model_name, p.brand, p.article, "No serial yet", "temporary number T-000123", "Size 52", "In transit", "48 600 000 so'm"].join(", "), await page.getAttribute("#rows tr.prow", "aria-label"));
+    await page.fill("#f-q", q.serial); await page.waitForFunction((s) => !S.listBusy && S.list.rows.length === 1 && S.list.rows[0].serial === s, q.serial);
+    check("narrow row: No price yet stands in the price's place", (await words()).endsWith("In stock|No price yet"), await words());
+    // Category and Brand are not in the row on a phone, but in More filters
+    await page.fill("#f-q", ""); await page.waitForFunction(() => !S.listBusy && S.list.rows.length === 50);
+    check("narrow: only the search and the filters button stand in the row", !(await page.isVisible("#f-brand")) && !(await page.isVisible("#f-cat")) && (await page.getAttribute("#f-more", "aria-label")) === "More filters" && await page.$eval("#f-more", (n) => n.getBoundingClientRect().width === 44));
+    await inFilters(page, async () => { await page.selectOption("#fl-cat", "ring"); await settled(page); await page.selectOption("#fl-sort", "price.desc"); });
+    check("narrow: category and sort from More filters", JSON.stringify(listCalls().pop().filters) === '{"page":1,"category":"ring","sort":"price.desc"}' && (await page.$$eval("#f-chips .chip-t", (ns) => ns.map((n) => n.textContent).join("|"))) === "Ring|Price: highest first");
+    // opened with the keyboard; Back comes back to the row
+    const id = await page.$eval("#rows tr.prow:nth-child(3)", (n) => n.dataset.piece);
+    await page.focus("#rows tr.prow:nth-child(3)"); await page.keyboard.press("Enter"); await page.waitForSelector("#pc-title");
+    await back(page); await settled(page);
+    check("narrow: opened by the keyboard, Back comes back to the row with the focus and the filters", await page.evaluate((id) => document.activeElement.dataset.piece === id, id) && !!(await page.$('#f-chips [data-chip="category"]')));
+    check("narrow row: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
 
   await run("kitXlsx unit", async () => {
     const vm = require("vm");
@@ -360,8 +607,8 @@ module.exports = async (run, browser) => {
   await run("export", async () => {
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1280, height: 800 });
     await settled(page);
-    check("export: the button sits in the header row, top right, reading Download .xlsx", await page.evaluate(() => {
-      const b = document.querySelector("#export-btn"), f = document.querySelector(".filters");
+    check("export: the button sits over the table at the right, reading Download .xlsx", await page.evaluate(() => {
+      const b = document.querySelector("#export-btn"), f = document.querySelector("table.pieces");
       return !!b && b.textContent.trim() === "Download .xlsx" && b.getBoundingClientRect().bottom <= f.getBoundingClientRect().top + 1
         && b.getBoundingClientRect().right > window.innerWidth / 2;
     }));
@@ -387,7 +634,7 @@ module.exports = async (run, browser) => {
       && (await page.textContent("#toast")).trim() === `Saved: ${r.name}`);
 
     // filtered to a state: one row per filtered piece, same filters as the screen
-    await page.selectOption("#f-state", "reserved");
+    await pressState(page, "reserved");
     await settled(page);
     await page.waitForFunction(() => S.list.rows.every((x) => x.state === "reserved"));
     const want = mock.pieces.filter((p) => p.state === "reserved");
@@ -406,7 +653,7 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => !document.querySelector("#export-btn").disabled);
 
     // nothing to export
-    await page.selectOption("#f-state", "");
+    await page.click("#f-clear"); await settled(page);
     await page.fill("#f-q", "zzzznomatch");
     await page.waitForFunction(() => S.list && !S.listBusy && S.list.rows.length === 0);
     await page.click("#export-btn");
@@ -435,7 +682,7 @@ module.exports = async (run, browser) => {
     await settled(page);
     await chooseLang(page, "ru");
     check("export RU: the button reads Скачать .xlsx", (await page.textContent("#export-btn")).trim() === "Скачать .xlsx");
-    await page.selectOption("#f-state", "sold");
+    await pressState(page, "sold");
     await settled(page);
     await page.waitForFunction(() => S.list.rows.every((x) => x.state === "sold"));
     const r = await download(page);
@@ -444,7 +691,7 @@ module.exports = async (run, browser) => {
     check("export RU: sheet «Склад», state in Russian", /<sheet name="Склад" /.test(r.parts["xl/workbook.xml"]) && rows[1].I.text === "Продано");
     check("export RU: no cost header", !/себестоим|cost|margin/i.test(Object.values(rows[0]).map((c) => c.text).join(" ")));
     check("export RU: toast Сохранено", (await page.textContent("#toast")).trim() === `Сохранено: ${r.name}`);
-    await page.selectOption("#f-state", "");
+    await page.click("#f-clear"); await settled(page);
     await page.fill("#f-q", "zzzznomatch");
     await page.waitForFunction(() => S.list && !S.listBusy && S.list.rows.length === 0);
     await page.click("#export-btn");
@@ -458,8 +705,10 @@ module.exports = async (run, browser) => {
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     check("training: the header has a Training switch, off", await page.$eval("#train-toggle", (b) => b.textContent.trim() === "Training" && b.getAttribute("aria-pressed") === "false"));
-    check("training: no band and no store filter in real stock", await page.evaluate(() => !document.querySelector("#train-band") && !document.querySelector("#f-store")));
-    check("training: real stock never offers the state In transfer", !(await page.$$eval("#f-state option", (ns) => ns.map((n) => n.value))).includes("in_transfer"));
+    check("training: no band and no store filter in real stock", await page.evaluate(() => !document.querySelector("#train-band") && !document.querySelector("#rows .c-store")));
+    await page.click("#f-more"); await page.waitForSelector("#fl-state");
+    check("training: real stock never offers the state In transfer, nor a store", !(await page.$('#fl-state [data-value="in_transfer"]')) && !(await page.$("#fl-store")));
+    await page.keyboard.press("Escape");
     await page.selectOption("#f-brand", "Zz Atelier");
     await settled(page);
     const before = mock.calls.length;
@@ -470,14 +719,16 @@ module.exports = async (run, browser) => {
       document.querySelector("#train-toggle").getAttribute("aria-pressed") === "true" && /TRAINING/.test(document.querySelector("#train-band").textContent)
       && /made-up pieces/i.test(document.querySelector("#train-band").textContent)));
     check("training: the twelve made-up pieces, filters cleared", (await rowCount(page)) === 12 && (await page.$eval("#f-brand", (n) => n.value)) === "");
-    check("training: every row shows its store", (await page.$$eval("#rows td.store", (ns) => ns.map((n) => n.textContent.trim()))).filter((t) => /^Training store [AB]$/.test(t)).length === 12);
+    check("training: every row shows its store", (await page.$$eval("#rows .c-store", (ns) => ns.map((n) => n.textContent.trim()))).filter((t) => /^Training store [AB]$/.test(t)).length === 12);
     check("training: brands are the training brands", (await page.$$eval("#f-brand option", (ns) => ns.map((n) => n.value))).join("|") === "|Training Jeweller|Training Watchmaker");
-    const states = await page.$$eval("#f-state option", (ns) => ns.map((n) => n.value));
-    check("training: states are the five training states", states.join("|") === "|in_stock|reserved|booked_out|damaged|in_transfer", states.join("|"));
+    await page.click("#f-more"); await page.waitForSelector("#fl-store");
+    const states = await page.$$eval("#fl-state .fp-row", (ns) => ns.map((n) => n.dataset.value));
+    await page.keyboard.press("Escape");
+    check("training: states are the five training states", states.join("|") === "in_stock|reserved|booked_out|damaged|in_transfer", states.join("|"));
     check("training: only the Pieces tab, no export", await page.evaluate(() => !!document.querySelector("#tab-pieces") && !document.querySelector("#tab-review") && !document.querySelector("#tab-import") && !document.querySelector("#export-btn")));
     check("training: Reset button for a manager", !!(await page.$("#train-reset")));
-    check("training: one totals card, 12 pieces", norm(await page.textContent("#totals")).includes("12 pieces") && (await page.$$("#totals .tot")).length === 1);
-    await page.selectOption("#f-store", "TRN-B");
+    check("training: one count, 12 in stock", norm(await page.textContent("#totals")).includes("12 in stock") && (await page.$$("#totals .tot")).length === 1);
+    await tick(page, "store", "TRN-B");
     await page.waitForFunction(() => !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 4);
     const last = callsOf("train_list").pop();
     check("training: the store filter is sent as the store's code", last.filters.store === "TRN-B" && (await rowCount(page)) === 4, JSON.stringify(last.filters));
@@ -492,7 +743,7 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => !S.training && S.list && !S.listBusy && !document.querySelector("#train-band") && document.querySelectorAll("#rows tr.prow").length === 50);
     const off = mock.calls.slice(b2).map((c) => c.action);
     check("training: switching off asks the real facets and list", off.includes("facets") && off.includes("list") && !off.some((a) => /^train_/.test(a)), off.join(","));
-    check("training: off → tabs and export are back, store filter gone", await page.evaluate(() => !!document.querySelector("#tab-review") && !!document.querySelector("#tab-import") && !!document.querySelector("#export-btn") && !document.querySelector("#f-store")));
+    check("training: off → tabs and export are back, store filter gone", await page.evaluate(() => !!document.querySelector("#tab-review") && !!document.querySelector("#tab-import") && !!document.querySelector("#export-btn") && !document.querySelector("#rows .c-store")));
     check("training: no real piece was asked to change", callsOf("set_state").length === 0 && callsOf("resolve").length === 0 && callsOf("import").length === 0);
     check("training: no foreign request, no script errors", foreign.length === 0 && errors.length === 0, foreign.concat(errors).join(" | "));
     await ctx.close();
@@ -504,29 +755,31 @@ module.exports = async (run, browser) => {
     await settled(page);
     const lastList = () => mock.calls.filter((c) => c.action === "list").pop();
     const sorts = await page.$$eval("table.pieces thead .th-sort", (ns) => ns.map((n) => n.dataset.sort));
-    check("sort: every column but Size can be sorted", sorts.join() === "serial,brand,article,state,since,price", sorts.join());
+    check("sort: every column but Size can be sorted, Piece by its brand", sorts.join() === "brand,serial,state,since,price", sorts.join());
     check("sort: nothing sorted at first, and nothing sent", !(await page.$("table.pieces thead th[aria-sort]")) && !("sort" in lastList().filters) && !(await page.$("#f-clear")));
+    const headTop = await page.$eval("#list-head", (n) => Math.round(n.getBoundingClientRect().top + scrollY));
     await page.click("#pg-next");
     await settled(page);
     await page.click('.th-sort[data-sort="serial"]');
     await page.waitForFunction(() => !S.listBusy && document.querySelector('th[aria-sort="ascending"] .th-sort[data-sort="serial"]'));
-    check("sort: a click sorts ascending, on the server, from page 1", lastList().filters.sort === "serial.asc" && lastList().filters.page === 1 && (await colText(page, 0))[0] === "ZZ.00.10001", JSON.stringify(lastList().filters));
+    check("sort: a click sorts ascending, on the server, from page 1", lastList().filters.sort === "serial.asc" && lastList().filters.page === 1 && (await col(page, "serial"))[0] === "ZZ.00.10001", JSON.stringify(lastList().filters));
     check("sort: the arrow shows the direction", (await page.$eval('.th-sort[data-sort="serial"] .arr', (n) => n.textContent)) === "↑");
     await page.click('.th-sort[data-sort="serial"]');
     await page.waitForFunction(() => !S.listBusy && document.querySelector('th[aria-sort="descending"]'));
-    check("sort: a second click reverses", lastList().filters.sort === "serial.desc" && (await colText(page, 0))[0] === "ZZ.00.10060");
+    check("sort: a second click reverses", lastList().filters.sort === "serial.desc" && (await col(page, "serial"))[0] === "ZZ.00.10060");
     check("sort: the keyboard stays on the header after the redraw", await page.evaluate(() => document.activeElement && document.activeElement.dataset.sort === "serial"));
     await page.click('.th-sort[data-sort="price"]');
     await page.waitForFunction(() => !S.listBusy && document.querySelector('th[aria-sort] .th-sort[data-sort="price"]'));
-    check("sort: Price and Since start with the largest", lastList().filters.sort === "price.desc" && (await colText(page, 0))[0] === "ZZ.00.10002" && (await page.$$("th[aria-sort]")).length === 1);
-    check("sort: Clear filters appears", !!(await page.$("#f-clear")));
+    check("sort: Price and Since start with the largest", lastList().filters.sort === "price.desc" && (await col(page, "serial"))[0] === "ZZ.00.10002" && (await page.$$("th[aria-sort]")).length === 1);
+    check("sort: a chip says it, and Clear all appears; the headings did not move", (await page.textContent("#f-chips .chip-t")) === "Price: highest first" && !!(await page.$("#f-clear")) && (await page.$eval("#list-head", (n) => Math.round(n.getBoundingClientRect().top + scrollY))) === headTop);
+    check("sort: the arrows are navy-deep, sorted or not", (await page.$$eval("#list-head .arr, #list-head .th-filter", (ns) => ns.map((n) => { const c = getComputedStyle(n); return c.color + c.opacity; }))).every((c) => c === "rgb(0, 26, 74)1"));
     // the download follows the sort
     const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#export-btn")]);
     await dl.path();
     check("sort: the download asks for the same order", mock.calls.filter((c) => c.action === "export").pop().filters.sort === "price.desc");
     await page.click("#f-clear");
     await page.waitForFunction(() => !S.listBusy && !document.querySelector("th[aria-sort]") && !document.querySelector("#f-clear"));
-    check("sort: Clear filters goes back to the usual order", !("sort" in lastList().filters) && (await colText(page, 0))[0] === "ZZ.00.10001");
+    check("sort: Clear all goes back to the usual order", !("sort" in lastList().filters) && (await col(page, "serial"))[0] === "ZZ.00.10001");
     check("sort: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -538,8 +791,8 @@ module.exports = async (run, browser) => {
     const lastFacet = () => mock.calls.filter((c) => c.action === "facet").pop();
     const popRows = () => page.$$eval("#facet-pop .fp-list .fp-row", (ns) => ns.map((n) => n.querySelector(".fp-l").textContent.trim() + ":" + n.querySelector(".fp-n").textContent.trim() + ":" + (n.querySelector("input").checked ? "1" : "0")));
     const waitPop = () => page.waitForFunction(() => document.querySelector("#facet-pop [data-act=fp-apply]"));
-    check("checklist: ▾ on Brand and State only", (await page.$$eval("table.pieces thead .th-filter", (ns) => ns.map((n) => n.dataset.facet))).join() === "brand,state");
-    await page.selectOption("#f-state", "in_stock");
+    check("checklist: ▾ on Piece (its brands) and State only", (await page.$$eval("table.pieces thead .th-filter", (ns) => ns.map((n) => n.dataset.facet))).join() === "brand,state");
+    await pressState(page, "in_stock");
     await settled(page);
     await page.click('.th-filter[data-facet="brand"]');
     await waitPop();
@@ -554,9 +807,9 @@ module.exports = async (run, browser) => {
     await page.click("#facet-pop [data-act=fp-apply]");
     await page.waitForFunction(() => !document.querySelector("#facet-pop") && !S.listBusy && document.querySelector('.th-filter[data-facet="brand"].on'));
     check("checklist: two brands are sent as a list, with the state still on", (lastList().filters.brands || []).join() === "Zz Atelier,Zz Watchmaker" && !("brand" in lastList().filters) && lastList().filters.states.join() === "in_stock", JSON.stringify(lastList().filters));
-    check("checklist: only those brands are listed", [...new Set(await colText(page, 1))].join() === "Zz Atelier,Zz Watchmaker" && (await rowCount(page)) === 20);
+    check("checklist: only those brands are listed", [...new Set(await col(page, "brand"))].join() === "Zz Atelier,Zz Watchmaker" && (await rowCount(page)) === 20);
     check("checklist: the Brand select says Several (2)", (await page.$eval("#f-brand", (n) => n.value + ":" + n.selectedOptions[0].textContent.trim())) === "__multi:Several (2)");
-    check("checklist: the totals follow the brands", norm(await page.textContent('#totals .tot[data-state="in_stock"]')).includes("20 pieces"));
+    check("checklist: the totals follow the brands", norm(await page.textContent('#totals .tot[data-state="in_stock"]'))=== "20 in stock");
     // open again: the two are ticked; the state checklist counts under the brands
     await page.click('.th-filter[data-facet="brand"]');
     await waitPop();
@@ -569,13 +822,13 @@ module.exports = async (run, browser) => {
     await page.click('#facet-pop .fp-row[data-value="reserved"] input');
     await shot(page, "f02-checklist-state", { fullPage: false });
     await page.click("#facet-pop [data-act=fp-apply]");
-    await page.waitForFunction(() => !document.querySelector("#facet-pop") && !S.listBusy && document.querySelector("#f-state").value === "__multi");
-    check("checklist: two states → Several (2), sent as states", lastList().filters.states.join() === "in_stock,reserved" && (await rowCount(page)) === 23, JSON.stringify(lastList().filters));
-    check("checklist: no totals card is pressed while several states are chosen", (await page.$$('#totals .tot[aria-pressed="true"]')).length === 0);
-    // a totals card is one state: it replaces the several
+    await page.waitForFunction(() => !document.querySelector("#facet-pop") && !S.listBusy && S.filters.multi.state.length === 2);
+    check("checklist: two states → one chip with both, sent as states", (await page.textContent("#f-chips .chip-t")) === "In stock, Reserved" && lastList().filters.states.join() === "in_stock,reserved" && (await rowCount(page)) === 23, JSON.stringify(lastList().filters));
+    check("checklist: no count is pressed while several states are chosen", (await page.$$('#totals .tot[aria-pressed="true"]')).length === 0);
+    // a count is one state: it replaces the several
     await page.click('#totals .tot[data-state="reserved"]');
-    await page.waitForFunction(() => !S.listBusy && document.querySelector("#f-state").value === "reserved");
-    check("checklist: a totals card replaces the several states with its one", lastList().filters.states.join() === "reserved" && !(await page.$('#f-state option[value="__multi"]')));
+    await page.waitForFunction(() => !S.listBusy && S.filters.state === "reserved");
+    check("checklist: a count replaces the several states with its one", lastList().filters.states.join() === "reserved" && await page.evaluate(() => !S.filters.multi.state.length));
     // one value from a checklist is the select's own value
     await page.click('.th-filter[data-facet="brand"]');
     await waitPop();
@@ -613,8 +866,8 @@ module.exports = async (run, browser) => {
     await page.mouse.click(5, 300);
     check("checklist: a click elsewhere closes it", !(await page.$("#facet-pop")));
     await page.click("#f-clear");
-    await page.waitForFunction(() => !S.listBusy && document.querySelector("#f-brand").value === "" && document.querySelector("#f-state").value === "" && !document.querySelector(".th-filter.on"));
-    check("checklist: Clear filters takes everything off", (await rowCount(page)) === 50 && Object.keys(lastList().filters).join() === "page");
+    await page.waitForFunction(() => !S.listBusy && document.querySelector("#f-brand").value === "" && S.filters.state === "" && !document.querySelector(".th-filter.on"));
+    check("checklist: Clear all takes everything off", (await rowCount(page)) === 50 && Object.keys(lastList().filters).join() === "page");
     // an answer that arrives after the lock is not drawn
     mock.delay.facet = 400;
     await page.click('.th-filter[data-facet="brand"]');
@@ -624,6 +877,35 @@ module.exports = async (run, browser) => {
     check("checklist: the lock takes it away, and a late answer does not bring it back", !(await page.$("#facet-pop")) && await page.evaluate(() => S.facet === null));
     delete mock.delay.facet;
     check("checklist: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("table tools: a checklist is a panel of the kit", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    await chooseLang(page, "ru"); await settled(page);
+    await page.click('.th-filter[data-facet="state"]');
+    await page.waitForSelector("#facet-pop [data-act=fp-apply]");
+    const box = () => page.evaluate(() => { const p = document.querySelector("#facet-pop"), r = p.getBoundingClientRect(), all = [...p.querySelectorAll("button, .fp-row")].map((n) => n.getBoundingClientRect());
+      return { in: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, tap: all.every((x) => x.height >= 43.5 && x.width >= 43.5 && x.left >= r.left && x.right <= r.right + 1),
+        spill: [...p.querySelectorAll("button")].filter((b) => b.scrollWidth > b.clientWidth + 1).length, ticks: [...p.querySelectorAll(".fp-list input")].map((i) => (i.checked ? 1 : 0)).join(""), shut: document.querySelector("#app").inert }; });
+    let b = await box();
+    check("checklist RU: whole on the screen, its rows and buttons 44 px, no word out of its button, the page behind it shut", b.in && b.tap && b.spill === 0 && b.shut, JSON.stringify(b));
+    await page.click('#facet-pop .fp-row[data-value="sold"] input'); await page.click('#facet-pop .fp-row[data-value="reserved"] input');
+    const asked = mock.calls.length;
+    for (const [w, h] of [[768, 1024], [390, 844], [1024, 768]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(80);
+      b = await box();
+      check(`checklist: turned to ${w}, it is still open, whole, with its ticks`, b.ticks === "1011110" && b.in && b.tap && b.spill === 0, JSON.stringify(b));
+    }
+    check("checklist: turning asks nothing", mock.calls.length === asked);
+    for (let i = 0; i < 14; i++) await page.keyboard.press("Tab");
+    check("checklist: Tab stays in it", await page.evaluate(() => !!document.activeElement.closest("#facet-pop")));
+    await page.keyboard.press("Escape");
+    check("checklist: Escape closes it, nothing is applied, the focus is on its heading", await page.evaluate(() => !document.querySelector("#facet-pop, .facet-wrap") && !kitLayerOpen() && S.facet === null && document.activeElement.id === "th-f-state"
+      && !S.filters.multi.state.length) && mock.calls.length === asked);
+    check("checklist panel: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 
@@ -647,10 +929,10 @@ module.exports = async (run, browser) => {
     await page.click('#facet-pop .fp-row[data-value="TRN-A"] input');
     await page.click("#facet-pop [data-act=fp-apply]");
     await page.waitForFunction(() => !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 4);
-    check("training tools: one store left is the Store select's value", (await page.$eval("#f-store", (n) => n.value)) === "TRN-B" && mock.calls.filter((c) => c.action === "train_list").pop().filters.store === "TRN-B");
+    check("training tools: one store left is the one store of the filter, its name on a chip", (await page.textContent("#f-chips .chip-t")) === "Training store B" && mock.calls.filter((c) => c.action === "train_list").pop().filters.store === "TRN-B");
     await page.click('.th-sort[data-sort="price"]');
     await page.waitForFunction(() => !S.listBusy && document.querySelector('th[aria-sort="descending"]'));
-    check("training tools: sorted through train_list", mock.calls.filter((c) => c.action === "train_list").pop().filters.sort === "price.desc" && (await colText(page, 0))[0] === "TRN-0011");
+    check("training tools: sorted through train_list", mock.calls.filter((c) => c.action === "train_list").pop().filters.sort === "price.desc" && (await col(page, "serial"))[0] === "TRN-0011");
     check("tools RU 768: no sideways scroll, no tag wraps", (await noHScroll(page)) && (await wrappedTags(page, "#rows")).length === 0);
     await shot(page, "f01-table-tools-ru-portrait");
     // leaving training takes the sort and the checklists with it
