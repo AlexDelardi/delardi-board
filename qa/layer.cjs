@@ -223,7 +223,8 @@ const GROUPS = {
     await redraw('new'); await tick(page);
     s = await shut(page);
     check('a redraw that puts a new page beside it: that is shut too', s.inert.split(',').includes('app2'), s);
-    await page.evaluate(() => { $('#app2').remove(); $('#app').inert = false; });
+    await page.evaluate(() => $('#app2').remove());
+    await page.evaluate(() => { $('#app').inert = false; });
     await page.keyboard.press('Shift');
     s = await shut(page);
     check('freed without a new bar: shut again at the next key', s.inert === 'app,head,inert-before', s);
@@ -266,6 +267,63 @@ const GROUPS = {
     await page.evaluate((h) => { L.close(); panel({}, h); }, '<form>' + G('r', 3, 'zz') + '</form><form>' + G('q', 2, 'zz') + '</form>');
     got = [await at(page)].concat(await round('Tab', 2));
     check('the same name in two forms: two groups', same(got, ['r3', 'q2', 'r3']), got);
+  },
+  'added later': async (page) => {
+    // something put in beside the open layer by work that ended late, with no key and no redraw in between
+    const later = () => page.evaluate(async () => { window.undone = 0; await new Promise(r => setTimeout(r, 5)); kitUndo({ text: 'Zz late', undo: () => { undone++; }, lang: 'en', seconds: 60 }); await new Promise(r => setTimeout(r, 5)); });
+    const bar = () => page.evaluate(() => { const b = $('.kit-undo'); return b && [b.inert, b.getAttribute('aria-hidden')]; });
+    const goto = (sel) => page.evaluate(async (sel) => { $(sel).focus(); await null; await null; const a = document.activeElement; return a.id || a.className; }, sel);
+    await page.evaluate(() => { $('#open').focus(); kitDialog({ title: 'Zz', lang: 'en' }); });
+    await later();
+    check('an undo bar that comes while a dialog is open is shut at once', same(await bar(), [true, 'true']), await bar());
+    check('and cannot take the focus', (await goto('.kit-undo-btn')) === 'btn primary', await at(page));
+    await page.evaluate(() => document.querySelector('.kit-dlg .btn').click());
+    check('the dialog closed: the bar is free', same(await bar(), [false, null]), await bar());
+    await page.click('.kit-undo-btn');
+    check('and its Undo works', (await page.evaluate(() => undone)) === 1);
+    await page.evaluate(() => { kitUndoClear(); $('#open').focus(); panel({}); });
+    await later();
+    check('beside a panel a late undo bar stays usable', same(await bar(), [false, null]) && (await goto('.kit-undo-btn')) === 'kit-undo-btn', await bar());
+    // deep in the page, on the panel's own path; and an element that something frees
+    await page.evaluate(async () => { const n = document.createElement('div'); n.id = 'late'; n.innerHTML = '<button id="lb">Zz</button>'; $('#main').prepend(n); await null; await null; });
+    check('added at another level of the page: shut too', await page.evaluate(() => $('#late').inert), await shut(page));
+    await page.evaluate(() => { $('#late').inert = false; $('#p2').focus(); });
+    check('the focus taken by something outside comes back to where it was', (await goto('#lb')) === 'p2', await at(page));
+    check('nested: a confirm over it shuts what comes late, and frees it when it closes', await page.evaluate(async () => {
+      const c = kitConfirm({ title: 'Zz?', ok: 'Do it', lang: 'en' }), n = document.createElement('div'); n.className = 'toast'; document.body.append(n);
+      await new Promise(r => setTimeout(r, 5)); const was = n.inert; kitConfirmCancel(); await c; return was && !n.inert && $('#late').inert; }));
+    // the watching costs nothing when all is quiet, and ends with the last layer
+    const n = await page.evaluate(async () => { const real = kitLayerCover; let calls = 0; window.kitLayerCover = function () { calls++; return real(); };
+      const wait = () => new Promise(r => setTimeout(r, 30)), add = () => { const x = document.createElement('i'); document.body.append(x); };
+      add(); await wait(); const one = calls; await wait(); const quiet = calls; L.close(); calls = 0; add(); add(); await wait(); const after = calls; window.kitLayerCover = real; return [one, quiet, after]; });
+    check('one addition is one look, no loop, and nothing is watched after the last layer', same(n, [1, 1, 0]), n);
+    await page.evaluate(() => kitUndoClear());
+    check('and the page is as it was', same(await shut(page), CALM), await shut(page));
+  },
+  'the box itself': async (page) => {
+    await page.evaluate(() => { const b = document.createElement('div'); b.innerHTML = '<button id="b1">One</button><p>Zz</p><button id="b2">Two</button>'; $('#open').focus(); kitDialog({ title: 'Zz', body: b, actions: [], lang: 'en' }); });
+    check('a dialog with controls in its body only: the focus starts on the box', await at(page) === 'kit-dlg', await at(page));
+    await page.keyboard.press('Shift+Tab');
+    check('Shift+Tab from the box goes to the last control', await at(page) === 'b2', await at(page));
+    await page.evaluate(() => $('.kit-dlg').focus());
+    await page.keyboard.press('Tab');
+    check('Tab from the box goes to the first', await at(page) === 'b1', await at(page));
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { panel({}, '<h2 id="h" tabindex="-1">Zz</h2><button id="p1">One</button><button id="p2">Two</button><p id="t" tabindex="-1">Zz</p>'); $('#h').focus(); });
+    await page.keyboard.press('Shift+Tab');
+    check('from a heading before the first control: round to the last', await at(page) === 'p2', await at(page));
+    await page.evaluate(() => $('#t').focus()); await page.keyboard.press('Tab');
+    check('from a text after the last control: round to the first', await at(page) === 'p1', await at(page));
+    await page.evaluate(() => { $('#p2').after($('#t')); $('#t').after($('#p1')); $('#t').focus(); }); await page.keyboard.press('Shift+Tab');
+    check('from a text between two controls: the one before it', await at(page) === 'p2', await at(page));
+  },
+  'hidden controls': async (page) => {
+    await page.evaluate(() => panel({}, '<input id="v1" style="visibility:hidden"><button id="p1">One</button><button id="p2">Two</button><div style="visibility:hidden"><button id="v2">Zz</button></div>'));
+    check('a hidden first field is passed over', await at(page) === 'p1', await at(page));
+    await page.keyboard.press('Shift+Tab');
+    check('and is no stop: Shift+Tab goes to the last one seen', await at(page) === 'p2', await at(page));
+    await page.keyboard.press('Tab');
+    check('Tab from there goes to the first one seen', await at(page) === 'p1', await at(page));
   },
   'taken away': async (page) => {
     await open1(page);
@@ -317,7 +375,17 @@ const BROKEN = [
   ['the page itself counts as what had the focus', swap('if (opener === document.body || opener === document.documentElement) opener = null;', ''), 'no opener',
     'nothing had the focus: the main content gets it'],
   ['every radio is a stop of its own', swap('return all.filter(n => kitLayerStop(n, all) === n);', 'return all;'), 'radios',
-    'a group at the end: Tab goes from its checked radio round to the first control']
+    'a group at the end: Tab goes from its checked radio round to the first control'],
+  ['what is added beside an open layer is not noticed', swap('kitLayerWatch.observe(', '(() => {})('), 'added later',
+    'an undo bar that comes while a dialog is open is shut at once'],
+  ['focus outside the layer is not brought back', swap("document.addEventListener('focusin', kitLayerGuard, true);", ''), 'added later',
+    'the focus taken by something outside comes back to where it was'],
+  ['the watching goes on after the last layer', swap('if (kitLayerWatch) kitLayerWatch.disconnect();', ''), 'added later',
+    'one addition is one look, no loop, and nothing is watched after the last layer'],
+  ['the box is no boundary for Shift+Tab', swap('|| !all.some(', '|| false && !all.some('), 'the box itself',
+    'Shift+Tab from the box goes to the last control'],
+  ['a hidden control counts as a stop', swap(" && getComputedStyle(n).visibility === 'visible'", ''), 'hidden controls',
+    'a hidden first field is passed over']
 ];
 
 (async () => {

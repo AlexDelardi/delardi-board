@@ -56,6 +56,8 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 .kit-top ~ main :is(a, button, input, select, textarea, summary, [tabindex], [role="alert"]) { scroll-margin-top: var(--kit-pin-h, 0px); }
 .kit-top { position: sticky; top: 0; z-index: 40; background: var(--white); }
 .kit-bar-goes .kit-top { top: calc(-1 * var(--kit-bar-h, 56px)); }
+/* the bar comes back while it holds the keyboard focus (kitPinHold in ui/shell.js), over the page, which does not move */
+.kit-bar-held .kit-top { top: 0; }
 @media (max-width: 599px) {
   .kit-tabs { column-gap: 20px; padding: 0 16px; }
   .kit-tab { min-height: var(--tap); }

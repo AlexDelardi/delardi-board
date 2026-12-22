@@ -508,6 +508,30 @@ async function currency(page, exp) {
   return [f('-', 'unknown currency mode ' + c.mode)];
 }
 
+// The focus out of the bar (an earlier check may have left it on the menu button): with the keyboard in it the bar stays.
+async function leaveBar(page, e) {
+  await page.evaluate(async (barSel) => { const a = document.activeElement; if (!a || !a.closest(barSel)) return; a.blur(); await new Promise(r => setTimeout(r, 20)); }, e.bar);
+}
+// The bar that has scrolled away comes back while the keyboard is in it (WCAG 2.4.7): from the first tab, deep in the
+// page, Shift+Tab goes to the bar's last control, which must be in the window, with the page where it was. Nothing is
+// said when the row cannot take the focus (a menu or a dialog is open over it). Called while the page is scrolled.
+async function barFocus(page, e) {
+  const from = await page.evaluate(([rowSel, tabSel, barSel]) => {
+    const t = document.querySelector(tabSel), b = document.querySelector(barSel);
+    if (!t || !b || document.querySelector('#kit-menu, .kit-dlg-wrap') || t.closest('[inert]') || b.getBoundingClientRect().bottom > 0.5) return null;
+    window.__v4focus = document.activeElement;
+    t.focus({ preventScroll: true });
+    return document.activeElement === t ? { y: scrollY } : null;
+  }, [e.tabsRow, e.tab, e.bar]);
+  if (!from) return null;
+  await page.keyboard.press('Shift+Tab');
+  const r = await page.evaluate((barSel) => { const a = document.activeElement, r = a.getBoundingClientRect(); return { in: !!a.closest(barSel), d: window.__v4.desc(a), top: r.top, bottom: r.bottom, y: scrollY, h: innerHeight }; }, e.bar);
+  await page.evaluate(async () => { const w = window.__v4focus; document.activeElement.blur(); if (w && w !== document.body && w.isConnected) w.focus({ preventScroll: true }); await new Promise(r => setTimeout(r, 20)); });
+  if (!r.in) return null;
+  if (r.top < -SLACK || r.bottom > r.h + SLACK) return [r.d, 'has the keyboard focus out of sight (top ' + r.top + ') while the bar is scrolled away'];
+  return r.y !== from.y ? [r.d, 'the page moved from ' + from.y + ' to ' + r.y + ' when the focus went to the bar'] : null;
+}
+
 // 8. Section 4 (phone, to 599 px): after scrolling, the tab row is at the top on a white ground and the navy bar has
 // scrolled away; the tab rows take under 15% of the screen height, or two rows up to 90 px (short phones).
 async function phoneTabs(page, exp) {
@@ -515,6 +539,7 @@ async function phoneTabs(page, exp) {
   const { w, h, y } = await geo(page);
   if (w > e.phoneMax) return [];
   await ensure(page);
+  await leaveBar(page, e);
   const back = await lengthen(page, e.lengthen);
   const g = await page.evaluate(([rowSel, tabSel, barSel]) => {
     const V = window.__v4, row = document.querySelector(rowSel), b = document.querySelector(barSel);
@@ -527,10 +552,12 @@ async function phoneTabs(page, exp) {
     const r1 = row.getBoundingClientRect(), b1 = b ? b.getBoundingClientRect() : null;
     return { height: r0.height, rows: tops.size, scrolled: scrollY, top: r1.top, barBottom: b1 ? b1.bottom : null, bg: getComputedStyle(row).backgroundColor, need: r0.bottom };
   }, [e.tabsRow, e.tab, e.bar]);
+  const lost = g ? await barFocus(page, e) : null;
   await back();
   await page.evaluate((y) => window.scrollTo(0, y), y);
   if (!g) return [f(e.tabsRow, 'no tab row')];
   const o = [];
+  if (lost) o.push(f(lost[0], lost[1]));
   if (g.scrolled < g.need) o.push(f('html', 'the page is too short to scroll the bar away (' + g.scrolled + ' px)'));
   if (Math.abs(g.top) > SLACK) o.push(f(e.tabsRow, 'not at the top after scrolling: top ' + g.top));
   if (g.barBottom !== null && g.barBottom > SLACK) o.push(f(e.bar, 'the bar stays after scrolling (ends at ' + g.barBottom + ')'));
@@ -547,6 +574,7 @@ async function pinning(page, exp) {
   const { w, h, y } = await geo(page);
   if (w <= e.phoneMax) return [];
   await ensure(page);
+  await leaveBar(page, e);
   const back = await lengthen(page, e.lengthen);
   const g = await page.evaluate(([rowSel, barSel]) => {
     const row = document.querySelector(rowSel), b = document.querySelector(barSel);
@@ -558,10 +586,12 @@ async function pinning(page, exp) {
     window.scrollTo(0, Math.min(max, 600));
     return { H, T, scrolled: scrollY, tabTop: row.getBoundingClientRect().top, barTop: b.getBoundingClientRect().top, barBottom: b.getBoundingClientRect().bottom };
   }, [e.tabsRow, e.bar]);
+  const lost = !g.no ? await barFocus(page, e) : null;
   await back();
   await page.evaluate((y) => window.scrollTo(0, y), y);
   if (g.no) return [g.no === 'row' ? f(e.tabsRow, 'no tab row') : f(e.bar, 'no bar')];
   const o = [], goes = (g.H + g.T) / h >= 0.2;
+  if (lost) o.push(f(lost[0], lost[1]));
   if (g.scrolled < g.H + g.T) o.push(f('html', 'the page is too short to test pinning (' + g.scrolled + ' px)'));
   if (goes) {
     if (Math.abs(g.tabTop) > SLACK) o.push(f(e.tabsRow, 'header ' + g.H + ' + tabs ' + g.T + ' reach 20% of ' + h + ': tabs expected at y = 0, found ' + g.tabTop));

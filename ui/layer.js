@@ -16,22 +16,24 @@
 //            keep?: selector (parts of the page that stay usable beside the layer; the undo bar and the toasts when not given) }
 // While it is open: focus is in it, Tab and Shift+Tab go round inside it, Escape leaves it, and everything beside it is
 // inert and aria-hidden. Layers nest (a confirm over a panel): only the topmost gets the keys and only it is free; when it
-// closes, the one under it is as it was. close() closes at once and never asks (after a save, on a lock); leave() asks
+// closes, the one under it is as it was. What is put into the page meanwhile (an undo bar by work that ends late) is shut
+// too, and focus that lands outside comes back. close() closes at once and never asks (after a save, on a lock); leave() asks
 // first. reason: 'escape', 'scrim', 'page' or the tool's own word. An error thrown by onClose is reported with
 // console.error; the layer is closed all the same.
 // Afterwards focus goes back to the opener; when it cannot take it (the page was redrawn, the button is disabled), to the
 // element that now has its id, else into the layer underneath, else to the fallback, else to the page's main content.
-// A tool closes its layer; it does not just take the element out of the page (the rest stays inert until the next key or
-// the next kitHeader).
+// A tool closes its layer; it does not just take the element out of the page (the page is freed then, but focus is lost and
+// onClose is not called).
 // kitLayerOpen() says whether anything is open here, the dialog too. A page drawn again behind an open layer is shut again
 // by kitHeader (every tool's redraw calls it) and at the next key.
 const KIT_LAYER_KEEP = '.kit-undo, .toast';
 let kitLayers = [];                    // the open ones, the topmost last
 const kitLayerHid = new Map();         // what the kit made inert: element → its aria-hidden before
+let kitLayerWatch = null;              // sees what is put in or taken out beside the open layer; connected only while one is open
 
 function kitLayerFocusables(root) {
   const all = Array.from(root.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]'))
-    .filter(n => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0 && !n.closest('[inert]'));
+    .filter(n => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0 && !n.closest('[inert]') && getComputedStyle(n).visibility === 'visible');
   return all.filter(n => kitLayerStop(n, all) === n);
 }
 // A group of radio buttons is one stop of Tab: its checked one, or the first when none is.
@@ -44,13 +46,16 @@ function kitLayerStop(n, all) {
 function kitLayerOpen() { return kitLayers.some(l => l.el.isConnected); }
 
 // The page beside the topmost layer inert and hidden from screen readers, the rest as it was. What was already inert is
-// left alone. Counted afresh whenever a layer opens or closes, in whatever order they do, when a bar is drawn (kitHeader)
-// and at every key, because a tool's redraw may have freed or replaced what was shut.
+// left alone. Counted afresh whenever a layer opens or closes, in whatever order they do, when something is put in or taken
+// out beside the layer, when a bar is drawn (kitHeader) and at every key, because a tool's redraw may have freed or
+// replaced what was shut. Only the lists of children on the layer's own path are watched, never attributes: what is
+// changed here does not call it again.
 function kitLayerCover() {
   kitLayers = kitLayers.filter(l => l.el.isConnected);
-  const top = kitLayers[kitLayers.length - 1], hide = new Set();
+  const top = kitLayers[kitLayers.length - 1], hide = new Set(), path = [];
   if (top) {
     for (let n = top.el; n !== document.body && n.parentElement; n = n.parentElement) {
+      path.push(n.parentElement);
       for (const c of Array.from(n.parentElement.children)) {
         if (c === n || c.tagName === 'SCRIPT' || c.tagName === 'STYLE' || c.tagName === 'TEMPLATE' || (top.keep && c.matches(top.keep))) continue;
         hide.add(c);
@@ -72,9 +77,31 @@ function kitLayerCover() {
     n.inert = true;
     n.setAttribute('aria-hidden', 'true');
   }
-  if (top) document.addEventListener('keydown', kitLayerKey, true);
-  else document.removeEventListener('keydown', kitLayerKey, true);
+  if (kitLayerWatch) kitLayerWatch.disconnect();
+  if (top) {
+    if (!kitLayerWatch) kitLayerWatch = new MutationObserver(() => { kitLayerCover(); });
+    for (const n of path) kitLayerWatch.observe(n, { childList: true });
+    document.addEventListener('keydown', kitLayerKey, true);
+    document.addEventListener('focusin', kitLayerGuard, true);
+  } else {
+    document.removeEventListener('keydown', kitLayerKey, true);
+    document.removeEventListener('focusin', kitLayerGuard, true);
+  }
   return top || null;
+}
+
+// Focus that lands outside the topmost layer and what stays usable beside it (a script's focus(), something just put in)
+// goes back to where it was, or into the layer. Looked at once the script that moved it is done: one that borrows the
+// focus for a moment (a copy to the clipboard) is left to finish.
+function kitLayerGuard(e) {
+  const from = e.relatedTarget;
+  queueMicrotask(() => {
+    const top = kitLayers[kitLayers.length - 1], at = document.activeElement;
+    if (!top || !top.el.isConnected || !at || at === document.body || top.el.contains(at) || (top.keep && at.closest(top.keep))) return;
+    kitLayerCover();
+    if (from && top.el.contains(from)) from.focus();
+    if (!top.el.contains(document.activeElement)) (kitLayerFocusables(top.inside)[0] || top.inside).focus();
+  });
 }
 
 // One listener for all layers: a key that closes the topmost must not reach the one under it.
@@ -90,9 +117,11 @@ function kitLayerKey(e) {
     all.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   }
   if (!all.length) { e.preventDefault(); top.inside.focus(); return; }
-  const at = kitLayerStop(document.activeElement, all), a = all[0], z = all[all.length - 1], inside = top.inside.contains(at) || all.indexOf(at) >= 0;
-  if (e.shiftKey && (at === a || !inside)) { e.preventDefault(); z.focus(); }
-  else if (!e.shiftKey && (at === z || !inside)) { e.preventDefault(); a.focus(); }
+  const now = document.activeElement, at = all.indexOf(kitLayerStop(now, all)), last = all.length - 1;
+  let edge = at === (e.shiftKey ? 0 : last);
+  // the focus on something that is no stop (the box itself, a heading, a text): an edge when no stop lies that way
+  if (at < 0) edge = !top.inside.contains(now) || !all.some(n => now.compareDocumentPosition(n) & (e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING));
+  if (edge) { e.preventDefault(); all[e.shiftKey ? last : 0].focus(); }
 }
 
 function kitLayerRefocus(node, id, fallback) {

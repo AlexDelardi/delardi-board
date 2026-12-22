@@ -28,7 +28,7 @@ async function open(browser, query, opts = {}) {
     let rel = decodeURIComponent(new URL(u).pathname.slice("/delardi-board/".length));
     if (rel === "" || rel.endsWith("/")) rel += "index.html";
     const f = path.join(ROOT, rel);
-    if (f.startsWith(ROOT) && fs.existsSync(f) && fs.statSync(f).isFile()) return r.fulfill({ status: 200, contentType: TYPES[path.extname(f)] || "application/octet-stream", body: fs.readFileSync(f) });
+    if (f.startsWith(ROOT) && fs.existsSync(f) && fs.statSync(f).isFile()) return r.fulfill({ status: 200, contentType: TYPES[path.extname(f)] || "application/octet-stream", body: opts.edit && f.endsWith("shell.html") ? opts.edit(fs.readFileSync(f, "utf8")) : fs.readFileSync(f) });
     return r.fulfill({ status: 404, contentType: "text/html", body: "<!DOCTYPE html><title>gone</title><p>not here</p>" });
   });
   await page.goto(PAGE + (query ? "?" + query : ""));
@@ -700,6 +700,66 @@ async function main() {
       const f = await page.evaluate(() => [document.activeElement.className, scrollY]);
       check("focus " + w + " x " + h + ": Tab from one pinned tab to the next does not move the page", f[0] === "kit-tab" && f[1] === y, [f, y]);
       await ctx.close();
+    }
+  });
+
+  // The bar that has scrolled away comes back while it holds the keyboard focus. → the names of the checks that failed
+  const held = async (w, h, edit) => {
+    const bad = [], { ctx, page, errors } = await open(browser, "lang=en", { width: w, height: h, edit, touch: !edit });
+    const ok = (name, yes, got) => { if (!yes) bad.push(name); if (!edit) check("focus in the bar " + w + " x " + h + ": " + name, yes, got); };
+    await long(page);
+    const deep = 1400;
+    const here = () => page.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { what: a.getAttribute("data-part") || a.className || a.tagName, seen: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && !!t && a.contains(t), top: r.top, y: scrollY, bar: !!a.closest(".kit-head") }; });
+    const start = async () => { await page.evaluate((y) => { document.activeElement.blur(); window.scrollTo(0, y); document.querySelector(".kit-tab").focus({ preventScroll: true }); }, deep); await frames(page); };
+    await start();
+    ok("scrolled deep, the bar is away", goes(await at(page)), await at(page));
+    const back = [];
+    for (let i = 0; i < 6; i++) { await page.keyboard.press("Shift+Tab"); const r = await here(); if (!r.bar) break; back.push(r); if (r.what === "brand") break; }
+    ok("Shift+Tab from the first tab: each control of the bar is in view, the page does not move", back.length >= 2 && back[0].what === "burger" && back[back.length - 1].what === "brand" && back.every((r) => r.seen && r.y === deep), back);
+    const on = [];
+    for (let i = 0; i < 6; i++) { await page.keyboard.press("Tab"); const r = await here(); on.push(r); if (!r.bar) break; }
+    await frames(page);
+    ok("Tab forward: the same, and the bar goes again when the focus reaches the tabs", on.length === back.length && on.every((r) => r.seen && r.y === deep) && !on[on.length - 1].bar && goes(await at(page)) && (await here()).seen, [on, await at(page)]);
+    await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Enter"); await page.waitForSelector("#kit-menu"); await frames(page);
+    await page.keyboard.press("Escape"); await frames(page);
+    let r = await here();
+    ok("back from the menu the menu button is in view", r.what === "burger" && r.seen && r.y === deep, r);
+    await page.keyboard.press("Enter"); await page.focus('[data-kit-key="help"]'); await page.keyboard.press("Enter"); await page.waitForSelector(".kit-dlg"); await frames(page); await page.keyboard.press("Escape"); await frames(page);
+    r = await here();
+    ok("back from a dialog of the menu too", r.what === "burger" && r.seen && r.y === deep, r);
+    await page.evaluate(() => { document.querySelector(".kit-head .kit-burger").focus(); demo.render(); document.querySelector("#zz-20").focus(); }); await frames(page);
+    ok("the bar drawn again and the focus gone to the page: tabs only", goes(await at(page)), await at(page));
+    // the keyboard brought the bar, the pointer takes over: a press must not move what is under it
+    await start(); await page.keyboard.press("Shift+Tab");
+    await page.evaluate(() => { window.__hit = []; document.addEventListener("click", (e) => { __hit.push(e.target.closest("a, button") && e.target.closest("a, button").className); e.preventDefault(); e.stopPropagation(); }, true); });
+    const box = await page.evaluate(() => { const r = document.querySelectorAll(".kit-tab")[1].getBoundingClientRect(); return [r.left + r.width / 2, r.bottom - 6]; });
+    await page.mouse.move(box[0], box[1]); await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); await frames(page);
+    ok("a press on a tab while the bar is back lands on it; then the bar goes", (await page.evaluate(() => __hit.join())) === "kit-tab" && goes(await at(page)), [await page.evaluate(() => __hit), await at(page)]);
+    ok("no script error", errors.length === 0, errors);
+    await ctx.close();
+    return bad;
+  };
+  await group("pinning focus in the bar", async () => {
+    for (const [w, h] of [[360, 568], [390, 844], [768, 525]]) await held(w, h);
+    // a tap is not the keyboard: the bar half scrolled away stays where it is
+    const { ctx, page } = await open(browser, "lang=en", { width: 360, height: 568, touch: true });
+    await long(page); await at(page, 20);
+    await page.locator("header.kit-head .kit-burger").evaluate((n) => { const r = n.getBoundingClientRect(); window.__p = [r.left + 20, r.bottom - 8]; });
+    const p = await page.evaluate(() => __p);
+    await page.touchscreen.tap(p[0], p[1]); await page.waitForSelector("#kit-menu"); await frames(page);
+    await page.touchscreen.tap(10, 400); await page.waitForSelector("#kit-menu", { state: "detached" }); await frames(page);
+    const g = await at(page);
+    check("focus in the bar: a tap on the menu button and beside the menu moves neither the bar nor the page", g.bar === -20 && g.y === 20, g);
+    await ctx.close();
+    // changed copies: each must fail its own check, and that one first
+    const sw = (a, b) => (t) => { if (t.split(a).length !== 2) throw new Error("the edit expects once: " + a); return t.replace(a, () => b); };
+    for (const [fault, edit, own] of [
+      ["the bar does not come back for the keyboard", sw(".kit-bar-held .kit-top { top: 0; }", ""), "Shift+Tab from the first tab: each control of the bar is in view, the page does not move"],
+      ["the bar stays when the focus has left it", sw("  kitPinHeld(false);", ""), "Tab forward: the same, and the bar goes again when the focus reaches the tabs"],
+      ["the bar goes under the pointer", sw("if (kitPins.down) return;", ""), "a press on a tab while the bar is back lands on it; then the bar goes"]
+    ]) for (const [w, h] of [[360, 568], [768, 525]]) {
+      const bad = await held(w, h, edit).catch((e) => ["crashed: " + e.message]);
+      check("changed copy " + w + " x " + h + ", " + fault + ': fails "' + own + '" first', bad[0] === own, bad);
     }
   });
 

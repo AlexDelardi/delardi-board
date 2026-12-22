@@ -9,7 +9,6 @@
      "div#tk-body div.tk-scroll": "tickets LDW"
     },
     "spill": {
-     "button#same-pct>button#same-pct": "sale P/ru",
      "table#tk-list tbody tr.tk-row td.tk-client>table#tk-list tbody tr.tk-row td.tk-client": "tickets PLDW",
      "table#tk-list tbody tr.tk-row td.tk-items>table#tk-list tbody tr.tk-row td.tk-items": "tickets LDW"
     },

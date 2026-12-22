@@ -4356,6 +4356,23 @@ async function shot(page, name) {
     });
   }
 
+  await run("lines tools", async () => {
+    // the equal-discount button and Set total: each label inside its own button, the buttons apart, all on the screen
+    for (const lang of ["en", "ru"]) for (const w of [360, 390]) {
+      const { ctx, page, errors } = await setup(browser, { width: w, height: 740 }, { touch: true });
+      if (lang === "ru") await chooseLang(page, "ru");
+      await addLine(page, "2000000000031");
+      await addLine(page, "ZZ.00.20001");
+      await page.waitForSelector("#same-pct");
+      const g = await page.evaluate(() => ["#same-pct", "#set-total"].map((s) => { const n = document.querySelector(s), r = n.getBoundingClientRect(), k = document.createRange(); k.selectNodeContents(n); const t = k.getBoundingClientRect(); return { w: r.width, l: r.left, r: r.right, t: r.top, b: r.bottom, h: r.height, tl: t.left - r.left, tr: r.right - t.right, tt: t.top - r.top, tb: r.bottom - t.bottom }; }));
+      const [a, b] = g, apart = b.l - a.r >= 7.5 || b.t - a.b >= 7.5;
+      check(`lines tools ${w} ${lang}: both labels inside their buttons, 8 px apart, 44 px high, on the screen`,
+        apart && g.every((x) => x.h >= 44 && x.l >= 16 && x.r <= w - 16 + 0.5 && x.tl >= 8 && x.tr >= 8 && x.tt >= 0 && x.tb >= 0) && await noHScroll(page), JSON.stringify(g));
+      check(`lines tools ${w} ${lang}: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+  });
+
   await run("u1 390 ru: the ticket number on one line", async () => {
     // screenshot c: at 390 px in Russian the number broke at its hyphen in the check band
     const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { mode: "live", touch: true });

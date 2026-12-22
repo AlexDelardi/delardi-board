@@ -118,7 +118,7 @@ function kitShellWordmark(alt) {
 // header built again finds them there. A page without a .kit-top is left alone.
 // A band under the tabs (Training) does not count towards the 20% (the rule is about the bar and the tabs), but it is part
 // of what is pinned, so it does count for the room kept free above a focused control (--kit-pin-h).
-const kitPins = { on: false, queued: false, seen: null, top: null, w: 0, h: 0, timer: 0, zoomed: false };
+const kitPins = { on: false, queued: false, seen: null, top: null, w: 0, h: 0, timer: 0, zoomed: false, held: false, pointer: false, down: false, y: null };
 function kitPinSoon() {
   if (kitPins.queued) return;
   kitPins.queued = true;
@@ -149,6 +149,41 @@ function kitPinHeight(resized) {
   if (!kitPins.h || (!zoomed && (w !== kitPins.w || h >= kitPins.h || (resized && !typing && !kitPins.timer)))) { kitPins.w = w; kitPins.h = h; }
   return kitPins.h;
 }
+// A bar that has scrolled away comes back while it holds the keyboard focus (Shift+Tab from the tabs, back from the menu):
+// a focused control is always in view. The class kit-bar-held on <html> only moves the sticking point, so the page stays
+// where it was; the focus gone from the bar, it goes again. A tap or a click that puts the focus there does not bring it.
+// It stays while the menu or a dialog is open, which gives the focus back to the bar, and while a button of the mouse is
+// down: a press on the bar or the tabs must land on what was under it.
+function kitPinHeld(on) {
+  kitPins.held = on;
+  document.documentElement.classList.toggle('kit-bar-held', on);
+  if (!on) kitPin();                               // what is pinned is measured again
+  else if (kitPins.y !== null) window.scrollTo({ left: window.scrollX, top: kitPins.y, behavior: 'instant' });
+}
+function kitPinHold() {
+  const bar = kitPins.top && kitPins.top.querySelector('.kit-head');
+  const inBar = !!bar && bar.contains(document.activeElement);
+  if (inBar && !kitPins.pointer && !kitPins.held) kitPinHeld(true);
+  if (inBar || !kitPins.held) return;
+  if (kitPins.down) return;
+  if (kitShell.open || (typeof kitLayerOpen === 'function' && kitLayerOpen())) return;
+  kitPinHeld(false);
+}
+// Whether it may go is asked a moment later: a redraw or a closing menu takes the focus away and gives it back.
+function kitPinHoldSoon() { if (kitPins.held) setTimeout(kitPinHold, 0); }
+function kitPinHoldOn() {
+  const on = (name, f) => document.addEventListener(name, f, true);
+  on('keydown', e => {
+    kitPins.pointer = false;
+    kitPinHold();
+    // Tab: the browser scrolls to the control before it says that the focus moved, so the place is noted for that moment
+    if (e.key === 'Tab') { kitPins.y = window.scrollY; setTimeout(() => { kitPins.y = null; }, 0); }
+  });
+  on('pointerdown', () => { kitPins.pointer = kitPins.down = true; });
+  for (const name of ['pointerup', 'pointercancel']) on(name, () => { kitPins.down = false; kitPinHoldSoon(); });
+  on('focusin', e => { if (e.target.closest && e.target.closest('.kit-head')) kitPinHold(); else kitPinHoldSoon(); });
+  on('focusout', kitPinHoldSoon);
+}
 function kitPin(ev) {
   const root = document.documentElement, top = document.querySelector('.kit-top');
   if (!top && !kitPins.top) return;                // a page without the block
@@ -165,10 +200,12 @@ function kitPin(ev) {
     root.classList.remove('kit-bar-goes');
     ['--kit-bar-h', '--kit-pin-h'].forEach(p => root.style.removeProperty(p));
   }
+  kitPinHoldSoon();
   if (!bar || !tabs) return;
   if (!kitPins.on) {
     kitPins.on = true;
     window.addEventListener('resize', kitPin);
+    kitPinHoldOn();
     window.addEventListener('focusout', e => { if (kitPinField(e.target)) kitPinLater(); });
     const vv = window.visualViewport;
     if (vv) vv.addEventListener('resize', () => {
@@ -182,6 +219,7 @@ function kitPin(ev) {
   if (!barH) return;                               // not drawn (a hidden page, print)
   root.classList.toggle('kit-bar-goes', (barH + tabsH) / winH >= 0.2);
   set('--kit-bar-h', barH + 'px');
+  if (kitPins.held) return;                        // measured when the bar has gone again
   // what stays pinned, and 8 px of air: the block without the part its sticking point leaves above the window
   set('--kit-pin-h', Math.round(top.getBoundingClientRect().height + Math.min(0, parseFloat(getComputedStyle(top).top) || 0) + 8) + 'px');
 }
@@ -330,8 +368,10 @@ function kitShellClose(refocus) {
   const b = kitShell.burger;
   if (b) {
     b.setAttribute('aria-expanded', 'false');
-    if (refocus && b.isConnected) b.focus();
+    // the page stays where it is: the bar comes to the focus (kitPinHold), and after a tap it is in reach as it was
+    if (refocus && b.isConnected) b.focus({ preventScroll: !!kitPins.top });
   }
+  kitPinHoldSoon();
 }
 
 // A tool calls this on lock: the menu closes and leaves the page, and so do the dialogs opened from it, a confirm and the

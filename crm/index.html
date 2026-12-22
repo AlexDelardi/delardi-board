@@ -3379,10 +3379,11 @@ function kitToolHref(label, rest, base) {
 const KIT_LAYER_KEEP = '.kit-undo, .toast';
 let kitLayers = [];
 const kitLayerHid = new Map();
+let kitLayerWatch = null;
 
 function kitLayerFocusables(root) {
   const all = Array.from(root.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]'))
-    .filter(n => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0 && !n.closest('[inert]'));
+    .filter(n => !n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0 && !n.closest('[inert]') && getComputedStyle(n).visibility === 'visible');
   return all.filter(n => kitLayerStop(n, all) === n);
 }
 function kitLayerStop(n, all) {
@@ -3395,9 +3396,10 @@ function kitLayerOpen() { return kitLayers.some(l => l.el.isConnected); }
 
 function kitLayerCover() {
   kitLayers = kitLayers.filter(l => l.el.isConnected);
-  const top = kitLayers[kitLayers.length - 1], hide = new Set();
+  const top = kitLayers[kitLayers.length - 1], hide = new Set(), path = [];
   if (top) {
     for (let n = top.el; n !== document.body && n.parentElement; n = n.parentElement) {
+      path.push(n.parentElement);
       for (const c of Array.from(n.parentElement.children)) {
         if (c === n || c.tagName === 'SCRIPT' || c.tagName === 'STYLE' || c.tagName === 'TEMPLATE' || (top.keep && c.matches(top.keep))) continue;
         hide.add(c);
@@ -3418,9 +3420,28 @@ function kitLayerCover() {
     n.inert = true;
     n.setAttribute('aria-hidden', 'true');
   }
-  if (top) document.addEventListener('keydown', kitLayerKey, true);
-  else document.removeEventListener('keydown', kitLayerKey, true);
+  if (kitLayerWatch) kitLayerWatch.disconnect();
+  if (top) {
+    if (!kitLayerWatch) kitLayerWatch = new MutationObserver(() => { kitLayerCover(); });
+    for (const n of path) kitLayerWatch.observe(n, { childList: true });
+    document.addEventListener('keydown', kitLayerKey, true);
+    document.addEventListener('focusin', kitLayerGuard, true);
+  } else {
+    document.removeEventListener('keydown', kitLayerKey, true);
+    document.removeEventListener('focusin', kitLayerGuard, true);
+  }
   return top || null;
+}
+
+function kitLayerGuard(e) {
+  const from = e.relatedTarget;
+  queueMicrotask(() => {
+    const top = kitLayers[kitLayers.length - 1], at = document.activeElement;
+    if (!top || !top.el.isConnected || !at || at === document.body || top.el.contains(at) || (top.keep && at.closest(top.keep))) return;
+    kitLayerCover();
+    if (from && top.el.contains(from)) from.focus();
+    if (!top.el.contains(document.activeElement)) (kitLayerFocusables(top.inside)[0] || top.inside).focus();
+  });
 }
 
 function kitLayerKey(e) {
@@ -3434,9 +3455,10 @@ function kitLayerKey(e) {
     all.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   }
   if (!all.length) { e.preventDefault(); top.inside.focus(); return; }
-  const at = kitLayerStop(document.activeElement, all), a = all[0], z = all[all.length - 1], inside = top.inside.contains(at) || all.indexOf(at) >= 0;
-  if (e.shiftKey && (at === a || !inside)) { e.preventDefault(); z.focus(); }
-  else if (!e.shiftKey && (at === z || !inside)) { e.preventDefault(); a.focus(); }
+  const now = document.activeElement, at = all.indexOf(kitLayerStop(now, all)), last = all.length - 1;
+  let edge = at === (e.shiftKey ? 0 : last);
+  if (at < 0) edge = !top.inside.contains(now) || !all.some(n => now.compareDocumentPosition(n) & (e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING));
+  if (edge) { e.preventDefault(); all[e.shiftKey ? last : 0].focus(); }
 }
 
 function kitLayerRefocus(node, id, fallback) {
@@ -4206,7 +4228,7 @@ function kitShellWordmark(alt) {
   return img;
 }
 
-const kitPins = { on: false, queued: false, seen: null, top: null, w: 0, h: 0, timer: 0, zoomed: false };
+const kitPins = { on: false, queued: false, seen: null, top: null, w: 0, h: 0, timer: 0, zoomed: false, held: false, pointer: false, down: false, y: null };
 function kitPinSoon() {
   if (kitPins.queued) return;
   kitPins.queued = true;
@@ -4229,6 +4251,34 @@ function kitPinHeight(resized) {
   if (!kitPins.h || (!zoomed && (w !== kitPins.w || h >= kitPins.h || (resized && !typing && !kitPins.timer)))) { kitPins.w = w; kitPins.h = h; }
   return kitPins.h;
 }
+function kitPinHeld(on) {
+  kitPins.held = on;
+  document.documentElement.classList.toggle('kit-bar-held', on);
+  if (!on) kitPin();
+  else if (kitPins.y !== null) window.scrollTo({ left: window.scrollX, top: kitPins.y, behavior: 'instant' });
+}
+function kitPinHold() {
+  const bar = kitPins.top && kitPins.top.querySelector('.kit-head');
+  const inBar = !!bar && bar.contains(document.activeElement);
+  if (inBar && !kitPins.pointer && !kitPins.held) kitPinHeld(true);
+  if (inBar || !kitPins.held) return;
+  if (kitPins.down) return;
+  if (kitShell.open || (typeof kitLayerOpen === 'function' && kitLayerOpen())) return;
+  kitPinHeld(false);
+}
+function kitPinHoldSoon() { if (kitPins.held) setTimeout(kitPinHold, 0); }
+function kitPinHoldOn() {
+  const on = (name, f) => document.addEventListener(name, f, true);
+  on('keydown', e => {
+    kitPins.pointer = false;
+    kitPinHold();
+    if (e.key === 'Tab') { kitPins.y = window.scrollY; setTimeout(() => { kitPins.y = null; }, 0); }
+  });
+  on('pointerdown', () => { kitPins.pointer = kitPins.down = true; });
+  for (const name of ['pointerup', 'pointercancel']) on(name, () => { kitPins.down = false; kitPinHoldSoon(); });
+  on('focusin', e => { if (e.target.closest && e.target.closest('.kit-head')) kitPinHold(); else kitPinHoldSoon(); });
+  on('focusout', kitPinHoldSoon);
+}
 function kitPin(ev) {
   const root = document.documentElement, top = document.querySelector('.kit-top');
   if (!top && !kitPins.top) return;
@@ -4245,10 +4295,12 @@ function kitPin(ev) {
     root.classList.remove('kit-bar-goes');
     ['--kit-bar-h', '--kit-pin-h'].forEach(p => root.style.removeProperty(p));
   }
+  kitPinHoldSoon();
   if (!bar || !tabs) return;
   if (!kitPins.on) {
     kitPins.on = true;
     window.addEventListener('resize', kitPin);
+    kitPinHoldOn();
     window.addEventListener('focusout', e => { if (kitPinField(e.target)) kitPinLater(); });
     const vv = window.visualViewport;
     if (vv) vv.addEventListener('resize', () => {
@@ -4262,6 +4314,7 @@ function kitPin(ev) {
   if (!barH) return;
   root.classList.toggle('kit-bar-goes', (barH + tabsH) / winH >= 0.2);
   set('--kit-bar-h', barH + 'px');
+  if (kitPins.held) return;
   set('--kit-pin-h', Math.round(top.getBoundingClientRect().height + Math.min(0, parseFloat(getComputedStyle(top).top) || 0) + 8) + 'px');
 }
 
@@ -4398,8 +4451,9 @@ function kitShellClose(refocus) {
   const b = kitShell.burger;
   if (b) {
     b.setAttribute('aria-expanded', 'false');
-    if (refocus && b.isConnected) b.focus();
+    if (refocus && b.isConnected) b.focus({ preventScroll: !!kitPins.top });
   }
+  kitPinHoldSoon();
 }
 
 function kitMenuClose() {
