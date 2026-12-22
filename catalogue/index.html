@@ -356,257 +356,299 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
 .toast-x svg { width: 20px; height: 20px; }
 #app.gated { filter: blur(3px); pointer-events: none; user-select: none; }
 
-.hero { padding: 24px 0 8px; text-align: center; }
+.hero { padding: 8px 0 0; }
 .hero h1 { margin: 0; color: var(--navy-deep); font: 400 28px/1.25 var(--serif); }
-.hero p { margin: 8px 0 0; color: var(--slate); font-size: 15px; }
-.bigsearch { position: relative; max-width: 680px; margin: 16px auto 32px; }
-.bigsearch input {
-  height: 52px; padding: 0 112px 0 48px; font-size: 17px; -webkit-appearance: none;
-}
+.hero p { margin: 4px 0 0; color: var(--slate); font-size: 15px; }
+.bigsearch { position: relative; margin: 16px 0 24px; }
+.bigsearch input { height: 52px; padding: 0 120px 0 48px; font-size: 17px; -webkit-appearance: none; }
 .bigsearch .ico { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--slate); width: 20px; height: 20px; pointer-events: none; }
 .bigsearch .go { position: absolute; right: 0; top: 0; height: 52px; }
-.entry { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px; margin-bottom: 30px; }
+.entry { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px; margin-bottom: 32px; }
 .entry a {
-  display: block; text-decoration: none; background: var(--white); border: 1px solid var(--mist);
-  padding: 16px 20px; min-height: 124px;
+  display: block; min-width: 0; min-height: 124px; padding: 16px 20px; background: var(--white); border: 1px solid var(--mist);
+  text-decoration: none; overflow-wrap: anywhere;
 }
-.entry a:hover, .tile:hover, .card:hover { border-color: var(--navy); }
-.entry .k { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--slate); }
+.entry a:hover, .tile:hover { background: var(--card); border-color: var(--navy); }
+.entry .k { color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
 .entry .n { margin-top: 8px; color: var(--navy-deep); font: 400 21px/1.3 var(--serif); }
-.entry .c { color: var(--slate); font-size: 13px; margin-top: 6px; }
+.entry .c { color: var(--slate); font-size: 13px; margin-top: 4px; }
+main > .cards + .section-h { margin-top: 32px; }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
-.tile {
-  display: flex; flex-direction: column; text-decoration: none; background: var(--white); border: 1px solid var(--mist); overflow: hidden; min-height: 100%;
-}
-.tile .art { aspect-ratio: 16 / 10; background: var(--card); display: flex; align-items: center; justify-content: center; position: relative; }
-.tile .art .word { font-family: var(--serif); font-size: 24px; letter-spacing: .04em; color: var(--navy-deep); text-align: center; padding: 0 12px; line-height: 1.15; }
-.tile .body { padding: 12px 14px 14px; }
-.tile .name { font-family: var(--serif); font-size: 17px; line-height: 1.25; }
-.tile .meta { font-size: 13px; color: var(--slate); margin-top: 3px; }
-.tile .art img.logo { position: absolute; left: 14%; top: 27%; width: 72%; height: 46%; object-fit: contain; }
-.tile.has-img .art { aspect-ratio: 1 / 1; }
-.tile .art img.catimg { width: 100%; height: 100%; object-fit: cover; }
-.group-h { color: var(--navy-deep); font: 400 21px/1.3 var(--serif); margin: 24px 0 12px; display: flex; align-items: baseline; gap: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.tile { display: flex; flex-direction: column; min-width: 0; background: var(--white); border: 1px solid var(--mist); text-decoration: none; }
+.tile .art { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; padding: 0 12px; text-align: center; }
+.tile .art .name { font-size: 24px; }
+.tile .art img.logo { position: absolute; left: 14%; top: 24%; width: 72%; height: 52%; object-fit: contain; }
+.tile .body { padding: 0 16px 16px; text-align: center; }
+.tile.plain { justify-content: center; min-height: 112px; padding: 16px 20px; }
+.tile .name { max-width: 100%; color: var(--navy-deep); font: 400 21px/1.3 var(--serif); overflow-wrap: anywhere; }
+.tile .meta { margin-top: 4px; color: var(--slate); font-size: 13px; }
+.tile .meta span { white-space: nowrap; }
+.group-h { color: var(--navy-deep); font: 400 21px/1.3 var(--serif); margin: 24px 0 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .group-h:first-child { margin-top: 4px; }
 .group-h .c { font-family: var(--sans); font-size: 13px; color: var(--slate); }
 
-.listbar { position: sticky; top: var(--top-h, 56px); z-index: 30; background: var(--white);
-  padding: 8px 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.listbar .search { position: relative; flex: 1 1 260px; max-width: 420px; }
+.listbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; }
+.listbar h1.page { flex: 0 1 auto; min-width: 0; margin: 0; }
+.listbar .search { position: relative; flex: 1 1 260px; min-width: 0; }
 .listbar .search input { height: 44px; padding: 0 12px 0 40px; -webkit-appearance: none; }
 .listbar .search svg { position: absolute; left: 12px; top: 12px; width: 20px; height: 20px; color: var(--slate); pointer-events: none; }
-.count-line { font-size: 13px; color: var(--slate); margin: 4px 0 14px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.scope-tools { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.scope-tools .client-on { margin-left: auto; font-weight: 400; }
+.scope-tools .seg > * { white-space: nowrap; }
+.scope-filters, .client-on { flex: none; white-space: nowrap; }
+.scope-sel, .scope-key { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--navy); font: 15px/1.2 var(--sans); white-space: nowrap; }
+.scope-sel { text-decoration: underline; text-underline-offset: 3px; }
+.scope-key { display: none; gap: 4px; padding: 0 4px; background: none; border: 0; }
+.scope-key:hover { text-decoration: underline; text-underline-offset: 3px; }
+.scope-key svg { width: 16px; height: 16px; }
+@media (max-width: 1099px) { .listbar .client-on span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .listbar .client-on { width: 44px; padding: 0; } }
+@media (max-width: 599px) { .listbar h1.page { flex: 1 1 0; } .listbar .search { flex: 1 0 100%; } .listbar .search input { font-size: 16px; }
+  .scope-tools { gap: 8px; } .scope-tools .seg > * { padding: 4px 12px; } }
+@media (min-width: 1024px) {
+  .listbar .search { flex: 1 1 160px; }
+  .listbar .search input { padding: 0 4px 0 36px; }
+  .listbar .search svg { left: 10px; }
+  .scope-tools { flex: none; flex-wrap: nowrap; }
+}
+@media (min-width: 1280px) { .scope-key { display: inline-flex; } }
+.count-line { font-size: 13px; color: var(--slate); margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; min-height: 44px; }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
-.card {
-  display: flex; flex-direction: column; text-decoration: none; background: var(--white); border: 1px solid var(--mist); overflow: hidden; position: relative;
-}
-.card .ph { aspect-ratio: 4 / 3; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
-.card .ph span { padding: 0 12px; color: var(--slate); font-size: 13px; text-align: center; }
-.card .ph.photo { background: var(--white); padding: 0; }
-.card .ph.photo img { width: 100%; height: 100%; object-fit: contain; }
-.card.out .ph.photo img { opacity: .55; }
-.card .b { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
-.card .brandname { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--slate); font-weight: 600; }
-.card .nm { color: var(--navy-deep); font-family: var(--serif); font-size: 17px; line-height: 1.25; }
-.card .ref { font-size: 12px; color: var(--slate); font-variant-numeric: tabular-nums; }
-.card .mat { font-size: 13px; color: var(--slate); }
-.card .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; margin-top: auto; padding-top: 8px; }
-.card .price { color: var(--navy-deep); font-variant-numeric: tabular-nums; font-size: 15px; }
-.card.out .ph, .card.out .nm, .card.out .mat, .card.out .price { opacity: .5; }
-.card .newmark { height: auto; margin-bottom: 4px; padding: 4px 8px; white-space: normal; }
-.flagmark { position: absolute; top: 10px; right: 10px; padding: 1px 8px; background: var(--white);
-  border: 1px solid var(--mist); color: var(--slate); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
-.more { display: flex; justify-content: center; margin: 26px 0 0; }
 
-@media (max-width: 1024px) {
-  .entry { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  .cards { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+@media (min-width: 1000px) { .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 24px; } }
+@media (min-width: 1500px) { .cards { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 1850px) { .cards { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 599px) { .cards { gap: 0 16px; } }
+@media (max-width: 359px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+.card-wrap { position: relative; display: flex; min-width: 0; border-bottom: 1px solid var(--mist); }
+.card { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; padding: 24px 0; text-align: center; text-decoration: none; }
+.card .ph { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; margin: 0 48px; background: var(--white); }
+.card .ph span { color: var(--slate); font-size: 13px; }
+.card .ph.photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.card.out .ph.photo img { opacity: .55; }
+.card .b { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 12px; }
+.card .cmeta { max-width: 100%; color: var(--slate); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.card .ref { font-variant-numeric: tabular-nums; }
+.card .nm { max-width: 100%; color: var(--navy-deep); font: 400 21px/1.3 var(--serif); overflow-wrap: anywhere; }
+.card:hover .nm { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.card .flagmark { color: var(--slate); font-size: 13px; }
+.card .tag { align-self: center; max-width: 100%; white-space: normal; line-height: 1.4; }
+.card .dots { flex-wrap: wrap; justify-content: center; margin: 4px 0; }
+.card .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 12px; max-width: 100%; }
+.card .price { color: var(--slate); font-size: 15px; font-variant-numeric: tabular-nums; }
+.card .stock { font-size: 15px; }
+@media (min-width: 1100px) { .card .ph { margin: 0 24px; } }
+@media (max-width: 599px) {
+  .card { padding: 16px 0; }
+  .card .ph { margin: 0 8px; }
+  .card .nm { font-size: 17px; }
+  .card .price, .card .stock { font-size: 13px; }
 }
-@media (max-width: 720px) {
-  .hero { padding-top: 12px; }
+.more { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; margin: 24px 0 8px; }
+.more .count-line { min-height: 0; margin: 0; }
+.pick { position: absolute; top: 12px; right: 0; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; background: none; color: var(--navy); border: 0; }
+.pick svg { width: 24px; height: 24px; fill: var(--white); }
+.pick:hover svg { fill: var(--card); }
+.pick.on svg { fill: currentColor; }
+
+@media (max-width: 1099px) { .entry { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media (max-width: 599px) {
   .hero h1 { font-size: 24px; }
-  .bigsearch { margin: 12px auto 20px; }
+  .bigsearch { margin: 12px 0 16px; }
   .bigsearch input { padding: 0 96px 0 44px; font-size: 16px; }
   .bigsearch .ico { left: 12px; }
-  .entry { gap: 10px; }
-  .entry a { padding: 16px 14px 14px; min-height: 108px; }
-  .cards { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
-  .card .b { padding: 10px 11px 12px; }
-  .card .nm { font-size: 15px; }
-  .card .price { font-size: 14px; }
-  .tiles { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
-  .listbar .search { flex: 1 1 calc(100% - 52px); max-width: none; order: -2; }
-  .listbar .client-on { order: -1; }
-  .listbar .search input { font-size: 16px; }
+  .entry { gap: 12px; margin-bottom: 24px; }
+  .entry a { padding: 12px; min-height: 108px; }
+  .tiles { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+  .tile .art .name, .tile .name { font-size: 17px; }
+  .tile .body { padding: 0 8px 12px; }
+  .tile.plain { min-height: 96px; padding: 12px; }
 }
 
-.card-wrap { position: relative; display: flex; min-width: 0; }
-.card-wrap > .card { flex: 1 1 auto; min-width: 0; }
-@media (max-width: 1099px) { .listbar .client-on span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .listbar .client-on { width: 44px; padding: 0; } }
-.pick { position: absolute; top: 0; left: 0; z-index: 2; width: 44px; height: 44px; padding: 0;
-  display: inline-flex; align-items: center; justify-content: center; background: var(--white); color: var(--navy);
-  border: 1px solid var(--mist); }
-.pick svg { width: 20px; height: 20px; }
-.pick:hover { border-color: var(--navy); }
-.pick.on { background: var(--navy); color: var(--white); border-color: var(--navy); }
+.mp-skel, .mp-top { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); gap: 32px; align-items: start; }
 
-.mp-gallery { position: sticky; top: calc(var(--top-h, 56px) + 16px); }
-.g-strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; border: 1px solid var(--mist); background: var(--white);
-  aspect-ratio: 1 / 1; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.mp-gallery, .mp-photo { position: sticky; top: calc(var(--top-h, 56px) + 16px); }
+.g-strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; background: var(--white);
+  aspect-ratio: 1 / 1; max-height: min(720px, 72vh); width: 100%; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .g-strip::-webkit-scrollbar { display: none; }
 .g-strip img { flex: 0 0 100%; width: 100%; height: 100%; object-fit: contain; scroll-snap-align: center; }
-.g-thumbs { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-.g-thumb { width: 56px; height: 56px; padding: 0; border: 1px solid var(--mist); background: var(--white); overflow: hidden; }
+.g-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.g-thumb { width: 64px; height: 64px; padding: 4px; background: var(--white); border: 1px solid var(--mist); overflow: hidden; }
 .g-thumb img { width: 100%; height: 100%; object-fit: contain; }
-.g-thumb[aria-current="true"] { border: 2px solid var(--navy); }
-.g-note { font-size: 13px; color: var(--slate); margin-top: 6px; }
-@media (max-width: 720px) { .mp-gallery { position: static; } .g-strip { aspect-ratio: 4 / 3; } .g-thumb { width: 48px; height: 48px; } }
-.mp-transit { color: var(--slate); }
-.mp-order { color: var(--slate); }
-.mp-new { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 10px; }
-.tbc { color: var(--slate); }
+.g-thumb[aria-current="true"] { padding: 3px; border: 2px solid var(--navy); }
+.g-note { margin-top: 8px; color: var(--slate); font-size: 13px; }
+.mp-photo { display: flex; align-items: center; justify-content: center; aspect-ratio: 1 / 1; max-height: min(720px, 72vh); width: 100%; background: var(--card); color: var(--slate); }
 
-.mp-top { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 28px; align-items: start; margin-bottom: 22px; }
-.mp-photo { aspect-ratio: 1 / 1; background: var(--card); border: 1px solid var(--mist); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; position: sticky; top: calc(var(--top-h, 56px) + 16px); }
-.mp-photo span { color: var(--slate); font-size: 15px; }
-.mp-info .brandname { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--slate); font-weight: 600; }
-.mp-title { margin: 4px 0 8px; color: var(--navy-deep); font: 400 28px/1.25 var(--serif); overflow-wrap: anywhere; }
-.mp-sub { color: var(--slate); font-size: 15px; }
-.mp-sub .ref { color: var(--slate); font-variant-numeric: tabular-nums; }
-.mp-colours { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 4px; }
-.mp-colour .dot { width: 14px; height: 14px; }
-.mp-colour.out { border-style: dashed; }
-.mp-price { color: var(--navy-deep); font: 400 28px/1.25 var(--serif); margin: 16px 0 4px; font-variant-numeric: tabular-nums; }
+.mp-new { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; }
+.mp-new .tag { align-self: center; white-space: normal; }
+.mp-info .brandname { color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.mp-title { margin: 4px 0; color: var(--navy-deep); font: 400 28px/1.25 var(--serif); overflow-wrap: anywhere; }
+.mp-sub { color: var(--slate); font-size: 13px; line-height: 1.45; }
+.mp-sub .ref { font-variant-numeric: tabular-nums; }
+.mp-colours { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.mp-colour .dot { width: 16px; height: 16px; }
+.mp-colour.out { border-style: dashed; border-color: var(--slate); }
+.mp-colour[aria-pressed="true"] { padding: 3px 11px; background: var(--white); color: var(--navy); border: 2px solid var(--navy); }
+.mp-colour[aria-pressed="true"] .cnt { color: var(--slate); }
+.mp-price { margin: 16px 0 4px; color: var(--navy-deep); font: 400 28px/1.25 var(--serif); font-variant-numeric: tabular-nums; }
 .mp-price.out { color: var(--slate); }
-.mp-stock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 15px; color: var(--slate); }
+.mp-stock { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; color: var(--slate); font-size: 15px; }
 .mp-stock .stock { font-size: 15px; }
-.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; margin: 20px 0 0; border-top: 1px solid var(--mist); }
-.fact { padding: 10px 0; border-bottom: 1px solid var(--mist); min-width: 0; }
-.fact dt { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--slate); }
-.fact dd { margin: 3px 0 0; font-size: 15px; overflow-wrap: anywhere; }
-.fact-link { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: inherit; text-decoration: underline; text-decoration-color: var(--sky); text-underline-offset: 3px; text-decoration-thickness: 1px; }
-.fact-link:hover { text-decoration-color: var(--navy); color: var(--navy-deep); }
-.unv { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; font-size: 12px; font-weight: 700;
-  color: var(--slate); border: 1px solid currentColor; margin-left: 6px; vertical-align: 1px; cursor: help; }
-.unv.conflict { background: var(--navy); color: var(--white); border-color: var(--navy); }
-.val.inh { border-bottom: 1px dotted var(--mist); }
-.mp-body { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 22px; align-items: start; margin-bottom: 22px; }
-.mp-body .col { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
-.buyers { margin-bottom: 22px; }
-.buyer-list { list-style: none; margin: 0; padding: 0; }
-.buyer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; padding: 10px 0; border-top: 1px solid var(--mist); }
-.buyer:first-child { border-top: 0; }
-.buyer .b-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
-.buyer .b-date { font-variant-numeric: tabular-nums; color: var(--slate); font-size: 13px; }
-.buyer .b-client { font-weight: 500; overflow-wrap: anywhere; }
-.buyer .b-meta { grid-column: 1; font-size: 13px; overflow-wrap: anywhere; }
-.buyer .b-side { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13px; text-align: right; }
-.buyer .b-price { font-variant-numeric: tabular-nums; }
-.buyer .b-ticket { color: var(--slate); }
-.buyer a.b-client, .buyer a.b-ticket { display: inline-flex; align-items: center; min-height: 44px; }
-.buyer.here .b-client { text-decoration-thickness: 2px; }
-.buyer.refund .b-price { color: var(--slate); }
-.chip-here { font-size: 11px; padding: 1px 6px; border: 1px solid var(--mist); color: var(--slate); }
-@media (max-width: 560px) {
-  .buyer { grid-template-columns: minmax(0, 1fr); }
-  .buyer .b-side { grid-column: 1; grid-row: auto; flex-direction: row; justify-content: space-between; align-items: baseline; }
-}
-.advisor .story { font-family: var(--serif); font-size: 17px; line-height: 1.5; margin: 0 0 14px; }
-.advisor .chiprow { margin: 0 0 12px; }
-.adv { padding: 8px 0; border-top: 1px solid var(--mist); font-size: 15px; }
-.desc { margin: 0; font-size: 15px; line-height: 1.6; color: var(--navy-deep); }
-.spec-grid { display: grid; grid-template-columns: 1fr; gap: 4px; }
-.spec-sec h3 { font-size: 11.5px; letter-spacing: .13em; text-transform: uppercase; color: var(--navy); margin: 14px 0 4px; font-weight: 600; }
+
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin: 16px 0; padding: 16px 0; border-top: 1px solid var(--mist); border-bottom: 1px solid var(--mist); }
+.fact { min-width: 0; }
+.fact dt, .adv .lbl { margin: 0 0 4px; color: var(--slate); font: 700 12px/1.3 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+.fact dd { margin: 0; color: var(--navy-deep); font-size: 15px; overflow-wrap: anywhere; }
+.fact.linked dd { margin: -10px 0; }
+.fact-link { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--navy); text-decoration: underline; text-decoration-color: var(--sky); text-underline-offset: 3px; }
+.fact-link:hover { text-decoration-color: var(--navy); }
+.tbc { color: var(--slate); }
+.unv { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -12px 0 -12px 4px; padding: 0 8px; background: none; border: 0; color: var(--slate);
+  font: 13px/1.3 var(--sans); text-decoration: underline dotted; text-underline-offset: 3px; vertical-align: middle; }
+.unv.conflict { color: var(--navy); font-weight: 700; }
+.val.inh { border-bottom: 1px dotted var(--sky); }
+.mp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.mp-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px 24px; align-items: start; margin: 24px 0 0; }
+.mp-body.one { grid-template-columns: minmax(0, 1fr); }
+.mp-body .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.advisor .story, .desc { max-width: 72ch; margin: 0; color: var(--navy-deep); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.advisor .chiprow { margin: 12px 0 0; }
+.advisor .chip.static { padding: 6px 10px; font-size: 13px; }
+.adv { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--mist); font-size: 15px; overflow-wrap: anywhere; }
+.phead + .spec-grid { margin-top: -4px; }
+.spec-sec { break-inside: avoid; padding-bottom: 16px; }
+.spec-sec h3 { margin: 0; padding: 4px 0; color: var(--navy); font: 700 13px/1.3 var(--sans); }
 .spec-sec dl, .owner dl { margin: 0; }
-.spec { display: grid; grid-template-columns: minmax(120px, 2fr) 3fr; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--mist); font-size: 14px; }
-.spec dt { color: var(--slate); }
-.spec dd { margin: 0; overflow-wrap: anywhere; }
-.spec dd a { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; }
-.owner { margin-top: 22px; }
-.owner summary { display: flex; align-items: baseline; gap: 12px; cursor: pointer; list-style: none; }
+.spec { display: grid; align-items: baseline; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--mist); font-size: 15px; line-height: 1.4; }
+.spec dt { color: var(--slate); font-size: 13px; overflow-wrap: anywhere; }
+.spec dd { margin: 0; color: var(--navy-deep); overflow-wrap: anywhere; }
+.spec dd a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; margin: -12px 0; }
+@container kit-frame (min-width: 640px) { .spec-grid { columns: 2; column-gap: 24px; } }
+
+.buyers { margin-top: 24px; }
+.buyer-list { list-style: none; margin: 0; padding: 0; }
+.buyer { display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; align-items: start; gap: 0 16px; padding: 8px 0; border-top: 1px solid var(--mist); }
+.buyer:first-child { padding-top: 0; border-top: 0; }
+.buyer .b-main { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; min-height: 44px; }
+.buyer .b-main .tag { align-self: center; }
+.buyer .b-date { color: var(--slate); font-size: 13px; font-variant-numeric: tabular-nums; }
+.buyer .b-client { color: var(--navy-deep); font: 17px/1.35 var(--serif); overflow-wrap: anywhere; }
+.buyer .b-meta { grid-column: 1; overflow-wrap: anywhere; }
+.buyer .b-side { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: flex-end; font-size: 15px; text-align: right; }
+.buyer .b-price { display: inline-flex; align-items: center; min-height: 44px; font-variant-numeric: tabular-nums; }
+.buyer .b-ticket { color: var(--navy); font-size: 13px; }
+.buyer a.b-client, .buyer a.b-ticket { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; text-underline-offset: 3px; }
+.buyer.refund .b-price { color: var(--slate); }
+
+.rel-h { justify-content: flex-start; align-items: baseline; min-height: 0; margin: 24px 0 8px; }
+.rels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 24px; }
+.rel { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0 0 12px; background: var(--white); border: 0; border-bottom: 1px solid var(--mist); color: var(--navy-deep); text-align: center; text-decoration: none; }
+.rel:hover { border-bottom-color: var(--navy); }
+.rel .ph { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; max-height: 240px; width: 100%; margin-bottom: 4px; background: var(--card); color: var(--slate); font-size: 13px; }
+.rel .ph.photo { background: var(--white); }
+.rel .ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.rel .nm { font: 17px/1.35 var(--serif); overflow-wrap: anywhere; }
+.rel .pr { color: var(--slate); font-size: 15px; font-variant-numeric: tabular-nums; }
+
+.owner { margin-top: 24px; }
+.owner summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 44px; padding-right: 32px; position: relative; cursor: pointer; list-style: none; }
 .owner summary::-webkit-details-marker { display: none; }
-.owner summary { min-height: 44px; }
 .owner summary h2 { margin: 0; }
-.owner summary::after { content: "▾"; margin-left: auto; color: var(--slate); }
-.owner[open] summary::after { content: "▴"; }
-.owner dl { margin-top: 10px; }
-.owner a { color: var(--slate); }
-.mp-skel { display: grid; grid-template-columns: 5fr 6fr; gap: 28px; }
-@media (max-width: 1024px) {
-  .mp-top { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+.owner summary::after { content: ""; position: absolute; right: 8px; top: 50%; width: 8px; height: 8px; margin-top: -7px; border: solid var(--navy); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.owner[open] summary::after { margin-top: -2px; transform: rotate(-135deg); }
+.owner .spec { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.owner dl { margin-top: 8px; border-top: 1px solid var(--mist); }
+
+@media (max-width: 1099px) {
+  .mp-top { gap: 24px; }
   .mp-body { grid-template-columns: minmax(0, 1fr); }
+  .rels { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 }
-@media (max-width: 720px) {
-  .mp-top { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .mp-photo { position: static; aspect-ratio: 4 / 3; }
+@media (max-width: 899px) {
+  .mp-skel, .mp-top { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .mp-gallery, .mp-photo { position: static; }
+  .g-strip, .mp-photo { aspect-ratio: 4 / 3; max-height: none; }
+  .rels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 599px) {
   .mp-title, .mp-price { font-size: 24px; }
-  .facts { grid-template-columns: 1fr; }
-  .spec { grid-template-columns: 1fr 1.3fr; }
-  .mp-skel { grid-template-columns: 1fr; }
+  .facts { grid-template-columns: minmax(0, 1fr); }
+  .mp-actions .btn { flex: 1 1 100%; }
+  .buyer { grid-template: none / minmax(0, 1fr); }
+  .buyer .b-side { grid-column: 1; grid-row: auto; flex-direction: row; justify-content: space-between; align-items: center; gap: 12px; text-align: left; }
 }
-.mp-actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; }
 
 .pick-page.on { background: var(--navy); color: var(--white); border-color: var(--navy); }
-.sel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 16px; }
-.sel-list { background: var(--white); border: 1px solid var(--sky); border-top: 3px solid var(--navy); }
-.sel-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--mist); }
+.sel-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+.sel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sel-actions .linkbtn { justify-content: center; padding: 0 8px; }
+.sel-back { display: inline-flex; align-items: center; min-height: 44px; }
+.sel-empty .btn { margin-top: 8px; }
+
+.frame.sel-list { padding: 0; }
+.sel-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 16px; align-items: start; padding: 16px 20px; border-top: 1px solid var(--mist); }
 .sel-row:first-child { border-top: 0; }
-.sel-row .skel { grid-column: 1 / -1; height: 84px; }
-.sel-ph { width: 104px; aspect-ratio: 1 / 1; background: var(--card); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.sel-ph { padding: 4px; color: var(--slate); font-size: 12px; line-height: 1.3; text-align: center; text-decoration: none; }
-.sel-ph.photo { padding: 0; background: var(--white); border: 1px solid var(--mist); }
+.sel-row .skel { grid-column: 1 / -1; height: 104px; }
+.sel-ph { display: flex; align-items: center; justify-content: center; width: 104px; aspect-ratio: 1 / 1; padding: 4px; background: var(--card); color: var(--slate); border: 0; font: 13px/1.3 var(--sans); text-align: center; text-decoration: none; }
+.sel-ph.photo { padding: 0; background: var(--white); }
 .sel-ph.photo img { width: 100%; height: 100%; object-fit: contain; }
-.sel-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sel-main .brandname { font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--slate); font-weight: 600; }
-.sel-main .nm { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; color: var(--navy-deep); font: 400 19px/1.25 var(--serif); text-decoration: none; }
-.sel-main .nm:hover { text-decoration: underline; text-underline-offset: 3px; }
-.sel-main .mat { font-size: 13px; color: var(--slate); }
-.sel-main .ref { font-size: 12px; color: var(--slate); font-variant-numeric: tabular-nums; }
-.sel-specs { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 6px 0 0; }
-.sel-spec { display: flex; gap: 6px; font-size: 13px; }
+.sel-row.out .sel-ph.photo img { opacity: .55; }
+.sel-main { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.sel-meta { color: var(--slate); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.sel-row .ref { font-variant-numeric: tabular-nums; }
+.sel-main .nm { display: inline-flex; align-items: center; max-width: 100%; min-width: 44px; min-height: 44px; margin: -8px 0; padding: 0; background: none; border: 0; color: var(--navy-deep); font: 400 19px/1.3 var(--serif); text-align: left; text-decoration: none; overflow-wrap: anywhere; }
+.sel-main .nm:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.sel-main .mat, .sel-note { color: var(--slate); font-size: 13px; }
+.sel-specs { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 0; }
+.sel-spec { display: flex; gap: 4px; font-size: 13px; }
 .sel-spec dt { color: var(--slate); }
-.sel-spec dd { margin: 0; }
-.sel-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; text-align: right; }
-.sel-side .price { font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sel-row.out .sel-ph, .sel-row.out .nm, .sel-row.out .price { opacity: .55; }
-.sel-row.gone .sel-note { font-size: 13px; color: var(--slate); }
-.sel-total { display: flex; align-items: baseline; gap: 12px; padding: 16px 16px 4px; }
-.sel-total .lbl { margin: 0; font: 13px/1.45 var(--sans); letter-spacing: 0; text-transform: none; color: var(--slate); }
-.sel-total { align-items: flex-end; flex-wrap: wrap; }
-.sel-sums { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.sum-line { display: flex; align-items: baseline; gap: 12px; }
-.sum-line.gross .sum, .sum-line.off .sum { font-family: var(--sans); font-size: 15px; }
-.sum-line.off .sum, .sum-line.off .lbl { color: var(--slate); }
-.sel-price { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
-.sel-price .was { font-size: 13px; color: var(--slate); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sel-price .was .pct { margin-left: 8px; color: var(--slate); font-weight: 600; }
-.sel-disc { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--slate); white-space: nowrap; }
-.sel-disc input { width: 72px; height: 44px; padding: 0 8px; font-size: 16px; text-align: right; font-variant-numeric: tabular-nums; }
-.sel-disc.all { margin-left: 8px; }
-@media (max-width: 599px) {
-  .sel-side { flex-wrap: wrap; row-gap: 8px; }
-  .sel-price { align-items: flex-start; margin-right: auto; }
-  .sel-disc.all { margin-left: 0; flex: 1 0 100%; order: 3; }
-  .sel-sums { flex: 1 0 100%; }
+.sel-spec dd { margin: 0; color: var(--navy-deep); }
+.sel-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 264px; text-align: right; }
+.sel-price { display: flex; flex-direction: column; align-items: flex-end; color: var(--navy-deep); font-variant-numeric: tabular-nums; }
+.sel-price .price { font-size: 17px; text-wrap: balance; }
+.sel-price .was { color: var(--slate); font-size: 13px; }
+.sel-price .was .pct { margin-left: 8px; font-weight: 700; }
+.sel-ctl { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.sel-ctl .btn { min-width: 44px; padding: 0 0 0 8px; border-right: 0; }
+.sel-disc { display: inline-flex; align-items: center; gap: 8px; color: var(--slate); font-size: 13px; white-space: nowrap; }
+.sel-disc input { width: 72px; font-size: 16px; text-align: right; font-variant-numeric: tabular-nums; }
+@container kit-frame (max-width: 600px) {
+  .sel-row { grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 12px; }
+  .sel-ph { width: 76px; font-size: 12px; }
+  .sel-main .nm { font-size: 17px; }
+  .sel-side { grid-column: 1 / -1; max-width: none; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 4px 12px; text-align: left; }
+  .sel-price { align-items: flex-start; }
+  .sel-ctl { flex: 1 0 100%; justify-content: space-between; }
+  .sel-ctl .btn { margin-left: auto; }
+  .sel-ctl:not(:has(.sel-disc)) { flex: none; margin-left: auto; }
 }
-.sel-total .sum { font-family: var(--serif); font-size: 24px; font-variant-numeric: tabular-nums; }
-.sel-empty .btn { margin-top: 6px; }
+
+.sel-total .h2 { margin: 0 0 12px; }
+.sel-disc.all { display: flex; justify-content: space-between; margin-bottom: 12px; }
+.sel-sums { display: flex; flex-direction: column; gap: 4px; }
+.sum-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.sum-line .lbl { color: var(--slate); font: 13px/1.45 var(--sans); letter-spacing: 0; text-transform: none; }
+.sum-line .sum { margin-left: auto; color: var(--navy-deep); font: 400 24px/1.25 var(--serif); font-variant-numeric: tabular-nums; }
+.sum-line.gross .sum, .sum-line.off .sum { font: 15px/1.5 var(--sans); font-variant-numeric: tabular-nums; }
+.sum-line.off .sum { color: var(--slate); }
+@media (min-width: 1024px) {
+  .sel-body { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+  .sel-total { position: sticky; top: calc(var(--top-h, 56px) + 16px); }
+  .sel-total .sel-actions { flex-direction: column; align-items: stretch; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--mist); }
+}
+@media (max-width: 599px) {
+  .sel-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sel-actions .btn { min-width: 0; padding: 4px 8px; }
+  .sel-actions .btn.primary, .sel-actions > :last-child:nth-child(even) { grid-column: 1 / -1; }
+}
+
 .sel-sheet input[type="text"] { font-size: 16px; }
 .sel-sheet label.lbl { display: block; margin-bottom: 6px; }
 .sel-hint { font-size: 13px; color: var(--slate); margin: 4px 0 0; }
 .sel-hint.err { color: var(--alert); }
-@media (max-width: 599px) {
-  .sel-row { grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 12px; align-items: start; }
-  .sel-ph { width: 76px; }
-  .sel-side { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; text-align: left; }
-  .sel-side .price { font-size: 15px; margin-right: auto; }
-  .sel-main .nm { font-size: 17px; }
-  .sel-actions .btn { flex: 1 1 auto; justify-content: center; }
-  .sel-actions .spacer { display: none; }
-  .sel-total .sum { font-size: 21px; }
-}
 
 @media screen { #print { position: fixed; left: -10000px; top: 0; width: 794px; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; } }
 @page { size: A4; margin: 14mm 14mm 16mm; }
@@ -623,71 +665,71 @@ body:has(.kit-dlg-wrap) .toast-x { visibility: hidden; }
   .ps-title h1 { font: 400 20pt/1.2 var(--serif); margin: 0; }
   .ps-meta { font-size: 9.5pt; color: #5B6478; display: flex; gap: 14pt; }
   .ps-who { color: #001A4A; }
-  .ps-item { display: grid; grid-template-columns: 78pt 1fr auto; gap: 14pt; align-items: center; padding: 9pt 0; border-bottom: .6pt solid #D8D3C7; break-inside: avoid; }
+  .ps-item { display: grid; grid-template-columns: 78pt 1fr auto; gap: 14pt; align-items: center; padding: 9pt 0; border-bottom: .6pt solid #D3DCE9; break-inside: avoid; }
   .ps-ph { width: 78pt; height: 78pt; display: flex; align-items: center; justify-content: center; }
   .ps-ph img { max-width: 100%; max-height: 100%; object-fit: contain; }
-  .ps-ph img.mono { width: 26pt; opacity: .2; }
-  .ps-brand { font-size: 8pt; letter-spacing: .13em; text-transform: uppercase; color: #A8894F; font-weight: 600; }
+  .ps-ph.none { box-sizing: border-box; padding: 6pt; background: #EEF1F7; color: #5B6478; font-size: 8pt; line-height: 1.35; text-align: center; }
+  .ps-brand { font-size: 8pt; letter-spacing: .13em; text-transform: uppercase; color: #5B6478; font-weight: 600; }
   .ps-name { font: 400 13.5pt/1.25 var(--serif); }
   .ps-kind, .ps-specs { font-size: 9.5pt; color: #5B6478; }
   .ps-specs { color: #001A4A; }
-  .ps-ref { font-size: 8.5pt; color: #8892A6; font-variant-numeric: tabular-nums; }
-  .ps-order { margin-left: 8pt; padding: 0 5pt; border: .6pt solid #001A4A; border-radius: 2pt; color: #001A4A; font-weight: 600; font-size: 7.5pt; letter-spacing: .04em; text-transform: uppercase; }
+  .ps-ref { font-size: 8.5pt; color: #5B6478; font-variant-numeric: tabular-nums; }
+  .ps-order { margin-left: 8pt; padding: 0 5pt; border: .6pt solid #001A4A; color: #001A4A; font-weight: 600; font-size: 7.5pt; letter-spacing: .04em; text-transform: uppercase; }
   .ps-order-note { color: #001A4A; font-weight: 600; }
   .ps-side { text-align: right; align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; }
-  .ps-no { font-size: 8.5pt; color: #8892A6; }
+  .ps-no { font-size: 8.5pt; color: #5B6478; }
   .ps-price { font-size: 11.5pt; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .ps-total { display: flex; justify-content: flex-end; align-items: baseline; gap: 12pt; padding: 10pt 0 0; font-size: 10pt; }
   .ps-total b { font: 400 15pt/1 var(--serif); font-variant-numeric: tabular-nums; }
   .ps-prices { text-align: right; }
-  .ps-was { font-size: 9pt; color: #8892A6; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .ps-was span { color: #2F6F4F; font-weight: 600; }
+  .ps-was { font-size: 9pt; color: #5B6478; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ps-was span { color: #001A4A; font-weight: 600; }
   .ps-total.before b { font-size: 11.5pt; font-family: var(--sans); font-weight: 600; }
   .ps-total.ps-disc { padding-top: 4pt; color: #5B6478; }
   .ps-off { font-size: 11.5pt; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .ps-total.ps-net { padding-top: 6pt; }
   .ps-indicative { color: #001A4A; font-size: 9pt; font-weight: 600; }
   .ps-foot { margin-top: 18pt; break-inside: avoid; }
-  .ps-logos { display: flex; flex-wrap: wrap; align-items: center; gap: 8pt 20pt; padding: 10pt 0; border-top: .6pt solid #D8D3C7; }
+  .ps-logos { display: flex; flex-wrap: wrap; align-items: center; gap: 8pt 20pt; padding: 10pt 0; border-top: .6pt solid #D3DCE9; }
   .ps-logos img { height: 16pt; width: auto; max-width: 96pt; object-fit: contain; }
   .ps-logos span { font: 400 10pt var(--serif); }
-  .ps-small { display: flex; flex-direction: column; gap: 3pt; font-size: 8pt; color: #5B6478; padding-top: 8pt; border-top: .6pt solid #D8D3C7; }
+  .ps-small { display: flex; flex-direction: column; gap: 3pt; font-size: 8pt; color: #5B6478; padding-top: 8pt; border-top: .6pt solid #D3DCE9; }
   .ps-by { color: #001A4A; font-size: 9pt; }
 }
-.sel-back { display: inline-flex; align-items: center; min-height: 44px; }
 
-.sheet-scrim { position: fixed; inset: 0; background: rgba(0, 26, 74, .4); z-index: 60; }
-.sheet {
-  position: fixed; z-index: 61; top: 0; right: 0; bottom: 0; width: min(420px, 100%); background: var(--white); border-top: 2px solid var(--navy); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top);
-}
-.sheet header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--mist); }
-.sheet header h2 { margin: 0; color: var(--navy-deep); font: 400 21px/1.3 var(--serif); }
-.sheet .scroll { overflow-y: auto; padding: 6px 20px 20px; flex: 1; -webkit-overflow-scrolling: touch; }
-.sheet .grp { margin-top: 16px; }
+.sheet { display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 0; overflow: hidden; }
+.sheet:focus { outline: none; }
+.sheet header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--mist); }
+.sheet header h2 { min-width: 0; margin: 0; color: var(--navy-deep); font: 400 21px/1.3 var(--serif); overflow-wrap: anywhere; }
+.sheet .scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px 24px; -webkit-overflow-scrolling: touch; }
+.sheet .grp { padding-top: 20px; }
 .sheet .grp > .lbl { margin-bottom: 8px; }
 .sheet .grp .chiprow { margin: 0; }
 .sheet .range { display: flex; gap: 8px; align-items: center; }
-.sheet footer { display: flex; gap: 10px; padding: 14px 20px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--mist); }
-.sheet footer .btn { flex: 1; min-width: 0; justify-content: center; padding-top: 6px; padding-bottom: 6px; text-align: center; }
-.check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; }
-.check input { width: 20px; height: 20px; }
-.sheet.report .grp { display: block; }
-.sheet.report select, .sheet.report textarea { font-size: 16px; }
-.sheet.report textarea { min-height: 120px; }
-.sheet.report .err { color: var(--alert); font-size: 13px; margin-top: 10px; }
-.reports-link { margin-top: 10px; }
-.reports { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; max-width: 900px; }
-.rep-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.rep-model { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 6px; min-height: 44px; color: var(--navy-deep); font: 400 17px/1.3 var(--serif); text-decoration: none; }
-.rep-model:hover { text-decoration: underline; }
-.rep-model .brandname { font-family: var(--sans); font-size: 11px; letter-spacing: .13em; text-transform: uppercase; color: var(--slate); font-weight: 600; }
-.rep-model .ref { font-family: var(--sans); font-size: 13px; color: var(--slate); }
-.rep-msg { margin: 8px 0; font-size: 15px; white-space: pre-wrap; }
-.rep-f { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.rep-actions { display: inline-flex; gap: 8px; }
-@media (max-width: 720px) {
-  .sheet { top: auto; left: 0; width: 100%; max-height: 88vh; }
-}
+.sheet .err { margin: 4px 0 0; color: var(--alert); font-size: 13px; }
+.sheet .err:empty { display: none; }
+.sheet .page-sub { margin: 16px 0 0; }
+.sheet footer { display: flex; flex: none; gap: 12px; padding: 16px 24px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--mist); }
+.sheet footer .btn { flex: 1; min-width: 0; padding: 4px 8px; text-align: center; }
+.check { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; }
+.check input { flex: none; width: 20px; height: 20px; }
+.sheet input[type="text"], .sheet select, .sheet textarea { font-size: 16px; }
+.sheet textarea { display: block; min-height: 144px; }
+@media (max-width: 599px) { .sheet header, .sheet footer { padding-left: 16px; padding-right: 16px; } .sheet .scroll { padding: 0 16px 16px; } }
+
+.reports-link { margin-top: 12px; }
+.reports { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 16px; margin-top: 16px; }
+.rep { display: flex; flex-direction: column; }
+.rep-h { margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--mist); }
+.rep-model { display: flex; flex-direction: column; justify-content: center; min-height: 44px; text-decoration: none; overflow-wrap: anywhere; }
+.rep-model .nm { color: var(--navy-deep); font: 400 17px/1.35 var(--serif); }
+.rep-model:hover .nm { text-decoration: underline; text-underline-offset: 3px; }
+.rep-model .ref { color: var(--slate); font-size: 13px; }
+.rep-msg { margin: 0 0 16px; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rep-f { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: auto; }
+.rep-by { color: var(--slate); font-size: 13px; }
+.rep-actions { display: flex; gap: 12px; }
+@media (max-width: 599px) { .rep-actions { flex: 1 0 100%; } .rep-actions .btn { flex: 1; } }
 </style>
 </head>
 <body>
@@ -979,7 +1021,7 @@ function parseHash() {
 }
 const AVAIL_KEY = "cat_avail";
 const AVAILS = ["all", "boutique", "transit", "order", "out", "held"];
-const isAvail = (v) => AVAILS.includes(v) && (v !== "held" || heldOn());
+const isAvail = (v) => AVAILS.includes(v) && (v !== "held" || heldOn()) && !(v === "out" && S.client);
 function availPref() { try { const v = sessionStorage.getItem(AVAIL_KEY); return isAvail(v) && !(v === "held" && S.client) ? v : null; } catch (e) { return null; } }
 function chooseAvail(v) { if (!isAvail(v)) return; try { sessionStorage.setItem(AVAIL_KEY, v); } catch (e) { } }
 const defaultAvail = (q) => (q ? "all" : availPref() || "boutique");
@@ -1144,7 +1186,7 @@ function render() {
   const app = $("#app");
   app.innerHTML = "";
   app.className = S.locked ? "gated" : "";
-  if (S.locked || !kitDlgOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");
+  if (S.locked || !kitLayerOpen()) app.setAttribute("aria-hidden", S.locked ? "true" : "false");
   app.appendChild(el("div", { class: "top" }, [renderHeader()]));
   document.documentElement.classList.toggle("client", !!S.client && !S.locked);
   const main = el("main", { id: "main" });
@@ -3007,7 +3049,7 @@ Object.assign(RU, {
   "{s} in stock · {t} models": "В наличии: {s} · моделей: {t}",
   "{s} in stock": "В наличии: {s}",
   "{n} to order": "{n} под заказ",
-  "Search in this list": "Поиск в этом списке",
+  "Search the list": "Поиск в списке",
   "{n} models": "Моделей: {n}",
   "Showing {a} of {n}": "Показано {a} из {n}",
   "Show more": "Показать ещё",
@@ -3017,6 +3059,8 @@ Object.assign(RU, {
   "Try fewer words, or take a filter off.": "Попробуйте меньше слов или снимите фильтр.",
   "Key details TBC": "Ключевые данные уточняются",
   "All brands": "Все бренды",
+  "Brand": "Бренд",
+  "{n} selected": "Выбрано: {n}",
   "Search: “{q}”": "Поиск: «{q}»",
   "price from {p}": "цена от {p}",
   "price to {p}": "цена до {p}",
@@ -3052,15 +3096,15 @@ function renderStart() {
     searchBox(""),
     entry,
   ];
-  if (S.recent && S.recent.rows && S.recent.rows.length) {
-    out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("Opened recently") }),
-      el("button", { class: "linkbtn", type: "button", onclick: () => { store(RECENT_KEY, null); S.recent = null; render(); }, text: tr("Clear") })]));
-    out.push(el("div", { class: "cards", style: "margin-bottom:30px" }, S.recent.rows.slice(0, 8).map(card)));
-  }
   if (v2on()) {
     out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("New arrivals") }), el("a", { href: listHash({ availability: "boutique" }), text: tr("See all") })]));
     if (!S.arrivals || !S.arrivals.rows) out.push(el("div", { class: "cards" }, Array.from({ length: 4 }, () => el("div", { class: "skel" }))));
     else out.push(el("div", { class: "cards" }, S.arrivals.rows.map(card)));
+  }
+  if (S.recent && S.recent.rows && forView(S.recent.rows).length) {
+    out.push(el("div", { class: "section-h" }, [el("h2", { text: tr("Opened recently") }),
+      el("button", { class: "linkbtn", type: "button", onclick: () => { store(RECENT_KEY, null); S.recent = null; render(); }, text: tr("Clear") })]));
+    out.push(el("div", { class: "cards" }, forView(S.recent.rows).slice(0, 8).map(card)));
   }
   return out;
 }
@@ -3069,22 +3113,13 @@ const BRAND_LOGOS = ["Akillis", "Bulgari", "Chimento", "Chronoswiss", "Cyrus", "
   "Girard-Perregaux", "Hublot", "Leo Pizzo", "Messika", "Palmiero", "Stephen Webster", "Vhernier"];
 const logoSlug = (b) => b.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const brandLogo = (b) => (BRAND_LOGOS.includes(b) ? "brands/" + logoSlug(b) + ".png" : null);
-const TILE_DIR = "cat-tiles/";
-const CAT_IMG = { watch: "cat-watches", jewellery: "cat-jewellery", accessory: "cat-accessories" };
-const TYPE_IMG = { ring: "type-ring", earrings: "type-earrings", necklace: "type-necklace", bracelet: "type-bracelet", cufflinks: "type-cufflinks", strap: "type-strap", clasp: "type-clasp", bracelet_element: "type-bracelet-element", watch: "cat-watches" };
-const MOVE_IMG = { automatic: "move-automatic", quartz: "move-quartz", manual: "move-manual" };
-const catImg = (k) => (CAT_IMG[k] ? TILE_DIR + CAT_IMG[k] + ".webp" : null);
-const typeImg = (k) => (TYPE_IMG[k] ? TILE_DIR + TYPE_IMG[k] + ".webp" : null);
-const moveImg = (k) => (MOVE_IMG[k] ? TILE_DIR + MOVE_IMG[k] + ".webp" : null);
 function tile(href, name, meta, opts = {}) {
-  const art = opts.img
-    ? [el("img", { class: "catimg", src: opts.img, alt: opts.word || name, loading: "lazy" })]
-    : opts.logo
-    ? [el("img", { class: "logo", src: opts.logo, alt: opts.word || name, loading: "lazy" })]
-    : [el("div", { class: "word", text: opts.word || name })];
-  return el("a", { class: "tile" + (opts.dim ? " dim" : "") + (opts.logo ? " has-logo" : "") + (opts.img ? " has-img" : ""), href }, [
-    el("div", { class: "art" }, art),
-    el("div", { class: "body" }, [el("div", { class: "name", text: name }), S.client ? null : el("div", { class: "meta", text: meta })]),
+  const word = () => el("div", { class: "name", text: name }), count = S.client ? null : el("div", { class: "meta" }, meta.split(" · ").flatMap((x, i) => [i ? " · " : null, el("span", { text: x })]));
+  if (!opts.brand) return el("a", { class: "tile plain" + (opts.cls ? " " + opts.cls : ""), href }, [word(), count]);
+  const logo = brandLogo(name);
+  return el("a", { class: "tile" + (logo ? " has-logo" : ""), href }, [
+    el("div", { class: "art" }, [logo ? el("img", { class: "logo", src: logo, alt: "", loading: "lazy" }) : word()]),
+    logo || count ? el("div", { class: "body" }, [logo ? word() : null, count]) : null,
   ]);
 }
 const stockMeta = (s, t) => tr("{s} in stock · {t} models", { s, t });
@@ -3106,7 +3141,7 @@ function brandHref(b) {
 function renderBrands() {
   const brands = (S.ref && S.ref.brands) || [];
   return [...pageHead(tr("Brands"), null),
-    tilesOrNone(brands.filter(brandShown).map((b) => tile(brandHref(b), b.brand, brandMeta(b), { word: b.brand, logo: brandLogo(b.brand) })))];
+    tilesOrNone(brands.filter(brandShown).map((b) => tile(brandHref(b), b.brand, brandMeta(b), { brand: true })))];
 }
 function catCounts() {
   const by = {};
@@ -3132,22 +3167,22 @@ function renderCategories() {
   const by = catCounts();
   const href = (c) => (catOpensSub(c) ? "#/cat/" + encodeURIComponent(c) : listHash({ category: c }));
   return [...pageHead(tr("Category"), null),
-    tilesOrNone(CAT_ORDER.filter((c) => by[c] && by[c].in_stock > 0).map((c) => tile(href(c), catName(c), stockMeta(by[c].in_stock, by[c].models), { word: catName(c), img: catImg(c) })))];
+    tilesOrNone(CAT_ORDER.filter((c) => by[c] && by[c].in_stock > 0).map((c) => tile(href(c), catName(c), stockMeta(by[c].in_stock, by[c].models), { cls: "cat" })))];
 }
 function renderCatSub(cat) {
   if (!CATS[cat]) return renderCategories();
   const head = [...pageHead(catName(cat), null, [{ text: tr("Category"), href: "#/categories" }])];
   if (cat === "watch") {
     const by = catCounts().watch || { models: 0, in_stock: 0 };
-    const tiles = (by.in_stock > 0 ? [tile(listHash({ category: "watch" }), tr("All watches"), stockMeta(by.in_stock, by.models), { word: tr("All watches"), img: catImg("watch") })] : [])
+    const tiles = (by.in_stock > 0 ? [tile(listHash({ category: "watch" }), tr("All watches"), stockMeta(by.in_stock, by.models), { cls: "cat" })] : [])
       .concat(watchMoves().filter((x) => x.in_stock > 0).map((x) => tile(listHash({ category: "watch", movements: [x.key] }),
-        nm(MOVEMENT_NAMES, x.key), stockMeta(x.in_stock, x.models), { word: nm(MOVEMENT_NAMES, x.key), img: moveImg(x.key) })));
+        nm(MOVEMENT_NAMES, x.key), stockMeta(x.in_stock, x.models), { cls: "cat" })));
     return [...head, tilesOrNone(tiles)];
   }
   const cats = (S.ref && S.ref.categories) || [];
   const rows = TYPE_ORDER.map((t) => cats.find((x) => x.category === cat && x.retail_category === t)).filter((x) => x && x.in_stock > 0);
   return [...head, tilesOrNone(rows.map((x) => tile(listHash({ category: cat, types: [x.retail_category] }),
-    typeName(x.retail_category, true), stockMeta(x.in_stock, x.models), { word: typeName(x.retail_category, true), img: typeImg(x.retail_category) })))];
+    typeName(x.retail_category, true), stockMeta(x.in_stock, x.models), { cls: "cat" })))];
 }
 function renderCollections(brandSel) {
   const all = ((S.ref && S.ref.collections) || []).filter((c) => c.in_stock > 0);
@@ -3162,7 +3197,7 @@ function renderCollections(brandSel) {
     if (brandSel && b !== brandSel) continue;
     const rows = all.filter((c) => c.brand === b).sort((x, y) => x.collection.localeCompare(y.collection));
     out.push(el("h2", { class: "group-h" }, [b, el("span", { class: "c", text: tr("{n} collections", { n: rows.length }) })]));
-    out.push(el("div", { class: "tiles" }, rows.map((c) => tile(listHash({ brands: [b], collections: [c.collection] }), c.collection, stockMeta(c.in_stock, c.models), { word: c.collection }))));
+    out.push(el("div", { class: "tiles" }, rows.map((c) => tile(listHash({ brands: [b], collections: [c.collection] }), c.collection, stockMeta(c.in_stock, c.models)))));
   }
   return out;
 }
@@ -3175,27 +3210,26 @@ function card(m) {
     const name = COLOUR_NAMES[code] ? COLOUR_NAMES[code][LANG === "ru" ? 1 : 0] : (c.colour_code || "");
     return el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") + (availOf(c) === "out" ? " out" : ""), title: name });
   })) : null;
-  const tbc = m.missing_crucial && m.missing_crucial.length;
+  const tbc = !S.client && m.missing_crucial && m.missing_crucial.length;
   const link = el("a", { class: "card" + (out ? " out" : ""), href: "#/model/" + encodeURIComponent(m.model_id) }, [
     photoBox(m),
-    tbc && !S.client ? el("span", { class: "flagmark", title: tr("Key details TBC"), text: tr("TBC") }) : null,
     el("div", { class: "b" }, [
+      S.client ? null : el("div", { class: "cmeta" }, [el("span", { class: "brandname", text: m.brand }), " · ", el("span", { class: "ref", text: m.article })]),
+      el("div", { class: "nm", text: cardName(m) }),
       newMark(m),
-      el("div", { class: "brandname", text: m.brand }),
-      el("div", { class: "nm", text: modelTitle(m) }),
-      el("div", { class: "mat", text: [modelSub(m), cardMaterial(m)].filter(Boolean).join(" · ") }),
-      el("div", { class: "ref", text: tr("Ref.") + " " + m.article }),
+      tbc ? el("div", { class: "flagmark", title: tr("Key details TBC"), text: tr("TBC") }) : null,
       dots,
       el("div", { class: "row" }, [
         avail === "order"
           ? el("span", { class: "price", "data-order-price": "1", text: orderPriceLine(m.order_price_min_uzs, m.order_price_max_uzs) })
-          : el("span", { class: "price", text: priceLine(m) }),
-        stockWord(avail),
+          : priceLine(m) ? el("span", { class: "price", text: priceLine(m) }) : null,
+        avail === "in" ? null : stockWord(avail),
       ]),
     ]),
   ]);
   return el("div", { class: "card-wrap" }, [link, cartCardButton(m)]);
 }
+const cardName = (m) => (S.client && modelTitle(m) === m.article ? catName(m.category) : modelTitle(m));
 function newMark(m) {
   return m && m.is_new && !S.client ? el("span", { class: "tag info newmark", text: tr("New — details incomplete") }) : null;
 }
@@ -3206,12 +3240,67 @@ function cardMaterial(m) {
 }
 function photoBox(m) {
   const url = photoUrl(m.image_key);
-  if (!url) return el("div", { class: "ph" }, [el("span", { text: tr("Photo coming soon") })]);
-  return el("div", { class: "ph photo" }, [el("img", { src: url, alt: modelTitle(m), loading: "lazy", decoding: "async" })]);
+  if (!url) return el("div", { class: "ph none" }, [el("span", { text: tr("Photo coming soon") })]);
+  return el("div", { class: "ph photo" }, [el("img", { src: url, alt: cardName(m), loading: "lazy", decoding: "async" })]);
 }
+const forView = (rows) => (S.client ? rows.filter((m) => availOf(m) !== "out") : rows);
+const hidesSold = (L) => !!S.client && L.f.availability === "all";
+function listCount(L) {
+  const asked = L.ids.length, shown = forView(L.rows).length;
+  if (asked >= L.total) return { shown, total: shown };
+  if (!hidesSold(L)) return { shown, total: L.total - (asked - shown) };
+  if (L.sold === undefined) return { shown, total: null };
+  return { shown, total: Math.max(shown, L.total - L.sold - (asked - L.rows.length)) };
+}
+async function loadMore(L, limit) {
+  const at = L.ids.length;
+  const d = await v2List(L.f, at, limit);
+  if (L.ids.length !== at) return;
+  L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total; L.pref = Object.assign(L.pref || {}, d.pref);
+  if (!d.ids.length) L.total = L.ids.length;
+}
+const V2_LIMIT_MAX = 200;
+async function fillForClient(L, want) {
+  if (L.filling) return;
+  L.filling = true; L.fillError = null;
+  const here = () => S.list === L && S.client && !S.locked;
+  try {
+    if (L.sold === undefined) L.sold = (await call("list", v2Req({ ...L.f, availability: "out" }, { limit: 1, offset: 0 }))).total || 0;
+    for (let limit = PAGE; here(); limit = V2_LIMIT_MAX) {
+      const c = listCount(L);
+      if (c.shown >= Math.min(want, c.total)) break;
+      await loadMore(L, limit);
+    }
+  } catch (e) { if (want > PAGE) { if (here()) toast(e.message, true); } else L.fillError = e.message; }
+  L.filling = false;
+  if (here() && parseHash().view === "list") redrawList();
+}
+function redrawList() {
+  const q = $("#q-list"), at = q && document.activeElement === q ? q.selectionStart : null, y = window.scrollY;
+  render(); window.scrollTo(0, y);
+  if (at !== null) focusSearch(at);
+}
+function focusSearch(at) {
+  const n = $("#q-list");
+  if (!n || S.sheet) return;
+  n.focus();
+  try { n.setSelectionRange(at, at); } catch (err) { }
+}
+const PHONE = window.matchMedia("(max-width: 599px)");
+const CHEVRON = ["M6 9.5l6 6 6-6"];
+function placeScope(bar) {
+  const p = bar._parts, phone = PHONE.matches;
+  placeKids(p.tools, [p.seg, ...p.keys, phone ? null : p.filters, p.picked, p.client].filter(Boolean));
+  placeKids(bar, phone ? [p.title, p.filters, p.search, p.tools] : [p.title, p.search, p.tools]);
+}
+PHONE.addEventListener("change", () => { const bar = $(".listbar"); if (bar && bar._parts) placeScope(bar); });
 function renderList() {
   const L = S.list || { f: emptyV2(), rows: null, ids: [], total: 0 };
   const f = L.f;
+  if (!L.off && L.client !== !!S.client) {
+    const was = L.client; L.client = !!S.client;
+    if (was !== undefined && L.key !== JSON.stringify(v2Req(filtersFromV2(parseHash().params)))) { L.rows = null; setTimeout(route, 0); }
+  }
   if (L.off) {
     return [crumbs([{ text: tr("Home"), href: "#/" }, { text: tr("Catalogue") }]), el("h1", { class: "page", text: tr("Catalogue") }),
       el("div", { class: "empty", id: "list-off", role: "status" }, [el("div", { class: "serif", text: tr("The catalogue list is being updated.") }),
@@ -3222,59 +3311,66 @@ function renderList() {
     if ("availability" in patch) { patch = { ...patch, availSet: true }; chooseAvail(patch.availability); }
     S.list.keepScroll = true; go(listHash({ ...f, ...patch }));
   };
-  const q = el("input", { type: "search", value: f.q, placeholder: tr("Search in this list"), "aria-label": tr("Search in this list"), autocomplete: "off", enterkeyhint: "search",
+  const typing = renderList._q, raw = renderList._raw;
+  const q = el("input", { type: "search", value: typing ? typing.text : raw && raw.trim() === f.q ? raw : f.q, placeholder: tr("Search the list"), "aria-label": tr("Search the list"), autocomplete: "off", enterkeyhint: "search",
     oninput: (e) => {
       clearTimeout(renderList._t);
-      const v = e.target.value;
+      const n = e.target, mine = renderList._q = { text: n.value, at: n.selectionStart };
       renderList._t = setTimeout(() => {
-        const h = listHash({ ...f, q: v.trim() });
+        const at = n.selectionStart;
+        if (renderList._q === mine) renderList._q = null;
+        if (parseHash().view !== "list" || S.locked || !S.list) return;
+        renderList._raw = mine.text.trim() ? mine.text : "";
+        const h = listHash({ ...S.list.f, q: mine.text.trim() });
         try { history.replaceState(history.state, "", h); } catch (err) { }
-        const pos = e.target.selectionStart;
-        route().then(() => { const n = $("#q-list"); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) { } } });
+        const done = route();
+        focusSearch(at);
+        done.then(() => { if (document.activeElement === document.body) focusSearch(renderList._q ? renderList._q.at : at); });
       }, 380);
     } });
   q.id = "q-list";
   const n = activeFilterCountV2(f);
-  const sort = el("select", { class: "btn hide-phone", "aria-label": tr("Sort"), onchange: (e) => set({ sort: e.target.value }) },
-    sortsShown().map(([k, label]) => el("option", { value: k, selected: f.sort === k ? "selected" : null, text: tr(label) })));
-  const seg = el("div", { class: "seg", role: "group", "aria-label": tr("Stock") }, [["all", "All"], ["boutique", "In stock"]].map(([k, label]) =>
+  const seg = el("div", { class: "seg", role: "group", "aria-label": tr("Stock") }, [["boutique", "In stock"], ["all", "All"]].map(([k, label]) =>
     el("button", { type: "button", "aria-pressed": f.availability === k ? "true" : "false", onclick: () => set({ availability: k }), text: tr(label) })));
-  const bar = el("div", { class: "listbar" }, [
-    el("div", { class: "search" }, [svg(ICON.search), q]),
-    seg,
-    el("button", { class: "btn", type: "button", onclick: () => openSheetV2(f) }, [svg(ICON.filter), tr("Filters"), n ? el("span", { class: "badge", text: String(n) }) : null]),
-    sort,
-    clientViewButton(),
-  ]);
+  const shortcut = (group, label) => el("button", { class: "scope-key", id: "scope-" + group, type: "button", "aria-haspopup": "dialog", onclick: () => openFilters(group) }, [tr(label), svg(CHEVRON)]);
+  const bar = el("div", { class: "listbar" });
+  bar._parts = {
+    title: el("h1", { class: "page", text: title.replace(" · ", "\u00a0· ") }),
+    search: el("div", { class: "search" }, [svg(ICON.search), q]),
+    filters: el("button", { class: "btn scope-filters", id: "scope-filters", type: "button", "aria-haspopup": "dialog", onclick: () => openFilters() }, [svg(ICON.filter), tr("Filters"), n ? el("span", { class: "badge", text: String(n) }) : null]),
+    tools: el("div", { class: "scope-tools" }), seg,
+    keys: [shortcut("brand", "Brand"), shortcut("category", "Category")],
+    picked: S.cart.length ? el("a", { class: "scope-sel", href: "#/selection", text: tr("{n} selected", { n: S.cart.length }) }) : null,
+    client: clientViewButton(),
+  };
+  placeScope(bar);
   const pills = el("div", { class: "pills" }, pillsForV2(f, set));
   const out = [
     xtBackButton(),
-    crumbs([{ text: tr("Home"), href: "#/" }, { text: title }]),
-    el("h1", { class: "page", text: title }),
+    S.client ? crumbs([{ text: tr("Home"), href: "#/" }, { text: title }]) : null,
     bar,
   ];
   if (L.error) { out.push(loadFailed(L.error)); return out; }
-  const asked = L.rows ? L.ids.length : 0;
-  const shownTotal = L.rows ? L.total - (asked - L.rows.length) : 0;
-  out.push(el("div", { class: "count-line" }, [L.rows ? el("span", { text: tr("{n} models", { n: shownTotal }) }) : el("span", { text: "…" }), pills]));
-  if (!L.rows) { out.push(el("div", { class: "cards" }, Array.from({ length: 8 }, () => el("div", { class: "skel" })))); return out; }
-  if (!L.rows.length) {
+  const c = L.rows ? listCount(L) : { shown: 0, total: null }, fillError = hidesSold(L) && L.fillError;
+  if (L.rows && hidesSold(L) && !fillError && (c.total === null || c.shown < Math.min(PAGE, c.total))) setTimeout(() => { if (S.list === L && hidesSold(L)) fillForClient(L, PAGE); }, 0);
+  out.push(el("div", { class: "count-line" }, [el("span", { text: c.total === null ? "…" : tr("{n} models", { n: c.total }) }), pills]));
+  if (fillError) out.push(errorPanel(tr("Could not load this page."), fillError, () => { L.fillError = null; render(); }));
+  if (!L.rows || (!c.shown && c.total !== 0 && !fillError)) { out.push(el("div", { class: "cards" }, Array.from({ length: 8 }, () => el("div", { class: "skel" })))); return out; }
+  if (!c.shown && fillError) return out;
+  if (!c.shown) {
     out.push(el("div", { class: "empty" }, [el("div", { class: "serif", text: tr("Nothing matches.") }), el("div", { text: tr("Try fewer words, or take a filter off.") }),
       n || f.q ? el("p", {}, [el("a", { class: "btn", href: listHash({ availability: f.availability, availSet: f.availSet }), text: tr("Clear all") })]) : null]));
     return out;
   }
-  out.push(el("div", { class: "cards" }, L.rows.map(card)));
-  if (asked < L.total) {
+  out.push(el("div", { class: "cards" }, forView(L.rows).map(card)));
+  if (c.total !== null && c.shown < c.total) {
     const more = el("button", { class: "btn", type: "button", onclick: async () => {
       more.disabled = true; more.textContent = "…";
-      try {
-        const d = await v2List(f, L.ids.length, PAGE);
-        L.ids = L.ids.concat(d.ids); L.rows = L.rows.concat(d.rows); L.total = d.total; L.pref = Object.assign(L.pref || {}, d.pref);
-        if (!d.ids.length) L.total = L.ids.length;
-      } catch (e) { if (!S.locked) toast(e.message, true); }
+      if (hidesSold(L)) { fillForClient(L, c.shown + PAGE); return; }
+      try { await loadMore(L, PAGE); } catch (e) { if (!S.locked) toast(e.message, true); }
       const y = window.scrollY; render(); window.scrollTo(0, y);
     } }, [tr("Show more")]);
-    out.push(el("div", { class: "more" }, [el("span", { class: "count-line", style: "margin:0 14px 0 0", text: tr("Showing {a} of {n}", { a: L.rows.length, n: shownTotal }) }), more]));
+    out.push(el("div", { class: "more" }, [el("span", { class: "count-line", text: tr("Showing {a} of {n}", { a: c.shown, n: c.total }) }), more]));
   }
   return out;
 }
@@ -3315,7 +3411,7 @@ function pillsForV2(o, set) {
   if (o.price_min_uzs) pill(tr("price from {p}", { p: fmtAmt(o.price_min_uzs) }), { price_min_uzs: null });
   if (o.price_max_uzs) pill(tr("price to {p}", { p: fmtAmt(o.price_max_uzs) }), { price_max_uzs: null });
   if (o.incomplete) pill(tr("Key details TBC"), { incomplete: false });
-  if (o.q) pill("“" + o.q + "”", { q: "" });
+  if (o.q) pill(LANG === "ru" ? "«" + o.q + "»" : "“" + o.q + "”", { q: "" });
   return p;
 }
 
@@ -3326,18 +3422,22 @@ Object.assign(RU, {
   "Price, so'm": "Цена, сум",
   "from": "от",
   "to": "до",
+  "Stone type": "Вид камня",
+  "Unspecified": "Не указано",
   "Only models with key details still TBC": "Только модели, где не хватает ключевых данных",
 });
 
 const V2_GROUP_ORDER = ["availability", "category", "types", "sizes", "brands", "collections", "materials", "stone_presence", "stone_types", "movements", "case_diameters_mm", "genders"];
 const V2_GROUP_LABEL = { availability: "Stock", category: "Category", types: "Retail category", sizes: "Size", brands: "Brands", collections: "Collection", materials: "Metal", stone_presence: "Stones", stone_types: "Stone type", movements: "Movement", case_diameters_mm: "Case size, mm", genders: "Gender" };
-function closeSheet(silent, navHash) {
-  S.sheetSeq = (S.sheetSeq || 0) + 1; S.sheetState = null; S.sheetEls = null;
-  S.sheet = null; S.sheetF = null; clearTimeout(S.sheetT); $("#layer").innerHTML = "";
-  layerClosed(navHash);
-  if (!silent) { const b = $(".listbar .btn"); if (b) b.focus(); }
+function sheetClosed() {
+  S.sheetSeq = (S.sheetSeq || 0) + 1; S.sheetState = null; S.sheetEls = null; S.sheetAt = null;
+  S.sheet = null; S.sheetF = null; clearTimeout(S.sheetT);
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.sheet && !document.querySelector("#kit-menu")) closeSheet(); });
+function applySheet() {
+  const h = listHashV2(S.sheet);
+  S.panel.close(false, "page");
+  Promise.resolve(layerClosed(h)).then(() => { const b = $("#scope-filters"); if (b && !S.panel && document.activeElement === document.body) b.focus({ preventScroll: true }); });
+}
 
 function v2FacetLabel(key, value, meta) {
   if (key === "availability") return availName(value);
@@ -3380,12 +3480,24 @@ function v2Toggle(o, key, value) {
 }
 
 const SHEET_DELAY = 300;
-function openSheetV2(f) {
-  S.sheet = toV2(f); S.sheetF = null; S.sheetTotal = null; S.sheetTyped = {}; S.sheetState = "busy";
-  layerOpened(); renderSheetV2(); sheetEdited(true);
+const SHEET_GROUP = { brand: "brands", category: "category" };
+function openFilters(group) {
+  S.sheet = toV2(S.list.f); S.sheetF = null; S.sheetTotal = null; S.sheetTyped = {}; S.sheetState = "busy"; S.sheetAt = SHEET_GROUP[group] || null;
+  S.sheetBox = el("div", { class: "panel sheet", role: "dialog", "aria-modal": "true" });
+  renderSheetV2();
+  openPanel(S.sheetBox, { opener: "#scope-" + (SHEET_GROUP[group] ? group : "filters"), closed: sheetClosed });
+  sheetEdited(true);
+}
+function sheetGoTo(groups) {
+  const g = groups.get(S.sheetAt), box = S.sheetEls.scroll, act = document.activeElement;
+  S.sheetAt = null;
+  if (!g || !g.isConnected || box.scrollTop > 0 || (box.contains(act) && act !== box)) return;
+  (g.querySelector(".chip[aria-pressed=true]") || g.querySelector(".chip")).focus({ preventScroll: true });
+  box.scrollTop = g.offsetTop - box.offsetTop;
 }
 function sheetEdited(now) {
   if (!S.sheet) return;
+  if (!now) S.sheetAt = null;
   S.sheetSeq = (S.sheetSeq || 0) + 1; S.sheetState = "busy";
   clearTimeout(S.sheetT); S.sheetT = setTimeout(fetchFacets, now ? 0 : SHEET_DELAY);
   syncSheetV2();
@@ -3423,16 +3535,14 @@ function placeKids(parent, kids) {
 }
 function renderSheetV2() {
   const o = S.sheet;
-  const layer = $("#layer");
-  layer.innerHTML = ""; S.sheetEls = null;
   if (!o) return;
   const grp = (label, kids) => el("div", { class: "grp" }, [el("div", { class: "lbl", text: label }), kids]);
   const groups = [];
   const sortRow = el("div", { class: "chiprow" }, sortsShown().map(([k, l]) => {
-    const c = el("button", { class: "chip", type: "button", "aria-pressed": "false", onclick: () => { if (S.sheet) { S.sheet.sort = k; syncSheetV2(); } } }, [tr(l)]);
+    const c = el("button", { class: "chip", type: "button", "aria-pressed": "false", onclick: () => { if (S.sheet) { S.sheet.sort = k; S.sheetAt = null; syncSheetV2(); } } }, [tr(l)]);
     c.dataset.sort = k; return c;
   }));
-  groups.push(el("div", { class: "phone-only" }, [grp(tr("Sort"), sortRow)]));
+  groups.push(grp(tr("Sort"), sortRow));
   const facetHost = el("div", { class: "facet-groups" });
   facetHost._g = new Map();
   groups.push(facetHost);
@@ -3457,17 +3567,20 @@ function renderSheetV2() {
     if (S.sheetState === "error") { sheetEdited(true); return; }
     if (S.sheetState !== "ready") return;
     if (S.sheet.availChosen) chooseAvail(S.sheet.availability);
-    const h = listHashV2(S.sheet); closeSheet(true, h);
+    applySheet();
   } });
   const said = el("span", { class: "sr-only", role: "status", "aria-live": "polite" });
-  const sheet = el("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": tr("Filters") }, [
-    el("header", {}, [el("h2", { text: tr("Filters") }), el("button", { class: "btn", type: "button", onclick: () => closeSheet(), text: tr("Close") })]),
-    el("div", { class: "scroll" }, groups),
-    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: clearAll, text: tr("Clear all") }), goBtn, said]),
-  ]);
-  layer.append(el("div", { class: "sheet-scrim", onclick: () => closeSheet() }), sheet);
-  S.sheetEls = { sortRow, facetHost, tick, goBtn, said };
+  const scroll = el("div", { class: "scroll" }, groups);
+  S.sheetBox.setAttribute("aria-label", tr("Filters"));
+  S.sheetBox.replaceChildren(panelHead(tr("Filters")), scroll,
+    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: clearAll, text: tr("Clear all") }), goBtn, said]));
+  S.sheetEls = { sortRow, facetHost, tick, goBtn, said, scroll };
   syncSheetV2();
+}
+function sheetCount(o) {
+  if (!S.client || o.availability !== "all") return S.sheetTotal;
+  const stock = ((S.sheetF && S.sheetF.facets) || []).find((f) => f.key === "availability"), out = stock && (stock.options || []).find((op) => op.value === "out");
+  return Math.max(0, S.sheetTotal - (out ? out.count : 0));
 }
 function syncSheetV2() {
   const o = S.sheet, els = S.sheetEls;
@@ -3480,7 +3593,7 @@ function syncSheetV2() {
   for (const key of V2_GROUP_ORDER) {
     const f = byKey[key];
     if (!f || !f.applicable || !(f.options || []).length) continue;
-    const shown = f.options.filter((op) => op.count > 0 || v2IsSelected(o, key, op.value));
+    const shown = f.options.filter((op) => (op.count > 0 || v2IsSelected(o, key, op.value)) && !(S.client && key === "availability" && op.value === "out"));
     if (!shown.length) continue;
     let g = host._g.get(key);
     if (!g) {
@@ -3493,7 +3606,7 @@ function syncSheetV2() {
       let c = g._c.get(id);
       if (!c) {
         const value = op.value;
-        c = el("button", { class: "chip", type: "button", onclick: () => { if (!S.sheet) return; v2Toggle(S.sheet, key, value); sheetEdited(); } }, [v2FacetLabel(key, op.value, op.metadata), el("span", { class: "cnt" })]);
+        c = el("button", { class: "chip", type: "button", onclick: () => { if (!S.sheet) return; v2Toggle(S.sheet, key, value); sheetEdited(); } }, [el("span", {}), S.client ? null : el("span", { class: "cnt" })]);
         g._c.set(id, c);
       }
       const on = v2IsSelected(o, key, op.value);
@@ -3501,15 +3614,17 @@ function syncSheetV2() {
       if (op.disabled && !on) c.setAttribute("aria-disabled", "true"); else c.removeAttribute("aria-disabled");
       const label = v2FacetLabel(key, op.value, op.metadata);
       if (c.firstChild.textContent !== label) c.firstChild.textContent = label;
-      if (c.lastChild.textContent !== String(op.count)) c.lastChild.textContent = String(op.count);
+      const cnt = $(".cnt", c);
+      if (cnt && cnt.textContent !== String(op.count)) cnt.textContent = String(op.count);
       return c;
     }));
     want.push(g);
   }
   placeKids(host, want);
+  if (S.sheetAt && S.sheetState === "ready") sheetGoTo(host._g);
   const b = els.goBtn, st = S.sheetState || "busy";
   b.dataset.state = st;
-  const text = st === "busy" ? tr("Updating…") : st === "error" ? tr("Could not count. Retry") : tr("Show {n}", { n: S.sheetTotal });
+  const text = st === "busy" ? tr("Updating…") : st === "error" ? tr("Could not count. Retry") : tr("Show {n}", { n: sheetCount(o) });
   if (b.textContent !== text) b.textContent = text;
   if (els.said.textContent !== text) els.said.textContent = text;
   if (st === "busy") b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled");
@@ -3538,9 +3653,8 @@ Object.assign(RU, {
   "sizes {s}": "размеры {s}",
   "Shipped {date}": "Отправлено {date}",
   "Price when it arrives": "Цена после поступления",
-  "Back to list": "Назад к списку",
   "Model name and number": "Модель и артикул",
-  "Back": "Назад",
+  "Brand": "Бренд",
   "Collection": "Коллекция",
   "Style": "Вид",
   "Gender": "Пол",
@@ -3602,6 +3716,7 @@ Object.assign(RU, {
   "Matching pieces": "Парные изделия",
   "Same collection": "Из той же коллекции",
   "Not yet confirmed": "Ещё не подтверждено",
+  "Check": "Проверить",
   "The brand's page and Colibri differ — check the piece": "Данные бренда и Colibri расходятся — проверьте изделие",
   "Taken from another colour of this model": "Взято из другого цвета этой модели",
   "{a} of {b} details on file": "Заполнено: {a} из {b}",
@@ -3721,32 +3836,67 @@ function attrsFor(variants, v, model) {
   return out;
 }
 function mark(a) {
-  if (!a || S.client) return null;
-  if (a.flag === "conflict") return el("span", { class: "unv conflict", title: tr("The brand's page and Colibri differ — check the piece"), "aria-label": tr("The brand's page and Colibri differ — check the piece"), text: "!" });
-  if (a.flag === "unconfirmed") return el("span", { class: "unv", title: tr("Not yet confirmed"), "aria-label": tr("Not yet confirmed"), text: "?" });
-  return null;
+  if (!a || S.client || !["conflict", "unconfirmed"].includes(a.flag)) return null;
+  const conflict = a.flag === "conflict";
+  const word = tr(conflict ? "Check" : "TBC"), why = tr(conflict ? "The brand's page and Colibri differ — check the piece" : "Not yet confirmed");
+  return el("button", { type: "button", class: "unv" + (conflict ? " conflict" : ""), title: why, "aria-label": word + ": " + why, onclick: () => toast(why), text: word });
 }
 function valueNode(key, a) {
   if (!a || a.value === null || a.value === undefined || a.value === "") return S.client ? null : el("span", { class: "tbc", text: tr("TBC") });
-  return el("span", { class: "val" + (a.inherited ? " inh" : ""), title: a.inherited ? tr("Taken from another colour of this model") : null }, [withUnit(key, cap(ruA(a))), mark(a)]);
+  return el("span", { class: "val" + (a.inherited && !S.client ? " inh" : ""), title: a.inherited && !S.client ? tr("Taken from another colour of this model") : null }, [withUnit(key, cap(ruA(a))), mark(a)]);
 }
 
+const MARKS = "[\\u0300-\\u036f]*";
+function staffWords(m, variants) {
+  const refs = [m.article, m.model_id, ...(variants || []).map((x) => x.variant_id)].filter((x) => x && String(x).length > 3);
+  const words = [...new Set([m.brand, "Colibri", ...refs].filter(Boolean).map((w) => String(w).normalize("NFD").replace(/[\u0300-\u036f]/g, "")))].sort((a, b) => b.length - a.length);
+  const one = (w) => [...w].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + MARKS).join("");
+  return new RegExp("(?<![\\p{L}\\p{N}\\p{M}])(?:" + words.map(one).join("|") + ")(?![\\p{L}\\p{N}])", "giu");
+}
+const forClient = (t, m, variants) => (S.client && t && String(t).normalize("NFD").search(staffWords(m, variants)) >= 0 ? null : t);
+function nameShown(t, m, variants) {
+  if (forClient(t, m, variants) === t) return t;
+  return String(t).normalize("NFD").replace(staffWords(m, variants), " ").normalize("NFC").replace(/\s+/g, " ").replace(/^[\s·,–—-]+|[\s·,–—-]+$/g, "") || typeName(m.retail_category);
+}
+
+const BACK_ARROW = ["M10 19l-7-7 7-7", "M3 12h18"];
+function backLink(fallbackHash) {
+  const toList = () => goBack(fallbackHash);
+  return xtBack()
+    ? el("button", { class: "mp-back xt", type: "button", onclick: () => { kitBackGo(LANG).then((went) => { if (!went && !kitBackHere()) toList(); }); } }, [svg(BACK_ARROW), kitBackLabel(LANG)])
+    : el("button", { class: "mp-back", type: "button", onclick: toList }, [svg(BACK_ARROW), tr("Catalogue")]);
+}
 function renderModel() {
   const M = S.model;
   if (!M || (!M.data && !M.error)) return [el("div", { class: "mp-skel" }, [el("div", { class: "skel" }), el("div", { class: "skel" })])];
-  if (M.error) return [crumbs([{ text: tr("Home"), href: "#/" }]), M.gone ? el("div", { class: "empty" }, [el("div", { class: "serif", text: M.error })]) : loadFailed(M.error)];
+  if (M.error) return [backLink("#/"), M.gone ? el("div", { class: "empty" }, [el("div", { class: "serif", text: M.error })]) : loadFailed(M.error)];
   const { model: m, variants, expected, linked, reports } = M.data;
   if (!variants.length) return [el("div", { class: "empty", text: tr("TBC") })];
   const v = colourShown(variants, parseHash().params.get("v"));
   const A = attrsFor(variants, v, m);
+  const may = (t) => forClient(t, m, variants);
+  const modelName = (A.model_name && A.model_name.value) || m.model_name;
+  if (S.client) for (const k of Object.keys(A)) if (may(A[k].value) === null || may(A[k].ru) === null) delete A[k];
+  const collection = may(m.collection);
   const val = (k) => (A[k] && A[k].value) || null;
 
-  const title = val("model_name") || m.model_name || m.collection || typeName(m.retail_category);
-  const sub = [m.collection && !String(title).toLowerCase().includes(String(m.collection).toLowerCase()) ? m.collection : null, typeName(m.retail_category)].filter(Boolean).join(" · ");
+  const title = nameShown(modelName || m.collection || typeName(m.retail_category), m, variants);
+  const sub = [collection && !String(title).toLowerCase().includes(String(collection).toLowerCase()) ? collection : null, typeName(m.retail_category)].filter(Boolean).join(" · ");
   const pieces = v.pieces || [];
   const sizes = [...new Set(pieces.map((p) => p.size).filter(Boolean))];
-  const prices = pieces.map((p) => p.price_uzs).filter(Boolean);
-  const price = prices.length ? (Math.min(...prices) === Math.max(...prices) ? fmtUZS(prices[0]) : fmtUZS(Math.min(...prices)) + " – " + fmtUZS(Math.max(...prices))) : fmtUZS(v.price_uzs);
+
+  const stands = (x) => { const a = availOf(x); return ["in", "transit", "order", "out"].includes(a) ? a : "held"; };
+  const chosen = parseHash().params.get("v") === v.variant_id;
+  const priced = chosen ? [v] : variants.filter((x) => stands(x) === stands(v));
+  const pricesOf = (x) => {
+    if (stands(v) === "order") return [x.order_price_uzs];
+    const own = (x.pieces || []).map((p) => p.price_uzs).filter(Boolean);
+    return own.length ? own : [x.price_uzs];
+  };
+  const prices = priced.flatMap(pricesOf).filter(Boolean);
+  const lo = prices.length ? Math.min(...prices) : null, hi = prices.length ? Math.max(...prices) : null;
+  const price = stands(v) === "order" ? orderPriceLine(lo, hi) : priceLine({ price_min_uzs: lo, price_max_uzs: hi })
+    || ((v.transit || []).length && !v.in_stock ? tr("Price when it arrives") : "");
 
   const colourName = (x) => {
     const code = (x.colour_code || "").toUpperCase();
@@ -3754,22 +3904,25 @@ function renderModel() {
     return (LANG === "ru" && x.colour_name_ru) || x.colour_name_en || x.colour_code || x.variant_id;
   };
   const switcher = variants.length > 1 ? el("div", { class: "mp-colours", role: "group", "aria-label": tr("Colours") }, variants.map((x) => {
-    const code = (x.colour_code || "").toUpperCase();
-    return el("a", {
-      class: "chip mp-colour" + (availOf(x) === "out" ? " out" : ""), href: "#/model/" + encodeURIComponent(m.model_id) + "?v=" + encodeURIComponent(x.variant_id),
-      "aria-pressed": x === v ? "true" : "false", "aria-current": x === v ? "true" : null,
-      onclick: (e) => { e.preventDefault(); try { history.replaceState(history.state, "", e.currentTarget.getAttribute("href")); } catch (err) { } render(); },
-    }, [el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") }), colourName(x), x.in_stock ? null : el("span", { class: "cnt", text: tr(STOCK_WORD[availOf(x)]).toLowerCase() })]);
+    const code = (x.colour_code || "").toUpperCase(), state = availOf(x);
+    const word = state === "in" || (state === "out" && S.client) ? null : el("span", { class: "cnt", text: tr(STOCK_WORD[state]).toLowerCase() });
+    return el("button", { type: "button", class: "chip mp-colour" + (state === "out" ? " out" : ""), "aria-pressed": x === v ? "true" : "false",
+      onclick: () => {
+        try { history.replaceState(history.state, "", "#/model/" + encodeURIComponent(m.model_id) + "?v=" + encodeURIComponent(x.variant_id)); } catch (err) { }
+        render();
+        const on = $(".mp-colour[aria-pressed=true]"); if (on) on.focus({ preventScroll: true });
+      },
+    }, [el("span", { class: "dot " + (COLOUR_NAMES[code] ? code : "other") }), el("span", { text: colourName(x) }), word]);
   })) : null;
 
   const material = (() => {
     if (m.category === "jewellery") {
       const colour = val("metal_colour"), metal = val("metal"), fine = val("fineness");
-      if (!metal && !colour) return m.material ? { value: m.material, flag: "colibri_only" } : null;
+      if (!metal && !colour) return may(m.material) ? { value: m.material, flag: "colibri_only" } : null;
       const metalWord = metal && colour && /gold|золот/i.test(metal) ? nm(METAL_NAMES, colour + "_gold") : [colour ? ruValue(colour) : null, metal ? ruValue(metal) : null].filter(Boolean).join(" ");
       return { value: [metalWord, fine].filter(Boolean).join(", "), flag: worst([A.metal, A.metal_colour, A.fineness]) };
     }
-    return A.case_material || A.strap_material_colour || (m.material ? { value: m.material, flag: "colibri_only" } : null);
+    return A.case_material || A.strap_material_colour || (may(m.material) ? { value: m.material, flag: "colibri_only" } : null);
   })();
   const stones = (() => {
     const s = A.stones; const ct = A.total_stone_carat;
@@ -3785,18 +3938,21 @@ function renderModel() {
     return A.dimensions || null;
   })();
   const sizeLabel = m.retail_category === "ring" ? tr("Ring size") : m.category === "watch" ? tr("Case diameter") : A.chain_or_bracelet_length_cm ? tr("Length") : tr("Dimensions");
-  const fact = (label, a, links) => el("div", { class: "fact" }, [el("dt", { text: label }), el("dd", {},
-    links && links.length ? factLinks(links, a) :
-    [a && typeof a === "object" && "value" in a ? valueNode("", a) : (a ? el("span", { class: "val", text: a }) : (S.client ? el("span", { text: "—" }) : el("span", { class: "tbc", text: tr("TBC") })))])]);
+  const fact = (label, a, links) => {
+    const linked = links && links.length;
+    if (S.client && !linked && !(a && a.value)) return null;
+    return el("div", { class: "fact" + (linked ? " linked" : "") }, [el("dt", { text: label }), el("dd", {}, linked ? factLinks(links, a) : [valueNode("", a)])]);
+  };
   const colourMetal = COLOUR_OF_CODE[(v.colour_code || "").toUpperCase()];
   const metalKeys = colourMetal ? [colourMetal + "_gold"]
     : (m.metal_keys || []).filter((k) => m.category === "accessory" || !["rubber", "leather"].includes(k));
   const gKey = A.gender && GENDERS[String(A.gender.value).toLowerCase()] ? String(A.gender.value).toLowerCase() : m.gender;
-  const collectionVal = A.collection || (m.collection ? { value: m.collection, flag: "colibri_only" } : null);
+  const collectionVal = A.collection || (collection ? { value: collection, flag: "colibri_only" } : null);
   const facts = el("dl", { class: "facts" }, [
-    fact(tr("Collection"), collectionVal, m.collection ? [{ text: collectionVal ? collectionVal.value : m.collection, href: listHash({ brands: [m.brand], collections: [m.collection] }) }] : null),
+    S.client ? null : fact(tr("Brand"), null, [{ text: m.brand, href: listHash({ brands: [m.brand] }) }]),
+    fact(tr("Collection"), collectionVal, m.collection && !S.client ? [{ text: collectionVal ? collectionVal.value : m.collection, href: listHash({ brands: [m.brand], collections: [m.collection] }) }] : null),
     fact(tr("Category"), null, [{ text: catName(m.category), href: listHash({ category: m.category }) }, { text: typeName(m.retail_category), href: listHash({ types: [m.retail_category] }) }]),
-    fact(tr("Model name and number"), [val("model_name") || m.model_name, v.variant_id].filter(Boolean).join(" · ")),
+    S.client ? null : fact(tr("Model name and number"), { value: [modelName, v.variant_id].filter(Boolean).join(" · ") }),
     fact(tr("Material"), material, material && metalKeys.length ? [{ text: material.value, href: listHash({ category: m.category, metals: metalKeys }) }] : null),
     m.category === "watch"
       ? fact(tr("Movement"), A.movement_type ? { ...A.movement_type, value: ruValue(A.movement_type.value) } : null,
@@ -3839,21 +3995,25 @@ function renderModel() {
     : toOrder
     ? el("div", { class: "mp-stock" }, [stockWord("order"),
         orderSizes ? el("span", { class: "mp-order", text: tr("Sizes to order: {s}", { s: orderSizes }) }) : null])
+    : rest === "out" && S.client ? null
     : el("div", { class: "mp-stock" }, [stockWord(rest), heldLine,
         v.arrival_years && v.arrival_years.length && !S.client ? el("span", { text: tr("Arrived") + ": " + v.arrival_years.join(", ") }) : null]);
 
+  const pick = cartPageButton(m, v), report = reportButton();
+  pick.classList.add("primary");
+  if (report) report.classList.add("quiet");
   const top = el("section", { class: "mp-top" }, [
     gallery(M.data.photos || [], v, title),
     el("div", { class: "mp-info" }, [
       newBlock(m),
-      el("div", { class: "brandname", text: m.brand }),
+      S.client ? null : el("div", { class: "brandname", text: m.brand }),
       el("h1", { class: "mp-title", text: title }),
-      el("div", { class: "mp-sub" }, [sub, el("span", { class: "ref", text: " · " + tr("Ref.") + " " + v.variant_id })]),
+      el("div", { class: "mp-sub" }, [sub, S.client ? null : el("span", { class: "ref", text: " · " + tr("Ref.") + " " + v.variant_id })]),
       switcher,
-      el("div", { class: "mp-price" + (v.in_stock || toOrder ? "" : " out"), text: toOrder ? orderPriceLine(v.order_price_uzs, v.order_price_uzs) : price || (transit.length && !v.in_stock ? tr("Price when it arrives") : "") }),
+      price ? el("div", { class: "mp-price" + (v.in_stock || toOrder ? "" : " out"), text: price }) : null,
       stock,
       facts,
-      el("div", { class: "mp-actions" }, [cartPageButton(m, v), reportButton()]),
+      el("div", { class: "mp-actions" }, [pick, report]),
     ]),
   ]);
 
@@ -3866,7 +4026,7 @@ function renderModel() {
   if (yes(A.stackable)) tags.push(tr("Can be stacked with other pieces"));
   if (tags.length) advisorRows.push(el("div", { class: "chiprow" }, tags.map((t) => el("span", { class: "chip static", text: t }))));
   const adv = (label, a) => (a ? el("div", { class: "adv" }, [el("div", { class: "lbl", text: label }), el("div", {}, [ruA(a), mark(a)])]) : null);
-  advisorRows.push(adv(tr("Occasion"), A.occasion), adv(tr("Pairs with"), A.matching_pieces), adv(tr("Good to know"), A.extra));
+  if (!S.client) advisorRows.push(adv(tr("Occasion"), A.occasion), adv(tr("Pairs with"), A.matching_pieces), adv(tr("Good to know"), A.extra));
   const advisor = advisorRows.filter(Boolean).length ? el("section", { class: "frame advisor" }, [el("h2", { class: "h2", text: tr(S.client ? "The story" : "For the advisor") }), ...advisorRows]) : null;
 
   const exp = (expected || []).filter((e) => !SPEC_SKIP.has(e.key));
@@ -3892,17 +4052,18 @@ function renderModel() {
   const applExp = exp.filter((e) => rcOK(e.key) && !(noStones && e.section === "stones"));
   const have = applExp.filter((e) => A[e.key] && A[e.key].value).length + (noStones ? 1 : 0);
   const total = applExp.length + (noStones ? 1 : 0);
-  const specs = el("section", { class: "frame specs" }, [
+  const specs = !specSections.length ? null : el("section", { class: "frame specs" }, [
     el("div", { class: "phead" }, [el("h2", { class: "h2", text: tr("Specifications") }), S.client ? null : el("span", { class: "muted", text: tr("{a} of {b} details on file", { a: have, b: total }) })]),
     el("div", { class: "spec-grid" }, specSections),
   ]);
 
   const descEn = A.description_en ? A.description_en.value : v.description_en;
-  const desc = LANG === "ru" ? (v.description_ru || descEn) : (descEn || v.description_ru);
+  const desc = may(LANG === "ru" ? (v.description_ru || descEn) : (descEn || v.description_ru));
   const description = desc ? el("section", { class: "frame" }, [el("h2", { class: "h2", text: tr("Description") }), el("p", { class: "desc", text: desc })]) : null;
 
-  const match = linked && linked.length ? [el("div", { class: "section-h", style: "margin-top:8px" }, [el("h2", { text: tr("Matching pieces") }), el("span", { class: "muted", text: tr("Same collection") })]),
-    el("div", { class: "cards" }, linked.slice(0, 8).map(card))] : [];
+  const same = (linked || []).filter((x) => !S.client || availOf(x) !== "out").slice(0, 8);
+  const match = same.length ? [el("div", { class: "section-h rel-h" }, [el("h2", { text: tr("Matching pieces") }), el("span", { class: "muted", text: tr("Same collection") })]),
+    el("div", { class: "rels" }, same.map(relCard))] : [];
 
   let owner = null;
   if (S.session && S.session.can_manage && !S.client) {
@@ -3917,15 +4078,18 @@ function renderModel() {
     owner = el("details", { class: "frame owner" }, [el("summary", {}, [el("h2", { class: "h2", text: tr("Data and sources") }), el("span", { class: "muted", text: tr("Only you see this block.") })]), el("dl", {}, rows)]);
   }
 
-  const trail = [{ text: tr("Home"), href: "#/" }, { text: m.brand, href: listHash({ brands: [m.brand] }) }];
-  if (m.collection) trail.push({ text: m.collection, href: listHash({ brands: [m.brand], collections: [m.collection] }) });
-  trail.push({ text: m.article });
-  const xt = xtBack();
-  const toList = () => goBack(listHash({ brands: [m.brand] }));
-  const back = xt
-    ? el("button", { class: "mp-back xt", type: "button", onclick: () => { kitBackGo(LANG).then((went) => { if (!went && !kitBackHere()) toList(); }); } }, [svg(["M10 19l-7-7 7-7", "M3 12h18"]), kitBackLabel(LANG)])
-    : el("button", { class: "mp-back", type: "button", "aria-label": tr("Back to list"), onclick: toList }, [svg(["M10 19l-7-7 7-7", "M3 12h18"]), tr("Back")]);
-  return [back, crumbs(trail), top, el("div", { class: "mp-body" }, [el("div", { class: "col" }, [advisor, description].filter(Boolean)), el("div", { class: "col" }, [specs])]), buyersBlock(M.data, variants, v), ...match, owner].filter(Boolean);
+  const back = backLink(listHash(S.client ? { types: [m.retail_category] } : { brands: [m.brand] }));
+  const cols = [[advisor, description].filter(Boolean), [specs].filter(Boolean)].filter((c) => c.length);
+  return [back, top, cols.length ? el("div", { class: "mp-body" + (cols.length < 2 ? " one" : "") }, cols.map((c) => el("div", { class: "col" }, c))) : null,
+    buyersBlock(M.data, variants, v), ...match, owner].filter(Boolean);
+}
+function relCard(x) {
+  const hash = "#/model/" + encodeURIComponent(x.model_id);
+  const inside = [photoBox({ ...x, article: null }), el("span", { class: "nm", text: nameShown(modelTitle({ ...x, article: null }), x) }),
+    el("span", { class: "pr", text: availOf(x) === "order" ? orderPriceLine(x.order_price_min_uzs, x.order_price_max_uzs) : priceLine(x) })];
+  if (!S.client) return el("a", { class: "rel", href: hash }, inside);
+  const img = $("img", inside[0]); if (img) img.alt = "";
+  return el("button", { class: "rel", type: "button", onclick: () => go(hash) }, inside);
 }
 function gallery(photos, v, title) {
   let shown = photos.filter((p) => p.variant_id === v.variant_id || !p.variant_id);
@@ -3951,7 +4115,7 @@ function factLinks(links, a) {
     out.push(l.href ? el("a", { class: "fact-link", href: l.href, text: cap(l.text) }) : el("span", { text: l.text }));
   });
   const mk = a && typeof a === "object" ? mark(a) : null;
-  return [el("span", { class: "val" + (a && a.inherited ? " inh" : "") }, [...out, mk])];
+  return [el("span", { class: "val" + (a && a.inherited && !S.client ? " inh" : "") }, [...out, mk])];
 }
 function worst(list) {
   const fl = list.filter(Boolean).map((a) => a.flag);
@@ -3989,9 +4153,9 @@ function buyersBlock(d, variants, v) {
       el("div", { class: "b-main" }, [
         el("span", { class: "b-date", text: date(b.sold_at) }),
         b.client_id ? xtLink(el("a", { class: "b-client", href: "../crm/#" + encodeURIComponent(b.client_id), text: b.client_name || b.client_id })) : el("span", { class: "b-client", text: b.client_name || tr("Unknown client") }),
-        b.related_party ? el("span", { class: "chip-here b-rel", title: tr("Related party"), text: tr("Related party") }) : null,
-        b.refund ? el("span", { class: "chip-here b-ret", text: tr("Return") }) : null,
-        here ? el("span", { class: "chip-here", text: tr("This colour") }) : null,
+        b.related_party ? el("span", { class: "tag info b-rel", text: tr("Related party") }) : null,
+        b.refund ? el("span", { class: "tag info b-ret", text: tr("Return") }) : null,
+        here ? el("span", { class: "tag info", text: tr("This colour") }) : null,
       ]),
       bits.length ? el("div", { class: "b-meta muted", text: bits.join(" · ") }) : null,
       el("div", { class: "b-side" }, [
@@ -4052,6 +4216,7 @@ Object.assign(RU, {
   "Sending…": "Отправляем…",
   "Thank you — the report is in.": "Спасибо — замечание отправлено.",
   "Say what is wrong.": "Опишите, что не так.",
+  "The report was not sent.": "Замечание не отправлено.",
   "Cancel": "Отмена",
   "Error reports": "Замечания",
   "{n} open": "Открыто: {n}",
@@ -4126,23 +4291,37 @@ function clientHold() {
   try { history.pushState({ catClient: 1, guard: 1 }, "", location.href); } catch (e) { }
 }
 
+function openPanel(box, o) {
+  const scrim = el("div", { class: "panel-scrim" }), wrap = el("div", { class: "panel-wrap" }, [scrim, box]);
+  $("#layer").replaceChildren(wrap);
+  layerOpened();
+  S.panel = kitLayer(wrap, {
+    inside: box, scrim, focus: o.focus, opener: $(o.opener), fallback: o.opener,
+    canClose: () => !o.holds || !o.holds() || kitUnsavedAsk(LANG),
+    onClose: (reason) => { S.panel = null; o.closed(); if (reason !== "page") layerClosed(); },
+  });
+  S.panel.holds = o.holds || (() => false);
+}
+const leavePanel = () => { if (S.panel) S.panel.leave("close"); };
 function layerOpened() {
   kitUndoClear();
-  if (S.layerPushed) return;
+  if (!S.layerPushed) layerStep();
+}
+function layerStep() {
+  S.layerAt = location.href;
   try { history.pushState(kitBackState({ catLayer: 1, ...clientMark() }, kitBackHere(), 1), "", location.href); S.layerPushed = true; } catch (e) { }
 }
 function layerClosed(navHash) {
   if (S.layerPushed) {
     S.layerPushed = false;
-    if (navHash) { try { history.replaceState(clientMark(), "", navHash); } catch (e) { } route(); }
-    else history.back();
+    if (navHash) { try { history.replaceState(clientMark(), "", navHash); } catch (e) { } return route(); }
+    history.back();
   } else if (navHash) go(navHash);
 }
-function closeAllLayers() {
-  sheetDrop(S.selSheet);
-  S.sheet = null; S.report = null; S.selSheet = null;
-  const l = $("#layer"); if (l) l.innerHTML = "";
-  const pr = $("#print"); if (pr) pr.innerHTML = "";
+function closeAllLayers(refocus) {
+  if (!S.panel) return;
+  if (kitUnsavedAsking()) kitConfirmCancel();
+  if (S.panel) S.panel.close(!!refocus, "page");
 }
 function syncSticky() {
   const h = document.querySelector("#app > .top");
@@ -4150,67 +4329,85 @@ function syncSticky() {
 }
 window.addEventListener("resize", syncSticky);
 window.addEventListener("popstate", () => {
-  if (S.layerPushed) { S.layerPushed = false; closeAllLayers(); return; }
+  if (S.layerPushed) {
+    S.layerPushed = false;
+    if (S.panel && S.panel.holds() && location.href === S.layerAt) { layerStep(); S.panel.leave("back"); return; }
+    closeAllLayers(true); return;
+  }
   clientHold();
   setTimeout(() => { if (!S.locked && !!document.querySelector(".mp-back.xt") !== !!xtBack()) render(); }, 0);
 });
 
 function reportButton() {
   if (S.client || !S.model || !S.model.data) return null;
-  return el("button", { class: "btn report-btn", type: "button", onclick: openReport }, [svg(["M4 21V4h13l-2 4 2 4H4"]), tr("Report an error")]);
+  return el("button", { class: "btn report-btn", id: "report-btn", type: "button", onclick: openReport }, [svg(["M4 21V4h13l-2 4 2 4H4"]), tr("Report an error")]);
 }
+const reportTyped = () => !!(S.report && S.report.message.trim());
+kitUnsaved(reportTyped);
 function openReport() {
-  S.report = { field: "", message: "", sending: false, error: null };
-  layerOpened();
+  const { model: m, variants } = S.model.data, v = colourShown(variants, parseHash().params.get("v"));
+  const R = S.report = { field: "", message: "", sending: false, blank: false, error: null, model: m, variant: v, many: variants.length > 1 };
+  R.form = el("form", { class: "panel sheet report", role: "dialog", "aria-modal": "true", novalidate: "novalidate", onsubmit: (e) => { e.preventDefault(); sendReport(R); } });
   renderReport();
+  openPanel(R.form, { focus: "#rep-msg", opener: "#report-btn", closed: () => { S.report = null; }, holds: reportTyped });
 }
-function closeReport() { S.report = null; $("#layer").innerHTML = ""; layerClosed(); }
 function reportFields() {
-  const { model: m, expected } = S.model.data;
   const keys = ["collection", "model_name", "gender"];
-  for (const e of expected || []) if (ATTR[e.key] && ATTR[e.key].l && !keys.includes(e.key)) keys.push(e.key);
-  const opts = keys.map((k) => [k, tr(ATTR[k].l)]);
-  return [["", tr("Something else")], ["price", tr("The price")], ["stock", tr("Stock or sizes")], ["photo", tr("The photo")], ...opts,
-    m.category === "jewellery" ? null : null].filter(Boolean);
+  for (const e of S.model.data.expected || []) if (ATTR[e.key] && ATTR[e.key].l && !keys.includes(e.key)) keys.push(e.key);
+  return [["", tr("Something else")], ["price", tr("The price")], ["stock", tr("Stock or sizes")], ["photo", tr("The photo")], ...keys.map((k) => [k, tr(ATTR[k].l)])];
+}
+async function sendReport(R) {
+  if (R.sending) return;
+  if (!R.message.trim()) { R.blank = true; R.error = null; syncReport(R); $("#rep-msg").focus(); return; }
+  R.sending = true; R.error = null; syncReport(R);
+  let failed = null;
+  try { await call("report_create", { model_id: R.model.model_id, variant_id: R.variant ? R.variant.variant_id : null, field_key: R.field || null, message: R.message.trim() }); }
+  catch (e) { failed = e.message; }
+  R.sending = false;
+  if (S.locked) return;
+  const say = (text, isErr) => { if (!S.client) toast(text, isErr); };
+  if (failed) {
+    if (S.report !== R) { say(tr("The report was not sent.") + " " + failed, true); return; }
+    R.error = failed; syncReport(R); return;
+  }
+  if (S.ref && S.session && S.session.can_manage) S.ref.open_reports = (S.ref.open_reports || 0) + 1;
+  if (S.report === R) { kitConfirmCancel(); S.panel.close(true, "sent"); }
+  say(tr("Thank you — the report is in."));
 }
 function renderReport() {
   const R = S.report;
-  const layer = $("#layer");
-  layer.innerHTML = "";
   if (!R) return;
-  const { model: m } = S.model.data;
-  const v = colourShown(S.model.data.variants, parseHash().params.get("v"));
-  const select = el("select", { id: "rep-field", class: "field", onchange: (e) => { R.field = e.target.value; } },
+  if (R.lang === LANG) { syncReport(R); return; }
+  R.lang = LANG;
+  const m = R.model, select = el("select", { id: "rep-field", onchange: (e) => { R.field = e.target.value; } },
     reportFields().map(([k, label]) => el("option", { value: k, selected: R.field === k ? "selected" : null, text: label })));
-  const text = el("textarea", { id: "rep-msg", rows: "5", maxlength: "1000", placeholder: tr("Say what you saw, e.g. “the ring is 52, not 54” or “this is rose gold”."),
-    oninput: (e) => { R.message = e.target.value; } });
+  const text = el("textarea", { id: "rep-msg", rows: "5", maxlength: "1000", "aria-describedby": "rep-err", placeholder: tr("Say what you saw, e.g. “the ring is 52, not 54” or “this is rose gold”."),
+    oninput: (e) => { R.message = e.target.value; if (R.blank && R.message.trim()) { R.blank = false; syncReport(R); } } });
   text.value = R.message;
-  const err = el("div", { class: "err", role: "alert", style: R.error ? "" : "display:none", text: R.error || "" });
-  const send = el("button", { class: "btn primary", type: "submit", disabled: R.sending ? "disabled" : null, text: tr(R.sending ? "Sending…" : "Send") });
-  const form = el("form", { class: "sheet report", role: "dialog", "aria-modal": "true", "aria-label": tr("Report an error"), onsubmit: async (e) => {
-    e.preventDefault();
-    if (!R.message.trim()) { R.error = tr("Say what is wrong."); renderReport(); $("#rep-msg").focus(); return; }
-    R.sending = true; R.error = null; renderReport();
-    try {
-      await call("report_create", { model_id: m.model_id, variant_id: v ? v.variant_id : null, field_key: R.field || null, message: R.message.trim() });
-      closeReport();
-      toast(tr("Thank you — the report is in."));
-      if (S.ref && S.session && S.session.can_manage) S.ref.open_reports = (S.ref.open_reports || 0) + 1;
-    } catch (ex) { if (S.report) { R.sending = false; R.error = ex.message; renderReport(); } }
-  } }, [
-    el("header", {}, [el("h2", { text: tr("Report an error") }), el("button", { class: "btn", type: "button", onclick: closeReport, text: tr("Close") })]),
+  const err = el("p", { class: "err", id: "rep-err", role: "alert" }), fail = el("div"), send = el("button", { class: "btn primary", type: "submit" });
+  R.els = { select, text, err, fail, send };
+  R.form.setAttribute("aria-label", tr("Report an error"));
+  R.form.replaceChildren(panelHead(tr("Report an error")),
     el("div", { class: "scroll" }, [
-      el("p", { class: "page-sub", style: "margin:12px 0 4px", text: [m.brand, (S.model.data.variants.length > 1 ? v.variant_id : m.article)].join(" · ") }),
-      el("label", { class: "grp", for: "rep-field" }, [el("div", { class: "lbl", text: tr("Which detail") }), select]),
-      el("label", { class: "grp", for: "rep-msg" }, [el("div", { class: "lbl", text: tr("What is wrong?") }), text]),
-      err,
+      el("p", { class: "page-sub", text: [m.brand, (R.many ? R.variant.variant_id : m.article)].join(" · ") }),
+      el("div", { class: "grp" }, [el("label", { class: "lbl", for: "rep-field", text: tr("Which detail") }), select]),
+      el("div", { class: "grp" }, [el("label", { class: "lbl", for: "rep-msg", text: tr("What is wrong?") }), text, err]),
+      fail,
     ]),
-    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: closeReport, text: tr("Cancel") }), send]),
-  ]);
-  layer.append(el("div", { class: "sheet-scrim", onclick: closeReport }), form);
-  if (!R.sending && !R.error) setTimeout(() => { const t = $("#rep-msg"); if (t && document.activeElement !== t) t.focus(); }, 60);
+    el("footer", {}, [el("button", { class: "btn", type: "button", onclick: leavePanel, text: tr("Cancel") }), send]));
+  syncReport(R);
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.report && !S.report.sending && !document.querySelector("#kit-menu")) closeReport(); });
+function syncReport(R) {
+  const { select, text, err, fail, send } = R.els;
+  select.disabled = text.readOnly = R.sending;
+  if (R.blank) text.setAttribute("aria-invalid", "true"); else text.removeAttribute("aria-invalid");
+  const line = R.blank ? tr("Say what is wrong.") : "";
+  if (err.textContent !== line) err.textContent = line;
+  if (R.said !== R.error) { R.said = R.error; fail.replaceChildren(...(R.error ? [errorPanel(tr("The report was not sent."), R.error)] : [])); if (R.error) fail.scrollIntoView({ block: "nearest" }); }
+  send.textContent = tr(R.sending ? "Sending…" : "Send");
+  if (R.sending) send.setAttribute("aria-disabled", "true"); else send.removeAttribute("aria-disabled");
+}
+const panelHead = (title) => el("header", {}, [el("h2", { text: title }), el("button", { class: "btn", type: "button", onclick: leavePanel, text: tr("Close") })]);
 
 async function loadReports(status) {
   S.reports = { status, rows: null };
@@ -4241,17 +4438,16 @@ function renderReports() {
     return el("article", { class: "frame rep" }, [
       el("div", { class: "rep-h" }, [
         el("a", { href: "#/model/" + encodeURIComponent(r.model_id) + (r.variant_id ? "?v=" + encodeURIComponent(r.variant_id) : ""), class: "rep-model" },
-          [el("span", { class: "brandname", text: m.brand || "" }), " ", m.model_name || m.collection || r.model_id, el("span", { class: "ref", text: " · " + (r.variant_id || r.model_id) })]),
-        el("span", { class: "chip static", text: field }),
+          [el("span", { class: "nm", text: m.model_name || m.collection || r.model_id }), el("span", { class: "ref", text: [m.brand, r.variant_id || r.model_id].filter(Boolean).join(" · ") })]),
       ]),
+      el("p", { class: "lbl", text: field }),
       el("p", { class: "rep-msg", text: r.message }),
       el("div", { class: "rep-f" }, [
-        el("span", { class: "muted", text: tr("by {who}, {when}", { who: r.reported_by, when }) + (r.closed_by ? " · " + tr("closed by {who}", { who: r.closed_by }) : "") }),
-        el("span", { class: "spacer" }),
+        el("span", { class: "rep-by", text: tr("by {who}, {when}", { who: r.reported_by, when }) + (r.closed_by ? " · " + tr("closed by {who}", { who: r.closed_by }) : "") }),
         R.status === "open"
           ? el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => act(r.id, "rejected"), text: tr("Not an error") }),
               el("button", { class: "btn primary", type: "button", onclick: () => act(r.id, "fixed"), text: tr("Fixed") })])
-          : el("button", { class: "btn", type: "button", onclick: () => act(r.id, "open"), text: tr("Reopen") }),
+          : el("span", { class: "rep-actions" }, [el("button", { class: "btn", type: "button", onclick: () => act(r.id, "open"), text: tr("Reopen") })]),
       ]),
     ]);
   })));
@@ -4422,7 +4618,7 @@ function cartCardButton(m) {
       else cartToggle(m.model_id, null);
       const y = window.scrollY; render(); window.scrollTo(0, y);
     },
-  }, [svg(on ? ["M5 12.5l4.5 4.5L19 7.5"] : ["M12 5v14", "M5 12h14"])]);
+  }, [svg("M6 3.5h12v17l-6-4.5-6 4.5z")]);
 }
 function cartPageButton(m, v) {
   const on = cartIndex(m.model_id, v.variant_id) >= 0;
@@ -4493,6 +4689,7 @@ function selLine(it) {
     it, m, v,
     brand: m.brand,
     title: (A.model_name && A.model_name.value) || modelTitle(m),
+    variants,
     kind: [m.collection, typeName(m.retail_category)].filter(Boolean).join(" · "),
     ref: it.v ? v.variant_id : m.article,
     material: gold && it.v ? nm(METAL_NAMES, gold + "_gold") : cardMaterial(m),
@@ -4505,6 +4702,11 @@ function selLine(it) {
     photoBig: photo ? photoUrl(photo.path_full || photo.path_thumb) : null,
     href: "#/model/" + encodeURIComponent(m.model_id) + (it.v ? "?v=" + encodeURIComponent(it.v) : ""),
   };
+}
+function selShown(L) {
+  if (!S.client) return L;
+  const may = (t) => forClient(t, L.m, L.variants);
+  return { ...L, title: nameShown(L.title, L.m, L.variants), kind: [may(L.m.collection), typeName(L.m.retail_category)].filter(Boolean).join(" · "), material: may(L.material), stones: may(L.stones), size: may(L.size) };
 }
 S.cartDisc = {};
 const discKey = (it) => (it.link ? "link|" : "") + it.m + "~" + (it.v || "");
@@ -4535,10 +4737,10 @@ function renderSelection() {
   const shared = fromLink.length > 0;
   const items = shared ? fromLink : S.cart;
   const head = [crumbs([{ text: tr("Home"), href: "#/" }, { text: tr("Selection") }]),
-    el("h1", { class: "page", text: shared ? tr("A colleague's selection") : tr("Your selection") })];
+    el("h1", { class: "page", text: shared && !S.client ? tr("A colleague's selection") : tr("Your selection") })];
   if (!items.length) {
     return [...head, el("div", { class: "empty sel-empty" }, [el("div", { class: "serif", text: tr("The selection is empty.") }),
-      el("div", { text: tr("Tick pieces on the cards or on a model page, and they gather here: to show side by side, to share as a PDF, or to send as a message.") }),
+      S.client ? null : el("div", { text: tr("Tick pieces on the cards or on a model page, and they gather here: to show side by side, to share as a PDF, or to send as a message.") }),
       el("p", {}, [el("a", { class: "btn primary", href: listHash({ availability: "boutique" }), text: tr("Browse the catalogue") })])])];
   }
   loadSelection(items);
@@ -4546,31 +4748,32 @@ function renderSelection() {
   const ready = lines.every((L) => !L.loading);
   const showPrices = !S.hide;
   const tot = selTotal(lines);
-  const row = (L) => {
+  const opens = (cls, L, kids, label) => (S.client ? el("button", { class: cls, type: "button", "aria-label": label || null, onclick: () => go(L.href) }, kids) : el("a", { class: cls, href: L.href, "aria-label": label || null }, kids));
+  const row = (line, i) => {
+    const L = line.loading || line.error ? line : selShown(line);
     if (L.loading) return el("div", { class: "sel-row" }, [el("div", { class: "skel" })]);
-    const remove = shared ? null : el("button", { class: "btn sel-remove", type: "button", "aria-label": tr("Remove") + (L.title ? ": " + L.title : ""),
+    const remove = shared ? null : el("button", { class: "btn quiet sel-remove", type: "button", "aria-label": tr("Remove") + (L.title ? ": " + L.title : ""),
       onclick: () => cartRemoveAt(cartIndex(L.it.m, L.it.v)) }, [tr("Remove")]);
     if (L.error) return el("div", { class: "sel-row gone" }, [el("div", { class: "sel-ph" }, []),
-      el("div", { class: "sel-main" }, [el("div", { class: "ref", text: tr("Ref.") + " " + (L.it.v || L.it.m) }), el("div", { class: "sel-note", text: L.error })]),
+      el("div", { class: "sel-main" }, [S.client ? null : el("div", { class: "ref", text: tr("Ref.") + " " + (L.it.v || L.it.m) }), el("div", { class: "sel-note", text: L.error })]),
       el("div", { class: "sel-side" }, [L.again ? el("button", { class: "btn sel-again", type: "button", onclick: selRetry }, [tr("Try again")]) : null, remove])]);
     const spec = (label, value) => (value ? el("div", { class: "sel-spec" }, [el("dt", { text: label }), el("dd", { text: value })]) : null);
     return el("div", { class: "sel-row" + (L.state === "out" ? " out" : "") }, [
-      el("a", { class: "sel-ph" + (L.photo ? " photo" : ""), href: L.href, "aria-label": L.title }, [L.photo ? el("img", { src: L.photo, alt: L.title, loading: "lazy" }) : tr("Photo coming soon")]),
+      opens("sel-ph" + (L.photo ? " photo" : ""), L, [L.photo ? el("img", { src: L.photo, alt: "", loading: "lazy",
+        onerror: (e) => { const box = e.target.parentNode; if (box) { box.classList.remove("photo"); box.textContent = tr("Photo coming soon"); } } }) : tr("Photo coming soon")], L.title),
       el("div", { class: "sel-main" }, [
-        el("div", { class: "brandname", text: L.brand }),
-        el("a", { class: "nm", href: L.href, text: L.title }),
+        S.client ? null : el("div", { class: "sel-meta" }, [el("span", { class: "brandname", text: L.brand }), " · ", el("span", { class: "ref", text: tr("Ref.") + " " + L.ref })]),
+        opens("nm", L, [L.title]),
         el("div", { class: "mat", text: L.kind }),
-        el("div", { class: "ref", text: tr("Ref.") + " " + L.ref }),
         el("dl", { class: "sel-specs" }, [spec(tr("Material"), L.material), spec(tr("Stones"), L.stones), spec(L.sizeLabel, L.size)]),
       ]),
       el("div", { class: "sel-side" }, [
-        el("div", { class: "sel-price", "data-k": discKey(L.it) }, selPriceKids(L, showPrices)),
-        showPrices && !S.client && L.lo != null ? el("label", { class: "sel-disc" }, [el("span", { text: tr("Discount, %") }),
+        el("div", { class: "sel-price", "data-i": String(i) }, selPriceKids(L, showPrices)),
+        S.client && L.state === "out" ? null : stockWord(L.state),
+        el("div", { class: "sel-ctl" }, [showPrices && !S.client && L.lo != null ? el("label", { class: "sel-disc" }, [el("span", { text: tr("Discount, %") }),
           el("input", { type: "text", inputmode: "decimal", maxlength: "5", autocomplete: "off", placeholder: "0", "aria-label": tr("Discount on {t}, %", { t: L.title }),
             value: discOf(L) ? String(discOf(L)) : "",
-            oninput: (e) => { const d = parseDisc(e.target.value); if (d) S.cartDisc[discKey(L.it)] = d; else delete S.cartDisc[discKey(L.it)]; selFigures(lines, showPrices); } })]) : null,
-        stockWord(L.state),
-        remove,
+            oninput: (e) => { const d = parseDisc(e.target.value); if (d) S.cartDisc[discKey(L.it)] = d; else delete S.cartDisc[discKey(L.it)]; selFigures(lines, showPrices); } })]) : null, remove]),
       ]),
     ]);
   };
@@ -4583,29 +4786,36 @@ function renderSelection() {
         document.querySelectorAll("#sel-list .sel-disc input").forEach((inp) => { inp.value = d ? String(d) : ""; });
         selFigures(lines, showPrices);
       } })]) : null;
-  const total = el("div", { class: "sel-total" }, [
-    el("span", { class: "count-line", style: "margin:0", text: tr("{n} pieces", { n: items.length }) }),
+  const total = el("section", { class: "frame sel-total" }, [
+    el("h2", { class: "h2", text: tr("{n} pieces", { n: items.length }) }),
     allBox,
-    el("span", { class: "spacer" }),
     el("div", { class: "sel-sums", id: "sel-sums" }, selSums(lines, showPrices)),
   ]);
   const act = (label, icon, onclick, cls) => el("button", { class: "btn " + (cls || ""), type: "button", disabled: ready ? null : "disabled", onclick }, [icon ? svg(icon) : null, label]);
   const actions = el("div", { class: "sel-actions" }, [
     act(tr("PDF for the client"), ["M7 8V4h10v4", "M7 17H5v-7h14v7h-2", "M8 14h8v6H8z"], () => openSheetOptions(lines), "primary"),
     act(tr("Copy as a message"), ["M4 5h16v11H9l-5 4z"], () => copyText(selMessage(lines, showPrices), tr("Copied. Paste it into Telegram or WhatsApp."))),
-    act(tr("Copy the link"), ["M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1", "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
+    S.client ? null : act(tr("Copy the link"), ["M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1", "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"],
       () => copyText(location.href.split("#")[0] + selectionHash(items), tr("Link copied. It opens for anyone with a catalogue passcode."))),
     S.client ? null : el("button", { class: "btn", type: "button", onclick: () => setClient(true) }, [svg(ICON.person), tr("Show to a client")]),
-    el("span", { class: "spacer" }),
-    shared ? el("button", { class: "btn", type: "button", onclick: () => {
+    S.client ? null : shared ? el("button", { class: "btn", type: "button", onclick: () => {
         kitUndoClear();
         S.cart = items.map((x) => ({ m: x.m, v: x.v })); S.cartDisc = {}; cartSave(); go("#/selection");
       } }, [tr("Keep as my selection")])
       : el("button", { class: "linkbtn", type: "button", onclick: cartClear }, [tr("Clear the selection")]),
   ]);
-  const note = shared ? el("p", { class: "page-sub" }, [tr("This list came by link. Yours is untouched."), " ", el("a", { class: "sel-back", href: "#/selection", text: tr("Back to my selection") })]) : null;
-  return [...head, note, actions, el("div", { class: "sel-list", id: "sel-list" }, lines.map(row)), total];
+  const note = shared && !S.client ? el("p", { class: "page-sub" }, [tr("This list came by link. Yours is untouched."), " ", el("a", { class: "sel-back", href: "#/selection", text: tr("Back to my selection") })]) : null;
+  const body = el("div", { class: "sel-body" });
+  body._parts = { actions, total, list: el("div", { class: "frame sel-list", id: "sel-list" }, lines.map(row)) };
+  selPlace(body);
+  return [...head, note, body];
 }
+const SEL_WIDE = window.matchMedia("(min-width: 1024px)");
+function selPlace(body) {
+  const { actions, list, total } = body._parts;
+  if (SEL_WIDE.matches) { total.append(actions); body.replaceChildren(list, total); } else body.replaceChildren(actions, list, total);
+}
+SEL_WIDE.addEventListener("change", () => { const b = $(".sel-body"); if (b && b._parts) selPlace(b); });
 
 function selPriceKids(L, showPrices) {
   if (!showPrices) return [el("div", { class: "price", text: "•••" })];
@@ -4622,9 +4832,9 @@ function selSums(lines, showPrices) {
     line("net", tr(tot.from ? "With the discount, from" : "With the discount"), fmtAmt(tot.net), "sel-sum")];
 }
 function selFigures(lines, showPrices) {
-  for (const L of lines) {
+  for (const [i, L] of lines.entries()) {
     if (L.loading || L.error) continue;
-    const host = [...document.querySelectorAll("#sel-list .sel-price")].find((n) => n.getAttribute("data-k") === discKey(L.it));
+    const host = $('#sel-list .sel-price[data-i="' + i + '"]');
     if (host) host.replaceChildren(...selPriceKids(L, showPrices));
   }
   const sums = $("#sel-sums"); if (sums) sums.replaceChildren(...selSums(lines, showPrices));
@@ -4664,7 +4874,7 @@ function sheetPictures(limit = 6000) {
   }));
   const one = async (img) => {
     await loaded(img);
-    if (!img.naturalWidth && !img.classList.contains("mono")) { img.className = "mono"; img.src = MONO_NAVY; await loaded(img); }
+    if (!img.naturalWidth && img.closest(".ps-ph")) { img.closest(".ps-ph").replaceWith(sheetNoPhoto()); return; }
     if (img.naturalWidth && img.parentNode && img.parentNode.classList.contains("ps-logos")) {
       const box = logoBox(img.naturalWidth / img.naturalHeight);
       img.style.height = box.h + "pt"; img.style.width = box.w + "pt";
@@ -4678,6 +4888,7 @@ function logoBox(ratio) {
   const h = Math.min(20, Math.max(9, Math.sqrt(768 / r)));
   return { h: Math.round(h * 10) / 10, w: Math.round(h * r * 10) / 10 };
 }
+const sheetNoPhoto = () => el("div", { class: "ps-ph none", text: tr("Photo coming soon") });
 function buildPrintSheet(lines, opts) {
   const host = $("#print");
   host.innerHTML = "";
@@ -4697,7 +4908,7 @@ function buildPrintSheet(lines, opts) {
       el("div", { class: "ps-meta" }, [el("span", { class: "ps-who", text: tr("Prepared for") + ": " + (opts.who || tr("Delardi client")) }), el("span", { text: today() })]),
     ]),
     el("div", { class: "ps-items" }, good.map((L, i) => el("div", { class: "ps-item" }, [
-      el("div", { class: "ps-ph" }, [L.photoBig || L.photo ? el("img", { src: L.photoBig || L.photo, alt: "", loading: "eager", decoding: "sync" }) : el("img", { class: "mono", src: MONO_NAVY, alt: "" })]),
+      L.photoBig || L.photo ? el("div", { class: "ps-ph" }, [el("img", { src: L.photoBig || L.photo, alt: "", loading: "eager", decoding: "sync" })]) : sheetNoPhoto(),
       el("div", { class: "ps-main" }, [
         el("div", { class: "ps-brand", text: L.brand }),
         el("div", { class: "ps-name", text: L.title }),
@@ -4727,8 +4938,8 @@ S.cart = cartLoad();
 
 Object.assign(RU, {
   "The sheet": "Лист для клиента",
-  "Client's name (optional, not kept)": "Имя клиента (необязательно, не сохраняется)",
-  "Left empty, the sheet says “{d}”.": "Если оставить пустым, на листе будет «{d}».",
+  "Client's name": "Имя клиента",
+  "Optional, not kept. Left empty, the sheet says “{d}”.": "Необязательно, не сохраняется. Если оставить пустым, на листе будет «{d}».",
   "Show prices": "Показывать цены",
   "Preparing…": "Готовим…",
   "Share PDF": "Поделиться PDF",
@@ -4744,11 +4955,14 @@ function openSheetOptions(lines) {
   kitUndoClear();
   S.selSheet = { who: "", prices: !S.hide, lines, busy: false, file: null, pdfText: null, pdfPages: 0, pdfPhotos: 0, failed: false, job: null, timer: null, pics: new Map(), urls: [] };
   try { S.selSheet.share = sheetCanShare(new File([""], "Delardi_Selection.pdf", { type: "application/pdf" })); } catch (e) { S.selSheet.share = false; }
-  layerOpened();
+  const o = S.selSheet, box = o.box = el("div", { class: "panel sheet sel-sheet", role: "dialog", "aria-modal": "true" });
   renderSheetOptions();
-  sheetPrepare(S.selSheet);
+  openPanel(box, { focus: sheetDesk() ? "#sheet-who" : null, opener: ".sel-actions .btn.primary", closed: sheetClosing });
+  sheetPrepare(o);
 }
-function closeSheetOptions() { sheetDrop(S.selSheet); S.selSheet = null; $("#layer").innerHTML = ""; $("#print").innerHTML = ""; layerClosed(); }
+const sheetDesk = () => !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
+function sheetClosing() { sheetDrop(S.selSheet); S.selSheet = null; $("#print").innerHTML = ""; }
+const closeSheetOptions = leavePanel;
 function sheetCanShare(file) {
   try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { return false; }
 }
@@ -4781,7 +4995,10 @@ function sheetPrepare(o) {
 function sheetButton(o) {
   const btn = $("#sheet-go"), hint = $("#sheet-hint");
   if (!btn || S.selSheet !== o) return;
-  btn.disabled = !o.file && !o.failed;
+  const wait = !o.file && !o.failed;
+  if (wait && document.activeElement === btn) o.held = true;
+  btn.disabled = wait;
+  if (!wait && o.held) { o.held = false; if (document.activeElement === document.body) btn.focus(); }
   btn.setAttribute("aria-busy", !o.file && !o.failed ? "true" : "false");
   btn.textContent = o.failed ? tr("Try again") : !o.file ? tr("Preparing…") : tr(o.share ? "Share PDF" : "Save PDF");
   if (hint) hint.classList.toggle("err", o.failed);
@@ -4822,26 +5039,25 @@ function sheetDrop(o) {
   o.pics.clear();
 }
 function renderSheetOptions() {
-  const o = S.selSheet; const layer = $("#layer");
-  layer.innerHTML = "";
-  if (!o) return;
-  const who = el("input", { type: "text", id: "sheet-who", maxlength: "80", autocomplete: "off", value: o.who, placeholder: tr("Client's name (optional, not kept)"), oninput: (e) => {
+  const o = S.selSheet;
+  if (!o || o.lang === LANG) return;
+  const again = !!o.lang; o.lang = LANG;
+  const who = el("input", { type: "text", id: "sheet-who", maxlength: "80", autocomplete: "off", value: o.who, placeholder: tr("Client's name"), "aria-describedby": "sheet-who-hint", oninput: (e) => {
     const was = o.who.trim(); o.who = e.target.value;
     if (o.who.trim() === was) return;
     sheetStale(o); o.timer = setTimeout(() => sheetPrepare(o), 400);
   } });
-  const desk = !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
-  const panel = el("div", { class: "sheet sel-sheet", role: "dialog", "aria-modal": "true", "aria-label": tr("The sheet") }, [
-    el("header", {}, [el("h2", { text: tr("The sheet") }), el("button", { class: "btn", type: "button", onclick: closeSheetOptions, text: tr("Close") })]),
+  o.box.setAttribute("aria-label", tr("The sheet"));
+  o.box.replaceChildren(panelHead(tr("The sheet")),
     el("div", { class: "scroll" }, [
       el("div", { class: "grp" }, [el("label", { class: "lbl", for: "sheet-who", text: tr("Prepared for") }), who,
-        el("p", { class: "sel-hint", id: "sheet-who-hint", text: tr("Left empty, the sheet says “{d}”.", { d: tr("Delardi client") }) })]),
+        el("p", { class: "sel-hint", id: "sheet-who-hint", text: tr("Optional, not kept. Left empty, the sheet says “{d}”.", { d: tr("Delardi client") }) })]),
       el("div", { class: "grp" }, [el("label", { class: "check" }, [el("input", { type: "checkbox", id: "sheet-prices", checked: o.prices ? "checked" : null, onchange: (e) => { o.prices = e.target.checked; sheetPrepare(o); } }), tr("Show prices")])]),
       el("p", { class: "sel-hint", id: "sheet-hint", "aria-live": "polite" }),
     ]),
     el("footer", {}, [
-      el("button", { class: "btn", type: "button", onclick: closeSheetOptions, text: tr("Cancel") }),
-      desk ? el("button", { class: "btn", id: "sheet-print", type: "button", onclick: async (e) => {
+      el("button", { class: "btn", type: "button", onclick: leavePanel, text: tr("Cancel") }),
+      sheetDesk() ? el("button", { class: "btn", id: "sheet-print", type: "button", onclick: async (e) => {
         const btn = e.currentTarget; if (btn.disabled) return;
         const held = [...document.querySelectorAll(".sel-sheet input")];
         held.forEach((i) => { i.disabled = true; });
@@ -4850,14 +5066,12 @@ function renderSheetOptions() {
         await sheetPictures();
         held.forEach((i) => { i.disabled = false; });
         btn.disabled = false; btn.textContent = tr("Print");
+        if (S.selSheet === o && document.activeElement === document.body) btn.focus();
         if (S.selSheet === o) window.print();
       }, text: tr("Print") }) : null,
       el("button", { class: "btn primary", id: "sheet-go", type: "button", disabled: "disabled", onclick: () => sheetHand(o), text: tr("Preparing…") }),
-    ]),
-  ]);
-  layer.append(el("div", { class: "sheet-scrim", onclick: closeSheetOptions }), panel);
-  sheetButton(o);
-  setTimeout(() => who.focus(), 60);
+    ]));
+  if (again) sheetPrepare(o); else sheetButton(o);
 }
 
 const PDF_PT = { w: 595, h: 842 };
@@ -4978,6 +5192,8 @@ function pdfLayout(c, good, opts, art) {
     const H = Math.max(BOX, th) + 16;
     const pic = art.pics.get(art.urlOf(L)) || null;
     if (pic) photos++;
+    const none = wrap(tr("Photo coming soon"), sans(8), BOX - 12, 3);
+    if (!pic) say(none.join(" "));
     blocks.push({ h: H, draw: (ctx, y, plain) => {
       const py = y + (H - BOX) / 2, shown = plain ? null : pic;
       if (shown) {
@@ -4985,7 +5201,7 @@ function pdfLayout(c, good, opts, art) {
         ctx.drawImage(shown, X0 + (BOX - pw) / 2, py + (BOX - ph) / 2, pw, ph);
       } else {
         ctx.fillStyle = PDF_CARD; ctx.fillRect(X0, py, BOX, BOX);
-        if (art.mono) { const mh = 26 * art.mono.naturalHeight / art.mono.naturalWidth; ctx.globalAlpha = 0.3; ctx.drawImage(art.mono, X0 + (BOX - 26) / 2, py + (BOX - mh) / 2, 26, mh); ctx.globalAlpha = 1; }
+        none.forEach((s, j) => T(ctx, s, X0 + BOX / 2, base(py + (BOX - none.length * 11) / 2 + j * 11, 11, 8), sans(8), PDF_SLATE, "center"));
       }
       let ty = y + (H - th) / 2;
       for (const r of rows) { T(ctx, r.s, x, base(ty, r.lh, r.size), r.font, r.color, "left", r.sp); ty += r.lh; }
@@ -5130,7 +5346,7 @@ async function pdfSheet(lines, opts, env) {
   const good = lines.filter((L) => !L.error && !L.loading);
   const urlOf = (L) => L.photo || L.photoBig || null;
   const brands = [...new Set(good.map((L) => L.brand))];
-  const [mark, mono, logos] = await Promise.all([pdfOwn(WORDMARK_NAVY), pdfOwn(MONO_NAVY), Promise.all(brands.map((b) => pdfOwn(brandLogo(b)))),
+  const [mark, logos] = await Promise.all([pdfOwn(WORDMARK_NAVY), Promise.all(brands.map((b) => pdfOwn(brandLogo(b)))),
     pdfPhotos(good.map(urlOf).filter(Boolean), pics, signal)]);
   live();
   let cv = pdfCanvas();
@@ -5140,7 +5356,7 @@ async function pdfSheet(lines, opts, env) {
   try {
     const c = cv.getContext("2d");
     if (!c) throw new Error("This browser cannot draw the sheet.");
-    plan = pdfLayout(c, good, opts, { mark, mono, logos, pics, urlOf });
+    plan = pdfLayout(c, good, opts, { mark, logos, pics, urlOf });
     for (let i = 0; i < plan.pages; i++) {
       let jpeg;
       try { plan.draw(cv.getContext("2d"), i, false); jpeg = await pdfJpeg(cv); }
