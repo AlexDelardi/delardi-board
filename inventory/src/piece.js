@@ -235,7 +235,7 @@ function fact(label, value) {
 // Arrived, as the list says it (list.js, arrivedCell; an upright iPad's list has no such column): the date of the arrival
 // document, else the year the design last arrived, said to be an estimate, with what that means under it.
 function arrivedFact(p) {
-  if (p.arrived || !p.arrived_year) return fact("Arrived", p.arrived ? fmtDate(p.arrived) : null);
+  if (!hasArrived(p) || p.arrived || !p.arrived_year) return fact("Arrived", hasArrived(p) && p.arrived ? fmtDate(p.arrived) : null);
   const f = fact("Arrived", "≈ " + p.arrived_year + ", " + tr("estimated"));
   f.lastChild.append(el("span", { class: "small pc-est", text: tr("Estimated: the year this design last arrived. This piece has no arrival document.") }));
   return f;

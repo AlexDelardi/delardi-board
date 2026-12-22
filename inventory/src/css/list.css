@@ -34,6 +34,7 @@
 #totals-box { padding: 12px 0 4px; }
 #totals-box .tbl :is(th, td) { padding: 8px; }
 #totals-box td.r { white-space: nowrap; }
+#totals-box thead th { overflow-wrap: normal; }
 #totals-box > .small { margin: 12px 0 0; }
 
 /* headings that sort, and the ▾ of a column checklist */
@@ -53,7 +54,7 @@ th.r .th-in { justify-content: flex-end; }
 .facet-scrim { position: absolute; inset: 0; background: rgba(0, 26, 74, .4); }
 .facet-pop { position: absolute; width: 304px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow-y: auto; background: var(--white); border-top: 2px solid var(--navy); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .facet-pop:focus { outline: none; }
-.fp-list { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 132px; max-height: 264px; overflow-y: auto; }
+.fp-list { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 132px; max-height: 330px; overflow-y: auto; }     /* seven rows and a half: the states whole, a longer list cut in a row, so that it is plain that there is more */
 .fp-row { display: flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 0 6px; cursor: pointer; }
 .fp-row[hidden] { display: none; }
 .fp-row:hover { background: var(--card); }
@@ -75,7 +76,7 @@ th.r .th-in { justify-content: flex-end; }
 .fl-sec { flex: none; min-width: 0; margin: 0; padding: 0; border: 0; }
 .fl-sec legend { padding: 0; }
 .fl-ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); margin: 0 -6px; }
-.fl-ticks.long { max-height: 264px; overflow-y: auto; }
+.fl-ticks.long { max-height: 286px; overflow-y: auto; }
 .fl-sec .fp-q { margin-bottom: 8px; }
 .fl-pair { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .fl-field { min-width: 0; }
@@ -148,6 +149,9 @@ th.r .th-in { justify-content: flex-end; }
   #totals { display: contents; }
   #export-btn { order: 1; }
   #pager .pg-count { flex: 1 0 100%; text-align: center; }
+  /* Totals: room for eleven digits beside «ИЗДЕЛИЯ» at 360 px */
+  #totals-box .tbl :is(th, td) { padding: 8px 6px; }
+  #totals-box thead th { letter-spacing: .04em; }
   .fl-head { padding-left: 16px; }
   .fl-body { padding: 16px; }
   .fl-foot { padding-left: 16px; padding-right: 16px; }

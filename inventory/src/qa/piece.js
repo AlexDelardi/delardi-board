@@ -999,6 +999,7 @@ module.exports = async (run, browser) => {
     await openId(page, pC.piece_id);
     await page.waitForSelector("#pc-view-photos .thumb.none");
     check("page: a piece with no photo shows the placeholder, no picture", !(await page.$("#pc-view-photos img")) && /No photo/.test(await page.textContent("#pc-view-photos")));
+    check("page: its words are navy-deep on the mist tile", await page.$eval("#pc-view-photos .thumb.none", (n) => getComputedStyle(n).color + getComputedStyle(n).backgroundColor) === "rgb(0, 26, 74)rgb(211, 220, 233)", await page.$eval("#pc-view-photos .thumb.none", (n) => getComputedStyle(n).color + getComputedStyle(n).backgroundColor));
     await toList(page);
     // a piece with no design colour: the placeholder, nothing asked
     const noDesign = page1.find((p) => !p.variant_id);

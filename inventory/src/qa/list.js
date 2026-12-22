@@ -1,7 +1,7 @@
 // The pieces list (#/pieces): paging, totals, filters, the table tools, the export, and the list in Training.
 // One of the files qa/test.js runs; alone:  node qa/test.js list
 const { fs, path, mock, check, norm, money, setup, handedOver, settled, rowCount, wrappedTags, noHScroll,
-  listCalls, openMenu, closeMenu, chooseLang, back, shot, categoryOf, ORDER, WORDS, trainOn, callsOf } = require("./lib");
+  listCalls, openMenu, closeMenu, chooseLang, back, shot, categoryOf, ORDER, WORDS, trainOn, callsOf, yes, openId, pieceOf } = require("./lib");
 
 // A column of the rows by its class (css/list.css), as the table shows it: the brand is the first word of the line under the name.
 const col = (page, c) => page.$$eval("#rows tr.prow", (ns, c) => ns.map((n) => (c === "brand" ? n.querySelector(".at-table span") : c === "name" ? n.querySelector(".item") : c === "price" ? n.querySelector(".c-price").firstChild : n.querySelector(".c-" + c)).textContent.trim()), c);
@@ -574,6 +574,145 @@ module.exports = async (run, browser) => {
     check("narrow: opened by the keyboard, Back comes back to the row with the focus and the filters", await page.evaluate((id) => document.activeElement.dataset.piece === id, id) && !!(await page.$('#f-chips [data-chip="category"]')));
     check("narrow row: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
+  });
+
+  // ------------------------------------------------------------ fix round of 6.3
+  await run("a piece in transit has not arrived", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    const on = mock.pieces.filter((p) => p.state === "in_transit");
+    on.forEach((p, i) => { p.arrived = i ? null : "2026-05-04"; p.arrived_year = 2025; });
+    await settled(page);
+    await page.click("#totals .tot[data-state=in_transit]"); await settled(page);
+    const rows = await page.$$eval("#rows tr.prow", (rs) => rs.map((r) => { const c = r.querySelector(".c-since"); return [c.textContent, c.title, r.getAttribute("aria-label")]; }));
+    check("in transit: Arrived is a dash in the list, without an estimate, nor in the row's spoken name", rows.length === on.length && rows.every((r) => r[0] === "—" && !r[1] && !/2025|2026|≈|estimated/.test(r[2])), JSON.stringify(rows));
+    for (const p of on.slice(0, 2)) {
+      await openId(page, p.piece_id);
+      const f = await page.$$eval("#pc-facts .pc-fact", (ns) => ns.filter((n) => n.querySelector("dt").textContent === "Arrived").map((n) => n.querySelector("dd").textContent.trim()));
+      check("in transit: and on Overview" + (p.arrived ? " (a date on file)" : " (a year on file)"), f.join() === "—", f.join());
+    }
+    check("in transit: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("what is open closes with its screen", async () => {
+    // the lock and the Training switch over the totals
+    const LOCK = () => lockDown();
+    for (const [name, act] of [["the lock", LOCK], ["the Training switch", () => { setTraining(true); }]]) {
+      const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+      await settled(page);
+      await page.click("#totals-open"); await page.waitForSelector("#totals-box");
+      const had = await page.evaluate(() => /\d{3} \d{3}/.test(document.body.innerText));
+      await page.evaluate(act);
+      const box = await page.evaluate(() => !!document.querySelector("#totals-box, .kit-dlg"));
+      const money = await page.evaluate(() => { const c = document.body.cloneNode(true); c.querySelectorAll("script, style").forEach((n) => n.remove()); return (c.textContent.match(/\d{1,3}[  ]\d{3}[  ]\d{3}/) || [null])[0]; });
+      check(`totals open: ${name} closes it` + (act === LOCK ? ", and no amount is left in the page" : ""), had && !box && (act !== LOCK || money === null), JSON.stringify([had, box, money]));
+      check(`totals open: ${name}: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+    // the browser's Back and Forward
+    for (const [w, h] of [[1024, 768], [390, 844]]) {
+      const { ctx, page, errors } = await setup(browser, { width: w, height: h }, { hash: "#/review" });
+      await page.waitForSelector("#rv-rows"); await page.click("#tab-pieces"); await settled(page);
+      for (const [name, opener, ready] of [["More filters", "#f-more", "#fl-show"], ["Totals", "#totals-open", "#totals-box"]].concat(w > 720 ? [["a checklist", "#th-f-state", "#facet-pop [data-act=fp-apply]"]] : [])) {
+        await page.click(opener); await page.waitForSelector(ready);
+        await page.goBack(); await page.waitForSelector("#rv-rows");
+        const st = await page.evaluate(() => [location.hash, !document.querySelector("#filters-panel, #totals-box, #facet-pop, .kit-dlg"), kitLayerOpen(), document.querySelector("#app").inert, S.fp, S.facet]);
+        check(`${w}: ${name} open, the browser's Back: the screen before, nothing over it, the page free`, JSON.stringify(st) === JSON.stringify(["#/review", true, false, false, null, null]), JSON.stringify(st));
+        await page.goForward(); await settled(page);
+      }
+      // a question of the screen that is left goes as Cancel
+      await page.goBack(); await page.waitForSelector("#rv-rows"); await page.click('#rv-rows button[data-answer="damaged"]'); await page.click("#rv-confirm"); await page.waitForSelector(".kit-confirm");
+      await page.goForward(); await settled(page);
+      check(`${w}: a question open, the browser's Forward: it goes as Cancel`, await page.evaluate(() => !document.querySelector(".kit-confirm") && !document.querySelector("#app").inert) && !mock.calls.some((c) => c.action === "resolve"));
+      check(`${w}: open panels and Back: no script errors`, errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+  });
+
+  await run("the number found while an answer is on its way", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const said = () => page.evaluate(() => [(document.querySelector("#fl-show") || {}).textContent, document.querySelector("#found-n").textContent, document.querySelector("#pager .pg-count").textContent].join("|"));
+    await page.click("#f-more"); await page.waitForSelector("#fl-show");
+    mock.delay.list = 700;
+    await page.click('#fl-state [data-value="sold"]'); await page.waitForTimeout(100);
+    check("waiting: neither the button nor the counts show the old number", (await said()) === "Show the pieces|…|…", await said());
+    await settled(page);
+    check("waiting: the answer is in", (await said()) === "Show 8 pieces|8 of 60 pieces|8 pieces", await said());
+    await page.click("#fl-show"); await page.click("#f-clear"); await page.waitForTimeout(100);
+    check("waiting: so when the filters are cleared", (await page.textContent("#found-n")) === "…");
+    await settled(page);
+    await page.click("#pg-next"); await page.waitForTimeout(100);
+    check("waiting: another page of the same list keeps its number", (await page.textContent("#found-n")) === "60 pieces" && (await page.textContent("#pager .pg-count")) === "60 pieces");
+    await settled(page);
+    delete mock.delay.list;
+    // "4 of 60": the 60 only from an answer without a filter that is newer than the last change
+    await page.selectOption("#f-brand", "Zz Atelier"); await settled(page);
+    const n = mock.expectList({ brand: "Zz Atelier" }).count;
+    check("of all: a filter after the whole list says both", (await page.textContent("#found-n")) === n + " of 60 pieces");
+    const p = pieceOf("in_stock", (x) => x.brand === "Zz Atelier");
+    await openId(page, p.piece_id);
+    await back(page); await settled(page);
+    check("of all: reading a piece changes nothing", (await page.textContent("#found-n")) === n + " of 60 pieces");
+    await openId(page, p.piece_id);
+    await page.click('#pc-actions [data-act="damaged"]'); await page.fill("#pf-note", "Zz"); await page.click("#pf-submit"); await yes(page);
+    await page.waitForFunction(() => S.pc.d.piece.state === "damaged");
+    await back(page); await settled(page);
+    check("of all: after a change only the number found", (await page.textContent("#found-n")) === n + " pieces", await page.textContent("#found-n"));
+    await page.click("#f-clear"); await settled(page); await page.selectOption("#f-brand", "Zz Atelier"); await settled(page);
+    check("of all: the whole list seen again, both", (await page.textContent("#found-n")) === n + " of 60 pieces");
+    // the unfiltered answer was asked for before the change and comes after it
+    await page.click("#f-clear"); await settled(page);
+    await page.evaluate(() => { const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o); if (/"action":"list"/.test(o.body)) await new Promise((f) => setTimeout(f, 500)); return r; }; loadList(); });
+    await page.evaluate((id) => api("set_state", { piece_id: id, state: "in_stock", note: "Zz" }).catch(() => {}), p.piece_id);
+    await settled(page); await page.selectOption("#f-brand", "Zz Atelier"); await settled(page);
+    check("of all: an answer older than the change does not count", (await page.textContent("#found-n")) === n + " pieces", await page.textContent("#found-n"));
+    check("waiting: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("Clear all with the keyboard in a price", async () => {
+    for (const wait of [450, 0]) for (const touch of [false, true]) {
+      const { ctx, page, errors } = await setup(browser, { width: 390, height: 844 }, { touch });
+      await settled(page);
+      await page.click("#f-more"); await page.focus("#f-min"); await page.keyboard.type("20000000"); await page.waitForTimeout(wait);
+      await page.evaluate(() => document.querySelector("#fl-clear").click());      // a tap on an iPad does not take the focus from the field
+      await page.waitForTimeout(500); await settled(page);
+      const st = await page.evaluate(() => [S.filters.price_min, document.querySelector("#f-min").value, document.querySelector("#fl-show").textContent]);
+      check(`clear all${touch ? " (touch)" : ""}, ${wait} ms after the last key: the price does not come back`, JSON.stringify(st) === JSON.stringify([null, "", "Show 60 pieces"]) && !(listCalls().pop().filters || {}).price_min, JSON.stringify(st));
+      await page.fill("#f-min", "20 000 000"); await page.waitForTimeout(350); await settled(page);
+      check(`clear all${touch ? " (touch)" : ""}: a price typed after it holds`, (await page.evaluate(() => S.filters.price_min)) === 20000000);
+      check("clear all: no script errors", errors.length === 0, errors.join(" | "));
+      await ctx.close();
+    }
+  });
+
+  await run("words that do not break, a list that shows it scrolls", async () => {
+    const lines = (page, sel) => page.$$eval(sel, (ns) => ns.map((n) => { const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) for (const m of w.currentNode.data.matchAll(/\S+/g)) { const r = document.createRange(); r.setStart(w.currentNode, m.index); r.setEnd(w.currentNode, m.index + m[0].length); if (new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size > 1) out.push(m[0]); } return out.join(); }).filter(Boolean).join());
+    for (const price of [68000000, 1234567890]) {
+      const { ctx, page } = await setup(browser, { width: 360, height: 740 });
+      mock.pieces.filter((p) => p.state === "in_stock").forEach((p) => { p.price_uzs = price; });
+      await page.evaluate(() => setLang("ru")); await settled(page); await page.evaluate(() => loadList()); await settled(page);
+      await page.click("#totals-open"); await page.waitForSelector("#totals-box");
+      const cut = await lines(page, "#totals-box :is(thead th, td, .state)"), fit = await page.evaluate(() => { const b = document.querySelector("#totals-box").closest(".kit-dlg-body"), t = b.querySelector("table").getBoundingClientRect(), o = b.querySelector("#totals-box").getBoundingClientRect(); return b.scrollWidth <= b.clientWidth && t.right <= o.right + 1; });
+      check(`totals RU 360, ${price}: no heading, state or number breaks inside a word, the table inside its sheet`, !cut && fit, cut + " " + fit);
+      await shot(page, "totals-360-ru-" + price);
+      await ctx.close();
+    }
+    for (const lang of ["en", "ru"]) {
+      const { ctx, page } = await setup(browser, { width: 1024, height: 768 });
+      await page.evaluate((l) => setLang(l), lang); await settled(page);
+      await page.click("#th-f-state"); await page.waitForSelector("#facet-pop [data-act=fp-apply]");
+      const st = await page.evaluate(() => { const l = document.querySelector("#facet-pop .fp-list"), r = l.getBoundingClientRect(); return { n: l.children.length, seen: [...l.children].filter((x) => x.getBoundingClientRect().bottom <= r.bottom + 0.5).length, scrolls: l.scrollHeight > l.clientHeight }; });
+      check(`checklist ${lang}: the seven states are all seen`, st.n === 7 && st.seen === 7 && !st.scrolls, JSON.stringify(st));
+      await page.keyboard.press("Escape");
+      // more values than fit: a row is cut in half, so that it is plain that there is more
+      mock.pieces.forEach((p, i) => { p.brand = "Zz Brand " + String(i % 12).padStart(2, "0"); });
+      await page.click("#th-f-brand"); await page.waitForSelector("#facet-pop [data-act=fp-apply]");
+      const cut = await page.evaluate(() => { const l = document.querySelector("#facet-pop .fp-list"), r = l.getBoundingClientRect(); return [...l.children].some((x) => { const b = x.getBoundingClientRect(); return b.top < r.bottom - 10 && b.bottom > r.bottom + 10; }); });
+      check(`checklist ${lang}: a longer list shows a row cut at its end`, cut);
+      await ctx.close();
+    }
   });
 
   await run("kitXlsx unit", async () => {

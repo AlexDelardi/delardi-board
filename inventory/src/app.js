@@ -309,6 +309,8 @@ function apiLimit(base = 20000) {
   return ms > 0 && ms < base ? ms : base;
 }
 
+// The calls that change nothing (so do an import's check and a look at its waiting rows). After any other the number of pieces "in all" is not known until the whole list is seen again.
+const API_READS = /^(train_)?(ping|facets|facet|list|piece|reviews|diffs|export|origin|cost|photos|edit_options)$/;
 // opts.limit: a longer (or shorter) time limit in ms for this call.
 async function api(action, body, opts) {
   const payload = Object.assign({ action }, body || {});
@@ -328,6 +330,7 @@ async function api(action, body, opts) {
     throw err;
   } finally {
     clearTimeout(timer);
+    if (!API_READS.test(action) && payload.apply !== false && !payload.check_only) stockMoved();     // list.js; also after an error: nobody knows then
   }
   if (!res.ok) {
     // A lost session locks the page; the page hands over to the home page's sign-in and the filters on screen are gone with it.
@@ -397,8 +400,10 @@ window.addEventListener("hashchange", () => {
   if (S.locked || leavingTyped()) return;
   afterMove();
 });
+// What is open over the screen that is left (a panel, a checklist, the totals, a question) goes with it, without asking.
 function afterMove() {
   const was = S.routeName;
+  closePanels();
   renderAll();
   if (S.routeName === "piece") { if (was !== "piece" || (S.pc && S.pc.focusHead)) window.scrollTo(0, 0); }   // a piece just opened
   else if (was === "piece") backFromPiece();
@@ -546,11 +551,12 @@ async function resetTraining() {
   } catch (e) { if (!S.locked) toast(e.message, true); }
 }
 
-// Lock and the Training switch: everything open over the page goes, without asking. The menu, a confirm and every panel on
-// kitLayer (ui/layer.js) are the kit's to close; the column checklist (listx.js) is not on kitLayer yet.
+// The lock, the Training switch and another screen (afterMove): everything open over the page goes, without asking. The menu,
+// a confirm and every panel on kitLayer (More filters, a column's checklist) are the kit's to close; the totals (list.js)
+// stand in a kitDialog of our own, which the kit leaves to us.
 function closePanels() {
   kitMenuClose();
-  if (typeof closeFacet === "function") closeFacet(true);
+  closeTotals();
 }
 
 /* -------------------------------------------------------------------- gate */
@@ -581,6 +587,7 @@ function lockDown() {
   { const h = $("#df-host"); if (h) h.innerHTML = ""; }
   { const h = $("#rv-host"); if (h) h.innerHTML = ""; if (typeof setReviewTab === "function") setReviewTab(); }   // review.js: no queue is left on screen
   S.list = null; S.listError = null; S.listBusy = false; S.facets = null;
+  { const h = $("#screen-pieces"); if (h) h.innerHTML = ""; }                    // nor its prices
   // What is open over the page is closed and taken out of it before anything is redrawn; the piece page is emptied (its
   // address stays, for the way back after signing in). So no detail of a piece stays on screen, nor in an error left open.
   closePanels();
