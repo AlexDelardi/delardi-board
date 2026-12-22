@@ -100,9 +100,9 @@ function drawListHead() {
       key === null ? text : el("div", { class: "th-in" },
         el("button", { type: "button", class: "th-sort", "data-sort": key, title: tr("Sort by {col}", { col: text }), onclick: () => sortBy(key) },
           text, el("span", { class: "arr", "aria-hidden": "true", text: on ? (dir === "asc" ? "↑" : "↓") : "↕" })),
-        facet ? el("button", { type: "button", class: "th-filter" + (filtered ? " on" : ""), "data-facet": facet, "aria-haspopup": "dialog",
+        facet ? el("button", { type: "button", class: "th-filter" + (filtered ? " on" : ""), id: "th-f-" + facet, "data-facet": facet, "aria-haspopup": "dialog",
           "aria-expanded": S.facet && S.facet.col === facet ? "true" : "false", "aria-label": tr("Filter {col}", { col: text }), title: tr("Filter {col}", { col: text }),
-          onclick: (ev) => { ev.stopPropagation(); if (S.facet && S.facet.col === facet) closeFacet(); else openFacet(facet); } },
+          onclick: () => openFacet(facet) },
           el("span", { "aria-hidden": "true", text: "▾" })) : null)));
   }
   const clear = $("#f-clear-box");
@@ -140,12 +140,20 @@ function facetChosen(col, values) {
   if (m.length) return new Set(m);
   return new Set(one ? all.filter((v) => v === one) : all);
 }
+// The checklist is a panel on the kit's layer (ui/layer.js): Escape and a tap beside it close it, the focus stays in it and goes
+// back to its button, and the lock and the Training switch close it with every other panel. It is drawn beside its heading and
+// placed again when the window changes (the iPad turned), so what is ticked and not applied yet stays.
 let facetSeq = 0;
 async function openFacet(col) {
   closeFacet(true);
+  const scrim = el("div", { class: "facet-scrim" }), pop = el("div", { id: "facet-pop", class: "facet-pop", role: "dialog", "aria-modal": "true" });
   const f = { col, loading: true, error: null, values: [], chosen: new Set(), q: "", seq: ++facetSeq, training: S.training };
   S.facet = f;
+  document.body.append(el("div", { class: "facet-wrap" }, scrim, pop));
+  { const b = $("#th-f-" + col); if (b) b.setAttribute("aria-expanded", "true"); }
   renderFacet();
+  f.layer = kitLayer(pop.parentNode, { inside: pop, focus: pop, scrim, opener: $("#th-f-" + col), fallback: "#f-q",
+    onClose: () => { if (S.facet === f) S.facet = null; const b = $("#th-f-" + col); if (b) b.setAttribute("aria-expanded", "false"); } });
   try {
     const filters = listFilters();
     delete filters.page; delete filters.sort;
@@ -159,14 +167,8 @@ async function openFacet(col) {
   const first = $("#facet-pop input[type=search], #facet-pop input[type=checkbox]");
   if (first) first.focus();
 }
-function closeFacet(quiet) {
-  const f = S.facet;
-  S.facet = null;
-  const pop = $("#facet-pop");
-  if (pop) pop.remove();
-  document.querySelectorAll(".th-filter[aria-expanded=true]").forEach((b) => b.setAttribute("aria-expanded", "false"));
-  if (!quiet && f) { const b = document.querySelector('.th-filter[data-facet="' + f.col + '"]'); if (b) b.focus(); }
-}
+// quiet: the focus is left where it is
+function closeFacet(quiet) { if (S.facet) S.facet.layer.close(!quiet); }
 // One value goes to the filter bar's select; several stay a list; all of them is no filter at all.
 function applyFacet(col, chosen, all) {
   const vals = all.filter((v) => chosen.has(v));
@@ -178,11 +180,9 @@ function applyFacet(col, chosen, all) {
   toolsChanged();
 }
 function renderFacet() {
-  const f = S.facet;
-  let pop = $("#facet-pop");
-  if (!f) { if (pop) pop.remove(); return; }
+  const f = S.facet, pop = $("#facet-pop");
+  if (!f || !pop) return;
   const def = LIST_COLS.find((c) => c[4] === f.col);
-  if (!pop) { pop = el("div", { id: "facet-pop", class: "facet-pop", role: "dialog" }); document.body.appendChild(pop); }
   pop.setAttribute("aria-label", tr("Filter {col}", { col: tr(def[1]) }));
   // redraw in place, keeping the keyboard on the same box
   const redraw = () => {
@@ -222,21 +222,16 @@ function renderFacet() {
         el("button", { type: "button", class: "btn", "data-act": "fp-clear",
           onclick: () => applyFacet(f.col, new Set(), f.values.map((x) => x.value)), text: tr("Clear filter") })));
   }
-  const btn = document.querySelector('.th-filter[data-facet="' + f.col + '"]');
-  if (btn) {
-    btn.setAttribute("aria-expanded", "true");
-    const r = btn.getBoundingClientRect(), w = 280;
-    pop.style.left = Math.max(8, Math.min(r.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - w - 8)) + "px";
-    pop.style.top = (r.bottom + window.scrollY + 4) + "px";
-  }
+  placeFacet();
 }
-document.addEventListener("mousedown", (e) => {
-  if (!S.facet) return;
-  const pop = $("#facet-pop");
-  if ((pop && pop.contains(e.target)) || (e.target.closest && e.target.closest(".th-filter"))) return;
-  closeFacet(true);
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.facet && !document.querySelector("#kit-menu")) { e.preventDefault(); e.stopImmediatePropagation(); closeFacet(); }
-}, true);
-window.addEventListener("resize", () => { if (S.facet) closeFacet(true); });
+// Under its heading, whole on the screen: its place follows the heading when the window changes. Without a heading to stand
+// under (the narrow rows have none) it is in the middle.
+function placeFacet() {
+  const f = S.facet, pop = $("#facet-pop");
+  if (!f || !pop) return;
+  const btn = $("#th-f-" + f.col), r = btn && btn.getClientRects().length ? btn.getBoundingClientRect() : null;
+  const w = pop.offsetWidth, h = pop.offsetHeight, W = document.documentElement.clientWidth, H = window.innerHeight;
+  pop.style.left = Math.max(8, Math.min(r ? r.left : (W - w) / 2, W - w - 8)) + "px";
+  pop.style.top = Math.max(8, Math.min(r ? r.bottom + 4 : (H - h) / 2, H - h - 8)) + "px";
+}
+window.addEventListener("resize", placeFacet);

@@ -627,6 +627,35 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  await run("table tools: a checklist is a panel of the kit", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    await chooseLang(page, "ru"); await settled(page);
+    await page.click('.th-filter[data-facet="state"]');
+    await page.waitForSelector("#facet-pop [data-act=fp-apply]");
+    const box = () => page.evaluate(() => { const p = document.querySelector("#facet-pop"), r = p.getBoundingClientRect(), all = [...p.querySelectorAll("button, .fp-row")].map((n) => n.getBoundingClientRect());
+      return { in: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, tap: all.every((x) => x.height >= 43.5 && x.width >= 43.5 && x.left >= r.left && x.right <= r.right + 1),
+        spill: [...p.querySelectorAll("button")].filter((b) => b.scrollWidth > b.clientWidth + 1).length, ticks: [...p.querySelectorAll(".fp-list input")].map((i) => (i.checked ? 1 : 0)).join(""), shut: document.querySelector("#app").inert }; });
+    let b = await box();
+    check("checklist RU: whole on the screen, its rows and buttons 44 px, no word out of its button, the page behind it shut", b.in && b.tap && b.spill === 0 && b.shut, JSON.stringify(b));
+    await page.click('#facet-pop .fp-row[data-value="sold"] input'); await page.click('#facet-pop .fp-row[data-value="reserved"] input');
+    const asked = mock.calls.length;
+    for (const [w, h] of [[768, 1024], [390, 844], [1024, 768]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(80);
+      b = await box();
+      check(`checklist: turned to ${w}, it is still open, whole, with its ticks`, b.ticks === "1011110" && b.in && b.tap && b.spill === 0, JSON.stringify(b));
+    }
+    check("checklist: turning asks nothing", mock.calls.length === asked);
+    for (let i = 0; i < 14; i++) await page.keyboard.press("Tab");
+    check("checklist: Tab stays in it", await page.evaluate(() => !!document.activeElement.closest("#facet-pop")));
+    await page.keyboard.press("Escape");
+    check("checklist: Escape closes it, nothing is applied, the focus is on its heading", await page.evaluate(() => !document.querySelector("#facet-pop, .facet-wrap") && !kitLayerOpen() && S.facet === null && document.activeElement.id === "th-f-state"
+      && !S.filters.multi.state.length) && mock.calls.length === asked);
+    check("checklist panel: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   await run("table tools: training, RU, portrait", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 768, height: 1024 });
     await settled(page);
