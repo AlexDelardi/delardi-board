@@ -47,12 +47,14 @@ const DEFAULTS = {
   expect: { frames: 1, tables: 1 },       // at least this many frames and tables drawn (contrast, rowHeight, mixedFrame)
   totalRow: null,                         // a total row inside tbody (selector), checked as a total, not striped
   totals: [],                             // tables (selectors) that must show a total row (contrast)
-  currentTab: null,                       // href of the tab that must be marked current (and in the menu's "This tool")
+  currentTab: null,                       // href of the tab that must be marked current (and in the menu's "This tool"); false: none may be
   menuClose: '#kit-menu .kit-p-close',
   // Options for the live tools (qa/v4-shell.cjs); the model page uses none of them.
   barHolds: null,                         // { part: [regex source, ...] }: exactly these controls, by name, in that bar part
   hasTabs: true,                          // false: the page has no tab row on the kit (keyboard: the bar only)
   menuHere: null,                         // hrefs the menu's "This tool" must list, for a page without the kit's tab row
+  menuToolList: null,                     // [{ name, href, state: here | link | greyed }]: exactly these tools in the menu, in this order
+  brandLink: undefined,                   // where the wordmark leads (its href as written); null: no link; undefined: not checked
   menuInUse: 1,                           // tools marked as the one in use (Home: 0)
   tabCount: null,                         // regex source: a count at the end of a tab's label, not repeated in the menu
   spillOuter: false,                      // true: of parts inside each other that leave the same box, only the outermost
@@ -327,7 +329,9 @@ async function bar(page, exp) {
     const other = Array.from(h.children).filter(n => !n.hasAttribute('data-part') && V.paints(n)).map(V.desc);
     const named = Array.from(h.querySelectorAll(':scope > [data-part]'));
     const stray = V.focusables(h).filter(n => !named.some(p => p.contains(n))).map(V.desc);
-    return { h: r.height, parts: parts.map(n => n.getAttribute('data-part')), inside: parts.every(n => { const k = n.getBoundingClientRect(); return k.top >= r.top - 0.5 && k.bottom <= r.bottom + 0.5; }), other, stray,
+    const brand = h.querySelector(':scope > [data-part="brand"]');
+    const link = brand && (brand.matches('a[href], [role=link]') ? brand : brand.querySelector('a[href], [role=link]'));
+    return { brand: !!brand, href: link ? link.getAttribute('href') || '(no address)' : null, h: r.height, parts: parts.map(n => n.getAttribute('data-part')), inside: parts.every(n => { const k = n.getBoundingClientRect(); return k.top >= r.top - 0.5 && k.bottom <= r.bottom + 0.5; }), other, stray,
       controls: parts.map(n => ({ part: n.getAttribute('data-part'), names: V.focusables(n).map(V.name) })), w: document.documentElement.clientWidth };
   }, e.bar);
   if (!g) return [f(e.bar, 'no bar')];
@@ -337,6 +341,7 @@ async function bar(page, exp) {
   if (!g.inside) o.push(f(e.bar, 'a part leaves the row (it wraps)'));
   if (g.other.length) o.push(f(e.bar, 'holds unnamed parts: ' + g.other.join(', ')));
   if (g.stray.length) o.push(f(e.bar, 'controls outside the named parts: ' + g.stray.join(', ')));
+  if (e.brandLink !== undefined && g.brand && g.href !== e.brandLink) o.push(f(e.bar, 'the wordmark ' + (g.href === null ? 'is no link' : 'leads to ' + g.href) + '; expected ' + (e.brandLink === null ? 'a plain image, no link' : 'a link to ' + e.brandLink)));
   for (const c of g.controls) {
     const holds = e.barHolds && e.barHolds[c.part];
     if (holds && (holds.length !== c.names.length || !holds.every((x, i) => new RegExp(x).test(c.names[i])))) o.push(f(e.bar, 'the part "' + c.part + '" holds ' + c.names.join(' | ') + '; expected exactly ' + holds.join(' | ')));
@@ -365,15 +370,16 @@ async function tabs(page, exp) {
   if (!g) return [f(e.tabsRow, 'no tab row')];
   const o = [];
   if (!g.n) o.push(f(e.tab, 'no tab drawn'));
-  if (g.current !== 1) o.push(f(e.tab, g.current + ' tabs marked current; expected 1'));
+  const marks = e.currentTab === false ? 0 : 1, wantTab = e.currentTab === false ? [] : [e.currentTab];
+  if (g.current !== marks) o.push(f(e.tab, g.current + ' tabs marked current; expected ' + marks));
   if (g.wrap !== 'wrap') o.push(f(e.tabsRow, 'the row does not wrap (flex-wrap ' + g.wrap + ')'));
   if (g.ox === 'auto' || g.ox === 'scroll') o.push(f(e.tabsRow, 'the row can scroll sideways (overflow-x ' + g.ox + ')'));
   if (Math.abs(g.top - g.barBottom) > SLACK) o.push(f(e.tabsRow, 'not under the bar: top ' + g.top + ', bar ends ' + g.barBottom));
   g.out.forEach(t => o.push(f(t, 'tab outside the window or the row')));
   // exp.currentTab: the expected tab is the current one, and the menu's "This tool" list marks the same one (the
   // check opens the menu by a script click on the burger when it is closed, and closes it again)
-  if (e.currentTab) {
-    if (JSON.stringify(g.currentHref) !== JSON.stringify([e.currentTab])) o.push(f(e.tab, 'current tab ' + (g.currentHref.join(',') || 'none') + '; expected ' + e.currentTab));
+  if (e.currentTab || e.currentTab === false) {
+    if (e.currentTab && JSON.stringify(g.currentHref) !== JSON.stringify(wantTab)) o.push(f(e.tab, 'current tab ' + (g.currentHref.join(',') || 'none') + '; expected ' + e.currentTab));
     const isOpen = () => page.evaluate((sel) => { const p = document.querySelector(sel); return !!p && window.__v4.drawn(p); }, e.menuPanel);
     const toggle = () => page.evaluate((sel) => { const b = document.querySelector(sel); if (b) b.click(); return !!b; }, e.burger);
     const wasOpen = await isOpen();
@@ -386,7 +392,7 @@ async function tabs(page, exp) {
         return { n: secs.length, cur: secs.filter(a => a.getAttribute('aria-current') === 'page').map(a => a.getAttribute('href')) };
       }, [e.menuPanel, e.menuSections]);
       if (!m.n) o.push(f(e.menuSections, 'the menu has no "This tool" list'));
-      else if (JSON.stringify(m.cur) !== JSON.stringify([e.currentTab])) o.push(f(e.menuSections, 'the menu\'s "This tool" marks ' + (m.cur.join(',') || 'none') + '; expected ' + e.currentTab));
+      else if (JSON.stringify(m.cur) !== JSON.stringify(wantTab)) o.push(f(e.menuSections, 'the menu\'s "This tool" marks ' + (m.cur.join(',') || 'none') + '; expected ' + (e.currentTab || 'none')));
       if (!wasOpen) {
         await toggle();
         await page.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
@@ -433,6 +439,10 @@ async function menu(page, exp) {
   if (e.menuHere) {
     if (JSON.stringify(g.secs.map(s => s.href)) !== JSON.stringify(e.menuHere)) o.push(f(e.menuSections, '"This tool" lists ' + JSON.stringify(g.secs.map(s => s.href)) + '; expected ' + JSON.stringify(e.menuHere)));
   } else if (JSON.stringify(g.secs) !== JSON.stringify(g.tabs)) o.push(f(e.menuSections, '"This tool" does not repeat the tabs: ' + JSON.stringify(g.secs.map(s => s.href)) + ' vs ' + JSON.stringify(g.tabs.map(s => s.href))));
+  if (e.menuToolList) {
+    const got = g.tools.map(t => ({ name: t.name, href: t.href, state: t.cur ? 'here' : t.dis ? 'greyed' : 'link' })), line = (t) => (t ? t.name + ' (' + t.state + (t.href ? ' ' + t.href : '') + ')' : 'nothing');
+    for (let i = 0; i < Math.max(got.length, e.menuToolList.length); i++) if (line(got[i]) !== line(e.menuToolList[i])) { o.push(f(e.menuTools, 'tool ' + (i + 1) + ' in the menu is ' + line(got[i]) + '; expected ' + line(e.menuToolList[i]))); break; }
+  }
   for (const t of g.tools) {
     if (t.dis && (t.tag === 'A' || t.href)) o.push(f(e.menuTools, 'greyed tool ' + t.name + ' is a link'));
     if (t.dis && !/no access|нет доступа/i.test(t.aname)) o.push(f(e.menuTools, 'greyed tool ' + t.name + ' does not say it has no access: "' + t.aname + '"'));
@@ -508,6 +518,7 @@ async function phoneTabs(page, exp) {
   const back = await lengthen(page, e.lengthen);
   const g = await page.evaluate(([rowSel, tabSel, barSel]) => {
     const V = window.__v4, row = document.querySelector(rowSel), b = document.querySelector(barSel);
+    if (!row || !V.drawn(row)) return null;
     window.scrollTo(0, 0);
     const r0 = row.getBoundingClientRect();
     const tops = new Set(Array.from(document.querySelectorAll(tabSel)).filter(V.drawn).map(t => Math.round(t.getBoundingClientRect().top)));
@@ -518,6 +529,7 @@ async function phoneTabs(page, exp) {
   }, [e.tabsRow, e.tab, e.bar]);
   await back();
   await page.evaluate((y) => window.scrollTo(0, y), y);
+  if (!g) return [f(e.tabsRow, 'no tab row')];
   const o = [];
   if (g.scrolled < g.need) o.push(f('html', 'the page is too short to scroll the bar away (' + g.scrolled + ' px)'));
   if (Math.abs(g.top) > SLACK) o.push(f(e.tabsRow, 'not at the top after scrolling: top ' + g.top));
@@ -534,9 +546,12 @@ async function pinning(page, exp) {
   const e = cfg(exp), f = mk('pinning');
   const { w, h, y } = await geo(page);
   if (w <= e.phoneMax) return [];
+  await ensure(page);
   const back = await lengthen(page, e.lengthen);
   const g = await page.evaluate(([rowSel, barSel]) => {
     const row = document.querySelector(rowSel), b = document.querySelector(barSel);
+    if (!row || !window.__v4.drawn(row)) return { no: 'row' };
+    if (!b || !window.__v4.drawn(b)) return { no: 'bar' };
     window.scrollTo(0, 0);
     const H = b.getBoundingClientRect().height, T = row.getBoundingClientRect().height;
     const max = document.documentElement.scrollHeight - innerHeight;
@@ -545,6 +560,7 @@ async function pinning(page, exp) {
   }, [e.tabsRow, e.bar]);
   await back();
   await page.evaluate((y) => window.scrollTo(0, y), y);
+  if (g.no) return [g.no === 'row' ? f(e.tabsRow, 'no tab row') : f(e.bar, 'no bar')];
   const o = [], goes = (g.H + g.T) / h >= 0.2;
   if (g.scrolled < g.H + g.T) o.push(f('html', 'the page is too short to test pinning (' + g.scrolled + ' px)'));
   if (goes) {
@@ -1074,6 +1090,10 @@ async function keyboard(page, exp) {
   const open = await page.evaluate((sel) => { const p = document.querySelector(sel); return !!p && window.__v4.drawn(p); }, e.menuPanel);
   const o = [];
   if (!open) {
+    const no = await page.evaluate(([barSel, rowSel, hasTabs]) => { const there = (s) => window.__v4.drawn(document.querySelector(s)); return { bar: !there(barSel), row: hasTabs && !there(rowSel) }; }, [e.bar, e.tabsRow, e.hasTabs]);
+    if (no.bar) o.push(f(e.bar, 'no bar'));
+    if (no.row) o.push(f(e.tabsRow, 'no tab row'));
+    if (o.length) return o;
     const plan = await page.evaluate(([barSel, tabSel, burgerSel, hasTabs]) => {
       const V = window.__v4;
       const bar = V.focusables(document.querySelector(barSel));

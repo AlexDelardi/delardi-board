@@ -55,9 +55,11 @@ const refused = steps(review, async (page, m) => { m.sellBehind('ZZ.00.30001'); 
 
 // Each state: name; kind (page: a screen with the shell's own checks; panel: something open over the page, only what is
 // inside `scope` is listed; menu; client; signedout; default page); how to reach it (hash, query, local: entries put in
-// localStorage, pass: the mock's person, prep: a change to the mock first, act: steps on the page); tab: the kit tab that must be current.
+// localStorage, pass: the mock's person, prep: a change to the mock first, act: steps on the page); tab: the kit tab that must be current
+// (null: none may be); noRight: the tools this person may not open; here: what only this state draws, one selector or
+// several, all of which must be drawn (with the scope, for a panel or the menu) before and after the checks at every size.
 const menu = (over) => Object.assign({ name: 'menu', kind: 'menu', scope: '#kit-menu', act: steps(click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) }, over || {});
-const tabbed = (names, first) => names.map(n => ({ name: n, hash: '#/' + n, tab: '#/' + n }));
+const tabbed = (screens) => Object.entries(screens).map(([n, here]) => ({ name: n, here, hash: '#/' + n, tab: '#/' + n }));
 
 const TOOLS = {
   registry: { title: 'Cash Registry', step: 'V3', kitTabs: true, pass: 'demo',
@@ -65,96 +67,100 @@ const TOOLS = {
     seed: (m, pass) => ({ session: Object.assign(session('sales_session', m.signIn(pass), ['rights']), { sales_crm_session: JSON.stringify(m.crmSignIn(pass)) }) }),
     ready: () => typeof S !== 'undefined' && !S.locked && !!S.ref && !!document.querySelector('main [id^=screen-]') && !document.querySelector('main [aria-busy=true]'),
     states: [
-      { name: 'sale', hash: '#/sale', tab: '#/sale', act: sale },
-      { name: 'pay', hash: '#/sale', tab: '#/sale', act: pay },
-      { name: 'review', hash: '#/sale', tab: '#/sale', act: review },
-      { name: 'refused', hash: '#/sale', tab: '#/sale', act: refused },
-      { name: 'receipt', hash: '#/receipt/30000000-0000-4000-8000-000000000003', tab: '#/sale', act: wait('#screen-receipt .receipt') },
-      { name: 'tickets', hash: '#/tickets', tab: '#/tickets', act: wait('.tk-scroll tbody tr, .tk-row') },
-      { name: 'ticket', hash: '#/ticket/30000000-0000-4000-8000-000000000004', tab: '#/tickets', act: wait('#screen-ticket h1, #screen-ticket .title') },
-      { name: 'admin', hash: '#/admin', tab: '#/admin', act: wait('#screen-admin') },
-      menu({ hash: '#/sale' })] },
+      { name: 'sale', here: '#lines .line', hash: '#/sale', tab: '#/sale', act: sale },
+      { name: 'pay', here: '#screen-pay .pay-row', hash: '#/sale', tab: '#/sale', act: pay },
+      { name: 'review', here: '#screen-review .rv-layout', hash: '#/sale', tab: '#/sale', act: review },
+      { name: 'refused', here: '#post-outcome.refused', hash: '#/sale', tab: '#/sale', act: refused },
+      { name: 'receipt', here: '#screen-receipt .receipt', hash: '#/receipt/30000000-0000-4000-8000-000000000003', tab: '#/sale', act: wait('#screen-receipt .receipt') },
+      { name: 'tickets', here: '.tk-scroll tbody tr, .tk-row', hash: '#/tickets', tab: '#/tickets', act: wait('.tk-scroll tbody tr, .tk-row') },
+      { name: 'ticket', here: '#screen-ticket .tl-row', hash: '#/ticket/30000000-0000-4000-8000-000000000004', tab: '#/tickets', act: wait('#screen-ticket h1, #screen-ticket .title') },
+      { name: 'admin', here: '#screen-admin > *', hash: '#/admin', tab: '#/admin', act: wait('#screen-admin') },
+      menu({ here: '#screen-sale #q', hash: '#/sale' })] },
   inventory: { title: 'Inventory', step: 'V2', kitTabs: true, tabCount: '\\s*\\(\\d+\\)$', pass: 'demo',
     api: { 'stock-api': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ session: session('stock_session', m.signIn(pass), ['rights']) }),
     ready: () => typeof S !== 'undefined' && !S.locked && !S.listBusy && S.reviewCount !== null && !!document.querySelector('main > *') && !document.querySelector('main [aria-busy=true]'),
     states: [
-      { name: 'pieces', hash: '#/pieces', tab: '#/pieces', act: wait('#rows tr.prow') },
-      { name: 'review', hash: '#/review', tab: '#/review', act: wait('#screen-review') },
-      { name: 'colibri', hash: '#/colibri', tab: '#/colibri' },
-      { name: 'import', hash: '#/import', tab: '#/import' },
-      { name: 'piece', hash: '#/pieces', tab: null, act: steps(wait('#rows tr.prow'), click('#rows tr.prow'), wait('#piece-page')) },
-      { name: 'piece-edit', hash: '#/pieces', tab: null, act: steps(wait('#rows tr.prow'), click('#rows tr.prow'), wait('#pc-editor-switch'), click('#pc-editor-switch'), wait('#pc-editor-band')) },
-      { name: 'training', hash: '#/pieces', tab: '#/pieces', act: steps(wait('#rows tr.prow'), click('#train-toggle'), wait('#train-band'), wait('#rows tr.prow')) },
-      menu({ hash: '#/pieces' })] },
+      { name: 'pieces', here: '#rows tr.prow', hash: '#/pieces', tab: '#/pieces', act: wait('#rows tr.prow') },
+      { name: 'review', here: '#rv-rows tr', hash: '#/review', tab: '#/review', act: wait('#screen-review') },
+      { name: 'colibri', here: '#df-rows tr', hash: '#/colibri', tab: '#/colibri' },
+      { name: 'import', here: '#screen-import #imp-guide', hash: '#/import', tab: '#/import' },
+      { name: 'piece', here: '#piece-page .pc-body', hash: '#/pieces', tab: null, act: steps(wait('#rows tr.prow'), click('#rows tr.prow'), wait('#piece-page')) },
+      { name: 'piece-edit', here: ['#piece-page .pc-body', '#pc-editor-band'], hash: '#/pieces', tab: null, act: steps(wait('#rows tr.prow'), click('#rows tr.prow'), wait('#pc-editor-switch'), click('#pc-editor-switch'), wait('#pc-editor-band')) },
+      { name: 'training', here: ['#train-band', '#rows tr.prow'], hash: '#/pieces', tab: '#/pieces', act: steps(wait('#rows tr.prow'), click('#train-toggle'), wait('#train-band'), wait('#rows tr.prow')) },
+      menu({ here: '#rows tr.prow', hash: '#/pieces' })] },
   crm: { title: 'CRM', step: 'V4a', kitTabs: false, pass: 'demo', settleMs: 140,   // it sets its pinned heights 120 ms after a resize
     menuHere: ['./', './?view=cockpit', './?view=insights'],
     api: { 'crm-api': (m, b) => m.handle(b), 'crm-cockpit': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ local: { crm_session: JSON.stringify(m.signIn(pass)) } }),
     ready: () => typeof S !== 'undefined' && !S.locked && !!document.querySelector('main > *') && !document.querySelector('main [aria-busy=true]'),
     states: [
-      { name: 'clients', act: wait('#list-host[aria-busy="false"] [data-id]') },
-      { name: 'cockpit', query: 'view=cockpit', pass: 'rep', act: wait('#cockpit-host > *') },
-      { name: 'insights', query: 'view=insights', act: wait('#ins-host > *') }]
-      .concat(['overview', 'purchases', 'cleanup', 'history'].map(t => ({ name: 'client-' + t, act: steps(wait('#list-host[aria-busy="false"] [data-id]'),
+      { name: 'clients', here: '#list-host [data-id]', act: wait('#list-host[aria-busy="false"] [data-id]') },
+      { name: 'cockpit', here: '#cockpit-host .ck-card', query: 'view=cockpit', pass: 'rep', act: wait('#cockpit-host > *') },
+      { name: 'insights', here: '#ins-host .icard', query: 'view=insights', act: wait('#ins-host > *') }]
+      .concat(['overview', 'purchases', 'cleanup', 'history'].map(t => ({ name: 'client-' + t, here: ['#drawer .card-tab[data-tab=' + t + '][aria-selected=true]', '#card-panel .drawer-section'], act: steps(wait('#list-host[aria-busy="false"] [data-id]'),
         async (page, m) => { await page.evaluate((id) => { openCard(id); }, m.RICH_ID); await page.waitForSelector('#drawer[aria-busy="false"] .drawer-body[role=tabpanel]'); await page.click('#drawer .card-tab[data-tab=' + t + ']'); },
         wait('#drawer .card-tab[data-tab=' + t + '][aria-selected=true]')) })))
-      .concat([menu({ act: steps(wait('#list-host[aria-busy="false"] [data-id]'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) })]) },
+      .concat([menu({ here: '#list-host [data-id]', act: steps(wait('#list-host[aria-busy="false"] [data-id]'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) })]) },
   catalogue: { title: 'Catalogue', step: 'V2', kitTabs: false, pass: '1234',
     menuHere: ['#/', '#/brands', '#/categories', '#/collections', '#/selection', '#/reports'],
     api: { 'catalogue-api': (m, b) => m.handle(b, []) },
     seed: (m, pass) => ({ local: { cat_session: JSON.stringify(m.signIn(pass)), cat_cart: JSON.stringify(m.MODELS.slice(0, 3).map(x => ({ m: x.model_id, v: null }))) } }),
     ready: () => typeof S !== 'undefined' && !S.locked && !!document.querySelector('main > *') && !document.querySelector('main [aria-busy=true]'),
     states: [
-      { name: 'start', hash: '#/' },
-      { name: 'brands', hash: '#/brands' },
-      { name: 'categories', hash: '#/categories' },
-      { name: 'collections', hash: '#/collections' },
-      { name: 'list', hash: '#/list', act: wait('main a.card') },
-      { name: 'model', hash: (m) => '#/model/' + encodeURIComponent(m.MODELS[0].model_id), act: wait('.mp-gallery, .mp-photo, .g-strip') },
-      { name: 'selection', hash: '#/selection', act: wait('.sel-row .nm') },
-      { name: 'reports', hash: '#/reports', prep: (m) => m.handle({ token: m.signIn('1234').token, action: 'report_create', model_id: m.MODELS[0].model_id, message: 'Zz the size is wrong' }, []), act: wait('.rep, .report, main li, main .row') },
-      { name: 'filters', kind: 'panel', scope: '.sheet', hash: '#/list', act: steps(wait('main a.card'), async (page) => { await page.click('.listbar .btn:has-text("Filters"), .listbar .btn:has-text("Фильтры")'); }, wait('.sheet .grp .chip .cnt')) },
-      { name: 'client-start', kind: 'client', hash: '#/', local: { cat_client: '1' } },
-      { name: 'client-list', kind: 'client', hash: '#/list', local: { cat_client: '1' }, act: wait('main a.card') },
-      { name: 'client-model', kind: 'client', hash: (m) => '#/model/' + encodeURIComponent(m.MODELS[0].model_id), local: { cat_client: '1' }, act: wait('.mp-gallery, .mp-photo, .g-strip') },
-      menu({ hash: '#/' })] },
+      { name: 'start', here: 'main .cards a.card', hash: '#/' },
+      { name: 'brands', here: 'main a.tile:not(.has-img)', hash: '#/brands' },
+      { name: 'categories', here: 'main a.tile.has-img', hash: '#/categories' },
+      { name: 'collections', here: ['main .chiprow a.chip', 'main a.tile'], hash: '#/collections' },
+      { name: 'list', here: ['main .listbar', 'main a.card'], hash: '#/list', act: wait('main a.card') },
+      { name: 'model', here: 'main .mp-top .mp-info', hash: (m) => '#/model/' + encodeURIComponent(m.MODELS[0].model_id), act: wait('.mp-gallery, .mp-photo, .g-strip') },
+      { name: 'selection', here: 'main .sel-row .nm', hash: '#/selection', act: wait('.sel-row .nm') },
+      { name: 'reports', here: 'main .rep', hash: '#/reports', prep: (m) => m.handle({ token: m.signIn('1234').token, action: 'report_create', model_id: m.MODELS[0].model_id, message: 'Zz the size is wrong' }, []), act: wait('.rep, .report, main li, main .row') },
+      { name: 'filters', here: ['main a.card', '.sheet .grp .chip .cnt'], kind: 'panel', scope: '.sheet', hash: '#/list', act: steps(wait('main a.card'), async (page) => { await page.click('.listbar .btn:has-text("Filters"), .listbar .btn:has-text("Фильтры")'); }, wait('.sheet .grp .chip .cnt')) },
+      { name: 'client-start', here: ['.kit-head.kit-client', 'main .cards a.card'], kind: 'client', hash: '#/', local: { cat_client: '1' } },
+      { name: 'client-list', here: ['.kit-head.kit-client', 'main a.card'], kind: 'client', hash: '#/list', local: { cat_client: '1' }, act: wait('main a.card') },
+      { name: 'client-model', here: ['.kit-head.kit-client', 'main .mp-top .mp-info'], kind: 'client', hash: (m) => '#/model/' + encodeURIComponent(m.MODELS[0].model_id), local: { cat_client: '1' }, act: wait('.mp-gallery, .mp-photo, .g-strip') },
+      menu({ here: 'main .cards a.card', hash: '#/' })] },
   tasks: { title: 'Tasks', step: 'V5', kitTabs: true, tabCount: '\\s*\\d+$', pass: 'demo',
     api: { 'tasks-api': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ session: session('tasks_session', m.signIn(pass)) }),
     ready: () => typeof S !== 'undefined' && !!S.doc && !!document.querySelector('main .screen') && !document.querySelector('main [aria-busy=true]'),
-    states: tabbed(['my', 'team', 'done']).concat([
-      { name: 'archive', hash: '#/archive', tab: '#/archive', prep: (m) => m.archive('Old finished floor task', 'Zz Tessa Boss') },
-      { name: 'task', kind: 'panel', scope: '#task-panel, .panel, #task-form', hash: '#/team', act: steps(wait('.task-open'), click('.task-open'), wait('#task-form')) },
-      menu({ hash: '#/my' })]) },
+    states: tabbed({ my: '#screen-my li.task', team: '#cols .task-open', done: '#screen-done li.task' }).concat([
+      { name: 'archive', here: '#archive-list li.task', hash: '#/archive', tab: '#/archive', prep: (m) => m.archive('Old finished floor task', 'Zz Tessa Boss') },
+      { name: 'task', here: ['#cols .task-open', '#task-form'], kind: 'panel', scope: '#task-panel, .panel, #task-form', hash: '#/team', act: steps(wait('.task-open'), click('.task-open'), wait('#task-form')) },
+      menu({ here: '#screen-my li.task', hash: '#/my' })]) },
   performance: { title: 'Performance', step: 'V4b', kitTabs: true, pass: 'boss', now: '2031-10-20T08:00:00Z',   // the month its invented sales are in
     api: { 'perf-api': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ session: session('perf_session', m.signIn(pass)) }),
     ready: () => typeof S !== 'undefined' && !S.busy && !!document.querySelector('main .screen') && !document.querySelector('main [aria-busy=true]') && !document.querySelector('#month-loading'),
-    states: tabbed(['month', 'year', 'brands', 'incentive', 'managers', 'my']).concat([
-      { name: 'inputs', hash: '#/inputs', tab: '#/inputs', act: steps(wait('#in-month-prev'), click('#in-month-prev')) },   // the month that has a target split
-      { name: 'my-seller', hash: '#/my', tab: '#/my', pass: 'ann' },
-      { name: 'rules', hash: '#/rules', tab: '#/inputs' },
-      menu({ hash: '#/month' })]) },
+    states: tabbed({ month: '#screen-month #kpi', year: '#screen-year #yr-chart-net', brands: '#screen-brands #br-table', incentive: '#screen-incentive #inc-sellers', managers: '#mgr-cards .mgr-card', my: ['#my-as', '#my-name'] }).concat([
+      { name: 'inputs', here: '#inputs-form #in-split', hash: '#/inputs', tab: '#/inputs', act: steps(wait('#in-month-prev'), click('#in-month-prev')) },   // the month that has a target split
+      { name: 'my-seller', here: '#my-togo', hash: '#/my', tab: '#/my', pass: 'ann' },
+      { name: 'rules', here: '#ws-basis-list li', hash: '#/rules', tab: '#/inputs' },
+      menu({ here: '#screen-month #kpi', hash: '#/month' })]) },
   access: { title: 'Access', step: 'V5', kitTabs: true, pass: 'demo', now: '2031-03-03T06:00:00Z',               // the days its invented sign-ins are in
     api: { 'access-api': (m, b) => m.handle(b) },
     seed: (m, pass) => ({ session: session('access_session', m.signIn(pass)) }),
     ready: () => typeof S !== 'undefined' && !!S.doc && !!document.querySelector('main .screen') && !document.querySelector('main [aria-busy=true]'),
-    states: tabbed(['people', 'rights', 'devices', 'notices', 'logins']).concat([
-      { name: 'person', kind: 'panel', scope: '#person-panel', hash: '#/people', act: steps(wait('.person'), async (page) => { await page.locator('.person', { hasText: 'Zz Nina New' }).locator('button').first().click(); }, wait('#person-panel #panel-title')) },
-      menu({ hash: '#/people' })]) },
+    states: tabbed({ people: '#people-on li.person', rights: '#matrix, #rights-host .rows .cell', devices: '#devices', notices: '#notices li.person', logins: ['#usage', '#recent'] }).concat([
+      { name: 'person', here: ['#people-on li.person', '#person-panel #panel-title'], kind: 'panel', scope: '#person-panel', hash: '#/people', act: steps(wait('.person'), async (page) => { await page.locator('.person', { hasText: 'Zz Nina New' }).locator('button').first().click(); }, wait('#person-panel #panel-title')) },
+      menu({ here: '#people-on li.person', hash: '#/people' })]) },
   home: { title: 'Home', step: 'V5', kitTabs: false, home: true, pass: 'boss', menuHere: [],
     api: { 'hub-api': (m, b) => m.handle(b) },
     seed: (m, pass) => (pass ? { local: { delardi_session: m.signIn(pass) } } : {}),
     ready: () => !!document.querySelector('.kit-head') && (!!document.querySelector('#tools:not([hidden]) .tool') || !!document.querySelector('#signin:not([hidden])')),
     states: [
-      { name: 'tiles', act: wait('#tools:not([hidden]) .tool') },
-      { name: 'tiles-few-rights', pass: 'rep', act: wait('#tools:not([hidden]) .tool.off') },
-      { name: 'signed-out', kind: 'signedout', pass: null, act: wait('#signin:not([hidden])') },
-      menu({ act: steps(wait('#tools:not([hidden]) .tool'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) }),
-      menu({ name: 'menu-few-rights', pass: 'rep', greyed: { en: ['Inventory', 'Performance'], ru: ['Склад', 'Показатели'] }, act: steps(wait('#tools:not([hidden]) .tool'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) })] }
+      { name: 'tiles', here: '#tools a.tool', act: wait('#tools:not([hidden]) .tool') },
+      { name: 'tiles-few-rights', here: ['#tools a.tool', '#tools .tool.off'], pass: 'rep', act: wait('#tools:not([hidden]) .tool.off') },
+      { name: 'signed-out', here: '#signin #pass', kind: 'signedout', pass: null, act: wait('#signin:not([hidden])') },
+      menu({ here: '#tools a.tool', act: steps(wait('#tools:not([hidden]) .tool'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) }),
+      menu({ name: 'menu-few-rights', here: '#tools .tool.off', pass: 'rep', noRight: ['inventory', 'performance', 'access'], act: steps(wait('#tools:not([hidden]) .tool'), click('.kit-burger'), wait('#kit-menu .kit-shell-panel')) })] }
 };
-for (const [id, t] of Object.entries(TOOLS)) { t.id = id; t.states.forEach(s => { s.kind = s.kind || 'page'; }); }
+for (const [id, t] of Object.entries(TOOLS)) { t.id = id; t.states.forEach(s => {
+  s.kind = s.kind || 'page';
+  s.here = [].concat(s.here || []);
+  if (!s.here.length) throw new Error(id + ' ' + s.name + ': no `here`, so nothing would tell that the state is lost');
+}); }
 // The home page's stand-in, in the shape of a tool's mock.
 function homeMock(now) {
   const w = world(), at = new Date(now).getTime();
@@ -165,9 +171,10 @@ function homeMock(now) {
 }
 
 const pages = {};
+const built = (id) => fs.readFileSync(path.join(ROOT, id === 'home' ? '' : id, 'index.html'), 'utf8');
 function pageText(id) {
   if (pages[id]) return pages[id];
-  const html = fs.readFileSync(path.join(ROOT, id === 'home' ? '' : id, 'index.html'), 'utf8');
+  const html = built(id);
   if (id === 'home') return (pages[id] = html);
   // the single sign-in (ui/hub.js) is off, as in the tools' own suites: the page starts from a session put in the tab
   const out = html.replace('<head>', '<head><script>window.__HUB_OFF = true;</script>');
@@ -181,6 +188,16 @@ async function settle(page, tool) {
   if (tool.settleMs) await page.waitForTimeout(tool.settleMs);
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
+
+// What an earlier visit left in the browser, put in before the page's own scripts, once per tab.
+const plant = (ctx, session, local) => ctx.addInitScript(([s, l]) => {
+  try {
+    if (sessionStorage.getItem('__v4seeded')) return;
+    sessionStorage.setItem('__v4seeded', '1');
+    for (const k in s) sessionStorage.setItem(k, s[k]);
+    for (const k in l) localStorage.setItem(k, l[k]);
+  } catch (e) { /* no storage */ }
+}, [session || {}, local || {}]);
 
 // open(browser, { tool, state, lang, w, h, transform, init }) → { page, errors, mock, close }. transform(html) serves a
 // changed copy of the page (the suite's own proof); init: a script put in before the page's. errors fills up with script
@@ -217,14 +234,7 @@ async function open(browser, { tool: id, state, lang, w, h, transform, init }) {
       return r.abort();
     });
     const pass = st.pass === undefined ? tool.pass : st.pass, seed = tool.seed(mock, pass);
-    await ctx.addInitScript(([s, l]) => {
-      try {
-        if (sessionStorage.getItem('__v4seeded')) return;
-        sessionStorage.setItem('__v4seeded', '1');
-        for (const k in s) sessionStorage.setItem(k, s[k]);
-        for (const k in l) localStorage.setItem(k, l[k]);
-      } catch (e) { /* no storage */ }
-    }, [seed.session || {}, Object.assign({ delardi_lang: lang }, seed.local, st.local)]);
+    await plant(ctx, seed.session, Object.assign({ delardi_lang: lang }, seed.local, st.local));
     if (init) await ctx.addInitScript(init);
     const page = await ctx.newPage();
     page.setDefaultTimeout(8000);
@@ -253,4 +263,65 @@ async function resize(o, w, h) {
   await settle(o.page, o.tool);
 }
 
-module.exports = { TOOLS, open, resize, settle };
+// A tool opened by somebody who is not signed in (the single sign-in is on here, as in the live page). left: the tool's own
+// session of an earlier visit is still in the browser, so the tool could start and load its data. The home page's address
+// answers "no content" at first, which leaves the tool's page standing to be looked at; then the address it asked for is
+// opened with the real home page. → { asked, calls, shown, signIn, errors }
+async function openSignedOut(browser, { tool: id, lang, w, h, left, transform }) {
+  const tool = TOOLS[id], now = tool.now || NOW, mock = loadMock(id, now), base = SITE + id + '/';
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce', timezoneId: 'Asia/Tashkent', locale: 'en-GB' });
+  try {
+    const asked = [], calls = [], errors = [], seed = left ? tool.seed(mock, tool.pass) : {};
+    let home = false, last = Date.now();
+    await ctx.route('**/*', async (r) => {
+      const q = r.request(), u = q.url(), page = u.split(/[?#]/)[0];
+      if (u.startsWith('data:') || u.startsWith('blob:')) return r.continue();
+      if (page === base) return r.fulfill({ status: 200, contentType: 'text/html', body: transform ? transform(built(id)) : built(id) });
+      if (page === SITE) { if (home) return r.fulfill({ status: 200, contentType: 'text/html', body: built('home') }); asked.push(u); return r.fulfill({ status: 204 }); }
+      if (u.startsWith(FN)) {
+        const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, api = tool.api[u.slice(FN.length)];
+        if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors, body: 'ok' });
+        if (api) {
+          calls.push(u.slice(FN.length));
+          const [status, data] = api(mock, JSON.parse(q.postData() || '{}'));
+          return r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(data) });
+        }
+      }
+      if (q.resourceType() === 'image') return r.fulfill({ status: 200, contentType: 'image/gif', body: PIXEL });
+      errors.push('asks for ' + u);
+      return r.abort();
+    });
+    await plant(ctx, seed.session, Object.assign({ delardi_lang: lang }, seed.local));
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', (e) => errors.push('script error: ' + e.message));
+    await page.clock.setFixedTime(new Date(now));
+    page.on('request', () => { last = Date.now(); });
+    // "commit": the load event never comes on a page that is already leaving. Then half a second in which it asks for
+    // nothing more: a tool that wants to load its data has loaded it.
+    await page.goto(base + '?season=off', { waitUntil: 'commit' });
+    await page.waitForFunction(() => !!document.querySelector('#app'));
+    while (Date.now() - last < 500) await page.waitForTimeout(100);
+    // what a person sees: at every point of a grid over the window, the opaque cover and nothing else
+    const shown = await page.evaluate(() => {
+      const c = document.getElementById('hub-cover'), out = new Set();
+      if (!c) return ['no cover over the page'];
+      const cs = getComputedStyle(c);
+      if (cs.opacity !== '1' || cs.visibility !== 'visible' || !/^rgb\(/.test(cs.backgroundColor)) out.add('the cover lets the page through');
+      for (let i = 0; i <= 10; i++) for (let j = 0; j <= 20; j++) {
+        const e = document.elementFromPoint(Math.min(innerWidth - 1, innerWidth * i / 10), Math.min(innerHeight - 1, innerHeight * j / 20));
+        if (e !== c) out.add((e ? e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') : 'nothing') + ' is on top of the cover');
+      }
+      return Array.from(out).slice(0, 3);
+    });
+    home = true;
+    let signIn = false;
+    if (asked.length) {
+      await page.goto(asked[0]);
+      signIn = await page.waitForSelector('#signin:not([hidden]) #pass').then(() => true, () => false);
+    }
+    return { asked, calls, shown, signIn, errors };
+  } finally { await ctx.close(); }
+}
+
+module.exports = { TOOLS, SITE, open, openSignedOut, resize, settle };
