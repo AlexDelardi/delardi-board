@@ -111,11 +111,13 @@ async function settled(page) {
 }
 const rowCount = (page) => page.$$eval("#rows tr.prow", (ns) => ns.length);
 const colText = (page, i) => page.$$eval("#rows tr.prow", (ns, i) => ns.map((n) => n.children[i].textContent.trim()), i);
-// tags (in the given scope) whose text breaks onto a second line
-const wrappedTags = (page, scope) => page.evaluate((sc) => [...document.querySelectorAll(sc + " .tag")].filter((t) => {
-  const r = document.createRange(); r.selectNodeContents(t);
-  return r.getClientRects().length > 1 || t.getBoundingClientRect().height > 30;
-}).map((t) => t.textContent.trim() + ":" + Math.round(t.getBoundingClientRect().height) + "/" + (() => { const r = document.createRange(); r.selectNodeContents(t); return r.getClientRects().length; })()), scope);
+// tags and state words (in the given scope) whose text breaks onto a second line
+// A state word or a tag that takes two lines: the lines its text runs over, whatever boxes stand around it.
+const wrappedTags = (page, scope) => page.evaluate((sc) => [...document.querySelectorAll(sc + " .tag, " + sc + " .state")].map((t) => {
+  const r = document.createRange(), w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), tops = new Set();
+  while (w.nextNode()) { r.selectNodeContents(w.currentNode); [...r.getClientRects()].forEach((b) => tops.add(Math.round(b.top))); }
+  return { text: t.textContent.trim(), lines: tops.size, h: Math.round(t.getBoundingClientRect().height) };
+}).filter((t) => t.lines !== 1 || t.h > 30).map((t) => t.text + ":" + t.h + "/" + t.lines), scope);
 const noHScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const listCalls = () => mock.calls.filter((c) => c.action === "list");
 // The kit's top bar and menu (ui/shell.js). barParts: the bar's visible parts, in order; barTitle: the name it shows.
@@ -161,7 +163,7 @@ const categoryOf = (k) => { const t = String(k).replace(/_/g, " ").trim(); retur
 const ORDER = ["in_stock", "reserved", "booked_out", "in_transit", "damaged", "not_received", "sold"];
 const WORDS = { in_stock: "In stock", reserved: "Reserved", booked_out: "Booked out", in_transit: "In transit",
   damaged: "Damaged", not_received: "Not received", sold: "Sold" };
-const WORDS_RU = { in_stock: "В наличии", reserved: "Резерв", booked_out: "Выдано", in_transit: "В пути",
+const WORDS_RU = { in_stock: "В наличии", reserved: "В резерве", booked_out: "Выдано", in_transit: "В пути",
   damaged: "Повреждено", not_received: "Не получено", sold: "Продано" };
 
 // The browser's only proxy is this local one, which writes down and refuses every connection: nothing the browser opens

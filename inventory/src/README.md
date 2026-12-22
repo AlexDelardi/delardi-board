@@ -61,7 +61,7 @@ not there yet is skipped):
 
 | File | What is in it |
 |---|---|
-| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`, `pl`), `el()`, `toast()` (yes / no questions are the kit's `kitConfirm`), `fmtDate` / `fmtUZS` / `fmtMoney`, `STATE_WORDS` and `stateTag(state)`, routes and `go()`, the header and tabs, the hand-over to the home page's sign-in, the lock and the idle lock (touch devices, 15 minutes), `openPiece(id)`, and the init block |
+| `app.js` | the shell: state `S`, `api()`, the dictionary (`tr`, `RU`, `pl`), `el()`, `toast()` (gone after 3 seconds; an error stays until it is closed; yes / no questions are the kit's `kitConfirm`), `fmtDate` / `fmtUZS` / `fmtMoney`, `STATE_WORDS` and `stateTag(state)` (a word without a box; a lock or a truck only before Reserved and In transit), `errorPanel(title, text, retry)`, `setTabCount(name, label, n)`, `closePanels()` (the lock and the Training switch: whatever is open over the page goes), routes and `go()`, the header and tabs, the hand-over to the home page's sign-in, the lock and the idle lock (touch devices, 15 minutes), `openPiece(id)`, and the init block |
 | `list.js` | `#/pieces`: filters, totals by state, the table, the pager (`renderList(main)`) |
 | `piece.js` | the piece page and state changes: defines `renderPiecePage(main, id)` (the `#/piece/<id>` route), `showPiece(id)`, `pieceBack()` (its Back) and `closePiece()`, called on lock and when the page is left |
 | `review.js` | the review queue (Task 5): defines `renderReview(main)`; until then `#/review` shows a placeholder |

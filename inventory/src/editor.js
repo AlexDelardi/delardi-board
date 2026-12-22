@@ -38,7 +38,6 @@ Object.assign(RU, {
   "Could not load the colours and designs.": "Не удалось загрузить цвета и модели.",
   "Shipment": "Поставка",
   "Shipped on": "Дата отгрузки",
-  "Arrival date": "Дата поступления",
   "Photo added": "Фото добавлено",
   "Main photo changed": "Главное фото изменено",
   "Photo removed": "Фото удалено",

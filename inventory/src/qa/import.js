@@ -63,7 +63,7 @@ module.exports = async (run, browser) => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
     await settled(page);
     const tabs = () => page.$$eval(".kit-tabs .kit-tab", (ns) => ns.map((n) => n.textContent.trim()));
-    check("import: a tab for a login that can change stock", (await tabs()).join() === "Pieces,Review (5),Colibri (5),Import", (await tabs()).join());
+    check("import: a tab for a login that can change stock", (await tabs()).join() === "Pieces,Review 5,Colibri 5,Import", (await tabs()).join());
     await page.click("#tab-import");
     await page.waitForSelector("#screen-import");
     check("import: says what the file is; nothing previewed yet", /A–AK/.test(await page.textContent("#imp-help")) && !(await page.$("#imp-rows")) && !(await page.$("#imp-apply")));
@@ -172,7 +172,7 @@ module.exports = async (run, browser) => {
     // wrong files
     await page.setInputFiles("#imp-file", FX("upload_wrong_headings.xlsx"));
     await page.waitForSelector("#imp-err");
-    check("wrong headings: names the missing Colibri headings, asks the server nothing", (await page.textContent("#imp-err")).trim() === "These Colibri headings are missing: Артикул, Серийный номер" && !(await page.$("#imp-rows")));
+    check("wrong headings: names the missing Colibri headings, asks the server nothing", (await page.textContent("#imp-err .err-t")).trim() === "These Colibri headings are missing: Артикул, Серийный номер" && !(await page.$("#imp-rows")));
     const before = mock.calls.filter((c) => c.action === "import").length;
     await page.setInputFiles("#imp-file", FX("not_a_workbook.xlsx"));
     await page.waitForFunction(() => /must be an \.xlsx/.test((document.querySelector("#imp-err") || {}).textContent || ""));
@@ -455,7 +455,7 @@ module.exports = async (run, browser) => {
     await page.setInputFiles("#imp-file", await makeUpload(page, "to_order_many.xlsx", Array.from({ length: 501 }, (_, i) => (
       { "Бренд": "Zz Orderhouse", "Артикул": "ZZ-OR-" + String(i + 1).padStart(4, "0"), "Статус": "Под заказ", "Категория": "кольцо" }))));
     await page.waitForSelector("#imp-err");
-    check("order: more than 500 to-order rows is refused with the server's words", (await page.textContent("#imp-err")) === "The file has more than 500 to-order rows. Split it.", await page.textContent("#imp-err"));
+    check("order: more than 500 to-order rows is refused with the server's words", (await page.textContent("#imp-err .err-t")) === "The file has more than 500 to-order rows. Split it.", await page.textContent("#imp-err"));
     const miss = await page.evaluate(() => ["To order", "Off order", "Price on request", "Sizes to order: {s}", "To order: {n}", "Off order: {n}"].filter((k) => !Object.prototype.hasOwnProperty.call(RU, k)));
     check("order: every new word has its Russian pair", miss.length === 0, miss.join("|"));
     check("order: no script errors", errors.length === 0, errors.join(" | "));

@@ -36,6 +36,11 @@ Object.assign(RU, {
   "Taken off order": "Снято с заказа",
   "Waiting for their piece": "Ждут своего изделия",
   "Of which: {list}.": "Из них: {list}.",
+  "The file was not checked.": "Файл не проверен.",
+  "The load is not confirmed.": "Загрузка не подтверждена.",
+  "Could not check the waiting rows.": "Не удалось проверить ожидающие строки.",
+  "Could not remove the row.": "Не удалось удалить строку.",
+  "Rows with errors: {n}": "Строк с ошибками: {n}",
   "Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error.":
     "Исправьте строки с ошибками и загрузите файл снова. Пока есть ошибки, ничего не загружается.",
   "Nothing to load: every row is already on file.": "Загружать нечего: все строки уже в базе.",
@@ -322,7 +327,7 @@ function renderImport(main) {
           el("td", { class: "r" }, el("button", { type: "button", class: "btn imp-remove", onclick: () => importRemoveWaiting(r), text: tr("Remove") }))))))) : null));
   }
   if (im.busy) sec.append(el("p", { class: "small", id: "imp-busy", role: "status", text: tr(im.busy) }));
-  if (im.err) sec.append(el("p", { class: "notice", role: "alert", id: "imp-err", text: im.err }));
+  if (im.err) sec.append(errorPanel(tr(im.errHead), im.err, null, { id: "imp-err" }));
   if (im.done) sec.append(el("p", { class: "notice", role: "status", id: "imp-done", text: im.done }));
   if (im.res) sec.append(...importPreview(im).filter(Boolean));   // append() would print a left-out part as "null"
   main.append(sec);
@@ -350,7 +355,7 @@ async function importFile(file) {
     Object.assign(im, { busy: null, rows: parsed.rows, res });
   } catch (e) {
     if (!current()) return;
-    Object.assign(im, { busy: null, err: e.message, res: null, rows: null });
+    Object.assign(im, { busy: null, err: e.message, errHead: "The file was not checked.", res: null, rows: null });
   }
   importRedraw();
 }
@@ -406,7 +411,7 @@ async function importApply() {
     if (res.waiting > 0) importRefreshWaiting();   // which rows wait, for the list under the message
   } catch (e) {
     if (S.imp !== im || im.seq !== seq) return;
-    Object.assign(im, { busy: null, err: e.message });
+    Object.assign(im, { busy: null, err: e.message, errHead: "The load is not confirmed." });   // no answer does not mean nothing was loaded
   }
   importRedraw();
 }
@@ -418,7 +423,7 @@ async function importCheckPending() {
     im.waiting = r.waiting; im.waitingRows = r.rows || []; im.err = null;
     im.done = !r.applied ? tr("Checked: none of the waiting pieces is in stock yet.")
       : r.waiting ? tr("Applied to {n} pieces. Still waiting: {w}.", { n: r.applied, w: r.waiting }) : tr("Applied to {n} pieces.", { n: r.applied });
-  } catch (e) { if (S.imp !== im || S.locked) return; im.err = e.message; }
+  } catch (e) { if (S.imp !== im || S.locked) return; im.err = e.message; im.errHead = "Could not check the waiting rows."; }
   importRedraw();
 }
 // A row loaded by mistake (a test row, a wrong serial) never finds its piece: it can be taken off the waiting list.
@@ -432,7 +437,7 @@ async function importRemoveWaiting(row) {
     if (S.imp !== im || S.locked) return;
     im.waiting = r.waiting; im.waitingRows = r.rows || []; im.err = null;
     im.done = tr("Removed the waiting row for {s}.", { s: [row.brand, row.serial].filter((x) => !blank(x)).join(" ") });
-  } catch (e) { if (S.imp !== im || S.locked) return; im.err = e.message; }
+  } catch (e) { if (S.imp !== im || S.locked) return; im.err = e.message; im.errHead = "Could not remove the row."; }
   importRedraw();
 }
 // After a load the list of waiting rows is asked again (the load answers with their number only).
@@ -539,7 +544,7 @@ function importPreview(im) {
     el("div", { class: "totals", id: "imp-summary" }, nCreate ? card("create", "New pieces", nCreate) : null, card("update", "Will update", s.update), card("same", "No change", s.same),
       card("pending", "Waiting for the piece", s.pending), card("error", "Errors", s.error, s.error ? "bad" : "")),
     importSummaryLine(s) ? el("p", { class: "small", id: "imp-summary-line", text: importSummaryLine(s) }) : null,
-    s.error ? el("p", { class: "notice", role: "alert", id: "imp-blocked", text: tr("Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error.") })
+    s.error ? errorPanel(tr("Rows with errors: {n}", { n: s.error }), tr("Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error."), null, { id: "imp-blocked" })
       : toLoad === 0 ? el("p", { class: "notice", id: "imp-nothing", text: tr("Nothing to load: every row is already on file.") })
       : el("div", { class: "imp-actions" }, el("button", { type: "button", class: "btn primary", id: "imp-apply", disabled: im.busy ? true : null, onclick: importApply,
           text: tr("Load {n} rows", { n: toLoad }) })),

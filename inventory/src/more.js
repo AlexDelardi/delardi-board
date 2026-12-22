@@ -17,7 +17,6 @@ Object.assign(RU, {
   "No Colibri record has been loaded for this piece yet.": "Запись Colibri для этого изделия ещё не загружена.",
   "Could not load this.": "Не удалось загрузить.",
   "Arrival": "Приход",
-  "Arrival date": "Дата прихода",
   "Codes": "Коды",
   "Colibri barcode": "Штрихкод Colibri",
   "Era barcode": "Штрихкод Era",
@@ -106,8 +105,7 @@ function moreBody(pc) {
   const m = pc.more;
   if (!m || m.busy) return [el("p", { class: "small", text: tr("Loading…") })];
   if (m.err) {
-    return [el("p", { class: "notice", role: "alert", id: "pc-more-err", text: tr("Could not load this.") + " " + m.err }),
-      el("div", {}, el("button", { type: "button", class: "btn", id: "pc-more-retry", onclick: () => { pc.more = null; loadMore(); renderPiece(); }, text: tr("Try again") }))];
+    return [errorPanel(tr("Could not load this."), m.err, () => { pc.more = null; loadMore(); renderPiece(); }, { id: "pc-more-err", retryId: "pc-more-retry" })];
   }
   return pc.tab === "colibri" ? colibriBody(m.d) : originBody(m.d, m.cost);
 }

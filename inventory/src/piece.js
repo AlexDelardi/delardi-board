@@ -62,6 +62,7 @@ Object.assign(RU, {
   "{s} is back in stock.": "{s}: снова в наличии.",
   "Client: {c}": "Клиент: {c}",
   "Until: {d}": "До: {d}",
+  "The change was not saved.": "Изменение не сохранено.",
   "Could not open this piece.": "Не удалось открыть изделие.",
   "Missing from the stock export": "Нет в выгрузке остатков",
   "Serial number reused": "Серийный номер повторно",
@@ -119,7 +120,7 @@ Object.assign(RU, {
 // ops_piece_events.reason → words
 const REASON_WORDS = {
   initial_load: ["First load", "Первичная загрузка"], arrived: ["Arrived", "Поступило"], shipped: ["Shipped", "Отгружено"], sold: ["Sold", "Продано"],
-  refunded: ["Refunded", "Возврат"], reserved: ["Reserved", "Резерв"], released: ["Released", "Снят резерв"],
+  refunded: ["Refunded", "Возврат"], reserved: ["Reserved", "В резерве"], released: ["Released", "Снят резерв"],
   booked_out: ["Booked out", "Выдано"], returned_from_loan: ["Returned", "Возвращено"], damaged: ["Damaged", "Повреждено"],
   repaired: ["Repaired", "Отремонтировано"], review_resolved: ["Review resolved", "Проверка закрыта"],
   serial_reused: ["Serial reused", "Серийный номер повторно"],
@@ -340,14 +341,14 @@ function renderPiece() {
   if (pc.missing) {
     body.push(head(tr("This piece was not found.")));
   } else if (pc.err) {
-    body.push(head(tr("Piece")), el("p", { class: "notice", role: "alert", text: tr("Could not open this piece.") + " " + pc.err }));
+    body.push(head(tr("Piece")), errorPanel(tr("Could not open this piece."), pc.err, () => showPiece(pc.id)));
   } else if (!d) {
     body.push(head(tr("Piece")), el("p", { class: "small", text: tr("Loading…") }));
   } else {
     const title = [p.brand, p.model_name].filter((x) => !blank(x)).join(" · ") || p.serial || "—";
     body.push(head(title, "pc-title"),
       el("div", { class: "pc-state" }, stateTag(p.state), el("span", { class: "since small", text: tr("since {d}", { d: fmtDate(p.state_since) }) })));
-    if (pc.notice) body.push(el("p", { class: "notice", role: "alert", id: "pc-notice", text: pc.notice }));
+    if (pc.notice) body.push(errorPanel(tr("The change was not saved."), pc.notice, null, { id: "pc-notice" }));
     if (editing()) body.push(editorBand());                    // editor.js
     if (!S.training) body.push(pieceTabs(pc));        // a training piece has no Colibri record, origin or cost
     if (!S.training && pc.tab && pc.tab !== "overview") body.push(...moreBody(pc));

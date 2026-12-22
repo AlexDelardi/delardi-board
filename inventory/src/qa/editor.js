@@ -31,7 +31,7 @@ module.exports = async (run, browser) => {
     await page.fill("#pe-note", "Counted by hand");
     await page.click("#pe-state-submit");
     await yes(page);
-    await page.waitForFunction(() => /Damaged/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => /Damaged/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     const c1 = editCalls("edit_state").pop();
     check("editor status: edit_state sent with the state and the note, the page redrawn from the answer", c1.piece_id === tp.piece_id && c1.state === "damaged" && c1.note === "Counted by hand" && !("client_id" in c1) && tp.state === "damaged"
       && /Counted by hand/.test(await page.textContent("#pc-history li:first-child")) && !!(await page.$("#pc-editor-band")), JSON.stringify(c1));
@@ -42,7 +42,7 @@ module.exports = async (run, browser) => {
     await page.fill("#pe-note", "Held for the client");
     await page.click("#pe-state-submit");
     await yes(page);
-    await page.waitForFunction(() => /Reserved/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => /Reserved/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     const c2 = editCalls("edit_state").pop();
     check("editor status: client and until are sent for Reserved", c2.client_id === "dld-9001" && c2.until === "2026-12-24", JSON.stringify(c2));
     // a refusal shows in its block
@@ -247,7 +247,7 @@ module.exports = async (run, browser) => {
     await page.fill("#pe-note", "Chipped");
     await page.click("#pe-state-submit");
     await yes(page);
-    await page.waitForFunction(() => /Damaged/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => /Damaged/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     check("editor busy: a status change leaves the unsaved details input alone", await page.$eval("#pe-size", (n) => n.value) === "ZZ-S9" && await page.$eval("#pe-barcode", (n) => n.value) === "ZZ-SLOW-1");
     // a refusal in the details block survives a successful status change
     await page.fill("#pe-serial", mock.pieces.find((q) => q !== sp && q.brand === sp.brand && q.state === "in_stock").serial);
@@ -257,7 +257,7 @@ module.exports = async (run, browser) => {
     await page.fill("#pe-note", "Fine again");
     await page.click("#pe-state-submit");
     await yes(page);
-    await page.waitForFunction(() => /In stock/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => /In stock/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     check("editor busy: the other block keeps its error and its input", /already on another piece/.test(await page.textContent("#pe-fields-err")) && await page.$eval("#pe-size", (n) => n.value) === "ZZ-S9");
     check("editor busy: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
@@ -670,7 +670,7 @@ module.exports = async (run, browser) => {
     await page.fill("#pe-until", "2026-12-24");
     await page.click("#pe-state-submit");
     await yes(page);
-    await page.waitForFunction(() => /Reserved/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => /Reserved/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     check("editor review: a real until date is sent after the refusal", editCalls("edit_state").pop().until === "2026-12-24" && tp.state === "reserved");
     // a 409 of edit_state: the piece is asked again (the stale page is replaced) and the refusal stays in its block
     tp.state = "damaged";
@@ -679,7 +679,7 @@ module.exports = async (run, browser) => {
     let p0 = pieceCalls();
     await page.click("#pe-state-submit");
     await yes(page);
-    await page.waitForFunction(() => /Damaged/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => /Damaged/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     check("editor review: after a 409 of edit_state the piece is reloaded and the refusal stays in the Status block",
       pieceCalls() > p0 && (await page.textContent("#pe-state-err")).trim() === "The piece already has this status." && !!(await page.$("#pc-edit-state #pe-state-err:not([hidden])"))
       && !(await page.$$eval("#pe-state option", (ns) => ns.map((n) => n.value))).includes("damaged") && await page.$eval("#pe-state", (n) => n.value) === "");
@@ -700,7 +700,7 @@ module.exports = async (run, browser) => {
     await page.fill("#pe-serial", "ZZ.REVIEW.1");
     p0 = pieceCalls();
     await page.click("#pe-fields-submit");
-    await page.waitForFunction(() => /Sold/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => /Sold/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     check("editor review: after a 409 of edit_piece the piece is reloaded and the refusal stays in the Correct details block",
       editCalls("edit_piece").length === n0 + 1 && pieceCalls() > p0 && (await page.textContent("#pe-fields-err")).trim() === "A sold piece: only barcode, size and colour can be corrected."
       && !!(await page.$("#pc-edit-fields #pe-fields-err:not([hidden])")) && !(await page.$("#pc-edit-state")) && !(await page.$("#pe-serial")));
@@ -797,7 +797,7 @@ module.exports = async (run, browser) => {
     check("status: Cancel sends nothing and keeps the choice and the reason", states().length === n0 && await page.$eval("#pe-state", (n) => n.value) === "damaged" && await page.$eval("#pe-note", (n) => n.value) === "ZZ chipped clasp" && sp.state === "in_stock");
     await page.click("#pe-state-submit");
     await yes(page);
-    await page.waitForFunction(() => /Damaged/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => /Damaged/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     check("status: once confirmed edit_state is sent once", states().length === n0 + 1 && states().pop().state === "damaged" && states().pop().note === "ZZ chipped clasp");
     // a hold names its client and date too
     await page.selectOption("#pe-state", "reserved");
@@ -821,7 +821,7 @@ module.exports = async (run, browser) => {
     const ru = await cfInfo(page);
     check("status RU: the question, the row, the reason and the verb in Russian", ru.title === "Изменить статус " + sp.serial + "?" && rowsAre(ru, [["Статус", "Повреждено", "В наличии"]]) && /Причина: ZZ ok/.test(ru.text) && ru.ok === "Изменить статус", JSON.stringify(ru));
     await yes(page);
-    await page.waitForFunction(() => /В наличии/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => /В наличии/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     await page.evaluate(() => setLang("en"));
     check("status: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();

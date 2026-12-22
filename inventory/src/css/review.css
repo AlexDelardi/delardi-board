@@ -7,7 +7,6 @@
 .tbl.reviews td.rk .rv-note { display: block; margin-top: 4px; color: var(--slate); font-weight: 400; }
 .tbl.reviews td.since { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tbl.reviews td.st { white-space: nowrap; }
-.tbl.reviews td.st .tag { white-space: nowrap; }
 .tbl.reviews .rv-piece { display: block; width: 100%; height: auto; padding: 4px 0; text-align: left; text-decoration: none; font-weight: 400; }
 .tbl.reviews .rv-piece .serial { display: block; font-weight: 700; text-decoration: underline; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tbl.reviews .rv-piece .ref-m { display: block; color: var(--slate); margin-top: 2px; overflow-wrap: anywhere; }

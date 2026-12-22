@@ -22,6 +22,7 @@ Object.assign(RU, {
   "Clear filters": "Сбросить фильтры",
   "Search the values": "Поиск по значениям",
   "Loading the values…": "Загружаю значения…",
+  "Could not load the values.": "Не удалось загрузить значения.",
   "No values under these filters.": "При этих фильтрах значений нет.",
   "Nothing matches.": "Ничего не найдено.",
 });
@@ -192,7 +193,7 @@ function renderFacet() {
   };
   pop.innerHTML = "";
   if (f.loading) pop.append(el("p", { class: "small fp-msg", role: "status", text: tr("Loading the values…") }));
-  else if (f.error) pop.append(el("p", { class: "notice fp-msg", role: "alert", text: f.error }));
+  else if (f.error) pop.append(errorPanel(tr("Could not load the values."), f.error, () => openFacet(f.col)));
   else if (!f.values.length) pop.append(el("p", { class: "small fp-msg", text: tr("No values under these filters.") }));
   else {
     const q = f.q.trim().toLowerCase();

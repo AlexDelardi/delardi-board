@@ -163,8 +163,7 @@ function drawResults() {
   rows.innerHTML = "";
   if (S.listError) {
     rows.append(el("tr", { class: "empty" }, el("td", { colspan: S.training ? "8" : "7" },
-      el("p", { class: "notice", role: "alert", text: tr("Could not load the list.") + " " + S.listError }),
-      el("button", { type: "button", class: "btn", onclick: () => loadList(), text: tr("Try again") }))));
+      errorPanel(tr("Could not load the list."), S.listError, () => loadList()))));
   } else if (!L) {
     rows.append(el("tr", { class: "empty" }, el("td", { colspan: S.training ? "8" : "7", text: tr("Loading…") })));
   } else if (!L.rows.length) {

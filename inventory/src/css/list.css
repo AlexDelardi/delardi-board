@@ -89,7 +89,6 @@ th.sorted .th-sort .arr { opacity: 1; }
 .tbl.pieces .ref-m { display: block; color: var(--slate); margin-top: 2px; }
 .tbl.pieces td.brand { overflow-wrap: break-word; }   /* whole words: a brand never splits mid-word */
 .tbl.pieces td.st { white-space: nowrap; }
-.tbl.pieces td.st .tag { white-space: nowrap; }   /* a state tag is always one line; the Reference column gives way */
 .tbl.pieces tbody tr.prow { cursor: pointer; }
 .tbl.pieces tbody tr.prow:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
 .tbl.pieces .empty td { padding: 32px 12px; text-align: center; color: var(--slate); }
@@ -116,7 +115,8 @@ th.sorted .th-sort .arr { opacity: 1; }
   .tbl.pieces { min-width: 640px; }
   .tbl.pieces th, .tbl.pieces td { font-size: 13px; }
   .tbl.pieces th:first-child, .tbl.pieces td:first-child { position: sticky; left: 0; z-index: 1; background: var(--white); border-right: 1px solid var(--mist); }
-  .tbl.pieces thead th:first-child { background: var(--card); }
+  .tbl.pieces tbody tr:nth-child(even) td:first-child { background: var(--card); }   /* the fixed column is filled as its row and its head are */
+  .tbl.pieces thead th:first-child { background: var(--mist); }
   .th-filter, .screen.training .th-filter { min-width: var(--tap); }
   .th-sort { min-width: var(--tap); }
   #screen-pieces .screen-head .aside { justify-content: stretch; }

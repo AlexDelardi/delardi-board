@@ -8,7 +8,7 @@ module.exports = async (run, browser) => {
   // ------------------------------------------------------ the piece page
   const setCalls = () => mock.calls.filter((c) => c.action === "set_state");
   const onPage1 = (p) => mock.expectList({}).rows.some((r) => r.piece_id === p.piece_id);
-  const stateIn = (page) => page.$eval("#piece-page .pc-state .tag", (n) => n.textContent.trim());
+  const stateIn = (page) => page.$eval("#piece-page .pc-state .state", (n) => n.textContent.trim());
   await run("piece page: layout, history, links", async () => {
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
@@ -264,7 +264,7 @@ module.exports = async (run, browser) => {
     await page.click("#pf-submit");
     await page.waitForSelector(CF);
     await yes(page);
-    await page.waitForFunction(() => !document.querySelector("#pc-form") && /Reserved/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => !document.querySelector("#pc-form") && /Reserved/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     const sc = setCalls().pop();
     check("reserve: set_state carries state, client and until", sc.state === "reserved" && sc.client_id === "DLD-9001" && sc.until === "2026-12-24" && sc.piece_id === piece.piece_id, JSON.stringify(sc));
     check("reserve: the page redraws from the answer (client name, until)", /Zz Соколова Мария Андреевна/.test(norm(await page.textContent("#pc-hold"))) &&
@@ -274,7 +274,7 @@ module.exports = async (run, browser) => {
     check("reserve: a toast says so", /Reserved/.test(await page.textContent("#toast")) && await page.$eval("#toast", (t) => t.classList.contains("show")));
     await back(page);
     await settled(page);
-    check("reserve: back on the list, the row tag follows", await page.$eval(`#rows tr[data-id="${piece.piece_id}"] .tag`, (n) => n.textContent.trim()) === "Reserved");
+    check("reserve: back on the list, the row tag follows", await page.$eval(`#rows tr[data-id="${piece.piece_id}"] .state`, (n) => n.textContent.trim()) === "Reserved");
     const after = { in_stock: await cardN("in_stock"), reserved: await cardN("reserved") };
     check("reserve: the totals follow (in stock −1, reserved +1)", after.in_stock === before.in_stock - 1 && after.reserved === before.reserved + 1, JSON.stringify([before, after]));
     await openId(page, piece.piece_id);
@@ -286,20 +286,20 @@ module.exports = async (run, browser) => {
     await page.waitForSelector(CF);
     check("back in stock: confirm names the piece", /ZZ\.00\.\d+/.test(norm(await page.textContent(".kit-confirm .kit-dlg-title"))) && norm(await page.textContent(".kit-confirm .kit-dlg-title")).includes(piece.serial));
     await yes(page);
-    await page.waitForFunction(() => /In stock/.test(document.querySelector("#piece-page .pc-state .tag").textContent) && !document.querySelector("#pc-form"));
+    await page.waitForFunction(() => /In stock/.test(document.querySelector("#piece-page .pc-state .state").textContent) && !document.querySelector("#pc-form"));
     check("back in stock: the page is In stock again, the note went along", setCalls().pop().note === "Client declined" && (await actionLabels(page)).join() === "Reserve,Book out,Damaged");
     // Book out with a note, no client, no date
     await page.click('#pc-actions button[data-act="booked_out"]');
     await page.fill("#pf-note", "Showing to Zz Invented Client Two");
     await page.click("#pf-submit");
     await yes(page);
-    await page.waitForFunction(() => /Booked out/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => /Booked out/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     const bc = setCalls().pop();
     check("book out: client and until are empty, the note is sent", bc.state === "booked_out" && !bc.client_id && !bc.until && bc.note === "Showing to Zz Invented Client Two", JSON.stringify(bc));
     // 409: an unknown client from the database
     await page.click('#pc-actions button[data-act="in_stock"]');
     await page.click("#pf-submit"); await yes(page);
-    await page.waitForFunction(() => /In stock/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => /In stock/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     await page.click('#pc-actions button[data-act="reserved"]');
     await page.fill("#pf-client", "DLD-9999");
     await page.click("#pf-submit"); await yes(page);
@@ -310,11 +310,11 @@ module.exports = async (run, browser) => {
     // a lower-case reference that exists is accepted and stored upper-case
     await page.fill("#pf-client", "dld-9001");
     await page.click("#pf-submit"); await yes(page);
-    await page.waitForFunction(() => /Reserved/.test(document.querySelector("#piece-page .pc-state .tag").textContent) && !document.querySelector("#pc-form"));
+    await page.waitForFunction(() => /Reserved/.test(document.querySelector("#piece-page .pc-state .state").textContent) && !document.querySelector("#pc-form"));
     check("lower-case client: accepted, stored upper-case", mock.pieces.find((p) => p.piece_id === piece.piece_id).hold_client_id === "DLD-9001", String(mock.pieces.find((p) => p.piece_id === piece.piece_id).hold_client_id));
     await page.click('#pc-actions button[data-act="in_stock"]');
     await page.click("#pf-submit"); await yes(page);
-    await page.waitForFunction(() => /In stock/.test(document.querySelector("#piece-page .pc-state .tag").textContent) && !document.querySelector("#pc-form"));
+    await page.waitForFunction(() => /In stock/.test(document.querySelector("#piece-page .pc-state .state").textContent) && !document.querySelector("#pc-form"));
     // 409: the piece was sold meanwhile
     const other = mock.pieces.filter((p) => p.state === "in_stock" && onPage1(p) && p.piece_id !== piece.piece_id)[0];
     await openId(page, other.piece_id);
@@ -322,12 +322,12 @@ module.exports = async (run, browser) => {
     await page.fill("#pf-note", "Scratch on the case");
     mock.sellNow(other.piece_id);
     await page.click("#pf-submit"); await yes(page);
-    await page.waitForFunction(() => /Sold/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => /Sold/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     check("409: the piece is reloaded and shows Sold, no change buttons", (await actionLabels(page)).length === 0 && !(await page.$("#pc-form")));
-    check("409: the refusal sentence is on screen in the notice", norm(await page.textContent("#pc-notice")) === "state sold → damaged is not allowed", norm(await page.textContent("#pc-notice")));
+    check("409: the refusal sentence is on screen in the notice", norm(await page.textContent("#pc-notice .err-t")) === "state sold → damaged is not allowed", norm(await page.textContent("#pc-notice")));
     await toList(page);
     await settled(page);
-    check("409: the list row follows to Sold", await page.$eval(`#rows tr[data-id="${other.piece_id}"] .tag`, (n) => n.textContent.trim()) === "Sold");
+    check("409: the list row follows to Sold", await page.$eval(`#rows tr[data-id="${other.piece_id}"] .state`, (n) => n.textContent.trim()) === "Sold");
     check("changes: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
@@ -377,11 +377,11 @@ module.exports = async (run, browser) => {
     await page.click("#piece-back");
     await page.waitForTimeout(100);
     check("back: the page's Back is ignored while the request is in flight", !!(await page.$("#piece-page #pc-title")) && await page.evaluate((i) => location.hash === "#/piece/" + i, pcs[0].piece_id));
-    await page.waitForFunction(() => /Reserved/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => /Reserved/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     check("in flight: the answer redraws the page and the toast shows", /Reserved/.test(await page.textContent("#toast")));
     await back(page);
     await settled(page);
-    check("in flight: back on the list, row and totals follow", await page.$eval(`#rows tr[data-id="${pcs[0].piece_id}"] .tag`, (n) => n.textContent.trim()) === "Reserved" &&
+    check("in flight: back on the list, row and totals follow", await page.$eval(`#rows tr[data-id="${pcs[0].piece_id}"] .state`, (n) => n.textContent.trim()) === "Reserved" &&
       (await cardN("reserved")) === before.reserved + 1 && (await cardN("in_stock")) === before.in_stock - 1);
     // the page left another way (the browser's Back) while in flight: still toast and refresh
     const b2 = { in_stock: await cardN("in_stock"), reserved: await cardN("reserved") };
@@ -394,7 +394,7 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => /Reserved/.test(document.querySelector("#toast").textContent));
     await page.waitForFunction(() => !S.listBusy);
     check("closed in flight: the toast shows and the list refreshes", !(await page.$("#piece-page")) &&
-      await page.$eval(`#rows tr[data-id="${pcs[1].piece_id}"] .tag`, (n) => n.textContent.trim()) === "Reserved" &&
+      await page.$eval(`#rows tr[data-id="${pcs[1].piece_id}"] .state`, (n) => n.textContent.trim()) === "Reserved" &&
       (await cardN("reserved")) === b2.reserved + 1 && (await cardN("in_stock")) === b2.in_stock - 1);
     delete mock.delay.set_state;
     check("in flight: no script errors", errors.length === 0, errors.join(" | "));
@@ -486,7 +486,7 @@ module.exports = async (run, browser) => {
     check("RU: the confirm", norm(await page.textContent(".kit-confirm .kit-dlg-title")) === "Резервировать " + ins.serial + "?", norm(await page.textContent(".kit-confirm .kit-dlg-title")));
     const rui = await cfInfo(page);
     check("RU: the confirm's verb, Отмена and the list of changes in Russian", rui.ok === "Резервировать" && rui.cancel === "Отмена" &&
-      rowsAre(rui, [["Серийный номер", "", ins.serial], ["Статус", "В наличии", "Резерв"]]), JSON.stringify(rui));
+      rowsAre(rui, [["Серийный номер", "", ins.serial], ["Статус", "В наличии", "В резерве"]]), JSON.stringify(rui));
     await no(page);
     await page.click("#pf-cancel");
     await page.click('#pc-actions button[data-act="booked_out"]');
@@ -756,7 +756,7 @@ module.exports = async (run, browser) => {
     check("transfer: Cancel sends nothing and keeps the form", callsOf("train_send").length === 0 && !!(await page.$("#pc-form")));
     await page.click("#pf-submit");
     await yes(page);
-    await page.waitForFunction(() => document.querySelector("#piece-page .pc-state .tag").textContent.trim() === "In transfer");
+    await page.waitForFunction(() => document.querySelector("#piece-page .pc-state .state").textContent.trim() === "In transfer");
     const send = callsOf("train_send").pop();
     check("transfer: train_send with the piece, the store code and the note", send && send.piece_id === trainId(1) && send.to_store === "TRN-B" && send.note === "For the weekend event", JSON.stringify(send));
     const hold = norm(await page.textContent("#pc-hold"));
@@ -775,7 +775,7 @@ module.exports = async (run, browser) => {
     const rci = await cfInfo(page);
     check("receive: the list of changes: the serial, the status In transfer → In stock, the store A → B", rowsAre(rci, [["Serial number", "", "TRN-0001"], ["Status", "In transfer", "In stock"], ["Store", "Training store A", "Training store B"]]), JSON.stringify(rci.rows));
     await confirmYes(page);
-    await page.waitForFunction(() => document.querySelector("#piece-page .pc-state .tag").textContent.trim() === "In stock");
+    await page.waitForFunction(() => document.querySelector("#piece-page .pc-state .state").textContent.trim() === "In stock");
     check("receive: train_receive, and the piece is in the other store", callsOf("train_receive").length === 1 && /Store\s*Training store B/.test(norm(await page.textContent("#pc-facts"))) && !(await page.$("#pc-hold")));
     check("receive: history says Received", /Received/.test(norm(await page.textContent("#pc-history li"))));
     // send it back and call it back
@@ -783,7 +783,7 @@ module.exports = async (run, browser) => {
     check("transfer back: now only store A can be chosen", (await page.$$eval("#pf-store option", (ns) => ns.map((n) => n.value))).join("|") === "TRN-A");
     await page.click("#pf-submit");
     await confirmYes(page);
-    await page.waitForFunction(() => document.querySelector("#piece-page .pc-state .tag").textContent.trim() === "In transfer");
+    await page.waitForFunction(() => document.querySelector("#piece-page .pc-state .state").textContent.trim() === "In transfer");
     await page.click('#pc-actions button[data-act="cancel_transfer"]');
     await page.fill("#pf-note", "Sent by mistake");
     await page.click("#pf-submit");
@@ -791,19 +791,19 @@ module.exports = async (run, browser) => {
     check("cancel transfer: same lines, the list of changes In transfer → In stock", cti.text.includes("It goes back to stock in Training store B.") && cti.text.includes("Sent by mistake") &&
       rowsAre(cti, [["Serial number", "", "TRN-0001"], ["Status", "In transfer", "In stock"]]), JSON.stringify(cti));
     await confirmYes(page);
-    await page.waitForFunction(() => document.querySelector("#piece-page .pc-state .tag").textContent.trim() === "In stock");
+    await page.waitForFunction(() => document.querySelector("#piece-page .pc-state .state").textContent.trim() === "In stock");
     const cancel = callsOf("train_cancel").pop();
     check("cancel: train_cancel with the note, the piece stays where it was", cancel && cancel.note === "Sent by mistake" && /Store\s*Training store B/.test(norm(await page.textContent("#pc-facts"))));
     // received by the other store behind the page's back: the refusal is shown and the panel catches up
     await page.click('#pc-actions button[data-act="transfer"]');
     await page.click("#pf-submit");
     await confirmYes(page);
-    await page.waitForFunction(() => document.querySelector("#piece-page .pc-state .tag").textContent.trim() === "In transfer");
+    await page.waitForFunction(() => document.querySelector("#piece-page .pc-state .state").textContent.trim() === "In transfer");
     mock.trainReceiveNow(trainId(1));
     await page.click('#pc-actions button[data-act="receive"]');
     await page.click("#pf-submit");
     await confirmYes(page);
-    await page.waitForFunction(() => document.querySelector("#pc-notice") && document.querySelector("#piece-page .pc-state .tag").textContent.trim() === "In stock");
+    await page.waitForFunction(() => document.querySelector("#pc-notice") && document.querySelector("#piece-page .pc-state .state").textContent.trim() === "In stock");
     check("receive refused: the notice says why and the page shows the piece as it is", /not in transfer/.test(await page.textContent("#pc-notice")) && !(await page.$("#pc-form")));
     // the ordinary changes go to the training actions
     await back(page);
@@ -812,7 +812,7 @@ module.exports = async (run, browser) => {
     await page.fill("#pf-client", "DLD-9001");
     await page.click("#pf-submit");
     await confirmYes(page);
-    await page.waitForFunction(() => document.querySelector("#piece-page .pc-state .tag").textContent.trim() === "Reserved");
+    await page.waitForFunction(() => document.querySelector("#piece-page .pc-state .state").textContent.trim() === "Reserved");
     check("training reserve: train_set_state, never set_state", callsOf("train_set_state").length === 1 && callsOf("set_state").length === 0 && callsOf("piece").length === 0);
     check("training reserve: a reserved piece cannot be transferred", (await actionLabels(page)).join("|") === "Back in stock");
     check("training: the real pieces are as they were", mock.pieces.filter((x) => x.state === "in_stock").length === 30 && mock.pieces.filter((x) => x.state === "reserved").length === 5);
@@ -866,7 +866,7 @@ module.exports = async (run, browser) => {
     check("arrived: Cancel sends nothing and keeps the form", arriveCalls().length === nA && !!(await page.$("#pc-form")));
     await page.click("#pf-submit");
     await yes(page);
-    await page.waitForFunction(() => !document.querySelector("#pc-form") && /In stock/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => !document.querySelector("#pc-form") && /In stock/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     const a1 = arriveCalls().pop();
     check("arrived: sent with the piece and no serial; the page is redrawn as in stock", a1 && a1.piece_id === tq.piece_id && !("serial" in a1) && !(await page.$("#pc-arrive"))
       && (await actionLabels(page)).join() === "Reserve,Book out,Damaged", JSON.stringify(a1));
@@ -898,7 +898,7 @@ module.exports = async (run, browser) => {
     const at = await cfInfo(page);
     check("arrived: the serial entered is a row of the list", rowsAre(at, [["Serial number", "", "ZZ.ARR.55555"], ["Status", "In transit", "In stock"]]) && at.title === "Mark ZZ.ARR.55555 as arrived?", JSON.stringify(at));
     await yes(page);
-    await page.waitForFunction(() => !document.querySelector("#pc-form") && /In stock/.test(document.querySelector("#piece-page .pc-state .tag").textContent));
+    await page.waitForFunction(() => !document.querySelector("#pc-form") && /In stock/.test(document.querySelector("#piece-page .pc-state .state").textContent));
     check("arrived: the serial is sent and shown", arriveCalls().pop().serial === "ZZ.ARR.55555" && /ZZ\.ARR\.55555/.test(await page.textContent("#pc-facts")) && !/No serial yet/.test(await page.textContent("#pc-facts")));
     // the server's message for a refusal it did not name is shown as it is
     check("arrived: the database's words map", await page.evaluate(() => arriveError("serial needed") === "Enter the serial number." && arriveError("The piece is not in transit.") === "The piece is not in transit."));

@@ -77,7 +77,7 @@ module.exports = async (run, browser) => {
     await page.setViewportSize({ width: 1024, height: 768 }); await page.waitForTimeout(100);
     // tabs
     const tabs = await page.$$eval(".kit-tabs .kit-tab", (ns) => ns.map((n) => n.textContent.trim() + (n.getAttribute("aria-current") === "page" ? "*" : "")));
-    check("tabs: Pieces (current), Review with its count, and Import for a login that can change stock", tabs.join() === "Pieces*,Review (5),Colibri (5),Import", tabs.join());
+    check("tabs: Pieces (current), Review with its count, and Import for a login that can change stock", tabs.join() === "Pieces*,Review 5,Colibri 5,Import", tabs.join());
     check("routes: the default is #/pieces", await page.evaluate(() => route().name === "pieces"));
     await page.click(".kit-tabs .kit-tab >> text=Review");
     await page.waitForSelector("#screen-review");
@@ -107,7 +107,7 @@ module.exports = async (run, browser) => {
       norm(await page.textContent("header.kit-head [data-part=lock]")) === "Заблокировать" &&
       await page.evaluate(() => { const b = document.querySelector("header.kit-head .kit-burger"); b.click(); const t = document.querySelector("#kit-menu [data-part=tools] .kit-p-lbl").textContent; kitMenuClose(); return t === "Инструменты" && b.getAttribute("aria-label") === "Меню"; }));
     const tabs = await page.$$eval(".kit-tabs .kit-tab", (ns) => ns.map((n) => n.textContent.trim()));
-    check("RU: tabs Изделия / Проверка / Импорт", tabs.join() === "Изделия,Проверка (5),Colibri (5),Импорт", tabs.join());
+    check("RU: tabs Изделия / Проверка / Импорт", tabs.join() === "Изделия,Проверка 5,Colibri 5,Импорт", tabs.join());
     const heads = await page.$$eval(".tbl thead th", (ns) => ns.map((n) => n.textContent.replace(/[↕↑↓▾]/g, "").trim()));   // without the sort arrow and the checklist ▾
     check("RU: the column heads", heads.join("|") === "Серийный №|Бренд|Артикул / Модель|Размер|Статус|Поступило|Цена", heads.join("|"));
     const opts = await page.$$eval("#f-state option", (ns) => ns.map((n) => n.textContent.trim()));
@@ -141,11 +141,11 @@ module.exports = async (run, browser) => {
     const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
     await settled(page);
     const tags = await page.evaluate(() => Object.keys(STATE_WORDS).map((s) => { const t = stateTag(s); return s + ":" + t.className + ":" + t.textContent; }));
-    check("hooks: STATE_WORDS has the seven states and training's In transfer", tags.length === 8 && tags[7] === "in_transfer:tag info:In transfer", tags.join());
+    check("hooks: STATE_WORDS has the seven states and training's In transfer", tags.length === 8 && tags[7] === "in_transfer:state:In transfer", tags.join());
     tags.pop();
-    check("hooks: stateTag gives the G1 tags", tags.join() === [
-      "in_stock:tag act:In stock", "reserved:tag line:Reserved", "booked_out:tag line:Booked out", "in_transit:tag info:In transit",
-      "damaged:tag alert:Damaged", "not_received:tag alert:Not received", "sold:tag done:Sold"].join(), tags.join());
+    check("hooks: stateTag gives the words of guideline v4", tags.join() === [
+      "in_stock:state:In stock", "reserved:state held:Reserved", "booked_out:state:Booked out", "in_transit:state held:In transit",
+      "damaged:state bad:Damaged", "not_received:state bad:Not received", "sold:state:Sold"].join(), tags.join());
     check("hooks: openPiece, renderList, S are globals", await page.evaluate(() => typeof openPiece === "function" &&
       typeof renderList === "function" && typeof S === "object" && typeof api === "function" && typeof kitConfirm === "function"));
     check("hooks: S.rights from the session", await page.evaluate(() => S.rights.view && S.rights.manage && S.rights.crm));
@@ -185,14 +185,13 @@ module.exports = async (run, browser) => {
     await page.selectOption("#f-brand", "Zz Jeweller");
     await page.waitForFunction(() => S.filters.brand === "Zz Jeweller" && !S.listBusy);
     await openMenu(page);
-    await page.evaluate(() => {
-      document.body.appendChild(Object.assign(document.createElement("div"), { className: "modal-wrap" }));
-    });
+    await page.evaluate(() => { kitConfirm({ title: "Zz question", ok: "Zz yes", cancel: "Zz no", lang: "en" }); });
+    await page.waitForSelector(".kit-confirm");
     await page.$eval("header.kit-head [data-part=lock]", (b) => b.click());   // the dialog's scrim covers the header
     await handedOver(page);
     check("lock: Lock says so and hands over to the home page", /Locked/.test(await page.textContent("#toast")) && (await gates(page)).join() === "inventory");
     check("lock: the menu is closed and taken out of the page", await page.evaluate(() => !document.querySelector("#kit-menu") && kitShell.open === false));
-    check("lock: dialogs are removed", !(await page.$(".modal-wrap")));
+    check("lock: dialogs are removed", !(await page.$(".kit-confirm")) && !(await page.evaluate(() => kitLayerOpen())));
     const foc = await page.evaluate(() => { const b = document.querySelector(".kit-head .kit-burger"); if (b) b.focus();
       return { inert: document.querySelector("#app").inert === true, focused: !!b && document.activeElement === b }; });
     check("lock: #app is inert, Tab cannot reach the header", foc.inert && !foc.focused, JSON.stringify(foc));
@@ -431,7 +430,7 @@ module.exports = async (run, browser) => {
       await page.click('#pc-actions button[data-act="transfer"]');
       await page.click("#pf-submit");
       await confirmYes(page);
-      await page.waitForFunction(() => document.querySelector("#piece-page .pc-state .tag").textContent.trim() === "В перемещении");
+      await page.waitForFunction(() => document.querySelector("#piece-page .pc-state .state").textContent.trim() === "В перемещении");
       check("training RU: actions in Russian", (await actionLabels(page)).join("|") === "Принять|Отменить перемещение", (await actionLabels(page)).join("|"));
       check("training RU: no tag wraps on the page", (await wrappedTags(page, "#piece-page")).length === 0);
       await back(page);
@@ -583,7 +582,7 @@ module.exports = async (run, browser) => {
         const tabs = await page.evaluate(([rv, df]) => { S.reviewCount = rv; S.diffCount = df; redrawHeader(); const ts = [...document.querySelectorAll(".kit-tab")].map((t) => t.getBoundingClientRect());
           return { text: document.querySelector(".kit-tabs").textContent, rows: new Set(ts.map((r) => Math.round(r.top))).size, in: ts.every((r) => r.left >= 0 && r.right <= innerWidth), last: ts.length }; }, [rv, df]);
         const p = await pinned();
-        check(L + " " + lang.toUpperCase() + ": the tabs with counts of " + rv + " and " + df + " take two rows at most, 90 px pinned", tabs.last === 4 && tabs.text.includes("(" + rv + ")") && tabs.text.includes("(" + df + ")") && tabs.rows <= 2 && tabs.in && p.y > 0 && p.bottom <= 90, JSON.stringify([tabs, p.bottom]));
+        check(L + " " + lang.toUpperCase() + ": the tabs with counts of " + rv + " and " + df + " take two rows at most, 90 px pinned", tabs.last === 4 && tabs.text.includes(" " + rv + "Colibri " + df) && tabs.rows <= 2 && tabs.in && p.y > 0 && p.bottom <= 90, JSON.stringify([tabs, p.bottom]));
       }
       // with the same counts, Training on: only Pieces is left, so the switch under it always fits
       await page.evaluate(() => document.querySelector("#train-toggle").click()); await page.waitForSelector("#train-band"); await settled(page);
@@ -614,6 +613,194 @@ module.exports = async (run, browser) => {
     const ru = await page.evaluate(() => { setLang("ru"); const r = [tr("Remove this photo?"), tr("This cannot be undone."), tr("Remove photo"), tr("Keep photo"), tr("Serial number"), tr("Status"), tr("Store")]; setLang("en"); return r; });
     check("kit confirm (RU): the photo question and the list's labels are Russian", ru.join("|") === "Удалить это фото?|Это нельзя отменить.|Удалить фото|Оставить фото|Серийный номер|Статус|Магазин", ru.join("|"));
     check("kit confirm: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // ------------------------------------------------------------ guideline v4 switched on
+  await run("the v4 look", async () => {
+    check("v4: the built page carries the class and the kit's fold", /<html [^>]*class="v4"/.test(BUILT) && BUILT.includes("function kitFold("));
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 });
+    await settled(page);
+    const style = (sel, ...ps) => page.$eval(sel, (n, ps) => { const c = getComputedStyle(n); return ps.map((p) => c[p]).join("|"); }, ps);
+    check("v4: the head of the list is filled, not a line", (await style("#list-head th:nth-child(2)", "backgroundColor")) === "rgb(211, 220, 233)", await style("#list-head th:nth-child(2)", "backgroundColor"));
+
+    // a state is a word: no box, an icon only for the two exceptions, the alert colour only for what cannot be sold
+    const words = () => page.evaluate(() => Object.keys(STATE_WORDS).map((s) => {
+      const t = stateTag(s); document.querySelector("#main").append(t);
+      const c = getComputedStyle(t), svg = t.querySelector("svg"), w = [...t.childNodes].pop().getBoundingClientRect(), i = svg && svg.getBoundingClientRect();
+      const out = { s, text: t.textContent, color: c.color, box: c.borderTopWidth + c.backgroundColor + c.paddingLeft + c.textTransform, icon: svg ? [i.width, i.height, Math.round(w.left - i.right), svg.getAttribute("aria-hidden"), getComputedStyle(svg).stroke === c.color].join() : "" };
+      t.remove(); return out;
+    }));
+    const NAVY = "rgb(0, 26, 74)", SLATE = "rgb(91, 100, 120)", ALERT = "rgb(140, 47, 47)";
+    const colour = { reserved: NAVY, in_transit: NAVY, damaged: ALERT, not_received: ALERT };
+    let ws = await words();
+    check("state words: never a box", ws.length === 8 && ws.every((w) => w.box === "0pxrgba(0, 0, 0, 0)0pxnone"), JSON.stringify(ws.map((w) => w.box)));
+    check("state words: Damaged and Not received in the alert colour, the held ones navy, the others slate", ws.every((w) => w.color === (colour[w.s] || SLATE)), JSON.stringify(ws.map((w) => [w.s, w.color])));
+    check("state words: a 20 px icon only before Reserved and In transit, hidden from screen readers", ws.every((w) => w.icon === (["reserved", "in_transit"].includes(w.s) ? "20,20,6,true,true" : "")), JSON.stringify(ws.map((w) => [w.s, w.icon])));
+    check("state words: EN", ws.map((w) => w.text).join() === "In stock,Reserved,Booked out,In transit,Damaged,Not received,Sold,In transfer", ws.map((w) => w.text).join());
+    await chooseLang(page, "ru"); ws = await words();
+    check("state words: RU, Reserved is В резерве", ws.map((w) => w.text).join() === "В наличии,В резерве,Выдано,В пути,Повреждено,Не получено,Продано,В перемещении", ws.map((w) => w.text).join());
+    check("state words: the State filter says the same", (await page.$$eval("#f-state option", (ns) => ns.map((n) => n.textContent.trim()))).includes("В резерве"));
+    await chooseLang(page, "en");
+
+    // the count of a tab: a number after the word
+    await page.waitForFunction(() => document.querySelector("#tab-review .n") && document.querySelector("#tab-colibri .n"));
+    const tab = await page.$eval("#tab-review", (t) => { const r = document.createRange(); r.selectNodeContents(t.firstChild); const n = t.querySelector(".n"); return { text: t.textContent, gap: n.getBoundingClientRect().left - r.getBoundingClientRect().right }; });
+    check("tabs: Review 5, the number just after the word, no brackets", tab.text === "Review 5" && tab.gap >= 5 && tab.gap <= 12, JSON.stringify(tab));
+    check("tabs: no number at 0", await page.evaluate(() => { const was = S.reviewCount; S.reviewCount = 0; setReviewTab(); const t = document.querySelector("#tab-review"), ok = t.textContent === "Review" && !t.querySelector(".n"); S.reviewCount = was; setReviewTab(); return ok && t.textContent === "Review 5"; }));
+
+    // the Training switch: a full target in the row of the tabs
+    const sw = await page.evaluate(() => { const b = document.querySelector("#train-toggle").getBoundingClientRect(), t = document.querySelector(".kit-tabs").getBoundingClientRect(); return { h: b.height, w: b.width, in: b.top >= t.top - 1 && b.bottom <= t.bottom + 1 }; });
+    check("training switch: 44 px, in the row of the tabs", sw.h >= 44 && sw.w >= 44 && sw.in, JSON.stringify(sw));
+    check("v4: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("widths of the screens", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1850, height: 1000 });
+    await settled(page);
+    const box = (sel) => page.$eval(sel, (n) => { const r = n.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width) }; });
+    const full = (b) => b.w >= 1780 && b.l <= 32 && b.l === 1850 - b.r;
+    const id = await page.$eval("#rows tr.prow", (n) => n.getAttribute("data-piece"));
+    const list = await box("#screen-pieces .tbl-wrap");
+    check("1850: Pieces takes the whole width", full(list), JSON.stringify(list));
+    await page.click("#tab-review"); await page.waitForSelector("#rv-rows tr.rrow");
+    const rv = await box("#screen-review table.tbl");
+    check("1850: Review takes the whole width", rv.w >= 1780, JSON.stringify(rv));
+    await page.click("#tab-colibri"); await page.waitForSelector("#df-rows tr.drow");
+    const df = await box("#df-table");
+    check("1850: Colibri takes the whole width", df.w >= 1780, JSON.stringify(df));
+    await page.click("#tab-import"); await page.waitForSelector("#imp-file", { state: "attached" });
+    const im = await box("#screen-import");
+    check("1850: Import stops at 1200 px, in the middle", im.w === 1200 && im.l === 1850 - im.r, JSON.stringify(im));
+    await page.evaluate((i) => openPiece(i), id); await page.waitForSelector("#piece-page #pc-title");
+    const pc = await box("#piece-page");
+    check("1850: the piece page stops at 1200 px, in the middle", pc.w === 1200 && pc.l === 1850 - pc.r, JSON.stringify(pc));
+    check("1850: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // A notice goes after 3 seconds; an error stays until it is closed.
+  await run("toasts", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 }, { clock: true });
+    await settled(page);
+    const shown = () => page.$eval("#toast", (t) => t.classList.contains("show"));
+    const text = () => page.$eval("#toast", (t) => t.textContent.trim());
+    await page.evaluate(() => toast("Zz saved."));
+    await page.clock.fastForward(2900);
+    const at29 = await shown();
+    await page.clock.fastForward(200);
+    check("toast: a notice goes after 3 seconds", at29 && !(await shown()));
+    await page.evaluate(() => toast("Zz failed.", true));
+    await page.clock.fastForward(60000);
+    check("toast: an error is still there after a minute", (await shown()) && (await text()) === "Zz failed.");
+    const x = await page.$eval("#toast .toast-x", (b) => { const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, name: b.getAttribute("aria-label"), hit: b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) }; });
+    check("toast: its close button is a full target with a name", x.w >= 44 && x.h >= 44 && x.name === "Close" && x.hit, JSON.stringify(x));
+    await page.focus("#f-q"); await page.focus("#toast .toast-x"); await page.keyboard.press("Enter");
+    check("toast: closed with the keyboard, the focus goes back to where it was", !(await shown()) && (await page.evaluate(() => document.activeElement.id)) === "f-q" && !(await page.$("#toast button")));
+    // a notice after an error takes its place, and its own time
+    await page.evaluate(() => { toast("Zz failed.", true); toast("Zz saved."); });
+    check("toast: the next notice takes the place of the error", (await text()) === "Zz saved." && !(await page.$("#toast .toast-x")) && !(await page.$eval("#toast", (t) => t.classList.contains("err"))));
+    await page.clock.fastForward(3100);
+    check("toast: and goes by itself", !(await shown()));
+    await page.evaluate(() => { toast("Zz saved."); }); await page.clock.fastForward(2000);
+    await page.evaluate(() => { toast("Zz failed.", true); }); await page.clock.fastForward(5000);
+    check("toast: the time of the notice before it does not take the error away", await shown());
+    // beside an open panel the error can be closed too: the panel stays, and the keyboard stays in it
+    await page.evaluate(() => {
+      const wrap = el("div", { class: "modal-wrap", id: "zz-panel" }, el("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "Zz" }, el("input", { id: "zz-in" })));
+      document.body.append(wrap); window.__zz = kitLayer(wrap, {});
+    });
+    await page.click("#toast .toast-x");
+    check("toast: an error over an open panel is closed with its button, the panel stays", !(await shown()) && await page.evaluate(() => kitLayerOpen() && !!document.activeElement.closest("#zz-panel")), await page.evaluate(() => document.activeElement.outerHTML.slice(0, 80)));
+    await page.evaluate(() => { __zz.close(); toast("Zz failed.", true); });
+    // Training and the lock take an error away
+    await page.click("#train-toggle"); await page.waitForFunction(() => S.training);
+    check("toast: the Training switch takes an error of the other mode away", (await text()) !== "Zz failed." || !(await shown()));
+    await settled(page);
+    await page.evaluate(() => { toast("Zz failed.", true); lockDown(); });
+    check("toast: the lock takes an open error off the page", !(await text()).includes("Zz failed.") && !(await page.$("#toast .toast-x")), await text());
+    check("toast: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // Everything open over the page: a redraw leaves it alone, the lock and the Training switch close it.
+  await run("open panels", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const openPanel = () => page.evaluate(() => {
+      const wrap = el("div", { class: "modal-wrap", id: "zz-panel" }, el("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "Zz" }, el("input", { id: "zz-in" })));
+      document.body.append(wrap); window.__left = [];
+      window.__zz = kitLayer(wrap, { onClose: (why) => window.__left.push(why) });
+    });
+    const shut = () => page.evaluate(() => ({ inert: document.querySelector("#app").inert, typed: (document.querySelector("#zz-in") || {}).value, focus: document.activeElement.id }));
+    await openPanel(); await page.fill("#zz-in", "Zz typed");
+    await page.evaluate(() => renderAll());
+    let st = await shut();
+    check("panel: a redraw behind an open panel keeps the page shut, the text and the focus", st.inert === true && st.typed === "Zz typed" && st.focus === "zz-in", JSON.stringify(st));
+    await page.evaluate(() => __zz.close());
+    st = await shut();
+    check("panel: closed, the page is free again", st.inert === false && !(await page.$("#zz-panel")), JSON.stringify(st));
+
+    const closed = () => page.evaluate(() => !document.querySelector("#zz-panel, .kit-confirm, #kit-menu, #facet-pop") && !kitLayerOpen());
+    await openPanel();
+    await page.evaluate(() => { window.__ans = "open"; kitConfirm({ title: "Zz question", ok: "Zz yes", cancel: "Zz no", lang: "en" }).then((a) => { window.__ans = a; }); });
+    await page.waitForSelector(".kit-confirm");
+    await page.evaluate(() => setTraining(true));
+    await page.waitForFunction(() => S.training && window.__ans !== "open");
+    check("panel: the Training switch closes the panel and the question over it, as Cancel", (await closed()) && await page.evaluate(() => __left.length === 1 && !__ans && document.querySelector("#app").inert === false), JSON.stringify(await page.evaluate(() => [__left, __ans])));
+    await settled(page);
+    await page.click('.th-filter[data-facet="state"]'); await page.waitForSelector("#facet-pop");
+    await page.evaluate(() => setTraining(false));
+    check("panel: the Training switch closes an open checklist", await closed());
+    await settled(page);
+    await openPanel();
+    await page.evaluate(() => lockDown());
+    check("panel: the lock closes the panel through the kit, without asking", (await closed()) && await page.evaluate(() => __left.length === 1 && S.locked && document.querySelector("#app").inert === true), JSON.stringify(await page.evaluate(() => __left)));
+    await login(page); await settled(page);
+    await page.click('.th-filter[data-facet="state"]'); await page.waitForSelector("#facet-pop");
+    await page.evaluate(() => lockDown());
+    check("panel: the lock closes an open checklist", await closed());
+    check("panel: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("error panel", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const look = await page.evaluate(() => {
+      window.__again = 0; const p = errorPanel("Zz title", "Zz text", () => { window.__again++; }); document.querySelector("#main").append(p);
+      const c = getComputedStyle(p), h = getComputedStyle(p.querySelector(".err-h")), b = p.querySelector("button"); b.click();
+      const out = { role: p.getAttribute("role"), line: c.borderLeftWidth + c.borderLeftColor + c.borderTopWidth, bg: c.backgroundColor, h: h.fontFamily.split(",")[0] + h.fontWeight, tap: b.getBoundingClientRect().height, label: b.textContent, again: window.__again }; p.remove(); return out; });
+    check("error panel: white, a 2 px alert line at the left, a Palatino title that is not bold, Try again", look.role === "alert" && look.line === "2pxrgb(140, 47, 47)0px" && look.bg === "rgb(255, 255, 255)" && /Palatino/.test(look.h) && /400$/.test(look.h) && look.tap >= 44 && look.label === "Try again" && look.again === 1, JSON.stringify(look));
+    check("error panel: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  // One Russian word for a thing: each source file adds its own words, and a key stands in one of them, once.
+  await run("one translation a key", async () => {
+    const fs = require("fs"), path = require("path"), vm = require("vm"), dir = path.join(__dirname, "..");
+    const read = (names) => names.map((f) => [f, fs.readFileSync(path.join(dir, f), "utf8")]);
+    const twice = (files) => {
+      const at = {}; let blocks = 0, keys = 0;
+      for (const [f, src] of files) for (const m of src.matchAll(/(?:const RU = |Object\.assign\(RU, )(\{[\s\S]*?\n\})/g)) {
+        blocks++;
+        const real = Object.keys(vm.runInNewContext("(" + m[1] + ")")).length, own = new Set();
+        // the keys as they are written, so that one written twice in the same list is seen too
+        for (const k of m[1].replace(/^\s*\/\/.*$/gm, "").replace(/"((?:[^"\\]|\\.)*)"\s*(?=[,}\n])/g, "0").matchAll(/(?:"((?:[^"\\]|\\.)*)"|([A-Za-z_]\w*))\s*:/g)) { const key = k[1] === undefined ? k[2] : JSON.parse('"' + k[1] + '"'); own.add(key); (at[key] = at[key] || []).push(f); }
+        if (own.size !== real) return { bad: [f + ": " + own.size + " keys read, " + real + " there"], blocks, keys };
+        keys += real;
+      }
+      return { bad: Object.keys(at).filter((k) => at[k].length > 1).map((k) => k + " (" + at[k].join(", ") + ")"), blocks, keys };
+    };
+    const names = fs.readdirSync(dir).filter((f) => f.endsWith(".js")), files = read(names), now = twice(files);
+    check("words: no key has two translations", now.keys > 400 && now.blocks >= 10 && now.bad.length === 0, now.bad.join() + " " + now.blocks + "/" + now.keys);
+    const plus = (src) => twice(files.concat([["zz.js", src]])).bad.join();
+    check("words: the check sees a key given a second time, in another file or in the same list", plus('Object.assign(RU, {\n  "Close": "Зз",\n});') === "Close (app.js, zz.js)" && plus('Object.assign(RU, {\n  "Zz": "а",\n  "Zz": "б",\n});') === "Zz (zz.js, zz.js)", plus('Object.assign(RU, {\n  "Zz": "а",\n  "Zz": "б",\n});'));
+    const { ctx, page } = await setup(browser, { width: 1024, height: 768 });
+    await settled(page);
+    const t = await page.evaluate(() => { setLang("ru"); const r = [tr("Load"), tr("Load date"), tr("Arrival date")].join(); setLang("en"); return r; });
+    check("words: Load is the button, Load date the column, Arrival date the word of the file", t === "Загрузить,Дата загрузки,Дата прихода", t);
     await ctx.close();
   });
 

@@ -43,6 +43,7 @@ const RU = {
   "so'm": "сум",
   // dialogs
   "Cancel": "Отмена",
+  "Close": "Закрыть",
   // training mode
   "TRAINING": "ОБУЧЕНИЕ",
   "made-up pieces in two made-up stores: nothing here touches real stock": "вымышленные изделия в двух вымышленных магазинах: реальный склад не затрагивается",
@@ -83,6 +84,7 @@ const RU = {
   "Contract": "Договор",
   "Supplier invoice": "Инвойс поставщика",
   "Invoice date": "Дата инвойса",
+  "Arrival date": "Дата прихода",
   "Currency": "Валюта",
   "Customs declaration": "Таможенная декларация",
   "HS code": "Код ТН ВЭД",
@@ -129,14 +131,14 @@ function setLang(l) {
 }
 
 /* ------------------------------------------------------------------ states
-   The seven piece states, their words and their tags (G1). Training has five: the four a person
+   The seven piece states and their words (G18). Training has five: the four a person
    sets, and "in transfer" between two stores. */
 const STATE_ORDER = ["in_stock", "reserved", "booked_out", "in_transit", "damaged", "not_received", "sold"];
 const TRAIN_STATE_ORDER = ["in_stock", "reserved", "booked_out", "damaged", "in_transfer"];
 const stateOrder = () => (S.training ? TRAIN_STATE_ORDER : STATE_ORDER);
 const STATE_WORDS = {
   in_stock: { en: "In stock", ru: "В наличии" },
-  reserved: { en: "Reserved", ru: "Резерв" },
+  reserved: { en: "Reserved", ru: "В резерве" },
   booked_out: { en: "Booked out", ru: "Выдано" },
   in_transit: { en: "In transit", ru: "В пути" },
   damaged: { en: "Damaged", ru: "Повреждено" },
@@ -144,13 +146,21 @@ const STATE_WORDS = {
   sold: { en: "Sold", ru: "Продано" },
   in_transfer: { en: "In transfer", ru: "В перемещении" },
 };
-const STATE_TAG = { in_stock: "act", reserved: "line", booked_out: "line", in_transit: "info", damaged: "alert", not_received: "alert", sold: "done", in_transfer: "info" };
+// A state is a word, never a box (guideline v4, "Stock state"): In stock and the other plain ones in slate, the two exceptions
+// with an icon before the word (a lock, a truck), and what cannot be sold in the alert colour.
+const STATE_ICON = {
+  reserved: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 9h12v8H4zM7 9V6.5a3 3 0 0 1 6 0V9"/></svg>',
+  in_transit: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5h10v9H2zM12 8h3.5L18 11v3h-6"/><circle cx="5.5" cy="15" r="1.6"/><circle cx="14.5" cy="15" r="1.6"/></svg>',
+};
+const STATE_BAD = ["damaged", "not_received"];
 function stateWord(state) {
   const w = STATE_WORDS[state];
   return w ? w[LANG === "ru" ? "ru" : "en"] : String(state || "—");
 }
 function stateTag(state) {
-  return el("span", { class: "tag " + (STATE_TAG[state] || "line"), text: stateWord(state) });
+  const icon = STATE_ICON[state];
+  return el("span", { class: "state" + (icon ? " held" : STATE_BAD.includes(state) ? " bad" : ""), "data-state": state },
+    icon ? el("span", { class: "state-ic", html: icon }) : null, el("span", { text: stateWord(state) }));
 }
 
 /* -------------------------------------------------------------------- state
@@ -253,13 +263,35 @@ function fmtTime(iso) {
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
+// A notice goes by itself after 3 seconds. An error stays until it is closed (its button), until the next notice takes its
+// place, or until the page is locked.
+const TOAST_MS = 3000;
 function toast(msg, isErr) {
   const t = $("#toast");
-  t.textContent = msg;
+  t.replaceChildren(el("span", { class: "toast-text", text: msg }), ...(isErr ? [toastClose()] : []));
   t.classList.toggle("err", !!isErr);
   t.classList.add("show");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove("show"), 4200);
+  if (!isErr) toast._t = setTimeout(hideToast, TOAST_MS);
+}
+function toastClose() {
+  let from = null;                                 // what had the focus before the button: it gets it back
+  return el("button", { type: "button", class: "toast-x", "aria-label": tr("Close"), onfocus: (e) => { from = e.relatedTarget; },
+    onclick: (e) => { const held = document.activeElement === e.currentTarget; hideToast(); if (held) kitLayerRefocus(from, from && from.id); } },
+    el("span", { "aria-hidden": "true", html: '<svg viewBox="0 0 20 20" width="20" height="20"><path d="m5 5 10 10M15 5 5 15"/></svg>' }));
+}
+function hideToast() {
+  const t = $("#toast"), x = $(".toast-x", t);
+  clearTimeout(toast._t);
+  t.classList.remove("show");
+  if (x) x.remove();                               // faded out, not taken out of the page: nothing in it may take the focus
+}
+// The error panel (guideline v4): what failed, what is known about it, and a way on. more: its id, and the button's (retryId).
+function errorPanel(title, text, retry, more) {
+  const m = more || {};
+  return el("div", { class: "err-panel", role: "alert", id: m.id },
+    el("p", { class: "err-h", text: title }), blank(text) ? null : el("p", { class: "err-t", text }),
+    retry ? el("button", { type: "button", class: "btn", id: m.retryId, onclick: () => retry(), text: tr("Try again") }) : null);
 }
 function sstore(key, val) {
   try {
@@ -439,6 +471,12 @@ function keepToggle(draw) {
   const b = had && $("#train-toggle");
   if (b) b.focus({ preventScroll: true });
 }
+// A tab's word and its count, "Review 5": the number stands 6 px after the word (css/base.css) and is left out at 0.
+const tabText = (label, n) => [label, n > 0 ? " " : null, n > 0 ? el("span", { class: "n", text: String(n) }) : null];
+function setTabCount(name, label, n) {
+  const t = $("#tab-" + name);
+  if (t) t.replaceChildren(...tabText(tr(label), n).filter(Boolean));
+}
 function renderHeader() {
   const r = route().name, phone = isPhone();
   const tabs = [["pieces", "Pieces", 0, true], ["review", "Review", S.reviewCount, !S.training],
@@ -458,7 +496,7 @@ function renderHeader() {
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),   // without the counts, which review.js and diffs.js keep up to date on the tabs only
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
-      tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label + (t.count > 0 ? " (" + t.count + ")" : "") })),
+      tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo }, tabText(t.label, t.count))),
       toggle && !phone ? el("span", { class: "kit-tabs-side" }, toggle) : null),
     phone ? null : band);
   if (!phone) return [top];
@@ -476,7 +514,8 @@ async function setTraining(on) {
   if (editorDirty() && (!(await kitUnsavedAsk(LANG)) || S.locked || S.training === on)) return;   // the open piece goes with the switch
   const seq = ++modeSeq;
   if (typeof closePiece === "function") closePiece();
-  document.querySelectorAll(".modal-wrap").forEach((n) => n.remove());
+  closePanels();
+  hideToast();                                     // an error of the other mode
   clearTimeout(S.qTimer);
   for (const k of Object.keys(S.priceTimers)) clearTimeout(S.priceTimers[k]);
   S.priceTimers = {};
@@ -484,7 +523,6 @@ async function setTraining(on) {
   sstore(TRAIN_KEY, on ? "1" : null);
   if (route().name !== "pieces" || (location.hash && !/^#\/pieces/.test(location.hash))) history.replaceState(null, "", "#/pieces");   // both modes start on the pieces
   S.filters = blankFilters();                      // listx.js: no filter, no sort, no checklist crosses the switch
-  if (typeof closeFacet === "function") closeFacet(true);
   S.page = 1; S.list = null; S.listError = null; S.listBusy = false;
   if (typeof dropListAnswers === "function") dropListAnswers();
   S.facets = { brands: [], categories: [], stores: [] };
@@ -506,6 +544,13 @@ async function resetTraining() {
     toast(tr("Training data is reset."));
     if (typeof loadList === "function") loadList();
   } catch (e) { if (!S.locked) toast(e.message, true); }
+}
+
+// Lock and the Training switch: everything open over the page goes, without asking. The menu, a confirm and every panel on
+// kitLayer (ui/layer.js) are the kit's to close; the column checklist (listx.js) is not on kitLayer yet.
+function closePanels() {
+  kitMenuClose();
+  if (typeof closeFacet === "function") closeFacet(true);
 }
 
 /* -------------------------------------------------------------------- gate */
@@ -536,13 +581,11 @@ function lockDown() {
   { const h = $("#df-host"); if (h) h.innerHTML = ""; }
   { const h = $("#rv-host"); if (h) h.innerHTML = ""; if (typeof setReviewTab === "function") setReviewTab(); }   // review.js: no queue is left on screen
   S.list = null; S.listError = null; S.listBusy = false; S.facets = null;
-  // The kit's menu (ui/shell.js) is closed and taken out of the page before anything is redrawn.
-  kitMenuClose();
-  if (typeof closeFacet === "function") closeFacet(true);      // listx.js: an open column checklist lives on <body> too
-  // The piece page is emptied (its address stays, for the way back after signing in); dialogs live on <body>, outside
-  // #app: close them, so no piece detail stays on screen.
+  // What is open over the page is closed and taken out of it before anything is redrawn; the piece page is emptied (its
+  // address stays, for the way back after signing in). So no detail of a piece stays on screen, nor in an error left open.
+  closePanels();
   if (typeof closePiece === "function") closePiece();          // piece.js
-  document.querySelectorAll(".modal-wrap").forEach((n) => n.remove());
+  hideToast(); $("#toast").textContent = "";
   renderGate();
 }
 // The person pressed Lock: the hand-over to the home page carries no place (the idle lock and a 401 keep it).
@@ -588,7 +631,8 @@ function renderAll() {
   if (S.locked && !S.facets) return;               // nothing behind the gate before a passcode
   const r = route();
   app.innerHTML = "";
-  if (!S.locked && !kitDlgOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
+  // under an open panel or dialog the page stays shut as the kit left it: a redraw does not pull it from under what is typed there
+  if (!S.locked && !kitLayerOpen()) { app.setAttribute("aria-hidden", "false"); app.inert = false; }
   if (r.name !== "piece" && S.pc) closePiece();              // the piece page was left
   const main = el("main", { id: "main" });
   app.append(...renderHeader(), main);

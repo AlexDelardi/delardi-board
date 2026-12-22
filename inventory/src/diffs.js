@@ -11,7 +11,7 @@ Object.assign(RU, {
   "Colibri differences": "Расхождения с Colibri",
   "Field": "Поле",
   "Ours": "У нас",
-  "Load": "Загрузка",
+  "Load date": "Дата загрузки",
   "All fields": "Все поля",
   "Keep ours": "Оставить наше",
   "Take Colibri's": "Взять из Colibri",
@@ -40,10 +40,7 @@ const diffValue = (d, v) => (blank(v) ? "—" : d.field === "price" && /^\d+$/.t
 let dfSeq = 0, dfDraws = 0;
 function dfState() { return S.df || (S.df = { data: null, err: null, filters: { brand: "", field: "" }, sel: new Set(), busy: false }); }
 function dfFilters(df) { const f = {}; if (df.filters.brand) f.brand = df.filters.brand; if (df.filters.field) f.field = df.filters.field; return f; }
-function setDiffTab() {
-  const t = $("#tab-colibri");
-  if (t) t.textContent = tr("Colibri") + (S.diffCount > 0 ? " (" + S.diffCount + ")" : "");
-}
+function setDiffTab() { setTabCount("colibri", "Colibri", S.diffCount); }
 function dfTake(df, data) {
   df.data = data; df.err = null; S.diffCount = data.open_all;
   const shown = new Set(data.rows.map((r) => r.diff_id));
@@ -88,8 +85,7 @@ function drawDiffs() {
   host.innerHTML = "";
   host.setAttribute("data-draws", ++dfDraws);                    // lets the tests wait for a redraw
   if (df.err && !df.data) {
-    host.append(el("p", { class: "notice", role: "alert", text: tr("Could not load the differences.") + " " + df.err }),
-      el("button", { type: "button", class: "btn", onclick: loadDiffs, text: tr("Try again") }));
+    host.append(errorPanel(tr("Could not load the differences."), df.err, loadDiffs));
     return;
   }
   if (!df.data) { host.append(el("p", { class: "loading-line", text: tr("Loading…") })); return; }
@@ -140,7 +136,7 @@ function drawDiffs() {
         onchange: (ev) => { df.sel = ev.target.checked ? new Set(d.rows.map((r) => r.diff_id)) : new Set(); drawDiffs(); const n = $("#df-all"); if (n && !touchDevice()) n.focus(); } })),
       el("th", { scope: "col", text: tr("Piece") }), el("th", { scope: "col", text: tr("Field") }),
       el("th", { scope: "col", text: tr("Ours") }), el("th", { scope: "col", text: tr("Colibri") }),
-      el("th", { scope: "col", text: tr("Load") }), el("th", { scope: "col", text: tr("Answer") }))),
+      el("th", { scope: "col", text: tr("Load date") }), el("th", { scope: "col", text: tr("Answer") }))),
     body)));
   if (keep) { const n = pieceOpener(keep); if (n) n.focus({ preventScroll: true }); }
 }

@@ -22,7 +22,7 @@ module.exports = async (run, browser) => {
   await run("review queue", async () => {
     const { ctx, page, errors, foreign } = await setup(browser, { width: 1280, height: 800 });
     await settled(page);
-    check("review: the tab shows the count of open items right after login", (await rvTab(page)) === "Review (5)", await rvTab(page));
+    check("review: the tab shows the count of open items right after login", (await rvTab(page)) === "Review 5", await rvTab(page));
     await openReview(page);
     const rows = await rvRows(page);
     check("review: five rows, oldest first, one of each kind", rows.length === 5 && rows.map((r) => r.cells[0]).join("|") === Object.values(KIND_EN).join("|"), rows.map((r) => r.cells[0]).join("|"));
@@ -66,7 +66,7 @@ module.exports = async (run, browser) => {
     await page.waitForFunction(() => document.querySelectorAll("#rv-rows tr.rrow").length === 4);
     const c = resolveCalls();
     check("review: resolve is sent with the review, the answer and the note", c.length === 1 && c[0].review_id === 2 && c[0].resolution === "damaged" && c[0].note === "Clasp found bent", JSON.stringify(c));
-    check("review: the row is gone and the count drops", !(await page.$('tr.rrow[data-review="2"]')) && (await rvTab(page)) === "Review (4)", await rvTab(page));
+    check("review: the row is gone and the count drops", !(await page.$('tr.rrow[data-review="2"]')) && (await rvTab(page)) === "Review 4", await rvTab(page));
     check("review: toast \"Review closed.\"", /Review closed\./.test(await page.textContent("#toast")));
     check("review: the resolution changed the piece (damaged) in the mock", mock.pieces[5].state === "damaged");
     // the list shows it too
@@ -81,7 +81,7 @@ module.exports = async (run, browser) => {
     await yes(page);
     await page.waitForSelector(".rv-err:not([hidden])");
     check("review: a 409 shows the database sentence verbatim under the row", norm(await page.textContent(".rv-err")) === "state in_stock → sold is not allowed", await page.textContent(".rv-err"));
-    check("review: and keeps the row and the count", (await rvRows(page)).length === 4 && (await rvTab(page)) === "Review (4)");
+    check("review: and keeps the row and the count", (await rvRows(page)).length === 4 && (await rvTab(page)) === "Review 4");
     check("review: and reloads the reviews", mock.calls.filter((x) => x.action === "reviews").length >= 4);
     // in-transit kinds
     await page.click('#rv-rows tr.rrow[data-review="4"] button[data-answer="not_delivered"]');
@@ -89,7 +89,7 @@ module.exports = async (run, browser) => {
     await page.click("#rv-confirm");
     await yes(page);
     await page.waitForFunction(() => document.querySelectorAll("#rv-rows tr.rrow").length === 3);
-    check("review: Not delivered closes an overdue-in-transit item", mock.pieces[40].state === "not_received" && (await rvTab(page)) === "Review (3)");
+    check("review: Not delivered closes an overdue-in-transit item", mock.pieces[40].state === "not_received" && (await rvTab(page)) === "Review 3");
     // the piece's page lists its open review; once resolved, the page no longer does
     await page.click('#rv-rows tr.rrow[data-review="3"] .rv-piece');
     await page.waitForSelector("#pc-title");
@@ -184,7 +184,7 @@ module.exports = async (run, browser) => {
   await run("review queue empty and without manage", async () => {
     const { ctx, page, errors } = await setup(browser, { width: 1280, height: 800 }, { pass: "look" });
     await settled(page);
-    check("review (view only): the count is there", (await rvTab(page)) === "Review (5)");
+    check("review (view only): the count is there", (await rvTab(page)) === "Review 5");
     await openReview(page);
     const rows = await rvRows(page);
     check("review (view only): the list, no Answer column and no buttons", rows.length === 5 && !(await page.$("#rv-rows button[data-answer]")) &&
@@ -215,13 +215,13 @@ module.exports = async (run, browser) => {
     const afterDraw = async (act) => { const before = await drawn(); await act(); await page.waitForFunction((b) => { const h = document.querySelector("#df-host"); return h && h.getAttribute("data-draws") !== b && !S.df.busy; }, before); };
     const rows = () => page.$$eval("#df-rows tr.drow", (ns) => ns.map((n) => ({ id: n.getAttribute("data-diff"), serial: n.querySelector(".serial").textContent, field: n.querySelector(".df-fld").textContent,
       ours: n.querySelector(".dv.ours .dv-val").textContent, col: n.querySelector(".dv.col .dv-val").textContent })));
-    await page.waitForFunction(() => /\(5\)/.test(document.querySelector("#tab-colibri").textContent));
-    check("colibri: the tab carries the open count", (await dfTab()) === "Colibri (5)", await dfTab());
+    await page.waitForFunction(() => / 5$/.test(document.querySelector("#tab-colibri").textContent));
+    check("colibri: the tab carries the open count", (await dfTab()) === "Colibri 5", await dfTab());
     await page.click("#tab-colibri");
     await page.waitForSelector("#df-rows tr.drow");
     let rs = await rows();
     const heads = await page.$$eval("#df-table thead th", (ns) => ns.map((n) => n.textContent.trim()).filter(Boolean));
-    check("colibri: columns Piece, Field, Ours, Colibri, Load, Answer", heads.join() === "Piece,Field,Ours,Colibri,Load,Answer", heads.join());
+    check("colibri: columns Piece, Field, Ours, Colibri, Load date, Answer", heads.join() === "Piece,Field,Ours,Colibri,Load date,Answer", heads.join());
     check("colibri: five open lines, two on one piece", rs.length === 5 && rs.filter((r) => r.serial === mock.pieces[2].serial).length === 2, JSON.stringify(rs));
     const priceRow = rs.find((r) => r.field === "Price" && r.serial === mock.pieces[2].serial);
     const listPrice = await page.evaluate((n) => fmtUZS(n), mock.pieces[2].price_uzs);
@@ -235,7 +235,7 @@ module.exports = async (run, browser) => {
     const last = mock.calls.filter((c) => c.action === "diff_decide").pop();
     check("colibri: Keep ours removes the line without a question", rs.length === 4 && !rs.some((r) => r.id === priceRow.id) && !(await page.$(CF + " [data-kit-ok]")), JSON.stringify(rs));
     check("colibri: one call, by id, take false", mock.calls.filter((c) => c.action === "diff_decide").length === calls0 + 1 && last.take === false && last.ids.join() === priceRow.id, JSON.stringify(last));
-    check("colibri: the tab count follows", (await dfTab()) === "Colibri (4)", await dfTab());
+    check("colibri: the tab count follows", (await dfTab()) === "Colibri 4", await dfTab());
     check("colibri: the piece keeps its price", mock.pieces[2].price_uzs === Number(mock.diffs.find((d) => String(d.diff_id) === priceRow.id).ours));
 
     // take Colibri's on one line: the piece changes, the toast says so
@@ -331,7 +331,7 @@ module.exports = async (run, browser) => {
     await settled(page);
     await chooseLang(page, "ru");
     await openReview(page);
-    check("review RU: the tab", (await rvTab(page)) === "Проверка (5)", await rvTab(page));
+    check("review RU: the tab", (await rvTab(page)) === "Проверка 5", await rvTab(page));
     const rows = await rvRows(page);
     const kinds = Object.keys(KIND_RU);
     check("review RU: kind words and answer words", rows.every((r, i) => r.cells[0] === KIND_RU[kinds[i]] && r.answers.join() === KIND_ANS[kinds[i]].map((a) => a + ":" + ANS_RU[a]).join()), JSON.stringify(rows.map((r) => [r.cells[0], r.answers])));

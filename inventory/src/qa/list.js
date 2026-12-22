@@ -66,7 +66,7 @@ module.exports = async (run, browser) => {
       arr.filter((a) => yearOnly.includes(a[0])).length > 0 && arr.filter((a) => yearOnly.includes(a[0])).every((a) => a[1] === "≈ 2025" && /\best\b/.test(a[2]) && /Estimated/.test(a[3])),
       JSON.stringify(arr.filter((a) => yearOnly.includes(a[0])).slice(0, 2)));
     check("list: no arrival at all is a dash", arr.filter((a) => none.includes(a[0])).every((a) => a[1] === "—"), JSON.stringify(arr.filter((a) => none.includes(a[0]))));
-    check("list: the state is a tag", await page.$eval("#rows tr.prow td.st .tag", (n) => n.textContent.trim()) === WORDS[first.state]);
+    check("list: the state is a word", await page.$eval("#rows tr.prow td.st .state", (n) => n.textContent.trim()) === WORDS[first.state]);
     check("pager: Page 1 of 2, Previous disabled", norm(await page.textContent("#pager .pg-n")) === "Page 1 of 2" &&
       await page.$eval("#pg-prev", (b) => b.disabled) && !(await page.$eval("#pg-next", (b) => b.disabled)));
     check("pager: the count of pieces", /60 pieces/.test(await page.textContent("#pager")));
@@ -125,7 +125,7 @@ module.exports = async (run, browser) => {
     // click a card → that state only
     await page.click("#totals .tot[data-state=reserved]");
     await page.waitForFunction(() => S.filters.state === "reserved" && !S.listBusy && document.querySelectorAll("#rows tr.prow").length === 5);
-    const st = await page.$$eval("#rows td.st .tag", (ns) => ns.map((n) => n.textContent.trim()));
+    const st = await page.$$eval("#rows td.st .state", (ns) => ns.map((n) => n.textContent.trim()));
     check("totals: clicking a card filters the list by its state", st.length === 5 && st.every((s) => s === "Reserved"), st.join());
     check("totals: the API was asked for that state", (listCalls().pop().filters || {}).states.join() === "reserved");
     check("totals: the state select follows the card", (await page.$eval("#f-state", (s) => s.value)) === "reserved");

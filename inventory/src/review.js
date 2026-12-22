@@ -38,10 +38,7 @@ const answerWord = (a) => tr(ANSWER_WORD[a] || humanKey(a));
 
 let rvSeq = 0, rvDraws = 0;
 function rvState() { return S.rv || (S.rv = { items: null, err: null, ans: null }); }
-function setReviewTab() {
-  const t = $("#tab-review");
-  if (t) t.textContent = tr("Review") + (S.reviewCount > 0 ? " (" + S.reviewCount + ")" : "");
-}
+function setReviewTab() { setTabCount("review", "Review", S.reviewCount); }
 
 // Ask for the open items: on login, when the tab opens, after a resolve or a refusal.
 async function loadReviews() {
@@ -81,8 +78,7 @@ function drawReviews() {
   host.innerHTML = "";
   host.setAttribute("data-draws", ++rvDraws);                    // lets the tests wait for a redraw
   if (rv.err && !rv.items) {
-    host.append(el("p", { class: "notice", role: "alert", text: tr("Could not load the reviews.") + " " + rv.err }),
-      el("button", { type: "button", class: "btn", onclick: loadReviews, text: tr("Try again") }));
+    host.append(errorPanel(tr("Could not load the reviews."), rv.err, loadReviews));
     return;
   }
   if (!rv.items) { host.append(el("p", { class: "loading-line", text: tr("Loading…") })); return; }
