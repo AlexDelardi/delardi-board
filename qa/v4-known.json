@@ -195,10 +195,6 @@
      "div#yr-chart-cum svg g.bar": "year P = 24.6×162.5",
      "div#yr-chart-net svg g.bar": "year P = 24.6×162.5",
      "div#yr-chart-tickets svg g.bar": "year PSLD = 24.6×162.5",
-     "tabs select#in-month-select": "inputs L/ru = 26×44",
-     "tabs select#mgr-month-select": "managers L/ru = 26×44",
-     "tabs select#month-select": "month,incentive L/ru; brands L = 26×44",
-     "tabs select#year-select": "year L/ru = 27.6×44",
      "tbody tr td.r button.btn.tk-correct": "month STLDW = 66.1×36",
      "tbody tr th a": "year PSTLDW = 27.2×15"
     }

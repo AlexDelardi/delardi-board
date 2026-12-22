@@ -943,7 +943,7 @@ window.addEventListener("hashchange", () => { if (route().name === "archive") S.
 
 /* ------------------------------------------------------------------ header */
 // The kit's top bar and menu (ui/shell.js kitHeader); the tabs sit under it, and the menu repeats them as this tool's
-// sections. On a phone the tabs stay on one row that swipes and the ribbon switch moves under them.
+// sections. What stays pinned is the kit's rule (.kit-top). On a phone the ribbon switch moves under the tabs.
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
 const TOOL_ID = "tasks";
@@ -971,13 +971,12 @@ function renderHeader() {
   const sw = r === "archive" ? null : ribbonSwitch();   // the archive is one list for both ribbons
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
     tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo }, t.label, t.count ? el("span", { class: "count", text: String(t.count) }) : null)),
-    phone ? null : [el("span", { class: "kit-spacer" }), sw]);
-  const top = el("div", { class: "top" + (phone ? " phone" : "") },
+    phone || !sw ? null : el("div", { class: "kit-tabs-side" }, sw));
+  const top = el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     nav);
   const bar = phone && sw ? el("div", { class: "period-bar", id: "ribbon-bar" }, sw) : null;
-  if (phone) requestAnimationFrame(() => { const a = nav.querySelector('[aria-current="page"]'); if (a) nav.scrollLeft = Math.max(0, a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2); });
   return [top, bar].filter(Boolean);
 }
 

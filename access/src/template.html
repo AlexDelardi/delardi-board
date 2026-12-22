@@ -26,10 +26,7 @@ a { color: inherit; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ------------------------------------------------------------------ header */
-.top { position: sticky; top: 0; z-index: 40; background: var(--white); }
-.top .kit-tabs { overflow-x: auto; }
-.top .kit-tab { white-space: nowrap; }
-.top .kit-tab:focus-visible { outline-offset: -2px; }
+/* the pinned block (.kit-top), the tab row and its wrapping are the kit's (ui/kit.css) */
 
 /* ----------------------------------------------------------------- buttons */
 .btn { min-width: var(--tap); white-space: nowrap; }
@@ -47,8 +44,6 @@ main { padding: 24px 24px 96px; }
 /* ------------------------------------------------------------------- access */
 /* The page is tinted and each person is a white card on it, as in the task tracker. */
 body { background: var(--card); }
-.kit-tabs { background: var(--white); }
-.top .kit-tab { min-width: var(--tap); justify-content: center; }
 .screen.in-season > .screen-head { padding-right: 150px; min-height: 48px; }
 @media (max-width: 599px) { .screen.in-season > .screen-head { padding-right: 0; } .screen.in-season > .screen-head .title { padding-right: 56px; } }
 .screen.wide { max-width: 1500px; }
@@ -182,7 +177,7 @@ input[aria-invalid="true"] { border-color: var(--alert); outline: 1px solid var(
 @media (max-width: 599px) { .screen.in-season > .title { padding-right: 48px; min-height: 0; } .season-mark { top: 0; } }
 @media print { .season-mark { display: none; } }
 /* ------------------------------------------------------------ phone (up to 599 px)
-   One slim navy row with a menu button; the tabs on one row that swipes sideways and stays pinned; tables scroll in
+   One slim navy row with a menu button; the tabs stay pinned; tables scroll in
    their own box and keep their first column. */
 @media (max-width: 599px) {
   main { padding: 12px 16px 96px; }

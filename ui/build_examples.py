@@ -156,8 +156,10 @@ DEMO = r'''
 '''
 
 SHELL_BODY = '''<div id="app">
+<div class="top kit-top">
 <header id="bar" class="kit-head"></header>
 <nav class="kit-tabs" id="tabs"></nav>
+</div>
 <main class="demo"><h1 class="title" id="demo-title"></h1><p id="demo-text"></p></main>
 </div>'''
 

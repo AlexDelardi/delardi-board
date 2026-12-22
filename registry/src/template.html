@@ -27,10 +27,7 @@ a { color: inherit; }
 .num, .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ------------------------------------------------------------------ header */
-.top { position: sticky; top: 0; z-index: 40; background: var(--white); }
-.top .kit-tabs { overflow-x: auto; }
-.top .kit-tab { white-space: nowrap; }
-.top .kit-tab:focus-visible { outline-offset: -2px; }
+/* the pinned block (.kit-top), the tab row and its wrapping are the kit's (ui/kit.css) */
 /* training: on every screen, impossible to miss, never alarming */
 .band.training-band { border-bottom: 1px solid var(--mist); }
 
@@ -523,7 +520,6 @@ a.tk-no:hover { text-decoration: underline; text-underline-offset: 3px; }
   .addwrap { padding: 0; align-items: flex-end; }
   .addbox { width: 100%; max-height: 100vh; height: 100%; border: 0; }
   main { padding: 12px 12px 120px; }
-  .top .kit-tabs { padding: 0 12px; gap: 24px; }
   .sheet-head, .search, .lines, .foot, .lines-tools { padding-left: 16px; padding-right: 16px; }
   .pay-main, .pay-side, .saved-panel, .receipt-stage { padding: 16px; }
   .lines-head { margin-left: 16px; margin-right: 16px; }

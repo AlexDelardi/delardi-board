@@ -4129,15 +4129,55 @@ function kitShellWordmark(alt) {
   return img;
 }
 
+const kitPins = { on: false, queued: false, seen: null, top: null, w: 0, h: 0 };
+function kitPinSoon() {
+  if (kitPins.queued) return;
+  kitPins.queued = true;
+  queueMicrotask(() => { kitPins.queued = false; kitPin(); });
+}
+function kitPinHeight(resized) {
+  const w = document.documentElement.clientWidth, h = window.innerHeight, a = document.activeElement, vv = window.visualViewport;
+  const typing = navigator.maxTouchPoints > 0 && !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  const zoomed = !!vv && vv.scale > 1.01;
+  if (!kitPins.h || (!zoomed && (w !== kitPins.w || h >= kitPins.h || (resized && !typing)))) { kitPins.w = w; kitPins.h = h; }
+  return kitPins.h;
+}
+function kitPin(ev) {
+  const root = document.documentElement, top = document.querySelector('.kit-top');
+  if (!top && !kitPins.top) return;
+  const bar = top && top.querySelector('.kit-head'), tabs = top && top.querySelector('.kit-tabs');
+  if (kitPins.top !== top) {
+    if (kitPins.seen) kitPins.seen.disconnect();
+    kitPins.top = top;
+    if (top && window.ResizeObserver) {
+      if (!kitPins.seen) kitPins.seen = new ResizeObserver(() => kitPin());
+      kitPins.seen.observe(top);
+    }
+  }
+  if (!top) {
+    root.classList.remove('kit-bar-goes');
+    ['--kit-bar-h', '--kit-pin-h'].forEach(p => root.style.removeProperty(p));
+  }
+  if (!bar || !tabs) return;
+  if (!kitPins.on) { kitPins.on = true; window.addEventListener('resize', kitPin); }
+  const set = (name, v) => { if (root.style.getPropertyValue(name) !== v) root.style.setProperty(name, v); };
+  const winH = kitPinHeight(!!ev), barH = bar.getBoundingClientRect().height, tabsH = tabs.getBoundingClientRect().height;
+  if (!barH) return;
+  root.classList.toggle('kit-bar-goes', (barH + tabsH) / winH >= 0.2);
+  set('--kit-bar-h', barH + 'px');
+  set('--kit-pin-h', Math.round(top.getBoundingClientRect().height + Math.min(0, parseFloat(getComputedStyle(top).top) || 0) + 8) + 'px');
+}
+
 function kitHeader(opts) {
   const o = opts || {};
   const lang = o.lang === 'ru' ? 'ru' : 'en', t = kitShellT(lang);
   const mode = o.mode === 'signedout' || o.mode === 'client' ? o.mode : 'normal';
   const head = kitShellEl('header', 'kit-head kit-bar' + (mode === 'client' ? ' kit-client' : ''));
   const part = (n, name) => { n.setAttribute('data-part', name); head.appendChild(n); return n; };
+  kitPinSoon();
 
   let brand;
-  if (mode === 'client') {
+  if (mode !== 'normal') {
     brand = kitShellEl('span', 'kit-brand');
     brand.appendChild(kitShellWordmark('Delardi'));
   } else {

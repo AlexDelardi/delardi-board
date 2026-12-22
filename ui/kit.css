@@ -37,10 +37,34 @@ main[tabindex="-1"]:focus, [role="main"][tabindex="-1"]:focus { outline: none; }
 .kit-lang .kit-hbtn[aria-pressed="true"], .kit-lang .kit-hbtn.on { background: var(--navy); border-color: var(--sky); font-weight: 700; }
 
 /* Tabs */
-.kit-tabs { display: flex; gap: 28px; padding: 0 24px; background: var(--white); border-bottom: 1px solid var(--mist); }
-.kit-tab { display: inline-flex; align-items: center; min-height: 48px; padding: 0; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--slate); font: 15px/1.5 var(--sans); cursor: pointer; text-decoration: none; }
+/* One row under the bar that wraps to a second one when it must; it never scrolls sideways. A tab is at least
+   44 x 44 px, never squeezed. A tool's own control goes at the end of the row in .kit-tabs-side: it stands at the right,
+   and when it does not fit beside the tabs it moves to the next line as a whole. */
+.kit-tabs { display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 28px; row-gap: 0; padding: 0 24px; background: var(--white); border-bottom: 1px solid var(--mist); }
+.kit-tab { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; min-width: var(--tap); min-height: 48px; padding: 0; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--slate); font: 15px/1.5 var(--sans); white-space: nowrap; cursor: pointer; text-decoration: none; }
 .kit-tab:hover { color: var(--navy); }
+.kit-tab:focus-visible { outline-offset: -2px; }
 .kit-tab[aria-current="page"] { color: var(--navy); font-weight: 700; border-bottom-color: var(--navy); }
+.kit-tabs-side { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 12px; max-width: 100%; margin-left: auto; }
+/* The pinned block: .kit-top holds the bar, the tab row and, when the tool has one, a band under them. The block sticks as
+   a whole; what scrolls away is the bar, by a negative top of the bar's height. On a phone it always goes and the tabs
+   stay. From 600 px the bar stays too, unless the bar and the tabs take 20% of the window's height or more: then
+   ui/shell.js (kitPin) puts kit-bar-goes on the page. Only the sticking point changes, never the layout, so nothing
+   jumps. A control of the page's content that is reached by Tab is scrolled clear of the pinned part (measured by kitPin).
+   A scroll margin on those controls, not a scroll padding on the page: with a padding the browser also moves the page when
+   the focus goes to a control in the pinned part itself. */
+.kit-top ~ main :is(a, button, input, select, textarea, summary, [tabindex], [role="alert"]) { scroll-margin-top: var(--kit-pin-h, 0px); }
+.kit-top { position: sticky; top: 0; z-index: 40; background: var(--white); }
+.kit-bar-goes .kit-top { top: calc(-1 * var(--kit-bar-h, 56px)); }
+@media (max-width: 599px) {
+  .kit-tabs { column-gap: 20px; padding: 0 16px; }
+  .kit-tab { min-height: var(--tap); }
+  .kit-top { top: calc(-1 * var(--kit-bar-h, 56px)); }
+  .kit-top .band { padding: 6px 16px; line-height: 1.35; }
+  .kit-top .band .lbl { margin-right: 8px; }
+}
+/* a narrow phone: seven Russian tabs (Performance) must still take two rows, not three */
+@media (max-width: 389px) { .kit-tabs { column-gap: 12px; } }
 
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 0 16px; background: var(--white); color: var(--navy); border: 1px solid var(--navy); font: 700 15px/1.2 var(--sans); cursor: pointer; text-decoration: none; }
@@ -107,22 +131,12 @@ input[type="checkbox"], input[type="radio"] { width: 20px; min-height: 20px; pad
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 120; max-width: calc(100% - 32px); padding: 12px 16px; background: var(--navy-deep); color: var(--white); font: 15px/1.5 var(--sans); }
 .toast.err { background: var(--white); color: var(--alert); border: 1px solid var(--alert); }
 
-/* ---- phone header (up to 599 px; guideline v2 section 4) ----
-   A tool adds .phone to its .top on a phone: the navy row scrolls away and the tabs stay pinned on one row that swipes
-   sideways. The burger's lines and the menu's slide are the kit's bar and menu (below). */
+/* the menu button's lines and the menu's slide */
 .menu-bars, .menu-bars::before, .menu-bars::after { display: block; width: 20px; height: 2px; background: var(--white); }
 .menu-bars { position: relative; }
 .menu-bars::before, .menu-bars::after { content: ""; position: absolute; left: 0; }
 .menu-bars::before { top: -6px; } .menu-bars::after { top: 6px; }
 @keyframes head-panel-in { from { transform: translateX(100%); } to { transform: none; } }
-.top.phone { top: -56px; }
-.top.phone .kit-head { flex-wrap: nowrap; height: 56px; min-height: 56px; padding: 0 8px 0 16px; gap: 10px; }
-.top.phone .kit-tool { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.top.phone .kit-tabs { flex-wrap: nowrap; gap: 0; padding: 0 6px; overflow-x: auto; scrollbar-width: none; }
-.top.phone .kit-tabs::-webkit-scrollbar { display: none; }
-.top.phone .kit-tab { padding: 0 10px; min-width: var(--tap); justify-content: center; flex: 0 0 auto; }
-.top.phone .band { padding: 6px 16px; line-height: 1.35; }
-.top.phone .band .lbl { margin-right: 8px; }
 
 /* ---- the top bar, the menu and the dialog (ui/shell.js: kitHeader; ui/dialog.js: kitDialog) ----
    One navy row, 56 px, never wraps: names are cut with an ellipsis. Phone (to 599 px): wordmark, short name, burger.

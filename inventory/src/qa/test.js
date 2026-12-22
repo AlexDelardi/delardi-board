@@ -3882,7 +3882,7 @@ function sinkProxy() {
       check(L + ": the header is one navy row of 56 px with a menu button", !!(await page.$("header.kit-head .kit-burger")) && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56);
       check(L + ": the bar holds the wordmark, the short name and the burger only", (await barParts(page)) === "brand,title,burger" && (await barTitle(page)) === "Inventory", await barParts(page));
       check(L + ": tools, language and lock are not in the bar", !(await page.$(".kit-head .kit-lang")) && !(await page.$(".kit-head .kit-tool-wrap")) && !(await page.isVisible(".kit-head [data-part=lock]")));
-      check(L + ": the tabs and the Training switch are on one row", (await page.$eval(".kit-tabs", (n) => Math.round(n.getBoundingClientRect().height))) <= 50 && !!(await page.$(".kit-tabs #train-toggle")));
+      check(L + ": the tab row wraps: tabs and the Training switch all on screen, two rows of 90 px at most, nothing to swipe", (await page.$eval(".kit-tabs", (n) => { const ts = [...n.querySelectorAll(".kit-tab, #train-toggle")].map((t) => t.getBoundingClientRect()); return n.getBoundingClientRect().height <= 90 && n.scrollWidth <= n.clientWidth && getComputedStyle(n).overflowX === "visible" && ts.every((r) => r.left >= 0 && r.right <= innerWidth && r.width >= 44 && r.height >= 44); })) && !!(await page.$(".kit-tabs #train-toggle")));
       check(L + ": Pieces does not scroll sideways", await noH());
       check(L + ": nothing on Pieces is cut off at the right", (await cut()).length === 0, (await cut()).join(" | "));
       check(L + ": everything to tap on Pieces is 44 px", (await small(TAPS)).length === 0, (await small(TAPS)).join());
@@ -3936,7 +3936,7 @@ function sinkProxy() {
       }
       // Russian, and Training (one more filter, one more column)
       await chooseLang(page, "ru"); await page.waitForTimeout(250);
-      check(L + " RU: the header is still one row of 56 px, the tabs one row", !(await page.$("#kit-menu")) && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56 && (await page.$eval(".kit-tabs", (n) => Math.round(n.getBoundingClientRect().height))) <= 50);
+      check(L + " RU: the header is still one row of 56 px, the tab row wraps to 90 px at most, all of it on screen", !(await page.$("#kit-menu")) && (await page.$eval(".kit-head", (n) => Math.round(n.getBoundingClientRect().height))) === 56 && (await page.$eval(".kit-tabs", (n) => { const ts = [...n.querySelectorAll(".kit-tab, #train-toggle")].map((t) => t.getBoundingClientRect()); return n.getBoundingClientRect().height <= 90 && n.scrollWidth <= n.clientWidth && getComputedStyle(n).overflowX === "visible" && ts.every((r) => r.left >= 0 && r.right <= innerWidth && r.width >= 44 && r.height >= 44); })));
       for (const [hash, name] of [["#/import", "Import"], ["#/review", "Review"], ["#/pieces", "Pieces"]]) {
         await page.evaluate((x) => { location.hash = x; }, hash); await page.waitForTimeout(350);
         check(L + " RU: " + name + " does not scroll sideways", await noH());

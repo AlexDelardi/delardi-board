@@ -1230,17 +1230,14 @@ window.addEventListener("hashchange", () => {
 
 /* ------------------------------------------------------------------ header */
 // The kit's top bar and menu (ui/shell.js kitHeader); the tabs sit under it, and the menu repeats them as this tool's
-// sections. On a phone the navy row scrolls away and the tabs stay pinned (.top.phone in ui/kit.css).
-const PHONE_MQ = window.matchMedia("(max-width: 599px)");
-const isPhone = () => PHONE_MQ.matches;
-PHONE_MQ.addEventListener("change", () => { if (!S.locked) renderAll(); });
+// sections. What stays pinned is the kit's rule (.kit-top in ui/kit.css, kitPin in ui/shell.js).
 function renderHeader() {
   const r = route().name;
   const tabs = [["people", "People", true], ["rights", "Rights", true], ["devices", "Devices", true], ["notices", "Notices", true], ["logins", "Logins", me().logins]]
     .filter((t) => t[2]).map(([name, label]) => ({ name, href: "#/" + name, label: tr(label), current: r === name }));
   const nav = el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
     tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: (e) => linkGo(e), text: t.label })));
-  return el("div", { class: "top" + (isPhone() ? " phone" : "") },
+  return el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     nav);

@@ -29,40 +29,23 @@ const EXCEPTIONS = [
   { tool: 'home', part: 'title', ends: 'V5', from: 0, why: 'the title "Tools" (section 5: Home shows the wordmark only)' }
 ];
 
-// ---- pending: faults of today's shell that task 6.2-2 (tabs and pinning) fixes. TEMPORARY. An entry whose fault is gone
-// fails the suite, so the task that fixes it takes the entry out. match is tested on "selector: detail"; anything the same
-// check finds that no entry matches still fails. at: where the fault was seen, written as in the known list ("states
-// classes", "/ru" for one language). full: only the full run holds the sizes that show it (e.g. 768 × 525).
-// min: the tabs (by the first group of match) and the smallest width of each (the second group), 2 px less at most.
 const SLACK = V4.SLACK;
-const ROW = String.raw`^tabs \S+ nav\.kit-tabs( "[^"]*")?`;       // the row itself, not a box inside it
-const swipes = (tool, at) => ({ tool, check: 'tabs', at, match: new RegExp(ROW + ': scrolls sideways'), why: 'the tab row does swipe sideways' });
-const outside = (tool, at) => ({ tool, check: 'tabs', at, match: new RegExp('^tabs tab a#tab-[a-z]+( "[^"]*")?: tab outside the window or the row$|' + ROW + '>tabs .*: box at \\S+ x \\S+ leaves '), why: 'tabs or controls of the row are off the screen' });
-const narrow = (tool, min) => ({ tool, check: 'tabs', min, match: /^tabs tab (?:.* )?a(#tab-[a-z]+|\.kit-tab~\d)(?: "[^"]*")?: ([\d.]+) × (?:4[4-9]|5\d)(?:\.\d+)? px; at least 44/, why: 'a tab with a short word is under 44 px wide' });
-const PENDING = [].concat(...['registry', 'inventory', 'tasks', 'performance', 'access'].map(tool => [
-  { tool, check: 'tabs', match: /^\.kit-tabs: the row does not wrap/, why: 'the tab row does not wrap' },
-  { tool, check: 'tabs', match: /^\.kit-tabs: the row can scroll sideways/, why: 'the tab row is set to swipe sideways' },
-  { tool, check: 'pinning', match: /reach 20% of/, full: true, why: 'the bar does not scroll away when bar and tabs take 20% of the height' }
-]), [
-  swipes('inventory', 'pieces,review,colibri,import,piece,piece-edit P'), outside('inventory', 'pieces,review,colibri,import,piece,piece-edit P'),
-  swipes('tasks', '* P/ru'), outside('tasks', '* P/ru'),
-  { tool: 'tasks', check: 'tabs', at: 'my,team,done S', full: true, match: /^tabs tab a#tab-(my|team)( "[^"]*")?>tabs tab a#tab-\1( "[^"]*")?: text .* leaves /, why: 'at 600 px the row squeezes "My tasks" and "Team" narrower than their words' },
-  swipes('performance', 'month,year,brands,incentive,managers,my,inputs,rules P; brands L; incentive,managers L/ru'), outside('performance', 'month,year,brands,incentive,managers,my,inputs,rules P; brands L'),
-  swipes('access', '* P'), outside('access', '* P/ru'),
-  narrow('registry', { '.kit-tab~2': 36.2 }),                         // «Чеки»; the till's tabs have no ids
-  narrow('performance', { '#tab-year': 25.9, '#tab-inputs': 43.6 })   // «Год», "Inputs"
-]).map(p => Object.assign({ task: '6.2-2' }, p));
 
-// ---- found by this suite, NOT a fault 6.2-2 is there to fix: kept apart and printed loudly. task: the tool's own step that
+// ---- pending: faults of the shell that a named task of the slice is about to fix. TEMPORARY, and empty since task 6.2-2 (the
+// wrapping tab row and the pinning). An entry: { tool, check, match, why, task: '6.x-n' }. match is tested on "selector: detail";
+// anything the same check finds that no entry matches still fails, and an entry whose fault is gone fails the suite, so the
+// task that fixes it takes the entry out. at: where the fault was seen, written as in the known list ("states classes",
+// "/ru" for one language). full: only the full run holds the sizes that show it (e.g. 768 × 525).
+const PENDING = [];
+
+// ---- found by this suite, NOT a fault a task of the slice is there to fix: kept apart and printed loudly. task: the tool's own step that
 // ends it (the entry stops counting once that step is on), or 'open' while it waits for a decision. The same rules hold:
 // exact, and an entry whose fault is gone fails. max: the most the first group of match may say. ----
 const FOUND = [
   { tool: 'inventory', check: 'pageScroll', match: /page is (\d+) px wide/, max: 725, sizes: (w) => w >= 600 && w <= 721, at: 'pieces,training,colibri,menu S; pieces,menu T/ru; review S/ru', full: true,
     task: 'V2', why: 'between 600 and 721 px the tables of Pieces, Review, Colibri and Training are wider than the page, so their right side is cut off (the list is rebuilt in V2)' },
   { tool: 'catalogue', check: 'keyboard', match: /Tab order 0,,1,2,3,4;/, sizes: (w) => w === 600, at: 'start S/ru', full: true,
-    task: 'V2', why: 'in Russian at 600 px the three extra buttons squeeze the name «Каталог» in the bar to no width at all, yet Tab still stops on it (it is cut short to about 665 px); it ends when V2 takes the buttons out' },
-  { tool: 'home', check: 'bar', match: /^\.kit-head: the wordmark leads to \.\/; expected a plain image, no link$/, at: 'signed-out PSTLDW',
-    task: 'open', why: 'signed out, the wordmark is still a link (to the home page itself); section 5 asks for a plain image (ui/shell.js makes it one in client view only)' }
+    task: 'V2', why: 'in Russian at 600 px the three extra buttons squeeze the name «Каталог» in the bar to no width at all, yet Tab still stops on it (it is cut short to about 665 px); it ends when V2 takes the buttons out' }
 ];
 const ended = (p, ctx) => stepNo(p.task) >= 0 && isOn(p.tool, ctx);
 // Does the entry cover this finding of this view?
@@ -72,7 +55,6 @@ function covers(p, v, check, text) {
   if (p.sizes && !p.sizes(v.w)) return false;
   const m = p.match.exec(text);
   if (!m) return false;
-  if (p.min) return p.min[m[1]] !== undefined && Number(m[2]) >= p.min[m[1]] - SLACK;
   return p.max === undefined || Number(m[1]) <= p.max;
 }
 

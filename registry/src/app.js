@@ -382,10 +382,8 @@ function beforeLeave(href) {
     .then((ok) => (ok ? go() : false));
 }
 // The kit's top bar and menu (ui/shell.js kitHeader); the tabs and the TRAINING band sit under it, in the same sticky
-// block. The menu repeats the tabs as this tool's sections. On a phone the navy row scrolls away and the tabs stay
-// pinned (.top.phone in ui/kit.css). Only the header is redrawn, so a sale in progress is untouched.
-const PHONE_MQ = window.matchMedia("(max-width: 599px)");
-const isPhone = () => PHONE_MQ.matches;
+// block. The menu repeats the tabs as this tool's sections. What stays pinned is the kit's rule (.kit-top in
+// ui/kit.css, kitPin in ui/shell.js). Only the header is redrawn, so a sale in progress is untouched.
 const TOOL_ID = "registry";
 const toolName = (full) => kitToolName(TOOL_ID, LANG, full);
 function redrawHeader() {
@@ -393,13 +391,12 @@ function redrawHeader() {
   if (!h || S.locked) return;
   h.replaceWith(renderHeader());
 }
-PHONE_MQ.addEventListener("change", () => redrawHeader());
 function renderHeader() {
   const r = route().name;
   const tabs = [["sale", "#/sale", "New sale", S.rights.post], ["tickets", "#/tickets", "Tickets", S.rights.view], ["admin", "#/admin", "Admin", S.rights.manage]]
     .filter((t) => t[3]).map(([name, href, label]) => ({ href, label: tr(label),
       current: r === name || (name === "sale" && (r === "pay" || r === "review" || r === "receipt")) || (name === "tickets" && r === "ticket") }));
-  return el("div", { class: "top" + (isPhone() ? " phone" : "") },
+  return el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs,
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave }),
     el("nav", { class: "kit-tabs", "aria-label": toolName(true) },

@@ -54,7 +54,7 @@ ok(/:focus-visible\s*{[^}]*outline:\s*2px solid #082966[^}]*outline-offset:\s*2p
 for (const [, rule] of kc.matchAll(/(?:^|[}\s,])body\s*{([^}]*)}/g)) {
   for (const [, v] of rule.matchAll(/background(?:-color)?\s*:\s*([^;]+)/g)) ok(/^(#FFFFFF|var\(--(white|page)\))$/i.test(v.trim()), 'body background is white only: ' + v.trim());
 }
-const classes = ['kit-head', 'kit-brand', 'kit-rule', 'kit-tool', 'kit-spacer', 'kit-hbtn', 'kit-lang', 'kit-burger', 'kit-shell-menu', 'kit-shell-panel', 'kit-tabs', 'kit-tab',
+const classes = ['kit-head', 'kit-brand', 'kit-rule', 'kit-tool', 'kit-spacer', 'kit-hbtn', 'kit-lang', 'kit-burger', 'kit-shell-menu', 'kit-shell-panel', 'kit-tabs', 'kit-tab', 'kit-tabs-side', 'kit-top',
   'btn', 'primary', 'quiet', 'danger', 'big', 'lbl', 'title', 'h2', 'item', 'keynum', 'small', 'tbl', 'r',
   'tag', 'act', 'info', 'done', 'line', 'alert', 'band', 'panel-wrap', 'panel-scrim', 'panel',
   'modal-wrap', 'modal-scrim', 'modal', 'confirm', 'toast', 'err', 'notice', 'sr-only'];
@@ -62,7 +62,8 @@ for (const cl of classes) ok(new RegExp('\\.' + cl.replace('-', '\\-') + '(?![\\
 const rule = sel => { const m = kc.match(new RegExp('(?:^|})\\s*' + sel.replace(/[.\\[\\]]/g, '\\$&') + '\\s*{([^}]*)}')); return m ? m[1] : ''; };
 ok(/font:\s*normal 17px\/1\.35 var\(--serif\)/.test(rule('.item')), '.item is serif 17/1.35 normal weight');
 ok(/height:\s*18px/.test(kc.match(/\.kit-brand img[^{]*{([^}]*)}/)[1]), 'header wordmark is 18px high (vector wordmark, no tagline)');
-ok(/min-height:\s*48px/.test(rule('.kit-tab')) && /gap:\s*28px/.test(rule('.kit-tabs')), 'tabs 48px high, 28px gap');
+ok(/min-height:\s*48px/.test(rule('.kit-tab')) && /column-gap:\s*28px/.test(rule('.kit-tabs')), 'tabs 48px high, 28px gap');
+ok(/flex-wrap:\s*wrap/.test(rule('.kit-tabs')) && !/overflow-x/.test(rule('.kit-tabs')) && !/\.top\.phone/.test(kc), 'the tab row wraps; no sideways tab row is left in the kit');
 ok(/color:\s*var\(--white\)/.test(rule('.kit-staff')) && /font:\s*14px/.test(rule('.kit-staff')), '.kit-staff white 14px');
 ok(/font:\s*13px\/1\.45/.test(rule('.band')), '.band text is 13px');
 ok(/height:\s*48px/.test(rule('.tbl tbody tr')), 'table rows are 48px high (.tbl tbody tr)');
@@ -98,7 +99,8 @@ function world(stored) {
   const store = {};
   if (stored !== undefined) store.delardi_session = JSON.stringify(stored);
   const box = {
-    document: { createElement: t => new El(t), addEventListener() {}, removeEventListener() {}, body: new El('body'), activeElement: null },
+    document: { createElement: t => new El(t), addEventListener() {}, removeEventListener() {}, querySelector: () => null, documentElement: new El('html'), body: new El('body'), activeElement: null },
+    queueMicrotask,
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
     window: { matchMedia: () => ({ matches: false }), addEventListener() {}, location: {} },
     location: { hash: '' }, fetch: () => Promise.reject(new Error('no network')), console,

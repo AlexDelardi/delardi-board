@@ -1283,7 +1283,7 @@ async function shot(page, name, full) {
     await chooseLang(page, "ru");
     await page.waitForFunction(() => /Бренды/.test(document.querySelector("#screen-brands .title").textContent));
     const act = await box("#tab-brands");
-    check("phone RU: the tab in use is in view and the header stays slim", act.left >= 0 && act.right <= 391 && (await box(".kit-head")).h <= 57 && (await pageFits()) && (await box("#period-bar")).bottom <= 190, JSON.stringify(act));
+    check("phone RU: the tab in use is in view, the bar stays slim, the period picker comes right under the tabs (two rows of 90 px at most)", act.left >= 0 && act.right <= 391 && (await box(".kit-head")).h <= 57 && (await pageFits()) && (await box(".kit-tabs")).h <= 90 && Math.abs((await box("#period-bar")).top - (await box(".kit-tabs")).bottom) <= 1 && (await box("#period-bar")).h <= 90, JSON.stringify(act));
     await shot(page, "p10-brands-ru-phone", true);
     for (const r of ["incentive", "inputs", "month"]) { await page.evaluate((x) => { location.hash = "#/" + x; }, r); await page.waitForTimeout(300); check("phone RU " + r + ": the page is no wider than the screen", await pageFits()); }
     await shot(page, "p11-month-ru-phone", true);
@@ -2255,7 +2255,7 @@ async function shot(page, name, full) {
       await page.fill("#ws-pattern", "Zz words that run rather long for a narrow phone screen");
       const en = (await noHScroll(page)) && (await targets(page));
       if (w === 360) {
-        check("360 px: the tabs stay on one row with Inputs in use, and Remove sits under its sentence", (await page.$eval('.kit-tabs [aria-current="page"]', (a) => a.id)) === "tab-inputs"
+        check("360 px: Inputs is the tab in use, and Remove sits under its sentence", (await page.$eval('.kit-tabs [aria-current="page"]', (a) => a.id)) === "tab-inputs"
           && (await page.evaluate(() => { const li = document.querySelector("#ws-basis-list li"), a = li.querySelector(".ws-text").getBoundingClientRect(), b = li.querySelector(".ws-remove").getBoundingClientRect(); return b.top >= a.bottom - 1 && b.width >= a.width - 2; })));
         await shot(page, "rules-360", true);
       }

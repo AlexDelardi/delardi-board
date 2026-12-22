@@ -26,10 +26,7 @@ a { color: inherit; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ------------------------------------------------------------------ header */
-.top { position: sticky; top: 0; z-index: 40; background: var(--white); }
-.top .kit-tabs { overflow-x: auto; }
-.top .kit-tab { white-space: nowrap; }
-.top .kit-tab:focus-visible { outline-offset: -2px; }
+/* the pinned block (.kit-top), the tab row and its wrapping are the kit's (ui/kit.css) */
 
 /* ----------------------------------------------------------------- buttons */
 .btn { min-width: var(--tap); white-space: nowrap; }
@@ -106,8 +103,7 @@ th.sorted .th-sort .arr { opacity: 1; }
 .imp-guide .tbl td:nth-child(4) { white-space: normal; overflow-wrap: anywhere; }
 
 /* training: a band under the tabs on every screen, and one more filter (the store) */
-.kit-tabs .kit-spacer { flex: 1 1 auto; }
-.kit-tabs .train-toggle { align-self: center; min-height: 36px; padding: 0 14px; font-size: 13px; }
+.kit-tabs .train-toggle { min-height: 36px; padding: 0 14px; font-size: 13px; }
 .kit-tabs .train-toggle[aria-pressed="true"] { background: var(--navy); color: var(--white); border-color: var(--navy); }
 .band.training-band { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--mist); }
 .band.training-band .tb-text { flex: 1 1 240px; min-width: 0; }
@@ -314,8 +310,7 @@ label.btn { display: inline-flex; align-items: center; cursor: pointer; }
   main { padding: 12px 16px 96px; }
   main, .screen, .screen > * { min-width: 0; }
   .title { font-size: 24px; }
-  .kit-tabs .train-toggle { min-height: var(--tap); flex: 0 0 auto; padding: 0 8px; }
-  .top.phone .kit-tabs .kit-spacer { min-width: 8px; }
+  .kit-tabs .train-toggle { min-height: var(--tap); padding: 0 8px; }
   #app > .band.training-band { padding: 8px 16px; gap: 6px 12px; }
   #app > .band.training-band .tb-text { flex: 1 1 100%; }
   #app > .band.training-band .btn { min-height: var(--tap); flex: 1 1 auto; }

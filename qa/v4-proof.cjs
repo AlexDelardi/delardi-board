@@ -1,5 +1,6 @@
 // The proof that the v4 gate fails (wave 6, slice 6.1, task 6.1-4; guideline v4 section 8, "Proof").
-// At least one deliberately broken copy of the model page (qa/fixtures/v4/kit.html) for each counted check of the sweep
+// At least one deliberately broken copy of the model page (qa/fixtures/v4/kit.html; for the pinning, of the kit's script it
+// loads, ui/shell.js) for each counted check of the sweep
 // (every check in qa/lib/v4checks.cjs CHECKS, the model page's fixture check and pageErrors), more where a check can
 // miss a fault in more than one way (the VIS-18 copies below are faults an outside review found passing). Each copy is made at run time
 // from kit.html by one small edit (a style put in, or one piece of its script changed) and served under the page's own
@@ -29,9 +30,11 @@ const VERBOSE = process.env.V4_VERBOSE === '1';
 const css = (text) => (html) => swap('</head>', '<style id="v4-proof">' + text + '</style>\n</head>')(html);
 const swap = (from, to) => (html) => {
   const n = html.split(from).length - 1;
-  if (n !== 1) throw new Error('the edit expects ' + JSON.stringify(from.slice(0, 60)) + ' once in kit.html; found ' + n);
+  if (n !== 1) throw new Error('the edit expects ' + JSON.stringify(from.slice(0, 60)) + ' once in the file it changes; found ' + n);
   return html.replace(from, () => to);
 };
+// The pinning is the kit's: its broken copies change ui/shell.js, served in place of the real one.
+const SHELL = 'ui/shell.js', RULE = '(barH + tabsH) / winH >= 0.2';
 const view = (w, h, st, lang) => ({ w, h, st, lang });
 const both = (w, h, st) => [view(w, h, st, 'en'), view(w, h, st, 'ru')];
 
@@ -69,13 +72,13 @@ const VARIANTS = [
       "'<div class=\"head\"><h1>' + (tab === 'overview' ? t.title : t[tab]) + '</h1><span class=\"seg\" role=\"group\" aria-label=\"' + t.currency + '\"><button class=\"btn\" type=\"button\">' + t.som + '</button><button class=\"btn\" type=\"button\" style=\"min-width:44px\">$</button></span>"),
     views: [view(360, 740, 'default', 'ru'), view(1280, 800, 'default', 'en')] },
   { check: 'phoneTabs', fault: 'on a phone the tab row scrolls away with the page',
-    edit: css('@media (max-width:599px){.kit-tabs{position:static}}'),
+    edit: css('@media (max-width:599px){.kit-top{position:static}}'),
     views: [view(360, 740, 'default', 'en'), view(390, 844, 'default', 'ru')] },
   { check: 'pinning', fault: 'the tablet rule uses a fixed height (500 px) instead of the measured 20%: at 768 × 525 the bar stays',
-    edit: swap('const barGoes = wide && (H + Tb) / innerHeight >= 0.2;', 'const barGoes = wide && innerHeight <= 500;'),
+    file: SHELL, edit: swap(RULE, 'winH <= 500'),
     views: both(768, 525, 'default') },
   { check: 'pinning', id: 'pinning (too early)', fault: 'the tablet rule lets the bar go at 10% of the height: at 768 × 526 the bar scrolls away although it should stay',
-    edit: swap('const barGoes = wide && (H + Tb) / innerHeight >= 0.2;', 'const barGoes = wide && (H + Tb) / innerHeight >= 0.1;'),
+    file: SHELL, edit: swap(RULE, '(barH + tabsH) / winH >= 0.1'),
     views: both(768, 526, 'default') },
   { check: 'bottomBar', fault: 'the bottom bar is 93 px high (more than 80)',
     edit: css('.v4-bottom{padding-top:24px;padding-bottom:24px}'),
@@ -140,7 +143,7 @@ const VARIANTS = [
       "'</p><p class=\"note\">' + t.note + '</p></section><section class=\"frame\" style=\"min-height:180px\"><p>' + t.notesText + '</p></section><div style=\"min-height:180px\"><p>' + t.notesText + '</p></div></div>';\n    // a table with a total"),
     views: both(1280, 800, 'default') },
   { check: 'phoneTabs', id: 'phoneTabs (split tab)', fault: 'on a phone the tab row scrolls away with the page (seen on the Split tab)',
-    edit: css('@media (max-width:599px){.kit-tabs{position:static}}'),
+    edit: css('@media (max-width:599px){.kit-top{position:static}}'),
     views: both(390, 844, 'tab-split') },
   { check: 'bottomBar', id: 'bottomBar (undo overlaps)', fault: 'the undo bar sits on the bottom bar (at the very bottom of the window)',
     edit: css('.kit-undo{bottom:0 !important}'),
@@ -168,18 +171,18 @@ async function main() {
   const UNKNOWN = ONLY.filter(n => !counted.includes(n));
   if (UNKNOWN.length) { console.error('v4-proof: unknown check name(s) in ONLY: ' + UNKNOWN.join(', ')); process.exit(1); }
   const fs = require('fs'), path = require('path');
-  const kit = fs.readFileSync(path.join(S.ROOT, S.KIT), 'utf8');
+  const text = (rel) => fs.readFileSync(path.join(S.ROOT, rel), 'utf8'), kit = text(S.KIT);
   const chosen = VARIANTS.filter(v => !ONLY.length || ONLY.includes(v.check));
 
   // the copies, made once (an edit that does not find its place is a failure of that copy)
-  const copies = [{ check: '(page as it is)', fault: 'no edit: every check passes in every view used below', html: kit, base: true,
+  const copies = [{ check: '(page as it is)', fault: 'no edit: every check passes in every view used below', file: S.KIT, html: kit, base: true,
     views: dedupe(chosen.flatMap(v => v.views)) }];
   const broken = [];
   for (const v of chosen) {
     try {
-      let html = v.edit(kit);
+      let html = v.edit(v.file ? text(v.file) : kit);
       if (v.extra) html = v.extra(html);
-      copies.push(Object.assign({}, v, { html }));
+      copies.push(Object.assign({ file: S.KIT }, v, { html }));
     } catch (e) { broken.push({ v, why: e.message }); }
   }
 
@@ -193,9 +196,9 @@ async function main() {
       const j = jobs.shift();
       if (!j) break;
       const c = copies[j.ci];
-      // one context per view, so the route serves this copy's text for the page's address
+      // one context per view, so the route serves this copy's text for the address of the file it changes
       const ctx = await S.newContext(browser);
-      await S.serveRepo(ctx, (rel) => (rel === S.KIT ? c.html : null));
+      await S.serveRepo(ctx, (rel) => (rel === c.file ? c.html : null));
       results[j.ci][j.vi] = await S.runView(ctx, { url: URL, w: j.vw.w, h: j.vw.h, st: S.state(j.vw.st), lang: j.vw.lang });
       await ctx.close();
     }

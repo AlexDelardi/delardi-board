@@ -1,4 +1,4 @@
-// Delardi UI kit: the one top bar and the one menu (kitHeader, kitMenuClose, kitNewsBody).
+// Delardi UI kit: the one top bar and the one menu (kitHeader, kitMenuClose, kitNewsBody), and what stays pinned (kitPin).
 // Needs ui/hub.js (kitHubCall, kitHubAllowed), ui/registry.js (kitTools, kitTool, kitToolName, kitToolHref),
 // ui/dialog.js (kitDialog), ui/confirm.js (kitConfirmCancel), ui/undo.js (kitUndoClear) and ui/unsaved.js (kitUnsavedAsk)
 // in the same page; inlined after them. Functions only: nothing runs at load.
@@ -109,6 +109,59 @@ function kitShellWordmark(alt) {
   return img;
 }
 
+// ---- what stays while the page scrolls (guideline v4, section 4) ----
+// The page puts the bar and its tab row in one .kit-top (ui/kit.css: sticky as a whole). To 599 px the bar always scrolls
+// away and the tabs stay; from 600 px both stay, unless the bar and the tabs take 20% of the window's height or more: then
+// the class kit-bar-goes on <html> lets the bar go too. kitPin measures and decides. It runs after every kitHeader (a
+// microtask later, when the tool has put its header in, and before anything is drawn), when the block changes size (a tab
+// row that takes a second line, a band) and when the window is resized or turned. The class and the measures sit on <html>, so a
+// header built again finds them there. A page without a .kit-top is left alone.
+// A band under the tabs (Training) does not count towards the 20% (the rule is about the bar and the tabs), but it is part
+// of what is pinned, so it does count for the room kept free above a focused control (--kit-pin-h).
+const kitPins = { on: false, queued: false, seen: null, top: null, w: 0, h: 0 };
+function kitPinSoon() {
+  if (kitPins.queued) return;
+  kitPins.queued = true;
+  queueMicrotask(() => { kitPins.queued = false; kitPin(); });
+}
+// The window's height for the rule. An on-screen keyboard must not count as a lower window. An iPad only shrinks the visual
+// viewport, which is not read here; where innerHeight itself shrinks, a lower height at the same width is taken from a
+// resize only, and on a touch screen not while a field has the focus (that is the keyboard). A greater height or another width
+// is always taken. A page zoomed in with two fingers keeps the last height.
+function kitPinHeight(resized) {
+  const w = document.documentElement.clientWidth, h = window.innerHeight, a = document.activeElement, vv = window.visualViewport;
+  const typing = navigator.maxTouchPoints > 0 && !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  const zoomed = !!vv && vv.scale > 1.01;
+  if (!kitPins.h || (!zoomed && (w !== kitPins.w || h >= kitPins.h || (resized && !typing)))) { kitPins.w = w; kitPins.h = h; }
+  return kitPins.h;
+}
+function kitPin(ev) {
+  const root = document.documentElement, top = document.querySelector('.kit-top');
+  if (!top && !kitPins.top) return;                // a page without the block
+  const bar = top && top.querySelector('.kit-head'), tabs = top && top.querySelector('.kit-tabs');
+  if (kitPins.top !== top) {                       // a header built again: the old one is let go
+    if (kitPins.seen) kitPins.seen.disconnect();
+    kitPins.top = top;
+    if (top && window.ResizeObserver) {
+      if (!kitPins.seen) kitPins.seen = new ResizeObserver(() => kitPin());
+      kitPins.seen.observe(top);
+    }
+  }
+  if (!top) {                                      // it was there and is gone (the page is locked)
+    root.classList.remove('kit-bar-goes');
+    ['--kit-bar-h', '--kit-pin-h'].forEach(p => root.style.removeProperty(p));
+  }
+  if (!bar || !tabs) return;
+  if (!kitPins.on) { kitPins.on = true; window.addEventListener('resize', kitPin); }
+  const set = (name, v) => { if (root.style.getPropertyValue(name) !== v) root.style.setProperty(name, v); };
+  const winH = kitPinHeight(!!ev), barH = bar.getBoundingClientRect().height, tabsH = tabs.getBoundingClientRect().height;
+  if (!barH) return;                               // not drawn (a hidden page, print)
+  root.classList.toggle('kit-bar-goes', (barH + tabsH) / winH >= 0.2);
+  set('--kit-bar-h', barH + 'px');
+  // what stays pinned, and 8 px of air: the block without the part its sticking point leaves above the window
+  set('--kit-pin-h', Math.round(top.getBoundingClientRect().height + Math.min(0, parseFloat(getComputedStyle(top).top) || 0) + 8) + 'px');
+}
+
 // kitHeader(opts) → header.kit-head. See ui/README.md ("The top bar and the menu").
 function kitHeader(opts) {
   const o = opts || {};
@@ -116,9 +169,10 @@ function kitHeader(opts) {
   const mode = o.mode === 'signedout' || o.mode === 'client' ? o.mode : 'normal';
   const head = kitShellEl('header', 'kit-head kit-bar' + (mode === 'client' ? ' kit-client' : ''));
   const part = (n, name) => { n.setAttribute('data-part', name); head.appendChild(n); return n; };
+  kitPinSoon();
 
   let brand;
-  if (mode === 'client') {
+  if (mode !== 'normal') {   // client view and signed out: a plain image, no link
     brand = kitShellEl('span', 'kit-brand');
     brand.appendChild(kitShellWordmark('Delardi'));
   } else {

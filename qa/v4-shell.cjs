@@ -81,8 +81,8 @@ function report(views, ctx, r) {
   if (live.length) console.log('Exceptions (bar), each until its tool\'s step: ' + live.map(x => x.tool + ' ' + x.part + ' (' + x.why + ') until ' + x.ends).join('; '));
   const show = (title, ps) => { if (!ps.length) return; console.log('**** ' + title); ps.forEach(p => console.log('**** ' + p.tool + ' ' + p.check + ': ' + p.why + ' [' + p.hits + ' findings' + (p.where.size ? ', at ' + Array.from(p.where).slice(0, 6).join(' ') + (p.where.size > 6 ? ' and ' + (p.where.size - 6) + ' more sizes' : '') : '') + ']')); };
   const here = r.pending.filter(p => r.stats[p.tool] && p.hits);
-  show('PENDING, NOT PASSING: ' + here.filter(p => p.task === '6.2-2').length + ' shell faults left to task 6.2-2, which must fix them and take them off the list', here.filter(p => p.task === '6.2-2'));
-  show('FOUND, NOT PASSING: shell faults no task of this slice fixes. The tool\'s own step ends them', here.filter(p => p.task !== '6.2-2' && p.task !== 'open'));
+  show('PENDING, NOT PASSING: shell faults left to a task of the slice, which must fix them and take them off the list', here.filter(p => /^6\./.test(p.task)));
+  show('FOUND, NOT PASSING: shell faults no task of this slice fixes. The tool\'s own step ends them', here.filter(p => !/^6\./.test(p.task) && p.task !== 'open'));
   show('FOUND, NOT PASSING: shell faults that need a decision', here.filter(p => p.task === 'open'));
   if (!r.full) console.log('stale entries not checked: that needs every size, state and check (a run without --fast or ONLY)');
 }
@@ -91,7 +91,6 @@ function report(views, ctx, r) {
 const swap = (from, to) => (html) => { const n = html.split(from).length - 1; if (n !== 1) throw new Error('the edit expects ' + JSON.stringify(from) + ' once in the built page; found ' + n); return html.replace(from, () => to); };
 const css = (text) => (html) => { const i = html.lastIndexOf('</head>'); if (i < 0) throw new Error('no </head>'); return html.slice(0, i) + '<style>' + text + '</style>' + html.slice(i); };
 const tool = (id) => `#kit-menu [data-kit-key="tool:${id}"]`;
-const GOOD_ROW = '#app .top .kit-tabs{flex-wrap:wrap!important;overflow-x:visible!important}#app .top .kit-tab{min-width:44px!important}';
 const PROOF = [
   { fault: 'a panel that goes away when the window is resized', tool: 'tasks', state: 'task', sizes: [[1280, 800], [768, 1024], [360, 740]], fails: ['state'], from: 1,
     after: (page) => page.evaluate(() => addEventListener('resize', () => document.querySelectorAll('#task-panel, .panel, #task-form').forEach(x => x.remove()))) },
@@ -110,25 +109,26 @@ const PROOF = [
   { fault: 'the wordmark is a link in client view', tool: 'catalogue', state: 'client-list', sizes: [[1280, 800]], fails: ['bar'], transform: swap("brand = kitShellEl('span', 'kit-brand');", "brand = kitShellEl('a', 'kit-brand'); brand.href = '../';") },
   { fault: 'a tab marked current on the page of a piece', tool: 'inventory', state: 'piece', sizes: [[1280, 800]], fails: ['tabs'], after: (page) => page.evaluate(() => document.querySelector('.kit-tab').setAttribute('aria-current', 'page')) },
   { fault: 'a control on the known list drawn smaller', tool: 'registry', state: 'tickets', sizes: [[360, 740], [1280, 800]], fails: ['targets'], transform: css('a.tk-no{display:inline-block!important;width:9px!important;height:9px!important;min-height:0!important;padding:0!important;overflow:hidden;text-overflow:ellipsis}') },
-  { fault: 'a tab with a short word drawn narrower than its entry', tool: 'performance', state: 'my', sizes: [[1280, 800]], fails: ['tabs'], transform: css('#tab-year{width:20px!important;min-width:0!important;overflow:hidden;text-overflow:ellipsis}') },
+  { fault: 'a tab with a short word drawn 20 px wide', tool: 'performance', state: 'my', sizes: [[1280, 800]], fails: ['tabs'], transform: css('#tab-year{width:20px!important;min-width:0!important;overflow:hidden;text-overflow:ellipsis}') },
   { fault: 'the tab row taken out on a phone', tool: 'access', state: 'people', sizes: [[360, 740]], fails: ['tabs', 'phoneTabs', 'keyboard'], says: 'no tab row', after: (page) => page.evaluate(() => document.querySelector('nav.kit-tabs').remove()) },
   { fault: 'the tab row taken out on a wide screen', tool: 'access', state: 'people', sizes: [[1280, 800]], fails: ['tabs', 'pinning', 'keyboard'], says: 'no tab row', after: (page) => page.evaluate(() => document.querySelector('nav.kit-tabs').remove()) },
   { fault: 'the bar taken out', tool: 'crm', state: 'clients', sizes: [[1280, 800]], fails: ['bar', 'keyboard'], says: 'no bar', after: (page) => page.evaluate(() => document.querySelector('header.kit-head').remove()) },
   { fault: 'an extra button in the bar', tool: 'tasks', state: 'my', sizes: [[360, 740], [1280, 800]], fails: ['bar'],
     transform: swap("part(lock, 'lock');", "part(lock, 'lock'); part(kitShellEl('button', 'kit-hbtn', 'Extra'), 'extra');") },
   { fault: 'a fourth button beside the three the Catalogue may keep', tool: 'catalogue', state: 'brands', sizes: [[1280, 800]], fails: ['bar'], transform: swap('clientButton(), amountsButton()]', 'clientButton(), amountsButton(), amountsButton()]') },
-  { fault: 'control: a repaired tab row that wraps (nothing pending)', tool: 'tasks', state: 'my', sizes: [[360, 740], [1024, 768]], fails: [], nothingPending: true, transform: css(GOOD_ROW) },
+  { fault: 'control: the tab row as it is (nothing pending)', tool: 'tasks', state: 'my', sizes: [[360, 740], [1024, 768]], fails: [], nothingPending: true },
   { fault: 'a tab row that swipes sideways (nothing pending)', tool: 'tasks', state: 'my', sizes: [[360, 740], [1024, 768]], fails: ['tabs'], nothingPending: true,
-    transform: css(GOOD_ROW + '#app .top .kit-tabs{flex-wrap:nowrap!important;overflow-x:auto!important}') },
-  { fault: 'a tab 30 px wide (nothing pending)', tool: 'tasks', state: 'my', sizes: [[1024, 768]], fails: ['tabs'], nothingPending: true, transform: css(GOOD_ROW + '#app .top #tab-done{min-width:0!important;max-width:30px;overflow:hidden;text-overflow:ellipsis}') },
+    transform: css('.kit-tabs{flex-wrap:nowrap!important;overflow-x:auto!important}') },
+  { fault: 'a tab 30 px wide (nothing pending)', tool: 'tasks', state: 'my', sizes: [[1024, 768]], fails: ['tabs'], nothingPending: true, transform: css('#tab-done{min-width:0!important;max-width:30px;overflow:hidden;text-overflow:ellipsis}') },
   { fault: 'a new small button that is not on the known list', tool: 'registry', state: 'tickets', sizes: [[360, 740], [1280, 800]], fails: ['targets'],
     after: (page) => page.evaluate(() => { const b = document.createElement('button'); b.className = 'v4-new'; b.style.cssText = 'width:20px;height:20px;padding:0'; b.textContent = '?'; document.querySelector('main').append(b); }) },
   { fault: 'the page is wider than the window', tool: 'home', state: 'tiles', sizes: [[360, 740]], fails: ['pageScroll'], transform: css('html::after{content:"";position:absolute;top:0;left:100%;width:40px;height:1px}') },
   { fault: 'the menu has lost Lock', tool: 'crm', state: 'menu', sizes: [[390, 844]], fails: ['menu'], transform: css('#kit-menu .kit-p-lock,#kit-menu [data-part="lock"]{display:none!important}') },
   { fault: 'Currency in the bar and in the menu', tool: 'performance', state: 'month', sizes: [[1280, 800]], fails: ['currency'], transform: css('.kit-shell-panel .kit-p-sw{display:flex!important}') },
   { fault: 'the menu button drawn first, reached last', tool: 'access', state: 'people', sizes: [[1280, 800]], fails: ['keyboard'], transform: css('.kit-head .kit-burger{order:-1}') },
-  { fault: 'the tabs scroll away on a phone', tool: 'access', state: 'people', sizes: [[390, 844]], fails: ['phoneTabs'], transform: css('.top.phone{position:static!important}') },
-  { fault: 'the bar and tabs scroll away on a tablet', tool: 'access', state: 'people', sizes: [[768, 1024]], fails: ['pinning'], transform: css('.top{position:static!important}') },
+  { fault: 'the tabs scroll away on a phone', tool: 'access', state: 'people', sizes: [[390, 844]], fails: ['phoneTabs'], transform: css('.kit-top{position:static!important}') },
+  { fault: 'the bar and tabs scroll away on a tablet', tool: 'access', state: 'people', sizes: [[768, 1024]], fails: ['pinning'], transform: css('.kit-top{position:static!important}') },
+  { fault: 'the bar stays on a window so low that bar and tabs take 20% of it', tool: 'access', state: 'people', sizes: [[768, 525]], fails: ['pinning'], transform: css('.kit-bar-goes .kit-top{top:0!important}') },
   { fault: 'a page whose script does not start', tool: 'tasks', state: 'my', sizes: [[1280, 800]], fails: ['pageErrors'], transform: swap('const TOOL_ID = "tasks"', 'const TOOL_ID = = "tasks"'), quick: true },
   { fault: 'a page that asks another site for something', tool: 'home', state: 'tiles', sizes: [[1280, 800]], fails: ['pageErrors'], after: (page) => page.evaluate(() => { new Image().src = 'https://tools.test/elsewhere.png'; return new Promise(r => setTimeout(r, 200)); }) }
 ];
@@ -150,7 +150,7 @@ async function proof(browser, ctx) {
   // the verdict on a list that is right, too short, too long, or closed
   const mine = views.filter(v => v.job === plain), ids = new Set(mine.flatMap(v => L.idsOf(v).map(y => y.id)));
   const withList = (set, more) => ({ step: 'V1', known: { tools: { access: Object.assign({ step: 'V5', known: L.compact('access', set, L.smallest(mine)) }, more) } } });
-  const judged = (set, opts, more) => L.judge(mine, withList(set, more), Object.assign({ pending: L.PENDING.filter(p => p.tool === 'access' && !p.full) }, opts));
+  const judged = (set, opts, more) => L.judge(mine, withList(set, more), Object.assign({ pending: [] }, opts));
   const content = (r) => Object.entries(r.stats.access).filter(([c, s]) => L.CONTENT.includes(c) && s.failed).length, one = Array.from(ids).find(x => /\|D\|/.test(x));
   const right = judged(ids, { full: true, pending: [] });
   say(ids.size > 0 && content(right) === 0 && right.stale.length === 0, 'the known list as it is', 'no content finding fails, nothing is stale');
@@ -160,13 +160,13 @@ async function proof(browser, ctx) {
   say(long.stale.length === 1 && content(long) === 0, 'an entry that no longer occurs', 'is reported as stale and fails');
   const done = judged(ids, {}, { done: true });
   say(done.stale.length === 1 && content(done) > 0, 'a tool marked done with a list that is not empty', 'fails');
-  const gone = judged(ids, { full: true, pending: [{ tool: 'access', check: 'bar', match: /never/, why: 'x', task: '6.2-2' }] });
+  const gone = judged(ids, { full: true, pending: [{ tool: 'access', check: 'bar', match: /never/, why: 'x', task: '6.x' }] });
   say(gone.lapsed.length === 1, 'a pending fault that no longer occurs', 'fails until its entry is taken out');
   // the pending and found entries cover what was seen and no more: the same words at another size, language or box fail
   const alone = (tool, st, w, lang, check, selector, detail) => L.judge([{ tool, state: st, lang, w, h: 800, checks: { [check]: [{ check, selector, detail }] } }], ctx, {}).stats[tool][check].failed;
-  const row = 'tabs div.top nav.kit-tabs⟦Zz⟧', wide = (px) => 'page is ' + px + ' px wide in a 600 px window';
-  say(!alone('tasks', 'my', 360, 'ru', 'tabs', row, 'scrolls sideways: 371 px in 360') && [['my', 1280, 'ru', row], ['my', 360, 'en', row], ['my', 360, 'ru', 'tabs nav.kit-tabs div.zz⟦Zz⟧']].every(([st, w, l, sel]) => alone('tasks', st, w, l, 'tabs', sel, 'scrolls sideways: 371 px in 360')),
-    'a pending swipe at another size class, in the other language, or of a box inside the row', 'fails tabs');
+  const stop = 'Tab order 0,,1,2,3,4; expected 0,1,2,3,4,5', wide = (px) => 'page is ' + px + ' px wide in a 600 px window';
+  say(!alone('catalogue', 'start', 600, 'ru', 'keyboard', 'bar', stop) && [['start', 1280, 'ru', stop], ['start', 600, 'en', stop], ['brands', 600, 'ru', stop], ['start', 600, 'ru', 'Tab order 1,0,2; expected 0,1,2']].every(([st, w, l, d]) => alone('catalogue', st, w, l, 'keyboard', 'bar', d)),
+    'a found fault at another size, in the other language, in another state, or another fault of the same check', 'fails keyboard');
   say(!alone('inventory', 'pieces', 600, 'ru', 'pageScroll', 'html', wide(725)) && alone('inventory', 'pieces', 600, 'ru', 'pageScroll', 'html', wide(726)), 'the Inventory page wider than the widest seen', 'fails pageScroll');
   // a signed-out tool that does not hand over: it stays open on its old session, or nothing covers it on the way out
   for (const [fault, transform, says] of [

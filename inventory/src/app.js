@@ -390,7 +390,7 @@ function tabGo(e) {
 
 /* ------------------------------------------------------------------ header */
 // The kit's top bar and menu (ui/shell.js kitHeader); the tabs sit under it, and the menu repeats them as this tool's
-// sections. On a phone the navy row scrolls away and the tabs stay pinned (.top.phone in ui/kit.css). Only the header
+// sections. What stays pinned is the kit's rule (.kit-top in ui/kit.css, kitPin in ui/shell.js). Only the header
 // is redrawn, so the list and its filters stay.
 const PHONE_MQ = window.matchMedia("(max-width: 599px)");
 const isPhone = () => PHONE_MQ.matches;
@@ -414,15 +414,14 @@ function renderHeader() {
     el("span", { class: "lbl", text: tr("TRAINING") }),
     el("span", { class: "tb-text", text: tr("made-up pieces in two made-up stores: nothing here touches real stock") }),
     S.rights.manage ? el("button", { type: "button", class: "btn", id: "train-reset", onclick: resetTraining, text: tr("Reset training data") }) : null) : null;
-  const top = el("div", { class: "top" + (phone ? " phone" : "") },
+  const top = el("div", { class: "top kit-top" },
     kitHeader({ tool: TOOL_ID, lang: LANG, person: S.token ? S.name : null, sections: tabs.map(({ href, label, current }) => ({ href, label, current })),   // without the counts, which review.js and diffs.js keep up to date on the tabs only
       onLang: (l) => { if (LANG !== l) setLang(l); }, onLock: lockNow, beforeLeave: () => { dropTyping(); return true; } }),
     el("nav", { class: "kit-tabs", "aria-label": toolName(true) },
       tabs.map((t) => el("a", { class: "kit-tab", href: t.href, id: "tab-" + t.name, "aria-current": t.current ? "page" : null, onclick: tabGo, text: t.label + (t.count > 0 ? " (" + t.count + ")" : "") })),
-      el("span", { class: "kit-spacer" }),
       // the Training switch sits at the end of the tab row (not tr(): "Training" is also a ticket source word)
-      S.token ? el("button", { class: "btn train-toggle", type: "button", id: "train-toggle", "aria-pressed": S.training ? "true" : "false",
-        onclick: () => setTraining(!S.training), text: LANG === "ru" ? "Обучение" : "Training" }) : null),
+      S.token ? el("span", { class: "kit-tabs-side" }, el("button", { class: "btn train-toggle", type: "button", id: "train-toggle", "aria-pressed": S.training ? "true" : "false",
+        onclick: () => setTraining(!S.training), text: LANG === "ru" ? "Обучение" : "Training" })) : null),
     phone ? null : band);
   return phone && band ? [top, band] : top;
 }
