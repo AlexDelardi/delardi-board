@@ -1,31 +1,90 @@
 /* ===========================================================================
-   Import (import.js)
+   Import (import.js): what happened, the rows that wait, the guide, the file.
+   One frame each (ui/kit.css), one under the other; the three tables fold by
+   their frame's width (import.js, kitFold), their places are at the end.
    ========================================================================= */
-/* import: rows waiting for their pieces */
-.imp-waiting p { margin: 0 0 8px; }
-.imp-waiting .table-wrap { overflow-x: auto; background: var(--white); margin-top: 8px; }
-.imp-waiting .tbl td { white-space: normal; overflow-wrap: anywhere; vertical-align: middle; }
-.imp-waiting .tbl td.mono { white-space: nowrap; }
+#screen-import > * { margin-top: 0; margin-bottom: 16px; }
 
-/* import: the guide (what to fill and how) */
-.imp-guide { margin: 16px 0 20px; border: 1px solid var(--mist); background: var(--white); }
-.imp-guide > summary { min-height: var(--tap); display: flex; align-items: center; padding: 0 16px; cursor: pointer; font-weight: 700; color: var(--navy); }
+/* the file box lies over its button, unseen; a tap is the label's, the keyboard's ring is drawn on the label */
+.imp-pick { position: relative; display: inline-flex; }
+#imp-file { position: absolute; inset: 0; height: 100%; padding: 0; opacity: 0; pointer-events: none; }
+#imp-file:focus-visible + .btn { outline: 2px solid var(--navy); outline-offset: 2px; }
+
+/* the rows that wait */
+.imp-waiting .phead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.imp-waiting .phead .h2 { flex: 1 1 260px; }
+.imp-waiting > p { margin: 0 0 12px; }
+.tbl.imp-wait :is(.item, th .small) { display: block; }
+.tbl.imp-wait :is(.iw-file, th .small) { overflow-wrap: anywhere; }
+.tbl.imp-wait thead th:first-child { width: 34%; }
+.tbl.imp-wait thead th:nth-child(2) { width: 26%; }
+.tbl.imp-wait td.act { text-align: right; }
+
+/* the guide: closed, one line */
+.imp-guide { padding-top: 0; padding-bottom: 0; }
+.imp-guide > summary { display: flex; align-items: center; gap: 12px; min-height: 52px; cursor: pointer; list-style: none; }
+.imp-guide > summary::-webkit-details-marker { display: none; }
+.imp-guide > summary .h2 { flex: 1; margin: 0; }
+.imp-guide > summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: -4px 6px 0 0; border: solid var(--navy); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.imp-guide[open] { padding-bottom: 20px; }
 .imp-guide[open] > summary { border-bottom: 1px solid var(--mist); }
-.imp-guide ol, .imp-guide ul { margin: 14px 16px 0 16px; padding-left: 22px; max-width: 86ch; }
-.imp-guide li { margin: 0 0 8px; line-height: 1.5; }
-.imp-guide .table-wrap { margin: 14px 16px 16px; overflow-x: auto; }
-.imp-guide .tbl td, .imp-guide .tbl th { white-space: normal; vertical-align: top; }
-.imp-guide .tbl td.mono { white-space: nowrap; }
-.imp-guide .tbl td:nth-child(4) { white-space: normal; overflow-wrap: anywhere; }
+.imp-guide[open] > summary::after { margin-top: 6px; transform: rotate(225deg); }
+.imp-guide :is(ol, ul) { max-width: 86ch; margin: 16px 0 0; padding-left: 22px; }
+.imp-guide li { margin: 0 0 8px; }
+.imp-guide .tbl { margin-top: 16px; }
+.tbl.imp-cols tbody tr > :is(th, td) { vertical-align: top; }
+.tbl.imp-cols .ic-col { color: var(--slate); }
+.tbl.imp-cols .ic-ex { width: 24%; color: var(--slate); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
-/* the file box, the summary cards, the preview */
-#imp-file:focus-visible + *, #imp-pick-label:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
-.imp-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: var(--card); border: 1px solid var(--card); }
-.imp-card .lbl { margin: 0; color: var(--slate); }
-.imp-card .tc-n { font-size: 20px; font-weight: 700; color: var(--navy-deep); font-variant-numeric: tabular-nums; }
-.imp-card.bad { background: var(--white); border-color: var(--alert); }
-.imp-card.bad .tc-n { color: var(--alert); }
-.imp-actions { margin: 12px 0; }
-.tbl.imp td { vertical-align: top; padding: 8px 10px; }
-.tbl.imp .imp-res .imp-msg { display: block; margin-top: 4px; color: var(--slate); overflow-wrap: anywhere; }
-.tbl.imp tr.imp-error .imp-msg { color: var(--ink); }
+/* the file: its counts, the way on, its rows */
+#imp-file-name { overflow-wrap: anywhere; }
+.imp-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.imp-card { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 12px; background: var(--card); }
+.imp-card .lbl { margin: 0; }
+.imp-card.bad :is(.lbl, .tc-n) { color: var(--alert); }
+#imp-preview > .small { margin: 0 0 12px; }
+#imp-preview > .err-panel { margin: 16px 0; }
+#imp-preview > .notice { margin: 0 0 16px; }
+.imp-actions { margin: 0 0 16px; }
+.tbl.imp tbody tr > :is(th, td) { vertical-align: top; }
+.tbl.imp tbody tr:nth-child(even) .tag.info { background: var(--white); }     /* its card ground does not show on a tinted row */
+.tbl.imp .imp-n { width: 1%; }
+.tbl.imp th.imp-p { width: 38%; }
+.tbl.imp td.imp-n { color: var(--slate); }
+.imp-piece { display: flex; flex-direction: column; align-items: flex-start; min-width: var(--tap); padding: 0; background: none; border: 0; text-align: left; }
+button.imp-piece { min-height: var(--tap); }
+button.imp-piece .item { text-decoration: underline; text-decoration-color: var(--sky); text-underline-offset: 3px; }
+button.imp-piece:hover .item { text-decoration-color: var(--navy); }
+.imp-piece .small { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.tbl.imp .imp-msg { display: block; margin-top: 4px; color: var(--slate); overflow-wrap: anywhere; }
+.tbl.imp tr.imp-error .imp-msg { color: var(--navy-deep); }
+
+/* no room for a table: a block per row. A row of the file: the piece with its row number at the right, the result under it */
+@container kit-frame (max-width: 600px) {
+  .imp-summary { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .imp-card { flex-direction: row; align-items: center; gap: 12px; padding: 6px 12px; }
+  .imp-card .tc-n { font-size: 26px; }
+  .imp-actions .btn { width: 100%; }
+  table.tbl.imp tbody tr { grid-template: "p n" auto "res res" auto / minmax(0, 1fr) auto; gap: 8px 16px; }
+  table.tbl.imp th.imp-p { grid-area: p; width: auto; }
+  table.tbl.imp td.imp-n { grid-area: n; flex-direction: row; align-items: baseline; gap: 6px; width: auto; }
+  table.tbl.imp td.imp-res { grid-area: res; display: block; }
+}
+@container kit-frame (max-width: 640px) {
+  table.tbl.imp-wait tbody tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  table.tbl.imp-cols tbody tr { grid-template: "h c" auto "w w" auto "e e" auto / minmax(0, 1fr) auto; }
+  table.tbl.imp-cols th[scope="row"] { grid-area: h; }
+  table.tbl.imp-cols .ic-col { grid-area: c; flex-direction: row; align-items: baseline; gap: 6px; }
+  table.tbl.imp-cols .ic-what { grid-area: w; }
+  table.tbl.imp-cols .ic-ex { grid-area: e; width: auto; }
+}
+
+/* phone (up to 599 px) */
+@media (max-width: 599px) {
+  #screen-import .aside { width: 100%; }
+  #screen-import .aside > * { flex: 1 1 auto; }
+  .imp-pick .btn { width: 100%; }
+  .imp-guide, .imp-guide[open] { padding-top: 0; }
+  .imp-guide { padding-bottom: 0; }
+  .imp-guide[open] { padding-bottom: 12px; }
+}
