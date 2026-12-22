@@ -16,7 +16,7 @@ module.exports = async (run, browser) => {
     return { name, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(b64, "base64") };
   };
   const impRows = (page) => page.$$eval("#imp-rows tbody tr", (ns) => ns.map((n) => ({ cls: n.className, tags: [...n.querySelectorAll(".tag")].map((t) => t.textContent.trim()),
-    msgs: [...n.querySelectorAll(".imp-msg")].map((m) => m.textContent.trim()) })));
+    msgs: [...n.querySelectorAll(".imp-msg")].map((m) => m.textContent.replace(/\s+/g, " ").trim()) })));
   await run("import guide: what to fill and how", async () => {
     const FX = (n) => path.join(__dirname, "fixtures", n);
     const { ctx, page, errors } = await setup(browser, { width: 768, height: 1024 });
@@ -94,16 +94,16 @@ module.exports = async (run, browser) => {
       && sent.rows[2].extra.arrival_date === "2026-10-14" && !("store" in r0.extra), JSON.stringify(r0.extra));
     const cards = () => page.$$eval("#imp-summary .imp-card", (ns) => ns.map((n) => n.querySelector(".lbl").textContent.trim() + "=" + n.querySelector(".tc-n").textContent.trim()).join());
     check("preview: the four counts", (await cards()) === "Will update=2,No change=0,Waiting for the piece=1,Errors=0", await cards());
-    const rows = () => page.$$eval("#imp-rows tbody tr", (ns) => ns.map((n) => ({ cls: n.className, cells: [...n.children].slice(0, 4).map((c) => c.textContent.trim()), tag: n.querySelector(".tag").textContent.trim(),
-      msgs: [...n.querySelectorAll(".imp-msg")].map((m) => m.textContent.trim()) })));
+    const rows = () => page.$$eval("#imp-rows tbody tr", (ns) => ns.map((n) => ({ cls: n.className, cells: [n.querySelector(".imp-n"), n.querySelector(".imp-p .item"), n.querySelector(".imp-p .serial")].map((c) => c.textContent.trim()), tag: n.querySelector(".tag").textContent.trim(),
+      msgs: [...n.querySelectorAll(".imp-msg")].map((m) => m.textContent.replace(/\s+/g, " ").trim()) })));
     let rs = await rows();
-    check("preview: one line per row with its sheet row, serial, brand and reference", rs.length === 3 && rs[0].cells.join("|") === "2|ZZ.00.10001|Zz Atelier|ZZ-AT-0100" && rs[2].cells[0] === "5", JSON.stringify(rs[0].cells));
+    check("preview: one line per row with its sheet row, brand and reference, and serial", rs.length === 3 && rs[0].cells.join("|") === "2|Zz Atelier · ZZ-AT-0100|ZZ.00.10001" && rs[2].cells[0] === "5", JSON.stringify(rs[0].cells));
     check("preview: what an update changes, in words", rs[0].tag === "Will update" && rs[0].msgs[0] === "9 Colibri fields · arrival document: new · brand barcode · HS code · item details", rs[0].msgs.join(" / "));
     check("preview: a value that differs from the one on file is reported, not overwritten", rs[1].msgs.some((m) => m === "Supplier differs from the arrival document on file (Older Supplier); kept."), rs[1].msgs.join(" / "));
     check("preview: a serial not in stock waits", rs[2].tag === "Waiting for the piece" && /kept and applied when the piece arrives from Colibri/.test(rs[2].msgs[0]));
     check("preview: the button says how many rows load", (await page.textContent("#imp-apply")).trim() === "Load 3 rows");
     // a row's serial opens the piece
-    await page.click("#imp-rows tbody tr:first-child .linklike");
+    await page.click("#imp-rows tbody tr:first-child [data-piece]");
     await page.waitForSelector("#pc-title");
     const impId = mock.pieces.find((x) => x.serial === "ZZ.00.10001").piece_id;
     check("preview: the serial opens the piece's page", /ZZ\.00\.10001/.test(await page.textContent("#piece-page")) && await page.evaluate((i) => location.hash === "#/piece/" + i, impId));
@@ -129,8 +129,8 @@ module.exports = async (run, browser) => {
     // the waiting rows are listed: which piece, from which file, loaded by whom
     const wait = await page.$$eval("#imp-waiting-rows tbody tr", (rs) => rs.map((r) => [...r.cells].map((c) => c.textContent.replace(/\s+/g, " ").trim())));
     const pend = ap.rows.find((r) => !mock.pieces.some((q) => q.serial.toUpperCase() === String(r.colibri["Серийный номер"]).toUpperCase()));
-    check("waiting: one row with brand, serial, reference, file and who loaded it", wait.length === 1 && wait[0][0] === pend.colibri["Бренд"] && wait[0][1] === pend.colibri["Серийный номер"]
-      && wait[0][2] === pend.colibri["Артикул"] && wait[0][3] === "upload_ok.xlsx" && /Stock Manager/.test(wait[0][4]) && wait[0][5] === "Remove", JSON.stringify(wait));
+    check("waiting: one row with brand, serial, reference, file and who loaded it", wait.length === 1 && wait[0][0] === pend.colibri["Бренд"] + " · " + pend.colibri["Артикул"] + pend.colibri["Серийный номер"]
+      && wait[0][1] === "upload_ok.xlsx" && /Stock Manager/.test(wait[0][2]) && wait[0][3] === "Remove", JSON.stringify(wait));
     // Check now when nothing has arrived says so, instead of "applied to 0"
     await page.click("#imp-check");
     await page.waitForFunction(() => /Checked/.test((document.querySelector("#imp-done") || {}).textContent || ""));
@@ -169,7 +169,7 @@ module.exports = async (run, browser) => {
     check("errors: a serial twice in the file (case and brand spelling ignored)", rs[0].msgs.join() === "This serial number is in the file more than once." && rs[1].msgs.join() === rs[0].msgs.join());
     check("errors: a serial that is already on another reference", rs[2].msgs.join() === "This serial number is already on a piece with another reference (ZZ-AT-0100).", rs[2].msgs.join());
     check("errors: HS code and date formats", rs[3].msgs.join("|") === "HS code must be 10 digits.|Arrival date: not a date. Write it as 14.10.2026.", rs[3].msgs.join("|"));
-    check("errors: a row without brand, serial or reference", rs[4].msgs.join("|") === "No brand.|No serial number.|No reference." && rs[4].cells.slice(1).join() === "—,—,—", rs[4].msgs.join("|"));
+    check("errors: a row without brand, serial or reference", rs[4].msgs.join("|") === "No brand.|No serial number.|No reference." && rs[4].cells.slice(1).join() === "—,Serial: —", rs[4].msgs.join("|"));
     check("errors: the rows are marked", rs.every((r) => r.tag === "Error" && /imp-error/.test(r.cls)));
     // wrong files
     await page.setInputFiles("#imp-file", FX("upload_wrong_headings.xlsx"));
@@ -300,6 +300,70 @@ module.exports = async (run, browser) => {
     await ctx.close();
   });
 
+  // The look (guideline v4): frames, headline numbers, three tables that fold by their frame's width.
+  await run("import look", async () => {
+    const MIST = "rgb(211, 220, 233)", CARD = "rgb(238, 241, 247)", CLEAR = "rgba(0, 0, 0, 0)", ALERT = "rgb(140, 47, 47)";
+    const FX = (n) => path.join(__dirname, "fixtures", n);
+    const { ctx, page, errors } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/import" });
+    await page.waitForSelector("#imp-file", { state: "attached" });
+    // what sticks out of the page or of its own box, and what is to tap and under 44 px
+    const badFit = () => page.evaluate(() => {
+      const o = [], root = document.documentElement;
+      if (root.scrollWidth > window.innerWidth) o.push("page " + root.scrollWidth);
+      for (const n of document.querySelectorAll("#main *")) {
+        if (!n.getClientRects().length || n.closest(".sr-only")) continue;
+        const b = n.getBoundingClientRect(), name = n.tagName + "#" + n.id + "." + n.className;
+        if (b.left < -0.5 || b.right > window.innerWidth + 0.5) o.push(name + " to " + Math.round(b.right));
+        if (n.clientWidth && n.scrollWidth > n.clientWidth + 1 && !n.matches("input")) o.push(name + " holds " + n.scrollWidth + " in " + n.clientWidth);
+        if (n.matches("button, input, summary, label") && (b.height < 43.99 || b.width < 43.99)) o.push(name + " " + Math.round(b.width) + "x" + Math.round(b.height));
+      }
+      return [...new Set(o)].slice(0, 6);
+    });
+    // a table: is it one, and the ground of its first rows
+    const table = (sel) => page.$eval(sel, (t) => ({ head: !!t.tHead.getClientRects().length, room: Math.round(t.closest(".frame").clientWidth - parseFloat(getComputedStyle(t.closest(".frame")).paddingLeft) * 2),
+      tint: [...t.tBodies[0].rows].slice(0, 4).map((r) => getComputedStyle(r).backgroundColor), mist: getComputedStyle(t.tHead.rows[0].cells[0]).backgroundColor }));
+    const WIDTHS = [360, 390, 599, 600, 674, 675, 720, 768, 900, 1024, 1280, 1850];
+    // the three screens: [name, how it is reached, its table, the width of the frame up to which it is blocks]
+    const screens = [
+      ["file", async () => { await page.setInputFiles("#imp-file", FX("upload_errors.xlsx")); await page.waitForSelector("#imp-blocked"); }, "#imp-rows", 600],
+      ["waiting", async () => { await page.setInputFiles("#imp-file", FX("upload_ok.xlsx")); await page.waitForSelector("#imp-apply"); await page.click("#imp-apply"); await yes(page); await page.waitForSelector("#imp-waiting-rows"); }, "#imp-waiting-rows", 640],
+      ["guide", async () => { await page.click("#imp-guide > summary"); await page.waitForSelector("#imp-guide-cols"); }, "#imp-guide-cols", 640]];
+    for (const [name, go, sel, limit] of screens) {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await go();
+      await page.mouse.move(0, 0);                    // no row under the pointer
+      for (const l of ["en", "ru"]) {
+        await page.evaluate((l) => setLang(l), l);
+        for (const w of WIDTHS) {
+          await page.setViewportSize({ width: w, height: 900 });
+          const bad = await badFit(), t = await table(sel);
+          check("import look " + w + " " + l + ", " + name + ": nothing cut off, 44 px, " + (t.room > limit ? "a table" : "blocks") + ", every second row tinted",
+            !bad.length && t.head === (t.room > limit) && (!t.head || t.mist === MIST) && t.tint.every((c, i) => c === (i % 2 ? CARD : CLEAR)), JSON.stringify([bad, t]));
+        }
+      }
+      if (name === "file") {
+        await page.evaluate(() => setLang("en"));
+        const seen = async (w) => { await page.setViewportSize({ width: w, height: 740 });
+          return page.$$eval("#imp-rows tbody tr", (rs) => rs.map((r) => { const g = (n) => n.getBoundingClientRect(), p = g(r.querySelector(".imp-p")), n = g(r.querySelector(".imp-n")), t = g(r.querySelector(".tag")), m = [...r.querySelectorAll(".imp-msg")].map(g);
+            return { under: t.top >= p.bottom && t.top - p.bottom < 24, left: Math.abs(t.left - p.left) < 1, msg: m.length > 0 && m.every((x) => x.top >= t.bottom - 1 && x.right <= window.innerWidth && x.width > 100), nr: Math.abs(n.top - p.top) < 6 && n.left > p.right - 1 }; })); };
+        for (const w of [360, 390, 600]) { const s = await seen(w); check("import look " + w + ": each error stands under its piece, whole, with the row's number beside the name", s.length === 5 && s.every((x) => x.under && x.left && x.msg && x.nr), JSON.stringify(s)); }
+        await page.setViewportSize({ width: 1280, height: 900 });
+        const num = await page.evaluate(() => ["update", "error"].map((k) => { const c = document.querySelector("#imp-n-" + k), n = getComputedStyle(c.querySelector(".tc-n")); return [n.fontFamily.includes("Palatino"), parseFloat(n.fontSize), n.color, getComputedStyle(c.querySelector(".lbl")).color].join("|"); }));
+        check("import look: the counts are headline numbers in the serif, errors in the alert colour", num[0] === "true|32|rgb(0, 26, 74)|rgb(91, 100, 120)" && num[1] === "true|32|" + ALERT + "|" + ALERT, num.join(" "));
+        const fr = await page.$$eval("#screen-import > .frame", (ns) => ns.map((n) => { const c = getComputedStyle(n); return n.id + " " + [c.borderTopWidth, c.borderTopColor, c.borderLeftWidth, c.borderLeftColor].join("/"); }).join());
+        check("import look: the guide and the file stand in a frame each", fr === ["imp-guide", "imp-preview"].map((i) => i + " 3px/rgb(8, 41, 102)/1px/rgb(143, 168, 204)").join(), fr);
+      }
+    }
+    // no error: the count is not in the alert colour; a long file name and a long serial stay inside
+    await page.evaluate(() => { setLang("en"); const n = "Zz_" + "long".repeat(30); S.imp.file = n + ".xlsx"; S.imp.rows = [];
+      S.imp.res = { summary: { update: 1234, same: 0, pending: 0, error: 0 }, rows: [{ row: 2000, status: "pending", serial: "ZZ" + "0123456789".repeat(5), brand: "Zz Watchmaker of the very long name", article: "ZZ-" + "ABCDEFGH".repeat(5) }] }; importRedraw(); });
+    await page.waitForSelector("#imp-preview");
+    check("import look: no error, no alert colour", (await page.$eval("#imp-n-error .tc-n", (n) => getComputedStyle(n).color)) !== ALERT);
+    for (const w of [360, 768, 1280]) { await page.setViewportSize({ width: w, height: 900 }); const bad = await badFit(); check("import look " + w + ": a long file name, serial and reference stay inside", !bad.length, bad.join(" | ")); }
+    check("import look: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
   // a value the server leaves empty is the page's own dash in the import result, never the word "null"
   await run("import: no null in the result", async () => {
     const { ctx, page } = await setup(browser, { width: 1280, height: 900 }, { hash: "#/import" });
@@ -336,11 +400,11 @@ module.exports = async (run, browser) => {
     await page.waitForSelector("#imp-rows");
     const cards = await page.$$eval("#imp-summary .imp-card", (ns) => ns.map((n) => n.querySelector(".lbl").textContent.trim() + "=" + n.querySelector(".tc-n").textContent.trim()).join());
     check("new: a New pieces count joins the others", cards === "New pieces=1,Will update=2,No change=0,Waiting for the piece=0,Errors=0", cards);
-    const rs = await page.$$eval("#imp-rows tbody tr", (ns) => ns.map((n) => ({ cls: n.className, tag: n.querySelector(".tag").textContent.trim(), msgs: [...n.querySelectorAll(".imp-msg")].map((m) => m.textContent.trim()) })));
-    const shelf = await page.evaluate(() => fmtUZS(Math.round(2124.5 * 12500)));
+    const rs = await page.$$eval("#imp-rows tbody tr", (ns) => ns.map((n) => ({ cls: n.className, tag: n.querySelector(".tag").textContent.trim(), msgs: [...n.querySelectorAll(".imp-msg")].map((m) => m.textContent.replace(/\s+/g, " ").trim()) })));
+    const shelf = await page.evaluate(() => fmtMoney(Math.round(2124.5 * 12500)));
     check("new: the row of a new serial says the piece will be added, with its price at the shelf rate", rs[2].tag === "New piece" && rs[2].cls === "imp-create"
       && rs[2].msgs[0] === "Will be added to Stock." && rs[2].msgs[1] === "Retail price " + shelf + ".", JSON.stringify(rs[2]));
-    const was = await page.evaluate((n) => fmtUZS(n), old0), now = await page.evaluate(() => fmtUZS(8000 * 12500));
+    const was = await page.evaluate((n) => fmtUZS(n), old0), now = await page.evaluate(() => fmtMoney(8000 * 12500));
     check("new: a held piece with another price shows old → new first", rs[0].tag === "Will update" && rs[0].msgs[0] === "Retail price " + was + " → " + now + ".", JSON.stringify(rs[0].msgs));
     check("new: a row with no price says nothing about price", !rs[1].msgs.some((m) => /Retail price/.test(m)));
     check("new: the button counts the new piece", (await page.textContent("#imp-apply")).trim() === "Load 3 rows");

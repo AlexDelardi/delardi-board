@@ -198,6 +198,15 @@ function uploadRows(sheet) {
 }
 
 /* ------------------------------------------------------------------ screen */
+// Three tables that turn into blocks when their frame has no room for them (ui/fold.js); the places are in css/import.css.
+kitFold("imp", 600);                // the rows of a file
+kitFold("imp-wait", 640);           // the rows that wait
+kitFold("imp-cols", 640);           // the guide's columns
+// The piece of a row of the file: brand and reference in the serif over the serial as the file has it.
+const importPieceName = (r) => [r.brand, r.article].filter((x) => !blank(x)).join(" · ") || "—";
+// A price in a sentence: with its unit, and never broken over two lines.
+const importMoney = (n) => fmtMoney(n).replace(/ /g, "\u00a0");
+const importSerial = (r) => el("span", { class: "serial" }, blank(r.serial) ? tr("Serial") + ": —" : r.serial);
 Object.assign(RU, {
   "How to fill the file": "Как заполнить файл",
   "Download the template and fill one row for each piece. Do not rename, move or delete the headings in row 1.": "Скачайте шаблон и заполните по одной строке на каждое изделие. Не переименовывайте, не переставляйте и не удаляйте заголовки в строке 1.",
@@ -279,9 +288,9 @@ function importGuide(im) {
   const open = im.guide === true;
   const first = colLetter(UPLOAD_COLIBRI.length), last = colLetter(UPLOAD_COLIBRI.length + UPLOAD_OURS.length - 1);
   const li = (text) => el("li", { text });
-  return el("details", { class: "imp-guide", id: "imp-guide", open: open ? true : null,
+  return el("details", { class: "frame imp-guide", id: "imp-guide", open: open ? true : null,
       ontoggle: (e) => { if (e.target.open !== open) im.guide = e.target.open; } },
-    el("summary", { text: tr("How to fill the file") }),
+    el("summary", null, el("span", { class: "h2", text: tr("How to fill the file") })),
     el("ol", { id: "imp-guide-steps" },
       li(tr("Download the template and fill one row for each piece. Do not rename, move or delete the headings in row 1.")),
       li(tr("Every row needs three cells: {h}. The serial number must be the one on the piece, and must not repeat within a brand. Only a piece in transit and a to-order row may leave it empty.", { h: UPLOAD_REQUIRED.join(", ") })),
@@ -301,12 +310,12 @@ function importGuide(im) {
       li(tr("From Colibri's columns we also read four things. {price} ({pc}) sets the shelf price: the dollar price × 12 500, in so'm; on a piece already in Stock it replaces the price, and an empty cell leaves it as it is. {cc} ({ccc}) or {cn} ({cnc}) picks the colour when a piece is created. {size} ({sc}) and {bar} ({bc}) are taken when a piece is created.", {
         price: "Цена продажи, долл", pc: colOf("Цена продажи, долл"), cc: "Код цвета", ccc: colOf("Код цвета"), cn: "Наименование цвета", cnc: colOf("Наименование цвета"),
         size: "Размер", sc: colOf("Размер"), bar: "Штрих Код", bc: colOf("Штрих Код") }))),
-    el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "imp-guide-cols" },
+    el("table", { class: "tbl imp-cols", id: "imp-guide-cols" },
       el("thead", null, el("tr", null, el("th", { scope: "col", text: tr("Column") }), el("th", { scope: "col", text: tr("Heading in the file") }),
         el("th", { scope: "col", text: tr("What to write") }), el("th", { scope: "col", text: tr("Example") }))),
       el("tbody", null, UPLOAD_OURS.map(([h, key], i) => el("tr", null,
-        el("td", { class: "mono", text: colLetter(UPLOAD_COLIBRI.length + i) }), el("td", { text: h }),
-        el("td", { text: tr(GUIDE_COLS[key][0]) }), el("td", { class: "mono", text: GUIDE_COLS[key][1] })))))));
+        el("td", { class: "ic-col", "data-label": tr("Column"), text: colLetter(UPLOAD_COLIBRI.length + i) }), el("th", { scope: "row", text: h }),
+        el("td", { class: "ic-what", "data-label": tr("What to write"), text: tr(GUIDE_COLS[key][0]) }), el("td", { class: "ic-ex", "data-label": tr("Example"), text: GUIDE_COLS[key][1] }))))));
 }
 
 function renderImport(main) {
@@ -325,20 +334,21 @@ function renderImport(main) {
   if (im.done) sec.append(el("p", { class: "notice", role: "status", id: "imp-done", text: im.done }));
   if (im.waiting > 0 && !im.res) {
     const rows = im.waitingRows || [];
-    sec.append(el("div", { class: "notice imp-waiting", id: "imp-waiting" },
-      el("p", {}, el("strong", { text: tr("Rows from earlier files waiting for their pieces: {n}", { n: im.waiting }) }), " ",
+    sec.append(el("section", { class: "frame imp-waiting", id: "imp-waiting", "aria-labelledby": "imp-waiting-h" },
+      el("div", { class: "phead" }, el("h2", { class: "h2", id: "imp-waiting-h", text: tr("Rows from earlier files waiting for their pieces: {n}", { n: im.waiting }) }),
         el("button", { type: "button", class: "btn", id: "imp-check", onclick: importCheckPending, text: tr("Check now") })),
       el("p", { class: "small", text: tr("A row waits until its piece is in Stock (it arrives from Colibri). Remove a row that was loaded by mistake.") }),
-      rows.length ? el("div", { class: "table-wrap" }, el("table", { class: "tbl", id: "imp-waiting-rows" },
-        el("thead", null, el("tr", null, ["Brand", "Serial", "Reference", "File", "Loaded"].map((h) => el("th", { scope: "col", text: tr(h) })), el("th", { scope: "col" }, el("span", { class: "sr-only", text: tr("Remove") })))),
+      rows.length ? el("table", { class: "tbl imp-wait", id: "imp-waiting-rows" },
+        el("thead", null, el("tr", null, ["Piece", "File", "Loaded"].map((h) => el("th", { scope: "col", text: tr(h) })), el("th", { scope: "col" }, el("span", { class: "sr-only", text: tr("Remove") })))),
         el("tbody", null, rows.map((r) => el("tr", null,
-          el("td", { text: blank(r.brand) ? "—" : r.brand }), el("td", { class: "mono", text: blank(r.serial) ? "—" : r.serial }),
-          el("td", { class: "mono", text: blank(r.article) ? "—" : r.article }), el("td", { text: blank(r.file_name) ? "—" : r.file_name }),
-          el("td", { text: [fmtDate(r.created_at), r.actor].filter((x) => !blank(x)).join(" · ") }),
-          el("td", { class: "r" }, el("button", { type: "button", class: "btn imp-remove", onclick: () => importRemoveWaiting(r), text: tr("Remove") }))))))) : null));
+          el("th", { scope: "row" }, el("span", { class: "item", text: importPieceName(r) }), el("span", { class: "small" }, importSerial(r))),
+          el("td", { class: "iw-file", "data-label": tr("File"), text: blank(r.file_name) ? "—" : r.file_name }),
+          el("td", { class: "iw-when", "data-label": tr("Loaded") }, el("span", null, el("span", { class: "num", text: fmtDate(r.created_at) }), blank(r.actor) ? null : " · " + r.actor)),
+          el("td", { class: "act" }, el("button", { type: "button", class: "btn imp-remove", onclick: () => importRemoveWaiting(r), text: tr("Remove"),
+            "aria-label": tr("Remove") + ": " + [importPieceName(r), r.serial].filter((x) => !blank(x)).join(" · ") })))))) : null));
   }
   sec.append(importGuide(im));
-  if (im.res) sec.append(...importPreview(im).filter(Boolean));   // append() would print a left-out part as "null"
+  if (im.res) sec.append(importPreview(im));
   main.append(sec);
 }
 // The page is drawn anew at every step: the control that had the focus gets it back, and one of this screen that is gone
@@ -542,17 +552,17 @@ function importChangeWords(c) {
   if (c.hs_code) out.push(tr("HS code"));
   if (c.ikpu) out.push("ИКПУ");
   if (c.details > 0) out.push(tr("item details"));
-  return out.join(" · ");
+  return out.join("\u00a0· ");
 }
 function importPreview(im) {
   const s = im.res.summary;
   const card = (id, label, n, cls) => el("div", { class: "imp-card" + (cls ? " " + cls : ""), id: "imp-n-" + id },
-    el("span", { class: "lbl", text: tr(label) }), el("span", { class: "tc-n num", text: String(n) }));
+    el("span", { class: "lbl", text: tr(label) }), el("span", { class: "tc-n keynum", text: String(n) }));
   const nCreate = s.create || 0, toLoad = importToLoad(s);
   const rowText = (r) => {
     if (r.status === "error") return (r.errors || []).map((e) => (IMPORT_ERR[e.code] ? IMPORT_ERR[e.code](e) : e.code));
     const warn = (r.warnings || []).map((w) => (IMPORT_WARN[w.code] ? IMPORT_WARN[w.code](w) : w.code));
-    if (r.status === "order") return [blank(r.order_price_uzs) ? tr("Price on request") : tr("Order price {p}.", { p: fmtMoney(r.order_price_uzs) }),
+    if (r.status === "order") return [blank(r.order_price_uzs) ? tr("Price on request") : tr("Order price {p}.", { p: importMoney(r.order_price_uzs) }),
       blank(r.order_sizes) ? null : tr("Sizes to order: {s}", { s: r.order_sizes }),
       r.new_design ? tr("The design will be created in the Catalogue, not marked new.") : null,
       r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null];
@@ -562,28 +572,29 @@ function importPreview(im) {
       r.serial_pending ? tr("No serial number yet: it gets a temporary number until it arrives.") : null,
       r.new_design ? tr("The design will be created in the Catalogue, marked new.") : null,
       r.new_brand ? tr("New brand: {b}. Check the spelling.", { b: r.brand }) : null,
-      blank(r.price_uzs) ? tr("No retail price in the file.") : tr("Retail price {p}.", { p: fmtUZS(r.price_uzs) })];
-    const priced = r.price ? [tr("Retail price {a} → {b}.", { a: blank(r.price.old) ? "—" : fmtUZS(r.price.old), b: fmtUZS(r.price.new) })] : [];
+      blank(r.price_uzs) ? tr("No retail price in the file.") : tr("Retail price {p}.", { p: importMoney(r.price_uzs) })];
+    const priced = r.price ? [tr("Retail price {a} → {b}.", { a: blank(r.price.old) ? "—" : fmtUZS(r.price.old).replace(/ /g, "\u00a0"), b: importMoney(r.price.new) })] : [];
     if (r.status === "same") return [tr("Already on file.")].concat(warn);
     return (r.arrives ? [tr("Arrived: the piece moves to In stock.")] : []).concat(priced, [importChangeWords(r.changes)], warn);
   };
   const STATUS = { create: ["New piece", "info"], update: ["Will update", "info"], same: ["No change", "done"], pending: ["Waiting for the piece", "line"], order: ["To order", "info"], order_off: ["Off order", "line"], error: ["Error", "alert"] };
-  return [
-    el("p", { class: "small", id: "imp-file-name", text: tr("File: {f}", { f: im.file }) }),
-    el("div", { class: "totals", id: "imp-summary" }, nCreate ? card("create", "New pieces", nCreate) : null, card("update", "Will update", s.update), card("same", "No change", s.same),
+  const piece = (r) => { const inside = [el("span", { class: "item", text: importPieceName(r) }), " ", el("span", { class: "small" }, importSerial(r))];
+    return r.piece_id ? el("button", { type: "button", class: "imp-piece", "data-piece": r.piece_id, onclick: () => openPiece(r.piece_id) }, inside) : el("span", { class: "imp-piece" }, inside); };
+  return el("section", { class: "frame", id: "imp-preview", "aria-labelledby": "imp-file-name" },
+    el("h2", { class: "h2", id: "imp-file-name", text: tr("File: {f}", { f: im.file }) }),
+    el("div", { class: "imp-summary", id: "imp-summary" }, nCreate ? card("create", "New pieces", nCreate) : null, card("update", "Will update", s.update), card("same", "No change", s.same),
       card("pending", "Waiting for the piece", s.pending), card("error", "Errors", s.error, s.error ? "bad" : "")),
     importSummaryLine(s) ? el("p", { class: "small", id: "imp-summary-line", text: importSummaryLine(s) }) : null,
     s.error ? errorPanel(tr("Rows with errors: {n}", { n: s.error }), tr("Fix the rows with errors and upload the file again. Nothing is loaded while a row is in error."), null, { id: "imp-blocked" })
       : toLoad === 0 ? el("p", { class: "notice", id: "imp-nothing", text: tr("Nothing to load: every row is already on file.") })
       : el("div", { class: "imp-actions" }, el("button", { type: "button", class: "btn primary", id: "imp-apply", disabled: im.busy ? true : null, onclick: importApply,
           text: tr("Load {n} rows", { n: toLoad }) })),
-    el("div", { class: "tbl-wrap" }, el("table", { class: "tbl imp", id: "imp-rows" },
-      el("thead", {}, el("tr", {}, [tr("Row"), tr("Serial"), tr("Brand"), tr("Reference"), tr("Result")].map((h) => el("th", { scope: "col", text: h })))),
+    el("table", { class: "tbl imp", id: "imp-rows" },
+      el("thead", {}, el("tr", {}, el("th", { scope: "col", class: "imp-n", text: tr("Row") }), el("th", { scope: "col", class: "imp-p", text: tr("Piece") }), el("th", { scope: "col", text: tr("Result") }))),
       el("tbody", {}, im.res.rows.map((r) => el("tr", { class: "imp-" + r.status, "data-row": r.row },
-        el("td", { class: "num", text: String(r.row) }),
-        el("td", { class: "serial" }, r.piece_id ? el("button", { type: "button", class: "linklike", "data-piece": r.piece_id, onclick: () => openPiece(r.piece_id), text: r.serial || "—" }) : el("span", { text: r.serial || "—" })),
-        el("td", { text: r.brand || "—" }), el("td", { text: r.article || "—" }),
+        el("td", { class: "imp-n num", "data-label": tr("Row"), text: String(r.row) }),
+        el("th", { scope: "row", class: "imp-p" }, piece(r)),
         el("td", { class: "imp-res" }, el("span", { class: "tag " + STATUS[r.status][1], text: tr(STATUS[r.status][0]) }),
-          (r.status === "create" || r.status === "order") && r.new_design ? el("span", { class: "tag info imp-new-design", text: tr("New design") }) : null,
-          rowText(r).filter(Boolean).map((t) => el("span", { class: "imp-msg", text: t }))))))))];
+          (r.status === "create" || r.status === "order") && r.new_design ? [" ", el("span", { class: "tag info imp-new-design", text: tr("New design") })] : null,
+          rowText(r).filter(Boolean).map((t) => el("span", { class: "imp-msg", text: t }))))))));
 }
