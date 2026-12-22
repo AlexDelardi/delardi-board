@@ -80,6 +80,12 @@ The house look (guideline v4 — 22 Dec 2026): the page carries `class="v4"` and
 What a client reads (client view, slice 6.3). The rule: nothing names the brand, a reference, a reason or what is still to complete.
 - **The grid** leaves sold-out designs out and counts without them. A card has no brand line and no reference; the brands are still a way in.
 - **Texts** go through `forClient` and `nameShown` (`model.js`): a text that names the brand, a reference of the design or Colibri is not shown at all; a design's name only loses that part. Every new text on a client's screen goes through one of them.
+- **How a brand or a reference is recognised in a text:** in any case, with or without accents, with a space, hyphen, dot, slash
+  or nothing between its parts, and for the brands on a short list in Cyrillic too. Only the design's own brand is looked for;
+  an abbreviation is not recognised. A colour without a name is "Colour 2" to a client, never its code.
+- **A search the staff made** stays on when client view starts, but its words are not shown: the title says "Search results".
+- **The sort** in use stands as small words beside the count when it is not the usual one (staff and client; a client is not
+  offered the sort by reference).
 - **A colour without a name** reads "Colour 2" / «Цвет 2», never its code.
 - **Not offered:** the sort by reference, "Key details TBC", the counts on filter options, the reports (`#/reports` opens the start), the menu.
 
