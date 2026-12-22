@@ -31,7 +31,7 @@ Object.assign(RU, {
   "History": "История",
   "Open reviews": "Открытые проверки",
   "Sales": "Продажи",
-  "Raised {d}": "Поднято {d}",
+  "Raised {d}": "Выявлено {d}",
   "Ticket {n}": "Чек {n}",
   "Void": "Аннулирован",
   "Refund": "Возврат",
@@ -65,7 +65,7 @@ Object.assign(RU, {
   "The change was not saved.": "Изменение не сохранено.",
   "Could not open this piece.": "Не удалось открыть изделие.",
   "Missing from the stock export": "Нет в выгрузке остатков",
-  "Serial number reused": "Серийный номер повторно",
+  "Serial number reused": "Повторное использование серийного номера",
   "Sale conflicts with stock": "Продажа противоречит остаткам",
   "Overdue in transit": "Задерживается в пути",
   "Dropped from incoming": "Выпало из поступлений",
@@ -123,7 +123,7 @@ const REASON_WORDS = {
   refunded: ["Refunded", "Возврат"], reserved: ["Reserved", "В резерве"], released: ["Released", "Снят резерв"],
   booked_out: ["Booked out", "Выдано"], returned_from_loan: ["Returned", "Возвращено"], damaged: ["Damaged", "Повреждено"],
   repaired: ["Repaired", "Отремонтировано"], review_resolved: ["Review resolved", "Проверка закрыта"],
-  serial_reused: ["Serial reused", "Серийный номер повторно"],
+  serial_reused: ["Serial reused", "Повторное использование серийного номера"],
   transfer_sent: ["Sent to another store", "Отправлено в другой магазин"], transfer_received: ["Received", "Принято"],
   transfer_cancelled: ["Transfer cancelled", "Перемещение отменено"], training_set: ["Training set", "Учебный набор"],
 };
@@ -231,6 +231,14 @@ const otherStores = (p) => ((S.facets && S.facets.stores) || []).filter((x) => x
 
 function fact(label, value) {
   return el("div", { class: "pc-fact" }, el("dt", { class: "lbl", text: tr(label) }), el("dd", { text: blank(value) ? "—" : value }));
+}
+// Arrived, as the list says it (list.js, arrivedCell; an upright iPad's list has no such column): the date of the arrival
+// document, else the year the design last arrived, said to be an estimate, with what that means under it.
+function arrivedFact(p) {
+  if (p.arrived || !p.arrived_year) return fact("Arrived", p.arrived ? fmtDate(p.arrived) : null);
+  const f = fact("Arrived", "≈ " + p.arrived_year + ", " + tr("estimated"));
+  f.lastChild.append(el("span", { class: "small pc-est", text: tr("Estimated: the year this design last arrived. This piece has no arrival document.") }));
+  return f;
 }
 function heldBy(d) {
   const p = d.piece;
@@ -360,7 +368,8 @@ function renderPiece() {
       fact("Serial", serialShown(p)), fact("Barcode", p.barcode), fact("Reference", p.article), fact("Collection", p.collection),
       fact("Colour", p.colour), fact("Size", p.size), fact("Category", categoryWord(p.category)),
       fact("Metal", keyWords(d.model && d.model.metal_keys)), fact("Stones", keyWords(d.model && d.model.stone_keys)),
-      fact("Price", fmtMoney(p.price_uzs)), S.training ? fact("Store", p.store) : fact("First seen", fmtDate(p.first_seen_at))));
+      fact("Price", blank(p.price_uzs) ? tr("No price yet") : fmtMoney(p.price_uzs)),
+      S.training ? fact("Store", p.store) : [arrivedFact(p), fact("First seen", fmtDate(p.first_seen_at))]));
     main.push(holdBlock(d));
     if (S.rights.manage && actionsFor(p.state).length) {
       if (pc.form) main.push(formBlock(pc, p));

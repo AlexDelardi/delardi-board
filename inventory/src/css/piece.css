@@ -27,6 +27,7 @@
 .pc-fact { min-width: 0; }
 .pc-fact dt { margin: 0 0 2px; }
 .pc-fact dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.pc-est { display: block; margin-top: 2px; }
 .pc-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .pc-sec > .lbl { margin: 0; }
 .pc-actions { display: flex; flex-wrap: wrap; gap: 8px; }

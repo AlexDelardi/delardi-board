@@ -7,7 +7,7 @@ module.exports = async (run, browser) => {
   // ------------------------------------------------------- the review queue
   const KIND_EN = { missing_from_export: "Missing from the stock export", serial_reused: "Serial number reused", ticket_conflict: "Sale conflicts with stock",
     overdue_in_transit: "Overdue in transit", dropped_from_incoming: "Dropped from incoming" };
-  const KIND_RU = { missing_from_export: "Нет в выгрузке остатков", serial_reused: "Серийный номер повторно", ticket_conflict: "Продажа противоречит остаткам",
+  const KIND_RU = { missing_from_export: "Нет в выгрузке остатков", serial_reused: "Повторное использование серийного номера", ticket_conflict: "Продажа противоречит остаткам",
     overdue_in_transit: "Задерживается в пути", dropped_from_incoming: "Выпало из поступлений" };
   const ANS_EN = { sold: "Sold", damaged: "Damaged", booked_out: "Booked out", still_in_stock: "Still in stock", still_in_transit: "Still in transit", not_delivered: "Not delivered" };
   const ANS_RU = { sold: "Продано", damaged: "Повреждено", booked_out: "Выдано", still_in_stock: "Есть в наличии", still_in_transit: "Всё ещё в пути", not_delivered: "Не поставлено" };

@@ -28,10 +28,10 @@ module.exports = async (run, browser) => {
       facts.includes(fp.article) && facts.includes(money(fp.price_uzs) + " so'm"), facts);
     check("page: facts have collection, category word, metal, stones, first seen", /Collection\s*\S/.test(facts) && /Category\s*(Ring|Watch|Necklace|Earrings|Bracelet|Strap|Clasp|Bracelet element|Cufflinks)/.test(facts) &&
       /Metal\s*White gold/.test(facts) && /Stones/.test(facts) && /First seen\s*\d{1,2} [A-Z][a-z]{2} 2026/.test(facts), facts);
-    // unpriced piece shows a dash
+    // an unpriced piece
     const un = pieceOf("in_stock", (p) => p.price_uzs === null);
     await openId(page, un.piece_id);
-    check("page: an unpriced piece shows — for the price", /Price\s*—/.test(norm(await page.textContent("#pc-facts"))));
+    check("page: an unpriced piece says No price yet, as the list does", /Price\s*No price yet/.test(norm(await page.textContent("#pc-facts"))));
     // a sold piece: history newest first, ticket links, sales
     const sp = pieceOf("sold");
     await openId(page, sp.piece_id);
@@ -1069,6 +1069,31 @@ module.exports = async (run, browser) => {
     await page.waitForURL(tkHref);
     check("cross-tool: Leave follows the link with the mark", ((await markNow()) || {}).to === tkHref);
     check("cross-tool: no script errors", errors.length === 0, errors.join(" | "));
+    await ctx.close();
+  });
+
+  await run("piece page: Arrived on Overview", async () => {
+    const { ctx, page, errors } = await setup(browser, { width: 768, height: 1024 });
+    await settled(page);
+    check("arrived: an upright iPad's list has no arrival column, so the piece's page must say it", !(await page.isVisible("#rows tr.prow .c-since")));
+    const dated = pieceOf("in_stock", (p) => p.arrived), year = pieceOf("in_stock", (p) => !p.arrived && p.arrived_year), none = mock.pieces.find((p) => !p.arrived && !p.arrived_year);
+    const arrived = (word) => page.$$eval("#pc-facts .pc-fact", (ns, w) => ns.filter((n) => n.querySelector("dt").textContent === w).map((n) => n.querySelector("dd").textContent.replace(/[\s\u00a0\u202f]+/g, " ").trim()), word);
+    const day = (d) => page.evaluate((d) => fmtDate(d), d);
+    await openId(page, dated.piece_id);
+    check("arrived: the date of the arrival document", (await arrived("Arrived")).join("|") === norm(await day(dated.arrived)) && /^\d{1,2} [A-Z][a-z]{2} 20\d\d$/.test((await arrived("Arrived"))[0]), (await arrived("Arrived")).join("|"));
+    await openId(page, year.piece_id);
+    check("arrived: a year only is said to be an estimate, with what that means", (await arrived("Arrived")).join("|") === "≈ 2025, estimatedEstimated: the year this design last arrived. This piece has no arrival document.", (await arrived("Arrived")).join("|"));
+    await page.evaluate(() => setLang("ru"));
+    check("arrived RU: Поступило, оценка", (await arrived("Поступило")).join("|") === "≈ 2025, оценкаОценка: год последнего поступления этой модели. У изделия нет документа поступления.", (await arrived("Поступило")).join("|"));
+    await page.evaluate(() => setLang("en"));
+    await openId(page, none.piece_id);
+    check("arrived: nothing known is a dash", (await arrived("Arrived")).join("|") === "—", (await arrived("Arrived")).join("|"));
+    await toList(page);
+    await settled(page);
+    await trainOn(page);
+    await openId(page, trainId(1));
+    check("arrived: a training piece has none (nor in its list)", (await arrived("Arrived")).length === 0 && !!(await page.$("#pc-facts")));
+    check("arrived: no script errors", errors.length === 0, errors.join(" | "));
     await ctx.close();
   });
 };
