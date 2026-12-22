@@ -9,46 +9,9 @@ const HUB = "https://hugduzqwyqwryicfzipu.supabase.co/functions/v1/hub-api";
 const ONLY = process.env.ONLY || "";
 let pass = 0, fail = 0;
 const check = (name, ok, detail) => { (ok ? pass++ : fail++); console.log((ok ? "PASS " : "FAIL ") + name + (!ok && detail !== undefined ? "  → " + (typeof detail === "string" ? detail : JSON.stringify(detail)) : "")); };
-// The tools map as hub-api answers it: each tool once, under its id (hub_tools); an old label is still accepted as input.
-const ALL = { registry: true, inventory: true, crm: true, catalogue: true, tasks: true, performance: true, access: true, crm_edit: true, catalogue_manage: true };
-const REP = Object.assign({}, ALL, { inventory: false, performance: false, access: false, crm_edit: false, catalogue_manage: false });
-const ID_OF = { sales: "registry", stock: "inventory", perf: "performance" };   // as tool_id() resolves an old label
+const { world, hub } = require("./lib/hub-mock.cjs");   // the stand-in for hub-api
 const TYPES = { ".html": "text/html", ".webp": "image/webp", ".svg": "image/svg+xml", ".js": "text/javascript", ".css": "text/css" };
 
-function world() {
-  return { codes: { boss: "Zz Tessa Boss", rep: "Zz Rita Rep" }, tools: { "Zz Tessa Boss": Object.assign({}, ALL), "Zz Rita Rep": Object.assign({}, REP) }, sessions: {}, calls: [], toolCalls: [],
-    hubDown: false, news: null, registry: null, seen: [], seenStatus: 200, seenFirstStatus: 0, seenDelay: 0, toolStatus: 401, toolDelay: 0, n: 0, touchStatus: 0, unread: 0, deviceBack: null };
-}
-function hub(w, body) {
-  w.calls.push(body);
-  const s = body.token ? w.sessions[body.token] : null;
-  if (body.action === "unlock") {
-    const name = w.codes[body.passcode];
-    if (body.passcode === "flood") return [429, { error: "Too many wrong passcodes. Try again in 15 minutes." }];
-    if (body.passcode === "pause") return [429, { error: "Sign-in is paused for 15 minutes. Try again later." }];
-    if (!name) return [401, { error: "That passcode is not right." }];
-    const token = "tok" + (++w.n) + "-" + "x".repeat(40);
-    w.sessions[token] = name;
-    const out = { token, name, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: w.tools[name], notices_unread: w.unread };
-    if (w.deviceBack !== null) out.device = w.deviceBack;
-    if (w.registry) out.registry = w.registry;
-    if (w.news) out.news = w.news;
-    return [200, out];
-  }
-  if (body.action === "lock") { delete w.sessions[body.token]; return [200, { ok: true }]; }
-  if (body.action === "touch" && w.touchStatus) return [w.touchStatus, { error: "stand-in answer" }];   // the answer to force: 400, 403, 429, 500
-  if (!s || !w.tools[s]) return [401, { error: "Sign in to continue." }];
-  if (body.action === "me") return [200, Object.assign({ name: s, expires_at: new Date(Date.now() + 8 * 3600e3).toISOString(), tools: w.tools[s], notices_unread: w.unread }, w.registry ? { registry: w.registry } : {})];
-  if (body.action === "seen") {
-    // the service's rule: ids is an array of at most 20 positive whole numbers
-    const ids = body.ids;
-    if (!Array.isArray(ids) || ids.length > 20 || !ids.every((n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0)) return [400, { error: "ids must be a list of at most 20 positive whole numbers." }];
-    w.seen.push(ids); if (w.seenFirstStatus && w.seen.length === 1) return [w.seenFirstStatus, { error: "stand-in failure" }];
-    return w.seenStatus === 200 ? [200, { ok: true }] : [w.seenStatus, { error: "stand-in failure" }]; }
-  if (body.action === "open") return [200, { ok: true, allowed: !!w.tools[s][ID_OF[body.tool] || body.tool] }];
-  if (body.action === "touch") return [200, { ok: true }];
-  return [400, { error: "Unknown action" }];
-}
 async function open(browser, w, url, opts = {}) {
   const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 800 }, locale: opts.locale || "en-GB", hasTouch: !!opts.touch, isMobile: !!opts.touch });
   const page = await ctx.newPage();

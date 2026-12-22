@@ -49,6 +49,14 @@ const DEFAULTS = {
   totals: [],                             // tables (selectors) that must show a total row (contrast)
   currentTab: null,                       // href of the tab that must be marked current (and in the menu's "This tool")
   menuClose: '#kit-menu .kit-p-close',
+  // Options for the live tools (qa/v4-shell.cjs); the model page uses none of them.
+  barHolds: null,                         // { part: [regex source, ...] }: exactly these controls, by name, in that bar part
+  hasTabs: true,                          // false: the page has no tab row on the kit (keyboard: the bar only)
+  menuHere: null,                         // hrefs the menu's "This tool" must list, for a page without the kit's tab row
+  menuInUse: 1,                           // tools marked as the one in use (Home: 0)
+  tabCount: null,                         // regex source: a count at the end of a tab's label, not repeated in the menu
+  spillOuter: false,                      // true: of parts inside each other that leave the same box, only the outermost
+  lengthen: null,                         // selector made long (min-height) while the pinned parts are checked, for short data
   undo: '.kit-undo',
   main: 'main',
   phoneMax: 599,
@@ -71,6 +79,7 @@ window.__v4 = (function () {
   };
   const desc = (el) => {
     if (!el || el.nodeType !== 1) return String(el);
+    if (window.__v4desc) return window.__v4desc(el);   // a caller's own way to name an element (qa/v4-shell.cjs: stable keys)
     let s = el.tagName.toLowerCase();
     if (el.id) s += '#' + el.id;
     const cls = typeof el.className === 'string' ? el.className : (el.className && el.className.baseVal) || '';
@@ -182,6 +191,12 @@ async function shortfall(page, e, check, kinds) {
   return kinds.filter(k => typeof e.expect[k] === 'number' && got[k] < e.expect[k])
     .map(k => mk(check)(k === 'frames' ? e.frames : e.tables, got[k] + ' ' + k + ' drawn; expected at least ' + e.expect[k]));
 }
+// exp.lengthen: the page is made long enough to scroll its pinned parts away; returns the way back
+async function lengthen(page, sel) {
+  if (!sel) return async () => {};
+  const had = await page.evaluate((s) => { const n = document.querySelector(s); if (!n) return null; const k = n.style.minHeight; n.style.minHeight = (innerHeight + 1200) + 'px'; return { k }; }, sel);
+  return async () => { if (had) await page.evaluate(([s, k]) => { const n = document.querySelector(s); if (n) { n.style.minHeight = k; if (!n.getAttribute('style')) n.removeAttribute('style'); } }, [sel, had.k]); };
+}
 const geo = (page) => page.evaluate(() => ({ w: document.documentElement.clientWidth, h: innerHeight, y: scrollY }));
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -213,13 +228,15 @@ async function boxScroll(page) {
 async function spill(page, exp) {
   const e = cfg(exp);
   await ensure(page);
-  const out = await page.evaluate(([sel, SLACK]) => {
+  const out = await page.evaluate(([sel, SLACK, outer]) => {
     const V = window.__v4, o = [], seen = new Set();
     for (const c of document.querySelectorAll(sel)) {
       if (!V.drawn(c)) continue;
       const box = V.rect(c);
       const vertical = c.matches('button, .btn, .kit-tab');
-      for (const s of V.spillOut(c, box, SLACK, vertical)) {
+      const left = V.spillOut(c, box, SLACK, vertical);
+      for (const s of left) {
+        if (outer && left.some(x => x.el !== s.el && x.el.contains(s.el))) continue;
         const key = V.desc(c) + '>' + V.desc(s.el);
         if (seen.has(key)) continue;
         seen.add(key);
@@ -234,7 +251,7 @@ async function spill(page, exp) {
       if (b.scrollWidth > b.clientWidth + SLACK) o.push([V.desc(b), 'clips its content: ' + b.scrollWidth + ' px in ' + b.clientWidth]);
     }
     return o;
-  }, [e.spillIn, SLACK]);
+  }, [e.spillIn, SLACK, e.spillOuter]);
   return out.map(([s, d]) => mk('spill')(s, d));
 }
 
@@ -310,7 +327,8 @@ async function bar(page, exp) {
     const other = Array.from(h.children).filter(n => !n.hasAttribute('data-part') && V.paints(n)).map(V.desc);
     const named = Array.from(h.querySelectorAll(':scope > [data-part]'));
     const stray = V.focusables(h).filter(n => !named.some(p => p.contains(n))).map(V.desc);
-    return { h: r.height, parts: parts.map(n => n.getAttribute('data-part')), inside: parts.every(n => { const k = n.getBoundingClientRect(); return k.top >= r.top - 0.5 && k.bottom <= r.bottom + 0.5; }), other, stray, w: document.documentElement.clientWidth };
+    return { h: r.height, parts: parts.map(n => n.getAttribute('data-part')), inside: parts.every(n => { const k = n.getBoundingClientRect(); return k.top >= r.top - 0.5 && k.bottom <= r.bottom + 0.5; }), other, stray,
+      controls: parts.map(n => ({ part: n.getAttribute('data-part'), names: V.focusables(n).map(V.name) })), w: document.documentElement.clientWidth };
   }, e.bar);
   if (!g) return [f(e.bar, 'no bar')];
   const want = barList(e.barView, g.w), o = [];
@@ -319,6 +337,10 @@ async function bar(page, exp) {
   if (!g.inside) o.push(f(e.bar, 'a part leaves the row (it wraps)'));
   if (g.other.length) o.push(f(e.bar, 'holds unnamed parts: ' + g.other.join(', ')));
   if (g.stray.length) o.push(f(e.bar, 'controls outside the named parts: ' + g.stray.join(', ')));
+  for (const c of g.controls) {
+    const holds = e.barHolds && e.barHolds[c.part];
+    if (holds && (holds.length !== c.names.length || !holds.every((x, i) => new RegExp(x).test(c.names[i])))) o.push(f(e.bar, 'the part "' + c.part + '" holds ' + c.names.join(' | ') + '; expected exactly ' + holds.join(' | ')));
+  }
   return o;
 }
 
@@ -407,14 +429,17 @@ async function menu(page, exp) {
   }
   if (g.role !== 'dialog' || g.modal !== 'true') o.push(f(e.menuWrap, 'not a modal dialog (role ' + g.role + ', aria-modal ' + g.modal + ')'));
   if (JSON.stringify(g.order) !== JSON.stringify(e.menuOrder)) o.push(f(e.menuPanel, 'order ' + g.order.join(',') + '; expected ' + e.menuOrder.join(',')));
-  if (JSON.stringify(g.secs) !== JSON.stringify(g.tabs)) o.push(f(e.menuSections, '"This tool" does not repeat the tabs: ' + JSON.stringify(g.secs.map(s => s.href)) + ' vs ' + JSON.stringify(g.tabs.map(s => s.href))));
+  if (e.tabCount) g.tabs.forEach(t => { t.label = t.label.replace(new RegExp(e.tabCount), '').trim(); });
+  if (e.menuHere) {
+    if (JSON.stringify(g.secs.map(s => s.href)) !== JSON.stringify(e.menuHere)) o.push(f(e.menuSections, '"This tool" lists ' + JSON.stringify(g.secs.map(s => s.href)) + '; expected ' + JSON.stringify(e.menuHere)));
+  } else if (JSON.stringify(g.secs) !== JSON.stringify(g.tabs)) o.push(f(e.menuSections, '"This tool" does not repeat the tabs: ' + JSON.stringify(g.secs.map(s => s.href)) + ' vs ' + JSON.stringify(g.tabs.map(s => s.href))));
   for (const t of g.tools) {
     if (t.dis && (t.tag === 'A' || t.href)) o.push(f(e.menuTools, 'greyed tool ' + t.name + ' is a link'));
     if (t.dis && !/no access|нет доступа/i.test(t.aname)) o.push(f(e.menuTools, 'greyed tool ' + t.name + ' does not say it has no access: "' + t.aname + '"'));
     if (!t.dis && !t.cur && t.tag !== 'A') o.push(f(e.menuTools, 'tool ' + t.name + ' is neither a link nor greyed nor current'));
     if (t.cur && !(t.fw >= 700)) o.push(f(e.menuTools, 'the tool in use, ' + t.name + ', is not bold (font-weight ' + t.fw + '; at least 700)'));
   }
-  if (g.tools.filter(t => t.cur).length !== 1) o.push(f(e.menuTools, g.tools.filter(t => t.cur).length + ' tools marked as the one in use; expected 1'));
+  if (g.tools.filter(t => t.cur).length !== e.menuInUse) o.push(f(e.menuTools, g.tools.filter(t => t.cur).length + ' tools marked as the one in use; expected ' + e.menuInUse));
   for (const name of e.greyed) {
     const t = g.tools.find(x => x.name === name);
     if (!t) o.push(f(e.menuTools, 'tool ' + name + ' is not listed (a tool without the right is shown greyed)'));
@@ -480,6 +505,7 @@ async function phoneTabs(page, exp) {
   const { w, h, y } = await geo(page);
   if (w > e.phoneMax) return [];
   await ensure(page);
+  const back = await lengthen(page, e.lengthen);
   const g = await page.evaluate(([rowSel, tabSel, barSel]) => {
     const V = window.__v4, row = document.querySelector(rowSel), b = document.querySelector(barSel);
     window.scrollTo(0, 0);
@@ -490,6 +516,7 @@ async function phoneTabs(page, exp) {
     const r1 = row.getBoundingClientRect(), b1 = b ? b.getBoundingClientRect() : null;
     return { height: r0.height, rows: tops.size, scrolled: scrollY, top: r1.top, barBottom: b1 ? b1.bottom : null, bg: getComputedStyle(row).backgroundColor, need: r0.bottom };
   }, [e.tabsRow, e.tab, e.bar]);
+  await back();
   await page.evaluate((y) => window.scrollTo(0, y), y);
   const o = [];
   if (g.scrolled < g.need) o.push(f('html', 'the page is too short to scroll the bar away (' + g.scrolled + ' px)'));
@@ -507,6 +534,7 @@ async function pinning(page, exp) {
   const e = cfg(exp), f = mk('pinning');
   const { w, h, y } = await geo(page);
   if (w <= e.phoneMax) return [];
+  const back = await lengthen(page, e.lengthen);
   const g = await page.evaluate(([rowSel, barSel]) => {
     const row = document.querySelector(rowSel), b = document.querySelector(barSel);
     window.scrollTo(0, 0);
@@ -515,6 +543,7 @@ async function pinning(page, exp) {
     window.scrollTo(0, Math.min(max, 600));
     return { H, T, scrolled: scrollY, tabTop: row.getBoundingClientRect().top, barTop: b.getBoundingClientRect().top, barBottom: b.getBoundingClientRect().bottom };
   }, [e.tabsRow, e.bar]);
+  await back();
   await page.evaluate((y) => window.scrollTo(0, y), y);
   const o = [], goes = (g.H + g.T) / h >= 0.2;
   if (g.scrolled < g.H + g.T) o.push(f('html', 'the page is too short to test pinning (' + g.scrolled + ' px)'));
@@ -1045,11 +1074,11 @@ async function keyboard(page, exp) {
   const open = await page.evaluate((sel) => { const p = document.querySelector(sel); return !!p && window.__v4.drawn(p); }, e.menuPanel);
   const o = [];
   if (!open) {
-    const plan = await page.evaluate(([barSel, tabSel, burgerSel]) => {
+    const plan = await page.evaluate(([barSel, tabSel, burgerSel, hasTabs]) => {
       const V = window.__v4;
       const bar = V.focusables(document.querySelector(barSel));
       const visual = bar.slice().sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
-      const tabs = Array.from(document.querySelectorAll(tabSel)).filter(V.drawn);
+      const tabs = hasTabs ? Array.from(document.querySelectorAll(tabSel)).filter(V.drawn) : [];
       const tabsVisual = tabs.slice().sort((a, b) => { const x = a.getBoundingClientRect(), y = b.getBoundingClientRect(); return Math.abs(x.top - y.top) > 4 ? x.top - y.top : x.left - y.left; });
       let i = 0;
       for (const n of bar.concat(tabs)) n.setAttribute('data-v4k', String(i++));
@@ -1059,7 +1088,7 @@ async function keyboard(page, exp) {
       window.scrollTo(0, 0);
       return { order: visual.concat(tabsVisual).map(n => n.getAttribute('data-v4k')), domBar: bar.map(n => n.getAttribute('data-v4k')), names,
         burger: b && { label: V.name(b), exp: b.getAttribute('aria-expanded'), ctl: b.getAttribute('aria-controls') }, nav: (() => { const t = tabs[0] && tabs[0].closest('nav'); return t ? V.name(t) || t.getAttribute('aria-label') || '' : null; })() };
-    }, [e.bar, e.tab, e.burger]);
+    }, [e.bar, e.tab, e.burger, e.hasTabs]);
     const seen = [];
     await page.evaluate(() => { const s = document.createElement('div'); s.tabIndex = -1; s.id = 'v4-kbd-start'; document.body.prepend(s); s.focus(); });
     for (let i = 0; i < plan.order.length; i++) {
@@ -1089,7 +1118,8 @@ async function keyboard(page, exp) {
       else if (!ctl.open) o.push(f(e.burger, 'the menu does not open from the menu button'));
       else if (!ctl.ok) o.push(f(e.burger, 'aria-controls "' + ctl.id + '" does not name the menu element ' + e.menuWrap));
     }
-    if (plan.nav === null) o.push(f(e.tabsRow, 'the tabs are not in a nav'));
+    if (!e.hasTabs) { /* a page without the kit's tab row */ }
+    else if (plan.nav === null) o.push(f(e.tabsRow, 'the tabs are not in a nav'));
     else if (!plan.nav) o.push(f(e.tabsRow, 'the tab row has no name'));
     return o;
   }
